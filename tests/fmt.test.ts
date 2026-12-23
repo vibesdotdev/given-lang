@@ -6,7 +6,8 @@ import { canonical } from '../src/ir'
 import { FORMS, read } from '../src/read'
 import { sayerOf } from '../src/say'
 import { dir } from './helpers'
-import { program as made, worked } from './random'
+import { program as made, reaching, WHOSE, worked } from './random'
+import { ask, lines } from './ways/score'
 
 const program = `${dir()}-given`
 beforeAll(() => {
@@ -347,4 +348,57 @@ describe('what it is made of', () => {
     for (const d of ['samples', 'examples']) Bun.spawnSync(['cp', '-r', d, `${at}-${d}`])
     for (const f of kept) expect([f, run('check', `${at}-${f}`)]).toEqual([f, expect.not.stringContaining('These files only grow')])
   }, 60_000)
+})
+
+describe('ordinary sentences', () => {
+  /** What `fmt` makes of one line that nobody tidied, held against everything the line can mean. */
+  const held = (base: string, words: string): 'written' | 'asked' | 'unsettled' => {
+    const { all } = ask(program, base, words)
+    const d = new Desk(`${base}${words}\n`, {}, false)
+    const { code, out } = d.fmt()
+    const added = d.source.slice(base.length).trim()
+    if (all.length > 1) { // it is asked, with each of them to choose from, and nothing is picked
+      expect([words, code, d.source]).toEqual([words, 2, `${base}${words}\n`])
+      for (const x of all.slice(0, 4)) for (const y of x.says) expect(out).toContain(y)
+      return 'asked'
+    }
+    expect([words, code]).toEqual([words, 0])
+    if (!all.length) { expect(added).toStartWith('Not settled: '); return 'unsettled' }
+    // One line is written for each sentence, with the same meaning, and there it stays.
+    expect(added).toBe(all[0]!.says.join('\n'))
+    const now = read(d.source)
+    expect(now.statements.slice(read(base).statements.length).map((x) => x.meanings.length === 1 ? sayerOf(now).say(x.meanings[0]!) : `${x.words}.`)).toEqual(all[0]!.says)
+    expect([words, d.fmt('--check').code]).toEqual([words, 0])
+    return 'written'
+  }
+  for (const [list, written, asked] of [['known', 108, 12], ['aside', 49, 6], ['clarify', 21, 3], ['fresh', 23, 10]] as const)
+    test(`are written in their one clear form: ${list}`, () => {
+      const got = lines(list).map((x) => held(x.base, x.words))
+      expect(got.filter((x) => x === 'written').length).toBeGreaterThanOrEqual(written)
+      expect(got.filter((x) => x === 'asked').length).toBeGreaterThanOrEqual(asked)
+    }, 120_000)
+  test('are never made to be about everyone without asking', () => {
+    let k = 0, asked = 0
+    for (const { words } of reaching()) if (!(k++ % 131)) { const got = held(WHOSE, words); expect([words, got]).not.toEqual([words, 'written']); if (got === 'asked') asked++ }
+    expect(asked).toBeGreaterThan(20)
+  }, 120_000)
+  test('that take two sentences become two, and the numbers of others follow', () => {
+    const d = new Desk(`${BASE}Show my own notes   # mine\n${DELETED}\n`, {}, false)
+    expect(d.fmt().code).toBe(0)
+    expect(d.added).toBe(`Get notes with author equals me as my own notes.\nShow my own notes as a list with title, body and done.   # mine\n${DELETED}`)
+    expect(d.lock.words['6'].said).toBe('Show my own notes')
+    // One that was accepted as one stays one, as others may know the ones after it by their number.
+    const e = new Desk(`${BASE}Show my own notes.\n${DELETED}\n`, {}, false)
+    expect(e.run('check', 'app.given').code).toBe(0)
+    expect([e.fmt().code, e.added]).toEqual([0, `Show my own notes.\n${DELETED}`])
+  })
+  test('that mean two things are asked about, even if a few of each thing are too few to tell them apart', () => {
+    const d = new Desk(`${BASE}A user can have at most 9 notes\nEmails are unique\n`, {}, false)
+    const { code, out } = d.fmt()
+    expect([code, out]).toEqual([2, expect.stringContaining('"Emails are unique" could mean two things')])
+    expect(d.fmt('--answer', '7=b', '--answer', '7=b').code).toBe(0) // and then that nothing keeps it
+    expect(d.added).toContain('There is never more than 1 user per email.')
+    const e = new Desk(`${BASE}There must not be more than 9 notes per user, or so\nEach user has at most 9 notes\n`, {}, false)
+    expect(e.fmt()).toEqual({ code: 2, out: expect.stringContaining('"Each user has at most 9 notes" could mean two things') })
+  })
 })

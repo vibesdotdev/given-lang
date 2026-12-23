@@ -1,0 +1,763 @@
+namespace given.english
+
+// How people say things, brought to the meanings in ir.blood. read.blood knows one clear way to say each thing. This knows
+// what ordinary sentences are built from: groups ("their notes", "users who aren't active"), what is said of something ("has
+// at most 5 loans", "is unique"), and who may do what. The kinds of sentence made from those are in kinds.blood.
+//
+// Nothing is settled here. Wherever words can be taken in more than one way, `pick` tries each, and what comes out are
+// meanings that readings.blood says in the clear form and has read.blood read. What that refuses is not a reading.
+
+/// One of a thing, and the expression that tells which: the row a condition is about, whoever is asking, that loan's book.
+struct At { t: u64, id: Expr }
+/// What some words stand for: one of a thing, or what a field of one holds.
+struct Ref { e: Expr, t: Option<u64>, f: Option<Field> }
+/// Some of a thing: "finished tasks", "notes by that user". `row` in the conditions is each of them. `called` is how they were named.
+struct Group { t: u64, from: str, so: Vec<Pred>, called: str = "", many: bool = false, all: bool = false }
+
+/// One way through a sentence. `picks` says which way to go at each fork, and is written as they are met for the first time.
+struct Way {
+    spec: Spec,
+    toks: Vec<Token>,
+    end: u64,
+    i: u64 = 0,
+    picks: Vec<u64> = [],
+    of: Vec<u64> = [], // how many ways there were at each
+    next: u64 = 0,
+    near: Vec<At> = [], // what "it", "they" and "the order" can be
+    me: Option<u64> = .None, // the thing that whoever is asking is
+    asks: bool = false, // it is about what someone does, so "they" is whoever is asking
+    by: str = "",
+    out: Vec<str> = [],
+    wide: Vec<str> = [], // what was said to be all of them
+    cannot: str = "", // what was understood, and can't be said in the clear form
+}
+
+fn Way.pick(mut w: Way, n: u64) -> u64 {
+    if n < 2 { return 0 }
+    if w.next == w.picks.len() { w.picks.push(0); w.of.push(n) }
+    w.next += 1
+    w.picks[w.next - 1]
+}
+/// Go back to the start, to take the next way. Is there one?
+fn Way.turn(mut w: Way) -> bool {
+    while w.picks.len() > 0 {
+        let k = w.picks.len() - 1
+        if w.picks[k] + 1 < w.of[k] {
+            w.picks[k] += 1
+            w.i = 0
+            w.end = w.toks.len()
+            w.next = 0
+            w.near = []
+            w.by = ""
+            w.out = []
+            w.wide = []
+            return true
+        }
+        w.picks.truncate(k)
+        w.of.truncate(k)
+    }
+    false
+}
+
+/// What tells this way from the others.
+fn Way.because(mut w: Way, why: str) { w.by = if w.by.is_empty() { why.clone() } else { "${w.by}. $why" } }
+
+// ---- words
+
+fn Way.peek(w: Way, k: u64) -> str { if w.i + k < w.end { w.toks[w.i + k].t.clone() } else { "" } }
+fn Way.sees(w: Way, k: u64, words: str) -> bool { w.i + k < w.end && !w.toks[w.i + k].quoted && among(w.toks[w.i + k].t, words) }
+fn Way.done(w: Way) -> bool { w.i >= w.end }
+fn Way.eat(mut w: Way, words: str) -> bool {
+    let k: u64 = 0
+    for x in words.split(" ") { if !w.sees(k, x) { return false }; k += 1 }
+    w.i += k
+    true
+}
+fn Way.any(mut w: Way, words: str) -> bool { if w.sees(0, words) { w.i += 1; true } else { false } }
+/// Stop this way: the words are not built like this.
+fn Way.lost(w: Way) -> Trouble { Trouble { n: 0, line: 0, message: "", hint: "", file: "" } }
+fn Way.must(w: Way, so: bool) fails { Trouble } { if !so { fail w.lost() } }
+/// This is what was meant, and the clear form has no sentence for it.
+fn Way.no(mut w: Way, why: str) -> Trouble { if w.cannot.is_empty() { w.cannot = why.clone() }; w.lost() }
+fn Way.number(mut w: Way) -> Option<i64> {
+    let t = w.peek(0)
+    if t.is_empty() || w.toks[w.i].quoted || !(digit(t.byte(0)) || (t.len > 1 && t.byte(0) == '-')) || is_date(t) || t.contains(".") { return .None }
+    let n = std.num.parse_i64(t) ?? { return .None }
+    w.i += 1
+    .Some(n)
+}
+fn Way.word(mut w: Way) -> str fails { Trouble } {
+    let t = w.peek(0)
+    if t.is_empty() || w.toks[w.i].quoted || !letter(t.byte(0)) { fail w.lost() }
+    w.i += 1
+    t
+}
+
+// ---- what there is
+
+fn Way.many(w: Way, t: u64) -> str { w.spec.things[t].plural.clone() }
+fn me_id() -> Expr { get("id", var("me")) }
+fn row_id() -> Expr { get("id", var("row")) }
+fn Way.row(w: Way, t: u64) -> At { At { t, id: row_id() } }
+/// Whoever is asking. If nobody said what they are, the way they are spoken of here does.
+fn Way.asker(mut w: Way, t: Option<u64>) -> At fails { Trouble } {
+    if w.me is .None { w.me = t }
+    let .Some(me) = w.me else { fail w.no("I don't know who is asking. First append something like \"Given the signed-in user as me.\"") }
+    if t is .Some(x) { w.must(x == me)? }
+    At { t: me, id: me_id() }
+}
+fn Way.field_of(w: Way, x: At, f: str) -> Expr {
+    if x.id is .Get { field, of } { if field == "id" { if of is .Var(name) { return get(f, var(name)) } } }
+    .Get { field: f.clone(), of: .Find { set: w.many(x.t), id: x.id.clone() } }
+}
+fn Way.member(w: Way, x: At, f: Field) -> Ref {
+    if f.name == "id" { return Ref { e: x.id.clone(), t: .Some(x.t), f: .None } }
+    Ref { e: w.field_of(x, f.name), t: if f.kind == .Ref { w.spec.thing(f.to) } else { .None }, f: .Some(f.clone()) }
+}
+fn Way.at_of(w: Way, x: Ref) -> At fails { Trouble } { if x.t is .Some(t) { At { t, id: x.e.clone() } } else { fail w.lost() } }
+/// The fields these words can name: by its own name, in the plural, or by what it points at ("user" for a note's author).
+fn Way.fields_called(w: Way, t: u64, said: str) -> Vec<Field> {
+    let x: view Thing = w.spec.things[t]
+    if x.field(said) is .Some(f) { return [f] }
+    if x.field(singular(said)) is .Some(f) { return [f] }
+    x.fields.filter { f => f.kind == .Ref && (f.to == said || plural(f.to) == said) }
+}
+fn Way.field(mut w: Way, t: u64) -> Field fails { Trouble } {
+    let said = w.word()?
+    let all = w.fields_called(t, said)
+    w.must(!all.is_empty())?
+    let f = all[w.pick(all.len())].clone()
+    if f.kind is .Date | .Number { w.any(kind_name(f.kind)) } // "a due date"
+    f
+}
+fn Way.sees_field(w: Way, k: u64, t: u64) -> bool { let said = w.peek(k); !said.is_empty() && !w.toks[w.i + k].quoted && !w.fields_called(t, said).is_empty() }
+/// The fields of `t` that say which `to` it belongs to.
+fn Way.links(w: Way, t: u64, to: u64) -> Vec<Field> { let name = w.spec.things[to].name.clone(); w.spec.things[t].fields.filter { f => f.kind == .Ref && f.to == name } }
+fn Way.link(mut w: Way, t: u64, to: u64) -> Field fails { Trouble } {
+    let all = w.links(t, to)
+    w.must(!all.is_empty())?
+    all[w.pick(all.len())].clone()
+}
+
+/// "active", "paid", "inactive", "unpaid": what field that is, and what it holds then.
+fn Way.state(mut w: Way, t: u64, said: str) -> Option<(Field, Lit)> {
+    let all: Vec<(Field, Lit)> = []
+    let one = singular(said)
+    for f in w.spec.things[t].fields {
+        if f.kind == .Flag { if f.name == said || f.name == one { all.push((f.clone(), .Flag { value: true })) } }
+        if f.kind == .Choice { for o in f.options { if o == said || o == one { all.push((f.clone(), .Text { value: o.clone() })) } } }
+    }
+    if all.is_empty() { for f in w.spec.things[t].fields { // "finished" for what is done
+        if f.kind == .Flag { if alike(f.name, said) { all.push((f.clone(), .Flag { value: true })) } }
+        if f.kind == .Choice { for o in f.options { if alike(o, said) { all.push((f.clone(), .Text { value: o.clone() })) } } }
+    } }
+    if all.is_empty() { .None } else { .Some(all[w.pick(all.len())].clone()) }
+}
+fn Way.state_pred(mut w: Way, x: At, said: str) -> Option<Pred> {
+    if w.state(x.t, said) is .Some(s) { return .Some(two(.Eq, w.field_of(x, s.0.name), .Lit { value: s.1 })) }
+    for un in ["in", "un", "non-"] { if said.len > un.len && said.starts_with(un) { if w.state(x.t, cut(said, un.len, said.len)) is .Some(s) { return .Some(opposite(two(.Eq, w.field_of(x, s.0.name), .Lit { value: s.1 }))) } } }
+    for f in w.spec.things[x.t].fields { if f.kind == .Flag && opposed(f.name, said) { return .Some(two(.Eq, w.field_of(x, f.name), .Lit { value: .Flag { value: false } })) } } // "closed" for what isn't open
+    .None
+}
+/// "archive" and "cancel" for what makes something archived or cancelled.
+fn Way.state_verb(mut w: Way, t: u64, said: str) -> Option<(Field, Lit)> {
+    let all: Vec<(Field, Lit)> = []
+    for f in w.spec.things[t].fields {
+        if f.kind == .Flag { if f.name != said && is_form(f.name, said) || is_form(f.name, base_of(said)) { all.push((f.clone(), .Flag { value: true })) } }
+        if f.kind == .Choice { for o in f.options { if is_form(o, base_of(said)) { all.push((f.clone(), .Text { value: o.clone() })) } } }
+    }
+    if all.is_empty() { for f in w.spec.things[t].fields {
+        if f.kind == .Flag { if causes(said, f.name) { all.push((f.clone(), .Flag { value: true })) } else if undoes(said, f.name) { all.push((f.clone(), .Flag { value: false })) } }
+        if f.kind == .Choice { for o in f.options { if causes(said, o) { all.push((f.clone(), .Text { value: o.clone() })) } } }
+    } }
+    if all.is_empty() { .None } else { .Some(all[w.pick(all.len())].clone()) }
+}
+/// The thing that comes of doing this, as a booking does of "book". A word that is the name of one is not a verb.
+fn Way.noun_of(w: Way, said: str) -> Option<u64> {
+    if doing(said) != .None || among(said, BUILT_WITH) { return .None }
+    let base = base_of(said)
+    for t in 0..w.spec.things.len() { let name = w.spec.things[t].name.clone(); if (said != plural(name)) && (said != name || comes_of(name, said)) && ([said.clone(), base.clone(), "${base}e", if base.ends_with("i") { "${cut(base, 0, base.len - 1)}y" } else { base.clone() }].any { v => comes_of(name, v) }) { return .Some(t) } }
+    .None
+}
+/// "cancels", "cancelled" and "cancelling" without their ends.
+fn base_of(said: str) -> str {
+    for e in ["ing", "ed", "s"] { if said.len > e.len + 2 && said.ends_with(e) {
+        let b = cut(said, 0, said.len - e.len)
+        if b.len > 3 && b.byte(b.len - 1) == b.byte(b.len - 2) && !b.ends_with("ss") { return cut(b, 0, b.len - 1) }
+        return b
+    } }
+    said.clone()
+}
+
+// ---- conditions
+
+fn two(op: given.Op, move a: Expr, move b: Expr) -> Pred { .Test { of: .Two { op, a, b } } }
+fn flipped(op: given.Op) -> given.Op { match op { .Eq => .Ne, .Ne => .Eq, .Gt => .Le, .Le => .Gt, .Lt => .Ge, .Ge => .Lt, _ => op } }
+/// What is so when this is not. Nothing at the end of a link is neither, as everywhere in Given.
+fn opposite(p: Pred) -> Pred {
+    match p {
+        .Test { of } => match of {
+            .Not { of: x } => .Test { of: x.clone() }
+            .Two { op, a, b } => if b is .Lit(l) && l is .Flag(on) && op == .Eq { .Test { of: .Two { op, a: a.clone(), b: .Lit { value: .Flag { value: !on } } } } } else { .Test { of: .Two { op: flipped(op), a: a.clone(), b: b.clone() } } }
+            _ => .Test { of: .Not { of: of.clone() } }
+        }
+        .Any { of } => .Any { of: of.clone() } // opposites() takes these apart
+        _ => p.clone()
+    }
+}
+/// Not all of these. Several kinds of "or" at once can't be said clearly.
+fn Way.opposites(w: Way, ps: Vec<Pred>) -> Vec<Pred> fails { Trouble } {
+    if ps.len() == 1 { if ps[0] is .Any(of) { return of.map { p => opposite(p) } } }
+    for p in ps { if p is .Any(_) || (p == Pred.Me { is_so: .None }) { fail w.lost() } }
+    if ps.len() == 1 { [opposite(ps[0])] } else if ps.is_empty() { fail w.lost() } else { [.Any { of: ps.map { p => opposite(p) } }] }
+}
+/// Either all of these or all of those.
+fn Way.either(w: Way, a: Vec<Pred>, b: Vec<Pred>) -> Vec<Pred> fails { Trouble } {
+    if a.is_empty() || b.is_empty() { return if a.is_empty() { b.clone() } else { a.clone() } }
+    let out: Vec<Pred> = []
+    for ps in [a.clone(), b.clone()] {
+        w.must(ps.len() == 1)?
+        if ps[0] is .Any(of) { out.append_move(of.clone()) } else { out.push(ps[0].clone()) }
+    }
+    [.Any { of: out }]
+}
+/// The same condition about another: what is said of each row, said of this one.
+fn Way.moved(w: Way, e: Expr, to: At) -> Expr {
+    match e {
+        .Get { field, of } => if of == var("row") { if field == "id" { to.id.clone() } else { w.field_of(to, field) } } else { .Get { field: field.clone(), of: w.moved(of, to) } }
+        .Find { set, id } => .Find { set: set.clone(), id: w.moved(id, to) }
+        .Two { op, a, b } => .Two { op, a: w.moved(a, to), b: w.moved(b, to) }
+        .Divides { by, of } => .Divides { by, of: w.moved(of, to) }
+        .And { of } => .And { of: of.map { x => w.moved(x, to) } }
+        .Not { of } => .Not { of: w.moved(of, to) }
+        .Some { set, name, so } => .Some { set: set.clone(), name: name.clone(), so: w.moved(so, to) }
+        .Count { set, name, so } => .Count { set: set.clone(), name: name.clone(), so: w.moved(so, to) }
+        _ => e.clone()
+    }
+}
+fn Way.preds_of(w: Way, ps: Vec<Pred>, to: At) -> Vec<Pred> {
+    ps.map { p => match p { .Test { of } => .Test { of: w.moved(of, to) }, .Any { of } => .Any { of: w.preds_of(of, to) }, _ => p.clone() } }
+}
+/// These as plain expressions, for looking through a group.
+fn Way.exprs(w: Way, ps: Vec<Pred>) -> Vec<Expr> fails { Trouble } {
+    let out: Vec<Expr> = []
+    for p in ps { if p is .Test(e) { out.push(e.clone()) } else { fail w.lost() } }
+    out
+}
+/// Those of a group that belong to this, each as `name`.
+fn Way.belonging(w: Way, g: Group, by: Field, x: At, name: str) -> Vec<Expr> fails { Trouble } {
+    let out: Vec<Expr> = [.Two { op: .Eq, a: get(by.name, var(name)), b: x.id.clone() }]
+    out.append_move(w.exprs(w.preds_of(g.so, At { t: g.t, id: get("id", var(name)) }))?)
+    out
+}
+
+/// "more than", "at least", "after", "before", "is not": how the next value compares.
+fn Way.how(mut w: Way) -> Option<given.Op> {
+    if w.eat("more than") || w.eat("after") { .Some(.Gt) } else if w.eat("less than") || w.eat("before") { .Some(.Lt) }
+    else if w.eat("at least") || w.eat("on or after") { .Some(.Ge) } else if w.eat("at most") || w.eat("on or before") { .Some(.Le) }
+    else if (w.sees(0, "over above") && w.sees_number(1)) { w.i += 1; .Some(.Gt) } else if (w.sees(0, "under below") && w.sees_number(1)) { w.i += 1; .Some(.Lt) }
+    else if w.any("equals = exactly") { .Some(.Eq) } else { .None }
+}
+fn Way.sees_number(w: Way, k: u64) -> bool { let t = w.peek(k); !t.is_empty() && digit(t.byte(0)) }
+fn number_of(n: i64) -> Expr { .Lit { value: number_lit(n) } }
+
+/// What something is compared with. `f` is the field it has to fit.
+fn Way.value(mut w: Way, f: Option<Field>) -> Expr fails { Trouble } {
+    let x = w.simple_value(f)?
+    while w.sees(0, "times plus minus") {
+        let op: given.Op = if w.eat("times") { .Times } else if w.eat("plus") { .Plus } else { w.i += 1; .Minus }
+        x = .Two { op, a: x, b: w.simple_value(f)? }
+    }
+    x
+}
+fn Way.simple_value(mut w: Way, f: Option<Field>) -> Expr fails { Trouble } {
+    if w.done() { fail w.lost() }
+    let tok = w.toks[w.i].clone()
+    if tok.quoted || is_date(tok.t) { w.i += 1; return .Lit { value: .Text { value: if tok.quoted { tok.raw } else { tok.t } } } }
+    if w.number() is .Some(n) { return number_of(n) }
+    if w.any("true on") { return .Lit { value: .Flag { value: true } } }
+    if w.any("false off") { return .Lit { value: .Flag { value: false } } }
+    if w.eat("empty") { return .Lit { value: .Text { value: "" } } }
+    if f is .Some(x) { if x.kind == .Choice && x.options.contains(tok.t) { w.i += 1; return .Lit { value: .Text { value: tok.t } } } }
+    w.refers()?.e
+}
+
+// ---- what words refer to
+
+/// One of what was spoken of. Whoever is asking is never "it".
+fn Way.one_near(mut w: Way, it: bool) -> At fails { Trouble } {
+    let all: Vec<At> = []
+    for x in w.near { if !(it && x.id == me_id()) { all.push(x.clone()) } }
+    w.must(!all.is_empty())?
+    all[w.pick(all.len())].clone()
+}
+/// "it", "its author", "the order", "that loan's book", "the title of the note", "my age", "it starts"
+fn Way.refers(mut w: Way) -> Ref fails { Trouble } {
+    w.any("that this those these")
+    if w.any("i me you myself yourself") { let me = w.asker(.None)?; return Ref { e: me.id.clone(), t: .Some(me.t), f: .None } }
+    if w.any("my your") { w.eat("own"); let me = w.asker(.None)?; return w.along(me)? }
+    if w.any("it they them he she") {
+        let x = w.one_near(among(w.toks[w.i - 1].t, "it"))?
+        if w.i < w.end { let f = singular(w.peek(0)); if w.spec.things[x.t].field(f) is .Some(d) { if d.kind == .Date { w.i += 1; return w.member(x, d) } } } // "it starts"
+        return Ref { e: x.id.clone(), t: .Some(x.t), f: .None }
+    }
+    if w.any("its their his her") {
+        let it = w.toks[w.i - 1].t == "its"
+        w.eat("own")
+        let x = w.one_near(it)?
+        return w.along(x)?
+    }
+    let said = w.word()?
+    if w.sees(0, "date number flag") && !w.sees(1, "'s") { w.i += 1 }
+    if w.eat("of") { // "the title of the note"
+        let of = w.refers()?
+        let x = w.at_of(of)?
+        let all = w.fields_called(x.t, said)
+        w.must(!all.is_empty())?
+        return w.member(x, all[w.pick(all.len())])
+    }
+    let all: Vec<Ref> = []
+    for x in w.near { if w.spec.things[x.t].name == singular(said) { all.push(Ref { e: x.id.clone(), t: .Some(x.t), f: .None }) } }
+    if all.is_empty() { for x in w.near { for f in w.fields_called(x.t, said) { all.push(w.member(x, f)) } } }
+    w.must(!all.is_empty())?
+    let x = all[w.pick(all.len())].clone()
+    w.further(x)?
+}
+/// What follows from this, as long as it goes on: "'s book's title". What it only owns, as in "that user's notes", is left.
+fn Way.further(mut w: Way, x: Ref) -> Ref fails { Trouble } {
+    if x.t is .Some(t) { if w.sees(0, "'s") && w.sees_field(1, t) { w.i += 1; return w.along(w.at_of(x)?)? } }
+    x.clone()
+}
+/// The field after "its" or "that loan's", and what follows from it.
+fn Way.along(mut w: Way, x: At) -> Ref fails { Trouble } {
+    let f = w.field(x.t)?
+    w.further(w.member(x, f))?
+}
+
+// ---- groups
+
+/// The name of a set or a thing here, or of what some of a thing are: "active users", "note", "admins", "drafts".
+fn Way.noun(mut w: Way) -> Option<Group> {
+    let names: Vec<str> = []
+    for v in w.spec.views { names.push(v.m.name.clone()) }
+    let named = names.len()
+    for t in w.spec.things { names.push(t.plural.clone()) }
+    let best: u64 = 0
+    let which: Option<u64> = .None
+    for i in 0..names.len() { for s in spellings(names[i]) {
+        if s.len <= best { continue }
+        let at = w.i
+        if w.eat(s) { best = s.len; which = .Some(i); w.i = at }
+    } }
+    if which is .Some(i) {
+        let before = w.i
+        let t = w.spec.of(names[i]) ?? { return .None }
+        for s in spellings(names[i]) { if s.len == best && w.eat(s) { break } }
+        return .Some(Group { t, from: names[i].clone(), so: [], many: i < named || w.toks[w.i - 1].t != w.spec.things[t].name, called: w.said(before, w.i) })
+    }
+    // Something that is on or off, or a choice, can be a name: "admins", "drafts".
+    let word = w.peek(0)
+    let after = w.peek(1)
+    if word.is_empty() || among(word, BUILT_WITH) || (names.any { n => n == after || plural(after) == n }) { return .None }
+    let all: Vec<u64> = []
+    for t in 0..w.spec.things.len() { if (w.spec.things[t].fields.any { f => (f.kind == .Flag && (f.name == word || plural(f.name) == word)) || (f.kind == .Choice && (f.options.any { o => plural(o) == word })) }) { all.push(t) } }
+    if all.is_empty() { return .None }
+    let t = all[w.pick(all.len())]
+    let .Some(p) = w.state_pred(w.row(t), word) else { return .None }
+    w.i += 1
+    .Some(Group { t, from: w.many(t), so: [p], many: singular(word) != word, called: word })
+}
+fn Way.said(w: Way, from: u64, to: u64) -> str { let out: Vec<str> = []; for k in from..to { out.push(if measured(w.toks[k].raw, "er").is_some() { w.toks[k].raw.clone() } else { w.toks[k].t.clone() }) }; std.text.join(out, " ").replace(" 's", "'s") }
+
+/// "someone else's", "other people's", "another user's"
+fn Way.others(mut w: Way, t: u64) -> bool {
+    let at = w.i
+    w.any("any")
+    if w.any("someone anyone everyone") { if w.any("else else's") { w.eat("'s"); return true } }
+    else if w.any("other another each") { if w.any("people person users") || w.sees(0, "'s") || w.noun_is(t) { w.eat("'s"); return true } }
+    else if w.any("others others'") { w.eat("'s"); return true }
+    w.i = at
+    false
+}
+fn Way.noun_is(mut w: Way, t: u64) -> bool { let at = w.i; if w.noun() is .Some(g) { if g.t == t { return true } }; w.i = at; false }
+
+/// Some of a thing, with everything said about which. `with_too`: "with" can go on here, and isn't about how to show them.
+fn Way.group(mut w: Way, with_too: bool) -> Group fails { Trouble } {
+    let start = w.i
+    let g = w.grouped(with_too)?
+    if !g.so.is_empty() { g.called = w.said(start, w.i) }
+    g
+}
+/// What to call a group. "Notes that are not done" is "not done notes".
+fn Group.short(g: Group) -> str {
+    let ws = std.text.lower(g.called).split(" ")
+    if ws.len() > 1 && among(ws[0], "all every each") { ws = ws.slice(1, ws.len()) }
+    let said = std.text.join(ws, " ")
+    let k = (ws.find_index { x => among(x, "who that which") }) ?? { return said }
+    if k == 0 || k + 2 >= ws.len() || !among(ws[k + 1], "is are") { return said }
+    let not = ws[k + 2] == "not"
+    if k + (if not { 4 } else { 3 }) != ws.len() { return said }
+    "${if not { "not " } else { "" }}${singular(ws[ws.len() - 1])} ${std.text.join(ws.slice(0, k), " ")}"
+}
+fn Way.grouped(mut w: Way, with_too: bool) -> Group fails { Trouble } {
+    let start = w.i
+    let all = w.any("all every each") || w.eat("everyone 's")
+    w.any("any some those these")
+    if w.eat("own") || (w.sees(0, "my your their his her its") && w.sees(1, "own")) || w.sees(0, "my your") { // the asker's own
+        w.any("my your their his her its")
+        w.eat("own")
+        let g = w.described()?
+        let me = w.asker(.None)?
+        let by = w.link(g.t, me.t)?
+        g.so = w.first(two(.Eq, get(by.name, var("row")), me.id.clone()), g.so)
+        g.called = w.said(start, w.i)
+        return w.which(move g, with_too)?
+    }
+    if w.sees(0, "its their his her") { // "their notes", about what the sentence is about
+        w.must(!w.near.is_empty())?
+        let their = w.i
+        let far: Option<At> = try { let of = w.refers()?; let x = w.at_of(of)?; w.must(w.eat("'s"))?; .Some(x) } catch { _ => .None } // "its book's reservations"
+        if far is .Some(x) { let g = w.described()?; g.so = w.first(w.of_that(g.t, x)?, g.so); return w.which(move g, with_too)? }
+        w.i = their + 1
+        let x = w.one_near(w.toks[w.i - 1].t == "its")?
+        let g = w.described()?
+        g.so = w.first(w.of_that(g.t, x)?, g.so)
+        return w.which(move g, with_too)?
+    }
+    if w.me is .Some(me) { if w.others(me) { // "someone else's notes", and "other users"
+        if w.i >= w.end || !w.group_next() { return Group { t: me, from: w.many(me), so: [two(.Ne, row_id(), me_id())], many: true } }
+        let g = w.described()?
+        g.so.push(two(.Ne, get(w.link(g.t, me)?.name, var("row")), me_id()))
+        return w.which(move g, with_too)?
+    } }
+    // "that user's notes", "the notes of that user"
+    let at = w.i
+    let whose: Option<At> = try { let x = w.refers()?; let of = w.at_of(x)?; if w.eat("'s") { .Some(of) } else { .None } } catch { _ => .None }
+    if whose is .Some(x) {
+        let g = w.described()?
+        g.so = w.first(w.of_that(g.t, x)?, g.so)
+        return w.which(move g, with_too)?
+    }
+    w.i = at
+    let g = w.described()?
+    g.all = all
+    g.called = w.said(at, w.i)
+    w.which(move g, with_too)?
+}
+fn Way.first(w: Way, move p: Pred, so: Vec<Pred>) -> Vec<Pred> { let out: Vec<Pred> = [p]; out.append_move(so.clone()); out }
+fn Way.group_next(mut w: Way) -> bool { let at = w.i; let ok = try { w.described()?; true } catch { _ => false }; w.i = at; ok }
+
+/// "unfinished tasks", "open rooms": a noun and the words before it.
+fn Way.described(mut w: Way) -> Group fails { Trouble } {
+    let at = w.i
+    let before: Vec<str> = []
+    loop {
+        if w.noun() is .Some(g) {
+            if before.is_empty() || !w.sees(0, "'s") {
+                let row = w.row(g.t)
+                let not = false
+                for b in before {
+                    if b == "not" { not = true; continue }
+                    let p = w.state_pred(row, b) ?? { fail w.lost() }
+                    g.so.push(if not { opposite(p) } else { p })
+                    not = false
+                }
+                g.called = w.said(at, w.i)
+                return g
+            }
+        }
+        if before.len() == 3 || (w.sees(0, BUILT_WITH) && !w.sees(0, "not")) { fail w.lost() }
+        before.push(w.word()?)
+    }
+}
+
+/// What comes after a noun to say which: "of that user", "with no notes", "who aren't active", "they own".
+fn Way.which(mut w: Way, move g: Group, with_too: bool) -> Group fails { Trouble } {
+    let row = w.row(g.t)
+    loop {
+        let at = w.i
+        if w.done() { return g }
+        if w.any("belonging assigned made written owned created") { w.must(w.sees(0, "to by for"))? }
+        if w.sees(0, "for") && w.sees(1, "each every same") || w.sees(0, "of in on by") && w.sees(1, "same") { return g }
+        if w.any("of by from for in on to") {
+            let ps = try { w.linked(g.t)? } catch { _ => { w.i = at; return g } }
+            g.so.append_move(ps)
+            continue
+        }
+        if with_too && w.sees(0, "with without") && !w.sees(1, "same") { g.so.append_move(w.with(Ref { e: row_id(), t: .Some(g.t), f: .None })?); continue }
+        if w.sees_field(0, g.t) && w.sees(1, "before after on") { // "loans due before 2026-01-01"
+            let f = w.member(row, w.field(g.t)?)
+            g.so.append_move(w.being(f)?)
+            continue
+        }
+        if w.any("whose") {
+            let of = w.along(row)?
+            g.so.append_move(w.all_said(of)?)
+            continue
+        }
+        if w.sees(0, "who that which") && !w.sees(1, "user") {
+            w.i += 1
+            if !w.owned(mut g)? { g.so.append_move(w.all_said(Ref { e: row_id(), t: .Some(g.t), f: .None })?) }
+            continue
+        }
+        if w.sees(0, "i they you") { if w.owned(mut g)? { continue } }
+        if w.compared(g.t)? is .Some(p) { g.so.push(p); continue }
+        let person = w.spec.things[g.t].field("age")
+        if person is .Some(age) { if w.how() is .Some(op) { let b = w.value(person)?; g.so.push(two(op, get(age.name, var("row")), move b)); continue } } // "people over 18"
+        return g
+    }
+}
+/// The number that these words are about: the price for "expensive".
+fn Way.measure(w: Way, t: u64, names: str) -> Option<Field> {
+    for n in names.split(" ") { if w.spec.things[t].field(n) is .Some(f) { if f.kind == .Number { return .Some(f) } } }
+    .None
+}
+/// "products cheaper than 10", "older than 18"
+fn Way.compared(mut w: Way, t: u64) -> Option<Pred> fails { Trouble } {
+    let at = w.i
+    if w.how() is .Some(op) { if w.number() is .Some(n) { if !w.done() { // "over 100 high", "more than 20 litres"
+        if measured(w.peek(0), "") is .Some(x) { if w.measure(t, x.0) is .Some(f) { w.i += 1; return .Some(two(op, get(f.name, var("row")), number_of(n))) } }
+        if w.sees_field(0, t) { let f = w.field(t)?; if f.kind == .Number { return .Some(two(op, get(f.name, var("row")), number_of(n))) } }
+    } } }
+    w.i = at
+    if w.done() || !w.sees(0, "more less") || !w.sees(1, "than") { return .None }
+    let m = measured(w.toks[w.i].raw, "er") ?? { return .None }
+    let f = w.measure(t, m.0) ?? { return .None }
+    let op: given.Op = if w.eat("more than") { .Gt } else { w.i += 2; .Lt }
+    .Some(two(op, get(f.name, var("row")), w.value(.Some(f))?))
+}
+/// Those of `t` that belong to this. What is spoken of can't be what they belong to when it is one of them itself: the two would be mixed up.
+fn Way.of_that(mut w: Way, t: u64, x: At) -> Pred fails { Trouble } {
+    let by = w.link(t, x.t)?
+    w.must(!(x.id == row_id() && x.t != t))?
+    two(.Eq, get(by.name, var("row")), x.id.clone())
+}
+/// "tasks they own", "the tasks that I review": the word for what the owner or the reviewer does.
+fn Way.owned(mut w: Way, mut g: Group) -> bool fails { Trouble } {
+    let at = w.i
+    if !w.sees(0, "i they you it he she") || (w.near.is_empty() && !w.sees(0, "i you")) { return false }
+    let who = if w.asks && w.any("they he she") { let me = w.asker(.None)?; Ref { e: me.id, t: .Some(me.t), f: .None } } else { w.refers()? }
+    let x = w.at_of(who)?
+    let said = w.peek(0)
+    let by = w.links(g.t, x.t).filter { f => f.name == "${said}er" || f.name == "${said}r" || f.name == "${said}or" || (f.name == "author" && among(said, "wrote write made")) }
+    if by.is_empty() { w.i = at; return false }
+    w.i += 1
+    w.must(!(x.id == row_id() && x.t != g.t))?
+    g.so.push(two(.Eq, get(by[0].name, var("row")), x.id.clone()))
+    true
+}
+/// After "of", "by" or "for": what one of `t` belongs to. "A comment on a note" is any comment, and "on that note" only some.
+fn Way.linked(mut w: Way, t: u64) -> Vec<Pred> fails { Trouble } {
+    if w.any("themselves themself himself herself myself yourself") { let me = w.asker(.None)?; let by = w.link(t, me.t)?; return [two(.Eq, get(by.name, var("row")), me.id.clone())] }
+    let at = w.i
+    let one: Option<At> = try { let x = w.refers()?; .Some(w.at_of(x)?) } catch { _ => .None }
+    if one is .Some(x) { let by = w.link(t, x.t)?; return [two(.Eq, get(by.name, var("row")), x.id.clone())] }
+    w.i = at
+    let g = w.group(true)?
+    let by = w.link(t, g.t)?
+    w.must(g.from == w.many(g.t))?
+    w.preds_of(g.so, w.at_of(w.member(w.row(t), by))?)
+}
+
+// ---- what is said of something
+
+/// Take "and" or "or". Was it "or"?
+fn Way.or_next(mut w: Way) -> bool { w.i += 1; w.toks[w.i - 1].t == "or" }
+/// "is active and has no notes"
+fn Way.all_said(mut w: Way, x: Ref) -> Vec<Pred> fails { Trouble } { let first = w.said_of(x)?; w.and_more(x, move first)? }
+/// The same, when "is" or "has" has been taken.
+fn Way.all_said_after(mut w: Way, x: Ref) -> Vec<Pred> fails { Trouble } { let first = if w.toks[w.i - 1].t == "have" { w.having(x)? } else { w.being(x)? }; w.and_more(x, move first)? }
+fn Way.and_more(mut w: Way, x: Ref, move out: Vec<Pred>) -> Vec<Pred> fails { Trouble } {
+    while w.sees(0, "and or") {
+        let at = w.i
+        let or = w.or_next()
+        if !w.sees(0, "is are has have was does do not with without whose") && !(x.t is .Some(_) && w.state_next(x)) { w.i = at; break }
+        let more = if w.eat("whose") { let of = w.along(w.at_of(x)?)?; w.said_of(of)? } else if w.sees(0, "with without") { w.with(x)? } else if w.sees(0, "is are has have was does do") { w.said_of(x)? } else { w.being(x)? }
+        if or { out = w.either(out, more)? } else { out.append_move(more) }
+    }
+    out
+}
+fn Way.state_next(mut w: Way, x: Ref) -> bool { if x.t is .Some(t) { let said = w.peek(0); w.state_pred(w.row(t), said).is_some() } else { false } }
+fn Way.said_of(mut w: Way, x: Ref) -> Vec<Pred> fails { Trouble } {
+    let not = false
+    if w.any("do does did") { w.must(w.eat("not"))?; not = true }
+    if w.any("is are be was were being been am becomes become gets get") {
+        if w.any("not never") { not = !not }
+        let ps = w.being(x)?
+        return if not { w.opposites(ps)? } else { ps }
+    }
+    if w.any("has have having had") {
+        if w.eat("not") { not = !not }
+        let ps = w.having(x)?
+        return if not { w.opposites(ps)? } else { ps }
+    }
+    if w.any("belong belongs") {
+        w.must(w.eat("to") && x.t.is_some())?
+        let at = w.at_of(x)?
+        let i = w.i
+        let the = i < w.end && w.toks[i].the
+        if w.noun() is .Some(g) { if !the && g.so.is_empty() && g.from == w.many(g.t) && (w.done() || w.sees(0, "and or")) { // "belongs to a reader": to any that there is
+            let some: Expr = .Some { set: g.from, name: "x", so: .Two { op: .Eq, a: get("id", var("x")), b: w.member(at, w.link(at.t, g.t)?).e.clone() } }
+            return [.Test { of: if not { .Not { of: some } } else { some } }]
+        } }
+        w.i = i
+        let ps = w.preds_of(w.linked(at.t)?, at)
+        w.must(!ps.is_empty())?
+        return if not { w.opposites(ps)? } else { ps }
+    }
+    // "ends after it starts"
+    let t = x.t ?? { fail w.lost() }
+    if w.any("cost costs") { let f = w.measure(t, "price cost") ?? { fail w.lost() }; let ps = w.being(w.member(w.at_of(x)?, f))?; return if not { w.opposites(ps)? } else { ps } }
+    let f = w.spec.things[t].field(singular(w.word()?)) ?? { fail w.lost() }
+    w.must(f.kind == .Date)?
+    let ps = w.being(w.member(w.at_of(x)?, f))?
+    if not { w.opposites(ps)? } else { ps }
+}
+/// What comes after "is".
+fn Way.being(mut w: Way, x: Ref) -> Vec<Pred> fails { Trouble } {
+    if w.eat("not") { return w.opposites(w.being(x)?)? }
+    if w.eat("between") {
+        let a = w.value(x.f)?
+        w.must(w.eat("and"))?
+        let b = w.value(x.f)?
+        return [two(.Ge, x.e.clone(), move a), two(.Le, x.e.clone(), move b)]
+    }
+    if x.f is .Some(f) {
+        if f.kind == .Number { if w.eat("negative") { return [two(.Lt, x.e.clone(), number_of(0))] }; if w.eat("positive") { return [two(.Gt, x.e.clone(), number_of(0))] } }
+        if f.kind is .Text | .Date { if w.any("empty") { return [two(.Eq, x.e.clone(), .Lit { value: .Text { value: "" } })] }; if w.any("required mandatory filled set") { w.eat("in"); return [two(.Ne, x.e.clone(), .Lit { value: .Text { value: "" } })] } }
+    }
+    if x.t is .Some(t) { if w.compared(t)? is .Some(p) { return w.preds_of([p], w.at_of(x)?) } }
+    if w.how() is .Some(op) { let b = w.value(x.f)?; return [two(op, x.e.clone(), move b)] }
+    if x.t is .Some(t) {
+        let at = w.at_of(x)?
+        if w.eat("signed-in") { w.must(x.e == me_id())?; return [.Me { is_so: .None }] }
+        if w.any("mine yours theirs") || (w.any("my your their") && w.eat("own")) { // "a note that isn't theirs"
+            let me = w.asker(.None)?
+            if t == me.t { return [two(.Eq, x.e.clone(), me.id.clone())] }
+            return [two(.Eq, w.member(at, w.link(t, me.t)?).e.clone(), me.id.clone())]
+        }
+        let i = w.i
+        w.any("marked")
+        w.any("as in")
+        let said = w.peek(0)
+        if !said.is_empty() { if w.state_pred(at, said) is .Some(p) { w.i += 1; if w.any("flag") {}; return [p] } }
+        w.i = i
+        if w.any("in among") || w.eat("1 of") { // in a set that has a name
+            let set = w.i
+            if w.noun() is .Some(g) { if g.t == t { return [.Test { of: .Some { set: g.from.clone(), name: "x", so: .Two { op: .Eq, a: get("id", var("x")), b: x.e.clone() } } }] } }
+            w.i = set - 1
+        }
+        if w.sees(0, "with without") { return w.with(x)? }
+        if w.any("in on at") { // "in a bed": one that there still is
+            let g = w.group(true)?
+            let of = w.member(at, w.link(t, g.t)?)
+            if g.so.is_empty() { w.must(!g.many)?; return [.Test { of: .Some { set: g.from.clone(), name: "x", so: .Two { op: .Eq, a: get("id", var("x")), b: of.e.clone() } } }] }
+            return w.preds_of(g.so, w.at_of(of)?)
+        }
+        if w.any("by for of from") { return w.preds_of(w.linked(t)?, at) }
+        // "its author is me", "its reviewer is its owner"
+        let y = w.refers()?
+        w.must(y.t == x.t)?
+        if x.e == me_id() { return [two(.Eq, y.e.clone(), x.e.clone())] }
+        return [two(.Eq, x.e.clone(), y.e.clone())]
+    }
+    let b = w.value(x.f)?
+    [two(.Eq, x.e.clone(), move b)]
+}
+/// "with no notes", "without a title", "with price under 10 and stock over 5"
+fn Way.with(mut w: Way, x: Ref) -> Vec<Pred> fails { Trouble } {
+    if w.eat("without") { return w.opposites(w.having(x)?)? }
+    w.must(w.eat("with"))?
+    w.having(x)?
+}
+/// What comes after "has" or "with".
+fn Way.having(mut w: Way, x: Ref) -> Vec<Pred> fails { Trouble } {
+    let at = w.at_of(x)?
+    let out = w.having_one(at)?
+    loop {
+        let i = w.i
+        if !w.any("and or") { return out }
+        let or = w.toks[i].t == "or"
+        let more = try { if w.sees(0, "is are has have") { fail w.lost() }; w.having_one(at)? } catch { _ => { w.i = i; return out } }
+        if or { out = w.either(out, more)? } else { out.append_move(more) }
+    }
+}
+fn Way.having_one(mut w: Way, x: At) -> Vec<Pred> fails { Trouble } {
+    if w.eat("empty") { let f = w.field(x.t)?; return [two(.Eq, w.member(x, f).e.clone(), .Lit { value: .Text { value: "" } })] }
+    if w.sees(0, "more less") && w.sees_field(1, x.t) && w.peek(2) == "than" { // "more seats than its room's size"
+        let op: given.Op = if w.eat("more") { .Gt } else { w.i += 1; .Lt }
+        let f = w.field(x.t)?
+        w.i += 1
+        let b = w.value(.Some(f.clone()))?
+        return [two(op, w.member(x, f).e.clone(), move b)]
+    }
+    if w.eat("between") { // "between 1 and 5 stars"
+        let a = w.number() ?? { fail w.lost() }
+        w.must(w.eat("and"))?
+        let b = w.number() ?? { fail w.lost() }
+        let e = w.amount_had(x)?
+        return [two(.Ge, e.clone(), number_of(a)), two(.Le, e, number_of(b))]
+    }
+    let no = w.eat("no")
+    let op = w.how()
+    if w.sees_number(0) && !no {
+        let n = w.number() ?? { fail w.lost() }
+        let e = w.amount_had(x)?
+        return [two(op ?? .Eq, e, number_of(n))]
+    }
+    w.must(op.is_none())?
+    w.any("any some a")
+    if w.sees_field(0, x.t) {
+        let f = w.field(x.t)?
+        let of = w.member(x, f)
+        if f.kind == .Flag { return if no { [two(.Eq, of.e, .Lit { value: .Flag { value: false } })] } else { w.eat("equals"); if w.sees(0, "true false") { [two(.Eq, of.e.clone(), w.value(.None)?)] } else { [two(.Eq, of.e, .Lit { value: .Flag { value: true } })] } } }
+        let i = w.i
+        w.any("of is")
+        let said: Option<Vec<Pred>> = if no { .None } else { try { .Some(w.being(of)?) } catch { _ => .None } }
+        if said is .Some(ps) { return ps }
+        w.i = i
+        if f.kind == .Ref { // "an owner": one that there still is
+            let some: Expr = .Some { set: plural(f.to), name: "x", so: .Two { op: .Eq, a: get("id", var("x")), b: of.e.clone() } }
+            return [.Test { of: if no { .Not { of: some } } else { some } }]
+        }
+        w.must(f.kind is .Text | .Date)?
+        return [two(if no { .Eq } else { .Ne }, of.e, .Lit { value: .Text { value: "" } })]
+    }
+    let g = w.group(true)?
+    let by = w.links(g.t, x.t)
+    w.must(!by.is_empty())?
+    let out: Vec<Pred> = []
+    let which: Vec<Field> = if no { by.clone() } else { [by[w.pick(by.len())].clone()] } // having none is having none in any way
+    for f in which {
+        let some: Expr = .Some { set: g.from.clone(), name: "x", so: all_of(w.belonging(g, f, x, "x")?) }
+        out.push(.Test { of: if no { .Not { of: some } } else { some } })
+    }
+    out
+}
+/// After a number: how many of a group something has, or a field that is a number.
+fn Way.amount_had(mut w: Way, x: At) -> Expr fails { Trouble } {
+    if w.sees_field(0, x.t) { let f = w.field(x.t)?; w.must(f.kind == .Number)?; return w.member(x, f).e }
+    let g = w.group(true)?
+    let f = w.link(g.t, x.t)?
+    .Count { set: g.from.clone(), name: "x", so: all_of(w.belonging(g, f, x, "x")?) }
+}
+
+/// A whole condition, after "if" or "when": "it is done", "its order is paid", "there are no admins", "I am an admin".
+fn Way.clause(mut w: Way) -> Vec<Pred> fails { Trouble } {
+    let out = w.one_clause()?
+    while w.sees(0, "and or") {
+        let or = w.or_next()
+        let more = w.one_clause()?
+        if or { out = w.either(out, more)? } else { out.append_move(more) }
+    }
+    out
+}
+fn Way.one_clause(mut w: Way) -> Vec<Pred> fails { Trouble } {
+    if w.eat("there are no") || w.eat("there is no") {
+        let g = w.group(true)?
+        let conds = w.exprs(w.preds_of(g.so, At { t: g.t, id: get("id", var("x")) }))?
+        return [if conds.is_empty() { .None { set: g.from.clone() } } else { .Test { of: .Not { of: .Some { set: g.from.clone(), name: "x", so: all_of(conds) } } } }]
+    }
+    let x = w.refers()?
+    w.all_said(x)?
+}

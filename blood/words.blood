@@ -1,0 +1,183 @@
+namespace given.english
+
+// The words of ordinary English, brought to fewer: "no more than", "up to" and "a maximum of" are all "at most". What a
+// sentence is built like is for ways.blood; here it is only which words say the same.
+
+/// Said one way for another, wherever it comes. The first that fits is taken, so longer ones come first. Nothing means it adds nothing.
+priv const SAME: [(str, str); 187] = [
+    ("show me", "show"), ("show us", "show"), ("give me", "show"),
+    ("look after", "have"), ("looks after", "has"), ("be worth", "have"), ("is worth", "has"), ("are worth", "have"), ("be called off", "be removed"), ("called off", "cancelled"), ("call off", "cancel"), ("calls off", "cancels"), ("pull out", "remove"), ("pulls out", "removes"), ("pulling out", "removing"), ("pulled out", "removed"), ("wider than", "more than"), ("narrower than", "less than"), ("deeper than", "more than"), ("faster than", "more than"), ("slower than", "less than"), ("need both", "must have"), ("needs both", "must have"), ("have both", "have"), ("has both", "has"), ("be both", "be"), ("are both", "are"), ("is both", "is"), ("i want list of", "show"), ("we want list of", "show"), ("i need list of", "show"), ("we need list of", "show"), ("gets rid of", "removes"), ("getting rid of", "removing"),
+    ("must have been", "must be"), ("have not been", "are not"), ("has not been", "is not"), ("have never been", "are not"), ("has never been", "is not"), ("have been", "are"), ("has been", "is"), ("had been", "was"), ("limit of", "at most"), ("go away", "go"), ("goes away", "goes"), ("more than once", "more than 1 times"), ("older than", "more than"), ("younger than", "less than"), ("heavier than", "more than"), ("lighter than", "less than"), ("taller than", "more than"),
+    ("no more than", "at most"), ("not more than", "at most"), ("up to", "at most"), ("maximum of", "at most"), ("no fewer than", "at least"), ("no less than", "at least"), ("minimum of", "at least"),
+    ("no later than", "on or before"), ("not later than", "on or before"), ("no earlier than", "on or after"), ("not earlier than", "on or after"), ("later than", "after"), ("earlier than", "before"),
+    ("fewer than", "less than"), ("lower than", "less than"), ("smaller than", "less than"), ("shorter than", "less than"), ("cheaper than", "less than"),
+    ("greater than", "more than"), ("bigger than", "more than"), ("larger than", "more than"), ("higher than", "more than"), ("longer than", "more than"),
+    ("go below", "be less than"), ("goes below", "is less than"), ("drop below", "be less than"), ("fall below", "be less than"), ("go under", "be less than"), ("go above", "be more than"), ("go over", "be more than"), ("exceed", "be more than"), ("exceeds", "is more than"),
+    ("equal to", "equals"), ("same as", "equals"), ("identical to", "equals"),
+    ("only be able to", "can only"), ("must not be able to", "can not"), ("should not be able to", "can not"), ("is not allowed to", "can not"), ("are not allowed to", "can not"), ("am not allowed to", "can not"), ("is not able to", "can not"), ("are not able to", "can not"), ("is only allowed to", "can only"), ("are only allowed to", "can only"),
+    ("is allowed to", "can"), ("are allowed to", "can"), ("am allowed to", "can"), ("is permitted to", "can"), ("are permitted to", "can"), ("is able to", "can"), ("are able to", "can"),
+    ("is required to", "must"), ("are required to", "must"), ("has to", "must"), ("have to", "must"), ("needs to", "must"), ("need to", "must"), ("cannot", "can not"), ("could", "can"), ("might", "can"), ("shall", "must"),
+    ("nobody but", "only"), ("nobody except for", "only"), ("nobody except", "only"), ("nobody other than", "only"), ("nobody apart from", "only"), ("no one but", "only"), ("no one except for", "only"), ("no one except", "only"), ("no one other than", "only"), ("no one apart from", "only"),
+    ("no one", "nobody"), ("anybody", "anyone"), ("everybody", "everyone"), ("somebody", "someone"),
+    ("logged in", "signed-in"), ("logged-in", "signed-in"), ("signed in", "signed-in"), ("log in", "sign in"),
+    ("as soon as", "when"), ("every time that", "when"), ("every time", "when"), ("each time", "when"), ("whenever", "when"), ("as long as", "when"), ("so long as", "when"), ("provided that", "when"), ("provided", "when"), ("while", "when"),
+    ("once day", "every day"), ("once hour", "every hour"), ("once minute", "every minute"), ("daily", "every day"), ("hourly", "every hour"), ("each day", "every day"), ("each hour", "every hour"), ("each minute", "every minute"),
+    ("in order of", "sorted by"), ("ordered by", "sorted by"), ("sort by", "sorted by"), ("arranged by", "sorted by"), ("latest first", "newest first"), ("most recent first", "newest first"),
+    ("at same time", ""), ("at one time", ""), ("at any time", ""), ("at any one time", ""), ("at time", ""), ("at once", ""), ("in total", ""), ("as well", ""), ("any longer", ""), ("anymore", ""), ("no longer", "not"),
+    ("too", ""), ("also", ""), ("automatically", ""), ("immediately", ""), ("always", ""), ("ever", ""), ("yet", ""), ("still", ""), ("already", ""), ("currently", ""), ("please", ""), ("just", ""),
+    ("all of", "all"), ("any of", "any"), ("each of", "each"), ("left empty", "empty"), ("left blank", "empty"), ("blank", "empty"), ("missing", "empty"),
+    ("exactly one", "one"), ("get rid of", "remove"),
+]
+priv const COUNTED: [str; 21] = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty"]
+
+/// Words that are about how a sentence is built, and so are never the name of something it is about.
+priv const BUILT_WITH: str = "a an the and or not no of to in on at by for from with without who that which whose when if once after before unless until is are be was were been am has have had having do does did can may must should will never only all every each any some many much several few more less most least than own other another my your their its his her it they them me you i we us our someone anyone everyone nobody there as so then too also up down out over under one two three because"
+
+/// Is this a word for doing something, in any of its forms? "deleted", "deletes" and "deleting" are all "delete".
+fn is_form(said: str, verb: str) -> bool {
+    if said == verb { return true }
+    if verb.is_empty() || !said.starts_with(cut(verb, 0, verb.len - 1)) { return false }
+    let last = cut(verb, verb.len - 1, verb.len)
+    let less = cut(verb, 0, verb.len - 1)
+    let forms: Vec<str> = ["${verb}s", "${verb}es", "${verb}ed", "${verb}ing", "${verb}${last}ed", "${verb}${last}ing"]
+    if last == "e" { forms.push("${verb}d"); forms.push("${less}ing") }
+    if last == "y" { forms.push("${less}ies"); forms.push("${less}ied") }
+    forms.contains(said)
+}
+priv const DOING: [(Doing, str); 8] = [
+    (.Remove, "remove delete erase discard cancel drop clear wipe"), (.Add, "add create write make post place submit enter open"), (.Change, "change edit update modify alter rename"),
+    (.Mark, "mark flag"), (.Set, "set reset"), (.Up, "increase raise increment"), (.Down, "decrease reduce lower decrement subtract"), (.Show, "show list display see"),
+]
+@derive(Copy, Eq)
+enum Doing { None, Remove, Add, Change, Mark, Set, Up, Down, Show }
+fn doing(said: str) -> Doing {
+    if among(said, "made written") { return .Add }
+    for d in DOING { for v in d.1.split(" ") { if is_form(said, v) { return d.0 } } }
+    .None
+}
+
+/// Does this word say that something isn't there any more, without anyone doing it? "When a member leaves, their bookings go."
+fn goes(said: str) -> bool { among(said, "left gone") || (["leave", "go", "disappear", "vanish", "quit"].any { v => is_form(said, v) }) }
+
+/// What makes something be like this: "archive" for archived, "activate" for active, "pay" for paid.
+fn makes(state: str) -> Vec<str> {
+    for x in MADE { if x.0 == state { return x.1.split(" ") } }
+    if state.len > 4 && state.ends_with("ed") {
+        let stem = cut(state, 0, state.len - 2)
+        return [stem.clone(), "${stem}e", base_of(state)]
+    }
+    if state.ends_with("ve") { return ["${cut(state, 0, state.len - 1)}ate"] }
+    [state.clone()]
+}
+priv const MADE: [(str, str); 13] = [
+    ("dead", "die kill"), ("paid", "pay settle"), ("sent", "send"), ("sold", "sell"), ("done", "finish complete"), ("finished", "finish complete"), ("completed", "complete finish"), ("hidden", "hide"), ("lost", "lose"), ("public", "publish"), ("visible", "unhide"), ("open", "open reopen"), ("won", "win"),
+]
+/// Two words for one state, and two that are never both so.
+priv const ALIKE: [(str, str); 3] = [("done", "finished completed complete"), ("finished", "done completed complete"), ("completed", "done finished complete")]
+priv const OPPOSED: [(str, str); 8] = [("open", "closed shut"), ("closed", "open"), ("visible", "hidden"), ("hidden", "visible"), ("public", "private"), ("private", "public"), ("enabled", "disabled"), ("available", "taken")]
+fn alike(state: str, said: str) -> bool { for x in ALIKE { if x.0 == state && among(said, x.1) { return true } }; false }
+fn opposed(state: str, said: str) -> bool { for x in OPPOSED { if x.0 == state && among(said, x.1) { return true } }; false }
+fn causes(said: str, state: str) -> bool { makes(state).any { v => is_form(said, v) } }
+/// "deactivate" for active, "unblock" for blocked, "close" for open.
+fn undoes(said: str, state: str) -> bool {
+    for un in ["de", "un", "dis", "in"] { if said.len > un.len + 2 && said.starts_with(un) && causes(cut(said, un.len, said.len), state) { return true } }
+    for x in OPPOSED { if x.0 == state { for o in x.1.split(" ") { if (o.ends_with("ed") || o == "hidden") && causes(said, o) { return true } } } }
+    false
+}
+
+/// Is this noun what comes of doing this? A booking is made by booking, a payment by paying, a reservation by reserving.
+fn comes_of(noun: str, verb: str) -> bool {
+    if among(noun, "loan") && among(verb, "borrow lend") || noun == "registration" && verb == "register" || noun == "subscription" && verb == "subscribe" || noun == "purchase" && verb == "buy" || noun == "sale" && verb == "sell" { return true }
+    if verb.len < 3 { return false }
+    let less = if verb.ends_with("e") || verb.ends_with("y") { cut(verb, 0, verb.len - 1) } else { verb.clone() }
+    noun == verb || (["ing", "ment", "ation", "ion", "al"].any { e => noun == "$verb$e" || noun == "$less$e" }) || (verb.ends_with("y") && noun == "${less}ication")
+}
+
+/// Words for having more or less of something, and the fields that hold how much.
+priv const MEASURED: [(str, str, str); 10] = [
+    ("wide", "narrow", "width"), ("deep", "shallow", "depth"), ("fast", "slow", "speed"),
+    ("expensive costly pricey", "cheap", "price cost amount fee"), ("old", "young", "age"), ("big large", "small", "size"), ("long", "short", "length duration"), ("heavy", "light", "weight"), ("high tall", "low short", "height"), ("good", "bad", "rating score stars"),
+]
+/// "cheapest" and "cheaper" for "cheap", "biggest" for "big", with `end` as "est" or "er".
+priv fn degree(said: str, word: str, end: str) -> bool {
+    if (word == "good" && said == "best" || word == "bad" && said == "worst") && end == "est" || (word == "good" && said == "better" || word == "bad" && said == "worse") && end == "er" { return true }
+    let less = cut(word, 0, word.len - 1)
+    said == "$word$end" || (word.ends_with("e") && said == "$less$end") || (word.ends_with("y") && said == "${less}i$end") || said == "$word${cut(word, word.len - 1, word.len)}$end"
+}
+/// Which fields "cheapest" is about, and whether it means the most of them. `end` is empty for the word by itself, after "most" or "least".
+fn measured(said: str, end: str) -> Option<(str, bool)> {
+    for x in MEASURED {
+        for w in x.0.split(" ") { if if end.is_empty() { said == w } else { degree(said, w, end) } { return .Some((x.2.clone(), true)) } }
+        for w in x.1.split(" ") { if if end.is_empty() { said == w } else { degree(said, w, end) } { return .Some((x.2.clone(), false)) } }
+    }
+    .None
+}
+
+fn measured_word(fields: str) -> str { for x in MEASURED { if x.2 == fields { return x.0.split(" ")[0].clone() } }; "" }
+
+fn word_at(all: Vec<Token>, k: u64) -> str { if k < all.len() && !all[k].quoted { all[k].t.clone() } else { "" } }
+fn number_at(all: Vec<Token>, k: u64) -> bool { k < all.len() && !all[k].quoted && digit(all[k].t.byte(0)) }
+/// Words that come after what they are about, put where the others are: "once" at the end is "1 times", "3 notes at most" is "at most
+/// 3 notes", and "users are limited to 3 notes" is "users can have at most 3 notes".
+fn in_place(move all: Vec<Token>) -> Vec<Token> {
+    let n = all.len()
+    for k in 1..n { if (k + 1 == n || among(word_at(all, k + 1), "per")) && among(word_at(all, k), "once twice") {
+        let out = all.slice(0, k)
+        out.push(word_as(if word_at(all, k) == "once" { "1" } else { "2" }))
+        out.push(word_as("times"))
+        out.append_move(all.slice(k + 1, n))
+        return out
+    } }
+    for k in 1..n { if word_at(all, k) == "limited" && word_at(all, k + 1) == "to" && number_at(all, k + 2) && k + 3 < n && !among(word_at(all, k + 3), "per for") && among(word_at(all, k - 1), "is are be") {
+        let modal = word_at(all, k - 1) == "be"
+        let out = all.slice(0, k - 1)
+        for x in (if modal { "have at most" } else { "can have at most" }).split(" ") { out.push(word_as(x)) }
+        out.append_move(all.slice(k + 2, n))
+        return out
+    } }
+    let last = if n > 3 && word_at(all, n - 2) == "at" && word_at(all, n - 1) == "most" { n - 2 } else if n > 2 && among(word_at(all, n - 1), "max maximum tops") { n - 1 } else { n }
+    if last < n { let k = last; while k > 0 { k -= 1; if number_at(all, k) { let out = all.slice(0, k); out.push(word_as("at")); out.push(word_as("most")); out.append_move(all.slice(k, last)); return out } } }
+    all
+}
+
+/// The words of a sentence as ordinary English has them, without what adds nothing.
+fn loose_words(s: str) -> Vec<Token> {
+    let toks = tokenize(s)
+    let out: Vec<Token> = []
+    let i: u64 = 0
+    while i < toks.len() {
+        let x = toks[i].clone()
+        let next = if i + 1 < toks.len() { toks[i + 1].t.clone() } else { "" }
+        let after = if i + 2 < toks.len() { toks[i + 2].t.clone() } else { "" }
+        if x.quoted { out.push(x.clone()); i += 1; continue }
+        if next == "'" && after == "t" && x.t.ends_with("n") { // "isn't"
+            let w = if x.t == "can" { "can" } else if x.t == "won" { "will" } else { cut(x.t, 0, x.t.len - 1) }
+            out.push(word_as(w))
+            out.push(word_as("not"))
+            i += 3
+            continue
+        }
+        if next == "'" && among(after, "re ve") && among(x.t, "they we you") { out.push(x.clone()); out.push(word_as(if after == "re" { "are" } else { "have" })); i += 3; continue }
+        if next == "'s" && among(x.t, "it that there who what he she") { out.push(x.clone()); out.push(word_as("is")); i += 2; continue }
+        if x.t == "'" && out.len() > 0 { out.push(word_as("'s")); i += 1; continue } // "the customers' orders"
+        out.push(x.clone())
+        i += 1
+    }
+    for x in SAME { out = said_as(out, x.0, x.1) }
+    for x in mut out { if !x.quoted { if (COUNTED.find_index { c => c == x.t }) is .Some(n) { x.t = "$n"; x.raw = "$n" } } }
+    in_place(out)
+}
+fn word_as(w: str) -> Token { Token { raw: w.clone(), t: w.clone() } }
+priv fn said_as(all: Vec<Token>, was: str, now: str) -> Vec<Token> {
+    let from = was.split(" ")
+    let out: Vec<Token> = []
+    let i: u64 = 0
+    while i < all.len() {
+        let same = i + from.len() <= all.len()
+        for k in 0..from.len() { if same && (all[i + k].quoted || all[i + k].t != from[k]) { same = false } }
+        if !same { out.push(all[i].clone()); i += 1; continue }
+        if !now.is_empty() { for w in now.split(" ") { out.push(word_as(w)) }; out[out.len() - now.split(" ").len()].raw = all[i].t.clone() } // "cheaper" also says what there is less of
+        i += from.len()
+    }
+    out
+}

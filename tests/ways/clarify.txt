@@ -1,0 +1,71 @@
+# The 30 lines of evals/clarify.ts, on the program they are tried with there.
+== notes
+A user has a name, an email and an active flag.
+A note has a title, a body and a done flag and belongs to a user as author.
+Given users from @db.users.
+Given notes from @db.notes.
+Given the signed-in user as me.
+--
+> Users have a name and an email.
+= A user has a name and an email.
+> Every note belongs to one user.
+= A note belongs to a user as author.
+> When a user is deleted, delete their notes.
+= Whenever a user is removed, remove that user's notes.
+> If a user is deleted, their notes should be deleted too.
+= Whenever a user is removed, remove that user's notes.
+> Deleting a user deletes all of their notes.
+= Whenever a user is removed, remove that user's notes.
+> Only the author can delete a note.
+= Only remove a note when its author is me.
+> Only the author of a note may edit it.
+= Only change a note when its author is me.
+> You can only edit your own notes.
+= Only change a note when its author is me.
+> People can't edit someone else's notes.
+= Only change a note when its author is me.
+> Nobody may have more than five notes.
+= Refuse anything that leaves more than 5 notes per author.
+> A user can have at most 5 notes.
+= Refuse anything that leaves more than 5 notes per author.
+> Each user can write up to five notes.
+= Refuse anything that leaves more than 5 notes per author.
+> Titles can't be empty.
+= Refuse anything that leaves notes with title equals empty.
+> A note must have a title.
+= Refuse anything that leaves notes with title equals empty.
+> Two users can't have the same email.
+= Refuse anything that leaves more than 1 user per email.
+> Emails are unique.
+? Refuse anything that leaves more than 1 user per email.
+? There are never more than 1 user per email.
+> Inactive users can't add notes.
+? Only add a note when I am active.
+? Only add a note when its author's active equals true.
+> A user who isn't active cannot write notes.
+? Only add a note when I am active.
+? Only add a note when its author's active equals true.
+> Show all notes, newest first.
+= Show notes as a list with title, body and done, newest first.
+> Show my notes sorted by title.
+= Get notes with author equals me as my notes. Show my notes as a list with title, body and done, sorted by title.
+> Let users mark notes as done.
+= Each note has a "Mark as done" button to mark that note as done.
+> There should be a button to delete a note.
+= Each note has a "Delete" button to remove that note.
+> Notes start out as drafts.
+!
+> Active users are users with active equal to true.
+= Get users with active equals true as active users.
+> Active users are the users who are active.
+= Get users with active equals true as active users.
+> It should show a header bar at the top of the screen.
+!
+> Cuando se borra un usuario, borra también sus notas.
+!
+> Nadie puede tener más de cinco notas.
+!
+> Make it feel fast and friendly.
+!
+> Old notes should be cleaned up.
+!

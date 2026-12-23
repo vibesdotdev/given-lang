@@ -12,7 +12,7 @@ Whenever a charge becomes paid, mark that charge's order as paid.
 Whenever a charge becomes declined, mark that charge's order as unpaid.
 Whenever a charge becomes failed, mark that charge's order as unpaid.
 Whenever an order is removed, remove that order's charges.
-There are never more than 1 payments per order.
+There is never more than 1 payment per order.
 Show orders as a list with total and status.
 For example, add an order with total equals 5 and @bank.charge answers paid for charge 1, then there is 1 order with status equals paid.
 For example, add an order and @bank.charge answers declined for charge 1 and @bank.charge answers paid for charge 1, then it is refused.

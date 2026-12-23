@@ -87,3 +87,19 @@ export const inFiles: Record<string, string[]> = {
   '/x/lib/shop.given': ['Use users and Root from ./people.', 'Use active users from ./people.', 'An order belongs to a user and has a total number.', 'Get orders with total more than 5 as big orders.', 'Whenever a user is removed, remove that user\'s orders.', 'Only add an order when its user is in active users.', 'There is one till with total equals 3.'],
 }
 export const joined = (files: Record<string, string[]>): Files => Object.fromEntries(Object.entries(files).map(([k, v]) => [k, v.join('\n')]))
+
+/** What does something to others when something happens, said in many ways, without saying whose they are. `all` says it is all of them. */
+export const WHOSE = 'A member has a name, an email and an active flag.\nA room has a name and an open flag and belongs to a member as host.\nA booking has a paid flag and a price number and belongs to a member and belongs to a room.\nA task has a paid flag and a price number and belongs to a member as owner and belongs to a member as reviewer.\nA receipt has a paid flag and a price number and belongs to a booking.\nGet bookings with paid equals false as open bookings.\n'
+export function* reaching(all = ''): Generator<{ words: string; of: string }> {
+  const does: [string, string][] = [['remove', 'are removed'], ['delete', 'are deleted'], ['get rid of', 'go'], ['mark', 'are marked as not paid'], ['set the price of', ''], ['increase the price of', ''], ['reduce the price of', '']]
+  const end = (verb: string) => (verb === 'mark' ? ' as not paid' : verb.startsWith('set') ? ' to 0' : / the price/.test(verb) ? ' by 1' : '')
+  for (const [of, others] of [['member', ['bookings', 'tasks', 'receipts']], ['booking', ['receipts']], ['room', ['bookings', 'receipts']]] as const)
+    for (const when of [`a ${of} is removed`, `a ${of} is deleted`, ...(of === 'member' ? ['a member leaves', 'a member becomes inactive', 'the member is no longer active'] : of === 'booking' ? ['a booking becomes paid', 'a booking is marked as paid'] : ['a room is closed', 'a room becomes not open'])])
+      for (const many of others)
+        for (const set of [many, `the ${many}`, `paid ${many}`, `the unpaid ${many}`, `${many} with price more than 10`, `${many} that are not paid`, `${many} whose price is less than 5`, ...(many === 'bookings' ? ['open bookings'] : [])])
+          for (const [active, passive] of does) {
+            const which = `${all}${all && set.startsWith('the ') ? set.slice(4) : set}`
+            const say = [`${active} ${which}${end(active)}`, ...(passive ? [`${which} ${passive}`] : [])]
+            for (const x of say) for (const words of [`When ${when}, ${x}`, `Whenever ${when}, ${x}`, `${x[0]!.toUpperCase()}${x.slice(1)} when ${when}`]) yield { words, of }
+          }
+}
