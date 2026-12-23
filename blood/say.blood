@@ -353,6 +353,10 @@ fn Spec.sentence(s: Spec, x: Meaning) -> str {
             let who = s.thing_said(set)
             "each $who in $set has a \"${m.label}\" button to ${s.effects_said(m.does, who)}"
         }
+        .Link { label, to } => "show a \"$label\" link to \"$to\""
+        .Links => "show links to the sections"
+        .Header { stays } => "show a header ${if stays { "that stays " } else { "" }}at the top"
+        .Put { what, spot } => "put ${listed(what.map { x => s.shown_said(x) }, "and")} ${match spot { .Header => "in the header", .Section { title } => "in a section called \"$title\"", .Beside => "beside each other", .Below { what: x } => "below ${s.shown_said(x)}" }}"
         .Example { m } => {
             let steps: Vec<str> = []
             for x in m.does { steps.push(s.step_said(x)) }
