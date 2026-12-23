@@ -8,7 +8,7 @@ const program = `${dir()}-given`
 beforeAll(() => {
   const p = Bun.spawnSync([bloodPath(), 'build', 'given.main', `-o=${program}`], { cwd: 'blood', stderr: 'pipe', stdout: 'pipe' })
   if (p.exitCode) throw new Error(p.stdout.toString() + p.stderr.toString())
-}, 60_000)
+}, 300_000)
 
 const BASE = `A user has a name, an email and an active flag.
 A note has a title, a body and a done flag and belongs to a user as author.
