@@ -11,6 +11,7 @@ given forms                list the kinds of sentence
 build    --out DIR         where generated files go (default: out/NAME/TARGET)
          --even-if-unsure  also when a check gave up, but never when something breaks
 check    --upto N          how many of each thing to try (default 2)
+         --proved          stop unless every promise is proved for any number of things, which takes z3 or cvc5
 
 given --version            which one this is
 
@@ -91,9 +92,9 @@ priv fn said_upto(u: Upto) -> str { ": ${covered(u)}" }
 priv fn some_of(xs: Vec<str>, last: str) -> str { if xs.len() < 2 { std.text.join(xs, "") } else { "${std.text.join(xs.slice(0, xs.len() - 1), ", ")} $last ${xs[xs.len() - 1]}" } }
 
 @derive(Copy, Eq)
-priv enum Found { Holds, Unsure, Breaks }
+priv enum Found { Holds, Unsure, Breaks, Unproved } // the last only when asked for proof
 /// Says what holds, what breaks and what it gave up on, and which of these there was.
-priv fn check_file(path: str, spec: given.english.Spec, mut lock: given.english.Lock, upto: u64, p: Paint, mut out: Printed) -> Found needs { std.sys.Fs } fails { Odd, Halt } {
+priv fn check_file(path: str, spec: given.english.Spec, mut lock: given.english.Lock, upto: u64, proved: bool, p: Paint, mut out: Printed) -> Found needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Odd, Halt } {
     let locks: Vec<(str, given.english.Lock)> = []
     let history = given.english.changed_history(spec, lock)?
     for m in spec.modules {
@@ -104,10 +105,26 @@ priv fn check_file(path: str, spec: given.english.Spec, mut lock: given.english.
     if !history.is_empty() { fail Halt { why: "${p.with(31, "These files only grow.")}\n${std.text.join(history.map { h => "  $h" }, "\n")}" } }
     let broken = false
     let unsure = false
-    for c in given.english.check_all(spec, mut lock, upto, locks)? {
+    let checked = given.english.check_all(spec, mut lock, upto, locks)?
+    let solver = find_solver()
+    let proofs = given.english.prove_all(spec, checked, mut lock, locks, solver)?
+    let open: Vec<str> = []
+    let i: u64 = 0
+    for c in checked {
         let v = c.v.clone()
+        let proof = if i < proofs.each.len() { proofs.each[i].clone() } else { given.english.Proven {} }
+        if i < proofs.each.len() && !proof.proved { open.push(v.title.clone()) }
+        i += 1
+        let rests = if v.needs.is_empty() { "" } else { ", rests on ${numbered(v.needs)}" }
+        let known = if !proof.from.is_empty() { ", settled in ${proof.from}.given" } else if proof.kept { ", unchanged" } else { "" }
+        // A proof is worth more than having tried a lot, and is as good when there was too much to try.
+        if proof.proved { out.line("${p.with(32, "always")} ${v.title}. ${p.dim("proved for any number of things by ${proof.by}$rests$known")}"); continue }
+        if v.holds && proof.tried {
+            out.line("${p.with(33, "so far")} ${v.title}. ${p.dim("${v.situations} situations$rests${said_upto(v.upto)}$known")}")
+            out.line(p.dim("       Not proved for more than that: ${proof.why}."))
+            continue
+        }
         if v.holds {
-            let rests = if v.needs.is_empty() { "" } else { ", rests on ${numbered(v.needs)}" }
             let how: Vec<str> = []
             if !v.title.starts_with("Example") { how.push("${v.situations} situations$rests${said_upto(v.upto)}") }
             if !c.from.is_empty() { how.push("settled in ${c.from}.given") } else if c.kept { how.push("unchanged") }
@@ -121,6 +138,7 @@ priv fn check_file(path: str, spec: given.english.Spec, mut lock: given.english.
             out.line("${p.with(31, "GAVE UP")} ${v.title}. ${p.dim("It may hold or not.")}")
             for x in v.gave_up { out.line("       $x") }
             out.line(p.dim("       What I tried: ${covered(v.upto)}."))
+            if proof.tried { out.line(p.dim("       Not proved either: ${proof.why}.")) }
             continue
         }
         broken = true
@@ -130,6 +148,13 @@ priv fn check_file(path: str, spec: given.english.Spec, mut lock: given.english.
             out.line("       Appending this makes it hold:")
             for s in v.suggest { out.line("         ${p.with(1, s)}") }
         }
+    }
+    for x in proofs.never { out.line("${p.with(1, "careful")} $x") }
+    if !open.is_empty() && solver.is_none() && proofs_wanted() { out.line(p.dim("       What holds was tried with what is listed there, and no more. With z3 or cvc5 here, or named by GIVEN_SOLVER, I can prove it for any number.")) }
+    if !broken && proved && !open.is_empty() {
+        out.line("\n${p.with(31, "Not proved for any number of things:")}")
+        for x in open { out.line("  $x") }
+        return .Unproved
     }
     if broken { .Breaks } else if unsure { .Unsure } else { .Holds }
 }
@@ -172,6 +197,7 @@ pub fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.P
     let upto: u64 = 2
     let to = ""
     let dir = ""
+    let proved = false
     let guessing = false
     let rest: Vec<str> = []
     let i: u64 = 0
@@ -182,7 +208,7 @@ pub fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.P
             i += 2
             continue
         }
-        if words[i] == "--even-if-unsure" { guessing = true } else { rest.push(words[i].clone()) }
+        if words[i] == "--even-if-unsure" { guessing = true } else if words[i] == "--proved" { proved = true } else { rest.push(words[i].clone()) }
         i += 1
     }
     if rest.len() == 1 && rest[0] == "forms" { for f in given.english.FORMS { out.line(f) }; std.sys.Stdio.write_out(out.text)?; return 0 }
@@ -200,7 +226,7 @@ pub fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.P
         else if verb == "core" { let j = given.english.Json.new(); j.core(given.english.lower(spec)); out.line(std.text.from_utf8_lossy(given.english.spaced(j.out))) }
         else {
             let lock = lock_of(path)?
-            let known = check_file(path, spec, mut lock, upto, p, mut out)?
+            let known = check_file(path, spec, mut lock, upto, proved, p, mut out)?
             ok = known == .Holds || (known == .Unsure && guessing)
             if known == .Unsure && !ok && verb == "build" { out.line("\nNothing was built, because a check gave up. To build it all the same, say --even-if-unsure.") }
             if ok { lock.statements = given.english.meanings_of(spec)? }

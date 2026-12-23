@@ -5,7 +5,7 @@
     ▲                 │        ▲                              │
     └──────say────────┘        └────────────lift──────────────┘
                       │
-                      └──check──▶  every reachable situation, up to N of each thing
+                      └──check──▶  every reachable situation, up to N of each thing, and a proof for any number
 ```
 
 What this owes to Alloy, TLA+, Ivy, Inform, Datalog, SQL and others, and where they do better, is in [PRIOR-ART.md](PRIOR-ART.md).
@@ -56,12 +56,52 @@ and an id never changes at all. Code from outside can also ask to belong to some
 `given build` then replays the same changes through the generated code, the refused ones too, and compares every result. A
 comparison in which nothing could be tried is a failure, not agreement.
 
+## What is proved
+
+With z3 or cvc5 there, the Blood program goes on from the check and tries to prove each promise that didn't break, for any number of
+things. [blood/logic.blood](https://github.com/vibesdotdev/given-lang/tree/main/blood/logic.blood) turns the published form into SMT-LIB, the text that solvers share, in which nothing has a size. Then it asks two
+things. Can it be wrong at the start? And if it is so before some change, along with everything else that is proved, can it be wrong after
+that change and all it sets off? If the answer to both is no, no number of changes gets there.
+
+| Said | Means |
+|---|---|
+| `always` | proved |
+| `so far` | nothing that was tried breaks it, and it is not proved. It says what was tried and which change and sentences are in the way |
+| `GAVE UP` | there was too much to try, and it is not proved either |
+| `BREAKS` | here is how |
+| `careful Nobody can ever …` | sentences that together always refuse something. Only a warning |
+
+- **"I don't know" is never a yes.** Nor is running out of time, a crash, or an answer to something else.
+- **Promises lean on each other.** One can be needed to show another, so those about the same things are proved together. One that can't be
+  is dropped, and the rest are shown again without it. What a guard asks when something is added is tried in the same way, since it is often
+  what is missing. When a promise is only so far, stating what it needs as a promise too can be enough.
+- **What can't be followed exactly is made looser,** never tighter: after three rounds of the same "whenever", or when the order might matter,
+  whatever it writes to may be anything. So a true promise can go without a proof, and a false one can't get one.
+- **A proof is kept with what it rests on:** every sentence that has a part in it, the other promises that could be leant on, and what
+  can't be changed. If any of that changes, or a promise it could lean on goes, it is void. Without a solver, one that is not void still counts.
+
+A mistake in the logic could prove anything, so `tests/prove.test.ts` attacks it in two ways. It takes sentences out of samples, makes programs at
+random, and sees whether the checker can break what was proved. And it takes changes the machine made and asks the solver whether each could
+have come out as it did.
+
+What a proof does not cover:
+
+- **The code that is made.** That is tried with every change up to a small number, as before, and not proved.
+- **Several changes in one transaction.** A proof is about one change and all it sets off, then the next. Postgres takes everything
+  that one transaction does as one change, and judges "Only …" before the "whenever" sentences have acted, so doing two things in one transaction
+  can break what is proved for doing them in turn. A "Refuse anything …" is looked at in the end, so it does hold.
+- **What was there already.** It starts from nothing. `given data` looks for what breaks a promise in a database that you have.
+- **Numbers past 9007199254740991.** To the solver whole numbers have no end. Generated code refuses larger ones.
+- **That the sentences finish,** and don't depend on their order. That is still tried with a few of each.
+- **Totals.** A promise can compare how many there are with any amount. It can't yet say anything about the total of a field.
+
 ## What is cached
 
 | Kept | Until this changes |
 |---|---|
 | A generated file | Its text. It is made again each time, which is quick, and written only if it differs |
 | A check | Any statement that could affect it, found by following what each one reads and writes |
+| A proof | Any of those, or a promise that it could lean on |
 | The comparison with generated code | The program's meaning, or any generated file |
 
 These are kept in a lock file beside the sentences, and either `given` program can go on from what the other wrote.
@@ -227,10 +267,10 @@ sentence is listed with its line number.
 
 ## What this does not do
 
-- **It is not a proof for any number of things.** It covers every case up to N of each (2 unless you
-  say otherwise), and the numbers and dates it lists. Most mistakes of this kind show up with two or three, but that is not a proof.
+- **Not everything is proved.** Without a solver, or where it says "so far", it covers every case up to N of each (2 unless you
+  say otherwise), and the numbers and dates it lists. Most mistakes of this kind show up with two or three, but that is not a proof. See [what is proved](#what-is-proved).
 - **Several changes in one transaction are not tried.** A database judges them together, when they are kept. The
-  checker makes each change by itself, with everything it sets off.
+  checker makes each change by itself, with everything it sets off, and so does a proof.
 - **Of things with very many fields, only every two changed together are tried,** and the check then says that it gave up.
 - **It cannot tell whether a sentence says what you meant.** Saying it back is the only safeguard.
 - **Generated programs only keep things in SQLite.** Postgres and MySQL are targets: they apply the sentences
@@ -255,6 +295,7 @@ after what it is made from, which nothing ever finished reading.
 |---|---|
 | What a program does | done: agrees on every sample, as any target has to |
 | Finding what breaks, loops or disagrees | done: tries the same situations and tells the same story, about 10 times as fast |
+| Proving promises for any number of things | done, and only in Blood |
 | Suggesting sentences, following examples, and warning about rights | done: the same sentences, stories and warnings |
 | Reading sentences, saying them back, and the published form | done: the same meanings, words and refusals, over tens of thousands of scrambled texts |
 | The `given` command | `read`, `check`, `build`, `core` and `forms`: the same output and the same exit code. One file that needs nothing else, for Linux, macOS and Windows. Code it can't run where it is, it writes, calls untried, and ends with 2 |
@@ -267,7 +308,5 @@ after what it is made from, which nothing ever finished reading.
 
 - Numbers are whole, and 1.5 is refused with a hint to count in cents or grams. Every target agrees about whole numbers and
   few agree about the rest. Exact decimals would need the same rounding in all of them.
-- **Proof for any number.** The middle form is small enough to hand to a solver. That would replace "up
-  to 2 of each" with "always" for many promises.
 - **Long files.** After a hundred appended sentences, people need a view of only what is in force. The
   data for that exists; the view does not.

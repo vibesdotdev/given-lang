@@ -159,7 +159,7 @@ describe('the reader', () => {
 // ---- what people type
 
 const said = (command: string[], cwd: string) => {
-  const p = Bun.spawnSync([...command], { cwd, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe', env: { ...process.env, NO_COLOR: '1' } })
+  const p = Bun.spawnSync([...command], { cwd, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe', env: { ...process.env, NO_COLOR: '1', GIVEN_SOLVER: 'none' } }) // only the Blood one can prove anything: see prove.test.ts
   return { out: p.stdout.toString(), err: p.stderr.toString(), code: p.exitCode }
 }
 /** Both, run on a folder with these files in it, print the same and end the same. */

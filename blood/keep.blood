@@ -7,7 +7,7 @@ const CHECKER: u64 = 9 // the same as in src/check.ts
 
 pub struct Agreed { key: str, cases: u64 }
 pub struct Output { target: str, files: Vec<(str, str)>, agrees: Option<Agreed> } // each file, and the hash of what was written in it
-pub struct Lock { statements: Vec<str> = [], checks: Vec<(str, given.Verdict)> = [], built: Vec<Output> = [] }
+pub struct Lock { statements: Vec<str> = [], checks: Vec<(str, given.Verdict)> = [], built: Vec<Output> = [], proofs: Vec<(str, Kept)> = [] } // proofs.blood says what is in the last
 
 // ---- hashes
 
@@ -290,6 +290,7 @@ pub fn Lock.text(l: Lock) -> str fails { given.Odd } {
         j.close('}')
     }
     j.close('}')
+    j.proofs(l)
     j.close('}')
     "${std.text.from_utf8_lossy(spaced(j.out))}\n"
 }
@@ -352,5 +353,6 @@ pub fn Lock.read(text: str) -> Lock fails { given.Odd } {
         if given.member(values[i], "agrees") is .Some(a) { agrees = .Some(Agreed { key: given.text_of(a, "key")?, cases: given.number(given.need(a, "cases")?)?.to_u64() }) }
         l.built.push(Output { target: keys[i].clone(), files: move files, agrees })
     } }
+    l.read_proofs(v)?
     l
 }

@@ -42,6 +42,8 @@ jobs:
         with: { bun-version: 1.4.5 }
       - run: .github/install-blood.sh
       - run: bun install --frozen-lockfile
+      - if: matrix.name == 'prove' # a solver, which is all that makes proofs possible
+        run: python3 -m venv /tmp/z3 && /tmp/z3/bin/pip install -q z3-solver==5.5.0.0 && echo "GIVEN_SOLVER=/tmp/z3/bin/z3" >> "$GITHUB_ENV"
       - run: bun test tests/${{ matrix.name }}.test.ts
 
   blood:
