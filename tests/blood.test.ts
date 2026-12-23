@@ -1,6 +1,7 @@
 // The part of Given that is written in Blood, held to the same answers as the part written in TypeScript.
+import { Database } from 'bun:sqlite'
 import { beforeAll, describe, expect, test } from 'bun:test'
-import { appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { build, checkAll } from '../src/build'
 import { EMBEDDED } from '../src/embed'
@@ -9,9 +10,12 @@ import { canonical, type Spec } from '../src/ir'
 import { FORMS, ReadError, read, sentences } from '../src/read'
 import { sayerOf } from '../src/say'
 import { bloodPath } from '../src/targets/blood.try'
+import { liftAll } from '../src/lift'
 import { external } from '../src/targets/external'
+import { svelte } from '../src/targets/svelte'
+import { typescript } from '../src/targets/typescript'
 import { dir, FULL, grow, KINDS, lock } from './helpers'
-import { amended, inFiles, joined, reaching, scrambled, type Files, WHOSE, worked } from './random'
+import { amended, inFiles, joined, program as plain, reaching, scrambled, spoiled, type Files, WHOSE, worked } from './random'
 
 // GIVEN_PROGRAM holds one that is already built to all of this, such as the one people download.
 const program = process.env.GIVEN_PROGRAM ?? `${dir()}-given`
@@ -180,10 +184,12 @@ test('nobody has nothing, and that lets nobody in', async () => {
 
 // ---- what people type
 
-const said = (command: string[], cwd: string) => {
-  const p = Bun.spawnSync([...command], { cwd, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe', env: { ...process.env, NO_COLOR: '1', GIVEN_SOLVER: 'none' } }) // only the Blood one can prove anything: see prove.test.ts
+const said = (command: string[], cwd: string, env: Record<string, string> = {}) => {
+  const p = Bun.spawnSync([...command], { cwd, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe', env: { ...process.env, NO_COLOR: '1', GIVEN_SOLVER: 'none', ...env } }) // only the Blood one can prove anything: see prove.test.ts
   return { out: p.stdout.toString(), err: p.stderr.toString(), code: p.exitCode }
 }
+/** Where src/ lists every kind of sentence, Blood's offers the closest ones. */
+const but = (x: string) => x.replace(/(I know sentences like|The closest I know|Nothing I know is close)[^]*$/, '')
 /** Both, run on a folder with these files in it, print the same and end the same. */
 async function typed(files: Record<string, string>, ...words: string[]) {
   const all: ReturnType<typeof said>[] = []
@@ -193,8 +199,6 @@ async function typed(files: Record<string, string>, ...words: string[]) {
     for (const [name, x] of Object.entries(files)) await Bun.write(`${at}/${name}`, x)
     all.push(said([...command, ...words], at))
   }
-  // Where src/ lists every kind of sentence, Blood's offers the closest ones.
-  const but = (x: string) => x.replace(/(I know sentences like|The closest I know|Nothing I know is close)[^]*$/, '')
   expect({ ...all[1]!, err: but(all[1]!.err) }).toEqual({ ...all[0]!, err: but(all[0]!.err) })
   return all[0]!
 }
@@ -300,24 +304,32 @@ const everything = (at: string) => Object.fromEntries((readdirSync(at, { recursi
  * Three folders go through the same steps: one with the TypeScript program, one with the Blood one, and one where they
  * take turns, so each has to go on from what the other kept. All three have to say the same and hold the same files.
  */
-function inTurns() {
+/** `turns`: 2 for a folder each, and 3 for one more where they take turns. */
+function inTurns(turns = 3, env: Record<string, string> = {}) {
   const ts = [process.execPath, `${process.cwd()}/src/cli.ts`]
-  const at = [dir(), dir(), dir()]
+  const at = Array.from({ length: turns }, dir)
   for (const x of at) mkdirSync(x, { recursive: true })
   let n = 0
   return (files: Record<string, string>, words: string[], first?: (at: string) => void) => {
     const all = at.map((x, i) => {
       for (const [name, t] of Object.entries(files)) { mkdirSync(dirname(`${x}/${name}`), { recursive: true }); writeFileSync(`${x}/${name}`, t) }
       first?.(x)
-      const r = said([...((i === 0 || (i === 2 && n % 2)) ? ts : [program]), ...words], x)
-      return { out: r.out.replaceAll(x, 'HERE'), err: r.err.replaceAll(x, 'HERE'), code: r.code, files: everything(x) }
+      const r = said([...((i === 0 || (i === 2 && n % 2)) ? ts : [program]), ...words], x, env)
+      return { out: r.out.replaceAll(x, 'HERE'), err: but(r.err.replaceAll(x, 'HERE')), code: r.code, files: everything(x) }
     })
     n++
     expect(all[1]).toEqual(all[0]!)
-    expect(all[2]).toEqual(all[0]!)
+    if (all[2]) expect(all[2]).toEqual(all[0]!)
     return all[0]!
   }
 }
+const EVERY = [...new Bun.Glob('{samples,examples}/**/*.given').scanSync('.')].sort()
+/** What is there to show a refusal. */
+const ALONE = ['samples/fizzbuzz.given', 'samples/login.given', 'samples/tictactoe.given']
+/** What is there to show sentences that break. */
+const BREAK = ['examples/rivals/endless.given', 'examples/rivals/sum.given', 'examples/rivals/tree.given']
+const ending = (path: string, well: RegExp) => (ALONE.includes(path) ? /statement \d+: / : BREAK.includes(path) ? /BREAKS/ : well)
+const TO_SQLITE = ['build', 'app.given', '--to', 'sqlite']
 const TO_BLOOD = ['build', 'app.given', '--to', 'blood', '--upto', '1']
 
 describe('building', () => {
@@ -351,6 +363,56 @@ describe('building', () => {
     expect(mine.out).toContain('left alone page.css: it was edited by hand.\n')
     expect(mine.files[page]).toBe('main { color: green }')
   }, 60_000)
+  for (const path of EVERY) test(`makes the same SQLite from ${path}`, () => {
+    const near = Object.fromEntries(EVERY.filter((f) => dirname(f) === dirname(path)).map((f) => [f, readFileSync(f, 'utf8')]))
+    const r = inTurns(2)(near, ['build', path, '--to', 'sqlite', '--upto', '1'])
+    expect(r.out + r.err).toMatch(ending(path, /behaves as the sentences say/))
+  }, 60_000)
+  test('makes the same SQLite from programs made at random', () => {
+    for (let i = 500; i < 515; i++) expect(inTurns(2)({ 'app.given': worked(i) }, [...TO_SQLITE, '--upto', '1']).out).toContain('behaves as the sentences say')
+  }, 110_000)
+  test('SQLite edited into something else is caught by both, in the same words', () => {
+    const app = `A user has a name and a last-name.\nOnly add a user when the number of users is less than 1.\nRefuse anything that leaves users with name equals "x".\nEach user has a "Copy" button to set name of that user to that user's last-name.`
+    const go = inTurns(2)
+    expect(go({ 'app.given': app }, TO_SQLITE).out).toContain('behaves as the sentences say')
+    const edits = [['rules/s002.sql', '< 1', '< 2'], ['rules/s002.sql', "ABORT, 'Only", "ABORT, 'Just"], ['rules/s003.sql', 'leaves users', 'leaves people'], ['changes/copyUser.sql', '= :last_name', '= :name'], ['tables/users.sql', 'CREATE', 'CRATE']] as const
+    for (const [file, from, to] of edits) {
+      const edit = (from: string, to: string) => (at: string) => {
+        const path = `${at}/out/app/sqlite/${file}`
+        const was = readFileSync(path, 'utf8')
+        expect(was).toContain(from)
+        writeFileSync(path, was.replaceAll(from, to))
+      }
+      const r = go({}, TO_SQLITE, edit(from, to))
+      expect([file, r.code]).toEqual([file, 1])
+      go({}, TO_SQLITE, edit(to, from))
+    }
+  }, 60_000)
+  // With no database there both write the same files, and say in the same words that nothing tried them.
+  for (const to of ['postgres', 'mysql'])
+    test(`makes the same for ${to}, from every sample and from programs made at random`, () => {
+      const all = Object.fromEntries(EVERY.map((f) => [f, readFileSync(f, 'utf8')]))
+      const nowhere = { PGHOST: '/nowhere', MYSQL_UNIX_PORT: '/nowhere/s' }
+      const go = inTurns(2, nowhere)
+      for (const path of EVERY) { const r = go(all, ['build', path, '--to', to, '--upto', '1']); expect(r.out + r.err).toMatch(ending(path, /Written, but not tried\. .*may make a database/)) }
+      let made = 0
+      for (let i = 700; i < 730; i++) if (inTurns(2, nowhere)({ 'app.given': worked(i) }, ['build', 'app.given', '--to', to, '--upto', '1']).files[`out/app/${to}/schema.sql`]) made++
+      expect(made).toBeGreaterThan(25) // the others hold a sentence that breaks
+    }, 110_000)
+  // Whichever program has SQLite in it, the answer is the same.
+  for (const has of ['node', 'bun', 'deno', 'sqlite3'])
+    test.skipIf(!Bun.which(has))(`tries SQLite with ${has}`, () => {
+      const at = dir()
+      mkdirSync(`${at}/bin`, { recursive: true })
+      symlinkSync(Bun.which(has)!, `${at}/bin/${has}`)
+      writeFileSync(`${at}/app.given`, text('team'))
+      const p = Bun.spawnSync([program, ...TO_SQLITE, '--upto', '1'], { cwd: at, env: { ...process.env, PATH: `${at}/bin` } })
+      expect(p.stdout.toString() + p.stderr.toString()).toContain('behaves as the sentences say in all 92 changes tried')
+      const file = `${at}/out/app/sqlite/rules/_users.sql`
+      writeFileSync(file, readFileSync(file, 'utf8').replace('BEGIN', 'BEGUN'))
+      const q = Bun.spawnSync([program, ...TO_SQLITE, '--upto', '1'], { cwd: at, env: { ...process.env, PATH: `${at}/bin` } })
+      expect([q.exitCode, q.stdout.toString() + q.stderr.toString()]).toEqual([1, expect.stringContaining('near "BEGUN": syntax error')])
+    }, 60_000)
   test('has the same runtime in it: bun src/embed.ts', () => expect(readFileSync('blood/embedded.blood', 'utf8')).toBe(EMBEDDED))
   test('makes the same Blood from awkward texts and names', () => {
     const go = inTurns()
@@ -430,7 +492,7 @@ Show users as a list with last-name, sorted by last-name.` }, TO_BLOOD)
     mkdirSync(`${at}/old`, { recursive: true })
     writeFileSync(`${at}/app.given`, text('todo'))
     for (const verb of ['read', 'check']) expect(alone([verb, 'app.given']).code).toBe(0)
-    for (const [to, needs] of [['svelte', 'Bun or Deno, and none of them is here'], ['blood', 'Blood, and it is not here']] as const) {
+    for (const [to, needs] of [['svelte', 'Bun or Deno, and none of them is here'], ['blood', 'Blood, and it is not here'], ['sqlite', 'Node 22.13 or later, Bun, Deno or sqlite3']] as const) {
       const r = alone(['build', 'app.given', '--to', to])
       expect([r.code, r.err.startsWith('Written, but not tried. ')]).toEqual([2, true])
       expect(r.err).toContain(needs)
@@ -444,11 +506,200 @@ Show users as a list with last-name, sorted by last-name.` }, TO_BLOOD)
     const r = alone(['build', 'app.given', '--to', 'svelte'], dirname(process.execPath))
     expect(r.out).toContain('behaves as the sentences say')
   }, 60_000)
-  test('says so when a target is not in it yet', async () => {
+})
+
+describe('a database', () => {
+  const ts = [process.execPath, `${process.cwd()}/src/cli.ts`]
+  /** What both say of a database, each of its own copy. After it, both copies have the same in them. */
+  const both = (app: string, make: string, ...words: string[][]) => {
+    const all = [ts, [program]].map((command) => {
+      const at = dir()
+      mkdirSync(at, { recursive: true })
+      writeFileSync(`${at}/app.given`, app)
+      if (make) { const db = new Database(`${at}/app.db`); db.exec(make); db.close() }
+      const heard = words.map((w) => { const r = said([...command, ...w], at); return { ...r, out: r.out.replaceAll(at, 'HERE'), err: r.err.replaceAll(at, 'HERE') } })
+      if (!existsSync(`${at}/app.db`)) return { heard, has: [] }
+      const db = new Database(`${at}/app.db`)
+      const has = db.query('SELECT type, name, sql FROM sqlite_master ORDER BY rowid').all() as { type: string; name: string }[]
+      return { heard, has: [...has, ...has.filter((x) => x.type === 'table').map((x) => db.query(`SELECT * FROM "${x.name.replaceAll('"', '""')}"`).all())] }
+    })
+    expect(all[1]).toEqual(all[0]!)
+    return all[0]!.heard
+  }
+  const data = (...more: string[]) => ['data', 'app.given', '--db', 'app.db', ...more]
+  for (const path of EVERY.filter((p) => !ALONE.includes(p) && !p.includes('clinic'))) test(`is made ready the same for ${path}`, () => {
+    both(readFileSync(path, 'utf8'), '', data(), data('--apply'), data(), data('--rules'), data('--rules', '--apply'), data('--rules', '--apply'), data(), ['lift', 'app.db'])
+  }, 60_000)
+  test('and is told the same about what is already in it', () => {
+    let broken = 0
+    for (let seed = 600; seed < 612; seed++) {
+      let x = seed * 2654435761
+      const upto = (n: number) => { x = (Math.imul(x ^ (x >>> 15), 2246822519) + 0x9e3779b9) >>> 0; return x % n }
+      const rows = (n: number, row: (id: number) => string) => Array.from({ length: n }, (_, i) => `(${row(i + 1)})`).join(', ')
+      const app = `${worked(seed)}\nThere are never more than 2 bookings per room.\nGiven user with id equals 1 as user A.\nGiven users from @db.users.\nGiven rooms from @db.rooms.\nGiven bookings from @db.bookings.`
+      const make = `CREATE TABLE users (id INTEGER PRIMARY KEY, age INT);
+        CREATE TABLE Rooms (id INTEGER PRIMARY KEY, size NUMERIC, is_open BOOLEAN, owner_id INTEGER);
+        CREATE TABLE bookings (id INTEGER PRIMARY KEY, room_id INTEGER REFERENCES Rooms (id), cost REAL);
+        INSERT INTO users VALUES ${rows(3, (i) => `${i}, ${['NULL', upto(4)][upto(2)]}`)};
+        INSERT INTO Rooms VALUES ${rows(4, (i) => `${i}, ${upto(4)}, ${upto(2)}, ${1 + upto(4)}`)};
+        INSERT INTO bookings VALUES ${rows(9, (i) => `${i}, ${1 + upto(5)}, ${upto(6) / 2}`)}`
+      const [r] = both(app, make, data(), data('--rules'), ['lift', 'app.db'])
+      if (r!.out.includes('already break')) broken++
+    }
+    expect(broken).toBeGreaterThan(8)
+  }, 60_000)
+  test('that the sentences disagree with, or that has odd things in it', () => {
+    const app = 'A user has a name, a last-name, an admin flag, an age number, a start date and a status of open or shut.\nThere is one counter with count equals 10.\nA note belongs to a user and has a text.\nThere are never users with name equals "Bo\'s" or last-name equals "x".\nThere are never users whose age is more than 3.\nThere are never users with admin equals true.\nGiven users from @db.users.'
+    const make = (users: string) => `CREATE TABLE users (${users}); CREATE VIEW shown AS SELECT * FROM users; CREATE TABLE "order items" (id INTEGER PRIMARY KEY); CREATE TABLE pairs (a, b);`
+    both(app, make('id INTEGER PRIMARY KEY, name TEXT, last_name TEXT, is_admin INTEGER, age REAL, "start" TEXT, status TEXT'), data(), data('--rules'), data('--rules', '--apply'), data('--apply'), ['lift', 'app.db'])
+    both(app, `${make('id TEXT PRIMARY KEY, name INT, last_name, admin BOOLEAN NOT NULL, Age NUMERIC, extra TEXT NOT NULL, other TEXT NOT NULL DEFAULT 1')} INSERT INTO users VALUES ('a', 2, NULL, 1, 4, '', '')`, data(), data('--apply'), ['lift', 'app.db'])
+    const [r] = both(app, `${make('id INTEGER PRIMARY KEY, name TEXT, last_name TEXT, admin BOOLEAN, age REAL, start TEXT, status TEXT')} INSERT INTO users VALUES (1, 'Bo''s', 'q"\n\té', 0, 1.5, '2026-01-01', 'open'), (2, '', 'x', 7, 9.25, NULL, 'shut'), (3, 'z', '', 0, 5, '', 'open')`, data(), data('--apply'), data())
+    expect(r!.out).toContain('age 9.25')
+    for (const more of ['"first name" TEXT, "count" INT, photo BLOB, "state" TEXT CHECK ("state" IN (\'on\', \'Off\')), has_pets INT CHECK(has_pets in (0,1)), born DATETIME', 'a TEXT, A2 VARCHAR(20), "if" TEXT, "order" INT, "user_id" INT'])
+      both('A user has a name.', `CREATE TABLE users (id INTEGER PRIMARY KEY, ${more}); CREATE TABLE person (id INTEGER PRIMARY KEY, user_id INT, boss INTEGER REFERENCES users); CREATE TABLE when_ (id INTEGER PRIMARY KEY); CREATE TRIGGER t AFTER INSERT ON users BEGIN SELECT 1; END`, ['lift', 'app.db'], data())
+    both('A user has a name.', '', ['data', 'app.given'], ['lift', 'app.db'], ['lift', 'nowhere.given'])
+  }, 60_000)
+  test('is left as it was when anything goes wrong, whatever is used to reach it', () => {
+    const app = 'A user has a name.\nA note belongs to a user.\nGiven users from @db.users.\nGiven notes from @db.notes.'
+    for (const has of ['node', 'bun', 'deno', 'sqlite3'].filter((x) => Bun.which(x))) {
+      const at = dir()
+      mkdirSync(`${at}/bin`, { recursive: true })
+      symlinkSync(Bun.which(has)!, `${at}/bin/${has}`)
+      writeFileSync(`${at}/app.given`, app)
+      const db = new Database(`${at}/app.db`)
+      db.exec('CREATE TABLE things (id INTEGER PRIMARY KEY); CREATE INDEX notes ON things (id)') // so there can't be a table of that name
+      const run = (...words: string[]) => { const p = Bun.spawnSync([program, ...words], { cwd: at, env: { ...process.env, PATH: `${at}/bin` } }); return [p.exitCode, p.stdout.toString() + p.stderr.toString()] }
+      expect([has, ...run(...data('--rules', '--apply'))]).toEqual([has, 1, expect.stringContaining('Nothing was changed, because this went wrong: there is already an index named notes')])
+      expect(db.query('SELECT count(*) AS n FROM sqlite_master').get()).toEqual({ n: 2 })
+      db.exec('DROP INDEX notes; INSERT INTO things VALUES (1)')
+      expect([has, ...run(...data('--rules', '--apply'))]).toEqual([has, 0, expect.stringContaining('done   app.db')])
+      expect([has, ...run(...data('--rules'))]).toEqual([has, 0, expect.stringContaining('keeps every promise')])
+    }
+  }, 60_000)
+})
+
+describe('code back to sentences', () => {
+  type Code = { path: string; text: string }
+  /** What both make of this code. Where neither can read it, each says why in the words of its own parser. */
+  const both = (all: Code[]): string => {
+    let ours: string
+    try { ours = liftAll(all).text } catch (e) { ours = (e as Error).message }
     const at = dir()
-    await Bun.write(`${at}/app.given`, 'A user has a name.')
-    const r = said([program, 'build', 'app.given', '--to', 'sqlite'], at)
-    expect(r.err).toContain('sqlite is not in this program yet')
-    expect(r.code).toBe(1)
+    for (const { path, text } of all) { mkdirSync(dirname(`${at}/${path}`), { recursive: true }); writeFileSync(`${at}/${path}`, text) }
+    const theirs = said([program, 'lift', ...all.map((x) => x.path)], at)
+    if (theirs.code === 1 && theirs.err.includes("can't be read as code") && !/^# Drafted/.test(ours)) expect(ours).toContain("can't be read as code")
+    // The parser of the Blood program also refuses code that would never run, such as an import inside a function.
+    else if (theirs.code !== 1 || !theirs.err.includes("can't be read as code")) expect(theirs.out + theirs.err).toBe(`${ours}\n`)
+    return theirs.out + theirs.err
+  }
+  const made = (spec: Spec, target: { units: typeof typescript.units } = typescript): Code[] => target.units(spec).map((u) => ({ path: u.path, text: u.text() })).filter((x) => !/(^|\/)((given|store|page)\.ts|page\.css)$/.test(x.path))
+  const ordinary = `export interface TeamMember { id: number; name: string; active: boolean; score: number; joined: Day; role: 'admin' | 'guest' }
+interface Task {
+  id: number
+  title: string
+  teamMemberId: number
+  boss: number /* a team-member */
+  done: boolean
+  hours: number
+  tags: string[]
+}
+let teamMembers: TeamMember[] = []
+let tasks: Task[] = []
+const openTasks = () => tasks.filter((t) => !t.done)
+const bigTasks = tasks.filter((t) => t.hours > 3 && (t.done || t.title === 'x'))
+const recent = teamMembers.filter((m) => m.joined > '2026-01-01' || m.score * 2 > 1.5)
+const recentOnes = teamMembers.filter((m) => m.joined > '2026-01-01')
+const taskA = 4
+
+export function removeMember(id: number) {
+  teamMembers = teamMembers.filter((m) => m.id !== id)
+  tasks = tasks.filter((t) => t.teamMemberId !== id)
+}
+function kick(m: number) {
+  teamMembers = teamMembers.filter((x) => x.id !== m)
+}
+function finish(id: number) {
+  const task = tasks.find((t) => t.id === id)
+  if (!task) return
+  task.done = true
+  task.hours += 1
+}
+function finishAgain(id: number) { tasks = tasks.map((t) => (t.id === id ? { ...t, done: true } : t)) }
+function rename(old: string) {
+  const task = tasks.find((t) => t.title === old)
+  if (task) task.title = 'new'
+}
+const addTask = (title: string, teamMemberId: number) => {
+  const member = teamMembers.find((m) => m.id === teamMemberId)
+  if (!member?.active) { return }
+  tasks = [...tasks, { id: 1, title, teamMemberId, done: false, hours: 0, tags: [] }]
+}
+function addOther(teamMemberId: number) {
+  if (!teamMembers.some((m) => m.id === teamMemberId)) throw new Error('no')
+  tasks.push({ id: Date.now(), teamMemberId, title: \`a\` } as Task)
+}
+function dropTeam(team: number) {
+  tasks = tasks.filter((t) => t.hours !== team)
+  teamMembers = teamMembers.filter((t) => t.score !== team)
+}
+if (tasks) {}
+tasks.length = 0
+`
+  test('the same from every sample and example', () => {
+    for (const path of EVERY) {
+      let spec: Spec
+      try { spec = read(readFileSync(path, 'utf8'), path) } catch { continue } // one shows a refusal
+      for (const target of [typescript, svelte]) { const back = both(made(spec, target)); expect(back).toStartWith('# Drafted'); expect(back).not.toContain('Not understood') }
+    }
+    expect(both(made(read(KINDS), svelte))).toStartWith('# Drafted') // a page with everything on it
+  }, 60_000)
+  test('the same from programs made at random', () => {
+    for (let i = 600; i < 650; i++) for (const app of [worked(i), plain(i)]) expect(both(made(read(app)))).toContain('\nWhenever ')
+  }, 60_000)
+  test('ordinary code, with what it does not understand told', () => {
+    const r = both([{ path: 'tasks.ts', text: ordinary }])
+    expect(r).toContain('A task has a title and belongs to a team-member and belongs to a team-member as boss and has a done flag and a hours number.')
+    expect(r).toContain('#   removeMember will remove tasks with team-member equals that team-member, but kick (tasks.ts:23) makes the same change without it.')
+    expect(r).toContain('#   tasks.ts:9  tags: string[]')
+    expect(r).toContain('#   tasks.ts:46  what else dropTeam does')
+    expect(r).toContain("(in rename)") // found by something else than its id, so it is not known which one it is
+    expect(r).not.toContain('1.5\n') // sentences have whole numbers only
+  })
+  test('code that someone left halfway', () => {
+    const team = made(read(text('team')))
+    for (let i = 0; i < 300; i++) {
+      const at = i % (team.length + 3)
+      both(at < team.length ? team.map((x, k) => (k === at ? { ...x, text: spoiled(x.text, i) } : x)) : [{ path: 'tasks.ts', text: spoiled(ordinary, i) }])
+    }
+  }, 60_000)
+  const members = readFileSync('examples/lift/Members.svelte', 'utf8')
+  test('an ordinary page', () => {
+    const page = (from: string, to: string) => { expect(members).toContain(from); return both([{ path: 'Members.svelte', text: members.replace(from, to) }]) }
+    expect(both([{ path: 'Members.svelte', text: members }])).toContain('Each user in active users has a "Remove" button to remove that user.')
+    expect(page('{#each activeUsers as', '{#each [...activeUsers].sort((a, b) => b.id-a.id) as')).toContain('with name, newest first.')
+    expect(page('{#each activeUsers as', '{#each activeUsers.toSorted(() => Math.random()) as')).toContain('the order of active users')
+    // A button that is there only sometimes is not one that is always there.
+    const some = page('<button onclick={() => removeUser(user.id)}>Remove</button>', '{#if user.name}<button onclick={() => removeUser(user.id)}>Remove</button>{/if}')
+    expect(some).toContain('{#if user.name}')
+    expect(some).not.toContain('"Remove" button')
+    expect(page('<script lang="ts">', '<script module>\n  let n = 1\n</script>\n<script lang="ts">')).toContain('Members.svelte:1  <script module>')
+    page('<ul>', '<svelte:head><title>People</title><meta property="og:title" content="People" /><meta name="robots" content="none" /></svelte:head><p>Hello</p><ul>')
+    // Each thing a function is given goes where it is used, and not all of them where the first one does.
+    page('  function exportCsv', `  function rename(id: number, name: string) { users = users.map((u) => (u.id === id ? { ...u, name } : u)) }\n  function exportCsv`)
+    const renamed = both([{ path: 'M.svelte', text: members.replace('  function exportCsv', `  function rename(id: number, name: string) { users = users.map((u) => (u.id === id ? { ...u, name } : u)) }\n  function exportCsv`).replace('removeUser(user.id)}>Remove', "rename(user.id, 'x')}>Rename") }])
+    expect(renamed).toContain('has a "Rename" button to set name of that user to "x".')
+  })
+  test('pages that someone left halfway', () => {
+    const team = made(read(text('team')), svelte)
+    const pages = team.flatMap((x, i) => (x.path.endsWith('.svelte') ? [i] : []))
+    for (let i = 0; i < 200; i++) {
+      const at = pages[i % (pages.length * 2)]
+      both(at === undefined ? [{ path: 'Members.svelte', text: spoiled(members, i) }] : team.map((x, k) => (k === at ? { ...x, text: spoiled(x.text, i) } : x)))
+    }
+  }, 60_000)
+  test('a file that is not there, or is not code', () => {
+    expect(both([{ path: 'A.svelte', text: '<ul>\n{#each' }])).toMatch(/^A\.svelte:\d+ can't be read as code: /)
+    expect(both([{ path: 'a.ts', text: 'let users = [' }])).toMatch(/^a\.ts:1 can't be read as code: /)
+    for (const command of [[program], [process.execPath, `${process.cwd()}/src/cli.ts`]]) expect(said([...command, 'lift', 'gone.ts'], '.')).toEqual({ out: '', err: 'There is no file gone.ts.\n', code: 1 })
   })
 })

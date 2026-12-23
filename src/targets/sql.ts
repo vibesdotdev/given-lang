@@ -72,9 +72,10 @@ export class SqlWriter {
     if ('calc' in p.value) return `coalesce(${test}, ${this.no})`
     return isMe(p.value) ? `(${test} AND ${this.value(p.value, it)} <> 0)` : test
   }
+  protected readonly through: RegExp = /"(test|calc)":/
   where(s: Some, it?: (field: string) => string): string {
     // Looking through another table as well, each field says whose it is.
-    const row = canonical(s.where).match(/"(test|calc)":/) ? (f: string) => `${this.set(s.from)}.${this.q(f)}` : (f: string) => this.q(f)
+    const row = canonical(s.where).match(this.through) ? (f: string) => `${this.set(s.from)}.${this.q(f)}` : (f: string) => this.q(f)
     return s.where.length ? ` WHERE ${s.where.map((p) => this.pred(p, row, it ?? row)).join(' AND ')}` : ''
   }
   some(s: Some, columns = '*', it?: (field: string) => string): string { return `SELECT ${columns} FROM ${this.set(s.from)}${this.where(s, it)}` }

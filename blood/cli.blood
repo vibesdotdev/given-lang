@@ -1,14 +1,16 @@
 namespace given
 
-// What people type: "given read app.given". src/cli.ts is the same in TypeScript, and does the rest of the commands.
+// What people type: "given read app.given". src/cli.ts is the same in TypeScript.
 
 const USAGE: str = "given read FILE.given      say back what each sentence means
 given now FILE.given       the program as it is now, without what was replaced
 given why FILE.given 12    how statement 12 came to be, and what rests on it
 given check FILE.given     find sentences that break, fight or loop
 given fmt FILE.given       make what you wrote clear, and ask only what has to be asked
-given build FILE.given --to TARGET   check, then generate: typescript, svelte or blood, or anything else with a program of your own: --to ./my-target
+given build FILE.given --to TARGET   check, then generate: typescript, svelte, sqlite, postgres, mysql or blood, or anything else with a program of your own: --to ./my-target
 given core FILE.given      the published form, which such a program is given
+given data FILE.given --db FILE.db   what a SQLite database needs, and what in it breaks a promise
+given lift FILE...         turn code or a database into sentences, as a draft: FILE.ts, FILE.svelte or FILE.db
 given forms                list the kinds of sentence
 
 build    --out DIR         where generated files go (default: out/NAME/TARGET)
@@ -20,13 +22,14 @@ fmt      --add \"…\"         add this too, in your own words, and show the dif
          --even-if-unsure  also when a check gave up, but never when something breaks
 check    --upto N          how many of each thing to try (default 2), and for \"why\", how many were tried
          --proved          stop unless every promise is proved for any number of things, which takes z3 or cvc5
+data     --apply           make the changes; without it, they are only shown
+         --rules           have the database apply the sentences itself, whatever program uses it
 
 given --version            which one this is
 
 With nothing after it, given answers one message about a program, as any target does."
 /// The same as in package.blood and package.json. A test holds them together.
 const VERSION: str = "0.0.1"
-priv const ELSEWHERE: str = "is not in this program yet. The one that runs on Bun has it: https://github.com/vibesdotdev/given-lang"
 
 /// What a command has to say, printed all at once.
 struct Printed { text: str = "" }
@@ -47,7 +50,7 @@ fn gather(path: str, mut all: Vec<given.english.File>) needs { std.sys.Fs } {
     all.push(given.english.File { path: path.clone(), text: text.clone() })
     for used in given.english.uses_in(text) { gather(given.english.found_at(used, path), mut all) }
 }
-priv fn load(path: str, p: Paint) -> given.english.Spec needs { std.sys.Fs } fails { Halt } {
+fn load(path: str, p: Paint) -> given.english.Spec needs { std.sys.Fs } fails { Halt } {
     let files: Vec<given.english.File> = []
     gather(path, mut files)
     if files.is_empty() { fail Halt { why: "There is no file $path." } }
@@ -61,11 +64,13 @@ priv fn load(path: str, p: Paint) -> given.english.Spec needs { std.sys.Fs } fai
 
 priv fn pad(s: str, width: u64) -> str { let out = ""; while out.len + s.len < width { out.push(" ") }; out.push(s); out }
 
-priv fn read_back(spec: given.english.Spec, p: Paint, mut out: Printed) {
-    for s in spec.statements { for i in 0..s.meanings.len() {
+/// From this statement on.
+fn read_back(spec: given.english.Spec, from: u64, p: Paint, mut out: Printed) {
+    for s in spec.statements { if s.n < from { continue }; for i in 0..s.meanings.len() {
         let line = "${pad(if i > 0 { "" } else { "${s.n}" }, 3)}  ${spec.say(s.meanings[i])}"
         out.line(if s.forgotten_by > 0 { p.dim("$line  [replaced by ${s.forgotten_by}]") } else { line })
     } }
+    if from > 1 { return }
     for t in spec.things { if t.inferred && !t.fields.is_empty() {
         out.line(p.dim("     I worked out from the above: ${spec.say(.Thing { name: t.name.clone(), fields: t.fields.clone() })}"))
     } }
@@ -195,17 +200,19 @@ priv fn settled(spec: given.english.Spec, lock: given.english.Lock, p: Paint) fa
     fail Halt { why: "${p.with(31, "Nothing is built while something is not settled.")}\n${std.text.join(all.map { x => "  Statement $x" }, "\n")}\nSay it another way and run \"given fmt\", or build without it: --unsettled" }
 }
 
-priv const TARGETS: str = "sqlite postgres mysql"
 /// One of the targets here by name, or a program anywhere by its path.
 priv fn target_of(to: str) -> given.english.Target needs { std.sys.Fs } fails { Halt, std.sys.IoError } {
     if to == "blood" { return .Blood }
     if to == "typescript" { return .TypeScript }
     if to == "svelte" { return .Svelte }
-    if !to.contains("/") { fail Halt { why: if given.english.among(to, TARGETS) { "$to $ELSEWHERE" } else { "Say what to build with --to: typescript, svelte, blood, or the path of a program, such as ./my-target." } } }
+    if to == "sqlite" { return .Sqlite }
+    if to == "postgres" { return .Postgres }
+    if to == "mysql" { return .Mysql }
+    if !to.contains("/") { fail Halt { why: "Say what to build with --to: typescript, svelte, sqlite, postgres, mysql, blood, or the path of a program, such as ./my-target." } }
     if !std.sys.Fs.exists(to)? { fail Halt { why: "There is no target $to." } }
     .Program { path: whole_path(to)?, name: given.english.base_name(to) }
 }
-priv fn whole_path(path: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+fn whole_path(path: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
     std.path.normalize(if std.path.is_abs_in(std.path.host_flavor(), path) { path.clone() } else { "${slashed(std.sys.Fs.resolve(".")?)}/$path" })
 }
 /// A path as everything here reads it. Windows takes "/" as well as "\\", which is only part of a name elsewhere.
@@ -234,34 +241,39 @@ pub fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.P
     let upto: u64 = 2
     let to = ""
     let dir = ""
+    let db = ""
+    let applying = false
+    let rules = false
     let unsettled = false
     let proved = false
     let guessing = false
     let rest: Vec<str> = []
     let i: u64 = 0
     while i < words.len() {
-        if given.english.among(words[i], "--upto --to --out") && i + 1 < words.len() {
+        if given.english.among(words[i], "--upto --to --out --db") && i + 1 < words.len() {
             let x = words[i + 1].clone()
-            if words[i] == "--upto" { upto = std.num.parse_u64(x) ?? 0 } else if words[i] == "--to" { to = slashed(x) } else { dir = slashed(x) }
+            if words[i] == "--upto" { upto = std.num.parse_u64(x) ?? 0 } else if words[i] == "--to" { to = slashed(x) } else if words[i] == "--db" { db = slashed(x) } else { dir = slashed(x) }
             i += 2
             continue
         }
-        if words[i] == "--even-if-unsure" { guessing = true } else if words[i] == "--proved" { proved = true } else if words[i] == "--unsettled" { unsettled = true } else { rest.push(words[i].clone()) }
+        match words[i] { "--even-if-unsure" => guessing = true, "--proved" => proved = true, "--apply" => applying = true, "--rules" => rules = true, "--unsettled" => unsettled = true, x => rest.push(x.clone()) }
         i += 1
     }
     if rest.contains("--look") { std.sys.Stdio.eprintln("Looking at a page in a browser is not in this program yet. Until it is: bun src/cli.ts build FILE.given --to svelte --look"); return 1 }
     if rest.len() == 1 && rest[0] == "forms" { for f in given.english.FORMS { out.line(f) }; out.line("Not settled: it should feel friendly."); std.sys.Stdio.write_out(out.text)?; return 0 }
     if rest.len() == 1 && given.english.among(rest[0], "--help -h help") { std.sys.Stdio.write_out("$USAGE\n")?; return 0 }
     if rest.len() == 1 && rest[0] == "--version" { std.sys.Stdio.write_out("given $VERSION\n")?; return 0 }
-    if !rest.is_empty() && given.english.among(rest[0], "data draft lift") { std.sys.Stdio.eprintln("${rest[0]} $ELSEWHERE"); return 1 }
-    if rest.len() != 2 && !(rest.len() == 3 && rest[0] == "why") || !given.english.among(rest[0], "read now why check build core") || upto == 0 { std.sys.Stdio.eprintln(USAGE); return 1 }
+    if !rest.is_empty() && rest[0] == "draft" { std.sys.Stdio.eprintln("That is said another way now: given fmt FILE.given --add \"what you want\", with --show to only look."); return 1 }
+    if rest.len() < 2 || !given.english.among(rest[0], "read now why check build core lift data") || (rest.len() > 2 && rest[0] != "lift" && !(rest.len() == 3 && rest[0] == "why")) || upto == 0 { std.sys.Stdio.eprintln(USAGE); return 1 }
     let ok = true
     let code: u8 = 1
     let why = try {
         let verb = rest[0].clone()
         let path = slashed(rest[1])
-        let spec = load(path, p)?
-        if verb == "read" { read_back(spec, p, mut out) }
+        let spec = if verb == "lift" { given.english.Spec {} } else { load(path, p)? }
+        if verb == "lift" { lift_for(rest.slice(1, rest.len()).map { x => slashed(x) }, mut out)? }
+        else if verb == "read" { read_back(spec, 1, p, mut out) }
+        else if verb == "data" { ok = data_for(spec, db, applying, rules, p, mut out)? }
         else if verb == "now" { show_now(path, spec, p, mut out) }
         else if verb == "why" { show_why(path, spec, if rest.len() > 2 { rest[2].clone() } else { "" }, upto, p, mut out)? }
         else if verb == "core" { let j = given.english.Json.new(); j.core(given.english.lower(spec)); out.line(std.text.from_utf8_lossy(given.english.spaced(j.out))) }

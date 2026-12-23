@@ -24,7 +24,7 @@ priv fn lit_said(x: Lit) -> str {
         .Text { value } => if value.is_empty() { "empty" } else if is_date(value) { value.clone() } else { "\"$value\"" }
     }
 }
-priv fn once(move xs: Vec<str>) -> Vec<str> { let out: Vec<str> = []; for x in xs { if !out.contains(x) { out.push(x.clone()) } }; out }
+fn once(move xs: Vec<str>) -> Vec<str> { let out: Vec<str> = []; for x in xs { if !out.contains(x) { out.push(x.clone()) } }; out }
 
 fn Spec.thing_said(s: Spec, set: str) -> str { if s.of(set) is .Some(t) { s.things[t].name.clone() } else { let ws = set.split(" "); singular(ws[ws.len() - 1]) } }
 /// One of a set: "active user" for "active users".
@@ -277,6 +277,8 @@ fn Spec.step_said(s: Spec, x: Step) -> str {
     }
 }
 
+/// Everything is told apart by its id, so changing one would make one thing into another.
+pub fn same_id(thing: str) -> str { "The id of ${an(thing)} never changes." }
 /// What is promised of every link without anyone saying so.
 pub fn lasting(t: Thing, f: Field) -> str { "Every ${t.name} belongs to ${an(f.name)} that still exists." }
 /// The same as a limit.

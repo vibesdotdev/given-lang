@@ -1,0 +1,183 @@
+namespace given.english
+
+// Tries what was generated for Postgres and MySQL on a real one: `psql` and `mysql` find it the way they always do,
+// and a database of its own is made there for as long as it takes. src/targets/server.try.ts does the same.
+
+fn as_input(text: str) -> std.bytes.Bytes { let b = std.bytes.Bytes.new(); b.push_str(text); b }
+/// Everything the script says, a line each.
+fn Db.in_one(db: Db, script: str) -> Vec<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, Untried } {
+    let (id, seed): (i32, u64) = std.sys.Fs.temp_seed("given")
+    let name = "given_try_${id}_$seed"
+    let named = if db == .Postgres { "Postgres" } else { "MySQL" }
+    let quoted = if db == .Postgres { "\"$name\"" } else { "`$name`" }
+    let made = db.told("", "CREATE DATABASE $quoted;")
+    if !made.ok { fail Untried { why: "Trying what was generated needs a $named where \"${if db == .Postgres { "psql -d postgres" } else { "mysql" }}\" may make a database. It makes one of its own, and drops it after. ${made.err}${if made.err.ends_with(".") { "" } else { "." }}" } }
+    let r = db.told(name, script)
+    let _ = db.told("", "DROP DATABASE $quoted;")
+    if !r.ok { fail Stopped { why: "$named says: ${r.err}" } }
+    let out = r.out.split("\n")
+    out.retain { l => !l.is_empty() }
+    out
+}
+fn Db.told(db: Db, name: str, script: str) -> Ran needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let client = if db == .Postgres { "psql" } else { "mysql" }
+    let args: Vec<str> = if db == .Postgres { ["-X", "-q", "-A", "-t", "-v", "ON_ERROR_STOP=1", "-d", if name.is_empty() { "postgres" } else { name.clone() }] }
+        else { ["--default-character-set=utf8mb4", "--batch", "--raw", "--skip-column-names", "--max-allowed-packet=64M"] }
+    if db == .Mysql && !name.is_empty() { args.push(name.clone()) }
+    let quiet = if db == .Postgres { "SET client_min_messages = warning;\n" } else { "" }
+    let r = try { run(client, args, "", as_input("$quiet$script"))? } catch { std.sys.IoError { .. } => Ran { ok: false, out: "", err: "$client can't be run" } }
+    let lines = std.text.trim(r.err).split("\n")
+    Ran { ok: r.ok, out: r.out.clone(), err: std.text.join(lines.slice(0, if lines.len() < 4 { lines.len() } else { 4 }), "\n") }
+}
+/// What was written, read back from disk, as all of it is what is on trial.
+fn read_back(dir: str, files: Vec<File>) -> str needs { std.sys.Fs } fails { Stopped } {
+    let all: Vec<str> = []
+    for f in files { all.push(read_made("$dir/${f.path}")?) }
+    std.text.join(all, "\n")
+}
+/// MySQL writes 1.0000000000 where everyone else writes 1.
+fn plain_numbers(json: str) -> str {
+    let b: [u8] = json
+    let out = std.bytes.Bytes.new()
+    let quoted = false
+    let i: u64 = 0
+    while i < b.len {
+        if quoted && b[i] == '\\' { out.push_byte(b[i]); out.push_byte(b[i + 1]); i += 2; continue }
+        if b[i] == '"' { quoted = !quoted }
+        if !quoted && b[i] == '.' {
+            let end = i + 1
+            while end < b.len && b[end] >= '0' && b[end] <= '9' { end += 1 }
+            let keep = end
+            while b[keep - 1] == '0' { keep -= 1 }
+            if keep > i + 1 { out.push_str(cut(json, i, keep)) }
+            i = end
+            continue
+        }
+        out.push_byte(b[i])
+        i += 1
+    }
+    std.text.from_utf8_lossy(out)
+}
+fn results_of(lines: Vec<str>) -> std.json.Value fails { Stopped } {
+    let text = "{\"results\":[${std.text.join(lines.map { l => plain_numbers(l) }, ",")}]}"
+    std.json.decode_value_bytes(as_input(text), 512) ?? { fail Stopped { why: "What the database answered makes no sense." } }
+}
+fn json_of(j: Json) -> str { std.text.from_utf8_lossy(j.out) }
+fn Json.situation(mut j: Json, m: given.Machine, w: given.World) {
+    j.open('{')
+    for t in 0..m.things.len() { j.key(m.things[t].set); j.open('['); for at in 0..w.size(m, t) { j.full_row(m, t, w.row(m, t, at)) }; j.close(']') }
+    j.close('}')
+}
+
+/// What the database calls everything, for try.postgres.sql.
+fn Sql.postgres_names(w: Sql) -> str {
+    let s: view Spec = w.spec
+    let j = Json.new()
+    j.open('{')
+    j.key("tables"); j.open('{'); for t in s.things { j.says(t.plural, w.table(t)) }; j.close('}')
+    j.key("sets"); j.open('{'); for v in s.views { j.says(v.m.name, snake_as_is(v.m.name)) }; j.close('}')
+    j.key("numbers"); j.open('{'); for v in s.numbers { j.says(v.m.name, snake_as_is(v.m.name)) }; j.close('}')
+    j.key("answers"); j.open('{'); for o in s.outsides { let t = s.named(o.m.thing); j.says(t.plural, answer_routine(w.table(t))) }; j.close('}')
+    j.key("blanks"); j.open('{')
+    for o in s.outsides { j.key(s.named(o.m.thing).plural); j.open('{'); for f in o.m.fields() { j.key(f.name); j.lit(f.blank()) }; j.close('}') }
+    j.close('}')
+    let buttons: Vec<str> = []
+    for i in 0..s.buttons.len() { buttons.push(s.button_routine(i)) }
+    j.texts("buttons", buttons)
+    j.texts("everys", s.on_time().map { r => every_routine(r) })
+    j.close('}')
+    json_of(j)
+}
+fn Spec.tried_in_postgres(s: Spec, dir: str, all: given.Cases) -> std.json.Value needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, Untried } {
+    let w = Sql { spec: s.clone(), db: .Postgres }
+    let m: view given.Machine = all.m
+    // A SELECT would print a line, and only answers should.
+    let lines = read_back(dir, s.postgres_parts().all())?.split("\n")
+    let script = std.text.join(lines.map { l => if l.starts_with("SELECT ") && l.ends_with(";") { "DO $$$$ BEGIN PERFORM ${cut(l, 7, l.len - 1)}; END $$$$;" } else { l.clone() } }, "\n")
+    script.push("\n$TRY_POSTGRES\nCREATE TABLE given_names AS SELECT ${w.text(w.postgres_names())}::jsonb AS names;\n")
+    for i in 0..all.all.len() {
+        let x: view given.Case = all.all[i]
+        if i == 0 || x.world.tables != all.all[i - 1].world.tables {
+            let world = Json.new()
+            world.situation(m, x.world)
+            script.push("DO $$$$ BEGIN PERFORM given_try_world((SELECT names FROM given_names), ${w.text(json_of(world))}); END $$$$;\n")
+        }
+        let change = Json.new()
+        change.change(m, x.by)
+        script.push("SELECT given_try((SELECT names FROM given_names), ${x.world.me}, ${w.text(json_of(change))});\n")
+    }
+    results_of(Db.Postgres.in_one(script)?)?
+}
+
+/// What the database calls everything, and how each table's rows are put in and got out again, for try.mysql.sql.
+fn Sql.mysql_names(w: Sql, start: str, learns: bool) -> str {
+    let s: view Spec = w.spec
+    let j = Json.new()
+    j.open('{')
+    j.says("start", start)
+    j.key("learns")
+    j.flag(learns)
+    j.texts("empty", s.things.map { t => "DELETE FROM ${w.q(w.table(t))}" })
+    let fill: Vec<str> = []
+    let see: Vec<str> = []
+    for t in s.things {
+        let of: Vec<Field> = [id_field()]
+        for f in t.fields { of.push(f.clone()) }
+        let columns = std.text.join(of.map { f => "${w.q(f.name)} ${w.spelled(f)} PATH ${w.text("$$.\"${f.name}\"")}" }, ", ")
+        fill.push("INSERT INTO ${w.q(w.table(t))} (${w.names(with_id(t))}) SELECT * FROM JSON_TABLE(@given_world, ${w.text("$$.\"${t.plural}\"[*]")} COLUMNS ($columns)) AS x")
+        let pairs = std.text.join(t.fields.map { f => ", ${w.text(f.name)}, ${if f.kind == .Flag { "CAST(IF(${w.q(f.name)}, 'true', 'false') AS JSON)" } else { w.q(f.name) }}" }, "")
+        see.push("SELECT JSON_SET(@given_out, ${w.text("$$.world.\"${t.plural}\"")}, CAST(CONCAT('[', coalesce(GROUP_CONCAT(JSON_OBJECT('id', id$pairs) ORDER BY id SEPARATOR ','), ''), ']') AS JSON)) INTO @given_out FROM ${w.q(w.table(t))}")
+    }
+    for v in s.views { see.push("SELECT JSON_SET(@given_out, ${w.text("$$.sets.\"${v.m.name}\"")}, CAST(CONCAT('[', coalesce(GROUP_CONCAT(id ORDER BY id SEPARATOR ','), ''), ']') AS JSON)) INTO @given_out FROM ${w.set(v.m.name)}") }
+    for v in s.numbers { see.push("SELECT JSON_SET(@given_out, ${w.text("$$.numbers.\"${v.m.name}\"")}, value) INTO @given_out FROM ${w.set(v.m.name)}") }
+    j.texts("fill", fill)
+    j.texts("see", see)
+    j.close('}')
+    json_of(j)
+}
+fn Sql.mysql_asked(w: Sql, m: given.Machine, x: given.Change) -> str {
+    match x {
+        .Add { set, row } => { let t = w.spec.table(m.things[set].set); w.insert(t, full_row(m, t, row)) }
+        .Remove { set, id } => "DELETE FROM ${w.set(m.things[set].set)} WHERE id = $id"
+        .Set { set, id, with } => { let t = w.spec.table(m.things[set].set); "UPDATE ${w.set(t.plural)} SET ${w.sets(m, t, with)} WHERE id = $id" }
+        .Answer { set, id, with } => {
+            let t = w.spec.table(m.things[set].set)
+            let o: Outside = w.spec.outsides[w.spec.outside_of(t.name) ?? 0].m.clone()
+            let fields: Vec<Field> = o.gives.clone()
+            for f in o.fields() { if f.name == "answer" { fields.push(f.clone()) } }
+            let told: Vec<str> = ["$id"]
+            for f in fields {
+                let v = f.blank()
+                for y in with { if t.fields[y.0].name == f.name { v = plain_lit(m, t.fields[y.0], y.1) } }
+                told.push(w.lit(v))
+            }
+            "CALL ${w.q(answer_routine(w.table(t)))}(${std.text.join(told, ", ")})"
+        }
+        .Press { button, id } => "CALL ${w.q(w.spec.button_routine(button))}(${if w.spec.buttons[button].m.set.is_some() { "$id" } else { "" }})"
+        .Tick { every } => "CALL ${w.q(every_routine(w.spec.on_time()[every]))}()"
+        _ => ""
+    }
+}
+fn Spec.tried_in_mysql(s: Spec, dir: str, all: given.Cases) -> std.json.Value needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, Untried } {
+    let w = Sql { spec: s.clone(), db: .Mysql }
+    let m: view given.Machine = all.m
+    let p = s.mysql_parts()
+    // The rules stand aside while a situation is put there, and new things get the lowest id that is free.
+    let script = read_back(dir, p.all())?.replace("FOR EACH ROW\nBEGIN\n", "FOR EACH ROW\ngiven: BEGIN\n  IF @given_trying THEN LEAVE given; END IF;\n").replace("  IF @given_undoes THEN LEAVE given;", "  IF @given_undoes OR @given_trying THEN LEAVE given;")
+    script.push("\nDELIMITER //\n")
+    for t in s.things {
+        let table = w.q(w.table(t))
+        script.push("CREATE TRIGGER ${w.q("given_try_${w.table(t)}")} BEFORE INSERT ON $table FOR EACH ROW given: BEGIN\n  IF @given_trying THEN LEAVE given; END IF;\n  IF @given_adding = ${w.text(t.plural)} THEN SET @given_adding = ''; LEAVE given; END IF;\n  SET NEW.id = (SELECT min(n) FROM (SELECT 1 AS n UNION SELECT id + 1 FROM $table) AS x WHERE n NOT IN (SELECT id FROM $table));\nEND //\n")
+    }
+    let start = if std.text.contains(read_back(dir, p.tables)?, "PROCEDURE given_start(") { "CALL given_start(${if s.me.is_some() { "?" } else { "" }})" } else { "" }
+    let learns = std.text.contains(read_back(dir, p.rules)?, "PROCEDURE `given_learn`(")
+    script.push("DELIMITER ;\n$TRY_MYSQL\nSET autocommit = 0;\nSET @names = ${w.text(w.mysql_names(start, learns))};\n")
+    for x in all.all {
+        let world = Json.new()
+        world.situation(m, x.world)
+        let change = Json.new()
+        change.change(m, x.by)
+        script.push("CALL given_try(@names, ${w.text(json_of(world))}, ${x.world.me}, ${w.text(json_of(change))}, ${w.text(w.mysql_asked(m, x.by))});\n")
+    }
+    results_of(Db.Mysql.in_one(script)?)?
+}

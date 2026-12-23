@@ -98,7 +98,8 @@ priv fn opened(a: Asked, p: Paint) -> Session needs { std.sys.Env, std.sys.Fs, s
     let was = if there { std.text.from_utf8_lossy(std.sys.Fs.read(a.path)?) } else { "" }
     let source = if a.add.is_empty() { was.clone() } else if std.text.trim(was).is_empty() { "${a.add}\n" } else { "${std.text.trim_end(was)}\n\n${a.add}\n" }
     let files: Vec<given.english.File> = [given.english.File { path: a.path.clone(), text: source.clone() }]
-    for used in given.english.uses_in(source) { gather(given.english.found_at(used, a.path), mut files) }
+    // Line by line, as one without a full stop would hide what the others use.
+    for x in given.english.cut_up(source, true) { for used in given.english.uses_in("${x.words}.") { gather(given.english.found_at(used, a.path), mut files) } }
     let s = Session { a: a.clone(), p: p.clone(), was, files, lock: lock_of(a.path)?, kept: given.english.kept_at(a.path, source), source, told: a.told.clone(), last: a.check }
     if !a.check && !(a.again && a.told.is_empty()) { s.replies = given.english.kept_replies(s.kept) }
     s.typing = !a.check && std.sys.Stdio.is_tty(0) && std.sys.Stdio.is_tty(1)
@@ -137,7 +138,7 @@ priv fn Session.ask_model(mut s: Session, f: given.english.Formatted, mut out: P
     let ask = s.to_ask(f, mut before)
     if ask.is_empty() { s.last = true; return }
     if s.typing { std.sys.Stdio.eprintln(s.p.dim("Asking a model what ${if ask.len() == 1 { "1 line" } else { "${ask.len()} lines" }} could mean…")) }
-    let answer = try { given.english.ask_model(given.english.question(std.text.join(numbered_lines(f), "\n"), ask, before))? } catch { given.english.Stopped { why } => { s.why = why; s.last = true; return } }
+    let answer = try { given.english.ask_model(given.english.question("${std.text.join(numbered_lines(f), "\n")}${borrowed_lines(f.spec)}", ask, before))? } catch { given.english.Stopped { why } => { s.why = why; s.last = true; return } }
     let new = given.english.replies_in(answer, ask)
     for x in ask {
         let many: u64 = 1
@@ -208,6 +209,15 @@ priv fn Session.finish(s: Session, f: given.english.Formatted, mut out: Printed)
 priv fn numbered_lines(f: given.english.Formatted) -> Vec<str> {
     let out: Vec<str> = []
     for i in 0..f.lines.len() { out.push("${i + 1}. ${std.text.join(f.lines[i].says, ". ")}.") }
+    out
+}
+/// What the files it uses say, as a model can't look there.
+priv fn borrowed_lines(s: given.english.Spec) -> str {
+    let out = ""
+    for m in s.modules {
+        out.push("\n\nUsed from ${m.name}.given:")
+        for x in m.spec.statements { if x.forgotten_by == 0 { for y in x.meanings { out.push("\n${s.say(y)}") } } }
+    }
     out
 }
 priv fn letters(n: u64) -> Vec<str> { let out: Vec<str> = []; for i in 0..n { out.push(given.english.cut(LETTERS, i, i + 1)) }; out }

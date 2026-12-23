@@ -88,9 +88,8 @@ have come out as it did.
 What a proof does not cover:
 
 - **The code that is made.** That is tried with every change up to a small number, as before, and not proved.
-- **Several changes in one transaction.** A proof is about one change and all it sets off, then the next. Postgres takes everything
-  that one transaction does as one change, and judges "Only …" before the "whenever" sentences have acted, so doing two things in one transaction
-  can break what is proved for doing them in turn. A "Refuse anything …" is looked at in the end, so it does hold.
+- **What gets around the triggers.** A proof is about one change and all it sets off, then the next, and that is how the schemas for Postgres
+  and MySQL take whatever is in one transaction. What can still get past that is under [one change at a time](#one-change-at-a-time).
 - **What was there already.** It starts from nothing. `given data` looks for what breaks a promise in a database that you have.
 - **Numbers past 9007199254740991.** To the solver whole numbers have no end. Generated code refuses larger ones.
 - **That the sentences finish,** and don't depend on their order. That is still tried with a few of each.
@@ -150,18 +149,92 @@ this file could affect it. Files cannot use each other in a circle.
 
 `--to postgres` and `--to mysql` make a schema that applies every sentence itself, whatever program uses it.
 
-- **A transaction is a change.** Everything asked for happens first, then every "whenever" in rounds, and only
-  then is it seen whether anything refuses it: the order the checker uses.
-- **Changes happen one after another.** Each takes the one row of `given_turn`, so two people can't both get the
-  last seat. The tests have 20 clients race for 2. The cost is that writes don't run side by side.
-- **Only what was changed is looked at**, when a sentence is about a row by itself or a number of them "per"
-  something. A sentence that looks through other sets has those worked out in full, which is slow on big tables.
-- **Postgres** does this as the transaction is kept, with ordinary `INSERT`, `UPDATE` and `DELETE`. Who is
-  asking is `SET LOCAL given.me = 4`.
-- **MySQL** can't put anything off until then, so changes go between `CALL given_start()` and
-  `CALL given_finish()`, and are refused outside. A `COMMIT` in between skips the sentences until the next change.
+- **Every row that is changed is a change of its own.** Everything it sets off happens first, every "whenever" in rounds, and only
+  then is it seen whether anything refuses it: the order the checker uses. A button, or anything else that is said to do several things, is one change.
+- **Only what was changed is looked at.** Every change is noted down as it was and as it is, and a sentence looks
+  at the rows those can matter to, also when it looks through other sets. What it looks for has an index.
+- **Changes wait only for what could matter to them.** Next section.
+- **Postgres** does this by itself, with ordinary `INSERT`, `UPDATE` and `DELETE`. Who is asking is `SET LOCAL given.me = 4`.
+- **MySQL** can't do that within a statement, so changes go between `CALL given_start()` and `CALL given_finish()`, with
+  `CALL given_next()` in between if there are several. They are refused outside if any sentence could mind.
 - They are tried on a real database, made by `psql` or `mysql` wherever those already reach, and dropped after.
   `tests/databases.sh COMMAND` runs something with both.
+
+### One change at a time
+
+A transaction can hold several changes, and one statement can change many rows. Taking them all as one change is not
+safe: "Only add a visit when its door is not in full doors" would be asked before "Whenever a door is added to open doors, set full
+of that door to true" has acted, so opening a door and adding a visit in one transaction broke a promise that is proved. So they
+are taken in turn, each judged by all that the ones before it set off. That is what the checker, the proofs and SQLite mean by a change, so
+what holds there holds here, and doing things in one transaction or in several comes to the same. If one is refused, Postgres keeps nothing of
+the transaction.
+
+- **Postgres** acts on a row just before the next one is judged, and on the last one as the statement ends. This goes for several
+  rows in one statement, for `WITH`, for `COPY` and for functions of your own.
+- It costs time: adding 10,000 rows in one statement took 3 seconds, where it took a quarter of a second as one change.
+- What something points at has to be there first: a loan can't be added before its book in the same transaction.
+- If a row sets something off that changes a row the same statement was still to change, Postgres refuses the statement.
+- `TRUNCATE` tells nobody which rows go, so it is refused.
+- **MySQL** doesn't let a trigger change the table it is on, so it can't act within a statement. It refuses the second row until
+  `given_next()` or `given_finish()` has acted on the first, also when one statement changes both. Only that statement is refused: what was
+  done before it stays until you finish or roll back. Rows that no sentence minds can be changed many at a time.
+
+What remains:
+
+- **MySQL can't stop a plain `COMMIT`** before `given_finish()`, nor a statement like `CREATE TABLE`, which does the same. That one row can then be
+  seen by whoever only looks, without what it sets off and even if a sentence refuses it, until the next `given_start()` by anyone. Nothing is based on it: next section.
+- **MySQL tells no trigger about `TRUNCATE`,** or about rows that a foreign key takes away. The schema has no such keys, but it can't stop the first.
+- **Whoever may switch triggers off** or set `given.within` by hand can get past all of this, on both. Give a program an account that owns no tables, and never one that is a superuser.
+  Any account can set `given.within`, so this guards against mistakes and not against someone who may already write any SQL they like.
+
+### What was never finished
+
+On MySQL a program can forget `given_finish()` and `COMMIT`, or be cut off right after it did. The next `given_start()`, whoever calls it, clears that up before anything else, in
+a transaction of its own:
+
+1. It takes back every row that was left like that, the last one first.
+2. It does them again, the first one first, each as a change of its own and by who asked for it. "Only" is asked again too, as what it went by may
+   have changed. What is allowed is acted on and kept.
+3. What a sentence refuses stays as it was before, and is written down in `given_undone`: the row as it was and as it would have been, who
+   asked, when, and which sentence it was. `SELECT * FROM given_undone` is where to look if something is missing. Emptying it does no harm.
+
+- **Whoever finds it gets no error about it,** and then makes their own change. If several find it at once, one does the work and the rest wait for that.
+- **Someone still at work is left alone.** What they did can't be seen before it is kept, so it can't be found either.
+- **Nothing is based on it before that.** A change that was already going on when it was left is told to try again (`40001`), whether it was about to be kept or refused.
+- **If the row was changed since:** only another program that forgot could have done that, as everyone else has to clear up first or try again. All that was left is taken back and
+  done again in the order it happened, so both count and each is judged. What no sentence minds isn't written down as it happens, so that is kept as it is found: a new note on a
+  loan stays when its new lane is refused, and a row that was removed stays removed. If what a change was about is gone, because what added it was refused, that change goes too, and is written down.
+- **If the database won't put it back** in ten tries, which we know no way to bring about, it stays and `given_undone` says `KEPT`. A broken promise could last
+  there. Stopping everyone for good would be worse.
+- `given_finish()`, `given_next()` and buttons after such a `COMMIT` are refused, and say so. A savepoint of your own is only good until the next `given_next()`.
+
+### Side by side
+
+All sentences are known when the schema is made, so `src/targets/reach.ts` works out then, for each kind of change, what it
+and all it sets off can look at and can write: rows with some value in some column ("sessions with this user"), or a
+whole table when that can't be told. A change waits for another only if one looks at what the other writes. A user added
+where no sentence minds waits for nobody.
+
+**Why this is safe.** Everything a sentence looks at is locked before it looks, everything written that a sentence could look
+at is locked before it is kept, and all of it stays locked until the end. The look comes after the lock and sees all that was
+kept by then. So of two changes where the order matters, one is over before the other looks, and what comes out is
+what doing them one at a time, in the order they were kept, would give. Every changed row takes its own locks, so if the
+guess of what comes next is too small, that can cost a deadlock but not a promise.
+
+- **Locks are taken in one order**: rows first, by table and id, then the rest, by number. "This value in this column" is one
+  of 256 numbers, so now and then two groups wait for each other for nothing.
+- **Deadlocks are rare, not impossible.** The row someone changes is locked by the database before any trigger runs, and locks
+  are kept until the transaction ends. So two changes that reach the same rows from different ends can still meet, and more often if a transaction holds several. The database ends one of them (`40P01` in Postgres,
+  `1213` in MySQL), nothing of it is kept, and it has to be tried again.
+- **Postgres** uses advisory locks. `READ COMMITTED` always sees the latest. `REPEATABLE READ` and `SERIALIZABLE` go on seeing
+  what was there when they began, so there a change that has to look is told to try again (`40001`) if anything at all was kept since.
+- **MySQL** always uses `READ COMMITTED`. `given_start` can't know what is coming, so it waits for nothing: what decides whether a row
+  may be changed is locked as that happens, and the rest by `given_next` or `given_finish`, which know everything. There the locks are rows in
+  `given_lock`. In the middle of a statement MySQL can't look again, so if someone else got in between it says to try again.
+- **What still waits**: changes to the same group, changes that all look at one total, such as "at most 5 admins", and changes
+  whose reach can't be told from their own values.
+- **How it is tried**: `tests/together.test.ts` has 12 clients do random things to the same few rows, on every isolation level, and then
+  does all that was kept once more, one at a time, with the interpreter. Some do up to three changes in one transaction, or three rows in one statement. Both have to end the same. With the waiting taken out, they don't.
 
 ## Who is asking
 
@@ -352,7 +425,7 @@ be more than one sentence. Something that can be said but changes nothing, such 
   gone, the question is asked again, instead of taking a letter for something it wasn't about.
 - Your words, and what was filled in, are in the lock file under `words`. The TypeScript program keeps them there, but can't read "Not settled".
 
-`given draft`, in the TypeScript program, is the older way: it only adds sentences, and `given fmt --add "…"` does the same.
+`given fmt --add "…"` takes the place of `given draft`, which only the older program in `src/` still has.
 Neither is ever part of reading, checking or building.
 
 ## Code back to sentences
@@ -366,8 +439,8 @@ sentence is listed with its line number.
 
 - **Not everything is proved.** Without a solver, or where it says "so far", it covers every case up to N of each (2 unless you
   say otherwise), and the numbers and dates it lists. Most mistakes of this kind show up with two or three, but that is not a proof. See [what is proved](#what-is-proved).
-- **Several changes in one transaction are not tried.** A database judges them together, when they are kept. The
-  checker makes each change by itself, with everything it sets off, and so does a proof.
+- **A database in use can be told to skip its sentences.** The schemas take every row in turn, as the checker does. [What gets past that](#one-change-at-a-time)
+  is short, and longer for MySQL.
 - **Of things with very many fields, only every two changed together are tried,** and the check then says that it gave up.
 - **It cannot tell whether a sentence says what you meant.** Saying it back is the only safeguard.
 - **Generated programs only keep things in SQLite.** Postgres and MySQL are targets: they apply the sentences
@@ -380,12 +453,12 @@ sentence is listed with its line number.
   and `tests/samples.test.ts` lists which are waiting.
 - **Lifting knows a handful of common patterns** and reads only TypeScript and Svelte.
 
-## Next: not built yet
+## Written in Blood
 
 ### Not tied to Bun
 
-Bun is where this was quickest to try out, not a decision. The goal is one `given` program written in Blood, in
-[blood/](https://github.com/vibesdotdev/given-lang/tree/main/blood). It is held to the TypeScript one, so that neither is trusted alone: it has already shown that the
+Bun is where this was quickest to try out, not a decision. `given` is one program written in Blood, in
+[blood/](https://github.com/vibesdotdev/given-lang/tree/main/blood), and does everything itself, but for `--look`. The older one in TypeScript is only there to compare it with, so that neither is trusted alone: it has already shown that the
 TypeScript checker took one situation for several, and missed one way of saying a limit, and that a set could be named
 after what it is made from, which nothing ever finished reading.
 
@@ -396,12 +469,14 @@ after what it is made from, which nothing ever finished reading.
 | Proving promises for any number of things | done, and only in Blood |
 | Suggesting sentences, following examples, and warning about rights | done: the same sentences, stories and warnings |
 | Reading sentences, saying them back, and the published form | done: the same meanings, words and refusals, over tens of thousands of scrambled texts |
-| The `given` command | `read`, `now`, `why`, `check`, `build`, `core` and `forms`: the same output and the same exit code. One file that needs nothing else, for Linux, macOS and Windows. Code it can't run where it is, it writes, calls untried, and ends with 2 |
+| The `given` command | done: the same output and the same exit code. One file that needs nothing else, for Linux, macOS and Windows. Code it can't run where it is, it writes, calls untried, and ends with 2 |
 | The lock file | done: byte for byte the same, and tested by letting the two programs take turns on one folder |
 | Building Blood, TypeScript and Svelte, and building with any program as a target | done: the same files, tried against the same changes. TypeScript is run by whichever of Node, Bun and Deno is there |
+| Building for SQLite, Postgres and MySQL | done: the same files, tried on the real database with whatever is there to reach it |
+| Looking at data files | done: the same words, and the same database after `--apply` |
+| Lifting | done. TypeScript and Svelte are read by the parsers of [blood-runes](https://github.com/aewing/blood-runes), which are built in |
+| Trying a page in a real browser, with `--look` | not yet. Only the TypeScript one does it |
 | Making loose English clear | done, and only here: `given fmt` |
-| Building for databases, and data files | next. Until then the program in Blood says to use the TypeScript one, and so does `--look` |
-| Lifting | last. It needs TypeScript's and Svelte's own parsers, so it can stay a separate program |
 
 ## Open questions
 

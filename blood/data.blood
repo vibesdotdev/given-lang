@@ -1,0 +1,266 @@
+namespace given.english
+
+// Sentences and a real database. Preparing one only ever adds: tables, columns and, if asked, the triggers that apply
+// the sentences. What is already in it is checked against every promise. src/data.ts does the same.
+
+struct Needed { why: str, run: str }
+struct Plan {
+    needs: Vec<Needed> = [],
+    problems: Vec<str> = [], // the database and the sentences disagree about what something is
+    wrong: Vec<str> = [], // things already in the database that break a promise
+}
+
+struct Lack { kind: str, name: str, sql: str }
+struct Col { table: str, name: str, kind: str, must: bool, key: bool, starts: bool }
+struct Link { table: str, field: str, to: str }
+/// What is in a database, but for the rows.
+struct Shape { parts: Vec<Lack> = [], cols: Vec<Col> = [], links: Vec<Link> = [] }
+
+fn low(s: str) -> str { std.text.lower(s) }
+fn each_row(lines: Vec<str>) -> Vec<std.json.Value> { let all: Vec<std.json.Value> = []; for x in lines { all.push(std.json.decode_value_bytes(x, 8) ?? .Null) }; all }
+fn Shape.read(path: str) -> Shape needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd, std.sys.IoError } {
+    let plain = "m.type = 'table' AND m.sql NOT LIKE 'CREATE VIRTUAL %'" // looking at others can need what isn't here
+    let said = Asking { path: path.clone(), reads: true, attempts: [Attempt { see: [
+        "SELECT json_object('type', type, 'name', name, 'sql', coalesce(sql, '')) FROM sqlite_master ORDER BY rowid",
+        "SELECT json_object('table', m.name, 'name', c.name, 'type', c.type, 'must', c.\"notnull\", 'key', c.pk, 'starts', coalesce(c.dflt_value, '')) FROM sqlite_master AS m, pragma_table_info(m.name) AS c WHERE $plain ORDER BY m.rowid, c.cid",
+        "SELECT json_object('table', m.name, 'from', f.\"from\", 'to', f.\"table\") FROM sqlite_master AS m, pragma_foreign_key_list(m.name) AS f WHERE $plain ORDER BY m.rowid, f.id, f.seq",
+    ] }] }.ask()?
+    let out = Shape {}
+    for x in each_row(said[0].saw[0]) { out.parts.push(Lack { kind: given.text_of(x, "type")?, name: given.text_of(x, "name")?, sql: given.text_of(x, "sql")? }) }
+    for x in each_row(said[0].saw[1]) { out.cols.push(Col { table: given.text_of(x, "table")?, name: given.text_of(x, "name")?, kind: given.text_of(x, "type")?, must: given.number(given.need(x, "must")?)? != 0, key: given.number(given.need(x, "key")?)? != 0, starts: !given.text_of(x, "starts")?.is_empty() }) }
+    for x in each_row(said[0].saw[2]) { out.links.push(Link { table: given.text_of(x, "table")?, field: given.text_of(x, "from")?, to: given.text_of(x, "to")? }) }
+    out
+}
+fn Shape.columns(s: Shape, table: str) -> Vec<Col> { let t = low(table); s.cols.filter { c => low(c.table) == t } }
+fn is_in(s: str, words: str) -> bool { let x = low(s); for w in words.split(" ") { if std.text.contains(x, w) { return true } }; false }
+fn Col.is_flag(c: Col) -> bool { is_in(c.kind, "bool") }
+fn Col.is_number(c: Col) -> bool { is_in(c.kind, "int real num dec float doub") && !c.is_flag() }
+fn Field.fits(f: Field, c: Col) -> bool {
+    match f.kind {
+        .Text | .Date | .Choice => !c.is_number() && !c.is_flag()
+        .Flag => c.is_flag() || is_in(c.kind, "int")
+        _ => c.is_number()
+    }
+}
+/// The column a field is kept in, which an existing table may call something else.
+fn column_for(all: Vec<Col>, field: str) -> Option<Col> {
+    let snake = snake_as_is(field)
+    for x in [field.clone(), snake.clone(), "${snake}_id", "is_$snake", "has_$snake"] { for c in all { if low(c.name) == low(x) { return .Some(c.clone()) } } }
+    .None
+}
+
+/// `rules`: have the database apply the sentences itself, instead of the programs that use it.
+fn Spec.plan(s: Spec, db: Shape, path: str, rules: bool) -> Plan needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd, std.sys.IoError } {
+    let out = Plan {}
+    let w = Sql { spec: s.clone() }
+    let kept: Vec<bool> = s.things.map { t => rules || s.sources.any { x => x.m.thing == t.name } }
+    let derived = db.parts.filter { p => among(p.kind, "trigger table view") && low(p.name).starts_with("given_") && !low(p.name).starts_with("given_next_") }
+    if (derived.any { d => d.kind == "trigger" }) && !rules { out.problems.push("This database applies the sentences itself. Say --rules to keep it that way.") }
+
+    // Each thing as the sentences call it, whatever the database does.
+    let seen = "CREATE TEMP TABLE given_me (one INTEGER PRIMARY KEY, who INTEGER);\nINSERT INTO given_me (one) VALUES (1);\n"
+    for i in 0..s.things.len() {
+        let t: Thing = s.things[i].clone()
+        let table = w.table(t)
+        let has = db.columns(table)
+        let from = ""
+        let names: Vec<(str, str)> = []
+        if !kept[i] {}
+        else if has.is_empty() && !(db.parts.any { p => among(p.kind, "table view") && low(p.name) == low(table) }) {
+            out.needs.push(Needed { why: "${t.plural} have nowhere to go yet", run: std.text.trim(w.create(t)) })
+            if t.single is .Some(with) {
+                let all: Vec<str> = ["id"]
+                let values: Vec<str> = ["1"]
+                for x in with { all.push(x.0.clone()); values.push(w.lit(x.1)) }
+                out.needs.push(Needed { why: "there is always one ${t.name}", run: "INSERT INTO ${w.q(table)} (${w.names(all)}) VALUES (${std.text.join(values, ", ")});" })
+            }
+        } else if !(has.any { c => c.name == "id" && c.key }) { out.problems.push("The table \"$table\" has no \"id\" that tells its rows apart.") }
+        else {
+            from = " FROM main.${w.q(table)}"
+            for c in has { if c.name == "id" && !c.is_number() { out.problems.push("The \"id\" in \"$table\" is ${if c.kind.is_empty() { "untyped" } else { c.kind }}, and here an id is a whole number.") } }
+            for f in t.fields {
+                let .Some(c) = column_for(has, f.name) else {
+                    out.needs.push(Needed { why: "a ${t.name} has a ${f.name} now", run: "ALTER TABLE ${w.q(table)} ADD COLUMN ${w.column(f).replace(" NOT NULL DEFAULT 0 REFERENCES", " DEFAULT NULL REFERENCES")};" })
+                    continue
+                }
+                if !f.fits(c) { out.problems.push("A ${t.name}'s ${f.name} is a ${kind_name(f.kind)} in the sentences, but \"$table.${c.name}\" is ${if c.kind.is_empty() { "untyped" } else { c.kind }}.") }
+                else if rules && c.name != f.name { out.problems.push("The rules need a column called \"${f.name}\", but \"$table\" calls it \"${c.name}\".") }
+                else { names.push((f.name.clone(), c.name.clone())) }
+            }
+            // Columns nobody mentions are left alone, but one that must be filled in would stop anything being added.
+            for c in has { if c.must && !c.key && !c.starts && !(names.any { x => x.1 == c.name }) { out.problems.push("\"$table.${c.name}\" has to be filled in, and no sentence says what with. Append \"A ${t.name} has a ${c.name}.\"") } }
+        }
+        let start: Option<Vec<(str, Lit)>> = if kept[i] { .None } else { t.single.clone() } // what is not kept starts out again
+        let all: Vec<str> = [if from.is_empty() { "1 AS id" } else { "id" }]
+        for f in t.fields {
+            let x = w.lit(f.blank())
+            for n in names { if n.0 == f.name {
+                let at = w.q(n.1)
+                x = "coalesce(${match f.kind { .Flag => "$at IS NOT NULL AND $at NOT IN (0, '')", .Text | .Date | .Choice => "CAST($at AS TEXT)", _ => at }}, $x)"
+            } }
+            if start is .Some(with) { for y in with { if y.0 == f.name { x = w.lit(y.1) } } }
+            all.push("$x AS ${w.q(f.name)}")
+        }
+        seen.push("CREATE TEMP VIEW ${w.q(table)} AS SELECT ${std.text.join(all, ", ")}${if from.is_empty() && start.is_none() { " WHERE 0" } else { from }};\n")
+    }
+    for p in s.in_sqlite() { if p.path.starts_with("sets/") { seen.push("${p.text.replace("\nCREATE VIEW ", "\nCREATE TEMP VIEW ")}\n") } }
+
+    // The promises were checked for a world that starts empty. This one does not.
+    let limits: Vec<(Limit, str)> = []
+    for p in s.promises { limits.push((p.m.clone(), "")) }
+    for p in s.refuses { limits.push((p.m.clone(), "")) }
+    for t in s.things { for f in t.fields { if f.kind == .Ref { limits.push((.Never { which: Some { from: t.plural.clone(), so: [.In { field: f.name.clone(), not: true, set: plural(f.to), by: .None }] } }, "Every ${t.name} belongs to ${an(f.name)} that still exists")) } } }
+    limits.retain { x => !s.away(x.0, kept) } // what they belong to isn't kept, so it can't be there
+    if !limits.is_empty() && !path.is_empty() && !db.parts.is_empty() {
+        let a = Asking { path: path.clone(), reads: true, settings: seen, attempts: [Attempt {}] }
+        for x in limits { a.attempts[0].see.push(w.told_rows(s.table(limited_to(x.0).from), w.offenders(x.0))) }
+        let said = a.ask()?
+        for i in 0..limits.len() {
+            let bad: view Vec<str> = said[0].saw[i]
+            if bad.is_empty() { continue }
+            let title = limits[i].1.clone()
+            if title.is_empty() { title = s.say(.Promise { what: limits[i].0.clone() }); if title.ends_with(".") { title = cut(title, 0, title.len - 1) } }
+            let some: Vec<str> = []
+            for k in 0..bad.len() { if k < 3 { some.push(bad[k].clone()) } }
+            out.wrong.push("$title, but ${std.text.join(some, " and ")}${if bad.len() > 3 { " and ${bad.len() - 3} more" } else { "" }} already break${if bad.len() == 1 { "s" } else { "" }} it.")
+        }
+    }
+
+    if !rules || !out.problems.is_empty() { return out }
+    // What the sentences add to a database only repeats what is in its tables, so it can be made again.
+    let drop: Vec<str> = []
+    for d in derived { if d.kind == "trigger" { drop.push("DROP TRIGGER ${w.q(d.name)};") } }
+    for d in derived { if d.kind != "trigger" { drop.push("DROP ${std.text.upper(d.kind)} ${w.q(d.name)};") } }
+    let views = db.parts.filter { p => p.kind == "view" }
+    let sets: Vec<str> = []
+    for v in s.views { let n = snake_as_is(v.m.name); if (views.any { x => x.name == n }) { sets.push("DROP VIEW ${w.q(n)};") } }
+    for v in s.numbers { let n = snake_as_is(v.m.name); if (views.any { x => x.name == n }) { sets.push("DROP VIEW ${w.q(n)};") } }
+    sets.reverse()
+    for x in sets { drop.push(x.clone()) }
+    for v in views { if v.name.starts_with("given_next_") { drop.push("DROP VIEW ${w.q(v.name)};") } }
+    if !drop.is_empty() { out.needs.push(Needed { why: "the rules it had are about to be made again", run: std.text.join(drop, "\n") }) }
+    let all: Vec<str> = []
+    for p in s.in_sqlite() {
+        if p.path.starts_with("changes/") || p.path == "schema.sql" { continue }
+        if !p.path.starts_with("tables/") || p.path == "tables/_given.sql" || p.text.starts_with("-- Anything put in here") { all.push(p.text.clone()); continue }
+        for l in p.text.split("\n") { if l.starts_with("CREATE VIEW \"given_next_") { all.push(l.clone()) } } // the table itself is there
+    }
+    out.needs.push(Needed { why: "the database applies the sentences itself", run: std.text.trim(std.text.join(all, "\n")) })
+    out
+}
+fn Spec.away(s: Spec, l: Limit, kept: Vec<bool>) -> bool {
+    if l is .Never { which } { for p in which.so { if p is .In { not, set, .. } { if not { if s.of(set) is .Some(t) { if !kept[t] { return true } } } } } }
+    false
+}
+fn Sql.told_one(w: Sql, thing: str, at: str) -> str {
+    let known = ""
+    for o in w.spec.ones { if o.m.thing == thing { known.push(" WHEN ${o.m.id} THEN ${w.text(o.m.name)}") } }
+    let other = "${w.text("$thing ")} || $at"
+    if known.is_empty() { other } else { "CASE $at$known ELSE $other END" }
+}
+/// These rows, each told on a line of its own as given.Machine.rows tells them.
+fn Sql.told_rows(w: Sql, t: Thing, ids: str) -> str {
+    let parts: Vec<str> = []
+    for f in t.fields {
+        let at = "x.${w.q(f.name)}"
+        parts.push(match f.kind {
+            .Flag => "CASE WHEN $at THEN ${w.text(f.name)} ELSE ${w.text("not ${f.name}")} END"
+            .Ref => "${w.text("belongs to ")} || (${w.told_one(f.to, at)})"
+            .Date => "${w.text("${f.name} ")} || CASE $at WHEN '' THEN 'empty' ELSE $at END"
+            .Number => "${w.text("${f.name} ")} || CASE WHEN CAST($at AS INTEGER) = $at THEN CAST($at AS INTEGER) ELSE json_quote($at) END"
+            _ => "${w.text("${f.name} ")} || json_quote($at)"
+        })
+    }
+    "SELECT ${w.told_one(t.name, "x.id")}${if parts.is_empty() { "" } else { " || ' (' || ${std.text.join(parts, " || ', ' || ")} || ')'" }} FROM ${w.set(t.plural)} AS x WHERE x.id IN ($ids) ORDER BY x.id"
+}
+
+/// All of the plan or none of it.
+pub fn apply(path: str, p: Plan, fresh: bool) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd, std.sys.IoError } {
+    let a = Asking { path: path.clone(), settings: "${if fresh { "PRAGMA journal_mode = WAL; " } else { "" }}PRAGMA foreign_keys = OFF;", attempts: [Attempt { does: ["BEGIN"] }] }
+    for x in p.needs { a.attempts[0].does.push(x.run.clone()) }
+    a.attempts[0].does.push("COMMIT")
+    if a.ask()?[0].wrong is .Some(why) { fail Stopped { why: "Nothing was changed, because this went wrong: $why" } }
+}
+
+// ---- a database back to sentences
+
+fn is_word(s: str) -> bool {
+    let b: [u8] = s
+    if b.len == 0 || !std.text.is_ascii_alpha(b[0]) { return false }
+    for i in 0..b.len { if !alnum(b[i]) && b[i] != '_' && b[i] != '-' { return false } }
+    true
+}
+fn after_space(b: [u8], at: u64) -> u64 { let i = at; while i < b.len && is_space(b[i]) { i += 1 }; i }
+fn is_space(b: u8) -> bool { b == ' ' || b == '\n' || b == '\t' || b == '\r' }
+fn thing_named(table: str) -> str { singular(low(table)) }
+/// "a", "b" from CHECK ("status" IN ('a', 'b')), as they are written there.
+fn options_in(sql: str, column: str) -> Vec<str> {
+    let b: [u8] = sql
+    let l = low(sql)
+    let name = low(column)
+    let from: u64 = 0
+    loop {
+        let at = std.text.find_from(l, "check", from) ?? { return [] }
+        from = at + 5
+        let i = after_space(b, from)
+        if i >= b.len || b[i] != '(' { continue }
+        i = after_space(b, i + 1)
+        if i < b.len && (b[i] == '"' || b[i] == '`' || b[i] == '[') { i += 1 }
+        if !std.text.matches_at(l, i, name) { continue }
+        i += name.len
+        if i < b.len && (b[i] == '"' || b[i] == '`' || b[i] == ']') { i += 1 }
+        let next = after_space(b, i)
+        if next == i || !std.text.matches_at(l, next, "in") { continue }
+        i = after_space(b, next + 2)
+        if i >= b.len || b[i] != '(' { continue }
+        let end = std.text.find_from(sql, ")", i) ?? { continue }
+        return cut(sql, i + 1, end).split(",").map { x => std.text.trim(x) }
+    }
+}
+fn readable(text: str) -> bool { try { let _ = read([File { path: "/draft.given", text: text.clone() }], "/draft.given", [])?; true } catch { _ => false } }
+
+pub fn lift_database(path: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd, std.sys.IoError } {
+    let db = Shape.read(path)?
+    let unknown: Vec<str> = []
+    let tables: Vec<Lack> = []
+    for t in db.parts {
+        if t.kind != "table" || low(t.name).starts_with("sqlite_") || low(t.name).starts_with("given_") { continue }
+        if !(db.columns(t.name).any { c => c.name == "id" && c.key }) { unknown.push("table ${t.name}: its rows have no \"id\" of their own"); continue }
+        if !is_word(t.name) || !readable("A ${singular(low(t.name))} has a name.") { unknown.push("table ${t.name}: no sentence can use that name"); continue }
+        tables.push(t.clone())
+    }
+    let s = Spec {}
+    let meanings: Vec<Meaning> = []
+    for t in tables {
+        let name = thing_named(t.name)
+        let fields: Vec<Field> = []
+        for c in db.columns(t.name) {
+            if c.name == "id" { continue }
+            let l = low(c.name)
+            let to = ""
+            for r in db.links { if to.is_empty() && r.table == t.name && r.field == c.name { to = r.to.clone() } }
+            if to.is_empty() && l.ends_with("_id") { for x in tables { if to.is_empty() && thing_named(x.name) == cut(l, 0, l.len - 3) { to = x.name.clone() } } }
+            let options = options_in(t.sql, c.name)
+            let f = Field { name: l.clone(), kind: .Text }
+            if (tables.any { x => x.name == to }) { f = Field { name: if l.ends_with("_id") { cut(l, 0, l.len - 3) } else { l.clone() }, kind: .Ref, to: thing_named(to) } }
+            else if c.is_flag() || std.text.join(options, ",") == "0,1" { f = Field { name: if l.starts_with("is_") { cut(l, 3, l.len) } else if l.starts_with("has_") { cut(l, 4, l.len) } else { l.clone() }, kind: .Flag } }
+            else if !options.is_empty() && !(options.any { o => !(o.len > 2 && o.starts_with("'") && o.ends_with("'") && is_word(cut(o, 1, o.len - 1))) }) { f = Field { name: l.clone(), kind: .Choice, options: options.map { o => low(cut(o, 1, o.len - 1)) } } }
+            else if c.is_number() { f.kind = .Number }
+            else if !(c.kind.is_empty() || is_in(c.kind, "char text clob date time")) { unknown.push("${t.name}.${c.name}: ${c.kind}"); continue }
+            // Such as "first name", or a word that means something else in a sentence.
+            if !is_word(f.name) || !readable(s.say(.Thing { name: name.clone(), fields: [f.clone()] })) { unknown.push("${t.name}.${c.name}: no sentence can use that name"); continue }
+            fields.push(move f)
+        }
+        s.things.push(Thing { name: name.clone(), plural: t.name.clone(), fields: fields.clone(), inferred: false })
+        meanings.push(.Thing { name, fields })
+    }
+    for t in tables { meanings.push(.Source { m: Source { thing: thing_named(t.name), name: low(t.name), from: "@db.${t.name}" } }) }
+    for p in db.parts { if among(p.kind, "trigger view") && !low(p.name).starts_with("given_") { unknown.push("${p.kind} ${p.name}") } }
+    let sentences: Vec<str> = meanings.map { m => s.say(m) }
+    let all = std.text.join(sentences, "\n")
+    // A draft that can't be read back would be useless.
+    try { let _ = read([File { path: "/draft.given", text: all.clone() }], "/draft.given", [])? } catch { Trouble { n, message, .. } => fail Stopped { why: "The sentences for this can't be read back, so they are no use. Sentence $n: $message." } }
+    let rest = ""
+    if !unknown.is_empty() { rest = "\n# Not understood, so not included:\n"; for u in unknown { rest.push("#   $u\n") } }
+    "# Drafted from the shape of @db. It says what is kept, and not yet what should happen.\n\n$all\n$rest"
+}

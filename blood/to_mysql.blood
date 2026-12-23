@@ -1,0 +1,700 @@
+namespace given.english
+
+// MySQL as a target. It can put nothing off until a transaction is kept, and a trigger there may not write to the
+// table that set it off. So a change is made between two calls, given_start and given_finish, and refused outside.
+// src/targets/mysql.ts writes the same.
+
+fn Sql.mysql_table(w: Sql, t: Thing) -> str {
+    let all: Vec<str> = ["id INTEGER PRIMARY KEY AUTO_INCREMENT"]
+    for f in t.fields { all.push("${w.q(f.name)} ${w.kind(f)} NOT NULL DEFAULT ${if f.kind == .Text { "('')" } else { w.lit(f.blank()) }}${w.holds(f)}") }
+    for f in t.fields { if f.kind == .Ref { all.push("KEY (${w.q(f.name)})") } }
+    "CREATE TABLE ${w.q(w.table(t))} (\n  ${std.text.join(all, ",\n  ")}\n) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin;\n"
+}
+fn is_words(f: Field) -> bool { f.kind == .Text || f.kind == .Choice || f.kind == .Date }
+fn Sql.spelled(w: Sql, f: Field) -> str { "${w.kind(f)}${if is_words(f) { " CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin" } else { "" }}" }
+fn Sql.its(w: Sql, f: str) -> str { w.field(.Variable, f) }
+fn Sql.mysql_routine(w: Sql, name: str, body: str, on: Given) -> str {
+    let its = ""
+    if on.about is .Some(t) { its = "  DECLARE it_id INTEGER;\n"; for f in t.fields { its.push("  DECLARE ${w.its(f.name)} ${w.spelled(f)};\n") } }
+    "DELIMITER //\nCREATE PROCEDURE ${w.q(name)}(${if on.settles { "given_since BIGINT" } else { std.text.join(on.with.map { f => "${given_arg(f.name)} ${w.spelled(f)}" }, ", ") }})\nBEGIN\n$its${asides(body)}END //\nDELIMITER ;\n"
+}
+fn with_id(t: Thing) -> Vec<str> { let out: Vec<str> = ["id"]; for f in t.fields { out.push(f.name.clone()) }; out }
+/// The index that finds rows by this.
+fn Sql.index_of(w: Sql, t: Thing, col: str) -> str { if col == "id" { "PRIMARY" } else { w.q(if field_in(t, col).kind == .Ref { col.clone() } else { "given_by_$col" }) } }
+/// In a small table MySQL would sooner look at every row, and lock what others are changing as it goes.
+fn Sql.by_index(mut w: Sql, e: Effect, it: RowAt) -> str {
+    let sql = w.server_effect(e, it)
+    if w.is_postgres() { return sql }
+    let which = match e { .Add { .. } => return sql, .Remove { which } => which.clone(), .Set { which, .. } => which.clone() }
+    let t: Thing = w.spec.named(w.spec.table(which.from).name).clone()
+    let by = ""
+    for p in which.so { if by.is_empty() { if p is .Two { field, op, .. } { if op == .Eq && (field == "id" || field_in(t, field).kind == .Ref) { by = field.clone() } } } }
+    if by.is_empty() { return sql }
+    let table = w.q(w.table(t))
+    let index = "FORCE INDEX (${w.index_of(t, by)})"
+    let gone = "DELETE FROM $table WHERE"
+    let set = "UPDATE $table SET"
+    if sql.starts_with(gone) { "DELETE $table FROM $table $index WHERE${cut(sql, gone.len, sql.len)}" } else if sql.starts_with(set) { "UPDATE $table $index SET${cut(sql, set.len, sql.len)}" } else { sql }
+}
+fn Sql.mysql_each(w: Sql, rule: str, t: Thing, body: str) -> str {
+    let due = "FROM given_due WHERE whose = ${w.whose()} AND rule = ${w.text(rule)}"
+    let next = "SELECT min(id) INTO it_id $due;\n"
+    let was = if t.fields.is_empty() { "" } else { "    SELECT ${std.text.join(t.fields.map { f => "was->>${w.text("$$.\"${f.name}\"")}" }, ", ")} INTO ${std.text.join(t.fields.map { f => w.its(f.name) }, ", ")} $due AND id = it_id;\n" }
+    "  $next  WHILE it_id IS NOT NULL DO\n$was    DELETE given_due ${due.replace(" WHERE", " FORCE INDEX (PRIMARY) WHERE")} AND id = it_id;\n$body    $next  END WHILE;\n"
+}
+fn Sql.mysql_one(mut w: Sql, set: str, t: Thing, body: str) -> str {
+    let fields = with_id(t)
+    let from = if w.direct(Some { from: set.clone(), so: [] }, .Variable) is .Some(x) { "${w.q(w.table(t))} WHERE id = given_id${and_so(x)} FOR UPDATE" } else { "${w.set(set)} WHERE id = given_id" }
+    "  SELECT ${w.names(fields)} INTO ${std.text.join(fields.map { f => w.its(f) }, ", ")} FROM $from;\n  IF it_id IS NOT NULL THEN\n${deeper(body)}  END IF;\n"
+}
+fn Sql.mysql_trigger(w: Sql, name: str, on: str, t: Thing, body: str, when: str) -> str {
+    "DELIMITER //\nCREATE TRIGGER ${w.q(name)} $when $on ON ${w.q(w.table(t))} FOR EACH ROW\n${if w.spec.acts() { "given: BEGIN\n  IF @given_undoes THEN LEAVE given; END IF;\n" } else { "BEGIN\n" }}${asides(body)}END //\nDELIMITER ;\n"
+}
+
+/// What is said here should mean the same whoever runs it, and however their server is set up.
+const SAME_MYSQL: str = "SET NAMES utf8mb4 COLLATE utf8mb4_0900_bin;\nSET SESSION sql_mode = 'STRICT_TRANS_TABLES,NO_ZERO_DATE,NO_ZERO_IN_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION';\n"
+fn mysql_refuses(acts: bool) -> str {
+    let left = if acts { "  DECLARE others INTEGER;
+  -- What someone else left behind may be why. It is not kept for sure yet, so nobody is refused for it.
+  SELECT EXISTS (SELECT 1 FROM given_changed WHERE whose <> CONNECTION_ID()) INTO others;
+  IF others > 0 THEN
+    $AGAIN_MYSQL
+  END IF;
+" } else { "" }
+    "
+DELIMITER //
+CREATE PROCEDURE given_refuse(why TEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin)
+BEGIN
+  DECLARE short VARCHAR(128) CHARACTER SET utf8mb4 DEFAULT IF(CHAR_LENGTH(why) > 128, CONCAT(LEFT(why, 125), '...'), why);
+$left  SET @given_refused = why;
+  SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = short;
+END //
+DELIMITER ;
+"
+}
+/// What a button and the like begin with.
+const NEEDS_MYSQL: str = "  DECLARE EXIT HANDLER FOR SQLEXCEPTION\n  BEGIN\n    ROLLBACK; -- or half of it could be kept\n    RESIGNAL;\n  END;\n  CALL given_here();\n  CALL given_takes_turn();\n"
+fn Sql.mysql_within(w: Sql) -> str { "  UPDATE given_turn FORCE INDEX (PRIMARY) SET within = TRUE WHERE started = ${w.whose()};\n" }
+const AGAIN_MYSQL: str = "SIGNAL SQLSTATE '40001' SET MESSAGE_TEXT = 'Something else was changed since this statement began, so try it again.';"
+fn mysql_own(me: bool, families: Vec<(u64, str)>) -> str {
+    let four = if me { "4" } else { "" }
+    let where_ = if me { "\n-- where 4 is who is asking, or NULL for nobody." } else { "" }
+    let takes = if me { "given_who INTEGER" } else { "" }
+    let who = if me { ", who" } else { "" }
+    let given_who = if me { ", given_who" } else { "" }
+    let says = if me { "who" } else { "" }
+    let all: Vec<str> = []
+    for f in families { all.push("SELECT ${f.0}${if all.is_empty() { " AS family" } else { "" }} /* ${f.1} */") }
+    let digits: Vec<str> = ["d", "e", "g", "h"]
+    let four_of = std.text.join(digits.map { x => " CROSS JOIN (SELECT 0 AS a UNION SELECT 1 UNION SELECT 2 UNION SELECT 3) AS $x" }, "")
+    let slots = if all.is_empty() { "" } else { "INSERT INTO given_lock (family, slot) SELECT f.family, d.a * 64 + e.a * 16 + g.a * 4 + h.a FROM (${std.text.join(all, " UNION ALL ")}) AS f$four_of;\n" }
+    "
+-- A change is made like this:
+--   CALL given_start(${four}); ...one INSERT, UPDATE, DELETE or CALL...; CALL given_finish();${where_}
+-- To keep several together, put CALL given_next(); between them. Each is judged by what the one before it set off, so a second row that is
+-- changed without that is refused, also when one statement changes both.
+-- If any of it fails, ROLLBACK. When a sentence refused it, @given_refused is that sentence.
+-- Each connection that is making a change. Nobody else sees that until the change is kept, when it is gone again. changed: something is
+-- still to be acted on. within: a button and the like, or what a sentence sets off, is doing several things as one.
+CREATE TABLE given_turn (started BIGINT UNSIGNED PRIMARY KEY, who INTEGER, changed BOOLEAN NOT NULL DEFAULT FALSE, within BOOLEAN NOT NULL DEFAULT FALSE);
+-- What each of them has changed, as it was and as it is, and what is to be acted on. A quiet one no sentence minds, but it does say that
+-- what is changed or removed next wasn't there before.
+CREATE TABLE given_changed (whose BIGINT UNSIGNED NOT NULL, n BIGINT NOT NULL AUTO_INCREMENT, kind VARCHAR(64) NOT NULL, id INTEGER NOT NULL, was JSON, now JSON, quiet BOOLEAN NOT NULL DEFAULT FALSE, PRIMARY KEY (whose, n), KEY (n)) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin;
+CREATE TABLE given_due (whose BIGINT UNSIGNED, rule VARCHAR(64), id INTEGER, was JSON NOT NULL, PRIMARY KEY (whose, rule, id)) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin;
+-- What a COMMIT kept without given_finish, and a sentence then refused, so that it was put back as it was. why says which. later is what had
+-- its id by then, and isn't kept either. Look here if something is missing. Nothing else uses it, so it can be emptied.
+CREATE TABLE given_undone (nr BIGINT AUTO_INCREMENT PRIMARY KEY, happened TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, started BIGINT UNSIGNED, who INTEGER, kind VARCHAR(64), id INTEGER, was JSON, now JSON, why TEXT, later JSON,
+  n BIGINT UNIQUE, seen JSON, gone BOOLEAN NOT NULL DEFAULT FALSE, rest BOOLEAN NOT NULL DEFAULT FALSE, finder BIGINT UNSIGNED, KEY (finder, n)) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin;
+-- What was pointed at but wasn't there when that mattered.
+CREATE TABLE given_lost (whose BIGINT UNSIGNED, kind VARCHAR(64), id INTEGER, PRIMARY KEY (whose, kind, id)) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin;
+-- What changes wait for: a table, or the rows of one that have a value somewhere, as two numbers. They are taken in the order of
+-- those, and kept until the change is. Two values can come to the same number, which only makes them wait once in a while.
+CREATE TABLE given_lock (family INTEGER, slot INTEGER, n BIGINT NOT NULL DEFAULT 0, PRIMARY KEY (family, slot));
+${slots}DELIMITER //
+-- A statement goes on seeing everything as it was when it first looked. In the middle of one, what was waited for may have been
+-- changed since, and then what is looked at here would be out of date. The count of those who had it before says so.
+CREATE PROCEDURE given_wait(given_wanted JSON, amid BOOLEAN)
+BEGIN
+  DECLARE done BOOLEAN DEFAULT FALSE;
+  DECLARE at_family, at_slot INTEGER;
+  DECLARE latest, seen BIGINT;
+  DECLARE wanted CURSOR FOR SELECT DISTINCT x.family, x.slot FROM JSON_TABLE(given_wanted, '$$[*][*]' COLUMNS (family INTEGER PATH '$$[0]', slot INTEGER PATH '$$[1]')) AS x WHERE x.slot IS NOT NULL ORDER BY x.family, x.slot;
+  DECLARE CONTINUE HANDLER FOR NOT FOUND SET done = TRUE;
+  SET latest = 0, seen = 0;
+  OPEN wanted;
+  waits: LOOP
+    FETCH wanted INTO at_family, at_slot;
+    IF done THEN LEAVE waits; END IF;
+    SELECT latest + n INTO latest FROM given_lock FORCE INDEX (PRIMARY) WHERE family = at_family AND slot = at_slot FOR UPDATE;
+  END LOOP;
+  CLOSE wanted;
+  SET done = FALSE;
+  OPEN wanted;
+  counts: LOOP
+    FETCH wanted INTO at_family, at_slot;
+    IF done THEN LEAVE counts; END IF;
+    IF amid THEN
+      SELECT seen + n INTO seen FROM given_lock WHERE family = at_family AND slot = at_slot;
+    END IF;
+    UPDATE given_lock FORCE INDEX (PRIMARY) SET n = n + 1 WHERE family = at_family AND slot = at_slot;
+  END LOOP;
+  CLOSE wanted;
+  IF amid AND seen <> latest THEN
+    ${AGAIN_MYSQL}
+  END IF;
+END //
+CREATE PROCEDURE given_start(${takes})
+BEGIN
+  DECLARE others INTEGER;
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION
+  BEGIN
+    ROLLBACK;
+    RESIGNAL;
+  END;
+  -- One that was started here and never finished did not happen.
+  SELECT count(*) INTO others FROM given_turn WHERE started = CONNECTION_ID();
+  IF others > 0 THEN
+    ROLLBACK;
+  END IF;
+  COMMIT; -- of anything else, as START TRANSACTION would do
+  SET @given_undoes = NULL;
+  SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
+  START TRANSACTION;
+  -- One that can be seen was kept by a COMMIT without being finished. Whoever is still at work can't be seen.
+  SELECT EXISTS (SELECT 1 FROM given_changed) OR EXISTS (SELECT 1 FROM given_turn) INTO others;
+  IF others > 0 THEN
+    ROLLBACK;
+    CALL given_clears();
+    SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
+    START TRANSACTION;
+    DELETE given_turn FROM given_turn FORCE INDEX (PRIMARY) WHERE started = CONNECTION_ID();
+  END IF;
+  SET @given_refused = NULL;
+  INSERT INTO given_turn (started${who}) VALUES (CONNECTION_ID()${given_who});
+  SAVEPOINT given_turn; -- gone as soon as anything is kept, which is how given_here knows
+END //
+CREATE PROCEDURE given_needs_start()
+BEGIN
+  DECLARE mine INTEGER;
+  SELECT count(*) INTO mine FROM given_turn WHERE started = CONNECTION_ID() FOR SHARE; -- looks at it as it is now, and leaves what else this statement sees alone
+  IF mine = 0 THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Make this change between CALL given_start(${says}) and CALL given_finish().';
+  END IF;
+END //
+-- Is this still what given_start began, or was there a COMMIT since, or something that does the same, like CREATE TABLE?
+CREATE PROCEDURE given_here()
+BEGIN
+  DECLARE here BOOLEAN DEFAULT TRUE;
+  CALL given_needs_start();
+  BEGIN
+    DECLARE CONTINUE HANDLER FOR 1305 SET here = FALSE;
+    RELEASE SAVEPOINT given_turn;
+  END;
+  IF NOT here THEN
+    ROLLBACK;
+    CALL given_clears();
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'There was a COMMIT before this, so that was kept by itself. If it is not there, see given_undone.';
+  END IF;
+  SAVEPOINT given_turn;
+END //
+CREATE PROCEDURE given_takes_turn()
+BEGIN
+  DECLARE mine, waiting INTEGER;
+  SELECT count(*), max(changed AND NOT within), max(within) INTO mine, waiting, @given_within FROM given_turn WHERE started = CONNECTION_ID() FOR SHARE;
+  IF mine = 0 THEN
+    CALL given_needs_start();
+  END IF;
+  IF waiting THEN
+    CALL given_refuse('Only one row is changed at a time. CALL given_next(); before the next one.');
+  END IF;
+END //
+CREATE PROCEDURE given_next()
+BEGIN
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION
+  BEGIN
+    ROLLBACK;
+    RESIGNAL;
+  END;
+  CALL given_here();
+  CALL given_settle();
+END //
+DELIMITER ;
+"
+}
+/// Does anything here act, so that what things point at has to wait until everything has happened?
+fn Spec.acts(s: Spec) -> bool { s.reacts() || !s.buttons.is_empty() || !s.everys.is_empty() || !s.outsides.is_empty() || s.me.is_some() }
+
+/// Take away the rows with these ids, which are worked out first.
+fn mysql_gone(t: str, ids: str) -> str { "SELECT JSON_ARRAYAGG(id) INTO @given_gone FROM ($ids) AS given_ids; DELETE $t FROM JSON_TABLE(@given_gone, '$$[*]' COLUMNS (id INTEGER PATH '$$')) AS given_gone STRAIGHT_JOIN $t ON $t.id = given_gone.id;" }
+/// Whatever is looked at by something other than a plain SELECT, such as the test of an IF or what a DELETE goes by, MySQL also locks,
+/// row by row, in any order. That is not needed after what given_wait did, and would have changes end up waiting for each other. So looking comes first.
+fn asides(body: str) -> str { std.text.join(body.split("\n").map { l => aside(l) }, "\n") }
+fn aside(line: str) -> str {
+    if find_word(line, "SELECT").is_none() { return line.clone() }
+    let bare = std.text.trim_start(line)
+    let by = cut(line, 0, line.len - bare.len)
+    if bare.starts_with("IF ") && bare.ends_with(" THEN") { return "${by}SELECT (${cut(bare, 3, bare.len - 5)}) INTO @given_is;\n${by}IF @given_is THEN" }
+    if bare.starts_with("DELETE FROM `") && bare.ends_with(";") {
+        let end = (std.text.find_from(bare, "`", 13) ?? 0) + 1
+        let so = std.text.find_from(bare, " WHERE ", end) ?? 0
+        if so == end { let t = cut(bare, 12, end); return "$by${mysql_gone(t, "SELECT id FROM $t WHERE ${cut(bare, end + 7, bare.len - 1)}")}" }
+    }
+    if bare.starts_with("INSERT INTO `") && bare.ends_with(");") {
+        let end = std.text.find_from(bare, ")", 0) ?? 0
+        if cut(bare, end, bare.len).starts_with(") VALUES (") { return "$by${cut(bare, 0, end + 1)} SELECT ${cut(bare, end + 10, bare.len - 2)};" }
+    }
+    line.clone()
+}
+fn Sql.mysql_past(w: Sql, rec: str, f: Field) -> str {
+    let is = "$rec->>${w.text("$$.\"${f.name}\"")}"
+    match f.kind {
+        .Flag => "(CAST($is AS SIGNED) = 1)"
+        .Ref => "CAST($is AS SIGNED)"
+        .Number => "CAST($is AS DECIMAL(38, 10))"
+        _ => "(CONVERT($is USING utf8mb4) COLLATE utf8mb4_0900_bin)"
+    }
+}
+fn mysql_slot(v: str, f: Field) -> str { "CRC32(${match f.kind { .Number => "CAST($v AS DECIMAL(38, 10))", .Flag => "IF($v, 1, 0)", _ => v.clone() }}) MOD 256" }
+
+/// What has to be waited for. given_start can't know what is coming, so it waits for nothing: what decides whether a row may be changed
+/// is waited for as that happens, and the rest by given_finish, which knows everything. MySQL has no way to have one kind of change
+/// wait only for the other kind and still see that it happened, so here whoever needs the same thing waits.
+struct Waiting { families: Vec<(u64, str)> = [], early: str = "", late: str = "", lost: Vec<u64> = [] }
+fn Waiting.at(mut x: Waiting, w: Sql, n: Need) -> u64 {
+    let f = w.family(n)
+    if !x.families.any({ y => y.0 == f }) { x.families.push((f, "${w.table(w.spec.things[n.table])}${if n.col is .Some(c) { ".$c" } else { "" }}")) }
+    f
+}
+fn Waiting.loses(mut x: Waiting, t: u64) { if !x.lost.contains(t) { x.lost.push(t) } }
+fn is_me_said(v: Known) -> bool { match v { .Asker => true, .Its { field } => field == "me", .Fixed { value } => value == .Text { value: "me" }, .Fresh => false } }
+fn Sql.trigger_values(w: Sql, v: Known, rows: Vec<str>) -> Vec<str> { if v is .Asker { ["@given_by"] } else { w.known_values(v, rows) } }
+
+fn Waiting.early_for(mut x: Waiting, mut w: Sql, reach: Reach, t: u64, act: given.Act) {
+    let rows = rows_of(act)
+    let of = reach.changes_to(t)
+    of.retain { c => c.act == act && reach.asks_first(c) }
+    let all = reach.waits(of)
+    if all.needs.is_empty() && all.holds.is_empty() { return }
+    let body = if all.needs.any({ n => if n.need.val is .Some(v) { is_me_said(v) } else { false } }) || all.holds.any({ h => is_me_said(h.hold.val) }) { "  SET @given_by = (SELECT who FROM given_turn WHERE started = CONNECTION_ID() FOR SHARE);\n" } else { "" }
+    // A trigger can't take hold of rows in the table that set it off.
+    for y in all.holds {
+        let h: Hold = y.hold.clone()
+        if h.how != .Keep || h.table == t { continue }
+        let thing: Thing = w.spec.things[h.table].clone()
+        let own = ""
+        if w.spec.points_at(t, h) { if is_its(h.val) is .Some(f) { own = "NEW.${w.q(f)}" } }
+        if !own.is_empty() && act == .Remove { continue }
+        if !own.is_empty() && h.looks { x.loses(h.table) }
+        let row = "CAST(JSON_OBJECTAGG(id, ${w.whole(thing)}) AS CHAR)"
+        let from = "FROM ${w.q(w.table(thing))} AS x WHERE id IN (${if own.is_empty() { std.text.join(w.trigger_values(h.val, rows), ", ") } else { own }})"
+        let same = if h.looks { "    SELECT $row INTO @given_was $from;\n    IF NOT (@given_seen <=> @given_was) THEN\n      $AGAIN_MYSQL\n    END IF;\n" } else { "" }
+        let gone = if h.looks && !own.is_empty() { "    IF @given_seen IS NULL THEN\n      INSERT IGNORE INTO given_lost (whose, kind, id) VALUES (${w.whose()}, ${w.text(w.table(thing))}, $own);\n    END IF;\n" } else { "" }
+        body.push("  IF ${w.moved_in(act, y.when)} THEN\n    SELECT $row INTO @given_seen $from FOR SHARE;\n$same$gone  END IF;\n")
+    }
+    let keys: Vec<str> = []
+    for y in all.needs {
+        let n: Need = y.need.clone()
+        let only = ""
+        if n.only is .Some(some) { let each: Vec<str> = []; for s in some { for r in rows { each.push(w.inside(s, .Of { before: "$r." })) } }; only = " AND ${either_of(each)}" }
+        let vs: Vec<str> = ["0"]
+        if n.col is .Some(c) { if n.val is .Some(v) { let f = field_in(w.spec.things[n.table], c); vs = once(w.trigger_values(v, rows)).map { z => mysql_slot(z, f) } } }
+        for v in vs { keys.push("JSON_ARRAY(${x.at(w, n)}, IF((${w.moved_in(act, y.when)})$only, $v, NULL))") }
+    }
+    if !keys.is_empty() { body.push("  CALL given_wait(JSON_ARRAY(JSON_ARRAY(${std.text.join(keys, ", ")})), TRUE);\n") }
+    let thing: Thing = w.spec.things[t].clone()
+    x.early.push(w.before("given_locks_${std.text.lower(act_word(act))}_${w.table(thing)}", act_word(act), thing, body))
+}
+fn Sql.moved_in(w: Sql, act: given.Act, when: When) -> str { if act == .Change { said_of(when.fields, w) } else { "TRUE" } }
+/// Where what was changed says which rows these are.
+fn Sql.noted_values(w: Sql, t: u64, v: Known, when: When, now: bool) -> Vec<str> {
+    let after = "${w.noted(t, true)}${and_so(w.was_when(when, w.spec.things[t]))}"
+    let said: Vec<str> = if is_its(v) is .Some(f) { if now { [w.field(was_at(t, "e.now"), f)] } else { [w.field(was_at(t, "e.was"), f), w.field(was_at(t, "e.now"), f)] } } else { w.known_values(v, []) }
+    said.map { x => "SELECT $x $after" }
+}
+fn Sql.takes_hold(w: Sql, to: u64, col: str, of: Vec<str>, how: str) -> str {
+    "  SELECT count(*) INTO @given_seen FROM (SELECT DISTINCT y.value FROM (${std.text.join(of, " UNION ALL ")}) AS y (value) WHERE y.value IS NOT NULL) AS v STRAIGHT_JOIN ${w.q(w.table(w.spec.things[to]))} AS x FORCE INDEX (${w.index_of(w.spec.things[to], col)}) ON x.${w.q(col)} = v.value FOR $how OF x;\n"
+}
+/// Is anything asked for with given_wait?
+fn Waiting.late_for(mut x: Waiting, mut w: Sql, reach: Reach, t: u64) -> bool {
+    let thing: Thing = w.spec.things[t].clone()
+    let of = reach.changes_to(t)
+    of.retain { c => !reach.asks_first(c) }
+    let all = reach.waits(of)
+    let holding = ""
+    // What it points at has to stay, or two changes could each see that nothing is wrong.
+    for f in thing.fields { if f.kind == .Ref { holding.push(w.takes_hold(w.spec.thing(f.to) ?? 0, "id", w.noted_values(t, .Its { field: f.name.clone() }, When { add: true, fields: [f.name.clone()] }, true), "SHARE")) } }
+    for y in all.holds {
+        let h: Hold = y.hold.clone()
+        if !w.spec.points_at(t, h) { holding.push(w.takes_hold(h.table, h.col, w.noted_values(t, h.val, y.when, false), if h.how == .Keep { "SHARE" } else { "UPDATE" })) }
+        if !w.spec.can_miss(t, h) { continue }
+        x.loses(h.table)
+        let own = w.field(was_at(t, "e.now"), is_its(h.val) ?? "")
+        let to = w.table(w.spec.things[h.table])
+        // Before they are held, or one could turn up in between.
+        holding = "  INSERT IGNORE INTO given_lost (whose, kind, id) SELECT ${w.whose()}, ${w.text(to)}, $own ${w.noted(t, true)}${and_so(w.was_when(y.when, thing))} AND e.now IS NOT NULL AND NOT EXISTS (SELECT 1 FROM ${w.q(to)} AS x WHERE x.id = $own);\n$holding"
+    }
+    let asked: Vec<str> = []
+    for y in all.needs {
+        let n: Need = y.need.clone()
+        let when = and_so(w.was_when(y.when, thing))
+        if n.only is .Some(some) { let each: Vec<str> = []; for s in some { each.push(w.was_in(s, t, "e.was")); each.push(w.was_in(s, t, "e.now")) }; when.push(" AND ${either_of(each)}") }
+        let vs: Vec<str> = ["0"]
+        if n.col is .Some(c) { if n.val is .Some(v) {
+            let f = field_in(w.spec.things[n.table], c)
+            let said: Vec<str> = if is_its(v) is .Some(i) { [w.field(was_at(t, "e.was"), i), w.field(was_at(t, "e.now"), i)] } else { w.known_values(v, []) }
+            vs = said.map { z => mysql_slot(z, f) }
+        } }
+        for v in vs { asked.push("JSON_ARRAY(${x.at(w, n)}, ${if when.is_empty() { v.clone() } else { "IF(TRUE$when, $v, NULL)" }})") }
+    }
+    if !asked.is_empty() { holding.push("  SELECT JSON_MERGE_PRESERVE(@given_wanted, coalesce(JSON_ARRAYAGG(JSON_ARRAY(\n    ${std.text.join(asked, ",\n    ")})), JSON_ARRAY())) INTO @given_wanted ${w.noted(t, true)};\n") }
+    if !holding.is_empty() { x.late.push("  IF ${w.touched([t])} THEN\n${further(holding)}  END IF;\n") }
+    !asked.is_empty()
+}
+/// Two more spaces in front of every line with something on it.
+fn further(body: str) -> str { std.text.join(body.split("\n").map { l => if l.is_empty() { "" } else { "  $l" } }, "\n") }
+fn Sql.mysql_waiting(mut w: Sql, reach: Reach) -> Waiting {
+    let x = Waiting {}
+    let any = false
+    for t in 0..w.spec.things.len() { for act in ACTS { x.early_for(mut w, reach, t, act) } }
+    for t in 0..w.spec.things.len() { if x.late_for(mut w, reach, t) { any = true } }
+    if any { x.late = "  SET @given_wanted = JSON_ARRAY();\n${x.late}  IF JSON_LENGTH(@given_wanted) > 0 THEN\n    CALL given_wait(@given_wanted, FALSE);\n  END IF;\n" }
+    x
+}
+
+const AT_UNDONE: str = "FROM given_undone AS e WHERE e.n = at_n"
+fn Sql.puts_back(w: Sql, t: Thing, from: str) -> str {
+    let fields: Vec<str> = ["id"]
+    let values: Vec<str> = ["e.id"]
+    for f in t.fields { fields.push(w.q(f.name)); values.push(w.mysql_past("e.$from", f)) }
+    "      INSERT INTO ${w.q(w.table(t))} (${std.text.join(fields, ", ")}) SELECT ${std.text.join(values, ", ")} $AT_UNDONE;\n"
+}
+fn drops_it(table: str) -> str { "      DELETE $table FROM $table FORCE INDEX (PRIMARY) WHERE id = at_id;\n" }
+/// Something no sentence and no trigger is to see.
+fn quietly(sql: str) -> str { "    SET @given_undoes = TRUE;\n$sql    SET @given_undoes = NULL;\n" }
+/// Only what this one changed, and only if nobody has changed it again since. `undoes`: back to how it was.
+fn Sql.sets_back(w: Sql, t: Thing, undoes: bool) -> str {
+    if t.fields.is_empty() { return "      SET there = there;\n" }
+    let to = if undoes { "was" } else { "now" }
+    let all: Vec<str> = t.fields.map { f =>
+        let still = if undoes { "x.${w.q(f.name)} <=> ${w.mysql_past("e.now", f)}" } else { "${w.mysql_past("e.seen", f)} <=> ${w.mysql_past("e.now", f)}" }
+        "x.${w.q(f.name)} = IF(${w.moved("e", f.name)} AND $still, ${w.mysql_past("e.$to", f)}, x.${w.q(f.name)})"
+    }
+    "      UPDATE ${w.q(w.table(t))} AS x JOIN given_undone AS e ON e.n = at_n SET ${std.text.join(all, ", ")} WHERE x.id = at_id;\n"
+}
+/// The row as it was before, and how it was found.
+fn Sql.takes_back(w: Sql, t: Thing) -> str {
+    let table = w.q(w.table(t))
+    let there = "    SELECT count(*) INTO there FROM $table FORCE INDEX (PRIMARY) WHERE id = at_id FOR UPDATE;\n"
+    let x = w.whole_of(t, "x")
+    let back = "    IF adds OR removes THEN\n${drops_it(table)}    END IF;\n    IF removes OR (NOT adds AND NOT there) THEN\n${w.puts_back(t, "was")}    ELSEIF NOT adds THEN\n${w.sets_back(t, true)}    END IF;\n"
+    "$there    UPDATE given_undone AS e LEFT JOIN $table AS x ON x.id = at_id SET e.seen = IF(x.id IS NULL, e.now, $x), e.gone = x.id IS NULL AND NOT removes, e.later = IF(removes AND x.id IS NOT NULL, $x, NULL) WHERE e.n = at_n;\n${quietly(back)}"
+}
+/// The change again, as if it was asked for now.
+fn Sql.does_again(w: Sql, t: Thing) -> str {
+    let table = w.q(w.table(t))
+    let there = "    SELECT count(*) INTO there FROM $table FORCE INDEX (PRIMARY) WHERE id = at_id FOR UPDATE;\n"
+    "$there    IF NOT adds AND NOT there THEN
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'What it changed is not there any more.';
+    END IF;
+    IF adds THEN
+${w.puts_back(t, "seen")}    ELSEIF removes THEN
+${drops_it(table)}    ELSE
+${w.sets_back(t, false)}    END IF;
+"
+}
+/// What others did to it since.
+fn Sql.keeps_later(w: Sql, t: Thing) -> str {
+    let table = w.q(w.table(t))
+    let there = "    SELECT count(*) INTO there FROM $table FORCE INDEX (PRIMARY) WHERE id = at_id FOR UPDATE;\n"
+    let later = "    IF was_gone THEN\n${drops_it(table)}    ELSEIF NOT there AND (SELECT later IS NOT NULL FROM given_undone WHERE n = at_n) THEN\n${w.puts_back(t, "later")}      UPDATE given_undone SET later = NULL WHERE n = at_n;\n    END IF;\n"
+    "$there${quietly(later)}"
+}
+/// What a COMMIT kept without given_finish. Such a row was never judged by what came with it, and what was locked for it is free again. So
+/// all of them are taken back, the last one first, and then done again, the first one first, each as a change of its own by who asked for it. What
+/// a sentence refuses then stays as it was. All of that is one transaction, so nobody else sees anything of it in between.
+fn Sql.mysql_left(w: Sql, lost: bool) -> str {
+    let undo = ""
+    let again = ""
+    let since = ""
+    for i in 0..w.spec.things.len() {
+        let t: Thing = w.spec.things[i].clone()
+        let when = "${if i > 0 { "  ELSEIF" } else { "  IF" }} at_kind = ${w.text(w.table(t))} THEN\n"
+        undo.push("$when${w.takes_back(t)}")
+        again.push("$when${w.does_again(t)}")
+        since.push("$when${w.keeps_later(t)}")
+    }
+    undo.push("  END IF;\n")
+    let redo = further("$again  END IF;\n")
+    let after = further("$since  END IF;\n")
+    "-- Take back one row, whatever it was. What others did to it since that no sentence minds is remembered: seen is how it was found, gone that it
+-- was not there, and later what was there instead of what this one removed.
+DELIMITER //
+CREATE PROCEDURE given_undo(at_n BIGINT)
+BEGIN
+  DECLARE at_kind VARCHAR(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin;
+  DECLARE at_id, there INTEGER;
+  DECLARE adds, removes BOOLEAN;
+  DECLARE no INTEGER;
+  DECLARE state CHAR(5);
+  DECLARE said TEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin;
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION
+  BEGIN
+    GET DIAGNOSTICS CONDITION 1 state = RETURNED_SQLSTATE, no = MYSQL_ERRNO, said = MESSAGE_TEXT;
+    SET @given_undoes = NULL;
+    IF state = '40001' OR no = 1205 OR @given_tries < 10 THEN
+      RESIGNAL;
+    END IF;
+    -- Someone got around the triggers. That may not stop everyone else for good, so it stays, and this says so.
+    ROLLBACK TO SAVEPOINT given_undo;
+    UPDATE given_undone SET why = CONCAT('KEPT, as it could not be taken back: ', said), finder = NULL, seen = NULL, n = NULL WHERE n = at_n;
+  END;
+  SAVEPOINT given_undo;
+  SELECT kind, id, was IS NULL, now IS NULL INTO at_kind, at_id, adds, removes FROM given_undone WHERE n = at_n;
+${undo}END //
+-- And do it again, as a change like any other.
+CREATE PROCEDURE given_redo(at_n BIGINT)
+BEGIN
+  DECLARE at_kind VARCHAR(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin;
+  DECLARE at_id, asker, there, no INTEGER;
+  DECLARE adds, removes, was_gone BOOLEAN;
+  DECLARE state CHAR(5);
+  DECLARE said TEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin;
+  SELECT kind, id, who, was IS NULL, now IS NULL, gone INTO at_kind, at_id, asker, adds, removes, was_gone FROM given_undone WHERE n = at_n;
+  UPDATE given_turn FORCE INDEX (PRIMARY) SET who = asker, changed = FALSE, within = FALSE WHERE started = CONNECTION_ID();
+  SET @given_refused = NULL;
+  SAVEPOINT given_redo;
+  BEGIN
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+      GET DIAGNOSTICS CONDITION 1 state = RETURNED_SQLSTATE, no = MYSQL_ERRNO, said = MESSAGE_TEXT;
+      IF state = '40001' OR no = 1205 THEN
+        RESIGNAL; -- it got in someone's way, which says nothing about whether it may be
+      END IF;
+      ROLLBACK TO SAVEPOINT given_redo;
+      UPDATE given_undone SET why = coalesce(@given_refused, said) WHERE n = at_n;
+    END;
+${redo}    CALL given_settle();
+  END;
+  -- And what others did to it after.
+  BEGIN
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+      GET DIAGNOSTICS CONDITION 1 state = RETURNED_SQLSTATE, no = MYSQL_ERRNO, said = MESSAGE_TEXT;
+      SET @given_undoes = NULL;
+      IF state = '40001' OR no = 1205 THEN
+        RESIGNAL;
+      END IF;
+      ROLLBACK TO SAVEPOINT given_after;
+      UPDATE given_undone SET why = coalesce(why, CONCAT('What was done to it later could not be done again: ', said)) WHERE n = at_n;
+    END;
+    SAVEPOINT given_after;
+${after}  END;
+  DELETE FROM given_undone WHERE n = at_n AND why IS NULL;
+  UPDATE given_undone SET finder = NULL, seen = NULL, n = NULL WHERE n = at_n;
+END //
+-- Everything that was left, once. @given_again is what got in the way, if anything did.
+CREATE PROCEDURE given_clear()
+BEGIN
+  DECLARE at_n, at_whose, mine, one BIGINT;
+  DECLARE no INTEGER;
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION
+  BEGIN
+    GET DIAGNOSTICS CONDITION 1 no = MYSQL_ERRNO;
+    SET @given_undoes = NULL;
+    ROLLBACK;
+    IF no NOT IN (1062, 1205, 1213, 1451, 1452, 1644) THEN
+      RESIGNAL;
+    END IF;
+    SET @given_again = no;
+  END;
+  SET @given_again = NULL;
+  SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
+  START TRANSACTION;
+  -- Whoever takes a note has it to do. Someone else who found it too waits here, and then it is gone.
+  SELECT max(n) INTO at_n FROM given_changed;
+  WHILE at_n IS NOT NULL DO
+    SELECT min(whose) INTO at_whose FROM given_changed WHERE n = at_n;
+    SELECT count(*) INTO mine FROM given_changed FORCE INDEX (PRIMARY) WHERE whose = at_whose AND n = at_n FOR UPDATE;
+    IF mine THEN
+      -- Of a change that was stopped halfway only the first is what was asked for. The rest is what that had set off.
+      SELECT count(*) INTO one FROM given_changed WHERE whose = at_whose AND n < at_n;
+      INSERT INTO given_undone (n, started, who, kind, id, was, now, rest, finder) SELECT n, whose, (SELECT who FROM given_turn WHERE started = at_whose), kind, id, was, now, one > 0, CONNECTION_ID() FROM given_changed WHERE whose = at_whose AND n = at_n;
+      DELETE given_changed FROM given_changed FORCE INDEX (PRIMARY) WHERE whose = at_whose AND n = at_n;
+      DELETE given_due FROM given_due FORCE INDEX (PRIMARY) WHERE whose = at_whose;
+${if lost { "      DELETE given_lost FROM given_lost FORCE INDEX (PRIMARY) WHERE whose = at_whose;\n" } else { "" }}    END IF;
+    SELECT max(n) INTO at_n FROM given_changed WHERE n < at_n;
+  END WHILE;
+  SELECT min(started) INTO at_whose FROM given_turn;
+  WHILE at_whose IS NOT NULL DO
+    -- Whoever holds on to theirs is using it.
+    SELECT count(*) INTO mine FROM given_turn FORCE INDEX (PRIMARY) WHERE started = at_whose FOR UPDATE SKIP LOCKED;
+    IF mine THEN
+      DELETE given_turn FROM given_turn FORCE INDEX (PRIMARY) WHERE started = at_whose;
+    END IF;
+    SELECT min(started) INTO at_whose FROM given_turn WHERE started > at_whose;
+  END WHILE;
+  SELECT max(n) INTO at_n FROM given_undone WHERE finder = CONNECTION_ID();
+  IF at_n IS NOT NULL THEN
+    DELETE given_turn FROM given_turn FORCE INDEX (PRIMARY) WHERE started = CONNECTION_ID();
+    INSERT INTO given_turn (started) VALUES (CONNECTION_ID());
+    WHILE at_n IS NOT NULL DO
+      CALL given_undo(at_n);
+      SELECT max(n) INTO at_n FROM given_undone WHERE finder = CONNECTION_ID() AND n < at_n;
+    END WHILE;
+    DELETE given_undone FROM given_undone FORCE INDEX (finder) WHERE finder = CONNECTION_ID() AND rest;
+    SELECT min(n) INTO at_n FROM given_undone WHERE finder = CONNECTION_ID();
+    WHILE at_n IS NOT NULL DO
+      CALL given_redo(at_n);
+      SELECT min(n) INTO at_n FROM given_undone WHERE finder = CONNECTION_ID() AND n > at_n;
+    END WHILE;
+    DELETE given_turn FROM given_turn FORCE INDEX (PRIMARY) WHERE started = CONNECTION_ID();
+  END IF;
+  COMMIT;
+END //
+CREATE PROCEDURE given_clears()
+BEGIN
+  SET @given_tries = 0;
+  REPEAT
+    CALL given_clear();
+    SET @given_tries = @given_tries + 1;
+  UNTIL @given_again IS NULL OR @given_again = 1205 OR @given_tries = 100 END REPEAT;
+  SET @given_refused = NULL;
+  IF @given_again IS NOT NULL THEN
+    $AGAIN_MYSQL
+  END IF;
+END //
+DELIMITER ;
+"
+}
+
+/// Does anyone look at this change? If not, it isn't noted down. REPLACE takes a row away after it has judged the one that comes instead.
+fn Reach.minds(r: Reach, c: Touch) -> bool {
+    if r.matters(c) { return true }
+    let x = r.needed(c)
+    if !(x.needs.is_empty() && x.holds.is_empty()) { return true }
+    let t: Thing = r.w.spec.things[c.thing].clone()
+    if c.act == .Remove { (r.w.spec.things.any { y => y.fields.any({ f => f.kind == .Ref && f.to == t.name }) }) || (r.w.spec.guards.any { g => g.m.act == .Add && g.m.thing == t.name }) }
+    else { t.fields.any { f => f.kind == .Ref && (c.field.is_none() || c.field == .Some(f.name.clone())) } }
+}
+fn Sql.notes_change(w: Sql, t: Thing, was: str, now: str, quiet: bool) -> str {
+    let hush = quiet && was.is_empty()
+    "  INSERT INTO given_changed (whose, kind, id, was, now${if hush { ", quiet" } else { "" }}) VALUES (${w.whose()}, ${w.text(w.table(t))}, ${if now.is_empty() { was } else { now }}.id, ${if was.is_empty() { "NULL" } else { w.whole_of(t, was) }}, ${if now.is_empty() { "NULL" } else { w.whole_of(t, now) }}${if hush { ", TRUE" } else { "" }});\n  UPDATE given_turn FORCE INDEX (PRIMARY) SET changed = TRUE WHERE started = ${w.whose()};\n"
+}
+fn Sql.mysql_triggers(w: Sql, reach: Reach) -> str {
+    let out = ""
+    for i in 0..w.spec.things.len() {
+        let t: Thing = w.spec.things[i].clone()
+        let minded = reach.changes_to(i)
+        minded.retain { c => reach.minds(c) }
+        if minded.is_empty() && !w.spec.guards.any({ g => g.m.thing == t.name }) { continue }
+        let moved: Vec<str> = []
+        for f in t.fields { if minded.any({ c => c.field == .Some(f.name.clone()) }) { moved.push(f.name.clone()) } }
+        let quiet = !minded.any({ c => c.act == .Add })
+        let turn = "  CALL given_takes_turn();\n"
+        for on in CHANGES {
+            let small = std.text.lower(on)
+            out.push(w.mysql_trigger("given_starts_${w.table(t)}_$small", on, t, turn, "BEFORE"))
+            let body = if on == "INSERT" { let note = w.notes_change(t, "", "NEW", quiet); "$turn${if quiet { "  IF @given_within THEN\n${further(note)}  END IF;\n" } else { note }}" }
+                else if on == "DELETE" { if minded.any({ c => c.act == .Remove }) { "$turn${w.notes_change(t, "OLD", "", quiet)}" } else { "" } }
+                else if moved.is_empty() { "" } else { "  IF ${said_of(moved, w)} THEN\n${further("$turn${w.notes_change(t, "OLD", "NEW", quiet)}")}  END IF;\n" }
+            if body.is_empty() { continue }
+            out.push(w.mysql_trigger("given_changes_${w.table(t)}_$small", on, t, body, "AFTER"))
+        }
+    }
+    out
+}
+/// Refused when what has changed `of` one kind leaves something pointing at what isn't there.
+fn Sql.points_nowhere(w: Sql, t: Thing, f: Field, of: u64, id: str, gone: str) -> str {
+    let changed: Thing = w.spec.things[of].clone()
+    "  IF ${w.touched([of])} AND EXISTS (SELECT 1 FROM given_changed AS e STRAIGHT_JOIN ${w.q(w.table(t))} AS x ON $id = e.id WHERE e.whose = ${w.whose()} AND e.kind = ${w.text(w.table(changed))}$gone AND NOT EXISTS (SELECT 1 FROM ${w.q(w.table(w.spec.named(f.to)))} AS y WHERE y.id = x.${w.q(f.name)})) THEN\n    ${w.refuse("The ${f.name} of a ${t.name} has to be one there is.")}\n  END IF;\n"
+}
+/// `lost`: what was pointed at but wasn't there when that mattered. `locks`: how to wait for what is only known by now.
+fn Sql.mysql_settles(w: Sql, reach: Reach, acts: str, checks: str, locks: str, lost: Vec<u64>) -> str {
+    if !w.spec.acts() { return "" }
+    let last = ""
+    for i in 0..w.spec.things.len() { let t: Thing = w.spec.things[i].clone(); for f in t.fields { if f.kind == .Ref {
+        let to = w.spec.thing(f.to) ?? 0
+        last.push(w.points_nowhere(t, f, i, "x.id", ""))
+        last.push(w.points_nowhere(t, f, to, "x.${w.q(f.name)}", " AND e.now IS NULL"))
+    } } }
+    // One that turns up after all, and not by this change, was added by someone else after it mattered.
+    for t in lost {
+        let table = w.table(w.spec.things[t])
+        last.push("  IF EXISTS (SELECT 1 FROM given_lost AS l JOIN ${w.q(table)} AS x ON x.id = l.id WHERE l.whose = ${w.whose()} AND l.kind = ${w.text(table)} AND NOT EXISTS (SELECT 1 ${w.noted(t, false)} AND e.id = l.id)) THEN\n    $AGAIN_MYSQL\n  END IF;\n")
+    }
+    let waits = if locks.is_empty() { "" } else { w.mysql_routine("given_locks", locks, Given { settles: true }) }
+    "$waits-- Act on what was changed, and on what that changed, and then see that nothing refuses it.
+DELIMITER //
+CREATE PROCEDURE given_settle()
+BEGIN
+  DECLARE rounds INTEGER DEFAULT 0;
+  DECLARE given_since, last BIGINT DEFAULT 0;
+${w.mysql_within()}  SELECT max(n), JSON_OBJECTAGG(IF(quiet, '', kind), 1) INTO last, @given_kinds FROM given_changed WHERE whose = ${w.whose()};
+  WHILE last IS NOT NULL DO
+    SET rounds = rounds + 1;
+    IF rounds > 1000 THEN
+      ${w.refuse("These sentences keep setting each other off.")}
+    END IF;
+${if locks.is_empty() { "" } else { "    ${w.call_part("given_locks")}\n" }}${asides(acts)}    SET given_since = last;
+    SELECT max(n), JSON_OBJECTAGG(IF(quiet, '', kind), 1) INTO last, @given_kinds FROM given_changed WHERE whose = ${w.whose()} AND n > given_since;
+  END WHILE;
+  IF given_since > 0 THEN
+    SET given_since = 0;
+    SELECT JSON_OBJECTAGG(IF(quiet, '', kind), 1) INTO @given_kinds FROM given_changed WHERE whose = ${w.whose()};
+$checks${further(asides(last))}    DELETE given_changed FROM given_changed FORCE INDEX (PRIMARY) WHERE whose = ${w.whose()};
+  END IF;
+${if lost.is_empty() { "" } else { "  DELETE given_lost FROM given_lost FORCE INDEX (PRIMARY) WHERE whose = ${w.whose()};\n" }}  -- What someone else left behind is not kept for sure yet, so nothing may be based on it.
+  SELECT EXISTS (SELECT 1 FROM given_changed WHERE whose <> ${w.whose()}) INTO last;
+  IF last > 0 THEN
+    $AGAIN_MYSQL
+  END IF;
+  UPDATE given_turn FORCE INDEX (PRIMARY) SET changed = FALSE, within = FALSE WHERE started = ${w.whose()};
+END //
+CREATE PROCEDURE given_finish()
+BEGIN
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION
+  BEGIN
+    ROLLBACK;
+    RESIGNAL;
+  END;
+  CALL given_here();
+  CALL given_settle();
+  DELETE given_turn FROM given_turn FORCE INDEX (PRIMARY) WHERE started = ${w.whose()};
+  COMMIT;
+END //
+DELIMITER ;
+${w.mysql_left(!lost.is_empty())}${w.mysql_triggers(reach)}"
+}
+fn Spec.mysql_parts(s: Spec) -> Parts {
+    let w = Sql { spec: s.clone(), db: .Mysql }
+    let reach = w.reach()
+    let x = w.mysql_waiting(reach)
+    let own = SAME_MYSQL.clone()
+    if !s.things.is_empty() { own.push(mysql_refuses(s.acts())) }
+    if s.acts() { own.push(mysql_own(s.me.is_some(), x.families)) }
+    let out = w.parts(reach, own, if s.acts() { x.early.clone() } else { "" }, x.late, x.lost)
+    let me = if s.me.is_some() { "
+-- Whoever is asking, for as long as a change lasts.
+DELIMITER //
+CREATE FUNCTION given_me() RETURNS INTEGER DETERMINISTIC READS SQL DATA
+BEGIN
+  DECLARE me INTEGER;
+  SELECT min(id) INTO me FROM ${w.users()} WHERE id = (SELECT who FROM given_turn WHERE started = CONNECTION_ID());
+  RETURN me;
+END //
+DELIMITER ;
+" } else { "" }
+    out.points(w, !s.acts(), me)
+    out
+}
+pub fn Spec.in_mysql(s: Spec) -> Vec<File> {
+    let all = s.mysql_parts().all()
+    for r in s.on_time() {
+        let .Every { m } = r.m else { continue }
+        let name = every_routine(r)
+        let quoted = "`$name`"
+        all.push(sql_file("clock/$name", "-- Has MySQL itself keep the time. It needs event_scheduler to be on, which it is unless someone turned it off.\nDELIMITER //\nCREATE EVENT $quoted ON SCHEDULE EVERY ${m.seconds} SECOND DO\nBEGIN\n  CALL given_start(${if s.me.is_some() { "NULL" } else { "" }});\n  CALL $quoted();\n  CALL given_finish();\nEND //\nDELIMITER ;\n"))
+    }
+    all.push(File { path: "schema.sql", text: "-- Everything at once: mysql app < schema.sql\n\n${texts_of(all)}" })
+    all
+}

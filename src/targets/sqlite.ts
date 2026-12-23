@@ -152,7 +152,7 @@ function units(spec: Spec): Unit[] {
   if (why) put('rules/zz_refused.sql', () => why)
 
   const change = (path: string, m: { kind: 'every' | 'button'; do: Effect[]; set?: string } & Meaning, note: string) =>
-    put(`changes/${path}.sql`, () => `${doc(spec, m)}-- ${note}\n${m.do.map((e) => w.effect(e, (f) => `:${f}`)).join('\n')}\n`)
+    put(`changes/${path}.sql`, () => `${doc(spec, m)}-- ${note}\n${m.do.map((e) => w.effect(e, (f) => `:${snake(f)}`)).join('\n')}\n`)
   for (const b of spec.buttons) {
     const { n: _n, ...m } = b
     change(buttonName(spec, b), m, b.set ? `Run as one transaction, with the values of the one in ${w.set(b.set)} it is for.` : 'Run as one transaction.')
@@ -162,7 +162,7 @@ function units(spec: Spec): Unit[] {
   for (const { n: _n, ...m } of spec.outsides) {
     const table = w.table(spec.things.get(m.thing)!)
     const fields = [...m.gives.map((f) => f.name), 'answer']
-    put(`changes/${answerFile(table)}.sql`, () => `${doc(spec, m)}-- SQLite can't ask anyone, so something else has to. What is still waiting for an answer:\n--   SELECT * FROM ${q(table)} WHERE answer = 'waiting'\nUPDATE ${q(table)} SET ${fields.map((f) => `${q(f)} = :${f}`).join(', ')} WHERE id = :id;\n`)
+    put(`changes/${answerFile(table)}.sql`, () => `${doc(spec, m)}-- SQLite can't ask anyone, so something else has to. What is still waiting for an answer:\n--   SELECT * FROM ${q(table)} WHERE answer = 'waiting'\nUPDATE ${q(table)} SET ${fields.map((f) => `${q(f)} = :${snake(f)}`).join(', ')} WHERE id = :id;\n`)
   }
 
   const all = out.filter((u) => !u.path.startsWith('changes/')).map((u) => u.text()).join('\n')

@@ -1,0 +1,1160 @@
+namespace given.english
+
+// Code back to sentences. It reads two kinds of code: what Given generates, which comes back exactly, and ordinary
+// TypeScript and Svelte, which comes back as a draft for a person to accept. src/lift.ts is the same in TypeScript, and
+// lift_page.blood does what a page shows. The code is parsed by blood-runes, so nothing else has to be installed.
+//
+// Ordinary code says what one function does, not what should always happen. A "whenever" is only drafted when every
+// function that makes the same change also does the same follow-up. When they differ, that is reported, and nothing is
+// guessed. Code that fits no sentence is listed as such.
+
+pub struct Code { path: str, text: str }
+pub struct Lifted { text: str, sentences: Vec<str>, unsure: Vec<str>, unknown: Vec<str> }
+
+/// A thing, and what the code calls its fields.
+struct Shaped { code: str, name: str, plural: str, fields: Vec<Field> = [], codes: Vec<(str, str)> = [] }
+/// A name in the code that is worked with, and which thing it is one of.
+struct Var { name: str, e: Expr, shape: Option<u64> }
+struct WithShape { e: Expr, shape: Option<u64> }
+struct Keeper { set: str, name: str, so: Expr }
+/// What a name in a function stands for: a value, one of a thing, or the one that `by` says.
+struct Stand { name: str, value: Option<Value> = .None, row: Option<u64> = .None, by: u32 = 0 }
+struct SetOf { set: str, shape: u64 }
+struct Seen { code: str, name: str, shape: u64, of: Some }
+/// What must be true to get past `if (…) return`. Which field that is about is known once something is added.
+struct Must { value: Option<Value>, set: str }
+struct Worked { name: str, line: u64, path: str, params: Vec<str>, does: Vec<Effect> = [], musts: Vec<Must> = [], unknown: Vec<(u64, str)> = [] }
+struct Method { of: u32, name: str, args: Vec<u32> }
+struct Arrow { params: Vec<u32>, body: u32, block: bool }
+/// A statement at the top of a file, and all of it with the `export` before it.
+struct Top { node: u32, whole: runes.js.Span, understood: bool = false }
+struct Coded { path: str, js: runes.js.Tree, tops: Vec<Top> }
+
+struct Lifter {
+    scripts: Vec<Coded> = [],
+    at: u64 = 0, // the one that is being read
+    shapes: Vec<Shaped> = [],
+    tables: Vec<(str, u64)> = [], // by the name the code has for them
+    views: Vec<Seen> = [],
+    ones: Vec<(str, One)> = [],
+    numbers: Vec<(str, str)> = [],
+    buttons: Vec<(str, Button)> = [],
+    singles: Vec<str> = [],
+    asker: Option<u64> = .None, // who "me" is one of
+    meanings: Vec<Meaning> = [],
+    doings: Vec<Worked> = [],
+    unknown: Vec<str> = [],
+    unsure: Vec<str> = [],
+    page: Vec<Meaning> = [], // what the scripts say the page shows
+    pages: Vec<Page> = [],
+}
+
+// ---- names
+
+fn is_lower(b: u8) -> bool { b >= 'a' && b <= 'z' }
+fn is_upper(b: u8) -> bool { b >= 'A' && b <= 'Z' }
+/// activeUsers -> "active users", userA -> "user A"
+fn spaced_out(id: str) -> str {
+    let b: [u8] = id
+    let out = std.bytes.Bytes.new()
+    for i in 0..b.len {
+        if i > 0 && is_upper(b[i]) && (is_lower(b[i - 1]) || std.text.is_ascii_digit(b[i - 1])) {
+            if i + 1 == b.len || !std.text.is_ascii_alpha(b[i + 1]) { out.push_byte(' ') }
+            else if is_lower(b[i + 1]) { out.push_byte(' '); out.push_byte(b[i] + 32); continue }
+        }
+        out.push_byte(b[i])
+    }
+    std.text.from_utf8_lossy(out)
+}
+fn dashed(id: str) -> str { spaced_out(id).replace(" ", "-") }
+fn same_pair(xs: Vec<(str, str)>, name: str) -> Option<str> { for x in xs { if x.0 == name { return .Some(x.1.clone()) } }; .None }
+fn put_text(mut xs: Vec<(str, str)>, name: str, x: str) { for i in 0..xs.len() { if xs[i].0 == name { xs[i].1 = x.clone(); return } }; xs.push((name.clone(), x.clone())) }
+fn put_stand(mut xs: Vec<Stand>, move x: Stand) { for i in 0..xs.len() { if xs[i].name == x.name { xs[i] = x; return } }; xs.push(x) }
+fn put_var(mut xs: Vec<Var>, move x: Var) { for i in 0..xs.len() { if xs[i].name == x.name { xs[i] = x; return } }; xs.push(x) }
+fn stand(xs: Vec<Stand>, name: str) -> Option<Stand> { for x in xs { if x.name == name { return .Some(x.clone()) } }; .None }
+/// Text on one line, and no more than so much of it, counted as an editor does.
+fn in_short(s: str, most: u64) -> str {
+    let b: [u8] = s
+    let out = std.bytes.Bytes.new()
+    let n: u64 = 0
+    let i: u64 = 0
+    while i < b.len {
+        let from = i
+        i += 1
+        if is_space(b[from]) { while i < b.len && is_space(b[i]) { i += 1 } } else { while i < b.len && b[i] >= 0x80 && b[i] < 0xc0 { i += 1 } }
+        n += if b[from] >= 0xf0 { 2 } else { 1 }
+        if n > most { break }
+        if is_space(b[from]) { out.push_byte(' ') } else { for k in from..i { out.push_byte(b[k]) } }
+    }
+    std.text.from_utf8_lossy(out)
+}
+
+fn op_of(s: str) -> Option<given.Op> {
+    match s { "===" => .Some(.Eq), "!==" => .Some(.Ne), ">" => .Some(.Gt), "<" => .Some(.Lt), ">=" => .Some(.Ge), "<=" => .Some(.Le), _ => .None }
+}
+fn everything() -> Expr { .And { of: [] } }
+fn is_id_of(e: Expr, name: str) -> bool { if e is .Get { field, of } { if of is .Var(v) { return field == "id" && v == name } }; false }
+
+// ---- the tree
+
+fn Lifter.node(l: Lifter, id: u32) -> runes.js.Node { l.scripts[l.at].js.node(id) }
+fn Lifter.list(l: Lifter, id: u32) -> Vec<u32> { let out: Vec<u32> = []; for x in l.scripts[l.at].js.list(id) { out.push(x) }; out }
+fn Lifter.said(l: Lifter, span: runes.js.Span) -> str { std.text.from_utf8_lossy(l.scripts[l.at].js.slice(span)) }
+fn Lifter.words(l: Lifter, id: u32) -> str { l.said(l.node(id).span) }
+fn Lifter.atom(l: Lifter, atom: u32) -> str { std.text.from_utf8_lossy(l.scripts[l.at].js.text(atom)) }
+fn Lifter.line(l: Lifter, at: u32) -> u64 { let n: u64 = 1; let b: [u8] = l.scripts[l.at].js.source; for i in 0..at.to_u64() { if b[i] == '\n' { n += 1 } }; n }
+fn Lifter.is(l: Lifter, id: u32, kind: runes.js.NodeKind) -> bool { l.node(id).kind == kind }
+
+/// Past what surrounds `a?.b`, which is written around all of it.
+fn Lifter.past(l: Lifter, id: u32) -> u32 { if l.is(id, .Chain) { l.node(id).a } else { id } }
+/// Without the brackets and casts around it.
+fn Lifter.bare(l: Lifter, id: u32) -> u32 {
+    let at = id
+    while l.node(at).kind is .Parenthesized | .AsExpression | .NonNull | .Chain { at = l.node(at).a }
+    at
+}
+/// The name this is, or nothing.
+fn Lifter.name(l: Lifter, id: u32) -> str { let n = l.node(id); if n.kind == .Identifier { l.atom(n.a) } else { "" } }
+fn Lifter.names(l: Lifter, id: u32, name: str) -> bool { l.name(id) == name }
+/// `a.b`: what it is of, and which.
+fn Lifter.member(l: Lifter, id: u32) -> Option<(u32, str)> {
+    let n = l.node(l.past(id))
+    if n.kind == .Member && l.is(n.b, .Identifier) { .Some((n.a, l.name(n.b))) } else { .None }
+}
+/// `a.b` where a is only a name: both names.
+fn Lifter.part(l: Lifter, id: u32) -> Option<(str, str)> {
+    let .Some(m) = l.member(id) else { return .None }
+    let of = l.name(m.0)
+    if of.is_empty() { .None } else { .Some((of, m.1)) }
+}
+/// `f(a, b)`: what is called, and with what.
+fn Lifter.call(l: Lifter, id: u32) -> Option<(u32, Vec<u32>)> { let n = l.node(l.past(id)); if n.kind == .Call { .Some((n.a, l.list(n.b))) } else { .None } }
+fn Lifter.calls(l: Lifter, id: u32, name: str) -> Option<Vec<u32>> { if l.call(id) is .Some(c) { if l.names(c.0, name) { return .Some(c.1.clone()) } }; .None }
+fn Lifter.method(l: Lifter, id: u32) -> Option<Method> {
+    let .Some(c) = l.call(id) else { return .None }
+    if l.member(c.0) is .Some(m) { .Some(Method { of: m.0, name: m.1.clone(), args: c.1.clone() }) } else { .None }
+}
+fn Lifter.arrow(l: Lifter, id: u32) -> Option<Arrow> {
+    if id == 0 { return .None }
+    let n = l.node(l.bare(id))
+    if n.kind == .Arrow { .Some(Arrow { params: l.list(n.b), body: n.c, block: l.is(n.c, .Block) }) } else { .None }
+}
+/// What is worked out by `(x) => …`, when that is all it does.
+fn Lifter.short(l: Lifter, id: u32) -> Option<Arrow> { if l.arrow(id) is .Some(a) { if !a.block { return .Some(a.clone()) } }; .None }
+/// `count = 1` as a parameter is only about its name here.
+fn Lifter.start_taken(l: Lifter, id: u32) -> u32 { if l.is(id, .AssignPattern) { l.node(id).a } else { id } }
+fn Lifter.param(l: Lifter, a: Arrow, i: u64) -> str {
+    if i >= a.params.len() { return "" }
+    let id = l.start_taken(a.params[i])
+    if l.is(id, .Identifier) { l.name(id) } else { l.words(id) }
+}
+fn arg(args: Vec<u32>, i: u64) -> u32 { if i < args.len() { args[i] } else { 0 } }
+/// The text in quotes, when nothing is filled in.
+fn Lifter.quoted(l: Lifter, id: u32) -> Option<str> {
+    let n = l.node(id)
+    if n.kind == .String { return .Some(l.atom(n.a)) }
+    if n.kind == .Template && l.list(n.b).is_empty() { let parts = l.list(n.a); return .Some(l.atom(l.node(parts[0]).a)) }
+    .None
+}
+/// A whole number. Nothing in a sentence is kept in parts.
+fn Lifter.whole(l: Lifter, id: u32) -> Option<i64> {
+    let n = l.node(id)
+    if n.kind == .Unary && n.op.text() == "-" && l.is(n.a, .Number) { if l.whole(n.a) is .Some(x) { return .Some(-x) } }
+    if n.kind != .Number { return .None }
+    let x = l.scripts[l.at].js.numbers[n.a.to_u64()]
+    if x.floor() == x && x <= 9007199254740991.0 { .Some(x.to_i64()) } else { .None }
+}
+fn Lifter.lit(l: Lifter, id: u32) -> Option<Lit> {
+    if l.quoted(id) is .Some(value) { return .Some(.Text { value }) }
+    if l.whole(id) is .Some(value) { return .Some(.Number { value }) }
+    let n = l.node(id)
+    if n.kind == .Boolean { .Some(.Flag { value: n.has(runes.js.FLAG_TRUE) }) } else { .None }
+}
+fn Lifter.is_true(l: Lifter, id: u32) -> bool { let n = l.node(id); n.kind == .Boolean && n.has(runes.js.FLAG_TRUE) }
+/// `a === b`, `a && b`, `a + b`: the sign, or nothing.
+fn Lifter.sign(l: Lifter, id: u32) -> str { let n = l.node(id); if n.kind is .Binary | .Logical { n.op.text() } else { "" } }
+fn Lifter.not(l: Lifter, id: u32) -> Option<u32> { let n = l.node(id); if n.kind == .Unary && n.op.text() == "!" { .Some(n.a) } else { .None } }
+
+// ---- what the code has names for
+
+fn Lifter.code_name(l: Lifter, shape: u64, code: str) -> Option<str> { same_pair(l.shapes[shape].codes, code) }
+fn Lifter.field(l: Lifter, shape: u64, name: str) -> Option<Field> { for f in l.shapes[shape].fields { if f.name == name { return .Some(f.clone()) } }; .None }
+fn Lifter.table(l: Lifter, code: str) -> Option<u64> { for t in l.tables { if t.0 == code { return .Some(t.1) } }; .None }
+fn Lifter.view(l: Lifter, code: str) -> Option<SetOf> { for v in l.views { if v.code == code { return .Some(SetOf { set: v.name.clone(), shape: v.shape }) } }; .None }
+fn Lifter.one(l: Lifter, code: str) -> Option<One> { for o in l.ones { if o.0 == code { return .Some(o.1.clone()) } }; .None }
+fn Lifter.plural(l: Lifter, shape: u64) -> str { l.shapes[shape].plural.clone() }
+
+/// `users`, `$users`, `activeUsers`, `activeUsers()`
+fn Lifter.set(l: Lifter, id: u32) -> Option<SetOf> {
+    let at = l.bare(id)
+    if l.call(at) is .Some(c) { if c.1.is_empty() { at = c.0 } }
+    let name = l.name(at)
+    if name.starts_with("$$") { name = cut(name, 1, name.len) }
+    if name.is_empty() { return .None }
+    if l.table(name) is .Some(t) { return .Some(SetOf { set: l.plural(t), shape: t }) }
+    l.view(name)
+}
+/// `users.rows`
+fn Lifter.rows(l: Lifter, id: u32) -> Option<SetOf> { if l.member(l.bare(id)) is .Some(m) { if m.1 == "rows" { return l.set(m.0) } }; .None }
+
+fn is_the_one(h: Stand) -> bool { if h.value is .Some(v) { if v is .Its(field) { return field == "id" } }; false }
+fn is_asker(h: Stand) -> bool { if h.value is .Some(v) { is_me(v) } else { false } }
+
+fn Lifter.value(l: Lifter, id: u32, scope: Vec<Stand>) -> Option<Value> {
+    let at = l.bare(id)
+    if l.lit(at) is .Some(value) { return .Some(.Lit { value }) }
+    let name = l.name(at)
+    if !name.is_empty() {
+        if stand(scope, name) is .Some(h) { if h.value.is_some() { return h.value.clone() } }
+        return if l.one(name) is .Some(o) { .Some(.Named { name: o.name.clone() }) } else { .None }
+    }
+    let .Some(p) = l.part(at) else { return .None }
+    if l.asker.is_some() && p.0 == "me" && p.1 == "id" { return .Some(.Named { name: "me" }) }
+    let .Some(h) = stand(scope, p.0) else { return .None }
+    if p.1 == "id" && is_asker(h) { return .Some(.Named { name: "me" }) }
+    if is_the_one(h) { if h.row is .Some(t) { return .Some(.Its { field: l.code_name(t, p.1) ?? p.1.clone() }) } }
+    .None
+}
+
+/// What each name in the code stands for: the one the sentence is about, and the one a test is about.
+fn Lifter.env(l: Lifter, scope: Vec<Stand>, row: str, shape: Option<u64>) -> Vec<Var> {
+    let env: Vec<Var> = []
+    for h in scope { if h.row.is_some() && is_the_one(h) { env.push(Var { name: h.name.clone(), e: .Var { name: "it" }, shape: h.row }) } }
+    if !row.is_empty() && shape.is_some() { put_var(mut env, Var { name: row.clone(), e: .Var { name: "row" }, shape }) }
+    env
+}
+/// Anything that is worked out. Only what a sentence can say, so there is nothing here that needs brackets.
+fn Lifter.expr(l: Lifter, id: u32, env: Vec<Var>) -> Option<WithShape> {
+    let at = l.bare(id)
+    let n = l.node(at)
+    if l.lit(at) is .Some(value) { return .Some(WithShape { e: .Lit { value }, shape: .None }) }
+    let name = l.name(at)
+    if !name.is_empty() {
+        for v in env { if v.name == name { return .Some(WithShape { e: v.e.clone(), shape: v.shape }) } }
+        return if l.one(name) is .Some(o) { .Some(WithShape { e: .Lit { value: .Number { value: o.id } }, shape: .None }) } else { .None }
+    }
+    if l.asker.is_some() { if l.part(at) is .Some(p) { if p.0 == "me" && p.1 == "one" { return .Some(WithShape { e: .Var { name: "me" }, shape: l.asker }) } } }
+    if l.member(at) is .Some(m) {
+        if m.1 == "length" { // orders.rows.length, orders.rows.filter(…).length
+            let rows = l.bare(m.0)
+            let from = rows
+            let by: u32 = 0
+            if l.method(rows) is .Some(f) { if f.name == "filter" { from = f.of; by = arg(f.args, 0) } }
+            let k = l.kept(from, by, from != rows, env)?
+            return .Some(WithShape { e: .Count { set: k.set, name: k.name, so: k.so }, shape: .None })
+        }
+        let of = l.expr(m.0, env)?
+        let field = if m.1 == "id" { "id" } else { let shape = of.shape?; l.code_name(shape, m.1)? }
+        return .Some(WithShape { e: .Get { field, of: of.e }, shape: .None })
+    }
+    if l.calls(at, "holds") is .Some(args) {
+        if args.len() == 3 {
+            let how = l.quoted(args[1])?
+            return .Some(WithShape { e: .Two { op: op_of(how)?, a: l.expr(args[0], env)?.e, b: l.expr(args[2], env)?.e }, shape: .None })
+        }
+    }
+    if l.method(at) is .Some(m) {
+        if m.args.len() == 1 {
+            if m.name == "some" { let k = l.kept(m.of, m.args[0], true, env)?; return .Some(WithShape { e: .Some { set: k.set, name: k.name, so: k.so }, shape: .None }) }
+            if m.name != "get" { return .None }
+            let set = l.set(m.of)?
+            return .Some(WithShape { e: .Find { set: set.set.clone(), id: l.expr(m.args[0], env)?.e }, shape: .Some(set.shape) })
+        }
+    }
+    if l.not(at) is .Some(x) { let e = l.expr(x, env)?.e; return if e is .Some { .. } { .Some(WithShape { e: .Not { of: e }, shape: .None }) } else { .None } }
+    let sign = l.sign(at)
+    if sign.is_empty() { return .None }
+    if sign == "??" { return l.expr(n.a, env) } // what to use when there is nothing
+    let left = l.bare(n.a)
+    if sign == "===" && l.sign(left) == "%" { // every so many
+        let by = l.whole(l.bare(l.node(left).b))?
+        return if l.whole(l.bare(n.b)) == .Some(0) { .Some(WithShape { e: .Divides { by, of: l.expr(l.node(left).a, env)?.e }, shape: .None }) } else { .None }
+    }
+    let a = l.expr(n.a, env)?.e
+    let b = l.expr(n.b, env)?.e
+    if sign == "&&" {
+        let all: Vec<Expr> = []
+        for x in [a, b] { if x is .And { of } { for y in of { all.push(y.clone()) } } else { all.push(x.clone()) } }
+        return .Some(WithShape { e: .And { of: all }, shape: .None })
+    }
+    let op: given.Op = match sign { "+" => .Plus, "-" => .Minus, "*" => .Times, _ => op_of(sign)? }
+    // Sentences are worked out from left to right, with nothing to say another order.
+    if op is .Plus | .Minus | .Times && (adds(b) || (op == .Times && (adds(a) || (b is .Two { op: .Times, .. })))) { return .None }
+    .Some(WithShape { e: .Two { op, a, b }, shape: .None })
+}
+fn adds(e: Expr) -> bool { if e is .Two { op, .. } { op is .Plus | .Minus } else { false } }
+/// Some of a set, by a test that can name what is around it. `tested`: there has to be one.
+fn Lifter.kept(l: Lifter, rows: u32, by: u32, tested: bool, env: Vec<Var>) -> Option<Keeper> {
+    let set = if l.set(rows) is .Some(s) { s.clone() } else { l.rows(rows)? }
+    let deep: u64 = 0
+    for v in env { if v.e is .Var(name) { if name.len == 1 { deep += 1 } } }
+    if deep > 7 { return .None }
+    let name = cut("abcdefgh", deep, deep + 1)
+    if !tested || by == 0 { return .Some(Keeper { set: set.set.clone(), name, so: everything() }) }
+    let f = l.short(by)?
+    if l.is_true(l.bare(f.body)) { return .Some(Keeper { set: set.set.clone(), name, so: everything() }) }
+    let inner = env.clone()
+    put_var(mut inner, Var { name: l.param(f, 0), e: .Var { name: name.clone() }, shape: .Some(set.shape) })
+    .Some(Keeper { set: set.set.clone(), name, so: l.expr(f.body, inner)?.e })
+}
+/// The short way to write a worked out value, where there is one.
+fn Lifter.worked(l: Lifter, id: u32, env: Vec<Var>, who: str) -> Option<Value> {
+    let e = l.expr(id, env)?.e
+    match e {
+        .Var { .. } | .Find { .. } => return .None
+        .Lit { value } => return .Some(.Lit { value: value.clone() })
+        .Get { field, of } => {
+            if of is .Var(name) {
+                if name == who { return .Some(.Its { field: field.clone() }) }
+                if name == "me" && field == "id" { return .Some(.Named { name: "me" }) }
+            }
+        }
+        _ => {}
+    }
+    .Some(.Calc { of: e })
+}
+fn self_in(env: Vec<Var>) -> str { for v in env { if v.e is .Var(name) { if name == "it" { return "it" } } }; "row" }
+
+/// `user.active`, for the row a test is about.
+fn Lifter.field_of(l: Lifter, id: u32, row: str, shape: u64) -> Option<Field> {
+    let p = l.part(l.bare(id))?
+    if p.0 != row { return .None }
+    if p.1 == "id" { return .Some(Field { name: "id", kind: .Ref, to: l.shapes[shape].name.clone() }) }
+    l.field(shape, l.code_name(shape, p.1)?)
+}
+
+/// A row test, such as `(u) => u.active && u.team === id`.
+fn Lifter.tests(l: Lifter, id: u32, shape: u64, scope: Vec<Stand>) -> Option<Vec<Pred>> {
+    let a = l.short(id)?
+    if !a.params.is_empty() && !l.is(l.start_taken(a.params[0]), .Identifier) { return .None }
+    l.tested(a.body, l.param(a, 0), shape, scope)
+}
+fn Lifter.tested(l: Lifter, id: u32, row: str, shape: u64, scope: Vec<Stand>) -> Option<Vec<Pred>> {
+    if l.plain(id, row, shape, scope) is .Some(ps) { return .Some(ps.clone()) }
+    let of = l.expr(id, l.env(scope, row, .Some(shape)))?.e
+    if match of { .Some { .. } | .Not { .. } | .Divides { .. } => true, .Two { op, .. } => !(op is .Plus | .Minus | .Times), _ => false } { .Some([.Test { of }]) } else { .None }
+}
+/// A test that has a short way to say it.
+fn Lifter.plain(l: Lifter, id: u32, row: str, shape: u64, scope: Vec<Stand>) -> Option<Vec<Pred>> {
+    let at = l.bare(id)
+    let n = l.node(at)
+    if l.calls(at, "holds") is .Some(args) { if args.len() == 3 { // holds(order.total, '>', …)
+        let f = l.field_of(args[0], row, shape)?
+        let env = l.env(scope, row, .Some(shape))
+        return .Some([.Two { field: f.name, op: op_of(l.quoted(args[1])?)?, value: l.worked(args[2], env, self_in(env))? }])
+    } }
+    if l.is_true(at) { return .Some([]) }
+    let sign = l.sign(at)
+    if sign == "&&" {
+        let out = l.tested(n.a, row, shape, scope)?
+        for p in l.tested(n.b, row, shape, scope)? { out.push(p.clone()) }
+        return .Some(out)
+    }
+    if sign == "||" {
+        let a = l.tested(n.a, row, shape, scope)?
+        let b = l.tested(n.b, row, shape, scope)?
+        if a.len() != 1 || b.len() != 1 { return .None } // "and" inside "or" has no sentence
+        let of: Vec<Pred> = []
+        for p in [a[0].clone(), b[0].clone()] { if p is .Any(all) { for x in all { of.push(x.clone()) } } else { of.push(p.clone()) } }
+        return .Some([.Any { of }])
+    }
+    if !sign.is_empty() {
+        let f = l.field_of(n.a, row, shape)?
+        let op = op_of(sign)?
+        if l.value(n.b, scope) is .Some(value) { return .Some([.Two { field: f.name, op, value }]) }
+        let env = l.env(scope, row, .Some(shape))
+        return .Some([.Two { field: f.name, op, value: l.worked(n.b, env, self_in(env))? }])
+    }
+    if l.not(at) is .Some(inner) {
+        if l.member(l.bare(inner)) is .Some(m) { if m.1 == "length" { if l.member(m.0) is .Some(of) { if of.1 == "rows" { return .Some([.None { set: l.set(of.0)?.set }]) } } } } // !admins.rows.length
+        let ps = l.tested(inner, row, shape, scope)?
+        return if ps.len() == 1 { .Some([turned(ps[0])?]) } else { .None }
+    }
+    if l.method(at) is .Some(m) {
+        if l.asker is .Some(asker) { if m.name == "is" && l.names(m.of, "me") {
+            if m.args.is_empty() { return .Some([.Me { is_so: .None }]) }
+            let f = l.short(m.args[0])?
+            let about = scope.clone()
+            put_stand(mut about, Stand { name: l.param(f, 0), value: .Some(.Named { name: "me" }) })
+            if l.tested(f.body, row, shape, about) is .Some(ps) { // me.is((my) => note.author === my.id) is about the note
+                if ps.len() == 1 { if ps[0] is .Two { value, .. } { if is_me(value) { return .Some(ps.clone()) } } }
+            }
+            let all: Vec<Pred> = []
+            for p in l.tests(m.args[0], asker, scope)? { all.push(.Me { is_so: .Some(p.clone()) }) }
+            return .Some(all)
+        } }
+        if m.name == "has" {
+            let set = l.set(m.of)?
+            let by: Option<str> = .None
+            if m.args.len() > 1 { let link = l.quoted(m.args[1])?; if l.field(set.shape, link)?.kind != .Ref { return .None }; by = .Some(link) } // loans.has(book.id, 'book')
+            return .Some([.In { field: l.field_of(arg(m.args, 0), row, shape)?.name, not: false, set: set.set.clone(), by }])
+        }
+    }
+    let f = l.field_of(at, row, shape)?
+    if f.kind == .Flag { .Some([.Two { field: f.name, op: .Eq, value: .Lit { value: .Flag { value: true } } }]) } else { .None }
+}
+/// The opposite condition. "Not more than" has no sentence yet, so it comes back as not understood.
+fn turned(p: Pred) -> Option<Pred> {
+    match p {
+        .In { field, not, set, by } => .Some(.In { field: field.clone(), not: !not, set: set.clone(), by: by.clone() })
+        .Two { field, op, value } => {
+            if op == .Ne { return .Some(.Two { field: field.clone(), op: .Eq, value: value.clone() }) }
+            if op != .Eq { return .None }
+            if value is .Lit(x) { if x is .Flag { value: on } { return .Some(.Two { field: field.clone(), op: .Eq, value: .Lit { value: .Flag { value: !on } } }) } }
+            .Some(.Two { field: field.clone(), op: .Ne, value: value.clone() })
+        }
+        _ => .None
+    }
+}
+
+/// `{ name: "", team: id }`: what each field gets.
+fn Lifter.withs(l: Lifter, id: u32, shape: u64, scope: Vec<Stand>, env: Vec<Var>) -> Option<Vec<(str, Value)>> {
+    let o = l.node(l.bare(id))
+    if o.kind != .Object { return .None }
+    let out: Vec<(str, Value)> = []
+    for id in l.list(o.a) {
+        let p = l.node(id)
+        if p.kind == .Spread { continue }
+        if p.kind != .Property || p.has(runes.js.FLAG_COMPUTED) { return .None }
+        let code = if l.is(p.a, .String) { l.atom(l.node(p.a).a) } else { l.name(p.a) }
+        if code.is_empty() { return .None }
+        if code == "id" { continue } // new things get their own id
+        let field = l.code_name(shape, code)?
+        if p.has(runes.js.FLAG_METHOD) || p.op.text() != "init" { return .None }
+        let v = if l.value(p.b, scope) is .Some(v) { v.clone() } else if p.has(runes.js.FLAG_SHORTHAND) { return .None } else { l.worked(p.b, env, "it")? }
+        let had = false
+        for i in 0..out.len() { if out[i].0 == field { out[i].1 = v.clone(); had = true } }
+        if !had { out.push((field, v)) }
+    }
+    .Some(out)
+}
+
+// ---- statements that change something
+
+/// The one with this id.
+fn the_one(from: str, id: Value) -> Some { Some { from: from.clone(), so: [.Two { field: "id", op: .Eq, value: id.clone() }] } }
+fn Lifter.does(l: Lifter, id: u32, scope: Vec<Stand>) -> Option<Effect> {
+    let at = l.bare(id)
+    let n = l.node(at)
+    let plain = l.env(scope, "", .None)
+    if l.method(at) is .Some(m) {
+        let set = l.set(m.of)?
+        let from = l.plural(set.shape)
+        let thing = l.shapes[set.shape].name.clone()
+        let a = arg(m.args, 0)
+        let b = arg(m.args, 1)
+        if m.name == "add" && m.args.len() == 1 && l.is(a, .Spread) { // readings.add(...cities.rows.map((city) => ({ city: city.id })))
+            let map = l.method(l.bare(l.node(a).a))?
+            if map.name != "map" { return .None }
+            let each = l.rows(map.of)?
+            let f = l.short(arg(map.args, 0))?
+            return .Some(.Add { thing, with: l.withs(f.body, set.shape, scope, l.env(scope, l.param(f, 0), .Some(each.shape)))?, each: .Some(each.set.clone()) })
+        }
+        if m.name == "push" || m.name == "add" { return if a == 0 { .None } else { .Some(.Add { thing, with: l.withs(a, set.shape, scope, plain)?, each: .None }) } }
+        if m.name != "remove" && m.name != "set" { return .None }
+        let so = l.tests(a, set.shape, scope)?
+        let which = Some { from: from.clone(), so: so.clone() }
+        if !so.is_empty() { if so[0] is .In { field, not: false, set: named, .. } { if field == "id" { which = Some { from: named.clone(), so: so.slice(1, so.len()) } } } } // `activeUsers.has(user.id)` is how generated code says "of the active users"
+        if m.name == "remove" { return .Some(.Remove { which }) }
+        if b == 0 { return .None }
+        if l.short(b) is .Some(f) { // (account) => ({ balance: account.balance - transfer.amount })
+            let o = l.node(l.bare(f.body))
+            if o.kind != .Object { return .None }
+            let all = l.list(o.a)
+            if all.len() != 1 { return .None }
+            let p = l.node(all[0])
+            if p.kind != .Property || p.has(runes.js.FLAG_SHORTHAND) || p.has(runes.js.FLAG_METHOD) || p.op.text() != "init" { return .None }
+            let row = l.param(f, 0)
+            let field = l.code_name(set.shape, if l.is(p.a, .String) { l.atom(l.node(p.a).a) } else { l.name(p.a) })?
+            let env = l.env(scope, row, .Some(set.shape))
+            let x = l.bare(p.b)
+            let sign = l.sign(x)
+            if sign == "+" || sign == "-" { if l.field_of(l.node(x).a, row, set.shape) is .Some(counted) { if counted.kind == .Number && counted.name == field { // row.count + 1
+                let by = l.node(x).b
+                let value: Option<Value> = if l.value(by, scope) is .Some(v) { .Some(v.clone()) } else { l.worked(by, env, "it") }
+                if value is .Some(v) { return .Some(.Set { which, field, value: v.clone(), how: if sign == "+" { .Up } else { .Down } }) }
+            } } }
+            return .Some(.Set { which, field, value: l.worked(p.b, env, "it")?, how: .To })
+        }
+        let change = l.withs(b, set.shape, scope, plain)?
+        return if change.len() == 1 { .Some(.Set { which, field: change[0].0.clone(), value: change[0].1.clone(), how: .To }) } else { .None }
+    }
+    let sign = n.op.text()
+    if n.kind == .Update || (n.kind == .Assign && (sign == "+" || sign == "-")) { // item.quantity += 1, item.quantity++
+        let p = l.part(l.bare(n.a))?
+        let value: Value = if n.kind == .Assign { l.value(n.b, scope)? } else { .Lit { value: .Number { value: 1 } } }
+        let h = stand(scope, p.0)?
+        let row = h.row?
+        let field = l.code_name(row, p.1)?
+        if h.by == 0 || l.field(row, field)?.kind != .Number { return .None }
+        return .Some(.Set { which: the_one(l.plural(row), l.value(h.by, scope)?), field, value, how: if sign.starts_with("+") { .Up } else { .Down } })
+    }
+    if n.kind != .Assign || !sign.is_empty() { return .None }
+    let left = l.bare(n.a)
+    let right = l.bare(n.b)
+    if l.part(left) is .Some(p) { // user.active = false
+        let h = stand(scope, p.0)?
+        let row = h.row?
+        if h.by == 0 { return .None }
+        return .Some(.Set { which: the_one(l.plural(row), l.value(h.by, scope)?), field: l.code_name(row, p.1)?, value: l.value(right, scope)?, how: .To })
+    }
+    let set = l.set(left)?
+    let from = l.plural(set.shape)
+    if l.is(right, .Array) { // [...sessions, { … }]
+        let all = l.list(l.node(right).a)
+        if all.len() != 2 || !l.is(all[0], .Spread) { return .None }
+        if (l.set(l.node(all[0]).a) ?? { return .None }).set != set.set { return .None }
+        return .Some(.Add { thing: l.shapes[set.shape].name.clone(), with: l.withs(all[1], set.shape, scope, plain)?, each: .None })
+    }
+    let m = l.method(right)?
+    if (l.set(m.of) ?? { return .None }).set != set.set { return .None }
+    if m.name == "filter" { // keeps what matches, so removes the rest
+        let keep = l.tests(arg(m.args, 0), set.shape, scope)?
+        return if keep.len() == 1 { .Some(.Remove { which: Some { from, so: [turned(keep[0])?] } }) } else { .None }
+    }
+    if m.name != "map" { return .None }
+    let f = l.short(arg(m.args, 0))? // u.id === id ? { ...u, active: false } : u
+    let c = l.node(l.bare(f.body))
+    if c.kind != .Conditional || !l.names(l.bare(c.c), l.param(f, 0)) { return .None }
+    let so = l.tested(c.a, l.param(f, 0), set.shape, scope)?
+    let change = l.withs(c.b, set.shape, scope, plain)?
+    if change.len() == 1 { .Some(.Set { which: Some { from, so }, field: change[0].0.clone(), value: change[0].1.clone(), how: .To }) } else { .None }
+}
+
+/// What must be true to get past `if (…) return`, about the thing being added.
+fn Lifter.guard(mut l: Lifter, id: u32, scope: Vec<Stand>) -> Option<Vec<Must>> {
+    let at = l.bare(id)
+    if l.sign(at) == "||" {
+        let n = l.node(at)
+        let out = l.guard(n.a, scope)?
+        for m in l.guard(n.b, scope)? { if !(out.any { o => o.set == m.set && o.value == m.value }) { out.push(m.clone()) } }
+        return .Some(out)
+    }
+    let e = l.bare(l.not(at)?)
+    let name = l.name(e)
+    if !name.is_empty() { // if (!user) return
+        let h = stand(scope, name)?
+        return if h.by == 0 { .None } else { .Some([Must { value: l.value(h.by, scope), set: l.plural(h.row?) }]) }
+    }
+    if l.part(e) is .Some(p) { // if (!user?.active) return
+        let h = stand(scope, p.0)?
+        let row = h.row?
+        let field = l.code_name(row, p.1)?
+        if h.by == 0 || l.field(row, field)?.kind != .Flag { return .None }
+        let value = l.value(h.by, scope)
+        return .Some([Must { value, set: l.flagged(row, field) }])
+    }
+    let m = l.method(e)?
+    if m.name != "some" { return .None }
+    let set = l.set(m.of)?
+    let ps = l.tests(arg(m.args, 0), set.shape, scope)?
+    if ps.len() == 1 { if ps[0] is .Two { field, op: .Eq, value } { if field == "id" { return .Some([Must { value: .Some(value.clone()), set: set.set.clone() }]) } } }
+    .None
+}
+/// The name for "users that are active", made up if the code has none.
+fn Lifter.flagged(mut l: Lifter, shape: u64, field: str) -> str {
+    let of = Some { from: l.plural(shape), so: [.Two { field: field.clone(), op: .Eq, value: .Lit { value: .Flag { value: true } } }] }
+    for v in l.views { if v.of == of { return v.name.clone() } }
+    let name = "$field ${l.plural(shape)}"
+    l.views.push(Seen { code: name.clone(), name: name.clone(), shape, of: of.clone() })
+    l.meanings.push(.View { m: View { name: name.clone(), of } })
+    name
+}
+
+/// What a function does, one statement after another.
+fn Lifter.body(mut l: Lifter, name: str, line: u64, params: Vec<u32>, block: u32, around: Vec<Stand>) -> Worked {
+    let d = Worked { name: name.clone(), line, path: l.scripts[l.at].path.clone(), params: params.map { p => l.name(l.start_taken(p)) } }
+    let scope = around.clone()
+    for p in params { let x = l.name(l.start_taken(p)); if !x.is_empty() && stand(scope, x).is_none() { scope.push(Stand { name: x.clone(), value: .Some(.Its { field: "param:$x" }) }) } }
+    l.visit(block, mut d, mut scope)
+    d
+}
+fn Lifter.visit(mut l: Lifter, s: u32, mut d: Worked, mut scope: Vec<Stand>) {
+    let n = l.node(s)
+    let missed = (l.line(n.span.start), in_short(l.said(n.span), 90))
+    if n.kind == .Block { for x in l.list(n.a) { l.visit(x, mut d, mut scope) }; return }
+    if n.kind == .VariableDeclaration { // const user = users.find((u) => u.id === id)
+        for v in l.list(n.a) { if l.found(v) is .Some(h) { put_stand(mut scope, h) } else { d.unknown.push(missed.clone()) } }
+        return
+    }
+    if n.kind == .If && n.c == 0 {
+        let then = n.b
+        if l.is(then, .Block) { let all = l.list(l.node(then).a); then = arg(all, 0) }
+        if l.node(then).kind is .Return | .Throw { if l.guard(n.a, scope) is .Some(ms) { for m in ms { d.musts.push(m.clone()) }; return } }
+        else if stand(scope, l.name(l.bare(n.a))) is .Some(h) { if h.row.is_some() { l.visit(n.b, mut d, mut scope); return } } // if (user) …
+    }
+    let e = if n.kind == .ExpressionStatement { n.a } else { s }
+    if l.does(e, scope) is .Some(x) { d.does.push(x.clone()); return }
+    if l.calls(e, "change") is .Some(args) { if l.arrow(arg(args, 0)) is .Some(a) { l.visit(a.body, mut d, mut scope); return } }
+    d.unknown.push(missed)
+}
+/// `user = users.find((u) => u.id === id)` and `user = users.get(id)`
+fn Lifter.found(l: Lifter, v: u32) -> Option<Stand> {
+    let n = l.node(v)
+    let name = l.name(n.a)
+    if name.is_empty() || n.b == 0 { return .None }
+    let m = l.method(l.bare(n.b))?
+    let set = l.set(m.of)?
+    let by = arg(m.args, 0)
+    if m.name == "find" {
+        let f = l.short(by)?
+        let at = l.bare(f.body)
+        if l.sign(at) != "===" || l.field_of(l.node(at).a, l.param(f, 0), set.shape)?.name != "id" { return .None }
+        by = l.node(at).b
+    } else if m.name != "get" { return .None }
+    if by == 0 { .None } else { .Some(Stand { name, row: .Some(set.shape), by }) }
+}
+
+// ---- files
+
+/// The members of an interface, or of a type that is written out like one.
+fn Lifter.members(l: Lifter, s: u32) -> Option<(str, Vec<u32>)> {
+    let n = l.node(s)
+    if n.kind == .InterfaceDeclaration { return .Some((l.name(n.a), l.list(l.node(n.b).a))) }
+    if n.kind == .TypeAlias && l.is(n.b, .TypeLiteral) { return .Some((l.name(n.a), l.list(l.node(n.b).a))) }
+    .None
+}
+fn Lifter.missed(mut l: Lifter, at: u32, what: str) { l.unknown.push("${l.scripts[l.at].path}:${l.line(at)}  $what") }
+
+/// `number /* a user */` is the id of one.
+fn Lifter.note_beside(l: Lifter, end: u32) -> str {
+    let b: [u8] = l.scripts[l.at].js.source
+    let to = end.to_u64()
+    while to < b.len && b[to] != '\n' { to += 1 }
+    let near = std.text.trim_start(std.text.from_utf8_lossy(b[end.to_u64()..to]))
+    for way in ["/* a ", "/* an "] {
+        if !near.starts_with(way) { continue }
+        let word = cut(near, way.len, near.len).split(" */")[0].clone()
+        if near.starts_with("$way$word */") && !(word.split("-").any { w => w.is_empty() }) && !word.contains(" ") { return word }
+    }
+    ""
+}
+fn Lifter.field_in(l: Lifter, m: u32) -> Option<(str, Field)> {
+    let n = l.node(m)
+    let code = l.words(n.a)
+    let kind = l.node(l.scripts[l.at].js.fact(m).annotation).a
+    let k = l.node(kind)
+    let note = l.note_beside(k.span.end)
+    let short = if code.ends_with("Id") { cut(code, 0, code.len - 2) } else { code.clone() }
+    let owner = ""
+    for s in l.shapes { if (if note.is_empty() { code.ends_with("Id") && s.name == dashed(short) } else { s.name == note }) { owner = s.name.clone(); break } }
+    let name = low(dashed(if !owner.is_empty() && note.is_empty() { short } else { code.clone() }))
+    let said = l.words(kind)
+    if k.kind == .KeywordType && said == "number" { return .Some((code, if owner.is_empty() { Field { name, kind: .Number } } else { Field { name, kind: .Ref, to: owner } })) }
+    if k.kind == .KeywordType && said == "boolean" { return .Some((code, Field { name, kind: .Flag })) }
+    if k.kind == .KeywordType && said == "string" { return .Some((code, Field { name, kind: .Text })) }
+    if k.kind == .TypeReference && said == "Day" { return .Some((code, Field { name, kind: .Date })) }
+    if k.kind != .UnionType { return .None }
+    let options: Vec<str> = []
+    for x in l.list(k.a) {
+        let t = l.node(x)
+        if t.kind != .LiteralType || !l.is(t.a, .String) { return .None }
+        options.push(l.atom(l.node(t.a).a))
+    }
+    .Some((code, Field { name, kind: .Choice, options }))
+}
+
+/// Shapes first, then their fields, because a field may point at a later shape.
+fn Lifter.shape_names(mut l: Lifter, i: u64) {
+    let .Some(t) = l.members(l.scripts[l.at].tops[i].node) else { return }
+    if !(t.1.any { m => l.node(m).kind is .PropertySignature | .MethodSignature && l.words(l.node(m).a) == "id" }) { return }
+    let name = dashed("${low(cut(t.0, 0, 1))}${cut(t.0, 1, t.0.len)}")
+    let x = Shaped { code: t.0.clone(), name: name.clone(), plural: plural(name) }
+    l.scripts[l.at].tops[i].understood = true
+    for k in 0..l.shapes.len() { if l.shapes[k].code == t.0 { l.shapes[k] = x; return } }
+    l.shapes.push(x)
+}
+fn Lifter.shape_fields(mut l: Lifter, i: u64) {
+    let .Some(t) = l.members(l.scripts[l.at].tops[i].node) else { return }
+    let at: Option<u64> = .None
+    for k in 0..l.shapes.len() { if l.shapes[k].code == t.0 { at = .Some(k) } }
+    let .Some(shape) = at else { return }
+    for m in t.1 {
+        let n = l.node(m)
+        if n.kind != .PropertySignature || l.words(n.a) == "id" || l.scripts[l.at].js.fact(m).annotation == 0 { continue }
+        if l.field_in(m) is .Some(f) { l.shapes[shape].fields.push(f.1.clone()); put_text(mut l.shapes[shape].codes, f.0, f.1.name) }
+        else { l.missed(n.span.start, in_short(l.said(n.span), 90)) }
+    }
+    l.meanings.push(.Thing { name: l.shapes[shape].name.clone(), fields: l.shapes[shape].fields.clone() })
+}
+fn Lifter.derived(l: Lifter, id: u32) -> bool { if l.call(id) is .Some(c) { l.words(c.0).starts_with("$$derived") } else { false } }
+
+/// `const users = table<User>(…)`, `let users: User[] = []` and `const userA = 4`
+fn Lifter.table_in(mut l: Lifter, name: str, id: u32, init: u32) -> bool {
+    let types: Vec<u32> = []
+    let js = l.scripts[l.at].js.fact(id)
+    if js.annotation != 0 { types.push(l.node(js.annotation).a) }
+    let call = l.call(init)
+    let maker = if call is .Some(c) { l.name(c.0) } else { "" }
+    if call.is_some() { let ts = l.scripts[l.at].js.fact(l.past(init)).type_arguments; if ts != 0 { for t in l.list(l.node(ts).a) { types.push(t) } } }
+    for t in types {
+        let of = if l.is(t, .ArrayType) { l.node(t).a } else if maker == "table" || maker == "single" { t } else { continue }
+        if !l.is(of, .TypeReference) || l.derived(init) { continue }
+        let code = l.words(l.node(of).a)
+        let at: Option<u64> = .None
+        for k in 0..l.shapes.len() { if l.shapes[k].code == code { at = .Some(k) } }
+        let .Some(shape) = at else { continue }
+        if call is .Some(c) { if maker == "single" {
+            let with: Vec<(str, Lit)> = []
+            if c.1.len() > 2 {
+                let .Some(start) = l.withs(c.1[2], shape, [], []) else { return false }
+                for w in start { if w.1 is .Lit(value) { with.push((w.0.clone(), value.clone())) } else { return false } }
+            }
+            l.singles.push(l.plural(shape))
+            l.meanings.push(.Single { thing: l.shapes[shape].name.clone(), with })
+        } }
+        for k in 0..l.tables.len() { if l.tables[k].0 == name { l.tables[k].1 = shape; return true } }
+        l.tables.push((name.clone(), shape))
+        return true
+    }
+    let first = spaced_out(name).split(" ")[0].clone()
+    if !l.is(init, .Number) || !(l.shapes.any { s => s.name == first }) { return false }
+    let .Some(number) = l.whole(init) else { return false }
+    let one = One { name: spaced_out(name), thing: first, id: number }
+    l.ones.push((name.clone(), one.clone()))
+    l.meanings.push(.One { m: one })
+    true
+}
+/// `export const me = signedIn(users)`
+fn Lifter.asker_in(mut l: Lifter, name: str, init: u32) -> bool {
+    if name != "me" { return false }
+    let .Some(args) = l.calls(init, "signedIn") else { return false }
+    let .Some(of) = l.set(arg(args, 0)) else { return false }
+    l.asker = .Some(of.shape)
+    l.meanings.push(.Me { thing: l.shapes[of.shape].name.clone() })
+    true
+}
+/// `const activeUsers = $derived(users.filter((u) => u.active))`, `view(users, (user) => user.active)`
+fn Lifter.view_in(mut l: Lifter, name: str, init: u32) -> bool {
+    let e = init
+    if l.short(e) is .Some(a) { if a.params.is_empty() { e = l.bare(a.body) } }
+    if l.derived(e) { if l.call(e) is .Some(c) { if !c.1.is_empty() { e = l.bare(c.1[0]) } } }
+    let .Some(c) = l.call(e) else { return false }
+    if c.1.is_empty() { return false }
+    let from = if l.names(c.0, "view") { c.1[0] } else if l.member(c.0) is .Some(m) { if m.1 == "filter" { m.0 } else { return false } } else { return false }
+    let .Some(base) = l.set(from) else { return false }
+    let .Some(so) = l.tests(c.1[c.1.len() - 1], base.shape, []) else { return false }
+    let v = Seen { code: name.clone(), name: spaced_out(name), shape: base.shape, of: Some { from: base.set.clone(), so } }
+    l.meanings.push(.View { m: View { name: v.name.clone(), of: v.of.clone() } })
+    for k in 0..l.views.len() { if l.views[k].code == name { l.views[k] = v; return true } }
+    l.views.push(v)
+    true
+}
+
+/// A set, or part of one written in place: `users`, `view(users, (user) => user.active)`.
+fn Lifter.some_of(l: Lifter, id: u32) -> Option<(Some, u64)> {
+    let e = l.bare(id)
+    if l.calls(e, "view") is .Some(args) {
+        let base = l.set(arg(args, 0))?
+        return .Some((Some { from: base.set.clone(), so: l.tests(arg(args, 1), base.shape, [])? }, base.shape))
+    }
+    let base = l.set(e)?
+    .Some((Some { from: base.set.clone(), so: [] }, base.shape))
+}
+/// What a block does, if every line of it is something that can be said.
+fn Lifter.all_done(l: Lifter, lines: Vec<u32>, scope: Vec<Stand>) -> Option<Vec<Effect>> {
+    let out: Vec<Effect> = []
+    for s in lines { if !l.is(s, .ExpressionStatement) { return .None }; out.push(l.does(l.node(s).a, scope)?) }
+    if out.is_empty() { .None } else { .Some(out) }
+}
+fn about_one(name: str, shape: u64) -> Vec<Stand> { [Stand { name: name.clone(), value: .Some(.Its { field: "id" }), row: .Some(shape) }] }
+fn Lifter.done_in(l: Lifter, id: u32, row: Option<u64>) -> Option<Vec<Effect>> {
+    let a = l.arrow(id)?
+    if !a.block { return .None }
+    l.all_done(l.list(l.node(a.body).a), if row is .Some(shape) { about_one(l.param(a, 0), shape) } else { [] })
+}
+/// The fields in `price * quantity`.
+fn Lifter.factors(l: Lifter, id: u32, shape: u64, mut out: Vec<str>) -> bool {
+    let x = l.bare(id)
+    if l.sign(x) == "*" { return l.factors(l.node(x).a, shape, mut out) && l.factors(l.node(x).b, shape, mut out) }
+    if l.member(x) is .Some(m) { if l.code_name(shape, m.1) is .Some(f) { out.push(f.clone()); return true } }
+    false
+}
+fn Lifter.texts(l: Lifter, id: u32) -> Vec<str> {
+    let out: Vec<str> = []
+    if id != 0 && l.is(id, .Array) { for x in l.list(l.node(id).a) { if l.quoted(x) is .Some(s) { out.push(s.clone()) } } }
+    out
+}
+/// Counts, totals and buttons, as generated code names them.
+fn Lifter.exported(mut l: Lifter, name: str, e: u32) -> bool {
+    let .Some(call) = l.call(e) else { return false }
+    let how = l.name(call.0)
+    let args: Vec<u32> = call.1.clone()
+    if args.is_empty() { return false }
+    if how == "count" || how == "total" {
+        let .Some(found) = l.some_of(args[0]) else { return false }
+        let sum: Vec<str> = []
+        if how == "total" { let .Some(f) = l.short(arg(args, 1)) else { return false }; if !l.factors(f.body, found.1, mut sum) { return false } }
+        put_text(mut l.numbers, name, spaced_out(name))
+        l.meanings.push(.Number { m: Number { name: spaced_out(name), of: found.0.clone(), sum } })
+        return true
+    }
+    let .Some(label) = l.quoted(args[0]) else { return false }
+    if how == "outside" {
+        if args.len() < 3 || !l.is(args[2], .Array) { return false }
+        let .Some(set) = l.set(args[1]) else { return false }
+        let gives: Vec<Field> = []
+        for code in l.texts(arg(args, 3)) { if l.field(set.shape, l.code_name(set.shape, code) ?? code.clone()) is .Some(f) { gives.push(f.clone()) } }
+        l.meanings.push(.Outside { m: Outside { thing: l.shapes[set.shape].name.clone(), by: label, answers: l.texts(args[2]), gives, after: if args.len() > 4 { l.whole(args[4]) } else { .None } } })
+        return true
+    }
+    if how == "alone" {
+        let .Some(does) = l.done_in(arg(args, 1), .None) else { return false }
+        l.buttons.push((name.clone(), Button { label, set: .None, does })) // it has a place on the page, so it waits to be found there
+        return true
+    }
+    if how != "button" { return false }
+    let .Some(set) = l.set(arg(args, 1)) else { return false }
+    let .Some(does) = l.done_in(arg(args, 2), .Some(set.shape)) else { return false }
+    let m = Button { label, set: .Some(set.set.clone()), does }
+    l.buttons.push((name.clone(), m.clone()))
+    l.meanings.push(.Button { m })
+    true
+}
+
+/// The sentences generated code writes down by calling something: `whenever(set).loses((it) => …)`, `never(set)` and so on.
+fn Lifter.declared(mut l: Lifter, e: u32) -> bool {
+    let .Some(call) = l.call(e) else { return false }
+    let how = l.name(call.0)
+    let args: Vec<u32> = call.1.clone()
+    if how == "connect" { return true } // where things are kept is settled when it runs, and not by a sentence
+    if how == "settled" || how == "belongs" { return true } // goes without saying
+    if how == "keep" && args.len() > 2 {
+        let .Some(store) = l.quoted(args[0]) else { return false }
+        let .Some(table) = l.quoted(args[2]) else { return false }
+        let .Some(set) = l.set(args[1]) else { return false }
+        l.meanings.push(.Source { m: Source { thing: l.shapes[set.shape].name.clone(), name: l.plural(set.shape), from: "@$store.$table" } })
+        return true
+    }
+    if how == "never" {
+        let .Some(found) = l.some_of(arg(args, 0)) else { return false }
+        l.meanings.push(.Refuse { what: .Never { which: found.0.clone() } })
+        return true
+    }
+    if how == "atMost" {
+        let .Some(max) = l.whole(arg(args, 0)) else { return false }
+        let .Some(found) = l.some_of(arg(args, 1)) else { return false }
+        l.meanings.push(.Refuse { what: .AtMost { max, of: found.0.clone(), per: l.quoted(arg(args, 2)) } })
+        return true
+    }
+    if how == "every" {
+        let .Some(seconds) = l.whole(arg(args, 0)) else { return false }
+        let .Some(does) = l.done_in(arg(args, 1), .None) else { return false }
+        l.meanings.push(.Every { m: Every { seconds, does } })
+        return true
+    }
+    let .Some(m) = l.member(call.0) else { return false }
+    let .Some(head) = l.call(m.0) else { return false }
+    let .Some(f) = l.arrow(arg(args, 0)) else { return false }
+    let on = arg(head.1, 0)
+    if l.names(head.0, "only") {
+        let act: given.Act = match m.1 { "add" => .Add, "remove" => .Remove, "change" => .Change, _ => return false }
+        let .Some(set) = l.set(on) else { return false }
+        let .Some(when) = l.tests(args[0], set.shape, []) else { return false }
+        l.meanings.push(.Guard { m: Guard { act, thing: l.shapes[set.shape].name.clone(), field: l.quoted(arg(args, 2)), when } })
+        return true
+    }
+    if !l.names(head.0, "whenever") || !among(m.1, "gains loses") || !f.block { return false }
+    let .Some(set) = l.some_of(on) else { return false }
+    let it = l.param(f, 0)
+    let scope = about_one(it, set.1)
+    let lines = l.list(l.node(f.body).a)
+    let so: Vec<Pred> = []
+    if !lines.is_empty() {
+        let first = l.node(lines[0])
+        if first.kind == .If && l.is(first.b, .Return) { // if (!(…)) return
+            let .Some(cond) = l.not(l.bare(first.a)) else { return false }
+            let .Some(ps) = l.tested(cond, it, set.1, scope) else { return false }
+            so = ps
+            lines = lines.slice(1, lines.len())
+        }
+    }
+    let .Some(does) = l.all_done(lines, scope) else { return false }
+    l.meanings.push(.Rule { m: Rule { added: m.1 == "gains", set: set.0.clone(), so, does } })
+    true
+}
+
+/// Goes over every script. `pass` says what is looked for, because a name can be used before the file that gives it.
+fn Lifter.pass(mut l: Lifter, pass: u64) {
+    for f in 0..l.scripts.len() {
+        l.at = f
+        for i in 0..l.scripts[f].tops.len() {
+            if pass == 0 { l.shape_names(i); continue }
+            if pass == 1 { l.shape_fields(i); continue }
+            let s = l.scripts[f].tops[i].node
+            if pass == 6 { if !l.scripts[f].tops[i].understood { l.rest(s, l.scripts[f].tops[i].whole) }; continue }
+            let n = l.node(s)
+            if n.kind != .VariableDeclaration { continue }
+            for v in l.list(n.a) {
+                let d = l.node(v)
+                let name = l.name(d.a)
+                if name.is_empty() || d.b == 0 { continue }
+                let init = l.bare(d.b)
+                if match pass { 2 => l.table_in(name, d.a, init), 3 => l.asker_in(name, init), 4 => l.view_in(name, init), _ => l.exported(name, init) } { l.scripts[f].tops[i].understood = true }
+            }
+        }
+    }
+}
+/// Whatever is at the top of a file and is not a name for something.
+fn Lifter.rest(mut l: Lifter, s: u32, whole: runes.js.Span) {
+    let n = l.node(s)
+    let page = l.scripts[l.at].path.ends_with(".svelte")
+    if n.kind is .Import | .ExportNamed | .ExportAll { return }
+    // The handler generated forms have: function add(event) { … change(() => todos.add({ ...values })) … }
+    if n.kind == .FunctionDeclaration && n.c != 0 && !(l.names(n.a, "add") && l.said(whole).contains(".add({ ...values })")) {
+        let d = l.body(if n.a == 0 { "function" } else { l.name(n.a) }, l.line(whole.start), l.list(n.b), n.c, [])
+        l.doings.push(d)
+        return
+    }
+    if n.kind == .VariableDeclaration {
+        let v = l.node(l.list(n.a)[0])
+        if v.b != 0 { if l.arrow(v.b) is .Some(a) {
+            if page && l.names(v.a, "blank") && l.is(l.bare(a.body), .Object) { return } // what an empty form holds
+            let d = l.body(if l.is(v.a, .Identifier) { l.name(v.a) } else { l.words(v.a) }, l.line(whole.start), a.params, a.body, [])
+            l.doings.push(d)
+            return
+        } }
+    }
+    let said = in_short(l.said(whole), 90)
+    if n.kind == .ExpressionStatement {
+        if l.declared(n.a) { return }
+        if said.starts_with("$$effect(") || said.starts_with("console.log(") { // a page's own text is read from its markup
+            if l.call(n.a) is .Some(c) { if l.quoted(arg(c.1, 0)) is .Some(text) { l.page.push(.Text { text }) } }
+            return
+        }
+    }
+    if page && (said.starts_with("let values") || said.starts_with("function add(event")) { return }
+    l.missed(whole.start, said)
+}
+
+// ---- what ordinary functions add up to
+
+/// These names, as sentences know them.
+fn Lifter.spec(l: Lifter) -> Spec {
+    let s = Spec {}
+    for x in l.shapes { s.things.push(Thing { name: x.name.clone(), plural: x.plural.clone(), fields: x.fields.clone(), inferred: false, single: if l.singles.contains(x.plural) { .Some([]) } else { .None } }) }
+    for v in l.views { s.views.push(Own { n: "1", m: View { name: v.name.clone(), of: v.of.clone() } }) }
+    s
+}
+/// Two that say the same are written the same: fields that get something are in no order.
+fn Effect.told(e: Effect) -> str {
+    let j = Json.new()
+    if e is .Add { thing, with, each } { let sorted = with.clone(); sorted.sort_by { a, b => a.0.cmp(b.0) }; j.effect(.Add { thing: thing.clone(), with: sorted, each: each.clone() }) } else { j.effect(e) }
+    std.text.from_utf8_lossy(j.out)
+}
+fn Meaning.told(m: Meaning) -> str {
+    let does = m.effects()
+    if !does.is_empty() {
+        let all: Vec<str> = does.map { e => e.told() }
+        let rest: Meaning = match m {
+            .Rule { m } => .Rule { m: Rule { added: m.added, set: m.set.clone(), so: m.so.clone(), does: [] } }
+            .Button { m } => .Button { m: Button { label: m.label.clone(), set: m.set.clone(), does: [] } }
+            .Every { m } => .Every { m: Every { seconds: m.seconds, does: [] } }
+            _ => m.clone()
+        }
+        return "${rest.told()} ${std.text.join(all, " ")}"
+    }
+    let j = Json.new()
+    if m is .Single { thing, with } { let sorted = with.clone(); sorted.sort_by { a, b => a.0.cmp(b.0) }; j.meaning(.Single { thing: thing.clone(), with: sorted }) } else { j.meaning(m) }
+    std.text.from_utf8_lossy(j.out)
+}
+
+/// One value in the place of others, wherever it is one of the short ones.
+fn Value.swap(v: Value, from: Vec<Value>, to: Value) -> Value { if from.contains(v) { to.clone() } else { v.clone() } }
+fn Pred.swap(p: Pred, from: Vec<Value>, to: Value) -> Pred {
+    match p {
+        .Two { field, op, value } => .Two { field: field.clone(), op, value: value.swap(from, to) }
+        .Me { is_so } => .Me { is_so: if is_so is .Some(x) { .Some(x.swap(from, to)) } else { .None } }
+        .Any { of } => .Any { of: of.map { x => x.swap(from, to) } }
+        _ => p.clone()
+    }
+}
+fn Some.swap(s: Some, from: Vec<Value>, to: Value) -> Some { Some { from: s.from.clone(), so: s.so.map { x => x.swap(from, to) } } }
+fn Effect.swap(e: Effect, from: Vec<Value>, to: Value) -> Effect {
+    match e {
+        .Remove { which } => .Remove { which: which.swap(from, to) }
+        .Add { thing, with, each } => .Add { thing: thing.clone(), with: with.map { w => (w.0.clone(), w.1.swap(from, to)) }, each: each.clone() }
+        .Set { which, field, value, how } => .Set { which: which.swap(from, to), field: field.clone(), value: value.swap(from, to), how }
+    }
+}
+/// The value that says which one a change is about, when it is one the function is given.
+fn Effect.mine(e: Effect) -> Vec<Value> {
+    let which = match e { .Add { .. } => return [], .Remove { which } => which.clone(), .Set { which, .. } => which.clone() }
+    for p in which.so { if p is .Two { field, op: .Eq, value } { if field == "id" { return if value is .Its(_) { [value.clone()] } else { [] } } } }
+    []
+}
+
+/// The change a function is about, and that change as an event.
+struct Caused { key: str, added: bool, set: Some, thing: str }
+fn Lifter.event(mut l: Lifter, d: Worked) -> Option<Caused> {
+    if d.does.is_empty() { return .None }
+    match d.does[0] {
+        .Add { thing, .. } => .Some(Caused { key: "add $thing", added: true, set: Some { from: plural(thing), so: [] }, thing: thing.clone() })
+        .Remove { which } => .Some(Caused { key: "remove ${which.from}", added: false, set: Some { from: which.from.clone(), so: [] }, thing: l.spec().thing_said(which.from) })
+        .Set { which, field, value, .. } => {
+            let .Lit(x) = value else { return .None }
+            let .Flag { value: on } = x else { return .None }
+            let thing = l.spec().thing_said(which.from)
+            let from = which.from.clone()
+            let set = if on { Some { from: from.clone(), so: [.Two { field: field.clone(), op: .Eq, value: value.clone() }] } } else {
+                let at: Option<u64> = .None
+                for k in 0..l.shapes.len() { if l.shapes[k].plural == from { at = .Some(k) } }
+                Some { from: l.flagged(at?, field), so: [] }
+            }
+            .Some(Caused { key: "set $from $field $on", added: on, set, thing })
+        }
+    }
+}
+struct Grouped { d: Worked, follow: Vec<Effect>, limits: Vec<Pred> = [] }
+
+fn Lifter.conclude(mut l: Lifter) {
+    let groups: Vec<(Caused, Vec<Grouped>)> = []
+    for d in l.doings.clone() {
+        for u in d.unknown { l.unknown.push("${d.path}:${u.0}  ${u.1}  (in ${d.name})") }
+        let .Some(e) = l.event(d) else { if d.unknown.is_empty() { l.unknown.push("${d.path}:${d.line}  ${d.name}") }; continue }
+        let mine = d.does[0].mine()
+        let follow: Vec<Effect> = d.does.slice(1, d.does.len()).map { x => x.swap(mine, .Its { field: "id" }) }
+        let much = follow.len()
+        follow.retain { f => !f.told().contains("{\"its\":\"param:") } // the rest is about something a sentence would not know
+        if follow.len() < much { l.unknown.push("${d.path}:${d.line}  what else ${d.name} does") }
+        let g = Grouped { d: d.clone(), follow }
+        for m in d.musts {
+            let field = ""
+            if d.does[0] is .Add { with, .. } { for w in with { if m.value == .Some(w.1.clone()) { field = w.0.clone(); break } } }
+            let itself = field.is_empty() && !mine.is_empty() && m.value == .Some(mine[0].clone()) && m.set == plural(e.thing)
+            if !field.is_empty() { g.limits.push(.In { field, not: false, set: m.set.clone(), by: .None }) }
+            else if !itself { l.unknown.push("${d.path}:${d.line}  when ${d.name} refuses") }
+        }
+        let at: Option<u64> = .None
+        for k in 0..groups.len() { if groups[k].0.key == e.key { at = .Some(k) } }
+        if at is .Some(k) { groups[k].1.push(g) } else { groups.push((e, [g])) }
+    }
+    let s = l.spec()
+    for group in groups {
+        let e: view Caused = group.0
+        let all: Vec<Effect> = []
+        for g in group.1 { for f in g.follow { if !(all.any { x => x.told() == f.told() }) { all.push(f.clone()) } } }
+        let always: Vec<Effect> = []
+        for f in all {
+            let yes: Vec<str> = []
+            let no: Vec<str> = []
+            for g in group.1 { if (g.follow.any { x => x.told() == f.told() }) { yes.push(g.d.name.clone()) } else { no.push("${g.d.name} (${g.d.path}:${g.d.line})") } }
+            if no.is_empty() { always.push(f.clone()); continue }
+            let rule = s.say(.Rule { m: Rule { added: e.added, set: e.set.clone(), so: [], does: [f.clone()] } })
+            l.unsure.push("${std.text.join(yes, " and ")} will ${s.effect_said(f, e.thing)}, but ${std.text.join(no, " and ")} makes the same change without it.\nIf it should always happen:\n  $rule")
+        }
+        if !always.is_empty() { l.meanings.push(.Rule { m: Rule { added: e.added, set: e.set.clone(), so: [], does: always } }) }
+
+        let shared: Vec<Pred> = []
+        for p in group.1[0].limits { if !(group.1.any { g => !g.limits.contains(p) }) { shared.push(p.clone()) } }
+        if !shared.is_empty() { l.meanings.push(.Guard { m: Guard { act: .Add, thing: e.thing.clone(), field: .None, when: shared.clone() } }) }
+        for g in group.1 { for p in g.limits { if !shared.contains(p) {
+            let only = s.say(.Guard { m: Guard { act: .Add, thing: e.thing.clone(), field: .None, when: [p.clone()] } })
+            l.unsure.push("${g.d.name} (${g.d.path}:${g.d.line}) refuses in some cases where other code that does the same does not.\nIf it should always be refused:\n  $only")
+        } } }
+    }
+}
+
+// ---- all of it
+
+fn without_end(path: str) -> str { for x in [".given", ".ts", ".js", ".svelte"] { if path.ends_with(x) { return cut(path, 0, path.len - x.len) } }; path.clone() }
+/// Each file after the ones it uses, so that a set is known before another is made from it.
+fn put_in_order(all: Vec<Coded>, i: u64, mut seen: Vec<bool>, mut out: Vec<u64>) {
+    if seen[i] { return }
+    seen[i] = true
+    let s: view Coded = all[i]
+    for t in s.tops {
+        let n = s.js.node(t.node)
+        if n.kind != .Import { continue }
+        let from = std.text.from_utf8_lossy(s.js.text(s.js.node(n.b).a))
+        let used = without_end(without_end(found_at(from, std.path.normalize(s.path)))) // found_at ends what it finds with .given
+        for k in 0..all.len() { if without_end(std.path.normalize(all[k].path)) == used { put_in_order(all, k, mut seen, mut out) } }
+    }
+    out.push(i)
+}
+/// The statements of a program, without the `export` before some of them.
+fn tops_of(js: runes.js.Tree, program: u32) -> Vec<Top> {
+    let out: Vec<Top> = []
+    for id in js.list(js.node(program).a) {
+        let n = js.node(id)
+        let inner = if n.kind == .ExportNamed && n.a != 0 || n.kind == .ExportDefault && js.node(n.a).kind == .FunctionDeclaration { n.a } else { id }
+        out.push(Top { node: inner, whole: n.span })
+    }
+    out
+}
+fn rank_of(m: Meaning) -> u64 {
+    match m {
+        .Thing { .. } => 0, .Outside { .. } => 1, .Single { .. } => 2, .Source { .. } => 3, .One { .. } => 4, .Me { .. } => 5, .View { .. } => 6, .Number { .. } => 7
+        .Rule { .. } => 8, .Every { .. } => 9, .Guard { .. } => 10, .Refuse { .. } => 11
+        .Input { .. } => 13
+        .Button { m } => if m.set.is_some() { 14 } else { 12 }
+        _ => 12
+    }
+}
+fn noted(title: str, xs: Vec<str>) -> str {
+    if xs.is_empty() { return "" }
+    "\n# $title\n${std.text.join(xs.map { x => "#   ${x.replace("\n", "\n#   ")}" }, "\n#\n")}\n"
+}
+
+pub fn lift_code(all: Vec<Code>) -> Lifted fails { Stopped } {
+    let l = Lifter {}
+    let scripts: Vec<Coded> = []
+    let pages: Vec<Page> = []
+    for c in all {
+        if c.path.ends_with(".svelte") {
+            let page = try { runes.template.parse(c.text, runes.template.ParseOptions { keep_types: true })? } catch { runes.diagnostics.Diagnostic { message, start, .. } => fail Stopped { why: not_code(c, start.to_u64(), message) } }
+            let tops: Vec<Top> = if page.node(page.instance).data is .Script(s) { tops_of(page.js, s.program) } else { [] }
+            scripts.push(Coded { path: c.path.clone(), tops, js: page.js.clone() })
+            pages.push(Page { path: c.path.clone(), name: page_name(c.path), text: c.text.clone(), c: page, script: 0 })
+            continue
+        }
+        let out = runes.js.parse(c.text, runes.js.Options { kind: .Module, typescript: true, types: .Keep })
+        if !out.errors.is_empty() { fail Stopped { why: not_code(c, out.errors[0].span.start.to_u64(), out.errors[0].message) } }
+        scripts.push(Coded { path: c.path.clone(), tops: tops_of(out.tree, out.tree.root), js: move out.tree })
+    }
+    let seen: Vec<bool> = scripts.map { _ => false }
+    let order: Vec<u64> = []
+    for i in 0..scripts.len() { put_in_order(scripts, i, mut seen, mut order) }
+    for i in order { l.scripts.push(scripts[i].clone()) }
+    for p in mut pages {
+        for i in 0..l.scripts.len() { if l.scripts[i].path == p.path { p.script = i } }
+        let again: Option<u64> = .None
+        for i in 0..l.pages.len() { if l.pages[i].name == p.name { again = .Some(i) } }
+        if p.c.module != 0 { l.at = p.script; l.missed(p.c.node(p.c.module).start, "<script module>") }
+        if again is .Some(i) { l.pages[i] = p.clone() } else { l.pages.push(p.clone()) }
+    }
+    for pass in 0..7u64 { l.pass(pass) }
+    l.conclude()
+    l.markup()
+
+    // Being answered from outside brings fields and limits of its own, which that one sentence says.
+    let said: Vec<str> = []
+    for m in l.meanings { if m is .Outside { m: o } { for g in o.guards() { said.push(Meaning.Guard { m: g.clone() }.told()) } } }
+    let kept: Vec<Meaning> = []
+    let once: Vec<str> = []
+    for rank in 0..15u64 { for m in l.meanings {
+        if rank_of(m) != rank { continue }
+        let x = m.clone()
+        if m is .Thing { name, fields } { for o in l.meanings { if o is .Outside { m: by } { if by.thing == name { let own = by.fields(); x = .Thing { name: name.clone(), fields: fields.filter { f => !(own.any { y => y.name == f.name }) } }; break } } } }
+        let told = x.told()
+        if said.contains(told) || once.contains(told) { continue }
+        once.push(told)
+        kept.push(x)
+    } }
+    let s = l.spec()
+    let sentences: Vec<str> = kept.map { m => s.say(m) }
+    // A draft that can't be read back would be useless, so what can't be is only told.
+    loop {
+        try { let _ = read([File { path: "draft", text: std.text.join(sentences, "\n") }], "draft", [])?; break } catch {
+            Trouble { n, message, .. } => { if n == 0 || n > sentences.len() { fail Stopped { why: "What this code does can't be said: $message." } }; l.unknown.push("${sentences[n - 1]}  ($message)"); let _ = sentences.remove(n - 1) ?? "" }
+        }
+    }
+    let paths: Vec<str> = all.map { c => c.path.clone() }
+    let text = "# Drafted from ${std.text.join(paths, ", ")}. This is what the code does, which may not be what was meant.\n\n${std.text.join(sentences, "\n")}\n${noted("The code disagrees with itself:", l.unsure)}${noted("Not understood, so not included:", l.unknown)}"
+    Lifted { text, sentences, unsure: l.unsure.clone(), unknown: l.unknown.clone() }
+}
+fn not_code(c: Code, at: u64, message: str) -> str {
+    let line: u64 = 1
+    for i in 0..at { if i < c.text.len && c.text.byte(i) == '\n' { line += 1 } }
+    "${c.path}:$line can't be read as code: $message"
+}

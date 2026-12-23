@@ -216,8 +216,10 @@ priv fn Machine.does(mut m: Machine, all: Vec<Deed>, it: Option<u64>) -> Vec<Doe
     out
 }
 
-pub fn Machine.new(c: Core) -> Machine fails { Odd } {
-    let m = Machine { texts: [""], ns: [], slots: ["row", "it"], things: [], looked: [], used: [], named: [], numbers: [], guards: [], refuses: [], promises: [], rules: [], everys: [], outsides: [], ones: [], buttons: [], me: .None }
+pub fn Machine.new(c: Core) -> Machine fails { Odd } { Machine.new_with(c, [""])? }
+/// One that calls these texts the same as another machine does, so that their worlds can be compared.
+pub fn Machine.new_with(c: Core, texts: Vec<str>) -> Machine fails { Odd } {
+    let m = Machine { texts: texts.clone(), ns: [], slots: ["row", "it"], things: [], looked: [], used: [], named: [], numbers: [], guards: [], refuses: [], promises: [], rules: [], everys: [], outsides: [], ones: [], buttons: [], me: .None }
     for t in c.things {
         let names: Vec<str> = []
         let blanks: Vec<Lit> = []

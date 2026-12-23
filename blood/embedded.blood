@@ -593,3 +593,136 @@ export async function main() {
   process.stdout.write(JSON.stringify(await tryAll(dir, message)))
 }
 "#
+
+/// What tries Postgres.
+pub const TRY_POSTGRES: str = r#"-- Tries what was generated for Postgres on one change after another. `names` is what the database calls everything.
+
+-- New things get the lowest id that is free, as they do for the checker, but for the one that is being tried.
+CREATE FUNCTION given_try_id() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF current_setting('given.trying', TRUE) = TG_TABLE_NAME THEN
+    PERFORM set_config('given.trying', '', TRUE);
+    RETURN NEW;
+  END IF;
+  EXECUTE format('SELECT min(n) FROM (SELECT 1 AS n UNION SELECT id + 1 FROM %1$I) AS x WHERE n NOT IN (SELECT id FROM %1$I)', TG_TABLE_NAME) INTO NEW.id;
+  RETURN NEW;
+END $$;
+
+SET jit = off; -- compiling a question about three rows takes longer than answering it
+CREATE FUNCTION given_try_world(names jsonb, world jsonb) RETURNS void LANGUAGE plpgsql AS $$
+DECLARE t record;
+BEGIN
+  FOR t IN SELECT key AS many, value AS name FROM jsonb_each_text(names->'tables') LOOP
+    EXECUTE format('ALTER TABLE %I DISABLE TRIGGER USER', t.name);
+    EXECUTE format('DELETE FROM %I', t.name);
+  END LOOP;
+  FOR t IN SELECT key AS many, value AS name FROM jsonb_each_text(names->'tables') LOOP
+    EXECUTE format('INSERT INTO %1$I SELECT * FROM jsonb_populate_recordset(NULL::%1$I, $1)', t.name) USING world->t.many;
+  END LOOP;
+  SET CONSTRAINTS ALL IMMEDIATE;
+  FOR t IN SELECT key AS many, value AS name FROM jsonb_each_text(names->'tables') LOOP
+    EXECUTE format('ALTER TABLE %I ENABLE TRIGGER USER', t.name);
+  END LOOP;
+  IF to_regproc('given_learn') IS NOT NULL THEN PERFORM given_learn(); END IF;
+END $$;
+
+CREATE FUNCTION given_try(names jsonb, me integer, a jsonb) RETURNS jsonb LANGUAGE plpgsql AS $$
+DECLARE
+  name text := names->'tables'->>(a->>'set');
+  refused text;
+  out jsonb;
+  x record;
+  got jsonb;
+BEGIN
+  BEGIN
+    PERFORM set_config('given.me', me::text, TRUE);
+    BEGIN
+      CASE a->>'do'
+        WHEN 'add' THEN PERFORM set_config('given.trying', name, TRUE); EXECUTE format('INSERT INTO %1$I SELECT * FROM jsonb_populate_record(NULL::%1$I, $1)', name) USING a->'row';
+        WHEN 'remove' THEN EXECUTE format('DELETE FROM %I WHERE id = $1', name) USING (a->>'id')::integer;
+        WHEN 'set' THEN EXECUTE format('UPDATE %I SET %s WHERE id = $2', name, (SELECT string_agg(format('%2$I = (jsonb_populate_record(NULL::%1$I, $1)).%2$I', name, key), ', ') FROM jsonb_object_keys(a->'with') AS key)) USING a->'with', (a->>'id')::integer;
+        WHEN 'answer' THEN EXECUTE format('SELECT %I(%s)', names->'answers'->>(a->>'set'), (SELECT string_agg(format('%I => %L', 'given_' || replace(key, '-', '_'), value), ', ') FROM jsonb_each_text((names->'blanks'->(a->>'set')) || (a->'with') || jsonb_build_object('id', a->'id'))));
+        WHEN 'tick' THEN EXECUTE format('SELECT %I()', names->'everys'->>(a->>'every')::integer);
+        ELSE EXECUTE format('SELECT %I(%s)', names->'buttons'->>(a->>'button')::integer, a->>'id');
+      END CASE;
+      SET CONSTRAINTS ALL IMMEDIATE;
+      SET CONSTRAINTS ALL IMMEDIATE; -- once for the sentences, and once for what things point at
+    EXCEPTION WHEN OTHERS THEN refused := SQLERRM;
+    END;
+    out := jsonb_build_object('world', '{}'::jsonb, 'sets', '{}'::jsonb, 'numbers', '{}'::jsonb);
+    IF refused IS NOT NULL THEN out := out || jsonb_build_object('refused', refused); END IF;
+    FOR x IN SELECT key, value FROM jsonb_each_text(names->'tables') LOOP
+      EXECUTE format('SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY id), ''[]'') FROM %I AS t', x.value) INTO got;
+      out := jsonb_set(out, ARRAY['world', x.key], got);
+    END LOOP;
+    FOR x IN SELECT key, value FROM jsonb_each_text(names->'sets') LOOP
+      EXECUTE format('SELECT coalesce(jsonb_agg(id ORDER BY id), ''[]'') FROM %I', x.value) INTO got;
+      out := jsonb_set(out, ARRAY['sets', x.key], got);
+    END LOOP;
+    FOR x IN SELECT key, value FROM jsonb_each_text(names->'numbers') LOOP
+      EXECUTE format('SELECT to_jsonb(value) FROM %I', x.value) INTO got;
+      out := jsonb_set(out, ARRAY['numbers', x.key], got);
+    END LOOP;
+    RAISE EXCEPTION 'given_try: put it all back';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'given_try: put it all back' THEN RAISE; END IF;
+  END;
+  RETURN out;
+END $$;
+
+DO $$
+DECLARE t record;
+BEGIN
+  FOR t IN SELECT tablename AS name FROM pg_tables WHERE schemaname = 'public' AND tablename NOT LIKE 'given\_%' LOOP
+    EXECUTE format('CREATE TRIGGER a_given_try BEFORE INSERT ON %I FOR EACH ROW EXECUTE FUNCTION given_try_id()', t.name);
+  END LOOP;
+END $$;
+"#
+
+/// What tries MySQL.
+pub const TRY_MYSQL: str = r#"-- Tries what was generated for MySQL on one change after another. `names` has what the database calls
+-- everything, and how to put each table's rows in and get them out again.
+
+DELIMITER //
+CREATE PROCEDURE given_try_run(run LONGTEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin)
+BEGIN
+  SET @given_run = run;
+  PREPARE given_run FROM @given_run;
+  EXECUTE given_run;
+  DEALLOCATE PREPARE given_run;
+END //
+
+CREATE PROCEDURE given_try_change(names JSON, me INTEGER, a JSON, inputs LONGTEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin)
+BEGIN
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION
+  BEGIN
+    GET DIAGNOSTICS CONDITION 1 @given_said = MESSAGE_TEXT;
+    ROLLBACK;
+    SET @given_no = coalesce(@given_refused, @given_said);
+  END;
+  IF CHAR_LENGTH(names->>'$.start') > 0 THEN CALL given_try_run(REPLACE(names->>'$.start', '?', IF(me = 0, 'NULL', me))); END IF;
+  CALL given_try_run(inputs);
+  IF CHAR_LENGTH(names->>'$.start') > 0 THEN CALL given_try_run('CALL given_finish()'); END IF;
+END //
+
+CREATE PROCEDURE given_try(names JSON, world JSON, me INTEGER, a JSON, run LONGTEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin)
+BEGIN
+  DECLARE i INTEGER DEFAULT 0;
+  SET SESSION group_concat_max_len = 1000000;
+  SET @given_trying = 1, @given_no = NULL, @given_refused = NULL, @given_out = JSON_OBJECT('world', JSON_OBJECT(), 'sets', JSON_OBJECT(), 'numbers', JSON_OBJECT());
+  SET foreign_key_checks = 0;
+  WHILE i < JSON_LENGTH(names->'$.empty') DO CALL given_try_run(JSON_UNQUOTE(JSON_EXTRACT(names, CONCAT('$.empty[', i, ']')))); SET i = i + 1; END WHILE;
+  SET @given_world = world, i = 0;
+  WHILE i < JSON_LENGTH(names->'$.fill') DO CALL given_try_run(JSON_UNQUOTE(JSON_EXTRACT(names, CONCAT('$.fill[', i, ']')))); SET i = i + 1; END WHILE;
+  IF names->'$.learns' = TRUE THEN CALL given_try_run('CALL given_learn()'); END IF;
+  SET foreign_key_checks = 1, @given_trying = NULL, @given_adding = IF(a->'$.do' = CAST('"add"' AS JSON), a->>'$.set', '');
+  CALL given_try_change(names, me, a, run);
+  -- What "mine" is depends on who is looking.
+  IF CHAR_LENGTH(names->>'$.start') > 0 THEN CALL given_try_run(REPLACE(names->>'$.start', '?', IF(me = 0, 'NULL', me))); END IF;
+  SET i = 0;
+  WHILE i < JSON_LENGTH(names->'$.see') DO CALL given_try_run(JSON_UNQUOTE(JSON_EXTRACT(names, CONCAT('$.see[', i, ']')))); SET i = i + 1; END WHILE;
+  ROLLBACK;
+  SELECT CAST(IF(@given_no IS NULL, @given_out, JSON_SET(@given_out, '$.refused', CONVERT(@given_no USING utf8mb4))) AS CHAR);
+END //
+DELIMITER ;
+"#

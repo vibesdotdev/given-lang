@@ -1,9 +1,11 @@
 // Postgres and MySQL as targets. One transaction is one change, as it is to the checker: first everything
 // that was asked for, then every "whenever" it sets off, in rounds, and only then is it seen whether anything
-// refuses it. What was changed is noted down, so that the sentences only look at that and not at every row.
+// refuses it. What was changed is noted down, as it was and as it is, so that the sentences only look at what that can
+// matter to and not at every row. Two changes wait for each other only when one could look at what the other does: see reach.ts.
 
-import { blankOf, saidOf, slug, snake, thingOf, type Effect, type Field, type Limit, type Meaning, type N, type Some, type Spec, type Thing } from '../ir'
+import { asks, blankOf, canonical, saidOf, slug, snake, thingOf, type Effect, type Field, type Limit, type Meaning, type N, type Pred, type Some, type Spec, type Thing } from '../ir'
 import { sameId, sayerOf } from '../say'
+import { Reach, type Change, type Hold, type Kind, type Known, type Look, type Need } from './reach'
 import { SqlWriter } from './sql'
 import type { Unit } from './target'
 import { buttonName, statementFiles } from './typescript'
@@ -18,8 +20,9 @@ export abstract class ServerWriter extends SqlWriter {
   abstract holds(f: Field): string
   abstract override create(t: Thing): string
   /** Something to run by name. `with` is what it is given, and `about` whose row "it" is. */
-  abstract routine(name: string, body: string, on?: { with?: Field[]; about?: Thing }): string
-  abstract call(name: string): string
+  abstract routine(name: string, body: string, on?: { with?: Field[]; about?: Thing; settles?: boolean }): string
+  /** `settles`: a part of acting on what was changed, which is told since when, and what kinds of things. */
+  abstract call(name: string, settles?: boolean): string
   abstract refuse(why: string): string
   abstract it(field: string): string
   /** What a routine was given. */
@@ -34,6 +37,13 @@ export abstract class ServerWriter extends SqlWriter {
   abstract trigger(name: string, on: 'INSERT' | 'UPDATE' | 'DELETE', t: Thing, body: string): string
   abstract differs(a: string, b: string): string
 
+  protected override readonly through = /"(test|calc)":|"op":"(in|notin)"/
+  // Asked of the one row there may be, where IN would have the whole set worked out.
+  override pred(p: Pred, row: (f: string) => string, it: (f: string) => string): string {
+    if (p.op !== 'in' && p.op !== 'notin') return super.pred(p, row, it)
+    return `${p.op === 'in' ? '' : 'NOT '}EXISTS (SELECT 1 FROM ${this.set(p.set)} AS given_in WHERE given_in.${this.q(p.by ?? 'id')} = ${row(p.field)})`
+  }
+
   /** Every one of these with its id and what `value` says. */
   private worked(e: Extract<Effect, { do: 'set' }>, it: (f: string) => string): string {
     const from = this.set(e.which.from)
@@ -42,6 +52,7 @@ export abstract class ServerWriter extends SqlWriter {
   abstract update(t: string, field: string, next: string, from: string): string
   abstract delete(t: string, from: string): string
   abstract nothing(t: Thing): string
+  abstract index(t: Thing, f: Field): string
 
   override effect(e: Effect, it: (field: string) => string): string {
     if (e.do === 'add') {
@@ -56,32 +67,76 @@ export abstract class ServerWriter extends SqlWriter {
       return `${into} VALUES (${values.join(', ') || 'DEFAULT'});`
     }
     const t = this.q(this.table(thingOf(this.spec, e.which.from)))
+    const direct = this.direct(e.which, it)
+    if (direct !== undefined && (e.do === 'remove' || !canonical(e.value).match(/"(some|count|find|named|me)"/))) {
+      const where = direct && ` WHERE ${direct}`
+      if (e.do === 'remove') return `DELETE FROM ${t}${where};`
+      const value = 'calc' in e.value ? this.expr(e.value.calc, { it, row: (f) => `${t}.${this.q(f)}` }) : this.value(e.value, it)
+      return `UPDATE ${t} SET ${this.q(e.field)} = ${e.how ? `${t}.${this.q(e.field)} ${e.how === 'up' ? '+' : '-'} ` : ''}${value}${where};`
+    }
     if (e.do === 'remove') return this.delete(t, this.some(e.which, 'id', it))
     const field = `${t}.${this.q(e.field)}`
     return this.update(t, this.q(e.field), e.how ? `${field} ${e.how === 'up' ? '+' : '-'} given_new.value` : 'given_new.value', this.worked(e, it))
   }
 
-  /** `near`: only among those that something was changed for, as nobody else can have become one too many. */
-  override offenders(l: Limit, near = false): string {
+  /** `among`: only those that share it with one of these. */
+  override offenders(l: Limit, among = ''): string {
     if (l.kind === 'never') return this.some(l.which, 'id')
-    return `SELECT id FROM (SELECT id, count(*) OVER (${l.per ? `PARTITION BY ${this.q(l.per)}` : ''}) AS many FROM (${this.some(l.of)}) AS given_all${near && l.per && this.alone(l.of) ? ` WHERE ${this.q(l.per)} IN (SELECT given_near.${this.q(l.per)} FROM given_changed JOIN ${this.q(this.table(thingOf(this.spec, l.of.from)))} AS given_near ON given_near.id = given_changed.id WHERE given_changed.kind = ${this.lit(this.table(thingOf(this.spec, l.of.from)))})` : ''}) AS given_many WHERE many > ${l.max}`
+    return `SELECT id FROM (SELECT id, count(*) OVER (${l.per ? `PARTITION BY ${this.q(l.per)}` : ''}) AS many FROM (${this.some(l.of)}) AS given_all${l.per && among ? ` WHERE ${this.oneOf(this.q(l.per), [among])}` : ''}) AS given_many WHERE many > ${l.max}`
   }
 
   // ---- what has changed
 
-  changed(ts: Iterable<Thing>, since = ' AND NOT seen'): string {
-    const names = [...ts].map((t) => this.lit(this.table(t)))
-    return `SELECT 1 FROM given_changed WHERE kind ${names.length > 1 ? `IN (${names.join(', ')})` : `= ${names[0]}`}${since}`
+  /** Whose change it is, so that several can be noted down side by side. */
+  abstract readonly whose: string
+  /** A field as it was noted down in `rec`, which is nothing if there was no such row. */
+  abstract past(rec: string, f: Field): string
+  abstract moved(e: string, f: string): string
+  abstract oneOf(value: string, queries: string[]): string
+  /** Is there anything new of one of these? */
+  abstract touched(ts: Iterable<Thing>): string
+
+  field(t: Thing, f: string): Field { return f === 'id' ? ID : t.fields.find((x) => x.name === f)! }
+  /** What this change has changed. `since`: only in this round. */
+  noted(t: Thing, since: boolean, e = 'e', from = `given_changed AS ${e}`): string { return `FROM ${from} WHERE ${e}.whose = ${this.whose} AND ${e}.kind = ${this.lit(this.table(t))}${since ? ` AND ${e}.n > given_since` : ''}` }
+  /** The first of those for each row, which says how it was before. */
+  first(t: Thing, since: boolean): string { return `${this.noted(t, since)} AND e.n IN (SELECT min(b.n) ${this.noted(t, since, 'b')} GROUP BY b.id)` }
+  was(t: Thing, rec: string, e = 'e'): (f: string) => string { return (f) => (f === 'id' ? `CASE WHEN ${e}.${rec} IS NOT NULL THEN ${e}.id END` : this.past(`${e}.${rec}`, this.field(t, f))) }
+  /** Is this row in the set? Only for one that a row is in or out of by itself. */
+  inside(s: Some, row: (f: string) => string): string {
+    const view = this.spec.views.get(s.from)
+    return [...(view ? [this.inside(view.of, row)] : []), ...s.where.map((p) => this.pred(p, row, row))].filter((x) => x).join(' AND ')
   }
-  /** When only a change to a row itself can move it in or out, the others need no looking at. */
-  among(s: Some, id: string, since?: string): string {
-    return this.alone(s) ? `${id} IN (${this.changed([thingOf(this.spec, s.from)], since).replace('SELECT 1', 'SELECT given_changed.id')}) AND ` : ''
+  wasIn(s: Some, t: Thing, rec = 'was', e = 'e'): string { const is = this.inside(s, this.was(t, rec, e)); return `${e}.${rec} IS NOT NULL${is && ` AND ${is}`}` }
+  /** Of what was noted, only what changed one of these fields, or whether the row is there at all. */
+  about(t: Thing, cols: Set<string>, e = 'e'): string {
+    if (cols.has('*')) return ''
+    return ` AND (${[`${e}.was IS NULL`, `${e}.now IS NULL`, ...t.fields.filter((f) => cols.has(f.name)).map((f) => this.moved(e, f.name))].join(' OR ')})`
+  }
+  /** Everything in the set that what was changed can have moved in or out. Without an answer, that could be anything. */
+  near(base: Thing, cols: Set<string>, looks: Look[], since: boolean): string[] | undefined {
+    const out = [`SELECT e.id ${this.noted(base, since)}${this.about(base, cols)}`]
+    for (const l of looks) {
+      if (!l.near) return
+      const { col, ids } = l.near
+      out.push(ids(['was', 'now'].map((rec) => `SELECT ${this.was(l.thing, rec)(col)} AS id ${this.noted(l.thing, since)}${this.about(l.thing, l.cols)}`).join(' UNION ALL ')))
+    }
+    return out
+  }
+
+  /** Straight from the row itself when that is all it takes, so that a row that someone else just changed is looked at as it is now. */
+  protected direct(which: Some, it: (f: string) => string): string | undefined {
+    const t = this.q(this.table(thingOf(this.spec, which.from)))
+    if (!this.alone(which) || asks(this.spec, which)) return
+    const view = this.spec.views.get(which.from)
+    const row = (f: string) => `${t}.${this.q(f)}`
+    return [...(view ? [this.inside(view.of, row)] : []), ...which.where.map((p) => this.pred(p, row, it))].filter((x) => x).join(' AND ')
   }
 }
 
 const ID: Field = { name: 'id', type: 'ref', to: '' }
 
-type Watch = { name: string; notes?: string; learns: string }
+type Watch = { name: string; notes?: string; learns?: string }
 
 export const names = (n: N, k: number) => `given_${slug(n).replaceAll('-', '_')}${k > 1 ? `_${k}` : ''}`
 export const every = (n: N, k: number) => `every_${slug(n).replaceAll('-', '_')}${k > 1 ? `_${k}` : ''}`
@@ -90,7 +145,10 @@ export const answer = (table: string) => `answer_${table}`
 /** The parts, and what each of them is for. `asks`: whether changes can only be made between a start and a finish. */
 export type Parts = { tables: Unit[]; sets: Unit[]; rules: Unit[]; changes: Unit[] }
 
-export function parts(spec: Spec, w: ServerWriter, own: string, settle: (rounds: string, checks: string, watched: Set<Thing>) => string, how: { note: string; needs: string; now: (name: string) => string; clock: (name: string, seconds: number) => string }): Parts {
+/** What is done as a change is settled: see to what is new, see to what that sets off, and see that nothing refuses it. */
+export type Settle = { notes: string; happens: string; checks: string }
+
+export function parts(spec: Spec, w: ServerWriter, reach: Reach, own: string, first: string, settle: (s: Settle) => string, how: { note: string; needs: string; begins: string; ends: string; now: (name: string) => string; clock: (name: string, seconds: number) => string }): Parts {
   const out: Parts = { tables: [], sets: [], rules: [], changes: [] }
   const doc = (m: Meaning) => `-- ${sayerOf(spec).say(m)}\n`
   const things = [...spec.things.values()]
@@ -114,10 +172,12 @@ export function parts(spec: Spec, w: ServerWriter, own: string, settle: (rounds:
     for (const t of things.filter((x) => x.single))
       put('rules', `_${w.table(t)}`, () => (['INSERT', 'DELETE'] as const).map((on) => w.trigger(`given_one_${w.table(t)}_${on.toLowerCase()}`, on, t, `  ${w.refuse(`There is always exactly one ${t.name}.`)}\n`)).join(''))
 
+  if (first) put('rules', '_waits', () => first)
+
   const watches: Watch[] = []
   const checks: string[] = []
-  const watched = new Set<Thing>()
-  for (const { m: { n, ...m }, k } of statementFiles([...spec.guards, ...spec.refuses, ...spec.rules])) {
+  for (const { m: said, k } of statementFiles([...spec.guards, ...spec.refuses, ...spec.rules])) {
+    const { n, ...m } = said
     const name = names(n, k)
     const file = `${slug(n)}${k > 1 ? `-${k}` : ''}`
     if (m.kind === 'guard') {
@@ -130,52 +190,89 @@ export function parts(spec: Spec, w: ServerWriter, own: string, settle: (rounds:
       })
       continue
     }
-    const of = m.kind === 'rule' ? m.set : m.what.kind === 'never' ? m.what.which : m.what.of
-    const t = thingOf(spec, of.from)
+    const { set: of, base: t, alone, cols, looks } = reach.sentences.find((x) => x.m === said)!
+    const table = w.q(w.table(t))
+    const x = (f: string) => `x.${w.q(f)}`
+    const isIn = w.inside(of, x)
+    const and = (s: string) => (s ? ` AND ${s}` : '')
     const now = m.kind === 'rule' ? w.some(of) : w.offenders(m.what)
     const list = w.q(name)
-    const isNow = `EXISTS (SELECT 1 FROM (${now}) AS x WHERE x.id = ${list}.id)`
     const listed = `EXISTS (SELECT 1 FROM ${list} WHERE ${list}.id = x.id)`
-    for (const x of w.tables(of)) watched.add(x)
-    const looks = (body: string, since?: string) => `  IF EXISTS (${w.changed(w.tables(of), since)}) THEN\n${body}  END IF;\n`
+    const all = new Set([t, ...looks.map((l) => l.thing)])
+    const when = (body: string) => `  IF ${w.touched(all)} THEN\n${body}  END IF;\n`
     if (m.kind === 'refuse') {
       checks.push(name)
-      const alone = m.what.kind === 'never' ? w.among(of, 'x.id', '') : ''
+      const no = w.refuse(sayerOf(spec).say(m))
+      const l = m.what
+      const none = (test: string) => `    IF EXISTS (${test}) THEN\n      ${no}\n    END IF;\n`
+      if (alone) {
+        put('rules', file, () => {
+          if (l.kind === 'never') return doc(m) + w.routine(`${name}_holds`, when(none(`SELECT 1 FROM (SELECT e.id, e.was ${w.first(t, false)}) AS e JOIN ${table} AS x ON x.id = e.id WHERE ${isIn || 'TRUE'} AND NOT coalesce(${w.wasIn(of, t)}, FALSE)`)), { settles: true })
+          const per = l.per
+          const was = w.wasIn(of, t)
+          // How many share it with this one, and how many did before: those there now, without who came and with who left.
+          const kin = (v: string) => `WHERE ${isIn || 'TRUE'}${per ? ` AND ${x(per)} = ${v}` : ''}`
+          const old = (v: string) => `(SELECT count(*) FROM ${table} AS x ${kin(v)}) - (SELECT count(*) FROM (SELECT e.id ${w.first(t, false)}) AS e JOIN ${table} AS x ON x.id = e.id ${kin(v)}) + (SELECT count(*) ${w.first(t, false)} AND ${was}${per ? ` AND ${w.was(t, 'was')(per)} = ${v}` : ''})`
+          const groups = per ? `SELECT DISTINCT ${x(per)} AS per FROM (SELECT e.id ${w.noted(t, false)}) AS e JOIN ${table} AS x ON x.id = e.id${isIn && ` WHERE ${isIn}`}` : `SELECT 1 AS per ${w.noted(t, false)} LIMIT 1`
+          const over = `SELECT g.per FROM (${groups}) AS g WHERE (SELECT count(*) FROM (SELECT 1 FROM ${table} AS x WHERE ${isIn || 'TRUE'}${per ? ` AND ${x(per)} = g.per` : ''} LIMIT ${l.max + 1}) AS some_of_them) > ${l.max}`
+          const then = `SELECT 1 FROM ${table} AS y LEFT JOIN (SELECT e.id, e.was ${w.first(t, false)}) AS o ON o.id = y.id WHERE ${w.inside(of, (f) => `y.${w.q(f)}`) || 'TRUE'}${per ? ` AND ${w.oneOf(`y.${w.q(per)}`, [over])}` : ''} AND NOT CASE WHEN o.id IS NULL THEN ${old(per ? `y.${w.q(per)}` : '')} > ${l.max} ELSE ${w.wasIn(of, t, 'was', 'o')} AND ${old(per ? w.was(t, 'was', 'o')(per) : '')} > ${l.max} END`
+          return `${doc(m)}-- What was already wrong before a change is let be.\n${w.routine(`${name}_holds`, when(`    IF EXISTS (${over}) THEN\n      IF EXISTS (${then}) THEN\n        ${no}\n      END IF;\n    END IF;\n`), { settles: true })}`
+        })
+        continue
+      }
       watches.push({ name, learns: `  DELETE FROM ${list};\n  INSERT INTO ${list} (id) ${now};\n` })
-      put('rules', file, () => `${doc(m)}-- What was already wrong when this was said is let be, and listed here.\nCREATE TABLE ${list} (id INTEGER PRIMARY KEY);\n` + w.routine(`${name}_holds`, looks(
-        `    IF EXISTS (SELECT 1 FROM (${w.offenders(m.what, true)}) AS x WHERE ${alone}NOT ${listed}) THEN\n      ${w.refuse(sayerOf(spec).say(m))}\n    END IF;\n    IF EXISTS (SELECT 1 FROM ${list}) THEN\n      DELETE FROM ${list} WHERE NOT ${isNow};\n    END IF;\n`, '')))
+      put('rules', file, () => {
+        const near = w.near(t, cols, looks, false)
+        let [among, mine, wrong] = [near ? `${w.oneOf('x.id', near)} AND ` : '', near ? `${w.oneOf(`${list}.id`, near)} AND ` : '', now]
+        if (l.kind === 'atmost' && l.per && near) {
+          const shared = `SELECT ${w.q(l.per)} FROM ${table} WHERE ${w.oneOf('id', near)} UNION ALL ${['was', 'now'].map((r) => `SELECT ${w.was(t, r)(l.per!)} ${w.noted(t, false)}`).join(' UNION ALL ')}`
+          ;[among, mine, wrong] = ['', `${w.oneOf(`${list}.id`, [`SELECT id FROM ${table} WHERE ${w.oneOf(w.q(l.per), [shared])}`, `SELECT e.id ${w.noted(t, false)}`])} AND `, w.offenders(l, shared)]
+        } else if (l.kind === 'atmost') [among, mine] = ['', '']
+        return `${doc(m)}-- What was already wrong when this was said is let be, and listed here.\nCREATE TABLE ${list} (id INTEGER PRIMARY KEY);\n${w.routine(`${name}_holds`, when(
+          `${none(`SELECT 1 FROM (${wrong}) AS x WHERE ${among}NOT ${listed}`)}    IF EXISTS (SELECT 1 FROM ${list}) THEN\n      DELETE FROM ${list} WHERE ${mine}NOT EXISTS (SELECT 1 FROM (${wrong}) AS x WHERE x.id = ${list}.id);\n    END IF;\n`), { settles: true })}`
+      })
       continue
     }
     const rule = w.lit(name)
     const added = m.on === 'added'
-    const [mine, theirs] = [w.among(of, `${list}.id`), w.among(of, 'x.id')]
-    watches.push({ name, learns: `  DELETE FROM ${list};\n  INSERT INTO ${list} (${added ? 'id' : 'id, was'}) SELECT x.id${added ? '' : `, ${w.whole(t, 'x')}`} FROM (${now}) AS x;\n`, notes: looks(added
-      ? `    INSERT INTO given_due (rule, id, was) SELECT ${rule}, x.id, ${w.whole(t, 'x')} FROM (${now}) AS x WHERE ${theirs}NOT ${listed};\n` +
-        `    DELETE FROM ${list} WHERE ${mine}NOT ${isNow};\n` +
-        `    INSERT INTO ${list} (id) SELECT id FROM given_due WHERE rule = ${rule};\n`
-      : `    INSERT INTO given_due (rule, id, was) SELECT ${rule}, id, was FROM ${list} WHERE ${mine}NOT ${isNow};\n` +
-        `    DELETE FROM ${list} WHERE id IN (SELECT id FROM given_due WHERE rule = ${rule});\n` +
-        `    ${w.remember(list, `SELECT x.id, ${w.whole(t, 'x')} FROM (${now}) AS x${theirs ? ` WHERE ${theirs.slice(0, -5)}` : ''}`)}\n`) })
-    const notes = watches.at(-1)!.notes!
+    const due = `INSERT INTO given_due (whose, rule, id, was) SELECT ${w.whose}, ${rule}`
+    const dues = `SELECT id FROM given_due WHERE whose = ${w.whose} AND rule = ${rule}`
+    let notes: () => string
+    if (alone) notes = () => (added
+      ? `    ${due}, x.id, ${w.whole(t, 'x')} FROM (SELECT e.id, e.was ${w.first(t, true)}) AS e JOIN ${table} AS x ON x.id = e.id WHERE ${isIn || 'TRUE'} AND NOT coalesce(${w.wasIn(of, t)}, FALSE);\n`
+      : `    ${due}, e.id, e.was ${w.first(t, true)} AND ${w.wasIn(of, t)} AND NOT EXISTS (SELECT 1 FROM ${table} AS x WHERE x.id = e.id${and(isIn)});\n`)
+    else notes = () => {
+      const near = w.near(t, cols, looks, true)
+      const [mine, theirs] = near ? [`${w.oneOf(`${list}.id`, near)} AND `, `${w.oneOf('x.id', near)} AND `] : ['', '']
+      const isNow = `EXISTS (SELECT 1 FROM (${now}) AS x WHERE x.id = ${list}.id)`
+      return added
+        ? `    ${due}, x.id, ${w.whole(t, 'x')} FROM (${now}) AS x WHERE ${theirs}NOT ${listed};\n    DELETE FROM ${list} WHERE ${mine}NOT ${isNow};\n    INSERT INTO ${list} (id) ${dues};\n`
+        : `    ${due}, id, was FROM ${list} WHERE ${mine}NOT ${isNow};\n    DELETE FROM ${list} WHERE id IN (${dues});\n    ${w.remember(list, `SELECT x.id, ${w.whole(t, 'x')} FROM (${now}) AS x${theirs ? ` WHERE ${theirs.slice(0, -5)}` : ''}`)}\n`
+    }
+    watches.push({ name, notes: 'yes', ...(alone ? {} : { learns: `  DELETE FROM ${list};\n  INSERT INTO ${list} (${added ? 'id' : 'id, was'}) SELECT x.id${added ? '' : `, ${w.whole(t, 'x')}`} FROM (${now}) AS x;\n` }) })
     put('rules', file, () => {
       const it = (f: string) => w.it(f)
       const does = m.do.map((e) => `${w.effect(e, it)}\n`)
       const body = m.if.length ? `    IF ${m.if.map((p) => w.pred(p, it, it)).join(' AND ')} THEN\n${does.map((x) => `      ${x}`).join('')}    END IF;\n` : does.map((x) => `    ${x}`).join('')
-      return `${doc(m)}-- Who is in it, as of the last time this was looked at.\nCREATE TABLE ${list} (id INTEGER PRIMARY KEY${added ? '' : `, was ${w.whole(t, '')} NOT NULL`});\n` +
-        w.routine(`${name}_notes`, notes) + w.routine(`${name}_happens`, w.each(name, t, body), { about: t })
+      return `${doc(m)}${alone ? '' : `-- Who is in it, as of the last time this was looked at.\nCREATE TABLE ${list} (id INTEGER PRIMARY KEY${added ? '' : `, was ${w.whole(t, '')} NOT NULL`});\n`}` +
+        w.routine(`${name}_notes`, when(notes()), { settles: true }) + w.routine(`${name}_happens`, w.each(name, t, body), { about: t })
     })
   }
 
   const rules = watches.filter((x) => x.notes)
-  const runs = (xs: Watch[], what: string) => xs.map((x) => `    ${w.call(`${x.name}_${what}`)}\n`).join('')
-  const last = settle(rules.length ? `${runs(rules, 'notes')}    UPDATE given_changed SET seen = TRUE;\n${runs(rules, 'happens')}` : '', checks.map((x) => `  ${w.call(`${x}_holds`)}\n`).join(''), watched)
-  const learn = watches.length ? `\n-- Run this after putting rows in some other way: nothing reacts to what is there already.\n${w.routine('given_learn', `${watches.map((x) => x.learns).join('')}  DELETE FROM given_changed;\n`)}${how.now('given_learn')}\n` : ''
+  const runs = (xs: string[], what: string, settles = false) => xs.map((x) => `    ${w.call(`${x}_${what}`, settles)}\n`).join('')
+  const last = settle({ notes: runs(rules.map((x) => x.name), 'notes', true), happens: runs(rules.map((x) => x.name), 'happens'), checks: runs(checks, 'holds', true) })
+  const learns = watches.flatMap((x) => (x.learns ? [x.learns] : []))
+  const learn = learns.length ? `\n-- Run this after putting rows in some other way: nothing reacts to what is there already.\n${w.routine('given_learn', learns.join(''))}${how.now('given_learn')}\n` : ''
+  // What a sentence looks for by its value is found by it.
+  const sought = reach.sought().filter(({ table, col }) => col !== 'id' && w.field(table, col).type !== 'ref')
+  if (sought.length) put('rules', '_indexes', () => sought.map(({ table, col }) => w.index(table, w.field(table, col))).join(''))
   if (last) put('rules', 'zz_settle', () => `${last}${learn}`)
 
   const change = (name: string, m: Meaning & { do: Effect[]; set?: string }, note: string) => put('changes', name, () => {
     const about = m.set ? thingOf(spec, m.set) : undefined
-        const does = m.do.map((e) => `  ${w.effect(e, (f) => w.it(f))}\n`).join('')
-    return `${doc(m)}-- ${note}\n${w.routine(name, `${how.needs}${about ? w.one(m.set!, about, does) : does}`, { ...(about ? { with: [ID], about } : {}) })}`
+    const does = m.do.map((e) => `  ${w.effect(e, (f) => w.it(f))}\n`).join('')
+    return `${doc(m)}-- ${note}\n${w.routine(name, `${how.needs}${how.begins}${about ? w.one(m.set!, about, does) : does}${how.ends}`, { ...(about ? { with: [ID], about } : {}) })}`
   })
   for (const b of spec.buttons) {
     const name = buttonRoutine(spec, b)
@@ -192,3 +289,35 @@ export function parts(spec: Spec, w: ServerWriter, own: string, settle: (rounds:
   }
   return out
 }
+
+/** When something has to be waited for: as a row is added or removed, or as one of these fields changes. */
+export type When = { add: boolean; remove: boolean; fields: string[] }
+/** Everything that changes to one table wait for, with what several kinds of change share said once. `which`: only for these changes. */
+export function waits(reach: Reach, t: Thing, which: (c: Change) => boolean): { needs: { need: Need; shut: boolean; when: When }[]; holds: { hold: Hold; when: When }[]; looks: boolean } {
+  const all = reach.changes().filter((c) => c.thing === t && which(c)).map((c) => ({ c, ...reach.of(c) }))
+  const merge = <T>(xs: { c: Change; x: T }[], key: (x: T) => unknown) => {
+    const out = new Map<string, { x: T; when: When }>()
+    for (const { c, x } of xs) {
+      const k = canonical(key(x))
+      if (!out.has(k)) out.set(k, { x, when: { add: false, remove: false, fields: [] } })
+      const { when } = out.get(k)!
+      if (c.kind === 'change') when.fields.push(c.field!)
+      else when[c.kind] = true
+    }
+    return [...out.values()]
+  }
+  const names = [...reach.changes()].map((c) => c.thing.name)
+  const at = (x: Thing) => names.indexOf(x.name)
+  return {
+    needs: merge(all.flatMap(({ c, needs }) => needs.map((x) => ({ c, x }))), (n) => [n.table.name, n.col, n.gate, n.val, n.only, reach.shuts(n)]).map(({ x, when }) => ({ need: x, shut: reach.shuts(x), when })),
+    holds: merge(all.flatMap(({ c, holds }) => holds.map((x) => ({ c, x }))), (h) => [h.table.name, h.col, h.val, h.how, h.looks]).map(({ x, when }) => ({ hold: x, when })).sort((a, b) => at(a.hold.table) - at(b.hold.table)),
+    looks: all.some(({ needs }) => needs.some((n) => n.looks)),
+  }
+}
+/** A number for a table, or for a table and a column, that is the same everywhere. What is waited for is taken in this order. */
+export function family(w: ServerWriter, n: { table: Thing; col?: string; gate?: true }): number {
+  let h = 2166136261
+  for (const c of `given ${w.table(n.table)}.${n.col ?? (n.gate ? '' : '*')}`) h = Math.imul(h ^ c.codePointAt(0)!, 16777619)
+  return h >>> 1
+}
+export type { Kind, Known }

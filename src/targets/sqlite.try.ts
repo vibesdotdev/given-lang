@@ -43,7 +43,8 @@ export const trySqlite: Target['tries'] = async (spec, dir, cases) => {
     const db = Database.deserialize(start)
     db.exec('PRAGMA recursive_triggers = ON; PRAGMA foreign_keys = ON')
     let refused: string | undefined
-    const run = (file: string, row: Record<string, Lit> = {}) => {
+    const run = (file: string, of: Record<string, Lit> = {}) => {
+      const row = Object.fromEntries(Object.entries(of).map(([f, v]) => [snake(f), v]))
       for (const sql of text(`changes/${file}.sql`).replace(/^--.*$/gm, '').split(/;\n/).filter((x) => x.trim())) {
         const names = [...new Set([...sql.replace(/'[^']*'/g, '').matchAll(/:(\w+)/g)].map((m) => m[1]!))]
         db.prepare(sql).run(Object.fromEntries(names.map((n) => [`:${n}`, cell(row[n])!])))

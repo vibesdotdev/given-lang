@@ -303,6 +303,13 @@ test('--add writes it at the end, and shows the difference it makes', () => {
   const e = new Desk('', { 'A list of things to do': one('A todo has a title and a done flag.', 'Show todos as a list with title.') })
   expect([e.fmt('--add', 'A list of things to do').code, e.source]).toEqual([0, 'A todo has a title and a done flag.\nShow todos as a list with title.\n'])
 })
+test('a model is told what the files that this one uses say', () => {
+  const d = new Desk(`Use users from ./people.\nA note belongs to a user.\nGiven notes from @db.notes.\n`, { [DELETE]: one(DELETED.replace('author', 'user')) })
+  writeFileSync(`${d.at}/people.given`, 'A user has a name and an active flag.\nGiven users from @db.users.\nGet users with active equals true as active users.\n')
+  expect([d.fmt('--add', DELETE).code, d.asked]).toEqual([0, 1])
+  expect(readFileSync(`${d.at}/asked0`, 'utf8')).toContain('\n\nUsed from people.given:\nA user has a name and an active flag.\n')
+  expect(d.source).toStartWith('Use users from ./people.\n') // and it stays clear, though the wish has no full stop
+})
 test('--add does not write what breaks a promise, unless the file broke it already', () => {
   const visit = 'A visit belongs to a user'
   const d = new Desk(`${BASE}${DELETED}\n`)

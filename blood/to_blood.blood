@@ -333,7 +333,7 @@ fn conditions(es: Vec<Effect>, mut out: Vec<Pred>) { for e in es { match e { .Re
 // ---- the files
 
 /// A sentence with something to do or to hold to, and what its function is called.
-struct Ruled { n: str, fn_name: str, m: Meaning }
+struct Ruled { n: str, k: u64, fn_name: str, m: Meaning }
 /// `all`: also what goes without saying.
 fn Spec.ruled(s: Spec, all_of_it: bool) -> Vec<Ruled> {
     let all: Vec<Own<Meaning>> = []
@@ -341,11 +341,15 @@ fn Spec.ruled(s: Spec, all_of_it: bool) -> Vec<Ruled> {
     for r in s.everys { all.push(Own { n: r.n.clone(), m: .Every { m: r.m.clone() } }) }
     for r in if all_of_it { s.guards.clone() } else { s.said_guards() } { all.push(Own { n: r.n.clone(), m: .Guard { m: r.m.clone() } }) }
     for r in s.refuses { all.push(Own { n: r.n.clone(), m: .Refuse { what: r.m.clone() } }) }
+    each_named(all)
+}
+/// A statement can mean several things, so each says which of them it is.
+fn each_named(all: Vec<Own<Meaning>>) -> Vec<Ruled> {
     let out: Vec<Ruled> = []
     for x in all {
         let k: u64 = 1
         for y in out { if y.n == x.n { k += 1 } }
-        out.push(Ruled { n: x.n.clone(), fn_name: rule_name(x.n, k), m: x.m.clone() })
+        out.push(Ruled { n: x.n.clone(), k, fn_name: rule_name(x.n, k), m: x.m.clone() })
     }
     out
 }

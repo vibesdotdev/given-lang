@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Puts the Blood compiler in ~/.blood on a machine that runs the workflows. This is the version Given is written for, and the
+# Puts the Blood compiler in ~/.blood, and the packages Given needs with it, on a machine that runs the workflows. This is the version Given is written for, and the
 # checksums are the ones it was released with: https://github.com/anomalyco/blood/releases/tag/v0.0.19
 set -euo pipefail
 version=0.0.19
@@ -22,3 +22,6 @@ ln -sfn "toolchains/v$version" "$to/default"
 ln -sfn ../default/blood "$to/bin/blood"
 [ -z "${GITHUB_PATH:-}" ] || echo "$to/bin" >> "$GITHUB_PATH"
 "$to/bin/blood" --version
+# The packages Given is built with, at the commits blood/package.lock names.
+cd "$(dirname "$0")/../blood"
+"$to/bin/blood" pkg fetch

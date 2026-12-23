@@ -21,7 +21,7 @@ given build FILE.given --to TARGET       check, then generate: ${Object.keys(TAR
 given core FILE.given                    the published form, which such a program is given
 given draft FILE.given "what you want"   write sentences for it, check them, and show them
 given data FILE.given --db FILE.db       what a SQLite database needs, and what in it breaks a promise
-given lift FILE.ts|FILE.svelte|FILE.db   turn code or a database into sentences, as a draft
+given lift FILE...                       turn code or a database into sentences, as a draft: FILE.ts, FILE.svelte or FILE.db
 given forms                              list the kinds of sentence
 given --version                          which one this is
 
@@ -114,7 +114,7 @@ async function data(spec: Spec) {
   const { apply, plan } = await import('./data')
   const fresh = !existsSync(dbPath)
   if (fresh && !applying) console.log(dim(`${dbPath} does not exist yet, so this is for an empty one.`))
-  const db = new Database(fresh && !applying ? ':memory:' : dbPath)
+  const db = new Database(fresh ? ':memory:' : dbPath)
   const p = plan(spec, db, withRules)
   for (const x of p.problems) console.log(`${red('DISAGREES')} ${x}`)
   for (const x of p.wrong) console.log(`${red('BREAKS')} ${x}`)
@@ -122,7 +122,7 @@ async function data(spec: Spec) {
   if (!p.sql.length && !p.problems.length) console.log(`${green('ready')}  ${dbPath} has everything these sentences need.`)
   if (!p.wrong.length && !p.problems.length && !fresh) console.log(`${green('holds')}  Everything already in it keeps every promise.`)
   if (p.problems.length) process.exit(1)
-  if (applying && p.sql.length) { if (fresh) db.exec('PRAGMA journal_mode = WAL'); apply(db, p); console.log(`${green('done')}   ${dbPath}`) } else if (p.sql.length) console.log('Nothing was changed. Say --apply to do this.')
+  if (applying && p.sql.length) { const now = fresh ? new Database(dbPath) : db; if (fresh) now.exec('PRAGMA journal_mode = WAL'); apply(now, p); console.log(`${green('done')}   ${dbPath}`) } else if (p.sql.length) console.log('Nothing was changed. Say --apply to do this.')
   if (p.wrong.length) process.exit(1)
 }
 
@@ -132,14 +132,18 @@ else if (verb === 'forms') console.log(FORMS.join('\n'))
 else if (!verb || !file || !['read', 'now', 'why', 'check', 'build', 'lift', 'data', 'draft', 'core'].includes(verb)) stop(USAGE)
 else if (!existsSync(file) && verb !== 'draft') stop(`There is no file ${file}.`)
 else if (verb === 'lift') {
-  if (/\.(db|sqlite3?)$/.test(file)) console.log((await import('./data')).liftDatabase(new Database(file, { readonly: true })).text)
-  else console.log((await import('./lift')).lift(readFileSync(file, 'utf8'), file).text)
+  if (/\.(db|sqlite3?)$/.test(file)) console.log(await import('./data').then((d) => d.liftDatabase(new Database(file, { readonly: true })).text).catch((e: Error) => stop(e.message)))
+  else {
+    const sources = [file, ...more]
+    for (const f of sources) if (!existsSync(f)) stop(`There is no file ${f}.`)
+    try { console.log((await import('./lift')).liftAll(sources.map((path) => ({ path, text: readFileSync(path, 'utf8') }))).text) } catch (e) { stop((e as Error).message) }
+  }
 } else if (verb === 'draft') {
   const { draft, addTo } = await import('./draft')
   const wish = more.join(' ').trim()
   if (!wish) stop('Say what you want in quotes: given draft app.given "kick people out when we disable them"')
   const source = existsSync(file) ? readFileSync(file, 'utf8') : ''
-  const d = await draft(source, wish, resolve(file), upto)
+  const d = await draft(source, wish, resolve(file), upto).catch((e: Error) => stop(e instanceof ReadError ? trouble(file, e) : e.message))
   if (!d.ok) stop(`${red('I could not put that into sentences.')}\n${d.why}`)
   console.log(`You said:    ${wish}\nI would add:\n`)
   readBack(d.spec, d.from)
@@ -161,7 +165,7 @@ else if (verb === 'lift') {
     console.log(why(spec, n, remembered(spec, loadLock(file), upto, locksOf(spec)), { title: bold, note: dim }))
   }
   else if (verb === 'core') console.log(JSON.stringify(lower(spec), null, 1))
-  else if (verb === 'data') await data(spec)
+  else if (verb === 'data') await data(spec).catch((e: Error) => stop(e.message))
   else {
     const { ok, unsure, lock } = check(file, spec)
     if (unsure && !ok && verb === 'build') console.log('\nNothing was built, because a check gave up. To build it all the same, say --even-if-unsure.')
