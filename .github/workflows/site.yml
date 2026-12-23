@@ -1,4 +1,4 @@
-# The page at https://given.vibes.dev/ is index.html, and the documents are beside it. Every pull request builds them and checks
+# The page at https://given.vibes.dev/ is made by site/make.ts, and the documents are beside it. Every pull request builds them and checks
 # what it says about itself; only main publishes it.
 name: Site
 on:
@@ -19,6 +19,12 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version: 1.4.5 }
+      - run: .github/install-blood.sh
+      - run: bun install --frozen-lockfile
+      - name: Make the pages that show Given at work
+        run: bun site/make.ts
       - run: sh site/prepare.sh .
       - uses: actions/jekyll-build-pages@44a6e6beabd48582f863aeeb6cb2151cc1716697 # v1
       - name: Check the title, description and share image

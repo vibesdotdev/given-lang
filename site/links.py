@@ -20,7 +20,7 @@ class Page(HTMLParser):
                 self.links.append(value)
 
 
-pages = {f: Page(f) for f in root.rglob("*.html") if f.name != "app.html"}  # the app is a program, and not a document
+pages = {f: Page(f) for f in root.rglob("*.html") if f.parent.name != "apps"}  # the apps are programs, and not documents
 bad, seen = [], 0
 for file, page in pages.items():
     here = "/" + file.relative_to(root).as_posix()
