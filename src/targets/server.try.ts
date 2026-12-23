@@ -94,7 +94,7 @@ export const tryMysql: Target['tries'] = async (spec, dir, cases) => {
   const run = (a: (typeof cases)[number]['change']): string => {
     if (a.do === 'add') return `INSERT INTO ${table(a.set)} (${Object.keys(a.row).map((f) => w.q(f)).join(', ')}) VALUES (${Object.values(a.row).map(lit).join(', ')})`
     if (a.do === 'remove') return `DELETE FROM ${table(a.set)} WHERE id = ${a.id}`
-    if (a.do === 'set') return `UPDATE ${table(a.set)} SET ${w.q(a.field)} = ${lit(a.value)} WHERE id = ${a.id}`
+    if (a.do === 'set') return `UPDATE ${table(a.set)} SET ${Object.entries(a.with).map(([f, v]) => `${w.q(f)} = ${lit(v)}`).join(', ')} WHERE id = ${a.id}`
     if (a.do === 'tick') return `CALL ${w.q(everys[a.every]!)}()`
     if (a.do === 'press') return `CALL ${w.q(buttons[a.button]!)}(${a.id ?? ''})`
     const t = thingOf(spec, a.set)

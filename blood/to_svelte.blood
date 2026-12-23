@@ -92,7 +92,7 @@ pub fn Spec.in_svelte(s: Spec) -> Vec<File> {
         for o in s.outsides { start.push("//   answers('${o.m.by}', async (${camel(o.m.thing)}) => …)") }
     }
     if !s.everys.is_empty() { app.runtime("startClock"); start.push(""); start.push("$$effect(startClock)") }
-    if !s.guards.is_empty() || !s.refuses.is_empty() { app.runtime("refusal"); parts.push("  {#if $$refusal}<p role=\"alert\">{$$refusal}</p>{/if}\n") }
+    if !s.said_guards().is_empty() || !s.refuses.is_empty() { app.runtime("refusal"); parts.push("  {#if $$refusal}<p role=\"alert\">{$$refusal}</p>{/if}\n") }
     out.push(File { path: "App.svelte", text: "${app.script("import './logic/index'\n$brings${std.text.join(start, "\n")}")}\n${s.head()}<main>\n$parts</main>\n" })
     out
 }

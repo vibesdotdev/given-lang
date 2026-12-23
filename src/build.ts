@@ -11,7 +11,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { lower } from './core'
-import { hash, type N, type Spec } from './ir'
+import { hash, saidOf, type N, type Spec } from './ir'
 import { checkExample, checkPromise, checkSettles, describe, everything, implied, promiseSlice, sliceKey, statementsIn, whole, type Result } from './check'
 import { conform, type Conformance } from './conform'
 import type { Target } from './targets/target'
@@ -74,7 +74,7 @@ export function checkAll(spec: Spec, lock: Lock, scope: number, locks: Record<st
     if (there?.status === 'holds') return { title, result: { ...there, needs: there.needs.map((x) => `${home} ${x}`) }, kept: true, from: home }
     return run(title, sliceKey(spec, slice, { promise }, scope), () => checkPromise(spec, p, scope))
   })
-  if (spec.rules.length || spec.guards.length || spec.refuses.length || spec.everys.length)
+  if (spec.rules.length || saidOf(spec.guards).length || spec.refuses.length || spec.everys.length)
     out.push(run('The sentences finish, and never disagree with each other', sliceKey(spec, everything(spec), 'settles', scope), () => checkSettles(spec, scope)))
   for (const example of spec.examples) out.push(run(`Example ${example.n}`, sliceKey(spec, whole(spec), { example }, 0), () => checkExample(spec, example)))
   lock.checks = used

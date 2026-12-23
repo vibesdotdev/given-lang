@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs'
 import { basename, dirname, resolve } from 'node:path'
 import {
-  HEADS, SETS, answerFields, answerGuards, asks, canonical, emptySpec, exprOf, kindOf, looks, plural, singular, thingOf, wholeAddress,
+  HEADS, SETS, answerFields, answerGuards, asks, canonical, emptySpec, exprOf, kindOf, looks, plural, settled, singular, thingOf, wholeAddress,
   type Column, type Compare, type Effect, type Expr, type Field, type Kind, type Limit, type Lit, type Meaning, type Module, type N, type Order, type Pred, type Some, type Spec, type Statement, type Step, type Thing, type Value,
 } from './ir'
 
@@ -1179,7 +1179,7 @@ class Reader {
     }
     for (const o of m.spec.ones) owns(o.name, spec.ones.some((x) => x.name === o.name))
     for (const key of ['ones', 'sources', 'outsides', 'rules', 'everys', 'guards', 'refuses', 'promises'] as const)
-      for (const x of m.spec[key]) if (isNew(x)) (spec[key] as { n: N }[]).push({ ...x, n: label(x.n) })
+      for (const x of m.spec[key]) if (isNew(x) && !('settled' in x)) (spec[key] as { n: N }[]).push({ ...x, n: label(x.n) })
     for (const x of [...m.spec.modules, m]) if (!have.has(x.name)) spec.modules.push(x)
   }
 
@@ -1389,6 +1389,7 @@ export function read(source: string, key = '', open: Open = fromDisk, above: str
   const spec = emptySpec()
   for (const s of sentences(source)) take(spec, s, opener(key, open, above))
   whole(spec)
+  spec.guards.push(...settled(spec))
   return spec
 }
 

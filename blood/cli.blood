@@ -9,6 +9,7 @@ given core FILE.given      the published form, which such a program is given
 given forms                list the kinds of sentence
 
 build    --out DIR         where generated files go (default: out/NAME/TARGET)
+         --even-if-unsure  also when a check gave up, but never when something breaks
 check    --upto N          how many of each thing to try (default 2)
 
 With nothing after it, given answers one message about a program, as any target does."
@@ -69,8 +70,25 @@ fn lock_of(path: str) -> given.english.Lock needs { std.sys.Fs } fails { Odd } {
 }
 fn save(path: str, lock: given.english.Lock) needs { std.sys.Fs } fails { Odd, std.sys.IoError } { std.sys.Fs.write("$path.lock", std.bytes.of_str(lock.text()?))? }
 
-/// Says what holds and what breaks. Does everything hold?
-priv fn check_file(path: str, spec: given.english.Spec, mut lock: given.english.Lock, upto: u64, p: Paint, mut out: Printed) -> bool needs { std.sys.Fs } fails { Odd, Halt } {
+/// "up to 2 books, loans one at a time, price 0, 100 or 101"
+priv fn covered(u: Upto) -> str {
+    let many: Vec<str> = []
+    let lone: Vec<str> = []
+    for t in u.things { if t.1 == 0 { lone.push(t.0.clone()) } else { many.push("${t.1} ${if t.1 == 1 { given.english.singular(t.0) } else { t.0.clone() }}") } }
+    let all: Vec<str> = []
+    if !many.is_empty() { all.push("up to ${some_of(many, "and")}") }
+    if !lone.is_empty() { all.push("${some_of(lone, "and")} one at a time") }
+    for v in u.values { all.push("${v.0} ${some_of(v.1.map { n => "$n" }, "or")}") }
+    if u.most is .Some(n) { all.push("counting no further than $n") }
+    std.text.join(all, ", ")
+}
+priv fn said_upto(u: Upto) -> str { ": ${covered(u)}" }
+priv fn some_of(xs: Vec<str>, last: str) -> str { if xs.len() < 2 { std.text.join(xs, "") } else { "${std.text.join(xs.slice(0, xs.len() - 1), ", ")} $last ${xs[xs.len() - 1]}" } }
+
+@derive(Copy, Eq)
+priv enum Found { Holds, Unsure, Breaks }
+/// Says what holds, what breaks and what it gave up on, and which of these there was.
+priv fn check_file(path: str, spec: given.english.Spec, mut lock: given.english.Lock, upto: u64, p: Paint, mut out: Printed) -> Found needs { std.sys.Fs } fails { Odd, Halt } {
     let locks: Vec<(str, given.english.Lock)> = []
     let history = given.english.changed_history(spec, lock)?
     for m in spec.modules {
@@ -79,20 +97,28 @@ priv fn check_file(path: str, spec: given.english.Spec, mut lock: given.english.
         locks.push((m.name.clone(), move theirs))
     }
     if !history.is_empty() { fail Halt { why: "${p.with(31, "These files only grow.")}\n${std.text.join(history.map { h => "  $h" }, "\n")}" } }
-    let ok = true
+    let broken = false
+    let unsure = false
     for c in given.english.check_all(spec, mut lock, upto, locks)? {
         let v = c.v.clone()
         if v.holds {
             let rests = if v.needs.is_empty() { "" } else { ", rests on ${numbered(v.needs)}" }
             let how: Vec<str> = []
-            if !v.title.starts_with("Example") { how.push("${v.situations} situations$rests${if v.partial { ", ran out of room for some" } else { "" }}") }
+            if !v.title.starts_with("Example") { how.push("${v.situations} situations$rests${said_upto(v.upto)}") }
             if !c.from.is_empty() { how.push("settled in ${c.from}.given") } else if c.kept { how.push("unchanged") }
             out.line("${p.with(32, "holds")}  ${v.title}. ${p.dim(std.text.join(how, ", "))}")
-            for n in v.idle { out.line(p.dim("       Statement $n never does anything.")) }
+            for n in v.idle { out.line(p.dim("       Nothing I tried made statement $n do anything.")) }
             for x in v.careful { out.line("${p.with(1, "careful")} ${x.replace("\n", "\n       ")}") }
             continue
         }
-        ok = false
+        if !v.gave_up.is_empty() {
+            unsure = true
+            out.line("${p.with(31, "GAVE UP")} ${v.title}. ${p.dim("It may hold or not.")}")
+            for x in v.gave_up { out.line("       $x") }
+            out.line(p.dim("       What I tried: ${covered(v.upto)}."))
+            continue
+        }
+        broken = true
         out.line("${p.with(31, "BREAKS")} ${v.title}.")
         for i in 0..v.story.len() { out.line("       ${i + 1}. ${v.story[i]}") }
         if !v.suggest.is_empty() {
@@ -100,7 +126,7 @@ priv fn check_file(path: str, spec: given.english.Spec, mut lock: given.english.
             for s in v.suggest { out.line("         ${p.with(1, s)}") }
         }
     }
-    ok
+    if broken { .Breaks } else if unsure { .Unsure } else { .Holds }
 }
 
 priv const TARGETS: str = "sqlite postgres mysql"
@@ -138,6 +164,7 @@ pub fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.P
     let upto: u64 = 2
     let to = ""
     let dir = ""
+    let guessing = false
     let rest: Vec<str> = []
     let i: u64 = 0
     while i < words.len() {
@@ -147,7 +174,7 @@ pub fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.P
             i += 2
             continue
         }
-        rest.push(words[i].clone())
+        if words[i] == "--even-if-unsure" { guessing = true } else { rest.push(words[i].clone()) }
         i += 1
     }
     if rest.len() == 1 && rest[0] == "forms" { for f in given.english.FORMS { out.line(f) }; std.sys.Stdio.write_out(out.text)?; return 0 }
@@ -161,7 +188,9 @@ pub fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.P
         else if verb == "core" { let j = given.english.Json.new(); j.core(given.english.lower(spec)); out.line(std.text.from_utf8_lossy(given.english.spaced(j.out))) }
         else {
             let lock = lock_of(path)?
-            ok = check_file(path, spec, mut lock, upto, p, mut out)?
+            let known = check_file(path, spec, mut lock, upto, p, mut out)?
+            ok = known == .Holds || (known == .Unsure && guessing)
+            if known == .Unsure && !ok && verb == "build" { out.line("\nNothing was built, because a check gave up. To build it all the same, say --even-if-unsure.") }
             if ok { lock.statements = given.english.meanings_of(spec)? }
             save(path, lock)?
             if ok && verb == "build" { build_file(path, spec, mut lock, upto, to, dir, p, mut out)? }

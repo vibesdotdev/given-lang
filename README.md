@@ -23,7 +23,7 @@ Needs [Bun](https://bun.sh), and [Blood](https://blood-lang.org) for the Blood t
 ```sh
 bun install
 bun src/cli.ts read examples/users.given                  # what it understood
-bun src/cli.ts check examples/users.given                 # what breaks, fights or loops
+bun src/cli.ts check examples/users.given                 # what breaks, fights or loops, and how much was tried
 bun src/cli.ts build examples/users.given --to blood      # or typescript, svelte, sqlite, postgres, mysql
 bun src/cli.ts build samples/todo.given --to examples/targets/python             # or a target of your own
 bun src/cli.ts data samples/todo.given --db todo.db       # what a database needs, and what in it breaks a promise

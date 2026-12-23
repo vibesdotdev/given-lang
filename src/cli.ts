@@ -6,6 +6,7 @@ import { byN, type N, type Spec } from './ir'
 import { FORMS, ReadError, read } from './read'
 import { sayerOf } from './say'
 import { lower } from './core'
+import { covered } from './check'
 import { accept, build, changedHistory, checkAll, loadLock, saveLock, type Lock } from './build'
 import { targetOf, TARGETS } from './targets/all'
 
@@ -20,6 +21,7 @@ given lift FILE.ts|FILE.svelte|FILE.db   turn code or a database into sentences,
 given forms                              list the kinds of sentence
 
 build    --out DIR    where generated files go (default: out/NAME/TARGET)
+         --even-if-unsure   also when a check gave up, but never when something breaks
 check    --upto N     how many of each thing to try (default 2)
 draft    --accept     add the sentences to the file, if nothing breaks
 data     --apply      make the changes; without it, they are only shown
@@ -31,7 +33,7 @@ const args = process.argv.slice(2)
 const option = (name: string) => { const i = args.indexOf(name); return i < 0 ? undefined : args.splice(i, 2)[1] }
 const flag = (name: string) => { const i = args.indexOf(name); return i >= 0 && !!args.splice(i, 1) }
 const [to, outDir, dbPath, upto] = [option('--to'), option('--out'), option('--db'), Number(option('--upto') ?? 2)]
-const [applying, withRules, accepting] = [flag('--apply'), flag('--rules'), flag('--accept')]
+const [applying, withRules, accepting, guessing] = [flag('--apply'), flag('--rules'), flag('--accept'), flag('--even-if-unsure')]
 const [verb, file, ...more] = args
 
 function stop(message: string): never {
@@ -65,7 +67,7 @@ function readBack(spec: Spec, from = 1) {
 
 const numbers = (ns: N[]) => [...ns].sort(byN).join(', ').replace(/, ([^,]+)$/, ' and $1')
 
-function check(path: string, spec: Spec, quiet = false): { ok: boolean; lock: Lock } {
+function check(path: string, spec: Spec, quiet = false): { ok: boolean; unsure: boolean; lock: Lock } {
   const lock = loadLock(path)
   const locks = Object.fromEntries(spec.modules.map((m) => [m.name, loadLock(m.key)]))
   const history = [
@@ -78,18 +80,24 @@ function check(path: string, spec: Spec, quiet = false): { ok: boolean; lock: Lo
     if (r.status === 'holds') {
       if (quiet) continue
       const rests = r.needs.length ? `, rests on ${numbers(r.needs)}` : ''
-      const how = title.startsWith('Example') ? '' : `${r.situations} situations${rests}${r.partial ? ', ran out of room for some' : ''}`
+      const how = title.startsWith('Example') ? '' : `${r.situations} situations${rests}${r.upto ? `: ${covered(r.upto)}` : ''}`
       const old = from ? `settled in ${from}.given` : kept ? 'unchanged' : ''
       console.log(`${green('holds')}  ${title}. ${dim([how, old].filter((x) => x).join(', '))}`)
-      for (const n of r.idle ?? []) console.log(dim(`       Statement ${n} never does anything.`))
+      for (const n of r.idle ?? []) console.log(dim(`       Nothing I tried made statement ${n} do anything.`))
       for (const c of r.careful ?? []) console.log(`${bold('careful')} ${c.replaceAll('\n', '\n       ')}`)
+    } else if (r.status === 'gave up') {
+      console.log(`${red('GAVE UP')} ${title}. ${dim('It may hold or not.')}`)
+      for (const w of r.why) console.log(`       ${w}`)
+      if (r.upto) console.log(dim(`       What I tried: ${covered(r.upto)}.`))
     } else {
       console.log(`${red('BREAKS')} ${title}.`)
       r.story.forEach((line, i) => console.log(`       ${i + 1}. ${line}`))
       if (r.suggest.length) console.log(`       Appending this makes it hold:\n${r.suggest.map((s) => `         ${bold(s)}`).join('\n')}`)
     }
   }
-  return { ok: results.every((r) => r.result.status === 'holds'), lock }
+  const known = results.every((r) => r.result.status === 'holds')
+  const unsure = !known && results.every((r) => r.result.status !== 'broken')
+  return { ok: known || (unsure && guessing), unsure, lock }
 }
 
 async function data(spec: Spec) {
@@ -135,7 +143,8 @@ else if (verb === 'lift') {
   else if (verb === 'core') console.log(JSON.stringify(lower(spec), null, 1))
   else if (verb === 'data') await data(spec)
   else {
-    const { ok, lock } = check(file, spec)
+    const { ok, unsure, lock } = check(file, spec)
+    if (unsure && !ok && verb === 'build') console.log('\nNothing was built, because a check gave up. To build it all the same, say --even-if-unsure.')
     if (ok) accept(spec, lock)
     saveLock(file, lock)
     if (verb === 'check' || !ok) process.exit(ok ? 0 : 1)

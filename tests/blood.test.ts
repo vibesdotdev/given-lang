@@ -20,14 +20,15 @@ beforeAll(() => {
 }, 60_000)
 
 const text = (name: string) => readFileSync(`samples/${name}.given`, 'utf8')
-type Said = { title: string; status: string; story?: string[]; situations?: number; changes?: number; partial?: boolean; needs?: string[]; idle?: string[]; blame?: string[] }
+type Said = { title: string; status: string; story?: string[]; situations?: number; changes?: number; upto?: unknown; why?: string | string[]; needs?: string[]; idle?: string[]; blame?: string[] }
 const inBlood = (spec: Spec, upto: number): Said[] => {
   const p = Bun.spawnSync([program], { stdin: Buffer.from(JSON.stringify({ ask: 'check', program: lower(spec), upto })), stdout: 'pipe', stderr: 'pipe' })
   if (p.exitCode) throw new Error(p.stderr.toString())
   return JSON.parse(p.stdout.toString()).results
 }
 const slim = (r: Said): Said => (r.status === 'holds'
-  ? { title: r.title, status: r.status, situations: r.situations, changes: r.changes, partial: r.partial, needs: r.needs!.map(String), idle: (r.idle ?? []).map(String) }
+  ? { title: r.title, status: r.status, situations: r.situations, changes: r.changes, upto: r.upto, needs: r.needs!.map(String), idle: (r.idle ?? []).map(String) }
+  : r.status === 'gave up' ? { title: r.title, status: r.status, why: r.why, upto: r.upto, situations: r.situations, changes: r.changes }
   : { title: r.title, status: r.status, story: r.story, blame: r.blame!.map(String) })
 function same(spec: Spec, upto = 2): number {
   const ours = checkAll(spec, lock(), upto).filter((c) => !c.title.startsWith('Example')).map((c) => slim({ title: c.title, ...c.result } as unknown as Said))
@@ -62,6 +63,20 @@ describe('the checker', () => {
     expect(same(read(`${base}Get lamps with on equals true as lit lamps.\nWhenever a lamp is added to lit lamps, set on of that lamp to false.\nWhenever a lamp is removed from lit lamps, set on of that lamp to true.`))).toBe(1)
     expect(same(read(`${base}Whenever a lamp is added, set count of that lamp to 1.\nWhenever a lamp is added, set count of that lamp to 2.`))).toBe(1)
   })
+  test('comes to the same numbers, the same room and the same reasons to give up', () => {
+    const many = [...'abcdefghijklmnopqrs'].map((x) => `s${x}`)
+    for (const x of [
+      'A crate has a wide number and a tall number.\nOnly change wide of a crate when its wide plus its tall is less than 9.\nThere are never crates where their wide plus their tall is more than 9.',
+      'A line has a price number and a tax number.\nOnly add a line when its price is at most 100 and its tax is at most 75.\nThere are never lines where their price plus their tax times 2 is more than 249.\nThere are never lines where 7 minus their price times 3 is less than their tax.',
+      'A cell has a size number and a big flag.\nGet cells with big equals true as big cells.\nWhenever a cell is added to big cells, set size of that cell to its size times 4000000000 and set size of that cell to its size times 4000000000.',
+      'A note has a text.\nWhenever a note is added, add a note.',
+      'A person belongs to a person as boss.\nThere are never more than 1 person per boss.',
+      "A team belongs to a member as lead.\nA member belongs to a team.\nThere are never teams where their lead's team is not their id.",
+      'A user has a name.\nA log belongs to a user.\nWhenever a user is added, add a log with user equals that user and add a log with user equals that user and add a log with user equals that user.\nThere are never more than 4 logs per user.',
+      'A user has a name.\nA task belongs to a user as owner and has a done flag.\nWhenever a user is removed, remove tasks with owner equals that user.\nOnly change owner of a task when its done equals false.\nThere are never more than 2 tasks per owner.',
+      `A box has ${many.map((x) => `a ${x} flag`).join(' and ')}.\nThere are never boxes with ${many.map((x) => `${x} equals true`).join(' and ')}.\nRefuse anything that would break statement 2.`,
+    ]) same(read(x))
+  }, 60_000)
   test('programs made at random', () => { for (let i = 200; i < 215; i++) same(read(worked(i)), 1) }, 60_000)
 })
 

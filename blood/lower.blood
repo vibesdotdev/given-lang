@@ -159,7 +159,7 @@ pub fn lower(spec: Spec) -> given.Core {
         let n = "0"
         for a in t.at { if a.0 == f.name { n = a.1.clone() } }
         let gone = Some { from: t.plural.clone(), so: [.In { field: f.name.clone(), not: true, set: plural(f.to), by: .None }] }
-        c.promises.push(given.CoreLimit { n, says: "Every ${t.name} belongs to ${an(f.name)} that still exists.", wrong: l.some(gone, row), implied: true })
+        c.promises.push(given.CoreLimit { n, says: lasting(t, f), wrong: l.some(gone, row), implied: true })
     } } }
     for p in spec.page {
         let j = Json.new()
@@ -250,7 +250,7 @@ pub fn Json.core(mut j: Json, c: given.Core) { j.core_part(c, true) }
 pub fn Json.core_part(mut j: Json, c: given.Core, all: bool) {
     j.open('{')
     j.key("given")
-    j.number(1)
+    j.number(2)
     j.key("things")
     j.open('[')
     for t in c.things {

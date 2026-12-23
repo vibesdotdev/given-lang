@@ -1,4 +1,4 @@
-import { HEADS, camel, kept, pascal, thingOf, type Column, type Field, type Head, type Numbered, type Spec, type Thing } from '../ir'
+import { HEADS, camel, kept, pascal, saidOf, thingOf, type Column, type Field, type Head, type Numbered, type Spec, type Thing } from '../ir'
 import { sayerOf } from '../say'
 import { TsWriter, logicUnits, placeOf } from './typescript'
 import type { Target, Unit } from './target'
@@ -136,7 +136,7 @@ function units(spec: Spec): Unit[] {
   }
   if (spec.outsides.length) start.push('', '// Say here what answers each of these, or nothing will:', ...spec.outsides.map((o) => `//   answers('${o.by}', async (${o.thing.replace(/-(\w)/g, (_, c: string) => c.toUpperCase())}) => …)`))
   if (spec.everys.length) { app.runtime('startClock'); start.push('', '$effect(startClock)') }
-  if (spec.guards.length || spec.refuses.length) { app.runtime('refusal'); parts.push('{#if $refusal}<p role="alert">{$refusal}</p>{/if}') }
+  if (saidOf(spec.guards).length || spec.refuses.length) { app.runtime('refusal'); parts.push('{#if $refusal}<p role="alert">{$refusal}</p>{/if}') }
   const text = `${script(app, `import './logic/index'\n${imports.join('')}${start.join('\n')}`)}\n${head(spec)}<main>\n${parts.map((p) => `  ${p}\n`).join('')}</main>\n`
   out.push({ path: 'App.svelte', text: () => text })
   return out

@@ -20,4 +20,5 @@ export type Target = {
   /** Run the generated code in `dir` on each of these. One that has to be compiled first compares by itself, with what is expected, and says what is wrong. */
   tries: (spec: Spec, dir: string, cases: Try[], expected: { cases: import('../check').Case[]; fields: Record<string, Set<string>> }) => Promise<Reply | { wrong?: string }>
   most?: number // changes to try, when each takes long
+  one?: true // it can only be asked to change one field at a time, and not at all to change what is settled
 }

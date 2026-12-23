@@ -14,13 +14,14 @@ export type Conformance = { cases: number; wrong?: string }
 export function tryOf(spec: Spec, c: Case): Try {
   const full = (set: string, r: Row): Row => ({ ...Object.fromEntries(thingOf(spec, set).fields.map((f) => [f.name, blankOf(f)])), ...r })
   const a = c.action
-  const change = a.do === 'add' ? { do: 'add', set: a.set, row: full(a.set, a.row) } : a.do === 'change' ? { do: 'set', set: a.set, id: a.id, field: a.field, value: a.value } : a
+  const change = a.do === 'add' ? { do: 'add', set: a.set, row: full(a.set, a.row) } : a.do === 'change' ? { do: 'set', set: a.set, id: a.id, with: a.with } : a
   const world = Object.fromEntries([...spec.things.values()].map((t) => [t.plural, (c.world[t.plural] ?? []).map((r) => full(t.plural, r))]))
   return { world, me: c.world.me?.[0]?.id ?? 0, change: change as CoreChange }
 }
 
 export async function conform(spec: Spec, target: Target, dir: string, scope: number, limit = target.most): Promise<Conformance> {
-  const { fields, cases } = transitions(spec, scope, limit)
+  const { fields, cases } = transitions(spec, scope, limit, target.one)
+  if (!cases.length && spec.things.size + spec.buttons.length + spec.everys.length) return { cases: 0, wrong: 'nothing could be tried, because no change in this program ever comes to an end' }
   const tries = cases.map((c) => tryOf(spec, c))
   const reply = await target.tries(spec, dir, tries, { cases, fields })
   const out = (wrong?: string) => ({ cases: cases.length, ...(wrong ? { wrong } : {}) })
@@ -34,8 +35,8 @@ export async function conform(spec: Spec, target: Target, dir: string, scope: nu
     const wrong = (what: string) => out(`${tell.world(c.world)}, then ${tell.action(c.action)}: ${what}`)
     if (got.refused !== undefined && c.result) return wrong(`expected ${slim(c.result)}, but it is refused: ${got.refused}`)
     if (got.refused === undefined && !c.result) return wrong(`expected it to be refused, got ${slim(got.world)}`)
-    // It has to be a sentence that said no, and not some other trouble.
-    if (got.refused !== undefined && !sentences.has(got.refused)) return wrong(`refused, but by no sentence: ${got.refused}`)
+    // It has to be a sentence that said no, and not some other trouble. Databases have words of their own for a link to nothing.
+    if (got.refused !== undefined && !sentences.has(got.refused) && !c.link) return wrong(`refused, but by no sentence: ${got.refused}`)
     const want = slim(c.result ?? c.world)
     if (slim(got.world) !== want) return wrong(`expected ${want}, got ${slim(got.world)}${c.result ? '' : ', after refusing it'}`)
     for (const [name, ids] of Object.entries(c.sets)) if (String(got.sets[name]) !== String(ids)) return wrong(`expected ${name} to be ${ids}, got ${got.sets[name]}`)
