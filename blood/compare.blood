@@ -77,7 +77,7 @@ fn all_things(specs: Vec<Spec>) -> Option<Vec<Thing>> {
     .Some(out)
 }
 
-fn together(specs: Vec<Spec>, things: Vec<Thing>) -> Together fails { given.Odd } {
+fn all_in_one(specs: Vec<Spec>, things: Vec<Thing>) -> Together fails { given.Odd } {
     let none: Vec<Vec<bool>> = []
     for _s in specs { none.push([]) }
     let first = specs[0].clone()
@@ -240,7 +240,7 @@ priv const TRIES: u64 = 40000
 /// The shortest situations in which these programs do different things, at most so many, each for another reason.
 pub fn compare(specs: Vec<Spec>, upto: u64, most: u64) -> Compared fails { given.Odd } {
     let things = all_things(specs) ?? { return Compared { other: true } }
-    let t = together(specs, things)?
+    let t = all_in_one(specs, things)?
     let all = given.Machine.new(t.c)?
     let many = specs.len()
     // Where there is no such field, nobody can change it either.

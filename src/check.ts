@@ -7,7 +7,7 @@ import { atMost, compared, lower, numbersFor, type CoreSome } from './core'
 import { lasting, sayTime, sayerOf } from './say'
 import { Machine, ROUNDS, clone, encode, type Action, type Outcome, type Room, type Row, type World } from './world'
 
-export const CHECKER = 9 // raise when the checker's meaning changes, so old results are not reused
+export const CHECKER = 10 // raise when the checker's meaning changes, so old results are not reused
 const MAX_SITUATIONS = 60_000
 const MAX_CHANGES = 3_000_000
 const MAX_KINDS = 100_000 // of one thing: with more ways to make it than this, only every two fields of it are tried together
@@ -292,7 +292,7 @@ export function machineFor(spec: Spec, s: Slice, scope: number, { about = [], al
   let most = known.by
   for (const set of sets) for (const f of types[set]!) if (f.type === 'number') for (const n of [...domain.get(set)!.get(f.name)!, thingOf(spec, set).single?.[f.name] ?? 0]) most = Math.max(most, Math.abs(Number(n)))
   // Code that belongs to nobody here can ask to belong to something that isn't there, and has to be refused.
-  const there = all ? implied(spec).filter((p) => p.kind === 'never' && s.fields[p.which.from]?.has((p.which.where[0] as { field: string }).field)).map(({ n, implied: _, ...what }) => ({ kind: 'refuse' as const, what, n, link: true as const })) : []
+  const there = all ? mustExist(spec).filter((r) => s.fields[r.what.which.from]?.has((r.what.which.where[0] as { field: string }).field)) : []
   const parts = { rules: pick(spec.rules, 'rules'), guards: pick(spec.guards, 'guards'), refuses: [...pick(spec.refuses, 'refuses'), ...there] }
   const m = new Machine(spec, ids, s.fields, parts, Math.max(most, room?.most ?? 0) + scope + 1, s.me)
   const upto: Upto = { things: Object.fromEntries(sets.filter((set) => !thingOf(spec, set).single).map((set) => [set, lone.has(set) ? 0 : ids[set]!.length])), values: {} }
@@ -595,6 +595,9 @@ export function implied(spec: Spec): Promise_[] {
   return out
 }
 
+/** What refuses to let something belong to what isn't there. */
+export const mustExist = (spec: Spec) => implied(spec).flatMap(({ n, implied: _, ...what }) => (what.kind === 'never' ? [{ kind: 'refuse' as const, what, n, link: true as const }] : []))
+
 export const promiseSlice = (spec: Spec, p: Promise_) => sliceFrom(spec, (r) => r.limit(p))
 
 /** `told`: the way there will be told, so everything in it has to keep its name. */
@@ -792,10 +795,47 @@ export function transitions(spec: Spec, scope: number, limit = 4000, one = false
   return { fields: slice.fields, cases }
 }
 
+/** Changes of one kind differ only in which row they are about, and what is put there. */
+export const kindOfAction = (a: Action): string =>
+  JSON.stringify([a.do, 'set' in a && a.set, a.do === 'change' && Object.keys(a.with).sort(), a.do === 'press' && a.button, a.do === 'tick' && a.every])
+
+/**
+ * Changes from situations further in than `transitions` gets to in a large program, where there are thousands of ways to
+ * add the first of everything. This goes on from one change to the next at random, always the same way, and tries one of
+ * every kind of change at each step.
+ */
+export function wander(spec: Spec, scope: number, walks = 40, steps = 12): Pick<Case, 'world' | 'action' | 'result'>[] {
+  const m = machineFor(spec, everything(spec, true), scope)
+  let seed = 1
+  const any = <T>(xs: T[]): T => xs[(seed = (seed * 48271) % 2147483647) % xs.length]!
+  const out: Pick<Case, 'world' | 'action' | 'result'>[] = []
+  for (let walk = 0; walk < walks; walk++) {
+    let world = m.empty()
+    for (let step = 0; step < steps; step++) {
+      const kinds = new Map<string, Action[]>()
+      for (const a of actionsOf.get(m)!(world)) {
+        const key = kindOfAction(a)
+        kinds.set(key, [...(kinds.get(key) ?? []), a])
+      }
+      const next: World[] = []
+      for (const all of kinds.values()) {
+        const action = any(all)
+        const o = m.step(world, action)
+        if (o.end !== 'ok' && o.end !== 'refused') continue
+        if (action.do !== 'restart' && action.do !== 'sign') out.push({ world, action, result: o.end === 'ok' ? o.world : null })
+        if (o.end === 'ok' && action.do !== 'restart') next.push(o.world, ...(action.do === 'add' ? [o.world, o.world] : [])) // more often than not, there is more
+      }
+      if (!next.length) break
+      world = any(next)
+    }
+  }
+  return out
+}
+
 /** Follow a "For example" sentence and see whether it ends the way it says. */
 export function checkExample(spec: Spec, x: Extract<Meaning, { kind: 'example' }>): Result {
   const all = Object.fromEntries([...spec.things.values()].map((t) => [t.plural, new Set(t.fields.map((f) => f.name))]))
-  const m = new Machine(spec, Object.fromEntries(Object.keys(all).map((k) => [k, Array.from({ length: 50 }, (_, i) => i + 1)])), all, spec, Infinity, !!spec.me)
+  const m = new Machine(spec, Object.fromEntries(Object.keys(all).map((k) => [k, Array.from({ length: 50 }, (_, i) => i + 1)])), all, { ...spec, refuses: [...spec.refuses, ...mustExist(spec)] }, Infinity, !!spec.me)
   const tell = new Teller(spec)
   const story: string[] = []
   const broken = (...lines: string[]): Result => ({ status: 'broken', why: 'example', story: [...story, ...lines], blame: [], suggest: [] })

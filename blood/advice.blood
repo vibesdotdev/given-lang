@@ -110,6 +110,7 @@ fn Spec.follow(s: Spec, n: str, x: Example) -> given.Verdict fails { given.Odd }
     if x.then is .Some(t) { acted.views.push(Own { n: "0", m: View { name: "wanted?", of: t.1.clone() } }) }
     let m = given.Machine.new(lower(acted))?
     for t in 0..m.things.len() { for id in 1..51u64 { m.things[t].ids.push(id) } }
+    for p in m.promises { if p.implied { m.refuses.push(p.clone()) } } // nothing can belong to what isn't there
     let order: Vec<u64> = []
     for i in 0..m.rules.len() { order.push(i) }
     let v = given.Verdict { title: "Example $n", holds: false, why: "example" }

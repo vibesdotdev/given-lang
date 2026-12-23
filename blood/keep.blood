@@ -3,11 +3,11 @@ namespace given.english
 // Remembers what has been accepted, proved and generated, so only what a change affects is redone. src/build.ts says
 // what is in the record and writes the same one, byte for byte, so either program can go on from the other's.
 
-const CHECKER: u64 = 9 // the same as in src/check.ts
+const CHECKER: u64 = 10 // the same as in src/check.ts
 
 pub struct Agreed { key: str, cases: u64 }
 pub struct Output { target: str, files: Vec<(str, str)>, agrees: Option<Agreed> } // each file, and the hash of what was written in it
-pub struct Lock { statements: Vec<str> = [], checks: Vec<(str, given.Verdict)> = [], built: Vec<Output> = [], words: Vec<Said> = [] }
+pub struct Lock { statements: Vec<str> = [], checks: Vec<(str, given.Verdict)> = [], built: Vec<Output> = [], proofs: Vec<(str, Kept)> = [], words: Vec<Said> = [] } // proofs.blood says what is in "proofs"
 /// What someone wrote before "given fmt" made it clear, and the statement that is there now. `means` tells that statement from
 /// any other, wherever it is. `missing` is what kept it from being settled. `left`
 /// is why it is not asked about again: "asked" if a model could not settle it, and "told" if someone said to leave it.
@@ -330,6 +330,7 @@ pub fn Lock.text(l: Lock) -> str fails { given.Odd } {
         j.close('}')
     }
     j.close('}')
+    j.proofs(l)
     if !l.words.is_empty() {
         j.key("words")
         j.open('{')
@@ -407,6 +408,7 @@ pub fn Lock.read(text: str) -> Lock fails { given.Odd } {
         if given.member(values[i], "agrees") is .Some(a) { agrees = .Some(Agreed { key: given.text_of(a, "key")?, cases: given.number(given.need(a, "cases")?)?.to_u64() }) }
         l.built.push(Output { target: keys[i].clone(), files: move files, agrees })
     } }
+    l.read_proofs(v)?
     if given.member(v, "words") is .Some(words) { if words is .Object { keys, values } { for i in 0..keys.len() {
         let x: view std.json.Value = values[i]
         l.words.push(Said { n: std.num.parse_u64(keys[i]) ?? 0, means: given.text_of(x, "means")?, words: given.text_of(x, "said")?, missing: given.maybe_text(x, "missing")? ?? "", filled: strs(x, "filled")?, left: given.maybe_text(x, "left")? ?? "" })

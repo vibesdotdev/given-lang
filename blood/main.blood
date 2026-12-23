@@ -171,12 +171,14 @@ priv fn judged(v: std.json.Value, mut out: std.bytes.Bytes) fails { Odd } {
     write_all(given.english.check(spec, number(need(v, "upto")?)?.to_u64())?, mut out)
 }
 
-priv fn reply(said: [u8]) -> std.bytes.Bytes fails { Odd, std.json.Bad } {
+priv fn reply(said: [u8]) -> std.bytes.Bytes needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Odd, std.json.Bad } {
     let v = std.json.decode_value_bytes(said, 256)?
     if text_of(v, "ask")? == "read" { return told(v)? }
     let out = std.bytes.Bytes.new()
     if text_of(v, "ask")? == "check" && has(v, "files") { judged(v, mut out)?; return out }
     let program = need(v, "program")?
+    if text_of(v, "ask")? == "prove" { prove_all(program, mut out)?; return out }
+    if text_of(v, "ask")? == "attack" { attack(program, number(need(v, "upto")?)?.to_u64(), number(need(v, "most")?)?.to_u64(), mut out)?; return out }
     if text_of(v, "ask")? == "generate" {
         let c = Core.read(program)?
         Machine.new(c)?

@@ -1,0 +1,117 @@
+namespace given.english
+
+// What is proved, for the people who read it: which promises are so for ever, and what stands in the way of the rest. What has been proved is
+// kept in the lock file with everything that it rests on, so it is as good later, and for whoever has no solver, until any of that changes.
+
+const PROVER: i64 = 1 // raise when logic.blood or prove.blood takes something for granted that it did not before, so old proofs are not reused
+
+/// How trying to prove one thing ended, as it is kept. `with`: the other promises that were proved together with it, and which it may lean on.
+/// `against`: every statement that has a part in it.
+pub struct Kept { by: str, proved: bool, why: str = "", with: Vec<str> = [], against: Vec<str> = [], never: Vec<str> = [] }
+pub struct Proven { by: str = "", proved: bool = false, tried: bool = false, why: str = "", kept: bool = false, from: str = "" }
+pub struct Proofs { each: Vec<Proven> = [], never: Vec<str> = [] } // one for each promise, and what nobody can ever do
+
+fn Lock.proof(l: Lock, key: str) -> Option<Kept> { for x in l.proofs { if x.0 == key { return .Some(x.1.clone()) } }; .None }
+
+/// Everything a proof rests on. The other promises are in it, as any of them may be leant on: if one is dropped or changed, the proof goes too.
+/// What `given core` leaves out here, such as how a page looks, has no part in it.
+fn proof_key(c: given.Core, m: given.Machine, r: given.Reach, of: Option<u64>, home: str) -> str fails { given.Odd } {
+    let j = Json.new()
+    j.open('[')
+    j.text("proof")
+    j.number(PROVER)
+    if of is .Some(i) { j.open('{'); j.says("n", at_home(c.promises[i].n, home)); j.from("wrong", c.promises[i].wrong); j.close('}') }
+    j.open('[')
+    for i in 0..c.promises.len() { if given.helps(m, r, i) { j.open('{'); j.says("n", at_home(c.promises[i].n, home)); j.from("wrong", c.promises[i].wrong); j.close('}') } }
+    j.close(']')
+    // What can't change is not always said in a sentence that this looks at.
+    j.open('[')
+    let fixed = given.settled_in(m)
+    for t in 0..fixed.len() { if r.used[t] { for f in 0..fixed[t].len() { if r.looked[t][f] { j.flag(fixed[t][f]) } } } }
+    j.close(']')
+    j.close(']')
+    slice_key(c, r, std.text.from_utf8_lossy(j.out), 0, 0, home)?
+}
+fn part_in(c: given.Core, r: given.Reach) -> Vec<str> {
+    let ns: Vec<str> = []
+    for k in 0..c.rules.len() { if r.rules[k] { ns.push(c.rules[k].n.clone()) } }
+    for k in 0..c.guards.len() { if r.guards[k] { ns.push(c.guards[k].n.clone()) } }
+    for k in 0..c.refuses.len() { if r.refuses[k] { ns.push(c.refuses[k].n.clone()) } }
+    for k in 0..c.everys.len() { if r.everys[k] { ns.push(c.everys[k].n.clone()) } }
+    for k in 0..c.buttons.len() { if r.buttons[k] { ns.push(c.buttons[k].n.clone()) } }
+    let out: Vec<str> = []
+    for n in ns { if !out.contains(n) { out.push(n.clone()) } }
+    out.sort_by { (a: str, b: str) -> Ordering => given.by_n(a, b) }
+    out
+}
+
+/// `checked` is what trying things out said. What it broke needs no proof. Without a solver only what was proved before is known.
+pub fn prove_all(spec: Spec, checked: Vec<Checked>, mut lock: Lock, locks: Vec<(str, Lock)>, solver: Option<given.Solver>) -> Proofs needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { given.Odd } {
+    let c = lower(spec)
+    let m = given.Machine.new(c)?
+    let out = Proofs {}
+    let used: Vec<(str, Kept)> = []
+    let a = given.Asker.new()
+    let all = true // is everything that isn't broken proved?
+    for i in 0..m.promises.len() {
+        if !checked[i].v.holds && checked[i].v.gave_up.is_empty() { out.each.push(Proven {}); all = false; continue }
+        let r = given.Reach.promise(m, m.promises[i])
+        let against = part_in(c, r)
+        let ns = against.clone()
+        ns.push(c.promises[i].n.clone())
+        for k in 0..c.promises.len() { if given.helps(m, r, k) { ns.push(c.promises[k].n.clone()) } }
+        let home = home_of(ns)
+        if !home.is_empty() {
+            let there = proof_key(c, m, r, .Some(i), home)?
+            let found: Option<Kept> = .None
+            for l in locks { if l.0 == home { found = l.1.proof(there) } }
+            if found is .Some(x) { if x.proved { out.each.push(Proven { by: x.by.clone(), proved: true, tried: true, kept: true, from: home.clone() }); continue } }
+        }
+        let key = proof_key(c, m, r, .Some(i), "")?
+        let old = lock.proof(key)
+        if old is .Some(x) { if !x.proved { if solver is .Some(s) { if s.name != x.by { old = .None } } } } // another one may know more
+        let kept = old.is_some()
+        if old.is_none() { if solver is .Some(s) {
+            let p = given.prove_promise(m, m.promises[i], s, mut a)
+            old = .Some(Kept { by: s.name.clone(), proved: p.proved, why: p.why.clone(), with: p.with.clone(), against })
+        } }
+        let .Some(x) = old else { out.each.push(Proven {}); all = false; continue }
+        if !x.proved { all = false }
+        out.each.push(Proven { by: x.by.clone(), proved: x.proved, tried: true, why: x.why.clone(), kept })
+        used.push((key, x.clone()))
+    }
+    let r = given.Reach.everything(m)
+    let key = proof_key(c, m, r, .None, "")?
+    let old = lock.proof(key)
+    if old.is_none() { if solver is .Some(s) { old = .Some(Kept { by: s.name.clone(), proved: true, never: given.never_done(m, r, s, mut a), against: part_in(c, r) }) } }
+    if old is .Some(x) { out.never = x.never.clone(); used.push((key, x.clone())) }
+    lock.proofs = []
+    for u in used { if (lock.proofs.find_index { x => x.0 == u.0 }).is_none() { lock.proofs.push(u.clone()) } }
+    out
+}
+
+fn Json.proofs(mut j: Json, l: Lock) {
+    if l.proofs.is_empty() { return }
+    j.key("proofs")
+    j.open('{')
+    for p in l.proofs {
+        j.key(p.0)
+        j.open('{')
+        j.says("by", p.1.by)
+        j.key("proved")
+        j.flag(p.1.proved)
+        if !p.1.why.is_empty() { j.says("why", p.1.why) }
+        j.numbers("with", p.1.with)
+        j.numbers("against", p.1.against)
+        if !p.1.never.is_empty() { j.texts("never", p.1.never) }
+        j.close('}')
+    }
+    j.close('}')
+}
+fn Lock.read_proofs(mut l: Lock, v: std.json.Value) fails { given.Odd } {
+    let .Some(all) = given.member(v, "proofs") else { return }
+    if all is .Object { keys, values } { for i in 0..keys.len() {
+        let x: view std.json.Value = values[i]
+        l.proofs.push((keys[i].clone(), Kept { by: given.text_of(x, "by")?, proved: given.truth(given.need(x, "proved")?)?, why: given.maybe_text(x, "why")? ?? "", with: strs(x, "with")?, against: strs(x, "against")?, never: strs(x, "never")? }))
+    } }
+}
