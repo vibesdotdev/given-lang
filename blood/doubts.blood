@@ -207,6 +207,7 @@ fn Spec.always(s: Spec, g: Guard) -> Option<Limit> {
 fn Doubted.never_lets(l: Doubted, g: Own<Guard>, k: u64) -> Option<Doubt> fails { given.Odd } {
     let key = "never ${g.n}"
     if l.decided.contains(key) { return .None }
+    if g.m.act == .Change && g.m.when == [Pred.None { set: plural(g.m.thing) }] && (l.decided.any { d => d.starts_with("later ") }) { return .None } // that was the answer
     let shut = l.spec.clone()
     for x in 0..shut.guards.len() { if shut.guards[x].n == g.n && !shut.guards[x].m.settled { shut.guards[x].m.when = [.Test { of: .Lit { value: .Flag { value: false } } }] } }
     let c = compare([l.spec.clone(), shut], UPTO, 1)?

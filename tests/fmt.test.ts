@@ -2,7 +2,11 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { bloodPath } from '../src/targets/blood.try'
+import { canonical } from '../src/ir'
+import { FORMS, read } from '../src/read'
+import { sayerOf } from '../src/say'
 import { dir } from './helpers'
+import { program as made, worked } from './random'
 
 const program = `${dir()}-given`
 beforeAll(() => {
@@ -52,19 +56,42 @@ class Desk {
 }
 const one = (...clear: string[]): Reply => ({ readings: [{ clear }] })
 const DELETE = 'When a user is deleted, delete their notes'
-const DELETED = "Whenever a user is removed, remove that user's notes."
+const DELETED = 'Whenever a user is removed from users, remove notes with author equals that user.'
+const DELETED_TOO = "Whenever a user is removed, remove that user's notes." // the same, but not in the clear form
 const BAR = 'It should show a header bar at the top of the screen'
 const ACTIVE = "Inactive users can't add notes"
 const WHO: Reply = { readings: [{ clear: ['Only add a note when I am active.'], by: 'It depends on who is asking' }, { clear: ["Only add a note when its author's active equals true."], by: 'It depends on whose note it is' }] }
 
 describe('what is clear', () => {
-  test('is left exactly as it is, and no model is asked', () => {
-    for (const name of ['library', 'notes', 'blog', 'todo', 'timer', 'weather']) {
-      const d = new Desk(readFileSync(`samples/${name}.given`, 'utf8'))
-      const was = d.source
-      expect([name, d.fmt().code, d.fmt('--check').code, d.source === was, d.asked, d.lock]).toEqual([name, 0, 0, true, 0, {}])
+  test('is written one way, without a model, and still means exactly the same', () => {
+    const files = [...['samples', 'examples'].flatMap((d) => readdirSync(d).filter((f) => f.endsWith('.given')).map((f) => readFileSync(`${d}/${f}`, 'utf8'))), FORMS.slice(0, -3).join('\n'),
+      ...Array.from({ length: 40 }, (_, i) => made(i)), ...Array.from({ length: 40 }, (_, i) => worked(i))]
+    let changed = 0
+    for (const source of files) {
+      let spec
+      try { spec = read(source) } catch { continue } // some samples are there to be refused, and some programs made at random
+      const d = new Desk(source)
+      const core = () => d.run('core', 'app.given').out.replace(/"says": *"(?:[^"\\]|\\.)*"/g, '')
+      const was = core()
+      expect([source, d.fmt().code, d.asked]).toEqual([source, 0, 0])
+      if (d.source !== source) changed++
+      expect(core()).toBe(was)
+      // Each statement by itself means the same to the other program, and is what it says back.
+      const now = read(d.source)
+      expect(now.statements.map((x) => canonical(x.meanings))).toEqual(spec.statements.map((x) => canonical(x.meanings)))
+      for (const x of now.statements) if (x.meanings.length === 1 && x.meanings[0]!.kind !== 'forget' && !x.words.includes('because')) expect(`${x.words}.`).toBe(sayerOf(now).say(x.meanings[0]!))
+      expect([source, d.fmt('--check').code]).toEqual([source, 0])
     }
-  }, 30_000)
+    expect(changed).toBeGreaterThan(30)
+  }, 120_000)
+  test('a change of words is shown, and what was written is kept, with why and with what it replaces', () => {
+    const d = new Desk(`${BASE}${DELETED_TOO.slice(0, -1)}, because nobody can read them.\nInstead of statement 6, whenever a user becomes active, remove that user's notes, because we said so.`)
+    const { code, out } = d.fmt()
+    expect([code, d.asked, d.added]).toEqual([0, 0, `${DELETED.slice(0, -1)}, because nobody can read them.\nInstead of statement 6, whenever a user is added to users with active equals true, remove notes with author equals that user, because we said so.`])
+    expect(out).toContain(`   →  ${DELETED.slice(0, -1)}`)
+    expect(d.lock.words['6'].said).toContain('nobody can read them')
+    expect(d.run('why', 'app.given', '6').out).toContain('As you wrote it')
+  })
   test('comments, headings and spaces survive, and formatting twice changes nothing', () => {
     const d = new Desk(`# Notes\n${BASE}\n# What people want\n- ${DELETE}   # asked for by support\n\n  1) ${BAR}!\nOnly remove a user\n# as they said\nwhen it has no notes.   # twice`, { [DELETE]: one(DELETED), [BAR]: { readings: [], missing: 'where something goes on a page.' } })
     expect(d.fmt('--check').code).toBe(1)
@@ -175,7 +202,7 @@ describe('questions', () => {
     expect([d.fmt('--answer', '6=leave').code, d.added]).toEqual([0, "Not settled: inactive users can't add notes."])
     expect([d.fmt().code, d.asked]).toEqual([0, 1])
     d.source = `${BASE}${ACTIVE}.`
-    expect([d.fmt('--answer', "6=Only add a note when its author is me.").code, d.added]).toEqual([0, 'Only add a note when its author equals me.'.replace('equals', 'is')])
+    expect([d.fmt('--answer', "6=Only add a note when its author is me.").code, d.added]).toEqual([0, 'Only add a note when its author equals me.'])
     expect(d.lock.words['6'].said).toBe(ACTIVE)
   })
   test('a letter is not taken for the answer to another question', () => {
@@ -209,12 +236,30 @@ describe('what the checker asks by itself', () => {
     [['a', 'Only add a note when I am active.\nOnly add a user when its active equals false or I am active or there is no user with active equals true.\nOnly change active of a user when I am active or there is no user with active equals true.'], ['b', 'Only add a note when I am active.']]))
   test('a limit that only holds at the start', () => asks("Titles can't be empty", ['Only add a note when its title is not empty.'], 'is only looked at when a note is added',
     [['a', 'Refuse anything that leaves notes with title equals empty.'], ['b', 'Only add a note when its title is not empty.']]))
+  const LANE = 'Only add a booking when the number of bookings with lane equals its lane and day equals its day is less than'
+  const POOL = 'A booking has a lane number, a day date and a paid flag.\n'
+  const twice = (n: number) => `Refuse anything that leaves bookings where the number of bookings with lane equals their lane and day equals their day is more than ${n}.`
+  test('a limit that moving one gets round', () => {
+    asks('no two on one lane and day', [`${LANE} 1.`], 'changing it later gets round that', [['a', twice(1)], ['b', `${LANE} 1.`]], POOL)
+    asks('nobody else there', ['Only add a booking when there is no booking with lane equals its lane and day equals its day.'], "booking 1's day becomes", [['a', twice(1)]], POOL)
+    asks('four at most', [`${LANE} 4.`], 'changing it later gets round that', [['a', twice(4)]], POOL)
+    // What is refused would not be the same here, so the only way is that it can't be moved.
+    const paid = 'Only add a booking when the number of bookings with lane equals its lane and paid equals true is less than 1.'
+    asks('one paid', [paid], "Its lane can't be changed afterwards", [['a', `${paid}\nOnly change lane of a booking when there are no bookings.`]], POOL)
+  }, 30_000)
+  test('the answer keeps the forbidden thing from happening', () => {
+    const d = new Desk(`${BASE}${POOL}lanes.`, { lanes: one(`${LANE} 1.`) })
+    expect(d.fmt('--answer', '7=a').code).toBe(2) // nothing was asked yet
+    expect(d.fmt('--answer', '7=a').code).toBe(0)
+    d.source += `\n${twice(1).replace('Refuse anything that leaves', 'There are never')}`
+    expect(d.run('check', 'app.given').out).toMatch(/(holds|always) +There are never bookings where/)
+  })
   test('a rule that never lets anything through', () => asks('Notes only when there are notes', ['Only add a note when there are notes.'], 'never lets anything through',
     [['a', 'Only add a note when there is a note or there are no notes.'], ['b', 'Only add a note when there is a note.']]))
   test('something anyone could do while others are limited', () => asks('a button to delete a note', ['Each note in notes has a "Delete" button to remove that note.'], 'is something anyone could do',
     [['a', 'Each note in notes has a "Delete" button to remove that note.\nOnly remove a note when its author equals me.'], ['b', 'Each note in notes has a "Delete" button to remove that note.']], 'Only change a note when its author equals me.\n'))
   test('a limit that goes by a name anyone can put there', () => asks('Active authors only', ["Only add a note when its author's active equals true."], 'goes by its author, and anyone can name someone else',
-    [['a', "Only add a note when its author's active equals true.\nOnly add a note when its author is me."], ['b', "Only add a note when its author's active equals true."]]))
+    [['a', "Only add a note when its author's active equals true.\nOnly add a note when its author equals me."], ['b', "Only add a note when its author's active equals true."]]))
   test('a promise that it breaks', () => asks('keep the notes of deleted users', ['Forget statement 6.'], 'breaks statement 7: There are never notes whose author is not in users',
     [['b', 'Forget statement 6.']], `${DELETED}\nThere are never notes whose author is not in users.\n`))
 })
@@ -257,6 +302,29 @@ test('--add writes it at the end, and shows the difference it makes', () => {
   const e = new Desk('', { 'A list of things to do': one('A todo has a title and a done flag.', 'Show todos as a list with title.') })
   expect([e.fmt('--add', 'A list of things to do').code, e.source]).toEqual([0, 'A todo has a title and a done flag.\nShow todos as a list with title.\n'])
 })
+test('--add does not write what breaks a promise, unless the file broke it already', () => {
+  const visit = 'A visit belongs to a user'
+  const d = new Desk(`${BASE}${DELETED}\n`)
+  const was = d.source
+  const { code, out } = d.fmt('--add', visit)
+  expect([code, d.source, d.lock]).toEqual([1, was, {}])
+  expect(out).toContain('BREAKS Every visit belongs to a user that still exists.\n       1. user 1 is added')
+  const both = `${visit}. Whenever a user is removed from users, remove visits with user equals that user.`
+  expect(out).toContain(`given fmt app.given --add '${both}'`)
+  expect([d.fmt('--add', both).code, d.source]).toEqual([0, `${was}\n${both}\n`])
+  // One that nothing keeps, in clear words or in others.
+  expect([d.fmt('--add', 'There are never more than 2 notes per author.').code, d.source.includes('are never')]).toEqual([1, false])
+  const e = new Desk(`${BASE}${DELETED}\n`, { few: one('There are never more than 2 notes per author.') })
+  const asked = e.fmt('--add', 'few')
+  expect([asked.code, asked.out.includes('only promised'), asked.out]).toEqual([2, false, expect.stringContaining('Refuse anything that leaves more than 2 notes per author.')])
+  // Notes of users who are gone were there before.
+  const f = new Desk(BASE)
+  expect([f.fmt('--add', 'Show users as a list with name.').code, f.added]).toEqual([0, 'Show users as a list with name.'])
+  // It is found again when what holds is known already, and after what only says no.
+  const g = new Desk(`${BASE}${DELETED}\n`)
+  expect(g.run('check', 'app.given').code).toBe(0)
+  expect([g.fmt('--add', 'Refuse anything that leaves more than 20 notes.').code, g.fmt('--add', 'Forget statement 6.').code, g.run('check', 'app.given').code]).toEqual([0, 1, 0])
+}, 30_000)
 test('says how it is used, and what is wrong with a file', () => {
   const d = new Desk('Use users from ./nowhere.\n')
   expect([d.run('fmt').code, d.fmt('--answer', 'x').code, d.fmt('--what').code, d.run('fmt', 'none.given').code]).toEqual([1, 1, 1, 1])
