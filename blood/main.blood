@@ -123,7 +123,7 @@ priv fn told(v: std.json.Value) -> std.bytes.Bytes fails { Odd } {
     let j = given.english.Json.new()
     j.open('{')
     try {
-        let spec = given.english.read(files, text_of(v, "path")?, [])?
+        let spec = given.english.read_files(given.english.Files { all: files, key: text_of(v, "path")?, above: [], clear_only: has(v, "clear") })?
         j.key("statements")
         j.open('[')
         for s in spec.statements {

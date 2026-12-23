@@ -12,7 +12,7 @@ Given the signed-in user as me.
 > Removing a note should also remove the comments on it.
 = Whenever a note is removed, remove that note's comments.
 > Once a user stops being active, delete their notes.
-= Whenever a user becomes not active, remove that user's notes.
+= Whenever a user stops being active, remove that user's notes.
 > Only the author of a note may edit it.
 = Only change a note when its author is me.
 > Notes can only be deleted by their author.
@@ -175,7 +175,7 @@ Given the signed-in member as me.
 > Unfinished tasks are tasks that aren't finished.
 = Get tasks with status is not finished as unfinished tasks.
 > Show the total points of finished tasks.
-= Show the total points of tasks with status equals finished.
+= Get the total points of tasks with status equals finished as total points of finished tasks. Show total points of finished tasks.
 > Allow managers to delete tasks.
 !
 > Estimate tasks automatically.

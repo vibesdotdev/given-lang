@@ -3,7 +3,8 @@ namespace given.english
 // One file and the ones it uses, read as a whole. The files are handed in, so reading never touches a disk.
 
 pub struct File { path: str, text: str }
-pub struct Files { all: Vec<File>, key: str, above: Vec<str> } // the one being read, and the ones that use it
+/// `key`: the one being read. `above`: the ones that use it. `clear_only`: read nothing but the clear form.
+pub struct Files { all: Vec<File>, key: str, above: Vec<str>, clear_only: bool = false }
 
 /// One of each kind of sentence. tests/blood.test.ts checks that this is the list in src/read.ts.
 pub const FORMS: [str; 64] = [
@@ -97,15 +98,18 @@ pub fn uses_in(text: str) -> Vec<str> {
 pub fn base_name(key: str) -> str { let p = key.split("/"); p[p.len() - 1].clone() }
 
 pub fn read(files: Vec<File>, key: str, above: Vec<str>) -> Spec fails { Trouble } {
-    let r = read_so_far(files, key, above)?
+    read_files(Files { all: files.clone(), key: key.clone(), above: above.clone() })?
+}
+pub fn read_files(files: Files) -> Spec fails { Trouble } {
+    let r = read_so_far(files)?
     r.whole_file()?
     r.spec.clone()
 }
 /// Every sentence, before looking at whether they are right together.
-fn read_so_far(files: Vec<File>, key: str, above: Vec<str>) -> Reader fails { Trouble } {
+fn read_so_far(files: Files) -> Reader fails { Trouble } {
     let text = ""
-    for f in files { if f.path == key { text = f.text.clone() } }
-    let r = Reader { spec: Spec {}, files: Files { all: files.clone(), key: key.clone(), above: above.clone() }, s: Sentence { n: 0, line: 0, words: "" } }
+    for f in files.all { if f.path == files.key { text = f.text.clone() } }
+    let r = Reader { spec: Spec {}, files: files.clone(), s: Sentence { n: 0, line: 0, words: "" } }
     for s in sentences(text)? { r.take(s)? }
     r
 }
@@ -118,7 +122,7 @@ fn Reader.uses(mut r: Reader) -> Meaning fails { Trouble } {
     if key == r.files.key || r.files.above.contains(key) { fail r.not("${base_name(key)} uses this file too, directly or not", "Move what they share into a third file that both can use.") }
     let above = r.files.above.clone()
     above.push(r.files.key.clone())
-    let spec = try { read(r.files.all, key, above)? } catch { Trouble { n, line, message, hint, file } => fail Trouble { n, line, message, hint, file: if file.is_empty() { key } else { file } } }
+    let spec = try { read_files(Files { all: r.files.all.clone(), key: key.clone(), above, clear_only: r.files.clear_only })? } catch { Trouble { n, line, message, hint, file } => fail Trouble { n, line, message, hint, file: if file.is_empty() { key } else { file } } }
     let name = std.text.lower(base_name(key))
     let m = Module { name: cut(name, 0, name.len - 6), key, spec }
     r.bring(m)?

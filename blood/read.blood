@@ -6,7 +6,8 @@ namespace given.english
 /// Why a sentence can't be read. `file` is set when the trouble is in a file this one uses.
 pub struct Trouble { n: u64, line: u64, message: str, hint: str, file: str }
 
-pub struct Token { raw: str, t: str, quoted: bool = false }
+/// `the`: it had "the" before it, which only matters where "the author" and "an author" differ.
+pub struct Token { raw: str, t: str, quoted: bool = false, the: bool = false }
 pub struct Sentence { n: u64, line: u64, words: str }
 
 // ---- cutting a file into sentences, and a sentence into words
@@ -95,14 +96,16 @@ priv fn token_end(s: str, i: u64) -> u64 {
 pub fn tokenize(s: str) -> Vec<Token> {
     let out: Vec<Token> = []
     let i: u64 = 0
+    let the = false
     while i < s.len {
         if blank(s.byte(i)) { i += 1; continue }
         let end = token_end(s, i)
         let raw: str = cut(s, i, end)
         i = end
         if raw.len > 1 && raw.starts_with("\"") { out.push(Token { raw: cut(raw, 1, raw.len - 1), t: raw, quoted: true }); continue }
-        if among(raw, "a an the") || (out.is_empty() && among(raw, "A An The")) { continue }
-        out.push(Token { t: std.text.lower(raw).replace("’", "'"), raw })
+        if among(raw, "a an the") || (out.is_empty() && among(raw, "A An The")) { the = raw.ends_with("he"); continue }
+        out.push(Token { t: std.text.lower(raw).replace("’", "'"), raw, the })
+        the = false
     }
     for k in 1..out.len() { if out[k].t == "because" { out.truncate(k); break } } // reasons are for people
     while !out.is_empty() && out[out.len() - 1].t == "," { out.pop() ?? break }
@@ -1302,6 +1305,19 @@ fn Reader.order(mut r: Reader, t: u64) -> Order fails { Trouble } {
     Order { by, down: way == "highest" }
 }
 
+/// What some words mean, if they are in the clear form.
+fn Reader.clear(mut r: Reader, words: str) -> Vec<Meaning> fails { Trouble } {
+    r.s.words = words.clone()
+    r.toks = tokenize(words)
+    r.i = 0
+    r.row = .None
+    r.same = false
+    r.names = []
+    if !r.files.clear_only { for k in 2..r.toks.len() { // "belongs to one user" counts users
+        if r.toks[k].t == "one" && r.toks[k - 1].t == "to" && among(r.toks[k - 2].t, "belongs belong") && k + 1 < r.toks.len() && !among(r.toks[k + 1].t, "and , as also belongs has") { fail r.not("\"one\" is how many here", "") }
+    } }
+    r.read()?
+}
 fn Reader.read(mut r: Reader) -> Vec<Meaning> fails { Trouble } {
     for x in r.toks { if x.t == "\"" { fail r.not("a quote mark is open and never closed", "Put one on each side of the words: \"Remove\".") } }
     let out = r.sentence()?
@@ -1447,14 +1463,18 @@ fn Spec.drop(mut s: Spec, n: str) {
     }
 }
 
-/// Put one more sentence into force.
+/// Put one more sentence into force. One that isn't in the clear form is read if it can mean only one thing.
 fn Reader.take(mut r: Reader, s: Sentence) fails { Trouble } {
     r.s = s.clone()
-    r.toks = tokenize(s.words)
-    r.i = 0
     let page: Vec<str> = []
     for p in r.spec.page { page.push(p.n.clone()) }
-    let meanings = r.read()?
+    let was: Option<Spec> = if r.files.clear_only { .None } else { Option.Some(r.spec.clone()) }
+    let meanings = try { r.clear(s.words)? } catch { Trouble { n: a, line, message, hint, file } => {
+        let why = Trouble { n: a, line, message, hint, file }
+        let .Some(old) = was else { fail why }
+        r.spec = old
+        r.understood(s, why)?
+    } }
     let n = "${s.n}"
     r.spec.statements.push(Statement { n: s.n, line: s.line, words: s.words.clone(), meanings: meanings.clone() })
     let mine: Vec<Own<Meaning>> = []

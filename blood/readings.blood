@@ -1,7 +1,7 @@
 namespace given.english
 
-// Everything a sentence could mean. Building reads a sentence only when there is one such thing, and a formatter can ask
-// which was meant when there are more, because each comes as clear sentences: ones the fixed grammar in read.blood reads.
+// Everything a sentence could mean. A sentence that isn't in the clear form is read only when there is one such thing.
+// When there are more, each comes as clear sentences, so that whoever wrote it can be asked which was meant.
 
 /// One thing a sentence could mean. `says` are the clear sentences that say it, in order: mostly one, but a sentence that shows
 /// "my notes" may first have to say what those are. Reading them gives the same meaning. `by` tells it from the other
@@ -14,12 +14,85 @@ pub struct Readings { clear: bool, all: Vec<Reading>, near: Vec<str>, trouble: O
 
 /// What `words`, a sentence without its full stop, could mean at the end of the file `key`. Fails if the file up to there can't be read.
 pub fn readings(files: Vec<File>, key: str, words: str) -> Readings fails { Trouble } {
-    let r = read_so_far(files, key, [])?
-    let n = r.spec.statements.len()
+    let r = read_so_far(Files { all: files.clone(), key: key.clone(), above: [] })?
     let was = r.spec.clone()
-    let s = Sentence { n: n + 1, line: 0, words: words.clone() }
-    try { r.take(s)? } catch { Trouble { n: a, line, message, hint, file } => return Readings { clear: false, all: [], near: [], trouble: .Some(Trouble { n: a, line, message, hint, file }) } }
-    let says: Vec<str> = []
-    for m in r.spec.statements[n].meanings { says.push(was.say(m)) }
-    Readings { clear: true, all: [Reading { says, by: "" }], near: [], trouble: .None }
+    r.s = Sentence { n: was.statements.len() + 1, line: 0, words: words.clone() }
+    let why = try {
+        let says: Vec<str> = []
+        for m in r.clear(words)? { says.push(r.spec.say(m)) }
+        return Readings { clear: true, all: [Reading { says, by: "" }], near: [], trouble: .None }
+    } catch { Trouble { n, line, message, hint, file } => Trouble { n, line, message, hint, file } }
+    r.spec = was
+    r.every_way(words, why)
+}
+
+/// How many ways through a sentence are tried before giving up on it.
+priv const TRIES: u64 = 20000
+
+/// Every meaning that words which aren't in the clear form could have. `why` is why the clear form doesn't have them.
+fn Reader.every_way(r: Reader, words: str, why: Trouble) -> Readings {
+    let toks = loose_words(words)
+    let instead = ""
+    // "Instead of statement 4, …" is about the rest.
+    if toks.len() > 5 && toks[0].t == "instead" && toks[2].t == "statement" && toks[4].t == "," {
+        instead = "Instead of statement ${toks[3].t}, "
+        let rest: Vec<Token> = []
+        for k in 5..toks.len() { rest.push(toks[k].clone()) }
+        toks = rest
+    }
+    let w = Way { end: toks.len(), toks: toks.clone(), spec: r.spec.clone() }
+    if r.spec.me is .Some(me) { w.me = r.spec.thing(me.0) }
+    let me = w.me
+    let all: Vec<Reading> = []
+    let refused: Option<Trouble> = .None
+    for _ in 0..TRIES {
+        let went = try { w.sentence()?; true } catch { _ => false }
+        if went {
+            let out = w.out.clone()
+            if !instead.is_empty() { out[0] = "$instead${std.text.lower(cut(out[0], 0, 1))}${cut(out[0], 1, out[0].len)}" }
+            try {
+                let says = r.said_clearly(out)?
+                if (all.find_index { x => x.says == says }) is .None { all.push(Reading { says, by: w.by.clone() }) }
+            } catch { Trouble { n, line, message, hint, file } => { if refused is .None { refused = .Some(Trouble { n, line, message, hint, file }) } } }
+        }
+        w.me = me
+        w.toks = toks.clone()
+        if !w.turn() { break }
+    }
+    if all.len() == 1 { all[0].by = "" }
+    if !all.is_empty() { return Readings { clear: false, all, near: [], trouble: .None } }
+    let trouble = Trouble { n: why.n, line: why.line, message: why.message.clone(), hint: why.hint.clone(), file: why.file.clone() }
+    if !w.cannot.is_empty() { trouble.message = w.cannot.clone(); trouble.hint = "" }
+    else if refused is .Some(x) { trouble.message = x.message.clone(); trouble.hint = x.hint.clone() }
+    Readings { clear: false, all: [], near: [], trouble: .Some(trouble) }
+}
+/// These sentences as the clear form says them, once it has read them. It may not learn of anything new from them that nobody said.
+fn Reader.said_clearly(r: Reader, says: Vec<str>) -> Vec<str> fails { Trouble } {
+    let x = r.clone()
+    let out: Vec<str> = []
+    for s in says {
+        let instead = ""
+        for m in x.clear(cut(s, 0, s.len - 1))? {
+            if m is .Forget { n } { instead = "Instead of statement $n, "; continue }
+            let said = x.spec.say(m)
+            out.push(if instead.is_empty() { said } else { "$instead${std.text.lower(cut(said, 0, 1))}${cut(said, 1, said.len)}" })
+            instead = ""
+        }
+    }
+    out
+}
+
+/// What a sentence means that isn't in the clear form, or everything it could mean, so that one can be chosen.
+fn Reader.understood(mut r: Reader, s: Sentence, why: Trouble) -> Vec<Meaning> fails { Trouble } {
+    let found = r.every_way(s.words, why)
+    if found.all.len() == 1 {
+        let out: Vec<Meaning> = []
+        for x in found.all[0].says { out.append_move(r.clear(cut(x, 0, x.len - 1))?) }
+        r.s = s.clone()
+        return out
+    }
+    if found.trouble is .Some(t) { fail t }
+    let hint: Vec<str> = []
+    for x in found.all { hint.push("  ${std.text.join(x.says, " ")}${if x.by.is_empty() { "" } else { "  # ${x.by}." }}") }
+    fail r.not("this could mean ${if found.all.len() == 2 { "two things" } else { "${found.all.len()} things" }}", "Say which:\n${std.text.join(hint, "\n")}")
 }

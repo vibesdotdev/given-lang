@@ -31,11 +31,11 @@ Given the signed-in user as me.
 > Nobody but an admin can delete a user.
 = Only remove a user when I am admin.
 > Users who aren't admins can't remove other users.
-!
+= Only remove a user when I am admin or it is me.
 > You must be signed in to add a comment.
 = Only add a comment when I am signed in.
 > Users may not delete their own notes once they are done.
-!
+= Only remove a note when its author is not me or its done equals false.
 > Notes that are done can't be edited.
 = Only change a note when its done equals false.
 > You can't delete a note that has comments.
@@ -205,7 +205,7 @@ Given the signed-in customer as me.
 > Show paid orders with their total, highest total first.
 = Get orders with status equals paid as paid orders. Show paid orders as a list with total, highest total first.
 > Show the number of open orders.
-= Show the number of orders with status equals open.
+= Get the number of orders with status equals open as number of open orders. Show number of open orders.
 > Add a button to mark an order as shipped.
 = Each order has a "Mark as shipped" button to mark that order as shipped.
 > Two products may not have the same name.
@@ -219,7 +219,7 @@ Given the signed-in customer as me.
 = Only add an order when its customer is me.
 > New orders are always open.
 ? Only add an order when its status equals open.
-? There are never orders with status is not open.
+? Whenever an order is added, mark that order as open.
 
 == rooms
 A person has a name and an age number.
