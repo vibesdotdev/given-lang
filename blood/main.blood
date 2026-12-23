@@ -63,22 +63,20 @@ pub fn Machine.change_of(mut m: Machine, v: std.json.Value) -> Change fails { Od
     let set = m.set_of(text_of(v, "set")?)?
     if does == "add" { return .Add { set, row: m.row_of(set, need(v, "row")?)? } }
     if does == "remove" { return .Remove { set, id } }
-    if does == "set" { let field = m.field_of(set, text_of(v, "field")?)?; return .Set { set, id, field, value: m.lit(need(v, "value")?)? } }
-    if does != "answer" { fail Odd { what: "nothing is changed with \"$does\"" } }
+    if does != "answer" && does != "set" { fail Odd { what: "nothing is changed with \"$does\"" } }
     let with: Vec<(u64, Lit)> = []
-    let last: Vec<(u64, Lit)> = [] // the answer itself, because nothing can change after it
     let given = need(v, "with")?
     for f in 0..m.things[set].fields.len() {
         let name = m.things[set].fields[f].clone()
-        if member(given, name) is .Some(x) { let y = m.lit(x)?; if name == "answer" { last.push((f, y)) } else { with.push((f, y)) } }
+        if member(given, name) is .Some(x) { with.push((f, m.lit(x)?)) }
     }
-    with.append_move(move last)
-    .Answer { set, id, with: move with }
+    if does == "set" { .Set { set, id, with: move with } } else { .Answer { set, id, with: move with } }
 }
 
 priv fn attempt(program: std.json.Value, cases: std.json.Value, mut out: std.bytes.Bytes) fails { Odd } {
     let core = Core.read(program)?
     let m = Machine.new(core)?
+    for p in m.promises.clone() { if p.implied { m.refuses.push(p.clone()) } } // a link is always to something
     let order: Vec<u64> = []
     for i in 0..m.rules.len() { order.push(i) }
     out.push_str("{\"results\":[")
@@ -98,7 +96,7 @@ priv fn attempt(program: std.json.Value, cases: std.json.Value, mut out: std.byt
                 before.clone()
             }
             .Loop { .. } => fail Odd { what: "this never finishes" }
-            .Full => fail Odd { what: "a number is too big" }
+            .Full { .. } => fail Odd { what: "a number is too big" }
         }
         out.push_str("\"world\":")
         m.show_world(now, mut out)
@@ -196,6 +194,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.St
     if !words.is_empty() || std.sys.Stdio.is_tty(0) { return command(words)? }
     let said = std.bytes.Bytes.new()
     while std.sys.Stdio.read_in(mut said)? > 0 {}
+    if said.is_empty() { std.sys.Stdio.eprintln(USAGE); return 1 }
     let why = try { std.sys.Stdio.write_out(reply(said)?)?; return 0 } catch {
         Odd { what } => what
         std.json.Bad { .. } => "that is not JSON"

@@ -102,6 +102,7 @@ pub fn read(files: Vec<File>, key: str, above: Vec<str>) -> Spec fails { Trouble
     let r = Reader { spec: Spec {}, files: Files { all: files.clone(), key: key.clone(), above: above.clone() }, s: Sentence { n: 0, line: 0, words: "" } }
     for s in sentences(text)? { r.take(s)? }
     r.whole_file()?
+    r.spec.guards.append_move(r.spec.settled())
     r.spec.clone()
 }
 
@@ -217,7 +218,7 @@ fn Reader.bring(mut r: Reader, m: Module) fails { Trouble } {
     r.spec.outsides = before_mine(fresh(m, have, m.spec.outsides), r.spec.outsides)
     r.spec.rules = before_mine(fresh(m, have, m.spec.rules), r.spec.rules)
     r.spec.everys = before_mine(fresh(m, have, m.spec.everys), r.spec.everys)
-    r.spec.guards = before_mine(fresh(m, have, m.spec.guards), r.spec.guards)
+    r.spec.guards = before_mine(fresh(m, have, m.spec.said_guards()), r.spec.guards)
     r.spec.refuses = before_mine(fresh(m, have, m.spec.refuses), r.spec.refuses)
     r.spec.promises = before_mine(fresh(m, have, m.spec.promises), r.spec.promises)
     for x in m.spec.modules { if !have.contains(x.name) { r.spec.modules.push(x.clone()) } }

@@ -113,7 +113,7 @@ export function why(spec: Spec, n: number, known: ReturnType<typeof remembered>,
   }))
   if (says.length) {
     const own = known.filter(({ p }) => p.n === last.n && !p.implied)
-    part('As a promise:', own.map(({ old }) => (!old ? 'It has not been checked as things are now.' : old.result.status === 'broken' ? 'It breaks.' : old.result.needs.length ? `It holds, and rests on ${numbers(old.result.needs)}.` : 'It holds, and rests on nothing else.')))
+    part('As a promise:', own.map(({ old }) => (!old ? 'It has not been checked as things are now.' : old.result.status === 'broken' ? 'It breaks.' : old.result.status === 'gave up' ? 'The check gave up on it, so it may break.' : old.result.needs.length ? `It holds, and rests on ${numbers(old.result.needs)}.` : 'It holds, and rests on nothing else.')))
     part('These promises rest on it:', known.filter(({ old }) => old?.result.status === 'holds' && old.result.needs.includes(last.n)).map(({ title }) => `${title}.`))
     const rest = known.filter((k) => !k.old).length
     if (rest) out.push(`${rest === 1 ? '1 promise has' : `${rest} promises have`} not been checked as things are now, so there may be more to say. "given check" finds out.`)

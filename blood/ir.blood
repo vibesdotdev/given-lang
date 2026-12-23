@@ -64,7 +64,7 @@ pub struct Number { name: str, of: Some, sum: Vec<str> } // the total of these m
 pub struct Outside { thing: str, by: str, answers: Vec<str>, gives: Vec<Field>, after: Option<i64> }
 pub struct Rule { added: bool, set: Some, so: Vec<Pred>, does: Vec<Effect> }
 pub struct Every { seconds: i64, does: Vec<Effect> }
-pub struct Guard { act: given.Act, thing: str, field: Option<str>, when: Vec<Pred> }
+pub struct Guard { act: given.Act, thing: str, field: Option<str>, when: Vec<Pred>, settled: bool = false } // settled: nobody said it
 pub struct Button { label: str, set: Option<str>, does: Vec<Effect> }
 pub struct Example { does: Vec<Step>, then: Option<(i64, Some)> } // how many there are, or it is refused
 
@@ -254,6 +254,39 @@ pub fn Outside.guards(o: Outside) -> Vec<Guard> {
         Guard { act: .Change, thing: o.thing.clone(), field: .None, when: [move waiting] },
     ]
 }
+
+/// What something belongs to is settled when it is made, unless a sentence changes it, or says who may. So is
+/// everything about a question that something outside answers, or the answer would be to another question.
+pub fn Spec.settled(s: Spec) -> Vec<Own<Guard>> {
+    let out: Vec<Own<Guard>> = []
+    for t in s.things {
+        let said: Vec<str> = []
+        let asked = s.outside_of(t.name)
+        if asked is .Some(o) { for f in s.outsides[o].m.fields() { said.push(f.name.clone()) } }
+        for f in t.fields {
+            if if asked.is_some() { said.contains(f.name) } else { f.kind != .Ref || s.moves(t.name, f.name) } { continue }
+            let n = "0"
+            for a in t.at { if a.0 == f.name { n = a.1.clone() } }
+            out.push(Own { n, m: Guard { act: .Change, thing: t.name.clone(), field: .Some(f.name.clone()), when: [.Test { of: .Lit { value: .Flag { value: false } } }], settled: true } })
+        }
+    }
+    out
+}
+priv fn Spec.sets(s: Spec, es: Vec<Effect>, thing: str, field: str) -> bool { es.any { e => if e is .Set { which, field: f, .. } { f == field && s.is_of(which.from, thing) } else { false } } }
+priv fn Spec.is_of(s: Spec, set: str, thing: str) -> bool { if s.of(set) is .Some(t) { s.things[t].name == thing } else { false } }
+/// Does a sentence change this, or say who may?
+priv fn Spec.moves(s: Spec, thing: str, field: str) -> bool {
+    for r in s.rules { if s.sets(r.m.does, thing, field) { return true } }
+    for r in s.everys { if s.sets(r.m.does, thing, field) { return true } }
+    for r in s.buttons { if s.sets(r.m.does, thing, field) { return true } }
+    for g in s.guards { if g.m.act == .Change && g.m.thing == thing && g.m.field == Option.Some(field.clone()) { return true } }
+    for p in s.page { if p.m is .Input { set, field: f } { if f == field && s.is_of(set, thing) { return true } } }
+    false
+}
+/// Is this what goes without saying?
+pub fn Spec.is_settled(s: Spec, thing: str, field: str) -> bool { s.guards.any { g => g.m.settled && g.m.thing == thing && g.m.field == Option.Some(field.clone()) } }
+/// The guards that a sentence says, and not what goes without saying.
+pub fn Spec.said_guards(s: Spec) -> Vec<Own<Guard>> { s.guards.filter { g => !g.m.settled } }
 
 // ---- what a meaning mentions
 

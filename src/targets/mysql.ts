@@ -1,7 +1,7 @@
 // MySQL as a target. It can put nothing off until a transaction is kept, and a trigger there may not write to
 // the table that set it off. So a change is made between two calls, given_start and given_finish, and refused outside.
 
-import { blankOf, type Field, type Lit, type Spec, type Thing } from '../ir'
+import { blankOf, saidOf, type Field, type Lit, type Spec, type Thing } from '../ir'
 import { ServerWriter, parts, type Parts } from './server'
 import type { Target, Unit } from './target'
 
@@ -50,6 +50,16 @@ export class MysqlWriter extends ServerWriter {
 
 /** What is said here should mean the same whoever runs it, and however their server is set up. */
 const SAME = `SET NAMES utf8mb4 COLLATE utf8mb4_0900_bin;\nSET SESSION sql_mode = 'STRICT_TRANS_TABLES,NO_ZERO_DATE,NO_ZERO_IN_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION';\n`
+const REFUSE = `
+DELIMITER //
+CREATE PROCEDURE given_refuse(why TEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin)
+BEGIN
+  DECLARE short VARCHAR(128) CHARACTER SET utf8mb4 DEFAULT IF(CHAR_LENGTH(why) > 128, CONCAT(LEFT(why, 125), '...'), why);
+  SET @given_refused = why;
+  SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = short;
+END //
+DELIMITER ;
+`
 const OWN = (me: boolean) => `
 -- Whoever changes anything has this row to themselves until it is done, so changes happen one after another. A change is made like this:
 --   CALL given_start(${me ? '4' : ''}); ...any INSERT, UPDATE, DELETE or CALL...; CALL given_finish();${me ? '\n-- where 4 is who is asking, or NULL for nobody.' : ''}
@@ -60,12 +70,6 @@ INSERT INTO given_turn (one) VALUES (1);
 CREATE TABLE given_changed (kind VARCHAR(64), id INTEGER, seen BOOLEAN NOT NULL DEFAULT FALSE, PRIMARY KEY (kind, id)) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin;
 CREATE TABLE given_due (rule VARCHAR(64), id INTEGER, was JSON NOT NULL, PRIMARY KEY (rule, id)) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin;
 DELIMITER //
-CREATE PROCEDURE given_refuse(why TEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin)
-BEGIN
-  DECLARE short VARCHAR(128) CHARACTER SET utf8mb4 DEFAULT IF(CHAR_LENGTH(why) > 128, CONCAT(LEFT(why, 125), '...'), why);
-  SET @given_refused = why;
-  SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = short;
-END //
 CREATE PROCEDURE given_start(${me ? 'given_who INTEGER' : ''})
 BEGIN
   -- One that was started here and never finished did not happen.
@@ -97,11 +101,11 @@ DELIMITER ;
 `
 
 export function mysqlParts(spec: Spec): Parts & { clock: Unit[] } {
-  const acts = spec.rules.length + spec.guards.length + spec.refuses.length + spec.buttons.length + spec.everys.length + spec.outsides.length > 0 || !!spec.me
+  const acts = spec.rules.length + saidOf(spec.guards).length + spec.refuses.length + spec.buttons.length + spec.everys.length + spec.outsides.length > 0 || !!spec.me
   const w = new MysqlWriter(spec, acts)
   const things = [...spec.things.values()]
   const clock: Unit[] = []
-  const out = parts(spec, w, SAME + (acts ? OWN(!!spec.me) : ''), (rounds, checks) => {
+  const out = parts(spec, w, SAME + (things.length ? REFUSE : '') + (acts ? OWN(!!spec.me) : ''), (rounds, checks) => {
     if (!acts) return ''
     const loop = rounds && `  WHILE EXISTS (SELECT 1 FROM given_changed WHERE NOT seen) DO\n    SET rounds = rounds + 1;\n    IF rounds > 1000 THEN\n      ${w.refuse('These sentences keep setting each other off.')}\n    END IF;\n${rounds}  END WHILE;\n`
     const refs = things.flatMap((t) => t.fields.flatMap((f) => {

@@ -119,8 +119,7 @@ Instead of statement 2, get forget statement 2 with active equals false as inste
   })
   test('for texts that are nearly right', () => {
     let count = 0
-    const none = /\bThe with\b/ // a thing called "The", which no sentence can start with
-    for (const lines of scrambled(texts, 7, 5000)) if (!none.test(lines.join('\n')) && comesBack(lines.join('\n'))) count++
+    for (const lines of scrambled(texts, 7, 5000)) if (comesBack(lines.join('\n'))) count++
     expect(count).toBeGreaterThan(500)
   }, 60_000)
 })
