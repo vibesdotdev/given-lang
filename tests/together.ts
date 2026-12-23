@@ -25,8 +25,8 @@ const LEVELS = ['READ COMMITTED', 'READ COMMITTED', 'REPEATABLE READ', 'SERIALIZ
 /** Numbers that look random and are the same every time. */
 export const dice = (seed: number) => { let x = seed * 2654435761 + 1; return (n: number) => { x = (Math.imul(x ^ (x >>> 15), 2246822519) + 0x9e3779b9) >>> 0; return (x >>> 8) % n } }
 
-/** `few`: how many of each thing they fight over. */
-export type Fight = { clients: number; each: number; few: number; seed: number; levels?: string[]; slow?: boolean; change?: (schema: string) => string }
+/** `few`: how many of each thing they fight over. `more`: up to so many changes in one transaction, some of several rows in one statement. */
+export type Fight = { clients: number; each: number; few: number; seed: number; levels?: string[]; slow?: boolean; more?: number; change?: (schema: string) => string }
 export type Fought = { kept: number; refused: number; again: number; stuck: number; odd: string[]; wrong?: string }
 
 export async function fight(kind: Kind, spec: Spec, how: Fight): Promise<Fought> {
@@ -48,40 +48,39 @@ export async function fight(kind: Kind, spec: Spec, how: Fight): Promise<Fought>
     const f = t.fields[roll(t.fields.length)]!
     return { do: 'change', set: t.plural, id, with: { [f.name]: some(f, roll) } }
   }
-  const sql = (a: Action): string => {
+  const sql = (a: Action, many: number[] = []): string => {
     const t = things.find((x) => x.plural === (a as { set: string }).set)!
     if (a.do === 'add') return `INSERT INTO ${table(t)} (${Object.keys(a.row).map((f) => w.q(f)).join(', ')}) VALUES (${Object.values(a.row).map(lit).join(', ')})`
-    if (a.do === 'remove') return `DELETE FROM ${table(t)} WHERE id = ${a.id}`
-    if (a.do === 'change') return `UPDATE ${table(t)} SET ${Object.entries(a.with).map(([f, v]) => `${w.q(f)} = ${lit(v)}`).join(', ')} WHERE id = ${a.id}`
+    if (a.do === 'remove') return `DELETE FROM ${table(t)} WHERE id ${many.length ? `IN (${[a.id, ...many].join(', ')})` : `= ${a.id}`}`
+    if (a.do === 'change') return `UPDATE ${table(t)} SET ${Object.entries(a.with).map(([f, v]) => `${w.q(f)} = ${lit(v)}`).join(', ')} WHERE id ${many.length ? `IN (${[a.id, ...many].join(', ')})` : `= ${a.id}`}`
     throw new Error(a.do)
   }
   return within(kind, spec, async (db, ask) => {
     const pg = kind === 'postgres'
     // What the sentences add by themselves gets numbers out of the way of the ones fought over.
     for (const t of things) ask(pg ? `ALTER TABLE ${table(t)} ALTER id RESTART WITH 1000;` : `ALTER TABLE ${table(t)} AUTO_INCREMENT = 1000;`)
-    ask(pg ? 'CREATE TABLE done (n integer PRIMARY KEY, what jsonb, me integer, hit integer);' : 'CREATE TABLE done (at BIGINT PRIMARY KEY AUTO_INCREMENT, n INTEGER, what JSON, me INTEGER, hit INTEGER);')
+    ask(pg ? 'CREATE TABLE done (n integer PRIMARY KEY, what jsonb, me integer, hit jsonb);' : 'CREATE TABLE done (at BIGINT PRIMARY KEY AUTO_INCREMENT, n INTEGER, what JSON, me INTEGER, hit INTEGER);')
     const said = await Promise.all(Array.from({ length: how.clients }, async (_, c) => {
       const roll = dice(how.seed * 1000 + c)
       const script = Array.from({ length: how.each }, (_, i) => {
-        const a = action(roll)
+        const all = Array.from({ length: how.more ? 1 + roll(how.more) : 1 }, () => action(roll))
         const me = spec.me ? roll(how.few + 1) : 0
-        const what = w.lit(JSON.stringify(a))
-        const n = c * 100000 + i
+        const n = (k: number) => (c * 1000 + i) * 10 + k
         if (pg) {
           const level = (how.levels ?? LEVELS)[roll((how.levels ?? LEVELS).length)]!
           const look = roll(3) ? '' : `SELECT count(*) FROM ${table(things[0]!)} \\g /dev/null\n`
-          return `BEGIN ISOLATION LEVEL ${level};\n${look}${spec.me ? `SET LOCAL given.me = ${me};\n` : ''}WITH x AS (${sql(a)} RETURNING 1) INSERT INTO done SELECT ${n}, ${what}, ${me}, count(*) FROM x;\n${how.slow && !roll(4) ? 'SELECT pg_sleep(0.002) \\g /dev/null\n' : ''}COMMIT;\n`
+          return `BEGIN ISOLATION LEVEL ${level};\n${look}${spec.me ? `SET LOCAL given.me = ${me};\n` : ''}${all.map((a, k) => `WITH x AS (${sql(a, how.more && a.do !== 'add' && !roll(3) ? [1 + roll(how.few), 1 + roll(how.few)] : [])} RETURNING id) INSERT INTO done SELECT ${n(k)}, ${w.lit(JSON.stringify(a))}, ${me}, coalesce(json_agg(id), '[]') FROM x;\n`).join('')}${how.slow && !roll(4) ? 'SELECT pg_sleep(0.002) \\g /dev/null\n' : ''}COMMIT;\n`
         }
-        return `SET @n = ${n}, @what = ${what}, @me = ${me}, @hit = 0;\nCALL given_start(${spec.me ? me || 'NULL' : ''});\n${sql(a)};\nSET @hit = ROW_COUNT();\nCALL given_finish();\nROLLBACK;\n`
+        return `CALL given_start(${spec.me ? me || 'NULL' : ''});\n${all.map((a, k) => `${k ? 'CALL given_next();\n' : ''}SET @n = ${n(k)}, @what = ${w.lit(JSON.stringify(a))}, @me = ${me}, @hit = 0;\n${sql(a)};\nSET @hit = ROW_COUNT();\n`).join('')}CALL given_finish();\nROLLBACK;\n`
       }).join('')
-      const p = spawn(client(kind, db), { stdin: Buffer.from(script), stdout: 'ignore', stderr: 'pipe' })
+      const p = spawn(client(kind, db), { stdin: Buffer.from(`${pg ? "SET deadlock_timeout = '20ms';\n" : ''}${script}`), stdout: 'ignore', stderr: 'pipe' })
       return new Response(p.stderr).text()
     }))
     const errors = said.join('\n').split('\n').filter((x) => /ERROR/.test(x)).map((x) => x.replace(/.*ERROR[^:]*:\s*/, ''))
     const count = (re: RegExp) => errors.filter((x) => re.test(x)).length
-    const known = /current transaction is aborted|[Dd]eadlock|could not serialize|try it again|^(Only|Never|Refuse|These sentences|There is always|Make this change between)|foreign key|has to be one there is|duplicate key|Duplicate entry/
+    const known = /current transaction is aborted|[Dd]eadlock|could not serialize|try it again|^(Only|Never|Refuse|These sentences|There is always|Make this change between|Only one row is changed at a time)|settled when|tuple to be updated was already modified|tuple to be deleted was already modified|foreign key|has to be one there is|duplicate key|Duplicate entry/
     const out: Fought = { kept: 0, refused: count(/^(Only|Never|Refuse)/), again: count(/could not serialize|try it again/), stuck: count(/deadlock/i), odd: errors.filter((x) => !known.test(x)).slice(0, 5) }
-    const done = JSON.parse(ask(pg ? `SELECT coalesce(json_agg(json_build_object('n', n, 'what', what, 'me', me, 'hit', hit) ORDER BY pg_xact_commit_timestamp(xmin)), '[]') FROM done;` : `SET SESSION group_concat_max_len = 100000000; SELECT CAST(CONCAT('[', coalesce(GROUP_CONCAT(JSON_OBJECT('n', n, 'what', what, 'me', me, 'hit', hit) ORDER BY at SEPARATOR ','), ''), ']') AS CHAR) FROM done;`)) as { n: number; what: Action; me: number; hit: number }[]
+    const done = JSON.parse(ask(pg ? `SELECT coalesce(json_agg(json_build_object('n', n, 'what', what, 'me', me, 'hit', hit) ORDER BY pg_xact_commit_timestamp(xmin), n), '[]') FROM done;` : `SET SESSION group_concat_max_len = 100000000; SELECT CAST(CONCAT('[', coalesce(GROUP_CONCAT(JSON_OBJECT('n', n, 'what', what, 'me', me, 'hit', hit) ORDER BY at SEPARATOR ','), ''), ']') AS CHAR) FROM done;`)) as { n: number; what: Action; me: number; hit: number | number[] }[]
     out.kept = done.length
     // Once more, one at a time.
     const all = [...spec.things.values()]
@@ -89,7 +88,8 @@ export async function fight(kind: Kind, spec: Spec, how: Fight): Promise<Fought>
     const m = new Machine(spec, ids, Object.fromEntries(all.map((t) => [t.plural, new Set(t.fields.map((f) => f.name))])), spec, Infinity, !!spec.me)
     const flat = (world: World) => Object.fromEntries(all.map((t) => [t.plural, (world[t.plural] ?? []).map((r) => JSON.stringify(Object.fromEntries([['id', r.id < 1000 ? r.id : 'new'], ...t.fields.map((f) => [f.name, r[f.name]])]))).sort()]))
     let world = m.empty()
-    for (const x of done) {
+    // Every row that a statement changed is a change of its own, in the order that they were changed.
+    for (const x of done.flatMap((d) => (Array.isArray(d.hit) ? d.hit.map((id) => ({ ...d, hit: 1, what: d.what.do === 'add' ? d.what : ({ ...d.what, id } as Action) })) : [{ ...d, hit: d.hit }]))) {
       if (spec.me) world = { ...world, me: x.me ? [{ id: x.me }] : [] }
       const a = x.what
       if (x.hit < 1) continue // there was nothing to change
@@ -111,5 +111,5 @@ export async function fight(kind: Kind, spec: Spec, how: Fight): Promise<Fought>
     if (left !== '0') return { ...out, wrong: `${left} notes were left behind` }
     return out
     // MySQL doesn't say when things were kept. This does, while everything that was waited for is still held.
-  }, (all, schema = how.change?.(all) ?? all) => (kind === 'mysql' ? schema.replace('  COMMIT;\nEND //\nDELIMITER ;\n', '  INSERT INTO done (n, what, me, hit) VALUES (@n, @what, @me, @hit);\n$&') : schema))
+  }, (all, schema = how.change?.(all) ?? all) => (kind === 'mysql' ? schema.replace(/  UPDATE given_turn [^;]*SET changed = FALSE, within = FALSE/, '  INSERT INTO done (n, what, me, hit) VALUES (@n, @what, @me, @hit);\n$&') : schema))
 }

@@ -54,7 +54,7 @@ fn Sql.routine(w: Sql, name: str, body: str, on: Given) -> str { if w.is_postgre
 fn Sql.call(w: Sql, name: str) -> str { "${if w.is_postgres() { "PERFORM" } else { "CALL" }} ${w.q(name)}();" }
 fn Sql.call_part(w: Sql, name: str) -> str { if w.is_postgres() { "PERFORM ${w.q(name)}(given_since, given_kinds);" } else { "CALL ${w.q(name)}(given_since);" } }
 /// Whose change it is, so that several can be noted down side by side.
-fn Sql.whose(w: Sql) -> str { if w.is_postgres() { "pg_current_xact_id()" } else { "CONNECTION_ID()" } }
+fn Sql.whose(w: Sql) -> str { if w.is_postgres() { "nullif(current_setting('given.changed', TRUE), '')::bigint" } else { "CONNECTION_ID()" } }
 /// A field as it was noted down in `rec`.
 fn Sql.past(w: Sql, rec: str, f: Field) -> str {
     if !w.is_postgres() { return w.mysql_past(rec, f) }
@@ -339,8 +339,8 @@ fn Sql.server_rule(mut w: Sql, r: Ruled, m: Rule, x: Minded, mut kept: Vec<Watch
     let keeps = if x.alone { "" } else { "-- Who is in it, as of the last time this was looked at.\nCREATE TABLE $list (id INTEGER PRIMARY KEY$was);\n" }
     "$keeps${w.routine("${name}_notes", w.when_touched(x, notes), Given { settles: true })}${w.routine("${name}_happens", w.each(name, t, body), Given { about: .Some(t.clone()) })}"
 }
-/// Something to be run by name. `needs`: what has to be so before it can.
-fn Sql.server_change(mut w: Sql, name: str, m: Meaning, set: Option<str>, note: str, needs: str) -> File {
+/// Something to be run by name. `needs`: what has to be so before it can, and what says that everything it does is one change. `ends`: after it.
+fn Sql.server_change(mut w: Sql, name: str, m: Meaning, set: Option<str>, note: str, needs: str, ends: str) -> File {
     let does = ""
     for e in m.effects() { does.push("  ${w.by_index(e, w.its_own())}\n") }
     let on = Given {}
@@ -350,7 +350,7 @@ fn Sql.server_change(mut w: Sql, name: str, m: Meaning, set: Option<str>, note: 
         body = w.with_one(x, t, does)
         on = Given { with: [id_field()], about: .Some(t) }
     }
-    sql_file("changes/$name", "${w.spec.remark(m)}-- $note\n${w.routine(name, "$needs$body", on)}")
+    sql_file("changes/$name", "${w.spec.remark(m)}-- $note\n${w.routine(name, "$needs$body$ends", on)}")
 }
 
 /// `own`: what comes before everything. `first`: what is waited for as things change, and `locks`: how to wait for the rest.
@@ -400,24 +400,26 @@ fn Sql.parts(mut w: Sql, reach: Reach, own: str, first: str, locks: str, lost: V
     let indexes = ""
     for x in reach.sought() { let t: Thing = s.things[x.0].clone(); if x.1 != "id" { let f = field_in(t, x.1); if f.kind != .Ref { indexes.push(w.index(t, f)) } } }
     if !indexes.is_empty() { out.rules.push(sql_file("rules/_indexes", indexes)) }
-    let last = if w.is_postgres() { w.postgres_settles(reach, acts, checks, locks) } else { w.mysql_settles(reach, acts, checks, locks, lost) }
+    let last = if w.is_postgres() { w.postgres_settles(reach, first, acts, checks, locks) } else { w.mysql_settles(reach, acts, checks, locks, lost) }
     if !last.is_empty() {
         if !learns.is_empty() { last.push("\n-- Run this after putting rows in some other way: nothing reacts to what is there already.\n${w.routine("given_learn", learns, Given {})}${if w.is_postgres() { "SELECT ${w.q("given_learn")}();" } else { w.call("given_learn") }}\n") }
         out.rules.push(sql_file("rules/zz_settle", last))
     }
 
-    let needs = if w.is_postgres() { "" } else { "  CALL given_needs_start();\n" }
+    let needs = if w.is_postgres() { "" } else { NEEDS_MYSQL.clone() }
+    let begins = if w.is_postgres() { w.postgres_begins() } else { "$needs${w.mysql_within(true)}" }
+    let ends = if !w.is_postgres() { w.mysql_within(false) } else if s.takes_turns() { "  PERFORM given_settle();\n" } else { "" }
     for i in 0..s.buttons.len() {
         let b: Button = s.buttons[i].m.clone()
         let name = s.button_routine(i)
         let run = "$name(${if b.set.is_some() { "id" } else { "" }})"
         let note = if w.is_postgres() { "SELECT $run;" } else { "CALL given_start(${if s.me.is_some() { "who" } else { "" }}); CALL $run; CALL given_finish();" }
-        out.changes.push(w.server_change(name, .Button { m: b.clone() }, b.set, note, needs))
+        out.changes.push(w.server_change(name, .Button { m: b.clone() }, b.set, note, begins, ends))
     }
     for r in s.on_time() {
         let name = every_routine(r)
         let note = if w.is_postgres() { "Postgres has no clock of its own, so something else, such as pg_cron, has to run this on time: SELECT $name();" } else { "clock/$name.sql has this run on time." }
-        out.changes.push(w.server_change(name, r.m, .None, note, needs))
+        out.changes.push(w.server_change(name, r.m, .None, note, begins, ends))
     }
     for o in s.outsides {
         let t = s.named(o.m.thing)

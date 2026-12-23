@@ -1,6 +1,6 @@
 namespace given.english
 
-// Postgres as a target. The rules are applied as a transaction is kept, by a trigger that is put off until then.
+// Postgres as a target. Triggers apply the rules to every row that is changed, before the next one is, or as the statement ends.
 // src/targets/postgres.ts writes the same.
 
 fn Sql.postgres_table(w: Sql, t: Thing) -> str {
@@ -35,46 +35,41 @@ fn Sql.postgres_trigger(w: Sql, name: str, on: str, t: Thing, body: str) -> str 
 }
 
 const AGAIN_POSTGRES: str = "RAISE EXCEPTION USING ERRCODE = 'serialization_failure', MESSAGE = 'Something else was changed since this transaction began, so try it again.';"
-fn postgres_changes() -> str {
-    let begins = "  PERFORM set_config('given.changing', 'yes', TRUE);
-  INSERT INTO given_changed (kind, id) VALUES ('', 0);
-  RETURN NULL;
-"
-    let changes = "  -- One that this transaction made itself was not there before.
-  IF position(' ' || TG_TABLE_NAME || ':' || OLD.id || ' ' IN current_setting('given.made', TRUE)) > 0 THEN
-    IF TG_OP = 'UPDATE' THEN
-      INSERT INTO given_changed (kind, id, now) VALUES (TG_TABLE_NAME, NEW.id, to_jsonb(NEW));
-    END IF;
-    RETURN NULL;
+const HAS_CHANGED: str = "coalesce(current_setting('given.changed', TRUE), '') <> ''"
+const ALONE_POSTGRES: str = "coalesce(current_setting('given.within', TRUE), '') = ''"
+fn Sql.postgres_changes(w: Sql) -> str {
+    let which = "  IF NOT $HAS_CHANGED THEN
+    PERFORM set_config('given.changed', nextval('given_changes')::text, TRUE);
   END IF;
-  IF OLD.id <> NEW.id THEN
-    INSERT INTO given_changed (kind, id, was, now) VALUES (TG_TABLE_NAME, OLD.id, to_jsonb(OLD), NULL), (TG_TABLE_NAME, NEW.id, NULL, to_jsonb(NEW));
-  ELSIF coalesce(NEW.id, OLD.id) IS NOT NULL THEN
-    INSERT INTO given_changed (kind, id, was, now) VALUES (TG_TABLE_NAME, coalesce(NEW.id, OLD.id), to_jsonb(OLD), to_jsonb(NEW));
-  END IF;
-  RETURN NULL;
+  RETURN ${w.whose()};
 "
-    "-- What each transaction has changed, as it was and as it is, and what is to be acted on. A transaction only sees its own, and leaves nothing.
-CREATE UNLOGGED TABLE given_changed (whose xid8 NOT NULL DEFAULT pg_current_xact_id(), n bigint GENERATED ALWAYS AS IDENTITY, kind text NOT NULL, id integer NOT NULL, was jsonb, now jsonb, PRIMARY KEY (whose, n));
-CREATE UNLOGGED TABLE given_due (whose xid8, rule text, id integer, was jsonb NOT NULL, PRIMARY KEY (whose, rule, id));
--- Before anything else that waits for the transaction to be kept, so that what things point at is looked at after the sentences.
-CREATE FUNCTION given_begins()${plpgsql("trigger", "", begins)}CREATE FUNCTION given_changes()${plpgsql("trigger", "", changes)}"
+    let changes = "  IF TG_OP = 'INSERT' AND $ALONE_POSTGRES THEN
+    EXECUTE format('SELECT ctid FROM %I WHERE id = $$1', TG_TABLE_NAME) INTO there USING NEW.id; -- with ON CONFLICT it may stay
+  END IF;
+  INSERT INTO given_changed (whose, kind, id, was, now, there) VALUES (given_change(), TG_TABLE_NAME, coalesce(NEW.id, OLD.id), to_jsonb(OLD), to_jsonb(NEW), there);
+  RETURN coalesce(NEW, OLD);
+"
+    "-- Every row that is changed is a change of its own: before the next one, and as a statement ends, what it sets off happens and it is seen
+-- whether anything refuses it. Only a button and the like, and what a sentence sets off, do several things as one. given.within says that that is going on, and
+-- given.changed which change is still to be acted on, if any. Leave both alone.
+-- What a change has changed, as it was and as it is, and what is to be acted on. A transaction only sees its own, and leaves nothing.
+CREATE SEQUENCE given_changes;
+CREATE FUNCTION given_change()${plpgsql("bigint", "", which)}CREATE UNLOGGED TABLE given_changed (whose bigint NOT NULL, n bigint GENERATED ALWAYS AS IDENTITY, kind text NOT NULL, id integer NOT NULL, was jsonb, now jsonb, there tid, PRIMARY KEY (whose, n));
+CREATE UNLOGGED TABLE given_due (whose bigint, rule text, id integer, was jsonb NOT NULL, PRIMARY KEY (whose, rule, id));
+-- Just before a row is changed, when nothing can stop it any more. After it would be too late, as by then the next row has been judged.
+CREATE FUNCTION given_changes()${plpgsql("trigger", "DECLARE there tid;\n", changes)}"
 }
-/// No sentence minds that these are added, so it is only remembered that they are new. When there are many it is noted down like the rest.
-fn postgres_made() -> str {
-    let makes = "  IF length(coalesce(current_setting('given.made', TRUE), '')) < 2000 THEN
-    PERFORM set_config('given.made', coalesce(nullif(current_setting('given.made', TRUE), ''), ' ') || TG_TABLE_NAME || ':' || NEW.id || ' ', TRUE);
-  ELSE
-    IF coalesce(current_setting('given.changing', TRUE), '') = '' THEN
-      PERFORM set_config('given.changing', 'yes', TRUE);
-      INSERT INTO given_changed (kind, id) VALUES ('', 0);
-    END IF;
-    INSERT INTO given_changed (kind, id, now) VALUES (TG_TABLE_NAME, NEW.id, to_jsonb(NEW));
-  END IF;
-  RETURN NULL;
-"
-    "CREATE FUNCTION given_makes()${plpgsql("trigger", "", makes)}"
+/// The rest of it, which needs given_settle.
+fn postgres_turns() -> str {
+    let turn = "  PERFORM given_settle();\n  RETURN coalesce(NEW, OLD);\n"
+    let ends = "  PERFORM given_settle();\n  RETURN NULL;\n"
+    let whole = "  RAISE EXCEPTION USING ERRCODE = 'feature_not_supported', MESSAGE = 'No sentence would see this. Use DELETE.';\n"
+    "CREATE FUNCTION given_turn()${plpgsql("trigger", "", turn)}CREATE FUNCTION given_ends()${plpgsql("trigger", "", ends)}CREATE FUNCTION given_whole()${plpgsql("trigger", "", whole)}"
 }
+/// With only "Only" there is nothing to set off, but nothing may point at what isn't there, not even for a moment, or it could be judged by that.
+fn Spec.takes_turns(s: Spec) -> bool { !s.rules.is_empty() || !s.refuses.is_empty() || (!s.said_guards().is_empty() && (s.things.any { t => t.fields.any({ f => f.kind == .Ref }) })) }
+/// Everything a button does is one change.
+fn Sql.postgres_begins(w: Sql) -> str { if w.spec.takes_turns() { "  IF $HAS_CHANGED AND $ALONE_POSTGRES THEN\n    PERFORM given_settle();\n  END IF;\n  PERFORM set_config('given.within', 'yes', TRUE);\n" } else { "" } }
 fn Sql.postgres_waits(w: Sql) -> str {
     let waits = "  FOR x IN SELECT family, slot, bool_or(shut) AS shut FROM unnest(families, slots, shuts) AS y (family, slot, shut) WHERE slot IS NOT NULL GROUP BY family, slot ORDER BY family, slot LOOP
     IF x.shut THEN
@@ -83,17 +78,6 @@ fn Sql.postgres_waits(w: Sql) -> str {
       PERFORM pg_advisory_xact_lock_shared(x.family, x.slot);
     END IF;
   END LOOP;
-"
-    let found = "  IF NOT NEW.last THEN -- after everything else that waits for the transaction to be kept
-    INSERT INTO given_lost (kind, id, last) VALUES (NEW.kind, NEW.id, TRUE);
-    RETURN NULL;
-  END IF;
-  EXECUTE format('SELECT xmin FROM %I WHERE id = $$1', NEW.kind) INTO found_by USING NEW.id;
-  IF found_by IS NOT NULL AND txid_status((pg_current_xact_id()::text::bigint & ~4294967295) + found_by::text::bigint) = 'committed' THEN
-    $AGAIN_POSTGRES
-  END IF;
-  DELETE FROM given_lost WHERE whose = ${w.whose()};
-  RETURN NULL;
 "
     let fresh = "  BEGIN
     INSERT INTO given_tick VALUES (1) RETURNING xmin::text::bigint INTO upto;
@@ -111,8 +95,7 @@ fn Sql.postgres_waits(w: Sql) -> str {
 -- those, and kept until the transaction ends. Two values can come to the same number, which only makes them wait once in a while.
 CREATE FUNCTION given_slot(value text) RETURNS integer LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$given$$ SELECT hashtext(value) & 255 $$given$$;
 CREATE FUNCTION given_wait(families integer[], slots integer[], shuts boolean[])${plpgsql("void", "DECLARE x record;\n", waits)}-- What was pointed at but wasn't there when that mattered. If someone else turns out to have added it since, it has to be tried again.
-CREATE UNLOGGED TABLE given_lost (whose xid8 NOT NULL DEFAULT pg_current_xact_id(), kind text, id integer, last boolean NOT NULL DEFAULT FALSE);
-CREATE FUNCTION given_found()${plpgsql("trigger", "DECLARE found_by xid;\n", found)}CREATE CONSTRAINT TRIGGER given_found AFTER INSERT ON given_lost DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION given_found();
+CREATE UNLOGGED TABLE given_lost (whose bigint NOT NULL, kind text, id integer);
 -- REPEATABLE READ and SERIALIZABLE go on seeing everything as it was when they began. If anything was kept since then, what is
 -- looked at here could be out of date, so it has to be tried again, as Postgres itself says there.
 CREATE TABLE given_tick (one integer);
@@ -129,6 +112,8 @@ fn Sql.known_values(w: Sql, v: Known, rows: Vec<str>) -> Vec<str> {
 }
 fn Sql.postgres_slot(w: Sql, value: str, f: Field) -> str { "given_slot(${if f.kind == .Number { "trim_scale($value)" } else { "($value)" }}::text)" }
 fn Sql.fires(w: Sql, name: str, when: str, body: str) -> str { "CREATE FUNCTION ${w.q(name)}()${plpgsql("trigger", "", body)}CREATE TRIGGER ${w.q(name)} $when EXECUTE FUNCTION ${w.q(name)}();\n" }
+/// Whoever is asking was replaced by someone else just now.
+fn swapped(when: str) -> str { "  IF NOT FOUND AND given_me() IS NOT NULL$when THEN\n    $AGAIN_POSTGRES\n  END IF;\n" }
 fn grip_name(g: Grip) -> str { match g { .Keep => "KEY SHARE", .Change => "NO KEY UPDATE", .Remove => "UPDATE" } }
 fn postgres_fresh(more: str) -> str { "  IF current_setting('transaction_isolation') NOT LIKE 'read%'$more THEN\n    PERFORM given_fresh();\n  END IF;\n" }
 fn shared(shut: bool) -> str { if shut { "" } else { "_shared" } }
@@ -183,7 +168,7 @@ fn Sql.postgres_early(mut w: Sql, reach: Reach) -> str {
         let holds: Vec<Holding> = []
         for h in x.holds {
             if !(h.hold.val is .Asker) || h.hold.table == t { holds.push(h.clone()); continue }
-            early.push(w.fires("given_0_me_${small}_$name", "BEFORE $word${w.of_fields(act, h.when)} ON $table FOR EACH STATEMENT", "  PERFORM 1 FROM ${w.q(w.table(w.spec.things[h.hold.table]))} WHERE id = given_me() FOR ${grip_name(h.hold.how)};\n  RETURN NULL;\n"))
+            early.push(w.fires("given_0_me_${small}_$name", "BEFORE $word${w.of_fields(act, h.when)} ON $table FOR EACH STATEMENT", "  PERFORM 1 FROM ${w.q(w.table(w.spec.things[h.hold.table]))} WHERE id = given_me() FOR ${grip_name(h.hold.how)};\n${swapped("")}  RETURN NULL;\n"))
         }
         let keys = w.keys_of(x, false)
         if keys.is_empty() && holds.is_empty() { continue }
@@ -197,8 +182,9 @@ fn Sql.postgres_early(mut w: Sql, reach: Reach) -> str {
             let vs = once(w.known_values(h.hold.val, if own { [now.clone()] } else { rows.clone() }))
             let to = w.table(w.spec.things[h.hold.table])
             let run = "    PERFORM 1 FROM ${w.q(to)} WHERE ${w.q(h.hold.col)} ${if vs.len() > 1 { "IN (${std.text.join(vs, ", ")}) ORDER BY id" } else { "= ${vs[0]}${if h.hold.col == "id" { "" } else { " ORDER BY id" }}" }} FOR ${grip_name(h.hold.how)};\n"
-            if h.hold.looks && own { if is_its(h.hold.val) is .Some(f) {
-                run.push("    IF NOT FOUND${if rows.len() > 1 { " AND ${w.changes_it(f)}" } else { "" }} THEN\n      INSERT INTO given_lost (kind, id) VALUES (${w.text(to)}, NEW.${w.q(f)});\n    END IF;\n")
+            if w.spec.can_miss(t, h.hold) { if is_its(h.hold.val) is .Some(f) {
+                if vs.len() > 1 { run.push("    PERFORM 1 FROM ${w.q(to)} WHERE ${w.q(h.hold.col)} = ${vs[vs.len() - 1]} FOR ${grip_name(h.hold.how)};\n") }
+                run.push("    IF NOT FOUND${if rows.len() > 1 { " AND ${w.changes_it(f)}" } else { "" }} THEN\n      INSERT INTO given_lost (whose, kind, id) VALUES (given_change(), ${w.text(to)}, $now.${w.q(f)});\n    END IF;\n")
             } }
             body.push(if several { "  IF ${said_of(h.when.fields, w)} THEN\n$run  END IF;\n" } else { std.text.join(run.split("\n").map { l => if l.starts_with("  ") { cut(l, 2, l.len) } else { l.clone() } }, "\n") })
         }
@@ -231,6 +217,7 @@ fn Sql.was_when(w: Sql, x: When, t: Thing) -> str {
     if !x.fields.is_empty() { all.push("(e.was IS NOT NULL AND e.now IS NOT NULL AND (${std.text.join(x.fields.map { f => w.moved("e", f) }, " OR ")}))") }
     "(${std.text.join(all, " OR ")})"
 }
+struct HeldRows { hold: Hold, olds: Vec<str> = [], miss: Vec<str> = [] }
 /// What a change is only judged by once it is all there is waited for then, when everything that it needs can be put in order.
 fn Sql.postgres_late(mut w: Sql, reach: Reach) -> str {
     let late = ""
@@ -244,6 +231,8 @@ fn Sql.postgres_late(mut w: Sql, reach: Reach) -> str {
         if x.looks { looking = true }
         let noted = w.noted(t, true)
         let body = ""
+        // Rows of one table are held in one go, or two changes could each have the one that the other is after.
+        let held: Vec<HeldRows> = []
         for h in x.holds {
             let to = w.table(w.spec.things[h.hold.table])
             let own = ""
@@ -251,8 +240,18 @@ fn Sql.postgres_late(mut w: Sql, reach: Reach) -> str {
             let cond = and_so(w.was_when(h.when, thing))
             let from = "given_changed AS e, LATERAL ${if is_its(h.hold.val) is .Some(f) { "(VALUES (${w.field(was_at(t, "e.was"), f)}), (${w.field(was_at(t, "e.now"), f)}))" } else { "(VALUES (${w.known_values(h.hold.val, [])[0]}))" }} AS v (value)"
             let old = if own.is_empty() { "SELECT v.value ${w.noted_as(t, true, "e", from)}$cond" } else { "SELECT $own $noted$cond" }
-            body.push("    PERFORM 1 FROM ${w.q(to)} WHERE ${w.one_of(w.q(h.hold.col), [old.clone()])} ORDER BY id FOR ${grip_name(h.hold.how)};\n")
-            if h.hold.looks && !own.is_empty() { body.push("    INSERT INTO given_lost (kind, id) SELECT ${w.text(to)}, $own $noted$cond AND $own IS NOT NULL AND NOT EXISTS (SELECT 1 FROM ${w.q(to)} AS x WHERE x.id = $own);\n") }
+            let i = (held.find_index { y => y.hold.table == h.hold.table && y.hold.col == h.hold.col && y.hold.how == h.hold.how && (y.hold.val is .Asker) == (h.hold.val is .Asker) }) ?? { held.push(HeldRows { hold: h.hold.clone() }); held.len() - 1 }
+            let y: HeldRows = held[i].clone()
+            y.olds.push(old)
+            if w.spec.can_miss(t, h.hold) { if is_its(h.hold.val) is .Some(f) { let now = w.field(was_at(t, "e.now"), f); y.miss.push("SELECT $now $noted$cond AND $now IS NOT NULL") } }
+            held[i] = y
+        }
+        // One that was not there, or that someone put another in the place of just now, was not held.
+        for y in held {
+            let to = w.table(w.spec.things[y.hold.table])
+            let get = "FROM ${w.q(to)} WHERE ${w.one_of(w.q(y.hold.col), y.olds)} ORDER BY id FOR ${grip_name(y.hold.how)}"
+            if !y.miss.is_empty() { body.push("    held := ARRAY(SELECT id $get);\n    INSERT INTO given_lost (whose, kind, id) SELECT given_change(), ${w.text(to)}, x.id FROM (${std.text.join(y.miss, " UNION ")}) AS x (id) WHERE x.id <> ALL (held);\n") }
+            else { body.push("    PERFORM 1 $get;\n"); if y.hold.val is .Asker { body.push(further(swapped(" AND ${w.one_of("given_me()", y.olds)}"))) } }
         }
         if !body.is_empty() { late.push("  IF ${w.touched([t])} THEN\n$body  END IF;\n") }
         let rows: Vec<str> = []
@@ -278,31 +277,86 @@ fn Sql.postgres_late(mut w: Sql, reach: Reach) -> str {
     }
     if asks { late.push("  PERFORM given_wait(families, slots, shuts);\n") }
     if asks && looking { late.push(postgres_fresh(" AND cardinality(array_remove(slots, NULL)) > 0")) }
-    if late.is_empty() { "" } else { "CREATE FUNCTION given_locks(given_since bigint, given_kinds text[])${plpgsql("void", "DECLARE families integer[] := '{}'; slots integer[] := '{}'; shuts boolean[] := '{}';\n", late)}" }
+    if late.is_empty() { "" } else { "CREATE FUNCTION given_locks(given_since bigint, given_kinds text[])${plpgsql("void", "DECLARE held integer[]; families integer[] := '{}'; slots integer[] := '{}'; shuts boolean[] := '{}';\n", late)}" }
 }
 
-/// Is it only remembered that one of these is new? Whoever is removed may have been added a moment before, in the same transaction.
-fn Reach.makes(r: Reach, t: u64) -> bool { !r.matters(Touch { thing: t, act: .Add }) && r.changes_to(t).any({ c => r.matters(c) }) }
-fn Sql.postgres_settles(w: Sql, reach: Reach, acts: str, checks: str, locks: str) -> str {
-    if w.spec.rules.is_empty() && w.spec.refuses.is_empty() { return "" }
-    let made = false
-    let triggers = ""
-    for t in 0..w.spec.things.len() {
-        let table = w.q(w.table(w.spec.things[t]))
-        let on = reach.changes_to(t)
-        on.retain { c => reach.matters(c) }
-        if reach.makes(t) { made = true }
-        if on.is_empty() { continue }
-        let words = once(on.map { c => act_word(c.act) })
-        triggers.push("CREATE TRIGGER given_0_begins BEFORE ${std.text.join(words, " OR ")} ON $table FOR EACH STATEMENT WHEN (coalesce(current_setting('given.changing', TRUE), '') = '') EXECUTE FUNCTION given_begins();\n")
-        if words.contains("INSERT") { triggers.push(notes_down("given_changes", "INSERT", table, "")) } else if reach.makes(t) { triggers.push(notes_down("given_makes", "INSERT", table, "")) }
-        if words.contains("DELETE") { triggers.push(notes_down("given_changes", "DELETE", table, "")) }
-        let fields: Vec<str> = ["id"]
-        for c in on { if c.field is .Some(f) { fields.push(f.clone()) } }
-        triggers.push(notes_down("given_changes", "UPDATE", table, " WHEN (${said_of(fields, w)})"))
+fn once_more(on: str, table: str, when: str) -> str { "CREATE TRIGGER given_zz_notes_${std.text.lower(on)} BEFORE $on ON $table FOR EACH ROW$when EXECUTE FUNCTION given_changes();\n" }
+fn mistaken_link(f: Field, t: Thing) -> str { "RAISE EXCEPTION USING ERRCODE = 'foreign_key_violation', MESSAGE = '${"The ${f.name} of ${an(t.name)} has to be one there is.".replace("'", "''")}';\n" }
+fn Sql.postgres_triggers(w: Sql, reach: Reach, i: u64, first: str) -> str {
+    let s = w.spec.clone()
+    let t: Thing = s.things[i].clone()
+    let table = w.q(w.table(t))
+    let mine: Vec<Field> = []
+    for f in t.fields { if f.kind == .Ref { mine.push(f.clone()) } }
+    let pointed = s.things.any { x => x.fields.any({ f => f.kind == .Ref && f.to == t.name }) }
+    // Whoever is pointed at may not go while that is so.
+    let on = reach.changes_to(i)
+    on.retain { c => reach.matters(c) || (c.act == .Remove && pointed) || (mine.any { f => c.field == .Some(f.name.clone()) }) }
+    let noted = once(on.map { c => act_word(c.act) })
+    let judged = noted.clone()
+    for g in s.guards { if g.m.thing == t.name { judged.push(act_word(g.m.act)) } }
+    judged = once(judged)
+    let adds = noted.contains("INSERT")
+    let out = ""
+    if !judged.is_empty() { out.push("CREATE TRIGGER given_00_turn BEFORE ${std.text.join(judged, " OR ")} ON $table FOR EACH ROW WHEN ($HAS_CHANGED AND $ALONE_POSTGRES) EXECUTE FUNCTION given_turn();\n") }
+    if !mine.is_empty() && !adds {
+        let body = ""
+        for f in mine {
+            let at = "NEW.${w.q(f.name)}"
+            body.push("  IF ${if f.to == t.name { "$at <> NEW.id AND " } else { "" }}NOT EXISTS (SELECT 1 FROM ${w.q(w.table(s.named(f.to)))} WHERE id = $at) THEN\n    ${mistaken_link(f, t)}  END IF;\n")
+        }
+        let late = if std.text.contains(first, "INSERT INTO given_lost (whose, kind, id) VALUES") { "  IF EXISTS (SELECT 1 FROM given_lost WHERE whose = ${w.whose()}) THEN\n    $AGAIN_POSTGRES -- it wasn't there when that mattered\n  END IF;\n" } else { "" }
+        out.push(w.fires("given_zz_links_${w.table(t)}", "BEFORE INSERT ON $table FOR EACH ROW WHEN ($ALONE_POSTGRES)", "$body$late  RETURN NEW;\n"))
     }
+    // What no sentence minds being added is noted down only when it may be gone again within the same change.
+    out.push(once_more("INSERT", table, if adds { "" } else { " WHEN (NOT $ALONE_POSTGRES)" }))
+    if noted.contains("DELETE") { out.push(once_more("DELETE", table, "")) }
+    let fields: Vec<str> = []
+    for c in on { if c.field is .Some(f) { fields.push(f.clone()) } }
+    if !fields.is_empty() { out.push(once_more("UPDATE", table, " WHEN (${said_of(fields, w)})")) }
+    if !noted.is_empty() { out.push("CREATE TRIGGER given_zz_ends AFTER ${std.text.join(noted, " OR ")} ON $table FOR EACH STATEMENT WHEN ($HAS_CHANGED AND $ALONE_POSTGRES) EXECUTE FUNCTION given_ends();\n") }
+    "${out}CREATE TRIGGER given_whole BEFORE TRUNCATE ON $table EXECUTE FUNCTION given_whole();\n"
+}
+/// Refused when what has changed `of` one kind leaves something pointing at what isn't there.
+fn Sql.postgres_nowhere(w: Sql, t: Thing, f: Field, of: u64, id: str, gone: str) -> str {
+    "  IF ${w.touched([of])} AND EXISTS (SELECT 1 FROM given_changed AS e JOIN ${w.q(w.table(t))} AS x ON $id = e.id WHERE e.whose = ${w.whose()} AND e.kind = ${w.text(w.table(w.spec.things[of]))}$gone AND NOT EXISTS (SELECT 1 FROM ${w.q(w.table(w.spec.named(f.to)))} AS y WHERE y.id = x.${w.q(f.name)})) THEN\n    ${mistaken_link(f, t)}  END IF;\n"
+}
+fn Sql.postgres_settles(w: Sql, reach: Reach, first: str, acts: str, checks: str, locks: str) -> str {
+    if !w.spec.takes_turns() { return "" }
+    let triggers = ""
+    let linked = ""
+    for i in 0..w.spec.things.len() {
+        triggers.push(w.postgres_triggers(reach, i, first))
+        let t: Thing = w.spec.things[i].clone()
+        for f in t.fields { if f.kind == .Ref {
+            linked.push(w.postgres_nowhere(t, f, i, "x.id", ""))
+            linked.push(w.postgres_nowhere(t, f, w.spec.thing(f.to) ?? 0, "x.${w.q(f.name)}", " AND e.now IS NULL"))
+        } }
+    }
+    // One that turns up after all, and not by this change, was added by someone else after it mattered.
+    let found = ""
+    for t in 0..w.spec.things.len() {
+        let name = w.table(w.spec.things[t])
+        if !std.text.contains(first, "INSERT INTO given_lost (whose, kind, id) VALUES (given_change(), ${w.text(name)}") && !std.text.contains(locks, "INSERT INTO given_lost (whose, kind, id) SELECT given_change(), ${w.text(name)}") { continue }
+        found.push("  IF EXISTS (SELECT 1 FROM given_lost AS l JOIN ${w.q(name)} AS x ON x.id = l.id WHERE l.whose = ${w.whose()} AND l.kind = ${w.text(name)} AND NOT EXISTS (SELECT 1 ${w.noted(t, false)} AND e.was IS NULL AND e.id = l.id)) THEN\n    $AGAIN_POSTGRES\n  END IF;\n")
+    }
+    if !found.is_empty() { found.push("  DELETE FROM given_lost WHERE whose = ${w.whose()};\n") }
     let less = std.text.join(checks.split("\n").map { l => if l.starts_with("  ") { cut(l, 2, l.len) } else { l.clone() } }, "\n")
-    let body = "  SET CONSTRAINTS ALL DEFERRED; -- what things point at is looked at after this, not in the middle of it
+    let body = "  IF $ALONE_POSTGRES THEN
+    -- What ON CONFLICT kept from being added was not changed.
+    FOR x IN SELECT n, kind, id, there FROM given_changed WHERE whose = ${w.whose()} AND was IS NULL LOOP
+      EXECUTE format('SELECT coalesce(bool_or(ctid IS DISTINCT FROM $$2 AND txid_status($$3 + xmin::text::bigint) = ''in progress''), FALSE), count(*) FROM %I WHERE id = $$1', x.kind)
+        INTO mine, many USING x.id, x.there, pg_current_xact_id()::text::bigint & ~4294967295;
+      IF many > 1 THEN -- REPEATABLE READ still sees the one that someone else removed
+        $AGAIN_POSTGRES
+      END IF;
+      IF NOT mine THEN
+        DELETE FROM given_changed WHERE whose = ${w.whose()} AND n = x.n;
+      END IF;
+    END LOOP;
+  END IF;
+  PERFORM set_config('given.within', 'yes', TRUE);
+  SET CONSTRAINTS ALL DEFERRED; -- what things point at is looked at after this, not in the middle of it
   LOOP
     SELECT max(n), array_agg(DISTINCT kind) INTO last, given_kinds FROM given_changed WHERE whose = ${w.whose()} AND n > given_since;
     EXIT WHEN last IS NULL;
@@ -311,20 +365,17 @@ fn Sql.postgres_settles(w: Sql, reach: Reach, acts: str, checks: str, locks: str
       ${w.refuse("These sentences keep setting each other off.")}
     END IF;
     all_kinds := all_kinds || given_kinds;
-${if made { "    PERFORM set_config('given.made', '', TRUE); -- what is there by now can be removed like anything else\n" } else { "" }}${if locks.is_empty() { "" } else { "    ${w.call_part("given_locks")}\n" }}$acts    given_since := last;
+${if locks.is_empty() { "" } else { "    ${w.call_part("given_locks")}\n" }}$acts    given_since := last;
   END LOOP;
   given_since := 0;
   given_kinds := all_kinds;
-$less  DELETE FROM given_changed WHERE whose = ${w.whose()};
-  PERFORM set_config('given.changing', '', TRUE);${if made { "\n  PERFORM set_config('given.made', '', TRUE);" } else { "" }}
-  RETURN NULL;
+$less$linked$found  DELETE FROM given_changed WHERE whose = ${w.whose()};
+  PERFORM set_config('given.changed', '', TRUE);
+  PERFORM set_config('given.within', '', TRUE);
 "
-    "$locks-- As a transaction is about to be kept: act on what it changed, and on what that changed, and then see that nothing refuses it.
--- To have that happen sooner, and see what comes of it: SET CONSTRAINTS given_settle IMMEDIATE;
-CREATE FUNCTION given_settle()${plpgsql("trigger", "DECLARE rounds integer := 0; given_since bigint := 0; last bigint; given_kinds text[]; all_kinds text[] := '{}';\n", body)}CREATE CONSTRAINT TRIGGER given_settle AFTER INSERT ON given_changed DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.kind = '') EXECUTE FUNCTION given_settle();
-$triggers"
+    "$locks-- Act on what was changed, and on what that changed, and then see that nothing refuses it.
+CREATE FUNCTION given_settle()${plpgsql("void", "DECLARE rounds integer := 0; given_since bigint := 0; last bigint; given_kinds text[]; all_kinds text[] := '{}'; x record; mine boolean; many integer;\n", body)}${postgres_turns()}$triggers"
 }
-fn notes_down(name: str, on: str, table: str, when: str) -> str { "CREATE TRIGGER ${name}_${std.text.lower(on)} AFTER $on ON $table FOR EACH ROW$when EXECUTE FUNCTION $name();\n" }
 
 fn Spec.postgres_parts(s: Spec) -> Parts {
     let w = Sql { spec: s.clone(), db: .Postgres }
@@ -332,10 +383,7 @@ fn Spec.postgres_parts(s: Spec) -> Parts {
     let early = w.postgres_early(reach)
     let late = w.postgres_late(reach)
     let own = ""
-    if !(s.rules.is_empty() && s.refuses.is_empty()) {
-        own.push(postgres_changes())
-        for t in 0..s.things.len() { if reach.makes(t) { own.push(postgres_made()); break } }
-    }
+    if s.takes_turns() { own.push(w.postgres_changes()) }
     if !(early.is_empty() && late.is_empty()) { own.push(w.postgres_waits()) }
     let out = w.parts(reach, own, early, late, [])
     let me = if s.me.is_some() { "

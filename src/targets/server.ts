@@ -148,7 +148,7 @@ export type Parts = { tables: Unit[]; sets: Unit[]; rules: Unit[]; changes: Unit
 /** What is done as a change is settled: see to what is new, see to what that sets off, and see that nothing refuses it. */
 export type Settle = { notes: string; happens: string; checks: string }
 
-export function parts(spec: Spec, w: ServerWriter, reach: Reach, own: string, first: string, settle: (s: Settle) => string, how: { note: string; needs: string; now: (name: string) => string; clock: (name: string, seconds: number) => string }): Parts {
+export function parts(spec: Spec, w: ServerWriter, reach: Reach, own: string, first: string, settle: (s: Settle) => string, how: { note: string; needs: string; begins: string; ends: string; now: (name: string) => string; clock: (name: string, seconds: number) => string }): Parts {
   const out: Parts = { tables: [], sets: [], rules: [], changes: [] }
   const doc = (m: Meaning) => `-- ${sayerOf(spec).say(m)}\n`
   const things = [...spec.things.values()]
@@ -272,7 +272,7 @@ export function parts(spec: Spec, w: ServerWriter, reach: Reach, own: string, fi
   const change = (name: string, m: Meaning & { do: Effect[]; set?: string }, note: string) => put('changes', name, () => {
     const about = m.set ? thingOf(spec, m.set) : undefined
     const does = m.do.map((e) => `  ${w.effect(e, (f) => w.it(f))}\n`).join('')
-    return `${doc(m)}-- ${note}\n${w.routine(name, `${how.needs}${about ? w.one(m.set!, about, does) : does}`, { ...(about ? { with: [ID], about } : {}) })}`
+    return `${doc(m)}-- ${note}\n${w.routine(name, `${how.needs}${how.begins}${about ? w.one(m.set!, about, does) : does}${how.ends}`, { ...(about ? { with: [ID], about } : {}) })}`
   })
   for (const b of spec.buttons) {
     const name = buttonRoutine(spec, b)

@@ -81,7 +81,12 @@ struct Been { thing: u64, own: bool, known: Vec<(str, Option<Known>)>, act: give
 
 /// Is this what a row of `t` points at? What it pointed at before stays as long as the row itself is held, so only what it points at now has to be.
 fn Spec.points_at(s: Spec, t: u64, h: Hold) -> bool {
-    if h.how != .Keep || h.col != "id" { return false }
+    h.how == .Keep && s.points(t, h)
+}
+/// Does it matter that what a row of `t` points at wasn't there to be held?
+fn Spec.can_miss(s: Spec, t: u64, h: Hold) -> bool { (h.how != .Keep || h.looks) && s.points(t, h) }
+fn Spec.points(s: Spec, t: u64, h: Hold) -> bool {
+    if h.col != "id" { return false }
     let .Its { field } = h.val else { return false }
     s.things[t].fields.any { f => f.name == field && f.kind == .Ref && f.to == s.things[h.table].name }
 }
@@ -105,7 +110,7 @@ fn Sql.reach(w: Sql) -> Reach {
     for t in 0..s.things.len() {
         r.changes.push(Touch { thing: t, act: .Add })
         r.changes.push(Touch { thing: t, act: .Remove })
-        for f in s.things[t].fields { r.changes.push(Touch { thing: t, act: .Change, field: .Some(f.name.clone()) }) }
+        for f in s.things[t].fields { if !s.is_settled(s.things[t].name, f.name) { r.changes.push(Touch { thing: t, act: .Change, field: .Some(f.name.clone()) }) } } // what is settled is never changed
     }
     // First to see what is looked at, and then again to see who has to say that they change it.
     let tangled: Vec<Option<u64>> = r.changes.map { c => { let none: Option<u64> = .None; none } }
