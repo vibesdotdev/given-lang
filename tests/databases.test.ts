@@ -115,7 +115,13 @@ describe.skipIf(!process.env.GIVEN_DATABASES)('the program in Blood', () => {
     test(`tries what was made at random on ${to}, and catches code that does something else`, () => {
       const at = dir()
       mkdirSync(at, { recursive: true })
-      for (let i = 312; i < 320; i++) { writeFileSync(`${at}/${i}.given`, worked(i)); expect([i, make(at, `${i}.given`, to)]).toEqual([i, { out: expect.stringContaining('behaves as the sentences say'), err: '' }]) }
+      for (let i = 312; i < 321; i++) {
+        writeFileSync(`${at}/${i}.given`, worked(i))
+        const r = make(at, `${i}.given`, to)
+        // Number 315 adds a booking whenever one is added, so there is nothing to try: it is stopped before it is built.
+        if (i === 315) expect(r.out).toContain('Statement 10 sets itself off again and again, and never finish')
+        else expect([i, r]).toEqual([i, { out: expect.stringContaining('behaves as the sentences say'), err: '' }])
+      }
       writeFileSync(`${at}/app.given`, SEATS)
       make(at, 'app.given', to)
       const file = `${at}/out/app/${to}/rules/s006.sql`
