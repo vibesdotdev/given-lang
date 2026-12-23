@@ -79,8 +79,26 @@ test('what nothing can say is told in plain words, and what is close is offered'
   expect(ask(ME, 'Admins can delete notes').trouble!.message).toContain('this changes nothing')
   expect(ask(ME, 'A user that wrote something can never be deleted').near).toEqual([])
   expect(ask(ME, 'A user with their notes in here is not to be deleted by anyone ever, only kept').near).toContain('Only remove a user when it has no notes.')
-  const r = ask(ME, 'It should show a header bar at the top of the screen')
+  const r = ask(ME, 'The page should look modern and fresh')
   expect([r.all, r.near]).toEqual([[], []])
+})
+
+test('where things go can be said in many ways', () => {
+  const base = `${PEOPLE}The page is called "Notes".\nGet the number of notes as all of them.\nShow all of them.\nShow users as a list with name.\nShow a form to add a note with title.\nShow notes as a list with title.\nShow a "Help" link to "/help".\nShow a "Clear" button to remove notes.\n`
+  const all = (words: string, more = '') => ask(`${base}${more}`, words).all.map((a) => a.says.join(' '))
+  const HEADER = 'Show a header at the top.\n'
+  const bars = ['Show a header at the top.', 'Show a header that stays at the top.']
+  for (const x of ['It should show a header bar at the top of the screen', 'There should be a header at the top', 'The page needs a header bar', "I want a header with the page's name"]) expect([x, all(x)]).toEqual([x, bars])
+  for (const x of ['Show a sticky header', 'The page should have a header that stays at the top when I scroll', 'There should be a header that is always visible']) expect([x, all(x)]).toEqual([x, [bars[1]!]])
+  const same: [string, string[]][] = [
+    ['Put notes below the form to add a note.', ['The notes should be below the form', 'The note form goes above the notes', 'Show the list of notes underneath the form']],
+    ['Put users and notes beside each other.', ['Users and notes should be side by side', 'The notes should be next to the users', 'Put the users to the left of the notes', 'Show notes to the right of the users']],
+    ['Put the "Help" link and the "Clear" button in the header.', ['The "Help" link and the "Clear" button should be in the header', 'Show the "Help" link and the "Clear" button in the header bar']],
+    ['Show a "Site" link to "https://example.com".', ['Show a link to "https://example.com" called "Site"']],
+    ['Show links to the sections.', ['There should be a navigation bar', 'Show a nav menu']],
+  ]
+  for (const [is, said] of same) for (const x of said) expect([x, ...all(x, HEADER)]).toEqual([x, is])
+  for (const x of ['The header should be blue', 'Put users in a nice place', 'The notes should be next to the cats', 'Show a footer', 'Notes should be next']) expect([x, all(x, HEADER)]).toEqual([x, []])
 })
 
 test('conditions follow a link', () => {

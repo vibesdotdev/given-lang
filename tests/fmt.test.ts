@@ -50,7 +50,8 @@ const one = (...clear: string[]): Reply => ({ readings: [{ clear }] })
 const DELETE = 'Somebody leaves and their notes go too'
 const DELETED = 'Whenever a user is removed from users, remove notes with author equals that user.'
 const DELETED_TOO = "Whenever a user is removed, remove that user's notes." // the same, but not in the clear form
-const BAR = 'It should show a header bar at the top of the screen'
+const BAR = 'It should show a chart of what sells best'
+const HEADER = 'It should show a header bar at the top of the screen'
 const ACTIVE = "Inactive folks are not to write anything"
 const WHO: Reply = { readings: [{ clear: ['Only add a note when I am active.'], by: 'It depends on who is asking' }, { clear: ["Only add a note when its author's active equals true."], by: 'It depends on whose note it is' }] }
 
@@ -85,10 +86,10 @@ describe('what is clear', () => {
     expect(d.run('why', 'app.given', '6').out).toContain('As you wrote it')
   })
   test('comments, headings and spaces survive, and formatting twice changes nothing', () => {
-    const d = new Desk(`# Notes\n${BASE}\n# What people want\n- ${DELETE}   # asked for by support\n\n  1) ${BAR}!\nOnly remove a user\n# as they said\nwhen it has no notes.   # twice`, { [DELETE]: one(DELETED), [BAR]: { readings: [], missing: 'where something goes on a page.' } })
+    const d = new Desk(`# Notes\n${BASE}\n# What people want\n- ${DELETE}   # asked for by support\n\n  1) ${BAR}!\nOnly remove a user\n# as they said\nwhen it has no notes.   # twice`, { [DELETE]: one(DELETED), [BAR]: { readings: [], missing: 'a sentence that shows a chart.' } })
     expect(d.fmt('--check').code).toBe(1)
     expect([d.fmt().code, d.asked]).toEqual([0, 1])
-    expect(d.source).toBe(`# Notes\n${BASE}\n# What people want\n${DELETED}   # asked for by support\n\n  Not settled: it should show a header bar at the top of the screen. # Missing: where something goes on a page\nOnly remove a user\n# as they said\nwhen it has no notes.   # twice`)
+    expect(d.source).toBe(`# Notes\n${BASE}\n# What people want\n${DELETED}   # asked for by support\n\n  Not settled: it should show a chart of what sells best. # Missing: a sentence that shows a chart\nOnly remove a user\n# as they said\nwhen it has no notes.   # twice`)
     const [source, lock] = [d.source, JSON.stringify(d.lock)]
     expect([d.fmt().code, d.fmt('--check').code, d.asked]).toEqual([0, 0, 1])
     expect([d.source, JSON.stringify(d.lock)]).toEqual([source, lock])
@@ -103,24 +104,42 @@ describe('what is clear', () => {
   })
 })
 
+describe('what only changes how a page looks', () => {
+  test('is chosen without asking anyone, and it says what was chosen', () => {
+    const d = new Desk(`${BASE}${DELETED}\nThe page is called "Notes".\n${HEADER}.`, {})
+    const r = d.fmt()
+    expect([r.code, d.asked]).toEqual([0, 0])
+    expect(r.out).toContain('Show a header at the top.')
+    expect(r.out).toContain('Filled in: a header that scrolls away with the rest of the page. For one that doesn\'t, say "Show a header that stays at the top".')
+    expect(d.added).toBe(`${DELETED}\nThe page is called "Notes".\nShow a header at the top.`)
+    expect(d.run('build', 'app.given', '--to', 'svelte', '--out', 'out', '--even-if-unsure').code).toBe(0)
+    expect(readFileSync(`${d.at}/out/App.svelte`, 'utf8')).toContain('<header>\n  <h1>Notes</h1>\n</header>')
+  }, 30_000)
+  test('and what is missing for it is told', () => {
+    const d = new Desk(`${BASE}${HEADER}.`, {})
+    expect(d.fmt()).toEqual({ code: 0, out: expect.stringContaining('Nothing says yet what is in the header') })
+    const build = d.run('build', 'app.given', '--to', 'svelte', '--out', 'out')
+    expect([build.code, existsSync(`${d.at}/out`)]).toEqual([1, false])
+  })
+})
 describe('what is not settled', () => {
-  test('a header bar stays, says what is missing, and is not built', () => {
-    const d = new Desk(`${BASE}${DELETED}\n${BAR}.`, { [BAR]: { readings: [], missing: 'where something goes on a page' } })
+  test('a chart stays, says what is missing, and is not built', () => {
+    const d = new Desk(`${BASE}${DELETED}\n${BAR}.`, { [BAR]: { readings: [], missing: 'a sentence that shows a chart' } })
     expect(d.fmt().code).toBe(0)
-    expect(d.added).toBe(`${DELETED}\nNot settled: it should show a header bar at the top of the screen. # Missing: where something goes on a page`)
-    expect(d.run('read', 'app.given').out).toContain('Not settled: it should show a header bar at the top of the screen.')
-    expect(d.run('now', 'app.given').out).toMatch(/What is not settled\n\nNot settled: it should show a header bar/)
+    expect(d.added).toBe(`${DELETED}\nNot settled: it should show a chart of what sells best. # Missing: a sentence that shows a chart`)
+    expect(d.run('read', 'app.given').out).toContain('Not settled: it should show a chart of what sells best.')
+    expect(d.run('now', 'app.given').out).toMatch(/What is not settled\n\nNot settled: it should show a chart/)
     const check = d.run('check', 'app.given')
-    expect([check.code, check.out]).toEqual([0, expect.stringContaining('Missing: where something goes on a page.')])
+    expect([check.code, check.out]).toEqual([0, expect.stringContaining('Missing: a sentence that shows a chart.')])
     const build = d.run('build', 'app.given', '--to', 'typescript', '--out', 'out')
     expect([build.code, existsSync(`${d.at}/out`)]).toEqual([1, false])
     expect(build.out).toContain('Nothing is built while something is not settled.')
     expect(d.run('build', 'app.given', '--to', 'typescript', '--out', 'out', '--unsettled').code).toBe(0)
     // Once it has been accepted, it may still become anything, and the note about what is missing goes.
-    d.answers = { [BAR]: one('Show "a header bar".') }
-    expect([d.fmt('--again').code, d.added]).toEqual([0, `${DELETED}\nShow "a header bar".`])
+    d.answers = { [BAR]: one('Show "a chart".') }
+    expect([d.fmt('--again').code, d.added]).toEqual([0, `${DELETED}\nShow "a chart".`])
     expect(d.run('check', 'app.given').code).toBe(0)
-    d.source = d.source.replace('Show "a header bar".', 'Not settled: a header bar.')
+    d.source = d.source.replace('Show "a chart".', 'Not settled: a chart.')
     expect(d.run('check', 'app.given').out).toContain('These files only grow.')
   }, 30_000)
   test('without a model, everything still works, and one can be asked later', () => {
@@ -355,7 +374,9 @@ describe('ordinary sentences', () => {
     const d = new Desk(`${base}${words}\n`, {}, false)
     const { code, out } = d.fmt()
     const added = d.source.slice(base.length).trim()
-    if (all.length > 1) { // it is asked, with each of them to choose from, and nothing is picked
+    if (all.length > 1 && all.every((a) => a.says.join().startsWith('Show a header'))) { // only looks are at stake
+      expect([words, code, added]).toEqual([words, 0, all[0]!.says.join('\n')])
+    } else if (all.length > 1) { // it is asked, with each of them to choose from, and nothing is picked
       expect([words, code, d.source]).toEqual([words, 2, `${base}${words}\n`])
       for (const x of all.slice(0, 4)) for (const y of x.says) expect(out).toContain(y)
       return 'asked'

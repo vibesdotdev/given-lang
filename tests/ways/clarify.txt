@@ -60,7 +60,8 @@ Given the signed-in user as me.
 > Active users are the users who are active.
 = Get users with active equals true as active users.
 > It should show a header bar at the top of the screen.
-!
+? Show a header at the top.
+? Show a header that stays at the top.
 > Cuando se borra un usuario, borra también sus notas.
 !
 > Nadie puede tener más de cinco notas.
