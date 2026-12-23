@@ -881,7 +881,7 @@ fn Way.limit(mut w: Way) fails { Trouble } {
     if said.len() > 1 { for p in said { if p is .Test(e) { if e is .Two { op, a, .. } { w.must(!(op == .Eq && a is .Count { .. }))? } } } }
     so.append_move(if not { said } else { w.opposites(said)? })
     // How many there may be of something is said above, in a way of its own.
-    for p in so { if p is .Test(e) { if e is .Two { op, a, .. } { w.must(!((op is .Gt | .Ge) && a is .Count { .. }))? } } }
+    for p in so { if p is .Test(e) { if e is .Two { op, a, b } { w.must(!((op is .Gt | .Ge) && a is .Count { .. } && b is .Lit(_)))? } } }
     w.never(.Never { which: Some { from: a.g.from.clone(), so } }, stops)?
 }
 /// "There are never notes whose author is not active", "There can't be tasks without a title"

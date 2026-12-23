@@ -691,6 +691,13 @@ fn Way.having_one(mut w: Way, x: At) -> Vec<Pred> fails { Trouble } {
         let b = w.value(.Some(f.clone()))?
         return [two(op, w.member(x, f).e.clone(), move b)]
     }
+    if w.sees(0, "more less") && w.peek(1) != "than" { // "more signups than its places"
+        let op: given.Op = if w.eat("more") { .Gt } else { w.i += 1; .Lt }
+        let e = w.amount_had(x)?
+        w.must(e is .Count { .. } && w.eat("than"))?
+        let b = w.value(.Some(Field { name: "", kind: .Number }))?
+        return [two(op, e, move b)]
+    }
     if w.eat("between") { // "between 1 and 5 stars"
         let a = w.number() ?? { fail w.lost() }
         w.must(w.eat("and"))?
@@ -755,7 +762,21 @@ fn Way.clause(mut w: Way) -> Vec<Pred> fails { Trouble } {
 fn Way.one_clause(mut w: Way) -> Vec<Pred> fails { Trouble } {
     if w.eat("there are no") || w.eat("there is no") {
         let g = w.group(true)?
+        let all = w.eat("anywhere") || w.eat("at all")
         let conds = w.exprs(w.preds_of(g.so, At { t: g.t, id: get("id", var("x")) }))?
+        // It may have to say whose, as in the clear form.
+        let ways = if all { [] } else { w.spec.could_be(g.from, "x", all_of(conds.clone()), w.near.filter({ x => x.id != me_id() }).map { x => Spoken { t: x.t, id: x.id.clone() } }) }
+        if !ways.is_empty() {
+            let ids: Vec<u64> = []
+            for i in 0..ways.len() { if !(ids.any { k => ways[k].0.id == ways[i].0.id }) { ids.push(i) } }
+            let k = w.pick(ids.len() + 1)
+            w.because(if k < ids.len() { whose_said(ways[ids[k]].0.id, w.spec.things[ways[ids[k]].0.t].name) } else { "Anywhere" })
+            if k < ids.len() {
+                let links: Vec<Expr> = []
+                for x in ways { if x.0.id == ways[ids[k]].0.id { links.push(.Two { op: .Eq, a: get(x.1, var("x")), b: x.0.id.clone() }) } }
+                return linked_some(g.from, "x", all_of(conds), links, true)
+            }
+        }
         return [if conds.is_empty() { .None { set: g.from.clone() } } else { .Test { of: .Not { of: .Some { set: g.from.clone(), name: "x", so: all_of(conds) } } } }]
     }
     let x = w.refers()?

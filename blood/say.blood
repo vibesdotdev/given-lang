@@ -90,6 +90,10 @@ fn Spec.expr_said(s: Spec, e: Expr, who: str, me: str) -> str {
         .Not { of } => if of is .Some { set, name, so } { s.some_said(set, name, so, true, who, me) } else { "" }
         .Count { set, so, .. } => {
             let conds: Vec<Expr> = if so is .And(of) { of.clone() } else { [so.clone()] }
+            // "the number of their signups", when there is one way that these belong to it
+            if conds.len() > 0 { if conds[0] is .Two { op, a, b } { if a is .Get { field, of } { if op == .Eq && b == row_id() && of is .Var(_) && s.ways(set, field).len() == 1 {
+                return "the number of $me $set${s.withs_said(conds.slice(1, conds.len()), who, me)}"
+            } } } }
             "the number of $set${s.withs_said(conds, who, me)}"
         }
         .And { of } => { let out: Vec<str> = []; for x in of { out.push(s.expr_said(x, who, me)) }; std.text.join(out, " and ") }
@@ -119,7 +123,8 @@ fn Spec.some_said(s: Spec, set: str, name: str, so: Expr, not: bool, who: str, m
         other = op == .Ne && b == get("id", var("row"))
     } } }
     let there = if not { if other { "there is no other" } else { "there is no" } } else if other { "there is another" } else { "there is" }
-    "$there ${if not || other { s.one_said(set) } else { an(s.one_said(set)) }}${s.withs_said(conds.slice(if other { 1 } else { 0 }, conds.len()), who, me)}"
+    let one = if set.ends_with(" anywhere") { "${s.one_said(cut(set, 0, set.len - " anywhere".len))} anywhere" } else { s.one_said(set) }
+    "$there ${if not || other { one } else { an(one) }}${s.withs_said(conds.slice(if other { 1 } else { 0 }, conds.len()), who, me)}"
 }
 
 fn Spec.pred_said(s: Spec, p: Pred, who: str, me: str) -> str {
@@ -184,8 +189,9 @@ fn Spec.preds_said(s: Spec, ps: Vec<Pred>, who: str, it: bool) -> str {
         } } }
         if !s.enough(ps, p, false) { out.push("${if i > 0 || it { "" } else { "where " }}${s.having(p, me)}"); continue }
         out.push(match p {
-            .Me { .. } | .None { .. } | .Any { .. } => s.pred_said(p, who, me)
-            .Test { of } => if it { s.expr_said(of, who, "its") } else { "${if i > 0 { "" } else { "where " }}${s.expr_said(of, who, "their")}" }
+            .Me { .. } | .Any { .. } => s.pred_said(p, who, me)
+            .None { .. } => "${if i > 0 || it { "" } else { "where " }}${s.pred_said(p, who, me)}"
+            .Test { of } => if s.has_said(of, who, me) is .Some(x) { "${if it { "it has" } else { "that have" }} $x" } else if it { s.expr_said(of, who, "its") } else { "${if i > 0 { "" } else { "where " }}${s.expr_said(of, who, "their")}" }
             .In { field, not, set, by } => if by.is_some() {
                 let whose = if field != "id" { "${if it { "its" } else { "whose" }} $field has" } else if it { "it has" } else { "that have" }
                 "$whose ${if not { "no" } else { "any" }} $set"
@@ -196,9 +202,21 @@ fn Spec.preds_said(s: Spec, ps: Vec<Pred>, who: str, it: bool) -> str {
     }
     std.text.join(once(move out), " and ")
 }
+/// "no signups with paid equals true", when it is about the ones that belong to this, and there is one way that they do.
+fn Spec.has_said(s: Spec, e: Expr, who: str, me: str) -> Option<str> {
+    let not = e is .Not { .. }
+    let .Some { set, so, .. } = (if e is .Not { of } { of.clone() } else { e.clone() }) else { return .None }
+    let .And { of: conds } = so else { return .None }
+    if conds.len() < 2 { return .None }
+    let .Two { op, a, b } = conds[0] else { return .None }
+    let .Get { field, of } = a else { return .None }
+    if op != .Eq || b != row_id() || !(of is .Var(_)) || s.ways(set, field).len() != 1 { return .None }
+    .Some("${if not { "no" } else { "any" }} $set${s.withs_said(conds.slice(1, conds.len()), who, me)}")
+}
 priv fn lead(i: u64, it: bool, worked: bool, equals: bool) -> str { if it { "its " } else if i > 0 { if worked { "their " } else { "" } } else if equals { "with " } else { "whose " } }
 
-fn Spec.among_said(s: Spec, x: Some, who: str) -> str {
+fn Spec.among_said(s: Spec, as_meant: Some, who: str) -> str {
+    let x = s.some_with_all(as_meant)
     if !x.so.is_empty() { return "${x.from} ${s.preds_said(x.so, who, false)}" }
     for t in s.things { if t.plural == x.from && t.single.is_some() { return "the ${t.name}" } }
     x.from.clone()
@@ -307,7 +325,8 @@ pub fn Spec.say(s: Spec, m: Meaning) -> str {
     let x = s.sentence(m)
     "${std.text.upper(cut(x, 0, 1))}${cut(x, 1, x.len)}."
 }
-fn Spec.sentence(s: Spec, x: Meaning) -> str {
+fn Spec.sentence(s: Spec, as_meant: Meaning) -> str {
+    let x = s.with_all(as_meant)
     match x {
         .Use { names, from } => "use ${listed(names, "and")} from $from"
         .Thing { name, fields } => fields_said(name, fields)

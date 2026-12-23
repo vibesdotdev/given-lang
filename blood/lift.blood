@@ -1373,6 +1373,7 @@ pub fn lift_code(all: Vec<Code>) -> Lifted fails { Stopped } {
         kept.push(x)
     } }
     let s = l.spec()
+    for m in kept { if m is .Me { thing } { s.me = .Some((thing.clone(), "1")) } }
     let sentences: Vec<str> = kept.map { m => s.say(m) }
     // A draft that can't be read back would be useless, so what can't be is only told.
     let back = s.clone()

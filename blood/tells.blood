@@ -11,8 +11,8 @@ namespace given.english
 pub struct OwnWords { of: str, text: str } // of: the statement that refuses, as "7" or "accounts 7"
 
 /// One thing that is or isn't so. `of`: what it is about. With `mine`, that is whose `mine` you are. `any`: one of these is so.
-/// `less`: how to say `rest` after "no" or "any". `full`: a condition that is about nothing in particular, or can't be taken apart.
-struct Bit { of: Expr = .Lit { value: .Number { value: 0 } }, have: bool = false, no: bool = false, rest: str = "", less: str = "", mine: str = "", full: str = "", any: Vec<Vec<Bit>> = [] }
+/// `less`: how to say `rest` after "no" or "any". `other`: what it has when this is not so, if there are words for that. `full`: a condition that is about nothing in particular, or can't be taken apart.
+struct Bit { of: Expr = .Lit { value: .Number { value: 0 } }, have: bool = false, no: bool = false, rest: str = "", less: str = "", other: str = "", mine: str = "", full: str = "", any: Vec<Vec<Bit>> = [] }
 
 /// `root`: what the whole sentence is about, which is "it", or `far` from inside something else, where "it" would be that.
 struct Voice { spec: Spec, root: u64, far: str = "", inside: bool = false, names: Vec<(str, u64)> = [] }
@@ -49,12 +49,16 @@ fn Voice.np(v: Voice, e: Expr, whole: bool) -> str {
         .Get { field, of } => if field == "id" { v.np(of, whole) } else { "${v.whose(of)} ${said(field)}" }
         .Count { set, name, so } => {
             let c = v.counted(set, name, so)
-            if c.of is .Some(x) { "the number of ${c.many} ${v.np(x, false)} ${if v.are(x) { "have" } else { "has" }}${c.rels}" } else { "the number of ${c.many}${c.rels}" }
+            if c.of is .Some(x) { "the number of ${c.many} ${v.np(x, false)} ${if v.are(x) { "have" } else { "has" }}${c.rels}" } else {
+                "the number of ${if v.of_all_there_are(set, name, so) { "all " } else { "" }}${c.many}${c.rels}"
+            }
         }
         .Two { op, a, b } => "${v.np(a, whole)} ${op_name(op)} ${v.np(b, whole)}"
         _ => v.spec.expr_said(e, "", "its")
     }
 }
+/// Is this about all of them, where it could be about those of the one that is spoken of? Whoever is told has to know, too.
+fn Voice.of_all_there_are(v: Voice, set: str, name: str, so: Expr) -> bool { !v.spec.could_be(set, name, so, [Spoken { t: v.root, id: row_id() }]).is_empty() }
 fn Voice.whose(v: Voice, e: Expr) -> str {
     let x = v.np(e, false)
     if x == "it" { "its" } else if x == "they" { "their" } else if x == "you" { "your" } else { "$x's" }
@@ -153,11 +157,12 @@ fn Voice.some_bit(v: Voice, set: str, name: str, so: Expr, no: bool) -> Bit {
     } }
     // Two that have the same, and one of those is another one, belong to the same as well.
     let rel = if other && c.of.is_some() { let w = v.clone(); w.names.push((name.clone(), v.spec.of(set) ?? 0)); w.inside = true; w.rels(all, name, false, []) } else { c.rel.clone() }
-    Bit { full: "there is ${if no { if other { "no other ${c.one}" } else { "no ${c.one}" } } else if other { "another ${c.one}" } else { an(c.one) }}$rel" }
+    Bit { full: "there is ${if no { if other { "no other ${c.one}" } else { "no ${c.one}" } } else if other { "another ${c.one}" } else { an(c.one) }}$rel${if v.of_all_there_are(set, name, so) { " anywhere" } else { "" }}" }
 }
 fn Voice.two_bit(v: Voice, op: given.Op, a: Expr, b: Expr) -> Bit {
     if b is .Count { .. } && !(a is .Count { .. }) || a is .Lit(_) && !(b is .Lit(_)) { return v.two_bit(mirrored(op), b, a) }
     if a is .Count { set, name, so } { if b is .Lit(x) { if x is .Number(n) { if v.count_bit(op, set, name, so, n) is .Some(bit) { return bit } } } }
+    if a is .Count { set, name, so } { if !(b is .Lit(_)) { if v.more_bit(op, set, name, so, b) is .Some(bit) { return bit } } }
     if op == .Eq || op == .Ne {
         for x in [(a.clone(), b.clone()), (b.clone(), a.clone())] {
             if x.1 != ME && x.1 != get("id", ME.clone()) || x.0 == ME { continue }
@@ -208,7 +213,24 @@ fn Voice.count_bit(v: Voice, op: given.Op, set: str, name: str, so: Expr, n: i64
     let c = v.counted(set, name, so)
     let them = "$how $n ${if n == 1 { "${c.one}${c.rel}" } else { "${c.many}${c.rels}" }}"
     if c.of is .Some(x) { return .Some(Bit { of: x.clone(), have: c.ways < 2, rest: if c.ways < 2 { them } else { "the ${said(c.by)} of $them" } }) }
-    .Some(Bit { full: "there ${if n == 1 { "is" } else { "are" }} $them" })
+    .Some(Bit { full: "there ${if n == 1 { "is" } else { "are" }} $them${if v.of_all_there_are(set, name, so) { " in all" } else { "" }}" })
+}
+
+/// "has more signups than its places"
+fn Voice.more_bit(v: Voice, op: given.Op, set: str, name: str, so: Expr, b: Expr) -> Option<Bit> {
+    let c = v.counted(set, name, so)
+    let of = c.of?
+    if c.ways > 1 || b is .Count { .. } { return .None }
+    let them = "${c.many}${c.rels}"
+    let that = v.np(b, true)
+    let (rest, other): (str, str) = match op {
+        .Gt => ("more $them than $that", "")
+        .Lt => ("fewer $them than $that", "")
+        .Ge => ("at least as many $them as $that", "fewer $them than $that")
+        .Le => ("at most as many $them as $that", "more $them than $that")
+        _ => { return .None }
+    }
+    .Some(Bit { of, have: true, rest, other })
 }
 
 priv const SIGNED_IN: Bit = Bit { of: .Var { name: "me" }, rest: "signed in" }
@@ -223,7 +245,7 @@ fn Voice.pred_bits(v: Voice, all: Vec<Pred>, p: Pred, subject: Expr) -> Vec<Bit>
             if bs.all({ b => b.no }) { bs.insert(0, SIGNED_IN.clone()) ?? {} }
             bs
         } else { [SIGNED_IN.clone()] }
-        .None { set } => [Bit { full: "there are no ${v.spec.noun(set, false)}" }]
+        .None { set } => [Bit { full: "there are no ${v.spec.noun(set, false)}${if v.of_all_there_are(set, "a", .And { of: [] }) { " anywhere" } else { "" }}" }]
         .Any { of } => { let any: Vec<Vec<Bit>> = []; for x in of { any.push(v.pred_bits([x.clone()], x, subject)) }; [Bit { any }] }
         .Test { of } => v.bits(of, false)
         .Two { field, op, value } => [v.two_bit(op, get(field, subject.clone()), v.value(value))]
@@ -274,6 +296,7 @@ priv fn Bit.so(b: Bit, many: bool) -> str {
 /// What this comes to when it can't be, or has to be: "can't be empty", "has to be an active user".
 priv fn Bit.never(b: Bit, many: bool) -> str {
     let must = if many { "have to" } else { "has to" }
+    if !b.other.is_empty() && !b.no { return "$must have ${b.other}" }
     if !b.no { for x in [("at least ", if b.have { "fewer than " } else { "less than " }), ("at most ", "more than "), ("on or after ", "before "), ("on or before ", "after ")] {
         if b.rest.starts_with(x.0) { return "$must ${if b.have { "have" } else { "be" }} ${x.1}${cut(b.rest, x.0.len, b.rest.len)}" }
     } }

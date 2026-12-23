@@ -65,7 +65,8 @@ export async function fight(kind: Kind, spec: Spec, how: Fight): Promise<Fought>
     const pg = kind === 'postgres'
     // What the sentences add by themselves gets numbers out of the way of the ones fought over.
     for (const t of things) ask(pg ? `ALTER TABLE ${table(t)} ALTER id RESTART WITH 1000;` : `ALTER TABLE ${table(t)} AUTO_INCREMENT = 1000;`)
-    ask(pg ? 'CREATE TABLE done (n integer PRIMARY KEY, what jsonb, me integer, hit jsonb);' : 'CREATE TABLE done (at BIGINT PRIMARY KEY AUTO_INCREMENT, n INTEGER, what JSON, me INTEGER, hit INTEGER);\nCREATE TABLE beside (n INTEGER);\nDELIMITER //\nCREATE PROCEDURE forget(how INTEGER)\nBEGIN\n  DECLARE noted INTEGER;\n  SELECT count(*) INTO noted FROM given_changed WHERE whose = CONNECTION_ID();\n  IF noted = 0 THEN CALL given_finish(); ELSEIF how THEN COMMIT; ELSE TRUNCATE beside; END IF;\nEND //\nDELIMITER ;')
+    // The order they were kept in is drawn as each is kept, while it still holds all it waited for. Times wouldn't do: a clock can be set back.
+    ask(pg ? 'CREATE TABLE done (n integer PRIMARY KEY, what jsonb, me integer, hit jsonb, at bigint);\nCREATE SEQUENCE kept;\nCREATE FUNCTION is_kept() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN UPDATE done SET at = nextval(\'kept\') WHERE n = NEW.n; RETURN NULL; END $$;\nCREATE CONSTRAINT TRIGGER is_kept AFTER INSERT ON done DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION is_kept();' : 'CREATE TABLE done (at BIGINT PRIMARY KEY AUTO_INCREMENT, n INTEGER, what JSON, me INTEGER, hit INTEGER);\nCREATE TABLE beside (n INTEGER);\nDELIMITER //\nCREATE PROCEDURE forget(how INTEGER)\nBEGIN\n  DECLARE noted INTEGER;\n  SELECT count(*) INTO noted FROM given_changed WHERE whose = CONNECTION_ID();\n  IF noted = 0 THEN CALL given_finish(); ELSEIF how THEN COMMIT; ELSE TRUNCATE beside; END IF;\nEND //\nDELIMITER ;')
     const said = await Promise.all(Array.from({ length: how.clients }, async (_, c) => {
       const roll = dice(how.seed * 1000 + c)
       const script = Array.from({ length: how.each }, (_, i) => {
@@ -75,7 +76,7 @@ export async function fight(kind: Kind, spec: Spec, how: Fight): Promise<Fought>
         if (pg) {
           const level = (how.levels ?? LEVELS)[roll((how.levels ?? LEVELS).length)]!
           const look = roll(3) ? '' : `SELECT count(*) FROM ${table(things[0]!)} \\g /dev/null\n`
-          return `BEGIN ISOLATION LEVEL ${level};\n${look}${asks ? `SET LOCAL given.me = ${me};\n` : ''}${all.map((a, k) => `WITH x AS (${sql(a, how.more && a.do !== 'add' && !roll(3) ? [1 + roll(how.few), 1 + roll(how.few)] : [])} RETURNING id) INSERT INTO done SELECT ${n(k)}, ${w.lit(JSON.stringify(a))}, ${me}, coalesce(json_agg(id), '[]') FROM x;\n`).join('')}${how.slow && !roll(4) ? 'SELECT pg_sleep(0.002) \\g /dev/null\n' : ''}COMMIT;\n`
+          return `BEGIN ISOLATION LEVEL ${level};\n${look}${asks ? `SET LOCAL given.me = ${me};\n` : ''}${all.map((a, k) => `WITH x AS (${sql(a, how.more && a.do !== 'add' && !roll(3) ? [1 + roll(how.few), 1 + roll(how.few)] : [])} RETURNING id) INSERT INTO done (n, what, me, hit) SELECT ${n(k)}, ${w.lit(JSON.stringify(a))}, ${me}, coalesce(json_agg(id), '[]') FROM x;\n`).join('')}${how.slow && !roll(4) ? 'SELECT pg_sleep(0.002) \\g /dev/null\n' : ''}COMMIT;\n`
         }
         return `CALL given_start(${asks ? me || 'NULL' : ''});\n${all.map((a, k) => `${k ? 'CALL given_next();\n' : ''}SET @n = ${n(k)}, @what = ${w.lit(JSON.stringify(a))}, @me = ${me}, @hit = 0;\n${sql(a)};\nSET @hit = ROW_COUNT();\n`).join('')}${how.forgets && !roll(4) ? `CALL forget(${roll(2)})` : 'CALL given_finish()'};\nROLLBACK;\n`
       }).join('')
@@ -90,7 +91,7 @@ export async function fight(kind: Kind, spec: Spec, how: Fight): Promise<Fought>
     const known = /current transaction is aborted|[Dd]eadlock|could not serialize|try it again|^(These sentences|There is always|Make this change between|Only one row is changed at a time)|settled when|tuple to be updated was already modified|tuple to be deleted was already modified|foreign key|duplicate key|Duplicate entry/
     const out: Fought = { kept: 0, refused: errors.filter(no).length, again: count(/could not serialize|try it again/), stuck: count(/deadlock/i), odd: errors.filter((x) => !known.test(x) && !no(x)).slice(0, 5) }
     if (how.forgets) ask(`CALL given_start(${asks ? 'NULL' : ''}); SET @n = 0, @what = '{}', @me = 0, @hit = 0; CALL given_finish();`)
-    const done = JSON.parse(ask(pg ? `SELECT coalesce(json_agg(json_build_object('n', n, 'what', what, 'me', me, 'hit', hit) ORDER BY pg_xact_commit_timestamp(xmin), n), '[]') FROM done;` : `SET SESSION group_concat_max_len = 100000000; SELECT CAST(CONCAT('[', coalesce(GROUP_CONCAT(JSON_OBJECT('n', n, 'what', what, 'me', me, 'hit', hit) ORDER BY at SEPARATOR ','), ''), ']') AS CHAR) FROM done;`)) as { n: number; what: Act | Left; me: number; hit: number | number[] }[]
+    const done = JSON.parse(ask(pg ? `SELECT coalesce(json_agg(json_build_object('n', n, 'what', what, 'me', me, 'hit', hit) ORDER BY at), '[]') FROM done;` : `SET SESSION group_concat_max_len = 100000000; SELECT CAST(CONCAT('[', coalesce(GROUP_CONCAT(JSON_OBJECT('n', n, 'what', what, 'me', me, 'hit', hit) ORDER BY at SEPARATOR ','), ''), ']') AS CHAR) FROM done;`)) as { n: number; what: Act | Left; me: number; hit: number | number[] }[]
     out.kept = done.length
     // Once more, one at a time. Every row that a statement changed is a change of its own, in the order that they were changed.
     const all = program.things

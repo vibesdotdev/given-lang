@@ -20,7 +20,7 @@ trap stop EXIT; trap 'exit 130' INT; trap 'exit 143' TERM
 pg=$(ls -d /usr/lib/postgresql/*/bin 2>/dev/null | tail -1 || true); [ -n "$pg" ] || pg=$(dirname "$(command -v postgres)")
 as() { local who=$1; shift; if [ "$(id -u)" = 0 ]; then chown -R "$who" "$at/${who:0:2}"; setpriv --reuid="$who" --regid="$who" --clear-groups "$@"; else "$@"; fi; }
 [ "$(id -u)" != 0 ] || { mv "$at/pg" "$at/po"; ln -s po "$at/pg"; }
-(cd "$at"; as postgres "$pg/initdb" -D "$at/pg/data" -U postgres -A trust >/dev/null; as postgres "$pg/pg_ctl" -D "$at/pg/data" -o "-c listen_addresses='' -k $at/pg -c fsync=off -c track_commit_timestamp=on" -l "$at/pg/log" -w start >/dev/null)
+(cd "$at"; as postgres "$pg/initdb" -D "$at/pg/data" -U postgres -A trust >/dev/null; as postgres "$pg/pg_ctl" -D "$at/pg/data" -o "-c listen_addresses='' -k $at/pg -c fsync=off" -l "$at/pg/log" -w start >/dev/null)
 (cd "$at"; as mysql mysqld --no-defaults --initialize-insecure --datadir="$at/my/data" 2>"$at/my/init")
 run=(mysqld); [ "$(id -u)" != 0 ] || run=(setpriv --reuid=mysql --regid=mysql --clear-groups mysqld)
 (cd "$at"; exec "${run[@]}" --no-defaults --datadir="$at/my/data" --socket="$at/my/s" --pid-file="$at/my/pid" --skip-networking --mysqlx=OFF --skip-log-bin --innodb-flush-log-at-trx-commit=0 >"$at/my/log" 2>&1) &

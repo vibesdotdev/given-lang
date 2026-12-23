@@ -125,6 +125,7 @@ No model is part of it.
 | Only remove a user when I am admin. | You have to be an admin to remove a user. |
 | Refuse anything that leaves more than 1 user per email. | There can't be two users with the same email. |
 | Refuse anything that leaves products whose stock is less than 0. | A product's stock can't be less than 0. |
+| Refuse anything that leaves workshops with more signups than their places. | A workshop can't have more signups than its places. |
 | Refuse anything that leaves two bookings with the same room that overlap. | There can't be two bookings with the same room that overlap. |
 | A loan belongs to a book. | There can't be a loan without its book. |
 
@@ -502,6 +503,25 @@ everyone's, and the second can't be undone. So if an event about one thing remov
 by a link of a link, and nothing says which, it is asked. "Their" says it is their own, and "all" that it is all of them. Only a sentence
 that is word for word in the clear form is taken as it stands: "Whenever a member is removed from members, remove bookings." This looks at the
 meaning, in one place that every way of saying it goes through: [blood/whose.blood](https://github.com/vibesdotdev/given-lang/blob/main/blood/whose.blood).
+
+**A number says whose it counts.** "Workshops where the number of signups is more than their places" can be about each workshop's own signups or about
+all there are, and nobody would notice which before it refuses someone. So it is asked, in the clear form too, wherever a number can stand: "never", "only", "refuse",
+"get", and what something is set to.
+
+| Said about a workshop | Counts |
+|---|---|
+| the number of their signups, whose number of signups, with more than 3 signups, with more signups than their places | that workshop's own |
+| the number of all signups | all there are |
+| the number of signups | it is asked, with both to choose from |
+
+- "Its", "my", "that workshop's" and "its workshop's" work like "their". If signups belong to a workshop in two ways, "their" isn't enough, and each way is offered.
+- It is also asked when only the other side leads there: "Only add a signup when the number of signups is less than its workshop's places."
+- Where it can be only one thing it is not asked. "Only add a signup when the number of signups is less than 100" is all of them, and in "Show workshops as a list with
+  the number of signups" each line has its own.
+- **"There are no signups"** and "there is a signup" are numbers too, and the same goes for them: "it has no signups" is its own, "there are no signups anywhere"
+  is none at all, with conditions or without. In "when I am an admin or there are no admins", about a user, admins belong to nobody, so it is not asked.
+- What is said back is "their" or "all", and "it has" or "anywhere". If a later sentence says that signups belong to a workshop, an earlier one that counted them has to say which.
+- There is no such question about totals. "Get the total price of orders as …" is about all of those orders, and a condition can't have a total in it yet.
 
 `readings` in [blood/readings.blood](https://github.com/vibesdotdev/given-lang/blob/main/blood/readings.blood) gives all of them, for something that wants to ask. One reading can
 be more than one sentence. Something that can be said but changes nothing, such as "Admins can delete notes", is refused with the reason.
