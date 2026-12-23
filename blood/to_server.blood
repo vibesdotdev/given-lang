@@ -333,7 +333,7 @@ fn Sql.server_rule(mut w: Sql, r: Ruled, m: Rule, x: Minded, mut kept: Vec<Watch
     let so: Vec<str> = []
     for p in m.so { so.push(w.pred(p, it, it)) }
     let does = ""
-    for e in m.does { does.push("${if so.is_empty() { "    " } else { "      " }}${w.server_effect(e, it)}\n") }
+    for e in m.does { does.push("${if so.is_empty() { "    " } else { "      " }}${w.by_index(e, it)}\n") }
     let body = if so.is_empty() { does } else { "    IF ${std.text.join(so, " AND ")} THEN\n$does    END IF;\n" }
     let was = if m.added { "" } else { ", was ${if w.is_postgres() { "jsonb" } else { "JSON" }} NOT NULL" }
     let keeps = if x.alone { "" } else { "-- Who is in it, as of the last time this was looked at.\nCREATE TABLE $list (id INTEGER PRIMARY KEY$was);\n" }
@@ -342,7 +342,7 @@ fn Sql.server_rule(mut w: Sql, r: Ruled, m: Rule, x: Minded, mut kept: Vec<Watch
 /// Something to be run by name. `needs`: what has to be so before it can.
 fn Sql.server_change(mut w: Sql, name: str, m: Meaning, set: Option<str>, note: str, needs: str) -> File {
     let does = ""
-    for e in m.effects() { does.push("  ${w.server_effect(e, w.its_own())}\n") }
+    for e in m.effects() { does.push("  ${w.by_index(e, w.its_own())}\n") }
     let on = Given {}
     let body = does.clone()
     if set is .Some(x) {

@@ -19,11 +19,28 @@ fn Sql.mysql_routine(w: Sql, name: str, body: str, on: Given) -> str {
     "DELIMITER //\nCREATE PROCEDURE ${w.q(name)}(${if on.settles { "given_since BIGINT" } else { std.text.join(on.with.map { f => "${given_arg(f.name)} ${w.spelled(f)}" }, ", ") }})\nBEGIN\n$its${asides(body)}END //\nDELIMITER ;\n"
 }
 fn with_id(t: Thing) -> Vec<str> { let out: Vec<str> = ["id"]; for f in t.fields { out.push(f.name.clone()) }; out }
+/// The index that finds rows by this.
+fn Sql.index_of(w: Sql, t: Thing, col: str) -> str { if col == "id" { "PRIMARY" } else { w.q(if field_in(t, col).kind == .Ref { col.clone() } else { "given_by_$col" }) } }
+/// In a small table MySQL would sooner look at every row, and lock what others are changing as it goes.
+fn Sql.by_index(mut w: Sql, e: Effect, it: At) -> str {
+    let sql = w.server_effect(e, it)
+    if w.is_postgres() { return sql }
+    let which = match e { .Add { .. } => return sql, .Remove { which } => which.clone(), .Set { which, .. } => which.clone() }
+    let t: Thing = w.spec.named(w.spec.table(which.from).name).clone()
+    let by = ""
+    for p in which.so { if by.is_empty() { if p is .Two { field, op, .. } { if op == .Eq && (field == "id" || field_in(t, field).kind == .Ref) { by = field.clone() } } } }
+    if by.is_empty() { return sql }
+    let table = w.q(w.table(t))
+    let index = "FORCE INDEX (${w.index_of(t, by)})"
+    let gone = "DELETE FROM $table WHERE"
+    let set = "UPDATE $table SET"
+    if sql.starts_with(gone) { "DELETE $table FROM $table $index WHERE${cut(sql, gone.len, sql.len)}" } else if sql.starts_with(set) { "UPDATE $table $index SET${cut(sql, set.len, sql.len)}" } else { sql }
+}
 fn Sql.mysql_each(w: Sql, rule: str, t: Thing, body: str) -> str {
     let due = "FROM given_due WHERE whose = ${w.whose()} AND rule = ${w.text(rule)}"
     let next = "SELECT min(id) INTO it_id $due;\n"
     let was = if t.fields.is_empty() { "" } else { "    SELECT ${std.text.join(t.fields.map { f => "was->>${w.text("$$.\"${f.name}\"")}" }, ", ")} INTO ${std.text.join(t.fields.map { f => w.its(f.name) }, ", ")} $due AND id = it_id;\n" }
-    "  $next  WHILE it_id IS NOT NULL DO\n$was    DELETE $due AND id = it_id;\n$body    $next  END WHILE;\n"
+    "  $next  WHILE it_id IS NOT NULL DO\n$was    DELETE given_due ${due.replace(" WHERE", " FORCE INDEX (PRIMARY) WHERE")} AND id = it_id;\n$body    $next  END WHILE;\n"
 }
 fn Sql.mysql_one(mut w: Sql, set: str, t: Thing, body: str) -> str {
     let fields = with_id(t)
@@ -85,7 +102,7 @@ BEGIN
   waits: LOOP
     FETCH wanted INTO at_family, at_slot;
     IF done THEN LEAVE waits; END IF;
-    SELECT latest + n INTO latest FROM given_lock WHERE family = at_family AND slot = at_slot FOR UPDATE;
+    SELECT latest + n INTO latest FROM given_lock FORCE INDEX (PRIMARY) WHERE family = at_family AND slot = at_slot FOR UPDATE;
   END LOOP;
   CLOSE wanted;
   SET done = FALSE;
@@ -96,7 +113,7 @@ BEGIN
     IF amid THEN
       SELECT seen + n INTO seen FROM given_lock WHERE family = at_family AND slot = at_slot;
     END IF;
-    UPDATE given_lock SET n = n + 1 WHERE family = at_family AND slot = at_slot;
+    UPDATE given_lock FORCE INDEX (PRIMARY) SET n = n + 1 WHERE family = at_family AND slot = at_slot;
   END LOOP;
   CLOSE wanted;
   IF amid AND seen <> latest THEN
@@ -118,9 +135,9 @@ BEGIN
   -- One that can be seen was kept by a COMMIT without being finished. What it changed is acted on with this one.
   SELECT min(started) INTO gone FROM given_turn;
   WHILE gone IS NOT NULL DO
-    DELETE FROM given_turn WHERE started = gone;
+    DELETE given_turn FROM given_turn FORCE INDEX (PRIMARY) WHERE started = gone;
     IF ROW_COUNT() > 0 AND gone <> CONNECTION_ID() THEN
-      UPDATE given_changed SET whose = CONNECTION_ID() WHERE whose = gone;
+      UPDATE given_changed FORCE INDEX (PRIMARY) SET whose = CONNECTION_ID() WHERE whose = gone;
     END IF;
     SELECT min(started) INTO gone FROM given_turn WHERE started > gone;
   END WHILE;
@@ -228,7 +245,7 @@ fn Sql.noted_values(w: Sql, t: u64, v: Known, when: When, now: bool) -> Vec<str>
     said.map { x => "SELECT $x $after" }
 }
 fn Sql.takes_hold(w: Sql, to: u64, col: str, of: Vec<str>, how: str) -> str {
-    "  SELECT count(*) INTO @given_seen FROM (SELECT DISTINCT y.value FROM (${std.text.join(of, " UNION ALL ")}) AS y (value) WHERE y.value IS NOT NULL) AS v STRAIGHT_JOIN ${w.q(w.table(w.spec.things[to]))} AS x ON x.${w.q(col)} = v.value FOR $how OF x;\n"
+    "  SELECT count(*) INTO @given_seen FROM (SELECT DISTINCT y.value FROM (${std.text.join(of, " UNION ALL ")}) AS y (value) WHERE y.value IS NOT NULL) AS v STRAIGHT_JOIN ${w.q(w.table(w.spec.things[to]))} AS x FORCE INDEX (${w.index_of(w.spec.things[to], col)}) ON x.${w.q(col)} = v.value FOR $how OF x;\n"
 }
 /// Is anything asked for with given_wait?
 fn Waiting.late_for(mut x: Waiting, mut w: Sql, reach: Reach, t: u64) -> bool {
@@ -310,9 +327,10 @@ fn Sql.mysql_triggers(w: Sql, reach: Reach) -> str {
     }
     out
 }
-/// Whatever has changed, and points at something that isn't there.
-fn Sql.points_nowhere(w: Sql, t: Thing, f: Field, changed: str, id: str) -> str {
-    "SELECT 1 FROM (SELECT DISTINCT e.id FROM given_changed AS e WHERE e.whose = ${w.whose()} AND e.kind = ${w.text(changed)}) AS c JOIN ${w.q(w.table(t))} AS x ON $id = c.id WHERE NOT EXISTS (SELECT 1 FROM ${w.q(w.table(w.spec.named(f.to)))} AS y WHERE y.id = x.${w.q(f.name)})"
+/// Refused when what has changed `of` one kind leaves something pointing at what isn't there.
+fn Sql.points_nowhere(w: Sql, t: Thing, f: Field, of: u64, id: str, gone: str) -> str {
+    let changed: Thing = w.spec.things[of].clone()
+    "  IF ${w.touched([of])} AND EXISTS (SELECT 1 FROM given_changed AS e STRAIGHT_JOIN ${w.q(w.table(t))} AS x ON $id = e.id WHERE e.whose = ${w.whose()} AND e.kind = ${w.text(w.table(changed))}$gone AND NOT EXISTS (SELECT 1 FROM ${w.q(w.table(w.spec.named(f.to)))} AS y WHERE y.id = x.${w.q(f.name)})) THEN\n    ${w.refuse("The ${f.name} of a ${t.name} has to be one there is.")}\n  END IF;\n"
 }
 /// `lost`: what was pointed at but wasn't there when that mattered. `locks`: how to wait for what is only known by now.
 fn Sql.mysql_settles(w: Sql, reach: Reach, acts: str, checks: str, locks: str, lost: Vec<u64>) -> str {
@@ -320,7 +338,8 @@ fn Sql.mysql_settles(w: Sql, reach: Reach, acts: str, checks: str, locks: str, l
     let last = ""
     for i in 0..w.spec.things.len() { let t: Thing = w.spec.things[i].clone(); for f in t.fields { if f.kind == .Ref {
         let to = w.spec.thing(f.to) ?? 0
-        last.push("  IF ${w.touched([i, to])} AND (EXISTS (${w.points_nowhere(t, f, w.table(t), "x.id")}) OR EXISTS (${w.points_nowhere(t, f, w.table(w.spec.things[to]), "x.${w.q(f.name)}")})) THEN\n    ${w.refuse("The ${f.name} of a ${t.name} has to be one there is.")}\n  END IF;\n")
+        last.push(w.points_nowhere(t, f, i, "x.id", ""))
+        last.push(w.points_nowhere(t, f, to, "x.${w.q(f.name)}", " AND e.now IS NULL"))
     } } }
     // One that turns up after all, and not by this change, was added by someone else after it mattered.
     for t in lost {
@@ -352,9 +371,9 @@ ${if locks.is_empty() { "" } else { "    ${w.call_part("given_locks")}\n" }}${as
   IF given_since > 0 THEN
     SET given_since = 0;
     SELECT JSON_OBJECTAGG(IF(quiet, '', kind), 1) INTO @given_kinds FROM given_changed WHERE whose = ${w.whose()};
-$checks${further(asides(last))}    DELETE FROM given_changed WHERE whose = ${w.whose()};
+$checks${further(asides(last))}    DELETE given_changed FROM given_changed FORCE INDEX (PRIMARY) WHERE whose = ${w.whose()};
   END IF;
-${if lost.is_empty() { "" } else { "  DELETE FROM given_lost WHERE whose = ${w.whose()};\n" }}  DELETE FROM given_turn WHERE started = ${w.whose()};
+${if lost.is_empty() { "" } else { "  DELETE given_lost FROM given_lost FORCE INDEX (PRIMARY) WHERE whose = ${w.whose()};\n" }}  DELETE given_turn FROM given_turn FORCE INDEX (PRIMARY) WHERE started = ${w.whose()};
   COMMIT;
 END //
 DELIMITER ;
