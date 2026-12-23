@@ -199,7 +199,8 @@ pub fn remembered(spec: Spec, lock: Lock, upto: u64, locks: Vec<(str, Lock)>) ->
 
 /// `locks` holds what the files this one uses already know about themselves. A promise that nothing here can affect
 /// was settled there, and is not worked out again. `skip`: the titles of what is left out.
-pub fn check_all(spec: Spec, mut lock: Lock, upto: u64, locks: Vec<(str, Lock)>, skip: Vec<str> = []) -> Vec<Checked> fails { given.Odd } {
+/// `quick`: what to say to put things right is only looked for close by.
+pub fn check_all(spec: Spec, mut lock: Lock, upto: u64, locks: Vec<(str, Lock)>, skip: Vec<str> = [], quick: bool = false) -> Vec<Checked> fails { given.Odd } {
     let known = remembered(spec, lock, upto, locks)?
     let c = lower(spec)
     let m = given.Machine.new(c)?
@@ -208,7 +209,7 @@ pub fn check_all(spec: Spec, mut lock: Lock, upto: u64, locks: Vec<(str, Lock)>,
     for i in 0..known.len() {
         let k = known[i].clone()
         if skip.contains(k.title) { continue }
-        let v = if k.old is .Some(v) { v.clone() } else { check_one(spec, m, i, upto)? }
+        let v = if k.old is .Some(v) { v.clone() } else { check_one(spec, m, i, upto, quick)? }
         v.title = k.title.clone()
         if k.from.is_empty() { used.push((k.key.clone(), v.clone())) }
         out.push(Checked { v, kept: k.old.is_some(), from: k.from.clone() })

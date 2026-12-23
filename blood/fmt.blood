@@ -233,14 +233,15 @@ priv fn Session.breaks(s: Session, f: given.english.Formatted, mut lock: given.e
     let locks = locks_of(f.spec)?
     let before = s.before()
     let skip = if before is .Some(b) { given.english.still_so(b, f.spec)? } else { [] }
-    let now = given.english.check_all(f.spec, mut lock, 2, locks, skip)?
+    let now = given.english.check_all(f.spec, mut lock, 2, locks, skip, true)?
+    lock.checks.retain { c => c.1.holds || !c.1.gave_up.is_empty() }
     if (now.all { c => c.v.holds }) { return false }
     let known: Vec<given.Verdict> = []
     if before is .Some(b) { 
         // Only what is wrong now has to be looked at as it was before.
         let fine = given.english.titles(b)?.filter { t => !(now.any { c => c.v.title == t && !c.v.holds }) }
         let was = s.lock.clone()
-        known = given.english.check_all(b, mut was, 2, locks, fine)?.map { c => c.v.clone() }
+        known = given.english.check_all(b, mut was, 2, locks, fine, true)?.map { c => c.v.clone() }
     }
     let more: Vec<str> = []
     let broken = false
