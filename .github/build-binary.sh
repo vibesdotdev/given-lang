@@ -15,6 +15,9 @@ notices() {
   local blood=$HOME/.blood/default
   echo 'The given program has parts of these in it.'
   for x in "$blood"/{LICENSE,THIRD-PARTY-NOTICES.md,UNICODE-LICENSE.txt}; do printf '\n==== Blood: %s\n\n' "$(basename "$x")"; cat "$x"; done
+  # At the commit it was built with. Blood keeps only the packages themselves, without these.
+  local runes; runes=$(sed -n 's/^ *commit: "\(.*\)"$/\1/p' blood/package.lock | sort -u)
+  for x in LICENSE THIRD_PARTY_NOTICES.md; do printf '\n==== blood-runes: %s\n\n' "$x"; curl -fsSL --retry 5 --retry-all-errors "https://raw.githubusercontent.com/aewing/blood-runes/$runes/$x"; done
   case "$name" in linux-*) printf '\n==== musl\n\n'; cat /usr/share/doc/musl-dev/copyright ;; esac
 }
 program=given
