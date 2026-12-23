@@ -53,7 +53,7 @@ describe('what is settled', () => {
   })
   test('unless a sentence changes it, and then the checker does too', () => {
     const TASKS = 'A user has a name.\nA task belongs to a user as owner.\nWhenever a user is removed, remove tasks with owner equals that user.\nOnly add a task when there are no tasks with owner equals its owner.\nThere are never more than 1 task per owner.'
-    expect(one(TASKS.replace('there are no tasks with owner equals its owner', 'the number of tasks with owner equals its owner is less than 1'), 'There are never')).toMatchObject({ status: 'holds' })
+    expect(one(TASKS.replace('there are no tasks with owner equals its owner', 'the number of tasks with owner equals its owner is less than 1'), 'There is never')).toMatchObject({ status: 'holds' })
     const moved = `${TASKS.replace('there are no tasks with owner equals its owner', 'the number of tasks with owner equals its owner is less than 1')}\nOnly change owner of a task when its owner is not 1.`
     expect(one(moved, 'There are never')).toMatchObject({ status: 'broken', story: expect.stringContaining("'s owner becomes user") })
   })
@@ -115,7 +115,7 @@ test('adding more every time never finishes', () => {
 })
 
 test('what belongs to its own kind can be made', () => {
-  expect(one('A person belongs to a person as boss.\nThere are never more than 1 person per boss.', 'There are never').status).toBe('broken')
+  expect(one('A person belongs to a person as boss.\nThere are never more than 1 person per boss.', 'There is never').status).toBe('broken')
   const ring = "A team belongs to a member as lead.\nA member belongs to a team.\nOnly remove a team when it has no members.\nThere are never teams where their lead's team is not their id."
   expect(one(ring, 'There are never')).toMatchObject({ status: 'gave up', story: expect.stringContaining('There can never be a first') })
 })
@@ -172,5 +172,5 @@ test('what is said to hold also holds in a database that is changed at random', 
   // And it does find what is wrong, when a sentence is missing.
   const less = LIBRARY.replace(/^Only add a loan .*$/m, '')
   expect([1, 2, 3].some((seed) => broken(less, seed).length > 0)).toBe(true)
-  expect(one(less, 'There are never').status).toBe('broken')
+  expect(one(less, 'There is never').status).toBe('broken')
 }, 60_000)
