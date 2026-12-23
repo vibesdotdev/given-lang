@@ -57,7 +57,9 @@ const TOLD: [string, string][] = [
   ['Refuse anything that leaves tasks with done equals true and points equals 0.', "There can't be a task that is done and whose points are 0."],
   ['Refuse anything that leaves two bookings of the same room that overlap.', "There can't be two bookings with the same room that overlap."],
   ['Refuse anything that leaves two bookings with the same room and the same day.', "There can't be two bookings with the same room and day."],
-  ['Refuse anything that leaves rooms where the number of bookings with room equals their id is more than their size.', "The number of bookings a room has can't be more than its size."],
+  ['Refuse anything that leaves rooms where the number of bookings with room equals their id is more than their size.', "A room can't have more bookings than its size."],
+  ['Refuse anything that leaves rooms where the number of their bookings is at least their size.', 'A room has to have fewer bookings than its size.'],
+  ["Only add a booking when the number of its room's bookings is less than its room's size.", "A booking can only be added when its room has fewer bookings than its room's size."],
   ['Refuse anything that leaves bookings whose hours times 2 is more than 10.', "A booking's hours times 2 can't be more than 10."],
 ]
 

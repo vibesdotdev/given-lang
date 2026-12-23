@@ -136,7 +136,8 @@ pub enum Meaning {
 }
 
 /// `n` is its place in the file, which never changes because the file only grows.
-pub struct Statement { n: u64, line: u64, words: str, meanings: Vec<Meaning>, forgotten_by: u64 = 0 }
+/// `counts`: the numbers in it that count nobody's own, and whether it said "all".
+pub struct Statement { n: u64, line: u64, words: str, meanings: Vec<Meaning>, forgotten_by: u64 = 0, counts: Vec<(Expr, bool)> = [] }
 
 /// `single`: there is exactly one, and it starts like this. `at`: which statement each field came from.
 pub struct Thing { name: str, plural: str, fields: Vec<Field>, inferred: bool, single: Option<Vec<(str, Lit)>> = .None, at: Vec<(str, str)> = [] }
@@ -334,7 +335,7 @@ pub fn Spec.said_guards(s: Spec) -> Vec<Own<Guard>> { s.guards.filter { g => !g.
 // ---- what a meaning mentions
 
 /// Every set a meaning names and whether it asks who is asking, in the order it says so.
-pub struct Mentions { sets: Vec<str> = [], ones: Vec<str> = [], me: bool = false, it: bool = false }
+pub struct Mentions { sets: Vec<str> = [], ones: Vec<str> = [], me: bool = false, it: bool = false, counts: bool = false }
 priv fn Mentions.set(mut m: Mentions, name: str) { if !m.sets.contains(name) { m.sets.push(name.clone()) } }
 pub fn Mentions.expr(mut m: Mentions, e: Expr) {
     match e {
@@ -344,7 +345,8 @@ pub fn Mentions.expr(mut m: Mentions, e: Expr) {
         .Find { set, id } => { m.set(set); m.expr(id) }
         .Two { a, b, .. } => { m.expr(a); m.expr(b) }
         .And { of } => for x in of { m.expr(x) }
-        .Some { set, so, .. } | .Count { set, so, .. } => { m.set(set); m.expr(so) }
+        .Some { set, so, .. } => { m.set(set); m.expr(so) }
+        .Count { set, so, .. } => { m.counts = true; m.set(set); m.expr(so) }
     }
 }
 pub fn Mentions.value(mut m: Mentions, v: Value) {

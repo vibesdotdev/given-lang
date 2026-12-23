@@ -691,6 +691,13 @@ fn Way.having_one(mut w: Way, x: At) -> Vec<Pred> fails { Trouble } {
         let b = w.value(.Some(f.clone()))?
         return [two(op, w.member(x, f).e.clone(), move b)]
     }
+    if w.sees(0, "more less") && w.peek(1) != "than" { // "more signups than its places"
+        let op: given.Op = if w.eat("more") { .Gt } else { w.i += 1; .Lt }
+        let e = w.amount_had(x)?
+        w.must(e is .Count { .. } && w.eat("than"))?
+        let b = w.value(.Some(Field { name: "", kind: .Number }))?
+        return [two(op, e, move b)]
+    }
     if w.eat("between") { // "between 1 and 5 stars"
         let a = w.number() ?? { fail w.lost() }
         w.must(w.eat("and"))?

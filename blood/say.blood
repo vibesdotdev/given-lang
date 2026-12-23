@@ -90,6 +90,10 @@ fn Spec.expr_said(s: Spec, e: Expr, who: str, me: str) -> str {
         .Not { of } => if of is .Some { set, name, so } { s.some_said(set, name, so, true, who, me) } else { "" }
         .Count { set, so, .. } => {
             let conds: Vec<Expr> = if so is .And(of) { of.clone() } else { [so.clone()] }
+            // "the number of their signups", when there is one way that these belong to it
+            if conds.len() > 0 { if conds[0] is .Two { op, a, b } { if a is .Get { field, of } { if op == .Eq && b == row_id() && of is .Var(_) && s.ways(set, field).len() == 1 {
+                return "the number of $me $set${s.withs_said(conds.slice(1, conds.len()), who, me)}"
+            } } } }
             "the number of $set${s.withs_said(conds, who, me)}"
         }
         .And { of } => { let out: Vec<str> = []; for x in of { out.push(s.expr_said(x, who, me)) }; std.text.join(out, " and ") }
@@ -198,7 +202,8 @@ fn Spec.preds_said(s: Spec, ps: Vec<Pred>, who: str, it: bool) -> str {
 }
 priv fn lead(i: u64, it: bool, worked: bool, equals: bool) -> str { if it { "its " } else if i > 0 { if worked { "their " } else { "" } } else if equals { "with " } else { "whose " } }
 
-fn Spec.among_said(s: Spec, x: Some, who: str) -> str {
+fn Spec.among_said(s: Spec, as_meant: Some, who: str) -> str {
+    let x = s.some_with_all(as_meant)
     if !x.so.is_empty() { return "${x.from} ${s.preds_said(x.so, who, false)}" }
     for t in s.things { if t.plural == x.from && t.single.is_some() { return "the ${t.name}" } }
     x.from.clone()
@@ -307,7 +312,8 @@ pub fn Spec.say(s: Spec, m: Meaning) -> str {
     let x = s.sentence(m)
     "${std.text.upper(cut(x, 0, 1))}${cut(x, 1, x.len)}."
 }
-fn Spec.sentence(s: Spec, x: Meaning) -> str {
+fn Spec.sentence(s: Spec, as_meant: Meaning) -> str {
+    let x = s.with_all(as_meant)
     match x {
         .Use { names, from } => "use ${listed(names, "and")} from $from"
         .Thing { name, fields } => fields_said(name, fields)

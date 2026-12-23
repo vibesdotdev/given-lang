@@ -15,7 +15,7 @@ export const worked = (seed: number): string => {
   let x = seed * 2654435761 + 7
   const pick = <T>(xs: T[]): T => { x = (Math.imul(x ^ (x >>> 15), 2246822519) + 0x9e3779b9) >>> 0; return xs[x % xs.length]! }
   const how = () => pick(['more than', 'less than', 'at least', 'at most', 'not', ''])
-  const amount = (whose: string) => pick([`${whose} cost`, `${whose} room's size`, `${whose} room's owner's age`, `the number of bookings with room equals ${whose} room`, `the number of open rooms`, '2', 'my age'])
+  const amount = (whose: string) => pick([`${whose} cost`, `${whose} room's size`, `${whose} room's owner's age`, `the number of bookings with room equals ${whose} room`, `the number of all open rooms`, '2', 'my age'])
   const sum = (whose: string) => { const a = amount(whose); return pick([a, a, `${a} plus ${amount(whose)}`, `${a} times 2`, `${a} minus ${amount(whose)} times 2`, `${a} plus 1`]) }
   const worth = (whose: string) => { let s = sum(whose); while (/^\d+$/.test(s)) s = sum(whose); return s }
   const about = (whose: string) => pick([
