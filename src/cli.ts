@@ -8,6 +8,7 @@ import { sayerOf } from './say'
 import { lower } from './core'
 import { accept, build, changedHistory, checkAll, loadLock, saveLock, type Lock } from './build'
 import { targetOf, TARGETS } from './targets/all'
+import { version } from '../package.json'
 
 const USAGE = `given read FILE.given                    say back what each sentence means
 given check FILE.given                   find sentences that break, fight or loop
@@ -18,6 +19,7 @@ given draft FILE.given "what you want"   write sentences for it, check them, and
 given data FILE.given --db FILE.db       what a SQLite database needs, and what in it breaks a promise
 given lift FILE.ts|FILE.svelte|FILE.db   turn code or a database into sentences, as a draft
 given forms                              list the kinds of sentence
+given --version                          which one this is
 
 build    --out DIR    where generated files go (default: out/NAME/TARGET)
 check    --upto N     how many of each thing to try (default 2)
@@ -109,7 +111,9 @@ async function data(spec: Spec) {
   if (p.wrong.length) process.exit(1)
 }
 
-if (verb === 'forms') console.log(FORMS.join('\n'))
+if (['--help', '-h', 'help'].includes(verb!)) console.log(USAGE)
+else if (verb === '--version') console.log(`given ${version}`)
+else if (verb === 'forms') console.log(FORMS.join('\n'))
 else if (!verb || !file || !['read', 'check', 'build', 'lift', 'data', 'draft', 'core'].includes(verb)) stop(USAGE)
 else if (!existsSync(file) && verb !== 'draft') stop(`There is no file ${file}.`)
 else if (verb === 'lift') {
@@ -150,6 +154,7 @@ else if (verb === 'lift') {
     for (const f of b.removed) console.log(`  removed ${f}`)
     for (const f of b.edited) console.log(`  ${red('left alone')} ${f}: it was edited by hand. "given lift" can turn the edit into a sentence.`)
     if (b.agrees?.wrong) stop(`${red('The generated code does not do what the sentences say:')}\n${b.agrees.wrong}`)
+    if (b.untried) { console.error(`${bold('Written, but not tried.')} ${b.untried} With that in place, build again.`); process.exit(2) }
     console.log(`  behaves as the sentences say in all ${b.agrees!.cases} changes tried${b.agrees!.kept ? dim(' (unchanged)') : ''}`)
   }
 }

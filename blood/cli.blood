@@ -2,7 +2,7 @@ namespace given
 
 // What people type: "given read app.given". src/cli.ts is the same in TypeScript, and does the rest of the commands.
 
-priv const USAGE: str = "given read FILE.given      say back what each sentence means
+const USAGE: str = "given read FILE.given      say back what each sentence means
 given check FILE.given     find sentences that break, fight or loop
 given build FILE.given --to TARGET   check, then generate: typescript, svelte or blood, or anything else with a program of your own: --to ./my-target
 given core FILE.given      the published form, which such a program is given
@@ -11,7 +11,12 @@ given forms                list the kinds of sentence
 build    --out DIR         where generated files go (default: out/NAME/TARGET)
 check    --upto N          how many of each thing to try (default 2)
 
+given --version            which one this is
+
 With nothing after it, given answers one message about a program, as any target does."
+/// The same as in package.blood and package.json. A test holds them together.
+const VERSION: str = "0.0.1"
+priv const ELSEWHERE: str = "is not in this program yet. The one that runs on Bun has it: https://github.com/vibesdotdev/given-lang"
 
 /// What a command has to say, printed all at once.
 priv struct Printed { text: str = "" }
@@ -22,8 +27,8 @@ priv struct Paint { on: bool }
 priv fn Paint.with(p: Paint, code: u64, s: str) -> str { if p.on { "\u{1b}[${code}m$s\u{1b}[0m" } else { s.clone() } }
 priv fn Paint.dim(p: Paint, s: str) -> str { p.with(2, s) }
 
-/// Why a command stops, as it is told.
-priv struct Halt { why: str }
+/// Why a command stops, as it is told, and what it ends with.
+priv struct Halt { why: str, code: u8 = 1 }
 
 /// A file and every file it uses, directly or not. One that isn't there is left for the reader to point out.
 priv fn gather(path: str, mut all: Vec<given.english.File>) needs { std.sys.Fs } {
@@ -109,7 +114,7 @@ priv fn target_of(to: str) -> given.english.Target needs { std.sys.Fs } fails { 
     if to == "blood" { return .Blood }
     if to == "typescript" { return .TypeScript }
     if to == "svelte" { return .Svelte }
-    if !to.contains("/") { fail Halt { why: if given.english.among(to, TARGETS) { "$to is not in this program yet. Until it is: bun src/cli.ts build FILE.given --to $to" } else { "Say what to build with --to: typescript, svelte, blood, or the path of a program, such as ./my-target." } } }
+    if !to.contains("/") { fail Halt { why: if given.english.among(to, TARGETS) { "$to $ELSEWHERE" } else { "Say what to build with --to: typescript, svelte, blood, or the path of a program, such as ./my-target." } } }
     if !std.sys.Fs.exists(to)? { fail Halt { why: "There is no target $to." } }
     .Program { path: whole_path(to)?, name: given.english.base_name(to) }
 }
@@ -128,6 +133,7 @@ priv fn build_file(path: str, spec: given.english.Spec, mut lock: given.english.
     for f in b.removed { out.line("  removed $f") }
     for f in b.edited { out.line("  ${p.with(31, "left alone")} $f: it was edited by hand. \"given lift\" can turn the edit into a sentence.") }
     if !b.wrong.is_empty() { fail Halt { why: "${p.with(31, "The generated code does not do what the sentences say:")}\n${b.wrong}" } }
+    if !b.untried.is_empty() { fail Halt { why: "${p.with(1, "Written, but not tried.")} ${b.untried} With that in place, build again.", code: 2 } }
     out.line("  behaves as the sentences say in all ${b.cases} changes tried${if b.unchanged { p.dim(" (unchanged)") } else { "" }}")
 }
 
@@ -151,8 +157,12 @@ pub fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.P
         i += 1
     }
     if rest.len() == 1 && rest[0] == "forms" { for f in given.english.FORMS { out.line(f) }; std.sys.Stdio.write_out(out.text)?; return 0 }
+    if rest.len() == 1 && given.english.among(rest[0], "--help -h help") { std.sys.Stdio.write_out("$USAGE\n")?; return 0 }
+    if rest.len() == 1 && rest[0] == "--version" { std.sys.Stdio.write_out("given $VERSION\n")?; return 0 }
+    if !rest.is_empty() && given.english.among(rest[0], "data draft lift") { std.sys.Stdio.eprintln("${rest[0]} $ELSEWHERE"); return 1 }
     if rest.len() != 2 || !given.english.among(rest[0], "read check build core") || upto == 0 { std.sys.Stdio.eprintln(USAGE); return 1 }
     let ok = true
+    let code: u8 = 1
     let why = try {
         let verb = rest[0].clone()
         let path = rest[1].clone()
@@ -168,10 +178,11 @@ pub fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.P
         }
         ""
     } catch {
-        Halt { why } | Odd { what: why } | given.english.Stopped { why } => why
+        Halt { why, code: ends } => { code = ends; why }
+        Odd { what: why } | given.english.Stopped { why } => why
         _ => ?
     }
     std.sys.Stdio.write_out(out.text)?
-    if !why.is_empty() { std.sys.Stdio.eprintln(why); return 1 }
+    if !why.is_empty() { std.sys.Stdio.eprintln(why); return code }
     if ok { 0 } else { 1 }
 }

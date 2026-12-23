@@ -14,6 +14,9 @@ export type Try = { world: Record<string, Row[]>; me: number; change: CoreChange
 export type Tried = { refused?: string; world: Record<string, Record<string, Lit>[]>; sets: Record<string, number[]>; numbers: Record<string, number> }
 export type Reply = { results: Tried[]; says?: string } // says: what running the program prints
 
+/** Thrown when what would run the generated code is not here. The files are fine to have, and the build says so. */
+export class Untried extends Error {}
+
 export type Target = {
   name: string
   units: (spec: Spec) => Unit[]
