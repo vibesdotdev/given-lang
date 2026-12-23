@@ -106,14 +106,15 @@ them is not proved but tried, change by change. [DESIGN.md](DESIGN.md#what-is-pr
 `given fmt`, which only the Blood program has, turns what you wrote into clear English that says exactly what will run:
 
 ```
-- When a user is deleted, delete their notes          Whenever a user is removed, remove that user's notes.
+- When a user is deleted, delete their notes          Whenever a user is removed from users, remove notes with author equals that user.
 - Nadie puede tener más de cinco notas                Refuse anything that leaves more than 5 notes per author.
 - It should show a header bar at the top              Not settled: it should show a header bar at the top. # Missing: where something goes on a page
 ```
 
-What can mean two things leads to a question, with the shortest situation in which they differ, in a terminal or as
+There are many ways to say something, and one way it is written down: what `given read` says back. So a sentence that Given reads already
+is written that way too, without a model, and means exactly what it did. What can mean two things leads to a question, with the shortest situation in which they differ, in a terminal or as
 `--answer 12=a`. What can't be said exactly stays in your words, and nothing is built until it is settled, or you say `--unsettled`.
-`--add "…"` adds something and shows the difference it makes, `--show` writes nothing, and `--check` tells CI whether anything would change.
+`--add "…"` adds something and shows the difference it makes. It writes nothing if that would break a promise, and says what would keep it. `--show` writes nothing, and `--check` tells CI whether anything would change.
 Your own words are kept in the lock file: `given why FILE.given 12` shows them.
 
 `fmt` and `draft` run `claude -p`, unless `GIVEN_COMMAND` names another command. If it is empty, there is no model, and what the

@@ -55,11 +55,11 @@ class Desk {
   fmt(...more: string[]) { return this.run('fmt', 'app.given', ...more) }
 }
 const one = (...clear: string[]): Reply => ({ readings: [{ clear }] })
-const DELETE = 'When a user is deleted, delete their notes'
+const DELETE = 'Somebody leaves and their notes go too'
 const DELETED = 'Whenever a user is removed from users, remove notes with author equals that user.'
 const DELETED_TOO = "Whenever a user is removed, remove that user's notes." // the same, but not in the clear form
 const BAR = 'It should show a header bar at the top of the screen'
-const ACTIVE = "Inactive users can't add notes"
+const ACTIVE = "Inactive folks are not to write anything"
 const WHO: Reply = { readings: [{ clear: ['Only add a note when I am active.'], by: 'It depends on who is asking' }, { clear: ["Only add a note when its author's active equals true."], by: 'It depends on whose note it is' }] }
 
 describe('what is clear', () => {
@@ -135,7 +135,7 @@ describe('what is not settled', () => {
     const d = new Desk(`${BASE}${DELETE}\nGet users with active equals true as active users\n`, { [DELETE]: one(DELETED) }, false)
     const { code, out } = d.fmt()
     expect([code, out]).toEqual([0, expect.stringContaining('no model was asked')])
-    expect(d.added).toBe('Not settled: when a user is deleted, delete their notes.\nGet users with active equals true as active users.')
+    expect(d.added).toBe('Not settled: somebody leaves and their notes go too.\nGet users with active equals true as active users.')
     d.model = true
     expect([d.fmt().code, d.added]).toEqual([0, `${DELETED}\nGet users with active equals true as active users.`])
     expect(d.lock.words['6'].said).toBe(DELETE)
@@ -156,7 +156,7 @@ describe('what is not settled', () => {
       const d = new Desk(`${BASE}${DELETE}`, { [DELETE]: [one(bad), one(DELETED)] })
       expect([bad, d.fmt().code, d.asked, d.added]).toEqual([bad, 0, 2, DELETED])
       const never = new Desk(`${BASE}${DELETE}`, { [DELETE]: one(bad) })
-      expect([bad, never.fmt().code, never.asked, never.added.slice(0, 60)]).toEqual([bad, 0, 3, 'Not settled: when a user is deleted, delete their notes. # M'])
+      expect([bad, never.fmt().code, never.asked, never.added.slice(0, 57)]).toEqual([bad, 0, 3, 'Not settled: somebody leaves and their notes go too. # M'])
     }
   }, 60_000)
 })
@@ -178,7 +178,7 @@ describe('questions', () => {
     expect([d.fmt('--answer', '6=b', '--answer', '6=b').code, d.asked, d.added]).toEqual([0, 1, "Only add a note when its author's active equals true."])
   })
   test('the same behaviour is no question, and neither is what is only looks', () => {
-    const list = 'show the notes'
+    const list = 'the notes on a page, please'
     const d = new Desk(`${BASE}${DELETE}\n${list}`, {
       [DELETE]: { readings: [{ clear: [DELETED] }, { clear: ['Whenever a user is removed, remove notes with author equals that user.'] }] },
       [list]: { readings: [{ clear: ['Show notes as a list with title.'] }, { clear: ['Show notes as a list with title and body, newest first.'] }] },
@@ -199,7 +199,7 @@ describe('questions', () => {
   })
   test('can be left, or answered in other words', () => {
     const d = new Desk(`${BASE}${ACTIVE}.`, { [ACTIVE]: WHO, 'nobody removes notes': one('Only remove a note when it is not in notes.') })
-    expect([d.fmt('--answer', '6=leave').code, d.added]).toEqual([0, "Not settled: inactive users can't add notes."])
+    expect([d.fmt('--answer', '6=leave').code, d.added]).toEqual([0, "Not settled: inactive folks are not to write anything."])
     expect([d.fmt().code, d.asked]).toEqual([0, 1])
     d.source = `${BASE}${ACTIVE}.`
     expect([d.fmt('--answer', "6=Only add a note when its author is me.").code, d.added]).toEqual([0, 'Only add a note when its author equals me.'])
@@ -230,11 +230,11 @@ describe('what the checker asks by itself', () => {
       expect(d.fmt('--check').code).toBe(0)
     }
   }
-  test('a promise that nothing keeps', () => asks('Nobody may have more than five notes', ['There are never more than 5 notes per author.'], 'is a promise that nothing keeps',
+  test('a promise that nothing keeps', () => asks('Five notes is plenty for anyone', ['There are never more than 5 notes per author.'], 'is a promise that nothing keeps',
     [['a', 'Refuse anything that leaves more than 5 notes per author.'], ['b', 'There are never more than 5 notes per author.']]), 30_000)
   test('a right that people can give themselves', () => asks('Only active people add notes', ['Only add a note when I am active.'], 'anyone can make that so',
     [['a', 'Only add a note when I am active.\nOnly add a user when its active equals false or I am active or there is no user with active equals true.\nOnly change active of a user when I am active or there is no user with active equals true.'], ['b', 'Only add a note when I am active.']]))
-  test('a limit that only holds at the start', () => asks("Titles can't be empty", ['Only add a note when its title is not empty.'], 'is only looked at when a note is added',
+  test('a limit that only holds at the start', () => asks("An untitled note is no good", ['Only add a note when its title is not empty.'], 'is only looked at when a note is added',
     [['a', 'Refuse anything that leaves notes with title equals empty.'], ['b', 'Only add a note when its title is not empty.']]))
   const LANE = 'Only add a booking when the number of bookings with lane equals its lane and day equals its day is less than'
   const POOL = 'A booking has a lane number, a day date and a paid flag.\n'
@@ -266,7 +266,7 @@ describe('what the checker asks by itself', () => {
 
 describe('numbers', () => {
   test('of a program that was clear or is mentioned never move, and what is needed besides goes to the end', () => {
-    const line = 'show my own notes'
+    const line = 'my own stuff goes on the page'
     const clear = ['Get notes with author equals me as my notes.', 'Show my notes as a list with title.']
     const d = new Desk(`${BASE}${line}.\nShow users as a list with name.\nInstead of statement 7, show users as a list with email.`, { [line]: one(...clear) })
     expect([d.fmt().code, d.added]).toEqual([0, `${clear[0]}\nShow users as a list with name.\nInstead of statement 7, show users as a list with email.\n${clear[1]}`])

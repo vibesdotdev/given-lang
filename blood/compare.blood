@@ -235,7 +235,7 @@ fn reason(m: given.Machine, x: given.Outcome) -> str {
         _ => "loop"
     }
 }
-priv const TRIES: u64 = 40000
+priv const AT_ONCE_TRIES: u64 = 40000
 
 /// The shortest situations in which these programs do different things, at most so many, each for another reason.
 pub fn compare(specs: Vec<Spec>, upto: u64, most: u64) -> Compared fails { given.Odd } {
@@ -287,7 +287,7 @@ pub fn compare(specs: Vec<Spec>, upto: u64, most: u64) -> Compared fails { given
             if out.all.len() >= most { return out }
         } } }
         for a in s.changes(w) {
-            if seen.changes > TRIES { out.unsure = true; return out }
+            if seen.changes > AT_ONCE_TRIES { out.unsure = true; return out }
             seen.changes += 1
             let ends: Vec<given.Outcome> = []
             for k in 0..many {
