@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="{{ site.lang | default: 'en-US' }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+{% seo %}
+<link rel="icon" href="{{ '/site/icon.svg' | relative_url }}" type="image/svg+xml">
+<link rel="stylesheet" href="{{ '/site/site.css' | relative_url }}">
+</head>
+<body>
+<header class="top"><a class="name" href="{{ '/' | relative_url }}">Given</a>
+<nav aria-label="Site"><a class="keep" href="{{ '/README.html' | relative_url }}">Guide</a><a href="{{ '/DESIGN.html' | relative_url }}">Design</a><a href="{{ '/PRIOR-ART.html' | relative_url }}">Compared</a><a class="keep" href="https://github.com/vibesdotdev/given-lang">GitHub</a></nav></header>
+<main class="text">{{ content }}</main>
+</body>
+</html>

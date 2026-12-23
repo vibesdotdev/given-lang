@@ -1,5 +1,5 @@
-# The page at https://given.vibes.dev/ is README.md, and this is what it says about itself:
-# its title, description and share image, in search results and wherever a link to it is pasted.
+# The page at https://given.vibes.dev/ is index.html, which site/make.ts makes. This is what the documents beside it say
+# about themselves (README.md, DESIGN.md, PRIOR-ART.md), in search results and wherever a link to them is pasted.
 title: Given
 tagline: Programs written in plain English
 description: >-
@@ -15,6 +15,6 @@ defaults:
         path: /site/share.png
         width: 1200
         height: 630
-        alt: "Three English sentences of a Given program, and the checker saying that the promise among them holds."
+        alt: "Two rules and a promise of a lending library, in English, and below them: this promise holds."
 # Samples and examples stay, because README.md links to them.
-exclude: [given, blood, src, tests, evals, out, node_modules, package.json, bun.lock, tsconfig.json, site/share.html, site/check.sh]
+exclude: [given, blood, src, tests, evals, out, node_modules, package.json, bun.lock, tsconfig.json, site/share.html, site/check.sh, site/front.html, site/make.ts, site/library.given, site/prepare.sh, site/links.py]
