@@ -125,6 +125,8 @@ export type Head = (typeof HEADS)[number]
 /** Can this be followed by someone who has nothing else? */
 export const wholeAddress = (s: string) => /^https?:\/\/[^\x00-\x20/][^\x00-\x20]*$/.test(s)
 export type Page = Of<'head' | 'show' | 'text' | 'tell' | 'value' | 'form' | 'button'>
+/** Has this a place of its own on the page? A button that each of a set has is wherever they are. */
+export const onPage = (m: Meaning): boolean => ['head', 'show', 'text', 'tell', 'value', 'form'].includes(m.kind) || (m.kind === 'button' && !m.set)
 
 /** Another file this one uses. Its rules and promises hold here too, whatever names are used from it. */
 export type Module = { name: string; key: string; spec: Spec }
@@ -241,6 +243,8 @@ export const byN = (a: N, b: N): number => {
   const [x, y] = [a, b].map((n) => (typeof n === 'number' ? ['~', n] : [n.slice(0, n.lastIndexOf(' ')), Number(n.slice(n.lastIndexOf(' ') + 1))]) as [string, number])
   return x![0] === y![0] ? x![1] - y![1] : x![0] < y![0] ? -1 : 1
 }
+/** "2, 3 and accounts 6" */
+export const numbers = (ns: N[]) => [...ns].sort(byN).join(', ').replace(/, ([^,]+)$/, ' and $1')
 /** s006, or accounts-s006 */
 export const slug = (n: N): string => {
   const [m, k] = typeof n === 'number' ? ['', n] : [n.slice(0, n.lastIndexOf(' ')) + '-', Number(n.slice(n.lastIndexOf(' ') + 1))]

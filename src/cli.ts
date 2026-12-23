@@ -2,14 +2,17 @@
 import { Database } from 'bun:sqlite'
 import { existsSync, readFileSync } from 'node:fs'
 import { basename, relative, resolve } from 'node:path'
-import { byN, type N, type Spec } from './ir'
+import { numbers, type Spec } from './ir'
 import { FORMS, ReadError, read } from './read'
 import { sayerOf } from './say'
 import { lower } from './core'
-import { accept, build, changedHistory, checkAll, loadLock, saveLock, type Lock } from './build'
+import { accept, build, changedHistory, checkAll, loadLock, remembered, saveLock, type Lock } from './build'
+import { now, why, written } from './now'
 import { targetOf, TARGETS } from './targets/all'
 
 const USAGE = `given read FILE.given                    say back what each sentence means
+given now FILE.given                     the program as it is now, without what was replaced
+given why FILE.given 12                  how statement 12 came to be, and what rests on it
 given check FILE.given                   find sentences that break, fight or loop
 given build FILE.given --to TARGET       check, then generate: ${Object.keys(TARGETS).join(', ')},
                                          or anything else with a program of your own: --to ./my-target
@@ -20,7 +23,7 @@ given lift FILE.ts|FILE.svelte|FILE.db   turn code or a database into sentences,
 given forms                              list the kinds of sentence
 
 build    --out DIR    where generated files go (default: out/NAME/TARGET)
-check    --upto N     how many of each thing to try (default 2)
+check    --upto N     how many of each thing to try (default 2), and for "why", how many were tried
 draft    --accept     add the sentences to the file, if nothing breaks
 data     --apply      make the changes; without it, they are only shown
          --rules      have the database apply the sentences itself, whatever program uses it`
@@ -63,11 +66,11 @@ function readBack(spec: Spec, from = 1) {
   for (const m of spec.modules) console.log(dim(`     Also true here: everything in ${relative('.', m.key)} (${m.spec.statements.length} statements)`))
 }
 
-const numbers = (ns: N[]) => [...ns].sort(byN).join(', ').replace(/, ([^,]+)$/, ' and $1')
+const locksOf = (spec: Spec) => Object.fromEntries(spec.modules.map((m) => [m.name, loadLock(m.key)]))
 
 function check(path: string, spec: Spec, quiet = false): { ok: boolean; lock: Lock } {
   const lock = loadLock(path)
-  const locks = Object.fromEntries(spec.modules.map((m) => [m.name, loadLock(m.key)]))
+  const locks = locksOf(spec)
   const history = [
     ...changedHistory(spec, lock).map((h) => h.problem),
     ...spec.modules.flatMap((m) => changedHistory(m.spec, locks[m.name]!).map((h) => `${m.name}.given: ${h.problem}`)),
@@ -110,7 +113,7 @@ async function data(spec: Spec) {
 }
 
 if (verb === 'forms') console.log(FORMS.join('\n'))
-else if (!verb || !file || !['read', 'check', 'build', 'lift', 'data', 'draft', 'core'].includes(verb)) stop(USAGE)
+else if (!verb || !file || !['read', 'now', 'why', 'check', 'build', 'lift', 'data', 'draft', 'core'].includes(verb)) stop(USAGE)
 else if (!existsSync(file) && verb !== 'draft') stop(`There is no file ${file}.`)
 else if (verb === 'lift') {
   if (/\.(db|sqlite3?)$/.test(file)) console.log((await import('./data')).liftDatabase(new Database(file, { readonly: true })).text)
@@ -132,6 +135,15 @@ else if (verb === 'lift') {
 } else {
   const spec = load(file)
   if (verb === 'read') readBack(spec)
+  else if (verb === 'now') {
+    const all = spec.statements.length, gone = spec.statements.filter((s) => s.forgottenBy || s.meanings.every((m) => m.kind === 'forget')).length
+    console.log(dim(`# ${basename(file)} as it is now: ${all - gone} of its ${all} statements. A number after a sentence is where it is from.`))
+    console.log(`\n${written(spec, now(spec), { title: bold, note: dim })}`)
+  } else if (verb === 'why') {
+    const n = /^\d+$/.test(more[0] ?? '') ? Number(more[0]) : 0
+    if (!spec.statements.some((s) => s.n === n)) stop(more[0] ? `There is no statement ${more[0]} in ${file}, which has ${spec.statements.length}.` : `Say which statement: given why ${file} 12`)
+    console.log(why(spec, n, remembered(spec, loadLock(file), upto, locksOf(spec)), { title: bold, note: dim }))
+  }
   else if (verb === 'core') console.log(JSON.stringify(lower(spec), null, 1))
   else if (verb === 'data') await data(spec)
   else {

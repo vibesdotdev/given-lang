@@ -1,0 +1,205 @@
+namespace given.english
+
+// A file only grows, so after a while most of it is history. This is the other way to look at it: the program as it is
+// now, in the clear form, put in the order a person would read it in. src/now.ts is the same in TypeScript.
+
+/// One thing that is so, and the statements that say it.
+pub struct Line { m: Meaning, ns: Vec<str> }
+pub struct Part { title: str, lines: Vec<Line> }
+
+/// What goes under each heading, and in what order. Everything here uses only what comes before it.
+priv const PARTS: [str; 9] = ["What comes from other files", "What there is", "What is kept or answered elsewhere", "Sets and numbers", "What happens", "What is allowed", "What is promised", "The page", "Examples"]
+/// Where a meaning goes, and what it follows there.
+priv fn place(m: Meaning) -> (u64, u64) {
+    match m {
+        .Use { .. } => (0, 0)
+        .Thing { .. } => (1, 0)
+        .Single { .. } => (1, 1)
+        .Me { .. } => (1, 2)
+        .One { .. } => (1, 3)
+        .Source { .. } | .Outside { .. } => (2, 0)
+        .View { .. } | .Number { .. } => (3, 0)
+        .Rule { .. } | .Every { .. } => (4, 0)
+        .Guard { .. } | .Refuse { .. } => (5, 0)
+        .Promise { .. } => (6, 0)
+        .Example { .. } => (8, 0)
+        .Forget { .. } => (9, 0)
+        _ => (7, 0)
+    }
+}
+
+/// Any meanings, as the parts of a document. Those under one heading stay in the order given, unless one is made from another.
+pub fn arranged(lines: Vec<Line>) -> Vec<Part> {
+    let out: Vec<Part> = []
+    for i in 0..PARTS.len() {
+        let mine: Vec<Line> = []
+        for k in 0..4u64 { for l in lines { if place(l.m) == (i, k) { mine.push(l.clone()) } } }
+        if mine.is_empty() { continue }
+        out.push(Part { title: PARTS[i].clone(), lines: if i == 3 { made_first(mine) } else if i == 7 { page_lines(mine) } else { mine } })
+    }
+    out
+}
+
+/// A set after the ones it is made from, which a later statement may have replaced.
+priv fn made_first(lines: Vec<Line>) -> Vec<Line> {
+    let order: Vec<u64> = []
+    for i in 0..lines.len() { put_first(lines, i, mut order) }
+    order.map { i => lines[i].clone() }
+}
+priv fn put_first(lines: Vec<Line>, i: u64, mut order: Vec<u64>) {
+    if order.contains(i) { return }
+    for set in lines[i].m.mentions().sets { for k in 0..lines.len() { if k != i { if lines[k].m is .View { m } { if m.name == set { put_first(lines, k, mut order) } } } } }
+    order.push(i)
+}
+
+/// The set that each one of has this beside it.
+priv fn beside(m: Meaning) -> str { match m { .Button { m: b } => b.set.clone() ?? "", .Input { set, .. } => set.clone(), _ => "" } }
+/// What the page says about itself comes first, and what each of a set has beside it after the first list of that set.
+priv fn page_lines(lines: Vec<Line>) -> Vec<Line> {
+    let out: Vec<Line> = []
+    let listed: Vec<str> = []
+    for l in lines { if l.m is .Head { .. } { out.push(l.clone()) } }
+    for l in lines {
+        if l.m is .Head { .. } { continue }
+        if !beside(l.m).is_empty() { continue }
+        out.push(l.clone())
+        if l.m is .Show { set, .. } { if !listed.contains(set) {
+            listed.push(set.clone())
+            for b in lines { if beside(b.m) == set { out.push(b.clone()) } }
+        } }
+    }
+    for b in lines { let set = beside(b.m); if !set.is_empty() && !listed.contains(set) { out.push(b.clone()) } }
+    out
+}
+
+/// The program as it is now. What a thing has is said together, whichever statements it came from.
+pub fn Spec.now(s: Spec) -> Vec<Part> {
+    let all = s.used()
+    let said: Vec<Line> = []
+    for x in s.statements { if x.forgotten_by == 0 { for m in x.meanings { said.push(Line { m: m.clone(), ns: ["${x.n}"] }) } } }
+    for t in s.things {
+        let answered = if s.outside_of(t.name) is .Some(o) { s.outsides[o].m.fields().map { f => f.name.clone() } } else { [] }
+        let named: Vec<str> = []
+        let ns: Vec<str> = []
+        for l in said { if l.m is .Thing { name, fields } { if name == t.name { for f in fields { named.push(f.name.clone()) }; ns.push(l.ns[0].clone()) } } }
+        let mine = !ns.is_empty()
+        let fields: Vec<Field> = []
+        for f in t.fields {
+            let at = ""
+            for a in t.at { if a.0 == f.name { at = a.1.clone() } }
+            let here = !at.is_empty() && !at.contains(" ")
+            // What a statement said a thing has stays when the statement is replaced, so it is still said here.
+            if !(here && !answered.contains(f.name)) && !named.contains(f.name) { continue }
+            fields.push(f.clone())
+            if here && !ns.contains(at) { ns.push(at) }
+        }
+        if fields.is_empty() && !mine && (s.owner.any { o => o.0 == t.plural }) { continue }
+        ns.sort_by { (a: str, b: str) -> Ordering => given.by_n(a, b) }
+        all.push(Line { m: .Thing { name: t.name.clone(), fields }, ns })
+    }
+    for l in said { if !(l.m is .Use { .. }) && !(l.m is .Thing { .. }) && !l.m.on_page() { all.push(l.clone()) } }
+    for p in s.page { all.push(Line { m: p.m.clone(), ns: [p.n.clone()] }) }
+    arranged(all)
+}
+/// What another file said holds here for good, so every name ever used from it is still used.
+priv fn Spec.used(s: Spec) -> Vec<Line> {
+    let out: Vec<Line> = []
+    for x in s.statements { for m in x.meanings { if m is .Use { names, from } {
+        let all: Vec<str> = []
+        let ns: Vec<str> = []
+        let at = out.len()
+        for i in 0..out.len() { if out[i].m is .Use { names: old, from: same } { if same == from { all = old.clone(); ns = out[i].ns.clone(); at = i } } }
+        for n in names { if !all.contains(n) { all.push(n.clone()) } }
+        ns.push("${x.n}")
+        let l = Line { m: .Use { names: all, from: from.clone() }, ns }
+        if at < out.len() { out[at] = l } else { out.push(l) }
+    } } }
+    out
+}
+
+/// What goes before a heading and before a note in a terminal, and after either.
+pub struct Look { title: str = "", note: str = "", end: str = "" }
+priv fn Look.titled(l: Look, s: str) -> str { "${l.title}$s${l.end}" }
+priv fn Look.noted(l: Look, s: str) -> str { "${l.note}$s${l.end}" }
+
+/// A document as text: a heading for each part, and after each sentence the statements it comes from.
+pub fn Spec.written(s: Spec, parts: Vec<Part>, look: Look) -> str {
+    let out: Vec<str> = []
+    for p in parts {
+        let text = "${look.titled("# ${p.title}")}\n"
+        for l in p.lines { text.push("\n${s.say(l.m)}${if l.ns.is_empty() { "" } else { look.noted("  # ${std.text.join(l.ns, ", ")}") }}") }
+        out.push(text)
+    }
+    std.text.join(out, "\n\n")
+}
+
+// ---- how one sentence came to be
+
+/// The statements that replaced each other to become this one, or came after it, oldest first.
+priv fn Spec.history(s: Spec, n: u64) -> Vec<u64> {
+    let out: Vec<u64> = [n]
+    loop {
+        let first = s.statements[out[0] - 1].meanings
+        if first.is_empty() { break }
+        if first[0] is .Forget { n: old } { let all: Vec<u64> = [old]; for x in out { all.push(x) }; out = all } else { break }
+    }
+    loop { let next = s.statements[out[out.len() - 1] - 1].forgotten_by; if next == 0 { break }; out.push(next) }
+    out
+}
+
+/// Everything there is to say about one statement: whether it holds, how it came to be, and which promises rest on it.
+pub fn Spec.why(s: Spec, n: u64, known: Vec<Remembered>, look: Look) -> str {
+    let all = s.history(n)
+    let last = s.statements[all[all.len() - 1] - 1].clone()
+    let out: Vec<str> = []
+    let says: Vec<str> = []
+    for m in last.meanings { if !(m is .Forget { .. }) { says.push(s.say(m)) } }
+    if says.is_empty() { out.push(look.titled("Nothing of statement $n is in force. Statement ${last.n} took it out, and nothing replaced it.")) }
+    under(look, if last.n == n { "Statement $n is in force. It says:" } else { "Statement $n is no longer in force. Statement ${last.n} is there instead, and says:" }, says, mut out)
+    let was: Vec<str> = []
+    for k in all {
+        let x = s.statements[k - 1].clone()
+        let no = "$k"
+        while no.len < 3 { no = " $no" }
+        was.push("$no  ${x.words}.  ${look.noted("(line ${x.line})")}")
+    }
+    under(look, "How it came to be:", was, mut out)
+    let stays: Vec<str> = []
+    for t in s.things {
+        let fields: Vec<Field> = []
+        for f in t.fields { for a in t.at { if a.0 == f.name { for k in all { if a.1 == "$k" && s.statements[k - 1].forgotten_by > 0 { fields.push(f.clone()) } } } } }
+        if !fields.is_empty() { stays.push(s.say(.Thing { name: t.name.clone(), fields })) }
+    }
+    under(look, "This stays, whatever replaced it, because other sentences may need it:", stays, mut out)
+    if says.is_empty() { return std.text.join(out, "\n\n") }
+    let own: Vec<str> = []
+    let rest: Vec<str> = []
+    let unknown: u64 = 0
+    let me = "${last.n}"
+    for k in known {
+        let v = k.old ?? {
+            unknown += 1
+            if k.n == me && !k.implied { own.push("It has not been checked as things are now.") }
+            continue
+        }
+        if k.n == me && !k.implied { own.push(if !v.holds { "It breaks." } else if v.needs.is_empty() { "It holds, and rests on nothing else." } else { "It holds, and rests on ${numbered(v.needs)}." }) }
+        if v.holds && v.needs.contains(me) { rest.push("${k.title}.") }
+    }
+    under(look, "As a promise:", own, mut out)
+    under(look, "These promises rest on it:", rest, mut out)
+    if unknown > 0 { out.push("${if unknown == 1 { "1 promise has" } else { "$unknown promises have" }} not been checked as things are now, so there may be more to say. \"given check\" finds out.") }
+    std.text.join(out, "\n\n")
+}
+priv fn under(look: Look, title: str, lines: Vec<str>, mut out: Vec<str>) {
+    if lines.is_empty() { return }
+    let text = look.titled(title)
+    for l in lines { text.push("\n  $l") }
+    out.push(text)
+}
+/// "2, 3 and accounts 6"
+pub fn numbered(ns: Vec<str>) -> str {
+    let all = ns.clone()
+    all.sort_by { (a: str, b: str) -> Ordering => given.by_n(a, b) }
+    if all.len() < 2 { return std.text.join(all, "") }
+    "${std.text.join(all.slice(0, all.len() - 1), ", ")} and ${all[all.len() - 1]}"
+}

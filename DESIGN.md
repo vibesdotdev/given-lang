@@ -23,7 +23,8 @@
    skip it. One change and everything it sets off happen together or not at all.
 6. **The file only grows.** An accepted sentence can be reworded but its meaning cannot change. To
    change it, append "Instead of statement 4, …" or "Forget statement 4." Numbers therefore never move,
-   and results, generated files and error messages can refer to them.
+   and results, generated files and error messages can refer to them. What is left after all that is
+   [a document of its own](#the-program-as-it-is-now).
 
 ## What is checked
 
@@ -37,6 +38,23 @@ number of each thing. It reports:
 - **What a promise rests on:** the statements that would break it if they were removed.
 
 `given build` then replays the same changes through the generated code and compares every result.
+
+## The program as it is now
+
+A file that only grows is mostly history after a while. `given now` prints the rest: what is in force, in the clear form,
+under headings, in an order where nothing is used before it is said. `given why FILE.given 12` says how a statement came to be.
+[examples/workshop.given](examples/workshop.given) is a year of one workshop: 115 statements, of which 63 are left.
+
+- **It is a program.** Reading the document gives the same program, apart from the numbers. The tests hold it to that for every sample
+  and for thousands of programs with sentences replaced and taken out at random.
+- **The number after each sentence,** `# 4, 12`, is where in the file it is from. Anything after a `#` at the end of a sentence is a
+  note, in any file, and so is not read.
+- **What a thing has is one sentence,** whichever statements it came from. It stays when they are replaced, because other sentences
+  may rely on it, and so does what another file brought. Both are still shown.
+- **"Whenever" stays in the order of the file,** because that is the order they are done in. Something on the page takes the place
+  of what it replaced.
+- **`given why` never starts a check.** Which promises rest on a statement comes from the lock file. If something they depend on
+  has changed since, it says how many are not known.
 
 ## What is cached
 
@@ -233,7 +251,7 @@ after what it is made from, which nothing ever finished reading.
 | Finding what breaks, loops or disagrees | done: tries the same situations and tells the same story, about 10 times as fast |
 | Suggesting sentences, following examples, and warning about rights | done: the same sentences, stories and warnings |
 | Reading sentences, saying them back, and the published form | done: the same meanings, words and refusals, over tens of thousands of scrambled texts |
-| The `given` command | `read`, `check`, `build`, `core` and `forms`: the same output and the same exit code. Nothing else to install, except Blood itself to try the Blood it makes |
+| The `given` command | `read`, `now`, `why`, `check`, `build`, `core` and `forms`: the same output and the same exit code. Nothing else to install, except Blood itself to try the Blood it makes |
 | The lock file | done: byte for byte the same, and tested by letting the two programs take turns on one folder |
 | Building Blood, TypeScript and Svelte, and building with any program as a target | done: the same files, tried against the same changes. TypeScript is run by whichever of Node, Bun and Deno is there |
 | Building for databases, data files and drafting | next. Until then `given build --to sqlite`, `postgres` or `mysql` in Blood says to use the TypeScript one |
@@ -245,5 +263,3 @@ after what it is made from, which nothing ever finished reading.
   few agree about the rest. Exact decimals would need the same rounding in all of them.
 - **Proof for any number.** The middle form is small enough to hand to a solver. That would replace "up
   to 2 of each" with "always" for many promises.
-- **Long files.** After a hundred appended sentences, people need a view of only what is in force. The
-  data for that exists; the view does not.

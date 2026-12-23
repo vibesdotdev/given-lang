@@ -127,6 +127,11 @@ pub struct Spec {
     examples: Vec<Own<Example>> = [],
 }
 
+/// Has this a place of its own on the page? A button that each of a set has is wherever they are.
+pub fn Meaning.on_page(x: Meaning) -> bool {
+    match x { .Head { .. } | .Show { .. } | .Text { .. } | .Tell { .. } | .Value { .. } | .Form { .. } => true, .Button { m } => m.set.is_none(), _ => false }
+}
+
 // ---- words
 
 /// Part of a text, by itself.

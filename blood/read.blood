@@ -16,7 +16,7 @@ priv fn digit(b: u8) -> bool { std.text.is_ascii_digit(b) }
 priv fn in_word(b: u8) -> bool { std.text.is_ascii_alnum(b) || b == '_' }
 priv fn blank(b: u8) -> bool { b == ' ' || (b >= 9 && b <= 13) }
 
-/// Lines starting with # are headings and notes.
+/// Lines starting with # are headings and notes, and so is a # after the end of a sentence.
 pub fn sentences(source: str) -> Vec<Sentence> fails { Trouble } {
     let out: Vec<Sentence> = []
     let words = ""
@@ -26,7 +26,7 @@ pub fn sentences(source: str) -> Vec<Sentence> fails { Trouble } {
         at += 1
         let bare = std.text.trim(text)
         if bare.is_empty() || bare.starts_with("#") { continue }
-        for part in parts(text) {
+        for part in parts(without_note(text)) {
             if words.is_empty() { line = at }
             words = std.text.trim("$words $part")
             if words.ends_with(".") {
@@ -37,6 +37,17 @@ pub fn sentences(source: str) -> Vec<Sentence> fails { Trouble } {
     }
     if !words.is_empty() { fail Trouble { n: out.len() + 1, line, message: "this sentence never ends", hint: "End it with a full stop.", file: "" } }
     out
+}
+priv fn without_note(text: str) -> str {
+    let quotes = text.count("\"")
+    let end: u64 = 0 // just after the last full stop, if there have only been spaces since
+    for i in 0..text.len {
+        let b = text.byte(i)
+        if b == '#' && end > 0 && i > end && quotes % 2 == 0 { return cut(text, 0, end) }
+        if b == '"' { quotes -= 1 }
+        if b == '.' { end = i + 1 } else if !blank(b) { end = 0 }
+    }
+    text.clone()
 }
 /// A sentence ends at a full stop with a space after it, unless that is inside quotes.
 priv fn parts(text: str) -> Vec<str> {
@@ -687,7 +698,11 @@ fn Reader.compare(mut r: Reader, t: u64, who: Option<u64>) -> Pred fails { Troub
     let not = r.peek(1) == "in" && r.eat("not")
     if r.eat("in") {
         let set = r.set_name()?
-        if name != "id" { if r.known(t, name)? is .None { r.gains(t, Field { name: name.clone(), kind: .Ref, to: r.name(r.of(set)) }) } }
+        if name != "id" {
+            let of = r.name(r.of(set))
+            let f = r.known(t, name)? ?? { let new = Field { name: name.clone(), kind: .Ref, to: of.clone() }; r.gains(t, new); new }
+            if f.kind != .Ref || f.to != of { fail r.not("a ${r.name(t)}'s $name is not a $of, so it can't be in $set", "") }
+        }
         return .In { field: name, not, set, by: .None }
     }
     let op = r.how()?
@@ -927,11 +942,11 @@ fn Reader.clauses(mut r: Reader) -> Vec<Meaning> fails { Trouble } {
             } else {
                 let v = View { name: std.text.lower(name), of: which }
                 r.free(v.name)?
-                let x = v.of.from.clone()
-                loop {
-                    if x == v.name { fail r.not("\"$x\" would be made from itself", "Choose another name here.") }
-                    if r.spec.view_at(x) is .Some(i) { x = r.spec.views[i].m.of.from.clone() } else { break }
-                }
+                let from = Mentions {}
+                from.some(v.of)
+                let k: u64 = 0
+                while k < from.sets.len() { if r.spec.view_at(from.sets[k]) is .Some(i) { from.some(r.spec.views[i].m.of) }; k += 1 } // however far back
+                if from.sets.contains(v.name) { fail r.not("\"${v.name}\" would be made from itself", "Choose another name here.") }
                 r.spec.views.push(Own { n: "${r.s.n}", m: v.clone() })
                 out.push(.View { m: v })
             }
@@ -1007,7 +1022,7 @@ fn Reader.shape(mut r: Reader) -> Meaning fails { Trouble } {
     let fields: Vec<Field> = []
     r.eat("exists")
     while !r.done() {
-        r.any("and ,")
+        if !r.eat(", and") { r.any("and ,") }
         r.eat("also")
         if r.eat("belongs to") {
             let u = r.thing_named("who it belongs to")?
@@ -1028,7 +1043,7 @@ fn Reader.shape(mut r: Reader) -> Meaning fails { Trouble } {
             else if r.eat("date") || f == "date" { r.puts(t, mut fields, Field { name: f, kind: .Date })? }
             else if r.eat("of") {
                 let options: Vec<str> = [r.word("a choice")?]
-                while r.any(", or") { options.push(r.word("a choice")?) }
+                while r.eat(", or") || (r.peek(1) != "and" && r.eat(",")) || r.eat("or") { options.push(r.word("a choice")?) }
                 r.puts(t, mut fields, Field { name: f, kind: .Choice, options })?
             } else {
                 if !r.done() && !r.sees(0, "and , belongs also") { fail r.not("I read \"$f\" as one thing a $name has, and then got lost ${r.at()}", "Name one thing at a time: \"has a title and a body and belongs to a user as author and belongs to a user as editor\".") }
@@ -1250,7 +1265,12 @@ fn Reader.show(mut r: Reader) -> Vec<Meaning> fails { Trouble } {
             r.any("their its")
             if r.eat("number of") {
                 let count = r.set_name()?
-                let by = r.back(r.of(count), t)?
+                let of = r.of(count)
+                let by = if r.eat("as") { // "the number of loans as guarantor", when a loan belongs to two people
+                    let name = r.word("a field")?
+                    if !r.backs(of, t, true)?.contains(name) { fail r.not("a ${r.name(of)} does not belong to a ${r.name(t)} as $name", "") }
+                    name
+                } else { r.back(of, t)? }
                 fields.push(.Count { set: count, by })
             } else {
                 let f = r.word("a field")?
@@ -1289,6 +1309,8 @@ fn Reader.read(mut r: Reader) -> Vec<Meaning> fails { Trouble } {
     out
 }
 fn Reader.sentence(mut r: Reader) -> Vec<Meaning> fails { Trouble } {
+    // "A show has a title" says what a show is, though "show" starts sentences of its own.
+    if r.sees(1, "has belongs also exists") && !r.sees(0, "page each every") { return [r.shape()?] }
     let instead = r.eat("instead of statement")
     if instead || r.eat("forget statement") {
         let said = r.whole()
@@ -1403,11 +1425,25 @@ fn Spec.drop(mut s: Spec, n: str) {
     s.examples.retain { x => x.n != n }
     s.views.retain { x => x.n != n }
     s.numbers.retain { x => x.n != n }
-    if s.me is .Some(me) { if me.1 == n { s.me = .None } }
+    // An earlier one that says the same is in force again.
+    let lost = if s.me is .Some(me) { me.1 == n } else { false }
+    if lost {
+        s.me = .None
+        for x in s.statements { if x.forgotten_by == 0 { for m in x.meanings { if m is .Me { thing } { s.me = .Some((thing.clone(), "${x.n}")) } } } }
+    }
     for t in 0..s.things.len() {
         let single = false
         for a in s.things[t].at { if a.0 == "one of these" && a.1 == n { single = true } }
-        if single { s.things[t].single = .None; let at = s.things[t].at.clone(); at.retain { a => a.0 != "one of these" }; s.things[t].at = move at }
+        if !single { continue }
+        s.things[t].single = .None
+        let at = s.things[t].at.clone()
+        at.retain { a => a.0 != "one of these" }
+        for x in s.statements { if x.forgotten_by == 0 { for m in x.meanings { if m is .Single { thing, with } { if thing == s.things[t].name {
+            s.things[t].single = .Some(with.clone())
+            at.retain { a => a.0 != "one of these" }
+            at.push(("one of these", "${x.n}"))
+        } } } } }
+        s.things[t].at = move at
     }
 }
 
@@ -1435,8 +1471,7 @@ fn Reader.take(mut r: Reader, s: Sentence) fails { Trouble } {
             .Outside { m } => { r.spec.outsides.push(Own { n: n.clone(), m: m.clone() }); for g in m.guards() { r.spec.guards.push(Own { n: n.clone(), m: g.clone() }) } }
             _ => {}
         }
-        let shows = match x { .Head { .. } | .Show { .. } | .Text { .. } | .Tell { .. } | .Value { .. } | .Form { .. } => true, .Button { m } => m.set.is_none(), _ => false }
-        if shows { mine.push(Own { n: n.clone(), m: x.clone() }) }
+        if x.on_page() { mine.push(Own { n: n.clone(), m: x.clone() }) }
     }
     // What replaces something on the page takes its place there.
     let at = r.spec.page.len()

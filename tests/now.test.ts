@@ -1,0 +1,161 @@
+// The program as it is now, and how each sentence came to be.
+import { describe, expect, test } from 'bun:test'
+import { readdirSync, readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { lower } from '../src/core'
+import { canonical, type Spec } from '../src/ir'
+import { checkAll, remembered } from '../src/build'
+import { now, why, written } from '../src/now'
+import { FORMS, ReadError, read, sentences } from '../src/read'
+import { grow, lock } from './helpers'
+import { amended, inFiles, joined, program, scrambled, worked, type Files } from './random'
+
+/** What a program does, without the numbers of its statements, or the order of what has no order: things, fields, sets and buttons. */
+export const does = (spec: Spec): unknown => {
+  const { things, sets, ones, numbers, guards, promises, buttons, outsides, page, ...rest } = lower(spec)
+  const plain = (x: unknown): unknown => {
+    if (!x || typeof x !== 'object') return x
+    if (Array.isArray(x)) return x.map(plain)
+    const o = Object.fromEntries(Object.entries(x).map(([k, v]) => [k, plain(v)])) as { op?: string; of?: unknown[] }
+    if (o.op !== 'and') return o
+    const of = [...new Map(o.of!.flatMap((y) => ((y as typeof o).op === 'and' ? (y as typeof o).of! : [y])).map((y) => [canonical(named(y)), y])).values()] // saying a condition twice adds nothing
+    return of.length === 1 ? of[0] : { ...o, of }
+  }
+  // The names that are made up along the way depend on how many came before.
+  const named = (x: unknown): unknown => { const seen: string[] = []; return JSON.parse(canonical(x).replace(/"x\d+"/g, (v: string) => { if (!seen.includes(v)) seen.push(v); return `"v${seen.indexOf(v)}"` })) }
+  const bare = <T extends object>(xs: T[]) => xs.map((x) => canonical(named(plain({ ...x, n: 0 }))))
+  return {
+    ...rest, rules: bare(rest.rules), everys: bare(rest.everys), refuses: bare(rest.refuses),
+    things: things.map((t) => canonical({ ...t, fields: t.fields.map(canonical).sort() })).sort(),
+    ...Object.fromEntries(Object.entries({ sets, ones, numbers, guards, promises, buttons, outsides }).map(([k, xs]) => [k, bare(xs as object[]).sort()])),
+    page: [...page].sort((a, b) => Number(b.kind === 'head') - Number(a.kind === 'head')).map((p) => (p.kind === 'button' ? canonical({ ...buttons[p.button as number], n: 0 }) : canonical(p))),
+  }
+}
+const open = (files: Files) => (said: string, from: string) => {
+  const key = new URL(said.endsWith('.given') ? said : `${said}.given`, `file://${from}`).pathname
+  if (!(key in files)) throw new Error('no such file')
+  return { key, source: files[key]! }
+}
+const attempt = (text: string, files: Files, path: string) => { try { return read(text, path, open(files)) } catch (e) { if (e instanceof ReadError) return; throw e } }
+/** Reading the document gives the same program, and the same document. Is there a program in this text at all? */
+function comesBack(text: string, files: Files = {}, path = '/x/main.given'): boolean {
+  const spec = attempt(text, files, path)
+  if (!spec) return false
+  const doc = written(spec, now(spec))
+  let back
+  try { back = read(doc, path, open(files)) } catch (e) { throw new Error(`${(e as Error).message}\n${(e as ReadError).line}\n${text}\n=====\n${doc}`) }
+  try {
+  expect(does(back)).toEqual(does(spec))
+  const plain = (s: string) => s.replace(/ {2}# [\w, ]+$/gm, '')
+  expect(plain(written(back, now(back)))).toBe(plain(doc))
+  } catch (e) { throw new Error(`${text}\n=====\n${doc}\n${(e as Error).message}`) }
+  return true
+}
+const root = resolve(import.meta.dir, '..')
+const samples = (readdirSync(root, { recursive: true }) as string[]).filter((f) => /^(samples|examples)\/.*\.given$/.test(f)).sort().map((f) => `${root}/${f}`)
+const texts = samples.map((f) => sentences(readFileSync(f, 'utf8')).map((x) => `${x.words}.`)).concat([FORMS.slice(0, -3)])
+const all: Files = Object.fromEntries(samples.map((f) => [f, readFileSync(f, 'utf8')]))
+
+describe('reading the program as it is now gives the same program', () => {
+  test('for every sample and every kind of sentence', () => {
+    const cannot = samples.filter((f) => !comesBack(all[f]!, all, f)).map((f) => f.slice(root.length + 1))
+    expect(cannot).toEqual(['samples/fizzbuzz.given', 'samples/login.given', 'samples/tictactoe.given'])
+    expect(comesBack(FORMS.slice(0, -3).join('\n'))).toBe(true)
+  })
+  test('for programs made at random, and changed again and again', () => {
+    for (let i = 0; i < 300; i++) for (const text of [program(i), worked(i)]) {
+      expect(comesBack(text)).toBe(true)
+      expect(comesBack(amended(text.split('\n'), i, 12, (t) => !!attempt(t, {}, '/x/main.given')).join('\n'))).toBe(true)
+    }
+  }, 60_000)
+  test('for the samples, changed again and again', () => {
+    samples.forEach((f, k) => {
+      if (attempt(all[f]!, all, f)) for (let i = 0; i < 20; i++) expect(comesBack(amended(texts[k]!, i, 15, (t) => !!attempt(t, all, f)).join('\n'), all, f)).toBe(true)
+    })
+  }, 60_000)
+  test('for programs in several files, wherever they say what they use', () => {
+    const files = joined(inFiles)
+    let count = 0
+    for (const path of Object.keys(files)) {
+      expect(comesBack(files[path]!, files, path)).toBe(true)
+      for (let i = 0; i < 100; i++) expect(comesBack(amended(inFiles[path]!, i, 12, (t) => !!attempt(t, files, path)).join('\n'), files, path)).toBe(true)
+      for (const lines of scrambled([inFiles[path]!], 11, 500)) if (comesBack(lines.join('\n'), files, path)) count++
+    }
+    expect(comesBack('A dog has a name.\nWhenever a dog is added, set name of that dog to empty.\nUse users and orders from ./lib/shop.\nA dog belongs to a user.', files)).toBe(true)
+    expect(count).toBeGreaterThan(150)
+  }, 60_000)
+  test('for what a later sentence makes harder to say', () => {
+    const doc = (text: string) => { expect(comesBack(text)).toBe(true); const spec = read(text); return written(spec, now(spec)) }
+    // A second way of belonging, choices in the middle of a list, and a thing with an awkward name.
+    const loans = doc(`A person has a name.
+A loan belongs to a person.
+Given the signed-in person as me.
+Only remove a person when it has no loans.
+Only add a loan when I have no loans.
+Get people that have a loan as borrowers.
+Show people as a list with name and the number of loans.
+A loan also belongs to a person as guarantor and has a state of new or old, and has a note and a sum number.
+Only add a person when I have no loans.
+A show has a title.`)
+    expect(loans).toContain('Only remove a person when there is no loan with person equals its id.  # 4')
+    expect(loans).toContain('Show people as a list with name and the number of loans as person.  # 7')
+    expect(loans).toContain('has a state of new or old and has a note and a sum number.  # 2, 8')
+    // Names that look like something else.
+    const names = doc(`A user has an active flag.
+Get users with active equals true as instead of statement 1.
+Get users with active equals false as Forget statement 2.
+Given user with id equals 1 as statement 3.
+There are never more than 1 instead of statement 1.
+Refuse anything that would break statement 5.
+Never remove statement 3.
+Show "Forget statement 2.  # 9".
+Show forget statement 2 as a list with active.
+Each user in instead of statement 1 has a "Instead of statement 4, x." button to mark that user as not active.
+Instead of statement 2, get forget statement 2 with active equals false as instead of statement 1.`)
+    expect(names).toContain('Get forget statement 2 with active equals false as instead of statement 1.  # 11')
+    expect(names).toContain('Show "Forget statement 2.  # 9".  # 8')
+    // What a statement said a thing has stays, and so does what a file brought.
+    expect(doc('A user has a name.\nForget statement 1.\nA user has an age number.')).toContain('A user has a name and an age number.  # 1, 3')
+  })
+  test('for texts that are nearly right', () => {
+    let count = 0
+    const none = /\bThe with\b/ // a thing called "The", which no sentence can start with
+    for (const lines of scrambled(texts, 7, 5000)) if (!none.test(lines.join('\n')) && comesBack(lines.join('\n'))) count++
+    expect(count).toBeGreaterThan(500)
+  }, 60_000)
+})
+
+describe('a file after a year of changes', () => {
+  const text = all[`${root}/examples/workshop.given`]!, spec = read(text)
+  const doc = written(spec, now(spec))
+  test('is long, and what is left of it is not', () => {
+    const count = (s: string) => sentences(s).length
+    expect(count(text)).toBeGreaterThan(100)
+    expect(count(doc)).toBeLessThan(count(text) * 0.6)
+    expect(doc).not.toMatch(/instead of statement|forget statement/i)
+    // Everything still in force is in it, under its own number.
+    const said = new Set([...doc.matchAll(/ {2}# ([\d, ]+)$/gm)].flatMap((m) => m[1]!.split(', ').map(Number)))
+    for (const s of spec.statements) if (!s.forgottenBy && s.meanings.some((m) => m.kind !== 'forget')) expect(said).toContain(s.n)
+  })
+  test('holds', () => expect(checkAll(spec, lock(), 1).filter((c) => c.result.status !== 'holds').map((c) => c.title)).toEqual([]), 60_000)
+})
+
+describe('how a statement came to be', () => {
+  const spec = read(grow.join('\n'))
+  test('is said without checking anything', () => {
+    const known = remembered(spec, lock(), 2)
+    expect(known.every((k) => !k.old)).toBe(true)
+    const w = why(spec, 2, known)
+    expect(w).toContain('Statement 2 is no longer in force. Statement 4 is there instead, and says:\n  Whenever a user is removed from active users')
+    expect(w).toMatch(/How it came to be:\n +2  Whenever user is removed .*\n +4  Instead of statement 2/)
+    expect(w).toContain('not been checked')
+  })
+  test('with the promises that rest on it, once those are known', () => {
+    const l = lock()
+    checkAll(spec, l, 1)
+    const known = remembered(spec, l, 1)
+    expect(why(spec, 4, known)).toContain('These promises rest on it:\n  There are never sessions whose user is not in active users.')
+    expect(why(spec, 6, known)).toContain('It holds, and rests on 4 and 10.')
+    expect(why(spec, 5, known)).toStartWith('Nothing of statement 5 is in force. Statement 9 took it out')
+  })
+})

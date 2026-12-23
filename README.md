@@ -23,6 +23,8 @@ Needs [Bun](https://bun.sh), and [Blood](https://blood-lang.org) for the Blood t
 ```sh
 bun install
 bun src/cli.ts read examples/users.given                  # what it understood
+bun src/cli.ts now examples/workshop.given                # a long file as it is now, without what was replaced
+bun src/cli.ts why examples/workshop.given 101            # how a sentence came to be, and what rests on it
 bun src/cli.ts check examples/users.given                 # what breaks, fights or loops
 bun src/cli.ts build examples/users.given --to blood      # or typescript, svelte, sqlite, postgres, mysql
 bun src/cli.ts build samples/todo.given --to examples/targets/python             # or a target of your own
@@ -37,7 +39,7 @@ Going from sentences to a tested program doesn't need Bun. `given` is also one p
 
 ```sh
 cd blood && blood build given.main -o=../given && cd ..
-./given check samples/todo.given                  # also read, core and forms
+./given check samples/todo.given                  # also read, now, why, core and forms
 ./given build samples/todo.given --to svelte      # or typescript, blood, or a target of your own by its path
 ```
 
@@ -62,6 +64,8 @@ tried with Node, Bun or Deno, whichever is there. Databases, `data`, `draft` and
   of these into Python, and are accepted because what they make agrees with the checker.
 - [examples/users.given](examples/users.given) grows the way a real file would: a rule, a promise that
   exposes a hole in it, and the sentences appended to fix it.
+- [examples/workshop.given](examples/workshop.given) is a file after a year: 115 sentences, 44 of which replace or take out an earlier one.
+  `given now` shows the 63 that are left as one document.
 - [examples/lift/Members.svelte](examples/lift/Members.svelte) is ordinary Svelte with a bug.
   [examples/members.given](examples/members.given) is what it was lifted to, plus the promise that
   found the bug and the sentence that fixed it.

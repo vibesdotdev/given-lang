@@ -160,13 +160,14 @@ fn home_of(ns: Vec<str>) -> str {
     home
 }
 
-/// `locks` holds what the files this one uses already know about themselves. A promise that nothing here can affect
-/// was settled there, and is not worked out again.
-pub fn check_all(spec: Spec, mut lock: Lock, upto: u64, locks: Vec<(str, Lock)>) -> Vec<Checked> fails { given.Odd } {
+/// A promise, and what is already known about it as things are now, if anything.
+pub struct Remembered { n: str, implied: bool, title: str, key: str, from: str = "", old: Option<given.Verdict> }
+
+/// Every promise, and what is already known about it. Works nothing out, so it is quick.
+pub fn remembered(spec: Spec, lock: Lock, upto: u64, locks: Vec<(str, Lock)>) -> Vec<Remembered> fails { given.Odd } {
     let c = lower(spec)
     let m = given.Machine.new(c)?
-    let used: Vec<(str, given.Verdict)> = []
-    let out: Vec<Checked> = []
+    let out: Vec<Remembered> = []
     for i in 0..m.promises.len() {
         let r = given.Reach.promise(m, m.promises[i])
         let ns: Vec<str> = [c.promises[i].n.clone()]
@@ -176,25 +177,36 @@ pub fn check_all(spec: Spec, mut lock: Lock, upto: u64, locks: Vec<(str, Lock)>)
         for k in 0..c.everys.len() { if r.everys[k] { ns.push(c.everys[k].n.clone()) } }
         for k in 0..c.buttons.len() { if r.buttons[k] { ns.push(c.buttons[k].n.clone()) } }
         let home = home_of(ns)
-        let title = given.titled(m.promises[i])
+        let x = Remembered { n: c.promises[i].n.clone(), implied: i >= spec.promises.len(), title: given.titled(m.promises[i]), key: slice_key(c, r, "", i, upto, "")?, old: .None }
         if !home.is_empty() {
             let there = slice_key(c, r, "", i, upto, home)?
-            let settled: Option<given.Verdict> = .None
-            for l in locks { if l.0 == home { if l.1.kept(there) is .Some(v) { if v.holds { settled = .Some(v.clone()) } } } }
-            if settled is .Some(found) {
-                let v = found.clone()
-                v.title = title.clone()
-                v.needs = v.needs.map { n => "$home $n" }
-                out.push(Checked { v, kept: true, from: home.clone() })
-                continue
-            }
+            for l in locks { if l.0 == home { if l.1.kept(there) is .Some(v) { if v.holds {
+                let settled = v.clone()
+                settled.needs = v.needs.map { n => "$home $n" }
+                x.from = home.clone()
+                x.old = .Some(settled)
+            } } } }
         }
-        let key = slice_key(c, r, "", i, upto, "")?
-        let old = lock.kept(key)
-        let v = if old is .Some(v) { v.clone() } else { check_one(spec, m, i, upto)? }
-        v.title = title.clone()
-        used.push((key, v.clone()))
-        out.push(Checked { v, kept: old.is_some() })
+        if x.from.is_empty() { x.old = lock.kept(x.key) }
+        out.push(x)
+    }
+    out
+}
+
+/// `locks` holds what the files this one uses already know about themselves. A promise that nothing here can affect
+/// was settled there, and is not worked out again.
+pub fn check_all(spec: Spec, mut lock: Lock, upto: u64, locks: Vec<(str, Lock)>) -> Vec<Checked> fails { given.Odd } {
+    let known = remembered(spec, lock, upto, locks)?
+    let c = lower(spec)
+    let m = given.Machine.new(c)?
+    let used: Vec<(str, given.Verdict)> = []
+    let out: Vec<Checked> = []
+    for i in 0..known.len() {
+        let k = known[i].clone()
+        let v = if k.old is .Some(v) { v.clone() } else { check_one(spec, m, i, upto)? }
+        v.title = k.title.clone()
+        if k.from.is_empty() { used.push((k.key.clone(), v.clone())) }
+        out.push(Checked { v, kept: k.old.is_some(), from: k.from.clone() })
     }
     if !spec.rules.is_empty() || !spec.guards.is_empty() || !spec.refuses.is_empty() || !spec.everys.is_empty() {
         let key = slice_key(c, given.Reach.everything(m), "\"settles\"", 0, upto, "")?
