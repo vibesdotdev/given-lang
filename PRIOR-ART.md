@@ -9,7 +9,8 @@ source could not be opened, [it says so](#what-could-not-be-checked).
 ## The short answer
 
 - **As a checker, Given is weaker** than any of the tools it is compared with below. On our own sample, Dafny and Ivy
-  prove for any number of bookings what Given tries for two, in about the same time or a few seconds.
+  prove for any number of bookings what Given tries for two, in about the same time or a few seconds. (Since this was written Given
+  proves it too, with z3 or cvc5 beside it. It still doesn't prove the code it makes: see [what is proved](DESIGN.md#what-is-proved).)
 - **As a language, it says less.** There is no recursion, no "eventually", no division and no way to add your own words.
 - **What is different is the join.** The sentences people read are the rules that run, the promises that are checked, and
   what the code for a page or a database is made from and compared with. Every other tool here covers part of that, and
@@ -230,7 +231,7 @@ In order. The first two are about being right, and nothing after them matters un
 2. **Never say "holds" about something that wasn't settled** (from Alloy). Three answers: *always*, *in every case up to these
    sizes*, and *gave up*. Name the numbers and dates tried as well as how many things. Treat a "whenever" that keeps adding as the loop it is, and say so when a check
    only ever saw an empty world.
-3. **Prove what can be proved** (from Ivy and Dafny). Ask a solver whether each promise holds after any one change from any
+3. **Prove what can be proved** (from Ivy and Dafny). *Done, for the sentences.* Ask a solver whether each promise holds after any one change from any
    situation where all the promises held. If so, say "always". If not, look for a story in small cases as now. The two files here took no
    hints, and links, sets, flags and dates cover most of what the samples promise. Where a sum is involved, let the solver choose the numbers, which also
    mends "sum.given".

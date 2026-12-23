@@ -4,7 +4,7 @@ import { Database } from 'bun:sqlite'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { build, checkAll } from '../src/build'
-import { covered, implied } from '../src/check'
+import { checkExample, covered, implied } from '../src/check'
 import { read } from '../src/read'
 import { Machine, type World } from '../src/world'
 import { plural } from '../src/ir'
@@ -174,3 +174,8 @@ test('what is said to hold also holds in a database that is changed at random', 
   expect([1, 2, 3].some((seed) => broken(less, seed).length > 0)).toBe(true)
   expect(one(less, 'There are never').status).toBe('broken')
 }, 60_000)
+
+test('an example can say that nothing belongs to what is not there', () => {
+  const spec = read(`A user has a name.\nA session belongs to a user.\nWhenever a user is removed, remove sessions with user equals that user.\nFor example, add a session with user equals 1, then it is refused.`)
+  expect(checkExample(spec, spec.examples[0]!).status).toBe('holds')
+})

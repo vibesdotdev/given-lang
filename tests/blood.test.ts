@@ -10,7 +10,7 @@ import { FORMS, ReadError, read, sentences } from '../src/read'
 import { sayerOf } from '../src/say'
 import { bloodPath } from '../src/targets/blood.try'
 import { external } from '../src/targets/external'
-import { dir, FULL, grow, lock } from './helpers'
+import { dir, FULL, grow, KINDS, lock } from './helpers'
 import { amended, inFiles, joined, scrambled, worked, type Files } from './random'
 
 // GIVEN_PROGRAM holds one that is already built to all of this, such as the one people download.
@@ -149,7 +149,7 @@ test('nobody has nothing, and that lets nobody in', async () => {
 // ---- what people type
 
 const said = (command: string[], cwd: string) => {
-  const p = Bun.spawnSync([...command], { cwd, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe', env: { ...process.env, NO_COLOR: '1' } })
+  const p = Bun.spawnSync([...command], { cwd, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe', env: { ...process.env, NO_COLOR: '1', GIVEN_SOLVER: 'none' } }) // only the Blood one can prove anything: see prove.test.ts
   return { out: p.stdout.toString(), err: p.stderr.toString(), code: p.exitCode }
 }
 /** Both, run on a folder with these files in it, print the same and end the same. */
@@ -305,6 +305,16 @@ describe('building', () => {
     }, 60_000)
   test('makes the same Svelte from programs made at random', () => {
     for (let i = 400; i < 408; i++) expect(inTurns()({ 'app.given': worked(i) }, ['build', 'app.given', '--to', 'svelte', '--upto', '1']).err).toBe('')
+  }, 60_000)
+  test('makes the same Svelte from a page with everything on it', () => {
+    const go = inTurns()
+    const page = 'out/app/svelte/page.css'
+    // Without what takes long to check, and has nothing to do with how the page is made.
+    const app = KINDS.split('\n').filter((l) => !/^(Refuse|Only)|team of the setting/.test(l)).join('\n').replace(' and a mode and belongs to a team', ' and a mode')
+    expect(go({ 'app.given': app }, ['build', 'app.given', '--to', 'svelte', '--upto', '1']).out).toContain('behaves as the sentences say')
+    const mine = go({}, ['build', 'app.given', '--to', 'svelte', '--upto', '1'], (x) => writeFileSync(`${x}/${page}`, 'main { color: green }'))
+    expect(mine.out).toContain('left alone page.css: it was edited by hand.\n')
+    expect(mine.files[page]).toBe('main { color: green }')
   }, 60_000)
   test('has the same runtime in it: bun src/embed.ts', () => expect(readFileSync('blood/embedded.blood', 'utf8')).toBe(EMBEDDED))
   test('makes the same Blood from awkward texts and names', () => {
