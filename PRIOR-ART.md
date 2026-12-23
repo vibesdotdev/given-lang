@@ -87,9 +87,9 @@ and the Blood program, `check` ends with success on all of them.
 3. **A program that never stops is said to finish.** [`Whenever a note is added, add a note`](examples/rivals/endless.given)
    gives "holds. The sentences finish", with "ran out of room for some" after it. Building it then reports that it "behaves as
    the sentences say in all 0 changes tried", and adding a note fails with an error.
-4. **Trees are not checked at all.** When a thing belongs to another of its own kind, the first one has nothing to belong to, so the
-   checker never adds any. [`There are never parts with big equals true`](examples/rivals/tree.given) "holds" after 1 situation, and
-   generated TypeScript adds a big part without a word.
+4. **What is said about a tree's links is not checked.** When a thing belongs to another of its own kind, the first one has
+   nothing to belong to, so a check that looks at the link never adds any. [`There are never parts whose parent is in big
+   parts`](examples/rivals/tree.given) "holds" after 1 situation, and two lines of the generated TypeScript break it.
 5. **"Ran out of room" is still called "holds".** A check that gave up and one that finished end the same way.
 
 ## One at a time
