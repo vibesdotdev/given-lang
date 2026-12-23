@@ -10,9 +10,9 @@ struct Sql { spec: Spec, db: Db = .Sqlite, deep: u64 = 1 }
 
 /// How to write a field of something: NEW."name", :name to be filled in later, a variable of MySQL's, or what was
 /// noted down of a row, which has no fields at all if there was no such row.
-enum At { Of { before: str }, Asked, Variable, Noted { thing: u64, rec: str } }
-struct Named { name: str, at: At }
-fn as_both(it: At, row: At) -> Vec<Named> { [Named { name: "it", at: it.clone() }, Named { name: "row", at: row.clone() }] }
+enum RowAt { Of { before: str }, Asked, Variable, Noted { thing: u64, rec: str } }
+struct Named { name: str, at: RowAt }
+fn as_both(it: RowAt, row: RowAt) -> Vec<Named> { [Named { name: "it", at: it.clone() }, Named { name: "row", at: row.clone() }] }
 
 fn Sql.q(w: Sql, name: str) -> str { if w.db == .Mysql { "`${name.replace("`", "``")}`" } else { "\"${name.replace("\"", "\"\"")}\"" } }
 fn Sql.lit(w: Sql, v: Lit) -> str {
@@ -27,7 +27,7 @@ fn Sql.no(w: Sql) -> str { if w.db == .Sqlite { "0" } else { "FALSE" } }
 fn Sql.who(w: Sql) -> str { if w.db == .Sqlite { "(SELECT who FROM given_me)" } else { "given_me()" } }
 /// Without a remainder. SQLite's % would first drop the part after the point.
 fn Sql.divides(w: Sql, a: str, by: i64) -> str { if w.db == .Sqlite { "($a) = $by * CAST(($a) / $by AS INTEGER)" } else { "mod($a, $by) = 0" } }
-fn Sql.field(w: Sql, at: At, f: str) -> str {
+fn Sql.field(w: Sql, at: RowAt, f: str) -> str {
     match at {
         .Of { before } => "$before${w.q(f)}"
         .Asked => ":${snake_as_is(f)}"
@@ -73,7 +73,7 @@ fn Sql.first(w: Sql, t: Thing) -> str {
 fn Sql.names(w: Sql, names: Vec<str>) -> str { std.text.join(names.map { n => w.q(n) }, ", ") }
 
 /// `it` is the one the sentence is about.
-fn Sql.value(mut w: Sql, v: Value, it: At) -> str {
+fn Sql.value(mut w: Sql, v: Value, it: RowAt) -> str {
     match v {
         .Lit { value } => w.lit(value)
         .Its { field } => w.field(it, field)
@@ -125,7 +125,7 @@ fn Sql.those(mut w: Sql, set: str, name: str, so: Expr, names: Vec<Named>) -> st
     "$from WHERE ${w.expr(so, more)}"
 }
 fn sql_op(op: given.Op) -> str { match op { .Eq => "=", .Ne => "<>", _ => sign_of(op) } }
-fn Sql.pred(mut w: Sql, p: Pred, row: At, it: At) -> str {
+fn Sql.pred(mut w: Sql, p: Pred, row: RowAt, it: RowAt) -> str {
     match p {
         .Me { is_so } => "EXISTS (SELECT 1 FROM ${w.users()} AS given_my WHERE given_my.id = ${w.who()}${if is_so is .Some(x) { " AND ${w.pred(x, .Of { before: "given_my." }, it)}" } else { "" }})"
         .Test { of } => w.expr(of, as_both(it, row))
@@ -153,16 +153,16 @@ fn Sql.worked_out(w: Sql, p: Pred) -> bool {
     }
 }
 /// " WHERE …", or nothing. Without anything for "it" to be, it is the row itself.
-fn Sql.filter(mut w: Sql, s: Some, it: Option<At>) -> str {
+fn Sql.filter(mut w: Sql, s: Some, it: Option<RowAt>) -> str {
     if s.so.is_empty() { return "" }
-    let row = At.Of { before: if s.so.any({ p => w.worked_out(p) }) { "${w.set(s.from)}." } else { "" } }
+    let row = RowAt.Of { before: if s.so.any({ p => w.worked_out(p) }) { "${w.set(s.from)}." } else { "" } }
     let all: Vec<str> = []
     for p in s.so { all.push(w.pred(p, row, it ?? row)) }
     " WHERE ${std.text.join(all, " AND ")}"
 }
-fn Sql.some(mut w: Sql, s: Some, columns: str, it: Option<At>) -> str { "SELECT $columns FROM ${w.set(s.from)}${w.filter(s, it)}" }
+fn Sql.some(mut w: Sql, s: Some, columns: str, it: Option<RowAt>) -> str { "SELECT $columns FROM ${w.set(s.from)}${w.filter(s, it)}" }
 
-fn Sql.effect(mut w: Sql, e: Effect, it: At) -> str {
+fn Sql.effect(mut w: Sql, e: Effect, it: RowAt) -> str {
     match e {
         .Add { thing, with, each } => {
             let t = w.spec.named(thing)
@@ -170,7 +170,7 @@ fn Sql.effect(mut w: Sql, e: Effect, it: At) -> str {
             for x in with { names.push(x.0.clone()) }
             if each is .Some(set) { // every row is worked out first, and then put in one at a time, so that each gets its own id
                 let from = w.set(set)
-                let row = At.Of { before: "$from." }
+                let row = RowAt.Of { before: "$from." }
                 let values: Vec<str> = []
                 for x in with { values.push(if x.1 is .Calc { of } { w.expr(of, as_both(it, row)) } else { w.value(x.1, it) }) }
                 return "INSERT INTO ${w.q("given_add_${w.table(t)}")} (${if names.is_empty() { "id" } else { w.names(names) }}) SELECT ${if values.is_empty() { "NULL" } else { std.text.join(values, ", ") }} FROM $from ORDER BY $from.${w.q("id")};"
@@ -200,7 +200,7 @@ fn Sql.effect(mut w: Sql, e: Effect, it: At) -> str {
     }
 }
 /// Which rows of a table these are, whether or not they are said to be in a named set.
-fn Sql.only(mut w: Sql, which: Some, it: At) -> str {
+fn Sql.only(mut w: Sql, which: Some, it: RowAt) -> str {
     if w.spec.view_at(which.from).is_some() { " WHERE id IN (${w.some(which, "id", .Some(it.clone()))})" } else { w.filter(which, .Some(it.clone())) }
 }
 

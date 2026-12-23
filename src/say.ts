@@ -144,7 +144,7 @@ export class Sayer {
   /** "that user" when the target is exactly the thing being talked about. */
   private target(s: Some, who: Who): string {
     const [p] = s.where
-    if (s.where.length === 1 && p!.op === 'eq' && p!.field === 'id' && 'its' in p!.value) return this.value(p!.value, who)
+    if (s.where.length === 1 && s.from === plural(this.voice.thing(s.from)) && p!.op === 'eq' && p!.field === 'id' && 'its' in p!.value) return this.value(p!.value, who)
     return this.some(s, who)
   }
 
@@ -162,11 +162,15 @@ export class Sayer {
   }
   private effects(es: Effect[], who?: Who) { return es.map((e) => this.effect(e, who)).join(' and ') }
 
+  /** "1 order with total equals 5", "3 orders" */
+  private count(n: number, s: Some): string {
+    const thing = this.voice.thing(s.from)
+    const these = this.some(s)
+    return `${n} ${n === 1 ? these.replace(new RegExp(`\\b${plural(thing)}\\b`), thing) : these}`
+  }
   limit(l: Limit): string {
     if (l.kind === 'never') return this.some(l.which)
-    const thing = this.voice.thing(l.of.from)
-    const of = this.some(l.of)
-    return `more than ${l.max} ${l.max === 1 ? of.replace(new RegExp(`\\b${plural(thing)}\\b`), thing) : of}${l.per ? ` per ${l.per}` : ''}`
+    return `more than ${this.count(l.max, l.of)}${l.per ? ` per ${l.per}` : ''}`
   }
 
   private fields(name: string, fields: Field[]): string {
@@ -240,7 +244,7 @@ export class Sayer {
         return `refuse anything that leaves ${this.limit(m.what)}`
       case 'never':
       case 'atmost':
-        return `there are never ${this.limit(m)}`
+        return `there ${m.kind === 'atmost' && m.max === 1 ? 'is' : 'are'} never ${this.limit(m)}`
       case 'show':
         return `show ${m.set} as a list${m.fields.length ? ` with ${list(m.fields.map((c) => this.column(c)))}` : ''}${m.order ? `, ${this.order(m.set, m.order)}` : ''}`
       case 'text':
@@ -263,7 +267,7 @@ export class Sayer {
         return `each ${who.thing} in ${m.set} has a "${m.label}" button to ${this.effects(m.do, who)}`
       }
       case 'example':
-        return `for example, ${m.do.map((s) => this.step(s)).join(' and ')}, then ${m.then === 'refused' ? 'it is refused' : m.then.count === 0 ? `there are no ${this.some(m.then.of)}` : `there ${m.then.count === 1 ? 'is' : 'are'} ${m.then.count} ${this.some(m.then.of)}`}`
+        return `for example, ${m.do.map((s) => this.step(s)).join(' and ')}, then ${m.then === 'refused' ? 'it is refused' : m.then.count === 0 ? `there are no ${this.some(m.then.of)}` : `there ${m.then.count === 1 ? 'is' : 'are'} ${this.count(m.then.count, m.then.of)}`}`
       case 'forget':
         return `forget statement ${m.n}`
     }

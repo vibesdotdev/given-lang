@@ -292,12 +292,12 @@ pub fn Spec.said_guards(s: Spec) -> Vec<Own<Guard>> { s.guards.filter { g => !g.
 // ---- what a meaning mentions
 
 /// Every set a meaning names and whether it asks who is asking, in the order it says so.
-pub struct Mentions { sets: Vec<str> = [], ones: Vec<str> = [], me: bool = false }
+pub struct Mentions { sets: Vec<str> = [], ones: Vec<str> = [], me: bool = false, it: bool = false }
 priv fn Mentions.set(mut m: Mentions, name: str) { if !m.sets.contains(name) { m.sets.push(name.clone()) } }
 pub fn Mentions.expr(mut m: Mentions, e: Expr) {
     match e {
         .Lit { .. } => {}
-        .Var { name } => { if name == "me" { m.me = true } }
+        .Var { name } => { if name == "me" { m.me = true } else if name == "it" { m.it = true } }
         .Get { of, .. } | .Divides { of, .. } | .Not { of } => m.expr(of)
         .Find { set, id } => { m.set(set); m.expr(id) }
         .Two { a, b, .. } => { m.expr(a); m.expr(b) }
@@ -309,6 +309,7 @@ pub fn Mentions.value(mut m: Mentions, v: Value) {
     match v {
         .Named { name } => { if name == "me" { m.me = true } else if !m.ones.contains(name) { m.ones.push(name.clone()) } }
         .Calc { of } => m.expr(of)
+        .Its { .. } => { m.it = true }
         _ => {}
     }
 }

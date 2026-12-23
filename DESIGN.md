@@ -345,15 +345,42 @@ change has `with`, any number of fields that change at once, and what is settled
   one too: nothing may belong to something that isn't there.
 - Everything in an effect is worked out before any of it happens.
 
+## Ordinary sentences
+
+`given`, the program written in Blood, also reads sentences that aren't in the clear form, such as "Deleting a user deletes
+all of their notes". No model is part of it. The clear form goes first, so what it reads is read as it always was. Only what it
+refuses is taken apart by what it is built from: groups, what words like "their" refer to, conditions, who may do what, and
+what happens. Every way of doing that which leads to a meaning is said in the clear form, and has to be read back as the same.
+
+- **One meaning** is taken, and `read` shows it in the clear form.
+- **More than one** is refused, with a clear sentence for each. "Emails are unique" can be a rule that stops people or a promise
+  that is only checked. "Users who aren't active can't add notes" can be about who is asking or about whose note it is.
+- **None** is refused, with the one or two closest clear sentences, filled in with the words that were used.
+
+In the clear form too, **"the member" is never all of them**. After an event about a booking it is that booking's member. If a
+task belongs to two members, or a member can have many bookings, it is refused with the clear sentences to choose from. Removing,
+marking or changing all of them needs the plural: "all members".
+
+**What is done to others says whose they are.** "When a member is removed, delete the unpaid bookings" can be that member's or
+everyone's, and the second can't be undone. So if an event about one thing removes or changes others that go with it, by a link or
+by a link of a link, and nothing says which, it is asked. "Their" says it is their own, and "all" that it is all of them. Only a sentence
+that is word for word in the clear form is taken as it stands: "Whenever a member is removed from members, remove bookings." This looks at the
+meaning, in one place that every way of saying it goes through: [blood/whose.blood](blood/whose.blood) and [src/whose.ts](src/whose.ts).
+
+`readings` in [blood/readings.blood](blood/readings.blood) gives all of them, for something that wants to ask. One reading can
+be more than one sentence. Something that can be said but changes nothing, such as "Admins can delete notes", is refused with the reason.
+[tests/ways](tests/ways) has the lists of sentences this is measured with: `bun tests/ways/score.ts known show`.
+
 ## Loose English
 
 `given fmt` makes what someone wrote clear, in this order, and stops at the first step that settles a line:
 
-1. The fixed grammar reads it. What it reads needs no model.
+1. The fixed grammar reads it, ordinary sentences too. What it reads needs no model. What it reads as two sentences becomes two.
 2. A model proposes readings, if there is one. It never decides: the grammar has to read each, and one that uses things nobody
    declared, or puts words on the page that the author didn't write, is thrown out. What is written down is what the grammar says back.
 3. The checker runs the readings side by side, and finds the shortest situation in which they do or show something different.
-   If there is none, there is nothing to ask: the first is taken, and the others are mentioned.
+   If there is none, there is nothing to ask: the first is taken, and the others are mentioned. Two readings of the grammar itself are
+   always asked about. A few of each thing may be too few to tell them apart.
 4. Otherwise somebody has to say. Nothing is written until every question has its answer.
 5. The checker looks at the result, whatever the model thought, and asks if something is only promised, only looked at when it is
    added, a right that people can give themselves, never lets anything through, breaks a promise, or can be done by

@@ -23,7 +23,7 @@ struct SetOf { set: str, shape: u64 }
 struct Seen { code: str, name: str, shape: u64, of: Some }
 /// What must be true to get past `if (…) return`. Which field that is about is known once something is added.
 struct Must { value: Option<Value>, set: str }
-struct Doing { name: str, line: u64, path: str, params: Vec<str>, does: Vec<Effect> = [], musts: Vec<Must> = [], unknown: Vec<(u64, str)> = [] }
+struct Worked { name: str, line: u64, path: str, params: Vec<str>, does: Vec<Effect> = [], musts: Vec<Must> = [], unknown: Vec<(u64, str)> = [] }
 struct Method { of: u32, name: str, args: Vec<u32> }
 struct Arrow { params: Vec<u32>, body: u32, block: bool }
 /// A statement at the top of a file, and all of it with the `export` before it.
@@ -42,7 +42,7 @@ struct Lifter {
     singles: Vec<str> = [],
     asker: Option<u64> = .None, // who "me" is one of
     meanings: Vec<Meaning> = [],
-    doings: Vec<Doing> = [],
+    doings: Vec<Worked> = [],
     unknown: Vec<str> = [],
     unsure: Vec<str> = [],
     page: Vec<Meaning> = [], // what the scripts say the page shows
@@ -368,7 +368,7 @@ fn Lifter.plain(l: Lifter, id: u32, row: str, shape: u64, scope: Vec<Stand>) -> 
     if l.not(at) is .Some(inner) {
         if l.member(l.bare(inner)) is .Some(m) { if m.1 == "length" { if l.member(m.0) is .Some(of) { if of.1 == "rows" { return .Some([.None { set: l.set(of.0)?.set }]) } } } } // !admins.rows.length
         let ps = l.tested(inner, row, shape, scope)?
-        return if ps.len() == 1 { .Some([opposite(ps[0])?]) } else { .None }
+        return if ps.len() == 1 { .Some([turned(ps[0])?]) } else { .None }
     }
     if l.method(at) is .Some(m) {
         if l.asker is .Some(asker) { if m.name == "is" && l.names(m.of, "me") {
@@ -394,7 +394,7 @@ fn Lifter.plain(l: Lifter, id: u32, row: str, shape: u64, scope: Vec<Stand>) -> 
     if f.kind == .Flag { .Some([.Two { field: f.name, op: .Eq, value: .Lit { value: .Flag { value: true } } }]) } else { .None }
 }
 /// The opposite condition. "Not more than" has no sentence yet, so it comes back as not understood.
-fn opposite(p: Pred) -> Option<Pred> {
+fn turned(p: Pred) -> Option<Pred> {
     match p {
         .In { field, not, set, by } => .Some(.In { field: field.clone(), not: !not, set: set.clone(), by: by.clone() })
         .Two { field, op, value } => {
@@ -510,7 +510,7 @@ fn Lifter.does(l: Lifter, id: u32, scope: Vec<Stand>) -> Option<Effect> {
     if (l.set(m.of) ?? { return .None }).set != set.set { return .None }
     if m.name == "filter" { // keeps what matches, so removes the rest
         let keep = l.tests(arg(m.args, 0), set.shape, scope)?
-        return if keep.len() == 1 { .Some(.Remove { which: Some { from, so: [opposite(keep[0])?] } }) } else { .None }
+        return if keep.len() == 1 { .Some(.Remove { which: Some { from, so: [turned(keep[0])?] } }) } else { .None }
     }
     if m.name != "map" { return .None }
     let f = l.short(arg(m.args, 0))? // u.id === id ? { ...u, active: false } : u
@@ -562,14 +562,14 @@ fn Lifter.flagged(mut l: Lifter, shape: u64, field: str) -> str {
 }
 
 /// What a function does, one statement after another.
-fn Lifter.body(mut l: Lifter, name: str, line: u64, params: Vec<u32>, block: u32, around: Vec<Stand>) -> Doing {
-    let d = Doing { name: name.clone(), line, path: l.scripts[l.at].path.clone(), params: params.map { p => l.name(l.start_taken(p)) } }
+fn Lifter.body(mut l: Lifter, name: str, line: u64, params: Vec<u32>, block: u32, around: Vec<Stand>) -> Worked {
+    let d = Worked { name: name.clone(), line, path: l.scripts[l.at].path.clone(), params: params.map { p => l.name(l.start_taken(p)) } }
     let scope = around.clone()
     for p in params { let x = l.name(l.start_taken(p)); if !x.is_empty() && stand(scope, x).is_none() { scope.push(Stand { name: x.clone(), value: .Some(.Its { field: "param:$x" }) }) } }
     l.visit(block, mut d, mut scope)
     d
 }
-fn Lifter.visit(mut l: Lifter, s: u32, mut d: Doing, mut scope: Vec<Stand>) {
+fn Lifter.visit(mut l: Lifter, s: u32, mut d: Worked, mut scope: Vec<Stand>) {
     let n = l.node(s)
     let missed = (l.line(n.span.start), in_short(l.said(n.span), 90))
     if n.kind == .Block { for x in l.list(n.a) { l.visit(x, mut d, mut scope) }; return }
@@ -985,12 +985,12 @@ fn Effect.mine(e: Effect) -> Vec<Value> {
 }
 
 /// The change a function is about, and that change as an event.
-struct Event { key: str, added: bool, set: Some, thing: str }
-fn Lifter.event(mut l: Lifter, d: Doing) -> Option<Event> {
+struct Caused { key: str, added: bool, set: Some, thing: str }
+fn Lifter.event(mut l: Lifter, d: Worked) -> Option<Caused> {
     if d.does.is_empty() { return .None }
     match d.does[0] {
-        .Add { thing, .. } => .Some(Event { key: "add $thing", added: true, set: Some { from: plural(thing), so: [] }, thing: thing.clone() })
-        .Remove { which } => .Some(Event { key: "remove ${which.from}", added: false, set: Some { from: which.from.clone(), so: [] }, thing: l.spec().thing_said(which.from) })
+        .Add { thing, .. } => .Some(Caused { key: "add $thing", added: true, set: Some { from: plural(thing), so: [] }, thing: thing.clone() })
+        .Remove { which } => .Some(Caused { key: "remove ${which.from}", added: false, set: Some { from: which.from.clone(), so: [] }, thing: l.spec().thing_said(which.from) })
         .Set { which, field, value, .. } => {
             let .Lit(x) = value else { return .None }
             let .Flag { value: on } = x else { return .None }
@@ -1001,14 +1001,14 @@ fn Lifter.event(mut l: Lifter, d: Doing) -> Option<Event> {
                 for k in 0..l.shapes.len() { if l.shapes[k].plural == from { at = .Some(k) } }
                 Some { from: l.flagged(at?, field), so: [] }
             }
-            .Some(Event { key: "set $from $field $on", added: on, set, thing })
+            .Some(Caused { key: "set $from $field $on", added: on, set, thing })
         }
     }
 }
-struct Grouped { d: Doing, follow: Vec<Effect>, limits: Vec<Pred> = [] }
+struct Grouped { d: Worked, follow: Vec<Effect>, limits: Vec<Pred> = [] }
 
 fn Lifter.conclude(mut l: Lifter) {
-    let groups: Vec<(Event, Vec<Grouped>)> = []
+    let groups: Vec<(Caused, Vec<Grouped>)> = []
     for d in l.doings.clone() {
         for u in d.unknown { l.unknown.push("${d.path}:${u.0}  ${u.1}  (in ${d.name})") }
         let .Some(e) = l.event(d) else { if d.unknown.is_empty() { l.unknown.push("${d.path}:${d.line}  ${d.name}") }; continue }
@@ -1031,7 +1031,7 @@ fn Lifter.conclude(mut l: Lifter) {
     }
     let s = l.spec()
     for group in groups {
-        let e: view Event = group.0
+        let e: view Caused = group.0
         let all: Vec<Effect> = []
         for g in group.1 { for f in g.follow { if !(all.any { x => x.told() == f.told() }) { all.push(f.clone()) } } }
         let always: Vec<Effect> = []

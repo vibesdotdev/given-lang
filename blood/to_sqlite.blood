@@ -106,7 +106,7 @@ fn Sql.adds(w: Sql, t: Thing) -> str {
 fn Sql.sqlite_guard(mut w: Sql, r: Ruled, m: Guard) -> str {
     let t = w.spec.named(m.thing)
     let on = match m.act { .Add => "INSERT", .Remove => "DELETE", .Change => "UPDATE" }
-    let at = At.Of { before: if m.act == .Add { "NEW." } else { "OLD." } }
+    let at = RowAt.Of { before: if m.act == .Add { "NEW." } else { "OLD." } }
     let changes = ""
     if m.act == .Change {
         let fields: Vec<str> = if m.field is .Some(f) { [f.clone()] } else { field_names(t) }

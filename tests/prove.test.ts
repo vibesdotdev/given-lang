@@ -64,7 +64,7 @@ describe('without a solver', () => {
     const f = file(LIBRARY)
     const r = run('/nowhere/z3', 'check', f)
     expect(r.code).toBe(0)
-    expect(r.said).toContain('holds  There are never more than 1 loan per book.')
+    expect(r.said).toContain('holds  There is never more than 1 loan per book.')
     expect(r.said).toContain('With z3 or cvc5 here')
     expect(r.said).not.toContain('always')
     expect(lockOf(f).proofs).toBeUndefined()
@@ -94,7 +94,7 @@ describe('a solver that does not say no', () => {
     expect(r.code).toBe(0)
     expect(r.said).not.toContain('always')
     expect(r.said).not.toContain('Nobody can ever')
-    expect(r.said).toMatch(/so far There are never more than 1 loan per book\. .*up to 2 books.*\n +Not proved for more than that: /)
+    expect(r.said).toMatch(/so far There is never more than 1 loan per book\. .*up to 2 books.*\n +Not proved for more than that: /)
     expect(run(fake(body), 'check', f, '--proved').code).not.toBe(0)
   }, 30_000)
 })
@@ -103,15 +103,15 @@ describe('what is kept', () => {
   const yes = (name?: string) => fake(YES, name)
   test('a proof is as good without a solver, until anything it rests on changes', () => {
     const f = file(LIBRARY)
-    expect(run(yes(), 'check', f).said).toContain('always There are never more than 1 loan per book. proved for any number of things by pretend 1.0')
+    expect(run(yes(), 'check', f).said).toContain('always There is never more than 1 loan per book. proved for any number of things by pretend 1.0')
     const kept = Object.values(lockOf(f).proofs) as { by: string; proved: boolean; against: string[] }[]
     expect(kept.length).toBeGreaterThan(2)
     expect(kept.every((x) => x.by === 'pretend 1.0' && x.proved)).toBe(true)
     const again = run('/nowhere/z3', 'check', f, '--proved')
     expect(again.code).toBe(0)
-    expect(again.said).toContain('always There are never more than 1 loan per book. proved for any number of things by pretend 1.0, rests on 4, unchanged')
+    expect(again.said).toContain('always There is never more than 1 loan per book. proved for any number of things by pretend 1.0, rests on 4, unchanged')
     appendFileSync(f, 'A shelf has a name.\n') // has no part in it
-    expect(run('/nowhere/z3', 'check', f).said).toContain('always There are never more than 1 loan per book')
+    expect(run('/nowhere/z3', 'check', f).said).toContain('always There is never more than 1 loan per book')
   })
   // Everything that is taken for granted: what may be done, what is set off, what is refused, and the other promises.
   for (const [what, more] of [
@@ -125,14 +125,14 @@ describe('what is kept', () => {
     run(yes(), 'check', f)
     appendFileSync(f, more)
     const r = run('/nowhere/z3', 'check', f)
-    expect(r.said).toContain('There are never more than 1 loan per book')
-    expect(r.said).not.toContain('always There are never more than 1 loan per book')
+    expect(r.said).toContain('There is never more than 1 loan per book')
+    expect(r.said).not.toContain('always There is never more than 1 loan per book')
   })
   test('it is void when a promise it leant on is dropped', () => {
     const f = file(`${LIBRARY}There are never more than 2 loans per book.\n`)
     run(yes(), 'check', f)
     appendFileSync(f, 'Forget statement 8.\n')
-    expect(run('/nowhere/z3', 'check', f).said).not.toContain('always There are never more than 1 loan per book')
+    expect(run('/nowhere/z3', 'check', f).said).not.toContain('always There is never more than 1 loan per book')
   })
   test('what one solver could not do is asked of another, and not again of the same', () => {
     const f = file(LIBRARY)
@@ -142,7 +142,7 @@ describe('what is kept', () => {
     const asked = readFileSync(count, 'utf8').length
     expect(run(slow, 'check', f).said).toContain('so far')
     expect(readFileSync(count, 'utf8').length).toBe(asked)
-    expect(run(yes('other 2.0'), 'check', f).said).toContain('always There are never more than 1 loan per book. proved for any number of things by other 2.0')
+    expect(run(yes('other 2.0'), 'check', f).said).toContain('always There is never more than 1 loan per book. proved for any number of things by other 2.0')
   })
 })
 
@@ -164,7 +164,7 @@ There are never rooms whose size is more than 5.
 `)
     const r = run(real!, 'check', f)
     expect(r.code).not.toBe(0)
-    expect(r.said).toContain('always There are never more than 1 booking per room')
+    expect(r.said).toContain('always There is never more than 1 booking per room')
     expect(r.said).toContain('BREAKS There are never rooms whose size is more than 5')
     expect(r.said).toContain('careful Nobody can ever remove a booking: statement 5 always refuses it.')
   }, 60_000)

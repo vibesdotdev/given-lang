@@ -35,7 +35,7 @@ fn deeper(body: str) -> str { std.text.join(body.split("\n").map { l => if l.sta
 
 // ---- what each says its own way
 
-fn Sql.its_own(w: Sql) -> At { if w.is_postgres() { .Of { before: "it." } } else { .Variable } }
+fn Sql.its_own(w: Sql) -> RowAt { if w.is_postgres() { .Of { before: "it." } } else { .Variable } }
 fn Sql.kind(w: Sql, f: Field) -> str {
     if w.is_postgres() { match f.kind { .Flag => "boolean", .Number => "numeric", .Date => "text COLLATE \"C\"", .Ref => "integer", _ => "text" } }
     else { match f.kind { .Flag => "BOOLEAN", .Number => "DECIMAL(38, 10)", .Choice => "VARCHAR(255)", .Date => "VARCHAR(10)", .Ref => "INTEGER", _ => "TEXT" } }
@@ -107,13 +107,13 @@ fn Sql.points(w: Sql, t: Thing) -> str {
     out
 }
 
-fn Sql.server_effect(mut w: Sql, e: Effect, it: At) -> str {
+fn Sql.server_effect(mut w: Sql, e: Effect, it: RowAt) -> str {
     match e {
         .Add { thing, with, each } => {
             let t = w.spec.named(thing)
             let table = w.q(w.table(t))
             let from = if each is .Some(set) { w.set(set) } else { "" }
-            let row = if from.is_empty() { it.clone() } else { At.Of { before: "$from." } }
+            let row = if from.is_empty() { it.clone() } else { RowAt.Of { before: "$from." } }
             let names: Vec<str> = []
             let values: Vec<str> = []
             for x in with {
@@ -154,9 +154,9 @@ fn Sql.server_effect(mut w: Sql, e: Effect, it: At) -> str {
 }
 
 /// Straight from the row itself when that is all it takes, so that a row that someone else just changed is looked at as it is now.
-fn Sql.direct(mut w: Sql, which: Some, it: At) -> Option<str> {
+fn Sql.direct(mut w: Sql, which: Some, it: RowAt) -> Option<str> {
     if !w.alone(which) || w.spec.set_asks(which) { return .None }
-    let row = At.Of { before: "${w.q(w.table(w.spec.table(which.from)))}." }
+    let row = RowAt.Of { before: "${w.q(w.table(w.spec.table(which.from)))}." }
     let all: Vec<str> = []
     if w.spec.view_at(which.from) is .Some(v) { let x = w.inside(w.spec.views[v].m.of, row); if !x.is_empty() { all.push(x) } }
     for p in which.so { all.push(w.pred(p, row, it)) }
@@ -171,7 +171,7 @@ fn looks_up(v: Value) -> bool {
     false
 }
 /// Is this row in the set? Only for one that a row is in or out of by itself.
-fn Sql.inside(mut w: Sql, s: Some, row: At) -> str {
+fn Sql.inside(mut w: Sql, s: Some, row: RowAt) -> str {
     let all: Vec<str> = []
     if w.spec.view_at(s.from) is .Some(v) { let x = w.inside(w.spec.views[v].m.of, row); if !x.is_empty() { all.push(x) } }
     for p in s.so { all.push(w.pred(p, row, row)) }
@@ -196,7 +196,7 @@ fn Sql.noted(w: Sql, t: u64, since: bool) -> str { w.noted_as(t, since, "e", "gi
 fn Sql.noted_as(w: Sql, t: u64, since: bool, e: str, from: str) -> str { "FROM $from WHERE $e.whose = ${w.whose()} AND $e.kind = ${w.text(w.table(w.spec.things[t]))}${if since { " AND $e.n > given_since" } else { "" }}" }
 /// The first of those for each row, which says how it was before.
 fn Sql.first_noted(w: Sql, t: u64, since: bool) -> str { "${w.noted(t, since)} AND e.n IN (SELECT min(b.n) ${w.noted_as(t, since, "b", "given_changed AS b")} GROUP BY b.id)" }
-fn was_at(t: u64, rec: str) -> At { .Noted { thing: t, rec: rec.clone() } }
+fn was_at(t: u64, rec: str) -> RowAt { .Noted { thing: t, rec: rec.clone() } }
 fn Sql.was_in(mut w: Sql, s: Some, t: u64, rec: str) -> str { "$rec IS NOT NULL${and_so(w.inside(s, was_at(t, rec)))}" }
 /// Of what was noted, only what changed one of these fields, or whether the row is there at all.
 fn Sql.about(w: Sql, t: u64, cols: Vec<str>) -> str {
@@ -229,7 +229,7 @@ fn Spec.in_turn(s: Spec, t: u64, on: Vec<u64>, mut out: Vec<u64>) {
 fn Sql.server_guard(mut w: Sql, r: Ruled, m: Guard) -> str {
     let t = w.spec.named(m.thing)
     let on = match m.act { .Add => "INSERT", .Remove => "DELETE", .Change => "UPDATE" }
-    let at = At.Of { before: if m.act == .Add { "NEW." } else { "OLD." } }
+    let at = RowAt.Of { before: if m.act == .Add { "NEW." } else { "OLD." } }
     let changes = ""
     if m.act == .Change {
         let fields: Vec<str> = if m.field is .Some(f) { [f.clone()] } else { field_names(t) }
