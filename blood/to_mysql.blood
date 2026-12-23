@@ -626,7 +626,7 @@ fn Sql.mysql_settles(w: Sql, reach: Reach, acts: str, checks: str, locks: str, l
     // One that turns up after all, and not by this change, was added by someone else after it mattered.
     for t in lost {
         let table = w.table(w.spec.things[t])
-        last.push("  IF EXISTS (SELECT 1 FROM given_lost AS l JOIN ${w.q(table)} AS x ON x.id = l.id WHERE l.whose = ${w.whose()} AND l.kind = ${w.text(table)} AND NOT EXISTS (SELECT 1 ${w.noted(t, false)} AND e.id = l.id)) THEN\n    $AGAIN_MYSQL\n  END IF;\n")
+        last.push("  IF EXISTS (SELECT 1 FROM given_lost AS l JOIN ${w.q(table)} AS x ON x.id = l.id WHERE l.whose = ${w.whose()} AND l.kind = ${w.text(table)} AND NOT EXISTS (SELECT 1 ${w.noted(t, false)} AND e.was IS NULL AND e.id = l.id)) THEN\n    $AGAIN_MYSQL\n  END IF;\n")
     }
     let waits = if locks.is_empty() { "" } else { w.mysql_routine("given_locks", locks, Given { settles: true }) }
     "$waits-- Act on what was changed, and on what that changed, and then see that nothing refuses it.
