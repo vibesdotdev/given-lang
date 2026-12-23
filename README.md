@@ -81,13 +81,17 @@ bun test tests                                            # tests/databases.sh b
 
 [Every push](https://github.com/vibesdotdev/given-lang/actions) is tested, on real databases too, and builds the programs above and tries each in an empty place.
 
+`given` also reads many ordinary ways of saying the same, without a model: "Deleting a user deletes all of their notes" is shown back as
+"Whenever a user is removed from users, remove notes with author equals that user." When a sentence could mean two things, it
+[asks instead of picking one](DESIGN.md#ordinary-sentences).
+
 ### Always, and not just up to 2
 
 `given check` tries everything that can happen with a few of each thing. With a solver beside it,
 [z3](https://github.com/Z3Prover/z3) or [cvc5](https://cvc5.github.io), it also proves what it can for any number of things:
 
 ```
-always  There are never more than 1 loan per book. proved for any number of things by z3 5.5.0, rests on 9
+always  There is never more than 1 loan per book. proved for any number of things by z3 5.5.0, rests on 9
 so far  There are never visits whose door is in open doors. 22 situations: up to 2 doors and 2 visits
         Not proved for more than that: adding a visit could break it, as far as I can tell.
 BREAKS  There are never sessions whose user is not in active users.

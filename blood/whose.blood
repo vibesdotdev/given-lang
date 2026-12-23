@@ -1,0 +1,135 @@
+namespace given.english
+
+// "When a member is removed, delete the unpaid bookings": that member's, or everyone's? What a sentence like that does to the
+// others can't be undone, so unless it is in the clear form or says "all", it is asked. This looks at what was understood and
+// not at the words, so it holds for every way of saying it. src/whose.ts is the same in TypeScript.
+
+/// What can be reached from one of a thing by following what it belongs to.
+struct Path { names: Vec<str>, end: u64, e: Expr }
+
+/// Up to three steps.
+fn Spec.paths(s: Spec, t: u64, root: str) -> Vec<Path> {
+    let out: Vec<Path> = [Path { names: [], end: t, e: get("id", var(root)) }]
+    let k: u64 = 0
+    while k < out.len() {
+        let x = out[k].clone()
+        k += 1
+        if x.names.len() >= 3 { continue }
+        for f in s.things[x.end].fields { if f.kind == .Ref { if s.thing(f.to) is .Some(to) {
+            let names = x.names.clone()
+            names.push(f.name.clone())
+            let of: Expr = if x.names.is_empty() { var(root) } else { .Find { set: s.things[x.end].plural.clone(), id: x.e.clone() } }
+            out.push(Path { names, end: to, e: .Get { field: f.name.clone(), of } })
+        } } }
+    }
+    out
+}
+
+/// How some of these can go with the one that the sentence is about: the closest ways there are, each with what tells it from
+/// the others. "Mark the other bookings", when it is about a booking, is about others already.
+fn Spec.own(s: Spec, some: Some, t: u64) -> Vec<(Pred, str)> {
+    let u = s.of(some.from) ?? 0
+    if s.things[u].single.is_some() || s.things[t].single.is_some() { return [] }
+    let all: Vec<(u64, Pred, str)> = []
+    let least: u64 = 9
+    let one = s.things[t].name.clone()
+    for a in s.paths(u, "row") { for b in s.paths(t, "it") {
+        let far = a.names.len() + b.names.len()
+        if a.end != b.end || far == 0 || far > (if a.names.is_empty() || b.names.is_empty() { 3 } else { 2 }) || (u == t && !b.names.is_empty()) { continue }
+        let value: Value = if b.names.len() == 0 { its("id") } else if b.names.len() == 1 { its(b.names[0]) } else { .Calc { of: b.e.clone() } }
+        let so: Pred = if a.names.len() < 2 { .Two { field: if a.names.is_empty() { "id" } else { a.names[0].clone() }, op: .Eq, value } } else { two(.Eq, a.e.clone(), b.e.clone()) }
+        let that = "that $one${if b.names.is_empty() { "" } else { "'s ${std.text.join(b.names, "'s ")}" }}"
+        all.push((far, so, if a.names.is_empty() { "Only $that" } else { "Only ${s.things[u].plural} whose ${std.text.join(a.names, "'s ")} is $that" }))
+        if far < least { least = far }
+    } }
+    let out: Vec<(Pred, str)> = []
+    for x in all { if x.0 == least { out.push((x.1.clone(), x.2.clone())) } }
+    out
+}
+
+/// Does it say which one, or go by the one that the sentence is about?
+priv fn is_settled(some: Some) -> bool {
+    let m = Mentions {}
+    for p in some.so { m.pred(p); if p is .Two { field, op, .. } { if op == .Eq && field == "id" { return true } }; if p is .Test(e) { if e is .Two { op, a, .. } { if op == .Eq && a == row_id() { return true } } } }
+    m.it
+}
+priv fn reaches(e: Effect) -> Option<Some> { match e { .Remove { which } | .Set { which, .. } => .Some(which.clone()), _ => .None } }
+
+/// Everything this could mean, or nothing if there is only one. `wide`: what was said to be all of them.
+fn Spec.all_or_own(s: Spec, m: Meaning, wide: Vec<str>) -> Vec<Reading> fails { Unasked } {
+    let (set, does): (str, Vec<Effect>) = match m {
+        .Rule { m: r } => (r.set.from.clone(), r.does.clone())
+        .Button { m: b } => { let .Some(set) = b.set else { return [] }; (set.clone(), b.does.clone()) }
+        _ => return []
+    }
+    let t = s.of(set) ?? 0
+    let reached: Vec<str> = []
+    for e in does { if reaches(e) is .Some(x) { reached.push(s.among_said(x, "")) } }
+    let out: Vec<(Vec<Effect>, str)> = [([], "")]
+    for e in does {
+        let ways: Vec<(Effect, str)> = []
+        if reaches(e) is .Some(some) { if !is_settled(some) {
+            let same = s.among_said(some, "")
+            let all = wide.filter { x => x == same }.len() == reached.filter { x => x == same }.len()
+            let mine: Vec<(Pred, str)> = if all { [] } else { s.own(some, t) }
+            if !mine.is_empty() && (some.so.any { p => p is .Any { .. } }) { fail Unasked { why: "this could be about all of them, or only about those that go with it", hint: "Say \"all\" if it is all of them, or name them first with \"Get … as …\"." } }
+            for x in mine {
+                let which = some.clone()
+                which.so.push(x.0.clone())
+                ways.push((match e { .Set { field, value, how, .. } => .Set { which, field: field.clone(), value: value.clone(), how }, _ => .Remove { which } }, x.1.clone()))
+            }
+            if !mine.is_empty() { ways.push((e.clone(), "All of them")) }
+        } }
+        if ways.is_empty() { ways.push((e.clone(), "")) }
+        let next: Vec<(Vec<Effect>, str)> = []
+        for x in out { for w in ways {
+            let to = x.0.clone()
+            to.push(w.0.clone())
+            next.push((to, if x.1.is_empty() { w.1.clone() } else if w.1.is_empty() { x.1.clone() } else { "${x.1}. ${w.1}" }))
+        } }
+        out = next
+    }
+    if out.len() < 2 { return [] }
+    for e in does { if e is .Set { which, .. } { let thing = s.things[s.of(which.from) ?? 0].name.clone(); if s.outside_of(thing).is_some() { fail Unasked { why: "a $thing can't be changed once it has been asked", hint: "To ask again, add another $thing." } } } }
+    let all: Vec<Reading> = []
+    for x in out {
+        let does = x.0.clone()
+        all.push(Reading { says: [s.say(match m { .Rule { m: r } => .Rule { m: Rule { does, ..r.clone() } }, .Button { m: b } => .Button { m: Button { does, ..b.clone() } }, _ => m.clone() })], by: x.1.clone() })
+    }
+    all
+}
+/// It can't be asked, as every answer would be refused for this.
+struct Unasked { why: str, hint: str }
+
+
+/// Whatever isn't in the clear form has to say whose they are, if it does something to more than the one it is about.
+fn Reader.sure(mut r: Reader, out: Vec<Meaning>) fails { Trouble } {
+    if r.said || out.is_empty() { return }
+    let m = out[out.len() - 1].clone()
+    if !(m is .Rule { .. } || m is .Button { .. }) { return }
+    if same_words("${r.s.words}.", std.text.join(r.spec.all_said(out), " ")) { return }
+    let all = try { r.spec.all_or_own(m, r.wide)? } catch { Unasked { why, hint } => fail r.not(why, hint) }
+    if all.is_empty() { return }
+    if out[0] is .Forget { n } { for x in mut all { x.says = [instead_of("$n", x.says[0])] } }
+    r.asks = all.clone()
+    fail r.which(all)
+}
+priv fn same_words(a: str, b: str) -> bool { std.text.join(std.text.lower(a).split_whitespace(), " ") == std.text.join(std.text.lower(b).split_whitespace(), " ") }
+/// The question, as a refusal says it.
+fn Reader.which(r: Reader, all: Vec<Reading>) -> Trouble {
+    let hint: Vec<str> = []
+    for x in all { hint.push("  ${std.text.join(x.says, " ")}${if x.by.is_empty() { "" } else { "  # ${x.by}." }}") }
+    r.not("this could mean ${if all.len() == 2 { "two" } else { "${all.len()}" }} things", "Say which:\n${std.text.join(hint, "\n")}")
+}
+fn instead_of(n: str, says: str) -> str { "Instead of statement $n, ${std.text.lower(cut(says, 0, 1))}${cut(says, 1, says.len)}" }
+/// These, as sentences. To forget one and say another is one sentence.
+fn Spec.all_said(s: Spec, all: Vec<Meaning>) -> Vec<str> {
+    let out: Vec<str> = []
+    let n = ""
+    for m in all {
+        if m is .Forget { n: old } { if all.len() > 1 { n = "$old"; continue } }
+        out.push(if n.is_empty() { s.say(m) } else { instead_of(n, s.say(m)) })
+        n = ""
+    }
+    out
+}

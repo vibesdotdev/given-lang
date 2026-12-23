@@ -188,7 +188,7 @@ fn Spec.among_said(s: Spec, x: Some, who: str) -> str {
 }
 /// "that user" when the target is exactly the thing being talked about.
 fn Spec.target_said(s: Spec, x: Some, who: str) -> str {
-    if x.so.len() == 1 { if x.so[0] is .Two { field, op, value } { if op == .Eq && field == "id" && value is .Its(_) { return s.value_said(value, who, "their") } } }
+    if x.so.len() == 1 && x.from == plural(s.thing_said(x.from)) { if x.so[0] is .Two { field, op, value } { if op == .Eq && field == "id" && value is .Its(_) { return s.value_said(value, who, "their") } } }
     s.among_said(x, who)
 }
 fn Spec.effect_said(s: Spec, e: Effect, who: str) -> str {
@@ -212,13 +212,18 @@ priv fn lits_said(xs: Vec<(str, Lit)>) -> str {
     for x in xs { out.push("${x.0} equals ${lit_said(x.1)}") }
     if out.is_empty() { "" } else { " with ${listed(out, "and")}" }
 }
+/// "1 order with total equals 5", "3 orders"
+fn Spec.count_said(s: Spec, n: i64, x: Some) -> str {
+    let thing = s.thing_said(x.from)
+    let these = s.among_said(x, "")
+    "$n ${if n == 1 { one_word(these, plural(thing), thing) } else { these }}"
+}
+fn Spec.is_one(s: Spec, l: Limit) -> bool { if l is .AtMost { max, .. } { max == 1 } else { false } }
 fn Spec.limit_said(s: Spec, l: Limit) -> str {
     match l {
         .Never { which } => s.among_said(which, "")
         .AtMost { max, of, per } => {
-            let thing = s.thing_said(of.from)
-            let these = s.among_said(of, "")
-            "more than $max ${if max == 1 { one_word(these, plural(thing), thing) } else { these }}${if per is .Some(p) { " per $p" } else { "" }}"
+            "more than ${s.count_said(max, of)}${if per is .Some(p) { " per $p" } else { "" }}"
         }
     }
 }
@@ -310,7 +315,7 @@ fn Spec.sentence(s: Spec, x: Meaning) -> str {
         .Every { m } => "every ${time_said(m.seconds, "")}, ${s.effects_said(m.does, "")}"
         .Guard { m } => if m.settled { "${an(m.thing)}'s ${m.field ?? ""} is settled when it is made" } else { "only ${act_name(m.act)} ${if m.field is .Some(f) { "$f of " } else { "" }}${an(m.thing)} when ${s.preds_said(m.when, m.thing, true)}" }
         .Refuse { what } => "refuse anything that leaves ${s.limit_said(what)}"
-        .Promise { what } => "there are never ${s.limit_said(what)}"
+        .Promise { what } => "there ${if s.is_one(what) { "is" } else { "are" }} never ${s.limit_said(what)}"
         .Show { set, fields, order } => {
             let cs: Vec<str> = []
             for c in fields { cs.push(match c { .Field { name } => name.clone(), .Count { set: n, by } => "the number of $n${if s.ways(n, by).len() > 1 { " as $by" } else { "" }}" }) }
@@ -331,7 +336,7 @@ fn Spec.sentence(s: Spec, x: Meaning) -> str {
             let steps: Vec<str> = []
             for x in m.does { steps.push(s.step_said(x)) }
             let then = if m.then is .Some(t) {
-                if t.0 == 0 { "there are no ${s.among_said(t.1, "")}" } else { "there ${if t.0 == 1 { "is" } else { "are" }} ${t.0} ${s.among_said(t.1, "")}" }
+                if t.0 == 0 { "there are no ${s.among_said(t.1, "")}" } else { "there ${if t.0 == 1 { "is" } else { "are" }} ${s.count_said(t.0, t.1)}" }
             } else { "it is refused" }
             "for example, ${std.text.join(steps, " and ")}, then $then"
         }

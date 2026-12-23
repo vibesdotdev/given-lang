@@ -121,7 +121,7 @@ priv fn told(v: std.json.Value) -> std.bytes.Bytes fails { Odd } {
     let j = given.english.Json.new()
     j.open('{')
     try {
-        let spec = given.english.read(files, text_of(v, "path")?, [])?
+        let spec = given.english.read_files(given.english.Files { all: files, key: text_of(v, "path")?, above: [], clear_only: has(v, "clear") })?
         j.key("statements")
         j.open('[')
         for s in spec.statements {
@@ -145,18 +145,43 @@ priv fn told(v: std.json.Value) -> std.bytes.Bytes fails { Odd } {
         j.key("program")
         j.core(given.english.lower(spec))
     } catch {
-        given.english.Trouble { n, line, message, hint, file } => {
-            j.key("trouble")
-            j.open('{')
-            j.key("n")
-            j.number(n.to_i64())
-            j.key("line")
-            j.number(line.to_i64())
-            j.says("message", message)
-            j.says("hint", hint)
-            j.says("file", file)
-            j.close('}')
-        }
+        given.english.Trouble { n, line, message, hint, file } => trouble_told(mut j, given.english.Trouble { n, line, message, hint, file })
+        _ => ?
+    }
+    j.close('}')
+    j.out
+}
+
+priv fn trouble_told(mut j: given.english.Json, t: given.english.Trouble) {
+    j.key("trouble")
+    j.open('{')
+    j.key("n")
+    j.number(t.n.to_i64())
+    j.key("line")
+    j.number(t.line.to_i64())
+    j.says("message", t.message)
+    j.says("hint", t.hint)
+    j.says("file", t.file)
+    j.close('}')
+}
+/// Everything that some words could mean at the end of a file.
+priv fn meant(v: std.json.Value) -> std.bytes.Bytes fails { Odd } {
+    let files: Vec<given.english.File> = []
+    for f in items(need(v, "files")?)? { files.push(given.english.File { path: text_of(f, "path")?, text: text_of(f, "text")? }) }
+    let j = given.english.Json.new()
+    j.open('{')
+    try {
+        let x = given.english.readings(files, text_of(v, "path")?, text_of(v, "words")?)?
+        j.key("clear")
+        j.flag(x.clear)
+        j.key("all")
+        j.open('[')
+        for r in x.all { j.open('{'); j.texts("says", r.says); j.says("by", r.by); j.close('}') }
+        j.close(']')
+        j.texts("near", x.near)
+        if x.trouble is .Some(t) { trouble_told(mut j, t) }
+    } catch {
+        given.english.Trouble { n, line, message, hint, file } => trouble_told(mut j, given.english.Trouble { n, line, message, hint, file })
         _ => ?
     }
     j.close('}')
@@ -174,6 +199,7 @@ priv fn judged(v: std.json.Value, mut out: std.bytes.Bytes) fails { Odd } {
 priv fn reply(said: [u8]) -> std.bytes.Bytes needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Odd, std.json.Bad } {
     let v = std.json.decode_value_bytes(said, 256)?
     if text_of(v, "ask")? == "read" { return told(v)? }
+    if text_of(v, "ask")? == "readings" { return meant(v)? }
     let out = std.bytes.Bytes.new()
     if text_of(v, "ask")? == "check" && has(v, "files") { judged(v, mut out)?; return out }
     let program = need(v, "program")?

@@ -260,7 +260,9 @@ fn Work.settle(mut w: Work, i: u64) fails { given.Odd } {
             if good.len() == 4 { break }
             let u = try { w.usable(i, p, base)? } catch { Trouble { message, hint, .. } => { bad.push("${std.text.join(p.says, ". ")}. — $message.${if hint.is_empty() { "" } else { " ${hint.split("\n")[0]}" }}"); continue } }
             let twin: Option<u64> = .None
-            for k in 0..good.len() { if twin.is_none() {
+            // What a model proposes twice is one proposal. Two readings of the grammar are for a person to choose from, even if a few of
+            // each thing are too few to tell them apart.
+            for k in 0..good.len() { if twin.is_none() && (from_model || good[k].choice.says == u.choice.says) {
                 let c = compare([good[k].spec.clone(), u.spec.clone()], 2, 1)?
                 if c.all.is_empty() && !c.unsure { twin = .Some(k) }
             } }
@@ -268,6 +270,7 @@ fn Work.settle(mut w: Work, i: u64) fails { given.Odd } {
             good.push(u)
         }
         w.lines[i].thrown = bad.clone()
+        if !from_model && !bad.is_empty() && !good.is_empty() { missing = "it could mean more than one thing, and not all of those can be written here" }
         // Something that was meant may be lost with one that can't be read, so there is another try.
         if from_model && !bad.is_empty() { w.out.wrong.push((words.clone(), std.text.join(bad, "\n"))) }
         // With one reading there is nothing to answer yet, so an answer is about what the checker asks.
@@ -290,7 +293,7 @@ fn Work.settle(mut w: Work, i: u64) fails { given.Odd } {
         if good.len() > 1 {
             let choices: Vec<Choice> = good.map { g => g.choice.clone() }
             let stories = told_apart(good.map { g => g.spec.clone() }, mut choices)?
-            w.out.questions.push(Question { n: i + 1, words, why: "could mean ${counted(good.len())} things", stories, choices, from_model })
+            w.out.questions.push(Question { n: i + 1, words, why: if read.len() > good.len() && !from_model { "could mean ${read.len()} things, and these are ${good.len()} of them" } else { "could mean ${counted(good.len())} things" }, stories, choices, from_model })
         }
         return
     }
@@ -304,6 +307,17 @@ fn Work.above(w: Work, i: u64) -> Vec<File> {
     x.lines.truncate(i)
     let text = std.text.join(x.arranged().map { s => "${s.1}." }, "\n")
     w.files.map { f => if f.path == w.key { File { path: f.path.clone(), text: text.clone() } } else { f.clone() } }
+}
+
+/// The sentences that this one is read as, if the clear form needs more than one for it, as for "show my own notes".
+fn Reader.as_two(r: Reader, one: Sentence, after: Spec) -> Vec<str> {
+    let all = after.statements[after.statements.len() - 1].meanings.clone()
+    if all.len() < 2 { return [] }
+    let x = r.clone()
+    x.s = one.clone()
+    if (try { x.clear(one.words)?; true } catch { Trouble { .. } => false }) { return [] }
+    let says = after.all_said(all)
+    if says.len() < 2 { [] } else { says.map { y => cut(y, 0, y.len - 1) } }
 }
 
 /// `files`: this one, as `key`, and all it uses. `again`: also what was left unsettled before. `last`: no model will be asked any more. `adding`: what
@@ -322,7 +336,17 @@ pub fn format(files: Vec<File>, key: str, source: str, lock: Lock, replies: Vec<
         let next = r.clone()
         let one = Sentence { n: i + 1, line: p.line, words: p.words.clone() }
         let reads = try { next.take(one)?; true } catch { Trouble { .. } => false }
-        if reads { r = next }
+        if reads {
+            // What is read as two sentences becomes two, unless it was accepted as one.
+            if lock.statements.len() <= i { let two = r.as_two(one, next.spec); if !two.is_empty() {
+                clear = false
+                line.says = two
+                line.said = p.words.clone()
+                line.touched = true
+                line.settled = true
+            } }
+            r = next
+        }
         else {
             clear = false
             line.says = [unsettled(p.words)]
