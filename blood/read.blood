@@ -411,7 +411,8 @@ fn Reader.type_of(r: Reader, name: str, v: Value, who: Option<u64>) -> Field fai
     f
 }
 
-fn Reader.check_value(r: Reader, f: Field, v: Value, who: Option<u64>) fails { Trouble } {
+fn Reader.check_value(mut r: Reader, f: Field, v: Value, who: Option<u64>) fails { Trouble } {
+    if v is .Its(field) { let t = if r.same { r.row } else { who }; if field != "id" && t is .Some(i) { if r.known(i, field)? is .None { r.gains(i, Field { name: field.clone(), ..f.clone() }) } } } // it has one too, of the same kind
     let kind: Option<Field> = match v {
         .Calc { of } => r.kind(of, who)
         .Its { field } => { let t = if r.same { r.row } else { who }; if field != "id" && t is .Some(i) { r.spec.things[i].field(field) } else { .None } }

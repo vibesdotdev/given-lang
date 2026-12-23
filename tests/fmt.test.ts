@@ -329,3 +329,22 @@ test('says how it is used, and what is wrong with a file', () => {
   const d = new Desk('Use users from ./nowhere.\n')
   expect([d.run('fmt').code, d.fmt('--answer', 'x').code, d.fmt('--what').code, d.run('fmt', 'none.given').code]).toEqual([1, 1, 1, 1])
 })
+
+describe('what it is made of', () => {
+  const run = (...args: string[]) => { const p = Bun.spawnSync([program, ...args], { stdout: 'pipe', stderr: 'pipe' }); return p.stdout.toString() + p.stderr.toString() }
+  test('something first heard of as "its member" is something it has', () => {
+    const at = dir()
+    mkdirSync(at, { recursive: true })
+    const text = 'Get fines with paid equals false as unpaid fines.\nOnly add a booking when the number of unpaid fines with member equals its member is less than 1.\nA booking has a day date.\n'
+    writeFileSync(`${at}/a.given`, text)
+    expect(run('check', `${at}/a.given`)).toContain('holds  The sentences finish')
+    expect(read(text).things.get('booking')!.fields.map((f) => [f.name, f.type])).toEqual([['member', 'number'], ['day', 'date']])
+  })
+  test('every lock file here is of the file beside it', () => {
+    const kept = ['samples', 'examples'].flatMap((d) => readdirSync(d).filter((f) => f.endsWith('.given.lock')).map((f) => `${d}/${f.slice(0, -5)}`))
+    expect(kept.length).toBeGreaterThan(3)
+    const at = `${dir()}-locks`
+    for (const d of ['samples', 'examples']) Bun.spawnSync(['cp', '-r', d, `${at}-${d}`])
+    for (const f of kept) expect([f, run('check', `${at}-${f}`)]).toEqual([f, expect.not.stringContaining('These files only grow')])
+  }, 60_000)
+})
