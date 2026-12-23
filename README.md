@@ -22,7 +22,7 @@ Only remove a neighbour when they have no loans.
 [See it find a hole in a program](https://given.vibes.dev/), [take the tour](https://given.vibes.dev/tour.html), or
 [try six small apps](https://given.vibes.dev/examples.html) next to the sentences they were made from.
 
-**This is version 0.0.1, an experiment that works on small programs.** [DESIGN.md](DESIGN.md) says what is proved, what is only
+**This is an early version, an experiment that works on small programs.** [DESIGN.md](DESIGN.md) says what is proved, what is only
 tested and what is missing. [PRIOR-ART.md](PRIOR-ART.md) compares it with Alloy, TLA+, Dafny, Inform, Gherkin, Datalog, SQL and
 asking a model, including where it is worse.
 
