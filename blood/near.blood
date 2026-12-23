@@ -27,7 +27,7 @@ fn Reader.nearest(r: Reader, toks: Vec<Token>) -> Vec<str> {
             if w.state(t, said) is .Some(s) { states.push((t, s.0, s.1)) }
         }
         let what = doing(said)
-        if what != .None && !does.contains(what) { does.push(what) }
+        if what != .None && !(states.any { x => lit_name(x.1, x.2) == said }) && !does.contains(what) { does.push(what) }
     }
     // A field alone brings what has it.
     if things.is_empty() { for f in fields { if !things.contains(f.0) { things.push(f.0) } }; for s in states { if !things.contains(s.0) { things.push(s.0) } } }
@@ -48,7 +48,9 @@ fn Reader.nearest(r: Reader, toks: Vec<Token>) -> Vec<str> {
         for d in does {
             let act: given.Act = if d == .Add { .Add } else if d == .Remove { .Remove } else if d == .Change { .Change } else { continue }
             let may: i64 = if (toks.any { x => among(x.t, "can may must only nobody not allow let") }) { 4 } else { 0 }
-            for so in [mine_like.clone(), like.clone(), mine.clone()] { if !so.is_empty() { out.push(Guess { says: w.spec.say(.Guard { m: Guard { act, thing: name.clone(), field: .None, when: [so[0].clone()] } }), near: 2 + may }) } }
+            // "Can't be deleted when done" is "only when not done".
+            let when = if (toks.any { x => among(x.t, "not nobody no never") }) && !(toks.any { x => x.t == "only" }) { w.near = []; [w.opposites(mine_like) ?? [], w.opposites(like) ?? [], mine.clone()] } else { [mine_like.clone(), like.clone(), mine.clone()] }
+            for so in when { if !so.is_empty() { out.push(Guess { says: w.spec.say(.Guard { m: Guard { act, thing: name.clone(), field: .None, when: [so[0].clone()] } }), near: 2 + may }) } }
             if d == .Remove {
                 for u in things { if u != t && stops && !w.links(u, t).is_empty() { out.push(Guess { says: "Only remove a $name when it has no ${w.many(u)}.", near: 7 }) } }
                 for u in things { if u != t && !stops { for f in w.links(u, t) {

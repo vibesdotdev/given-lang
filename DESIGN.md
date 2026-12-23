@@ -209,6 +209,22 @@ message from its input, writes one answer and stops, so it can be written in any
 - `refuses` are looked at once at the end. What was already wrong before the change doesn't count.
 - Everything in an effect is worked out before any of it happens.
 
+## Ordinary sentences
+
+`given`, the program written in Blood, also reads sentences that aren't in the clear form, such as "Deleting a user deletes
+all of their notes". No model is part of it. The clear form goes first, so what it reads is read as it always was. Only what it
+refuses is taken apart by what it is built from: groups, what words like "their" refer to, conditions, who may do what, and
+what happens. Every way of doing that which leads to a meaning is said in the clear form, and has to be read back as the same.
+
+- **One meaning** is taken, and `read` shows it in the clear form.
+- **More than one** is refused, with a clear sentence for each. "Emails are unique" can be a rule that stops people or a promise
+  that is only checked. "Users who aren't active can't add notes" can be about who is asking or about whose note it is.
+- **None** is refused, with the one or two closest clear sentences, filled in with the words that were used.
+
+`readings` in [blood/readings.blood](blood/readings.blood) gives all of them, for something that wants to ask. One reading can
+be more than one sentence. Something that can be said but changes nothing, such as "Admins can delete notes", is refused with the reason.
+[tests/ways](tests/ways) has the lists of sentences this is measured with: `bun tests/ways/score.ts known show`.
+
 ## Loose English
 
 `given draft` asks a model for sentences. The answer must be readable by the fixed grammar, is said back,

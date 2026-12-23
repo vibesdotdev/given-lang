@@ -7,6 +7,7 @@ fn Way.say(mut w: Way, m: Meaning) { w.out.push(w.spec.say(m)) }
 
 /// Take the sentence as one of the kinds there are.
 fn Way.sentence(mut w: Way) fails { Trouble } {
+    w.asks = false
     match w.pick(12) {
         0 => w.when()?
         1 => w.every()?
@@ -563,6 +564,7 @@ fn Way.asked_of(mut w: Way, a: Act) fails { Trouble } {
 }
 /// From `at`: who, then "can" (unless that is known), then what they do.
 fn Way.may(mut w: Way, at: u64, only: bool, known: Option<Modal>) fails { Trouble } {
+    w.asks = true
     // Who it is can depend on what is done, as in "only the author can delete a note", so look for that first.
     let verb = at
     let m = Modal { stops: true, not: false, only: false }
@@ -680,6 +682,7 @@ fn Way.subject(mut w: Way) -> About fails { Trouble } {
             w.must(!all.is_empty() && !among(said, BUILT_WITH))?
             let t = all[w.pick(all.len())]
             let f = w.field(t)?
+            w.must(f.kind != .Flag)? // "Admins must be active" is about users who are, and not about the flag
             About { g: Group { t, from: w.many(t), so: [] }, f: .Some(f), by: .None }
         }
         _ => { // "an owner", for each of those that tasks belong to
@@ -703,6 +706,7 @@ fn Way.at_most(mut w: Way, not: bool) -> i64 fails { Trouble } {
     (w.number() ?? { fail w.lost() }) - 1
 }
 fn Way.limit(mut w: Way) fails { Trouble } {
+    w.must(!w.sees(0, "some"))? // nothing can say that there have to be some
     let ways = w.pick(4)
     let sure = w.eat("make sure that") || w.eat("make sure") || w.eat("ensure that") || w.eat("ensure")
     if ways == 0 { return w.none_like()? }
@@ -801,6 +805,8 @@ fn Way.limit(mut w: Way) fails { Trouble } {
     if m is .None && a.f is .None && a.g.so.is_empty() && !not && said.len() == 0 { fail w.lost() }
     let one = Pred.Me { is_so: .None }
     w.must(!said.contains(one))?
+    // "At most 5 notes and 10 comments" doesn't say if the 10 is a limit too.
+    if said.len() > 1 { for p in said { if p is .Test(e) { if e is .Two { op, a, .. } { w.must(!(op == .Eq && a is .Count { .. }))? } } } }
     so.append_move(if not { said } else { w.opposites(said)? })
     // How many there may be of something is said above, in a way of its own.
     for p in so { if p is .Test(e) { if e is .Two { op, a, .. } { w.must(!((op is .Gt | .Ge) && a is .Count { .. }))? } } }
@@ -975,7 +981,12 @@ fn Way.named_as(mut w: Way) fails { Trouble } {
     w.must(at > 0 && at < w.end && at < 6)?
     let name: Vec<str> = []
     for k in 0..at { w.must(!w.toks[k].quoted && (letter(w.toks[k].t.byte(0)) || digit(w.toks[k].t.byte(0))))?; name.push(w.toks[k].t.clone()) }
-    w.must(!among(name[0], "all every each any no only it there this nobody"))?
+    w.must(!among(name[0], "all every each any some no only it there this nobody"))?
+    w.must(!(name.any { x => among(x, "when if while after once unless they them it their its") }) && !among(name[0], "delete remove add create change update set mark make show list"))?
+    // "Admins are active" says something about admins, and not what they are. "Admins are users who …" does.
+    let of_what = false
+    for k in at + 1..w.end { let x = singular(w.toks[k].t); if w.spec.thing(x).is_some() || among(x, "person people someone one anyone those") || (w.spec.views.any { v => among(w.toks[k].t, v.m.name) }) { of_what = true } }
+    w.must(of_what)?
     if name.len() > 1 { w.must(!(name.any { x => among(x, "of whose who that with without not must can may never and or") }))? }
     let single = w.sees(at, "is")
     if single { name[at - 1] = plural(name[at - 1]) }

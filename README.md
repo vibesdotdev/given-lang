@@ -43,9 +43,13 @@ cd blood && blood build given.main -o=../given && cd ..
 ./given build samples/todo.given --to svelte      # or typescript, blood, or a target of your own by its path
 ```
 
-It says the same as the one above, word for word, keeps the same lock file, and checks faster. What it makes in TypeScript is
+On sentences in the clear form it says the same as the one above, word for word, keeps the same lock file, and checks faster. What it makes in TypeScript is
 tried with Node, Bun or Deno, whichever is there. Databases, `data`, `draft` and `lift` are
 [on their way](DESIGN.md#not-tied-to-bun).
+
+It also reads many ordinary ways of saying the same, without a model: "Deleting a user deletes all of their notes" is shown back as
+"Whenever a user is removed from users, remove notes with author equals that user." When a sentence could mean two things, it
+[asks instead of picking one](DESIGN.md#ordinary-sentences).
 
 `draft` runs `claude -p` unless `GIVEN_COMMAND` names another command. Nothing else uses a model.
 

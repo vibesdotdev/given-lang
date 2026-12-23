@@ -1,0 +1,115 @@
+import { describe, expect, test } from 'bun:test'
+import { mkdirSync, readFileSync } from 'node:fs'
+import { FORMS, ReadError, read, sentences } from '../src/read'
+import { sayerOf } from '../src/say'
+import { dir } from './helpers'
+import { inFiles, joined, program, scrambled, worked, type Files } from './random'
+import { ask, how, lines, type How } from './ways/score'
+
+// Ordinary sentences, which only the program that is written in Blood reads.
+const given = `${dir()}/given`
+mkdirSync(given.slice(0, -6), { recursive: true })
+const built = Bun.spawnSync(['blood', 'build', 'given.main', `-o=${given}`], { cwd: 'blood', env: { ...process.env, PATH: `${process.env.HOME}/.blood/bin:${process.env.PATH}` } })
+if (built.exitCode !== 0) throw new Error(`${built.stderr}`)
+
+/** What src/ makes of the clear form: each meaning, said back. */
+const clear = (text: string): string[] => { const spec = read(text); return spec.statements.flatMap((s) => s.meanings.map((m) => sayerOf(spec).say(m))) }
+const PEOPLE = 'A user has a name, an email, an active flag and an admin flag.\nA note has a title and a done flag and belongs to a user as author.\n'
+const ME = `${PEOPLE}Given the signed-in user as me.\n`
+
+describe('the lists of ordinary sentences', () => {
+  // How many of each have to be read, or asked about, as they should be. No other may be read as something else.
+  for (const [list, enough] of [['known', 115], ['aside', 53], ['clarify', 24]] as const)
+    test(list, () => {
+      const tally: Record<How, number> = { right: 0, asked: 0, refused: 0, fairly: 0, WRONG: 0 }
+      const wrong: string[] = []
+      for (const x of lines(list)) {
+        const r = ask(given, x.base, x.words)
+        const h = how(x, r)
+        tally[h]++
+        if (h === 'WRONG') wrong.push(x.words)
+        // Whatever it was read as is in the clear form, and reads back as itself.
+        const before = clear(x.base).length
+        for (const a of r.all) expect(clear(`${x.base}${a.says.join(' ')}`).slice(before)).toEqual(a.says)
+        for (const n of r.near) expect(clear(`${x.base}${n}`).slice(before)).toEqual([n])
+        expect(r.near.length).toBeLessThan(3)
+      }
+      expect(wrong).toEqual([])
+      expect(tally.right + tally.asked).toBeGreaterThanOrEqual(enough)
+    }, 60_000)
+})
+
+const theirs = (files: Files, path: string, only: { clear?: true } = {}) => {
+  const p = Bun.spawnSync([given], { stdin: Buffer.from(JSON.stringify({ ask: 'read', ...only, path, files: Object.entries(files).map(([path, text]) => ({ path, text })) })), stdout: 'pipe', stderr: 'pipe', timeout: 5000 })
+  if (p.exitCode !== 0) throw new Error(`${p.stderr} for ${files[path]}`)
+  return p.stdout.toString()
+}
+test('what the clear form reads is read as it was', () => {
+  let read_ = 0
+  const same = (files: Files, path = Object.keys(files)[0]!) => {
+    const was = theirs(files, path, { clear: true })
+    if (was.startsWith('{"trouble"')) return
+    read_++
+    expect(theirs(files, path)).toBe(was)
+  }
+  const samples = [...new Bun.Glob('samples/*.given').scanSync('.'), ...new Bun.Glob('examples/*.given').scanSync('.')].sort()
+  for (const f of samples) same({ [`/x/${f}`]: readFileSync(f, 'utf8') })
+  expect(read_).toBe(samples.length - 3) // three samples are there to be refused
+  same({ '/x/forms.given': FORMS.slice(0, -3).join('\n') })
+  same(joined(inFiles))
+  for (let i = 0; i < 100; i++) { same({ '/x/a.given': program(i) }); same({ '/x/a.given': worked(i) }) }
+  expect(read_).toBe(samples.length - 3 + 202)
+  const texts = samples.map((f) => sentences(readFileSync(f, 'utf8')).map((x) => `${x.words}.`)).concat([FORMS.slice(0, -3)])
+  for (const lines of scrambled(texts, 23, 1000)) same({ '/x/a.given': lines.join('\n') })
+}, 100_000)
+
+describe('a sentence that could mean two things', () => {
+  test('is not read, and both are given', () => {
+    const two = ask(given, ME, "Users who aren't active can't add notes")
+    expect(two.all).toEqual([
+      { says: ['Only add a note when I am active.'], by: 'It depends on who is asking' },
+      { says: ["Only add a note when its author's active equals true."], by: 'It depends on whose note it is' },
+    ])
+    const at = theirs({ '/x/a.given': `${ME}Users who aren't active can't add notes.` }, '/x/a.given')
+    const { trouble } = JSON.parse(at) as { trouble: ReadError }
+    expect(trouble.message).toBe('this could mean two things')
+    for (const a of two.all) expect(trouble.hint).toContain(a.says[0]!)
+  })
+  test('a rule and a promise', () => {
+    const says = (words: string) => ask(given, PEOPLE, words).all.map((a) => a.says.join(' '))
+    const [rule, promise] = ['Refuse anything that leaves more than 1 user per email.', 'There is never more than 1 user per email.']
+    expect(says('Emails are unique')).toEqual([rule!, promise!])
+    expect(says('Emails must be unique')).toEqual([rule!])
+    expect(says('There is never more than one user per email')).toEqual([promise!])
+  })
+})
+
+test('what nothing can say is told in plain words, and what is close is offered', () => {
+  expect(ask(given, ME, 'Only admins can see notes').trouble!.message).toContain('not yet who sees it')
+  expect(ask(given, ME, 'Admins can delete notes').trouble!.message).toContain('this changes nothing')
+  expect(ask(given, ME, 'A user that wrote something can never be deleted').near).toEqual([])
+  expect(ask(given, ME, 'A user with their notes in here is not to be deleted by anyone ever, only kept').near).toContain('Only remove a user when it has no notes.')
+  const r = ask(given, ME, 'It should show a header bar at the top of the screen')
+  expect([r.all, r.near]).toEqual([[], []])
+})
+
+test('conditions follow a link', () => {
+  const base = `${PEOPLE}A session belongs to a user.\n`
+  for (const start of ['There are never', 'Refuse anything that leaves'])
+    expect(ask(given, base, `${start} sessions whose user is not active`).all.map((a) => a.says)).toEqual([[`${start} sessions where their user's active equals false.`]])
+})
+
+test('what looks like something it is not', () => {
+  // Each of these was once read as something else than it says.
+  const all = (words: string) => ask(given, ME, words).all.map((a) => a.says.join(' '))
+  for (const x of ['Some users are active', 'Delete notes when they are done', 'Users can have at most 5 notes and 10 notes', 'When every note is done, delete the user']) expect(all(x)).toEqual([])
+  expect(all('Users can only delete notes they wrote')).toEqual(['Only remove a note when its author equals me.'])
+  expect(all('Admins must be active')).toEqual(['Refuse anything that leaves users with admin equals true and active equals false.'])
+})
+
+test('numbers and nouns agree, however they were written', () => {
+  const said = (words: string) => clear(`${PEOPLE}${words}`).at(-1)
+  for (const x of ['There are never more than 1 notes per author.', 'There is never more than 1 note per author.']) expect(said(x)).toBe('There is never more than 1 note per author.')
+  for (const x of ['For example, add a user, then there is 1 users.', 'For example, add a user, then there is 1 user.']) expect(said(x)).toBe('For example, add a user, then there is 1 user.')
+  expect(said('There are never more than 2 notes per author.')).toBe('There are never more than 2 notes per author.')
+})

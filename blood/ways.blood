@@ -25,6 +25,7 @@ struct Way {
     next: u64 = 0,
     near: Vec<At> = [], // what "it", "they" and "the order" can be
     me: Option<u64> = .None, // the thing that whoever is asking is
+    asks: bool = false, // it is about what someone does, so "they" is whoever is asking
     by: str = "",
     out: Vec<str> = [],
     cannot: str = "", // what was understood, and can't be said in the clear form
@@ -265,21 +266,27 @@ fn Way.simple_value(mut w: Way, f: Option<Field>) -> Expr fails { Trouble } {
 
 // ---- what words refer to
 
+/// One of what was spoken of. Whoever is asking is never "it".
+fn Way.one_near(mut w: Way, it: bool) -> At fails { Trouble } {
+    let all: Vec<At> = []
+    for x in w.near { if !(it && x.id == me_id()) { all.push(x.clone()) } }
+    w.must(!all.is_empty())?
+    all[w.pick(all.len())].clone()
+}
 /// "it", "its author", "the order", "that loan's book", "the title of the note", "my age", "it starts"
 fn Way.refers(mut w: Way) -> Ref fails { Trouble } {
     w.any("that this those these")
     if w.any("i me you myself yourself") { let me = w.asker(.None)?; return Ref { e: me.id.clone(), t: .Some(me.t), f: .None } }
     if w.any("my your") { w.eat("own"); let me = w.asker(.None)?; return w.along(me)? }
     if w.any("it they them he she") {
-        w.must(!w.near.is_empty())?
-        let x = w.near[w.pick(w.near.len())].clone()
+        let x = w.one_near(among(w.toks[w.i - 1].t, "it"))?
         if w.i < w.end { let f = singular(w.peek(0)); if w.spec.things[x.t].field(f) is .Some(d) { if d.kind == .Date { w.i += 1; return w.member(x, d) } } } // "it starts"
         return Ref { e: x.id.clone(), t: .Some(x.t), f: .None }
     }
     if w.any("its their his her") {
+        let it = w.toks[w.i - 1].t == "its"
         w.eat("own")
-        w.must(!w.near.is_empty())?
-        let x = w.near[w.pick(w.near.len())].clone()
+        let x = w.one_near(it)?
         return w.along(x)?
     }
     let said = w.word()?
@@ -381,11 +388,11 @@ fn Way.grouped(mut w: Way, with_too: bool) -> Group fails { Trouble } {
         w.must(!w.near.is_empty())?
         let their = w.i
         let far: Option<At> = try { let of = w.refers()?; let x = w.at_of(of)?; w.must(w.eat("'s"))?; .Some(x) } catch { _ => .None } // "its book's reservations"
-        if far is .Some(x) { let g = w.described()?; g.so = w.first(two(.Eq, get(w.link(g.t, x.t)?.name, var("row")), x.id.clone()), g.so); return w.which(move g, with_too)? }
+        if far is .Some(x) { let g = w.described()?; g.so = w.first(w.of_that(g.t, x)?, g.so); return w.which(move g, with_too)? }
         w.i = their + 1
-        let x = w.near[w.pick(w.near.len())].clone()
+        let x = w.one_near(w.toks[w.i - 1].t == "its")?
         let g = w.described()?
-        g.so = w.first(two(.Eq, get(w.link(g.t, x.t)?.name, var("row")), x.id.clone()), g.so)
+        g.so = w.first(w.of_that(g.t, x)?, g.so)
         return w.which(move g, with_too)?
     }
     if w.me is .Some(me) { if w.others(me) { // "someone else's notes", and "other users"
@@ -399,7 +406,7 @@ fn Way.grouped(mut w: Way, with_too: bool) -> Group fails { Trouble } {
     let whose: Option<At> = try { let x = w.refers()?; let of = w.at_of(x)?; if w.eat("'s") { .Some(of) } else { .None } } catch { _ => .None }
     if whose is .Some(x) {
         let g = w.described()?
-        g.so = w.first(two(.Eq, get(w.link(g.t, x.t)?.name, var("row")), x.id.clone()), g.so)
+        g.so = w.first(w.of_that(g.t, x)?, g.so)
         return w.which(move g, with_too)?
     }
     w.i = at
@@ -470,16 +477,23 @@ fn Way.which(mut w: Way, move g: Group, with_too: bool) -> Group fails { Trouble
         return g
     }
 }
+/// Those of `t` that belong to this. What is spoken of can't be what they belong to when it is one of them itself: the two would be mixed up.
+fn Way.of_that(mut w: Way, t: u64, x: At) -> Pred fails { Trouble } {
+    let by = w.link(t, x.t)?
+    w.must(!(x.id == row_id() && x.t != t))?
+    two(.Eq, get(by.name, var("row")), x.id.clone())
+}
 /// "tasks they own", "the tasks that I review": the word for what the owner or the reviewer does.
 fn Way.owned(mut w: Way, mut g: Group) -> bool fails { Trouble } {
     let at = w.i
     if !w.sees(0, "i they you it he she") || (w.near.is_empty() && !w.sees(0, "i you")) { return false }
-    let who = w.refers()?
+    let who = if w.asks && w.any("they he she") { let me = w.asker(.None)?; Ref { e: me.id, t: .Some(me.t), f: .None } } else { w.refers()? }
     let x = w.at_of(who)?
     let said = w.peek(0)
     let by = w.links(g.t, x.t).filter { f => f.name == "${said}er" || f.name == "${said}r" || f.name == "${said}or" || (f.name == "author" && among(said, "wrote write made")) }
     if by.is_empty() { w.i = at; return false }
     w.i += 1
+    w.must(!(x.id == row_id() && x.t != g.t))?
     g.so.push(two(.Eq, get(by[0].name, var("row")), x.id.clone()))
     true
 }
