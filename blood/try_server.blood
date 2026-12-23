@@ -163,7 +163,7 @@ fn Spec.tried_in_mysql(s: Spec, dir: str, all: given.Cases) -> std.json.Value ne
     let m: view given.Machine = all.m
     let p = s.mysql_parts()
     // The rules stand aside while a situation is put there, and new things get the lowest id that is free.
-    let script = read_back(dir, p.all())?.replace("FOR EACH ROW\nBEGIN\n", "FOR EACH ROW\ngiven: BEGIN\n  IF @given_trying THEN LEAVE given; END IF;\n")
+    let script = read_back(dir, p.all())?.replace("FOR EACH ROW\nBEGIN\n", "FOR EACH ROW\ngiven: BEGIN\n  IF @given_trying THEN LEAVE given; END IF;\n").replace("  IF @given_undoes THEN LEAVE given;", "  IF @given_undoes OR @given_trying THEN LEAVE given;")
     script.push("\nDELIMITER //\n")
     for t in s.things {
         let table = w.q(w.table(t))

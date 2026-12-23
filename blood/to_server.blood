@@ -407,8 +407,8 @@ fn Sql.parts(mut w: Sql, reach: Reach, own: str, first: str, locks: str, lost: V
     }
 
     let needs = if w.is_postgres() { "" } else { NEEDS_MYSQL.clone() }
-    let begins = if w.is_postgres() { w.postgres_begins() } else { "$needs${w.mysql_within(true)}" }
-    let ends = if !w.is_postgres() { w.mysql_within(false) } else if s.takes_turns() { "  PERFORM given_settle();\n" } else { "" }
+    let begins = if w.is_postgres() { w.postgres_begins() } else { "$needs${w.mysql_within()}" }
+    let ends = if !w.is_postgres() { "  CALL given_settle();\n" } else if s.takes_turns() { "  PERFORM given_settle();\n" } else { "" }
     for i in 0..s.buttons.len() {
         let b: Button = s.buttons[i].m.clone()
         let name = s.button_routine(i)

@@ -48,24 +48,33 @@ fn Sql.mysql_one(mut w: Sql, set: str, t: Thing, body: str) -> str {
     "  SELECT ${w.names(fields)} INTO ${std.text.join(fields.map { f => w.its(f) }, ", ")} FROM $from;\n  IF it_id IS NOT NULL THEN\n${deeper(body)}  END IF;\n"
 }
 fn Sql.mysql_trigger(w: Sql, name: str, on: str, t: Thing, body: str, when: str) -> str {
-    "DELIMITER //\nCREATE TRIGGER ${w.q(name)} $when $on ON ${w.q(w.table(t))} FOR EACH ROW\nBEGIN\n${asides(body)}END //\nDELIMITER ;\n"
+    "DELIMITER //\nCREATE TRIGGER ${w.q(name)} $when $on ON ${w.q(w.table(t))} FOR EACH ROW\n${if w.spec.acts() { "given: BEGIN\n  IF @given_undoes THEN LEAVE given; END IF;\n" } else { "BEGIN\n" }}${asides(body)}END //\nDELIMITER ;\n"
 }
 
 /// What is said here should mean the same whoever runs it, and however their server is set up.
 const SAME_MYSQL: str = "SET NAMES utf8mb4 COLLATE utf8mb4_0900_bin;\nSET SESSION sql_mode = 'STRICT_TRANS_TABLES,NO_ZERO_DATE,NO_ZERO_IN_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION';\n"
-const REFUSE_MYSQL: str = "
+fn mysql_refuses(acts: bool) -> str {
+    let left = if acts { "  DECLARE others INTEGER;
+  -- What someone else left behind may be why. It is not kept for sure yet, so nobody is refused for it.
+  SELECT EXISTS (SELECT 1 FROM given_changed WHERE whose <> CONNECTION_ID()) INTO others;
+  IF others > 0 THEN
+    $AGAIN_MYSQL
+  END IF;
+" } else { "" }
+    "
 DELIMITER //
 CREATE PROCEDURE given_refuse(why TEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin)
 BEGIN
   DECLARE short VARCHAR(128) CHARACTER SET utf8mb4 DEFAULT IF(CHAR_LENGTH(why) > 128, CONCAT(LEFT(why, 125), '...'), why);
-  SET @given_refused = why;
+$left  SET @given_refused = why;
   SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = short;
 END //
 DELIMITER ;
 "
+}
 /// What a button and the like begin with.
-const NEEDS_MYSQL: str = "  DECLARE EXIT HANDLER FOR SQLEXCEPTION\n  BEGIN\n    ROLLBACK; -- or half of it could be kept\n    RESIGNAL;\n  END;\n  CALL given_takes_turn();\n"
-fn Sql.mysql_within(w: Sql, so: bool) -> str { "  UPDATE given_turn FORCE INDEX (PRIMARY) SET within = ${if so { "TRUE" } else { "FALSE" }} WHERE started = ${w.whose()};\n" }
+const NEEDS_MYSQL: str = "  DECLARE EXIT HANDLER FOR SQLEXCEPTION\n  BEGIN\n    ROLLBACK; -- or half of it could be kept\n    RESIGNAL;\n  END;\n  CALL given_here();\n  CALL given_takes_turn();\n"
+fn Sql.mysql_within(w: Sql) -> str { "  UPDATE given_turn FORCE INDEX (PRIMARY) SET within = TRUE WHERE started = ${w.whose()};\n" }
 const AGAIN_MYSQL: str = "SIGNAL SQLSTATE '40001' SET MESSAGE_TEXT = 'Something else was changed since this statement began, so try it again.';"
 fn mysql_own(me: bool, families: Vec<(u64, str)>) -> str {
     let four = if me { "4" } else { "" }
@@ -92,6 +101,10 @@ CREATE TABLE given_turn (started BIGINT UNSIGNED PRIMARY KEY, who INTEGER, chang
 -- what is changed or removed next wasn't there before.
 CREATE TABLE given_changed (whose BIGINT UNSIGNED NOT NULL, n BIGINT NOT NULL AUTO_INCREMENT, kind VARCHAR(64) NOT NULL, id INTEGER NOT NULL, was JSON, now JSON, quiet BOOLEAN NOT NULL DEFAULT FALSE, PRIMARY KEY (whose, n), KEY (n)) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin;
 CREATE TABLE given_due (whose BIGINT UNSIGNED, rule VARCHAR(64), id INTEGER, was JSON NOT NULL, PRIMARY KEY (whose, rule, id)) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin;
+-- What a COMMIT kept without given_finish, and a sentence then refused, so that it was put back as it was. why says which. later is what had
+-- its id by then, and isn't kept either. Look here if something is missing. Nothing else uses it, so it can be emptied.
+CREATE TABLE given_undone (nr BIGINT AUTO_INCREMENT PRIMARY KEY, happened TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, started BIGINT UNSIGNED, who INTEGER, kind VARCHAR(64), id INTEGER, was JSON, now JSON, why TEXT, later JSON,
+  n BIGINT UNIQUE, seen JSON, gone BOOLEAN NOT NULL DEFAULT FALSE, rest BOOLEAN NOT NULL DEFAULT FALSE, finder BIGINT UNSIGNED, KEY (finder, n)) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin;
 -- What was pointed at but wasn't there when that mattered.
 CREATE TABLE given_lost (whose BIGINT UNSIGNED, kind VARCHAR(64), id INTEGER, PRIMARY KEY (whose, kind, id)) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin;
 -- What changes wait for: a table, or the rows of one that have a value somewhere, as two numbers. They are taken in the order of
@@ -132,35 +145,33 @@ BEGIN
 END //
 CREATE PROCEDURE given_start(${takes})
 BEGIN
-  DECLARE gone BIGINT UNSIGNED;
+  DECLARE others INTEGER;
   DECLARE EXIT HANDLER FOR SQLEXCEPTION
   BEGIN
     ROLLBACK;
     RESIGNAL;
   END;
   -- One that was started here and never finished did not happen.
-  SELECT min(started) INTO gone FROM given_turn WHERE started = CONNECTION_ID();
-  IF gone IS NOT NULL THEN
+  SELECT count(*) INTO others FROM given_turn WHERE started = CONNECTION_ID();
+  IF others > 0 THEN
     ROLLBACK;
   END IF;
   COMMIT; -- of anything else, as START TRANSACTION would do
-  SET @given_refused = NULL;
+  SET @given_undoes = NULL;
   SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
   START TRANSACTION;
-  -- One that can be seen was kept by a COMMIT without being finished. What it changed is acted on first.
-  SELECT min(started) INTO gone FROM given_turn;
-  WHILE gone IS NOT NULL DO
-    SELECT min(who) INTO @given_who FROM given_turn WHERE started = gone;
-    DELETE given_turn FROM given_turn FORCE INDEX (PRIMARY) WHERE started = gone;
-    IF ROW_COUNT() > 0 THEN
-      UPDATE given_changed FORCE INDEX (PRIMARY) SET whose = CONNECTION_ID() WHERE whose = gone;
-      INSERT INTO given_turn (started, who) VALUES (CONNECTION_ID(), @given_who);
-      CALL given_settle();
-      DELETE given_turn FROM given_turn FORCE INDEX (PRIMARY) WHERE started = CONNECTION_ID();
-    END IF;
-    SELECT min(started) INTO gone FROM given_turn WHERE started > gone;
-  END WHILE;
+  -- One that can be seen was kept by a COMMIT without being finished. Whoever is still at work can't be seen.
+  SELECT EXISTS (SELECT 1 FROM given_changed) OR EXISTS (SELECT 1 FROM given_turn) INTO others;
+  IF others > 0 THEN
+    ROLLBACK;
+    CALL given_clears();
+    SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
+    START TRANSACTION;
+    DELETE given_turn FROM given_turn FORCE INDEX (PRIMARY) WHERE started = CONNECTION_ID();
+  END IF;
+  SET @given_refused = NULL;
   INSERT INTO given_turn (started${who}) VALUES (CONNECTION_ID()${given_who});
+  SAVEPOINT given_turn; -- gone as soon as anything is kept, which is how given_here knows
 END //
 CREATE PROCEDURE given_needs_start()
 BEGIN
@@ -169,6 +180,22 @@ BEGIN
   IF mine = 0 THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Make this change between CALL given_start(${says}) and CALL given_finish().';
   END IF;
+END //
+-- Is this still what given_start began, or was there a COMMIT since, or something that does the same, like CREATE TABLE?
+CREATE PROCEDURE given_here()
+BEGIN
+  DECLARE here BOOLEAN DEFAULT TRUE;
+  CALL given_needs_start();
+  BEGIN
+    DECLARE CONTINUE HANDLER FOR 1305 SET here = FALSE;
+    RELEASE SAVEPOINT given_turn;
+  END;
+  IF NOT here THEN
+    ROLLBACK;
+    CALL given_clears();
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'There was a COMMIT before this, so that was kept by itself. If it is not there, see given_undone.';
+  END IF;
+  SAVEPOINT given_turn;
 END //
 CREATE PROCEDURE given_takes_turn()
 BEGIN
@@ -188,7 +215,7 @@ BEGIN
     ROLLBACK;
     RESIGNAL;
   END;
-  CALL given_needs_start();
+  CALL given_here();
   CALL given_settle();
 END //
 DELIMITER ;
@@ -334,11 +361,217 @@ fn Sql.mysql_waiting(mut w: Sql, reach: Reach) -> Waiting {
     x
 }
 
+const AT_UNDONE: str = "FROM given_undone AS e WHERE e.n = at_n"
+fn Sql.puts_back(w: Sql, t: Thing, from: str) -> str {
+    let fields: Vec<str> = ["id"]
+    let values: Vec<str> = ["e.id"]
+    for f in t.fields { fields.push(w.q(f.name)); values.push(w.mysql_past("e.$from", f)) }
+    "      INSERT INTO ${w.q(w.table(t))} (${std.text.join(fields, ", ")}) SELECT ${std.text.join(values, ", ")} $AT_UNDONE;\n"
+}
+fn drops_it(table: str) -> str { "      DELETE $table FROM $table FORCE INDEX (PRIMARY) WHERE id = at_id;\n" }
+/// Something no sentence and no trigger is to see.
+fn quietly(sql: str) -> str { "    SET @given_undoes = TRUE;\n$sql    SET @given_undoes = NULL;\n" }
+/// Only what this one changed, and only if nobody has changed it again since. `undoes`: back to how it was.
+fn Sql.sets_back(w: Sql, t: Thing, undoes: bool) -> str {
+    if t.fields.is_empty() { return "      SET there = there;\n" }
+    let to = if undoes { "was" } else { "now" }
+    let all: Vec<str> = t.fields.map { f =>
+        let still = if undoes { "x.${w.q(f.name)} <=> ${w.mysql_past("e.now", f)}" } else { "${w.mysql_past("e.seen", f)} <=> ${w.mysql_past("e.now", f)}" }
+        "x.${w.q(f.name)} = IF(${w.moved("e", f.name)} AND $still, ${w.mysql_past("e.$to", f)}, x.${w.q(f.name)})"
+    }
+    "      UPDATE ${w.q(w.table(t))} AS x JOIN given_undone AS e ON e.n = at_n SET ${std.text.join(all, ", ")} WHERE x.id = at_id;\n"
+}
+/// The row as it was before, and how it was found.
+fn Sql.takes_back(w: Sql, t: Thing) -> str {
+    let table = w.q(w.table(t))
+    let there = "    SELECT count(*) INTO there FROM $table FORCE INDEX (PRIMARY) WHERE id = at_id FOR UPDATE;\n"
+    let x = w.whole_of(t, "x")
+    let back = "    IF adds OR removes THEN\n${drops_it(table)}    END IF;\n    IF removes OR (NOT adds AND NOT there) THEN\n${w.puts_back(t, "was")}    ELSEIF NOT adds THEN\n${w.sets_back(t, true)}    END IF;\n"
+    "$there    UPDATE given_undone AS e LEFT JOIN $table AS x ON x.id = at_id SET e.seen = IF(x.id IS NULL, e.now, $x), e.gone = x.id IS NULL AND NOT removes, e.later = IF(removes AND x.id IS NOT NULL, $x, NULL) WHERE e.n = at_n;\n${quietly(back)}"
+}
+/// The change again, as if it was asked for now.
+fn Sql.does_again(w: Sql, t: Thing) -> str {
+    let table = w.q(w.table(t))
+    let there = "    SELECT count(*) INTO there FROM $table FORCE INDEX (PRIMARY) WHERE id = at_id FOR UPDATE;\n"
+    "$there    IF NOT adds AND NOT there THEN
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'What it changed is not there any more.';
+    END IF;
+    IF adds THEN
+${w.puts_back(t, "seen")}    ELSEIF removes THEN
+${drops_it(table)}    ELSE
+${w.sets_back(t, false)}    END IF;
+"
+}
+/// What others did to it since.
+fn Sql.keeps_later(w: Sql, t: Thing) -> str {
+    let table = w.q(w.table(t))
+    let there = "    SELECT count(*) INTO there FROM $table FORCE INDEX (PRIMARY) WHERE id = at_id FOR UPDATE;\n"
+    let later = "    IF was_gone THEN\n${drops_it(table)}    ELSEIF NOT there AND (SELECT later IS NOT NULL FROM given_undone WHERE n = at_n) THEN\n${w.puts_back(t, "later")}      UPDATE given_undone SET later = NULL WHERE n = at_n;\n    END IF;\n"
+    "$there${quietly(later)}"
+}
+/// What a COMMIT kept without given_finish. Such a row was never judged by what came with it, and what was locked for it is free again. So
+/// all of them are taken back, the last one first, and then done again, the first one first, each as a change of its own by who asked for it. What
+/// a sentence refuses then stays as it was. All of that is one transaction, so nobody else sees anything of it in between.
+fn Sql.mysql_left(w: Sql, lost: bool) -> str {
+    let undo = ""
+    let again = ""
+    let since = ""
+    for i in 0..w.spec.things.len() {
+        let t: Thing = w.spec.things[i].clone()
+        let when = "${if i > 0 { "  ELSEIF" } else { "  IF" }} at_kind = ${w.text(w.table(t))} THEN\n"
+        undo.push("$when${w.takes_back(t)}")
+        again.push("$when${w.does_again(t)}")
+        since.push("$when${w.keeps_later(t)}")
+    }
+    undo.push("  END IF;\n")
+    let redo = further("$again  END IF;\n")
+    let after = further("$since  END IF;\n")
+    "-- Take back one row, whatever it was. What others did to it since that no sentence minds is remembered: seen is how it was found, gone that it
+-- was not there, and later what was there instead of what this one removed.
+DELIMITER //
+CREATE PROCEDURE given_undo(at_n BIGINT)
+BEGIN
+  DECLARE at_kind VARCHAR(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin;
+  DECLARE at_id, there INTEGER;
+  DECLARE adds, removes BOOLEAN;
+  DECLARE no INTEGER;
+  DECLARE state CHAR(5);
+  DECLARE said TEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin;
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION
+  BEGIN
+    GET DIAGNOSTICS CONDITION 1 state = RETURNED_SQLSTATE, no = MYSQL_ERRNO, said = MESSAGE_TEXT;
+    SET @given_undoes = NULL;
+    IF state = '40001' OR no = 1205 OR @given_tries < 10 THEN
+      RESIGNAL;
+    END IF;
+    -- Someone got around the triggers. That may not stop everyone else for good, so it stays, and this says so.
+    ROLLBACK TO SAVEPOINT given_undo;
+    UPDATE given_undone SET why = CONCAT('KEPT, as it could not be taken back: ', said), finder = NULL, seen = NULL, n = NULL WHERE n = at_n;
+  END;
+  SAVEPOINT given_undo;
+  SELECT kind, id, was IS NULL, now IS NULL INTO at_kind, at_id, adds, removes FROM given_undone WHERE n = at_n;
+${undo}END //
+-- And do it again, as a change like any other.
+CREATE PROCEDURE given_redo(at_n BIGINT)
+BEGIN
+  DECLARE at_kind VARCHAR(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin;
+  DECLARE at_id, asker, there, no INTEGER;
+  DECLARE adds, removes, was_gone BOOLEAN;
+  DECLARE state CHAR(5);
+  DECLARE said TEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin;
+  SELECT kind, id, who, was IS NULL, now IS NULL, gone INTO at_kind, at_id, asker, adds, removes, was_gone FROM given_undone WHERE n = at_n;
+  UPDATE given_turn FORCE INDEX (PRIMARY) SET who = asker, changed = FALSE, within = FALSE WHERE started = CONNECTION_ID();
+  SET @given_refused = NULL;
+  SAVEPOINT given_redo;
+  BEGIN
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+      GET DIAGNOSTICS CONDITION 1 state = RETURNED_SQLSTATE, no = MYSQL_ERRNO, said = MESSAGE_TEXT;
+      IF state = '40001' OR no = 1205 THEN
+        RESIGNAL; -- it got in someone's way, which says nothing about whether it may be
+      END IF;
+      ROLLBACK TO SAVEPOINT given_redo;
+      UPDATE given_undone SET why = coalesce(@given_refused, said) WHERE n = at_n;
+    END;
+${redo}    CALL given_settle();
+  END;
+  -- And what others did to it after.
+  BEGIN
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+      GET DIAGNOSTICS CONDITION 1 state = RETURNED_SQLSTATE, no = MYSQL_ERRNO, said = MESSAGE_TEXT;
+      SET @given_undoes = NULL;
+      IF state = '40001' OR no = 1205 THEN
+        RESIGNAL;
+      END IF;
+      ROLLBACK TO SAVEPOINT given_after;
+      UPDATE given_undone SET why = coalesce(why, CONCAT('What was done to it later could not be done again: ', said)) WHERE n = at_n;
+    END;
+    SAVEPOINT given_after;
+${after}  END;
+  DELETE FROM given_undone WHERE n = at_n AND why IS NULL;
+  UPDATE given_undone SET finder = NULL, seen = NULL, n = NULL WHERE n = at_n;
+END //
+-- Everything that was left, once. @given_again is what got in the way, if anything did.
+CREATE PROCEDURE given_clear()
+BEGIN
+  DECLARE at_n, at_whose, mine, one BIGINT;
+  DECLARE no INTEGER;
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION
+  BEGIN
+    GET DIAGNOSTICS CONDITION 1 no = MYSQL_ERRNO;
+    SET @given_undoes = NULL;
+    ROLLBACK;
+    IF no NOT IN (1062, 1205, 1213, 1451, 1452, 1644) THEN
+      RESIGNAL;
+    END IF;
+    SET @given_again = no;
+  END;
+  SET @given_again = NULL;
+  SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
+  START TRANSACTION;
+  -- Whoever takes a note has it to do. Someone else who found it too waits here, and then it is gone.
+  SELECT max(n) INTO at_n FROM given_changed;
+  WHILE at_n IS NOT NULL DO
+    SELECT min(whose) INTO at_whose FROM given_changed WHERE n = at_n;
+    SELECT count(*) INTO mine FROM given_changed FORCE INDEX (PRIMARY) WHERE whose = at_whose AND n = at_n FOR UPDATE;
+    IF mine THEN
+      -- Of a change that was stopped halfway only the first is what was asked for. The rest is what that had set off.
+      SELECT count(*) INTO one FROM given_changed WHERE whose = at_whose AND n < at_n;
+      INSERT INTO given_undone (n, started, who, kind, id, was, now, rest, finder) SELECT n, whose, (SELECT who FROM given_turn WHERE started = at_whose), kind, id, was, now, one > 0, CONNECTION_ID() FROM given_changed WHERE whose = at_whose AND n = at_n;
+      DELETE given_changed FROM given_changed FORCE INDEX (PRIMARY) WHERE whose = at_whose AND n = at_n;
+      DELETE given_due FROM given_due FORCE INDEX (PRIMARY) WHERE whose = at_whose;
+${if lost { "      DELETE given_lost FROM given_lost FORCE INDEX (PRIMARY) WHERE whose = at_whose;\n" } else { "" }}    END IF;
+    SELECT max(n) INTO at_n FROM given_changed WHERE n < at_n;
+  END WHILE;
+  SELECT min(started) INTO at_whose FROM given_turn;
+  WHILE at_whose IS NOT NULL DO
+    -- Whoever holds on to theirs is using it.
+    SELECT count(*) INTO mine FROM given_turn FORCE INDEX (PRIMARY) WHERE started = at_whose FOR UPDATE SKIP LOCKED;
+    IF mine THEN
+      DELETE given_turn FROM given_turn FORCE INDEX (PRIMARY) WHERE started = at_whose;
+    END IF;
+    SELECT min(started) INTO at_whose FROM given_turn WHERE started > at_whose;
+  END WHILE;
+  SELECT max(n) INTO at_n FROM given_undone WHERE finder = CONNECTION_ID();
+  IF at_n IS NOT NULL THEN
+    DELETE given_turn FROM given_turn FORCE INDEX (PRIMARY) WHERE started = CONNECTION_ID();
+    INSERT INTO given_turn (started) VALUES (CONNECTION_ID());
+    WHILE at_n IS NOT NULL DO
+      CALL given_undo(at_n);
+      SELECT max(n) INTO at_n FROM given_undone WHERE finder = CONNECTION_ID() AND n < at_n;
+    END WHILE;
+    DELETE given_undone FROM given_undone FORCE INDEX (finder) WHERE finder = CONNECTION_ID() AND rest;
+    SELECT min(n) INTO at_n FROM given_undone WHERE finder = CONNECTION_ID();
+    WHILE at_n IS NOT NULL DO
+      CALL given_redo(at_n);
+      SELECT min(n) INTO at_n FROM given_undone WHERE finder = CONNECTION_ID() AND n > at_n;
+    END WHILE;
+    DELETE given_turn FROM given_turn FORCE INDEX (PRIMARY) WHERE started = CONNECTION_ID();
+  END IF;
+  COMMIT;
+END //
+CREATE PROCEDURE given_clears()
+BEGIN
+  SET @given_tries = 0;
+  REPEAT
+    CALL given_clear();
+    SET @given_tries = @given_tries + 1;
+  UNTIL @given_again IS NULL OR @given_again = 1205 OR @given_tries = 100 END REPEAT;
+  SET @given_refused = NULL;
+  IF @given_again IS NOT NULL THEN
+    $AGAIN_MYSQL
+  END IF;
+END //
+DELIMITER ;
+"
+}
+
 /// Does anyone look at this change? If not, it isn't noted down. REPLACE takes a row away after it has judged the one that comes instead.
 fn Reach.minds(r: Reach, c: Touch) -> bool {
     if r.matters(c) { return true }
     let x = r.needed(c)
-    if !(x.needs.is_empty() && x.holds.is_empty()) && !r.asks_first(c) { return true }
+    if !(x.needs.is_empty() && x.holds.is_empty()) { return true }
     let t: Thing = r.w.spec.things[c.thing].clone()
     if c.act == .Remove { (r.w.spec.things.any { y => y.fields.any({ f => f.kind == .Ref && f.to == t.name }) }) || (r.w.spec.guards.any { g => g.m.act == .Add && g.m.thing == t.name }) }
     else { t.fields.any { f => f.kind == .Ref && (c.field.is_none() || c.field == .Some(f.name.clone())) } }
@@ -396,7 +629,7 @@ CREATE PROCEDURE given_settle()
 BEGIN
   DECLARE rounds INTEGER DEFAULT 0;
   DECLARE given_since, last BIGINT DEFAULT 0;
-${w.mysql_within(true)}  SELECT max(n), JSON_OBJECTAGG(IF(quiet, '', kind), 1) INTO last, @given_kinds FROM given_changed WHERE whose = ${w.whose()};
+${w.mysql_within()}  SELECT max(n), JSON_OBJECTAGG(IF(quiet, '', kind), 1) INTO last, @given_kinds FROM given_changed WHERE whose = ${w.whose()};
   WHILE last IS NOT NULL DO
     SET rounds = rounds + 1;
     IF rounds > 1000 THEN
@@ -410,7 +643,12 @@ ${if locks.is_empty() { "" } else { "    ${w.call_part("given_locks")}\n" }}${as
     SELECT JSON_OBJECTAGG(IF(quiet, '', kind), 1) INTO @given_kinds FROM given_changed WHERE whose = ${w.whose()};
 $checks${further(asides(last))}    DELETE given_changed FROM given_changed FORCE INDEX (PRIMARY) WHERE whose = ${w.whose()};
   END IF;
-${if lost.is_empty() { "" } else { "  DELETE given_lost FROM given_lost FORCE INDEX (PRIMARY) WHERE whose = ${w.whose()};\n" }}  UPDATE given_turn FORCE INDEX (PRIMARY) SET changed = FALSE, within = FALSE WHERE started = ${w.whose()};
+${if lost.is_empty() { "" } else { "  DELETE given_lost FROM given_lost FORCE INDEX (PRIMARY) WHERE whose = ${w.whose()};\n" }}  -- What someone else left behind is not kept for sure yet, so nothing may be based on it.
+  SELECT EXISTS (SELECT 1 FROM given_changed WHERE whose <> ${w.whose()}) INTO last;
+  IF last > 0 THEN
+    $AGAIN_MYSQL
+  END IF;
+  UPDATE given_turn FORCE INDEX (PRIMARY) SET changed = FALSE, within = FALSE WHERE started = ${w.whose()};
 END //
 CREATE PROCEDURE given_finish()
 BEGIN
@@ -419,20 +657,20 @@ BEGIN
     ROLLBACK;
     RESIGNAL;
   END;
-  CALL given_needs_start();
+  CALL given_here();
   CALL given_settle();
   DELETE given_turn FROM given_turn FORCE INDEX (PRIMARY) WHERE started = ${w.whose()};
   COMMIT;
 END //
 DELIMITER ;
-${w.mysql_triggers(reach)}"
+${w.mysql_left(!lost.is_empty())}${w.mysql_triggers(reach)}"
 }
 fn Spec.mysql_parts(s: Spec) -> Parts {
     let w = Sql { spec: s.clone(), db: .Mysql }
     let reach = w.reach()
     let x = w.mysql_waiting(reach)
     let own = SAME_MYSQL.clone()
-    if !s.things.is_empty() { own.push(REFUSE_MYSQL) }
+    if !s.things.is_empty() { own.push(mysql_refuses(s.acts())) }
     if s.acts() { own.push(mysql_own(s.me.is_some(), x.families)) }
     let out = w.parts(reach, own, if s.acts() { x.early.clone() } else { "" }, x.late, x.lost)
     let me = if s.me.is_some() { "
