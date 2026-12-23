@@ -49,8 +49,8 @@ SQLite targets, `data`, `draft` and `lift` are
 
 ## What to look at
 
-- [samples/](samples) has the apps every framework gets tried on: hello world, to-do, cart, kanban, and
-  [a clinic](samples/clinic) made of three files that use each other. The ones that can't be said yet are
+- [samples/](https://github.com/vibesdotdev/given-lang/tree/main/samples) has the apps every framework gets tried on: hello world, to-do, cart, kanban, and
+  [a clinic](https://github.com/vibesdotdev/given-lang/tree/main/samples/clinic) made of three files that use each other. The ones that can't be said yet are
   there too, so what is missing stays visible.
 - [samples/team.given](samples/team.given) says who may do what. Checking it is what showed that anyone could
   have made themselves an admin.

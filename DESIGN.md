@@ -151,7 +151,7 @@ message from its input, writes one answer and stops, so it can be written in any
 
 ### The published form
 
-`given core app.given` prints it. The types are in [src/core.ts](src/core.ts), and `given` is its version.
+`given core app.given` prints it. The types are in [src/core.ts](https://github.com/vibesdotdev/given-lang/blob/main/src/core.ts), and `given` is its version.
 
 - The middle form has a short way to say each common thing. This has one way for everything, so there is less to
   support: every condition is one expression, and every limit is a set of things that are `wrong`.
@@ -195,7 +195,7 @@ sentence is listed with its line number.
 ### Not tied to Bun
 
 Bun is where this was quickest to try out, not a decision. The goal is one `given` program written in Blood, in
-[blood/](blood). It is held to the TypeScript one, so that neither is trusted alone: it has already shown that the
+[blood/](https://github.com/vibesdotdev/given-lang/tree/main/blood). It is held to the TypeScript one, so that neither is trusted alone: it has already shown that the
 TypeScript checker took one situation for several, and missed one way of saying a limit, and that a set could be named
 after what it is made from, which nothing ever finished reading.
 
