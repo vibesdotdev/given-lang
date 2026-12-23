@@ -1,9 +1,10 @@
 // Many clients at once, all changing the same few things, in a real Postgres and a real MySQL: tests/databases.sh bun test tests/together.test.ts
 import { describe, expect, test } from 'bun:test'
+import { spawn } from 'bun'
 import { readFileSync } from 'node:fs'
 import { read } from '../src/read'
 import { program, worked } from './random'
-import { fight, type Fight, type Kind } from './together'
+import { client, fight, within, type Fight, type Kind } from './together'
 
 const sample = (name: string) => read(readFileSync(new URL(`../samples/${name}.given`, import.meta.url), 'utf8'), `${name}.given`)
 const how = (seed: number, more: Partial<Fight> = {}): Fight => ({ clients: 12, each: 40, few: 3, seed, ...more })
@@ -23,6 +24,19 @@ describe.skipIf(!process.env.GIVEN_DATABASES)('side by side is the same as one a
       test(`${kind}: random program ${seed}`, async () => { await same(read(program(seed), 'random.given'), how(seed)) }, 60000)
       test(`${kind}: random program that is worked out ${seed}`, async () => { await same(read(worked(seed), 'random.given'), how(seed)) }, 60000)
     }
+    test(`${kind}: what has nothing to do with each other never gets in the way`, async () => {
+      const seats = read('A user has a name.\nA session belongs to a user.\nWhenever a user is removed, remove sessions with user equals that user.\nRefuse anything that leaves more than 2 sessions per user.', 'seats.given')
+      await within(kind, seats, async (db) => {
+        const pg = kind === 'postgres'
+        const user = pg ? '"user"' : '`user`'
+        const said = await Promise.all(Array.from({ length: 8 }, async (_, c) => {
+          const id = (i: number) => 1 + c * 1000 + i
+          const script = Array.from({ length: 60 }, (_, i) => [`INSERT INTO users (id) VALUES (${id(i)})`, `INSERT INTO sessions (${user}) VALUES (${id(i)})`, ...(i % 3 ? [] : [`DELETE FROM users WHERE id = ${id(i)}`])].map((x) => (pg ? `${x};\n` : `CALL given_start(); ${x}; CALL given_finish();\n`)).join('')).join('')
+          return new Response(spawn(client(kind, db), { stdin: Buffer.from(script), stdout: 'ignore', stderr: 'pipe' }).stderr).text()
+        }))
+        expect(said.join('')).toBe('')
+      })
+    }, 60000)
     // Would this notice? Without the waiting it does.
     test(`${kind}: without waiting, promises break`, async () => {
       const change = (schema: string) => {
