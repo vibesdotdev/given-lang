@@ -45,3 +45,45 @@ export const worked = (seed: number): string => {
   ]
   return ['A user has an age number.', 'A room has a size number and an open flag and belongs to a user as owner.', 'A booking belongs to a room and has a cost number.', 'Given the signed-in user as me.', 'Get rooms with open equals true as open rooms.', 'Whenever a user is removed, remove rooms with owner equals that user.', 'Whenever a room is removed, remove bookings with room equals that room.', ...lines].join('\n').replaceAll('  ', ' ')
 }
+
+/** Texts with words taken out, put in, swapped and changed, the same ones every time. */
+export function* scrambled(texts: string[][], seed: number, count: number): Generator<string[]> {
+  let s = seed
+  const upTo = (n: number) => { s = (s * 1103515245 + 12345) % 2147483648; return Math.floor((s / 2147483648) * n) }
+  const words = [...new Set(texts.flat().flatMap((x) => x.split(' ')))].concat(['and', 'or', 'not', 'their', 'its', 'that', 'is', 'my', '0', '1.5', '99999999999999999999', '2026-02-30', '2026-12-23', 'empty', '"', ',', '.', 'é', '’s', 'constructor', 'id', 'number of', 'because', '-3', 'another', 'plus', 'times', 'divisible by 3'])
+  for (let k = 0; k < count; k++) {
+    const lines = [...texts[upTo(texts.length)]!]
+    for (let j = 1 + upTo(2); j; j--) {
+      const at = upTo(lines.length), w = lines[at]!.split(' '), i = upTo(w.length), how = upTo(5)
+      if (how === 0) w.splice(i, 1)
+      else if (how === 1) w.splice(i, 0, words[upTo(words.length)]!)
+      else if (how === 2) w[i] = words[upTo(words.length)]!
+      else if (how === 3) [w[i], w[(i + 1) % w.length]] = [w[(i + 1) % w.length]!, w[i]!]
+      else lines.push(`Instead of statement ${1 + upTo(lines.length)}, ${lines[upTo(lines.length)]}`)
+      lines[at] = w.join(' ')
+    }
+    yield lines
+  }
+}
+
+/** The same program some time later: sentences replaced by others or taken out, again and again. Not all of these can be read. */
+export const amended = (lines: string[], seed: number, times: number, reads: (text: string) => boolean): string[] => {
+  let s = seed
+  const upTo = (n: number) => { s = (s * 1103515245 + 12345) % 2147483648; return Math.floor((s / 2147483648) * n) }
+  let out = [...lines]
+  for (let k = 0; k < times; k++) {
+    const next = lines[upTo(lines.length)]!, n = 1 + upTo(out.length)
+    const more = [...out, [`Forget statement ${n}.`, next, `Instead of statement ${n}, ${next}`, `Instead of statement ${n}, ${out[n - 1]!.replace(/^Instead of statement \d+, /, '')}`][upTo(4)]!]
+    if (reads(more.join('\n'))) out = more
+  }
+  return out
+}
+
+export type Files = Record<string, string>
+/** A program in three files that use each other. */
+export const inFiles: Record<string, string[]> = {
+  '/x/main.given': ['Use everything from ./lib/people.', 'Use orders and big orders from ./lib/shop.given.', 'A visit belongs to a user.', 'A user has a city.', 'Refuse anything that would break statement 7 of people.', 'Show people here.', 'Show big orders as a list with total and user, highest total first.', 'Whenever an order is added, add a visit with user equals that order\'s user.', 'Each user in active users has a "Go" button to remove that user\'s visits.'],
+  '/x/lib/people.given': ['A user has a name and an active flag and an age number.', 'Given the signed-in user as me.', 'Given user with id equals 4 as Root.', 'Get users with active equals true as active users.', 'Get the number of active users as people here.', 'Never remove Root.', 'There are never more than 3 active users.'],
+  '/x/lib/shop.given': ['Use users and Root from ./people.', 'Use active users from ./people.', 'An order belongs to a user and has a total number.', 'Get orders with total more than 5 as big orders.', 'Whenever a user is removed, remove that user\'s orders.', 'Only add an order when its user is in active users.', 'There is one till with total equals 3.'],
+}
+export const joined = (files: Record<string, string[]>): Files => Object.fromEntries(Object.entries(files).map(([k, v]) => [k, v.join('\n')]))

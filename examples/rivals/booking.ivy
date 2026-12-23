@@ -1,0 +1,53 @@
+#lang ivy1.7
+# samples/booking.given in Ivy, for any number of rooms, bookings and days.
+type room
+type booking
+type day
+# All that is said about days is that they come in an order.
+axiom X:day < Y & Y < Z -> X < Z
+axiom ~(X:day < X)
+axiom X:day < Y | X = Y | Y < X
+
+relation is_room(R:room)
+relation is_booking(B:booking)
+function room_of(B:booking) : room
+function start(B:booking) : day
+function end(B:booking) : day
+
+after init {
+    is_room(R) := false;
+    is_booking(B) := false
+}
+action add_room(r:room) = {
+    is_room(r) := true
+}
+action remove_room(r:room) = {
+    is_booking(B) := is_booking(B) & room_of(B) ~= r;
+    is_room(r) := false
+}
+action remove_booking(b:booking) = {
+    is_booking(b) := false
+}
+# The last "require" in these two is the "Refuse anything that leaves" sentence.
+action add_booking(b:booking, r:room, s:day, e:day) = {
+    require ~is_booking(b) & is_room(r) & s < e;
+    require is_booking(B) & room_of(B) = r -> ~(start(B) < e & s < end(B));
+    is_booking(b) := true;
+    room_of(b) := r;
+    start(b) := s;
+    end(b) := e
+}
+action move_booking(b:booking, s:day, e:day) = {
+    require is_booking(b);
+    require is_booking(B) & B ~= b & room_of(B) = room_of(b) -> ~(start(B) < e & s < end(B));
+    start(b) := s;
+    end(b) := e
+}
+export add_room
+export remove_room
+export add_booking
+export remove_booking
+export move_booking
+
+invariant is_booking(A) & is_booking(B) & A ~= B & room_of(A) = room_of(B) -> ~(start(A) < end(B) & start(B) < end(A))
+invariant is_booking(B) -> is_room(room_of(B))

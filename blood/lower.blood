@@ -49,7 +49,13 @@ fn Lowering.value(mut l: Lowering, x: Value, it: given.Work, row: given.Work) ->
 fn Lowering.pred(mut l: Lowering, p: Pred, row: given.Work, it: given.Work) -> given.Work {
     match p {
         .Test { of } => l.expr(of, [("row", row.clone()), ("it", it.clone())])
-        .Me { is_so } => if is_so is .Some(x) { l.pred(x, w_var("me"), w_var("me")) } else { w_eq(w_get("id", w_var("me")), w_get("id", w_var("me"))) } // nothing is not even itself
+        .Me { is_so } => {
+            let someone = w_eq(w_get("id", w_var("me")), w_get("id", w_var("me"))) // nothing is not even itself
+            let .Some(x) = is_so else { return someone }
+            let so = l.pred(x, w_var("me"), w_var("me"))
+            if x is .In { not, .. } { if not { return .And { of: [someone, so] } } } // nobody has nothing, which must not let them in
+            so
+        }
         .Any { of } => { let out: Vec<given.Work> = []; for x in of { out.push(l.pred(x, row, it)) }; .Or { of: out } }
         .None { set } => .Not { of: .Some { set: set.clone(), name: l.fresh(), so: .And { of: [] } } }
         .In { field, not, set, by } => {
@@ -159,7 +165,7 @@ pub fn lower(spec: Spec) -> given.Core {
         let n = "0"
         for a in t.at { if a.0 == f.name { n = a.1.clone() } }
         let gone = Some { from: t.plural.clone(), so: [.In { field: f.name.clone(), not: true, set: plural(f.to), by: .None }] }
-        c.promises.push(given.CoreLimit { n, says: "Every ${t.name} belongs to ${an(f.name)} that still exists.", wrong: l.some(gone, row), implied: true })
+        c.promises.push(given.CoreLimit { n, says: lasting(t, f), wrong: l.some(gone, row), implied: true })
     } } }
     for p in spec.page {
         let j = Json.new()
@@ -250,7 +256,7 @@ pub fn Json.core(mut j: Json, c: given.Core) { j.core_part(c, true) }
 pub fn Json.core_part(mut j: Json, c: given.Core, all: bool) {
     j.open('{')
     j.key("given")
-    j.number(1)
+    j.number(2)
     j.key("things")
     j.open('[')
     for t in c.things {

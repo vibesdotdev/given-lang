@@ -6,8 +6,8 @@
 
 import { existsSync } from 'node:fs'
 import { basename, delimiter, join } from 'node:path'
-import { Teller, transitions, wander, type Case as Told } from './check'
-import { blankOf, camel, plural, thingOf, type Column, type Field, type Lit, type N, type Numbered, type Spec, type Thing } from './ir'
+import { describe, kindOfAction, mustExist, Teller, transitions, wander, type Case as Told } from './check'
+import { blankOf, camel, plural, saidOf, thingOf, type Column, type Field, type Lit, type N, type Numbered, type Spec, type Thing } from './ir'
 import { pageOf } from './page'
 import { sayerOf } from './say'
 import { heading, nameField, names } from './targets/svelte'
@@ -51,7 +51,7 @@ class Expected {
   readonly machine: Machine
   constructor(private spec: Spec) {
     const all = Object.fromEntries([...spec.things.values()].map((t) => [t.plural, new Set(t.fields.map((f) => f.name))]))
-    this.machine = new Machine(spec, Object.fromEntries(Object.keys(all).map((k) => [k, Array.from({ length: 50 }, (_, i) => i + 1)])), all, spec, Infinity, !!spec.me)
+    this.machine = new Machine(spec, Object.fromEntries(Object.keys(all).map((k) => [k, Array.from({ length: 50 }, (_, i) => i + 1)])), all, { ...spec, refuses: [...spec.refuses, ...mustExist(spec)] }, Infinity, !!spec.me)
   }
   private field(t: Thing, name: string): Field { return t.fields.find((f) => f.name === name)! }
   /** What each of these is called where one can be chosen. */
@@ -210,7 +210,7 @@ function unmattering(spec: Spec, x: Expected, fields: Record<string, Set<string>
     return some(worlds.filter((w) => x.machine.members(w, { from: m.set, where: [] }).length)).map((w, i) => {
       const row = x.machine.members(w, { from: m.set, where: [] }).at(i % 2 - 1)!
       const value = f.type === 'flag' ? !row[f.name] : f.type === 'choice' ? f.options.find((o) => o !== row[f.name]) ?? f.options[0]! : f.type === 'number' ? i : i === 5 ? '' : f.type === 'date' ? `2027-01-1${i}` : `again ${i} </li>`
-      return like(w, { do: 'change', set: t.plural, id: row.id, field: f.name, value })
+      return like(w, { do: 'change', set: t.plural, id: row.id, with: { [f.name]: value } })
     })
   })
   return [...added, ...changed]
@@ -231,14 +231,14 @@ function byHand(spec: Spec, x: Expected, fields: Record<string, Set<string>>, w:
     }
     return []
   }
-  if (a.do === 'press' || a.do === 'change') {
+  if (a.do === 'press' || (a.do === 'change' && Object.keys(a.with).length === 1)) { // nobody can change two things at once by hand
     const set = a.do === 'press' ? spec.buttons[a.button]!.set! : a.set
     const t = thingOf(spec, set)
     const lists = spec.page.filter((p) => p.kind === 'show')
     return lists.flatMap((p, list) => {
       const rows = thingOf(spec, p.set) === t ? x.rows(w, p) : []
       const row = rows.findIndex((r) => r.id === a.id)
-      const control = row < 0 ? -1 : x.controls(w, t, w[t.plural]!.find((r) => r.id === a.id)!).findIndex((c) => (a.do === 'press' ? c.button === a.button : c.input === a.field))
+      const control = row < 0 ? -1 : x.controls(w, t, w[t.plural]!.find((r) => r.id === a.id)!).findIndex((c) => (a.do === 'press' ? c.button === a.button : c.input !== undefined && c.input in a.with))
       return control < 0 ? [] : [{ world: w, action: a, by: { list, row, apart: x.apart(w, p, rows), control } }]
     })
   }
@@ -272,10 +272,8 @@ function plan(spec: Spec, x: Expected, fields: Record<string, Set<string>>, case
   const several = (d: Doing) => (d.by && 'apart' in d.by && d.by.apart > 1 ? 1000 : 0)
   const further = (d: Doing) => String(d.by && 'row' in d.by && d.by.row > 0)
   const much = (d: Doing) => several(d) + Object.values(d.world).reduce((n, rows) => n + rows.length, 0)
-  const kind = (d: Doing & { ends: World | N }) => {
-    const { do: what, set, field, button, every } = d.action as Record<string, unknown>
-    return JSON.stringify([what, set, field, button, every, d.by && ('list' in d.by ? d.by.list : 'form' in d.by ? d.by.form : 0), typeof d.ends === 'object' || d.ends])
-  }
+  const kind = (d: Doing & { ends: World | N }) =>
+    kindOfAction(d.action) + JSON.stringify([d.by && ('list' in d.by ? d.by.list : 'form' in d.by ? d.by.form : 0), typeof d.ends === 'object' || d.ends])
   const like = (d: Doing) => JSON.stringify(Object.values(d.world).map((rows) => rows.length))
   const all = cases.flatMap((c): (Doing & { ends: World | N })[] => {
     const w = dressed(spec, fields, c.world)
@@ -335,8 +333,10 @@ async function tryPage(spec: Spec, tab: Tab, trouble: string[], scope: number, m
   const x = new Expected(spec)
   const tell = new Teller(spec)
   const called = namesOf(spec)
+  // Only code from outside can break a link, so a page where no sentence refuses anything has no place to say so.
+  const says = saidOf(spec.guards).length + spec.refuses.length > 0
   /** One statement can refuse in several ways, each said by itself. */
-  const why = (n: N) => [...spec.guards, ...spec.refuses].filter((m) => m.n === n).map((m) => sayerOf(spec).say(m))
+  const why = (n: N) => [...[...spec.guards, ...spec.refuses].filter((m) => m.n === n).map((m) => sayerOf(spec).say(m)), ...mustExist(spec).filter((m) => m.n === n).map((m) => `${describe(spec, { ...m.what, n, implied: true })}.`)]
   const forms = spec.page.filter((p) => p.kind === 'form')
   const blank = (i: number): Record<string, Lit | undefined> => Object.fromEntries(forms[i]!.fields.map((f) => { const q = spec.things.get(forms[i]!.thing)!.fields.find((y) => y.name === f)!; return [f, q.type === 'ref' ? undefined : blankOf(q)] }))
   const typed = forms.map((_, i) => blank(i))
@@ -368,7 +368,7 @@ async function tryPage(spec: Spec, tab: Tab, trouble: string[], scope: number, m
     const t = names.things[a.set]!
     if (a.do === 'add') logic.change(() => logic[t.as].add(to(t, a.row)))
     else if (a.do === 'remove') logic.change(() => logic[t.as].remove((r: Row) => r.id === a.id))
-    else if (a.do === 'change') logic.change(() => logic[t.as].set((r: Row) => r.id === a.id, to(t, { [a.field]: a.value })))
+    else if (a.do === 'change') logic.change(() => logic[t.as].set((r: Row) => r.id === a.id, to(t, a.with)))
     else logic[t.answer](a.id, to(t, a.with))
   }, [a, called, spec.everys.length] as const)
 
@@ -398,9 +398,10 @@ async function tryPage(spec: Spec, tab: Tab, trouble: string[], scope: number, m
     }
     const control = tab.locator('main > section').nth(by.list).locator('ul > li').nth(by.row).locator('button, input, select').nth(by.control)
     if (a.do !== 'change') return press(control, keys)
-    const f = thingOf(spec, a.set).fields.find((q) => q.name === a.field)!
+    const [name, value] = Object.entries(a.with)[0]!
+    const f = thingOf(spec, a.set).fields.find((q) => q.name === name)!
     if (f.type === 'flag') { if (keys) { await control.focus(); await tab.keyboard.press('Space') } else await control.click() }
-    else await fill(control, w, f, a.value, false)
+    else await fill(control, w, f, value, false)
     if (!['flag', 'choice', 'ref'].includes(f.type)) await tab.keyboard.press(keys ? 'Enter' : 'Tab') // it counts once they are done typing
   }
 
@@ -424,7 +425,7 @@ async function tryPage(spec: Spec, tab: Tab, trouble: string[], scope: number, m
     done.cases++
     if (doing.by) done.byHand++
     if (!refused && doing.by && 'form' in doing.by) typed[doing.by.form] = blank(doing.by.form)
-    const after = await compare(refused ? w : ends, refused ? why(ends) : [])
+    const after = await compare(refused ? w : ends, refused && says ? why(ends) : [])
     if (after) return wrong(after)
     if (keys && doing.by && (await tab.evaluate(() => document.activeElement === document.body))) return wrong('whoever uses the keyboard has to start again from the top of the page')
     if (refused && doing.by && 'form' in doing.by) { // what was typed stays, to be put right; the next one starts afresh

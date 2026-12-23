@@ -1,5 +1,5 @@
-import { answerFields, isMe, kindOf, pascal, slug, snake, thingOf, type Effect, type Expr, type Field, type Kind, type Limit, type Lit, type Meaning, type N, type Numbered, type Pred, type Some, type Spec, type Thing, type Value } from '../ir'
-import { sayerOf } from '../say'
+import { answerFields, isMe, kindOf, pascal, plural, saidOf, slug, snake, thingOf, type Effect, type Expr, type Field, type Kind, type Limit, type Lit, type Meaning, type N, type Numbered, type Pred, type Some, type Spec, type Thing, type Value } from '../ir'
+import { lasting, sayerOf } from '../say'
 import type { Case, Slice } from '../check'
 import type { Action, Row, World } from '../world'
 import { buttonName, statementFiles } from './typescript'
@@ -135,8 +135,10 @@ class Writer {
   effects(es: Effect[], it: string, pad: string, about?: Thing): string { return es.map((e, i) => this.effect(e, it, i, about).replace(/^/gm, pad) + '\n').join('') }
 }
 
+/** What there is a function to change. What is settled has none, so nothing has to refuse it. */
+const changeable = (spec: Spec, t: Thing) => t.fields.filter((f) => !spec.guards.some((g) => g.settled && g.thing === t.name && g.field === f.name))
 /** Does a sentence limit who may change this? */
-const limited = (spec: Spec, t: Thing, f: Field) => spec.guards.some((g) => g.act === 'change' && g.thing === t.name && (!g.field || g.field === f.name))
+const limited = (spec: Spec, t: Thing, f: Field) => saidOf(spec.guards).some((g) => g.act === 'change' && g.thing === t.name && (!g.field || g.field === f.name))
 const changing = (t: Thing, f: Field, at: string, next: string) => `if ${at}.${name(f.name)} != ${next} {\n    let old = ${at}.clone()\n    may_change_${name(t.name)}(now, old, "${f.name}")?\n}`
 /** "I am admin" is i_am_admin. */
 const myName = (spec: Spec, p: Pred) => sayerOf(spec).condition(p).toLowerCase().replace(/-(?=\d)/g, 'minus_').replace(/\W+/g, '_').replace(/_$/, '')
@@ -221,7 +223,7 @@ pub fn has_${name(v.name)}(w: World, id: u64) -> bool {
     if (p.op === 'none') asked.set(`no_${name(p.set)}`, p)
     Object.values(x).forEach(ask)
   }
-  ;[...spec.views.values(), ...spec.numbers.values(), ...spec.rules, ...spec.guards, ...spec.buttons].forEach(ask)
+  ;[...spec.views.values(), ...spec.numbers.values(), ...spec.rules, ...saidOf(spec.guards), ...spec.buttons].forEach(ask)
   for (const [fn, p] of asked)
     put(`links/${fn}.blood`, () => {
       const t = p.op === 'none' ? thingOf(spec, p.set) : spec.things.get(spec.me!.thing)!
@@ -237,7 +239,7 @@ pub fn has_${name(v.name)}(w: World, id: u64) -> bool {
     if (typeof p.set === 'string' && typeof p.by === 'string') links.set(`${p.set} ${p.by}`, { set: p.set, by: p.by })
     Object.values(x).forEach(link)
   }
-  ;[...spec.views.values(), ...spec.numbers.values(), ...spec.rules, ...spec.everys, ...spec.guards, ...spec.refuses, ...spec.buttons].forEach(link)
+  ;[...spec.views.values(), ...spec.numbers.values(), ...spec.rules, ...spec.everys, ...saidOf(spec.guards), ...spec.refuses, ...spec.buttons].forEach(link)
   for (const { set, by } of links.values())
     put(`links/${name(set)}_by_${name(by)}.blood`, () => {
       const t = thingOf(spec, set)
@@ -245,7 +247,7 @@ pub fn has_${name(v.name)}(w: World, id: u64) -> bool {
       return `${NS}/// Does any of ${set} have this as its ${by}?\npub fn has_${name(set)}_by_${name(by)}(w: World, id: u64) -> bool {\n    for x in w.${name(t.plural)} { if x.${name(by)} == id${inside} { return true } }\n    false\n}\n`
     })
 
-  const named = statementFiles([...spec.rules, ...spec.everys, ...spec.guards, ...spec.refuses]).map(({ m, k }) => ({ m, fn: ruleName(m.n, k) }))
+  const named = statementFiles([...spec.rules, ...spec.everys, ...saidOf(spec.guards), ...spec.refuses]).map(({ m, k }) => ({ m, fn: ruleName(m.n, k) }))
   for (const { m: { n: _n, ...m }, fn } of named) {
     put(`rules/${fn}.blood`, () => {
       const w = new Writer(spec)
@@ -283,10 +285,13 @@ ${iff}${w.effects(m.do, 'it', '        ', t)}    }
     }
     const rules = named.filter(({ m }) => m.kind === 'rule')
     const refuses = named.filter(({ m }) => m.kind === 'refuse')
-    const allow = refuses.length ? `    // What was already wrong may stay, or it could never be put right.\n${refuses.map(({ m, fn }) => `    let old_${fn} = ${fn}(first)\n    for id in ${fn}(now) { if !old_${fn}.contains(id) { fail Refused { why: ${why(m)} } } }\n`).join('')}` : ''
+    const w = new Writer(spec)
+    const links = things.flatMap((t) => t.fields.flatMap((f) => (f.type === 'ref' ? [{ fn: `lost_${name(t.name)}_${name(f.name)}`, why: quoted(lasting(t, f)), wrong: w.wrong({ kind: 'never', which: { from: t.plural, where: [{ field: f.name, op: 'notin', set: thingOf(spec, plural(f.to)).plural }] } }) }] : [])))
+    const last = [...refuses.map(({ m, fn }) => ({ fn, why: why(m) })), ...links]
+    const allow = last.length ? `    // What was already wrong may stay, or it could never be put right.\n${last.map(({ fn, why }) => `    let old_${fn} = ${fn}(first)\n    for id in ${fn}(now) { if !old_${fn}.contains(id) { fail Refused { why: ${why} } } }\n`).join('')}` : ''
     return `${NS}/// Apply every "whenever" until nothing more happens.
 priv fn settle(move start: World, mut now: World) fails { Refused } {
-${refuses.length ? '    let first = start.clone()\n' : ''}    let was = move start
+${last.length ? '    let first = start.clone()\n' : ''}    let was = move start
     loop {
         let base = now.clone()
 ${rules.map(({ fn }) => `        ${fn}(was, base, mut now)?\n`).join('')}        if now == base { break }
@@ -294,7 +299,7 @@ ${rules.map(({ fn }) => `        ${fn}(was, base, mut now)?\n`).join('')}       
     }
 ${allow}${spec.me ? `    if who(now) == 0 { now.me = 0 }\n` : ''}}
 
-${may.join('\n')}`
+${[...links.map((l) => `/// A link is always to something.\npriv fn ${l.fn}(w: World) -> Vec<u64> {\n${l.wrong}}\n`), ...may].join('\n')}`
   })
 
   const buttons = spec.buttons.map((b) => ({ ...b, n: pressName(spec, b) }))
@@ -308,7 +313,7 @@ ${may.join('\n')}`
           change(`pub fn World.add_${one}(mut w: World, move x: ${T}) fails { Refused }`, `    put_${one}(mut now, move x)?\n`),
           change(`pub fn World.remove_${one}(mut w: World, id: u64) fails { Refused }`, `    drop_${one}(mut now, id)?\n`),
         ]),
-        ...t.fields.filter((f) => f.type !== 'ref').map((f) =>
+        ...changeable(spec, t).map((f) =>
           change(`pub fn World.set_${one}_${name(f.name)}(mut w: World, id: u64, move value: ${type(t, f)}) fails { Refused }`,
             limited(spec, t, f)
               ? `    for i in 0..now.${many}.len() {\n        if now.${many}[i].id != id { continue }\n${changing(t, f, `now.${many}[i]`, 'value').replace(/^/gm, '        ')}\n        now.${many}[i].${name(f.name)} = value${f.type === 'text' || f.type === 'date' ? '.clone()' : ''}\n    }\n`
@@ -342,7 +347,7 @@ ${may.join('\n')}`
   return out
 }
 
-export const blood: Target = { name: 'blood', units, tries: async (...a) => (await import('./blood.try')).tryBlood(...a), most: 1500 }
+export const blood: Target = { name: 'blood', units, tries: async (...a) => (await import('./blood.try')).tryBlood(...a), most: 1500, one: true }
 
 // ---- holding the generated Blood to the checker's behaviour
 
@@ -363,7 +368,8 @@ export function bloodConformance(spec: Spec, fields: Slice['fields'], cases: Cas
     if (a.do === 'add') return `add ${t.name}/0/${row(t, a.row)}`
     if (a.do === 'remove') return `remove ${t.name}/${a.id}/`
     if (a.do === 'answer') return `answer ${t.name}/${a.id}/${answerFields(spec.outsides.find((o) => o.thing === t.name)!).reverse().map((f) => cell(f, { id: 0, ...a.with })).join(',')}`
-    return `set ${t.name} ${a.field}/${a.id}/${cell(t.fields.find((f) => f.name === a.field)!, { id: 0, [a.field]: a.value })}`
+    const [field] = Object.keys(a.with) // there is never more than one
+    return `set ${t.name} ${field}/${a.id}/${cell(t.fields.find((f) => f.name === field)!, { id: 0, ...a.with })}`
   }
   const read = (t: Thing, f: Field, text: string) =>
     f.type === 'flag' ? `${text} == "1"` : f.type === 'text' || f.type === 'date' ? `text(${text})` : f.type === 'number' ? `std.num.parse_i64(${text}) ?? 0`
@@ -372,7 +378,7 @@ export function bloodConformance(spec: Spec, fields: Slice['fields'], cases: Cas
   for (const t of things) {
     if (!(t.plural in fields)) continue
     if (!t.single) arms.push(`if verb == "add ${t.name}" { w.add_${name(t.name)}(${name(t.name)}_of(arg))?; return }`, `if verb == "remove ${t.name}" { w.remove_${name(t.name)}(id)?; return }`)
-    for (const f of t.fields) if (f.type !== 'ref') arms.push(`if verb == "set ${t.name} ${f.name}" { w.set_${name(t.name)}_${name(f.name)}(id, ${read(t, f, 'arg')})?; return }`)
+    for (const f of changeable(spec, t)) arms.push(`if verb == "set ${t.name} ${f.name}" { w.set_${name(t.name)}_${name(f.name)}(id, ${read(t, f, 'arg')})?; return }`)
   }
   for (const o of spec.outsides) {
     const t = spec.things.get(o.thing)!

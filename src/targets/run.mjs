@@ -23,7 +23,7 @@ export async function tryAll(dir, { names, me, cases }) {
     const ok =
       a.do === 'add' ? code.change(() => t.table.add(renamed(a.row, t.fields)))
       : a.do === 'remove' ? code.change(() => t.table.remove(one))
-      : a.do === 'set' ? code.change(() => t.table.set(one, { [t.fields[a.field]]: a.value }))
+      : a.do === 'set' ? code.change(() => t.table.set(one, renamed(a.with, t.fields)))
       : a.do === 'answer' ? code[t.answer](a.id, renamed(a.with, t.fields))
       : a.do === 'tick' ? code.clock[a.every].run()
       : code[names.buttons[a.button]](a.id)

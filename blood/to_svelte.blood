@@ -105,7 +105,7 @@ pub fn Spec.in_svelte(s: Spec) -> Vec<File> {
         for o in s.outsides { start.push("//   answers('${o.m.by}', async (${camel(o.m.thing)}) => …)") }
     }
     if !s.everys.is_empty() { app.runtime("startClock"); start.push(""); start.push("$$effect(startClock)") }
-    let refuses = !s.guards.is_empty() || !s.refuses.is_empty()
+    let refuses = !s.said_guards().is_empty() || !s.refuses.is_empty()
     if refuses { parts.push("  <p role=\"alert\" use:why></p>\n") }
     out.push(File { path: "page.css", text: STYLE })
     out.push(File { path: "page.ts", text: PAGE })

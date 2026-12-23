@@ -8,31 +8,49 @@
   "f1bb7fa70fd4c95a"
  ],
  "checks": {
-  "dbe0066712f750a8": {
+  "9d2c21c1b696b836": {
    "status": "holds",
    "situations": 29,
    "changes": 217,
-   "partial": false,
+   "upto": {
+    "things": {
+     "users": 2,
+     "sessions": 2
+    },
+    "values": {}
+   },
    "needs": [
     4,
     5
    ]
   },
-  "d004ddef141754b2": {
+  "7b40d7e287688610": {
    "status": "holds",
    "situations": 29,
    "changes": 217,
-   "partial": false,
+   "upto": {
+    "things": {
+     "users": 2,
+     "sessions": 2
+    },
+    "values": {}
+   },
    "needs": [
     4,
     5
    ]
   },
-  "c445eff2eea26cd1": {
+  "2c7a43d914512c61": {
    "status": "holds",
    "situations": 29,
    "changes": 217,
-   "partial": false,
+   "upto": {
+    "things": {
+     "users": 2,
+     "sessions": 2
+    },
+    "values": {}
+   },
    "needs": [],
    "idle": []
   }
@@ -62,7 +80,7 @@
      "text": "063a6894d486742a"
     },
     "settle.blood": {
-     "text": "4de47ad5eb4cf21c"
+     "text": "f2cd4a79295e795f"
     },
     "things/session.blood": {
      "text": "b6cae9c770d72c91"
@@ -75,23 +93,29 @@
     }
    },
    "agrees": {
-    "key": "7162270b8373282a",
-    "cases": 188
+    "key": "efc186a085123913",
+    "cases": 209
    }
   },
   "typescript": {
    "files": {
     "given.ts": {
-     "text": "d510be12e925b454"
+     "text": "cfef9b52570daa96"
     },
     "index.ts": {
-     "text": "a701f6e5e3deb80f"
+     "text": "1e87e5fef6a81269"
     },
     "names/user-a.ts": {
      "text": "a6db6a6814d255e7"
     },
     "places.ts": {
      "text": "88538ce68ef833cc"
+    },
+    "rules/links.ts": {
+     "text": "f7b541dec41fc297"
+    },
+    "rules/s002.ts": {
+     "text": "01e963ea21f7ab68"
     },
     "rules/s004.ts": {
      "text": "73482c604a1df3d0"
@@ -116,8 +140,8 @@
     }
    },
    "agrees": {
-    "key": "d9eee25f73db111b",
-    "cases": 188
+    "key": "2cf043942e614ce8",
+    "cases": 237
    }
   }
  }

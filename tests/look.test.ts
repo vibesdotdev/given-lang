@@ -12,6 +12,7 @@ import { svelte } from '../src/targets/svelte'
 import { dir, KINDS } from './helpers'
 
 const open = await browser().catch(() => undefined)
+if (!open && process.env.CI) throw new Error(NO_BROWSER) // there it has to be, or nobody would notice
 if (!open) console.warn(`Pages are not compared with their sentences. ${NO_BROWSER}`)
 afterAll(async () => void (await open?.close()), 60_000)
 

@@ -59,7 +59,7 @@ test('a promise that needs no refusals is proved without trying what they look a
   const s = read(`${ROOMS}\nWhenever a room is removed, remove bookings with room equals that room.\nOnly add a booking when its end is after its start and its cost is less than its room's size times 3.`)
   const p = implied(s).find((x) => canonical(x).includes('bookings'))!
   const r = checkPromise(s, p, 2)
-  expect(r).toMatchObject({ status: 'holds', partial: false })
+  expect(r).toMatchObject({ status: 'holds', upto: { things: { rooms: 2, bookings: 2 } } })
   expect(r.status === 'holds' && r.situations).toBeLessThan(200)
 })
 
