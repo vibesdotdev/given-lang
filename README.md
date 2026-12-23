@@ -5,7 +5,8 @@ promises that get checked. They compile to Blood, TypeScript, Svelte, SQLite, Po
 target for, and existing TypeScript, Svelte and SQLite databases can be turned back into sentences.
 
 **Status: an experiment.** The ideas work on small programs. See [DESIGN.md](DESIGN.md) for what is
-proved, what is only tested, and what is missing.
+proved, what is only tested, and what is missing, and [PRIOR-ART.md](PRIOR-ART.md) for how it compares with Alloy, TLA+, Dafny,
+Inform, Gherkin, Datalog, SQL and asking a model, including where it is worse.
 
 ```
 Given user with ID equals 4 as user A, and user array from @db.users,

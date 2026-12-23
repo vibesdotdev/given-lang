@@ -8,6 +8,8 @@
                       └──check──▶  every reachable situation, up to N of each thing
 ```
 
+What this owes to Alloy, TLA+, Ivy, Inform, Datalog, SQL and others, and where they do better, is in [PRIOR-ART.md](PRIOR-ART.md).
+
 ## Decisions
 
 1. **The middle form is the program.** English is read into it, targets are generated from it, and code
