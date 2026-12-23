@@ -49,8 +49,12 @@ fn data_for(spec: given.english.Spec, path: str, applying: bool, rules: bool, p:
     plan.wrong.is_empty()
 }
 
-fn lift_for(path: str, mut out: Printed) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Halt, Odd, given.english.Stopped, std.sys.IoError } {
-    if !std.sys.Fs.exists(path)? { fail Halt { why: "There is no file $path." } }
-    if !(path.ends_with(".db") || path.ends_with(".sqlite") || path.ends_with(".sqlite3")) { fail Halt { why: "Code can't be lifted by this program yet. Until it can: bun src/cli.ts lift $path" } }
-    out.line(given.english.lift_database(whole_path(path)?)?)
+/// Code in one file or in several that use each other, or one database.
+fn lift_for(paths: Vec<str>, mut out: Printed) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Halt, Odd, given.english.Stopped, std.sys.IoError } {
+    for path in paths { if !std.sys.Fs.exists(path)? { fail Halt { why: "There is no file $path." } } }
+    let first = paths[0].clone()
+    if first.ends_with(".db") || first.ends_with(".sqlite") || first.ends_with(".sqlite3") { out.line(given.english.lift_database(whole_path(first)?)?); return }
+    let all: Vec<given.english.Code> = []
+    for path in paths { all.push(given.english.Code { path: path.clone(), text: try { std.sys.Fs.read_text(path)? } catch { std.Malformed { .. } => fail Halt { why: "$path is not text." }, _ => ? } }) }
+    out.line(given.english.lift_code(all)?.text)
 }

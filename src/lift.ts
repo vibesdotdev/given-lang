@@ -9,7 +9,7 @@ import { posix } from 'node:path'
 import ts from 'typescript'
 import { parse as parseSvelte } from 'svelte/compiler'
 import { HEADS, answerFields, answerGuards, canonical, plural, singular, wholeAddress, type Column, type Effect, type Expr, type Field, type Limit, type Lit, type Meaning, type Order, type Pred, type Some, type Value } from './ir'
-import { read } from './read'
+import { ReadError, read } from './read'
 import { Sayer } from './say'
 
 type Source = { path: string; text: string }
@@ -25,6 +25,12 @@ export type Lifted = { text: string; sentences: string[]; meanings: Meaning[]; u
 /** activeUsers -> "active users", userA -> "user A" */
 const words = (id: string) => id.replace(/([a-z0-9])([A-Z])(?=$|[^a-zA-Z])/g, '$1 $2').replace(/([a-z0-9])([A-Z])(?=[a-z])/g, (_, a: string, b: string) => `${a} ${b.toLowerCase()}`)
 const unwrap = (e: ts.Expression): ts.Expression => (ts.isParenthesizedExpression(e) || ts.isAsExpression(e) || ts.isNonNullExpression(e) ? unwrap(e.expression) : e)
+/** A whole number. Nothing in a sentence is kept in parts. */
+const whole = (e: ts.Node | undefined): number | undefined => {
+  if (e && ts.isPrefixUnaryExpression(e) && e.operator === ts.SyntaxKind.MinusToken && ts.isNumericLiteral(e.operand)) { const n = whole(e.operand); return n === undefined ? undefined : -n }
+  return e && ts.isNumericLiteral(e) && Number.isSafeInteger(Number(e.text)) ? Number(e.text) : undefined
+}
+const dashed = (id: string) => words(id).replace(/ /g, '-')
 const isId = (e: ts.Node | undefined, name?: string): e is ts.Identifier => !!e && ts.isIdentifier(e) && (name === undefined || e.text === name)
 
 class Lifter {
@@ -51,7 +57,8 @@ class Lifter {
   // ---- expressions
 
   /** `users`, `$users`, `activeUsers`, `activeUsers()` */
-  set(e: ts.Expression): { name: string; shape: Shape } | undefined {
+  set(e: ts.Expression | undefined): { name: string; shape: Shape } | undefined {
+    if (!e) return
     e = unwrap(e)
     if (ts.isCallExpression(e) && !e.arguments.length) e = e.expression
     if (!isId(e)) return
@@ -65,8 +72,8 @@ class Lifter {
   value(e: ts.Expression, scope: Scope): Value | undefined {
     e = unwrap(e)
     if (ts.isStringLiteralLike(e)) return { lit: e.text }
-    if (ts.isNumericLiteral(e)) return { lit: Number(e.text) }
-    if (ts.isPrefixUnaryExpression(e) && e.operator === ts.SyntaxKind.MinusToken && ts.isNumericLiteral(e.operand)) return { lit: -Number(e.operand.text) }
+    const n = whole(e)
+    if (n !== undefined) return { lit: n }
     if (e.kind === ts.SyntaxKind.TrueKeyword) return { lit: true }
     if (e.kind === ts.SyntaxKind.FalseKeyword) return { lit: false }
     if (isId(e)) {
@@ -93,8 +100,8 @@ class Lifter {
     e = unwrap(e)
     const sub = (x: ts.Expression) => this.expr(x, env)?.e
     if (ts.isStringLiteralLike(e)) return { e: { lit: e.text } }
-    if (ts.isNumericLiteral(e)) return { e: { lit: Number(e.text) } }
-    if (ts.isPrefixUnaryExpression(e) && e.operator === ts.SyntaxKind.MinusToken && ts.isNumericLiteral(e.operand)) return { e: { lit: -Number(e.operand.text) } }
+    const n = whole(e)
+    if (n !== undefined) return { e: { lit: n } }
     if (e.kind === ts.SyntaxKind.TrueKeyword || e.kind === ts.SyntaxKind.FalseKeyword) return { e: { lit: e.kind === ts.SyntaxKind.TrueKeyword } }
     if (isId(e)) { const one = this.ones.get(e.text); return env.get(e.text) ?? (one && { e: { lit: one.id } }) }
     if (this.asker && ts.isPropertyAccessExpression(e) && isId(e.expression, 'me') && e.name.text === 'one') return { e: { var: 'me' }, shape: this.asker }
@@ -124,12 +131,15 @@ class Lifter {
     if (!ts.isBinaryExpression(e)) return
     const sign = e.operatorToken.getText(this.file)
     if (sign === '??') return this.expr(e.left, env) // what to use when there is nothing
+    const left = unwrap(e.left)
+    if (sign === '===' && ts.isBinaryExpression(left) && left.operatorToken.kind === ts.SyntaxKind.PercentToken) { // every so many
+      const [of, by] = [sub(left.left), whole(unwrap(left.right))]
+      return of && by !== undefined && whole(unwrap(e.right)) === 0 ? { e: { op: 'divides', by, of: [of] } } : undefined
+    }
     const [a, b] = [sub(e.left), sub(e.right)]
     if (!a || !b) return
     const op = (x: Expr) => ('op' in x ? (x.op as string) : '')
     if (sign === '&&') return { e: { op: 'and', of: [a, b].flatMap((x) => ('op' in x && x.op === 'and' ? x.of : [x])) } }
-    if (sign === '===' && 'op' in a && a.op === ('%' as string) && 'lit' in b && b.lit === 0) return { e: { ...(a as unknown as { by: number; of: [Expr] }), op: 'divides' } }
-    if (sign === '%' && 'lit' in b) return { e: { op: '%', by: b.lit, of: [a] } as unknown as Expr }
     const sum = ({ '+': 'plus', '-': 'minus', '*': 'times' } as const)[sign as '+']
     if (sum as string) return ['plus', 'minus'].includes(op(b)) || ((sum as string) === 'times' && (['plus', 'minus'].includes(op(a)) || op(b) === 'times')) ? undefined : { e: { op: sum, of: [a, b] } }
     return SIGNS[sign] && { e: { op: SIGNS[sign]!, of: [a, b] } }
@@ -153,7 +163,8 @@ class Lifter {
     return 'lit' in x ? x : 'get' in x && 'var' in x.of && x.of.var === self ? { its: x.get } : 'get' in x && x.get === 'id' && 'var' in x.of && x.of.var === 'me' ? { named: 'me' } : { calc: x }
   }
 
-  private fieldOf(e: ts.Expression, row: string, shape: Shape): Field | { name: 'id'; type: 'id' } | undefined {
+  private fieldOf(e: ts.Expression | undefined, row: string, shape: Shape): Field | { name: 'id'; type: 'id' } | undefined {
+    if (!e) return
     e = unwrap(e)
     if (!ts.isPropertyAccessExpression(e) || !isId(e.expression, row)) return
     if (e.name.text === 'id') return { name: 'id', type: 'id' }
@@ -180,7 +191,7 @@ class Lifter {
   private simple(e: ts.Expression, row: string, shape: Shape, scope: Scope): Pred[] | undefined {
     e = unwrap(e)
     if (ts.isCallExpression(e) && isId(e.expression, 'holds') && e.arguments.length === 3) { // holds(order.total, '>', …)
-      const f = this.fieldOf(e.arguments[0]!, row, shape)
+      const f = this.fieldOf(e.arguments[0], row, shape)
       const how = e.arguments[1]!
       const value = this.worked(e.arguments[2]!, this.names(scope, row, shape))
       const op = ts.isStringLiteralLike(how) ? SIGNS[how.text] : undefined
@@ -224,8 +235,10 @@ class Lifter {
     }
     if (ts.isCallExpression(e) && ts.isPropertyAccessExpression(e.expression) && e.expression.name.text === 'has') {
       const set = this.set(e.expression.expression)
-      const f = this.fieldOf(e.arguments[0]!, row, shape)
-      const by = e.arguments[1] && ts.isStringLiteralLike(e.arguments[1]) ? { by: e.arguments[1].text } : {} // loans.has(book.id, 'book')
+      const f = this.fieldOf(e.arguments[0], row, shape)
+      const link = e.arguments[1] && ts.isStringLiteralLike(e.arguments[1]) ? e.arguments[1].text : undefined // loans.has(book.id, 'book')
+      if (e.arguments[1] && !set?.shape.fields.some((x) => x.type === 'ref' && x.name === link)) return
+      const by = link === undefined ? {} : { by: link }
       return set && f && [{ field: f.name, op: 'in', set: set.name, ...by }]
     }
     const f = this.fieldOf(e, row, shape)
@@ -233,6 +246,7 @@ class Lifter {
   }
 
   private values(o: ts.Expression | undefined, shape: Shape, scope: Scope, row?: { name: string; shape: Shape }): Record<string, Value> | undefined {
+    o = o && unwrap(o)
     if (!o || !ts.isObjectLiteralExpression(o)) return
     const out: Record<string, Value> = {}
     for (const p of o.properties) {
@@ -328,8 +342,8 @@ class Lifter {
       const fn = right.arguments[0]
       if (!fn || !ts.isArrowFunction(fn) || ts.isBlock(fn.body)) return
       const body = unwrap(fn.body)
-      const row = fn.parameters[0]!.name.getText(this.file)
-      if (!ts.isConditionalExpression(body)) return
+      const row = fn.parameters[0]?.name.getText(this.file) ?? ''
+      if (!ts.isConditionalExpression(body) || !isId(unwrap(body.whenFalse), row)) return
       const where = this.test(body.condition, row, set.shape, scope)
       const change = Object.entries(this.values(unwrap(body.whenTrue), set.shape, scope) ?? {})
       return where && change.length === 1 ? { do: 'set', which: { from, where }, field: change[0]![0], value: change[0]![1] } : undefined
@@ -385,7 +399,7 @@ class Lifter {
   body(name: string, at: ts.Node, params: readonly ts.ParameterDeclaration[], block: ts.ConciseBody, scope: Scope = new Map()): Doing {
     const d: Doing = { name, line: this.line(at), path: this.path, ops: [], guards: [], unknown: [] }
     scope = new Map(scope)
-    for (const p of params) if (ts.isIdentifier(p.name) && !scope.has(p.name.text)) scope.set(p.name.text, { value: { its: p.name.text === 'id' ? 'id' : `param:${p.name.text}` } })
+    for (const p of params) if (ts.isIdentifier(p.name) && !p.dotDotDotToken && !scope.has(p.name.text)) scope.set(p.name.text, { value: { its: `param:${p.name.text}` } })
     const visit = (s: ts.Node) => {
       if (ts.isBlock(s)) return s.statements.forEach(visit)
       if (ts.isVariableStatement(s)) { // const user = users.find((u) => u.id === id)
@@ -394,7 +408,9 @@ class Lifter {
           if (init && isId(v.name) && ts.isCallExpression(init) && ts.isPropertyAccessExpression(init.expression) && ['find', 'get'].includes(init.expression.name.text)) {
             const set = this.set(init.expression.expression)
             const fn = init.arguments[0]
-            const by = fn && ts.isArrowFunction(fn) && ts.isBinaryExpression(fn.body) ? fn.body.right : fn
+            const same = fn && ts.isArrowFunction(fn) && !ts.isBlock(fn.body) ? unwrap(fn.body) : undefined
+            const byId = set && same && ts.isBinaryExpression(same) && same.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken && this.fieldOf(same.left, (fn as ts.ArrowFunction).parameters[0]?.name.getText(this.file) ?? '', set.shape)?.name === 'id'
+            const by = init.expression.name.text === 'get' ? fn : byId ? same.right : undefined
             if (set && by) { scope.set(v.name.text, { row: set.shape, by }); continue }
           }
           d.unknown.push({ line: this.line(s), code: this.code(s) })
@@ -402,8 +418,8 @@ class Lifter {
         return
       }
       if (ts.isIfStatement(s) && !s.elseStatement) {
-        const then = ts.isBlock(s.thenStatement) ? s.thenStatement.statements[0]! : s.thenStatement
-        if (ts.isReturnStatement(then) || ts.isThrowStatement(then)) {
+        const then = ts.isBlock(s.thenStatement) ? s.thenStatement.statements[0] : s.thenStatement
+        if (then && (ts.isReturnStatement(then) || ts.isThrowStatement(then))) {
           const g = this.guard(s.expression, scope)
           if (g) { d.guards.push(...g); return }
         } else if (isId(unwrap(s.expression)) && scope.get((unwrap(s.expression) as ts.Identifier).text)?.row) return visit(s.thenStatement) // if (user) …
@@ -446,7 +462,7 @@ class Lifter {
     this.each(sources, (s) => {
       const t = members(s)
       if (!t?.members.some((m) => m.name?.getText(this.file) === 'id')) return
-      const name = words(t.name.replace(/^./, (c) => c.toLowerCase())).replace(/ /g, '-')
+      const name = dashed(t.name.replace(/^./, (c) => c.toLowerCase()))
       this.shapes.set(t.name, { name, plural: plural(name), fields: [], codeNames: new Map() })
       understood.add(s)
     })
@@ -457,10 +473,10 @@ class Lifter {
       for (const m of t!.members) {
         const code = m.name!.getText(this.file)
         if (code === 'id' || !ts.isPropertySignature(m) || !m.type) continue
-        const note = /\/\* an? ([\w-]+) \*\//.exec(this.file.text.slice(m.end - 40 < m.pos ? m.pos : m.end - 40, m.end + 40).split(';')[0]!)?.[1]
-        const owner = [...this.shapes.values()].find((x) => x.name === (note ?? words(code.replace(/Id$/, ''))) && (note || /Id$/.test(code)))
+        const note = /^\s*\/\* an? ([\w-]+) \*\//.exec(this.file.text.slice(m.type.end).split('\n', 1)[0]!)?.[1] // number /* a user */
+        const owner = [...this.shapes.values()].find((x) => x.name === (note ?? dashed(code.replace(/Id$/, ''))) && (note || /Id$/.test(code)))
         const kind = m.type.kind
-        const name = owner && !note ? code.replace(/Id$/, '') : words(code).replace(/ /g, '-').toLowerCase()
+        const name = dashed(owner && !note ? code.replace(/Id$/, '') : code).toLowerCase()
         const field: Field | undefined =
           owner && kind === ts.SyntaxKind.NumberKeyword ? { name, type: 'ref', to: owner.name }
           : kind === ts.SyntaxKind.BooleanKeyword ? { name, type: 'flag' }
@@ -483,14 +499,15 @@ class Lifter {
         const shape = of && ts.isTypeReferenceNode(of) && this.shapes.get(of.typeName.getText(this.file))
         if (shape && !(ts.isCallExpression(init) && init.expression.getText(this.file).startsWith('$derived'))) {
           if (ts.isCallExpression(init) && isId(init.expression, 'single')) {
-            const start = init.arguments[2] ? this.values(init.arguments[2], shape, new Map()) ?? {} : {}
+            const start = init.arguments[2] ? this.values(init.arguments[2], shape, new Map()) : {}
+            if (!start || Object.values(start).some((v) => !('lit' in v))) return false
             this.singles.add(shape.plural)
             this.meanings.push({ kind: 'single', thing: shape.name, with: Object.fromEntries(Object.entries(start).map(([k, v]) => [k, (v as { lit: Lit }).lit])) })
           }
           return this.tables.set(name, shape), true
         }
       }
-      if (ts.isNumericLiteral(init) && [...this.shapes.values()].some((x) => words(name).split(' ')[0] === x.name)) {
+      if (ts.isNumericLiteral(init) && whole(init) !== undefined && [...this.shapes.values()].some((x) => words(name).split(' ')[0] === x.name)) {
         const one = { kind: 'one' as const, name: words(name), thing: words(name).split(' ')[0]!, id: Number(init.text) }
         this.ones.set(name, one)
         this.meanings.push(one)
@@ -498,7 +515,7 @@ class Lifter {
       }
     }))
     this.each(sources, (s) => vars(s, (name, _v, init) => { // export const me = signedIn(users)
-      const of = name === 'me' && ts.isCallExpression(init) && isId(init.expression, 'signedIn') ? this.set(init.arguments[0]!) : undefined
+      const of = name === 'me' && ts.isCallExpression(init) && isId(init.expression, 'signedIn') ? this.set(init.arguments[0]) : undefined
       if (!of) return
       this.asker = of.shape
       this.meanings.push({ kind: 'me', thing: of.shape.name })
@@ -541,10 +558,11 @@ class Lifter {
   }
 
   /** A set, or part of one written in place: `users`, `view(users, (user) => user.active)`. */
-  private someOf(e: ts.Expression): (Some & { shape: Shape }) | undefined {
+  private someOf(e: ts.Expression | undefined): (Some & { shape: Shape }) | undefined {
+    if (!e) return
     e = unwrap(e)
     const inline = ts.isCallExpression(e) && isId(e.expression, 'view') ? e : undefined
-    const base = this.set(inline ? inline.arguments[0]! : e)
+    const base = this.set(inline ? inline.arguments[0] : e)
     const where = inline && base ? this.preds(inline.arguments[1], base.shape, new Map()) : []
     return base && where ? { from: base.name, where, shape: base.shape } : undefined
   }
@@ -607,16 +625,16 @@ class Lifter {
         return !!set
       }
       if (how === 'never' || how === 'atMost') {
-        const found = this.someOf(how === 'never' ? a! : b!)
-        if (!found) return false
+        const found = this.someOf(how === 'never' ? a : b)
+        if (!found || (how === 'atMost' && whole(a) === undefined)) return false
         const { shape: _s, ...of } = found
-        const what: Limit = how === 'never' ? { kind: 'never', which: of } : { kind: 'atmost', max: Number(a!.getText(this.file)), of, ...(c && ts.isStringLiteralLike(c) ? { per: c.text } : {}) }
+        const what: Limit = how === 'never' ? { kind: 'never', which: of } : { kind: 'atmost', max: whole(a)!, of, ...(c && ts.isStringLiteralLike(c) ? { per: c.text } : {}) }
         this.meanings.push({ kind: 'refuse', what })
         return true
       }
-      if (how === 'every' && a && ts.isNumericLiteral(a)) {
+      if (how === 'every' && whole(a) !== undefined) {
         const does = this.does(b)
-        if (does) this.meanings.push({ kind: 'every', seconds: Number(a.text), do: does })
+        if (does) this.meanings.push({ kind: 'every', seconds: whole(a)!, do: does })
         return !!does
       }
     }
@@ -627,17 +645,18 @@ class Lifter {
     const fn = e.arguments[0]
     if (!fn || !ts.isArrowFunction(fn)) return false
     if (head.expression.text === 'only') {
-      const set = this.set(head.arguments[0]!)
-      const when = set && this.preds(fn, set.shape, new Map())
+      const set = this.set(head.arguments[0])
+      const when = set && ['add', 'remove', 'change'].includes(how) ? this.preds(fn, set.shape, new Map()) : undefined
       if (!when) return false
       const field = e.arguments[2] && ts.isStringLiteralLike(e.arguments[2]) ? { field: e.arguments[2].text } : {}
       this.meanings.push({ kind: 'guard', act: how as 'add' | 'remove' | 'change', thing: set!.shape.name, ...field, when })
       return true
     }
-    if (head.expression.text !== 'whenever') return false
-    const on = head.arguments[0]!
+    if (head.expression.text !== 'whenever' || !['gains', 'loses'].includes(how)) return false
+    const on = head.arguments[0]
+    if (!on) return false
     const inline = ts.isCallExpression(on) && isId(on.expression, 'view')
-    const base = this.set(inline ? on.arguments[0]! : on)
+    const base = this.set(inline ? on.arguments[0] : on)
     const where = inline && base ? this.preds(on.arguments[1], base.shape, new Map()) : []
     if (!base || !where) return false
     const it = fn.parameters[0]?.name.getText(this.file) ?? ''
@@ -647,7 +666,7 @@ class Lifter {
     const [first] = statements
     if (first && ts.isIfStatement(first) && ts.isReturnStatement(first.thenStatement)) { // if (!(…)) return
       const not = unwrap(first.expression)
-      const p = ts.isPrefixUnaryExpression(not) ? this.test(not.operand as ts.Expression, it, base.shape, scope) : undefined
+      const p = ts.isPrefixUnaryExpression(not) && not.operator === ts.SyntaxKind.ExclamationToken ? this.test(not.operand as ts.Expression, it, base.shape, scope) : undefined
       if (!p) return false
       iff = p
       statements = statements.slice(1)
@@ -663,6 +682,8 @@ class Lifter {
     const shapes = [...this.shapes.values()], views = [...this.views.values()]
     const shapeOf = (set: string) => views.find((v) => v.name === set)?.shape ?? shapes.find((x) => x.plural === set)
     const sayer = new Sayer({ thing: (set) => shapeOf(set)?.name ?? singular(set), single: (set) => this.singles.has(set) })
+    const types = shapes.flatMap((s) => s.fields)
+    sayer.isDate = (field) => types.some((f) => f.name === field && f.type === 'date') && !types.some((f) => f.name === field && f.type !== 'date')
     sayer.isText = (set, field) => shapeOf(set)?.fields.find((f) => f.name === field)?.type === 'text'
     sayer.box = (set, field) => (shapeOf(set)?.fields.find((f) => f.name === field)?.type === 'flag' ? 'a checkbox' : 'an input')
     return sayer
@@ -683,16 +704,19 @@ class Lifter {
   }
 
   conclude() {
-    const sayer = this.sayer()
     const groups = new Map<string, { d: Doing; e: NonNullable<ReturnType<Lifter['event']>>; follow: Effect[] }[]>()
     for (const d of this.doings) {
       d.unknown.forEach((u) => this.unknown.push(`${d.path}:${u.line}  ${u.code}  (in ${d.name})`))
       const e = this.event(d)
       if (!e) { if (!d.unknown.length) this.unknown.push(`${d.path}:${d.line}  ${d.name}`); continue }
-      const mine = canonical(idOf(d.ops[0]!.effect))
-      const follow = d.ops.slice(1).map((o) => JSON.parse(JSON.stringify(o.effect).replaceAll(mine, canonical({ its: 'id' }))) as Effect)
-      groups.set(e.key, [...(groups.get(e.key) ?? []), { d, e, follow }])
+      const its = idOf(d.ops[0]!.effect)
+      const mine = its && canonical(its)
+      const follow = d.ops.slice(1).map((o) => (mine ? JSON.parse(JSON.stringify(o.effect).replaceAll(mine, canonical({ its: 'id' }))) as Effect : o.effect))
+      const told = follow.filter((f) => !canonical(f).includes('{"its":"param:')) // the rest is about something a sentence would not know
+      if (told.length < follow.length) this.unknown.push(`${d.path}:${d.line}  what else ${d.name} does`)
+      groups.set(e.key, [...(groups.get(e.key) ?? []), { d, e, follow: told }])
     }
+    const sayer = this.sayer()
     for (const group of groups.values()) {
       const { e } = group[0]!
       const who = { thing: e.thing }
@@ -903,11 +927,11 @@ const negate = (p: Pred): Pred | undefined =>
   : p.op === 'ne' ? { ...p, op: 'eq' }
   : undefined
 
-/** The value that says which one a change is about. */
+/** The value that says which one a change is about, when a function is given it. */
 function idOf(e: Effect): Value | undefined {
   if (e.do === 'add') return undefined
-  const [p] = e.which.where
-  return p && 'value' in p ? p.value : undefined
+  const p = e.which.where.find((x) => x.op === 'eq' && x.field === 'id')
+  return p && 'value' in p && 'its' in p.value ? p.value : undefined
 }
 
 /** Each file after the ones it uses, so that a set is known before another is made from it. */
@@ -926,15 +950,22 @@ function inOrder<T extends { path: string; file: ts.SourceFile }>(files: T[]): T
   return [...out]
 }
 
+function parsed(path: string, text: string, above: number): ts.SourceFile {
+  const file = ts.createSourceFile(path.endsWith('.svelte') ? `${path}.ts` : path, text, ts.ScriptTarget.Latest, true)
+  const [bad] = (file as unknown as { parseDiagnostics: ts.DiagnosticWithLocation[] }).parseDiagnostics
+  if (bad) throw new Error(`${path}:${file.getLineAndCharacterOfPosition(bad.start).line + 1 + above} can't be read as code: ${ts.flattenDiagnosticMessageText(bad.messageText, ' ')}`)
+  return file
+}
+
 export function liftAll(sources: Source[]): Lifted {
   const l = new Lifter()
   const pages: { path: string; text: string; fragment: any }[] = []
   const scripts = sources.flatMap(({ path, text }) => {
-    if (!path.endsWith('.svelte')) return [{ path, file: ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true), offset: 0 }]
+    if (!path.endsWith('.svelte')) return [{ path, file: parsed(path, text, 0), offset: 0 }]
     const ast = parseSvelte(text, { modern: true }) as any
     pages.push({ path, text, fragment: ast.fragment })
     const { start, end } = ast.instance?.content ?? { start: 0, end: 0 }
-    return [{ path, file: ts.createSourceFile(path, text.slice(start, end), ts.ScriptTarget.Latest, true), offset: text.slice(0, start).split('\n').length - 1 }]
+    return [{ path, file: parsed(path, text.slice(start, end), text.slice(0, start).split('\n').length - 1), offset: text.slice(0, start).split('\n').length - 1 }]
   })
   l.scripts(inOrder(scripts))
   l.conclude()
@@ -946,10 +977,17 @@ export function liftAll(sources: Source[]): Lifted {
   const outsides = l.meanings.flatMap((m) => (m.kind === 'outside' ? [m] : []))
   const said = new Set(outsides.flatMap((o) => answerGuards(o).map(canonical)))
   l.meanings = l.meanings.filter((m) => !said.has(canonical(m))).map((m) => { const o = m.kind === 'thing' && outsides.find((x) => x.thing === m.name); return o ? { ...m, fields: m.fields.filter((f) => !answerFields(o).some((x) => x.name === f.name)) } : m })
-  const meanings = l.meanings.filter((m, i) => l.meanings.findIndex((x) => canonical(x) === canonical(m)) === i).sort((a, b) => place(a) - place(b))
+  let meanings = l.meanings.filter((m, i) => l.meanings.findIndex((x) => canonical(x) === canonical(m)) === i).sort((a, b) => place(a) - place(b))
   const sayer = l.sayer()
   const sentences = meanings.map((m) => sayer.say(m))
-  read(sentences.join('\n')) // a draft that can't be read back would be useless
+  for (;;) { // a draft that can't be read back would be useless, so what can't be is only told
+    try { read(sentences.join('\n')); break } catch (e) {
+      if (!(e instanceof ReadError) || !e.n || e.n > sentences.length) throw e
+      l.unknown.push(`${sentences[e.n - 1]}  (${e.message})`)
+      sentences.splice(e.n - 1, 1)
+      meanings = meanings.filter((_, i) => i !== e.n - 1)
+    }
+  }
   const note = (title: string, xs: string[]) => (xs.length ? `\n# ${title}\n${xs.map((x) => x.replace(/^/gm, '#   ')).join('\n#\n')}\n` : '')
   const text = `# Drafted from ${sources.map((s) => s.path).join(', ')}. This is what the code does, which may not be what was meant.\n\n${sentences.join('\n')}\n${note('The code disagrees with itself:', l.unsure)}${note('Not understood, so not included:', l.unknown)}`
   return { text, sentences, meanings, unsure: l.unsure, unknown: l.unknown }

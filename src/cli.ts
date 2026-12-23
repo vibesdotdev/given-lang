@@ -16,7 +16,7 @@ given build FILE.given --to TARGET       check, then generate: ${Object.keys(TAR
 given core FILE.given                    the published form, which such a program is given
 given draft FILE.given "what you want"   write sentences for it, check them, and show them
 given data FILE.given --db FILE.db       what a SQLite database needs, and what in it breaks a promise
-given lift FILE.ts|FILE.svelte|FILE.db   turn code or a database into sentences, as a draft
+given lift FILE...                       turn code or a database into sentences, as a draft: FILE.ts, FILE.svelte or FILE.db
 given forms                              list the kinds of sentence
 
 build    --out DIR    where generated files go (default: out/NAME/TARGET)
@@ -114,7 +114,11 @@ else if (!verb || !file || !['read', 'check', 'build', 'lift', 'data', 'draft', 
 else if (!existsSync(file) && verb !== 'draft') stop(`There is no file ${file}.`)
 else if (verb === 'lift') {
   if (/\.(db|sqlite3?)$/.test(file)) console.log(await import('./data').then((d) => d.liftDatabase(new Database(file, { readonly: true })).text).catch((e: Error) => stop(e.message)))
-  else console.log((await import('./lift')).lift(readFileSync(file, 'utf8'), file).text)
+  else {
+    const sources = [file, ...more]
+    for (const f of sources) if (!existsSync(f)) stop(`There is no file ${f}.`)
+    try { console.log((await import('./lift')).liftAll(sources.map((path) => ({ path, text: readFileSync(path, 'utf8') }))).text) } catch (e) { stop((e as Error).message) }
+  }
 } else if (verb === 'draft') {
   const { draft, addTo } = await import('./draft')
   const wish = more.join(' ').trim()

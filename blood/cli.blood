@@ -8,7 +8,7 @@ given build FILE.given --to TARGET   check, then generate: typescript, svelte, s
 given core FILE.given      the published form, which such a program is given
 given draft FILE.given \"what you want\"   write sentences for it, check them, and show them
 given data FILE.given --db FILE.db   what a SQLite database needs, and what in it breaks a promise
-given lift FILE.db         turn a database into sentences, as a draft
+given lift FILE...         turn code or a database into sentences, as a draft: FILE.ts, FILE.svelte or FILE.db
 given forms                list the kinds of sentence
 
 build    --out DIR         where generated files go (default: out/NAME/TARGET)
@@ -164,14 +164,14 @@ pub fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.P
         i += 1
     }
     if rest.len() == 1 && rest[0] == "forms" { for f in given.english.FORMS { out.line(f) }; std.sys.Stdio.write_out(out.text)?; return 0 }
-    if rest.len() < 2 || !given.english.among(rest[0], "read check build core lift data draft") || (rest.len() > 2 && rest[0] != "draft") || upto == 0 { std.sys.Stdio.eprintln(USAGE); return 1 }
+    if rest.len() < 2 || !given.english.among(rest[0], "read check build core lift data draft") || (rest.len() > 2 && !given.english.among(rest[0], "draft lift")) || upto == 0 { std.sys.Stdio.eprintln(USAGE); return 1 }
     let ok = true
     let why = try {
         let verb = rest[0].clone()
         let path = rest[1].clone()
         let spec = if given.english.among(verb, "draft lift") { given.english.Spec {} } else { load(path, p)? }
         if verb == "draft" { draft_for(path, std.text.trim(std.text.join(rest.slice(2, rest.len()), " ")), upto, accepting, p, mut out)? }
-        else if verb == "lift" { lift_for(path, mut out)? }
+        else if verb == "lift" { lift_for(rest.slice(1, rest.len()), mut out)? }
         else if verb == "read" { read_back(spec, 1, p, mut out) }
         else if verb == "data" { ok = data_for(spec, db, applying, rules, p, mut out)? }
         else if verb == "core" { let j = given.english.Json.new(); j.core(given.english.lower(spec)); out.line(std.text.from_utf8_lossy(given.english.spaced(j.out))) }

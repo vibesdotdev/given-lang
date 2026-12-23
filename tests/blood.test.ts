@@ -10,15 +10,17 @@ import { canonical, type Spec } from '../src/ir'
 import { FORMS, ReadError, read, sentences } from '../src/read'
 import { sayerOf } from '../src/say'
 import { bloodPath } from '../src/targets/blood.try'
+import { liftAll } from '../src/lift'
 import { external } from '../src/targets/external'
+import { typescript } from '../src/targets/typescript'
 import { dir, FULL, grow, lock } from './helpers'
-import { worked } from './random'
+import { program as plain, spoiled, worked } from './random'
 
 const program = `${dir()}-given`
 beforeAll(() => {
   const p = Bun.spawnSync([bloodPath(), 'build', 'given.main', `-o=${program}`], { cwd: 'blood', stderr: 'pipe', stdout: 'pipe' })
   if (p.exitCode) throw new Error(p.stdout.toString() + p.stderr.toString())
-}, 60_000)
+}, 300_000)
 
 const text = (name: string) => readFileSync(`samples/${name}.given`, 'utf8')
 type Said = { title: string; status: string; story?: string[]; situations?: number; changes?: number; partial?: boolean; needs?: string[]; idle?: string[]; blame?: string[] }
@@ -487,3 +489,102 @@ test('loose English becomes the same sentences, whatever the model answers', asy
     await go(worked(i), 'less', [`Forget statement ${lines.length - 1}.`, 'Forget statement 6.'], '--upto', '1')
   }
 }, 110_000)
+
+describe('code back to sentences', () => {
+  type Code = { path: string; text: string }
+  /** What both make of this code. Where neither can read it, each says why in the words of its own parser. */
+  const both = (all: Code[]): string => {
+    let ours: string
+    try { ours = liftAll(all).text } catch (e) { ours = (e as Error).message }
+    const at = dir()
+    for (const { path, text } of all) { mkdirSync(dirname(`${at}/${path}`), { recursive: true }); writeFileSync(`${at}/${path}`, text) }
+    const theirs = said([program, 'lift', ...all.map((x) => x.path)], at)
+    if (theirs.code === 1 && theirs.err.includes("can't be read as code") && !/^# Drafted/.test(ours)) expect(ours).toContain("can't be read as code")
+    // The parser of the Blood program also refuses code that would never run, such as an import inside a function.
+    else if (theirs.code !== 1 || !theirs.err.includes("can't be read as code")) expect(theirs.out + theirs.err).toBe(`${ours}\n`)
+    return theirs.out + theirs.err
+  }
+  const made = (spec: Spec): Code[] => typescript.units(spec).map((u) => ({ path: u.path, text: u.text() })).filter((x) => !/(^|\/)(given|store)\.ts$/.test(x.path))
+  const ordinary = `export interface TeamMember { id: number; name: string; active: boolean; score: number; joined: Day; role: 'admin' | 'guest' }
+interface Task {
+  id: number
+  title: string
+  teamMemberId: number
+  boss: number /* a team-member */
+  done: boolean
+  hours: number
+  tags: string[]
+}
+let teamMembers: TeamMember[] = []
+let tasks: Task[] = []
+const openTasks = () => tasks.filter((t) => !t.done)
+const bigTasks = tasks.filter((t) => t.hours > 3 && (t.done || t.title === 'x'))
+const recent = teamMembers.filter((m) => m.joined > '2026-01-01' || m.score * 2 > 1.5)
+const recentOnes = teamMembers.filter((m) => m.joined > '2026-01-01')
+const taskA = 4
+
+export function removeMember(id: number) {
+  teamMembers = teamMembers.filter((m) => m.id !== id)
+  tasks = tasks.filter((t) => t.teamMemberId !== id)
+}
+function kick(m: number) {
+  teamMembers = teamMembers.filter((x) => x.id !== m)
+}
+function finish(id: number) {
+  const task = tasks.find((t) => t.id === id)
+  if (!task) return
+  task.done = true
+  task.hours += 1
+}
+function finishAgain(id: number) { tasks = tasks.map((t) => (t.id === id ? { ...t, done: true } : t)) }
+function rename(old: string) {
+  const task = tasks.find((t) => t.title === old)
+  if (task) task.title = 'new'
+}
+const addTask = (title: string, teamMemberId: number) => {
+  const member = teamMembers.find((m) => m.id === teamMemberId)
+  if (!member?.active) { return }
+  tasks = [...tasks, { id: 1, title, teamMemberId, done: false, hours: 0, tags: [] }]
+}
+function addOther(teamMemberId: number) {
+  if (!teamMembers.some((m) => m.id === teamMemberId)) throw new Error('no')
+  tasks.push({ id: Date.now(), teamMemberId, title: \`a\` } as Task)
+}
+function dropTeam(team: number) {
+  tasks = tasks.filter((t) => t.hours !== team)
+  teamMembers = teamMembers.filter((t) => t.score !== team)
+}
+if (tasks) {}
+tasks.length = 0
+`
+  test('the same from every sample and example', () => {
+    for (const path of EVERY) {
+      let spec: Spec
+      try { spec = read(readFileSync(path, 'utf8'), path) } catch { continue } // one shows a refusal
+      expect(both(made(spec))).not.toContain('Not understood')
+    }
+  }, 60_000)
+  test('the same from programs made at random', () => {
+    for (let i = 600; i < 650; i++) for (const app of [worked(i), plain(i)]) expect(both(made(read(app)))).toContain('\nWhenever ')
+  }, 60_000)
+  test('ordinary code, with what it does not understand told', () => {
+    const r = both([{ path: 'tasks.ts', text: ordinary }])
+    expect(r).toContain('A task has a title and belongs to a team-member and belongs to a team-member as boss and has a done flag and a hours number.')
+    expect(r).toContain('#   removeMember will remove tasks with team-member equals that team-member, but kick (tasks.ts:23) makes the same change without it.')
+    expect(r).toContain('#   tasks.ts:9  tags: string[]')
+    expect(r).toContain('#   tasks.ts:46  what else dropTeam does')
+    expect(r).toContain("(in rename)") // found by something else than its id, so it is not known which one it is
+    expect(r).not.toContain('1.5\n') // sentences have whole numbers only
+  })
+  test('code that someone left halfway', () => {
+    const team = made(read(text('team')))
+    for (let i = 0; i < 300; i++) {
+      const at = i % (team.length + 3)
+      both(at < team.length ? team.map((x, k) => (k === at ? { ...x, text: spoiled(x.text, i) } : x)) : [{ path: 'tasks.ts', text: spoiled(ordinary, i) }])
+    }
+  }, 60_000)
+  test('a file that is not there, or is not code', () => {
+    expect(both([{ path: 'a.ts', text: 'let users = [' }])).toMatch(/^a\.ts:1 can't be read as code: /)
+    for (const command of [[program], [process.execPath, `${process.cwd()}/src/cli.ts`]]) expect(said([...command, 'lift', 'gone.ts'], '.')).toEqual({ out: '', err: 'There is no file gone.ts.\n', code: 1 })
+  })
+})

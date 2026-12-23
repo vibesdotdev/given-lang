@@ -1,0 +1,47 @@
+Lock {
+  deps: [
+    LockedDep {
+      name: "runes.css"
+      url: "https://github.com/aewing/blood-runes.git"
+      version: "0.1.0"
+      commit: "8093b3202c29f469ade7843e81932e39ffb4d9d8"
+      hash: "blake3:e165cc29d4f0faad41c1140b65383bfbd037a6aa1a5a7c90f35bc876477eadd7"
+      path: "pkg/css"
+      deps: ["runes.diagnostics", "runes.js", "runes.sourcemap"]
+    }
+    LockedDep {
+      name: "runes.diagnostics"
+      url: "https://github.com/aewing/blood-runes.git"
+      version: "0.1.0"
+      commit: "8093b3202c29f469ade7843e81932e39ffb4d9d8"
+      hash: "blake3:fe409b2564e437bda3dbc80a847f33f357c0a788db1733c702499504f7b4f5be"
+      path: "pkg/diagnostics"
+    }
+    LockedDep {
+      name: "runes.js"
+      url: "https://github.com/aewing/blood-runes.git"
+      version: "0.1.0"
+      commit: "8093b3202c29f469ade7843e81932e39ffb4d9d8"
+      hash: "blake3:7c52853088486a2b00470c2260a7ada7b5701744430073b58839ec08b78a8ce8"
+      path: "pkg/js"
+    }
+    LockedDep {
+      name: "runes.sourcemap"
+      url: "https://github.com/aewing/blood-runes.git"
+      version: "0.1.0"
+      commit: "8093b3202c29f469ade7843e81932e39ffb4d9d8"
+      hash: "blake3:a00d54674ccc2ab521728b3febf68216f18e03d3e8df9473869c748f744076fd"
+      path: "pkg/sourcemap"
+      deps: ["runes.js"]
+    }
+    LockedDep {
+      name: "runes.template"
+      url: "https://github.com/aewing/blood-runes.git"
+      version: "0.1.0"
+      commit: "8093b3202c29f469ade7843e81932e39ffb4d9d8"
+      hash: "blake3:26723b0ab2d4dc168f1108218681de9f4ff7ba5546bd13e240149c69b1226b1e"
+      path: "pkg/template"
+      deps: ["runes.css", "runes.diagnostics", "runes.js"]
+    }
+  ]
+}

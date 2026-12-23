@@ -45,3 +45,23 @@ export const worked = (seed: number): string => {
   ]
   return ['A user has an age number.', 'A room has a size number and an open flag and belongs to a user as owner.', 'A booking belongs to a room and has a cost number.', 'Given the signed-in user as me.', 'Get rooms with open equals true as open rooms.', 'Whenever a user is removed, remove rooms with owner equals that user.', 'Whenever a room is removed, remove bookings with room equals that room.', ...lines].join('\n').replaceAll('  ', ' ')
 }
+
+/** Code with a few words of it taken out, swapped or changed, as someone would leave it halfway. */
+export const spoiled = (code: string, seed: number): string => {
+  let x = (seed * 2654435761 + 5) >>> 0
+  const pick = <T>(xs: T[]): T => { x = (Math.imul(x ^ (x >>> 15), 2246822519) + 0x9e3779b9) >>> 0; return xs[x % xs.length]! }
+  const SIGNS = ['===', '!==', '>', '<', '>=', '&&', '||', '+', '-', '*', '%', '??']
+  const parts = code.match(/\s+|\w+|===|!==|=>|\.\.\.|&&|\|\||[-+]=|\+\+|--|[^\w\s]/g)!
+  const where = (test: (t: string) => boolean) => parts.flatMap((t, i) => (test(t) ? [i] : []))
+  for (let left = pick([1, 1, 2, 3]); left > 0; left--) {
+    const [any, word, sign] = [where((t) => !/^\s/.test(t)), where((t) => /^\w/.test(t)), where((t) => SIGNS.includes(t))]
+    pick([
+      () => { parts[pick(any)] = '' },
+      () => { parts[pick(word)] = parts[pick(word)]! },
+      () => { parts[pick(word)] = pick(['0', '1', '2.5', '"a"', 'true', 'false', 'id', 'null', 'me']) },
+      () => { if (sign.length) parts[pick(sign)] = pick(SIGNS) },
+      () => { const breaks = where((t) => t.includes('\n')); const at = pick(breaks); const next = breaks.find((i) => i > at) ?? parts.length; parts.splice(at, next - at) },
+    ])()
+  }
+  return parts.join('')
+}
