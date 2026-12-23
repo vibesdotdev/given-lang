@@ -13,8 +13,10 @@ import { external } from '../src/targets/external'
 import { dir, FULL, grow, lock } from './helpers'
 import { worked } from './random'
 
-const program = `${dir()}-given`
+// GIVEN_PROGRAM holds one that is already built to all of this, such as the one people download.
+const program = process.env.GIVEN_PROGRAM ?? `${dir()}-given`
 beforeAll(() => {
+  if (process.env.GIVEN_PROGRAM) return
   const p = Bun.spawnSync([bloodPath(), 'build', 'given.main', `-o=${program}`], { cwd: 'blood', stderr: 'pipe', stdout: 'pipe' })
   if (p.exitCode) throw new Error(p.stdout.toString() + p.stderr.toString())
 }, 60_000)
@@ -201,6 +203,24 @@ For example, add a user, then it is refused.` }, 'check', 'app.given')
     const r = said([program, 'read', 'nothing.given'], '.')
     expect(r).toEqual({ out: '', err: 'There is no file nothing.given.\n', code: 1 })
   })
+  test('says which one it is, and helps when asked', async () => {
+    const { version } = JSON.parse(readFileSync('package.json', 'utf8'))
+    expect((await typed({}, '--version')).out).toBe(`given ${version}\n`)
+    expect(readFileSync('blood/package.blood', 'utf8')).toContain(`version: "${version}"`)
+    const help = said([program, '--help'], '.')
+    expect([help.code, help.err, help.out.startsWith('given read FILE.given')]).toEqual([0, '', true])
+    expect(said([program], '.')).toEqual({ out: '', err: help.out, code: 1 })
+  })
+  test.skipIf(process.getuid!() === 0)('tells what it found where it may not write', async () => { // root may write anywhere
+    const at = dir()
+    await Bun.write(`${at}/app.given`, PEOPLE)
+    chmodSync(at, 0o555)
+    const [ts, blood] = [[process.execPath, `${process.cwd()}/src/cli.ts`], [program]].map((x) => said([...x, 'check', 'app.given'], at))
+    chmodSync(at, 0o755)
+    expect(blood).toEqual(ts!)
+    expect(blood!.out).toContain('holds')
+    expect([blood!.err, blood!.code]).toEqual(["app.given.lock can't be written.\n", 1])
+  })
   test('gives the same published form, and lists the same sentences', async () => {
     const at = dir()
     await Bun.write(`${at}/app.given`, text('team'))
@@ -329,6 +349,29 @@ Show users as a list with last-name, sorted by last-name.` }, TO_BLOOD)
     const go = inTurns()
     expect(go({ 'app.given': app }, ['build', 'app.given', '--to', './nowhere']).err).toBe('There is no target ./nowhere.\n')
   }, 110_000)
+  test('writes the files where nothing can try them, says so, and does not call it done', () => {
+    const at = dir()
+    const alone = (words: string[], PATH = '/nowhere') => {
+      const p = Bun.spawnSync([program, ...words], { cwd: at, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe', env: { PATH, HOME: at, TMPDIR: `${at}/tmp` } })
+      return { out: p.stdout.toString(), err: p.stderr.toString(), code: p.exitCode }
+    }
+    mkdirSync(`${at}/old`, { recursive: true })
+    writeFileSync(`${at}/app.given`, text('todo'))
+    for (const verb of ['read', 'check']) expect(alone([verb, 'app.given']).code).toBe(0)
+    for (const [to, needs] of [['svelte', 'Bun or Deno, and none of them is here'], ['blood', 'Blood, and it is not here']] as const) {
+      const r = alone(['build', 'app.given', '--to', to])
+      expect([r.code, r.err.startsWith('Written, but not tried. ')]).toEqual([2, true])
+      expect(r.err).toContain(needs)
+      expect(r.out).toContain('0 unchanged')
+      expect(r.out).not.toContain('behaves')
+      expect(alone(['build', 'app.given', '--to', to]).code).toBe(2) // and it is not taken for done the next time
+    }
+    writeFileSync(`${at}/old/node`, '#!/bin/sh\necho "Error: Node 18.0.0 is too old to run TypeScript" >&2\nexit 1\n', { mode: 0o755 })
+    expect(alone(['build', 'app.given', '--to', 'svelte'], `${at}/old:/bin:/usr/bin`).err).toContain('the Node here is older')
+    expect(readdirSync(`${at}/tmp`)).toEqual([]) // nothing is left lying about
+    const r = alone(['build', 'app.given', '--to', 'svelte'], dirname(process.execPath))
+    expect(r.out).toContain('behaves as the sentences say')
+  }, 60_000)
   test('says so when a target is not in it yet', async () => {
     const at = dir()
     await Bun.write(`${at}/app.given`, 'A user has a name.')

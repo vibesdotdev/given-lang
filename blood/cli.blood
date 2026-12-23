@@ -179,8 +179,8 @@ pub fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.P
         ""
     } catch {
         Halt { why, code: ends } => { code = ends; why }
+        std.sys.IoError { path, .. } => "$path can't be written."
         Odd { what: why } | given.english.Stopped { why } => why
-        _ => ?
     }
     std.sys.Stdio.write_out(out.text)?
     if !why.is_empty() { std.sys.Stdio.eprintln(why); return code }

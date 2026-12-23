@@ -49,6 +49,7 @@ jobs:
       - run: .github/install-blood.sh
       - run: cd blood && blood check
       - run: cd blood && blood build given.main -o=../given
+      - run: ./given check samples/todo.given
 
   databases:
     runs-on: ubuntu-24.04
@@ -62,42 +63,5 @@ jobs:
       - run: sudo apparmor_parser -R /etc/apparmor.d/usr.sbin.mysqld || true
       - run: tests/databases.sh bun test tests/databases.test.ts
 
-  probe:
-    strategy:
-      fail-fast: false
-      matrix:
-        target: [macos-arm64, macos-x64]
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-      - run: .github/install-blood.sh
-      - run: cd blood && BLOOD_CPU=generic blood build given.main --target=${{ matrix.target }} -o=../given
-      - run: file given; otool -L given; otool -l given | grep -A4 LC_BUILD; codesign -dv given; ./given check samples/todo.given || arch -x86_64 ./given check samples/todo.given
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with: { name: 'probe-${{ matrix.target }}', path: given }
-
-  probe-windows:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-      - run: .github/install-blood.sh
-      - run: cd blood && BLOOD_CPU=generic blood build given.main --emit=ir --target=x86_64-pc-windows-msvc -o=../ir-win; ls -la .. ../ir-win
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with: { name: ir-win, path: ir-win }
-  probe-windows-link:
-    needs: probe-windows
-    runs-on: windows-2025
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with: { name: ir-win, path: ir-win }
-      - shell: pwsh
-        run: |
-          pwsh -File ir-win/bootstrap.ps1
-          copy ir-win/blood0.exe given.exe
-          ./given.exe read samples/todo.given
-          ./given.exe check samples/todo.given
-          ./given.exe build samples/todo.given --to svelte
-          ./given.exe build samples/todo.given --to svelte
-          ./given.exe check samples/clinic/clinic.given
-          Get-ChildItem -Recurse out | Select -First 20
+  binaries:
+    uses: ./.github/workflows/binaries.yml

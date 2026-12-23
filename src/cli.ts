@@ -41,6 +41,9 @@ function stop(message: string): never {
   process.exit(1)
 }
 
+const reason = (e: Error & { path?: string }) => (e.path ? `${e.path} can't be written.` : e.message)
+const keep = (path: string, lock: Lock) => { try { saveLock(path, lock) } catch (e) { stop(reason(e as Error)) } }
+
 const trouble = (path: string, e: ReadError) => `${red(`${e.file ? relative('.', e.file) : path}:${e.line}`)} statement ${e.n}: ${e.message}.${e.hint ? `\n${e.hint}` : ''}`
 
 function load(path: string): Spec {
@@ -141,14 +144,14 @@ else if (verb === 'lift') {
   else {
     const { ok, lock } = check(file, spec)
     if (ok) accept(spec, lock)
-    saveLock(file, lock)
+    keep(file, lock)
     if (verb === 'check' || !ok) process.exit(ok ? 0 : 1)
     const known = () => { try { return targetOf(to ?? '') } catch (e) { stop((e as Error).message) } }
     const target = known()
     if (!target) stop(`Say what to build with --to: ${Object.keys(TARGETS).join(', ')}, or the path of a program, such as ./my-target.`)
     const dir = resolve(outDir ?? `out/${basename(file, '.given')}/${target.name}`)
-    const b = await build(spec, target, dir, lock, upto).catch((e: Error) => stop(e.message))
-    saveLock(file, lock)
+    const b = await build(spec, target, dir, lock, upto).catch((e: Error) => stop(reason(e)))
+    keep(file, lock)
     console.log(`\n${target.name}: ${b.written.length} written, ${b.kept} unchanged${b.removed.length ? `, ${b.removed.length} removed` : ''}  ${dim(dir)}`)
     for (const f of b.written) console.log(`  wrote ${f}`)
     for (const f of b.removed) console.log(`  removed ${f}`)
