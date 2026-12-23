@@ -1,0 +1,609 @@
+namespace given
+
+// What a program does, worked out directly from its published form. src/world.ts is the same machine in
+// TypeScript, and tests/blood.test.ts holds the two to the same answers.
+
+/// Something known. A text is its place in the program's list of texts, so that a world is only numbers.
+@derive(Copy, Eq, Hash)
+pub enum Lit { Nothing, Flag { value: bool }, Number { value: i64 }, Text { at: u64 }, One { set: u64, at: u64 } }
+
+/// Work with every name looked up. A set below `things.len()` is a table, and the rest are the named ones.
+pub enum Calc {
+    Lit { value: Lit },
+    Var { slot: u64 },
+    Me,
+    Id { of: Calc },
+    Get { field: u64, of: Calc },
+    Find { set: u64, id: Calc },
+    Two { op: Op, a: Calc, b: Calc },
+    Divides { by: i64, of: Calc },
+    And { of: Vec<Calc> },
+    Or { of: Vec<Calc> },
+    Not { of: Calc },
+    Some { set: u64, slot: u64, so: Calc },
+    Count { set: u64, slot: u64, so: Calc },
+    Else { a: Calc, b: Calc },
+}
+pub struct Which { set: u64, so: Calc }
+pub enum Does {
+    Add { set: u64, each: Option<u64>, with: Vec<Option<Calc>> }, // one for each field
+    Remove { which: Which },
+    Set { which: Which, field: u64, value: Calc },
+}
+
+pub struct Table { name: str, set: str, fields: Vec<str>, blanks: Vec<Lit>, kept: bool, start: Option<Vec<Lit>>, ids: Vec<u64> }
+pub struct Named { name: str, of: u64, so: Calc }
+pub struct Total { name: str, set: u64, so: Calc, sum: Option<Calc> }
+pub struct Guard { n: u64, act: Act, set: u64, field: Option<u64>, when: Calc, says: str }
+pub struct Wrong { n: u64, which: Which, says: str }
+pub struct Rule { n: u64, added: bool, which: Which, so: Calc, does: Vec<Does> }
+pub struct Button { set: Option<u64>, does: Vec<Does> }
+
+pub struct Machine {
+    texts: Vec<str>,
+    ns: Vec<str>, // statement numbers
+    slots: Vec<str>, // names given by some and count, after row and it
+    things: Vec<Table>,
+    looked: Vec<Vec<bool>>, // the fields this check looks at; the rest hold nothing
+    used: Vec<bool>, // and the tables
+    named: Vec<Named>,
+    numbers: Vec<Total>,
+    guards: Vec<Guard>,
+    refuses: Vec<Wrong>,
+    promises: Vec<Wrong>,
+    rules: Vec<Rule>,
+    everys: Vec<Vec<Does>>,
+    buttons: Vec<Button>,
+    me: Option<u64>,
+    most: i64 = 4611686018427387904, // the furthest a number may go from zero
+}
+
+/// Each table is its rows one after another, and each row its id and then its fields. Rows are kept in order of id.
+/// `fresh` and `about` are rows that a sentence is looking at and that are in no table. Between changes they are empty.
+@derive(Eq, Hash)
+pub struct World { tables: Vec<Vec<Lit>>, me: u64, fresh: Vec<Lit> = [], about: Vec<Lit> = [] }
+priv const FRESH: u64 = 1000000000000
+priv const ABOUT: u64 = 1000000000001
+
+pub enum Change {
+    Add { set: u64, row: Vec<Lit> },
+    Remove { set: u64, id: u64 },
+    Set { set: u64, id: u64, field: u64, value: Lit },
+    Answer { set: u64, id: u64, with: Vec<(u64, Lit)> },
+    Press { button: u64, id: u64 },
+    Tick { every: u64 },
+    Sign { id: u64 },
+    Restart,
+}
+
+pub enum Outcome { Ok { world: World, fired: Vec<u64> }, Refused { n: u64, says: str }, Loop { fired: Vec<u64> }, Full }
+
+priv enum Stop { Refused { n: u64, says: str }, Full }
+
+// ---- looking names up
+
+priv fn place(mut xs: Vec<str>, x: str) -> u64 {
+    if (xs.find_index { y => y == x }) is .Some(i) { return i }
+    xs.push(x.clone())
+    xs.len() - 1
+}
+
+pub fn Machine.lit(mut m: Machine, v: std.json.Value) -> Lit fails { Odd } {
+    match v {
+        .Bool { value } => .Flag { value }
+        .Number { .. } => .Number { value: number(v)? }
+        .Str { value } => .Text { at: place(mut m.texts, value) }
+        _ => fail Odd { what: "a value was expected" }
+    }
+}
+pub fn Machine.set_of(m: Machine, name: str) -> u64 fails { Odd } {
+    if (m.things.find_index { t => t.set == name }) is .Some(i) { return i }
+    if (m.named.find_index { t => t.name == name }) is .Some(i) { return i + m.things.len() }
+    fail Odd { what: "there is no set called \"$name\"" }
+}
+/// The table a set is made from.
+pub fn Machine.base(m: Machine, set: u64) -> u64 {
+    let s = set
+    while s >= m.things.len() { s = m.named[s - m.things.len()].of }
+    s
+}
+pub fn Machine.field_of(m: Machine, table: u64, name: str) -> u64 fails { Odd } {
+    if (m.things[table].fields.find_index { f => f == name }) is .Some(i) { return i }
+    fail Odd { what: "${m.things[table].set} have no \"$name\"" }
+}
+
+/// What a name stands for while names are being looked up: a row of which table.
+priv struct Known { name: str, table: u64 }
+
+priv fn Machine.table_of(m: Machine, w: Work, known: Vec<Known>) -> u64 fails { Odd } {
+    match w {
+        .Var { name } => {
+            if name == "me" { return m.me ?? { fail Odd { what: "nobody is asking" } } }
+            for k in known { if k.name == name { return k.table } }
+            fail Odd { what: "nothing is called \"$name\" here" }
+        }
+        .Find { set, .. } => m.set_of(set)?
+        _ => fail Odd { what: "that has no fields" }
+    }
+}
+
+priv fn Machine.calc(mut m: Machine, w: Work, mut known: Vec<Known>) -> Calc fails { Odd } {
+    match w {
+        .Flag { value } => .Lit { value: .Flag { value } }
+        .Number { value } => .Lit { value: .Number { value } }
+        .Text { value } => .Lit { value: .Text { at: place(mut m.texts, value) } }
+        .Var { name } => if name == "me" { .Me } else { .Var { slot: place(mut m.slots, name) } }
+        .Get { field, of } => {
+            let from = m.calc(of, mut known)?
+            if field == "id" { return .Id { of: move from } }
+            let t = m.table_of(of, known)?
+            .Get { field: m.field_of(t, field)?, of: move from }
+        }
+        .Find { set, id } => { let s = m.set_of(set)?; .Find { set: s, id: m.calc(id, mut known)? } }
+        .Two { op, a, b } => { let x = m.calc(a, mut known)?; .Two { op, a: move x, b: m.calc(b, mut known)? } }
+        .Divides { by, of } => .Divides { by, of: m.calc(of, mut known)? }
+        .And { of } => { let all: Vec<Calc> = []; for x in of { all.push(m.calc(x, mut known)?) }; .And { of: move all } }
+        .Or { of } => { let all: Vec<Calc> = []; for x in of { all.push(m.calc(x, mut known)?) }; .Or { of: move all } }
+        .Not { of } => .Not { of: m.calc(of, mut known)? }
+        .Some { set, name, so } => {
+            let s = m.set_of(set)?
+            known.push(Known { name: name.clone(), table: m.base(s) })
+            let slot = place(mut m.slots, name)
+            .Some { set: s, slot, so: m.calc(so, mut known)? }
+        }
+        .Count { set, name, so } => {
+            let s = m.set_of(set)?
+            known.push(Known { name: name.clone(), table: m.base(s) })
+            let slot = place(mut m.slots, name)
+            .Count { set: s, slot, so: m.calc(so, mut known)? }
+        }
+        .Else { a, b } => { let x = m.calc(a, mut known)?; .Else { a: move x, b: m.calc(b, mut known)? } }
+    }
+}
+priv fn Machine.about(mut m: Machine, w: Work, row: Option<u64>, it: Option<u64>) -> Calc fails { Odd } {
+    let known: Vec<Known> = []
+    if row is .Some(t) { known.push(Known { name: "row", table: t }) }
+    if it is .Some(t) { known.push(Known { name: "it", table: t }) }
+    m.calc(w, mut known)?
+}
+priv fn Machine.which(mut m: Machine, a: Among, it: Option<u64>) -> Which fails { Odd } {
+    let set = m.set_of(a.set)?
+    let base = m.base(set)
+    Which { set, so: m.about(a.so, .Some(base), it)? }
+}
+priv fn Machine.does(mut m: Machine, all: Vec<Deed>, it: Option<u64>) -> Vec<Does> fails { Odd } {
+    let out: Vec<Does> = []
+    for d in all {
+        match d {
+            .Remove { which } => out.push(.Remove { which: m.which(which, it)? })
+            .Set { which, field, value } => {
+                let w = m.which(which, it)?
+                let table = m.base(w.set)
+                let f = m.field_of(table, field)?
+                let v = m.about(value, .Some(table), it)?
+                out.push(.Set { which: move w, field: f, value: move v })
+            }
+            .Add { set, each, with } => {
+                let s = m.set_of(set)?
+                let e: Option<u64> = if each is .Some(x) { .Some(m.set_of(x)?) } else { .None }
+                let row: Option<u64> = if e is .Some(x) { .Some(m.base(x)) } else { .None }
+                let values: Vec<Option<Calc>> = []
+                for _f in m.things[s].fields { values.push(.None) }
+                for x in with { let f = m.field_of(s, x.field)?; values[f] = .Some(m.about(x.value, row, it)?) }
+                out.push(.Add { set: s, each: e, with: move values })
+            }
+        }
+    }
+    out
+}
+
+pub fn Machine.new(c: Core) -> Machine fails { Odd } {
+    let m = Machine { texts: [""], ns: [], slots: ["row", "it"], things: [], looked: [], used: [], named: [], numbers: [], guards: [], refuses: [], promises: [], rules: [], everys: [], buttons: [], me: .None }
+    for t in c.things {
+        let names: Vec<str> = []
+        let blanks: Vec<Lit> = []
+        let looked: Vec<bool> = []
+        for f in t.fields {
+            names.push(f.name.clone())
+            looked.push(true)
+            blanks.push(match f.kind {
+                .Flag => .Flag { value: false }
+                .Number | .Ref => .Number { value: 0 }
+                .Text | .Date => .Text { at: 0 }
+                .Choice => .Text { at: place(mut m.texts, f.options[0]) }
+            })
+        }
+        let start: Option<Vec<Lit>> = .None
+        if t.start is .Some(s) {
+            let row: Vec<Lit> = [.Number { value: 1 }]
+            for f in t.fields { row.push(m.lit(need(s, f.name)?)?) }
+            start = .Some(move row)
+        }
+        m.things.push(Table { name: t.name.clone(), set: t.set.clone(), fields: move names, blanks: move blanks, kept: t.kept, start: move start, ids: [] })
+        m.looked.push(move looked)
+        m.used.push(true)
+    }
+    if c.me is .Some(x) { m.me = .Some(m.set_of(x)?) }
+    for s in c.sets {
+        let of = m.set_of(s.of)?
+        let base = m.base(of)
+        let so = m.about(s.so, .Some(base), .None)?
+        m.named.push(Named { name: s.name.clone(), of, so: move so })
+    }
+    for x in c.numbers {
+        let set = m.set_of(x.set)?
+        let base = m.base(set)
+        let so = m.about(x.so, .Some(base), .None)?
+        let sum: Option<Calc> = if x.sum is .Some(s) { .Some(m.about(s, .Some(base), .None)?) } else { .None }
+        m.numbers.push(Total { name: x.name.clone(), set, so: move so, sum: move sum })
+    }
+    for g in c.guards {
+        let set = m.set_of(g.set)?
+        let when = m.about(g.when, .Some(set), .None)?
+        let field: Option<u64> = if g.field is .Some(f) { .Some(m.field_of(set, f)?) } else { .None }
+        m.guards.push(Guard { n: place(mut m.ns, g.n), act: g.act, set, field, when: move when, says: g.says.clone() })
+    }
+    for r in c.refuses { let which = m.which(r.wrong, .None)?; m.refuses.push(Wrong { n: place(mut m.ns, r.n), which: move which, says: r.says.clone() }) }
+    for r in c.promises { let which = m.which(r.wrong, .None)?; m.promises.push(Wrong { n: place(mut m.ns, r.n), which: move which, says: r.says.clone() }) }
+    for r in c.rules {
+        let which = m.which(r.which, .None)?
+        let base = m.base(which.set)
+        let so = m.about(r.so, .None, .Some(base))?
+        let does = m.does(r.does, .Some(base))?
+        m.rules.push(Rule { n: place(mut m.ns, r.n), added: r.added, which: move which, so: move so, does: move does })
+    }
+    for e in c.everys { let does = m.does(e.does, .None)?; m.everys.push(move does) }
+    for b in c.buttons {
+        let set: Option<u64> = if b.set is .Some(s) { .Some(m.set_of(s)?) } else { .None }
+        let it: Option<u64> = if set is .Some(s) { .Some(m.base(s)) } else { .None }
+        let does = m.does(b.does, it)?
+        m.buttons.push(Button { set, does: move does })
+    }
+    m
+}
+
+// ---- working things out
+
+pub fn World.size(w: World, m: Machine, t: u64) -> u64 { w.tables[t].len() / (m.things[t].fields.len() + 1) }
+pub fn World.cell(w: World, m: Machine, t: u64, at: u64, k: u64) -> Lit {
+    if at == FRESH { w.fresh[k] } else if at == ABOUT { w.about[k] } else { w.tables[t][at * (m.things[t].fields.len() + 1) + k] }
+}
+pub fn World.id(w: World, m: Machine, t: u64, at: u64) -> u64 { if w.cell(m, t, at, 0) is .Number(x) { x.to_u64() } else { 0 } }
+pub fn World.get(w: World, m: Machine, t: u64, at: u64, field: u64) -> Lit { w.cell(m, t, at, field + 1) }
+pub fn World.row(w: World, m: Machine, t: u64, at: u64) -> Vec<Lit> {
+    let row: Vec<Lit> = []
+    for k in 0..m.things[t].fields.len() + 1 { row.push(w.cell(m, t, at, k)) }
+    row
+}
+pub fn World.find(w: World, m: Machine, t: u64, id: u64) -> Option<u64> {
+    for at in 0..w.size(m, t) { if w.id(m, t, at) == id { return .Some(at) } }
+    .None
+}
+/// Whoever is asking. Someone who no longer exists is nobody.
+pub fn World.asker(w: World, m: Machine) -> Lit {
+    if w.me == 0 { return .Nothing }
+    let .Some(set) = m.me else { return .Nothing }
+    if w.find(m, set, w.me) is .Some(at) { .One { set, at } } else { .Nothing }
+}
+
+/// What row, it and the names in use stand for.
+pub fn Machine.env(m: Machine) -> Vec<Lit> { Vec.filled<Lit>(m.slots.len(), .Nothing) }
+
+priv fn Machine.compare(m: Machine, op: Op, a: Lit, b: Lit) -> bool {
+    if op == .Eq { return a == b }
+    if op == .Ne { return a != b }
+    let how: Ordering = match (a, b) {
+        (.Number(x), .Number(y)) => x.cmp(y)
+        (.Text(x), .Text(y)) => m.texts[x].cmp(m.texts[y])
+        (.Flag(x), .Flag(y)) => x.cmp(y)
+        _ => return false
+    }
+    match op {
+        .Gt => how == .Greater
+        .Lt => how == .Less
+        .Ge => how != .Less
+        _ => how != .Greater
+    }
+}
+
+pub fn Machine.work(m: Machine, w: World, c: Calc, mut env: Vec<Lit>) -> Lit {
+    match c {
+        .Lit { value } => value
+        .Var { slot } => env[slot]
+        .Me => w.asker(m)
+        .Id { of } => if m.work(w, of, mut env) is .One { set, at } { .Number { value: w.id(m, set, at).to_i64() } } else { .Nothing }
+        .Get { field, of } => if m.work(w, of, mut env) is .One { set, at } { w.get(m, set, at, field) } else { .Nothing }
+        .Find { set, id } => {
+            if m.work(w, id, mut env) is .Number(x) { if x > 0 { if w.find(m, set, x.to_u64()) is .Some(at) { return .One { set, at } } } }
+            .Nothing
+        }
+        .Two { op, a, b } => {
+            let x = m.work(w, a, mut env)
+            let y = m.work(w, b, mut env)
+            let sums = op == .Plus || op == .Minus || op == .Times
+            if x == .Nothing || y == .Nothing { return if sums { .Nothing } else { .Flag { value: false } } }
+            if !sums { return .Flag { value: m.compare(op, x, y) } }
+            match (x, y) {
+                (.Number(p), .Number(q)) => .Number { value: match op { .Plus => p + q, .Minus => p - q, _ => p * q } }
+                _ => .Nothing
+            }
+        }
+        .Divides { by, of } => .Flag { value: if m.work(w, of, mut env) is .Number(x) { by != 0 && x % by == 0 } else { false } }
+        .And { of } => { for x in of { if !m.so(w, x, mut env) { return .Flag { value: false } } }; .Flag { value: true } }
+        .Or { of } => { for x in of { if m.so(w, x, mut env) { return .Flag { value: true } } }; .Flag { value: false } }
+        .Not { of } => .Flag { value: !m.so(w, of, mut env) }
+        .Some { set, slot, so } => {
+            let table = m.base(set)
+            for at in 0..w.size(m, table) {
+                if !m.within(w, set, at, mut env) { continue }
+                env[slot] = .One { set: table, at }
+                if m.so(w, so, mut env) { return .Flag { value: true } }
+            }
+            .Flag { value: false }
+        }
+        .Count { set, slot, so } => {
+            let table = m.base(set)
+            let n: i64 = 0
+            for at in 0..w.size(m, table) {
+                if !m.within(w, set, at, mut env) { continue }
+                env[slot] = .One { set: table, at }
+                if m.so(w, so, mut env) { n += 1 }
+            }
+            .Number { value: n }
+        }
+        .Else { a, b } => { let x = m.work(w, a, mut env); if x == .Nothing { m.work(w, b, mut env) } else { x } }
+    }
+}
+pub fn Machine.so(m: Machine, w: World, c: Calc, mut env: Vec<Lit>) -> bool { m.work(w, c, mut env) == .Flag { value: true } }
+
+/// Is this row in the set? A named set knows nothing of who is asking for it.
+pub fn Machine.within(m: Machine, w: World, set: u64, at: u64, mut env: Vec<Lit>) -> bool {
+    if set < m.things.len() { return true }
+    let s: view Named = m.named[set - m.things.len()]
+    if !m.within(w, s.of, at, mut env) { return false }
+    let row = env[0]
+    env[0] = .One { set: m.base(set), at }
+    let yes = m.so(w, s.so, mut env)
+    env[0] = row
+    yes
+}
+
+/// The rows this is about, by where they are in their table.
+pub fn Machine.members(m: Machine, w: World, which: Which, it: Lit) -> Vec<u64> {
+    let table = m.base(which.set)
+    let env = m.env()
+    let out: Vec<u64> = []
+    for at in 0..w.size(m, table) {
+        if !m.within(w, which.set, at, mut env) { continue }
+        env[0] = .One { set: table, at }
+        env[1] = it
+        if m.so(w, which.so, mut env) { out.push(at) }
+    }
+    out
+}
+pub fn Machine.member_ids(m: Machine, w: World, which: Which, it: Lit) -> Vec<u64> {
+    let table = m.base(which.set)
+    m.members(w, which, it).map { at => w.id(m, table, at) }
+}
+
+/// What a named number comes to.
+pub fn Machine.total(m: Machine, w: World, t: Total) -> i64 {
+    let table = m.base(t.set)
+    let env = m.env()
+    let sum: i64 = 0
+    for at in 0..w.size(m, table) {
+        if !m.within(w, t.set, at, mut env) { continue }
+        env[0] = .One { set: table, at }
+        if !m.so(w, t.so, mut env) { continue }
+        if t.sum is .Some(s) { if m.work(w, s, mut env) is .Number(x) { sum += x } } else { sum += 1 }
+    }
+    sum
+}
+
+// ---- changing things
+
+/// A change is judged by how things are just before it.
+priv fn Machine.allow(m: Machine, w: World, act: Act, set: u64, row: Lit, field: Option<u64>) fails { Stop } {
+    for g in m.guards {
+        if g.act != act || g.set != set { continue }
+        if g.field is .Some(f) { if field != Option.Some(f) { continue } }
+        let env = m.env()
+        env[0] = row
+        if !m.so(w, g.when, mut env) { fail .Refused { n: g.n, says: g.says.clone() } }
+    }
+}
+priv fn far(m: Machine, x: Lit) -> bool { if x is .Number(n) { n > m.most || n < -m.most } else { false } }
+
+/// A row that is not in yet is judged from beside the table, because nothing that looks through it may find it.
+priv fn Machine.add(m: Machine, mut w: World, set: u64, move row: Vec<Lit>) fails { Stop } {
+    if (m.guards.any { g => g.act == .Add && g.set == set }) {
+        w.fresh = row.clone()
+        m.allow(w, .Add, set, .One { set, at: FRESH }, .None)?
+        w.fresh = []
+    }
+    let id = if row[0] is .Number(x) { x.to_u64() } else { 0 }
+    let to = w.size(m, set)
+    while to > 0 && w.id(m, set, to - 1) > id { to -= 1 }
+    let cut = to * row.len()
+    let table: Vec<Lit> = Vec.with_capacity<Lit>(w.tables[set].len() + row.len())
+    for i in 0..cut { table.push(w.tables[set][i]) }
+    for x in row { table.push(x) }
+    for i in cut..w.tables[set].len() { table.push(w.tables[set][i]) }
+    w.tables[set] = move table
+}
+/// Setting something to what it is already changes nothing.
+priv fn Machine.put(m: Machine, mut w: World, set: u64, at: u64, field: u64, value: Lit) fails { Stop } {
+    if w.get(m, set, at, field) == value { return }
+    m.allow(w, .Change, set, .One { set, at }, .Some(field))?
+    w.tables[set][at * (m.things[set].fields.len() + 1) + 1 + field] = value
+}
+priv fn Machine.remove(m: Machine, mut w: World, set: u64, id: u64) fails { Stop } {
+    let .Some(at) = w.find(m, set, id) else { return }
+    m.allow(w, .Remove, set, .One { set, at }, .None)?
+    let stride = m.things[set].fields.len() + 1
+    let table: Vec<Lit> = Vec.with_capacity<Lit>(w.tables[set].len())
+    for i in 0..w.tables[set].len() { if i < at * stride || i >= (at + 1) * stride { table.push(w.tables[set][i]) } }
+    w.tables[set] = move table
+}
+
+/// What the sentence is about is in `w.about`, as it was when it joined or left, whatever has happened to it since.
+priv fn Machine.effect(m: Machine, mut w: World, d: Does, it: Lit) fails { Stop } {
+    match d {
+        .Remove { which } => {
+            let set = m.base(which.set)
+            if !m.used[set] { return }
+            for id in m.member_ids(w, which, it) { m.remove(mut w, set, id)? }
+        }
+        .Set { which, field, value } => {
+            let set = m.base(which.set)
+            if !m.used[set] || !m.looked[set][field] { return }
+            // Every amount is worked out before anything changes, so the order they are changed in makes no difference.
+            let next: Vec<(u64, Lit)> = []
+            let env = m.env()
+            for at in m.members(w, which, it) {
+                env[0] = .One { set, at }
+                env[1] = it
+                next.push((at, m.work(w, value, mut env)))
+            }
+            for x in next {
+                if x.1 == .Nothing { continue } // it could not be worked out, so there is nothing to change it to
+                if far(m, x.1) { fail .Full }
+                m.put(mut w, set, x.0, field, x.1)?
+            }
+        }
+        .Add { set, each, with } => {
+            if !m.used[set] { return }
+            let rows: Vec<Lit> = [.Nothing]
+            if each is .Some(e) {
+                rows = []
+                let env = m.env()
+                for at in 0..w.size(m, m.base(e)) { if m.within(w, e, at, mut env) { rows.push(.One { set: m.base(e), at }) } }
+            }
+            let news: Vec<Vec<Lit>> = []
+            for row in rows {
+                let env = m.env()
+                env[0] = row
+                env[1] = it
+                let cells: Vec<Lit> = [.Nothing]
+                for f in 0..with.len() {
+                    if !m.looked[set][f] { cells.push(.Nothing); continue }
+                    let v: Lit = if with[f] is .Some(c) { m.work(w, c, mut env) } else { .Nothing }
+                    cells.push(if v == .Nothing { m.things[set].blanks[f] } else { v })
+                }
+                news.push(move cells)
+            }
+            for row in move news {
+                let .Some(id) = m.free(w, set) else { fail .Full }
+                for x in row { if far(m, x) { fail .Full } }
+                let cells = move row
+                cells[0] = .Number { value: id.to_i64() }
+                m.add(mut w, set, move cells)?
+            }
+        }
+    }
+}
+/// The first id nobody has. A check only has so many to give.
+priv fn Machine.free(m: Machine, w: World, set: u64) -> Option<u64> {
+    if m.things[set].ids.is_empty() {
+        let id: u64 = 1
+        while w.find(m, set, id).is_some() { id += 1 }
+        return .Some(id)
+    }
+    for id in m.things[set].ids { if w.find(m, set, id).is_none() { return .Some(id) } }
+    .None
+}
+
+priv fn Machine.first(m: Machine, set: u64) -> Vec<Lit> {
+    let row: Vec<Lit> = []
+    if m.used[set] { if m.things[set].start is .Some(s) { for i in 0..s.len() { row.push(if i == 0 || m.looked[set][i - 1] { s[i] } else { .Nothing }) } } }
+    row
+}
+pub fn Machine.empty(m: Machine) -> World {
+    let w = World { tables: [], me: 0 }
+    for t in 0..m.things.len() { w.tables.push(m.first(t)) }
+    w
+}
+
+/// One change from outside, then every "whenever" it sets off, until nothing more happens. `order` is which rules, first to last.
+pub fn Machine.step(m: Machine, before: World, a: Change, order: Vec<u64>, backwards: bool) -> Outcome {
+    match a {
+        .Sign { id } => { let w = before.clone(); w.me = id; return .Ok { world: move w, fired: [] } }
+        .Restart => { // nobody removed what a restart forgets, so nothing reacts to it
+            let w = before.clone()
+            w.me = 0
+            for t in 0..m.things.len() { if !m.things[t].kept { w.tables[t] = m.first(t) } }
+            return .Ok { world: move w, fired: [] }
+        }
+        _ => {}
+    }
+    let fired: Vec<u64> = []
+    try { m.run(before, a, order, backwards, mut fired)? } catch {
+        Stop.Refused { n, says } => .Refused { n, says }
+        Stop.Full => .Full
+    }
+}
+
+priv fn Machine.run(m: Machine, before: World, a: Change, order: Vec<u64>, backwards: bool, mut fired: Vec<u64>) -> Outcome fails { Stop } {
+    let now = before.clone()
+    match a {
+        .Add { set, row } => m.add(mut now, set, row.clone())?
+        .Remove { set, id } => m.remove(mut now, set, id)?
+        .Set { set, id, field, value } => if now.find(m, set, id) is .Some(at) { m.put(mut now, set, at, field, value)? }
+        .Answer { set, id, with } => if now.find(m, set, id) is .Some(at) { for x in with { m.put(mut now, set, at, x.0, x.1)? } }
+        .Press { button, id } => {
+            let b: view Button = m.buttons[button]
+            let it: Lit = .Nothing
+            if b.set is .Some(set) {
+                let table = m.base(set)
+                let .Some(at) = before.find(m, table, id) else { return .Ok { world: move now, fired: [] } }
+                let env = m.env()
+                if !m.within(before, set, at, mut env) { return .Ok { world: move now, fired: [] } }
+                now.about = before.row(m, table, at)
+                it = .One { set: table, at: ABOUT }
+            }
+            for d in b.does { m.effect(mut now, d, it)? }
+            now.about = []
+        }
+        .Tick { every } => for d in m.everys[every] { m.effect(mut now, d, .Nothing)? }
+        _ => {}
+    }
+    let prev = before.clone()
+    let seen: Vec<(World, World)> = []
+    loop {
+        if (seen.any { x => x.0 == prev && x.1 == now }) { return .Loop { fired: fired.clone() } }
+        seen.push((prev.clone(), now.clone()))
+        let due: Vec<(u64, u64, Vec<Lit>)> = [] // which rule, of which table, about what
+        for i in order {
+            let r: view Rule = m.rules[i]
+            let table = m.base(r.which.set)
+            let was = m.members(prev, r.which, .Nothing)
+            let is_ = m.members(now, r.which, .Nothing)
+            let rows: Vec<Vec<Lit>> = []
+            if r.added { for at in is_ { let id = now.id(m, table, at); if !(was.any { x => prev.id(m, table, x) == id }) { rows.push(now.row(m, table, at)) } } }
+            else { for at in was { let id = prev.id(m, table, at); if !(is_.any { x => now.id(m, table, x) == id }) { rows.push(prev.row(m, table, at)) } } }
+            if backwards { rows.reverse() }
+            for row in move rows { due.push((i, table, move row)) }
+        }
+        if due.is_empty() { break }
+        prev = now.clone()
+        for d in move due {
+            let r: view Rule = m.rules[d.0]
+            let it: Lit = .One { set: d.1, at: ABOUT }
+            now.about = d.2.clone()
+            let env = m.env()
+            env[1] = it
+            if m.so(now, r.so, mut env) {
+                if !fired.contains(r.n) { fired.push(r.n) }
+                for e in r.does { m.effect(mut now, e, it)? }
+            }
+        }
+        now.about = []
+    }
+    // Something already wrong does not block a change that leaves it no worse, or it could never be put right.
+    for r in m.refuses {
+        let old = m.member_ids(before, r.which, .Nothing)
+        if (m.member_ids(now, r.which, .Nothing).any { id => !old.contains(id) }) { fail .Refused { n: r.n, says: r.says.clone() } }
+    }
+    if now.me != 0 && now.asker(m) == .Nothing { now.me = 0 } // whoever it was is gone
+    .Ok { world: move now, fired: fired.clone() }
+}

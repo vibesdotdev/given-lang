@@ -1,0 +1,49 @@
+namespace given
+
+/// The published form, or a list of changes, was not what it should be.
+@derive(Show)
+pub struct Odd { what: str }
+
+/// Getting at JSON whose shape is known, without saying what to do about a mistake at every step.
+pub fn member(v: std.json.Value, key: str) -> Option<view std.json.Value> {
+    match v {
+        .Object { keys, values } => {
+            for i in 0..keys.len() { if keys[i] == key { return .Some(values[i]) } }
+            .None
+        }
+        _ => .None
+    }
+}
+pub fn has(v: std.json.Value, key: str) -> bool { member(v, key).is_some() }
+pub fn need(v: std.json.Value, key: str) -> view std.json.Value fails { Odd } {
+    let .Some(x) = member(v, key) else { fail Odd { what: "there is no \"$key\"" } }
+    x
+}
+pub fn items(v: std.json.Value) -> [std.json.Value] fails { Odd } {
+    match v {
+        .List { items } => std.buf.view_of(items)
+        _ => fail Odd { what: "a list was expected" }
+    }
+}
+pub fn text(v: std.json.Value) -> view str fails { Odd } {
+    match v {
+        .Str { value } => value
+        _ => fail Odd { what: "a text was expected" }
+    }
+}
+pub fn text_of(v: std.json.Value, key: str) -> str fails { Odd } { text(need(v, key)?)?.to_owned() }
+pub fn maybe_text(v: std.json.Value, key: str) -> Option<str> fails { Odd } {
+    if member(v, key) is .Some(x) { .Some(text(x)?.to_owned()) } else { .None }
+}
+pub fn number(v: std.json.Value) -> i64 fails { Odd } {
+    match v {
+        .Number { .. } => std.num.parse_i64(std.json.encode<std.json.Value>(v)) ?? { fail Odd { what: "a whole number was expected" } }
+        _ => fail Odd { what: "a number was expected" }
+    }
+}
+pub fn truth(v: std.json.Value) -> bool fails { Odd } {
+    match v {
+        .Bool { value } => value
+        _ => fail Odd { what: "true or false was expected" }
+    }
+}

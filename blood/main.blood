@@ -1,0 +1,143 @@
+namespace given
+
+// Answers the messages a target is sent (see src/targets/external.ts), by working the program out as it goes.
+
+priv fn Machine.show(m: Machine, x: Lit, mut out: std.bytes.Bytes) {
+    match x {
+        .Flag { value } => out.push_str(if value { "true" } else { "false" })
+        .Number { value } => out.push_i64(value)
+        .Text { at } => std.json.push_str(mut out, m.texts[at])
+        _ => out.push_str("null")
+    }
+}
+priv fn ids(xs: Vec<u64>, mut out: std.bytes.Bytes) {
+    out.push_byte('[')
+    for i in 0..xs.len() { if i > 0 { out.push_byte(',') }; out.push_u64(xs[i]) }
+    out.push_byte(']')
+}
+priv fn key(name: str, mut first: bool, mut out: std.bytes.Bytes) {
+    if !first { out.push_byte(',') }
+    first = false
+    std.json.push_str(mut out, name)
+    out.push_byte(':')
+}
+
+priv fn Machine.show_world(m: Machine, w: World, mut out: std.bytes.Bytes) {
+    out.push_byte('{')
+    let first = true
+    for t in 0..m.things.len() {
+        key(m.things[t].set, mut first, mut out)
+        out.push_byte('[')
+        for at in 0..w.size(m, t) {
+            out.push_str(if at > 0 { ",{\"id\":" } else { "{\"id\":" })
+            out.push_u64(w.id(m, t, at))
+            let more = false
+            for f in 0..m.things[t].fields.len() { key(m.things[t].fields[f], mut more, mut out); m.show(w.get(m, t, at, f), mut out) }
+            out.push_byte('}')
+        }
+        out.push_byte(']')
+    }
+    out.push_byte('}')
+}
+
+pub fn Machine.world_of(mut m: Machine, v: std.json.Value, me: u64) -> World fails { Odd } {
+    let w = World { tables: [], me }
+    for t in 0..m.things.len() {
+        let table: Vec<Lit> = []
+        for r in items(need(v, m.things[t].set)?)? { for x in m.row_of(t, r)? { table.push(x) } }
+        w.tables.push(move table)
+    }
+    w
+}
+priv fn Machine.row_of(mut m: Machine, t: u64, r: std.json.Value) -> Vec<Lit> fails { Odd } {
+    let row: Vec<Lit> = [m.lit(need(r, "id")?)?]
+    let names = m.things[t].fields.clone()
+    for f in names { row.push(m.lit(need(r, f)?)?) }
+    row
+}
+pub fn Machine.change_of(mut m: Machine, v: std.json.Value) -> Change fails { Odd } {
+    let does = text_of(v, "do")?
+    let id: u64 = if member(v, "id") is .Some(x) { number(x)?.to_u64() } else { 0 }
+    if does == "press" { return .Press { button: number(need(v, "button")?)?.to_u64(), id } }
+    if does == "tick" { return .Tick { every: number(need(v, "every")?)?.to_u64() } }
+    let set = m.set_of(text_of(v, "set")?)?
+    if does == "add" { return .Add { set, row: m.row_of(set, need(v, "row")?)? } }
+    if does == "remove" { return .Remove { set, id } }
+    if does == "set" { let field = m.field_of(set, text_of(v, "field")?)?; return .Set { set, id, field, value: m.lit(need(v, "value")?)? } }
+    if does != "answer" { fail Odd { what: "nothing is changed with \"$does\"" } }
+    let with: Vec<(u64, Lit)> = []
+    let last: Vec<(u64, Lit)> = [] // the answer itself, because nothing can change after it
+    let given = need(v, "with")?
+    for f in 0..m.things[set].fields.len() {
+        let name = m.things[set].fields[f].clone()
+        if member(given, name) is .Some(x) { let y = m.lit(x)?; if name == "answer" { last.push((f, y)) } else { with.push((f, y)) } }
+    }
+    with.append_move(move last)
+    .Answer { set, id, with: move with }
+}
+
+priv fn attempt(program: std.json.Value, cases: std.json.Value, mut out: std.bytes.Bytes) fails { Odd } {
+    let core = Core.read(program)?
+    let m = Machine.new(core)?
+    let order: Vec<u64> = []
+    for i in 0..m.rules.len() { order.push(i) }
+    out.push_str("{\"results\":[")
+    let some = false
+    for c in items(cases)? {
+        let before = m.world_of(need(c, "world")?, number(need(c, "me")?)?.to_u64())?
+        let change = m.change_of(need(c, "change")?)?
+        if some { out.push_byte(',') }
+        some = true
+        out.push_byte('{')
+        let now: World = match m.step(before, change, order, false) {
+            .Ok { world, .. } => move world
+            .Refused { says, .. } => {
+                out.push_str("\"refused\":")
+                std.json.push_str(mut out, says)
+                out.push_byte(',')
+                before.clone()
+            }
+            .Loop { .. } => fail Odd { what: "this never finishes" }
+            .Full => fail Odd { what: "a number is too big" }
+        }
+        out.push_str("\"world\":")
+        m.show_world(now, mut out)
+        out.push_str(",\"sets\":{")
+        let first = true
+        for s in 0..m.named.len() {
+            key(m.named[s].name, mut first, mut out)
+            ids(m.member_ids(now, Which { set: s + m.things.len(), so: .And { of: [] } }, .Nothing), mut out)
+        }
+        out.push_str("},\"numbers\":{")
+        first = true
+        for t in m.numbers { key(t.name, mut first, mut out); out.push_i64(m.total(now, t)) }
+        out.push_str("}}")
+    }
+    out.push_str("]}")
+}
+
+priv fn reply(said: [u8]) -> std.bytes.Bytes fails { Odd, std.json.Bad } {
+    let v = std.json.decode_value_bytes(said, 256)?
+    let program = need(v, "program")?
+    let out = std.bytes.Bytes.new()
+    if text_of(v, "ask")? == "generate" {
+        let c = Core.read(program)?
+        Machine.new(c)?
+        out.push_str("{\"files\":[{\"path\":\"program.json\",\"text\":")
+        std.json.push_str(mut out, std.json.encode<std.json.Value>(program))
+        out.push_str("}]}")
+    } else { attempt(program, need(v, "cases")?, mut out)? }
+    out
+}
+
+pub fn main() -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let said = std.bytes.Bytes.new()
+    while std.sys.Stdio.read_in(mut said)? > 0 {}
+    let why = try { std.sys.Stdio.write_out(reply(said)?)?; return 0 } catch {
+        Odd { what } => what
+        std.json.Bad { .. } => "that is not JSON"
+        _ => ?
+    }
+    std.sys.Stdio.eprintln(why)
+    1
+}

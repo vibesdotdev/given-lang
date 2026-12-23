@@ -1,0 +1,138 @@
+namespace given
+
+// The published form of a program. src/core.ts says what is in it, and DESIGN.md what it means.
+
+@derive(Copy, Eq)
+pub enum Op { Eq, Ne, Gt, Lt, Ge, Le, Plus, Minus, Times }
+
+/// Anything that is worked out.
+@derive(Eq)
+pub enum Work {
+    Flag { value: bool },
+    Number { value: i64 },
+    Text { value: str },
+    Var { name: str },
+    Get { field: str, of: Work },
+    Find { set: str, id: Work },
+    Two { op: Op, a: Work, b: Work },
+    Divides { by: i64, of: Work },
+    And { of: Vec<Work> },
+    Or { of: Vec<Work> },
+    Not { of: Work },
+    Some { set: str, name: str, so: Work },
+    Count { set: str, name: str, so: Work },
+    Else { a: Work, b: Work },
+}
+
+pub struct Among { set: str, so: Work }
+pub struct With { field: str, value: Work }
+pub enum Deed {
+    Add { set: str, each: Option<str>, with: Vec<With> },
+    Remove { which: Among },
+    Set { which: Among, field: str, value: Work },
+}
+
+@derive(Copy, Eq)
+pub enum Type { Flag, Text, Number, Date, Choice, Ref }
+@derive(Copy, Eq)
+pub enum Act { Add, Remove, Change }
+
+pub struct CoreField { name: str, kind: Type, options: Vec<str>, to: str }
+pub struct CoreThing { name: str, set: str, fields: Vec<CoreField>, kept: bool, start: Option<std.json.Value> }
+pub struct CoreSet { name: str, of: str, so: Work }
+pub struct CoreNumber { name: str, set: str, so: Work, sum: Option<Work> }
+pub struct CoreGuard { n: str, says: str, act: Act, set: str, field: Option<str>, when: Work }
+pub struct CoreLimit { n: str, says: str, wrong: Among }
+pub struct CoreRule { n: str, says: str, added: bool, which: Among, so: Work, does: Vec<Deed> }
+pub struct CoreEvery { n: str, says: str, seconds: i64, does: Vec<Deed> }
+pub struct CoreButton { n: str, label: str, set: Option<str>, does: Vec<Deed> }
+pub struct CoreOutside { n: str, set: str, by: str, answers: Vec<str>, gives: Vec<str> }
+pub struct Core {
+    things: Vec<CoreThing>,
+    me: Option<str>,
+    sets: Vec<CoreSet>,
+    numbers: Vec<CoreNumber>,
+    guards: Vec<CoreGuard>,
+    refuses: Vec<CoreLimit>,
+    rules: Vec<CoreRule>,
+    everys: Vec<CoreEvery>,
+    buttons: Vec<CoreButton>,
+    outsides: Vec<CoreOutside>,
+    promises: Vec<CoreLimit>,
+}
+
+pub fn Work.read(v: std.json.Value) -> Work fails { Odd } {
+    let op = text_of(v, "op")?
+    let two: Option<Op> = if op == "eq" { .Some(.Eq) } else if op == "ne" { .Some(.Ne) } else if op == "gt" { .Some(.Gt) } else if op == "lt" { .Some(.Lt) }
+        else if op == "ge" { .Some(.Ge) } else if op == "le" { .Some(.Le) } else if op == "plus" { .Some(.Plus) } else if op == "minus" { .Some(.Minus) }
+        else if op == "times" { .Some(.Times) } else { .None }
+    if two is .Some(o) { return .Two { op: o, a: Work.read(need(v, "a")?)?, b: Work.read(need(v, "b")?)? } }
+    if op == "flag" { return .Flag { value: truth(need(v, "value")?)? } }
+    if op == "number" { return .Number { value: number(need(v, "value")?)? } }
+    if op == "text" { return .Text { value: text_of(v, "value")? } }
+    if op == "var" { return .Var { name: text_of(v, "name")? } }
+    if op == "get" { return .Get { field: text_of(v, "field")?, of: Work.read(need(v, "of")?)? } }
+    if op == "find" { return .Find { set: text_of(v, "set")?, id: Work.read(need(v, "id")?)? } }
+    if op == "divides" { return .Divides { by: number(need(v, "by")?)?, of: Work.read(need(v, "of")?)? } }
+    if op == "not" { return .Not { of: Work.read(need(v, "of")?)? } }
+    if op == "some" { return .Some { set: text_of(v, "set")?, name: text_of(v, "as")?, so: Work.read(need(v, "where")?)? } }
+    if op == "count" { return .Count { set: text_of(v, "set")?, name: text_of(v, "as")?, so: Work.read(need(v, "where")?)? } }
+    if op == "else" { return .Else { a: Work.read(need(v, "a")?)?, b: Work.read(need(v, "b")?)? } }
+    if op == "and" || op == "or" {
+        let of: Vec<Work> = []
+        for x in items(need(v, "of")?)? { of.push(Work.read(x)?) }
+        return if op == "and" { .And { of } } else { .Or { of } }
+    }
+    fail Odd { what: "nothing is worked out with \"$op\"" }
+}
+
+pub fn Among.read(v: std.json.Value) -> Among fails { Odd } { Among { set: text_of(v, "set")?, so: Work.read(need(v, "where")?)? } }
+
+pub fn Deed.read(v: std.json.Value) -> Deed fails { Odd } {
+    let does = text_of(v, "do")?
+    if does == "remove" { return .Remove { which: Among.read(need(v, "which")?)? } }
+    if does == "set" { return .Set { which: Among.read(need(v, "which")?)?, field: text_of(v, "field")?, value: Work.read(need(v, "value")?)? } }
+    let with: Vec<With> = []
+    for w in items(need(v, "with")?)? { with.push(With { field: text_of(w, "field")?, value: Work.read(need(w, "value")?)? }) }
+    .Add { set: text_of(v, "set")?, each: maybe_text(v, "each")?, with }
+}
+priv fn deeds(v: std.json.Value) -> Vec<Deed> fails { Odd } {
+    let out: Vec<Deed> = []
+    for d in items(need(v, "do")?)? { out.push(Deed.read(d)?) }
+    out
+}
+priv fn texts(v: std.json.Value, key: str) -> Vec<str> fails { Odd } {
+    let out: Vec<str> = []
+    if member(v, key) is .Some(xs) { for x in items(xs)? { out.push(text(x)?.to_owned()) } }
+    out
+}
+priv fn limits(v: std.json.Value) -> Vec<CoreLimit> fails { Odd } {
+    let out: Vec<CoreLimit> = []
+    for p in items(v)? { out.push(CoreLimit { n: text_of(p, "n")?, says: text_of(p, "says")?, wrong: Among.read(need(p, "wrong")?)? }) }
+    out
+}
+
+pub fn Core.read(v: std.json.Value) -> Core fails { Odd } {
+    if number(need(v, "given")?)? != 1 { fail Odd { what: "this knows version 1 of the published form" } }
+    let c = Core { things: [], me: maybe_text(v, "me")?, sets: [], numbers: [], guards: [], refuses: limits(need(v, "refuses")?)?, rules: [], everys: [], buttons: [], outsides: [], promises: limits(need(v, "promises")?)? }
+    for t in items(need(v, "things")?)? {
+        let fields: Vec<CoreField> = []
+        for f in items(need(t, "fields")?)? {
+            let kind = text_of(f, "type")?
+            let k: Type = if kind == "flag" { .Flag } else if kind == "text" { .Text } else if kind == "number" { .Number } else if kind == "date" { .Date } else if kind == "choice" { .Choice } else if kind == "ref" { .Ref } else { fail Odd { what: "there is no kind of field called \"$kind\"" } }
+            fields.push(CoreField { name: text_of(f, "name")?, kind: k, options: texts(f, "options")?, to: maybe_text(f, "to")? ?? "" })
+        }
+        c.things.push(CoreThing { name: text_of(t, "name")?, set: text_of(t, "set")?, fields, kept: truth(need(t, "kept")?)?, start: if member(t, "start") is .Some(s) { .Some(s.to_owned()) } else { .None } })
+    }
+    for s in items(need(v, "sets")?)? { c.sets.push(CoreSet { name: text_of(s, "name")?, of: text_of(s, "of")?, so: Work.read(need(s, "where")?)? }) }
+    for n in items(need(v, "numbers")?)? { c.numbers.push(CoreNumber { name: text_of(n, "name")?, set: text_of(n, "set")?, so: Work.read(need(n, "where")?)?, sum: if member(n, "sum") is .Some(s) { .Some(Work.read(s)?) } else { .None } }) }
+    for g in items(need(v, "guards")?)? {
+        let act = text_of(g, "act")?
+        c.guards.push(CoreGuard { n: text_of(g, "n")?, says: text_of(g, "says")?, act: if act == "add" { .Add } else if act == "remove" { .Remove } else { .Change }, set: text_of(g, "set")?, field: maybe_text(g, "field")?, when: Work.read(need(g, "when")?)? })
+    }
+    for r in items(need(v, "rules")?)? { c.rules.push(CoreRule { n: text_of(r, "n")?, says: text_of(r, "says")?, added: text_of(r, "on")? == "added", which: Among.read(need(r, "which")?)?, so: Work.read(need(r, "if")?)?, does: deeds(r)? }) }
+    for e in items(need(v, "everys")?)? { c.everys.push(CoreEvery { n: text_of(e, "n")?, says: text_of(e, "says")?, seconds: number(need(e, "seconds")?)?, does: deeds(e)? }) }
+    for b in items(need(v, "buttons")?)? { c.buttons.push(CoreButton { n: text_of(b, "n")?, label: text_of(b, "label")?, set: maybe_text(b, "set")?, does: deeds(b)? }) }
+    for o in items(need(v, "outsides")?)? { c.outsides.push(CoreOutside { n: text_of(o, "n")?, set: text_of(o, "set")?, by: text_of(o, "by")?, answers: texts(o, "answers")?, gives: texts(o, "gives")? }) }
+    c
+}
