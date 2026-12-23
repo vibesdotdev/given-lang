@@ -1,0 +1,263 @@
+namespace given.english
+
+// Sentences as SQL, for every database: src/targets/sql.ts writes the same. What each one says its own way is
+// asked of `db`.
+
+@derive(Copy, Eq)
+pub enum Db { Sqlite, Postgres, Mysql }
+
+struct Sql { spec: Spec, db: Db = .Sqlite, deep: u64 = 1 }
+
+/// How to write a field of something: NEW."name", :name to be filled in later, or a variable of MySQL's.
+enum At { Of { before: str }, Asked, Variable }
+struct Named { name: str, at: At }
+fn as_both(it: At, row: At) -> Vec<Named> { [Named { name: "it", at: it.clone() }, Named { name: "row", at: row.clone() }] }
+
+fn Sql.q(w: Sql, name: str) -> str { if w.db == .Mysql { "`${name.replace("`", "``")}`" } else { "\"${name.replace("\"", "\"\"")}\"" } }
+fn Sql.lit(w: Sql, v: Lit) -> str {
+    match v {
+        .Flag { value } => if w.db == .Sqlite { if value { "1" } else { "0" } } else if value { "TRUE" } else { "FALSE" }
+        .Number { value } => "$value"
+        .Text { value } => w.text(value)
+    }
+}
+fn Sql.text(w: Sql, s: str) -> str { "'${(if w.db == .Mysql { s.replace("\\", "\\\\") } else { s.clone() }).replace("'", "''")}'" }
+fn Sql.no(w: Sql) -> str { if w.db == .Sqlite { "0" } else { "FALSE" } }
+fn Sql.who(w: Sql) -> str { if w.db == .Sqlite { "(SELECT who FROM given_me)" } else { "given_me()" } }
+/// Without a remainder. SQLite's % would first drop the part after the point.
+fn Sql.divides(w: Sql, a: str, by: i64) -> str { if w.db == .Sqlite { "($a) = $by * CAST(($a) / $by AS INTEGER)" } else { "mod($a, $by) = 0" } }
+fn Sql.field(w: Sql, at: At, f: str) -> str {
+    match at {
+        .Of { before } => "$before${w.q(f)}"
+        .Asked => ":${snake_as_is(f)}"
+        .Variable => if f == "id" { "it_id" } else { w.q("it_$f") }
+    }
+}
+
+/// The table a thing is in: the one it is said to come from, or one named after it.
+fn Sql.table(w: Sql, t: Thing) -> str {
+    for x in w.spec.sources { if x.m.thing == t.name { return place_of(x.m.from, t).1.clone() } }
+    snake_as_is(t.plural)
+}
+/// With the capitals it has.
+fn snake_as_is(name: str) -> str { std.text.join(words_of(name), "_") }
+fn Sql.set(w: Sql, name: str) -> str { w.q(if w.spec.view_at(name).is_some() || w.spec.number_at(name).is_some() { snake_as_is(name) } else { w.table(w.spec.table(name)) }) }
+
+fn Sql.column(w: Sql, f: Field) -> str {
+    let name = w.q(f.name)
+    let start = " DEFAULT ${w.lit(f.blank())}"
+    match f.kind {
+        .Flag => "$name BOOLEAN NOT NULL$start CHECK ($name IN (0, 1))"
+        .Choice => "$name TEXT NOT NULL$start CHECK ($name IN (${w.options(f)}))"
+        .Ref => "$name INTEGER NOT NULL DEFAULT 0 REFERENCES ${w.q(w.table(w.spec.named(f.to)))} (id) DEFERRABLE INITIALLY DEFERRED"
+        .Number => "$name NUMERIC NOT NULL$start"
+        _ => "$name TEXT NOT NULL$start"
+    }
+}
+fn Sql.options(w: Sql, f: Field) -> str { std.text.join(f.options.map { o => w.text(o) }, ", ") }
+fn Sql.create(w: Sql, t: Thing) -> str {
+    let all: Vec<str> = ["id INTEGER PRIMARY KEY AUTOINCREMENT"]
+    for f in t.fields { all.push(w.column(f)) }
+    "CREATE TABLE ${w.q(w.table(t))} (\n  ${std.text.join(all, ",\n  ")}\n);\n"
+}
+/// The one there always is of something, as it starts out.
+fn Sql.first(w: Sql, t: Thing) -> str {
+    let .Some(with) = t.single else { return "" }
+    let names: Vec<str> = ["id"]
+    let values: Vec<str> = ["1"]
+    for x in with { names.push(x.0.clone()); values.push(w.lit(x.1)) }
+    "INSERT INTO ${w.q(w.table(t))} (${w.names(names)}) VALUES (${std.text.join(values, ", ")});\n"
+}
+fn Sql.names(w: Sql, names: Vec<str>) -> str { std.text.join(names.map { n => w.q(n) }, ", ") }
+
+/// `it` is the one the sentence is about.
+fn Sql.value(mut w: Sql, v: Value, it: At) -> str {
+    match v {
+        .Lit { value } => w.lit(value)
+        .Its { field } => w.field(it, field)
+        .Calc { of } => w.expr(of, as_both(it, it))
+        .Named { name } => if name == "me" { "coalesce((SELECT id FROM ${w.users()} WHERE id = ${w.who()}), 0)" } else { "${w.spec.ones[w.spec.one(name) ?? 0].m.id}" }
+    }
+}
+fn Sql.users(w: Sql) -> str { w.q(w.table(w.spec.users())) }
+/// NULL is nothing, but comparing with it gives NULL again, so a comparison that could says no instead.
+fn Sql.expr(mut w: Sql, e: Expr, names: Vec<Named>) -> str {
+    match e {
+        .Lit { value } => w.lit(value)
+        .Get { field, of } => match of {
+            .Var { name } => {
+                if name == "me" { return "(SELECT given_my.${w.q(field)} FROM ${w.users()} AS given_my WHERE given_my.id = ${w.who()})" }
+                for i in 0..names.len() { let n: Named = names[names.len() - 1 - i].clone(); if n.name == name { return w.field(n.at, field) } }
+                ""
+            }
+            .Find { set, id } => {
+                let one = "given_of_${w.deep}"
+                w.deep += 1
+                let which = w.expr(id, names)
+                w.deep -= 1
+                "(SELECT $one.${w.q(field)} FROM ${w.set(set)} AS $one WHERE $one.id = $which)"
+            }
+            _ => ""
+        }
+        .Some { set, name, so } => "EXISTS (SELECT 1 ${w.those(set, name, so, names)})"
+        .Count { set, name, so } => "(SELECT count(*) ${w.those(set, name, so, names)})"
+        .And { of } => { let all: Vec<str> = []; for x in of { all.push(w.expr(x, names)) }; std.text.join(all, " AND ") }
+        .Not { of } => "NOT ${w.expr(of, names)}"
+        .Divides { by, of } => { let a = w.expr(of, names); w.surely(w.divides(a, by), may_be_nothing(of)) }
+        .Two { op, a, b } => {
+            let x = w.expr(a, names)
+            let y = w.expr(b, names)
+            if is_sum(op) { return "($x ${sign_of(op)} $y)" }
+            w.surely("$x ${sql_op(op)} $y", may_be_nothing(a) || may_be_nothing(b))
+        }
+        .Var { .. } | .Find { .. } => "" // a whole thing has no value of its own
+    }
+}
+fn Sql.surely(w: Sql, so: str, maybe: bool) -> str { if maybe { "coalesce($so, ${w.no()})" } else { so.clone() } }
+fn Sql.those(mut w: Sql, set: str, name: str, so: Expr, names: Vec<Named>) -> str {
+    let one = "given_$name"
+    let from = "FROM ${w.set(set)} AS $one"
+    if so is .And { of } { if of.is_empty() { return from } }
+    let more = names.clone()
+    more.push(Named { name: name.clone(), at: .Of { before: "$one." } })
+    "$from WHERE ${w.expr(so, more)}"
+}
+fn sql_op(op: given.Op) -> str { match op { .Eq => "=", .Ne => "<>", _ => sign_of(op) } }
+fn Sql.pred(mut w: Sql, p: Pred, row: At, it: At) -> str {
+    match p {
+        .Me { is_so } => "EXISTS (SELECT 1 FROM ${w.users()} AS given_my WHERE given_my.id = ${w.who()}${if is_so is .Some(x) { " AND ${w.pred(x, .Of { before: "given_my." }, it)}" } else { "" }})"
+        .Test { of } => w.expr(of, as_both(it, row))
+        .Any { of } => { let all: Vec<str> = []; for x in of { all.push(w.pred(x, row, it)) }; "(${std.text.join(all, " OR ")})" }
+        .None { set } => "NOT EXISTS (SELECT 1 FROM ${w.set(set)})"
+        .In { field, not, set, by } => "${w.field(row, field)} ${if not { "NOT IN" } else { "IN" }} (SELECT ${w.q(by ?? "id")} FROM ${w.set(set)})"
+        .Two { field, op, value } => {
+            let start = "${w.field(row, field)} ${sql_op(op)}"
+            if value is .Calc { of } { return "coalesce($start ${w.expr(of, as_both(it, row))}, ${w.no()})" }
+            let v = w.value(value, it)
+            if is_me(value) { "($start $v AND $v <> 0)" } else { "$start $v" }
+        }
+    }
+}
+/// Does this look through other sets? Then each field has to say whose it is.
+fn worked_out(p: Pred) -> bool {
+    match p {
+        .Test { .. } => true
+        .Any { of } => of.any { x => worked_out(x) }
+        .Me { is_so } => if is_so is .Some(x) { worked_out(x) } else { false }
+        .Two { value, .. } => value is .Calc { .. }
+        _ => false
+    }
+}
+/// " WHERE …", or nothing. Without anything for "it" to be, it is the row itself.
+fn Sql.filter(mut w: Sql, s: Some, it: Option<At>) -> str {
+    if s.so.is_empty() { return "" }
+    let row = At.Of { before: if s.so.any({ p => worked_out(p) }) { "${w.set(s.from)}." } else { "" } }
+    let all: Vec<str> = []
+    for p in s.so { all.push(w.pred(p, row, it ?? row)) }
+    " WHERE ${std.text.join(all, " AND ")}"
+}
+fn Sql.some(mut w: Sql, s: Some, columns: str, it: Option<At>) -> str { "SELECT $columns FROM ${w.set(s.from)}${w.filter(s, it)}" }
+
+fn Sql.effect(mut w: Sql, e: Effect, it: At) -> str {
+    match e {
+        .Add { thing, with, each } => {
+            let t = w.spec.named(thing)
+            let names: Vec<str> = []
+            for x in with { names.push(x.0.clone()) }
+            if each is .Some(set) { // every row is worked out first, and then put in one at a time, so that each gets its own id
+                let from = w.set(set)
+                let row = At.Of { before: "$from." }
+                let values: Vec<str> = []
+                for x in with { values.push(if x.1 is .Calc { of } { w.expr(of, as_both(it, row)) } else { w.value(x.1, it) }) }
+                return "INSERT INTO ${w.q("given_add_${w.table(t)}")} (${if names.is_empty() { "id" } else { w.names(names) }}) SELECT ${if values.is_empty() { "NULL" } else { std.text.join(values, ", ") }} FROM $from ORDER BY $from.${w.q("id")};"
+            }
+            let values: Vec<str> = ["(SELECT id FROM ${w.q("given_next_${w.table(t)}")})"]
+            let all: Vec<str> = ["id"]
+            for x in with {
+                all.push(x.0.clone())
+                let v = w.value(x.1, it)
+                values.push(if x.1 is .Calc { .. } { "coalesce($v, ${w.lit(field_in(t, x.0).blank())})" } else { v })
+            }
+            "INSERT INTO ${w.q(w.table(t))} (${w.names(all)}) VALUES (${std.text.join(values, ", ")});"
+        }
+        .Remove { which } => "DELETE FROM ${w.q(w.table(w.spec.table(which.from)))}${w.only(which, it)};"
+        .Set { which, field, value, how } => {
+            let t = w.q(w.table(w.spec.table(which.from)))
+            let f = w.q(field)
+            let sign = if how == .Up { "+" } else { "-" }
+            if value is .Calc { of } { // worked out for every row before any of them changes
+                let from = w.set(which.from)
+                let v = w.expr(of, as_both(it, .Of { before: "$from." }))
+                return "UPDATE $t SET $f = ${if how == .To { "" } else { "$t.$f $sign " }}given_new.value FROM (${w.some(which, "$from.id, $v AS value", .Some(it.clone()))}) AS given_new WHERE given_new.id = $t.id AND given_new.value IS NOT NULL;"
+            }
+            let v = w.value(value, it)
+            "UPDATE $t SET $f = ${if how == .To { v } else { "$f $sign $v" }}${w.only(which, it)};"
+        }
+    }
+}
+/// Which rows of a table these are, whether or not they are said to be in a named set.
+fn Sql.only(mut w: Sql, which: Some, it: At) -> str {
+    if w.spec.view_at(which.from).is_some() { " WHERE id IN (${w.some(which, "id", .Some(it.clone()))})" } else { w.filter(which, .Some(it.clone())) }
+}
+
+fn Sql.offenders(mut w: Sql, l: Limit) -> str {
+    match l {
+        .Never { which } => w.some(which, "id", .None)
+        .AtMost { max, of, per } => {
+            let all = w.some(of, "*", .None)
+            if per is .Some(p) { "SELECT id FROM ($all) AS x WHERE (SELECT count(*) FROM ($all) AS y WHERE y.${w.q(p)} = x.${w.q(p)}) > $max" }
+            else { "SELECT id FROM ($all) WHERE (SELECT count(*) FROM ($all)) > $max" }
+        }
+    }
+}
+
+/// Does this look at any other row? Then a change to that one can move this one.
+fn looks_away(e: Expr) -> bool {
+    match e {
+        .Some { .. } | .Count { .. } | .Find { .. } => true
+        .Get { of, .. } | .Divides { of, .. } | .Not { of } => looks_away(of)
+        .Two { a, b, .. } => looks_away(a) || looks_away(b)
+        .And { of } => of.any { x => looks_away(x) }
+        _ => false
+    }
+}
+fn pred_looks_away(p: Pred) -> bool {
+    match p {
+        .In { .. } | .None { .. } => true
+        .Test { of } => looks_away(of)
+        .Any { of } => of.any { x => pred_looks_away(x) }
+        .Me { is_so } => if is_so is .Some(x) { pred_looks_away(x) } else { false }
+        .Two { value, .. } => if value is .Calc { of } { looks_away(of) } else { false }
+    }
+}
+/// Can a change to one row only ever move that row in or out of this set?
+fn Sql.alone(w: Sql, s: Some) -> bool {
+    if w.spec.view_at(s.from) is .Some(v) { if !w.alone(w.spec.views[v].m.of) { return false } }
+    !(s.so.any { p => pred_looks_away(p) })
+}
+/// Every table that decides who is in this set, as places in `things`.
+fn Sql.tables(w: Sql, s: Some, mut out: Vec<u64>) {
+    if w.spec.view_at(s.from) is .Some(v) { w.tables(w.spec.views[v].m.of, mut out) } else { let t = w.spec.of(s.from) ?? 0; if !out.contains(t) { out.push(t) } }
+    for p in s.so { w.pred_tables(p, mut out) }
+}
+fn Sql.pred_tables(w: Sql, p: Pred, mut out: Vec<u64>) {
+    match p {
+        .In { set, .. } | .None { set } => w.tables(Some { from: set.clone(), so: [] }, mut out)
+        .Any { of } => for x in of { w.pred_tables(x, mut out) }
+        .Test { of } => w.expr_tables(of, mut out)
+        .Two { value, .. } => { if value is .Calc { of } { w.expr_tables(of, mut out) } }
+        .Me { .. } => {}
+    }
+}
+/// In the order they are looked at, which is the order they are written in.
+fn Sql.expr_tables(w: Sql, e: Expr, mut out: Vec<u64>) {
+    match e {
+        .Var { name } => { if name == "me" { w.tables(Some { from: w.spec.users().plural, so: [] }, mut out) } }
+        .Get { of, .. } | .Divides { of, .. } | .Not { of } => w.expr_tables(of, mut out)
+        .Find { set, id } => { w.expr_tables(id, mut out); w.tables(Some { from: set.clone(), so: [] }, mut out) }
+        .Some { set, so, .. } | .Count { set, so, .. } => { w.tables(Some { from: set.clone(), so: [] }, mut out); w.expr_tables(so, mut out) }
+        .Two { a, b, .. } => { w.expr_tables(a, mut out); w.expr_tables(b, mut out) }
+        .And { of } => for x in of { w.expr_tables(x, mut out) }
+        .Lit { .. } => {}
+    }
+}

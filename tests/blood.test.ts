@@ -1,6 +1,6 @@
 // The part of Given that is written in Blood, held to the same answers as the part written in TypeScript.
 import { beforeAll, describe, expect, test } from 'bun:test'
-import { appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { build, checkAll } from '../src/build'
 import { EMBEDDED } from '../src/embed'
@@ -218,9 +218,10 @@ const everything = (at: string) => Object.fromEntries((readdirSync(at, { recursi
  * Three folders go through the same steps: one with the TypeScript program, one with the Blood one, and one where they
  * take turns, so each has to go on from what the other kept. All three have to say the same and hold the same files.
  */
-function inTurns() {
+/** `turns`: 2 for a folder each, and 3 for one more where they take turns. */
+function inTurns(turns = 3) {
   const ts = [process.execPath, `${process.cwd()}/src/cli.ts`]
-  const at = [dir(), dir(), dir()]
+  const at = Array.from({ length: turns }, dir)
   for (const x of at) mkdirSync(x, { recursive: true })
   let n = 0
   return (files: Record<string, string>, words: string[], first?: (at: string) => void) => {
@@ -232,10 +233,14 @@ function inTurns() {
     })
     n++
     expect(all[1]).toEqual(all[0]!)
-    expect(all[2]).toEqual(all[0]!)
+    if (all[2]) expect(all[2]).toEqual(all[0]!)
     return all[0]!
   }
 }
+const EVERY = [...new Bun.Glob('{samples,examples}/**/*.given').scanSync('.')].sort()
+/** What is there to show a refusal. */
+const ALONE = ['samples/fizzbuzz.given', 'samples/login.given', 'samples/tictactoe.given']
+const TO_SQLITE = ['build', 'app.given', '--to', 'sqlite']
 const TO_BLOOD = ['build', 'app.given', '--to', 'blood', '--upto', '1']
 
 describe('building', () => {
@@ -259,6 +264,45 @@ describe('building', () => {
   test('makes the same Svelte from programs made at random', () => {
     for (let i = 400; i < 408; i++) expect(inTurns()({ 'app.given': worked(i) }, ['build', 'app.given', '--to', 'svelte', '--upto', '1']).err).toBe('')
   }, 60_000)
+  for (const path of EVERY) test(`makes the same SQLite from ${path}`, () => {
+    const near = Object.fromEntries(EVERY.filter((f) => dirname(f) === dirname(path)).map((f) => [f, readFileSync(f, 'utf8')]))
+    const r = inTurns(2)(near, ['build', path, '--to', 'sqlite', '--upto', '1'])
+    expect(r.out + r.err).toMatch(ALONE.includes(path) ? /statement \d+: / : /behaves as the sentences say/)
+  }, 60_000)
+  test('makes the same SQLite from programs made at random', () => {
+    for (let i = 500; i < 515; i++) expect(inTurns(2)({ 'app.given': worked(i) }, [...TO_SQLITE, '--upto', '1']).out).toContain('behaves as the sentences say')
+  }, 110_000)
+  test('SQLite edited into something else is caught by both, in the same words', () => {
+    const app = `A user has a name and a last-name.\nOnly add a user when the number of users is less than 1.\nRefuse anything that leaves users with name equals "x".\nEach user has a "Copy" button to set name of that user to that user's last-name.`
+    const go = inTurns(2)
+    expect(go({ 'app.given': app }, TO_SQLITE).out).toContain('behaves as the sentences say')
+    const edits = [['rules/s002.sql', '< 1', '< 2'], ['rules/s002.sql', "ABORT, 'Only", "ABORT, 'Just"], ['rules/s003.sql', 'leaves users', 'leaves people'], ['changes/copyUser.sql', '= :last_name', '= :name'], ['tables/users.sql', 'CREATE', 'CRATE']] as const
+    for (const [file, from, to] of edits) {
+      const edit = (from: string, to: string) => (at: string) => {
+        const path = `${at}/out/app/sqlite/${file}`
+        const was = readFileSync(path, 'utf8')
+        expect(was).toContain(from)
+        writeFileSync(path, was.replaceAll(from, to))
+      }
+      const r = go({}, TO_SQLITE, edit(from, to))
+      expect([file, r.code]).toEqual([file, 1])
+      go({}, TO_SQLITE, edit(to, from))
+    }
+  }, 60_000)
+  // Whichever program has SQLite in it, the answer is the same.
+  for (const has of ['node', 'bun', 'deno', 'sqlite3'])
+    test.skipIf(!Bun.which(has))(`tries SQLite with ${has}`, () => {
+      const at = dir()
+      mkdirSync(`${at}/bin`, { recursive: true })
+      symlinkSync(Bun.which(has)!, `${at}/bin/${has}`)
+      writeFileSync(`${at}/app.given`, text('team'))
+      const p = Bun.spawnSync([program, ...TO_SQLITE, '--upto', '1'], { cwd: at, env: { ...process.env, PATH: `${at}/bin` } })
+      expect(p.stdout.toString() + p.stderr.toString()).toContain('behaves as the sentences say in all 75 changes tried')
+      const file = `${at}/out/app/sqlite/rules/_users.sql`
+      writeFileSync(file, readFileSync(file, 'utf8').replace('BEGIN', 'BEGUN'))
+      const q = Bun.spawnSync([program, ...TO_SQLITE, '--upto', '1'], { cwd: at, env: { ...process.env, PATH: `${at}/bin` } })
+      expect([q.exitCode, q.stdout.toString() + q.stderr.toString()]).toEqual([1, expect.stringContaining('near "BEGUN": syntax error')])
+    }, 60_000)
   test('has the same runtime in it: bun src/embed.ts', () => expect(readFileSync('blood/embedded.blood', 'utf8')).toBe(EMBEDDED))
   test('makes the same Blood from awkward texts and names', () => {
     const go = inTurns()
@@ -332,8 +376,8 @@ Show users as a list with last-name, sorted by last-name.` }, TO_BLOOD)
   test('says so when a target is not in it yet', async () => {
     const at = dir()
     await Bun.write(`${at}/app.given`, 'A user has a name.')
-    const r = said([program, 'build', 'app.given', '--to', 'sqlite'], at)
-    expect(r.err).toContain('sqlite is not in this program yet')
+    const r = said([program, 'build', 'app.given', '--to', 'postgres'], at)
+    expect(r.err).toContain('postgres is not in this program yet')
     expect(r.code).toBe(1)
   })
 })

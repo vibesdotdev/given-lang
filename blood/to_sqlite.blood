@@ -1,0 +1,228 @@
+namespace given.english
+
+// SQLite as a target: the database applies the sentences itself, so no program that uses it can skip one. A named
+// set is a view. "Whenever" is a pair of triggers: one keeps a list of who is in the set, and the other acts when
+// that list gains or loses someone. src/targets/sqlite.ts writes the same.
+
+/// A list kept the same as what `now` selects. `due`: whoever joins or leaves is written down, to be acted on after.
+struct Watch { list: str, now: str, tables: Vec<u64>, copies: Vec<str>, alone: bool, due: bool }
+
+const CHANGES: [str; 3] = ["INSERT", "UPDATE", "DELETE"]
+
+/// What happens after a row of this table changes: every list is brought up to date, and only then does anything act.
+fn Sql.after(w: Sql, t: u64, watches: Vec<Watch>) -> str {
+    let table = w.table(w.spec.things[t])
+    let out = ""
+    for on in CHANGES {
+        out.push("CREATE TRIGGER ${w.q("given_after_${table}_${std.text.lower(on)}")} AFTER $on ON ${w.q(table)} BEGIN\n")
+        for x in watches {
+            if !x.tables.contains(t) { continue }
+            let list = w.q(x.list)
+            let all: Vec<str> = ["id"]
+            for c in x.copies { all.push(c.clone()) }
+            let cols = w.names(all)
+            let only = if x.alone && !x.copies.is_empty() { "id = ${if on == "DELETE" { "OLD" } else { "NEW" }}.id AND " } else { "" }
+            out.push("  DELETE FROM $list WHERE ${only}id NOT IN (SELECT id FROM (${x.now}));\n")
+            out.push("  INSERT INTO $list ($cols) SELECT $cols FROM (${x.now}) WHERE ${only}id NOT IN (SELECT id FROM $list);\n")
+            if !x.copies.is_empty() { out.push("  UPDATE $list SET ${std.text.join(x.copies.map { c => "${w.q(c)} = x.${w.q(c)}" }, ", ")} FROM (${x.now}) AS x WHERE ${if only.is_empty() { "" } else { "$list.$only" }}x.id = $list.id;\n") }
+        }
+        for x in watches { if x.due && x.tables.contains(t) { out.push("  DELETE FROM ${w.q("${x.list}_due")};\n") } }
+        out.push("END;\n")
+    }
+    out
+}
+
+/// What the triggers share. SQLite leaves off two settings they need, and a trigger may not read settings, so it tries them out.
+const OWN_SQLITE: str = r#"-- A table that is always empty, so that anything pointing into it cannot be kept.
+CREATE TABLE given_never (id INTEGER PRIMARY KEY);
+
+-- These sentences are applied by triggers, which need two settings that SQLite leaves off. Each change
+-- first tries both out: counting to 3 only works with one, and tidying up after an owner with the other.
+CREATE TABLE given_count (n INTEGER PRIMARY KEY);
+CREATE TRIGGER given_counts AFTER INSERT ON given_count WHEN NEW.n < 3 BEGIN INSERT INTO given_count VALUES (NEW.n + 1); END;
+CREATE TABLE given_owner (id INTEGER PRIMARY KEY);
+CREATE TABLE given_owned (id INTEGER PRIMARY KEY REFERENCES given_owner (id) ON DELETE CASCADE);
+CREATE TABLE given_ready (id INTEGER PRIMARY KEY);
+CREATE TRIGGER given_ready_tries AFTER INSERT ON given_ready BEGIN
+  INSERT INTO given_count VALUES (1);
+  INSERT INTO given_owner VALUES (1);
+  INSERT INTO given_owned VALUES (1);
+  DELETE FROM given_owner;
+  SELECT RAISE(ABORT, 'Run "PRAGMA recursive_triggers = ON; PRAGMA foreign_keys = ON;" first. This database applies its own rules, and they need both.')
+    WHERE (SELECT count(*) FROM given_count) < 3 OR EXISTS (SELECT 1 FROM given_owned);
+  DELETE FROM given_count;
+  DELETE FROM given_ready;
+END;
+"#
+/// Leaving someone signed in would let whoever comes next act as them, so SQLite is made to refuse to keep it.
+const ASKED: str = "Say who is asking and make the change in one transaction, and set \"who\" back to NULL before COMMIT."
+const ME_SQLITE: str = r#"
+-- Whoever is asking for a change, or NULL for nobody:
+--   BEGIN; UPDATE given_me SET who = 4; ...the change...; UPDATE given_me SET who = NULL; COMMIT;
+-- It points into the table that is always empty, so a transaction that leaves it set cannot be kept.
+CREATE TABLE given_me (one INTEGER PRIMARY KEY CHECK (one = 1), who INTEGER, never INTEGER GENERATED ALWAYS AS (who) STORED REFERENCES given_never (id) DEFERRABLE INITIALLY DEFERRED);
+INSERT INTO given_me (one) VALUES (1);
+CREATE TRIGGER given_me_ready BEFORE UPDATE ON given_me BEGIN INSERT INTO given_ready VALUES (1); END;
+"#
+
+/// The file a statement is in: s006, or s006-2 for the second thing it means.
+fn Ruled.file(r: Ruled) -> str { "${slug(r.n)}${if r.k > 1 { "-${r.k}" } else { "" }}" }
+fn Spec.remark(s: Spec, m: Meaning) -> str { "-- ${s.say(m)}\n" }
+/// Guards come first, so that nothing has reacted to a change that is about to be refused.
+fn Spec.held_to(s: Spec) -> Vec<Ruled> {
+    let all: Vec<Own<Meaning>> = []
+    for r in s.guards { all.push(Own { n: r.n.clone(), m: .Guard { m: r.m.clone() } }) }
+    for r in s.refuses { all.push(Own { n: r.n.clone(), m: .Refuse { what: r.m.clone() } }) }
+    for r in s.rules { all.push(Own { n: r.n.clone(), m: .Rule { m: r.m.clone() } }) }
+    numbered(all)
+}
+fn Spec.on_time(s: Spec) -> Vec<Ruled> {
+    let all: Vec<Own<Meaning>> = []
+    for r in s.everys { all.push(Own { n: r.n.clone(), m: .Every { m: r.m.clone() } }) }
+    numbered(all)
+}
+fn limited_to(l: Limit) -> Some { match l { .Never { which } => which.clone(), .AtMost { of, .. } => of.clone() } }
+fn field_names(t: Thing) -> Vec<str> { t.fields.map { f => f.name.clone() } }
+/// The columns of a named number, with what it is the total of.
+fn Sql.counted(mut w: Sql, v: Number) -> str {
+    let what = if v.sum.is_empty() { "count(*)" } else { "coalesce(sum(${std.text.join(v.sum.map { f => w.q(f) }, " * ")}), 0)" }
+    "SELECT $what AS value FROM ${w.set(v.of.from)}${w.filter(v.of, .None)}"
+}
+
+fn Sql.sqlite_table(w: Sql, t: Thing) -> str {
+    let table = w.table(t)
+    "${w.create(t)}-- The id the next one gets. Ids are never used twice.\nCREATE VIEW ${w.q("given_next_$table")} AS SELECT max(coalesce((SELECT max(id) FROM ${w.q(table)}), 0), coalesce((SELECT seq FROM sqlite_sequence WHERE name = ${w.text(table)}), 0)) + 1 AS id;\n${w.first(t)}"
+}
+/// "Add … for each …" goes through here.
+fn Sql.adds(w: Sql, t: Thing) -> str {
+    let table = w.table(t)
+    let names: Vec<str> = ["id"]
+    let values: Vec<str> = ["(SELECT id FROM ${w.q("given_next_$table")})"]
+    for f in t.fields { names.push(f.name.clone()); values.push("coalesce(NEW.${w.q(f.name)}, ${w.lit(f.blank())})") }
+    "-- Anything put in here is added to $table with an id of its own.\nCREATE VIEW ${w.q("given_add_$table")} AS SELECT * FROM ${w.q(table)};\nCREATE TRIGGER ${w.q("given_adds_$table")} INSTEAD OF INSERT ON ${w.q("given_add_$table")} BEGIN\n  INSERT INTO ${w.q(table)} (${w.names(names)}) VALUES (${std.text.join(values, ", ")});\nEND;\n"
+}
+fn Sql.sqlite_guard(mut w: Sql, r: Ruled, m: Guard) -> str {
+    let t = w.spec.named(m.thing)
+    let on = match m.act { .Add => "INSERT", .Remove => "DELETE", .Change => "UPDATE" }
+    let at = At.Of { before: if m.act == .Add { "NEW." } else { "OLD." } }
+    let changes = ""
+    if m.act == .Change {
+        let fields: Vec<str> = if m.field is .Some(f) { [f.clone()] } else { field_names(t) }
+        let any = std.text.join(fields.map { f => "OLD.${w.q(f)} IS NOT NEW.${w.q(f)}" }, " OR ")
+        changes = "(${if any.is_empty() { "0" } else { any }}) AND "
+    }
+    let all: Vec<str> = []
+    for p in m.when { all.push(w.pred(p, at, at)) }
+    "CREATE TRIGGER ${w.q("given_${r.fn_name}")} BEFORE $on ON ${w.q(w.table(t))}\nWHEN ${changes}NOT (${std.text.join(all, " AND ")}) BEGIN\n  SELECT RAISE(ABORT, ${w.text(w.spec.say(r.m))});\nEND;\n"
+}
+fn Sql.sqlite_refusal(mut w: Sql, r: Ruled, l: Limit) -> str {
+    let list = w.q("given_${r.fn_name}")
+    "-- Whatever breaks this is listed here, pointing into a table that is always empty. So a change can pass
+-- through a broken state, but cannot be kept while it is in one.
+CREATE TABLE $list (id INTEGER PRIMARY KEY, why TEXT NOT NULL DEFAULT ${w.text(w.spec.say(r.m))}, never INTEGER DEFAULT 1 REFERENCES given_never (id) DEFERRABLE INITIALLY DEFERRED);
+INSERT INTO $list (id, never) SELECT id, NULL FROM (${w.offenders(l)});
+" // what was already wrong is let be
+}
+fn Sql.sqlite_rule(mut w: Sql, r: Ruled, m: Rule) -> str {
+    let name = "given_${r.fn_name}"
+    let list = w.q(name)
+    let due = w.q("${name}_due")
+    let copies = field_names(w.spec.table(m.set.from))
+    let all: Vec<str> = ["id"]
+    for c in copies { all.push(c.clone()) }
+    let columns = std.text.join(copies.map { c => ", ${w.q(c)}" }, "")
+    let row = if m.added { "NEW" } else { "OLD" }
+    let so: Vec<str> = []
+    for p in m.so { so.push(w.pred(p, .Of { before: "OLD." }, .Of { before: "OLD." })) }
+    let does = ""
+    for e in m.does { does.push("  ${w.effect(e, .Of { before: "OLD." })}\n") }
+    "CREATE TABLE $list (id INTEGER PRIMARY KEY$columns);
+INSERT INTO $list SELECT ${w.names(all)} FROM (${w.some(m.set, "*", .None)});
+-- Whoever has been ${if m.added { "added" } else { "removed" }}, until it is acted on. Taking them off this list is what does it.
+CREATE TABLE $due (turn INTEGER PRIMARY KEY, id INTEGER$columns);
+CREATE TRIGGER ${w.q("${name}_notes")} AFTER ${if m.added { "INSERT" } else { "DELETE" }} ON $list BEGIN
+  INSERT INTO $due (${w.names(all)}) VALUES (${std.text.join(all.map { c => "$row.${w.q(c)}" }, ", ")});
+END;
+CREATE TRIGGER ${w.q("${name}_happens")} AFTER DELETE ON $due${if so.is_empty() { "" } else { " WHEN ${std.text.join(so, " AND ")}" }} BEGIN
+${does}END;
+"
+}
+/// Something to run by hand, or by a program: `:name` is filled in with what the one it is about has.
+fn Sql.change(mut w: Sql, m: Meaning, does: Vec<Effect>, note: str) -> str {
+    let all: Vec<str> = []
+    for e in does { all.push(w.effect(e, .Asked)) }
+    "${w.spec.remark(m)}-- $note\n${std.text.join(all, "\n")}\n"
+}
+fn answer_file(table: str) -> str { "answer-$table" }
+
+/// The files of a schema, in the order they have to be run, and after them the changes.
+pub fn Spec.in_sqlite(s: Spec) -> Vec<File> {
+    let out: Vec<File> = []
+    let w = Sql { spec: s.clone() }
+    let own = "$OWN_SQLITE${if s.me.is_some() { ME_SQLITE } else { "" }}"
+    out.push(File { path: "tables/_given.sql", text: own })
+    for t in s.things { out.push(File { path: "tables/${w.table(t)}.sql", text: w.sqlite_table(t) }) }
+    let many: Vec<str> = []
+    let does: Vec<Effect> = []
+    for r in s.rules { for e in r.m.does { does.push(e.clone()) } }
+    for r in s.everys { for e in r.m.does { does.push(e.clone()) } }
+    for r in s.buttons { for e in r.m.does { does.push(e.clone()) } }
+    for e in does { if e is .Add { thing, each, .. } { if each.is_some() { many.push(thing.clone()) } } }
+    for t in s.things { if many.contains(t.name) { out.push(File { path: "tables/${w.table(t)}_add.sql", text: w.adds(t) }) } }
+    for v in s.views { out.push(File { path: "sets/${snake_as_is(v.m.name)}.sql", text: "${s.remark(.View { m: v.m.clone() })}CREATE VIEW ${w.q(snake_as_is(v.m.name))} AS ${w.some(v.m.of, "*", .None)};\n" }) }
+    for v in s.numbers { out.push(File { path: "sets/${snake_as_is(v.m.name)}.sql", text: "${s.remark(.Number { m: v.m.clone() })}CREATE VIEW ${w.q(snake_as_is(v.m.name))} AS ${w.counted(v.m)};\n" }) }
+
+    let held = s.held_to()
+    if !held.is_empty() { for t in s.things {
+        let table = w.table(t)
+        let code = ""
+        for on in CHANGES { code.push("CREATE TRIGGER ${w.q("given_ready_${table}_${std.text.lower(on)}")} BEFORE $on ON ${w.q(table)} BEGIN\n  INSERT INTO given_ready VALUES (1);\nEND;\n") }
+        if t.single.is_some() { for on in ["INSERT", "DELETE"] { code.push("CREATE TRIGGER ${w.q("given_one_${table}_${std.text.lower(on)}")} BEFORE $on ON ${w.q(table)} BEGIN\n  SELECT RAISE(ABORT, 'There is always exactly one ${t.name}.');\nEND;\n") } }
+        out.push(File { path: "rules/_$table.sql", text: code })
+    } }
+    let watches: Vec<Watch> = []
+    let whys: Vec<str> = []
+    for r in held {
+        let list = "given_${r.fn_name}"
+        let tables: Vec<u64> = []
+        let code = match r.m {
+            .Rule { m } => {
+                w.tables(m.set, mut tables)
+                watches.push(Watch { list: list.clone(), now: w.some(m.set, "*", .None), tables: tables.clone(), copies: field_names(s.table(m.set.from)), alone: w.alone(m.set), due: true })
+                w.sqlite_rule(r, m)
+            }
+            .Refuse { what } => {
+                w.tables(limited_to(what), mut tables)
+                watches.push(Watch { list: list.clone(), now: w.offenders(what), tables: tables.clone(), copies: [], alone: false, due: false })
+                whys.push("SELECT why FROM ${w.q(list)} WHERE never IS NOT NULL")
+                w.sqlite_refusal(r, what)
+            }
+            .Guard { m } => w.sqlite_guard(r, m)
+            _ => ""
+        }
+        out.push(File { path: "rules/${r.file()}.sql", text: "${s.remark(r.m)}$code" })
+    }
+    for t in 0..s.things.len() {
+        if !watches.any({ x => x.tables.contains(t) }) { continue }
+        let table = w.table(s.things[t])
+        out.push(File { path: "rules/after-$table.sql", text: "-- After any change to $table: see who that adds to or takes from anything a sentence is about, then act on it.\n${w.after(t, watches)}" })
+    }
+    if s.me.is_some() { whys.push("SELECT ${w.text(ASKED)} AS why FROM given_me WHERE who IS NOT NULL") }
+    if !whys.is_empty() { out.push(File { path: "rules/zz_refused.sql", text: "-- After a change is refused as it is being kept: which sentence said no.\nCREATE VIEW given_refused AS ${std.text.join(whys, " UNION ")};\n" }) }
+    let schema = std.text.join(out.map { f => f.text.clone() }, "\n")
+
+    for i in 0..s.buttons.len() {
+        let b: Button = s.buttons[i].m.clone()
+        let note = if b.set is .Some(set) { "Run as one transaction, with the values of the one in ${w.set(set)} it is for." } else { "Run as one transaction." }
+        out.push(File { path: "changes/${s.button_name(i)}.sql", text: w.change(.Button { m: b.clone() }, b.does, note) })
+    }
+    for r in s.on_time() { out.push(File { path: "changes/${r.file()}.sql", text: w.change(r.m, r.m.effects(), "SQLite has no clock, so something else has to run this on time, as one transaction.") }) }
+    for o in s.outsides {
+        let table = w.table(s.named(o.m.thing))
+        let names: Vec<str> = o.m.gives.map { f => f.name.clone() }
+        names.push("answer")
+        out.push(File { path: "changes/${answer_file(table)}.sql", text: "${s.remark(.Outside { m: o.m.clone() })}-- SQLite can't ask anyone, so something else has to. What is still waiting for an answer:\n--   SELECT * FROM ${w.q(table)} WHERE answer = 'waiting'\nUPDATE ${w.q(table)} SET ${std.text.join(names.map { f => "${w.q(f)} = :${snake_as_is(f)}" }, ", ")} WHERE id = :id;\n" })
+    }
+    out.push(File { path: "schema.sql", text: "-- Everything at once: sqlite3 app.db < schema.sql\n\nBEGIN;\n\n$schema\nCOMMIT;\n" })
+    out
+}

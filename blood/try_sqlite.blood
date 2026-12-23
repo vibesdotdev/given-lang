@@ -1,0 +1,152 @@
+namespace given.english
+
+// Tries what was generated for SQLite: a database is put in each situation, changed as any program would change it,
+// and read back. src/targets/sqlite.try.ts does the same.
+
+/// The statements in a file, without what is said about them, and with each `:name` filled in from this row.
+fn statements_in(text: str, w: Sql, row: Vec<(str, Lit)>) -> Vec<str> {
+    let bare = text.split("\n")
+    bare.retain { l => !l.starts_with("--") }
+    let out: Vec<str> = []
+    for x in std.text.join(bare, "\n").split(";\n") { if !std.text.trim(x).is_empty() { out.push(w.filled(x, row)) } }
+    out
+}
+fn Sql.filled(w: Sql, sql: str, row: Vec<(str, Lit)>) -> str {
+    let out = std.bytes.Bytes.new()
+    let b: [u8] = sql
+    let quote: u8 = 0
+    let i: u64 = 0
+    while i < b.len {
+        if quote != 0 { if b[i] == quote { quote = 0 } } else if b[i] == '\'' || b[i] == '"' { quote = b[i] } else if b[i] == ':' {
+            let end = i + 1
+            while end < b.len && (alnum(b[end]) || b[end] == '_') { end += 1 }
+            let v = "NULL"
+            for x in row { if snake_as_is(x.0) == cut(sql, i + 1, end) { v = w.lit(x.1) } }
+            out.push_str(v)
+            i = end
+            continue
+        }
+        out.push_byte(b[i])
+        i += 1
+    }
+    std.text.from_utf8_lossy(out)
+}
+/// What the checker calls it, as the sentences do. What it left out as it can't matter is as it starts out.
+fn plain_lit(m: given.Machine, f: Field, x: given.Lit) -> Lit {
+    match x { .Flag { value } => .Flag { value }, .Number { value } => .Number { value }, .Text { at } => .Text { value: m.texts[at].clone() }, _ => f.blank() }
+}
+fn full_row(m: given.Machine, t: Thing, row: Vec<given.Lit>) -> Vec<(str, Lit)> {
+    let out: Vec<(str, Lit)> = [("id", plain_lit(m, Field { name: "id", kind: .Ref }, row[0]))]
+    for f in 0..t.fields.len() { out.push((t.fields[f].name.clone(), plain_lit(m, t.fields[f], row[f + 1]))) }
+    out
+}
+fn Sql.insert(w: Sql, t: Thing, row: Vec<(str, Lit)>) -> str {
+    "INSERT INTO ${w.q(w.table(t))} (${w.names(row.map { x => x.0.clone() })}) VALUES (${std.text.join(row.map { x => w.lit(x.1) }, ", ")})"
+}
+/// The change as SQL, but for those that are a file of their own: that file, and the row it is about.
+struct Asked { sql: str = "", file: str = "", row: Vec<(str, Lit)> = [] }
+fn Sql.asked(w: Sql, m: given.Machine, x: given.Case) -> Asked fails { given.Odd } {
+    match x.by {
+        .Add { set, row } => { let t = w.spec.table(m.things[set].set); Asked { sql: w.insert(t, full_row(m, t, row)) } }
+        .Remove { set, id } => Asked { sql: "DELETE FROM ${w.set(m.things[set].set)} WHERE id = $id" }
+        .Set { set, id, field, value } => { let t = w.spec.table(m.things[set].set); Asked { sql: "UPDATE ${w.set(t.plural)} SET ${w.q(t.fields[field].name)} = ${w.lit(plain_lit(m, t.fields[field], value))} WHERE id = $id" } }
+        .Answer { set, id, with } => {
+            let t = w.spec.table(m.things[set].set)
+            let row: Vec<(str, Lit)> = [("id", .Number { value: id.to_i64() })]
+            for f in w.spec.outsides[w.spec.outside_of(t.name) ?? 0].m.fields() { row.push((f.name.clone(), f.blank())) }
+            for y in with { row.push((t.fields[y.0].name.clone(), plain_lit(m, t.fields[y.0], y.1))) }
+            Asked { file: answer_file(w.table(t)), row }
+        }
+        .Press { button, id } => {
+            let row: Vec<(str, Lit)> = []
+            if w.spec.buttons[button].m.set is .Some(set) {
+                let t = w.spec.table(set)
+                let at = m.set_of(t.plural)?
+                for k in 0..x.world.size(m, at) { if x.world.id(m, at, k) == id { row = full_row(m, t, x.world.row(m, at, k)) } }
+            }
+            Asked { file: w.spec.button_name(button), row }
+        }
+        .Tick { every } => Asked { file: w.spec.on_time()[every].file() }
+        _ => Asked {}
+    }
+}
+/// A query for each row as JSON, a line each. SQLite has true and false as 1 and 0.
+fn Sql.rows_as_json(w: Sql, t: Thing) -> str {
+    let all = "'{\"id\":' || id"
+    for f in t.fields { let at = w.q(f.name); all.push(" || ${w.text(",${std.json.encode<str>(f.name)}:")} || ${if f.kind == .Flag { "CASE $at WHEN 1 THEN 'true' ELSE 'false' END" } else { "json_quote($at)" }}") }
+    "SELECT $all || '}' FROM ${w.set(t.plural)} ORDER BY id"
+}
+fn read_made(path: str) -> str needs { std.sys.Fs } fails { Stopped } { try { std.sys.Fs.read_text(path)? } catch { _ => fail Stopped { why: "$path is gone, or can't be read." } } }
+
+/// Asked and answered the same way as any other target: see src/targets/target.ts.
+fn Spec.tried_in_sqlite(s: Spec, dir: str, all: given.Cases) -> std.json.Value needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd, std.sys.IoError } {
+    let w = Sql { spec: s.clone() }
+    let m: view given.Machine = all.m
+    let a = Asking { settings: "PRAGMA recursive_triggers = ON; PRAGMA foreign_keys = ON;" }
+    // Which files there are and their order is worked out again. What they say is read from disk, as that is on trial.
+    let sets = ""
+    for p in s.in_sqlite() {
+        if p.path.starts_with("tables/") { a.before.push("${read_made("$dir/${p.path}")?}\n") }
+        else if p.path.starts_with("sets/") { sets.push("${read_made("$dir/${p.path}")?}\n") }
+        else if p.path.starts_with("rules/") { a.after.push("${read_made("$dir/${p.path}")?}\n") } // after what is there already, as when an existing database gets them
+    }
+    // New things get the lowest id that is free, as they do for the checker.
+    for t in s.things {
+        let next = w.q("given_next_${w.table(t)}")
+        let table = w.set(t.plural)
+        a.before.push("DELETE FROM $table;\nDROP VIEW $next;\nCREATE VIEW $next AS SELECT min(n) AS id FROM (SELECT 1 AS n UNION SELECT id + 1 FROM $table) WHERE n NOT IN (SELECT id FROM $table);\n")
+    }
+    a.before.push(sets)
+    if !s.refuses.is_empty() || s.me.is_some() { a.why = "SELECT why FROM given_refused" }
+    for i in 0..all.all.len() {
+        let x: view given.Case = all.all[i]
+        if i == 0 || x.world.tables != all.all[i - 1].world.tables {
+            let rows = ""
+            for t in s.things { let at = m.set_of(t.plural)?; for k in 0..x.world.size(m, at) { rows.push("${w.insert(t, full_row(m, t, x.world.row(m, at, k)))};\n") } }
+            a.situations.push(rows)
+        }
+        let who = "UPDATE given_me SET who = ${x.world.me}"
+        let one = Attempt { at: a.situations.len() - 1, does: ["BEGIN"] }
+        if s.me.is_some() { one.does.push(who.clone()) }
+        let y = w.asked(m, x)?
+        if !y.sql.is_empty() { one.does.push(y.sql.clone()) }
+        if !y.file.is_empty() { for sql in statements_in(read_made("$dir/changes/${y.file}.sql")?, w, y.row) { one.does.push(sql.clone()) } }
+        if s.me.is_some() { one.does.push("UPDATE given_me SET who = NULL") }
+        one.does.push("COMMIT")
+        for t in s.things { one.see.push(w.rows_as_json(t)) }
+        if s.me.is_some() { one.see.push("BEGIN"); one.see.push(who.clone()) } // what "my notes" are depends on who is looking
+        for v in s.views { one.see.push("SELECT id FROM ${w.set(v.m.name)} ORDER BY id") }
+        for v in s.numbers { one.see.push("SELECT value FROM ${w.set(v.m.name)}") }
+        if s.me.is_some() { one.see.push("ROLLBACK") }
+        a.attempts.push(move one)
+    }
+    if a.attempts.is_empty() { a.situations.push(""); a.attempts.push(Attempt {}) } // at least see that it is accepted
+    let j = Json.new()
+    j.open('{')
+    j.key("results")
+    j.open('[')
+    let outcomes = a.ask()?
+    for i in 0..all.all.len() {
+        let o: view Outcome = outcomes[i]
+        j.open('{')
+        if o.wrong is .Some(said) { j.says("refused", if std.text.contains(said, "FOREIGN KEY") && !s.refuses.is_empty() && !o.why.is_empty() { o.why } else { said }) }
+        let k: u64 = 0
+        j.key("world")
+        j.open('{')
+        for t in s.things { j.key(t.plural); j.raw("[${std.text.join(o.saw[k], ",")}]"); k += 1 }
+        j.close('}')
+        if s.me.is_some() { k += 2 }
+        j.key("sets")
+        j.open('{')
+        for v in s.views { j.key(v.m.name); j.raw("[${std.text.join(o.saw[k], ",")}]"); k += 1 }
+        j.close('}')
+        j.key("numbers")
+        j.open('{')
+        for v in s.numbers { j.key(v.m.name); j.raw(o.saw[k][0]); k += 1 }
+        j.close('}')
+        j.close('}')
+    }
+    j.close(']')
+    j.close('}')
+    std.json.decode_value_bytes(j.out, 512) ?? { fail Stopped { why: "What SQLite answered makes no sense." } }
+}

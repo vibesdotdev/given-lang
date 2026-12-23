@@ -1,0 +1,190 @@
+namespace given.english
+
+// Reaching SQLite, which is a library and not a program that is always there. Node, Bun and Deno each have it inside
+// them, and `sqlite3` is a program of its own, so whichever of those is here is asked. All of them are asked the same.
+
+/// Something to do to a database, and what to look at after. It stops at the first statement that fails, and takes the
+/// rest back. `at`: which of the situations to start from.
+struct Attempt { at: u64 = 0, does: Vec<str> = [], see: Vec<str> = [] }
+/// What went wrong, if anything did, and what the database had to say about why. Of the rows seen it is the first
+/// column, which has to fit on one line.
+struct Outcome { wrong: Option<str> = .None, why: str = "", saw: Vec<Vec<str>> = [] }
+/// `path`: a database there is already, or nothing for one made for this: `before`, then a situation, then `after`.
+struct Asking { path: str = "", reads: bool = false, before: str = "", situations: Vec<str> = [], after: str = "", settings: str = "", why: str = "", attempts: Vec<Attempt> = [] }
+
+const SQLITE_JS: str = r#"import { copyFileSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+const [asked, folder] = process.argv.slice(2)
+const { path, reads, before, situations, after, settings, why, attempts } = JSON.parse(readFileSync(asked, 'utf8'))
+const Database = globalThis.Bun ? (await import('bun:sqlite')).Database : (await import('node:sqlite')).DatabaseSync
+const quick = 'PRAGMA synchronous = OFF; PRAGMA journal_mode = MEMORY;'
+const [bare, start, now] = ['bare.db', 'start.db', 'now.db'].map((x) => join(folder, x))
+const run = (db, sql) => { if (sql.trim()) db.exec(sql) } // Bun minds being given nothing
+const make = (at, sql) => { const db = new Database(at); try { run(db, quick); run(db, sql) } finally { db.close() } }
+const first = (rows) => rows.map((r) => String(Object.values(r)[0] ?? ''))
+let said
+try {
+  if (!path) make(bare, before)
+  let db, at
+  const results = attempts.map((a) => {
+    if (!path && a.at !== at) {
+      copyFileSync(bare, start)
+      make(start, `${situations[a.at]}\n${after}`)
+      at = a.at
+      if (db) db = void db.close()
+    }
+    if (!db) {
+      if (!path) copyFileSync(start, now)
+      db = reads ? new Database(path, { readonly: true, readOnly: true }) : new Database(path || now)
+      run(db, `${path ? '' : quick}${settings}`)
+    }
+    const out = { saw: [] }
+    try { for (const sql of a.does) run(db, sql) } catch (e) {
+      out.wrong = e.message
+      if (why) out.why = first(db.prepare(why).all())[0] ?? ''
+      try { db.exec('ROLLBACK') } catch {} // SQLite may have done so itself
+    }
+    for (const sql of a.see) if (/^(SELECT|PRAGMA)/.test(sql)) out.saw.push(first(db.prepare(sql).all())); else { db.exec(sql); out.saw.push([]) }
+    // What was refused left everything as it was, so only what was kept needs a new copy.
+    if (!path && out.wrong === undefined && a.does.length) db = void db.close()
+    return out
+  })
+  if (db) db.close()
+  said = { results }
+} catch (e) { said = { trouble: e.message } }
+process.stdout.write(JSON.stringify(said))
+"#
+
+/// The same for the `sqlite3` program, and where in it each thing is that may fail: the line, the attempt, and which
+/// of the things it does, or LATER for what comes after them. `until`: how many each attempt gets to.
+const LATER: u64 = 1000000
+struct Place { line: u64, attempt: u64, nth: u64 }
+struct Script { text: std.bytes.Bytes, line: u64 = 1, places: Vec<Place> = [] }
+fn Script.add(mut s: Script, text: str) {
+    s.text.push_str(text)
+    let b: [u8] = text
+    for i in 0..b.len { if b[i] == '\n' { s.line += 1 } }
+}
+fn Asking.script(a: Asking, folder: str, until: Vec<u64>) -> Script {
+    let s = Script { text: std.bytes.Bytes.new() }
+    s.add(".headers off\n.mode list\n.nullvalue \"\"\n")
+    if a.path.is_empty() { s.add("PRAGMA synchronous = OFF;\n${a.before}\n.save $folder/bare.db\n") }
+    let made = a.attempts.len()
+    for i in 0..a.attempts.len() {
+        let x: view Attempt = a.attempts[i]
+        s.places.push(Place { line: s.line, attempt: i, nth: LATER })
+        if a.path.is_empty() {
+            if made != x.at { s.add(".open :memory:\n.restore $folder/bare.db\n${a.situations[x.at]}\n${a.after}\n.save $folder/start.db\n"); made = x.at }
+            s.add(".open :memory:\n.restore $folder/start.db\n")
+        }
+        s.add("${a.settings}\n")
+        for k in 0..x.does.len() {
+            if k > until[i] { break }
+            s.places.push(Place { line: s.line, attempt: i, nth: k })
+            s.add("${x.does[k]};\n")
+        }
+        s.places.push(Place { line: s.line, attempt: i, nth: LATER })
+        if !a.why.is_empty() { s.add(".print given why\n${a.why};\n") }
+        if !x.does.is_empty() { s.add(".print given undone\nROLLBACK;\n") }
+        for sql in x.see { s.add(".print given sees\n$sql;\n") }
+        s.add(".print given done\n")
+    }
+    s
+}
+/// "Runtime error near line 12: no such table: a (1)" is line 12, and what is wrong there. Older ones say "Error: near line 12: …".
+fn complaint(said: str) -> Option<(u64, str)> {
+    let at = std.text.find(said, "near line ") ?? { return .None }
+    let rest = cut(said, at + 10, said.len)
+    let end = std.text.find(rest, ": ") ?? { return .None }
+    let n: u64 = std.num.parse_u64(cut(rest, 0, end)) ?? { return .None }
+    let what = cut(rest, end + 2, rest.len)
+    let open = std.text.rfind(what, " (") ?? what.len // which newer ones end it with, and a number
+    if open + 2 < what.len && what.ends_with(")") && (std.num.parse_u64(cut(what, open + 2, what.len - 1)) ?? LATER) != LATER { what = cut(what, 0, open) }
+    .Some((n, what))
+}
+fn Asking.with_program(a: Asking, folder: str) -> Vec<Outcome> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, std.sys.IoError } {
+    let args: Vec<str> = ["-batch", "-init", ""]
+    if a.reads { args.push("-readonly") }
+    if !a.path.is_empty() { args.push(a.path.clone()) }
+    // It goes on after something fails, so an attempt where that happens halfway is made again up to there.
+    let until: Vec<u64> = Vec.filled<u64>(a.attempts.len(), LATER)
+    loop {
+        let s = a.script(folder, until)
+        let ran = run("sqlite3", args, "", s.text)?
+        let wrong: Vec<Option<str>> = Vec.filled<Option<str>>(a.attempts.len(), .None)
+        let again = false
+        for said in ran.err.split("\n") {
+            let .Some(c) = complaint(said) else { continue }
+            let found = Place { line: 0, attempt: 0, nth: LATER }
+            for p in s.places { if p.line <= c.0 { found = p.clone() } }
+            if found.nth == LATER {
+                if c.1.starts_with("cannot rollback") { continue } // it was kept
+                fail Stopped { why: c.1.clone() } // not one of the changes, so what was generated can't even be put there
+            }
+            if wrong[found.attempt].is_some() { continue }
+            wrong[found.attempt] = .Some(c.1.clone())
+            if found.nth + 1 < a.attempts[found.attempt].does.len() && until[found.attempt] == LATER { until[found.attempt] = found.nth; again = true }
+        }
+        if again { continue }
+        let out: Vec<Outcome> = []
+        let now = Outcome {}
+        let part = ""
+        for line in ran.out.split("\n") {
+            if line == "given done" { if out.len() < wrong.len() { now.wrong = wrong[out.len()].clone() }; out.push(now.clone()); now = Outcome {}; part = ""; continue }
+            if line.starts_with("given ") { part = line.clone(); if part == "given sees" { now.saw.push([]) }; continue }
+            if line.is_empty() { continue }
+            if part == "given why" && now.why.is_empty() { now.why = line.clone() }
+            if part == "given sees" { let k = now.saw.len() - 1; now.saw[k].push(line.clone()) }
+        }
+        if out.len() != a.attempts.len() { fail Stopped { why: "sqlite3 stopped: ${last(std.text.trim(ran.err), 500)}" } }
+        return out
+    }
+}
+
+/// Asks whichever is here.
+fn Asking.ask(a: Asking) -> Vec<Outcome> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd, std.sys.IoError } {
+    let (id, seed): (i32, u64) = std.sys.Fs.temp_seed("given")
+    let folder = "${std.sys.temp_dir()}/given-$id-$seed"
+    std.sys.Fs.create_dir_mode(folder, 448u32)? // nobody else can look or write in it
+    let out = try { a.ask_in(folder)? } catch { e => { try { std.sys.Fs.remove_tree(folder)? } catch { _ => {} }; fail e } }
+    try { std.sys.Fs.remove_tree(folder)? } catch { _ => {} }
+    out
+}
+fn Asking.ask_in(a: Asking, folder: str) -> Vec<Outcome> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd, std.sys.IoError } {
+    let j = Json.new()
+    j.open('{')
+    j.says("path", a.path)
+    j.key("reads")
+    j.flag(a.reads)
+    j.says("before", a.before)
+    j.texts("situations", a.situations)
+    j.says("after", a.after)
+    j.says("settings", a.settings)
+    j.says("why", a.why)
+    j.key("attempts")
+    j.open('[')
+    for x in a.attempts { j.open('{'); j.count("at", x.at); j.texts("does", x.does); j.texts("see", x.see); j.close('}') }
+    j.close(']')
+    j.close('}')
+    write("$folder/ask.json", std.text.from_utf8_lossy(j.out))?
+    write("$folder/ask.mjs", SQLITE_JS)?
+    for x in ["node", "bun", "deno"] {
+        let args: Vec<str> = if x == "deno" { ["run", "-A"] } else { [] }
+        args.push("$folder/ask.mjs")
+        args.push("$folder/ask.json")
+        args.push(folder.clone())
+        let ran = try { run(x, args, "", std.bytes.Bytes.new())? } catch { std.sys.IoError { .. } => continue }
+        if !ran.ok { continue } // an older one, without SQLite in it
+        let said = answer(ran, "SQLite", "try")?
+        if given.maybe_text(said, "trouble")? is .Some(why) { fail Stopped { why } }
+        let out: Vec<Outcome> = []
+        for r in given.items(given.need(said, "results")?)? {
+            let saw: Vec<Vec<str>> = []
+            for s in given.items(given.need(r, "saw")?)? { let rows: Vec<str> = []; for y in given.items(s)? { rows.push(given.text(y)?.to_owned()) }; saw.push(move rows) }
+            out.push(Outcome { wrong: given.maybe_text(r, "wrong")?, why: given.maybe_text(r, "why")? ?? "", saw: move saw })
+        }
+        return out
+    }
+    try { a.with_program(folder)? } catch { std.sys.IoError { .. } => fail Stopped { why: "SQLite is a part of other programs, and none of them is here: Node 22.13 or later, Bun, Deno or sqlite3." }, _ => ? }
+}
