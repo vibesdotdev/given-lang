@@ -1,4 +1,4 @@
-/* How the library on the front page looks: page.css of a Given page is its owner's to change, and this is what is said there. */
+/* How the apps on the site look: page.css of a Given page is its owner's to change, and this is what is said there. */
 @font-face { font-family: Literata; src: url(fonts/literata.woff2) format('woff2'); font-weight: 200 900; }
 @font-face { font-family: Schibsted; src: url(fonts/schibsted.woff2) format('woff2'); font-weight: 400 900; }
 :root { --paper: light-dark(#ffffff, #191712); --ink: light-dark(#1b1710, #f3efe4); --quiet: light-dark(#5d584c, #b3ad9d); --line: light-dark(#d9d5ca, #3b372d); --button: light-dark(#f4f2ec, #2b281f); --strong: light-dark(#1b1710, #ffcb1f); --on-strong: light-dark(#ffffff, #1b1710); }
@@ -7,3 +7,7 @@ main { padding: 1.5rem; gap: 1.5rem 2rem; }
 h1, h2, li > span:first-child { font-family: Literata, Georgia, serif; }
 button, input, select { border-radius: 0; }
 [role='alert']:not(:empty) { border-radius: 0; background: #b81d13; color: #fff; font-weight: 600; }
+main { max-width: none; padding: 1.25rem 1.5rem 1.75rem; }
+body > header { padding-inline: 1.5rem; }
+/* In a frame as high as the page, what stays at the bottom of the window would be out of sight. */
+[role='alert']:not(:empty) { grid-row: 1; position: sticky; top: .75rem; z-index: 2; }

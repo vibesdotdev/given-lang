@@ -1,0 +1,108 @@
+<!-- title: Given: write the rules in English, find the one you forgot -->
+<!-- about: A programming language made of English sentences. Given looks for ways around your rules, shows you the gap, and then writes the app in TypeScript, Svelte, Blood, SQLite, Postgres or MySQL. -->
+<section class="band hero" aria-labelledby="h">
+<header><h1 id="h">Write the rules in English. Find the one you forgot.</h1>
+<div><p>Given is a programming language made of sentences. It looks for ways around your rules, shows you the gap, and then writes the app.</p>
+<p class="go"><a class="button" href="#install">Install Given</a><a class="button plain" href="tour.html">Take the tour</a></p></div></header>
+<div class="sheet">
+<div class="program"><h2>A sign-up sheet for workshops</h2>
+<ol class="lines">{{program}}</ol></div>
+<div class="verdict" id="verdict" aria-live="polite">{{verdict}}</div>
+</div>
+</section>
+
+<section class="band" id="app-section" aria-labelledby="app-h">
+<header><h2 id="app-h">This is the app it writes</h2>
+<p>With all three rules in place, Given turns the sheet into a working page. It’s running below, so try to get around the rules. Given worded one of the refusals by itself. “This workshop is full.” is a line in the program.</p></header>
+<div class="app-side">
+<ol class="tries">
+<li><button type="button" data-try="full">Join a full workshop</button><p data-for="full">Only add a signup when its workshop is in workshops with room.</p></li>
+<li><button type="button" data-try="cut">Cut Bike repair to 0 places</button><p data-for="cut">{{refuse}}</p></li>
+<li><button type="button" data-try="cancel">Cancel Bread for beginners</button><p data-for="cancel">Whenever a workshop is removed, remove that workshop’s signups.</p></li>
+<li class="reset"><button type="button" class="plain" data-try="again">Start over</button></li>
+</ol>
+<div class="window"><iframe id="app" src="site/apps/workshops.html" title="The workshops app that Given wrote"></iframe></div>
+</div></section>
+
+<section class="band why" aria-labelledby="y-h"><div class="two">
+<h2 id="y-h">The people who know the rules should be able to read them</h2>
+<div><p>Someone knows how sign-ups should work. They explain it, and a developer or an AI model turns that into code they can’t read. What got lost on the way stays hidden until it goes wrong.</p>
+<p>In Given, the explanation is the program. Whoever knows the rules can read every one of them, and so can the next developer.</p></div></div>
+<dl class="versus">
+<div><dt>A spec goes stale.</dt><dd>These sentences are what runs.</dd></div>
+<div><dt>Tests cover the cases you thought of.</dt><dd>Given looks for the ones you didn’t.</dd></div>
+<div><dt>Ask a model twice and you get two programs.</dt><dd>The same sentences always mean the same thing.</dd></div>
+</dl></section>
+
+<section class="band ink" id="targets" aria-labelledby="t-h">
+<div class="code-side"><div><h2 id="t-h">You keep your stack</h2>
+<p>One rule from the sheet, in seven places. Given writes six of them itself. Python comes from a 190-line add-on, and you can write one for whatever you use.</p>
+<p>Afterwards Given puts the new code through the same changes it used to check your sentences, and compares the results. For this app that was {{changes}} changes in TypeScript, and they all agreed.</p></div>
+<div><p class="said">Only add a signup when its workshop is in workshops with room.</p>
+<div role="tablist" aria-label="The rule in">{{tabs}}</div>
+{{panels}}</div></div>
+</section>
+
+<section class="band" aria-labelledby="w-h">
+<header><h2 id="w-h">Say it your way</h2>
+<p>Write a rule the way you’d tell a colleague. Given rewrites it in one clear form, so you can see exactly what will run. It does this without an AI model. If a sentence could mean two things, it asks you which.</p></header>
+<div class="pairs"><p aria-hidden="true"><span>You write</span><span>Given reads</span></p><dl>{{pairs}}</dl></div>
+</section>
+
+<section class="band tint" aria-labelledby="b-h">
+<header><h2 id="b-h">Start from code you already have</h2>
+<p>Given can read simple TypeScript, Svelte and SQLite back into sentences. This component signs people out when they’re removed, but not when they’re deactivated. In the code that’s easy to miss. In the sentences, only one of the two says anything about sessions.</p></header>
+<div class="back"><div><h3>Members.svelte</h3><pre tabindex="0"><code>{{members}}</code></pre></div>
+<div><h3>What Given reads in it</h3><ol class="lines">{{lifted}}</ol></div></div>
+</section>
+
+<section class="band" aria-labelledby="e-h">
+<header><h2 id="e-h">See more programs</h2><p>Six small apps, each with its sentences next to it. All of them run on the page.</p></header>
+<ul class="cards">{{cards}}</ul>
+</section>
+
+<section class="band tint" id="trust" aria-labelledby="l-h">
+<header><h2 id="l-h">How far you can trust it</h2></header>
+<div class="trust"><div><h3>What Given checks</h3>
+<ul><li><strong>Every small case.</strong> It tries every change anyone could make, in every order, with two of each thing or as many as you ask for. Most mistakes of this kind show up with two or three.</li>
+<li><strong>Any number, when it can.</strong> With the solver z3 or cvc5 installed, it also tries to prove each promise for any number of things, and tells you which ones it couldn’t.</li>
+<li><strong>The code it wrote.</strong> It runs that code and compares it with the sentences. That is testing, not proof.</li></ul></div>
+<div><h3>What it can’t do</h3>
+<ul><li><strong>Know what you meant.</strong> If you clearly say the wrong thing, you get the wrong thing. Read back what Given understood.</li>
+<li><strong>Replace a serious prover.</strong> Alloy, TLA+ and Dafny can check much more. With them, you still write the app yourself. <a href="PRIOR-ART.html">We compared them</a>.</li>
+<li><strong>Build everything.</strong> It can’t do search, pages with their own addresses, or times of day yet, and it only reads English.</li>
+<li><strong>Run your business.</strong> This is version 0.0.1, an experiment that works on small programs.</li></ul></div></div></section>
+
+{{install}}
+<script>{
+const verdicts = {{verdicts}}
+const rules = [...document.querySelectorAll('.rule input')], verdict = document.getElementById('verdict')
+const show = () => { verdict.innerHTML = verdicts[rules.map((x) => (x.checked ? 1 : 0)).join('')] }
+rules.forEach((x) => x.addEventListener('change', show))
+verdict.addEventListener('click', (e) => { const add = e.target.closest('[data-add]'); if (!add) return; const rule = rules[add.dataset.add]; rule.checked = true; show(); rule.focus() })
+show() // a browser may have kept what was ticked before the page was loaded again
+
+const app = document.getElementById('app')
+const change = (box, value, kind) => { box.value = value; box.dispatchEvent(new Event(kind, { bubbles: true })) }
+const line = (title) => [...app.contentDocument.querySelectorAll('li')].find((x) => x.querySelector('span')?.textContent === title && x.querySelector('input'))
+const tries = {
+  full(doc) { const [name] = doc.querySelectorAll('form input'), [which] = doc.querySelectorAll('form select'); change(name, 'You', 'input'); which.selectedIndex = [...which.options].findIndex((x) => x.text === 'Bread for beginners'); which.dispatchEvent(new Event('change', { bubbles: true })); doc.querySelector('form button').click() },
+  cut() { const box = line('Bike repair')?.querySelector('input'); if (box) change(box, '0', 'change') },
+  cancel() { line('Bread for beginners')?.querySelector('button').click() },
+}
+const mark = (name) => document.querySelectorAll('[data-for]').forEach((x) => x.classList.toggle('on', x.dataset.for === name))
+document.querySelectorAll('[data-try]').forEach((b) => b.addEventListener('click', () => {
+  const name = b.dataset.try
+  mark(name)
+  if (name === 'again') { app.contentWindow.startOver(); return }
+  // Each try starts from the same sheet, whatever was done to it before.
+  app.addEventListener('load', () => tries[name](app.contentDocument), { once: true })
+  app.contentWindow.startOver()
+}))
+const tabs = [...document.querySelectorAll('[role=tab]')]
+const pick = (tab) => tabs.forEach((t) => { t.setAttribute('aria-selected', t === tab); t.tabIndex = t === tab ? 0 : -1; document.getElementById(t.getAttribute('aria-controls')).hidden = t !== tab })
+tabs.forEach((t, i) => {
+  t.addEventListener('click', () => pick(t))
+  t.addEventListener('keydown', (e) => { const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key]; if (to === undefined) return; e.preventDefault(); const next = tabs.at(to % tabs.length); pick(next); next.focus() })
+})
+}</script>

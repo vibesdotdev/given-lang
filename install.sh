@@ -1,7 +1,7 @@
 #!/bin/sh
 # Puts the `given` program in ~/.local/bin, or in the folder GIVEN_TO names:
 #
-#   curl -fsSL https://raw.githubusercontent.com/vibesdotdev/given-lang/main/install.sh | sh
+#   curl -fsSL https://given.vibes.dev/install.sh | sh
 #
 # It is one file and needs nothing else. GIVEN_VERSION=0.0.1 picks a version; without it you get the newest.
 # What arrives is held to the checksum it was released with, and nothing is put in place if they differ.
@@ -15,7 +15,7 @@ main() {
     'Linux x86_64' | 'Linux amd64') name=given-linux-x64 ;;
     'Linux aarch64' | 'Linux arm64') name=given-linux-arm64 ;;
     'Darwin arm64') name=given-macos-arm64 ;;
-    *) stop "There is no given for $(uname -s) on $(uname -m) yet. $repo says how to run it with Bun." ;;
+    *) stop "There is no given for $(uname -s) on $(uname -m) yet. $repo says how to build it." ;;
   esac
   if [ "$(uname -s)" = Darwin ] && [ "$(sw_vers -productVersion | cut -d. -f1)" -lt 15 ]; then stop "given needs macOS 15 or later."; fi
   if [ -n "${GIVEN_VERSION:-}" ]; then from=$repo/releases/download/v${GIVEN_VERSION#v}; else from=$repo/releases/latest/download; fi
