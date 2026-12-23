@@ -286,7 +286,7 @@ pub fn Spec.logic(s: Spec) -> Vec<File> {
         out.push(File { path: "$path.ts", text: "${w.imports()}\n${s.noted(.Number { m: v.m.clone() })}export const ${camel(v.m.name)} = $code\n" })
     }
     let seen: Vec<str> = []
-    for r in s.ruled() {
+    for r in s.ruled(true) {
         let k: u64 = 1
         for n in seen { if n == r.n { k += 1 } }
         seen.push(r.n.clone())
@@ -295,6 +295,13 @@ pub fn Spec.logic(s: Spec) -> Vec<File> {
         let w = Ts { spec: s.clone() }
         let code = w.rule(r)
         out.push(File { path: "$path.ts", text: "${w.imports()}\n${s.noted(r.m)}$code" })
+    }
+    let links = ""
+    let w = Ts { spec: s.clone() }
+    for t in s.things { for f in t.fields { if f.kind == .Ref { links.push("${w.runtime("belongs")}(${w.set(t.plural)}, ${js(camel(f.name))}, ${w.set(plural(f.to))}, ${js(lasting(t, f))})\n") } } }
+    if !links.is_empty() {
+        index.push("import './rules/links'")
+        out.push(File { path: "rules/links.ts", text: "${w.imports()}\n// What nobody has to say: a link is always to something.\n$links" })
     }
     for o in s.outsides {
         let t = s.named(o.m.thing)
@@ -328,6 +335,7 @@ fn Ts.rule(mut w: Ts, r: Ruled) -> str {
             let t = w.spec.named(m.thing)
             let set = w.set(t.plural)
             let ok = w.check(m.when, t, "")
+            if m.settled { return "${w.runtime("settled")}($set, ${js(camel(m.field ?? ""))}, ${js(why)})\n" }
             "${w.runtime("only")}($set).${act_name(m.act)}($ok, ${js(why)}${if m.field is .Some(f) { ", ${js(camel(f))}" } else { "" }})\n"
         }
         .Rule { m } => {

@@ -15,6 +15,9 @@ pub fn Target.name(t: Target) -> str { match t { .Blood => "blood", .TypeScript 
 pub struct Built { written: Vec<str> = [], kept: u64 = 0, removed: Vec<str> = [], edited: Vec<str> = [], cases: u64 = 0, unchanged: bool = false, wrong: str = "", untried: str = "" }
 struct Held { cases: u64, wrong: str }
 
+const NOTHING: str = "nothing could be tried, because no change in this program ever comes to an end"
+fn Spec.does_something(s: Spec) -> bool { !s.things.is_empty() || !s.buttons.is_empty() || !s.everys.is_empty() }
+
 fn on_disk(path: str) -> Option<str> needs { std.sys.Fs } { try { .Some(hash_file(std.sys.Fs.read_text(path)?)) } catch { _ => .None } }
 fn folder(path: str) -> str { let at = std.text.rfind(path, "/") ?? 0; cut(path, 0, at) }
 fn write(path: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
@@ -154,9 +157,8 @@ fn Json.change(mut j: Json, m: given.Machine, a: given.Change) {
     match a {
         .Add { set, row } => { j.says("do", "add"); j.says("set", m.things[set].set); j.key("row"); j.full_row(m, set, row) }
         .Remove { set, id } => { j.says("do", "remove"); j.says("set", m.things[set].set); j.count("id", id) }
-        .Set { set, id, field, value } => { j.says("do", "set"); j.says("set", m.things[set].set); j.count("id", id); j.says("field", m.things[set].fields[field]); j.key("value"); j.known(m, value) }
-        .Answer { set, id, with } => {
-            j.says("do", "answer")
+        .Set { set, id, with } | .Answer { set, id, with } => {
+            j.says("do", if a is .Set { .. } { "set" } else { "answer" })
             j.says("set", m.things[set].set)
             j.count("id", id)
             j.key("with")
@@ -221,9 +223,10 @@ fn Spec.shown(s: Spec) -> str { let out = ""; for p in s.page { if p.m is .Text(
 fn Spec.held(s: Spec, target: Target, dir: str, upto: u64) -> Held needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, Untried, given.Odd, std.sys.IoError } {
     let name = target.name()
     let c = lower(s)
-    let all = given.Machine.new(c)?.cases(upto, 4000)
+    let all = given.Machine.new(c)?.cases(upto, 4000, false)
     let m: view given.Machine = all.m
     let many = all.all.len()
+    if many == 0 && s.does_something() { return Held { cases: 0, wrong: NOTHING } }
     let j = Json.new()
     j.open('{')
     if target is .Program { .. } { j.says("ask", "try"); j.key("program"); j.core(c) } else { j.called(s) }
@@ -314,7 +317,7 @@ fn Spec.differs(s: Spec, m: given.Machine, x: given.Case, got: std.json.Value) -
         let known = false // it has to be a sentence that said no, and not some other trouble
         for g in s.guards { if s.say(.Guard { m: g.m.clone() }) == why { known = true } }
         for r in s.refuses { if s.say(.Refuse { what: r.m.clone() }) == why { known = true } }
-        if !known { return .Some("refused, but by no sentence: $why") }
+        if !known && !x.link { return .Some("refused, but by no sentence: $why") }
     } else if x.result.is_none() { return .Some("expected it to be refused, got $now") }
     if now != want { return .Some("expected $want, got $now${if x.result.is_none() { ", after refusing it" } else { "" }}") }
     let sets = given.need(got, "sets")?
@@ -337,8 +340,9 @@ fn Spec.differs(s: Spec, m: given.Machine, x: given.Case, got: std.json.Value) -
 // ---- Blood, which is compiled once with every change in it. What is left there keeps holding the code to them.
 
 fn Spec.held_in_blood(s: Spec, dir: str, upto: u64) -> Held needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Untried, given.Odd, std.sys.IoError } {
-    let all = given.Machine.new(lower(s))?.cases(upto, 1500)
+    let all = given.Machine.new(lower(s))?.cases(upto, 1500, true)
     let many = all.all.len()
+    if many == 0 && s.does_something() { return Held { cases: 0, wrong: NOTHING } }
     write("$dir/conform_tests.blood", s.blood_tests(all)?)?
     let tested = in_blood(["test"], dir)?
     if !tested.ok { return Held { cases: many, wrong: first(std.text.trim("${tested.out}${tested.err}"), 4000) } }
@@ -385,7 +389,7 @@ fn Spec.blood_change(s: Spec, m: given.Machine, a: given.Change, mut texts: Vec<
         .Tick { every } => "tick $every/0/"
         .Add { set, row } => { let t = s.named(m.things[set].name); "add ${t.name}/0/${blood_row(m, t, row, mut texts)}" }
         .Remove { set, id } => "remove ${m.things[set].name}/$id/"
-        .Set { set, id, field, value } => { let t = s.named(m.things[set].name); "set ${t.name} ${t.fields[field].name}/$id/${cell(m, t.fields[field], value, mut texts)}" }
+        .Set { set, id, with } => { let t = s.named(m.things[set].name); let f = t.fields[with[0].0].clone(); "set ${t.name} ${f.name}/$id/${cell(m, f, with[0].1, mut texts)}" } // there is never more than one
         .Answer { set, id, with } => {
             let t = s.named(m.things[set].name)
             let out: Vec<str> = []
@@ -441,7 +445,7 @@ fn Spec.blood_tests(s: Spec, all: given.Cases) -> str fails { given.Odd } {
             arms.push("    if verb == \"add ${t.name}\" { w.add_$one(${one}_of(arg))?; return }\n")
             arms.push("    if verb == \"remove ${t.name}\" { w.remove_$one(id)?; return }\n")
         }
-        for f in t.fields { if f.kind != .Ref { arms.push("    if verb == \"set ${t.name} ${f.name}\" { w.set_${one}_${snake(f.name)}(id, ${read_cell(t, f, "arg")})?; return }\n") } }
+        for f in t.fields { if !s.is_settled(t.name, f.name) { arms.push("    if verb == \"set ${t.name} ${f.name}\" { w.set_${one}_${snake(f.name)}(id, ${read_cell(t, f, "arg")})?; return }\n") } }
     }
     for o in s.outsides {
         let t = s.named(o.m.thing)
@@ -453,7 +457,7 @@ fn Spec.blood_tests(s: Spec, all: given.Cases) -> str fails { given.Odd } {
     }
     for i in 0..s.buttons.len() { arms.push("    if verb == \"press $i\" { w.${s.press_name(i)}(${if s.buttons[i].m.set.is_some() { "id" } else { "" }})?; return }\n") }
     let tick: u64 = 0
-    for r in s.ruled() { if r.m is .Every(_) { arms.push("    if verb == \"tick $tick\" { w.every_${r.fn_name}()?; return }\n"); tick += 1 } }
+    for r in s.ruled(false) { if r.m is .Every(_) { arms.push("    if verb == \"tick $tick\" { w.every_${r.fn_name}()?; return }\n"); tick += 1 } }
     if s.me.is_some() { world.push("    w.me = num(sets[${things.len()}])\n") }
     let sets = ""
     for v in s.views { let name = snake(v.m.name); sets.push("    let ${name}_ids: Vec<str> = []\n    for x in w.${snake(s.table(v.m.name).plural)} { if in_$name(w, x) { ${name}_ids.push(\"$${x.id}\") } }\n    sets.push(std.text.join(${name}_ids, \" \"))\n") }

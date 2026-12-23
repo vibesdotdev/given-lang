@@ -14,28 +14,51 @@
   "2dfcedc84fbb70da"
  ],
  "checks": {
-  "19949cc70533e0da": {
+  "bb5017e8e4ad934f": {
    "status": "holds",
-   "situations": 29,
-   "changes": 290,
-   "partial": true,
+   "situations": 16,
+   "changes": 153,
+   "upto": {
+    "things": {
+     "users": 2,
+     "sessions": 2
+    },
+    "values": {},
+    "most": 3
+   },
    "needs": [
     11,
     5
    ]
   },
-  "f7d5dced1c143dd3": {
+  "2ae5f60884ac3d01": {
    "status": "holds",
-   "situations": 29,
-   "changes": 290,
-   "partial": true,
-   "needs": []
+   "situations": 27,
+   "changes": 231,
+   "upto": {
+    "things": {
+     "users": 2,
+     "sessions": 2
+    },
+    "values": {},
+    "most": 3
+   },
+   "needs": [
+    4
+   ]
   },
-  "0049f288fd93017a": {
+  "f8182b80260b1b42": {
    "status": "holds",
-   "situations": 29,
-   "changes": 290,
-   "partial": true,
+   "situations": 16,
+   "changes": 153,
+   "upto": {
+    "things": {
+     "users": 2,
+     "sessions": 2
+    },
+    "values": {},
+    "most": 3
+   },
    "needs": [],
    "idle": []
   }
@@ -62,10 +85,16 @@
      "text": "c04a6360e594d6bb"
     },
     "logic/given.ts": {
-     "text": "d510be12e925b454"
+     "text": "cfef9b52570daa96"
     },
     "logic/index.ts": {
-     "text": "ac593bee7ab2bfd6"
+     "text": "3465ff80b4b548ca"
+    },
+    "logic/rules/links.ts": {
+     "text": "f7b541dec41fc297"
+    },
+    "logic/rules/s002.ts": {
+     "text": "01e963ea21f7ab68"
     },
     "logic/rules/s004.ts": {
      "text": "a494849c98fbcef0"
@@ -87,8 +116,8 @@
     }
    },
    "agrees": {
-    "key": "d785cd6de1b7b28b",
-    "cases": 278
+    "key": "faa9a3098223ed97",
+    "cases": 327
    }
   }
  }
