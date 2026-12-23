@@ -49,8 +49,9 @@ async function request(url, method = 'GET', headers = {}, body) {
   }
   stop(`${base.origin} keeps sending on to somewhere else.`)
 }
-const said = async (r) => (await r.text().catch(() => '')).slice(0, 300)
-const json = async (r, what) => { const t = await r.text(); try { return JSON.parse(t) } catch { stop(`${what} did not answer with JSON: ${t.slice(0, 100)}`) } }
+// The key goes before it is cut off, or a part of it could stay.
+const said = async (r) => hide(await r.text().catch(() => '')).slice(0, 300)
+const json = async (r, what) => { const t = await r.text(); try { return JSON.parse(t) } catch { stop(`${what} did not answer with JSON: ${hide(t).slice(0, 100)}`) } }
 
 const table = (name) => tables.find((t) => t.table === name)
 const called = (t, f) => settings.names?.[t.table]?.[f] ?? f

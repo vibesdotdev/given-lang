@@ -291,6 +291,17 @@ describe('a service that speaks JSON over HTTP', () => {
       expect(() => loose.start()).toThrow('looks like a secret')
     }
   }, 30_000)
+  test('no part of the key is left where a long message is cut off', async () => {
+    for (const [status, cut] of [[500, 300], [200, 100]] as const) {
+      const server = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: (r) => new Response(`${'.'.repeat(cut - 6)}${r.headers.get('authorization')!.slice(7)}`, { status }) })
+      const p = Bun.spawn([http], { env: { ...process.env, CRM_KEY: KEY }, stdin: Buffer.from(JSON.stringify({ source: 1, ask: 'read', with: { address: server.url.href, key: { env: 'CRM_KEY' } }, tables: [{ table: 'users', set: 'users', fields: [] }] })), stdout: 'pipe', stderr: 'pipe' })
+      const said = await new Response(p.stderr).text()
+      expect(await p.exited).toBe(1)
+      expect(said).toContain('......')
+      expect(said).not.toContain(KEY.slice(0, 4))
+      await server.stop(true)
+    }
+  })
   test('it does what it says, and without exact ETags it says that it can not', async () => {
     await tell({ set: { users: [], sessions: [] } })
     const { d } = await app(ALL, crm({ idempotent: true }))
