@@ -153,6 +153,10 @@ Dijkstra's [objection](https://www.cs.utexas.edu/~EWD/transcriptions/EWD06xx/EWD
 because it makes nonsense hard to write. Given is a formal notation that looks like English, so it keeps that use, and pays by
 looking as if it understands more than it does.
 
+COBOL is the older form of the same hope, that managers could read the program. (This is from general knowledge, not looked up.) Its
+sentences are still steps, one after another, so reading one doesn't tell you what is always true. Given's sentences are rules and
+promises. English words alone would be COBOL again.
+
 ### Gherkin and Cucumber
 
 *Better:* It works with any language and any program that already exists, and its authors call it [a way for people to agree on what they
