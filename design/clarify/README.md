@@ -55,6 +55,8 @@ it stays when you scroll. Today it can't be settled, because Given has no senten
 Show a header bar at the top of every page with the page's name.
 ```
 
+Those sentences are there now, in [design/layout](../layout/README.md), a little different from this one: it becomes "Show a header at the top."
+
 It is then *clear, with something filled in*: "every page" and "the page's name" were chosen, are written out, and can be edited.
 It asks only when a choice changes what someone can do or see, not how it looks. "Make it feel fast and friendly" stays not settled, because nothing could check it.
 

@@ -358,14 +358,39 @@ has to be shown, in the right words.
 - **What matters to no sentence is still tried.** The checker leaves such a field empty, since nothing depends on it. Here
   it gets a value of its own in every row, or a page that showed the wrong field would look right.
 - **It is an option, not a part of every build,** because a build can't need a browser. Playwright is used if it is
-  there. The tests do this for every sample, and break a page in 32 ways to see that each is noticed.
+  there. The tests do this for every sample, and break pages in 67 ways to see that each is noticed: 32 in what they show and do, and
+  35 in where things are.
 - **It is for the Svelte made here.** It knows how these pages are laid out, so it can't be pointed at just any page.
 
 The markup is plain HTML: a `section` with a heading for each list, a `ul` of what is in it, a `dl` for its columns, and a
 label for every box. `page.css` is how that looks until you say otherwise: light and dark, on a phone or a wide screen.
 Everything in it is in a layer, so any style of your own wins. Once you have changed it, it is never written over, and it
-can be emptied. `page.ts` does two things that markup can't: it says a refusal again when it is the same one, and keeps
-the place of whoever uses a keyboard when the thing they were on goes away.
+can be emptied, because `layout.css` keeps what the sentences and the next part promise. `page.ts` does three things that markup can't: it says a refusal
+again when it is the same one, keeps the place of whoever uses a keyboard when the thing they were on goes away, and keeps what a link or
+the Tab key goes to out from under a header that stays.
+
+### Where things go
+
+What is shown is in the order of the file, until "Put …" says otherwise. [design/layout](design/layout/README.md) has the reasons, and
+[blood/layout.blood](blood/layout.blood) works out where everything goes. `--look` measures it at 360 by 640 and at 1280 by 800, with nothing on the page, with
+the most the checker had, and with names of 62 letters without a space:
+
+| Sentence | Promise |
+|---|---|
+| `Show a header at the top.` | There is one, with nothing above it, from side to side. What the page is called is in it, and everything that wasn't put in it starts below it. |
+| `Show a header that stays at the top.` | It is also there after scrolling to the end, nothing shows through or over it, and it takes at most a third of a phone. A screen lower than 24 lines keeps nothing there. |
+| `Show a "Help" link to "https://…".` | It goes there, or to a place on the same site, such as "/help". |
+| `Show links to the sections.` | One for each, in order. Following it leaves the heading of that section where it can be seen. |
+| `Put … in the header.`, `Put … in a section called "Shelf".` | Everything named is inside, in that order. The section is named by its heading. |
+| `Put … beside each other.` | On a desktop, each to the right of the one before, with their tops in line. On a phone, one below the other in the same order. |
+| `Put … below ….` | It starts below, on every screen. |
+| any page | Nothing is cut off, wider than the screen, or on top of something else. The Tab key goes to everything that can be used in the order it is read, and back, and each can be seen then. One `main`, no level of heading left out. |
+
+- **What can't be put somewhere is refused when it is read:** what the page doesn't show, or shows twice, a list in the header, two places for one thing, and
+  one below another that is below it. The order of these sentences makes no difference, so neither does which is said first.
+- **A header with nothing in it is not built.** It would be an empty bar, and Given makes up no words.
+- **What is left to taste is not sayable:** colours, sizes, "modern". Neither are several pages with addresses of their own, things that open and close, or
+  a footer.
 
 ## Targets from anywhere
 
@@ -396,6 +421,7 @@ those about a program. The tests here use nothing else. They may still change; t
 `given core app.given` prints it. The types are in [blood/core.blood](https://github.com/vibesdotdev/given-lang/blob/main/blood/core.blood), and `given` is its version. In version 2, a `set`
 change has `with`, any number of fields that change at once, and what is settled is a guard like any other. In version 3, every guard, every limit in `refuses` and every `implied`
 promise has `tells`, beside `says`, and `refused` in an answer has to be one of those: `says` is for a comment, and `tells` for whoever is refused. `n` is the statement.
+A page has `header`, `link`, `links` and `put` too, which a target that makes no page needs nothing of.
 A target for version 2 answers with `says`, so it is no longer accepted, and has to use `tells` there and nothing else.
 
 - The middle form has a short way to say each common thing. This has one way for everything, so there is less to
@@ -446,7 +472,8 @@ be more than one sentence. Something that can be said but changes nothing, such 
    declared, or puts words on the page that the author didn't write, is thrown out. What is written down is what the grammar says back.
 3. The checker runs the readings side by side, and finds the shortest situation in which they do or show something different.
    If there is none, there is nothing to ask: the first is taken, and the others are mentioned. Two readings of the grammar itself are
-   always asked about. A few of each thing may be too few to tell them apart.
+   always asked about. A few of each thing may be too few to tell them apart. The exception is when only looks are at stake: whether a header stays
+   when someone scrolls is chosen, and it says so.
 4. Otherwise somebody has to say. Nothing is written until every question has its answer.
 5. The checker looks at the result, whatever the model thought, and asks if something is only promised, only looked at when it is
    added, a right that people can give themselves, never lets anything through, breaks a promise, or can be done by
@@ -480,6 +507,9 @@ does and not what was meant. A "whenever" is only drafted when every function th
 also does the same follow-up. If they differ, both are named and nothing is assumed. Code that fits no
 sentence is listed with its line number.
 
+Where things are comes back too: a `header`, links, sections with more than one thing in them and a heading of their own, and the classes `beside` and `below` that
+the Svelte made here uses. What someone else's CSS puts beside something isn't seen.
+
 What a function asks before its change, `if (!title || hours > 40) return`, is drafted as "Only add a task when …", and `if (…) { … }` around
 all of it is the same. The sentence has to stop exactly what the code stops: `tests/lift.test.ts` runs both on the same calls. So
 `if (member?.banned) return` is listed as not understood until the code also says what happens when there is no member.
@@ -498,7 +528,7 @@ all of it is the same. The sentence has to stop exactly what the code stops: `te
   screen with `--look`, in Chromium and no other browser. That tries some of the changes, not all of them, and says
   nothing about whether a page is pleasant to use.
 - **The Blood target reuses the lowest free id,** which a real system should not do.
-- **Not sayable yet:** keeping a field secret, today's date and times of day, searching, grids and turns, and numbered lists. `samples/` has one app for each,
+- **Not sayable yet:** pages with addresses of their own, and things that open and close, keeping a field secret, today's date and times of day, searching, grids and turns, and numbered lists. `samples/` has one app for each,
   and `tests/samples.test.ts` lists which are waiting.
 - **Lifting knows a handful of common patterns** and reads only TypeScript and Svelte.
 
