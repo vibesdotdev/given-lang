@@ -249,7 +249,7 @@ fn Spec.held(s: Spec, target: Target, dir: str, upto: u64) -> Held needs { std.s
     }
     j.close(']')
     j.close('}')
-    let said = if target is .Program { path, .. } { ask(path, name, "try", j.out)? } else { run_typescript(name, j.out)? }
+    let said = if target is .Program { path, .. } { ask(path, name, "try", j.out)? } else { run_script(name, RUN, j.out, ["node", "bun", "deno"], "Trying what was generated needs Node 22.18 or later, Bun or Deno")? }
     s.compared(name, all, said)?
 }
 fn Spec.compared(s: Spec, name: str, all: given.Cases, said: std.json.Value) -> Held fails { given.Odd } {
@@ -297,19 +297,18 @@ fn Json.called(mut j: Json, s: Spec) {
     j.close('}')
 }
 priv const OLD: str = "is too old to run TypeScript" // run.mjs says so
-/// With whatever is here to run it.
-fn run_typescript(name: str, message: std.bytes.Bytes) -> std.json.Value needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, Untried, std.sys.IoError } {
+/// Runs one of the scripts kept here with whatever there is to run it.
+fn run_script(name: str, script: str, message: std.bytes.Bytes, by: Vec<str>, needs: str) -> std.json.Value needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, Untried, std.sys.IoError } {
     let at = own_folder()?
     let file = "$at/try.mjs"
-    write(file, "$RUN\nawait main()\n")?
+    write(file, "$script\nawait main()\n")?
     let ran: Option<Ran> = .None
-    for x in ["node", "bun", "deno"] {
+    for x in by {
         let args: Vec<str> = if x == "deno" { ["run", "-A", "--unstable-sloppy-imports", file.clone()] } else { [file.clone()] }
         let tried: Option<Ran> = try { .Some(run(x, args, "", message)?) } catch { std.sys.IoError { .. } => .None }
         if tried is .Some(r) { ran = .Some(r.clone()); if r.ok || !std.text.contains(r.err, OLD) { break } }
     }
     try { std.sys.Fs.remove_tree(at)? } catch { _ => {} }
-    let needs = "Trying what was generated needs Node 22.18 or later, Bun or Deno"
     let .Some(r) = ran else { fail Untried { why: "$needs, and none of them is here." } }
     if !r.ok && std.text.contains(r.err, OLD) { fail Untried { why: "$needs, and the Node here is older." } }
     answer(r, name, "try")?

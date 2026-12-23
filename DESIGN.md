@@ -285,7 +285,7 @@ and the `og:` and `twitter:` tags that decide what a pasted link looks like. Eac
 belongs, and what was not said is left out, never made up. Addresses have to be whole, because whoever is sent a link has only the link.
 
 Most places that show a link don't run the page. The tags are in `<svelte:head>`, so they reach those places when
-the page is made on a server, as SvelteKit does, or ahead of time, as `src/page.ts` does.
+the page is made on a server, as SvelteKit does, or ahead of time, as `tests/page.ts` does.
 
 ## Pages
 

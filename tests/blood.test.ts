@@ -357,7 +357,7 @@ describe('building', () => {
     const go = inTurns()
     const page = 'out/app/svelte/page.css'
     // Without what takes long to check, and has nothing to do with how the page is made.
-    const app = KINDS.split('\n').filter((l) => !/^(Refuse|Only)|team of the setting/.test(l)).join('\n').replace(' and a mode and belongs to a team', ' and a mode')
+    const app = KINDS.split('\n').filter((l) => !/^(Refuse|Only)/.test(l)).join('\n')
     expect(go({ 'app.given': app }, ['build', 'app.given', '--to', 'svelte', '--upto', '1']).out).toContain('behaves as the sentences say')
     const mine = go({}, ['build', 'app.given', '--to', 'svelte', '--upto', '1'], (x) => writeFileSync(`${x}/${page}`, 'main { color: green }'))
     expect(mine.out).toContain('left alone page.css: it was edited by hand.\n')

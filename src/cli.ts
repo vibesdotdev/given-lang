@@ -26,7 +26,6 @@ given forms                              list the kinds of sentence
 given --version                          which one this is
 
 build    --out DIR    where generated files go (default: out/NAME/TARGET)
-         --look       for svelte: also try the page itself in a real browser, which needs Playwright
          --even-if-unsure   also when a check gave up, but never when something breaks
 check    --upto N     how many of each thing to try (default 2), and for "why", how many were tried
 draft    --accept     add the sentences to the file, if nothing breaks
@@ -39,7 +38,7 @@ const args = process.argv.slice(2)
 const option = (name: string) => { const i = args.indexOf(name); return i < 0 ? undefined : args.splice(i, 2)[1] }
 const flag = (name: string) => { const i = args.indexOf(name); return i >= 0 && !!args.splice(i, 1) }
 const [to, outDir, dbPath, upto] = [option('--to'), option('--out'), option('--db'), Number(option('--upto') ?? 2)]
-const [applying, withRules, accepting, looking, guessing] = [flag('--apply'), flag('--rules'), flag('--accept'), flag('--look'), flag('--even-if-unsure')]
+const [applying, withRules, accepting, guessing] = [flag('--apply'), flag('--rules'), flag('--accept'), flag('--even-if-unsure')]
 const [verb, file, ...more] = args
 
 function stop(message: string): never {
@@ -175,7 +174,6 @@ else if (verb === 'lift') {
     const known = () => { try { return targetOf(to ?? '') } catch (e) { stop((e as Error).message) } }
     const target = known()
     if (!target) stop(`Say what to build with --to: ${Object.keys(TARGETS).join(', ')}, or the path of a program, such as ./my-target.`)
-    if (looking && target.name !== 'svelte') stop('Only a page can be looked at: --to svelte --look')
     const dir = resolve(outDir ?? `out/${basename(file, '.given')}/${target.name}`)
     const b = await build(spec, target, dir, lock, upto).catch((e: Error) => stop(reason(e)))
     keep(file, lock)
@@ -186,10 +184,5 @@ else if (verb === 'lift') {
     if (b.agrees?.wrong) stop(`${red('The generated code does not do what the sentences say:')}\n${b.agrees.wrong}`)
     if (b.untried) { console.error(`${bold('Written, but not tried.')} ${b.untried} With that in place, build again.`); process.exit(2) }
     console.log(`  behaves as the sentences say in all ${b.agrees!.cases} changes tried${b.agrees!.kept ? dim(' (unchanged)') : ''}`)
-    if (looking) {
-      const r = await (await import('./look')).look(spec, dir, upto).catch((e: Error) => stop(e.message))
-      if (r.wrong) stop(`${red('The page does not show or do what the sentences say:')}\n${r.wrong}`)
-      console.log(`  shows what the sentences say in a browser, after all ${r.cases} changes tried, ${r.byHand} of them by hand`)
-    }
   }
 }

@@ -40,7 +40,7 @@ export const NEVER = 'There are never sessions whose user is not in active users
 export const KINDS = `A team has a name.
 A person has a last-name and a birthday date and an age number and a role of guest, member or owner and an admin flag and belongs to a team.
 A badge belongs to a person.
-A setting has a dark flag and a size number and a mode and belongs to a team.
+A setting has a dark flag and a size number and a mode.
 There is one setting with dark equals true and size equals 3 and mode equals "a".
 Get people with admin equals true as admins.
 Get people with role equals owner as owners.
@@ -55,7 +55,6 @@ Show a "Tidy" button to remove admins.
 Show the dark of the setting.
 Show the size of the setting.
 Show the mode of the setting.
-Show the team of the setting.
 Show a "Lights" button to set the dark of the setting to false.
 Show a "Bigger" button to increase the size of the setting by 1.
 Show a form to add a team with name.

@@ -1,4 +1,4 @@
-// Bundles a generated Svelte app into one HTML file, to look at it: bun src/page.ts DIR OUT.html
+// Bundles a generated Svelte app into one HTML file, to look at it: bun tests/page.ts DIR OUT.html
 
 import { basename, join, resolve } from 'node:path'
 import { compile } from 'svelte/compiler'
@@ -48,7 +48,7 @@ Object.assign(window, { logic, again: () => { unmount(app); app = mount(App, { t
 
 if (import.meta.main) {
   const [dir, out] = process.argv.slice(2).map((p) => resolve(p))
-  if (!dir || !out) throw new Error('bun src/page.ts DIR OUT.html')
+  if (!dir || !out) throw new Error('bun tests/page.ts DIR OUT.html')
   await Bun.write(out, await pageOf(dir))
   console.log(out)
 }

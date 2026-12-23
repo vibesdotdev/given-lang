@@ -61,7 +61,7 @@ describe('what a page says about itself', () => {
   test('is in the file itself, for those who read it without running it', () => {
     const d = dir()
     for (const u of svelte.units(read(`${HEAD}\nShow "Hello".`))) { mkdirSync(dirname(join(d, u.path)), { recursive: true }); writeFileSync(join(d, u.path), u.text()) }
-    const p = Bun.spawnSync([process.execPath, 'src/page.ts', d, `${d}.html`])
+    const p = Bun.spawnSync([process.execPath, 'tests/page.ts', d, `${d}.html`])
     expect(p.stderr.toString()).toBe('')
     const html = Bun.file(`${d}.html`).text()
     return html.then((h) => {
