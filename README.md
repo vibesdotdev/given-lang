@@ -72,6 +72,7 @@ bun src/cli.ts why examples/workshop.given 101            # how a sentence came 
 bun src/cli.ts check examples/users.given                 # read, check, build, core and forms, as above
 bun src/cli.ts build examples/users.given --to sqlite     # or postgres, mysql, and all of the above
 bun src/cli.ts build samples/todo.given --to examples/targets/python             # or a target of your own
+bun src/cli.ts build samples/todo.given --to svelte --look                       # and try the page in a browser, with Playwright
 bun src/cli.ts data samples/todo.given --db todo.db       # what a database needs, and what in it breaks a promise
 bun src/cli.ts draft samples/todo.given "never more than two things on the go"   # loose English to sentences
 bun src/cli.ts lift examples/lift/Members.svelte          # code to sentences

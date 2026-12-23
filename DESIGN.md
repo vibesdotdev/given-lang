@@ -227,12 +227,34 @@ Whenever a charge becomes paid, mark that charge's order as paid.
 ## What a page says about itself
 
 `The page is called "Members".`, `The page is about "…".`, `The page is at "https://…".` and `The page has the
-picture "https://…" of "…".` become the title, the description, the canonical address, and the `og:` and `twitter:`
-tags that decide what a pasted link looks like. Each thing is said once and used wherever it belongs, and what was
-not said is left out, never made up. Addresses have to be whole, because whoever is sent a link has only the link.
+picture "https://…" of "…".` become the title, which is also the page's heading, the description, the canonical address,
+and the `og:` and `twitter:` tags that decide what a pasted link looks like. Each thing is said once and used wherever it
+belongs, and what was not said is left out, never made up. Addresses have to be whole, because whoever is sent a link has only the link.
 
 Most places that show a link don't run the page. The tags are in `<svelte:head>`, so they reach those places when
 the page is made on a server, as SvelteKit does, or ahead of time, as `src/page.ts` does.
+
+## Pages
+
+`given build app.given --to svelte --look` holds a page to the sentences in a real browser. It takes about 150 of
+the changes the checker tries, some of every kind in every place they can be made. For each, it puts the page in that
+situation and compares what can be seen: lists, their order, columns, counts, numbers, and boxes and buttons only for
+those they are for. Then it does what a person would, by mouse and by keyboard in turn: press the button, fill in the
+form, tick the box. What has no button, such as time going by, happens underneath, and the page has to follow. A refusal
+has to be shown, in the right words.
+
+- **What should be there comes from the sentences,** through the checker's own machine, and never from the generated code.
+- **What matters to no sentence is still tried.** The checker leaves such a field empty, since nothing depends on it. Here
+  it gets a value of its own in every row, or a page that showed the wrong field would look right.
+- **It is an option, not a part of every build,** because a build can't need a browser. Playwright is used if it is
+  there. The tests do this for every sample, and break a page in 32 ways to see that each is noticed.
+- **It is for the Svelte made here.** It knows how these pages are laid out, so it can't be pointed at just any page.
+
+The markup is plain HTML: a `section` with a heading for each list, a `ul` of what is in it, a `dl` for its columns, and a
+label for every box. `page.css` is how that looks until you say otherwise: light and dark, on a phone or a wide screen.
+Everything in it is in a layer, so any style of your own wins. Once you have changed it, it is never written over, and it
+can be emptied. `page.ts` does two things that markup can't: it says a refusal again when it is the same one, and keeps
+the place of whoever uses a keyboard when the thing they were on goes away.
 
 ## Targets from anywhere
 
@@ -293,8 +315,9 @@ sentence is listed with its line number.
 - **It cannot tell whether a sentence says what you meant.** Saying it back is the only safeguard.
 - **Generated programs only keep things in SQLite.** Postgres and MySQL are targets: they apply the sentences
   themselves, for any program that uses them. `connect` and `given data` don't reach them yet.
-- **The markup is not compared.** The logic under a Svelte component is replayed and compared. The
-  component itself is only compiled.
+- **A page is only looked at when asked.** `given build` compares the logic under a page every time, and what is on the
+  screen with `--look`, in Chromium and no other browser. That tries some of the changes, not all of them, and says
+  nothing about whether a page is pleasant to use.
 - **The Blood target reuses the lowest free id,** which a real system should not do.
 - **Not sayable yet:** keeping a field secret, today's date and times of day, searching, grids and turns, and numbered lists. `samples/` has one app for each,
   and `tests/samples.test.ts` lists which are waiting.
@@ -319,7 +342,7 @@ after what it is made from, which nothing ever finished reading.
 | The `given` command | `read`, `now`, `why`, `check`, `build`, `core` and `forms`: the same output and the same exit code. One file that needs nothing else, for Linux, macOS and Windows. Code it can't run where it is, it writes, calls untried, and ends with 2 |
 | The lock file | done: byte for byte the same, and tested by letting the two programs take turns on one folder |
 | Building Blood, TypeScript and Svelte, and building with any program as a target | done: the same files, tried against the same changes. TypeScript is run by whichever of Node, Bun and Deno is there |
-| Building for databases, data files and drafting | next. Until then the program in Blood says to use the TypeScript one |
+| Building for databases, data files and drafting | next. Until then the program in Blood says to use the TypeScript one, and so does `--look` |
 | Lifting | last. It needs TypeScript's and Svelte's own parsers, so it can stay a separate program |
 
 ## Open questions
