@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { attempt, build, canonical, check, given, now, read, ReadError, type Change, type World } from './given'
+import { attempt, build, canonical, check, given, now, read, ReadError, readIn, type Change, type World } from './given'
 import { dir } from './helpers'
 
 const BASE = `A workshop has a title and a places number and a full flag.
@@ -81,6 +81,43 @@ describe('it is asked when nobody said whose', () => {
     expect(given(['fmt', 'a.given'], at).code).toBe(0)
     expect(readFileSync(join(at, 'a.given'), 'utf8')).toContain('the number of all signups')
     expect(now(read(`${BASE}There are never workshops where the number of all signups is more than 3.`))).toContain('the number of all signups')
+  })
+})
+
+describe('"there are no signups" is a number too', () => {
+  for (const [words, own, anywhere] of [
+    ['Only change places of a workshop when there are no signups.', 'it has no signups', 'there are no signups anywhere'],
+    ['Only change places of a workshop when there is no signup with paid equals true.', 'it has no signups with paid equals true', 'there is no signup anywhere with paid equals true'],
+    ['Only change places of a workshop when there are signups.', 'it has any signups', 'there is a signup anywhere'],
+    ['Only change places of a workshop when there are any paid signups.', 'it has any paid signups', 'there is a paid signup anywhere'],
+    ['Only change places of a workshop when I am in people or there are no signups.', 'or it has no signups', 'or there are no signups anywhere'],
+    ['Get workshops where there are no signups as empty.', 'Get workshops that have no signups', 'Get workshops where there are no signups anywhere'],
+    ['There are never workshops where there is a signup with paid equals true.', 'that have any signups with paid equals true', 'where there is a signup anywhere with paid equals true'],
+    ['Whenever a workshop is added, if there are no signups, remove that workshop.', 'if it has no signups', 'if there are no signups anywhere'],
+    ['Only change size of a city when there are no trips.', 'it has no trips', 'there are no trips anywhere'],
+  ] as const) test(words, () => {
+    const asked = choices(words).map((x) => x.replace(/ {2}# .*$/, ''))
+    expect(asked.length).toBe(2)
+    expect([asked[0]!.includes(own), asked[1]!.includes(anywhere)]).toEqual([true, true])
+    for (const x of asked) expect(back(x)).toBe(x)
+  })
+  test('in ordinary words too', () => {
+    const all = (words: string) => { try { return readIn({ 'a.given': BASE + words }).statements.at(-1)!.says } catch (e) { return (e as ReadError).hint.split('\n').slice(1).map((x) => x.trim()) } }
+    expect(all('A workshop can only be removed if there are no signups.')).toEqual(["Only remove a workshop when it has no signups.  # Each workshop's own.", 'Only remove a workshop when there are no signups anywhere.  # Anywhere.'])
+    expect(all('A workshop can only be removed if there are no signups anywhere.')).toEqual(['Only remove a workshop when there are no signups anywhere.'])
+  })
+  test('"at all" is anywhere', () => expect(back('Only change places of a workshop when there are no signups at all.')).toBe('Only change places of a workshop when there are no signups anywhere.'))
+  test('and with two ways to belong, some of them says which', () => expect(choices('Only change size of a city when there are trips.').length).toBe(3))
+  test('but nothing is asked when there is nothing else it could be', () => {
+    for (const x of ['Only change limit of a person when I am in people or there are no cities.', 'Only add a person when there are no people.', 'Only add a workshop when there are no cities.', 'Only add a signup when there is no signup with workshop equals its workshop and person equals its person.', 'Only add a trip when there is another trip with start equals its start.'])
+      expect(back(x)).toBe(x)
+  })
+  test('what someone is told, and what it does', () => {
+    const text = (when: string) => `A workshop has a places number.\nA signup belongs to a workshop.\nOnly change places of a workshop when ${when}.`
+    const world: World = { workshops: [{ id: 1, places: 0 }, { id: 2, places: 0 }], signups: [{ id: 1, workshop: 2 }] }
+    const change: Change = { do: 'set', set: 'workshops', id: 1, with: { places: 5 } }
+    expect(attempt(read(text('it has no signups')).program, [{ world, change }])[0]!.refused).toBeUndefined()
+    expect(attempt(read(text('there are no signups anywhere')).program, [{ world, change }])[0]!.refused).toBe("A workshop's places can only be changed when there are no signups anywhere.")
   })
 })
 

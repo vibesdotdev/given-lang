@@ -345,7 +345,7 @@ pub fn Mentions.expr(mut m: Mentions, e: Expr) {
         .Find { set, id } => { m.set(set); m.expr(id) }
         .Two { a, b, .. } => { m.expr(a); m.expr(b) }
         .And { of } => for x in of { m.expr(x) }
-        .Some { set, so, .. } => { m.set(set); m.expr(so) }
+        .Some { set, so, .. } => { m.counts = true; m.set(set); m.expr(so) }
         .Count { set, so, .. } => { m.counts = true; m.set(set); m.expr(so) }
     }
 }
@@ -360,7 +360,8 @@ pub fn Mentions.value(mut m: Mentions, v: Value) {
 pub fn Mentions.pred(mut m: Mentions, p: Pred) {
     match p {
         .Two { value, .. } => m.value(value)
-        .In { set, .. } | .None { set } => m.set(set)
+        .In { set, .. } => m.set(set)
+        .None { set } => { m.counts = true; m.set(set) }
         .Me { is_so } => { m.me = true; if is_so is .Some(x) { m.pred(x) } }
         .Any { of } => for x in of { m.pred(x) }
         .Test { of } => m.expr(of)

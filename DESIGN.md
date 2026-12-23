@@ -518,7 +518,9 @@ all there are, and nobody would notice which before it refuses someone. So it is
 - It is also asked when only the other side leads there: "Only add a signup when the number of signups is less than its workshop's places."
 - Where it can be only one thing it is not asked. "Only add a signup when the number of signups is less than 100" is all of them, and in "Show workshops as a list with
   the number of signups" each line has its own.
-- What is said back is "their" or "all". If a later sentence says that signups belong to a workshop, an earlier one that counted them has to say which.
+- **"There are no signups"** and "there is a signup" are numbers too, and the same goes for them: "it has no signups" is its own, "there are no signups anywhere"
+  is none at all, with conditions or without. In "when I am an admin or there are no admins", about a user, admins belong to nobody, so it is not asked.
+- What is said back is "their" or "all", and "it has" or "anywhere". If a later sentence says that signups belong to a workshop, an earlier one that counted them has to say which.
 - There is no such question about totals. "Get the total price of orders as …" is about all of those orders, and a condition can't have a total in it yet.
 
 `readings` in [blood/readings.blood](https://github.com/vibesdotdev/given-lang/blob/main/blood/readings.blood) gives all of them, for something that wants to ask. One reading can

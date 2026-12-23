@@ -167,7 +167,7 @@ struct Reader {
     open: Vec<str> = [], // what tells apart the ones that "the member" could be, when it can't be read
     take: Option<u64> = .None, // which of those to read it as
     wide: Vec<str> = [], // what was said to be all of them
-    counts: Vec<(Expr, bool)> = [], // the numbers that count nobody's own, in order, and whether they said "all"
+    counts: Vec<(Expr, bool)> = [], // the numbers that count nobody's own, "there are no signups" too, in order, and whether they said "all"
     asks: Vec<Reading> = [], // what it could mean, when it doesn't say whose
     said: bool = false, // these are words that `say` made, so there is nothing to ask
     names: Vec<(str, u64)> = [], // the ones that "there is a …" and "the number of …" are looking at
@@ -743,15 +743,23 @@ fn Reader.pred(mut r: Reader, t: u64, who: Option<u64>) -> Vec<Pred> fails { Tro
     if r.peek(0) == "where" && r.peek(1) == "there" { r.i += 1 }
     if r.eat("there are") || r.eat("there is") {
         let not = r.eat("no")
+        r.eat("any")
         let other = r.any("another other")
         let set = r.set_name()?
+        let all = r.eat("anywhere") || (not && r.eat("at all")) // or else it may have to say whose
         let u = r.of(set)
         if other && u != t { fail r.not("a ${r.name(t)} is not one of $set, so there is no \"other\" one", "") }
         let conds: Vec<Expr> = []
         if other { conds.push(.Two { op: .Ne, a: get("id", var(r.nested())), b: get("id", var("row")) }) }
         if r.starts_preds() { conds.append_move(r.inner(u, who)?) }
-        if !conds.is_empty() { return [r.exists(set, move conds, not)] }
-        return if not { [.None { set }] } else { [.Test { of: .Some { set, name: r.nested(), so: .And { of: [] } } }] }
+        if !conds.is_empty() {
+            r.counts.push((.Some { set: set.clone(), name: r.nested(), so: all_of(conds.clone()) }, all))
+            return [r.exists(set, move conds, not)]
+        }
+        if not { r.counts.push((none_of(set), all)); return [.None { set }] }
+        let some: Expr = .Some { set, name: r.nested(), so: .And { of: [] } }
+        r.counts.push((some.clone(), all))
+        return [.Test { of: some }]
     }
     let me: Value = .Named { name: "me" }
     if r.eat("it belongs to me") { let a = r.asker()?; return [.Two { field: r.back(t, a)?, op: .Eq, value: move me }] }
