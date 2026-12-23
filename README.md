@@ -64,7 +64,7 @@ doesn't take them for tested.
 `given` is written in [Blood](https://blood-lang.org), in [blood/](https://github.com/vibesdotdev/given-lang/tree/main/blood). With Blood 0.0.19 and Clang 16 or later:
 
 ```sh
-cd blood && blood build given.main -o=../given && cd ..
+cd blood && blood pkg fetch && blood build given.main -o=../given && cd ..
 ./given check samples/todo.given
 ```
 
