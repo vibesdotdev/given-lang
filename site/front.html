@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en-US">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Given: programs written in plain English</title>
+<meta name="description" content="A programming language whose programs are English sentences. The same sentences are the logic, the promises that get checked, and the source for Blood, TypeScript, Svelte, SQLite, Postgres, MySQL or a target of your own.">
+<link rel="canonical" href="https://given.vibes.dev/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Given">
+<meta property="og:locale" content="en_US">
+<meta property="og:url" content="https://given.vibes.dev/">
+<meta property="og:title" content="Given: programs written in plain English">
+<meta property="og:description" content="The sentences are the program, and the promises it has to keep. Given looks for a way to break them before it writes any code.">
+<meta property="og:image" content="https://given.vibes.dev/site/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Two rules and a promise of a lending library, in English, and below them: this promise holds.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="site/icon.svg" type="image/svg+xml">
+<link rel="preload" href="site/fonts/literata.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="site/site.css">
+<link rel="stylesheet" href="site/front.css">
+</head>
+<body>
+<header class="top"><a class="name" href="./">Given</a>
+<nav aria-label="Site"><a href="#targets">Targets</a><a href="#limits">Limits</a><a href="PRIOR-ART.html">Compared</a><a class="keep" href="README.html">Guide</a><a class="keep" href="https://github.com/vibesdotdev/given-lang">GitHub</a></nav></header>
+<main>
+
+<section class="band hero" aria-labelledby="h">
+<header><h1 id="h">A programming language written in English</h1>
+<p>The sentences are the program, and the promises it has to keep. Given looks for a way to break them, and only then writes the code.</p></header>
+<div class="sheet">
+<div class="program"><p class="hint">A lending library. Take out a rule, and see what goes wrong.</p>
+<ol class="lines">{{program}}</ol></div>
+<div class="verdict" id="verdict" aria-live="polite">{{verdict}}</div>
+</div>
+</section>
+
+<section class="band" aria-labelledby="app-h"><div class="two">
+<div><h2 id="app-h">Those sentences, running</h2>
+<p>This is the Svelte app that Given wrote for the library. Nobody added any logic to it by hand; the fonts, the colours and the first few books are ours.</p>
+<p>Ines already has two books. Lend a third to Ines, or lend a book that is out, and the app says why it can’t.</p>
+<p>What Ines is told comes from the sentence too. No model writes it, and none runs in the app.</p>
+<button id="again" type="button">Start the app over</button></div>
+<div class="window"><iframe id="app" src="site/app.html" title="The library, as the app Given made" loading="lazy"></iframe></div>
+</div></section>
+
+<section class="band ink" id="targets" aria-labelledby="t-h">
+<header><h2 id="t-h">One sentence, seven targets</h2>
+<p>Given writes the code, then makes the same changes to it that it made while checking, and compares every result.</p></header>
+<p class="said">Only add a loan when its book is in books on the shelf.</p>
+<div role="tablist" aria-label="Made for">{{tabs}}</div>
+{{panels}}
+</section>
+
+<section class="band wide" aria-labelledby="w-h">
+<header><h2 id="w-h">Write it the way you’d say it</h2>
+<p>There are many ways to say something, and one way it is written down. Given reads yours and says back exactly what will run. These need no AI model. When a sentence could mean two things, it asks.</p></header>
+<dl class="pairs">{{pairs}}</dl>
+</section>
+
+<section class="band wide" aria-labelledby="b-h">
+<header><h2 id="b-h">Bring code you already have</h2>
+<p>Given turns TypeScript, Svelte and SQLite databases back into sentences. In this component, a user who is removed loses their sessions. One who is deactivated keeps them. In sentences, that gap is easy to see.</p></header>
+<div class="back"><div><h3>Members.svelte</h3><pre tabindex="0"><code>{{members}}</code></pre></div>
+<div><h3>What Given read in it</h3><ol class="lines">{{lifted}}</ol></div></div>
+</section>
+
+<section class="band" aria-labelledby="c-h"><h2 id="c-h" style="margin-bottom:2rem">How a promise is checked</h2>
+<div class="cover">
+<div><h3>It tries everything small</h3><p>From nothing, it makes every change anyone could make, in every order, with up to two of each thing or as many as you ask for. It shows the shortest way to break a promise, and a sentence that would fix it.</p></div>
+<div><h3>It proves what it can</h3><p>With z3 or cvc5 on your computer, it also tries to prove each promise for any number of things. It says which ones it proved and which are only true so far.</p></div>
+<div><h3>It tries the code it wrote</h3><p>The same changes go through the generated code. For this library, that was {{changes}} changes in TypeScript, and every result agreed. Code is tried in this way, not proved.</p></div>
+</div></section>
+
+<section class="band limits" id="limits" aria-labelledby="l-h">
+<h2 id="l-h" style="margin-bottom:2rem">What it can’t do yet</h2>
+<ul>
+<li><strong>It is an experiment.</strong> The ideas work on small programs. Nobody runs a business on it.</li>
+<li><strong>It can’t tell whether you meant it.</strong> Given checks that your sentences keep your promises. If a sentence says the wrong thing clearly, reading it back is the only safeguard.</li>
+<li><strong>It is a weaker checker than Alloy, TLA+ or Dafny.</strong> What’s different is that the sentences you check are also the ones that run. <a href="PRIOR-ART.html">We tried the closest rivals</a>.</li>
+<li><strong>Some things can’t be said.</strong> Pages with their own addresses, search, times of day and secret fields are still missing.</li>
+<li><strong>It only reads English.</strong> A model can turn other languages into it, but the program is written down in English.</li>
+<li><strong>There is no download yet.</strong> You have to build it.</li>
+</ul></section>
+
+<section class="band get" aria-labelledby="g-h"><div class="two">
+<div><h2 id="g-h">Build it and try the library</h2>
+<p>Given is one program of about 2 MB, written in <a href="https://blood-lang.org">Blood</a>. You need Blood 0.0.19 and Clang 16 or later.</p>
+<p>Then the <a href="README.html">guide</a> has the rest: databases, your own targets, data from files and services, and proofs.</p></div>
+<pre tabindex="0"><code>git clone https://github.com/vibesdotdev/given-lang
+cd given-lang/blood
+blood pkg fetch
+blood build given.main -o=../given
+cd ..
+./given check site/library.given
+./given build site/library.given --to svelte</code></pre>
+</div></section>
+</main>
+<footer class="band foot"><p>Open source under the MIT license. What you see on this page was made by Given itself, from <a href="https://github.com/vibesdotdev/given-lang/blob/main/site/library.given">these 20 sentences</a>.</p>
+<nav aria-label="More"><a href="README.html">Guide</a><a href="DESIGN.html">Design</a><a href="PRIOR-ART.html">Compared with others</a><a href="https://github.com/vibesdotdev/given-lang/tree/main/samples">Samples</a><a href="https://github.com/vibesdotdev/given-lang">GitHub</a></nav></footer>
+<script>{
+const verdicts = {{verdicts}}
+const rules = [...document.querySelectorAll('.rule input')], verdict = document.getElementById('verdict')
+const show = () => { verdict.innerHTML = verdicts[rules.map((x) => (x.checked ? 1 : 0)).join('')] }
+rules.forEach((x) => x.addEventListener('change', show))
+show() // a browser may have kept what was ticked before the page was loaded again
+const app = document.getElementById('app')
+document.getElementById('again').addEventListener('click', () => { localStorage.removeItem('given:db'); app.contentWindow.location.reload() })
+const tabs = [...document.querySelectorAll('[role=tab]')]
+const pick = (tab) => tabs.forEach((t) => { t.ariaSelected = String(t === tab); t.tabIndex = t === tab ? 0 : -1; document.getElementById(t.getAttribute('aria-controls')).hidden = t !== tab })
+tabs.forEach((t, i) => {
+  t.addEventListener('click', () => pick(t))
+  t.addEventListener('keydown', (e) => { const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key]; if (to === undefined) return; e.preventDefault(); const next = tabs.at(to % tabs.length); pick(next); next.focus() })
+})
+}</script>
+</body>
+</html>

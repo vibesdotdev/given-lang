@@ -115,7 +115,7 @@ under headings, in an order where nothing is used before it is said. `given why 
 ## What someone is told
 
 "Refuse anything that leaves more than 2 cards in progress." tells the program what to do. Whoever drags a third card there is told "There can't
-be more than 2 cards in progress." [blood/tells.blood](blood/tells.blood) makes that from what the sentence means, once, and every target and the published form have the same words.
+be more than 2 cards in progress." [blood/tells.blood](https://github.com/vibesdotdev/given-lang/blob/main/blood/tells.blood) makes that from what the sentence means, once, and every target and the published form have the same words.
 No model is part of it.
 
 | Written | Told |
@@ -416,7 +416,7 @@ the Tab key goes to out from under a header that stays.
 ### Where things go
 
 What is shown is in the order of the file, until "Put …" says otherwise. [design/layout](design/layout/README.md) has the reasons, and
-[blood/layout.blood](blood/layout.blood) works out where everything goes. `--look` measures it at 360 by 640 and at 1280 by 800, with nothing on the page, with
+[blood/layout.blood](https://github.com/vibesdotdev/given-lang/blob/main/blood/layout.blood) works out where everything goes. `--look` measures it at 360 by 640 and at 1280 by 800, with nothing on the page, with
 the most the checker had, and with names of 62 letters without a space:
 
 | Sentence | Promise |
@@ -457,7 +457,7 @@ message from its input, writes one answer and stops, so it can be written in any
 ### Asking `given`
 
 `given` with nothing after it reads one JSON message and answers it, which is how another program can read sentences, check them, write code and
-hold it to them, or work out what a change comes to. [blood/asks.blood](blood/asks.blood) lists the messages about sentences, and the table above has
+hold it to them, or work out what a change comes to. [blood/asks.blood](https://github.com/vibesdotdev/given-lang/blob/main/blood/asks.blood) lists the messages about sentences, and the table above has
 those about a program. The tests here use nothing else. They may still change; the published form doesn't without its version going up.
 
 ### The published form
@@ -501,11 +501,11 @@ marking or changing all of them needs the plural: "all members".
 everyone's, and the second can't be undone. So if an event about one thing removes or changes others that go with it, by a link or
 by a link of a link, and nothing says which, it is asked. "Their" says it is their own, and "all" that it is all of them. Only a sentence
 that is word for word in the clear form is taken as it stands: "Whenever a member is removed from members, remove bookings." This looks at the
-meaning, in one place that every way of saying it goes through: [blood/whose.blood](blood/whose.blood).
+meaning, in one place that every way of saying it goes through: [blood/whose.blood](https://github.com/vibesdotdev/given-lang/blob/main/blood/whose.blood).
 
-`readings` in [blood/readings.blood](blood/readings.blood) gives all of them, for something that wants to ask. One reading can
+`readings` in [blood/readings.blood](https://github.com/vibesdotdev/given-lang/blob/main/blood/readings.blood) gives all of them, for something that wants to ask. One reading can
 be more than one sentence. Something that can be said but changes nothing, such as "Admins can delete notes", is refused with the reason.
-[tests/ways](tests/ways) has the lists of sentences this is measured with: `bun tests/ways/score.ts known show`.
+[tests/ways](https://github.com/vibesdotdev/given-lang/tree/main/tests/ways) has the lists of sentences this is measured with: `bun tests/ways/score.ts known show`.
 
 ## Loose English
 

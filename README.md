@@ -4,6 +4,8 @@ A language where the program is a list of English sentences. The sentences are t
 promises that get checked. They compile to Blood, TypeScript, Svelte, SQLite, Postgres, MySQL, or anything else you write a
 target for, and existing TypeScript, Svelte and SQLite databases can be turned back into sentences.
 
+**[See it work](https://given.vibes.dev/)**: take a rule out of a small program, and see what goes wrong.
+
 **Status: an experiment.** The ideas work on small programs. See [DESIGN.md](DESIGN.md) for what is
 proved, what is only tested, and what is missing, and [PRIOR-ART.md](PRIOR-ART.md) for how it compares with Alloy, TLA+, Dafny,
 Inform, Gherkin, Datalog, SQL and asking a model, including where it is worse.
