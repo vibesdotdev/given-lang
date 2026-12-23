@@ -199,7 +199,7 @@ Given the signed-in customer as me.
 > Regulars are customers with at least 3 orders.
 = Get customers where the number of orders with customer equals their id is at least 3 as regulars.
 > Cheap products are products that cost less than 10.
-!
+= Get products with price less than 10 as cheap products.
 > Sold out products are products whose stock is 0.
 = Get products with stock equals 0 as sold out products.
 > Show paid orders with their total, highest total first.
@@ -228,7 +228,7 @@ A booking belongs to a room and belongs to a person and has a start date, an end
 A review has a stars number and belongs to a room.
 --
 > When a room closes, remove its bookings.
-!
+= Whenever a room becomes not open, remove that room's bookings.
 > If a person is deleted, so are their bookings.
 = Whenever a person is removed, remove that person's bookings.
 > A booking disappears when its room is deleted.
@@ -263,11 +263,11 @@ A review has a stars number and belongs to a room.
 > A big room is a room with a size of at least 50.
 = Get rooms with size at least 50 as big rooms.
 > List rooms with their name and size, largest first.
-!
+= Show rooms as a list with name and size, highest size first.
 > Show rooms sorted by size, from largest to smallest.
 = Show rooms as a list with name, size and open, highest size first.
 > Let people close a room.
-!
+= Each room has a "Close" button to set open of that room to false.
 > A room has at most one review.
 ? Refuse anything that leaves more than 1 review per room.
 ? There are never more than 1 review per room.
@@ -281,7 +281,8 @@ Given the signed-in member as me.
 > Deleting a project should delete its unfinished tasks.
 = Whenever a project is removed, remove tasks with project equals that project and status is not finished.
 > When a member leaves, delete their tasks.
-!
+? Whenever a member is removed, remove tasks with owner equals that member.
+? Whenever a member is removed, remove tasks with reviewer equals that member.
 > When a member is removed, remove the tasks they own.
 = Whenever a member is removed, remove tasks with owner equals that member.
 > Finished tasks can't be changed.

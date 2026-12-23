@@ -31,6 +31,18 @@ priv const TRIES: u64 = 20000
 
 /// Every meaning that words which aren't in the clear form could have. `why` is why the clear form doesn't have them.
 fn Reader.every_way(r: Reader, words: str, why: Trouble) -> Readings {
+    if !r.open.is_empty() { // clear, but for which one "the member" is
+        let all: Vec<Reading> = []
+        for k in 0..r.open.len() {
+            let x = r.clone()
+            x.take = .Some(k)
+            let says: Vec<str> = try { x.said_by(words)? } catch { Trouble { .. } => [] }
+            if !says.is_empty() && (all.find_index { y => y.says == says }) is .None { all.push(Reading { says, by: r.open[k].clone() }) }
+        }
+        if all.len() > 1 { return Readings { clear: false, all, near: [], trouble: .None } }
+        let near: Vec<str> = if all.is_empty() { [] } else { all[0].says.clone() }
+        return Readings { clear: false, all: [], near: near.clone(), trouble: .Some(Trouble { n: why.n, line: why.line, message: why.message.clone(), hint: if near.is_empty() { why.hint.clone() } else { "${why.hint}\n  ${std.text.join(near, " ")}" }, file: why.file.clone() }) }
+    }
     let toks = loose_words(words)
     let instead = ""
     // "Instead of statement 4, …" is about the rest.
@@ -82,14 +94,19 @@ fn Reader.every_way(r: Reader, words: str, why: Trouble) -> Readings {
 fn Reader.said_clearly(r: Reader, says: Vec<str>) -> Vec<str> fails { Trouble } {
     let x = r.clone()
     let out: Vec<str> = []
-    for s in says {
-        let instead = ""
-        for m in x.clear(cut(s, 0, s.len - 1))? {
-            if m is .Forget { n } { instead = "Instead of statement $n, "; continue }
-            let said = x.spec.say(m)
-            out.push(if instead.is_empty() { said } else { "$instead${std.text.lower(cut(said, 0, 1))}${cut(said, 1, said.len)}" })
-            instead = ""
-        }
+    for s in says { out.append_move(x.said_by(cut(s, 0, s.len - 1))?) }
+    out
+}
+/// One sentence in the clear form, as it is said back.
+fn Reader.said_by(mut x: Reader, words: str) -> Vec<str> fails { Trouble } {
+    let out: Vec<str> = []
+    let instead = ""
+    let all = x.clear(words)?
+    for m in all {
+        if m is .Forget { n } && all.len() > 1 { instead = "Instead of statement $n, "; continue }
+        let said = x.spec.say(m)
+        out.push(if instead.is_empty() { said } else { "$instead${std.text.lower(cut(said, 0, 1))}${cut(said, 1, said.len)}" })
+        instead = ""
     }
     out
 }

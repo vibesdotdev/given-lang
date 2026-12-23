@@ -157,6 +157,8 @@ struct Reader {
     toks: Vec<Token> = [],
     row: Option<u64> = .None, // what the conditions being read are about
     same: bool = false, // whether that is also what the sentence is about, so "its" and "their" are one
+    open: Vec<str> = [], // what tells apart the ones that "the member" could be, when it can't be read
+    take: Option<u64> = .None, // which of those to read it as
     names: Vec<(str, u64)> = [], // the ones that "there is a …" and "the number of …" are looking at
 }
 
@@ -790,12 +792,62 @@ fn Reader.some(mut r: Reader, who: Option<u64>) -> Some fails { Trouble } {
     Some { from, so: if !r.starts_preds() { [] } else if who.is_some() { r.preds(t, who)? } else { r.about(t)? } }
 }
 
+/// What something is done to. "The member" is one of them, and never all there are: it's what this is about, or the one that belongs with it.
+fn Reader.affected(mut r: Reader, who: Option<u64>) -> Some fails { Trouble } {
+    r.turn()
+    if r.sees(0, "every all any it them that") { return r.some(who)? }
+    let at = r.i
+    if who is .Some(w) { if r.spec.things[w].field(r.peek(0)) is .Some(f) { // "the owner"
+        let named = r.named(r.view_names(), false).is_some()
+        r.i = at
+        if f.kind == .Ref && !named && r.spec.thing(f.name) is .None { r.i += 1; return Some { from: r.many(r.spec.thing(f.to) ?? 0), so: just("id", its(f.name)) } }
+    } }
+    let from = r.set_name()?
+    let words: Vec<str> = []
+    for k in at..r.i { words.push(r.toks[k].t.clone()) }
+    let said = std.text.join(words, " ")
+    r.i = at
+    let x = r.some(who)?
+    let t = r.of(from)
+    if said == std.text.lower(from) || r.spec.things[t].single.is_some() || r.picks_out(t, x.so) || !(r.done() || r.sees(0, "and , to as by from")) { return x }
+    let ways: Vec<(Some, str, str)> = [] // each with how to say it, and what tells it from the others
+    let why = "there can be many ${r.many(t)}"
+    let back = false
+    if who is .Some(w) {
+        let one = r.name(w)
+        if t == w { return x.those("id", its("id")) }
+        for f in r.spec.things[w].fields { if f.kind == .Ref && f.to == r.name(t) { ways.push((x.those("id", its(f.name)), "that $one's ${f.name}", "It is the ${f.name} of the $one")) } }
+        if ways.len() == 1 { return ways[0].0.clone() }
+        back = ways.is_empty()
+        if back { for f in r.spec.things[t].fields { if f.kind == .Ref && f.to == one { ways.push((x.those(f.name, its("id")), "$from with ${f.name} equals that $one", "Only those with that $one as their ${f.name}")) } } }
+        why = if !back { "a $one belongs to more than one ${r.name(t)}" } else if ways.is_empty() { "a $one belongs to no ${r.name(t)}" } else { "a $one can have many ${r.many(t)}" }
+    }
+    let all = who.is_none() || back
+    if all { ways.push((x.clone(), from.clone(), "All of them")) }
+    if r.take is .Some(k) { return ways[if k < ways.len() { k } else { ways.len() - 1 }].0.clone() }
+    r.open = ways.map { y => y.2.clone() }
+    let hint: Vec<str> = []
+    for y in ways { if !(all && y.1 == from) { hint.push("\"${y.1}\"") } }
+    fail r.not("$why, so I don't know which one \"the $said\" is", if hint.is_empty() { "To mean all of them, say \"$from\"." } else if all { "Say ${std.text.join(hint, " or ")}, or \"$from\" for all of them." } else { "Say ${std.text.join(hint, " or ")}." })
+}
+/// Those of these that this is so of as well.
+priv fn Some.those(x: Some, field: str, value: Value) -> Some { let so = just(field, value.clone()); so.append_move(x.so.clone()); Some { from: x.from.clone(), so } }
+/// Do these conditions say which one it is, by what else is known here or by something like its name?
+fn Reader.picks_out(r: Reader, t: u64, so: Vec<Pred>) -> bool {
+    so.any { p => {
+        let m = Mentions {}
+        m.pred(p)
+        let named = if p is .Two { field, op, value } { op == .Eq && value is .Lit(x) && !(x is .Flag(_)) && (if r.spec.things[t].field(field) is .Some(f) { f.kind != .Choice } else { true }) } else { false }
+        m.it || m.me || !m.ones.is_empty() || named
+    } }
+}
+
 // ---- effects
 
 fn Reader.effect(mut r: Reader, who: Option<u64>) -> Effect fails { Trouble } {
     let verb = verb_of(r.word("something to do")?)
     if verb is .None | .Press | .Wait | .Sign { r.i -= 1; fail r.not("I don't know how to do this ${r.at()}", "I can remove, add, mark, set, increase and decrease.") }
-    if verb == .Remove { return .Remove { which: r.some(who)? } }
+    if verb == .Remove { return .Remove { which: r.affected(who)? } }
     if verb == .Up || verb == .Down { // "increase count of X by 1", "subtract 1 from count of X"
         let first: Option<Value> = if r.numeric_next() { .Some(r.value(who, .None)?) } else { .None }
         if first.is_some() { r.expect("from to")? }
@@ -834,7 +886,7 @@ fn Reader.effect(mut r: Reader, who: Option<u64>) -> Effect fails { Trouble } {
         return .Add { thing: r.name(t), with, each: .Some(each) }
     }
     if verb == .Mark {
-        let which = r.some(who)?
+        let which = r.affected(who)?
         r.expect("as")?
         if r.state(r.of(which.from))? is .Two { field, op, value } {
             if op == .Ne { fail r.not("\"not ${if value is .Lit(x) { if x is .Text(t) { t.clone() } else { "" } } else { "" }}\" leaves open what it should be instead", "") }
@@ -843,7 +895,7 @@ fn Reader.effect(mut r: Reader, who: Option<u64>) -> Effect fails { Trouble } {
     }
     let field = r.word("a field")?
     r.expect("of")?
-    let which = r.some(who)?
+    let which = r.affected(who)?
     r.expect("to")?
     let t = r.of(which.from)
     let was = r.row
@@ -871,7 +923,7 @@ fn Reader.numeric(mut r: Reader, who: Option<u64>) -> Value fails { Trouble } {
 fn Reader.amount(mut r: Reader, who: Option<u64>) -> (str, Some) fails { Trouble } {
     let field = r.word("a field")?
     r.expect("of")?
-    let which = r.some(who)?
+    let which = r.affected(who)?
     if r.field(r.of(which.from), field, .Number)?.kind != .Number { fail r.not("$field is not a number", "") }
     (field, which)
 }
@@ -1313,6 +1365,7 @@ fn Reader.clear(mut r: Reader, words: str) -> Vec<Meaning> fails { Trouble } {
     r.row = .None
     r.same = false
     r.names = []
+    r.open = []
     if !r.files.clear_only { for k in 2..r.toks.len() { // "belongs to one user" counts users
         if r.toks[k].t == "one" && r.toks[k - 1].t == "to" && among(r.toks[k - 2].t, "belongs belong") && k + 1 < r.toks.len() && !among(r.toks[k + 1].t, "and , as also belongs has") { fail r.not("\"one\" is how many here", "") }
     } }

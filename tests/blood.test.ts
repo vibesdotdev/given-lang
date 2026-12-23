@@ -125,6 +125,30 @@ test('the reader says the same about notes, awkward names, and what is no longer
     [false, 'A charge has an amount number.\nEach charge is answered by @bank.charge with paid or lost.\nFor example, add a charge and @bank.charge answers paid for charge 1, then there is 1 charge.\nForget statement 2.'],
   ] as const) expect(readsSame({ '/x/a.given': x })).toBe(good)
 })
+const BOOKINGS = 'A member has an active flag and a visits number.\nA room has a name and an open flag.\nA booking has a paid flag and belongs to a member and belongs to a room.\nA task belongs to a member as owner and belongs to a member as reviewer.\nGet members with active equals true as active members.\nA counter has a count number.\nThere is one counter.\n'
+test('"the member" is the one that belongs with it, and never all of them', () => {
+  const says = (x: string) => { const r = ours({ '/x/a.given': `${BOOKINGS}${x}` }, '/x/a.given') as { statements?: { says: string[] }[]; trouble?: { message: string; hint: string } }; return r.statements ? r.statements.at(-1)!.says.join(' ') : `${r.trouble!.message}. ${r.trouble!.hint}` }
+  const gone = 'Whenever a booking is removed from bookings,'
+  for (const [x, is] of [
+    [`${gone} delete the member.`, `${gone} remove that booking's member.`],
+    [`${gone} mark the room as open and increase visits of the member by 1.`, `${gone} set open of that booking's room to true and increase visits of that booking's member by 1.`],
+    [`${gone} delete the active member.`, `${gone} remove active members with id equals that booking's member.`],
+    [`${gone} set open of the room with name equals "a" to true.`, `${gone} set open of rooms with name equals "a" to true.`],
+    [`${gone} remove members.`, `${gone} remove members.`],
+    [`${gone} remove every member.`, `${gone} remove members.`],
+    [`${gone} set count of the counter to 1.`, `${gone} set count of the counter to 1.`],
+    ['Whenever a booking becomes paid, delete the booking.', 'Whenever a booking is added to bookings with paid equals true, remove that booking.'],
+    ['Whenever a task is removed, delete the owner.', "Whenever a task is removed from tasks, remove that task's owner."],
+    ['Each booking has a "Go" button to remove the room.', 'Each booking in bookings has a "Go" button to remove that booking\'s room.'],
+    ['Whenever a task is removed, delete the member.', 'a task belongs to more than one member, so I don\'t know which one "the member" is. Say "that task\'s owner" or "that task\'s reviewer".'],
+    ['Whenever a member is removed, delete the booking.', 'a member can have many bookings, so I don\'t know which one "the booking" is. Say "bookings with member equals that member", or "bookings" for all of them.'],
+    ['Whenever a task is removed, mark the room as open.', 'a task belongs to no room, so I don\'t know which one "the room" is. To mean all of them, say "rooms".'],
+    ['Every hour, delete the room.', 'there can be many rooms, so I don\'t know which one "the room" is. To mean all of them, say "rooms".'],
+  ] as const) {
+    readsSame({ '/x/a.given': `${BOOKINGS}${x}` })
+    expect(says(x)).toBe(is)
+  }
+})
 test('nobody has nothing, and that lets nobody in', async () => {
   const spec = read('A person has a name.\nA loan belongs to a person.\nGiven the signed-in person as me.\nOnly add a person when I have no loans.')
   expect((await build(spec, external(program), dir(), lock(), 1)).agrees!.wrong).toBeUndefined()

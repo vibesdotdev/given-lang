@@ -136,7 +136,7 @@ A review has a stars number and belongs to a room.
 > A booking has to end after it starts.
 = Refuse anything that leaves bookings where their end is on or before their start.
 > You can only book a room that is open.
-!
+= Only add a booking when its room's open equals true.
 > People under 18 can't make bookings.
 ? Given the signed-in person as me. Only add a booking when my age is at least 18.
 ? Only add a booking when its person's age is at least 18.

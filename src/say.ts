@@ -140,7 +140,7 @@ export class Sayer {
   /** "that user" when the target is exactly the thing being talked about. */
   private target(s: Some, who: Who): string {
     const [p] = s.where
-    if (s.where.length === 1 && p!.op === 'eq' && p!.field === 'id' && 'its' in p!.value) return this.value(p!.value, who)
+    if (s.where.length === 1 && s.from === plural(this.voice.thing(s.from)) && p!.op === 'eq' && p!.field === 'id' && 'its' in p!.value) return this.value(p!.value, who)
     return this.some(s, who)
   }
 

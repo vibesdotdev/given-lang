@@ -188,7 +188,7 @@ fn Spec.among_said(s: Spec, x: Some, who: str) -> str {
 }
 /// "that user" when the target is exactly the thing being talked about.
 fn Spec.target_said(s: Spec, x: Some, who: str) -> str {
-    if x.so.len() == 1 { if x.so[0] is .Two { field, op, value } { if op == .Eq && field == "id" && value is .Its(_) { return s.value_said(value, who, "their") } } }
+    if x.so.len() == 1 && x.from == plural(s.thing_said(x.from)) { if x.so[0] is .Two { field, op, value } { if op == .Eq && field == "id" && value is .Its(_) { return s.value_said(value, who, "their") } } }
     s.among_said(x, who)
 }
 fn Spec.effect_said(s: Spec, e: Effect, who: str) -> str {

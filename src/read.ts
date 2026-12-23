@@ -647,13 +647,40 @@ class Reader {
     return { from, where: !this.startsPreds() ? [] : who ? this.preds(thingOf(this.spec, from), who) : this.about(thingOf(this.spec, from)) }
   }
 
+  /** What something is done to. "The member" is one of them, and never all there are: it's what this is about, or the one that belongs with it. */
+  private affected(who?: Thing): Some {
+    this.turn()
+    if (['every', 'all', 'any', 'it', 'them', 'that'].includes(this.peek())) return this.some(who)
+    const at = this.i
+    const f = who?.fields.find((x) => x.name === this.peek()) // "the owner"
+    const named = f && this.named(this.spec.views.keys())
+    this.i = at
+    if (f?.type === 'ref' && !named && !this.spec.things.has(f.name)) return this.i++, { from: this.spec.things.get(f.to)!.plural, where: [{ field: 'id', op: 'eq', value: { its: f.name } }] }
+    const from = this.setName()
+    const said = this.toks.slice(at, this.i).map((x) => x.t).join(' ')
+    this.i = at
+    const x = this.some(who)
+    const t = thingOf(this.spec, from)
+    // Do the conditions say which one it is, by what else is known here or by something like its name?
+    const picked = x.where.some((p) => /"(its|named)":|"op":"me"|"var":"(it|me)"/.test(canonical(p)) || (p.op === 'eq' && 'lit' in p.value && typeof p.value.lit !== 'boolean' && t.fields.find((y) => y.name === p.field)?.type !== 'choice'))
+    if (said === from.toLowerCase() || t.single || picked || !(this.done() || ['and', ',', 'to', 'as', 'by', 'from'].includes(this.peek()))) return x
+    const only = (field: string, its: string): Some => ({ from, where: [{ field, op: 'eq', value: { its } }, ...x.where] })
+    if (t === who) return only('id', 'id')
+    const has = who?.fields.filter((y) => y.type === 'ref' && y.to === t.name) ?? []
+    if (has.length === 1) return only('id', has[0]!.name)
+    const back = t.fields.filter((y) => y.type === 'ref' && y.to === who?.name)
+    const ways = (has.length ? has.map((y) => `"that ${who!.name}'s ${y.name}"`) : back.map((y) => `"${from} with ${y.name} equals that ${who!.name}"`)).join(' or ')
+    this.fail(`${!who || (!has.length && back.length) ? (who ? `a ${who.name} can have many ${t.plural}` : `there can be many ${t.plural}`) : `a ${who.name} belongs to ${has.length ? 'more than one' : 'no'} ${t.name}`}, so I don't know which one "the ${said}" is`,
+      has.length ? `Say ${ways}.` : ways ? `Say ${ways}, or "${from}" for all of them.` : `To mean all of them, say "${from}".`)
+  }
+
   // ---- effects
 
   private effect(who?: Thing): Effect {
     const word = this.word('something to do')
     const verb = Object.hasOwn(VERBS, word) ? VERBS[word] : undefined
     if (!verb || verb === 'press' || verb === 'wait' || verb === 'sign') { this.i--; this.fail(`I don't know how to do this ${this.where()}`, 'I can remove, add, mark, set, increase and decrease.') }
-    if (verb === 'remove') return { do: 'remove', which: this.some(who) }
+    if (verb === 'remove') return { do: 'remove', which: this.affected(who) }
     if (verb === 'up' || verb === 'down') { // "increase count of X by 1", "subtract 1 from count of X"
       const first = /^-?\d/.test(this.peek()) ? this.value(who) : undefined
       if (first) this.expect('from', 'to')
@@ -677,7 +704,7 @@ class Reader {
       return { do: 'add', thing: t.name, with: { ...(links.length === 1 || t.inferred ? { [this.back(t, u)]: { calc: { get: 'id', of: { var: 'row' } } } } : {}), ...more }, each }
     }
     if (verb === 'mark') {
-      const which = this.some(who)
+      const which = this.affected(who)
       this.expect('as')
       const s = this.state(thingOf(this.spec, which.from))
       if (s.op === 'ne') this.fail(`"not ${s.value.lit}" leaves open what it should be instead`)
@@ -685,7 +712,7 @@ class Reader {
     }
     const field = this.word('a field')
     this.expect('of')
-    const which = this.some(who)
+    const which = this.affected(who)
     this.expect('to')
     const t = thingOf(this.spec, which.from)
     return this.each(t, () => {
@@ -715,7 +742,7 @@ class Reader {
   private amount(how: 'up' | 'down', who?: Thing) {
     const field = this.word('a field')
     this.expect('of')
-    const which = this.some(who)
+    const which = this.affected(who)
     const f = this.field(thingOf(this.spec, which.from), field, () => ({ name: field, type: 'number' }))
     if (f.type !== 'number') this.fail(`${field} is not a number`)
     return { do: 'set' as const, which, field, how }

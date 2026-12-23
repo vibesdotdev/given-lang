@@ -19,7 +19,7 @@ const ME = `${PEOPLE}Given the signed-in user as me.\n`
 
 describe('the lists of ordinary sentences', () => {
   // How many of each have to be read, or asked about, as they should be. No other may be read as something else.
-  for (const [list, enough] of [['known', 115], ['aside', 53], ['clarify', 24]] as const)
+  for (const [list, enough] of [['known', 120], ['aside', 53], ['clarify', 24]] as const)
     test(list, () => {
       const tally: Record<How, number> = { right: 0, asked: 0, refused: 0, fairly: 0, WRONG: 0 }
       const wrong: string[] = []
@@ -99,10 +99,21 @@ test('conditions follow a link', () => {
     expect(ask(given, base, `${start} sessions whose user is not active`).all.map((a) => a.says)).toEqual([[`${start} sessions where their user's active equals false.`]])
 })
 
+test('one of them is never read as all of them, however it is said', () => {
+  const base = 'A member has a name.\nA room has a name.\nA booking belongs to a member and belongs to a room.\nA task belongs to a member as owner and belongs to a member as reviewer.\n'
+  const all = (words: string) => ask(given, base, words).all.map((a) => a.says.join(' '))
+  const one = ["Whenever a booking is removed from bookings, remove that booking's member."]
+  for (const x of ['Whenever a booking is deleted, delete the member', 'When a booking gets cancelled, delete the member', 'Deleting a booking deletes the member', 'If someone deletes a booking, the member is deleted']) expect(all(x)).toEqual(one)
+  for (const x of ['Whenever a task is removed, delete the member', 'When a task goes, delete the member']) expect(all(x)).toEqual(["Whenever a task is removed from tasks, remove that task's owner.", "Whenever a task is removed from tasks, remove that task's reviewer."])
+  for (const x of ['Whenever a member is removed, delete the booking', 'When a member leaves, delete the booking']) expect(all(x)).toEqual(['Whenever a member is removed from members, remove bookings with member equals that member.', 'Whenever a member is removed from members, remove bookings.'])
+  for (const x of ['Whenever a member is removed, delete the room', 'When a member leaves, delete the room', 'Every hour, delete the room']) expect(all(x)).toEqual([])
+  expect(all('Whenever a booking is removed, remove all members')).toEqual(['Whenever a booking is removed from bookings, remove members.'])
+})
+
 test('what looks like something it is not', () => {
   // Each of these was once read as something else than it says.
   const all = (words: string) => ask(given, ME, words).all.map((a) => a.says.join(' '))
-  for (const x of ['Some users are active', 'Delete notes when they are done', 'Users can have at most 5 notes and 10 notes', 'When every note is done, delete the user']) expect(all(x)).toEqual([])
+  for (const x of ['Some users are active', 'Delete a user when their notes are done', 'Users can have at most 5 notes and 10 notes', 'When every note is done, delete the user']) expect(all(x)).toEqual([])
   expect(all('Users can only delete notes they wrote')).toEqual(['Only remove a note when its author equals me.'])
   expect(all('Admins must be active')).toEqual(['Refuse anything that leaves users with admin equals true and active equals false.'])
 })
