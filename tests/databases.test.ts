@@ -1,0 +1,59 @@
+// Postgres and MySQL, on real ones: tests/databases.sh bun test tests/databases.test.ts
+import { describe, expect, test } from 'bun:test'
+import { Glob, spawn, spawnSync } from 'bun'
+import { readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { build } from '../src/build'
+import { read } from '../src/read'
+import { mysql } from '../src/targets/mysql'
+import { postgres } from '../src/targets/postgres'
+import { dir, lock } from './helpers'
+import { worked } from './random'
+
+const root = resolve(import.meta.dir, '../samples')
+const waiting = ['fizzbuzz', 'login', 'tictactoe']
+const names = [...new Glob('*.given').scanSync(root)].map((f) => f.replace('.given', '')).filter((n) => !waiting.includes(n)).sort()
+const SEATS = `A user has a name.
+A session belongs to a user.
+Given users from @db.users.
+Given sessions from @db.sessions.
+Whenever a user is removed, remove sessions with user equals that user.
+Refuse anything that leaves more than 2 sessions per user.
+Each user has a "+1" button to set name of that user to "a".
+Each user has a "+1" button to set name of that user to "it's \\ b".`
+
+describe.skipIf(!process.env.GIVEN_DATABASES)('databases', () => {
+  for (const target of [postgres, mysql]) {
+    const wrong = async (text: string, key = '') => { const spec = read(text, key); return (await build(spec, target, dir(), lock(), 1)).agrees!.wrong }
+    for (const n of names) test(`${target.name} does what ${n} says`, async () => expect(await wrong(readFileSync(`${root}/${n}.given`, 'utf8'), `${root}/${n}.given`)).toBeUndefined(), 60_000)
+    test(`${target.name} does what programs made at random say`, async () => {
+      for (let i = 300; i < 312; i++) expect([i, await wrong(worked(i))]).toEqual([i, undefined])
+    }, 60_000)
+    test(`${target.name}: code that does something else is caught`, async () => {
+      const d = dir()
+      const units = target.units
+      const broken = { ...target, units: (s: Parameters<typeof units>[0]) => units(s).map((u) => ({ ...u, text: () => u.text().replaceAll('many > 2', 'many > 3') })) }
+      expect((await build(read(SEATS), broken, d, lock(), 1)).agrees!.wrong).toContain('expected it to be refused')
+    }, 60_000)
+    test(`${target.name} keeps a promise when many ask at once`, async () => {
+      const d = dir()
+      expect((await build(read(SEATS), target, d, lock(), 1)).agrees!.wrong).toBeUndefined()
+      const pg = target === postgres
+      const db = `given_test_${process.pid}`
+      const cmd = (on: string, sql: string) => (pg ? ['psql', '-XqAt', '-v', 'ON_ERROR_STOP=1', '-d', on || 'postgres', '-c', sql] : ['mysql', '--batch', '--skip-column-names', on || 'mysql', '-e', sql])
+      const one = (sql: string) => (pg ? sql : `CALL given_start(); ${sql}; CALL given_finish()`)
+      spawnSync(cmd('', `CREATE DATABASE ${db}`))
+      try {
+        const made = spawnSync(pg ? ['psql', '-Xq', '-v', 'ON_ERROR_STOP=1', '-d', db] : ['mysql', db], { stdin: readFileSync(join(d, 'schema.sql')), stdout: 'ignore' })
+        expect(made.stderr.toString()).toBe('')
+        spawnSync(cmd(db, one("INSERT INTO users (name) VALUES ('a')")))
+        const user = pg ? '"user"' : '`user`'
+        const ran = await Promise.all(Array.from({ length: 20 }, async () => { const p = spawn(cmd(db, one(`INSERT INTO sessions (${user}) VALUES (1)`)), { stderr: 'pipe', stdout: 'ignore' }); return new Response(p.stderr).text() }))
+        expect(ran.filter((x) => !x).length).toBe(2)
+        for (const x of ran.filter((y) => y)) expect(x).toContain('Refuse anything that leaves more than 2 sessions per user.')
+        spawnSync(cmd(db, one('DELETE FROM users')))
+        expect(spawnSync(cmd(db, 'SELECT count(*) FROM sessions')).stdout.toString().trim()).toBe('0')
+      } finally { spawnSync(cmd('', `DROP DATABASE ${db}`)) }
+    }, 60_000)
+  }
+})

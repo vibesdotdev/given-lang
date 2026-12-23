@@ -1,7 +1,7 @@
 # Design
 
 ```
- English  ──read──▶  middle form  ──generate──▶  Blood │ TypeScript │ Svelte │ SQLite
+ English  ──read──▶  middle form  ──generate──▶  Blood │ TypeScript │ Svelte │ SQLite │ Postgres │ MySQL
     ▲                 │        ▲                              │
     └──────say────────┘        └────────────lift──────────────┘
                       │
@@ -69,6 +69,23 @@ to the program that runs, not to the sentences.
 `Use users and active users from ./accounts.` brings names in. The used file's rules and promises stay in
 force, because "whenever" belongs to the data. What was settled in that file is not checked again unless
 this file could affect it. Files cannot use each other in a circle.
+
+## Postgres and MySQL
+
+`--to postgres` and `--to mysql` make a schema that applies every sentence itself, whatever program uses it.
+
+- **A transaction is a change.** Everything asked for happens first, then every "whenever" in rounds, and only
+  then is it seen whether anything refuses it: the order the checker uses.
+- **Changes happen one after another.** Each takes the one row of `given_turn`, so two people can't both get the
+  last seat. The tests have 20 clients race for 2. The cost is that writes don't run side by side.
+- **Only what was changed is looked at**, when a sentence is about a row by itself or a number of them "per"
+  something. A sentence that looks through other sets has those worked out in full, which is slow on big tables.
+- **Postgres** does this as the transaction is kept, with ordinary `INSERT`, `UPDATE` and `DELETE`. Who is
+  asking is `SET LOCAL given.me = 4`.
+- **MySQL** can't put anything off until then, so changes go between `CALL given_start()` and
+  `CALL given_finish()`, and are refused outside. A `COMMIT` in between skips the sentences until the next change.
+- They are tried on a real database, made by `psql` or `mysql` wherever those already reach, and dropped after.
+  `tests/databases.sh COMMAND` runs something with both.
 
 ## Who is asking
 
@@ -192,7 +209,8 @@ sentence is listed with its line number.
 - **It is not a proof for any number of things.** It covers every case up to N of each (2 unless you
   say otherwise). Most mistakes of this kind show up with two or three, but that is not a proof.
 - **It cannot tell whether a sentence says what you meant.** Saying it back is the only safeguard.
-- **SQLite is the only database.** Others would need a store of their own.
+- **Generated programs only keep things in SQLite.** Postgres and MySQL are targets: they apply the sentences
+  themselves, for any program that uses them. `connect` and `given data` don't reach them yet.
 - **The markup is not compared.** The logic under a Svelte component is replayed and compared. The
   component itself is only compiled.
 - **The Blood target reuses the lowest free id,** which a real system should not do.
@@ -218,7 +236,7 @@ after what it is made from, which nothing ever finished reading.
 | The `given` command | `read`, `check`, `build`, `core` and `forms`: the same output and the same exit code. Nothing else to install, except Blood itself to try the Blood it makes |
 | The lock file | done: byte for byte the same, and tested by letting the two programs take turns on one folder |
 | Building Blood, TypeScript and Svelte, and building with any program as a target | done: the same files, tried against the same changes. TypeScript is run by whichever of Node, Bun and Deno is there |
-| Building for databases, data files and drafting | next. Until then `given build --to sqlite` in Blood says to use the TypeScript one |
+| Building for databases, data files and drafting | next. Until then `given build --to sqlite`, `postgres` or `mysql` in Blood says to use the TypeScript one |
 | Lifting | last. It needs TypeScript's and Svelte's own parsers, so it can stay a separate program |
 
 ## Open questions

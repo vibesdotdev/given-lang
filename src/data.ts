@@ -7,7 +7,8 @@ import { Teller, describe, implied } from './check'
 import { Machine, type Row, type World } from './world'
 import { sayerOf } from './say'
 import { read } from './read'
-import { SqlWriter, schemaParts } from './targets/sqlite'
+import { SqlWriter } from './targets/sql'
+import { schemaParts } from './targets/sqlite'
 
 export type Plan = {
   sql: { why: string; run: string }[]

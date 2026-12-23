@@ -1,7 +1,7 @@
 # Given
 
 A language where the program is a list of English sentences. The sentences are the logic and also the
-promises that get checked. They compile to Blood, TypeScript, Svelte, SQLite, or anything else you write a
+promises that get checked. They compile to Blood, TypeScript, Svelte, SQLite, Postgres, MySQL, or anything else you write a
 target for, and existing TypeScript, Svelte and SQLite databases can be turned back into sentences.
 
 **Status: an experiment.** The ideas work on small programs. See [DESIGN.md](DESIGN.md) for what is
@@ -24,7 +24,7 @@ Needs [Bun](https://bun.sh), and [Blood](https://blood-lang.org) for the Blood t
 bun install
 bun src/cli.ts read examples/users.given                  # what it understood
 bun src/cli.ts check examples/users.given                 # what breaks, fights or loops
-bun src/cli.ts build examples/users.given --to blood      # or typescript, svelte, sqlite
+bun src/cli.ts build examples/users.given --to blood      # or typescript, svelte, sqlite, postgres, mysql
 bun src/cli.ts build samples/todo.given --to examples/targets/python             # or a target of your own
 bun src/cli.ts data samples/todo.given --db todo.db       # what a database needs, and what in it breaks a promise
 bun src/cli.ts draft samples/todo.given "never more than two things on the go"   # loose English to sentences
@@ -42,7 +42,7 @@ cd blood && blood build given.main -o=../given && cd ..
 ```
 
 It says the same as the one above, word for word, keeps the same lock file, and checks faster. What it makes in TypeScript is
-tried with Node, Bun or Deno, whichever is there. SQLite, `data`, `draft` and `lift` are
+tried with Node, Bun or Deno, whichever is there. Databases, `data`, `draft` and `lift` are
 [on their way](DESIGN.md#not-tied-to-bun).
 
 `draft` runs `claude -p` unless `GIVEN_COMMAND` names another command. Nothing else uses a model.

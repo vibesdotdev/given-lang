@@ -103,7 +103,7 @@ priv fn check_file(path: str, spec: given.english.Spec, mut lock: given.english.
     ok
 }
 
-priv const TARGETS: str = "sqlite"
+priv const TARGETS: str = "sqlite postgres mysql"
 /// One of the targets here by name, or a program anywhere by its path.
 priv fn target_of(to: str) -> given.english.Target needs { std.sys.Fs } fails { Halt, std.sys.IoError } {
     if to == "blood" { return .Blood }
