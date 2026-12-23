@@ -83,8 +83,9 @@ fn Lifter.markup(mut l: Lifter) {
     // A box that all of them have is also there in a list of only some, which says nothing more.
     let all: Vec<str> = []
     for m in l.meanings { if m is .Input { set, field } { if l.view_of(set).is_none() { all.push("$set $field") } } }
+    let sections = l.meanings.any { m => if m is .Put { spot, .. } { spot is .Section { .. } } else { false } }
     let more: Vec<Meaning> = []
-    for m in l.meanings { if m is .Input { set, field } { if l.view_of(set) is .Some(t) { if all.contains("${l.plural(t)} $field") { continue } } }; more.push(m.clone()) }
+    for m in l.meanings { if m is .Links && !sections { continue }; if m is .Input { set, field } { if l.view_of(set) is .Some(t) { if all.contains("${l.plural(t)} $field") { continue } } }; more.push(m.clone()) }
     l.meanings = move more
 }
 /// What the things in this named set are.
@@ -118,6 +119,7 @@ fn Lifter.walk(mut l: Lifter, p: u64, id: u32, row: Option<Row>, mut fields: Vec
             let at = l.meanings.len()
             let shown: Vec<Column> = []
             l.walk(p, b.body, .Some(Row { name, set: s.clone(), within: s.set.clone() }), mut shown, mut walked)
+            if shown.len() == 1 { if shown[0] is .Field { name: only } { if only == "id" { shown.clear() } } } // how a list says who is in it, when no sentence does
             l.meanings.insert(at, .Show { set: s.set.clone(), fields: shown, order }) ?? {}
         }
         .IfBlock(b) => { // {#if $activeUsers.some((x) => x.id === user.id)}
@@ -136,10 +138,13 @@ fn Lifter.walk(mut l: Lifter, p: u64, id: u32, row: Option<Row>, mut fields: Vec
         .Element(e) => {
             if e.kind == .SvelteHead { l.head(p, e.fragment); return }
             let name = l.said(e.name)
+            let from = l.meanings.len()
             if e.kind == .Component { for i in 0..l.pages.len() { if l.pages[i].name == name { l.component(i, mut walked); return } } }
-            if e.kind == .Regular && l.element(p, id, name, e, row) { return }
-            l.walk_all(p, l.pages[p].c.siblings(e.attributes), row, mut fields, mut walked)
-            l.walk(p, e.fragment, row, mut fields, mut walked)
+            if !(e.kind == .Regular && l.element(p, id, name, e, row)) {
+                l.walk_all(p, l.pages[p].c.siblings(e.attributes), row, mut fields, mut walked)
+                l.walk(p, e.fragment, row, mut fields, mut walked)
+            }
+            if row.is_none() && e.kind == .Regular { l.place(p, id, name, e, from) }
         }
         _ => {}
     }
@@ -184,7 +189,47 @@ fn Lifter.filled_in(mut l: Lifter, e: u32, code: str, row: Option<Row>, mut fiel
             return
         } } }
     } } } } }
+    if code == "{${r.name}.id}" { fields.push(.Field { name: "id" }); return }
     for c in l.shapes[r.set.shape].codes { if find_word(code, "${r.name}.${c.0}").is_some() && !(fields.any { f => if f is .Field { name } { name == c.1 } else { false } }) { fields.push(.Field { name: c.1.clone() }) } }
+}
+
+/// What the page shows since then. A section stands for what is in it.
+fn Lifter.shown_since(l: Lifter, from: u64) -> Vec<Shown> {
+    let out: Vec<Shown> = []
+    for i in from..l.meanings.len() { if l.meanings[i].on_page() { if l.meanings[i].as_shown() is .Some(x) { if !out.contains(x) { out.push(x.clone()) } } } }
+    for i in from..l.meanings.len() { if l.meanings[i] is .Put { what, spot } { if spot is .Section { title } {
+        let at = out.find_index({ x => x == what[0] }) ?? { continue }
+        out = out.filter { x => !what.contains(x) }
+        out.insert(at, .Section { title: title.clone() }) ?? {}
+    } } }
+    out
+}
+/// Where the things in this element are, if it is one that says so. `from`: how much there was before it.
+fn Lifter.place(mut l: Lifter, p: u64, id: u32, name: str, e: runes.template.Element, from: u64) {
+    let class = l.attribute_text(p, e.attributes, "class") ?? ""
+    let within = l.shown_since(from)
+    let plain = !(within.any { x => x is .Section { .. } })
+    if name == "header" && l.children(p, l.pages[p].c.fragment).contains(id) {
+        let inside = l.words_in(p, id)
+        if within.is_empty() && !inside.contains("<h1") { return }
+        if !plain || (within.any { x => x is .List { .. } | .Form { .. } }) { l.missed(l.pages[p].c.node(id).start, "a header with more in it than words, numbers, links and buttons"); return }
+        l.meanings.insert(from, .Header { stays: among("stays", class) }) ?? {}
+        if !within.is_empty() { l.meanings.push(.Put { what: within, spot: .Header }) }
+        return
+    }
+    if name == "section" && plain && (within.len() > 1 || (within.len() == 1 && among("group", class))) {
+        for x in l.children(p, e.fragment) { if l.pages[p].c.node(x).data is .Element(h) { if among(l.said(h.name), "h1 h2 h3") {
+            if l.text_only(p, l.children(p, h.fragment)) is .Some(title) { if !title.is_empty() && !title.contains("\"") { l.meanings.push(.Put { what: within.clone(), spot: .Section { title } }) } }
+            break
+        } } }
+    }
+    if among("beside", class) && within.len() > 1 { l.meanings.push(.Put { what: within.clone(), spot: .Beside }) }
+    if among("below", class) && !within.is_empty() {
+        let before: Vec<Shown> = []
+        let all = l.shown_since(0)
+        for x in all { if l.shown_since(from).contains(x) { break }; before.push(x.clone()) }
+        if !before.is_empty() { l.meanings.push(.Put { what: l.shown_since(from), spot: .Below { what: before[before.len() - 1].clone() } }) }
+    }
 }
 
 /// An element that says something by itself. False: what is in it may.
@@ -220,6 +265,15 @@ fn Lifter.element(mut l: Lifter, p: u64, id: u32, name: str, e: runes.template.E
         l.missed(start, in_short(l.words_in(p, id), 80))
         return true
     } }
+    if name == "a" && row.is_none() {
+        let to = l.attribute_text(p, e.attributes, "href") ?? { return false }
+        let text = l.text_only(p, inside) ?? { return false }
+        // Links to parts of the page are one sentence, wherever they go.
+        if to.starts_with("#") { if !(l.meanings.any { m => m is .Links }) { l.meanings.push(.Links) }; return true }
+        if text.is_empty() || text.contains("\"") || to.contains("\"") || to.contains(" ") || !(whole_address(to) || (to.starts_with("/") && !to.starts_with("//"))) { l.missed(start, in_short(l.words_in(p, id), 80)); return true }
+        l.meanings.push(.Link { label: text, to })
+        return true
+    }
     if name != "button" { return false }
     let label = ""
     for x in inside { if l.pages[p].c.node(x).data is .Text(_) { label.push(std.text.from_utf8_lossy(l.pages[p].c.data(x))) } }

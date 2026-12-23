@@ -6,7 +6,7 @@ import { basename, delimiter, join } from 'node:path'
 import { Glob } from 'bun'
 import { compile } from 'svelte/compiler'
 import { copied, given, givenToo } from './given'
-import { dir, KINDS } from './helpers'
+import { dir, KINDS, LAID } from './helpers'
 import { pageOf } from './page'
 
 // What this uses of Playwright, which is not among the packages here.
@@ -67,6 +67,13 @@ describe.skipIf(!open)('in a browser', () => {
     const { cases, byHand } = looked(KINDS)
     expect(cases).toBeGreaterThan(150)
     expect(byHand).toBeGreaterThan(90)
+  }, 60_000)
+
+  test('and one with everything in its place, with and without its style', () => {
+    const { at, byHand } = looked(LAID)
+    expect(byHand).toBeGreaterThan(30)
+    writeFileSync(join(at, 'out/page.css'), '')
+    expect(given(['build', 'app.given', ...LOOK, '--even-if-unsure'], at)).toMatchObject({ code: 0, err: '' })
   }, 60_000)
 
   test('and one without its style, or with a style of someone\'s own', async () => {
@@ -169,22 +176,60 @@ describe.skipIf(!open)('in a browser', () => {
     ['is stuck when time goes by', 'App.svelte', '$effect(startClock)', ''],
     ['loses the place of whoever uses a keyboard', 'App.svelte', ' use:keepPlace', ''],
   ]
-  test('a page that is wrong is caught', async () => {
+  // And these are about where things are, whether they can be read, and whether the keyboard gets there.
+  const misplaced: [string, string, string | RegExp, string, RegExp][] = [
+    ['has no header', 'App.svelte', /<header (.*)>([^]*)<\/header>/, '<div $1>$2</div>', /header/],
+    ['has the header at the bottom', 'App.svelte', /(<header [^]*<\/header>)\n(<main[^]*<\/main>)/, '$2\n$1', /header|first heading/],
+    ['has something above the header', 'App.svelte', '<header ', '<p>Sale</p><header ', /not at the top/],
+    ['has a header that is not from side to side', 'page.css', /$/, '\nbody > header { width: 50% }', /one side of the screen to the other/],
+    ['has something beside the header', 'page.css', /$/, '\nbody > header { height: 1rem }', /beside the header|not in the header|on top of/],
+    ['lets a header scroll away', 'App.svelte', ' class="stays"', '', /doesn't stay|shows through/],
+    ['lets a header scroll away where it is kept', 'layout.css', 'position: sticky', 'position: relative', /doesn't stay/],
+    ['lets things scroll over the header', 'page.css', /$/, '\nmain { position: relative; z-index: 2; background: Canvas }', /doesn't stay/],
+    ['shows what is under the header through it', 'page.css', /$/, '\nbody > header { background: transparent }', /shows through/],
+    ['fills a phone with the header', 'page.css', /$/, '\nbody > header { padding-block: 6rem }', /takes \d+ of the/],
+    ['hides what the keyboard is on under the header', 'App.svelte', ' use:keepClear', '', /can't be seen/],
+    ['leaves something out of the header', 'App.svelte', /  <p>Books out.*\n/, '', /Books out/],
+    ['puts what is in the header somewhere else', 'App.svelte', /(  <p>Books out.*\n)([^]*<main.*\n)/, '$2$1', /Books out/],
+    ['has the header the other way around', 'page.css', /$/, '\nbody > header { flex-direction: row-reverse; flex-wrap: nowrap }', /should come after|out of turn/],
+    ['has a link that goes elsewhere', 'App.svelte', 'https://example.com/help', 'https://example.com/', /example\.com/],
+    ['has a link to no section', 'App.svelte', 'href="#members-2"', 'href="#people"', /goes to nothing/],
+    ['has links the wrong way around', 'App.svelte', /href="#loans(.*)">Loans([^]*?)href="#members(.*)">Members/, 'href="#members$3">Loans$2href="#loans$1">Members', /the link to "Loans" goes to "Members"/],
+    ['leaves a section out of the links', 'App.svelte', /      <li><a href="#members.*\n/, '', /Members/],
+    ['calls a section something else', 'App.svelte', /(<h2 .*>)Members/, '$1People', /People/],
+    ['has a section without a name', 'App.svelte', / aria-labelledby="members[^"]*"/, '', /Members|named/],
+    ['puts something in another section', 'App.svelte', /(    <AddMember class.*|    <AddMember.*)\n([^]*?)(<\/main>)/, '$2$1\n$3', /Add member/],
+    ['has the wrong heading first', 'App.svelte', /<h1>(.*)<\/h1>/, '<h2>$1</h2>', /Shelf/],
+    ['jumps over a heading', 'Loans.svelte', /h3/g, 'h4', /from level 2 to level 4/],
+    ['has two main parts', 'App.svelte', /<\/main>/, '</main>\n<main></main>', /one main part/],
+    ['puts below what should be beside', 'layout.css', /\.beside \{ display: grid;[^}]*\}/, '', /should be beside/],
+    ['puts them beside each other the wrong way around', 'page.css', /$/, '\n.beside { direction: rtl }', /should be beside|cut off/],
+    ['has no room on a phone', 'layout.css', 'repeat(auto-fit, minmax(min(100%, 14rem), 1fr))', '1fr 1fr', /no room beside|cut off|on top of/],
+    ['puts beside what should be below', 'page.css', /$/, '\n@media (min-width: 45rem) { .group:last-of-type { grid-template-columns: 1fr 1fr !important } .group:last-of-type > * { grid-column: auto !important } .group:last-of-type > h2 { grid-column: 1 / -1 !important } }', /should be below/],
+    ['puts above what should be below', 'page.css', /$/, '\nmain > .below { order: -1 }', /should come after|should be below/],
+    ['cuts off a long name', 'page.css', /$/, '\n.group section { overflow: hidden; overflow-wrap: normal; white-space: nowrap }', /cut off/],
+    ['is wider than a phone', 'page.css', /$/, '\nform { min-width: 30rem }', /cut off|wider/],
+    ['puts something on top of a text', 'page.css', /$/, '\nform { margin-top: -4rem !important }', /on top of|should/],
+    ['takes a button from the keyboard', 'Loans.svelte', '<button ', '<button tabindex="-1" ', /Tab key/],
+    ['goes through the page in another order', 'AddMember.svelte', '<input ', '<input tabindex="1" ', /out of turn/],
+    ['keeps the keyboard in one place', 'AddLoan.svelte', '<input ', '<input onkeydown={(e) => e.key === \'Tab\' && e.preventDefault()} ', /Tab key/],
+  ]
+  for (const [name, text, wrong] of [['a page that is wrong', `${KINDS}\nEvery 5 minutes, increase the size of the setting by 1.`, mistakes], ['a page with things in the wrong place', LAID, misplaced]] as const) test(`${name} is caught`, async () => {
     const missed: string[] = []
-    const { at } = looked(`${KINDS}\nEvery 5 minutes, increase the size of the setting by 1.`)
-    const left = [...mistakes]
+    const { at } = looked(text)
+    const left: [string, string, string | RegExp, string, RegExp?][] = [...wrong]
     const next = async () => {
       for (let m = left.shift(); m; m = left.shift()) {
-        const [what, file, from, to] = m
+        const [what, file, from, to, says] = m
         const d = copied(at, dir())
         const path = join(d, 'out', file)
         const was = readFileSync(path, 'utf8')
         const now = was.replace(from, to)
-        if (now === was) throw new Error(`nothing in ${file} to change for "${what}"`)
+        if (now === was) { missed.push(`${what}: nothing in ${file} to change`); continue }
         if (file.endsWith('.svelte')) compile(now, { filename: file })
         writeFileSync(path, now)
         const r = await givenToo(['build', 'app.given', ...LOOK, '--even-if-unsure'], d)
-        if (!r.err.startsWith('The page does not show or do what the sentences say:\n')) missed.push(`${what}: ${r.out.slice(-200)}${r.err}`)
+        if (!r.err.startsWith('The page does not show or do what the sentences say:\n') || (says && !says.test(r.err))) missed.push(`${what}: ${r.out.slice(-200)}${r.err}`)
         else if (process.env.SHOW) console.log(`${what}: ${r.err.trim().slice(-260)}`)
       }
     }

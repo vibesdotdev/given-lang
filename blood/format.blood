@@ -196,7 +196,7 @@ fn Work.usable(w: Work, i: u64, p: Proposal, base: Spec) -> Usable fails { Troub
     let known = guessed(base)
     for t in guessed(spec) { if !known.contains(t) { fail no("nothing says what ${an(t)} is") } }
     let ns = there.ns(i)
-    for k in 0..ns.len() { for m in spec.statements[ns[k] - 1].meanings { if m is .Text { .. } | .Head { .. } {
+    for k in 0..ns.len() { for m in spec.statements[ns[k] - 1].meanings { if m is .Text { .. } | .Head { .. } | .Link { .. } | .Put { .. } {
         for q in quotes_in(p.says[k]) { if !said.contains(q) { fail no("the author never said the page has to show \"$q\"") } }
     } } }
     let says = w.clear_says(i, p.says)
@@ -270,6 +270,11 @@ fn Work.settle(mut w: Work, i: u64) fails { given.Odd } {
             good.push(u)
         }
         w.lines[i].thrown = bad.clone()
+        // Nobody is asked about something that only changes how a page looks. One is chosen, and it says which.
+        if good.len() > 1 && missing.is_empty() && (good.all { g => only_looks(good[0].spec, g.spec) }) {
+            good[0].filled.push("a header that scrolls away with the rest of the page. For one that doesn't, say \"Show a header that stays at the top\"")
+            good.truncate(1)
+        }
         if !from_model && !bad.is_empty() && !good.is_empty() { missing = "it could mean more than one thing, and not all of those can be written here" }
         // Something that was meant may be lost with one that can't be read, so there is another try.
         if from_model && !bad.is_empty() { w.out.wrong.push((words.clone(), std.text.join(bad, "\n"))) }
@@ -297,6 +302,11 @@ fn Work.settle(mut w: Work, i: u64) fails { given.Odd } {
         }
         return
     }
+}
+/// Is a header that stays all that makes these different?
+fn only_looks(a: Spec, b: Spec) -> bool { without_stay(a) == without_stay(b) }
+fn without_stay(s: Spec) -> Vec<str> {
+    s.statements.map { x => mark_of(Statement { meanings: x.meanings.map { m => if m is .Header { .. } { Meaning.Header { stays: false } } else { m.clone() } }, ..x.clone() }) }
 }
 fn counted(n: u64) -> str { if n == 2 { "two" } else if n == 3 { "three" } else { "four" } }
 fn ended_words(says: Vec<str>) -> str { "${std.text.join(says, ". ")}." }
@@ -375,6 +385,7 @@ pub fn format(files: Vec<File>, key: str, source: str, lock: Lock, replies: Vec<
     w.clear(lock)?
     for t in 0..told.len() { if !w.used.contains(t) { w.out.notes.push("Nothing was asked about line ${told[t].n}, so \"${told[t].text}\" was not used.") } }
     w.out.spec = w.read()?
+    if w.out.spec.bare_header() is .Some(n) { w.out.notes.push("Nothing says yet what is in the header of statement $n, so the page can't be built. Add \"The page is called \"…\".\" or \"Put … in the header.\"") }
     w.out.text = w.written(source, lock)
     w.out.lines = w.lines.clone()
     // What is written has to be exactly what was meant.

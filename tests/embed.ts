@@ -7,6 +7,7 @@ const raw = (name: string, says: string, text: string) => { if (text.includes('"
 export const EMBEDDED = `namespace given.english\n\n// Made by tests/embed.ts from blood/files, so change it there.\n\n${[
   raw('RUNTIME', 'given.ts', file('given.ts')), raw('STORES', 'store.ts', file('store.ts')),
   raw('PAGE', 'page.ts, for a page, which has the rest in a folder of its own', file('page.ts').replace("'./given'", "'./logic/given'")), raw('STYLE', 'page.css', file('page.css')),
+  raw('LAYOUT', 'layout.css, for a page with sentences about where things go', file('layout.css')),
   raw('RUN', 'What tries them.', file('run.mjs')), raw('LOOK', 'What opens a page in a browser.', file('look.mjs')),
   raw('TRY_POSTGRES', 'What tries Postgres.', file('try.postgres.sql')), raw('TRY_MYSQL', 'What tries MySQL.', file('try.mysql.sql'))].join('\n')}`
 if (import.meta.main) await Bun.write(new URL('../blood/embedded.blood', import.meta.url), EMBEDDED)

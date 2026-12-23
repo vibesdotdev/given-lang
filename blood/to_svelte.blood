@@ -60,40 +60,118 @@ fn Spec.head(s: Spec) -> str {
     out
 }
 
+/// A page being written, from top to bottom.
+struct Drawing { s: Spec, app: Ts, titles: Vec<str>, used: Vec<str> = [], ids: Vec<str> = [], brings: str = "", files: Vec<File> = [] }
+fn id_for(title: str) -> str {
+    let out = ""
+    for i in 0..title.len { let b = title.byte(i); if std.text.is_ascii_alnum(b) { out.push(std.text.lower(cut(title, i, i + 1))) } else if !out.is_empty() && !out.ends_with("-") { out.push("-") } }
+    let x = if out.ends_with("-") { cut(out, 0, out.len - 1) } else { out }
+    if x.is_empty() { "section" } else { x }
+}
+/// What to call each section in a link to it, which is nothing that a list is called.
+fn Spec.section_ids(s: Spec, titles: Vec<str>) -> Vec<str> {
+    let lists: Vec<str> = []
+    for p in s.page { if p.m is .Show { set, .. } { lists.push(file_name(pascal(set))) } }
+    let out: Vec<str> = []
+    for t in titles {
+        let i: u64 = 1
+        loop { let x = if i > 1 { "${id_for(t)}-$i" } else { id_for(t) }; if !lists.contains(x) && !out.contains(x) { out.push(x); break }; i += 1 }
+    }
+    out
+}
+fn with_class(name: str) -> str { if name.is_empty() { "" } else { " class=\"$name\"" } }
+fn lowered(below: bool) -> str { with_class(if below { "below" } else { "" }) }
+
+/// These parts of the page, moved in by so much. `level`: which heading a list gets.
+fn Drawing.units(mut d: Drawing, of: Vec<Unit>, ind: str, level: u64) -> str {
+    let out = ""
+    let row: Vec<str> = [] // buttons and links next to each other are one row
+    let lower = false
+    for u in of {
+        let pressed = ""
+        if u is .One { at, below } {
+            pressed = d.pressed(at)
+            if !pressed.is_empty() {
+                if below { out.push(together(mut row, ind, lower)); lower = true }
+                row.push(pressed)
+                continue
+            }
+        }
+        out.push(together(mut row, ind, lower))
+        lower = false
+        match u {
+            .One { at, below } => out.push(d.one(at, below, ind, level))
+            .Row { of: parts, below } => {
+                out.push("$ind<div${with_class(if below { "beside below" } else { "beside" })}>\n")
+                for x in parts { out.push(d.units([x.clone()], "$ind  ", level)) }
+                out.push("$ind</div>\n")
+            }
+            .Section { title, of: parts, below } => {
+                let id = d.id_of(title)
+                out.push("$ind<section${with_class(if below { "group below" } else { "group" })} aria-labelledby=\"$id\">\n$ind  <h2 id=\"$id\">${html(title)}</h2>\n${d.units(parts, "$ind  ", 3)}$ind</section>\n")
+            }
+        }
+    }
+    out.push(together(mut row, ind, lower))
+    out
+}
+fn Drawing.id_of(d: Drawing, title: str) -> str { d.ids[d.titles.find_index({ t => t == title }) ?? 0].clone() }
+/// A button or a link, and nothing for the rest.
+fn Drawing.pressed(mut d: Drawing, at: u64) -> str {
+    let n = d.s.page[at].n.clone()
+    match d.s.page[at].m.clone() {
+        .Button { m } => {
+            for i in 0..d.s.buttons.len() { if d.s.buttons[i].n == n && d.s.buttons[i].m.label == m.label && d.s.buttons[i].m.set.is_none() { return "<button onclick={() => ${d.app.button(i)}()}>${html(m.label)}</button>" } }
+            ""
+        }
+        .Link { label, to } => "<a href=${quoted_html(to)}>${html(label)}</a>"
+        _ => ""
+    }
+}
+fn Drawing.one(mut d: Drawing, at: u64, below: bool, ind: str, level: u64) -> str {
+    let m = d.s.page[at].m.clone()
+    let c = lowered(below)
+    let name = ""
+    match m {
+        .Text { text } => return "$ind<p$c>${html(text)}</p>\n"
+        .Tell { number } => return "$ind<p$c>${heading(number)}: <output>{$$${d.app.number(number)}}</output></p>\n"
+        .Value { field, set } => return "$ind<p$c>${heading(field)}: <output>{${d.app.shown(field_in(d.s.table(set), field), "$$${d.app.set(set)}[0]?")}}</output></p>\n"
+        .Links => {
+            let all = ""
+            for t in d.titles { all.push("$ind    <li><a href=\"#${d.id_of(t)}\">${html(t)}</a></li>\n") }
+            return "$ind<nav$c aria-label=\"Sections\">\n$ind  <ul role=\"list\">\n$all$ind  </ul>\n$ind</nav>\n"
+        }
+        .Form { thing, .. } => { name = component(mut d.used, "Add${pascal(thing)}") }
+        .Show { set, .. } => { name = component(mut d.used, pascal(set)) }
+        _ => return ""
+    }
+    d.brings.push("import $name from './$name.svelte'\n")
+    d.files.push(File { path: "$name.svelte", text: if m is .Form { .. } { d.s.form_svelte(m, c) } else { d.s.list_svelte(m, name, level, c) } })
+    "$ind<$name />\n"
+}
+/// The statement that asks for a header, when nothing says what is in it.
+pub fn Spec.bare_header(s: Spec) -> Option<str> { if s.header() is .Some(x) { if s.title().is_empty() && s.placed().header.is_empty() { return .Some(x.n.clone()) } }; .None }
+
 pub fn Spec.in_svelte(s: Spec) -> Vec<File> {
     let out: Vec<File> = []
     for f in s.logic() { out.push(File { path: "logic/${f.path}", text: f.text.clone() }) }
-    let used: Vec<str> = []
-    let parts = ""
-    let title = ""
-    let buttons: Vec<str> = [] // next to each other, they are one row
-    let brings = ""
-    let app = Ts { spec: s.clone(), up: "./logic/" }
-    for p in s.page {
-        if p.m is .Head { what, text, .. } { if what == "called" { title = "  <h1>${html(text)}</h1>\n" }; continue }
-        if p.m is .Button { m } {
-            for i in 0..s.buttons.len() { if s.buttons[i].n == p.n && s.buttons[i].m.label == m.label && s.buttons[i].m.set.is_none() { buttons.push("<button onclick={() => ${app.button(i)}()}>${html(m.label)}</button>"); break } }
-            continue
-        }
-        parts.push(together(mut buttons))
-        let name = ""
-        let part = ""
-        match p.m {
-            .Text { text } => { part = "<p>${html(text)}</p>" }
-            .Tell { number } => { part = "<p>${heading(number)}: <output>{$$${app.number(number)}}</output></p>" }
-            .Value { field, set } => { part = "<p>${heading(field)}: <output>{${app.shown(field_in(s.table(set), field), "$$${app.set(set)}[0]?")}}</output></p>" }
-            .Form { thing, .. } => { name = component(mut used, "Add${pascal(thing)}") }
-            .Show { set, .. } => { name = component(mut used, pascal(set)) }
-            _ => continue
-        }
-        if !name.is_empty() {
-            brings.push("import $name from './$name.svelte'\n")
-            part = "<$name />"
-            out.push(File { path: "$name.svelte", text: if p.m is .Form { .. } { s.form_svelte(p.m) } else { s.list_svelte(p.m, name) } })
-        }
-        parts.push("  $part\n")
+    let placed = s.placed()
+    let titles = placed.titles()
+    let d = Drawing { s: s.clone(), app: Ts { spec: s.clone(), up: "./logic/" }, ids: s.section_ids(titles), titles }
+    let title = if s.title().is_empty() { "" } else { "  <h1>${html(s.title())}</h1>\n" }
+    let header = ""
+    let laid: Vec<Meaning> = []
+    for p in s.page { if p.m is .Header { .. } | .Put { .. } { laid.push(p.m.clone()) } }
+    if s.header() is .Some(x) {
+        let of: Vec<Unit> = placed.header.map { at => Unit.One { at, below: false } }
+        header = "<header${if x.m { " class=\"stays\" use:keepClear" } else { "" }}>\n$title${d.units(of, "  ", 2)}</header>\n"
+        title = ""
     }
-    parts.push(together(mut buttons))
+    let parts = d.units(placed.parts, "  ", 2)
+    out.append_move(d.files.clone())
+    let app = d.app.clone()
+    let brings = d.brings.clone()
+    let above = if laid.is_empty() { "" } else { s.about(laid) }
     let start: Vec<str> = []
     let stores: Vec<str> = []
     for p in s.places() { if !stores.contains(p.1) { stores.push(p.1.clone()) } }
@@ -111,17 +189,19 @@ pub fn Spec.in_svelte(s: Spec) -> Vec<File> {
     }
     if !s.everys.is_empty() { app.runtime("startClock"); start.push(""); start.push("$$effect(startClock)") }
     let refuses = !s.said_guards().is_empty() || !s.refuses.is_empty()
+    let keeps = if s.header() is .Some(x) { x.m } else { false }
     if refuses { parts.push("  <p role=\"alert\" use:why></p>\n") }
+    out.push(File { path: "layout.css", text: LAYOUT })
     out.push(File { path: "page.css", text: STYLE })
     out.push(File { path: "page.ts", text: PAGE })
-    out.push(File { path: "App.svelte", text: "${app.script("import './logic/index'\nimport './page.css'\nimport { keepPlace${if refuses { ", why" } else { "" }} } from './page'\n$brings${std.text.join(start, "\n")}")}\n${s.head()}<main use:keepPlace>\n$title$parts</main>\n" })
+    out.push(File { path: "App.svelte", text: "${app.script("import './logic/index'\nimport './layout.css'\nimport './page.css'\nimport { ${if keeps { "keepClear, " } else { "" }}keepPlace${if refuses { ", why" } else { "" }} } from './page'\n$brings${std.text.join(start, "\n")}")}\n${s.head()}$above$header<main use:keepPlace>\n$title$parts</main>\n" })
     out
 }
-fn together(mut buttons: Vec<str>) -> str {
-    if buttons.is_empty() { return "" }
-    let row = "  <p>${std.text.join(buttons, " ")}</p>\n"
-    buttons.clear()
-    row
+fn together(mut row: Vec<str>, ind: str, below: bool) -> str {
+    if row.is_empty() { return "" }
+    let out = "$ind<p${lowered(below)}>${std.text.join(row, " ")}</p>\n"
+    row.clear()
+    out
 }
 fn component(mut used: Vec<str>, name: str) -> str {
     let i: u64 = 1
@@ -137,7 +217,8 @@ fn Ts.only_for(mut w: Ts, of: str, shown: str, t: Thing, markup: str) -> str {
     if of == shown || of == t.plural { return markup.clone() }
     "{#if $$${w.set(of)}.some((x) => x.id === ${camel(t.name)}.id)}$markup{/if}"
 }
-fn Spec.list_svelte(s: Spec, m: Meaning, name: str) -> str {
+/// `level`: which heading it gets, and `class` is how it is placed.
+fn Spec.list_svelte(s: Spec, m: Meaning, name: str, level: u64, class: str) -> str {
     let .Show { set, fields, order } = m else { return "" }
     let t = s.table(set)
     let w = Ts { spec: s.clone(), up: "./logic/" }
@@ -178,7 +259,7 @@ fn Spec.list_svelte(s: Spec, m: Meaning, name: str) -> str {
         let text = o.by != "id" && field_in(t, o.by).kind == .Text
         rows.push(".toSorted((a, b) => ${if text { "a.$by.localeCompare(b.$by)" } else if o.down { "b.$by - a.$by" } else { "a.$by - b.$by" }})")
     }
-    "${s.about(said)}${w.script("")}\n<section aria-labelledby=\"$called\">\n  <h2 id=\"$called\">${heading(set)}</h2>\n  <ul role=\"list\">\n    {#each $rows as $it ($it.id)}\n    <li>\n$cells$controls    </li>\n    {:else}\n    <li>Nothing here.</li>\n    {/each}\n  </ul>\n</section>\n"
+    "${s.about(said)}${w.script("")}\n<section$class aria-labelledby=\"$called\">\n  <h$level id=\"$called\">${heading(set)}</h$level>\n  <ul role=\"list\">\n    {#each $rows as $it ($it.id)}\n    <li>\n$cells$controls    </li>\n    {:else}\n    <li>Nothing here.</li>\n    {/each}\n  </ul>\n</section>\n"
 }
 /// What a field of something says to a person.
 fn Ts.shown(mut w: Ts, f: Field, of: str) -> str {
@@ -214,7 +295,7 @@ fn Ts.input(mut w: Ts, t: Thing, f: Field, it: str, id: str) -> str {
         _ => "<label>$label <input${typed(f)} value={$it.$name} $save /></label>"
     }
 }
-fn Spec.form_svelte(s: Spec, m: Meaning) -> str {
+fn Spec.form_svelte(s: Spec, m: Meaning, class: str) -> str {
     let .Form { thing, fields } = m else { return "" }
     let t = s.named(thing)
     let w = Ts { spec: s.clone(), up: "./logic/" }
@@ -241,5 +322,5 @@ fn Spec.form_svelte(s: Spec, m: Meaning) -> str {
         blank.push("${camel(f.name)}: $start")
     }
     let more = "\nconst blank = () => ({ ${std.text.join(blank, ", ")} })\nlet values = $$state(blank())\nfunction add(event: SubmitEvent) {\n  event.preventDefault()\n  if (change(() => $table.add({ ...values }))) values = blank()\n}\n"
-    "${s.about([m.clone()])}${w.script(more)}\n<form aria-label=\"Add ${t.name}\" onsubmit={add}>\n$boxes  <button>Add ${t.name}</button>\n</form>\n"
+    "${s.about([m.clone()])}${w.script(more)}\n<form$class aria-label=\"Add ${t.name}\" onsubmit={add}>\n$boxes  <button>Add ${t.name}</button>\n</form>\n"
 }
