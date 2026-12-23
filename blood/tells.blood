@@ -50,15 +50,15 @@ fn Voice.np(v: Voice, e: Expr, whole: bool) -> str {
         .Count { set, name, so } => {
             let c = v.counted(set, name, so)
             if c.of is .Some(x) { "the number of ${c.many} ${v.np(x, false)} ${if v.are(x) { "have" } else { "has" }}${c.rels}" } else {
-                // To whoever is told, too, all of them is not the same as those of the one this is about.
-                let all = !v.spec.could_be(set, name, so, [Spoken { t: v.root, id: row_id() }]).is_empty()
-                "the number of ${if all { "all " } else { "" }}${c.many}${c.rels}"
+                "the number of ${if v.of_all_there_are(set, name, so) { "all " } else { "" }}${c.many}${c.rels}"
             }
         }
         .Two { op, a, b } => "${v.np(a, whole)} ${op_name(op)} ${v.np(b, whole)}"
         _ => v.spec.expr_said(e, "", "its")
     }
 }
+/// Is this about all of them, where it could be about those of the one that is spoken of? Whoever is told has to know, too.
+fn Voice.of_all_there_are(v: Voice, set: str, name: str, so: Expr) -> bool { !v.spec.could_be(set, name, so, [Spoken { t: v.root, id: row_id() }]).is_empty() }
 fn Voice.whose(v: Voice, e: Expr) -> str {
     let x = v.np(e, false)
     if x == "it" { "its" } else if x == "they" { "their" } else if x == "you" { "your" } else { "$x's" }
@@ -157,7 +157,7 @@ fn Voice.some_bit(v: Voice, set: str, name: str, so: Expr, no: bool) -> Bit {
     } }
     // Two that have the same, and one of those is another one, belong to the same as well.
     let rel = if other && c.of.is_some() { let w = v.clone(); w.names.push((name.clone(), v.spec.of(set) ?? 0)); w.inside = true; w.rels(all, name, false, []) } else { c.rel.clone() }
-    Bit { full: "there is ${if no { if other { "no other ${c.one}" } else { "no ${c.one}" } } else if other { "another ${c.one}" } else { an(c.one) }}$rel" }
+    Bit { full: "there is ${if no { if other { "no other ${c.one}" } else { "no ${c.one}" } } else if other { "another ${c.one}" } else { an(c.one) }}$rel${if v.of_all_there_are(set, name, so) { " anywhere" } else { "" }}" }
 }
 fn Voice.two_bit(v: Voice, op: given.Op, a: Expr, b: Expr) -> Bit {
     if b is .Count { .. } && !(a is .Count { .. }) || a is .Lit(_) && !(b is .Lit(_)) { return v.two_bit(mirrored(op), b, a) }
@@ -213,7 +213,7 @@ fn Voice.count_bit(v: Voice, op: given.Op, set: str, name: str, so: Expr, n: i64
     let c = v.counted(set, name, so)
     let them = "$how $n ${if n == 1 { "${c.one}${c.rel}" } else { "${c.many}${c.rels}" }}"
     if c.of is .Some(x) { return .Some(Bit { of: x.clone(), have: c.ways < 2, rest: if c.ways < 2 { them } else { "the ${said(c.by)} of $them" } }) }
-    .Some(Bit { full: "there ${if n == 1 { "is" } else { "are" }} $them" })
+    .Some(Bit { full: "there ${if n == 1 { "is" } else { "are" }} $them${if v.of_all_there_are(set, name, so) { " in all" } else { "" }}" })
 }
 
 /// "has more signups than its places"
@@ -245,7 +245,7 @@ fn Voice.pred_bits(v: Voice, all: Vec<Pred>, p: Pred, subject: Expr) -> Vec<Bit>
             if bs.all({ b => b.no }) { bs.insert(0, SIGNED_IN.clone()) ?? {} }
             bs
         } else { [SIGNED_IN.clone()] }
-        .None { set } => [Bit { full: "there are no ${v.spec.noun(set, false)}" }]
+        .None { set } => [Bit { full: "there are no ${v.spec.noun(set, false)}${if v.of_all_there_are(set, "a", .And { of: [] }) { " anywhere" } else { "" }}" }]
         .Any { of } => { let any: Vec<Vec<Bit>> = []; for x in of { any.push(v.pred_bits([x.clone()], x, subject)) }; [Bit { any }] }
         .Test { of } => v.bits(of, false)
         .Two { field, op, value } => [v.two_bit(op, get(field, subject.clone()), v.value(value))]

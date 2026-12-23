@@ -30,7 +30,7 @@ const CASES: [string, string, string[]][] = [
   ['all of it inside', remove(`${FOUND}; if (t && !t.done && t.hours > 0) `), ['Only remove a task when its done equals false and its hours are more than 0.']],
   ['a choice', remove(`${FOUND}; if (t?.status !== 'open') return; `), ['Only remove a task when its status equals "open".']],
   ['what rests on it', 'export function removeMember(id: number) { if (tasks.some((t) => t.memberId === id)) return; members = members.filter((m) => m.id !== id) }', ['Only remove a member when it has no tasks.']],
-  ['only some of what rests on it', 'export function removeMember(id: number) { if (tasks.some((t) => t.memberId === id && !t.done)) return; members = members.filter((m) => m.id !== id) }', ['Only remove a member when there is no task with member equals its id and done equals false.']],
+  ['only some of what rests on it', 'export function removeMember(id: number) { if (tasks.some((t) => t.memberId === id && !t.done)) return; members = members.filter((m) => m.id !== id) }', ['Only remove a member when it has no tasks with done equals false.']],
   ['a change of one field', `export function finish(id: number) { ${FOUND}; if (!t || t.hours === 0) return; t.done = true }`, ['Only change done of a task when its hours are not 0.']],
   ['a step', `export function pay(id: number) { ${FOUND}; if (!t) return; if (t.status !== 'open') return; t.status = 'paid' }`, ['Only change status of a task when its status equals "open".']],
   ['nothing to do', `export function finish(id: number) { ${FOUND}; if (!t || t.done) return; t.done = true }`, []],

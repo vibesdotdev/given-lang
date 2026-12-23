@@ -109,9 +109,9 @@ struct Unasked { why: str, hint: str }
 /// Something that a sentence speaks of, so that a number can be about what belongs to it. `far`: only what it is compared with does.
 struct Spoken { t: u64, id: Expr, far: bool = false }
 
-/// Goes through all the numbers in some meanings. With `read`, those that the sentence has and whether it said "all", it finds what
-/// each of the others could be, and takes the ones in `pick`. Without, it is to say them: one that counts all where it could be otherwise is of "all signups".
-struct Numbers { spec: Spec, read: Option<Vec<(Expr, bool)>>, pick: Vec<u64> = [], found: Vec<Vec<(Option<Expr>, str)>> = [], inside: Option<(str, str)> = .None }
+/// Goes through all the numbers in some meanings, and every "there are no signups", which is a number too. With `read`, those that the sentence has and whether it said "all", it finds what
+/// each of the others could be, and takes the ones in `pick`. Without, it is to say them: one that counts all where it could be otherwise is of "all signups", or of "signups anywhere".
+struct Numbers { spec: Spec, read: Option<Vec<(Expr, bool)>>, pick: Vec<u64> = [], found: Vec<Vec<(Vec<Expr>, str)>> = [], inside: Option<(str, str)> = .None }
 
 /// Does this say something about that field of the one with this name?
 fn goes_by(e: Expr, name: str, field: str) -> bool {
@@ -165,41 +165,74 @@ fn Numbers.expr(mut n: Numbers, e: Expr, near: Vec<Spoken>) -> Expr {
             let x = n.expr(a, all)
             .Two { op, a: x, b: n.expr(b, all) }
         }
-        .Some { set, name, so } => .Some { set: set.clone(), name: name.clone(), so: n.expr(so, n.inside_of(set, name, near)) }
+        .Some { set, name, so } => {
+            let t = n.taken(e, set, name, so, near, false)
+            .Some { set: if t.0 { "$set anywhere" } else { set.clone() }, name: name.clone(), so: with_link(t.1, n.expr(so, n.inside_of(set, name, near))) }
+        }
         .Count { set, name, so } => {
-            let ways = n.spec.could_be(set, name, so, near)
-            let asks = false
-            if n.read is .Some(left) { if left.find_index({ x => x.0 == e }) is .Some(i) {
-                asks = !left[i].1
-                let rest = left.slice(0, i)
-                rest.append_move(left.slice(i + 1, left.len()))
-                n.read = .Some(rest)
-            } }
-            let inner = n.expr(so, n.inside_of(set, name, near))
-            if ways.is_empty() { return .Count { set: set.clone(), name: name.clone(), so: inner } }
-            if n.read.is_none() { return .Count { set: "all $set", name: name.clone(), so: inner } }
-            if !asks { return .Count { set: set.clone(), name: name.clone(), so: inner } }
-            let all: Vec<(Option<Expr>, str)> = []
-            for w in ways {
-                let one = n.spec.things[w.0.t].name.clone()
-                if w.0.id is .Get { of, .. } { if of is .Var(x) { if !among(x, "row it me") { n.inside = .Some((set.clone(), one)); continue } } }
-                let several = (ways.any { x => x.0.id == w.0.id && x.1 != w.1 })
-                all.push((.Some(.Two { op: .Eq, a: get(w.1, var(name)), b: w.0.id.clone() }), "${if w.0.id == row_id() { "Each $one's own" } else { "Only those that belong to ${if w.0.id == get("id", var("me")) { "me" } else { "that $one" }}" }}${if several { ", as ${w.1}" } else { "" }}"))
-            }
-            all.push((.None, "All of them"))
-            let at = n.found.len()
-            let k: u64 = if at < n.pick.len() { n.pick[at] } else { 0 }
-            let own = all[k].0.clone()
-            n.found.push(all)
-            if own is .Some(x) {
-                let conds: Vec<Expr> = [x.clone()]
-                if inner is .And { of } { conds.append_move(of.clone()) } else { conds.push(inner.clone()) }
-                return .Count { set: set.clone(), name: name.clone(), so: all_of(move conds) }
-            }
-            .Count { set: set.clone(), name: name.clone(), so: inner }
+            let t = n.taken(e, set, name, so, near, false)
+            .Count { set: if t.0 { "all $set" } else { set.clone() }, name: name.clone(), so: with_link(t.1, n.expr(so, n.inside_of(set, name, near))) }
         }
         _ => e.clone()
     }
+}
+priv fn with_link(links: Vec<Expr>, so: Expr) -> Expr {
+    if links.is_empty() { return so.clone() }
+    let conds = links.clone()
+    if so is .And { of } { conds.append_move(of.clone()) } else { conds.push(so.clone()) }
+    all_of(move conds)
+}
+/// Whose the ones in this are taken to be: whether it has to be said that it is about all of them, and what they are linked by if not.
+/// `none`: that there are none of them, which is so of all the ways to belong to something at once.
+fn Numbers.taken(mut n: Numbers, e: Expr, set: str, name: str, so: Expr, near: Vec<Spoken>, none: bool) -> (bool, Vec<Expr>) {
+    let ways = n.spec.could_be(set, name, so, near)
+    let asks = false
+    if n.read is .Some(left) { if left.find_index({ x => x.0 == e }) is .Some(i) {
+        asks = !left[i].1
+        let rest = left.slice(0, i)
+        rest.append_move(left.slice(i + 1, left.len()))
+        n.read = .Some(rest)
+    } }
+    if ways.is_empty() { return (false, []) }
+    if n.read.is_none() { return (true, []) }
+    if !asks { return (false, []) }
+    let all: Vec<(Vec<Expr>, str)> = []
+    let seen: Vec<Expr> = []
+    for w in ways {
+        let one = n.spec.things[w.0.t].name.clone()
+        if w.0.id is .Get { of, .. } { if of is .Var(x) { if !among(x, "row it me") { n.inside = .Some((set.clone(), one)); continue } } }
+        if none && seen.contains(w.0.id) { continue }
+        seen.push(w.0.id.clone())
+        let several = !none && (ways.any { x => x.0.id == w.0.id && x.1 != w.1 })
+        let links: Vec<Expr> = []
+        for x in ways { if x.0.id == w.0.id && (none || x.1 == w.1) { links.push(.Two { op: .Eq, a: get(x.1, var(name)), b: w.0.id.clone() }) } }
+        all.push((links, "${whose_said(w.0.id, one)}${if several { ", as ${w.1}" } else { "" }}"))
+    }
+    all.push(([], if e is .Count { .. } { "All of them" } else { "Anywhere" }))
+    let at = n.found.len()
+    let k: u64 = if at < n.pick.len() { n.pick[at] } else { 0 }
+    let own = all[k].0.clone()
+    n.found.push(all)
+    (false, own)
+}
+/// What tells this one's own from the others. `one`: what it is.
+fn whose_said(id: Expr, one: str) -> str { if id == row_id() { "Each $one's own" } else if id == me_id() { "Only those that belong to me" } else { "Only those that belong to that $one" } }
+/// "There are none of these", as the numbers of a sentence are kept.
+fn none_of(set: str) -> Expr { .Some { set: set.clone(), name: "", so: .And { of: [] } } }
+/// "It has no signups", for "there is no signup with workshop equals its id".
+fn shorter(p: Pred) -> Pred {
+    let .Test { of: e } = p else { return p.clone() }
+    if (if e is .Not { of } { of.clone() } else { e.clone() }) is .Some { set, so, .. } { if so is .Two { .. } { return linked_some(set, "a", .And { of: [] }, [so.clone()], e is .Not { .. })[0].clone() } }
+    p.clone()
+}
+/// None of these, or some, linked to what `links` say. It is said the short way if there is one.
+fn linked_some(set: str, name: str, so: Expr, links: Vec<Expr>, not: bool) -> Vec<Pred> {
+    links.map { x => {
+        let conds = with_link([x.clone()], so)
+        if conds is .Two { op, a, b } { if a is .Get { field: by, .. } { if op == .Eq && b == row_id() { return .In { field: "id", not, set: set.clone(), by: .Some(by.clone()) } } } }
+        let some: Expr = .Some { set: set.clone(), name: name.clone(), so: conds }
+        .Test { of: if not { .Not { of: some } } else { some } }
+    } }
 }
 fn Numbers.inside_of(n: Numbers, set: str, name: str, near: Vec<Spoken>) -> Vec<Spoken> { let out = near.clone(); if n.spec.of(set) is .Some(t) { out.push(Spoken { t, id: get("id", var(name)) }) }; out }
 fn Numbers.value(mut n: Numbers, v: Value, near: Vec<Spoken>) -> Value { if v is .Calc { of } { .Calc { of: n.expr(of, near) } } else { v.clone() } }
@@ -207,12 +240,31 @@ fn Numbers.pred(mut n: Numbers, p: Pred, near: Vec<Spoken>) -> Pred {
     match p {
         .Two { field, op, value } => .Two { field: field.clone(), op, value: n.value(value, near) }
         .Me { is_so } => if is_so is .Some(x) { .Me { is_so: .Some(n.pred(x, near)) } } else { p.clone() }
-        .Any { of } => .Any { of: n.preds(of, near) }
+        .Any { of } => { let out: Vec<Pred> = []; for x in of { out.push(shorter(n.pred(x, near))) }; .Any { of: out } }
+        .None { set } => {
+            let t = n.taken(none_of(set), set, "a", .And { of: [] }, near, false)
+            if t.0 { .None { set: "$set anywhere" } } else if t.1.is_empty() { p.clone() } else { linked_some(set, "a", .And { of: [] }, t.1, true)[0].clone() }
+        }
         .Test { of } => .Test { of: n.expr(of, near) }
         _ => p.clone()
     }
 }
-fn Numbers.preds(mut n: Numbers, ps: Vec<Pred>, near: Vec<Spoken>) -> Vec<Pred> { let out: Vec<Pred> = []; for p in ps { out.push(n.pred(p, near)) }; out }
+fn Numbers.preds(mut n: Numbers, ps: Vec<Pred>, near: Vec<Spoken>) -> Vec<Pred> {
+    let out: Vec<Pred> = []
+    for p in ps {
+        // "It has no trips" is none that start there and none that end there, which are two.
+        let e: Expr = match p { .None { set } => none_of(set), .Test { of } => if of is .Not { of: x } { x.clone() } else { of.clone() }, _ => .Lit { value: .Flag { value: true } } }
+        let not = p is .None { .. } || (if p is .Test { of } { of is .Not { .. } } else { false })
+        if n.read.is_some() { if e is .Some { set, name, so } {
+            let called = if name.is_empty() { "a" } else { name.clone() }
+            let links = n.taken(e, set, called, so, near, not).1
+            if !links.is_empty() { out.append_move(linked_some(set, called, so, links, not)) } else { out.push(p.clone()) }
+            continue
+        } }
+        out.push(n.pred(p, near))
+    }
+    out
+}
 priv fn spoken_row(t: Option<u64>) -> Vec<Spoken> { if t is .Some(k) { [Spoken { t: k, id: row_id() }] } else { [] } }
 fn Numbers.some(mut n: Numbers, x: Some, it: Vec<Spoken>) -> Some { let near = spoken_row(n.spec.of(x.from)); near.append_move(it.clone()); Some { from: x.from.clone(), so: n.preds(x.so, near) } }
 fn Numbers.effects(mut n: Numbers, es: Vec<Effect>, t: Option<u64>) -> Vec<Effect> {
@@ -271,7 +323,7 @@ fn Spec.own_or_all(s: Spec, ms: Vec<Meaning>, read: Vec<(Expr, bool)>) -> Vec<(V
         for m in ms { taken.push(n.meaning(m)) }
         if n.inside is .Some(x) { fail Unasked { why: "\"the number of ${x.0}\" could be all of them, or only those of each ${x.1}", hint: "Say \"the number of all ${x.0}\" for all of them. For each ${x.1}'s own, name those first, such as \"Get ${plural(x.1)} with more than 3 ${x.0} as busy ${plural(x.1)}.\"" } }
         if n.found.is_empty() { return out }
-        if n.found.len() > 3 { fail Unasked { why: "there are ${n.found.len()} numbers here that don't say whose they are", hint: "Say \"the number of their …\" or \"the number of all …\" for each." } }
+        if n.found.len() > 3 { fail Unasked { why: "there are ${n.found.len()} things counted here that don't say whose they are", hint: "Say \"the number of their …\" or \"the number of all …\" for each, and \"it has no …\" or \"there are no … anywhere\"." } }
         while pick.len() < n.found.len() { pick.push(0) }
         let by: Vec<str> = []
         for i in 0..pick.len() { by.push(n.found[i][pick[i]].1.clone()) }
