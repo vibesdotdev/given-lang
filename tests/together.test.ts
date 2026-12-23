@@ -20,6 +20,11 @@ describe.skipIf(!process.env.GIVEN_DATABASES)('side by side is the same as one a
       return r
     }
     for (const name of SAMPLES) test(`${kind}: ${name}`, async () => { await same(sample(name), how(1)) }, 60000)
+    // Up to three changes in one transaction, and in Postgres up to three rows in one statement: each is a change of its own.
+    for (const name of SAMPLES) test(`${kind}: ${name}, several at once`, async () => { await same(sample(name), how(2, { more: 3 })) }, 60000)
+    for (const seed of [5, 6, 7, 8]) test(`${kind}: random programs, several at once ${seed}`, async () => {
+      for (const text of [program(seed), worked(seed)]) await same(read(text, 'random.given'), how(seed, { more: 3 }))
+    }, 60000)
     for (const seed of [1, 2, 3, 4, 15]) {
       test(`${kind}: random program ${seed}`, async () => { await same(read(program(seed), 'random.given'), how(seed)) }, 60000)
       test(`${kind}: random program that is worked out ${seed}`, async () => { await same(read(worked(seed), 'random.given'), how(seed)) }, 60000)

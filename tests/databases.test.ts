@@ -9,6 +9,7 @@ import { mysql } from '../src/targets/mysql'
 import { postgres } from '../src/targets/postgres'
 import { dir, lock } from './helpers'
 import { worked } from './random'
+import { client, within, type Kind } from './together'
 
 const root = resolve(import.meta.dir, '../samples')
 const waiting = ['fizzbuzz', 'login', 'tictactoe']
@@ -29,6 +30,18 @@ Whenever a ping is added, remove users with late equals true.
 Whenever a user is removed, add a mark.
 Show a "Go" button to add a user with late equals true and add a ping.`
 
+// Each of its changes keeps the promise, as "Only" sees what "Whenever" did about the one before.
+const DOORS = `A door has an open flag and a full flag.
+A visit belongs to a door.
+Get doors with open equals true as open doors.
+Get doors with full equals true as full doors.
+Whenever a door is removed, remove visits with door equals that door.
+Whenever a door is added to open doors, set full of that door to true.
+Only change open of a door when there are no visits with door equals its id.
+Only change full of a door when its full equals false and its open equals true.
+Only add a visit when its door is not in full doors.
+There are never visits whose door is in full doors.`
+
 describe.skipIf(!process.env.GIVEN_DATABASES)('databases', () => {
   for (const target of [postgres, mysql]) {
     const wrong = async (text: string, key = '') => { const spec = read(text, key); return (await build(spec, target, dir(), lock(), 1)).agrees!.wrong }
@@ -39,7 +52,7 @@ describe.skipIf(!process.env.GIVEN_DATABASES)('databases', () => {
     test(`${target.name}: what is made and gone again in one change`, async () => {
       // There when the first round is over, and so removed in the next.
       expect(await wrong(MADE)).toBeUndefined()
-      // Never there as far as anyone can tell.
+      // Asked for one after another, they are changes of their own, so there was someone to remove.
       const pg = target === postgres
       const db = `given_test_${process.pid}`
       const cmd = (on: string) => (pg ? ['psql', '-XqAt', '-v', 'ON_ERROR_STOP=1', '-d', on || 'postgres'] : ['mysql', '--batch', '--skip-column-names', ...(on ? [on] : [])])
@@ -47,9 +60,68 @@ describe.skipIf(!process.env.GIVEN_DATABASES)('databases', () => {
       run('', `CREATE DATABASE ${db};`)
       try {
         run(db, target.units(read(MADE)).at(-1)!.text())
-        const work = 'INSERT INTO users (late) VALUES (TRUE); UPDATE users SET late = FALSE; DELETE FROM users;'
-        expect(run(db, `${pg ? `BEGIN; ${work} COMMIT;` : `CALL given_start(); ${work} CALL given_finish();`} SELECT (SELECT count(*) FROM marks) + (SELECT count(*) FROM given_changed);`)).toBe('0')
+        const work = ['INSERT INTO users (late) VALUES (TRUE)', 'UPDATE users SET late = FALSE', 'DELETE FROM users']
+        expect(run(db, `${pg ? `BEGIN; ${work.join('; ')}; COMMIT;` : `CALL given_start(); ${work.join('; CALL given_next(); ')}; CALL given_finish();`} SELECT (SELECT count(*) FROM marks) * 10 + (SELECT count(*) FROM given_changed);`)).toBe('10')
       } finally { run('', `DROP DATABASE ${db};`) }
+    }, 60_000)
+    test(`${target.name}: no transaction keeps a broken promise, whatever is in it`, async () => {
+      const pg = target === postgres
+      expect(await wrong(DOORS)).toBeUndefined()
+      await within(target.name as Kind, read(DOORS), async (db) => {
+        const ask = (sql: string) => { const p = spawnSync(client(target.name as Kind, db), { stdin: Buffer.from(sql) }); return (p.stdout.toString() + p.stderr.toString()).trim() }
+        const id = (() => { let n = 0; return () => ++n })()
+        const broken = `SELECT count(*) FROM visits AS v JOIN doors AS d ON d.id = v.door WHERE d.${pg ? '"full"' : '`full`'};`
+        const refused = (sql: string, by: string) => { expect(ask(sql)).toContain(by); expect(ask(broken)).toBe('0') }
+        const [begin, next, end] = pg ? ['BEGIN;', '', 'COMMIT;'] : ['CALL given_start();', 'CALL given_next();', 'CALL given_finish();']
+        const add = (d: number, more = '') => ask(`${begin} INSERT INTO doors (id, open) VALUES (${d}, FALSE); ${next} ${more} ${end}`)
+        const NO = 'Only add a visit when its door is not in full doors.'
+        const a = id()
+        expect(add(a)).toBe('')
+        refused(`${begin} UPDATE doors SET open = TRUE WHERE id = ${a}; ${next} INSERT INTO visits (door) VALUES (${a}); ${end}`, NO)
+        const b = id()
+        expect(add(b, `INSERT INTO visits (door) VALUES (${b}); ${next} DELETE FROM visits; ${next} UPDATE doors SET open = TRUE WHERE id = ${b};`)).toBe('')
+        expect(ask(`SELECT count(*) FROM doors WHERE id = ${b} AND ${pg ? '"full"' : '`full`'};`)).toBe('1')
+        // Taken away and put back: its visits were removed in between.
+        const c = id()
+        expect(add(c, `INSERT INTO visits (door) VALUES (${c}); ${next} DELETE FROM doors WHERE id = ${c}; ${next} INSERT INTO doors (id) VALUES (${c});`)).toBe('')
+        expect(ask(`SELECT count(*) FROM visits WHERE door = ${c};`)).toBe('0')
+        // Nothing points at what is only added later.
+        const d = id()
+        expect(ask(`${begin} INSERT INTO visits (door) VALUES (${d}); ${next} INSERT INTO doors (id) VALUES (${d}); ${end}`)).toMatch(/has to be one there is|foreign key/)
+        expect(ask('SELECT count(*) FROM visits;')).toBe('0')
+        if (pg) {
+          // Several rows, several statements in one, and code that does it.
+          const e = id()
+          expect(add(e)).toBe('')
+          refused(`WITH x AS (UPDATE doors SET open = TRUE WHERE id = ${e} RETURNING id) INSERT INTO visits (door) SELECT id FROM x;`, NO)
+          refused(`DO $$ BEGIN UPDATE doors SET open = TRUE WHERE id = ${e}; INSERT INTO visits (door) VALUES (${e}); END $$;`, NO)
+          refused(`BEGIN; SAVEPOINT s; INSERT INTO visits (door) VALUES (99); ROLLBACK TO s; UPDATE doors SET open = TRUE WHERE id = ${e}; INSERT INTO visits (door) VALUES (${e}); COMMIT;`, NO)
+          refused('TRUNCATE doors CASCADE;', 'Use DELETE.')
+          expect(ask(`INSERT INTO doors (id, open) VALUES (${e}, TRUE) ON CONFLICT DO NOTHING; INSERT INTO visits (door) VALUES (${e}); DELETE FROM visits;`)).toBe('')
+          expect(ask('SELECT count(*) FROM given_changed;')).toBe('0')
+        } else {
+          const e = id()
+          expect(add(e)).toBe('')
+          const one = 'Only one row is changed at a time.'
+          refused(`CALL given_start(); UPDATE doors SET open = TRUE WHERE id = ${e}; INSERT INTO visits (door) VALUES (${e}); CALL given_finish();`, one)
+          expect(ask(`CALL given_start(); INSERT INTO doors (id) VALUES (${id()}), (${id()}); CALL given_finish();`)).toContain(one)
+          // Kept by a COMMIT that is not ours: whoever is next acts on it first.
+          const f = id()
+          expect(add(f)).toBe('')
+          expect(ask(`CALL given_start(); UPDATE doors SET open = TRUE WHERE id = ${f}; COMMIT;`)).toBe('')
+          refused(`CALL given_start(); INSERT INTO visits (door) VALUES (${f}); CALL given_finish();`, NO)
+        }
+      })
+    }, 60_000)
+    if (target === postgres) test('postgres: every row of a statement is a change of its own', async () => {
+      const text = 'A book has a title.\nA loan belongs to a book.\nA mark has a name.\nGiven books from @db.books.\nRefuse anything that leaves more than 1 loan per book.\nWhenever a loan is removed, add a mark.'
+      await within('postgres', read(text), async (db) => {
+        const ask = (sql: string) => { const p = spawnSync(client('postgres', db), { stdin: Buffer.from(sql) }); return (p.stdout.toString() + p.stderr.toString()).trim() }
+        expect(ask('INSERT INTO books (id) SELECT generate_series(1, 5); INSERT INTO loans (book) SELECT id FROM books; DELETE FROM loans; SELECT count(*) FROM marks;')).toBe('5')
+        // Within a statement too: one more is refused, even if the statement would take it away again.
+        expect(ask('INSERT INTO loans (book) VALUES (1), (1);')).toContain('more than 1 loan per book')
+        expect(ask('SELECT count(*) FROM loans;')).toBe('0')
+      })
     }, 60_000)
     test(`${target.name}: code that does something else is caught`, async () => {
       const d = dir()
@@ -63,11 +135,11 @@ describe.skipIf(!process.env.GIVEN_DATABASES)('databases', () => {
       const pg = target === postgres
       const db = `given_settled_${process.pid}`
       const cmd = (on: string, sql: string) => (pg ? ['psql', '-XqAt', '-v', 'ON_ERROR_STOP=1', '-d', on || 'postgres', '-c', sql] : ['mysql', '--batch', '--skip-column-names', on || 'mysql', '-e', sql])
-      const run = (sql: string) => { const p = spawnSync(cmd(db, pg ? sql : `CALL given_start(); ${sql}; CALL given_finish()`)); return p.stderr.toString() }
+      const run = (...sqls: string[]) => { const p = spawnSync(cmd(db, pg ? sqls.join('; ') : `CALL given_start(); ${sqls.join('; CALL given_next(); ')}; CALL given_finish()`)); return p.stderr.toString() }
       spawnSync(cmd('', `CREATE DATABASE ${db}`))
       try {
         expect(spawnSync(pg ? ['psql', '-Xq', '-v', 'ON_ERROR_STOP=1', '-d', db] : ['mysql', db], { stdin: readFileSync(join(d, 'schema.sql')), stdout: 'ignore' }).stderr.toString()).toBe('')
-        expect(run("INSERT INTO books (title) VALUES ('a'), ('b'); INSERT INTO readers (name) VALUES ('c'); INSERT INTO loans (book, reader) VALUES (1, 1), (2, 1)")).toBe('')
+        expect(run("INSERT INTO books (title) VALUES ('a')", "INSERT INTO books (title) VALUES ('b')", "INSERT INTO readers (name) VALUES ('c')", 'INSERT INTO loans (book, reader) VALUES (1, 1)', 'INSERT INTO loans (book, reader) VALUES (2, 1)')).toBe('')
         expect(run('UPDATE loans SET book = 1')).toContain("A loan's book is settled when it is made.")
         expect(run('UPDATE loans SET id = 9 WHERE id = 1')).toContain('The id of a loan never changes.')
         expect(spawnSync(cmd(db, 'SELECT id, book FROM loans ORDER BY id')).stdout.toString().replace(/\D+/g, ' ').trim()).toBe('1 1 2 2')

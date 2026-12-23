@@ -29,8 +29,12 @@ const meets = (cols: Set<string>, field?: string) => field === undefined || cols
 const known = (r: Row, f: string): Known | undefined => (r.self ? (f in r.known ? r.known[f] : { its: f }) : r.known[f])
 const same = (a?: Known, b?: Known) => JSON.stringify(a) === JSON.stringify(b)
 
-/** Is this what a row of `t` points at? What it pointed at before stays as long as the row itself is held, so only what it points at now has to be. */
-export const pointsAt = (t: Thing, h: Hold): boolean => h.how === 'keep' && h.col === 'id' && 'its' in h.val && t.fields.some((f) => f.name === (h.val as { its: string }).its && f.type === 'ref' && f.to === h.table.name)
+/** Is this what a row of `t` points at, and does it only have to stay? What it pointed at before stays as long as the row itself is held,
+ *  so only what it points at now has to be. */
+export const pointsAt = (t: Thing, h: Hold): boolean => h.how === 'keep' && points(t, h)
+/** Does it matter that what a row of `t` points at wasn't there to be held? */
+export const canMiss = (t: Thing, h: Hold): boolean => (h.how !== 'keep' || !!h.looks) && points(t, h)
+const points = (t: Thing, h: Hold): boolean => h.col === 'id' && 'its' in h.val && t.fields.some((f) => f.name === (h.val as { its: string }).its && f.type === 'ref' && f.to === h.table.name)
 
 export class Reach {
   readonly sentences: Sentence[]

@@ -2,7 +2,7 @@
 // the table that set it off. So a change is made between two calls, given_start and given_finish, and refused outside.
 
 import { blankOf, saidOf, thingOf, type Effect, type Field, type Lit, type Spec, type Thing } from '../ir'
-import { pointsAt, Reach, type Change, type Known } from './reach'
+import { canMiss, pointsAt, Reach, type Change, type Known } from './reach'
 import { family, parts, ServerWriter, waits, type Parts, type When } from './server'
 import type { Target, Unit } from './target'
 
@@ -97,10 +97,13 @@ DELIMITER ;
 const AGAIN = `SIGNAL SQLSTATE '40001' SET MESSAGE_TEXT = 'Something else was changed since this statement began, so try it again.';`
 const OWN = (w: MysqlWriter, me: boolean, families: { at: number; of: string }[]) => `
 -- A change is made like this:
---   CALL given_start(${me ? '4' : ''}); ...any INSERT, UPDATE, DELETE or CALL...; CALL given_finish();${me ? '\n-- where 4 is who is asking, or NULL for nobody.' : ''}
+--   CALL given_start(${me ? '4' : ''}); ...one INSERT, UPDATE, DELETE or CALL...; CALL given_finish();${me ? '\n-- where 4 is who is asking, or NULL for nobody.' : ''}
+-- To keep several together, put CALL given_next(); between them. Each is judged by what the one before it set off, so a second row that is
+-- changed without that is refused, also when one statement changes both.
 -- If any of it fails, ROLLBACK. When a sentence refused it, @given_refused is that sentence.
--- Each connection that is making a change. Nobody else sees that until the change is kept, when it is gone again.
-CREATE TABLE given_turn (started BIGINT UNSIGNED PRIMARY KEY, who INTEGER);
+-- Each connection that is making a change. Nobody else sees that until the change is kept, when it is gone again. changed: something is
+-- still to be acted on. within: a button and the like, or what a sentence sets off, is doing several things as one.
+CREATE TABLE given_turn (started BIGINT UNSIGNED PRIMARY KEY, who INTEGER, changed BOOLEAN NOT NULL DEFAULT FALSE, within BOOLEAN NOT NULL DEFAULT FALSE);
 -- What each of them has changed, as it was and as it is, and what is to be acted on. A quiet one no sentence minds, but it does say that
 -- what is changed or removed next wasn't there before.
 CREATE TABLE given_changed (whose BIGINT UNSIGNED NOT NULL, n BIGINT NOT NULL AUTO_INCREMENT, kind VARCHAR(64) NOT NULL, id INTEGER NOT NULL, was JSON, now JSON, quiet BOOLEAN NOT NULL DEFAULT FALSE, PRIMARY KEY (whose, n), KEY (n)) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin;
@@ -146,6 +149,11 @@ END //
 CREATE PROCEDURE given_start(${me ? 'given_who INTEGER' : ''})
 BEGIN
   DECLARE gone BIGINT UNSIGNED;
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION
+  BEGIN
+    ROLLBACK;
+    RESIGNAL;
+  END;
   -- One that was started here and never finished did not happen.
   SELECT min(started) INTO gone FROM given_turn WHERE started = CONNECTION_ID();
   IF gone IS NOT NULL THEN
@@ -155,12 +163,16 @@ BEGIN
   SET @given_refused = NULL;
   SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
   START TRANSACTION;
-  -- One that can be seen was kept by a COMMIT without being finished. What it changed is acted on with this one.
+  -- One that can be seen was kept by a COMMIT without being finished. What it changed is acted on first.
   SELECT min(started) INTO gone FROM given_turn;
   WHILE gone IS NOT NULL DO
+    SELECT min(who) INTO @given_who FROM given_turn WHERE started = gone;
     DELETE given_turn FROM given_turn FORCE INDEX (PRIMARY) WHERE started = gone;
-    IF ROW_COUNT() > 0 AND gone <> CONNECTION_ID() THEN
+    IF ROW_COUNT() > 0 THEN
       UPDATE given_changed FORCE INDEX (PRIMARY) SET whose = CONNECTION_ID() WHERE whose = gone;
+      INSERT INTO given_turn (started, who) VALUES (CONNECTION_ID(), @given_who);
+      CALL given_settle();
+      DELETE given_turn FROM given_turn FORCE INDEX (PRIMARY) WHERE started = CONNECTION_ID();
     END IF;
     SELECT min(started) INTO gone FROM given_turn WHERE started > gone;
   END WHILE;
@@ -173,6 +185,27 @@ BEGIN
   IF mine = 0 THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Make this change between CALL given_start(${me ? 'who' : ''}) and CALL given_finish().';
   END IF;
+END //
+CREATE PROCEDURE given_takes_turn()
+BEGIN
+  DECLARE mine, waiting INTEGER;
+  SELECT count(*), max(changed AND NOT within), max(within) INTO mine, waiting, @given_within FROM given_turn WHERE started = CONNECTION_ID() FOR SHARE;
+  IF mine = 0 THEN
+    CALL given_needs_start();
+  END IF;
+  IF waiting THEN
+    CALL given_refuse('Only one row is changed at a time. CALL given_next(); before the next one.');
+  END IF;
+END //
+CREATE PROCEDURE given_next()
+BEGIN
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION
+  BEGIN
+    ROLLBACK;
+    RESIGNAL;
+  END;
+  CALL given_needs_start();
+  CALL given_settle();
 END //
 DELIMITER ;
 `
@@ -237,11 +270,11 @@ function waiting(w: MysqlWriter, spec: Spec, reach: Reach): { families: { at: nu
     // What it points at has to stay, or two changes could each see that nothing is wrong.
     for (const f of t.fields) if (f.type === 'ref') holding += hold(spec.things.get(f.to)!, 'id', rows({ its: f.name }, { add: true, remove: false, fields: [f.name] }, true), 'SHARE')
     for (const { hold: h, when } of holds) {
-      if (!pointsAt(t, h)) { holding += hold(h.table, h.col, rows(h.val, when), h.how === 'keep' ? 'SHARE' : 'UPDATE'); continue }
-      if (!h.looks) continue
+      if (!pointsAt(t, h)) holding += hold(h.table, h.col, rows(h.val, when), h.how === 'keep' ? 'SHARE' : 'UPDATE')
+      if (!canMiss(t, h)) continue
       lost.add(h.table)
       const own = w.was(t, 'now')((h.val as { its: string }).its)
-      holding += `  INSERT IGNORE INTO given_lost (whose, kind, id) SELECT ${w.whose}, ${w.lit(w.table(h.table))}, ${own} ${w.noted(t, true)}${cond(when)} AND e.now IS NOT NULL AND NOT EXISTS (SELECT 1 FROM ${w.q(w.table(h.table))} AS x WHERE x.id = ${own});\n`
+      holding = `  INSERT IGNORE INTO given_lost (whose, kind, id) SELECT ${w.whose}, ${w.lit(w.table(h.table))}, ${own} ${w.noted(t, true)}${cond(when)} AND e.now IS NOT NULL AND NOT EXISTS (SELECT 1 FROM ${w.q(w.table(h.table))} AS x WHERE x.id = ${own});\n` + holding // before they are held, or one could turn up in between
     }
     for (const { need: n, when } of needs) {
       const only = n.only ? ` AND (${n.only.flatMap((s) => [w.wasIn(s, t), w.wasIn(s, t, 'now')]).map((x) => `(${x})`).join(' OR ')})` : ''
@@ -274,31 +307,29 @@ export function mysqlParts(spec: Spec): Parts & { clock: Unit[] } {
     // One that turns up after all, and not by this change, was added by someone else after it mattered.
     const found = lost.map((t) => `  IF EXISTS (SELECT 1 FROM given_lost AS l JOIN ${w.q(w.table(t))} AS x ON x.id = l.id WHERE l.whose = ${w.whose} AND l.kind = ${w.lit(w.table(t))} AND NOT EXISTS (SELECT 1 ${w.noted(t, false)} AND e.id = l.id)) THEN\n    ${AGAIN}\n  END IF;\n`).join('')
     const pointed = new Set(things.flatMap((t) => t.fields.flatMap((f) => (f.type === 'ref' ? [f.to] : []))))
-    // Nothing is noted down that nobody would look at.
-    const minds = (c: Change) => reach.matters(c).length > 0 || (!reach.asksFirst(c) && reach.of(c).needs.length + reach.of(c).holds.length > 0) || (c.kind === 'remove' ? pointed.has(c.thing.name) : c.thing.fields.some((f) => f.type === 'ref' && (!c.field || c.field === f.name)))
+    // Nothing is noted down that nobody would look at. REPLACE takes a row away after it has judged the one that comes instead.
+    const minds = (c: Change) => reach.matters(c).length > 0 || (!reach.asksFirst(c) && reach.of(c).needs.length + reach.of(c).holds.length > 0) ||
+      (c.kind === 'remove' ? pointed.has(c.thing.name) || spec.guards.some((g) => g.act === 'add' && g.thing === c.thing.name) : c.thing.fields.some((f) => f.type === 'ref' && (!c.field || c.field === f.name)))
     const triggers = things.flatMap((t) => {
       const minded = reach.changes().filter((c) => c.thing === t && minds(c))
       if (!minded.length && !spec.guards.some((g) => g.thing === t.name)) return []
       const fields = t.fields.filter((f) => minded.some((c) => c.field === f.name))
       const quiet = !minded.some((c) => c.kind === 'add')
-      const note = (was: string, now: string) => `INSERT INTO given_changed (whose, kind, id, was, now${quiet && !was ? ', quiet' : ''}) VALUES (${w.whose}, ${w.lit(w.table(t))}, ${now || was}.id, ${was ? w.whole(t, was) : 'NULL'}, ${now ? w.whole(t, now) : 'NULL'}${quiet && !was ? ', TRUE' : ''});\n`
-      return ONS.map((on) => w.trigger(`given_starts_${w.table(t)}_${on.toLowerCase()}`, on, t, '  CALL given_needs_start();\n') +
-        (!minded.length ? '' : w.trigger(`given_changes_${w.table(t)}_${on.toLowerCase()}`, on, t, on === 'INSERT' ? `  ${note('', 'NEW')}` : on === 'DELETE' ? `  ${note('OLD', '')}`
-          : `  IF OLD.id <> NEW.id THEN\n    ${note('OLD', '')}    ${note('', 'NEW')}${fields.length ? `  ELSEIF ${fields.map((f) => w.differs(`OLD.${w.q(f.name)}`, `NEW.${w.q(f.name)}`)).join(' OR ')} THEN\n    ${note('OLD', 'NEW')}` : ''}  END IF;\n`, 'AFTER')))
+      const note = (was: string, now: string) => `  INSERT INTO given_changed (whose, kind, id, was, now${quiet && !was ? ', quiet' : ''}) VALUES (${w.whose}, ${w.lit(w.table(t))}, ${now || was}.id, ${was ? w.whole(t, was) : 'NULL'}, ${now ? w.whole(t, now) : 'NULL'}${quiet && !was ? ', TRUE' : ''});\n  UPDATE given_turn FORCE INDEX (PRIMARY) SET changed = TRUE WHERE started = ${w.whose};\n`
+      const inner = (test: string, body: string) => `  IF ${test} THEN\n${body.replace(/^(?=.)/gm, '  ')}  END IF;\n`
+      const turn = '  CALL given_takes_turn();\n'
+      const after = { INSERT: turn + (quiet ? inner('@given_within', note('', 'NEW')) : note('', 'NEW')), DELETE: minded.some((c) => c.kind === 'remove') ? turn + note('OLD', '') : '',
+        UPDATE: fields.length ? inner(fields.map((f) => w.differs(`OLD.${w.q(f.name)}`, `NEW.${w.q(f.name)}`)).join(' OR '), turn + note('OLD', 'NEW')) : '' }
+      return ONS.map((on) => w.trigger(`given_starts_${w.table(t)}_${on.toLowerCase()}`, on, t, turn) + (after[on] && w.trigger(`given_changes_${w.table(t)}_${on.toLowerCase()}`, on, t, after[on], 'AFTER')))
     }).join('')
     const act = happens && `${notes}    IF EXISTS (SELECT 1 FROM given_due WHERE whose = ${w.whose}) THEN\n${happens.replace(/^/gm, '  ').replace(/ +$/, '')}    END IF;\n`
     return `${late && w.routine('given_locks', late, { settles: true })}-- Act on what was changed, and on what that changed, and then see that nothing refuses it.
 DELIMITER //
-CREATE PROCEDURE given_finish()
+CREATE PROCEDURE given_settle()
 BEGIN
   DECLARE rounds INTEGER DEFAULT 0;
   DECLARE given_since, last BIGINT DEFAULT 0;
-  DECLARE EXIT HANDLER FOR SQLEXCEPTION
-  BEGIN
-    ROLLBACK;
-    RESIGNAL;
-  END;
-  CALL given_needs_start();
+  UPDATE given_turn FORCE INDEX (PRIMARY) SET within = TRUE WHERE started = ${w.whose};
   SELECT max(n), JSON_OBJECTAGG(IF(quiet, '', kind), 1) INTO last, @given_kinds FROM given_changed WHERE whose = ${w.whose};
   WHILE last IS NOT NULL DO
     SET rounds = rounds + 1;
@@ -313,13 +344,26 @@ ${late && `    ${w.call('given_locks', true)}\n`}${asides(act)}    SET given_sin
     SELECT JSON_OBJECTAGG(IF(quiet, '', kind), 1) INTO @given_kinds FROM given_changed WHERE whose = ${w.whose};
 ${checks}${asides(refs + found).replace(/^(?=.)/gm, '  ')}    DELETE given_changed FROM given_changed FORCE INDEX (PRIMARY) WHERE whose = ${w.whose};
   END IF;
-${lost.length ? `  DELETE given_lost FROM given_lost FORCE INDEX (PRIMARY) WHERE whose = ${w.whose};\n` : ''}  DELETE given_turn FROM given_turn FORCE INDEX (PRIMARY) WHERE started = ${w.whose};
+${lost.length ? `  DELETE given_lost FROM given_lost FORCE INDEX (PRIMARY) WHERE whose = ${w.whose};\n` : ''}  UPDATE given_turn FORCE INDEX (PRIMARY) SET changed = FALSE, within = FALSE WHERE started = ${w.whose};
+END //
+CREATE PROCEDURE given_finish()
+BEGIN
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION
+  BEGIN
+    ROLLBACK;
+    RESIGNAL;
+  END;
+  CALL given_needs_start();
+  CALL given_settle();
+  DELETE given_turn FROM given_turn FORCE INDEX (PRIMARY) WHERE started = ${w.whose};
   COMMIT;
 END //
 DELIMITER ;
 ${triggers}`
   }, {
-    note: `CALL given_start(${spec.me ? 'who' : ''}); CALL ?; CALL given_finish();`, needs: '  CALL given_needs_start();\n',
+    note: `CALL given_start(${spec.me ? 'who' : ''}); CALL ?; CALL given_finish();`, needs: '  DECLARE EXIT HANDLER FOR SQLEXCEPTION\n  BEGIN\n    ROLLBACK; -- or half of it could be kept\n    RESIGNAL;\n  END;\n  CALL given_takes_turn();\n',
+    begins: `  UPDATE given_turn FORCE INDEX (PRIMARY) SET within = TRUE WHERE started = ${w.whose};\n`,
+    ends: `  UPDATE given_turn FORCE INDEX (PRIMARY) SET within = FALSE WHERE started = ${w.whose};\n`,
     now: (name) => w.call(name),
     clock: (name, seconds) => {
       clock.push({ path: `clock/${name}.sql`, text: () => `-- Has MySQL itself keep the time. It needs event_scheduler to be on, which it is unless someone turned it off.\nDELIMITER //\nCREATE EVENT ${w.q(name)} ON SCHEDULE EVERY ${seconds} SECOND DO\nBEGIN\n  CALL given_start(${spec.me ? 'NULL' : ''});\n  CALL ${w.q(name)}();\n  CALL given_finish();\nEND //\nDELIMITER ;\n` })
