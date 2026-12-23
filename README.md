@@ -33,6 +33,16 @@ bun src/cli.ts forms                                      # the sentences it kno
 bun test tests
 ```
 
+Reading and checking don't need Bun. `given` is also one program written in Blood:
+
+```sh
+cd blood && blood build given.main -o=../given && cd ..
+./given check samples/todo.given     # also read, core and forms
+```
+
+It says the same as the one above, word for word, and checks about 10 times as fast. The rest is
+[on its way](DESIGN.md#not-tied-to-bun).
+
 `draft` runs `claude -p` unless `GIVEN_COMMAND` names another command. Nothing else uses a model.
 
 ## What to look at

@@ -68,7 +68,7 @@ pub struct Machine {
 @derive(Eq, Hash)
 pub struct World { tables: Vec<Vec<Lit>>, me: u64, fresh: Vec<Lit> = [], about: Vec<Lit> = [] }
 priv const FRESH: u64 = 1000000000000
-priv const ABOUT: u64 = 1000000000001
+pub const ABOUT: u64 = 1000000000001
 
 pub enum Change {
     Add { set: u64, row: Vec<Lit> },

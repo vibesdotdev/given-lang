@@ -1,0 +1,172 @@
+namespace given.english
+
+// The checks that need sentences as well as the program: what to say to put a broken promise right, following
+// "For example", and warning about rights that anyone can hand out. src/check.ts is the same in TypeScript.
+
+pub fn check(spec: Spec, upto: u64) -> Vec<given.Verdict> fails { given.Odd } {
+    let m = given.Machine.new(lower(spec))?
+    let out: Vec<given.Verdict> = []
+    for i in 0..m.promises.len() {
+        let v = given.check_promise(m, m.promises[i], upto)
+        if !v.lost.is_empty() {
+            let from = spec.sources[0].m.from.clone()
+            let dot = std.text.rfind(from, ".") ?? 0
+            for t in v.lost { let many = m.things[t].set.clone(); v.suggest.push(spec.say(.Source { m: Source { thing: m.things[t].name.clone(), name: many.clone(), from: "${if dot == 0 { "" } else { cut(from, 0, dot + 1) }}$many" } })) }
+        } else if !v.holds && v.story.len() > 1 { v.suggest = spec.suggest(i, upto)? }
+        out.push(move v)
+    }
+    if !spec.rules.is_empty() || !spec.guards.is_empty() || !spec.refuses.is_empty() || !spec.everys.is_empty() { out.push(spec.settles(upto)?) }
+    for x in spec.examples { out.push(spec.follow(x.n, x.m)?) }
+    out
+}
+
+/// The limit a promise is about. After the ones that were said come the ones that go without saying.
+fn Spec.promised(s: Spec, i: u64) -> Limit {
+    if i < s.promises.len() { return s.promises[i].m.clone() }
+    let k = i - s.promises.len()
+    for t in s.things { for f in t.fields { if f.kind == .Ref {
+        if k == 0 { return .Never { which: Some { from: t.plural.clone(), so: [.In { field: f.name.clone(), not: true, set: plural(f.to), by: .None }] } } }
+        k -= 1
+    } } }
+    .Never { which: Some { from: "", so: [] } }
+}
+
+/// Sentences that would make a broken promise hold. Each one offered has been checked.
+fn Spec.suggest(s: Spec, i: u64, upto: u64) -> Vec<str> fails { given.Odd } {
+    let what = s.promised(i)
+    if what is .Never { which } { if which.so.len() == 1 { if which.so[0] is .In { field, not, set, by } { if not && by.is_none() {
+        let react = Rule { added: false, set: Some { from: set.clone(), so: [] }, so: [], does: [.Remove { which: Some { from: which.from.clone(), so: just(field, its("id")) } }] }
+        let only = Guard { act: .Add, thing: s.thing_said(which.from), field: .None, when: [.In { field: field.clone(), not: false, set: set.clone(), by: .None }] }
+        let ways: [(bool, bool); 3] = [(true, false), (false, true), (true, true)]
+        for way in ways {
+            let fixed = s.clone()
+            let said: Vec<str> = []
+            if way.0 { fixed.rules.push(Own { n: "-1", m: react.clone() }); said.push(s.say(.Rule { m: react.clone() })) }
+            if way.1 { fixed.guards.push(Own { n: "-2", m: only.clone() }); said.push(s.say(.Guard { m: only.clone() })) }
+            let m = given.Machine.new(lower(fixed))?
+            if !given.breaks(m, m.promises[i], upto) && given.check_settles(m, upto, []).holds { return said }
+        }
+    } } } }
+    let fixed = s.clone()
+    fixed.refuses.push(Own { n: "-3", m: what.clone() })
+    let m = given.Machine.new(lower(fixed))?
+    if given.breaks(m, m.promises[i], upto) { [] } else { [s.say(.Refuse { what })] }
+}
+
+// ---- rights
+
+/// What a guard asks of whoever is asking.
+priv fn asked_of_me(p: Pred, n: str, mut out: Vec<Own<Pred>>) {
+    if p is .Any(of) { for x in of { asked_of_me(x, n, mut out) } }
+    if p is .Me { is_so } { if is_so is .Some(x) { if !(out.any { o => o.m == x }) { out.push(Own { n: n.clone(), m: x.clone() }) } } }
+}
+fn Spec.settles(s: Spec, upto: u64) -> given.Verdict fails { given.Odd } {
+    let rights: Vec<Own<Pred>> = []
+    for g in s.guards { for p in g.m.when { asked_of_me(p, g.n, mut rights) } }
+    let watched = s.clone()
+    let me = if s.me is .Some(x) { x.0.clone() } else { "" }
+    for i in 0..rights.len() { watched.views.push(Own { n: "0", m: View { name: "right $i?", of: Some { from: plural(me), so: [rights[i].m.clone()] } } }) } // no sentence can name a set like this
+    let m = given.Machine.new(lower(watched))?
+    let sets: Vec<u64> = []
+    for i in 0..rights.len() { sets.push(m.things.len() + m.named.len() - rights.len() + i) }
+    let v = given.check_settles(m, upto, sets)
+    for i in 0..rights.len() {
+        let is_so = rights[i].m.clone()
+        let mine: Pred = .Me { is_so: .Some(is_so.clone()) }
+        let said = s.preds_said([mine.clone()], "thing", true)
+        for l in v.leaks {
+            if l.right != i { continue }
+            let steps = ""
+            for k in 0..l.steps.len() { steps.push("${if k > 0 { "\n" } else { "" }}  ${k + 1}. ${l.steps[k]}") }
+            v.careful.push("Statement ${rights[i].n} trusts whoever can say \"$said\", and someone who can't is able to hand that out:\n$steps${s.stops(is_so, mine, me, l.by)}")
+        }
+        if v.never.contains(i) { v.careful.push("Nobody can ever say \"$said\", so statement ${rights[i].n} never lets anyone through on that.") }
+    }
+    v
+}
+/// What to say to keep a right with those who have it.
+fn Spec.stops(s: Spec, is_so: Pred, mine: Pred, me: str, by: given.Kind) -> str {
+    let .Two { field, op, value } = is_so else { return "" }
+    if op != .Eq || field == "id" { return "" }
+    let .Lit { value: x } = value else { return "" }
+    let guard = Guard { act: .Change, thing: me.clone(), field: .Some(field.clone()), when: [mine.clone()] }
+    if by == .Add {
+        let without: Pred = if x == Lit.Flag(true) { .Two { field: field.clone(), op: .Eq, value: .Lit { value: .Flag { value: false } } } } else { .Two { field: field.clone(), op: .Ne, value: value.clone() } }
+        guard = Guard { act: .Add, thing: me.clone(), field: .None, when: [.Any { of: [move without, mine.clone()] }] }
+    } else if by != .Set { return "" }
+    "\nThis would stop it:\n  ${s.say(.Guard { m: guard })}"
+}
+
+// ---- examples
+
+/// Follow a "For example" sentence and see whether it ends the way it says.
+fn Spec.follow(s: Spec, n: str, x: Example) -> given.Verdict fails { given.Odd } {
+    // What a step does by itself is done as a button nobody sees.
+    let acted = s.clone()
+    let first = acted.buttons.len()
+    for step in x.does { if step is .Does(e) { acted.buttons.push(Own { n: "0", m: Button { label: "", set: .None, does: [e.clone()] } }) } }
+    if x.then is .Some(t) { acted.views.push(Own { n: "0", m: View { name: "wanted?", of: t.1.clone() } }) }
+    let m = given.Machine.new(lower(acted))?
+    for t in 0..m.things.len() { for id in 1..51u64 { m.things[t].ids.push(id) } }
+    let order: Vec<u64> = []
+    for i in 0..m.rules.len() { order.push(i) }
+    let v = given.Verdict { title: "Example $n", holds: false, why: "example" }
+    let w = m.empty()
+    for i in 0..x.does.len() {
+        let changes: Vec<given.Change> = []
+        let told = ""
+        match x.does[i] {
+            .Does { effect } => { changes.push(.Press { button: first, id: 0 }); first += 1; told = s.effect_said(effect, "") }
+            .Press { label, id } => {
+                let found: Option<u64> = .None
+                for b in 0..s.buttons.len() {
+                    if found.is_some() || s.buttons[b].m.label != label || s.buttons[b].m.set.is_none() != id.is_none() { continue }
+                    if m.buttons[b].set is .Some(set) { if !m.member_ids(w, given.Which { set, so: .And { of: [] } }, .Nothing).contains((id ?? 0).to_u64()) { continue } }
+                    found = .Some(b)
+                }
+                let .Some(button) = found else { v.story.push("There is no \"$label\" button to press for ${if id is .Some(k) { "$k" } else { "undefined" }} then."); return v }
+                changes.push(.Press { button, id: (id ?? 0).to_u64() })
+            }
+            .Pass { seconds } => {
+                let due: Vec<(i64, u64)> = []
+                let many: i64 = 0
+                for e in s.everys { many += seconds / e.m.seconds }
+                if many > 10000 { v.story.push("That is too long to follow."); return v }
+                for e in 0..s.everys.len() { for k in 1..=seconds / s.everys[e].m.seconds { due.push((k * s.everys[e].m.seconds, e)) } }
+                due.sort_by { (a: (i64, u64), b: (i64, u64)) -> Ordering => if a.0 == b.0 { a.1.cmp(b.1) } else { a.0.cmp(b.0) } }
+                for d in due { changes.push(.Tick { every: d.1 }) }
+            }
+            .Sign { id } => {
+                if id != 0 && w.find(m, m.me ?? 0, id.to_u64()).is_none() { v.story.push("There is no ${m.things[m.me ?? 0].name} $id to sign in then."); return v }
+                changes.push(.Sign { id: id.to_u64() })
+            }
+            .Answer { thing, id, with } => {
+                let set = m.set_of(plural(thing))?
+                if w.find(m, set, id.to_u64()).is_none() { v.story.push("There is no $thing $id to answer then."); return v }
+                let row: Vec<(u64, given.Lit)> = []
+                for y in with { row.push((m.field_of(set, y.0)?, match y.1 { .Flag { value } => .Flag { value }, .Number { value } => .Number { value }, .Text { value } => .Text { at: given.place(mut m.texts, value) } })) }
+                changes.push(.Answer { set, id: id.to_u64(), with: row })
+            }
+        }
+        for a in changes {
+            let end = m.step(w, a, order, false)
+            if !(a is .Tick { .. }) { v.story.push(if told.is_empty() { m.tell(a) } else { told.clone() }) }
+            match end {
+                .Ok { world, .. } => w = world.clone()
+                .Refused { n: by, .. } => {
+                    if i + 1 < x.does.len() || x.then.is_some() { v.story.push("Statement ${m.ns[by]} refuses that."); return v }
+                    let steps = v.story.len()
+                    return given.Verdict { title: v.title.clone(), holds: true, situations: steps, changes: steps, needs: [m.ns[by].clone()] }
+                }
+                _ => { v.story.push("That never finishes."); return v }
+            }
+        }
+    }
+    let .Some(then) = x.then else { v.story.push("Nothing refuses that."); return v }
+    let got = m.member_ids(w, given.Which { set: m.set_of("wanted?")?, so: .And { of: [] } }, .Nothing).len().to_i64()
+    if got != then.0 {
+        v.story.push("Now there ${if got == 1 { "is" } else { "are" }} ${if got == 0 { "no" } else { "$got" }} ${s.among_said(then.1, "")}, not ${then.0}. In all: ${m.told(w)}.")
+        return v
+    }
+    given.Verdict { title: v.title.clone(), holds: true, situations: v.story.len(), changes: v.story.len() }
+}

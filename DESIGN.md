@@ -201,8 +201,10 @@ after what it is made from, which nothing ever finished reading.
 |---|---|
 | What a program does | done: agrees on every sample, as any target has to |
 | Finding what breaks, loops or disagrees | done: tries the same situations and tells the same story, about 10 times as fast |
-| Suggesting sentences, following examples, and warning about rights | next |
+| Suggesting sentences, following examples, and warning about rights | done: the same sentences, stories and warnings |
 | Reading sentences, saying them back, and the published form | done: the same meanings, words and refusals, over tens of thousands of scrambled texts |
+| The `given` command | `read`, `check`, `core` and `forms`: the same output and the same exit code, in about 1 MB with nothing else to install |
+| Building, the lock file (answers kept between runs, and the check that sentences are only appended), data files and drafting | next. Until then `given check` in Blood works everything out afresh each time |
 | Lifting | last. It needs TypeScript's and Svelte's own parsers, so it can stay a separate program |
 
 ## Open questions

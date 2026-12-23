@@ -74,10 +74,21 @@ pub fn found_at(path: str, from: str) -> str {
     let out: Vec<str> = from.split("/")
     out.truncate(out.len() - 1)
     for p in path.split("/") {
-        if p == ".." { if out.len() > 1 { out.truncate(out.len() - 1) } } else if p != "." && !p.is_empty() { out.push(p.clone()) }
+        if p == ".." {
+            if out.is_empty() || out[out.len() - 1] == ".." { out.push("..") } else if out[out.len() - 1] == "." { out[out.len() - 1] = ".." } else if out.len() > 1 || !out[0].is_empty() { out.truncate(out.len() - 1) }
+        } else if p != "." && !p.is_empty() { out.push(p.clone()) }
     }
     let key = std.text.join(out, "/")
     if key.ends_with(".given") { key } else { "$key.given" }
+}
+/// The files a text says it uses, as it says them.
+pub fn uses_in(text: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for s in sentences(text) ?? [] {
+        let toks = tokenize(s.words)
+        if toks.len() > 1 && toks[0].t == "use" { out.push(toks[toks.len() - 1].raw.clone()) }
+    }
+    out
 }
 pub fn base_name(key: str) -> str { let p = key.split("/"); p[p.len() - 1].clone() }
 

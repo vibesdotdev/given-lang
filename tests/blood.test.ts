@@ -1,6 +1,6 @@
 // The part of Given that is written in Blood, held to the same answers as the part written in TypeScript.
 import { beforeAll, describe, expect, test } from 'bun:test'
-import { readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
 import { build, checkAll } from '../src/build'
 import { lower } from '../src/core'
 import { canonical, type Spec } from '../src/ir'
@@ -135,4 +135,73 @@ describe('the reader', () => {
     for (const path of Object.keys(inFiles))
       for (const lines of scrambled([inFiles[path]!], 11, 300)) readsSame(joined({ ...inFiles, [path]: lines }), '/x/main.given')
   }, 60_000)
+})
+
+// ---- what people type
+
+const said = (command: string[], cwd: string) => {
+  const p = Bun.spawnSync([...command], { cwd, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe', env: { ...process.env, NO_COLOR: '1' } })
+  return { out: p.stdout.toString(), err: p.stderr.toString(), code: p.exitCode }
+}
+/** Both, run on a folder with these files in it, print the same and end the same. */
+async function typed(files: Record<string, string>, ...words: string[]) {
+  const all: ReturnType<typeof said>[] = []
+  for (const command of [[process.execPath, `${process.cwd()}/src/cli.ts`], [program]]) {
+    const at = dir()
+    mkdirSync(at, { recursive: true })
+    for (const [name, x] of Object.entries(files)) await Bun.write(`${at}/${name}`, x)
+    all.push(said([...command, ...words], at))
+  }
+  expect(all[1]).toEqual(all[0]!)
+  return all[0]!
+}
+const PEOPLE = 'A user has an admin flag, an active flag and a name.\nGet users with active equals true as active users.'
+
+describe('the command', () => {
+  for (const name of ['team', 'todo', 'poll', 'counter', 'notes'])
+    test(`says the same about ${name}`, async () => {
+      for (const verb of ['read', 'check']) expect((await typed({ 'app.given': text(name) }, verb, 'app.given')).code).toBe(0)
+    }, 60_000)
+  test('suggests the same sentences', async () => {
+    const r = await typed({
+      'lib/people.given': PEOPLE,
+      'app.given': 'Use users and active users from ./lib/people.\nA visit belongs to a user.\nThere are never visits with user not in active users.\nThere are never more than 1 visit per user.',
+    }, 'check', 'app.given')
+    expect(r.code).toBe(1)
+    expect(r.out).toContain('Appending this makes it hold:')
+  }, 60_000)
+  test('says what a restart forgets', async () => {
+    const r = await typed({ 'app.given': 'A user has a name.\nA visit belongs to a user.\nGiven visits from @db.visits.\nWhenever a user is removed, remove visits with user equals that user.' }, 'check', 'app.given')
+    expect(r.out).toContain('Given users from @db.users.')
+  }, 60_000)
+  test('follows examples the same, right and wrong', async () => {
+    const r = await typed({ 'app.given': `${PEOPLE}
+Every 5 minutes, add a user.
+Each user has a "Go" button to mark that user as active.
+Only add a user when the number of users is less than 3.
+For example, wait 10 minutes, then there are 2 users.
+For example, wait 1 hour, then there are 12 users.
+For example, press "Go" for user 3, then there are no users.
+For example, add a user and press "Go" for user 1, then there is 1 user with active equals true.
+For example, add a user, then it is refused.` }, 'check', 'app.given')
+    for (const x of ['Example 6.', 'Example 9.']) expect(r.out).toContain(`holds  ${x}`)
+    for (const x of ['Statement 5 refuses that.', 'There is no "Go" button to press for 3 then.', 'Nothing refuses that.']) expect(r.out).toContain(x)
+  }, 60_000)
+  test('warns about the same rights', async () => {
+    const r = await typed({ 'app.given': `${PEOPLE}\nGiven the signed-in user as me.\nOnly remove a user when I am admin.` }, 'check', 'app.given')
+    expect(r.out.match(/careful/g)!.length).toBe(2)
+    expect(r.out).toContain('This would stop it:')
+  }, 60_000)
+  test('refuses the same files, and files that are not there', async () => {
+    for (const x of ['A user has a name.\nShow "x', 'Use users from ./nowhere.', 'Get users who sing as singers.'])
+      expect((await typed({ 'app.given': x }, 'read', 'app.given')).code).toBe(1)
+    const r = said([program, 'read', 'nothing.given'], '.')
+    expect(r).toEqual({ out: '', err: 'There is no file nothing.given.\n', code: 1 })
+  })
+  test('gives the same published form, and lists the same sentences', async () => {
+    const at = dir()
+    await Bun.write(`${at}/app.given`, text('team'))
+    expect(JSON.parse(said([program, 'core', 'app.given'], at).out)).toEqual(JSON.parse(JSON.stringify(lower(read(text('team'))))))
+    await typed({}, 'forms')
+  })
 })

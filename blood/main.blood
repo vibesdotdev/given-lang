@@ -165,11 +165,20 @@ priv fn told(v: std.json.Value) -> std.bytes.Bytes fails { Odd } {
     j.out
 }
 
+/// Everything there is to check about a file, with what could be said to put it right.
+priv fn judged(v: std.json.Value, mut out: std.bytes.Bytes) fails { Odd } {
+    let files: Vec<given.english.File> = []
+    for f in items(need(v, "files")?)? { files.push(given.english.File { path: text_of(f, "path")?, text: text_of(f, "text")? }) }
+    let spec = try { given.english.read(files, text_of(v, "path")?, [])? } catch { given.english.Trouble { message, .. } => fail Odd { what: message }, _ => ? }
+    write_all(given.english.check(spec, number(need(v, "upto")?)?.to_u64())?, mut out)
+}
+
 priv fn reply(said: [u8]) -> std.bytes.Bytes fails { Odd, std.json.Bad } {
     let v = std.json.decode_value_bytes(said, 256)?
     if text_of(v, "ask")? == "read" { return told(v)? }
-    let program = need(v, "program")?
     let out = std.bytes.Bytes.new()
+    if text_of(v, "ask")? == "check" && has(v, "files") { judged(v, mut out)?; return out }
+    let program = need(v, "program")?
     if text_of(v, "ask")? == "generate" {
         let c = Core.read(program)?
         Machine.new(c)?
@@ -181,7 +190,10 @@ priv fn reply(said: [u8]) -> std.bytes.Bytes fails { Odd, std.json.Bad } {
     out
 }
 
-pub fn main() -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let words: Vec<str> = []
+    while std.sys.Env.arg(words.len()) is .Some(w) { words.push(w) }
+    if !words.is_empty() || std.sys.Stdio.is_tty(0) { return command(words)? }
     let said = std.bytes.Bytes.new()
     while std.sys.Stdio.read_in(mut said)? > 0 {}
     let why = try { std.sys.Stdio.write_out(reply(said)?)?; return 0 } catch {

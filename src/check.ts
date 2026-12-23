@@ -398,7 +398,7 @@ export function checkPromise(spec: Spec, p: Promise_, scope: number): Result {
   story.push(fired.length ? `Statement ${fired.join(' and ')} reacted, but that was not enough.` : 'No statement says what to do about that last change.')
   if (bad.by!.do === 'restart') {
     story.pop()
-    const lost = Object.keys(m.fields).map((x) => thingOf(spec, x)).filter((t) => !kept(spec, t.name) && !t.single)
+    const lost = [...spec.things.values()].filter((t) => t.plural in m.fields && !kept(spec, t.name) && !t.single)
     const at = spec.sources[0]!.from.replace(/[^.]*$/, '')
     return { status: 'broken', why: 'promise', story, blame: [], suggest: lost.map((t) => sayerOf(spec).say({ kind: 'source', thing: t.name, name: t.plural, from: at + t.plural })) }
   }
