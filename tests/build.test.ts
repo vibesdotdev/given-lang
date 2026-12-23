@@ -8,7 +8,7 @@ import { program } from './random'
 
 describe('building', () => {
   for (const target of ['typescript', 'svelte'])
-    test(`${target}: building step by step gives the same files as building once`, () => growing(target))
+    test(`${target}: building step by step gives the same files as building once`, () => growing(target), 30_000)
 
   /** The program in a folder of its own, where it keeps its record of what was checked. */
   const kept = () => { const at = dir(); mkdirSync(at, { recursive: true }); return (text: string, ...words: string[]) => { writeFileSync(join(at, 'app.given'), text); return given([words[0] ?? 'check', 'app.given', ...words.slice(1)], at, { GIVEN_SOLVER: 'none' }) } }

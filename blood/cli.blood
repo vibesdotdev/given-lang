@@ -10,6 +10,7 @@ given fmt FILE.given       make what you wrote clear, and ask only what has to b
 given build FILE.given --to TARGET   check, then generate: typescript, svelte, sqlite, postgres, mysql or blood, or anything else with a program of your own: --to ./my-target
 given core FILE.given      the published form, which such a program is given
 given data FILE.given --db FILE.db   what a SQLite database needs, and what in it breaks a promise
+given data FILE.given      the same for what comes from elsewhere, by running what FILE.sources.json names
 given lift FILE...         turn code or a database into sentences, as a draft: FILE.ts, FILE.svelte or FILE.db
 given forms                list the kinds of sentence
 
@@ -24,6 +25,7 @@ fmt      --add \"…\"         add this too, in your own words, and show the dif
 check    --upto N          how many of each thing to try (default 2), and for \"why\", how many were tried
          --proved          stop unless every promise is proved for any number of things, which takes z3 or cvc5
 data     --apply           make the changes; without it, they are only shown
+         --try             hold a source to what it says, by changing things in one that is empty
          --rules           have the database apply the sentences itself, whatever program uses it
 
 given --version            which one this is
@@ -249,6 +251,7 @@ pub fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.P
     let dir = ""
     let db = ""
     let applying = false
+    let trying = false
     let rules = false
     let unsettled = false
     let looking = false
@@ -263,7 +266,7 @@ pub fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.P
             i += 2
             continue
         }
-        match words[i] { "--even-if-unsure" => guessing = true, "--proved" => proved = true, "--apply" => applying = true, "--rules" => rules = true, "--unsettled" => unsettled = true, "--look" => looking = true, x => rest.push(x.clone()) }
+        match words[i] { "--even-if-unsure" => guessing = true, "--proved" => proved = true, "--apply" => applying = true, "--try" => trying = true, "--rules" => rules = true, "--unsettled" => unsettled = true, "--look" => looking = true, x => rest.push(x.clone()) }
         i += 1
     }
     if rest.len() == 1 && rest[0] == "forms" { for f in given.english.FORMS { out.line(f) }; out.line("Not settled: it should feel friendly."); std.sys.Stdio.write_out(out.text)?; return 0 }
@@ -279,7 +282,17 @@ pub fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.P
         let spec = if verb == "lift" { given.english.Spec {} } else { load(path, p)? }
         if verb == "lift" { lift_for(rest.slice(1, rest.len()).map { x => slashed(x) }, mut out)? }
         else if verb == "read" { read_back(spec, 1, p, mut out) }
-        else if verb == "data" { ok = data_for(spec, db, applying, rules, p, mut out)? }
+        else if verb == "data" {
+            let file = "${if path.ends_with(".given") { given.english.cut(path, 0, path.len - 6) } else { path.clone() }}.sources.json"
+            if !db.is_empty() {
+                // What comes from elsewhere is not in this database.
+                let (here, unknown) = spec.without(if std.sys.Fs.exists(file)? { given.english.sources_named(file)? } else { [] })
+                ok = data_for(here, db, applying, rules, p, mut out)?
+                for x in unknown { out.line("${p.with(1, "careful")} Not looked at, as it is also about what is not in $db: $x") }
+            }
+            else if std.sys.Fs.exists(file)? { ok = sources_for(spec, path, file, trying, p, mut out)? }
+            else { fail Halt { why: "Say which database with --db, such as --db app.db, or say in $file how to reach what comes from elsewhere." } }
+        }
         else if verb == "now" { show_now(path, spec, p, mut out) }
         else if verb == "why" { show_why(path, spec, if rest.len() > 2 { rest[2].clone() } else { "" }, upto, p, mut out)? }
         else if verb == "core" { let j = given.english.Json.new(); j.core(given.english.lower(spec)); out.line(std.text.from_utf8_lossy(given.english.spaced(j.out))) }

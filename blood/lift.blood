@@ -12,7 +12,8 @@ pub struct Code { path: str, text: str }
 pub struct Lifted { text: str, sentences: Vec<str>, meanings: Vec<Meaning>, unsure: Vec<str>, unknown: Vec<str> }
 
 /// A thing, and what the code calls its fields.
-struct Shaped { code: str, name: str, plural: str, fields: Vec<Field> = [], codes: Vec<(str, str)> = [] }
+/// `odd`: how many of its members nothing is known about.
+struct Shaped { code: str, name: str, plural: str, odd: u64 = 0, fields: Vec<Field> = [], codes: Vec<(str, str)> = [] }
 /// A name in the code that is worked with, and which thing it is one of.
 struct Var { name: str, e: Expr, shape: Option<u64> }
 struct WithShape { e: Expr, shape: Option<u64> }
@@ -714,7 +715,7 @@ fn Lifter.shape_fields(mut l: Lifter, i: u64) {
         let n = l.node(m)
         if n.kind != .PropertySignature || l.words(n.a) == "id" || l.scripts[l.at].js.fact(m).annotation == 0 { continue }
         if l.field_in(m) is .Some(f) { l.shapes[shape].fields.push(f.1.clone()); put_text(mut l.shapes[shape].codes, f.0, f.1.name) }
-        else { l.missed(n.span.start, in_short(l.said(n.span), 90)) }
+        else { l.shapes[shape].odd += 1; l.missed(n.span.start, in_short(l.said(n.span), 90)) }
     }
     l.meanings.push(.Thing { name: l.shapes[shape].name.clone(), fields: l.shapes[shape].fields.clone() })
 }
@@ -1350,6 +1351,14 @@ pub fn lift_code(all: Vec<Code>) -> Lifted fails { Stopped } {
     l.markup()
 
     // Being answered from outside brings fields and limits of its own, which that one sentence says.
+    // A type that has an id, and nothing else that a thing could have, only helps the code. Unless there are some of it, or something belongs to it.
+    let helpers: Vec<str> = []
+    for k in 0..l.shapes.len() {
+        let x: Shaped = l.shapes[k].clone()
+        if x.odd > 0 && x.fields.is_empty() && !(l.tables.any { t => t.1 == k }) && !(l.shapes.any { y => y.fields.any({ f => f.to == x.name }) }) { helpers.push(x.name.clone()) }
+    }
+    l.meanings.retain { m => if m is .Thing { name, .. } { !helpers.contains(name) } else { true } }
+
     let said: Vec<str> = []
     for m in l.meanings { if m is .Outside { m: o } { for g in o.guards() { said.push(Meaning.Guard { m: g.clone() }.told()) } } }
     let kept: Vec<Meaning> = []

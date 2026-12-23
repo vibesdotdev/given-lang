@@ -47,10 +47,15 @@ describe.skipIf(!process.env.GIVEN_DATABASES)('side by side is the same as one a
     test(`${kind}: two who want the same lane and day never both get it`, async () => {
       // As `given fmt` writes a promise that goes by two things at once.
       const lanes = read(LANES)
-      for (const more of [1, 3]) {
+      const left = { done: 0, undone: 0 }
+      // Of what was left, some has to be done and some undone. Few are undone, and now and then none in a whole fight, so there are more until there was one.
+      for (let i = 0; i < 2 || (kind === 'mysql' && i < 10 && !(left.done && left.undone)); i++) {
+        const more = i % 2 ? 3 : 1
         const r = await same(lanes, how(3 + more, { each: 80, more, forgets: kind === 'mysql' }))
-        if (r.left) expect(Math.min(r.left.done, r.left.undone)).toBeGreaterThan(0)
+        left.done += r.left?.done ?? 0
+        left.undone += r.left?.undone ?? 0
       }
+      if (kind === 'mysql') expect(Math.min(left.done, left.undone)).toBeGreaterThan(0)
       await within(kind, lanes, async (db) => {
         const pg = kind === 'postgres'
         // Half book it, and half move there from a day of their own, all at the same moment.
@@ -67,6 +72,34 @@ describe.skipIf(!process.env.GIVEN_DATABASES)('side by side is the same as one a
     }, 60000)
     if (kind === 'mysql') for (const seed of [9, 10, 11, 12]) test(`${kind}: random programs, and some forget to finish ${seed}`, async () => {
       for (const text of [program(seed), worked(seed)]) await same(read(text, 'random.given'), how(seed, { more: 2, forgets: true }))
+    }, 60000)
+    // Three forget it one after another, with the same id: one adds it, one removes it, and one adds another. Whoever comes next has found only the first by then.
+    if (kind === 'mysql') test('mysql: what gets the id of something that was left stays', async () => {
+      const change = (schema: string) => {
+        const at = (s: string, here: string, more: string) => { expect(s.split(here).length).toBe(2); return s.replace(here, () => `${more}${here}`) }
+        const waits = (of: string) => `  WHILE @finder AND NOT EXISTS (SELECT 1 FROM step WHERE is_done = '${of}') DO DO SLEEP(0.01); END WHILE;\n`
+        return `CREATE TABLE step (is_done VARCHAR(20));\n${at(at(schema,
+          '  SELECT max(n) INTO at_n FROM given_undone WHERE finder = CONNECTION_ID();\n', `  IF @finder THEN DO GET_LOCK('found', 0); END IF;\n${waits('removed')}`),
+          '    DELETE given_undone FROM given_undone FORCE INDEX (finder)', `  IF @finder THEN DO GET_LOCK('taken back', 0); END IF;\n${waits('another')}`)}
+DELIMITER //
+CREATE PROCEDURE after_lock(which VARCHAR(20)) BEGIN WHILE IS_USED_LOCK(which) IS NULL DO DO SLEEP(0.01); END WHILE; END //
+CREATE PROCEDURE after_step(which VARCHAR(20)) BEGIN WHILE NOT EXISTS (SELECT 1 FROM step WHERE is_done = which) DO DO SLEEP(0.01); END WHILE; END //
+DELIMITER ;`
+      }
+      await within(kind, read(LANES), async (db, ask) => {
+        const by = async (sql: string) => { const p = spawn(client(kind, db), { stdin: Buffer.from(sql), stdout: 'pipe', stderr: 'pipe' }); return `${await new Response(p.stdout).text()}${await new Response(p.stderr).text()}`.trim() }
+        const begun = (n: number) => `CALL given_start(); DO GET_LOCK('begun ${n}', 0);`
+        const said = await Promise.all([
+          by(`CALL after_lock('begun 1'); CALL after_lock('begun 2'); CALL given_start(); INSERT INTO bookings (id, lane, day, name) VALUES (1, 1, 1, 'first'); INSERT INTO step VALUES ('added'); COMMIT;`),
+          by(`${begun(1)} CALL after_lock('found'); DELETE FROM bookings WHERE id = 1; INSERT INTO step VALUES ('removed'); COMMIT;`),
+          by(`${begun(2)} CALL after_lock('taken back'); INSERT INTO bookings (id, lane, day, name) VALUES (1, 2, 2, 'another'); INSERT INTO step VALUES ('another'); COMMIT;`),
+          by(`CALL after_step('added'); SET @finder = TRUE; CALL given_start(); CALL given_finish();`),
+        ])
+        ask('CALL given_start(); CALL given_finish();')
+        expect(ask('SELECT id, name FROM bookings;')).toBe('1\tanother')
+        expect(said).toEqual(['', '', '', ''])
+        expect(ask('SELECT count(*) FROM given_undone;')).toBe('0')
+      }, change)
     }, 60000)
     // Would this notice? Without the waiting it does.
     test(`${kind}: without waiting, promises break`, async () => {

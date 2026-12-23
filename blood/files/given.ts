@@ -20,8 +20,13 @@ const listeners = new Set<() => void>()
 /** How new rows get an id. */
 export const ids = { next: (rows: readonly Row[], last: number): number => Math.max(last, ...rows.map((r) => r.id)) + 1 }
 
+/** What is new, and gets its id from the place where it is kept, has one below 0 until then. */
+let unnamed = -(2 ** 52)
+/** What each thing belongs to. */
+const links: { table: Table<any>; field: string; to: Table<any> }[] = []
+
 /** Something a page can follow. This is the Svelte store contract, so a component can write `$activeUsers`. */
-abstract class Live<V> {
+export abstract class Live<V> {
   protected abstract now(): V
   subscribe(run: (value: V) => void): () => void {
     const listener = () => run(this.now())
@@ -42,6 +47,8 @@ export abstract class Rows<T extends Row> extends Live<T[]> {
 export class Table<T extends Row> extends Rows<T> {
   rows: T[]
   last = 0
+  /** Is it kept somewhere that says itself what the id of a new one is? */
+  named = false
   readonly name: string
   readonly blank: Omit<T, 'id'>
   readonly start: T[]
@@ -49,7 +56,7 @@ export class Table<T extends Row> extends Rows<T> {
   add(...all: Partial<T>[]): void {
     change(() => {
       for (const values of all) {
-        const row = { id: ids.next(this.rows, this.last), ...this.blank, ...known(values) } as T
+        const row = { id: this.named ? ++unnamed : ids.next(this.rows, this.last), ...this.blank, ...known(values) } as T
         this.last = Math.max(this.last, row.id)
         allow(this, 'add', row)
         this.rows = [...this.rows, row].sort((a, b) => a.id - b.id)
@@ -153,8 +160,10 @@ export const only = <T extends Row>(table: Table<T>) => ({
 /** What something belongs to is said when it is made, and stays. */
 export const settled = <T extends Row>(table: Table<T>, field: string, why: string, statement: string) => only(table).change(() => false, why, statement, field)
 /** Refuse any change after which something would belong to what isn't there. */
-export const belongs = <T extends Row>(table: Table<T>, field: keyof T, to: Table<any>, why: string, statement: string) =>
-  void refusals.push({ why, statement, wrong: () => { const there = new Set(to.rows.map((r) => r.id)); return table.rows.filter((r) => !there.has(r[field] as number)) } })
+export const belongs = <T extends Row>(table: Table<T>, field: keyof T, to: Table<any>, why: string, statement: string) => {
+  links.push({ table, field: field as string, to })
+  refusals.push({ why, statement, wrong: () => { const there = new Set(to.rows.map((r) => r.id)); return table.rows.filter((r) => !there.has(r[field] as number)) } })
+}
 /** Refuse any change after which there would be some of these. */
 export const never = <T extends Row>(set: Rows<T>, why: string, statement: string) => void refusals.push({ why, statement, wrong: () => set.rows })
 /** Refuse any change after which there would be more than this many, in all or for each value of a field. */
@@ -238,16 +247,20 @@ function during<R>(s: Snapshot, look: () => R): R {
 
 // ---- keeping things somewhere
 
-/** One row to write, or the id of one to delete. */
-export type Write = { table: string; put: Row } | { table: string; drop: number }
+/** One row to write, or the id of one to delete. `was`: how it was, unless it is new. */
+export type Write = { table: string; put: Row; was?: Row } | { table: string; drop: number; was: Row }
 export type Store = {
   /** The rows, and the highest id ever used, so that an id never comes to mean something else. */
   load(table: string, blank: Record<string, unknown>): { rows: Row[]; last: number }
   /** Write all of it or none of it. Throw `Stale` if someone else has written since the last load. */
-  save(writes: Write[]): void
+  save(writes: Write[]): Named | void
   /** Has someone else written since the last load? */
   stale(): boolean
+  /** Only for a place that says itself what the id of a new row is: `save` gives those ids. This looks again, and has what is different arrive. */
+  again?(): void
 }
+/** The ids that new rows got, by the ones they had until then. */
+export type Named = Map<number, number>
 export class Stale extends Error {}
 
 const kept: { store: string; table: Table<any>; name: string }[] = []
@@ -257,6 +270,7 @@ export const keep = (store: string, table: Table<any>, name: string) => void kep
 /** Say where "@db" is. From then on its things are read from there, and every change is written there. */
 export function connect(name: string, store: Store): void {
   stores.set(name, store)
+  for (const k of kept) if (k.store === name) k.table.named = !!store.again
   reload([name])
   listeners.forEach((l) => l())
 }
@@ -273,33 +287,109 @@ function writes(start: Snapshot, store: string): Write[] {
     const before = new Map((start.get(table) ?? []).map((r) => [r.id, r]))
     const after = new Set(table.rows.map((r: Row) => r.id))
     return [
-      ...[...before.keys()].filter((id) => !after.has(id)).map((drop) => ({ table: name, drop })),
-      ...table.rows.filter((r: Row) => before.get(r.id) !== r).map((put: Row) => ({ table: name, put })),
+      ...[...before.keys()].filter((id) => !after.has(id)).map((drop) => ({ table: name, drop, was: before.get(drop)! })),
+      ...table.rows.filter((r: Row) => before.get(r.id) !== r).map((put: Row) => ({ table: name, put, was: before.get(put.id) })),
     ]
   })
 }
 
+/** Stores that may have something else than what is here, because half of a change stayed there. */
+const doubted = new Set<string>()
+
+/** Writes what is different since `start`, one store after the other. If one can't, the ones before it get back what they had. */
+function store(start: Snapshot) {
+  const done: [string, Write[]][] = []
+  const left = new Map([...stores].map(([name, s]) => [name, s] as const).filter(([name]) => writes(start, name).length))
+  if (left.size > 1) for (const s of left.values()) if (!s.again && s.stale()) throw new Stale() // before anything is written anywhere
+  // First what gives new ids, as others may need those. Last what is removed where it can't be put back.
+  const rank = ([name, s]: readonly [string, Store]) => { const w = writes(start, name); return !s.again ? 2 : w.some((x) => 'put' in x && x.put.id < 0) ? 0 : w.some((x) => 'drop' in x) ? 3 : 1 }
+  while (left.size) {
+    const waits = (name: string) => kept.some((k) => k.store === name && links.some((l) => l.table === k.table && !kept.some((x) => x.store === name && x.table === l.to) && k.table.rows.some((r: any) => r[l.field] < 0)))
+    const next = [...left].sort((a, b) => rank(a) - rank(b)).find(([name]) => !waits(name))
+    try {
+      if (!next) throw new Refused('New things in two places belong to each other, and neither place can be first.')
+      const [name, s] = next
+      const all = writes(start, name)
+      const names = s.save(all)
+      done.push([name, all.map((w) => ('put' in w && names?.has(w.put.id) ? { ...w, put: { ...w.put, id: names.get(w.put.id)! } } : w))])
+      if (names) rename(name, names)
+      left.delete(name)
+    } catch (e) {
+      const stays = done.reverse().filter(([name, all]) => !putBack(name, all)).map(([name]) => `@${name}`)
+      if (!stays.length) throw e
+      throw new Error(`Half of a change stays in ${stays.join(' and ')}, because the rest could not be kept: ${(e as Error).message || 'someone else changed it'}`)
+    }
+  }
+}
+function putBack(name: string, all: Write[]): boolean {
+  const s = stores.get(name)!
+  try {
+    if (s.again && all.some((w) => 'drop' in w)) throw new Error('it would get another id')
+    s.save(all.map((w): Write => ('drop' in w ? { table: w.table, put: w.was } : w.was ? { table: w.table, put: w.was, was: w.put } : { table: w.table, drop: w.put.id, was: w.put })).reverse())
+    return true
+  } catch {
+    doubted.add(name)
+    return false
+  }
+}
+/** From now on new things have the ids they got, and so has everything that belongs to them. */
+function rename(name: string, names: Named) {
+  const to = kept.filter((k) => k.store === name).map((k) => k.table)
+  for (const t of tables) {
+    const fields = [...(to.includes(t) ? ['id'] : []), ...links.filter((l) => l.table === t && to.includes(l.to)).map((l) => l.field)]
+    if (!t.rows.some((r) => fields.some((f) => names.has(r[f])))) continue
+    t.rows = t.rows.map((r) => fields.reduce((x, f) => (names.has(x[f]) ? { ...x, [f]: names.get(x[f]) } : x), r)).sort((a, b) => a.id - b.id)
+  }
+}
+
 let busy = false
+/** Something that happened elsewhere. `acts`: does "whenever" do something about it? */
+type Arriving = { acts: boolean }
 
 /** Do some work as one change. Returns false, with nothing changed, when a sentence refuses it. */
-export function change(work: () => void): boolean {
+export const change = (work: () => void): boolean => changed(work)
+/**
+ * Take in what happened elsewhere, which `work` puts in the tables as it is. Nobody here did it, so no "only" is asked. The
+ * rest holds: "whenever" acts on it, and if it breaks a promise nothing of it is taken. Returns why, or nothing if it is.
+ */
+export function arrive(work: () => void, acts = true): string {
+  try { return changed(work, { acts }), '' } catch (e) { return (e as Error).message || 'something else changed all the time' }
+}
+function changed(work: () => void, arriving?: Arriving): boolean {
   if (busy) return work(), true
   for (let tries = 0; ; tries++)
     try {
-      reload([...stores].filter(([, s]) => s.stale()).map(([name]) => name))
-      return once(work)
+      for (const [name, s] of stores) {
+        if (s.again ? arriving || !(s.stale() || doubted.has(name)) : !s.stale() && !doubted.has(name)) continue
+        doubted.delete(name)
+        if (s.again) s.again()
+        else reload([name])
+      }
+      return once(work, arriving)
     } catch (e) {
+      if (e instanceof Refused && !arriving) return refuse(e)
       if (!(e instanceof Stale) || tries > 20) throw e // someone else wrote in between: look again, and redo it
     }
 }
+function refuse(e: Refused): false {
+  refusal.value = e.message
+  refusal.statement = e.statement
+  tell()
+  return false
+}
+/** Have everything that follows something here look again. */
+export const tell = () => listeners.forEach((l) => l())
+/** The sentences that something breaks as it is now. */
+export const broken = () => refusals.flatMap(({ wrong, why, statement }) => { const n = wrong().length; return n ? [{ why, statement, n }] : [] })
 
-function once(work: () => void): boolean {
+function once(work: () => void, arriving?: Arriving): boolean {
   const start = snapshot()
   busy = true
   try {
     work()
+    const came = arriving ? snapshot() : start // which is there already
     let was = start
-    for (let i = 0; ; i++) {
+    for (let i = 0; arriving?.acts !== false; i++) {
       if (i > LIMIT) throw new Error('the "whenever" sentences never finish')
       const base = snapshot()
       const due = reactions.flatMap(({ set, on, run }) => {
@@ -315,21 +405,14 @@ function once(work: () => void): boolean {
       const old = during(start, wrong)
       if (wrong().some((x) => !old.some((y) => y.id === x.id))) throw new Refused(why, statement)
     }
-    for (const [name, store] of stores) {
-      const w = writes(start, name)
-      if (w.length) store.save(w)
-    }
-    refusal.value = refusal.statement = ''
+    store(came)
+    if (!arriving) refusal.value = refusal.statement = ''
   } catch (e) {
     restore(start)
-    if (!(e instanceof Refused)) throw e
-    refusal.value = e.message
-    refusal.statement = e.statement
-    listeners.forEach((l) => l())
-    return false
+    throw e
   } finally {
     busy = false
   }
-  listeners.forEach((l) => l())
+  tell()
   return true
 }

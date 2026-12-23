@@ -29,7 +29,7 @@ fn is_many(field: str) -> bool { singular(field) != field && !ends_in(field, "us
 priv fn ends_in(word: str, ways: str) -> bool { for w in ways.split(" ") { if word.ends_with(w) { return true } }; false }
 priv fn mirrored(op: given.Op) -> given.Op { match op { .Gt => .Lt, .Lt => .Gt, .Ge => .Le, .Le => .Ge, _ => op } }
 priv fn parts_of(so: Expr) -> Vec<Expr> { if so is .And(of) { of.clone() } else { [so.clone()] } }
-priv fn first_upper(s: str) -> str { "${std.text.upper(cut(s, 0, 1))}${cut(s, 1, s.len)}" }
+fn first_upper(s: str) -> str { "${std.text.upper(cut(s, 0, 1))}${cut(s, 1, s.len)}" }
 
 // ---- names
 

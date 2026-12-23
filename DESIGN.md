@@ -177,6 +177,50 @@ to the program that runs, not to the sentences.
 - **`given data` compares a database with the sentences.** It lists missing tables and columns, places
   where the two disagree, and rows that already break a promise. It only adds, and only with `--apply`.
 
+## Sources
+
+`Given users from @crm.users.` can also be about something Given doesn't own: a service, files, somebody's database. How it is reached is in `app.sources.json`, beside
+`app.given`, and what reaches it is any program that reads one JSON message and answers it. [design/sources.md](design/sources.md) says why it is like this.
+
+```json
+{ "crm": { "run": "./sources/http-json", "with": { "address": "https://crm.example/api", "key": { "env": "CRM_KEY" } } } }
+```
+
+| setting | |
+|---|---|
+| `run` | the program, or a list with what goes after it. It is started directly, without a shell |
+| `with` | what only that program understands. A secret is never in it, only the name of the variable that has it |
+| `every`, `seconds` | how often it is read (60), and how long it may take to answer (10) |
+| `acts` | `false` for a second copy of a program, so that only one of them does what "whenever" says about what happened elsewhere |
+
+Generated TypeScript connects them with `sources('app.sources.json')`, from its `sources.ts`. From then on:
+
+- **A change here is there before it returns,** or it is undone and says why. New things have the id that the source gave them, and so has everything that belongs to them.
+- **A change there arrives here** at the next reading. "Whenever" acts on it, "only" isn't asked, and every promise is looked at. What would break one isn't taken, and neither is anything of a reading with something of the wrong shape.
+- **`troubles`** says which source is behind, since when and why. It catches up by itself.
+
+**What runs it.** Only the program that was made, and `given data`, which says first what it is about to run. **`given data` on somebody else's folder runs what that folder says,** so look at `app.sources.json` there first. Nothing else
+in `given` does.
+
+**A source of your own** gets these, each with `"source":1`, its settings in `with`, and `tables`: `[{"table":"users","set":"users","fields":[{"name":"plan","type":"choice","options":["free","paid"]}]}]`.
+Types are those of [the published form](#the-published-form).
+
+| `ask` | also has | answer |
+|---|---|---|
+| `about` | | `{"source":1,"writes":"one","repeats":true}`, and `"lacks":[{"table","field","why"}]` for what it doesn't have. `writes` is `"one"` row at a time, `"together"` for all of a change or none, or left out |
+| `read` | `since`, the version that is known | `{"version":"a","rows":{"users":[{"id":1,"plan":"free"}]}}`, or `{"same":true}` |
+| `write` | `since`, `key`, and `writes`: `{"table","new":1,"put":{…}}`, `{"table","put":{"id":1,…},"was":{…}}` or `{"table","drop":1,"was":{…}}` | `{"kept":true,"version":"b","ids":{"1":7}}`, `{"stale":true}` if something is no longer as it was, or `{"cannot":"why"}` |
+
+An id is a text or a whole number. A link to something new in the same message is `{"new":1}`. With `repeats` it does nothing twice for the same `key`. Trouble goes to standard error, with an end code other than 0.
+
+**It is not trusted.** `given data app.given` says what is missing, what has the wrong shape, which sentences change what can only be read, and which rows break a promise. With `--try` it also holds the
+source to what it says, in a place that is empty: everything comes back as it was put there, what is old is turned down, and of eight programs at the same moment one wins.
+
+`examples/sources/files` (Python: CSV and JSON files, writes together) and `examples/sources/http-json` (JavaScript: a service with ETags) are two, and `given` knows nothing about either.
+
+**What is not promised:** that others keep to the sentences there; that something newer than the last reading is known; that a change over two places is whole if the program stops halfway;
+that anything is set off by what happened while no program was running; and, if the answer to adding something gets lost and the source doesn't say `repeats`, whether it was added.
+
 ## Files that use each other
 
 `Use users and active users from ./accounts.` brings names in. The used file's rules and promises stay in
@@ -522,8 +566,9 @@ all of it is the same. The sentence has to stop exactly what the code stops: `te
   is short, and longer for MySQL.
 - **Of things with very many fields, only every two changed together are tried,** and the check then says that it gave up.
 - **It cannot tell whether a sentence says what you meant.** Saying it back is the only safeguard.
-- **Generated programs only keep things in SQLite.** Postgres and MySQL are targets: they apply the sentences
-  themselves, for any program that uses them. `connect` and `given data` don't reach them yet.
+- **Of what generated programs are made of, only TypeScript reaches [a source](#sources).** A page needs a server between, and Blood
+  doesn't do it yet. Every row is in memory, and a change waits for the source. Postgres and MySQL are targets: they apply the sentences
+  themselves, for any program that uses them, and nobody wrote a source for them yet.
 - **A page is only looked at when asked.** `given build` compares the logic under a page every time, and what is on the
   screen with `--look`, in Chromium and no other browser. That tries some of the changes, not all of them, and says
   nothing about whether a page is pleasant to use.
