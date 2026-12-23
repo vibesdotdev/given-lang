@@ -15,8 +15,8 @@ import type { World } from './world'
 
 export type Conformance = { cases: number; wrong?: string }
 
-export async function conformTypescript(spec: Spec, dir: string, scope: number): Promise<Conformance> {
-  const { fields, cases } = transitions(spec, scope)
+export async function conformTypescript(spec: Spec, dir: string, scope: number, limit?: number): Promise<Conformance> {
+  const { fields, cases } = transitions(spec, scope, limit)
   // A fresh copy each time: an import that is already loaded would be compared instead of the new code.
   const fresh = mkdtempSync(join(tmpdir(), 'given-conform-'))
   cpSync(dir, fresh, { recursive: true })
@@ -61,8 +61,8 @@ export async function conformTypescript(spec: Spec, dir: string, scope: number):
 }
 
 /** The database is put in each situation, changed as any program would change it, and read back. */
-export async function conformSqlite(spec: Spec, dir: string, scope: number): Promise<Conformance> {
-  const { fields, cases } = transitions(spec, scope)
+export async function conformSqlite(spec: Spec, dir: string, scope: number, limit?: number): Promise<Conformance> {
+  const { fields, cases } = transitions(spec, scope, limit)
   const w = new SqlWriter(spec)
   const parts = schemaParts(spec) // which files there are and their order; what they say is read from disk
   const text = (path: string) => readFileSync(join(dir, path), 'utf8')

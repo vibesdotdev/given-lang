@@ -14,7 +14,7 @@ import { svelte } from '../src/targets/svelte'
 import { typescript } from '../src/targets/typescript'
 import { dir, files, inForce, lock } from './helpers'
 
-const waiting = ['booking', 'chat', 'fizzbuzz', 'login', 'tictactoe', 'weather']
+const waiting = ['fizzbuzz', 'login', 'tictactoe', 'weather']
 const root = resolve(import.meta.dir, '../samples')
 const all = [...new Glob('**/*.given').scanSync(root)].map((f) => f.replace('.given', '')).sort()
 const load = (name: string) => [readFileSync(`${root}/${name}.given`, 'utf8'), `${root}/${name}.given`] as const

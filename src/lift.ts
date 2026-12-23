@@ -5,14 +5,17 @@
 // drafted when every function that makes the same change also does the same follow-up. When they
 // differ, that is reported, and nothing is guessed. Code that fits no sentence is listed as such.
 
+import { posix } from 'node:path'
 import ts from 'typescript'
 import { parse as parseSvelte } from 'svelte/compiler'
-import { canonical, plural, singular, type Column, type Effect, type Field, type Limit, type Lit, type Meaning, type Order, type Pred, type Some, type Value } from './ir'
+import { canonical, plural, singular, type Column, type Effect, type Expr, type Field, type Limit, type Lit, type Meaning, type Order, type Pred, type Some, type Value } from './ir'
 import { read } from './read'
 import { Sayer } from './say'
 
 type Source = { path: string; text: string }
 type Shape = { name: string; plural: string; fields: Field[]; codeNames: Map<string, string> }
+type Env = Map<string, { e: Expr; shape: Shape }>
+const SIGNS: Record<string, 'eq' | 'ne' | 'gt' | 'lt' | 'ge' | 'le'> = { '===': 'eq', '!==': 'ne', '>': 'gt', '<': 'lt', '>=': 'ge', '<=': 'le' }
 type Scope = Map<string, { value?: Value; row?: Shape; by?: ts.Expression }>
 type Op = { effect: Effect; line: number }
 type Doing = { name: string; line: number; path: string; ops: Op[]; guards: Pred[]; unknown: { line: number; code: string }[] }
@@ -78,6 +81,78 @@ class Lifter {
     }
   }
 
+  /** What each name in the code stands for: the one a test is about, and the one the sentence is about. */
+  private names(scope: Scope, row?: string, shape?: Shape): Env {
+    const env: Env = new Map()
+    for (const [name, at] of scope) if (at.row && at.value && 'its' in at.value && at.value.its === 'id') env.set(name, { e: { var: 'it' }, shape: at.row })
+    if (row && shape) env.set(row, { e: { var: 'row' }, shape })
+    return env
+  }
+  /** Anything that is worked out. Only what a sentence can say, so there is nothing here that needs brackets. */
+  expr(e: ts.Expression, env: Env): { e: Expr; shape?: Shape } | undefined {
+    e = unwrap(e)
+    const sub = (x: ts.Expression) => this.expr(x, env)?.e
+    if (ts.isStringLiteralLike(e)) return { e: { lit: e.text } }
+    if (ts.isNumericLiteral(e)) return { e: { lit: Number(e.text) } }
+    if (ts.isPrefixUnaryExpression(e) && e.operator === ts.SyntaxKind.MinusToken && ts.isNumericLiteral(e.operand)) return { e: { lit: -Number(e.operand.text) } }
+    if (e.kind === ts.SyntaxKind.TrueKeyword || e.kind === ts.SyntaxKind.FalseKeyword) return { e: { lit: e.kind === ts.SyntaxKind.TrueKeyword } }
+    if (isId(e)) { const one = this.ones.get(e.text); return env.get(e.text) ?? (one && { e: { lit: one.id } }) }
+    if (this.asker && ts.isPropertyAccessExpression(e) && isId(e.expression, 'me') && e.name.text === 'one') return { e: { var: 'me' }, shape: this.asker }
+    if (ts.isPropertyAccessExpression(e)) {
+      const rows = unwrap(e.expression)
+      if (e.name.text === 'length') { // orders.rows.length, orders.rows.filter(…).length
+        const kept = ts.isCallExpression(rows) && ts.isPropertyAccessExpression(rows.expression) && rows.expression.name.text === 'filter' ? this.where(rows.expression.expression, rows.arguments[0], env) : this.where(rows, undefined, env)
+        return kept && { e: { count: kept.set, as: kept.as, where: kept.where } }
+      }
+      const of = this.expr(rows, env)
+      const field = e.name.text === 'id' ? 'id' : of?.shape?.codeNames.get(e.name.text)
+      return of && field ? { e: { get: field, of: of.e } } : undefined
+    }
+    if (ts.isCallExpression(e) && isId(e.expression, 'holds') && e.arguments.length === 3) {
+      const [a, how, b] = [sub(e.arguments[0]!), e.arguments[1]!, sub(e.arguments[2]!)]
+      const op = ts.isStringLiteralLike(how) ? SIGNS[how.text] : undefined
+      return a && b && op && { e: { op, of: [a, b] } }
+    }
+    if (ts.isCallExpression(e) && ts.isPropertyAccessExpression(e.expression) && e.arguments.length === 1) {
+      const how = e.expression.name.text
+      if (how === 'some') { const kept = this.where(e.expression.expression, e.arguments[0], env); return kept && { e: { some: kept.set, as: kept.as, where: kept.where } } }
+      const set = how === 'get' ? this.set(e.expression.expression) : undefined
+      const id = set && sub(e.arguments[0]!)
+      return set && id && { e: { find: set.name, id }, shape: set.shape }
+    }
+    if (ts.isPrefixUnaryExpression(e) && e.operator === ts.SyntaxKind.ExclamationToken) { const x = sub(e.operand); return x && 'some' in x ? { e: { op: 'not', of: [x] } } : undefined }
+    if (!ts.isBinaryExpression(e)) return
+    const sign = e.operatorToken.getText(this.file)
+    if (sign === '??') return this.expr(e.left, env) // what to use when there is nothing
+    const [a, b] = [sub(e.left), sub(e.right)]
+    if (!a || !b) return
+    const op = (x: Expr) => ('op' in x ? (x.op as string) : '')
+    if (sign === '&&') return { e: { op: 'and', of: [a, b].flatMap((x) => ('op' in x && x.op === 'and' ? x.of : [x])) } }
+    if (sign === '===' && 'op' in a && a.op === ('%' as string) && 'lit' in b && b.lit === 0) return { e: { ...(a as unknown as { by: number; of: [Expr] }), op: 'divides' } }
+    if (sign === '%' && 'lit' in b) return { e: { op: '%', by: b.lit, of: [a] } as unknown as Expr }
+    const sum = ({ '+': 'plus', '-': 'minus', '*': 'times' } as const)[sign as '+']
+    if (sum as string) return ['plus', 'minus'].includes(op(b)) || ((sum as string) === 'times' && (['plus', 'minus'].includes(op(a)) || op(b) === 'times')) ? undefined : { e: { op: sum, of: [a, b] } }
+    return SIGNS[sign] && { e: { op: SIGNS[sign]!, of: [a, b] } }
+  }
+  private where(rows: ts.Expression, fn: ts.Expression | undefined, env: Env): { set: string; as: string; where: Expr } | undefined {
+    rows = unwrap(rows)
+    const set = this.set(rows) ?? (ts.isPropertyAccessExpression(rows) && rows.name.text === 'rows' ? this.set(rows.expression) : undefined)
+    const as = 'abcdefgh'[[...env.values()].filter((v) => 'var' in v.e && v.e.var.length === 1).length]
+    if (!set || !as) return
+    fn = fn && unwrap(fn)
+    if (!fn) return { set: set.name, as, where: { op: 'and', of: [] } }
+    if (!ts.isArrowFunction(fn) || ts.isBlock(fn.body)) return
+    if (unwrap(fn.body).kind === ts.SyntaxKind.TrueKeyword) return { set: set.name, as, where: { op: 'and', of: [] } }
+    const where = this.expr(fn.body, new Map(env).set(fn.parameters[0]?.name.getText(this.file) ?? '', { e: { var: as }, shape: set.shape }))?.e
+    return where && { set: set.name, as, where }
+  }
+  /** The short way to write a worked out value, where there is one. */
+  private worked(e: ts.Expression, env: Env, self = [...env.values()].some((v) => 'var' in v.e && v.e.var === 'it') ? 'it' : 'row'): Value | undefined {
+    const x = this.expr(e, env)?.e
+    if (!x || 'var' in x || 'find' in x) return
+    return 'lit' in x ? x : 'get' in x && 'var' in x.of && x.of.var === self ? { its: x.get } : 'get' in x && x.get === 'id' && 'var' in x.of && x.of.var === 'me' ? { named: 'me' } : { calc: x }
+  }
+
   private fieldOf(e: ts.Expression, row: string, shape: Shape): Field | { name: 'id'; type: 'id' } | undefined {
     e = unwrap(e)
     if (!ts.isPropertyAccessExpression(e) || !isId(e.expression, row)) return
@@ -96,7 +171,21 @@ class Lifter {
   }
 
   test(e: ts.Expression, row: string, shape: Shape, scope: Scope): Pred[] | undefined {
+    const short = this.simple(e, row, shape, scope)
+    if (short) return short
+    const x = this.expr(e, this.names(scope, row, shape))?.e
+    return x && ('some' in x || ('op' in x && !['and', 'plus', 'minus', 'times'].includes(x.op))) ? [{ op: 'is', test: x }] : undefined
+  }
+  /** A test that has a short way to say it. */
+  private simple(e: ts.Expression, row: string, shape: Shape, scope: Scope): Pred[] | undefined {
     e = unwrap(e)
+    if (ts.isCallExpression(e) && isId(e.expression, 'holds') && e.arguments.length === 3) { // holds(order.total, '>', …)
+      const f = this.fieldOf(e.arguments[0]!, row, shape)
+      const how = e.arguments[1]!
+      const value = this.worked(e.arguments[2]!, this.names(scope, row, shape))
+      const op = ts.isStringLiteralLike(how) ? SIGNS[how.text] : undefined
+      return f && op && value && [{ field: f.name, op, value }]
+    }
     if (e.kind === ts.SyntaxKind.TrueKeyword) return []
     if (ts.isBinaryExpression(e)) {
       const k = e.operatorToken.kind
@@ -111,7 +200,7 @@ class Lifter {
       }
       const op = ({ [ts.SyntaxKind.EqualsEqualsEqualsToken]: 'eq', [ts.SyntaxKind.ExclamationEqualsEqualsToken]: 'ne', [ts.SyntaxKind.GreaterThanToken]: 'gt', [ts.SyntaxKind.LessThanToken]: 'lt', [ts.SyntaxKind.GreaterThanEqualsToken]: 'ge', [ts.SyntaxKind.LessThanEqualsToken]: 'le' } as const)[k as ts.SyntaxKind.EqualsEqualsEqualsToken]
       const f = this.fieldOf(e.left, row, shape)
-      const value = this.value(e.right, scope)
+      const value = f && (this.value(e.right, scope) ?? this.worked(e.right, this.names(scope, row, shape)))
       return op && f && value && [{ field: f.name, op, value }]
     }
     if (ts.isPrefixUnaryExpression(e) && e.operator === ts.SyntaxKind.ExclamationToken) {
@@ -151,7 +240,7 @@ class Lifter {
       if (!p.name || !(ts.isIdentifier(p.name) || ts.isStringLiteral(p.name))) return
       if (p.name.text === 'id') continue // new things get their own id
       const f = shape.codeNames.get(p.name.text)
-      const v = ts.isShorthandPropertyAssignment(p) ? this.value(p.name, scope) : ts.isPropertyAssignment(p) ? this.value(p.initializer, scope) : undefined
+      const v = ts.isShorthandPropertyAssignment(p) ? this.value(p.name, scope) : ts.isPropertyAssignment(p) ? this.value(p.initializer, scope) ?? this.worked(p.initializer, this.names(scope)) : undefined
       if (!f || !v) return
       out[f] = v
     }
@@ -181,7 +270,13 @@ class Lifter {
       if (b && ts.isArrowFunction(b) && !ts.isBlock(b.body)) { // (account) => ({ balance: account.balance - transfer.amount })
         const o = unwrap(b.body)
         const [p] = ts.isObjectLiteralExpression(o) && o.properties.length === 1 ? o.properties : []
-        return p && ts.isPropertyAssignment(p) ? this.counting(p.initializer, b.parameters[0]!.name.getText(this.file), set.shape, scope, which) : undefined
+        if (!p || !ts.isPropertyAssignment(p)) return
+        const row = b.parameters[0]!.name.getText(this.file)
+        const field = set.shape.codeNames.get(p.name.getText(this.file).replace(/['"]/g, ''))
+        const counts = this.counting(p.initializer, row, set.shape, scope, which)
+        if (counts?.do === 'set' && counts.field === field) return counts
+        const value = this.worked(p.initializer, this.names(scope, row, set.shape), 'it')
+        return field && value ? { do: 'set', which, field, value } : undefined
       }
       const change = Object.entries(this.values(b, set.shape, scope) ?? {})
       return change.length === 1 ? { do: 'set', which, field: change[0]![0], value: change[0]![1] } : undefined
@@ -237,7 +332,7 @@ class Lifter {
     const how = ts.isBinaryExpression(e) && ({ [ts.SyntaxKind.PlusToken]: 'up', [ts.SyntaxKind.MinusToken]: 'down' } as const)[e.operatorToken.kind as ts.SyntaxKind.PlusToken]
     if (!how || !ts.isBinaryExpression(e)) return
     const f = this.fieldOf(e.left, row, shape)
-    const value = this.value(e.right, scope)
+    const value = this.value(e.right, scope) ?? this.worked(e.right, this.names(scope, row, shape), 'it')
     return f?.type === 'number' && value ? { do: 'set', which, field: f.name, value, how } : undefined
   }
 
@@ -360,6 +455,7 @@ class Lifter {
           owner && kind === ts.SyntaxKind.NumberKeyword ? { name, type: 'ref', to: owner.name }
           : kind === ts.SyntaxKind.BooleanKeyword ? { name, type: 'flag' }
           : kind === ts.SyntaxKind.NumberKeyword ? { name, type: 'number' }
+          : ts.isTypeReferenceNode(m.type) && m.type.getText(this.file) === 'Day' ? { name, type: 'date' }
           : kind === ts.SyntaxKind.StringKeyword ? { name, type: 'text' }
           : ts.isUnionTypeNode(m.type) && m.type.types.every((x) => ts.isLiteralTypeNode(x) && ts.isStringLiteral(x.literal)) ? { name, type: 'choice', options: m.type.types.map((x) => ((x as ts.LiteralTypeNode).literal as ts.StringLiteral).text) }
           : undefined
@@ -777,6 +873,22 @@ function idOf(e: Effect): Value | undefined {
   return p && 'value' in p ? p.value : undefined
 }
 
+/** Each file after the ones it uses, so that a set is known before another is made from it. */
+function inOrder<T extends { path: string; file: ts.SourceFile }>(files: T[]): T[] {
+  const bare = (path: string) => posix.normalize(path.replaceAll('\\', '/')).replace(/\.(ts|js|svelte)$/, '')
+  const byPath = new Map(files.map((f) => [bare(f.path), f]))
+  const out = new Set<T>()
+  const seen = new Set<T>()
+  const put = (f: T) => {
+    if (seen.has(f)) return
+    seen.add(f)
+    for (const s of f.file.statements) if (ts.isImportDeclaration(s) && ts.isStringLiteral(s.moduleSpecifier)) { const used = byPath.get(bare(posix.join(posix.dirname(f.path), s.moduleSpecifier.text))); if (used) put(used) }
+    out.add(f)
+  }
+  files.forEach(put)
+  return [...out]
+}
+
 export function liftAll(sources: Source[]): Lifted {
   const l = new Lifter()
   const pages: { path: string; text: string; fragment: any }[] = []
@@ -787,7 +899,7 @@ export function liftAll(sources: Source[]): Lifted {
     const { start, end } = ast.instance?.content ?? { start: 0, end: 0 }
     return [{ path, file: ts.createSourceFile(path, text.slice(start, end), ts.ScriptTarget.Latest, true), offset: text.slice(0, start).split('\n').length - 1 }]
   })
-  l.scripts(scripts)
+  l.scripts(inOrder(scripts))
   l.conclude()
   l.markup(pages)
 

@@ -1,7 +1,7 @@
 // What the sentences mean, as a plain interpreter. This is the reference: the checker explores it,
 // and every generated target has to agree with it on every change.
 
-import { blankOf, isMe, kept, plural, thingOf, type Effect, type Limit, type Lit, type N, type Pred, type Some, type Spec, type Value } from './ir'
+import { blankOf, isMe, kept, plural, thingOf, type Compare, type Effect, type Expr, type Limit, type Lit, type N, type Pred, type Some, type Spec, type Value } from './ir'
 
 export type Row = { id: number; [field: string]: Lit }
 /** By plural name, rows sorted by id. "me" holds the id of whoever is signed in, when a check looks at that. */
@@ -25,6 +25,17 @@ export type Outcome =
 
 export const clone = (w: World): World => Object.fromEntries(Object.entries(w).map(([k, rows]) => [k, rows.map((r) => ({ ...r }))]))
 export const encode = (w: World): string => JSON.stringify(w)
+
+export function compare(op: Compare, a: Lit, b: Lit): boolean {
+  switch (op) {
+    case 'eq': return a === b
+    case 'ne': return a !== b
+    case 'gt': return a > b
+    case 'lt': return a < b
+    case 'ge': return a >= b
+    case 'le': return a <= b
+  }
+}
 
 class Refused { constructor(public by: N) {} }
 class Full {}
@@ -59,29 +70,48 @@ export class Machine {
     return [row]
   }
 
-  private value(w: World, v: Value, it?: Row): Lit {
+  /** Works out an expression. Nothing at all is undefined, and spreads through whatever is made from it. */
+  work(w: World, e: Expr, env: Record<string, Row | undefined>): Lit | Row | undefined {
+    if ('lit' in e) return e.lit
+    if ('var' in e) return e.var === 'me' ? this.me(w) : env[e.var]
+    if ('get' in e) return (this.work(w, e.of, env) as Row | undefined)?.[e.get]
+    if ('find' in e) { const id = this.work(w, e.id, env); return w[e.find]?.find((r) => r.id === id) }
+    if ('some' in e || 'count' in e) {
+      const rows = this.members(w, { from: 'some' in e ? e.some : e.count, where: [] }).filter((r) => this.work(w, e.where, { ...env, [e.as]: r }) === true)
+      return 'some' in e ? rows.length > 0 : rows.length
+    }
+    if (e.op === 'and') return e.of.every((x) => this.work(w, x, env) === true)
+    if (e.op === 'not') return this.work(w, e.of[0], env) !== true
+    const [a, b] = e.of.map((x) => this.work(w, x, env)) as [Lit | undefined, Lit | undefined]
+    if (e.op === 'divides') return a !== undefined && Number(a) % e.by === 0
+    if (a === undefined || b === undefined) return ['plus', 'minus', 'times'].includes(e.op) ? undefined : false
+    switch (e.op) {
+      case 'plus': return Number(a) + Number(b)
+      case 'minus': return Number(a) - Number(b)
+      case 'times': return Number(a) * Number(b)
+      default: return compare(e.op, a, b)
+    }
+  }
+
+  private value(w: World, v: Value, it?: Row, row = it): Lit | undefined {
+    if ('calc' in v) return this.work(w, v.calc, { it, row }) as Lit | undefined
     if ('lit' in v) return v.lit
     if ('its' in v) return it![v.its]!
     if (v.named === 'me') return this.me(w)?.id ?? 0
     return this.spec.ones.find((o) => o.name === v.named)!.id
   }
 
-  test(w: World, p: Pred, row: Row, it?: Row): boolean {
+  /** With nothing else for the sentence to be about, "its" is the row itself. */
+  test(w: World, p: Pred, row: Row, it: Row = row): boolean {
+    if (p.op === 'is') return this.work(w, p.test, { row, it }) === true
     if (p.op === 'me') { const me = this.me(w); return !!me && (!p.is || this.test(w, p.is, me)) }
     if (p.op === 'any') return p.of.some((x) => this.test(w, x, row, it))
     if (p.op === 'none') return !this.members(w, { from: p.set, where: [] }).length
     if (p.op === 'in' || p.op === 'notin') return this.members(w, { from: p.set, where: [] }).some((r) => r[p.by ?? 'id'] === row[p.field]) === (p.op === 'in')
     if (isMe(p.value) && !this.me(w)) return false // nobody is not anyone, and not someone else either
     const a = row[p.field]!
-    const b = this.value(w, p.value, it)
-    switch (p.op) {
-      case 'eq': return a === b
-      case 'ne': return a !== b
-      case 'gt': return a > b
-      case 'lt': return a < b
-      case 'ge': return a >= b
-      case 'le': return a <= b
-    }
+    const b = this.value(w, p.value, it, row)
+    return b !== undefined && compare(p.op, a, b)
   }
 
   members(w: World, s: Some, it?: Row): Row[] {
@@ -136,9 +166,12 @@ export class Machine {
     if (e.do === 'remove') for (const r of this.members(w, e.which, it)) this.remove(w, set, r.id)
     else if (e.do === 'set') {
       if (!this.fields[set]!.has(e.field)) return
-      for (const r of this.members(w, e.which, it)) {
-        const row = w[set]!.find((x) => x.id === r.id)!
-        const v = this.value(w, e.value, it)
+      // Every amount is worked out before anything changes, so the order they are changed in makes no difference.
+      const next = this.members(w, e.which, it).map((r) => [r.id, this.value(w, e.value, it, r)] as const)
+      for (const [id, v] of next) {
+        const row = w[set]!.find((x) => x.id === id)!
+        if (v === undefined) continue // it could not be worked out, so there is nothing to change it to
+        if (Math.abs(Number(v)) > this.most) throw new Full()
         if (!e.how) { this.change(w, set, row, e.field, v); continue }
         const sum = Number(row[e.field]) + (e.how === 'up' ? Number(v) : -Number(v))
         if (Math.abs(sum) > this.most) throw new Full()
@@ -148,7 +181,8 @@ export class Machine {
       const id = this.ids[set]!.find((i) => !w[set]!.some((r) => r.id === i))
       if (id === undefined) throw new Full()
       const row: Row = { id }
-      for (const f of this.fields[set]!) row[f] = e.with[f] ? this.value(w, e.with[f]!, it) : this.blank(set, f)
+      for (const f of this.fields[set]!) row[f] = (e.with[f] && this.value(w, e.with[f]!, it)) ?? this.blank(set, f)
+      if (Object.values(row).some((v) => Math.abs(Number(v)) > this.most)) throw new Full()
       this.add(w, set, row)
     }
   }

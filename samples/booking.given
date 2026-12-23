@@ -4,3 +4,5 @@ A room has a name.
 A booking belongs to a room and has a start date and an end date.
 Only add a booking when its end is after its start.
 There are never two bookings of the same room that overlap.
+Whenever a room is removed, remove bookings with room equals that room.
+Refuse anything that leaves two bookings of the same room that overlap.

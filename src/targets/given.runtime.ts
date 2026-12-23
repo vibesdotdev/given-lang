@@ -42,7 +42,7 @@ export class Table<T extends Row> extends Rows<T> {
   constructor(readonly name: string, readonly blank: Omit<T, 'id'>, readonly start: T[]) { super(); this.rows = start; tables.push(this) }
   add(values: Partial<T>): void {
     change(() => {
-      const row = { id: ids.next(this.rows, this.last), ...this.blank, ...values } as T
+      const row = { id: ids.next(this.rows, this.last), ...this.blank, ...known(values) } as T
       this.last = Math.max(this.last, row.id)
       allow(this, 'add', row)
       this.rows = [...this.rows, row].sort((a, b) => a.id - b.id)
@@ -58,8 +58,9 @@ export class Table<T extends Row> extends Rows<T> {
   }
   set(which: (row: T) => boolean, values: Partial<T> | ((row: T) => Partial<T>)): void {
     change(() => {
-      for (const row of this.rows.filter(which)) {
-        const next = { ...row, ...(typeof values === 'function' ? values(row) : values) }
+      // Everything is worked out before anything changes.
+      const all = this.rows.filter(which).map((row) => ({ row, next: { ...row, ...known(typeof values === 'function' ? values(row) : values) } }))
+      for (const { row, next } of all) {
         const changed = Object.keys(next).filter((k) => next[k as keyof T] !== row[k as keyof T])
         if (!changed.length) continue
         allow(this, 'change', row, changed)
@@ -83,11 +84,24 @@ class Why extends Live<string> {
   protected now() { return this.value }
 }
 
+/** Compares two things that may not be there. Nothing is never equal to, different from, more or less than anything. */
+export function holds(a: Value | undefined, how: '===' | '!==' | '>' | '<' | '>=' | '<=', b: Value | undefined): boolean {
+  if (a === undefined || b === undefined || Number.isNaN(a) || Number.isNaN(b)) return false
+  return how === '===' ? a === b : how === '!==' ? a !== b : how === '>' ? a > b : how === '<' ? a < b : how === '>=' ? a >= b : a <= b
+}
+type Value = string | number | boolean
+/** A day, written 2026-12-23, or '' for none. In this form the order of the text is the order of the days. */
+export type Day = string
+/** Leaves out what could not be worked out. */
+const known = <T extends object>(values: T): T => Object.fromEntries(Object.entries(values).filter(([, v]) => v !== undefined && !Number.isNaN(v))) as T
+
 /** Whoever is asking for a change. Until someone is signed in, and once they no longer exist, that is nobody. */
 class Me<T extends Row> extends Live<T | undefined> {
   private who = 0
   constructor(private of: Table<T>) { super() }
   protected now() { return this.of.get(this.who) }
+  /** Whoever it is, or undefined for nobody. */
+  get one(): T | undefined { return this.now() }
   /** Their id, or 0 for nobody. */
   get id(): number { return this.now()?.id ?? 0 }
   /** Is someone signed in, and is this true of them? */

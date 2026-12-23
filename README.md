@@ -41,6 +41,8 @@ bun test tests
   there too, so what is missing stays visible.
 - [samples/team.given](samples/team.given) says who may do what. Checking it is what showed that anyone could
   have made themselves an admin.
+- [samples/orders.given](samples/orders.given) and [samples/booking.given](samples/booking.given) work things
+  out from other things: prices, stock, spending limits, and bookings that must not overlap.
 - [examples/users.given](examples/users.given) grows the way a real file would: a rule, a promise that
   exposes a hole in it, and the sentences appended to fix it.
 - [examples/lift/Members.svelte](examples/lift/Members.svelte) is ordinary Svelte with a bug.

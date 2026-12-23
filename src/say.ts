@@ -1,7 +1,7 @@
 // Middle form to English. This is the read-back: how the machine says what it understood, in the
 // same language it reads. tests/given.test.ts checks that reading a read-back changes nothing.
 
-import { plural, singular, thingOf, type Column, type Effect, type Field, type Limit, type Meaning, type Order, type Pred, type Some, type Spec, type Step, type Value } from './ir'
+import { canonical, plural, singular, thingOf, type Column, type Effect, type Expr, type Field, type Limit, type Meaning, type Order, type Pred, type Some, type Spec, type Step, type Value } from './ir'
 
 /** What saying a sentence needs to know about the names in it. */
 export type Voice = { thing(set: string): string; single(set: string): boolean; me?(): string | undefined }
@@ -26,15 +26,59 @@ export function sayTime(seconds: number, one = '1 '): string {
   return seconds === size ? `${one}${unit}` : `${seconds / size} ${unit}s`
 }
 
+const HOW = { ne: 'not', gt: 'more than', lt: 'less than', ge: 'at least', le: 'at most' }
+
 export class Sayer {
   constructor(private voice: Voice = plain) {}
 
   value(v: Value, who?: Who): string {
-    if ('lit' in v) return v.lit === '' ? 'empty' : typeof v.lit === 'string' ? `"${v.lit}"` : String(v.lit)
+    if ('lit' in v) return v.lit === '' ? 'empty' : typeof v.lit === 'string' && !/^\d{4}-\d\d-\d\d$/.test(v.lit) ? `"${v.lit}"` : String(v.lit)
     if ('named' in v) return v.named
-    const thing = who?.thing ?? 'thing'
+    if ('calc' in v) return this.expr(v.calc, who, this.self)
+    if (v.its !== 'id' && (this.self === 'its' || !who)) return `${this.self} ${v.its}`
+    if (!who) return 'their id'
+    const { thing } = who
     return v.its === 'id' ? `that ${thing}` : `that ${thing}'s ${v.its}`
   }
+
+  /** `self` is how to say whose field it is, when it is the one the conditions are about; '' for a list of what to look for. */
+  expr(e: Expr, who: Who, self: 'its' | 'their', bare = ''): string {
+    const say = (x: Expr) => this.expr(x, who, self, bare)
+    if ('lit' in e) return this.value(e)
+    if ('var' in e) return e.var === 'me' ? 'me' : `that ${who?.thing ?? 'thing'}`
+    if ('find' in e) return say(e.id)
+    if ('get' in e) {
+      if ('find' in e.of) return `${say(e.of)}'s ${e.get}`
+      const root = 'var' in e.of ? e.of.var : ''
+      if (e.get === 'id' && (root === 'me' || root === 'it')) return say(e.of)
+      return root === 'me' ? `my ${e.get}` : root === 'it' ? `that ${who?.thing ?? 'thing'}'s ${e.get}` : root === 'row' ? `${self} ${e.get}` : e.get
+    }
+    if ('some' in e || 'count' in e) {
+      const set = 'some' in e ? e.some : e.count
+      const conds = 'op' in e.where && e.where.op === 'and' ? e.where.of : [e.where]
+      const [c] = conds
+      if ('some' in e && conds.length === 1 && c && 'op' in c && c.op === 'eq' && canonical(c.of[0]) === canonical({ get: 'id', of: { var: e.as } })) return `${say(c.of[1])} is in ${set}`
+      const other = !!c && 'op' in c && c.op === 'ne' && canonical(c.of) === canonical([{ get: 'id', of: { var: e.as } }, { get: 'id', of: { var: 'row' } }])
+      const rest = other ? conds.slice(1) : conds
+      const withs = rest.length ? ` with ${rest.map((x) => this.expr(x, who, self, e.as)).join(' and ')}` : ''
+      return 'some' in e ? `there ${other ? 'is another' : 'is a'} ${this.one(set)}${withs}` : `the number of ${set}${withs}`
+    }
+    if (e.op === 'not') {
+      const [x] = e.of
+      if (!('some' in x)) throw new Error('there is no way to say the opposite of this')
+      return say(x).replace(/ is in (?=[^"]*$)/, (m, at: number, all: string) => (all.startsWith('there ') ? m : ' is not in ')).replace(/^there is (a|another) /, (_, a: string) => `there is no ${a === 'a' ? '' : 'other '}`)
+    }
+    if (e.op === 'and') return e.of.map(say).join(' and ')
+    if (e.op === 'divides') return `${say(e.of[0])} is divisible by ${e.by}`
+    const [a, b] = e.of.map(say) as [string, string]
+    if (e.op === 'plus' || e.op === 'minus' || e.op === 'times') return `${a} ${e.op} ${b}`
+    return `${a} ${e.op === 'eq' ? 'equals' : `is ${this.how(e.op, 'get' in e.of[0] ? e.of[0].get : '')}`} ${b}`
+  }
+  /** Days come before and after each other. */
+  private how(op: keyof typeof HOW, field: string): string { return this.isDate(field) && op !== 'ne' ? { gt: 'after', lt: 'before', ge: 'on or after', le: 'on or before' }[op] : HOW[op] }
+  isDate: (field: string) => boolean = () => false
+  /** One of a set: "active user" for "active users". */
+  private one(set: string): string { const thing = this.voice.thing(set); return set.replace(new RegExp(`\\b${plural(thing)}\\b`), thing) }
 
   /** One condition by itself, such as "I am admin". */
   condition(p: Pred): string { return this.preds([p], { thing: 'thing' }, 'it') }
@@ -42,6 +86,7 @@ export class Sayer {
   private pred(p: Pred, who?: Who): string {
     if (p.op === 'none') return `there are no ${p.set}`
     if (p.op === 'any') return p.of.map((x) => this.pred(x, who)).join(' or ')
+    if (p.op === 'is') return this.expr(p.test, who, 'its')
     if (p.op === 'me') {
       const is = p.is
       if (!is) return 'I am signed in'
@@ -52,20 +97,27 @@ export class Sayer {
     if (p.op === 'in' || p.op === 'notin') return `${p.field} is ${p.op === 'in' ? '' : 'not '}in ${p.set}`
     const value = this.value(p.value, who)
     if (p.op === 'eq') return `${p.field} equals ${value}`
-    return `${p.field} is ${{ ne: 'not', gt: 'more than', lt: 'less than', ge: 'at least', le: 'at most' }[p.op]} ${value}`
+    return `${p.field} is ${this.how(p.op, p.field)} ${value}`
   }
 
   /** `about` is how the sentence points at what the conditions are about: "users that have no sessions", "when it has no sessions". */
   private preds(ps: Pred[], who: Who, about: 'them' | 'it'): string {
+    const was = this.self
+    this.self = about === 'it' ? 'its' : 'their'
+    try { return this.conditions(ps, who, about) } finally { this.self = was }
+  }
+  private self: 'its' | 'their' = 'their' // how to say whose, for the one the conditions are about
+  private conditions(ps: Pred[], who: Who, about: 'them' | 'it'): string {
     const [either] = ps
     if (ps.length === 1 && either!.op === 'any') return either.of.map((p) => this.preds([p], who, about)).join(' or ')
     return ps
       .map((p, i) => {
         if (p.op === 'me' || p.op === 'none') return this.pred(p, who)
         if (p.op === 'any') return this.pred(p, who)
+        if (p.op === 'is') return about === 'it' ? this.expr(p.test, who, 'its') : `${i ? '' : 'where '}${this.expr(p.test, who, 'their')}`
         if (about === 'it' && p.field === 'id' && (p.op === 'eq' || p.op === 'ne') && 'named' in p.value && p.value.named === 'me') return `it is ${p.op === 'eq' ? '' : 'not '}me`
-        if ('by' in p && p.by) return `${about === 'it' ? 'it has' : 'that have'} ${p.op === 'in' ? 'any' : 'no'} ${p.set}`
-        return `${i ? '' : about === 'it' ? 'its ' : p.op === 'eq' ? 'with ' : 'whose '}${this.pred(p, who)}`
+        if ('by' in p && p.by) return `${p.field !== 'id' ? `${about === 'it' ? 'its' : 'whose'} ${p.field} has` : about === 'it' ? 'it has' : 'that have'} ${p.op === 'in' ? 'any' : 'no'} ${p.set}`
+        return `${i ? (about === 'it' ? 'its ' : ps.some((x) => x.op === 'is') ? 'their ' : '') : about === 'it' ? 'its ' : p.op === 'eq' ? 'with ' : 'whose '}${this.pred(p, who)}`
       })
       .filter((x, i, all) => all.indexOf(x) === i)
       .join(' and ')
@@ -115,7 +167,7 @@ export class Sayer {
       }
       const owned: string[] = [] // fields next to each other are said together, in the order given
       for (let x = fields[i]; x && x.type !== 'ref'; x = fields[++i])
-        owned.push(x.type === 'flag' ? an(`${x.name} flag`) : x.type === 'number' ? an(`${x.name} number`) : x.type === 'choice' ? `${an(x.name)} of ${list(x.options, 'or')}` : an(x.name))
+        owned.push(x.type === 'flag' ? an(`${x.name} flag`) : x.type === 'number' ? an(`${x.name} number`) : x.type === 'date' ? (x.name === 'date' ? 'a date' : an(`${x.name} date`)) : x.type === 'choice' ? `${an(x.name)} of ${list(x.options, 'or')}` : an(x.name))
       parts.push(`has ${list(owned)}`)
     }
     return `${an(name)} ${parts.length ? parts.join(' and ') : 'exists'}`
@@ -204,6 +256,8 @@ export function sayerOf(spec: Pick<Spec, 'things' | 'views' | 'buttons'> & { me?
   const s = new Sayer({ ...voiceOf(spec), me: () => spec.me?.thing })
   s.pressed = (label) => { const b = spec.buttons.find((x) => x.label === label && x.set); return b ? voiceOf(spec).thing(b.set!) : 'thing' }
   s.isText = (set, field) => thingOf(spec, set).fields.find((f) => f.name === field)?.type === 'text'
+  const types = [...(spec.things?.values() ?? [])].flatMap((t) => t.fields)
+  s.isDate = (field) => types.some((f) => f.name === field && f.type === 'date') && !types.some((f) => f.name === field && f.type !== 'date')
   s.box = (set, field) => (thingOf(spec, set).fields.find((f) => f.name === field)?.type === 'flag' ? 'a checkbox' : 'an input')
   return s
 }

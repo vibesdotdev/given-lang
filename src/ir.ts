@@ -10,6 +10,26 @@ export type Value =
   | { lit: Lit }
   | { its: string } // a field of the thing the sentence is about ("that user", "its name")
   | { named: string } // something named by a "Given … as …" sentence, or "me" for whoever is asking
+  | { calc: Expr } // anything that has to be worked out
+
+/**
+ * Anything that can be worked out. The short forms of Value and Pred say the common cases, and this says
+ * the rest, so a new way to say something seldom needs a new kind of meaning.
+ *
+ * Following a link to something that isn't there gives nothing. Counting with nothing gives nothing,
+ * and comparing with nothing is never true, not even "is not".
+ */
+export type Expr =
+  | { lit: Lit }
+  | { var: string } // "row": the one a condition is about; "it": the one the sentence is about; "me"; or a name given by "some" or "count"
+  | { get: string; of: Expr } // a field of something
+  | { find: string; id: Expr } // the one in this table with this id
+  | { op: Compare | 'plus' | 'minus' | 'times'; of: [Expr, Expr] }
+  | { op: 'divides'; by: number; of: [Expr] }
+  | { op: 'and'; of: Expr[] }
+  | { op: 'not'; of: [Expr] }
+  | { some: string; as: string; where: Expr } // is there one in this set, for which this is so?
+  | { count: string; as: string; where: Expr }
 
 /** Comparing with whoever is asking is never true while that is nobody, so what they may do is never more by accident. */
 export const isMe = (v: Value): boolean => 'named' in v && v.named === 'me'
@@ -24,6 +44,7 @@ export type Pred =
   | { op: 'me'; is?: Pred } // someone is signed in, and this is true of them
   | { op: 'none'; set: string } // there are none of these at all
   | { op: 'any'; of: Pred[] } // at least one of these
+  | { op: 'is'; test: Expr } // anything else
 
 /** Some of a thing: everything in a named set that matches every condition. */
 export type Some = { from: string; where: Pred[] }
@@ -32,6 +53,7 @@ export type Field =
   | { name: string; type: 'flag' }
   | { name: string; type: 'text' }
   | { name: string; type: 'number' }
+  | { name: string; type: 'date' } // written 2026-12-23, so that the order of the text is the order of the days
   | { name: string; type: 'choice'; options: string[] }
   | { name: string; type: 'ref'; to: string }
 
@@ -153,13 +175,43 @@ export function thingOf(spec: Pick<Spec, 'things' | 'views'>, set: string): Thin
   throw new Error(`no set called "${set}"`)
 }
 
+/** The places where a meaning names a set. */
+export const SETS = ['from', 'set', 'count', 'some', 'find']
+
+/** Visit everything an expression looks at: each set, and each field of what thing. Says what the expression is, if it is a thing. */
+export function looks(spec: Pick<Spec, 'things' | 'views' | 'me'>, e: Expr, env: Record<string, Thing | undefined>, see: (set: string, field?: string) => void): Thing | undefined {
+  if ('var' in e) return e.var === 'me' ? (see(plural(spec.me!.thing)), spec.things.get(spec.me!.thing)) : env[e.var]
+  if ('get' in e) { const t = looks(spec, e.of, env, see); if (t) see(t.plural, e.get); return }
+  if ('find' in e) { looks(spec, e.id, env, see); see(e.find); return thingOf(spec, e.find) }
+  if ('some' in e || 'count' in e) {
+    const set = 'some' in e ? e.some : e.count
+    see(set)
+    looks(spec, e.where, { ...env, [e.as]: thingOf(spec, set) }, see)
+  } else if ('op' in e) e.of.forEach((x) => looks(spec, x, env, see))
+}
+/** What an expression comes to: a field's type, without a name. */
+export type Kind = { type: Field['type']; to?: string; options?: string[] }
+export function kindOf(spec: Pick<Spec, 'things' | 'views' | 'me'>, e: Expr, env: Record<string, Thing | undefined>): Kind | undefined {
+  if ('lit' in e) return { type: typeof e.lit === 'boolean' ? 'flag' : typeof e.lit === 'number' ? 'number' : 'text' }
+  if ('get' in e) {
+    const t = looks(spec, e.of, env, () => {})
+    return e.get === 'id' ? t && { type: 'ref', to: t.name } : t?.fields.find((f) => f.name === e.get)
+  }
+  if ('count' in e || ('op' in e && ['plus', 'minus', 'times'].includes(e.op))) return { type: 'number' }
+  return 'var' in e || 'find' in e ? undefined : { type: 'flag' }
+}
+
+/** A short value written out in full. "self" is what "its" means here. */
+export const exprOf = (v: Value, self: 'row' | 'it', ones: { name: string; id: number }[]): Expr =>
+  'calc' in v ? v.calc : 'lit' in v ? v : 'its' in v ? { get: v.its, of: { var: self } } : v.named === 'me' ? { get: 'id', of: { var: 'me' } } : { lit: ones.find((o) => o.name === v.named)!.id }
+
 /** Does this depend on who is asking, itself or through a named set? */
 export function asks(spec: Pick<Spec, 'views'>, x: unknown): boolean {
   if (!x || typeof x !== 'object') return false
   if (Array.isArray(x)) return x.some((y) => asks(spec, y))
   const o = x as Record<string, unknown>
-  if (o.op === 'me' || o.named === 'me') return true
-  return Object.entries(o).some(([k, v]) => (typeof v === 'string' ? ['from', 'set', 'count'].includes(k) && asks(spec, spec.views.get(v)?.of) : asks(spec, v)))
+  if (o.op === 'me' || o.named === 'me' || o.var === 'me') return true
+  return Object.entries(o).some(([k, v]) => (typeof v === 'string' ? SETS.includes(k) && asks(spec, spec.views.get(v)?.of) : asks(spec, v)))
 }
 
 /** JSON with sorted keys, so the same meaning always gives the same text. */

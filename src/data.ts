@@ -23,7 +23,7 @@ const isFlag = (c: Column) => /bool/i.test(c.type)
 const isNumber = (c: Column) => /int|real|num|dec|float|doub/i.test(c.type) && !isFlag(c)
 
 function fits(f: Field, c: Column): boolean {
-  if (f.type === 'text' || f.type === 'choice') return !isNumber(c) && !isFlag(c)
+  if (f.type === 'text' || f.type === 'date' || f.type === 'choice') return !isNumber(c) && !isFlag(c)
   if (f.type === 'flag') return isFlag(c) || /int/i.test(c.type)
   return isNumber(c)
 }

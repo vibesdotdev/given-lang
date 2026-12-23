@@ -1,4 +1,4 @@
-import { blankOf, camel, canonical, isMe, kept, pascal, plural, singular, slug, thingOf, type Effect, type Limit, type Lit, type Meaning, type Numbered, type Pred, type Some, type Spec, type Thing, type Value } from '../ir'
+import { blankOf, camel, canonical, isMe, kept, pascal, plural, singular, slug, thingOf, type Effect, type Expr, type Limit, type Lit, type Meaning, type Numbered, type Pred, type Some, type Spec, type Thing, type Value } from '../ir'
 import { sayerOf } from '../say'
 import type { Target, Unit } from './target'
 
@@ -7,6 +7,8 @@ const STORES = await Bun.file(new URL('./store.runtime.ts', import.meta.url)).te
 const lit = (v: Lit) => JSON.stringify(v)
 const key = (name: string) => (/^[a-z_]\w*$/i.test(name) ? name : JSON.stringify(name))
 const file = (name: string) => name.replace(/([a-z0-9])([A-Z])/g, '$1-$2').replace(/\W+/g, '-').toLowerCase()
+
+const OPS = { eq: '===', ne: '!==', gt: '>', lt: '<', ge: '>=', le: '<=' }
 
 /** Turns meanings into TypeScript expressions, noting which names each file has to import. */
 export class TsWriter {
@@ -25,18 +27,50 @@ export class TsWriter {
   value(v: Value, it: string): string {
     if ('lit' in v) return lit(v.lit)
     if ('its' in v) return `${it}.${key(v.its)}`
+    if ('calc' in v) return this.expr(v.calc, { it, row: it })
     if (v.named === 'me') return `${this.use('me', 'me')}.id`
     return this.use(`names/${file(v.named)}`, camel(v.named.toLowerCase()))
   }
+  /** Might this come to nothing, because it follows a link to something that may be gone? */
+  private maybe(e: Expr): boolean {
+    return 'find' in e || ('var' in e && e.var === 'me') || ('get' in e && this.maybe(e.of)) || ('op' in e && ['plus', 'minus', 'times'].includes(e.op) && e.of.some((x) => this.maybe(x)))
+  }
+  /** `names` is what each variable is called here. */
+  expr(e: Expr, names: Record<string, string>): string {
+    const say = (x: Expr) => this.expr(x, names)
+    if ('lit' in e) return lit(e.lit)
+    if ('var' in e) return e.var === 'me' ? `${this.use('me', 'me')}.one` : names[e.var]!
+    if ('get' in e) return `${say(e.of)}${this.maybe(e.of) ? '?.' : '.'}${key(e.get)}`
+    if ('find' in e) return `${this.set(e.find)}.get(${say(e.id)}${this.maybe(e.id) ? ' ?? 0' : ''})`
+    if ('some' in e || 'count' in e) {
+      const name = Object.values(names).includes(e.as) ? `${e.as}2` : e.as
+      const rows = `${this.set('some' in e ? e.some : e.count)}.rows`
+      const all = 'op' in e.where && e.where.op === 'and' && !e.where.of.length
+      const test = all ? '' : `(${name}) => ${this.expr(e.where, { ...names, [e.as]: name })}`
+      return 'some' in e ? `${rows}.some(${test || '() => true'})` : test ? `${rows}.filter(${test}).length` : `${rows}.length`
+    }
+    if (e.op === 'and') return e.of.map(say).join(' && ')
+    if (e.op === 'not') return `!${say(e.of[0])}`
+    const inner = (x: Expr, right = false) => { // brackets where JavaScript would otherwise read it another way
+      const code = `${say(x)}${this.maybe(x) && !('op' in x) ? ' ?? NaN' : ''}`
+      return (this.maybe(x) && !('op' in x)) || ('op' in x && ((e.op === 'times' && x.op !== 'times') || (right && e.op !== 'times' && x.op !== 'times'))) ? `(${code})` : code
+    }
+    if (e.op === 'divides') return `${inner(e.of[0])} % ${e.by} === 0`
+    const [a, b] = e.of
+    if (e.op === 'plus' || e.op === 'minus' || e.op === 'times') return `${inner(a)} ${{ plus: '+', minus: '-', times: '*' }[e.op]} ${inner(b, true)}`
+    return this.maybe(a) || this.maybe(b) ? `${this.runtime('holds')}(${say(a)}, '${OPS[e.op]}', ${say(b)})` : `${say(a)} ${OPS[e.op]} ${say(b)}`
+  }
   pred(p: Pred, row: string, it: string): string {
+    if (p.op === 'is') return this.expr(p.test, { row, it: it || row })
     if (p.op === 'me') return `${this.use('me', 'me')}.is(${p.is ? `(my) => ${this.pred(p.is, 'my', '')}` : ''})`
     if (p.op === 'any') return `(${p.of.map((x) => this.pred(x, row, it)).join(' || ')})`
     if (p.op === 'none') return `!${this.set(p.set)}.rows.length`
     const field = `${row}.${key(p.field)}`
     if (p.op === 'in' || p.op === 'notin') return `${p.op === 'in' ? '' : '!'}${this.set(p.set)}.has(${field}${p.by ? `, '${p.by}'` : ''})`
-    const op = { eq: '===', ne: '!==', gt: '>', lt: '<', ge: '>=', le: '<=' }[p.op]
+    const op = OPS[p.op]
     if (isMe(p.value)) return `${this.use('me', 'me')}.is((my) => ${field} ${op} my.id)`
-    return `${field} ${op} ${this.value(p.value, it)}`
+    if ('calc' in p.value && this.maybe(p.value.calc)) return `${this.runtime('holds')}(${field}, '${op}', ${this.expr(p.value.calc, { it: it || row, row })})`
+    return `${field} ${op} ${'calc' in p.value ? this.expr(p.value.calc, { it: it || row, row }) : this.value(p.value, it || row)}`
   }
   /** A row test. The row is named after its thing, or "other" when that name is already taken. */
   test(ps: Pred[], thing: Thing, it = ''): string {
@@ -58,10 +92,12 @@ export class TsWriter {
     const where = this.spec.views.has(e.which.from) ? [{ field: 'id', op: 'in' as const, set: e.which.from }, ...e.which.where] : e.which.where
     const test = this.test(where, t, it)
     if (e.do === 'remove') return `${this.set(t.plural)}.remove(${test})`
-    const value = this.value(e.value, it)
-    if (!e.how) return `${this.set(t.plural)}.set(${test}, { ${key(e.field)}: ${value} })`
     const row = camel(t.name) === it ? 'other' : camel(t.name)
-    return `${this.set(t.plural)}.set(${test}, (${row}) => ({ ${key(e.field)}: ${row}.${key(e.field)} ${e.how === 'up' ? '+' : '-'} ${value} }))`
+    const work = 'calc' in e.value ? e.value.calc : undefined
+    const value = work ? this.expr(work, { it, row }) : this.value(e.value, it)
+    if (!e.how && work && canonical(work).includes('{"var":"row"}')) return `${this.set(t.plural)}.set(${test}, (${row}) => ({ ${key(e.field)}: ${value} }))`
+    if (!e.how) return `${this.set(t.plural)}.set(${test}, { ${key(e.field)}: ${value} })`
+    return `${this.set(t.plural)}.set(${test}, (${row}) => ({ ${key(e.field)}: ${row}.${key(e.field)} ${e.how === 'up' ? '+' : '-'} ${work && this.maybe(work) && !('op' in work) ? `(${value} ?? NaN)` : work && 'op' in work ? `(${value})` : value} }))`
   }
   imports(): string {
     return [...this.uses].sort(([a], [b]) => (a < b ? -1 : 1)).map(([m, names]) => `import { ${[...names].sort().join(', ')} } from '${this.up}${m}'\n`).join('')
@@ -113,12 +149,12 @@ export function logicUnits(spec: Spec): Unit[] {
       path: `${path}.ts`,
       from: [t.name, t.plural, t.fields, t.single ?? null],
       text: () => {
-        const type = (f: Thing['fields'][number]) => (f.type === 'flag' ? 'boolean' : f.type === 'text' ? 'string' : f.type === 'choice' ? f.options.map(lit).join(' | ') : 'number')
+        const type = (f: Thing['fields'][number]) => (f.type === 'flag' ? 'boolean' : f.type === 'text' ? 'string' : f.type === 'date' ? 'Day' : f.type === 'choice' ? f.options.map(lit).join(' | ') : 'number')
         const T = pascal(t.name)
         const row = (r: [string, Lit][]) => (r.length ? `{ ${r.map(([k, v]) => `${key(k)}: ${lit(v)}`).join(', ')} }` : '{}')
         const how = t.single ? 'single' : 'table'
         return (
-          `import { ${how} } from '../given'\n\n` +
+          `import { ${how}${t.fields.some((f) => f.type === 'date') ? ', type Day' : ''} } from '../given'\n\n` +
           `export type ${T} = { ${['id: number', ...t.fields.map((f) => `${key(f.name)}: ${type(f)}${f.type === 'ref' ? ` /* ${/^[aeiou]/.test(f.to) ? 'an' : 'a'} ${f.to} */` : ''}`)].join('; ')} }\n` +
           `export const ${camel(t.plural)} = ${how}<${T}>('${t.plural}', ${row(t.fields.map((f) => [f.name, blankOf(f)]))}${t.single && Object.keys(t.single).length ? `, ${row(Object.entries(t.single))}` : ''})\n`
         )
@@ -224,4 +260,4 @@ const spoken = (spec: Spec): Unit[] => {
   return [{ path: 'main.ts', from: text, text: () => text }]
 }
 
-export const typescript: Target = { name: 'typescript', version: 3, units: (spec) => [...logicUnits(spec), ...spoken(spec)] }
+export const typescript: Target = { name: 'typescript', version: 5, units: (spec) => [...logicUnits(spec), ...spoken(spec)] }

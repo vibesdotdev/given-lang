@@ -81,7 +81,7 @@ function units(spec: Spec): Unit[] {
     }
     if (f.type === 'flag') return `<label><input type="checkbox" checked={${it}.${f.name}} ${save('box.checked', 'checked')} /> ${f.name}</label>`
     if (f.type === 'choice') return `<label>${f.name} <select value={${it}.${f.name}} ${save(`box.value as ${f.options.map((o) => `'${o}'`).join(' | ')}`)}>${f.options.map((o) => `<option>${o}</option>`).join('')}</select></label>`
-    return `<label>${f.name} <input${f.type === 'number' ? ' type="number"' : ''} value={${it}.${f.name}} ${save(f.type === 'number' ? 'Number(box.value)' : 'box.value')} /></label>`
+    return `<label>${f.name} <input${f.type === 'number' || f.type === 'date' ? ` type="${f.type}"` : ''} value={${it}.${f.name}} ${save(f.type === 'number' ? 'Number(box.value)' : 'box.value')} /></label>`
   }
 
   function form(name: string, { n: _n, ...m }: Numbered<'form'>): Unit {
@@ -98,7 +98,7 @@ function units(spec: Spec): Unit[] {
           const at = `values.${f.name}`
           if (f.type === 'flag') return `<label><input type="checkbox" bind:checked={${at}} /> ${f.name}</label>`
           if (f.type === 'choice') return `<label>${f.name} <select bind:value={${at}}>${f.options.map((o) => `<option>${o}</option>`).join('')}</select></label>`
-          if (f.type !== 'ref') return `<label>${f.name} <input${f.type === 'number' ? ' type="number"' : ''} bind:value={${at}} /></label>`
+          if (f.type !== 'ref') return `<label>${f.name} <input${f.type === 'number' || f.type === 'date' ? ` type="${f.type}"` : ''} bind:value={${at}} /></label>`
           const to = spec.things.get(f.to)!
           const shown = nameField(to)
           return `<label>${f.name} <select bind:value={${at}} required>{#each $${w.set(to.plural)} as x (x.id)}<option value={x.id}>${shown ? `{x.${shown.name}}` : `${to.name} {x.id}`}</option>{/each}</select></label>`
@@ -124,4 +124,4 @@ function units(spec: Spec): Unit[] {
   return out
 }
 
-export const svelte: Target = { name: 'svelte', version: 5, units }
+export const svelte: Target = { name: 'svelte', version: 7, units }

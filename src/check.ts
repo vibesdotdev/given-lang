@@ -2,11 +2,11 @@
 // what goes wrong. A check looks only at the statements that can affect it, so it is smaller to
 // explore and its result can be kept until one of those statements changes.
 
-import { byN, hash, kept, plural, thingOf, type Effect, type Limit, type Lit, type Meaning, type N, type Pred, type Some, type Spec, type Value } from './ir'
+import { byN, canonical, hash, kept, looks, plural, thingOf, type Effect, type Expr, type Limit, type Lit, type Meaning, type N, type Pred, type Some, type Spec, type Value } from './ir'
 import { an, sayTime, sayerOf } from './say'
 import { Machine, clone, encode, type Action, type Outcome, type Row, type World } from './world'
 
-export const CHECKER = 3 // raise when the checker's meaning changes, so old results are not reused
+export const CHECKER = 4 // raise when the checker's meaning changes, so old results are not reused
 const MAX_SITUATIONS = 60_000
 
 export type Promise_ = Limit & { n: N; implied?: boolean }
@@ -52,7 +52,13 @@ class Reach implements Slice {
     const f = t.fields.find((x) => x.name === field)
     if (f?.type === 'ref') this.set(plural(f.to))
   }
-  value(v: Value, who?: string) {
+  expr(e: Expr, row?: string, it = row) {
+    const of = (set?: string) => (set ? thingOf(this.spec, set) : undefined)
+    looks(this.spec, e, { row: of(row), it: of(it) }, (set, field) => (field ? this.field(set, field) : this.set(set)))
+    if (canonical(e).includes('{"var":"me"}')) this.asking()
+  }
+  value(v: Value, who?: string, row = who) {
+    if ('calc' in v) this.expr(v.calc, row, who)
     if ('its' in v && who) this.field(who, v.its)
     if ('named' in v && v.named === 'me') this.asking()
   }
@@ -68,9 +74,10 @@ class Reach implements Slice {
       if (p.op === 'me') { const users = this.asking(); if (p.is) this.preds(users, [p.is]); continue }
       if (p.op === 'any') { this.preds(set, p.of, who); continue }
       if (p.op === 'none') { this.set(p.set); continue }
+      if (p.op === 'is') { this.expr(p.test, set, who ?? set); continue }
       this.field(set, p.field)
       if (p.op === 'in' || p.op === 'notin') { this.set(p.set); if (p.by) this.field(p.set, p.by) }
-      else this.value(p.value, who)
+      else this.value(p.value, who ?? set)
     }
   }
   limit(l: Limit) {
@@ -91,7 +98,7 @@ class Reach implements Slice {
       for (const [f, v] of Object.entries(e.with)) if (this.fields[plural(e.thing)]!.has(f)) this.value(v, who)
     } else {
       this.some(e.which, who)
-      if (e.do === 'set') { this.field(e.which.from, e.field); this.value(e.value, who) }
+      if (e.do === 'set') { this.field(e.which.from, e.field); this.value(e.value, who, e.which.from) }
     }
   }
   close() {
@@ -172,11 +179,15 @@ export const statementsIn = (spec: Spec, s: Slice): N[] => PARTS.flatMap((p) => 
 
 // ---- the situations to try
 
+const days = (date: string, more: number): string => new Date(Date.parse(date) + more * 86_400_000).toISOString().slice(0, 10)
+
 function literals(x: unknown, field: string, out = new Set<Lit>()): Set<Lit> {
   if (x && typeof x === 'object') {
     const p = x as { field?: string; value?: Value; with?: Record<string, Value> }
     const v = p.field === field ? p.value : p.with?.[field]
     if (v && typeof v === 'object' && 'lit' in v) out.add(v.lit)
+    const [a, b] = Array.isArray((x as { of?: unknown }).of) ? ((x as { of: Expr[] }).of) : []
+    if (a && b && 'get' in a && a.get === field && 'lit' in b) out.add(b.lit)
     for (const v of x instanceof Map ? x.values() : Object.values(x)) literals(v, field, out)
   }
   return out
@@ -197,6 +208,7 @@ export function machineFor(spec: Spec, s: Slice, scope: number): Machine {
   }
   const pick = <K extends 'rules' | 'guards' | 'refuses'>(p: K) => (spec[p] as Spec[K][number][]).filter((_, i) => s[p].has(i)) as Spec[K]
   const m = new Machine(spec, ids, s.fields, { rules: pick('rules'), guards: pick('guards'), refuses: pick('refuses') }, far + scope + 1, s.me)
+  const worked = canonical([spec.rules, spec.guards, spec.refuses, spec.promises, [...spec.views.values()], spec.buttons, spec.everys])
   const counted = JSON.stringify([spec.rules, spec.buttons, spec.everys]) // amounts that sentences count by need more than one size
   const values = new Map<string, Lit[]>()
   const domain = (set: string, field: string): Lit[] => {
@@ -207,7 +219,8 @@ export function machineFor(spec: Spec, s: Slice, scope: number): Machine {
       values.set(key,
         f.type === 'flag' ? [false, true]
         : f.type === 'choice' ? f.options
-        : f.type === 'number' ? [...new Set([0, 1, ...(counted.includes(`"value":{"its":"${field}"}`) ? [2] : []), ...lits.flatMap((n) => [Number(n) - 1, Number(n), Number(n) + 1])])]
+        : f.type === 'number' ? [...new Set([0, 1, ...(counted.includes(`"value":{"its":"${field}"}`) || worked.includes(`"get":"${field}"`) ? [2] : []), ...lits.flatMap((n) => [Number(n) - 1, Number(n), Number(n) + 1])])]
+        : f.type === 'date' ? ['', ...(lits.some((x) => x !== '') ? new Set(lits.filter((x) => x !== '').flatMap((d) => [-1, 0, 1].map((k) => days(String(d), k)))) : ['2026-01-01', '2026-01-02', '2026-01-03'])]
         : ['', ...(lits.some((x) => x !== '') ? lits.filter((x) => x !== '') : ['x'])])
     }
     return values.get(key)!
@@ -299,7 +312,7 @@ export class Teller {
     const parts = thingOf(this.spec, set).fields.filter((f) => f.name in row).map((f) =>
       f.type === 'flag' ? (row[f.name] ? f.name : `not ${f.name}`)
       : f.type === 'ref' ? `belongs to ${this.one(plural(f.to), Number(row[f.name]))}`
-      : `${f.name} ${JSON.stringify(row[f.name])}`)
+      : `${f.name} ${f.type === 'date' ? row[f.name] || 'empty' : JSON.stringify(row[f.name])}`)
     return parts.length ? ` (${parts.join(', ')})` : ''
   }
   action(a: Action): string {
@@ -345,6 +358,13 @@ function firstBreak(spec: Spec, p: Promise_, scope: number) {
 const without = (spec: Spec, n: N): Spec => ({ ...spec, rules: spec.rules.filter((r) => r.n !== n), guards: spec.guards.filter((g) => g.n !== n), refuses: spec.refuses.filter((r) => r.n !== n) })
 
 export function checkPromise(spec: Spec, p: Promise_, scope: number): Result {
+  // Saying no only ever rules situations out. So if this holds with every change allowed, it holds, and
+  // whatever those sentences look at need not be tried out.
+  if (spec.guards.length || spec.refuses.length) {
+    const loose = { ...spec, guards: [], refuses: [] }
+    const { bad, stats } = firstBreak(loose, p, scope)
+    if (!bad && !stats.partial) return checkPromise(loose, p, scope)
+  }
   const { m, bad, stats } = firstBreak(spec, p, scope)
   if (!bad) {
     const used = [...new Set([...m.parts.rules, ...m.parts.guards, ...m.parts.refuses].map((x) => x.n))]
@@ -491,7 +511,14 @@ export function transitions(spec: Spec, scope: number, limit = 4000): { fields: 
   const slice = everything(spec)
   const m = machineFor(spec, slice, scope)
   const cases: Case[] = []
+  let last: Visit | undefined
+  let nth = 0
+  let tried = 0
   explore(m, () => {}, (v, a, o) => {
+    if (v !== last) { last = v; nth++ }
+    // The first half are the smallest situations, and the rest are spread over the larger ones after them.
+    if (++tried > limit * 10) return true
+    if (cases.length >= limit / 2 && nth % 8) return
     if (a.do !== 'restart' && a.do !== 'sign' && (o.end === 'ok' || o.end === 'refused')) {
       const after = o.end === 'ok' ? o.world : v.world
       cases.push({ world: clone(v.world), action: a, result: o.end === 'ok' ? o.world : null, numbers: Object.fromEntries([...spec.numbers.keys()].map((n) => [n, m.number(after, n)])), sets: Object.fromEntries([...spec.views.keys()].map((s) => [s, m.members(after, { from: s, where: [] }).map((r) => r.id)])) })

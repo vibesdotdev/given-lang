@@ -87,6 +87,21 @@ this file could affect it. Files cannot use each other in a circle.
   does not hide the rest from someone who reads the data directly. A rule in a page can be got around by
   whoever runs the page, so rights have to be applied by a server or the database as well.
 
+## Things worked out from other things
+
+A condition or an amount can follow links ("its room's size"), look through others ("its person has a
+membership in its room"), count, and do arithmetic. All of these are one small language inside the middle
+form, `Expr`, so a new way to say something seldom needs a new kind of meaning.
+
+- **"Its" and "their" point at different things.** "Its" and "that booking's" are what the sentence is about.
+  "Their" is each of the ones being looked through. `remove bookings where their room's owner is that user`.
+- **Nothing is not a value.** A link can lead to something that is gone. Comparing with that is never true,
+  not even "is not", and an amount that can't be worked out changes nothing.
+- **Amounts are worked out before anything changes,** so the order rows are changed in makes no difference.
+- **There are no brackets.** Times comes before plus. A sum that would need brackets needs a field of its own.
+- **There is no division**, because it would need an answer for zero. "Is divisible by 3" can be said.
+- **Dates are days**, written 2026-12-23. There is no "today" yet.
+
 ## Loose English
 
 `given draft` asks a model for sentences. The answer must be readable by the fixed grammar, is said back,
@@ -109,14 +124,14 @@ sentence is listed with its line number.
 - **The markup is not compared.** The logic under a Svelte component is replayed and compared. The
   component itself is only compiled.
 - **The Blood target reuses the lowest free id,** which a real system should not do.
-- **Not sayable yet:** keeping a field secret, dates and overlapping times, belonging to two things at once, searching, grids and turns,
-  numbered lists, and calling outside code (see below). `samples/` has one app for each,
+- **Not sayable yet:** keeping a field secret, today's date and times of day, searching, grids and turns, numbered lists,
+  and calling outside code (see below). `samples/` has one app for each,
   and `tests/samples.test.ts` lists which are waiting.
 - **Lifting knows a handful of common patterns** and reads only TypeScript and Svelte.
 
 ## Next: not built yet
 
-Four things stand between this and a general language. Each is a way to add support without changing the
+Three things stand between this and a general language. Each is a way to add support without changing the
 core, instead of one more sentence for one more sample.
 
 ### Targets as plug-ins
@@ -159,21 +174,14 @@ Whenever charge answers nothing for an order within 1 minute, mark that order as
 - **The running program enforces the description.** An answer outside it is refused. A question carries an id,
   so asking twice after a crash can be recognised, and a second answer to it is ignored.
 
-### Expressions and joins
-
-"This person has a membership in its room" should be built from general parts: conditions over two things,
-and arithmetic. It should not be a sentence of its own. Dates and overlapping times rest on this too.
-
 ### Not tied to Bun
 
 Bun is where this was quickest to try out, not a decision. The goal is one `given` program written in Blood.
 
-1. Keep Bun out of the core: reader, middle form, checker. Files, processes and SQLite go behind the edges.
-2. Move targets to the messages above, so that they can stay in any language.
-3. Port the reader and checker to Blood, held to the same answers as this version by the same comparison.
+1. Outside code comes first, because it changes the middle form.
+2. Then the middle form is published, targets move to the messages above, and they can stay in any language.
+3. Then the checker and the reader are written in Blood, held to the same answers as this version.
 4. Lifting comes last. It needs TypeScript's and Svelte's own parsers, so it can stay a separate program.
-
-This waits until the grammar changes less often, because until then every change would be made twice.
 
 ## Open questions
 
