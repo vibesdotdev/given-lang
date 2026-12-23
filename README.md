@@ -59,6 +59,11 @@ Reading, checking, writing code and lifting need nothing more. To *try* the code
 Without those the files are there, `given` says they are not tried, and it ends with 2 and not 0, so that a script
 doesn't take them for tested.
 
+### What people are told
+
+A sentence is for the program. Whoever is refused by "Refuse anything that leaves more than 2 cards in progress." is told "There can't be more than 2 cards in
+progress.", in every target, and without a model. To say it yourself, add `When statement 6 refuses, say "Finish something first."`. [More about it](DESIGN.md#what-someone-is-told).
+
 ### Build it yourself
 
 `given` is written in [Blood](https://blood-lang.org), in [blood/](https://github.com/vibesdotdev/given-lang/tree/main/blood). With Blood 0.0.19 and Clang 16 or later:

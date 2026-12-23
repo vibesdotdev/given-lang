@@ -38,8 +38,8 @@
 {"of":"samples/notes.given in svelte","words":"lift","code":0,"says":"# Drafted from logic/things/folder.ts, logic/things/note.ts, logic/places.ts, logic/rules/s005.ts, logic/rules/s002.ts, logic/rules/links.ts, logic/buttons/delete-folder.ts, logic/index.ts, AddFolder.svelte, Folders.svelte, AddNote.svelte, Notes.svelte, App.svelte. This is what the code does, which may not be what was meant.\n\nA folder has a name.\nA note has a title and a body and belongs to a folder.\nGiven folders from @db.folders.\nGiven notes from @db.notes.\nWhenever a folder is removed from folders, remove notes with folder equals that folder.\nShow a form to add a folder with name.\nShow folders as a list with name and the number of notes.\nShow a form to add a note with title, body and folder.\nShow notes as a list with title, body and folder.\nEach note in notes has an input for body.\nEach folder in folders has a \"Delete\" button to remove that folder.\n"}
 {"of":"samples/orders.given in typescript","words":"lift","code":0,"says":"# Drafted from things/order.ts, things/parcel.ts, places.ts, sets/paid-orders.ts, rules/s006.ts, rules/s008.ts, rules/s007.ts, rules/s002.ts, rules/links.ts, buttons/pay-order.ts, buttons/ship-order.ts, index.ts. This is what the code does, which may not be what was meant.\n\nAn order has a status of open, paid, shipped or cancelled.\nA parcel belongs to an order.\nGiven orders from @db.orders.\nGiven parcels from @db.parcels.\nGet orders with status equals \"paid\" as paid orders.\nWhenever an order is added to orders with status equals \"shipped\", add a parcel with order equals that order.\nWhenever an order is removed from orders, remove parcels with order equals that order.\nOnly add a parcel when its order is not in paid orders.\nEach order in orders has a \"Pay\" button to set status of that order to \"paid\".\nEach order in paid orders has a \"Ship\" button to set status of that order to \"shipped\".\n"}
 {"of":"samples/orders.given in svelte","words":"lift","code":0,"says":"# Drafted from logic/things/order.ts, logic/things/parcel.ts, logic/places.ts, logic/sets/paid-orders.ts, logic/rules/s006.ts, logic/rules/s008.ts, logic/rules/s007.ts, logic/rules/s002.ts, logic/rules/links.ts, logic/buttons/pay-order.ts, logic/buttons/ship-order.ts, logic/index.ts, Orders.svelte, App.svelte. This is what the code does, which may not be what was meant.\n\nAn order has a status of open, paid, shipped or cancelled.\nA parcel belongs to an order.\nGiven orders from @db.orders.\nGiven parcels from @db.parcels.\nGet orders with status equals \"paid\" as paid orders.\nWhenever an order is added to orders with status equals \"shipped\", add a parcel with order equals that order.\nWhenever an order is removed from orders, remove parcels with order equals that order.\nOnly add a parcel when its order is not in paid orders.\nShow orders as a list with status.\nEach order in orders has a \"Pay\" button to set status of that order to \"paid\".\nEach order in paid orders has a \"Ship\" button to set status of that order to \"shipped\".\n"}
-{"of":"samples/pastebin.given in typescript","words":"lift","code":0,"says":"# Drafted from things/paste.ts, places.ts, rules/s004.ts, rules/s003.ts, index.ts. This is what the code does, which may not be what was meant.\n\nA paste has a body and a minutes number.\nGiven pastes from @db.pastes.\nEvery minute, decrease minutes of pastes by 1 and remove pastes whose minutes is less than 1.\nOnly add a paste when its minutes is more than 0 and its body is not empty.\n"}
-{"of":"samples/pastebin.given in svelte","words":"lift","code":0,"says":"# Drafted from logic/things/paste.ts, logic/places.ts, logic/rules/s004.ts, logic/rules/s003.ts, logic/index.ts, AddPaste.svelte, Pastes.svelte, App.svelte. This is what the code does, which may not be what was meant.\n\nA paste has a body and a minutes number.\nGiven pastes from @db.pastes.\nEvery minute, decrease minutes of pastes by 1 and remove pastes whose minutes is less than 1.\nOnly add a paste when its minutes is more than 0 and its body is not empty.\nShow a form to add a paste with body and minutes.\nShow pastes as a list with body and minutes.\n"}
+{"of":"samples/pastebin.given in typescript","words":"lift","code":0,"says":"# Drafted from things/paste.ts, places.ts, rules/s004.ts, rules/s003.ts, index.ts. This is what the code does, which may not be what was meant.\n\nA paste has a body and a minutes number.\nGiven pastes from @db.pastes.\nEvery minute, decrease minutes of pastes by 1 and remove pastes whose minutes are less than 1.\nOnly add a paste when its minutes are more than 0 and its body is not empty.\n"}
+{"of":"samples/pastebin.given in svelte","words":"lift","code":0,"says":"# Drafted from logic/things/paste.ts, logic/places.ts, logic/rules/s004.ts, logic/rules/s003.ts, logic/index.ts, AddPaste.svelte, Pastes.svelte, App.svelte. This is what the code does, which may not be what was meant.\n\nA paste has a body and a minutes number.\nGiven pastes from @db.pastes.\nEvery minute, decrease minutes of pastes by 1 and remove pastes whose minutes are less than 1.\nOnly add a paste when its minutes are more than 0 and its body is not empty.\nShow a form to add a paste with body and minutes.\nShow pastes as a list with body and minutes.\n"}
 {"of":"samples/payment.given in typescript","words":"lift","code":0,"says":"# Drafted from things/order.ts, things/charge.ts, sets/payments.ts, rules/s008.ts, rules/s009.ts, rules/s010.ts, rules/s011.ts, rules/s012.ts, rules/s003.ts, rules/s003-2.ts, rules/s005.ts, rules/s006.ts, rules/s007.ts, rules/s002.ts, rules/s002-2.ts, rules/links.ts, outside/charge.ts, index.ts. This is what the code does, which may not be what was meant.\n\nAn order has a total number and a status of open, paid or unpaid.\nA charge belongs to an order and has an amount number.\nEach charge is answered by @bank.charge with paid, declined or failed after 30 seconds.\nGet charges with answer equals \"paid\" as payments.\nWhenever an order is added to orders, add a charge with order equals that order and amount equals that order's total.\nWhenever a charge is added to charges with answer equals \"paid\", set status of that charge's order to \"paid\".\nWhenever a charge is added to charges with answer equals \"declined\", set status of that charge's order to \"unpaid\".\nWhenever a charge is added to charges with answer equals \"failed\", set status of that charge's order to \"unpaid\".\nWhenever an order is removed from orders, remove charges with order equals that order.\nOnly add an order when its status equals \"open\".\nOnly change total of an order when it has no charges.\nOnly add a charge when its order has no charges.\n"}
 {"of":"samples/payment.given in svelte","words":"lift","code":0,"says":"# Drafted from logic/things/order.ts, logic/things/charge.ts, logic/sets/payments.ts, logic/rules/s008.ts, logic/rules/s009.ts, logic/rules/s010.ts, logic/rules/s011.ts, logic/rules/s012.ts, logic/rules/s003.ts, logic/rules/s003-2.ts, logic/rules/s005.ts, logic/rules/s006.ts, logic/rules/s007.ts, logic/rules/s002.ts, logic/rules/s002-2.ts, logic/rules/links.ts, logic/outside/charge.ts, logic/index.ts, Orders.svelte, App.svelte. This is what the code does, which may not be what was meant.\n\nAn order has a total number and a status of open, paid or unpaid.\nA charge belongs to an order and has an amount number.\nEach charge is answered by @bank.charge with paid, declined or failed after 30 seconds.\nGet charges with answer equals \"paid\" as payments.\nWhenever an order is added to orders, add a charge with order equals that order and amount equals that order's total.\nWhenever a charge is added to charges with answer equals \"paid\", set status of that charge's order to \"paid\".\nWhenever a charge is added to charges with answer equals \"declined\", set status of that charge's order to \"unpaid\".\nWhenever a charge is added to charges with answer equals \"failed\", set status of that charge's order to \"unpaid\".\nWhenever an order is removed from orders, remove charges with order equals that order.\nOnly add an order when its status equals \"open\".\nOnly change total of an order when it has no charges.\nOnly add a charge when its order has no charges.\nShow orders as a list with total and status.\n"}
 {"of":"samples/poll.given in typescript","words":"lift","code":0,"says":"# Drafted from things/choice.ts, things/voter.ts, things/vote.ts, places.ts, rules/s007.ts, rules/s008.ts, rules/s003.ts, rules/s003-2.ts, rules/s009.ts, rules/links.ts, index.ts. This is what the code does, which may not be what was meant.\n\nA choice has a name.\nA voter has a name.\nA vote belongs to a voter and belongs to a choice.\nGiven choices from @db.choices.\nGiven voters from @db.voters.\nGiven votes from @db.votes.\nWhenever a choice is removed from choices, remove votes with choice equals that choice.\nWhenever a voter is removed from voters, remove votes with voter equals that voter.\nRefuse anything that leaves more than 1 vote per voter.\n"}
@@ -48,14 +48,14 @@
 {"of":"samples/stock.given in svelte","words":"lift","code":0,"says":"# Drafted from logic/things/customer.ts, logic/things/product.ts, logic/things/order.ts, logic/me.ts, logic/sets/sold-out-products.ts, logic/sets/big-orders.ts, logic/sets/regulars.ts, logic/rules/s012.ts, logic/rules/s013.ts, logic/rules/s014.ts, logic/rules/s015.ts, logic/rules/s008.ts, logic/rules/s009.ts, logic/rules/s010.ts, logic/rules/s011.ts, logic/rules/s003.ts, logic/rules/s003-2.ts, logic/rules/s016.ts, logic/rules/s017.ts, logic/rules/links.ts, logic/index.ts, Products.svelte, App.svelte. This is what the code does, which may not be what was meant.\n\nA customer has a name and a limit number.\nA product has a name, a price number and a stock number.\nAn order belongs to a customer and belongs to a product and has a quantity number and a total number.\nGiven the signed-in customer as me.\nGet products with stock equals 0 as sold out products.\nGet orders whose total is more than their customer's limit as big orders.\nGet customers where the number of orders with customer equals their id is at least 2 as regulars.\nWhenever an order is added to orders, set total of that order to that order's quantity times that order's product's price.\nWhenever an order is added to orders, decrease stock of that order's product by that order's quantity.\nWhenever a customer is removed from customers, remove orders with customer equals that customer.\nWhenever a product is removed from products, remove orders with product equals that product.\nOnly add an order when its quantity is at least 1 and its quantity is at most its product's stock.\nOnly add an order when its customer equals me and its product is not in sold out products.\nOnly change limit of a customer when my limit is more than its limit.\nOnly change an order when its quantity is at least 1.\nRefuse anything that leaves products whose stock is less than 0.\nRefuse anything that leaves orders where their quantity times 2 is more than their product's price plus their customer's limit plus 3.\nShow products as a list with name, price and stock.\n"}
 {"of":"samples/team.given in typescript","words":"lift","code":0,"says":"# Drafted from things/user.ts, things/note.ts, me.ts, places.ts, sets/admins.ts, sets/my-notes.ts, rules/s012.ts, rules/s008.ts, rules/s009.ts, rules/s010.ts, rules/s011.ts, rules/s013.ts, rules/s014.ts, rules/s002.ts, rules/links.ts, buttons/remove-user.ts, buttons/delete-note.ts, buttons/press-new-note.ts, index.ts. This is what the code does, which may not be what was meant.\n\nA user has a name and an admin flag.\nA note has a body and belongs to a user as author.\nGiven users from @db.users.\nGiven notes from @db.notes.\nGiven the signed-in user as me.\nGet users with admin equals true as admins.\nGet notes with author equals me as my notes.\nWhenever a user is removed from users, remove notes with author equals that user.\nOnly add a note when its author equals me.\nOnly change a note when its author equals me.\nOnly remove a note when its author equals me or I am admin.\nOnly remove a user when I am admin.\nOnly change admin of a user when I am admin or there are no admins.\nOnly add a user when its admin equals false or I am admin or there are no admins.\nShow a \"New note\" button to add a note with author equals me and body equals \"Hello\".\nEach user in users has a \"Remove\" button to remove that user.\nEach note in notes has a \"Delete\" button to remove that note.\n"}
 {"of":"samples/team.given in svelte","words":"lift","code":0,"says":"# Drafted from logic/things/user.ts, logic/things/note.ts, logic/me.ts, logic/places.ts, logic/sets/admins.ts, logic/sets/my-notes.ts, logic/rules/s012.ts, logic/rules/s008.ts, logic/rules/s009.ts, logic/rules/s010.ts, logic/rules/s011.ts, logic/rules/s013.ts, logic/rules/s014.ts, logic/rules/s002.ts, logic/rules/links.ts, logic/buttons/remove-user.ts, logic/buttons/delete-note.ts, logic/buttons/press-new-note.ts, logic/index.ts, AddUser.svelte, Users.svelte, MyNotes.svelte, Notes.svelte, App.svelte. This is what the code does, which may not be what was meant.\n\nA user has a name and an admin flag.\nA note has a body and belongs to a user as author.\nGiven users from @db.users.\nGiven notes from @db.notes.\nGiven the signed-in user as me.\nGet users with admin equals true as admins.\nGet notes with author equals me as my notes.\nWhenever a user is removed from users, remove notes with author equals that user.\nOnly add a note when its author equals me.\nOnly change a note when its author equals me.\nOnly remove a note when its author equals me or I am admin.\nOnly remove a user when I am admin.\nOnly change admin of a user when I am admin or there are no admins.\nOnly add a user when its admin equals false or I am admin or there are no admins.\nShow a form to add a user with name and admin.\nShow users as a list with name.\nShow my notes as a list with body, newest first.\nShow notes as a list with author and body, newest first.\nShow a \"New note\" button to add a note with author equals me and body equals \"Hello\".\nEach user in users has a checkbox for admin.\nEach user in users has a \"Remove\" button to remove that user.\nEach note in notes has a \"Delete\" button to remove that note.\n"}
-{"of":"samples/timer.given in typescript","words":"lift","code":0,"says":"# Drafted from things/timer.ts, sets/running-timers.ts, rules/s004.ts, rules/s005.ts, rules/s011.ts, buttons/press-start.ts, buttons/press-pause.ts, buttons/press-reset.ts, index.ts. This is what the code does, which may not be what was meant.\n\nA timer has a minutes number and a running flag.\nThere is one timer with minutes equals 25.\nGet timers with running equals true as running timers.\nEvery minute, decrease minutes of running timers by 1.\nEvery minute, set running of timers whose minutes is less than 1 to false.\nRefuse anything that leaves timers whose minutes is less than 0.\nShow a \"Start\" button to set running of the timer to true.\nShow a \"Pause\" button to set running of the timer to false.\nShow a \"Reset\" button to set minutes of the timer to 25.\n"}
-{"of":"samples/timer.given in svelte","words":"lift","code":0,"says":"# Drafted from logic/things/timer.ts, logic/sets/running-timers.ts, logic/rules/s004.ts, logic/rules/s005.ts, logic/rules/s011.ts, logic/buttons/press-start.ts, logic/buttons/press-pause.ts, logic/buttons/press-reset.ts, logic/index.ts, App.svelte. This is what the code does, which may not be what was meant.\n\nA timer has a minutes number and a running flag.\nThere is one timer with minutes equals 25.\nGet timers with running equals true as running timers.\nEvery minute, decrease minutes of running timers by 1.\nEvery minute, set running of timers whose minutes is less than 1 to false.\nRefuse anything that leaves timers whose minutes is less than 0.\nShow the minutes of the timer.\nShow a \"Start\" button to set running of the timer to true.\nShow a \"Pause\" button to set running of the timer to false.\nShow a \"Reset\" button to set minutes of the timer to 25.\n"}
+{"of":"samples/timer.given in typescript","words":"lift","code":0,"says":"# Drafted from things/timer.ts, sets/running-timers.ts, rules/s004.ts, rules/s005.ts, rules/s011.ts, buttons/press-start.ts, buttons/press-pause.ts, buttons/press-reset.ts, index.ts. This is what the code does, which may not be what was meant.\n\nA timer has a minutes number and a running flag.\nThere is one timer with minutes equals 25.\nGet timers with running equals true as running timers.\nEvery minute, decrease minutes of running timers by 1.\nEvery minute, set running of timers whose minutes are less than 1 to false.\nRefuse anything that leaves timers whose minutes are less than 0.\nShow a \"Start\" button to set running of the timer to true.\nShow a \"Pause\" button to set running of the timer to false.\nShow a \"Reset\" button to set minutes of the timer to 25.\n"}
+{"of":"samples/timer.given in svelte","words":"lift","code":0,"says":"# Drafted from logic/things/timer.ts, logic/sets/running-timers.ts, logic/rules/s004.ts, logic/rules/s005.ts, logic/rules/s011.ts, logic/buttons/press-start.ts, logic/buttons/press-pause.ts, logic/buttons/press-reset.ts, logic/index.ts, App.svelte. This is what the code does, which may not be what was meant.\n\nA timer has a minutes number and a running flag.\nThere is one timer with minutes equals 25.\nGet timers with running equals true as running timers.\nEvery minute, decrease minutes of running timers by 1.\nEvery minute, set running of timers whose minutes are less than 1 to false.\nRefuse anything that leaves timers whose minutes are less than 0.\nShow the minutes of the timer.\nShow a \"Start\" button to set running of the timer to true.\nShow a \"Pause\" button to set running of the timer to false.\nShow a \"Reset\" button to set minutes of the timer to 25.\n"}
 {"of":"samples/todo.given in typescript","words":"lift","code":0,"says":"# Drafted from things/todo.ts, places.ts, sets/left-todos.ts, sets/finished-todos.ts, numbers/items-left.ts, rules/s006.ts, buttons/delete-todo.ts, buttons/press-clear-finished.ts, index.ts. This is what the code does, which may not be what was meant.\n\nA todo has a title and a done flag.\nGiven todos from @db.todos.\nGet todos with done equals false as left todos.\nGet todos with done equals true as finished todos.\nGet the number of left todos as items left.\nOnly add a todo when its title is not empty.\nShow a \"Clear finished\" button to remove finished todos.\nEach todo in todos has a \"Delete\" button to remove that todo.\n"}
 {"of":"samples/todo.given in svelte","words":"lift","code":0,"says":"# Drafted from logic/things/todo.ts, logic/places.ts, logic/sets/left-todos.ts, logic/sets/finished-todos.ts, logic/numbers/items-left.ts, logic/rules/s006.ts, logic/buttons/delete-todo.ts, logic/buttons/press-clear-finished.ts, logic/index.ts, AddTodo.svelte, Todos.svelte, App.svelte. This is what the code does, which may not be what was meant.\n\nA todo has a title and a done flag.\nGiven todos from @db.todos.\nGet todos with done equals false as left todos.\nGet todos with done equals true as finished todos.\nGet the number of left todos as items left.\nOnly add a todo when its title is not empty.\nThe page is called \"To do\".\nThe page is about \"What is left to do, with the newest at the top.\".\nShow a form to add a todo with title.\nShow items left.\nShow todos as a list with title, newest first.\nShow a \"Clear finished\" button to remove finished todos.\nEach todo in todos has a checkbox for done.\nEach todo in todos has a \"Delete\" button to remove that todo.\n"}
 {"of":"samples/weather.given in typescript","words":"lift","code":0,"says":"# Drafted from things/city.ts, things/reading.ts, rules/s005.ts, rules/s006.ts, rules/s007.ts, rules/s008.ts, rules/s004.ts, rules/s003.ts, rules/s003-2.ts, rules/s002.ts, rules/links.ts, outside/reading.ts, index.ts. This is what the code does, which may not be what was meant.\n\nA city has a name and a temperature number.\nA reading belongs to a city.\nEach reading is answered by @weather.current with a temperature number or failed after 10 seconds.\nWhenever a reading is added to readings with answer equals \"answered\", set temperature of that reading's city to that reading's temperature.\nWhenever a reading is added to readings with answer equals \"answered\", remove readings with city equals that reading's city and answer equals \"failed\".\nWhenever a reading is added to readings with answer equals \"answered\", remove that reading.\nWhenever a city is removed from cities, remove readings with city equals that city.\nEvery hour, add a reading for each city with city equals their id.\n"}
 {"of":"samples/weather.given in svelte","words":"lift","code":0,"says":"# Drafted from logic/things/city.ts, logic/things/reading.ts, logic/rules/s005.ts, logic/rules/s006.ts, logic/rules/s007.ts, logic/rules/s008.ts, logic/rules/s004.ts, logic/rules/s003.ts, logic/rules/s003-2.ts, logic/rules/s002.ts, logic/rules/links.ts, logic/outside/reading.ts, logic/index.ts, Cities.svelte, Readings.svelte, App.svelte. This is what the code does, which may not be what was meant.\n\nA city has a name and a temperature number.\nA reading belongs to a city.\nEach reading is answered by @weather.current with a temperature number or failed after 10 seconds.\nWhenever a reading is added to readings with answer equals \"answered\", set temperature of that reading's city to that reading's temperature.\nWhenever a reading is added to readings with answer equals \"answered\", remove readings with city equals that reading's city and answer equals \"failed\".\nWhenever a reading is added to readings with answer equals \"answered\", remove that reading.\nWhenever a city is removed from cities, remove readings with city equals that city.\nEvery hour, add a reading for each city with city equals their id.\nShow cities as a list with name and temperature.\nShow readings as a list with city and answer.\n"}
-{"of":"a page with everything on it","words":"lift","code":0,"says":"# Drafted from logic/things/team.ts, logic/things/person.ts, logic/things/badge.ts, logic/things/setting.ts, logic/sets/admins.ts, logic/sets/owners.ts, logic/rules/s008.ts, logic/rules/s009.ts, logic/rules/s010.ts, logic/rules/s011.ts, logic/rules/s002.ts, logic/rules/s003.ts, logic/rules/s012.ts, logic/rules/links.ts, logic/buttons/press-tidy.ts, logic/buttons/press-lights.ts, logic/buttons/press-bigger.ts, logic/buttons/remove-person.ts, logic/buttons/demote-person.ts, logic/index.ts, AddTeam.svelte, AddPerson.svelte, AddBadge.svelte, Teams.svelte, People.svelte, People2.svelte, Admins.svelte, Badges.svelte, App.svelte. This is what the code does, which may not be what was meant.\n\nA team has a name.\nA person has a last-name, a birthday date, an age number, a role of guest, member or owner and an admin flag and belongs to a team.\nA badge belongs to a person.\nA setting has a dark flag, a size number and a mode.\nThere is one setting with dark equals true, size equals 3 and mode equals \"a\".\nGet people with admin equals true as admins.\nGet people with role equals \"owner\" as owners.\nWhenever a team is removed from teams, remove people with team equals that team.\nWhenever a person is removed from people, remove badges with person equals that person.\nOnly change role of a person when its last-name is not empty.\nOnly add a person when its age is less than 100.\nRefuse anything that leaves more than 1 admins.\nThe page is called \"All & <sundry>\".\nShow \"Everything <there> is & {more}\".\nShow a \"Tidy\" button to remove admins.\nShow the dark of the setting.\nShow the size of the setting.\nShow the mode of the setting.\nShow a \"Lights\" button to set dark of the setting to false.\nShow a \"Bigger\" button to increase size of the setting by 1.\nShow a form to add a team with name.\nShow a form to add a person with last-name, birthday, age, role, admin and team.\nShow a form to add a badge with person.\nShow teams as a list with name and the number of owners.\nShow people as a list with age, last-name, birthday, role, admin, team and the number of badges, sorted by last-name.\nShow people as a list with last-name, highest age first.\nShow admins as a list.\nShow badges as a list with person.\nEach person in people has a checkbox for admin.\nEach person in admins has an input for last-name.\nEach person in people has an input for age.\nEach person in owners has an input for birthday.\nEach person in people has an input for role.\nEach person in people has a \"Remove\" button to remove that person.\nEach person in owners has a \"Demote\" button to set role of that person to \"guest\".\n"}
-{"of":"ordinary code","words":"lift","code":0,"says":"# Drafted from tasks.ts. This is what the code does, which may not be what was meant.\n\nA team-member has a name, an active flag, a score number, a joined date and a role of admin or guest.\nA task has a title and belongs to a team-member and belongs to a team-member as boss and has a done flag and a hours number.\nGiven task with id equals 4 as task A.\nGet tasks with done equals false as open tasks.\nGet team-members whose joined is after 2026-01-01 as recent ones.\nGet team-members with active equals true as active team-members.\nOnly add a task when its team-member is in team-members.\n\n# The code disagrees with itself:\n#   removeMember will remove tasks with team-member equals that team-member, but kick (tasks.ts:23) makes the same change without it.\n#   If it should always happen:\n#     Whenever a team-member is removed from team-members, remove tasks with team-member equals that team-member.\n#\n#   finish will increase hours of that task by 1, but finishAgain (tasks.ts:32) makes the same change without it.\n#   If it should always happen:\n#     Whenever a task is added to tasks with done equals true, increase hours of that task by 1.\n\n# Not understood, so not included:\n#   tasks.ts:9  tags: string[]\n#\n#   tasks.ts:15  const recent = teamMembers.filter((m) => m.joined > '2026-01-01' || m.score * 2 > 1.5)\n#\n#   tasks.ts:50  if (tasks) {}\n#\n#   tasks.ts:51  tasks.length = 0\n#\n#   tasks.ts:34  const task = tasks.find((t) => t.title === old)  (in rename)\n#\n#   tasks.ts:35  if (task) task.title = 'new'  (in rename)\n#\n#   tasks.ts:40  tasks = [...tasks, { id: 1, title, teamMemberId, done: false, hours: 0, tags: [] }]  (in addTask)\n#\n#   tasks.ts:46  what else dropTeam does\n#\n#   Get tasks whose hours is more than 3 and done equals true or title equals \"x\" as big tasks.  (\"and\" and \"or\" together can be read in two ways)\n"}
+{"of":"a page with everything on it","words":"lift","code":0,"says":"# Drafted from logic/things/team.ts, logic/things/person.ts, logic/things/badge.ts, logic/things/setting.ts, logic/sets/admins.ts, logic/sets/owners.ts, logic/rules/s008.ts, logic/rules/s009.ts, logic/rules/s010.ts, logic/rules/s011.ts, logic/rules/s002.ts, logic/rules/s003.ts, logic/rules/s012.ts, logic/rules/links.ts, logic/buttons/press-tidy.ts, logic/buttons/press-lights.ts, logic/buttons/press-bigger.ts, logic/buttons/remove-person.ts, logic/buttons/demote-person.ts, logic/index.ts, AddTeam.svelte, AddPerson.svelte, AddBadge.svelte, Teams.svelte, People.svelte, People2.svelte, Admins.svelte, Badges.svelte, App.svelte. This is what the code does, which may not be what was meant.\n\nA team has a name.\nA person has a last-name, a birthday date, an age number, a role of guest, member or owner and an admin flag and belongs to a team.\nA badge belongs to a person.\nA setting has a dark flag, a size number and a mode.\nThere is one setting with dark equals true, size equals 3 and mode equals \"a\".\nGet people with admin equals true as admins.\nGet people with role equals \"owner\" as owners.\nWhenever a team is removed from teams, remove people with team equals that team.\nWhenever a person is removed from people, remove badges with person equals that person.\nOnly change role of a person when its last-name is not empty.\nOnly add a person when its age is less than 100.\nRefuse anything that leaves more than 1 admin.\nThe page is called \"All & <sundry>\".\nShow \"Everything <there> is & {more}\".\nShow a \"Tidy\" button to remove admins.\nShow the dark of the setting.\nShow the size of the setting.\nShow the mode of the setting.\nShow a \"Lights\" button to set dark of the setting to false.\nShow a \"Bigger\" button to increase size of the setting by 1.\nShow a form to add a team with name.\nShow a form to add a person with last-name, birthday, age, role, admin and team.\nShow a form to add a badge with person.\nShow teams as a list with name and the number of owners.\nShow people as a list with age, last-name, birthday, role, admin, team and the number of badges, sorted by last-name.\nShow people as a list with last-name, highest age first.\nShow admins as a list.\nShow badges as a list with person.\nEach person in people has a checkbox for admin.\nEach person in admins has an input for last-name.\nEach person in people has an input for age.\nEach person in owners has an input for birthday.\nEach person in people has an input for role.\nEach person in people has a \"Remove\" button to remove that person.\nEach person in owners has a \"Demote\" button to set role of that person to \"guest\".\n"}
+{"of":"ordinary code","words":"lift","code":0,"says":"# Drafted from tasks.ts. This is what the code does, which may not be what was meant.\n\nA team-member has a name, an active flag, a score number, a joined date and a role of admin or guest.\nA task has a title and belongs to a team-member and belongs to a team-member as boss and has a done flag and an hours number.\nGiven task with id equals 4 as task A.\nGet tasks with done equals false as open tasks.\nGet team-members whose joined is after 2026-01-01 as recent ones.\nGet team-members with active equals true as active team-members.\nOnly add a task when its team-member is in team-members.\n\n# The code disagrees with itself:\n#   removeMember will remove tasks with team-member equals that team-member, but kick (tasks.ts:23) makes the same change without it.\n#   If it should always happen:\n#     Whenever a team-member is removed from team-members, remove tasks with team-member equals that team-member.\n#\n#   finish will increase hours of that task by 1, but finishAgain (tasks.ts:32) makes the same change without it.\n#   If it should always happen:\n#     Whenever a task is added to tasks with done equals true, increase hours of that task by 1.\n\n# Not understood, so not included:\n#   tasks.ts:9  tags: string[]\n#\n#   tasks.ts:15  const recent = teamMembers.filter((m) => m.joined > '2026-01-01' || m.score * 2 > 1.5)\n#\n#   tasks.ts:50  if (tasks) {}\n#\n#   tasks.ts:51  tasks.length = 0\n#\n#   tasks.ts:34  const task = tasks.find((t) => t.title === old)  (in rename)\n#\n#   tasks.ts:35  if (task) task.title = 'new'  (in rename)\n#\n#   tasks.ts:40  tasks = [...tasks, { id: 1, title, teamMemberId, done: false, hours: 0, tags: [] }]  (in addTask)\n#\n#   tasks.ts:46  what else dropTeam does\n#\n#   Get tasks whose hours are more than 3 and done equals true or title equals \"x\" as big tasks.  (\"and\" and \"or\" together can be read in two ways)\n"}
 {"of":"an ordinary page","words":"lift","code":0,"says":"# Drafted from Members.svelte. This is what the code does, which may not be what was meant.\n\nA user has a name and an active flag.\nA session belongs to a user.\nGet users with active equals true as active users.\nWhenever a user is removed from users, remove sessions with user equals that user.\nOnly add a session when its user is in active users.\nShow active users as a list with name.\nEach user in active users has a \"Sign in\" button to add a session with user equals that user.\nEach user in active users has a \"Deactivate\" button to set active of that user to false.\nEach user in active users has a \"Remove\" button to remove that user.\n\n# Not understood, so not included:\n#   Members.svelte:26  const rows = users.map((u) => `${u.id},${u.name}`)  (in exportCsv)\n#\n#   Members.svelte:27  navigator.clipboard.writeText(rows.join('\\n'))  (in exportCsv)\n"}
 {"of":"random 600","words":"lift","code":0,"says":"# Drafted from things/user.ts, things/session.ts, sets/active-users.ts, rules/s004.ts, rules/s005.ts, rules/s002.ts, rules/links.ts, index.ts. This is what the code does, which may not be what was meant.\n\nA user has an active flag and a late flag.\nA session belongs to a user and has an old flag.\nGet users with active equals true as active users.\nWhenever a user is added to users, set late of that user to true and set active of that user to false.\nOnly add a session when its user is in active users.\n"}
 {"of":"random 601","words":"lift","code":0,"says":"# Drafted from things/user.ts, things/room.ts, things/booking.ts, me.ts, sets/open-rooms.ts, sets/odd-bookings.ts, rules/s006.ts, rules/s007.ts, rules/s010.ts, rules/s009.ts, rules/s002.ts, rules/s003.ts, rules/s011.ts, rules/links.ts, index.ts. This is what the code does, which may not be what was meant.\n\nA user has an age number.\nA room has a size number and an open flag and belongs to a user as owner.\nA booking belongs to a room and has a cost number.\nGiven the signed-in user as me.\nGet rooms with open equals true as open rooms.\nGet bookings where their room's size times 1 is at least their room's owner's age as odd bookings.\nWhenever a user is removed from users, remove rooms with owner equals that user.\nWhenever a room is removed from rooms, remove bookings with room equals that room.\nWhenever a booking is added to odd bookings, add a booking with room equals that booking's room and cost equals the number of open rooms plus 1.\nOnly remove a booking when its room's size times 1 is at most the number of open rooms plus 1 and its room's owner equals me.\nRefuse anything that leaves odd bookings whose room is in open rooms.\n"}
@@ -114,11 +114,11 @@
 {"of":"spoiled code 4","words":"lift","code":1,"says":"sets/admins.ts:2 can't be read as code: Unexpected token"}
 {"of":"spoiled code 5","words":"lift","code":1,"says":"sets/my-notes.ts:6 can't be read as code: Unexpected token"}
 {"of":"spoiled code 6","words":"lift","code":0,"says":"f7ad3b28"}
-{"of":"spoiled code 7","words":"lift","code":0,"says":"92eddb66"}
+{"of":"spoiled code 7","words":"lift","code":0,"says":"e8a63b04"}
 {"of":"spoiled code 8","words":"lift","code":0,"says":"44c00072"}
 {"of":"spoiled code 9","words":"lift","code":0,"says":"e8a63b04"}
-{"of":"spoiled code 10","words":"lift","code":1,"says":"rules/s011.ts:3 can't be read as code: Unexpected token"}
-{"of":"spoiled code 11","words":"lift","code":1,"says":"rules/s013.ts:4 can't be read as code: Unexpected token"}
+{"of":"spoiled code 10","words":"lift","code":0,"says":"63dbb9ff"}
+{"of":"spoiled code 11","words":"lift","code":1,"says":"rules/s013.ts:7 can't be read as code: Assigning to rvalue"}
 {"of":"spoiled code 12","words":"lift","code":0,"says":"e8a63b04"}
 {"of":"spoiled code 13","words":"lift","code":0,"says":"e8a63b04"}
 {"of":"spoiled code 14","words":"lift","code":0,"says":"e8a63b04"}
@@ -128,8 +128,8 @@
 {"of":"spoiled code 18","words":"lift","code":1,"says":"index.ts:7 can't be read as code: Unexpected token"}
 {"of":"spoiled code 19","words":"lift","code":1,"says":"tasks.ts:38 can't be read as code: Unexpected token"}
 {"of":"spoiled code 20","words":"lift","code":1,"says":"tasks.ts:6 can't be read as code: Unterminated comment"}
-{"of":"spoiled code 21","words":"lift","code":0,"says":"16827e96"}
-{"of":"spoiled code 22","words":"lift","code":0,"says":"2d0afb7c"}
+{"of":"spoiled code 21","words":"lift","code":0,"says":"1cf8a7c1"}
+{"of":"spoiled code 22","words":"lift","code":0,"says":"b4fd1bda"}
 {"of":"spoiled code 23","words":"lift","code":1,"says":"things/note.ts:4 can't be read as code: Unexpected token"}
 {"of":"spoiled code 24","words":"lift","code":0,"says":"e8a63b04"}
 {"of":"spoiled code 25","words":"lift","code":0,"says":"febc5414"}
@@ -137,12 +137,12 @@
 {"of":"spoiled code 27","words":"lift","code":0,"says":"52290e88"}
 {"of":"spoiled code 28","words":"lift","code":1,"says":"rules/s012.ts:8 can't be read as code: Unexpected token"}
 {"of":"spoiled code 29","words":"lift","code":0,"says":"e8a63b04"}
-{"of":"spoiled code 30","words":"lift","code":0,"says":"e8a63b04"}
+{"of":"spoiled code 30","words":"lift","code":0,"says":"93c66c22"}
 {"of":"spoiled code 31","words":"lift","code":1,"says":"rules/s010.ts:2 can't be read as code: Unexpected token"}
-{"of":"spoiled code 32","words":"lift","code":1,"says":"rules/s011.ts:1 can't be read as code: Unexpected token"}
-{"of":"spoiled code 33","words":"lift","code":1,"says":"rules/s013.ts:4 can't be read as code: Unterminated string constant"}
-{"of":"spoiled code 34","words":"lift","code":0,"says":"0e3dfb43"}
-{"of":"spoiled code 35","words":"lift","code":0,"says":"e8a63b04"}
+{"of":"spoiled code 32","words":"lift","code":1,"says":"rules/s011.ts:2 can't be read as code: Unexpected token"}
+{"of":"spoiled code 33","words":"lift","code":1,"says":"rules/s013.ts:3 can't be read as code: Unexpected token"}
+{"of":"spoiled code 34","words":"lift","code":1,"says":"rules/s014.ts:2 can't be read as code: Unexpected token"}
+{"of":"spoiled code 35","words":"lift","code":1,"says":"rules/s002.ts:5 can't be read as code: Unterminated string constant"}
 {"of":"spoiled code 36","words":"lift","code":0,"says":"e8a63b04"}
 {"of":"spoiled code 37","words":"lift","code":0,"says":"e8a63b04"}
 {"of":"spoiled code 38","words":"lift","code":1,"says":"buttons/delete-note.ts:5 can't be read as code: Unexpected token"}
@@ -152,18 +152,18 @@
 {"of":"spoiled code 42","words":"lift","code":1,"says":"tasks.ts:52 can't be read as code: Unexpected token"}
 {"of":"spoiled code 43","words":"lift","code":1,"says":"tasks.ts:20 can't be read as code: Assigning to rvalue"}
 {"of":"spoiled code 44","words":"lift","code":1,"says":"things/user.ts:4 can't be read as code: Unexpected token"}
-{"of":"spoiled code 45","words":"lift","code":0,"says":"9dbb3287"}
+{"of":"spoiled code 45","words":"lift","code":0,"says":"2e43a9aa"}
 {"of":"spoiled code 46","words":"lift","code":0,"says":"e8a63b04"}
 {"of":"spoiled code 47","words":"lift","code":0,"says":"27b106e9"}
 {"of":"spoiled code 48","words":"lift","code":0,"says":"e8a63b04"}
 {"of":"spoiled code 49","words":"lift","code":0,"says":"e8a63b04"}
 {"of":"spoiled code 50","words":"lift","code":0,"says":"c92bbc8c"}
 {"of":"spoiled code 51","words":"lift","code":1,"says":"rules/s008.ts:2 can't be read as code: Unexpected token"}
-{"of":"spoiled code 52","words":"lift","code":0,"says":"d83abefc"}
-{"of":"spoiled code 53","words":"lift","code":1,"says":"rules/s010.ts:6 can't be read as code: Unexpected token"}
-{"of":"spoiled code 54","words":"lift","code":0,"says":"bfb0a838"}
-{"of":"spoiled code 55","words":"lift","code":0,"says":"e8a63b04"}
-{"of":"spoiled code 56","words":"lift","code":1,"says":"rules/s014.ts:2 can't be read as code: Unexpected token"}
+{"of":"spoiled code 52","words":"lift","code":0,"says":"85e08dbd"}
+{"of":"spoiled code 53","words":"lift","code":1,"says":"rules/s010.ts:6 can't be read as code: Assigning to rvalue"}
+{"of":"spoiled code 54","words":"lift","code":0,"says":"bf0792b1"}
+{"of":"spoiled code 55","words":"lift","code":1,"says":"rules/s013.ts:6 can't be read as code: Unexpected token"}
+{"of":"spoiled code 56","words":"lift","code":0,"says":"e8a63b04"}
 {"of":"spoiled code 57","words":"lift","code":0,"says":"e8a63b04"}
 {"of":"spoiled code 58","words":"lift","code":0,"says":"e8a63b04"}
 {"of":"spoiled code 59","words":"lift","code":0,"says":"9077f130"}
@@ -171,10 +171,10 @@
 {"of":"spoiled code 61","words":"lift","code":1,"says":"buttons/press-new-note.ts:6 can't be read as code: Unexpected token"}
 {"of":"spoiled code 62","words":"lift","code":1,"says":"index.ts:20 can't be read as code: Unexpected token"}
 {"of":"spoiled code 63","words":"lift","code":0,"says":"6cd0318c"}
-{"of":"spoiled code 64","words":"lift","code":0,"says":"7437ae46"}
-{"of":"spoiled code 65","words":"lift","code":0,"says":"d2c7ba75"}
+{"of":"spoiled code 64","words":"lift","code":0,"says":"9dd466a8"}
+{"of":"spoiled code 65","words":"lift","code":0,"says":"5a187b86"}
 {"of":"spoiled code 66","words":"lift","code":1,"says":"things/user.ts:3 can't be read as code: Unexpected token"}
-{"of":"spoiled code 67","words":"lift","code":0,"says":"e3e434ff"}
+{"of":"spoiled code 67","words":"lift","code":0,"says":"9eaef543"}
 {"of":"spoiled code 68","words":"lift","code":0,"says":"e8a63b04"}
 {"of":"spoiled code 69","words":"lift","code":0,"says":"e8a63b04"}
 {"of":"spoiled code 70","words":"lift","code":0,"says":"e8a63b04"}
@@ -184,7 +184,7 @@
 {"of":"spoiled code 74","words":"lift","code":1,"says":"rules/s009.ts:6 can't be read as code: Unexpected token"}
 {"of":"spoiled code 75","words":"lift","code":0,"says":"e8a63b04"}
 {"of":"spoiled code 76","words":"lift","code":0,"says":"06f9c6a9"}
-{"of":"spoiled code 77","words":"lift","code":0,"says":"37a26037"}
+{"of":"spoiled code 77","words":"lift","code":0,"says":"cb9c3e96"}
 {"of":"spoiled code 78","words":"lift","code":0,"says":"e8a63b04"}
 {"of":"spoiled code 79","words":"lift","code":0,"says":"e8a63b04"}
 {"of":"spoiled code 80","words":"lift","code":0,"says":"e8a63b04"}
@@ -192,30 +192,30 @@
 {"of":"spoiled code 82","words":"lift","code":0,"says":"e8a63b04"}
 {"of":"spoiled code 83","words":"lift","code":0,"says":"e8a63b04"}
 {"of":"spoiled code 84","words":"lift","code":1,"says":"index.ts:19 can't be read as code: Unexpected token"}
-{"of":"spoiled code 85","words":"lift","code":0,"says":"7b294ceb"}
+{"of":"spoiled code 85","words":"lift","code":0,"says":"62443afd"}
 {"of":"spoiled code 86","words":"lift","code":1,"says":"tasks.ts:6 can't be read as code: Unexpected token"}
 {"of":"spoiled code 87","words":"lift","code":1,"says":"tasks.ts:27 can't be read as code: 'return' outside of function"}
 {"of":"spoiled code 88","words":"lift","code":1,"says":"things/user.ts:1 can't be read as code: Unexpected token"}
 {"of":"spoiled code 89","words":"lift","code":0,"says":"e8a63b04"}
 {"of":"spoiled code 90","words":"lift","code":0,"says":"e8a63b04"}
 {"of":"spoiled code 91","words":"lift","code":0,"says":"e8a63b04"}
-{"of":"spoiled code 92","words":"lift","code":0,"says":"e008d1d1"}
+{"of":"spoiled code 92","words":"lift","code":0,"says":"55068a7b"}
 {"of":"spoiled code 93","words":"lift","code":0,"says":"52290e88"}
 {"of":"spoiled code 94","words":"lift","code":0,"says":"e0947f99"}
 {"of":"spoiled code 95","words":"lift","code":0,"says":"e8a63b04"}
 {"of":"spoiled code 96","words":"lift","code":0,"says":"44c00072"}
 {"of":"spoiled code 97","words":"lift","code":1,"says":"rules/s010.ts:6 can't be read as code: Unexpected token"}
-{"of":"spoiled code 98","words":"lift","code":0,"says":"251f9023"}
+{"of":"spoiled code 98","words":"lift","code":1,"says":"rules/s011.ts:6 can't be read as code: Unexpected token"}
 {"of":"spoiled code 99","words":"lift","code":0,"says":"e8a63b04"}
-{"of":"spoiled code 100","words":"lift","code":1,"says":"rules/s014.ts:4 can't be read as code: Unexpected token"}
+{"of":"spoiled code 100","words":"lift","code":1,"says":"rules/s014.ts:3 can't be read as code: Unexpected token"}
 {"of":"spoiled code 101","words":"lift","code":0,"says":"e8a63b04"}
-{"of":"spoiled code 102","words":"lift","code":0,"says":"e8a63b04"}
+{"of":"spoiled code 102","words":"lift","code":1,"says":"rules/links.ts:3 can't be read as code: Unexpected token"}
 {"of":"spoiled code 103","words":"lift","code":0,"says":"f42c49ab"}
 {"of":"spoiled code 104","words":"lift","code":0,"says":"d9b66f93"}
 {"of":"spoiled code 105","words":"lift","code":0,"says":"753709fd"}
 {"of":"spoiled code 106","words":"lift","code":0,"says":"e8a63b04"}
 {"of":"spoiled code 107","words":"lift","code":1,"says":"tasks.ts:16 can't be read as code: Assigning to rvalue"}
-{"of":"spoiled code 108","words":"lift","code":0,"says":"9d7a7d5e"}
+{"of":"spoiled code 108","words":"lift","code":0,"says":"dabc0b11"}
 {"of":"spoiled code 109","words":"lift","code":1,"says":"tasks.ts:17 can't be read as code: Unexpected token"}
 {"of":"spoiled code 110","words":"lift","code":1,"says":"things/user.ts:1 can't be read as code: Unexpected token"}
 {"of":"spoiled code 111","words":"lift","code":1,"says":"things/note.ts:3 can't be read as code: Unexpected token"}
@@ -224,20 +224,20 @@
 {"of":"spoiled code 114","words":"lift","code":0,"says":"e8a63b04"}
 {"of":"spoiled code 115","words":"lift","code":1,"says":"sets/my-notes.ts:3 can't be read as code: Unexpected token"}
 {"of":"spoiled code 116","words":"lift","code":1,"says":"rules/s012.ts:2 can't be read as code: Unexpected token"}
-{"of":"spoiled code 117","words":"lift","code":0,"says":"5a60d434"}
-{"of":"spoiled code 118","words":"lift","code":0,"says":"1e759b2a"}
-{"of":"spoiled code 119","words":"lift","code":0,"says":"e8a63b04"}
-{"of":"spoiled code 120","words":"lift","code":1,"says":"rules/s011.ts:2 can't be read as code: Unexpected token"}
-{"of":"spoiled code 121","words":"lift","code":1,"says":"rules/s013.ts:7 can't be read as code: Unexpected token"}
-{"of":"spoiled code 122","words":"lift","code":1,"says":"rules/s014.ts:4 can't be read as code: Unexpected token"}
-{"of":"spoiled code 123","words":"lift","code":0,"says":"e8a63b04"}
+{"of":"spoiled code 117","words":"lift","code":1,"says":"rules/s008.ts:3 can't be read as code: Unexpected token"}
+{"of":"spoiled code 118","words":"lift","code":1,"says":"rules/s009.ts:1 can't be read as code: Unexpected token"}
+{"of":"spoiled code 119","words":"lift","code":1,"says":"rules/s010.ts:4 can't be read as code: Unexpected token"}
+{"of":"spoiled code 120","words":"lift","code":1,"says":"rules/s011.ts:3 can't be read as code: Unexpected token"}
+{"of":"spoiled code 121","words":"lift","code":0,"says":"20a24ed2"}
+{"of":"spoiled code 122","words":"lift","code":1,"says":"rules/s014.ts:7 can't be read as code: Identifier directly after number"}
+{"of":"spoiled code 123","words":"lift","code":1,"says":"rules/s002.ts:5 can't be read as code: Unterminated string constant"}
 {"of":"spoiled code 124","words":"lift","code":0,"says":"e8a63b04"}
 {"of":"spoiled code 125","words":"lift","code":1,"says":"buttons/remove-user.ts:6 can't be read as code: Unexpected token"}
 {"of":"spoiled code 126","words":"lift","code":0,"says":"fbd9f645"}
 {"of":"spoiled code 127","words":"lift","code":1,"says":"buttons/press-new-note.ts:4 can't be read as code: Unexpected token"}
 {"of":"spoiled code 128","words":"lift","code":0,"says":"e8a63b04"}
-{"of":"spoiled code 129","words":"lift","code":0,"says":"bc59778a"}
-{"of":"spoiled code 130","words":"lift","code":0,"says":"fd268292"}
+{"of":"spoiled code 129","words":"lift","code":0,"says":"130798ea"}
+{"of":"spoiled code 130","words":"lift","code":0,"says":"8249022e"}
 {"of":"spoiled code 131","words":"lift","code":1,"says":"tasks.ts:23 can't be read as code: Unexpected token"}
 {"of":"spoiled code 132","words":"lift","code":1,"says":"things/user.ts:4 can't be read as code: Unexpected keyword 'true'"}
 {"of":"spoiled code 133","words":"lift","code":1,"says":"things/note.ts:3 can't be read as code: Unterminated comment"}
@@ -246,57 +246,57 @@
 {"of":"spoiled code 136","words":"lift","code":1,"says":"sets/admins.ts:2 can't be read as code: Unexpected token"}
 {"of":"spoiled code 137","words":"lift","code":1,"says":"sets/my-notes.ts:1 can't be read as code: Unexpected token"}
 {"of":"spoiled code 138","words":"lift","code":0,"says":"e8a63b04"}
-{"of":"spoiled code 139","words":"lift","code":1,"says":"rules/s008.ts:3 can't be read as code: Identifier 'me' has already been declared"}
-{"of":"spoiled code 140","words":"lift","code":0,"says":"e8a63b04"}
-{"of":"spoiled code 141","words":"lift","code":0,"says":"da18d850"}
-{"of":"spoiled code 142","words":"lift","code":0,"says":"e8a63b04"}
-{"of":"spoiled code 143","words":"lift","code":0,"says":"38bc7bf4"}
-{"of":"spoiled code 144","words":"lift","code":1,"says":"rules/s014.ts:3 can't be read as code: Unexpected token"}
-{"of":"spoiled code 145","words":"lift","code":1,"says":"rules/s002.ts:2 can't be read as code: Unexpected token"}
+{"of":"spoiled code 139","words":"lift","code":0,"says":"36cd4b32"}
+{"of":"spoiled code 140","words":"lift","code":0,"says":"9b3e5191"}
+{"of":"spoiled code 141","words":"lift","code":0,"says":"90be5808"}
+{"of":"spoiled code 142","words":"lift","code":0,"says":"f8a2304f"}
+{"of":"spoiled code 143","words":"lift","code":0,"says":"234e9a6a"}
+{"of":"spoiled code 144","words":"lift","code":0,"says":"2b1ecda4"}
+{"of":"spoiled code 145","words":"lift","code":1,"says":"rules/s002.ts:5 can't be read as code: Unexpected token"}
 {"of":"spoiled code 146","words":"lift","code":0,"says":"e8a63b04"}
 {"of":"spoiled code 147","words":"lift","code":0,"says":"d14249d1"}
 {"of":"spoiled code 148","words":"lift","code":1,"says":"buttons/delete-note.ts:6 can't be read as code: Unexpected token"}
 {"of":"spoiled code 149","words":"lift","code":0,"says":"bb02da17"}
 {"of":"spoiled code 150","words":"lift","code":0,"says":"e8a63b04"}
 {"of":"spoiled code 151","words":"lift","code":1,"says":"tasks.ts:51 can't be read as code: Unexpected token"}
-{"of":"spoiled code 152","words":"lift","code":0,"says":"288cb987"}
-{"of":"spoiled code 153","words":"lift","code":0,"says":"9554c3d0"}
+{"of":"spoiled code 152","words":"lift","code":0,"says":"0acb639d"}
+{"of":"spoiled code 153","words":"lift","code":0,"says":"17287c4b"}
 {"of":"spoiled code 154","words":"lift","code":1,"says":"things/user.ts:4 can't be read as code: Unexpected token"}
-{"of":"spoiled code 155","words":"lift","code":0,"says":"e2acd3d1"}
+{"of":"spoiled code 155","words":"lift","code":0,"says":"f9b0677c"}
 {"of":"spoiled code 156","words":"lift","code":0,"says":"e8a63b04"}
 {"of":"spoiled code 157","words":"lift","code":0,"says":"e8a63b04"}
-{"of":"spoiled code 158","words":"lift","code":0,"says":"d39a0ec8"}
+{"of":"spoiled code 158","words":"lift","code":0,"says":"6dd88e62"}
 {"of":"spoiled code 159","words":"lift","code":1,"says":"sets/my-notes.ts:6 can't be read as code: Unexpected token"}
 {"of":"spoiled code 160","words":"lift","code":0,"says":"e8a63b04"}
-{"of":"spoiled code 161","words":"lift","code":0,"says":"e8a63b04"}
+{"of":"spoiled code 161","words":"lift","code":0,"says":"e2605ee4"}
 {"of":"spoiled code 162","words":"lift","code":0,"says":"e8a63b04"}
-{"of":"spoiled code 163","words":"lift","code":1,"says":"rules/s010.ts:6 can't be read as code: Unexpected token"}
+{"of":"spoiled code 163","words":"lift","code":0,"says":"3b2aeab1"}
 {"of":"spoiled code 164","words":"lift","code":1,"says":"rules/s011.ts:6 can't be read as code: Unexpected token"}
-{"of":"spoiled code 165","words":"lift","code":0,"says":"e8a63b04"}
-{"of":"spoiled code 166","words":"lift","code":0,"says":"5c542939"}
-{"of":"spoiled code 167","words":"lift","code":1,"says":"rules/s002.ts:5 can't be read as code: Unterminated string constant"}
-{"of":"spoiled code 168","words":"lift","code":1,"says":"rules/links.ts:1 can't be read as code: Unexpected token"}
+{"of":"spoiled code 165","words":"lift","code":1,"says":"rules/s013.ts:7 can't be read as code: Unexpected token"}
+{"of":"spoiled code 166","words":"lift","code":0,"says":"e07e681d"}
+{"of":"spoiled code 167","words":"lift","code":1,"says":"rules/s002.ts:5 can't be read as code: Unexpected token"}
+{"of":"spoiled code 168","words":"lift","code":0,"says":"e8a63b04"}
 {"of":"spoiled code 169","words":"lift","code":0,"says":"9077f130"}
 {"of":"spoiled code 170","words":"lift","code":1,"says":"buttons/delete-note.ts:1 can't be read as code: Unexpected token"}
 {"of":"spoiled code 171","words":"lift","code":0,"says":"e8a63b04"}
 {"of":"spoiled code 172","words":"lift","code":1,"says":"index.ts:2 can't be read as code: Unexpected token"}
-{"of":"spoiled code 173","words":"lift","code":0,"says":"9d7a7d5e"}
+{"of":"spoiled code 173","words":"lift","code":0,"says":"dabc0b11"}
 {"of":"spoiled code 174","words":"lift","code":1,"says":"tasks.ts:7 can't be read as code: Unexpected token"}
 {"of":"spoiled code 175","words":"lift","code":1,"says":"tasks.ts:17 can't be read as code: Unexpected token"}
-{"of":"spoiled code 176","words":"lift","code":0,"says":"e4778a30"}
-{"of":"spoiled code 177","words":"lift","code":0,"says":"ff6d7f3a"}
+{"of":"spoiled code 176","words":"lift","code":0,"says":"c0fdec78"}
+{"of":"spoiled code 177","words":"lift","code":0,"says":"82989529"}
 {"of":"spoiled code 178","words":"lift","code":1,"says":"me.ts:4 can't be read as code: Unexpected keyword 'true'"}
 {"of":"spoiled code 179","words":"lift","code":0,"says":"e8a63b04"}
 {"of":"spoiled code 180","words":"lift","code":1,"says":"sets/admins.ts:4 can't be read as code: Unexpected token"}
 {"of":"spoiled code 181","words":"lift","code":1,"says":"sets/my-notes.ts:6 can't be read as code: Unexpected token"}
 {"of":"spoiled code 182","words":"lift","code":0,"says":"e8a63b04"}
-{"of":"spoiled code 183","words":"lift","code":0,"says":"a3848d1a"}
-{"of":"spoiled code 184","words":"lift","code":0,"says":"d0b26ad5"}
-{"of":"spoiled code 185","words":"lift","code":1,"says":"rules/s010.ts:1 can't be read as code: Unexpected token"}
-{"of":"spoiled code 186","words":"lift","code":0,"says":"6a64e665"}
-{"of":"spoiled code 187","words":"lift","code":0,"says":"e8a63b04"}
-{"of":"spoiled code 188","words":"lift","code":1,"says":"rules/s014.ts:6 can't be read as code: Unexpected token"}
-{"of":"spoiled code 189","words":"lift","code":1,"says":"rules/s002.ts:1 can't be read as code: Unexpected token"}
+{"of":"spoiled code 183","words":"lift","code":0,"says":"21ebb53c"}
+{"of":"spoiled code 184","words":"lift","code":0,"says":"1625b11e"}
+{"of":"spoiled code 185","words":"lift","code":0,"says":"96a20383"}
+{"of":"spoiled code 186","words":"lift","code":0,"says":"e8a63b04"}
+{"of":"spoiled code 187","words":"lift","code":1,"says":"rules/s013.ts:2 can't be read as code: Unexpected token"}
+{"of":"spoiled code 188","words":"lift","code":0,"says":"e8a63b04"}
+{"of":"spoiled code 189","words":"lift","code":0,"says":"e8a63b04"}
 {"of":"spoiled code 190","words":"lift","code":0,"says":"e8a63b04"}
 {"of":"spoiled code 191","words":"lift","code":0,"says":"c45a02bc"}
 {"of":"spoiled code 192","words":"lift","code":1,"says":"buttons/delete-note.ts:6 can't be read as code: Unexpected token"}
@@ -312,43 +312,43 @@
 {"of":"spoiled code 202","words":"lift","code":0,"says":"e8a63b04"}
 {"of":"spoiled code 203","words":"lift","code":1,"says":"sets/my-notes.ts:2 can't be read as code: Unexpected token"}
 {"of":"spoiled code 204","words":"lift","code":0,"says":"ec7b2819"}
-{"of":"spoiled code 205","words":"lift","code":1,"says":"rules/s008.ts:3 can't be read as code: Unexpected token"}
-{"of":"spoiled code 206","words":"lift","code":0,"says":"debef787"}
-{"of":"spoiled code 207","words":"lift","code":1,"says":"rules/s010.ts:6 can't be read as code: Unexpected token"}
+{"of":"spoiled code 205","words":"lift","code":0,"says":"23b46451"}
+{"of":"spoiled code 206","words":"lift","code":0,"says":"7909e034"}
+{"of":"spoiled code 207","words":"lift","code":1,"says":"rules/s010.ts:3 can't be read as code: Unexpected token"}
 {"of":"spoiled code 208","words":"lift","code":0,"says":"e8a63b04"}
 {"of":"spoiled code 209","words":"lift","code":1,"says":"rules/s013.ts:2 can't be read as code: Unexpected token"}
 {"of":"spoiled code 210","words":"lift","code":0,"says":"e8a63b04"}
 {"of":"spoiled code 211","words":"lift","code":1,"says":"rules/s002.ts:2 can't be read as code: Unexpected token"}
-{"of":"spoiled code 212","words":"lift","code":0,"says":"e8a63b04"}
+{"of":"spoiled code 212","words":"lift","code":1,"says":"rules/links.ts:2 can't be read as code: Unexpected token"}
 {"of":"spoiled code 213","words":"lift","code":0,"says":"9077f130"}
 {"of":"spoiled code 214","words":"lift","code":1,"says":"buttons/delete-note.ts:6 can't be read as code: Unexpected token"}
 {"of":"spoiled code 215","words":"lift","code":1,"says":"buttons/press-new-note.ts:6 can't be read as code: Unexpected token"}
 {"of":"spoiled code 216","words":"lift","code":0,"says":"e8a63b04"}
-{"of":"spoiled code 217","words":"lift","code":0,"says":"39ac9a52"}
-{"of":"spoiled code 218","words":"lift","code":0,"says":"b25d8ac4"}
+{"of":"spoiled code 217","words":"lift","code":0,"says":"9268c422"}
+{"of":"spoiled code 218","words":"lift","code":0,"says":"8fb15a19"}
 {"of":"spoiled code 219","words":"lift","code":1,"says":"tasks.ts:15 can't be read as code: Unexpected token"}
 {"of":"spoiled code 220","words":"lift","code":0,"says":"e8a63b04"}
-{"of":"spoiled code 221","words":"lift","code":0,"says":"7d8cf139"}
+{"of":"spoiled code 221","words":"lift","code":0,"says":"7016102a"}
 {"of":"spoiled code 222","words":"lift","code":1,"says":"me.ts:5 can't be read as code: Unexpected token"}
 {"of":"spoiled code 223","words":"lift","code":0,"says":"e8a63b04"}
 {"of":"spoiled code 224","words":"lift","code":1,"says":"sets/admins.ts:5 can't be read as code: Unexpected token"}
 {"of":"spoiled code 225","words":"lift","code":0,"says":"e8a63b04"}
 {"of":"spoiled code 226","words":"lift","code":0,"says":"28f36444"}
-{"of":"spoiled code 227","words":"lift","code":1,"says":"rules/s008.ts:1 can't be read as code: Unexpected token"}
-{"of":"spoiled code 228","words":"lift","code":0,"says":"86649acb"}
+{"of":"spoiled code 227","words":"lift","code":0,"says":"e8a63b04"}
+{"of":"spoiled code 228","words":"lift","code":0,"says":"5aa62cee"}
 {"of":"spoiled code 229","words":"lift","code":0,"says":"c0127109"}
-{"of":"spoiled code 230","words":"lift","code":1,"says":"rules/s011.ts:6 can't be read as code: Unexpected token"}
+{"of":"spoiled code 230","words":"lift","code":1,"says":"rules/s011.ts:3 can't be read as code: Unexpected token"}
 {"of":"spoiled code 231","words":"lift","code":0,"says":"e8a63b04"}
 {"of":"spoiled code 232","words":"lift","code":1,"says":"rules/s014.ts:7 can't be read as code: Unexpected token"}
-{"of":"spoiled code 233","words":"lift","code":1,"says":"rules/s002.ts:1 can't be read as code: Unexpected token"}
+{"of":"spoiled code 233","words":"lift","code":1,"says":"rules/s002.ts:2 can't be read as code: Unexpected keyword 'true'"}
 {"of":"spoiled code 234","words":"lift","code":1,"says":"rules/links.ts:3 can't be read as code: Unexpected token"}
 {"of":"spoiled code 235","words":"lift","code":1,"says":"buttons/remove-user.ts:6 can't be read as code: Unexpected token"}
 {"of":"spoiled code 236","words":"lift","code":0,"says":"e8a63b04"}
 {"of":"spoiled code 237","words":"lift","code":0,"says":"e8a63b04"}
 {"of":"spoiled code 238","words":"lift","code":0,"says":"e8a63b04"}
-{"of":"spoiled code 239","words":"lift","code":0,"says":"8f44d15f"}
-{"of":"spoiled code 240","words":"lift","code":0,"says":"3ce5ede3"}
-{"of":"spoiled code 241","words":"lift","code":0,"says":"6aa3a247"}
+{"of":"spoiled code 239","words":"lift","code":0,"says":"efe7f970"}
+{"of":"spoiled code 240","words":"lift","code":0,"says":"163bcc0f"}
+{"of":"spoiled code 241","words":"lift","code":0,"says":"20999a62"}
 {"of":"spoiled code 242","words":"lift","code":1,"says":"things/user.ts:3 can't be read as code: Unexpected token"}
 {"of":"spoiled code 243","words":"lift","code":1,"says":"things/note.ts:4 can't be read as code: Unexpected token"}
 {"of":"spoiled code 244","words":"lift","code":0,"says":"e8a63b04"}
@@ -356,21 +356,21 @@
 {"of":"spoiled code 246","words":"lift","code":1,"says":"sets/admins.ts:1 can't be read as code: Unexpected token"}
 {"of":"spoiled code 247","words":"lift","code":0,"says":"650c80b7"}
 {"of":"spoiled code 248","words":"lift","code":0,"says":"e8a63b04"}
-{"of":"spoiled code 249","words":"lift","code":1,"says":"rules/s008.ts:1 can't be read as code: Unexpected token"}
-{"of":"spoiled code 250","words":"lift","code":1,"says":"rules/s009.ts:2 can't be read as code: Unexpected token"}
-{"of":"spoiled code 251","words":"lift","code":0,"says":"e8a63b04"}
-{"of":"spoiled code 252","words":"lift","code":1,"says":"rules/s011.ts:1 can't be read as code: Unexpected token"}
+{"of":"spoiled code 249","words":"lift","code":0,"says":"e8a63b04"}
+{"of":"spoiled code 250","words":"lift","code":0,"says":"eaf532d6"}
+{"of":"spoiled code 251","words":"lift","code":1,"says":"rules/s010.ts:6 can't be read as code: Identifier directly after number"}
+{"of":"spoiled code 252","words":"lift","code":0,"says":"f8eaa210"}
 {"of":"spoiled code 253","words":"lift","code":0,"says":"e8a63b04"}
-{"of":"spoiled code 254","words":"lift","code":1,"says":"rules/s014.ts:7 can't be read as code: Unexpected token"}
+{"of":"spoiled code 254","words":"lift","code":0,"says":"1f9bdc19"}
 {"of":"spoiled code 255","words":"lift","code":0,"says":"e8a63b04"}
-{"of":"spoiled code 256","words":"lift","code":0,"says":"e8a63b04"}
+{"of":"spoiled code 256","words":"lift","code":1,"says":"rules/links.ts:3 can't be read as code: Unexpected token"}
 {"of":"spoiled code 257","words":"lift","code":0,"says":"6f34f4c8"}
 {"of":"spoiled code 258","words":"lift","code":1,"says":"buttons/delete-note.ts:2 can't be read as code: Unexpected token"}
 {"of":"spoiled code 259","words":"lift","code":0,"says":"e8a63b04"}
 {"of":"spoiled code 260","words":"lift","code":0,"says":"e8a63b04"}
 {"of":"spoiled code 261","words":"lift","code":1,"says":"tasks.ts:13 can't be read as code: Unexpected token"}
 {"of":"spoiled code 262","words":"lift","code":1,"says":"tasks.ts:19 can't be read as code: Unexpected token"}
-{"of":"spoiled code 263","words":"lift","code":0,"says":"9d7a7d5e"}
+{"of":"spoiled code 263","words":"lift","code":0,"says":"dabc0b11"}
 {"of":"spoiled code 264","words":"lift","code":0,"says":"e8a63b04"}
 {"of":"spoiled code 265","words":"lift","code":1,"says":"things/note.ts:1 can't be read as code: Unexpected keyword 'false'"}
 {"of":"spoiled code 266","words":"lift","code":0,"says":"e8a63b04"}
@@ -378,21 +378,21 @@
 {"of":"spoiled code 268","words":"lift","code":0,"says":"2c6319ff"}
 {"of":"spoiled code 269","words":"lift","code":1,"says":"sets/my-notes.ts:3 can't be read as code: Unterminated string constant"}
 {"of":"spoiled code 270","words":"lift","code":1,"says":"rules/s012.ts:1 can't be read as code: Unexpected token"}
-{"of":"spoiled code 271","words":"lift","code":0,"says":"5cb9b582"}
-{"of":"spoiled code 272","words":"lift","code":1,"says":"rules/s009.ts:1 can't be read as code: Unexpected token"}
-{"of":"spoiled code 273","words":"lift","code":1,"says":"rules/s010.ts:6 can't be read as code: Unexpected token"}
+{"of":"spoiled code 271","words":"lift","code":0,"says":"0c1bea92"}
+{"of":"spoiled code 272","words":"lift","code":0,"says":"f5fe6cc8"}
+{"of":"spoiled code 273","words":"lift","code":0,"says":"84986101"}
 {"of":"spoiled code 274","words":"lift","code":0,"says":"8093713c"}
 {"of":"spoiled code 275","words":"lift","code":0,"says":"e8a63b04"}
-{"of":"spoiled code 276","words":"lift","code":0,"says":"e8a63b04"}
-{"of":"spoiled code 277","words":"lift","code":1,"says":"rules/s002.ts:1 can't be read as code: Unexpected token"}
-{"of":"spoiled code 278","words":"lift","code":0,"says":"e8a63b04"}
+{"of":"spoiled code 276","words":"lift","code":1,"says":"rules/s014.ts:3 can't be read as code: Unexpected token"}
+{"of":"spoiled code 277","words":"lift","code":1,"says":"rules/s002.ts:2 can't be read as code: Unexpected token"}
+{"of":"spoiled code 278","words":"lift","code":0,"says":"3c768ff2"}
 {"of":"spoiled code 279","words":"lift","code":0,"says":"e9786644"}
 {"of":"spoiled code 280","words":"lift","code":0,"says":"e8a63b04"}
 {"of":"spoiled code 281","words":"lift","code":0,"says":"e8a63b04"}
 {"of":"spoiled code 282","words":"lift","code":0,"says":"e8a63b04"}
-{"of":"spoiled code 283","words":"lift","code":0,"says":"1e0eb1b5"}
-{"of":"spoiled code 284","words":"lift","code":0,"says":"1a223ef5"}
-{"of":"spoiled code 285","words":"lift","code":0,"says":"ea50b32c"}
+{"of":"spoiled code 283","words":"lift","code":0,"says":"87a53365"}
+{"of":"spoiled code 284","words":"lift","code":0,"says":"a9c6bcc5"}
+{"of":"spoiled code 285","words":"lift","code":0,"says":"72c0d65c"}
 {"of":"spoiled code 286","words":"lift","code":1,"says":"things/user.ts:3 can't be read as code: Unexpected token"}
 {"of":"spoiled code 287","words":"lift","code":1,"says":"things/note.ts:2 can't be read as code: Unexpected token"}
 {"of":"spoiled code 288","words":"lift","code":0,"says":"e8a63b04"}
@@ -400,13 +400,13 @@
 {"of":"spoiled code 290","words":"lift","code":0,"says":"e8a63b04"}
 {"of":"spoiled code 291","words":"lift","code":0,"says":"a07aaf67"}
 {"of":"spoiled code 292","words":"lift","code":0,"says":"e8a63b04"}
-{"of":"spoiled code 293","words":"lift","code":0,"says":"e8a63b04"}
+{"of":"spoiled code 293","words":"lift","code":1,"says":"rules/s008.ts:3 can't be read as code: Unexpected token"}
 {"of":"spoiled code 294","words":"lift","code":0,"says":"44c00072"}
-{"of":"spoiled code 295","words":"lift","code":1,"says":"rules/s010.ts:3 can't be read as code: Unexpected token"}
+{"of":"spoiled code 295","words":"lift","code":0,"says":"ad5d3abc"}
 {"of":"spoiled code 296","words":"lift","code":0,"says":"e8a63b04"}
-{"of":"spoiled code 297","words":"lift","code":0,"says":"e8a63b04"}
-{"of":"spoiled code 298","words":"lift","code":1,"says":"rules/s014.ts:2 can't be read as code: Unexpected token"}
-{"of":"spoiled code 299","words":"lift","code":1,"says":"rules/s002.ts:2 can't be read as code: Unexpected token"}
+{"of":"spoiled code 297","words":"lift","code":0,"says":"e6106bb6"}
+{"of":"spoiled code 298","words":"lift","code":1,"says":"rules/s014.ts:4 can't be read as code: Unexpected token"}
+{"of":"spoiled code 299","words":"lift","code":1,"says":"rules/s002.ts:3 can't be read as code: Unexpected token"}
 {"of":"spoiled page 0","words":"lift","code":0,"says":"cdf23522"}
 {"of":"spoiled page 1","words":"lift","code":0,"says":"cdf23522"}
 {"of":"spoiled page 2","words":"lift","code":1,"says":"MyNotes.svelte:10 can't be read as code: Expected token }\nhttps://svelte.dev/e/expected_token"}

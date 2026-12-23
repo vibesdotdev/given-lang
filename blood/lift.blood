@@ -48,6 +48,8 @@ struct Lifter {
     singles: Vec<str> = [],
     asker: Option<u64> = .None, // who "me" is one of
     meanings: Vec<Meaning> = [],
+    words: Vec<(str, str)> = [], // what someone is told by what refuses, and which that is
+    links: Vec<(str, str, str)> = [], // the same for what a field of a thing belongs to
     doings: Vec<Worked> = [],
     unknown: Vec<str> = [],
     unsure: Vec<str> = [],
@@ -851,12 +853,26 @@ fn Lifter.exported(mut l: Lifter, name: str, e: u32) -> bool {
     true
 }
 
+/// `at`: where it says what whoever is refused is told, which has the statement it is from after it, if it was generated.
+fn Lifter.refuses(mut l: Lifter, m: Meaning, args: Vec<u32>, at: u64) {
+    if args.len() > at + 1 { if l.quoted(args[at]) is .Some(text) { if l.quoted(args[at + 1]) is .Some(n) { if !n.is_empty() { l.words.push((m.told(), text)) } } } }
+    l.meanings.push(m.clone())
+}
+/// A field comes after what is told and the statement that tells it, or after the first alone in what was generated before.
+fn Lifter.last_field(l: Lifter, args: Vec<u32>) -> Option<str> {
+    if args.len() < 3 { return .None }
+    let x = l.quoted(args[args.len() - 1])?
+    if x.is_empty() || x.contains(" ") || digit(x.byte(0)) { .None } else { .Some(x) }
+}
 /// The sentences generated code writes down by calling something: `whenever(set).loses((it) => …)`, `never(set)` and so on.
 fn Lifter.declared(mut l: Lifter, e: u32) -> bool {
     let .Some(call) = l.call(e) else { return false }
     let how = l.name(call.0)
     let args: Vec<u32> = call.1.clone()
     if how == "connect" { return true } // where things are kept is settled when it runs, and not by a sentence
+    if how == "belongs" && args.len() > 4 {
+        if l.quoted(args[1]) is .Some(field) { if l.quoted(args[3]) is .Some(text) { if l.set(args[0]) is .Some(set) { l.links.push((l.shapes[set.shape].name.clone(), field, text)) } } }
+    }
     if how == "settled" || how == "belongs" { return true } // goes without saying
     if how == "keep" && args.len() > 2 {
         let .Some(store) = l.quoted(args[0]) else { return false }
@@ -867,13 +883,13 @@ fn Lifter.declared(mut l: Lifter, e: u32) -> bool {
     }
     if how == "never" {
         let .Some(found) = l.some_of(arg(args, 0)) else { return false }
-        l.meanings.push(.Refuse { what: .Never { which: found.0.clone() } })
+        l.refuses(.Refuse { what: .Never { which: found.0.clone() } }, args, 1)
         return true
     }
     if how == "atMost" {
         let .Some(max) = l.whole(arg(args, 0)) else { return false }
         let .Some(found) = l.some_of(arg(args, 1)) else { return false }
-        l.meanings.push(.Refuse { what: .AtMost { max, of: found.0.clone(), per: l.quoted(arg(args, 2)) } })
+        l.refuses(.Refuse { what: .AtMost { max, of: found.0.clone(), per: l.quoted(arg(args, 2)) } }, args, 3)
         return true
     }
     if how == "every" {
@@ -890,7 +906,7 @@ fn Lifter.declared(mut l: Lifter, e: u32) -> bool {
         let act: given.Act = match m.1 { "add" => .Add, "remove" => .Remove, "change" => .Change, _ => return false }
         let .Some(set) = l.set(on) else { return false }
         let .Some(when) = l.tests(args[0], set.shape, []) else { return false }
-        l.meanings.push(.Guard { m: Guard { act, thing: l.shapes[set.shape].name.clone(), field: l.quoted(arg(args, 2)), when } })
+        l.refuses(.Guard { m: Guard { act, thing: l.shapes[set.shape].name.clone(), field: l.last_field(args), when } }, args, 1)
         return true
     }
     if !l.names(head.0, "whenever") || !among(m.1, "gains loses") || !f.block { return false }
@@ -1349,11 +1365,26 @@ pub fn lift_code(all: Vec<Code>) -> Lifted fails { Stopped } {
     let s = l.spec()
     let sentences: Vec<str> = kept.map { m => s.say(m) }
     // A draft that can't be read back would be useless, so what can't be is only told.
+    let back = s.clone()
     loop {
-        try { let _ = read([File { path: "draft", text: std.text.join(sentences, "\n") }], "draft", [])?; break } catch {
+        try { back = read([File { path: "draft", text: std.text.join(sentences, "\n") }], "draft", [])?; break } catch {
             Trouble { n, message, .. } => { if n == 0 || n > sentences.len() { fail Stopped { why: "What this code does can't be said: $message." } }; l.unknown.push("${sentences[n - 1]}  ($message)"); let _ = sentences.remove(n - 1) ?? ""; let _ = kept.remove(n - 1) ?? .Unsettled { text: "" } }
         }
     }
+    // Only words of the author's own have to be said: the others are made anew.
+    let i: u64 = 0
+    while i < kept.len() {
+        let x = kept[i].clone()
+        i += 1
+        for w in l.words { if w.0 == x.told() && w.1 != back.tells("", x) {
+            let own = Meaning.Told { m: OwnWords { of: "$i", text: w.1.clone() } }
+            sentences.insert(i, s.say(own)) ?? {}
+            kept.insert(i, own) ?? {}
+            i += 1
+            break
+        } }
+    }
+    for x in l.links { if back.thing(x.0) is .Some(t) { if back.things[t].field(x.1) is .Some(f) { if back.tells_link(back.things[t], f) != x.2 { l.unknown.push("What is said when ${an(x.0)} has no ${x.1.replace("-", " ")}: \"${x.2}\"") } } } }
     let paths: Vec<str> = all.map { c => c.path.clone() }
     let text = "# Drafted from ${std.text.join(paths, ", ")}. This is what the code does, which may not be what was meant.\n\n${std.text.join(sentences, "\n")}\n${noted("The code disagrees with itself:", l.unsure)}${noted("Not understood, so not included:", l.unknown)}"
     Lifted { text, sentences, meanings: kept, unsure: l.unsure.clone(), unknown: l.unknown.clone() }

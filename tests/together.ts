@@ -84,8 +84,11 @@ export async function fight(kind: Kind, spec: Spec, how: Fight): Promise<Fought>
     }))
     const errors = said.join('\n').split('\n').filter((x) => /ERROR/.test(x)).map((x) => x.replace(/.*ERROR[^:]*:\s*/, ''))
     const count = (re: RegExp) => errors.filter((x) => re.test(x)).length
-    const known = /current transaction is aborted|[Dd]eadlock|could not serialize|try it again|^(Only|Never|Refuse|These sentences|There (is|are) (always|never)|Make this change between|Only one row is changed at a time)|settled when|tuple to be updated was already modified|tuple to be deleted was already modified|foreign key|has to be one there is|duplicate key|Duplicate entry/
-    const out: Fought = { kept: 0, refused: count(/^(Only|Never|Refuse|There (is|are) never)/), again: count(/could not serialize|try it again/), stuck: count(/deadlock/i), odd: errors.filter((x) => !known.test(x)).slice(0, 5) }
+    // What the program tells whoever is refused, as far as MySQL always lets it be read.
+    const told = [...program.guards, ...program.refuses, ...program.promises.filter((x: { implied?: boolean }) => x.implied)].map((x: { tells: string }) => x.tells.slice(0, 120))
+    const no = (x: string) => told.some((y) => x.startsWith(y))
+    const known = /current transaction is aborted|[Dd]eadlock|could not serialize|try it again|^(These sentences|There is always|Make this change between|Only one row is changed at a time)|settled when|tuple to be updated was already modified|tuple to be deleted was already modified|foreign key|duplicate key|Duplicate entry/
+    const out: Fought = { kept: 0, refused: errors.filter(no).length, again: count(/could not serialize|try it again/), stuck: count(/deadlock/i), odd: errors.filter((x) => !known.test(x) && !no(x)).slice(0, 5) }
     if (how.forgets) ask(`CALL given_start(${asks ? 'NULL' : ''}); SET @n = 0, @what = '{}', @me = 0, @hit = 0; CALL given_finish();`)
     const done = JSON.parse(ask(pg ? `SELECT coalesce(json_agg(json_build_object('n', n, 'what', what, 'me', me, 'hit', hit) ORDER BY pg_xact_commit_timestamp(xmin), n), '[]') FROM done;` : `SET SESSION group_concat_max_len = 100000000; SELECT CAST(CONCAT('[', coalesce(GROUP_CONCAT(JSON_OBJECT('n', n, 'what', what, 'me', me, 'hit', hit) ORDER BY at SEPARATOR ','), ''), ']') AS CHAR) FROM done;`)) as { n: number; what: Act | Left; me: number; hit: number | number[] }[]
     out.kept = done.length

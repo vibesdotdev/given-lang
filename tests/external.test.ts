@@ -57,7 +57,7 @@ describe('a target is not trusted', () => {
 
 test('the published form says everything one way', () => {
   const core = read('A user has an admin flag.\nA note belongs to a user.\nGiven the signed-in user as me.\nOnly remove a note when its user is me or I am an admin.\nThere are never more than 2 notes per user.').program
-  expect(core.given).toBe(2)
+  expect(core.given).toBe(3)
   expect(core.guards[0]!.when.op).toBe('or')
   expect(core.promises[0]!.wrong).toEqual({ set: 'notes', where: { op: 'gt', a: { op: 'count', set: 'notes', as: 'x0', where: { op: 'eq', a: { op: 'get', field: 'user', of: { op: 'var', name: 'x0' } }, b: { op: 'get', field: 'user', of: { op: 'var', name: 'row' } } } }, b: { op: 'number', value: 2 } } })
 })

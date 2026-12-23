@@ -490,8 +490,8 @@ priv fn Walk.hand(mut k: Walk, x: Screen, d: Tried) {
 /// One statement can refuse in several ways, each said by itself.
 priv fn Screen.why(x: Screen, n: u64) -> Vec<str> {
     let out: Vec<str> = []
-    for g in x.m.guards { if g.n == n { out.push(as_shown(g.says)) } }
-    for r in x.m.refuses { if r.n == n { out.push(as_shown(r.says)) } }
+    for g in x.m.guards { if g.n == n { out.push(as_shown(g.tells)) } }
+    for r in x.m.refuses { if r.n == n { out.push(as_shown(r.tells)) } }
     out
 }
 priv fn Screen.blank(x: Screen, f: Filling) -> Vec<given.Lit> { f.fields.map { i => if x.m.things[f.table].kinds[i] == .Ref { given.Lit.Nothing } else { x.m.things[f.table].blanks[i] } } }

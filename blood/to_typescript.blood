@@ -147,8 +147,8 @@ fn Ts.some(mut w: Ts, s: Some) -> str {
 }
 fn Ts.limit(mut w: Ts, l: Limit, why: str) -> str {
     match l {
-        .Never { which } => { let some = w.some(which); "${w.runtime("never")}($some, ${js(why)})" }
-        .AtMost { max, of, per } => { let some = w.some(of); "${w.runtime("atMost")}($max, $some, ${if per is .Some(p) { "'${camel(p)}'" } else { "null" }}, ${js(why)})" }
+        .Never { which } => { let some = w.some(which); "${w.runtime("never")}($some, $why)" }
+        .AtMost { max, of, per } => { let some = w.some(of); "${w.runtime("atMost")}($max, $some, ${if per is .Some(p) { "'${camel(p)}'" } else { "null" }}, $why)" }
     }
 }
 /// Does this look at the row being changed?
@@ -298,7 +298,7 @@ pub fn Spec.logic(s: Spec) -> Vec<File> {
     }
     let links = ""
     let w = Ts { spec: s.clone() }
-    for t in s.things { for f in t.fields { if f.kind == .Ref { links.push("${w.runtime("belongs")}(${w.set(t.plural)}, ${js(camel(f.name))}, ${w.set(plural(f.to))}, ${js(lasting(t, f))})\n") } } }
+    for t in s.things { for f in t.fields { if f.kind == .Ref { links.push("${w.runtime("belongs")}(${w.set(t.plural)}, ${js(camel(f.name))}, ${w.set(plural(f.to))}, ${js(s.tells_link(t, f))}, ${js(said_at(t, f))})\n") } } }
     if !links.is_empty() {
         index.push("import './rules/links'")
         out.push(File { path: "rules/links.ts", text: "${w.imports()}\n// What nobody has to say: a link is always to something.\n$links" })
@@ -327,7 +327,7 @@ pub fn Spec.logic(s: Spec) -> Vec<File> {
     out
 }
 fn Ts.rule(mut w: Ts, r: Ruled) -> str {
-    let why = w.spec.say(r.m)
+    let why = "${js(w.spec.tells_of(r))}, ${js(r.n)}"
     match r.m {
         .Every { m } => { let body = w.lines(m.does, ""); "${w.runtime("every")}(${m.seconds}, () => {\n$body})\n" }
         .Refuse { what } => "${w.limit(what, why)}\n"
@@ -335,8 +335,8 @@ fn Ts.rule(mut w: Ts, r: Ruled) -> str {
             let t = w.spec.named(m.thing)
             let set = w.set(t.plural)
             let ok = w.check(m.when, t, "")
-            if m.settled { return "${w.runtime("settled")}($set, ${js(camel(m.field ?? ""))}, ${js(why)})\n" }
-            "${w.runtime("only")}($set).${act_name(m.act)}($ok, ${js(why)}${if m.field is .Some(f) { ", ${js(camel(f))}" } else { "" }})\n"
+            if m.settled { return "${w.runtime("settled")}($set, ${js(camel(m.field ?? ""))}, $why)\n" }
+            "${w.runtime("only")}($set).${act_name(m.act)}($ok, $why${if m.field is .Some(f) { ", ${js(camel(f))}" } else { "" }})\n"
         }
         .Rule { m } => {
             let it = camel(w.spec.table(m.set.from).name)

@@ -100,6 +100,7 @@ pub enum Meaning {
     Guard { m: Guard },
     Refuse { what: Limit },
     Promise { what: Limit },
+    Told { m: OwnWords }, // what someone is told when a statement refuses: tells.blood
     Show { set: str, fields: Vec<Column>, order: Option<Order> },
     Head { what: str, text: str, about: Option<str> }, // what the page says about itself, and what a picture is of
     Text { text: str },
@@ -142,6 +143,7 @@ pub struct Spec {
     guards: Vec<Own<Guard>> = [],
     refuses: Vec<Own<Limit>> = [],
     promises: Vec<Own<Limit>> = [],
+    tells: Vec<Own<OwnWords>> = [],
     page: Vec<Own<Meaning>> = [],
     buttons: Vec<Own<Button>> = [],
     examples: Vec<Own<Example>> = [],

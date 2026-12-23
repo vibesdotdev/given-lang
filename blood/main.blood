@@ -95,9 +95,9 @@ priv fn attempt(program: std.json.Value, cases: std.json.Value, first: u64, mut 
         out.push_byte('{')
         let now: World = match m.step(before, change, order, false) {
             .Ok { world, .. } => move world
-            .Refused { says, .. } => {
+            .Refused { tells, .. } => {
                 out.push_str("\"refused\":")
-                std.json.push_str(mut out, says)
+                std.json.push_str(mut out, tells)
                 out.push_byte(',')
                 before.clone()
             }

@@ -112,7 +112,7 @@ describe.skipIf(!open)('in a browser', () => {
           said: document.querySelector('[role=alert]')!.textContent,
         }
       })
-      expect(found).toMatchObject({ faint: [], faintEdges: [], small: [], unnamed: [], aboutNothing: [], sameId: [], sideways: 0, said: 'Refuse anything that leaves more than 1 admins.' })
+      expect(found).toMatchObject({ faint: [], faintEdges: [], small: [], unnamed: [], aboutNothing: [], sameId: [], sideways: 0, said: "There can't be more than 1 admin." })
       expect(found.controls).toBeGreaterThan(20)
       // The Tab key goes to every one of them, in the order they are read, and shows where it is.
       const visited: number[] = []

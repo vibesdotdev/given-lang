@@ -12,7 +12,7 @@ class Endless(Exception): pass
 
 ask = json.load(sys.stdin)
 P, MOST = ask["program"], ask["most"]
-assert P["given"] == 2
+assert P["given"] == 3
 dice = random.Random(ask["seed"])
 THINGS = {t["set"]: t for t in P["things"]}
 SETS = {s["name"]: s for s in P["sets"]}
@@ -61,7 +61,7 @@ class Moment:
     def names(self, **more): return {"me": next((r for r in self.world[P["me"]] if r["id"] == self.who), None) if P.get("me") and self.who else None, **more}
     def guard(self, act, set, row, field=None):
         for g in P["guards"]:
-            if g["act"] == act and g["set"] == set and g.get("field") in (None, field) and not work(g["when"], self.world, self.names(row=row)): raise Refused(g["says"])
+            if g["act"] == act and g["set"] == set and g.get("field") in (None, field) and not work(g["when"], self.world, self.names(row=row)): raise Refused(g["tells"])
     def add(self, set, row):
         self.guard("add", set, row)
         self.world[set] = sorted(self.world[set] + [row], key=lambda r: r["id"])
@@ -121,7 +121,7 @@ def after(world, me, change):
         last = seen
     else: raise Endless
     for limit in P["refuses"] + [x for x in P["promises"] if x.get("implied") and ask["strict"]]:
-        if wrong(limit, now.world) - wrong(limit, world): raise Refused(limit["says"])
+        if wrong(limit, now.world) - wrong(limit, world): raise Refused(limit["tells"])
     return now.world, now.who if now.names()["me"] else 0
 
 # ---- wandering

@@ -4,14 +4,17 @@
 export type Row = { id: number }
 type Snapshot = Map<Table<any>, Row[]>
 
-/** A sentence said no. The message is that sentence. */
-export class Refused extends Error {}
+/** A sentence said no. The message is for whoever asked, and `statement` is the number of the sentence, as "7" or "accounts 7". */
+export class Refused extends Error {
+  readonly statement: string
+  constructor(message: string, statement = '') { super(message); this.statement = statement }
+}
 const LIMIT = 1000
 
 const tables: Table<any>[] = []
 const reactions: { set: Rows<any>; on: 'gains' | 'loses'; run: (it: any) => void }[] = []
-const limits: { table: Table<any>; act: 'add' | 'remove' | 'change'; ok: (it: any) => boolean; why: string; field?: string }[] = []
-const refusals: { wrong: () => Row[]; why: string }[] = []
+const limits: { table: Table<any>; act: 'add' | 'remove' | 'change'; ok: (it: any) => boolean; why: string; statement: string; field?: string }[] = []
+const refusals: { wrong: () => Row[]; why: string; statement: string }[] = []
 const listeners = new Set<() => void>()
 
 /** How new rows get an id. */
@@ -91,6 +94,7 @@ class Total<T extends Row> extends Live<number> {
 }
 class Why extends Live<string> {
   value = ''
+  statement = ''
   protected now() { return this.value }
 }
 
@@ -141,21 +145,21 @@ export const whenever = <T extends Row>(set: Rows<T>) => ({
   loses: (run: (it: T) => void) => void reactions.push({ set, on: 'loses', run }),
 })
 export const only = <T extends Row>(table: Table<T>) => ({
-  add: (ok: (it: T) => boolean, why: string) => void limits.push({ table, act: 'add', ok, why }),
-  remove: (ok: (it: T) => boolean, why: string) => void limits.push({ table, act: 'remove', ok, why }),
+  add: (ok: (it: T) => boolean, why: string, statement: string) => void limits.push({ table, act: 'add', ok, why, statement }),
+  remove: (ok: (it: T) => boolean, why: string, statement: string) => void limits.push({ table, act: 'remove', ok, why, statement }),
   /** Judged by how things are just before the change. With a field: only when that one changes. */
-  change: (ok: (it: T) => boolean, why: string, field?: string) => void limits.push({ table, act: 'change', ok, why, field }),
+  change: (ok: (it: T) => boolean, why: string, statement: string, field?: string) => void limits.push({ table, act: 'change', ok, why, statement, field }),
 })
 /** What something belongs to is said when it is made, and stays. */
-export const settled = <T extends Row>(table: Table<T>, field: string, why: string) => only(table).change(() => false, why, field)
+export const settled = <T extends Row>(table: Table<T>, field: string, why: string, statement: string) => only(table).change(() => false, why, statement, field)
 /** Refuse any change after which something would belong to what isn't there. */
-export const belongs = <T extends Row>(table: Table<T>, field: keyof T, to: Table<any>, why: string) =>
-  void refusals.push({ why, wrong: () => { const there = new Set(to.rows.map((r) => r.id)); return table.rows.filter((r) => !there.has(r[field] as number)) } })
+export const belongs = <T extends Row>(table: Table<T>, field: keyof T, to: Table<any>, why: string, statement: string) =>
+  void refusals.push({ why, statement, wrong: () => { const there = new Set(to.rows.map((r) => r.id)); return table.rows.filter((r) => !there.has(r[field] as number)) } })
 /** Refuse any change after which there would be some of these. */
-export const never = <T extends Row>(set: Rows<T>, why: string) => void refusals.push({ wrong: () => set.rows, why })
+export const never = <T extends Row>(set: Rows<T>, why: string, statement: string) => void refusals.push({ why, statement, wrong: () => set.rows })
 /** Refuse any change after which there would be more than this many, in all or for each value of a field. */
-export const atMost = <T extends Row>(max: number, set: Rows<T>, per: keyof T | null, why: string) =>
-  void refusals.push({ why, wrong: () => { const all = set.rows; return all.filter((r) => all.filter((x) => per === null || x[per] === r[per]).length > max) } })
+export const atMost = <T extends Row>(max: number, set: Rows<T>, per: keyof T | null, why: string, statement: string) =>
+  void refusals.push({ why, statement, wrong: () => { const all = set.rows; return all.filter((r) => all.filter((x) => per === null || x[per] === r[per]).length > max) } })
 
 /** What a button does, for one of a set. Pressing it returns false, with nothing changed, when a sentence refuses. */
 export const button = <T extends Row>(label: string, set: Rows<T>, run: (it: T) => void) =>
@@ -216,12 +220,12 @@ function ask() {
 }
 listeners.add(ask)
 
-/** The sentence that refused the last change, or nothing if it went through. */
+/** What to tell whoever made the last change, if a sentence refused it, and which statement that was. Both are empty if it went through. */
 export const refusal = new Why()
 
 function allow(table: Table<any>, act: 'add' | 'remove' | 'change', row: Row, changed: string[] = []) {
   const no = limits.find((l) => l.table === table && l.act === act && (!l.field || changed.includes(l.field)) && !l.ok(row))
-  if (no) throw new Refused(no.why)
+  if (no) throw new Refused(no.why, no.statement)
 }
 
 const snapshot = (): Snapshot => new Map(tables.map((t) => [t, t.rows]))
@@ -307,19 +311,20 @@ function once(work: () => void): boolean {
       due.forEach((run) => run())
       was = base
     }
-    for (const { wrong, why } of refusals) {
+    for (const { wrong, why, statement } of refusals) {
       const old = during(start, wrong)
-      if (wrong().some((x) => !old.some((y) => y.id === x.id))) throw new Refused(why)
+      if (wrong().some((x) => !old.some((y) => y.id === x.id))) throw new Refused(why, statement)
     }
     for (const [name, store] of stores) {
       const w = writes(start, name)
       if (w.length) store.save(w)
     }
-    refusal.value = ''
+    refusal.value = refusal.statement = ''
   } catch (e) {
     restore(start)
     if (!(e instanceof Refused)) throw e
     refusal.value = e.message
+    refusal.statement = e.statement
     listeners.forEach((l) => l())
     return false
   } finally {

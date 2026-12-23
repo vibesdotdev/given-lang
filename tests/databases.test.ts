@@ -72,7 +72,7 @@ describe.skipIf(!process.env.GIVEN_DATABASES)('databases', () => {
         const refused = (sql: string, by: string) => { expect(ask(sql)).toContain(by); expect(ask(broken)).toBe('0') }
         const [begin, next, end] = pg ? ['BEGIN;', '', 'COMMIT;'] : ['CALL given_start();', 'CALL given_next();', 'CALL given_finish();']
         const add = (d: number, more = '') => ask(`${begin} INSERT INTO doors (id, open) VALUES (${d}, FALSE); ${next} ${more} ${end}`)
-        const NO = 'Only add a visit when its door is not in full doors.'
+        const NO = 'A visit can only be added when its door is not a full door.'
         const a = id()
         expect(add(a)).toBe('')
         refused(`${begin} UPDATE doors SET open = TRUE WHERE id = ${a}; ${next} INSERT INTO visits (door) VALUES (${a}); ${end}`, NO)
@@ -85,7 +85,7 @@ describe.skipIf(!process.env.GIVEN_DATABASES)('databases', () => {
         expect(ask(`SELECT count(*) FROM visits WHERE door = ${c};`)).toBe('0')
         // Nothing points at what is only added later.
         const d = id()
-        expect(ask(`${begin} INSERT INTO visits (door) VALUES (${d}); ${next} INSERT INTO doors (id) VALUES (${d}); ${end}`)).toMatch(/has to be one there is|foreign key/)
+        expect(ask(`${begin} INSERT INTO visits (door) VALUES (${d}); ${next} INSERT INTO doors (id) VALUES (${d}); ${end}`)).toMatch(/There can't be a visit without its door\.|foreign key/)
         expect(ask('SELECT count(*) FROM visits;')).toBe('0')
         if (pg) {
           // Several rows, several statements in one, and code that does it.
@@ -120,7 +120,7 @@ describe.skipIf(!process.env.GIVEN_DATABASES)('databases', () => {
         const undone = () => ask('SELECT kind, id, was IS NULL, now IS NULL, why FROM given_undone; DELETE FROM given_undone;')
         expect(ask([1, 2].map((i) => keep(`INSERT INTO books (id) VALUES (${i})`) + keep(`INSERT INTO loans (id, book, lane, note) VALUES (${i}, ${i}, ${i}, 'x')`)).join(''))).toBe('')
         const before = loans()
-        const [many, held] = ['Refuse anything that leaves more than 1 loan per lane.', 'The book of a loan has to be one there is.']
+        const [many, held] = ["There can't be two loans with the same lane.", "There can't be a loan without its book."]
         const ends = ['COMMIT;', 'CREATE TABLE beside (n INTEGER); DROP TABLE beside;', 'COMMIT; KILL CONNECTION_ID();']
         let other = 10
         // Someone else, about something else, who is told nothing of it.
@@ -185,7 +185,7 @@ describe.skipIf(!process.env.GIVEN_DATABASES)('databases', () => {
         const ask = (sql: string) => { const p = spawnSync(client('postgres', db), { stdin: Buffer.from(sql) }); return (p.stdout.toString() + p.stderr.toString()).trim() }
         expect(ask('INSERT INTO books (id) SELECT generate_series(1, 5); INSERT INTO loans (book) SELECT id FROM books; DELETE FROM loans; SELECT count(*) FROM marks;')).toBe('5')
         // Within a statement too: one more is refused, even if the statement would take it away again.
-        expect(ask('INSERT INTO loans (book) VALUES (1), (1);')).toContain('more than 1 loan per book')
+        expect(ask('INSERT INTO loans (book) VALUES (1), (1);')).toContain("A book can't have more than 1 loan.")
         expect(ask('SELECT count(*) FROM loans;')).toBe('0')
       })
     }, 60_000)
@@ -197,6 +197,27 @@ describe.skipIf(!process.env.GIVEN_DATABASES)('databases', () => {
       for (const f of (readdirSync(d, { recursive: true }) as string[]).filter((f) => f.endsWith('.sql'))) { const was = readFileSync(join(d, f), 'utf8'), now = was.replaceAll('AS some_of_them) > 2', 'AS some_of_them) > 3'); if (now !== was) { count++; writeFileSync(join(d, f), now) } }
       expect(count).toBeGreaterThan(0)
       expect(hold(spec, target, d, 1).wrong).toContain('expected it to be refused')
+    }, 60_000)
+    test(`${target}: whoever is refused is told all of it, and a program finds the statement`, async () => {
+      // Quotes, markup, what starts something in a string, letters of other languages, and more than the 128 characters MySQL lets an error have.
+      const hard = `O'Brien's <b>lane</b> & $x \${1} $$ \\ \\n %s \`q\` – zu spät 日本 𠮷 שלום${', and so on'.repeat(12)}!`
+      const text = `A room has a name.\nA lane belongs to a room and has a day date.\nWhenever a room is removed, remove lanes with room equals that room.\nRefuse anything that leaves two lanes with the same room and the same day.\nWhen statement 4 refuses, say "${hard}".\nOnly remove a room when its name is not "O'Brien".`
+      expect(wrong(text)).toBeUndefined()
+      await within(target, read(text), async (db) => {
+        const pg = target === 'postgres'
+        const ask = (sql: string) => { const p = spawnSync(client(target, db), { stdin: Buffer.from(sql) }); return p.stdout.toString() + p.stderr.toString() }
+        const told = (sql: string) => {
+          if (!pg) return spawnSync(client(target, db), { stdin: Buffer.from(`CALL given_start(); ${sql}; CALL given_finish(); SELECT @given_statement, @given_refused;`) }).stdout.toString().trim().split('\n').at(-1)!.split('\t')
+          const all = ask(`\\set VERBOSITY verbose\n${sql};`)
+          return [/CONSTRAINT NAME:  statement (.*)/.exec(all)?.[1], /ERROR:  \w{5}: (.*)/.exec(all)?.[1]]
+        }
+        const [begin, next, end] = pg ? ['', '', ''] : ['CALL given_start();', 'CALL given_next();', 'CALL given_finish();']
+        expect(ask(`${begin} INSERT INTO rooms (name) VALUES ('O''Brien'); ${next} INSERT INTO lanes (room, day) VALUES (1, '2026-01-01'); ${end}`)).toBe('')
+        expect(told("INSERT INTO lanes (room, day) VALUES (1, '2026-01-01')")).toEqual(['4', hard])
+        expect(told('DELETE FROM rooms')).toEqual(['6', `A room can only be removed when its name is not "O'Brien".`])
+        expect(told('UPDATE lanes SET room = 7')).toEqual(['2', "A lane's room is settled when it is made."])
+        if (!pg) expect(told("INSERT INTO lanes (room, day) VALUES (1, '2026-01-02')")).toEqual(['NULL', 'NULL'])
+      })
     }, 60_000)
     test(`${target}: what something belongs to is settled when it is made`, async () => {
       const d = dir()
@@ -210,7 +231,7 @@ describe.skipIf(!process.env.GIVEN_DATABASES)('databases', () => {
         expect(spawnSync(pg ? ['psql', '-Xq', '-v', 'ON_ERROR_STOP=1', '-d', db] : ['mysql', db], { stdin: readFileSync(join(d, 'schema.sql')), stdout: 'ignore' }).stderr.toString()).toBe('')
         expect(run("INSERT INTO books (title) VALUES ('a')", "INSERT INTO books (title) VALUES ('b')", "INSERT INTO readers (name) VALUES ('c')", 'INSERT INTO loans (book, reader) VALUES (1, 1)', 'INSERT INTO loans (book, reader) VALUES (2, 1)')).toBe('')
         expect(run('UPDATE loans SET book = 1')).toContain("A loan's book is settled when it is made.")
-        expect(run('UPDATE loans SET id = 9 WHERE id = 1')).toContain('The id of a loan never changes.')
+        expect(run('UPDATE loans SET id = 9 WHERE id = 1')).toContain('An id never changes.')
         expect(spawnSync(cmd(db, 'SELECT id, book FROM loans ORDER BY id')).stdout.toString().replace(/\D+/g, ' ').trim()).toBe('1 1 2 2')
       } finally { spawnSync(cmd('', `DROP DATABASE ${db}`)) }
     }, 60_000)
@@ -229,7 +250,7 @@ describe.skipIf(!process.env.GIVEN_DATABASES)('databases', () => {
         const user = pg ? '"user"' : '`user`'
         const ran = await Promise.all(Array.from({ length: 20 }, async () => { const p = spawn(cmd(db, one(`INSERT INTO sessions (${user}) VALUES (1)`)), { stderr: 'pipe', stdout: 'ignore' }); return new Response(p.stderr).text() }))
         expect(ran.filter((x) => !x).length).toBe(2)
-        for (const x of ran.filter((y) => y)) expect(x).toContain('more than 2 sessions per user.')
+        for (const x of ran.filter((y) => y)) expect(x).toContain("A user can't have more than 2 sessions.")
         spawnSync(cmd(db, one('DELETE FROM users')))
         expect(spawnSync(cmd(db, 'SELECT count(*) FROM sessions')).stdout.toString().trim()).toBe('0')
       } finally { spawnSync(cmd('', `DROP DATABASE ${db}`)) }

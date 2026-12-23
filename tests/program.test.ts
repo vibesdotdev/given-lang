@@ -240,7 +240,7 @@ describe('building', () => {
     const app = `A user has a name and a last-name.\nOnly add a user when the number of users is less than 1.\nRefuse anything that leaves users with name equals "x".\nEach user has a "Copy" button to set name of that user to that user's last-name.`
     const go = steps()
     expect(go({ 'app.given': app }, TO_SQLITE).out).toContain('behaves as the sentences say')
-    const edits = [['rules/s002.sql', '< 1', '< 2'], ['rules/s002.sql', "ABORT, 'Only", "ABORT, 'Just"], ['rules/s003.sql', 'leaves users', 'leaves people'], ['changes/copyUser.sql', '= :last_name', '= :name'], ['tables/users.sql', 'CREATE', 'CRATE']] as const
+    const edits = [['rules/s002.sql', '< 1', '< 2'], ['rules/s002.sql', "ABORT, 'A user", "ABORT, 'Any user"], ['rules/s003.sql', 'can\'\'t be', 'can\'\'t ever be'], ['changes/copyUser.sql', '= :last_name', '= :name'], ['tables/users.sql', 'CREATE', 'CRATE']] as const
     for (const [file, from, to] of edits) {
       const edit = (from: string, to: string) => (at: string) => {
         const path = `${at}/out/app/sqlite/${file}`
@@ -316,7 +316,7 @@ Show users as a list with last-name, sorted by last-name.` }, TO_BLOOD)
     const python = readFileSync('examples/targets/python', 'utf8')
     const wrong: [string, string, string, string][] = [
       ['lax', 'if a == act and s == set', 'if a == act and s == set and a != "add"', 'expected it to be refused'],
-      ['mute', 'raise Refused(says)', 'raise Refused("no")', 'refused, but by no sentence: no'],
+      ['mute', 'raise Refused(tells, n)', 'raise Refused("no")', 'refused, but by no sentence: no'],
       ['sneaky', '"given.py"', '"../given.py"', 'wants to write outside its folder'],
       ['sad', 'message = json', 'sys.exit("dear me")\nmessage = json', 'dear me'],
       ['chatty', 'message = json', 'print("hello")\nmessage = json', 'is not JSON'],
@@ -434,7 +434,7 @@ describe('code back to sentences', () => {
   test('from a page with everything on it', () => expect(lifted(own(KINDS, 'svelte'))).toStartWith('# Drafted'))
   test('ordinary code, with what it does not understand told', () => {
     const r = lifted([{ path: 'tasks.ts', text: ORDINARY }])
-    expect(r).toContain('A task has a title and belongs to a team-member and belongs to a team-member as boss and has a done flag and a hours number.')
+    expect(r).toContain('A task has a title and belongs to a team-member and belongs to a team-member as boss and has a done flag and an hours number.')
     expect(r).toContain('#   removeMember will remove tasks with team-member equals that team-member, but kick (tasks.ts:23) makes the same change without it.')
     expect(r).toContain('#   tasks.ts:9  tags: string[]')
     expect(r).toContain('#   tasks.ts:46  what else dropTeam does')

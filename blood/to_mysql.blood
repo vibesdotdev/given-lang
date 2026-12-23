@@ -62,10 +62,10 @@ fn mysql_refuses(acts: bool) -> str {
 " } else { "" }
     "
 DELIMITER //
-CREATE PROCEDURE given_refuse(why TEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin)
+CREATE PROCEDURE given_refuse(why TEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin, statement VARCHAR(255) CHARACTER SET utf8mb4)
 BEGIN
   DECLARE short VARCHAR(128) CHARACTER SET utf8mb4 DEFAULT IF(CHAR_LENGTH(why) > 128, CONCAT(LEFT(why, 125), '...'), why);
-$left  SET @given_refused = why;
+$left  SET @given_refused = why, @given_statement = statement;
   SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = short;
 END //
 DELIMITER ;
@@ -92,7 +92,8 @@ fn mysql_own(me: bool, families: Vec<(u64, str)>) -> str {
 --   CALL given_start(${four}); ...one INSERT, UPDATE, DELETE or CALL...; CALL given_finish();${where_}
 -- To keep several together, put CALL given_next(); between them. Each is judged by what the one before it set off, so a second row that is
 -- changed without that is refused, also when one statement changes both.
--- If any of it fails, ROLLBACK. When a sentence refused it, @given_refused is that sentence.
+-- If any of it fails, ROLLBACK. When a sentence refused it, @given_refused is what to tell whoever asked, and @given_statement is the number of
+-- that sentence. The error says the same, but MySQL cuts it off after 128 characters, and has a ? for each it needs 4 bytes for.
 -- Each connection that is making a change. Nobody else sees that until the change is kept, when it is gone again. changed: something is
 -- still to be acted on. within: a button and the like, or what a sentence sets off, is doing several things as one.
 CREATE TABLE given_turn (started BIGINT UNSIGNED PRIMARY KEY, who INTEGER, changed BOOLEAN NOT NULL DEFAULT FALSE, within BOOLEAN NOT NULL DEFAULT FALSE);
@@ -102,7 +103,7 @@ CREATE TABLE given_changed (whose BIGINT UNSIGNED NOT NULL, n BIGINT NOT NULL AU
 CREATE TABLE given_due (whose BIGINT UNSIGNED, rule VARCHAR(64), id INTEGER, was JSON NOT NULL, PRIMARY KEY (whose, rule, id)) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin;
 -- What a COMMIT kept without given_finish, and a sentence then refused, so that it was put back as it was. why says which. later is what had
 -- its id by then, and isn't kept either. Look here if something is missing. Nothing else uses it, so it can be emptied.
-CREATE TABLE given_undone (nr BIGINT AUTO_INCREMENT PRIMARY KEY, happened TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, started BIGINT UNSIGNED, who INTEGER, kind VARCHAR(64), id INTEGER, was JSON, now JSON, why TEXT, later JSON,
+CREATE TABLE given_undone (nr BIGINT AUTO_INCREMENT PRIMARY KEY, happened TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, started BIGINT UNSIGNED, who INTEGER, kind VARCHAR(64), id INTEGER, was JSON, now JSON, why TEXT, statement VARCHAR(255), later JSON,
   n BIGINT UNIQUE, seen JSON, gone BOOLEAN NOT NULL DEFAULT FALSE, rest BOOLEAN NOT NULL DEFAULT FALSE, finder BIGINT UNSIGNED, KEY (finder, n)) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin;
 -- What was pointed at but wasn't there when that mattered.
 CREATE TABLE given_lost (whose BIGINT UNSIGNED, kind VARCHAR(64), id INTEGER, PRIMARY KEY (whose, kind, id)) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin;
@@ -168,7 +169,7 @@ BEGIN
     START TRANSACTION;
     DELETE given_turn FROM given_turn FORCE INDEX (PRIMARY) WHERE started = CONNECTION_ID();
   END IF;
-  SET @given_refused = NULL;
+  SET @given_refused = NULL, @given_statement = NULL;
   INSERT INTO given_turn (started${who}) VALUES (CONNECTION_ID()${given_who});
   SAVEPOINT given_turn; -- gone as soon as anything is kept, which is how given_here knows
 END //
@@ -204,7 +205,7 @@ BEGIN
     CALL given_needs_start();
   END IF;
   IF waiting THEN
-    CALL given_refuse('Only one row is changed at a time. CALL given_next(); before the next one.');
+    CALL given_refuse('Only one row is changed at a time. CALL given_next(); before the next one.', NULL);
   END IF;
 END //
 CREATE PROCEDURE given_next()
@@ -460,7 +461,7 @@ BEGIN
   DECLARE said TEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin;
   SELECT kind, id, who, was IS NULL, now IS NULL, gone INTO at_kind, at_id, asker, adds, removes, was_gone FROM given_undone WHERE n = at_n;
   UPDATE given_turn FORCE INDEX (PRIMARY) SET who = asker, changed = FALSE, within = FALSE WHERE started = CONNECTION_ID();
-  SET @given_refused = NULL;
+  SET @given_refused = NULL, @given_statement = NULL;
   SAVEPOINT given_redo;
   BEGIN
     DECLARE EXIT HANDLER FOR SQLEXCEPTION
@@ -470,7 +471,7 @@ BEGIN
         RESIGNAL; -- it got in someone's way, which says nothing about whether it may be
       END IF;
       ROLLBACK TO SAVEPOINT given_redo;
-      UPDATE given_undone SET why = coalesce(@given_refused, said) WHERE n = at_n;
+      UPDATE given_undone SET why = coalesce(@given_refused, said), statement = @given_statement WHERE n = at_n;
     END;
 ${redo}    CALL given_settle();
   END;
@@ -557,7 +558,7 @@ BEGIN
     CALL given_clear();
     SET @given_tries = @given_tries + 1;
   UNTIL @given_again IS NULL OR @given_again = 1205 OR @given_tries = 100 END REPEAT;
-  SET @given_refused = NULL;
+  SET @given_refused = NULL, @given_statement = NULL;
   IF @given_again IS NOT NULL THEN
     $AGAIN_MYSQL
   END IF;
@@ -605,7 +606,7 @@ fn Sql.mysql_triggers(w: Sql, reach: Reach) -> str {
 /// Refused when what has changed `of` one kind leaves something pointing at what isn't there.
 fn Sql.points_nowhere(w: Sql, t: Thing, f: Field, of: u64, id: str, gone: str) -> str {
     let changed: Thing = w.spec.things[of].clone()
-    "  IF ${w.touched([of])} AND EXISTS (SELECT 1 FROM given_changed AS e STRAIGHT_JOIN ${w.q(w.table(t))} AS x ON $id = e.id WHERE e.whose = ${w.whose()} AND e.kind = ${w.text(w.table(changed))}$gone AND NOT EXISTS (SELECT 1 FROM ${w.q(w.table(w.spec.named(f.to)))} AS y WHERE y.id = x.${w.q(f.name)})) THEN\n    ${w.refuse("The ${f.name} of a ${t.name} has to be one there is.")}\n  END IF;\n"
+    "  IF ${w.touched([of])} AND EXISTS (SELECT 1 FROM given_changed AS e STRAIGHT_JOIN ${w.q(w.table(t))} AS x ON $id = e.id WHERE e.whose = ${w.whose()} AND e.kind = ${w.text(w.table(changed))}$gone AND NOT EXISTS (SELECT 1 FROM ${w.q(w.table(w.spec.named(f.to)))} AS y WHERE y.id = x.${w.q(f.name)})) THEN\n    ${w.refuse_link(t, f)}\n  END IF;\n"
 }
 /// `lost`: what was pointed at but wasn't there when that mattered. `locks`: how to wait for what is only known by now.
 fn Sql.mysql_settles(w: Sql, reach: Reach, acts: str, checks: str, locks: str, lost: Vec<u64>) -> str {
@@ -632,7 +633,7 @@ ${w.mysql_within()}  SELECT max(n), JSON_OBJECTAGG(IF(quiet, '', kind), 1) INTO 
   WHILE last IS NOT NULL DO
     SET rounds = rounds + 1;
     IF rounds > 1000 THEN
-      ${w.refuse("These sentences keep setting each other off.")}
+      ${w.refuse("These sentences keep setting each other off.", "")}
     END IF;
 ${if locks.is_empty() { "" } else { "    ${w.call_part("given_locks")}\n" }}${asides(acts)}    SET given_since = last;
     SELECT max(n), JSON_OBJECTAGG(IF(quiet, '', kind), 1) INTO last, @given_kinds FROM given_changed WHERE whose = ${w.whose()} AND n > given_since;

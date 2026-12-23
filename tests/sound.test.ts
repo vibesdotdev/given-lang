@@ -21,7 +21,7 @@ describe('what is settled', () => {
     db.exec(`PRAGMA recursive_triggers = ON; PRAGMA foreign_keys = ON; ${readFileSync(join(d, 'schema.sql'), 'utf8')}`)
     db.exec("INSERT INTO books (id, title) VALUES (1, 'a'), (2, 'b'); INSERT INTO readers (id, name) VALUES (1, 'c'); INSERT INTO loans (id, book, reader) VALUES (1, 1, 1), (2, 2, 1)")
     expect(() => db.exec('UPDATE loans SET book = 1')).toThrow(says)
-    expect(() => db.exec('UPDATE loans SET id = 3 WHERE id = 1')).toThrow('The id of a loan never changes.')
+    expect(() => db.exec('UPDATE loans SET id = 3 WHERE id = 1')).toThrow('An id never changes.')
     expect(db.query('SELECT book FROM loans ORDER BY id').values()).toEqual([[1], [2]])
   })
   test('is refused by TypeScript, in words', async () => {
@@ -136,7 +136,7 @@ test('nothing can belong to what is not there', async () => {
   const app = await import(join(d, 'index.ts'))
   app.books.add({ title: 'a' })
   app.loans.add({ book: 1, reader: 9 })
-  expect([app.loans.rows, app.refusal.value]).toEqual([[], 'Every loan belongs to a reader that still exists.'])
+  expect([app.loans.rows, app.refusal.value]).toEqual([[], "There can't be a loan without its reader."])
 })
 
 /** Changes a database in ways nobody chose, with values the checker never tried, and looks at every promise after each one. */

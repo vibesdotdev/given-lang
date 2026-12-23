@@ -3,12 +3,15 @@ namespace given.english
 // Middle form to English: how a sentence is said back, in the language it was read from. Reading it again
 // changes nothing. `who` is what "that …" refers to, or empty, and `me` is how to say whose a field is: its, or their.
 
+/// It goes by the sound: an hour and a user.
 pub fn an(word: str) -> str {
-    let b: u8 = if word.is_empty() { 0 } else { word.byte(0) }
-    let vowel = b == 'a' || b == 'e' || b == 'i' || b == 'o' || (b == 'u' && !word.starts_with("us") && !word.starts_with("uni") && !word.starts_with("ur"))
-    if vowel { "an $word" } else { "a $word" }
+    let w = std.text.lower(word)
+    let vowel = starts_as(w, "a e i o u á à â ä å æ é è ê ë í ì î ï ó ò ô ö ø ú ù û hour honest honor honour heir x-")
+    let not = starts_as(w, "eu one- once use usa usi usu uta ute uti uto uni ura uri url ure") && !starts_as(w, "unin unim unid") || w == "one"
+    if vowel && !not { "an $word" } else { "a $word" }
 }
-priv fn listed(xs: Vec<str>, last: str) -> str {
+priv fn starts_as(word: str, ways: str) -> bool { for x in ways.split(" ") { if word.starts_with(x) { return true } }; false }
+fn listed(xs: Vec<str>, last: str) -> str {
     if xs.len() < 2 { return std.text.join(xs, "") }
     "${std.text.join(xs.slice(0, xs.len() - 1), ", ")} $last ${xs[xs.len() - 1]}"
 }
@@ -17,7 +20,7 @@ priv fn time_said(seconds: i64, one: str) -> str {
     for u in units { if seconds % u.1 == 0 { return if seconds == u.1 { "$one${u.0}" } else { "${seconds / u.1} ${u.0}s" } } }
     ""
 }
-priv fn lit_said(x: Lit) -> str {
+fn lit_said(x: Lit) -> str {
     match x {
         .Flag { value } => if value { "true" } else { "false" }
         .Number { value } => "$value"
@@ -28,7 +31,17 @@ fn once(move xs: Vec<str>) -> Vec<str> { let out: Vec<str> = []; for x in xs { i
 
 fn Spec.thing_said(s: Spec, set: str) -> str { if s.of(set) is .Some(t) { s.things[t].name.clone() } else { let ws = set.split(" "); singular(ws[ws.len() - 1]) } }
 /// One of a set: "active user" for "active users".
-fn Spec.one_said(s: Spec, set: str) -> str { let t = s.thing_said(set); one_word(set, plural(t), t) }
+fn Spec.one_said(s: Spec, set: str) -> str {
+    let t = s.thing_said(set)
+    let one = one_word(set, plural(t), t)
+    if one != set { return one }
+    // "admin" for admins, and "early bird on a list" for early birds on a list.
+    let ws = set.split(" ")
+    let at = ws.len()
+    for i in 0..ws.len() { if i > 0 && among(ws[i], "in on at of with without for from to by who that") { break }; if is_many(ws[i]) { at = i } }
+    if at < ws.len() { ws[at] = singular(ws[at]) }
+    std.text.join(ws, " ")
+}
 /// Days come before and after each other.
 fn Spec.is_day(s: Spec, field: str) -> bool {
     let day = false
@@ -45,6 +58,9 @@ fn Spec.how_said(s: Spec, op: given.Op, field: str) -> str {
         _ => "not"
     }
 }
+
+/// "its hours are less than 8"
+fn is_said(field: str) -> str { if is_many(field) { "are" } else { "is" } }
 
 fn Spec.value_said(s: Spec, v: Value, who: str, me: str) -> str {
     match v {
@@ -82,7 +98,8 @@ fn Spec.expr_said(s: Spec, e: Expr, who: str, me: str) -> str {
             let x = s.expr_said(a, who, me)
             let y = s.expr_said(b, who, me)
             if op is .Plus | .Minus | .Times { return "$x ${op_name(op)} $y" }
-            if op == .Eq { "$x equals $y" } else { "$x is ${s.how_said(op, if a is .Get { field, .. } { field.clone() } else { "" })} $y" }
+            let field = if a is .Get { field, .. } { field.clone() } else { "" }
+            if op == .Eq { "$x equals $y" } else { "$x ${is_said(field)} ${s.how_said(op, field)} $y" }
         }
     }
 }
@@ -101,8 +118,8 @@ fn Spec.some_said(s: Spec, set: str, name: str, so: Expr, not: bool, who: str, m
         if conds.len() == 1 && op == .Eq { return "${s.expr_said(b, who, me)} is ${if not { "not " } else { "" }}in $set" }
         other = op == .Ne && b == get("id", var("row"))
     } } }
-    let there = if not { if other { "there is no other" } else { "there is no" } } else if other { "there is another" } else { "there is a" }
-    "$there ${s.one_said(set)}${s.withs_said(conds.slice(if other { 1 } else { 0 }, conds.len()), who, me)}"
+    let there = if not { if other { "there is no other" } else { "there is no" } } else if other { "there is another" } else { "there is" }
+    "$there ${if not || other { s.one_said(set) } else { an(s.one_said(set)) }}${s.withs_said(conds.slice(if other { 1 } else { 0 }, conds.len()), who, me)}"
 }
 
 fn Spec.pred_said(s: Spec, p: Pred, who: str, me: str) -> str {
@@ -119,10 +136,10 @@ fn Spec.pred_said(s: Spec, p: Pred, who: str, me: str) -> str {
             if x is .Two { field, op, value } { if op == .Eq { if value is .Lit(l) { if l is .Flag(on) { return "I am ${if on { "" } else { "not " }}$field" } } } }
             "my ${s.pred_said(x, "", me)}"
         }
-        .In { field, not, set, .. } => "$field is ${if not { "not " } else { "" }}in $set"
+        .In { field, not, set, .. } => "$field ${is_said(field)} ${if not { "not " } else { "" }}in $set"
         .Two { field, op, value } => {
             let v = s.value_said(value, who, me)
-            if op == .Eq { "$field equals $v" } else { "$field is ${s.how_said(op, field)} $v" }
+            if op == .Eq { "$field equals $v" } else { "$field ${is_said(field)} ${s.how_said(op, field)} $v" }
         }
     }
 }
@@ -150,7 +167,7 @@ fn Spec.enough(s: Spec, ps: Vec<Pred>, p: Pred, mine: bool) -> bool {
 /// "it has no loans", in full: "there is no loan with guarantor equals its id".
 fn Spec.having(s: Spec, p: Pred, me: str) -> str {
     let .In { field, not, set, by } = p else { return "" }
-    "there is ${if not { "no" } else { "a" }} ${s.one_said(set)} with ${by ?? ""} equals ${if me == "me" { "me" } else { "$me $field" }}"
+    "there is ${if not { "no ${s.one_said(set)}" } else { an(s.one_said(set)) }} with ${by ?? ""} equals ${if me == "me" { "me" } else { "$me $field" }}"
 }
 fn Spec.preds_said(s: Spec, ps: Vec<Pred>, who: str, it: bool) -> str {
     let me = if it { "its" } else { "their" }
@@ -214,9 +231,9 @@ priv fn lits_said(xs: Vec<(str, Lit)>) -> str {
 }
 /// "1 order with total equals 5", "3 orders"
 fn Spec.count_said(s: Spec, n: i64, x: Some) -> str {
-    let thing = s.thing_said(x.from)
     let these = s.among_said(x, "")
-    "$n ${if n == 1 { one_word(these, plural(thing), thing) } else { these }}"
+    if n == 1 && these.starts_with(x.from) { return "1 ${s.one_said(x.from)}${cut(these, x.from.len, these.len)}" }
+    "$n $these"
 }
 fn Spec.is_one(s: Spec, l: Limit) -> bool { if l is .AtMost { max, .. } { max == 1 } else { false } }
 fn Spec.limit_said(s: Spec, l: Limit) -> str {
@@ -277,8 +294,10 @@ fn Spec.step_said(s: Spec, x: Step) -> str {
     }
 }
 
+/// "statement 7", or "statement 7 of accounts"
+fn statement_said(n: str) -> str { let ws = n.split(" "); if ws.len() > 1 { "statement ${ws[1]} of ${ws[0]}" } else { "statement $n" } }
 /// Everything is told apart by its id, so changing one would make one thing into another.
-pub fn same_id(thing: str) -> str { "The id of ${an(thing)} never changes." }
+pub const SAME_ID: str = "An id never changes."
 /// What is promised of every link without anyone saying so.
 pub fn lasting(t: Thing, f: Field) -> str { "Every ${t.name} belongs to ${an(f.name)} that still exists." }
 /// The same as a limit.
@@ -342,6 +361,7 @@ fn Spec.sentence(s: Spec, x: Meaning) -> str {
             } else { "it is refused" }
             "for example, ${std.text.join(steps, " and ")}, then $then"
         }
+        .Told { m } => "when ${statement_said(m.of)} refuses, say \"${m.text}\""
         .Forget { n } => "forget statement $n"
         .Unsettled { text } => "not settled: $text"
     }

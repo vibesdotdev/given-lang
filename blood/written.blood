@@ -163,6 +163,7 @@ pub fn Json.meaning(mut j: Json, x: Meaning) {
         .Input { set, field } => { j.says("kind", "input"); j.says("set", set); j.says("field", field) }
         .Button { m } => { j.says("kind", "button"); j.says("label", m.label); if m.set is .Some(s) { j.says("set", s) }; j.effects(m.does) }
         .Example { m } => j.example_part(m)
+        .Told { m } => { j.says("kind", "told"); j.says("of", m.of); j.says("text", m.text) }
         .Forget { n } => { j.says("kind", "forget"); j.key("n"); j.number(n.to_i64()) }
         .Unsettled { text } => { j.says("kind", "unsettled"); j.says("text", text) }
     }

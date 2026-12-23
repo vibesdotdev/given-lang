@@ -352,9 +352,10 @@ fn Spec.differs(s: Spec, m: given.Machine, x: given.Case, got: std.json.Value) -
     if refused is .Some(why) {
         if x.result.is_some() { return .Some("expected $want, but it is refused: $why") }
         let known = false // it has to be a sentence that said no, and not some other trouble
-        for g in s.guards { if s.say(.Guard { m: g.m.clone() }) == why { known = true } }
-        for r in s.refuses { if s.say(.Refuse { what: r.m.clone() }) == why { known = true } }
-        if !known && !x.link { return .Some("refused, but by no sentence: $why") }
+        for g in s.guards { if s.tells(g.n, .Guard { m: g.m.clone() }) == why { known = true } }
+        for r in s.refuses { if s.tells(r.n, .Refuse { what: r.m.clone() }) == why { known = true } }
+        for t in s.things { for f in t.fields { if f.kind == .Ref && s.tells_link(t, f) == why { known = true } } }
+        if !known { return .Some("refused, but by no sentence: $why") }
     } else if x.result.is_none() { return .Some("expected it to be refused, got $now") }
     if now != want { return .Some("expected $want, got $now${if x.result.is_none() { ", after refusing it" } else { "" }}") }
     let sets = given.need(got, "sets")?

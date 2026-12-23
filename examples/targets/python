@@ -10,7 +10,9 @@ import importlib.util, json, os, re, sys
 RUNTIME = '''"""How things change. The same for every program; what this one does is in app.py."""
 import copy
 
-class Refused(Exception): pass
+class Refused(Exception):
+    """What to tell whoever asked, and the number of the statement that said no."""
+    def __init__(self, why, statement=None): super().__init__(why); self.statement = statement
 
 def get(x, field): return None if x is None else x[field]
 def known(*xs): return None not in xs
@@ -41,8 +43,8 @@ class Now:
 
     # Every change goes through one of these three, judged by how things are just before it.
     def may(self, act, set, row, field=None):
-        for a, s, f, when, says in self.app.GUARDS:
-            if a == act and s == set and f in (None, field) and not when(self, row): raise Refused(says)
+        for a, s, f, when, n, tells in self.app.GUARDS:
+            if a == act and s == set and f in (None, field) and not when(self, row): raise Refused(tells, n)
     def add(self, set, /, **values):
         row = {"id": self.app.next_id(self.rows[set]), **self.app.BLANK[set], **{k: v for k, v in values.items() if v is not None}}
         self.may("add", set, row)
@@ -80,9 +82,9 @@ class App:
             now = base.copy()
             for rule, it in due: rule["do"](now, it)
             prev = base
-        for wrong, says in self.WRONG:
+        for wrong, n, tells in self.WRONG:
             old = [r["id"] for r in wrong(before)]
-            if any(r["id"] not in old for r in wrong(now)): raise Refused(says)
+            if any(r["id"] not in old for r in wrong(now)): raise Refused(tells, n)
         if not now.me: now.who = 0
         self.now = now
 
@@ -142,8 +144,8 @@ def generate(p):
     out += [f'        {py(t["set"])}: {{{", ".join(f"{py(f["name"])}: {lit(f["blank"])}" for f in t["fields"])}}},' for t in p["things"]] + ["    }", "    ONE = {"]
     out += [f'        {py(t["set"])}: {{{", ".join(f"{py(k)}: {lit(v)}" for k, v in t["start"].items())}}},' for t in p["things"] if "start" in t] + ["    }", "    SETS = {"]
     out += [f'        {py(s["name"])}: ({py(s["of"])}, lambda now, row: {expr(s["where"], {})}),' for s in p["sets"]] + ["    }", "    GUARDS = ["]
-    out += [f'        ({py(g["act"])}, {py(g["set"])}, {py(g["field"]) if "field" in g else None}, {f}, {py(g["says"])}),' for g, f in guards] + ["    ]"]
-    out += ["    WRONG = [" + ", ".join(f'({f}, {f}.__doc__)' for _, f in wrong) + "]", "    RULES = ["]
+    out += [f'        ({py(g["act"])}, {py(g["set"])}, {py(g["field"]) if "field" in g else None}, {f}, {py(g["n"])}, {py(g["tells"])}),' for g, f in guards] + ["    ]"]
+    out += ["    WRONG = [" + ", ".join(f'({f}, {py(r["n"])}, {py(r["tells"])})' for r, f in wrong) + "]", "    RULES = ["]
     out += [f'        {{"on": {py(r["on"])}, "which": lambda now: {each(r["which"], {})}, "do": {f}}},' for r, f in rules] + ["    ]"]
     for i, n in enumerate(p["numbers"]):
         out += ["", "    @property", f'    def {ident(n["name"])}(self):', "        now = self.now", f'        return sum({each(n, {}, expr(n["sum"], {}) if "sum" in n else "1")})']
@@ -185,5 +187,5 @@ def attempt(p, folder, cases):
     return results
 
 message = json.load(sys.stdin)
-if message["program"]["given"] != 2: sys.exit("This target knows version 2 of the published form.")
+if message["program"]["given"] != 3: sys.exit("This target knows version 3 of the published form.")
 json.dump({"files": generate(message["program"])} if message["ask"] == "generate" else {"results": attempt(message["program"], message["dir"], message["cases"])}, sys.stdout)

@@ -81,7 +81,13 @@ fn Sql.index(w: Sql, t: Thing, f: Field) -> str {
     if w.is_postgres() { "CREATE INDEX ON ${w.q(w.table(t))}${if f.kind == .Text { " USING hash" } else { "" }} (${w.q(f.name)});\n" }
     else { "CREATE INDEX ${w.q("given_by_${f.name}")} ON ${w.q(w.table(t))} (${w.q(f.name)}${if f.kind == .Text { "(100)" } else { "" }});\n" }
 }
-fn Sql.refuse(w: Sql, why: str) -> str { if w.is_postgres() { "RAISE EXCEPTION USING ERRCODE = 'check_violation', MESSAGE = ${w.text(why)};" } else { "CALL given_refuse(${w.text(why)});" } }
+/// `n`: the statement that refuses. In Postgres a program finds it where it finds the name of any constraint.
+fn Sql.refuse(w: Sql, why: str, n: str, code: str = "check_violation") -> str {
+    if w.is_postgres() { "RAISE EXCEPTION USING ERRCODE = '$code', MESSAGE = ${w.text(why)}${if n.is_empty() { "" } else { ", CONSTRAINT = ${w.text("statement $n")}" }};" }
+    else { "CALL given_refuse(${w.text(why)}, ${if n.is_empty() { "NULL" } else { w.text(n) }});" }
+}
+/// Refused, because this would be a link to what isn't there.
+fn Sql.refuse_link(w: Sql, t: Thing, f: Field) -> str { w.refuse(w.spec.tells_link(t, f), said_at(t, f), "foreign_key_violation") }
 /// For each row that this rule is due for, with that row as "it".
 fn Sql.each(w: Sql, rule: str, t: Thing, body: str) -> str { if w.is_postgres() { w.postgres_each(rule, t, body) } else { w.mysql_each(rule, t, body) } }
 /// With the row it was given the id of as "it", if that is in the set.
@@ -238,7 +244,7 @@ fn Sql.server_guard(mut w: Sql, r: Ruled, m: Guard) -> str {
     }
     let all: Vec<str> = []
     for p in m.when { all.push(w.pred(p, at, at)) }
-    w.before("given_${r.fn_name}", on, t, "  IF ${changes}NOT (${std.text.join(all, " AND ")}) THEN\n    ${w.refuse(w.spec.say(r.m))}\n  END IF;\n")
+    w.before("given_${r.fn_name}", on, t, "  IF ${changes}NOT (${std.text.join(all, " AND ")}) THEN\n    ${w.refuse(w.spec.tells_of(r), r.n)}\n  END IF;\n")
 }
 fn Sql.when_touched(w: Sql, x: Minded, body: str) -> str {
     let all: Vec<u64> = [x.base]
@@ -258,7 +264,7 @@ fn Sql.server_refusal(mut w: Sql, r: Ruled, l: Limit, x: Minded, mut kept: Vec<W
     let list = w.q(name)
     let t = x.base
     let table = w.q(w.table(w.spec.things[t]))
-    let no = w.refuse(w.spec.say(r.m))
+    let no = w.refuse(w.spec.tells_of(r), r.n)
     let settles = Given { settles: true }
     let is_in = or_true(w.inside(x.set, .Of { before: "x." }))
     let first = w.first_noted(t, false)
@@ -360,7 +366,7 @@ fn Sql.parts(mut w: Sql, reach: Reach, own: str, first: str, locks: str, lost: V
     if !own.is_empty() { out.tables.push(sql_file("tables/_given", own)) }
     let turns: Vec<u64> = []
     for t in 0..s.things.len() { s.in_turn(t, [], mut turns) }
-    for t in turns { let x: Thing = s.things[t].clone(); out.tables.push(sql_file("tables/${w.table(x)}", "${w.made(x)}${w.before("given_id_${w.table(x)}", "UPDATE", x, "  IF NEW.id <> OLD.id THEN\n    ${w.refuse(same_id(x.name))}\n  END IF;\n")}${w.first(x)}")) }
+    for t in turns { let x: Thing = s.things[t].clone(); out.tables.push(sql_file("tables/${w.table(x)}", "${w.made(x)}${w.before("given_id_${w.table(x)}", "UPDATE", x, "  IF NEW.id <> OLD.id THEN\n    ${w.refuse(SAME_ID, "")}\n  END IF;\n")}${w.first(x)}")) }
     for v in s.views { let name = snake_as_is(v.m.name); out.sets.push(sql_file("sets/$name", "${s.remark(.View { m: v.m.clone() })}CREATE VIEW ${w.q(name)} AS ${w.some(v.m.of, "*", .None)};\n")) }
     for v in s.numbers { let name = snake_as_is(v.m.name); out.sets.push(sql_file("sets/$name", "${s.remark(.Number { m: v.m.clone() })}CREATE VIEW ${w.q(name)} AS ${w.counted(v.m)};\n")) }
 
@@ -368,7 +374,7 @@ fn Sql.parts(mut w: Sql, reach: Reach, own: str, first: str, locks: str, lost: V
     if s.reacts() { for t in s.things { if t.single.is_some() {
         let table = w.table(t)
         let code = ""
-        for on in ["INSERT", "DELETE"] { code.push(w.before("given_one_${table}_${std.text.lower(on)}", on, t, "  ${w.refuse("There is always exactly one ${t.name}.")}\n")) }
+        for on in ["INSERT", "DELETE"] { code.push(w.before("given_one_${table}_${std.text.lower(on)}", on, t, "  ${w.refuse("There is always exactly one ${t.name}.", "")}\n")) }
         out.rules.push(sql_file("rules/_$table", code))
     } } }
     if !first.is_empty() { out.rules.push(sql_file("rules/_waits", first)) }

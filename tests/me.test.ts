@@ -65,10 +65,10 @@ describe('generated code', () => {
     const db = prepared(`${BASE}\n${SAFE}`, undefined, '--rules')
     db.exec("PRAGMA recursive_triggers = ON; PRAGMA foreign_keys = ON; INSERT INTO users (name, admin) VALUES ('Ada', 1), ('Bo', 0)")
     const as = (who: number, sql: string) => { try { db.exec(`BEGIN; UPDATE given_me SET who = ${who}; ${sql}; UPDATE given_me SET who = NULL; COMMIT`) } catch (e) { if (db.inTransaction) db.exec('ROLLBACK'); throw e } }
-    expect(() => db.exec("INSERT INTO notes (author, body) VALUES (2, 'x')")).toThrow(/Only add a note/)
-    expect(() => as(1, "INSERT INTO notes (author, body) VALUES (2, 'x')")).toThrow(/Only add a note/)
+    expect(() => db.exec("INSERT INTO notes (author, body) VALUES (2, 'x')")).toThrow(/A note can only be added when you are its author/)
+    expect(() => as(1, "INSERT INTO notes (author, body) VALUES (2, 'x')")).toThrow(/A note can only be added when you are its author/)
     as(2, "INSERT INTO notes (author, body) VALUES (2, 'x')")
-    expect(() => as(2, 'UPDATE users SET admin = 1 WHERE id = 2')).toThrow(/Only change admin/)
+    expect(() => as(2, 'UPDATE users SET admin = 1 WHERE id = 2')).toThrow(/admin can only be changed when you are/)
     as(2, "UPDATE users SET name = 'Bob' WHERE id = 2")
     expect(() => db.exec('UPDATE given_me SET who = 1')).toThrow(/FOREIGN KEY/)
     expect((db.query('SELECT who FROM given_me').get() as { who: null }).who).toBeNull()
