@@ -1,0 +1,182 @@
+# Ordinary sentences, and what each should be read as, written before the reader knew any of them.
+# > what someone might write     = what it means     ? one of several things it could mean, so it has to ask     ! can't be said yet
+# These were kept apart: nobody looked at how they went while the reader was made.
+== notes
+A user has a name, an email, an active flag and an admin flag.
+A note has a title, a body and a done flag and belongs to a user as author.
+A comment has a body and belongs to a note and belongs to a user.
+Given the signed-in user as me.
+--
+> Deleting a user deletes all of their notes.
+= Whenever a user is removed, remove that user's notes.
+> Removing a note should also remove the comments on it.
+= Whenever a note is removed, remove that note's comments.
+> Once a user stops being active, delete their notes.
+= Whenever a user becomes not active, remove that user's notes.
+> Only the author of a note may edit it.
+= Only change a note when its author is me.
+> Notes can only be deleted by their author.
+= Only remove a note when its author is me.
+> Only admins can delete users.
+= Only remove a user when I am admin.
+> Only signed-in users may write comments.
+= Only add a comment when I am signed in.
+> A note can't be deleted unless it is done.
+= Only remove a note when its done equals true.
+> A user who isn't active cannot write notes.
+? Only add a note when I am active.
+? Only add a note when its author's active equals true.
+> A user can have at most 5 notes.
+= Refuse anything that leaves more than 5 notes per author.
+> There can be at most three admins.
+= Refuse anything that leaves more than 3 users with admin equals true.
+> Every comment needs a body.
+= Refuse anything that leaves comments with body equals empty.
+> Emails are unique.
+? Refuse anything that leaves more than 1 user per email.
+? There are never more than 1 user per email.
+> Each user must have a unique email.
+= Refuse anything that leaves more than 1 user per email.
+> List the users by name.
+= Show users as a list with name, email, active and admin, sorted by name.
+> There should be a button to delete a note.
+= Each note has a "Delete" button to remove that note.
+> Active users are users with active equal to true.
+= Get users with active equals true as active users.
+> Users have a name and an email.
+= A user has a name and an email.
+> Make it feel fast and friendly.
+!
+> Admins can do anything.
+!
+> Don't let anyone delete a note that isn't theirs.
+= Only remove a note when its author is me.
+
+== library
+A reader has a name, an email and a blocked flag.
+A book has a title and an isbn.
+A loan belongs to a book and belongs to a reader and has a due date.
+A reservation belongs to a book and belongs to a reader.
+Given readers from @db.readers.
+--
+> When a reader gets blocked, cancel their reservations.
+= Whenever a reader becomes blocked, remove that reader's reservations.
+> A book can have only one loan.
+= Refuse anything that leaves more than 1 loan per book.
+> A reader may have up to 3 loans at once.
+= Refuse anything that leaves more than 3 loans per reader.
+> A reader can't be removed while they have loans.
+= Only remove a reader when it has no loans.
+> Blocked readers can't have loans.
+= Refuse anything that leaves readers with blocked equals true and that have any loans.
+> No two books have the same isbn.
+? Refuse anything that leaves more than 1 book per isbn.
+? There are never more than 1 book per isbn.
+> A book's title can't be left empty.
+= Refuse anything that leaves books with title equals empty.
+> Busy readers are readers with more than 2 loans.
+= Get readers where the number of loans with reader equals their id is more than 2 as busy readers.
+> Display loans, earliest due date first.
+!
+> People should be able to add books.
+= Show a form to add a book with title and isbn.
+> Send an email when a loan is due.
+!
+> There are never loans whose reader is blocked.
+= There are never loans where their reader's blocked equals true.
+
+== shop
+A customer has a name, an email and a vip flag.
+A product has a name, a price number and a stock number.
+An order has a status of open, paid, shipped or cancelled and a total number and belongs to a customer.
+A line has a quantity number and belongs to an order and belongs to a product.
+A parcel belongs to an order.
+Given the signed-in customer as me.
+--
+> When a line is added, the stock of its product goes down by its quantity.
+= Whenever a line is added, decrease stock of products with id equals that line's product by that line's quantity.
+> When a parcel is created, its order becomes shipped.
+= Whenever a parcel is added, mark that parcel's order as shipped.
+> Delete cancelled orders every day.
+= Every day, remove orders with status equals cancelled.
+> A product's stock can't be negative.
+= Refuse anything that leaves products with stock less than 0.
+> The quantity of a line must be between 1 and 10.
+= Refuse anything that leaves lines with quantity less than 1 or quantity more than 10.
+> Only open orders can be deleted.
+= Only remove an order when its status equals open.
+> Only add a parcel if the order is paid.
+= Only add a parcel when its order's status equals paid.
+> Only VIPs may order more than 10 items.
+!
+> No customer can have more than 2 open orders at the same time.
+= Refuse anything that leaves more than 2 orders with status equals open per customer.
+> Cheap products are products with a price under 10.
+= Get products with price less than 10 as cheap products.
+> Show products by price.
+? Show products as a list with name, price and stock, highest price first.
+? Show products as a list with name, price and stock, lowest price first.
+> Customers should be able to cancel an order.
+= Each order has a "Cancel" button to mark that order as cancelled.
+> A customer may not change another customer's name.
+= Only change name of a customer when it is me.
+> Paying by card should be possible.
+!
+
+== rooms
+A person has a name and an age number.
+A room has a name, a size number and an open flag.
+A booking belongs to a room and belongs to a person and has a start date, an end date and a seats number.
+A review has a stars number and belongs to a room.
+--
+> When a room is no longer open, its bookings are deleted.
+= Whenever a room becomes not open, remove that room's bookings.
+> Two bookings of the same room can't overlap.
+= Refuse anything that leaves two bookings of the same room that overlap.
+> A booking has to end after it starts.
+= Refuse anything that leaves bookings where their end is on or before their start.
+> You can only book a room that is open.
+!
+> People under 18 can't make bookings.
+? Given the signed-in person as me. Only add a booking when my age is at least 18.
+? Only add a booking when its person's age is at least 18.
+> A person's age must be at least 16.
+= Refuse anything that leaves people with age less than 16.
+> There must always be at least one open room.
+!
+> Rooms with bookings can't be removed.
+= Only remove a room when it has no bookings.
+> Free rooms are open rooms that don't have any bookings.
+= Get rooms with open equals true and that have no bookings as free rooms.
+> Show each room and the number of bookings it has.
+!
+
+== tasks
+A project has a name and an archived flag.
+A member has a name and a manager flag.
+A task has a title, a status of waiting, doing or finished and a points number and belongs to a project and belongs to a member as owner and belongs to a member as reviewer.
+Given the signed-in member as me.
+--
+> When a project is archived, delete its tasks.
+= Whenever a project becomes archived, remove that project's tasks.
+> When a member is deleted, delete their tasks.
+? Whenever a member is removed, remove tasks with owner equals that member.
+? Whenever a member is removed, remove tasks with reviewer equals that member.
+> A task can't be reviewed by its owner.
+!
+> Only the owner can mark a task as finished.
+!
+> Nobody except the owner may change the title of a task.
+= Only change title of a task when its owner is me.
+> There can't be more than 3 tasks in progress.
+!
+> Points have to be positive.
+= Refuse anything that leaves tasks with points at most 0.
+> Unfinished tasks are tasks that aren't finished.
+= Get tasks with status is not finished as unfinished tasks.
+> Show the total points of finished tasks.
+= Show the total points of tasks with status equals finished.
+> Allow managers to delete tasks.
+!
+> Estimate tasks automatically.
+!
