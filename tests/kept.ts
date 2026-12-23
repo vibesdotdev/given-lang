@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, wr
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { check, given, lift, now as inForce, own, read, ReadError, readIn, sentences, units, type Code, type Spec } from './given'
-import { FULL, grow, KINDS, ODD, ORDINARY } from './texts'
+import { FULL, grow, KINDS, LAID, ODD, ORDINARY } from './texts'
 import { amended, inFiles, joined, program as plain, reaching, scrambled, spoiled, WHOSE, worked, type Files } from './random'
 
 /** Nothing here runs what was written, so every machine gives the same answers, whatever is on it. */
@@ -46,7 +46,7 @@ const drafted = (of: string, code: Code[]): Answer => { try { return { of, words
 export const kinds: Record<string, () => Answer[]> = {
   // What each sample and example is read as, what holds of it, what it is now, and what is written for it.
   samples: () => EVERY.flatMap((path) => { const at = put(every); return [heard(path, at, ['read', path]), heard(path, at, ['check', path, '--upto', '1']), heard(path, at, ['now', path]), { ...heard(path, at, ['core', path]), says: undefined, files: { core: mark(given(['core', path], at, ALONE).out) } }] }),
-  written: () => [...EVERY.flatMap((path) => builds(path, every, path)), ...builds('everything a page can have', { 'app.given': KINDS }, 'app.given')],
+  written: () => [...EVERY.flatMap((path) => builds(path, every, path)), ...builds('everything a page can have', { 'app.given': KINDS }, 'app.given'), ...builds('everything in its place', { 'app.given': LAID }, 'app.given')],
   // The same for programs made at random, where only the marks are kept of what is long.
   random: () => Array.from({ length: 40 }, (_, i) => (i % 2 ? worked(i) : plain(i))).flatMap((text, i) => { const at = put({ 'app.given': text }); return [heard(`random ${i}`, at, ['check', 'app.given', '--upto', '1']), marked(`random ${i}`, read(text))] }),
   // One that grows, sentence by sentence, with its record and the files from before.
@@ -77,7 +77,7 @@ export const kinds: Record<string, () => Answer[]> = {
     const pages = page.flatMap((x, i) => (x.path.endsWith('.svelte') ? [i] : []))
     const with_ = (all: Code[], at: number, i: number) => all.map((x, k) => (k === at ? { ...x, text: spoiled(x.text, i) } : x))
     return [...EVERY.filter((f) => !f.includes('clinic') && reads(every, f)).flatMap((f) => ['typescript', 'svelte'].map((to) => drafted(`${f} in ${to}`, own(every[f]!, to)))),
-      drafted('a page with everything on it', own(KINDS, 'svelte')), drafted('ordinary code', [{ path: 'tasks.ts', text: ORDINARY }]), drafted('an ordinary page', [{ path: 'Members.svelte', text: members }]),
+      drafted('a page with everything on it', own(KINDS, 'svelte')), drafted('everything in its place', own(LAID, 'svelte')), drafted('ordinary code', [{ path: 'tasks.ts', text: ORDINARY }]), drafted('an ordinary page', [{ path: 'Members.svelte', text: members }]),
       ...Array.from({ length: 50 }, (_, i) => drafted(`random ${600 + i}`, own((i % 2 ? worked : plain)(600 + i), 'typescript'))),
       ...Array.from({ length: 300 }, (_, i) => { const at = i % (team.length + 3); return drafted(`spoiled code ${i}`, at < team.length ? with_(team, at, i) : [{ path: 'tasks.ts', text: spoiled(ORDINARY, i) }]) }),
       ...Array.from({ length: 200 }, (_, i) => { const at = pages[i % (pages.length * 2)]; return drafted(`spoiled page ${i}`, at === undefined ? [{ path: 'Members.svelte', text: spoiled(members, i) }] : with_(page, at, i)) })]

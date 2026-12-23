@@ -64,6 +64,24 @@ doesn't take them for tested.
 A sentence is for the program. Whoever is refused by "Refuse anything that leaves more than 2 cards in progress." is told "There can't be more than 2 cards in
 progress.", in every target, and without a model. To say it yourself, add `When statement 6 refuses, say "Finish something first."`. [More about it](DESIGN.md#what-someone-is-told).
 
+### Where things go
+
+Things are on a page in the order you show them, until a sentence puts them elsewhere:
+
+```
+Show a header that stays at the top.
+Show links to the sections.
+Show a "Help" link to "https://example.com/help".
+Put the links to the sections and the "Help" link in the header.
+Put the form to add a loan and loans in a section called "Shelf".
+Put waiting repairs, repairs in progress and repairs to collect beside each other.
+Put members below loans.
+```
+
+`given build --look` holds a page to these too, in a browser, on a phone and on a desktop: nothing cut off, nothing on top of something else, and
+all of it within reach of the Tab key. [samples/repairs.given](samples/repairs.given) uses them. Colours, sizes and taste have no sentences: they are
+yours, in `page.css`. [What each one promises](DESIGN.md#where-things-go).
+
 ### Data that is somewhere else
 
 `Given users from @crm.users.` says that users come from somewhere, and not from where. `app.sources.json`, beside `app.given`, says how to get there: with any program that reads
@@ -135,12 +153,13 @@ them is not proved but tried, change by change. [DESIGN.md](DESIGN.md#what-is-pr
 ```
 - When a user is deleted, delete their notes          Whenever a user is removed from users, remove notes with author equals that user.
 - Nadie puede tener más de cinco notas                Refuse anything that leaves more than 5 notes per author.
-- It should show a header bar at the top              Not settled: it should show a header bar at the top. # Missing: where something goes on a page
+- It should show a header bar at the top              Show a header at the top.
+- It should feel fast and friendly                    Not settled: it should feel fast and friendly. # Missing: what would make it so
 ```
 
 There are many ways to say something, and one way it is written down: what `given read` says back. So a sentence that Given reads already
 is written that way too, without a model, and means exactly what it did. What can mean two things leads to a question, with the shortest situation in which they differ, in a terminal or as
-`--answer 12=a`. What can't be said exactly stays in your words, and nothing is built until it is settled, or you say `--unsettled`.
+`--answer 12=a`. If they only look different, as a header that stays and one that scrolls away do, it chooses and says which. What can't be said exactly stays in your words, and nothing is built until it is settled, or you say `--unsettled`.
 `--add "…"` adds something and shows the difference it makes. It writes nothing if that would break a promise, and says what would keep it. `--show` writes nothing, and `--check` tells CI whether anything would change.
 Your own words are kept in the lock file: `given why FILE.given 12` shows them.
 

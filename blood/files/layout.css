@@ -1,0 +1,23 @@
+/*
+ * Where things go, as the sentences say. How they look is in page.css, which can be changed or emptied without breaking a sentence.
+ * This can't: "given build --look" says which one is broken.
+ */
+@layer given {
+  /* On a phone too, nothing is cut off: a word that is longer than a line is broken, and nothing is wider than what it is in. */
+  body { overflow-wrap: anywhere; }
+  *, ::before, ::after { box-sizing: border-box; }
+  input, select, button { max-width: 100%; }
+
+  /* A header goes from side to side, with nothing above it. */
+  body { margin: 0; }
+  body > header { display: flow-root; }
+  .stays { position: sticky; top: 0; z-index: 1; }
+  :where(.stays) { background: Canvas; }
+  /* On a phone on its side it would leave too little room to read. */
+  @media (max-height: 24rem) { .stays { position: static; } }
+
+  /* As many beside each other as there is room for, and the rest below them. */
+  .beside { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: inherit; align-items: start; grid-column: 1 / -1; }
+  .beside > * { margin: 0; min-width: 0; }
+  .below { grid-column-start: 1; }
+}

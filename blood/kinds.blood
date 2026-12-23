@@ -8,7 +8,7 @@ fn Way.say(mut w: Way, m: Meaning) { w.out.push(w.spec.say(m)) }
 /// Take the sentence as one of the kinds there are.
 fn Way.sentence(mut w: Way) fails { Trouble } {
     w.asks = false
-    match w.pick(13) {
+    match w.pick(14) {
         0 => w.when()?
         1 => w.every()?
         2 => w.who_may()?
@@ -21,6 +21,7 @@ fn Way.sentence(mut w: Way) fails { Trouble } {
         9 => w.new_ones()?
         10 => w.turned_round()?
         11 => w.how_often()?
+        12 => w.placed()?
         _ => w.offer()?
     }
     w.must(w.done() && !w.out.is_empty())?
@@ -1399,4 +1400,123 @@ fn Way.button(mut w: Way, label: str, beside: Option<Group>) fails { Trouble } {
     w.must(w.done() && w.i > start)?
     let set = w.set_for(g)?
     w.say(.Button { m: Button { label: if label.is_empty() { name } else { label }, set: .Some(set), does: [e] } })
+}
+
+// ---- where things go on the page
+
+/// "It should show a header bar at the top of the screen", "the loans should be next to the form to add a loan"
+fn Way.placed(mut w: Way) fails { Trouble } {
+    let _ = w.any("i we") && w.any("want need would") && (w.any("like") || true) && (w.any("to") || true)
+    let page = w.any("it there page screen app site website")
+    if page { w.any("should must will needs has"); w.any("always") ; w.any("to") }
+    let show = w.any("show shows have has be is display displays add put place move keep keeps")
+    if page { w.must(show || w.i > 0)? }
+    let at = w.i
+    if w.pick(2) == 0 { return w.bar()? }
+    w.i = at
+    let what: Vec<Shown> = [w.on_page()?]
+    while w.any(", and") { w.eat("and"); what.push(w.on_page()?) }
+    if w.any("should must will") {}
+    if w.any("go goes be is are sit sits stand stands appear appears shown show") { w.any("shown placed put") }
+    if w.eat("in header") || w.eat("in header bar") || w.eat("in top bar") || w.eat("inside header") {
+        if w.eat("bar") {}
+        if w.eat("at top") {}
+        return w.say(.Put { what, spot: .Header })
+    }
+    if w.eat("side by side") || w.eat("next to each other") || w.eat("beside each other") || w.eat("in row") { return w.say(.Put { what, spot: .Beside }) }
+    // "to the right of" and "next to" say which comes first.
+    let after = w.eat("to right of") || w.eat("on right of") || w.eat("next to") || w.eat("beside") || w.eat("alongside")
+    if after || w.eat("to left of") || w.eat("on left of") {
+        let other: Vec<Shown> = [w.on_page()?]
+        if after { other.append_move(what.clone()); return w.say(.Put { what: other, spot: .Beside }) }
+        what.append_move(other)
+        return w.say(.Put { what, spot: .Beside })
+    }
+    if w.any("below under underneath beneath") { return w.say(.Put { what, spot: .Below { what: w.on_page()? } }) }
+    w.must(w.any("above over") && what.len() == 1)?
+    let under: Vec<Shown> = [w.on_page()?]
+    while w.any(", and") { w.eat("and"); under.push(w.on_page()?) }
+    w.say(.Put { what: under, spot: .Below { what: what[0].clone() } })
+}
+/// A header, what is in it, and whether it stays; or links to the sections; or a link.
+fn Way.bar(mut w: Way) fails { Trouble } {
+    let stays = w.any("sticky fixed permanent persistent")
+    if w.any("navigation nav navbar") { // "a navigation bar"
+        w.must(!stays)?
+        w.any("bar menu links")
+        w.any("to with for") && w.any("sections")
+        return w.say(.Links)
+    }
+    if w.eat("link") {
+        w.must(w.eat("to") && w.i < w.end && w.toks[w.i].quoted)?
+        let to = w.toks[w.i].raw.clone()
+        w.i += 1
+        w.must(w.any("called named saying") && w.i < w.end && w.toks[w.i].quoted)?
+        w.i += 1
+        return w.say(.Link { label: w.toks[w.i - 1].raw.clone(), to })
+    }
+    w.must(w.eat("header") || (w.eat("top") && w.sees(0, "bar")))?
+    w.any("bar")
+    let what: Vec<Shown> = []
+    let moves = false
+    loop {
+        if w.done() { break }
+        if w.eat("at top") || w.eat("on top") || w.eat("on") || w.eat("across top") { if w.any("of on") { w.any("every each all"); w.must(w.any("page pages screen screens window app site website"))? } else if w.any("every each") { w.must(w.any("page screen"))? }; continue }
+        if w.eat("with") {
+            loop {
+                if w.eat("title") || w.eat("page 's name") || w.eat("page 's title") || w.eat("name of page") || w.eat("title of page") {} else { what.push(w.on_page()?) }
+                if !w.any(", and") { break }
+                let _ = w.eat("and")
+            }
+            continue
+        }
+        w.any("that which")
+        w.any("is are")
+        w.any("always")
+        if w.eat("stays") || w.eat("stay") || w.eat("remains") || w.eat("sticks") || w.eat("visible") {
+            stays = true
+            w.any("there visible fixed put in"); w.any("place view")
+            continue
+        }
+        if w.eat("scrolls away") || w.eat("scrolls with page") { moves = true; continue }
+        w.must(stays && w.any("when while if as"))? // "when I scroll"
+        w.any("i you we they someone people page")
+        w.any("is are")
+        w.must(w.any("scroll scrolls scrolling scrolled"))?
+        let _ = w.any("down")
+    }
+    w.must(!(stays && moves))?
+    if !stays && !moves { stays = w.pick(2) == 1; w.because(if stays { "It stays there when someone scrolls" } else { "It scrolls away with the rest of the page" }) }
+    w.say(.Header { stays })
+    if !what.is_empty() { w.say(.Put { what, spot: .Header }) }
+}
+/// Something the page shows, by its name or by what kind of thing it is.
+fn Way.on_page(mut w: Way) -> Shown fails { Trouble } {
+    if w.i < w.end && w.toks[w.i].quoted {
+        let text = w.toks[w.i].raw.clone()
+        w.i += 1
+        let x: Shown = if w.eat("button") { .Button { label: text } } else if w.eat("link") { .Link { label: text } } else if w.eat("section") { .Section { title: text } } else { .Words { text } }
+        if !(x is .Section { .. }) { w.must(w.spec.page.any { p => p.m.as_shown() == .Some(x.clone()) })? }
+        return x
+    }
+    if w.eat("section") { w.must(w.i < w.end && w.toks[w.i].quoted)?; w.i += 1; return .Section { title: w.toks[w.i - 1].raw.clone() } }
+    if w.eat("links to sections") || w.eat("navigation") || w.eat("section links") { w.must(w.spec.page.any { p => p.m is .Links })?; return .Links }
+    let from = w.i
+    let best: Option<Shown> = .None
+    let far = w.i
+    for p in w.spec.page { if p.m.as_shown() is .Some(x) {
+        let names: Vec<str> = match x {
+            .List { set } => ["list of $set", "$set list", set.clone()]
+            .Number { name } => ["number of $name", name.clone()]
+            .Value { field, set } => ["$field of ${w.spec.thing_said(set)}", "${w.spec.thing_said(set)} 's $field", field.clone()]
+            .Form { thing } => ["form to add $thing", "form for $thing", "form for new $thing", "form for adding $thing", "$thing form", "form"]
+            _ => []
+        }
+        for n in names { w.i = from; if w.eat(n) && w.i > far { far = w.i; best = .Some(x.clone()) } }
+    } }
+    w.i = far
+    let .Some(x) = best else { w.i = from; fail w.lost() }
+    // "The form" is one of them only when there are no others.
+    if x is .Form { .. } && far == from + 1 { let n: u64 = 0; for p in w.spec.page { if p.m is .Form { .. } { n += 1 } }; w.must(n == 1)? }
+    x
 }

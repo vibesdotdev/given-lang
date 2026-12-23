@@ -28,7 +28,7 @@ export function keepPlace(page: HTMLElement) {
     if (control.isConnected) return control.focus()
     const next = item.isConnected ? item : list.children[Math.min(at, list.children.length - 1)]
     const all = [...(next?.querySelectorAll<HTMLElement>(CONTROLS) ?? [])]
-    const heading = list.parentElement?.querySelector<HTMLElement>('h2')
+    const heading = list.parentElement?.querySelector<HTMLElement>('h2, h3')
     if (heading) heading.tabIndex = -1
     ;(all.find((x) => x.textContent === control.textContent && x.tagName === control.tagName) ?? all[0] ?? heading)?.focus()
   })
@@ -37,4 +37,17 @@ export function keepPlace(page: HTMLElement) {
   addEventListener('pointerdown', leave)
   watch.observe(page, { childList: true, subtree: true })
   return { destroy: () => { page.removeEventListener('focusin', note); removeEventListener('pointerdown', leave); watch.disconnect() } }
+}
+
+/**
+ * A header that stays at the top would cover what a link or the Tab key goes to there. How high it is depends on how much of it
+ * fits on a line, so the browser is told each time that changes.
+ */
+export function keepClear(header: HTMLElement) {
+  const page = document.documentElement
+  const tell = () => { page.style.scrollPaddingTop = getComputedStyle(header).position === 'sticky' ? `${header.offsetHeight + 16}px` : '' }
+  const watch = new ResizeObserver(tell)
+  watch.observe(header)
+  addEventListener('resize', tell)
+  return { destroy: () => { watch.disconnect(); removeEventListener('resize', tell); page.style.scrollPaddingTop = '' } }
 }
