@@ -192,11 +192,17 @@ sentence is listed with its line number.
 
 ### Not tied to Bun
 
-Bun is where this was quickest to try out, not a decision. The goal is one `given` program written in Blood.
+Bun is where this was quickest to try out, not a decision. The goal is one `given` program written in Blood, in
+[blood/](blood). It is held to the TypeScript one, so that neither is trusted alone: it has already shown that the
+TypeScript checker took one situation for several, and missed one way of saying a limit.
 
-1. The checker is written in Blood. It is given the published form, and held to the same answers as this version.
-2. Then the reader, held to the same meanings and the same words back.
-3. Lifting comes last. It needs TypeScript's and Svelte's own parsers, so it can stay a separate program.
+| Part | In Blood |
+|---|---|
+| What a program does | done: agrees on every sample, as any target has to |
+| Finding what breaks, loops or disagrees | done: tries the same situations and tells the same story, about 10 times as fast |
+| Suggesting sentences, following examples, and warning about rights | not yet: they need sentences |
+| Reading sentences and saying them back | not yet |
+| Lifting | last. It needs TypeScript's and Svelte's own parsers, so it can stay a separate program |
 
 ## Open questions
 

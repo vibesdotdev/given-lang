@@ -6,7 +6,7 @@
 // it changes meaning or goes away; adding a key that can be ignored is not a change.
 
 import { blankOf, kept, plural, thingOf, type Compare, type Effect, type Expr, type Field, type Limit, type Lit, type Meaning, type N, type Pred, type Some, type Spec, type Value } from './ir'
-import { sayerOf } from './say'
+import { an, sayerOf } from './say'
 
 export const CORE = 1
 
@@ -34,6 +34,7 @@ export type Core = {
   given: number
   things: { name: string; set: string; fields: CoreField[]; kept: boolean; from?: string; start?: Record<string, Lit> }[] // start: there is exactly one
   me?: string // whoever is asking is in this set
+  ones: { name: string; set: string; id: number }[] // the ones that have a name of their own
   sets: { name: string; of: string; where: CoreExpr }[] // each after the ones it is made from
   numbers: { name: string; set: string; where: CoreExpr; sum?: CoreExpr }[] // how many, or the total of this for each
   guards: { n: string; says: string; act: 'add' | 'remove' | 'change'; set: string; field?: string; when: CoreExpr }[]
@@ -42,7 +43,7 @@ export type Core = {
   everys: { n: string; says: string; seconds: number; do: CoreEffect[] }[]
   buttons: { n: string; label: string; set?: string; do: CoreEffect[] }[]
   outsides: { n: string; says: string; set: string; by: string; answers: string[]; gives: string[]; after?: number }[]
-  promises: { n: string; says: string; wrong: CoreSome }[]
+  promises: { n: string; says: string; wrong: CoreSome; implied?: true }[] // implied: nobody said it, but a link to nothing is always wrong
   page: Record<string, unknown>[]
 }
 
@@ -143,6 +144,7 @@ export function lower(spec: Spec): Core {
       ...(t.single ? { start: { ...Object.fromEntries(t.fields.map((f) => [f.name, blankOf(f)])), ...t.single } } : {}),
     })),
     ...(spec.me ? { me: plural(spec.me.thing) } : {}),
+    ones: spec.ones.map((o) => ({ name: o.name, set: plural(o.thing), id: o.id })),
     sets,
     numbers: [...spec.numbers.values()].map((n) => ({ name: n.name, set: n.of.from, where: l.all(n.of.where, ROW), ...(n.sum ? { sum: n.sum.map((f) => get(f, ROW)).reduce((a, b) => ({ op: 'times', a, b })) } : {}) })),
     guards: spec.guards.map((g) => ({ ...at(g), act: g.act, set: plural(g.thing), ...(g.field ? { field: g.field } : {}), when: l.all(g.when, ROW) })),
@@ -151,7 +153,60 @@ export function lower(spec: Spec): Core {
     everys: spec.everys.map((e) => ({ ...at(e), seconds: e.seconds, do: e.do.map((x) => l.effect(x)) })),
     buttons: spec.buttons.map((b) => ({ n: String(b.n), label: b.label, ...(b.set ? { set: b.set } : {}), do: b.do.map((x) => l.effect(x, b.set ? IT : undefined)) })),
     outsides: spec.outsides.map((o) => ({ ...at(o), set: plural(o.thing), by: o.by, answers: o.answers, gives: o.gives.map((f) => f.name), ...(o.after ? { after: o.after } : {}) })),
-    promises: spec.promises.map((p) => ({ ...at(p), wrong: l.wrong(p) })),
+    promises: [
+      ...spec.promises.map((p) => ({ ...at(p), wrong: l.wrong(p) })),
+      ...[...spec.things.values()].flatMap((t) => t.fields.flatMap((f) => (f.type !== 'ref' ? [] : [{
+        n: String(t.at[f.name] ?? 0), says: `Every ${t.name} belongs to ${an(f.name)} that still exists.`, implied: true as const,
+        wrong: l.wrong({ kind: 'never', which: { from: t.plural, where: [{ field: f.name, op: 'notin', set: plural(f.to) }] } }),
+      }]))),
+    ],
     page: spec.page.map(({ n, ...m }) => (m.kind === 'button' ? { kind: 'button', button: spec.buttons.findIndex((b) => b.n === n && b.label === m.label && b.set === m.set) } : m)),
   }
+}
+
+/** "Never more than 3 of these" ends in "how many of the same set there are is more than 3", however it was said. */
+export function atMost({ set, where }: CoreSome): number | undefined {
+  const last = where.op === 'and' ? where.of.at(-1) : where
+  return last?.op === 'gt' && last.a.op === 'count' && last.a.set === set && last.b.op === 'number' ? last.b.value : undefined
+}
+
+/**
+ * What a program compares each field with, which says what values are worth trying, and which fields it works
+ * something out from, for which 0 and 1 are not enough. Fields go by name alone.
+ */
+export function compared(core: Core): { with: Map<string, Set<Lit>>; worked: Set<string> } {
+  const out = { with: new Map<string, Set<Lit>>(), worked: new Set<string>() }
+  const add = (field: string, e: CoreExpr) => {
+    if (e.op !== 'flag' && e.op !== 'number' && e.op !== 'text') return false
+    if (!out.with.has(field)) out.with.set(field, new Set())
+    out.with.get(field)!.add(e.value)
+    return true
+  }
+  const see = (e: CoreExpr): void => {
+    if (e.op === 'get') { out.worked.add(e.field); return see(e.of) }
+    if ('a' in e) {
+      if (e.a.op === 'get' && add(e.a.field, e.b)) return see(e.a.of)
+      see(e.a)
+      return see(e.b)
+    }
+    if (e.op === 'and' || e.op === 'or') return e.of.forEach(see)
+    if (e.op === 'not' || e.op === 'divides') return see(e.of)
+    if (e.op === 'some' || e.op === 'count') return see(e.where)
+    if (e.op === 'find') return see(e.id)
+  }
+  const deeds = (es: CoreEffect[]) => es.forEach((e) => {
+    if (e.do !== 'add') see(e.which.where)
+    if (e.do === 'add') for (const w of e.with) if (!add(w.field, w.value)) see(w.value)
+    if (e.do !== 'set') return
+    const v = e.value
+    const by = (v.op === 'plus' || v.op === 'minus') && v.a.op === 'get' && v.a.field === e.field && v.a.of.op === 'var' && v.a.of.name === 'row' ? v.b : v // "add 2 to its count"
+    if (!add(e.field, by)) see(by)
+  })
+  core.sets.forEach((s) => see(s.where))
+  core.guards.forEach((g) => see(g.when))
+  ;[...core.refuses, ...core.promises].forEach((l) => see(l.wrong.where))
+  core.rules.forEach((r) => { see(r.which.where); see(r.if); deeds(r.do) })
+  core.everys.forEach((e) => deeds(e.do))
+  core.buttons.forEach((b) => deeds(b.do))
+  return out
 }

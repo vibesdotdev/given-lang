@@ -143,8 +143,11 @@ export class Machine {
   }
 
   private add(w: World, set: string, row: Row) {
-    this.guard(w, 'add', set, row)
-    w[set]!.push(row)
+    // The fields always in the same order, so that the same situation is never taken for two.
+    const like: Row = { id: row.id }
+    for (const f of this.fields[set]!) if (f in row) like[f] = row[f]!
+    this.guard(w, 'add', set, like)
+    w[set]!.push(like)
     w[set]!.sort((a, b) => a.id - b.id)
   }
 
@@ -172,11 +175,9 @@ export class Machine {
       for (const [id, v] of next) {
         const row = w[set]!.find((x) => x.id === id)!
         if (v === undefined) continue // it could not be worked out, so there is nothing to change it to
-        if (Math.abs(Number(v)) > this.most) throw new Full()
-        if (!e.how) { this.change(w, set, row, e.field, v); continue }
-        const sum = Number(row[e.field]) + (e.how === 'up' ? Number(v) : -Number(v))
-        if (Math.abs(sum) > this.most) throw new Full()
-        this.change(w, set, row, e.field, sum)
+        const to = e.how ? Number(row[e.field]) + (e.how === 'up' ? Number(v) : -Number(v)) : v
+        if (Math.abs(Number(to)) > this.most) throw new Full()
+        this.change(w, set, row, e.field, to)
       }
     } else {
       const all = (e.each ? this.members(w, { from: e.each, where: [] }) : [undefined]).map((x) =>

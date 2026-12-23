@@ -1,0 +1,293 @@
+namespace given
+
+// The checks, and telling in English what goes wrong. src/check.ts is the same in TypeScript.
+
+pub struct Verdict {
+    title: str,
+    holds: bool,
+    why: str = "", // promise, loop or order
+    situations: u64 = 0,
+    changes: u64 = 0,
+    partial: bool = false,
+    needs: Vec<str> = [],
+    idle: Vec<str> = [],
+    story: Vec<str> = [],
+    blame: Vec<str> = [],
+}
+
+// ---- telling the story
+
+priv fn quoted(s: str) -> str { std.json.encode<str>(s) }
+
+pub fn say_time(seconds: i64) -> str {
+    let units: Vec<(str, i64)> = [("week", 604800), ("day", 86400), ("hour", 3600), ("minute", 60), ("second", 1)]
+    for u in units { if seconds % u.1 == 0 { return if seconds == u.1 { "1 ${u.0}" } else { "${seconds / u.1} ${u.0}s" } } }
+    "$seconds seconds"
+}
+pub fn Machine.one(m: Machine, t: u64, id: u64) -> str {
+    for o in m.ones { if o.set == t && o.id == id { return o.name.clone() } }
+    "${m.things[t].name} $id"
+}
+priv fn Machine.plain(m: Machine, x: Lit) -> str {
+    match x {
+        .Flag { value } => if value { "true" } else { "false" }
+        .Number { value } => "$value"
+        .Text { at } => quoted(m.texts[at])
+        _ => "nothing"
+    }
+}
+priv fn Machine.with(m: Machine, t: u64, row: Vec<Lit>) -> str {
+    let parts: Vec<str> = []
+    for f in 0..m.things[t].fields.len() {
+        if !m.looked[t][f] { continue }
+        let name: view str = m.things[t].fields[f]
+        let x = row[f + 1]
+        parts.push(match m.things[t].kinds[f] {
+            .Flag => if (x == .Flag { value: true }) { name.to_owned() } else { "not $name" }
+            .Ref => "belongs to ${m.one(m.things[t].to[f], if x is .Number(n) { n.to_u64() } else { 0 })}"
+            .Date => "$name ${if x is .Text(at) { if at == 0 { "empty" } else { m.texts[at].clone() } } else { "empty" }}"
+            _ => "$name ${m.plain(x)}"
+        })
+    }
+    if parts.is_empty() { "" } else { " (${std.text.join(parts, ", ")})" }
+}
+pub fn Machine.tell(m: Machine, a: Change) -> str {
+    match a {
+        .Add { set, row } => "${m.one(set, if row[0] is .Number(n) { n.to_u64() } else { 0 })} is added${m.with(set, row)}"
+        .Remove { set, id } => "${m.one(set, id)} is removed"
+        .Set { set, id, field, value } => {
+            let name: view str = m.things[set].fields[field]
+            if value is .Flag(on) { "${m.one(set, id)} becomes ${if on { "" } else { "not " }}$name" } else { "${m.one(set, id)}'s $name becomes ${m.plain(value)}" }
+        }
+        .Answer { set, id, with } => {
+            let by = ""
+            let answer: u64 = 0
+            for o in m.outsides { if o.set == set { by = o.by.clone(); answer = o.answer } }
+            let parts: Vec<str> = []
+            for x in with { if x.0 == answer { if x.1 is .Text(at) { if m.texts[at] != "answered" { parts.push(m.texts[at].clone()) } } } }
+            for x in with { if x.0 != answer { parts.push("${m.things[set].fields[x.0]} ${m.plain(x.1)}") } }
+            "$by answers ${std.text.join(parts, " and ")} for ${m.one(set, id)}"
+        }
+        .Press { button, id } => {
+            let b: view Button = m.buttons[button]
+            let who = if b.set is .Some(s) { " for ${m.one(m.base(s), id)}" } else { "" }
+            "someone presses \"${b.label}\"$who"
+        }
+        .Tick { every } => "${say_time(m.everys[every].seconds)} goes by"
+        .Sign { id } => if id == 0 { "they sign out" } else { "${m.one(m.me ?? 0, id)} signs in" }
+        .Restart => "the program restarts, and forgets everything that is not kept anywhere"
+    }
+}
+priv fn Machine.path(m: Machine, seen: Seen, to: u64) -> Vec<str> {
+    let out: Vec<str> = []
+    let at = to
+    while at != 0 { out.push(m.tell(seen.visits[at].by)); at = seen.visits[at].from }
+    out.reverse()
+    out
+}
+priv fn Machine.rows(m: Machine, w: World, t: u64, which: Vec<u64>) -> str {
+    let parts: Vec<str> = []
+    for at in which { parts.push("${m.one(t, w.id(m, t, at))}${m.with(t, w.row(m, t, at))}") }
+    std.text.join(parts, " and ")
+}
+priv fn Machine.told(m: Machine, w: World) -> str {
+    let order: Vec<u64> = []
+    for t in 0..m.things.len() { if m.used[t] { order.push(t) } }
+    order.sort_by { (a: u64, b: u64) -> Ordering => m.things[a].set.cmp(m.things[b].set) }
+    let parts: Vec<str> = []
+    for t in order {
+        let all: Vec<u64> = []
+        for at in 0..w.size(m, t) { all.push(at) }
+        parts.push(if all.is_empty() { "no ${m.things[t].set}" } else { m.rows(w, t, all) })
+    }
+    if w.me != 0 { parts.push("${m.one(m.me ?? 0, w.me)} is signed in") }
+    std.text.join(parts, "; ")
+}
+
+// ---- the checks
+
+/// Own statements after the ones they build on, each in the order written.
+priv fn by_n(a: str, b: str) -> Ordering {
+    let p = parted(a)
+    let q = parted(b)
+    if p.0 != q.0 { p.0.cmp(q.0) } else { p.1.cmp(q.1) }
+}
+priv fn parted(n: str) -> (str, u64) {
+    let p = n.split(" ")
+    let k: u64 = std.num.parse_u64(p[p.len() - 1]) ?? 0
+    (if p.len() == 1 { "~" } else { p[0].clone() }, k)
+}
+
+priv struct Break { s: Search, seen: Seen, bad: Option<u64> }
+
+/// Breadth first, so the first situation found that breaks it is also the nearest one.
+priv fn first_break(m: Machine, p: Wrong, scope: u64) -> Break {
+    let r = Reach.new(m)
+    r.which(m, p.which)
+    r.close(m)
+    let s = Search.new(m, r, scope)
+    let seen = s.begin()
+    if !s.m.members(seen.visits[0].world, p.which, .Nothing).is_empty() { return Break { s: move s, seen: move seen, bad: .Some(0) } }
+    let i: u64 = 0
+    while i < seen.visits.len() && seen.known.len() <= MAX_SITUATIONS {
+        let w = seen.visits[i].world.clone()
+        for a in s.changes(w) {
+            seen.changes += 1
+            match s.m.step(w, a, s.order, false) {
+                .Ok { world, .. } => {
+                    let bad = !s.m.members(world, p.which, .Nothing).is_empty()
+                    if seen.add(world.clone(), i, a) && bad { let at = seen.visits.len() - 1; return Break { s: move s, seen: move seen, bad: .Some(at) } }
+                }
+                .Full => seen.full = true
+                _ => {}
+            }
+        }
+        i += 1
+    }
+    Break { s: move s, seen: move seen, bad: .None }
+}
+
+priv fn without(m: Machine, n: u64) -> Machine {
+    let x = m.clone()
+    x.rules.retain { r => r.n != n }
+    x.guards.retain { r => r.n != n }
+    x.refuses.retain { r => r.n != n }
+    x
+}
+
+pub fn check_promise(all: Machine, p: Wrong, scope: u64) -> Verdict {
+    let title = if p.says.ends_with(".") { p.says[0..p.says.len() - 1].clone() } else { p.says.clone() }
+    // Saying no only ever rules situations out. So if this holds with every change allowed, it holds, and
+    // whatever those sentences look at need not be tried out.
+    let m = all.clone()
+    m.guards = []
+    m.refuses = []
+    let found = first_break(m, p, scope)
+    if !(all.guards.is_empty() && all.refuses.is_empty()) && (found.bad.is_some() || found.seen.partial()) {
+        m = all.clone()
+        found = first_break(m, p, scope)
+    }
+    let .Some(bad) = found.bad else {
+        let used: Vec<u64> = []
+        for i in found.s.order { if !used.contains(m.rules[i].n) { used.push(m.rules[i].n) } }
+        for g in found.s.m.guards { if !used.contains(g.n) { used.push(g.n) } }
+        for g in found.s.m.refuses { if !used.contains(g.n) { used.push(g.n) } }
+        let needs: Vec<str> = []
+        for n in used { if first_break(without(m, n), p, scope).bad.is_some() { needs.push(m.ns[n].clone()) } }
+        return Verdict { title: move title, holds: true, situations: found.seen.known.len(), changes: found.seen.changes, partial: found.seen.partial(), needs: move needs }
+    }
+    let k: view Machine = found.s.m
+    let table = k.base(p.which.set)
+    let world: view World = found.seen.visits[bad].world
+    let which = k.rows(world, table, k.members(world, p.which, .Nothing))
+    if bad == 0 { return Verdict { title: move title, holds: false, why: "promise", story: ["This is so from the start: $which."] } }
+    let story = k.path(found.seen, bad)
+    let from = found.seen.visits[bad].from
+    let fired: Vec<str> = []
+    if k.step(found.seen.visits[from].world, found.seen.visits[bad].by, found.s.order, false) is .Ok { fired: ns, .. } { for n in ns { fired.push(k.ns[n].clone()) } }
+    story.push("Now there is $which, which must never happen.")
+    if found.seen.visits[bad].by is .Restart { return Verdict { title: move title, holds: false, why: "promise", story: move story } }
+    story.push(if fired.is_empty() { "No statement says what to do about that last change." } else { "Statement ${std.text.join(fired, " and ")} reacted, but that was not enough." })
+    Verdict { title: move title, holds: false, why: "promise", story: move story, blame: move fired }
+}
+
+/// Every order of a few, or just both ways round of many.
+priv fn orders(xs: Vec<u64>) -> Vec<Vec<u64>> {
+    if xs.len() > 4 { let back = xs.clone(); back.reverse(); return [xs.clone(), move back] }
+    if xs.len() < 2 { return [xs.clone()] }
+    let out: Vec<Vec<u64>> = []
+    for x in xs {
+        for rest in orders(xs.filter { y => y != x }) { let one: Vec<u64> = [x]; for y in rest { one.push(y) }; out.push(move one) }
+    }
+    out
+}
+
+/// Do the "whenever" sentences always finish, and agree with each other whichever goes first?
+pub fn check_settles(all: Machine, scope: u64) -> Verdict {
+    let title = "The sentences finish, and never disagree with each other"
+    let s = Search.new(all, Reach.everything(all), scope)
+    let m: view Machine = s.m
+    let seen = s.begin()
+    let used: Vec<u64> = []
+    let i: u64 = 0
+    while i < seen.visits.len() && seen.known.len() <= MAX_SITUATIONS {
+        let w = seen.visits[i].world.clone()
+        for a in s.changes(w) {
+            seen.changes += 1
+            match m.step(w, a, s.order, false) {
+                .Full => seen.full = true
+                .Refused { n, .. } => if !used.contains(n) { used.push(n) }
+                .Loop { fired } => {
+                    let who: Vec<str> = []
+                    for n in fired { who.push(m.ns[n].clone()) }
+                    let story = m.path(seen, i)
+                    story.push(m.tell(a))
+                    story.push("${if who.len() > 1 { "Statements ${std.text.join(who, " and ")} set each other off" } else { "Statement ${who[0]} sets itself off" }} again and again, and never finish.")
+                    return Verdict { title, holds: false, why: "loop", story: move story, blame: move who }
+                }
+                .Ok { world, fired } => {
+                    for n in fired { if !used.contains(n) { used.push(n) } }
+                    if !fired.is_empty() {
+                        let did: Vec<u64> = []
+                        let rest: Vec<u64> = []
+                        for r in s.order { if fired.contains(m.rules[r].n) { did.push(r) } else { rest.push(r) } }
+                        for first in orders(did) { for backwards in [false, true] {
+                            let order = first.clone()
+                            for r in rest { order.push(r) }
+                            let other = m.step(w, a, order, backwards)
+                            let how: str = match other {
+                                .Full => continue
+                                .Ok { world: x, .. } => if x == world { continue } else { m.told(x) }
+                                _ => "the change is refused"
+                            }
+                            let ns: Vec<str> = []
+                            for r in first { ns.push(m.ns[m.rules[r].n].clone()) }
+                            let blame = ns.clone()
+                            ns.sort_by { (x: str, y: str) -> Ordering => by_n(x, y) }
+                            let story = m.path(seen, i)
+                            story.push(m.tell(a))
+                            story.push("Statements ${std.text.join(ns, " and ")} disagree about what happens next.")
+                            story.push("In the order written: ${m.told(world)}.")
+                            story.push("The other way round: $how.")
+                            return Verdict { title, holds: false, why: "order", story: move story, blame: move blame }
+                        } }
+                    }
+                    seen.add(world.clone(), i, a)
+                }
+            }
+        }
+        i += 1
+    }
+    let idle: Vec<str> = []
+    if !seen.partial() {
+        for r in all.rules { if !used.contains(r.n) { idle.push(all.ns[r.n].clone()) } }
+        for r in all.guards { if !used.contains(r.n) { idle.push(all.ns[r.n].clone()) } }
+        for r in all.refuses { if !used.contains(r.n) { idle.push(all.ns[r.n].clone()) } }
+    }
+    Verdict { title, holds: true, situations: seen.known.len(), changes: seen.changes, partial: seen.partial(), idle: move idle }
+}
+
+priv fn strings(name: str, xs: Vec<str>, mut out: std.bytes.Bytes) {
+    out.push_str(",\"$name\":[")
+    for i in 0..xs.len() { if i > 0 { out.push_str(",") }; std.json.push_str(mut out, xs[i]) }
+    out.push_str("]")
+}
+pub fn check_all(program: std.json.Value, upto: u64, mut out: std.bytes.Bytes) fails { Odd } {
+    let m = Machine.new(Core.read(program)?)?
+    let all: Vec<Verdict> = []
+    for p in m.promises { all.push(check_promise(m, p, upto)) }
+    if !m.rules.is_empty() || !m.guards.is_empty() || !m.refuses.is_empty() || !m.everys.is_empty() { all.push(check_settles(m, upto)) }
+    out.push_str("{\"results\":[")
+    for i in 0..all.len() {
+        let v: view Verdict = all[i]
+        out.push_str(if i > 0 { ",{\"title\":" } else { "{\"title\":" })
+        std.json.push_str(mut out, v.title)
+        out.push_str(",\"status\":\"${if v.holds { "holds" } else { "broken" }}\",\"why\":\"${v.why}\",\"situations\":${v.situations},\"changes\":${v.changes},\"partial\":${v.partial}")
+        strings("needs", v.needs, mut out)
+        strings("idle", v.idle, mut out)
+        strings("story", v.story, mut out)
+        strings("blame", v.blame, mut out)
+        out.push_str("}")
+    }
+    out.push_str("]}")
+}

@@ -3,10 +3,11 @@
 // explore and its result can be kept until one of those statements changes.
 
 import { answerFields, byN, canonical, hash, kept, looks, plural, thingOf, type Effect, type Expr, type Limit, type Lit, type Meaning, type N, type Pred, type Some, type Spec, type Value } from './ir'
+import { atMost, compared, lower } from './core'
 import { an, sayTime, sayerOf } from './say'
 import { Machine, clone, encode, type Action, type Outcome, type Row, type World } from './world'
 
-export const CHECKER = 6 // raise when the checker's meaning changes, so old results are not reused
+export const CHECKER = 7 // raise when the checker's meaning changes, so old results are not reused
 const MAX_SITUATIONS = 60_000
 
 export type Promise_ = Limit & { n: N; implied?: boolean }
@@ -26,6 +27,10 @@ function sliceFrom(spec: Spec, seed: (s: Reach) => void): Slice {
   const r = new Reach(spec)
   seed(r)
   r.close()
+  // In the order written, so that what is tried first doesn't depend on how it was found to matter.
+  const { fields } = r
+  r.fields = Object.fromEntries([...spec.things.values()].filter((t) => t.plural in fields).map((t) => [t.plural, fields[t.plural]!]))
+  for (const p of PARTS) r[p] = new Set([...r[p]].sort((a, b) => a - b))
   return r
 }
 
@@ -185,18 +190,6 @@ export const statementsIn = (spec: Spec, s: Slice): N[] => PARTS.flatMap((p) => 
 
 const days = (date: string, more: number): string => new Date(Date.parse(date) + more * 86_400_000).toISOString().slice(0, 10)
 
-function literals(x: unknown, field: string, out = new Set<Lit>()): Set<Lit> {
-  if (x && typeof x === 'object') {
-    const p = x as { field?: string; value?: Value; with?: Record<string, Value> }
-    const v = p.field === field ? p.value : p.with?.[field]
-    if (v && typeof v === 'object' && 'lit' in v) out.add(v.lit)
-    const [a, b] = Array.isArray((x as { of?: unknown }).of) ? ((x as { of: Expr[] }).of) : []
-    if (a && b && 'get' in a && a.get === field && 'lit' in b) out.add(b.lit)
-    for (const v of x instanceof Map ? x.values() : Object.values(x)) literals(v, field, out)
-  }
-  return out
-}
-
 /** Every answer there could be. What comes with one only comes when there is an answer. */
 function answersTo(o: Spec['outsides'][number], fields: Set<string>, domain: (field: string) => Lit[]): Record<string, Lit>[] {
   const has = fields.has('answer')
@@ -210,32 +203,32 @@ function answersTo(o: Spec['outsides'][number], fields: Set<string>, domain: (fi
 }
 
 export function machineFor(spec: Spec, s: Slice, scope: number): Machine {
-  const used = (field: string) => [spec.rules, spec.guards, spec.refuses, spec.views, spec.promises, spec.buttons, spec.everys].reduce((out, p) => literals(p, field, out), new Set<Lit>())
+  const core = lower(spec)
+  const known = compared(core)
+  const used = (field: string) => known.with.get(field) ?? new Set<Lit>()
   const ids: Record<string, number[]> = {}
   let far = 0
   for (const [set, fields] of Object.entries(s.fields)) {
     const t = thingOf(spec, set)
     const named = spec.ones.filter((o) => plural(o.thing) === set).map((o) => o.id)
     // Finding "more than 2" takes three of them.
-    const over = [...spec.refuses.filter((_, i) => s.refuses.has(i)).map((r) => r.what), ...spec.promises].map((l) => (l.kind === 'atmost' && thingOf(spec, l.of.from) === t ? l.max + 1 : 0))
+    const over = [...core.refuses.filter((_, i) => s.refuses.has(i)), ...core.promises].map(({ wrong }) => (thingOf(spec, wrong.set) === t ? (atMost(wrong) ?? -1) + 1 : 0))
     for (let i = 1; named.length < (t.single ? 1 : Math.max(scope, ...over)); i++) if (!named.includes(i)) named.push(i)
     ids[set] = named.sort((a, b) => a - b)
     for (const f of t.fields) if (f.type === 'number' && fields.has(f.name)) for (const n of [...used(f.name), t.single?.[f.name] ?? 0]) far = Math.max(far, Math.abs(Number(n)))
   }
   const pick = <K extends 'rules' | 'guards' | 'refuses'>(p: K) => (spec[p] as Spec[K][number][]).filter((_, i) => s[p].has(i)) as Spec[K]
   const m = new Machine(spec, ids, s.fields, { rules: pick('rules'), guards: pick('guards'), refuses: pick('refuses') }, far + scope + 1, s.me)
-  const worked = canonical([spec.rules, spec.guards, spec.refuses, spec.promises, [...spec.views.values()], spec.buttons, spec.everys])
-  const counted = JSON.stringify([spec.rules, spec.buttons, spec.everys]) // amounts that sentences count by need more than one size
   const values = new Map<string, Lit[]>()
   const domain = (set: string, field: string): Lit[] => {
     const key = `${set}.${field}`
     if (!values.has(key)) {
       const f = thingOf(spec, set).fields.find((x) => x.name === field)!
-      const lits = [...used(field)]
+      const lits = [...used(field)].sort((a, b) => (a < b ? -1 : 1))
       values.set(key,
         f.type === 'flag' ? [false, true]
         : f.type === 'choice' ? f.options
-        : f.type === 'number' ? [...new Set([0, 1, ...(counted.includes(`"value":{"its":"${field}"}`) || worked.includes(`"get":"${field}"`) ? [2] : []), ...lits.flatMap((n) => [Number(n) - 1, Number(n), Number(n) + 1])])]
+        : f.type === 'number' ? [...new Set([0, 1, ...(known.worked.has(field) ? [2] : []), ...lits.flatMap((n) => [Number(n) - 1, Number(n), Number(n) + 1])])]
         : f.type === 'date' ? ['', ...(lits.some((x) => x !== '') ? new Set(lits.filter((x) => x !== '').flatMap((d) => [-1, 0, 1].map((k) => days(String(d), k)))) : ['2026-01-01', '2026-01-02', '2026-01-03'])]
         : ['', ...(lits.some((x) => x !== '') ? lits.filter((x) => x !== '') : ['x'])])
     }

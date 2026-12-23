@@ -42,7 +42,8 @@ pub struct CoreThing { name: str, set: str, fields: Vec<CoreField>, kept: bool, 
 pub struct CoreSet { name: str, of: str, so: Work }
 pub struct CoreNumber { name: str, set: str, so: Work, sum: Option<Work> }
 pub struct CoreGuard { n: str, says: str, act: Act, set: str, field: Option<str>, when: Work }
-pub struct CoreLimit { n: str, says: str, wrong: Among }
+pub struct CoreLimit { n: str, says: str, wrong: Among, implied: bool }
+pub struct CoreOne { name: str, set: str, id: u64 }
 pub struct CoreRule { n: str, says: str, added: bool, which: Among, so: Work, does: Vec<Deed> }
 pub struct CoreEvery { n: str, says: str, seconds: i64, does: Vec<Deed> }
 pub struct CoreButton { n: str, label: str, set: Option<str>, does: Vec<Deed> }
@@ -50,6 +51,7 @@ pub struct CoreOutside { n: str, set: str, by: str, answers: Vec<str>, gives: Ve
 pub struct Core {
     things: Vec<CoreThing>,
     me: Option<str>,
+    ones: Vec<CoreOne>,
     sets: Vec<CoreSet>,
     numbers: Vec<CoreNumber>,
     guards: Vec<CoreGuard>,
@@ -108,13 +110,13 @@ priv fn texts(v: std.json.Value, key: str) -> Vec<str> fails { Odd } {
 }
 priv fn limits(v: std.json.Value) -> Vec<CoreLimit> fails { Odd } {
     let out: Vec<CoreLimit> = []
-    for p in items(v)? { out.push(CoreLimit { n: text_of(p, "n")?, says: text_of(p, "says")?, wrong: Among.read(need(p, "wrong")?)? }) }
+    for p in items(v)? { out.push(CoreLimit { n: text_of(p, "n")?, says: text_of(p, "says")?, wrong: Among.read(need(p, "wrong")?)?, implied: has(p, "implied") }) }
     out
 }
 
 pub fn Core.read(v: std.json.Value) -> Core fails { Odd } {
     if number(need(v, "given")?)? != 1 { fail Odd { what: "this knows version 1 of the published form" } }
-    let c = Core { things: [], me: maybe_text(v, "me")?, sets: [], numbers: [], guards: [], refuses: limits(need(v, "refuses")?)?, rules: [], everys: [], buttons: [], outsides: [], promises: limits(need(v, "promises")?)? }
+    let c = Core { things: [], me: maybe_text(v, "me")?, ones: [], sets: [], numbers: [], guards: [], refuses: limits(need(v, "refuses")?)?, rules: [], everys: [], buttons: [], outsides: [], promises: limits(need(v, "promises")?)? }
     for t in items(need(v, "things")?)? {
         let fields: Vec<CoreField> = []
         for f in items(need(t, "fields")?)? {
@@ -124,6 +126,7 @@ pub fn Core.read(v: std.json.Value) -> Core fails { Odd } {
         }
         c.things.push(CoreThing { name: text_of(t, "name")?, set: text_of(t, "set")?, fields, kept: truth(need(t, "kept")?)?, start: if member(t, "start") is .Some(s) { .Some(s.to_owned()) } else { .None } })
     }
+    for o in items(need(v, "ones")?)? { c.ones.push(CoreOne { name: text_of(o, "name")?, set: text_of(o, "set")?, id: number(need(o, "id")?)?.to_u64() }) }
     for s in items(need(v, "sets")?)? { c.sets.push(CoreSet { name: text_of(s, "name")?, of: text_of(s, "of")?, so: Work.read(need(s, "where")?)? }) }
     for n in items(need(v, "numbers")?)? { c.numbers.push(CoreNumber { name: text_of(n, "name")?, set: text_of(n, "set")?, so: Work.read(need(n, "where")?)?, sum: if member(n, "sum") is .Some(s) { .Some(Work.read(s)?) } else { .None } }) }
     for g in items(need(v, "guards")?)? {

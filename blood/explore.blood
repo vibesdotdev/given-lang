@@ -1,0 +1,422 @@
+namespace given
+
+// What one check depends on, and every situation it can get into. src/check.ts is the same in TypeScript.
+
+const MAX_SITUATIONS: u64 = 60000
+
+// ---- what a check depends on
+
+/// Some fields and some statements: everything that can affect the answer, and nothing else.
+pub struct Reach { looked: Vec<Vec<bool>>, used: Vec<bool>, me: bool = false, rules: Vec<bool>, guards: Vec<bool>, refuses: Vec<bool>, buttons: Vec<bool>, everys: Vec<bool>, size: u64 = 0 }
+
+pub fn Reach.new(m: Machine) -> Reach {
+    let looked: Vec<Vec<bool>> = []
+    for t in m.things { looked.push(Vec.filled<bool>(t.fields.len(), false)) }
+    Reach {
+        looked: move looked, used: Vec.filled<bool>(m.things.len(), false), rules: Vec.filled<bool>(m.rules.len(), false), guards: Vec.filled<bool>(m.guards.len(), false),
+        refuses: Vec.filled<bool>(m.refuses.len(), false), buttons: Vec.filled<bool>(m.buttons.len(), false), everys: Vec.filled<bool>(m.everys.len(), false),
+    }
+}
+pub fn Reach.set(mut r: Reach, m: Machine, set: u64) {
+    if set < m.things.len() { if !r.used[set] { r.used[set] = true; r.size += 1 }; return }
+    let s: view Named = m.named[set - m.things.len()]
+    r.set(m, s.of)
+    r.calc(m, s.so)
+}
+pub fn Reach.field(mut r: Reach, m: Machine, table: u64, field: u64) {
+    r.set(m, table)
+    if r.looked[table][field] { return }
+    r.looked[table][field] = true
+    r.size += 1
+    if m.things[table].kinds[field] == .Ref { r.set(m, m.things[table].to[field]) }
+}
+pub fn Reach.calc(mut r: Reach, m: Machine, c: Calc) {
+    match c {
+        .Lit { .. } | .Var { .. } => {}
+        .Me => { if !r.me { r.me = true; r.size += 1 }; if m.me is .Some(t) { r.set(m, t) } }
+        .Id { of } | .Not { of } | .Divides { of, .. } => r.calc(m, of)
+        .Get { table, field, of } => { r.field(m, table, field); r.calc(m, of) }
+        .Find { set, id } => { r.set(m, set); r.calc(m, id) }
+        .Two { a, b, .. } | .Else { a, b } => { r.calc(m, a); r.calc(m, b) }
+        .And { of } | .Or { of } => for x in of { r.calc(m, x) }
+        .Some { set, so, .. } | .Count { set, so, .. } => { r.set(m, set); r.calc(m, so) }
+    }
+}
+pub fn Reach.which(mut r: Reach, m: Machine, w: Which) { r.set(m, w.set); r.calc(m, w.so) }
+priv fn Reach.matters(r: Reach, m: Machine, d: Does) -> bool {
+    match d {
+        .Add { set, .. } => r.used[set]
+        .Remove { which } => r.used[m.base(which.set)]
+        .Set { which, field, .. } => r.looked[m.base(which.set)][field]
+    }
+}
+pub fn Reach.does(mut r: Reach, m: Machine, d: Does) {
+    match d {
+        .Add { set, each, with } => {
+            r.set(m, set)
+            if each is .Some(e) { r.set(m, e) }
+            for f in 0..with.len() { if r.looked[set][f] { if with[f] is .Some(c) { r.calc(m, c) } } }
+        }
+        .Remove { which } => r.which(m, which)
+        .Set { which, field, value } => { r.which(m, which); r.field(m, m.base(which.set), field); r.calc(m, value) }
+    }
+}
+priv fn mark(mut xs: Vec<bool>, i: u64, mut size: u64) { if !xs[i] { xs[i] = true; size += 1 } }
+
+/// Take in whatever can affect what is in already, until there is nothing more.
+pub fn Reach.close(mut r: Reach, m: Machine) {
+    loop {
+        let was = r.size
+        for i in 0..m.rules.len() {
+            let x: view Rule = m.rules[i]
+            let any = false
+            for d in x.does { if r.matters(m, d) { any = true } }
+            if !any { continue }
+            mark(mut r.rules, i, mut r.size)
+            let due: Vec<bool> = []
+            for d in x.does { due.push(r.matters(m, d)) }
+            r.which(m, x.which)
+            r.calc(m, x.so)
+            for k in 0..due.len() { if due[k] { r.does(m, x.does[k]) } }
+        }
+        for i in 0..m.guards.len() {
+            let g: view Guard = m.guards[i]
+            if !r.used[g.set] { continue }
+            if g.field is .Some(f) { if !r.looked[g.set][f] { continue } }
+            mark(mut r.guards, i, mut r.size)
+            r.calc(m, g.when)
+        }
+        for i in 0..m.buttons.len() {
+            let due: Vec<bool> = []
+            for d in m.buttons[i].does { due.push(r.matters(m, d)) }
+            if !due.contains(true) { continue }
+            mark(mut r.buttons, i, mut r.size)
+            if m.buttons[i].set is .Some(s) { r.set(m, s) }
+            for k in 0..due.len() { if due[k] { r.does(m, m.buttons[i].does[k]) } }
+        }
+        for i in 0..m.everys.len() {
+            let due: Vec<bool> = []
+            for d in m.everys[i].does { due.push(r.matters(m, d)) }
+            if !due.contains(true) { continue }
+            mark(mut r.everys, i, mut r.size)
+            for k in 0..due.len() { if due[k] { r.does(m, m.everys[i].does[k]) } }
+        }
+        for i in 0..m.refuses.len() {
+            if !r.used[m.base(m.refuses[i].which.set)] { continue }
+            mark(mut r.refuses, i, mut r.size)
+            r.which(m, m.refuses[i].which)
+        }
+        if r.size == was { return }
+    }
+}
+
+/// Everything any sentence looks at or does.
+pub fn Reach.everything(m: Machine) -> Reach {
+    let r = Reach.new(m)
+    for o in m.outsides { r.field(m, o.set, o.answer); for g in o.gives { r.field(m, o.set, g) } }
+    for x in m.rules { r.which(m, x.which); r.calc(m, x.so); for d in x.does { r.does(m, d) } }
+    for b in m.buttons { if b.set is .Some(s) { r.set(m, s) }; for d in b.does { r.does(m, d) } }
+    for e in m.everys { for d in e.does { r.does(m, d) } }
+    for x in m.refuses { r.which(m, x.which) }
+    for x in m.numbers { r.set(m, x.set); r.calc(m, x.so); if x.sum is .Some(s) { r.calc(m, s) } }
+    for g in m.guards {
+        r.set(m, g.set)
+        r.calc(m, g.when)
+        if g.act != .Change { continue }
+        if g.field is .Some(f) { r.field(m, g.set, f); continue }
+        let first: Option<u64> = .None // there has to be something to change
+        let some = false
+        for f in 0..m.things[g.set].fields.len() {
+            if m.things[g.set].kinds[f] == .Ref { continue }
+            if first.is_none() { first = .Some(f) }
+            if r.looked[g.set][f] { some = true }
+        }
+        if !some { if first is .Some(f) { r.field(m, g.set, f) } }
+    }
+    for s in 0..m.named.len() { r.set(m, s + m.things.len()) }
+    for p in m.promises { if !p.implied { r.which(m, p.which) } }
+    r.close(m)
+    r
+}
+
+// ---- the situations to try
+
+/// What each field is compared with anywhere, and which fields something is worked out from. Fields go by name alone.
+priv struct Compared { names: Vec<str>, lits: Vec<Vec<Lit>>, worked: Vec<bool> }
+
+priv fn Compared.at(mut c: Compared, name: str) -> u64 {
+    if (c.names.find_index { x => x == name }) is .Some(i) { return i }
+    c.names.push(name.clone())
+    c.lits.push([])
+    c.worked.push(false)
+    c.names.len() - 1
+}
+priv fn Compared.with(mut c: Compared, name: str, e: Calc) -> bool {
+    let .Lit { value } = e else { return false }
+    let i = c.at(name)
+    if !c.lits[i].contains(value) { c.lits[i].push(value) }
+    true
+}
+priv fn Compared.see(mut c: Compared, m: Machine, e: Calc) {
+    match e {
+        .Lit { .. } | .Var { .. } | .Me => {}
+        .Get { table, field, of } => { let i = c.at(m.things[table].fields[field]); c.worked[i] = true; c.see(m, of) }
+        .Id { of } | .Not { of } | .Divides { of, .. } => c.see(m, of)
+        .Find { id, .. } => c.see(m, id)
+        .And { of } | .Or { of } => for x in of { c.see(m, x) }
+        .Some { so, .. } | .Count { so, .. } => c.see(m, so)
+        .Two { a, b, .. } | .Else { a, b } => {
+            if a is .Get { table, field, of } { if c.with(m.things[table].fields[field], b) { c.see(m, of); return } }
+            c.see(m, a)
+            c.see(m, b)
+        }
+    }
+}
+priv fn Compared.does(mut c: Compared, m: Machine, d: Does) {
+    match d {
+        .Remove { which } => c.see(m, which.so)
+        .Add { set, with, .. } => for f in 0..with.len() { if with[f] is .Some(x) { if !c.with(m.things[set].fields[f], x) { c.see(m, x) } } }
+        .Set { which, field, value } => {
+            c.see(m, which.so)
+            let name = m.things[m.base(which.set)].fields[field].clone()
+            if value is .Two { op, a, b } { // "add 2 to its count"
+                if (op == .Plus || op == .Minus) && is_row(a, field) { if !c.with(name, b) { c.see(m, b) }; return }
+            }
+            if !c.with(name, value) { c.see(m, value) }
+        }
+    }
+}
+priv fn is_row(c: Calc, field: u64) -> bool {
+    if c is .Get { field: f, of, .. } { if of is .Var { slot } { return f == field && slot == 0 } }
+    false
+}
+priv fn Machine.compared(m: Machine) -> Compared {
+    let c = Compared { names: [], lits: [], worked: [] }
+    for s in m.named { c.see(m, s.so) }
+    for g in m.guards { c.see(m, g.when) }
+    for r in m.refuses { c.see(m, r.which.so) }
+    for r in m.promises { c.see(m, r.which.so) }
+    for r in m.rules { c.see(m, r.which.so); c.see(m, r.so); for d in r.does { c.does(m, d) } }
+    for e in m.everys { for d in e.does { c.does(m, d) } }
+    for b in m.buttons { for d in b.does { c.does(m, d) } }
+    c
+}
+
+/// "2026-12-23" as days since 1970, and back.
+priv fn day_of(s: str) -> i64 {
+    let p = s.split("-")
+    if p.len() != 3 { return 0 }
+    let y: i64 = std.num.parse_i64(p[0]) ?? 1970
+    let mo: i64 = std.num.parse_i64(p[1]) ?? 1
+    let d: i64 = std.num.parse_i64(p[2]) ?? 1
+    let y2 = if mo <= 2 { y - 1 } else { y }
+    let era = y2 / 400
+    let yoe = y2 - era * 400
+    let doy = (153 * (if mo > 2 { mo - 3 } else { mo + 9 }) + 2) / 5 + d - 1
+    era * 146097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719468
+}
+priv fn date_of(n: i64) -> str {
+    let z = n + 719468
+    let era = z / 146097
+    let doe = z - era * 146097
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
+    let mp = (5 * doy + 2) / 153
+    let d = doy - (153 * mp + 2) / 5 + 1
+    let mo = if mp < 10 { mp + 3 } else { mp - 9 }
+    let y = yoe + era * 400 + (if mo <= 2 { 1 } else { 0 })
+    "$y-${if mo < 10 { "0" } else { "" }}$mo-${if d < 10 { "0" } else { "" }}$d"
+}
+
+/// A program cut down to one check, with what there is to try.
+pub struct Search { m: Machine, domains: Vec<Vec<Vec<Lit>>>, order: Vec<u64>, buttons: Vec<u64>, everys: Vec<u64>, me: bool, forgets: bool, outside: Vec<Option<u64>> }
+
+priv fn once(mut xs: Vec<Lit>, x: Lit) { if !xs.contains(x) { xs.push(x) } }
+
+pub fn Search.new(all: Machine, r: Reach, scope: u64) -> Search {
+    let known = all.compared()
+    let m = all.clone()
+    let far: i64 = 0
+    let domains: Vec<Vec<Vec<Lit>>> = []
+    for t in 0..m.things.len() {
+        // Finding "more than 2" takes three of them.
+        let many = scope
+        for i in 0..all.refuses.len() { if r.refuses[i] { if all.at_most(all.refuses[i].which, t) is .Some(x) { if x + 1 > many { many = x + 1 } } } }
+        for p in all.promises { if all.at_most(p.which, t) is .Some(x) { if x + 1 > many { many = x + 1 } } }
+        if m.things[t].start.is_some() { many = 1 }
+        let ids: Vec<u64> = []
+        for o in m.ones { if o.set == t { ids.push(o.id) } }
+        let next: u64 = 1
+        while ids.len() < many { if !ids.contains(next) { ids.push(next) }; next += 1 }
+        ids.sort_u64()
+        m.things[t].ids = move ids
+
+        let fields: Vec<Vec<Lit>> = []
+        for f in 0..m.things[t].fields.len() {
+            let name = m.things[t].fields[f].clone()
+            let lits: Vec<Lit> = []
+            let worked = false
+            if (known.names.find_index { x => x == name }) is .Some(i) { lits = known.lits[i].clone(); worked = known.worked[i] }
+            let texts = m.texts.clone()
+            lits.sort_by { (a: Lit, b: Lit) -> Ordering => in_order(texts, a, b) }
+            let vs: Vec<Lit> = []
+            match m.things[t].kinds[f] {
+                .Flag => { vs.push(.Flag { value: false }); vs.push(.Flag { value: true }) }
+                .Choice => vs = m.things[t].options[f].clone()
+                .Ref => {}
+                .Number => {
+                    vs.push(.Number { value: 0 })
+                    vs.push(.Number { value: 1 })
+                    if worked { vs.push(.Number { value: 2 }) }
+                    for x in lits { if x is .Number(n) {
+                        for k in [n - 1, n, n + 1] { once(mut vs, .Number { value: k }) }
+                        if r.looked[t][f] && n.abs() > far { far = n.abs() }
+                    } }
+                    if r.looked[t][f] { if m.things[t].start is .Some(s) { if s[f + 1] is .Number(n) { if n.abs() > far { far = n.abs() } } } }
+                }
+                .Text | .Date => {
+                    let dates = m.things[t].kinds[f] == .Date
+                    vs.push(.Text { at: 0 })
+                    for x in lits { if x is .Text(at) { if at != 0 {
+                        if !dates { once(mut vs, x); continue }
+                        let day = day_of(texts[at])
+                        for k in [day - 1, day, day + 1] { let y: Lit = .Text { at: place(mut m.texts, date_of(k)) }; once(mut vs, y) }
+                    } } }
+                    if vs.len() == 1 {
+                        if dates { for d in ["2026-01-01", "2026-01-02", "2026-01-03"] { let y: Lit = .Text { at: place(mut m.texts, d) }; vs.push(y) } }
+                        else { let y: Lit = .Text { at: place(mut m.texts, "x") }; vs.push(y) }
+                    }
+                }
+            }
+            fields.push(move vs)
+        }
+        domains.push(move fields)
+    }
+    m.most = far + scope.to_i64() + 1
+    m.looked = r.looked.clone()
+    m.used = r.used.clone()
+    m.guards = []
+    for i in 0..all.guards.len() { if r.guards[i] { m.guards.push(all.guards[i].clone()) } }
+    m.refuses = []
+    for i in 0..all.refuses.len() { if r.refuses[i] { m.refuses.push(all.refuses[i].clone()) } }
+    let keeps = false
+    let loses = false
+    let outside: Vec<Option<u64>> = []
+    for t in 0..m.things.len() {
+        if m.used[t] { if m.things[t].kept { keeps = true } else { loses = true } }
+        outside.push(m.outsides.find_index { o => o.set == t })
+    }
+    Search { m: move m, domains: move domains, order: which(r.rules), buttons: which(r.buttons), everys: which(r.everys), me: r.me, forgets: keeps && loses, outside: move outside }
+}
+priv fn which(xs: Vec<bool>) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for i in 0..xs.len() { if xs[i] { out.push(i) } }
+    out
+}
+priv fn in_order(texts: Vec<str>, a: Lit, b: Lit) -> Ordering {
+    match (a, b) {
+        (.Number(x), .Number(y)) => x.cmp(y)
+        (.Text(x), .Text(y)) => texts[x].cmp(texts[y])
+        (.Flag(x), .Flag(y)) => x.cmp(y)
+        _ => .Equal
+    }
+}
+/// "Never more than 3 of these" ends in "how many of the same set there are is more than 3".
+priv fn Machine.at_most(m: Machine, w: Which, table: u64) -> Option<u64> {
+    if m.base(w.set) != table { return .None }
+    let last: view Calc = if w.so is .And { of } { if of.is_empty() { return .None }; of[of.len() - 1] } else { w.so }
+    if last is .Two { op, a, b } { if op == .Gt { if a is .Count { set, .. } { if set == w.set { if b is .Lit { value } { if value is .Number(n) { return .Some(n.to_u64()) } } } } } }
+    .None
+}
+
+/// Every way of filling in these fields: the first changes slowest.
+priv fn Search.rows(s: Search, w: World, t: u64, fields: Vec<u64>, move blank: Vec<Lit>) -> Vec<Vec<Lit>> {
+    let rows: Vec<Vec<Lit>> = [move blank]
+    for f in fields {
+        let vs: Vec<Lit> = []
+        if s.m.things[t].kinds[f] == .Ref {
+            let to = s.m.things[t].to[f]
+            for at in 0..w.size(s.m, to) { vs.push(w.cell(s.m, to, at, 0)) }
+        } else { vs = s.domains[t][f].clone() }
+        let more: Vec<Vec<Lit>> = []
+        for r in rows { for v in vs { let x = r.clone(); x[f + 1] = v; more.push(move x) } }
+        rows = move more
+    }
+    rows
+}
+
+/// Every change someone could make now.
+pub fn Search.changes(s: Search, w: World) -> Vec<Change> {
+    let m: view Machine = s.m
+    let out: Vec<Change> = []
+    for t in 0..m.things.len() {
+        if !m.used[t] { continue }
+        let single = m.things[t].start.is_some()
+        let open: Vec<u64> = [] // what whoever adds one fills in
+        let blank: Vec<Lit> = [.Nothing]
+        for f in 0..m.things[t].fields.len() {
+            let from_outside = if s.outside[t] is .Some(o) { m.outsides[o].answer == f || m.outsides[o].gives.contains(f) } else { false }
+            if m.looked[t][f] && !from_outside { open.push(f) }
+            blank.push(if m.looked[t][f] { m.things[t].blanks[f] } else { .Nothing })
+        }
+        let rows: Vec<Vec<Lit>> = if single { [] } else { s.rows(w, t, open, blank.clone()) }
+        for id in m.things[t].ids {
+            let .Some(at) = w.find(m, t, id) else {
+                for r in rows { let row = r.clone(); row[0] = .Number { value: id.to_i64() }; out.push(.Add { set: t, row: move row }) }
+                continue
+            }
+            if !single { out.push(.Remove { set: t, id }) }
+            if s.outside[t] is .Some(o) { s.answers(w, m.outsides[o], id, mut out); continue }
+            // Who something belongs to is fixed when it is made; everything else can change.
+            for f in open { if m.things[t].kinds[f] != .Ref { for v in s.domains[t][f] { if v != w.get(m, t, at, f) { out.push(.Set { set: t, id, field: f, value: v }) } } } }
+        }
+    }
+    for b in s.buttons {
+        let .Some(set) = m.buttons[b].set else { out.push(.Press { button: b, id: 0 }); continue }
+        for id in m.member_ids(w, Which { set, so: .And { of: [] } }, .Nothing) { out.push(.Press { button: b, id }) }
+    }
+    for e in s.everys { out.push(.Tick { every: e }) }
+    if s.me { if m.me is .Some(users) {
+        if w.me != 0 { out.push(.Sign { id: 0 }) }
+        for at in 0..w.size(m, users) { let id = w.id(m, users, at); if id != w.me { out.push(.Sign { id }) } }
+    } }
+    if s.forgets { out.push(.Restart) }
+    out
+}
+/// Every answer there could be. What comes with one only comes when there is an answer.
+priv fn Search.answers(s: Search, w: World, o: Outside, id: u64, mut out: Vec<Change>) {
+    let m: view Machine = s.m
+    let has = m.looked[o.set][o.answer]
+    let gives: Vec<u64> = []
+    for g in o.gives { if m.looked[o.set][g] { gives.push(g) } }
+    for a in o.answers {
+        let answered = if a is .Text(at) { m.texts[at] == "answered" } else { false }
+        if !answered && !has { continue }
+        let rows: Vec<Vec<Lit>> = if answered { s.rows(w, o.set, gives, Vec.filled<Lit>(m.things[o.set].fields.len() + 1, .Nothing)) } else { [[]] }
+        for r in rows {
+            let with: Vec<(u64, Lit)> = []
+            if answered { for g in gives { with.push((g, r[g + 1])) } }
+            if has { with.push((o.answer, a)) }
+            out.push(.Answer { set: o.set, id, with: move with })
+        }
+    }
+}
+
+/// How a situation was reached: from which other one, and by what.
+pub struct Visit { world: World, from: u64, by: Change }
+pub struct Seen { visits: Vec<Visit>, known: Set<World>, changes: u64 = 0, full: bool = false }
+
+pub fn Seen.partial(s: Seen) -> bool { s.known.len() > MAX_SITUATIONS || s.full }
+pub fn Search.begin(s: Search) -> Seen {
+    let start = s.m.empty()
+    let known: Set<World> = Set.new<World>()
+    known.insert(start.clone())
+    Seen { visits: [Visit { world: move start, from: 0, by: .Restart }], known: move known }
+}
+/// Is this one new? If so it is kept, to go on from later.
+pub fn Seen.add(mut s: Seen, move w: World, from: u64, by: Change) -> bool {
+    if s.known.contains(w) { return false }
+    s.known.insert(w.clone())
+    s.visits.push(Visit { world: move w, from, by: by.clone() })
+    true
+}

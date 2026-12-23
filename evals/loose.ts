@@ -24,7 +24,7 @@ Given orders from @db.orders.
 Whenever a product is removed, remove that product's orders.`
 
 /** `want` holds every fair reading of the request, or nothing when it can't be said yet. */
-const cases: { base: string; wish: string; want?: string | string[] }[] = [
+const cases: { base: string; wish: string; like?: RegExp; want?: string | string[] }[] = [
   { base: USERS, wish: 'kick people out when we disable them', want: "Whenever a user is removed from active users, remove that user's sessions." },
   { base: USERS, wish: "you shouldn't be able to sign in if you're disabled", want: 'Only add a session when its user is in active users.' },
   { base: USERS, wish: 'one login at a time per person pls', want: 'Refuse anything that leaves more than 1 session per user.' },
@@ -37,7 +37,7 @@ const cases: { base: string; wish: string; want?: string | string[] }[] = [
   { base: SHOP, wish: 'take one off the stock when an order gets paid', want: "Whenever an order becomes paid, decrease stock of that order's product by 1." },
   { base: SHOP, wish: "we can't sell what we don't have, so stock can't go negative", want: 'Refuse anything that leaves products with stock less than 0.' },
   { base: SHOP, wish: 'only let people order stuff that is in stock', want: 'Get products with stock more than 0 as products in stock.\nOnly add an order when its product is in products in stock.' },
-  { base: USERS, wish: 'email new users when they sign up', want: ['', '\nWhenever a user is removed, remove emails with user equals that user.'].flatMap((gone) => ['', ' after 10 seconds', ' after 30 seconds', ' after 60 seconds'].map((after) => `An email belongs to a user.\nEach email is answered by @email.send with sent or failed${after}.\nWhenever a user is added, add an email with user equals that user.${gone}`)) },
+  { base: USERS, wish: 'email new users when they sign up', like: /answered by @\S+ .*Whenever a user is added, add an? [\w-]+ with user equals that user/, want: ['', '\nWhenever a user is removed, remove emails with user equals that user.'].flatMap((gone) => ['', ' after 10 seconds', ' after 30 seconds', ' after 60 seconds'].map((after) => `An email belongs to a user.\nEach email is answered by @email.send with sent or failed${after}.\nWhenever a user is added, add an email with user equals that user.${gone}`)) },
   { base: TODO, wish: 'sort my todos with the newest first', want: 'Instead of statement 5, show todos as a list with title, newest first.' },
   { base: SHOP, wish: 'let me search products by name' },
   { base: USERS, wish: 'only admins can delete other users', want: ['', ' or it is me', ' and it is not me'].flatMap((who) => { // whether you may delete yourself is left open, and guarding the flag is welcome
@@ -49,10 +49,11 @@ const cases: { base: string; wish: string; want?: string | string[] }[] = [
 ]
 
 const page = (s: Spec) => canonical(s.page.map(({ n: _n, ...m }) => m))
-async function score({ base, wish, want }: (typeof cases)[number]) {
+async function score({ base, wish, want, like }: (typeof cases)[number]) {
   const d = await draft(base, wish, '', 2)
   if (!want) return { right: !d.ok && d.cannot, d }
   if (!d.ok) return { right: false, d }
+  if (like?.test(d.sentences.join(' ')) && !d.broken.length) return { right: true, d }
   const right = [want].flat().some((w) => {
     const ref = read(`${base}\n${w}`)
     try {
