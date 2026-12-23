@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs'
 import { basename, dirname, resolve } from 'node:path'
 import {
-  HEADS, SETS, answerFields, answerGuards, asks, canonical, emptySpec, exprOf, kindOf, looks, onPage, plural, singular, thingOf, wholeAddress,
+  HEADS, SETS, answerFields, answerGuards, asks, canonical, emptySpec, exprOf, kindOf, looks, onPage, plural, settled, singular, thingOf, wholeAddress,
   type Column, type Compare, type Effect, type Expr, type Field, type Kind, type Limit, type Lit, type Meaning, type Module, type N, type Order, type Pred, type Some, type Spec, type Statement, type Step, type Thing, type Value,
 } from './ir'
 
@@ -230,6 +230,7 @@ class Reader {
     return this.newThing(singular(w), plural(singular(w)))
   }
   private newThing(name: string, many: string): Thing {
+    if (['a', 'an', 'the'].includes(name)) this.fail(`"${name}" is not a name`, 'Say what it is, such as "a user".')
     this.unsaid(many)
     const t: Thing = { name, plural: many, fields: [], inferred: true, at: {} }
     this.spec.things.set(name, t)
@@ -1221,7 +1222,7 @@ class Reader {
     for (const key of ['ones', 'sources', 'outsides', 'rules', 'everys', 'guards', 'refuses', 'promises'] as const)
     { // before anything said here, so it makes no difference where in the file "Use" is
       const mine = (spec[key] as { n: N }[]).findIndex((x) => typeof x.n === 'number')
-      ;(spec[key] as { n: N }[]).splice(mine < 0 ? spec[key].length : mine, 0, ...m.spec[key].filter(isNew).map((x) => ({ ...x, n: label(x.n) })))
+      ;(spec[key] as { n: N }[]).splice(mine < 0 ? spec[key].length : mine, 0, ...m.spec[key].filter((x) => isNew(x) && !('settled' in x)).map((x) => ({ ...x, n: label(x.n) })))
     }
     for (const x of [...m.spec.modules, m]) if (!have.has(x.name)) spec.modules.push(x)
   }
@@ -1442,6 +1443,7 @@ export function read(source: string, key = '', open: Open = fromDisk, above: str
   const spec = emptySpec()
   for (const s of sentences(source)) take(spec, s, opener(key, open, above))
   whole(spec)
+  spec.guards.push(...settled(spec))
   return spec
 }
 

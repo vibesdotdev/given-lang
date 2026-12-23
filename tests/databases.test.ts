@@ -35,6 +35,22 @@ describe.skipIf(!process.env.GIVEN_DATABASES)('databases', () => {
       const broken = { ...target, units: (s: Parameters<typeof units>[0]) => units(s).map((u) => ({ ...u, text: () => u.text().replaceAll('many > 2', 'many > 3') })) }
       expect((await build(read(SEATS), broken, d, lock(), 1)).agrees!.wrong).toContain('expected it to be refused')
     }, 60_000)
+    test(`${target.name}: what something belongs to is settled when it is made`, async () => {
+      const d = dir()
+      expect((await build(read(readFileSync(`${root}/library.given`, 'utf8')), target, d, lock(), 2)).agrees!.wrong).toBeUndefined()
+      const pg = target === postgres
+      const db = `given_settled_${process.pid}`
+      const cmd = (on: string, sql: string) => (pg ? ['psql', '-XqAt', '-v', 'ON_ERROR_STOP=1', '-d', on || 'postgres', '-c', sql] : ['mysql', '--batch', '--skip-column-names', on || 'mysql', '-e', sql])
+      const run = (sql: string) => { const p = spawnSync(cmd(db, pg ? sql : `CALL given_start(); ${sql}; CALL given_finish()`)); return p.stderr.toString() }
+      spawnSync(cmd('', `CREATE DATABASE ${db}`))
+      try {
+        expect(spawnSync(pg ? ['psql', '-Xq', '-v', 'ON_ERROR_STOP=1', '-d', db] : ['mysql', db], { stdin: readFileSync(join(d, 'schema.sql')), stdout: 'ignore' }).stderr.toString()).toBe('')
+        expect(run("INSERT INTO books (title) VALUES ('a'), ('b'); INSERT INTO readers (name) VALUES ('c'); INSERT INTO loans (book, reader) VALUES (1, 1), (2, 1)")).toBe('')
+        expect(run('UPDATE loans SET book = 1')).toContain("A loan's book is settled when it is made.")
+        expect(run('UPDATE loans SET id = 9 WHERE id = 1')).toContain('The id of a loan never changes.')
+        expect(spawnSync(cmd(db, 'SELECT id, book FROM loans ORDER BY id')).stdout.toString().replace(/\D+/g, ' ').trim()).toBe('1 1 2 2')
+      } finally { spawnSync(cmd('', `DROP DATABASE ${db}`)) }
+    }, 60_000)
     test(`${target.name} keeps a promise when many ask at once`, async () => {
       const d = dir()
       expect((await build(read(SEATS), target, d, lock(), 1)).agrees!.wrong).toBeUndefined()

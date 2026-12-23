@@ -11,10 +11,10 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { lower } from './core'
-import { hash, type N, type Spec } from './ir'
+import { hash, saidOf, type N, type Spec } from './ir'
 import { checkExample, checkPromise, checkSettles, describe, everything, implied, promiseSlice, sliceKey, statementsIn, whole, type Promise_, type Result } from './check'
 import { conform, type Conformance } from './conform'
-import type { Target } from './targets/target'
+import { Untried, type Target } from './targets/target'
 
 type Known = Result & { idle?: N[]; careful?: string[] }
 export type Lock = {
@@ -81,14 +81,14 @@ export function checkAll(spec: Spec, lock: Lock, scope: number, locks: Record<st
     return { title, result, kept }
   }
   const out = known.map(({ p, title, key, old }): Checked => (old?.from ? old : run(title, key, () => checkPromise(spec, p, scope))))
-  if (spec.rules.length || spec.guards.length || spec.refuses.length || spec.everys.length)
+  if (spec.rules.length || saidOf(spec.guards).length || spec.refuses.length || spec.everys.length)
     out.push(run('The sentences finish, and never disagree with each other', sliceKey(spec, everything(spec), 'settles', scope), () => checkSettles(spec, scope)))
   for (const example of spec.examples) out.push(run(`Example ${example.n}`, sliceKey(spec, whole(spec), { example }, 0), () => checkExample(spec, example)))
   lock.checks = used
   return out
 }
 
-export type Built = { written: string[]; kept: number; removed: string[]; edited: string[]; agrees?: Conformance & { kept: boolean } }
+export type Built = { written: string[]; kept: number; removed: string[]; edited: string[]; agrees?: Conformance & { kept: boolean }; untried?: string }
 
 export async function build(spec: Spec, target: Target, dir: string, lock: Lock, scope: number): Promise<Built> {
   const was = lock.built[target.name] ?? { files: {} }
@@ -123,10 +123,12 @@ export async function build(spec: Spec, target: Target, dir: string, lock: Lock,
   const key = hash([scope, program, now.files, out.edited])
   if (was.agrees?.key === key && !out.written.length) out.agrees = { cases: was.agrees.cases, kept: true }
   else {
-    const result = await conform(spec, target, dir, scope)
-    out.agrees = { ...result, kept: false }
+    try { out.agrees = { ...(await conform(spec, target, dir, scope)), kept: false } } catch (e) {
+      if (!(e instanceof Untried)) throw e
+      out.untried = e.message
+    }
   }
-  if (!out.agrees.wrong) now.agrees = { key, cases: out.agrees.cases }
+  if (out.agrees && !out.agrees.wrong) now.agrees = { key, cases: out.agrees.cases }
   lock.built[target.name] = now
   return out
 }

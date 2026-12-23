@@ -13,21 +13,24 @@ import { external } from '../src/targets/external'
 import { dir, FULL, grow, lock } from './helpers'
 import { amended, inFiles, joined, scrambled, worked, type Files } from './random'
 
-const program = `${dir()}-given`
+// GIVEN_PROGRAM holds one that is already built to all of this, such as the one people download.
+const program = process.env.GIVEN_PROGRAM ?? `${dir()}-given`
 beforeAll(() => {
+  if (process.env.GIVEN_PROGRAM) return
   const p = Bun.spawnSync([bloodPath(), 'build', 'given.main', `-o=${program}`], { cwd: 'blood', stderr: 'pipe', stdout: 'pipe' })
   if (p.exitCode) throw new Error(p.stdout.toString() + p.stderr.toString())
 }, 60_000)
 
 const text = (name: string) => readFileSync(`samples/${name}.given`, 'utf8')
-type Said = { title: string; status: string; story?: string[]; situations?: number; changes?: number; partial?: boolean; needs?: string[]; idle?: string[]; blame?: string[] }
+type Said = { title: string; status: string; story?: string[]; situations?: number; changes?: number; upto?: unknown; why?: string | string[]; needs?: string[]; idle?: string[]; blame?: string[] }
 const inBlood = (spec: Spec, upto: number): Said[] => {
   const p = Bun.spawnSync([program], { stdin: Buffer.from(JSON.stringify({ ask: 'check', program: lower(spec), upto })), stdout: 'pipe', stderr: 'pipe' })
   if (p.exitCode) throw new Error(p.stderr.toString())
   return JSON.parse(p.stdout.toString()).results
 }
 const slim = (r: Said): Said => (r.status === 'holds'
-  ? { title: r.title, status: r.status, situations: r.situations, changes: r.changes, partial: r.partial, needs: r.needs!.map(String), idle: (r.idle ?? []).map(String) }
+  ? { title: r.title, status: r.status, situations: r.situations, changes: r.changes, upto: r.upto, needs: r.needs!.map(String), idle: (r.idle ?? []).map(String) }
+  : r.status === 'gave up' ? { title: r.title, status: r.status, why: r.why, upto: r.upto, situations: r.situations, changes: r.changes }
   : { title: r.title, status: r.status, story: r.story, blame: r.blame!.map(String) })
 function same(spec: Spec, upto = 2): number {
   const ours = checkAll(spec, lock(), upto).filter((c) => !c.title.startsWith('Example')).map((c) => slim({ title: c.title, ...c.result } as unknown as Said))
@@ -62,6 +65,20 @@ describe('the checker', () => {
     expect(same(read(`${base}Get lamps with on equals true as lit lamps.\nWhenever a lamp is added to lit lamps, set on of that lamp to false.\nWhenever a lamp is removed from lit lamps, set on of that lamp to true.`))).toBe(1)
     expect(same(read(`${base}Whenever a lamp is added, set count of that lamp to 1.\nWhenever a lamp is added, set count of that lamp to 2.`))).toBe(1)
   })
+  test('comes to the same numbers, the same room and the same reasons to give up', () => {
+    const many = [...'abcdefghijklmnopqrs'].map((x) => `s${x}`)
+    for (const x of [
+      'A crate has a wide number and a tall number.\nOnly change wide of a crate when its wide plus its tall is less than 9.\nThere are never crates where their wide plus their tall is more than 9.',
+      'A line has a price number and a tax number.\nOnly add a line when its price is at most 100 and its tax is at most 75.\nThere are never lines where their price plus their tax times 2 is more than 249.\nThere are never lines where 7 minus their price times 3 is less than their tax.',
+      'A cell has a size number and a big flag.\nGet cells with big equals true as big cells.\nWhenever a cell is added to big cells, set size of that cell to its size times 4000000000 and set size of that cell to its size times 4000000000.',
+      'A note has a text.\nWhenever a note is added, add a note.',
+      'A person belongs to a person as boss.\nThere are never more than 1 person per boss.',
+      "A team belongs to a member as lead.\nA member belongs to a team.\nThere are never teams where their lead's team is not their id.",
+      'A user has a name.\nA log belongs to a user.\nWhenever a user is added, add a log with user equals that user and add a log with user equals that user and add a log with user equals that user.\nThere are never more than 4 logs per user.',
+      'A user has a name.\nA task belongs to a user as owner and has a done flag.\nWhenever a user is removed, remove tasks with owner equals that user.\nOnly change owner of a task when its done equals false.\nThere are never more than 2 tasks per owner.',
+      `A box has ${many.map((x) => `a ${x} flag`).join(' and ')}.\nThere are never boxes with ${many.map((x) => `${x} equals true`).join(' and ')}.\nRefuse anything that would break statement 2.`,
+    ]) same(read(x))
+  }, 60_000)
   test('programs made at random', () => { for (let i = 200; i < 215; i++) same(read(worked(i)), 1) }, 60_000)
 })
 
@@ -240,6 +257,24 @@ For example, add a user, then it is refused.` }, 'check', 'app.given')
     const r = said([program, 'read', 'nothing.given'], '.')
     expect(r).toEqual({ out: '', err: 'There is no file nothing.given.\n', code: 1 })
   })
+  test('says which one it is, and helps when asked', async () => {
+    const { version } = JSON.parse(readFileSync('package.json', 'utf8'))
+    expect((await typed({}, '--version')).out).toBe(`given ${version}\n`)
+    expect(readFileSync('blood/package.blood', 'utf8')).toContain(`version: "${version}"`)
+    const help = said([program, '--help'], '.')
+    expect([help.code, help.err, help.out.startsWith('given read FILE.given')]).toEqual([0, '', true])
+    expect(said([program], '.')).toEqual({ out: '', err: help.out, code: 1 })
+  })
+  test.skipIf(process.getuid!() === 0)('tells what it found where it may not write', async () => { // root may write anywhere
+    const at = dir()
+    await Bun.write(`${at}/app.given`, text('todo'))
+    chmodSync(at, 0o555)
+    const [ts, blood] = [[process.execPath, `${process.cwd()}/src/cli.ts`], [program]].map((x) => said([...x, 'check', 'app.given'], at))
+    chmodSync(at, 0o755)
+    expect(blood).toEqual(ts!)
+    expect(blood!.out).toContain('holds')
+    expect([blood!.err, blood!.code]).toEqual(["app.given.lock can't be written.\n", 1])
+  })
   test('gives the same published form, and lists the same sentences', async () => {
     const at = dir()
     await Bun.write(`${at}/app.given`, text('team'))
@@ -368,6 +403,29 @@ Show users as a list with last-name, sorted by last-name.` }, TO_BLOOD)
     const go = inTurns()
     expect(go({ 'app.given': app }, ['build', 'app.given', '--to', './nowhere']).err).toBe('There is no target ./nowhere.\n')
   }, 110_000)
+  test('writes the files where nothing can try them, says so, and does not call it done', () => {
+    const at = dir()
+    const alone = (words: string[], PATH = '/nowhere') => {
+      const p = Bun.spawnSync([program, ...words], { cwd: at, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe', env: { PATH, HOME: at, TMPDIR: `${at}/tmp` } })
+      return { out: p.stdout.toString(), err: p.stderr.toString(), code: p.exitCode }
+    }
+    mkdirSync(`${at}/old`, { recursive: true })
+    writeFileSync(`${at}/app.given`, text('todo'))
+    for (const verb of ['read', 'check']) expect(alone([verb, 'app.given']).code).toBe(0)
+    for (const [to, needs] of [['svelte', 'Bun or Deno, and none of them is here'], ['blood', 'Blood, and it is not here']] as const) {
+      const r = alone(['build', 'app.given', '--to', to])
+      expect([r.code, r.err.startsWith('Written, but not tried. ')]).toEqual([2, true])
+      expect(r.err).toContain(needs)
+      expect(r.out).toContain('0 unchanged')
+      expect(r.out).not.toContain('behaves')
+      expect(alone(['build', 'app.given', '--to', to]).code).toBe(2) // and it is not taken for done the next time
+    }
+    writeFileSync(`${at}/old/node`, '#!/bin/sh\necho "Error: Node 18.0.0 is too old to run TypeScript" >&2\nexit 1\n', { mode: 0o755 })
+    expect(alone(['build', 'app.given', '--to', 'svelte'], `${at}/old:/bin:/usr/bin`).err).toContain('the Node here is older')
+    expect(readdirSync(`${at}/tmp`)).toEqual([]) // nothing is left lying about
+    const r = alone(['build', 'app.given', '--to', 'svelte'], dirname(process.execPath))
+    expect(r.out).toContain('behaves as the sentences say')
+  }, 60_000)
   test('says so when a target is not in it yet', async () => {
     const at = dir()
     await Bun.write(`${at}/app.given`, 'A user has a name.')

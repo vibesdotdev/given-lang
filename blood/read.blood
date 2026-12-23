@@ -266,6 +266,7 @@ fn Reader.may_use(r: Reader, name: str) fails { Trouble } {
     }
 }
 fn Reader.new_thing(mut r: Reader, name: str, many: str) -> u64 fails { Trouble } {
+    if among(name, "a an the") { fail r.not("\"$name\" is not a name", "Say what it is, such as \"a user\".") }
     r.unsaid(many)?
     r.spec.things.push(Thing { name: name.clone(), plural: many.clone(), fields: [], inferred: true })
     r.spec.things.len() - 1

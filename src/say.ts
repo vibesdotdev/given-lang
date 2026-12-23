@@ -14,6 +14,10 @@ export const voiceOf = (spec: Pick<Spec, 'things' | 'views'>): Voice => ({
 type Who = { thing: string } | undefined // what "that …" refers to
 
 export const an = (word: string) => (/^([aeio]|u(?!s|ni|r))/.test(word) ? `an ${word}` : `a ${word}`)
+/** Everything is told apart by its id, so changing one would make one thing into another. */
+export const sameId = (thing: string) => `The id of ${an(thing)} never changes.`
+/** What is promised of every link without anyone saying so. */
+export const lasting = (t: { name: string }, f: { name: string }) => `Every ${t.name} belongs to ${an(f.name)} that still exists.`
 const capital = (s: string) => s.replace(/^./, (c) => c.toUpperCase())
 
 function list(xs: string[], last = 'and'): string {
@@ -234,6 +238,7 @@ export class Sayer {
       case 'every':
         return `every ${sayTime(m.seconds, '')}, ${this.effects(m.do)}`
       case 'guard':
+        if (m.settled) return `${an(m.thing)}'s ${m.field} is settled when it is made`
         return `only ${m.act} ${m.field ? `${m.field} of ` : ''}${an(m.thing)} when ${this.preds(m.when, m, 'it')}`
       case 'refuse':
         return `refuse anything that leaves ${this.limit(m.what)}`

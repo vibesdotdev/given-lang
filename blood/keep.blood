@@ -3,7 +3,7 @@ namespace given.english
 // Remembers what has been accepted, proved and generated, so only what a change affects is redone. src/build.ts says
 // what is in the record and writes the same one, byte for byte, so either program can go on from the other's.
 
-const CHECKER: u64 = 8 // the same as in src/check.ts
+const CHECKER: u64 = 9 // the same as in src/check.ts
 
 pub struct Agreed { key: str, cases: u64 }
 pub struct Output { target: str, files: Vec<(str, str)>, agrees: Option<Agreed> } // each file, and the hash of what was written in it
@@ -208,7 +208,7 @@ pub fn check_all(spec: Spec, mut lock: Lock, upto: u64, locks: Vec<(str, Lock)>)
         if k.from.is_empty() { used.push((k.key.clone(), v.clone())) }
         out.push(Checked { v, kept: k.old.is_some(), from: k.from.clone() })
     }
-    if !spec.rules.is_empty() || !spec.guards.is_empty() || !spec.refuses.is_empty() || !spec.everys.is_empty() {
+    if !spec.rules.is_empty() || (spec.guards.any { g => !g.m.settled }) || !spec.refuses.is_empty() || !spec.everys.is_empty() {
         let key = slice_key(c, given.Reach.everything(m), "\"settles\"", 0, upto, "")?
         let old = lock.kept(key)
         let v = if old is .Some(v) { v.clone() } else { spec.settles(upto)? }
@@ -264,13 +264,13 @@ fn Json.numbers(mut j: Json, k: str, ns: Vec<str>) { j.key(k); j.open('['); for 
 fn Json.count(mut j: Json, k: str, x: u64) { j.key(k); j.number(x.to_i64()) }
 fn Json.verdict(mut j: Json, v: given.Verdict) {
     j.open('{')
-    j.says("status", if v.holds { "holds" } else { "broken" })
-    if v.holds {
+    j.says("status", v.status())
+    if v.holds || !v.gave_up.is_empty() {
         j.count("situations", v.situations)
         j.count("changes", v.changes)
-        if !v.title.starts_with("Example") { j.key("partial"); j.flag(v.partial) }
+        if !v.title.starts_with("Example") { j.key("upto"); let u = std.bytes.Bytes.new(); v.upto.show(mut u); j.raw(std.text.from_utf8_lossy(u)) }
+        if !v.gave_up.is_empty() { j.texts("why", v.gave_up); j.close('}'); return }
         j.numbers("needs", v.needs)
-        if v.title.starts_with("Example") { j.key("partial"); j.flag(v.partial) }
         if v.title.starts_with("The sentences finish") { j.numbers("idle", v.idle) }
         if !v.careful.is_empty() { j.texts("careful", v.careful) }
     } else {
@@ -335,16 +335,25 @@ fn strs(v: std.json.Value, key: str) -> Vec<str> fails { given.Odd } {
     if given.member(v, key) is .Some(xs) { for x in given.items(xs)? { out.push(if x is .Str { value } { value.clone() } else { std.json.encode<std.json.Value>(x) }) } }
     out
 }
+fn upto_of(v: std.json.Value) -> given.Upto fails { given.Odd } {
+    let u = given.Upto {}
+    if given.need(v, "things")? is .Object { keys, values } { for i in 0..keys.len() { u.things.push((keys[i].clone(), given.number(values[i])?.to_u64())) } }
+    if given.need(v, "values")? is .Object { keys, values } { for i in 0..keys.len() { let ns: Vec<i64> = []; for n in given.items(values[i])? { ns.push(given.number(n)?) }; u.values.push((keys[i].clone(), move ns)) } }
+    if given.member(v, "most") is .Some(n) { u.most = .Some(given.number(n)?) }
+    u
+}
 pub fn Lock.read(text: str) -> Lock fails { given.Odd } {
     let v = std.json.decode_value_bytes(text, 64) ?? { fail given.Odd { what: "The lock file is not JSON. Put it back as it was, or delete it to accept everything as it is now." } }
     let l = Lock { statements: strs(v, "statements")? }
     if given.need(v, "checks")? is .Object { keys, values } { for i in 0..keys.len() {
         let x: view std.json.Value = values[i]
-        let holds = given.text_of(x, "status")? == "holds"
+        let status = given.text_of(x, "status")?
+        let holds = status == "holds"
+        let tried = holds || status == "gave up"
         l.checks.push((keys[i].clone(), given.Verdict {
-            title: "", holds, why: given.maybe_text(x, "why")? ?? "",
-            situations: if holds { given.number(given.need(x, "situations")?)?.to_u64() } else { 0 }, changes: if holds { given.number(given.need(x, "changes")?)?.to_u64() } else { 0 },
-            partial: if holds { given.truth(given.need(x, "partial")?)? } else { false },
+            title: "", holds, gave_up: if status == "gave up" { strs(x, "why")? } else { [] }, why: if tried { "" } else { given.text_of(x, "why")? },
+            situations: if tried { given.number(given.need(x, "situations")?)?.to_u64() } else { 0 }, changes: if tried { given.number(given.need(x, "changes")?)?.to_u64() } else { 0 },
+            upto: if given.member(x, "upto") is .Some(u) { upto_of(u)? } else { given.Upto {} },
             needs: strs(x, "needs")?, idle: strs(x, "idle")?, story: strs(x, "story")?, blame: strs(x, "blame")?, suggest: strs(x, "suggest")?, careful: strs(x, "careful")?,
         }))
     } }

@@ -277,6 +277,11 @@ fn Spec.step_said(s: Spec, x: Step) -> str {
     }
 }
 
+/// What is promised of every link without anyone saying so.
+pub fn lasting(t: Thing, f: Field) -> str { "Every ${t.name} belongs to ${an(f.name)} that still exists." }
+/// The same as a limit.
+pub fn unlinked(t: Thing, f: Field) -> Limit { .Never { which: Some { from: t.plural.clone(), so: [.In { field: f.name.clone(), not: true, set: plural(f.to), by: .None }] } } }
+
 pub fn Spec.say(s: Spec, m: Meaning) -> str {
     let x = s.sentence(m)
     "${std.text.upper(cut(x, 0, 1))}${cut(x, 1, x.len)}."
@@ -308,7 +313,7 @@ fn Spec.sentence(s: Spec, x: Meaning) -> str {
             "whenever ${an(who)} is ${if m.added { "added to" } else { "removed from" }} ${s.among_said(m.set, "")}$so, ${s.effects_said(m.does, who)}"
         }
         .Every { m } => "every ${time_said(m.seconds, "")}, ${s.effects_said(m.does, "")}"
-        .Guard { m } => "only ${act_name(m.act)} ${if m.field is .Some(f) { "$f of " } else { "" }}${an(m.thing)} when ${s.preds_said(m.when, m.thing, true)}"
+        .Guard { m } => if m.settled { "${an(m.thing)}'s ${m.field ?? ""} is settled when it is made" } else { "only ${act_name(m.act)} ${if m.field is .Some(f) { "$f of " } else { "" }}${an(m.thing)} when ${s.preds_said(m.when, m.thing, true)}" }
         .Refuse { what } => "refuse anything that leaves ${s.limit_said(what)}"
         .Promise { what } => "there ${if s.is_one(what) { "is" } else { "are" }} never ${s.limit_said(what)}"
         .Show { set, fields, order } => {

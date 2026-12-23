@@ -2,13 +2,16 @@
 // what goes wrong. A check looks only at the statements that can affect it, so it is smaller to
 // explore and its result can be kept until one of those statements changes.
 
-import { answerFields, byN, canonical, hash, kept, looks, plural, thingOf, type Effect, type Expr, type Limit, type Lit, type Meaning, type N, type Pred, type Some, type Spec, type Value } from './ir'
-import { atMost, compared, lower } from './core'
-import { an, sayTime, sayerOf } from './say'
-import { Machine, clone, encode, type Action, type Outcome, type Row, type World } from './world'
+import { answerFields, byN, canonical, hash, kept, looks, plural, saidOf, singular, thingOf, type Effect, type Expr, type Field, type Limit, type Lit, type Meaning, type N, type Pred, type Some, type Spec, type Value } from './ir'
+import { atMost, compared, lower, numbersFor, type CoreSome } from './core'
+import { lasting, sayTime, sayerOf } from './say'
+import { Machine, ROUNDS, clone, encode, type Action, type Outcome, type Room, type Row, type World } from './world'
 
-export const CHECKER = 8 // raise when the checker's meaning changes, so old results are not reused
+export const CHECKER = 9 // raise when the checker's meaning changes, so old results are not reused
 const MAX_SITUATIONS = 60_000
+const MAX_CHANGES = 3_000_000
+const MAX_KINDS = 100_000 // of one thing: with more ways to make it than this, only every two fields of it are tried together
+const VAST = { situations: 5_000, changes: 300_000 } // and then a longer look says little more
 
 export type Promise_ = Limit & { n: N; implied?: boolean }
 
@@ -17,8 +20,17 @@ type Part = (typeof PARTS)[number]
 /** The part of a spec that one check depends on: some fields, and some statements by their place in the spec. */
 export type Slice = { fields: Record<string, Set<string>>; me: boolean } & Record<Part, Set<number>>
 
+/**
+ * What was tried, as "up to 2 books, with a price of 0, 100 or 101". A thing with 0 was tried one at a time, because
+ * nothing here looks at more than one of them. `most`: some counting would have gone further than this, and was not followed.
+ */
+export type Upto = { things: Record<string, number>; values: Record<string, number[]>; most?: number }
+type Tried = { situations: number; changes: number; upto?: Upto } // without upto it is an example, which goes one way only
+
+/** Holds is about everything in `upto`, and is not a proof for more. Giving up says nothing either way. */
 export type Result =
-  | { status: 'holds'; situations: number; changes: number; needs: N[]; partial: boolean; careful?: string[] }
+  | ({ status: 'holds'; needs: N[]; careful?: string[] } & Tried)
+  | ({ status: 'gave up'; why: string[] } & Tried)
   | { status: 'broken'; why: 'promise' | 'loop' | 'order' | 'example'; story: string[]; blame: N[]; suggest: string[] }
 
 // ---- what a check depends on
@@ -156,17 +168,21 @@ export const everything = (spec: Spec, written = false): Slice =>
     for (const x of spec.refuses) r.limit(x.what)
     for (const x of spec.numbers.values()) { r.some(x.of); x.sum?.forEach((f) => r.field(x.of.from, f)) }
     for (const x of spec.guards) {
+      if (x.settled) { if (written) r.field(plural(x.thing), x.field!); continue }
       r.preds(plural(x.thing), x.when)
       if (x.act !== 'change') continue
       const t = spec.things.get(x.thing)!
-      const changes = t.fields.filter((f) => f.type !== 'ref')
+      const changes = t.fields.filter((f) => !isSettled(spec, x.thing, f.name))
       if (x.field) r.field(t.plural, x.field)
       else if (changes[0] && !changes.some((f) => r.fields[t.plural]?.has(f.name))) r.field(t.plural, changes[0].name) // something to change
     }
     for (const x of spec.views.values()) r.some(x.of)
     for (const p of spec.promises) r.limit(p)
+    // No sentence looks at anything. Then there is still making, changing and removing things.
+    if (written && !Object.keys(r.fields).length) for (const t of spec.things.values()) { r.set(t.plural); for (const f of t.fields) r.field(t.plural, f.name) }
   })
 
+const isSettled = (spec: Spec, thing: string, field: string) => spec.guards.some((g) => g.settled && g.thing === thing && g.field === field)
 const base = (l: Limit) => (l.kind === 'never' ? l.which.from : l.of.from)
 
 /** The names given by "some" and "count" are numbered through a whole program. Here, only through the part that matters. */
@@ -225,63 +241,136 @@ function answersTo(o: Spec['outsides'][number], fields: Set<string>, domain: (fi
   })
 }
 
-export function machineFor(spec: Spec, s: Slice, scope: number): Machine {
+type Tries = {
+  about?: CoreSome[] // what is looked for, which says what is worth trying as much as any sentence does
+  all?: boolean // for comparing with something else that should do the same: never one at a time, and also what is always refused
+  one?: boolean // but only what changes one field at a time, and nothing that is settled
+  exact?: boolean // every id by itself: for telling a story, in which nobody changes names on the way
+  room?: Room // more than usual, because the usual was not enough for something to happen at all
+}
+export function machineFor(spec: Spec, s: Slice, scope: number, { about = [], all = false, one = false, exact = false, room }: Tries = {}): Machine {
   const core = lower(spec)
-  const known = compared(core)
-  const used = (field: string) => known.with.get(field) ?? new Set<Lit>()
+  const pick = <T>(of: T[], p: Part) => of.filter((_, i) => s[p].has(i))
+  const known = compared(core, {
+    guards: pick(core.guards, 'guards'), refuses: pick(core.refuses, 'refuses'), rules: pick(core.rules, 'rules'), everys: pick(core.everys, 'everys'), buttons: pick(core.buttons, 'buttons'),
+    limits: about, sets: all ? core.sets.map((x) => x.name) : [],
+  })
+  const numbers = numbersFor(known, scope)
+  const sets = Object.keys(s.fields)
+  const links = new Set(sets.flatMap((set) => thingOf(spec, set).fields.flatMap((f) => (f.type === 'ref' && s.fields[set]!.has(f.name) ? [plural(f.to)] : []))))
+  const quiet = !s.rules.size && !s.buttons.size && !s.everys.size && !all
   const ids: Record<string, number[]> = {}
-  let far = 0
-  for (const [set, fields] of Object.entries(s.fields)) {
+  const lone = new Set<string>()
+  for (const set of sets) {
     const t = thingOf(spec, set)
     const named = spec.ones.filter((o) => plural(o.thing) === set).map((o) => o.id)
+    // With nothing looking at the others, or making anything happen, what is so for one of them is so for any number.
+    if (quiet && !t.single && !named.length && !known.groups.has(set) && !links.has(set) && !(s.me && set === core.me)) lone.add(set)
     // Finding "more than 2" takes three of them.
-    const over = [...core.refuses.filter((_, i) => s.refuses.has(i)), ...core.promises].map(({ wrong }) => (thingOf(spec, wrong.set) === t ? (atMost(wrong) ?? -1) + 1 : 0))
-    for (let i = 1; named.length < (t.single ? 1 : Math.max(scope, ...over)); i++) if (!named.includes(i)) named.push(i)
+    const over = [...pick(core.refuses, 'refuses').map((x) => x.wrong), ...about].map((wrong) => (thingOf(spec, wrong.set) === t ? (atMost(wrong) ?? -1) + 1 : 0))
+    const many = t.single || lone.has(set) ? 1 : Math.max(scope, room?.things[set] ?? 0, ...over)
+    for (let i = 1; named.length < many; i++) if (!named.includes(i)) named.push(i)
     ids[set] = named.sort((a, b) => a - b)
-    for (const f of t.fields) if (f.type === 'number' && fields.has(f.name)) for (const n of [...used(f.name), t.single?.[f.name] ?? 0]) far = Math.max(far, Math.abs(Number(n)))
   }
-  const pick = <K extends 'rules' | 'guards' | 'refuses'>(p: K) => (spec[p] as Spec[K][number][]).filter((_, i) => s[p].has(i)) as Spec[K]
-  const m = new Machine(spec, ids, s.fields, { rules: pick('rules'), guards: pick('guards'), refuses: pick('refuses') }, far + scope + 1, s.me)
-  const values = new Map<string, Lit[]>()
-  const domain = (set: string, field: string): Lit[] => {
-    const key = `${set}.${field}`
-    if (!values.has(key)) {
-      const f = thingOf(spec, set).fields.find((x) => x.name === field)!
-      const lits = [...used(field)].sort((a, b) => (a < b ? -1 : 1))
-      values.set(key,
-        f.type === 'flag' ? [false, true]
-        : f.type === 'choice' ? f.options
-        : f.type === 'number' ? [...new Set([0, 1, ...(known.worked.has(field) ? [2] : []), ...lits.flatMap((n) => [Number(n) - 1, Number(n), Number(n) + 1])])]
-        : f.type === 'date' ? ['', ...(lits.some((x) => x !== '') ? new Set(lits.filter((x) => x !== '').flatMap((d) => [-1, 0, 1].map((k) => days(String(d), k)))) : ['2026-01-01', '2026-01-02', '2026-01-03'])]
-        : ['', ...(lits.some((x) => x !== '') ? lits.filter((x) => x !== '') : ['x'])])
-    }
-    return values.get(key)!
+  const types = Object.fromEntries(sets.map((set) => [set, thingOf(spec, set).fields.filter((f) => s.fields[set]!.has(f.name))]))
+  const domains = (ns: Map<string, number[]>) => (f: Field): Lit[] => {
+    const lits = [...(known.with.get(f.name) ?? [])].filter((x) => typeof x === 'string' && x !== '').sort() as string[]
+    return f.type === 'flag' ? [false, true]
+      : f.type === 'choice' ? f.options
+      : f.type === 'number' ? ns.get(f.name) ?? [0, 1]
+      : f.type === 'date' ? ['', ...(lits.length ? new Set(lits.flatMap((d) => [-1, 0, 1].map((k) => days(d, k)))) : ['2026-01-01', '2026-01-02', '2026-01-03'])]
+      : f.type === 'ref' ? ids[plural(f.to)]!
+      : ['', ...(lits.length ? lits : ['x'])]
   }
-  const things = Object.keys(s.fields).map((set) => thingOf(spec, set))
+  /** Roughly how many situations there are, to see whether there is time for more numbers. */
+  const size = (domain: (f: Field) => Lit[]) => sets.reduce((n, set) => {
+    const one = types[set]!.reduce((k, f) => Math.min(k * Math.max(1, domain(f).length), 1e9), 1)
+    return ids[set]!.reduce((k, _, i) => Math.min(Math.floor((k * (one + i + 1)) / (i + 1)), 1e9), n)
+  }, 1)
+  const values = domains(size(domains(numbers.far)) <= FEW ? numbers.far : [numbers.near, numbers.must].find((x) => size(domains(x)) <= MANY) ?? numbers.least)
+  const domain = new Map(sets.map((set) => [set, new Map(types[set]!.map((f) => [f.name, values(f)]))]))
+  let most = known.by
+  for (const set of sets) for (const f of types[set]!) if (f.type === 'number') for (const n of [...domain.get(set)!.get(f.name)!, thingOf(spec, set).single?.[f.name] ?? 0]) most = Math.max(most, Math.abs(Number(n)))
+  // Code that belongs to nobody here can ask to belong to something that isn't there, and has to be refused.
+  const there = all ? implied(spec).filter((p) => p.kind === 'never' && s.fields[p.which.from]?.has((p.which.where[0] as { field: string }).field)).map(({ n, implied: _, ...what }) => ({ kind: 'refuse' as const, what, n, link: true as const })) : []
+  const parts = { rules: pick(spec.rules, 'rules'), guards: pick(spec.guards, 'guards'), refuses: [...pick(spec.refuses, 'refuses'), ...there] }
+  const m = new Machine(spec, ids, s.fields, parts, Math.max(most, room?.most ?? 0) + scope + 1, s.me)
+  const upto: Upto = { things: Object.fromEntries(sets.filter((set) => !thingOf(spec, set).single).map((set) => [set, lone.has(set) ? 0 : ids[set]!.length])), values: {} }
+  for (const set of sets) for (const f of types[set]!) if (f.type === 'number') upto.values[f.name] = (domain.get(set)!.get(f.name) as number[]).slice().sort((a, b) => a - b)
+  coverOf.set(m, upto)
+  // Which user is 1 and which is 2 makes no difference, unless a sentence says so.
+  const alike = new Set(all || exact || known.ids ? [] : sets.filter((set) => !thingOf(spec, set).single && !spec.ones.some((o) => plural(o.thing) === set)))
+  const linked = sets.map((set) => ({
+    set, alike: alike.has(set), ids: ids[set]!, own: types[set]!.filter((f) => f.type !== 'ref').map((f) => f.name),
+    links: types[set]!.flatMap((f) => (f.type === 'ref' ? [{ name: f.name, to: plural(f.to) }] : [])),
+  }))
+  if (alike.size) alikeOf.set(m, renaming(linked, plural(spec.me?.thing ?? '')))
+  const things = sets.map((set) => thingOf(spec, set))
   const forgets = things.some((t) => kept(spec, t.name)) && things.some((t) => !kept(spec, t.name))
+  const plans = sets.map((set) => {
+    const t = thingOf(spec, set)
+    const outside = spec.outsides.find((o) => o.thing === t.name)
+    const fromOutside = outside ? answerFields(outside).map((f) => f.name) : []
+    const own = types[set]!.filter((f) => !fromOutside.includes(f.name))
+    const free = own.filter((f) => !isSettled(spec, t.name, f.name))
+    return {
+      set, t, own, free, fixed: own.filter((f) => !free.includes(f)),
+      waiting: Object.fromEntries(fromOutside.filter((f) => s.fields[set]!.has(f)).map((f) => [f, m.blank(set, f)])),
+      answers: outside ? answersTo(outside, s.fields[set]!, (f) => domain.get(set)!.get(f)!) : [],
+      // Changing two fields at once is only something else than one after the other when a sentence can come in between.
+      together: free.length > 1 && !!(parts.rules.length || parts.refuses.length || parts.guards.some((g) => !g.settled && g.act === 'change' && g.thing === t.name)),
+    }
+  })
+  const vast = new Set(sets.filter((set) => types[set]!.reduce((k, f) => k * Math.max(1, values(f).length), 1) > MAX_KINDS))
+  if (vast.size) vastOf.add(m)
   actionsOf.set(m, (w) => {
     const out: Action[] = []
-    for (const [set, fields] of Object.entries(s.fields)) {
-      let rows: Record<string, Lit>[] = [{}]
-      const t = thingOf(spec, set)
-      const outside = spec.outsides.find((o) => o.thing === t.name)
-      const fromOutside = outside ? answerFields(outside).map((f) => f.name) : []
-      const types = t.fields.filter((f) => fields.has(f.name) && !fromOutside.includes(f.name))
-      const answers = outside ? answersTo(outside, fields, (f) => domain(set, f)) : []
-      for (const f of types) {
-        const vs = f.type === 'ref' ? w[plural(f.to)]!.map((r) => r.id) : domain(set, f.name)
-        rows = rows.flatMap((r) => vs.map((v) => ({ ...r, [f.name]: v })))
+    const any = alike.size > 0 && !astray(w, linked) // the next one can have any id, so one will do
+    for (const { set, t, own, free, fixed, waiting, answers, together } of plans) {
+      const options = (f: Field): Lit[] => (f.type === 'ref' ? w[plural(f.to)]!.map((r) => r.id) : domain.get(set)!.get(f.name)!)
+      const every = (fs: Field[], of: (f: Field) => Lit[]): Record<string, Lit>[] => {
+        if (!vast.has(set)) return fs.reduce<Record<string, Lit>[]>((rows, f) => rows.flatMap((r) => of(f).map((v) => ({ ...r, [f.name]: v }))), [{}])
+        if (fs.some((f) => !of(f).length)) return []
+        const usual = Object.fromEntries(fs.map((f) => [f.name, of(f)[0]!]))
+        const other = fs.map((f) => of(f).slice(1).map((v) => ({ [f.name]: v })))
+        return [usual, ...other.flatMap((xs, i) => xs.flatMap((x) => [{ ...usual, ...x }, ...other.slice(i + 1).flatMap((ys) => ys.map((y) => ({ ...usual, ...x, ...y })))]))]
       }
+      const at = new Map(w[set]!.map((r) => [r.id, r]))
+      const rooms = together && !vast.has(set) && w[set]!.length ? every(free, options) : []
+      let rows: Record<string, Lit>[] | undefined
+      const gone = (f: Field, id: number) => { if (f.type !== 'ref') return 0; let k = 1; while (w[plural(f.to)]!.some((r) => r.id === k) || (plural(f.to) === set && k === id)) k++; return k }
+      let news = 0
       for (const id of ids[set]!) {
-        const row = w[set]!.find((r) => r.id === id)
-        if (!row) { if (!t.single) for (const r of rows) out.push({ do: 'add', set, row: { id, ...r, ...Object.fromEntries(fromOutside.filter((f) => fields.has(f)).map((f) => [f, m.blank(set, f)])) } }) }
-        else {
-          if (!t.single) out.push({ do: 'remove', set, id })
-          for (const w of answers) out.push({ do: 'answer', set, id, with: w })
-          // Who something belongs to is fixed when it is made; everything else can change.
-          for (const f of types)
-            if (f.type !== 'ref' && !outside) for (const v of domain(set, f.name)) if (v !== row[f.name]) out.push({ do: 'change', set, id, field: f.name, value: v })
+        const row = at.get(id)
+        if (!row) {
+          if (t.single || (news++ && any && alike.has(set))) continue
+          rows ??= every(own, (f) => (f.type === 'ref' && plural(f.to) === set ? [...options(f), SELF] : options(f)))
+          for (const r of rows) {
+            const like: Row = { id, ...r, ...waiting }
+            for (const f of own) if (like[f.name] === SELF && f.type === 'ref') like[f.name] = id // the first of these can only belong to itself
+            out.push({ do: 'add', set, row: like })
+          }
+          if (all && news === 1) for (const f of own) {
+            const others = Object.fromEntries(own.map((g) => [g.name, g === f ? gone(f, id) : options(g)[0]]))
+            if (f.type === 'ref' && Object.values(others).every((v) => v !== undefined)) out.push({ do: 'add', set, row: { id, ...others, ...waiting } as Row })
+          }
+          continue
         }
+        if (!t.single) out.push({ do: 'remove', set, id })
+        for (const a of answers) out.push({ do: 'answer', set, id, with: a })
+        for (const f of free) for (const v of options(f)) if (v !== row[f.name]) out.push({ do: 'change', set, id, with: { [f.name]: v } })
+        if (!all) {
+          for (const r of rooms) {
+            const changed = Object.entries(r).filter(([f, v]) => row[f] !== v)
+            if (changed.length > 1) out.push({ do: 'change', set, id, with: Object.fromEntries(changed) })
+          }
+          continue
+        }
+        for (const f of free) if (f.type === 'ref') out.push({ do: 'change', set, id, with: { [f.name]: gone(f, 0) } })
+        if (one) continue
+        const next = (f: Field): Record<string, Lit> => { const v = options(f); const k = v.indexOf(row[f.name]!); return v.length > 1 ? { [f.name]: v[(k + 1) % v.length]! } : {} }
+        free.forEach((f, i) => free.slice(i + 1).forEach((g) => { const both = { ...next(f), ...next(g) }; if (Object.keys(both).length > 1) out.push({ do: 'change', set, id, with: both }) }))
+        for (const f of fixed) { const other = next(f); out.push({ do: 'change', set, id, with: Object.keys(other).length ? other : { [f.name]: 0 } }) } // all refused, and so is belonging to nobody
       }
     }
     for (const b of s.buttons) {
@@ -299,40 +388,155 @@ export function machineFor(spec: Spec, s: Slice, scope: number): Machine {
   })
   return m
 }
+/** Up to about this many situations, there is time to try more numbers. */
+const FEW = 5_000
+const MANY = 20_000
+const SELF = -1
 const actionsOf = new WeakMap<Machine, (w: World) => Action[]>()
+const coverOf = new WeakMap<Machine, Upto>()
+const vastOf = new WeakSet<Machine>()
+
+type Linked = { set: string; alike: boolean; ids: number[]; own: string[]; links: { name: string; to: string }[] }
+/** Does anything belong to something that is gone? Then it matters who gets that id next. */
+const astray = (w: World, sets: Linked[]) => sets.some((s) => s.links.some((f) => w[s.set]!.some((r) => r[f.name] !== 0 && !w[f.to]!.some((x) => x.id === r[f.name]))))
+/**
+ * Situations that are the same but for who is called 1 and who 2 need trying only once. This puts everything in an
+ * order by what is so for it, and hands out the ids again. Two that it can't tell apart may still end up as two
+ * situations, which costs time and nothing else.
+ */
+function renaming(sets: Linked[], users: string): (w: World) => World {
+  return (w) => {
+    if (astray(w, sets)) return w
+    const me = w.me?.[0]?.id
+    const says = new Map(sets.map((s) => [s.set, new Map(w[s.set]!.map((r) => [r.id, [...s.own.map((f) => r[f]!), me === r.id && s.set === users]]))]))
+    const ids = new Map<string, Map<number, number>>()
+    for (const s of sets) {
+      if (!s.alike) continue
+      const full = w[s.set]!.map((r) => ({ id: r.id, key: [...says.get(s.set)!.get(r.id)!, ...s.links.flatMap((f) => { const to = says.get(f.to)!.get(Number(r[f.name])); return to ? [true, ...to] : [false] })] }))
+      full.sort((a, b) => { const i = a.key.findIndex((x, k) => x !== b.key[k]); return i < 0 ? a.id - b.id : a.key[i]! < b.key[i]! ? -1 : 1 })
+      ids.set(s.set, new Map(full.map((x, i) => [x.id, s.ids[i]!])))
+    }
+    const now = (set: string, id: Lit) => ids.get(set)?.get(Number(id)) ?? id
+    const out = { ...w }
+    for (const s of sets) {
+      const rows = w[s.set]!.map((r) => {
+        const like: Row = { ...r, id: Number(now(s.set, r.id)) }
+        for (const f of s.links) like[f.name] = now(f.to, r[f.name]!)
+        return like
+      })
+      out[s.set] = rows.sort((a, b) => a.id - b.id)
+    }
+    if (me) out.me = [{ id: Number(now(users, me)) }]
+    return out
+  }
+}
+const alikeOf = new WeakMap<Machine, (w: World) => World>()
 
 export type Visit = { world: World; from?: Visit; by?: Action }
 
+type Stats = {
+  situations: number
+  changes: number
+  out: boolean // there was more to try than there is time for
+  full?: number // something needed more than there was room for; this is how far counting could go
+  never: { action: Action; needs?: Room }[] // what could be asked for, and came to an end not even once
+  missing: string[] // things that nothing can ever be the first of
+}
+type See = (v: Visit) => boolean | void
+type Change = (v: Visit, a: Action, o: Outcome) => boolean | void
+const sort = (a: Action) => `${a.do} ${'set' in a ? a.set : a.do === 'press' ? a.button : a.do === 'tick' ? a.every : ''}`
+
 /** Breadth first, so the first failure found is also the shortest one. */
-export function explore(
-  m: Machine,
-  see: (v: Visit) => boolean | void,
-  change: (v: Visit, a: Action, o: Outcome) => boolean | void = () => {},
-): { situations: number; changes: number; partial: boolean } {
+export function explore(m: Machine, see: See, change: Change = () => {}): Stats {
   const start: Visit = { world: m.empty() }
   const seen = new Set([encode(start.world)])
   const queue = [start]
+  const rename = alikeOf.get(m)
+  const never = new Map<string, Stats['never'][number]>()
+  const done = new Set<string>()
+  const made = new Set<string>()
+  const vast = vastOf.has(m)
   let changes = 0
   let full = false
-  const stats = () => ({ situations: seen.size, changes, partial: seen.size > MAX_SITUATIONS || full })
-  if (see(start)) return stats()
-  for (let i = 0; i < queue.length && seen.size <= MAX_SITUATIONS; i++) {
+  let stopped = false
+  const limit = vast ? VAST : { situations: MAX_SITUATIONS, changes: MAX_CHANGES }
+  const stats = (): Stats => {
+    const out = !stopped && (vast || seen.size > limit.situations || changes > limit.changes)
+    return {
+      situations: seen.size, changes, out, ...(full ? { full: m.most } : {}),
+      never: stopped || out ? [] : [...never].filter(([k]) => !done.has(k)).map(([, x]) => x),
+      missing: stopped || out ? [] : Object.keys(m.fields).filter((set) => !made.has(set) && !done.has(`add ${set}`) && !never.has(`add ${set}`)),
+    }
+  }
+  const stop = () => { stopped = true; return stats() }
+  const look = (v: Visit) => { for (const set of Object.keys(m.fields)) if (v.world[set]!.length) made.add(set); return see(v) }
+  if (look(start)) return stop()
+  for (let i = 0; i < queue.length && seen.size <= limit.situations && changes <= limit.changes; i++) {
     const v = queue[i]!
     for (const a of actionsOf.get(m)!(v.world)) {
       const o = m.step(v.world, a)
       changes++
+      const kind = sort(a)
+      if (o.end === 'ok' || o.end === 'refused') done.add(kind)
+      else if (!never.has(kind)) never.set(kind, { action: a, ...(o.end === 'full' ? { needs: o.needs } : {}) })
       if (o.end === 'full') full = true
-      if (change(v, a, o)) return stats()
+      if (o.end === 'loop' && o.grows) m.rounds = ROUNDS / 5
+      if (change(v, a, o)) return stop()
       if (o.end !== 'ok') continue
-      const key = encode(o.world)
+      const world = rename ? rename(o.world) : o.world
+      const key = encode(world)
       if (seen.has(key)) continue
       seen.add(key)
-      const next = { world: o.world, from: v, by: a }
-      if (see(next)) return stats()
+      const next = { world, from: v, by: a }
+      if (look(next)) return stop()
       queue.push(next)
     }
   }
   return stats()
+}
+
+/** Explores, and does it again with more room when some change never had enough of it to happen even once. */
+function search(spec: Spec, slice: Slice, scope: number, tries: Tries, watch: (m: Machine) => { see?: See; change?: Change }): { m: Machine; stats: Stats } {
+  const room: Room = { things: {}, most: 0 }
+  for (let round = 1; ; round++) {
+    const m = machineFor(spec, slice, scope, { ...tries, room })
+    const { see = () => {}, change } = watch(m)
+    const stats = explore(m, see, change)
+    const short = stats.never.flatMap((x) => (x.needs ? [x.needs] : []))
+    if (!short.length || round > 3) return { m, stats }
+    for (const x of short) {
+      room.most = Math.max(room.most, x.most)
+      for (const [set, n] of Object.entries(x.things)) room.things[set] = Math.max(room.things[set] ?? 0, n)
+    }
+  }
+}
+
+/** What was covered, and why that is not everything it should have been, if it is not. */
+function tried(spec: Spec, m: Machine, { situations, changes, full, out, never, missing }: Stats): { all: Tried; short: string[] } {
+  const tell = new Teller(spec)
+  const upto = coverOf.get(m)!
+  const names = missing.map((set) => thingOf(spec, set).name)
+  return {
+    all: { situations, changes, upto: { ...upto, ...(full !== undefined ? { most: full } : {}) } },
+    short: [
+      ...(out ? [`There is more to try than I have room for. I stopped after ${situations} situations and ${changes} changes.`] : []),
+      ...never.map((x) => `This ${x.needs ? 'needs more room than I have, so it was never tried' : 'never finishes, so what comes after it was never tried'}: ${tell.action(x.action)}.`),
+      ...(names.length ? [`There can never be a first ${names.join(' or a first ')}, because it has to belong to something that can't be there before it.`] : []),
+    ],
+  }
+}
+
+/** "up to 2 books, loans one at a time, price 0, 100 or 101" */
+export function covered({ things, values, most }: Upto): string {
+  const some = (xs: string[], last: string) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} ${last} ${xs.at(-1)}`)
+  const many = Object.entries(things).filter(([, n]) => n)
+  const lone = Object.entries(things).filter(([, n]) => !n).map(([set]) => set)
+  return [
+    ...(many.length ? [`up to ${some(many.map(([set, n]) => `${n} ${n === 1 ? singular(set) : set}`), 'and')}`] : []),
+    ...(lone.length ? [`${some(lone, 'and')} one at a time`] : []),
+    ...Object.entries(values).map(([f, ns]) => `${f} ${some(ns.map(String), 'or')}`),
+    ...(most !== undefined ? [`counting no further than ${most}`] : []),
+  ].join(', ')
 }
 
 // ---- telling the story
@@ -367,8 +571,12 @@ export class Teller {
     if (a.do === 'sign') return a.id ? `${this.one(plural(this.spec.me!.thing), a.id)} signs in` : 'they sign out'
     if (a.do === 'restart') return 'the program restarts, and forgets everything that is not kept anywhere'
     if (a.do === 'effect') return sayerOf(this.spec).effect(a.effect)
-    if (typeof a.value === 'boolean') return `${this.one(a.set, a.id)} becomes ${a.value ? '' : 'not '}${a.field}`
-    return `${this.one(a.set, a.id)}'s ${a.field} becomes ${JSON.stringify(a.value)}`
+    const it = this.one(a.set, a.id)
+    const types = thingOf(this.spec, a.set).fields
+    return Object.entries(a.with).map(([f, v]) => {
+      const t = types.find((x) => x.name === f)
+      return typeof v === 'boolean' ? `${it} becomes ${v ? '' : 'not '}${f}` : `${it}'s ${f} becomes ${t?.type === 'ref' ? this.one(plural(t.to), Number(v)) : JSON.stringify(v)}`
+    }).join(' and ') + (Object.keys(a.with).length > 1 ? ', at once' : '')
   }
   path(v: Visit): string[] { return v.from ? [...this.path(v.from), this.action(v.by!)] : [] }
   rows(set: string, rows: Row[]): string { return rows.map((r) => this.one(set, r.id) + this.with(set, r)).join(' and ') }
@@ -389,27 +597,31 @@ export function implied(spec: Spec): Promise_[] {
 
 export const promiseSlice = (spec: Spec, p: Promise_) => sliceFrom(spec, (r) => r.limit(p))
 
-function firstBreak(spec: Spec, p: Promise_, scope: number) {
-  const m = machineFor(spec, promiseSlice(spec, p), scope)
+/** `told`: the way there will be told, so everything in it has to keep its name. */
+function firstBreak(spec: Spec, p: Promise_, scope: number, told = false) {
   let bad: Visit | undefined
-  const stats = explore(m, (v) => (m.offenders(v.world, p).length ? ((bad = v), true) : false))
-  return { m, bad, stats }
+  const about = [lower({ ...spec, promises: [p] }).promises[0]!.wrong]
+  const go = (exact: boolean) => search(spec, promiseSlice(spec, p), scope, { about, exact }, (m) => ({ see: (v) => (m.offenders(v.world, p).length ? ((bad = v), true) : false) }))
+  let { m, stats } = go(false)
+  if (bad && told) ({ m, stats } = go(true))
+  const { all, short } = tried(spec, m, stats)
+  return { m, bad, all, short, holds: !bad && !short.length }
 }
 
-const without = (spec: Spec, n: N): Spec => ({ ...spec, rules: spec.rules.filter((r) => r.n !== n), guards: spec.guards.filter((g) => g.n !== n), refuses: spec.refuses.filter((r) => r.n !== n) })
+const without = (spec: Spec, n: N): Spec => ({ ...spec, rules: spec.rules.filter((r) => r.n !== n), guards: spec.guards.filter((g) => g.settled || g.n !== n), refuses: spec.refuses.filter((r) => r.n !== n) })
 
 export function checkPromise(spec: Spec, p: Promise_, scope: number): Result {
   // Saying no only ever rules situations out. So if this holds with every change allowed, it holds, and
   // whatever those sentences look at need not be tried out.
-  if (spec.guards.length || spec.refuses.length) {
-    const loose = { ...spec, guards: [], refuses: [] }
-    const { bad, stats } = firstBreak(loose, p, scope)
-    if (!bad && !stats.partial) return checkPromise(loose, p, scope)
+  if (saidOf(spec.guards).length || spec.refuses.length) {
+    const loose = { ...spec, guards: spec.guards.filter((g) => g.settled), refuses: [] }
+    if (firstBreak(loose, p, scope).holds) return checkPromise(loose, p, scope)
   }
-  const { m, bad, stats } = firstBreak(spec, p, scope)
+  const { m, bad, all, short } = firstBreak(spec, p, scope, true)
   if (!bad) {
-    const used = [...new Set([...m.parts.rules, ...m.parts.guards, ...m.parts.refuses].map((x) => x.n))]
-    return { status: 'holds', ...stats, needs: used.filter((n) => firstBreak(without(spec, n), p, scope).bad) }
+    if (short.length) return { status: 'gave up', ...all, why: short }
+    const used = [...new Set([...m.parts.rules, ...saidOf(m.parts.guards), ...m.parts.refuses].map((x) => x.n))]
+    return { status: 'holds', ...all, needs: used.filter((n) => firstBreak(without(spec, n), p, scope).bad) }
   }
   const tell = new Teller(spec)
   const set = thingOf(spec, base(p)).plural
@@ -433,7 +645,7 @@ function suggest(spec: Spec, p: Promise_, scope: number): string[] {
   const { n: _n, implied: _i, ...what } = p
   const refuse = (): string[] => {
     const fixed = { ...spec, refuses: [...spec.refuses, { kind: 'refuse' as const, what, n: -3 }] }
-    return firstBreak(fixed, p, scope).bad ? [] : [sayerOf(spec).say({ kind: 'refuse', what })]
+    return firstBreak(fixed, p, scope).holds ? [sayerOf(spec).say({ kind: 'refuse', what })] : []
   }
   if (p.kind !== 'never' || p.which.where.length !== 1) return refuse()
   const [q] = p.which.where
@@ -443,7 +655,7 @@ function suggest(spec: Spec, p: Promise_, scope: number): string[] {
   const only = { kind: 'guard', act: 'add', thing: t.name, when: [{ field: q!.field, op: 'in', set: q!.set }], n: -2 } as Spec['guards'][number]
   for (const [rules, guards] of [[[react], []], [[], [only]], [[react], [only]]] as const) {
     const fixed = { ...spec, rules: [...spec.rules, ...rules], guards: [...spec.guards, ...guards] }
-    if (!firstBreak(fixed, p, scope).bad && checkSettles(fixed, scope).status === 'holds')
+    if (firstBreak(fixed, p, scope).holds && checkSettles(fixed, scope).status === 'holds')
       return [...rules, ...guards].map((m) => sayerOf(spec).say(m))
   }
   return refuse()
@@ -456,20 +668,25 @@ function orders(xs: number[]): number[][] {
 
 /** Do the "whenever" sentences always finish, and agree with each other whichever goes first? */
 export function checkSettles(spec: Spec, scope: number): Result & { idle?: N[] } {
-  const slice = everything(spec)
-  const m = machineFor(spec, slice, scope)
   const tell = new Teller(spec)
-  const used = new Set<N>()
+  let used = new Set<N>()
   let bad: Result | undefined
-  const rights = new Rights(spec, m, tell)
-  const stats = explore(m, () => {}, (v, a, o) => {
+  let rights!: Rights
+  const go = (exact: boolean) => search(spec, everything(spec), scope, { exact }, (m) => {
+    used = new Set()
+    rights = new Rights(spec, m, tell)
+    return { change: (v, a, o) => settles(m, v, a, o) }
+  })
+  let { m, stats } = go(false)
+  if (bad || rights.leaks()) ({ m, stats } = go(true))
+  function settles(m: Machine, v: Visit, a: Action, o: Outcome): boolean | void {
     rights.watch(v, a, o)
     if (o.end === 'ok') o.fired.forEach((n) => used.add(n))
     if (o.end === 'refused') used.add(o.by)
     if (o.end === 'loop') {
       const who = [...new Set(o.rules)]
       const each = who.length > 1 ? `Statements ${who.join(' and ')} set each other off` : `Statement ${who[0]} sets itself off`
-      bad = { status: 'broken', why: 'loop', story: [...tell.path(v), tell.action(a), `${each} again and again, and never finish.`], blame: who, suggest: [] }
+      bad = { status: 'broken', why: 'loop', story: [...tell.path(v), tell.action(a), `${each} again and again, and never finish${o.grows ? `: there is more every time` : ''}.`], blame: who, suggest: [] }
       return true
     }
     const fired = o.end === 'ok' ? m.parts.rules.map((r, i) => (o.fired.has(r.n) ? i : -1)).filter((i) => i >= 0) : []
@@ -478,8 +695,9 @@ export function checkSettles(spec: Spec, scope: number): Result & { idle?: N[] }
     for (const order of orders(fired))
       for (const backwards of [false, true]) {
         const other = m.step(v.world, a, [...order, ...rest], backwards)
-        const same = other.end === 'ok' && encode(other.world) === encode(o.world)
-        if (same || other.end === 'full') continue
+        if (other.end === 'full' && !other.world) continue // too big to say
+        const all = other.end === 'ok' || other.end === 'full'
+        if (all && encode(other.world!) === encode(o.world)) continue
         const ns = order.map((i) => m.parts.rules[i]!.n)
         bad = {
           status: 'broken', why: 'order', blame: ns, suggest: [],
@@ -487,16 +705,20 @@ export function checkSettles(spec: Spec, scope: number): Result & { idle?: N[] }
             ...tell.path(v), tell.action(a),
             `Statements ${[...ns].sort(byN).join(' and ')} disagree about what happens next.`,
             `In the order written: ${tell.world(o.world)}.`,
-            `The other way round: ${other.end === 'ok' ? tell.world(other.world) : 'the change is refused'}.`,
+            `The other way round: ${all ? tell.world(other.world!) : other.end === 'loop' ? 'they never finish' : 'the change is refused'}.`,
           ],
         }
         return true
       }
-  })
+  }
   if (bad) return bad
-  const idle = stats.partial ? [] : [...spec.rules, ...spec.guards, ...spec.refuses].map((x) => x.n).filter((n) => !used.has(n))
-  const careful = rights.careful(stats.partial)
-  return { status: 'holds', ...stats, needs: [], idle, ...(careful.length ? { careful } : {}) }
+  const { all, short } = tried(spec, m, stats)
+  // Without a single "whenever" every change is over at once, however much there is to try.
+  if (short.length && m.parts.rules.length) return { status: 'gave up', ...all, why: short }
+  const some = short.length > 0 || stats.full !== undefined // what never happened here may still happen with more room
+  const idle = some ? [] : [...spec.rules, ...saidOf(spec.guards), ...spec.refuses].map((x) => x.n).filter((n) => !used.has(n))
+  const careful = rights.careful(some)
+  return { status: 'holds', ...all, needs: [], idle, ...(careful.length ? { careful } : {}) }
 }
 
 /**
@@ -540,17 +762,18 @@ class Rights {
     if (a.do === 'add') return `\nThis would stop it:\n  ${sayerOf(this.spec).say({ ...guard, act: 'add', when: [{ op: 'any', of: [is.value.lit === true ? { ...is, value: { lit: false } } : { ...is, op: 'ne' }, mine] }] })}`
     return ''
   }
+  leaks(): boolean { return this.all.some((r) => r.leaks.size > 0) }
   careful(partial: boolean): string[] {
     return this.all.flatMap((r) => [...r.leaks.values(), ...(r.had || partial ? [] : [`Nobody can ever say "${this.say(r.is)}", so statement ${r.n} never lets anyone through on that.`])])
   }
 }
 
-export type Case = { world: World; action: Action; result: World | null; numbers: Record<string, number>; sets: Record<string, number[]> }
+export type Case = { world: World; action: Action; result: World | null; link?: true; numbers: Record<string, number>; sets: Record<string, number[]> }
 
 /** Every change the checker knows about, for holding generated code to the same behaviour. */
-export function transitions(spec: Spec, scope: number, limit = 4000): { fields: Slice['fields']; cases: Case[] } {
+export function transitions(spec: Spec, scope: number, limit = 4000, one = false): { fields: Slice['fields']; cases: Case[] } {
   const slice = everything(spec, true)
-  const m = machineFor(spec, slice, scope)
+  const m = machineFor(spec, slice, scope, { all: true, one })
   const cases: Case[] = []
   let last: Visit | undefined
   let nth = 0
@@ -562,7 +785,7 @@ export function transitions(spec: Spec, scope: number, limit = 4000): { fields: 
     if (cases.length >= limit / 2 && nth % 8) return
     if (a.do !== 'restart' && a.do !== 'sign' && (o.end === 'ok' || o.end === 'refused')) {
       const after = o.end === 'ok' ? o.world : v.world
-      cases.push({ world: clone(v.world), action: a, result: o.end === 'ok' ? o.world : null, numbers: Object.fromEntries([...spec.numbers.keys()].map((n) => [n, m.number(after, n)])), sets: Object.fromEntries([...spec.views.keys()].map((s) => [s, m.members(after, { from: s, where: [] }).map((r) => r.id)])) })
+      cases.push({ world: clone(v.world), action: a, result: o.end === 'ok' ? o.world : null, ...(o.end === 'refused' && o.link ? { link: true } : {}), numbers: Object.fromEntries([...spec.numbers.keys()].map((n) => [n, m.number(after, n)])), sets: Object.fromEntries([...spec.views.keys()].map((s) => [s, m.members(after, { from: s, where: [] }).map((r) => r.id)])) })
     }
     return cases.length >= limit
   })
@@ -599,7 +822,7 @@ export function checkExample(spec: Spec, x: Extract<Meaning, { kind: 'example' }
     for (const a of actions) {
       const o = m.step(w, a)
       if (a.do !== 'tick') story.push(tell.action(a))
-      if (o.end === 'refused') return last && x.then === 'refused' ? { status: 'holds', situations: story.length, changes: story.length, needs: [o.by], partial: false } : broken(`Statement ${o.by} refuses that.`)
+      if (o.end === 'refused') return last && x.then === 'refused' ? { status: 'holds', situations: story.length, changes: story.length, needs: [o.by] } : broken(`Statement ${o.by} refuses that.`)
       if (o.end !== 'ok') return broken('That never finishes.')
       w = o.world
     }
@@ -607,10 +830,10 @@ export function checkExample(spec: Spec, x: Extract<Meaning, { kind: 'example' }
   if (x.then === 'refused') return broken('Nothing refuses that.')
   const got = m.members(w, x.then.of)
   if (got.length !== x.then.count) return broken(`Now there ${got.length === 1 ? 'is' : 'are'} ${got.length || 'no'} ${sayerOf(spec).some(x.then.of)}, not ${x.then.count}. In all: ${tell.world(w)}.`)
-  return { status: 'holds', situations: story.length, changes: story.length, needs: [], partial: false }
+  return { status: 'holds', situations: story.length, changes: story.length, needs: [] }
 }
 
 export function describe(spec: Spec, p: Promise_): string {
-  if (p.implied && p.kind === 'never') return `Every ${thingOf(spec, p.which.from).name} belongs to ${an((p.which.where[0] as { field: string }).field)} that still exists`
+  if (p.implied && p.kind === 'never') return lasting(thingOf(spec, p.which.from), { name: (p.which.where[0] as { field: string }).field }).replace(/\.$/, '')
   return sayerOf(spec).say({ ...p }).replace(/\.$/, '')
 }
