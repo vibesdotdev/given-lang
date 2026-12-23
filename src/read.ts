@@ -79,6 +79,8 @@ export const FORMS = [
 ]
 
 const DATE = /^\d{4}-\d\d-\d\d$/
+/** Is this written as a day, and one that there is? */
+const isDay = (x: string) => DATE.test(x) && !Number.isNaN(Date.parse(x)) && new Date(x).toISOString().startsWith(x)
 
 type Token = { raw: string; t: string; quoted?: boolean }
 
@@ -87,7 +89,7 @@ const TOKEN = /"[^"]*"|\d{4}-\d\d-\d\d|@[\w./-]*\w|\.{1,2}\/[\w./-]*\w|'s\b|’s
 function tokenize(words: string): Token[] {
   const out: Token[] = []
   for (const [raw] of words.matchAll(TOKEN)) {
-    if (raw.startsWith('"')) out.push({ raw: raw.slice(1, -1), t: raw, quoted: true })
+    if (raw.length > 1 && raw.startsWith('"')) out.push({ raw: raw.slice(1, -1), t: raw, quoted: true })
     else if (/^(a|an|the)$/.test(raw) || (!out.length && /^(A|An|The)$/.test(raw))) continue
     else out.push({ raw, t: raw.toLowerCase().replace('’', "'") })
   }
@@ -154,12 +156,24 @@ class Reader {
   }
   private where() { return this.done() ? 'at the end' : `where it says "${this.toks.slice(this.i, this.i + 3).map((x) => x.raw).join(' ')}"` }
   /** Is this the start of something to do? "End" is, unless it is a field: "and end is after its start". */
-  private verb(k: number): boolean { return this.peek(k) in VERBS && !['is', 'are', 'equals', '=', "'s", 'has'].includes(this.peek(k + 1)) }
+  private verb(k: number): boolean { return Object.hasOwn(VERBS, this.peek(k)) && !['is', 'are', 'equals', '=', "'s", 'has'].includes(this.peek(k + 1)) }
   private word(what: string): string {
     const tok = this.toks[this.i]
     if (!tok || tok.quoted || !/^[a-z]/.test(tok.t)) this.fail(`I expected ${what} ${this.where()}`)
     this.i++
     return tok.t
+  }
+
+  /** How many, or which one: nothing if the next word is not a whole number. Takes the word either way. */
+  private whole(): number | undefined {
+    const t = this.toks[this.i++]?.t ?? ''
+    return /^-?\d+$/.test(t) && Number.isSafeInteger(Number(t)) ? Number(t) : undefined
+  }
+  /** Parts of a whole are different in every database and language, so there are none here. */
+  private numeral(): number {
+    const t = this.peek()
+    if (t.includes('.')) this.fail(`${t} is not a whole number, and I can only count in those`, 'Count in something smaller, such as cents or grams.')
+    return this.whole() ?? this.fail(`${t} is too big a number`)
   }
 
   // ---- who is asking
@@ -208,8 +222,11 @@ class Reader {
     const w = this.word(what)
     const known = this.thing(w)
     if (known) return known
-    const name = singular(w)
-    const t: Thing = { name, plural: plural(name), fields: [], inferred: true, at: {} }
+    return this.newThing(singular(w), plural(singular(w)))
+  }
+  private newThing(name: string, many: string): Thing {
+    this.unsaid(many)
+    const t: Thing = { name, plural: many, fields: [], inferred: true, at: {} }
     this.spec.things.set(name, t)
     return t
   }
@@ -282,7 +299,7 @@ class Reader {
     if (tok.t === 'empty' && f?.type !== 'choice') { this.i++; return { lit: '' } }
     if (tok.quoted) { this.i++; return { lit: tok.raw } }
     if (DATE.test(tok.t)) { this.i++; return { lit: tok.t } }
-    if (/^-?\d/.test(tok.t)) { this.i++; return { lit: Number(tok.t) } }
+    if (/^-?\d/.test(tok.t)) return { lit: this.numeral() }
     if (this.eat('true')) return { lit: true }
     if (this.eat('false')) return { lit: false }
     if (this.eat('that') || (this.peek() === 'its' && this.eat('its'))) {
@@ -295,7 +312,7 @@ class Reader {
     if (this.eat('me')) return this.asker(), { named: 'me' }
     const one = this.named(this.spec.ones.map((o) => o.name), true)
     if (one) return this.mayUse(one), { named: one }
-    if (/^\d+$/.test(this.peek(1)) && this.spec.things.has(tok.t)) { this.i += 2; return { lit: Number(this.toks[this.i - 1]!.t) } } // "user 1"
+    if (/^\d+$/.test(this.peek(1)) && this.spec.things.has(tok.t)) { this.i++; return { lit: this.numeral() } } // "user 1"
     return { lit: this.word('a value') } // one of a fixed set of choices, checked against the field
   }
 
@@ -322,7 +339,7 @@ class Reader {
       : f.type === 'number' ? typeof v.lit === 'number'
       : f.type === 'choice' ? f.options.includes(String(v.lit))
       : f.type === 'text' ? typeof v.lit === 'string'
-      : f.type === 'date' ? v.lit === '' || (DATE.test(String(v.lit)) && !Number.isNaN(Date.parse(String(v.lit))))
+      : f.type === 'date' ? v.lit === '' || isDay(String(v.lit))
       : typeof v.lit === 'number'
     if (!ok) this.fail(`${f.name} can't be ${JSON.stringify(v.lit)}`, f.type === 'choice' ? `It can be ${f.options.join(', ')}.` : `It is a ${f.type}.`)
   }
@@ -364,11 +381,11 @@ class Reader {
     const by = this.backs(u, t, not)
     const more: Expr[] = []
     if (['in', 'for', 'at', 'on'].includes(this.peek())) {
-      this.i++
+      const link = this.toks[this.i++]!.t
       const v = exprOf(this.value(who), this.self(), this.spec.ones)
       const kind = kindOf(this.spec, v, this.env(who))
       const to = this.spec.things.get(kind && 'to' in kind ? kind.to ?? '' : '')
-      if (!to) this.fail(`I expected one of something after "${this.toks[this.i - 1]!.t}"`)
+      if (!to) this.fail(`I expected one of something after "${link}"`)
       more.push({ op: 'eq', of: [{ get: this.back(u, to), of: { var: this.nested() } }, v] })
     }
     if (this.startsPreds()) more.push(...this.inner(u, who))
@@ -383,7 +400,7 @@ class Reader {
   private names: Record<string, Thing> = {} // the ones that "there is a …" and "the number of …" are looking at
   private self(): 'row' | 'it' { return this.same ? 'row' : 'it' }
   private env(who?: Thing) { return { ...this.names, row: this.row, it: this.same ? this.row : who } }
-  private nested(): string { return 'abcdefgh'[Object.keys(this.names).length]! }
+  private nested(): string { return 'abcdefghijklmnopqrstuvwxyz'[Object.keys(this.names).length]! }
 
   /** Conditions about a thing, in a sentence that is about nothing else. */
   private about(t: Thing): Pred[] {
@@ -424,8 +441,8 @@ class Reader {
   private measure(left: Expr, who?: Thing): Expr {
     if (!this.eatAny('equals', '=')) this.eatAny('is', 'are')
     if (this.eat('divisible', 'by')) {
-      const by = Number(this.toks[this.i++]?.t)
-      if (!Number.isInteger(by) || by < 1) this.fail('I expected a whole number after "divisible by"')
+      const by = this.whole()
+      if (!by || by < 1) this.fail('I expected a whole number after "divisible by"')
       return { op: 'divides', by, of: [left] }
     }
     const not = this.peek(1) === 'in' && this.eat('not')
@@ -477,7 +494,7 @@ class Reader {
       const conds = this.startsPreds() ? this.inner(thingOf(this.spec, set), who) : []
       return { count: set, as, where: conds.length === 1 ? conds[0]! : { op: 'and', of: conds } }
     }
-    if (/^-?\d/.test(this.peek())) return { lit: Number(this.toks[this.i++]!.t) }
+    if (/^-?\d/.test(this.peek())) return { lit: this.numeral() }
     const root = this.eat('its') ? this.self() : this.eat('their') ? 'row' : this.eat('my') ? (this.asker(), 'me') : undefined
     if (root) return this.path({ get: this.word('a field'), of: { var: root } }, who)
     if (this.peek() === 'that') {
@@ -562,6 +579,7 @@ class Reader {
     const value = this.value(who, t.fields.find((f) => f.name === name))
     this.ordered(op, name === 'id' ? { type: 'ref', to: t.name } : t.fields.find((f) => f.name === name))
     if (name !== 'id') this.checkValue(this.field(t, name, () => this.typeOf(name, value, who)), value, who)
+    else if ('lit' in value && typeof value.lit !== 'number') this.fail(`id can't be ${JSON.stringify(value.lit)}`, 'It is a number.')
     return { field: name, op, value }
   }
 
@@ -611,22 +629,20 @@ class Reader {
       const f = who!.fields.find((x) => x.name === v.its)
       if (f?.type === 'ref') return { from: this.spec.things.get(f.to)!.plural, where: it(f.name) }
       let owned = this.thing(v.its) // "that user's sessions"
-      if (!owned && singular(v.its) !== v.its) {
-        owned = { name: singular(v.its), plural: v.its, fields: [], inferred: true, at: {} }
-        this.spec.things.set(owned.name, owned)
-      }
+      if (!owned && singular(v.its) !== v.its) owned = this.newThing(singular(v.its), v.its)
       if (!owned) this.fail(`I don't know how a ${who!.name} has "${v.its}"`, `Say who they belong to: "A ${singular(v.its)} belongs to a ${who!.name}."`)
       return { from: owned.plural, where: [{ field: this.back(owned, who!), op: 'eq', value: { its: 'id' } }] }
     }
     const from = this.setName()
-    if (/^\d+$/.test(this.peek())) return { from, where: [{ field: 'id', op: 'eq', value: { lit: Number(this.toks[this.i++]!.t) } }] } // "user 1"
+    if (/^\d+$/.test(this.peek())) return { from, where: [{ field: 'id', op: 'eq', value: { lit: this.numeral() } }] } // "user 1"
     return { from, where: !this.startsPreds() ? [] : who ? this.preds(thingOf(this.spec, from), who) : this.about(thingOf(this.spec, from)) }
   }
 
   // ---- effects
 
   private effect(who?: Thing): Effect {
-    const verb = VERBS[this.word('something to do')]
+    const word = this.word('something to do')
+    const verb = Object.hasOwn(VERBS, word) ? VERBS[word] : undefined
     if (!verb || verb === 'press' || verb === 'wait' || verb === 'sign') { this.i--; this.fail(`I don't know how to do this ${this.where()}`, 'I can remove, add, mark, set, increase and decrease.') }
     if (verb === 'remove') return { do: 'remove', which: this.some(who) }
     if (verb === 'up' || verb === 'down') { // "increase count of X by 1", "subtract 1 from count of X"
@@ -720,9 +736,9 @@ class Reader {
 
   private length(): number | undefined { // "5 minutes", "minute"
     const at = this.i
-    const many = /^\d+$/.test(this.peek()) ? Number(this.toks[this.i++]!.t) : 1
+    const many = /^\d+$/.test(this.peek()) ? this.whole() ?? 0 : 1
     const unit = SECONDS[singular(this.peek())]
-    if (unit) return this.i++, many * unit
+    if (typeof unit === 'number' && many >= 1 && many <= 1e8) return this.i++, many * unit
     this.i = at
   }
 
@@ -760,6 +776,7 @@ class Reader {
       } else {
         const view = { kind: 'view' as const, name: name.toLowerCase(), of: which }
         this.free(view.name)
+        for (let x: string | undefined = which.from; x; x = this.spec.views.get(x)?.of.from) if (x === view.name) this.fail(`"${x}" would be made from itself`, 'Choose another name here.')
         out.push(view)
         this.spec.views.set(view.name, { ...view, n: this.s.n })
       }
@@ -767,7 +784,12 @@ class Reader {
     return out
   }
 
+  /** Can this name be given to something? */
   private free(name: string) {
+    this.unsaid(name)
+    for (const t of this.spec.things.values()) if (t.plural === name) this.fail(`"${name}" already means every ${t.name}`, 'Choose another name here.')
+  }
+  private unsaid(name: string) {
     const old = this.spec.views.get(name) ?? this.spec.numbers.get(name)
     if (old) this.fail(`"${name}" already means something (statement ${old.n})`, typeof old.n === 'number' ? `To change it, append "Instead of statement ${old.n}, …".` : 'Choose another name here.')
   }
@@ -826,10 +848,8 @@ class Reader {
 
   private shape(): Meaning {
     const name = singular(this.word('a thing'))
-    const known = this.thing(name)
-    const t: Thing = known ?? { name, plural: plural(name), fields: [], inferred: false, at: {} }
+    const t = this.thing(name) ?? this.newThing(name, plural(name))
     t.inferred = false
-    this.spec.things.set(name, t)
     const fields: Field[] = []
     const put = (f: Field) => {
       if (f.name === 'id') this.fail('everything already has an id')
@@ -883,8 +903,7 @@ class Reader {
   private limit(): Limit {
     if (this.eat('two')) return this.twice()
     if (!this.eat('more', 'than')) return { kind: 'never', which: this.some() }
-    const max = Number(this.toks[this.i++]?.t)
-    if (!Number.isInteger(max)) this.fail('I expected a whole number after "more than"')
+    const max = this.whole() ?? this.fail('I expected a whole number after "more than"')
     const of = this.some()
     if (!this.eat('per')) return { kind: 'atmost', max, of }
     const per = this.word('who each one belongs to')
@@ -950,7 +969,7 @@ class Reader {
     this.eat('anything')
     this.expect('that')
     if (this.eat('would', 'break', 'statement')) {
-      const k = Number(this.toks[this.i++]?.t)
+      const k = this.whole() ?? NaN
       const n: N = this.eat('of') ? `${this.word('the name of a file')} ${k}` : k
       const p = this.spec.promises.find((x) => x.n === n)
       if (!p) this.fail(`statement ${n} is not a promise`, 'A promise says what there must never be, such as "There are never more than 2 sessions per user."')
@@ -968,7 +987,7 @@ class Reader {
         if (!label?.quoted) this.fail('I expected the button\'s label in quotes')
         if (!this.eat('for')) return { do: 'press', label: label.raw }
         const v = this.value()
-        const id = 'named' in v ? this.spec.ones.find((o) => o.name === v.named)!.id : 'lit' in v ? Number(v.lit) : NaN
+        const id = 'named' in v ? this.spec.ones.find((o) => o.name === v.named)!.id : typeof (v as { lit?: Lit }).lit === 'number' ? Number((v as { lit: Lit }).lit) : NaN
         if (!Number.isInteger(id)) this.fail('I expected which one, such as "user 1"')
         return { do: 'press', label: label.raw, id }
       }
@@ -978,7 +997,7 @@ class Reader {
         this.expect('as')
         this.eat(t.name)
         const v = this.value()
-        const id = 'named' in v ? this.spec.ones.find((o) => o.name === v.named)?.id : 'lit' in v ? Number(v.lit) : NaN
+        const id = 'named' in v ? this.spec.ones.find((o) => o.name === v.named)?.id : typeof (v as { lit?: Lit }).lit === 'number' ? Number((v as { lit: Lit }).lit) : NaN
         if (!Number.isInteger(id)) this.fail(`I expected who, such as "${t.name} 1"`)
         return { do: 'sign', id: id! }
       }
@@ -991,8 +1010,7 @@ class Reader {
         if (!o.answers.includes(answer) || Object.keys(given).some((f) => !o.gives.some((g) => g.name === f))) this.fail(`that is not an answer ${o.by} can give`)
         this.expect('for')
         this.eat(t.name)
-        const id = Number(this.toks[this.i++]?.t)
-        if (!Number.isInteger(id)) this.fail(`I expected which one, such as "${t.name} 1"`)
+        const id = this.whole() ?? this.fail(`I expected which one, such as "${t.name} 1"`)
         return { do: 'answer', thing: t.name, id, with: { ...Object.fromEntries(Object.entries(given).map(([f, v]) => [f, 'lit' in v ? v.lit : this.fail('an answer in an example has to be a plain value')])), answer } }
       }
       if (this.eat('wait')) return { do: 'pass', seconds: this.length() ?? this.fail('I expected how long, such as "5 minutes"') }
@@ -1006,8 +1024,7 @@ class Reader {
     if (this.eat('it', 'is', 'refused')) return { kind: 'example', do: steps, then: 'refused' }
     this.expect('there')
     this.expect('are', 'is')
-    const count = this.eat('no') ? 0 : Number(this.toks[this.i++]?.t)
-    if (!Number.isInteger(count)) this.fail('I expected how many there should be')
+    const count = this.eat('no') ? 0 : this.whole() ?? this.fail('I expected how many there should be')
     return { kind: 'example', do: steps, then: { count, of: this.some() } }
   }
 
@@ -1122,7 +1139,7 @@ class Reader {
     }
     for (const t of m.spec.things.values()) {
       const mine = spec.things.get(t.name)
-      owns(t.plural, !!mine)
+      owns(t.plural, !!mine || spec.views.has(t.plural) || spec.numbers.has(t.plural))
       const at = Object.fromEntries(Object.entries(t.at).map(([k, n]) => [k, label(n)]))
       if (!mine) spec.things.set(t.name, { ...t, fields: [...t.fields], inferred: false, at })
       else
@@ -1134,7 +1151,7 @@ class Reader {
     }
     for (const key of ['views', 'numbers'] as const)
       for (const [name, v] of m.spec[key]) {
-        owns(name, spec[key].has(name))
+        owns(name, spec[key].has(name) || [...spec.things.values()].some((t) => t.plural === name))
         ;(spec[key] as Map<string, unknown>).set(name, { ...v, n: label(v.n) })
       }
     if (m.spec.me) {
@@ -1148,6 +1165,7 @@ class Reader {
   }
 
   read(): Meaning[] {
+    if (this.toks.some((x) => x.t === '"')) this.fail('a quote mark is open and never closed', 'Put one on each side of the words: "Remove".')
     const out = this.sentence()
     if (!this.done()) this.fail(`I understood the start, but not ${this.where().replace('where it says ', '')}`)
     return out
@@ -1156,7 +1174,7 @@ class Reader {
   private sentence(): Meaning[] {
     if (this.eat('forget', 'statement') || this.eat('instead', 'of', 'statement')) {
       const more = this.toks[this.i - 2]!.t === 'of'
-      const n = Number(this.toks[this.i++]?.t)
+      const n = this.whole() ?? NaN
       const target = this.spec.statements.find((s) => s.n === n)
       if (!target) this.fail(`there is no earlier statement ${n}`)
       if (target.forgottenBy) this.fail(`statement ${n} was already replaced by statement ${target.forgottenBy}`)
@@ -1254,7 +1272,8 @@ export function setsIn(x: unknown, out = new Set<string>()): Set<string> {
   if (Array.isArray(x)) x.forEach((y) => setsIn(y, out))
   else if (x && typeof x === 'object')
     for (const [k, v] of Object.entries(x)) {
-      if (SETS.includes(k) && typeof v === 'string' && !/^[@.]/.test(v)) out.add(v)
+      if (k === 'with') Object.values(v as object).forEach((y) => setsIn(y, out)) // its keys are fields, whatever they are called
+      else if (SETS.includes(k) && typeof v === 'string' && !/^[@.]/.test(v)) out.add(v)
       else setsIn(v, out)
     }
   return out

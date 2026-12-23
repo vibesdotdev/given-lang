@@ -1,0 +1,1427 @@
+namespace given.english
+
+// English to middle form, by a fixed grammar, so a sentence always means the same thing. A sentence outside the
+// grammar is refused with a hint. src/read.ts is the same in TypeScript, down to the words of each refusal.
+
+/// Why a sentence can't be read. `file` is set when the trouble is in a file this one uses.
+pub struct Trouble { n: u64, line: u64, message: str, hint: str, file: str }
+
+pub struct Token { raw: str, t: str, quoted: bool = false }
+pub struct Sentence { n: u64, line: u64, words: str }
+
+// ---- cutting a file into sentences, and a sentence into words
+
+priv fn letter(b: u8) -> bool { std.text.is_ascii_alpha(b) }
+priv fn digit(b: u8) -> bool { std.text.is_ascii_digit(b) }
+priv fn in_word(b: u8) -> bool { std.text.is_ascii_alnum(b) || b == '_' }
+priv fn blank(b: u8) -> bool { b == ' ' || (b >= 9 && b <= 13) }
+
+/// Lines starting with # are headings and notes.
+pub fn sentences(source: str) -> Vec<Sentence> fails { Trouble } {
+    let out: Vec<Sentence> = []
+    let words = ""
+    let line: u64 = 0
+    let at: u64 = 0
+    for text in source.split("\n") {
+        at += 1
+        let bare = std.text.trim(text)
+        if bare.is_empty() || bare.starts_with("#") { continue }
+        for part in parts(text) {
+            if words.is_empty() { line = at }
+            words = std.text.trim("$words $part")
+            if words.ends_with(".") {
+                out.push(Sentence { n: out.len() + 1, line, words: std.text.trim(cut(words, 0, words.len - 1)) })
+                words = ""
+            }
+        }
+    }
+    if !words.is_empty() { fail Trouble { n: out.len() + 1, line, message: "this sentence never ends", hint: "End it with a full stop.", file: "" } }
+    out
+}
+/// A sentence ends at a full stop with a space after it, unless that is inside quotes.
+priv fn parts(text: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let quotes = text.count("\"")
+    let from: u64 = 0
+    let i: u64 = 0
+    while i < text.len {
+        if text.byte(i) == '"' { quotes -= 1 }
+        i += 1
+        if i < text.len && text.byte(i - 1) == '.' && blank(text.byte(i)) && quotes % 2 == 0 {
+            out.push(cut(text, from, i))
+            while i < text.len && blank(text.byte(i)) { i += 1 }
+            from = i
+        }
+    }
+    if from < text.len { out.push(cut(text, from, text.len)) }
+    out
+}
+
+/// Where the token that starts at `i` ends.
+priv fn token_end(s: str, i: u64) -> u64 {
+    let b = s.byte(i)
+    let run = i
+    if b == '"' { let e = std.text.find_from(s, "\"", i + 1) ?? 0; if e > 0 { return e + 1 } }
+    if day_at(s, i) { return i + 10 }
+    let path = if b == '@' { i + 1 } else if std.text.matches_at(s, i, "../") { i + 3 } else if std.text.matches_at(s, i, "./") { i + 2 } else { 0 }
+    if path > 0 {
+        run = path
+        while run < s.len && (in_word(s.byte(run)) || s.byte(run) == '.' || s.byte(run) == '/' || s.byte(run) == '-') { run += 1 }
+        while run > path && !in_word(s.byte(run - 1)) { run -= 1 }
+        if run > path { return run }
+    }
+    for own in ["'s", "’s"] { let e = i + own.len; if std.text.matches_at(s, i, own) && (e == s.len || !in_word(s.byte(e))) { return e } }
+    run = i + 1
+    if letter(b) { while run < s.len && (in_word(s.byte(run)) || s.byte(run) == '-') { run += 1 }; return run }
+    if digit(b) || (b == '-' && run < s.len && digit(s.byte(run))) {
+        while run < s.len && digit(s.byte(run)) { run += 1 }
+        if run + 1 < s.len && s.byte(run) == '.' && digit(s.byte(run + 1)) { run += 1; while run < s.len && digit(s.byte(run)) { run += 1 } }
+        return run
+    }
+    while run < s.len && s.byte(run) >= 128 && s.byte(run) < 192 { run += 1 } // the rest of one character
+    run
+}
+pub fn tokenize(s: str) -> Vec<Token> {
+    let out: Vec<Token> = []
+    let i: u64 = 0
+    while i < s.len {
+        if blank(s.byte(i)) { i += 1; continue }
+        let end = token_end(s, i)
+        let raw: str = cut(s, i, end)
+        i = end
+        if raw.len > 1 && raw.starts_with("\"") { out.push(Token { raw: cut(raw, 1, raw.len - 1), t: raw, quoted: true }); continue }
+        if among(raw, "a an the") || (out.is_empty() && among(raw, "A An The")) { continue }
+        out.push(Token { t: std.text.lower(raw).replace("’", "'"), raw })
+    }
+    for k in 1..out.len() { if out[k].t == "because" { out.truncate(k); break } } // reasons are for people
+    while !out.is_empty() && out[out.len() - 1].t == "," { out.pop() ?? break }
+    out
+}
+
+@derive(Copy, Eq)
+enum Verb { None, Remove, Add, Mark, Set, Up, Down, Press, Wait, Sign }
+priv fn verb_of(w: str) -> Verb {
+    if among(w, "remove removes delete deletes end ends") { .Remove } else if among(w, "add adds create creates") { .Add }
+    else if among(w, "mark marks") { .Mark } else if among(w, "set sets") { .Set } else if among(w, "increase raise") { .Up }
+    else if among(w, "decrease reduce lower subtract") { .Down } else if w == "press" { .Press } else if w == "wait" { .Wait } else if w == "sign" { .Sign } else { .None }
+}
+priv fn starts(w: str) -> bool { among(w, "given get whenever when never there only show each every forget instead then") }
+
+/// Ways to say a name: "active users", and "active user" when it is about one of them.
+priv fn spellings(name: str) -> Vec<str> {
+    let many = std.text.lower(name)
+    let words = many.split(" ")
+    let out: Vec<str> = [many.clone()]
+    for i in 0..words.len() {
+        let one = singular(words[i])
+        if one == words[i] { continue }
+        let said = words.clone()
+        said[i] = one
+        out.push(std.text.join(said, " "))
+    }
+    out
+}
+priv fn put(mut with: Vec<(str, Value)>, name: str, move v: Value) {
+    for i in 0..with.len() { if with[i].0 == name { with[i] = (name.clone(), move v); return } }
+    with.push((name.clone(), move v))
+}
+priv fn var(name: str) -> Expr { .Var { name: name.clone() } }
+priv fn get(field: str, move of: Expr) -> Expr { .Get { field: field.clone(), of } }
+priv fn number_lit(value: i64) -> Lit { .Number { value } }
+priv fn all_of(move conds: Vec<Expr>) -> Expr { if conds.len() == 1 { conds.pop() ?? .And { of: [] } } else { .And { of: conds } } }
+priv fn names_of(fs: Vec<Field>) -> str { let out: Vec<str> = []; for f in fs { out.push(f.name.clone()) }; std.text.join(out, ", ") }
+priv fn show_lit(x: Lit) -> str {
+    match x { .Flag { value } => if value { "true" } else { "false" }, .Number { value } => "$value", .Text { value } => std.json.encode<str>(value) }
+}
+
+/// Reads one sentence after another into `spec`.
+struct Reader {
+    spec: Spec,
+    files: Files,
+    s: Sentence,
+    i: u64 = 0,
+    toks: Vec<Token> = [],
+    row: Option<u64> = .None, // what the conditions being read are about
+    same: bool = false, // whether that is also what the sentence is about, so "its" and "their" are one
+    names: Vec<(str, u64)> = [], // the ones that "there is a …" and "the number of …" are looking at
+}
+
+// ---- tokens
+
+fn Reader.peek(r: Reader, k: u64) -> str { if r.i + k < r.toks.len() { r.toks[r.i + k].t.clone() } else { "" } }
+fn Reader.sees(r: Reader, k: u64, words: str) -> bool { r.i + k < r.toks.len() && among(r.toks[r.i + k].t, words) }
+fn Reader.done(r: Reader) -> bool { r.i >= r.toks.len() }
+/// Take all of these words, or none.
+fn Reader.eat(mut r: Reader, words: str) -> bool {
+    let k: u64 = 0
+    for w in words.split(" ") { if r.i + k >= r.toks.len() || r.toks[r.i + k].t != w { return false }; k += 1 }
+    r.i += k
+    true
+}
+/// Take one of these words.
+fn Reader.any(mut r: Reader, words: str) -> bool { if r.sees(0, words) { r.i += 1; true } else { false } }
+fn Reader.also(mut r: Reader) -> bool { r.eat(", and") || r.any(", and") }
+fn Reader.not(r: Reader, message: str, hint: str) -> Trouble { Trouble { n: r.s.n, line: r.s.line, message: message.clone(), hint: hint.clone(), file: "" } }
+fn Reader.expect(mut r: Reader, words: str) fails { Trouble } {
+    if !r.any(words) { let w = words.split(" "); fail r.not("I expected \"${w[0]}\" ${r.at()}", "") }
+}
+fn Reader.at(r: Reader) -> str { if r.done() { "at the end" } else { "where it says ${r.here()}" } }
+fn Reader.here(r: Reader) -> str {
+    let next: Vec<str> = []
+    for k in r.i..r.i + 3 { if k < r.toks.len() { next.push(r.toks[k].raw.clone()) } }
+    "\"${std.text.join(next, " ")}\""
+}
+/// Is this the start of something to do? "End" is, unless it is a field: "and end is after its start".
+fn Reader.verb(r: Reader, k: u64) -> bool { verb_of(r.peek(k)) != .None && !r.sees(k + 1, "is are equals = 's has") }
+fn Reader.word(mut r: Reader, what: str) -> str fails { Trouble } {
+    let t = r.peek(0)
+    if t.is_empty() || !std.text.is_ascii_lower(t.byte(0)) { fail r.not("I expected $what ${r.at()}", "") }
+    r.i += 1
+    t
+}
+fn Reader.numeric_next(r: Reader) -> bool {
+    let t = r.peek(0)
+    !t.is_empty() && (digit(t.byte(0)) || (t.len > 1 && t.byte(0) == '-' && digit(t.byte(1))))
+}
+/// How many, or which one: nothing if the next word is not a whole number. Takes the word either way.
+fn Reader.whole(mut r: Reader) -> Option<i64> {
+    let t = r.peek(0)
+    r.i += 1
+    let n = std.num.parse_i64(t) ?? { return .None }
+    if n < 9007199254740992 && n > -9007199254740992 { .Some(n) } else { .None }
+}
+fn Reader.amount_said(mut r: Reader) -> i64 fails { Trouble } {
+    let t = r.peek(0)
+    if t.contains(".") { fail r.not("$t is not a whole number, and I can only count in those", "Count in something smaller, such as cents or grams.") }
+    if r.whole() is .Some(n) { n } else { fail r.not("$t is too big a number", "") }
+}
+
+// ---- who is asking
+
+fn Reader.asker(r: Reader) -> u64 fails { Trouble } {
+    if r.spec.me is .Some(me) { r.spec.thing(me.0) ?? 0 }
+    else { fail r.not("I don't know who \"I\" and \"me\" are yet", "First append something like \"Given the signed-in user as me.\"") }
+}
+
+/// "I am an admin", "I am in admins", "I have no debts", "my age is at least 18", "I am signed in"
+fn Reader.about_me(mut r: Reader, who: Option<u64>) -> Vec<Pred> fails { Trouble } {
+    let t = r.asker()?
+    if r.peek(0) == "my" {
+        if r.sees(2, "'s times plus minus") { let left = r.sum(who, "", .None)?; return [.Test { of: r.measure(move left, who)? }] }
+        r.i += 1
+        let p = r.compare(t, who)?
+        if p is .Two { field, op, value } {
+            if value is .Lit(_) { return [.Me { is_so: .Some(p.clone()) }] }
+            return [.Test { of: .Two { op, a: get(field, var("me")), b: r.expr_of(value) } }]
+        }
+        return [.Me { is_so: .Some(move p) }]
+    }
+    r.expect("i")?
+    if r.eat("have") {
+        let out: Vec<Pred> = []
+        for p in r.has(t, who, "id", "me")? { out.push(if p is .Test(_) { p.clone() } else { .Me { is_so: .Some(p.clone()) } }) }
+        return out
+    }
+    r.expect("am")?
+    if r.eat("signed in") || r.eat("signed-in") { return [.Me { is_so: .None }] }
+    let not = r.peek(1) == "in" && r.eat("not")
+    if !r.eat("in") { return [.Me { is_so: .Some(r.state(t)?) }] }
+    let set = r.set_name()?
+    if r.of(set) != t { fail r.not("I am a ${r.spec.things[t].name}, so I can't be in $set", "") }
+    [.Me { is_so: .Some(.In { field: "id", not, set, by: .None }) }]
+}
+
+// ---- names
+
+fn Reader.of(r: Reader, set: str) -> u64 { r.spec.of(set) ?? 0 }
+fn Reader.name(r: Reader, t: u64) -> str { r.spec.things[t].name.clone() }
+fn Reader.many(r: Reader, t: u64) -> str { r.spec.things[t].plural.clone() }
+
+fn Reader.thing(r: Reader, name: str) -> Option<u64> fails { Trouble } {
+    let t = r.spec.thing(singular(name))
+    if t is .None { t = r.spec.thing(name) }
+    if t is .Some(i) { r.may_use(r.many(i))? }
+    t
+}
+/// A name from another file can be used once this file says so, so every borrowed name has a source.
+fn Reader.may_use(r: Reader, name: str) fails { Trouble } {
+    for o in r.spec.owner {
+        if o.0 == name && !r.spec.visible.contains(name) { fail r.not("\"$name\" belongs to ${o.1}.given, and this file doesn't say it uses it", "Append \"Use $name from ./${o.1}.\" before this.") }
+    }
+}
+fn Reader.new_thing(mut r: Reader, name: str, many: str) -> u64 fails { Trouble } {
+    r.unsaid(many)?
+    r.spec.things.push(Thing { name: name.clone(), plural: many.clone(), fields: [], inferred: true })
+    r.spec.things.len() - 1
+}
+fn Reader.thing_named(mut r: Reader, what: str) -> u64 fails { Trouble } {
+    let w = r.word(what)?
+    if r.thing(w)? is .Some(t) { return t }
+    let name = singular(w)
+    r.new_thing(name, plural(name))?
+}
+/// Take the longest of these names that is said here. Which one it is.
+fn Reader.named(mut r: Reader, names: Vec<str>, exact: bool) -> Option<u64> {
+    let order: Vec<u64> = []
+    for i in 0..names.len() { order.push(i) }
+    order.sort_by { (a: u64, b: u64) -> Ordering => names[b].len.cmp(names[a].len) }
+    for i in order {
+        if exact { if r.eat(std.text.lower(names[i])) { return .Some(i) } }
+        else { for s in spellings(names[i]) { if r.eat(s) { return .Some(i) } } }
+    }
+    .None
+}
+fn Reader.view_names(r: Reader) -> Vec<str> { let out: Vec<str> = []; for v in r.spec.views { out.push(v.m.name.clone()) }; out }
+fn Reader.one_names(r: Reader) -> Vec<str> { let out: Vec<str> = []; for v in r.spec.ones { out.push(v.m.name.clone()) }; out }
+/// "active user", for one of active users.
+fn Reader.one_of(mut r: Reader) -> str fails { Trouble } {
+    for v in r.view_names() {
+        let t = r.of(v)
+        if r.eat(one_word(v, r.many(t), r.name(t))) { r.may_use(v)?; return v.clone() }
+    }
+    r.set_name()?
+}
+/// A view or a thing, by its plural or singular name. The longest name wins.
+fn Reader.set_name(mut r: Reader) -> str fails { Trouble } {
+    let names = r.view_names()
+    if r.named(names, false) is .Some(i) { r.may_use(names[i])?; return names[i].clone() }
+    let t = r.thing_named("the name of a set")?
+    r.many(t)
+}
+fn Reader.fresh_name(mut r: Reader) -> str fails { Trouble } {
+    let words: Vec<str> = []
+    while !r.done() && !r.sees(0, ", and") { words.push(r.toks[r.i].raw.clone()); r.i += 1 }
+    if words.is_empty() { fail r.not("I expected a name after \"as\"", "") }
+    std.text.join(words, " ")
+}
+/// The field with this name, or nothing if this sentence may be the one that says there is one.
+fn Reader.known(r: Reader, t: u64, name: str) -> Option<Field> fails { Trouble } {
+    let x: view Thing = r.spec.things[t]
+    if x.field(name) is .Some(f) { return .Some(f) }
+    if !x.inferred {
+        let has = if x.fields.is_empty() { "nothing yet" } else { names_of(x.fields) }
+        fail r.not("a ${x.name} has no \"$name\"", "It has: $has. To add one, append \"A ${x.name} has a $name.\"")
+    }
+    .None
+}
+fn Reader.gains(mut r: Reader, t: u64, f: Field) {
+    r.spec.things[t].fields.push(f.clone())
+    r.spec.things[t].at.push((f.name.clone(), "${r.s.n}"))
+}
+fn Reader.field(mut r: Reader, t: u64, name: str, kind: given.Type) -> Field fails { Trouble } {
+    if r.known(t, name)? is .Some(f) { return f }
+    let f = Field { name: name.clone(), kind }
+    r.gains(t, f)
+    f
+}
+
+// ---- values and conditions
+
+/// "the product of that order" is another way to say "that order's product".
+fn Reader.turn(mut r: Reader) {
+    if r.peek(1) != "of" || r.peek(2) != "that" || r.i + 3 >= r.toks.len() { return }
+    let field = r.toks[r.i].clone()
+    r.toks[r.i] = r.toks[r.i + 2].clone()
+    r.toks[r.i + 1] = r.toks[r.i + 3].clone()
+    r.toks[r.i + 2] = Token { raw: "'s", t: "'s" }
+    r.toks[r.i + 3] = move field
+}
+fn Reader.self_name(r: Reader) -> str { if r.same { "row" } else { "it" } }
+fn Reader.env(r: Reader, who: Option<u64>) -> Env { Env { names: r.names.clone(), row: r.row, it: if r.same { r.row } else { who } } }
+fn Reader.kind(r: Reader, e: Expr, who: Option<u64>) -> Option<Field> { r.spec.kind(e, r.env(who)) }
+fn Reader.nested(r: Reader) -> str { let k = r.names.len(); cut("abcdefghijklmnopqrstuvwxyz", k, k + 1) }
+/// A short value written out in full.
+fn Reader.expr_of(r: Reader, v: Value) -> Expr {
+    match v {
+        .Calc { of } => of.clone()
+        .Lit { value } => .Lit { value: value.clone() }
+        .Its { field } => get(field, var(r.self_name()))
+        .Named { name } => if name == "me" { get("id", var("me")) } else { .Lit { value: number_lit(if r.spec.one(name) is .Some(o) { r.spec.ones[o].m.id } else { 0 }) } }
+    }
+}
+
+fn Reader.value(mut r: Reader, who: Option<u64>, f: Option<Field>) -> Value fails { Trouble } {
+    r.turn()
+    if r.sees(0, "my their number") {
+        let e = r.sum(who, "", .None)?
+        if r.same { if e is .Get { field, of } { if of is .Var(name) { if name == "row" { return .Its { field: field.clone() } } } } }
+        return .Calc { of: e }
+    }
+    let v = r.simple(who, f)?
+    if v is .Its(field) { if r.peek(0) == "'s" { // "that order's product's price"
+        let whose = r.path(get(field, var(r.self_name())), who)?
+        return .Calc { of: r.sum(who, "", .Some(move whose))? }
+    } }
+    if r.sees(0, "times plus minus") {
+        let e = r.expr_of(v)
+        if r.counts(e, who) { return .Calc { of: r.sum(who, "", .Some(move e))? } }
+    }
+    v
+}
+fn Reader.simple(mut r: Reader, who: Option<u64>, f: Option<Field>) -> Value fails { Trouble } {
+    if r.done() { fail r.not("I expected a value at the end", "") }
+    let tok = r.toks[r.i].clone()
+    if tok.t == "empty" && !(if f is .Some(x) { x.kind == .Choice } else { false }) { r.i += 1; return .Lit { value: .Text { value: "" } } }
+    if tok.quoted || is_date(tok.t) { r.i += 1; return .Lit { value: .Text { value: if tok.quoted { tok.raw } else { tok.t } } } }
+    if r.numeric_next() { return .Lit { value: number_lit(r.amount_said()?) } }
+    if r.eat("true") { return .Lit { value: .Flag { value: true } } }
+    if r.eat("false") { return .Lit { value: .Flag { value: false } } }
+    if r.any("that its") {
+        let .Some(t) = who else { fail r.not("\"that\" has nothing to refer to here", "") }
+        if tok.t == "its" { return .Its { field: r.word("a field")? } }
+        let said = singular(r.word("what \"that\" refers to")?)
+        if said != r.name(t) { fail r.not("\"that $said\" is unclear: this sentence is about a ${r.name(t)}", "") }
+        return .Its { field: if r.eat("'s") { r.word("a field")? } else { "id" } }
+    }
+    if r.eat("me") { r.asker()?; return .Named { name: "me" } }
+    let ones = r.one_names()
+    if r.named(ones, true) is .Some(i) { r.may_use(ones[i])?; return .Named { name: ones[i].clone() } }
+    let next = r.peek(1)
+    if !next.is_empty() && digit(next.byte(0)) && !next.contains(".") && !is_date(next) && r.spec.thing(tok.t).is_some() { r.i += 1; return .Lit { value: number_lit(r.amount_said()?) } } // "user 1"
+    .Lit { value: .Text { value: r.word("a value")? } } // one of a fixed set of choices, checked against the field
+}
+
+/// The kind of field that would hold this.
+fn Reader.type_of(r: Reader, name: str, v: Value, who: Option<u64>) -> Field fails { Trouble } {
+    let f = Field { name: "", kind: .Text }
+    match v {
+        .Named { name: one } => { f.kind = .Ref; f.to = if one == "me" { r.name(r.asker()?) } else { r.spec.ones[r.spec.one(one) ?? 0].m.thing.clone() } }
+        .Its { field } => {
+            let t = who ?? 0
+            if field == "id" { f.kind = .Ref; f.to = r.name(t) }
+            else if r.spec.things[t].field(field) is .Some(x) { f = x }
+            else { fail r.not("a ${r.name(t)} has no \"$field\"", "") }
+        }
+        .Calc { of } => { if r.kind(of, who) is .Some(k) { f = k } else { f.kind = .Number } }
+        .Lit { value } => { f.kind = match value { .Flag { .. } => .Flag, .Number { .. } => .Number, .Text { value: t } => if is_date(t) { .Date } else { .Text } } }
+    }
+    f.name = name.clone()
+    f
+}
+
+fn Reader.check_value(r: Reader, f: Field, v: Value, who: Option<u64>) fails { Trouble } {
+    let kind: Option<Field> = match v {
+        .Calc { of } => r.kind(of, who)
+        .Its { field } => { let t = if r.same { r.row } else { who }; if field != "id" && t is .Some(i) { r.spec.things[i].field(field) } else { .None } }
+        _ => .None
+    }
+    let said = if f.kind == .Ref { f.to.clone() } else { kind_name(f.kind) }
+    if kind is .Some(k) {
+        if k.kind != f.kind || (f.kind == .Ref && k.to != f.to) { fail r.not("${f.name} is a $said, and this is a ${if k.kind == .Ref { k.to.clone() } else { kind_name(k.kind) }}", "") }
+    }
+    if v is .Named(name) { if name == "me" {
+        let me = r.name(r.asker()?)
+        if !(f.kind == .Ref && f.to == me) { fail r.not("${f.name} can't be me", "I am a $me.") }
+    } }
+    let .Lit { value } = v else { return }
+    let ok = match f.kind {
+        .Flag => value is .Flag(_)
+        .Number | .Ref => value is .Number(_)
+        .Choice => if value is .Text(t) { f.options.contains(t) } else { false }
+        .Text => value is .Text(_)
+        .Date => if value is .Text(t) { t.is_empty() || real_day(t) } else { false }
+    }
+    if !ok { fail r.not("${f.name} can't be ${show_lit(value)}", if f.kind == .Choice { "It can be ${std.text.join(f.options, ", ")}." } else { "It is a ${kind_name(f.kind)}." }) }
+}
+/// Is this written as a day, and one that there is?
+priv fn real_day(t: str) -> bool {
+    if !is_date(t) { return false }
+    let y: u64 = std.num.parse_u64(cut(t, 0, 4)) ?? 0
+    let m: u64 = std.num.parse_u64(cut(t, 5, 7)) ?? 0
+    let d: u64 = std.num.parse_u64(cut(t, 8, 10)) ?? 0
+    let leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0
+    let days: u64 = if m == 2 { if leap { 29 } else { 28 } } else if m == 4 || m == 6 || m == 9 || m == 11 { 30 } else { 31 }
+    m >= 1 && m <= 12 && d >= 1 && d <= days
+}
+
+/// "active", "not active", "inactive", or one of the choices: "paid" for an order whose status is paid.
+fn Reader.state(mut r: Reader, t: u64) -> Pred fails { Trouble } {
+    let not = r.eat("not")
+    let w = r.word("a flag")?
+    let flag: Pred = .Two { field: w.clone(), op: .Eq, value: .Lit { value: .Flag { value: !not } } }
+    if !r.is_flag(t, w) {
+        if w.starts_with("in") && r.is_flag(t, cut(w, 2, w.len)) { return .Two { field: cut(w, 2, w.len), op: .Eq, value: .Lit { value: .Flag { value: not } } } }
+        let choices: Vec<str> = []
+        for f in r.spec.things[t].fields { if f.kind == .Choice && f.options.contains(w) { choices.push(f.name.clone()) } }
+        if choices.len() > 1 { fail r.not("\"$w\" could be the ${std.text.join(choices, " or the ")}", "Say which, such as \"${choices[0]} equals $w\".") }
+        if choices.len() == 1 { return .Two { field: choices[0].clone(), op: if not { .Ne } else { .Eq }, value: .Lit { value: .Text { value: w } } } }
+    }
+    if r.field(t, w, .Flag)?.kind != .Flag { fail r.not("a ${r.name(t)}'s $w is not something that is on or off", "") }
+    flag
+}
+fn Reader.is_flag(r: Reader, t: u64, name: str) -> bool { if r.spec.things[t].field(name) is .Some(f) { f.kind == .Flag } else { false } }
+
+/// The field that says which one something belongs to: a loan's book.
+fn Reader.back(mut r: Reader, of: u64, to: u64) -> str fails { Trouble } { r.backs(of, to, false)?[0].clone() }
+fn Reader.backs(mut r: Reader, of: u64, to: u64, many: bool) -> Vec<str> fails { Trouble } {
+    let name = r.name(to)
+    let refs: Vec<str> = []
+    for f in r.spec.things[of].fields { if f.kind == .Ref && f.to == name { refs.push(f.name.clone()) } }
+    if refs.len() > 1 && !many { fail r.not("a ${r.name(of)} belongs to a $name in more than one way: ${std.text.join(refs, ", ")}", "") }
+    if !refs.is_empty() { return refs }
+    if !r.spec.things[of].inferred { fail r.not("I don't know how a $name has ${r.many(of)}", "Say who they belong to: \"A ${r.name(of)} belongs to a $name.\"") }
+    r.gains(of, Field { name: name.clone(), kind: .Ref, to: name.clone() })
+    [name]
+}
+
+/// "it has no sessions", "its person has a membership in its room": what `field` of the row says has it.
+fn Reader.has(mut r: Reader, t: u64, who: Option<u64>, field: str, whose: str) -> Vec<Pred> fails { Trouble } {
+    let not = r.eat("no")
+    r.eat("any")
+    let set = r.set_name()?
+    let u = r.of(set)
+    let by = r.backs(u, t, not)?
+    let more: Vec<Expr> = []
+    if r.sees(0, "in for at on") {
+        let link = r.peek(0)
+        r.i += 1
+        let v = r.value(who, .None)?
+        let e = r.expr_of(v)
+        let to: Option<u64> = if r.kind(e, who) is .Some(k) { r.spec.thing(k.to) } else { .None }
+        let .Some(x) = to else { fail r.not("I expected one of something after \"$link\"", "") }
+        more.push(.Two { op: .Eq, a: get(r.back(u, x)?, var(r.nested())), b: move e })
+    }
+    if r.starts_preds() { more.append_move(r.inner(u, who)?) }
+    let out: Vec<Pred> = []
+    for b in by {
+        if more.is_empty() { out.push(.In { field: field.clone(), not, set: set.clone(), by: .Some(b.clone()) }); continue }
+        let conds: Vec<Expr> = [.Two { op: .Eq, a: get(b, var(r.nested())), b: get(field, var(whose)) }]
+        conds.append_move(more.clone())
+        out.push(r.exists(set, move conds, not))
+    }
+    out
+}
+
+/// Conditions about a thing, in a sentence that is about nothing else.
+fn Reader.about(mut r: Reader, t: u64) -> Vec<Pred> fails { Trouble } {
+    let was = r.same
+    r.same = true
+    let out = r.preds(t, .Some(t))?
+    r.same = was
+    out
+}
+fn Reader.exists(r: Reader, set: str, move conds: Vec<Expr>, not: bool) -> Pred {
+    let name = r.nested()
+    if conds.len() == 1 && r.same { // the short way to say it
+        if conds[0] is .Two { op, a, b } { if op == .Eq { if a is .Get { field: fa, of: oa } { if b is .Get { field: fb, of: ob } {
+            if oa == var(name) && ob == var("row") { return .In { field: fb.clone(), not, set: set.clone(), by: if fa == "id" { .None } else { .Some(fa.clone()) } } }
+        } } } }
+    }
+    let some: Expr = .Some { set: set.clone(), name, so: all_of(move conds) }
+    .Test { of: if not { .Not { of: some } } else { some } }
+}
+
+/// "with user equals its user and age at least 18", about the ones being looked through. "Its" is still what the sentence is about.
+fn Reader.inner(mut r: Reader, u: u64, who: Option<u64>) -> Vec<Expr> fails { Trouble } {
+    let name = r.nested()
+    let out: Vec<Expr> = []
+    r.any("with whose where that which who")
+    r.names.push((name.clone(), u))
+    loop {
+        if r.any("is are") { // "that is active"
+            if r.state(u)? is .Two { field, op, value } { out.push(.Two { op, a: get(field, var(name)), b: r.expr_of(value) }) }
+        } else {
+            let left = r.sum(who, name, .None)?
+            out.push(r.measure(move left, who)?)
+        }
+        if r.peek(0) == "and" && !r.sees(1, "its it their they that there i my number") && !r.verb(1) && !starts(r.peek(1)) { r.i += 1 } else { break }
+    }
+    r.names.truncate(r.names.len() - 1)
+    out
+}
+
+/// The rest of a comparison, after its left side.
+fn Reader.measure(mut r: Reader, move left: Expr, who: Option<u64>) -> Expr fails { Trouble } {
+    if !r.any("equals =") { r.any("is are") }
+    if r.eat("divisible by") {
+        let by = r.whole() ?? 0
+        if by < 1 { fail r.not("I expected a whole number after \"divisible by\"", "") }
+        return .Divides { by, of: left }
+    }
+    let not = r.peek(1) == "in" && r.eat("not")
+    if r.eat("in") {
+        let set = r.set_name()?
+        let some: Expr = .Some { set, name: r.nested(), so: .Two { op: .Eq, a: get("id", var(r.nested())), b: left } }
+        return if not { .Not { of: some } } else { some }
+    }
+    let op = r.how()?
+    let kind = r.kind(left, who)
+    let v = r.value(who, kind)?
+    r.ordered(op, kind)?
+    if kind is .Some(k) { r.check_value(Field { name: if left is .Get { field, .. } { field.clone() } else { "this" }, ..k.clone() }, v, who)? }
+    .Two { op, a: left, b: r.expr_of(v) }
+}
+fn Reader.ordered(r: Reader, op: given.Op, kind: Option<Field>) fails { Trouble } {
+    if op == .Eq || op == .Ne { return }
+    if kind is .Some(k) { if k.kind is .Flag | .Choice | .Ref { fail r.not("only numbers, dates and text come before or after each other", "") } }
+}
+fn Reader.how(mut r: Reader) -> given.Op fails { Trouble } {
+    let not = r.eat("not")
+    let op: given.Op = if r.eat("more than") || r.eat("after") { .Gt } else if r.eat("less than") || r.eat("before") { .Lt }
+        else if r.eat("at least") || r.eat("on or after") { .Ge } else if r.eat("at most") || r.eat("on or before") { .Le } else if not { .Ne } else { .Eq }
+    if not && op != .Ne { fail r.not("\"not more than\" is easy to misread", "Say \"at most\" or \"at least\".") }
+    op
+}
+
+fn Reader.product(mut r: Reader, move x: Expr, who: Option<u64>, bare: str) -> Expr fails { Trouble } {
+    while r.counts(x, who) && r.eat("times") { let b = r.factor(who, bare)?; x = r.numbers(.Times, move x, move b, who)? }
+    x
+}
+/// `bare` is whose field a word by itself is.
+fn Reader.sum(mut r: Reader, who: Option<u64>, bare: str, move first: Option<Expr>) -> Expr fails { Trouble } {
+    let start = if first is .Some(x) { x.clone() } else { r.factor(who, bare)? }
+    let out = r.product(move start, who, bare)?
+    loop {
+        if !r.counts(out, who) {
+            if r.names.is_empty() && r.sees(0, "times plus minus") { fail r.not("\"${r.peek(0)}\" needs a number on both sides", "") }
+            return out // so "with room equals its room times 2" doubles how many there are
+        }
+        let op: given.Op = if r.eat("plus") { .Plus } else if r.eat("minus") { .Minus } else { return out }
+        let f = r.factor(who, bare)?
+        let b = r.product(move f, who, bare)?
+        out = r.numbers(op, move out, move b, who)?
+    }
+}
+fn Reader.counts(r: Reader, e: Expr, who: Option<u64>) -> bool { if r.kind(e, who) is .Some(k) { k.kind == .Number } else { false } }
+fn Reader.numbers(r: Reader, op: given.Op, move a: Expr, move b: Expr, who: Option<u64>) -> Expr fails { Trouble } {
+    if !r.counts(a, who) || !r.counts(b, who) { fail r.not("\"${if op == .Plus { "plus" } else if op == .Minus { "minus" } else { "times" }}\" needs a number on both sides", "") }
+    .Two { op, a, b }
+}
+fn Reader.factor(mut r: Reader, who: Option<u64>, bare: str) -> Expr fails { Trouble } {
+    if r.eat("number of") {
+        let set = r.set_name()?
+        let name = r.nested()
+        let conds: Vec<Expr> = if r.starts_preds() { r.inner(r.of(set), who)? } else { [] }
+        return .Count { set, name, so: all_of(move conds) }
+    }
+    if r.numeric_next() { return .Lit { value: number_lit(r.amount_said()?) } }
+    let root = if r.eat("its") { r.self_name() } else if r.eat("their") { "row" } else if r.eat("my") { r.asker()?; "me" } else { "" }
+    if !root.is_empty() { return r.path(get(r.word("a field")?, var(root)), who)? }
+    if r.peek(0) == "that" {
+        let v = r.simple(who, .None)?
+        let e = r.expr_of(v)
+        return if e is .Get { .. } { r.path(move e, who)? } else { e }
+    }
+    if bare.is_empty() { fail r.not("I expected a number, or a field such as \"its price\" ${r.at()}", "") }
+    r.path(get(r.word("a field")?, var(bare)), who)?
+}
+
+/// The rest of "room's size", following each link to what it points at.
+fn Reader.path(mut r: Reader, move e: Expr, who: Option<u64>) -> Expr fails { Trouble } {
+    let .Get { field, of } = e else { return e }
+    let .Some(t) = r.spec.whose(of, r.env(who)) else { fail r.not("I don't know whose $field this is", "") }
+    let next = if r.eat("'s") { r.word("a field")? } else { "" }
+    let f: Option<Field> = .None
+    if field != "id" {
+        f = r.known(t, field)?
+        if f is .None {
+            let new = Field { name: field.clone(), kind: if next.is_empty() { .Number } else { .Ref } }
+            if !next.is_empty() { new.to = r.linked(field)? }
+            r.gains(t, new)
+            f = .Some(move new)
+        }
+    }
+    if next.is_empty() { return e.clone() }
+    let to: Option<u64> = if f is .Some(x) { if x.kind == .Ref { r.spec.thing(x.to) } else { .None } } else { .None }
+    let .Some(u) = to else { fail r.not("a ${r.name(t)}'s $field is not another thing, so it has no $next", "") }
+    r.path(get(next, .Find { set: r.many(u), id: e.clone() }), who)?
+}
+fn Reader.linked(r: Reader, name: str) -> str fails { Trouble } {
+    if r.spec.thing(name).is_some() { name.clone() } else { fail r.not("I don't know what a $name is", "Say it first, such as \"A $name has a name.\"") }
+}
+
+/// One condition. Having none of something can take several, one for each way of belonging.
+fn Reader.pred(mut r: Reader, t: u64, who: Option<u64>) -> Vec<Pred> fails { Trouble } {
+    if r.peek(0) == "my" || (r.peek(0) == "i" && r.sees(1, "am have")) { return r.about_me(who)? }
+    if r.peek(0) == "where" && r.peek(1) == "there" { r.i += 1 }
+    if r.eat("there are") || r.eat("there is") {
+        let not = r.eat("no")
+        let other = r.any("another other")
+        let set = r.set_name()?
+        let u = r.of(set)
+        if other && u != t { fail r.not("a ${r.name(t)} is not one of $set, so there is no \"other\" one", "") }
+        let conds: Vec<Expr> = []
+        if other { conds.push(.Two { op: .Ne, a: get("id", var(r.nested())), b: get("id", var("row")) }) }
+        if r.starts_preds() { conds.append_move(r.inner(u, who)?) }
+        if !conds.is_empty() { return [r.exists(set, move conds, not)] }
+        return if not { [.None { set }] } else { [.Test { of: .Some { set, name: r.nested(), so: .And { of: [] } } }] }
+    }
+    let me: Value = .Named { name: "me" }
+    if r.eat("it belongs to me") { let a = r.asker()?; return [.Two { field: r.back(t, a)?, op: .Eq, value: move me }] }
+    let not = r.eat("it is not me")
+    if not || r.eat("it is me") {
+        if r.asker()? != t { fail r.not("a ${r.name(t)} can't be me", "Say who it belongs to, such as \"its owner is me\".") }
+        return [.Two { field: "id", op: if not { .Ne } else { .Eq }, value: move me }]
+    }
+    if r.eat("with no") { r.i -= 1; return r.has(t, who, "id", "row")? }
+    if r.sees(0, "that which who it") && r.sees(1, "has have") { r.i += 2; return r.has(t, who, "id", "row")? }
+    if r.sees(0, "its whose") && r.sees(2, "has have") { // "its person has a membership in its room"
+        r.i += 1
+        let name = r.word("a field")?
+        r.i += 1
+        let f = r.known(t, name)? ?? { let new = Field { name: name.clone(), kind: .Ref, to: r.linked(name)? }; r.gains(t, new); new }
+        if f.kind != .Ref { fail r.not("a ${r.name(t)}'s $name is not another thing, so it can't have any", "") }
+        return r.has(r.spec.thing(f.to) ?? 0, who, name, "row")?
+    }
+    [r.compare(t, who)?]
+}
+
+fn Reader.compare(mut r: Reader, t: u64, who: Option<u64>) -> Pred fails { Trouble } {
+    if r.any("that which who it") {
+        r.expect("is are")?
+        let not = r.peek(0) == "not" && r.peek(1) == "in" && r.eat("not")
+        if r.eat("in") { return .In { field: "id", not, set: r.set_name()?, by: .None } }
+        return r.state(t)?
+    }
+    r.any("with whose where")
+    let at = r.i
+    let lead = r.any("its their")
+    let long = r.sees(1, "'s times plus minus") || (r.peek(1) == "is" && r.peek(2) == "divisible")
+    if long || (r.peek(0) == "number" && r.peek(1) == "of") {
+        if lead { r.i = at }
+        let left = r.sum(who, "row", .None)?
+        return .Test { of: r.measure(move left, who)? }
+    }
+    let name = r.word("a field")?
+    if !r.any("equals =") { r.any("is are") }
+    let not = r.peek(1) == "in" && r.eat("not")
+    if r.eat("in") {
+        let set = r.set_name()?
+        if name != "id" { if r.known(t, name)? is .None { r.gains(t, Field { name: name.clone(), kind: .Ref, to: r.name(r.of(set)) }) } }
+        return .In { field: name, not, set, by: .None }
+    }
+    let op = r.how()?
+    let value = r.value(who, r.spec.things[t].field(name))?
+    r.ordered(op, if name == "id" { .Some(Field { name: "id", kind: .Ref, to: r.name(t) }) } else { r.spec.things[t].field(name) })?
+    if name == "id" { if value is .Lit(x) { if !(x is .Number(_)) { fail r.not("id can't be ${show_lit(x)}", "It is a number.") } } }
+    else { r.fits(t, name, value, who)? }
+    .Two { field: name, op, value }
+}
+/// Can this field hold this? If nobody said what the field is, this does.
+fn Reader.fits(mut r: Reader, t: u64, name: str, v: Value, who: Option<u64>) fails { Trouble } {
+    let f = r.known(t, name)? ?? { let new = r.type_of(name, v, who)?; r.gains(t, new); new }
+    r.check_value(f, v, who)?
+}
+
+fn Reader.preds(mut r: Reader, t: u64, who: Option<u64>) -> Vec<Pred> fails { Trouble } {
+    let was = r.row
+    r.row = .Some(t)
+    let ps = r.conditions(t, who)?
+    let out = r.someone(ps)?
+    r.row = was
+    out
+}
+priv fn lacks(p: Pred) -> bool {
+    if p is .Test(e) { if e is .Not(_) { let m = Mentions {}; m.expr(e); return m.me } }
+    false
+}
+/// "There is no … with owner equals me" would be so for nobody, so it also asks for someone to be signed in.
+fn Reader.someone(r: Reader, ps: Vec<Pred>) -> Vec<Pred> fails { Trouble } {
+    let out: Vec<Pred> = []
+    let signed = false
+    for p in ps {
+        if p is .Any(of) { for x in of { if lacks(x) { fail r.not("nobody has nothing, so this would let in anyone who is not signed in", "Say this in a sentence of its own, without \"or\".") } } }
+        let just = p == Pred.Me { is_so: .None }
+        if (just || lacks(p)) && !signed { signed = true; out.push(.Me { is_so: .None }) }
+        if !just { out.push(p.clone()) }
+    }
+    out
+}
+fn Reader.more(r: Reader) -> bool { r.peek(0) == "and" && !r.verb(1) && (!starts(r.peek(1)) || (r.peek(1) == "there" && r.sees(2, "is are"))) }
+fn Reader.mixed(r: Reader) -> Trouble { r.not("\"and\" and \"or\" together can be read in two ways", "Name one part first with \"Get … as …\", or say it in two sentences.") }
+fn Reader.conditions(mut r: Reader, t: u64, who: Option<u64>) -> Vec<Pred> fails { Trouble } {
+    let out = r.pred(t, who)?
+    if r.peek(0) == "or" {
+        let several = out.len() > 1
+        while r.eat("or") {
+            let next = r.pred(t, who)?
+            if next.len() > 1 { fail r.mixed() }
+            out.append_move(move next)
+        }
+        if several || r.more() { fail r.mixed() }
+        return [.Any { of: out }]
+    }
+    while r.more() { r.i += 1; out.append_move(r.pred(t, who)?) }
+    if r.peek(0) == "or" { fail r.mixed() }
+    out
+}
+fn Reader.starts_preds(r: Reader) -> bool { r.sees(0, "with whose where") || (r.sees(0, "that which who") && r.sees(1, "is are has have")) }
+
+priv fn just(field: str, move value: Value) -> Vec<Pred> { [.Two { field: field.clone(), op: .Eq, value }] }
+priv fn its(field: str) -> Value { .Its { field: field.clone() } }
+fn Reader.some(mut r: Reader, who: Option<u64>) -> Some fails { Trouble } {
+    r.any("every all any")
+    r.turn()
+    if who is .Some(t) { if r.any("it them") { return Some { from: r.many(t), so: just("id", its("id")) } } }
+    if r.peek(0) == "that" {
+        let v = r.value(who, .None)?
+        let t = who ?? 0
+        let .Its { field } = v else { fail r.not("\"that\" has nothing to refer to here", "") }
+        if field == "id" { return Some { from: r.many(t), so: just("id", its("id")) } }
+        if r.spec.things[t].field(field) is .Some(f) { if f.kind == .Ref { return Some { from: r.many(r.spec.thing(f.to) ?? 0), so: just("id", its(field)) } } }
+        let one = singular(field)
+        let owned = r.thing(field)? // "that user's sessions"
+        if owned is .None && one != field { owned = .Some(r.new_thing(one, field)?) }
+        let .Some(o) = owned else { fail r.not("I don't know how a ${r.name(t)} has \"$field\"", "Say who they belong to: \"A $one belongs to a ${r.name(t)}.\"") }
+        return Some { from: r.many(o), so: just(r.back(o, t)?, its("id")) }
+    }
+    let from = r.set_name()?
+    let next = r.peek(0)
+    if !next.is_empty() && digit(next.byte(0)) && !next.contains(".") && !is_date(next) { return Some { from, so: just("id", .Lit { value: number_lit(r.amount_said()?) }) } } // "user 1"
+    let t = r.of(from)
+    Some { from, so: if !r.starts_preds() { [] } else if who.is_some() { r.preds(t, who)? } else { r.about(t)? } }
+}
+
+// ---- effects
+
+fn Reader.effect(mut r: Reader, who: Option<u64>) -> Effect fails { Trouble } {
+    let verb = verb_of(r.word("something to do")?)
+    if verb is .None | .Press | .Wait | .Sign { r.i -= 1; fail r.not("I don't know how to do this ${r.at()}", "I can remove, add, mark, set, increase and decrease.") }
+    if verb == .Remove { return .Remove { which: r.some(who)? } }
+    if verb == .Up || verb == .Down { // "increase count of X by 1", "subtract 1 from count of X"
+        let first: Option<Value> = if r.numeric_next() { .Some(r.value(who, .None)?) } else { .None }
+        if first.is_some() { r.expect("from to")? }
+        let c = r.amount(who)?
+        let value: Value = if first is .Some(v) { v.clone() } else if r.eat("by") {
+            let was = r.row
+            r.row = .Some(r.of(c.1.from))
+            let v = r.numeric(who)?
+            r.row = was
+            v
+        } else { .Lit { value: number_lit(1) } }
+        return .Set { which: c.1, field: c.0, value, how: if verb == .Up { .Up } else { .Down } }
+    }
+    if verb == .Add {
+        if !r.done() && digit(r.peek(0).byte(0)) { // "add 1 to count of X"
+            let value = r.value(who, .None)?
+            r.expect("to")?
+            let c = r.amount(who)?
+            return .Set { which: c.1, field: c.0, value, how: .Up }
+        }
+        let t = r.thing_named("a thing to add")?
+        if !r.eat("for") { return .Add { thing: r.name(t), with: r.withs(t, who)?, each: .None } }
+        r.expect("each every")? // "add a reading for each city"
+        r.eat("of")
+        let each = r.one_of()?
+        let u = r.of(each)
+        let links: u64 = 0
+        for f in r.spec.things[t].fields { if f.kind == .Ref && f.to == r.spec.things[u].name { links += 1 } }
+        let was = r.row
+        r.row = .Some(u)
+        let more = r.withs(t, who)?
+        r.row = was
+        let with: Vec<(str, Value)> = []
+        if links == 1 || r.spec.things[t].inferred { with.push((r.back(t, u)?, .Calc { of: get("id", var("row")) })) }
+        for w in more { put(mut with, w.0, w.1.clone()) }
+        return .Add { thing: r.name(t), with, each: .Some(each) }
+    }
+    if verb == .Mark {
+        let which = r.some(who)?
+        r.expect("as")?
+        if r.state(r.of(which.from))? is .Two { field, op, value } {
+            if op == .Ne { fail r.not("\"not ${if value is .Lit(x) { if x is .Text(t) { t.clone() } else { "" } } else { "" }}\" leaves open what it should be instead", "") }
+            return .Set { which, field: field.clone(), value: value.clone(), how: .To }
+        }
+    }
+    let field = r.word("a field")?
+    r.expect("of")?
+    let which = r.some(who)?
+    r.expect("to")?
+    let t = r.of(which.from)
+    let was = r.row
+    r.row = .Some(t)
+    let value = r.value(who, r.spec.things[t].field(field))?
+    r.fits(t, field, value, who)?
+    r.row = was
+    if value is .Calc(e) { if e is .Two { op, a, b } { if (op == .Plus || op == .Minus) && a == get(field, var("row")) { // "their count plus 1" is counting up
+        let by: Value = if b is .Lit(x) { .Lit { value: x.clone() } } else if b is .Get { field: f, of } { if of == var("it") { its(f) } else { .Calc { of: b.clone() } } } else { .Calc { of: b.clone() } }
+        return .Set { which, field, value: by, how: if op == .Plus { .Up } else { .Down } }
+    } } }
+    .Set { which, field, value, how: .To }
+}
+fn Reader.numeric(mut r: Reader, who: Option<u64>) -> Value fails { Trouble } {
+    let v = r.value(who, .None)?
+    let ok = match v {
+        .Calc { of } => r.counts(of, who)
+        .Lit { value } => value is .Number(_)
+        .Its { field } => if r.spec.things[who ?? 0].field(field) is .Some(f) { f.kind == .Number } else { false }
+        .Named { .. } => false
+    }
+    if !ok { fail r.not("I can only count up and down by a number", "") }
+    v
+}
+fn Reader.amount(mut r: Reader, who: Option<u64>) -> (str, Some) fails { Trouble } {
+    let field = r.word("a field")?
+    r.expect("of")?
+    let which = r.some(who)?
+    if r.field(r.of(which.from), field, .Number)?.kind != .Number { fail r.not("$field is not a number", "") }
+    (field, which)
+}
+fn Reader.withs(mut r: Reader, t: u64, who: Option<u64>) -> Vec<(str, Value)> fails { Trouble } {
+    let out: Vec<(str, Value)> = []
+    if !r.eat("with") { return out }
+    loop {
+        let name = r.word("a field")?
+        if !r.any("equals =") { r.expect("is")? }
+        let v = r.value(who, r.spec.things[t].field(name))?
+        r.fits(t, name, v, who)?
+        put(mut out, name, move v)
+        if !r.sees(0, "and ,") || r.verb(1) || r.peek(1).starts_with("@") || starts(r.peek(1)) || (r.peek(0) == "," && r.peek(1) == "and" && r.verb(2)) { return out }
+        r.i += 1
+    }
+}
+fn Reader.effects(mut r: Reader, who: Option<u64>) -> Vec<Effect> fails { Trouble } {
+    let out: Vec<Effect> = [r.effect(who)?]
+    while !r.done() {
+        if !r.also() { fail r.not("I lost the thread ${r.at()}", "") }
+        out.push(r.effect(who)?)
+    }
+    out
+}
+/// "5 minutes", "minute"
+fn Reader.length(mut r: Reader) -> Option<i64> {
+    let at = r.i
+    let many: i64 = 1
+    let t = r.peek(0)
+    if !t.is_empty() && digit(t.byte(0)) && !t.contains(".") && !is_date(t) { many = r.whole() ?? 0 }
+    let u = singular(r.peek(0))
+    let unit: i64 = if u == "second" { 1 } else if u == "minute" { 60 } else if u == "hour" { 3600 } else if u == "day" { 86400 } else { 0 }
+    if unit == 0 || many < 1 || many > 100000000 { r.i = at; return .None }
+    r.i += 1
+    .Some(many * unit)
+}
+
+// ---- sentences
+
+fn Reader.clauses(mut r: Reader) -> Vec<Meaning> fails { Trouble } {
+    let out: Vec<Meaning> = []
+    let given_next = true
+    loop {
+        if r.eat("given") { given_next = true } else if r.eat("get") { given_next = false }
+        let long = r.name_length()
+        let from = long
+        for k in 0..long { if r.peek(k) == "from" { from = k } }
+        if given_next && from == long && r.peek(long) == "from" {
+            let at = r.i
+            let t = r.thing_named("a thing")?
+            r.i = at + long
+            let name: Vec<str> = []
+            for k in at..r.i { name.push(r.toks[k].raw.clone()) }
+            r.expect("from")?
+            if !r.peek(0).starts_with("@") { fail r.not("I expected where they come from, such as @db.users", "") }
+            let m = Source { thing: r.name(t), name: std.text.join(name, " "), from: r.toks[r.i].raw.clone() }
+            r.i += 1
+            out.push(.Source { m })
+        } else if !given_next && r.starts_number() {
+            out.push(.Number { m: r.number()? })
+        } else {
+            let which = r.some(.None)?
+            r.expect("as")?
+            let name = r.fresh_name()?
+            let id: Option<i64> = .None
+            if given_next && which.so.len() == 1 { if which.so[0] is .Two { field, op, value } { if op == .Eq && field == "id" { if value is .Lit(x) { if x is .Number(n) { id = .Some(n) } } } } }
+            if id is .Some(n) {
+                let one = One { name, thing: r.name(r.of(which.from)), id: n }
+                r.spec.ones.push(Own { n: "${r.s.n}", m: one.clone() })
+                out.push(.One { m: one })
+            } else {
+                let v = View { name: std.text.lower(name), of: which }
+                r.free(v.name)?
+                let x = v.of.from.clone()
+                loop {
+                    if x == v.name { fail r.not("\"$x\" would be made from itself", "Choose another name here.") }
+                    if r.spec.view_at(x) is .Some(i) { x = r.spec.views[i].m.of.from.clone() } else { break }
+                }
+                r.spec.views.push(Own { n: "${r.s.n}", m: v.clone() })
+                out.push(.View { m: v })
+            }
+        }
+        if !r.also() { return out }
+    }
+}
+/// Can this name be given to something?
+fn Reader.free(r: Reader, name: str) fails { Trouble } {
+    r.unsaid(name)?
+    for t in r.spec.things { if t.plural == name { fail r.not("\"$name\" already means every ${t.name}", "Choose another name here.") } }
+}
+fn Reader.unsaid(r: Reader, name: str) fails { Trouble } {
+    let old = if r.spec.view_at(name) is .Some(v) { r.spec.views[v].n.clone() } else if r.spec.number_at(name) is .Some(v) { r.spec.numbers[v].n.clone() } else { return }
+    fail r.not("\"$name\" already means something (statement $old)", if old.contains(" ") { "Choose another name here." } else { "To change it, append \"Instead of statement $old, …\"." })
+}
+fn Reader.starts_number(r: Reader) -> bool { (r.peek(0) == "number" && r.peek(1) == "of") || r.peek(0) == "total" }
+
+/// "number of left todos as items left", "total price times quantity of lines as total to pay"
+fn Reader.number(mut r: Reader) -> Number fails { Trouble } {
+    let sum: Vec<str> = []
+    if !r.eat("number") {
+        r.expect("total")?
+        loop { sum.push(r.word("a field")?); if !r.eat("times") { break } }
+    }
+    r.expect("of")?
+    let at = r.i
+    let of = r.some(.None)?
+    for f in sum { if r.field(r.of(of.from), f, .Number)?.kind != .Number { fail r.not("$f is not a number, so it has no total", "") } }
+    let said: Vec<str> = []
+    for k in at..r.i { said.push(r.toks[k].t.clone()) }
+    let name = if r.eat("as") { std.text.lower(r.fresh_name()?) } else { "${if sum.is_empty() { "number" } else { "total ${std.text.join(sum, " times ")}" }} of ${std.text.join(said, " ")}" }
+    r.free(name)?
+    let m = Number { name, of, sum }
+    r.spec.numbers.push(Own { n: "${r.s.n}", m: m.clone() })
+    m
+}
+/// How many words until "from", for "user array from @db.users".
+fn Reader.name_length(r: Reader) -> u64 {
+    let k: u64 = 0
+    while r.i + k < r.toks.len() && !r.sees(k, "from with whose where as , and") { k += 1 }
+    k
+}
+
+fn Reader.rule(mut r: Reader) -> Meaning fails { Trouble } {
+    let from = r.set_name()?
+    let t = r.of(from)
+    let added = true
+    let set = Some { from: from.clone(), so: [] }
+    if r.any("becomes become") { set.so.push(r.state(t)?) }
+    else if r.eat("stops being") { added = false; set.so.push(r.state(t)?) }
+    else {
+        r.expect("is")?
+        if !r.any("added created") { if r.any("removed deleted") { added = false } else { fail r.not("I expected \"added\" or \"removed\" ${r.at()}", "") } }
+        if r.any("to from in") { set = r.some(.None)? }
+        if r.of(set.from) != t { fail r.not("a ${r.name(t)} can't be ${if added { "added to" } else { "removed from" }} ${set.from}", "") }
+    }
+    let so: Vec<Pred> = if r.eat(", if") || r.eat("if") { r.about(t)? } else { [] }
+    r.expect(",")?
+    .Rule { m: Rule { added, set, so, does: r.effects(.Some(t))? } }
+}
+
+fn Reader.puts(mut r: Reader, t: u64, mut fields: Vec<Field>, move f: Field) fails { Trouble } {
+    if f.name == "id" { fail r.not("everything already has an id", "") }
+    if r.spec.things[t].field(f.name) is .Some(old) { if old != f { fail r.not("a ${r.name(t)}'s ${f.name} is already a ${kind_name(old.kind)}", "") } }
+    else { r.gains(t, f) }
+    fields.push(f)
+}
+fn Reader.shape(mut r: Reader) -> Meaning fails { Trouble } {
+    let name = singular(r.word("a thing")?)
+    let t = r.thing(name)? ?? r.new_thing(name, plural(name))?
+    r.spec.things[t].inferred = false
+    let fields: Vec<Field> = []
+    r.eat("exists")
+    while !r.done() {
+        r.any("and ,")
+        r.eat("also")
+        if r.eat("belongs to") {
+            let u = r.thing_named("who it belongs to")?
+            let to = r.name(u)
+            let as_name = if r.eat("as") { r.word("a name")? } else { to.clone() }
+            r.puts(t, mut fields, Field { name: as_name, kind: .Ref, to })?
+        } else if r.eat("is") {
+            let f = r.word("a flag")?
+            r.expect("or")?
+            r.expect("not")?
+            r.puts(t, mut fields, Field { name: f, kind: .Flag })?
+        } else {
+            r.eat("has")
+            let f = r.word("a field")?
+            if f == "secret" { fail r.not("I can't keep secrets, so passwords have to stay with whatever signs people in", "Say who is asking with \"Given the signed-in user as me.\", and leave out how they prove it.") }
+            if r.eat("flag") { r.puts(t, mut fields, Field { name: f, kind: .Flag })? }
+            else if r.eat("number") { r.puts(t, mut fields, Field { name: f, kind: .Number })? }
+            else if r.eat("date") || f == "date" { r.puts(t, mut fields, Field { name: f, kind: .Date })? }
+            else if r.eat("of") {
+                let options: Vec<str> = [r.word("a choice")?]
+                while r.any(", or") { options.push(r.word("a choice")?) }
+                r.puts(t, mut fields, Field { name: f, kind: .Choice, options })?
+            } else {
+                if !r.done() && !r.sees(0, "and , belongs also") { fail r.not("I read \"$f\" as one thing a $name has, and then got lost ${r.at()}", "Name one thing at a time: \"has a title and a body and belongs to a user as author and belongs to a user as editor\".") }
+                r.puts(t, mut fields, Field { name: f, kind: .Text })?
+            }
+        }
+    }
+    .Thing { name, fields }
+}
+
+fn Reader.never(mut r: Reader) -> Meaning fails { Trouble } {
+    if r.any("remove delete") {
+        let v = r.value(.None, .None)?
+        let one: Option<u64> = if v is .Named(name) { r.spec.one(name) } else { .None }
+        let .Some(o) = one else { fail r.not("I can only protect something that has a name", "First say \"Given user with id equals 4 as user A.\"") }
+        return .Guard { m: Guard { act: .Remove, thing: r.spec.ones[o].m.thing.clone(), field: .None, when: [.Two { field: "id", op: .Ne, value: v }] } }
+    }
+    .Promise { what: r.limit()? }
+}
+fn Reader.limit(mut r: Reader) -> Limit fails { Trouble } {
+    if r.eat("two") { return r.twice()? }
+    if !r.eat("more than") { return .Never { which: r.some(.None)? } }
+    let max = r.whole() ?? { fail r.not("I expected a whole number after \"more than\"", "") }
+    let of = r.some(.None)?
+    if !r.eat("per") { return .AtMost { max, of, per: .None } }
+    let per = r.word("who each one belongs to")?
+    let t = r.of(of.from)
+    if r.known(t, per)? is .None { r.gains(t, Field { name: per.clone(), kind: .Ref, to: per.clone() }) }
+    .AtMost { max, of, per: .Some(per) }
+}
+/// "two bookings of the same room that overlap"
+fn Reader.twice(mut r: Reader) -> Limit fails { Trouble } {
+    let from = r.set_name()?
+    let t = r.of(from)
+    r.expect("of with")?
+    let conds: Vec<Expr> = [.Two { op: .Ne, a: get("id", var("a")), b: get("id", var("row")) }]
+    loop {
+        r.expect("same")?
+        let f = r.word("a field")?
+        r.field(t, f, .Text)?
+        conds.push(.Two { op: .Eq, a: get(f, var("a")), b: get(f, var("row")) })
+        if !r.eat("and") { break }
+    }
+    if r.eat("that overlap") {
+        let ok = false
+        if r.spec.things[t].field("start") is .Some(a) { if r.spec.things[t].field("end") is .Some(b) { ok = a.kind == b.kind && (a.kind == .Date || a.kind == .Number) } }
+        if !ok { fail r.not("I don't know when a ${r.name(t)} starts and ends", "Say so first: \"A ${r.name(t)} has a start date and an end date.\"") }
+        conds.push(.Two { op: .Lt, a: get("start", var("a")), b: get("end", var("row")) })
+        conds.push(.Two { op: .Gt, a: get("end", var("a")), b: get("start", var("row")) })
+    }
+    .Never { which: Some { from: from.clone(), so: [.Test { of: .Some { set: from, name: "a", so: .And { of: conds } } }] } }
+}
+
+/// "charge is answered by @bank.charge with paid, declined or failed after 30 seconds"
+fn Reader.outside(mut r: Reader) -> Meaning fails { Trouble } {
+    let t = r.thing_named("a thing")?
+    let thing = r.name(t)
+    r.expect("is")?
+    r.expect("answered")?
+    r.expect("by")?
+    if !r.peek(0).starts_with("@") { fail r.not("I expected what answers, such as @bank.charge", "") }
+    let by = r.toks[r.i].raw.clone()
+    r.i += 1
+    if r.spec.things[t].single.is_some() { fail r.not("there is only one $thing, and each question needs one of its own", "") }
+    r.expect("with")?
+    let options: Vec<str> = []
+    let gives: Vec<Field> = []
+    loop {
+        let what = r.word("an answer")?
+        let kind: Option<given.Type> = if r.eat("number") { .Some(.Number) } else if r.eat("flag") { .Some(.Flag) } else if r.eat("date") { .Some(.Date) } else { .None }
+        let words = std.text.lower(r.s.words)
+        if kind.is_some() || find_word(words, "a $what").is_some() || find_word(words, "an $what").is_some() { gives.push(Field { name: what, kind: kind ?? .Text }) } else { options.push(what) }
+        if !r.eat(", and") && !r.eat(", or") && !r.any(", and or") { break }
+    }
+    let after: Option<i64> = .None
+    if r.eat("after") { after = .Some(r.length() ?? { fail r.not("I expected how long, such as \"30 seconds\"", "") }) }
+    if after.is_some() && (options.is_empty() || options[options.len() - 1] != "failed") { fail r.not("only \"failed\" can come after some time", "Say \"or failed after 30 seconds\".") }
+    for x in options { if among(x, "waiting answered") { fail r.not("\"$x\" already means something here", "Choose another word for this answer.") } }
+    let answers: Vec<str> = if gives.is_empty() { [] } else { ["answered"] }
+    answers.append_move(move options)
+    let m = Outside { thing: thing.clone(), by, answers, gives, after }
+    if r.spec.outside_of(thing) is .Some(o) { fail r.not("a $thing is already answered (statement ${r.spec.outsides[o].n})", "") }
+    for f in m.fields() {
+        if r.spec.things[t].field(f.name) is .Some(old) { if old != f { fail r.not("a $thing already has ${f.name}, and it is something else", "") } }
+        else { r.gains(t, f) }
+    }
+    .Outside { m }
+}
+
+fn Reader.refuse(mut r: Reader) -> Meaning fails { Trouble } {
+    r.eat("anything")
+    r.expect("that")?
+    if r.eat("would break statement") {
+        let k = if r.whole() is .Some(k) { "$k" } else { "NaN" }
+        let n = if r.eat("of") { "${r.word("the name of a file")?} $k" } else { k }
+        for p in r.spec.promises { if p.n == n { return .Refuse { what: p.m.clone() } } }
+        fail r.not("statement $n is not a promise", "A promise says what there must never be, such as \"There are never more than 2 sessions per user.\"")
+    }
+    r.expect("leaves")?
+    .Refuse { what: r.limit()? }
+}
+
+/// Which one is meant by a value in an example: a name, or a number.
+fn Reader.which_id(r: Reader, v: Value) -> Option<i64> {
+    match v {
+        .Named { name } => if r.spec.one(name) is .Some(o) { .Some(r.spec.ones[o].m.id) } else { .None }
+        .Lit { value } => if value is .Number(n) { .Some(n) } else { .None }
+        _ => .None
+    }
+}
+fn Reader.step(mut r: Reader) -> Step fails { Trouble } {
+    if r.eat("press") {
+        if r.done() || !r.toks[r.i].quoted { fail r.not("I expected the button's label in quotes", "") }
+        let label = r.toks[r.i].raw.clone()
+        r.i += 1
+        if !r.eat("for") { return .Press { label, id: .None } }
+        let id = r.which_id(r.value(.None, .None)?) ?? { fail r.not("I expected which one, such as \"user 1\"", "") }
+        return .Press { label, id: .Some(id) }
+    }
+    if r.eat("sign out") { r.asker()?; return .Sign { id: 0 } }
+    if r.eat("sign in") {
+        let t = r.asker()?
+        r.expect("as")?
+        r.eat(r.name(t))
+        return .Sign { id: r.which_id(r.value(.None, .None)?) ?? { fail r.not("I expected who, such as \"${r.name(t)} 1\"", "") } }
+    }
+    if r.peek(0).starts_with("@") && r.peek(1) == "answers" { return r.answer()? } // "@bank.charge answers paid for charge 1"
+    if r.eat("wait") { return .Pass { seconds: r.length() ?? { fail r.not("I expected how long, such as \"5 minutes\"", "") } } }
+    .Does { effect: r.effect(.None)? }
+}
+fn Reader.answer(mut r: Reader) -> Step fails { Trouble } {
+    let found: Option<Outside> = .None
+    for o in r.spec.outsides { if found is .None && std.text.lower(o.m.by) == r.peek(0) { found = .Some(o.m.clone()) } }
+    let .Some(o) = found else { fail r.not("nothing is answered by ${r.peek(0)}", "") }
+    r.i += 2
+    let t = r.spec.thing(o.thing) ?? 0
+    let said: Vec<(str, Value)> = if r.peek(0) == "with" { r.withs(t, .None)? } else { [] }
+    let answer = if said.is_empty() { r.word("an answer")? } else { "answered" }
+    let ok = o.answers.contains(answer)
+    for w in said { if o.gives.find_index({ g => g.name == w.0 }) is .None { ok = false } }
+    if !ok { fail r.not("that is not an answer ${o.by} can give", "") }
+    r.expect("for")?
+    r.eat(o.thing)
+    let id = r.whole() ?? { fail r.not("I expected which one, such as \"${o.thing} 1\"", "") }
+    let with: Vec<(str, Lit)> = []
+    for w in said { if w.1 is .Lit(x) { with.push((w.0.clone(), x.clone())) } else { fail r.not("an answer in an example has to be a plain value", "") } }
+    with.push(("answer", .Text { value: answer }))
+    .Answer { thing: o.thing.clone(), id, with }
+}
+fn Reader.example(mut r: Reader) -> Meaning fails { Trouble } {
+    let does: Vec<Step> = [r.step()?]
+    while !r.eat(", then") && !r.eat("then") {
+        if !r.also() { fail r.not("I expected \"then\" and what should be so ${r.at()}", "") }
+        does.push(r.step()?)
+    }
+    if r.eat("it is refused") { return .Example { m: Example { does, then: .None } } }
+    r.expect("there")?
+    r.expect("are is")?
+    let count = if r.eat("no") { 0 } else { r.whole() ?? { fail r.not("I expected how many there should be", "") } }
+    .Example { m: Example { does, then: .Some((count, r.some(.None)?)) } }
+}
+
+fn Reader.show(mut r: Reader) -> Vec<Meaning> fails { Trouble } {
+    if !r.done() && r.toks[r.i].quoted {
+        let label = r.toks[r.i].raw.clone()
+        r.i += 1
+        if !r.eat("button") { return [.Text { text: label }] }
+        r.expect("to that")?
+        return [.Button { m: Button { label, set: .None, does: r.effects(.None)? } }]
+    }
+    if r.eat("form") {
+        r.expect("to")?
+        r.expect("add")?
+        let t = r.thing_named("a thing")?
+        let fields: Vec<str> = []
+        if r.eat("with") { loop { let f = r.word("a field")?; r.field(t, f, .Text)?; fields.push(f); if !r.also() { break } } }
+        return [.Form { thing: r.name(t), fields }]
+    }
+    let numbers: Vec<str> = []
+    for n in r.spec.numbers { numbers.push(n.m.name.clone()) }
+    if r.named(numbers, true) is .Some(i) { r.may_use(numbers[i])?; return [.Tell { number: numbers[i].clone() }] }
+    if r.starts_number() { let m = r.number()?; let number = m.name.clone(); return [.Number { m }, .Tell { number }] }
+    if r.peek(1) == "of" {
+        let field = r.word("a field")?
+        r.eat("of")
+        let t = r.thing_named("something there is one of")?
+        if r.spec.things[t].single.is_none() { fail r.not("there can be many ${r.many(t)}, so I don't know whose $field to show", "Say \"There is one ${r.name(t)}.\" first, or show them as a list.") }
+        r.field(t, field, .Text)?
+        return [.Value { field, set: r.many(t) }]
+    }
+    let set = r.set_name()?
+    r.expect("as")?
+    r.expect("list")?
+    let t = r.of(set)
+    let fields: Vec<Column> = []
+    if r.eat("with") {
+        loop {
+            r.any("their its")
+            if r.eat("number of") {
+                let count = r.set_name()?
+                let by = r.back(r.of(count), t)?
+                fields.push(.Count { set: count, by })
+            } else {
+                let f = r.word("a field")?
+                if f != "id" { r.field(t, f, .Text)? }
+                fields.push(.Field { name: f })
+            }
+            if r.starts_order() || !r.also() { break }
+        }
+    }
+    let order: Option<Order> = if r.starts_order() { .Some(r.order(t)?) } else { .None }
+    [.Show { set, fields, order }]
+}
+fn Reader.starts_order(r: Reader) -> bool {
+    let k: u64 = if r.peek(0) == "," { 1 } else { 0 }
+    (r.sees(k, "newest oldest") && r.peek(k + 1) == "first") || (r.sees(k, "highest lowest") && r.peek(k + 2) == "first") || (r.peek(k) == "sorted" && r.peek(k + 1) == "by")
+}
+/// ", newest first", ", highest price first" or ", sorted by title"
+fn Reader.order(mut r: Reader, t: u64) -> Order fails { Trouble } {
+    r.eat(",")
+    let way = r.word("an order")?
+    if among(way, "newest oldest") { r.expect("first")?; return Order { by: "id", down: way == "newest" } }
+    let text = way == "sorted"
+    if text { r.expect("by")? }
+    let by = r.word("a field")?
+    let want: given.Type = if text { .Text } else { .Number }
+    let f = r.field(t, by, want)?
+    if f.kind != want { fail r.not("$by is not a ${kind_name(want)}, so it can't be put in order this way", if f.kind == .Number { "Say \"highest $by first\" or \"lowest $by first\"." } else if f.kind == .Text { "Say \"sorted by $by\"." } else { "Only text and numbers have an order." }) }
+    if !text { r.expect("first")? }
+    Order { by, down: way == "highest" }
+}
+
+fn Reader.read(mut r: Reader) -> Vec<Meaning> fails { Trouble } {
+    for x in r.toks { if x.t == "\"" { fail r.not("a quote mark is open and never closed", "Put one on each side of the words: \"Remove\".") } }
+    let out = r.sentence()?
+    if !r.done() { fail r.not("I understood the start, but not ${r.here()}", "") }
+    out
+}
+fn Reader.sentence(mut r: Reader) -> Vec<Meaning> fails { Trouble } {
+    let instead = r.eat("instead of statement")
+    if instead || r.eat("forget statement") {
+        let said = r.whole()
+        let n: u64 = 0
+        if said is .Some(k) { for s in r.spec.statements { if s.n.to_i64() == k { n = s.n } } }
+        if n == 0 { fail r.not("there is no earlier statement ${if said is .Some(k) { "$k" } else { "NaN" }}", "") }
+        let by = r.spec.statements[n - 1].forgotten_by
+        if by > 0 { fail r.not("statement $n was already replaced by statement $by", "") }
+        r.spec.statements[n - 1].forgotten_by = r.s.n
+        r.spec.drop("$n")
+        let out: Vec<Meaning> = [.Forget { n }]
+        if instead { r.expect(",")?; out.append_move(r.sentence()?) }
+        return out
+    }
+    if r.eat("given signed-in") || r.eat("given signed in") {
+        let t = r.thing_named("who can sign in")?
+        let thing = r.name(t)
+        r.expect("as")?
+        r.expect("me")?
+        if r.spec.me is .Some(me) { if me.0 != thing { fail r.not("I am already a ${me.0} (statement ${me.1})", "") } }
+        r.spec.me = .Some((thing.clone(), "${r.s.n}"))
+        return [.Me { thing }]
+    }
+    if r.sees(0, "given get") { return r.clauses()? }
+    if r.any("whenever when") { return [r.rule()?] }
+    if r.eat("use") { return [r.uses()?] }
+    if r.eat("there are never") || r.eat("there is never") || r.eat("never") { return [r.never()?] }
+    if r.eat("there is one") {
+        let t = r.thing_named("a thing")?
+        let with: Vec<(str, Lit)> = []
+        for w in r.withs(t, .None)? { if w.1 is .Lit(x) { with.push((w.0.clone(), x.clone())) } else { fail r.not("it can only start with plain values", "") } }
+        r.spec.things[t].single = .Some(with.clone())
+        r.spec.things[t].at.push(("one of these", "${r.s.n}"))
+        return [.Single { thing: r.name(t), with }]
+    }
+    if r.eat("there is") { return r.show()? } // "There is a "Clear" button to …"
+    if r.eat("refuse") { return [r.refuse()?] }
+    if r.eat("for example") { r.eat(","); return [r.example()?] }
+    if r.peek(0) == "every" {
+        r.i += 1
+        if r.length() is .Some(seconds) { r.expect(",")?; return [.Every { m: Every { seconds, does: r.effects(.None)? } }] }
+        r.i -= 1
+    }
+    if r.eat("only change") {
+        let field = if r.peek(1) == "of" { let f = r.word("a field")?; r.eat("of"); f } else { "" }
+        let t = r.thing_named("a thing")?
+        if field.is_empty() && r.eat("'s") { field = r.word("a field")? }
+        if !field.is_empty() { r.field(t, field, .Flag)? }
+        r.expect("when if")?
+        return [.Guard { m: Guard { act: .Change, thing: r.name(t), field: if field.is_empty() { .None } else { .Some(field) }, when: r.about(t)? } }]
+    }
+    if r.eat("only") {
+        let verb = verb_of(r.word("\"add\", \"change\" or \"remove\"")?)
+        if verb != .Add && verb != .Remove { fail r.not("I can only limit adding, changing and removing", "") }
+        let t = r.thing_named("a thing")?
+        r.expect("when if")?
+        return [.Guard { m: Guard { act: if verb == .Add { .Add } else { .Remove }, thing: r.name(t), field: .None, when: r.about(t)? } }]
+    }
+    if r.eat("show") { return r.show()? }
+    if r.sees(0, "each every") {
+        let input = false
+        let quoted = false
+        for k in 0..r.toks.len() {
+            if r.toks[k].quoted { quoted = true }
+            if k > 0 && among(r.toks[k].t, "checkbox input") && k + 1 < r.toks.len() && r.toks[k + 1].t == "for" { input = true }
+        }
+        r.i += 1
+        if input || quoted { return [r.each_has(input)?] }
+    }
+    if r.peek(1) == "is" && r.peek(2) == "answered" { return [r.outside()?] }
+    if r.sees(1, "has is belongs also exists") { return [r.shape()?] }
+    let forms: Vec<str> = []
+    for f in FORMS { forms.push("  $f") }
+    fail r.not("I don't know this kind of sentence: \"${r.s.words}\"", "I know sentences like:\n${std.text.join(forms, "\n")}")
+}
+/// "user has a checkbox for active", "user in active users has a "Rest" button to …"
+fn Reader.each_has(mut r: Reader, input: bool) -> Meaning fails { Trouble } {
+    let set = r.set_name()?
+    if r.eat("in") { set = r.set_name()? }
+    r.expect("has")?
+    let t = r.of(set)
+    if input {
+        let box = r.eat("checkbox")
+        if !box { r.eat("input") }
+        r.expect("for")?
+        let name = r.word("a field")?
+        let f = r.field(t, name, if box { .Flag } else { .Text })?
+        if box != (f.kind == .Flag) { fail r.not(if box { "$name is not on or off, so it can't be a checkbox" } else { "$name is on or off, so it needs a checkbox" }, "") }
+        return .Input { set, field: name }
+    }
+    if r.done() || !r.toks[r.i].quoted { fail r.not("I expected the button's label in quotes, such as \"Remove\"", "") }
+    let label = r.toks[r.i].raw.clone()
+    r.i += 1
+    r.expect("button")?
+    r.expect("to that")?
+    .Button { m: Button { label, set: .Some(set), does: r.effects(.Some(t))? } }
+}
+
+/// Take a statement out of force. Shapes stay: other sentences may rely on them.
+fn Spec.drop(mut s: Spec, n: str) {
+    s.ones.retain { x => x.n != n }
+    s.sources.retain { x => x.n != n }
+    s.outsides.retain { x => x.n != n }
+    s.rules.retain { x => x.n != n }
+    s.everys.retain { x => x.n != n }
+    s.guards.retain { x => x.n != n }
+    s.refuses.retain { x => x.n != n }
+    s.promises.retain { x => x.n != n }
+    s.page.retain { x => x.n != n }
+    s.buttons.retain { x => x.n != n }
+    s.examples.retain { x => x.n != n }
+    s.views.retain { x => x.n != n }
+    s.numbers.retain { x => x.n != n }
+    if s.me is .Some(me) { if me.1 == n { s.me = .None } }
+    for t in 0..s.things.len() {
+        let single = false
+        for a in s.things[t].at { if a.0 == "one of these" && a.1 == n { single = true } }
+        if single { s.things[t].single = .None; let at = s.things[t].at.clone(); at.retain { a => a.0 != "one of these" }; s.things[t].at = move at }
+    }
+}
+
+/// Put one more sentence into force.
+fn Reader.take(mut r: Reader, s: Sentence) fails { Trouble } {
+    r.s = s.clone()
+    r.toks = tokenize(s.words)
+    r.i = 0
+    let page: Vec<str> = []
+    for p in r.spec.page { page.push(p.n.clone()) }
+    let meanings = r.read()?
+    let n = "${s.n}"
+    r.spec.statements.push(Statement { n: s.n, line: s.line, words: s.words.clone(), meanings: meanings.clone() })
+    let mine: Vec<Own<Meaning>> = []
+    for x in meanings {
+        match x {
+            .Rule { m } => r.spec.rules.push(Own { n: n.clone(), m: m.clone() })
+            .Every { m } => r.spec.everys.push(Own { n: n.clone(), m: m.clone() })
+            .Guard { m } => r.spec.guards.push(Own { n: n.clone(), m: m.clone() })
+            .Refuse { what } => r.spec.refuses.push(Own { n: n.clone(), m: what.clone() })
+            .Promise { what } => r.spec.promises.push(Own { n: n.clone(), m: what.clone() })
+            .Button { m } => r.spec.buttons.push(Own { n: n.clone(), m: m.clone() })
+            .Source { m } => r.spec.sources.push(Own { n: n.clone(), m: m.clone() })
+            .Example { m } => r.spec.examples.push(Own { n: n.clone(), m: m.clone() })
+            .Outside { m } => { r.spec.outsides.push(Own { n: n.clone(), m: m.clone() }); for g in m.guards() { r.spec.guards.push(Own { n: n.clone(), m: g.clone() }) } }
+            _ => {}
+        }
+        let shows = match x { .Show { .. } | .Text { .. } | .Tell { .. } | .Value { .. } | .Form { .. } => true, .Button { m } => m.set.is_none(), _ => false }
+        if shows { mine.push(Own { n: n.clone(), m: x.clone() }) }
+    }
+    // What replaces something on the page takes its place there.
+    let at = r.spec.page.len()
+    if meanings.len() > 0 { if meanings[0] is .Forget(old) { for k in 0..page.len() { if page[k] == "$old" { at = k; break } } } }
+    if at > r.spec.page.len() { at = r.spec.page.len() }
+    let rest = r.spec.page.slice(at, r.spec.page.len())
+    r.spec.page.truncate(at)
+    r.spec.page.append_move(move mine)
+    r.spec.page.append_move(move rest)
+}

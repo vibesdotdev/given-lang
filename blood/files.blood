@@ -1,0 +1,254 @@
+namespace given.english
+
+// One file and the ones it uses, read as a whole. The files are handed in, so reading never touches a disk.
+
+pub struct File { path: str, text: str }
+pub struct Files { all: Vec<File>, key: str, above: Vec<str> } // the one being read, and the ones that use it
+
+/// One of each kind of sentence. tests/blood.test.ts checks that this is the list in src/read.ts.
+pub const FORMS: [str; 60] = [
+    "A user has a name, an active flag and an age number.",
+    "An order has a status of open, paid or shipped.",
+    "A session belongs to a user.",
+    "A charge belongs to a user and has an amount number.",
+    "Each charge is answered by @bank.charge with paid, declined or failed after 30 seconds.",
+    "A reading belongs to a user.",
+    "Each reading is answered by @weather.now with a temperature number or failed.",
+    "Every 5 minutes, add a reading for each user.",
+    "Whenever a charge becomes paid, mark that charge's user as active.",
+    "A trip belongs to a user and has a start date and an end date and a cost number.",
+    "A counter has a count number.",
+    "There is one counter with count equals 10.",
+    "Given users from @db.users.",
+    "Given user with id equals 4 as user A.",
+    "Given the signed-in user as me.",
+    "Get users with active equals true as active users.",
+    "Get users with age at least 18 as adults.",
+    "Get users that have no sessions as signed out users.",
+    "Get the number of active users as people here.",
+    "Get the total age of users as years lived.",
+    "Whenever a user is removed from active users, remove sessions with user equals that user.",
+    "Whenever a user becomes active, add a session with user equals that user.",
+    "Whenever an order becomes paid, increase count of the counter by 1.",
+    "Every 5 minutes, decrease count of the counter by 1.",
+    "Only add a session when its user is in active users.",
+    "Only remove a user when it has no sessions.",
+    "Only add a session when its user is me.",
+    "Only add a trip when its end is after its start.",
+    "Only add a trip when its user's age is at least 18.",
+    "Only add a trip when its user has a session.",
+    "Only add a trip when there is a session with user equals its user.",
+    "Only add a trip when the number of trips with user equals its user is less than 3.",
+    "Get trips whose cost is more than their user's age times 2 plus 5 as dear trips.",
+    "There are never two trips of the same user that overlap.",
+    "Only change a user when it is me or I am active.",
+    "Only change age of a user when I am in adults or there are no adults.",
+    "There are never sessions with user not in active users.",
+    "There are never more than 2 sessions per user.",
+    "Refuse anything that leaves more than 1 session per user.",
+    "Refuse anything that would break statement 38.",
+    "Never remove user A.",
+    "Show \"Welcome\".",
+    "Show people here.",
+    "Show the count of the counter.",
+    "Show active users as a list with name and the number of sessions.",
+    "Show users as a list with name, newest first.",
+    "Show users as a list with name, highest age first.",
+    "Show users as a list with name, sorted by name.",
+    "Show a form to add a user with name and age.",
+    "Show a \"Sign everyone out\" button to remove sessions.",
+    "Each user has a checkbox for active.",
+    "Each user has an input for name.",
+    "Each user in active users has a \"Sign out\" button to remove that user's sessions.",
+    "Each user in active users has a \"Rest\" button to mark that user as not active and set age of that user to 0.",
+    "For example, add a user with active equals true and press \"Sign out\" for user 1, then there are no sessions.",
+    "For example, add a session with user equals 1, then it is refused.",
+    "For example, add a user and sign in as user 1 and add a session with user equals 1, then it is refused.",
+    "Forget statement 4.",
+    "Instead of statement 4, …",
+    "Use users and active users from ./accounts.",
+]
+
+/// Where a path said in a file leads.
+pub fn found_at(path: str, from: str) -> str {
+    let out: Vec<str> = from.split("/")
+    out.truncate(out.len() - 1)
+    for p in path.split("/") {
+        if p == ".." { if out.len() > 1 { out.truncate(out.len() - 1) } } else if p != "." && !p.is_empty() { out.push(p.clone()) }
+    }
+    let key = std.text.join(out, "/")
+    if key.ends_with(".given") { key } else { "$key.given" }
+}
+pub fn base_name(key: str) -> str { let p = key.split("/"); p[p.len() - 1].clone() }
+
+pub fn read(files: Vec<File>, key: str, above: Vec<str>) -> Spec fails { Trouble } {
+    let text = ""
+    for f in files { if f.path == key { text = f.text.clone() } }
+    let r = Reader { spec: Spec {}, files: Files { all: files.clone(), key: key.clone(), above: above.clone() }, s: Sentence { n: 0, line: 0, words: "" } }
+    for s in sentences(text)? { r.take(s)? }
+    r.whole_file()?
+    r.spec.clone()
+}
+
+fn Reader.uses(mut r: Reader) -> Meaning fails { Trouble } {
+    let path = r.toks[r.toks.len() - 1].raw.clone()
+    if !path.starts_with("./") && !path.starts_with("../") { fail r.not("I expected which file, such as \"from ./accounts\"", "") }
+    let key = found_at(path, r.files.key)
+    if r.files.all.find_index({ f => f.path == key }) is .None { fail r.not("there is no file $path", "Paths start from the folder this file is in.") }
+    if key == r.files.key || r.files.above.contains(key) { fail r.not("${base_name(key)} uses this file too, directly or not", "Move what they share into a third file that both can use.") }
+    let above = r.files.above.clone()
+    above.push(r.files.key.clone())
+    let spec = try { read(r.files.all, key, above)? } catch { Trouble { n, line, message, hint, file } => fail Trouble { n, line, message, hint, file: if file.is_empty() { key } else { file } } }
+    let name = std.text.lower(base_name(key))
+    let m = Module { name: cut(name, 0, name.len - 6), key, spec }
+    r.bring(m)?
+    let all: Vec<str> = []
+    for t in m.spec.things { all.push(t.plural.clone()) }
+    for v in m.spec.views { all.push(v.m.name.clone()) }
+    for v in m.spec.numbers { all.push(v.m.name.clone()) }
+    for o in m.spec.ones { all.push(o.m.name.clone()) }
+    let names: Vec<str> = []
+    if r.eat("everything") { names = all.clone() }
+    else {
+        loop {
+            let i = r.named(all, false) ?? { fail r.not("${m.name}.given has nothing called this, ${r.at()}", "It has: ${std.text.join(all, ", ")}.") }
+            names.push(all[i].clone())
+            if !r.also() { break }
+        }
+    }
+    r.expect("from")?
+    r.i += 1
+    for x in names { if !r.spec.visible.contains(x) { r.spec.visible.push(x.clone()) } }
+    .Use { names, from: if path.ends_with(".given") { cut(path, 0, path.len - 6) } else { path } }
+}
+
+priv fn owner_of(s: Spec, name: str) -> Option<str> { for o in s.owner { if o.0 == name { return .Some(o.1.clone()) } }; .None }
+/// The file a statement number is from, if it is not this one.
+priv fn module_of(n: str) -> str { let p = n.split(" "); if p.len() == 1 { "" } else { p[0].clone() } }
+
+fn Reader.owns(mut r: Reader, m: Module, name: str, taken: bool) fails { Trouble } {
+    let from = owner_of(m.spec, name) ?? m.name.clone()
+    let old = owner_of(r.spec, name)
+    if old is .Some(o) && o == from { return }
+    if taken { fail r.not("${if old is .Some(o) { "$o.given" } else { "this file" }} and $from.given both say what \"$name\" are", "One of them has to use the other's, or choose another word.") }
+    r.spec.owner.push((name.clone(), from))
+}
+priv fn Spec.has_many(s: Spec, name: str) -> bool { for t in s.things { if t.plural == name { return true } }; false }
+priv fn label(m: Module, n: str) -> str { if n.contains(" ") { n.clone() } else { "${m.name} $n" } }
+/// These, numbered as this file has to say them, without the ones that came along with another file already.
+priv fn fresh<T: std.Clone>(m: Module, have: Vec<str>, xs: Vec<Own<T>>) -> Vec<Own<T>> {
+    let out: Vec<Own<T>> = []
+    for x in xs { if !have.contains(module_of(x.n)) { out.push(Own { n: label(m, x.n), m: x.m.clone() }) } }
+    out
+}
+
+/// Everything the other file says comes along, so its promises hold here too. Its screens do not.
+fn Reader.bring(mut r: Reader, m: Module) fails { Trouble } {
+    let have: Vec<str> = []
+    for x in r.spec.modules {
+        if x.key == m.key { return }
+        have.push(x.name.clone())
+    }
+    if have.contains(m.name) { fail r.not("two files are called ${m.name}.given", "Rename one, so sentences can say which they mean.") }
+    for t in m.spec.things {
+        let mine = r.spec.thing(t.name)
+        r.owns(m, t.plural, mine.is_some() || r.spec.view_at(t.plural).is_some() || r.spec.number_at(t.plural).is_some())?
+        let at: Vec<(str, str)> = []
+        for a in t.at { at.push((a.0.clone(), label(m, a.1))) }
+        let .Some(i) = mine else {
+            let new = t.clone()
+            new.inferred = false
+            new.at = at
+            r.spec.things.push(new)
+            continue
+        }
+        for f in t.fields {
+            if r.spec.things[i].field(f.name) is .Some(old) {
+                if old != f { fail r.not("a ${t.name}'s ${f.name} is a ${kind_name(old.kind)} in one file and a ${kind_name(f.kind)} in another", "") }
+                continue
+            }
+            r.spec.things[i].fields.push(f.clone())
+            for a in at { if a.0 == f.name { r.spec.things[i].at.push(a.clone()) } }
+        }
+    }
+    for v in m.spec.views {
+        let old = r.spec.view_at(v.m.name)
+        r.owns(m, v.m.name, old.is_some() || r.spec.has_many(v.m.name))?
+        let new = Own { n: label(m, v.n), m: v.m.clone() }
+        if old is .Some(i) { r.spec.views[i] = new } else { r.spec.views.push(new) }
+    }
+    for v in m.spec.numbers {
+        let old = r.spec.number_at(v.m.name)
+        r.owns(m, v.m.name, old.is_some() || r.spec.has_many(v.m.name))?
+        let new = Own { n: label(m, v.n), m: v.m.clone() }
+        if old is .Some(i) { r.spec.numbers[i] = new } else { r.spec.numbers.push(new) }
+    }
+    if m.spec.me is .Some(me) {
+        if r.spec.me is .Some(mine) { if mine.0 != me.0 { fail r.not("whoever is signed in is a ${me.0} in ${m.name}.given, and a ${mine.0} here", "") } }
+        else { r.spec.me = .Some((me.0.clone(), label(m, me.1))) }
+    }
+    for o in m.spec.ones { r.owns(m, o.m.name, r.spec.one(o.m.name).is_some())? }
+    r.spec.ones.append_move(fresh(m, have, m.spec.ones))
+    r.spec.sources.append_move(fresh(m, have, m.spec.sources))
+    r.spec.outsides.append_move(fresh(m, have, m.spec.outsides))
+    r.spec.rules.append_move(fresh(m, have, m.spec.rules))
+    r.spec.everys.append_move(fresh(m, have, m.spec.everys))
+    r.spec.guards.append_move(fresh(m, have, m.spec.guards))
+    r.spec.refuses.append_move(fresh(m, have, m.spec.refuses))
+    r.spec.promises.append_move(fresh(m, have, m.spec.promises))
+    for x in m.spec.modules { if !have.contains(x.name) { r.spec.modules.push(x.clone()) } }
+    r.spec.modules.push(m.clone())
+}
+
+/// What answers this field of a thing, if something outside does.
+priv fn Spec.asked(s: Spec, thing: str, field: str) -> Option<Outside> {
+    let o = s.outside_of(thing) ?? { return .None }
+    for f in s.outsides[o].m.fields() { if f.name == field { return .Some(s.outsides[o].m.clone()) } }
+    .None
+}
+
+/// Things only the whole file can show to be wrong.
+fn Reader.whole_file(mut r: Reader) fails { Trouble } {
+    for s in r.spec.statements.clone() {
+        if s.forgotten_by > 0 { continue }
+        r.s = Sentence { n: s.n, line: s.line, words: s.words.clone() }
+        for m in s.meanings { for set in m.mentions().sets {
+            if r.spec.of(set) is .None { fail r.not("this uses \"$set\", which no longer means anything", "Replace this statement too, or give that name a new meaning.") }
+        } }
+        for m in s.meanings { r.still(m)? }
+    }
+}
+fn Reader.still(r: Reader, m: Meaning) fails { Trouble } {
+    if r.spec.asks(m.mentions()) {
+        if r.spec.me is .None { fail r.not("this uses \"me\", which no longer means anyone", "Replace this statement too, or say again who \"me\" is.") }
+        if m is .Every { .. } { fail r.not("nobody is asking when time goes by", "Leave \"me\" out of this one.") }
+        let about_all = match m {
+            .Promise { .. } | .Refuse { .. } => true
+            .Rule { m: x } => { let k = Mentions {}; k.some(x.set); r.spec.asks(k) }
+            _ => false
+        }
+        if about_all { fail r.not("what is so can't depend on who is asking", "What someone may do can: \"Only add … when …\", \"Only change … when …\" or \"Only remove … when …\".") }
+    }
+    if m is .Tell(number) { if r.spec.number_at(number) is .None { fail r.not("this uses \"$number\", which no longer means anything", "Replace this statement too, or give that name a new meaning.") } }
+    let changed: Vec<u64> = []
+    for e in m.effects() {
+        match e {
+            .Add { thing, with, .. } => {
+                changed.push(r.spec.thing(thing) ?? 0)
+                for w in with { if r.spec.asked(thing, w.0) is .Some(o) { fail r.not("only ${o.by} can say what the answer is", "To ask again, add another $thing.") } }
+            }
+            .Remove { which } => changed.push(r.of(which.from))
+            .Set { which, .. } => { let thing = r.name(r.of(which.from)); if r.spec.outside_of(thing).is_some() { fail r.not("a $thing can't be changed once it has been asked", "To ask again, add another $thing.") } }
+        }
+    }
+    let shown: Option<Outside> = .None
+    if m is .Input { set, .. } { if r.spec.outside_of(r.name(r.of(set))) is .Some(o) { shown = .Some(r.spec.outsides[o].m.clone()) } }
+    if m is .Form { thing, fields } { changed.push(r.spec.thing(thing) ?? 0); for f in fields { if shown is .None { shown = r.spec.asked(thing, f) } } }
+    if shown is .Some(o) { fail r.not("only ${o.by} can say what the answer is, and what was asked can't be changed", "Show it in a list instead.") }
+    for t in changed { if r.spec.things[t].single.is_some() { fail r.not("there is always exactly one ${r.name(t)}, so none can be added or removed", "It can be changed: \"set … of the ${r.name(t)} to …\".") } }
+    if m is .Example(x) { for step in x.does { if step is .Press { label, id } {
+        let found = false
+        for b in r.spec.buttons { if b.m.label == label && b.m.set.is_none() == id.is_none() { found = true } }
+        if !found { fail r.not("there is no \"$label\" button${if id.is_none() { " on its own" } else { " like that" }}", if id.is_none() { "If each thing has one, say which: press \"…\" for user 1." } else { "" }) }
+    } } }
+}

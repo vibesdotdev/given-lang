@@ -1,0 +1,327 @@
+namespace given.english
+
+// The middle form: what sentences are read into. src/ir.ts is the same in TypeScript, and says why each part is as it is.
+
+@derive(Eq)
+pub enum Lit { Flag { value: bool }, Number { value: i64 }, Text { value: str } }
+
+@derive(Eq)
+pub enum Value { Lit { value: Lit }, Its { field: str }, Named { name: str }, Calc { of: Expr } }
+
+@derive(Eq)
+pub enum Expr {
+    Lit { value: Lit },
+    Var { name: str },
+    Get { field: str, of: Expr },
+    Find { set: str, id: Expr },
+    Two { op: given.Op, a: Expr, b: Expr },
+    Divides { by: i64, of: Expr },
+    And { of: Vec<Expr> },
+    Not { of: Expr },
+    Some { set: str, name: str, so: Expr },
+    Count { set: str, name: str, so: Expr },
+}
+
+@derive(Eq)
+pub enum Pred {
+    Two { field: str, op: given.Op, value: Value },
+    In { field: str, not: bool, set: str, by: Option<str> },
+    Me { is_so: Option<Pred> },
+    None { set: str },
+    Any { of: Vec<Pred> },
+    Test { of: Expr },
+}
+
+@derive(Eq)
+pub struct Some { from: str, so: Vec<Pred> }
+
+@derive(Eq)
+pub struct Field { name: str, kind: given.Type, options: Vec<str> = [], to: str = "" }
+
+@derive(Copy, Eq)
+pub enum How { To, Up, Down }
+pub enum Effect {
+    Remove { which: Some },
+    Add { thing: str, with: Vec<(str, Value)>, each: Option<str> },
+    Set { which: Some, field: str, value: Value, how: How },
+}
+
+pub enum Limit { Never { which: Some }, AtMost { max: i64, of: Some, per: Option<str> } }
+pub enum Column { Field { name: str }, Count { set: str, by: str } }
+pub struct Order { by: str, down: bool }
+pub enum Step {
+    Does { effect: Effect },
+    Press { label: str, id: Option<i64> },
+    Pass { seconds: i64 },
+    Sign { id: i64 },
+    Answer { thing: str, id: i64, with: Vec<(str, Lit)> },
+}
+
+pub struct One { name: str, thing: str, id: i64 }
+pub struct Source { thing: str, name: str, from: str }
+pub struct View { name: str, of: Some }
+pub struct Number { name: str, of: Some, sum: Vec<str> } // the total of these multiplied together, or how many
+pub struct Outside { thing: str, by: str, answers: Vec<str>, gives: Vec<Field>, after: Option<i64> }
+pub struct Rule { added: bool, set: Some, so: Vec<Pred>, does: Vec<Effect> }
+pub struct Every { seconds: i64, does: Vec<Effect> }
+pub struct Guard { act: given.Act, thing: str, field: Option<str>, when: Vec<Pred> }
+pub struct Button { label: str, set: Option<str>, does: Vec<Effect> }
+pub struct Example { does: Vec<Step>, then: Option<(i64, Some)> } // how many there are, or it is refused
+
+pub enum Meaning {
+    Use { names: Vec<str>, from: str },
+    Thing { name: str, fields: Vec<Field> },
+    Single { thing: str, with: Vec<(str, Lit)> },
+    One { m: One },
+    Me { thing: str },
+    Source { m: Source },
+    View { m: View },
+    Number { m: Number },
+    Outside { m: Outside },
+    Rule { m: Rule },
+    Every { m: Every },
+    Guard { m: Guard },
+    Refuse { what: Limit },
+    Promise { what: Limit },
+    Show { set: str, fields: Vec<Column>, order: Option<Order> },
+    Text { text: str },
+    Tell { number: str },
+    Value { field: str, set: str },
+    Form { thing: str, fields: Vec<str> },
+    Input { set: str, field: str },
+    Button { m: Button },
+    Example { m: Example },
+    Forget { n: u64 },
+}
+
+pub struct Statement { n: u64, line: u64, words: str, meanings: Vec<Meaning>, forgotten_by: u64 = 0 }
+
+/// `single`: there is exactly one, and it starts like this. `at`: which statement each field came from.
+pub struct Thing { name: str, plural: str, fields: Vec<Field>, inferred: bool, single: Option<Vec<(str, Lit)>> = .None, at: Vec<(str, str)> = [] }
+
+/// A meaning and the statement it is from: "6" in this file, "accounts 6" for one from accounts.given.
+pub struct Own<T> { n: str, m: T }
+pub struct Module { name: str, key: str, spec: Spec }
+
+/// Everything still in force after later statements have replaced earlier ones.
+pub struct Spec {
+    statements: Vec<Statement> = [],
+    modules: Vec<Module> = [],
+    owner: Vec<(str, str)> = [], // names that came from another file, and which
+    visible: Vec<str> = [], // the ones this file said it uses
+    things: Vec<Thing> = [],
+    ones: Vec<Own<One>> = [],
+    me: Option<(str, str)> = .None, // the thing, and the statement that says so
+    sources: Vec<Own<Source>> = [],
+    outsides: Vec<Own<Outside>> = [],
+    views: Vec<Own<View>> = [],
+    numbers: Vec<Own<Number>> = [],
+    rules: Vec<Own<Rule>> = [],
+    everys: Vec<Own<Every>> = [],
+    guards: Vec<Own<Guard>> = [],
+    refuses: Vec<Own<Limit>> = [],
+    promises: Vec<Own<Limit>> = [],
+    page: Vec<Own<Meaning>> = [],
+    buttons: Vec<Own<Button>> = [],
+    examples: Vec<Own<Example>> = [],
+}
+
+// ---- words
+
+/// Part of a text, by itself.
+pub fn cut(s: str, from: u64, to: u64) -> str { let v: view str = s[from..to]; v.to_owned() }
+
+priv const IRREGULAR: [(str, str); 2] = [("person", "people"), ("child", "children")]
+priv fn ends(word: str, ways: str) -> bool { for w in ways.split(" ") { if word.ends_with(w) { return true } }; false }
+/// Is this one of these words, which have spaces between them?
+pub fn among(word: str, words: str) -> bool { for w in words.split(" ") { if w == word { return true } }; false }
+
+pub fn plural(word: str) -> str {
+    for x in IRREGULAR { if x.0 == word { return x.1.clone() } }
+    if word.len >= 2 && word.ends_with("y") && !ends(word, "ay ey iy oy uy") { return "${word[0..word.len - 1]}ies" }
+    if ends(word, "s x z ch sh") { "${word}es" } else { "${word}s" }
+}
+pub fn singular(word: str) -> str {
+    for x in IRREGULAR { if x.1 == word { return x.0.clone() } }
+    if word.ends_with("ies") { return "${word[0..word.len - 3]}y" }
+    if ends(word, "sses xes zzes ches shes") { return cut(word, 0, word.len - 2) }
+    if word.len >= 2 && word.ends_with("s") && !word.ends_with("ss") { return cut(word, 0, word.len - 1) }
+    word.clone()
+}
+priv fn wordy(b: u8) -> bool { std.text.is_ascii_alnum(b) || b == '_' }
+/// Where `words` has `word` by itself, and not inside a longer word.
+pub fn find_word(words: str, word: str) -> Option<u64> {
+    let from: u64 = 0
+    loop {
+        let at = std.text.find_from(words, word, from) ?? { return .None }
+        let end = at + word.len
+        if (at == 0 || !wordy(words.byte(at - 1))) && (end == words.len || !wordy(words.byte(end))) { return .Some(at) }
+        from = at + 1
+    }
+}
+/// "active user" for one of active users.
+pub fn one_word(name: str, many: str, one: str) -> str {
+    if find_word(name, many) is .Some(at) { "${name[0..at]}$one${name[at + many.len..name.len]}" } else { name.clone() }
+}
+/// Is 2026-12-23, or another day written so, at this place?
+pub fn day_at(s: str, at: u64) -> bool {
+    if s.len < at + 10 { return false }
+    for i in 0..10u64 { let b = s.byte(at + i); if i == 4 || i == 7 { if b != '-' { return false } } else if !std.text.is_ascii_digit(b) { return false } }
+    true
+}
+pub fn is_date(t: str) -> bool { t.len == 10 && day_at(t, 0) }
+
+// ---- looking things up
+
+pub fn Spec.view_at(s: Spec, name: str) -> Option<u64> { for i in 0..s.views.len() { if s.views[i].m.name == name { return .Some(i) } }; .None }
+pub fn Spec.number_at(s: Spec, name: str) -> Option<u64> { for i in 0..s.numbers.len() { if s.numbers[i].m.name == name { return .Some(i) } }; .None }
+pub fn Spec.thing(s: Spec, name: str) -> Option<u64> { for i in 0..s.things.len() { if s.things[i].name == name { return .Some(i) } }; .None }
+pub fn Spec.outside_of(s: Spec, thing: str) -> Option<u64> { for i in 0..s.outsides.len() { if s.outsides[i].m.thing == thing { return .Some(i) } }; .None }
+/// The thing a named set is made of: "active users" and "users" are both made of users.
+pub fn Spec.of(s: Spec, set: str) -> Option<u64> {
+    if s.view_at(set) is .Some(v) { return s.of(s.views[v].m.of.from) }
+    for i in 0..s.things.len() { if s.things[i].plural == set { return .Some(i) } }
+    .None
+}
+pub fn Spec.one(s: Spec, name: str) -> Option<u64> { for i in 0..s.ones.len() { if s.ones[i].m.name == name { return .Some(i) } }; .None }
+pub fn Thing.field(t: Thing, name: str) -> Option<Field> { for f in t.fields { if f.name == name { return .Some(f.clone()) } }; .None }
+
+pub fn Field.blank(f: Field) -> Lit {
+    match f.kind {
+        .Flag => .Flag { value: false }
+        .Text | .Date => .Text { value: "" }
+        .Choice => .Text { value: f.options[0].clone() }
+        _ => .Number { value: 0 }
+    }
+}
+pub fn kind_name(k: given.Type) -> str {
+    match k { .Flag => "flag", .Text => "text", .Number => "number", .Date => "date", .Choice => "choice", .Ref => "ref" }
+}
+
+/// What "row", "it" and the names given by some and count are.
+pub struct Env { names: Vec<(str, u64)>, row: Option<u64>, it: Option<u64> }
+
+/// Which thing an expression is, if it is one.
+pub fn Spec.whose(s: Spec, e: Expr, env: Env) -> Option<u64> {
+    match e {
+        .Var { name } => {
+            if name == "me" { return if s.me is .Some(me) { s.thing(me.0) } else { .None } }
+            if name == "row" { return env.row }
+            if name == "it" { return env.it }
+            for n in env.names { if n.0 == name { return .Some(n.1) } }
+            .None
+        }
+        .Find { set, .. } => s.of(set)
+        _ => .None
+    }
+}
+/// What an expression comes to: a field without a name.
+pub fn Spec.kind(s: Spec, e: Expr, env: Env) -> Option<Field> {
+    match e {
+        .Lit { value } => .Some(Field { name: "", kind: match value { .Flag { .. } => .Flag, .Number { .. } => .Number, .Text { .. } => .Text } })
+        .Get { field, of } => {
+            let .Some(t) = s.whose(of, env) else { return .None }
+            if field == "id" { .Some(Field { name: "", kind: .Ref, to: s.things[t].name.clone() }) } else { s.things[t].field(field) }
+        }
+        .Count { .. } => .Some(Field { name: "", kind: .Number })
+        .Two { op, .. } => .Some(Field { name: "", kind: if op is .Plus | .Minus | .Times { .Number } else { .Flag } })
+        .Var { .. } | .Find { .. } => .None
+        _ => .Some(Field { name: "", kind: .Flag })
+    }
+}
+
+/// What being answered from outside adds to a thing.
+pub fn Outside.fields(o: Outside) -> Vec<Field> {
+    let options: Vec<str> = ["waiting"]
+    for a in o.answers { options.push(a.clone()) }
+    let out: Vec<Field> = [Field { name: "answer", kind: .Choice, options: move options }]
+    for g in o.gives { out.push(g.clone()) }
+    out
+}
+/// A question starts out waiting, and is answered once. These hold like any other sentence.
+pub fn Outside.guards(o: Outside) -> Vec<Guard> {
+    let waiting = Pred.Two { field: "answer", op: .Eq, value: .Lit { value: .Text { value: "waiting" } } }
+    let blank: Vec<Pred> = [waiting.clone()]
+    for g in o.gives { blank.push(.Two { field: g.name.clone(), op: .Eq, value: .Lit { value: g.blank() } }) }
+    [
+        Guard { act: .Add, thing: o.thing.clone(), field: .None, when: move blank },
+        Guard { act: .Change, thing: o.thing.clone(), field: .None, when: [move waiting] },
+    ]
+}
+
+// ---- what a meaning mentions
+
+/// Every set a meaning names and whether it asks who is asking, in the order it says so.
+pub struct Mentions { sets: Vec<str> = [], me: bool = false }
+priv fn Mentions.set(mut m: Mentions, name: str) { if !m.sets.contains(name) { m.sets.push(name.clone()) } }
+pub fn Mentions.expr(mut m: Mentions, e: Expr) {
+    match e {
+        .Lit { .. } => {}
+        .Var { name } => { if name == "me" { m.me = true } }
+        .Get { of, .. } | .Divides { of, .. } | .Not { of } => m.expr(of)
+        .Find { set, id } => { m.set(set); m.expr(id) }
+        .Two { a, b, .. } => { m.expr(a); m.expr(b) }
+        .And { of } => for x in of { m.expr(x) }
+        .Some { set, so, .. } | .Count { set, so, .. } => { m.set(set); m.expr(so) }
+    }
+}
+pub fn Mentions.value(mut m: Mentions, v: Value) {
+    match v {
+        .Named { name } => { if name == "me" { m.me = true } }
+        .Calc { of } => m.expr(of)
+        _ => {}
+    }
+}
+pub fn Mentions.pred(mut m: Mentions, p: Pred) {
+    match p {
+        .Two { value, .. } => m.value(value)
+        .In { set, .. } | .None { set } => m.set(set)
+        .Me { is_so } => { m.me = true; if is_so is .Some(x) { m.pred(x) } }
+        .Any { of } => for x in of { m.pred(x) }
+        .Test { of } => m.expr(of)
+    }
+}
+pub fn Mentions.some(mut m: Mentions, s: Some) { m.set(s.from); for p in s.so { m.pred(p) } }
+pub fn Mentions.effect(mut m: Mentions, e: Effect) {
+    match e {
+        .Remove { which } => m.some(which)
+        .Add { with, each, .. } => { for w in with { m.value(w.1) }; if each is .Some(x) { m.set(x) } }
+        .Set { which, value, .. } => { m.some(which); m.value(value) }
+    }
+}
+pub fn Mentions.limit(mut m: Mentions, l: Limit) { match l { .Never { which } => m.some(which), .AtMost { of, .. } => m.some(of) } }
+pub fn Meaning.mentions(x: Meaning) -> Mentions {
+    let m = Mentions {}
+    match x {
+        .View { m: v } => m.some(v.of)
+        .Number { m: v } => m.some(v.of)
+        .Rule { m: r } => { m.some(r.set); for p in r.so { m.pred(p) }; for e in r.does { m.effect(e) } }
+        .Every { m: r } => for e in r.does { m.effect(e) }
+        .Guard { m: g } => for p in g.when { m.pred(p) }
+        .Refuse { what } | .Promise { what } => m.limit(what)
+        .Show { set, fields, .. } => { m.set(set); for c in fields { if c is .Count { set: s, .. } { m.set(s) } } }
+        .Value { set, .. } | .Input { set, .. } => m.set(set)
+        .Button { m: b } => { if b.set is .Some(s) { m.set(s) }; for e in b.does { m.effect(e) } }
+        .Example { m: e } => { for s in e.does { if s is .Does(x) { m.effect(x) } }; if e.then is .Some(t) { m.some(t.1) } }
+        _ => {}
+    }
+    m
+}
+/// Does this depend on who is asking, itself or through a named set?
+pub fn Spec.asks(s: Spec, m: Mentions) -> bool {
+    if m.me { return true }
+    for name in m.sets { if s.view_at(name) is .Some(v) { let x = Mentions {}; x.some(s.views[v].m.of); if s.asks(x) { return true } } }
+    false
+}
+
+/// What a statement does to things, wherever in it that is said.
+pub fn Meaning.effects(x: Meaning) -> Vec<Effect> {
+    match x {
+        .Rule { m } => m.does.clone()
+        .Every { m } => m.does.clone()
+        .Button { m } => m.does.clone()
+        .Example { m } => { let out: Vec<Effect> = []; for s in m.does { if s is .Does(e) { out.push(e.clone()) } }; out }
+        _ => []
+    }
+}
+pub fn is_me(v: Value) -> bool { if v is .Named(name) { name == "me" } else { false } }

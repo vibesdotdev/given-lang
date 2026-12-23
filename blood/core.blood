@@ -38,7 +38,7 @@ pub enum Type { Flag, Text, Number, Date, Choice, Ref }
 pub enum Act { Add, Remove, Change }
 
 pub struct CoreField { name: str, kind: Type, options: Vec<str>, to: str }
-pub struct CoreThing { name: str, set: str, fields: Vec<CoreField>, kept: bool, start: Option<std.json.Value> }
+pub struct CoreThing { name: str, set: str, fields: Vec<CoreField>, kept: bool, from: Option<str> = .None, start: Option<std.json.Value> }
 pub struct CoreSet { name: str, of: str, so: Work }
 pub struct CoreNumber { name: str, set: str, so: Work, sum: Option<Work> }
 pub struct CoreGuard { n: str, says: str, act: Act, set: str, field: Option<str>, when: Work }
@@ -47,7 +47,7 @@ pub struct CoreOne { name: str, set: str, id: u64 }
 pub struct CoreRule { n: str, says: str, added: bool, which: Among, so: Work, does: Vec<Deed> }
 pub struct CoreEvery { n: str, says: str, seconds: i64, does: Vec<Deed> }
 pub struct CoreButton { n: str, label: str, set: Option<str>, does: Vec<Deed> }
-pub struct CoreOutside { n: str, set: str, by: str, answers: Vec<str>, gives: Vec<str> }
+pub struct CoreOutside { n: str, says: str, set: str, by: str, answers: Vec<str>, gives: Vec<str>, after: Option<i64> = .None }
 pub struct Core {
     things: Vec<CoreThing>,
     me: Option<str>,
@@ -61,6 +61,7 @@ pub struct Core {
     buttons: Vec<CoreButton>,
     outsides: Vec<CoreOutside>,
     promises: Vec<CoreLimit>,
+    page: Vec<str> = [], // JSON, because nothing here looks inside
 }
 
 pub fn Work.read(v: std.json.Value) -> Work fails { Odd } {
@@ -136,6 +137,6 @@ pub fn Core.read(v: std.json.Value) -> Core fails { Odd } {
     for r in items(need(v, "rules")?)? { c.rules.push(CoreRule { n: text_of(r, "n")?, says: text_of(r, "says")?, added: text_of(r, "on")? == "added", which: Among.read(need(r, "which")?)?, so: Work.read(need(r, "if")?)?, does: deeds(r)? }) }
     for e in items(need(v, "everys")?)? { c.everys.push(CoreEvery { n: text_of(e, "n")?, says: text_of(e, "says")?, seconds: number(need(e, "seconds")?)?, does: deeds(e)? }) }
     for b in items(need(v, "buttons")?)? { c.buttons.push(CoreButton { n: text_of(b, "n")?, label: text_of(b, "label")?, set: maybe_text(b, "set")?, does: deeds(b)? }) }
-    for o in items(need(v, "outsides")?)? { c.outsides.push(CoreOutside { n: text_of(o, "n")?, set: text_of(o, "set")?, by: text_of(o, "by")?, answers: texts(o, "answers")?, gives: texts(o, "gives")? }) }
+    for o in items(need(v, "outsides")?)? { c.outsides.push(CoreOutside { n: text_of(o, "n")?, says: text_of(o, "says")?, set: text_of(o, "set")?, by: text_of(o, "by")?, answers: texts(o, "answers")?, gives: texts(o, "gives")? }) }
     c
 }

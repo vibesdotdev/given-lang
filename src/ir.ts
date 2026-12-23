@@ -214,7 +214,7 @@ export function asks(spec: Pick<Spec, 'views'>, x: unknown): boolean {
   if (Array.isArray(x)) return x.some((y) => asks(spec, y))
   const o = x as Record<string, unknown>
   if (o.op === 'me' || o.named === 'me' || o.var === 'me') return true
-  return Object.entries(o).some(([k, v]) => (typeof v === 'string' ? SETS.includes(k) && asks(spec, spec.views.get(v)?.of) : asks(spec, v)))
+  return Object.entries(o).some(([k, v]) => (k === 'with' ? Object.values(v as object).some((y) => asks(spec, y)) : typeof v === 'string' ? SETS.includes(k) && asks(spec, spec.views.get(v)?.of) : asks(spec, v)))
 }
 
 /** JSON with sorted keys, so the same meaning always gives the same text. */

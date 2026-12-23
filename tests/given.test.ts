@@ -95,3 +95,17 @@ describe('lifting', () => {
     expect(l.meanings.some((m) => m.kind === 'rule')).toBe(false)
   })
 })
+
+describe('what is refused, because it would mean something nobody meant', () => {
+  const cases: [string, RegExp][] = [
+    ['An order has a total number.\nGet orders with total more than 5 as orders.', /"orders" already means every order/],
+    ['Get users as members.\nGet members with name equals "x" as leaders.\nInstead of statement 1, get leaders as members.', /"members" would be made from itself/],
+    ['Get users as lamps.\nWhenever a user is added, add a lamp.', /"lamps" already means something \(statement 1\)/],
+    ['A product has a price number.\nGet products with price at least 1.5 as dear products.', /1\.5 is not a whole number/],
+    ['A trip has a start date.\nGet trips with start equals 2026-02-30 as odd trips.', /start can't be "2026-02-30"/],
+    ['Show "Hello.', /never ends|never closed/],
+    ['Get users with id equals "x" as odd users.', /id can't be "x"/],
+  ]
+  for (const [text, why] of cases) test(text.split('\n').at(-1)!, () => expect(() => read(text)).toThrow(why))
+  test('but a field may be called what it likes', () => expect(() => read('There is one lamp with set equals "abc" and from equals "x".')).not.toThrow())
+})

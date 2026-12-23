@@ -1,0 +1,302 @@
+namespace given.english
+
+// The middle form to the published one, which has one way to say everything. src/core.ts is the same in TypeScript.
+
+priv fn work_lit(x: Lit) -> given.Work {
+    match x { .Flag { value } => .Flag { value }, .Number { value } => .Number { value }, .Text { value } => .Text { value: value.clone() } }
+}
+priv fn w_var(name: str) -> given.Work { .Var { name: name.clone() } }
+priv fn w_get(field: str, move of: given.Work) -> given.Work { .Get { field: field.clone(), of } }
+priv fn w_eq(move a: given.Work, move b: given.Work) -> given.Work { .Two { op: .Eq, a, b } }
+/// All of these: with none of them, always.
+priv fn w_all(move each: Vec<given.Work>) -> given.Work {
+    let of: Vec<given.Work> = []
+    for x in each { if x is .And(more) { of.append_cloned(more) } else { of.push(x.clone()) } }
+    if of.len() == 1 { of.pop() ?? .And { of: [] } } else { .And { of } }
+}
+
+struct Lowering { spec: Spec, names: u64 = 0 }
+fn Lowering.fresh(mut l: Lowering) -> str { l.names += 1; "x${l.names - 1}" }
+
+fn Lowering.expr(mut l: Lowering, e: Expr, env: Vec<(str, given.Work)>) -> given.Work {
+    match e {
+        .Lit { value } => work_lit(value)
+        .Var { name } => {
+            let i = env.len()
+            while i > 0 { i -= 1; if env[i].0 == name { return env[i].1.clone() } }
+            w_var(name)
+        }
+        .Get { field, of } => w_get(field, l.expr(of, env))
+        .Find { set, id } => .Find { set: set.clone(), id: l.expr(id, env) }
+        .Some { set, name, so } => { let x = l.fresh(); .Some { set: set.clone(), name: x.clone(), so: l.expr(so, inside(env, name, x)) } }
+        .Count { set, name, so } => { let x = l.fresh(); .Count { set: set.clone(), name: x.clone(), so: l.expr(so, inside(env, name, x)) } }
+        .And { of } => { let out: Vec<given.Work> = []; for x in of { out.push(l.expr(x, env)) }; .And { of: out } }
+        .Not { of } => .Not { of: l.expr(of, env) }
+        .Divides { by, of } => .Divides { by, of: l.expr(of, env) }
+        .Two { op, a, b } => { let x = l.expr(a, env); .Two { op, a: x, b: l.expr(b, env) } }
+    }
+}
+/// Renamed, so that no name ever hides another.
+priv fn inside(env: Vec<(str, given.Work)>, name: str, new: str) -> Vec<(str, given.Work)> { let out = env.clone(); out.push((name.clone(), w_var(new))); out }
+fn Lowering.value(mut l: Lowering, x: Value, it: given.Work, row: given.Work) -> given.Work {
+    match x {
+        .Calc { of } => l.expr(of, [("it", it.clone()), ("row", row.clone())])
+        .Lit { value } => work_lit(value)
+        .Its { field } => w_get(field, it.clone())
+        .Named { name } => if name == "me" { w_get("id", w_var("me")) } else { .Number { value: if l.spec.one(name) is .Some(o) { l.spec.ones[o].m.id } else { 0 } } }
+    }
+}
+fn Lowering.pred(mut l: Lowering, p: Pred, row: given.Work, it: given.Work) -> given.Work {
+    match p {
+        .Test { of } => l.expr(of, [("row", row.clone()), ("it", it.clone())])
+        .Me { is_so } => if is_so is .Some(x) { l.pred(x, w_var("me"), w_var("me")) } else { w_eq(w_get("id", w_var("me")), w_get("id", w_var("me"))) } // nothing is not even itself
+        .Any { of } => { let out: Vec<given.Work> = []; for x in of { out.push(l.pred(x, row, it)) }; .Or { of: out } }
+        .None { set } => .Not { of: .Some { set: set.clone(), name: l.fresh(), so: .And { of: [] } } }
+        .In { field, not, set, by } => {
+            let x = l.fresh()
+            let some: given.Work = .Some { set: set.clone(), name: x.clone(), so: w_eq(w_get(by ?? "id", w_var(x)), w_get(field, row.clone())) }
+            if not { .Not { of: some } } else { some }
+        }
+        .Two { field, op, value } => .Two { op, a: w_get(field, row.clone()), b: l.value(value, it, row) }
+    }
+}
+fn Lowering.all(mut l: Lowering, ps: Vec<Pred>, row: given.Work, it: given.Work) -> given.Work {
+    let out: Vec<given.Work> = []
+    for p in ps { out.push(l.pred(p, row, it)) }
+    w_all(move out)
+}
+fn Lowering.some(mut l: Lowering, s: Some, it: given.Work) -> given.Among { given.Among { set: s.from.clone(), so: l.all(s.so, w_var("row"), it) } }
+
+/// The ones that break a limit.
+fn Lowering.wrong(mut l: Lowering, x: Limit) -> given.Among {
+    let row = w_var("row")
+    match x {
+        .Never { which } => l.some(which, row)
+        .AtMost { max, of, per } => {
+            let name = l.fresh()
+            let v = w_var(name)
+            let like: Vec<given.Work> = [l.all(of.so, v, v)]
+            if per is .Some(p) { like.push(w_eq(w_get(p, v.clone()), w_get(p, row.clone()))) }
+            let count: given.Work = .Count { set: of.from.clone(), name, so: w_all(move like) }
+            let mine = l.all(of.so, row, row)
+            given.Among { set: of.from.clone(), so: w_all([move mine, .Two { op: .Gt, a: count, b: .Number { value: max } }]) }
+        }
+    }
+}
+fn Lowering.written(mut l: Lowering, x: Value, it: given.Work) -> given.Work {
+    let e = l.value(x, it, w_var("row"))
+    // Nobody being signed in is written down as nobody, and is not a reason to leave something as it was.
+    if is_me(x) { .Else { a: e, b: .Number { value: 0 } } } else { e }
+}
+/// `alone`: there is nothing this is about, so what is looked through is all there is.
+fn Lowering.effect(mut l: Lowering, e: Effect, alone: bool) -> given.Deed {
+    let it = w_var("it")
+    let near = if alone { w_var("row") } else { it.clone() }
+    match e {
+        .Remove { which } => .Remove { which: l.some(which, near) }
+        .Add { thing, with, each } => {
+            let out: Vec<given.With> = []
+            for w in with { out.push(given.With { field: w.0.clone(), value: l.written(w.1, it) }) }
+            .Add { set: plural(thing), each: each.clone(), with: out }
+        }
+        .Set { which, field, value, how } => {
+            let v = l.written(value, it)
+            let to: given.Work = if how == .To { v } else { .Two { op: if how == .Up { .Plus } else { .Minus }, a: w_get(field, w_var("row")), b: v } }
+            .Set { which: l.some(which, near), field: field.clone(), value: to }
+        }
+    }
+}
+fn Lowering.effects(mut l: Lowering, es: Vec<Effect>, alone: bool) -> Vec<given.Deed> { let out: Vec<given.Deed> = []; for e in es { out.push(l.effect(e, alone)) }; out }
+
+/// Each named set after the ones it is made from.
+fn Lowering.set(mut l: Lowering, mut out: Vec<given.CoreSet>, name: str) {
+    let .Some(v) = l.spec.view_at(name) else { return }
+    if out.find_index({ s => s.name == name }).is_some() { return }
+    let of = l.spec.views[v].m.of.clone()
+    l.set(mut out, of.from)
+    out.push(given.CoreSet { name: name.clone(), of: of.from.clone(), so: l.all(of.so, w_var("row"), w_var("row")) })
+}
+
+pub fn lower(spec: Spec) -> given.Core {
+    let l = Lowering { spec: spec.clone() }
+    let row = w_var("row")
+    let c = given.Core { things: [], me: if spec.me is .Some(me) { .Some(plural(me.0)) } else { .None }, ones: [], sets: [], numbers: [], guards: [], refuses: [], rules: [], everys: [], buttons: [], outsides: [], promises: [] }
+    for v in spec.views { l.set(mut c.sets, v.m.name) }
+    for t in spec.things {
+        let fields: Vec<given.CoreField> = []
+        for f in t.fields { fields.push(given.CoreField { name: f.name.clone(), kind: f.kind, options: f.options.clone(), to: if f.kind == .Ref { plural(f.to) } else { "" } }) }
+        let from: Option<str> = .None
+        for s in spec.sources { if s.m.thing == t.name && from.is_none() { from = .Some(s.m.from.clone()) } }
+        let start: Option<std.json.Value> = .None
+        if t.single is .Some(with) {
+            let j = Json.new()
+            j.open('{')
+            for f in t.fields { j.key(f.name); let x = f.blank(); for w in with { if w.0 == f.name { x = w.1.clone() } }; j.lit(x) }
+            j.close('}')
+            start = .Some(std.json.decode_value_bytes(j.out, 8) ?? .Null)
+        }
+        c.things.push(given.CoreThing { name: t.name.clone(), set: t.plural.clone(), fields, kept: from.is_some(), from, start })
+    }
+    for o in spec.ones { c.ones.push(given.CoreOne { name: o.m.name.clone(), set: plural(o.m.thing), id: o.m.id.to_u64() }) }
+    for n in spec.numbers {
+        let sum: Option<given.Work> = .None
+        for f in n.m.sum { let x = w_get(f, row.clone()); sum = .Some(if sum is .Some(a) { .Two { op: .Times, a: a.clone(), b: x } } else { x }) }
+        c.numbers.push(given.CoreNumber { name: n.m.name.clone(), set: n.m.of.from.clone(), so: l.all(n.m.of.so, row, row), sum })
+    }
+    for g in spec.guards { c.guards.push(given.CoreGuard { n: g.n.clone(), says: spec.say(.Guard { m: g.m.clone() }), act: g.m.act, set: plural(g.m.thing), field: g.m.field.clone(), when: l.all(g.m.when, row, row) }) }
+    for r in spec.refuses { c.refuses.push(given.CoreLimit { n: r.n.clone(), says: spec.say(.Refuse { what: r.m.clone() }), wrong: l.wrong(r.m), implied: false }) }
+    let it = w_var("it")
+    for r in spec.rules { let which = l.some(r.m.set, row); let so = l.all(r.m.so, it, it); c.rules.push(given.CoreRule { n: r.n.clone(), says: spec.say(.Rule { m: r.m.clone() }), added: r.m.added, which, so, does: l.effects(r.m.does, false) }) }
+    for e in spec.everys { c.everys.push(given.CoreEvery { n: e.n.clone(), says: spec.say(.Every { m: e.m.clone() }), seconds: e.m.seconds, does: l.effects(e.m.does, true) }) }
+    for b in spec.buttons { c.buttons.push(given.CoreButton { n: b.n.clone(), label: b.m.label.clone(), set: b.m.set.clone(), does: l.effects(b.m.does, b.m.set.is_none()) }) }
+    for o in spec.outsides {
+        let gives: Vec<str> = []
+        for f in o.m.gives { gives.push(f.name.clone()) }
+        c.outsides.push(given.CoreOutside { n: o.n.clone(), says: spec.say(.Outside { m: o.m.clone() }), set: plural(o.m.thing), by: o.m.by.clone(), answers: o.m.answers.clone(), gives, after: o.m.after })
+    }
+    for p in spec.promises { c.promises.push(given.CoreLimit { n: p.n.clone(), says: spec.say(.Promise { what: p.m.clone() }), wrong: l.wrong(p.m), implied: false }) }
+    for t in spec.things { for f in t.fields { if f.kind == .Ref {
+        let n = "0"
+        for a in t.at { if a.0 == f.name { n = a.1.clone() } }
+        let gone = Some { from: t.plural.clone(), so: [.In { field: f.name.clone(), not: true, set: plural(f.to), by: .None }] }
+        c.promises.push(given.CoreLimit { n, says: "Every ${t.name} belongs to ${an(f.name)} that still exists.", wrong: l.some(gone, row), implied: true })
+    } } }
+    for p in spec.page {
+        let j = Json.new()
+        if p.m is .Button(b) {
+            j.open('{')
+            j.says("kind", "button")
+            j.key("button")
+            for i in 0..spec.buttons.len() { if spec.buttons[i].n == p.n && spec.buttons[i].m.label == b.label && spec.buttons[i].m.set.is_none() { j.number(i.to_i64()); break } }
+            j.close('}')
+        } else { j.meaning(p.m) }
+        c.page.push(std.text.from_utf8_lossy(j.out))
+    }
+    c
+}
+
+// ---- the published form as JSON
+
+fn Json.work(mut j: Json, w: given.Work) {
+    j.open('{')
+    match w {
+        .Flag { value } => { j.says("op", "flag"); j.key("value"); j.flag(value) }
+        .Number { value } => { j.says("op", "number"); j.key("value"); j.number(value) }
+        .Text { value } => { j.says("op", "text"); j.says("value", value) }
+        .Var { name } => { j.says("op", "var"); j.says("name", name) }
+        .Get { field, of } => { j.says("op", "get"); j.says("field", field); j.key("of"); j.work(of) }
+        .Find { set, id } => { j.says("op", "find"); j.says("set", set); j.key("id"); j.work(id) }
+        .Two { op, a, b } => { j.says("op", op_name(op)); j.key("a"); j.work(a); j.key("b"); j.work(b) }
+        .Divides { by, of } => { j.says("op", "divides"); j.key("by"); j.number(by); j.key("of"); j.work(of) }
+        .And { of } => { j.says("op", "and"); j.key("of"); j.open('['); for x in of { j.work(x) }; j.close(']') }
+        .Or { of } => { j.says("op", "or"); j.key("of"); j.open('['); for x in of { j.work(x) }; j.close(']') }
+        .Not { of } => { j.says("op", "not"); j.key("of"); j.work(of) }
+        .Some { set, name, so } => { j.says("op", "some"); j.says("set", set); j.says("as", name); j.key("where"); j.work(so) }
+        .Count { set, name, so } => { j.says("op", "count"); j.says("set", set); j.says("as", name); j.key("where"); j.work(so) }
+        .Else { a, b } => { j.says("op", "else"); j.key("a"); j.work(a); j.key("b"); j.work(b) }
+    }
+    j.close('}')
+}
+fn Json.where(mut j: Json, w: given.Work) { j.key("where"); j.work(w) }
+fn Json.from(mut j: Json, k: str, a: given.Among) { j.key(k); j.open('{'); j.says("set", a.set); j.where(a.so); j.close('}') }
+fn Json.deeds(mut j: Json, ds: Vec<given.Deed>) {
+    j.key("do")
+    j.open('[')
+    for d in ds {
+        j.open('{')
+        match d {
+            .Remove { which } => { j.says("do", "remove"); j.from("which", which) }
+            .Set { which, field, value } => { j.says("do", "set"); j.from("which", which); j.says("field", field); j.key("value"); j.work(value) }
+            .Add { set, each, with } => {
+                j.says("do", "add")
+                j.says("set", set)
+                if each is .Some(x) { j.says("each", x) }
+                j.key("with")
+                j.open('[')
+                for w in with { j.open('{'); j.says("field", w.field); j.key("value"); j.work(w.value); j.close('}') }
+                j.close(']')
+            }
+        }
+        j.close('}')
+    }
+    j.close(']')
+}
+fn Json.item(mut j: Json, n: str, says: str) { j.open('{'); j.says("n", n); j.says("says", says) }
+fn Json.limits(mut j: Json, k: str, ls: Vec<given.CoreLimit>) {
+    j.key(k)
+    j.open('[')
+    for l in ls { j.item(l.n, l.says); if l.implied { j.key("implied"); j.flag(true) }; j.from("wrong", l.wrong); j.close('}') }
+    j.close(']')
+}
+fn Json.field(mut j: Json, f: given.CoreField) {
+    j.open('{')
+    j.says("name", f.name)
+    j.says("type", kind_name(f.kind))
+    j.key("blank")
+    j.lit(Field { name: "", kind: f.kind, options: f.options.clone() }.blank())
+    if f.kind == .Choice { j.texts("options", f.options) }
+    if f.kind == .Ref { j.says("to", f.to) }
+    j.close('}')
+}
+pub fn Json.core(mut j: Json, c: given.Core) {
+    j.open('{')
+    j.key("given")
+    j.number(1)
+    j.key("things")
+    j.open('[')
+    for t in c.things {
+        j.open('{')
+        j.says("name", t.name)
+        j.says("set", t.set)
+        j.key("kept")
+        j.flag(t.kept)
+        j.key("fields")
+        j.open('[')
+        for f in t.fields { j.field(f) }
+        j.close(']')
+        if t.from is .Some(x) { j.says("from", x) }
+        if t.start is .Some(x) { j.key("start"); j.raw(std.json.encode<std.json.Value>(x)) }
+        j.close('}')
+    }
+    j.close(']')
+    if c.me is .Some(me) { j.says("me", me) }
+    j.key("ones")
+    j.open('[')
+    for o in c.ones { j.open('{'); j.says("name", o.name); j.says("set", o.set); j.key("id"); j.number(o.id.to_i64()); j.close('}') }
+    j.close(']')
+    j.key("sets")
+    j.open('[')
+    for s in c.sets { j.open('{'); j.says("name", s.name); j.says("of", s.of); j.where(s.so); j.close('}') }
+    j.close(']')
+    j.key("numbers")
+    j.open('[')
+    for n in c.numbers { j.open('{'); j.says("name", n.name); j.says("set", n.set); j.where(n.so); if n.sum is .Some(x) { j.key("sum"); j.work(x) }; j.close('}') }
+    j.close(']')
+    j.key("guards")
+    j.open('[')
+    for g in c.guards { j.item(g.n, g.says); j.says("act", act_name(g.act)); j.says("set", g.set); if g.field is .Some(f) { j.says("field", f) }; j.key("when"); j.work(g.when); j.close('}') }
+    j.close(']')
+    j.limits("refuses", c.refuses)
+    j.key("rules")
+    j.open('[')
+    for r in c.rules { j.item(r.n, r.says); j.says("on", if r.added { "added" } else { "removed" }); j.from("which", r.which); j.key("if"); j.work(r.so); j.deeds(r.does); j.close('}') }
+    j.close(']')
+    j.key("everys")
+    j.open('[')
+    for e in c.everys { j.item(e.n, e.says); j.key("seconds"); j.number(e.seconds); j.deeds(e.does); j.close('}') }
+    j.close(']')
+    j.key("buttons")
+    j.open('[')
+    for b in c.buttons { j.open('{'); j.says("n", b.n); j.says("label", b.label); if b.set is .Some(s) { j.says("set", s) }; j.deeds(b.does); j.close('}') }
+    j.close(']')
+    j.key("outsides")
+    j.open('[')
+    for o in c.outsides { j.item(o.n, o.says); j.says("set", o.set); j.says("by", o.by); j.texts("answers", o.answers); j.texts("gives", o.gives); if o.after is .Some(s) { j.key("after"); j.number(s) }; j.close('}') }
+    j.close(']')
+    j.limits("promises", c.promises)
+    j.key("page")
+    j.open('[')
+    for p in c.page { j.raw(p) }
+    j.close(']')
+    j.close('}')
+}

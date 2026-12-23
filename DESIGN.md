@@ -194,18 +194,21 @@ sentence is listed with its line number.
 
 Bun is where this was quickest to try out, not a decision. The goal is one `given` program written in Blood, in
 [blood/](blood). It is held to the TypeScript one, so that neither is trusted alone: it has already shown that the
-TypeScript checker took one situation for several, and missed one way of saying a limit.
+TypeScript checker took one situation for several, and missed one way of saying a limit, and that a set could be named
+after what it is made from, which nothing ever finished reading.
 
 | Part | In Blood |
 |---|---|
 | What a program does | done: agrees on every sample, as any target has to |
 | Finding what breaks, loops or disagrees | done: tries the same situations and tells the same story, about 10 times as fast |
-| Suggesting sentences, following examples, and warning about rights | not yet: they need sentences |
-| Reading sentences and saying them back | not yet |
+| Suggesting sentences, following examples, and warning about rights | next |
+| Reading sentences, saying them back, and the published form | done: the same meanings, words and refusals, over tens of thousands of scrambled texts |
 | Lifting | last. It needs TypeScript's and Svelte's own parsers, so it can stay a separate program |
 
 ## Open questions
 
+- Numbers are whole, and 1.5 is refused with a hint to count in cents or grams. Every target agrees about whole numbers and
+  few agree about the rest. Exact decimals would need the same rounding in all of them.
 - **Proof for any number.** The middle form is small enough to hand to a solver. That would replace "up
   to 2 of each" with "always" for many promises.
 - **Long files.** After a hundred appended sentences, people need a view of only what is in force. The
