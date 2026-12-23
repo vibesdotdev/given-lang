@@ -76,16 +76,43 @@ this file could affect it. Files cannot use each other in a circle.
 
 - **A transaction is a change.** Everything asked for happens first, then every "whenever" in rounds, and only
   then is it seen whether anything refuses it: the order the checker uses.
-- **Changes happen one after another.** Each takes the one row of `given_turn`, so two people can't both get the
-  last seat. The tests have 20 clients race for 2. The cost is that writes don't run side by side.
-- **Only what was changed is looked at**, when a sentence is about a row by itself or a number of them "per"
-  something. A sentence that looks through other sets has those worked out in full, which is slow on big tables.
+- **Only what was changed is looked at.** Every change is noted down as it was and as it is, and a sentence looks
+  at the rows those can matter to, also when it looks through other sets. What it looks for has an index.
+- **Changes wait only for what could matter to them.** Next section.
 - **Postgres** does this as the transaction is kept, with ordinary `INSERT`, `UPDATE` and `DELETE`. Who is
   asking is `SET LOCAL given.me = 4`.
 - **MySQL** can't put anything off until then, so changes go between `CALL given_start()` and
-  `CALL given_finish()`, and are refused outside. A `COMMIT` in between skips the sentences until the next change.
+  `CALL given_finish()`, and are refused outside if any sentence could mind. A `COMMIT` in between skips the sentences until the next change.
 - They are tried on a real database, made by `psql` or `mysql` wherever those already reach, and dropped after.
   `tests/databases.sh COMMAND` runs something with both.
+
+### Side by side
+
+All sentences are known when the schema is made, so `src/targets/reach.ts` works out then, for each kind of change, what it
+and all it sets off can look at and can write: rows with some value in some column ("sessions with this user"), or a
+whole table when that can't be told. A change waits for another only if one looks at what the other writes. A user added
+where no sentence minds waits for nobody.
+
+**Why this is safe.** Everything a sentence looks at is locked before it looks, everything written that a sentence could look
+at is locked before it is kept, and all of it stays locked until the end. The look comes after the lock and sees all that was
+kept by then. So of two changes where the order matters, one is over before the other looks, and what comes out is
+what doing them one at a time, in the order they were kept, would give. Every changed row takes its own locks, so if the
+guess of what comes next is too small, that can cost a deadlock but not a promise.
+
+- **Locks are taken in one order**: rows first, by table and id, then the rest, by number. "This value in this column" is one
+  of 256 numbers, so now and then two groups wait for each other for nothing.
+- **Deadlocks are rare, not impossible.** The row someone changes is locked by the database before any trigger runs, so
+  two changes that reach the same rows from different ends can still meet. The database ends one of them (`40P01` in Postgres,
+  `1213` in MySQL), nothing of it is kept, and it has to be tried again.
+- **Postgres** uses advisory locks. `READ COMMITTED` always sees the latest. `REPEATABLE READ` and `SERIALIZABLE` go on seeing
+  what was there when they began, so there a change that has to look is told to try again (`40001`) if anything at all was kept since.
+- **MySQL** always uses `READ COMMITTED`. `given_start` can't know what is coming, so it waits for nothing: what decides whether a row
+  may be changed is locked as that happens, and the rest by `given_finish`, which knows everything. There the locks are rows in
+  `given_lock`. In the middle of a statement MySQL can't look again, so if someone else got in between it says to try again.
+- **What still waits**: changes to the same group, changes that all look at one total, such as "at most 5 admins", and changes
+  whose reach can't be told from their own values.
+- **How it is tried**: `tests/together.test.ts` has 12 clients do random things to the same few rows, on every isolation level, and then
+  does all that was kept once more, one at a time, with the interpreter. Both have to end the same. With the waiting taken out, they don't.
 
 ## Who is asking
 

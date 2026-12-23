@@ -1,7 +1,7 @@
 // MySQL as a target. It can put nothing off until a transaction is kept, and a trigger there may not write to
 // the table that set it off. So a change is made between two calls, given_start and given_finish, and refused outside.
 
-import { blankOf, type Field, type Lit, type Spec, type Thing } from '../ir'
+import { blankOf, thingOf, type Effect, type Field, type Lit, type Spec, type Thing } from '../ir'
 import { pointsAt, Reach, type Change, type Known } from './reach'
 import { family, parts, ServerWriter, waits, type Parts, type When } from './server'
 import type { Target, Unit } from './target'
@@ -36,13 +36,24 @@ export class MysqlWriter extends ServerWriter {
   // Worked out once and set aside, or it would be worked out again for every row.
   oneOf(value: string, queries: string[]): string { return `${value} IN (SELECT given_one.id FROM (${queries.join(' UNION ALL ')}) AS given_one (id))` }
   touched(ts: Iterable<Thing>): string { return `JSON_CONTAINS_PATH(@given_kinds, 'one', ${[...ts].map((t) => this.lit(`$."${this.table(t)}"`)).join(', ')})` }
+  /** The index that finds rows by this. */
+  by(t: Thing, col: string): string { return col === 'id' ? 'PRIMARY' : this.q(this.field(t, col).type === 'ref' ? col : `given_by_${col}`) }
+  // In a small table MySQL would sooner look at every row, and lock what others are changing as it goes.
+  override effect(e: Effect, it: (field: string) => string): string {
+    const sql = super.effect(e, it)
+    if (e.do === 'add') return sql
+    const t = thingOf(this.spec, e.which.from)
+    const by = this.spec.things.has(t.name) && e.which.where.find((p) => p.op === 'eq' && (p.field === 'id' || this.field(t, p.field).type === 'ref'))
+    const table = this.q(this.table(t))
+    return by && 'field' in by ? sql.replace(`DELETE FROM ${table} WHERE`, `DELETE ${table} FROM ${table} FORCE INDEX (${this.by(t, by.field)}) WHERE`).replace(`UPDATE ${table} SET`, `UPDATE ${table} FORCE INDEX (${this.by(t, by.field)}) SET`) : sql
+  }
   index(t: Thing, f: Field): string { return `CREATE INDEX ${this.q(`given_by_${f.name}`)} ON ${this.q(this.table(t))} (${this.q(f.name)}${f.type === 'text' ? '(100)' : ''});\n` }
   refuse(why: string): string { return `CALL given_refuse(${this.lit(why)});` }
   it(f: string): string { return f === 'id' ? 'it_id' : this.q(`it_${f}`) }
   each(rule: string, t: Thing, body: string): string {
     const due = `FROM given_due WHERE whose = ${this.whose} AND rule = ${this.lit(rule)}`
     const next = `SELECT min(id) INTO it_id ${due};\n`
-    return `  ${next}  WHILE it_id IS NOT NULL DO\n${t.fields.length ? `    SELECT ${t.fields.map((f) => `was->>${this.lit(`$."${f.name}"`)}`).join(', ')} INTO ${t.fields.map((f) => this.it(f.name)).join(', ')} ${due} AND id = it_id;\n` : ''}    DELETE ${due} AND id = it_id;\n${body}    ${next}  END WHILE;\n`
+    return `  ${next}  WHILE it_id IS NOT NULL DO\n${t.fields.length ? `    SELECT ${t.fields.map((f) => `was->>${this.lit(`$."${f.name}"`)}`).join(', ')} INTO ${t.fields.map((f) => this.it(f.name)).join(', ')} ${due} AND id = it_id;\n` : ''}    DELETE given_due ${due.replace(' WHERE', ' FORCE INDEX (PRIMARY) WHERE')} AND id = it_id;\n${body}    ${next}  END WHILE;\n`
   }
   one(set: string, t: Thing, body: string): string {
     const fields = ['id', ...t.fields.map((f) => f.name)]
@@ -110,7 +121,7 @@ BEGIN
   waits: LOOP
     FETCH wanted INTO at_family, at_slot;
     IF done THEN LEAVE waits; END IF;
-    SELECT latest + n INTO latest FROM given_lock WHERE family = at_family AND slot = at_slot FOR UPDATE;
+    SELECT latest + n INTO latest FROM given_lock FORCE INDEX (PRIMARY) WHERE family = at_family AND slot = at_slot FOR UPDATE;
   END LOOP;
   CLOSE wanted;
   SET done = FALSE;
@@ -121,7 +132,7 @@ BEGIN
     IF amid THEN
       SELECT seen + n INTO seen FROM given_lock WHERE family = at_family AND slot = at_slot;
     END IF;
-    UPDATE given_lock SET n = n + 1 WHERE family = at_family AND slot = at_slot;
+    UPDATE given_lock FORCE INDEX (PRIMARY) SET n = n + 1 WHERE family = at_family AND slot = at_slot;
   END LOOP;
   CLOSE wanted;
   IF amid AND seen <> latest THEN
@@ -143,9 +154,9 @@ BEGIN
   -- One that can be seen was kept by a COMMIT without being finished. What it changed is acted on with this one.
   SELECT min(started) INTO gone FROM given_turn;
   WHILE gone IS NOT NULL DO
-    DELETE FROM given_turn WHERE started = gone;
+    DELETE given_turn FROM given_turn FORCE INDEX (PRIMARY) WHERE started = gone;
     IF ROW_COUNT() > 0 AND gone <> CONNECTION_ID() THEN
-      UPDATE given_changed SET whose = CONNECTION_ID() WHERE whose = gone;
+      UPDATE given_changed FORCE INDEX (PRIMARY) SET whose = CONNECTION_ID() WHERE whose = gone;
     END IF;
     SELECT min(started) INTO gone FROM given_turn WHERE started > gone;
   END WHILE;
@@ -218,7 +229,7 @@ function waiting(w: MysqlWriter, spec: Spec, reach: Reach): { families: { at: nu
     }
     const { needs, holds } = waits(reach, t, (c) => !reach.asksFirst(c))
     const rows = (v: Known, when: When, own = false) => ('its' in v ? (own ? ['now'] : ['was', 'now']).map((r) => `SELECT ${w.was(t, r)(v.its)} ${w.noted(t, true)}${cond(when)}`) : [`SELECT ${'lit' in v ? w.lit(v.lit) : 'given_me()'} ${w.noted(t, true)}${cond(when)}`])
-    const hold = (to: Thing, col: string, of: string[], how: string) => `  SELECT count(*) INTO @given_seen FROM (SELECT DISTINCT y.value FROM (${of.join(' UNION ALL ')}) AS y (value) WHERE y.value IS NOT NULL) AS v STRAIGHT_JOIN ${w.q(w.table(to))} AS x ON x.${w.q(col)} = v.value FOR ${how} OF x;\n`
+    const hold = (to: Thing, col: string, of: string[], how: string) => `  SELECT count(*) INTO @given_seen FROM (SELECT DISTINCT y.value FROM (${of.join(' UNION ALL ')}) AS y (value) WHERE y.value IS NOT NULL) AS v STRAIGHT_JOIN ${w.q(w.table(to))} AS x FORCE INDEX (${w.by(to, col)}) ON x.${w.q(col)} = v.value FOR ${how} OF x;\n`
     // What it points at has to stay, or two changes could each see that nothing is wrong.
     for (const f of t.fields) if (f.type === 'ref') holding += hold(spec.things.get(f.to)!, 'id', rows({ its: f.name }, { add: true, remove: false, fields: [f.name] }, true), 'SHARE')
     for (const { hold: h, when } of holds) {
@@ -253,8 +264,8 @@ export function mysqlParts(spec: Spec): Parts & { clock: Unit[] } {
     const refs = things.flatMap((t) => t.fields.flatMap((f) => {
       if (f.type !== 'ref') return []
       const to = tableOf(w, spec, f.to)
-      const wrong = (changed: string, id: string) => `SELECT 1 FROM (SELECT DISTINCT e.id FROM given_changed AS e WHERE e.whose = ${w.whose} AND e.kind = ${changed}) AS c JOIN ${w.q(w.table(t))} AS x ON ${id} = c.id WHERE NOT EXISTS (SELECT 1 FROM ${w.q(to)} AS y WHERE y.id = x.${w.q(f.name)})`
-      return [`  IF ${w.touched([t, spec.things.get(f.to)!])} AND (EXISTS (${wrong(w.lit(w.table(t)), 'x.id')}) OR EXISTS (${wrong(w.lit(to), `x.${w.q(f.name)}`)})) THEN\n    ${w.refuse(`The ${f.name} of a ${t.name} has to be one there is.`)}\n  END IF;\n`]
+      const wrong = (of: Thing, id: string, gone = '') => `  IF ${w.touched([of])} AND EXISTS (SELECT 1 FROM given_changed AS e STRAIGHT_JOIN ${w.q(w.table(t))} AS x ON ${id} = e.id WHERE e.whose = ${w.whose} AND e.kind = ${w.lit(w.table(of))}${gone} AND NOT EXISTS (SELECT 1 FROM ${w.q(to)} AS y WHERE y.id = x.${w.q(f.name)})) THEN\n    ${w.refuse(`The ${f.name} of a ${t.name} has to be one there is.`)}\n  END IF;\n`
+      return [wrong(t, 'x.id'), wrong(spec.things.get(f.to)!, `x.${w.q(f.name)}`, ' AND e.now IS NULL')]
     })).join('')
     // One that turns up after all, and not by this change, was added by someone else after it mattered.
     const found = lost.map((t) => `  IF EXISTS (SELECT 1 FROM given_lost AS l JOIN ${w.q(w.table(t))} AS x ON x.id = l.id WHERE l.whose = ${w.whose} AND l.kind = ${w.lit(w.table(t))} AND NOT EXISTS (SELECT 1 ${w.noted(t, false)} AND e.id = l.id)) THEN\n    ${AGAIN}\n  END IF;\n`).join('')
@@ -296,9 +307,9 @@ ${late && `    ${w.call('given_locks', true)}\n`}${asides(act)}    SET given_sin
   IF given_since > 0 THEN
     SET given_since = 0;
     SELECT JSON_OBJECTAGG(IF(quiet, '', kind), 1) INTO @given_kinds FROM given_changed WHERE whose = ${w.whose};
-${checks}${asides(refs + found).replace(/^(?=.)/gm, '  ')}    DELETE FROM given_changed WHERE whose = ${w.whose};
+${checks}${asides(refs + found).replace(/^(?=.)/gm, '  ')}    DELETE given_changed FROM given_changed FORCE INDEX (PRIMARY) WHERE whose = ${w.whose};
   END IF;
-${lost.length ? `  DELETE FROM given_lost WHERE whose = ${w.whose};\n` : ''}  DELETE FROM given_turn WHERE started = ${w.whose};
+${lost.length ? `  DELETE given_lost FROM given_lost FORCE INDEX (PRIMARY) WHERE whose = ${w.whose};\n` : ''}  DELETE given_turn FROM given_turn FORCE INDEX (PRIMARY) WHERE started = ${w.whose};
   COMMIT;
 END //
 DELIMITER ;
