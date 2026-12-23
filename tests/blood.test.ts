@@ -147,8 +147,8 @@ describe('the reader', () => {
 
 // ---- what people type
 
-const said = (command: string[], cwd: string) => {
-  const p = Bun.spawnSync([...command], { cwd, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe', env: { ...process.env, NO_COLOR: '1' } })
+const said = (command: string[], cwd: string, env: Record<string, string> = {}) => {
+  const p = Bun.spawnSync([...command], { cwd, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe', env: { ...process.env, NO_COLOR: '1', ...env } })
   return { out: p.stdout.toString(), err: p.stderr.toString(), code: p.exitCode }
 }
 /** Both, run on a folder with these files in it, print the same and end the same. */
@@ -243,7 +243,7 @@ const everything = (at: string) => Object.fromEntries((readdirSync(at, { recursi
  * take turns, so each has to go on from what the other kept. All three have to say the same and hold the same files.
  */
 /** `turns`: 2 for a folder each, and 3 for one more where they take turns. */
-function inTurns(turns = 3) {
+function inTurns(turns = 3, env: Record<string, string> = {}) {
   const ts = [process.execPath, `${process.cwd()}/src/cli.ts`]
   const at = Array.from({ length: turns }, dir)
   for (const x of at) mkdirSync(x, { recursive: true })
@@ -252,7 +252,7 @@ function inTurns(turns = 3) {
     const all = at.map((x, i) => {
       for (const [name, t] of Object.entries(files)) { mkdirSync(dirname(`${x}/${name}`), { recursive: true }); writeFileSync(`${x}/${name}`, t) }
       first?.(x)
-      const r = said([...((i === 0 || (i === 2 && n % 2)) ? ts : [program]), ...words], x)
+      const r = said([...((i === 0 || (i === 2 && n % 2)) ? ts : [program]), ...words], x, env)
       return { out: r.out.replaceAll(x, 'HERE'), err: r.err.replaceAll(x, 'HERE'), code: r.code, files: everything(x) }
     })
     n++
@@ -313,6 +313,15 @@ describe('building', () => {
       go({}, TO_SQLITE, edit(to, from))
     }
   }, 60_000)
+  // With no database there both write the same files, and say in the same words that nothing tried them.
+  for (const to of ['postgres'])
+    test(`makes the same for ${to}, from every sample and from programs made at random`, () => {
+      const all = Object.fromEntries(EVERY.map((f) => [f, readFileSync(f, 'utf8')]))
+      const nowhere = { PGHOST: '/nowhere', MYSQL_UNIX_PORT: '/nowhere/s' }
+      const go = inTurns(2, nowhere)
+      for (const path of EVERY) expect(go(all, ['build', path, '--to', to, '--upto', '1']).err).toMatch(ALONE.includes(path) ? /statement \d+: / : /^Written, but not tried\. .*may make a database/)
+      for (let i = 700; i < 730; i++) expect([i, inTurns(2, nowhere)({ 'app.given': worked(i) }, ['build', 'app.given', '--to', to, '--upto', '1']).files]).toHaveProperty([1, `out/app/${to}/schema.sql`])
+    }, 110_000)
   // Whichever program has SQLite in it, the answer is the same.
   for (const has of ['node', 'bun', 'deno', 'sqlite3'])
     test.skipIf(!Bun.which(has))(`tries SQLite with ${has}`, () => {
@@ -423,8 +432,8 @@ Show users as a list with last-name, sorted by last-name.` }, TO_BLOOD)
   test('says so when a target is not in it yet', async () => {
     const at = dir()
     await Bun.write(`${at}/app.given`, 'A user has a name.')
-    const r = said([program, 'build', 'app.given', '--to', 'postgres'], at)
-    expect(r.err).toContain('postgres is not in this program yet')
+    const r = said([program, 'build', 'app.given', '--to', 'mysql'], at)
+    expect(r.err).toContain('mysql is not in this program yet')
     expect(r.code).toBe(1)
   })
 })

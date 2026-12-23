@@ -4,7 +4,7 @@ namespace given
 
 const USAGE: str = "given read FILE.given      say back what each sentence means
 given check FILE.given     find sentences that break, fight or loop
-given build FILE.given --to TARGET   check, then generate: typescript, svelte, sqlite or blood, or anything else with a program of your own: --to ./my-target
+given build FILE.given --to TARGET   check, then generate: typescript, svelte, sqlite, postgres or blood, or anything else with a program of your own: --to ./my-target
 given core FILE.given      the published form, which such a program is given
 given draft FILE.given \"what you want\"   write sentences for it, check them, and show them
 given data FILE.given --db FILE.db   what a SQLite database needs, and what in it breaks a promise
@@ -115,14 +115,15 @@ priv fn check_file(path: str, spec: given.english.Spec, mut lock: given.english.
     ok
 }
 
-priv const TARGETS: str = "postgres mysql"
 /// One of the targets here by name, or a program anywhere by its path.
 priv fn target_of(to: str) -> given.english.Target needs { std.sys.Fs } fails { Halt, std.sys.IoError } {
     if to == "blood" { return .Blood }
     if to == "typescript" { return .TypeScript }
     if to == "svelte" { return .Svelte }
     if to == "sqlite" { return .Sqlite }
-    if !to.contains("/") { fail Halt { why: if given.english.among(to, TARGETS) { "$to is not in this program yet. " } else { "Say what to build with --to: typescript, svelte, sqlite, blood, or the path of a program, such as ./my-target." } } }
+    if to == "postgres" { return .Postgres }
+    if to == "mysql" { fail Halt { why: "mysql is not in this program yet." } }
+    if !to.contains("/") { fail Halt { why: "Say what to build with --to: typescript, svelte, sqlite, postgres, blood, or the path of a program, such as ./my-target." } }
     if !std.sys.Fs.exists(to)? { fail Halt { why: "There is no target $to." } }
     .Program { path: whole_path(to)?, name: given.english.base_name(to) }
 }

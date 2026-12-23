@@ -8,8 +8,9 @@ pub enum Db { Sqlite, Postgres, Mysql }
 
 struct Sql { spec: Spec, db: Db = .Sqlite, deep: u64 = 1 }
 
-/// How to write a field of something: NEW."name", :name to be filled in later, or a variable of MySQL's.
-enum At { Of { before: str }, Asked, Variable }
+/// How to write a field of something: NEW."name", :name to be filled in later, a variable of MySQL's, or what was
+/// noted down of a row, which has no fields at all if there was no such row.
+enum At { Of { before: str }, Asked, Variable, Noted { thing: u64, rec: str } }
 struct Named { name: str, at: At }
 fn as_both(it: At, row: At) -> Vec<Named> { [Named { name: "it", at: it.clone() }, Named { name: "row", at: row.clone() }] }
 
@@ -30,6 +31,7 @@ fn Sql.field(w: Sql, at: At, f: str) -> str {
     match at {
         .Of { before } => "$before${w.q(f)}"
         .Asked => ":${snake_as_is(f)}"
+        .Noted { thing, rec } => if f == "id" { "CASE WHEN $rec IS NOT NULL THEN ${cut(rec, 0, (std.text.rfind(rec, ".") ?? 0) + 1)}id END" } else { w.past(rec, field_in(w.spec.things[thing], f)) }
         .Variable => if f == "id" { "it_id" } else { w.q("it_$f") }
     }
 }
@@ -129,7 +131,8 @@ fn Sql.pred(mut w: Sql, p: Pred, row: At, it: At) -> str {
         .Test { of } => w.expr(of, as_both(it, row))
         .Any { of } => { let all: Vec<str> = []; for x in of { all.push(w.pred(x, row, it)) }; "(${std.text.join(all, " OR ")})" }
         .None { set } => "NOT EXISTS (SELECT 1 FROM ${w.set(set)})"
-        .In { field, not, set, by } => "${w.field(row, field)} ${if not { "NOT IN" } else { "IN" }} (SELECT ${w.q(by ?? "id")} FROM ${w.set(set)})"
+        // Asked of the one row there may be, where IN would have the whole set worked out.
+        .In { field, not, set, by } => if w.db != .Sqlite { "${if not { "NOT " } else { "" }}EXISTS (SELECT 1 FROM ${w.set(set)} AS given_in WHERE given_in.${w.q(by ?? "id")} = ${w.field(row, field)})" } else { "${w.field(row, field)} ${if not { "NOT IN" } else { "IN" }} (SELECT ${w.q(by ?? "id")} FROM ${w.set(set)})" }
         .Two { field, op, value } => {
             let start = "${w.field(row, field)} ${sql_op(op)}"
             if value is .Calc { of } { return "coalesce($start ${w.expr(of, as_both(it, row))}, ${w.no()})" }
@@ -139,11 +142,12 @@ fn Sql.pred(mut w: Sql, p: Pred, row: At, it: At) -> str {
     }
 }
 /// Does this look through other sets? Then each field has to say whose it is.
-fn worked_out(p: Pred) -> bool {
+fn Sql.worked_out(w: Sql, p: Pred) -> bool {
     match p {
         .Test { .. } => true
-        .Any { of } => of.any { x => worked_out(x) }
-        .Me { is_so } => if is_so is .Some(x) { worked_out(x) } else { false }
+        .In { .. } => w.db != .Sqlite
+        .Any { of } => of.any { x => w.worked_out(x) }
+        .Me { is_so } => if is_so is .Some(x) { w.worked_out(x) } else { false }
         .Two { value, .. } => value is .Calc { .. }
         _ => false
     }
@@ -151,7 +155,7 @@ fn worked_out(p: Pred) -> bool {
 /// " WHERE …", or nothing. Without anything for "it" to be, it is the row itself.
 fn Sql.filter(mut w: Sql, s: Some, it: Option<At>) -> str {
     if s.so.is_empty() { return "" }
-    let row = At.Of { before: if s.so.any({ p => worked_out(p) }) { "${w.set(s.from)}." } else { "" } }
+    let row = At.Of { before: if s.so.any({ p => w.worked_out(p) }) { "${w.set(s.from)}." } else { "" } }
     let all: Vec<str> = []
     for p in s.so { all.push(w.pred(p, row, it ?? row)) }
     " WHERE ${std.text.join(all, " AND ")}"

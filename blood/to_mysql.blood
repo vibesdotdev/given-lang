@@ -1,0 +1,151 @@
+namespace given.english
+
+// MySQL as a target. It can put nothing off until a transaction is kept, and a trigger there may not write to the
+// table that set it off. So a change is made between two calls, given_start and given_finish, and refused outside.
+// src/targets/mysql.ts writes the same.
+
+fn Sql.mysql_table(w: Sql, t: Thing) -> str {
+    let all: Vec<str> = ["id INTEGER PRIMARY KEY AUTO_INCREMENT"]
+    for f in t.fields { all.push("${w.q(f.name)} ${w.kind(f)} NOT NULL DEFAULT ${if f.kind == .Text { "('')" } else { w.lit(f.blank()) }}${w.holds(f)}") }
+    for f in t.fields { if f.kind == .Ref { all.push("KEY (${w.q(f.name)})") } }
+    "CREATE TABLE ${w.q(w.table(t))} (\n  ${std.text.join(all, ",\n  ")}\n) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin;\n"
+}
+fn is_words(f: Field) -> bool { f.kind == .Text || f.kind == .Choice || f.kind == .Date }
+fn Sql.spelled(w: Sql, f: Field) -> str { "${w.kind(f)}${if is_words(f) { " CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin" } else { "" }}" }
+fn Sql.its(w: Sql, f: str) -> str { w.field(.Variable, f) }
+fn Sql.mysql_routine(w: Sql, name: str, body: str, on: Given) -> str {
+    let its = ""
+    if on.about is .Some(t) { its = "  DECLARE it_id INTEGER;\n"; for f in t.fields { its.push("  DECLARE ${w.its(f.name)} ${w.spelled(f)};\n") } }
+    "DELIMITER //\nCREATE PROCEDURE ${w.q(name)}(${std.text.join(on.with.map { f => "${given_arg(f.name)} ${w.spelled(f)}" }, ", ")})\nBEGIN\n$its${body}END //\nDELIMITER ;\n"
+}
+fn with_id(t: Thing) -> Vec<str> { let out: Vec<str> = ["id"]; for f in t.fields { out.push(f.name.clone()) }; out }
+fn Sql.mysql_each(w: Sql, rule: str, t: Thing, body: str) -> str {
+    let due = "FROM given_due WHERE rule = ${w.text(rule)}"
+    let was: Vec<str> = ["id"]
+    for f in t.fields { was.push("was->>${w.text("$$.\"${f.name}\"")}") }
+    "  WHILE EXISTS (SELECT 1 $due) DO\n    SELECT ${std.text.join(was, ", ")} INTO ${std.text.join(with_id(t).map { f => w.its(f) }, ", ")} $due ORDER BY id LIMIT 1;\n    DELETE $due AND id = it_id;\n$body  END WHILE;\n"
+}
+fn Sql.mysql_one(mut w: Sql, set: str, t: Thing, body: str) -> str {
+    let fields = with_id(t)
+    "  SELECT ${w.names(fields)} INTO ${std.text.join(fields.map { f => w.its(f) }, ", ")} FROM ${w.set(set)} WHERE id = given_id;\n  IF it_id IS NOT NULL THEN\n${deeper(body)}  END IF;\n"
+}
+fn Sql.mysql_trigger(w: Sql, name: str, on: str, t: Thing, body: str, when: str) -> str {
+    "DELIMITER //\nCREATE TRIGGER ${w.q(name)} $when $on ON ${w.q(w.table(t))} FOR EACH ROW\nBEGIN\n${body}END //\nDELIMITER ;\n"
+}
+
+/// What is said here should mean the same whoever runs it, and however their server is set up.
+const SAME_MYSQL: str = "SET NAMES utf8mb4 COLLATE utf8mb4_0900_bin;\nSET SESSION sql_mode = 'STRICT_TRANS_TABLES,NO_ZERO_DATE,NO_ZERO_IN_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION';\n"
+fn mysql_own(me: bool) -> str {
+    let four = if me { "4" } else { "" }
+    let where_ = if me { "\n-- where 4 is who is asking, or NULL for nobody." } else { "" }
+    let takes = if me { "given_who INTEGER" } else { "" }
+    let who = if me { ", who = given_who" } else { "" }
+    let says = if me { "who" } else { "" }
+    "
+-- Whoever changes anything has this row to themselves until it is done, so changes happen one after another. A change is made like this:
+--   CALL given_start($four); ...any INSERT, UPDATE, DELETE or CALL...; CALL given_finish();$where_
+-- If any of it fails, ROLLBACK. When a sentence refused it, @given_refused is that sentence.
+CREATE TABLE given_turn (one INTEGER PRIMARY KEY CHECK (one = 1), started BIGINT UNSIGNED, who INTEGER);
+INSERT INTO given_turn (one) VALUES (1);
+-- What this change has changed, and whose turn it is to be acted on. Both are empty in between.
+CREATE TABLE given_changed (kind VARCHAR(64), id INTEGER, seen BOOLEAN NOT NULL DEFAULT FALSE, PRIMARY KEY (kind, id)) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin;
+CREATE TABLE given_due (rule VARCHAR(64), id INTEGER, was JSON NOT NULL, PRIMARY KEY (rule, id)) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin;
+DELIMITER //
+CREATE PROCEDURE given_refuse(why TEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin)
+BEGIN
+  DECLARE short VARCHAR(128) CHARACTER SET utf8mb4 DEFAULT IF(CHAR_LENGTH(why) > 128, CONCAT(LEFT(why, 125), '...'), why);
+  SET @given_refused = why;
+  SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = short;
+END //
+CREATE PROCEDURE given_start($takes)
+BEGIN
+  -- One that was started here and never finished did not happen.
+  IF EXISTS (SELECT 1 FROM given_turn WHERE started = CONNECTION_ID()) THEN
+    ROLLBACK;
+  END IF;
+  COMMIT; -- of anything else, as START TRANSACTION would do
+  SET @given_refused = NULL;
+  SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
+  START TRANSACTION;
+  UPDATE given_turn SET started = CONNECTION_ID()$who;
+END //
+CREATE PROCEDURE given_needs_start()
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM given_turn WHERE started = CONNECTION_ID()) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Make this change between CALL given_start($says) and CALL given_finish().';
+  END IF;
+END //
+DELIMITER ;
+"
+}
+/// Does anything here act, so that what things point at has to wait until everything has happened?
+fn Spec.acts(s: Spec) -> bool { !s.held_to().is_empty() || !s.buttons.is_empty() || !s.everys.is_empty() || !s.outsides.is_empty() || s.me.is_some() }
+/// Whatever has changed, and points at something that isn't there.
+fn Sql.lost(w: Sql, t: Thing, f: Field, changed: str, id: str) -> str {
+    "SELECT 1 FROM ${w.q(w.table(t))} AS x JOIN given_changed AS c ON c.kind = ${w.text(changed)} AND c.id = $id WHERE NOT EXISTS (SELECT 1 FROM ${w.q(w.table(w.spec.named(f.to)))} AS y WHERE y.id = x.${w.q(f.name)})"
+}
+fn Sql.note_row(w: Sql, table: str, row: str) -> str { "  INSERT INTO given_changed (kind, id) VALUES (${w.text(table)}, $row.id) ON DUPLICATE KEY UPDATE seen = FALSE;\n" }
+fn Sql.mysql_settles(w: Sql, reach: Reach, rounds: str, checks: str, locks: str) -> str {
+    if !w.spec.acts() { return "" }
+    let loop_ = if rounds.is_empty() { "" } else { "  WHILE EXISTS (SELECT 1 FROM given_changed WHERE NOT seen) DO\n    SET rounds = rounds + 1;\n    IF rounds > 1000 THEN\n      ${w.refuse("These sentences keep setting each other off.")}\n    END IF;\n$rounds  END WHILE;\n" }
+    let refs = ""
+    let triggers = ""
+    for t in w.spec.things {
+        let table = w.table(t)
+        for f in t.fields { if f.kind == .Ref {
+            let to = w.table(w.spec.named(f.to))
+            refs.push("  IF EXISTS (${w.lost(t, f, table, "x.id")}) OR EXISTS (${w.lost(t, f, to, "x.${w.q(f.name)}")}) THEN\n    ${w.refuse("The ${f.name} of a ${t.name} has to be one there is.")}\n  END IF;\n")
+        } }
+        for on in CHANGES {
+            triggers.push(w.mysql_trigger("given_starts_${table}_${std.text.lower(on)}", on, t, "  CALL given_needs_start();\n", "BEFORE"))
+            let notes = "${if on == "INSERT" { "" } else { w.note_row(table, "OLD") }}${if on == "DELETE" { "" } else { w.note_row(table, "NEW") }}"
+            triggers.push(w.mysql_trigger("given_changes_${table}_${std.text.lower(on)}", on, t, notes, "AFTER"))
+        }
+    }
+    "-- Act on what was changed, and on what that changed, and then see that nothing refuses it.
+DELIMITER //
+CREATE PROCEDURE given_finish()
+BEGIN
+${if rounds.is_empty() { "" } else { "  DECLARE rounds INTEGER DEFAULT 0;\n" }}  DECLARE EXIT HANDLER FOR SQLEXCEPTION
+  BEGIN
+    ROLLBACK;
+    RESIGNAL;
+  END;
+  CALL given_needs_start();
+$loop_$checks$refs  DELETE FROM given_changed;
+  UPDATE given_turn SET started = NULL, who = NULL;
+  COMMIT;
+END //
+DELIMITER ;
+$triggers"
+}
+fn Spec.mysql_parts(s: Spec) -> Parts {
+    let w = Sql { spec: s.clone(), db: .Mysql }
+    let own = SAME_MYSQL.clone()
+    if s.acts() { own.push(mysql_own(s.me.is_some())) }
+    let out = w.parts(w.reach(), own, "", "")
+    let me = if s.me.is_some() { "
+-- Whoever is asking, for as long as a change lasts.
+DELIMITER //
+CREATE FUNCTION given_me() RETURNS INTEGER READS SQL DATA
+BEGIN
+  RETURN (SELECT id FROM ${w.users()} WHERE id = (SELECT who FROM given_turn WHERE started = CONNECTION_ID()));
+END //
+DELIMITER ;
+" } else { "" }
+    out.points(w, !s.acts(), me)
+    out
+}
+pub fn Spec.in_mysql(s: Spec) -> Vec<File> {
+    let all = s.mysql_parts().all()
+    for r in s.on_time() {
+        let .Every { m } = r.m else { continue }
+        let name = every_routine(r)
+        let quoted = "`$name`"
+        all.push(sql_file("clock/$name", "-- Has MySQL itself keep the time. It needs event_scheduler to be on, which it is unless someone turned it off.\nDELIMITER //\nCREATE EVENT $quoted ON SCHEDULE EVERY ${m.seconds} SECOND DO\nBEGIN\n  CALL given_start(${if s.me.is_some() { "NULL" } else { "" }});\n  CALL $quoted();\n  CALL given_finish();\nEND //\nDELIMITER ;\n"))
+    }
+    all.push(File { path: "schema.sql", text: "-- Everything at once: mysql app < schema.sql\n\n${texts_of(all)}" })
+    all
+}
+fn mysql_gone(t: str, ids: str) -> str { "$t$ids" }
+fn Sql.mysql_past(w: Sql, rec: str, f: Field) -> str { "$rec" }

@@ -1,11 +1,12 @@
 // Postgres and MySQL, on real ones: tests/databases.sh bun test tests/databases.test.ts
-import { describe, expect, test } from 'bun:test'
+import { beforeAll, describe, expect, test } from 'bun:test'
 import { Glob, spawn, spawnSync } from 'bun'
-import { readFileSync } from 'node:fs'
+import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { build } from '../src/build'
 import { read } from '../src/read'
 import { mysql } from '../src/targets/mysql'
+import { bloodPath } from '../src/targets/blood.try'
 import { postgres } from '../src/targets/postgres'
 import { dir, lock } from './helpers'
 import { worked } from './random'
@@ -77,5 +78,35 @@ describe.skipIf(!process.env.GIVEN_DATABASES)('databases', () => {
         expect(spawnSync(cmd(db, 'SELECT count(*) FROM sessions')).stdout.toString().trim()).toBe('0')
       } finally { spawnSync(cmd('', `DROP DATABASE ${db}`)) }
     }, 60_000)
+  }
+})
+
+// tests/blood.test.ts sees that both programs write the same files. This sees that the one in Blood can try them too.
+describe.skipIf(!process.env.GIVEN_DATABASES)('the program in Blood', () => {
+  const program = process.env.GIVEN_PROGRAM ?? `${dir()}-given`
+  beforeAll(() => {
+    if (process.env.GIVEN_PROGRAM) return
+    const p = spawnSync([bloodPath(), 'build', 'given.main', `-o=${program}`], { cwd: resolve(root, '../blood'), stdout: 'pipe', stderr: 'pipe' })
+    if (p.exitCode) throw new Error(p.stdout.toString() + p.stderr.toString())
+  }, 300_000)
+  const make = (at: string, path: string, to: string) => { const r = spawnSync([program, 'build', path, '--to', to, '--upto', '1'], { cwd: at, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe', env: { ...process.env, NO_COLOR: '1' } }); return { out: r.stdout.toString(), err: r.stderr.toString() } }
+  for (const to of ['postgres']) {
+    test(`tries every sample on ${to}`, () => {
+      const at = dir()
+      cpSync(root, at, { recursive: true })
+      for (const n of names) expect([n, make(at, `${n}.given`, to)]).toEqual([n, { out: expect.stringContaining('behaves as the sentences say'), err: '' }])
+    }, 110_000)
+    test(`tries what was made at random on ${to}, and catches code that does something else`, () => {
+      const at = dir()
+      mkdirSync(at, { recursive: true })
+      for (let i = 312; i < 320; i++) { writeFileSync(`${at}/${i}.given`, worked(i)); expect([i, make(at, `${i}.given`, to)]).toEqual([i, { out: expect.stringContaining('behaves as the sentences say'), err: '' }]) }
+      writeFileSync(`${at}/app.given`, SEATS)
+      make(at, 'app.given', to)
+      const file = `${at}/out/app/${to}/rules/s006.sql`
+      const was = readFileSync(file, 'utf8')
+      expect(was).toContain('AS some_of_them) > 2')
+      writeFileSync(file, was.replaceAll('AS some_of_them) > 2', 'AS some_of_them) > 3'))
+      expect(make(at, 'app.given', to).err).toContain('expected it to be refused')
+    }, 110_000)
   }
 })

@@ -24,7 +24,7 @@ priv fn lit_said(x: Lit) -> str {
         .Text { value } => if value.is_empty() { "empty" } else if is_date(value) { value.clone() } else { "\"$value\"" }
     }
 }
-priv fn once(move xs: Vec<str>) -> Vec<str> { let out: Vec<str> = []; for x in xs { if !out.contains(x) { out.push(x.clone()) } }; out }
+fn once(move xs: Vec<str>) -> Vec<str> { let out: Vec<str> = []; for x in xs { if !out.contains(x) { out.push(x.clone()) } }; out }
 
 fn Spec.thing_said(s: Spec, set: str) -> str { if s.of(set) is .Some(t) { s.things[t].name.clone() } else { let ws = set.split(" "); singular(ws[ws.len() - 1]) } }
 /// One of a set: "active user" for "active users".

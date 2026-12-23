@@ -9,8 +9,8 @@ pub struct Stopped { why: str }
 struct Untried { why: str }
 
 /// A target that is kept here, or any program that reads a message and answers it: see src/targets/external.ts.
-pub enum Target { Blood, TypeScript, Svelte, Sqlite, Program { path: str, name: str } }
-pub fn Target.name(t: Target) -> str { match t { .Blood => "blood", .TypeScript => "typescript", .Svelte => "svelte", .Sqlite => "sqlite", .Program { name, .. } => name.clone() } }
+pub enum Target { Blood, TypeScript, Svelte, Sqlite, Postgres, Mysql, Program { path: str, name: str } }
+pub fn Target.name(t: Target) -> str { match t { .Blood => "blood", .TypeScript => "typescript", .Svelte => "svelte", .Sqlite => "sqlite", .Postgres => "postgres", .Mysql => "mysql", .Program { name, .. } => name.clone() } }
 
 pub struct Built { written: Vec<str> = [], kept: u64 = 0, removed: Vec<str> = [], edited: Vec<str> = [], cases: u64 = 0, unchanged: bool = false, wrong: str = "", untried: str = "" }
 struct Held { cases: u64, wrong: str }
@@ -23,7 +23,7 @@ fn write(path: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
 }
 
 pub fn build(spec: Spec, target: Target, dir: str, mut lock: Lock, upto: u64) -> Built needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd, std.sys.IoError } {
-    let units = match target { .Blood => spec.in_blood(), .TypeScript => spec.in_typescript(), .Svelte => spec.in_svelte(), .Sqlite => spec.in_sqlite(), .Program { path, name } => generated(spec, path, name)? }
+    let units = match target { .Blood => spec.in_blood(), .TypeScript => spec.in_typescript(), .Svelte => spec.in_svelte(), .Sqlite => spec.in_sqlite(), .Postgres => spec.in_postgres(), .Mysql => spec.in_mysql(), .Program { path, name } => generated(spec, path, name)? }
     units.sort_by { (a: File, b: File) -> Ordering => a.path.cmp(b.path) }
     let name = target.name()
     let was = Output { target: name.clone(), files: [], agrees: .None }
@@ -221,10 +221,12 @@ fn Spec.shown(s: Spec) -> str { let out = ""; for p in s.page { if p.m is .Text(
 fn Spec.held(s: Spec, target: Target, dir: str, upto: u64) -> Held needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, Untried, given.Odd, std.sys.IoError } {
     let name = target.name()
     let c = lower(s)
-    let all = given.Machine.new(c)?.cases(upto, 4000)
+    let all = given.Machine.new(c)?.cases(upto, if target is .Mysql { 1000 } else { 4000 })
     let m: view given.Machine = all.m
     let many = all.all.len()
     if target is .Sqlite { return s.compared(name, all, s.tried_in_sqlite(dir, all)?)? }
+    if target is .Postgres { return s.compared(name, all, s.tried_in_postgres(dir, all)?)? }
+    if target is .Mysql { return s.compared(name, all, s.tried_in_mysql(dir, all)?)? }
     let j = Json.new()
     j.open('{')
     if target is .Program { .. } { j.says("ask", "try"); j.key("program"); j.core(c) } else { j.called(s) }

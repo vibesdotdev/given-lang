@@ -62,6 +62,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.4.5 }
+      - run: .github/install-blood.sh
       - run: bun install --frozen-lockfile
       # Postgres 16 and MySQL 8 are already on the machine. Ubuntu lets MySQL write only where its own service keeps things.
       - run: sudo apparmor_parser -R /etc/apparmor.d/usr.sbin.mysqld || true
