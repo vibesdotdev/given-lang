@@ -1,0 +1,226 @@
+// The small runtime under generated TypeScript. One change from outside sets off every "whenever"
+// until nothing more happens. If anything refuses, the whole change is undone.
+
+export type Row = { id: number }
+type Snapshot = Map<Table<any>, Row[]>
+
+/** A sentence said no. The message is that sentence. */
+export class Refused extends Error {}
+const LIMIT = 1000
+
+const tables: Table<any>[] = []
+const reactions: { set: Rows<any>; on: 'gains' | 'loses'; run: (it: any) => void }[] = []
+const limits: { table: Table<any>; act: 'add' | 'remove'; ok: (it: any) => boolean; why: string }[] = []
+const refusals: { wrong: () => Row[]; why: string }[] = []
+const listeners = new Set<() => void>()
+
+/** How new rows get an id. */
+export const ids = { next: (rows: readonly Row[], last: number): number => Math.max(last, ...rows.map((r) => r.id)) + 1 }
+
+/** Something a page can follow. This is the Svelte store contract, so a component can write `$activeUsers`. */
+abstract class Live<V> {
+  protected abstract now(): V
+  subscribe(run: (value: V) => void): () => void {
+    const listener = () => run(this.now())
+    listeners.add(listener)
+    listener()
+    return () => listeners.delete(listener)
+  }
+}
+
+export abstract class Rows<T extends Row> extends Live<T[]> {
+  abstract get rows(): T[]
+  protected now() { return this.rows }
+  /** Is this one of them? With a field: does any of them belong to it? */
+  has(id: number, field: string = 'id'): boolean { return this.rows.some((r) => (r as Record<string, unknown>)[field] === id) }
+  get(id: number): T | undefined { return this.rows.find((r) => r.id === id) }
+}
+
+export class Table<T extends Row> extends Rows<T> {
+  rows: T[]
+  last = 0
+  constructor(readonly name: string, readonly blank: Omit<T, 'id'>, readonly start: T[]) { super(); this.rows = start; tables.push(this) }
+  add(values: Partial<T>): void {
+    change(() => {
+      const row = { id: ids.next(this.rows, this.last), ...this.blank, ...values } as T
+      this.last = Math.max(this.last, row.id)
+      allow(this, 'add', row)
+      this.rows = [...this.rows, row].sort((a, b) => a.id - b.id)
+    })
+  }
+  remove(which: (row: T) => boolean): void {
+    change(() => {
+      for (const row of this.rows.filter(which)) {
+        allow(this, 'remove', row)
+        this.rows = this.rows.filter((r) => r.id !== row.id)
+      }
+    })
+  }
+  set(which: (row: T) => boolean, values: Partial<T> | ((row: T) => Partial<T>)): void {
+    change(() => {
+      const hit = new Set(this.rows.filter(which))
+      this.rows = this.rows.map((r) => (hit.has(r) ? { ...r, ...(typeof values === 'function' ? values(r) : values) } : r))
+    })
+  }
+}
+
+class View<T extends Row> extends Rows<T> {
+  constructor(private of: Rows<T>, private where: (row: T) => boolean) { super() }
+  get rows(): T[] { return this.of.rows.filter(this.where) }
+}
+class Total<T extends Row> extends Live<number> {
+  constructor(private of: Rows<T>, private each: (row: T) => number) { super() }
+  get value(): number { return this.of.rows.reduce((sum, r) => sum + this.each(r), 0) }
+  protected now() { return this.value }
+}
+class Why extends Live<string> {
+  value = ''
+  protected now() { return this.value }
+}
+
+export const table = <T extends Row>(name: string, blank: Omit<T, 'id'>, start: T[] = []) => new Table<T>(name, blank, start)
+/** A table with exactly one row, from the start and always. */
+export const single = <T extends Row>(name: string, blank: Omit<T, 'id'>, start: Partial<T> = {}) => table<T>(name, blank, [{ id: 1, ...blank, ...start } as T])
+export const view = <T extends Row>(of: Rows<T>, where: (row: T) => boolean): Rows<T> => new View(of, where)
+export const count = <T extends Row>(of: Rows<T>) => new Total(of, () => 1)
+export const total = <T extends Row>(of: Rows<T>, each: (row: T) => number) => new Total(of, each)
+
+export const whenever = <T extends Row>(set: Rows<T>) => ({
+  gains: (run: (it: T) => void) => void reactions.push({ set, on: 'gains', run }),
+  loses: (run: (it: T) => void) => void reactions.push({ set, on: 'loses', run }),
+})
+export const only = <T extends Row>(table: Table<T>) => ({
+  add: (ok: (it: T) => boolean, why: string) => void limits.push({ table, act: 'add', ok, why }),
+  remove: (ok: (it: T) => boolean, why: string) => void limits.push({ table, act: 'remove', ok, why }),
+})
+/** Refuse any change after which there would be some of these. */
+export const never = <T extends Row>(set: Rows<T>, why: string) => void refusals.push({ wrong: () => set.rows, why })
+/** Refuse any change after which there would be more than this many, in all or for each value of a field. */
+export const atMost = <T extends Row>(max: number, set: Rows<T>, per: keyof T | null, why: string) =>
+  void refusals.push({ why, wrong: () => { const all = set.rows; return all.filter((r) => all.filter((x) => per === null || x[per] === r[per]).length > max) } })
+
+/** What a button does, for one of a set. Pressing it returns false, with nothing changed, when a sentence refuses. */
+export const button = <T extends Row>(label: string, set: Rows<T>, run: (it: T) => void) =>
+  Object.assign((id: number): boolean => { const it = set.get(id); return !!it && change(() => run(it)) }, { label })
+export const alone = (label: string, run: () => void) => Object.assign((): boolean => change(run), { label })
+
+/** What happens as time goes by. `startClock` makes it happen; anything else can call `run` itself. */
+export const clock: { seconds: number; run: () => boolean }[] = []
+export const every = (seconds: number, run: () => void) => void clock.push({ seconds, run: () => change(run) })
+export function startClock(): () => void {
+  const timers = clock.map((c) => setInterval(c.run, c.seconds * 1000))
+  return () => timers.forEach(clearInterval)
+}
+
+/** The sentence that refused the last change, or nothing if it went through. */
+export const refusal = new Why()
+
+function allow(table: Table<any>, act: 'add' | 'remove', row: Row) {
+  const no = limits.find((l) => l.table === table && l.act === act && !l.ok(row))
+  if (no) throw new Refused(no.why)
+}
+
+const snapshot = (): Snapshot => new Map(tables.map((t) => [t, t.rows]))
+const restore = (s: Snapshot) => s.forEach((rows, t) => (t.rows = rows))
+function during<R>(s: Snapshot, look: () => R): R {
+  const now = snapshot()
+  restore(s)
+  try { return look() } finally { restore(now) }
+}
+
+// ---- keeping things somewhere
+
+/** One row to write, or the id of one to delete. */
+export type Write = { table: string; put: Row } | { table: string; drop: number }
+export type Store = {
+  /** The rows, and the highest id ever used, so that an id never comes to mean something else. */
+  load(table: string, blank: Record<string, unknown>): { rows: Row[]; last: number }
+  /** Write all of it or none of it. Throw `Stale` if someone else has written since the last load. */
+  save(writes: Write[]): void
+  /** Has someone else written since the last load? */
+  stale(): boolean
+}
+export class Stale extends Error {}
+
+const kept: { store: string; table: Table<any>; name: string }[] = []
+const stores = new Map<string, Store>()
+export const keep = (store: string, table: Table<any>, name: string) => void kept.push({ store, table, name })
+
+/** Say where "@db" is. From then on its things are read from there, and every change is written there. */
+export function connect(name: string, store: Store): void {
+  stores.set(name, store)
+  reload([name])
+  listeners.forEach((l) => l())
+}
+function reload(names: string[]) {
+  for (const { store, table, name } of kept) {
+    if (!names.includes(store)) continue
+    const { rows, last } = stores.get(store)!.load(name, table.blank)
+    table.rows = rows.sort((a, b) => a.id - b.id)
+    table.last = last
+  }
+}
+function writes(start: Snapshot, store: string): Write[] {
+  return kept.filter((k) => k.store === store).flatMap(({ table, name }): Write[] => {
+    const before = new Map((start.get(table) ?? []).map((r) => [r.id, r]))
+    const after = new Set(table.rows.map((r: Row) => r.id))
+    return [
+      ...[...before.keys()].filter((id) => !after.has(id)).map((drop) => ({ table: name, drop })),
+      ...table.rows.filter((r: Row) => before.get(r.id) !== r).map((put: Row) => ({ table: name, put })),
+    ]
+  })
+}
+
+let busy = false
+
+/** Do some work as one change. Returns false, with nothing changed, when a sentence refuses it. */
+export function change(work: () => void): boolean {
+  if (busy) return work(), true
+  for (let tries = 0; ; tries++)
+    try {
+      reload([...stores].filter(([, s]) => s.stale()).map(([name]) => name))
+      return once(work)
+    } catch (e) {
+      if (!(e instanceof Stale) || tries > 20) throw e // someone else wrote in between: look again, and redo it
+    }
+}
+
+function once(work: () => void): boolean {
+  const start = snapshot()
+  busy = true
+  try {
+    work()
+    let was = start
+    for (let i = 0; ; i++) {
+      if (i > LIMIT) throw new Error('the "whenever" sentences never finish')
+      const base = snapshot()
+      const due = reactions.flatMap(({ set, on, run }) => {
+        const [before, after] = [during(was, () => set.rows), set.rows]
+        const [from, to] = on === 'gains' ? [after, before] : [before, after]
+        return from.filter((r) => !to.some((x) => x.id === r.id)).map((it) => () => run(it))
+      })
+      if (!due.length) break
+      due.forEach((run) => run())
+      was = base
+    }
+    for (const { wrong, why } of refusals) {
+      const old = during(start, wrong)
+      if (wrong().some((x) => !old.some((y) => y.id === x.id))) throw new Refused(why)
+    }
+    for (const [name, store] of stores) {
+      const w = writes(start, name)
+      if (w.length) store.save(w)
+    }
+    refusal.value = ''
+  } catch (e) {
+    restore(start)
+    if (!(e instanceof Refused)) throw e
+    refusal.value = e.message
+    listeners.forEach((l) => l())
+    return false
+  } finally {
+    busy = false
+  }
+  listeners.forEach((l) => l())
+  return true
+}

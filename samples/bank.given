@@ -1,0 +1,16 @@
+# Money only moves. Nobody goes below zero.
+
+An account has a balance number.
+A transfer has an amount number and belongs to an account as payer and belongs to an account as payee.
+Only add a transfer when its amount is more than 0.
+Whenever a transfer is added, decrease the balance of that transfer's payer by that transfer's amount and increase the balance of that transfer's payee by that transfer's amount.
+Refuse anything that leaves accounts with balance less than 0.
+Only remove an account when it has no transfers.
+Get the total balance of accounts as money in the bank.
+
+Show accounts as a list with balance.
+Show money in the bank.
+Show a form to add a transfer with payer, payee and amount.
+
+For example, add an account with balance equals 5 and add an account and add a transfer with payer equals 1 and payee equals 2 and amount equals 3, then there is 1 account with balance equals 2.
+For example, add an account with balance equals 5 and add an account and add a transfer with payer equals 1 and payee equals 2 and amount equals 9, then it is refused.

@@ -1,0 +1,138 @@
+{
+ "statements": [
+  "468c363dab7981cb",
+  "7ea699bbc568c6b3",
+  "e00f7c81c6863491",
+  "3177e22264b44e64",
+  "e2d46682f21cc98b",
+  "f1bb7fa70fd4c95a"
+ ],
+ "checks": {
+  "0cb71999d48c312b": {
+   "status": "holds",
+   "situations": 29,
+   "changes": 188,
+   "partial": false,
+   "needs": [
+    4,
+    5
+   ]
+  },
+  "c7fd6793d8b6e97a": {
+   "status": "holds",
+   "situations": 29,
+   "changes": 188,
+   "partial": false,
+   "needs": [
+    4,
+    5
+   ]
+  },
+  "f9323318fd820f62": {
+   "status": "holds",
+   "situations": 29,
+   "changes": 188,
+   "partial": false,
+   "needs": [],
+   "idle": []
+  }
+ },
+ "built": {
+  "blood": {
+   "files": {
+    "package.blood": {
+     "from": "acf8532497990e5a",
+     "text": "c2324cb2cd564d6e"
+    },
+    "world.blood": {
+     "from": "50cb897619d18d23",
+     "text": "86beb2a361c82901"
+    },
+    "things/session.blood": {
+     "from": "4c61d8ebcb18ad6c",
+     "text": "b6cae9c770d72c91"
+    },
+    "things/user.blood": {
+     "from": "419f0ce9f60b42e3",
+     "text": "2e8ade12f1df3fab"
+    },
+    "names.blood": {
+     "from": "8445c45e53791324",
+     "text": "8ff51251647ecae4"
+    },
+    "sets/active_users.blood": {
+     "from": "141261cc49ec31cb",
+     "text": "063a6894d486742a"
+    },
+    "rules/s004.blood": {
+     "from": "99878831bc608dfa",
+     "text": "71f0074e87868032"
+    },
+    "rules/s005.blood": {
+     "from": "797252bb98e93eb0",
+     "text": "7663b4b68952c41d"
+    },
+    "rules/s006.blood": {
+     "from": "8e41c97c07f99449",
+     "text": "1321d286ab3b4f43"
+    },
+    "settle.blood": {
+     "from": "6ac8dbe9505a1875",
+     "text": "28cfc1c8be51f41f"
+    },
+    "changes.blood": {
+     "from": "f0b1c73349e21d44",
+     "text": "73af08c7de32d2e9"
+    }
+   },
+   "agrees": {
+    "key": "f9ea116fc3744082",
+    "cases": 188
+   }
+  },
+  "typescript": {
+   "files": {
+    "given.ts": {
+     "from": "3edddef2f53cce0d",
+     "text": "89146e8b7cd9f46a"
+    },
+    "things/user.ts": {
+     "from": "c00cf8b587e6c0a2",
+     "text": "07a375c0d6044969"
+    },
+    "things/session.ts": {
+     "from": "daf15288cc47682a",
+     "text": "cfd88880c56535f1"
+    },
+    "names/user-a.ts": {
+     "from": "3eac7727f1e72e73",
+     "text": "a6db6a6814d255e7"
+    },
+    "sets/active-users.ts": {
+     "from": "9542f06f41f19125",
+     "text": "eb02736116781e27"
+    },
+    "rules/s004.ts": {
+     "from": "3784d8255e96ca67",
+     "text": "73482c604a1df3d0"
+    },
+    "rules/s005.ts": {
+     "from": "c4086f342e4c0574",
+     "text": "8ea46c6431aa7133"
+    },
+    "rules/s006.ts": {
+     "from": "e9e3ccb1d9495b18",
+     "text": "2a45a116c4db5dfb"
+    },
+    "index.ts": {
+     "from": "eca4d9b931ebe5bb",
+     "text": "2e64cb246025502b"
+    }
+   },
+   "agrees": {
+    "key": "6c791b12a515e14a",
+    "cases": 188
+   }
+  }
+ }
+}

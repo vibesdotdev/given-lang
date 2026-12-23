@@ -1,0 +1,9 @@
+# Text that deletes itself
+
+A paste has a body and a minutes number.
+Given pastes from @db.pastes.
+Only add a paste when its minutes is more than 0 and its body is not empty.
+Every minute, decrease the minutes of pastes by 1 and remove pastes with minutes less than 1.
+
+Show a form to add a paste with body and minutes.
+Show pastes as a list with body and minutes.

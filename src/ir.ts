@@ -1,0 +1,177 @@
+// The middle form. English is read into this, every target is generated from this, and code in
+// other languages is lifted back into this. Nothing here knows about Blood, TypeScript or Svelte.
+
+export type Lit = boolean | number | string
+
+/** A statement's number: 6 in this file, "accounts 6" for one that came from accounts.given. */
+export type N = number | string
+
+export type Value =
+  | { lit: Lit }
+  | { its: string } // a field of the thing the sentence is about ("that user", "its name")
+  | { named: string } // something named by a "Given … as …" sentence
+
+export type Compare = 'eq' | 'ne' | 'gt' | 'lt' | 'ge' | 'le'
+export type Pred =
+  | { [Op in Compare]: { field: string; op: Op; value: Value } }[Compare]
+  // With `by`, the set's own field is matched instead of its id: books that have a loan are the books
+  // whose id is the "book" of something in loans.
+  | { field: string; op: 'in'; set: string; by?: string }
+  | { field: string; op: 'notin'; set: string; by?: string }
+
+/** Some of a thing: everything in a named set that matches every condition. */
+export type Some = { from: string; where: Pred[] }
+
+export type Field =
+  | { name: string; type: 'flag' }
+  | { name: string; type: 'text' }
+  | { name: string; type: 'number' }
+  | { name: string; type: 'choice'; options: string[] }
+  | { name: string; type: 'ref'; to: string }
+
+export type Effect =
+  | { do: 'remove'; which: Some }
+  | { do: 'add'; thing: string; with: Record<string, Value> }
+  | { do: 'set'; which: Some; field: string; value: Value; how?: 'up' | 'down' } // up and down: by that much
+
+/** Something that must never be so. */
+export type Limit = { kind: 'never'; which: Some } | { kind: 'atmost'; max: number; of: Some; per?: string }
+
+/** What "Show … as a list with …" puts on each line: a field, or how many of something it has. */
+export type Column = string | { count: string; by: string }
+
+export type Step = Effect | { do: 'press'; label: string; id?: number } | { do: 'pass'; seconds: number }
+
+export type Meaning =
+  | { kind: 'use'; names: string[]; from: string }
+  | { kind: 'thing'; name: string; fields: Field[] }
+  | { kind: 'single'; thing: string; with: Record<string, Lit> }
+  | { kind: 'one'; name: string; thing: string; id: number }
+  | { kind: 'source'; thing: string; name: string; from: string }
+  | { kind: 'view'; name: string; of: Some }
+  | { kind: 'number'; name: string; of: Some; sum?: string[] } // how many, or the total of fields multiplied together
+  | { kind: 'rule'; on: 'added' | 'removed'; set: Some; if: Pred[]; do: Effect[] }
+  | { kind: 'every'; seconds: number; do: Effect[] }
+  | { kind: 'guard'; act: 'add' | 'remove'; thing: string; when: Pred[] }
+  | { kind: 'refuse'; what: Limit }
+  | Limit
+  | { kind: 'show'; set: string; fields: Column[] }
+  | { kind: 'text'; text: string }
+  | { kind: 'tell'; number: string }
+  | { kind: 'value'; field: string; set: string } // a field of something there is only one of
+  | { kind: 'form'; thing: string; fields: string[] }
+  | { kind: 'input'; set: string; field: string }
+  | { kind: 'button'; label: string; set?: string; do: Effect[] } // no set: a button that stands alone
+  | { kind: 'example'; do: Step[]; then: 'refused' | { count: number; of: Some } }
+  | { kind: 'forget'; n: number }
+
+export type Statement = {
+  n: number // its place in the file, which never changes because the file only grows
+  words: string
+  line: number
+  meanings: Meaning[]
+  forgottenBy?: number
+}
+
+export type Thing = {
+  name: string
+  plural: string
+  fields: Field[]
+  inferred: boolean
+  single?: Record<string, Lit> // there is exactly one, and it starts like this
+  at: Record<string, N> // which statement each field came from
+}
+
+type Of<K extends Meaning['kind']> = Extract<Meaning, { kind: K }> & { n: N }
+export type Numbered<K extends Meaning['kind']> = Of<K>
+export type Page = Of<'show' | 'text' | 'tell' | 'value' | 'form' | 'button'>
+
+/** Another file this one uses. Its rules and promises hold here too, whatever names are used from it. */
+export type Module = { name: string; key: string; spec: Spec }
+
+/** Everything still in force after later statements have replaced earlier ones. */
+export type Spec = {
+  statements: Statement[] // only this file's own
+  modules: Module[] // every file used, directly or not, each once
+  owner: Map<string, string> // names that came from another file, and which
+  visible: Set<string> // the ones this file said it uses
+  things: Map<string, Thing> // by singular name
+  ones: Of<'one'>[]
+  sources: Of<'source'>[]
+  views: Map<string, Of<'view'>>
+  numbers: Map<string, Of<'number'>>
+  rules: Of<'rule'>[]
+  everys: Of<'every'>[]
+  guards: Of<'guard'>[]
+  refuses: Of<'refuse'>[]
+  promises: (Limit & { n: N })[]
+  page: Page[] // what this file shows, in the order it says so
+  shows: Of<'show'>[]
+  inputs: Of<'input'>[]
+  buttons: Of<'button'>[]
+  examples: Of<'example'>[]
+}
+
+export const emptySpec = (): Spec => ({
+  statements: [], modules: [], owner: new Map(), visible: new Set(), things: new Map(), ones: [], sources: [], views: new Map(), numbers: new Map(),
+  rules: [], everys: [], guards: [], refuses: [], promises: [], page: [], shows: [], inputs: [], buttons: [], examples: [],
+})
+
+const irregular: Record<string, string> = { person: 'people', child: 'children' }
+
+export function plural(word: string): string {
+  if (irregular[word]) return irregular[word]
+  if (/[^aeiou]y$/.test(word)) return word.slice(0, -1) + 'ies'
+  if (/(s|x|z|ch|sh)$/.test(word)) return word + 'es'
+  return word + 's'
+}
+
+export function singular(word: string): string {
+  for (const [one, many] of Object.entries(irregular)) if (many === word) return one
+  if (/ies$/.test(word)) return word.slice(0, -3) + 'y'
+  if (/(ss|x|zz|ch|sh)es$/.test(word)) return word.slice(0, -2)
+  if (/[^s]s$/.test(word)) return word.slice(0, -1)
+  return word
+}
+
+/** The thing a named set is made of: "active users" and "users" are both made of users. */
+export function thingOf(spec: Pick<Spec, 'things' | 'views'>, set: string): Thing {
+  const view = spec.views.get(set)
+  if (view) return thingOf(spec, view.of.from)
+  for (const t of spec.things.values()) if (t.plural === set) return t
+  throw new Error(`no set called "${set}"`)
+}
+
+/** JSON with sorted keys, so the same meaning always gives the same text. */
+export function canonical(x: unknown): string {
+  return JSON.stringify(x, (_k, v) =>
+    v && typeof v === 'object' && !Array.isArray(v)
+      ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)))
+      : v,
+  )
+}
+
+export function hash(x: unknown): string {
+  return new Bun.CryptoHasher('sha256').update(canonical(x)).digest('hex').slice(0, 16)
+}
+
+/** Own statements after the ones they build on, each in the order written. */
+export const byN = (a: N, b: N): number => {
+  const [x, y] = [a, b].map((n) => (typeof n === 'number' ? ['~', n] : [n.slice(0, n.lastIndexOf(' ')), Number(n.slice(n.lastIndexOf(' ') + 1))]) as [string, number])
+  return x![0] === y![0] ? x![1] - y![1] : x![0] < y![0] ? -1 : 1
+}
+/** s006, or accounts-s006 */
+export const slug = (n: N): string => {
+  const [m, k] = typeof n === 'number' ? ['', n] : [n.slice(0, n.lastIndexOf(' ')) + '-', Number(n.slice(n.lastIndexOf(' ') + 1))]
+  return `${m}s${String(k).padStart(3, '0')}`
+}
+
+/** What a flag, a number and the rest are before anyone says otherwise. */
+export const blankOf = (f: Field): Lit => (f.type === 'flag' ? false : f.type === 'text' ? '' : f.type === 'choice' ? f.options[0]! : 0)
+
+/** Things kept somewhere, such as @db.users, are still there after a restart. The rest start again. */
+export const kept = (spec: Pick<Spec, 'sources'>, thing: string): boolean => spec.sources.some((s) => s.thing === thing)
+
+export const camel = (name: string) => name.replace(/[ -]+(\w)/g, (_, c: string) => c.toUpperCase())
+export const pascal = (name: string) => camel(name).replace(/^./, (c) => c.toUpperCase())
+export const snake = (name: string) => name.replace(/[ -]+/g, '_')

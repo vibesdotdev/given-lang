@@ -1,0 +1,97 @@
+{
+ "statements": [
+  "3371dfa811c0538b",
+  "6f06cc18c489ba37",
+  "8a42d114b0f308a9",
+  "7ea699bbc568c6b3",
+  "e2d46682f21cc98b",
+  "c6b8198a6969b0a9",
+  "f63d6f7163f36720",
+  "49947f078460890a",
+  "897492f50f6b28b0",
+  "e00f7c81c6863491",
+  "00ef759fa8083516",
+  "2dfcedc84fbb70da"
+ ],
+ "checks": {
+  "899fc55ce0824f8a": {
+   "status": "holds",
+   "situations": 29,
+   "changes": 290,
+   "partial": true,
+   "needs": [
+    11,
+    5
+   ]
+  },
+  "ee3115734f3baaae": {
+   "status": "holds",
+   "situations": 29,
+   "changes": 290,
+   "partial": true,
+   "needs": []
+  },
+  "f479e5d8b4302f73": {
+   "status": "holds",
+   "situations": 29,
+   "changes": 290,
+   "partial": true,
+   "needs": [],
+   "idle": []
+  }
+ },
+ "built": {
+  "svelte": {
+   "files": {
+    "logic/given.ts": {
+     "from": "f46b63f1a53eb393",
+     "text": "89146e8b7cd9f46a"
+    },
+    "logic/things/user.ts": {
+     "from": "2fa3dff77d4855bc",
+     "text": "20975de06c0b8e3b"
+    },
+    "logic/things/session.ts": {
+     "from": "3e0f1fdc540417eb",
+     "text": "cfd88880c56535f1"
+    },
+    "logic/sets/active-users.ts": {
+     "from": "3b783d202a759f47",
+     "text": "eb02736116781e27"
+    },
+    "logic/rules/s004.ts": {
+     "from": "ce0cfb43fe8148fa",
+     "text": "a494849c98fbcef0"
+    },
+    "logic/rules/s005.ts": {
+     "from": "16aa81defa5bf662",
+     "text": "8ea46c6431aa7133"
+    },
+    "logic/rules/s011.ts": {
+     "from": "06a9c36474ca44a2",
+     "text": "73482c604a1df3d0"
+    },
+    "logic/index.ts": {
+     "from": "eecf831fc63f32f9",
+     "text": "d9ed439309809456"
+    },
+    "ActiveUsers.svelte": {
+     "from": "93e74dfa21e58881",
+     "text": "59f22cefb0c31d4c"
+    },
+    "Sessions.svelte": {
+     "from": "eb4d4518ef460d07",
+     "text": "9d69a5208ed81af8"
+    },
+    "App.svelte": {
+     "from": "8ab84ece35c2bf25",
+     "text": "22bccd12a31087b3"
+    }
+   },
+   "agrees": {
+    "key": "5f676c772ad05b6b",
+    "cases": 278
+   }
+  }
+ }
+}

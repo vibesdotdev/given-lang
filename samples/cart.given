@@ -1,0 +1,17 @@
+# A basket with a running total
+
+A product has a name and a price number.
+A line has a quantity number and a price number and belongs to a product.
+Given products from @db.products.
+Given lines from @db.lines.
+Get the total price times quantity of lines as total to pay.
+Refuse anything that leaves more than 1 line per product.
+Whenever a product is removed, remove that product's lines.
+
+Show products as a list with name and price.
+Each product has an "Add to basket" button to add a line with product equals that product and price equals that product's price and quantity equals 1.
+Show lines as a list with product and quantity.
+Each line has a "+" button to increase the quantity of that line by 1.
+Each line has a "-" button to decrease the quantity of that line by 1 and remove lines with quantity less than 1.
+Show total to pay.
+Show an "Empty the basket" button to remove lines.

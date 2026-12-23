@@ -1,0 +1,16 @@
+# Cards that move across a board, with a limit on work in progress
+
+A card has a title and a stage of waiting, doing or finished.
+Given cards from @db.cards.
+Get cards with stage equals waiting as waiting cards.
+Get cards with stage equals doing as cards in progress.
+Get cards with stage equals finished as finished cards.
+Refuse anything that leaves more than 2 cards in progress.
+
+Show a form to add a card with title.
+Show waiting cards as a list with title.
+Show cards in progress as a list with title.
+Show finished cards as a list with title.
+Each card in waiting cards has a "Start" button to mark that card as doing.
+Each card in cards in progress has a "Finish" button to mark that card as finished.
+Each card in finished cards has a "Reopen" button to mark that card as doing.

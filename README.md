@@ -1,1 +1,50 @@
-# given-lang
+# Given
+
+A language where the program is a list of English sentences. The sentences are the logic and also the
+promises that get checked. They compile to Blood, TypeScript, Svelte or SQLite, and existing TypeScript,
+Svelte and SQLite databases can be turned back into sentences.
+
+**Status: an experiment.** The ideas work on small programs. See [DESIGN.md](DESIGN.md) for what is
+proved, what is only tested, and what is missing.
+
+```
+Given user with ID equals 4 as user A, and user array from @db.users,
+get users with active equals true as active users.
+
+Whenever a user is removed from active users, remove that user's sessions.
+Only add a session when its user is in active users.
+There are never sessions whose user is not in active users.
+```
+
+## Try it
+
+Needs [Bun](https://bun.sh), and [Blood](https://blood-lang.org) for the Blood target.
+
+```sh
+bun install
+bun src/cli.ts read examples/users.given                  # what it understood
+bun src/cli.ts check examples/users.given                 # what breaks, fights or loops
+bun src/cli.ts build examples/users.given --to blood      # or typescript, svelte, sqlite
+bun src/cli.ts data samples/todo.given --db todo.db       # what a database needs, and what in it breaks a promise
+bun src/cli.ts draft samples/todo.given "never more than two things on the go"   # loose English to sentences
+bun src/cli.ts lift examples/lift/Members.svelte          # code to sentences
+bun src/cli.ts forms                                      # the sentences it knows
+bun test tests
+```
+
+`draft` runs `claude -p` unless `GIVEN_COMMAND` names another command. Nothing else uses a model.
+
+## What to look at
+
+- [samples/](samples) has the apps every framework gets tried on: hello world, to-do, cart, kanban, and
+  [a clinic](samples/clinic) made of three files that use each other. The ones that can't be said yet are
+  there too, so what is missing stays visible.
+- [examples/users.given](examples/users.given) grows the way a real file would: a rule, a promise that
+  exposes a hole in it, and the sentences appended to fix it.
+- [examples/lift/Members.svelte](examples/lift/Members.svelte) is ordinary Svelte with a bug.
+  [examples/members.given](examples/members.given) is what it was lifted to, plus the promise that
+  found the bug and the sentence that fixed it.
+
+## License
+
+[MIT](LICENSE)

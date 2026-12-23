@@ -1,0 +1,11 @@
+{
+  "name": "given-lang",
+  "version": "0.0.1",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "bin": { "given": "./src/cli.ts" },
+  "scripts": { "test": "bun test tests" },
+  "dependencies": { "svelte": "5.61.1", "typescript": "6.0.3" },
+  "devDependencies": { "@types/bun": "1.4.5" }
+}

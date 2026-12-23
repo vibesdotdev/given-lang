@@ -1,0 +1,16 @@
+# Notes in folders. Deleting a folder deletes what is in it.
+
+A folder has a name.
+A note has a title and a body and belongs to a folder.
+Given folders from @db.folders.
+Given notes from @db.notes.
+Whenever a folder is removed, remove that folder's notes.
+
+Show a form to add a folder with name.
+Show folders as a list with name and the number of notes.
+Each folder has a "Delete" button to remove that folder.
+Show a form to add a note with title, body and folder.
+Show notes as a list with title, body and folder.
+Each note has an input for body.
+
+For example, add a folder with name equals "Work" and add a note with folder equals 1 and remove folders, then there are no notes.

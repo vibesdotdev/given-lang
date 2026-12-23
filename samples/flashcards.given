@@ -1,0 +1,19 @@
+# Cards you know come back less often
+
+A card has a front, a back and a level number.
+Given cards from @db.cards.
+Get cards with level less than 1 as cards to learn.
+Get cards with level more than 2 as known cards.
+Get the number of known cards as cards known.
+There are never cards with level less than 0.
+Only add a card when its level equals 0.
+
+Show a form to add a card with front and back.
+Show cards known.
+Show cards as a list with front, back and level.
+Each card has a "Got it" button to increase the level of that card by 1.
+Each card has a "Missed" button to set the level of that card to 0.
+
+# Checking showed that nothing stopped a level from being set below zero.
+
+Refuse anything that would break statement 6.

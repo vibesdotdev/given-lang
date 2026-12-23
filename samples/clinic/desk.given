@@ -1,0 +1,13 @@
+# The front desk: two files put together into one app
+
+Use people and current people from ./people.
+Use visits and booked visits from ./visits.
+A person also has a phone.
+
+Show a form to add a person with name and phone.
+Show people as a list with name and phone.
+Each person has a checkbox for active.
+Show a form to add a visit with person.
+Show booked visits as a list with person.
+Each visit in booked visits has a "Seen" button to mark that visit as seen.
+Each visit in booked visits has a "Missed" button to mark that visit as missed.

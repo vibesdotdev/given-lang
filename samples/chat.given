@@ -1,0 +1,9 @@
+# You can only talk in rooms you have joined
+
+A room has a name.
+A person has a name.
+A membership belongs to a room and belongs to a person.
+A message has a body and belongs to a room and belongs to a person.
+Only add a message when its person has a membership in its room.
+Whenever a membership is removed, remove messages with person equals that membership's person and room equals that membership's room.
+Show messages as a list with person and body, newest first.

@@ -1,0 +1,10 @@
+# Short links
+
+A link has a slug, an address and a visits number.
+Given links from @db.links.
+Only add a link when its slug is not empty and its address is not empty.
+Refuse anything that leaves more than 1 link per slug.
+
+Show a form to add a link with slug and address.
+Show links as a list with slug, address and visits.
+Each link has a "Visit" button to increase the visits of that link by 1.

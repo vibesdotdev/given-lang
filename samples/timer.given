@@ -1,0 +1,18 @@
+# A 25 minute work timer
+
+A timer has a minutes number and a running flag.
+There is one timer with minutes equals 25.
+Get timers with running equals true as running timers.
+Every minute, decrease the minutes of running timers by 1.
+Every minute, mark timers with minutes less than 1 as not running.
+
+Show the minutes of the timer.
+Show a "Start" button to mark the timer as running.
+Show a "Pause" button to mark the timer as not running.
+Show a "Reset" button to set the minutes of the timer to 25.
+
+There are never timers with minutes less than 0.
+
+# Checking showed that nothing stopped the minutes from being set below zero.
+
+Refuse anything that would break statement 10.

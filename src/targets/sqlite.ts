@@ -1,0 +1,187 @@
+// SQLite as a target: the database applies the sentences itself, so no program that uses it can skip
+// one. A named set is a view. "Whenever" is a pair of triggers: one keeps a list of who is in the set,
+// and the other acts when that list gains or loses someone.
+
+import { blankOf, canonical, kept, slug, snake, thingOf, type Effect, type Field, type Limit, type Lit, type Meaning, type N, type Pred, type Some, type Spec, type Thing, type Value } from '../ir'
+import { sayerOf } from '../say'
+import type { Target, Unit } from './target'
+import { buttonName, namesUsed, placeOf, statementFiles } from './typescript'
+
+const q = (name: string) => `"${name.replaceAll('"', '""')}"`
+const lit = (v: Lit): string => (typeof v === 'boolean' ? String(Number(v)) : typeof v === 'number' ? String(v) : `'${v.replaceAll("'", "''")}'`)
+
+export class SqlWriter {
+  constructor(private spec: Spec) {}
+
+  /** The table a thing is in: the one it is said to come from, or one named after it. */
+  table(t: Thing): string { return kept(this.spec, t.name) ? placeOf(this.spec.sources.find((s) => s.thing === t.name)!.from, t).table : snake(t.plural) }
+  set(name: string): string { return this.spec.views.has(name) || this.spec.numbers.has(name) ? q(snake(name)) : q(this.table(thingOf(this.spec, name))) }
+
+  column(f: Field): string {
+    const start = f.type === 'ref' ? '' : ` DEFAULT ${lit(blankOf(f))}`
+    if (f.type === 'flag') return `${q(f.name)} BOOLEAN NOT NULL${start} CHECK (${q(f.name)} IN (0, 1))`
+    if (f.type === 'choice') return `${q(f.name)} TEXT NOT NULL${start} CHECK (${q(f.name)} IN (${f.options.map(lit).join(', ')}))`
+    if (f.type === 'ref') return `${q(f.name)} INTEGER NOT NULL DEFAULT 0 REFERENCES ${q(this.table(this.spec.things.get(f.to)!))} (id) DEFERRABLE INITIALLY DEFERRED`
+    return `${q(f.name)} ${f.type === 'number' ? 'NUMERIC' : 'TEXT'} NOT NULL${start}`
+  }
+  create(t: Thing): string { return `CREATE TABLE ${q(this.table(t))} (\n  ${['id INTEGER PRIMARY KEY AUTOINCREMENT', ...t.fields.map((f) => this.column(f))].join(',\n  ')}\n);\n` }
+
+  /** `it` is how to write a field of the one the sentence is about: NEW."name", OLD."name" or :name. */
+  value(v: Value, it: (field: string) => string): string {
+    if ('lit' in v) return lit(v.lit)
+    if ('its' in v) return it(v.its)
+    return String(this.spec.ones.find((o) => o.name === v.named)!.id)
+  }
+  pred(p: Pred, row: (field: string) => string, it: (field: string) => string): string {
+    if (p.op === 'in' || p.op === 'notin') return `${row(p.field)} ${p.op === 'in' ? 'IN' : 'NOT IN'} (SELECT ${q(p.by ?? 'id')} FROM ${this.set(p.set)})`
+    return `${row(p.field)} ${{ eq: '=', ne: '<>', gt: '>', lt: '<', ge: '>=', le: '<=' }[p.op]} ${this.value(p.value, it)}`
+  }
+  where(s: Some, it: (field: string) => string = () => { throw new Error('nothing to refer to') }): string {
+    return s.where.length ? ` WHERE ${s.where.map((p) => this.pred(p, q, it)).join(' AND ')}` : ''
+  }
+  some(s: Some, columns = '*', it?: (field: string) => string): string { return `SELECT ${columns} FROM ${this.set(s.from)}${this.where(s, it)}` }
+
+  effect(e: Effect, it: (field: string) => string): string {
+    if (e.do === 'add') {
+      const t = this.spec.things.get(e.thing)!
+      const withs = Object.entries(e.with)
+      return `INSERT INTO ${q(this.table(t))} (${['id', ...withs.map(([f]) => f)].map(q).join(', ')}) VALUES (${[`(SELECT id FROM ${q(`given_next_${this.table(t)}`)})`, ...withs.map(([, v]) => this.value(v, it))].join(', ')});`
+    }
+    const t = q(this.table(thingOf(this.spec, e.which.from)))
+    const where = this.spec.views.has(e.which.from) ? ` WHERE id IN (${this.some(e.which, 'id', it)})` : this.where(e.which, it)
+    if (e.do === 'remove') return `DELETE FROM ${t}${where};`
+    const v = this.value(e.value, it)
+    return `UPDATE ${t} SET ${q(e.field)} = ${e.how ? `${q(e.field)} ${e.how === 'up' ? '+' : '-'} ${v}` : v}${where};`
+  }
+
+  offenders(l: Limit): string {
+    if (l.kind === 'never') return this.some(l.which, 'id')
+    if (!l.per) return `SELECT id FROM (${this.some(l.of)}) WHERE (SELECT count(*) FROM (${this.some(l.of)})) > ${l.max}`
+    return `SELECT id FROM (${this.some(l.of)}) AS x WHERE (SELECT count(*) FROM (${this.some(l.of)}) AS y WHERE y.${q(l.per)} = x.${q(l.per)}) > ${l.max}`
+  }
+
+  /** Every table that decides who is in this set. */
+  tables(s: Some, out = new Set<Thing>()): Set<Thing> {
+    const view = this.spec.views.get(s.from)
+    if (view) this.tables(view.of, out)
+    else out.add(thingOf(this.spec, s.from))
+    for (const p of s.where) if (p.op === 'in' || p.op === 'notin') this.tables({ from: p.set, where: [] }, out)
+    return out
+  }
+}
+
+/** Keep `list` the same as what `now` selects, whenever any of these tables changes. */
+function watch(w: SqlWriter, list: string, now: string, tables: Iterable<Thing>, copies: string[]): string {
+  const cols = ['id', ...copies].map(q).join(', ')
+  const sync = (id: string) =>
+    `  DELETE FROM ${q(list)} WHERE ${id}id NOT IN (SELECT id FROM (${now}));\n` +
+    `  INSERT INTO ${q(list)} (${cols}) SELECT ${cols} FROM (${now}) WHERE ${id}id NOT IN (SELECT id FROM ${q(list)});\n` +
+    (copies.length ? `  UPDATE ${q(list)} SET ${copies.map((c) => `${q(c)} = x.${q(c)}`).join(', ')} FROM (${now}) AS x WHERE ${id ? id.replace('id', `${q(list)}.id`) : ''}x.id = ${q(list)}.id;\n` : '')
+  const all = [...tables]
+  return all.flatMap((t) => ['INSERT', 'UPDATE', 'DELETE'].map((on) =>
+    `CREATE TRIGGER ${q(`${list}_${w.table(t)}_${on.toLowerCase()}`)} AFTER ${on} ON ${q(w.table(t))} BEGIN\n${sync(all.length === 1 && copies.length ? `id = ${on === 'DELETE' ? 'OLD' : 'NEW'}.id AND ` : '')}END;\n`)).join('')
+}
+
+/** What the triggers share. SQLite leaves off two settings they need, and a trigger may not read settings, so it tries them out. */
+const OWN = `-- A table that is always empty, so that anything pointing into it cannot be kept.
+CREATE TABLE given_never (id INTEGER PRIMARY KEY);
+
+-- These sentences are applied by triggers, which need two settings that SQLite leaves off. Each change
+-- first tries both out: counting to 3 only works with one, and tidying up after an owner with the other.
+CREATE TABLE given_count (n INTEGER PRIMARY KEY);
+CREATE TRIGGER given_counts AFTER INSERT ON given_count WHEN NEW.n < 3 BEGIN INSERT INTO given_count VALUES (NEW.n + 1); END;
+CREATE TABLE given_owner (id INTEGER PRIMARY KEY);
+CREATE TABLE given_owned (id INTEGER PRIMARY KEY REFERENCES given_owner (id) ON DELETE CASCADE);
+CREATE TABLE given_ready (id INTEGER PRIMARY KEY);
+CREATE TRIGGER given_ready_tries AFTER INSERT ON given_ready BEGIN
+  INSERT INTO given_count VALUES (1);
+  INSERT INTO given_owner VALUES (1);
+  INSERT INTO given_owned VALUES (1);
+  DELETE FROM given_owner;
+  SELECT RAISE(ABORT, 'Run "PRAGMA recursive_triggers = ON; PRAGMA foreign_keys = ON;" first. This database applies its own rules, and they need both.')
+    WHERE (SELECT count(*) FROM given_count) < 3 OR EXISTS (SELECT 1 FROM given_owned);
+  DELETE FROM given_count;
+  DELETE FROM given_ready;
+END;
+`
+
+const doc = (spec: Spec, m: Meaning) => `-- ${sayerOf(spec).say(m)}\n`
+
+function units(spec: Spec): Unit[] {
+  const out: Unit[] = []
+  const w = new SqlWriter(spec)
+  const things = [...spec.things.values()]
+  const place = (m: unknown) => things.filter((t) => canonical(m).includes(`"${t.plural}"`) || canonical(m).includes(`"${t.name}"`)).map((t) => [t.name, w.table(t)])
+  const put = (path: string, from: unknown, text: () => string) => out.push({ path, from, text })
+  const reacts = spec.rules.length + spec.guards.length + spec.refuses.length > 0
+
+  put('tables/_given.sql', OWN, () => OWN)
+  for (const t of things) {
+    const table = w.table(t)
+    put(`tables/${table}.sql`, [table, t.fields, t.fields.map((f) => (f.type === 'ref' ? w.table(spec.things.get(f.to)!) : 0)), t.single ?? null], () =>
+      w.create(t) +
+      `-- The id the next one gets. Ids are never used twice.\nCREATE VIEW ${q(`given_next_${table}`)} AS SELECT max(coalesce((SELECT max(id) FROM ${q(table)}), 0), coalesce((SELECT seq FROM sqlite_sequence WHERE name = ${lit(table)}), 0)) + 1 AS id;\n` +
+      (t.single ? `INSERT INTO ${q(table)} (${['id', ...Object.keys(t.single)].map(q).join(', ')}) VALUES (${['1', ...Object.values(t.single).map(lit)].join(', ')});\n` : ''))
+  }
+  for (const { n: _n, ...v } of spec.views.values()) put(`sets/${snake(v.name)}.sql`, [v, namesUsed(spec, v), place(v)], () => `${doc(spec, v)}CREATE VIEW ${q(snake(v.name))} AS ${w.some(v.of)};\n`)
+  for (const { n: _n, ...v } of spec.numbers.values())
+    put(`sets/${snake(v.name)}.sql`, [v, namesUsed(spec, v), place(v)], () => `${doc(spec, v)}CREATE VIEW ${q(snake(v.name))} AS SELECT ${v.sum ? `coalesce(sum(${v.sum.map(q).join(' * ')}), 0)` : 'count(*)'} AS value FROM ${w.set(v.of.from)}${w.where(v.of)};\n`)
+
+  if (reacts)
+    for (const t of things) {
+      const table = w.table(t)
+      put(`rules/_${table}.sql`, [table, !!t.single], () =>
+        ['INSERT', 'UPDATE', 'DELETE'].map((on) => `CREATE TRIGGER ${q(`given_ready_${table}_${on.toLowerCase()}`)} BEFORE ${on} ON ${q(table)} BEGIN\n  INSERT INTO given_ready VALUES (1);\nEND;\n`).join('') +
+        (t.single ? ['INSERT', 'DELETE'].map((on) => `CREATE TRIGGER ${q(`given_one_${table}_${on.toLowerCase()}`)} BEFORE ${on} ON ${q(table)} BEGIN\n  SELECT RAISE(ABORT, 'There is always exactly one ${t.name}.');\nEND;\n`).join('') : ''))
+    }
+
+  // Guards come first, so that nothing has reacted to a change that is about to be refused.
+  for (const { m: { n, ...m }, k } of statementFiles([...spec.guards, ...spec.refuses, ...spec.rules])) {
+    const name = `given_${slug(n).replaceAll('-', '_')}${k > 1 ? `_${k}` : ''}`
+    put(`rules/${slug(n)}${k > 1 ? `-${k}` : ''}.sql`, [name, m, namesUsed(spec, m), place(m), [...spec.views.values()].filter((v) => canonical(m).includes(v.name)), m.kind === 'rule' ? thingOf(spec, m.set.from).fields : 0], () => {
+      const say = lit(sayerOf(spec).say(m))
+      if (m.kind === 'guard') {
+        const t = spec.things.get(m.thing)!
+        const [on, row] = m.act === 'add' ? ['INSERT', 'NEW'] : ['DELETE', 'OLD']
+        return `${doc(spec, m)}CREATE TRIGGER ${q(name)} BEFORE ${on} ON ${q(w.table(t))}\nWHEN NOT (${m.when.map((p) => w.pred(p, (f) => `${row}.${q(f)}`, (f) => `${row}.${q(f)}`)).join(' AND ')}) BEGIN\n  SELECT RAISE(ABORT, ${say});\nEND;\n`
+      }
+      if (m.kind === 'refuse') {
+        const l = m.what
+        const now = w.offenders(l)
+        return `${doc(spec, m)}-- Whatever breaks this is listed here, pointing into a table that is always empty. So a change can pass\n-- through a broken state, but cannot be kept while it is in one.\n` +
+          `CREATE TABLE ${q(name)} (id INTEGER PRIMARY KEY, why TEXT NOT NULL DEFAULT ${say}, never INTEGER DEFAULT 1 REFERENCES given_never (id) DEFERRABLE INITIALLY DEFERRED);\n` +
+          `INSERT INTO ${q(name)} (id, never) SELECT id, NULL FROM (${now});\n` + // what was already wrong is let be
+          watch(w, name, now, w.tables(l.kind === 'never' ? l.which : l.of), [])
+      }
+      const t = thingOf(spec, m.set.from)
+      const copies = t.fields.map((f) => f.name)
+      const now = w.some(m.set)
+      const [on, row] = m.on === 'added' ? ['INSERT', 'NEW'] : ['DELETE', 'OLD']
+      const it = (f: string) => `${row}.${q(f)}`
+      return `${doc(spec, m)}CREATE TABLE ${q(name)} (${['id INTEGER PRIMARY KEY', ...copies.map(q)].join(', ')});\n` +
+        `INSERT INTO ${q(name)} SELECT ${['id', ...copies].map(q).join(', ')} FROM (${now});\n` +
+        `CREATE TRIGGER ${q(`${name}_happens`)} AFTER ${on} ON ${q(name)}${m.if.length ? ` WHEN ${m.if.map((p) => w.pred(p, it, it)).join(' AND ')}` : ''} BEGIN\n${m.do.map((e) => `  ${w.effect(e, it)}\n`).join('')}END;\n` +
+        watch(w, name, now, w.tables(m.set), copies)
+    })
+  }
+
+  const why = spec.refuses.length ? `-- After a change is refused as it is being kept: which sentence said no.\nCREATE VIEW given_refused AS ${statementFiles([...spec.guards, ...spec.refuses]).filter(({ m }) => m.kind === 'refuse').map(({ m, k }) => `SELECT why FROM ${q(`given_${slug(m.n as N).replaceAll('-', '_')}${k > 1 ? `_${k}` : ''}`)} WHERE never IS NOT NULL`).join(' UNION ')};\n` : ''
+  if (why) put('rules/zz_refused.sql', why, () => why)
+
+  const change = (path: string, m: { kind: 'every' | 'button'; do: Effect[]; set?: string } & Meaning, note: string) =>
+    put(`changes/${path}.sql`, [m, namesUsed(spec, m), place(m)], () => `${doc(spec, m)}-- ${note}\n${m.do.map((e) => w.effect(e, (f) => `:${f}`)).join('\n')}\n`)
+  for (const { n: _n, ...b } of spec.buttons) change(buttonName(spec, { ...b, n: _n }), b, b.set ? `Run as one transaction, with the values of the one in ${w.set(b.set)} it is for.` : 'Run as one transaction.')
+  for (const { m: { n, ...e }, k } of statementFiles(spec.everys)) change(`${slug(n)}${k > 1 ? `-${k}` : ''}`, e, 'SQLite has no clock, so something else has to run this on time, as one transaction.')
+
+  const all = out.filter((u) => !u.path.startsWith('changes/')).map((u) => u.text()).join('\n')
+  put('schema.sql', all, () => `-- Everything at once: sqlite3 app.db < schema.sql\n\nBEGIN;\n\n${all}\nCOMMIT;\n`)
+  return out
+}
+
+export const sqlite: Target = { name: 'sqlite', version: 1, units }
+/** The parts of a schema, in the order they have to be run. */
+export const schemaParts = (spec: Spec) => {
+  const all = units(spec)
+  const of = (folder: string) => all.filter((u) => u.path.startsWith(`${folder}/`)).map((u) => ({ path: u.path, sql: u.text() }))
+  return { tables: of('tables'), sets: of('sets'), rules: of('rules') }
+}

@@ -1,0 +1,21 @@
+# Drafted from examples/lift/Members.svelte. This is what the code does, which may not be what was meant.
+
+A user has a name and an active flag.
+A session belongs to a user.
+Get users with active equals true as active users.
+Whenever a user is removed from users, remove sessions with user equals that user.
+Only add a session when its user is in active users.
+Show active users as a list with name.
+Each user in active users has a "Sign in" button to add a session with user equals that user.
+Each user in active users has a "Deactivate" button to set active of that user to false.
+Each user in active users has a "Remove" button to remove that user.
+
+# Not understood, so not included:
+#   examples/lift/Members.svelte:26  const rows = users.map((u) => `${u.id},${u.name}`)  (in exportCsv)
+#
+#   examples/lift/Members.svelte:27  navigator.clipboard.writeText(rows.join('\n'))  (in exportCsv)
+
+
+There are never sessions whose user is not in active users.
+Whenever a user is removed from active users, remove sessions with user equals that user.
+Show sessions as a list with user.
