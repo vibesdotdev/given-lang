@@ -86,7 +86,7 @@ export type Meaning =
   | { kind: 'outside'; thing: string; by: string; answers: string[]; gives: Field[]; after?: number } // something else answers these; "failed" after so many seconds
   | { kind: 'rule'; on: 'added' | 'removed'; set: Some; if: Pred[]; do: Effect[] }
   | { kind: 'every'; seconds: number; do: Effect[] }
-  | { kind: 'guard'; act: 'add' | 'remove' | 'change'; thing: string; field?: string; when: Pred[] } // the field is for changing just that
+  | { kind: 'guard'; act: 'add' | 'remove' | 'change'; thing: string; field?: string; when: Pred[]; settled?: true } // the field is for changing just that; settled: nobody said it
   | { kind: 'refuse'; what: Limit }
   | Limit
   | { kind: 'show'; set: string; fields: Column[]; order?: Order }
@@ -125,6 +125,8 @@ export type Head = (typeof HEADS)[number]
 /** Can this be followed by someone who has nothing else? */
 export const wholeAddress = (s: string) => /^https?:\/\/[^\x00-\x20/][^\x00-\x20]*$/.test(s)
 export type Page = Of<'head' | 'show' | 'text' | 'tell' | 'value' | 'form' | 'button'>
+/** Has this a place of its own on the page? A button that each of a set has is wherever they are. */
+export const onPage = (m: Meaning): boolean => ['head', 'show', 'text', 'tell', 'value', 'form'].includes(m.kind) || (m.kind === 'button' && !m.set)
 
 /** Another file this one uses. Its rules and promises hold here too, whatever names are used from it. */
 export type Module = { name: string; key: string; spec: Spec }
@@ -241,6 +243,8 @@ export const byN = (a: N, b: N): number => {
   const [x, y] = [a, b].map((n) => (typeof n === 'number' ? ['~', n] : [n.slice(0, n.lastIndexOf(' ')), Number(n.slice(n.lastIndexOf(' ') + 1))]) as [string, number])
   return x![0] === y![0] ? x![1] - y![1] : x![0] < y![0] ? -1 : 1
 }
+/** "2, 3 and accounts 6" */
+export const numbers = (ns: N[]) => [...ns].sort(byN).join(', ').replace(/, ([^,]+)$/, ' and $1')
 /** s006, or accounts-s006 */
 export const slug = (n: N): string => {
   const [m, k] = typeof n === 'number' ? ['', n] : [n.slice(0, n.lastIndexOf(' ')) + '-', Number(n.slice(n.lastIndexOf(' ') + 1))]
@@ -261,6 +265,24 @@ export const answerGuards = (o: Outside): Extract<Meaning, { kind: 'guard' }>[] 
     { kind: 'guard', act: 'change', thing: o.thing, when: [waiting] },
   ]
 }
+
+/**
+ * What something belongs to is settled when it is made, unless a sentence changes it, or says who may. So is
+ * everything about a question that something outside answers, or the answer would be to another question.
+ */
+export function settled(spec: Spec): Numbered<'guard'>[] {
+  const moves = (t: Thing, field: string) =>
+    [...spec.rules, ...spec.everys, ...spec.buttons].some((m) => m.do.some((e) => e.do === 'set' && e.field === field && thingOf(spec, e.which.from) === t)) ||
+    spec.guards.some((g) => g.act === 'change' && g.thing === t.name && g.field === field) || spec.inputs.some((x) => x.field === field && thingOf(spec, x.set) === t)
+  return [...spec.things.values()].flatMap((t) => {
+    const asked = spec.outsides.find((o) => o.thing === t.name)
+    const said = asked ? answerFields(asked).map((f) => f.name) : []
+    return t.fields.filter((f) => (asked ? !said.includes(f.name) : f.type === 'ref' && !moves(t, f.name)))
+      .map((f) => ({ kind: 'guard' as const, act: 'change' as const, thing: t.name, field: f.name, when: [{ op: 'is' as const, test: { lit: false } }], settled: true as const, n: t.at[f.name] ?? 0 }))
+  })
+}
+/** The ones that a sentence says, and not what goes without saying. */
+export const saidOf = (gs: Spec['guards']) => gs.filter((g) => !g.settled)
 
 /** Things kept somewhere, such as @db.users, are still there after a restart. The rest start again. */
 export const kept = (spec: Pick<Spec, 'sources'>, thing: string): boolean => spec.sources.some((s) => s.thing === thing)

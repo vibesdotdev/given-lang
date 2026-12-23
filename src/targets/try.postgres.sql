@@ -43,7 +43,7 @@ BEGIN
       CASE a->>'do'
         WHEN 'add' THEN PERFORM set_config('given.trying', name, TRUE); EXECUTE format('INSERT INTO %1$I SELECT * FROM jsonb_populate_record(NULL::%1$I, $1)', name) USING a->'row';
         WHEN 'remove' THEN EXECUTE format('DELETE FROM %I WHERE id = $1', name) USING (a->>'id')::integer;
-        WHEN 'set' THEN EXECUTE format('UPDATE %1$I SET %2$I = (jsonb_populate_record(NULL::%1$I, $1)).%2$I WHERE id = $2', name, a->>'field') USING jsonb_build_object(a->>'field', a->'value'), (a->>'id')::integer;
+        WHEN 'set' THEN EXECUTE format('UPDATE %I SET %s WHERE id = $2', name, (SELECT string_agg(format('%2$I = (jsonb_populate_record(NULL::%1$I, $1)).%2$I', name, key), ', ') FROM jsonb_object_keys(a->'with') AS key)) USING a->'with', (a->>'id')::integer;
         WHEN 'answer' THEN EXECUTE format('SELECT %I(%s)', names->'answers'->>(a->>'set'), (SELECT string_agg(format('%I => %L', 'given_' || replace(key, '-', '_'), value), ', ') FROM jsonb_each_text((names->'blanks'->(a->>'set')) || (a->'with') || jsonb_build_object('id', a->'id'))));
         WHEN 'tick' THEN EXECUTE format('SELECT %I()', names->'everys'->>(a->>'every')::integer);
         ELSE EXECUTE format('SELECT %I(%s)', names->'buttons'->>(a->>'button')::integer, a->>'id');

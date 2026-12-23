@@ -1,0 +1,85 @@
+{
+ "statements": [
+  "a506ac386058403c",
+  "78e89e6cefb8ae7a",
+  "725ffe627afa5b9b",
+  "c73905c85840cc00",
+  "813d8415c00e1e6e",
+  "6a885c53de93122f",
+  "5157ecf633727260",
+  "0af210d38688aebe",
+  "ed9d9d2b5e55ac94",
+  "c2fe25083c84cab7",
+  "c17324c3b7349cd4",
+  "25c8a2020b2e5ba0",
+  "6f0bc8289e27b05c",
+  "820738c32af161b4",
+  "a7fb7491fd1f2904",
+  "8c16c06799674968",
+  "0f436502acf2be3f"
+ ],
+ "checks": {
+  "3cf19a894acfff28": {
+   "status": "holds",
+   "situations": 8,
+   "changes": 37,
+   "upto": {
+    "things": {
+     "books": 2,
+     "loans": 2
+    },
+    "values": {}
+   },
+   "needs": [
+    9
+   ]
+  },
+  "f8038b22f2a49ab7": {
+   "status": "holds",
+   "situations": 8,
+   "changes": 37,
+   "upto": {
+    "things": {
+     "books": 2,
+     "loans": 2
+    },
+    "values": {}
+   },
+   "needs": [
+    11
+   ]
+  },
+  "11d5cb2096640c59": {
+   "status": "holds",
+   "situations": 28,
+   "changes": 198,
+   "upto": {
+    "things": {
+     "books": 2,
+     "readers": 2,
+     "loans": 2
+    },
+    "values": {}
+   },
+   "needs": [
+    12
+   ]
+  },
+  "182962de26c44483": {
+   "status": "holds",
+   "situations": 28,
+   "changes": 198,
+   "upto": {
+    "things": {
+     "books": 2,
+     "readers": 2,
+     "loans": 2
+    },
+    "values": {}
+   },
+   "needs": [],
+   "idle": []
+  }
+ },
+ "built": {}
+}

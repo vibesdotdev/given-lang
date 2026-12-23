@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs'
 import { basename, dirname, resolve } from 'node:path'
 import {
-  HEADS, SETS, answerFields, answerGuards, asks, canonical, emptySpec, exprOf, kindOf, looks, plural, singular, thingOf, wholeAddress,
+  HEADS, SETS, answerFields, answerGuards, asks, canonical, emptySpec, exprOf, kindOf, looks, onPage, plural, settled, singular, thingOf, wholeAddress,
   type Column, type Compare, type Effect, type Expr, type Field, type Kind, type Limit, type Lit, type Meaning, type Module, type N, type Order, type Pred, type Some, type Spec, type Statement, type Step, type Thing, type Value,
 } from './ir'
 
@@ -103,13 +103,14 @@ function tokenize(words: string): Token[] {
   return kept
 }
 
-/** Cut a file into numbered sentences. Lines starting with # are headings and notes. */
+/** Cut a file into numbered sentences. Lines starting with # are headings and notes, and so is a # after the end of a sentence. */
 export function sentences(source: string): { n: number; line: number; words: string }[] {
   const out: { n: number; line: number; words: string }[] = []
   let words = ''
   let line = 0
-  source.split('\n').forEach((text, i) => {
-    if (/^\s*(#|$)/.test(text)) return
+  source.split('\n').forEach((all, i) => {
+    if (/^\s*(#|$)/.test(all)) return
+    const text = all.replace(/(?<=\.)\s+#(?=(?:[^"]*"[^"]*")*[^"]*$).*$/, '')
     for (const part of text.split(/(?<=\.)\s+(?=(?:[^"]*"[^"]*")*[^"]*$)/)) {
       if (!words) line = i + 1
       words = `${words} ${part}`.trim()
@@ -229,6 +230,7 @@ class Reader {
     return this.newThing(singular(w), plural(singular(w)))
   }
   private newThing(name: string, many: string): Thing {
+    if (['a', 'an', 'the'].includes(name)) this.fail(`"${name}" is not a name`, 'Say what it is, such as "a user".')
     this.unsaid(many)
     const t: Thing = { name, plural: many, fields: [], inferred: true, at: {} }
     this.spec.things.set(name, t)
@@ -576,7 +578,11 @@ class Reader {
     const not = this.peek(1) === 'in' && this.eat('not')
     if (this.eat('in')) {
       const set = this.setName()
-      if (name !== 'id') this.field(t, name, () => ({ name, type: 'ref', to: thingOf(this.spec, set).name }))
+      if (name !== 'id') {
+        const of = thingOf(this.spec, set).name
+        const f = this.field(t, name, () => ({ name, type: 'ref', to: of }))
+        if (f.type !== 'ref' || f.to !== of) this.fail(`a ${t.name}'s ${name} is not a ${of}, so it can't be in ${set}`)
+      }
       return { field: name, op: not ? 'notin' : 'in', set }
     }
     const op = this.how()
@@ -780,11 +786,17 @@ class Reader {
       } else {
         const view = { kind: 'view' as const, name: name.toLowerCase(), of: which }
         this.free(view.name)
-        for (let x: string | undefined = which.from; x; x = this.spec.views.get(x)?.of.from) if (x === view.name) this.fail(`"${x}" would be made from itself`, 'Choose another name here.')
+        if (this.madeFrom(which).has(view.name)) this.fail(`"${view.name}" would be made from itself`, 'Choose another name here.')
         out.push(view)
         this.spec.views.set(view.name, { ...view, n: this.s.n })
       }
     } while (this.eat(',', 'and') || this.eatAny(',', 'and'))
+    return out
+  }
+
+  /** Every set that has to be known before this one is, however far back. */
+  private madeFrom(of: Some, out = new Set<string>()): Set<string> {
+    for (const set of setsIn(of)) if (!out.has(set)) { out.add(set); const view = this.spec.views.get(set); if (view) this.madeFrom(view.of, out) }
     return out
   }
 
@@ -864,7 +876,7 @@ class Reader {
     }
     this.eat('exists')
     while (!this.done()) {
-      this.eatAny('and', ',')
+      this.eat(',', 'and') || this.eatAny('and', ',')
       this.eat('also')
       if (this.eat('belongs', 'to')) {
         const to = this.thingNamed('who it belongs to').name
@@ -883,7 +895,7 @@ class Reader {
         else if (this.eat('date') || f === 'date') put({ name: f, type: 'date' })
         else if (this.eat('of')) {
           const options = [this.word('a choice')]
-          while (this.eat(',') || this.eat('or')) options.push(this.word('a choice'))
+          while (this.eat(',', 'or') || (this.peek(1) !== 'and' && this.eat(',')) || this.eat('or')) options.push(this.word('a choice'))
           put({ name: f, type: 'choice', options })
         } else {
           if (!this.done() && !['and', ',', 'belongs', 'also'].includes(this.peek())) this.fail(`I read "${f}" as one thing a ${name} has, and then got lost ${this.where()}`, 'Name one thing at a time: "has a title and a body and belongs to a user as author and belongs to a user as editor".')
@@ -1090,7 +1102,9 @@ class Reader {
         this.eatAny('their', 'its')
         if (this.eat('number', 'of')) {
           const count = this.setName()
-          fields.push({ count, by: this.back(thingOf(this.spec, count), t) })
+          const of = thingOf(this.spec, count)
+          const as = this.eat('as') && this.word('a field') // "the number of loans as guarantor", when a loan belongs to two people
+          fields.push({ count, by: as ? this.backs(of, t, true).find((x) => x === as) ?? this.fail(`a ${of.name} does not belong to a ${t.name} as ${as}`) : this.back(of, t) })
           continue
         }
         const f = this.word('a field')
@@ -1179,7 +1193,10 @@ class Reader {
     }
     for (const o of m.spec.ones) owns(o.name, spec.ones.some((x) => x.name === o.name))
     for (const key of ['ones', 'sources', 'outsides', 'rules', 'everys', 'guards', 'refuses', 'promises'] as const)
-      for (const x of m.spec[key]) if (isNew(x)) (spec[key] as { n: N }[]).push({ ...x, n: label(x.n) })
+    { // before anything said here, so it makes no difference where in the file "Use" is
+      const mine = (spec[key] as { n: N }[]).findIndex((x) => typeof x.n === 'number')
+      ;(spec[key] as { n: N }[]).splice(mine < 0 ? spec[key].length : mine, 0, ...m.spec[key].filter((x) => isNew(x) && !('settled' in x)).map((x) => ({ ...x, n: label(x.n) })))
+    }
     for (const x of [...m.spec.modules, m]) if (!have.has(x.name)) spec.modules.push(x)
   }
 
@@ -1191,6 +1208,8 @@ class Reader {
   }
 
   private sentence(): Meaning[] {
+    // "A show has a title" says what a show is, though "show" starts sentences of its own.
+    if (['has', 'belongs', 'also', 'exists'].includes(this.peek(1)) && !['page', 'each', 'every'].includes(this.peek())) return [this.shape()]
     if (this.eat('forget', 'statement') || this.eat('instead', 'of', 'statement')) {
       const more = this.toks[this.i - 2]!.t === 'of'
       const n = this.whole() ?? NaN
@@ -1282,9 +1301,15 @@ class Reader {
 function drop(spec: Spec, n: number) {
   for (const key of ['ones', 'sources', 'outsides', 'rules', 'everys', 'guards', 'refuses', 'promises', 'page', 'shows', 'inputs', 'buttons', 'examples'] as const)
     (spec[key] as { n: N }[]) = (spec[key] as { n: N }[]).filter((x) => x.n !== n)
-  if (spec.me?.n === n) delete spec.me
+  const said = spec.statements.filter((s) => !s.forgottenBy).flatMap((s) => s.meanings.map((m) => ({ ...m, n: s.n }))).reverse() // an earlier one that says the same is in force again
+  if (spec.me?.n === n) spec.me = said.find((m) => m.kind === 'me')
   for (const map of [spec.views, spec.numbers]) for (const [name, v] of map) if (v.n === n) map.delete(name)
-  for (const t of spec.things.values()) if (t.at['one of these'] === n) { delete t.single; delete t.at['one of these'] }
+  for (const t of spec.things.values()) if (t.at['one of these'] === n) {
+    const one = said.find((m) => m.kind === 'single' && m.thing === t.name)
+    delete t.single
+    delete t.at['one of these']
+    if (one?.kind === 'single') { t.single = one.with; t.at['one of these'] = one.n }
+  }
 }
 
 /** Every set name a meaning mentions, so forgetting a set that is still used is caught. */
@@ -1337,7 +1362,7 @@ function take(spec: Spec, s: { n: number; line: number; words: string }, open: (
     else if (m.kind === 'source') spec.sources.push(withN)
     else if (m.kind === 'outside') { spec.outsides.push(withN); for (const g of answerGuards(m)) spec.guards.push({ ...g, n: s.n }) }
     else if (m.kind === 'example') spec.examples.push(withN)
-    if (['head', 'show', 'text', 'tell', 'value', 'form'].includes(m.kind) || (m.kind === 'button' && !m.set)) spec.page.push(withN)
+    if (onPage(m)) spec.page.push(withN)
   }
   // What replaces something on the page takes its place there.
   const [first] = statement.meanings
@@ -1368,6 +1393,8 @@ function whole(spec: Spec) {
         if (['never', 'atmost', 'refuse'].includes(m.kind) || (m.kind === 'rule' && asks(spec, m.set))) fail('what is so can\'t depend on who is asking', 'What someone may do can: "Only add … when …", "Only change … when …" or "Only remove … when …".')
       }
       if (m.kind === 'tell' && !spec.numbers.has(m.number)) fail(`this uses "${m.number}", which no longer means anything`, 'Replace this statement too, or give that name a new meaning.')
+      if (m.kind === 'value' && !thingOf(spec, m.set).single) fail(`there can be many ${m.set} now, so I don't know whose ${m.field} to show`, 'Replace this statement too, or say again that there is one.')
+      if (m.kind === 'example') for (const x of m.do) if (x.do === 'answer' && !spec.outsides.some((o) => o.thing === x.thing && o.answers.includes(String(x.with.answer)))) fail(`nothing gives a ${x.thing} this answer now`, 'Replace this statement too, or say again what answers.')
       const changed = effectsIn(m).flatMap((e) => (e.do === 'add' ? [spec.things.get(e.thing)!] : e.do === 'remove' ? [thingOf(spec, e.which.from)] : []))
       if (m.kind === 'form') changed.push(spec.things.get(m.thing)!)
       const asked = (name: string, field: string) => { const o = spec.outsides.find((x) => x.thing === name); return o && answerFields(o).some((f) => f.name === field) ? o : undefined }
@@ -1389,6 +1416,7 @@ export function read(source: string, key = '', open: Open = fromDisk, above: str
   const spec = emptySpec()
   for (const s of sentences(source)) take(spec, s, opener(key, open, above))
   whole(spec)
+  spec.guards.push(...settled(spec))
   return spec
 }
 

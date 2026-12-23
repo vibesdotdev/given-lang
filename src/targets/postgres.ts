@@ -1,6 +1,6 @@
 // Postgres as a target. The rules are applied as a transaction is kept, by a trigger that is put off until then.
 
-import { blankOf, type Field, type Lit, type Spec, type Thing } from '../ir'
+import { blankOf, saidOf, type Field, type Lit, type Spec, type Thing } from '../ir'
 import { ServerWriter, parts, type Parts } from './server'
 import type { Target, Unit } from './target'
 
@@ -67,7 +67,7 @@ CREATE FUNCTION given_me() RETURNS integer LANGUAGE sql STABLE AS $given$ SELECT
 export function postgresParts(spec: Spec): Parts {
   const w = new PostgresWriter(spec)
   const things = [...spec.things.values()]
-  const reacts = spec.rules.length + spec.guards.length + spec.refuses.length > 0
+  const reacts = spec.rules.length + saidOf(spec.guards).length + spec.refuses.length > 0
   const settles = spec.rules.length + spec.refuses.length > 0
   const out = parts(spec, w, [...(reacts ? [TURNS(w)] : []), ...(settles ? [CHANGES(w)] : [])].join(''), (rounds, checks, watched) => {
     if (!reacts) return ''

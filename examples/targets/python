@@ -43,7 +43,7 @@ class Now:
     def may(self, act, set, row, field=None):
         for a, s, f, when, says in self.app.GUARDS:
             if a == act and s == set and f in (None, field) and not when(self, row): raise Refused(says)
-    def add(self, set, **values):
+    def add(self, set, /, **values):
         row = {"id": self.app.next_id(self.rows[set]), **self.app.BLANK[set], **{k: v for k, v in values.items() if v is not None}}
         self.may("add", set, row)
         self.rows[set] = sorted([*self.rows[set], row], key=lambda r: r["id"])
@@ -52,11 +52,13 @@ class Now:
         if row:
             self.may("remove", set, row)
             self.rows[set] = [r for r in self.rows[set] if r["id"] != id]
-    def set(self, set, id, field, value):
+    def set(self, set, id, /, **values):
+        """One field, or several at once. Each is judged by how the row was before any of them changed."""
         row = self.find(set, id)
-        if row and value is not None and row[field] != value:
-            self.may("change", set, row, field)
-            row[field] = value
+        new = {k: v for k, v in values.items() if row and v is not None and row[k] != v}
+        if "id" in new: raise Refused("An id never changes.")
+        for field in new: self.may("change", set, row, field)
+        if new: row.update(new)
 
 
 class App:
@@ -121,7 +123,7 @@ def effect(e, names, base):
     of = py(base(e["which"]["set"]))
     if e["do"] == "remove": return [f'for id in {each(e["which"], names, 'row["id"]')}: now.remove({of}, id)']
     pair = f'(row["id"], {expr(e["value"], names)})'
-    return [f'for id, value in {each(e["which"], names, pair)}: now.set({of}, id, {py(e["field"])}, value)']
+    return [f'for id, value in {each(e["which"], names, pair)}: now.set({of}, id, **{{{py(e["field"])}: value}})']
 
 def generate(p):
     made_from = {s["name"]: s["of"] for s in p["sets"]}
@@ -133,7 +135,8 @@ def generate(p):
         out.extend(["", f"def {name}({args}):", *([f"    {json.dumps(says, ensure_ascii=False)}"] if says else []), *[f"    {l}" for l in lines]])
         return name
     guards = [(g, fn(f'may_{i + 1}', "now, row", g["says"], [f'return {expr(g["when"], {})}'])) for i, g in enumerate(p["guards"])]
-    wrong = [(r, fn(f'wrong_{i + 1}', "now", r["says"], [f'return {each(r["wrong"], {})}'])) for i, r in enumerate(p["refuses"])]
+    refuses = p["refuses"] + [x for x in p["promises"] if x.get("implied")] # a link is always to something
+    wrong = [(r, fn(f'wrong_{i + 1}', "now", r["says"], [f'return {each(r["wrong"], {})}'])) for i, r in enumerate(refuses)]
     rules = [(r, fn(f'when_{i + 1}', "now, it", r["says"], [*([f'if not {expr(r["if"], {})}: return'] if r["if"] != {"op": "and", "of": []} else []), *(l for e in r["do"] for l in effect(e, {}, base))])) for i, r in enumerate(p["rules"])]
     out += ["", "class Program(App):", f'    ME = {py(p["me"]) if "me" in p else None}', "    BLANK = {"]
     out += [f'        {py(t["set"])}: {{{", ".join(f"{py(f["name"])}: {lit(f["blank"])}" for f in t["fields"])}}},' for t in p["things"]] + ["    }", "    ONE = {"]
@@ -169,9 +172,7 @@ def attempt(p, folder, cases):
         def act(now):
             if c["do"] == "add": now.may("add", c["set"], c["row"]); now.rows[c["set"]] = sorted([*now.rows[c["set"]], c["row"]], key=lambda r: r["id"])
             elif c["do"] == "remove": now.remove(c["set"], c["id"])
-            elif c["do"] == "set": now.set(c["set"], c["id"], c["field"], c["value"])
-            else: # the answer goes in last, because nothing can change after it
-                for k, v in sorted(c["with"].items(), key=lambda x: x[0] == "answer"): now.set(c["set"], c["id"], k, v)
+            else: now.set(c["set"], c["id"], **c["with"]) # an answer changes things like anything else does
         try:
             if c["do"] == "press": getattr(app, f'press_{c["button"]}')(*([c["id"]] if "id" in c else []))
             elif c["do"] == "tick": getattr(app, f'tick_{c["every"]}')()
@@ -184,5 +185,5 @@ def attempt(p, folder, cases):
     return results
 
 message = json.load(sys.stdin)
-if message["program"]["given"] != 1: sys.exit("This target knows version 1 of the published form.")
+if message["program"]["given"] != 2: sys.exit("This target knows version 2 of the published form.")
 json.dump({"files": generate(message["program"])} if message["ask"] == "generate" else {"results": attempt(message["program"], message["dir"], message["cases"])}, sys.stdout)
