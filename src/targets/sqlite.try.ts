@@ -54,7 +54,7 @@ export const trySqlite: Target['tries'] = async (spec, dir, cases) => {
       ask(db, me)
       if (a.do === 'add') insert(db, a.set, a.row)
       else if (a.do === 'remove') db.prepare(`DELETE FROM ${q(w.table(thingOf(spec, a.set)))} WHERE id = ?`).run(a.id)
-      else if (a.do === 'set') db.prepare(`UPDATE ${q(w.table(thingOf(spec, a.set)))} SET ${q(a.field)} = ? WHERE id = ?`).run(cell(a.value)!, a.id)
+      else if (a.do === 'set') db.prepare(`UPDATE ${q(w.table(thingOf(spec, a.set)))} SET ${Object.keys(a.with).map((f) => `${q(f)} = ?`).join(', ')} WHERE id = ?`).run(...Object.values(a.with).map((v) => cell(v)!), a.id)
       else if (a.do === 'answer') {
         const t = thingOf(spec, a.set)
         const blank = Object.fromEntries(answerFields(spec.outsides.find((o) => o.thing === t.name)!).map((f) => [f.name, blankOf(f)]))

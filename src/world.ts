@@ -10,8 +10,8 @@ export type World = Record<string, Row[]>
 export type Action =
   | { do: 'add'; set: string; row: Row }
   | { do: 'remove'; set: string; id: number }
-  | { do: 'change'; set: string; id: number; field: string; value: Lit }
-  | { do: 'answer'; set: string; id: number; with: Record<string, Lit> } // from outside; the answer itself is put in last
+  | { do: 'change'; set: string; id: number; with: Record<string, Lit> } // one field, or several at once
+  | { do: 'answer'; set: string; id: number; with: Record<string, Lit> } // from outside
   | { do: 'press'; button: number; id?: number } // index into spec.buttons
   | { do: 'tick'; every: number } // index into spec.everys
   | { do: 'effect'; effect: Effect } // only in examples
@@ -20,12 +20,20 @@ export type Action =
 
 export type Outcome =
   | { end: 'ok'; world: World; fired: Set<N> }
-  | { end: 'refused'; by: N }
-  | { end: 'loop'; rules: N[] }
-  | { end: 'full' } // needed more things, or bigger numbers, than this check allows for
+  | { end: 'refused'; by: N; link?: true } // link: something would belong to what isn't there
+  | { end: 'loop'; rules: N[]; grows?: true } // back where it was before, or bigger every time and not finished
+  | { end: 'full'; world?: World; needs: Room } // it finishes, but with more things or bigger numbers than this check allows for. No world: a number got too big to go on with
+
+/** How many of each thing there may be, and how far a number may get from zero by counting. */
+export type Room = { things: Record<string, number>; most: number }
+/** When sentences have not finished by now, they never will. Finishing takes a few rounds, and never this many things. */
+export const ROUNDS = 100
+const THINGS = 300
 
 export const clone = (w: World): World => Object.fromEntries(Object.entries(w).map(([k, rows]) => [k, rows.map((r) => ({ ...r }))]))
 export const encode = (w: World): string => JSON.stringify(w)
+
+const small = (x: Lit): Lit => { if (typeof x === 'number' && Math.abs(x) > BIGGEST) throw new Huge(); return x }
 
 export function compare(op: Compare, a: Lit, b: Lit): boolean {
   switch (op) {
@@ -38,11 +46,13 @@ export function compare(op: Compare, a: Lit, b: Lit): boolean {
   }
 }
 
-class Refused { constructor(public by: N) {} }
-class Full {}
+class Refused { constructor(public by: N, public link = false) {} }
+class Huge {}
+/** Bigger than this, whole numbers are no longer exact. */
+const BIGGEST = Number.MAX_SAFE_INTEGER
 
 /** What a machine takes into account. A check looks only at what can affect it. */
-export type Parts = Pick<Spec, 'rules' | 'guards' | 'refuses'>
+export type Parts = Pick<Spec, 'rules' | 'guards'> & { refuses: (Spec['refuses'][number] & { link?: true })[] }
 
 export class Machine {
   constructor(
@@ -53,6 +63,9 @@ export class Machine {
     public most = Infinity, // the furthest a number may go from zero by counting
     public asks = false, // whether who is signed in matters
   ) {}
+
+  /** Once something has been seen to go on and on, the next time takes less to believe. */
+  rounds = ROUNDS
 
   empty(): World {
     return { ...Object.fromEntries(Object.keys(this.fields).sort().map((k) => [k, this.initial(k)])), ...(this.asks ? { me: [] } : {}) }
@@ -137,24 +150,26 @@ export class Machine {
   }
 
   /** A change is judged by how things are just before it. */
-  private guard(w: World, act: 'add' | 'remove' | 'change', set: string, row: Row, field?: string) {
+  private guard(w: World, act: 'add' | 'remove' | 'change', set: string, row: Row, fields: string[] = []) {
     for (const g of this.parts.guards)
-      if (g.act === act && plural(g.thing) === set && (!g.field || g.field === field) && !g.when.every((p) => this.test(w, p, row))) throw new Refused(g.n)
+      if (g.act === act && plural(g.thing) === set && (!g.field || fields.includes(g.field)) && !g.when.every((p) => this.test(w, p, row))) throw new Refused(g.n)
   }
 
   private add(w: World, set: string, row: Row) {
     // The fields always in the same order, so that the same situation is never taken for two.
     const like: Row = { id: row.id }
-    for (const f of this.fields[set]!) if (f in row) like[f] = row[f]!
+    for (const f of this.fields[set]!) if (f in row) like[f] = small(row[f]!)
     this.guard(w, 'add', set, like)
     w[set]!.push(like)
     w[set]!.sort((a, b) => a.id - b.id)
   }
 
-  private change(w: World, set: string, row: Row, field: string, value: Lit) {
-    if (row[field] === value) return // setting something to what it is already changes nothing
-    this.guard(w, 'change', set, row, field)
-    row[field] = value
+  /** However many fields change at once, each is judged by how things were before any of them did. */
+  private change(w: World, set: string, row: Row, values: Record<string, Lit>) {
+    const changed = Object.keys(values).filter((f) => row[f] !== values[f]) // setting something to what it is already changes nothing
+    if (!changed.length) return
+    this.guard(w, 'change', set, row, changed)
+    for (const f of changed) row[f] = small(values[f]!)
   }
 
   private remove(w: World, set: string, id: number) {
@@ -176,21 +191,35 @@ export class Machine {
         const row = w[set]!.find((x) => x.id === id)!
         if (v === undefined) continue // it could not be worked out, so there is nothing to change it to
         const to = e.how ? Number(row[e.field]) + (e.how === 'up' ? Number(v) : -Number(v)) : v
-        if (Math.abs(Number(to)) > this.most) throw new Full()
-        this.change(w, set, row, e.field, to)
+        this.change(w, set, row, { [e.field]: to })
       }
     } else {
       const all = (e.each ? this.members(w, { from: e.each, where: [] }) : [undefined]).map((x) =>
         Object.fromEntries([...this.fields[set]!].map((f) => [f, (e.with[f] && this.value(w, e.with[f]!, it, x)) ?? this.blank(set, f)])))
       for (const row of all) {
-        const id = this.ids[set]!.find((i) => !w[set]!.some((r) => r.id === i))
-        if (id === undefined || Object.values(row).some((v) => Math.abs(Number(v)) > this.most)) throw new Full()
+        const free = (i: number) => !w[set]!.some((r) => r.id === i)
+        let id = this.ids[set]!.find(free) ?? 1
+        while (!free(id)) id++ // there is always room while something is going on; what is left at the end is what counts
         this.add(w, set, { id, ...row })
       }
     }
   }
 
   blank(set: string, field: string): Lit { return blankOf(thingOf(this.spec, set).fields.find((x) => x.name === field)!) }
+
+  /** What this needs, if that is more than there is room for. */
+  private over(w: World): Room | undefined {
+    if (this.most === Infinity) return
+    const things: Room['things'] = {}
+    let most = 0
+    for (const set of Object.keys(this.fields)) {
+      if (w[set]!.length > this.ids[set]!.length || w[set]!.some((r) => !this.ids[set]!.includes(r.id))) things[set] = Math.max(w[set]!.length, this.ids[set]!.length + 1)
+      for (const f of this.numbers[set] ??= thingOf(this.spec, set).fields.filter((x) => x.type === 'number' && this.fields[set]!.has(x.name)).map((x) => x.name))
+        for (const r of w[set]!) most = Math.max(most, Math.abs(Number(r[f])))
+    }
+    return most > this.most || Object.keys(things).length ? { things, most: most > this.most ? most : 0 } : undefined
+  }
+  private numbers: Record<string, string[]> = {}
 
   /** One change from outside, then every "whenever" it sets off, until nothing more happens. */
   step(before: World, a: Action, order = this.parts.rules.map((_, i) => i), backwards = false): Outcome {
@@ -203,8 +232,7 @@ export class Machine {
     try {
       if (a.do === 'add') this.add(now, a.set, { ...a.row })
       else if (a.do === 'remove') this.remove(now, a.set, a.id)
-      else if (a.do === 'answer') for (const [f, v] of Object.entries(a.with)) this.change(now, a.set, now[a.set]!.find((r) => r.id === a.id)!, f, v)
-      else if (a.do === 'change') this.change(now, a.set, now[a.set]!.find((r) => r.id === a.id)!, a.field, a.value)
+      else if (a.do === 'answer' || a.do === 'change') this.change(now, a.set, now[a.set]!.find((r) => r.id === a.id)!, a.with)
       else if (a.do === 'effect') this.effect(now, a.effect)
       else if (a.do === 'tick') for (const e of this.spec.everys[a.every]!.do) this.effect(now, e)
       else {
@@ -213,10 +241,8 @@ export class Machine {
         if (it || !b.set) for (const e of b.do) this.effect(now, e, it)
       }
       const seen = new Set<string>()
-      for (;;) {
-        const key = encode(prev) + encode(now)
-        if (seen.has(key)) return { end: 'loop', rules: [...fired] }
-        seen.add(key)
+      let late = new Set<N>()
+      for (let round = 1; order.length; round++) {
         const base = now
         const due: { rule: Spec['rules'][number]; it: Row }[] = []
         for (const i of order) {
@@ -228,10 +254,16 @@ export class Machine {
           for (const it of backwards ? rows.reverse() : rows) due.push({ rule, it })
         }
         if (!due.length) break
+        const key = encode(prev) + encode(now)
+        if (seen.has(key)) return { end: 'loop', rules: [...fired] }
+        seen.add(key)
+        if (round === Math.floor(this.rounds / 2)) late = new Set()
+        if (round > this.rounds || Object.values(now).some((rows) => rows.length > THINGS)) return { end: 'loop', rules: [...(late.size ? late : fired)], grows: true }
         now = clone(base)
         for (const { rule, it } of due)
           if (rule.if.every((p) => this.test(now, p, it, it))) {
             fired.add(rule.n)
+            late.add(rule.n)
             for (const e of rule.do) this.effect(now, e, it)
           }
         prev = base
@@ -239,13 +271,14 @@ export class Machine {
       // Something already wrong does not block a change that leaves it no worse, or it could never be put right.
       for (const r of this.parts.refuses) {
         const old = this.offenders(before, r.what)
-        if (this.offenders(now, r.what).some((x) => !old.some((y) => y.id === x.id))) throw new Refused(r.n)
+        if (this.offenders(now, r.what).some((x) => !old.some((y) => y.id === x.id))) throw new Refused(r.n, r.link)
       }
       if (now.me && !this.me(now)) now.me = [] // whoever it was is gone
-      return { end: 'ok', world: now, fired }
+      const needs = this.over(now)
+      return needs ? { end: 'full', world: now, needs } : { end: 'ok', world: now, fired }
     } catch (e) {
-      if (e instanceof Refused) return { end: 'refused', by: e.by }
-      if (e instanceof Full) return { end: 'full' }
+      if (e instanceof Refused) return { end: 'refused', by: e.by, ...(e.link ? { link: true } : {}) }
+      if (e instanceof Huge) return { end: 'full', needs: { things: {}, most: BIGGEST } }
       throw e
     }
   }

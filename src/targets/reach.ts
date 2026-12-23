@@ -79,7 +79,8 @@ export class Reach {
     const from = (t: Thing, seen = new Set<Thing>()): Set<Thing> => { for (const g of goes) if (g.from === t && !seen.has(g.to)) { seen.add(g.to); from(g.to, seen) } return seen }
     for (const g of goes) if (g.from === g.to || from(g.to).has(g.from)) this.tangled.set(this.key(g.c), [...this.spec.things.values()].find((t) => t === g.from || (from(g.from).has(t) && from(t).has(g.from)))!)
   }
-  changes(): Change[] { return [...this.spec.things.values()].flatMap((thing): Change[] => [{ thing, kind: 'add' }, { thing, kind: 'remove' }, ...thing.fields.map((f): Change => ({ thing, kind: 'change', field: f.name }))]) }
+  /** Every kind of change there can be. What is settled is never changed. */
+  changes(): Change[] { return [...this.spec.things.values()].flatMap((thing): Change[] => [{ thing, kind: 'add' }, { thing, kind: 'remove' }, ...thing.fields.filter((f) => !this.spec.guards.some((g) => g.settled && g.thing === thing.name && g.field === f.name)).map((f): Change => ({ thing, kind: 'change', field: f.name }))]) }
   private key(c: Change) { return `${c.thing.name}/${c.kind}/${c.field ?? ''}` }
   of(c: Change): Needs { return this.made.get(this.key(c))! }
 

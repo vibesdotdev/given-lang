@@ -68,6 +68,7 @@ export class Table<T extends Row> extends Rows<T> {
       for (const { row, next } of all) {
         const changed = Object.keys(next).filter((k) => next[k as keyof T] !== row[k as keyof T])
         if (!changed.length) continue
+        if (next.id !== row.id) throw new Refused('An id never changes.')
         allow(this, 'change', row, changed)
         this.rows = this.rows.map((r) => (r.id === row.id ? next : r))
       }
@@ -145,6 +146,11 @@ export const only = <T extends Row>(table: Table<T>) => ({
   /** Judged by how things are just before the change. With a field: only when that one changes. */
   change: (ok: (it: T) => boolean, why: string, field?: string) => void limits.push({ table, act: 'change', ok, why, field }),
 })
+/** What something belongs to is said when it is made, and stays. */
+export const settled = <T extends Row>(table: Table<T>, field: string, why: string) => only(table).change(() => false, why, field)
+/** Refuse any change after which something would belong to what isn't there. */
+export const belongs = <T extends Row>(table: Table<T>, field: keyof T, to: Table<any>, why: string) =>
+  void refusals.push({ why, wrong: () => { const there = new Set(to.rows.map((r) => r.id)); return table.rows.filter((r) => !there.has(r[field] as number)) } })
 /** Refuse any change after which there would be some of these. */
 export const never = <T extends Row>(set: Rows<T>, why: string) => void refusals.push({ wrong: () => set.rows, why })
 /** Refuse any change after which there would be more than this many, in all or for each value of a field. */
