@@ -81,10 +81,31 @@ given draft samples/todo.given "never more than two things on the go"   # loose 
 
 `draft` runs `claude -p` unless `GIVEN_COMMAND` names another command. Nothing else uses a model.
 
+### Always, and not just up to 2
+
+`given check` tries everything that can happen with a few of each thing. With a solver beside it,
+[z3](https://github.com/Z3Prover/z3) or [cvc5](https://cvc5.github.io), it also proves what it can for any number of things:
+
+```
+always  There are never more than 1 loan per book. proved for any number of things by z3 5.5.0, rests on 9
+so far  There are never visits whose door is in open doors. 22 situations: up to 2 doors and 2 visits
+        Not proved for more than that: adding a visit could break it, as far as I can tell.
+BREAKS  There are never sessions whose user is not in active users.
+        1. user 1 is added …
+careful Nobody can ever remove a booking: statement 5 always refuses it.
+```
+
+It uses whichever of the two is on the `PATH`, or the one that `GIVEN_SOLVER` names (`none` for neither). `--proved` stops when a promise is
+only so far. Proofs are kept in the lock file, so whoever has no solver has them too, until a sentence they rest on changes.
+
+What is proved is the sentences: starting from nothing, one change after another, each with everything it sets off. The code made from
+them is not proved but tried, change by change. [DESIGN.md](DESIGN.md#what-is-proved) says exactly what that leaves out.
+
 ### Test it
 
-An older `given`, written in TypeScript, is still in [src/](https://github.com/vibesdotdev/given-lang/tree/main/src). Nobody needs it to use Given. The tests hold the two to
-the same words and files, and need [Bun](https://bun.sh) and Blood:
+An older `given`, written in TypeScript, is still in [src/](https://github.com/vibesdotdev/given-lang/tree/main/src). Only trying a page in
+a real browser still needs it: `bun src/cli.ts build samples/todo.given --to svelte --look`, with Playwright. The tests hold the two to
+the same words and files, but for proofs, and need [Bun](https://bun.sh) and Blood:
 
 ```sh
 bun install

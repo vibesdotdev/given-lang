@@ -8,8 +8,7 @@ import { build } from '../src/build'
 import type { Target } from '../src/targets/target'
 
 const root = mkdtempSync(join(tmpdir(), 'given-'))
-// Many small files take a while to remove on a busy machine, longer than the 5 seconds a hook gets.
-afterAll(() => rmSync(root, { recursive: true, force: true }), 60_000)
+afterAll(() => rmSync(root, { recursive: true, force: true }), 60_000) // a busy machine takes its time
 let dirs = 0
 export const dir = () => join(root, String(++dirs))
 export const lock = () => ({ statements: [], checks: {}, built: {} })
@@ -36,6 +35,44 @@ Show active users as a list with name.
 Each user in active users has a "Sign in" button to add a session with user equals that user.
 Each user in active users has a "Deactivate" button to mark that user as not active.`
 export const NEVER = 'There are never sessions whose user is not in active users.'
+
+/** A page with one of everything that can be on one, and names and texts that are awkward to show. */
+export const KINDS = `A team has a name.
+A person has a last-name and a birthday date and an age number and a role of guest, member or owner and an admin flag and belongs to a team.
+A badge belongs to a person.
+A setting has a dark flag and a size number and a mode and belongs to a team.
+There is one setting with dark equals true and size equals 3 and mode equals "a".
+Get people with admin equals true as admins.
+Get people with role equals owner as owners.
+Whenever a team is removed, remove people with team equals that team.
+Whenever a person is removed, remove badges with person equals that person.
+Only change role of a person when its last-name is not empty.
+Only add a person when its age is less than 100.
+Refuse anything that leaves more than 1 admins.
+The page is called "All & <sundry>".
+Show "Everything <there> is & {more}".
+Show a "Tidy" button to remove admins.
+Show the dark of the setting.
+Show the size of the setting.
+Show the mode of the setting.
+Show the team of the setting.
+Show a "Lights" button to set the dark of the setting to false.
+Show a "Bigger" button to increase the size of the setting by 1.
+Show a form to add a team with name.
+Show a form to add a person with last-name, birthday, age, role, admin and team.
+Show a form to add a badge with person.
+Show teams as a list with name and the number of owners.
+Show people as a list with age, last-name, birthday, role, admin, team and the number of badges, sorted by last-name.
+Show people as a list with last-name, highest age first.
+Show admins as a list.
+Show badges as a list with person.
+Each person has a checkbox for admin.
+Each person in admins has an input for last-name.
+Each person has an input for age.
+Each person in owners has an input for birthday.
+Each person has an input for role.
+Each person has a "Remove" button to remove that person.
+Each person in owners has a "Demote" button to mark that person as guest.`
 
 /** One program, as it might grow. */
 export const grow = [

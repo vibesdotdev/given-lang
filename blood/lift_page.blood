@@ -80,7 +80,15 @@ fn Lifter.markup(mut l: Lifter) {
     for late in [false, true] { for i in 0..l.pages.len() { if used.contains(l.pages[i].name) == late { l.component(i, mut walked) } } }
     for m in l.page { if l.pages.is_empty() || !(m is .Text { .. }) { l.meanings.push(m.clone()) } }
     for b in l.buttons { if b.1.set.is_none() { l.meanings.push(.Button { m: b.1.clone() }) } }
+    // A box that all of them have is also there in a list of only some, which says nothing more.
+    let all: Vec<str> = []
+    for m in l.meanings { if m is .Input { set, field } { if l.view_of(set).is_none() { all.push("$set $field") } } }
+    let more: Vec<Meaning> = []
+    for m in l.meanings { if m is .Input { set, field } { if l.view_of(set) is .Some(t) { if all.contains("${l.plural(t)} $field") { continue } } }; more.push(m.clone()) }
+    l.meanings = move more
 }
+/// What the things in this named set are.
+fn Lifter.view_of(l: Lifter, set: str) -> Option<u64> { for v in l.views { if v.name == set { return .Some(v.shape) } }; .None }
 fn Lifter.component(mut l: Lifter, p: u64, mut walked: Vec<bool>) {
     if walked[p] { return }
     walked[p] = true
@@ -121,7 +129,8 @@ fn Lifter.walk(mut l: Lifter, p: u64, id: u32, row: Option<Row>, mut fields: Vec
         .AwaitBlock(b) => l.only(node.start, "await", b.expression)
         .KeyBlock { fragment, .. } => l.walk(p, fragment, row, mut fields, mut walked)
         .SnippetBlock(b) => l.walk(p, b.body, row, mut fields, mut walked)
-        .Attribute(a) => l.in_value(p, a.value, row, mut fields, mut walked)
+        // What only names or points at something is not shown.
+        .Attribute(a) => if !points_at_it(l.said(a.name)) { l.in_value(p, a.value, row, mut fields, mut walked) }
         .StyleDirective(a) => l.in_value(p, a.value, row, mut fields, mut walked)
         .ExpressionTag { expression } => l.filled_in(expression, l.words_in(p, id), row, mut fields)
         .Element(e) => {
@@ -139,19 +148,32 @@ fn Lifter.in_value(mut l: Lifter, p: u64, v: runes.template.Value, row: Option<R
     match v { .True => {}, .Expression(id) => l.walk(p, id, row, mut fields, mut walked), .Parts(id) => l.walk_all(p, l.pages[p].c.siblings(id), row, mut fields, mut walked) }
 }
 
+fn points_at_it(name: str) -> bool { among(name, "id class for") || name.starts_with("aria-") || name.starts_with("data-") }
+/// {$itemsLeft}, {$timers[0]?.minutes}, {$timers[0]?.running ? 'yes' : 'no'} or {$users.find((x) => x.id === $teams[0]?.leader)?.name}
+/// The name that matters there, and which field of it, if any.
+fn shown_live(code: str) -> Option<(str, str)> {
+    let x = Eater { text: code.clone() }
+    if !x.eat("{$$") { return .None }
+    let name = x.word()
+    if x.eat(".find((") { if x.word().is_empty() || !x.eat(") => ") || x.word().is_empty() || !x.eat(".id === $$") { return .None }; name = x.word() }
+    if name.is_empty() { return .None }
+    let field = ""
+    if x.eat("[0]") {
+        let _ = x.eat("?")
+        if !x.eat(".") { return .None }
+        field = x.word()
+        if field.is_empty() { return .None }
+        if !x.eat(" ? 'yes' : 'no'") { if x.eat(")?.") { if x.word().is_empty() { return .None } } }
+    }
+    if x.eat("}") && x.at == code.len { .Some((name, field)) } else { .None }
+}
 /// `{user.name}`, `{$allNotes}`
 fn Lifter.filled_in(mut l: Lifter, e: u32, code: str, row: Option<Row>, mut fields: Vec<Column>) {
     let .Some(r) = row else {
-        let x = Eater { text: code.clone() }
-        if !x.eat("{$$") { return }
-        let name = x.word()
-        if x.eat("}") { if same_pair(l.numbers, name) is .Some(number) { l.meanings.push(.Tell { number: number.clone() }) }; return }
-        if !x.eat("[0]") { return }
-        let _ = x.eat("?")
-        if !x.eat(".") { return }
-        let field = x.word()
-        let .Some(t) = l.table(name) else { return }
-        if x.eat("}") && x.at == code.len && l.singles.contains(l.plural(t)) { l.meanings.push(.Value { field: l.code_name(t, field) ?? field, set: l.plural(t) }) }
+        if shown_live(code) is .Some(x) {
+            if !x.1.is_empty() { if l.table(x.0) is .Some(t) { if l.singles.contains(l.plural(t)) { l.meanings.push(.Value { field: l.code_name(t, x.1) ?? x.1, set: l.plural(t) }); return } } }
+            if same_pair(l.numbers, x.0) is .Some(number) { l.meanings.push(.Tell { number: number.clone() }) }
+        }
         return
     }
     // {$notes.filter((x) => x.author === user.id).length}

@@ -147,4 +147,4 @@ There are never more than 1 jobs on the stand per mechanic.
 There are never uses whose job is not in jobs.
 Forget statement 50.
 For example, add a customer and add a bike with customer equals 1 and remove customer 1, then it is refused.
-For example, add a part with stock equals 5 and add a mechanic and add a bike and add a job with bike equals 1 and mechanic equals 1 and add a use with job equals 1 and part equals 1 and quantity equals 3, then there is 1 part with stock equals 2.
+For example, add a part with stock equals 5 and add a mechanic and add a customer and add a bike with customer equals 1 and add a job with bike equals 1 and mechanic equals 1 and add a use with job equals 1 and part equals 1 and quantity equals 3, then there is 1 part with stock equals 2.

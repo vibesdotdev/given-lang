@@ -51,14 +51,14 @@ fn is_its(v: Known) -> Option<str> { if v is .Its { field } { .Some(field.clone(
 fn is_ref(t: Thing, col: str) -> bool { t.fields.any { f => f.name == col && f.kind == .Ref } }
 
 /// Is this said anywhere in there?
-fn names_it(e: Expr, name: str) -> bool {
+fn names_one(e: Expr, name: str) -> bool {
     match e {
         .Var { name: n } => n == name
-        .Get { of, .. } | .Divides { of, .. } | .Not { of } => names_it(of, name)
-        .Find { id, .. } => names_it(id, name)
-        .Some { so, .. } | .Count { so, .. } => names_it(so, name)
-        .Two { a, b, .. } => names_it(a, name) || names_it(b, name)
-        .And { of } => of.any { x => names_it(x, name) }
+        .Get { of, .. } | .Divides { of, .. } | .Not { of } => names_one(of, name)
+        .Find { id, .. } => names_one(id, name)
+        .Some { so, .. } | .Count { so, .. } => names_one(so, name)
+        .Two { a, b, .. } => names_one(a, name) || names_one(b, name)
+        .And { of } => of.any { x => names_one(x, name) }
         .Lit { .. } => false
     }
 }
@@ -327,7 +327,7 @@ fn Sight.linked(mut v: Sight, w: Sql, c: Expr, name: str, env: Vec<(str, u64)>, 
     if op != .Eq { return }
     let (col, of): (Option<str>, Expr) = if mine_in(a, name) is .Some(f) { (.Some(f), b.clone()) } else { (mine_in(b, name), a.clone()) }
     let .Some(at) = col else { return }
-    if names_it(of, name) { return }
+    if names_one(of, name) { return }
     let aside: Vec<Glance> = []
     let val = v.expr(w, of, env, mut aside)
     links.push(Tie { col: at, val, of: .Some(of), env: env.clone() })
@@ -491,7 +491,7 @@ fn Going.effect(mut g: Going, r: Reach, tangled: Vec<Option<u64>>, e: Effect, ab
     let thing = s.of(which.from) ?? 0
     let links: Vec<Tie> = []
     for p in which.so {
-        if p is .Two { field: col, op, value } { if op == .Eq && !(if value is .Calc { of } { names_it(of, "row") } else { false }) {
+        if p is .Two { field: col, op, value } { if op == .Eq && !(if value is .Calc { of } { names_one(of, "row") } else { false }) {
             let aside: Vec<Glance> = []
             let val = v.value(w, value, it, it, mut aside)
             links.push(Tie { col: col.clone(), val })

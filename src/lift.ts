@@ -779,6 +779,10 @@ class Lifter {
     for (const name of [...this.pages.keys()].sort((a, b) => Number(used.has(a)) - Number(used.has(b)))) this.component(name)
     this.meanings.push(...this.page.filter((m) => !pages.length || m.kind !== 'text'))
     for (const b of this.buttons.values()) if (!b.set) this.meanings.push(b)
+    // A box that all of them have is also there in a list of only some, which says nothing more.
+    const view = (set: string) => [...this.views.values()].find((v) => v.name === set)
+    const all = new Set(this.meanings.flatMap((m) => (m.kind === 'input' && !view(m.set) ? [`${m.set} ${m.field}`] : [])))
+    this.meanings = this.meanings.filter((m) => { const some = m.kind === 'input' && view(m.set); return !some || !all.has(`${some.shape.plural} ${(m as { field: string }).field}`) })
   }
 
   private component(name: string) {
@@ -833,7 +837,8 @@ class Lifter {
       if (n.type === 'ExpressionTag') {
         const code = source()
         if (!row) {
-          const live = /^\{\$(\w+)(?:\[0\]\??\.(\w+))?\}$/.exec(code)
+          // {$itemsLeft}, {$timers[0]?.minutes}, {$timers[0]?.running ? 'yes' : 'no'} or {$users.find((x) => x.id === $teams[0]?.leader)?.name}
+          const live = /^\{(?:\$\w+\.find\(\(\w+\) => \w+\.id === )?\$(\w+)(?:\[0\]\??\.(\w+)(?: \? 'yes' : 'no'|\)\?\.\w+)?)?\}$/.exec(code)
           const table = live && this.tables.get(live[1]!)
           if (live?.[2] && table && this.singles.has(table.plural)) this.meanings.push({ kind: 'value', field: table.codeNames.get(live[2]) ?? live[2], set: table.plural })
           else if (live && this.numbers.has(live[1]!)) this.meanings.push({ kind: 'tell', number: this.numbers.get(live[1]!)! })
@@ -878,6 +883,8 @@ class Lifter {
           return
         }
       }
+      // What only names or points at something is not shown.
+      if (n.type === 'Attribute' && /^(id|class|for|aria-.*|data-.*)$/.test(n.name)) return
       for (const [k, v] of Object.entries(n)) if (k !== 'metadata' && k !== 'loc') walk(v, row)
     }
     walk(fragment)

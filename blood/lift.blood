@@ -16,7 +16,7 @@ struct Shaped { code: str, name: str, plural: str, fields: Vec<Field> = [], code
 /// A name in the code that is worked with, and which thing it is one of.
 struct Var { name: str, e: Expr, shape: Option<u64> }
 struct Told { e: Expr, shape: Option<u64> }
-struct Kept { set: str, name: str, so: Expr }
+struct Keeper { set: str, name: str, so: Expr }
 /// What a name in a function stands for: a value, one of a thing, or the one that `by` says.
 struct Stand { name: str, value: Option<Value> = .None, row: Option<u64> = .None, by: u32 = 0 }
 struct SetOf { set: str, shape: u64 }
@@ -284,18 +284,18 @@ fn Lifter.expr(l: Lifter, id: u32, env: Vec<Var>) -> Option<Told> {
 }
 fn adds(e: Expr) -> bool { if e is .Two { op, .. } { op is .Plus | .Minus } else { false } }
 /// Some of a set, by a test that can name what is around it. `tested`: there has to be one.
-fn Lifter.kept(l: Lifter, rows: u32, by: u32, tested: bool, env: Vec<Var>) -> Option<Kept> {
+fn Lifter.kept(l: Lifter, rows: u32, by: u32, tested: bool, env: Vec<Var>) -> Option<Keeper> {
     let set = if l.set(rows) is .Some(s) { s.clone() } else { l.rows(rows)? }
     let deep: u64 = 0
     for v in env { if v.e is .Var(name) { if name.len == 1 { deep += 1 } } }
     if deep > 7 { return .None }
     let name = cut("abcdefgh", deep, deep + 1)
-    if !tested || by == 0 { return .Some(Kept { set: set.set.clone(), name, so: everything() }) }
+    if !tested || by == 0 { return .Some(Keeper { set: set.set.clone(), name, so: everything() }) }
     let f = l.short(by)?
-    if l.is_true(l.bare(f.body)) { return .Some(Kept { set: set.set.clone(), name, so: everything() }) }
+    if l.is_true(l.bare(f.body)) { return .Some(Keeper { set: set.set.clone(), name, so: everything() }) }
     let inner = env.clone()
     put_var(mut inner, Var { name: l.param(f, 0), e: .Var { name: name.clone() }, shape: .Some(set.shape) })
-    .Some(Kept { set: set.set.clone(), name, so: l.expr(f.body, inner)?.e })
+    .Some(Keeper { set: set.set.clone(), name, so: l.expr(f.body, inner)?.e })
 }
 /// The short way to write a worked out value, where there is one.
 fn Lifter.worked(l: Lifter, id: u32, env: Vec<Var>, who: str) -> Option<Value> {

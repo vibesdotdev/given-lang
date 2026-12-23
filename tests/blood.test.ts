@@ -14,7 +14,7 @@ import { liftAll } from '../src/lift'
 import { external } from '../src/targets/external'
 import { svelte } from '../src/targets/svelte'
 import { typescript } from '../src/targets/typescript'
-import { dir, FULL, grow, lock } from './helpers'
+import { dir, FULL, grow, KINDS, lock } from './helpers'
 import { amended, inFiles, joined, program as plain, scrambled, spoiled, worked, type Files } from './random'
 
 // GIVEN_PROGRAM holds one that is already built to all of this, such as the one people download.
@@ -153,7 +153,7 @@ test('nobody has nothing, and that lets nobody in', async () => {
 // ---- what people type
 
 const said = (command: string[], cwd: string, env: Record<string, string> = {}) => {
-  const p = Bun.spawnSync([...command], { cwd, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe', env: { ...process.env, NO_COLOR: '1', ...env } })
+  const p = Bun.spawnSync([...command], { cwd, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe', env: { ...process.env, NO_COLOR: '1', GIVEN_SOLVER: 'none', ...env } }) // only the Blood one can prove anything: see prove.test.ts
   return { out: p.stdout.toString(), err: p.stderr.toString(), code: p.exitCode }
 }
 /** Both, run on a folder with these files in it, print the same and end the same. */
@@ -317,6 +317,16 @@ describe('building', () => {
     }, 60_000)
   test('makes the same Svelte from programs made at random', () => {
     for (let i = 400; i < 408; i++) expect(inTurns()({ 'app.given': worked(i) }, ['build', 'app.given', '--to', 'svelte', '--upto', '1']).err).toBe('')
+  }, 60_000)
+  test('makes the same Svelte from a page with everything on it', () => {
+    const go = inTurns()
+    const page = 'out/app/svelte/page.css'
+    // Without what takes long to check, and has nothing to do with how the page is made.
+    const app = KINDS.split('\n').filter((l) => !/^(Refuse|Only)|team of the setting/.test(l)).join('\n').replace(' and a mode and belongs to a team', ' and a mode')
+    expect(go({ 'app.given': app }, ['build', 'app.given', '--to', 'svelte', '--upto', '1']).out).toContain('behaves as the sentences say')
+    const mine = go({}, ['build', 'app.given', '--to', 'svelte', '--upto', '1'], (x) => writeFileSync(`${x}/${page}`, 'main { color: green }'))
+    expect(mine.out).toContain('left alone page.css: it was edited by hand.\n')
+    expect(mine.files[page]).toBe('main { color: green }')
   }, 60_000)
   for (const path of EVERY) test(`makes the same SQLite from ${path}`, () => {
     const near = Object.fromEntries(EVERY.filter((f) => dirname(f) === dirname(path)).map((f) => [f, readFileSync(f, 'utf8')]))
@@ -582,7 +592,7 @@ describe('code back to sentences', () => {
     else if (theirs.code !== 1 || !theirs.err.includes("can't be read as code")) expect(theirs.out + theirs.err).toBe(`${ours}\n`)
     return theirs.out + theirs.err
   }
-  const made = (spec: Spec, target: { units: typeof typescript.units } = typescript): Code[] => target.units(spec).map((u) => ({ path: u.path, text: u.text() })).filter((x) => !/(^|\/)(given|store)\.ts$/.test(x.path))
+  const made = (spec: Spec, target: { units: typeof typescript.units } = typescript): Code[] => target.units(spec).map((u) => ({ path: u.path, text: u.text() })).filter((x) => !/(^|\/)((given|store|page)\.ts|page\.css)$/.test(x.path))
   const ordinary = `export interface TeamMember { id: number; name: string; active: boolean; score: number; joined: Day; role: 'admin' | 'guest' }
 interface Task {
   id: number
@@ -639,8 +649,9 @@ tasks.length = 0
     for (const path of EVERY) {
       let spec: Spec
       try { spec = read(readFileSync(path, 'utf8'), path) } catch { continue } // one shows a refusal
-      for (const target of [typescript, svelte]) expect(both(made(spec, target))).not.toContain('Not understood')
+      for (const target of [typescript, svelte]) { const back = both(made(spec, target)); expect(back).toStartWith('# Drafted'); expect(back).not.toContain('Not understood') }
     }
+    expect(both(made(read(KINDS), svelte))).toStartWith('# Drafted') // a page with everything on it
   }, 60_000)
   test('the same from programs made at random', () => {
     for (let i = 600; i < 650; i++) for (const app of [worked(i), plain(i)]) expect(both(made(read(app)))).toContain('\nWhenever ')
