@@ -47,7 +47,10 @@ describe.skipIf(!process.env.GIVEN_DATABASES)('side by side is the same as one a
     test(`${kind}: two who want the same lane and day never both get it`, async () => {
       // As `given fmt` writes a promise that goes by two things at once.
       const lanes = read(LANES)
-      for (const more of [1, 3]) await same(lanes, how(3 + more, { each: 80, more }))
+      for (const more of [1, 3]) {
+        const r = await same(lanes, how(3 + more, { each: 80, more, forgets: kind === 'mysql' }))
+        if (r.left) expect(Math.min(r.left.done, r.left.undone)).toBeGreaterThan(0)
+      }
       await within(kind, lanes, async (db) => {
         const pg = kind === 'postgres'
         // Half book it, and half move there from a day of their own, all at the same moment.
@@ -57,6 +60,13 @@ describe.skipIf(!process.env.GIVEN_DATABASES)('side by side is the same as one a
         await Promise.all(Array.from({ length: 8 }, (_, c) => ask(Array.from({ length: 40 }, (_, i) => keep(c % 2 ? `UPDATE bookings SET lane = 1, day = ${i} WHERE id = ${c * 40 + i + 1}` : `INSERT INTO bookings (lane, day) VALUES (1, ${i})`)).join(''))))
         expect((await ask('SELECT count(*), count(DISTINCT day) FROM bookings WHERE lane = 1;')).match(/\d+/g)).toEqual(['40', '40'])
       })
+    }, 60000)
+    // A plain COMMIT, or DDL, where given_finish should have been. Whoever comes next acts on what it left, or takes it back.
+    if (kind === 'mysql') for (const name of SAMPLES) test(`${kind}: ${name}, and some forget to finish`, async () => {
+      for (const more of [1, 3]) await same(sample(name), how(4 + more, { more, forgets: true }))
+    }, 60000)
+    if (kind === 'mysql') for (const seed of [9, 10, 11, 12]) test(`${kind}: random programs, and some forget to finish ${seed}`, async () => {
+      for (const text of [program(seed), worked(seed)]) await same(read(text, 'random.given'), how(seed, { more: 2, forgets: true }))
     }, 60000)
     // Would this notice? Without the waiting it does.
     test(`${kind}: without waiting, promises break`, async () => {

@@ -74,6 +74,7 @@ jobs:
       # Postgres 16 and MySQL 8 are already on the machine. Ubuntu lets MySQL write only where its own service keeps things.
       - run: sudo apparmor_parser -R /etc/apparmor.d/usr.sbin.mysqld || true
       - run: tests/databases.sh bun test tests/databases.test.ts
+      - run: tests/databases.sh bun test tests/together.test.ts # many clients at once
 
   binaries:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork

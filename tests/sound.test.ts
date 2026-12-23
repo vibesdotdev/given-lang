@@ -92,7 +92,7 @@ test('running out of room is an answer of its own, and nothing is built on it', 
   expect(one(s, 'There are never boxes')).toMatchObject({ status: 'gave up', story: expect.stringContaining('more to try than I have room for') })
   const file = join(dir(), 'boxes.given')
   await Bun.write(file, s)
-  const run = (...more: string[]) => given(['build', file, '--to', 'typescript', '--out', dir(), ...more], '.')
+  const run = (...more: string[]) => given(['build', file, '--to', 'typescript', '--out', dir(), ...more], '.', { GIVEN_SOLVER: 'none' }) // a solver would prove it
   const cli = run()
   expect(cli.code).toBe(1)
   expect(cli.out).toContain('GAVE UP')
