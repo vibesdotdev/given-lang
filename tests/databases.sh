@@ -11,4 +11,6 @@ stop() { (cd "$at"; as postgres "$pg/pg_ctl" -D "$at/pg/data" -m immediate stop 
 trap stop EXIT
 printf '[client]\nuser=root\nsocket=%s\n' "$at/my/s" > "$at/client.cnf"
 for _ in $(seq 100); do mysqladmin --defaults-file="$at/client.cnf" ping >/dev/null 2>&1 && break; sleep 0.2; done
+# mysql calls whoever starts it by their own name, so that name may do anything here too.
+mysql --defaults-file="$at/client.cnf" -e "CREATE USER IF NOT EXISTS '$(id -un)'@localhost; GRANT ALL ON *.* TO '$(id -un)'@localhost"
 PGHOST="$at/pg" PGUSER=postgres MYSQL_UNIX_PORT="$at/my/s" USER=root GIVEN_DATABASES=yes "$@"
