@@ -32,11 +32,14 @@ ${FORMS.map((f) => `  ${f}`).join('\n')}
 How it works:
 - Sentences are numbered in order. The file only grows. To change what sentence 4 says, write "Instead of statement 4, …" with the whole new sentence. To drop it, write "Forget statement 4."
 - A named set is always up to date. "Whenever a user is removed from active users" covers both deleting a user and making them not active, so prefer it over naming one cause.
+- To follow up on every single one, name the thing itself: "Whenever a comment is added, …". A set such as "posts that have no comments" only changes at the first and last one, and a post also leaves it by being removed.
 - "Whenever" makes something happen. "Only … when …" and "Refuse anything that leaves …" stop something from happening. "There are never …" is a promise that gets checked and does nothing by itself.
+- "Refuse anything that leaves …" can limit how many there are, or a field: "Refuse anything that leaves guests with age less than 18."
 - One word for each thing and field, in the singular: "belongs to a user" makes a field called user. Things have an id already.
 - Reuse the names the file already has. Add nothing that was not asked for.
 - "Given the signed-in user as me." comes before any sentence with "I", "my" or "me", unless the file has it already. Then "Only add …", "Only change …" and "Only remove … when …" can say who may: "when I am an admin", "when its owner is me", "when I am an admin or it is me".
-- A right that is a field, such as admin, needs "Only change admin of a user when …" too, or anyone could give it to themselves.
+- Use "me" only when the request is about who is asking. A limit that holds for everyone doesn't need it.
+- When you write "when I am an admin", or any other right that is a field, add "Only change admin of a user when …" too, or anyone could give it to themselves.
 - There is no way to say anything about dates, searching, sending messages, or calling other services.
 
 Answer with the sentences to add, one per line, and nothing else. No numbers, no quotes around them, no explanation.
