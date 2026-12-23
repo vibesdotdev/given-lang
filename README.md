@@ -79,8 +79,6 @@ given lift examples/lift/Members.svelte          # code to sentences
 given fmt samples/todo.given --show --add "never more than two things on the go"   # loose English to sentences
 ```
 
-`fmt` runs `claude -p` unless `GIVEN_COMMAND` names another command. Nothing else uses a model.
-
 ### Always, and not just up to 2
 
 `given check` tries everything that can happen with a few of each thing. With a solver beside it,
