@@ -53,6 +53,16 @@ fn Sql.mysql_trigger(w: Sql, name: str, on: str, t: Thing, body: str, when: str)
 
 /// What is said here should mean the same whoever runs it, and however their server is set up.
 const SAME_MYSQL: str = "SET NAMES utf8mb4 COLLATE utf8mb4_0900_bin;\nSET SESSION sql_mode = 'STRICT_TRANS_TABLES,NO_ZERO_DATE,NO_ZERO_IN_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION';\n"
+const REFUSE_MYSQL: str = "
+DELIMITER //
+CREATE PROCEDURE given_refuse(why TEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin)
+BEGIN
+  DECLARE short VARCHAR(128) CHARACTER SET utf8mb4 DEFAULT IF(CHAR_LENGTH(why) > 128, CONCAT(LEFT(why, 125), '...'), why);
+  SET @given_refused = why;
+  SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = short;
+END //
+DELIMITER ;
+"
 const AGAIN_MYSQL: str = "SIGNAL SQLSTATE '40001' SET MESSAGE_TEXT = 'Something else was changed since this statement began, so try it again.';"
 fn mysql_own(me: bool, families: Vec<(u64, str)>) -> str {
     let four = if me { "4" } else { "" }
@@ -82,12 +92,6 @@ CREATE TABLE given_lost (whose BIGINT UNSIGNED, kind VARCHAR(64), id INTEGER, PR
 -- those, and kept until the change is. Two values can come to the same number, which only makes them wait once in a while.
 CREATE TABLE given_lock (family INTEGER, slot INTEGER, n BIGINT NOT NULL DEFAULT 0, PRIMARY KEY (family, slot));
 ${slots}DELIMITER //
-CREATE PROCEDURE given_refuse(why TEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin)
-BEGIN
-  DECLARE short VARCHAR(128) CHARACTER SET utf8mb4 DEFAULT IF(CHAR_LENGTH(why) > 128, CONCAT(LEFT(why, 125), '...'), why);
-  SET @given_refused = why;
-  SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = short;
-END //
 -- A statement goes on seeing everything as it was when it first looked. In the middle of one, what was waited for may have been
 -- changed since, and then what is looked at here would be out of date. The count of those who had it before says so.
 CREATE PROCEDURE given_wait(given_wanted JSON, amid BOOLEAN)
@@ -155,7 +159,7 @@ DELIMITER ;
 "
 }
 /// Does anything here act, so that what things point at has to wait until everything has happened?
-fn Spec.acts(s: Spec) -> bool { !s.held_to().is_empty() || !s.buttons.is_empty() || !s.everys.is_empty() || !s.outsides.is_empty() || s.me.is_some() }
+fn Spec.acts(s: Spec) -> bool { s.reacts() || !s.buttons.is_empty() || !s.everys.is_empty() || !s.outsides.is_empty() || s.me.is_some() }
 
 /// Take away the rows with these ids, which are worked out first.
 fn mysql_gone(t: str, ids: str) -> str { "SELECT JSON_ARRAYAGG(id) INTO @given_gone FROM ($ids) AS given_ids; DELETE $t FROM JSON_TABLE(@given_gone, '$$[*]' COLUMNS (id INTEGER PATH '$$')) AS given_gone STRAIGHT_JOIN $t ON $t.id = given_gone.id;" }
@@ -384,6 +388,7 @@ fn Spec.mysql_parts(s: Spec) -> Parts {
     let reach = w.reach()
     let x = w.mysql_waiting(reach)
     let own = SAME_MYSQL.clone()
+    if !s.things.is_empty() { own.push(REFUSE_MYSQL) }
     if s.acts() { own.push(mysql_own(s.me.is_some(), x.families)) }
     let out = w.parts(reach, own, if s.acts() { x.early.clone() } else { "" }, x.late, x.lost)
     let me = if s.me.is_some() { "

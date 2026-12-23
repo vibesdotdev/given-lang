@@ -1,7 +1,7 @@
 // MySQL as a target. It can put nothing off until a transaction is kept, and a trigger there may not write to
 // the table that set it off. So a change is made between two calls, given_start and given_finish, and refused outside.
 
-import { blankOf, thingOf, type Effect, type Field, type Lit, type Spec, type Thing } from '../ir'
+import { blankOf, saidOf, thingOf, type Effect, type Field, type Lit, type Spec, type Thing } from '../ir'
 import { pointsAt, Reach, type Change, type Known } from './reach'
 import { family, parts, ServerWriter, waits, type Parts, type When } from './server'
 import type { Target, Unit } from './target'
@@ -84,6 +84,16 @@ const asides = (body: string) => body
   .replace(/^( *INSERT INTO `[^`]+` \([^)]*\)) VALUES \((.*\bSELECT\b.*)\);$/gm, '$1 SELECT $2;')
 /** What is said here should mean the same whoever runs it, and however their server is set up. */
 const SAME = `SET NAMES utf8mb4 COLLATE utf8mb4_0900_bin;\nSET SESSION sql_mode = 'STRICT_TRANS_TABLES,NO_ZERO_DATE,NO_ZERO_IN_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION';\n`
+const REFUSE = `
+DELIMITER //
+CREATE PROCEDURE given_refuse(why TEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin)
+BEGIN
+  DECLARE short VARCHAR(128) CHARACTER SET utf8mb4 DEFAULT IF(CHAR_LENGTH(why) > 128, CONCAT(LEFT(why, 125), '...'), why);
+  SET @given_refused = why;
+  SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = short;
+END //
+DELIMITER ;
+`
 const AGAIN = `SIGNAL SQLSTATE '40001' SET MESSAGE_TEXT = 'Something else was changed since this statement began, so try it again.';`
 const OWN = (w: MysqlWriter, me: boolean, families: { at: number; of: string }[]) => `
 -- A change is made like this:
@@ -101,12 +111,6 @@ CREATE TABLE given_lost (whose BIGINT UNSIGNED, kind VARCHAR(64), id INTEGER, PR
 -- those, and kept until the change is. Two values can come to the same number, which only makes them wait once in a while.
 CREATE TABLE given_lock (family INTEGER, slot INTEGER, n BIGINT NOT NULL DEFAULT 0, PRIMARY KEY (family, slot));
 ${families.length ? `INSERT INTO given_lock (family, slot) SELECT f.family, d.a * 64 + e.a * 16 + g.a * 4 + h.a FROM (${families.map((f, i) => `SELECT ${f.at}${i ? '' : ' AS family'} /* ${f.of} */`).join(' UNION ALL ')}) AS f${['d', 'e', 'g', 'h'].map((x) => ` CROSS JOIN (SELECT 0 AS a UNION SELECT 1 UNION SELECT 2 UNION SELECT 3) AS ${x}`).join('')};\n` : ''}DELIMITER //
-CREATE PROCEDURE given_refuse(why TEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin)
-BEGIN
-  DECLARE short VARCHAR(128) CHARACTER SET utf8mb4 DEFAULT IF(CHAR_LENGTH(why) > 128, CONCAT(LEFT(why, 125), '...'), why);
-  SET @given_refused = why;
-  SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = short;
-END //
 -- A statement goes on seeing everything as it was when it first looked. In the middle of one, what was waited for may have been
 -- changed since, and then what is looked at here would be out of date. The count of those who had it before says so.
 CREATE PROCEDURE given_wait(given_wanted JSON, amid BOOLEAN)
@@ -253,13 +257,13 @@ function waiting(w: MysqlWriter, spec: Spec, reach: Reach): { families: { at: nu
 }
 
 export function mysqlParts(spec: Spec): Parts & { clock: Unit[] } {
-  const acts = spec.rules.length + spec.guards.length + spec.refuses.length + spec.buttons.length + spec.everys.length + spec.outsides.length > 0 || !!spec.me
+  const acts = spec.rules.length + saidOf(spec.guards).length + spec.refuses.length + spec.buttons.length + spec.everys.length + spec.outsides.length > 0 || !!spec.me
   const w = new MysqlWriter(spec, acts)
   const reach = new Reach(spec, w)
   const things = [...spec.things.values()]
   const clock: Unit[] = []
   const { families, early, late, lost } = waiting(w, spec, reach)
-  const out = parts(spec, w, reach, SAME + (acts ? OWN(w, !!spec.me, families) : ''), acts ? early : '', ({ notes, happens, checks }) => {
+  const out = parts(spec, w, reach, SAME + (things.length ? REFUSE : '') + (acts ? OWN(w, !!spec.me, families) : ''), acts ? early : '', ({ notes, happens, checks }) => {
     if (!acts) return ''
     const refs = things.flatMap((t) => t.fields.flatMap((f) => {
       if (f.type !== 'ref') return []

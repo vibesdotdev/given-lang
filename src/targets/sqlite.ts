@@ -2,8 +2,8 @@
 // one. A named set is a view. "Whenever" is a pair of triggers: one keeps a list of who is in the set,
 // and the other acts when that list gains or loses someone.
 
-import { blankOf, slug, snake, thingOf, type Effect, type Lit, type Meaning, type N, type Spec, type Thing } from '../ir'
-import { sayerOf } from '../say'
+import { blankOf, saidOf, slug, snake, thingOf, type Effect, type Lit, type Meaning, type N, type Spec, type Thing } from '../ir'
+import { sameId, sayerOf } from '../say'
 import { SqlWriter } from './sql'
 import type { Target, Unit } from './target'
 import { buttonName, statementFiles } from './typescript'
@@ -72,7 +72,7 @@ function units(spec: Spec): Unit[] {
   const w = new SqlWriter(spec)
   const things = [...spec.things.values()]
   const put = (path: string, text: () => string) => out.push({ path, text })
-  const reacts = spec.rules.length + spec.guards.length + spec.refuses.length > 0
+  const reacts = spec.rules.length + saidOf(spec.guards).length + spec.refuses.length > 0
 
   const own = OWN + (spec.me ? ME : '')
   put('tables/_given.sql', () => own)
@@ -80,6 +80,7 @@ function units(spec: Spec): Unit[] {
     const table = w.table(t)
     put(`tables/${table}.sql`, () =>
       w.create(t) +
+      `CREATE TRIGGER ${q(`given_id_${table}`)} BEFORE UPDATE OF id ON ${q(table)} WHEN NEW.id IS NOT OLD.id BEGIN\n  SELECT RAISE(ABORT, ${lit(sameId(t.name))});\nEND;\n` +
       `-- The id the next one gets. Ids are never used twice.\nCREATE VIEW ${q(`given_next_${table}`)} AS SELECT max(coalesce((SELECT max(id) FROM ${q(table)}), 0), coalesce((SELECT seq FROM sqlite_sequence WHERE name = ${lit(table)}), 0)) + 1 AS id;\n` +
       (t.single ? `INSERT INTO ${q(table)} (${['id', ...Object.keys(t.single)].map(q).join(', ')}) VALUES (${['1', ...Object.values(t.single).map(lit)].join(', ')});\n` : ''))
   }

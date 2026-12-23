@@ -15,7 +15,7 @@ import { external } from '../src/targets/external'
 import { svelte } from '../src/targets/svelte'
 import { typescript } from '../src/targets/typescript'
 import { dir, FULL, grow, lock } from './helpers'
-import { program as plain, spoiled, worked } from './random'
+import { amended, inFiles, joined, program as plain, scrambled, spoiled, worked, type Files } from './random'
 
 // GIVEN_PROGRAM holds one that is already built to all of this, such as the one people download.
 const program = process.env.GIVEN_PROGRAM ?? `${dir()}-given`
@@ -26,14 +26,15 @@ beforeAll(() => {
 }, 300_000)
 
 const text = (name: string) => readFileSync(`samples/${name}.given`, 'utf8')
-type Said = { title: string; status: string; story?: string[]; situations?: number; changes?: number; partial?: boolean; needs?: string[]; idle?: string[]; blame?: string[] }
+type Said = { title: string; status: string; story?: string[]; situations?: number; changes?: number; upto?: unknown; why?: string | string[]; needs?: string[]; idle?: string[]; blame?: string[] }
 const inBlood = (spec: Spec, upto: number): Said[] => {
   const p = Bun.spawnSync([program], { stdin: Buffer.from(JSON.stringify({ ask: 'check', program: lower(spec), upto })), stdout: 'pipe', stderr: 'pipe' })
   if (p.exitCode) throw new Error(p.stderr.toString())
   return JSON.parse(p.stdout.toString()).results
 }
 const slim = (r: Said): Said => (r.status === 'holds'
-  ? { title: r.title, status: r.status, situations: r.situations, changes: r.changes, partial: r.partial, needs: r.needs!.map(String), idle: (r.idle ?? []).map(String) }
+  ? { title: r.title, status: r.status, situations: r.situations, changes: r.changes, upto: r.upto, needs: r.needs!.map(String), idle: (r.idle ?? []).map(String) }
+  : r.status === 'gave up' ? { title: r.title, status: r.status, why: r.why, upto: r.upto, situations: r.situations, changes: r.changes }
   : { title: r.title, status: r.status, story: r.story, blame: r.blame!.map(String) })
 function same(spec: Spec, upto = 2): number {
   const ours = checkAll(spec, lock(), upto).filter((c) => !c.title.startsWith('Example')).map((c) => slim({ title: c.title, ...c.result } as unknown as Said))
@@ -68,12 +69,25 @@ describe('the checker', () => {
     expect(same(read(`${base}Get lamps with on equals true as lit lamps.\nWhenever a lamp is added to lit lamps, set on of that lamp to false.\nWhenever a lamp is removed from lit lamps, set on of that lamp to true.`))).toBe(1)
     expect(same(read(`${base}Whenever a lamp is added, set count of that lamp to 1.\nWhenever a lamp is added, set count of that lamp to 2.`))).toBe(1)
   })
+  test('comes to the same numbers, the same room and the same reasons to give up', () => {
+    const many = [...'abcdefghijklmnopqrs'].map((x) => `s${x}`)
+    for (const x of [
+      'A crate has a wide number and a tall number.\nOnly change wide of a crate when its wide plus its tall is less than 9.\nThere are never crates where their wide plus their tall is more than 9.',
+      'A line has a price number and a tax number.\nOnly add a line when its price is at most 100 and its tax is at most 75.\nThere are never lines where their price plus their tax times 2 is more than 249.\nThere are never lines where 7 minus their price times 3 is less than their tax.',
+      'A cell has a size number and a big flag.\nGet cells with big equals true as big cells.\nWhenever a cell is added to big cells, set size of that cell to its size times 4000000000 and set size of that cell to its size times 4000000000.',
+      'A note has a text.\nWhenever a note is added, add a note.',
+      'A person belongs to a person as boss.\nThere are never more than 1 person per boss.',
+      "A team belongs to a member as lead.\nA member belongs to a team.\nThere are never teams where their lead's team is not their id.",
+      'A user has a name.\nA log belongs to a user.\nWhenever a user is added, add a log with user equals that user and add a log with user equals that user and add a log with user equals that user.\nThere are never more than 4 logs per user.',
+      'A user has a name.\nA task belongs to a user as owner and has a done flag.\nWhenever a user is removed, remove tasks with owner equals that user.\nOnly change owner of a task when its done equals false.\nThere are never more than 2 tasks per owner.',
+      `A box has ${many.map((x) => `a ${x} flag`).join(' and ')}.\nThere are never boxes with ${many.map((x) => `${x} equals true`).join(' and ')}.\nRefuse anything that would break statement 2.`,
+    ]) same(read(x))
+  }, 60_000)
   test('programs made at random', () => { for (let i = 200; i < 215; i++) same(read(worked(i)), 1) }, 60_000)
 })
 
 // ---- reading
 
-type Files = Record<string, string>
 const plainly = (x: unknown) => canonical(JSON.parse(JSON.stringify(x)))
 const ours = (files: Files, path: string): unknown => {
   try {
@@ -100,32 +114,7 @@ function readsSame(files: Files, path = Object.keys(files)[0]!): boolean {
   if (plainly(a) !== plainly(b)) expect(b).toEqual(JSON.parse(JSON.stringify(a)))
   return 'statements' in (a as object)
 }
-/** Texts with words taken out, put in, swapped and changed, the same ones every time. */
-function* scrambled(texts: string[][], seed: number, count: number): Generator<string[]> {
-  let s = seed
-  const upTo = (n: number) => { s = (s * 1103515245 + 12345) % 2147483648; return Math.floor((s / 2147483648) * n) }
-  const words = [...new Set(texts.flat().flatMap((x) => x.split(' ')))].concat(['and', 'or', 'not', 'their', 'its', 'that', 'is', 'my', '0', '1.5', '99999999999999999999', '2026-02-30', '2026-12-23', 'empty', '"', ',', '.', 'é', '’s', 'constructor', 'id', 'number of', 'because', '-3', 'another', 'plus', 'times', 'divisible by 3'])
-  for (let k = 0; k < count; k++) {
-    const lines = [...texts[upTo(texts.length)]!]
-    for (let j = 1 + upTo(2); j; j--) {
-      const at = upTo(lines.length), w = lines[at]!.split(' '), i = upTo(w.length), how = upTo(5)
-      if (how === 0) w.splice(i, 1)
-      else if (how === 1) w.splice(i, 0, words[upTo(words.length)]!)
-      else if (how === 2) w[i] = words[upTo(words.length)]!
-      else if (how === 3) [w[i], w[(i + 1) % w.length]] = [w[(i + 1) % w.length]!, w[i]!]
-      else lines.push(`Instead of statement ${1 + upTo(lines.length)}, ${lines[upTo(lines.length)]}`)
-      lines[at] = w.join(' ')
-    }
-    yield lines
-  }
-}
 const samples = [...new Bun.Glob('samples/*.given').scanSync('.')].sort()
-const inFiles: Record<string, string[]> = {
-  '/x/main.given': ['Use everything from ./lib/people.', 'Use orders and big orders from ./lib/shop.given.', 'A visit belongs to a user.', 'A user has a city.', 'Refuse anything that would break statement 7 of people.', 'Show people here.', 'Show big orders as a list with total and user, highest total first.', 'Whenever an order is added, add a visit with user equals that order\'s user.', 'Each user in active users has a "Go" button to remove that user\'s visits.'],
-  '/x/lib/people.given': ['A user has a name and an active flag and an age number.', 'Given the signed-in user as me.', 'Given user with id equals 4 as Root.', 'Get users with active equals true as active users.', 'Get the number of active users as people here.', 'Never remove Root.', 'There are never more than 3 active users.'],
-  '/x/lib/shop.given': ['Use users and Root from ./people.', 'Use active users from ./people.', 'An order belongs to a user and has a total number.', 'Get orders with total more than 5 as big orders.', 'Whenever a user is removed, remove that user\'s orders.', 'Only add an order when its user is in active users.', 'There is one till with total equals 3.'],
-}
-const joined = (files: Record<string, string[]>): Files => Object.fromEntries(Object.entries(files).map(([k, v]) => [k, v.join('\n')]))
 
 describe('the reader', () => {
   test('reads every sample and every kind of sentence the same', () => {
@@ -143,6 +132,22 @@ describe('the reader', () => {
     for (const path of Object.keys(inFiles))
       for (const lines of scrambled([inFiles[path]!], 11, 300)) readsSame(joined({ ...inFiles, [path]: lines }), '/x/main.given')
   }, 60_000)
+})
+
+// Each of these is about something only a few texts have.
+test('the reader says the same about notes, awkward names, and what is no longer there', () => {
+  const loans = 'A person has a name.\nA loan belongs to a person and belongs to a person as guarantor.\nGiven the signed-in person as me.\n'
+  for (const [good, x] of [
+    [true, 'A user has a name.  # 12, a "note"\nShow "a. # b".  # c\nShow "x". # y\n# z.'], [false, 'Show "x".# y'], [false, 'A user has a name.  # a " b\nShow "x".'], [true, 'A show has a title.\nA use belongs to a show.\nShow shows as a list with title.'], [true, 'A user has a stage of new, old, or gone, and has a name, and belongs to a team.'],
+    [true, `${loans}Show people as a list with the number of loans as guarantor.\nOnly add a loan when I have no loans.\nOnly remove a person when it has no loans.\nOnly remove a loan when there is no loan with guarantor equals me.`], [false, `${loans}Show people as a list with the number of loans as name.`],
+    [false, 'A user has an on flag.\nGet users with on equals true as b.\nGet users whose id is in b as c.\nInstead of statement 2, get users whose id is in c as b.'], [false, 'A session has a user.\nA user has a name.\nThere are never sessions whose user is not in users.'],
+    [false, 'A lamp has a count number.\nThere is one lamp.\nShow the count of the lamp.\nForget statement 2.'], [true, 'There is one lamp with count equals 1.\nThere is one lamp with count equals 2.\nShow the count of the lamp.\nForget statement 2.'],
+    [false, 'A charge has an amount number.\nEach charge is answered by @bank.charge with paid or lost.\nFor example, add a charge and @bank.charge answers paid for charge 1, then there is 1 charge.\nForget statement 2.'],
+  ] as const) expect(readsSame({ '/x/a.given': x })).toBe(good)
+})
+test('nobody has nothing, and that lets nobody in', async () => {
+  const spec = read('A person has a name.\nA loan belongs to a person.\nGiven the signed-in person as me.\nOnly add a person when I have no loans.')
+  expect((await build(spec, external(program), dir(), lock(), 1)).agrees!.wrong).toBeUndefined()
 })
 
 // ---- what people type
@@ -170,6 +175,28 @@ describe('the command', () => {
     test(`says the same about ${name}`, async () => {
       for (const verb of ['read', 'check']) expect((await typed({ 'app.given': text(name) }, verb, 'app.given')).code).toBe(0)
     }, 60_000)
+  test('shows the same program as it is now, whatever was replaced', async () => {
+    for (const f of samples) await typed({ 'app.given': readFileSync(f, 'utf8') }, 'now', 'app.given')
+    for (let i = 0; i < 20; i++) {
+      const reads = (path: string, files: Files) => 'program' in (ours(files, path) as object)
+      const lines = amended(worked(i).split('\n'), i, 25, (t) => reads('/x/app.given', { '/x/app.given': t }))
+      await typed({ 'app.given': lines.join('\n') }, 'now', 'app.given')
+      const all = joined(inFiles)
+      const main = amended(inFiles['/x/main.given']!, i, 12, (t) => reads('/x/main.given', { ...all, '/x/main.given': t })).join('\n')
+      const files = Object.fromEntries(Object.entries({ ...all, '/x/main.given': main }).map(([k, v]) => [k.slice(3), v]))
+      expect((await typed(files, 'now', 'main.given')).out).toContain('# What comes from other files')
+    }
+  }, 60_000)
+  test('says the same about how a statement came to be', async () => {
+    const files: Record<string, string> = { 'app.given': grow.join('\n'), 'lib/people.given': PEOPLE, 'two.given': 'Use users from ./lib/people.\nA visit belongs to a user.\nWhenever a user is removed, remove that user\'s visits.' }
+    for (let k = 0; k < 2; k++) { // before anything is checked, and after
+      for (let n = 1; n <= grow.length; n++) await typed(files, 'why', 'app.given', String(n))
+      expect((await typed(files, 'why', 'two.given', '3')).out).toContain(k ? 'Every visit belongs to a user' : '1 promise has not been checked')
+      for (const f of ['app.given', 'two.given']) { const at = dir(); for (const [name, x] of Object.entries(files)) await Bun.write(`${at}/${name}`, x); expect(said([program, 'check', f], at).code).toBe(0); files[`${f}.lock`] = readFileSync(`${at}/${f}.lock`, 'utf8') }
+    }
+    for (const n of ['0', '99', 'x', '-1']) expect((await typed(files, 'why', 'app.given', n)).err).toContain('There is no statement')
+    expect((await typed(files, 'why', 'app.given')).err).toContain('Say which statement')
+  }, 60_000)
   test('suggests the same sentences', async () => {
     const r = await typed({
       'lib/people.given': PEOPLE,
@@ -264,6 +291,9 @@ function inTurns(turns = 3, env: Record<string, string> = {}) {
 const EVERY = [...new Bun.Glob('{samples,examples}/**/*.given').scanSync('.')].sort()
 /** What is there to show a refusal. */
 const ALONE = ['samples/fizzbuzz.given', 'samples/login.given', 'samples/tictactoe.given']
+/** What is there to show sentences that break. */
+const BREAK = ['examples/rivals/endless.given', 'examples/rivals/sum.given', 'examples/rivals/tree.given']
+const ending = (path: string, well: RegExp) => (ALONE.includes(path) ? /statement \d+: / : BREAK.includes(path) ? /BREAKS/ : well)
 const TO_SQLITE = ['build', 'app.given', '--to', 'sqlite']
 const TO_BLOOD = ['build', 'app.given', '--to', 'blood', '--upto', '1']
 
@@ -291,7 +321,7 @@ describe('building', () => {
   for (const path of EVERY) test(`makes the same SQLite from ${path}`, () => {
     const near = Object.fromEntries(EVERY.filter((f) => dirname(f) === dirname(path)).map((f) => [f, readFileSync(f, 'utf8')]))
     const r = inTurns(2)(near, ['build', path, '--to', 'sqlite', '--upto', '1'])
-    expect(r.out + r.err).toMatch(ALONE.includes(path) ? /statement \d+: / : /behaves as the sentences say/)
+    expect(r.out + r.err).toMatch(ending(path, /behaves as the sentences say/))
   }, 60_000)
   test('makes the same SQLite from programs made at random', () => {
     for (let i = 500; i < 515; i++) expect(inTurns(2)({ 'app.given': worked(i) }, [...TO_SQLITE, '--upto', '1']).out).toContain('behaves as the sentences say')
@@ -319,8 +349,10 @@ describe('building', () => {
       const all = Object.fromEntries(EVERY.map((f) => [f, readFileSync(f, 'utf8')]))
       const nowhere = { PGHOST: '/nowhere', MYSQL_UNIX_PORT: '/nowhere/s' }
       const go = inTurns(2, nowhere)
-      for (const path of EVERY) expect(go(all, ['build', path, '--to', to, '--upto', '1']).err).toMatch(ALONE.includes(path) ? /statement \d+: / : /^Written, but not tried\. .*may make a database/)
-      for (let i = 700; i < 730; i++) expect([i, inTurns(2, nowhere)({ 'app.given': worked(i) }, ['build', 'app.given', '--to', to, '--upto', '1']).files]).toHaveProperty([1, `out/app/${to}/schema.sql`])
+      for (const path of EVERY) { const r = go(all, ['build', path, '--to', to, '--upto', '1']); expect(r.out + r.err).toMatch(ending(path, /Written, but not tried\. .*may make a database/)) }
+      let made = 0
+      for (let i = 700; i < 730; i++) if (inTurns(2, nowhere)({ 'app.given': worked(i) }, ['build', 'app.given', '--to', to, '--upto', '1']).files[`out/app/${to}/schema.sql`]) made++
+      expect(made).toBeGreaterThan(25) // the others hold a sentence that breaks
     }, 110_000)
   // Whichever program has SQLite in it, the answer is the same.
   for (const has of ['node', 'bun', 'deno', 'sqlite3'])
@@ -330,7 +362,7 @@ describe('building', () => {
       symlinkSync(Bun.which(has)!, `${at}/bin/${has}`)
       writeFileSync(`${at}/app.given`, text('team'))
       const p = Bun.spawnSync([program, ...TO_SQLITE, '--upto', '1'], { cwd: at, env: { ...process.env, PATH: `${at}/bin` } })
-      expect(p.stdout.toString() + p.stderr.toString()).toContain('behaves as the sentences say in all 75 changes tried')
+      expect(p.stdout.toString() + p.stderr.toString()).toContain('behaves as the sentences say in all 92 changes tried')
       const file = `${at}/out/app/sqlite/rules/_users.sql`
       writeFileSync(file, readFileSync(file, 'utf8').replace('BEGIN', 'BEGUN'))
       const q = Bun.spawnSync([program, ...TO_SQLITE, '--upto', '1'], { cwd: at, env: { ...process.env, PATH: `${at}/bin` } })

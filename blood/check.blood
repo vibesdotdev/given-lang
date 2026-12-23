@@ -4,11 +4,12 @@ namespace given
 
 pub struct Verdict {
     title: str,
-    holds: bool,
+    holds: bool, // everything in "upto" does; that is no proof for more
+    gave_up: Vec<str> = [], // why, and then nothing is known either way
     why: str = "", // promise, loop or order
     situations: u64 = 0,
     changes: u64 = 0,
-    partial: bool = false,
+    upto: Upto = Upto {},
     needs: Vec<str> = [],
     idle: Vec<str> = [],
     story: Vec<str> = [],
@@ -64,13 +65,21 @@ priv fn Machine.with(m: Machine, t: u64, row: Vec<Lit>) -> str {
     }
     if parts.is_empty() { "" } else { " (${std.text.join(parts, ", ")})" }
 }
+/// Who something belongs to is said by name.
+priv fn Machine.becomes(m: Machine, set: u64, id: u64, field: u64, value: Lit) -> str {
+    let name: view str = m.things[set].fields[field]
+    if value is .Flag(on) { return "${m.one(set, id)} becomes ${if on { "" } else { "not " }}$name" }
+    let to = if m.things[set].kinds[field] == .Ref { m.one(m.things[set].to[field], if value is .Number(n) { n.to_u64() } else { 0 }) } else { m.plain(value) }
+    "${m.one(set, id)}'s $name becomes $to"
+}
 pub fn Machine.tell(m: Machine, a: Change) -> str {
     match a {
         .Add { set, row } => "${m.one(set, if row[0] is .Number(n) { n.to_u64() } else { 0 })} is added${m.with(set, row)}"
         .Remove { set, id } => "${m.one(set, id)} is removed"
-        .Set { set, id, field, value } => {
-            let name: view str = m.things[set].fields[field]
-            if value is .Flag(on) { "${m.one(set, id)} becomes ${if on { "" } else { "not " }}$name" } else { "${m.one(set, id)}'s $name becomes ${m.plain(value)}" }
+        .Set { set, id, with } => {
+            let all: Vec<str> = []
+            for x in with { all.push(m.becomes(set, id, x.0, x.1)) }
+            "${std.text.join(all, " and ")}${if all.len() > 1 { ", at once" } else { "" }}"
         }
         .Answer { set, id, with } => {
             let by = ""
@@ -133,37 +142,47 @@ priv fn parted(n: str) -> (str, u64) {
 
 priv struct Break { s: Search, seen: Seen, bad: Option<u64> }
 
-/// Breadth first, so the first situation found that breaks it is also the nearest one.
-priv fn first_break(m: Machine, p: Wrong, scope: u64) -> Break {
-    let s = Search.new(m, Reach.promise(m, p), scope)
+/// Breadth first, so the first situation found that breaks it is also the nearest one. Does it again with more room when
+/// some change never had enough of it to happen even once.
+priv fn first_break(m: Machine, p: Wrong, scope: u64, exact: bool) -> Break {
+    let room = Room { things: Vec.filled<u64>(m.things.len(), 0) }
+    let round: u64 = 1
+    loop {
+        let b = one_break(m, p, scope, exact, room)
+        if b.bad.is_some() || !b.seen.widen(mut room) || round > 3 { return b }
+        round += 1
+    }
+}
+priv fn one_break(m: Machine, p: Wrong, scope: u64, exact: bool, room: Room) -> Break {
+    let s = Search.new(m, Reach.promise(m, p), scope, Tries { about: .Some(p.which.clone()), exact }, room)
     let seen = s.begin()
     if !s.m.members(seen.visits[0].world, p.which, .Nothing).is_empty() { return Break { s: move s, seen: move seen, bad: .Some(0) } }
     let i: u64 = 0
-    while i < seen.visits.len() && seen.known.len() <= MAX_SITUATIONS {
+    while seen.more(i) {
         let w = seen.visits[i].world.clone()
         for a in s.changes(w) {
-            seen.changes += 1
-            match s.m.step(w, a, s.order, false) {
-                .Ok { world, .. } => {
-                    let bad = !s.m.members(world, p.which, .Nothing).is_empty()
-                    if seen.add(world.clone(), i, a) && bad { let at = seen.visits.len() - 1; return Break { s: move s, seen: move seen, bad: .Some(at) } }
-                }
-                .Full => seen.full = true
-                _ => {}
+            let end = s.m.step(w, a, s.order, false)
+            seen.note(a, end)
+            s.tire(end)
+            if end is .Ok { world, .. } {
+                let next = s.renamed(world.clone())
+                let bad = !s.m.members(next, p.which, .Nothing).is_empty()
+                if seen.add(move next, i, a) && bad { let at = seen.visits.len() - 1; return Break { s: move s, seen: move seen, bad: .Some(at) } }
             }
         }
         i += 1
     }
     Break { s: move s, seen: move seen, bad: .None }
 }
+priv fn Break.holds(b: Break) -> bool { b.bad.is_none() && b.s.short(b.seen).is_empty() }
 
-/// Can this promise still be broken?
-pub fn breaks(m: Machine, p: Wrong, scope: u64) -> bool { first_break(m, p, scope).bad.is_some() }
+/// Does this promise hold?
+pub fn holds(m: Machine, p: Wrong, scope: u64) -> bool { first_break(m, p, scope, false).holds() }
 
 priv fn without(m: Machine, n: u64) -> Machine {
     let x = m.clone()
     x.rules.retain { r => r.n != n }
-    x.guards.retain { r => r.n != n }
+    x.guards.retain { r => r.n != n || r.settled() }
     x.refuses.retain { r => r.n != n }
     x
 }
@@ -174,21 +193,24 @@ pub fn check_promise(all: Machine, p: Wrong, scope: u64) -> Verdict {
     // Saying no only ever rules situations out. So if this holds with every change allowed, it holds, and
     // whatever those sentences look at need not be tried out.
     let m = all.clone()
-    m.guards = []
+    m.guards.retain { g => g.settled() }
     m.refuses = []
-    let found = first_break(m, p, scope)
-    if !(all.guards.is_empty() && all.refuses.is_empty()) && (found.bad.is_some() || found.seen.partial()) {
+    let found = first_break(m, p, scope, false)
+    if (all.guards.len() > m.guards.len() || !all.refuses.is_empty()) && !found.holds() {
         m = all.clone()
-        found = first_break(m, p, scope)
+        found = first_break(m, p, scope, false)
     }
+    if found.bad.is_some() { found = first_break(m, p, scope, true) } // it will be told, so everything on the way has to keep its name
     let .Some(bad) = found.bad else {
+        let short = found.s.short(found.seen)
+        let done = Verdict { title: move title, holds: short.is_empty(), gave_up: move short, situations: found.seen.known.len(), changes: found.seen.changes, upto: found.s.covered(found.seen) }
+        if !done.holds { return done }
         let used: Vec<u64> = []
         for i in found.s.order { if !used.contains(m.rules[i].n) { used.push(m.rules[i].n) } }
-        for g in found.s.m.guards { if !used.contains(g.n) { used.push(g.n) } }
+        for g in found.s.m.guards { if !g.settled() && !used.contains(g.n) { used.push(g.n) } }
         for g in found.s.m.refuses { if !used.contains(g.n) { used.push(g.n) } }
-        let needs: Vec<str> = []
-        for n in used { if first_break(without(m, n), p, scope).bad.is_some() { needs.push(m.ns[n].clone()) } }
-        return Verdict { title: move title, holds: true, situations: found.seen.known.len(), changes: found.seen.changes, partial: found.seen.partial(), needs: move needs }
+        for n in used { if first_break(without(m, n), p, scope, false).bad.is_some() { done.needs.push(m.ns[n].clone()) } }
+        return done
     }
     let k: view Machine = found.s.m
     let table = k.base(p.which.set)
@@ -249,26 +271,40 @@ fn Rights.watch(mut r: Rights, m: Machine, seen: Seen, at: u64, a: Change, after
 
 /// Do the "whenever" sentences always finish, and agree with each other whichever goes first?
 pub fn check_settles(all: Machine, scope: u64, rights: Vec<u64>) -> Verdict {
+    let room = Room { things: Vec.filled<u64>(all.things.len(), 0) }
+    let round: u64 = 1
+    let exact = false
+    loop {
+        let more = false
+        let v = all.settling(scope, rights, exact, mut room, mut more)
+        // What will be told is found again, with everything on the way keeping its name.
+        if !exact && ((!v.holds && v.gave_up.is_empty()) || (!v.leaks.is_empty() && (!more || round > 3))) { exact = true; round = 1; room = Room { things: Vec.filled<u64>(all.things.len(), 0) }; continue }
+        if !more || round > 3 { return v }
+        round += 1
+    }
+}
+priv fn Machine.settling(all: Machine, scope: u64, rights: Vec<u64>, exact: bool, mut room: Room, mut more: bool) -> Verdict {
     let r = Rights { sets: rights.clone(), had: Vec.filled<bool>(rights.len(), false), leaks: [] }
     let title = "The sentences finish, and never disagree with each other"
-    let s = Search.new(all, Reach.everything(all), scope)
+    let s = Search.new(all, Reach.everything(all), scope, Tries { exact }, room)
     let m: view Machine = s.m
     let seen = s.begin()
     let used: Vec<u64> = []
     let i: u64 = 0
-    while i < seen.visits.len() && seen.known.len() <= MAX_SITUATIONS {
+    while seen.more(i) {
         let w = seen.visits[i].world.clone()
         for a in s.changes(w) {
-            seen.changes += 1
-            match m.step(w, a, s.order, false) {
-                .Full => seen.full = true
+            let end = m.step(w, a, s.order, false)
+            seen.note(a, end)
+            match end {
+                .Full { .. } => {}
                 .Refused { n, .. } => if !used.contains(n) { used.push(n) }
-                .Loop { fired } => {
+                .Loop { fired, grows } => {
                     let who: Vec<str> = []
                     for n in fired { who.push(m.ns[n].clone()) }
                     let story = m.path(seen, i)
                     story.push(m.tell(a))
-                    story.push("${if who.len() > 1 { "Statements ${std.text.join(who, " and ")} set each other off" } else { "Statement ${who[0]} sets itself off" }} again and again, and never finish.")
+                    story.push("${if who.len() > 1 { "Statements ${std.text.join(who, " and ")} set each other off" } else { "Statement ${who[0]} sets itself off" }} again and again, and never finish${if grows { ": there is more every time" } else { "" }}.")
                     return Verdict { title, holds: false, why: "loop", story: move story, blame: move who }
                 }
                 .Ok { world, fired } => {
@@ -281,11 +317,11 @@ pub fn check_settles(all: Machine, scope: u64, rights: Vec<u64>) -> Verdict {
                         for first in orders(did) { for backwards in [false, true] {
                             let order = first.clone()
                             for r in rest { order.push(r) }
-                            let other = m.step(w, a, order, backwards)
-                            let how: str = match other {
-                                .Full => continue
+                            let how: str = match m.step(w, a, order, backwards) {
                                 .Ok { world: x, .. } => if x == world { continue } else { m.told(x) }
-                                _ => "the change is refused"
+                                .Full { world: x, .. } => if x is .Some(y) { if y == world { continue } else { m.told(y) } } else { continue } // too big to say
+                                .Loop { .. } => "they never finish"
+                                .Refused { .. } => "the change is refused"
                             }
                             let ns: Vec<str> = []
                             for r in first { ns.push(m.ns[m.rules[r].n].clone()) }
@@ -299,25 +335,36 @@ pub fn check_settles(all: Machine, scope: u64, rights: Vec<u64>) -> Verdict {
                             return Verdict { title, holds: false, why: "order", story: move story, blame: move blame }
                         } }
                     }
-                    seen.add(world.clone(), i, a)
+                    seen.add(s.renamed(world.clone()), i, a)
                 }
             }
         }
         i += 1
     }
-    let idle: Vec<str> = []
-    if !seen.partial() {
-        for r in all.rules { if !used.contains(r.n) { idle.push(all.ns[r.n].clone()) } }
-        for r in all.guards { if !used.contains(r.n) { idle.push(all.ns[r.n].clone()) } }
-        for r in all.refuses { if !used.contains(r.n) { idle.push(all.ns[r.n].clone()) } }
-    }
-    let never: Vec<u64> = []
-    if !seen.partial() { for i in 0..r.had.len() { if !r.had[i] { never.push(i) } } }
-    Verdict { title, holds: true, situations: seen.known.len(), changes: seen.changes, partial: seen.partial(), idle: move idle, leaks: r.leaks.clone(), never: move never }
+    more = seen.widen(mut room)
+    let short = s.short(seen)
+    let done = Verdict { title, holds: true, situations: seen.known.len(), changes: seen.changes, upto: s.covered(seen), leaks: r.leaks.clone() }
+    // Without a single "whenever" every change is over at once, however much there is to try.
+    if !short.is_empty() && !s.order.is_empty() { done.holds = false; done.gave_up = move short; return done }
+    if !short.is_empty() || seen.full { return done } // what never happened here may still happen with more room
+    for r in all.rules { if !used.contains(r.n) { done.idle.push(all.ns[r.n].clone()) } }
+    for r in all.guards { if !used.contains(r.n) && !r.settled() { done.idle.push(all.ns[r.n].clone()) } }
+    for r in all.refuses { if !used.contains(r.n) { done.idle.push(all.ns[r.n].clone()) } }
+    for i in 0..r.had.len() { if !r.had[i] { done.never.push(i) } }
+    done
 }
 
-priv fn strings(name: str, xs: Vec<str>, mut out: std.bytes.Bytes) {
-    out.push_str(",\"$name\":[")
+pub fn Verdict.status(v: Verdict) -> str { if v.holds { "holds" } else if v.gave_up.is_empty() { "broken" } else { "gave up" } }
+pub fn Upto.show(u: Upto, mut out: std.bytes.Bytes) {
+    out.push_str("{\"things\":{")
+    for i in 0..u.things.len() { if i > 0 { out.push_str(",") }; std.json.push_str(mut out, u.things[i].0); out.push_str(":${u.things[i].1}") }
+    out.push_str("},\"values\":{")
+    for i in 0..u.values.len() { if i > 0 { out.push_str(",") }; std.json.push_str(mut out, u.values[i].0); out.push_str(":[${std.text.join(u.values[i].1.map { n => "$n" }, ",")}]") }
+    out.push_str(if u.most is .Some(n) { "},\"most\":$n}" } else { "}}" })
+}
+priv fn strings(name: str, xs: Vec<str>, mut out: std.bytes.Bytes) { out.push_str(",\"$name\":"); listed_in(xs, mut out) }
+priv fn listed_in(xs: Vec<str>, mut out: std.bytes.Bytes) {
+    out.push_str("[")
     for i in 0..xs.len() { if i > 0 { out.push_str(",") }; std.json.push_str(mut out, xs[i]) }
     out.push_str("]")
 }
@@ -325,7 +372,7 @@ pub fn check_all(program: std.json.Value, upto: u64, mut out: std.bytes.Bytes) f
     let m = Machine.new(Core.read(program)?)?
     let all: Vec<Verdict> = []
     for p in m.promises { all.push(check_promise(m, p, upto)) }
-    if !m.rules.is_empty() || !m.guards.is_empty() || !m.refuses.is_empty() || !m.everys.is_empty() { all.push(check_settles(m, upto, [])) }
+    if !m.rules.is_empty() || (m.guards.any { g => !g.settled() }) || !m.refuses.is_empty() || !m.everys.is_empty() { all.push(check_settles(m, upto, [])) }
     write_all(all, mut out)
 }
 pub fn write_all(all: Vec<Verdict>, mut out: std.bytes.Bytes) {
@@ -334,7 +381,10 @@ pub fn write_all(all: Vec<Verdict>, mut out: std.bytes.Bytes) {
         let v: view Verdict = all[i]
         out.push_str(if i > 0 { ",{\"title\":" } else { "{\"title\":" })
         std.json.push_str(mut out, v.title)
-        out.push_str(",\"status\":\"${if v.holds { "holds" } else { "broken" }}\",\"why\":\"${v.why}\",\"situations\":${v.situations},\"changes\":${v.changes},\"partial\":${v.partial}")
+        out.push_str(",\"status\":\"${v.status()}\",\"why\":")
+        if v.gave_up.is_empty() { std.json.push_str(mut out, v.why) } else { listed_in(v.gave_up, mut out) }
+        out.push_str(",\"situations\":${v.situations},\"changes\":${v.changes},\"upto\":")
+        v.upto.show(mut out)
         strings("needs", v.needs, mut out)
         strings("idle", v.idle, mut out)
         strings("story", v.story, mut out)

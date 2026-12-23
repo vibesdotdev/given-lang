@@ -139,7 +139,7 @@ fn Sql.mysql_asked(w: Sql, m: given.Machine, x: given.Change) -> str {
     match x {
         .Add { set, row } => { let t = w.spec.table(m.things[set].set); w.insert(t, full_row(m, t, row)) }
         .Remove { set, id } => "DELETE FROM ${w.set(m.things[set].set)} WHERE id = $id"
-        .Set { set, id, field, value } => { let t = w.spec.table(m.things[set].set); "UPDATE ${w.set(t.plural)} SET ${w.q(t.fields[field].name)} = ${w.lit(plain_lit(m, t.fields[field], value))} WHERE id = $id" }
+        .Set { set, id, with } => { let t = w.spec.table(m.things[set].set); "UPDATE ${w.set(t.plural)} SET ${w.sets(m, t, with)} WHERE id = $id" }
         .Answer { set, id, with } => {
             let t = w.spec.table(m.things[set].set)
             let o: Outside = w.spec.outsides[w.spec.outside_of(t.name) ?? 0].m.clone()

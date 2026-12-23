@@ -68,18 +68,20 @@ CREATE TRIGGER given_me_ready BEFORE UPDATE ON given_me BEGIN INSERT INTO given_
 /// The file a statement is in: s006, or s006-2 for the second thing it means.
 fn Ruled.file(r: Ruled) -> str { "${slug(r.n)}${if r.k > 1 { "-${r.k}" } else { "" }}" }
 fn Spec.remark(s: Spec, m: Meaning) -> str { "-- ${s.say(m)}\n" }
+/// Does any sentence refuse or act on something? What goes without saying isn't one.
+fn Spec.reacts(s: Spec) -> bool { !(s.said_guards().is_empty() && s.refuses.is_empty() && s.rules.is_empty()) }
 /// Guards come first, so that nothing has reacted to a change that is about to be refused.
 fn Spec.held_to(s: Spec) -> Vec<Ruled> {
     let all: Vec<Own<Meaning>> = []
     for r in s.guards { all.push(Own { n: r.n.clone(), m: .Guard { m: r.m.clone() } }) }
     for r in s.refuses { all.push(Own { n: r.n.clone(), m: .Refuse { what: r.m.clone() } }) }
     for r in s.rules { all.push(Own { n: r.n.clone(), m: .Rule { m: r.m.clone() } }) }
-    numbered(all)
+    each_named(all)
 }
 fn Spec.on_time(s: Spec) -> Vec<Ruled> {
     let all: Vec<Own<Meaning>> = []
     for r in s.everys { all.push(Own { n: r.n.clone(), m: .Every { m: r.m.clone() } }) }
-    numbered(all)
+    each_named(all)
 }
 fn limited_to(l: Limit) -> Some { match l { .Never { which } => which.clone(), .AtMost { of, .. } => of.clone() } }
 fn field_names(t: Thing) -> Vec<str> { t.fields.map { f => f.name.clone() } }
@@ -91,7 +93,7 @@ fn Sql.counted(mut w: Sql, v: Number) -> str {
 
 fn Sql.sqlite_table(w: Sql, t: Thing) -> str {
     let table = w.table(t)
-    "${w.create(t)}-- The id the next one gets. Ids are never used twice.\nCREATE VIEW ${w.q("given_next_$table")} AS SELECT max(coalesce((SELECT max(id) FROM ${w.q(table)}), 0), coalesce((SELECT seq FROM sqlite_sequence WHERE name = ${w.text(table)}), 0)) + 1 AS id;\n${w.first(t)}"
+    "${w.create(t)}CREATE TRIGGER ${w.q("given_id_$table")} BEFORE UPDATE OF id ON ${w.q(table)} WHEN NEW.id IS NOT OLD.id BEGIN\n  SELECT RAISE(ABORT, ${w.text(same_id(t.name))});\nEND;\n-- The id the next one gets. Ids are never used twice.\nCREATE VIEW ${w.q("given_next_$table")} AS SELECT max(coalesce((SELECT max(id) FROM ${w.q(table)}), 0), coalesce((SELECT seq FROM sqlite_sequence WHERE name = ${w.text(table)}), 0)) + 1 AS id;\n${w.first(t)}"
 }
 /// "Add … for each …" goes through here.
 fn Sql.adds(w: Sql, t: Thing) -> str {
@@ -173,7 +175,7 @@ pub fn Spec.in_sqlite(s: Spec) -> Vec<File> {
     for v in s.numbers { out.push(File { path: "sets/${snake_as_is(v.m.name)}.sql", text: "${s.remark(.Number { m: v.m.clone() })}CREATE VIEW ${w.q(snake_as_is(v.m.name))} AS ${w.counted(v.m)};\n" }) }
 
     let held = s.held_to()
-    if !held.is_empty() { for t in s.things {
+    if s.reacts() { for t in s.things {
         let table = w.table(t)
         let code = ""
         for on in CHANGES { code.push("CREATE TRIGGER ${w.q("given_ready_${table}_${std.text.lower(on)}")} BEFORE $on ON ${w.q(table)} BEGIN\n  INSERT INTO given_ready VALUES (1);\nEND;\n") }

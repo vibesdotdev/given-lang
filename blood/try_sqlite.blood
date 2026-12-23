@@ -43,13 +43,18 @@ fn full_row(m: given.Machine, t: Thing, row: Vec<given.Lit>) -> Vec<(str, Lit)> 
 fn Sql.insert(w: Sql, t: Thing, row: Vec<(str, Lit)>) -> str {
     "INSERT INTO ${w.q(w.table(t))} (${w.names(row.map { x => x.0.clone() })}) VALUES (${std.text.join(row.map { x => w.lit(x.1) }, ", ")})"
 }
+fn Sql.sets(w: Sql, m: given.Machine, t: Thing, with: Vec<(u64, given.Lit)>) -> str {
+    let all: Vec<str> = []
+    for y in with { all.push("${w.q(t.fields[y.0].name)} = ${w.lit(plain_lit(m, t.fields[y.0], y.1))}") }
+    std.text.join(all, ", ")
+}
 /// The change as SQL, but for those that are a file of their own: that file, and the row it is about.
 struct Asked { sql: str = "", file: str = "", row: Vec<(str, Lit)> = [] }
 fn Sql.asked(w: Sql, m: given.Machine, x: given.Case) -> Asked fails { given.Odd } {
     match x.by {
         .Add { set, row } => { let t = w.spec.table(m.things[set].set); Asked { sql: w.insert(t, full_row(m, t, row)) } }
         .Remove { set, id } => Asked { sql: "DELETE FROM ${w.set(m.things[set].set)} WHERE id = $id" }
-        .Set { set, id, field, value } => { let t = w.spec.table(m.things[set].set); Asked { sql: "UPDATE ${w.set(t.plural)} SET ${w.q(t.fields[field].name)} = ${w.lit(plain_lit(m, t.fields[field], value))} WHERE id = $id" } }
+        .Set { set, id, with } => { let t = w.spec.table(m.things[set].set); Asked { sql: "UPDATE ${w.set(t.plural)} SET ${w.sets(m, t, with)} WHERE id = $id" } }
         .Answer { set, id, with } => {
             let t = w.spec.table(m.things[set].set)
             let row: Vec<(str, Lit)> = [("id", .Number { value: id.to_i64() })]
@@ -101,7 +106,7 @@ fn Spec.tried_in_sqlite(s: Spec, dir: str, all: given.Cases) -> std.json.Value n
     for i in 0..all.all.len() {
         let x: view given.Case = all.all[i]
         if i == 0 || x.world.tables != all.all[i - 1].world.tables {
-            let rows = ""
+            let rows = "PRAGMA foreign_keys = OFF;\n" // what a row points at may come after it, and Node minds that from the start
             for t in s.things { let at = m.set_of(t.plural)?; for k in 0..x.world.size(m, at) { rows.push("${w.insert(t, full_row(m, t, x.world.row(m, at, k)))};\n") } }
             a.situations.push(rows)
         }

@@ -25,12 +25,22 @@ What this owes to Alloy, TLA+, Ivy, Inform, Datalog, SQL and others, and where t
    skip it. One change and everything it sets off happen together or not at all.
 6. **The file only grows.** An accepted sentence can be reworded but its meaning cannot change. To
    change it, append "Instead of statement 4, …" or "Forget statement 4." Numbers therefore never move,
-   and results, generated files and error messages can refer to them.
+   and results, generated files and error messages can refer to them. What is left after all that is
+   [a document of its own](#the-program-as-it-is-now).
 
 ## What is checked
 
-`given check` starts from an empty world and tries every possible change, in every order, up to a small
-number of each thing. It reports:
+`given check` starts from an empty world and tries every change that anyone could make from outside, in every order, up to a
+small number of each thing: adding, removing, and changing any one or several fields at once. There are three answers, and
+only the first is good news:
+
+- **holds**, followed by what was covered: "up to 2 books and 2 loans". Where numbers matter, it lists the ones it tried.
+  They are chosen from what the sentences compare and add up, so that both sides of every limit are reached.
+- **broken**, with the shortest story that breaks it.
+- **gave up**, with why: there was too much to try, or the sentences go on adding for ever. That is not a yes. `given build`
+  builds nothing then, unless told `--even-if-unsure`, and never builds what is broken.
+
+What it looks for:
 
 - **Broken promises:** the shortest story that breaks one, and sentences that would fix it. Suggested
   sentences are checked before they are offered.
@@ -38,7 +48,31 @@ number of each thing. It reports:
 - **Loops:** sentences that set each other off and never finish.
 - **What a promise rests on:** the statements that would break it if they were removed.
 
-`given build` then replays the same changes through the generated code and compares every result.
+**What something belongs to is settled when it is made.** "A loan belongs to a book" means that book, for as long as the loan
+is there, so nobody has to write a sentence against moving it. A program that does want it to change says so: with a
+"whenever", a button or a clock that sets it, with "Only change the book of a loan when …", or by showing an input for it. The same goes for what a
+question to the outside says, once it is asked. Every target refuses such a change in words, "A loan's book is settled when it is made.",
+and an id never changes at all. Code from outside can also ask to belong to something that isn't there. That is refused too.
+
+`given build` then replays the same changes through the generated code, the refused ones too, and compares every result. A
+comparison in which nothing could be tried is a failure, not agreement.
+
+## The program as it is now
+
+A file that only grows is mostly history after a while. `given now` prints the rest: what is in force, in the clear form,
+under headings, in an order where nothing is used before it is said. `given why FILE.given 12` says how a statement came to be.
+[examples/workshop.given](examples/workshop.given) is a year of one workshop: 115 statements, of which 63 are left.
+
+- **It is a program.** Reading the document gives the same program, apart from the numbers. The tests hold it to that for every sample
+  and for thousands of programs with sentences replaced and taken out at random.
+- **The number after each sentence,** `# 4, 12`, is where in the file it is from. Anything after a `#` at the end of a sentence is a
+  note, in any file, and so is not read.
+- **What a thing has is one sentence,** whichever statements it came from. It stays when they are replaced, because other sentences
+  may rely on it, and so does what another file brought. Both are still shown.
+- **"Whenever" stays in the order of the file,** because that is the order they are done in. Something on the page takes the place
+  of what it replaced.
+- **`given why` never starts a check.** Which promises rest on a statement comes from the lock file. If something they depend on
+  has changed since, it says how many are not known.
 
 ## What is cached
 
@@ -207,7 +241,8 @@ message from its input, writes one answer and stops, so it can be written in any
 
 ### The published form
 
-`given core app.given` prints it. The types are in [src/core.ts](https://github.com/vibesdotdev/given-lang/blob/main/src/core.ts), and `given` is its version.
+`given core app.given` prints it. The types are in [src/core.ts](https://github.com/vibesdotdev/given-lang/blob/main/src/core.ts), and `given` is its version. In version 2, a `set`
+change has `with`, any number of fields that change at once, and what is settled is a guard like any other.
 
 - The middle form has a short way to say each common thing. This has one way for everything, so there is less to
   support: every condition is one expression, and every limit is a set of things that are `wrong`.
@@ -217,7 +252,9 @@ message from its input, writes one answer and stops, so it can be written in any
 - A change is followed by rounds. In each, find everyone who joined or left a rule's set since the last round, then
   do what those rules say, in order. Stop when nobody did. A rule's `if` is read as things are when its turn comes.
 - `guards` are asked just before each single change, about the row as it is. Setting a field to what it is already changes nothing.
-- `refuses` are looked at once at the end. What was already wrong before the change doesn't count.
+  When several change at once, every guard sees the row as it was before any of them. An id never changes.
+- `refuses` are looked at once at the end. What was already wrong before the change doesn't count. A promise marked `implied` is
+  one too: nothing may belong to something that isn't there.
 - Everything in an effect is worked out before any of it happens.
 
 ## Loose English
@@ -236,7 +273,10 @@ sentence is listed with its line number.
 ## What this does not do
 
 - **It is not a proof for any number of things.** It covers every case up to N of each (2 unless you
-  say otherwise). Most mistakes of this kind show up with two or three, but that is not a proof.
+  say otherwise), and the numbers and dates it lists. Most mistakes of this kind show up with two or three, but that is not a proof.
+- **Several changes in one transaction are not tried.** A database judges them together, when they are kept. The
+  checker makes each change by itself, with everything it sets off.
+- **Of things with very many fields, only every two changed together are tried,** and the check then says that it gave up.
 - **It cannot tell whether a sentence says what you meant.** Saying it back is the only safeguard.
 - **Generated programs only keep things in SQLite.** Postgres and MySQL are targets: they apply the sentences
   themselves, for any program that uses them. `connect` and `given data` don't reach them yet.
@@ -275,5 +315,3 @@ after what it is made from, which nothing ever finished reading.
   few agree about the rest. Exact decimals would need the same rounding in all of them.
 - **Proof for any number.** The middle form is small enough to hand to a solver. That would replace "up
   to 2 of each" with "always" for many promises.
-- **Long files.** After a hundred appended sentences, people need a view of only what is in force. The
-  data for that exists; the view does not.

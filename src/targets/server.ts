@@ -3,8 +3,8 @@
 // refuses it. What was changed is noted down, as it was and as it is, so that the sentences only look at what that can
 // matter to and not at every row. Two changes wait for each other only when one could look at what the other does: see reach.ts.
 
-import { asks, blankOf, canonical, slug, snake, thingOf, type Effect, type Field, type Limit, type Meaning, type N, type Pred, type Some, type Spec, type Thing } from '../ir'
-import { sayerOf } from '../say'
+import { asks, blankOf, canonical, saidOf, slug, snake, thingOf, type Effect, type Field, type Limit, type Meaning, type N, type Pred, type Some, type Spec, type Thing } from '../ir'
+import { sameId, sayerOf } from '../say'
 import { Reach, type Change, type Hold, type Kind, type Known, type Look, type Need } from './reach'
 import { SqlWriter } from './sql'
 import type { Unit } from './target'
@@ -161,14 +161,14 @@ export function parts(spec: Spec, w: ServerWriter, reach: Reach, own: string, fi
     for (const f of t.fields) if (f.type === 'ref') make(spec.things.get(f.to)!, [...on, t])
     if (made.has(t)) return
     made.add(t)
-    put('tables', w.table(t), () => w.create(t) + (t.single ? `INSERT INTO ${w.q(w.table(t))} (${['id', ...Object.keys(t.single)].map((x) => w.q(x)).join(', ')}) VALUES (${['1', ...Object.values(t.single).map((x) => w.lit(x))].join(', ')});\n` : ''))
+    put('tables', w.table(t), () => w.create(t) + w.trigger(`given_id_${w.table(t)}`, 'UPDATE', t, `  IF NEW.id <> OLD.id THEN\n    ${w.refuse(sameId(t.name))}\n  END IF;\n`) + (t.single ? `INSERT INTO ${w.q(w.table(t))} (${['id', ...Object.keys(t.single)].map((x) => w.q(x)).join(', ')}) VALUES (${['1', ...Object.values(t.single).map((x) => w.lit(x))].join(', ')});\n` : ''))
   }
   things.forEach((t) => make(t))
   for (const { n: _n, ...v } of spec.views.values()) put('sets', snake(v.name), () => `${doc(v)}CREATE VIEW ${w.set(v.name)} AS ${w.some(v.of)};\n`)
   for (const { n: _n, ...v } of spec.numbers.values())
     put('sets', snake(v.name), () => `${doc(v)}CREATE VIEW ${w.set(v.name)} AS SELECT ${v.sum ? `coalesce(sum(${v.sum.map((x) => w.q(x)).join(' * ')}), 0)` : 'count(*)'} AS value FROM ${w.set(v.of.from)}${w.where(v.of)};\n`)
 
-  if (spec.rules.length + spec.guards.length + spec.refuses.length)
+  if (spec.rules.length + saidOf(spec.guards).length + spec.refuses.length)
     for (const t of things.filter((x) => x.single))
       put('rules', `_${w.table(t)}`, () => (['INSERT', 'DELETE'] as const).map((on) => w.trigger(`given_one_${w.table(t)}_${on.toLowerCase()}`, on, t, `  ${w.refuse(`There is always exactly one ${t.name}.`)}\n`)).join(''))
 

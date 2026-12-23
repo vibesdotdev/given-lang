@@ -2,15 +2,19 @@
 import { Database } from 'bun:sqlite'
 import { existsSync, readFileSync } from 'node:fs'
 import { basename, relative, resolve } from 'node:path'
-import { byN, type N, type Spec } from './ir'
+import { numbers, type Spec } from './ir'
 import { FORMS, ReadError, read } from './read'
 import { sayerOf } from './say'
 import { lower } from './core'
-import { accept, build, changedHistory, checkAll, loadLock, saveLock, type Lock } from './build'
+import { covered } from './check'
+import { accept, build, changedHistory, checkAll, loadLock, remembered, saveLock, type Lock } from './build'
+import { now, why, written } from './now'
 import { targetOf, TARGETS } from './targets/all'
 import { version } from '../package.json'
 
 const USAGE = `given read FILE.given                    say back what each sentence means
+given now FILE.given                     the program as it is now, without what was replaced
+given why FILE.given 12                  how statement 12 came to be, and what rests on it
 given check FILE.given                   find sentences that break, fight or loop
 given build FILE.given --to TARGET       check, then generate: ${Object.keys(TARGETS).join(', ')},
                                          or anything else with a program of your own: --to ./my-target
@@ -22,7 +26,8 @@ given forms                              list the kinds of sentence
 given --version                          which one this is
 
 build    --out DIR    where generated files go (default: out/NAME/TARGET)
-check    --upto N     how many of each thing to try (default 2)
+         --even-if-unsure   also when a check gave up, but never when something breaks
+check    --upto N     how many of each thing to try (default 2), and for "why", how many were tried
 draft    --accept     add the sentences to the file, if nothing breaks
 data     --apply      make the changes; without it, they are only shown
          --rules      have the database apply the sentences itself, whatever program uses it`
@@ -33,7 +38,7 @@ const args = process.argv.slice(2)
 const option = (name: string) => { const i = args.indexOf(name); return i < 0 ? undefined : args.splice(i, 2)[1] }
 const flag = (name: string) => { const i = args.indexOf(name); return i >= 0 && !!args.splice(i, 1) }
 const [to, outDir, dbPath, upto] = [option('--to'), option('--out'), option('--db'), Number(option('--upto') ?? 2)]
-const [applying, withRules, accepting] = [flag('--apply'), flag('--rules'), flag('--accept')]
+const [applying, withRules, accepting, guessing] = [flag('--apply'), flag('--rules'), flag('--accept'), flag('--even-if-unsure')]
 const [verb, file, ...more] = args
 
 function stop(message: string): never {
@@ -68,11 +73,11 @@ function readBack(spec: Spec, from = 1) {
   for (const m of spec.modules) console.log(dim(`     Also true here: everything in ${relative('.', m.key)} (${m.spec.statements.length} statements)`))
 }
 
-const numbers = (ns: N[]) => [...ns].sort(byN).join(', ').replace(/, ([^,]+)$/, ' and $1')
+const locksOf = (spec: Spec) => Object.fromEntries(spec.modules.map((m) => [m.name, loadLock(m.key)]))
 
-function check(path: string, spec: Spec, quiet = false): { ok: boolean; lock: Lock } {
+function check(path: string, spec: Spec, quiet = false): { ok: boolean; unsure: boolean; lock: Lock } {
   const lock = loadLock(path)
-  const locks = Object.fromEntries(spec.modules.map((m) => [m.name, loadLock(m.key)]))
+  const locks = locksOf(spec)
   const history = [
     ...changedHistory(spec, lock).map((h) => h.problem),
     ...spec.modules.flatMap((m) => changedHistory(m.spec, locks[m.name]!).map((h) => `${m.name}.given: ${h.problem}`)),
@@ -83,18 +88,24 @@ function check(path: string, spec: Spec, quiet = false): { ok: boolean; lock: Lo
     if (r.status === 'holds') {
       if (quiet) continue
       const rests = r.needs.length ? `, rests on ${numbers(r.needs)}` : ''
-      const how = title.startsWith('Example') ? '' : `${r.situations} situations${rests}${r.partial ? ', ran out of room for some' : ''}`
+      const how = title.startsWith('Example') ? '' : `${r.situations} situations${rests}${r.upto ? `: ${covered(r.upto)}` : ''}`
       const old = from ? `settled in ${from}.given` : kept ? 'unchanged' : ''
       console.log(`${green('holds')}  ${title}. ${dim([how, old].filter((x) => x).join(', '))}`)
-      for (const n of r.idle ?? []) console.log(dim(`       Statement ${n} never does anything.`))
+      for (const n of r.idle ?? []) console.log(dim(`       Nothing I tried made statement ${n} do anything.`))
       for (const c of r.careful ?? []) console.log(`${bold('careful')} ${c.replaceAll('\n', '\n       ')}`)
+    } else if (r.status === 'gave up') {
+      console.log(`${red('GAVE UP')} ${title}. ${dim('It may hold or not.')}`)
+      for (const w of r.why) console.log(`       ${w}`)
+      if (r.upto) console.log(dim(`       What I tried: ${covered(r.upto)}.`))
     } else {
       console.log(`${red('BREAKS')} ${title}.`)
       r.story.forEach((line, i) => console.log(`       ${i + 1}. ${line}`))
       if (r.suggest.length) console.log(`       Appending this makes it hold:\n${r.suggest.map((s) => `         ${bold(s)}`).join('\n')}`)
     }
   }
-  return { ok: results.every((r) => r.result.status === 'holds'), lock }
+  const known = results.every((r) => r.result.status === 'holds')
+  const unsure = !known && results.every((r) => r.result.status !== 'broken')
+  return { ok: known || (unsure && guessing), unsure, lock }
 }
 
 async function data(spec: Spec) {
@@ -117,7 +128,7 @@ async function data(spec: Spec) {
 if (['--help', '-h', 'help'].includes(verb!)) console.log(USAGE)
 else if (verb === '--version') console.log(`given ${version}`)
 else if (verb === 'forms') console.log(FORMS.join('\n'))
-else if (!verb || !file || !['read', 'check', 'build', 'lift', 'data', 'draft', 'core'].includes(verb)) stop(USAGE)
+else if (!verb || !file || !['read', 'now', 'why', 'check', 'build', 'lift', 'data', 'draft', 'core'].includes(verb)) stop(USAGE)
 else if (!existsSync(file) && verb !== 'draft') stop(`There is no file ${file}.`)
 else if (verb === 'lift') {
   if (/\.(db|sqlite3?)$/.test(file)) console.log(await import('./data').then((d) => d.liftDatabase(new Database(file, { readonly: true })).text).catch((e: Error) => stop(e.message)))
@@ -143,10 +154,20 @@ else if (verb === 'lift') {
 } else {
   const spec = load(file)
   if (verb === 'read') readBack(spec)
+  else if (verb === 'now') {
+    const all = spec.statements.length, gone = spec.statements.filter((s) => s.forgottenBy || s.meanings.every((m) => m.kind === 'forget')).length
+    console.log(dim(`# ${basename(file)} as it is now: ${all - gone} of its ${all} statements. A number after a sentence is where it is from.`))
+    console.log(`\n${written(spec, now(spec), { title: bold, note: dim })}`)
+  } else if (verb === 'why') {
+    const n = /^\d+$/.test(more[0] ?? '') ? Number(more[0]) : 0
+    if (!spec.statements.some((s) => s.n === n)) stop(more[0] ? `There is no statement ${more[0]} in ${file}, which has ${spec.statements.length}.` : `Say which statement: given why ${file} 12`)
+    console.log(why(spec, n, remembered(spec, loadLock(file), upto, locksOf(spec)), { title: bold, note: dim }))
+  }
   else if (verb === 'core') console.log(JSON.stringify(lower(spec), null, 1))
   else if (verb === 'data') await data(spec).catch((e: Error) => stop(e.message))
   else {
-    const { ok, lock } = check(file, spec)
+    const { ok, unsure, lock } = check(file, spec)
+    if (unsure && !ok && verb === 'build') console.log('\nNothing was built, because a check gave up. To build it all the same, say --even-if-unsure.')
     if (ok) accept(spec, lock)
     keep(file, lock)
     if (verb === 'check' || !ok) process.exit(ok ? 0 : 1)

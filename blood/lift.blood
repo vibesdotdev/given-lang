@@ -818,6 +818,7 @@ fn Lifter.declared(mut l: Lifter, e: u32) -> bool {
     let how = l.name(call.0)
     let args: Vec<u32> = call.1.clone()
     if how == "connect" { return true } // where things are kept is settled when it runs, and not by a sentence
+    if how == "settled" || how == "belongs" { return true } // goes without saying
     if how == "keep" && args.len() > 2 {
         let .Some(store) = l.quoted(args[0]) else { return false }
         let .Some(table) = l.quoted(args[2]) else { return false }

@@ -46,13 +46,13 @@ export async function fight(kind: Kind, spec: Spec, how: Fight): Promise<Fought>
     if (does < 2) return { do: 'add', set: t.plural, row: { id, ...Object.fromEntries(t.fields.map((f) => [f.name, own.includes(f) ? some(f, roll) : f.type === 'choice' ? f.options[0]! : f.type === 'number' ? 0 : f.type === 'flag' ? false : ''])) } }
     if (does === 2) return { do: 'remove', set: t.plural, id }
     const f = t.fields[roll(t.fields.length)]!
-    return { do: 'change', set: t.plural, id, field: f.name, value: some(f, roll) }
+    return { do: 'change', set: t.plural, id, with: { [f.name]: some(f, roll) } }
   }
   const sql = (a: Action): string => {
     const t = things.find((x) => x.plural === (a as { set: string }).set)!
     if (a.do === 'add') return `INSERT INTO ${table(t)} (${Object.keys(a.row).map((f) => w.q(f)).join(', ')}) VALUES (${Object.values(a.row).map(lit).join(', ')})`
     if (a.do === 'remove') return `DELETE FROM ${table(t)} WHERE id = ${a.id}`
-    if (a.do === 'change') return `UPDATE ${table(t)} SET ${w.q(a.field)} = ${lit(a.value)} WHERE id = ${a.id}`
+    if (a.do === 'change') return `UPDATE ${table(t)} SET ${Object.entries(a.with).map(([f, v]) => `${w.q(f)} = ${lit(v)}`).join(', ')} WHERE id = ${a.id}`
     throw new Error(a.do)
   }
   return within(kind, spec, async (db, ask) => {

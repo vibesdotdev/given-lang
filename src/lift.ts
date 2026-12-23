@@ -619,6 +619,7 @@ class Lifter {
       const [a, b, c] = e.arguments
       const how = e.expression.text
       if (how === 'connect') return true // where things are kept is settled when it runs, and not by a sentence
+      if (how === 'settled' || how === 'belongs') return true // goes without saying
       if (how === 'keep' && a && b && c && ts.isStringLiteralLike(a) && ts.isStringLiteralLike(c)) {
         const set = this.set(b)
         if (set) this.meanings.push({ kind: 'source', thing: set.shape.name, name: set.shape.plural, from: `@${a.text}.${c.text}` })

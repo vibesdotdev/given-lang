@@ -90,7 +90,7 @@ fn read_with(path: str, text: str) -> Spec needs { std.sys.Fs } fails { Trouble 
 fn Spec.broken(s: Spec, upto: u64, but: Vec<str>) -> Vec<Broken> fails { given.Odd } {
     let lock = Lock {}
     let out: Vec<Broken> = []
-    for c in check_all(s, mut lock, upto, [])? { if !c.v.holds && !but.contains(c.v.title) { out.push(Broken { title: c.v.title.clone(), story: c.v.story.clone(), suggest: c.v.suggest.clone() }) } }
+    for c in check_all(s, mut lock, upto, [])? { if !c.v.holds && c.v.gave_up.is_empty() && !but.contains(c.v.title) { out.push(Broken { title: c.v.title.clone(), story: c.v.story.clone(), suggest: c.v.suggest.clone() }) } }
     out
 }
 
@@ -155,8 +155,8 @@ fn Spec.differ(before: Spec, after: Spec) -> Vec<str> fails { given.Odd } {
     old.sources = after.sources.clone()
     let was = given.Machine.new_with(lower(old), all.texts)?
     all.texts = was.texts.clone()
-    let s = given.Search.new(all, given.Reach.everything(all), 2)
-    let m: view given.Machine = s.m
+    let s = given.Search.new(all, given.Reach.everything(all), 2, given.Tries {}, given.Room { things: [] })
+    let m = s.m.clone()
     was.texts = m.texts.clone()
     was.things = m.things.clone()
     was.looked = m.looked.clone()
@@ -169,10 +169,13 @@ fn Spec.differ(before: Spec, after: Spec) -> Vec<str> fails { given.Odd } {
     let seen = s.begin()
     let looked: u64 = 0
     let i: u64 = 0
-    while i < seen.visits.len() && seen.known.len() <= given.MAX_SITUATIONS {
+    while seen.more(i) {
         let w = seen.visits[i].world.clone()
         for a in s.changes(w) {
             let o = m.step(w, a, s.order, false)
+            seen.note(a, o)
+            s.tire(o)
+            m.rounds = s.m.rounds
             looked += 1
             if looked > 40001 { return out }
             let of_note = match a { .Add { .. } | .Remove { .. } | .Set { .. } => true, _ => false }
@@ -195,7 +198,7 @@ fn Spec.differ(before: Spec, after: Spec) -> Vec<str> fails { given.Odd } {
                     if out.len() == 2 { return out }
                 }
             }
-            if o is .Ok { world, .. } { let _ = seen.add(world.clone(), i, a) }
+            if o is .Ok { world, .. } { let _ = seen.add(s.renamed(world.clone()), i, a) }
         }
         i += 1
     }

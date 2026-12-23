@@ -8,6 +8,7 @@ namespace given
 pub enum Lit { Nothing, Flag { value: bool }, Number { value: i64 }, Text { at: u64 }, One { set: u64, at: u64 } }
 
 /// Work with every name looked up. A set below `things.len()` is a table, and the rest are the named ones.
+@derive(Eq)
 pub enum Calc {
     Lit { value: Lit },
     Var { slot: u64 },
@@ -60,8 +61,14 @@ pub struct Machine {
     ones: Vec<One>,
     buttons: Vec<Button>,
     me: Option<u64>,
-    most: i64 = 4611686018427387904, // the furthest a number may go from zero
+    most: i64 = ANY, // the furthest a number may go from zero by counting
+    rounds: u64 = ROUNDS, // once something has been seen to go on and on, the next time takes less to believe
 }
+const ANY: i64 = 4000000000000000000 // as far as it likes
+const BIGGEST: i64 = 9007199254740991 // bigger than this, whole numbers are no longer exact everywhere
+fn abs(x: i64) -> i64 { if x < 0 { -x } else { x } }
+fn least(x: i64) -> i64 { if x > ANY { ANY } else if x < -ANY { -ANY } else { x } } // nothing here goes further, so sums always fit
+fn times(p: i64, q: i64) -> i64 { if p == 0 || q == 0 { 0 } else if abs(p) > ANY / abs(q) { if (p < 0) == (q < 0) { ANY } else { -ANY } } else { p * q } }
 
 /// Each table is its rows one after another, and each row its id and then its fields. Rows are kept in order of id.
 /// `fresh` and `about` are rows that a sentence is looking at and that are in no table. Between changes they are empty.
@@ -73,7 +80,7 @@ pub const ABOUT: u64 = 1000000000001
 pub enum Change {
     Add { set: u64, row: Vec<Lit> },
     Remove { set: u64, id: u64 },
-    Set { set: u64, id: u64, field: u64, value: Lit },
+    Set { set: u64, id: u64, with: Vec<(u64, Lit)> }, // one field, or several at once
     Answer { set: u64, id: u64, with: Vec<(u64, Lit)> },
     Press { button: u64, id: u64 },
     Tick { every: u64 },
@@ -81,9 +88,16 @@ pub enum Change {
     Restart,
 }
 
-pub enum Outcome { Ok { world: World, fired: Vec<u64> }, Refused { n: u64, says: str }, Loop { fired: Vec<u64> }, Full }
+/// Loop: back where it was before, or bigger every time and not finished. Full: it finishes, but with more things or bigger
+/// numbers than this check allows for. No world: a number got too big to go on with.
+pub enum Outcome { Ok { world: World, fired: Vec<u64> }, Refused { n: u64, says: str, link: bool }, Loop { fired: Vec<u64>, grows: bool }, Full { world: Option<World>, needs: Room } }
+/// How many of each thing there may be, in the order of the things, and how far a number may get from zero by counting.
+pub struct Room { things: Vec<u64>, most: i64 = 0 }
+/// When sentences have not finished by now, they never will. Finishing takes a few rounds, and never this many things.
+const ROUNDS: u64 = 100
+priv const THINGS: u64 = 300
 
-priv enum Stop { Refused { n: u64, says: str }, Full }
+priv enum Stop { Refused { n: u64, says: str, link: bool }, Huge }
 
 // ---- looking names up
 
@@ -348,7 +362,7 @@ pub fn Machine.work(m: Machine, w: World, c: Calc, mut env: Vec<Lit>) -> Lit {
             if x == .Nothing || y == .Nothing { return if sums { .Nothing } else { .Flag { value: false } } }
             if !sums { return .Flag { value: m.compare(op, x, y) } }
             match (x, y) {
-                (.Number(p), .Number(q)) => .Number { value: match op { .Plus => p + q, .Minus => p - q, _ => p * q } }
+                (.Number(p), .Number(q)) => .Number { value: match op { .Plus => least(p + q), .Minus => least(p - q), _ => times(p, q) } }
                 _ => .Nothing
             }
         }
@@ -426,23 +440,27 @@ pub fn Machine.total(m: Machine, w: World, t: Total) -> i64 {
 
 // ---- changing things
 
+/// What nobody said may never change: see src/ir.ts. No sentence comes to "never" by itself.
+pub fn Guard.settled(g: Guard) -> bool { g.act == .Change && g.field.is_some() && g.when == Calc.Lit { value: .Flag { value: false } } }
+pub fn Machine.settled(m: Machine, table: u64, field: u64) -> bool { m.guards.any { g => g.set == table && g.field == Option.Some(field) && g.settled() } }
+
 /// A change is judged by how things are just before it.
-priv fn Machine.allow(m: Machine, w: World, act: Act, set: u64, row: Lit, field: Option<u64>) fails { Stop } {
+priv fn Machine.allow(m: Machine, w: World, act: Act, set: u64, row: Lit, fields: Vec<u64>) fails { Stop } {
     for g in m.guards {
         if g.act != act || g.set != set { continue }
-        if g.field is .Some(f) { if field != Option.Some(f) { continue } }
+        if g.field is .Some(f) { if !fields.contains(f) { continue } }
         let env = m.env()
         env[0] = row
-        if !m.so(w, g.when, mut env) { fail .Refused { n: g.n, says: g.says.clone() } }
+        if !m.so(w, g.when, mut env) { fail .Refused { n: g.n, says: g.says.clone(), link: false } }
     }
 }
-priv fn far(m: Machine, x: Lit) -> bool { if x is .Number(n) { n > m.most || n < -m.most } else { false } }
+priv fn small(x: Lit) -> Lit fails { Stop } { if x is .Number(n) { if abs(n) > BIGGEST { fail .Huge } }; x }
 
 /// A row that is not in yet is judged from beside the table, because nothing that looks through it may find it.
 priv fn Machine.add(m: Machine, mut w: World, set: u64, move row: Vec<Lit>) fails { Stop } {
     if (m.guards.any { g => g.act == .Add && g.set == set }) {
         w.fresh = row.clone()
-        m.allow(w, .Add, set, .One { set, at: FRESH }, .None)?
+        m.allow(w, .Add, set, .One { set, at: FRESH }, [])?
         w.fresh = []
     }
     let id = if row[0] is .Number(x) { x.to_u64() } else { 0 }
@@ -455,15 +473,17 @@ priv fn Machine.add(m: Machine, mut w: World, set: u64, move row: Vec<Lit>) fail
     for i in cut..w.tables[set].len() { table.push(w.tables[set][i]) }
     w.tables[set] = move table
 }
-/// Setting something to what it is already changes nothing.
-priv fn Machine.put(m: Machine, mut w: World, set: u64, at: u64, field: u64, value: Lit) fails { Stop } {
-    if w.get(m, set, at, field) == value { return }
-    m.allow(w, .Change, set, .One { set, at }, .Some(field))?
-    w.tables[set][at * (m.things[set].fields.len() + 1) + 1 + field] = value
+/// However many fields change at once, each is judged by how things were before any of them did.
+priv fn Machine.put(m: Machine, mut w: World, set: u64, at: u64, with: Vec<(u64, Lit)>) fails { Stop } {
+    let changed: Vec<u64> = []
+    for x in with { if w.get(m, set, at, x.0) != x.1 { changed.push(x.0) } } // setting something to what it is already changes nothing
+    if changed.is_empty() { return }
+    m.allow(w, .Change, set, .One { set, at }, changed)?
+    for x in with { w.tables[set][at * (m.things[set].fields.len() + 1) + 1 + x.0] = small(x.1)? }
 }
 priv fn Machine.remove(m: Machine, mut w: World, set: u64, id: u64) fails { Stop } {
     let .Some(at) = w.find(m, set, id) else { return }
-    m.allow(w, .Remove, set, .One { set, at }, .None)?
+    m.allow(w, .Remove, set, .One { set, at }, [])?
     let stride = m.things[set].fields.len() + 1
     let table: Vec<Lit> = Vec.with_capacity<Lit>(w.tables[set].len())
     for i in 0..w.tables[set].len() { if i < at * stride || i >= (at + 1) * stride { table.push(w.tables[set][i]) } }
@@ -491,8 +511,7 @@ priv fn Machine.effect(m: Machine, mut w: World, d: Does, it: Lit) fails { Stop 
             }
             for x in next {
                 if x.1 == .Nothing { continue } // it could not be worked out, so there is nothing to change it to
-                if far(m, x.1) { fail .Full }
-                m.put(mut w, set, x.0, field, x.1)?
+                m.put(mut w, set, x.0, [(field, x.1)])?
             }
         }
         .Add { set, each, with } => {
@@ -517,24 +536,39 @@ priv fn Machine.effect(m: Machine, mut w: World, d: Does, it: Lit) fails { Stop 
                 news.push(move cells)
             }
             for row in move news {
-                let .Some(id) = m.free(w, set) else { fail .Full }
-                for x in row { if far(m, x) { fail .Full } }
+                for x in row { small(x)? }
                 let cells = move row
-                cells[0] = .Number { value: id.to_i64() }
+                cells[0] = .Number { value: m.free(w, set).to_i64() }
                 m.add(mut w, set, move cells)?
             }
         }
     }
 }
-/// The first id nobody has. A check only has so many to give.
-priv fn Machine.free(m: Machine, w: World, set: u64) -> Option<u64> {
-    if m.things[set].ids.is_empty() {
-        let id: u64 = 1
-        while w.find(m, set, id).is_some() { id += 1 }
-        return .Some(id)
+/// The first id nobody has. There is always room while something is going on; what is left at the end is what counts.
+priv fn Machine.free(m: Machine, w: World, set: u64) -> u64 {
+    for id in m.things[set].ids { if w.find(m, set, id).is_none() { return id } }
+    let id: u64 = 1
+    while w.find(m, set, id).is_some() { id += 1 }
+    id
+}
+/// What this needs, if that is more than there is room for.
+priv fn Machine.over(m: Machine, w: World) -> Option<Room> {
+    if m.most == ANY { return .None }
+    let needs = Room { things: Vec.filled<u64>(m.things.len(), 0) }
+    let more = false
+    for t in 0..m.things.len() {
+        if !m.used[t] { continue }
+        let many = w.size(m, t)
+        let has = m.things[t].ids.len()
+        let out = many > has
+        for at in 0..many {
+            if !m.things[t].ids.contains(w.id(m, t, at)) { out = true }
+            for f in 0..m.things[t].fields.len() { if m.things[t].kinds[f] == .Number { if w.get(m, t, at, f) is .Number(n) { if abs(n) > needs.most { needs.most = abs(n) } } } }
+        }
+        if out { more = true; needs.things[t] = if many > has { many } else { has + 1 } }
     }
-    for id in m.things[set].ids { if w.find(m, set, id).is_none() { return .Some(id) } }
-    .None
+    if needs.most <= m.most { needs.most = 0 }
+    if more || needs.most > 0 { .Some(needs) } else { .None }
 }
 
 pub fn Machine.first(m: Machine, set: u64) -> Vec<Lit> {
@@ -562,8 +596,8 @@ pub fn Machine.step(m: Machine, before: World, a: Change, order: Vec<u64>, backw
     }
     let fired: Vec<u64> = []
     try { m.run(before, a, order, backwards, mut fired)? } catch {
-        Stop.Refused { n, says } => .Refused { n, says }
-        Stop.Full => .Full
+        Stop.Refused { n, says, link } => .Refused { n, says, link }
+        Stop.Huge => .Full { world: .None, needs: Room { things: Vec.filled<u64>(m.things.len(), 0), most: BIGGEST } }
     }
 }
 
@@ -572,8 +606,7 @@ priv fn Machine.run(m: Machine, before: World, a: Change, order: Vec<u64>, backw
     match a {
         .Add { set, row } => m.add(mut now, set, row.clone())?
         .Remove { set, id } => m.remove(mut now, set, id)?
-        .Set { set, id, field, value } => if now.find(m, set, id) is .Some(at) { m.put(mut now, set, at, field, value)? }
-        .Answer { set, id, with } => if now.find(m, set, id) is .Some(at) { for x in with { m.put(mut now, set, at, x.0, x.1)? } }
+        .Set { set, id, with } | .Answer { set, id, with } => if now.find(m, set, id) is .Some(at) { m.put(mut now, set, at, with)? }
         .Press { button, id } => {
             let b: view Button = m.buttons[button]
             let it: Lit = .Nothing
@@ -593,9 +626,9 @@ priv fn Machine.run(m: Machine, before: World, a: Change, order: Vec<u64>, backw
     }
     let prev = before.clone()
     let seen: Vec<(World, World)> = []
-    loop {
-        if (seen.any { x => x.0 == prev && x.1 == now }) { return .Loop { fired: fired.clone() } }
-        seen.push((prev.clone(), now.clone()))
+    let late: Vec<u64> = [] // what goes on after everything that finishes has
+    let round: u64 = 1
+    while !order.is_empty() {
         let due: Vec<(u64, u64, Vec<Lit>)> = [] // which rule, of which table, about what
         for i in order {
             let r: view Rule = m.rules[i]
@@ -609,6 +642,13 @@ priv fn Machine.run(m: Machine, before: World, a: Change, order: Vec<u64>, backw
             for row in move rows { due.push((i, table, move row)) }
         }
         if due.is_empty() { break }
+        if (seen.any { x => x.0 == prev && x.1 == now }) { return .Loop { fired: fired.clone(), grows: false } }
+        seen.push((prev.clone(), now.clone()))
+        if round == m.rounds / 2 { late = [] }
+        let many = false
+        for t in 0..m.things.len() { if now.size(m, t) > THINGS { many = true } }
+        if round > m.rounds || many { return .Loop { fired: if late.is_empty() { fired.clone() } else { late.clone() }, grows: true } }
+        round += 1
         prev = now.clone()
         for d in move due {
             let r: view Rule = m.rules[d.0]
@@ -618,6 +658,7 @@ priv fn Machine.run(m: Machine, before: World, a: Change, order: Vec<u64>, backw
             env[1] = it
             if m.so(now, r.so, mut env) {
                 if !fired.contains(r.n) { fired.push(r.n) }
+                if !late.contains(r.n) { late.push(r.n) }
                 for e in r.does { m.effect(mut now, e, it)? }
             }
         }
@@ -626,8 +667,9 @@ priv fn Machine.run(m: Machine, before: World, a: Change, order: Vec<u64>, backw
     // Something already wrong does not block a change that leaves it no worse, or it could never be put right.
     for r in m.refuses {
         let old = m.member_ids(before, r.which, .Nothing)
-        if (m.member_ids(now, r.which, .Nothing).any { id => !old.contains(id) }) { fail .Refused { n: r.n, says: r.says.clone() } }
+        if (m.member_ids(now, r.which, .Nothing).any { id => !old.contains(id) }) { fail .Refused { n: r.n, says: r.says.clone(), link: r.implied } }
     }
     if now.me != 0 && now.asker(m) == .Nothing { now.me = 0 } // whoever it was is gone
+    if m.over(now) is .Some(needs) { return .Full { world: .Some(move now), needs: needs.clone() } }
     .Ok { world: move now, fired: fired.clone() }
 }

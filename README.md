@@ -72,6 +72,8 @@ cd blood && blood pkg fetch && blood build given.main -o=../given && cd ..
 
 ```sh
 given build samples/todo.given --to examples/targets/python    # a target of your own
+given now examples/workshop.given                # a long file as it is now, without what was replaced
+given why examples/workshop.given 101            # how a sentence came to be, and what rests on it
 given data samples/todo.given --db todo.db       # what a database needs, and what in it breaks a promise
 given lift examples/lift/Members.svelte          # code to sentences
 given draft samples/todo.given "never more than two things on the go"   # loose English to sentences
@@ -106,6 +108,8 @@ bun test tests                       # tests/databases.sh bun test tests, with P
   of these into Python, and are accepted because what they make agrees with the checker.
 - [examples/users.given](examples/users.given) grows the way a real file would: a rule, a promise that
   exposes a hole in it, and the sentences appended to fix it.
+- [examples/workshop.given](examples/workshop.given) is a file after a year: 115 sentences, 44 of which replace or take out an earlier one.
+  `given now` shows the 63 that are left as one document.
 - [examples/lift/Members.svelte](examples/lift/Members.svelte) is ordinary Svelte with a bug.
   [examples/members.given](examples/members.given) is what it was lifted to, plus the promise that
   found the bug and the sentence that fixed it.

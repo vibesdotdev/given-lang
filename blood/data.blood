@@ -10,11 +10,11 @@ struct Plan {
     wrong: Vec<str> = [], // things already in the database that break a promise
 }
 
-struct Part { kind: str, name: str, sql: str }
+struct Lack { kind: str, name: str, sql: str }
 struct Col { table: str, name: str, kind: str, must: bool, key: bool, starts: bool }
 struct Link { table: str, field: str, to: str }
 /// What is in a database, but for the rows.
-struct Shape { parts: Vec<Part> = [], cols: Vec<Col> = [], links: Vec<Link> = [] }
+struct Shape { parts: Vec<Lack> = [], cols: Vec<Col> = [], links: Vec<Link> = [] }
 
 fn low(s: str) -> str { std.text.lower(s) }
 fn each_row(lines: Vec<str>) -> Vec<std.json.Value> { let all: Vec<std.json.Value> = []; for x in lines { all.push(std.json.decode_value_bytes(x, 8) ?? .Null) }; all }
@@ -26,7 +26,7 @@ fn Shape.read(path: str) -> Shape needs { std.sys.Env, std.sys.Fs, std.sys.Proce
         "SELECT json_object('table', m.name, 'from', f.\"from\", 'to', f.\"table\") FROM sqlite_master AS m, pragma_foreign_key_list(m.name) AS f WHERE $plain ORDER BY m.rowid, f.id, f.seq",
     ] }] }.ask()?
     let out = Shape {}
-    for x in each_row(said[0].saw[0]) { out.parts.push(Part { kind: given.text_of(x, "type")?, name: given.text_of(x, "name")?, sql: given.text_of(x, "sql")? }) }
+    for x in each_row(said[0].saw[0]) { out.parts.push(Lack { kind: given.text_of(x, "type")?, name: given.text_of(x, "name")?, sql: given.text_of(x, "sql")? }) }
     for x in each_row(said[0].saw[1]) { out.cols.push(Col { table: given.text_of(x, "table")?, name: given.text_of(x, "name")?, kind: given.text_of(x, "type")?, must: given.number(given.need(x, "must")?)? != 0, key: given.number(given.need(x, "key")?)? != 0, starts: !given.text_of(x, "starts")?.is_empty() }) }
     for x in each_row(said[0].saw[2]) { out.links.push(Link { table: given.text_of(x, "table")?, field: given.text_of(x, "from")?, to: given.text_of(x, "to")? }) }
     out
@@ -222,7 +222,7 @@ fn readable(text: str) -> bool { try { let _ = read([File { path: "/draft.given"
 pub fn lift_database(path: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd, std.sys.IoError } {
     let db = Shape.read(path)?
     let unknown: Vec<str> = []
-    let tables: Vec<Part> = []
+    let tables: Vec<Lack> = []
     for t in db.parts {
         if t.kind != "table" || low(t.name).starts_with("sqlite_") || low(t.name).starts_with("given_") { continue }
         if !(db.columns(t.name).any { c => c.name == "id" && c.key }) { unknown.push("table ${t.name}: its rows have no \"id\" of their own"); continue }
