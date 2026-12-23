@@ -68,7 +68,7 @@ priv fn show_changes(f: given.english.Formatted, no_model: bool, p: Paint, mut o
         let says = l.says.map { s => "$s." }
         out.line("   ${if l.settled || l.missing.is_empty() && l.left.is_empty() && !says[0].starts_with("Not settled") { p.with(32, "→") } else { p.with(33, "?") }}  ${std.text.join(says, "\n      ")}")
         if !l.settled && !l.missing.is_empty() { out.line("      Missing: ${l.missing}.") }
-        if !l.settled && l.missing.is_empty() && l.left.is_empty() && no_model && says[0].starts_with("Not settled") { out.line("      It can't be read as it is, and no model was asked what it could mean.") }
+        if !l.settled && l.missing.is_empty() && l.left.is_empty() && no_model && says[0].starts_with("Not settled") && given.english.unsettled_text(l.piece.words).is_none() { out.line("      It can't be read as it is, and no model was asked what it could mean.") }
         if !l.settled && !l.part.is_empty() { out.line("      This much can be said, with --answer ${i + 1}=a: ${std.text.join(l.part, ". ")}.") }
         if !l.filled.is_empty() { out.line("      Filled in: ${std.text.join(l.filled, "; ")}.") }
         for o in l.thrown { out.line(p.dim("      Not used: $o")) }
