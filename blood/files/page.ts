@@ -1,6 +1,6 @@
 // What every page does, whatever it is about.
 
-import { refusal } from './given.runtime'
+import { refusal } from './given'
 
 /** Says why a change was refused. It is put in anew each time, or nobody would hear the same reason twice. */
 export function why(place: HTMLElement) {

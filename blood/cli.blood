@@ -202,7 +202,7 @@ priv fn settled(spec: given.english.Spec, lock: given.english.Lock, p: Paint) fa
 }
 
 /// One of the targets here by name, or a program anywhere by its path.
-priv fn target_of(to: str) -> given.english.Target needs { std.sys.Fs } fails { Halt, std.sys.IoError } {
+fn target_of(to: str) -> given.english.Target needs { std.sys.Fs } fails { Halt, std.sys.IoError } {
     if to == "blood" { return .Blood }
     if to == "typescript" { return .TypeScript }
     if to == "svelte" { return .Svelte }

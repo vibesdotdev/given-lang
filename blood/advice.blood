@@ -3,9 +3,11 @@ namespace given.english
 // The checks that need sentences as well as the program: what to say to put a broken promise right, following
 // "For example", and warning about rights that anyone can hand out. src/check.ts is the same in TypeScript.
 
-pub fn check(spec: Spec, upto: u64) -> Vec<given.Verdict> fails { given.Odd } {
+/// `about`: how what is asked about starts, or nothing for all of it.
+pub fn check(spec: Spec, upto: u64, about: str = "") -> Vec<given.Verdict> fails { given.Odd } {
     let lock = Lock {}
-    check_all(spec, mut lock, upto, [])?.map { c => c.v.clone() }
+    let skip = titles(spec)?.filter { t => !t.starts_with(about) }
+    check_all(spec, mut lock, upto, [], skip)?.map({ c => c.v.clone() }).filter { v => v.title.starts_with(about) }
 }
 
 fn check_one(spec: Spec, m: given.Machine, i: u64, upto: u64, quick: bool = false) -> given.Verdict fails { given.Odd } {

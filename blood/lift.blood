@@ -9,7 +9,7 @@ namespace given.english
 // guessed. Code that fits no sentence is listed as such.
 
 pub struct Code { path: str, text: str }
-pub struct Lifted { text: str, sentences: Vec<str>, unsure: Vec<str>, unknown: Vec<str> }
+pub struct Lifted { text: str, sentences: Vec<str>, meanings: Vec<Meaning>, unsure: Vec<str>, unknown: Vec<str> }
 
 /// A thing, and what the code calls its fields.
 struct Shaped { code: str, name: str, plural: str, fields: Vec<Field> = [], codes: Vec<(str, str)> = [] }
@@ -1146,12 +1146,12 @@ pub fn lift_code(all: Vec<Code>) -> Lifted fails { Stopped } {
     // A draft that can't be read back would be useless, so what can't be is only told.
     loop {
         try { let _ = read([File { path: "draft", text: std.text.join(sentences, "\n") }], "draft", [])?; break } catch {
-            Trouble { n, message, .. } => { if n == 0 || n > sentences.len() { fail Stopped { why: "What this code does can't be said: $message." } }; l.unknown.push("${sentences[n - 1]}  ($message)"); let _ = sentences.remove(n - 1) ?? "" }
+            Trouble { n, message, .. } => { if n == 0 || n > sentences.len() { fail Stopped { why: "What this code does can't be said: $message." } }; l.unknown.push("${sentences[n - 1]}  ($message)"); let _ = sentences.remove(n - 1) ?? ""; let _ = kept.remove(n - 1) ?? .Unsettled { text: "" } }
         }
     }
     let paths: Vec<str> = all.map { c => c.path.clone() }
     let text = "# Drafted from ${std.text.join(paths, ", ")}. This is what the code does, which may not be what was meant.\n\n${std.text.join(sentences, "\n")}\n${noted("The code disagrees with itself:", l.unsure)}${noted("Not understood, so not included:", l.unknown)}"
-    Lifted { text, sentences, unsure: l.unsure.clone(), unknown: l.unknown.clone() }
+    Lifted { text, sentences, meanings: kept, unsure: l.unsure.clone(), unknown: l.unknown.clone() }
 }
 fn not_code(c: Code, at: u64, message: str) -> str {
     let line: u64 = 1

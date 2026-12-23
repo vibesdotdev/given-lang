@@ -1,8 +1,6 @@
-// How many of the sentences in a list are read as they should be: bun tests/ways/score.ts known|aside|clarify [before] [show]
-// "before" asks src/, which knows only the clear form.
+// How many of the sentences in a list are read as they should be: bun tests/ways/score.ts known|aside|clarify [show]
 import { readFileSync } from 'node:fs'
-import { read } from '../../src/read'
-import { sayerOf } from '../../src/say'
+import { ask as asked, read } from '../given'
 
 export type Line = { base: string; words: string; want: string[] }
 /** `=` and `?` lines are what it means or could mean, `!` that it can't be said. */
@@ -15,18 +13,10 @@ export const lines = (list: string): Line[] => readFileSync(`${import.meta.dir}/
 })
 const clear = (base: string, text: string): string => {
   const spec = read(`${base}${text}`)
-  return spec.statements.slice(read(base).statements.length).flatMap((s) => s.meanings.map((m) => sayerOf(spec).say(m))).join(' ')
+  return spec.statements.slice(read(base).statements.length).flatMap((s) => s.says).join(' ')
 }
 export type Readings = { clear: boolean; all: { says: string[]; by: string }[]; near: string[]; trouble?: { message: string; hint: string } }
-export const ask = (program: string, base: string, words: string): Readings => {
-  const p = Bun.spawnSync([program], { stdin: Buffer.from(JSON.stringify({ ask: 'readings', path: '/x/a.given', files: [{ path: '/x/a.given', text: base }], words })), stdout: 'pipe', stderr: 'pipe', timeout: 5000 })
-  if (p.exitCode !== 0) throw new Error(`${p.stderr} for ${words}`)
-  return JSON.parse(p.stdout.toString())
-}
-/** The same question, asked of a reader that knows only the clear form. */
-export const askBefore = (base: string, words: string): Readings => {
-  try { return { clear: true, all: [{ says: [clear(base, `${words}.`)], by: '' }], near: [] } } catch (e) { return { clear: false, all: [], near: [], trouble: { message: (e as Error).message, hint: '' } } }
-}
+export const ask = (base: string, words: string): Readings => asked<Readings>({ ask: 'readings', path: '/x/a.given', files: [{ path: '/x/a.given', text: base }], words })
 /** right: read as it should be. asked: it had to ask, and asked the right thing. refused: not read, though it could be. fairly: not read, and it can't be said yet. */
 export type How = 'right' | 'asked' | 'refused' | 'fairly' | 'WRONG'
 export const how = (x: Line, r: Readings): How => {
@@ -39,7 +29,7 @@ if (import.meta.main) {
   const tally: Record<How, number> = { right: 0, asked: 0, refused: 0, fairly: 0, WRONG: 0 }
   const all = lines(list)
   for (const x of all) {
-    const r = how_.includes('before') ? askBefore(x.base, x.words) : ask('./given', x.base, x.words)
+    const r = ask(x.base, x.words)
     const h = how(x, r)
     tally[h]++
     if (how_.includes('show') && (h === 'refused' || h === 'WRONG' || how_.includes('all')))

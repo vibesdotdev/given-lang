@@ -1,6 +1,6 @@
 // Places to keep things. Each one is a Store: read a table, and write a whole change or none of it.
 
-import { Stale, type Row, type Store } from './given.runtime'
+import { Stale, type Row, type Store } from './given'
 
 /** What this needs from a database. Both `bun:sqlite` and `node:sqlite` have it. */
 type Sqlite = { exec(sql: string): unknown; prepare(sql: string): { all(...values: any[]): unknown[]; run(...values: any[]): unknown } }

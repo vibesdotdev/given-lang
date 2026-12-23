@@ -1,5 +1,5 @@
-// Runs generated TypeScript on each change the checker made. It is plain JavaScript for whatever is there to run it:
-// Bun, Node or Deno. typescript.try.ts calls it, and the `given` in Blood writes it down and starts it.
+// Runs generated TypeScript on each change that was tried. It is plain JavaScript for whatever is there to run it: Bun, Node or
+// Deno. `given` writes it down and starts it: see build.blood.
 
 import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
@@ -8,7 +8,7 @@ import { pathToFileURL } from 'node:url'
 
 /**
  * `names` is what the code calls everything: { things: { users: { as, fields: { "last-name": "lastName" }, answer? } },
- * sets: { "active users": "activeUsers" }, numbers: {…}, buttons: […] }. Cases and results are as in target.ts.
+ * sets: { "active users": "activeUsers" }, numbers: {…}, buttons: […] }. Cases and results are as in build.blood.
  */
 export async function tryAll(dir, { names, me, cases }) {
   const code = await import(pathToFileURL(join(dir, 'index.ts')).href)

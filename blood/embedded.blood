@@ -1,6 +1,6 @@
 namespace given.english
 
-// Made by src/embed.ts from src/targets, so change it there.
+// Made by tests/embed.ts from blood/files, so change it there.
 
 /// given.ts
 pub const RUNTIME: str = r#"// The small runtime under generated TypeScript. One change from outside sets off every "whenever"
@@ -431,7 +431,7 @@ export function browser(name: string, storage: Pick<Storage, 'getItem' | 'setIte
 }
 "#
 
-/// page.ts, for a page
+/// page.ts, for a page, which has the rest in a folder of its own
 pub const PAGE: str = r#"// What every page does, whatever it is about.
 
 import { refusal } from './logic/given'
@@ -539,8 +539,8 @@ pub const STYLE: str = r#"/*
 "#
 
 /// What tries them.
-pub const RUN: str = r#"// Runs generated TypeScript on each change the checker made. It is plain JavaScript for whatever is there to run it:
-// Bun, Node or Deno. typescript.try.ts calls it, and the `given` in Blood writes it down and starts it.
+pub const RUN: str = r#"// Runs generated TypeScript on each change that was tried. It is plain JavaScript for whatever is there to run it: Bun, Node or
+// Deno. `given` writes it down and starts it: see build.blood.
 
 import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
@@ -549,7 +549,7 @@ import { pathToFileURL } from 'node:url'
 
 /**
  * `names` is what the code calls everything: { things: { users: { as, fields: { "last-name": "lastName" }, answer? } },
- * sets: { "active users": "activeUsers" }, numbers: {…}, buttons: […] }. Cases and results are as in target.ts.
+ * sets: { "active users": "activeUsers" }, numbers: {…}, buttons: […] }. Cases and results are as in build.blood.
  */
 export async function tryAll(dir, { names, me, cases }) {
   const code = await import(pathToFileURL(join(dir, 'index.ts')).href)
