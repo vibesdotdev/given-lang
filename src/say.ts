@@ -84,6 +84,11 @@ export class Sayer {
   /** One of a set: "active user" for "active users". */
   private one(set: string): string { const thing = this.voice.thing(set); return set.replace(new RegExp(`\\b${plural(thing)}\\b`), thing) }
 
+  /** Every way that these belong to the same thing as they do by `by`. With more than one, "it has no loans" is not enough. */
+  ways: (set: string, by: string) => string[] = (_, by) => [by]
+  /** "it has no loans", in full: "there is no loan with guarantor equals its id". */
+  private having(p: { op: 'in' | 'notin'; set: string; by?: string }, whose: string): string { return `there is ${p.op === 'in' ? 'a' : 'no'} ${this.one(p.set)} with ${p.by} equals ${whose}` }
+
   /** One condition by itself, such as "I am admin". */
   condition(p: Pred): string { return this.preds([p], { thing: 'thing' }, 'it') }
 
@@ -114,12 +119,16 @@ export class Sayer {
   private conditions(ps: Pred[], who: Who, about: 'them' | 'it'): string {
     const [either] = ps
     if (ps.length === 1 && either!.op === 'any') return either.of.map((p) => this.preds([p], who, about)).join(' or ')
+    // Having none is said once for every way of belonging, and having some only when there is one way.
+    const enough = (p: Pred & { op: 'in' | 'notin' }, as: (p: Pred) => Pred) => this.ways(p.set, p.by!).every((by, _, all) => all.length === 1 || (p.op === 'notin' && ps.some((q) => canonical(q) === canonical(as({ ...p, by })))))
     return ps
-      .map((p, i) => {
+      .flatMap((p, i): string | string[] => {
+        if (p.op === 'me' && p.is && 'by' in p.is && p.is.by && !enough(p.is, (is) => ({ ...p, is }))) return [...(p.is.op === 'in' ? [] : ['I am signed in']), this.having(p.is, 'me')]
         if (p.op === 'me' || p.op === 'none') return this.pred(p, who)
         if (p.op === 'any') return this.pred(p, who)
         if (p.op === 'is') return about === 'it' ? this.expr(p.test, who, 'its') : `${i ? '' : 'where '}${this.expr(p.test, who, 'their')}`
         if (about === 'it' && p.field === 'id' && (p.op === 'eq' || p.op === 'ne') && 'named' in p.value && p.value.named === 'me') return `it is ${p.op === 'eq' ? '' : 'not '}me`
+        if ('by' in p && p.by && !enough(p, (x) => x)) return `${i || about === 'it' ? '' : 'where '}${this.having(p, `${this.self} ${p.field}`)}`
         if ('by' in p && p.by) return `${p.field !== 'id' ? `${about === 'it' ? 'its' : 'whose'} ${p.field} has` : about === 'it' ? 'it has' : 'that have'} ${p.op === 'in' ? 'any' : 'no'} ${p.set}`
         return `${i ? (about === 'it' ? 'its ' : ps.some((x) => x.op === 'is') ? 'their ' : '') : about === 'it' ? 'its ' : p.op === 'eq' ? 'with ' : 'whose '}${this.pred(p, who)}`
       })
@@ -170,14 +179,16 @@ export class Sayer {
         continue
       }
       const owned: string[] = [] // fields next to each other are said together, in the order given
-      for (let x = fields[i]; x && x.type !== 'ref'; x = fields[++i])
+      for (let x = fields[i]; x && x.type !== 'ref'; x = fields[++i]) {
         owned.push(x.type === 'flag' ? an(`${x.name} flag`) : x.type === 'number' ? an(`${x.name} number`) : x.type === 'date' ? (x.name === 'date' ? 'a date' : an(`${x.name} date`)) : x.type === 'choice' ? `${an(x.name)} of ${list(x.options, 'or')}` : an(x.name))
+        if (x.type === 'choice' && fields[i + 1] && fields[i + 1]!.type !== 'ref' && fields[i + 2] && fields[i + 2]!.type !== 'ref') { i++; break } // a comma here would go on with the choices
+      }
       parts.push(`has ${list(owned)}`)
     }
     return `${an(name)} ${parts.length ? parts.join(' and ') : 'exists'}`
   }
 
-  private column(c: Column): string { return typeof c === 'string' ? c : `the number of ${c.count}` }
+  private column(c: Column): string { return typeof c === 'string' ? c : `the number of ${c.count}${this.ways(c.count, c.by).length > 1 ? ` as ${c.by}` : ''}` }
 
   private step(s: Step): string {
     if (s.do === 'press') return `press "${s.label}"${s.id === undefined ? '' : ` for ${this.pressed(s.label)} ${s.id}`}`
@@ -274,6 +285,7 @@ export function sayerOf(spec: Pick<Spec, 'things' | 'views' | 'buttons'> & { me?
   s.isText = (set, field) => thingOf(spec, set).fields.find((f) => f.name === field)?.type === 'text'
   const types = [...(spec.things?.values() ?? [])].flatMap((t) => t.fields)
   s.isDate = (field) => types.some((f) => f.name === field && f.type === 'date') && !types.some((f) => f.name === field && f.type !== 'date')
+  s.ways = (set, by) => { const of = thingOf(spec, set).fields, to = of.find((f) => f.name === by); return of.filter((f) => f.type === 'ref' && to?.type === 'ref' && f.to === to.to).map((f) => f.name) }
   s.box = (set, field) => (thingOf(spec, set).fields.find((f) => f.name === field)?.type === 'flag' ? 'a checkbox' : 'an input')
   return s
 }

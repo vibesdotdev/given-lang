@@ -25,7 +25,8 @@ What this owes to Alloy, TLA+, Ivy, Inform, Datalog, SQL and others, and where t
    skip it. One change and everything it sets off happen together or not at all.
 6. **The file only grows.** An accepted sentence can be reworded but its meaning cannot change. To
    change it, append "Instead of statement 4, …" or "Forget statement 4." Numbers therefore never move,
-   and results, generated files and error messages can refer to them.
+   and results, generated files and error messages can refer to them. What is left after all that is
+   [a document of its own](#the-program-as-it-is-now).
 
 ## What is checked
 
@@ -94,6 +95,23 @@ What a proof does not cover:
 - **Numbers past 9007199254740991.** To the solver whole numbers have no end. Generated code refuses larger ones.
 - **That the sentences finish,** and don't depend on their order. That is still tried with a few of each.
 - **Totals.** A promise can compare how many there are with any amount. It can't yet say anything about the total of a field.
+
+## The program as it is now
+
+A file that only grows is mostly history after a while. `given now` prints the rest: what is in force, in the clear form,
+under headings, in an order where nothing is used before it is said. `given why FILE.given 12` says how a statement came to be.
+[examples/workshop.given](examples/workshop.given) is a year of one workshop: 115 statements, of which 63 are left.
+
+- **It is a program.** Reading the document gives the same program, apart from the numbers. The tests hold it to that for every sample
+  and for thousands of programs with sentences replaced and taken out at random.
+- **The number after each sentence,** `# 4, 12`, is where in the file it is from. Anything after a `#` at the end of a sentence is a
+  note, in any file, and so is not read.
+- **What a thing has is one sentence,** whichever statements it came from. It stays when they are replaced, because other sentences
+  may rely on it, and so does what another file brought. Both are still shown.
+- **"Whenever" stays in the order of the file,** because that is the order they are done in. Something on the page takes the place
+  of what it replaced.
+- **`given why` never starts a check.** Which promises rest on a statement comes from the lock file. If something they depend on
+  has changed since, it says how many are not known.
 
 ## What is cached
 
@@ -298,7 +316,7 @@ after what it is made from, which nothing ever finished reading.
 | Proving promises for any number of things | done, and only in Blood |
 | Suggesting sentences, following examples, and warning about rights | done: the same sentences, stories and warnings |
 | Reading sentences, saying them back, and the published form | done: the same meanings, words and refusals, over tens of thousands of scrambled texts |
-| The `given` command | `read`, `check`, `build`, `core` and `forms`: the same output and the same exit code. One file that needs nothing else, for Linux, macOS and Windows. Code it can't run where it is, it writes, calls untried, and ends with 2 |
+| The `given` command | `read`, `now`, `why`, `check`, `build`, `core` and `forms`: the same output and the same exit code. One file that needs nothing else, for Linux, macOS and Windows. Code it can't run where it is, it writes, calls untried, and ends with 2 |
 | The lock file | done: byte for byte the same, and tested by letting the two programs take turns on one folder |
 | Building Blood, TypeScript and Svelte, and building with any program as a target | done: the same files, tried against the same changes. TypeScript is run by whichever of Node, Bun and Deno is there |
 | Building for databases, data files and drafting | next. Until then the program in Blood says to use the TypeScript one |
@@ -308,5 +326,3 @@ after what it is made from, which nothing ever finished reading.
 
 - Numbers are whole, and 1.5 is refused with a hint to count in cents or grams. Every target agrees about whole numbers and
   few agree about the rest. Exact decimals would need the same rounding in all of them.
-- **Long files.** After a hundred appended sentences, people need a view of only what is in force. The
-  data for that exists; the view does not.

@@ -1,0 +1,150 @@
+# A bike workshop, written down as it happened. After a year most of this file is history:
+# "given now examples/workshop.given" shows what is left, and "given why examples/workshop.given 12" how it got there.
+
+# January: a list of jobs
+
+A customer has a name.
+A bike belongs to a customer and has a make.
+A job belongs to a bike and has a note.
+Show customers as a list with name.
+Show bikes as a list with make.
+Show jobs as a list with note.
+Show a form to add a customer with name.
+Show a form to add a bike with customer and make.
+Show a form to add a job with bike and note.
+The page is called "Jobs".
+Whenever a customer is removed, remove that customer's bikes.
+Whenever a bike is removed, remove that bike's jobs.
+
+# February: which jobs are done?
+
+A job also has a done flag.
+Each job has a checkbox for done.
+Get jobs with done equals false as open jobs.
+Instead of statement 6, show open jobs as a list with note.
+Given customers from @db.customers.
+Given bikes from @db.bikes.
+Given jobs from @db.jobs.
+Get the number of open jobs as jobs to do.
+Show jobs to do.
+Instead of statement 10, the page is called "Workshop".
+
+# March: done was not enough, because a finished bike still has to be fetched
+
+A job also has a stage of waiting, working, ready or fetched.
+Instead of statement 15, get jobs with stage equals waiting as waiting jobs.
+Instead of statement 16, show waiting jobs as a list with note.
+Instead of statement 20, get the number of waiting jobs as jobs to do.
+Forget statement 14.
+Get jobs with stage equals working as jobs on the stand.
+Get jobs with stage equals ready as ready jobs.
+Show jobs on the stand as a list with note.
+Show ready jobs as a list with note.
+Each job in waiting jobs has a "Start" button to mark that job as working.
+Each job in jobs on the stand has a "Finish" button to mark that job as ready.
+Each job in ready jobs has a "Fetched" button to mark that job as fetched.
+Refuse anything that leaves more than 2 jobs on the stand.
+Forget statement 5.
+
+# April: people who fix things
+
+A mechanic has a name and an away flag.
+Given mechanics from @db.mechanics.
+A job also belongs to a mechanic.
+Show mechanics as a list with name.
+Show a form to add a mechanic with name.
+Each mechanic has a checkbox for away.
+Get mechanics with away equals false as mechanics here.
+Instead of statement 35, refuse anything that leaves more than 1 job on the stand per mechanic, because the second stand is for paint.
+Instead of statement 9, show a form to add a job with bike, mechanic and note.
+Only add a job when its mechanic is in mechanics here.
+Whenever a mechanic is removed, remove that mechanic's jobs.
+Instead of statement 40, show mechanics here as a list with name.
+
+# May: removing a mechanic took a week of jobs with it
+
+Instead of statement 47, only remove a mechanic when it has no jobs.
+There are never jobs whose mechanic is not in mechanics.
+Instead of statement 48, show mechanics as a list with name and the number of jobs.
+Only remove a bike when it has no jobs.
+Forget statement 12.
+Forget statement 11.
+Only remove a customer when it has no bikes.
+
+# June: parts
+
+A part has a name, a price number and a stock number.
+Given parts from @db.parts.
+A use belongs to a job and belongs to a part and has a quantity number.
+Given uses from @db.uses.
+Show parts as a list with name and stock.
+Show a form to add a part with name, price and stock.
+Show a form to add a use with job, part and quantity.
+Whenever a job is removed, remove that job's uses.
+Whenever a part is removed, remove that part's uses.
+Whenever a use is added, decrease stock of that use's part by 1.
+Refuse anything that leaves parts with stock less than 0.
+Only add a use when its quantity is at least 0.
+Instead of statement 65, whenever a use is added, decrease stock of that use's part by that use's quantity, because three spokes were counted as one.
+Instead of statement 67, only add a use when its quantity is at least 1, because a use of none is a typing mistake.
+Get parts with stock less than 1 as missing parts.
+Show missing parts as a list with name.
+Instead of statement 70, get parts with stock less than 2 as missing parts.
+Instead of statement 71, show missing parts as a list with name and stock, lowest stock first.
+Instead of statement 60, show parts as a list with name, price and stock, sorted by name.
+
+# July: the front page got too long
+
+Instead of statement 4, show customers as a list with name and the number of bikes.
+Instead of statement 75, show customers as a list with name and the number of bikes, sorted by name.
+Show "To do today:".
+Forget statement 77.
+Instead of statement 22, the page is called "Spoke & Chain".
+The page is about "What is on the stand".
+Instead of statement 80, the page is about "What is on the stand, and what is ready to fetch".
+Instead of statement 25, show waiting jobs as a list with note, oldest first.
+Instead of statement 31, show ready jobs as a list with note, newest first.
+
+# August: a job ends when the bike is fetched and paid for
+
+A job also has a price number and a paid flag.
+Only remove a job when its stage is fetched.
+Each job in ready jobs has a "Paid" button to mark that job as paid.
+Only change stage of a job when its paid is true.
+Instead of statement 87, refuse anything that leaves jobs with stage equals fetched and paid equals false, because that also stopped work from starting.
+Instead of statement 85, only remove a job when its stage is fetched and its paid is true.
+Instead of statement 89, only remove a job when its stage is fetched or its stage is waiting, because people change their minds.
+Instead of statement 83, show ready jobs as a list with note and price, newest first.
+Get the total price of ready jobs as money to come.
+Show money to come.
+
+# September: a mechanic went on holiday with three bikes on the list
+
+There are never waiting jobs whose mechanic is not in mechanics here.
+Only change away of a mechanic when it has no jobs.
+Instead of statement 95, whenever a mechanic becomes away, remove waiting jobs with mechanic equals that mechanic.
+Instead of statement 96, refuse anything that leaves waiting jobs whose mechanic is not in mechanics here, because the list of what people asked for was gone.
+Forget statement 94.
+Instead of statement 51, show mechanics as a list with name and the number of waiting jobs.
+
+# October: loose ends
+
+Instead of statement 44, refuse anything that leaves more than 2 jobs on the stand per mechanic.
+Instead of statement 100, refuse anything that leaves more than 1 job on the stand per mechanic, because two at once went wrong again.
+A customer also has a phone.
+Instead of statement 7, show a form to add a customer with name and phone.
+Instead of statement 76, show customers as a list with name, phone and the number of bikes, sorted by name.
+Instead of statement 62, show a form to add a use with job, part and quantity.
+Instead of statement 72, get parts with stock less than 3 as missing parts.
+Forget statement 82.
+Show waiting jobs as a list with note, oldest first.
+Instead of statement 26, get the number of waiting jobs as jobs waiting.
+Instead of statement 21, show jobs waiting.
+
+# December: what must be so, whatever else changes
+
+There are never more than 1 jobs on the stand per mechanic.
+There are never uses whose job is not in jobs.
+Forget statement 50.
+For example, add a customer and add a bike with customer equals 1 and remove customer 1, then it is refused.
+For example, add a part with stock equals 5 and add a mechanic and add a bike and add a job with bike equals 1 and mechanic equals 1 and add a use with job equals 1 and part equals 1 and quantity equals 3, then there is 1 part with stock equals 2.

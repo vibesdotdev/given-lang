@@ -158,6 +158,15 @@ priv fn fresh<T: std.Clone>(m: Module, have: Vec<str>, xs: Vec<Own<T>>) -> Vec<O
     out
 }
 
+/// These go before anything said here, so it makes no difference where in the file "Use" is.
+priv fn before_mine<T: std.Clone>(move new: Vec<Own<T>>, old: Vec<Own<T>>) -> Vec<Own<T>> {
+    let out: Vec<Own<T>> = []
+    for x in old { if !module_of(x.n).is_empty() { out.push(Own { n: x.n.clone(), m: x.m.clone() }) } }
+    out.append_move(move new)
+    for x in old { if module_of(x.n).is_empty() { out.push(Own { n: x.n.clone(), m: x.m.clone() }) } }
+    out
+}
+
 /// Everything the other file says comes along, so its promises hold here too. Its screens do not.
 fn Reader.bring(mut r: Reader, m: Module) fails { Trouble } {
     let have: Vec<str> = []
@@ -204,14 +213,14 @@ fn Reader.bring(mut r: Reader, m: Module) fails { Trouble } {
         else { r.spec.me = .Some((me.0.clone(), label(m, me.1))) }
     }
     for o in m.spec.ones { r.owns(m, o.m.name, r.spec.one(o.m.name).is_some())? }
-    r.spec.ones.append_move(fresh(m, have, m.spec.ones))
-    r.spec.sources.append_move(fresh(m, have, m.spec.sources))
-    r.spec.outsides.append_move(fresh(m, have, m.spec.outsides))
-    r.spec.rules.append_move(fresh(m, have, m.spec.rules))
-    r.spec.everys.append_move(fresh(m, have, m.spec.everys))
-    r.spec.guards.append_move(fresh(m, have, m.spec.said_guards()))
-    r.spec.refuses.append_move(fresh(m, have, m.spec.refuses))
-    r.spec.promises.append_move(fresh(m, have, m.spec.promises))
+    r.spec.ones = before_mine(fresh(m, have, m.spec.ones), r.spec.ones)
+    r.spec.sources = before_mine(fresh(m, have, m.spec.sources), r.spec.sources)
+    r.spec.outsides = before_mine(fresh(m, have, m.spec.outsides), r.spec.outsides)
+    r.spec.rules = before_mine(fresh(m, have, m.spec.rules), r.spec.rules)
+    r.spec.everys = before_mine(fresh(m, have, m.spec.everys), r.spec.everys)
+    r.spec.guards = before_mine(fresh(m, have, m.spec.said_guards()), r.spec.guards)
+    r.spec.refuses = before_mine(fresh(m, have, m.spec.refuses), r.spec.refuses)
+    r.spec.promises = before_mine(fresh(m, have, m.spec.promises), r.spec.promises)
     for x in m.spec.modules { if !have.contains(x.name) { r.spec.modules.push(x.clone()) } }
     r.spec.modules.push(m.clone())
 }
@@ -248,6 +257,12 @@ fn Reader.still(r: Reader, m: Meaning) fails { Trouble } {
         }
         if about_all { fail r.not("what is so can't depend on who is asking", "What someone may do can: \"Only add … when …\", \"Only change … when …\" or \"Only remove … when …\".") }
     }
+    if m is .Value { field, set } { if r.spec.things[r.of(set)].single.is_none() { fail r.not("there can be many $set now, so I don't know whose $field to show", "Replace this statement too, or say again that there is one.") } }
+    if m is .Example(x) { for step in x.does { if step is .Answer { thing, with, .. } {
+        let given = false
+        if r.spec.outside_of(thing) is .Some(o) { for w in with { if w.0 == "answer" { if w.1 is .Text(a) { given = r.spec.outsides[o].m.answers.contains(a) } } } }
+        if !given { fail r.not("nothing gives a $thing this answer now", "Replace this statement too, or say again what answers.") }
+    } } }
     if m is .Tell(number) { if r.spec.number_at(number) is .None { fail r.not("this uses \"$number\", which no longer means anything", "Replace this statement too, or give that name a new meaning.") } }
     let changed: Vec<u64> = []
     for e in m.effects() {

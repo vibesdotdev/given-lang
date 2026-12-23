@@ -127,6 +127,31 @@ fn Spec.pred_said(s: Spec, p: Pred, who: str, me: str) -> str {
     }
 }
 /// `it`: "when it has no sessions", and otherwise "users that have no sessions".
+/// Every way that these belong to the same thing as they do by `by`. With more than one, "it has no loans" is not enough.
+fn Spec.ways(s: Spec, set: str, by: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let t = s.of(set) ?? { return out }
+    let to = if s.things[t].field(by) is .Some(f) { f.to.clone() } else { "" }
+    for f in s.things[t].fields { if f.kind == .Ref && f.to == to { out.push(f.name.clone()) } }
+    out
+}
+/// Having none is said once for every way of belonging, and having some only when there is one way.
+fn Spec.enough(s: Spec, ps: Vec<Pred>, p: Pred, mine: bool) -> bool {
+    let .In { field, not, set, by } = p else { return true }
+    let .Some(b) = by else { return true }
+    let ways = s.ways(set, b)
+    if ways.len() < 2 { return true }
+    for w in ways {
+        let same = Pred.In { field: field.clone(), not, set: set.clone(), by: .Some(w.clone()) }
+        if !not || !ps.contains(if mine { Pred.Me { is_so: .Some(same) } } else { same }) { return false }
+    }
+    true
+}
+/// "it has no loans", in full: "there is no loan with guarantor equals its id".
+fn Spec.having(s: Spec, p: Pred, me: str) -> str {
+    let .In { field, not, set, by } = p else { return "" }
+    "there is ${if not { "no" } else { "a" }} ${s.one_said(set)} with ${by ?? ""} equals ${if me == "me" { "me" } else { "$me $field" }}"
+}
 fn Spec.preds_said(s: Spec, ps: Vec<Pred>, who: str, it: bool) -> str {
     let me = if it { "its" } else { "their" }
     if ps.len() == 1 { if ps[0] is .Any(of) { let out: Vec<str> = []; for p in of { out.push(s.preds_said([p.clone()], who, it)) }; return std.text.join(out, " or ") } }
@@ -135,6 +160,12 @@ fn Spec.preds_said(s: Spec, ps: Vec<Pred>, who: str, it: bool) -> str {
     let out: Vec<str> = []
     for i in 0..ps.len() {
         let p: view Pred = ps[i]
+        if p is .Me { is_so } { if is_so is .Some(x) { if !s.enough(ps, x, true) {
+            if x is .In { not, .. } { if not { out.push("I am signed in") } }
+            out.push(s.having(x, "me"))
+            continue
+        } } }
+        if !s.enough(ps, p, false) { out.push("${if i > 0 || it { "" } else { "where " }}${s.having(p, me)}"); continue }
         out.push(match p {
             .Me { .. } | .None { .. } | .Any { .. } => s.pred_said(p, who, me)
             .Test { of } => if it { s.expr_said(of, who, "its") } else { "${if i > 0 { "" } else { "where " }}${s.expr_said(of, who, "their")}" }
@@ -204,8 +235,14 @@ priv fn kind_said(f: Field) -> str {
 priv fn fields_said(name: str, fields: Vec<Field>) -> str {
     let parts: Vec<str> = []
     let owned: Vec<str> = []
-    for f in fields {
-        if f.kind != .Ref { owned.push(kind_said(f)); continue }
+    for i in 0..fields.len() {
+        let f = fields[i].clone()
+        if f.kind != .Ref {
+            owned.push(kind_said(f))
+            let more = i + 2 < fields.len() && fields[i + 1].kind != .Ref && fields[i + 2].kind != .Ref
+            if f.kind == .Choice && more { parts.push("has ${listed(owned, "and")}"); owned = [] } // a comma here would go on with the choices
+            continue
+        }
         if !owned.is_empty() { parts.push("has ${listed(owned, "and")}"); owned = [] }
         parts.push("belongs to ${an(f.to)}${if f.name == f.to { "" } else { " as ${f.name}" }}")
     }
@@ -276,7 +313,7 @@ fn Spec.sentence(s: Spec, x: Meaning) -> str {
         .Promise { what } => "there are never ${s.limit_said(what)}"
         .Show { set, fields, order } => {
             let cs: Vec<str> = []
-            for c in fields { cs.push(match c { .Field { name } => name.clone(), .Count { set: n, .. } => "the number of $n" }) }
+            for c in fields { cs.push(match c { .Field { name } => name.clone(), .Count { set: n, by } => "the number of $n${if s.ways(n, by).len() > 1 { " as $by" } else { "" }}" }) }
             "show $set as a list${if cs.is_empty() { "" } else { " with ${listed(cs, "and")}" }}${if order is .Some(o) { ", ${s.order_said(set, o)}" } else { "" }}"
         }
         .Text { text } => "show \"$text\""

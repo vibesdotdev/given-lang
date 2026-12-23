@@ -3,6 +3,8 @@ namespace given
 // What people type: "given read app.given". src/cli.ts is the same in TypeScript, and does the rest of the commands.
 
 const USAGE: str = "given read FILE.given      say back what each sentence means
+given now FILE.given       the program as it is now, without what was replaced
+given why FILE.given 12    how statement 12 came to be, and what rests on it
 given check FILE.given     find sentences that break, fight or loop
 given build FILE.given --to TARGET   check, then generate: typescript, svelte or blood, or anything else with a program of your own: --to ./my-target
 given core FILE.given      the published form, which such a program is given
@@ -10,7 +12,7 @@ given forms                list the kinds of sentence
 
 build    --out DIR         where generated files go (default: out/NAME/TARGET)
          --even-if-unsure  also when a check gave up, but never when something breaks
-check    --upto N          how many of each thing to try (default 2)
+check    --upto N          how many of each thing to try (default 2), and for \"why\", how many were tried
          --proved          stop unless every promise is proved for any number of things, which takes z3 or cvc5
 
 given --version            which one this is
@@ -64,17 +66,29 @@ priv fn read_back(spec: given.english.Spec, p: Paint, mut out: Printed) {
     for m in spec.modules { out.line(p.dim("     Also true here: everything in ${m.key} (${m.spec.statements.len()} statements)")) }
 }
 
-priv fn numbered(ns: Vec<str>) -> str {
-    let all = ns.clone()
-    all.sort_by { (a: str, b: str) -> Ordering => by_n(a, b) }
-    if all.len() < 2 { return std.text.join(all, "") }
-    "${std.text.join(all.slice(0, all.len() - 1), ", ")} and ${all[all.len() - 1]}"
-}
 fn lock_of(path: str) -> given.english.Lock needs { std.sys.Fs } fails { Odd } {
     let text = try { std.sys.Fs.read_text("$path.lock")? } catch { _ => return given.english.Lock {} }
     given.english.Lock.read(text)?
 }
 fn save(path: str, lock: given.english.Lock) needs { std.sys.Fs } fails { Odd, std.sys.IoError } { std.sys.Fs.write("$path.lock", std.bytes.of_str(lock.text()?))? }
+
+priv fn Paint.look(p: Paint) -> given.english.Look { if p.on { given.english.Look { title: "\u{1b}[1m", note: "\u{1b}[2m", end: "\u{1b}[0m" } } else { given.english.Look {} } }
+priv fn show_now(path: str, spec: given.english.Spec, p: Paint, mut out: Printed) {
+    let left: u64 = 0
+    for s in spec.statements { if s.forgotten_by == 0 && !(s.meanings.all { m => m is .Forget { .. } }) { left += 1 } }
+    out.line(p.dim("# ${given.english.base_name(path)} as it is now: $left of its ${spec.statements.len()} statements. A number after a sentence is where it is from."))
+    out.line("\n${spec.written(spec.now(), p.look())}")
+}
+priv fn show_why(path: str, spec: given.english.Spec, which: str, upto: u64, p: Paint, mut out: Printed) needs { std.sys.Fs } fails { Odd, Halt } {
+    let n = std.num.parse_u64(which) ?? 0
+    if n == 0 || n > spec.statements.len() { fail Halt { why: if which.is_empty() { "Say which statement: given why $path 12" } else { "There is no statement $which in $path, which has ${spec.statements.len()}." } } }
+    out.line(spec.why(n, given.english.remembered(spec, lock_of(path)?, upto, locks_of(spec)?)?, p.look()))
+}
+priv fn locks_of(spec: given.english.Spec) -> Vec<(str, given.english.Lock)> needs { std.sys.Fs } fails { Odd } {
+    let out: Vec<(str, given.english.Lock)> = []
+    for m in spec.modules { out.push((m.name.clone(), lock_of(m.key)?)) }
+    out
+}
 
 /// "up to 2 books, loans one at a time, price 0, 100 or 101"
 priv fn covered(u: Upto) -> str {
@@ -95,13 +109,9 @@ priv fn some_of(xs: Vec<str>, last: str) -> str { if xs.len() < 2 { std.text.joi
 priv enum Found { Holds, Unsure, Breaks, Unproved } // the last only when asked for proof
 /// Says what holds, what breaks and what it gave up on, and which of these there was.
 priv fn check_file(path: str, spec: given.english.Spec, mut lock: given.english.Lock, upto: u64, proved: bool, p: Paint, mut out: Printed) -> Found needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Odd, Halt } {
-    let locks: Vec<(str, given.english.Lock)> = []
+    let locks = locks_of(spec)?
     let history = given.english.changed_history(spec, lock)?
-    for m in spec.modules {
-        let theirs = lock_of(m.key)?
-        for h in given.english.changed_history(m.spec, theirs)? { history.push("${m.name}.given: $h") }
-        locks.push((m.name.clone(), move theirs))
-    }
+    for i in 0..locks.len() { for h in given.english.changed_history(spec.modules[i].spec, locks[i].1)? { history.push("${locks[i].0}.given: $h") } }
     if !history.is_empty() { fail Halt { why: "${p.with(31, "These files only grow.")}\n${std.text.join(history.map { h => "  $h" }, "\n")}" } }
     let broken = false
     let unsure = false
@@ -115,7 +125,7 @@ priv fn check_file(path: str, spec: given.english.Spec, mut lock: given.english.
         let proof = if i < proofs.each.len() { proofs.each[i].clone() } else { given.english.Proven {} }
         if i < proofs.each.len() && !proof.proved { open.push(v.title.clone()) }
         i += 1
-        let rests = if v.needs.is_empty() { "" } else { ", rests on ${numbered(v.needs)}" }
+        let rests = if v.needs.is_empty() { "" } else { ", rests on ${given.english.numbered(v.needs)}" }
         let known = if !proof.from.is_empty() { ", settled in ${proof.from}.given" } else if proof.kept { ", unchanged" } else { "" }
         // A proof is worth more than having tried a lot, and is as good when there was too much to try.
         if proof.proved { out.line("${p.with(32, "always")} ${v.title}. ${p.dim("proved for any number of things by ${proof.by}$rests$known")}"); continue }
@@ -215,7 +225,7 @@ pub fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.P
     if rest.len() == 1 && given.english.among(rest[0], "--help -h help") { std.sys.Stdio.write_out("$USAGE\n")?; return 0 }
     if rest.len() == 1 && rest[0] == "--version" { std.sys.Stdio.write_out("given $VERSION\n")?; return 0 }
     if !rest.is_empty() && given.english.among(rest[0], "data draft lift") { std.sys.Stdio.eprintln("${rest[0]} $ELSEWHERE"); return 1 }
-    if rest.len() != 2 || !given.english.among(rest[0], "read check build core") || upto == 0 { std.sys.Stdio.eprintln(USAGE); return 1 }
+    if rest.len() != 2 && !(rest.len() == 3 && rest[0] == "why") || !given.english.among(rest[0], "read now why check build core") || upto == 0 { std.sys.Stdio.eprintln(USAGE); return 1 }
     let ok = true
     let code: u8 = 1
     let why = try {
@@ -223,6 +233,8 @@ pub fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.P
         let path = slashed(rest[1])
         let spec = load(path, p)?
         if verb == "read" { read_back(spec, p, mut out) }
+        else if verb == "now" { show_now(path, spec, p, mut out) }
+        else if verb == "why" { show_why(path, spec, if rest.len() > 2 { rest[2].clone() } else { "" }, upto, p, mut out)? }
         else if verb == "core" { let j = given.english.Json.new(); j.core(given.english.lower(spec)); out.line(std.text.from_utf8_lossy(given.english.spaced(j.out))) }
         else {
             let lock = lock_of(path)?

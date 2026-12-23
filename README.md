@@ -67,6 +67,8 @@ one written in TypeScript, which says the same as the other, word for word, but 
 
 ```sh
 bun install
+bun src/cli.ts now examples/workshop.given                # a long file as it is now, without what was replaced
+bun src/cli.ts why examples/workshop.given 101            # how a sentence came to be, and what rests on it
 bun src/cli.ts check examples/users.given                 # read, check, build, core and forms, as above
 bun src/cli.ts build examples/users.given --to sqlite     # or postgres, mysql, and all of the above
 bun src/cli.ts build samples/todo.given --to examples/targets/python             # or a target of your own
@@ -115,6 +117,8 @@ them is not proved but tried, change by change. [DESIGN.md](DESIGN.md#what-is-pr
   of these into Python, and are accepted because what they make agrees with the checker.
 - [examples/users.given](examples/users.given) grows the way a real file would: a rule, a promise that
   exposes a hole in it, and the sentences appended to fix it.
+- [examples/workshop.given](examples/workshop.given) is a file after a year: 115 sentences, 44 of which replace or take out an earlier one.
+  `given now` shows the 63 that are left as one document.
 - [examples/lift/Members.svelte](examples/lift/Members.svelte) is ordinary Svelte with a bug.
   [examples/members.given](examples/members.given) is what it was lifted to, plus the promise that
   found the bug and the sentence that fixed it.

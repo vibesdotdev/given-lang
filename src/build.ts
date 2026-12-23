@@ -12,7 +12,7 @@ import { mkdir } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { lower } from './core'
 import { hash, saidOf, type N, type Spec } from './ir'
-import { checkExample, checkPromise, checkSettles, describe, everything, implied, promiseSlice, sliceKey, statementsIn, whole, type Result } from './check'
+import { checkExample, checkPromise, checkSettles, describe, everything, implied, promiseSlice, sliceKey, statementsIn, whole, type Promise_, type Result } from './check'
 import { conform, type Conformance } from './conform'
 import { Untried, type Target } from './targets/target'
 
@@ -54,26 +54,33 @@ function homeOf(ns: N[]): string | undefined {
   return names.size === 1 ? [...names][0] || undefined : undefined
 }
 
+/** Every promise, and what is already known about it as things are now. Works nothing out, so it is quick. */
+export function remembered(spec: Spec, lock: Lock, scope: number, locks: Record<string, Lock> = {}): { p: Promise_; title: string; key: string; old?: Checked }[] {
+  return [...spec.promises, ...implied(spec)].map((p, promise) => {
+    const slice = promiseSlice(spec, p)
+    const title = describe(spec, p)
+    const home = homeOf([p.n, ...statementsIn(spec, slice)])
+    const there = home === undefined ? home : locks[home]?.checks[sliceKey(spec, slice, { promise }, scope, home)]
+    const key = sliceKey(spec, slice, { promise }, scope)
+    if (there?.status === 'holds') return { p, title, key, old: { title, result: { ...there, needs: there.needs.map((x) => `${home} ${x}`) }, kept: true, from: home } }
+    return { p, title, key, ...(key in lock.checks ? { old: { title, result: lock.checks[key]!, kept: true } } : {}) }
+  })
+}
+
 /**
  * `locks` holds what the files this one uses already know about themselves. A promise that nothing here
  * can affect was settled there, and is not worked out again.
  */
 export function checkAll(spec: Spec, lock: Lock, scope: number, locks: Record<string, Lock> = {}): Checked[] {
   const used: Lock['checks'] = {}
+  const known = remembered(spec, lock, scope, locks)
   const run = (title: string, key: string, go: () => Known): Checked => {
     const kept = key in lock.checks
     const result = kept ? lock.checks[key]! : go()
     used[key] = result
     return { title, result, kept }
   }
-  const out = [...spec.promises, ...implied(spec)].map((p, promise): Checked => {
-    const slice = promiseSlice(spec, p)
-    const title = describe(spec, p)
-    const home = homeOf([p.n, ...statementsIn(spec, slice)])
-    const there = home === undefined ? home : locks[home]?.checks[sliceKey(spec, slice, { promise }, scope, home)]
-    if (there?.status === 'holds') return { title, result: { ...there, needs: there.needs.map((x) => `${home} ${x}`) }, kept: true, from: home }
-    return run(title, sliceKey(spec, slice, { promise }, scope), () => checkPromise(spec, p, scope))
-  })
+  const out = known.map(({ p, title, key, old }): Checked => (old?.from ? old : run(title, key, () => checkPromise(spec, p, scope))))
   if (spec.rules.length || saidOf(spec.guards).length || spec.refuses.length || spec.everys.length)
     out.push(run('The sentences finish, and never disagree with each other', sliceKey(spec, everything(spec), 'settles', scope), () => checkSettles(spec, scope)))
   for (const example of spec.examples) out.push(run(`Example ${example.n}`, sliceKey(spec, whole(spec), { example }, 0), () => checkExample(spec, example)))

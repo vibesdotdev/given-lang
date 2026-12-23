@@ -93,7 +93,11 @@ class Lowering {
   }
   pred(p: Pred, row: CoreExpr, it: CoreExpr): CoreExpr {
     if (p.op === 'is') return this.expr(p.test, { row, it })
-    if (p.op === 'me') return p.is ? this.pred(p.is, ME, ME) : { op: 'eq', a: get('id', ME), b: get('id', ME) } // nothing is not even itself
+    if (p.op === 'me') {
+      const someone: CoreExpr = { op: 'eq', a: get('id', ME), b: get('id', ME) } // nothing is not even itself
+      const is = p.is && this.pred(p.is, ME, ME)
+      return !is ? someone : p.is!.op === 'notin' ? all([someone, is]) : is // nobody has nothing, which must not let them in
+    }
     if (p.op === 'any') return { op: 'or', of: p.of.map((x) => this.pred(x, row, it)) }
     if (p.op === 'none') return { op: 'not', of: { op: 'some', set: p.set, as: this.fresh(), where: all([]) } }
     if (p.op === 'in' || p.op === 'notin') {
