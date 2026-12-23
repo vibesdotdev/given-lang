@@ -1,0 +1,459 @@
+namespace given.english
+
+// What someone is told when a sentence refuses what they did. "Refuse anything that leaves more than 2 cards in progress." is said to
+// the program. Whoever moved the card is told "There can't be more than 2 cards in progress." It is made here for every target, from
+// what the sentence means, unless the program has words of its own for it: When statement 7 refuses, say "…".
+//
+// A condition is first taken apart into bits: what it is about, and what is so of that. Then they are put together again as
+// "its door is not a full door", "whose door is not a full door", "You have to be an admin", or whatever the sentence needs.
+
+/// The words that a program has for one of its refusals.
+pub struct OwnWords { of: str, text: str } // of: the statement that refuses, as "7" or "accounts 7"
+
+/// One thing that is or isn't so. `of`: what it is about. With `mine`, that is whose `mine` you are. `any`: one of these is so.
+/// `less`: how to say `rest` after "no" or "any". `full`: a condition that is about nothing in particular, or can't be taken apart.
+struct Bit { of: Expr = .Lit { value: .Number { value: 0 } }, have: bool = false, no: bool = false, rest: str = "", less: str = "", mine: str = "", full: str = "", any: Vec<Vec<Bit>> = [] }
+
+/// `root`: what the whole sentence is about, which is "it", or `far` from inside something else, where "it" would be that.
+struct Voice { spec: Spec, root: u64, far: str = "", inside: bool = false, names: Vec<(str, u64)> = [] }
+
+/// What someone can be: a flag with this name is something you are and not how you are, and a thing with it is "they".
+priv const PEOPLE: str = "admin administrator moderator manager owner member editor guest teacher student boss leader captain host winner loser parent child adult minor veteran volunteer vip author writer driver doctor nurse trainer coach supervisor director subscriber customer mechanic engineer voter chef cook dentist plumber cleaner designer developer sponsor founder superuser judge referee helper organiser organizer reviewer approver treasurer secretary president employee contractor patient user person friend tenant player reader borrower lender client visitor worker pupil colleague passenger renter buyer seller candidate applicant speaker attendee participant contact cashier agent operator bot"
+priv const ME: Expr = .Var { name: "me" }
+
+fn Spec.is_person(s: Spec, thing: str) -> bool { among(thing, PEOPLE) || (if s.me is .Some(me) { me.0 == thing } else { false }) }
+/// As a page calls it: "last name" for last-name.
+fn said(field: str) -> str { field.replace("-", " ") }
+/// "its hours are", and not "its hours is"
+fn is_many(field: str) -> bool { singular(field) != field && !ends_in(field, "us is as news") }
+priv fn ends_in(word: str, ways: str) -> bool { for w in ways.split(" ") { if word.ends_with(w) { return true } }; false }
+priv fn mirrored(op: given.Op) -> given.Op { match op { .Gt => .Lt, .Lt => .Gt, .Ge => .Le, .Le => .Ge, _ => op } }
+priv fn parts_of(so: Expr) -> Vec<Expr> { if so is .And(of) { of.clone() } else { [so.clone()] } }
+priv fn first_upper(s: str) -> str { "${std.text.upper(cut(s, 0, 1))}${cut(s, 1, s.len)}" }
+
+// ---- names
+
+/// What this is called where it stands: "it", "your name", "that booking's start". `whole`: it stands by itself and not before what it is.
+fn Voice.np(v: Voice, e: Expr, whole: bool) -> str {
+    match e {
+        .Lit { value } => lit_said(value)
+        .Var { name } => {
+            if name == "me" { return "you" }
+            let root = name == "row" || name == "it"
+            if root && v.inside { return v.far.clone() }
+            let t = if root { v.root } else { v.loop_of(name) ?? { return name.clone() } } // someone with a name: user A
+            let thing = v.spec.things[t].name.clone()
+            if whole { "that $thing" } else if v.spec.is_person(thing) { "they" } else { "it" }
+        }
+        .Find { id, .. } => v.np(id, whole)
+        .Get { field, of } => if field == "id" { v.np(of, whole) } else { "${v.whose(of)} ${said(field)}" }
+        .Count { set, name, so } => {
+            let c = v.counted(set, name, so)
+            if c.of is .Some(x) { "the number of ${c.many} ${v.np(x, false)} ${if v.are(x) { "have" } else { "has" }}${c.rels}" } else { "the number of ${c.many}${c.rels}" }
+        }
+        .Two { op, a, b } => "${v.np(a, whole)} ${op_name(op)} ${v.np(b, whole)}"
+        _ => v.spec.expr_said(e, "", "its")
+    }
+}
+fn Voice.whose(v: Voice, e: Expr) -> str {
+    let x = v.np(e, false)
+    if x == "it" { "its" } else if x == "they" { "their" } else if x == "you" { "your" } else { "$x's" }
+}
+fn Voice.loop_of(v: Voice, name: str) -> Option<u64> { let at: Option<u64> = .None; for n in v.names { if n.0 == name { at = .Some(n.1) } }; at }
+fn Voice.field(v: Voice, e: Expr) -> Option<Field> { v.spec.kind(e, Env { names: v.names.clone(), row: .Some(v.root), it: .Some(v.root) }) }
+/// Does what this is called go with "are" and "have"?
+fn Voice.are(v: Voice, e: Expr) -> bool {
+    match e {
+        .Get { field, of } => if field == "id" { v.are(of) } else { is_many(field) }
+        .Find { id, .. } => v.are(id)
+        .Var { .. } => { let x = v.np(e, false); x == "you" || x == "they" }
+        _ => false
+    }
+}
+/// One of a set as a noun, and many of them. What has no word for what it is made of is "loans in overdue".
+fn Spec.noun(s: Spec, set: str, one: bool) -> str {
+    let t = s.thing_said(set)
+    if set.starts_with("my ") { let x = cut(set, 3, set.len); return if one { "${s.one_said(set).replace("my ", "")} of yours" } else { "$x of yours" } }
+    if s.one_said(set) == set { return if one { "$t in $set" } else { "${plural(t)} in $set" } }
+    if one { s.one_said(set) } else { set.clone() }
+}
+/// What it is to be in this set.
+fn Spec.being_in(s: Spec, set: str) -> str {
+    if s.view_at(set).is_none() { return "there" }
+    if set.starts_with("my ") { return "one of your ${cut(set, 3, set.len)}" }
+    if s.one_said(set) == set { "in $set" } else { an(s.one_said(set)) }
+}
+
+// ---- taking a condition apart
+
+/// The conditions on one of a set: what it belongs to, if that says it best, and the rest of them.
+struct Counted { of: Option<Expr>, by: str = "", ways: u64 = 0, one: str, many: str, rels: str, rel: str } // rels: for many of them, rel: for one
+fn Voice.counted(v: Voice, set: str, name: str, so: Expr) -> Counted {
+    let t = v.spec.of(set) ?? { return Counted { of: .None, one: set.clone(), many: set.clone(), rels: "", rel: "" } }
+    let all = parts_of(so)
+    let c = Counted { of: .None, one: v.spec.noun(set, true), many: v.spec.noun(set, false), rels: "", rel: "" }
+    let same: u64 = 0
+    for x in all { if v.same(x, name).is_some() { same += 1 } }
+    if same < 2 || same < all.len() { for i in 0..all.len() {
+        let .Two { op, a, b } = all[i] else { continue }
+        if op != .Eq { continue }
+        for x in [(a.clone(), b.clone()), (b.clone(), a.clone())] {
+            let .Get { field, of } = x.0 else { continue }
+            if of != var(name) || c.of.is_some() { continue }
+            let f = v.spec.things[t].field(field) ?? { continue }
+            if f.kind != .Ref || !(x.1 is .Get { .. } | .Var { .. } | .Find { .. }) { continue }
+            c.of = .Some(if x.1 is .Get { field: g, of: o } { if g == "id" { o.clone() } else { x.1.clone() } } else { x.1.clone() })
+            c.by = field.clone()
+            c.ways = v.spec.ways(set, field).len()
+        }
+        if c.of.is_some() { all = without(all, i); break }
+    } }
+    let w = v.clone()
+    w.names.push((name.clone(), t))
+    w.inside = true
+    c.rels = w.rels(all, name, true, [])
+    c.rel = w.rels(all, name, false, [])
+    c
+}
+priv fn without(all: Vec<Expr>, i: u64) -> Vec<Expr> { let out: Vec<Expr> = []; for k in 0..all.len() { if k != i { out.push(all[k].clone()) } }; out }
+/// The field that has to be the same as that of what the sentence is about.
+fn Voice.same(v: Voice, e: Expr, name: str) -> Option<str> {
+    let .Two { op, a, b } = e else { return .None }
+    if op != .Eq { return .None }
+    for x in [(a.clone(), b.clone()), (b.clone(), a.clone())] {
+        if x.0 is .Get { field, of } { if of == var(name) && field != "id" && (x.1 == get(field, var("row")) || x.1 == get(field, var("it"))) { return .Some(field.clone()) } }
+    }
+    .None
+}
+
+fn Voice.bits(v: Voice, e: Expr, no: bool) -> Vec<Bit> {
+    match e {
+        .Not { of } => v.bits(of, !no)
+        .And { of } => if no { [Bit { full: "not everything is so: ${v.all_said(v.of_all(of))}" }] } else { v.of_all(of) }
+        .Divides { by, of } => [Bit { of: of.clone(), no, rest: "divisible by $by" }]
+        .Some { set, name, so } => [v.some_bit(set, name, so, no)]
+        .Two { op, a, b } => [v.two_bit(if no { flipped(op) } else { op }, a, b)]
+        _ => [Bit { full: "${v.np(e, false)} is ${if no { "not " } else { "" }}so" }]
+    }
+}
+fn Voice.of_all(v: Voice, es: Vec<Expr>) -> Vec<Bit> { let out: Vec<Bit> = []; for e in es { out.append_move(v.bits(e, false)) }; out }
+fn Voice.some_bit(v: Voice, set: str, name: str, so: Expr, no: bool) -> Bit {
+    let all = parts_of(so)
+    let id = get("id", var(name))
+    let other = false
+    if all.len() > 0 { if all[0] is .Two { op, a, b } { if a == id {
+        if op == .Eq && all.len() == 1 { return Bit { of: if b is .Get { field, of } { if field == "id" { of.clone() } else { b.clone() } } else { b.clone() }, no, rest: v.spec.being_in(set) } }
+        other = op == .Ne
+    } } }
+    if other { all = without(all, 0) }
+    let c = v.counted(set, name, .And { of: all.clone() })
+    if !other { if c.of is .Some(x) {
+        if c.ways < 2 { return Bit { of: x.clone(), have: true, no, rest: an("${c.one}${c.rel}"), less: "${c.many}${c.rels}" } }
+        return Bit { of: x.clone(), no, rest: "the ${said(c.by)} of ${an("${c.one}${c.rel}")}", less: "the ${said(c.by)} of any ${c.one}${c.rel}" }
+    } }
+    // Two that have the same, and one of those is another one, belong to the same as well.
+    let rel = if other && c.of.is_some() { let w = v.clone(); w.names.push((name.clone(), v.spec.of(set) ?? 0)); w.inside = true; w.rels(all, name, false, []) } else { c.rel.clone() }
+    Bit { full: "there is ${if no { if other { "no other ${c.one}" } else { "no ${c.one}" } } else if other { "another ${c.one}" } else { an(c.one) }}$rel" }
+}
+fn Voice.two_bit(v: Voice, op: given.Op, a: Expr, b: Expr) -> Bit {
+    if b is .Count { .. } && !(a is .Count { .. }) || a is .Lit(_) && !(b is .Lit(_)) { return v.two_bit(mirrored(op), b, a) }
+    if a is .Count { set, name, so } { if b is .Lit(x) { if x is .Number(n) { if v.count_bit(op, set, name, so, n) is .Some(bit) { return bit } } } }
+    if op == .Eq || op == .Ne {
+        for x in [(a.clone(), b.clone()), (b.clone(), a.clone())] {
+            if x.1 != ME && x.1 != get("id", ME.clone()) || x.0 == ME { continue }
+            let (field, of): (str, Expr) = match x.0 { .Get { field, of } => (field.clone(), of.clone()), _ => ("id", x.0.clone()) }
+            return Bit { of, no: op == .Ne, mine: field }
+        }
+    }
+    let kind = v.field(a)
+    if kind is .Some(f) {
+        if f.kind == .Flag { if b is .Lit(x) { if x is .Flag(on) { return flag_bit(a, (op == .Ne) == on) } } }
+    }
+    let to = if v.field(b) is .Some(f) { f } else { Field { name: "", kind: .Number } }
+    let day = to.kind == .Date || (if kind is .Some(f) { f.kind == .Date } else { false })
+    let value = match b {
+        .Lit { value: x } => {
+            let plain = false
+            let one = ""
+            if kind is .Some(f) { plain = f.kind == .Choice; if f.kind == .Ref { one = "${f.to} " } }
+            if x is .Text(t) && plain { t.clone() } else { "$one${lit_said(x)}" }
+        }
+        _ => "${if to.kind == .Flag { "the same as " } else { "" }}${v.np(b, true)}"
+    }
+    let how = match op {
+        .Gt => if day { "after " } else { "more than " }
+        .Lt => if day { "before " } else { "less than " }
+        .Ge => if day { "on or after " } else { "at least " }
+        .Le => if day { "on or before " } else { "at most " }
+        _ => ""
+    }
+    Bit { of: a.clone(), no: op == .Ne, rest: "$how$value" }
+}
+/// "it is paid", "you are an admin". A name that is no such word stays a name.
+priv fn flag_bit(e: Expr, no: bool) -> Bit {
+    let .Get { field, of } = e else { return Bit { of: e.clone(), no, rest: "true" } }
+    Bit { of: if whats(field) is .Some(_) { of.clone() } else { e.clone() }, no, rest: whats(field) ?? "true" }
+}
+/// What something is when this is on.
+priv fn whats(flag: str) -> Option<str> {
+    if flag.starts_with("is-") { return whats(cut(flag, 3, flag.len)) }
+    let ws = flag.split("-")
+    if ws.len() > 1 && among(ws[0], "has can may will wants needs gets takes likes allows accepts sends shows was") { return .None }
+    .Some(if among(ws[ws.len() - 1], PEOPLE) { an(said(flag)) } else { said(flag) })
+}
+fn Voice.count_bit(v: Voice, op: given.Op, set: str, name: str, so: Expr, n: i64) -> Option<Bit> {
+    if op == .Lt && n <= 1 || op == .Le && n <= 0 || op == .Eq && n == 0 { return .Some(v.some_bit(set, name, so, true)) }
+    if op == .Gt && n <= 0 || op == .Ge && n <= 1 || op == .Ne && n == 0 { return .Some(v.some_bit(set, name, so, false)) }
+    let how = match op { .Lt => "fewer than", .Le => "at most", .Gt => "more than", .Ge => "at least", .Eq => "exactly", _ => { return .None } }
+    let c = v.counted(set, name, so)
+    let them = "$how $n ${if n == 1 { "${c.one}${c.rel}" } else { "${c.many}${c.rels}" }}"
+    if c.of is .Some(x) { return .Some(Bit { of: x.clone(), have: c.ways < 2, rest: if c.ways < 2 { them } else { "the ${said(c.by)} of $them" } }) }
+    .Some(Bit { full: "there ${if n == 1 { "is" } else { "are" }} $them" })
+}
+
+priv const SIGNED_IN: Bit = Bit { of: .Var { name: "me" }, rest: "signed in" }
+/// `subject`: what the condition is about, which is whoever is asking when it starts with "I" or "my".
+fn Voice.pred_bits(v: Voice, all: Vec<Pred>, p: Pred, subject: Expr) -> Vec<Bit> {
+    match p {
+        .Me { is_so } => if is_so is .Some(x) {
+            let mine: Vec<Pred> = []
+            for q in all { if q is .Me { is_so: y } { if y is .Some(z) { mine.push(z.clone()) } } }
+            // Someone who is not signed in has no loans either, but that is not enough.
+            let bs = v.pred_bits(mine, x, ME)
+            if bs.all({ b => b.no }) { bs.insert(0, SIGNED_IN.clone()) ?? {} }
+            bs
+        } else { [SIGNED_IN.clone()] }
+        .None { set } => [Bit { full: "there are no ${v.spec.noun(set, false)}" }]
+        .Any { of } => { let any: Vec<Vec<Bit>> = []; for x in of { any.push(v.pred_bits([x.clone()], x, subject)) }; [Bit { any }] }
+        .Test { of } => v.bits(of, false)
+        .Two { field, op, value } => [v.two_bit(op, get(field, subject.clone()), v.value(value))]
+        .In { field, not, set, by } => {
+            let of = if field == "id" { subject.clone() } else { get(field, subject.clone()) }
+            let .Some(b) = by else { return [Bit { of, no: not, rest: v.spec.being_in(set) }] }
+            // Every way of belonging said one by one is "it has no loans" too.
+            if v.spec.ways(set, b).len() > 1 && v.spec.enough(all, p, false) { return [Bit { of, have: true, no: not, rest: an(v.spec.noun(set, true)), less: v.spec.noun(set, false) }] }
+            [v.some_bit(set, "one of these", .Two { op: .Eq, a: get(b, var("one of these")), b: if field == "id" { get("id", subject.clone()) } else { of } }, not)]
+        }
+    }
+}
+fn Voice.value(v: Voice, x: Value) -> Expr {
+    match x {
+        .Lit { value } => .Lit { value: value.clone() }
+        .Its { field } => get(field, var("row"))
+        .Named { name } => var(name)
+        .Calc { of } => of.clone()
+    }
+}
+/// Without what is said twice, or goes without saying: who has to be the author of something has to be signed in.
+fn Voice.all_bits(v: Voice, ps: Vec<Pred>) -> Vec<Bit> {
+    let out: Vec<Bit> = []
+    for p in ps { out.append_move(v.pred_bits(ps, p, var("row"))) }
+    let signed = out.any { b => !b.no && (!b.mine.is_empty() || (b.of == ME || b.of is .Get { of: x, .. } && x == ME) && b.rest != "signed in") }
+    let once_: Vec<Bit> = []
+    let known: Vec<str> = []
+    for b in out { let x = v.clause(b, true); if !known.contains(x) && !(signed && b.of == ME && b.rest == "signed in") { known.push(x); once_.push(b.clone()) } }
+    once_
+}
+
+// ---- and putting it together
+
+/// "its door is not a full door"
+fn Voice.clause(v: Voice, b: Bit, alone: bool) -> str {
+    if !b.any.is_empty() { let said = std.text.join(b.any.map { x => v.all_said(x) }, " or "); return if alone { said } else { "either $said" } }
+    if !b.full.is_empty() { return b.full.clone() }
+    if !b.mine.is_empty() { return "you are ${if b.no { "not " } else { "" }}${if b.mine == "id" { v.np(b.of, true) } else { "${v.whose(b.of)} ${said(b.mine)}" }}" }
+    "${v.np(b.of, false)} ${b.so(v.are(b.of))}"
+}
+fn Voice.all_said(v: Voice, bs: Vec<Bit>) -> str { std.text.join(bs.map { b => v.clause(b, bs.len() == 1) }, " and ") }
+/// "is paid", "has no loans"
+priv fn Bit.so(b: Bit, many: bool) -> str {
+    let less = if b.less.is_empty() { b.rest.clone() } else { b.less.clone() }
+    if b.have { "${if many { "have" } else { "has" }} ${if b.no { "no $less" } else { b.rest.clone() }}" }
+    else { "${if many { "are" } else { "is" }} ${if b.no { "not $less" } else { b.rest.clone() }}" }
+}
+/// What this comes to when it can't be, or has to be: "can't be empty", "has to be an active user".
+priv fn Bit.never(b: Bit, many: bool) -> str {
+    let must = if many { "have to" } else { "has to" }
+    if !b.no { for x in [("at least ", if b.have { "fewer than " } else { "less than " }), ("at most ", "more than "), ("on or after ", "before "), ("on or before ", "after ")] {
+        if b.rest.starts_with(x.0) { return "$must ${if b.have { "have" } else { "be" }} ${x.1}${cut(b.rest, x.0.len, b.rest.len)}" }
+    } }
+    if b.have { if b.no { "$must have ${b.rest}" } else { "can't have ${if b.less.is_empty() { b.rest.clone() } else { "any ${b.less}" }}" } }
+    else if b.no { "$must be ${b.rest}" } else { "can't be ${if b.less.is_empty() { b.rest.clone() } else { b.less.clone() }}" }
+}
+
+/// " with the same room whose start is before that booking's end": what comes after one of a set, or after many. `name`: the one it is about.
+fn Voice.rels(v: Voice, all: Vec<Expr>, name: str, many: bool, more: Vec<str>) -> str {
+    let same: Vec<str> = more.clone()
+    let bs: Vec<Bit> = []
+    for e in all { if v.same(e, name) is .Some(f) && name != "row" { same.push(said(f)) } else { bs.append_move(v.bits(e, false)) } }
+    v.bits_after(bs, name, many, same)
+}
+fn Voice.bits_after(v: Voice, bs: Vec<Bit>, name: str, many: bool, same: Vec<str>) -> str {
+    let out: Vec<str> = []
+    let last = ""
+    let be = if many { "that are " } else { "that is " }
+    // "urgent and not done", as "not done and urgent" could be neither.
+    let first = bs.filter { b => !b.no }
+    for b in bs { if b.no { first.push(b.clone()) } }
+    for b in first {
+        let x = v.relative(b, name, many)
+        out.push(if last.starts_with(be) && x.starts_with(be) { cut(x, be.len, x.len) } else { x.clone() })
+        last = x
+    }
+    "${if same.is_empty() { "" } else { " with the same ${listed(same, "and")}" }}${if out.is_empty() { "" } else { " ${std.text.join(out, " and ")}" }}"
+}
+/// The fields that lead from this one to what is meant, if they do.
+priv fn path_from(e: Expr, name: str) -> Option<Vec<str>> {
+    match e {
+        .Var { name: n } => if n == name || name == "row" && n == "it" { .Some([]) } else { .None }
+        .Find { id, .. } => path_from(id, name)
+        .Get { field, of } => { let p = path_from(of, name) ?? { return .None }; if field != "id" { p.push(said(field)) }; .Some(p) }
+        _ => .None
+    }
+}
+fn Voice.relative(v: Voice, b: Bit, name: str, many: bool) -> str {
+    if !b.any.is_empty() { return std.text.join(b.any.map { x => std.text.trim(v.bits_after(x, name, many, [])) }, " or ") }
+    if b.full.is_empty() { if path_from(b.of, name) is .Some(p) {
+        let not = if b.no { "not " } else { "" }
+        if !b.mine.is_empty() && p.is_empty() {
+            if b.mine == "id" { return "that ${if many { "are" } else { "is" }} ${not}you" }
+            return if v.is_only(name, b.mine) { "that ${if many { "are" } else { "is" }} ${not}yours" } else { "whose ${said(b.mine)} is ${not}you" }
+        }
+        if b.mine.is_empty() { return if p.is_empty() { "that ${b.so(many)}" } else { "whose ${std.text.join(p, "'s ")} ${b.so(is_many(p[p.len() - 1]))}" } }
+    } }
+    "when ${v.clause(b, false)}"
+}
+/// Is this the only way that these belong to whoever is asking? Then they are theirs.
+fn Voice.is_only(v: Voice, name: str, field: str) -> bool {
+    let t = if name == "row" || name == "it" { v.root } else { v.loop_of(name) ?? { return false } }
+    v.spec.ways(v.spec.things[t].plural, field).len() == 1
+}
+
+/// What someone is told when this refuses. `n`: the statement, which may have words of its own for it.
+pub fn Spec.tells(s: Spec, n: str, m: Meaning) -> str {
+    if s.own_words(n) is .Some(x) { return x }
+    match m {
+        .Guard { m: g } => if g.settled { s.say(m) } else { "${first_upper(s.guard_tells(g))}." }
+        .Refuse { what } => "${first_upper(s.limit_tells(what))}."
+        _ => s.say(m)
+    }
+}
+/// The same for a link to what isn't there: when what it belongs to is taken away, or was never there.
+pub fn Spec.tells_link(s: Spec, t: Thing, f: Field) -> str {
+    if s.own_words(said_at(t, f)) is .Some(x) { return x }
+    "There can't be ${an(t.name)} without ${if s.is_person(t.name) { "their" } else { "its" }} ${said(f.name)}."
+}
+/// The statement that says what this belongs to.
+pub fn said_at(t: Thing, f: Field) -> str { for a in t.at { if a.0 == f.name { return a.1.clone() } }; "0" }
+fn Spec.has_links(s: Spec) -> bool { s.things.any { t => t.fields.any({ f => f.kind == .Ref }) } }
+/// What is said here counts before what another file says.
+pub fn Spec.own_words(s: Spec, n: str) -> Option<str> { let out: Option<str> = .None; for t in s.tells { if t.m.of == n { out = .Some(t.m.text.clone()) } }; out }
+
+fn Spec.tells_of(s: Spec, r: Ruled) -> str { s.tells(r.n, r.m) }
+
+fn Spec.guard_tells(s: Spec, g: Guard) -> str {
+    let t = s.thing(g.thing) ?? { return s.sentence(.Guard { m: g.clone() }) }
+    let v = Voice { spec: s.clone(), root: t, far: "this ${g.thing}" }
+    let bs = v.all_bits(g.when)
+    let act = act_name(g.act)
+    let verb = match g.act { .Add => "added", .Change => "changed", .Remove => "removed" }
+    let flag: Option<str> = .None
+    if g.field is .Some(f) { if s.things[t].field(f) is .Some(x) { if x.kind == .Flag { flag = whats(f) } } }
+    let one = s.is_person(g.thing)
+    if bs.len() == 1 && bs[0].of == var("row") && !bs[0].mine.is_empty() && g.act != .Add {
+        let b: Bit = bs[0].clone()
+        if b.mine == "id" {
+            let what = if g.field is .Some(f) { if flag is .Some(x) { "whether you are $x" } else { "your own ${said(f)}" } } else { "yourself" }
+            return if b.no { "you can't $act $what" } else { "you can only $act $what" }
+        }
+        if !b.no && v.is_only("row", b.mine) {
+            let many = plural(g.thing)
+            return "you can only $act ${if g.field is .Some(f) { if flag is .Some(x) { "whether your own $many are ${if x == an(said(f)) { plural(said(f)) } else { x.clone() }}" } else { "the ${said(f)} of your own $many" } } else { "your own $many" }}"
+        }
+    }
+    let what = if g.field is .Some(f) { if flag is .Some(x) { "whether ${an(g.thing)} is $x" } else { "${an(g.thing)}'s ${said(f)}" } } else { an(g.thing) }
+    if v.about_you(bs) is .Some(x) { return "you have to $x to $act $what" }
+    "$what can only be $verb when ${v.all_said(bs)}"
+}
+/// "be an admin or a manager", if it is only about what whoever is asking has to be.
+fn Voice.about_you(v: Voice, bs: Vec<Bit>) -> Option<str> {
+    let out: Vec<str> = []
+    let last = ""
+    for b in bs {
+        let x = ""
+        if !b.any.is_empty() {
+            if bs.len() > 1 { return .None }
+            let ways: Vec<str> = []
+            for one in b.any { let w = v.about_you(one) ?? { return .None }; ways.push(if !ways.is_empty() && w.starts_with("be ") && ways[0].starts_with("be ") { cut(w, 3, w.len) } else { w }) }
+            return .Some(std.text.join(ways, " or "))
+        }
+        if b.of != ME || b.no || !b.full.is_empty() || !b.mine.is_empty() { return .None }
+        x = "${if b.have { "have" } else { "be" }} ${b.rest}"
+        out.push(if last.starts_with("be ") && x.starts_with("be ") { cut(x, 3, x.len) } else { x.clone() })
+        last = x
+    }
+    if out.is_empty() { .None } else { .Some(std.text.join(out, " and ")) }
+}
+
+fn Spec.limit_tells(s: Spec, l: Limit) -> str {
+    match l {
+        .Never { which } => s.never_tells(which)
+        .AtMost { max, of, per } => {
+            if max < 1 { return s.never_tells(of) }
+            let t = s.of(of.from) ?? { return s.limit_said(l) }
+            let v = Voice { spec: s.clone(), root: t, far: "the first one" }
+            let bs = v.all_bits(of.so)
+            if per is .Some(p) {
+                let f = field_of(s.things[t], p)
+                if f.kind != .Ref { return v.too_many(max, of.from, [said(p)], bs) }
+                let them = "more than ${v.some_of(max, of.from, [], bs)}"
+                return "${an(f.to)} can't ${if s.ways(of.from, p).len() < 2 { "have $them" } else { "be the ${said(p)} of $them" }}"
+            }
+            v.too_many(max, of.from, [], bs)
+        }
+    }
+}
+priv fn field_of(t: Thing, name: str) -> Field { t.field(name) ?? Field { name: name.clone(), kind: .Text } }
+fn Voice.some_of(v: Voice, n: i64, set: str, same: Vec<str>, bs: Vec<Bit>) -> str { "$n ${v.spec.noun(set, n == 1)}${v.bits_after(bs, "row", n != 1, same)}" }
+fn Voice.too_many(v: Voice, max: i64, set: str, same: Vec<str>, bs: Vec<Bit>) -> str {
+    if max == 1 && !same.is_empty() { return "there can't be two ${v.spec.noun(set, false)}${v.bits_after(bs, "row", true, same)}" }
+    "there can't be more than ${v.some_of(max, set, same, bs)}"
+}
+fn Spec.never_tells(s: Spec, x: Some) -> str {
+    let t = s.of(x.from) ?? { return "there can't be any ${x.from}" }
+    let v = Voice { spec: s.clone(), root: t, far: "the first one" }
+    if x.so.is_empty() { return "there can't be any ${s.noun(x.from, false)}" }
+    if x.so.len() == 1 { if x.so[0] is .Test(e) { if v.alike(x.from, e) is .Some(y) { return y } } }
+    let bs = v.all_bits(x.so)
+    if bs.len() == 1 && bs[0].any.is_empty() && bs[0].full.is_empty() && bs[0].mine.is_empty() { if path_from(bs[0].of, "row") is .Some(p) {
+        let one = an(s.noun(x.from, true))
+        return if p.is_empty() { "$one ${bs[0].never(false)}" } else { "$one's ${std.text.join(p, "'s ")} ${bs[0].never(is_many(p[p.len() - 1]))}" }
+    } }
+    if bs.len() == 1 && bs[0].any.is_empty() && bs[0].full.is_empty() && bs[0].mine.is_empty() {
+        let one = v.np(bs[0].of, false)
+        for its in ["its ", "their "] { if one.starts_with(its) { return "${an(s.noun(x.from, true))}'s ${cut(one, its.len, one.len)} ${bs[0].never(false)}" } }
+        if one.ends_with(" it has") { return "${cut(one, 0, one.len - 6)}${an(s.noun(x.from, true))} has ${bs[0].never(false)}" }
+        if one.ends_with(" they have") { return "${cut(one, 0, one.len - 9)}${an(s.noun(x.from, true))} has ${bs[0].never(false)}" }
+    }
+    "there can't be ${an(s.noun(x.from, true))}${v.bits_after(bs, "row", false, [])}"
+}
+/// Too many that have the same: "there can't be two bookings with the same room that overlap".
+fn Voice.alike(v: Voice, set: str, e: Expr) -> Option<str> {
+    let same: Vec<str> = []
+    if e is .Some { set: of, name, so } { if of == set {
+        let all = parts_of(so)
+        if all.is_empty() || all[0] != (Expr.Two { op: .Ne, a: get("id", var(name)), b: get("id", var("row")) }) { return .None }
+        let over: Vec<Expr> = [.Two { op: .Lt, a: get("start", var(name)), b: get("end", var("row")) }, .Two { op: .Gt, a: get("end", var(name)), b: get("start", var("row")) }]
+        let overlap: u64 = 0
+        for x in without(all, 0) { if v.same(x, name) is .Some(f) { same.push(said(f)) } else if over.contains(x) { overlap += 1 } else { return .None } }
+        if same.is_empty() || overlap == 1 { return .None }
+        return .Some("${v.too_many(1, set, same, [])}${if overlap == 2 { " that overlap" } else { "" }}")
+    } }
+    if e is .Two { op, a, b } { if a is .Count { set: of, name, so } { if b is .Lit(l) { if l is .Number(n) { if of == set && (op == .Gt || op == .Ge) {
+        for x in parts_of(so) { same.push(said(v.same(x, name) ?? { return .None })) }
+        let max = if op == .Gt { n } else { n - 1 }
+        if max < 1 || same.is_empty() { return .None }
+        return .Some(v.too_many(max, set, same, []))
+    } } } } }
+    .None
+}

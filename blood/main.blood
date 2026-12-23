@@ -1,6 +1,7 @@
 namespace given
 
-// Answers the messages a target is sent (see src/targets/external.ts), by working the program out as it goes.
+// Answers the messages a target is sent (see build.blood), by working the program out as it goes. What can be asked about
+// sentences is in asks.blood.
 
 priv fn Machine.show(m: Machine, x: Lit, mut out: std.bytes.Bytes) {
     match x {
@@ -73,31 +74,37 @@ pub fn Machine.change_of(mut m: Machine, v: std.json.Value) -> Change fails { Od
     if does == "set" { .Set { set, id, with: move with } } else { .Answer { set, id, with: move with } }
 }
 
-priv fn attempt(program: std.json.Value, cases: std.json.Value, mut out: std.bytes.Bytes) fails { Odd } {
+/// `first`: the number from which what the sentences add is counted, out of the way of what is added by others.
+priv fn attempt(program: std.json.Value, cases: std.json.Value, first: u64, mut out: std.bytes.Bytes) fails { Odd } {
     let core = Core.read(program)?
     let m = Machine.new(core)?
     for p in m.promises.clone() { if p.implied { m.refuses.push(p.clone()) } } // a link is always to something
+    if first > 0 { for t in 0..m.things.len() { m.things[t].ids = []; for id in first..first + 100000 { m.things[t].ids.push(id) } } }
     let order: Vec<u64> = []
     for i in 0..m.rules.len() { order.push(i) }
     out.push_str("{\"results\":[")
     let some = false
+    let last = World { tables: m.things.map { _ => [] }, me: 0 }
     for c in items(cases)? {
-        let before = m.world_of(need(c, "world")?, number(need(c, "me")?)?.to_u64())?
+        // One without a world of its own goes on from what the one before it came to.
+        let me = if member(c, "me") is .Some(x) { number(x)?.to_u64() } else { 0 }
+        let before = if member(c, "world") is .Some(x) { m.world_of(x, me)? } else { last.me = me; last.clone() }
         let change = m.change_of(need(c, "change")?)?
         if some { out.push_byte(',') }
         some = true
         out.push_byte('{')
         let now: World = match m.step(before, change, order, false) {
             .Ok { world, .. } => move world
-            .Refused { says, .. } => {
+            .Refused { tells, .. } => {
                 out.push_str("\"refused\":")
-                std.json.push_str(mut out, says)
+                std.json.push_str(mut out, tells)
                 out.push_byte(',')
                 before.clone()
             }
             .Loop { .. } => fail Odd { what: "this never finishes" }
             .Full { .. } => fail Odd { what: "a number is too big" }
         }
+        last = now.clone()
         out.push_str("\"world\":")
         m.show_world(now, mut out)
         out.push_str(",\"sets\":{")
@@ -114,94 +121,10 @@ priv fn attempt(program: std.json.Value, cases: std.json.Value, mut out: std.byt
     out.push_str("]}")
 }
 
-/// What each sentence of a file means, or why one can't be read.
-priv fn told(v: std.json.Value) -> std.bytes.Bytes fails { Odd } {
-    let files: Vec<given.english.File> = []
-    for f in items(need(v, "files")?)? { files.push(given.english.File { path: text_of(f, "path")?, text: text_of(f, "text")? }) }
-    let j = given.english.Json.new()
-    j.open('{')
-    try {
-        let spec = given.english.read_files(given.english.Files { all: files, key: text_of(v, "path")?, above: [], clear_only: has(v, "clear") })?
-        j.key("statements")
-        j.open('[')
-        for s in spec.statements {
-            j.open('{')
-            j.key("n")
-            j.number(s.n.to_i64())
-            j.key("line")
-            j.number(s.line.to_i64())
-            j.says("words", s.words)
-            if s.forgotten_by > 0 { j.key("forgottenBy"); j.number(s.forgotten_by.to_i64()) }
-            j.key("meanings")
-            j.open('[')
-            for m in s.meanings { j.meaning(m) }
-            j.close(']')
-            let said: Vec<str> = []
-            for m in s.meanings { said.push(spec.say(m)) }
-            j.texts("says", said)
-            j.close('}')
-        }
-        j.close(']')
-        j.key("program")
-        j.core(given.english.lower(spec))
-    } catch {
-        given.english.Trouble { n, line, message, hint, file } => trouble_told(mut j, given.english.Trouble { n, line, message, hint, file })
-        _ => ?
-    }
-    j.close('}')
-    j.out
-}
-
-priv fn trouble_told(mut j: given.english.Json, t: given.english.Trouble) {
-    j.key("trouble")
-    j.open('{')
-    j.key("n")
-    j.number(t.n.to_i64())
-    j.key("line")
-    j.number(t.line.to_i64())
-    j.says("message", t.message)
-    j.says("hint", t.hint)
-    j.says("file", t.file)
-    j.close('}')
-}
-/// Everything that some words could mean at the end of a file.
-priv fn meant(v: std.json.Value) -> std.bytes.Bytes fails { Odd } {
-    let files: Vec<given.english.File> = []
-    for f in items(need(v, "files")?)? { files.push(given.english.File { path: text_of(f, "path")?, text: text_of(f, "text")? }) }
-    let j = given.english.Json.new()
-    j.open('{')
-    try {
-        let x = given.english.readings(files, text_of(v, "path")?, text_of(v, "words")?)?
-        j.key("clear")
-        j.flag(x.clear)
-        j.key("all")
-        j.open('[')
-        for r in x.all { j.open('{'); j.texts("says", r.says); j.says("by", r.by); j.close('}') }
-        j.close(']')
-        j.texts("near", x.near)
-        if x.trouble is .Some(t) { trouble_told(mut j, t) }
-    } catch {
-        given.english.Trouble { n, line, message, hint, file } => trouble_told(mut j, given.english.Trouble { n, line, message, hint, file })
-        _ => ?
-    }
-    j.close('}')
-    j.out
-}
-
-/// Everything there is to check about a file, with what could be said to put it right.
-priv fn judged(v: std.json.Value, mut out: std.bytes.Bytes) fails { Odd } {
-    let files: Vec<given.english.File> = []
-    for f in items(need(v, "files")?)? { files.push(given.english.File { path: text_of(f, "path")?, text: text_of(f, "text")? }) }
-    let spec = try { given.english.read(files, text_of(v, "path")?, [])? } catch { given.english.Trouble { message, .. } => fail Odd { what: message }, _ => ? }
-    write_all(given.english.check(spec, number(need(v, "upto")?)?.to_u64())?, mut out)
-}
-
 priv fn reply(said: [u8]) -> std.bytes.Bytes needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Odd, std.json.Bad } {
     let v = std.json.decode_value_bytes(said, 256)?
-    if text_of(v, "ask")? == "read" { return told(v)? }
-    if text_of(v, "ask")? == "readings" { return meant(v)? }
+    if has(v, "files") { return asked(v)? }
     let out = std.bytes.Bytes.new()
-    if text_of(v, "ask")? == "check" && has(v, "files") { judged(v, mut out)?; return out }
     let program = need(v, "program")?
     if text_of(v, "ask")? == "prove" { prove_all(program, mut out)?; return out }
     if text_of(v, "ask")? == "attack" { attack(program, number(need(v, "upto")?)?.to_u64(), number(need(v, "most")?)?.to_u64(), mut out)?; return out }
@@ -212,7 +135,7 @@ priv fn reply(said: [u8]) -> std.bytes.Bytes needs { std.sys.Env, std.sys.Fs, st
         std.json.push_str(mut out, std.json.encode<std.json.Value>(program))
         out.push_str("}]}")
     } else if text_of(v, "ask")? == "check" { check_all(program, number(need(v, "upto")?)?.to_u64(), mut out)? }
-    else { attempt(program, need(v, "cases")?, mut out)? }
+    else { attempt(program, need(v, "cases")?, if member(v, "first") is .Some(x) { number(x)?.to_u64() } else { 0 }, mut out)? }
     out
 }
 

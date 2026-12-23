@@ -2,7 +2,7 @@ namespace given.english
 
 // SQLite as a target: the database applies the sentences itself, so no program that uses it can skip one. A named
 // set is a view. "Whenever" is a pair of triggers: one keeps a list of who is in the set, and the other acts when
-// that list gains or loses someone. src/targets/sqlite.ts writes the same.
+// that list gains or loses someone.
 
 /// A list kept the same as what `now` selects. `due`: whoever joins or leaves is written down, to be acted on after.
 struct Watch { list: str, now: str, tables: Vec<u64>, copies: Vec<str>, alone: bool, due: bool }
@@ -93,7 +93,7 @@ fn Sql.counted(mut w: Sql, v: Number) -> str {
 
 fn Sql.sqlite_table(w: Sql, t: Thing) -> str {
     let table = w.table(t)
-    "${w.create(t)}CREATE TRIGGER ${w.q("given_id_$table")} BEFORE UPDATE OF id ON ${w.q(table)} WHEN NEW.id IS NOT OLD.id BEGIN\n  SELECT RAISE(ABORT, ${w.text(same_id(t.name))});\nEND;\n-- The id the next one gets. Ids are never used twice.\nCREATE VIEW ${w.q("given_next_$table")} AS SELECT max(coalesce((SELECT max(id) FROM ${w.q(table)}), 0), coalesce((SELECT seq FROM sqlite_sequence WHERE name = ${w.text(table)}), 0)) + 1 AS id;\n${w.first(t)}"
+    "${w.create(t)}CREATE TRIGGER ${w.q("given_id_$table")} BEFORE UPDATE OF id ON ${w.q(table)} WHEN NEW.id IS NOT OLD.id BEGIN\n  SELECT RAISE(ABORT, ${w.text(SAME_ID)});\nEND;\n-- The id the next one gets. Ids are never used twice.\nCREATE VIEW ${w.q("given_next_$table")} AS SELECT max(coalesce((SELECT max(id) FROM ${w.q(table)}), 0), coalesce((SELECT seq FROM sqlite_sequence WHERE name = ${w.text(table)}), 0)) + 1 AS id;\n${w.first(t)}"
 }
 /// "Add … for each …" goes through here.
 fn Sql.adds(w: Sql, t: Thing) -> str {
@@ -115,13 +115,13 @@ fn Sql.sqlite_guard(mut w: Sql, r: Ruled, m: Guard) -> str {
     }
     let all: Vec<str> = []
     for p in m.when { all.push(w.pred(p, at, at)) }
-    "CREATE TRIGGER ${w.q("given_${r.fn_name}")} BEFORE $on ON ${w.q(w.table(t))}\nWHEN ${changes}NOT (${std.text.join(all, " AND ")}) BEGIN\n  SELECT RAISE(ABORT, ${w.text(w.spec.say(r.m))});\nEND;\n"
+    "CREATE TRIGGER ${w.q("given_${r.fn_name}")} BEFORE $on ON ${w.q(w.table(t))}\nWHEN ${changes}NOT (${std.text.join(all, " AND ")}) BEGIN\n  SELECT RAISE(ABORT, ${w.text(w.spec.tells_of(r))});\nEND;\n"
 }
 fn Sql.sqlite_refusal(mut w: Sql, r: Ruled, l: Limit) -> str {
     let list = w.q("given_${r.fn_name}")
     "-- Whatever breaks this is listed here, pointing into a table that is always empty. So a change can pass
 -- through a broken state, but cannot be kept while it is in one.
-CREATE TABLE $list (id INTEGER PRIMARY KEY, why TEXT NOT NULL DEFAULT ${w.text(w.spec.say(r.m))}, never INTEGER DEFAULT 1 REFERENCES given_never (id) DEFERRABLE INITIALLY DEFERRED);
+CREATE TABLE $list (id INTEGER PRIMARY KEY, why TEXT NOT NULL DEFAULT ${w.text(w.spec.tells_of(r))}, never INTEGER DEFAULT 1 REFERENCES given_never (id) DEFERRABLE INITIALLY DEFERRED);
 INSERT INTO $list (id, never) SELECT id, NULL FROM (${w.offenders(l)});
 " // what was already wrong is let be
 }
@@ -196,7 +196,7 @@ pub fn Spec.in_sqlite(s: Spec) -> Vec<File> {
             .Refuse { what } => {
                 w.tables(limited_to(what), mut tables)
                 watches.push(Watch { list: list.clone(), now: w.offenders(what), tables: tables.clone(), copies: [], alone: false, due: false })
-                whys.push("SELECT why FROM ${w.q(list)} WHERE never IS NOT NULL")
+                whys.push("SELECT why, ${w.text(r.n)} AS statement FROM ${w.q(list)} WHERE never IS NOT NULL")
                 w.sqlite_refusal(r, what)
             }
             .Guard { m } => w.sqlite_guard(r, m)
@@ -209,8 +209,19 @@ pub fn Spec.in_sqlite(s: Spec) -> Vec<File> {
         let table = w.table(s.things[t])
         out.push(File { path: "rules/after-$table.sql", text: "-- After any change to $table: see who that adds to or takes from anything a sentence is about, then act on it.\n${w.after(t, watches)}" })
     }
-    if s.me.is_some() { whys.push("SELECT ${w.text(ASKED)} AS why FROM given_me WHERE who IS NOT NULL") }
-    if !whys.is_empty() { out.push(File { path: "rules/zz_refused.sql", text: "-- After a change is refused as it is being kept: which sentence said no.\nCREATE VIEW given_refused AS ${std.text.join(whys, " UNION ")};\n" }) }
+    let tells = held.filter { r => !(r.m is .Rule { .. }) }.map { r => "(${w.text(r.n)}, ${w.text(s.tells_of(r))})" }
+    for t in s.things { for f in t.fields { if f.kind == .Ref {
+        let at = w.text(said_at(t, f))
+        let why = w.text(s.tells_link(t, f))
+        whys.push("SELECT $why AS why, $at AS statement WHERE EXISTS (SELECT 1 FROM ${w.q(w.table(t))} AS x WHERE NOT EXISTS (SELECT 1 FROM ${w.q(w.table(s.named(f.to)))} AS y WHERE y.id = x.${w.q(f.name)}))")
+        tells.push("($at, $why)")
+    } } }
+    if s.me.is_some() { whys.push("SELECT ${w.text(ASKED)} AS why, NULL AS statement FROM given_me WHERE who IS NOT NULL") }
+    let refused = ""
+    if !whys.is_empty() { refused.push("-- After a change is refused as it is being kept, which SQLite only calls a FOREIGN KEY that failed: what to tell whoever asked, and the number
+-- of the sentence that said no. Look before ROLLBACK.\nCREATE VIEW given_refused AS ${std.text.join(whys, "\n  UNION ")};\n") }
+    if !tells.is_empty() { refused.push("-- Which sentence says what, for the ones that say it right away.\nCREATE VIEW given_tells (statement, why) AS VALUES ${std.text.join(tells, ",\n  ")};\n") }
+    if !refused.is_empty() { out.push(File { path: "rules/zz_refused.sql", text: refused }) }
     let schema = std.text.join(out.map { f => f.text.clone() }, "\n")
 
     for i in 0..s.buttons.len() {

@@ -1,16 +1,9 @@
 // Who is asking: what they may do, what nobody may do, and who can hand out rights.
-import { Database } from 'bun:sqlite'
 import { describe, expect, test } from 'bun:test'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { read } from '../src/read'
-import { build } from '../src/build'
-import { checkSettles, transitions } from '../src/check'
-import { conform } from '../src/conform'
-import { apply, plan } from '../src/data'
-import { sqlite } from '../src/targets/sqlite'
-import { typescript } from '../src/targets/typescript'
-import { dir, lock } from './helpers'
+import { attempt, build, check, hold, read, type Row } from './given'
+import { dir, lock, prepared } from './helpers'
 
 const BASE = `A user has a name and an admin flag.
 A note has a body and belongs to a user as author.
@@ -22,7 +15,7 @@ Only remove a note when its author is me or I am an admin.
 Whenever a user is removed, remove that user's notes.`
 const SAFE = `Only change admin of a user when I am an admin or there are no admins.
 Only add a user when its admin equals false or I am an admin or there are no admins.`
-const careful = (text: string) => { const r = checkSettles(read(text), 2); return r.status === 'holds' ? r.careful ?? [] : [`${r.status}`] }
+const careful = (text: string) => { const r = check(read(text)).find((x) => x.title.startsWith('The sentences finish'))!; return r.status === 'holds' ? r.careful : [r.status] }
 
 describe('rights', () => {
   test('a right that anyone can give away is pointed out, and the sentences offered stop it', () => {
@@ -34,11 +27,11 @@ describe('rights', () => {
     expect(careful(`${BASE}\nOnly change admin of a user when I am an admin.\nOnly add a user when its admin equals false or I am an admin.`).join()).toMatch(/Nobody can ever say "I am admin"/)
   })
   test('nobody is not the author of a note that has none', () => {
-    const { cases } = transitions(read(BASE), 2)
-    const nobody = cases.filter((c) => !c.world.me![0] && c.action.do === 'add' && c.action.set === 'notes')
-    expect(nobody.length).toBeGreaterThan(0)
-    expect(nobody.every((c) => c.result === null)).toBe(true)
-    expect(cases.some((c) => c.world.me![0] && c.action.do === 'add' && c.action.set === 'notes' && c.result)).toBe(true)
+    // Everyone there could be, with every note that could be added.
+    const users: Row[] = [{ id: 1, name: 'a', admin: false }, { id: 2, name: 'b', admin: true }]
+    const tried = [0, 1, 2].flatMap((me) => [0, 1, 2, 3].map((author) => ({ me, world: { users, notes: [] }, change: { do: 'add', set: 'notes', row: { id: 1, body: 'x', author } } })))
+    const kept = attempt(read(BASE).program, tried).flatMap((r, i) => (r.refused ? [] : [[tried[i]!.me, tried[i]!.change.row.author]]))
+    expect(kept).toEqual([[1, 1], [2, 2]])
   })
   test('what is so cannot depend on who is asking', () => {
     for (const bad of ['There are never notes with author equals me.', 'Refuse anything that leaves notes with author equals me.', 'Every 5 minutes, remove notes with author equals me.', 'Get notes with author equals me as mine.\nWhenever a note is added to mine, remove that note.'])
@@ -51,7 +44,7 @@ describe('rights', () => {
 describe('generated code', () => {
   test('a server asks for one person at a time, and work that outlives its turn is nobody\'s', async () => {
     const d = dir()
-    await build(read(`${BASE}\n${SAFE}`), typescript, d, lock(), 1)
+    build(read(`${BASE}\n${SAFE}`), 'typescript', d, lock(), 1)
     const { me, users, notes, change } = await import(join(d, 'index.ts'))
     users.add({ name: 'Ada', admin: true })
     users.add({ name: 'Bo' })
@@ -69,30 +62,29 @@ describe('generated code', () => {
     expect(me.as(1, () => change(() => notes.remove(() => true)))).toBe(true)
   })
   test('a database applies it to plain SQL, and will not keep anyone signed in', () => {
-    const db = new Database(':memory:')
-    apply(db, plan(read(`${BASE}\n${SAFE}`), db, true))
+    const db = prepared(`${BASE}\n${SAFE}`, undefined, '--rules')
     db.exec("PRAGMA recursive_triggers = ON; PRAGMA foreign_keys = ON; INSERT INTO users (name, admin) VALUES ('Ada', 1), ('Bo', 0)")
     const as = (who: number, sql: string) => { try { db.exec(`BEGIN; UPDATE given_me SET who = ${who}; ${sql}; UPDATE given_me SET who = NULL; COMMIT`) } catch (e) { if (db.inTransaction) db.exec('ROLLBACK'); throw e } }
-    expect(() => db.exec("INSERT INTO notes (author, body) VALUES (2, 'x')")).toThrow(/Only add a note/)
-    expect(() => as(1, "INSERT INTO notes (author, body) VALUES (2, 'x')")).toThrow(/Only add a note/)
+    expect(() => db.exec("INSERT INTO notes (author, body) VALUES (2, 'x')")).toThrow(/A note can only be added when you are its author/)
+    expect(() => as(1, "INSERT INTO notes (author, body) VALUES (2, 'x')")).toThrow(/A note can only be added when you are its author/)
     as(2, "INSERT INTO notes (author, body) VALUES (2, 'x')")
-    expect(() => as(2, 'UPDATE users SET admin = 1 WHERE id = 2')).toThrow(/Only change admin/)
+    expect(() => as(2, 'UPDATE users SET admin = 1 WHERE id = 2')).toThrow(/admin can only be changed when you are/)
     as(2, "UPDATE users SET name = 'Bob' WHERE id = 2")
     expect(() => db.exec('UPDATE given_me SET who = 1')).toThrow(/FOREIGN KEY/)
     expect((db.query('SELECT who FROM given_me').get() as { who: null }).who).toBeNull()
   })
   for (const [target, file, from, to] of [
-    [typescript, 'rules/s007.ts', 'my.admin === true', 'true'],
-    [sqlite, 'rules/s007.sql', 'given_my."admin" = 1', '1'],
+    ['typescript', 'rules/s007.ts', 'my.admin === true', 'true'],
+    ['sqlite', 'rules/s007.sql', 'given_my."admin" = 1', '1'],
   ] as const)
-    test(`${target.name}: letting everyone in is caught`, async () => {
+    test(`${target}: letting everyone in is caught`, async () => {
       const d = dir()
       const spec = read(`${BASE}\n${SAFE}`)
-      expect((await build(spec, target, d, lock(), 2)).agrees?.wrong).toBeUndefined()
+      expect((build(spec, target, d, lock(), 2)).wrong).toBeUndefined()
       const path = join(d, file)
       const was = readFileSync(path, 'utf8')
       expect(was).toContain(from)
       writeFileSync(path, was.replace(from, to))
-      expect((await conform(spec, target, d, 2)).wrong).toBeDefined()
+      expect(hold(spec, target, d).wrong).toBeDefined()
     }, 30_000)
 })

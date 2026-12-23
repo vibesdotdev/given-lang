@@ -6,8 +6,8 @@ pub struct File { path: str, text: str }
 /// `key`: the one being read. `above`: the ones that use it. `clear_only`: read nothing but the clear form.
 pub struct Files { all: Vec<File>, key: str, above: Vec<str>, clear_only: bool = false }
 
-/// One of each kind of sentence. tests/blood.test.ts checks that this is the list in src/read.ts.
-pub const FORMS: [str; 64] = [
+/// One of each kind of sentence. tests/program.test.ts checks that they can be read.
+pub const FORMS: [str; 65] = [
     "A user has a name, an active flag and an age number.",
     "An order has a status of open, paid or shipped.",
     "A session belongs to a user.",
@@ -48,6 +48,7 @@ pub const FORMS: [str; 64] = [
     "There are never more than 2 sessions per user.",
     "Refuse anything that leaves more than 1 session per user.",
     "Refuse anything that would break statement 38.",
+    "When statement 39 refuses, say \"You are signed in already.\"",
     "Never remove user A.",
     "The page is called \"Members\".",
     "The page is about \"Who is here today\".",
@@ -230,6 +231,7 @@ fn Reader.bring(mut r: Reader, m: Module) fails { Trouble } {
     r.spec.guards = before_mine(fresh(m, have, m.spec.said_guards()), r.spec.guards)
     r.spec.refuses = before_mine(fresh(m, have, m.spec.refuses), r.spec.refuses)
     r.spec.promises = before_mine(fresh(m, have, m.spec.promises), r.spec.promises)
+    r.spec.tells = before_mine(fresh(m, have, m.spec.tells).map { x => Own { n: x.n.clone(), m: OwnWords { of: label(m, x.m.of), text: x.m.text.clone() } } }, r.spec.tells)
     for x in m.spec.modules { if !have.contains(x.name) { r.spec.modules.push(x.clone()) } }
     r.spec.modules.push(m.clone())
 }

@@ -1,6 +1,7 @@
 namespace given
 
-// What one check depends on, and every situation it can get into. src/check.ts is the same in TypeScript.
+// What one check depends on, and every situation it can get into. What takes fewer
+// changes comes first, so the first failure found is also the shortest one.
 
 const MAX_SITUATIONS: u64 = 60000
 const MAX_CHANGES: u64 = 3000000
@@ -295,7 +296,10 @@ priv fn Machine.compared(m: Machine, r: Reach, about: Option<Which>, all: bool) 
     c
 }
 
-/// The numbers worth trying for each field, so that every comparison comes out both ways. src/core.ts says what the four are.
+/// The numbers worth trying for each field, so that every comparison comes out both ways. "Price plus tax is more than 175" is
+/// worked backwards: with no tax, the price to try is 175 and one more. `must` has that for what is being looked for, and `near` for
+/// every sentence. `far` is also with the rest as big as anything else said allows, which is where two limits meet. `least` is for
+/// when there is too much to try: `must`, without a third value for what is worked with.
 priv struct Numbers { least: Vec<Vec<i64>>, must: Vec<Vec<i64>>, near: Vec<Vec<i64>>, far: Vec<Vec<i64>> }
 priv struct Part { e: Calc, field: Option<u64>, most: i64 } // what can be more or less in a comparison
 
@@ -913,6 +917,55 @@ pub fn Machine.cases(all: Machine, scope: u64, most: u64, one: bool) -> Cases {
             if wanted && out.len() >= most { return Cases { m: s.m.clone(), all: move out } }
         }
         i += 1
+    }
+    Cases { m: s.m.clone(), all: move out }
+}
+
+/// Changes of one kind differ only in which row they are about, and what is put there. Every field that changes counts, or a
+/// change that is refused would be of the same kind as one that isn't, and never get its turn.
+pub fn Change.kind(a: Change) -> str {
+    let k = sort_of(a)
+    let fields: Vec<u64> = []
+    if a is .Set { with, .. } { for x in with { fields.push(x.0) } }
+    fields.sort_u64()
+    "${k.0} ${k.1} ${std.text.join(fields.map { f => "$f" }, "+")}"
+}
+priv const WALKS: u64 = 40
+priv const STEPS: u64 = 12
+/// Changes from situations further in than `cases` gets to in a large program, where there are thousands of ways to add the
+/// first of everything. This goes on from one change to the next at random, always the same way, and tries one of every
+/// kind of change at each step.
+pub fn Machine.wander(all: Machine, scope: u64) -> Cases {
+    let s = Search.new(all, Reach.wide(all, true), scope, Tries {}, Room { things: [] })
+    let seed: u64 = 1
+    let out: Vec<Case> = []
+    for _walk in 0..WALKS {
+        let w = s.m.empty()
+        for _step in 0..STEPS {
+            let kinds: Vec<str> = []
+            let each: Vec<Vec<Change>> = []
+            for a in s.changes(w) {
+                let k = a.kind()
+                if (kinds.find_index { x => x == k }) is .Some(i) { each[i].push(a.clone()) } else { kinds.push(k); each.push([a.clone()]) }
+            }
+            let next: Vec<World> = []
+            for some in each {
+                seed = seed * 48271 % 2147483647
+                let a = some[seed % some.len()].clone()
+                if a is .Restart { continue }
+                match s.m.step(w, a, s.order, false) {
+                    .Ok { world, .. } => {
+                        if !(a is .Sign { .. }) { out.push(Case { world: w.clone(), by: a.clone(), result: .Some(world.clone()), after: world.clone(), link: false }) }
+                        for _n in 0..(if a is .Add { .. } { 3u64 } else { 1u64 }) { next.push(world.clone()) } // more often than not, there is more
+                    }
+                    .Refused { link, .. } => if !(a is .Sign { .. }) { out.push(Case { world: w.clone(), by: a.clone(), result: .None, after: w.clone(), link }) }
+                    _ => {}
+                }
+            }
+            if next.is_empty() { break }
+            seed = seed * 48271 % 2147483647
+            w = next[seed % next.len()].clone()
+        }
     }
     Cases { m: s.m.clone(), all: move out }
 }

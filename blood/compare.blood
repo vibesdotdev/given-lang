@@ -125,13 +125,13 @@ fn all_in_one(specs: Vec<Spec>, things: Vec<Thing>) -> Together fails { given.Od
             if claimed(mut rules, mut t.rules, k, hash(j.out, true)?) { t.c.rules.push(new) }
         }
         for g in c.guards {
-            let new = given.CoreGuard { n: "$k ${g.n}", says: g.says.clone(), act: g.act, set: g.set.clone(), field: g.field.clone(), when: renamed(g.when, names) }
+            let new = given.CoreGuard { n: "$k ${g.n}", says: g.says.clone(), tells: g.tells.clone(), act: g.act, set: g.set.clone(), field: g.field.clone(), when: renamed(g.when, names) }
             let j = Json.new()
             j.guard(new, "", false)
             if claimed(mut guards, mut t.guards, k, hash(j.out, true)?) { t.c.guards.push(new) }
         }
         for r in c.refuses {
-            let new = given.CoreLimit { n: "$k ${r.n}", says: r.says.clone(), wrong: among_renamed(r.wrong, names), implied: false }
+            let new = given.CoreLimit { n: "$k ${r.n}", says: r.says.clone(), tells: r.tells.clone(), wrong: among_renamed(r.wrong, names), implied: false }
             let j = Json.new()
             j.open('{')
             j.from("wrong", new.wrong)
@@ -144,7 +144,7 @@ fn all_in_one(specs: Vec<Spec>, things: Vec<Thing>) -> Together fails { given.Od
             j.every(new, "", false)
             if claimed(mut everys, mut t.everys, k, hash(j.out, true)?) { t.c.everys.push(new) }
         }
-        for p in c.promises { if !p.implied { t.c.promises.push(given.CoreLimit { n: "$k ${p.n}", says: p.says.clone(), wrong: among_renamed(p.wrong, names), implied: false }) } }
+        for p in c.promises { if !p.implied { t.c.promises.push(given.CoreLimit { n: "$k ${p.n}", says: p.says.clone(), tells: "", wrong: among_renamed(p.wrong, names), implied: false }) } }
         t.facts.push(spec.facts(names))
     }
     t

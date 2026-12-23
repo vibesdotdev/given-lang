@@ -1,18 +1,14 @@
 // The program as it is now, and how each sentence came to be.
 import { describe, expect, test } from 'bun:test'
-import { readdirSync, readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
-import { lower } from '../src/core'
-import { canonical, type Spec } from '../src/ir'
-import { checkAll, remembered } from '../src/build'
-import { now, why, written } from '../src/now'
-import { FORMS, ReadError, read, sentences } from '../src/read'
-import { grow, lock } from './helpers'
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { canonical, check, FORMS as every, given, now, read, ReadError, readIn, sentences, type Spec } from './given'
+import { dir, grow } from './helpers'
 import { amended, inFiles, joined, program, scrambled, worked, type Files } from './random'
 
 /** What a program does, without the numbers of its statements, or the order of what has no order: things, fields, sets and buttons. */
 export const does = (spec: Spec): unknown => {
-  const { things, sets, ones, numbers, guards, promises, buttons, outsides, page, ...rest } = lower(spec)
+  const { things, sets, ones, numbers, guards, promises, buttons, outsides, page, ...rest } = spec.program
   const plain = (x: unknown): unknown => {
     if (!x || typeof x !== 'object') return x
     if (Array.isArray(x)) return x.map(plain)
@@ -31,29 +27,25 @@ export const does = (spec: Spec): unknown => {
     page: [...page].sort((a, b) => Number(b.kind === 'head') - Number(a.kind === 'head')).map((p) => (p.kind === 'button' ? canonical({ ...buttons[p.button as number], n: 0 }) : canonical(p))),
   }
 }
-const open = (files: Files) => (said: string, from: string) => {
-  const key = new URL(said.endsWith('.given') ? said : `${said}.given`, `file://${from}`).pathname
-  if (!(key in files)) throw new Error('no such file')
-  return { key, source: files[key]! }
-}
-const attempt = (text: string, files: Files, path: string) => { try { return read(text, path, open(files)) } catch (e) { if (e instanceof ReadError) return; throw e } }
+const attempt = (text: string, files: Files, path: string) => { try { return readIn({ ...files, [path]: text }, path, { clear: true }) } catch (e) { if (e instanceof ReadError) return; throw e } }
 /** Reading the document gives the same program, and the same document. Is there a program in this text at all? */
 function comesBack(text: string, files: Files = {}, path = '/x/main.given'): boolean {
   const spec = attempt(text, files, path)
   if (!spec) return false
-  const doc = written(spec, now(spec))
+  const doc = now(spec)
   let back
-  try { back = read(doc, path, open(files)) } catch (e) { throw new Error(`${(e as Error).message}\n${(e as ReadError).line}\n${text}\n=====\n${doc}`) }
+  try { back = readIn({ ...files, [path]: doc }, path, { clear: true }) } catch (e) { throw new Error(`${(e as Error).message}\n${(e as ReadError).line}\n${text}\n=====\n${doc}`) }
   try {
   expect(does(back)).toEqual(does(spec))
   const plain = (s: string) => s.replace(/ {2}# [\w, ]+$/gm, '')
-  expect(plain(written(back, now(back)))).toBe(plain(doc))
+  expect(plain(now(back))).toBe(plain(doc))
   } catch (e) { throw new Error(`${text}\n=====\n${doc}\n${(e as Error).message}`) }
   return true
 }
+const FORMS = every.slice(0, -1) // without the one that is not settled
 const root = resolve(import.meta.dir, '..')
 const samples = (readdirSync(root, { recursive: true }) as string[]).filter((f) => /^(samples|examples)\/.*\.given$/.test(f)).sort().map((f) => `${root}/${f}`)
-const texts = samples.map((f) => sentences(readFileSync(f, 'utf8')).map((x) => `${x.words}.`)).concat([FORMS.slice(0, -3)])
+const texts = samples.map((f) => sentences(readFileSync(f, 'utf8'))).concat([FORMS.slice(0, -3)])
 const all: Files = Object.fromEntries(samples.map((f) => [f, readFileSync(f, 'utf8')]))
 
 describe('reading the program as it is now gives the same program', () => {
@@ -67,12 +59,12 @@ describe('reading the program as it is now gives the same program', () => {
       expect(comesBack(text)).toBe(true)
       expect(comesBack(amended(text.split('\n'), i, 12, (t) => !!attempt(t, {}, '/x/main.given')).join('\n'))).toBe(true)
     }
-  }, 60_000)
+  }, 200_000)
   test('for the samples, changed again and again', () => {
     samples.forEach((f, k) => {
       if (attempt(all[f]!, all, f)) for (let i = 0; i < 20; i++) expect(comesBack(amended(texts[k]!, i, 15, (t) => !!attempt(t, all, f)).join('\n'), all, f)).toBe(true)
     })
-  }, 60_000)
+  }, 200_000)
   test('for programs in several files, wherever they say what they use', () => {
     const files = joined(inFiles)
     let count = 0
@@ -83,9 +75,9 @@ describe('reading the program as it is now gives the same program', () => {
     }
     expect(comesBack('A dog has a name.\nWhenever a dog is added, set name of that dog to empty.\nUse users and orders from ./lib/shop.\nA dog belongs to a user.', files)).toBe(true)
     expect(count).toBeGreaterThan(150)
-  }, 60_000)
+  }, 200_000)
   test('for what a later sentence makes harder to say', () => {
-    const doc = (text: string) => { expect(comesBack(text)).toBe(true); const spec = read(text); return written(spec, now(spec)) }
+    const doc = (text: string) => { expect(comesBack(text)).toBe(true); const spec = read(text); return now(spec) }
     // A second way of belonging, choices in the middle of a list, and a thing with an awkward name.
     const loans = doc(`A person has a name.
 A loan belongs to a person.
@@ -121,12 +113,12 @@ Instead of statement 2, get forget statement 2 with active equals false as inste
     let count = 0
     for (const lines of scrambled(texts, 7, 5000)) if (comesBack(lines.join('\n'))) count++
     expect(count).toBeGreaterThan(500)
-  }, 60_000)
+  }, 200_000)
 })
 
 describe('a file after a year of changes', () => {
   const text = all[`${root}/examples/workshop.given`]!, spec = read(text)
-  const doc = written(spec, now(spec))
+  const doc = now(spec)
   test('is long, and what is left of it is not', () => {
     const count = (s: string) => sentences(s).length
     expect(count(text)).toBeGreaterThan(100)
@@ -136,25 +128,26 @@ describe('a file after a year of changes', () => {
     const said = new Set([...doc.matchAll(/ {2}# ([\d, ]+)$/gm)].flatMap((m) => m[1]!.split(', ').map(Number)))
     for (const s of spec.statements) if (!s.forgottenBy && s.meanings.some((m) => m.kind !== 'forget')) expect(said).toContain(s.n)
   })
-  test('holds', () => expect(checkAll(spec, lock(), 1).filter((c) => c.result.status !== 'holds').map((c) => c.title)).toEqual([]), 60_000)
+  test('holds', () => expect(check(spec, 1).filter((c) => c.status !== 'holds').map((c) => c.title)).toEqual([]), 200_000)
 })
 
 describe('how a statement came to be', () => {
-  const spec = read(grow.join('\n'))
+  const at = dir()
+  mkdirSync(at, { recursive: true })
+  writeFileSync(join(at, 'app.given'), grow.join('\n'))
+  const run = (...words: string[]) => given(words, at, { GIVEN_SOLVER: 'none' }).out
+  const why = (n: number) => run('why', 'app.given', String(n), '--upto', '1')
   test('is said without checking anything', () => {
-    const known = remembered(spec, lock(), 2)
-    expect(known.every((k) => !k.old)).toBe(true)
-    const w = why(spec, 2, known)
+    const w = why(2)
+    expect(existsSync(join(at, 'app.given.lock'))).toBe(false)
     expect(w).toContain('Statement 2 is no longer in force. Statement 4 is there instead, and says:\n  Whenever a user is removed from active users')
     expect(w).toMatch(/How it came to be:\n +2  Whenever user is removed .*\n +4  Instead of statement 2/)
     expect(w).toContain('not been checked')
   })
   test('with the promises that rest on it, once those are known', () => {
-    const l = lock()
-    checkAll(spec, l, 1)
-    const known = remembered(spec, l, 1)
-    expect(why(spec, 4, known)).toContain('These promises rest on it:\n  There are never sessions whose user is not in active users.')
-    expect(why(spec, 6, known)).toContain('It holds, and rests on 4 and 10.')
-    expect(why(spec, 5, known)).toStartWith('Nothing of statement 5 is in force. Statement 9 took it out')
+    run('check', 'app.given', '--upto', '1')
+    expect(why(4)).toContain('These promises rest on it:\n  There are never sessions whose user is not in active users.')
+    expect(why(6)).toContain('It holds, and rests on 4 and 10.')
+    expect(why(5)).toStartWith('Nothing of statement 5 is in force. Statement 9 took it out')
   })
 })

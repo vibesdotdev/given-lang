@@ -1,7 +1,7 @@
 namespace given.english
 
 // Sentences and a real database. Preparing one only ever adds: tables, columns and, if asked, the triggers that apply
-// the sentences. What is already in it is checked against every promise. src/data.ts does the same.
+// the sentences. What is already in it is checked against every promise.
 
 struct Needed { why: str, run: str }
 struct Plan {

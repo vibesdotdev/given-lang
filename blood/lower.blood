@@ -1,6 +1,6 @@
 namespace given.english
 
-// The middle form to the published one, which has one way to say everything. src/core.ts is the same in TypeScript.
+// The middle form to the published one, which has one way to say everything.
 
 priv fn work_lit(x: Lit) -> given.Work {
     match x { .Flag { value } => .Flag { value }, .Number { value } => .Number { value }, .Text { value } => .Text { value: value.clone() } }
@@ -149,8 +149,8 @@ pub fn lower(spec: Spec) -> given.Core {
         for f in n.m.sum { let x = w_get(f, row.clone()); sum = .Some(if sum is .Some(a) { .Two { op: .Times, a: a.clone(), b: x } } else { x }) }
         c.numbers.push(given.CoreNumber { name: n.m.name.clone(), set: n.m.of.from.clone(), so: l.all(n.m.of.so, row, row), sum })
     }
-    for g in spec.guards { c.guards.push(given.CoreGuard { n: g.n.clone(), says: spec.say(.Guard { m: g.m.clone() }), act: g.m.act, set: plural(g.m.thing), field: g.m.field.clone(), when: l.all(g.m.when, row, row) }) }
-    for r in spec.refuses { c.refuses.push(given.CoreLimit { n: r.n.clone(), says: spec.say(.Refuse { what: r.m.clone() }), wrong: l.wrong(r.m), implied: false }) }
+    for g in spec.guards { c.guards.push(given.CoreGuard { n: g.n.clone(), says: spec.say(.Guard { m: g.m.clone() }), tells: spec.tells(g.n, .Guard { m: g.m.clone() }), act: g.m.act, set: plural(g.m.thing), field: g.m.field.clone(), when: l.all(g.m.when, row, row) }) }
+    for r in spec.refuses { c.refuses.push(given.CoreLimit { n: r.n.clone(), says: spec.say(.Refuse { what: r.m.clone() }), tells: spec.tells(r.n, .Refuse { what: r.m.clone() }), wrong: l.wrong(r.m), implied: false }) }
     let it = w_var("it")
     for r in spec.rules { let which = l.some(r.m.set, row); let so = l.all(r.m.so, it, it); c.rules.push(given.CoreRule { n: r.n.clone(), says: spec.say(.Rule { m: r.m.clone() }), added: r.m.added, which, so, does: l.effects(r.m.does, false) }) }
     for e in spec.everys { c.everys.push(given.CoreEvery { n: e.n.clone(), says: spec.say(.Every { m: e.m.clone() }), seconds: e.m.seconds, does: l.effects(e.m.does, true) }) }
@@ -160,12 +160,12 @@ pub fn lower(spec: Spec) -> given.Core {
         for f in o.m.gives { gives.push(f.name.clone()) }
         c.outsides.push(given.CoreOutside { n: o.n.clone(), says: spec.say(.Outside { m: o.m.clone() }), set: plural(o.m.thing), by: o.m.by.clone(), answers: o.m.answers.clone(), gives, after: o.m.after })
     }
-    for p in spec.promises { c.promises.push(given.CoreLimit { n: p.n.clone(), says: spec.say(.Promise { what: p.m.clone() }), wrong: l.wrong(p.m), implied: false }) }
+    for p in spec.promises { c.promises.push(given.CoreLimit { n: p.n.clone(), says: spec.say(.Promise { what: p.m.clone() }), tells: "", wrong: l.wrong(p.m), implied: false }) }
     for t in spec.things { for f in t.fields { if f.kind == .Ref {
         let n = "0"
         for a in t.at { if a.0 == f.name { n = a.1.clone() } }
         let gone = Some { from: t.plural.clone(), so: [.In { field: f.name.clone(), not: true, set: plural(f.to), by: .None }] }
-        c.promises.push(given.CoreLimit { n, says: lasting(t, f), wrong: l.some(gone, row), implied: true })
+        c.promises.push(given.CoreLimit { n, says: lasting(t, f), tells: spec.tells_link(t, f), wrong: l.some(gone, row), implied: true })
     } } }
     for p in spec.page {
         let j = Json.new()
@@ -230,7 +230,7 @@ fn Json.deeds(mut j: Json, ds: Vec<given.Deed>) {
 fn Json.item(mut j: Json, n: str, says: str, all: bool) { j.open('{'); j.says("n", n); if all { j.says("says", says) } }
 fn Json.set(mut j: Json, s: given.CoreSet) { j.open('{'); j.says("name", s.name); j.says("of", s.of); j.where(s.so); j.close('}') }
 fn Json.one(mut j: Json, o: given.CoreOne) { j.open('{'); j.says("name", o.name); j.says("set", o.set); j.key("id"); j.number(o.id.to_i64()); j.close('}') }
-fn Json.guard(mut j: Json, g: given.CoreGuard, n: str, all: bool) { j.item(n, g.says, all); j.says("act", act_name(g.act)); j.says("set", g.set); if g.field is .Some(f) { j.says("field", f) }; j.key("when"); j.work(g.when); j.close('}') }
+fn Json.guard(mut j: Json, g: given.CoreGuard, n: str, all: bool) { j.item(n, g.says, all); if all { j.says("tells", g.tells) }; j.says("act", act_name(g.act)); j.says("set", g.set); if g.field is .Some(f) { j.says("field", f) }; j.key("when"); j.work(g.when); j.close('}') }
 fn Json.rule(mut j: Json, r: given.CoreRule, n: str, all: bool) { j.item(n, r.says, all); j.says("on", if r.added { "added" } else { "removed" }); j.from("which", r.which); j.key("if"); j.work(r.so); j.deeds(r.does); j.close('}') }
 fn Json.every(mut j: Json, e: given.CoreEvery, n: str, all: bool) { j.item(n, e.says, all); j.key("seconds"); j.number(e.seconds); j.deeds(e.does); j.close('}') }
 fn Json.button(mut j: Json, b: given.CoreButton, n: str) { j.open('{'); j.says("n", n); j.says("label", b.label); if b.set is .Some(s) { j.says("set", s) }; j.deeds(b.does); j.close('}') }
@@ -238,7 +238,7 @@ fn Json.outside(mut j: Json, o: given.CoreOutside, n: str, all: bool) { j.item(n
 fn Json.limits(mut j: Json, k: str, ls: Vec<given.CoreLimit>) {
     j.key(k)
     j.open('[')
-    for l in ls { j.item(l.n, l.says, true); if l.implied { j.key("implied"); j.flag(true) }; j.from("wrong", l.wrong); j.close('}') }
+    for l in ls { j.item(l.n, l.says, true); if !l.tells.is_empty() { j.says("tells", l.tells) }; if l.implied { j.key("implied"); j.flag(true) }; j.from("wrong", l.wrong); j.close('}') }
     j.close(']')
 }
 fn Json.field(mut j: Json, f: given.CoreField) {
@@ -256,7 +256,7 @@ pub fn Json.core(mut j: Json, c: given.Core) { j.core_part(c, true) }
 pub fn Json.core_part(mut j: Json, c: given.Core, all: bool) {
     j.open('{')
     j.key("given")
-    j.number(2)
+    j.number(3)
     j.key("things")
     j.open('[')
     for t in c.things {

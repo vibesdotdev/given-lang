@@ -2,11 +2,8 @@
 import { Database } from 'bun:sqlite'
 import { describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
-import { build, checkAll } from '../src/build'
-import { apply, plan } from '../src/data'
-import { read } from '../src/read'
-import { typescript } from '../src/targets/typescript'
-import { dir, lock } from './helpers'
+import { build, check, read } from './given'
+import { dir, lock, prepared } from './helpers'
 
 const PAY = `An order has a total number and a status of open, paid or unpaid.
 A charge belongs to an order and has an amount number.
@@ -22,7 +19,7 @@ A reading belongs to a city.
 Each reading is answered by @weather.now with a temperature number.
 Whenever a reading becomes answered, set temperature of that reading's city to that reading's temperature.
 Whenever a city is removed, remove that city's readings.`
-const program = async (text: string) => { const d = dir(); await build(read(text), typescript, d, lock(), 1); return import(join(d, 'index.ts')) }
+const program = async (text: string) => { const d = dir(); build(read(text), 'typescript', d, lock(), 1); return import(join(d, 'index.ts')) }
 const soon = (ms = 5) => new Promise((done) => setTimeout(done, ms))
 
 describe('sentences', () => {
@@ -39,7 +36,7 @@ describe('sentences', () => {
     ] as const) expect(() => read(`${PAY}\n${text}`)).toThrow(why)
   })
   test('a promise has to hold whatever the answer is, and whenever it comes', () => {
-    const wrong = (text: string) => checkAll(read(text), lock(), 2).filter((c) => c.result.status === 'broken').map((c) => (c.result as { story: string[] }).story.join('\n'))
+    const wrong = (text: string) => check(read(text)).filter((c) => c.status === 'broken').map((c) => c.story.join('\n'))
     expect(wrong(PAY)).toEqual([])
     const [story] = wrong(`${PAY}\nGet charges with answer equals paid as payments.\nThere are never more than 1 payments per order.`)
     expect(story).toMatch(/@bank.charge answers paid for charge 1[^]*@bank.charge answers paid for charge 2/)
@@ -81,7 +78,7 @@ describe('a running program', () => {
   test('asks again after a restart, with the same id', async () => {
     const [one, two] = [await program(PAY), await program(PAY)]
     const file = `${dir()}.db`
-    apply(new Database(file), plan(read(PAY), new Database(file), false))
+    prepared(PAY, file)
     one.connect('db', one.sqlite(new Database(file)))
     one.orders.add({ total: 7 })
     two.connect('db', two.sqlite(new Database(file)))

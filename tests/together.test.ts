@@ -2,11 +2,11 @@
 import { describe, expect, test } from 'bun:test'
 import { spawn } from 'bun'
 import { readFileSync } from 'node:fs'
-import { read } from '../src/read'
+import { read, type Spec } from './given'
 import { program, worked } from './random'
 import { client, fight, within, type Fight, type Kind } from './together'
 
-const sample = (name: string) => read(readFileSync(new URL(`../samples/${name}.given`, import.meta.url), 'utf8'), `${name}.given`)
+const sample = (name: string) => read(readFileSync(new URL(`../samples/${name}.given`, import.meta.url), 'utf8'))
 const how = (seed: number, more: Partial<Fight> = {}): Fight => ({ clients: 12, each: 40, few: 3, seed, ...more })
 // Rules that set each other off, links, sets that look through other sets, counts for each and for all, and who is asking.
 const SAMPLES = ['library', 'chat', 'stock', 'team', 'booking', 'poll', 'kanban', 'payment', 'bank', 'blog', 'links', 'orders']
@@ -15,7 +15,7 @@ const LANES = 'A booking has a lane number, a day number and a name.\nRefuse any
 
 describe.skipIf(!process.env.GIVEN_DATABASES)('side by side is the same as one at a time', () => {
   for (const kind of ['postgres', 'mysql'] as Kind[]) {
-    const same = async (spec: ReturnType<typeof read>, h: Fight) => {
+    const same = async (spec: Spec, h: Fight) => {
       const r = await fight(kind, spec, h)
       expect({ wrong: r.wrong, odd: r.odd }).toEqual({ wrong: undefined, odd: [] })
       expect(r.kept).toBeGreaterThan(0)
@@ -25,14 +25,14 @@ describe.skipIf(!process.env.GIVEN_DATABASES)('side by side is the same as one a
     // Up to three changes in one transaction, and in Postgres up to three rows in one statement: each is a change of its own.
     for (const name of SAMPLES) test(`${kind}: ${name}, several at once`, async () => { await same(sample(name), how(2, { more: 3 })) }, 60000)
     for (const seed of [5, 6, 7, 8]) test(`${kind}: random programs, several at once ${seed}`, async () => {
-      for (const text of [program(seed), worked(seed)]) await same(read(text, 'random.given'), how(seed, { more: 3 }))
+      for (const text of [program(seed), worked(seed)]) await same(read(text), how(seed, { more: 3 }))
     }, 60000)
     for (const seed of [1, 2, 3, 4, 15]) {
-      test(`${kind}: random program ${seed}`, async () => { await same(read(program(seed), 'random.given'), how(seed)) }, 60000)
-      test(`${kind}: random program that is worked out ${seed}`, async () => { await same(read(worked(seed), 'random.given'), how(seed)) }, 60000)
+      test(`${kind}: random program ${seed}`, async () => { await same(read(program(seed)), how(seed)) }, 60000)
+      test(`${kind}: random program that is worked out ${seed}`, async () => { await same(read(worked(seed)), how(seed)) }, 60000)
     }
     test(`${kind}: what has nothing to do with each other never gets in the way`, async () => {
-      const seats = read('A user has a name.\nA session belongs to a user.\nWhenever a user is removed, remove sessions with user equals that user.\nRefuse anything that leaves more than 2 sessions per user.', 'seats.given')
+      const seats = read('A user has a name.\nA session belongs to a user.\nWhenever a user is removed, remove sessions with user equals that user.\nRefuse anything that leaves more than 2 sessions per user.')
       await within(kind, seats, async (db) => {
         const pg = kind === 'postgres'
         const user = pg ? '"user"' : '`user`'
@@ -46,7 +46,7 @@ describe.skipIf(!process.env.GIVEN_DATABASES)('side by side is the same as one a
     }, 60000)
     test(`${kind}: two who want the same lane and day never both get it`, async () => {
       // As `given fmt` writes a promise that goes by two things at once.
-      const lanes = read(LANES, 'lanes.given')
+      const lanes = read(LANES)
       for (const more of [1, 3]) {
         const r = await same(lanes, how(3 + more, { each: 80, more, forgets: kind === 'mysql' }))
         if (r.left) expect(Math.min(r.left.done, r.left.undone)).toBeGreaterThan(0)

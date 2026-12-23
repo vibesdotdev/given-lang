@@ -1,19 +1,10 @@
 // `given fmt`, with a model that gives fixed answers: what someone wrote becomes clear, stays marked, or leads to a question.
-import { beforeAll, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { bloodPath } from '../src/targets/blood.try'
-import { canonical } from '../src/ir'
-import { FORMS, read } from '../src/read'
-import { sayerOf } from '../src/say'
+import { canonical, FORMS, program, read } from './given'
 import { dir } from './helpers'
 import { program as made, reaching, WHOSE, worked } from './random'
 import { ask, lines } from './ways/score'
-
-const program = `${dir()}-given`
-beforeAll(() => {
-  const p = Bun.spawnSync([bloodPath(), 'build', 'given.main', `-o=${program}`], { cwd: 'blood', stderr: 'pipe', stdout: 'pipe' })
-  if (p.exitCode) throw new Error(p.stdout.toString() + p.stderr.toString())
-}, 300_000)
 
 const BASE = `A user has a name, an email and an active flag.
 A note has a title, a body and a done flag and belongs to a user as author.
@@ -65,7 +56,7 @@ const WHO: Reply = { readings: [{ clear: ['Only add a note when I am active.'], 
 
 describe('what is clear', () => {
   test('is written one way, without a model, and still means exactly the same', () => {
-    const files = [...['samples', 'examples'].flatMap((d) => readdirSync(d).filter((f) => f.endsWith('.given')).map((f) => readFileSync(`${d}/${f}`, 'utf8'))), FORMS.slice(0, -3).join('\n'),
+    const files = [...['samples', 'examples'].flatMap((d) => readdirSync(d).filter((f) => f.endsWith('.given')).map((f) => readFileSync(`${d}/${f}`, 'utf8'))), FORMS.slice(0, -4).join('\n'),
       ...Array.from({ length: 40 }, (_, i) => made(i)), ...Array.from({ length: 40 }, (_, i) => worked(i))]
     let changed = 0
     for (const source of files) {
@@ -77,10 +68,10 @@ describe('what is clear', () => {
       expect([source, d.fmt().code, d.asked]).toEqual([source, 0, 0])
       if (d.source !== source) changed++
       expect(core()).toBe(was)
-      // Each statement by itself means the same to the other program, and is what it says back.
+      // Each statement by itself means the same to the reader that knows only the clear form, and is what it says back.
       const now = read(d.source)
       expect(now.statements.map((x) => canonical(x.meanings))).toEqual(spec.statements.map((x) => canonical(x.meanings)))
-      for (const x of now.statements) if (x.meanings.length === 1 && x.meanings[0]!.kind !== 'forget' && !x.words.includes('because')) expect(`${x.words}.`).toBe(sayerOf(now).say(x.meanings[0]!))
+      for (const x of now.statements) if (x.meanings.length === 1 && x.meanings[0]!.kind !== 'forget' && !x.words.includes('because')) expect(`${x.words}.`).toBe(x.says[0]!)
       expect([source, d.fmt('--check').code]).toEqual([source, 0])
     }
     expect(changed).toBeGreaterThan(30)
@@ -346,7 +337,7 @@ describe('what it is made of', () => {
     const text = 'Get fines with paid equals false as unpaid fines.\nOnly add a booking when the number of unpaid fines with member equals its member is less than 1.\nA booking has a day date.\n'
     writeFileSync(`${at}/a.given`, text)
     expect(run('check', `${at}/a.given`)).toContain('holds  The sentences finish')
-    expect(read(text).things.get('booking')!.fields.map((f) => [f.name, f.type])).toEqual([['member', 'number'], ['day', 'date']])
+    expect(read(text).program.things.find((t) => t.name === 'booking')!.fields.map((f) => [f.name, f.type])).toEqual([['member', 'number'], ['day', 'date']])
   })
   test('every lock file here is of the file beside it', () => {
     const kept = ['samples', 'examples'].flatMap((d) => readdirSync(d).filter((f) => f.endsWith('.given.lock')).map((f) => `${d}/${f.slice(0, -5)}`))
@@ -360,7 +351,7 @@ describe('what it is made of', () => {
 describe('ordinary sentences', () => {
   /** What `fmt` makes of one line that nobody tidied, held against everything the line can mean. */
   const held = (base: string, words: string): 'written' | 'asked' | 'unsettled' => {
-    const { all } = ask(program, base, words)
+    const { all } = ask(base, words)
     const d = new Desk(`${base}${words}\n`, {}, false)
     const { code, out } = d.fmt()
     const added = d.source.slice(base.length).trim()
@@ -374,7 +365,7 @@ describe('ordinary sentences', () => {
     // One line is written for each sentence, with the same meaning, and there it stays.
     expect(added).toBe(all[0]!.says.join('\n'))
     const now = read(d.source)
-    expect(now.statements.slice(read(base).statements.length).map((x) => x.meanings.length === 1 ? sayerOf(now).say(x.meanings[0]!) : `${x.words}.`)).toEqual(all[0]!.says)
+    expect(now.statements.slice(read(base).statements.length).map((x) => x.meanings.length === 1 ? x.says[0]! : `${x.words}.`)).toEqual(all[0]!.says)
     expect([words, d.fmt('--check').code]).toEqual([words, 0])
     return 'written'
   }

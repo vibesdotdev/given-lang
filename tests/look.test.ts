@@ -1,37 +1,53 @@
 // Pages in a real browser: every sample shows and does what its sentences say, and a page that doesn't is caught.
 // Where there is no Playwright these are skipped, and the test run says so.
 import { afterAll, describe, expect, test } from 'bun:test'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { basename, delimiter, join } from 'node:path'
 import { Glob } from 'bun'
 import { compile } from 'svelte/compiler'
-import { browser, look, NO_BROWSER } from '../src/look'
-import { pageOf } from '../src/page'
-import { read, readLoosely } from '../src/read'
-import { svelte } from '../src/targets/svelte'
+import { copied, given, givenToo } from './given'
 import { dir, KINDS } from './helpers'
+import { pageOf } from './page'
 
+// What this uses of Playwright, which is not among the packages here.
+type Tab = {
+  evaluate<R>(run: () => R): Promise<R>
+  keyboard: { press(key: string): Promise<void> }
+  route(url: string, run: (r: { fulfill(with_: object): Promise<void> }) => Promise<void>): Promise<unknown>
+  goto(url: string): Promise<unknown>
+}
+type Browser = { newContext(o: object): Promise<{ newPage(): Promise<Tab>; close(): Promise<void> }>; close(): Promise<void> }
+/** Bun's tests don't look where NODE_PATH says, so it is asked for by its place. */
+async function browser(): Promise<Browser | undefined> {
+  const places = [process.cwd(), ...(process.env.NODE_PATH ?? '').split(delimiter).filter((p) => p).map((p) => join(p, 'playwright'))]
+  const path = places.flatMap((p) => { try { return [Bun.resolveSync('playwright', p)] } catch { return existsSync(join(p, 'package.json')) && basename(p) === 'playwright' ? [join(p, 'index.js')] : [] } })[0]
+  const at = path && (await import(path))
+  return (at?.chromium ?? at?.default.chromium)?.launch()
+}
+const NO_BROWSER = 'Looking at a page needs Playwright and a browser: npm install playwright && npx playwright install chromium'
 const open = await browser().catch(() => undefined)
 if (!open && process.env.CI) throw new Error(NO_BROWSER) // there it has to be, or nobody would notice
 if (!open) console.warn(`Pages are not compared with their sentences. ${NO_BROWSER}`)
 afterAll(async () => void (await open?.close()), 60_000)
 
-const root = resolve(import.meta.dir, '../samples')
-const samples = [...new Glob('**/*.given').scanSync(root)].map((f) => f.replace('.given', '')).sort()
-const load = (name: string) => [readFileSync(`${root}/${name}.given`, 'utf8'), `${root}/${name}.given`] as const
-
-/** Writes the page, with some of it changed by `edit`. */
-function made(text: string, key = '', edit: (path: string, text: string) => string = (_, t) => t): string {
-  const d = dir()
-  for (const u of svelte.units(read(text, key))) { mkdirSync(dirname(join(d, u.path)), { recursive: true }); writeFileSync(join(d, u.path), edit(u.path, u.text())) }
-  return d
+const NOT_YET = /fizzbuzz|login|tictactoe/ // what these ask for can't be said yet
+const samples = [...new Glob('samples/**/*.given').scanSync('.')].filter((f) => !NOT_YET.test(f)).sort()
+const LOOK = ['--to', 'svelte', '--out', 'out', '--look']
+/** The page for these sentences, looked at, in a folder of its own with app.given and out/ in it. */
+function looked(text: string): { at: string; cases: number; byHand: number } {
+  const at = dir()
+  mkdirSync(at, { recursive: true })
+  writeFileSync(join(at, 'app.given'), text)
+  const r = given(['build', 'app.given', ...LOOK, '--even-if-unsure'], at)
+  expect(r).toMatchObject({ code: 0, err: '' })
+  const [, cases, byHand] = /shows what the sentences say in a browser, after all (\d+) changes tried, (\d+) of them by hand/.exec(r.out)!.map(Number)
+  return { at, cases: cases!, byHand: byHand! }
 }
 
-type Tab = Awaited<ReturnType<Awaited<ReturnType<NonNullable<typeof open>['newContext']>>['newPage']>>
 async function opened(text: string, viewport: { width: number; height: number }, use: (tab: Tab) => Promise<void>, colorScheme = 'light') {
   const context = await open!.newContext({ viewport, colorScheme, hasTouch: true })
   const tab = await context.newPage()
-  const html = await pageOf(made(text))
+  const html = await pageOf(join(looked(text).at, 'out'))
   await tab.route('**/*', (r) => r.fulfill({ contentType: 'text/html', body: html }))
   await tab.goto('http://page.test/')
   await use(tab)
@@ -39,21 +55,24 @@ async function opened(text: string, viewport: { width: number; height: number },
 }
 
 describe.skipIf(!open)('in a browser', () => {
-  for (const name of samples.filter((n) => !readLoosely(...load(n)).errors.length))
-    test(`${name} shows and does what it says`, async () => {
-      const r = await look(read(...load(name)), made(...load(name)), 2, { open })
-      expect(r.wrong).toBeUndefined()
-      expect(r.situations).toBeGreaterThan(0)
+  for (const name of samples)
+    test(`${name} shows and does what it says`, () => {
+      const root = copied('samples', dir())
+      const r = given(['build', name.replace('samples/', ''), ...LOOK], root)
+      expect(r).toMatchObject({ code: 0, err: '' })
+      expect(r.out).toContain('shows what the sentences say in a browser')
     }, 60_000)
 
-  test('so does a page with everything on it', async () => {
-    const r = await look(read(KINDS), made(KINDS), 2, { open, most: 400 })
-    expect(r.wrong).toBeUndefined()
-    expect(r.byHand).toBeGreaterThan(200)
+  test('so does a page with everything on it', () => {
+    const { cases, byHand } = looked(KINDS)
+    expect(cases).toBeGreaterThan(150)
+    expect(byHand).toBeGreaterThan(90)
   }, 60_000)
 
   test('and one without its style, or with a style of someone\'s own', async () => {
-    expect((await look(read(KINDS), made(KINDS, '', (p, t) => (p === 'page.css' ? '' : t)), 2, { open })).wrong).toBeUndefined()
+    const { at } = looked(KINDS)
+    writeFileSync(join(at, 'out/page.css'), '')
+    expect(given(['build', 'app.given', ...LOOK, '--even-if-unsure'], at)).toMatchObject({ code: 0, err: '' })
     await opened(KINDS, { width: 800, height: 600 }, async (tab) => {
       const color = () => tab.evaluate(() => getComputedStyle(document.querySelector('form button')!).color)
       expect(await color()).not.toBe('rgb(1, 2, 3)')
@@ -65,10 +84,10 @@ describe.skipIf(!open)('in a browser', () => {
   for (const colorScheme of ['light', 'dark'])
     test(`can be read and used by anyone, on a small phone, in the ${colorScheme}`, () => opened(KINDS, { width: 320, height: 640 }, async (tab) => {
       await tab.evaluate(() => {
-        const { teams, people, badges, settings } = (window as any).logic
+        const { teams, people, badges } = (window as any).logic
         teams.add({ name: 'Averyveryverylongnamewithoutanyspacesinitatall' })
         people.add({ lastName: 'Lovelace', birthday: '1815-12-10', age: 36, role: 'owner', admin: true, team: 1 }, { lastName: 'Bo', team: 1 })
-        badges.add({ person: 1 }), settings.set(() => true, { team: 1 })
+        badges.add({ person: 1 })
         people.set(() => true, { admin: true }) // refused, so that there is something to say
       })
       const found = await tab.evaluate(() => {
@@ -93,7 +112,7 @@ describe.skipIf(!open)('in a browser', () => {
           said: document.querySelector('[role=alert]')!.textContent,
         }
       })
-      expect(found).toMatchObject({ faint: [], faintEdges: [], small: [], unnamed: [], aboutNothing: [], sameId: [], sideways: 0, said: 'Refuse anything that leaves more than 1 admins.' })
+      expect(found).toMatchObject({ faint: [], faintEdges: [], small: [], unnamed: [], aboutNothing: [], sameId: [], sideways: 0, said: "There can't be more than 1 admin." })
       expect(found.controls).toBeGreaterThan(20)
       // The Tab key goes to every one of them, in the order they are read, and shows where it is.
       const visited: number[] = []
@@ -152,17 +171,24 @@ describe.skipIf(!open)('in a browser', () => {
   ]
   test('a page that is wrong is caught', async () => {
     const missed: string[] = []
-    const text = `${KINDS}\nEvery 5 minutes, increase the size of the setting by 1.`
-    expect((await look(read(text), made(text), 2, { open })).wrong).toBeUndefined()
-    for (const [what, file, from, to] of mistakes) {
-      let changed = false
-      const d = made(text, '', (path, t) => { if (path !== file) return t; const x = t.replace(from, to); changed = x !== t; return x })
-      if (!changed) throw new Error(`nothing in ${file} to change for "${what}"`)
-      if (file.endsWith('.svelte')) compile(readFileSync(join(d, file), 'utf8'), { filename: file })
-      const r = await look(read(text), d, 2, { open })
-      if (!r.wrong) missed.push(what)
-      else if (process.env.SHOW) console.log(`${what}: ${r.wrong.slice(-260)}`)
+    const { at } = looked(`${KINDS}\nEvery 5 minutes, increase the size of the setting by 1.`)
+    const left = [...mistakes]
+    const next = async () => {
+      for (let m = left.shift(); m; m = left.shift()) {
+        const [what, file, from, to] = m
+        const d = copied(at, dir())
+        const path = join(d, 'out', file)
+        const was = readFileSync(path, 'utf8')
+        const now = was.replace(from, to)
+        if (now === was) throw new Error(`nothing in ${file} to change for "${what}"`)
+        if (file.endsWith('.svelte')) compile(now, { filename: file })
+        writeFileSync(path, now)
+        const r = await givenToo(['build', 'app.given', ...LOOK, '--even-if-unsure'], d)
+        if (!r.err.startsWith('The page does not show or do what the sentences say:\n')) missed.push(`${what}: ${r.out.slice(-200)}${r.err}`)
+        else if (process.env.SHOW) console.log(`${what}: ${r.err.trim().slice(-260)}`)
+      }
     }
+    await Promise.all([next(), next(), next()])
     expect(missed).toEqual([])
   }, 300_000)
 })

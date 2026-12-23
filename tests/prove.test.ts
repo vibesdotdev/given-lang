@@ -1,18 +1,12 @@
 // Proofs, for any number of things. The Blood program makes them, with z3 or cvc5 if there is one here, or the one that GIVEN_SOLVER names.
 // What a solver says is only worth as much as what it was told, so that is attacked: nothing proved may be broken by the checker, and
 // everything the machine does has to be possible to the solver.
-import { beforeAll, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import { appendFileSync, chmodSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
-import { bloodPath } from '../src/targets/blood.try'
+import { program as given } from './given'
 import { dir } from './helpers'
 import { program as simple, worked } from './random'
-
-const given = `${dir()}-given`
-beforeAll(() => {
-  const p = Bun.spawnSync([bloodPath(), 'build', 'given.main', `-o=${given}`], { cwd: 'blood', stderr: 'pipe', stdout: 'pipe' })
-  if (p.exitCode) throw new Error(p.stdout.toString() + p.stderr.toString())
-}, 100_000)
 
 const real = process.env.GIVEN_SOLVER || Bun.which('z3') || Bun.which('cvc5')
 const solving = describe.skipIf(!real)

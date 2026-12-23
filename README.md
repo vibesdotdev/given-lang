@@ -59,6 +59,11 @@ Reading, checking, writing code and lifting need nothing more. To *try* the code
 Without those the files are there, `given` says they are not tried, and it ends with 2 and not 0, so that a script
 doesn't take them for tested.
 
+### What people are told
+
+A sentence is for the program. Whoever is refused by "Refuse anything that leaves more than 2 cards in progress." is told "There can't be more than 2 cards in
+progress.", in every target, and without a model. To say it yourself, add `When statement 6 refuses, say "Finish something first."`. [More about it](DESIGN.md#what-someone-is-told).
+
 ### Build it yourself
 
 `given` is written in [Blood](https://blood-lang.org), in [blood/](https://github.com/vibesdotdev/given-lang/tree/main/blood). With Blood 0.0.19 and Clang 16 or later:
@@ -72,6 +77,7 @@ cd blood && blood pkg fetch && blood build given.main -o=../given && cd ..
 
 ```sh
 given build samples/todo.given --to examples/targets/python    # a target of your own
+given build samples/todo.given --to svelte --look    # and tries the page in a browser, with Playwright
 given now examples/workshop.given                # a long file as it is now, without what was replaced
 given why examples/workshop.given 101            # how a sentence came to be, and what rests on it
 given data samples/todo.given --db todo.db       # what a database needs, and what in it breaks a promise
@@ -124,9 +130,8 @@ grammar can't read is marked as not settled. Nothing else uses a model.
 
 ### Test it
 
-An older `given`, written in TypeScript, is still in [src/](https://github.com/vibesdotdev/given-lang/tree/main/src). Only trying a page in
-a real browser still needs it: `bun src/cli.ts build samples/todo.given --to svelte --look`, with Playwright. The tests hold the two to
-the same words and files, but for proofs, and need [Bun](https://bun.sh) and Blood:
+The tests ask `given` itself, and are run by [Bun](https://bun.sh). They need Blood to build it, or `GIVEN_PROGRAM` to say where one is,
+and Python for a second opinion on what a program does:
 
 ```sh
 bun install

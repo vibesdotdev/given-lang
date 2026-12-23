@@ -1,9 +1,13 @@
 namespace given.english
 
-// Remembers what has been accepted, proved and generated, so only what a change affects is redone. src/build.ts says
-// what is in the record and writes the same one, byte for byte, so either program can go on from the other's.
+// Remembers what has been accepted, proved and generated, so only what a change affects is redone. The record is
+// beside the file, as `name.given.lock`:
+//   statements  the meaning of each accepted statement; these can be reworded but not changed
+//   checks      results, by everything that could affect them
+//   built       for each target, what was written in each file, and whether it was held to the checker
+//   words       what someone wrote before "given fmt" made it clear
 
-const CHECKER: u64 = 10 // the same as in src/check.ts
+const CHECKER: u64 = 10 // goes up when what a check means changes, so that old results are not used again
 
 pub struct Agreed { key: str, cases: u64 }
 pub struct Output { target: str, files: Vec<(str, str)>, agrees: Option<Agreed> } // each file, and the hash of what was written in it
@@ -254,7 +258,7 @@ pub fn still_so(before: Spec, after: Spec) -> Vec<str> fails { given.Odd } {
     let judges = false
     for i in old..after.statements.len() { for m in after.statements[i].meanings {
         if m is .Guard { .. } { judges = true }
-        else if !(m is .Refuse { .. } | .Promise { .. } | .Unsettled { .. } | .Example { .. } | .Show { .. } | .Text { .. } | .Head { .. } | .Tell { .. } | .View { .. } | .Number { .. }) { return [] }
+        else if !(m is .Refuse { .. } | .Promise { .. } | .Told { .. } | .Unsettled { .. } | .Example { .. } | .Show { .. } | .Text { .. } | .Head { .. } | .Tell { .. } | .View { .. } | .Number { .. }) { return [] }
     } }
     // Saying who may change something can also be what lets it change at all, and a new word can be a new thing.
     if before.shape()? != after.shape()? { return [] }

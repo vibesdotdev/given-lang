@@ -1,7 +1,8 @@
 namespace given.english
 
 // English to middle form, by a fixed grammar, so a sentence always means the same thing. A sentence outside the
-// grammar is refused with a hint. src/read.ts is the same in TypeScript, down to the words of each refusal.
+// grammar is refused with a hint. Parts of a whole are different in
+// every database and language, so numbers have none.
 
 /// Why a sentence can't be read. `file` is set when the trouble is in a file this one uses.
 pub struct Trouble { n: u64, line: u64, message: str, hint: str, file: str }
@@ -35,9 +36,15 @@ pub fn sentences(source: str) -> Vec<Sentence> fails { Trouble } {
                 words = ""
             }
         }
+        if all_told(words) { out.push(Sentence { n: out.len() + 1, line, words: words.clone() }); words = "" }
     }
     if !words.is_empty() { fail Trouble { n: out.len() + 1, line, message: "this sentence never ends", hint: "End it with a full stop.", file: "" } }
     out
+}
+/// What someone is told is a sentence that has a full stop of its own, so with that at the end of a line there needn't be another one.
+fn all_told(words: str) -> bool {
+    let low = std.text.lower(words)
+    (low.starts_with("when statement ") || low.starts_with("instead of statement ")) && (low.contains(" say \"") && (low.ends_with(".\"") || low.ends_with("!\"") || low.ends_with("?\"")))
 }
 fn without_note(text: str) -> str {
     let quotes = text.count("\"")
@@ -139,8 +146,8 @@ priv fn put(mut with: Vec<(str, Value)>, name: str, move v: Value) {
     for i in 0..with.len() { if with[i].0 == name { with[i] = (name.clone(), move v); return } }
     with.push((name.clone(), move v))
 }
-priv fn var(name: str) -> Expr { .Var { name: name.clone() } }
-priv fn get(field: str, move of: Expr) -> Expr { .Get { field: field.clone(), of } }
+fn var(name: str) -> Expr { .Var { name: name.clone() } }
+fn get(field: str, move of: Expr) -> Expr { .Get { field: field.clone(), of } }
 priv fn number_lit(value: i64) -> Lit { .Number { value } }
 priv fn all_of(move conds: Vec<Expr>) -> Expr { if conds.len() == 1 { conds.pop() ?? .And { of: [] } } else { .And { of: conds } } }
 priv fn names_of(fs: Vec<Field>) -> str { let out: Vec<str> = []; for f in fs { out.push(f.name.clone()) }; std.text.join(out, ", ") }
@@ -1158,6 +1165,31 @@ fn Reader.twice(mut r: Reader) -> Limit fails { Trouble } {
     .Never { which: Some { from: from.clone(), so: [.Test { of: .Some { set: from, name: "a", so: .And { of: conds } } }] } }
 }
 
+/// `statement 7 refuses, say "That lane is taken that day."`, for whoever is refused by it
+fn Reader.told(mut r: Reader) -> Meaning fails { Trouble } {
+    r.i += 2
+    let k = if r.whole() is .Some(k) { "$k" } else { "NaN" }
+    let of = if r.eat("of") { "${r.word("the name of a file")?} $k" } else { k }
+    r.expect("refuses")?
+    r.eat(",")
+    r.expect("say")?
+    if r.done() || !r.toks[r.i].quoted { fail r.not("I expected what to say, in quotes", "Such as: \"That lane is taken that day.\"") }
+    let text = std.text.join(r.toks[r.i].raw.replace("\n", " ").replace("\t", " ").replace("\r", " ").split(" ").filter { w => !w.is_empty() }, " ")
+    r.i += 1
+    if text.is_empty() { fail r.not("there is nothing between the quotes", "Whoever is refused has to be told something.") }
+    if !r.spec.can_refuse(of) {
+        if r.spec.promises.any({ p => p.n == of }) { fail r.not("statement $of is a promise, which is checked and refuses nothing", "Append \"Refuse anything that would break statement $of.\" and give that its words.") }
+        for s in r.spec.statements { if "${s.n}" == of { fail r.not(if s.forgotten_by > 0 { "statement $of was replaced by statement ${s.forgotten_by}" } else { "statement $of never refuses anything" }, if s.forgotten_by > 0 { "" } else { "What refuses is \"Only … when …\", \"Refuse anything that leaves …\", or what something belongs to." }) } }
+        fail r.not("there is no earlier ${statement_said(of)}", "")
+    }
+    for t in r.spec.tells { if t.m.of == of && !t.n.contains(" ") { fail r.not("statement ${t.n} already says what to say then", "To change it, append \"Instead of statement ${t.n}, …\".") } }
+    .Told { m: OwnWords { of, text } }
+}
+/// Can this statement say no? What something belongs to does so by itself.
+fn Spec.can_refuse(s: Spec, n: str) -> bool {
+    s.guards.any({ g => g.n == n }) || s.refuses.any({ x => x.n == n }) || s.things.any({ t => t.fields.any { f => f.kind == .Ref && t.at.any { a => a.0 == f.name && a.1 == n } } })
+}
+
 /// "charge is answered by @bank.charge with paid, declined or failed after 30 seconds"
 fn Reader.outside(mut r: Reader) -> Meaning fails { Trouble } {
     let t = r.thing_named("a thing")?
@@ -1410,6 +1442,8 @@ fn Reader.sentence(mut r: Reader) -> Vec<Meaning> fails { Trouble } {
         if by > 0 { fail r.not("statement $n was already replaced by statement $by", "") }
         r.spec.statements[n - 1].forgotten_by = r.s.n
         r.spec.drop("$n")
+        // Words for what is gone could be wrong for what is there instead, so they go with it.
+        for t in r.spec.tells.clone() { if t.m.of == "$n" && !r.spec.can_refuse("$n") { let at = std.num.parse_u64(t.n) ?? 0; r.spec.statements[at - 1].forgotten_by = r.s.n; r.spec.drop(t.n) } }
         let out: Vec<Meaning> = [.Forget { n }]
         if instead { r.expect(",")?; out.append_move(r.sentence()?) }
         return out
@@ -1423,6 +1457,7 @@ fn Reader.sentence(mut r: Reader) -> Vec<Meaning> fails { Trouble } {
         r.spec.me = .Some((thing.clone(), "${r.s.n}"))
         return [.Me { thing }]
     }
+    if r.sees(0, "whenever when if") && r.peek(1) == "statement" { return [r.told()?] }
     if r.sees(0, "given get") { return r.clauses()? }
     if r.any("whenever when") { return [r.rule()?] }
     if r.eat("use") { return [r.uses()?] }
@@ -1509,6 +1544,7 @@ fn Spec.drop(mut s: Spec, n: str) {
     s.guards.retain { x => x.n != n }
     s.refuses.retain { x => x.n != n }
     s.promises.retain { x => x.n != n }
+    s.tells.retain { x => x.n != n }
     s.page.retain { x => x.n != n }
     s.buttons.retain { x => x.n != n }
     s.examples.retain { x => x.n != n }
@@ -1558,6 +1594,7 @@ fn Reader.take(mut r: Reader, s: Sentence) fails { Trouble } {
             .Guard { m } => r.spec.guards.push(Own { n: n.clone(), m: m.clone() })
             .Refuse { what } => r.spec.refuses.push(Own { n: n.clone(), m: what.clone() })
             .Promise { what } => r.spec.promises.push(Own { n: n.clone(), m: what.clone() })
+            .Told { m } => r.spec.tells.push(Own { n: n.clone(), m: m.clone() })
             .Button { m } => r.spec.buttons.push(Own { n: n.clone(), m: m.clone() })
             .Source { m } => r.spec.sources.push(Own { n: n.clone(), m: m.clone() })
             .Example { m } => r.spec.examples.push(Own { n: n.clone(), m: m.clone() })

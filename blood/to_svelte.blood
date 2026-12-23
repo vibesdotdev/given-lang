@@ -1,6 +1,11 @@
 namespace given.english
 
-// Writes a page in Svelte, on top of the same logic as the TypeScript. src/targets/svelte.ts writes the same one.
+// Writes a page in Svelte, on top of the same logic as the TypeScript. There is one component for
+// each list and each form.
+//
+// What a page says about itself is said once: where a link to it is shown, a missing twitter: tag is read from its og: one. Those
+// places don't run a page, so it has to be made on a server, as SvelteKit does, or ahead of time. A list says that it is one,
+// because without its bullets Safari no longer calls it that.
 
 fn escaped(s: str, quotes: bool) -> str {
     let b: [u8] = s

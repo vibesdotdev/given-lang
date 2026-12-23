@@ -82,7 +82,7 @@ pub fn cut_up(source: str, loose: bool) -> Vec<Piece> {
                 if !p.words.ends_with(".") || p.words.ends_with("..") { p.exact = false }
                 out.push(p)
                 open = .None
-            } else { open = .Some(p) }
+            } else if all_told(p.words) { p.exact = false; out.push(p); open = .None } else { open = .Some(p) }
             mark = false
             i = k
             while i < line.len && blank(line.byte(i)) { i += 1 }

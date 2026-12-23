@@ -1,19 +1,15 @@
 // What a page says about itself: in search results, and wherever a link to it is pasted.
 import { describe, expect, test } from 'bun:test'
-import { mkdirSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
 import { compile } from 'svelte/compiler'
-import { liftAll } from '../src/lift'
-import { read, ReadError } from '../src/read'
-import { svelte } from '../src/targets/svelte'
+import { lift, read, ReadError, units, write } from './given'
 import { dir } from './helpers'
 
 const HEAD = `The page is called "Tom & Jerry's {list}".
 The page is about "Who is here <today>".
 The page is at "https://example.com/members?a=1&b=2".
 The page has the picture "https://example.com/members.png" of "a list of names".`
-const app = (text: string) => svelte.units(read(text)).find((u) => u.path === 'App.svelte')!.text()
-const back = (text: string) => liftAll([{ path: 'App.svelte', text }])
+const app = (text: string) => units(read(text), 'svelte').find((u) => u.path === 'App.svelte')!.text
+const back = (text: string) => lift([{ path: 'App.svelte', text }])
 
 describe('what a page says about itself', () => {
   test('is said once in each tag, and what was not said is left out', () => {
@@ -55,13 +51,13 @@ describe('what a page says about itself', () => {
     no('The page is at "/members".', /not a whole address/)
     no('The page has the picture "members.png".', /not a whole address/)
     no('The page is called "".', /nothing between/)
-    expect(read('The page is called "A".\nInstead of statement 1, the page is called "B".').page).toMatchObject([{ text: 'B' }])
-    expect(read('A page has a title.\nA page has a picture.').things.get('page')!.fields.length).toBe(2) // a thing can be a page too
+    expect(read('The page is called "A".\nInstead of statement 1, the page is called "B".').program.page).toMatchObject([{ text: 'B' }])
+    expect(read('A page has a title.\nA page has a picture.').program.things.find((t) => t.name === 'page')!.fields.length).toBe(2) // a thing can be a page too
   })
   test('is in the file itself, for those who read it without running it', () => {
     const d = dir()
-    for (const u of svelte.units(read(`${HEAD}\nShow "Hello".`))) { mkdirSync(dirname(join(d, u.path)), { recursive: true }); writeFileSync(join(d, u.path), u.text()) }
-    const p = Bun.spawnSync([process.execPath, 'src/page.ts', d, `${d}.html`])
+    write(read(`${HEAD}\nShow "Hello".`), 'svelte', d)
+    const p = Bun.spawnSync([process.execPath, 'tests/page.ts', d, `${d}.html`])
     expect(p.stderr.toString()).toBe('')
     const html = Bun.file(`${d}.html`).text()
     return html.then((h) => {

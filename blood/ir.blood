@@ -1,59 +1,75 @@
 namespace given.english
 
-// The middle form: what sentences are read into. src/ir.ts is the same in TypeScript, and says why each part is as it is.
+// The middle form. English is read into this, every target is written from this, and code in other languages is lifted back
+// into this. Nothing here knows about any of those languages.
 
 @derive(Eq)
 pub enum Lit { Flag { value: bool }, Number { value: i64 }, Text { value: str } }
 
+/// `Its`: a field of the thing the sentence is about ("that user", "its name"). `Named`: named by a "Given … as …" sentence, or
+/// "me" for whoever is asking. `Calc`: anything that has to be worked out.
 @derive(Eq)
 pub enum Value { Lit { value: Lit }, Its { field: str }, Named { name: str }, Calc { of: Expr } }
 
+/// Anything that can be worked out. The short forms of Value and Pred say the common cases, and this says the rest, so a new
+/// way to say something seldom needs a new kind of meaning.
+///
+/// Following a link to something that isn't there gives nothing. Counting with nothing gives nothing, and comparing with
+/// nothing is never true, not even "is not".
 @derive(Eq)
 pub enum Expr {
     Lit { value: Lit },
-    Var { name: str },
+    Var { name: str }, // "row": the one a condition is about; "it": the one the sentence is about; "me"; or a name given by some and count
     Get { field: str, of: Expr },
-    Find { set: str, id: Expr },
+    Find { set: str, id: Expr }, // the one in this table with this id
     Two { op: given.Op, a: Expr, b: Expr },
     Divides { by: i64, of: Expr },
     And { of: Vec<Expr> },
     Not { of: Expr },
-    Some { set: str, name: str, so: Expr },
+    Some { set: str, name: str, so: Expr }, // is there one in this set, for which this is so?
     Count { set: str, name: str, so: Expr },
 }
 
+/// Comparing with whoever is asking is never true while that is nobody, so what they may do is never more by accident.
 @derive(Eq)
 pub enum Pred {
     Two { field: str, op: given.Op, value: Value },
+    /// With `by`, that field of the set is matched instead of its id: books that have a loan are the books whose id is the "book"
+    /// of something in loans.
     In { field: str, not: bool, set: str, by: Option<str> },
-    Me { is_so: Option<Pred> },
-    None { set: str },
-    Any { of: Vec<Pred> },
-    Test { of: Expr },
+    Me { is_so: Option<Pred> }, // someone is signed in, and this is true of them
+    None { set: str }, // there are none of these at all
+    Any { of: Vec<Pred> }, // at least one of these
+    Test { of: Expr }, // anything else
 }
 
+/// Some of a thing: everything in a named set that matches every condition.
 @derive(Eq)
 pub struct Some { from: str, so: Vec<Pred> }
 
+/// A date is written 2026-12-23, so that the order of the text is the order of the days.
 @derive(Eq)
 pub struct Field { name: str, kind: given.Type, options: Vec<str> = [], to: str = "" }
 
 @derive(Copy, Eq)
-pub enum How { To, Up, Down }
+pub enum How { To, Up, Down } // up and down: by that much
 pub enum Effect {
     Remove { which: Some },
-    Add { thing: str, with: Vec<(str, Value)>, each: Option<str> },
+    Add { thing: str, with: Vec<(str, Value)>, each: Option<str> }, // each: one for every one of this set, which "their" then means
     Set { which: Some, field: str, value: Value, how: How },
 }
 
+/// Something that must never be so.
 pub enum Limit { Never { which: Some }, AtMost { max: i64, of: Some, per: Option<str> } }
+/// What "Show … as a list with …" puts on each line: a field, or how many of something it has.
 pub enum Column { Field { name: str }, Count { set: str, by: str } }
+/// Lists are oldest first unless a sentence says otherwise. Ids only ever go up, so by id is by age.
 pub struct Order { by: str, down: bool }
 pub enum Step {
     Does { effect: Effect },
     Press { label: str, id: Option<i64> },
     Pass { seconds: i64 },
-    Sign { id: i64 },
+    Sign { id: i64 }, // 0 signs out
     Answer { thing: str, id: i64, with: Vec<(str, Lit)> },
 }
 
@@ -61,6 +77,7 @@ pub struct One { name: str, thing: str, id: i64 }
 pub struct Source { thing: str, name: str, from: str }
 pub struct View { name: str, of: Some }
 pub struct Number { name: str, of: Some, sum: Vec<str> } // the total of these multiplied together, or how many
+/// Something else answers these; "failed" after so many seconds.
 pub struct Outside { thing: str, by: str, answers: Vec<str>, gives: Vec<Field>, after: Option<i64> }
 pub struct Rule { added: bool, set: Some, so: Vec<Pred>, does: Vec<Effect> }
 pub struct Every { seconds: i64, does: Vec<Effect> }
@@ -73,7 +90,7 @@ pub enum Meaning {
     Thing { name: str, fields: Vec<Field> },
     Single { thing: str, with: Vec<(str, Lit)> },
     One { m: One },
-    Me { thing: str },
+    Me { thing: str }, // whoever is asking for a change is one of these, or nobody
     Source { m: Source },
     View { m: View },
     Number { m: Number },
@@ -83,11 +100,12 @@ pub enum Meaning {
     Guard { m: Guard },
     Refuse { what: Limit },
     Promise { what: Limit },
+    Told { m: OwnWords }, // what someone is told when a statement refuses: tells.blood
     Show { set: str, fields: Vec<Column>, order: Option<Order> },
     Head { what: str, text: str, about: Option<str> }, // what the page says about itself, and what a picture is of
     Text { text: str },
     Tell { number: str },
-    Value { field: str, set: str },
+    Value { field: str, set: str }, // a field of something there is only one of
     Form { thing: str, fields: Vec<str> },
     Input { set: str, field: str },
     Button { m: Button },
@@ -96,6 +114,7 @@ pub enum Meaning {
     Unsettled { text: str }, // what someone asked for in words that nothing here can say exactly yet
 }
 
+/// `n` is its place in the file, which never changes because the file only grows.
 pub struct Statement { n: u64, line: u64, words: str, meanings: Vec<Meaning>, forgotten_by: u64 = 0 }
 
 /// `single`: there is exactly one, and it starts like this. `at`: which statement each field came from.
@@ -103,6 +122,7 @@ pub struct Thing { name: str, plural: str, fields: Vec<Field>, inferred: bool, s
 
 /// A meaning and the statement it is from: "6" in this file, "accounts 6" for one from accounts.given.
 pub struct Own<T> { n: str, m: T }
+/// Another file this one uses, directly or not. Its rules and promises hold here too, whatever names are used from it.
 pub struct Module { name: str, key: str, spec: Spec }
 
 /// Everything still in force after later statements have replaced earlier ones.
@@ -123,6 +143,7 @@ pub struct Spec {
     guards: Vec<Own<Guard>> = [],
     refuses: Vec<Own<Limit>> = [],
     promises: Vec<Own<Limit>> = [],
+    tells: Vec<Own<OwnWords>> = [],
     page: Vec<Own<Meaning>> = [],
     buttons: Vec<Own<Button>> = [],
     examples: Vec<Own<Example>> = [],

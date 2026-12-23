@@ -1,6 +1,6 @@
 namespace given.english
 
-// Writes a program in Blood. src/targets/blood.ts writes the same one.
+// Writes a program in Blood.
 
 const NS: str = "namespace app\n\n"
 
@@ -409,7 +409,7 @@ fn Spec.world_file(s: Spec, things: Vec<Thing>) -> str {
         fields.push("    pub ${snake(t.plural)}: Vec<${pascal(t.name)}> = $start,\n")
     }
     if s.me.is_some() { fields.push("    pub me: u64 = 0, // whoever is asking for a change, or 0 for nobody\n") }
-    "$NS/// Everything the program remembers.\n@derive(Eq, Hash, Show)\npub struct World {\n$fields}\n\n/// A sentence said no, and this is the sentence. Nothing was changed.\n@derive(Eq, Show)\npub struct Refused { pub why: str }\n"
+    "$NS/// Everything the program remembers.\n@derive(Eq, Hash, Show)\npub struct World {\n$fields}\n\n/// A sentence said no, so nothing was changed. `why` is for whoever asked, and `statement` is the number of the sentence.\n@derive(Eq, Show)\npub struct Refused { pub why: str, pub statement: str }\n"
 }
 
 fn Spec.thing_file(s: Spec, t: Thing) -> str {
@@ -524,25 +524,25 @@ fn Spec.settle_file(s: Spec, things: Vec<Thing>) -> str {
     let may: Vec<str> = []
     for t in things { for act in ["add", "remove"] {
         let body = ""
-        for r in ruled { if r.m is .Guard(m) { if act_name(m.act) == act && m.thing == t.name { body.push("    if !${r.fn_name}(w, x) { fail Refused { why: ${quoted(s.say(r.m))} } }\n") } } }
+        for r in ruled { if r.m is .Guard(m) { if act_name(m.act) == act && m.thing == t.name { body.push("    if !${r.fn_name}(w, x) { fail Refused { why: ${quoted(s.tells_of(r))}, statement: ${quoted(r.n)} } }\n") } } }
         may.push("priv fn may_${act}_${snake(t.name)}(w: World, x: ${pascal(t.name)}) fails { Refused } {\n$body}\n")
     } }
     for t in things {
         let body = ""
-        for r in ruled { if r.m is .Guard(m) { if m.act == .Change && m.thing == t.name { body.push("    if ${if m.field is .Some(f) { "field == \"$f\" && " } else { "" }}!${r.fn_name}(w, x) { fail Refused { why: ${quoted(s.say(r.m))} } }\n") } } }
+        for r in ruled { if r.m is .Guard(m) { if m.act == .Change && m.thing == t.name { body.push("    if ${if m.field is .Some(f) { "field == \"$f\" && " } else { "" }}!${r.fn_name}(w, x) { fail Refused { why: ${quoted(s.tells_of(r))}, statement: ${quoted(r.n)} } }\n") } } }
         if !body.is_empty() { may.push("priv fn may_change_${snake(t.name)}(w: World, x: ${pascal(t.name)}, field: str) fails { Refused } {\n$body}\n") }
     }
     let rules = ""
     let allow = ""
     for r in ruled {
         if r.m is .Rule(_) { rules.push("        ${r.fn_name}(was, base, mut now)?\n") }
-        if r.m is .Refuse(_) { allow.push("    let old_${r.fn_name} = ${r.fn_name}(first)\n    for id in ${r.fn_name}(now) { if !old_${r.fn_name}.contains(id) { fail Refused { why: ${quoted(s.say(r.m))} } } }\n") }
+        if r.m is .Refuse(_) { allow.push("    let old_${r.fn_name} = ${r.fn_name}(first)\n    for id in ${r.fn_name}(now) { if !old_${r.fn_name}.contains(id) { fail Refused { why: ${quoted(s.tells_of(r))}, statement: ${quoted(r.n)} } } }\n") }
     }
     let lost: Vec<str> = []
     let w = Writer { spec: s.clone() }
     for t in things { for f in t.fields { if f.kind == .Ref {
         let name = "lost_${snake(t.name)}_${snake(f.name)}"
-        allow.push("    let old_$name = $name(first)\n    for id in $name(now) { if !old_$name.contains(id) { fail Refused { why: ${quoted(lasting(t, f))} } } }\n")
+        allow.push("    let old_$name = $name(first)\n    for id in $name(now) { if !old_$name.contains(id) { fail Refused { why: ${quoted(s.tells_link(t, f))}, statement: ${quoted(said_at(t, f))} } } }\n")
         lost.push("/// A link is always to something.\npriv fn $name(w: World) -> Vec<u64> {\n${w.wrong(unlinked(t, f))}}\n")
     } } }
     lost.append_move(move may)

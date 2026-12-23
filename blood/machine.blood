@@ -1,7 +1,8 @@
 namespace given
 
-// What a program does, worked out directly from its published form. src/world.ts is the same machine in
-// TypeScript, and tests/blood.test.ts holds the two to the same answers.
+// What a program does, worked out directly from its published form. This is the reference: the
+// checker explores it, and everything that is generated has to agree with it on every change. tests/second.py works it out in a way
+// of its own, and tests/second.test.ts holds the two to the same answers.
 
 /// Something known. A text is its place in the program's list of texts, so that a world is only numbers.
 @derive(Copy, Eq, Hash)
@@ -35,8 +36,8 @@ pub enum Does {
 pub struct Table { name: str, set: str, fields: Vec<str>, kinds: Vec<Type>, to: Vec<u64>, options: Vec<Vec<Lit>>, blanks: Vec<Lit>, kept: bool, start: Option<Vec<Lit>>, ids: Vec<u64> }
 pub struct Named { name: str, of: u64, so: Calc }
 pub struct Total { name: str, set: u64, so: Calc, sum: Option<Calc> }
-pub struct Guard { n: u64, act: Act, set: u64, field: Option<u64>, when: Calc, says: str }
-pub struct Wrong { n: u64, which: Which, says: str, implied: bool }
+pub struct Guard { n: u64, act: Act, set: u64, field: Option<u64>, when: Calc, says: str, tells: str }
+pub struct Wrong { n: u64, which: Which, says: str, tells: str, implied: bool }
 pub struct Rule { n: u64, added: bool, which: Which, so: Calc, does: Vec<Does> }
 pub struct Button { label: str, set: Option<u64>, does: Vec<Does> }
 pub struct Every { seconds: i64, does: Vec<Does> }
@@ -90,14 +91,14 @@ pub enum Change {
 
 /// Loop: back where it was before, or bigger every time and not finished. Full: it finishes, but with more things or bigger
 /// numbers than this check allows for. No world: a number got too big to go on with.
-pub enum Outcome { Ok { world: World, fired: Vec<u64> }, Refused { n: u64, says: str, link: bool }, Loop { fired: Vec<u64>, grows: bool }, Full { world: Option<World>, needs: Room } }
+pub enum Outcome { Ok { world: World, fired: Vec<u64> }, Refused { n: u64, tells: str, link: bool }, Loop { fired: Vec<u64>, grows: bool }, Full { world: Option<World>, needs: Room } }
 /// How many of each thing there may be, in the order of the things, and how far a number may get from zero by counting.
 pub struct Room { things: Vec<u64>, most: i64 = 0 }
 /// When sentences have not finished by now, they never will. Finishing takes a few rounds, and never this many things.
 const ROUNDS: u64 = 100
 priv const THINGS: u64 = 300
 
-priv enum Stop { Refused { n: u64, says: str, link: bool }, Huge }
+priv enum Stop { Refused { n: u64, tells: str, link: bool }, Huge }
 
 // ---- looking names up
 
@@ -279,10 +280,10 @@ pub fn Machine.new_with(c: Core, texts: Vec<str>) -> Machine fails { Odd } {
         let set = m.set_of(g.set)?
         let when = m.about(g.when, .Some(set), .None)?
         let field: Option<u64> = if g.field is .Some(f) { .Some(m.field_of(set, f)?) } else { .None }
-        m.guards.push(Guard { n: place(mut m.ns, g.n), act: g.act, set, field, when: move when, says: g.says.clone() })
+        m.guards.push(Guard { n: place(mut m.ns, g.n), act: g.act, set, field, when: move when, says: g.says.clone(), tells: g.tells.clone() })
     }
-    for r in c.refuses { let which = m.which(r.wrong, .None)?; m.refuses.push(Wrong { n: place(mut m.ns, r.n), which: move which, says: r.says.clone(), implied: r.implied }) }
-    for r in c.promises { let which = m.which(r.wrong, .None)?; m.promises.push(Wrong { n: place(mut m.ns, r.n), which: move which, says: r.says.clone(), implied: r.implied }) }
+    for r in c.refuses { let which = m.which(r.wrong, .None)?; m.refuses.push(Wrong { n: place(mut m.ns, r.n), which: move which, says: r.says.clone(), tells: r.tells.clone(), implied: r.implied }) }
+    for r in c.promises { let which = m.which(r.wrong, .None)?; m.promises.push(Wrong { n: place(mut m.ns, r.n), which: move which, says: r.says.clone(), tells: r.tells.clone(), implied: r.implied }) }
     for r in c.rules {
         let which = m.which(r.which, .None)?
         let base = m.base(which.set)
@@ -440,7 +441,7 @@ pub fn Machine.total(m: Machine, w: World, t: Total) -> i64 {
 
 // ---- changing things
 
-/// What nobody said may never change: see src/ir.ts. No sentence comes to "never" by itself.
+/// What nobody said may never change: see Guard in ir.blood. No sentence comes to "never" by itself.
 pub fn Guard.settled(g: Guard) -> bool { g.act == .Change && g.field.is_some() && g.when == Calc.Lit { value: .Flag { value: false } } }
 pub fn Machine.settled(m: Machine, table: u64, field: u64) -> bool { m.guards.any { g => g.set == table && g.field == Option.Some(field) && g.settled() } }
 
@@ -451,7 +452,7 @@ priv fn Machine.allow(m: Machine, w: World, act: Act, set: u64, row: Lit, fields
         if g.field is .Some(f) { if !fields.contains(f) { continue } }
         let env = m.env()
         env[0] = row
-        if !m.so(w, g.when, mut env) { fail .Refused { n: g.n, says: g.says.clone(), link: false } }
+        if !m.so(w, g.when, mut env) { fail .Refused { n: g.n, tells: g.tells.clone(), link: false } }
     }
 }
 priv fn small(x: Lit) -> Lit fails { Stop } { if x is .Number(n) { if abs(n) > BIGGEST { fail .Huge } }; x }
@@ -596,7 +597,7 @@ pub fn Machine.step(m: Machine, before: World, a: Change, order: Vec<u64>, backw
     }
     let fired: Vec<u64> = []
     try { m.run(before, a, order, backwards, mut fired)? } catch {
-        Stop.Refused { n, says, link } => .Refused { n, says, link }
+        Stop.Refused { n, tells, link } => .Refused { n, tells, link }
         Stop.Huge => .Full { world: .None, needs: Room { things: Vec.filled<u64>(m.things.len(), 0), most: BIGGEST } }
     }
 }
@@ -667,7 +668,7 @@ priv fn Machine.run(m: Machine, before: World, a: Change, order: Vec<u64>, backw
     // Something already wrong does not block a change that leaves it no worse, or it could never be put right.
     for r in m.refuses {
         let old = m.member_ids(before, r.which, .Nothing)
-        if (m.member_ids(now, r.which, .Nothing).any { id => !old.contains(id) }) { fail .Refused { n: r.n, says: r.says.clone(), link: r.implied } }
+        if (m.member_ids(now, r.which, .Nothing).any { id => !old.contains(id) }) { fail .Refused { n: r.n, tells: r.tells.clone(), link: r.implied } }
     }
     if now.me != 0 && now.asker(m) == .Nothing { now.me = 0 } // whoever it was is gone
     if m.over(now) is .Some(needs) { return .Full { world: .Some(move now), needs: needs.clone() } }

@@ -1,7 +1,6 @@
 namespace given.english
 
 // Postgres as a target. Triggers apply the rules to every row that is changed, before the next one is, or as the statement ends.
-// src/targets/postgres.ts writes the same.
 
 fn Sql.postgres_table(w: Sql, t: Thing) -> str {
     let table = w.q(w.table(t))
@@ -281,7 +280,6 @@ fn Sql.postgres_late(mut w: Sql, reach: Reach) -> str {
 }
 
 fn once_more(on: str, table: str, when: str) -> str { "CREATE TRIGGER given_zz_notes_${std.text.lower(on)} BEFORE $on ON $table FOR EACH ROW$when EXECUTE FUNCTION given_changes();\n" }
-fn mistaken_link(f: Field, t: Thing) -> str { "RAISE EXCEPTION USING ERRCODE = 'foreign_key_violation', MESSAGE = '${"The ${f.name} of ${an(t.name)} has to be one there is.".replace("'", "''")}';\n" }
 fn Sql.postgres_triggers(w: Sql, reach: Reach, i: u64, first: str) -> str {
     let s = w.spec.clone()
     let t: Thing = s.things[i].clone()
@@ -303,7 +301,7 @@ fn Sql.postgres_triggers(w: Sql, reach: Reach, i: u64, first: str) -> str {
         let body = ""
         for f in mine {
             let at = "NEW.${w.q(f.name)}"
-            body.push("  IF ${if f.to == t.name { "$at <> NEW.id AND " } else { "" }}NOT EXISTS (SELECT 1 FROM ${w.q(w.table(s.named(f.to)))} WHERE id = $at) THEN\n    ${mistaken_link(f, t)}  END IF;\n")
+            body.push("  IF ${if f.to == t.name { "$at <> NEW.id AND " } else { "" }}NOT EXISTS (SELECT 1 FROM ${w.q(w.table(s.named(f.to)))} WHERE id = $at) THEN\n    ${w.refuse_link(t, f)}\n  END IF;\n")
         }
         let late = if std.text.contains(first, "INSERT INTO given_lost (whose, kind, id) VALUES") { "  IF EXISTS (SELECT 1 FROM given_lost WHERE whose = ${w.whose()}) THEN\n    $AGAIN_POSTGRES -- it wasn't there when that mattered\n  END IF;\n" } else { "" }
         out.push(w.fires("given_zz_links_${w.table(t)}", "BEFORE INSERT ON $table FOR EACH ROW WHEN ($ALONE_POSTGRES)", "$body$late  RETURN NEW;\n"))
@@ -319,7 +317,7 @@ fn Sql.postgres_triggers(w: Sql, reach: Reach, i: u64, first: str) -> str {
 }
 /// Refused when what has changed `of` one kind leaves something pointing at what isn't there.
 fn Sql.postgres_nowhere(w: Sql, t: Thing, f: Field, of: u64, id: str, gone: str) -> str {
-    "  IF ${w.touched([of])} AND EXISTS (SELECT 1 FROM given_changed AS e JOIN ${w.q(w.table(t))} AS x ON $id = e.id WHERE e.whose = ${w.whose()} AND e.kind = ${w.text(w.table(w.spec.things[of]))}$gone AND NOT EXISTS (SELECT 1 FROM ${w.q(w.table(w.spec.named(f.to)))} AS y WHERE y.id = x.${w.q(f.name)})) THEN\n    ${mistaken_link(f, t)}  END IF;\n"
+    "  IF ${w.touched([of])} AND EXISTS (SELECT 1 FROM given_changed AS e JOIN ${w.q(w.table(t))} AS x ON $id = e.id WHERE e.whose = ${w.whose()} AND e.kind = ${w.text(w.table(w.spec.things[of]))}$gone AND NOT EXISTS (SELECT 1 FROM ${w.q(w.table(w.spec.named(f.to)))} AS y WHERE y.id = x.${w.q(f.name)})) THEN\n    ${w.refuse_link(t, f)}\n  END IF;\n"
 }
 fn Sql.postgres_settles(w: Sql, reach: Reach, first: str, acts: str, checks: str, locks: str) -> str {
     if !w.spec.takes_turns() { return "" }
@@ -362,7 +360,7 @@ fn Sql.postgres_settles(w: Sql, reach: Reach, first: str, acts: str, checks: str
     EXIT WHEN last IS NULL;
     rounds := rounds + 1;
     IF rounds > 1000 THEN
-      ${w.refuse("These sentences keep setting each other off.")}
+      ${w.refuse("These sentences keep setting each other off.", "")}
     END IF;
     all_kinds := all_kinds || given_kinds;
 ${if locks.is_empty() { "" } else { "    ${w.call_part("given_locks")}\n" }}$acts    given_since := last;

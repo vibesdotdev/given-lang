@@ -1,21 +1,15 @@
 import { describe, expect, test } from 'bun:test'
-import { mkdirSync, readFileSync } from 'node:fs'
-import { FORMS, ReadError, read, sentences } from '../src/read'
-import { sayerOf } from '../src/say'
-import { dir } from './helpers'
+import { readFileSync } from 'node:fs'
+import { ask as asked, FORMS as every, read, type ReadError, sentences } from './given'
 import { inFiles, joined, program, reaching, scrambled, WHOSE, worked, type Files } from './random'
 import { ask, how, lines, type How } from './ways/score'
 
-// Ordinary sentences, which only the program that is written in Blood reads.
-const given = `${dir()}/given`
-mkdirSync(given.slice(0, -6), { recursive: true })
-const built = Bun.spawnSync(['blood', 'build', 'given.main', `-o=${given}`], { cwd: 'blood', env: { ...process.env, PATH: `${process.env.HOME}/.blood/bin:${process.env.PATH}` } })
-if (built.exitCode !== 0) throw new Error(`${built.stderr}`)
-
-/** What src/ makes of the clear form: each meaning, said back. */
-const clear = (text: string): string[] => { const spec = read(text); return spec.statements.flatMap((s) => s.meanings.map((m) => sayerOf(spec).say(m))) }
+/** What the clear form alone makes of it: each meaning, said back. */
+const clear = (text: string): string[] => read(text).statements.flatMap((s) => s.says)
 const PEOPLE = 'A user has a name, an email, an active flag and an admin flag.\nA note has a title and a done flag and belongs to a user as author.\n'
 const ME = `${PEOPLE}Given the signed-in user as me.\n`
+
+const FORMS = every.slice(0, -1) // without the one that is not settled
 
 describe('the lists of ordinary sentences', () => {
   // How many of each have to be read, or asked about, as they should be. No other may be read as something else.
@@ -24,7 +18,7 @@ describe('the lists of ordinary sentences', () => {
       const tally: Record<How, number> = { right: 0, asked: 0, refused: 0, fairly: 0, WRONG: 0 }
       const wrong: string[] = []
       for (const x of lines(list)) {
-        const r = ask(given, x.base, x.words)
+        const r = ask(x.base, x.words)
         const h = how(x, r)
         tally[h]++
         if (h === 'WRONG') wrong.push(x.words)
@@ -39,11 +33,7 @@ describe('the lists of ordinary sentences', () => {
     }, 60_000)
 })
 
-const theirs = (files: Files, path: string, only: { clear?: true } = {}) => {
-  const p = Bun.spawnSync([given], { stdin: Buffer.from(JSON.stringify({ ask: 'read', ...only, path, files: Object.entries(files).map(([path, text]) => ({ path, text })) })), stdout: 'pipe', stderr: 'pipe', timeout: 5000 })
-  if (p.exitCode !== 0) throw new Error(`${p.stderr} for ${files[path]}`)
-  return p.stdout.toString()
-}
+const theirs = (files: Files, path: string, only: { clear?: true } = {}) => JSON.stringify(asked({ ask: 'read', ...only, path, files: Object.entries(files).map(([path, text]) => ({ path, text })) }))
 test('what the clear form reads is read as it was', () => {
   let read_ = 0
   const same = (files: Files, path = Object.keys(files)[0]!) => {
@@ -59,13 +49,13 @@ test('what the clear form reads is read as it was', () => {
   same(joined(inFiles))
   for (let i = 0; i < 100; i++) { same({ '/x/a.given': program(i) }); same({ '/x/a.given': worked(i) }) }
   expect(read_).toBe(samples.length - 3 + 202)
-  const texts = samples.map((f) => sentences(readFileSync(f, 'utf8')).map((x) => `${x.words}.`)).concat([FORMS.slice(0, -3)])
+  const texts = samples.map((f) => sentences(readFileSync(f, 'utf8'))).concat([FORMS.slice(0, -3)])
   for (const lines of scrambled(texts, 23, 1000)) same({ '/x/a.given': lines.join('\n') })
 }, 100_000)
 
 describe('a sentence that could mean two things', () => {
   test('is not read, and both are given', () => {
-    const two = ask(given, ME, "Users who aren't active can't add notes")
+    const two = ask(ME, "Users who aren't active can't add notes")
     expect(two.all).toEqual([
       { says: ['Only add a note when I am active.'], by: 'It depends on who is asking' },
       { says: ["Only add a note when its author's active equals true."], by: 'It depends on whose note it is' },
@@ -76,7 +66,7 @@ describe('a sentence that could mean two things', () => {
     for (const a of two.all) expect(trouble.hint).toContain(a.says[0]!)
   })
   test('a rule and a promise', () => {
-    const says = (words: string) => ask(given, PEOPLE, words).all.map((a) => a.says.join(' '))
+    const says = (words: string) => ask(PEOPLE, words).all.map((a) => a.says.join(' '))
     const [rule, promise] = ['Refuse anything that leaves more than 1 user per email.', 'There is never more than 1 user per email.']
     expect(says('Emails are unique')).toEqual([rule!, promise!])
     expect(says('Emails must be unique')).toEqual([rule!])
@@ -85,23 +75,23 @@ describe('a sentence that could mean two things', () => {
 })
 
 test('what nothing can say is told in plain words, and what is close is offered', () => {
-  expect(ask(given, ME, 'Only admins can see notes').trouble!.message).toContain('not yet who sees it')
-  expect(ask(given, ME, 'Admins can delete notes').trouble!.message).toContain('this changes nothing')
-  expect(ask(given, ME, 'A user that wrote something can never be deleted').near).toEqual([])
-  expect(ask(given, ME, 'A user with their notes in here is not to be deleted by anyone ever, only kept').near).toContain('Only remove a user when it has no notes.')
-  const r = ask(given, ME, 'It should show a header bar at the top of the screen')
+  expect(ask(ME, 'Only admins can see notes').trouble!.message).toContain('not yet who sees it')
+  expect(ask(ME, 'Admins can delete notes').trouble!.message).toContain('this changes nothing')
+  expect(ask(ME, 'A user that wrote something can never be deleted').near).toEqual([])
+  expect(ask(ME, 'A user with their notes in here is not to be deleted by anyone ever, only kept').near).toContain('Only remove a user when it has no notes.')
+  const r = ask(ME, 'It should show a header bar at the top of the screen')
   expect([r.all, r.near]).toEqual([[], []])
 })
 
 test('conditions follow a link', () => {
   const base = `${PEOPLE}A session belongs to a user.\n`
   for (const start of ['There are never', 'Refuse anything that leaves'])
-    expect(ask(given, base, `${start} sessions whose user is not active`).all.map((a) => a.says)).toEqual([[`${start} sessions where their user's active equals false.`]])
+    expect(ask(base, `${start} sessions whose user is not active`).all.map((a) => a.says)).toEqual([[`${start} sessions where their user's active equals false.`]])
 })
 
 test('a word that is known in one place is known in the others', () => {
   const base = 'A member has a name, an email and an active flag.\nA room has a name, a size number and an open flag.\nA booking has a paid flag and a price number and belongs to a member and belongs to a room.\n'
-  const all = (words: string) => ask(given, base, words).all.map((a) => a.says.join(' '))
+  const all = (words: string) => ask(base, words).all.map((a) => a.says.join(' '))
   const same: [string, string[]][] = [
     ["Only add a booking when its room's open equals true.", ["You can't book a closed room", "A room can't be booked if it is closed", 'Rooms can only be booked when they are open']],
     ["Whenever a booking is added to bookings, set open of that booking's room to false.", ['When a member books a room, close it', 'When a room is booked, close it', 'Booking a room closes it', 'Rooms close when they are booked']],
@@ -112,7 +102,7 @@ test('a word that is known in one place is known in the others', () => {
     ['Show bookings as a list with paid and price, highest price first.', ['Show the bookings, most expensive first', 'Show the most expensive bookings first']],
   ]
   for (const [is, said] of same) for (const x of said) expect([x, ...all(x)]).toEqual([x, is])
-  const why = (words: string) => ask(given, base, words).trouble?.message
+  const why = (words: string) => ask(base, words).trouble?.message
   expect(why('Show the rooms, most expensive first')).toBe('a room has no number that says how expensive it is')
   expect(why('There must always be at least one active member')).toBe('sentences can say that there are never too many, but not that there are always enough')
 })
@@ -124,7 +114,7 @@ describe('what is done to others', () => {
     const silent: string[] = [], refused: string[] = []
     let asked = 0
     for (const { words, of } of reaching()) {
-      const { all } = ask(given, WHOSE, words)
+      const { all } = ask(WHOSE, words)
       if (!all.length) refused.push(words)
       else if (all.length === 1 || !all.some((x) => everyones(x.says, of)) || !all.some((x) => !everyones(x.says, of))) silent.push(words)
       else asked++
@@ -137,7 +127,7 @@ describe('what is done to others', () => {
     let read_ = 0, k = 0
     for (const { words, of } of reaching('all ')) {
       if (k++ % 7) continue
-      const { all } = ask(given, WHOSE, words)
+      const { all } = ask(WHOSE, words)
       if (all.length > 1 || (all.length && !everyones(all[0]!.says, of))) odd.push(words)
       read_ += all.length
     }
@@ -147,10 +137,10 @@ describe('what is done to others', () => {
   test('is what the clear form says it is', () => {
     for (const x of ['remove bookings', 'remove open bookings', 'set paid of bookings to false', 'remove bookings with paid equals true', 'remove bookings with member equals that member']) {
       const words = `Whenever a member is removed from members, ${x}`
-      expect(ask(given, WHOSE, words)).toMatchObject({ clear: true, all: [{ says: [`${words}.`] }] })
+      expect(ask(WHOSE, words)).toMatchObject({ clear: true, all: [{ says: [`${words}.`] }] })
     }
     // "All" of one of them says nothing about the others.
-    expect(ask(given, WHOSE, 'When a member leaves, delete all bookings and close rooms').all.map((x) => x.says[0])).toEqual([
+    expect(ask(WHOSE, 'When a member leaves, delete all bookings and close rooms').all.map((x) => x.says[0])).toEqual([
       'Whenever a member is removed from members, remove bookings and set open of rooms with host equals that member to false.',
       'Whenever a member is removed from members, remove bookings and set open of rooms to false.',
     ])
@@ -158,14 +148,14 @@ describe('what is done to others', () => {
 })
 
 test('who may do something is not what there may be', () => {
-  expect(ask(given, WHOSE, 'Nobody without an email can book').all.map((x) => x.says.at(-1))).toEqual(['Only add a booking when my email is not empty.', "Only add a booking when its member's email is not empty."])
-  expect(ask(given, WHOSE, 'Mark the member as inactive when their last booking is removed').near).toEqual([])
-  expect(ask(given, WHOSE, 'Nobody can book without an email').near).toEqual(["Only add a booking when its member's email is not empty."])
+  expect(ask(WHOSE, 'Nobody without an email can book').all.map((x) => x.says.at(-1))).toEqual(['Only add a booking when my email is not empty.', "Only add a booking when its member's email is not empty."])
+  expect(ask(WHOSE, 'Mark the member as inactive when their last booking is removed').near).toEqual([])
+  expect(ask(WHOSE, 'Nobody can book without an email').near).toEqual(["Only add a booking when its member's email is not empty."])
 })
 
 test('one of them is never read as all of them, however it is said', () => {
   const base = 'A member has a name.\nA room has a name.\nA booking belongs to a member and belongs to a room.\nA task belongs to a member as owner and belongs to a member as reviewer.\n'
-  const all = (words: string) => ask(given, base, words).all.map((a) => a.says.join(' '))
+  const all = (words: string) => ask(base, words).all.map((a) => a.says.join(' '))
   const one = ["Whenever a booking is removed from bookings, remove that booking's member."]
   for (const x of ['Whenever a booking is deleted, delete the member', 'When a booking gets cancelled, delete the member', 'Deleting a booking deletes the member', 'If someone deletes a booking, the member is deleted']) expect(all(x)).toEqual(one)
   for (const x of ['Whenever a task is removed, delete the member', 'When a task goes, delete the member']) expect(all(x)).toEqual(["Whenever a task is removed from tasks, remove that task's owner.", "Whenever a task is removed from tasks, remove that task's reviewer."])
@@ -176,7 +166,7 @@ test('one of them is never read as all of them, however it is said', () => {
 
 test('what looks like something it is not', () => {
   // Each of these was once read as something else than it says.
-  const all = (words: string) => ask(given, ME, words).all.map((a) => a.says.join(' '))
+  const all = (words: string) => ask(ME, words).all.map((a) => a.says.join(' '))
   for (const x of ['Some users are active', 'Delete a user when their notes are done', 'Users can have at most 5 notes and 10 notes', 'When every note is done, delete the user']) expect(all(x)).toEqual([])
   expect(all('Users can only delete notes they wrote')).toEqual(['Only remove a note when its author equals me.'])
   expect(all('Admins must be active')).toEqual(['Refuse anything that leaves users with admin equals true and active equals false.'])

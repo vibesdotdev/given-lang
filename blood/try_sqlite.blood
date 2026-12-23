@@ -1,7 +1,7 @@
 namespace given.english
 
 // Tries what was generated for SQLite: a database is put in each situation, changed as any program would change it,
-// and read back. src/targets/sqlite.try.ts does the same.
+// and read back.
 
 /// The statements in a file, without what is said about them, and with each `:name` filled in from this row.
 fn statements_in(text: str, w: Sql, row: Vec<(str, Lit)>) -> Vec<str> {
@@ -83,7 +83,7 @@ fn Sql.rows_as_json(w: Sql, t: Thing) -> str {
 }
 fn read_made(path: str) -> str needs { std.sys.Fs } fails { Stopped } { try { std.sys.Fs.read_text(path)? } catch { _ => fail Stopped { why: "$path is gone, or can't be read." } } }
 
-/// Asked and answered the same way as any other target: see src/targets/target.ts.
+/// Asked and answered the same way as any other target: see build.blood.
 fn Spec.tried_in_sqlite(s: Spec, dir: str, all: given.Cases) -> std.json.Value needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, Untried, given.Odd, std.sys.IoError } {
     let w = Sql { spec: s.clone() }
     let m: view given.Machine = all.m
@@ -102,7 +102,7 @@ fn Spec.tried_in_sqlite(s: Spec, dir: str, all: given.Cases) -> std.json.Value n
         a.before.push("DELETE FROM $table;\nDROP VIEW $next;\nCREATE VIEW $next AS SELECT min(n) AS id FROM (SELECT 1 AS n UNION SELECT id + 1 FROM $table) WHERE n NOT IN (SELECT id FROM $table);\n")
     }
     a.before.push(sets)
-    if !s.refuses.is_empty() || s.me.is_some() { a.why = "SELECT why FROM given_refused" }
+    if !s.refuses.is_empty() || s.me.is_some() || s.has_links() { a.why = "SELECT why FROM given_refused" }
     for i in 0..all.all.len() {
         let x: view given.Case = all.all[i]
         if i == 0 || x.world.tables != all.all[i - 1].world.tables {
@@ -134,7 +134,7 @@ fn Spec.tried_in_sqlite(s: Spec, dir: str, all: given.Cases) -> std.json.Value n
     for i in 0..all.all.len() {
         let o: view Outcome = outcomes[i]
         j.open('{')
-        if o.wrong is .Some(said) { j.says("refused", if std.text.contains(said, "FOREIGN KEY") && !s.refuses.is_empty() && !o.why.is_empty() { o.why } else { said }) }
+        if o.wrong is .Some(said) { j.says("refused", if std.text.contains(said, "FOREIGN KEY") && !o.why.is_empty() { o.why } else { said }) }
         let k: u64 = 0
         j.key("world")
         j.open('{')

@@ -1,39 +1,32 @@
 // "Holds" has to be true: each of these was once said to hold, or to finish, and did not.
 import { describe, expect, test } from 'bun:test'
 import { Database } from 'bun:sqlite'
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { build, checkAll } from '../src/build'
-import { checkExample, covered, implied } from '../src/check'
-import { read } from '../src/read'
-import { Machine, type World } from '../src/world'
-import { plural } from '../src/ir'
-import { schemaParts } from '../src/targets/sqlite'
-import { SqlWriter } from '../src/targets/sql'
-import { sqlite } from '../src/targets/sqlite'
-import { typescript } from '../src/targets/typescript'
-import type { Target } from '../src/targets/target'
-import { dir, lock } from './helpers'
+import { attempt, build, check as checked, given, hold, read, units, write, type Verdict, type World } from './given'
+import { dir } from './helpers'
 
 const LIBRARY = readFileSync(join(import.meta.dir, '../samples/library.given'), 'utf8')
-const check = (text: string, upto = 2) => checkAll(read(text), lock(), upto).map(({ title, result: r }) => ({ title, status: r.status, story: r.status === 'broken' ? r.story.join('\n') : r.status === 'gave up' ? r.why.join('\n') : covered(r.upto ?? { things: {}, values: {} }) }))
-const one = (text: string, title: string, upto?: number) => check(text, upto).find((x) => x.title.startsWith(title))!
+const check = (text: string, upto = 2, about = '') => checked(read(text), upto, about).map((r) => ({ title: r.title, status: r.status, story: r.status === 'broken' ? r.story.join('\n') : r.status === 'gave up' ? [r.why].flat().join('\n') : covered(r) }))
+/** "price 0, 100 or 101, counting no further than 3" */
+const covered = ({ upto: { values, most } }: Verdict) => [...Object.entries(values).map(([f, ns]) => `${f} ${ns.slice(0, -1).join(', ')} or ${ns.at(-1)}`), ...(most === undefined ? [] : [`counting no further than ${most}`])].join(', ')
+const one = (text: string, title: string, upto?: number) => check(text, upto, title)[0]!
 
 describe('what is settled', () => {
   const says = "A loan's book is settled when it is made."
   test('is refused by SQLite, in words', async () => {
     const d = dir()
-    expect((await build(read(LIBRARY), sqlite, d, lock(), 2)).agrees!.wrong).toBeUndefined()
+    expect(build(read(LIBRARY), 'sqlite', d).wrong).toBeUndefined()
     const db = new Database(':memory:')
     db.exec(`PRAGMA recursive_triggers = ON; PRAGMA foreign_keys = ON; ${readFileSync(join(d, 'schema.sql'), 'utf8')}`)
     db.exec("INSERT INTO books (id, title) VALUES (1, 'a'), (2, 'b'); INSERT INTO readers (id, name) VALUES (1, 'c'); INSERT INTO loans (id, book, reader) VALUES (1, 1, 1), (2, 2, 1)")
     expect(() => db.exec('UPDATE loans SET book = 1')).toThrow(says)
-    expect(() => db.exec('UPDATE loans SET id = 3 WHERE id = 1')).toThrow('The id of a loan never changes.')
+    expect(() => db.exec('UPDATE loans SET id = 3 WHERE id = 1')).toThrow('An id never changes.')
     expect(db.query('SELECT book FROM loans ORDER BY id').values()).toEqual([[1], [2]])
   })
   test('is refused by TypeScript, in words', async () => {
     const d = dir()
-    expect((await build(read(LIBRARY), typescript, d, lock(), 2)).agrees!.wrong).toBeUndefined()
+    expect(build(read(LIBRARY), 'typescript', d).wrong).toBeUndefined()
     const app = await import(join(d, 'index.ts'))
     app.books.add({ title: 'a' }, { title: 'b' })
     app.readers.add({ name: 'c' })
@@ -46,9 +39,20 @@ describe('what is settled', () => {
     expect(app.loans.rows).toEqual([{ id: 1, book: 1, reader: 1 }, { id: 2, book: 2, reader: 1 }])
   })
   test('a target that lets it through is caught', async () => {
-    for (const target of [sqlite, typescript]) {
-      const leaky: Target = { ...target, units: (s) => target.units(s).map((u) => (/rules\/s003/.test(u.path) ? { ...u, text: () => (target === sqlite ? 'SELECT 1;\n' : 'export {}\n') } : u)) }
-      expect((await build(read(LIBRARY), leaky, dir(), lock(), 2)).agrees!.wrong).toContain('book becomes')
+    for (const target of ['sqlite', 'typescript']) {
+      const d = dir()
+      const spec = read(LIBRARY)
+      write(spec, target, d)
+      const file = join(d, `rules/s003.${target === 'sqlite' ? 'sql' : 'ts'}`)
+      expect(readFileSync(file, 'utf8')).toContain('is settled when it is made')
+      if (target === 'typescript') writeFileSync(file, 'export {}\n')
+      else { // SQLite is given the schema, which has everything in it
+        const schema = join(d, 'schema.sql'), rule = readFileSync(file, 'utf8').replace(/^--[^\n]*\n/gm, '').trim()
+        expect(readFileSync(schema, 'utf8')).toContain(rule)
+        writeFileSync(schema, readFileSync(schema, 'utf8').replace(rule, ''))
+        writeFileSync(file, 'SELECT 1;\n')
+      }
+      expect(hold(spec, target, d).wrong).toContain('book becomes')
     }
   })
   test('unless a sentence changes it, and then the checker does too', () => {
@@ -88,23 +92,23 @@ test('running out of room is an answer of its own, and nothing is built on it', 
   expect(one(s, 'There are never boxes')).toMatchObject({ status: 'gave up', story: expect.stringContaining('more to try than I have room for') })
   const file = join(dir(), 'boxes.given')
   await Bun.write(file, s)
-  const run = (...more: string[]) => Bun.spawnSync(['bun', join(import.meta.dir, '../src/cli.ts'), 'build', file, '--to', 'typescript', '--out', dir(), ...more], { stdout: 'pipe', stderr: 'pipe' })
+  const run = (...more: string[]) => given(['build', file, '--to', 'typescript', '--out', dir(), ...more], '.', { GIVEN_SOLVER: 'none' }) // a solver would prove it
   const cli = run()
-  expect(cli.exitCode).toBe(1)
-  expect(cli.stdout.toString()).toContain('GAVE UP')
-  expect(cli.stdout.toString()).not.toContain('written')
+  expect(cli.code).toBe(1)
+  expect(cli.out).toContain('GAVE UP')
+  expect(cli.out).not.toContain('written')
   const asked = run('--even-if-unsure')
-  expect(asked.stdout.toString()).toMatch(/GAVE UP[^]*behaves as the sentences say in all [1-9]/)
-  expect(asked.exitCode).toBe(0)
+  expect(asked.out).toMatch(/GAVE UP[^]*behaves as the sentences say in all [1-9]/)
+  expect(asked.code).toBe(0)
 }, 60_000)
 
 test('nothing tried is not agreement', async () => {
-  const endless = await build(read('A note has a text.\nWhenever a note is added, add a note.'), typescript, dir(), lock(), 2)
-  expect(endless.agrees).toMatchObject({ cases: 0, wrong: expect.stringContaining('nothing could be tried') })
+  const endless = build(read('A note has a text.\nWhenever a note is added, add a note.'), 'typescript', dir())
+  expect(endless).toMatchObject({ cases: 0, wrong: expect.stringContaining('nothing could be tried') })
   // Where no sentence looks at anything there is still something to try.
-  const plain = await build(read('A note has a text and a done flag.'), typescript, dir(), lock(), 2)
-  expect(plain.agrees!.wrong).toBeUndefined()
-  expect(plain.agrees!.cases).toBeGreaterThan(20)
+  const plain = build(read('A note has a text and a done flag.'), 'typescript', dir())
+  expect(plain.wrong).toBeUndefined()
+  expect(plain.cases).toBeGreaterThan(20)
 })
 
 test('adding more every time never finishes', () => {
@@ -123,44 +127,50 @@ test('what belongs to its own kind can be made', () => {
 test('nothing can belong to what is not there', async () => {
   const spec = read(LIBRARY)
   // The published form promises it too, so the comparison finds a target that lets it through.
-  const lets: Target = { ...typescript, units: (s) => typescript.units(s).map((u) => (u.path === 'rules/links.ts' ? { ...u, text: () => 'export {}\n' } : u)) }
-  expect((await build(spec, lets, dir(), lock(), 2)).agrees!.wrong).toContain('expected it to be refused')
+  const lets = dir()
+  write(spec, 'typescript', lets)
+  writeFileSync(join(lets, 'rules/links.ts'), 'export {}\n')
+  expect(hold(spec, 'typescript', lets).wrong).toContain('expected it to be refused')
   const d = dir()
-  await build(spec, typescript, d, lock(), 2)
+  build(spec, 'typescript', d)
   const app = await import(join(d, 'index.ts'))
   app.books.add({ title: 'a' })
   app.loans.add({ book: 1, reader: 9 })
-  expect([app.loans.rows, app.refusal.value]).toEqual([[], 'Every loan belongs to a reader that still exists.'])
+  expect([app.loans.rows, app.refusal.value]).toEqual([[], "There can't be a loan without its reader."])
 })
 
 /** Changes a database in ways nobody chose, with values the checker never tried, and looks at every promise after each one. */
 function broken(text: string, seed: number, steps = 250): string[] {
   const spec = read(text)
-  const [w, m, parts, db] = [new SqlWriter(spec), new Machine(spec, {}, {}), schemaParts(spec), new Database(':memory:')]
-  for (const p of [...parts.tables, ...parts.sets, ...parts.rules]) db.exec(p.sql)
+  const { things } = spec.program
+  const db = new Database(':memory:')
+  db.exec(units(spec, 'sqlite').find((u) => u.path === 'schema.sql')!.text)
   db.exec('PRAGMA recursive_triggers = ON; PRAGMA foreign_keys = ON')
   const any = (n: number) => (seed = (seed * 48271) % 2147483647) % n
   const pick = <T>(xs: T[]) => xs[any(xs.length)]
-  const things = [...spec.things.values()]
+  // The published form, with what each promise says must never be there as a set of its own, so that one question finds all of them.
+  const promises: { n: number | string; wrong: { set: string; where: unknown } }[] = spec.program.promises
+  const program = { ...spec.program, sets: [...spec.program.sets, ...promises.map((p, i) => ({ name: `wrong ${i}`, of: p.wrong.set, where: p.wrong.where }))] }
   let world: World = {}
-  const look = () => { world = Object.fromEntries(things.map((t) => [t.plural, (db.query(`SELECT * FROM "${w.table(t)}"`).all() as World[string]).map((r) => ({ ...r, ...Object.fromEntries(t.fields.filter((f) => f.type === 'flag').map((f) => [f.name, !!r[f.name]])) }))])) }
+  const worlds: World[] = []
+  const look = () => { world = Object.fromEntries(things.map((t) => [t.set, (db.query(`SELECT * FROM "${t.set}"`).all() as World[string]).map((r) => ({ ...r, ...Object.fromEntries(t.fields.filter((f) => f.type === 'flag').map((f) => [f.name, !!r[f.name]])) }))])); worlds.push(world) }
   look()
   for (let i = 0; i < steps; i++) {
     const t = pick(things)!
-    const rows = world[t.plural]!
-    const values = t.fields.map((f) => [f.name, f.type === 'ref' ? pick(world[plural(f.to)]!)?.id ?? 1 : f.type === 'flag' ? any(2) : f.type === 'number' ? any(200) - 20 : f.type === 'choice' ? `'${pick(f.options)}'` : "''"])
+    const rows = world[t.set]!
+    const values = t.fields.map((f) => [f.name, f.type === 'ref' ? pick(world[f.to!]!)?.id ?? 1 : f.type === 'flag' ? any(2) : f.type === 'number' ? any(200) - 20 : f.type === 'choice' ? `'${pick(f.options!)}'` : "''"])
     const some = values.filter(() => any(2))
     const row = pick(rows)
     const how = any(5)
     try {
-      if (how < 2 && !t.single) db.exec(`INSERT INTO "${w.table(t)}" (id, ${values.map(([f]) => `"${f}"`).join(', ')}) VALUES (${Math.max(0, ...rows.map((r) => r.id)) + 1}, ${values.map(([, v]) => v).join(', ')})`)
-      else if (how === 2 && !t.single && row) db.exec(`DELETE FROM "${w.table(t)}" WHERE id = ${row.id}`)
-      else if (row && some.length) db.exec(`UPDATE "${w.table(t)}" SET ${some.map(([f, v]) => `"${f}" = ${v}`).join(', ')} WHERE id = ${row.id}`)
+      if (how < 2 && !t.start) db.exec(`INSERT INTO "${t.set}" (id, ${values.map(([f]) => `"${f}"`).join(', ')}) VALUES (${Math.max(0, ...rows.map((r) => r.id)) + 1}, ${values.map(([, v]) => v).join(', ')})`)
+      else if (how === 2 && !t.start && row) db.exec(`DELETE FROM "${t.set}" WHERE id = ${row.id}`)
+      else if (row && some.length) db.exec(`UPDATE "${t.set}" SET ${some.map(([f, v]) => `"${f}" = ${v}`).join(', ')} WHERE id = ${row.id}`)
     } catch { continue } // refused
     look()
-    const bad = [...spec.promises, ...implied(spec)].filter((p) => m.offenders(world, p).length)
-    if (bad.length) return bad.map((p) => String(p.n))
   }
+  const now = attempt(program, worlds.map((world) => ({ world, change: { do: 'remove', set: things[0]!.set, id: 0 } })))
+  for (const r of now) { const bad = promises.filter((_, i) => r.sets[`wrong ${i}`]!.length); if (bad.length) return bad.map((p) => String(p.n)) }
   return []
 }
 test('what is said to hold also holds in a database that is changed at random', () => {
@@ -176,6 +186,21 @@ test('what is said to hold also holds in a database that is changed at random', 
 }, 60_000)
 
 test('an example can say that nothing belongs to what is not there', () => {
-  const spec = read(`A user has a name.\nA session belongs to a user.\nWhenever a user is removed, remove sessions with user equals that user.\nFor example, add a session with user equals 1, then it is refused.`)
-  expect(checkExample(spec, spec.examples[0]!).status).toBe('holds')
+  const [r] = checked(read(`A user has a name.\nA session belongs to a user.\nWhenever a user is removed, remove sessions with user equals that user.\nFor example, add a session with user equals 1, then it is refused.`), 2, 'Example')
+  expect(r!.status).toBe('holds')
+})
+
+// Nothing noticed when the program was made to stop looking at this.
+test('several things that one change makes active may not matter by which comes first', () => {
+  const [r] = checked(read(`A user has an active flag and an age number.\nA counter has a count number.\nThere is one counter with count equals 0.\nA sale has a size number.\nWhenever a sale is added, mark users as active.\nWhenever a user becomes active, set count of the counter to that user's age.`), 2, 'The sentences finish')
+  expect(r!.status).toBe('broken')
+  expect(r!.story.join('\n')).toContain('disagree about what happens next')
+})
+
+test('one amount that can\'t be worked out does not keep the others from changing', () => {
+  const s = read(`A tier has a price number.\nA seat belongs to a tier and has a cost number.\nA sale has a size number.\nWhenever a sale is added, set cost of seats to their tier's price.`)
+  const seat = (id: number, tier: number, cost: number) => ({ id, tier, cost })
+  const world: World = { tiers: [{ id: 1, price: 5 }], seats: [seat(1, 9, 1), seat(2, 1, 1)], sales: [] }
+  const [r] = attempt(s.program, [{ world, change: { do: 'add', set: 'sales', row: { id: 1, size: 0 } } }])
+  expect(r!.world.seats).toEqual([seat(1, 9, 1), seat(2, 1, 5)])
 })

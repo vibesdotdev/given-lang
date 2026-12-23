@@ -84,7 +84,7 @@ A sentence's meaning has no language. The reader and the sayer do. So:
 
 ## Evidence
 
-[evals/clarify.ts](../../evals/clarify.ts) gives 30 lines, the 25 above and 5 harder ones, to a model, and does steps 3 and 4 for real. In three runs:
+A trial gave 30 lines, the 25 above and 5 harder ones, to a model, and did steps 3 and 4 for real. [evals/fmt.ts](../../evals/fmt.ts) now does the same with `given fmt`. In three runs:
 
 | | Before | Run 1 | Run 2 | Run 3 |
 |---|---|---|---|---|

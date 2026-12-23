@@ -1,13 +1,10 @@
 // Real SQLite files: made, filled, reopened, shared, and turned back into sentences.
 import { Database } from 'bun:sqlite'
 import { describe, expect, test } from 'bun:test'
-import { mkdirSync } from 'node:fs'
-import { join, resolve } from 'node:path'
-import { read } from '../src/read'
-import { build } from '../src/build'
-import { apply, liftDatabase, plan } from '../src/data'
-import { typescript } from '../src/targets/typescript'
-import { dir, lock } from './helpers'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { build, given, read, readIn } from './given'
+import { dir, lock, prepared } from './helpers'
 
 const APP = `A user has a name and an active flag.
 A session belongs to a user.
@@ -19,13 +16,15 @@ Only add a session when its user is in active users.
 There are never sessions whose user is not in active users.`
 
 const place = () => { const d = dir(); mkdirSync(d, { recursive: true }); return join(d, 'app.db') }
-const ready = (path: string, text = APP, rules = false) => { const db = new Database(path); apply(db, plan(read(text), db, rules)); return db }
+const ready = (path: string, text = APP, ...more: string[]) => prepared(text, path, ...more)
+/** What it says about a database, and what it says is needed. */
+const told = (path: string, text = APP) => { const file = join(dirname(path), 'app.given'); writeFileSync(file, text); return given(['data', file, '--db', path], dirname(path)) }
 const count = (db: Database, table: string) => (db.query(`SELECT count(*) AS n FROM ${table}`).get() as { n: number }).n
 
 describe('a program and its database', () => {
   test('changes are written, rules included, and still there for the next program', async () => {
     const [d, path] = [dir(), place()]
-    await build(read(APP), typescript, d, lock(), 1)
+    build(read(APP), 'typescript', d, lock(), 1)
     const db = ready(path)
     const a = await import(join(d, 'index.ts'))
     a.connect('db', a.sqlite(db))
@@ -48,26 +47,31 @@ describe('a program and its database', () => {
 
 describe('preparing a database', () => {
   test('a prepared database needs nothing more', () => {
-    const db = ready(place())
-    expect(plan(read(APP), db, false)).toEqual({ sql: [], problems: [], wrong: [] })
+    const path = place()
+    ready(path)
+    expect(told(path)).toEqual({ code: 0, err: '', out: `ready  ${path} has everything these sentences need.\nholds  Everything already in it keeps every promise.\n` })
   })
   test('a new field becomes a column, and what is there stays', () => {
-    const db = ready(place())
+    const path = place()
+    const db = ready(path)
     db.exec("INSERT INTO users (name, active) VALUES ('Ada', 1)")
-    const p = plan(read(`${APP}\nA user also has an age number.`), db, false)
-    expect(p.sql.length).toBe(1)
-    apply(db, p)
+    const more = `${APP}\nA user also has an age number.`
+    expect(told(path, more).out.match(/^needs /gm)!.length).toBe(1)
+    ready(path, more)
     expect(db.query('SELECT name, age FROM users').get()).toMatchObject({ name: 'Ada' })
   })
   test('things already in it that break a promise are found', () => {
-    const db = new Database(':memory:')
+    const path = place()
+    const db = new Database(path)
     db.exec("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, is_active BOOLEAN); CREATE TABLE sessions (id INTEGER PRIMARY KEY, user_id INTEGER REFERENCES users); INSERT INTO users VALUES (1, 'Ada', 0); INSERT INTO sessions VALUES (1, 1)")
-    const p = plan(read(APP), db, false)
-    expect(p.problems).toEqual([])
-    expect(p.wrong.join()).toMatch(/already breaks it/)
+    db.close()
+    const r = told(path)
+    expect(r.code).toBe(1)
+    expect(r.out).not.toContain('DISAGREES')
+    expect(r.out).toMatch(/BREAKS .*already breaks it/)
   })
   test('with --rules, plain SQL cannot get around the sentences', () => {
-    const db = ready(place(), APP, true)
+    const db = ready(place(), APP, '--rules')
     const add = "INSERT INTO users (name, active) VALUES ('Cy', 1)"
     expect(() => db.exec(add)).toThrow(/PRAGMA/) // SQLite would skip some of the rules, so it says so
     db.exec('PRAGMA recursive_triggers = ON; PRAGMA foreign_keys = ON')
@@ -79,9 +83,11 @@ describe('preparing a database', () => {
 })
 
 test('a database comes back as sentences', () => {
-  const l = liftDatabase(ready(place()))
-  expect(l.unknown).toEqual([])
-  expect(l.sentences).toEqual(APP.split('\n').slice(0, 4))
+  const path = place()
+  ready(path).close()
+  const { out } = given(['lift', path], '.')
+  expect(out).not.toContain('Not understood')
+  expect(out.split('\n').filter((l) => l && !l.startsWith('#'))).toEqual(APP.split('\n').slice(0, 4))
 })
 
 describe('files that use each other', () => {
@@ -89,10 +95,10 @@ describe('files that use each other', () => {
   test('a rule from the file that is used applies in the file that uses it', async () => {
     const d = dir()
     const source = await Bun.file(at('desk')).text()
-    await build(read(source, at('desk')), typescript, d, lock(), 1)
+    build(read(source, at('desk')), 'typescript', d, lock(), 1)
     const path = place()
+    expect(given(['data', at('desk'), '--db', path, '--apply'], '.').code).toBe(0)
     const db = new Database(path)
-    apply(db, plan(read(source, at('desk')), db, false))
     const a = await import(join(d, 'index.ts'))
     a.connect('db', a.sqlite(db))
     a.change(() => a.people.add({ name: 'Ada', active: true, phone: '1' }))
@@ -103,7 +109,6 @@ describe('files that use each other', () => {
     expect([count(db, 'badges'), count(db, 'visits')]).toEqual([0, 0])
   })
   test('files that use each other in a circle are refused', () => {
-    const open = (path: string) => ({ key: path, source: path === './a' ? 'Use users from ./b.' : 'Use users from ./a.' })
-    expect(() => read('Use users from ./b.', './a', open)).toThrow(/uses this file too/)
+    expect(() => readIn({ '/x/a.given': 'Use users from ./b.', '/x/b.given': 'Use users from ./a.' })).toThrow(/uses this file too/)
   })
 })
