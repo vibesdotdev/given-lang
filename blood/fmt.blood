@@ -107,7 +107,7 @@ priv fn opened(a: Asked, p: Paint) -> Session needs { std.sys.Env, std.sys.Fs, s
 priv fn format_file(a: Asked, p: Paint, mut out: Printed) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Halt, Odd, given.english.Trouble, std.sys.IoError } {
     let s = opened(a, p)?
     loop {
-        let f = given.english.format(s.files, a.path, s.source, s.lock, s.replies, s.told, a.again, s.last)?
+        let f = given.english.format(s.files, a.path, s.source, s.lock, s.replies, s.told, a.again, s.last, !a.add.is_empty())?
         if !s.last { s.ask_model(f, mut out); continue }
         if a.check { return s.checked(f, mut out) }
         if f.questions.is_empty() { return s.finish(f, mut out)? }
@@ -190,10 +190,15 @@ priv fn Session.finish(s: Session, f: given.english.Formatted, mut out: Printed)
     for n in f.notes { out.line(n) }
     if !s.why.is_empty() { out.line(s.p.dim(s.why)) }
     show_changes(f, !s.why.is_empty(), s.p, mut out)
-    if !s.a.add.is_empty() { show_difference(path, s.files, s.was, f, s.p, mut out)? }
+    let checks = s.lock.clone() // what is known already is not worked out again
+    if !s.a.add.is_empty() {
+        s.show_difference(f, mut out)?
+        if s.breaks(f, mut checks, mut out)? { return 1 }
+    }
     if s.a.show { out.line(if changed { "\nNothing was written, because of --show." } else { "${s.p.with(32, "clear")}  $path: formatting changes nothing." }); return 0 }
     if changed { std.sys.Fs.write(path, std.bytes.of_str(f.text))? }
     let next = f.remember(s.lock)
+    if !s.a.add.is_empty() { next.checks = checks.checks.clone() }
     if next.text()? != s.lock.text()? { save(path, next)? }
     try { std.sys.Fs.remove(s.kept)? } catch { _ => {} }
     let open = f.spec.statements.filter { x => x.forgotten_by == 0 && x.meanings.any { m => m is .Unsettled { .. } } }.len()
@@ -207,24 +212,61 @@ priv fn numbered_lines(f: given.english.Formatted) -> Vec<str> {
 }
 priv fn letters(n: u64) -> Vec<str> { let out: Vec<str> = []; for i in 0..n { out.push(given.english.cut(LETTERS, i, i + 1)) }; out }
 
-/// What an addition makes different, as the shortest situations, and what it breaks.
-priv fn show_difference(path: str, files: Vec<given.english.File>, was: str, f: given.english.Formatted, p: Paint, mut out: Printed) fails { Odd } {
-    let old = files.clone()
-    old[0].text = was.clone()
-    let before = try { given.english.read(old, path, [])? } catch { given.english.Trouble { .. } => return }
-    let c = given.english.compare([before.clone(), f.spec.clone()], 2, 2)?
+/// The program before the addition, if it could be read then.
+priv fn Session.before(s: Session) -> Option<given.english.Spec> {
+    let old = s.files.clone()
+    old[0].text = s.was.clone()
+    try { .Some(given.english.read(old, s.a.path, [])?) } catch { given.english.Trouble { .. } => .None }
+}
+/// What an addition makes different, as the shortest situations.
+priv fn Session.show_difference(s: Session, f: given.english.Formatted, mut out: Printed) fails { Odd } {
+    let before = s.before() ?? { return }
+    let c = given.english.compare([before, f.spec.clone()], 2, 2)?
     for i in 0..c.all.len() {
         out.line("\n${if i == 0 { "A" } else { "Another" }} difference this makes:")
         for k in 0..c.all[i].steps.len() { out.line("  ${k + 1}. ${c.all[i].steps[k]}") }
         out.line("  Before: ${c.all[i].ends[0]}.\n  Now:    ${c.all[i].ends[1]}.")
     }
-    let known: Vec<str> = []
-    for v in given.english.check(before, 2)? { if !v.holds { known.push(v.title.clone()) } }
-    for v in given.english.check(f.spec, 2)? { if !v.holds && !known.contains(v.title) {
-        out.line("\n${p.with(31, "BREAKS")} ${v.title}.")
+}
+/// Would this break something that is so without it? Then it says what, and what to add to it.
+priv fn Session.breaks(s: Session, f: given.english.Formatted, mut lock: given.english.Lock, mut out: Printed) -> bool needs { std.sys.Fs } fails { Odd } {
+    let locks = locks_of(f.spec)?
+    let before = s.before()
+    let skip = if before is .Some(b) { given.english.still_so(b, f.spec)? } else { [] }
+    let now = given.english.check_all(f.spec, mut lock, 2, locks, skip)?
+    if (now.all { c => c.v.holds }) { return false }
+    let known: Vec<given.Verdict> = []
+    if before is .Some(b) { 
+        // Only what is wrong now has to be looked at as it was before.
+        let fine = given.english.titles(b)?.filter { t => !(now.any { c => c.v.title == t && !c.v.holds }) }
+        let was = s.lock.clone()
+        known = given.english.check_all(b, mut was, 2, locks, fine)?.map { c => c.v.clone() }
+    }
+    let more: Vec<str> = []
+    let broken = false
+    for c in now {
+        let v = c.v.clone()
+        if v.holds { continue }
+        if !v.gave_up.is_empty() {
+            if !(known.any { x => x.title == v.title && !x.holds }) { out.line("\n${s.p.with(33, "GAVE UP")} ${v.title}. It may hold or not.") }
+            continue
+        }
+        if (known.any { x => x.title == v.title && !x.holds && x.gave_up.is_empty() }) { continue } // that was so already
+        broken = true
+        out.line("\n${s.p.with(31, "BREAKS")} ${v.title}.")
         for i in 0..v.story.len() { out.line("       ${i + 1}. ${v.story[i]}") }
-        if !v.suggest.is_empty() { out.line("       Appending this makes it hold:\n         ${std.text.join(v.suggest, "\n         ")}") }
-    } }
+        if !v.suggest.is_empty() { out.line("       With this it holds:") }
+        for x in v.suggest { out.line("         ${s.p.with(1, x)}"); if !more.contains(x) { more.push(x.clone()) } }
+    }
+    if !broken { return false }
+    out.line("\nNothing was written, because this would break a promise.")
+    if !more.is_empty() {
+        let mine: Vec<str> = []
+        for i in 0..f.lines.len() { if f.lines[i].piece.from >= s.source.len - s.a.add.len - 1 { for x in f.lines[i].says { mine.push("$x.") } } }
+        for x in more { if !mine.contains(x) { mine.push(x.clone()) } }
+        out.line("To add it with what keeps the promise:\n  given fmt ${s.a.path} --add ${in_shell(std.text.join(mine, " "))}")
+    }
+    true
 }
 
 /// "given fmt …": 0 if all went well, 1 if not or if --check finds something to change, and 2 if there are questions left.

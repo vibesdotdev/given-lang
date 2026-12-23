@@ -33,6 +33,7 @@ const HOW_IT_WORKS: str = r#"How it works:
 - "Whenever" makes something happen. "Only … when …" and "Refuse anything that leaves …" stop something from happening. "There are never …" is a promise that gets checked and does nothing by itself.
 - A limit that always has to hold is "Refuse anything that leaves …". "There are never …" stops nobody, and "Only add … when …" says nothing about changing it afterwards.
 - "Refuse anything that leaves …" can limit how many there are, or a field: "Refuse anything that leaves guests with age less than 18."
+- "Only add … when …" says nothing about changing it later. When no two may be alike in several ways, use "Refuse anything that leaves bookings where the number of bookings with lane equals their lane and day equals their day is more than 1."
 - One word for each thing and field, in the singular: "belongs to a user" makes a field called user. Things have an id already.
 - Reuse the names the file already has. Add nothing that was not asked for.
 - "Given the signed-in user as me." comes before any sentence with "I", "my" or "me", unless the file has it already. Then "Only add …", "Only change …" and "Only remove … when …" can say who may: "when I am an admin", "when its owner is me", "when I am an admin or it is me".

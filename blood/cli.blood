@@ -91,7 +91,7 @@ priv fn show_why(path: str, spec: given.english.Spec, which: str, upto: u64, p: 
     let lock = lock_of(path)?
     out.line(spec.why(n, given.english.remembered(spec, lock, upto, locks_of(spec)?)?, lock, p.look()))
 }
-priv fn locks_of(spec: given.english.Spec) -> Vec<(str, given.english.Lock)> needs { std.sys.Fs } fails { Odd } {
+fn locks_of(spec: given.english.Spec) -> Vec<(str, given.english.Lock)> needs { std.sys.Fs } fails { Odd } {
     let out: Vec<(str, given.english.Lock)> = []
     for m in spec.modules { out.push((m.name.clone(), lock_of(m.key)?)) }
     out

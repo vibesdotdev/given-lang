@@ -198,8 +198,8 @@ pub fn remembered(spec: Spec, lock: Lock, upto: u64, locks: Vec<(str, Lock)>) ->
 }
 
 /// `locks` holds what the files this one uses already know about themselves. A promise that nothing here can affect
-/// was settled there, and is not worked out again.
-pub fn check_all(spec: Spec, mut lock: Lock, upto: u64, locks: Vec<(str, Lock)>) -> Vec<Checked> fails { given.Odd } {
+/// was settled there, and is not worked out again. `skip`: the titles of what is left out.
+pub fn check_all(spec: Spec, mut lock: Lock, upto: u64, locks: Vec<(str, Lock)>, skip: Vec<str> = []) -> Vec<Checked> fails { given.Odd } {
     let known = remembered(spec, lock, upto, locks)?
     let c = lower(spec)
     let m = given.Machine.new(c)?
@@ -207,19 +207,20 @@ pub fn check_all(spec: Spec, mut lock: Lock, upto: u64, locks: Vec<(str, Lock)>)
     let out: Vec<Checked> = []
     for i in 0..known.len() {
         let k = known[i].clone()
+        if skip.contains(k.title) { continue }
         let v = if k.old is .Some(v) { v.clone() } else { check_one(spec, m, i, upto)? }
         v.title = k.title.clone()
         if k.from.is_empty() { used.push((k.key.clone(), v.clone())) }
         out.push(Checked { v, kept: k.old.is_some(), from: k.from.clone() })
     }
-    if !spec.rules.is_empty() || (spec.guards.any { g => !g.m.settled }) || !spec.refuses.is_empty() || !spec.everys.is_empty() {
+    if !spec.rules.is_empty() || (spec.guards.any { g => !g.m.settled }) || !spec.refuses.is_empty() || !spec.everys.is_empty() { if !skip.contains(FINISH) {
         let key = slice_key(c, given.Reach.everything(m), "\"settles\"", 0, upto, "")?
         let old = lock.kept(key)
         let v = if old is .Some(v) { v.clone() } else { spec.settles(upto)? }
-        v.title = "The sentences finish, and never disagree with each other"
+        v.title = FINISH
         used.push((key, v.clone()))
         out.push(Checked { v, kept: old.is_some() })
-    }
+    } }
     for x in spec.examples {
         let j = Json.new()
         j.open('{')
@@ -233,9 +234,39 @@ pub fn check_all(spec: Spec, mut lock: Lock, upto: u64, locks: Vec<(str, Lock)>)
         used.push((key, v.clone()))
         out.push(Checked { v, kept: old.is_some() })
     }
-    lock.checks = []
+    if skip.is_empty() { lock.checks = [] }
     for u in used { if (lock.checks.find_index { x => x.0 == u.0 }).is_none() { lock.checks.push(u.clone()) } }
     out
+}
+const FINISH: str = "The sentences finish, and never disagree with each other"
+
+/// The titles of everything about a program that is checked, but for its examples.
+pub fn titles(s: Spec) -> Vec<str> fails { given.Odd } { let out: Vec<str> = [FINISH.clone()]; for p in given.Machine.new(lower(s))?.promises { out.push(given.titled(p)) }; out }
+
+/// What can't have been broken by going from one program to the other, by its title. New sentences that only say no, or that do nothing,
+/// leave fewer situations and no new ones: whatever they stop, they stop altogether. So all that was so before still is.
+/// "Only … when …" also judges what other sentences do, halfway through, so then those may disagree where they did not.
+pub fn still_so(before: Spec, after: Spec) -> Vec<str> fails { given.Odd } {
+    let old = before.statements.len()
+    if after.statements.len() < old { return [] }
+    for i in 0..old { if mark_of(before.statements[i]) != mark_of(after.statements[i]) { return [] } }
+    let judges = false
+    for i in old..after.statements.len() { for m in after.statements[i].meanings {
+        if m is .Guard { .. } { judges = true }
+        else if !(m is .Refuse { .. } | .Promise { .. } | .Unsettled { .. } | .Example { .. } | .Show { .. } | .Text { .. } | .Head { .. } | .Tell { .. } | .View { .. } | .Number { .. }) { return [] }
+    } }
+    // Saying who may change something can also be what lets it change at all, and a new word can be a new thing.
+    if before.shape()? != after.shape()? { return [] }
+    titles(before)?.filter { t => t != FINISH || !judges }
+}
+/// Everything there is, and what of it can never change.
+fn Spec.shape(s: Spec) -> str fails { given.Odd } {
+    let j = Json.new()
+    j.open('[')
+    for t in lower(s).things { j.says("set", t.set); j.says("name", t.name); for f in t.fields { j.field(f) } }
+    for g in s.guards { if g.m.settled { j.text("${g.m.thing} ${g.m.field ?? ""}") } }
+    j.close(']')
+    std.text.from_utf8_lossy(j.out)
 }
 fn Lock.kept(l: Lock, key: str) -> Option<given.Verdict> { for x in l.checks { if x.0 == key { return .Some(x.1.clone()) } }; .None }
 

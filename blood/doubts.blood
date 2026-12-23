@@ -16,6 +16,7 @@ fn Work.doubts(mut w: Work, lock: Lock) fails { given.Odd } {
         for _ in 0..8u64 {
             let d = w.doubt(i)? ?? { break }
             w.lines[i].decided.push(d.key.clone())
+            for k in 0..d.choices.len() { d.choices[k].says = w.clear_says(i, d.choices[k].says) }
             let q = Question { n: i + 1, words: w.lines[i].said.clone(), why: d.why.clone(), stories: d.stories.clone(), choices: d.choices.clone() }
             let a = w.answer(i) ?? { w.out.questions.push(q); break }
             if std.text.lower(a) == "leave" {
@@ -59,6 +60,7 @@ fn Work.doubt(w: Work, i: u64) -> Option<Doubt> fails { given.Odd } {
     for g in l.spec.said_guards() {
         let k = l.ns.find_index { n => "$n" == g.n } ?? continue
         if l.only_at_first(g, k)? is .Some(d) { return .Some(d.clone()) }
+        if l.later(g, k)? is .Some(d) { return .Some(d.clone()) }
         if l.never_lets(g, k)? is .Some(d) { return .Some(d.clone()) }
     }
     for r in l.spec.rights() { if (l.ns.any { n => "$n" == r.n }) { if l.given_away(r)? is .Some(d) { return .Some(d.clone()) } } }
@@ -85,7 +87,8 @@ fn Doubted.only_promised(l: Doubted) -> Option<Doubt> fails { given.Odd } {
         }
         let fix = l.spec.suggest(p, UPTO)?
         if fix.len() > 0 && !fix[0].starts_with("Refuse") { let x = l.says.clone(); for f in fix { x.push(bare(f)) }; choices.push(Choice { says: x, by: "It is put right" }) }
-        choices.push(Choice { by: "It is only promised, and checking l.says that it breaks", ..l.keep.clone() })
+        if l.w.adding { return .Some(Doubt { key, why: "is a promise that nothing keeps, so it can't be added like that", choices }) }
+        choices.push(Choice { by: "It is only promised, and checking says that it breaks", ..l.keep.clone() })
         if l.w.offer(l.i, key, "is a promise that nothing keeps", choices, true)? is .Some(d) { return .Some(d.clone()) }
     }
     .None
@@ -101,6 +104,103 @@ fn Doubted.only_at_first(l: Doubted, g: Own<Guard>, k: u64) -> Option<Doubt> fai
         if !l.decided.contains(key) { if l.w.offer(l.i, key, "is only looked at when ${an(g.m.thing)} is added", choices, true)? is .Some(d) { return .Some(d.clone()) } }
     } } } }
     .None
+}
+
+/// "Only add a booking when there is no booking with lane equals its lane and day equals its day" is got round by moving one.
+fn Doubted.later(l: Doubted, g: Own<Guard>, k: u64) -> Option<Doubt> fails { given.Odd } {
+    let key = "later ${g.n}"
+    if g.m.act != .Add || l.decided.contains(key) || l.spec.asks(g.m.asked()) { return .None }
+    // Finding a way round "less than 20" takes 20 of them. The way round "less than 1" is the same one.
+    let most: i64 = 0
+    for p in g.m.when { if limit_in(p) is .Some(n) { if n > most { most = n } } }
+    let few = l.spec.clone()
+    let small = g.m.clone()
+    if most > 1 { small.when = g.m.when.map { p => with_limit(p, 1) } }
+    let at = few.at_guard(g.n)
+    few.guards[at].m = small.clone()
+    let slip = few.slip(g.n)? ?? { return .None }
+    let choices: Vec<Choice> = []
+    if l.spec.always(g.m) is .Some(limit) { if few.always(small) is .Some(same) {
+        let refuse = l.says.clone()
+        refuse[k] = bare(l.spec.say(.Refuse { what: limit }))
+        few.refuses.push(Own { n: "-1", m: same })
+        let m = given.Machine.new(lower(few))?
+        if slip.sure && l.w.reads(l.i, refuse).is_some() && m.same_adds(few.at_guard(g.n), m.refuses.len() - 1, UPTO) { choices.push(Choice { says: refuse, by: "It always has to be so", ends: ["that is refused"] }) }
+        few.refuses.truncate(few.refuses.len() - 1)
+    } }
+    if choices.is_empty() {
+        // Then what it goes by can't change any more.
+        let says = l.says.clone()
+        let names: Vec<str> = []
+        let left = slip.clone()
+        for _ in 0..8u64 {
+            if left.fields.is_empty() { break }
+            for f in left.fields {
+                let name = few.things[few.thing(g.m.thing) ?? 0].fields[f].name.clone()
+                let stop = Guard { act: .Change, thing: g.m.thing.clone(), field: .Some(name.clone()), when: [.None { set: plural(g.m.thing) }] }
+                says.push(bare(l.spec.say(.Guard { m: stop.clone() })))
+                few.guards.push(Own { n: "-2", m: stop })
+                names.push(name)
+            }
+            left = few.slip(g.n)? ?? { given.Slip { steps: [], fields: [], sure: true } }
+        }
+        if left.sure && left.fields.is_empty() && !names.is_empty() && l.w.reads(l.i, says).is_some() { choices.push(Choice { says, by: "Its ${listed(names, "and")} can't be changed afterwards", ends: ["that is refused"] }) }
+    }
+    choices.push(Choice { by: "Only when one is added", ends: ["that is allowed"], ..l.keep.clone() })
+    let how = if slip.sure { "and changing it later gets round that" } else { "and there is too much to try to tell whether changing it later gets round that" }
+    let told = slip.sure && most <= 1
+    if !told { for x in 0..choices.len() { choices[x].ends = [] } }
+    .Some(Doubt { key, why: "is only looked at when ${an(g.m.thing)} is added, $how", stories: if told { [slip.steps.clone()] } else { [] }, choices })
+}
+fn Spec.at_guard(s: Spec, n: str) -> u64 { s.guards.find_index { x => x.n == n && x.m.act == .Add } ?? 0 }
+fn Spec.slip(s: Spec, n: str) -> Option<given.Slip> fails { given.Odd } { let m = given.Machine.new(lower(s))?; m.slip(s.at_guard(n), UPTO) }
+/// The number in "the number of … is less than 5", or 1 for "there is no …".
+fn limit_in(p: Pred) -> Option<i64> {
+    if p is .Test(of) {
+        if of is .Two { a, b, .. } { if a is .Count { .. } { if b is .Lit { value } { if value is .Number(n) { return .Some(n) } } } }
+    }
+    .None
+}
+fn with_limit(p: Pred, n: i64) -> Pred {
+    if limit_in(p).is_none() { return p.clone() }
+    if p is .Test(of) { if of is .Two { op, a, .. } { return .Test { of: .Two { op, a: a.clone(), b: .Lit { value: .Number { value: n } } } } } }
+    p.clone()
+}
+/// Does this look for others of the same, but not for itself?
+fn others_only(so: Expr) -> bool {
+    if so is .And(of) { return of.any { x => others_only(x) } }
+    if so is .Two { op, a, .. } { if op == .Ne { if a is .Get { field, .. } { return field == "id" } } }
+    false
+}
+/// What it takes for this to be wrong of one that is there: one that is there counts itself too.
+fn Spec.wrong_of(s: Spec, p: Pred, thing: str) -> Option<Pred> {
+    match p {
+        .Two { field, op, value } => .Some(.Two { field: field.clone(), op: negated(op)?, value: value.clone() })
+        .In { field, not, set, by } => .Some(.In { field: field.clone(), not: !not, set: set.clone(), by: by.clone() })
+        .Test { of } => {
+            if of is .Not { of: x } {
+                if x is .Some { set, name, so } { if s.thing_said(set) == thing && !others_only(so) { return .Some(.Test { of: .Two { op: .Gt, a: .Count { set: set.clone(), name: name.clone(), so: so.clone() }, b: .Lit { value: .Number { value: 1 } } } }) } }
+                return .Some(.Test { of: x.clone() })
+            }
+            if of is .Two { op, a, b } {
+                if a is .Count { set, so, .. } { if s.thing_said(set) == thing && !others_only(so) {
+                    let n = limit_in(p)?
+                    let most = if op == .Lt { n } else if op == .Le || (op == .Eq && n == 0) { n + 1 } else { return .None }
+                    return .Some(.Test { of: .Two { op: .Gt, a: a.clone(), b: .Lit { value: .Number { value: most } } } })
+                } }
+                return .Some(.Test { of: .Two { op: negated(op)?, a: a.clone(), b: b.clone() } })
+            }
+            .Some(.Test { of: .Not { of: of.clone() } })
+        }
+        _ => .None
+    }
+}
+/// The same limit for as long as it is there, and not only when it is added.
+fn Spec.always(s: Spec, g: Guard) -> Option<Limit> {
+    let wrong: Vec<Pred> = []
+    for p in g.when { wrong.push(s.wrong_of(p, g.thing)?) }
+    if wrong.is_empty() { return .None }
+    .Some(.Never { which: Some { from: plural(g.thing), so: if wrong.len() == 1 { wrong } else { [.Any { of: wrong }] } } })
 }
 
 /// A rule that never lets anything through: no different from one that always says no.
@@ -193,6 +293,7 @@ fn Doubted.anyone(l: Doubted) -> Option<Doubt> fails { given.Odd } {
 
 /// A promise made elsewhere that held without this line.
 fn Doubted.breaks(l: Doubted) -> Option<Doubt> fails { given.Odd } {
+    if l.w.adding { return .None } // then it is not written
     let base = l.w.with(l.i, [unsettled(l.w.lines[l.i].said)]).read() ?? { return .None }
     let was = given.Machine.new(lower(base))?
     for p in 0..l.spec.promises.len() {
@@ -205,7 +306,7 @@ fn Doubted.breaks(l: Doubted) -> Option<Doubt> fails { given.Odd } {
         let v = check_one(l.spec, l.m, p, UPTO)?
         let choices: Vec<Choice> = []
         if !v.suggest.is_empty() { let x = l.says.clone(); for f in v.suggest { x.push(bare(f)) }; if l.w.reads(l.i, x) is .Some(_) { choices.push(Choice { says: x, by: "This keeps the promise" }) } }
-        choices.push(Choice { by: "Leave it, and checking l.says that the promise breaks", ..l.keep.clone() })
+        choices.push(Choice { by: "Leave it, and checking says that the promise breaks", ..l.keep.clone() })
         return .Some(Doubt { key, why: "breaks statement $n: ${bare(l.spec.say(.Promise { what: l.spec.promises[p].m.clone() }))}", stories: [v.story.clone()], choices })
     }
     .None
