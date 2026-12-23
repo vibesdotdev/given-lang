@@ -7,7 +7,7 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 version=$(sed -n 's/^  "version": "\([^"]*\)".*/\1/p' "$root/package.json")
 at=$(mktemp -d); at=$(cd "$at" && pwd -P)
 trap 'rm -rf "$at"' EXIT
-mkdir "$at/app"; cp "$program" "$at/given"; cp -r "$root/samples/todo.given" "$root/samples/clinic" "$at/app"; rm -f "$at"/app/clinic/*.lock
+mkdir "$at/app"; cp "$program" "$at/given"; cp -r "$root/samples/todo.given" "$root/samples/clinic" "$root/examples/lift/Members.svelte" "$at/app"; rm -f "$at"/app/clinic/*.lock
 case "$(uname)" in
   Linux)
     app=/app/
@@ -29,6 +29,9 @@ ends 0 check "${app}todo.given"; said 'holds'
 ends 0 check "${app}clinic${app: -1}desk.given"; said 'people 6' # files that use each other
 ends 2 build "${app}todo.given" --to svelte --out "${app}out"; said 'Written, but not tried.'
 [ -s "$at/app/out/App.svelte" ] || { echo 'It wrote no App.svelte.'; exit 1; }
+ends 2 build "${app}todo.given" --to postgres --out "${app}pg"; said 'Written, but not tried.'
+[ -s "$at/app/pg/schema.sql" ] || { echo 'It wrote no schema.sql.'; exit 1; }
+ends 0 lift "${app}Members.svelte"; said 'A user has a name and an active flag.'
 # With Node, Bun or Deno there, what it wrote is tried too.
 if command -v node >/dev/null || command -v bun >/dev/null || command -v deno >/dev/null; then
   (cd "$at/app" && "$at/given" build todo.given --to svelte --out out) >"$at/said" 2>&1 || { cat "$at/said"; exit 1; }
