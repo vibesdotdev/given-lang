@@ -156,7 +156,7 @@ describe('what is not settled', () => {
       const d = new Desk(`${BASE}${DELETE}`, { [DELETE]: [one(bad), one(DELETED)] })
       expect([bad, d.fmt().code, d.asked, d.added]).toEqual([bad, 0, 2, DELETED])
       const never = new Desk(`${BASE}${DELETE}`, { [DELETE]: one(bad) })
-      expect([bad, never.fmt().code, never.asked, never.added.slice(0, 57)]).toEqual([bad, 0, 3, 'Not settled: somebody leaves and their notes go too. # M'])
+      expect([bad, never.fmt().code, never.asked, never.added.slice(0, 56)]).toEqual([bad, 0, 3, 'Not settled: somebody leaves and their notes go too. # M'])
     }
   }, 60_000)
 })
