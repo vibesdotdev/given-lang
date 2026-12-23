@@ -113,6 +113,74 @@ describe.skipIf(!process.env.GIVEN_DATABASES)('databases', () => {
         }
       })
     }, 60_000)
+    if (target === mysql) test('mysql: a change that was never finished stops nobody, and is not kept if a sentence refuses it', async () => {
+      const text = 'A book has a title.\nA loan belongs to a book and has a lane number and a note.\nA mark has a name.\nWhenever a loan is added, add a mark.\nRefuse anything that leaves more than 1 loan per lane.\nThere are never more than 3 marks.'
+      await within('mysql', read(text), async (db) => {
+        const ask = (sql: string) => { const p = spawnSync(client('mysql', db), { stdin: Buffer.from(sql) }); return (p.stdout.toString() + p.stderr.toString()).trim() }
+        const keep = (sql: string) => `CALL given_start(); ${sql}; CALL given_finish();`
+        const loans = () => ask('SELECT id, book, FLOOR(lane), note FROM loans ORDER BY id;')
+        const undone = () => ask('SELECT kind, id, was IS NULL, now IS NULL, why FROM given_undone; DELETE FROM given_undone;')
+        expect(ask([1, 2].map((i) => keep(`INSERT INTO books (id) VALUES (${i})`) + keep(`INSERT INTO loans (id, book, lane, note) VALUES (${i}, ${i}, ${i}, 'x')`)).join(''))).toBe('')
+        const before = loans()
+        const [many, held] = ['Refuse anything that leaves more than 1 loan per lane.', 'The book of a loan has to be one there is.']
+        const ends = ['COMMIT;', 'CREATE TABLE beside (n INTEGER); DROP TABLE beside;', 'COMMIT; KILL CONNECTION_ID();']
+        let other = 10
+        // Someone else, about something else, who is told nothing of it.
+        const goes = () => { other++; expect(ask(keep(`INSERT INTO books (id) VALUES (${other})`))).toBe(''); expect(ask(`SELECT count(*) FROM books WHERE id = ${other};`)).toBe('1') }
+        for (const end of ends) for (const [bad, said] of [
+          ["INSERT INTO loans (id, book, lane) VALUES (9, 1, 2)", `loans\t9\t1\t0\t${many}`],
+          ["UPDATE loans SET lane = 1, note = 'y' WHERE id = 2", `loans\t2\t0\t0\t${many}`],
+          ['DELETE FROM books WHERE id = 2', `books\t2\t0\t1\t${held}`],
+        ]) {
+          ask(`CALL given_start(); ${bad}; ${end}`)
+          goes()
+          expect(loans()).toBe(before)
+          expect(ask('SELECT count(*) FROM books WHERE id = 2;')).toBe('1')
+          expect(undone().replace(/There (is|are) never more than 1 loan per lane\./, many)).toBe(said!)
+        }
+        // Killed before anything was kept: there is nothing to do.
+        ask('CALL given_start(); DELETE FROM books WHERE id = 2; KILL CONNECTION_ID();')
+        goes()
+        expect(undone()).toBe('')
+        // What is allowed is acted on.
+        expect(ask('SELECT count(*) FROM marks;')).toBe('2')
+        ask('CALL given_start(); INSERT INTO loans (id, book, lane) VALUES (3, 1, 3); COMMIT;')
+        goes()
+        expect(ask('SELECT count(*) FROM marks; SELECT count(*) FROM loans WHERE id = 3;')).toBe('3\n1')
+        // Also if the row was taken away since by someone who forgot too, and then what that one did stands. One that goes back to a lane that is taken does not.
+        ask('CALL given_start(); UPDATE loans SET lane = 4 WHERE id = 3; COMMIT;')
+        ask("CALL given_start(); UPDATE loans SET note = 'later' WHERE id = 3; COMMIT;")
+        goes()
+        expect(ask('SELECT FLOOR(lane), note FROM loans WHERE id = 3;')).toBe('4\tlater')
+        ask('CALL given_start(); UPDATE loans SET lane = 1 WHERE id = 3; COMMIT;')
+        ask("CALL given_start(); UPDATE loans SET note = 'latest' WHERE id = 3; COMMIT;")
+        goes()
+        expect(ask('SELECT FLOOR(lane), note FROM loans WHERE id = 3;')).toBe('4\tlatest')
+        expect(undone()).toStartWith('loans\t3')
+        ask('CALL given_start(); UPDATE loans SET lane = 5 WHERE id = 3; COMMIT;')
+        ask('CALL given_start(); DELETE FROM loans WHERE id = 3; COMMIT;')
+        goes()
+        expect(ask('SELECT count(*) FROM loans WHERE id = 3;') + undone()).toBe('0')
+        // Finishing after all: it was found already, or is judged now.
+        expect(ask('CALL given_start(); INSERT INTO loans (id, book, lane) VALUES (9, 1, 2); COMMIT; CALL given_finish();')).toContain('There was a COMMIT before this')
+        expect(loans()).toBe(before)
+        expect(undone()).toStartWith('loans\t9')
+        // Many find it at once, and someone who is still at work is left alone.
+        const spawned = (sql: string) => new Response(spawn(client('mysql', db), { stdin: Buffer.from(sql), stdout: 'ignore', stderr: 'pipe' }).stderr).text()
+        ask('CALL given_start(); INSERT INTO loans (id, book, lane) VALUES (9, 1, 2); COMMIT;')
+        ask('CALL given_start(); UPDATE loans SET lane = 2 WHERE id = 1; COMMIT;')
+        const said = await Promise.all(Array.from({ length: 16 }, (_, i) => spawned(keep(`INSERT INTO books (id) VALUES (${100 + i})${i % 4 ? '' : '; SELECT SLEEP(0.5)'}`))))
+        expect(said.join('')).toBe('')
+        expect(ask('SELECT count(*) FROM books WHERE id >= 100; SELECT count(*) FROM given_undone;')).toBe('16\n2')
+        expect(loans()).toBe(before)
+        const slow = spawned(keep("INSERT INTO loans (id, book, lane) VALUES (7, 1, 7); SELECT SLEEP(1)"))
+        await Bun.sleep(400)
+        goes()
+        expect(ask('SELECT count(*) FROM loans WHERE id = 7;')).toBe('0')
+        expect((await slow).trim()).toMatch(/^$|3 marks/)
+        expect(ask('SELECT (SELECT count(*) FROM given_changed) + (SELECT count(*) FROM given_turn);')).toBe('0')
+      })
+    }, 60_000)
     if (target === postgres) test('postgres: every row of a statement is a change of its own', async () => {
       const text = 'A book has a title.\nA loan belongs to a book.\nA mark has a name.\nGiven books from @db.books.\nRefuse anything that leaves more than 1 loan per book.\nWhenever a loan is removed, add a mark.'
       await within('postgres', read(text), async (db) => {

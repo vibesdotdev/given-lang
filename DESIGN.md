@@ -181,12 +181,32 @@ the transaction.
 
 What remains:
 
-- **MySQL can't stop a plain `COMMIT`** before `given_finish()`, nor a statement like `CREATE TABLE`, which does the same. That one row is then
-  kept without its sentences, and until the next `given_start()` a promise can be broken. That acts on it first, by itself. If it turns out
-  to be refused, every `given_start()` says so until someone puts it right by hand.
+- **MySQL can't stop a plain `COMMIT`** before `given_finish()`, nor a statement like `CREATE TABLE`, which does the same. That one row can then be
+  seen by whoever only looks, without what it sets off and even if a sentence refuses it, until the next `given_start()` by anyone. Nothing is based on it: next section.
 - **MySQL tells no trigger about `TRUNCATE`,** or about rows that a foreign key takes away. The schema has no such keys, but it can't stop the first.
 - **Whoever may switch triggers off** or set `given.within` by hand can get past all of this, on both. Give a program an account that owns no tables, and never one that is a superuser.
   Any account can set `given.within`, so this guards against mistakes and not against someone who may already write any SQL they like.
+
+### What was never finished
+
+On MySQL a program can forget `given_finish()` and `COMMIT`, or be cut off right after it did. The next `given_start()`, whoever calls it, clears that up before anything else, in
+a transaction of its own:
+
+1. It takes back every row that was left like that, the last one first.
+2. It does them again, the first one first, each as a change of its own and by who asked for it. "Only" is asked again too, as what it went by may
+   have changed. What is allowed is acted on and kept.
+3. What a sentence refuses stays as it was before, and is written down in `given_undone`: the row as it was and as it would have been, who
+   asked, when, and which sentence it was. `SELECT * FROM given_undone` is where to look if something is missing. Emptying it does no harm.
+
+- **Whoever finds it gets no error about it,** and then makes their own change. If several find it at once, one does the work and the rest wait for that.
+- **Someone still at work is left alone.** What they did can't be seen before it is kept, so it can't be found either.
+- **Nothing is based on it before that.** A change that was already going on when it was left is told to try again (`40001`), whether it was about to be kept or refused.
+- **If the row was changed since:** only another program that forgot could have done that, as everyone else has to clear up first or try again. All that was left is taken back and
+  done again in the order it happened, so both count and each is judged. What no sentence minds isn't written down as it happens, so that is kept as it is found: a new note on a
+  loan stays when its new lane is refused, and a row that was removed stays removed. If what a change was about is gone, because what added it was refused, that change goes too, and is written down.
+- **If the database won't put it back** in ten tries, which we know no way to bring about, it stays and `given_undone` says `KEPT`. A broken promise could last
+  there. Stopping everyone for good would be worse.
+- `given_finish()`, `given_next()` and buttons after such a `COMMIT` are refused, and say so. A savepoint of your own is only good until the next `given_next()`.
 
 ### Side by side
 

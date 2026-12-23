@@ -103,7 +103,7 @@ export const tryMysql: Target['tries'] = async (spec, dir, cases) => {
     return `CALL ${w.q(answer(w.table(t)))}(${[a.id, ...[...o.gives.map((f) => f.name), 'answer'].map((f) => lit(all[f]!))].join(', ')})`
   }
   // The rules stand aside while a situation is put there, and new things get the lowest id that is free.
-  const aside = loaded(dir, [p.tables, p.sets, p.rules, p.changes]).replaceAll('FOR EACH ROW\nBEGIN\n', 'FOR EACH ROW\ngiven: BEGIN\n  IF @given_trying THEN LEAVE given; END IF;\n')
+  const aside = loaded(dir, [p.tables, p.sets, p.rules, p.changes]).replaceAll('FOR EACH ROW\nBEGIN\n', 'FOR EACH ROW\ngiven: BEGIN\n  IF @given_trying THEN LEAVE given; END IF;\n').replaceAll('  IF @given_undoes THEN LEAVE given;', '  IF @given_undoes OR @given_trying THEN LEAVE given;')
   const ids = things.map((t) => `CREATE TRIGGER ${w.q(`given_try_${w.table(t)}`)} BEFORE INSERT ON ${w.q(w.table(t))} FOR EACH ROW given: BEGIN\n  IF @given_trying THEN LEAVE given; END IF;\n  IF @given_adding = ${text(t.plural)} THEN SET @given_adding = ''; LEAVE given; END IF;\n  SET NEW.id = (SELECT min(n) FROM (SELECT 1 AS n UNION SELECT id + 1 FROM ${w.q(w.table(t))}) AS x WHERE n NOT IN (SELECT id FROM ${w.q(w.table(t))}));\nEND //\n`).join('')
   const out = inOne('mysql', `${aside}\nDELIMITER //\n${ids}DELIMITER ;\n${harness('mysql')}\nSET autocommit = 0;\nSET @names = ${json(names)};\n${cases.map((c) => `CALL given_try(@names, ${json(c.world)}, ${c.me}, ${json(c.change)}, ${text(run(c.change))});\n`).join('')}`)
   return { results: out.map((x) => JSON.parse(x) as Tried) }
