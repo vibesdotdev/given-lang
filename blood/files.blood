@@ -7,7 +7,7 @@ pub struct File { path: str, text: str }
 pub struct Files { all: Vec<File>, key: str, above: Vec<str>, clear_only: bool = false }
 
 /// One of each kind of sentence. tests/program.test.ts checks that they can be read.
-pub const FORMS: [str; 65] = [
+pub const FORMS: [str; 72] = [
     "A user has a name, an active flag and an age number.",
     "An order has a status of open, paid or shipped.",
     "A session belongs to a user.",
@@ -63,6 +63,13 @@ pub const FORMS: [str; 65] = [
     "Show users as a list with name, sorted by name.",
     "Show a form to add a user with name and age.",
     "Show a \"Sign everyone out\" button to remove sessions.",
+    "Show a \"Help\" link to \"https://example.com/help\".",
+    "Show links to the sections.",
+    "Show a header at the top.",
+    "Put people here and the \"Sign everyone out\" button in the header.",
+    "Put active users and the form to add a user in a section called \"Who is here\".",
+    "Put the form to add a user below active users.",
+    "Put the section \"Who is here\" and the links to the sections beside each other.",
     "Each user has a checkbox for active.",
     "Each user has an input for name.",
     "Each user in active users has a \"Sign out\" button to remove that user's sessions.",
@@ -256,6 +263,7 @@ fn Reader.whole_file(mut r: Reader) fails { Trouble } {
         } }
         for m in s.meanings { r.still(m)? }
     }
+    if r.spec.placed().wrong is .Some(x) { for s in r.spec.statements { if "${s.n}" == x.n { r.s = Sentence { n: s.n, line: s.line, words: s.words.clone() }; fail r.not(x.why, x.hint) } } }
 }
 fn Reader.still(r: Reader, m: Meaning) fails { Trouble } {
     if r.spec.asks(m.mentions()) {

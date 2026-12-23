@@ -162,6 +162,7 @@ fn Spec.facts(s: Spec, names: Vec<(str, str)>) -> Vec<Fact> {
                 out.push(Fact { key: "counted $sum", yes: if sum.is_empty() { "is counted" } else { "is in the total" }, no: if sum.is_empty() { "is not counted" } else { "is not in the total" }, set: known_as(names, "counted $number?") })
             } }
             .Form { thing, .. } => out.push(once_on_page("add ${an(thing)}"))
+            .Link { to, .. } => out.push(once_on_page("go to $to"))
             _ => {}
         }
     }

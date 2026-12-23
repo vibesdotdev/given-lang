@@ -20,7 +20,7 @@ if (logic.me) logic.me.signIn(Number(new URLSearchParams(location.search).get('a
 let app = mount(App, { target: document.body })
 Object.assign(window, { logic, again: () => { unmount(app); app = mount(App, { target: document.body }) } })`
 
-  let style = ''
+  const styles: [string, string][] = [] // a file is done when it is, and the order they are in matters
   const built = await Bun.build({
     entrypoints: [join(import.meta.dir, 'entry.ts')],
     target: 'browser',
@@ -35,11 +35,12 @@ Object.assign(window, { logic, again: () => { unmount(app); app = mount(App, { t
           // Generated code has no node_modules of its own, so Svelte comes from here.
           b.onResolve({ filter: /^svelte($|\/)/ }, (a) => ({ path: Bun.resolveSync(a.path, import.meta.dir).replace('index-server.js', 'index-client.js') }))
           b.onLoad({ filter: /\.svelte$/ }, async (a) => ({ loader: 'js', contents: compile((await Bun.file(a.path).text()).replace(HEAD, ''), { filename: a.path, generate: 'client' }).js.code }))
-          b.onLoad({ filter: /\.css$/ }, async (a) => { style += await Bun.file(a.path).text(); return { loader: 'js', contents: '' } })
+          b.onLoad({ filter: /\.css$/ }, async (a) => { styles.push([a.path, await Bun.file(a.path).text()]); return { loader: 'js', contents: '' } })
         },
       },
     ],
   })
+  const style = styles.sort(([a], [b]) => (a < b ? -1 : 1)).map(([, x]) => x).join('') // as App.svelte has them: layout.css, then page.css
   const js = (await built.outputs[0]!.text()).replaceAll('</script', '<\\/script')
   const head = HEAD.exec(await Bun.file(join(dir, 'App.svelte')).text())?.[1] ?? ''
   const title = head.includes('<title>') ? '' : `<title>${basename(dir)}</title>`

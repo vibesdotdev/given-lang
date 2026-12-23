@@ -126,7 +126,7 @@ priv fn verb_of(w: str) -> Verb {
     else if among(w, "mark marks") { .Mark } else if among(w, "set sets") { .Set } else if among(w, "increase raise") { .Up }
     else if among(w, "decrease reduce lower subtract") { .Down } else if w == "press" { .Press } else if w == "wait" { .Wait } else if w == "sign" { .Sign } else { .None }
 }
-priv fn starts(w: str) -> bool { among(w, "given get whenever when never there only show each every forget instead then") }
+priv fn starts(w: str) -> bool { among(w, "given get whenever when never there only show put each every forget instead then") }
 
 /// Ways to say a name: "active users", and "active user" when it is about one of them.
 priv fn spellings(name: str) -> Vec<str> {
@@ -1324,10 +1324,13 @@ fn Reader.show(mut r: Reader) -> Vec<Meaning> fails { Trouble } {
     if !r.done() && r.toks[r.i].quoted {
         let label = r.toks[r.i].raw.clone()
         r.i += 1
+        if r.eat("link") { return [r.link(label)?] }
         if !r.eat("button") { return [.Text { text: label }] }
         r.expect("to that")?
         return [.Button { m: Button { label, set: .None, does: r.effects(.None)? } }]
     }
+    if r.sees(0, "header") && r.sees(1, "at that") { return [r.header()?] }
+    if r.eat("links to sections") { return [.Links] }
     if r.eat("form") {
         r.expect("to")?
         r.expect("add")?
@@ -1494,6 +1497,7 @@ fn Reader.sentence(mut r: Reader) -> Vec<Meaning> fails { Trouble } {
         return [.Guard { m: Guard { act: if verb == .Add { .Add } else { .Remove }, thing: r.name(t), field: .None, when: r.about(t)? } }]
     }
     if r.eat("show") { return r.show()? }
+    if r.eat("put") { return [r.put_on_page()?] }
     if r.peek(0) == "page" && r.i + 3 < r.toks.len() && r.toks[r.i + 3].quoted { return [r.head()?] }
     if r.sees(0, "each every") {
         let input = false
