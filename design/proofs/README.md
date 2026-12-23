@@ -35,7 +35,7 @@ A solver that says "I don't know" is never taken as a yes.
 
 | | |
 |---|---|
-| Promises, refusals and links in the 18 samples and examples that have any | 39 of 40 proved, for any number of things |
+| Promises, refusals and links in the 19 samples and examples that have any | 39 of 40 proved, for any number of things |
 | Longest | 1.2 s (`payment.given`); most take 0.1 to 0.4 s |
 | Not proved | "never more than 1 payments per order", which needs a fact about charges nobody has stated |
 
