@@ -131,6 +131,16 @@ Whenever a charge becomes paid, mark that charge's order as paid.
 - **An answer can't be used inside a condition,** such as "when @passwords.strength of its password is at least 3".
   That would need the checker to try every function there could be.
 
+## What a page says about itself
+
+`The page is called "Members".`, `The page is about "…".`, `The page is at "https://…".` and `The page has the
+picture "https://…" of "…".` become the title, the description, the canonical address, and the `og:` and `twitter:`
+tags that decide what a pasted link looks like. Each thing is said once and used wherever it belongs, and what was
+not said is left out, never made up. Addresses have to be whole, because whoever is sent a link has only the link.
+
+Most places that show a link don't run the page. The tags are in `<svelte:head>`, so they reach those places when
+the page is made on a server, as SvelteKit does, or ahead of time, as `src/page.ts` does.
+
 ## Targets from anywhere
 
 Four targets live here. Any other is a program: `given build app.given --to ./my-target`. It reads one JSON

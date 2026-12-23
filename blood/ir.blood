@@ -84,6 +84,7 @@ pub enum Meaning {
     Refuse { what: Limit },
     Promise { what: Limit },
     Show { set: str, fields: Vec<Column>, order: Option<Order> },
+    Head { what: str, text: str, about: Option<str> }, // what the page says about itself, and what a picture is of
     Text { text: str },
     Tell { number: str },
     Value { field: str, set: str },
@@ -252,7 +253,7 @@ pub fn Outside.guards(o: Outside) -> Vec<Guard> {
 // ---- what a meaning mentions
 
 /// Every set a meaning names and whether it asks who is asking, in the order it says so.
-pub struct Mentions { sets: Vec<str> = [], me: bool = false }
+pub struct Mentions { sets: Vec<str> = [], ones: Vec<str> = [], me: bool = false }
 priv fn Mentions.set(mut m: Mentions, name: str) { if !m.sets.contains(name) { m.sets.push(name.clone()) } }
 pub fn Mentions.expr(mut m: Mentions, e: Expr) {
     match e {
@@ -267,7 +268,7 @@ pub fn Mentions.expr(mut m: Mentions, e: Expr) {
 }
 pub fn Mentions.value(mut m: Mentions, v: Value) {
     match v {
-        .Named { name } => { if name == "me" { m.me = true } }
+        .Named { name } => { if name == "me" { m.me = true } else if !m.ones.contains(name) { m.ones.push(name.clone()) } }
         .Calc { of } => m.expr(of)
         _ => {}
     }

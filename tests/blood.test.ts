@@ -194,7 +194,8 @@ For example, add a user, then it is refused.` }, 'check', 'app.given')
     expect(r.out).toContain('This would stop it:')
   }, 60_000)
   test('refuses the same files, and files that are not there', async () => {
-    for (const x of ['A user has a name.\nShow "x', 'Use users from ./nowhere.', 'Get users who sing as singers.'])
+    for (const x of ['A user has a name.\nShow "x', 'Use users from ./nowhere.', 'Get users who sing as singers.', 'The page is at "/x".', 'The page is at "https:///x".', 'The page is at "https://a b".',
+      'The page is called "".', 'The page is called "A".\nThe page is called "B".', 'The page was once "A".', 'The page has a picture "https://a.b" of a cat.'])
       expect((await typed({ 'app.given': x }, 'read', 'app.given')).code).toBe(1)
     const r = said([program, 'read', 'nothing.given'], '.')
     expect(r).toEqual({ out: '', err: 'There is no file nothing.given.\n', code: 1 })

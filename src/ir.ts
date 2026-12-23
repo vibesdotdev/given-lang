@@ -91,6 +91,7 @@ export type Meaning =
   | Limit
   | { kind: 'show'; set: string; fields: Column[]; order?: Order }
   | { kind: 'text'; text: string }
+  | { kind: 'head'; what: Head; text: string; of?: string } // what the page says about itself; what a picture is of
   | { kind: 'tell'; number: string }
   | { kind: 'value'; field: string; set: string } // a field of something there is only one of
   | { kind: 'form'; thing: string; fields: string[] }
@@ -118,7 +119,12 @@ export type Thing = {
 
 type Of<K extends Meaning['kind']> = Extract<Meaning, { kind: K }> & { n: N }
 export type Numbered<K extends Meaning['kind']> = Of<K>
-export type Page = Of<'show' | 'text' | 'tell' | 'value' | 'form' | 'button'>
+/** What search results and links to a page show: its title, a description, its address and a picture. */
+export const HEADS = ['called', 'about', 'at', 'picture'] as const
+export type Head = (typeof HEADS)[number]
+/** Can this be followed by someone who has nothing else? */
+export const wholeAddress = (s: string) => /^https?:\/\/[^\x00-\x20/][^\x00-\x20]*$/.test(s)
+export type Page = Of<'head' | 'show' | 'text' | 'tell' | 'value' | 'form' | 'button'>
 
 /** Another file this one uses. Its rules and promises hold here too, whatever names are used from it. */
 export type Module = { name: string; key: string; spec: Spec }

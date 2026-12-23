@@ -156,6 +156,7 @@ pub fn Json.meaning(mut j: Json, x: Meaning) {
             if order is .Some(o) { j.key("order"); j.open('{'); j.says("by", o.by); if o.down { j.key("down"); j.flag(true) }; j.close('}') }
         }
         .Text { text } => { j.says("kind", "text"); j.says("text", text) }
+        .Head { what, text, about } => { j.says("kind", "head"); j.says("what", what); j.says("text", text); if about is .Some(x) { j.says("of", x) } }
         .Tell { number } => { j.says("kind", "tell"); j.says("number", number) }
         .Value { field, set } => { j.says("kind", "value"); j.says("field", field); j.says("set", set) }
         .Form { thing, fields } => { j.says("kind", "form"); j.says("thing", thing); j.texts("fields", fields) }

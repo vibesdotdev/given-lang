@@ -6,7 +6,7 @@ pub struct File { path: str, text: str }
 pub struct Files { all: Vec<File>, key: str, above: Vec<str> } // the one being read, and the ones that use it
 
 /// One of each kind of sentence. tests/blood.test.ts checks that this is the list in src/read.ts.
-pub const FORMS: [str; 60] = [
+pub const FORMS: [str; 64] = [
     "A user has a name, an active flag and an age number.",
     "An order has a status of open, paid or shipped.",
     "A session belongs to a user.",
@@ -48,6 +48,10 @@ pub const FORMS: [str; 60] = [
     "Refuse anything that leaves more than 1 session per user.",
     "Refuse anything that would break statement 38.",
     "Never remove user A.",
+    "The page is called \"Members\".",
+    "The page is about \"Who is here today\".",
+    "The page is at \"https://example.com/members\".",
+    "The page has the picture \"https://example.com/members.png\" of \"a list of names\".",
     "Show \"Welcome\".",
     "Show people here.",
     "Show the count of the counter.",
@@ -225,6 +229,9 @@ fn Reader.whole_file(mut r: Reader) fails { Trouble } {
         r.s = Sentence { n: s.n, line: s.line, words: s.words.clone() }
         for m in s.meanings { for set in m.mentions().sets {
             if r.spec.of(set) is .None { fail r.not("this uses \"$set\", which no longer means anything", "Replace this statement too, or give that name a new meaning.") }
+        } }
+        for m in s.meanings { for name in m.mentions().ones {
+            if r.spec.one(name) is .None { fail r.not("this uses \"$name\", which no longer means anything", "Replace this statement too, or give that name a new meaning.") }
         } }
         for m in s.meanings { r.still(m)? }
     }

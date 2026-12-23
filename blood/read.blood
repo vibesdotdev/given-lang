@@ -1191,6 +1191,27 @@ fn Reader.example(mut r: Reader) -> Meaning fails { Trouble } {
     .Example { m: Example { does, then: .Some((count, r.some(.None)?)) } }
 }
 
+/// `page is called "Members"`, `page has the picture "https://…" of "a list of names"`
+fn Reader.head(mut r: Reader) -> Meaning fails { Trouble } {
+    let what = if r.eat("page is called") { "called" } else if r.eat("page is about") { "about" } else if r.eat("page is at") { "at" } else if r.eat("page has picture") { "picture" } else { "" }
+    if what.is_empty() { fail r.not("I can't say that about a page ${r.at()}", "A page is called, is about and is at something, and has a picture.") }
+    for p in r.spec.page { if p.m is .Head { what: old, .. } { if old == what { fail r.not("statement ${p.n} already says that about the page", "To change it, append \"Instead of statement ${p.n}, …\".") } } }
+    let text = r.toks[r.i].raw.clone()
+    r.i += 1
+    if text.is_empty() { fail r.not("there is nothing between the quotes", "") }
+    if (what == "at" || what == "picture") && !whole_address(text) { fail r.not("\"$text\" is not a whole address", "Whoever is sent a link has only the link, so say all of it, such as \"https://example.com/members\".") }
+    if what != "picture" || !r.eat("of") { return .Head { what, text, about: .None } }
+    if r.done() || !r.toks[r.i].quoted || r.toks[r.i].raw.is_empty() { fail r.not("I expected what the picture is of, in quotes", "") }
+    r.i += 1
+    .Head { what, text, about: .Some(r.toks[r.i - 1].raw.clone()) }
+}
+fn whole_address(s: str) -> bool {
+    let from: u64 = if s.starts_with("https://") { 8 } else if s.starts_with("http://") { 7 } else { return false }
+    if s.len == from || s.byte(from) == '/' { return false }
+    for i in from..s.len { if s.byte(i) <= ' ' { return false } }
+    true
+}
+
 fn Reader.show(mut r: Reader) -> Vec<Meaning> fails { Trouble } {
     if !r.done() && r.toks[r.i].quoted {
         let label = r.toks[r.i].raw.clone()
@@ -1327,6 +1348,7 @@ fn Reader.sentence(mut r: Reader) -> Vec<Meaning> fails { Trouble } {
         return [.Guard { m: Guard { act: if verb == .Add { .Add } else { .Remove }, thing: r.name(t), field: .None, when: r.about(t)? } }]
     }
     if r.eat("show") { return r.show()? }
+    if r.peek(0) == "page" && r.i + 3 < r.toks.len() && r.toks[r.i + 3].quoted { return [r.head()?] }
     if r.sees(0, "each every") {
         let input = false
         let quoted = false
@@ -1413,7 +1435,7 @@ fn Reader.take(mut r: Reader, s: Sentence) fails { Trouble } {
             .Outside { m } => { r.spec.outsides.push(Own { n: n.clone(), m: m.clone() }); for g in m.guards() { r.spec.guards.push(Own { n: n.clone(), m: g.clone() }) } }
             _ => {}
         }
-        let shows = match x { .Show { .. } | .Text { .. } | .Tell { .. } | .Value { .. } | .Form { .. } => true, .Button { m } => m.set.is_none(), _ => false }
+        let shows = match x { .Head { .. } | .Show { .. } | .Text { .. } | .Tell { .. } | .Value { .. } | .Form { .. } => true, .Button { m } => m.set.is_none(), _ => false }
         if shows { mine.push(Own { n: n.clone(), m: x.clone() }) }
     }
     // What replaces something on the page takes its place there.

@@ -229,6 +229,8 @@ export class Sayer {
         return `show ${m.set} as a list${m.fields.length ? ` with ${list(m.fields.map((c) => this.column(c)))}` : ''}${m.order ? `, ${this.order(m.set, m.order)}` : ''}`
       case 'text':
         return `show "${m.text}"`
+      case 'head':
+        return m.what === 'picture' ? `the page has the picture "${m.text}"${m.of ? ` of "${m.of}"` : ''}` : `the page is ${m.what} "${m.text}"`
       case 'tell':
         return `show ${m.number}`
       case 'value':

@@ -1,4 +1,4 @@
-import { camel, kept, pascal, thingOf, type Column, type Field, type Numbered, type Spec, type Thing } from '../ir'
+import { HEADS, camel, kept, pascal, thingOf, type Column, type Field, type Head, type Numbered, type Spec, type Thing } from '../ir'
 import { sayerOf } from '../say'
 import { TsWriter, logicUnits, placeOf } from './typescript'
 import type { Target, Unit } from './target'
@@ -9,6 +9,25 @@ const fieldOf = (t: Thing, name: string) => t.fields.find((f) => f.name === name
 /** What to call one of these on a page: its name or title, if it has one. */
 const nameField = (t: Thing) => t.fields.find((f) => f.type === 'text')
 const script = (w: TsWriter, more = '') => `<script lang="ts">\n${(w.imports() + more).replace(/^(?=.)/gm, '  ').trimEnd()}\n</script>\n`
+
+/**
+ * What the page says about itself, once each: where a link to it is shown, a missing twitter: tag is read from its og:
+ * one. Those places don't run a page, so it has to be made on a server, as SvelteKit does, or ahead of time.
+ */
+function head(spec: Spec): string {
+  const say = (what: Head) => spec.page.find((p): p is Numbered<'head'> => p.kind === 'head' && p.what === what)
+  const [called, about, at, picture] = HEADS.map(say)
+  if (!called && !about && !at && !picture) return ''
+  const quoted = (s: string) => `"${html(s).replaceAll('"', '&#34;')}"`
+  const og = (name: string, text?: string) => (text ? [`<meta property="og:${name}" content=${quoted(text)} />`] : [])
+  return `<svelte:head>\n${[
+    ...(called ? [`<title>${html(called.text)}</title>`] : []),
+    ...(about ? [`<meta name="description" content=${quoted(about.text)} />`] : []),
+    ...(at ? [`<link rel="canonical" href=${quoted(at.text)} />`] : []),
+    ...og('type', 'website'), ...og('title', called?.text), ...og('description', about?.text), ...og('url', at?.text), ...og('image', picture?.text), ...og('image:alt', picture?.of),
+    `<meta name="twitter:card" content="${picture ? 'summary_large_image' : 'summary'}" />`,
+  ].map((l) => `  ${l}\n`).join('')}</svelte:head>\n\n`
+}
 
 /** One component per list and per form, on top of the same logic the TypeScript target makes. */
 function units(spec: Spec): Unit[] {
@@ -21,6 +40,7 @@ function units(spec: Spec): Unit[] {
   const doc = (ms: Parameters<ReturnType<typeof sayerOf>['say']>[0][]) => `<!-- ${ms.map((x) => sayerOf(spec).say(x)).join(' ').replaceAll('--', '- -')} -->\n`
 
   for (const p of spec.page) {
+    if (p.kind === 'head') continue
     if (p.kind === 'text') parts.push(`<p>${html(p.text)}</p>`)
     else if (p.kind === 'tell') parts.push(`<p>${capital(p.number)}: {$${app.number(p.number)}}</p>`)
     else if (p.kind === 'value') parts.push(`<p>${capital(p.field)}: {$${app.set(p.set)}[0]?.${p.field}}</p>`)
@@ -117,7 +137,7 @@ function units(spec: Spec): Unit[] {
   if (spec.outsides.length) start.push('', '// Say here what answers each of these, or nothing will:', ...spec.outsides.map((o) => `//   answers('${o.by}', async (${o.thing.replace(/-(\w)/g, (_, c: string) => c.toUpperCase())}) => …)`))
   if (spec.everys.length) { app.runtime('startClock'); start.push('', '$effect(startClock)') }
   if (spec.guards.length || spec.refuses.length) { app.runtime('refusal'); parts.push('{#if $refusal}<p role="alert">{$refusal}</p>{/if}') }
-  const text = `${script(app, `import './logic/index'\n${imports.join('')}${start.join('\n')}`)}\n<main>\n${parts.map((p) => `  ${p}\n`).join('')}</main>\n`
+  const text = `${script(app, `import './logic/index'\n${imports.join('')}${start.join('\n')}`)}\n${head(spec)}<main>\n${parts.map((p) => `  ${p}\n`).join('')}</main>\n`
   out.push({ path: 'App.svelte', text: () => text })
   return out
 }

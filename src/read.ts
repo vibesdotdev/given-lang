@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs'
 import { basename, dirname, resolve } from 'node:path'
 import {
-  SETS, answerFields, answerGuards, asks, canonical, emptySpec, exprOf, kindOf, looks, plural, singular, thingOf,
+  HEADS, SETS, answerFields, answerGuards, asks, canonical, emptySpec, exprOf, kindOf, looks, plural, singular, thingOf, wholeAddress,
   type Column, type Compare, type Effect, type Expr, type Field, type Kind, type Limit, type Lit, type Meaning, type Module, type N, type Order, type Pred, type Some, type Spec, type Statement, type Step, type Thing, type Value,
 } from './ir'
 
@@ -57,6 +57,10 @@ export const FORMS = [
   'Refuse anything that leaves more than 1 session per user.',
   'Refuse anything that would break statement 38.',
   'Never remove user A.',
+  'The page is called "Members".',
+  'The page is about "Who is here today".',
+  'The page is at "https://example.com/members".',
+  'The page has the picture "https://example.com/members.png" of "a list of names".',
   'Show "Welcome".',
   'Show people here.',
   'Show the count of the counter.',
@@ -1028,6 +1032,21 @@ class Reader {
     return { kind: 'example', do: steps, then: { count, of: this.some() } }
   }
 
+  /** 'page is called "Members"', 'page has the picture "https://…" of "a list of names"' */
+  private head(): Meaning {
+    const words = ['page is called', 'page is about', 'page is at', 'page has picture']
+    const what = HEADS[words.findIndex((w) => this.eat(...w.split(' ')))] ?? this.fail(`I can't say that about a page ${this.where()}`, 'A page is called, is about and is at something, and has a picture.')
+    const old = this.spec.page.find((p) => p.kind === 'head' && p.what === what)
+    if (old) this.fail(`statement ${old.n} already says that about the page`, `To change it, append "Instead of statement ${old.n}, …".`)
+    const text = this.toks[this.i++]!.raw
+    if (!text) this.fail('there is nothing between the quotes')
+    if ((what === 'at' || what === 'picture') && !wholeAddress(text)) this.fail(`"${text}" is not a whole address`, 'Whoever is sent a link has only the link, so say all of it, such as "https://example.com/members".')
+    if (what !== 'picture' || !this.eat('of')) return { kind: 'head', what, text }
+    const of = this.toks[this.i++]
+    if (!of?.quoted || !of.raw) this.fail('I expected what the picture is of, in quotes')
+    return { kind: 'head', what, text, of: of.raw }
+  }
+
   private show(): Meaning[] {
     const quoted = this.toks[this.i]
     if (quoted?.quoted) {
@@ -1230,6 +1249,7 @@ class Reader {
       return [{ kind: 'guard', act: verb, thing: t.name, when: this.about(t) }]
     }
     if (this.eat('show')) return this.show()
+    if (this.peek() === 'page' && this.toks[this.i + 3]?.quoted) return [this.head()]
     const input = this.toks.findIndex((x, k) => ['checkbox', 'input'].includes(x.t) && this.toks[k + 1]?.t === 'for')
     if (['each', 'every'].includes(this.peek()) && (input > 0 || this.toks.some((x) => x.quoted))) {
       this.i++
@@ -1279,6 +1299,12 @@ export function setsIn(x: unknown, out = new Set<string>()): Set<string> {
   return out
 }
 
+/** Every one with a name of its own that a meaning mentions, such as user A. */
+function onesIn(x: unknown): string[] {
+  if (!x || typeof x !== 'object') return []
+  return Object.entries(x).flatMap(([k, v]) => (k === 'named' && typeof v === 'string' ? (v === 'me' ? [] : [v]) : onesIn(k === 'with' ? Object.values(v as object) : v)))
+}
+
 /** What a statement does to things, wherever in it that is said. */
 export function effectsIn(m: Meaning): Effect[] {
   return m.kind === 'rule' || m.kind === 'every' || m.kind === 'button' ? m.do : m.kind === 'example' ? m.do.filter((s): s is Effect => s.do !== 'press' && s.do !== 'pass' && s.do !== 'sign' && s.do !== 'answer') : []
@@ -1311,7 +1337,7 @@ function take(spec: Spec, s: { n: number; line: number; words: string }, open: (
     else if (m.kind === 'source') spec.sources.push(withN)
     else if (m.kind === 'outside') { spec.outsides.push(withN); for (const g of answerGuards(m)) spec.guards.push({ ...g, n: s.n }) }
     else if (m.kind === 'example') spec.examples.push(withN)
-    if (['show', 'text', 'tell', 'value', 'form'].includes(m.kind) || (m.kind === 'button' && !m.set)) spec.page.push(withN)
+    if (['head', 'show', 'text', 'tell', 'value', 'form'].includes(m.kind) || (m.kind === 'button' && !m.set)) spec.page.push(withN)
   }
   // What replaces something on the page takes its place there.
   const [first] = statement.meanings
@@ -1334,6 +1360,7 @@ function whole(spec: Spec) {
       } catch {
         fail(`this uses "${set}", which no longer means anything`, 'Replace this statement too, or give that name a new meaning.')
       }
+    for (const name of onesIn(s.meanings)) if (!spec.ones.some((o) => o.name === name)) fail(`this uses "${name}", which no longer means anything`, 'Replace this statement too, or give that name a new meaning.')
     for (const m of s.meanings) {
       if (asks(spec, m)) {
         if (!spec.me) fail('this uses "me", which no longer means anyone', 'Replace this statement too, or say again who "me" is.')

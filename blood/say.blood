@@ -26,7 +26,7 @@ priv fn lit_said(x: Lit) -> str {
 }
 priv fn once(move xs: Vec<str>) -> Vec<str> { let out: Vec<str> = []; for x in xs { if !out.contains(x) { out.push(x.clone()) } }; out }
 
-fn Spec.thing_said(s: Spec, set: str) -> str { if s.of(set) is .Some(t) { s.things[t].name.clone() } else { set.clone() } }
+fn Spec.thing_said(s: Spec, set: str) -> str { if s.of(set) is .Some(t) { s.things[t].name.clone() } else { let ws = set.split(" "); singular(ws[ws.len() - 1]) } }
 /// One of a set: "active user" for "active users".
 fn Spec.one_said(s: Spec, set: str) -> str { let t = s.thing_said(set); one_word(set, plural(t), t) }
 /// Days come before and after each other.
@@ -275,6 +275,7 @@ fn Spec.sentence(s: Spec, x: Meaning) -> str {
             "show $set as a list${if cs.is_empty() { "" } else { " with ${listed(cs, "and")}" }}${if order is .Some(o) { ", ${s.order_said(set, o)}" } else { "" }}"
         }
         .Text { text } => "show \"$text\""
+        .Head { what, text, about } => if what == "picture" { "the page has the picture \"$text\"${if about is .Some(x) { " of \"$x\"" } else { "" }}" } else { "the page is $what \"$text\"" }
         .Tell { number } => "show $number"
         .Value { field, set } => "show the $field of the ${s.thing_said(set)}"
         .Form { thing, fields } => "show a form to add ${an(thing)}${if fields.is_empty() { "" } else { " with ${listed(fields, "and")}" }}"

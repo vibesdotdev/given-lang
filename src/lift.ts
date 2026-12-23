@@ -8,7 +8,7 @@
 import { posix } from 'node:path'
 import ts from 'typescript'
 import { parse as parseSvelte } from 'svelte/compiler'
-import { answerFields, answerGuards, canonical, plural, singular, type Column, type Effect, type Expr, type Field, type Limit, type Lit, type Meaning, type Order, type Pred, type Some, type Value } from './ir'
+import { HEADS, answerFields, answerGuards, canonical, plural, singular, wholeAddress, type Column, type Effect, type Expr, type Field, type Limit, type Lit, type Meaning, type Order, type Pred, type Some, type Value } from './ir'
 import { read } from './read'
 import { Sayer } from './say'
 
@@ -729,6 +729,23 @@ class Lifter {
   private pages = new Map<string, { path: string; text: string; fragment: any }>()
   private walked = new Set<string>()
 
+  /** What a page says about itself. The tags for one place often say again what those for another do. */
+  private head(n: { fragment: { nodes: any[] } }, unknown: (x: any) => void) {
+    const said = new Map<string, string>()
+    const plain = (xs: any) => (Array.isArray(xs) && xs.every((x: any) => x.type === 'Text') ? xs.map((x: any) => x.data).join('').trim() : undefined)
+    for (const x of n.fragment.nodes) {
+      if (x.type === 'Text' || x.type === 'Comment') continue
+      const has = (name: string) => plain(x.attributes?.find((a: any) => a.name === name)?.value)
+      const tag = x.name === 'title' ? 'title' : x.name === 'meta' ? has('name') ?? has('property') : x.name === 'link' ? has('rel') : undefined
+      const text = x.name === 'title' ? plain(x.fragment.nodes) : x.name === 'link' ? has('href') : has('content')
+      const what = { title: 'called', description: 'about', canonical: 'at', url: 'at', image: 'picture', 'image:alt': 'of', type: '', card: '' }[tag?.replace(/^(og|twitter):/, '') ?? 'none']
+      const usable = text && !text.includes('"') && (!['at', 'picture'].includes(what ?? '') || wholeAddress(text))
+      if (what === undefined || (what && (!usable || (said.get(what) ?? text) !== text))) unknown(x)
+      else if (what) said.set(what, text!)
+    }
+    for (const what of HEADS) if (said.has(what)) this.meanings.push({ kind: 'head', what, text: said.get(what)!, ...(what === 'picture' && said.has('of') ? { of: said.get('of')! } : {}) })
+  }
+
   /** The page a component is on decides the order things are shown in, so components are read where they are used. */
   markup(pages: { path: string; text: string; fragment: any }[]) {
     for (const p of pages) this.pages.set(p.path.replace(/^.*\/|\.svelte$/g, ''), p)
@@ -763,6 +780,7 @@ class Lifter {
       if (Array.isArray(n)) return n.forEach((x) => walk(x, row))
       const source = () => text.slice(n.start, n.end)
       const line = () => text.slice(0, n.start).split('\n').length
+      if (n.type === 'SvelteHead') return this.head(n, (x) => this.unknown.push(`${path}:${text.slice(0, x.start).split('\n').length}  ${text.slice(x.start, x.end)}`))
       if (n.type === 'Component' && this.pages.has(n.name)) return this.component(n.name)
       if (n.type === 'EachBlock' && n.context?.type === 'Identifier') {
         const [rows, compare] = sortedBy(expr(n.expression))
@@ -923,7 +941,7 @@ export function liftAll(sources: Source[]): Lifted {
   l.markup(pages)
 
   const rank = ['thing', 'outside', 'single', 'source', 'one', 'me', 'view', 'number', 'rule', 'every', 'guard', 'refuse', 'never', 'atmost', 'page', 'input', 'button', 'forget']
-  const place = (m: Meaning) => rank.indexOf(['show', 'text', 'tell', 'value', 'form'].includes(m.kind) || (m.kind === 'button' && !m.set) ? 'page' : m.kind)
+  const place = (m: Meaning) => rank.indexOf(['head', 'show', 'text', 'tell', 'value', 'form'].includes(m.kind) || (m.kind === 'button' && !m.set) ? 'page' : m.kind)
   // Being answered from outside brings fields and limits of its own, which that one sentence says.
   const outsides = l.meanings.flatMap((m) => (m.kind === 'outside' ? [m] : []))
   const said = new Set(outsides.flatMap((o) => answerGuards(o).map(canonical)))

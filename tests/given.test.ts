@@ -98,6 +98,7 @@ describe('lifting', () => {
 
 describe('what is refused, because it would mean something nobody meant', () => {
   const cases: [string, RegExp][] = [
+    ['A user has a name.\nGiven user with id equals 4 as user A.\nNever remove user A.\nForget statement 2.', /uses "user A", which no longer means anything/],
     ['An order has a total number.\nGet orders with total more than 5 as orders.', /"orders" already means every order/],
     ['Get users as members.\nGet members with name equals "x" as leaders.\nInstead of statement 1, get leaders as members.', /"members" would be made from itself/],
     ['Get users as lamps.\nWhenever a user is added, add a lamp.', /"lamps" already means something \(statement 1\)/],
