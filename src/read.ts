@@ -7,6 +7,8 @@ import {
   HEADS, SETS, answerFields, answerGuards, asks, canonical, emptySpec, exprOf, kindOf, looks, onPage, plural, settled, singular, thingOf, wholeAddress,
   type Column, type Compare, type Effect, type Expr, type Field, type Kind, type Limit, type Lit, type Meaning, type Module, type N, type Order, type Pred, type Some, type Spec, type Statement, type Step, type Thing, type Value,
 } from './ir'
+import { sayerOf } from './say'
+import { MIXED, readings, which } from './whose'
 
 export class ReadError extends Error {
   file = '' // set when the trouble is in a file this one uses
@@ -143,6 +145,7 @@ const spellings = (name: string): string[][] => {
 
 class Reader {
   private i = 0
+  private wide: Some[] = [] // what was said to be all of them
   constructor(private s: { n: number; line: number; words: string }, private toks: Token[], private spec: Spec, private open: (path: string) => Module) {}
 
   // ---- tokens
@@ -651,7 +654,12 @@ class Reader {
   /** What something is done to. "The member" is one of them, and never all there are: it's what this is about, or the one that belongs with it. */
   private affected(who?: Thing): Some {
     this.turn()
-    if (['every', 'all', 'any', 'it', 'them', 'that'].includes(this.peek())) return this.some(who)
+    const all = ['every', 'all'].includes(this.peek())
+    if (all || ['any', 'it', 'them', 'that'].includes(this.peek())) {
+      const x = this.some(who)
+      if (all) this.wide.push(x)
+      return x
+    }
     const at = this.i
     const f = who?.fields.find((x) => x.name === this.peek()) // "the owner"
     const named = f && this.named(this.spec.views.keys())
@@ -672,7 +680,7 @@ class Reader {
     const back = t.fields.filter((y) => y.type === 'ref' && y.to === who?.name)
     const ways = (has.length ? has.map((y) => `"that ${who!.name}'s ${y.name}"`) : back.map((y) => `"${from} with ${y.name} equals that ${who!.name}"`)).join(' or ')
     this.fail(`${!who || (!has.length && back.length) ? (who ? `a ${who.name} can have many ${t.plural}` : `there can be many ${t.plural}`) : `a ${who.name} belongs to ${has.length ? 'more than one' : 'no'} ${t.name}`}, so I don't know which one "the ${said}" is`,
-      has.length ? `Say ${ways}.` : ways ? `Say ${ways}, or "${from}" for all of them.` : `To mean all of them, say "${from}".`)
+      has.length ? `Say ${ways}.` : ways ? `Say ${ways}, or "all ${from}".` : `To mean all of them, say "all ${from}".`)
   }
 
   // ---- effects
@@ -1227,10 +1235,23 @@ class Reader {
     for (const x of [...m.spec.modules, m]) if (!have.has(x.name)) spec.modules.push(x)
   }
 
+  /** Whatever isn't in the clear form has to say whose they are, if it does something to more than the one it is about. */
+  private sure(out: Meaning[]) {
+    const said = out.at(-1)!
+    if (said.kind !== 'rule' && said.kind !== 'button') return
+    const words = this.s.words.replace(/^Instead of statement \d+, /i, '').replace(/\s+/g, ' ')
+    if (`${words}.`.toLowerCase() === sayerOf(this.spec).say(said).toLowerCase()) return
+    const all = readings(this.spec, said, this.wide)
+    if (all === 'mixed') this.fail(...MIXED)
+    if (all.length) this.fail(...which(all.map((x) => ({ ...x, says: this.words(out, x.says) }))))
+  }
+  private words(out: Meaning[], says: string): string { return out[0]?.kind === 'forget' ? `Instead of statement ${out[0].n}, ${says.replace(/^./, (c) => c.toLowerCase())}` : says }
+
   read(): Meaning[] {
     if (this.toks.some((x) => x.t === '"')) this.fail('a quote mark is open and never closed', 'Put one on each side of the words: "Remove".')
     const out = this.sentence()
     if (!this.done()) this.fail(`I understood the start, but not ${this.where().replace('where it says ', '')}`)
+    this.sure(out)
     return out
   }
 

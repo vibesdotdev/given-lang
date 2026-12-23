@@ -159,6 +159,9 @@ struct Reader {
     same: bool = false, // whether that is also what the sentence is about, so "its" and "their" are one
     open: Vec<str> = [], // what tells apart the ones that "the member" could be, when it can't be read
     take: Option<u64> = .None, // which of those to read it as
+    wide: Vec<str> = [], // what was said to be all of them
+    asks: Vec<Reading> = [], // what it could mean, when it doesn't say whose
+    said: bool = false, // these are words that `say` made, so there is nothing to ask
     names: Vec<(str, u64)> = [], // the ones that "there is a …" and "the number of …" are looking at
 }
 
@@ -796,7 +799,8 @@ fn Reader.some(mut r: Reader, who: Option<u64>) -> Some fails { Trouble } {
 /// What something is done to. "The member" is one of them, and never all there are: it's what this is about, or the one that belongs with it.
 fn Reader.affected(mut r: Reader, who: Option<u64>) -> Some fails { Trouble } {
     r.turn()
-    if r.sees(0, "every all any it them that") { return r.some(who)? }
+    if r.sees(0, "every all") { let x = r.some(who)?; r.wide.push(r.spec.among_said(x, "")); return x }
+    if r.sees(0, "any it them that") { return r.some(who)? }
     let at = r.i
     if who is .Some(w) { if r.spec.things[w].field(r.peek(0)) is .Some(f) { // "the owner"
         let named = r.named(r.view_names(), false).is_some()
@@ -825,11 +829,11 @@ fn Reader.affected(mut r: Reader, who: Option<u64>) -> Some fails { Trouble } {
     }
     let all = who.is_none() || back
     if all { ways.push((x.clone(), from.clone(), "All of them")) }
-    if r.take is .Some(k) { return ways[if k < ways.len() { k } else { ways.len() - 1 }].0.clone() }
+    if r.take is .Some(k) { let y = ways[if k < ways.len() { k } else { ways.len() - 1 }].0.clone(); r.wide.push(r.spec.among_said(y, "")); return y }
     r.open = ways.map { y => y.2.clone() }
     let hint: Vec<str> = []
     for y in ways { if !(all && y.1 == from) { hint.push("\"${y.1}\"") } }
-    fail r.not("$why, so I don't know which one \"the $said\" is", if hint.is_empty() { "To mean all of them, say \"$from\"." } else if all { "Say ${std.text.join(hint, " or ")}, or \"$from\" for all of them." } else { "Say ${std.text.join(hint, " or ")}." })
+    fail r.not("$why, so I don't know which one \"the $said\" is", if hint.is_empty() { "To mean all of them, say \"all $from\"." } else if all { "Say ${std.text.join(hint, " or ")}, or \"all $from\"." } else { "Say ${std.text.join(hint, " or ")}." })
 }
 /// Those of these that this is so of as well.
 priv fn Some.those(x: Some, field: str, value: Value) -> Some { let so = just(field, value.clone()); so.append_move(x.so.clone()); Some { from: x.from.clone(), so } }
@@ -1367,6 +1371,8 @@ fn Reader.clear(mut r: Reader, words: str) -> Vec<Meaning> fails { Trouble } {
     r.same = false
     r.names = []
     r.open = []
+    r.wide = []
+    r.asks = []
     if !r.files.clear_only { for k in 2..r.toks.len() { // "belongs to one user" counts users
         if r.toks[k].t == "one" && r.toks[k - 1].t == "to" && among(r.toks[k - 2].t, "belongs belong") && k + 1 < r.toks.len() && !among(r.toks[k + 1].t, "and , as also belongs has") { fail r.not("\"one\" is how many here", "") }
     } }
@@ -1376,6 +1382,7 @@ fn Reader.read(mut r: Reader) -> Vec<Meaning> fails { Trouble } {
     for x in r.toks { if x.t == "\"" { fail r.not("a quote mark is open and never closed", "Put one on each side of the words: \"Remove\".") } }
     let out = r.sentence()?
     if !r.done() { fail r.not("I understood the start, but not ${r.here()}", "") }
+    if !r.said { r.sure(out)? }
     out
 }
 fn Reader.sentence(mut r: Reader) -> Vec<Meaning> fails { Trouble } {

@@ -306,7 +306,13 @@ what happens. Every way of doing that which leads to a meaning is said in the cl
 
 In the clear form too, **"the member" is never all of them**. After an event about a booking it is that booking's member. If a
 task belongs to two members, or a member can have many bookings, it is refused with the clear sentences to choose from. Removing,
-marking or changing all of them needs the plural: "remove members".
+marking or changing all of them needs the plural: "all members".
+
+**What is done to others says whose they are.** "When a member is removed, delete the unpaid bookings" can be that member's or
+everyone's, and the second can't be undone. So if an event about one thing removes or changes others that go with it, by a link or
+by a link of a link, and nothing says which, it is asked. "Their" says it is their own, and "all" that it is all of them. Only a sentence
+that is word for word in the clear form is taken as it stands: "Whenever a member is removed from members, remove bookings." This looks at the
+meaning, in one place that every way of saying it goes through: [blood/whose.blood](blood/whose.blood) and [src/whose.ts](src/whose.ts).
 
 `readings` in [blood/readings.blood](blood/readings.blood) gives all of them, for something that wants to ask. One reading can
 be more than one sentence. Something that can be said but changes nothing, such as "Admins can delete notes", is refused with the reason.

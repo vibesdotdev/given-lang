@@ -225,26 +225,15 @@ fn Way.target(mut w: Way, on: Option<Event>) -> (Some, u64) fails { Trouble } {
         if !g.many && !g.all && !refs.it && !refs.me { // "the member" is the one that belongs with it, as in the clear form
             let its: Vec<Expr> = if g.t == e.x.t { [e.x.id.clone()] } else { w.links(e.x.t, g.t).map { f => w.member(e.x, f).e } }
             if !its.is_empty() { let k = w.pick(its.len()); g.so = w.first(two(.Eq, row_id(), its[k].clone()), g.so); return (Some { from: g.from.clone(), so: g.so.clone() }, g.t) }
-            if w.links(g.t, e.x.t).is_empty() { fail w.no("a ${w.spec.things[e.x.t].name} has no ${w.spec.things[g.t].name}, so I don't know which one that is. To mean all of them, say \"${g.from}\"") }
-            let all = !e.owned && w.pick(2) == 1
-            w.because(if all { "All of them" } else { "Only those that belong to it" })
-            if !all { g.so.push(two(.Eq, get(w.link(g.t, e.x.t)?.name, var("row")), e.x.id.clone())) }
+            if w.links(g.t, e.x.t).is_empty() { fail w.no("a ${w.spec.things[e.x.t].name} has no ${w.spec.things[g.t].name}, so I don't know which one that is. To mean all of them, say \"all ${g.from}\"") }
+            // Which of them, if it doesn't say, is asked in whose.blood.
+            if e.owned { g.so.push(two(.Eq, get(w.link(g.t, e.x.t)?.name, var("row")), e.x.id.clone())) }
             return (Some { from: g.from.clone(), so: g.so.clone() }, g.t)
         }
-        // "When a room is booked, delete the reviews" speaks of the room as well.
-        if g.so.is_empty() && w.links(g.t, e.x.t).is_empty() { for x in e.near { if !w.links(g.t, x.t).is_empty() {
-            if w.pick(2) == 1 { w.because("All of them"); break }
-            w.because("Only those of the ${w.spec.things[x.t].name}")
-            g.so.push(two(.Eq, get(w.link(g.t, x.t)?.name, var("row")), x.id.clone()))
-            break
-        } } }
-        if g.so.is_empty() && !w.links(g.t, e.x.t).is_empty() { // "delete all notes when a user is deleted"
-            let theirs = e.owned || w.pick(2) == 1
-            if !e.owned { w.because(if theirs { "Only those that belong to it" } else { "All of them" }) }
-            if theirs { g.so.push(two(.Eq, get(w.link(g.t, e.x.t)?.name, var("row")), e.x.id.clone())) }
-        }
+        if e.owned && !g.all && g.so.is_empty() && !w.links(g.t, e.x.t).is_empty() { g.so.push(two(.Eq, get(w.link(g.t, e.x.t)?.name, var("row")), e.x.id.clone())) } // "delete notes when their author is deleted"
     }
     w.must(g.many || g.all || (on.is_some() && !g.so.is_empty()))?
+    if g.all { w.wide.push(w.spec.among_said(Some { from: g.from.clone(), so: g.so.clone() }, "")) }
     (Some { from: g.from.clone(), so: g.so.clone() }, g.t)
 }
 /// Something done to something: "delete their notes and comments", "mark its order as paid", "reduce its stock by 1".
@@ -488,6 +477,12 @@ fn Way.one_agent(mut w: Way, g: Option<Group>) -> Vec<Pred> fails { Trouble } {
     w.i = at
     if !named && w.any("people users you i anyone someone everyone nobody") {
         if w.any("who that") { let me = w.asker(.None)?; return w.all_said(Ref { e: me.id, t: .Some(me.t), f: .None })? }
+        if w.sees(0, "with without") { // "nobody without an email": if nobody said who is asking, the one it is for that has such a thing
+            let could: Vec<u64> = []
+            if g is .Some(of) { for f in w.spec.things[of.t].fields { if f.kind == .Ref { if w.spec.thing(f.to) is .Some(t) { if w.sees_field(1, t) && !could.contains(t) { could.push(t) } } } } }
+            let me = w.asker(if w.me is .None && could.len() == 1 { .Some(could[0]) } else { .None })?
+            return w.with(Ref { e: me.id, t: .Some(me.t), f: .None })?
+        }
         return []
     }
     if w.eat("signed-in") { w.i += 1; w.asker(.None)?; return [.Me { is_so: .None }] }

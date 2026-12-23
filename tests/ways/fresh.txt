@@ -103,7 +103,7 @@ A pest has a name and belongs to a plant.
 = Refuse anything that leaves beds with width at most 0.
 > When a gardener is deleted, the plant is deleted.
 ? Whenever a gardener is removed, remove that gardener's plants.
-? Whenever a gardener is removed, remove plants.
+? Whenever a gardener is removed, remove all plants.
 > Let gardeners mark a plant as dead.
 = Each plant has a "Mark as dead" button to mark that plant as dead.
 

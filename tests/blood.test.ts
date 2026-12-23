@@ -11,7 +11,7 @@ import { sayerOf } from '../src/say'
 import { bloodPath } from '../src/targets/blood.try'
 import { external } from '../src/targets/external'
 import { dir, FULL, grow, KINDS, lock } from './helpers'
-import { amended, inFiles, joined, scrambled, worked, type Files } from './random'
+import { amended, inFiles, joined, reaching, scrambled, type Files, WHOSE, worked } from './random'
 
 // GIVEN_PROGRAM holds one that is already built to all of this, such as the one people download.
 const program = process.env.GIVEN_PROGRAM ?? `${dir()}-given`
@@ -143,6 +143,13 @@ test('the reader says the same about notes, awkward names, and what is no longer
   ] as const) expect(readsSame({ '/x/a.given': x })).toBe(good)
 })
 const BOOKINGS = 'A member has an active flag and a visits number.\nA room has a name and an open flag.\nA booking has a paid flag and belongs to a member and belongs to a room.\nA task belongs to a member as owner and belongs to a member as reviewer.\nGet members with active equals true as active members.\nA counter has a count number.\nThere is one counter.\n'
+test('whatever does something to others has to say whose they are, in the same words', () => {
+  let k = 0
+  for (const all of ['', 'all ']) for (const { words } of reaching(all)) if (!(k++ % 23)) readsSame({ '/x/a.given': `${WHOSE}${words}.` })
+  readsSame({ '/x/a.given': `${WHOSE}Whenever a member is removed, remove bookings where their price is 1 or their price is 2.` })
+  readsSame({ '/x/a.given': `${WHOSE}Every hour, remove bookings.\nInstead of statement 7, whenever a member is removed, remove bookings and set open of rooms to false.` })
+  readsSame({ '/x/a.given': `${WHOSE}Each member has a "Clear" button to remove bookings.` })
+})
 test('"the member" is the one that belongs with it, and never all of them', () => {
   const says = (x: string) => { const r = ours({ '/x/a.given': `${BOOKINGS}${x}` }, '/x/a.given') as { statements?: { says: string[] }[]; trouble?: { message: string; hint: string } }; return r.statements ? r.statements.at(-1)!.says.join(' ') : `${r.trouble!.message}. ${r.trouble!.hint}` }
   const gone = 'Whenever a booking is removed from bookings,'
@@ -150,7 +157,7 @@ test('"the member" is the one that belongs with it, and never all of them', () =
     [`${gone} delete the member.`, `${gone} remove that booking's member.`],
     [`${gone} mark the room as open and increase visits of the member by 1.`, `${gone} set open of that booking's room to true and increase visits of that booking's member by 1.`],
     [`${gone} delete the active member.`, `${gone} remove active members with id equals that booking's member.`],
-    [`${gone} set open of the room with name equals "a" to true.`, `${gone} set open of rooms with name equals "a" to true.`],
+    [`${gone} set open of all rooms with name equals "a" to true.`, `${gone} set open of rooms with name equals "a" to true.`],
     [`${gone} remove members.`, `${gone} remove members.`],
     [`${gone} remove every member.`, `${gone} remove members.`],
     [`${gone} set count of the counter to 1.`, `${gone} set count of the counter to 1.`],
@@ -158,9 +165,9 @@ test('"the member" is the one that belongs with it, and never all of them', () =
     ['Whenever a task is removed, delete the owner.', "Whenever a task is removed from tasks, remove that task's owner."],
     ['Each booking has a "Go" button to remove the room.', 'Each booking in bookings has a "Go" button to remove that booking\'s room.'],
     ['Whenever a task is removed, delete the member.', 'a task belongs to more than one member, so I don\'t know which one "the member" is. Say "that task\'s owner" or "that task\'s reviewer".'],
-    ['Whenever a member is removed, delete the booking.', 'a member can have many bookings, so I don\'t know which one "the booking" is. Say "bookings with member equals that member", or "bookings" for all of them.'],
-    ['Whenever a task is removed, mark the room as open.', 'a task belongs to no room, so I don\'t know which one "the room" is. To mean all of them, say "rooms".'],
-    ['Every hour, delete the room.', 'there can be many rooms, so I don\'t know which one "the room" is. To mean all of them, say "rooms".'],
+    ['Whenever a member is removed, delete the booking.', 'a member can have many bookings, so I don\'t know which one "the booking" is. Say "bookings with member equals that member", or "all bookings".'],
+    ['Whenever a task is removed, mark the room as open.', 'a task belongs to no room, so I don\'t know which one "the room" is. To mean all of them, say "all rooms".'],
+    ['Every hour, delete the room.', 'there can be many rooms, so I don\'t know which one "the room" is. To mean all of them, say "all rooms".'],
   ] as const) {
     readsSame({ '/x/a.given': `${BOOKINGS}${x}` })
     expect(says(x)).toBe(is)

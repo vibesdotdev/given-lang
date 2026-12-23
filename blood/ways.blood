@@ -28,6 +28,7 @@ struct Way {
     asks: bool = false, // it is about what someone does, so "they" is whoever is asking
     by: str = "",
     out: Vec<str> = [],
+    wide: Vec<str> = [], // what was said to be all of them
     cannot: str = "", // what was understood, and can't be said in the clear form
 }
 
@@ -49,6 +50,7 @@ fn Way.turn(mut w: Way) -> bool {
             w.near = []
             w.by = ""
             w.out = []
+            w.wide = []
             return true
         }
         w.picks.truncate(k)
@@ -399,7 +401,7 @@ fn Group.short(g: Group) -> str {
 }
 fn Way.grouped(mut w: Way, with_too: bool) -> Group fails { Trouble } {
     let start = w.i
-    let all = w.any("all every each")
+    let all = w.any("all every each") || w.eat("everyone 's")
     w.any("any some those these")
     if w.eat("own") || (w.sees(0, "my your their his her its") && w.sees(1, "own")) || w.sees(0, "my your") { // the asker's own
         w.any("my your their his her its")

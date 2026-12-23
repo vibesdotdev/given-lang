@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync } from 'node:fs'
 import { FORMS, ReadError, read, sentences } from '../src/read'
 import { sayerOf } from '../src/say'
 import { dir } from './helpers'
-import { inFiles, joined, program, scrambled, worked, type Files } from './random'
+import { inFiles, joined, program, reaching, scrambled, WHOSE, worked, type Files } from './random'
 import { ask, how, lines, type How } from './ways/score'
 
 // Ordinary sentences, which only the program that is written in Blood reads.
@@ -115,6 +115,51 @@ test('a word that is known in one place is known in the others', () => {
   const why = (words: string) => ask(given, base, words).trouble?.message
   expect(why('Show the rooms, most expensive first')).toBe('a room has no number that says how expensive it is')
   expect(why('There must always be at least one active member')).toBe('sentences can say that there are never too many, but not that there are always enough')
+})
+
+describe('what is done to others', () => {
+  // By what it means: does each effect go by the one that the sentence is about?
+  const everyones = (says: string[], of: string) => !says.join(' ').split(/, (?=remove|set|increase|decrease)/).slice(1).join(' ').includes(`that ${of}`)
+  test('is never read as everyone\'s without asking', () => {
+    const silent: string[] = [], refused: string[] = []
+    let asked = 0
+    for (const { words, of } of reaching()) {
+      const { all } = ask(given, WHOSE, words)
+      if (!all.length) refused.push(words)
+      else if (all.length === 1 || !all.some((x) => everyones(x.says, of)) || !all.some((x) => !everyones(x.says, of))) silent.push(words)
+      else asked++
+    }
+    expect(silent).toEqual([])
+    expect(asked).toBeGreaterThan(4600)
+  }, 120_000)
+  test('is all of them when it says so', () => {
+    const odd: string[] = []
+    let read_ = 0, k = 0
+    for (const { words, of } of reaching('all ')) {
+      if (k++ % 7) continue
+      const { all } = ask(given, WHOSE, words)
+      if (all.length > 1 || (all.length && !everyones(all[0]!.says, of))) odd.push(words)
+      read_ += all.length
+    }
+    expect(odd).toEqual([])
+    expect(read_).toBeGreaterThan(600)
+  }, 120_000)
+  test('is what the clear form says it is', () => {
+    for (const x of ['remove bookings', 'remove open bookings', 'set paid of bookings to false', 'remove bookings with paid equals true', 'remove bookings with member equals that member']) {
+      const words = `Whenever a member is removed from members, ${x}`
+      expect(ask(given, WHOSE, words)).toMatchObject({ clear: true, all: [{ says: [`${words}.`] }] })
+    }
+    // "All" of one of them says nothing about the others.
+    expect(ask(given, WHOSE, 'When a member leaves, delete all bookings and close rooms').all.map((x) => x.says[0])).toEqual([
+      'Whenever a member is removed from members, remove bookings and set open of rooms with host equals that member to false.',
+      'Whenever a member is removed from members, remove bookings and set open of rooms to false.',
+    ])
+  })
+})
+
+test('who may do something is not what there may be', () => {
+  expect(ask(given, WHOSE, 'Nobody without an email can book').all.map((x) => x.says.at(-1))).toEqual(['Only add a booking when my email is not empty.', "Only add a booking when its member's email is not empty."])
+  expect(ask(given, WHOSE, 'Nobody can book without an email').near).toEqual(["Only add a booking when its member's email is not empty."])
 })
 
 test('one of them is never read as all of them, however it is said', () => {
