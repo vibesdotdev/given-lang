@@ -2,10 +2,11 @@ import { blankOf, camel, canonical, isMe, kept, pascal, plural, singular, slug, 
 import { sayerOf } from '../say'
 import type { Target, Unit } from './target'
 
-const RUNTIME = await Bun.file(new URL('./given.runtime.ts', import.meta.url)).text()
-const STORES = await Bun.file(new URL('./store.runtime.ts', import.meta.url)).text().then((t) => t.replace('./given.runtime', './given'))
+export const RUNTIME = await Bun.file(new URL('./given.runtime.ts', import.meta.url)).text()
+export const STORES = await Bun.file(new URL('./store.runtime.ts', import.meta.url)).text().then((t) => t.replace('./given.runtime', './given'))
 const lit = (v: Lit) => JSON.stringify(v)
-const key = (name: string) => (/^[a-z_]\w*$/i.test(name) ? name : JSON.stringify(name))
+/** What a field is called: last-name is lastName. */
+const key = camel
 const file = (name: string) => name.replace(/([a-z0-9])([A-Z])/g, '$1-$2').replace(/\W+/g, '-').toLowerCase()
 
 const OPS = { eq: '===', ne: '!==', gt: '>', lt: '<', ge: '>=', le: '<=' }
@@ -68,7 +69,7 @@ export class TsWriter {
     if (p.op === 'any') return `(${p.of.map((x) => this.pred(x, row, it)).join(' || ')})`
     if (p.op === 'none') return `!${this.set(p.set)}.rows.length`
     const field = `${row}.${key(p.field)}`
-    if (p.op === 'in' || p.op === 'notin') return `${p.op === 'in' ? '' : '!'}${this.set(p.set)}.has(${field}${p.by ? `, '${p.by}'` : ''})`
+    if (p.op === 'in' || p.op === 'notin') return `${p.op === 'in' ? '' : '!'}${this.set(p.set)}.has(${field}${p.by ? `, '${key(p.by)}'` : ''})`
     const op = OPS[p.op]
     if (isMe(p.value)) return `${this.use('me', 'me')}.is((my) => ${field} ${op} my.id)`
     if ('calc' in p.value && this.maybe(p.value.calc)) return `${this.runtime('holds')}(${field}, '${op}', ${this.expr(p.value.calc, { it: it || row, row })})`
@@ -86,7 +87,7 @@ export class TsWriter {
   button(b: Numbered<'button'>): string { return this.use(`buttons/${file(buttonName(this.spec, b))}`, buttonName(this.spec, b)) }
   limit(l: Limit, why: string): string {
     if (l.kind === 'never') return `${this.runtime('never')}(${this.some(l.which)}, ${lit(why)})`
-    return `${this.runtime('atMost')}(${l.max}, ${this.some(l.of)}, ${l.per ? `'${l.per}'` : 'null'}, ${lit(why)})`
+    return `${this.runtime('atMost')}(${l.max}, ${this.some(l.of)}, ${l.per ? `'${key(l.per)}'` : 'null'}, ${lit(why)})`
   }
   effect(e: Effect, it: string): string {
     if (e.do === 'add') {
@@ -215,7 +216,7 @@ export function logicUnits(spec: Spec): Unit[] {
           if (m.kind === 'refuse') return `${w.limit(m.what, sayerOf(spec).say(m))}\n`
           if (m.kind === 'guard') {
             const t = spec.things.get(m.thing)!
-            return `${w.runtime('only')}(${w.set(t.plural)}).${m.act}(${w.test(m.when, t)}, ${why}${m.field ? `, ${lit(m.field)}` : ''})\n`
+            return `${w.runtime('only')}(${w.set(t.plural)}).${m.act}(${w.test(m.when, t)}, ${why}${m.field ? `, ${lit(key(m.field))}` : ''})\n`
           }
           const it = camel(thingOf(spec, m.set.from).name)
           const iff = m.if.length ? `  if (!(${m.if.map((p) => w.pred(p, it, it)).join(' && ')})) return\n` : ''
@@ -232,7 +233,7 @@ export function logicUnits(spec: Spec): Unit[] {
       path: `outside/${file(t.name)}.ts`,
       text: () => {
         const w = new TsWriter(spec)
-        const more = m.gives.length || m.after ? `, [${m.gives.map((f) => lit(f.name)).join(', ')}]${m.after ? `, ${m.after}` : ''}` : ''
+        const more = m.gives.length || m.after ? `, [${m.gives.map((f) => lit(key(f.name))).join(', ')}]${m.after ? `, ${m.after}` : ''}` : ''
         const code = `export const ${answerName(t)} = ${w.runtime('outside')}('${m.by}', ${w.set(t.plural)}, [${m.answers.map(lit).join(', ')}]${more})
 `
         return `${w.imports()}

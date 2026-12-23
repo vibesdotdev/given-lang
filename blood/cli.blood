@@ -4,7 +4,7 @@ namespace given
 
 priv const USAGE: str = "given read FILE.given      say back what each sentence means
 given check FILE.given     find sentences that break, fight or loop
-given build FILE.given --to TARGET   check, then generate: blood, or anything else with a program of your own: --to ./my-target
+given build FILE.given --to TARGET   check, then generate: typescript, svelte or blood, or anything else with a program of your own: --to ./my-target
 given core FILE.given      the published form, which such a program is given
 given forms                list the kinds of sentence
 
@@ -103,11 +103,13 @@ priv fn check_file(path: str, spec: given.english.Spec, mut lock: given.english.
     ok
 }
 
-priv const TARGETS: str = "typescript svelte sqlite"
+priv const TARGETS: str = "sqlite"
 /// One of the targets here by name, or a program anywhere by its path.
 priv fn target_of(to: str) -> given.english.Target needs { std.sys.Fs } fails { Halt, std.sys.IoError } {
     if to == "blood" { return .Blood }
-    if !to.contains("/") { fail Halt { why: if given.english.among(to, TARGETS) { "$to is not in this program yet. Until it is: bun src/cli.ts build FILE.given --to $to" } else { "Say what to build with --to: blood, or the path of a program, such as ./my-target." } } }
+    if to == "typescript" { return .TypeScript }
+    if to == "svelte" { return .Svelte }
+    if !to.contains("/") { fail Halt { why: if given.english.among(to, TARGETS) { "$to is not in this program yet. Until it is: bun src/cli.ts build FILE.given --to $to" } else { "Say what to build with --to: typescript, svelte, blood, or the path of a program, such as ./my-target." } } }
     if !std.sys.Fs.exists(to)? { fail Halt { why: "There is no target $to." } }
     .Program { path: whole_path(to)?, name: given.english.base_name(to) }
 }

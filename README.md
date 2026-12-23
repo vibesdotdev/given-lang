@@ -38,11 +38,11 @@ Going from sentences to a tested program doesn't need Bun. `given` is also one p
 ```sh
 cd blood && blood build given.main -o=../given && cd ..
 ./given check samples/todo.given                  # also read, core and forms
-./given build samples/todo.given --to blood       # or a target of your own, by its path
+./given build samples/todo.given --to svelte      # or typescript, blood, or a target of your own by its path
 ```
 
-It says the same as the one above, word for word, keeps the same lock file, and checks faster. TypeScript, Svelte and
-SQLite targets, `data`, `draft` and `lift` are
+It says the same as the one above, word for word, keeps the same lock file, and checks faster. What it makes in TypeScript is
+tried with Node, Bun or Deno, whichever is there. SQLite, `data`, `draft` and `lift` are
 [on their way](DESIGN.md#not-tied-to-bun).
 
 `draft` runs `claude -p` unless `GIVEN_COMMAND` names another command. Nothing else uses a model.

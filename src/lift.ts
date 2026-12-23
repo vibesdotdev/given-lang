@@ -460,7 +460,7 @@ class Lifter {
         const note = /\/\* an? ([\w-]+) \*\//.exec(this.file.text.slice(m.end - 40 < m.pos ? m.pos : m.end - 40, m.end + 40).split(';')[0]!)?.[1]
         const owner = [...this.shapes.values()].find((x) => x.name === (note ?? words(code.replace(/Id$/, ''))) && (note || /Id$/.test(code)))
         const kind = m.type.kind
-        const name = owner && !note ? code.replace(/Id$/, '') : code.toLowerCase()
+        const name = owner && !note ? code.replace(/Id$/, '') : words(code).replace(/ /g, '-').toLowerCase()
         const field: Field | undefined =
           owner && kind === ts.SyntaxKind.NumberKeyword ? { name, type: 'ref', to: owner.name }
           : kind === ts.SyntaxKind.BooleanKeyword ? { name, type: 'flag' }

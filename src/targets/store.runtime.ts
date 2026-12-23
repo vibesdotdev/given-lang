@@ -20,7 +20,8 @@ export function sqlite(db: Sqlite): Store {
     const has = (db.prepare(`PRAGMA table_info(${q(table)})`).all() as { name: string }[]).map((c) => c.name)
     if (!has.length) throw new Error(`There is no table "${table}". "given data" can make it.`)
     columns.set(table, new Map(names.map((n) => {
-      const found = [n, `${n}_id`, `is_${n}`, `has_${n}`].map((x) => has.find((c) => c.toLowerCase() === x.toLowerCase())).find((x) => x)
+      const apart = (by: string) => n.replace(/[A-Z]/g, (c) => by + c.toLowerCase()) // lastName, last-name or last_name
+      const found = [n, apart('-'), ...['', '_id'].map((x) => apart('_') + x), `is_${apart('_')}`, `has_${apart('_')}`].map((x) => has.find((c) => c.toLowerCase() === x.toLowerCase())).find((x) => x)
       if (!found) throw new Error(`The table "${table}" has no "${n}". "given data" can add it.`)
       return [n, found]
     })))

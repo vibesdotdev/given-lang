@@ -7,6 +7,7 @@ import { sayerOf } from '../src/say'
 import { build } from '../src/build'
 import { checkPromise, checkSettles } from '../src/check'
 import { liftAll } from '../src/lift'
+import { compile } from 'svelte/compiler'
 import { svelte } from '../src/targets/svelte'
 import { BASE, FULL, NEVER, dir, files, inForce, lock } from './helpers'
 
@@ -71,6 +72,28 @@ describe('lifting', () => {
     const sorted = (xs: unknown[]) => xs.map(canonical).sort()
     expect(sorted(back.meanings)).toEqual(sorted(inForce(spec)))
     expect(back.unknown).toEqual([])
+  })
+  test('names with dashes too, which code writes another way', async () => {
+    const spec = read(`A user has a last-name and an is-admin flag and a join-date date and a home-town of new-york or la.
+Get users with last-name equals "a" as odd ones.
+A sign-in belongs to a user and has a sign-count number.
+Given users from @db.users.
+Get the total sign-count of sign-ins as all sign counts.
+Whenever a user is removed, remove sign-ins with user equals that user.
+Only add a sign-in when its user's last-name is not empty.
+Each user has a checkbox for is-admin.
+Each user has an input for last-name.
+Show a form to add a user with last-name, join-date and home-town.
+Show users as a list with last-name and the number of sign-ins, sorted by last-name.
+Show all sign counts.
+Each user has a "+1 - 2" button to set last-name of that user to "b".`)
+    const d = dir()
+    expect((await build(spec, svelte, d, lock(), 1)).agrees!.wrong).toBeUndefined()
+    const made = source(d)
+    for (const s of made) if (s.path.endsWith('.svelte')) expect(compile(s.text, { filename: s.path }).warnings).toEqual([])
+    const back = liftAll(made)
+    expect(back.unknown).toEqual([])
+    expect(back.meanings.map(canonical).sort()).toEqual(inForce(spec).map(canonical).sort())
   })
   const page = readFileSync(join(import.meta.dir, '../examples/lift/Members.svelte'), 'utf8')
   test('ordinary Svelte becomes a draft, and the draft exposes its bug', () => {

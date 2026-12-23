@@ -39,7 +39,10 @@ export abstract class Rows<T extends Row> extends Live<T[]> {
 export class Table<T extends Row> extends Rows<T> {
   rows: T[]
   last = 0
-  constructor(readonly name: string, readonly blank: Omit<T, 'id'>, readonly start: T[]) { super(); this.rows = start; tables.push(this) }
+  readonly name: string
+  readonly blank: Omit<T, 'id'>
+  readonly start: T[]
+  constructor(name: string, blank: Omit<T, 'id'>, start: T[]) { super(); this.name = name; this.blank = blank; this.rows = this.start = start; tables.push(this) }
   add(...all: Partial<T>[]): void {
     change(() => {
       for (const values of all) {
@@ -73,11 +76,15 @@ export class Table<T extends Row> extends Rows<T> {
 }
 
 class View<T extends Row> extends Rows<T> {
-  constructor(private of: Rows<T>, private where: (row: T) => boolean) { super() }
+  private of: Rows<T>
+  private where: (row: T) => boolean
+  constructor(of: Rows<T>, where: (row: T) => boolean) { super(); this.of = of; this.where = where }
   get rows(): T[] { return this.of.rows.filter(this.where) }
 }
 class Total<T extends Row> extends Live<number> {
-  constructor(private of: Rows<T>, private each: (row: T) => number) { super() }
+  private of: Rows<T>
+  private each: (row: T) => number
+  constructor(of: Rows<T>, each: (row: T) => number) { super(); this.of = of; this.each = each }
   get value(): number { return this.of.rows.reduce((sum, r) => sum + this.each(r), 0) }
   protected now() { return this.value }
 }
@@ -100,7 +107,8 @@ const known = <T extends object>(values: T): T => Object.fromEntries(Object.entr
 /** Whoever is asking for a change. Until someone is signed in, and once they no longer exist, that is nobody. */
 class Me<T extends Row> extends Live<T | undefined> {
   private who = 0
-  constructor(private of: Table<T>) { super() }
+  private of: Table<T>
+  constructor(of: Table<T>) { super(); this.of = of }
   protected now() { return this.of.get(this.who) }
   /** Whoever it is, or undefined for nobody. */
   get one(): T | undefined { return this.now() }

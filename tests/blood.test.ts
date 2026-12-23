@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, test } from 'bun:test'
 import { appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { build, checkAll } from '../src/build'
+import { EMBEDDED } from '../src/embed'
 import { lower } from '../src/core'
 import { canonical, type Spec } from '../src/ir'
 import { FORMS, ReadError, read, sentences } from '../src/read'
@@ -244,6 +245,21 @@ describe('building', () => {
       expect(go({ 'app.given': text(name) }, TO_BLOOD).out).toContain('behaves as the sentences say')
       expect(go({}, TO_BLOOD).out).toContain('changes tried (unchanged)')
     }, 60_000)
+  for (const name of ['todo', 'team', 'weather', 'counter', 'payment', 'blog', 'hello'])
+    test(`makes the same TypeScript and Svelte from ${name}`, () => {
+      const go = inTurns()
+      for (const to of name === 'hello' ? ['typescript', 'svelte'] : ['svelte']) expect(go({ 'app.given': text(name) }, ['build', 'app.given', '--to', to]).out).toContain('behaves as the sentences say')
+      if (name !== 'todo') return
+      // Code that does something else is caught by both, in the same words.
+      const rule = 'out/app/svelte/logic/rules/s006.ts'
+      const wrong = go({}, ['build', 'app.given', '--to', 'svelte'], (x) => writeFileSync(`${x}/${rule}`, readFileSync(`${x}/${rule}`, 'utf8').replace('!==', '===')))
+      expect(wrong.err).toContain('expected')
+      expect(wrong.code).toBe(1)
+    }, 60_000)
+  test('makes the same Svelte from programs made at random', () => {
+    for (let i = 400; i < 408; i++) expect(inTurns()({ 'app.given': worked(i) }, ['build', 'app.given', '--to', 'svelte', '--upto', '1']).err).toBe('')
+  }, 60_000)
+  test('has the same runtime in it: bun src/embed.ts', () => expect(readFileSync('blood/embedded.blood', 'utf8')).toBe(EMBEDDED))
   test('makes the same Blood from awkward texts and names', () => {
     const go = inTurns()
     const r = go({ 'app.given': `A user has a name and a last-name.
@@ -251,8 +267,12 @@ Get users with name equals "a b" as x users.
 Get users with name equals "$5; > 1,2/3 { }" as odd-ones.
 Show "Costs $5".
 Each user has a "+1 - 2" button to set name of that user to "a b".
-Each user has a "+1 - 2" button to set name of that user to "".` }, TO_BLOOD)
+Each user has a "+1 - 2" button to set name of that user to "".
+The page is called "Tom & {Jerry} -- <$5>".
+Show a form to add a user with last-name.
+Show users as a list with last-name, sorted by last-name.` }, TO_BLOOD)
     expect(r.out).toContain('behaves as the sentences say')
+    expect(go({}, ['build', 'app.given', '--to', 'svelte', '--upto', '1']).out).toContain('behaves as the sentences say')
   }, 60_000)
   test('a program that grows', () => {
     const go = inTurns()
@@ -312,8 +332,8 @@ Each user has a "+1 - 2" button to set name of that user to "".` }, TO_BLOOD)
   test('says so when a target is not in it yet', async () => {
     const at = dir()
     await Bun.write(`${at}/app.given`, 'A user has a name.')
-    const r = said([program, 'build', 'app.given', '--to', 'svelte'], at)
-    expect(r.err).toContain('svelte is not in this program yet')
+    const r = said([program, 'build', 'app.given', '--to', 'sqlite'], at)
+    expect(r.err).toContain('sqlite is not in this program yet')
     expect(r.code).toBe(1)
   })
 })

@@ -46,7 +46,7 @@ test('the generated TypeScript has no type errors', () => {
     for (const u of typescript.units(read(...load(name)))) { mkdirSync(dirname(join(d, name, u.path)), { recursive: true }); writeFileSync(join(d, name, u.path), u.text()) }
     return join(d, name, 'index.ts')
   })
-  const options = { strict: true, noEmit: true, skipLibCheck: true, target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler, types: ['bun'], typeRoots: [resolve(import.meta.dir, '../node_modules/@types')] }
+  const options = { strict: true, erasableSyntaxOnly: true, noEmit: true, skipLibCheck: true, target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler, types: ['bun'], typeRoots: [resolve(import.meta.dir, '../node_modules/@types')] }
   expect(ts.getPreEmitDiagnostics(ts.createProgram(roots, options)).map((x) => `${x.file?.fileName.replace(d, '')}: ${ts.flattenDiagnosticMessageText(x.messageText, ' ')}`)).toEqual([])
 }, 60_000)
 

@@ -217,8 +217,8 @@ after what it is made from, which nothing ever finished reading.
 | Reading sentences, saying them back, and the published form | done: the same meanings, words and refusals, over tens of thousands of scrambled texts |
 | The `given` command | `read`, `check`, `build`, `core` and `forms`: the same output and the same exit code. Nothing else to install, except Blood itself to try the Blood it makes |
 | The lock file | done: byte for byte the same, and tested by letting the two programs take turns on one folder |
-| Building Blood, and building with any program as a target | done: the same files, tried against the same changes |
-| Building TypeScript, Svelte and SQLite, data files and drafting | next. Until then `given build` in Blood says to use the TypeScript one |
+| Building Blood, TypeScript and Svelte, and building with any program as a target | done: the same files, tried against the same changes. TypeScript is run by whichever of Node, Bun and Deno is there |
+| Building for databases, data files and drafting | next. Until then `given build --to sqlite` in Blood says to use the TypeScript one |
 | Lifting | last. It needs TypeScript's and Svelte's own parsers, so it can stay a separate program |
 
 ## Open questions
