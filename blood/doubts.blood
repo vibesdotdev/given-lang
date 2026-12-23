@@ -1,0 +1,176 @@
+namespace given.english
+
+// What the checker asks by itself about a line that was just made clear, whatever a model thought of it: something is only
+// promised and nothing stops it, a limit or a right can be got around, or a rule never lets anything through.
+
+/// `key` is the same when the same doubt comes up again. Its choices are other sentences for the line.
+struct Doubt { key: str, why: str, stories: Vec<Vec<str>> = [], choices: Vec<Choice> }
+
+fn negated(op: given.Op) -> Option<given.Op> { match op { .Eq => .Some(.Ne), .Ne => .Some(.Eq), .Gt => .Some(.Le), .Le => .Some(.Gt), .Lt => .Some(.Ge), .Ge => .Some(.Lt), _ => .None } }
+fn with_one(says: Vec<str>, text: str) -> Vec<str> { let x = says.clone(); x.push(text.clone()); x }
+fn bare(said: str) -> str { cut(said, 0, said.len - 1) }
+
+fn Work.doubts(mut w: Work, lock: Lock) fails { given.Odd } {
+    for i in 0..w.lines.len() {
+        if !w.lines[i].settled { continue }
+        for _ in 0..8u64 {
+            let d = w.doubt(i)? ?? { break }
+            w.lines[i].decided.push(d.key.clone())
+            let q = Question { n: i + 1, words: w.lines[i].said.clone(), why: d.why.clone(), stories: d.stories.clone(), choices: d.choices.clone() }
+            let a = w.answer(i) ?? { w.out.questions.push(q); break }
+            if std.text.lower(a) == "leave" {
+                let l: view Entry = w.lines[i]
+                let words = unsettled_text(l.piece.words) ?? l.piece.words.clone()
+                w.lines[i].says = [unsettled(words)]
+                w.lines[i].settled = false
+                w.lines[i].left = "told"
+                break
+            }
+            let k = letter_of(a, d.choices.len()) ?? {
+                w.out.notes.push("\"$a\" is not one of the answers for line ${i + 1}.")
+                w.out.questions.push(q)
+                break
+            }
+            w.lines[i].says = d.choices[k].says.clone()
+        }
+    }
+}
+
+/// These programs side by side, for the choices, if the first one is no different from what there is now.
+fn Work.offer(w: Work, i: u64, key: str, why: str, move choices: Vec<Choice>, must: bool) -> Option<Doubt> fails { given.Odd } {
+    let specs: Vec<Spec> = []
+    let good: Vec<Choice> = []
+    for c in choices { if w.reads(i, c.says) is .Some(s) { specs.push(s.clone()); good.push(c.clone()) } }
+    if good.len() < 2 { return .None }
+    let stories = told_apart(specs, mut good)?
+    if stories.is_empty() && must { return .None } // then it makes no difference
+    .Some(Doubt { key: key.clone(), why: why.clone(), stories, choices: good })
+}
+
+fn Work.doubt(w: Work, i: u64) -> Option<Doubt> fails { given.Odd } {
+    let spec = w.read() ?? { fail given.Odd { what: "this can't be read back" } }
+    let ns = w.ns(i)
+    let says = w.lines[i].says.clone()
+    let decided = w.lines[i].decided.clone()
+    let upto: u64 = 2
+    let m = given.Machine.new(lower(spec))?
+    let keep = Choice { says: says.clone() }
+
+    // Something is only promised.
+    for p in 0..spec.promises.len() {
+        let k = ns.find_index { n => "$n" == spec.promises[p].n } ?? continue
+        let key = "promise ${spec.promises[p].n}"
+        if decided.contains(key) || !given.breaks(m, m.promises[p], upto) { continue }
+        let choices: Vec<Choice> = []
+        let refuse = says.clone()
+        refuse[k] = bare(spec.say(.Refuse { what: spec.promises[p].m.clone() }))
+        choices.push(Choice { says: refuse, by: "Whatever would lead to it is refused" })
+        let fix = spec.suggest(p, upto)?
+        if fix.len() > 0 && !fix[0].starts_with("Refuse") { let x = says.clone(); for f in fix { x.push(bare(f)) }; choices.push(Choice { says: x, by: "It is put right" }) }
+        choices.push(Choice { by: "It is only promised, and checking says that it breaks", ..keep.clone() })
+        if w.offer(i, key, "is a promise that nothing keeps", choices, true)? is .Some(d) { return .Some(d.clone()) }
+    }
+
+    for g in spec.guards {
+        let k = ns.find_index { n => "$n" == g.n } ?? continue
+        // "Only add a note when its title is not empty" says nothing about emptying it later.
+        if g.m.act == .Add && g.m.when.len() == 1 { if g.m.when[0] is .Two { field, op, value } { if value is .Lit { .. } { if negated(op) is .Some(no) {
+            let key = "later ${g.n}"
+            let refuse = says.clone()
+            refuse[k] = bare(spec.say(.Refuse { what: .Never { which: Some { from: plural(g.m.thing), so: [.Two { field: field.clone(), op: no, value: value.clone() }] } } }))
+            let choices: Vec<Choice> = [Choice { says: refuse, by: "It always has to be so" }, Choice { by: "Only when one is added", ..keep.clone() }]
+            if !decided.contains(key) { if w.offer(i, key, "is only looked at when ${an(g.m.thing)} is added", choices, true)? is .Some(d) { return .Some(d.clone()) } }
+        } } } }
+        // A rule that never lets anything through: no different from one that always says no.
+        let key = "never ${g.n}"
+        if !decided.contains(key) {
+            let shut = spec.clone()
+            for x in 0..shut.guards.len() { if shut.guards[x].n == g.n { shut.guards[x].m.when = [.Test { of: .Lit { value: .Flag { value: false } } }] } }
+            let c = compare([spec.clone(), shut], upto, 1)?
+            if c.all.is_empty() && !c.unsure && !c.other {
+                let choices: Vec<Choice> = []
+                let first = g.m.clone()
+                let ways = first.when.clone()
+                let none: Pred = .None { set: plural(g.m.thing) }
+                first.when = [if ways.len() == 1 { if ways[0] is .Any { of } { let all = of.clone(); all.push(none); .Any { of: all } } else { .Any { of: [ways[0].clone(), none] } } } else { .Any { of: [none] } }]
+                let x = says.clone()
+                x[k] = bare(spec.say(.Guard { m: first }))
+                if ways.len() == 1 { choices.push(Choice { says: x, by: "The first one is let through" }) }
+                choices.push(Choice { by: "Nobody ever can, and that is meant", ..keep.clone() })
+                if w.offer(i, key, "never lets anything through", choices, true)? is .Some(d) { return .Some(d.clone()) }
+                return .Some(Doubt { key, why: "never lets anything through", choices: [Choice { by: "That is meant", ..keep.clone() }] })
+            }
+        }
+    }
+
+    // A right that people can give to themselves.
+    let rights = spec.rights()
+    for r in rights {
+        let key = "right ${spec.preds_said([r.m.clone()], "thing", true)}"
+        if decided.contains(key) || !(ns.any { n => "$n" == r.n }) { continue }
+        // Closing one way can leave another, such as being added with it and getting it later.
+        let safe = says.clone()
+        let now = spec.clone()
+        for _ in 0..4u64 {
+            let stop = now.first_leak(r.m, upto)? ?? { break }
+            let next = w.reads(i, with_one(safe, stop)) ?? { break }
+            safe.push(stop)
+            now = next
+        }
+        if safe.len() == says.len() { continue }
+        let choices: Vec<Choice> = [Choice { says: safe, by: "Only someone who can may let others" }, Choice { by: "Anyone may", ..keep.clone() }]
+        let mine: Pred = .Me { is_so: .Some(r.m.clone()) }
+        if w.offer(i, key, "trusts whoever can say \"${spec.preds_said([mine], "thing", true)}\", and people can make that so themselves", choices, true)? is .Some(d) { return .Some(d.clone()) }
+    }
+
+    // Anyone may do this, while other sentences limit who may do the like.
+    let does: Vec<Guard> = []
+    for n in ns { for x in spec.statements[n - 1].meanings {
+        if x is .Button { m: b } { for e in b.does { match e {
+            .Remove { which } => does.push(Guard { act: .Remove, thing: spec.thing_said(which.from), field: .None, when: [] })
+            .Set { which, field, .. } => does.push(Guard { act: .Change, thing: spec.thing_said(which.from), field: .Some(field.clone()), when: [] })
+            _ => {}
+        } } }
+        if x is .Input { set, field } { does.push(Guard { act: .Change, thing: spec.thing_said(set), field: .Some(field.clone()), when: [] }) }
+    } }
+    for d in does {
+        if (spec.guards.any { g => spec.limits(g.m, d) && g.m.act == d.act && (g.m.field.is_none() || g.m.field == d.field) }) { continue }
+        let like = spec.guards.find_index { g => spec.limits(g.m, d) && !g.n.contains(" ") } ?? { continue }
+        let g = d.clone()
+        g.when = spec.guards[like].m.when.clone()
+        let stop = bare(spec.say(.Guard { m: g }))
+        let key = "anyone $stop"
+        if decided.contains(key) { continue }
+        let choices: Vec<Choice> = [Choice { says: with_one(says, stop), by: "The same people as in statement ${spec.guards[like].n}" }, Choice { by: "Anyone may", ..keep.clone() }]
+        if w.offer(i, key, "is something anyone could do, though statement ${spec.guards[like].n} limits who may change ${an(d.thing)}", choices, true)? is .Some(x) { return .Some(x.clone()) }
+    }
+
+    // A promise made elsewhere that held without this line.
+    let base = w.with(i, [unsettled(w.lines[i].said)]).read() ?? { return .None }
+    let was = given.Machine.new(lower(base))?
+    for p in 0..spec.promises.len() {
+        let n = spec.promises[p].n.clone()
+        if (ns.any { x => "$x" == n }) { continue }
+        let key = "breaks $n"
+        if decided.contains(key) || !given.breaks(m, m.promises[p], upto) { continue }
+        let before = base.promises.find_index { x => spec.say(.Promise { what: x.m.clone() }) == spec.say(.Promise { what: spec.promises[p].m.clone() }) } ?? { continue }
+        if given.breaks(was, was.promises[before], upto) { continue }
+        let v = check_one(spec, m, p, upto)?
+        let choices: Vec<Choice> = []
+        if !v.suggest.is_empty() { let x = says.clone(); for f in v.suggest { x.push(bare(f)) }; if w.reads(i, x) is .Some(_) { choices.push(Choice { says: x, by: "This keeps the promise" }) } }
+        choices.push(Choice { by: "Leave it, and checking says that the promise breaks", ..keep.clone() })
+        return .Some(Doubt { key, why: "breaks statement $n: ${bare(spec.say(.Promise { what: spec.promises[p].m.clone() }))}", stories: [v.story.clone()], choices })
+    }
+    .None
+}
+/// What would stop the first way there is to hand out this right without having it.
+fn Spec.first_leak(s: Spec, is_so: Pred, upto: u64) -> Option<str> fails { given.Odd } {
+    let rights = s.rights()
+    let me = if s.me is .Some(x) { x.0.clone() } else { "" }
+    for l in s.settles(upto)?.leaks { if rights[l.right].m == is_so {
+        if s.stops(is_so, .Me { is_so: .Some(is_so.clone()) }, me, l.by) is .Some(g) { return .Some(bare(s.say(.Guard { m: g }))) }
+    } }
+    .None
+}
+/// Does this say who may change what the other one is about?
+fn Spec.limits(s: Spec, g: Guard, d: Guard) -> bool { let m = Mentions {}; for p in g.when { m.pred(p) }; g.thing == d.thing && g.act != .Add && s.asks(m) }

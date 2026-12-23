@@ -58,9 +58,13 @@ priv fn asked_of_me(p: Pred, n: str, mut out: Vec<Own<Pred>>) {
     if p is .Any(of) { for x in of { asked_of_me(x, n, mut out) } }
     if p is .Me { is_so } { if is_so is .Some(x) { if !(out.any { o => o.m == x }) { out.push(Own { n: n.clone(), m: x.clone() }) } } }
 }
-fn Spec.settles(s: Spec, upto: u64) -> given.Verdict fails { given.Odd } {
+fn Spec.rights(s: Spec) -> Vec<Own<Pred>> {
     let rights: Vec<Own<Pred>> = []
     for g in s.guards { for p in g.m.when { asked_of_me(p, g.n, mut rights) } }
+    rights
+}
+fn Spec.settles(s: Spec, upto: u64) -> given.Verdict fails { given.Odd } {
+    let rights = s.rights()
     let watched = s.clone()
     let me = if s.me is .Some(x) { x.0.clone() } else { "" }
     for i in 0..rights.len() { watched.views.push(Own { n: "0", m: View { name: "right $i?", of: Some { from: plural(me), so: [rights[i].m.clone()] } } }) } // no sentence can name a set like this
@@ -76,23 +80,23 @@ fn Spec.settles(s: Spec, upto: u64) -> given.Verdict fails { given.Odd } {
             if l.right != i { continue }
             let steps = ""
             for k in 0..l.steps.len() { steps.push("${if k > 0 { "\n" } else { "" }}  ${k + 1}. ${l.steps[k]}") }
-            v.careful.push("Statement ${rights[i].n} trusts whoever can say \"$said\", and someone who can't is able to hand that out:\n$steps${s.stops(is_so, mine, me, l.by)}")
+            v.careful.push("Statement ${rights[i].n} trusts whoever can say \"$said\", and someone who can't is able to hand that out:\n$steps${if s.stops(is_so, mine, me, l.by) is .Some(g) { "\nThis would stop it:\n  ${s.say(.Guard { m: g })}" } else { "" }}")
         }
         if v.never.contains(i) { v.careful.push("Nobody can ever say \"$said\", so statement ${rights[i].n} never lets anyone through on that.") }
     }
     v
 }
 /// What to say to keep a right with those who have it.
-fn Spec.stops(s: Spec, is_so: Pred, mine: Pred, me: str, by: given.Kind) -> str {
-    let .Two { field, op, value } = is_so else { return "" }
-    if op != .Eq || field == "id" { return "" }
-    let .Lit { value: x } = value else { return "" }
+fn Spec.stops(s: Spec, is_so: Pred, mine: Pred, me: str, by: given.Kind) -> Option<Guard> {
+    let .Two { field, op, value } = is_so else { return .None }
+    if op != .Eq || field == "id" { return .None }
+    let .Lit { value: x } = value else { return .None }
     let guard = Guard { act: .Change, thing: me.clone(), field: .Some(field.clone()), when: [mine.clone()] }
     if by == .Add {
         let without: Pred = if x == Lit.Flag(true) { .Two { field: field.clone(), op: .Eq, value: .Lit { value: .Flag { value: false } } } } else { .Two { field: field.clone(), op: .Ne, value: value.clone() } }
         guard = Guard { act: .Add, thing: me.clone(), field: .None, when: [.Any { of: [move without, mine.clone()] }] }
-    } else if by != .Set { return "" }
-    "\nThis would stop it:\n  ${s.say(.Guard { m: guard })}"
+    } else if by != .Set { return .None }
+    .Some(guard)
 }
 
 // ---- examples

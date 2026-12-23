@@ -91,7 +91,7 @@ pub fn Machine.tell(m: Machine, a: Change) -> str {
         .Restart => "the program restarts, and forgets everything that is not kept anywhere"
     }
 }
-priv fn Machine.path(m: Machine, seen: Seen, to: u64) -> Vec<str> {
+pub fn Machine.path(m: Machine, seen: Seen, to: u64) -> Vec<str> {
     let out: Vec<str> = []
     let at = to
     while at != 0 { out.push(m.tell(seen.visits[at].by)); at = seen.visits[at].from }

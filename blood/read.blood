@@ -11,10 +11,10 @@ pub struct Sentence { n: u64, line: u64, words: str }
 
 // ---- cutting a file into sentences, and a sentence into words
 
-priv fn letter(b: u8) -> bool { std.text.is_ascii_alpha(b) }
-priv fn digit(b: u8) -> bool { std.text.is_ascii_digit(b) }
+fn letter(b: u8) -> bool { std.text.is_ascii_alpha(b) }
+fn digit(b: u8) -> bool { std.text.is_ascii_digit(b) }
 priv fn in_word(b: u8) -> bool { std.text.is_ascii_alnum(b) || b == '_' }
-priv fn blank(b: u8) -> bool { b == ' ' || (b >= 9 && b <= 13) }
+fn blank(b: u8) -> bool { b == ' ' || (b >= 9 && b <= 13) }
 
 /// Lines starting with # are headings and notes, and so is a # after the end of a sentence.
 pub fn sentences(source: str) -> Vec<Sentence> fails { Trouble } {
@@ -38,7 +38,7 @@ pub fn sentences(source: str) -> Vec<Sentence> fails { Trouble } {
     if !words.is_empty() { fail Trouble { n: out.len() + 1, line, message: "this sentence never ends", hint: "End it with a full stop.", file: "" } }
     out
 }
-priv fn without_note(text: str) -> str {
+fn without_note(text: str) -> str {
     let quotes = text.count("\"")
     let end: u64 = 0 // just after the last full stop, if there have only been spaces since
     for i in 0..text.len {
@@ -1303,12 +1303,23 @@ fn Reader.order(mut r: Reader, t: u64) -> Order fails { Trouble } {
 }
 
 fn Reader.read(mut r: Reader) -> Vec<Meaning> fails { Trouble } {
-    for x in r.toks { if x.t == "\"" { fail r.not("a quote mark is open and never closed", "Put one on each side of the words: \"Remove\".") } }
+    if !r.unsettled(0) { for x in r.toks { if x.t == "\"" { fail r.not("a quote mark is open and never closed", "Put one on each side of the words: \"Remove\".") } } }
     let out = r.sentence()?
     if !r.done() { fail r.not("I understood the start, but not ${r.here()}", "") }
     out
 }
+fn Reader.unsettled(r: Reader, at: u64) -> bool { at + 2 < r.toks.len() && r.toks[at].t == "not" && r.toks[at + 1].t == "settled" && r.toks[at + 2].t == ":" }
+/// "Not settled: it should feel friendly" is kept as it was written, and does nothing.
+fn Reader.not_settled(mut r: Reader) -> Meaning fails { Trouble } {
+    let words = std.text.lower(r.s.words) // the first colon after "not settled" is where what was asked begins
+    let from = std.text.find_from(r.s.words, ":", std.text.find(words, "settled") ?? 0) ?? 0
+    let text = std.text.trim(cut(r.s.words, from + 1, r.s.words.len))
+    if text.is_empty() { fail r.not("nothing is said about what is not settled", "Say it after the colon, in your own words.") }
+    r.i = r.toks.len()
+    .Unsettled { text }
+}
 fn Reader.sentence(mut r: Reader) -> Vec<Meaning> fails { Trouble } {
+    if r.unsettled(r.i) { return [r.not_settled()?] }
     // "A show has a title" says what a show is, though "show" starts sentences of its own.
     if r.sees(1, "has belongs also exists") && !r.sees(0, "page each every") { return [r.shape()?] }
     let instead = r.eat("instead of statement")

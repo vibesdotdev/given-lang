@@ -6,29 +6,35 @@ priv const USAGE: str = "given read FILE.given      say back what each sentence 
 given now FILE.given       the program as it is now, without what was replaced
 given why FILE.given 12    how statement 12 came to be, and what rests on it
 given check FILE.given     find sentences that break, fight or loop
+given fmt FILE.given       make what you wrote clear, and ask only what has to be asked
 given build FILE.given --to TARGET   check, then generate: typescript, svelte or blood, or anything else with a program of your own: --to ./my-target
 given core FILE.given      the published form, which such a program is given
 given forms                list the kinds of sentence
 
 build    --out DIR         where generated files go (default: out/NAME/TARGET)
+         --unsettled       build although something is not settled
+fmt      --add \"…\"         add this too, in your own words, and show the difference it makes
+         --answer 12=a     answer what was asked about statement 12: a letter, \"leave\", or other words for it
+         --show            only show what would change
+         --check           only say whether anything would change, without asking a model
 check    --upto N          how many of each thing to try (default 2), and for \"why\", how many were tried
 
 With nothing after it, given answers one message about a program, as any target does."
 
 /// What a command has to say, printed all at once.
-priv struct Printed { text: str = "" }
-priv fn Printed.line(mut o: Printed, s: str) { o.text.push(s); o.text.push("\n") }
+struct Printed { text: str = "" }
+fn Printed.line(mut o: Printed, s: str) { o.text.push(s); o.text.push("\n") }
 
 /// Colors, for a terminal and nothing else.
-priv struct Paint { on: bool }
-priv fn Paint.with(p: Paint, code: u64, s: str) -> str { if p.on { "\u{1b}[${code}m$s\u{1b}[0m" } else { s.clone() } }
-priv fn Paint.dim(p: Paint, s: str) -> str { p.with(2, s) }
+struct Paint { on: bool }
+fn Paint.with(p: Paint, code: u64, s: str) -> str { if p.on { "\u{1b}[${code}m$s\u{1b}[0m" } else { s.clone() } }
+fn Paint.dim(p: Paint, s: str) -> str { p.with(2, s) }
 
 /// Why a command stops, as it is told.
-priv struct Halt { why: str }
+struct Halt { why: str }
 
 /// A file and every file it uses, directly or not. One that isn't there is left for the reader to point out.
-priv fn gather(path: str, mut all: Vec<given.english.File>) needs { std.sys.Fs } {
+fn gather(path: str, mut all: Vec<given.english.File>) needs { std.sys.Fs } {
     if (all.any { f => f.path == path }) { return }
     let text = try { std.sys.Fs.read_text(path)? } catch { _ => return }
     all.push(given.english.File { path: path.clone(), text: text.clone() })
@@ -75,7 +81,8 @@ priv fn show_now(path: str, spec: given.english.Spec, p: Paint, mut out: Printed
 priv fn show_why(path: str, spec: given.english.Spec, which: str, upto: u64, p: Paint, mut out: Printed) needs { std.sys.Fs } fails { Odd, Halt } {
     let n = std.num.parse_u64(which) ?? 0
     if n == 0 || n > spec.statements.len() { fail Halt { why: if which.is_empty() { "Say which statement: given why $path 12" } else { "There is no statement $which in $path, which has ${spec.statements.len()}." } } }
-    out.line(spec.why(n, given.english.remembered(spec, lock_of(path)?, upto, locks_of(spec)?)?, p.look()))
+    let lock = lock_of(path)?
+    out.line(spec.why(n, given.english.remembered(spec, lock, upto, locks_of(spec)?)?, lock, p.look()))
 }
 priv fn locks_of(spec: given.english.Spec) -> Vec<(str, given.english.Lock)> needs { std.sys.Fs } fails { Odd } {
     let out: Vec<(str, given.english.Lock)> = []
@@ -110,7 +117,23 @@ priv fn check_file(path: str, spec: given.english.Spec, mut lock: given.english.
             for s in v.suggest { out.line("         ${p.with(1, s)}") }
         }
     }
+    for x in unsettled_in(spec, lock) { out.line("${p.with(33, "open")}   Statement $x") }
     ok
+}
+/// What nobody has settled yet, here and in the files this one uses, and what is missing for it.
+priv fn unsettled_in(spec: given.english.Spec, lock: given.english.Lock) -> Vec<str> {
+    let out: Vec<str> = []
+    for m in spec.modules { for x in unsettled_in(m.spec, given.english.Lock {}) { out.push("${m.name} $x") } }
+    for s in spec.statements { if s.forgotten_by == 0 { for m in s.meanings { if m is .Unsettled(text) {
+        let missing = if lock.said(s) is .Some(w) { w.missing.clone() } else { "" }
+        out.push("${s.n} is not settled: $text.${if missing.is_empty() { "" } else { " Missing: $missing." }}")
+    } } } }
+    out
+}
+priv fn settled(spec: given.english.Spec, lock: given.english.Lock, p: Paint) fails { Halt } {
+    let all = unsettled_in(spec, lock)
+    if all.is_empty() { return }
+    fail Halt { why: "${p.with(31, "Nothing is built while something is not settled.")}\n${std.text.join(all.map { x => "  Statement $x" }, "\n")}\nSay it another way and run \"given fmt\", or build without it: --unsettled" }
 }
 
 priv const TARGETS: str = "sqlite postgres mysql"
@@ -143,11 +166,13 @@ priv fn build_file(path: str, spec: given.english.Spec, mut lock: given.english.
 
 /// Do what these words ask. How it went, as a program says it: 0 is well.
 pub fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    if !words.is_empty() { if words[0] == "fmt" { return format_command(words)? } }
     let out = Printed {}
     let p = Paint { on: std.sys.Stdio.is_tty(1) }
     let upto: u64 = 2
     let to = ""
     let dir = ""
+    let unsettled = false
     let rest: Vec<str> = []
     let i: u64 = 0
     while i < words.len() {
@@ -157,10 +182,10 @@ pub fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.P
             i += 2
             continue
         }
-        rest.push(words[i].clone())
+        if words[i] == "--unsettled" { unsettled = true } else { rest.push(words[i].clone()) }
         i += 1
     }
-    if rest.len() == 1 && rest[0] == "forms" { for f in given.english.FORMS { out.line(f) }; std.sys.Stdio.write_out(out.text)?; return 0 }
+    if rest.len() == 1 && rest[0] == "forms" { for f in given.english.FORMS { out.line(f) }; out.line("Not settled: it should feel friendly."); std.sys.Stdio.write_out(out.text)?; return 0 }
     if rest.len() != 2 && !(rest.len() == 3 && rest[0] == "why") || !given.english.among(rest[0], "read now why check build core") || upto == 0 { std.sys.Stdio.eprintln(USAGE); return 1 }
     let ok = true
     let why = try {
@@ -176,6 +201,7 @@ pub fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.P
             ok = check_file(path, spec, mut lock, upto, p, mut out)?
             if ok { lock.statements = given.english.meanings_of(spec)? }
             save(path, lock)?
+            if ok && verb == "build" && !unsettled { settled(spec, lock, p)? }
             if ok && verb == "build" { build_file(path, spec, mut lock, upto, to, dir, p, mut out)? }
         }
         ""

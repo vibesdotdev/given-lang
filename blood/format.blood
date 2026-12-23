@@ -1,0 +1,388 @@
+namespace given.english
+
+// "given fmt": what someone wrote in their own words becomes sentences that say exactly what will run.
+// The fixed grammar goes first. Then a model may propose readings, each of which the grammar has to read. The checker compares
+// what they do, and only if that differs is there something to ask. What nobody can say exactly stays, marked as not settled.
+// Nothing here asks a model or a person: it says what it is waiting for, and is run again with the answer.
+
+/// One way to settle a line: the sentences, what it goes by, and how each of the situations ends.
+pub struct Choice { says: Vec<str>, by: str = "", ends: Vec<str> = [] }
+/// `n`: the line it is about, which is also the number of its statement. `stories`: what happens first, in one situation or more.
+pub struct Question { n: u64, words: str, why: str, stories: Vec<Vec<str>> = [], choices: Vec<Choice>, from_model: bool = false }
+
+/// One sentence of the file. `said` is what its author wrote, `says` is what stands there now, without full stops.
+pub struct Entry {
+    piece: Piece,
+    said: str,
+    says: Vec<str>,
+    touched: bool = false, // is it no longer what is in the file?
+    settled: bool = false, // was it made clear just now?
+    missing: str = "",
+    left: str = "",
+    filled: Vec<str> = [],
+    others: Vec<str> = [], // readings that do the same, and were not chosen
+    thrown: Vec<str> = [], // readings that can't be used, and why
+    part: Vec<str> = [], // what could be said of a line of which some is missing
+    decided: Vec<str> = [], // doubts that were answered
+}
+pub struct Formatted {
+    text: str = "",
+    spec: Spec = Spec {},
+    lines: Vec<Entry> = [],
+    questions: Vec<Question> = [],
+    wants: Vec<(u64, str)> = [], // lines a model could be asked about
+    wrong: Vec<(str, str)> = [], // lines it was asked about in vain, and why
+    notes: Vec<str> = [],
+}
+/// An answer that somebody gave to what was asked about a line.
+pub struct Told { n: u64, text: str }
+
+/// Everything formatting goes by. `fixed`: someone may know statements by their number, so no number may change.
+struct Work { files: Vec<File>, key: str, lines: Vec<Entry>, fixed: bool, replies: Vec<Reply>, told: Vec<Told>, used: Vec<u64>, out: Formatted }
+
+/// Which sentences there are, and which line each is from. What a line needs besides its first sentence comes right after it,
+/// or at the end of the file if that would change a number.
+fn Work.arranged(w: Work) -> Vec<(u64, str)> {
+    let out: Vec<(u64, str)> = []
+    let after: Vec<(u64, str)> = []
+    let place: Vec<u64> = []
+    for i in 0..w.lines.len() {
+        place.push(out.len() + 1)
+        for k in 0..w.lines[i].says.len() { if k > 0 && w.fixed { after.push((i, w.lines[i].says[k].clone())) } else { out.push((i, w.lines[i].says[k].clone())) } }
+    }
+    out.append_move(move after)
+    if w.fixed { return out }
+    out.map { x => (x.0, renumbered(x.1, place)) }
+}
+/// The same words, with the numbers of lines made into where their statements are.
+fn renumbered(words: str, place: Vec<u64>) -> str {
+    if numbers_in(words).is_empty() { return words.clone() }
+    let out = ""
+    let low = std.text.lower(words)
+    let from: u64 = 0
+    loop {
+        let at = std.text.find_from(low, "statement ", from) ?? { out.push(cut(words, from, words.len)); return out }
+        let start = at + "statement ".len
+        let end = start
+        while end < words.len && digit(words.byte(end)) { end += 1 }
+        let n = std.num.parse_u64(cut(words, start, end)) ?? 0
+        out.push(cut(words, from, start))
+        if n > 0 && n <= place.len() { out.push("${place[n - 1]}") } else { out.push(cut(words, start, end)) }
+        from = end
+    }
+}
+/// The whole program with the lines as they are now.
+fn Work.read(w: Work) -> Spec fails { Trouble } {
+    let r = Reader { spec: Spec {}, files: Files { all: w.files.clone(), key: w.key.clone(), above: [] }, s: Sentence { n: 0, line: 0, words: "" } }
+    let all = w.arranged()
+    for i in 0..all.len() { r.take(Sentence { n: i + 1, line: w.lines[all[i].0].piece.line, words: all[i].1.clone() })? }
+    r.whole_file()?
+    r.spec.clone()
+}
+/// The same with this line saying something else, if that can be read.
+fn Work.reads(w: Work, i: u64, says: Vec<str>) -> Option<Spec> { let x = w.with(i, says); try { .Some(x.read()?) } catch { Trouble { .. } => .None } }
+fn Work.with(w: Work, i: u64, says: Vec<str>) -> Work { let x = w.clone(); x.lines[i].says = says.clone(); x }
+/// The numbers of the statements a line became.
+fn Work.ns(w: Work, i: u64) -> Vec<u64> {
+    let out: Vec<u64> = []
+    let all = w.arranged()
+    for k in 0..all.len() { if all[k].0 == i { out.push(k + 1) } }
+    out
+}
+/// The next answer about this line that was not used yet.
+fn Work.answer(mut w: Work, i: u64) -> Option<str> {
+    for k in 0..w.told.len() { if w.told[k].n == i + 1 && !w.used.contains(k) { w.used.push(k); return .Some(std.text.trim(w.told[k].text)) } }
+    .None
+}
+fn Work.next_is_letter(w: Work, i: u64) -> bool {
+    for k in 0..w.told.len() { if w.told[k].n == i + 1 && !w.used.contains(k) { return w.told[k].text.len == 1 } }
+    false
+}
+/// "b" for the second of these.
+fn letter_of(s: str, many: u64) -> Option<u64> {
+    if s.len != 1 { return .None }
+    let at = std.text.find("abcdefghijklmnopqrstuvwxyz", std.text.lower(s)) ?? many
+    if at < many { .Some(at) } else { .None }
+}
+
+/// Reads as much of the file as is clear already, and cuts the rest the way it was probably meant.
+fn pieces_of(files: Vec<File>, key: str, source: str) -> Vec<Piece> {
+    let tight = cut_up(source, false)
+    let good: Vec<Piece> = []
+    let r = Reader { spec: Spec {}, files: Files { all: files.clone(), key: key.clone(), above: [] }, s: Sentence { n: 0, line: 0, words: "" } }
+    for p in tight {
+        // Words that are kept as they are can be anything, so what follows a missing full stop would disappear into them.
+        if !p.exact || (unsettled_text(p.words).is_some() && cut(source, p.from, p.to).contains("\n")) { break }
+        let next = r.clone()
+        try { next.take(Sentence { n: good.len() + 1, line: p.line, words: p.words.clone() })? } catch { Trouble { .. } => break }
+        r = next
+        good.push(p.clone())
+    }
+    if good.len() == tight.len() { return good }
+    let from = if good.is_empty() { 0 } else { good[good.len() - 1].to }
+    let lines = cut(source, 0, from).count("\n")
+    for p in cut_up(cut(source, from, source.len), true) { good.push(Piece { from: p.from + from, to: p.to + from, line: p.line + lines, ..p.clone() }) }
+    good
+}
+
+fn quotes_in(words: str) -> Vec<str> { let out: Vec<str> = []; for t in tokenize(words) { if t.quoted { out.push(std.text.lower(t.raw)) } }; out }
+fn guessed(s: Spec) -> Vec<str> { let out: Vec<str> = []; for t in s.things { if t.inferred { out.push(t.name.clone()) } }; out }
+
+fn no(why: str) -> Trouble { Trouble { n: 0, line: 0, message: why.clone(), hint: "", file: "" } }
+struct Usable { choice: Choice, filled: Vec<str>, spec: Spec }
+/// Ways to say this that read better, if they mean the same.
+fn Spec.shorter(s: Spec, words: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let x = words.clone()
+    for t in s.things {
+        for way in ["is removed from ${t.plural}", "is added to ${t.plural}"] { for end in [",", " if"] {
+            let all = "$way$end"
+            if x.contains(all) { x = x.replace(all, "${cut(way, 0, (std.text.rfind(way, "d ") ?? 0) + 1)}$end"); out.push(x.clone()) }
+        } }
+        for f in t.fields { if f.kind == .Ref {
+            let all = "${t.plural} with ${f.name} equals that ${f.to}"
+            if x.ends_with(all) { x = "${cut(x, 0, x.len - all.len)}that ${f.to}'s ${t.plural}"; out.push(x.clone()) }
+        } }
+    }
+    out
+}
+/// Does this statement still mean the same with the line said like this?
+fn Work.means(w: Work, i: u64, says: Vec<str>, spec: Spec, n: u64) -> bool {
+    // Only as far as it was said again: the rest of the line is not there yet.
+    let x = w.reads(i, says) ?? { return false }
+    n <= x.statements.len() && mark_of(x.statements[n - 1]) == mark_of(spec.statements[n - 1])
+}
+/// This proposal as sentences the grammar says back, if it can be used for this line.
+fn Work.usable(w: Work, i: u64, p: Proposal, base: Spec) -> Usable fails { Trouble } {
+    let said = std.text.lower(w.lines[i].said)
+    for x in p.says { if unsettled_text(x).is_some() { fail no("\"Not settled\" is no reading; say in \"missing\" what is missing") } }
+    let there = w.with(i, p.says)
+    let spec = there.read()?
+    let known = guessed(base)
+    for t in guessed(spec) { if !known.contains(t) { fail no("nothing says what ${an(t)} is") } }
+    let ns = there.ns(i)
+    let says: Vec<str> = []
+    for k in 0..ns.len() {
+        let s = spec.statements[ns[k] - 1].clone()
+        for m in s.meanings { if m is .Text { .. } | .Head { .. } {
+            for q in quotes_in(p.says[k]) { if !said.contains(q) { fail no("the author never said the page has to show \"$q\"") } }
+        } }
+        let back = if s.meanings.len() == 1 && numbers_in(p.says[k]).is_empty() { let x = spec.say(s.meanings[0]); cut(x, 0, x.len - 1) } else { capital(p.says[k]) }
+        says.push(back.clone())
+        for shorter in spec.shorter(back) { says[k] = shorter.clone(); if w.means(i, says, spec, ns[k]) { back = shorter.clone() } else { says[k] = back.clone() } }
+    }
+    if says.len() == 1 { says[0].push(reason_in(w.lines[i].said)) }
+    // It has to mean the same when it is read again.
+    let again = w.with(i, says)
+    let same = try { let x = again.read()?; ns.all { n => mark_of(x.statements[n - 1]) == mark_of(spec.statements[n - 1]) } } catch { Trouble { .. } => false }
+    if !same { says = p.says.map { x => capital(x) }; again = w.with(i, says) }
+    Usable { choice: Choice { says, by: p.by.clone() }, filled: p.filled.clone(), spec: again.read()? }
+}
+
+/// The situations that tell these apart, with how each ends.
+fn told_apart(specs: Vec<Spec>, mut choices: Vec<Choice>) -> Vec<Vec<str>> fails { given.Odd } {
+    let out: Vec<Vec<str>> = []
+    let c = compare(specs, 2, 4)?
+    let apart: Vec<(u64, u64)> = []
+    for x in c.all {
+        let new = false
+        for a in 0..specs.len() { for b in a + 1..specs.len() { if x.ends[a] != x.ends[b] && !apart.contains((a, b)) { apart.push((a, b)); new = true } } }
+        if !new { continue }
+        out.push(x.steps.clone())
+        for k in 0..choices.len() { choices[k].ends.push(x.ends[k].clone()) }
+    }
+    out
+}
+
+/// Settle one line that is not clear as it stands, as far as that goes.
+fn Work.settle(mut w: Work, i: u64) fails { given.Odd } {
+    let asked = unsettled_text(w.lines[i].piece.words) ?? w.lines[i].piece.words.clone()
+    let words = if w.lines[i].said.is_empty() { asked.clone() } else { w.lines[i].said.clone() }
+    w.lines[i].said = words.clone()
+    let told_words = false
+    loop {
+        w.lines[i].says = [unsettled(asked)]
+        let base = w.read() ?? { fail given.Odd { what: "line ${w.lines[i].piece.line} can't be kept as it is" } }
+        // Perhaps it only had to wait for the lines before it, or somebody answered with a clear sentence.
+        let plain = cut_up(words, true).map { p => p.words.clone() }
+        if !plain.is_empty() && !(plain.any { x => unsettled_text(x).is_some() }) {
+            if w.reads(i, plain) is .Some(_) { w.lines[i].says = plain.map { x => capital(x) }; w.done(i, []); return }
+        }
+        let proposals: Vec<Proposal> = []
+        let missing = ""
+        let from_model = false
+        let read = try { readings(w.above(i), w.key, words)?.all } catch { Trouble { .. } => [] }
+        for x in read { proposals.push(Proposal { says: x.says.map { s => if s.ends_with(".") { cut(s, 0, s.len - 1) } else { s.clone() } }, by: x.by.clone() }) }
+        if proposals.is_empty() {
+            let at = w.replies.find_index { r => r.words == words } ?? {
+                w.out.wants.push((i + 1, words.clone()))
+                // Whoever says to leave it, or says it in yet other words, can do so before a model was asked.
+                let a = w.answer(i) ?? { return }
+                if std.text.lower(a) == "leave" { w.lines[i].left = "told"; return }
+                w.out.wants.pop() ?? return
+                if letter_of(a, 26).is_some() { w.out.notes.push("Nothing was asked about line ${i + 1} that \"$a\" answers."); w.out.wants.push((i + 1, words.clone())); return }
+                words = a
+                told_words = true
+                continue
+            }
+            proposals = w.replies[at].all.clone()
+            missing = w.replies[at].missing.clone()
+            from_model = true
+        }
+        let good: Vec<Usable> = []
+        let bad: Vec<str> = []
+        for p in proposals {
+            if good.len() == 4 { break }
+            let u = try { w.usable(i, p, base)? } catch { Trouble { message, hint, .. } => { bad.push("${std.text.join(p.says, ". ")}. — $message.${if hint.is_empty() { "" } else { " ${hint.split("\n")[0]}" }}"); continue } }
+            let twin: Option<u64> = .None
+            for k in 0..good.len() { if twin.is_none() {
+                let c = compare([good[k].spec.clone(), u.spec.clone()], 2, 1)?
+                if c.all.is_empty() && !c.unsure { twin = .Some(k) }
+            } }
+            if twin.is_some() { if !(good.any { g => g.choice.says == u.choice.says }) { w.lines[i].others.push(ended_words(u.choice.says)) }; continue }
+            good.push(u)
+        }
+        w.lines[i].thrown = bad.clone()
+        // Something that was meant may be lost with one that can't be read, so there is another try.
+        if from_model && !bad.is_empty() { w.out.wrong.push((words.clone(), std.text.join(bad, "\n"))) }
+        // With one reading there is nothing to answer yet, so an answer is about what the checker asks.
+        let answer: Option<str> = if good.len() == 1 && missing.is_empty() && w.next_is_letter(i) { .None } else { w.answer(i) }
+        if answer is .Some(a) {
+            if std.text.lower(a) == "leave" { w.lines[i].left = "told"; w.lines[i].missing = missing; return }
+            if letter_of(a, good.len()) is .Some(k) { w.lines[i].says = good[k].choice.says.clone(); w.done(i, good[k].filled); return }
+            if a.len > 1 { words = a; told_words = true; continue }
+            w.out.notes.push("There is no answer \"$a\" for line ${i + 1}.")
+        }
+        if good.is_empty() || !missing.is_empty() {
+            if missing.is_empty() { missing = if bad.is_empty() { "there is no sentence for this yet" } else { "no exact way to say this was found" } }
+            w.lines[i].missing = missing
+            w.lines[i].left = "asked"
+            if !good.is_empty() { w.lines[i].part = good[0].choice.says.clone() }
+            return
+        }
+        w.lines[i].says = good[0].choice.says.clone()
+        w.done(i, good[0].filled)
+        if good.len() > 1 {
+            let choices: Vec<Choice> = good.map { g => g.choice.clone() }
+            let stories = told_apart(good.map { g => g.spec.clone() }, mut choices)?
+            w.out.questions.push(Question { n: i + 1, words, why: "could mean ${counted(good.len())} things", stories, choices, from_model })
+        }
+        return
+    }
+}
+fn counted(n: u64) -> str { if n == 2 { "two" } else if n == 3 { "three" } else { "four" } }
+fn ended_words(says: Vec<str>) -> str { "${std.text.join(says, ". ")}." }
+fn Work.done(mut w: Work, i: u64, filled: Vec<str>) { w.lines[i].touched = true; w.lines[i].settled = true; w.lines[i].filled = filled.clone(); w.lines[i].left = ""; w.lines[i].missing = "" }
+/// The files, with this one as far as this line.
+fn Work.above(w: Work, i: u64) -> Vec<File> {
+    let x = w.clone()
+    x.lines.truncate(i)
+    let text = std.text.join(x.arranged().map { s => "${s.1}." }, "\n")
+    w.files.map { f => if f.path == w.key { File { path: f.path.clone(), text: text.clone() } } else { f.clone() } }
+}
+
+/// `files`: this one, as `key`, and all it uses. `again`: also what was left unsettled before. `last`: no model will be asked any more.
+pub fn format(files: Vec<File>, key: str, source: str, lock: Lock, replies: Vec<Reply>, told: Vec<Told>, again: bool, last: bool) -> Formatted fails { Trouble, given.Odd } {
+    let w = Work { files: files.clone(), key: key.clone(), lines: [], fixed: !lock.statements.is_empty(), replies: replies.clone(), told: told.clone(), used: [], out: Formatted {} }
+    let pieces = pieces_of(files, key, source)
+    let clear = pieces.all { p => p.exact }
+    for p in pieces { if std.text.lower(p.words).contains("statement ") { for t in tokenize(unsettled_text(p.words) ?? p.words) { if (std.num.parse_u64(t.t) ?? 0) > 0 { w.fixed = true } } } }
+    // First everything that is clear already, with the rest marked, so that all of it can be read.
+    let hard: Vec<u64> = []
+    let r = Reader { spec: Spec {}, files: Files { all: files.clone(), key: key.clone(), above: [] }, s: Sentence { n: 0, line: 0, words: "" } }
+    for i in 0..pieces.len() {
+        let p = pieces[i].clone()
+        let line = Entry { said: "", says: [p.words.clone()], touched: !p.exact, piece: p.clone() }
+        let next = r.clone()
+        let one = Sentence { n: i + 1, line: p.line, words: p.words.clone() }
+        let reads = try { next.take(one)?; true } catch { Trouble { .. } => false }
+        if reads { r = next }
+        else {
+            clear = false
+            line.says = [unsettled(p.words)]
+            line.touched = true
+            hard.push(i)
+            r.take(Sentence { n: i + 1, line: p.line, words: line.says[0].clone() })?
+        }
+        if reads { if unsettled_text(p.words) is .Some(text) {
+            let known = lock.said(Statement { n: i + 1, line: 0, words: "", meanings: [.Unsettled { text: text.clone() }] })
+            line.said = text
+            if known is .Some(k) { line.said = k.words.clone(); line.missing = k.missing.clone(); line.left = k.left.clone() }
+            // One that a person marked is as they want it.
+            if again || (known.is_some() && line.left.is_empty()) || (told.any { t => t.n == i + 1 }) { hard.push(i) }
+        } }
+        w.lines.push(line)
+    }
+    if clear { w.fixed = true }
+    w.read()?
+    for i in hard {
+        let was = w.lines[i].clone()
+        w.settle(i)?
+        // Marked before, and still so: then nothing about it has to be written again.
+        if !w.lines[i].settled && w.lines[i].says == was.says { w.lines[i].touched = was.touched }
+    }
+    if w.out.questions.is_empty() && (last || w.out.wrong.is_empty() && w.out.wants.is_empty()) { w.doubts(lock)? }
+    for t in 0..told.len() { if !w.used.contains(t) { w.out.notes.push("Nothing was asked about line ${told[t].n}, so \"${told[t].text}\" was not used.") } }
+    w.out.spec = w.read()?
+    w.out.text = w.written(source, lock)
+    w.out.lines = w.lines.clone()
+    // What is written has to be exactly what was meant.
+    let last = files.map { f => if f.path == key { File { path: key.clone(), text: w.out.text.clone() } } else { f.clone() } }
+    let back = read(last, key, [])?
+    if back.statements.len() != w.out.spec.statements.len() { fail given.Odd { what: "the result would not be the same program" } }
+    for i in 0..back.statements.len() { if mark_of(back.statements[i]) != mark_of(w.out.spec.statements[i]) { fail given.Odd { what: "statement ${i + 1} would not be the same in the result" } } }
+    w.out.clone()
+}
+
+/// The file with these lines in place of what was there. Everything between them stays as it was.
+fn Work.written(w: Work, source: str, lock: Lock) -> str {
+    let all = w.arranged()
+    let out = ""
+    let at: u64 = 0
+    let after: Vec<str> = []
+    for i in 0..w.lines.len() {
+        let l: view Entry = w.lines[i]
+        let mine: Vec<str> = []
+        for x in all { if x.0 == i { mine.push("${x.1}.") } }
+        let p = l.piece.clone()
+        if !l.touched && mine.len() == 1 && mine[0] == "${p.words}." { continue }
+        if w.fixed { for k in 1..mine.len() { after.push(mine[k].clone()) }; mine.truncate(1) }
+        let start = p.from
+        while start > 0 && source.byte(start - 1) != '\n' { start -= 1 }
+        let first = std.text.trim(cut(source, start, p.from)).is_empty()
+        out.push(cut(source, at, p.from))
+        if first { for n in p.notes { out.push("$n\n${cut(source, start, p.from)}") } }
+        out.push(std.text.join(mine, if first { "\n${cut(source, start, p.from)}" } else { " " }))
+        at = p.to
+        // A note about what is missing goes when nothing is.
+        let was = unsettled_text(p.words)
+        if was is .Some(text) { if lock.said(Statement { n: i + 1, line: 0, words: "", meanings: [.Unsettled { text }] }) is .Some(k) { if !k.missing.is_empty() { let note = " # Missing: ${k.missing}"; if std.text.matches_at(source, at, note) { at += note.len } } } }
+        let end = std.text.find_from(source, "\n", at) ?? source.len
+        let bare = std.text.trim(cut(source, at, end)).is_empty()
+        if !l.settled && !l.missing.is_empty() && bare && mine[0].count("\"") % 2 == 0 { out.push(" # Missing: ${l.missing.replace("\n", " ").replace("\"", "'")}") }
+        if !first && !p.notes.is_empty() { out.push("\n${std.text.join(p.notes, "\n")}${if bare { "" } else { "\n" }}") }
+    }
+    out.push(cut(source, at, source.len))
+    if !after.is_empty() { out = "${std.text.trim_end(out)}\n${std.text.join(after, "\n")}\n" }
+    out
+}
+
+/// What to remember about the words people wrote.
+pub fn Formatted.remember(f: Formatted, lock: Lock) -> Lock {
+    let out = lock.clone()
+    out.words = []
+    // Each line keeps its own words, wherever its statements ended up.
+    let marks: Vec<str> = f.spec.statements.map { s => mark_of(s) }
+    let told: Vec<bool> = Vec.filled<bool>(marks.len(), false)
+    for l in f.lines { if l.touched && !l.said.is_empty() {
+        for k in 0..l.says.len() {
+            let words = l.says[k].clone()
+            let n = f.spec.statements.find_index { s => s.words == words && !told[s.n - 1] } ?? continue
+            told[n] = true
+            out.words.push(Said { n: n + 1, means: marks[n].clone(), words: l.said.clone(), missing: l.missing.clone(), filled: l.filled.clone(), left: l.left.clone() })
+        }
+    } }
+    for s in f.spec.statements { if !told[s.n - 1] { if lock.said(s) is .Some(k) { out.words.push(Said { n: s.n, ..k.clone() }) } } }
+    out.words.sort_by { (a: Said, b: Said) -> Ordering => a.n.cmp(b.n) }
+    out
+}

@@ -331,6 +331,7 @@ fn Spec.sentence(s: Spec, x: Meaning) -> str {
             "for example, ${std.text.join(steps, " and ")}, then $then"
         }
         .Forget { n } => "forget statement $n"
+        .Unsettled { text } => "not settled: $text"
     }
 }
 fn Spec.field_kind(s: Spec, set: str, field: str) -> given.Type { if s.of(set) is .Some(t) { if s.things[t].field(field) is .Some(f) { return f.kind } }; .Text }

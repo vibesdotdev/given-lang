@@ -93,6 +93,7 @@ pub enum Meaning {
     Button { m: Button },
     Example { m: Example },
     Forget { n: u64 },
+    Unsettled { text: str }, // what someone asked for in words that nothing here can say exactly yet
 }
 
 pub struct Statement { n: u64, line: u64, words: str, meanings: Vec<Meaning>, forgotten_by: u64 = 0 }

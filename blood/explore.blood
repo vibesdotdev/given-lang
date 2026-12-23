@@ -122,6 +122,22 @@ pub fn Reach.close(mut r: Reach, m: Machine) {
     }
 }
 
+/// What one "only … when …" looks at, and something for it to say no to.
+pub fn Reach.guard(mut r: Reach, m: Machine, g: Guard) {
+    r.set(m, g.set)
+    r.calc(m, g.when)
+    if g.act != .Change { return }
+    if g.field is .Some(f) { r.field(m, g.set, f); return }
+    let first: Option<u64> = .None // there has to be something to change
+    let some = false
+    for f in 0..m.things[g.set].fields.len() {
+        if m.things[g.set].kinds[f] == .Ref { continue }
+        if first.is_none() { first = .Some(f) }
+        if r.looked[g.set][f] { some = true }
+    }
+    if !some { if first is .Some(f) { r.field(m, g.set, f) } }
+}
+
 /// Everything any sentence looks at or does.
 pub fn Reach.everything(m: Machine) -> Reach { Reach.wide(m, false) }
 /// `written`: also what is only ever written down and never looked at, as when comparing with generated code.
@@ -138,20 +154,7 @@ priv fn Reach.wide(m: Machine, written: bool) -> Reach {
     for e in m.everys { for d in e.does { r.does(m, d) } }
     for x in m.refuses { r.which(m, x.which) }
     for x in m.numbers { r.set(m, x.set); r.calc(m, x.so); if x.sum is .Some(s) { r.calc(m, s) } }
-    for g in m.guards {
-        r.set(m, g.set)
-        r.calc(m, g.when)
-        if g.act != .Change { continue }
-        if g.field is .Some(f) { r.field(m, g.set, f); continue }
-        let first: Option<u64> = .None // there has to be something to change
-        let some = false
-        for f in 0..m.things[g.set].fields.len() {
-            if m.things[g.set].kinds[f] == .Ref { continue }
-            if first.is_none() { first = .Some(f) }
-            if r.looked[g.set][f] { some = true }
-        }
-        if !some { if first is .Some(f) { r.field(m, g.set, f) } }
-    }
+    for g in m.guards { r.guard(m, g) }
     for s in 0..m.named.len() { r.set(m, s + m.things.len()) }
     for p in m.promises { if !p.implied { r.which(m, p.which) } }
     r.close(m)

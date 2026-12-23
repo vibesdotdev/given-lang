@@ -1,0 +1,303 @@
+namespace given.english
+
+// Whether programs that differ in a few sentences do anything different, and the shortest situation that shows it.
+// They are run side by side as one program, in which each reacts only to its own sentences.
+
+/// What happens first, and then how each of the programs ends up.
+pub struct Apart { steps: Vec<str>, ends: Vec<str> }
+/// `unsure`: there were more situations than were tried. `other`: they are about different things, so they can't be compared.
+pub struct Compared { all: Vec<Apart> = [], unsure: bool = false, other: bool = false }
+
+/// Something a page lets people see or do, for each of a set, or once if there is no set.
+struct Fact { key: str, yes: str, no: str, set: str }
+/// Several programs in one. `mine[k][i]`: is the i-th of these from program k?
+struct Together {
+    c: given.Core,
+    rules: Vec<Vec<bool>> = [],
+    guards: Vec<Vec<bool>> = [],
+    refuses: Vec<Vec<bool>> = [],
+    everys: Vec<Vec<bool>> = [],
+    facts: Vec<Vec<Fact>> = [],
+}
+
+// ---- one name for each meaning, so that what two programs call a set makes no difference
+
+fn known_as(names: Vec<(str, str)>, set: str) -> str { for n in names { if n.0 == set { return n.1.clone() } }; set.clone() }
+fn renamed(w: given.Work, names: Vec<(str, str)>) -> given.Work {
+    match w {
+        .Get { field, of } => .Get { field: field.clone(), of: renamed(of, names) }
+        .Find { set, id } => .Find { set: known_as(names, set), id: renamed(id, names) }
+        .Two { op, a, b } => .Two { op, a: renamed(a, names), b: renamed(b, names) }
+        .Divides { by, of } => .Divides { by, of: renamed(of, names) }
+        .And { of } => { let out: Vec<given.Work> = []; for x in of { out.push(renamed(x, names)) }; .And { of: out } }
+        .Or { of } => { let out: Vec<given.Work> = []; for x in of { out.push(renamed(x, names)) }; .Or { of: out } }
+        .Not { of } => .Not { of: renamed(of, names) }
+        .Some { set, name, so } => .Some { set: known_as(names, set), name: name.clone(), so: renamed(so, names) }
+        .Count { set, name, so } => .Count { set: known_as(names, set), name: name.clone(), so: renamed(so, names) }
+        .Else { a, b } => .Else { a: renamed(a, names), b: renamed(b, names) }
+        _ => w.clone()
+    }
+}
+fn among_renamed(a: given.Among, names: Vec<(str, str)>) -> given.Among { given.Among { set: known_as(names, a.set), so: renamed(a.so, names) } }
+fn deeds_renamed(all: Vec<given.Deed>, names: Vec<(str, str)>) -> Vec<given.Deed> {
+    let out: Vec<given.Deed> = []
+    for d in all {
+        out.push(match d {
+            .Remove { which } => .Remove { which: among_renamed(which, names) }
+            .Set { which, field, value } => .Set { which: among_renamed(which, names), field: field.clone(), value: renamed(value, names) }
+            .Add { set, each, with } => {
+                let ws: Vec<given.With> = []
+                for w in with { ws.push(given.With { field: w.field.clone(), value: renamed(w.value, names) }) }
+                .Add { set: set.clone(), each: if each is .Some(e) { .Some(known_as(names, e)) } else { .None }, with: ws }
+            }
+        })
+    }
+    out
+}
+
+/// Where this is among what is there already, by what it means. Marks whose it is, and says whether it is new.
+fn claimed(mut keys: Vec<str>, mut mine: Vec<Vec<bool>>, k: u64, key: str) -> bool {
+    let new = !keys.contains(key)
+    if new { keys.push(key.clone()); for i in 0..mine.len() { mine[i].push(false) } }
+    let at = keys.find_index({ x => x == key }) ?? 0
+    mine[k][at] = true
+    new
+}
+
+/// Everything any of them says there is, or nothing if they don't agree about what something is.
+fn all_things(specs: Vec<Spec>) -> Option<Vec<Thing>> {
+    let out: Vec<Thing> = specs[0].things.clone()
+    for k in 1..specs.len() { for t in specs[k].things {
+        let at = out.find_index({ x => x.name == t.name }) ?? { out.push(t.clone()); continue }
+        if out[at].single != t.single { return .None }
+        for f in t.fields {
+            if out[at].field(f.name) is .Some(old) { if old != f { return .None } } else { out[at].fields.push(f.clone()) }
+        }
+    } }
+    .Some(out)
+}
+
+fn together(specs: Vec<Spec>, things: Vec<Thing>) -> Together fails { given.Odd } {
+    let none: Vec<Vec<bool>> = []
+    for _s in specs { none.push([]) }
+    let first = specs[0].clone()
+    first.things = things.clone()
+    let t = Together { c: lower(first), rules: none.clone(), guards: none.clone(), refuses: none.clone(), everys: none.clone() }
+    t.c.sets = []
+    t.c.rules = []
+    t.c.guards = []
+    t.c.refuses = []
+    t.c.everys = []
+    t.c.promises = []
+    t.c.numbers = []
+    t.c.buttons = []
+    let rules: Vec<str> = []
+    let guards: Vec<str> = []
+    let refuses: Vec<str> = []
+    let everys: Vec<str> = []
+    let sets: Vec<str> = []
+    for k in 0..specs.len() {
+        let spec = specs[k].clone()
+        spec.things = things.clone()
+        let c = lower(spec)
+        if t.c.me is .None { t.c.me = c.me.clone() }
+        for i in 0..c.things.len() { if c.things[i].kept { t.c.things[i].kept = true } }
+        for o in c.ones { if !(t.c.ones.any { x => x.name == o.name }) { t.c.ones.push(o.clone()) } }
+        for o in c.outsides { if !(t.c.outsides.any { x => x.set == o.set }) { t.c.outsides.push(o.clone()) } }
+        let names: Vec<(str, str)> = []
+        for s in c.sets {
+            let new = given.CoreSet { name: "", of: known_as(names, s.of), so: renamed(s.so, names) }
+            let j = Json.new()
+            j.set(new)
+            new.name = "=${hash(j.out, true)?}"
+            names.push((s.name.clone(), new.name.clone()))
+            if !sets.contains(new.name) { sets.push(new.name.clone()); t.c.sets.push(new) }
+        }
+        for r in c.rules {
+            let new = given.CoreRule { n: "$k ${r.n}", says: r.says.clone(), added: r.added, which: among_renamed(r.which, names), so: renamed(r.so, names), does: deeds_renamed(r.does, names) }
+            let j = Json.new()
+            j.rule(new, "", false)
+            if claimed(mut rules, mut t.rules, k, hash(j.out, true)?) { t.c.rules.push(new) }
+        }
+        for g in c.guards {
+            let new = given.CoreGuard { n: "$k ${g.n}", says: g.says.clone(), act: g.act, set: g.set.clone(), field: g.field.clone(), when: renamed(g.when, names) }
+            let j = Json.new()
+            j.guard(new, "", false)
+            if claimed(mut guards, mut t.guards, k, hash(j.out, true)?) { t.c.guards.push(new) }
+        }
+        for r in c.refuses {
+            let new = given.CoreLimit { n: "$k ${r.n}", says: r.says.clone(), wrong: among_renamed(r.wrong, names), implied: false }
+            let j = Json.new()
+            j.open('{')
+            j.from("wrong", new.wrong)
+            j.close('}')
+            if claimed(mut refuses, mut t.refuses, k, hash(j.out, true)?) { t.c.refuses.push(new) }
+        }
+        for e in c.everys {
+            let new = given.CoreEvery { n: "$k ${e.n}", says: e.says.clone(), seconds: e.seconds, does: deeds_renamed(e.does, names) }
+            let j = Json.new()
+            j.every(new, "", false)
+            if claimed(mut everys, mut t.everys, k, hash(j.out, true)?) { t.c.everys.push(new) }
+        }
+        for p in c.promises { if !p.implied { t.c.promises.push(given.CoreLimit { n: "$k ${p.n}", says: p.says.clone(), wrong: among_renamed(p.wrong, names), implied: false }) } }
+        t.facts.push(spec.facts(names))
+    }
+    t
+}
+
+// ---- what a page lets people see and do. How it looks is left out.
+
+fn Spec.facts(s: Spec, names: Vec<(str, str)>) -> Vec<Fact> {
+    let out: Vec<Fact> = []
+    for x in s.page {
+        match x.m {
+            .Show { set, .. } => out.push(Fact { key: "shown ${s.thing_said(set)}", yes: "is shown", no: "is not shown", set: known_as(names, set) })
+            .Form { thing, .. } => out.push(once_on_page("add ${an(thing)}"))
+            _ => {}
+        }
+    }
+    for x in s.buttons { for e in x.m.does {
+        let what = match e {
+            .Add { thing, .. } => "add ${an(thing)}"
+            .Remove { which } => "remove ${an(s.thing_said(which.from))}"
+            .Set { which, field, .. } => "change the $field of ${an(s.thing_said(which.from))}"
+        }
+        if x.m.set is .Some(set) { out.push(beside_each(what, known_as(names, set))) } else { out.push(once_on_page(what)) }
+    } }
+    for x in s.statements { if x.forgotten_by == 0 { for m in x.meanings { if m is .Input { set, field } {
+        out.push(beside_each("change the $field of ${an(s.thing_said(set))}", known_as(names, set)))
+    } } } }
+    out
+}
+fn once_on_page(what: str) -> Fact { Fact { key: "once $what", yes: "the page has a way to $what", no: "the page has no way to $what", set: "" } }
+fn beside_each(what: str, set: str) -> Fact { Fact { key: "each $what", yes: "has a way to $what beside it", no: "has no way to $what beside it", set: set.clone() } }
+
+/// The sets each program has under this, as places in the machine.
+fn sets_for(m: given.Machine, facts: Vec<Fact>, key: str) -> Vec<u64> fails { given.Odd } {
+    let out: Vec<u64> = []
+    for f in facts { if f.key == key && !f.set.is_empty() { let s = m.set_of(f.set)?; if !out.contains(s) { out.push(s) } } }
+    out.sort_u64()
+    out
+}
+/// Only what they don't all let people see and do.
+struct Seeing { key: str, yes: str, no: str, sets: Vec<Vec<u64>>, has: Vec<bool> }
+fn seeings(m: given.Machine, facts: Vec<Vec<Fact>>) -> Vec<Seeing> fails { given.Odd } {
+    let out: Vec<Seeing> = []
+    let done: Vec<str> = []
+    for all in facts { for f in all {
+        if done.contains(f.key) { continue }
+        done.push(f.key.clone())
+        let x = Seeing { key: f.key.clone(), yes: f.yes.clone(), no: f.no.clone(), sets: [], has: [] }
+        for fs in facts { x.sets.push(sets_for(m, fs, f.key)?); x.has.push(fs.any { y => y.key == f.key }) }
+        if (x.sets.any { y => y != x.sets[0] }) || (x.has.any { y => y != x.has[0] }) { out.push(x) }
+    } }
+    out
+}
+fn Seeing.ends(x: Seeing, m: given.Machine, w: given.World) -> Option<Vec<str>> {
+    if (x.sets.all { s => s.is_empty() }) { return .Some(x.has.map { h => if h { x.yes.clone() } else { x.no.clone() } }) }
+    let seen: Vec<Vec<u64>> = []
+    let table: u64 = 0
+    for ss in x.sets {
+        let ids: Vec<u64> = []
+        for s in ss { table = m.base(s); for id in m.member_ids(w, given.Which { set: s, so: .And { of: [] } }, .Nothing) { if !ids.contains(id) { ids.push(id) } } }
+        seen.push(ids)
+    }
+    for ids in seen { for id in ids { if (seen.any { other => !other.contains(id) }) {
+        return .Some(seen.map { other => "${m.one(table, id)} ${if other.contains(id) { x.yes.clone() } else { x.no.clone() }}" })
+    } } }
+    .None
+}
+
+// ---- side by side
+
+fn same_end(a: given.Outcome, b: given.Outcome) -> bool {
+    match a {
+        .Ok { world, .. } => if b is .Ok { world: other, .. } { world == other } else { false }
+        .Refused { .. } => b is .Refused { .. }
+        .Loop { .. } => b is .Loop { .. }
+        .Full => b is .Full
+    }
+}
+/// Why it ended like this, to tell one kind of difference from another.
+fn reason(m: given.Machine, x: given.Outcome) -> str {
+    match x {
+        .Ok { fired, .. } => std.text.join(fired.map { n => m.ns[n].clone() }, ",")
+        .Refused { n, .. } => "no ${m.ns[n]}"
+        _ => "loop"
+    }
+}
+priv const TRIES: u64 = 40000
+
+/// The shortest situations in which these programs do different things, at most so many, each for another reason.
+pub fn compare(specs: Vec<Spec>, upto: u64, most: u64) -> Compared fails { given.Odd } {
+    let things = all_things(specs) ?? { return Compared { other: true } }
+    let t = together(specs, things)?
+    let all = given.Machine.new(t.c)?
+    let many = specs.len()
+    let r = given.Reach.new(all)
+    // Only what is not in all of them can make a difference, and whatever that rests on.
+    let differ = false
+    for i in 0..all.rules.len() { if (t.rules.any { x => !x[i] }) { differ = true; r.which(all, all.rules[i].which); r.calc(all, all.rules[i].so); for d in all.rules[i].does { r.does(all, d) } } }
+    for i in 0..all.refuses.len() { if (t.refuses.any { x => !x[i] }) { differ = true; r.which(all, all.refuses[i].which) } }
+    for i in 0..all.everys.len() { if (t.everys.any { x => !x[i] }) { differ = true; for d in all.everys[i].does { r.does(all, d) } } }
+    for i in 0..all.guards.len() { if (t.guards.any { x => !x[i] }) { differ = true; r.guard(all, all.guards[i]) } }
+    let see = seeings(all, t.facts)?
+    for x in see { differ = true; for ss in x.sets { for s in ss { r.set(all, s) } } }
+    let out = Compared {}
+    if !differ { return out }
+    r.close(all)
+    let s = given.Search.new(all, r, upto)
+    let ms: Vec<given.Machine> = []
+    let orders: Vec<Vec<u64>> = []
+    for k in 0..many {
+        let m = s.m.clone()
+        m.guards = []
+        for i in 0..all.guards.len() { if r.guards[i] && t.guards[k][i] { m.guards.push(all.guards[i].clone()) } }
+        m.refuses = []
+        for i in 0..all.refuses.len() { if r.refuses[i] && t.refuses[k][i] { m.refuses.push(all.refuses[i].clone()) } }
+        ms.push(move m)
+        orders.push(s.order.filter { i => t.rules[k][i] })
+    }
+    let seen = s.begin()
+    let why: Vec<str> = []
+    let i: u64 = 0
+    while i < seen.visits.len() {
+        let w = seen.visits[i].world.clone()
+        for x in see { if !why.contains(x.key) { if x.ends(s.m, w) is .Some(ends) {
+            why.push(x.key.clone())
+            out.all.push(Apart { steps: s.m.path(seen, i), ends })
+            if out.all.len() >= most { return out }
+        } } }
+        for a in s.changes(w) {
+            if seen.changes > TRIES { out.unsure = true; return out }
+            seen.changes += 1
+            let ends: Vec<given.Outcome> = []
+            for k in 0..many {
+                if a is .Tick { every } { if !t.everys[k][every] { ends.push(.Ok { world: w.clone(), fired: [] }); continue } }
+                ends.push(ms[k].step(w, a, orders[k], false))
+            }
+            if (ends.any { e => e is .Full }) { continue }
+            if !(ends.all { e => same_end(ends[0], e) }) {
+                let because = std.text.join(ends.map { e => reason(s.m, e) }, "/")
+                if !why.contains(because) {
+                    why.push(because)
+                    let steps = s.m.path(seen, i)
+                    steps.push(s.m.tell(a))
+                    let no = ends.any { e => !(e is .Ok { .. }) }
+                    out.all.push(Apart { steps, ends: ends.map { e => ended(s.m, e, no) } })
+                    if out.all.len() >= most { return out }
+                }
+            }
+            if ends[many - 1] is .Ok { world, .. } { seen.add(world.clone(), i, a) }
+        }
+        i += 1
+    }
+    out
+}
+fn ended(m: given.Machine, x: given.Outcome, no: bool) -> str {
+    match x {
+        .Refused { .. } => "that is refused"
+        .Ok { world, fired } => if no { if fired.is_empty() { "that is allowed" } else { "that is allowed, and leaves ${m.told(world)}" } } else { "that leaves ${m.told(world)}" }
+        _ => "that never finishes"
+    }
+}

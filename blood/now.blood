@@ -8,7 +8,7 @@ pub struct Line { m: Meaning, ns: Vec<str> }
 pub struct Part { title: str, lines: Vec<Line> }
 
 /// What goes under each heading, and in what order. Everything here uses only what comes before it.
-priv const PARTS: [str; 9] = ["What comes from other files", "What there is", "What is kept or answered elsewhere", "Sets and numbers", "What happens", "What is allowed", "What is promised", "The page", "Examples"]
+priv const PARTS: [str; 10] = ["What comes from other files", "What there is", "What is kept or answered elsewhere", "Sets and numbers", "What happens", "What is allowed", "What is promised", "The page", "Examples", "What is not settled"]
 /// Where a meaning goes, and what it follows there.
 priv fn place(m: Meaning) -> (u64, u64) {
     match m {
@@ -23,7 +23,8 @@ priv fn place(m: Meaning) -> (u64, u64) {
         .Guard { .. } | .Refuse { .. } => (5, 0)
         .Promise { .. } => (6, 0)
         .Example { .. } => (8, 0)
-        .Forget { .. } => (9, 0)
+        .Unsettled { .. } => (9, 0)
+        .Forget { .. } => (10, 0)
         _ => (7, 0)
     }
 }
@@ -148,7 +149,7 @@ priv fn Spec.history(s: Spec, n: u64) -> Vec<u64> {
 }
 
 /// Everything there is to say about one statement: whether it holds, how it came to be, and which promises rest on it.
-pub fn Spec.why(s: Spec, n: u64, known: Vec<Remembered>, look: Look) -> str {
+pub fn Spec.why(s: Spec, n: u64, known: Vec<Remembered>, words: Lock, look: Look) -> str {
     let all = s.history(n)
     let last = s.statements[all[all.len() - 1] - 1].clone()
     let out: Vec<str> = []
@@ -156,6 +157,9 @@ pub fn Spec.why(s: Spec, n: u64, known: Vec<Remembered>, look: Look) -> str {
     for m in last.meanings { if !(m is .Forget { .. }) { says.push(s.say(m)) } }
     if says.is_empty() { out.push(look.titled("Nothing of statement $n is in force. Statement ${last.n} took it out, and nothing replaced it.")) }
     under(look, if last.n == n { "Statement $n is in force. It says:" } else { "Statement $n is no longer in force. Statement ${last.n} is there instead, and says:" }, says, mut out)
+    let own: Vec<str> = []
+    for k in all { if words.said(s.statements[k - 1]) is .Some(w) { own.push(w.words.clone()); if !w.missing.is_empty() { own.push("What is missing: ${w.missing}") } } }
+    under(look, "As you wrote it:", own, mut out)
     let was: Vec<str> = []
     for k in all {
         let x = s.statements[k - 1].clone()
@@ -172,20 +176,20 @@ pub fn Spec.why(s: Spec, n: u64, known: Vec<Remembered>, look: Look) -> str {
     }
     under(look, "This stays, whatever replaced it, because other sentences may need it:", stays, mut out)
     if says.is_empty() { return std.text.join(out, "\n\n") }
-    let own: Vec<str> = []
+    let stands: Vec<str> = []
     let rest: Vec<str> = []
     let unknown: u64 = 0
     let me = "${last.n}"
     for k in known {
         let v = k.old ?? {
             unknown += 1
-            if k.n == me && !k.implied { own.push("It has not been checked as things are now.") }
+            if k.n == me && !k.implied { stands.push("It has not been checked as things are now.") }
             continue
         }
-        if k.n == me && !k.implied { own.push(if !v.holds { "It breaks." } else if v.needs.is_empty() { "It holds, and rests on nothing else." } else { "It holds, and rests on ${numbered(v.needs)}." }) }
+        if k.n == me && !k.implied { stands.push(if !v.holds { "It breaks." } else if v.needs.is_empty() { "It holds, and rests on nothing else." } else { "It holds, and rests on ${numbered(v.needs)}." }) }
         if v.holds && v.needs.contains(me) { rest.push("${k.title}.") }
     }
-    under(look, "As a promise:", own, mut out)
+    under(look, "As a promise:", stands, mut out)
     under(look, "These promises rest on it:", rest, mut out)
     if unknown > 0 { out.push("${if unknown == 1 { "1 promise has" } else { "$unknown promises have" }} not been checked as things are now, so there may be more to say. \"given check\" finds out.") }
     std.text.join(out, "\n\n")
