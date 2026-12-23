@@ -1,7 +1,7 @@
 namespace given.english
 
 // Code back to sentences. It reads two kinds of code: what Given generates, which comes back exactly, and ordinary
-// TypeScript, which comes back as a draft for a person to accept. src/lift.ts is the same in TypeScript, and
+// TypeScript and Svelte, which comes back as a draft for a person to accept. src/lift.ts is the same in TypeScript, and
 // lift_page.blood does what a page shows. The code is parsed by blood-runes, so nothing else has to be installed.
 //
 // Ordinary code says what one function does, not what should always happen. A "whenever" is only drafted when every
@@ -23,7 +23,7 @@ struct SetOf { set: str, shape: u64 }
 struct Seen { code: str, name: str, shape: u64, of: Some }
 /// What must be true to get past `if (…) return`. Which field that is about is known once something is added.
 struct Must { value: Option<Value>, set: str }
-struct Doing { name: str, line: u64, path: str, does: Vec<Effect> = [], musts: Vec<Must> = [], unknown: Vec<(u64, str)> = [] }
+struct Doing { name: str, line: u64, path: str, params: Vec<str>, does: Vec<Effect> = [], musts: Vec<Must> = [], unknown: Vec<(u64, str)> = [] }
 struct Method { of: u32, name: str, args: Vec<u32> }
 struct Arrow { params: Vec<u32>, body: u32, block: bool }
 /// A statement at the top of a file, and all of it with the `export` before it.
@@ -45,7 +45,8 @@ struct Lifter {
     doings: Vec<Doing> = [],
     unknown: Vec<str> = [],
     unsure: Vec<str> = [],
-    page: Vec<Meaning> = [],
+    page: Vec<Meaning> = [], // what the scripts say the page shows
+    pages: Vec<Page> = [],
 }
 
 // ---- names
@@ -562,7 +563,7 @@ fn Lifter.flagged(mut l: Lifter, shape: u64, field: str) -> str {
 
 /// What a function does, one statement after another.
 fn Lifter.body(mut l: Lifter, name: str, line: u64, params: Vec<u32>, block: u32, around: Vec<Stand>) -> Doing {
-    let d = Doing { name: name.clone(), line, path: l.scripts[l.at].path.clone() }
+    let d = Doing { name: name.clone(), line, path: l.scripts[l.at].path.clone(), params: params.map { p => l.name(l.start_taken(p)) } }
     let scope = around.clone()
     for p in params { let x = l.name(l.start_taken(p)); if !x.is_empty() && stand(scope, x).is_none() { scope.push(Stand { name: x.clone(), value: .Some(.Its { field: "param:$x" }) }) } }
     l.visit(block, mut d, mut scope)
@@ -1016,10 +1017,13 @@ fn Lifter.conclude(mut l: Lifter) {
         follow.retain { f => !f.told().contains("{\"its\":\"param:") } // the rest is about something a sentence would not know
         if follow.len() < much { l.unknown.push("${d.path}:${d.line}  what else ${d.name} does") }
         let g = Grouped { d: d.clone(), follow }
-        if d.does[0] is .Add { with, .. } { for m in d.musts {
-            let .Some(v) = m.value else { continue }
-            for w in with { if w.1 == v { g.limits.push(.In { field: w.0.clone(), not: false, set: m.set.clone(), by: .None }); break } }
-        } }
+        for m in d.musts {
+            let field = ""
+            if d.does[0] is .Add { with, .. } { for w in with { if m.value == .Some(w.1.clone()) { field = w.0.clone(); break } } }
+            let itself = field.is_empty() && !mine.is_empty() && m.value == .Some(mine[0].clone()) && m.set == plural(e.thing)
+            if !field.is_empty() { g.limits.push(.In { field, not: false, set: m.set.clone(), by: .None }) }
+            else if !itself { l.unknown.push("${d.path}:${d.line}  when ${d.name} refuses") }
+        }
         let at: Option<u64> = .None
         for k in 0..groups.len() { if groups[k].0.key == e.key { at = .Some(k) } }
         if at is .Some(k) { groups[k].1.push(g) } else { groups.push((e, [g])) }
@@ -1094,8 +1098,15 @@ fn noted(title: str, xs: Vec<str>) -> str {
 pub fn lift_code(all: Vec<Code>) -> Lifted fails { Stopped } {
     let l = Lifter {}
     let scripts: Vec<Coded> = []
+    let pages: Vec<Page> = []
     for c in all {
-        if c.path.ends_with(".svelte") { fail Stopped { why: "Pages can't be lifted by this program yet. Until they can: bun src/cli.ts lift ${c.path}" } }
+        if c.path.ends_with(".svelte") {
+            let page = try { runes.template.parse(c.text, runes.template.ParseOptions { keep_types: true })? } catch { runes.diagnostics.Diagnostic { message, start, .. } => fail Stopped { why: not_code(c, start.to_u64(), message) } }
+            let tops: Vec<Top> = if page.node(page.instance).data is .Script(s) { tops_of(page.js, s.program) } else { [] }
+            scripts.push(Coded { path: c.path.clone(), tops, js: page.js.clone() })
+            pages.push(Page { path: c.path.clone(), name: page_name(c.path), text: c.text.clone(), c: page, script: 0 })
+            continue
+        }
         let out = runes.js.parse(c.text, runes.js.Options { kind: .Module, typescript: true, types: .Keep })
         if !out.errors.is_empty() { fail Stopped { why: not_code(c, out.errors[0].span.start.to_u64(), out.errors[0].message) } }
         scripts.push(Coded { path: c.path.clone(), tops: tops_of(out.tree, out.tree.root), js: move out.tree })
@@ -1104,10 +1115,16 @@ pub fn lift_code(all: Vec<Code>) -> Lifted fails { Stopped } {
     let order: Vec<u64> = []
     for i in 0..scripts.len() { put_in_order(scripts, i, mut seen, mut order) }
     for i in order { l.scripts.push(scripts[i].clone()) }
+    for p in mut pages {
+        for i in 0..l.scripts.len() { if l.scripts[i].path == p.path { p.script = i } }
+        let again: Option<u64> = .None
+        for i in 0..l.pages.len() { if l.pages[i].name == p.name { again = .Some(i) } }
+        if p.c.module != 0 { l.at = p.script; l.missed(p.c.node(p.c.module).start, "<script module>") }
+        if again is .Some(i) { l.pages[i] = p.clone() } else { l.pages.push(p.clone()) }
+    }
     for pass in 0..7u64 { l.pass(pass) }
     l.conclude()
-    for m in l.page { l.meanings.push(m.clone()) }
-    for b in l.buttons { if b.1.set.is_none() { l.meanings.push(.Button { m: b.1.clone() }) } }
+    l.markup()
 
     // Being answered from outside brings fields and limits of its own, which that one sentence says.
     let said: Vec<str> = []

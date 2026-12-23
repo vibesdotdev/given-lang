@@ -12,6 +12,7 @@ import { sayerOf } from '../src/say'
 import { bloodPath } from '../src/targets/blood.try'
 import { liftAll } from '../src/lift'
 import { external } from '../src/targets/external'
+import { svelte } from '../src/targets/svelte'
 import { typescript } from '../src/targets/typescript'
 import { dir, FULL, grow, lock } from './helpers'
 import { program as plain, spoiled, worked } from './random'
@@ -504,7 +505,7 @@ describe('code back to sentences', () => {
     else if (theirs.code !== 1 || !theirs.err.includes("can't be read as code")) expect(theirs.out + theirs.err).toBe(`${ours}\n`)
     return theirs.out + theirs.err
   }
-  const made = (spec: Spec): Code[] => typescript.units(spec).map((u) => ({ path: u.path, text: u.text() })).filter((x) => !/(^|\/)(given|store)\.ts$/.test(x.path))
+  const made = (spec: Spec, target: { units: typeof typescript.units } = typescript): Code[] => target.units(spec).map((u) => ({ path: u.path, text: u.text() })).filter((x) => !/(^|\/)(given|store)\.ts$/.test(x.path))
   const ordinary = `export interface TeamMember { id: number; name: string; active: boolean; score: number; joined: Day; role: 'admin' | 'guest' }
 interface Task {
   id: number
@@ -561,7 +562,7 @@ tasks.length = 0
     for (const path of EVERY) {
       let spec: Spec
       try { spec = read(readFileSync(path, 'utf8'), path) } catch { continue } // one shows a refusal
-      expect(both(made(spec))).not.toContain('Not understood')
+      for (const target of [typescript, svelte]) expect(both(made(spec, target))).not.toContain('Not understood')
     }
   }, 60_000)
   test('the same from programs made at random', () => {
@@ -583,7 +584,33 @@ tasks.length = 0
       both(at < team.length ? team.map((x, k) => (k === at ? { ...x, text: spoiled(x.text, i) } : x)) : [{ path: 'tasks.ts', text: spoiled(ordinary, i) }])
     }
   }, 60_000)
+  const members = readFileSync('examples/lift/Members.svelte', 'utf8')
+  test('an ordinary page', () => {
+    const page = (from: string, to: string) => { expect(members).toContain(from); return both([{ path: 'Members.svelte', text: members.replace(from, to) }]) }
+    expect(both([{ path: 'Members.svelte', text: members }])).toContain('Each user in active users has a "Remove" button to remove that user.')
+    expect(page('{#each activeUsers as', '{#each [...activeUsers].sort((a, b) => b.id-a.id) as')).toContain('with name, newest first.')
+    expect(page('{#each activeUsers as', '{#each activeUsers.toSorted(() => Math.random()) as')).toContain('the order of active users')
+    // A button that is there only sometimes is not one that is always there.
+    const some = page('<button onclick={() => removeUser(user.id)}>Remove</button>', '{#if user.name}<button onclick={() => removeUser(user.id)}>Remove</button>{/if}')
+    expect(some).toContain('{#if user.name}')
+    expect(some).not.toContain('"Remove" button')
+    expect(page('<script lang="ts">', '<script module>\n  let n = 1\n</script>\n<script lang="ts">')).toContain('Members.svelte:1  <script module>')
+    page('<ul>', '<svelte:head><title>People</title><meta property="og:title" content="People" /><meta name="robots" content="none" /></svelte:head><p>Hello</p><ul>')
+    // Each thing a function is given goes where it is used, and not all of them where the first one does.
+    page('  function exportCsv', `  function rename(id: number, name: string) { users = users.map((u) => (u.id === id ? { ...u, name } : u)) }\n  function exportCsv`)
+    const renamed = both([{ path: 'M.svelte', text: members.replace('  function exportCsv', `  function rename(id: number, name: string) { users = users.map((u) => (u.id === id ? { ...u, name } : u)) }\n  function exportCsv`).replace('removeUser(user.id)}>Remove', "rename(user.id, 'x')}>Rename") }])
+    expect(renamed).toContain('has a "Rename" button to set name of that user to "x".')
+  })
+  test('pages that someone left halfway', () => {
+    const team = made(read(text('team')), svelte)
+    const pages = team.flatMap((x, i) => (x.path.endsWith('.svelte') ? [i] : []))
+    for (let i = 0; i < 200; i++) {
+      const at = pages[i % (pages.length * 2)]
+      both(at === undefined ? [{ path: 'Members.svelte', text: spoiled(members, i) }] : team.map((x, k) => (k === at ? { ...x, text: spoiled(x.text, i) } : x)))
+    }
+  }, 60_000)
   test('a file that is not there, or is not code', () => {
+    expect(both([{ path: 'A.svelte', text: '<ul>\n{#each' }])).toMatch(/^A\.svelte:\d+ can't be read as code: /)
     expect(both([{ path: 'a.ts', text: 'let users = [' }])).toMatch(/^a\.ts:1 can't be read as code: /)
     for (const command of [[program], [process.execPath, `${process.cwd()}/src/cli.ts`]]) expect(said([...command, 'lift', 'gone.ts'], '.')).toEqual({ out: '', err: 'There is no file gone.ts.\n', code: 1 })
   })
