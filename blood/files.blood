@@ -97,12 +97,17 @@ pub fn uses_in(text: str) -> Vec<str> {
 pub fn base_name(key: str) -> str { let p = key.split("/"); p[p.len() - 1].clone() }
 
 pub fn read(files: Vec<File>, key: str, above: Vec<str>) -> Spec fails { Trouble } {
+    let r = read_so_far(files, key, above)?
+    r.whole_file()?
+    r.spec.clone()
+}
+/// Every sentence, before looking at whether they are right together.
+fn read_so_far(files: Vec<File>, key: str, above: Vec<str>) -> Reader fails { Trouble } {
     let text = ""
     for f in files { if f.path == key { text = f.text.clone() } }
     let r = Reader { spec: Spec {}, files: Files { all: files.clone(), key: key.clone(), above: above.clone() }, s: Sentence { n: 0, line: 0, words: "" } }
     for s in sentences(text)? { r.take(s)? }
-    r.whole_file()?
-    r.spec.clone()
+    r
 }
 
 fn Reader.uses(mut r: Reader) -> Meaning fails { Trouble } {
