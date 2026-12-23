@@ -1,4 +1,5 @@
 // The part of Given that is written in Blood, held to the same answers as the part written in TypeScript.
+import { Database } from 'bun:sqlite'
 import { beforeAll, describe, expect, test } from 'bun:test'
 import { appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
@@ -381,3 +382,108 @@ Show users as a list with last-name, sorted by last-name.` }, TO_BLOOD)
     expect(r.code).toBe(1)
   })
 })
+
+describe('a database', () => {
+  const ts = [process.execPath, `${process.cwd()}/src/cli.ts`]
+  /** What both say of a database, each of its own copy. After it, both copies have the same in them. */
+  const both = (app: string, make: string, ...words: string[][]) => {
+    const all = [ts, [program]].map((command) => {
+      const at = dir()
+      mkdirSync(at, { recursive: true })
+      writeFileSync(`${at}/app.given`, app)
+      if (make) { const db = new Database(`${at}/app.db`); db.exec(make); db.close() }
+      const heard = words.map((w) => { const r = said([...command, ...w], at); return { ...r, out: r.out.replaceAll(at, 'HERE'), err: r.err.replaceAll(at, 'HERE') } })
+      if (!existsSync(`${at}/app.db`)) return { heard, has: [] }
+      const db = new Database(`${at}/app.db`)
+      const has = db.query('SELECT type, name, sql FROM sqlite_master ORDER BY rowid').all() as { type: string; name: string }[]
+      return { heard, has: [...has, ...has.filter((x) => x.type === 'table').map((x) => db.query(`SELECT * FROM "${x.name.replaceAll('"', '""')}"`).all())] }
+    })
+    expect(all[1]).toEqual(all[0]!)
+    return all[0]!.heard
+  }
+  const data = (...more: string[]) => ['data', 'app.given', '--db', 'app.db', ...more]
+  for (const path of EVERY.filter((p) => !ALONE.includes(p) && !p.includes('clinic'))) test(`is made ready the same for ${path}`, () => {
+    both(readFileSync(path, 'utf8'), '', data(), data('--apply'), data(), data('--rules'), data('--rules', '--apply'), data('--rules', '--apply'), data(), ['lift', 'app.db'])
+  }, 60_000)
+  test('and is told the same about what is already in it', () => {
+    let broken = 0
+    for (let seed = 600; seed < 612; seed++) {
+      let x = seed * 2654435761
+      const upto = (n: number) => { x = (Math.imul(x ^ (x >>> 15), 2246822519) + 0x9e3779b9) >>> 0; return x % n }
+      const rows = (n: number, row: (id: number) => string) => Array.from({ length: n }, (_, i) => `(${row(i + 1)})`).join(', ')
+      const app = `${worked(seed)}\nThere are never more than 2 bookings per room.\nGiven user with id equals 1 as user A.\nGiven users from @db.users.\nGiven rooms from @db.rooms.\nGiven bookings from @db.bookings.`
+      const make = `CREATE TABLE users (id INTEGER PRIMARY KEY, age INT);
+        CREATE TABLE Rooms (id INTEGER PRIMARY KEY, size NUMERIC, is_open BOOLEAN, owner_id INTEGER);
+        CREATE TABLE bookings (id INTEGER PRIMARY KEY, room_id INTEGER REFERENCES Rooms (id), cost REAL);
+        INSERT INTO users VALUES ${rows(3, (i) => `${i}, ${['NULL', upto(4)][upto(2)]}`)};
+        INSERT INTO Rooms VALUES ${rows(4, (i) => `${i}, ${upto(4)}, ${upto(2)}, ${1 + upto(4)}`)};
+        INSERT INTO bookings VALUES ${rows(9, (i) => `${i}, ${1 + upto(5)}, ${upto(6) / 2}`)}`
+      const [r] = both(app, make, data(), data('--rules'), ['lift', 'app.db'])
+      if (r!.out.includes('already break')) broken++
+    }
+    expect(broken).toBeGreaterThan(8)
+  }, 60_000)
+  test('that the sentences disagree with, or that has odd things in it', () => {
+    const app = 'A user has a name, a last-name, an admin flag, an age number, a start date and a status of open or shut.\nThere is one counter with count equals 10.\nA note belongs to a user and has a text.\nThere are never users with name equals "Bo\'s" or last-name equals "x".\nThere are never users whose age is more than 3.\nThere are never users with admin equals true.\nGiven users from @db.users.'
+    const make = (users: string) => `CREATE TABLE users (${users}); CREATE VIEW shown AS SELECT * FROM users; CREATE TABLE "order items" (id INTEGER PRIMARY KEY); CREATE TABLE pairs (a, b);`
+    both(app, make('id INTEGER PRIMARY KEY, name TEXT, last_name TEXT, is_admin INTEGER, age REAL, "start" TEXT, status TEXT'), data(), data('--rules'), data('--rules', '--apply'), data('--apply'), ['lift', 'app.db'])
+    both(app, `${make('id TEXT PRIMARY KEY, name INT, last_name, admin BOOLEAN NOT NULL, Age NUMERIC, extra TEXT NOT NULL, other TEXT NOT NULL DEFAULT 1')} INSERT INTO users VALUES ('a', 2, NULL, 1, 4, '', '')`, data(), data('--apply'), ['lift', 'app.db'])
+    const [r] = both(app, `${make('id INTEGER PRIMARY KEY, name TEXT, last_name TEXT, admin BOOLEAN, age REAL, start TEXT, status TEXT')} INSERT INTO users VALUES (1, 'Bo''s', 'q"\n\té', 0, 1.5, '2026-01-01', 'open'), (2, '', 'x', 7, 9.25, NULL, 'shut'), (3, 'z', '', 0, 5, '', 'open')`, data(), data('--apply'), data())
+    expect(r!.out).toContain('age 9.25')
+    for (const more of ['"first name" TEXT, "count" INT, photo BLOB, "state" TEXT CHECK ("state" IN (\'on\', \'Off\')), has_pets INT CHECK(has_pets in (0,1)), born DATETIME', 'a TEXT, A2 VARCHAR(20), "if" TEXT, "order" INT, "user_id" INT'])
+      both('A user has a name.', `CREATE TABLE users (id INTEGER PRIMARY KEY, ${more}); CREATE TABLE person (id INTEGER PRIMARY KEY, user_id INT, boss INTEGER REFERENCES users); CREATE TABLE when_ (id INTEGER PRIMARY KEY); CREATE TRIGGER t AFTER INSERT ON users BEGIN SELECT 1; END`, ['lift', 'app.db'], data())
+    both('A user has a name.', '', ['data', 'app.given'], ['lift', 'app.db'], ['lift', 'nowhere.given'])
+  }, 60_000)
+  test('is left as it was when anything goes wrong, whatever is used to reach it', () => {
+    const app = 'A user has a name.\nA note belongs to a user.\nGiven users from @db.users.\nGiven notes from @db.notes.'
+    for (const has of ['node', 'bun', 'deno', 'sqlite3'].filter((x) => Bun.which(x))) {
+      const at = dir()
+      mkdirSync(`${at}/bin`, { recursive: true })
+      symlinkSync(Bun.which(has)!, `${at}/bin/${has}`)
+      writeFileSync(`${at}/app.given`, app)
+      const db = new Database(`${at}/app.db`)
+      db.exec('CREATE TABLE things (id INTEGER PRIMARY KEY); CREATE INDEX notes ON things (id)') // so there can't be a table of that name
+      const run = (...words: string[]) => { const p = Bun.spawnSync([program, ...words], { cwd: at, env: { ...process.env, PATH: `${at}/bin` } }); return [p.exitCode, p.stdout.toString() + p.stderr.toString()] }
+      expect([has, ...run(...data('--rules', '--apply'))]).toEqual([has, 1, expect.stringContaining('Nothing was changed, because this went wrong: there is already an index named notes')])
+      expect(db.query('SELECT count(*) AS n FROM sqlite_master').get()).toEqual({ n: 2 })
+      db.exec('DROP INDEX notes; INSERT INTO things VALUES (1)')
+      expect([has, ...run(...data('--rules', '--apply'))]).toEqual([has, 0, expect.stringContaining('done   app.db')])
+      expect([has, ...run(...data('--rules'))]).toEqual([has, 0, expect.stringContaining('keeps every promise')])
+    }
+  }, 60_000)
+})
+
+test('loose English becomes the same sentences, whatever the model answers', async () => {
+  const go = async (source: string, wish: string, answers: string[], ...more: string[]) => {
+    const all = []
+    for (const command of [[process.execPath, `${process.cwd()}/src/cli.ts`], [program]]) {
+      const at = dir()
+      mkdirSync(at, { recursive: true })
+      if (source) writeFileSync(`${at}/app.given`, source)
+      answers.forEach((a, i) => writeFileSync(`${at}/answer${i + 1}`, a))
+      const model = `n=$(cat ${at}/n 2>/dev/null || echo 0); n=$((n+1)); echo $n > ${at}/n; cat > ${at}/asked$n; [ -f ${at}/answer$n ] || exit 3; cat ${at}/answer$n`
+      const p = Bun.spawnSync([...command, 'draft', 'app.given', wish, ...more], { cwd: at, env: { ...process.env, GIVEN_COMMAND: model } })
+      all.push({ code: p.exitCode, out: p.stdout.toString(), err: p.stderr.toString(), files: everything(at) })
+    }
+    expect(all[1]).toEqual(all[0]!)
+    return all[0]!
+  }
+  const app = `${PEOPLE}\nA session belongs to a user.\nWhenever a user is removed, remove that user's sessions.`
+  const once = await go(app, 'kick people  out\nwhen we disable them', ["```\n1. Whenever a user is removed from active users, remove that user's sessions\n```\n"], '--accept')
+  expect(once.files['app.given']).toContain('# Asked for: kick people out when we disable them')
+  expect(once.out).toContain('A difference this makes:')
+  await go(app, 'x', ['Kick them out.', '- Forget statement 4.', 'Forget statement 4.'], '--accept')
+  await go(app, 'x', ['Never have sessions of inactive users.', 'There are never sessions whose user is not in active users.', 'Only add a session when its user is in active users.\nThere are never sessions whose user is not in active users.\nWhenever a user is removed from active users, remove that user\'s sessions.'])
+  await go(app, 'x', ['Sure!\n* CANNOT: sending email \nsorry'])
+  await go(app, 'x', ['# nothing\n'])
+  await go(app, 'x', ['What?', 'No.', 'Why?', 'Hm.'])
+  await go(app, 'x', [])
+  await go(app, ' ', [])
+  await go('A user has', 'x', [])
+  await go('', 'a list of things to do', ['A todo has a title and a done flag.\nShow todos as a list with title.'], '--accept')
+  for (const i of [700, 703]) {
+    const lines = worked(i).split('\n')
+    await go(lines.slice(0, -2).join('\n'), 'more', [lines.slice(-2).join('\n'), lines.at(-2)!], '--upto', '1')
+    await go(worked(i), 'less', [`Forget statement ${lines.length - 1}.`, 'Forget statement 6.'], '--upto', '1')
+  }
+}, 110_000)

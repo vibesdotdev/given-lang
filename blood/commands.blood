@@ -1,0 +1,56 @@
+namespace given
+
+// The commands that work on something else than sentences: a wish, a database, or code. What they say is in src/cli.ts too.
+
+fn draft_for(path: str, wish: str, upto: u64, accepting: bool, p: Paint, mut out: Printed) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Halt, Odd, given.english.Stopped, std.sys.IoError } {
+    if wish.is_empty() { fail Halt { why: "Say what you want in quotes: given draft app.given \"kick people out when we disable them\"" } }
+    let source = try { std.sys.Fs.read_text(path)? } catch { _ => "" }
+    let d = try { given.english.draft(source, wish, path, upto)? } catch { given.english.Trouble { .. } => { let _ = load(path, p)?; return }, _ => ? }
+    if !d.why.is_empty() { fail Halt { why: "${p.with(31, "I could not put that into sentences.")}\n${d.why}" } }
+    out.line("You said:    $wish\nI would add:\n")
+    read_back(d.spec, d.from, p, mut out)
+    for n in d.notes { out.line("\n$n") }
+    for b in d.broken {
+        out.line("\n${p.with(31, "BREAKS")} ${b.title}.")
+        for i in 0..b.story.len() { out.line("       ${i + 1}. ${b.story[i]}") }
+    }
+    if !accepting { out.line("\nNothing was changed. Say --accept to add this."); return }
+    if !d.broken.is_empty() { fail Halt { why: "\nNot added, because something breaks." } }
+    // What was asked for stays beside them.
+    let words: Vec<str> = wish.replace("\n", " ").replace("\t", " ").split(" ")
+    words.retain { w => !w.is_empty() }
+    std.sys.Fs.write(path, std.bytes.of_str("${std.text.trim_end(source)}${if std.text.trim(source).is_empty() { "" } else { "\n\n" }}# Asked for: ${std.text.join(words, " ")}\n\n${std.text.join(d.sentences, "\n")}\n"))?
+    out.line("\n${p.with(32, "Added")} to $path.")
+}
+
+/// Is everything as it should be?
+fn data_for(spec: given.english.Spec, path: str, applying: bool, rules: bool, p: Paint, mut out: Printed) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Halt, Odd, given.english.Stopped, std.sys.IoError } {
+    if path.is_empty() { fail Halt { why: "Say which database with --db, such as --db app.db." } }
+    let fresh = !std.sys.Fs.exists(path)?
+    if fresh && !applying { out.line(p.dim("$path does not exist yet, so this is for an empty one.")) }
+    let at = if fresh { "" } else { whole_path(path)? }
+    let plan = spec.plan(if fresh { given.english.Shape {} } else { given.english.Shape.read(at)? }, at, rules)?
+    for x in plan.problems { out.line("${p.with(31, "DISAGREES")} $x") }
+    for x in plan.wrong { out.line("${p.with(31, "BREAKS")} $x") }
+    for x in plan.needs {
+        let lines = x.run.split("\n")
+        let many = lines.len()
+        if many > 12 { lines.truncate(10); lines.push("… ${many - 10} more lines") }
+        out.line("${p.with(32, "needs")}  ${x.why}:")
+        out.line("       ${p.dim(std.text.join(lines, "\n")).replace("\n", "\n       ")}")
+    }
+    if plan.needs.is_empty() && plan.problems.is_empty() { out.line("${p.with(32, "ready")}  $path has everything these sentences need.") }
+    if plan.wrong.is_empty() && plan.problems.is_empty() && !fresh { out.line("${p.with(32, "holds")}  Everything already in it keeps every promise.") }
+    if !plan.problems.is_empty() { return false }
+    if applying && !plan.needs.is_empty() {
+        given.english.apply(whole_path(path)?, plan, fresh)?
+        out.line("${p.with(32, "done")}   $path")
+    } else if !plan.needs.is_empty() { out.line("Nothing was changed. Say --apply to do this.") }
+    plan.wrong.is_empty()
+}
+
+fn lift_for(path: str, mut out: Printed) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Halt, Odd, given.english.Stopped, std.sys.IoError } {
+    if !std.sys.Fs.exists(path)? { fail Halt { why: "There is no file $path." } }
+    if !(path.ends_with(".db") || path.ends_with(".sqlite") || path.ends_with(".sqlite3")) { fail Halt { why: "Code can't be lifted by this program yet. Until it can: bun src/cli.ts lift $path" } }
+    out.line(given.english.lift_database(whole_path(path)?)?)
+}

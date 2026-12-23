@@ -78,5 +78,5 @@ if (import.meta.main) {
     }
   }))
   results.forEach((r) => console.log(r.text))
-  console.log(`\n${results.filter((r) => r.right).length} of ${cases.length} right, with ${process.env.GIVEN_MODEL ?? 'sonnet'}`)
+  console.log(`\n${results.filter((r) => r.right).length} of ${cases.length} right, with ${process.env.GIVEN_MODEL ?? 'the default model'}`)
 }

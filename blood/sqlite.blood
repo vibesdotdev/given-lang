@@ -36,7 +36,7 @@ try {
     }
     if (!db) {
       if (!path) copyFileSync(start, now)
-      db = reads ? new Database(path, { readonly: true, readOnly: true }) : new Database(path || now)
+      db = reads ? new Database(path, globalThis.Bun ? { readonly: true } : { readOnly: true }) : new Database(path || now)
       run(db, `${path ? '' : quick}${settings}`)
     }
     const out = { saw: [] }
@@ -86,7 +86,7 @@ fn Asking.script(a: Asking, folder: str, until: Vec<u64>) -> Script {
         }
         s.places.push(Place { line: s.line, attempt: i, nth: LATER })
         if !a.why.is_empty() { s.add(".print given why\n${a.why};\n") }
-        if !x.does.is_empty() { s.add(".print given undone\nROLLBACK;\n") }
+        if !x.does.is_empty() { s.add(".bail off\n.print given undone\nROLLBACK;\n") }
         for sql in x.see { s.add(".print given sees\n$sql;\n") }
         s.add(".print given done\n")
     }
@@ -104,7 +104,10 @@ fn complaint(said: str) -> Option<(u64, str)> {
     .Some((n, what))
 }
 fn Asking.with_program(a: Asking, folder: str) -> Vec<Outcome> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, std.sys.IoError } {
-    let args: Vec<str> = ["-batch", "-init", ""]
+    write("$folder/own", "")? // instead of the settings someone has for themselves
+    let args: Vec<str> = ["-batch", "-init", "$folder/own"]
+    // Of a database that is there already nothing may be kept once something fails.
+    if !a.path.is_empty() && !a.reads { args.push("-bail") }
     if a.reads { args.push("-readonly") }
     if !a.path.is_empty() { args.push(a.path.clone()) }
     // It goes on after something fails, so an attempt where that happens halfway is made again up to there.
@@ -126,7 +129,8 @@ fn Asking.with_program(a: Asking, folder: str) -> Vec<Outcome> needs { std.sys.E
             wrong[found.attempt] = .Some(c.1.clone())
             if found.nth + 1 < a.attempts[found.attempt].does.len() && until[found.attempt] == LATER { until[found.attempt] = found.nth; again = true }
         }
-        if again { continue }
+        if again && a.path.is_empty() { continue }
+        if !a.path.is_empty() && !a.reads && wrong[0].is_some() { return [Outcome { wrong: wrong[0].clone() }] }
         let out: Vec<Outcome> = []
         let now = Outcome {}
         let part = ""

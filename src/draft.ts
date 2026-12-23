@@ -19,7 +19,8 @@ const SYSTEM = 'You turn requests into sentences of a small controlled language 
 export const localModel: Model = async (prompt) => {
   const command = process.env.GIVEN_COMMAND
     ? ['sh', '-c', process.env.GIVEN_COMMAND]
-    : ['claude', '-p', '--model', process.env.GIVEN_MODEL ?? 'sonnet', '--system-prompt', SYSTEM, '--tools', '', '--setting-sources', '', '--strict-mcp-config', '--disable-slash-commands', '--no-session-persistence']
+    : ['claude', '-p', '--system-prompt', SYSTEM, '--tools', '', '--setting-sources', '', '--strict-mcp-config', '--disable-slash-commands', '--no-session-persistence', ...(process.env.GIVEN_MODEL ? ['--model', process.env.GIVEN_MODEL] : [])]
+  if (!Bun.which(command[0]!)) throw new Error('There is no model here to ask. GIVEN_COMMAND can say what to ask instead: any command that reads a question and writes an answer.')
   const p = Bun.spawn(command, { stdin: new Blob([prompt]), stdout: 'pipe', stderr: 'pipe', cwd: process.env.TMPDIR ?? '/tmp' })
   const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited])
   if (code) throw new Error(`The model could not be asked: ${(err || out).trim().slice(0, 500)}`)
