@@ -18,3 +18,7 @@ Show a "Clear finished" button to remove finished todos.
 For example, add a todo with title equals "Milk", then there is 1 left todo.
 For example, add a todo with title equals "", then it is refused.
 For example, add a todo with title equals "Milk" and add a todo with title equals "Eggs" and done equals true and press "Clear finished", then there is 1 todo.
+
+# People expect what they just typed at the top.
+
+Instead of statement 9, show todos as a list with title, newest first.

@@ -1,7 +1,7 @@
 // Middle form to English. This is the read-back: how the machine says what it understood, in the
 // same language it reads. tests/given.test.ts checks that reading a read-back changes nothing.
 
-import { plural, singular, thingOf, type Column, type Effect, type Field, type Limit, type Meaning, type Pred, type Some, type Spec, type Step, type Value } from './ir'
+import { plural, singular, thingOf, type Column, type Effect, type Field, type Limit, type Meaning, type Order, type Pred, type Some, type Spec, type Step, type Value } from './ir'
 
 /** What saying a sentence needs to know about the names in it. */
 export type Voice = { thing(set: string): string; single(set: string): boolean }
@@ -145,7 +145,7 @@ export class Sayer {
       case 'atmost':
         return `there are never ${this.limit(m)}`
       case 'show':
-        return `show ${m.set} as a list${m.fields.length ? ` with ${list(m.fields.map((c) => this.column(c)))}` : ''}`
+        return `show ${m.set} as a list${m.fields.length ? ` with ${list(m.fields.map((c) => this.column(c)))}` : ''}${m.order ? `, ${this.order(m.set, m.order)}` : ''}`
       case 'text':
         return `show "${m.text}"`
       case 'tell':
@@ -169,6 +169,12 @@ export class Sayer {
         return `forget statement ${m.n}`
     }
   }
+  private order(set: string, o: Order): string {
+    if (o.by === 'id') return o.down ? 'newest first' : 'oldest first'
+    return this.isText(set, o.by) ? `sorted by ${o.by}` : `${o.down ? 'highest' : 'lowest'} ${o.by} first`
+  }
+
+  isText: (set: string, field: string) => boolean = () => false
   box: (set: string, field: string) => string = () => 'an input'
 
   say(m: Meaning): string { return capital(this.sentence(m)) + '.' }
@@ -177,6 +183,7 @@ export class Sayer {
 export function sayerOf(spec: Pick<Spec, 'things' | 'views' | 'buttons'>): Sayer {
   const s = new Sayer(voiceOf(spec))
   s.pressed = (label) => { const b = spec.buttons.find((x) => x.label === label && x.set); return b ? voiceOf(spec).thing(b.set!) : 'thing' }
+  s.isText = (set, field) => thingOf(spec, set).fields.find((f) => f.name === field)?.type === 'text'
   s.box = (set, field) => (thingOf(spec, set).fields.find((f) => f.name === field)?.type === 'flag' ? 'a checkbox' : 'an input')
   return s
 }

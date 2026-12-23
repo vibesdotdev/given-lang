@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { basename, dirname, resolve } from 'node:path'
 import {
   canonical, emptySpec, plural, singular, thingOf,
-  type Column, type Effect, type Field, type Limit, type Lit, type Meaning, type Module, type N, type Pred, type Some, type Spec, type Statement, type Step, type Thing, type Value,
+  type Column, type Effect, type Field, type Limit, type Lit, type Meaning, type Module, type N, type Order, type Pred, type Some, type Spec, type Statement, type Step, type Thing, type Value,
 } from './ir'
 
 export class ReadError extends Error {
@@ -43,6 +43,9 @@ export const FORMS = [
   'Show people here.',
   'Show the count of the counter.',
   'Show active users as a list with name and the number of sessions.',
+  'Show users as a list with name, newest first.',
+  'Show users as a list with name, highest age first.',
+  'Show users as a list with name, sorted by name.',
   'Show a form to add a user with name and age.',
   'Show a "Sign everyone out" button to remove sessions.',
   'Each user has a checkbox for active.',
@@ -682,8 +685,29 @@ class Reader {
         const f = this.word('a field')
         if (f !== 'id') this.field(t, f, () => ({ name: f, type: 'text' }))
         fields.push(f)
-      } while (this.eat(',', 'and') || this.eatAny(',', 'and'))
-    return [{ kind: 'show', set, fields }]
+      } while (!this.startsOrder() && (this.eat(',', 'and') || this.eatAny(',', 'and')))
+    const order = this.startsOrder() ? this.order(t) : undefined
+    return [{ kind: 'show', set, fields, ...(order ? { order } : {}) }]
+  }
+
+  private startsOrder(): boolean {
+    const k = this.peek() === ',' ? 1 : 0
+    const [a, b, c] = [this.peek(k), this.peek(k + 1), this.peek(k + 2)]
+    return (['newest', 'oldest'].includes(a) && b === 'first') || (['highest', 'lowest'].includes(a) && c === 'first') || (a === 'sorted' && b === 'by')
+  }
+
+  /** ", newest first", ", highest price first" or ", sorted by title" */
+  private order(t: Thing): Order {
+    this.eat(',')
+    const way = this.word('an order')
+    if (way === 'newest' || way === 'oldest') return this.expect('first'), way === 'newest' ? { by: 'id', down: true } : { by: 'id' }
+    if (way === 'sorted') this.expect('by')
+    const by = this.word('a field')
+    const type = way === 'sorted' ? 'text' : 'number'
+    const f = this.field(t, by, () => ({ name: by, type }))
+    if (f.type !== type) this.fail(`${by} is not a ${type}, so it can't be put in order this way`, f.type === 'number' ? `Say "highest ${by} first" or "lowest ${by} first".` : f.type === 'text' ? `Say "sorted by ${by}".` : 'Only text and numbers have an order.')
+    if (way !== 'sorted') this.expect('first')
+    return way === 'highest' ? { by, down: true } : { by }
   }
 
   private use(): Meaning {
@@ -854,6 +878,7 @@ export const fromDisk: Open = (path, from) => {
 /** Put one more sentence into force. */
 function take(spec: Spec, s: { n: number; line: number; words: string }, open: (s: { n: number; line: number }, path: string) => Module) {
   const statement: Statement = { ...s, meanings: [] }
+  const page = spec.page
   statement.meanings = new Reader(s, tokenize(s.words), spec, (path) => open(s, path)).read()
   spec.statements.push(statement)
   for (const m of statement.meanings) {
@@ -869,6 +894,14 @@ function take(spec: Spec, s: { n: number; line: number; words: string }, open: (
     else if (m.kind === 'source') spec.sources.push(withN)
     else if (m.kind === 'example') spec.examples.push(withN)
     if (['show', 'text', 'tell', 'value', 'form'].includes(m.kind) || (m.kind === 'button' && !m.set)) spec.page.push(withN)
+  }
+  // What replaces something on the page takes its place there.
+  const [first] = statement.meanings
+  const at = first?.kind === 'forget' ? page.findIndex((x) => x.n === first.n) : -1
+  if (at >= 0) {
+    const mine = spec.page.filter((x) => x.n === s.n)
+    spec.page = spec.page.filter((x) => x.n !== s.n)
+    spec.page.splice(at, 0, ...mine)
   }
 }
 

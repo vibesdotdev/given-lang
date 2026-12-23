@@ -38,7 +38,8 @@ const cases: { base: string; wish: string; want?: string | string[] }[] = [
   { base: SHOP, wish: "we can't sell what we don't have, so stock can't go negative", want: 'Refuse anything that leaves products with stock less than 0.' },
   { base: SHOP, wish: 'only let people order stuff that is in stock', want: 'Get products with stock more than 0 as products in stock.\nOnly add an order when its product is in products in stock.' },
   { base: USERS, wish: 'email everyone when a user signs up' },
-  { base: TODO, wish: 'sort my todos with the newest first' },
+  { base: TODO, wish: 'sort my todos with the newest first', want: 'Instead of statement 5, show todos as a list with title, newest first.' },
+  { base: SHOP, wish: 'let me search products by name' },
   { base: USERS, wish: 'only admins can delete other users' },
   { base: SHOP, wish: 'cancel orders that are older than 30 days' },
 ]

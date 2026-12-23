@@ -24,6 +24,16 @@ describe('reading', () => {
     expect(() => read('Users should be happy.')).toThrow(ReadError)
     expect(() => read('A user has an active flag.\nGet users with actve equals true as active users.')).toThrow(/no "actve"/)
   })
+  test('lists can only be put in an order their fields have', () => {
+    const show = (order: string) => () => read(`A user has a name, an active flag and an age number.\nShow users as a list with name, ${order}.`)
+    for (const good of ['newest first', 'oldest first', 'highest age first', 'lowest age first', 'sorted by name']) expect(show(good)).not.toThrow()
+    expect(show('highest name first')).toThrow(/not a number/)
+    expect(show('sorted by active')).toThrow(/not a text/)
+  })
+  test('what replaces something on the page takes its place', () => {
+    const spec = read(`A user has a name.\nShow "Top".\nShow users as a list with name.\nShow "End".\nInstead of statement 3, show users as a list with name, newest first.`)
+    expect(spec.page.map((p) => p.kind)).toEqual(['text', 'show', 'text'])
+  })
   test('a name still in use cannot be forgotten', () => {
     expect(() => read(`${BASE}\nGet active users as people here.\nForget statement 1.`)).toThrow(/no longer means anything/)
   })
@@ -72,6 +82,12 @@ describe('lifting', () => {
     if (r.status !== 'broken') throw new Error('deactivating should leave a session behind')
     expect(r.story.at(-3)).toMatch(/becomes not active|"Deactivate"/)
     expect(r.suggest).toEqual(['Whenever a user is removed from active users, remove sessions with user equals that user.'])
+  })
+  test('a sorted list keeps its order, and one with no sentence for it is reported', () => {
+    const rows = /\{#each (\S+) as/.exec(page)![1]!
+    const list = (sorted: string) => liftAll([{ path: 'M.svelte', text: page.replace(`{#each ${rows} as`, `{#each ${sorted} as`) }])
+    expect(list(`[...${rows}].sort((x, y) => y.id - x.id)`).sentences.join('\n')).toContain(', newest first')
+    expect(list(`${rows}.toSorted(() => Math.random() - 0.5)`).unknown.join()).toContain('the order of')
   })
   test('reports functions that disagree instead of picking one', () => {
     const l = liftAll([{ path: 'M.svelte', text: page.replace('function exportCsv', 'function purge(id: number) {\n    users = users.filter((u) => u.id !== id)\n  }\n\n  function exportCsv') }])

@@ -63,7 +63,11 @@ function units(spec: Spec): Unit[] {
           ...buttons.map((b) => when(b.set!, `<button onclick={() => ${w.button(b)}(${it}.id)}>${html(b.label)}</button>`)),
         ].map((c) => `    ${c}\n`)
         const cells = (m.fields.length ? m.fields : ['id']).map(cell).map((c) => `<span>${c}</span>`)
-        const body = `<h2>${capital(m.set)}</h2>\n<ul>\n  {#each $${set} as ${it} (${it}.id)}\n  <li>\n    ${cells.join(' ')}\n${controls.join('')}  </li>\n  {:else}\n  <li>No ${m.set}.</li>\n  {/each}\n</ul>\n`
+        const by = m.order?.by
+        const text = by !== undefined && by !== 'id' && fieldOf(thing, by).type === 'text'
+        const order = text ? `a.${by}.localeCompare(b.${by})` : m.order?.down ? `b.${by} - a.${by}` : `a.${by} - b.${by}`
+        const rows = `$${set}${m.order ? `.toSorted((a, b) => ${order})` : ''}`
+        const body = `<h2>${capital(m.set)}</h2>\n<ul>\n  {#each ${rows} as ${it} (${it}.id)}\n  <li>\n    ${cells.join(' ')}\n${controls.join('')}  </li>\n  {:else}\n  <li>No ${m.set}.</li>\n  {/each}\n</ul>\n`
         return `${doc([m, ...inputs, ...bare])}${script(w)}\n${body}`
       },
     }
@@ -116,4 +120,4 @@ function units(spec: Spec): Unit[] {
   return out
 }
 
-export const svelte: Target = { name: 'svelte', version: 2, units }
+export const svelte: Target = { name: 'svelte', version: 3, units }

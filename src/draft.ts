@@ -35,7 +35,7 @@ How it works:
 - "Whenever" makes something happen. "Only … when …" and "Refuse anything that leaves …" stop something from happening. "There are never …" is a promise that gets checked and does nothing by itself.
 - One word for each thing and field, in the singular: "belongs to a user" makes a field called user. Things have an id already.
 - Reuse the names the file already has. Add nothing that was not asked for.
-- There is no way to say anything about the current user, dates, sorting, searching, sending messages, or calling other services.
+- There is no way to say anything about the current user, dates, searching, sending messages, or calling other services.
 
 Answer with the sentences to add, one per line, and nothing else. No numbers, no quotes around them, no explanation.
 If the request cannot be said with these kinds of sentence, answer with one line: CANNOT: and what is missing.`

@@ -90,7 +90,7 @@ sentence is listed with its line number.
 - **The markup is not compared.** The logic under a Svelte component is replayed and compared. The
   component itself is only compiled.
 - **The Blood target reuses the lowest free id,** which a real system should not do.
-- **Not sayable yet:** who is making a change, dates and overlapping times, sorting, grids and turns,
+- **Not sayable yet:** who is making a change, dates and overlapping times, belonging to two things at once, searching, grids and turns,
   numbered lists, calling other services and what to do when they fail. `samples/` has one app for each,
   and `tests/samples.test.ts` lists which are waiting.
 - **Lifting knows a handful of common patterns** and reads only TypeScript and Svelte.

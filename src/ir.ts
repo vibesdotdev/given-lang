@@ -40,6 +40,9 @@ export type Limit = { kind: 'never'; which: Some } | { kind: 'atmost'; max: numb
 /** What "Show … as a list with …" puts on each line: a field, or how many of something it has. */
 export type Column = string | { count: string; by: string }
 
+/** Lists are oldest first unless a sentence says otherwise. Ids only ever go up, so by id is by age. */
+export type Order = { by: string; down?: true }
+
 export type Step = Effect | { do: 'press'; label: string; id?: number } | { do: 'pass'; seconds: number }
 
 export type Meaning =
@@ -55,7 +58,7 @@ export type Meaning =
   | { kind: 'guard'; act: 'add' | 'remove'; thing: string; when: Pred[] }
   | { kind: 'refuse'; what: Limit }
   | Limit
-  | { kind: 'show'; set: string; fields: Column[] }
+  | { kind: 'show'; set: string; fields: Column[]; order?: Order }
   | { kind: 'text'; text: string }
   | { kind: 'tell'; number: string }
   | { kind: 'value'; field: string; set: string } // a field of something there is only one of

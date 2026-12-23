@@ -7,7 +7,7 @@
 
 import ts from 'typescript'
 import { parse as parseSvelte } from 'svelte/compiler'
-import { canonical, plural, singular, type Column, type Effect, type Field, type Limit, type Lit, type Meaning, type Pred, type Some, type Value } from './ir'
+import { canonical, plural, singular, type Column, type Effect, type Field, type Limit, type Lit, type Meaning, type Order, type Pred, type Some, type Value } from './ir'
 import { read } from './read'
 import { Sayer } from './say'
 
@@ -518,6 +518,7 @@ class Lifter {
     const shapes = [...this.shapes.values()], views = [...this.views.values()]
     const shapeOf = (set: string) => views.find((v) => v.name === set)?.shape ?? shapes.find((x) => x.plural === set)
     const sayer = new Sayer({ thing: (set) => shapeOf(set)?.name ?? singular(set), single: (set) => this.singles.has(set) })
+    sayer.isText = (set, field) => shapeOf(set)?.fields.find((f) => f.name === field)?.type === 'text'
     sayer.box = (set, field) => (shapeOf(set)?.fields.find((f) => f.name === field)?.type === 'flag' ? 'a checkbox' : 'an input')
     return sayer
   }
@@ -618,12 +619,15 @@ class Lifter {
       const line = () => text.slice(0, n.start).split('\n').length
       if (n.type === 'Component' && this.pages.has(n.name)) return this.component(n.name)
       if (n.type === 'EachBlock' && n.context?.type === 'Identifier') {
-        const set = this.set(expr(n.expression))
+        const [rows, compare] = sortedBy(expr(n.expression))
+        const set = this.set(rows)
+        const order = compare && set && this.order(compare, set.shape)
+        if (compare && set && !order) this.unknown.push(`${path}:${line()}  the order of ${set.name}`)
         if (set) {
           const inner: Row = { name: n.context.name as string, set, within: set.name, fields: [] }
           const at = this.meanings.length
           walk(n.body, inner)
-          this.meanings.splice(at, 0, { kind: 'show', set: set.name, fields: inner.fields })
+          this.meanings.splice(at, 0, { kind: 'show', set: set.name, fields: inner.fields, ...(order ? { order } : {}) })
           return
         }
       }
@@ -685,6 +689,22 @@ class Lifter {
     walk(fragment)
   }
 
+  /** (a, b) => b.id - a.id, or a.title.localeCompare(b.title) */
+  private order(fn: ts.Expression, shape: Shape): Order | undefined {
+    if (!ts.isArrowFunction(fn) || fn.parameters.length !== 2) return
+    const [a, b] = fn.parameters.map((p) => p.name.getText(this.file))
+    const code = fn.body.getText(this.file)
+    const found = /^(\w+)\.(\w+) - (\w+)\.(\w+)$/.exec(code) ?? /^(\w+)\.(\w+)\.localeCompare\((\w+)\.(\w+)\)$/.exec(code)
+    if (!found) return
+    const [, x, f, y, g] = found
+    if (f !== g || !((x === a && y === b) || (x === b && y === a))) return
+    const by = f === 'id' ? 'id' : shape.codeNames.get(f!)
+    const type = by === 'id' ? 'number' : shape.fields.find((q) => q.name === by)?.type
+    const text = code.includes('localeCompare')
+    if (!by || type !== (text ? 'text' : 'number') || (text && x === b)) return // z to a has no sentence
+    return x === b ? { by, down: true } : { by }
+  }
+
   private click(fn: ts.ArrowFunction, row: { name: string; set: { shape: Shape } }): Effect[] | undefined {
     const scope: Scope = new Map([[row.name, { value: { its: 'id' }, row: row.set.shape }]])
     const call = ts.isBlock(fn.body) ? undefined : unwrap(fn.body)
@@ -701,6 +721,14 @@ class Lifter {
     const d = this.body('button', fn, [], fn.body, scope)
     return d.unknown.length ? undefined : d.ops.map((o) => o.effect)
   }
+}
+
+/** What a list is made from, and how it is sorted: users.toSorted(...) or [...users].sort(...) */
+function sortedBy(e: ts.Expression): [ts.Expression, ts.Expression?] {
+  if (!ts.isCallExpression(e) || !ts.isPropertyAccessExpression(e.expression) || !['toSorted', 'sort'].includes(e.expression.name.text) || !e.arguments[0]) return [e]
+  const of = unwrap(e.expression.expression)
+  const [only] = ts.isArrayLiteralExpression(of) && of.elements.length === 1 ? of.elements : []
+  return [only && ts.isSpreadElement(only) ? only.expression : of, e.arguments[0]]
 }
 
 /** The opposite condition. "Not more than" has no sentence yet, so it comes back as not understood. */
