@@ -6,6 +6,6 @@ for tag in '<title>' 'name="description"' 'rel="canonical"' 'property="og:title"
   n=$(grep -o "$tag" "$page" | wc -l)
   if [ "$n" -eq 1 ]; then grep -o "<[^<]*$tag[^<]*" "$page" | head -1; else echo "$tag is there $n times, and has to be there once"; bad=1; fi
 done
-image=$(sed -n 's#.*property="og:image" content="https://vibesdotdev.github.io/given-lang/\([^"]*\)".*#\1#p' "$page")
+image=$(sed -n 's#.*property="og:image" content="https://given.vibes.dev/\([^"]*\)".*#\1#p' "$page")
 if [ -n "$image" ] && [ -s "$1/$image" ]; then echo "The share image is there: $image"; else echo "The share image is missing: '$image'"; bad=1; fi
 exit $bad
