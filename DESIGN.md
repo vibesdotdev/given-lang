@@ -88,9 +88,8 @@ have come out as it did.
 What a proof does not cover:
 
 - **The code that is made.** That is tried with every change up to a small number, as before, and not proved.
-- **Several changes in one transaction.** A proof is about one change and all it sets off, then the next. Postgres takes everything
-  that one transaction does as one change, and judges "Only …" before the "whenever" sentences have acted, so doing two things in one transaction
-  can break what is proved for doing them in turn. A "Refuse anything …" is looked at in the end, so it does hold.
+- **What gets around the triggers.** A proof is about one change and all it sets off, then the next, and that is how the schemas for Postgres
+  and MySQL take whatever is in one transaction. What can still get past that is under [one change at a time](#one-change-at-a-time).
 - **What was there already.** It starts from nothing. `given data` looks for what breaks a promise in a database that you have.
 - **Numbers past 9007199254740991.** To the solver whole numbers have no end. Generated code refuses larger ones.
 - **That the sentences finish,** and don't depend on their order. That is still tried with a few of each.
@@ -150,17 +149,44 @@ this file could affect it. Files cannot use each other in a circle.
 
 `--to postgres` and `--to mysql` make a schema that applies every sentence itself, whatever program uses it.
 
-- **A transaction is a change.** Everything asked for happens first, then every "whenever" in rounds, and only
-  then is it seen whether anything refuses it: the order the checker uses.
+- **Every row that is changed is a change of its own.** Everything it sets off happens first, every "whenever" in rounds, and only
+  then is it seen whether anything refuses it: the order the checker uses. A button, or anything else that is said to do several things, is one change.
 - **Only what was changed is looked at.** Every change is noted down as it was and as it is, and a sentence looks
   at the rows those can matter to, also when it looks through other sets. What it looks for has an index.
 - **Changes wait only for what could matter to them.** Next section.
-- **Postgres** does this as the transaction is kept, with ordinary `INSERT`, `UPDATE` and `DELETE`. Who is
-  asking is `SET LOCAL given.me = 4`.
-- **MySQL** can't put anything off until then, so changes go between `CALL given_start()` and
-  `CALL given_finish()`, and are refused outside if any sentence could mind. A `COMMIT` in between skips the sentences until the next change.
+- **Postgres** does this by itself, with ordinary `INSERT`, `UPDATE` and `DELETE`. Who is asking is `SET LOCAL given.me = 4`.
+- **MySQL** can't do that within a statement, so changes go between `CALL given_start()` and `CALL given_finish()`, with
+  `CALL given_next()` in between if there are several. They are refused outside if any sentence could mind.
 - They are tried on a real database, made by `psql` or `mysql` wherever those already reach, and dropped after.
   `tests/databases.sh COMMAND` runs something with both.
+
+### One change at a time
+
+A transaction can hold several changes, and one statement can change many rows. Taking them all as one change is not
+safe: "Only add a visit when its door is not in full doors" would be asked before "Whenever a door is added to open doors, set full
+of that door to true" has acted, so opening a door and adding a visit in one transaction broke a promise that is proved. So they
+are taken in turn, each judged by all that the ones before it set off. That is what the checker, the proofs and SQLite mean by a change, so
+what holds there holds here, and doing things in one transaction or in several comes to the same. If one is refused, Postgres keeps nothing of
+the transaction.
+
+- **Postgres** acts on a row just before the next one is judged, and on the last one as the statement ends. This goes for several
+  rows in one statement, for `WITH`, for `COPY` and for functions of your own.
+- It costs time: adding 10,000 rows in one statement took 3 seconds, where it took a quarter of a second as one change.
+- What something points at has to be there first: a loan can't be added before its book in the same transaction.
+- If a row sets something off that changes a row the same statement was still to change, Postgres refuses the statement.
+- `TRUNCATE` tells nobody which rows go, so it is refused.
+- **MySQL** doesn't let a trigger change the table it is on, so it can't act within a statement. It refuses the second row until
+  `given_next()` or `given_finish()` has acted on the first, also when one statement changes both. Only that statement is refused: what was
+  done before it stays until you finish or roll back. Rows that no sentence minds can be changed many at a time.
+
+What remains:
+
+- **MySQL can't stop a plain `COMMIT`** before `given_finish()`, nor a statement like `CREATE TABLE`, which does the same. That one row is then
+  kept without its sentences, and until the next `given_start()` a promise can be broken. That acts on it first, by itself. If it turns out
+  to be refused, every `given_start()` says so until someone puts it right by hand.
+- **MySQL tells no trigger about `TRUNCATE`,** or about rows that a foreign key takes away. The schema has no such keys, but it can't stop the first.
+- **Whoever may switch triggers off** or set `given.within` by hand can get past all of this, on both. Give a program an account that owns no tables, and never one that is a superuser.
+  Any account can set `given.within`, so this guards against mistakes and not against someone who may already write any SQL they like.
 
 ### Side by side
 
@@ -177,18 +203,18 @@ guess of what comes next is too small, that can cost a deadlock but not a promis
 
 - **Locks are taken in one order**: rows first, by table and id, then the rest, by number. "This value in this column" is one
   of 256 numbers, so now and then two groups wait for each other for nothing.
-- **Deadlocks are rare, not impossible.** The row someone changes is locked by the database before any trigger runs, so
-  two changes that reach the same rows from different ends can still meet. The database ends one of them (`40P01` in Postgres,
+- **Deadlocks are rare, not impossible.** The row someone changes is locked by the database before any trigger runs, and locks
+  are kept until the transaction ends. So two changes that reach the same rows from different ends can still meet, and more often if a transaction holds several. The database ends one of them (`40P01` in Postgres,
   `1213` in MySQL), nothing of it is kept, and it has to be tried again.
 - **Postgres** uses advisory locks. `READ COMMITTED` always sees the latest. `REPEATABLE READ` and `SERIALIZABLE` go on seeing
   what was there when they began, so there a change that has to look is told to try again (`40001`) if anything at all was kept since.
 - **MySQL** always uses `READ COMMITTED`. `given_start` can't know what is coming, so it waits for nothing: what decides whether a row
-  may be changed is locked as that happens, and the rest by `given_finish`, which knows everything. There the locks are rows in
+  may be changed is locked as that happens, and the rest by `given_next` or `given_finish`, which know everything. There the locks are rows in
   `given_lock`. In the middle of a statement MySQL can't look again, so if someone else got in between it says to try again.
 - **What still waits**: changes to the same group, changes that all look at one total, such as "at most 5 admins", and changes
   whose reach can't be told from their own values.
 - **How it is tried**: `tests/together.test.ts` has 12 clients do random things to the same few rows, on every isolation level, and then
-  does all that was kept once more, one at a time, with the interpreter. Both have to end the same. With the waiting taken out, they don't.
+  does all that was kept once more, one at a time, with the interpreter. Some do up to three changes in one transaction, or three rows in one statement. Both have to end the same. With the waiting taken out, they don't.
 
 ## Who is asking
 
@@ -366,8 +392,8 @@ sentence is listed with its line number.
 
 - **Not everything is proved.** Without a solver, or where it says "so far", it covers every case up to N of each (2 unless you
   say otherwise), and the numbers and dates it lists. Most mistakes of this kind show up with two or three, but that is not a proof. See [what is proved](#what-is-proved).
-- **Several changes in one transaction are not tried.** A database judges them together, when they are kept. The
-  checker makes each change by itself, with everything it sets off, and so does a proof.
+- **A database in use can be told to skip its sentences.** The schemas take every row in turn, as the checker does. [What gets past that](#one-change-at-a-time)
+  is short, and longer for MySQL.
 - **Of things with very many fields, only every two changed together are tried,** and the check then says that it gave up.
 - **It cannot tell whether a sentence says what you meant.** Saying it back is the only safeguard.
 - **Generated programs only keep things in SQLite.** Postgres and MySQL are targets: they apply the sentences

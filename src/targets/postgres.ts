@@ -27,7 +27,7 @@ export class PostgresWriter extends ServerWriter {
     return `CREATE FUNCTION ${this.q(name)}(${takes})${this.body('void', on.about ? `DECLARE it ${this.q(this.table(on.about))};\n` : '', body)}`
   }
   call(name: string, settles = false): string { return `PERFORM ${this.q(name)}(${settles ? 'given_since, given_kinds' : ''});` }
-  readonly whose = 'pg_current_xact_id()'
+  readonly whose = `nullif(current_setting('given.changed', TRUE), '')::bigint`
   past(rec: string, f: Field): string { return f.type === 'text' || f.type === 'choice' ? `(${rec}->>${this.lit(f.name)})` : f.type === 'date' ? `(${rec}->>${this.lit(f.name)} COLLATE "C")` : `(${rec}->>${this.lit(f.name)})::${KINDS[f.type]}` }
   moved(e: string, f: string): string { return `${e}.was->${this.lit(f)} IS DISTINCT FROM ${e}.now->${this.lit(f)}` }
   // Found first and then looked up one by one, however many there turn out to be.
@@ -54,20 +54,24 @@ export class PostgresWriter extends ServerWriter {
   nothing(t: Thing): string { return `nextval(pg_get_serial_sequence(${this.lit(this.q(this.table(t)))}, 'id'))` }
 }
 
-const HAS = `current_setting('given.changed', TRUE) = 'yes'`
+const HAS = `coalesce(current_setting('given.changed', TRUE), '') <> ''`
 const ALONE = `coalesce(current_setting('given.within', TRUE), '') = ''`
 const CHANGES = (w: PostgresWriter) => `-- Every row that is changed is a change of its own: before the next one, and as a statement ends, what it sets off happens and it is seen
 -- whether anything refuses it. Only a button and the like, and what a sentence sets off, do several things as one. given.within says that that is going on, and
--- given.changed that something is still to be acted on. Leave both alone.
+-- given.changed which change is still to be acted on, if any. Leave both alone.
 -- What a change has changed, as it was and as it is, and what is to be acted on. A transaction only sees its own, and leaves nothing.
-CREATE UNLOGGED TABLE given_changed (whose xid8 NOT NULL DEFAULT pg_current_xact_id(), n bigint GENERATED ALWAYS AS IDENTITY, kind text NOT NULL, id integer NOT NULL, was jsonb, now jsonb, there tid, PRIMARY KEY (whose, n));
-CREATE UNLOGGED TABLE given_due (whose xid8, rule text, id integer, was jsonb NOT NULL, PRIMARY KEY (whose, rule, id));
+CREATE SEQUENCE given_changes;
+CREATE FUNCTION given_change()${w.body('bigint', '', `  IF NOT ${HAS} THEN
+    PERFORM set_config('given.changed', nextval('given_changes')::text, TRUE);
+  END IF;
+  RETURN ${w.whose};
+`)}CREATE UNLOGGED TABLE given_changed (whose bigint NOT NULL, n bigint GENERATED ALWAYS AS IDENTITY, kind text NOT NULL, id integer NOT NULL, was jsonb, now jsonb, there tid, PRIMARY KEY (whose, n));
+CREATE UNLOGGED TABLE given_due (whose bigint, rule text, id integer, was jsonb NOT NULL, PRIMARY KEY (whose, rule, id));
 -- Just before a row is changed, when nothing can stop it any more. After it would be too late, as by then the next row has been judged.
 CREATE FUNCTION given_changes()${w.body('trigger', 'DECLARE there tid;\n', `  IF TG_OP = 'INSERT' AND ${ALONE} THEN
     EXECUTE format('SELECT ctid FROM %I WHERE id = $1', TG_TABLE_NAME) INTO there USING NEW.id; -- with ON CONFLICT it may stay
   END IF;
-  INSERT INTO given_changed (kind, id, was, now, there) VALUES (TG_TABLE_NAME, coalesce(NEW.id, OLD.id), to_jsonb(OLD), to_jsonb(NEW), there);
-  PERFORM set_config('given.changed', 'yes', TRUE);
+  INSERT INTO given_changed (whose, kind, id, was, now, there) VALUES (given_change(), TG_TABLE_NAME, coalesce(NEW.id, OLD.id), to_jsonb(OLD), to_jsonb(NEW), there);
   RETURN coalesce(NEW, OLD);
 `)}`
 /** The rest of it, which needs given_settle. */
@@ -90,7 +94,7 @@ CREATE FUNCTION given_wait(families integer[], slots integer[], shuts boolean[])
     END IF;
   END LOOP;
 `)}-- What was pointed at but wasn't there when that mattered. If someone else turns out to have added it since, it has to be tried again.
-CREATE UNLOGGED TABLE given_lost (whose xid8 NOT NULL DEFAULT pg_current_xact_id(), kind text, id integer);
+CREATE UNLOGGED TABLE given_lost (whose bigint NOT NULL, kind text, id integer);
 -- REPEATABLE READ and SERIALIZABLE go on seeing everything as it was when they began. If anything was kept since then, what is
 -- looked at here could be out of date, so it has to be tried again, as Postgres itself says there.
 CREATE TABLE given_tick (one integer);
@@ -153,7 +157,7 @@ function waiting(w: PostgresWriter, spec: Spec, reach: Reach): { any: boolean; e
         const vs = [...new Set(values(h.val, own ? [now] : [...rows]))]
         const test = all.length > 1 ? `  IF ${moved(when)} THEN\n` : ''
         const to = w.q(w.table(h.table))
-        const there = canMiss(t, h) ? `    IF NOT FOUND${rows.length > 1 && 'its' in h.val ? ` AND ${w.differs(`OLD.${w.q(h.val.its)}`, `NEW.${w.q(h.val.its)}`)}` : ''} THEN\n      INSERT INTO given_lost (kind, id) VALUES (${w.lit(w.table(h.table))}, ${now}.${w.q((h.val as { its: string }).its)});\n    END IF;\n` : ''
+        const there = canMiss(t, h) ? `    IF NOT FOUND${rows.length > 1 && 'its' in h.val ? ` AND ${w.differs(`OLD.${w.q(h.val.its)}`, `NEW.${w.q(h.val.its)}`)}` : ''} THEN\n      INSERT INTO given_lost (whose, kind, id) VALUES (given_change(), ${w.lit(w.table(h.table))}, ${now}.${w.q((h.val as { its: string }).its)});\n    END IF;\n` : ''
         const get = (v: string[]) => `    PERFORM 1 FROM ${to} WHERE ${w.q(h.col)} ${v.length > 1 ? `IN (${v.join(', ')}) ORDER BY id` : `= ${v[0]}${h.col === 'id' ? '' : ' ORDER BY id'}`} FOR ${ROW[h.how]};\n`
         const run = get(vs) + (there && vs.length > 1 ? get(vs.slice(-1)) : '') + there
         return test ? `${test}${run}  END IF;\n` : run.replace(/^ {2}/gm, '')
@@ -197,7 +201,7 @@ function waiting(w: PostgresWriter, spec: Spec, reach: Reach): { any: boolean; e
     // One that was not there, or that someone put another in the place of just now, was not held.
     if (held.size) late += kind([...held.values()].map(({ h, olds, miss }) => {
       const get = `FROM ${w.q(w.table(h.table))} WHERE ${w.oneOf(w.q(h.col), olds)} ORDER BY id FOR ${ROW[h.how]}`
-      return miss.length ? `    held := ARRAY(SELECT id ${get});\n    INSERT INTO given_lost (kind, id) SELECT ${w.lit(w.table(h.table))}, x.id FROM (${miss.join(' UNION ')}) AS x (id) WHERE x.id <> ALL (held);\n`
+      return miss.length ? `    held := ARRAY(SELECT id ${get});\n    INSERT INTO given_lost (whose, kind, id) SELECT given_change(), ${w.lit(w.table(h.table))}, x.id FROM (${miss.join(' UNION ')}) AS x (id) WHERE x.id <> ALL (held);\n`
         : `    PERFORM 1 ${get};\n${'me' in h.val ? swapped(` AND ${w.oneOf('given_me()', olds)}`).replace(/^(?=.)/gm, '  ') : ''}`
     }).join(''))
     const rows = keys.flatMap(({ need: n, shut, when }) => {
@@ -237,7 +241,7 @@ export function postgresParts(spec: Spec): Parts {
       const fields = on.flatMap((c) => (c.field ? [c.field] : []))
       const mistaken = mine.map((r) => { const at = `NEW.${w.q(r.f.name)}`; return `  IF ${r.to === t ? `${at} <> NEW.id AND ` : ''}NOT EXISTS (SELECT 1 FROM ${w.q(w.table(r.to))} WHERE id = ${at}) THEN\n    ${link(r)}  END IF;\n` }).join('')
       return (judged.length ? `CREATE TRIGGER given_00_turn BEFORE ${judged.join(' OR ')} ON ${table} FOR EACH ROW WHEN (${HAS} AND ${ALONE}) EXECUTE FUNCTION given_turn();\n` : '') +
-        (mine.length && !adds ? w.fires(`given_zz_links_${w.table(t)}`, `BEFORE INSERT ON ${table} FOR EACH ROW WHEN (${ALONE})`, `${mistaken}${early.includes(`INSERT INTO given_lost (kind, id) VALUES`) ? `  IF EXISTS (SELECT 1 FROM given_lost WHERE whose = ${w.whose}) THEN\n    ${AGAIN} -- it wasn't there when that mattered\n  END IF;\n` : ''}  RETURN NEW;\n`) : '') +
+        (mine.length && !adds ? w.fires(`given_zz_links_${w.table(t)}`, `BEFORE INSERT ON ${table} FOR EACH ROW WHEN (${ALONE})`, `${mistaken}${early.includes(`INSERT INTO given_lost (whose, kind, id) VALUES`) ? `  IF EXISTS (SELECT 1 FROM given_lost WHERE whose = ${w.whose}) THEN\n    ${AGAIN} -- it wasn't there when that mattered\n  END IF;\n` : ''}  RETURN NEW;\n`) : '') +
         // What no sentence minds being added is noted down only when it may be gone again within the same change.
         notes('INSERT', adds ? '' : ` WHEN (NOT ${ALONE})`) + (noted.includes('DELETE') ? notes('DELETE') : '') +
         (fields.length ? notes('UPDATE', ` WHEN (${fields.map((f) => `OLD.${w.q(f)} IS DISTINCT FROM NEW.${w.q(f)}`).join(' OR ')})`) : '') +
@@ -250,15 +254,18 @@ export function postgresParts(spec: Spec): Parts {
       return bad(r.t, 'x.id') + bad(r.to, `x.${at}`, ' AND e.now IS NULL')
     }).join('')
     // One that turns up after all, and not by this change, was added by someone else after it mattered.
-    const losing = any ? things.filter((t) => [early, late].some((x) => x.includes(`INSERT INTO given_lost (kind, id) VALUES (${w.lit(w.table(t))}`) || x.includes(`INSERT INTO given_lost (kind, id) SELECT ${w.lit(w.table(t))}`))) : []
+    const losing = any ? things.filter((t) => [early, late].some((x) => x.includes(`INSERT INTO given_lost (whose, kind, id) VALUES (given_change(), ${w.lit(w.table(t))}`) || x.includes(`INSERT INTO given_lost (whose, kind, id) SELECT given_change(), ${w.lit(w.table(t))}`))) : []
     const found = losing.map((t) => `  IF EXISTS (SELECT 1 FROM given_lost AS l JOIN ${w.q(w.table(t))} AS x ON x.id = l.id WHERE l.whose = ${w.whose} AND l.kind = ${w.lit(w.table(t))} AND NOT EXISTS (SELECT 1 ${w.noted(t, false)} AND e.was IS NULL AND e.id = l.id)) THEN\n    ${AGAIN}\n  END IF;\n`).join('') + (losing.length ? `  DELETE FROM given_lost WHERE whose = ${w.whose};\n` : '')
     const acts = happens && `${notes}    IF EXISTS (SELECT 1 FROM given_due WHERE whose = ${w.whose}) THEN\n${happens.replace(/^/gm, '  ').replace(/ +$/, '')}    END IF;\n`
     return `${late}-- Act on what was changed, and on what that changed, and then see that nothing refuses it.
-CREATE FUNCTION given_settle()${w.body('void', 'DECLARE rounds integer := 0; given_since bigint := 0; last bigint; given_kinds text[]; all_kinds text[] := \'{}\'; x record; mine boolean;\n', `  IF ${ALONE} THEN
+CREATE FUNCTION given_settle()${w.body('void', 'DECLARE rounds integer := 0; given_since bigint := 0; last bigint; given_kinds text[]; all_kinds text[] := \'{}\'; x record; mine boolean; many integer;\n', `  IF ${ALONE} THEN
     -- What ON CONFLICT kept from being added was not changed.
     FOR x IN SELECT n, kind, id, there FROM given_changed WHERE whose = ${w.whose} AND was IS NULL LOOP
-      EXECUTE format('SELECT EXISTS (SELECT 1 FROM %I WHERE id = $1 AND ctid IS DISTINCT FROM $2 AND txid_status($3 + xmin::text::bigint) = ''in progress'')', x.kind)
-        INTO mine USING x.id, x.there, pg_current_xact_id()::text::bigint & ~4294967295;
+      EXECUTE format('SELECT coalesce(bool_or(ctid IS DISTINCT FROM $2 AND txid_status($3 + xmin::text::bigint) = ''in progress''), FALSE), count(*) FROM %I WHERE id = $1', x.kind)
+        INTO mine, many USING x.id, x.there, pg_current_xact_id()::text::bigint & ~4294967295;
+      IF many > 1 THEN -- REPEATABLE READ still sees the one that someone else removed
+        ${AGAIN}
+      END IF;
       IF NOT mine THEN
         DELETE FROM given_changed WHERE whose = ${w.whose} AND n = x.n;
       END IF;

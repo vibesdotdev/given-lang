@@ -11,6 +11,8 @@ const how = (seed: number, more: Partial<Fight> = {}): Fight => ({ clients: 12, 
 // Rules that set each other off, links, sets that look through other sets, counts for each and for all, and who is asking.
 const SAMPLES = ['library', 'chat', 'stock', 'team', 'booking', 'poll', 'kanban', 'payment', 'bank', 'blog', 'links', 'orders']
 
+const LANES = 'A booking has a lane number, a day number and a name.\nRefuse anything that leaves bookings where the number of bookings with lane equals their lane and day equals their day is more than 1.'
+
 describe.skipIf(!process.env.GIVEN_DATABASES)('side by side is the same as one at a time', () => {
   for (const kind of ['postgres', 'mysql'] as Kind[]) {
     const same = async (spec: ReturnType<typeof read>, h: Fight) => {
@@ -40,6 +42,20 @@ describe.skipIf(!process.env.GIVEN_DATABASES)('side by side is the same as one a
           return new Response(spawn(client(kind, db), { stdin: Buffer.from(script), stdout: 'ignore', stderr: 'pipe' }).stderr).text()
         }))
         expect(said.join('')).toBe('')
+      })
+    }, 60000)
+    test(`${kind}: two who want the same lane and day never both get it`, async () => {
+      // As `given fmt` writes a promise that goes by two things at once.
+      const lanes = read(LANES, 'lanes.given')
+      for (const more of [1, 3]) await same(lanes, how(3 + more, { each: 80, more }))
+      await within(kind, lanes, async (db) => {
+        const pg = kind === 'postgres'
+        // Half book it, and half move there from a day of their own, all at the same moment.
+        const keep = (x: string) => (pg ? `${x};\n` : `CALL given_start(); ${x}; CALL given_finish();\n`)
+        const ask = (sql: string) => new Response(spawn(client(kind, db), { stdin: Buffer.from(sql), stdout: 'pipe', stderr: 'pipe' }).stdout).text()
+        await ask(Array.from({ length: 8 * 40 }, (_, i) => keep(`INSERT INTO bookings (id, lane, day) VALUES (${i + 1}, 9, ${i + 1})`)).join(''))
+        await Promise.all(Array.from({ length: 8 }, (_, c) => ask(Array.from({ length: 40 }, (_, i) => keep(c % 2 ? `UPDATE bookings SET lane = 1, day = ${i} WHERE id = ${c * 40 + i + 1}` : `INSERT INTO bookings (lane, day) VALUES (1, ${i})`)).join(''))))
+        expect((await ask('SELECT count(*), count(DISTINCT day) FROM bookings WHERE lane = 1;')).match(/\d+/g)).toEqual(['40', '40'])
       })
     }, 60000)
     // Would this notice? Without the waiting it does.
