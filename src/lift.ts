@@ -8,7 +8,7 @@
 import { posix } from 'node:path'
 import ts from 'typescript'
 import { parse as parseSvelte } from 'svelte/compiler'
-import { canonical, plural, singular, type Column, type Effect, type Expr, type Field, type Limit, type Lit, type Meaning, type Order, type Pred, type Some, type Value } from './ir'
+import { answerFields, answerGuards, canonical, plural, singular, type Column, type Effect, type Expr, type Field, type Limit, type Lit, type Meaning, type Order, type Pred, type Some, type Value } from './ir'
 import { read } from './read'
 import { Sayer } from './say'
 
@@ -232,7 +232,7 @@ class Lifter {
     return f?.type === 'flag' ? [{ field: f.name, op: 'eq', value: { lit: true } }] : undefined
   }
 
-  private values(o: ts.Expression | undefined, shape: Shape, scope: Scope): Record<string, Value> | undefined {
+  private values(o: ts.Expression | undefined, shape: Shape, scope: Scope, row?: { name: string; shape: Shape }): Record<string, Value> | undefined {
     if (!o || !ts.isObjectLiteralExpression(o)) return
     const out: Record<string, Value> = {}
     for (const p of o.properties) {
@@ -240,7 +240,7 @@ class Lifter {
       if (!p.name || !(ts.isIdentifier(p.name) || ts.isStringLiteral(p.name))) return
       if (p.name.text === 'id') continue // new things get their own id
       const f = shape.codeNames.get(p.name.text)
-      const v = ts.isShorthandPropertyAssignment(p) ? this.value(p.name, scope) : ts.isPropertyAssignment(p) ? this.value(p.initializer, scope) ?? this.worked(p.initializer, this.names(scope)) : undefined
+      const v = ts.isShorthandPropertyAssignment(p) ? this.value(p.name, scope) : ts.isPropertyAssignment(p) ? this.value(p.initializer, scope) ?? this.worked(p.initializer, this.names(scope, row?.name, row?.shape), 'it') : undefined
       if (!f || !v) return
       out[f] = v
     }
@@ -257,6 +257,16 @@ class Lifter {
       const from = set.shape.plural
       const [a, b] = e.arguments
       const how = e.expression.name.text
+      if (how === 'add' && a && ts.isSpreadElement(a) && e.arguments.length === 1) { // readings.add(...cities.rows.map((city) => ({ city: city.id })))
+        const map = unwrap(a.expression)
+        if (!ts.isCallExpression(map) || !ts.isPropertyAccessExpression(map.expression) || map.expression.name.text !== 'map') return
+        const rows = unwrap(map.expression.expression)
+        const each = ts.isPropertyAccessExpression(rows) && rows.name.text === 'rows' ? this.set(rows.expression) : undefined
+        const fn = map.arguments[0]
+        if (!each || !fn || !ts.isArrowFunction(fn) || ts.isBlock(fn.body)) return
+        const withs = this.values(unwrap(fn.body), set.shape, scope, { name: fn.parameters[0]!.name.getText(this.file), shape: each.shape })
+        return withs && { do: 'add', thing: set.shape.name, with: withs, each: each.name }
+      }
       if (how === 'push' || how === 'add') {
         const withs = this.values(a, set.shape, scope)
         return withs && { do: 'add', thing: set.shape.name, with: withs }
@@ -564,6 +574,15 @@ class Lifter {
       if (sum.includes(undefined) || (how === 'total' && !sum.length)) return false
       this.numbers.set(name, words(name))
       this.meanings.push({ kind: 'number', name: words(name), of, ...(sum.length ? { sum: sum as string[] } : {}) })
+      return true
+    }
+    if (how === 'outside' && a && b && c && ts.isStringLiteralLike(a) && ts.isArrayLiteralExpression(c)) {
+      const set = this.set(b)
+      if (!set) return false
+      const texts = (x: ts.Expression | undefined) => (x && ts.isArrayLiteralExpression(x) ? x.elements.flatMap((y) => (ts.isStringLiteralLike(y) ? [y.text] : [])) : [])
+      const after = e.arguments[4] && ts.isNumericLiteral(e.arguments[4]) ? { after: Number(e.arguments[4].text) } : {}
+      const gives = texts(e.arguments[3]).flatMap((code) => set.shape.fields.filter((f) => f.name === (set.shape.codeNames.get(code) ?? code)))
+      this.meanings.push({ kind: 'outside', thing: set.shape.name, by: a.text, answers: texts(c), gives, ...after })
       return true
     }
     if ((how !== 'button' && how !== 'alone') || !a || !ts.isStringLiteralLike(a)) return false
@@ -903,8 +922,12 @@ export function liftAll(sources: Source[]): Lifted {
   l.conclude()
   l.markup(pages)
 
-  const rank = ['thing', 'single', 'source', 'one', 'me', 'view', 'number', 'rule', 'every', 'guard', 'refuse', 'never', 'atmost', 'page', 'input', 'button', 'forget']
+  const rank = ['thing', 'outside', 'single', 'source', 'one', 'me', 'view', 'number', 'rule', 'every', 'guard', 'refuse', 'never', 'atmost', 'page', 'input', 'button', 'forget']
   const place = (m: Meaning) => rank.indexOf(['show', 'text', 'tell', 'value', 'form'].includes(m.kind) || (m.kind === 'button' && !m.set) ? 'page' : m.kind)
+  // Being answered from outside brings fields and limits of its own, which that one sentence says.
+  const outsides = l.meanings.flatMap((m) => (m.kind === 'outside' ? [m] : []))
+  const said = new Set(outsides.flatMap((o) => answerGuards(o).map(canonical)))
+  l.meanings = l.meanings.filter((m) => !said.has(canonical(m))).map((m) => { const o = m.kind === 'thing' && outsides.find((x) => x.thing === m.name); return o ? { ...m, fields: m.fields.filter((f) => !answerFields(o).some((x) => x.name === f.name)) } : m })
   const meanings = l.meanings.filter((m, i) => l.meanings.findIndex((x) => canonical(x) === canonical(m)) === i).sort((a, b) => place(a) - place(b))
   const sayer = l.sayer()
   const sentences = meanings.map((m) => sayer.say(m))

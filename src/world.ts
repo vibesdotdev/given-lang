@@ -11,6 +11,7 @@ export type Action =
   | { do: 'add'; set: string; row: Row }
   | { do: 'remove'; set: string; id: number }
   | { do: 'change'; set: string; id: number; field: string; value: Lit }
+  | { do: 'answer'; set: string; id: number; with: Record<string, Lit> } // from outside; the answer itself is put in last
   | { do: 'press'; button: number; id?: number } // index into spec.buttons
   | { do: 'tick'; every: number } // index into spec.everys
   | { do: 'effect'; effect: Effect } // only in examples
@@ -178,12 +179,13 @@ export class Machine {
         this.change(w, set, row, e.field, sum)
       }
     } else {
-      const id = this.ids[set]!.find((i) => !w[set]!.some((r) => r.id === i))
-      if (id === undefined) throw new Full()
-      const row: Row = { id }
-      for (const f of this.fields[set]!) row[f] = (e.with[f] && this.value(w, e.with[f]!, it)) ?? this.blank(set, f)
-      if (Object.values(row).some((v) => Math.abs(Number(v)) > this.most)) throw new Full()
-      this.add(w, set, row)
+      const all = (e.each ? this.members(w, { from: e.each, where: [] }) : [undefined]).map((x) =>
+        Object.fromEntries([...this.fields[set]!].map((f) => [f, (e.with[f] && this.value(w, e.with[f]!, it, x)) ?? this.blank(set, f)])))
+      for (const row of all) {
+        const id = this.ids[set]!.find((i) => !w[set]!.some((r) => r.id === i))
+        if (id === undefined || Object.values(row).some((v) => Math.abs(Number(v)) > this.most)) throw new Full()
+        this.add(w, set, { id, ...row })
+      }
     }
   }
 
@@ -200,6 +202,7 @@ export class Machine {
     try {
       if (a.do === 'add') this.add(now, a.set, { ...a.row })
       else if (a.do === 'remove') this.remove(now, a.set, a.id)
+      else if (a.do === 'answer') for (const [f, v] of Object.entries(a.with)) this.change(now, a.set, now[a.set]!.find((r) => r.id === a.id)!, f, v)
       else if (a.do === 'change') this.change(now, a.set, now[a.set]!.find((r) => r.id === a.id)!, a.field, a.value)
       else if (a.do === 'effect') this.effect(now, a.effect)
       else if (a.do === 'tick') for (const e of this.spec.everys[a.every]!.do) this.effect(now, e)

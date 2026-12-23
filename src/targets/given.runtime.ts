@@ -40,12 +40,14 @@ export class Table<T extends Row> extends Rows<T> {
   rows: T[]
   last = 0
   constructor(readonly name: string, readonly blank: Omit<T, 'id'>, readonly start: T[]) { super(); this.rows = start; tables.push(this) }
-  add(values: Partial<T>): void {
+  add(...all: Partial<T>[]): void {
     change(() => {
-      const row = { id: ids.next(this.rows, this.last), ...this.blank, ...known(values) } as T
-      this.last = Math.max(this.last, row.id)
-      allow(this, 'add', row)
-      this.rows = [...this.rows, row].sort((a, b) => a.id - b.id)
+      for (const values of all) {
+        const row = { id: ids.next(this.rows, this.last), ...this.blank, ...known(values) } as T
+        this.last = Math.max(this.last, row.id)
+        allow(this, 'add', row)
+        this.rows = [...this.rows, row].sort((a, b) => a.id - b.id)
+      }
     })
   }
   remove(which: (row: T) => boolean): void {
@@ -153,6 +155,52 @@ export function startClock(): () => void {
   const timers = clock.map((c) => setInterval(c.run, c.seconds * 1000))
   return () => timers.forEach(clearInterval)
 }
+
+type Question = Row & { answer: string }
+type Reply<T> = string | Partial<T>
+const outsides: { by: string; table: Table<any>; answers: string[]; after?: number; asked: Set<number>; reply: (id: number, answer: any) => boolean }[] = []
+const handlers = new Map<string, (question: any) => unknown>()
+
+/** Things that something outside answers. A question is kept with the change that asked it, and sent after. */
+export function outside<T extends Question>(by: string, table: Table<T>, answers: T['answer'][], gives: (keyof T & string)[] = [], after?: number) {
+  /** Put in an answer, such as from a webhook. Returns false, with nothing changed, if there already was one. */
+  const reply = (id: number, said: T['answer'] | Partial<T>): boolean => {
+    const { answer = 'answered', ...given } = (typeof said === 'string' ? { answer: said } : said) as Partial<T>
+    const right = (f: keyof T & string) => { const v = (given as Partial<T>)[f]; return typeof v === typeof (table.blank as T)[f] && !Number.isNaN(v) }
+    if (!answers.includes(answer) || !Object.keys(given).every((f) => gives.includes(f as never)) || (answer === 'answered' ? !gives.every(right) : Object.keys(given).length))
+      throw new Error(`${by} can't answer ${JSON.stringify(said)}`)
+    return change(() => table.set((q) => q.id === id, { ...given, answer } as Partial<T>))
+  }
+  outsides.push({ by, table, answers, after, asked: new Set(), reply })
+  return reply
+}
+/**
+ * Say what answers "@bank.charge". It is given each question that is still waiting, now and after every
+ * change. One that was sent before the program stopped is sent again with the same id, so pass that id on
+ * to whatever must not do it twice.
+ */
+export function answers<T extends Question = any>(by: string, handle: (question: T) => Reply<T> | Promise<Reply<T>>): void {
+  handlers.set(by, handle)
+  ask()
+}
+function ask() {
+  for (const o of outsides) {
+    const handle = handlers.get(o.by)
+    if (!handle) continue
+    for (const q of o.table.rows as Question[]) {
+      if (q.answer !== 'waiting' || o.asked.has(q.id)) continue
+      o.asked.add(q.id)
+      const waiting = () => (o.table.get(q.id) as Question | undefined)?.answer === 'waiting'
+      const failed = (why: unknown) => {
+        if (waiting() && o.answers.includes('failed')) o.reply(q.id, 'failed')
+        else console.error(`${o.by}, question ${q.id}:`, why)
+      }
+      const late = o.after === undefined ? undefined : setTimeout(() => waiting() && failed('no answer in time'), o.after * 1000)
+      Promise.resolve().then(() => handle(q)).then((said) => { if (waiting()) o.reply(q.id, said) }).catch(failed).finally(() => clearTimeout(late))
+    }
+  }
+}
+listeners.add(ask)
 
 /** The sentence that refused the last change, or nothing if it went through. */
 export const refusal = new Why()

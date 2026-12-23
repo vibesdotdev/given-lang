@@ -43,6 +43,8 @@ bun test tests
   have made themselves an admin.
 - [samples/stock.given](samples/stock.given) and [samples/booking.given](samples/booking.given) work things
   out from other things: prices, stock, spending limits, and bookings that must not overlap.
+- [samples/payment.given](samples/payment.given) asks a bank for money. Checking it showed that an order could be
+  paid for twice. [samples/weather.given](samples/weather.given) asks for a number every hour.
 - [examples/users.given](examples/users.given) grows the way a real file would: a rule, a promise that
   exposes a hole in it, and the sentences appended to fix it.
 - [examples/lift/Members.svelte](examples/lift/Members.svelte) is ordinary Svelte with a bug.

@@ -2,11 +2,11 @@
 // what goes wrong. A check looks only at the statements that can affect it, so it is smaller to
 // explore and its result can be kept until one of those statements changes.
 
-import { byN, canonical, hash, kept, looks, plural, thingOf, type Effect, type Expr, type Limit, type Lit, type Meaning, type N, type Pred, type Some, type Spec, type Value } from './ir'
+import { answerFields, byN, canonical, hash, kept, looks, plural, thingOf, type Effect, type Expr, type Limit, type Lit, type Meaning, type N, type Pred, type Some, type Spec, type Value } from './ir'
 import { an, sayTime, sayerOf } from './say'
 import { Machine, clone, encode, type Action, type Outcome, type Row, type World } from './world'
 
-export const CHECKER = 5 // raise when the checker's meaning changes, so old results are not reused
+export const CHECKER = 6 // raise when the checker's meaning changes, so old results are not reused
 const MAX_SITUATIONS = 60_000
 
 export type Promise_ = Limit & { n: N; implied?: boolean }
@@ -95,7 +95,8 @@ class Reach implements Slice {
   effect(e: Effect, who?: string) {
     if (e.do === 'add') {
       this.set(plural(e.thing))
-      for (const [f, v] of Object.entries(e.with)) if (this.fields[plural(e.thing)]!.has(f)) this.value(v, who)
+      if (e.each) this.set(e.each)
+      for (const [f, v] of Object.entries(e.with)) if (this.fields[plural(e.thing)]!.has(f)) this.value(v, who, e.each)
     } else {
       this.some(e.which, who)
       if (e.do === 'set') { this.field(e.which.from, e.field); this.value(e.value, who, e.which.from) }
@@ -139,8 +140,11 @@ class Reach implements Slice {
   private size() { return Number(this.me) + PARTS.reduce((n, p) => n + this[p].size, 0) + Object.values(this.fields).reduce((n, f) => n + 1 + f.size, 0) }
 }
 
-export const everything = (spec: Spec): Slice =>
+/** `written`: also what is only ever written down and never looked at, as when comparing with generated code. */
+export const everything = (spec: Spec, written = false): Slice =>
   sliceFrom(spec, (r) => {
+    if (written) for (const m of [...spec.rules, ...spec.everys, ...spec.buttons]) for (const e of m.do) if (e.do === 'add') for (const f of Object.keys(e.with)) r.field(plural(e.thing), f)
+    for (const x of spec.outsides) for (const f of answerFields(x)) r.field(plural(x.thing), f.name)
     for (const x of spec.rules) { r.some(x.set); r.preds(x.set.from, x.if, x.set.from); x.do.forEach((e) => r.effect(e, x.set.from)) }
     for (const x of spec.buttons) { if (x.set) r.set(x.set); x.do.forEach((e) => r.effect(e, x.set)) }
     for (const x of spec.everys) x.do.forEach((e) => r.effect(e))
@@ -193,6 +197,18 @@ function literals(x: unknown, field: string, out = new Set<Lit>()): Set<Lit> {
   return out
 }
 
+/** Every answer there could be. What comes with one only comes when there is an answer. */
+function answersTo(o: Spec['outsides'][number], fields: Set<string>, domain: (field: string) => Lit[]): Record<string, Lit>[] {
+  const has = fields.has('answer')
+  const gives = o.gives.filter((f) => fields.has(f.name))
+  return o.answers.flatMap((answer) => {
+    let all: Record<string, Lit>[] = [{}]
+    if (answer === 'answered') for (const f of gives) all = all.flatMap((x) => domain(f.name).map((v) => ({ ...x, [f.name]: v })))
+    else if (!has) return []
+    return all.map((x) => ({ ...x, ...(has ? { answer } : {}) }))
+  })
+}
+
 export function machineFor(spec: Spec, s: Slice, scope: number): Machine {
   const used = (field: string) => [spec.rules, spec.guards, spec.refuses, spec.views, spec.promises, spec.buttons, spec.everys].reduce((out, p) => literals(p, field, out), new Set<Lit>())
   const ids: Record<string, number[]> = {}
@@ -232,19 +248,23 @@ export function machineFor(spec: Spec, s: Slice, scope: number): Machine {
     for (const [set, fields] of Object.entries(s.fields)) {
       let rows: Record<string, Lit>[] = [{}]
       const t = thingOf(spec, set)
-      const types = t.fields.filter((f) => fields.has(f.name))
+      const outside = spec.outsides.find((o) => o.thing === t.name)
+      const fromOutside = outside ? answerFields(outside).map((f) => f.name) : []
+      const types = t.fields.filter((f) => fields.has(f.name) && !fromOutside.includes(f.name))
+      const answers = outside ? answersTo(outside, fields, (f) => domain(set, f)) : []
       for (const f of types) {
         const vs = f.type === 'ref' ? w[plural(f.to)]!.map((r) => r.id) : domain(set, f.name)
         rows = rows.flatMap((r) => vs.map((v) => ({ ...r, [f.name]: v })))
       }
       for (const id of ids[set]!) {
         const row = w[set]!.find((r) => r.id === id)
-        if (!row) { if (!t.single) for (const r of rows) out.push({ do: 'add', set, row: { id, ...r } }) }
+        if (!row) { if (!t.single) for (const r of rows) out.push({ do: 'add', set, row: { id, ...r, ...Object.fromEntries(fromOutside.filter((f) => fields.has(f)).map((f) => [f, m.blank(set, f)])) } }) }
         else {
           if (!t.single) out.push({ do: 'remove', set, id })
+          for (const w of answers) out.push({ do: 'answer', set, id, with: w })
           // Who something belongs to is fixed when it is made; everything else can change.
           for (const f of types)
-            if (f.type !== 'ref') for (const v of domain(set, f.name)) if (v !== row[f.name]) out.push({ do: 'change', set, id, field: f.name, value: v })
+            if (f.type !== 'ref' && !outside) for (const v of domain(set, f.name)) if (v !== row[f.name]) out.push({ do: 'change', set, id, field: f.name, value: v })
         }
       }
     }
@@ -318,6 +338,11 @@ export class Teller {
   action(a: Action): string {
     if (a.do === 'add') return `${this.one(a.set, a.row.id)} is added${this.with(a.set, a.row)}`
     if (a.do === 'remove') return `${this.one(a.set, a.id)} is removed`
+    if (a.do === 'answer') {
+      const { answer, ...given } = a.with
+      const o = this.spec.outsides.find((x) => plural(x.thing) === a.set)!
+      return `${o.by} answers ${[...(answer !== undefined && answer !== 'answered' ? [answer] : []), ...Object.entries(given).map(([f, v]) => `${f} ${JSON.stringify(v)}`)].join(' and ')} for ${this.one(a.set, a.id)}`
+    }
     if (a.do === 'press') {
       const { label, set } = this.spec.buttons[a.button]!
       return `someone presses "${label}"${set ? ` for ${this.one(set, a.id!)}` : ''}`
@@ -508,7 +533,7 @@ export type Case = { world: World; action: Action; result: World | null; numbers
 
 /** Every change the checker knows about, for holding generated code to the same behaviour. */
 export function transitions(spec: Spec, scope: number, limit = 4000): { fields: Slice['fields']; cases: Case[] } {
-  const slice = everything(spec)
+  const slice = everything(spec, true)
   const m = machineFor(spec, slice, scope)
   const cases: Case[] = []
   let last: Visit | undefined
@@ -550,6 +575,10 @@ export function checkExample(spec: Spec, x: Extract<Meaning, { kind: 'example' }
     } else if (s.do === 'sign') {
       if (s.id && !w[plural(spec.me!.thing)]!.some((r) => r.id === s.id)) return broken(`There is no ${spec.me!.thing} ${s.id} to sign in then.`)
       actions = [s]
+    } else if (s.do === 'answer') {
+      const set = plural(s.thing)
+      if (!w[set]!.some((r) => r.id === s.id)) return broken(`There is no ${s.thing} ${s.id} to answer then.`)
+      actions = [{ do: 'answer', set, id: s.id, with: s.with }]
     } else actions = [{ do: 'effect', effect: s }]
     for (const a of actions) {
       const o = m.step(w, a)

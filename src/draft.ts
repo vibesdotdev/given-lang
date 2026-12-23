@@ -40,7 +40,9 @@ How it works:
 - "Given the signed-in user as me." comes before any sentence with "I", "my" or "me", unless the file has it already. Then "Only add …", "Only change …" and "Only remove … when …" can say who may: "when I am an admin", "when its owner is me", "when I am an admin or it is me".
 - Use "me" only when the request is about who is asking. A limit that holds for everyone doesn't need it.
 - When you write "when I am an admin", or any other right that is a field, add "Only change admin of a user when …" too, or anyone could give it to themselves.
-- There is no way to say anything about dates, searching, sending messages, or calling other services.
+- Dates are days, written 2026-12-23. There is no way to say today, times of day, or searching.
+- "Its" is what the sentence is about, and "their" is each of the ones being looked through: "Whenever a room is removed, remove bookings with room equals that room", "Get bookings whose cost is more than their room's size times 2 as dear bookings".
+- Another service, such as payments, email or a report, is a thing with an answer: "A charge belongs to an order and has an amount number.", "Each charge is answered by @bank.charge with paid, declined or failed after 30 seconds.", "Whenever a charge becomes paid, …". To ask, add one.
 
 Answer with the sentences to add, one per line, and nothing else. No numbers, no quotes around them, no explanation.
 If the request cannot be said with these kinds of sentence, answer with one line: CANNOT: and what is missing.`

@@ -4,7 +4,7 @@
 import { canonical, plural, singular, thingOf, type Column, type Effect, type Expr, type Field, type Limit, type Meaning, type Order, type Pred, type Some, type Spec, type Step, type Value } from './ir'
 
 /** What saying a sentence needs to know about the names in it. */
-export type Voice = { thing(set: string): string; single(set: string): boolean; me?(): string | undefined }
+export type Voice = { thing(set: string): string; single(set: string): boolean; me?(): string | undefined; by?(thing: string): string | undefined }
 export const plain: Voice = { thing: (s) => singular(s.split(' ').at(-1)!), single: () => false }
 export const voiceOf = (spec: Pick<Spec, 'things' | 'views'>): Voice => ({
   thing: (s) => { try { return thingOf(spec, s).name } catch { return plain.thing(s) } },
@@ -141,7 +141,7 @@ export class Sayer {
       return e.how
         ? `${e.how === 'up' ? 'increase' : 'decrease'} ${e.field} of ${this.target(e.which, who)} by ${this.value(e.value, who)}`
         : `set ${e.field} of ${this.target(e.which, who)} to ${this.value(e.value, who)}`
-    return `add ${an(e.thing)}${this.withs(e.with, who)}`
+    return `add ${an(e.thing)}${e.each ? ` for each ${this.one(e.each)}` : ''}${this.withs(e.with, who)}`
   }
   private withs(w: Record<string, Value>, who?: Who): string {
     const all = Object.entries(w).map(([f, v]) => `${f} equals ${this.value(v, who)}`)
@@ -178,6 +178,10 @@ export class Sayer {
   private step(s: Step): string {
     if (s.do === 'press') return `press "${s.label}"${s.id === undefined ? '' : ` for ${this.pressed(s.label)} ${s.id}`}`
     if (s.do === 'sign') return s.id ? `sign in as ${this.voice.me?.() ?? 'user'} ${s.id}` : 'sign out'
+    if (s.do === 'answer') {
+      const { answer, ...given } = s.with
+      return `${this.voice.by?.(s.thing) ?? '@outside'} answers ${answer === 'answered' ? this.withs(Object.fromEntries(Object.entries(given).map(([f, lit]) => [f, { lit }]))).trim() : answer} for ${s.thing} ${s.id}`
+    }
     if (s.do === 'pass') return `wait ${sayTime(s.seconds)}`
     return this.effect(s)
   }
@@ -202,6 +206,11 @@ export class Sayer {
         return `get ${this.some(m.of)} as ${m.name}`
       case 'number':
         return `get the ${m.sum ? `total ${m.sum.join(' times ')}` : 'number'} of ${this.some(m.of)} as ${m.name}`
+      case 'outside': {
+        const options = m.gives.length ? m.answers.slice(1) : m.answers
+        const all = [...(m.gives.length ? [m.gives.map((f) => an(f.type === 'text' ? f.name : `${f.name} ${f.type}`)).join(' and ')] : []), ...options]
+        return `each ${m.thing} is answered by ${m.by} with ${all.length > 1 ? `${all.slice(0, -1).join(', ')} or ${all.at(-1)}` : all[0]}${m.after ? ` after ${sayTime(m.after)}` : ''}`
+      }
       case 'rule': {
         const who = { thing: this.voice.thing(m.set.from) }
         const iff = m.if.length ? ` if ${this.preds(m.if, who, 'it')}` : ''
@@ -252,8 +261,8 @@ export class Sayer {
   say(m: Meaning): string { return capital(this.sentence(m)) + '.' }
 }
 
-export function sayerOf(spec: Pick<Spec, 'things' | 'views' | 'buttons'> & { me?: { thing: string } }): Sayer {
-  const s = new Sayer({ ...voiceOf(spec), me: () => spec.me?.thing })
+export function sayerOf(spec: Pick<Spec, 'things' | 'views' | 'buttons'> & { me?: { thing: string }; outsides?: Spec['outsides'] }): Sayer {
+  const s = new Sayer({ ...voiceOf(spec), me: () => spec.me?.thing, by: (thing) => spec.outsides?.find((o) => o.thing === thing)?.by })
   s.pressed = (label) => { const b = spec.buttons.find((x) => x.label === label && x.set); return b ? voiceOf(spec).thing(b.set!) : 'thing' }
   s.isText = (set, field) => thingOf(spec, set).fields.find((f) => f.name === field)?.type === 'text'
   const types = [...(spec.things?.values() ?? [])].flatMap((t) => t.fields)

@@ -102,6 +102,33 @@ form, `Expr`, so a new way to say something seldom needs a new kind of meaning.
 - **There is no division**, because it would need an answer for zero. "Is divisible by 3" can be said.
 - **Dates are days**, written 2026-12-23. There is no "today" yet.
 
+## Things outside
+
+A payment service, a weather report, or a function written by hand. The sentences say what is asked, what can
+come back and what must stay true. They don't say how.
+
+```
+A charge belongs to an order and has an amount number.
+Each charge is answered by @bank.charge with paid, declined or failed after 30 seconds.
+Whenever an order is added, add a charge with order equals that order and amount equals that order's total.
+Whenever a charge becomes paid, mark that charge's order as paid.
+```
+
+- **A question is a thing, and its answer is a field that only the outside fills in.** So nothing else in the
+  language had to be added for it. Asking is "add a charge", hearing back is "becomes paid", and every other
+  sentence works on charges as on anything else.
+- **A change never waits for a network.** The question is stored with the change that asked it, and sent once that is
+  kept. A change that is refused asks nothing. The answer is a change of its own.
+- **The checker never runs outside code.** It tries every allowed answer at every moment one could arrive,
+  including never. What it proves holds whatever the code does within its description.
+- **A question is answered once.** A second answer is refused, and so is one outside the description. After a crash
+  the question is sent again with the same id, so the other side can tell. Nothing here can stop a service that
+  ignores that id from doing the work twice.
+- **The program is told what answers:** `answers('@bank.charge', async (charge) => 'paid')`. Until then questions wait.
+  SQLite and Blood can't ask by themselves. They list what is waiting, and take the answer.
+- **An answer can't be used inside a condition,** such as "when @passwords.strength of its password is at least 3".
+  That would need the checker to try every function there could be.
+
 ## Loose English
 
 `given draft` asks a model for sentences. The answer must be readable by the fixed grammar, is said back,
@@ -124,14 +151,13 @@ sentence is listed with its line number.
 - **The markup is not compared.** The logic under a Svelte component is replayed and compared. The
   component itself is only compiled.
 - **The Blood target reuses the lowest free id,** which a real system should not do.
-- **Not sayable yet:** keeping a field secret, today's date and times of day, searching, grids and turns, numbered lists,
-  and calling outside code (see below). `samples/` has one app for each,
+- **Not sayable yet:** keeping a field secret, today's date and times of day, searching, grids and turns, and numbered lists. `samples/` has one app for each,
   and `tests/samples.test.ts` lists which are waiting.
 - **Lifting knows a handful of common patterns** and reads only TypeScript and Svelte.
 
 ## Next: not built yet
 
-Three things stand between this and a general language. Each is a way to add support without changing the
+Two things stand between this and a general language. Each is a way to add support without changing the
 core, instead of one more sentence for one more sample.
 
 ### Targets as plug-ins
@@ -152,36 +178,13 @@ Instead, a target is any program that answers these messages, one JSON object a 
 - The middle form becomes a published format with a version, since others will depend on it.
 - First step: move the four that exist onto it. If they don't fit, the messages are wrong.
 
-### Outside code
-
-A payment service, an email, or a function written by hand. The sentences say what goes in, what can come
-back and what must stay true. They don't say how. The wording is a proposal:
-
-```
-Given strength from ./passwords.strength, which takes a text and gives a number from 0 to 4.
-Given charge from ./stripe.charge, which takes an amount and answers paid, declined or nothing.
-
-Whenever an order is added, ask charge with its total.
-Whenever charge answers paid for an order, mark that order as paid.
-Whenever charge answers nothing for an order within 1 minute, mark that order as unpaid.
-```
-
-- **"Gives" is for a calculation:** immediate, changes nothing, and the same answer for the same input.
-- **"Answers" is for a service.** A change can't wait for a network, so the question is stored with the change
-  and sent after it is kept. The answer arrives later as a change of its own.
-- **The checker never runs outside code.** It tries every allowed answer, at every moment one could arrive,
-  including none. What it proves therefore holds whatever the code does within its description.
-- **The running program enforces the description.** An answer outside it is refused. A question carries an id,
-  so asking twice after a crash can be recognised, and a second answer to it is ignored.
-
 ### Not tied to Bun
 
 Bun is where this was quickest to try out, not a decision. The goal is one `given` program written in Blood.
 
-1. Outside code comes first, because it changes the middle form.
-2. Then the middle form is published, targets move to the messages above, and they can stay in any language.
-3. Then the checker and the reader are written in Blood, held to the same answers as this version.
-4. Lifting comes last. It needs TypeScript's and Svelte's own parsers, so it can stay a separate program.
+1. The middle form is published and targets move to the messages above, so they can stay in any language.
+2. Then the checker and the reader are written in Blood, held to the same answers as this version.
+3. Lifting comes last. It needs TypeScript's and Svelte's own parsers, so it can stay a separate program.
 
 ## Open questions
 

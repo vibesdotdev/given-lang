@@ -5,12 +5,12 @@ import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Database } from 'bun:sqlite'
-import { camel, slug, snake, thingOf, type Lit, type Spec } from './ir'
+import { answerFields, blankOf, camel, slug, snake, thingOf, type Lit, type Spec } from './ir'
 import { transitions } from './check'
 import { sayerOf } from './say'
 import { bloodConformance } from './targets/blood'
-import { schemaParts, SqlWriter } from './targets/sqlite'
-import { buttonName, statementFiles } from './targets/typescript'
+import { answerFile, schemaParts, SqlWriter } from './targets/sqlite'
+import { answerName, buttonName, statementFiles } from './targets/typescript'
 import type { World } from './world'
 
 export type Conformance = { cases: number; wrong?: string }
@@ -35,6 +35,7 @@ export async function conformTypescript(spec: Spec, dir: string, scope: number, 
         a.do === 'add' ? code.change(() => tables[a.set].add(a.row))
         : a.do === 'remove' ? code.change(() => tables[a.set].remove((r: { id: number }) => r.id === a.id))
         : a.do === 'change' ? code.change(() => tables[a.set].set((r: { id: number }) => r.id === a.id, { [a.field]: a.value }))
+        : a.do === 'answer' ? code[answerName(thingOf(spec, a.set))](a.id, a.with)
         : a.do === 'tick' ? code.clock[a.every].run()
         : a.do === 'press' ? code[buttonName(spec, spec.buttons[a.button]!)](a.id)
         : undefined
@@ -59,6 +60,8 @@ export async function conformTypescript(spec: Spec, dir: string, scope: number, 
     rmSync(fresh, { recursive: true, force: true })
   }
 }
+
+const blankAnswer = (spec: Spec, thing: string) => Object.fromEntries(answerFields(spec.outsides.find((o) => o.thing === thing)!).map((f) => [f.name, blankOf(f)]))
 
 /** The database is put in each situation, changed as any program would change it, and read back. */
 export async function conformSqlite(spec: Spec, dir: string, scope: number, limit?: number): Promise<Conformance> {
@@ -110,6 +113,7 @@ export async function conformSqlite(spec: Spec, dir: string, scope: number, limi
       if (a.do === 'add') insert(db, a.set, a.row)
       else if (a.do === 'remove') db.prepare(`DELETE FROM ${q(w.table(thingOf(spec, a.set)))} WHERE id = ?`).run(a.id)
       else if (a.do === 'change') db.prepare(`UPDATE ${q(w.table(thingOf(spec, a.set)))} SET ${q(a.field)} = ? WHERE id = ?`).run(cell(a.value)!, a.id)
+      else if (a.do === 'answer') { const t = thingOf(spec, a.set); run(answerFile(w.table(t)), { ...blankAnswer(spec, t.name), ...a.with, id: a.id }) }
       else if (a.do === 'press') {
         const b = spec.buttons[a.button]!
         run(buttonName(spec, b), b.set ? c.world[thingOf(spec, b.set).plural]!.find((r) => r.id === a.id) : {})

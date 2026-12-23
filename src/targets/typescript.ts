@@ -10,6 +10,8 @@ const file = (name: string) => name.replace(/([a-z0-9])([A-Z])/g, '$1-$2').repla
 
 const OPS = { eq: '===', ne: '!==', gt: '>', lt: '<', ge: '>=', le: '<=' }
 
+export const answerName = (t: Thing) => camel(`answer ${t.name}`)
+
 /** Turns meanings into TypeScript expressions, noting which names each file has to import. */
 export class TsWriter {
   uses = new Map<string, Set<string>>() // module -> names
@@ -87,7 +89,12 @@ export class TsWriter {
     return `${this.runtime('atMost')}(${l.max}, ${this.some(l.of)}, ${l.per ? `'${l.per}'` : 'null'}, ${lit(why)})`
   }
   effect(e: Effect, it: string): string {
-    if (e.do === 'add') return `${this.set(plural(e.thing))}.add({ ${Object.entries(e.with).map(([f, v]) => `${key(f)}: ${this.value(v, it)}`).join(', ')} })`
+    if (e.do === 'add') {
+      const u = e.each ? thingOf(this.spec, e.each) : undefined
+      const row = u && camel(u.name) === it ? 'other' : u ? camel(u.name) : it
+      const values = `{ ${Object.entries(e.with).map(([f, v]) => `${key(f)}: ${'calc' in v ? this.expr(v.calc, { it, row }) : this.value(v, it)}`).join(', ')} }`
+      return `${this.set(plural(e.thing))}.add(${e.each ? `...${this.set(e.each)}.rows.map((${row}) => (${values}))` : values})`
+    }
     const t = thingOf(this.spec, e.which.from)
     const where = this.spec.views.has(e.which.from) ? [{ field: 'id', op: 'in' as const, set: e.which.from }, ...e.which.where] : e.which.where
     const test = this.test(where, t, it)
@@ -140,7 +147,7 @@ export const statementFiles = <T extends { n: unknown }>(xs: T[]): { m: T; k: nu
 
 export function logicUnits(spec: Spec): Unit[] {
   const units: Unit[] = [{ path: 'given.ts', from: RUNTIME, text: () => RUNTIME }]
-  const index: string[] = [`export { change, clock, connect, ids, refusal, startClock } from './given'`]
+  const index: string[] = [`export { answers, change, clock, connect, ids, refusal, startClock } from './given'`]
 
   for (const t of spec.things.values()) {
     const path = `things/${file(t.name)}`
@@ -231,6 +238,23 @@ export function logicUnits(spec: Spec): Unit[] {
       },
     })
   }
+  for (const { n: _n, ...m } of spec.outsides) {
+    const t = spec.things.get(m.thing)!
+    index.push(`export * from './outside/${file(t.name)}'`)
+    units.push({
+      path: `outside/${file(t.name)}.ts`,
+      from: [m, t.plural],
+      text: () => {
+        const w = new TsWriter(spec)
+        const more = m.gives.length || m.after ? `, [${m.gives.map((f) => lit(f.name)).join(', ')}]${m.after ? `, ${m.after}` : ''}` : ''
+        const code = `export const ${answerName(t)} = ${w.runtime('outside')}('${m.by}', ${w.set(t.plural)}, [${m.answers.map(lit).join(', ')}]${more})
+`
+        return `${w.imports()}
+${doc(spec, m)}// Say what answers it: answers('${m.by}', async (${camel(t.name)}) => …)
+${code}`
+      },
+    })
+  }
   for (const b of spec.buttons) {
     const { n: _n, ...m } = b
     const name = buttonName(spec, b)
@@ -260,4 +284,4 @@ const spoken = (spec: Spec): Unit[] => {
   return [{ path: 'main.ts', from: text, text: () => text }]
 }
 
-export const typescript: Target = { name: 'typescript', version: 6, units: (spec) => [...logicUnits(spec), ...spoken(spec)] }
+export const typescript: Target = { name: 'typescript', version: 7, units: (spec) => [...logicUnits(spec), ...spoken(spec)] }

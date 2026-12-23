@@ -1,0 +1,18 @@
+# Paying, when the bank can say no, or nothing at all
+
+An order has a total number and a status of open, paid or unpaid.
+A charge belongs to an order and has an amount number.
+Each charge is answered by @bank.charge with paid, declined or failed after 30 seconds.
+Get charges with answer equals paid as payments.
+Only add an order when its status is open.
+Only change total of an order when it has no charges.
+Only add a charge when there is no charge with order equals its order.
+Whenever an order is added, add a charge with order equals that order and amount equals that order's total.
+Whenever a charge becomes paid, mark that charge's order as paid.
+Whenever a charge becomes declined, mark that charge's order as unpaid.
+Whenever a charge becomes failed, mark that charge's order as unpaid.
+Whenever an order is removed, remove that order's charges.
+There are never more than 1 payments per order.
+Show orders as a list with total and status.
+For example, add an order with total equals 5 and @bank.charge answers paid for charge 1, then there is 1 order with status equals paid.
+For example, add an order and @bank.charge answers declined for charge 1 and @bank.charge answers paid for charge 1, then it is refused.

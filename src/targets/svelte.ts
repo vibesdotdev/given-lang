@@ -117,6 +117,7 @@ function units(spec: Spec): Unit[] {
     app.runtime('connect')
     start.push('', '// On a page, things are kept in the browser. Connect something else here to keep them elsewhere.', ...stores.map((s) => `connect('${s}', browser('${s}'))`))
   }
+  if (spec.outsides.length) start.push('', '// Say here what answers each of these, or nothing will:', ...spec.outsides.map((o) => `//   answers('${o.by}', async (${o.thing.replace(/-(\w)/g, (_, c: string) => c.toUpperCase())}) => …)`))
   if (spec.everys.length) { app.runtime('startClock'); start.push('', '$effect(startClock)') }
   if (spec.guards.length || spec.refuses.length) { app.runtime('refusal'); parts.push('{#if $refusal}<p role="alert">{$refusal}</p>{/if}') }
   const text = `${script(app, `import './logic/index'\n${imports.join('')}${start.join('\n')}`)}\n<main>\n${parts.map((p) => `  ${p}\n`).join('')}</main>\n`
@@ -124,4 +125,4 @@ function units(spec: Spec): Unit[] {
   return out
 }
 
-export const svelte: Target = { name: 'svelte', version: 8, units }
+export const svelte: Target = { name: 'svelte', version: 9, units }

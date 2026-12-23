@@ -59,7 +59,7 @@ export type Field =
 
 export type Effect =
   | { do: 'remove'; which: Some }
-  | { do: 'add'; thing: string; with: Record<string, Value> }
+  | { do: 'add'; thing: string; with: Record<string, Value>; each?: string } // each: one for every one of this set, which "their" then means
   | { do: 'set'; which: Some; field: string; value: Value; how?: 'up' | 'down' } // up and down: by that much
 
 /** Something that must never be so. */
@@ -72,6 +72,7 @@ export type Column = string | { count: string; by: string }
 export type Order = { by: string; down?: true }
 
 export type Step = Effect | { do: 'press'; label: string; id?: number } | { do: 'pass'; seconds: number } | { do: 'sign'; id: number } // 0 signs out
+  | { do: 'answer'; thing: string; id: number; with: Record<string, Lit> }
 
 export type Meaning =
   | { kind: 'use'; names: string[]; from: string }
@@ -82,6 +83,7 @@ export type Meaning =
   | { kind: 'source'; thing: string; name: string; from: string }
   | { kind: 'view'; name: string; of: Some }
   | { kind: 'number'; name: string; of: Some; sum?: string[] } // how many, or the total of fields multiplied together
+  | { kind: 'outside'; thing: string; by: string; answers: string[]; gives: Field[]; after?: number } // something else answers these; "failed" after so many seconds
   | { kind: 'rule'; on: 'added' | 'removed'; set: Some; if: Pred[]; do: Effect[] }
   | { kind: 'every'; seconds: number; do: Effect[] }
   | { kind: 'guard'; act: 'add' | 'remove' | 'change'; thing: string; field?: string; when: Pred[] } // the field is for changing just that
@@ -131,6 +133,7 @@ export type Spec = {
   ones: Of<'one'>[]
   me?: Of<'me'>
   sources: Of<'source'>[]
+  outsides: Of<'outside'>[]
   views: Map<string, Of<'view'>>
   numbers: Map<string, Of<'number'>>
   rules: Of<'rule'>[]
@@ -146,7 +149,7 @@ export type Spec = {
 }
 
 export const emptySpec = (): Spec => ({
-  statements: [], modules: [], owner: new Map(), visible: new Set(), things: new Map(), ones: [], sources: [], views: new Map(), numbers: new Map(),
+  statements: [], modules: [], owner: new Map(), visible: new Set(), things: new Map(), ones: [], sources: [], outsides: [], views: new Map(), numbers: new Map(),
   rules: [], everys: [], guards: [], refuses: [], promises: [], page: [], shows: [], inputs: [], buttons: [], examples: [],
 })
 
@@ -176,7 +179,7 @@ export function thingOf(spec: Pick<Spec, 'things' | 'views'>, set: string): Thin
 }
 
 /** The places where a meaning names a set. */
-export const SETS = ['from', 'set', 'count', 'some', 'find']
+export const SETS = ['from', 'set', 'count', 'some', 'find', 'each']
 
 /** Visit everything an expression looks at: each set, and each field of what thing. Says what the expression is, if it is a thing. */
 export function looks(spec: Pick<Spec, 'things' | 'views' | 'me'>, e: Expr, env: Record<string, Thing | undefined>, see: (set: string, field?: string) => void): Thing | undefined {
@@ -240,6 +243,18 @@ export const slug = (n: N): string => {
 
 /** What a flag, a number and the rest are before anyone says otherwise. */
 export const blankOf = (f: Field): Lit => (f.type === 'flag' ? false : f.type === 'text' || f.type === 'date' ? '' : f.type === 'choice' ? f.options[0]! : 0)
+
+type Outside = Extract<Meaning, { kind: 'outside' }>
+/** What being answered from outside adds to a thing. */
+export const answerFields = (o: Outside): Field[] => [{ name: 'answer', type: 'choice', options: ['waiting', ...o.answers] }, ...o.gives]
+/** A question starts out waiting, and is answered once. These hold like any other sentence. */
+export const answerGuards = (o: Outside): Extract<Meaning, { kind: 'guard' }>[] => {
+  const waiting: Pred = { field: 'answer', op: 'eq', value: { lit: 'waiting' } }
+  return [
+    { kind: 'guard', act: 'add', thing: o.thing, when: [waiting, ...o.gives.map((f): Pred => ({ field: f.name, op: 'eq', value: { lit: blankOf(f) } }))] },
+    { kind: 'guard', act: 'change', thing: o.thing, when: [waiting] },
+  ]
+}
 
 /** Things kept somewhere, such as @db.users, are still there after a restart. The rest start again. */
 export const kept = (spec: Pick<Spec, 'sources'>, thing: string): boolean => spec.sources.some((s) => s.thing === thing)

@@ -1,4 +1,4 @@
-import { canonical, isMe, kindOf, pascal, plural, slug, snake, thingOf, type Effect, type Expr, type Field, type Kind, type Limit, type Lit, type Meaning, type N, type Numbered, type Pred, type Some, type Spec, type Thing, type Value } from '../ir'
+import { answerFields, canonical, isMe, kindOf, pascal, plural, slug, snake, thingOf, type Effect, type Expr, type Field, type Kind, type Limit, type Lit, type Meaning, type N, type Numbered, type Pred, type Some, type Spec, type Thing, type Value } from '../ir'
 import { sayerOf } from '../say'
 import type { Case, Slice } from '../check'
 import type { Action, Row, World } from '../world'
@@ -101,8 +101,13 @@ class Writer {
       const fields = Object.entries(e.with).map(([k, v]) => {
         const f = t.fields.find((x) => x.name === k)!
         const none = f.type === 'choice' ? `${enumOf(t, f)}${blank(f)}` : blank(f)
-        return `, ${name(k)}: ${'calc' in v ? this.work(v.calc, 'now', names ?? {}, (x) => (f.type === 'text' || f.type === 'date' ? `${x}.clone()` : x), none, f) : this.value(v, it, 'now', f)}`
+        return `, ${name(k)}: ${'calc' in v ? this.work(v.calc, 'now', e.each ? { ...names, row: { code: 'x', t: thingOf(this.spec, e.each) } } : names ?? {}, (x) => (f.type === 'text' || f.type === 'date' ? `${x}.clone()` : x), none, f) : this.value(v, it, 'now', f)}`
       })
+      if (e.each) { // every one is worked out first, and then each gets its own id
+        const [u, all] = [thingOf(this.spec, e.each), `all${i || ''}`]
+        return `let ${all}: Vec<${pascal(t.name)}> = []\nfor x in now.${name(u.plural)} { if ${this.some({ from: e.each, where: [] }, 'now', 'x', 'x')} { ${all}.push(${pascal(t.name)} { id: 0${fields.join('')} }) } }\n` +
+          `for one in ${all} {\n    let next = one.clone()\n    next.id = next_${name(t.name)}(now)\n    put_${name(t.name)}(mut now, move next)?\n}`
+      }
       return `put_${name(t.name)}(mut now, ${pascal(t.name)} { id: next_${name(t.name)}(now)${fields.join('')} })?`
     }
     const t = thingOf(this.spec, e.which.from)
@@ -309,7 +314,7 @@ ${may.join('\n')}`
   })
 
   const buttons = spec.buttons.map((b) => ({ ...b, n: pressName(spec, b) }))
-  put('changes.blood', [things.map((t) => [t.name, t.plural, t.fields, !!t.single, t.fields.filter((f) => limited(spec, t, f)).map((f) => f.name)]), buttons, shapes(spec, buttons), buttons.map(checked)], () => {
+  put('changes.blood', [spec.outsides.map(({ n: _n, ...m }) => m), things.map((t) => [t.name, t.plural, t.fields, !!t.single, t.fields.filter((f) => limited(spec, t, f)).map((f) => f.name)]), buttons, shapes(spec, buttons), buttons.map(checked)], () => {
     const w = new Writer(spec)
     const change = (head: string, body: string) => `${head} {\n    let now = w.clone()\n${body}    settle(w.clone(), mut now)?\n    w = move now\n}\n`
     const all = things.flatMap((t) => {
@@ -326,6 +331,15 @@ ${may.join('\n')}`
               : `    for i in 0..now.${many}.len() { if now.${many}[i].id == id { now.${many}[i].${name(f.name)} = value${f.type === 'text' || f.type === 'date' ? '.clone()' : ''} } }\n`)),
       ]
     })
+    for (const { n: _n, ...m } of spec.outsides) {
+      const t = spec.things.get(m.thing)!
+      const many = name(t.plural)
+      const fields = answerFields(m).reverse() // the answer goes in last, because nothing can change after it
+      const at = `now.${many}[i]`
+      all.push(`${doc(spec, m)}/// Something else has to ask, for each one whose answer is still .Waiting, and put in what it hears.\n` +
+        change(`pub fn World.answer_${name(t.name)}(mut w: World, id: u64, ${fields.map((f) => `move ${name(f.name)}: ${type(t, f)}`).join(', ')}) fails { Refused }`,
+          `    for i in 0..now.${many}.len() {\n        if ${at}.id != id { continue }\n${fields.map((f) => `${changing(t, f, at, name(f.name)).replace(/^/gm, '        ')}\n        ${at}.${name(f.name)} = ${name(f.name)}${f.type === 'text' || f.type === 'date' ? '.clone()' : ''}\n`).join('')}    }\n`))
+    }
     buttons.forEach(({ n: fn, ...b }) => {
       if (!b.set) return void all.push(doc(spec, b) + change(`pub fn World.${fn}(mut w: World) fails { Refused }`, w.effects(b.do, '', '    ')))
       const t = thingOf(spec, b.set)
@@ -344,7 +358,7 @@ ${may.join('\n')}`
   return out
 }
 
-export const blood: Target = { name: 'blood', version: 5, units }
+export const blood: Target = { name: 'blood', version: 6, units }
 
 // ---- holding the generated Blood to the checker's behaviour
 
@@ -361,6 +375,7 @@ export function bloodConformance(spec: Spec, fields: Slice['fields'], cases: Cas
     const t = thingOf(spec, a.set)
     if (a.do === 'add') return `add ${t.name}/0/${row(t, a.row)}`
     if (a.do === 'remove') return `remove ${t.name}/${a.id}/`
+    if (a.do === 'answer') return `answer ${t.name}/${a.id}/${answerFields(spec.outsides.find((o) => o.thing === t.name)!).reverse().map((f) => cell(f, { id: 0, ...a.with })).join(',')}`
     return `set ${t.name} ${a.field}/${a.id}/${cell(t.fields.find((f) => f.name === a.field)!, { id: 0, [a.field]: a.value })}`
   }
   const read = (t: Thing, f: Field, text: string) =>
@@ -371,6 +386,10 @@ export function bloodConformance(spec: Spec, fields: Slice['fields'], cases: Cas
     if (!(t.plural in fields)) continue
     if (!t.single) arms.push(`if verb == "add ${t.name}" { w.add_${name(t.name)}(${name(t.name)}_of(arg))?; return }`, `if verb == "remove ${t.name}" { w.remove_${name(t.name)}(id)?; return }`)
     for (const f of t.fields) if (f.type !== 'ref') arms.push(`if verb == "set ${t.name} ${f.name}" { w.set_${name(t.name)}_${name(f.name)}(id, ${read(t, f, 'arg')})?; return }`)
+  }
+  for (const o of spec.outsides) {
+    const t = spec.things.get(o.thing)!
+    if (t.plural in fields) arms.push(`if verb == "answer ${t.name}" { let c = arg.split(","); w.answer_${name(t.name)}(id, ${answerFields(o).reverse().map((f, i) => read(t, f, `c[${i}]`)).join(', ')})?; return }`)
   }
   spec.buttons.forEach((b, i) => arms.push(`if verb == "press ${i}" { w.${pressName(spec, b)}(${b.set ? 'id' : ''})?; return }`))
   statementFiles([...spec.rules, ...spec.everys]).filter(({ m }) => m.kind === 'every').forEach(({ m, k }, i) => arms.push(`if verb == "tick ${i}" { w.every_${ruleName(m.n, k)}()?; return }`))
