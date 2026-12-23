@@ -1,6 +1,7 @@
 // The part of Given that is written in Blood, held to the same answers as the part written in TypeScript.
 import { beforeAll, describe, expect, test } from 'bun:test'
-import { mkdirSync, readFileSync } from 'node:fs'
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { dirname } from 'node:path'
 import { build, checkAll } from '../src/build'
 import { lower } from '../src/core'
 import { canonical, type Spec } from '../src/ir'
@@ -8,7 +9,7 @@ import { FORMS, ReadError, read, sentences } from '../src/read'
 import { sayerOf } from '../src/say'
 import { bloodPath } from '../src/targets/blood.try'
 import { external } from '../src/targets/external'
-import { dir, lock } from './helpers'
+import { dir, FULL, grow, lock } from './helpers'
 import { worked } from './random'
 
 const program = `${dir()}-given`
@@ -203,5 +204,115 @@ For example, add a user, then it is refused.` }, 'check', 'app.given')
     await Bun.write(`${at}/app.given`, text('team'))
     expect(JSON.parse(said([program, 'core', 'app.given'], at).out)).toEqual(JSON.parse(JSON.stringify(lower(read(text('team'))))))
     await typed({}, 'forms')
+  })
+})
+
+// ---- building, one step after another
+
+/** Every file under a folder, lock files and tests included, but not what running them leaves behind. */
+const everything = (at: string) => Object.fromEntries((readdirSync(at, { recursive: true }) as string[])
+  .filter((f) => !/(^|\/)(\.blood|__pycache__)(\/|$)/.test(f) && statSync(`${at}/${f}`).isFile()).sort().map((f) => [f, readFileSync(`${at}/${f}`, 'utf8')]))
+/**
+ * Three folders go through the same steps: one with the TypeScript program, one with the Blood one, and one where they
+ * take turns, so each has to go on from what the other kept. All three have to say the same and hold the same files.
+ */
+function inTurns() {
+  const ts = [process.execPath, `${process.cwd()}/src/cli.ts`]
+  const at = [dir(), dir(), dir()]
+  for (const x of at) mkdirSync(x, { recursive: true })
+  let n = 0
+  return (files: Record<string, string>, words: string[], first?: (at: string) => void) => {
+    const all = at.map((x, i) => {
+      for (const [name, t] of Object.entries(files)) { mkdirSync(dirname(`${x}/${name}`), { recursive: true }); writeFileSync(`${x}/${name}`, t) }
+      first?.(x)
+      const r = said([...((i === 0 || (i === 2 && n % 2)) ? ts : [program]), ...words], x)
+      return { out: r.out.replaceAll(x, 'HERE'), err: r.err.replaceAll(x, 'HERE'), code: r.code, files: everything(x) }
+    })
+    n++
+    expect(all[1]).toEqual(all[0]!)
+    expect(all[2]).toEqual(all[0]!)
+    return all[0]!
+  }
+}
+const TO_BLOOD = ['build', 'app.given', '--to', 'blood', '--upto', '1']
+
+describe('building', () => {
+  for (const name of ['todo', 'team', 'weather', 'counter'])
+    test(`makes the same Blood from ${name}, and keeps the same record`, () => {
+      const go = inTurns()
+      expect(go({ 'app.given': text(name) }, TO_BLOOD).out).toContain('behaves as the sentences say')
+      expect(go({}, TO_BLOOD).out).toContain('changes tried (unchanged)')
+    }, 60_000)
+  test('makes the same Blood from awkward texts and names', () => {
+    const go = inTurns()
+    const r = go({ 'app.given': `A user has a name and a last-name.
+Get users with name equals "a b" as x users.
+Get users with name equals "$5; > 1,2/3 { }" as odd-ones.
+Show "Costs $5".
+Each user has a "+1 - 2" button to set name of that user to "a b".
+Each user has a "+1 - 2" button to set name of that user to "".` }, TO_BLOOD)
+    expect(r.out).toContain('behaves as the sentences say')
+  }, 60_000)
+  test('a program that grows', () => {
+    const go = inTurns()
+    for (let i = 1; i <= grow.length; i++) go({ 'app.given': grow.slice(0, i).join('\n') }, TO_BLOOD)
+  }, 110_000)
+  test('files edited by hand, and sentences reworded, changed, dropped and broken', () => {
+    const go = inTurns()
+    expect(go({ 'app.given': FULL }, TO_BLOOD).code).toBe(0)
+    expect(go({ 'app.given': FULL.replace('Only add', 'Only create') }, TO_BLOOD).out).toContain('0 written')
+    for (const x of [FULL.replace('id equals 4', 'id equals 5'), FULL.split('\n').slice(0, 5).join('\n')]) {
+      const r = go({ 'app.given': x }, TO_BLOOD)
+      expect(r.err).toContain('These files only grow.')
+      expect(r.code).toBe(1)
+    }
+    const rule = 'out/app/blood/rules/s007.blood'
+    const edited = go({ 'app.given': `${FULL}\nEach user has a "Delete" button to remove that user.` }, TO_BLOOD, (x) => appendFileSync(`${x}/${rule}`, '// mine\n'))
+    expect(edited.out).toContain('left alone rules/s007.blood')
+    expect(edited.files[rule]).toEndWith('// mine\n')
+    const less = `${FULL}\nEach user has a "Delete" button to remove that user.\nForget statement 6.\nForget statement 7.`
+    const r = go({ 'app.given': less }, TO_BLOOD)
+    expect(r.out).toContain('removed rules/s006.blood')
+    expect(r.files[rule]).toEndWith('// mine\n')
+    const never = `${less}\nThere are never more than 1 session per user.\nThere are never sessions with user in active users.`
+    expect(go({ 'app.given': never }, TO_BLOOD).out).toContain('BREAKS')
+    expect(go({ 'app.given': never }, TO_BLOOD).out).toContain('unchanged')
+  }, 110_000)
+  test('programs in several files, which keep their own records', () => {
+    const go = inTurns()
+    const files = { 'lib/people.given': `${PEOPLE}\nOnly add a user when the number of users is less than 2.\nThere are never more than 2 users.`, 'app.given': 'Use users and active users from ./lib/people.\nA visit belongs to a user.\nWhenever a user is removed from users, remove visits with user equals that user.' }
+    expect(go(files, ['check', 'lib/people.given', '--upto', '1']).code).toBe(0)
+    expect(go(files, TO_BLOOD).out).toContain('settled in people.given')
+    expect(go(files, TO_BLOOD).out).toContain('unchanged')
+    const r = go({ ...files, 'lib/people.given': files['lib/people.given'].replace('active equals true', 'active equals false') }, TO_BLOOD)
+    expect(r.err).toContain('people.given: ')
+  }, 60_000)
+  test('any program as a target, and what is wrong with one that lies', () => {
+    const python = readFileSync('examples/targets/python', 'utf8')
+    const wrong: [string, string, string, string][] = [
+      ['lax', 'if a == act and s == set', 'if a == act and s == set and a != "add"', 'expected it to be refused'],
+      ['mute', 'raise Refused(says)', 'raise Refused("no")', 'refused, but by no sentence: no'],
+      ['sneaky', '"given.py"', '"../given.py"', 'wants to write outside its folder'],
+      ['sad', 'message = json', 'sys.exit("dear me")\nmessage = json', 'dear me'],
+      ['chatty', 'message = json', 'print("hello")\nmessage = json', 'is not JSON'],
+    ]
+    const app = `A user has a name.\nOnly add a user when the number of users is less than 1.\nEach user has a "Clear" button to set name of that user to "".\nGet users with name equals "" as blank users.`
+    for (const [name, from, to, says] of [['fair', '', '', ''], ...wrong] as typeof wrong) {
+      expect(python).toContain(from)
+      const go = inTurns()
+      const r = go({ 'app.given': app, [name]: from ? python.replaceAll(from, to) : python }, ['build', 'app.given', '--to', `./${name}`, '--out', 'made'], (x) => chmodSync(`${x}/${name}`, 0o755))
+      expect(r.err).toContain(says)
+      expect(r.code).toBe(says ? 1 : 0)
+    }
+    expect(existsSync('given.py')).toBe(false)
+    const go = inTurns()
+    expect(go({ 'app.given': app }, ['build', 'app.given', '--to', './nowhere']).err).toBe('There is no target ./nowhere.\n')
+  }, 110_000)
+  test('says so when a target is not in it yet', async () => {
+    const at = dir()
+    await Bun.write(`${at}/app.given`, 'A user has a name.')
+    const r = said([program, 'build', 'app.given', '--to', 'svelte'], at)
+    expect(r.err).toContain('svelte is not in this program yet')
+    expect(r.code).toBe(1)
   })
 })

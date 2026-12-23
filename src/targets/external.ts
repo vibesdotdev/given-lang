@@ -8,7 +8,6 @@
 import { existsSync } from 'node:fs'
 import { basename, isAbsolute, normalize, resolve } from 'node:path'
 import { lower } from '../core'
-import type { Spec } from '../ir'
 import type { Reply, Target } from './target'
 
 export function external(path: string): Target {
@@ -24,7 +23,6 @@ export function external(path: string): Target {
   }
   return {
     name,
-    version: 0,
     units: (spec) => {
       const said = ask({ ask: 'generate', program: lower(spec) }) as { files?: { path: string; text: string }[]; cannot?: { n: string; why: string }[] }
       if (said.cannot?.length) throw new Error(`${name} can't do this:\n${said.cannot.map((c) => `  Statement ${c.n}: ${c.why}`).join('\n')}`)
@@ -32,7 +30,7 @@ export function external(path: string): Target {
       return said.files.map((f) => {
         const to = normalize(f.path)
         if (isAbsolute(to) || to.startsWith('..')) throw new Error(`${name} wants to write outside its folder: ${f.path}`)
-        return { path: to, from: f.text, text: () => f.text }
+        return { path: to, text: () => f.text }
       })
     },
     tries: async (spec, dir, cases) => {

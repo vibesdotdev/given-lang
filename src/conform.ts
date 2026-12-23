@@ -1,7 +1,7 @@
 // Holds generated code to the checker: put it in every situation the checker reached, make every
 // change the checker made, and compare what comes out. A target is not trusted, whoever wrote it.
 
-import { transitions, type Case } from './check'
+import { Teller, transitions, type Case } from './check'
 import type { CoreChange } from './core'
 import { blankOf, thingOf, type Spec } from './ir'
 import { sayerOf } from './say'
@@ -27,10 +27,11 @@ export async function conform(spec: Spec, target: Target, dir: string, scope: nu
   if (!('results' in reply)) return out(reply.wrong)
   if (reply.results.length !== cases.length) return out(`it was asked to try ${cases.length} changes, and answered ${reply.results.length}`)
   const slim = (w: World | Record<string, any[]>) => JSON.stringify(Object.keys(fields).map((s) => [...(w[s] ?? [])].map((r) => [r.id, ...[...fields[s]!].sort().map((f) => r[f])])))
+  const tell = new Teller(spec)
   const sentences = new Set([...spec.guards, ...spec.refuses].map((m) => sayerOf(spec).say(m)))
   for (const [i, got] of reply.results.entries()) {
     const c = cases[i]!
-    const wrong = (what: string) => out(`${JSON.stringify(c.world)} then ${JSON.stringify(c.action)}: ${what}`)
+    const wrong = (what: string) => out(`${tell.world(c.world)}, then ${tell.action(c.action)}: ${what}`)
     if (got.refused !== undefined && c.result) return wrong(`expected ${slim(c.result)}, but it is refused: ${got.refused}`)
     if (got.refused === undefined && !c.result) return wrong(`expected it to be refused, got ${slim(got.world)}`)
     // It has to be a sentence that said no, and not some other trouble.

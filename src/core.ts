@@ -5,7 +5,7 @@
 // It is plain JSON. DESIGN.md says what it means under "The published form". Change CORE when something in
 // it changes meaning or goes away; adding a key that can be ignored is not a change.
 
-import { blankOf, kept, plural, thingOf, type Compare, type Effect, type Expr, type Field, type Limit, type Lit, type Meaning, type N, type Pred, type Some, type Spec, type Value } from './ir'
+import { blankOf, kept, plural, type Compare, type Effect, type Expr, type Field, type Limit, type Lit, type Meaning, type N, type Pred, type Some, type Spec, type Value } from './ir'
 import { an, sayerOf } from './say'
 
 export const CORE = 1

@@ -61,6 +61,18 @@ pub fn Reach.does(mut r: Reach, m: Machine, d: Does) {
         .Set { which, field, value } => { r.which(m, which); r.field(m, m.base(which.set), field); r.calc(m, value) }
     }
 }
+priv fn Reach.adds(mut r: Reach, m: Machine, all: Vec<Does>) { for d in all { if d is .Add { set, with, .. } { for f in 0..with.len() { if with[f].is_some() { r.field(m, set, f) } } } } }
+/// What one promise depends on.
+pub fn Reach.promise(m: Machine, p: Wrong) -> Reach { let r = Reach.new(m); r.which(m, p.which); r.close(m); r }
+/// All of it, for an example, which goes wherever it says.
+pub fn Reach.whole(m: Machine) -> Reach {
+    let looked: Vec<Vec<bool>> = []
+    for t in m.things { looked.push(Vec.filled<bool>(t.fields.len(), true)) }
+    Reach {
+        looked: move looked, used: Vec.filled<bool>(m.things.len(), true), me: m.me.is_some(), rules: Vec.filled<bool>(m.rules.len(), true), guards: Vec.filled<bool>(m.guards.len(), true),
+        refuses: Vec.filled<bool>(m.refuses.len(), true), buttons: Vec.filled<bool>(m.buttons.len(), true), everys: Vec.filled<bool>(m.everys.len(), true),
+    }
+}
 priv fn mark(mut xs: Vec<bool>, i: u64, mut size: u64) { if !xs[i] { xs[i] = true; size += 1 } }
 
 /// Take in whatever can affect what is in already, until there is nothing more.
@@ -111,8 +123,15 @@ pub fn Reach.close(mut r: Reach, m: Machine) {
 }
 
 /// Everything any sentence looks at or does.
-pub fn Reach.everything(m: Machine) -> Reach {
+pub fn Reach.everything(m: Machine) -> Reach { Reach.wide(m, false) }
+/// `written`: also what is only ever written down and never looked at, as when comparing with generated code.
+priv fn Reach.wide(m: Machine, written: bool) -> Reach {
     let r = Reach.new(m)
+    if written {
+        for x in m.rules { r.adds(m, x.does) }
+        for x in m.everys { r.adds(m, x.does) }
+        for x in m.buttons { r.adds(m, x.does) }
+    }
     for o in m.outsides { r.field(m, o.set, o.answer); for g in o.gives { r.field(m, o.set, g) } }
     for x in m.rules { r.which(m, x.which); r.calc(m, x.so); for d in x.does { r.does(m, d) } }
     for b in m.buttons { if b.set is .Some(s) { r.set(m, s) }; for d in b.does { r.does(m, d) } }
@@ -419,4 +438,41 @@ pub fn Seen.add(mut s: Seen, move w: World, from: u64, by: Change) -> bool {
     s.known.insert(w.clone())
     s.visits.push(Visit { world: move w, from, by: by.clone() })
     true
+}
+
+// ---- for holding generated code to the same behaviour
+
+/// One change in one situation, and what comes of it: nothing, if a sentence refuses it.
+pub struct Case { world: World, by: Change, result: Option<World>, after: World }
+pub struct Cases { m: Machine, all: Vec<Case> } // the machine knows which fields matter
+
+/// Every change the checker knows about, up to so many.
+pub fn Machine.cases(all: Machine, scope: u64, most: u64) -> Cases {
+    let s = Search.new(all, Reach.wide(all, true), scope)
+    let seen = s.begin()
+    let out: Vec<Case> = []
+    let tried: u64 = 0
+    let i: u64 = 0
+    while i < seen.visits.len() && seen.known.len() <= MAX_SITUATIONS {
+        let w = seen.visits[i].world.clone()
+        for a in s.changes(w) {
+            let end = s.m.step(w, a, s.order, false)
+            tried += 1
+            if tried > most * 10 { return Cases { m: s.m.clone(), all: move out } }
+            // The first half are the smallest situations, and the rest are spread over the larger ones after them.
+            let wanted = out.len() * 2 < most || (i + 1) % 8 == 0
+            let real = !(a is .Restart | .Sign { .. })
+            match end {
+                .Ok { world, .. } => {
+                    if wanted && real { out.push(Case { world: w.clone(), by: a.clone(), result: .Some(world.clone()), after: world.clone() }) }
+                    if !wanted || out.len() < most { seen.add(world.clone(), i, a) }
+                }
+                .Refused { .. } => if wanted && real { out.push(Case { world: w.clone(), by: a.clone(), result: .None, after: w.clone() }) }
+                _ => {}
+            }
+            if wanted && out.len() >= most { return Cases { m: s.m.clone(), all: move out } }
+        }
+        i += 1
+    }
+    Cases { m: s.m.clone(), all: move out }
 }

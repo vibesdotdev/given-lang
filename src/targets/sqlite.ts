@@ -2,10 +2,10 @@
 // one. A named set is a view. "Whenever" is a pair of triggers: one keeps a list of who is in the set,
 // and the other acts when that list gains or loses someone.
 
-import { asks, blankOf, canonical, isMe, kept, looks, slug, snake, thingOf, type Effect, type Expr, type Field, type Limit, type Lit, type Meaning, type N, type Pred, type Some, type Spec, type Thing, type Value } from '../ir'
+import { blankOf, canonical, isMe, kept, looks, slug, snake, thingOf, type Effect, type Expr, type Field, type Limit, type Lit, type Meaning, type N, type Pred, type Some, type Spec, type Thing, type Value } from '../ir'
 import { sayerOf } from '../say'
 import type { Target, Unit } from './target'
-import { buttonName, namesUsed, placeOf, statementFiles } from './typescript'
+import { buttonName, placeOf, statementFiles } from './typescript'
 
 const q = (name: string) => `"${name.replaceAll('"', '""')}"`
 const lit = (v: Lit): string => (typeof v === 'boolean' ? String(Number(v)) : typeof v === 'number' ? String(v) : `'${v.replaceAll("'", "''")}'`)
@@ -191,15 +191,14 @@ function units(spec: Spec): Unit[] {
   const out: Unit[] = []
   const w = new SqlWriter(spec)
   const things = [...spec.things.values()]
-  const place = (m: unknown) => [asks(spec, m) ? w.table(spec.things.get(spec.me!.thing)!) : 0, things.filter((t) => canonical(m).includes(`"${t.plural}"`) || canonical(m).includes(`"${t.name}"`)).map((t) => [t.name, w.table(t)])]
-  const put = (path: string, from: unknown, text: () => string) => out.push({ path, from, text })
+  const put = (path: string, text: () => string) => out.push({ path, text })
   const reacts = spec.rules.length + spec.guards.length + spec.refuses.length > 0
 
   const own = OWN + (spec.me ? ME : '')
-  put('tables/_given.sql', own, () => own)
+  put('tables/_given.sql', () => own)
   for (const t of things) {
     const table = w.table(t)
-    put(`tables/${table}.sql`, [table, t.fields, t.fields.map((f) => (f.type === 'ref' ? w.table(spec.things.get(f.to)!) : 0)), t.single ?? null], () =>
+    put(`tables/${table}.sql`, () =>
       w.create(t) +
       `-- The id the next one gets. Ids are never used twice.\nCREATE VIEW ${q(`given_next_${table}`)} AS SELECT max(coalesce((SELECT max(id) FROM ${q(table)}), 0), coalesce((SELECT seq FROM sqlite_sequence WHERE name = ${lit(table)}), 0)) + 1 AS id;\n` +
       (t.single ? `INSERT INTO ${q(table)} (${['id', ...Object.keys(t.single)].map(q).join(', ')}) VALUES (${['1', ...Object.values(t.single).map(lit)].join(', ')});\n` : ''))
@@ -208,18 +207,18 @@ function units(spec: Spec): Unit[] {
   const many = new Set([...spec.rules, ...spec.everys, ...spec.buttons].flatMap((m) => m.do.flatMap((e) => (e.do === 'add' && e.each ? [e.thing] : []))))
   for (const t of things.filter((x) => many.has(x.name))) {
     const table = w.table(t)
-    put(`tables/${table}_add.sql`, [table, t.fields], () =>
+    put(`tables/${table}_add.sql`, () =>
       `-- Anything put in here is added to ${table} with an id of its own.\nCREATE VIEW ${q(`given_add_${table}`)} AS SELECT * FROM ${q(table)};\n` +
       `CREATE TRIGGER ${q(`given_adds_${table}`)} INSTEAD OF INSERT ON ${q(`given_add_${table}`)} BEGIN\n  INSERT INTO ${q(table)} (${['id', ...t.fields.map((f) => f.name)].map(q).join(', ')}) VALUES (${[`(SELECT id FROM ${q(`given_next_${table}`)})`, ...t.fields.map((f) => `coalesce(NEW.${q(f.name)}, ${lit(blankOf(f))})`)].join(', ')});\nEND;\n`)
   }
-  for (const { n: _n, ...v } of spec.views.values()) put(`sets/${snake(v.name)}.sql`, [v, namesUsed(spec, v), place(v)], () => `${doc(spec, v)}CREATE VIEW ${q(snake(v.name))} AS ${w.some(v.of)};\n`)
+  for (const { n: _n, ...v } of spec.views.values()) put(`sets/${snake(v.name)}.sql`, () => `${doc(spec, v)}CREATE VIEW ${q(snake(v.name))} AS ${w.some(v.of)};\n`)
   for (const { n: _n, ...v } of spec.numbers.values())
-    put(`sets/${snake(v.name)}.sql`, [v, namesUsed(spec, v), place(v)], () => `${doc(spec, v)}CREATE VIEW ${q(snake(v.name))} AS SELECT ${v.sum ? `coalesce(sum(${v.sum.map(q).join(' * ')}), 0)` : 'count(*)'} AS value FROM ${w.set(v.of.from)}${w.where(v.of)};\n`)
+    put(`sets/${snake(v.name)}.sql`, () => `${doc(spec, v)}CREATE VIEW ${q(snake(v.name))} AS SELECT ${v.sum ? `coalesce(sum(${v.sum.map(q).join(' * ')}), 0)` : 'count(*)'} AS value FROM ${w.set(v.of.from)}${w.where(v.of)};\n`)
 
   if (reacts)
     for (const t of things) {
       const table = w.table(t)
-      put(`rules/_${table}.sql`, [table, !!t.single], () =>
+      put(`rules/_${table}.sql`, () =>
         ['INSERT', 'UPDATE', 'DELETE'].map((on) => `CREATE TRIGGER ${q(`given_ready_${table}_${on.toLowerCase()}`)} BEFORE ${on} ON ${q(table)} BEGIN\n  INSERT INTO given_ready VALUES (1);\nEND;\n`).join('') +
         (t.single ? ['INSERT', 'DELETE'].map((on) => `CREATE TRIGGER ${q(`given_one_${table}_${on.toLowerCase()}`)} BEFORE ${on} ON ${q(table)} BEGIN\n  SELECT RAISE(ABORT, 'There is always exactly one ${t.name}.');\nEND;\n`).join('') : ''))
     }
@@ -233,7 +232,7 @@ function units(spec: Spec): Unit[] {
   // Guards come first, so that nothing has reacted to a change that is about to be refused.
   for (const { m: { n, ...m }, k } of statementFiles([...spec.guards, ...spec.refuses, ...spec.rules])) {
     const name = `given_${slug(n).replaceAll('-', '_')}${k > 1 ? `_${k}` : ''}`
-    put(`rules/${slug(n)}${k > 1 ? `-${k}` : ''}.sql`, [name, m, namesUsed(spec, m), place(m), [...spec.views.values()].filter((v) => canonical(m).includes(v.name)), m.kind === 'rule' ? thingOf(spec, m.set.from).fields : m.kind === 'guard' && m.act === 'change' ? spec.things.get(m.thing)!.fields : 0], () => {
+    put(`rules/${slug(n)}${k > 1 ? `-${k}` : ''}.sql`, () => {
       const say = lit(sayerOf(spec).say(m))
       if (m.kind === 'guard') {
         const t = spec.things.get(m.thing)!
@@ -265,29 +264,29 @@ function units(spec: Spec): Unit[] {
 
   for (const t of things.filter((x) => watches.some((y) => y.tables.includes(x)))) {
     const text = `-- After any change to ${w.table(t)}: see who that adds to or takes from anything a sentence is about, then act on it.\n${after(w, t, watches)}`
-    put(`rules/after-${w.table(t)}.sql`, text, () => text)
+    put(`rules/after-${w.table(t)}.sql`, () => text)
   }
 
   const why = spec.refuses.length || spec.me ? `-- After a change is refused as it is being kept: which sentence said no.\nCREATE VIEW given_refused AS ${[...statementFiles([...spec.guards, ...spec.refuses]).filter(({ m }) => m.kind === 'refuse').map(({ m, k }) => `SELECT why FROM ${q(`given_${slug(m.n as N).replaceAll('-', '_')}${k > 1 ? `_${k}` : ''}`)} WHERE never IS NOT NULL`), ...(spec.me ? [`SELECT ${lit(ASKED)} AS why FROM given_me WHERE who IS NOT NULL`] : [])].join(' UNION ')};\n` : ''
-  if (why) put('rules/zz_refused.sql', why, () => why)
+  if (why) put('rules/zz_refused.sql', () => why)
 
   const change = (path: string, m: { kind: 'every' | 'button'; do: Effect[]; set?: string } & Meaning, note: string) =>
-    put(`changes/${path}.sql`, [m, namesUsed(spec, m), place(m)], () => `${doc(spec, m)}-- ${note}\n${m.do.map((e) => w.effect(e, (f) => `:${f}`)).join('\n')}\n`)
+    put(`changes/${path}.sql`, () => `${doc(spec, m)}-- ${note}\n${m.do.map((e) => w.effect(e, (f) => `:${f}`)).join('\n')}\n`)
   for (const { n: _n, ...b } of spec.buttons) change(buttonName(spec, { ...b, n: _n }), b, b.set ? `Run as one transaction, with the values of the one in ${w.set(b.set)} it is for.` : 'Run as one transaction.')
   for (const { m: { n, ...e }, k } of statementFiles(spec.everys)) change(`${slug(n)}${k > 1 ? `-${k}` : ''}`, e, 'SQLite has no clock, so something else has to run this on time, as one transaction.')
 
   for (const { n: _n, ...m } of spec.outsides) {
     const table = w.table(spec.things.get(m.thing)!)
     const fields = [...m.gives.map((f) => f.name), 'answer']
-    put(`changes/${answerFile(table)}.sql`, [table, m], () => `${doc(spec, m)}-- SQLite can't ask anyone, so something else has to. What is still waiting for an answer:\n--   SELECT * FROM ${q(table)} WHERE answer = 'waiting'\nUPDATE ${q(table)} SET ${fields.map((f) => `${q(f)} = :${f}`).join(', ')} WHERE id = :id;\n`)
+    put(`changes/${answerFile(table)}.sql`, () => `${doc(spec, m)}-- SQLite can't ask anyone, so something else has to. What is still waiting for an answer:\n--   SELECT * FROM ${q(table)} WHERE answer = 'waiting'\nUPDATE ${q(table)} SET ${fields.map((f) => `${q(f)} = :${f}`).join(', ')} WHERE id = :id;\n`)
   }
 
   const all = out.filter((u) => !u.path.startsWith('changes/')).map((u) => u.text()).join('\n')
-  put('schema.sql', all, () => `-- Everything at once: sqlite3 app.db < schema.sql\n\nBEGIN;\n\n${all}\nCOMMIT;\n`)
+  put('schema.sql', () => `-- Everything at once: sqlite3 app.db < schema.sql\n\nBEGIN;\n\n${all}\nCOMMIT;\n`)
   return out
 }
 
-export const sqlite: Target = { name: 'sqlite', version: 6, units, tries: async (...a) => (await import('./sqlite.try')).trySqlite(...a) }
+export const sqlite: Target = { name: 'sqlite', units, tries: async (...a) => (await import('./sqlite.try')).trySqlite(...a) }
 export const answerFile = (table: string) => `answer-${table}`
 /** The parts of a schema, in the order they have to be run. */
 export const schemaParts = (spec: Spec) => {

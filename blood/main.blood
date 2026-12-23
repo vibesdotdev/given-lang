@@ -190,7 +190,7 @@ priv fn reply(said: [u8]) -> std.bytes.Bytes fails { Odd, std.json.Bad } {
     out
 }
 
-pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     let words: Vec<str> = []
     while std.sys.Env.arg(words.len()) is .Some(w) { words.push(w) }
     if !words.is_empty() || std.sys.Stdio.is_tty(0) { return command(words)? }

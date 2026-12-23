@@ -1,0 +1,347 @@
+namespace given.english
+
+// Remembers what has been accepted, proved and generated, so only what a change affects is redone. src/build.ts says
+// what is in the record and writes the same one, byte for byte, so either program can go on from the other's.
+
+const CHECKER: u64 = 8 // the same as in src/check.ts
+
+pub struct Agreed { key: str, cases: u64 }
+pub struct Output { target: str, files: Vec<(str, str)>, agrees: Option<Agreed> } // each file, and the hash of what was written in it
+pub struct Lock { statements: Vec<str> = [], checks: Vec<(str, given.Verdict)> = [], built: Vec<Output> = [] }
+
+// ---- hashes
+
+/// JSON with sorted keys, so the same meaning always gives the same text. With `names`, the ones given by "some" and
+/// "count" are numbered as they come, because in a whole program they are numbered through all of it.
+fn canonical(v: std.json.Value, names: bool, mut known: Vec<str>, mut out: std.bytes.Bytes) {
+    match v {
+        .List { items } => {
+            out.push_byte('[')
+            for i in 0..items.len() { if i > 0 { out.push_byte(',') }; canonical(items[i], names, mut known, mut out) }
+            out.push_byte(']')
+        }
+        .Object { keys, values } => {
+            let order: Vec<u64> = []
+            for i in 0..keys.len() { order.push(i) }
+            order.sort_by { (a: u64, b: u64) -> Ordering => keys[a].cmp(keys[b]) }
+            let var = false
+            if names { for i in 0..keys.len() { if keys[i] == "op" { if values[i] is .Str { value } { var = value == "var" } } } }
+            out.push_byte('{')
+            for k in 0..order.len() {
+                if k > 0 { out.push_byte(',') }
+                let i = order[k]
+                std.json.push_str(mut out, keys[i])
+                out.push_byte(':')
+                if names && (keys[i] == "as" || (var && keys[i] == "name")) { if values[i] is .Str { value } {
+                    if keys[i] == "as" { known.push(value.clone()) }
+                    if (known.find_index { x => x == value }) is .Some(at) { std.json.push_str(mut out, "$at"); continue }
+                } }
+                canonical(values[i], names, mut known, mut out)
+            }
+            out.push_byte('}')
+        }
+        _ => out.push_str(std.json.encode<std.json.Value>(v))
+    }
+}
+pub fn hash_text(s: [u8]) -> str { cut(std.enc.hex_32(std.crypto.sha256(s)), 0, 16) }
+/// The hash of some JSON.
+pub fn hash(json: std.bytes.Bytes, names: bool) -> str fails { given.Odd } {
+    let v = std.json.decode_value_bytes(json, 512) ?? { fail given.Odd { what: "this is not JSON" } }
+    let out = std.bytes.Bytes.new()
+    let known: Vec<str> = []
+    canonical(v, names, mut known, mut out)
+    hash_text(out)
+}
+/// What is written in a file is kept as the hash of its JSON too.
+pub fn hash_file(text: str) -> str { hash_text(std.json.encode<str>(text)) }
+
+// ---- the part of a program that a check covers
+
+/// Statements from `home` are numbered as they are there.
+fn at_home(n: str, home: str) -> str { if !home.is_empty() && n.starts_with("$home ") { cut(n, home.len + 1, n.len) } else { n.clone() } }
+
+/// `what` is JSON for what is asked about it, or empty for a promise.
+fn slice_key(c: given.Core, r: given.Reach, what: str, promise: u64, scope: u64, home: str) -> str fails { given.Odd } {
+    let j = Json.new()
+    let used: Vec<str> = []
+    for t in 0..c.things.len() { if r.used[t] { used.push(c.things[t].set.clone()) } }
+    j.open('[')
+    j.number(CHECKER.to_i64())
+    j.number(scope.to_i64())
+    if what.is_empty() {
+        let p: view given.CoreLimit = c.promises[promise]
+        j.open('{')
+        j.says("n", at_home(p.n, home))
+        if p.implied { j.key("implied"); j.flag(true) }
+        j.from("wrong", p.wrong)
+        j.close('}')
+    } else { j.raw(what) }
+    j.open('[')
+    for t in 0..c.things.len() {
+        if !r.used[t] { continue }
+        let x: view given.CoreThing = c.things[t]
+        j.open('{')
+        j.says("set", x.set)
+        j.says("name", x.name)
+        j.key("kept")
+        j.flag(x.kept)
+        j.key("fields")
+        j.open('[')
+        for f in 0..x.fields.len() { if r.looked[t][f] { j.field(x.fields[f]) } }
+        j.close(']')
+        if x.start is .Some(start) {
+            j.key("start")
+            j.open('{')
+            for f in 0..x.fields.len() { if r.looked[t][f] { if given.member(start, x.fields[f].name) is .Some(v) { j.key(x.fields[f].name); j.raw(std.json.encode<std.json.Value>(v)) } } }
+            j.close('}')
+        }
+        j.close('}')
+    }
+    j.close(']')
+    j.open('[')
+    j.open('[')
+    for i in 0..c.rules.len() { if r.rules[i] { j.rule(c.rules[i], at_home(c.rules[i].n, home), false) } }
+    j.close(']')
+    j.open('[')
+    for i in 0..c.guards.len() { if r.guards[i] { j.guard(c.guards[i], at_home(c.guards[i].n, home), false) } }
+    j.close(']')
+    j.open('[')
+    for i in 0..c.refuses.len() { if r.refuses[i] { j.open('{'); j.says("n", at_home(c.refuses[i].n, home)); j.from("wrong", c.refuses[i].wrong); j.close('}') } }
+    j.close(']')
+    j.open('[')
+    for i in 0..c.everys.len() { if r.everys[i] { j.every(c.everys[i], at_home(c.everys[i].n, home), false) } }
+    j.close(']')
+    j.open('[')
+    for i in 0..c.buttons.len() { if r.buttons[i] { j.button(c.buttons[i], at_home(c.buttons[i].n, home)) } }
+    j.close(']')
+    j.close(']')
+    j.open('[')
+    let of_used = used.clone() // sets come after the ones they are made from
+    for s in c.sets { if of_used.contains(s.of) { of_used.push(s.name.clone()); j.set(s) } }
+    j.close(']')
+    j.open('[')
+    for o in c.ones { if used.contains(o.set) { j.one(o) } }
+    j.close(']')
+    j.open('[')
+    for o in c.outsides { if used.contains(o.set) { j.outside(o, at_home(o.n, home), false) } }
+    j.close(']')
+    if r.me { j.text(c.me ?? "") } else { j.number(0) }
+    j.close(']')
+    hash(j.out, true)?
+}
+
+/// Everything a target is told, but for what it has no part in: a promise is the checker's, and a page is only looked at.
+pub fn told_key(spec: Spec, scope: u64, files: Vec<(str, str)>, edited: Vec<str>) -> str fails { given.Odd } {
+    let c = lower(spec)
+    c.promises = []
+    c.page = []
+    let j = Json.new()
+    j.open('[')
+    j.number(scope.to_i64())
+    j.core_part(c, false)
+    j.open('{')
+    for f in files { j.key(f.0); j.open('{'); j.says("text", f.1); j.close('}') }
+    j.close('}')
+    j.open('[')
+    for e in edited { j.text(e) }
+    j.close(']')
+    j.close(']')
+    hash(j.out, false)?
+}
+
+// ---- checking, or remembering
+
+pub struct Checked { v: given.Verdict, kept: bool, from: str = "" }
+
+/// The file these statements are all from, if that is another one.
+fn home_of(ns: Vec<str>) -> str {
+    let home = module_of(ns[0])
+    for n in ns { if module_of(n) != home { return "" } }
+    home
+}
+
+/// `locks` holds what the files this one uses already know about themselves. A promise that nothing here can affect
+/// was settled there, and is not worked out again.
+pub fn check_all(spec: Spec, mut lock: Lock, upto: u64, locks: Vec<(str, Lock)>) -> Vec<Checked> fails { given.Odd } {
+    let c = lower(spec)
+    let m = given.Machine.new(c)?
+    let used: Vec<(str, given.Verdict)> = []
+    let out: Vec<Checked> = []
+    for i in 0..m.promises.len() {
+        let r = given.Reach.promise(m, m.promises[i])
+        let ns: Vec<str> = [c.promises[i].n.clone()]
+        for k in 0..c.rules.len() { if r.rules[k] { ns.push(c.rules[k].n.clone()) } }
+        for k in 0..c.guards.len() { if r.guards[k] { ns.push(c.guards[k].n.clone()) } }
+        for k in 0..c.refuses.len() { if r.refuses[k] { ns.push(c.refuses[k].n.clone()) } }
+        for k in 0..c.everys.len() { if r.everys[k] { ns.push(c.everys[k].n.clone()) } }
+        for k in 0..c.buttons.len() { if r.buttons[k] { ns.push(c.buttons[k].n.clone()) } }
+        let home = home_of(ns)
+        let title = given.titled(m.promises[i])
+        if !home.is_empty() {
+            let there = slice_key(c, r, "", i, upto, home)?
+            let settled: Option<given.Verdict> = .None
+            for l in locks { if l.0 == home { if l.1.kept(there) is .Some(v) { if v.holds { settled = .Some(v.clone()) } } } }
+            if settled is .Some(found) {
+                let v = found.clone()
+                v.title = title.clone()
+                v.needs = v.needs.map { n => "$home $n" }
+                out.push(Checked { v, kept: true, from: home.clone() })
+                continue
+            }
+        }
+        let key = slice_key(c, r, "", i, upto, "")?
+        let old = lock.kept(key)
+        let v = if old is .Some(v) { v.clone() } else { check_one(spec, m, i, upto)? }
+        v.title = title.clone()
+        used.push((key, v.clone()))
+        out.push(Checked { v, kept: old.is_some() })
+    }
+    if !spec.rules.is_empty() || !spec.guards.is_empty() || !spec.refuses.is_empty() || !spec.everys.is_empty() {
+        let key = slice_key(c, given.Reach.everything(m), "\"settles\"", 0, upto, "")?
+        let old = lock.kept(key)
+        let v = if old is .Some(v) { v.clone() } else { spec.settles(upto)? }
+        v.title = "The sentences finish, and never disagree with each other"
+        used.push((key, v.clone()))
+        out.push(Checked { v, kept: old.is_some() })
+    }
+    for x in spec.examples {
+        let j = Json.new()
+        j.open('{')
+        j.key("example")
+        j.example(x)
+        j.close('}')
+        let key = slice_key(c, given.Reach.whole(m), std.text.from_utf8_lossy(j.out), 0, 0, "")?
+        let old = lock.kept(key)
+        let v = if old is .Some(v) { v.clone() } else { spec.follow(x.n, x.m)? }
+        v.title = "Example ${x.n}"
+        used.push((key, v.clone()))
+        out.push(Checked { v, kept: old.is_some() })
+    }
+    lock.checks = []
+    for u in used { if (lock.checks.find_index { x => x.0 == u.0 }).is_none() { lock.checks.push(u.clone()) } }
+    out
+}
+fn Lock.kept(l: Lock, key: str) -> Option<given.Verdict> { for x in l.checks { if x.0 == key { return .Some(x.1.clone()) } }; .None }
+
+/// Accepted statements may be reworded, never changed or taken away: later ones refer to them.
+pub fn changed_history(spec: Spec, lock: Lock) -> Vec<str> fails { given.Odd } {
+    let now = meanings_of(spec)?
+    let out: Vec<str> = []
+    for i in 0..lock.statements.len() {
+        let n = i + 1
+        if i >= now.len() { out.push("Statement $n is gone. To drop it, put it back and append \"Forget statement $n.\"") }
+        else if now[i] != lock.statements[i] { out.push("Statement $n no longer means what it did. Put it back and append \"Instead of statement $n, …\"") }
+    }
+    out
+}
+pub fn meanings_of(spec: Spec) -> Vec<str> fails { given.Odd } {
+    let out: Vec<str> = []
+    for s in spec.statements {
+        let j = Json.new()
+        j.open('[')
+        for m in s.meanings { j.meaning(m) }
+        j.close(']')
+        out.push(hash(j.out, false)?)
+    }
+    out
+}
+
+// ---- the record as JSON
+
+fn Json.numbers(mut j: Json, k: str, ns: Vec<str>) { j.key(k); j.open('['); for n in ns { if n.contains(" ") { j.text(n) } else { j.raw(n) } }; j.close(']') }
+fn Json.count(mut j: Json, k: str, x: u64) { j.key(k); j.number(x.to_i64()) }
+fn Json.verdict(mut j: Json, v: given.Verdict) {
+    j.open('{')
+    j.says("status", if v.holds { "holds" } else { "broken" })
+    if v.holds {
+        j.count("situations", v.situations)
+        j.count("changes", v.changes)
+        if !v.title.starts_with("Example") { j.key("partial"); j.flag(v.partial) }
+        j.numbers("needs", v.needs)
+        if v.title.starts_with("Example") { j.key("partial"); j.flag(v.partial) }
+        if v.title.starts_with("The sentences finish") { j.numbers("idle", v.idle) }
+        if !v.careful.is_empty() { j.texts("careful", v.careful) }
+    } else {
+        j.says("why", v.why)
+        j.texts("story", v.story)
+        j.numbers("blame", v.blame)
+        j.texts("suggest", v.suggest)
+    }
+    j.close('}')
+}
+pub fn Lock.text(l: Lock) -> str fails { given.Odd } {
+    let j = Json.new()
+    j.open('{')
+    j.texts("statements", l.statements)
+    j.key("checks")
+    j.open('{')
+    for c in l.checks { j.key(c.0); j.verdict(c.1) }
+    j.close('}')
+    j.key("built")
+    j.open('{')
+    for b in l.built {
+        j.key(b.target)
+        j.open('{')
+        j.key("files")
+        j.open('{')
+        for f in b.files { j.key(f.0); j.open('{'); j.says("text", f.1); j.close('}') }
+        j.close('}')
+        if b.agrees is .Some(a) { j.key("agrees"); j.open('{'); j.says("key", a.key); j.count("cases", a.cases); j.close('}') }
+        j.close('}')
+    }
+    j.close('}')
+    j.close('}')
+    "${std.text.from_utf8_lossy(spaced(j.out))}\n"
+}
+/// The same JSON, a line for each thing in it.
+pub fn spaced(json: [u8]) -> std.bytes.Bytes {
+    let out = std.bytes.Bytes.new()
+    let deep: u64 = 0
+    let inside = false // a text
+    let i: u64 = 0
+    while i < json.len {
+        let b = json[i]
+        if inside {
+            out.push_byte(b)
+            if b == '\\' { i += 1; out.push_byte(json[i]) } else if b == '"' { inside = false }
+        } else if b == '{' || b == '[' {
+            out.push_byte(b)
+            if json[i + 1] == '}' || json[i + 1] == ']' { i += 1; out.push_byte(json[i]) } else { deep += 1; new_line(deep, mut out) }
+        } else if b == '}' || b == ']' { deep -= 1; new_line(deep, mut out); out.push_byte(b) }
+        else {
+            out.push_byte(b)
+            if b == '"' { inside = true } else if b == ',' { new_line(deep, mut out) } else if b == ':' { out.push_byte(' ') }
+        }
+        i += 1
+    }
+    out
+}
+fn new_line(deep: u64, mut out: std.bytes.Bytes) { out.push_byte('\n'); for _ in 0..deep { out.push_byte(' ') } }
+
+fn strs(v: std.json.Value, key: str) -> Vec<str> fails { given.Odd } {
+    let out: Vec<str> = []
+    if given.member(v, key) is .Some(xs) { for x in given.items(xs)? { out.push(if x is .Str { value } { value.clone() } else { std.json.encode<std.json.Value>(x) }) } }
+    out
+}
+pub fn Lock.read(text: str) -> Lock fails { given.Odd } {
+    let v = std.json.decode_value_bytes(text, 64) ?? { fail given.Odd { what: "The lock file is not JSON. Put it back as it was, or delete it to accept everything as it is now." } }
+    let l = Lock { statements: strs(v, "statements")? }
+    if given.need(v, "checks")? is .Object { keys, values } { for i in 0..keys.len() {
+        let x: view std.json.Value = values[i]
+        let holds = given.text_of(x, "status")? == "holds"
+        l.checks.push((keys[i].clone(), given.Verdict {
+            title: "", holds, why: given.maybe_text(x, "why")? ?? "",
+            situations: if holds { given.number(given.need(x, "situations")?)?.to_u64() } else { 0 }, changes: if holds { given.number(given.need(x, "changes")?)?.to_u64() } else { 0 },
+            partial: if holds { given.truth(given.need(x, "partial")?)? } else { false },
+            needs: strs(x, "needs")?, idle: strs(x, "idle")?, story: strs(x, "story")?, blame: strs(x, "blame")?, suggest: strs(x, "suggest")?, careful: strs(x, "careful")?,
+        }))
+    } }
+    if given.need(v, "built")? is .Object { keys, values } { for i in 0..keys.len() {
+        let files: Vec<(str, str)> = []
+        if given.need(values[i], "files")? is .Object { keys: names, values: files_of } { for k in 0..names.len() { files.push((names[k].clone(), given.text_of(files_of[k], "text")?)) } }
+        let agrees: Option<Agreed> = .None
+        if given.member(values[i], "agrees") is .Some(a) { agrees = .Some(Agreed { key: given.text_of(a, "key")?, cases: given.number(given.need(a, "cases")?)?.to_u64() }) }
+        l.built.push(Output { target: keys[i].clone(), files: move files, agrees })
+    } }
+    l
+}

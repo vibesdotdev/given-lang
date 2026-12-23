@@ -221,11 +221,18 @@ fn Json.deeds(mut j: Json, ds: Vec<given.Deed>) {
     }
     j.close(']')
 }
-fn Json.item(mut j: Json, n: str, says: str) { j.open('{'); j.says("n", n); j.says("says", says) }
+fn Json.item(mut j: Json, n: str, says: str, all: bool) { j.open('{'); j.says("n", n); if all { j.says("says", says) } }
+fn Json.set(mut j: Json, s: given.CoreSet) { j.open('{'); j.says("name", s.name); j.says("of", s.of); j.where(s.so); j.close('}') }
+fn Json.one(mut j: Json, o: given.CoreOne) { j.open('{'); j.says("name", o.name); j.says("set", o.set); j.key("id"); j.number(o.id.to_i64()); j.close('}') }
+fn Json.guard(mut j: Json, g: given.CoreGuard, n: str, all: bool) { j.item(n, g.says, all); j.says("act", act_name(g.act)); j.says("set", g.set); if g.field is .Some(f) { j.says("field", f) }; j.key("when"); j.work(g.when); j.close('}') }
+fn Json.rule(mut j: Json, r: given.CoreRule, n: str, all: bool) { j.item(n, r.says, all); j.says("on", if r.added { "added" } else { "removed" }); j.from("which", r.which); j.key("if"); j.work(r.so); j.deeds(r.does); j.close('}') }
+fn Json.every(mut j: Json, e: given.CoreEvery, n: str, all: bool) { j.item(n, e.says, all); j.key("seconds"); j.number(e.seconds); j.deeds(e.does); j.close('}') }
+fn Json.button(mut j: Json, b: given.CoreButton, n: str) { j.open('{'); j.says("n", n); j.says("label", b.label); if b.set is .Some(s) { j.says("set", s) }; j.deeds(b.does); j.close('}') }
+fn Json.outside(mut j: Json, o: given.CoreOutside, n: str, all: bool) { j.item(n, o.says, all); j.says("set", o.set); j.says("by", o.by); j.texts("answers", o.answers); j.texts("gives", o.gives); if o.after is .Some(s) { j.key("after"); j.number(s) }; j.close('}') }
 fn Json.limits(mut j: Json, k: str, ls: Vec<given.CoreLimit>) {
     j.key(k)
     j.open('[')
-    for l in ls { j.item(l.n, l.says); if l.implied { j.key("implied"); j.flag(true) }; j.from("wrong", l.wrong); j.close('}') }
+    for l in ls { j.item(l.n, l.says, true); if l.implied { j.key("implied"); j.flag(true) }; j.from("wrong", l.wrong); j.close('}') }
     j.close(']')
 }
 fn Json.field(mut j: Json, f: given.CoreField) {
@@ -238,7 +245,9 @@ fn Json.field(mut j: Json, f: given.CoreField) {
     if f.kind == .Ref { j.says("to", f.to) }
     j.close('}')
 }
-pub fn Json.core(mut j: Json, c: given.Core) {
+pub fn Json.core(mut j: Json, c: given.Core) { j.core_part(c, true) }
+/// `all`: with the promises and the page.
+pub fn Json.core_part(mut j: Json, c: given.Core, all: bool) {
     j.open('{')
     j.key("given")
     j.number(1)
@@ -262,11 +271,11 @@ pub fn Json.core(mut j: Json, c: given.Core) {
     if c.me is .Some(me) { j.says("me", me) }
     j.key("ones")
     j.open('[')
-    for o in c.ones { j.open('{'); j.says("name", o.name); j.says("set", o.set); j.key("id"); j.number(o.id.to_i64()); j.close('}') }
+    for o in c.ones { j.one(o) }
     j.close(']')
     j.key("sets")
     j.open('[')
-    for s in c.sets { j.open('{'); j.says("name", s.name); j.says("of", s.of); j.where(s.so); j.close('}') }
+    for s in c.sets { j.set(s) }
     j.close(']')
     j.key("numbers")
     j.open('[')
@@ -274,29 +283,31 @@ pub fn Json.core(mut j: Json, c: given.Core) {
     j.close(']')
     j.key("guards")
     j.open('[')
-    for g in c.guards { j.item(g.n, g.says); j.says("act", act_name(g.act)); j.says("set", g.set); if g.field is .Some(f) { j.says("field", f) }; j.key("when"); j.work(g.when); j.close('}') }
+    for g in c.guards { j.guard(g, g.n, true) }
     j.close(']')
     j.limits("refuses", c.refuses)
     j.key("rules")
     j.open('[')
-    for r in c.rules { j.item(r.n, r.says); j.says("on", if r.added { "added" } else { "removed" }); j.from("which", r.which); j.key("if"); j.work(r.so); j.deeds(r.does); j.close('}') }
+    for r in c.rules { j.rule(r, r.n, true) }
     j.close(']')
     j.key("everys")
     j.open('[')
-    for e in c.everys { j.item(e.n, e.says); j.key("seconds"); j.number(e.seconds); j.deeds(e.does); j.close('}') }
+    for e in c.everys { j.every(e, e.n, true) }
     j.close(']')
     j.key("buttons")
     j.open('[')
-    for b in c.buttons { j.open('{'); j.says("n", b.n); j.says("label", b.label); if b.set is .Some(s) { j.says("set", s) }; j.deeds(b.does); j.close('}') }
+    for b in c.buttons { j.button(b, b.n) }
     j.close(']')
     j.key("outsides")
     j.open('[')
-    for o in c.outsides { j.item(o.n, o.says); j.says("set", o.set); j.says("by", o.by); j.texts("answers", o.answers); j.texts("gives", o.gives); if o.after is .Some(s) { j.key("after"); j.number(s) }; j.close('}') }
+    for o in c.outsides { j.outside(o, o.n, true) }
     j.close(']')
-    j.limits("promises", c.promises)
-    j.key("page")
-    j.open('[')
-    for p in c.page { j.raw(p) }
-    j.close(']')
+    if all {
+        j.limits("promises", c.promises)
+        j.key("page")
+        j.open('[')
+        for p in c.page { j.raw(p) }
+        j.close(']')
+    }
     j.close('}')
 }

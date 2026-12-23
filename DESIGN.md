@@ -42,9 +42,11 @@ number of each thing. It reports:
 
 | Kept | Until this changes |
 |---|---|
-| A generated file | The meaning it came from, or the shapes and names its text uses |
+| A generated file | Its text. It is made again each time, which is quick, and written only if it differs |
 | A check | Any statement that could affect it, found by following what each one reads and writes |
-| The comparison with generated code | Any generated file |
+| The comparison with generated code | The program's meaning, or any generated file |
+
+These are kept in a lock file beside the sentences, and either `given` program can go on from what the other wrote.
 
 Rewording a sentence without changing its meaning redoes nothing. Files edited by hand are never
 overwritten.
@@ -203,8 +205,10 @@ after what it is made from, which nothing ever finished reading.
 | Finding what breaks, loops or disagrees | done: tries the same situations and tells the same story, about 10 times as fast |
 | Suggesting sentences, following examples, and warning about rights | done: the same sentences, stories and warnings |
 | Reading sentences, saying them back, and the published form | done: the same meanings, words and refusals, over tens of thousands of scrambled texts |
-| The `given` command | `read`, `check`, `core` and `forms`: the same output and the same exit code, in about 1 MB with nothing else to install |
-| Building, the lock file (answers kept between runs, and the check that sentences are only appended), data files and drafting | next. Until then `given check` in Blood works everything out afresh each time |
+| The `given` command | `read`, `check`, `build`, `core` and `forms`: the same output and the same exit code. Nothing else to install, except Blood itself to try the Blood it makes |
+| The lock file | done: byte for byte the same, and tested by letting the two programs take turns on one folder |
+| Building Blood, and building with any program as a target | done: the same files, tried against the same changes |
+| Building TypeScript, Svelte and SQLite, data files and drafting | next. Until then `given build` in Blood says to use the TypeScript one |
 | Lifting | last. It needs TypeScript's and Svelte's own parsers, so it can stay a separate program |
 
 ## Open questions

@@ -1,4 +1,4 @@
-import { answerFields, canonical, isMe, kindOf, pascal, plural, slug, snake, thingOf, type Effect, type Expr, type Field, type Kind, type Limit, type Lit, type Meaning, type N, type Numbered, type Pred, type Some, type Spec, type Thing, type Value } from '../ir'
+import { answerFields, isMe, kindOf, pascal, slug, snake, thingOf, type Effect, type Expr, type Field, type Kind, type Limit, type Lit, type Meaning, type N, type Numbered, type Pred, type Some, type Spec, type Thing, type Value } from '../ir'
 import { sayerOf } from '../say'
 import type { Case, Slice } from '../check'
 import type { Action, Row, World } from '../world'
@@ -141,34 +141,22 @@ const changing = (t: Thing, f: Field, at: string, next: string) => `if ${at}.${n
 /** "I am admin" is i_am_admin. */
 const myName = (spec: Spec, p: Pred) => sayerOf(spec).condition(p).toLowerCase().replace(/-(?=\d)/g, 'minus_').replace(/\W+/g, '_').replace(/_$/, '')
 
-/** What a meaning's code depends on besides itself. Adding needs a whole shape; the rest, just some fields. */
-function shapes(spec: Spec, m: unknown): unknown {
-  const text = canonical(m)
-  return [
-    [...spec.views.keys()].filter((v) => text.includes(`"${v}"`)).map((v) => [v, 'view', thingOf(spec, v).name]),
-    [...spec.things.values()]
-      .filter((t) => text.includes(`"${t.plural}"`) || text.includes(`"${t.name}"`) || [...spec.views.keys()].some((v) => text.includes(`"${v}"`) && thingOf(spec, v) === t))
-      .map((t) => [t.name, t.plural, t.fields.filter((f) => text.includes(`"${f.name}"`))]),
-  ]
-}
-
-const effectsOf = (x: unknown): Effect[] => ((x as { do?: Effect[] }).do ?? [])
 const ruleName = (n: N, k: number) => `${slug(n).replaceAll('-', '_')}${k > 1 ? `_${k}` : ''}`
 
 function units(spec: Spec): Unit[] {
   const out: Unit[] = []
-  const put = (path: string, from: unknown, text: () => string) => out.push({ path, from, text: () => text().trimEnd() + '\n' })
+  const put = (path: string, text: () => string) => out.push({ path, text: () => text().trimEnd() + '\n' })
   const things = sorted(spec)
   const manifest = 'Package {\n    name: "app"\n    version: "0.1.0"\n}\n'
-  put('package.blood', manifest, () => manifest)
+  put('package.blood', () => manifest)
 
   const start = (t: Thing) => (t.single ? `[${pascal(t.name)} { id: 1${Object.entries(t.single).map(([k, v]) => { const f = t.fields.find((x) => x.name === k)!; return `, ${name(k)}: ${f.type === 'choice' ? `${enumOf(t, f)}.${pascal(String(v))}` : JSON.stringify(v)}` }).join('')} }]` : '[]')
-  put('world.blood', [things.map((t) => [t.name, t.plural, t.single ? [t.single, t.fields] : 0]), !!spec.me], () =>
+  put('world.blood', () =>
     `${NS}/// Everything the program remembers.\n@derive(Eq, Hash, Show)\npub struct World {\n${things.map((t) => `    pub ${name(t.plural)}: Vec<${pascal(t.name)}> = ${start(t)},\n`).join('')}${spec.me ? '    pub me: u64 = 0, // whoever is asking for a change, or 0 for nobody\n' : ''}}\n\n` +
     `/// A sentence said no, and this is the sentence. Nothing was changed.\n@derive(Eq, Show)\npub struct Refused { pub why: str }\n`)
 
   for (const t of things)
-    put(`things/${name(t.name)}.blood`, [t.name, t.plural, t.fields], () => {
+    put(`things/${name(t.name)}.blood`, () => {
       const [T, one, many] = [pascal(t.name), name(t.name), name(t.plural)]
       const enums = t.fields.filter((f) => f.type === 'choice').map((f) => `@derive(Copy, Eq, Hash, Show)\npub enum ${enumOf(t, f)} { ${(f as { options: string[] }).options.map(pascal).join(', ')} }\n\n`).join('')
       return `${NS}${enums}@derive(Eq, Hash, Show)\npub struct ${T} {\n    pub id: u64,\n${t.fields.map((f) => `    pub ${name(f.name)}: ${type(t, f)} = ${f.type === 'choice' ? enumOf(t, f) : ''}${blank(f)},\n`).join('')}}
@@ -200,11 +188,11 @@ priv fn drop_${one}(mut w: World, id: u64) fails { Refused } {
 
   if (spec.ones.length) {
     const ones = spec.ones.map(({ n: _n, ...o }) => o)
-    put('names.blood', ones, () => NS + ones.map((o) => `${doc(spec, o)}pub const ${name(o.name).toUpperCase()}: u64 = ${o.id}\n`).join('\n'))
+    put('names.blood', () => NS + ones.map((o) => `${doc(spec, o)}pub const ${name(o.name).toUpperCase()}: u64 = ${o.id}\n`).join('\n'))
   }
 
   for (const { n: _n, ...v } of spec.views.values())
-    put(`sets/${name(v.name)}.blood`, [v, shapes(spec, v)], () => {
+    put(`sets/${name(v.name)}.blood`, () => {
       const t = thingOf(spec, v.of.from)
       return `${NS}${doc(spec, v)}pub fn in_${name(v.name)}(w: World, x: ${pascal(t.name)}) -> bool {\n    ${new Writer(spec).some(v.of, 'w', 'x', 'x')}\n}
 
@@ -216,14 +204,14 @@ pub fn has_${name(v.name)}(w: World, id: u64) -> bool {
     })
 
   for (const { n: _n, ...v } of spec.numbers.values())
-    put(`numbers/${name(v.name)}.blood`, [v, shapes(spec, v)], () => {
+    put(`numbers/${name(v.name)}.blood`, () => {
       const t = thingOf(spec, v.of.from)
       return `${NS}${doc(spec, v)}pub fn ${name(v.name)}(w: World) -> i64 {\n    let sum: i64 = 0\n    for x in w.${name(t.plural)} { if ${new Writer(spec).some(v.of, 'w', 'x', 'x')} { sum += ${v.sum ? v.sum.map((f) => `x.${name(f)}`).join(' * ') : '1'} } }\n    sum\n}\n`
     })
   if (spec.me) {
     const users = name(spec.things.get(spec.me.thing)!.plural)
     const text = `${NS}${doc(spec, { kind: 'me', thing: spec.me.thing })}/// The id of whoever is asking, or 0 for nobody.\npub fn who(w: World) -> u64 { if has_${users}(w, w.me) { w.me } else { 0 } }\n`
-    put('me.blood', text, () => text)
+    put('me.blood', () => text)
   }
   const asked = new Map<string, Extract<Pred, { op: 'me' | 'none' }>>()
   const ask = (x: unknown): void => {
@@ -235,7 +223,7 @@ pub fn has_${name(v.name)}(w: World, id: u64) -> bool {
   }
   ;[...spec.views.values(), ...spec.numbers.values(), ...spec.rules, ...spec.guards, ...spec.buttons].forEach(ask)
   for (const [fn, p] of asked)
-    put(`links/${fn}.blood`, [fn, p, shapes(spec, p), spec.me?.thing ?? 0], () => {
+    put(`links/${fn}.blood`, () => {
       const t = p.op === 'none' ? thingOf(spec, p.set) : spec.things.get(spec.me!.thing)!
       const w = new Writer(spec)
       const [test, found] = p.op === 'none' ? [w.some({ from: p.set, where: [] }, 'w', 'x', 'x'), 'false'] : [`x.id == w.me${p.is ? ` && ${w.pred(p.is, t, 'w', 'x', 'x')}` : ''}`, 'true']
@@ -251,18 +239,15 @@ pub fn has_${name(v.name)}(w: World, id: u64) -> bool {
   }
   ;[...spec.views.values(), ...spec.numbers.values(), ...spec.rules, ...spec.everys, ...spec.guards, ...spec.refuses, ...spec.buttons].forEach(link)
   for (const { set, by } of links.values())
-    put(`links/${name(set)}_by_${name(by)}.blood`, [set, by, shapes(spec, [set])], () => {
+    put(`links/${name(set)}_by_${name(by)}.blood`, () => {
       const t = thingOf(spec, set)
       const inside = spec.views.has(set) ? ` && in_${name(set)}(w, x)` : ''
       return `${NS}/// Does any of ${set} have this as its ${by}?\npub fn has_${name(set)}_by_${name(by)}(w: World, id: u64) -> bool {\n    for x in w.${name(t.plural)} { if x.${name(by)} == id${inside} { return true } }\n    false\n}\n`
     })
 
   const named = statementFiles([...spec.rules, ...spec.everys, ...spec.guards, ...spec.refuses]).map(({ m, k }) => ({ m, fn: ruleName(m.n, k) }))
-  /** Which of the things this changes have limits on that. */
-  const checked = (x: unknown): string[] => effectsOf(x).filter((e) => e.do === 'set' && limited(spec, thingOf(spec, e.which.from), { name: e.field } as Field)).map((e) => canonical(e))
   for (const { m: { n: _n, ...m }, fn } of named) {
-    const adds = m.kind === 'rule' || m.kind === 'every' ? m.do.flatMap((e) => (e.do === 'add' ? [spec.things.get(e.thing)] : [])) : []
-    put(`rules/${fn}.blood`, [fn, m, shapes(spec, m), adds, checked(m)], () => {
+    put(`rules/${fn}.blood`, () => {
       const w = new Writer(spec)
       if (m.kind === 'every') return `${NS}${doc(spec, m)}/// Something with a clock has to call this on time.\npub fn World.every_${fn}(mut w: World) fails { Refused } {\n    let now = w.clone()\n${w.effects(m.do, '', '    ')}    settle(w.clone(), mut now)?\n    w = move now\n}\n`
       if (m.kind === 'refuse') return `${NS}${doc(spec, m)}priv fn ${fn}(w: World) -> Vec<u64> {\n${w.wrong(m.what)}}\n`
@@ -286,8 +271,7 @@ ${iff}${w.effects(m.do, 'it', '        ', t)}    }
   }
 
   const why = (m: Meaning) => quoted(sayerOf(spec).say(m))
-  const wiring = [things.map((t) => t.name), spec.me?.thing ?? 0, named.map(({ m, fn }) => [fn, m.kind, m.kind === 'guard' || m.kind === 'refuse' ? [m, why(m)] : ''])]
-  put('settle.blood', wiring, () => {
+  put('settle.blood', () => {
     const may = things.flatMap((t) => (['add', 'remove'] as const).map((act) => {
       const mine = named.filter(({ m }) => m.kind === 'guard' && m.act === act && m.thing === t.name)
       const body = mine.map(({ m, fn }) => `    if !${fn}(w, x) { fail Refused { why: ${why(m)} } }\n`).join('')
@@ -314,7 +298,7 @@ ${may.join('\n')}`
   })
 
   const buttons = spec.buttons.map((b) => ({ ...b, n: pressName(spec, b) }))
-  put('changes.blood', [spec.outsides.map(({ n: _n, ...m }) => m), things.map((t) => [t.name, t.plural, t.fields, !!t.single, t.fields.filter((f) => limited(spec, t, f)).map((f) => f.name)]), buttons, shapes(spec, buttons), buttons.map(checked)], () => {
+  put('changes.blood', () => {
     const w = new Writer(spec)
     const change = (head: string, body: string) => `${head} {\n    let now = w.clone()\n${body}    settle(w.clone(), mut now)?\n    w = move now\n}\n`
     const all = things.flatMap((t) => {
@@ -353,19 +337,22 @@ ${may.join('\n')}`
   const texts = spec.page.filter((p) => p.kind === 'text').map((p) => p.text)
   if (texts.length) {
     const main = `${NS}fn main() fails { std.sys.IoError } {\n    provide { std.sys.Host } {\n${texts.map((t) => `        std.sys.Stdio.write_out(${quoted(`${t}\n`)})?\n`).join('')}    }\n}\n`
-    put('main.blood', main, () => main)
+    put('main.blood', () => main)
   }
   return out
 }
 
-export const blood: Target = { name: 'blood', version: 6, units, tries: async (...a) => (await import('./blood.try')).tryBlood(...a), most: 1500 }
+export const blood: Target = { name: 'blood', units, tries: async (...a) => (await import('./blood.try')).tryBlood(...a), most: 1500 }
 
 // ---- holding the generated Blood to the checker's behaviour
 
 /** A Blood test that replays every change the checker explored and compares the results. */
 export function bloodConformance(spec: Spec, fields: Slice['fields'], cases: Case[]): string {
   const things = sorted(spec)
-  const cell = (f: Field, r: Row) => (f.name in r ? (f.type === 'flag' ? (r[f.name] ? 1 : 0) : f.type === 'choice' ? f.options.indexOf(String(r[f.name])) : r[f.name]) : f.type === 'text' || f.type === 'date' ? '' : 0)
+  // Every text by its place in a list, so that no text can be mistaken for the line around it.
+  const texts: Lit[] = ['']
+  const text = (x: Lit) => (texts.includes(x) || texts.push(x), texts.indexOf(x))
+  const cell = (f: Field, r: Row) => (!(f.name in r) ? 0 : f.type === 'flag' ? (r[f.name] ? 1 : 0) : f.type === 'choice' ? f.options.indexOf(String(r[f.name])) : f.type === 'text' || f.type === 'date' ? text(r[f.name]!) : r[f.name])
   const row = (t: Thing, r: Row) => [r.id, ...t.fields.map((f) => cell(f, r))].join(',')
   const world = (w: World | null) => (w ? [...things.map((t) => (w[t.plural] ?? []).map((r) => row(t, r)).join(' ')), ...(spec.me ? [w.me?.[0]?.id ?? 0] : [])].join(';') : 'refused')
   const act = (a: Action): string => {
@@ -379,7 +366,7 @@ export function bloodConformance(spec: Spec, fields: Slice['fields'], cases: Cas
     return `set ${t.name} ${a.field}/${a.id}/${cell(t.fields.find((f) => f.name === a.field)!, { id: 0, [a.field]: a.value })}`
   }
   const read = (t: Thing, f: Field, text: string) =>
-    f.type === 'flag' ? `${text} == "1"` : f.type === 'text' || f.type === 'date' ? `${text}.clone()` : f.type === 'number' ? `std.num.parse_i64(${text}) ?? 0`
+    f.type === 'flag' ? `${text} == "1"` : f.type === 'text' || f.type === 'date' ? `text(${text})` : f.type === 'number' ? `std.num.parse_i64(${text}) ?? 0`
     : f.type === 'ref' ? `num(${text})` : `[${f.options.map((o) => `${enumOf(t, f)}.${pascal(o)}`).join(', ')}][num(${text})]`
   const arms: string[] = []
   for (const t of things) {
@@ -396,9 +383,11 @@ export function bloodConformance(spec: Spec, fields: Slice['fields'], cases: Cas
   // Named numbers and sets are compared as text: "3 -2|1 2,,4"
   const facts = (c: Case) => `${Object.values(c.numbers).join(' ')}|${Object.values(c.sets).map((ids) => ids.join(' ')).join(',')}`
   const views = [...spec.views.values()]
+  const lines = cases.map((c) => `${world(c.world)} > ${act(c.action)} > ${world(c.result)} > ${facts(c)}`).join('\\n')
   return `${NS}// Every change the checker tried, as "situation > change > result > named numbers and sets".
 
 priv fn num(s: str) -> u64 { std.num.parse_u64(s) ?? 0 }
+priv fn text(s: str) -> str { TEXTS[num(s)].clone() }
 ${things.map((t) => `
 priv fn ${name(t.name)}_of(s: str) -> ${pascal(t.name)} {
     let c = s.split(",")
@@ -437,6 +426,7 @@ test "behaves as the sentences say" {
     assert wrong.is_empty()
 }
 
-const CASES: str = "${cases.map((c) => `${world(c.world)} > ${act(c.action)} > ${world(c.result)} > ${facts(c)}`).join('\\n')}"
+const TEXTS: [str; ${texts.length}] = [${texts.map((x) => quoted(String(x))).join(', ')}]
+const CASES: str = "${lines}"
 `
 }

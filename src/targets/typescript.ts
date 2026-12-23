@@ -124,15 +124,6 @@ export function buttonName(spec: Spec, b: Numbered<'button'>): string {
   return same.length > 1 ? `${name}${slug(b.n).replace(/\W/g, '').toUpperCase()}${same.filter((x) => x.n === b.n).indexOf(b) || ''}` : name
 }
 
-/** What a meaning's code depends on besides itself: which names are sets of what. */
-export function namesUsed(spec: Spec, m: unknown): unknown {
-  const text = canonical(m)
-  return [
-    [...spec.views.keys()].filter((v) => text.includes(`"${v}"`)).map((v) => [v, 'view', thingOf(spec, v).name]),
-    [...spec.things.values()].filter((t) => text.includes(`"${t.plural}"`) || text.includes(`"${t.name}"`)).map((t) => [t.name, !!t.single]),
-  ]
-}
-
 /** "@db.users" is the table "users" of the store called "db". */
 export function placeOf(from: string, thing: Thing): { store: string; table: string } {
   const at = from.lastIndexOf('.')
@@ -146,7 +137,7 @@ export const statementFiles = <T extends { n: unknown }>(xs: T[]): { m: T; k: nu
 }
 
 export function logicUnits(spec: Spec): Unit[] {
-  const units: Unit[] = [{ path: 'given.ts', from: RUNTIME, text: () => RUNTIME }]
+  const units: Unit[] = [{ path: 'given.ts', text: () => RUNTIME }]
   const index: string[] = [`export { answers, change, clock, connect, ids, refusal, startClock } from './given'`]
 
   for (const t of spec.things.values()) {
@@ -154,7 +145,6 @@ export function logicUnits(spec: Spec): Unit[] {
     index.push(`export * from './${path}'`)
     units.push({
       path: `${path}.ts`,
-      from: [t.name, t.plural, t.fields, t.single ?? null],
       text: () => {
         const type = (f: Thing['fields'][number]) => (f.type === 'flag' ? 'boolean' : f.type === 'text' ? 'string' : f.type === 'date' ? 'Day' : f.type === 'choice' ? f.options.map(lit).join(' | ') : 'number')
         const T = pascal(t.name)
@@ -172,26 +162,25 @@ export function logicUnits(spec: Spec): Unit[] {
     const t = spec.things.get(spec.me.thing)!
     index.push("export * from './me'")
     const text = `${doc(spec, { kind: 'me', thing: t.name })}import { signedIn } from './given'\nimport { ${camel(t.plural)} } from './things/${file(t.name)}'\n\nexport const me = signedIn(${camel(t.plural)})\n`
-    units.push({ path: 'me.ts', from: text, text: () => text })
+    units.push({ path: 'me.ts', text: () => text })
   }
   const places = [...spec.things.values()].filter((t) => kept(spec, t.name)).map((t) => ({ thing: t, ...placeOf(spec.sources.find((s) => s.thing === t.name)!.from, t) }))
   if (places.length) {
     index.push("import './places'", "export * from './store'")
-    units.push({ path: 'store.ts', from: STORES, text: () => STORES })
+    units.push({ path: 'store.ts', text: () => STORES })
     const text = `// Where things are kept. Until "connect" says where each of these is, they are only remembered.\n\nimport { keep } from './given'\n${places.map(({ thing: t }) => `import { ${camel(t.plural)} } from './things/${file(t.name)}'\n`).join('')}\n${places.map((p) => `keep('${p.store}', ${camel(p.thing.plural)}, '${p.table}')\n`).join('')}`
-    units.push({ path: 'places.ts', from: text, text: () => text })
+    units.push({ path: 'places.ts', text: () => text })
   }
   for (const { n: _n, ...o } of spec.ones) {
     const path = `names/${file(o.name)}`
     index.push(`export * from './${path}'`)
-    units.push({ path: `${path}.ts`, from: o, text: () => `${doc(spec, o)}export const ${camel(o.name.toLowerCase())} = ${o.id}\n` })
+    units.push({ path: `${path}.ts`, text: () => `${doc(spec, o)}export const ${camel(o.name.toLowerCase())} = ${o.id}\n` })
   }
   for (const { n: _n, ...v } of spec.views.values()) {
     const path = `sets/${file(v.name)}`
     index.push(`export * from './${path}'`)
     units.push({
       path: `${path}.ts`,
-      from: [v, namesUsed(spec, v)],
       text: () => {
         const w = new TsWriter(spec)
         const code = `${doc(spec, v)}export const ${camel(v.name)} = ${w.runtime('view')}(${w.set(v.of.from)}, ${w.test(v.of.where, thingOf(spec, v.of.from))})\n`
@@ -204,7 +193,6 @@ export function logicUnits(spec: Spec): Unit[] {
     index.push(`export * from './${path}'`)
     units.push({
       path: `${path}.ts`,
-      from: [v, namesUsed(spec, v)],
       text: () => {
         const w = new TsWriter(spec)
         const row = camel(thingOf(spec, v.of.from).name)
@@ -218,7 +206,6 @@ export function logicUnits(spec: Spec): Unit[] {
     index.push(`import './${path}'`)
     units.push({
       path: `${path}.ts`,
-      from: [m, namesUsed(spec, m)],
       text: () => {
         const w = new TsWriter(spec)
         const why = lit(sayerOf(spec).say(m))
@@ -243,7 +230,6 @@ export function logicUnits(spec: Spec): Unit[] {
     index.push(`export * from './outside/${file(t.name)}'`)
     units.push({
       path: `outside/${file(t.name)}.ts`,
-      from: [m, t.plural],
       text: () => {
         const w = new TsWriter(spec)
         const more = m.gives.length || m.after ? `, [${m.gives.map((f) => lit(f.name)).join(', ')}]${m.after ? `, ${m.after}` : ''}` : ''
@@ -261,7 +247,6 @@ ${code}`
     index.push(`export * from './buttons/${file(name)}'`)
     units.push({
       path: `buttons/${file(name)}.ts`,
-      from: [name, m, namesUsed(spec, m)],
       text: () => {
         const w = new TsWriter(spec)
         const it = m.set ? camel(thingOf(spec, m.set).name) : ''
@@ -272,7 +257,7 @@ ${code}`
     })
   }
   const text = index.join('\n') + '\n'
-  units.push({ path: 'index.ts', from: text, text: () => text })
+  units.push({ path: 'index.ts', text: () => text })
   return units
 }
 
@@ -281,7 +266,7 @@ const spoken = (spec: Spec): Unit[] => {
   const texts = spec.page.filter((p) => p.kind === 'text').map((p) => p.text)
   if (!texts.length) return []
   const text = texts.map((t) => `console.log(${lit(t)})\n`).join('')
-  return [{ path: 'main.ts', from: text, text: () => text }]
+  return [{ path: 'main.ts', text: () => text }]
 }
 
-export const typescript: Target = { name: 'typescript', version: 7, units: (spec) => [...logicUnits(spec), ...spoken(spec)], tries: async (...a) => (await import('./typescript.try')).tryTypescript(...a) }
+export const typescript: Target = { name: 'typescript', units: (spec) => [...logicUnits(spec), ...spoken(spec)], tries: async (...a) => (await import('./typescript.try')).tryTypescript(...a) }

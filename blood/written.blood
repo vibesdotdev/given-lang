@@ -161,15 +161,18 @@ pub fn Json.meaning(mut j: Json, x: Meaning) {
         .Form { thing, fields } => { j.says("kind", "form"); j.says("thing", thing); j.texts("fields", fields) }
         .Input { set, field } => { j.says("kind", "input"); j.says("set", set); j.says("field", field) }
         .Button { m } => { j.says("kind", "button"); j.says("label", m.label); if m.set is .Some(s) { j.says("set", s) }; j.effects(m.does) }
-        .Example { m } => {
-            j.says("kind", "example")
-            j.key("do")
-            j.open('[')
-            for s in m.does { j.step(s) }
-            j.close(']')
-            if m.then is .Some(t) { j.key("then"); j.open('{'); j.key("count"); j.number(t.0); j.some("of", t.1); j.close('}') } else { j.says("then", "refused") }
-        }
+        .Example { m } => j.example_part(m)
         .Forget { n } => { j.says("kind", "forget"); j.key("n"); j.number(n.to_i64()) }
     }
     j.close('}')
+}
+/// An example with the number of its statement.
+pub fn Json.example(mut j: Json, x: Own<Example>) { j.open('{'); j.example_part(x.m); j.key("n"); if x.n.contains(" ") { j.text(x.n) } else { j.raw(x.n) }; j.close('}') }
+fn Json.example_part(mut j: Json, m: Example) {
+    j.says("kind", "example")
+    j.key("do")
+    j.open('[')
+    for s in m.does { j.step(s) }
+    j.close(']')
+    if m.then is .Some(t) { j.key("then"); j.open('{'); j.key("count"); j.number(t.0); j.some("of", t.1); j.close('}') } else { j.says("then", "refused") }
 }

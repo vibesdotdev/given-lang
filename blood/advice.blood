@@ -4,20 +4,18 @@ namespace given.english
 // "For example", and warning about rights that anyone can hand out. src/check.ts is the same in TypeScript.
 
 pub fn check(spec: Spec, upto: u64) -> Vec<given.Verdict> fails { given.Odd } {
-    let m = given.Machine.new(lower(spec))?
-    let out: Vec<given.Verdict> = []
-    for i in 0..m.promises.len() {
-        let v = given.check_promise(m, m.promises[i], upto)
-        if !v.lost.is_empty() {
-            let from = spec.sources[0].m.from.clone()
-            let dot = std.text.rfind(from, ".") ?? 0
-            for t in v.lost { let many = m.things[t].set.clone(); v.suggest.push(spec.say(.Source { m: Source { thing: m.things[t].name.clone(), name: many.clone(), from: "${if dot == 0 { "" } else { cut(from, 0, dot + 1) }}$many" } })) }
-        } else if !v.holds && v.story.len() > 1 { v.suggest = spec.suggest(i, upto)? }
-        out.push(move v)
-    }
-    if !spec.rules.is_empty() || !spec.guards.is_empty() || !spec.refuses.is_empty() || !spec.everys.is_empty() { out.push(spec.settles(upto)?) }
-    for x in spec.examples { out.push(spec.follow(x.n, x.m)?) }
-    out
+    let lock = Lock {}
+    check_all(spec, mut lock, upto, [])?.map { c => c.v.clone() }
+}
+
+fn check_one(spec: Spec, m: given.Machine, i: u64, upto: u64) -> given.Verdict fails { given.Odd } {
+    let v = given.check_promise(m, m.promises[i], upto)
+    if !v.lost.is_empty() {
+        let from = spec.sources[0].m.from.clone()
+        let dot = std.text.rfind(from, ".") ?? 0
+        for t in v.lost { let many = m.things[t].set.clone(); v.suggest.push(spec.say(.Source { m: Source { thing: m.things[t].name.clone(), name: many.clone(), from: "${if dot == 0 { "" } else { cut(from, 0, dot + 1) }}$many" } })) }
+    } else if !v.holds && v.story.len() > 1 { v.suggest = spec.suggest(i, upto)? }
+    v
 }
 
 /// The limit a promise is about. After the ones that were said come the ones that go without saying.

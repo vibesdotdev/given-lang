@@ -135,10 +135,7 @@ priv struct Break { s: Search, seen: Seen, bad: Option<u64> }
 
 /// Breadth first, so the first situation found that breaks it is also the nearest one.
 priv fn first_break(m: Machine, p: Wrong, scope: u64) -> Break {
-    let r = Reach.new(m)
-    r.which(m, p.which)
-    r.close(m)
-    let s = Search.new(m, r, scope)
+    let s = Search.new(m, Reach.promise(m, p), scope)
     let seen = s.begin()
     if !s.m.members(seen.visits[0].world, p.which, .Nothing).is_empty() { return Break { s: move s, seen: move seen, bad: .Some(0) } }
     let i: u64 = 0
@@ -171,8 +168,9 @@ priv fn without(m: Machine, n: u64) -> Machine {
     x
 }
 
+pub fn titled(p: Wrong) -> str { if p.says.ends_with(".") { p.says[0..p.says.len() - 1].clone() } else { p.says.clone() } }
 pub fn check_promise(all: Machine, p: Wrong, scope: u64) -> Verdict {
-    let title = if p.says.ends_with(".") { p.says[0..p.says.len() - 1].clone() } else { p.says.clone() }
+    let title = titled(p)
     // Saying no only ever rules situations out. So if this holds with every change allowed, it holds, and
     // whatever those sentences look at need not be tried out.
     let m = all.clone()

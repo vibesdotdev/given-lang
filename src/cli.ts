@@ -139,10 +139,11 @@ else if (verb === 'lift') {
     if (ok) accept(spec, lock)
     saveLock(file, lock)
     if (verb === 'check' || !ok) process.exit(ok ? 0 : 1)
-    const target = targetOf(to ?? '')
+    const known = () => { try { return targetOf(to ?? '') } catch (e) { stop((e as Error).message) } }
+    const target = known()
     if (!target) stop(`Say what to build with --to: ${Object.keys(TARGETS).join(', ')}, or the path of a program, such as ./my-target.`)
     const dir = resolve(outDir ?? `out/${basename(file, '.given')}/${target.name}`)
-    const b = await build(spec, target, dir, lock, upto)
+    const b = await build(spec, target, dir, lock, upto).catch((e: Error) => stop(e.message))
     saveLock(file, lock)
     console.log(`\n${target.name}: ${b.written.length} written, ${b.kept} unchanged${b.removed.length ? `, ${b.removed.length} removed` : ''}  ${dim(dir)}`)
     for (const f of b.written) console.log(`  wrote ${f}`)

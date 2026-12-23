@@ -1,0 +1,595 @@
+namespace given.english
+
+// Writes a program in Blood. src/targets/blood.ts writes the same one.
+
+const NS: str = "namespace app\n\n"
+
+// ---- names
+
+/// The words of a name, which spaces and dashes come between.
+fn words_of(name: str) -> Vec<str> { let out = name.replace("-", " ").split(" "); out.retain { w => !w.is_empty() }; out }
+fn capital(s: str) -> str { if s.is_empty() { "" } else { "${std.text.upper(cut(s, 0, 1))}${cut(s, 1, s.len)}" } }
+fn pascal(name: str) -> str { std.text.join(words_of(name).map { w => capital(w) }, "") }
+fn camel(name: str) -> str { let ws = words_of(name); if ws.is_empty() { return "" }; "${ws[0]}${std.text.join(ws.slice(1, ws.len()).map { w => capital(w) }, "")}" }
+fn snake(name: str) -> str { std.text.join(words_of(std.text.lower(name)), "_") }
+/// s006, or accounts-s006
+fn slug(n: str) -> str {
+    let p = n.split(" ")
+    let k = p[p.len() - 1].clone()
+    while k.len < 3 { k = "0$k" }
+    if p.len() == 1 { "s$k" } else { "${p[0]}-s$k" }
+}
+fn rule_name(n: str, k: u64) -> str { "${slug(n).replace("-", "_")}${if k > 1 { "_$k" } else { "" }}" }
+fn alnum(c: u8) -> bool { std.text.is_ascii_alnum(c) }
+/// Runs of anything but letters, digits and what `keep` says, as one of `with`.
+fn plainly(s: str, underscores: bool, with: str) -> str {
+    let out = std.bytes.Bytes.new()
+    let gap = false
+    let b: [u8] = s
+    for i in 0..b.len {
+        if alnum(b[i]) || (underscores && b[i] == '_') { if gap { out.push_str(with) }; gap = false; out.push_byte(b[i]) } else { gap = true }
+    }
+    if gap { out.push_str(with) }
+    std.text.from_utf8_lossy(out)
+}
+/// What a button is called: "Sign out" of a user is signOutUser.
+fn Spec.button_words(s: Spec, b: Button) -> str {
+    let label = std.text.lower(b.label).replace("+", " plus ")
+    let raw: [u8] = label
+    let out = std.bytes.Bytes.new()
+    for i in 0..raw.len {
+        if raw[i] != '-' { out.push_byte(raw[i]); continue }
+        let k = i + 1
+        while k < raw.len && !(alnum(raw[k]) || raw[k] == '_') { k += 1 }
+        out.push_str(if i + 1 == raw.len || (k < raw.len && raw[k] >= '0' && raw[k] <= '9') { " minus " } else { "-" })
+    }
+    let words = std.text.trim(plainly(std.text.from_utf8_lossy(out), false, " "))
+    if words.is_empty() { words = "button" }
+    let .Some(set) = b.set else { return "press${pascal(words)}" }
+    let name = camel("$words ${s.thing_said(set)}")
+    let first: [u8] = name
+    if first[0] >= '0' && first[0] <= '9' { "press$name" } else { name }
+}
+fn Spec.button_name(s: Spec, at: u64) -> str {
+    let name = s.button_words(s.buttons[at].m)
+    let same: Vec<u64> = []
+    for i in 0..s.buttons.len() { if s.button_words(s.buttons[i].m) == name { same.push(i) } }
+    if same.len() < 2 { return name }
+    let nth: u64 = 0
+    for i in same { if i < at && s.buttons[i].n == s.buttons[at].n { nth += 1 } }
+    "$name${std.text.upper(plainly(slug(s.buttons[at].n), true, ""))}${if nth > 0 { "$nth" } else { "" }}"
+}
+fn Spec.press_name(s: Spec, at: u64) -> str {
+    let name = s.button_name(at)
+    if name.starts_with("press") { name = cut(name, 5, name.len) }
+    let b: [u8] = name
+    let out = std.bytes.Bytes.new()
+    for i in 0..b.len {
+        if i > 0 && b[i] >= 'A' && b[i] <= 'Z' && alnum(b[i - 1]) && !(b[i - 1] >= 'A' && b[i - 1] <= 'Z') { out.push_byte('_') }
+        out.push_byte(b[i])
+    }
+    "press_${std.text.lower(std.text.from_utf8_lossy(out))}"
+}
+/// "I am admin" is i_am_admin.
+fn Spec.my_name(s: Spec, p: Pred) -> str {
+    let said: str = std.text.lower(s.preds_said([p.clone()], "thing", true))
+    let b: [u8] = said
+    let out = std.bytes.Bytes.new()
+    for i in 0..b.len { if b[i] == '-' && i + 1 < b.len && b[i + 1] >= '0' && b[i + 1] <= '9' { out.push_str("minus_") } else { out.push_byte(b[i]) } }
+    let name = plainly(std.text.from_utf8_lossy(out), true, "_")
+    if name.ends_with("_") { cut(name, 0, name.len - 1) } else { name }
+}
+
+// ---- small pieces
+
+/// Blood fills in `$name` inside a string, so a plain dollar sign is written twice.
+fn quoted(s: str) -> str { std.json.encode<str>(s).replace("$$", "$$$$") }
+fn enum_of(t: Thing, f: Field) -> str { "${pascal(t.name)}${pascal(f.name)}" }
+fn texty(f: Field) -> bool { f.kind == .Text || f.kind == .Date }
+/// Text has to be copied to be kept.
+fn copied(f: Field) -> str { if texty(f) { ".clone()" } else { "" } }
+fn type_of(t: Thing, f: Field) -> str { match f.kind { .Flag => "bool", .Text | .Date => "str", .Number => "i64", .Ref => "u64", .Choice => enum_of(t, f) } }
+fn blank_of(f: Field) -> str { match f.kind { .Flag => "false", .Text | .Date => "\"\"", .Choice => ".${pascal(f.options[0])}", _ => "0" } }
+fn lit_of(v: Lit, choice: bool) -> str {
+    match v {
+        .Flag { value } => if value { "true" } else { "false" }
+        .Number { value } => "$value"
+        .Text { value } => if choice { ".${pascal(value)}" } else { quoted(value) }
+    }
+}
+fn sign_of(op: given.Op) -> str { match op { .Eq => "==", .Ne => "!=", .Gt => ">", .Lt => "<", .Ge => ">=", .Le => "<=", .Plus => "+", .Minus => "-", .Times => "*" } }
+fn indent(s: str, by: str) -> str { "$by${s.replace("\n", "\n$by")}" }
+fn Spec.doc(s: Spec, m: Meaning) -> str { "/// ${s.say(m)}\n" }
+fn Spec.sorted(s: Spec) -> Vec<Thing> {
+    let out = s.things.clone()
+    out.sort_by { (a: Thing, b: Thing) -> Ordering => a.plural.cmp(b.plural) }
+    out
+}
+fn Spec.table(s: Spec, set: str) -> Thing { s.things[s.of(set) ?? 0].clone() }
+fn Spec.named(s: Spec, thing: str) -> Thing { s.things[s.thing(thing) ?? 0].clone() }
+fn Spec.users(s: Spec) -> Thing { s.named(if s.me is .Some(me) { me.0.clone() } else { "" }) }
+/// Does a sentence limit who may change this?
+fn Spec.limited(s: Spec, t: Thing, f: Field) -> bool {
+    for g in s.guards { if g.m.act == .Change && g.m.thing == t.name { if g.m.field is .Some(only) { if only == f.name { return true } } else { return true } } }
+    false
+}
+fn changing(t: Thing, f: Field, at: str, next: str) -> str {
+    "if $at.${snake(f.name)} != $next {\n    let old = $at.clone()\n    may_change_${snake(t.name)}(now, old, \"${f.name}\")?\n}"
+}
+fn lines(xs: Vec<str>) -> str { std.text.join(xs, "") }
+
+// ---- sentences as code
+
+struct CodeName { name: str, code: str, t: Thing }
+struct Writer { spec: Spec, ones: u64 = 1 }
+fn both(row: str, t: Thing, it: str, about: Thing) -> Vec<CodeName> { [CodeName { name: "row", code: row.clone(), t: t.clone() }, CodeName { name: "it", code: it.clone(), t: about.clone() }] }
+
+fn Writer.kind(w: Writer, e: Expr, names: Vec<CodeName>) -> Option<Field> {
+    let env = Env { names: [], row: .None, it: .None }
+    for n in names {
+        let t = w.spec.thing(n.t.name) ?? 0
+        if n.name == "row" { env.row = .Some(t) } else if n.name == "it" { env.it = .Some(t) } else { env.names.push((n.name.clone(), t)) }
+    }
+    w.spec.kind(e, env)
+}
+fn Writer.found(mut w: Writer, mut finds: Vec<(str, str)>, world: str, set: str, id: str) -> str {
+    let name = "one${w.ones}"
+    w.ones += 1
+    finds.push(("($world.${snake(set)}.find { r => r.id == $id })", name.clone()))
+    name
+}
+fn Writer.each_of(mut w: Writer, world: str, set: str, name: str, so: Expr, names: Vec<CodeName>, verb: str) -> str {
+    let t = w.spec.table(set)
+    let parts: Vec<str> = []
+    if w.spec.view_at(set).is_some() { parts.push("in_${snake(set)}($world, $name)") }
+    let all = if so is .And { of } { of.is_empty() } else { false }
+    if !all {
+        let more = names.clone()
+        more.retain { n => n.name != name }
+        more.push(CodeName { name: name.clone(), code: name.clone(), t: t.clone() })
+        parts.push(w.is_so(so, world, more))
+    }
+    "($world.${snake(t.plural)}.$verb { $name => ${if parts.is_empty() { "true" } else { std.text.join(parts, " && ") }} })"
+}
+fn Writer.expr(mut w: Writer, e: Expr, world: str, names: Vec<CodeName>, mut finds: Vec<(str, str)>, choice: bool) -> str {
+    match e {
+        .Lit { value } => lit_of(value, choice)
+        .Var { name } => {
+            if name == "me" { return w.found(mut finds, world, w.spec.users().plural, "$world.me") }
+            for n in names { if n.name == name { return n.code.clone() } }
+            name.clone()
+        }
+        .Find { set, id } => { let at = w.expr(id, world, names, mut finds, false); w.found(mut finds, world, set, at) }
+        .Get { field, of } => "${w.expr(of, world, names, mut finds, false)}.${snake(field)}"
+        .Some { set, name, so } => w.each_of(world, set, name, so, names, "any")
+        .Count { set, name, so } => "${w.each_of(world, set, name, so, names, "count")}.to_i64()"
+        .And { of } => { let parts: Vec<str> = []; for x in of { parts.push(w.is_so(x, world, names)) }; std.text.join(parts, " && ") }
+        .Not { of } => "!(${w.is_so(of, world, names)})"
+        .Divides { by, of } => "(${w.expr(of, world, names, mut finds, false)}) % $by == 0"
+        .Two { op, a, b } => {
+            if op == .Plus || op == .Minus || op == .Times { let x = w.expr(a, world, names, mut finds, false); return "($x ${sign_of(op)} ${w.expr(b, world, names, mut finds, false)})" }
+            let ka = chosen(w.kind(a, names))
+            let kb = chosen(w.kind(b, names))
+            let x = w.expr(a, world, names, mut finds, kb && !ka)
+            let y = w.expr(b, world, names, mut finds, ka && !kb)
+            if ka && kb { "\"$${$x}\" ${sign_of(op)} \"$${$y}\"" } else { "$x ${sign_of(op)} $y" }
+        }
+    }
+}
+fn chosen(f: Option<Field>) -> bool { if f is .Some(x) { x.kind == .Choice } else { false } }
+/// `before` and `after` go around the value. Where a link leads to nothing, the whole of it is `none`.
+fn Writer.work(mut w: Writer, e: Expr, world: str, names: Vec<CodeName>, before: str, after: str, none: str, choice: bool) -> str {
+    let finds: Vec<(str, str)> = []
+    let code = "$before${w.expr(e, world, names, mut finds, choice)}$after"
+    finds.reverse()
+    for f in finds { code = "match ${f.0} { .Some(${f.1}) => $code, .None => $none }" }
+    code
+}
+/// Is this so?
+fn Writer.is_so(mut w: Writer, e: Expr, world: str, names: Vec<CodeName>) -> str {
+    let code = w.work(e, world, names, "", "", "false", false)
+    if code.starts_with("match ") { "($code)" } else { code }
+}
+fn Writer.value(w: Writer, v: Value, it: str, world: str, f: Field) -> str {
+    match v {
+        .Lit { value } => lit_of(value, f.kind == .Choice)
+        .Its { field } => "$it.${snake(field)}${copied(f)}"
+        .Named { name } => if name == "me" { "who($world)" } else { std.text.upper(snake(name)) }
+        .Calc { .. } => ""
+    }
+}
+fn Writer.pred(mut w: Writer, p: Pred, t: Thing, world: str, row: str, it: str, about: Thing) -> str {
+    let names = both(row, t, it, about)
+    match p {
+        .Test { of } => w.is_so(of, world, names)
+        .Me { .. } => "${w.spec.my_name(p)}($world)"
+        .Any { of } => { let all: Vec<str> = []; for x in of { all.push(w.pred(x, t, world, row, it, about)) }; "(${std.text.join(all, " || ")})" }
+        .None { set } => "no_${snake(set)}($world)"
+        .In { field, not, set, by } => "${if not { "!" } else { "" }}has_${snake(set)}${if by is .Some(b) { "_by_${snake(b)}" } else { "" }}($world, $row.${snake(field)})"
+        .Two { field, op, value } => {
+            let at = "$row.${snake(field)}"
+            let f = t.field(field) ?? Field { name: "id", kind: .Ref }
+            if f.kind == .Flag && op == .Eq { if value is .Lit { value: x } { return if x == Lit.Flag(false) { "!$at" } else { at } } }
+            if value is .Calc { of } { return w.is_so(.Two { op, a: .Get { field: field.clone(), of: .Var { name: "row" } }, b: of.clone() }, world, names) }
+            if is_me(value) { return "(who($world) != 0 && $at ${if op == .Ne { "!=" } else { "==" }} who($world))" }
+            "$at ${sign_of(op)} ${w.value(value, it, world, f)}"
+        }
+    }
+}
+fn Writer.some(mut w: Writer, s: Some, world: str, row: str, it: str, about: Option<Thing>) -> str {
+    let t = w.spec.table(s.from)
+    let who = about ?? t.clone()
+    let parts: Vec<str> = []
+    if w.spec.view_at(s.from).is_some() { parts.push("in_${snake(s.from)}($world, $row)") }
+    for p in s.so { parts.push(w.pred(p, t, world, row, it, who)) }
+    if parts.is_empty() { "true" } else { std.text.join(parts, " && ") }
+}
+fn Writer.all(mut w: Writer, ps: Vec<Pred>, t: Thing, world: str, row: str) -> str {
+    let parts: Vec<str> = []
+    for p in ps { parts.push(w.pred(p, t, world, row, row, t)) }
+    std.text.join(parts, " && ")
+}
+/// The ids of whatever breaks a promise.
+fn Writer.wrong(mut w: Writer, l: Limit) -> str {
+    match l {
+        .Never { which } => {
+            let many = snake(w.spec.table(which.from).plural)
+            "    let out: Vec<u64> = []\n    for x in w.$many { if ${w.some(which, "w", "x", "x", .None)} { out.push(x.id) } }\n    out\n"
+        }
+        .AtMost { max, of, per } => {
+            let many = snake(w.spec.table(of.from).plural)
+            let x = w.some(of, "w", "x", "x", .None)
+            let y = w.some(of, "w", "y", "y", .None)
+            let same = if per is .Some(p) { "y.${snake(p)} == x.${snake(p)} && " } else { "" }
+            "    let out: Vec<u64> = []\n    for x in w.$many {\n        if !($x) { continue }\n        let same: u64 = 0\n        for y in w.$many { if $same$y { same += 1 } }\n        if same > $max { out.push(x.id) }\n    }\n    out\n"
+        }
+    }
+}
+fn Writer.put(w: Writer, how: How, t: Thing, f: Field, at: str, value: str) -> str {
+    let name = snake(f.name)
+    if !w.spec.limited(t, f) { return "$at.$name ${match how { .Up => "+=", .Down => "-=", .To => "=" }} $value" }
+    let from = match how { .Up => "$at.$name + ", .Down => "$at.$name - ", .To => "" }
+    "let next = $from$value\n${changing(t, f, at, "next")}\n$at.$name = move next"
+}
+fn Writer.effect(mut w: Writer, e: Effect, it: str, i: u64, about: Option<Thing>) -> str {
+    let names: Vec<CodeName> = if about is .Some(a) { both(it, a, it, a) } else { [] }
+    let nth = if i > 0 { "$i" } else { "" }
+    match e {
+        .Add { thing, with, each } => {
+            let t = w.spec.named(thing)
+            let one = snake(t.name)
+            let fields = ""
+            for x in with {
+                let f = t.field(x.0) ?? Field { name: x.0.clone(), kind: .Text }
+                fields.push(", ${snake(x.0)}: ")
+                if x.1 is .Calc { of } {
+                    let env = names.clone()
+                    if each is .Some(u) { env.retain { n => n.name != "row" }; env.push(CodeName { name: "row", code: "x", t: w.spec.table(u) }) }
+                    fields.push(w.work(of, "now", env, "", copied(f), "${if f.kind == .Choice { enum_of(t, f) } else { "" }}${blank_of(f)}", f.kind == .Choice))
+                } else { fields.push(w.value(x.1, it, "now", f)) }
+            }
+            let .Some(u) = each else { return "put_$one(mut now, ${pascal(t.name)} { id: next_$one(now)$fields })?" }
+            // Every one is worked out first, and then each gets its own id.
+            let which = w.some(Some { from: u.clone(), so: [] }, "now", "x", "x", .None)
+            "let all$nth: Vec<${pascal(t.name)}> = []\nfor x in now.${snake(w.spec.table(u).plural)} { if $which { all$nth.push(${pascal(t.name)} { id: 0$fields }) } }\nfor one in all$nth {\n    let next = one.clone()\n    next.id = next_$one(now)\n    put_$one(mut now, move next)?\n}"
+        }
+        .Remove { which } => {
+            let t = w.spec.table(which.from)
+            "${w.hits(which, t, it, nth, about)}for id in hit$nth { drop_${snake(t.name)}(mut now, id)? }"
+        }
+        .Set { which, field, value, how } => {
+            let t = w.spec.table(which.from)
+            let f = t.field(field) ?? Field { name: field.clone(), kind: .Text }
+            let many = snake(t.plural)
+            let at = "now.$many[i]"
+            if value is .Calc { of } { // worked out for every one before any of them changes
+                let env = names.clone()
+                env.retain { n => n.name != "row" }
+                env.push(CodeName { name: "row", code: "x", t: t.clone() })
+                let work = w.work(of, "now", env, ".Some(", "${copied(f)})", ".None", f.kind == .Choice)
+                let inside = w.some(which, "now", "x", it, about.clone())
+                let put = indent(w.put(how, t, f, at, "next$nth[k]${copied(f)}"), "        ")
+                return "let hit$nth: Vec<u64> = []\nlet next$nth: Vec<${type_of(t, f)}> = []\nfor x in now.$many {\n    if !($inside) { continue }\n    let new: Option<${type_of(t, f)}> = $work\n    if new is .Some(value) {\n        hit$nth.push(x.id)\n        next$nth.push(value${copied(f)})\n    }\n}\nfor k in 0..hit$nth.len() {\n    for i in 0..now.$many.len() {\n        if $at.id != hit$nth[k] { continue }\n$put\n    }\n}"
+            }
+            let find = w.hits(which, t, it, nth, about)
+            let put = w.put(how, t, f, at, w.value(value, it, "now", f))
+            if !w.spec.limited(t, f) { return "${find}for i in 0..now.$many.len() { if hit$nth.contains($at.id) { $put } }" }
+            "${find}for i in 0..now.$many.len() {\n    if !hit$nth.contains($at.id) { continue }\n${indent(put, "    ")}\n}"
+        }
+    }
+}
+/// Finds what is about to change, before anything does.
+fn Writer.hits(mut w: Writer, which: Some, t: Thing, it: str, nth: str, about: Option<Thing>) -> str {
+    "let hit$nth: Vec<u64> = []\nfor x in now.${snake(t.plural)} { if ${w.some(which, "now", "x", it, about.clone())} { hit$nth.push(x.id) } }\n"
+}
+fn Writer.effects(mut w: Writer, es: Vec<Effect>, it: str, pad: str, about: Option<Thing>) -> str {
+    let out = ""
+    for i in 0..es.len() { out.push(indent(w.effect(es[i], it, i, about.clone()), pad)); out.push("\n") }
+    out
+}
+
+// ---- what is asked in more than one place
+
+/// Conditions about who is asking, and about there being none of something, wherever they are.
+fn asked_in(p: Pred, mut out: Vec<Pred>) {
+    match p {
+        .Me { is_so } => { if !out.contains(p) { out.push(p.clone()) }; if is_so is .Some(x) { asked_in(x, mut out) } }
+        .None { .. } => if !out.contains(p) { out.push(p.clone()) }
+        .Any { of } => for x in of { asked_in(x, mut out) }
+        _ => {}
+    }
+}
+/// "Books that have a loan" looks through loans by their book.
+fn linked_in(p: Pred, mut out: Vec<(str, str)>) {
+    match p {
+        .In { set, by, .. } => if by is .Some(b) { let x = (set.clone(), b.clone()); if !out.contains(x) { out.push(move x) } }
+        .Me { is_so } => if is_so is .Some(x) { linked_in(x, mut out) }
+        .Any { of } => for x in of { linked_in(x, mut out) }
+        _ => {}
+    }
+}
+fn conditions(es: Vec<Effect>, mut out: Vec<Pred>) { for e in es { match e { .Remove { which } | .Set { which, .. } => for p in which.so { out.push(p.clone()) }, .Add { .. } => {} } } }
+
+// ---- the files
+
+/// A sentence with something to do or to hold to, and what its function is called.
+struct Ruled { n: str, fn_name: str, m: Meaning }
+fn Spec.ruled(s: Spec) -> Vec<Ruled> {
+    let all: Vec<Own<Meaning>> = []
+    for r in s.rules { all.push(Own { n: r.n.clone(), m: .Rule { m: r.m.clone() } }) }
+    for r in s.everys { all.push(Own { n: r.n.clone(), m: .Every { m: r.m.clone() } }) }
+    for r in s.guards { all.push(Own { n: r.n.clone(), m: .Guard { m: r.m.clone() } }) }
+    for r in s.refuses { all.push(Own { n: r.n.clone(), m: .Refuse { what: r.m.clone() } }) }
+    let out: Vec<Ruled> = []
+    for x in all {
+        let k: u64 = 1
+        for y in out { if y.n == x.n { k += 1 } }
+        out.push(Ruled { n: x.n.clone(), fn_name: rule_name(x.n, k), m: x.m.clone() })
+    }
+    out
+}
+
+fn trimmed(text: str) -> str { "${std.text.trim_end(text)}\n" }
+pub fn Spec.in_blood(s: Spec) -> Vec<File> {
+    let out: Vec<File> = []
+    let things = s.sorted()
+    out.push(File { path: "package.blood", text: "Package {\n    name: \"app\"\n    version: \"0.1.0\"\n}\n" })
+    out.push(File { path: "world.blood", text: s.world_file(things) })
+    for t in things { out.push(File { path: "things/${snake(t.name)}.blood", text: s.thing_file(t) }) }
+    if !s.ones.is_empty() {
+        let all: Vec<str> = []
+        for o in s.ones { all.push("${s.doc(.One { m: o.m.clone() })}pub const ${std.text.upper(snake(o.m.name))}: u64 = ${o.m.id}\n") }
+        out.push(File { path: "names.blood", text: "$NS${std.text.join(all, "\n")}" })
+    }
+    for v in s.views {
+        let t = s.table(v.m.of.from)
+        let name = snake(v.m.name)
+        let w = Writer { spec: s.clone() }
+        out.push(File { path: "sets/$name.blood", text: "$NS${s.doc(.View { m: v.m.clone() })}pub fn in_$name(w: World, x: ${pascal(t.name)}) -> bool {\n    ${w.some(v.m.of, "w", "x", "x", .None)}\n}\n\npub fn has_$name(w: World, id: u64) -> bool {\n    for x in w.${snake(t.plural)} { if x.id == id && in_$name(w, x) { return true } }\n    false\n}\n" })
+    }
+    for v in s.numbers {
+        let t = s.table(v.m.of.from)
+        let w = Writer { spec: s.clone() }
+        let of: Vec<str> = []
+        for f in v.m.sum { of.push("x.${snake(f)}") }
+        out.push(File { path: "numbers/${snake(v.m.name)}.blood", text: "$NS${s.doc(.Number { m: v.m.clone() })}pub fn ${snake(v.m.name)}(w: World) -> i64 {\n    let sum: i64 = 0\n    for x in w.${snake(t.plural)} { if ${w.some(v.m.of, "w", "x", "x", .None)} { sum += ${if of.is_empty() { "1" } else { std.text.join(of, " * ") }} } }\n    sum\n}\n" })
+    }
+    if s.me is .Some(me) {
+        out.push(File { path: "me.blood", text: "$NS${s.doc(.Me { thing: me.0.clone() })}/// The id of whoever is asking, or 0 for nobody.\npub fn who(w: World) -> u64 { if has_${snake(s.users().plural)}(w, w.me) { w.me } else { 0 } }\n" })
+    }
+    s.shared_files(mut out)
+    for r in s.ruled() { out.push(File { path: "rules/${r.fn_name}.blood", text: s.rule_file(r) }) }
+    out.push(File { path: "settle.blood", text: s.settle_file(things) })
+    out.push(File { path: "changes.blood", text: s.changes_file(things) })
+    let shown: Vec<str> = []
+    for p in s.page { if p.m is .Text(text) { shown.push("        std.sys.Stdio.write_out(${quoted("$text\n")})?\n") } }
+    if !shown.is_empty() { out.push(File { path: "main.blood", text: "${NS}fn main() fails { std.sys.IoError } {\n    provide { std.sys.Host } {\n${lines(shown)}    }\n}\n" }) }
+    for i in 0..out.len() { out[i].text = trimmed(out[i].text) }
+    out
+}
+
+fn Spec.world_file(s: Spec, things: Vec<Thing>) -> str {
+    let fields = ""
+    for t in things {
+        let start = "[]"
+        if t.single is .Some(with) {
+            start = "[${pascal(t.name)} { id: 1"
+            for x in with {
+                let f = t.field(x.0) ?? Field { name: x.0.clone(), kind: .Text }
+                start.push(", ${snake(x.0)}: ")
+                start.push(if f.kind == .Choice { "${enum_of(t, f)}${lit_of(x.1, true)}" } else if x.1 is .Text(text) { std.json.encode<str>(text) } else { lit_of(x.1, false) })
+            }
+            start.push(" }]")
+        }
+        fields.push("    pub ${snake(t.plural)}: Vec<${pascal(t.name)}> = $start,\n")
+    }
+    if s.me.is_some() { fields.push("    pub me: u64 = 0, // whoever is asking for a change, or 0 for nobody\n") }
+    "$NS/// Everything the program remembers.\n@derive(Eq, Hash, Show)\npub struct World {\n$fields}\n\n/// A sentence said no, and this is the sentence. Nothing was changed.\n@derive(Eq, Show)\npub struct Refused { pub why: str }\n"
+}
+
+fn Spec.thing_file(s: Spec, t: Thing) -> str {
+    let T = pascal(t.name)
+    let one = snake(t.name)
+    let many = snake(t.plural)
+    let enums = ""
+    let fields = ""
+    for f in t.fields {
+        if f.kind == .Choice { enums.push("@derive(Copy, Eq, Hash, Show)\npub enum ${enum_of(t, f)} { ${std.text.join(f.options.map { o => pascal(o) }, ", ")} }\n\n") }
+        fields.push("    pub ${snake(f.name)}: ${type_of(t, f)} = ${if f.kind == .Choice { enum_of(t, f) } else { "" }}${blank_of(f)},\n")
+    }
+    "$NS$enums@derive(Eq, Hash, Show)\npub struct $T {\n    pub id: u64,\n$fields}
+
+pub fn has_$many(w: World, id: u64) -> bool {
+    for x in w.$many { if x.id == id { return true } }
+    false
+}
+
+/// The lowest id that is not taken.
+pub fn next_$one(w: World) -> u64 {
+    let id: u64 = 1
+    while has_$many(w, id) { id += 1 }
+    id
+}
+
+priv fn put_$one(mut w: World, move x: $T) fails { Refused } {
+    may_add_$one(w, x)?
+    w.$many.push(move x)
+    w.$many.sort_by { (a: $T, b: $T) -> Ordering => a.id.cmp(b.id) }
+}
+
+priv fn drop_$one(mut w: World, id: u64) fails { Refused } {
+    for x in w.$many { if x.id == id { may_remove_$one(w, x)? } }
+    w.$many.retain { x => x.id != id }
+}
+"
+}
+
+fn Spec.shared_files(s: Spec, mut out: Vec<File>) {
+    let limits: Vec<Pred> = [] // where only links are looked for
+    let ps: Vec<Pred> = []
+    for v in s.views { for p in v.m.of.so { ps.push(p.clone()) } }
+    for v in s.numbers { for p in v.m.of.so { ps.push(p.clone()) } }
+    for r in s.rules { for p in r.m.set.so { ps.push(p.clone()) }; for p in r.m.so { ps.push(p.clone()) }; conditions(r.m.does, mut ps) }
+    for g in s.guards { for p in g.m.when { ps.push(p.clone()) } }
+    for b in s.buttons { conditions(b.m.does, mut ps) }
+    for e in s.everys { conditions(e.m.does, mut limits) }
+    for r in s.refuses { match r.m { .Never { which } => for p in which.so { limits.push(p.clone()) }, .AtMost { of, .. } => for p in of.so { limits.push(p.clone()) } } }
+    let asked: Vec<Pred> = []
+    let links: Vec<(str, str)> = []
+    for p in ps { asked_in(p, mut asked); linked_in(p, mut links) }
+    for p in limits { asked_in(p, mut asked); linked_in(p, mut links) }
+    let done: Vec<str> = []
+    for p in asked {
+        let w = Writer { spec: s.clone() }
+        let name = ""
+        let t = s.things[0].clone()
+        let so = ""
+        let found = p is .Me { .. }
+        match p {
+            .None { set } => { name = "no_${snake(set)}"; t = s.table(set); so = w.some(Some { from: set.clone(), so: [] }, "w", "x", "x", .None) }
+            .Me { is_so } => { name = s.my_name(p); t = s.users(); so = "x.id == w.me${if is_so is .Some(x) { " && ${w.pred(x, t, "w", "x", "x", t)}" } else { "" }}" }
+            _ => {}
+        }
+        if done.contains(name) { continue }
+        done.push(name.clone())
+        out.push(File { path: "links/$name.blood", text: "${NS}pub fn $name(w: World) -> bool {\n    for x in w.${snake(t.plural)} { if $so { return $found } }\n    ${!found}\n}\n" })
+    }
+    for l in links {
+        let t = s.table(l.0)
+        let set = snake(l.0)
+        let by = snake(l.1)
+        let inside = if s.view_at(l.0).is_some() { " && in_$set(w, x)" } else { "" }
+        out.push(File { path: "links/${set}_by_$by.blood", text: "$NS/// Does any of ${l.0} have this as its ${l.1}?\npub fn has_${set}_by_$by(w: World, id: u64) -> bool {\n    for x in w.${snake(t.plural)} { if x.$by == id$inside { return true } }\n    false\n}\n" })
+    }
+}
+
+fn Spec.rule_file(s: Spec, r: Ruled) -> str {
+    let w = Writer { spec: s.clone() }
+    let head = "$NS${s.doc(r.m)}"
+    match r.m {
+        .Every { m } => "$head/// Something with a clock has to call this on time.\npub fn World.every_${r.fn_name}(mut w: World) fails { Refused } {\n    let now = w.clone()\n${w.effects(m.does, "", "    ", .None)}    settle(w.clone(), mut now)?\n    w = move now\n}\n"
+        .Refuse { what } => "${head}priv fn ${r.fn_name}(w: World) -> Vec<u64> {\n${w.wrong(what)}}\n"
+        .Guard { m } => {
+            let t = s.named(m.thing)
+            "${head}priv fn ${r.fn_name}(w: World, x: ${pascal(t.name)}) -> bool {\n    ${w.all(m.when, t, "w", "x")}\n}\n"
+        }
+        .Rule { m } => {
+            let t = s.table(m.set.from)
+            let from = if m.added { "base" } else { "was" }
+            let to = if m.added { "was" } else { "base" }
+            let so = if m.so.is_empty() { "" } else { "        if !(${w.all(m.so, t, "now", "it")}) { continue }\n" }
+            let was = w.some(m.set, from, "it", "it", .None)
+            let still = w.some(m.set, to, "x", "x", .None)
+            "${head}priv fn ${r.fn_name}(was: World, base: World, mut now: World) fails { Refused } {
+    for it in $from.${snake(t.plural)} {
+        if !($was) { continue }
+        let still = false
+        for x in $to.${snake(t.plural)} { if x.id == it.id && $still { still = true } }
+        if still { continue }
+$so${w.effects(m.does, "it", "        ", .Some(t.clone()))}    }
+}
+"
+        }
+        _ => ""
+    }
+}
+
+fn Spec.settle_file(s: Spec, things: Vec<Thing>) -> str {
+    let ruled = s.ruled()
+    let may: Vec<str> = []
+    for t in things { for act in ["add", "remove"] {
+        let body = ""
+        for r in ruled { if r.m is .Guard(m) { if act_name(m.act) == act && m.thing == t.name { body.push("    if !${r.fn_name}(w, x) { fail Refused { why: ${quoted(s.say(r.m))} } }\n") } } }
+        may.push("priv fn may_${act}_${snake(t.name)}(w: World, x: ${pascal(t.name)}) fails { Refused } {\n$body}\n")
+    } }
+    for t in things {
+        let body = ""
+        for r in ruled { if r.m is .Guard(m) { if m.act == .Change && m.thing == t.name { body.push("    if ${if m.field is .Some(f) { "field == \"$f\" && " } else { "" }}!${r.fn_name}(w, x) { fail Refused { why: ${quoted(s.say(r.m))} } }\n") } } }
+        if !body.is_empty() { may.push("priv fn may_change_${snake(t.name)}(w: World, x: ${pascal(t.name)}, field: str) fails { Refused } {\n$body}\n") }
+    }
+    let rules = ""
+    let allow = ""
+    for r in ruled {
+        if r.m is .Rule(_) { rules.push("        ${r.fn_name}(was, base, mut now)?\n") }
+        if r.m is .Refuse(_) { allow.push("    let old_${r.fn_name} = ${r.fn_name}(first)\n    for id in ${r.fn_name}(now) { if !old_${r.fn_name}.contains(id) { fail Refused { why: ${quoted(s.say(r.m))} } } }\n") }
+    }
+    let first = if allow.is_empty() { "" } else { "    let first = start.clone()\n" }
+    if !allow.is_empty() { allow = "    // What was already wrong may stay, or it could never be put right.\n$allow" }
+    "$NS/// Apply every \"whenever\" until nothing more happens.
+priv fn settle(move start: World, mut now: World) fails { Refused } {
+$first    let was = move start
+    loop {
+        let base = now.clone()
+$rules        if now == base { break }
+        was = move base
+    }
+$allow${if s.me.is_some() { "    if who(now) == 0 { now.me = 0 }\n" } else { "" }}}
+
+${std.text.join(may, "\n")}"
+}
+
+/// A change works on a copy, and keeps it only if nothing refused.
+fn a_change(head: str, body: str) -> str { "$head {\n    let now = w.clone()\n$body    settle(w.clone(), mut now)?\n    w = move now\n}\n" }
+fn Spec.changes_file(s: Spec, things: Vec<Thing>) -> str {
+    let w = Writer { spec: s.clone() }
+    let all: Vec<str> = []
+    for t in things {
+        let T = pascal(t.name)
+        let one = snake(t.name)
+        let many = snake(t.plural)
+        if t.single.is_none() {
+            all.push(a_change("pub fn World.add_$one(mut w: World, move x: $T) fails { Refused }", "    put_$one(mut now, move x)?\n"))
+            all.push(a_change("pub fn World.remove_$one(mut w: World, id: u64) fails { Refused }", "    drop_$one(mut now, id)?\n"))
+        }
+        for f in t.fields {
+            if f.kind == .Ref { continue }
+            let name = snake(f.name)
+            all.push(a_change("pub fn World.set_${one}_$name(mut w: World, id: u64, move value: ${type_of(t, f)}) fails { Refused }", if s.limited(t, f) {
+                "    for i in 0..now.$many.len() {\n        if now.$many[i].id != id { continue }\n${indent(changing(t, f, "now.$many[i]", "value"), "        ")}\n        now.$many[i].$name = value${copied(f)}\n    }\n"
+            } else { "    for i in 0..now.$many.len() { if now.$many[i].id == id { now.$many[i].$name = value${copied(f)} } }\n" }))
+        }
+    }
+    for o in s.outsides {
+        let t = s.named(o.m.thing)
+        let at = "now.${snake(t.plural)}[i]"
+        let given: Vec<str> = []
+        let body = ""
+        for f in o.m.last() {
+            given.push("move ${snake(f.name)}: ${type_of(t, f)}")
+            body.push("${indent(changing(t, f, at, snake(f.name)), "        ")}\n        $at.${snake(f.name)} = ${snake(f.name)}${copied(f)}\n")
+        }
+        all.push("${s.doc(.Outside { m: o.m.clone() })}/// Something else has to ask, for each one whose answer is still .Waiting, and put in what it hears.\n${a_change("pub fn World.answer_${snake(t.name)}(mut w: World, id: u64, ${std.text.join(given, ", ")}) fails { Refused }", "    for i in 0..now.${snake(t.plural)}.len() {\n        if $at.id != id { continue }\n$body    }\n")}")
+    }
+    for i in 0..s.buttons.len() {
+        let b = s.buttons[i].m.clone()
+        let doc = s.doc(.Button { m: b.clone() })
+        let name = s.press_name(i)
+        let .Some(set) = b.set else { all.push("$doc${a_change("pub fn World.$name(mut w: World) fails { Refused }", w.effects(b.does, "", "    ", .None))}"); continue }
+        let t = s.table(set)
+        let inside = if s.view_at(set).is_some() { " || !in_${snake(set)}(w, it)" } else { "" }
+        all.push("$doc${a_change("pub fn World.$name(mut w: World, id: u64) fails { Refused }", "    for it in w.${snake(t.plural)} {\n        if it.id != id$inside { continue }\n${w.effects(b.does, "it", "        ", .Some(t.clone()))}    }\n")}")
+    }
+    "$NS// Each change below is all or nothing: it works on a copy, and keeps it only if nothing refused.\n\n${std.text.join(all, "\n")}"
+}
+/// What an answer brings, and the answer itself last, because nothing can change after it.
+fn Outside.last(o: Outside) -> Vec<Field> { let all = o.fields(); all.reverse(); all }

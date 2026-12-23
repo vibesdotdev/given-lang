@@ -5,8 +5,8 @@ import type { CoreChange } from '../core'
 import type { Lit, Spec } from '../ir'
 import type { Row } from '../world'
 
-/** One generated file, and everything its text depends on. The build keeps a file until what it depends on changes. */
-export type Unit = { path: string; from: unknown; text: () => string }
+/** One generated file. */
+export type Unit = { path: string; text: () => string }
 
 /** A situation, who is asking (0 is nobody), and what changes. New things get the lowest id that is free. */
 export type Try = { world: Record<string, Row[]>; me: number; change: CoreChange }
@@ -16,7 +16,6 @@ export type Reply = { results: Tried[]; says?: string } // says: what running th
 
 export type Target = {
   name: string
-  version: number
   units: (spec: Spec) => Unit[]
   /** Run the generated code in `dir` on each of these. One that has to be compiled first compares by itself, with what is expected, and says what is wrong. */
   tries: (spec: Spec, dir: string, cases: Try[], expected: { cases: import('../check').Case[]; fields: Record<string, Set<string>> }) => Promise<Reply | { wrong?: string }>

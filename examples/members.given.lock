@@ -14,7 +14,7 @@
   "2dfcedc84fbb70da"
  ],
  "checks": {
-  "899fc55ce0824f8a": {
+  "19949cc70533e0da": {
    "status": "holds",
    "situations": 29,
    "changes": 290,
@@ -24,14 +24,14 @@
     5
    ]
   },
-  "ee3115734f3baaae": {
+  "f7d5dced1c143dd3": {
    "status": "holds",
    "situations": 29,
    "changes": 290,
    "partial": true,
    "needs": []
   },
-  "f479e5d8b4302f73": {
+  "0049f288fd93017a": {
    "status": "holds",
    "situations": 29,
    "changes": 290,
@@ -43,53 +43,51 @@
  "built": {
   "svelte": {
    "files": {
+    "ActiveUsers.svelte": {
+     "text": "d6270bc34c25dc77"
+    },
+    "App.svelte": {
+     "text": "eeaca48a5f2ca93a"
+    },
+    "Sessions.svelte": {
+     "text": "a7f1a43415c5312f"
+    },
+    "logic/buttons/deactivate-user.ts": {
+     "text": "6e5f9ac27699d122"
+    },
+    "logic/buttons/remove-user.ts": {
+     "text": "db28535e652bd9f5"
+    },
+    "logic/buttons/sign-in-user.ts": {
+     "text": "c04a6360e594d6bb"
+    },
     "logic/given.ts": {
-     "from": "f46b63f1a53eb393",
-     "text": "89146e8b7cd9f46a"
+     "text": "d4fb6728081e0af0"
     },
-    "logic/things/user.ts": {
-     "from": "2fa3dff77d4855bc",
-     "text": "20975de06c0b8e3b"
-    },
-    "logic/things/session.ts": {
-     "from": "3e0f1fdc540417eb",
-     "text": "cfd88880c56535f1"
-    },
-    "logic/sets/active-users.ts": {
-     "from": "3b783d202a759f47",
-     "text": "eb02736116781e27"
+    "logic/index.ts": {
+     "text": "ac593bee7ab2bfd6"
     },
     "logic/rules/s004.ts": {
-     "from": "ce0cfb43fe8148fa",
      "text": "a494849c98fbcef0"
     },
     "logic/rules/s005.ts": {
-     "from": "16aa81defa5bf662",
-     "text": "8ea46c6431aa7133"
+     "text": "4abcb719002bc1d6"
     },
     "logic/rules/s011.ts": {
-     "from": "06a9c36474ca44a2",
      "text": "73482c604a1df3d0"
     },
-    "logic/index.ts": {
-     "from": "eecf831fc63f32f9",
-     "text": "d9ed439309809456"
+    "logic/sets/active-users.ts": {
+     "text": "eb02736116781e27"
     },
-    "ActiveUsers.svelte": {
-     "from": "93e74dfa21e58881",
-     "text": "59f22cefb0c31d4c"
+    "logic/things/session.ts": {
+     "text": "ca5253b139bc0cd4"
     },
-    "Sessions.svelte": {
-     "from": "eb4d4518ef460d07",
-     "text": "9d69a5208ed81af8"
-    },
-    "App.svelte": {
-     "from": "8ab84ece35c2bf25",
-     "text": "22bccd12a31087b3"
+    "logic/things/user.ts": {
+     "text": "50a8c506431ddcbb"
     }
    },
    "agrees": {
-    "key": "5f676c772ad05b6b",
+    "key": "c98f920b484ea8b8",
     "cases": 278
    }
   }

@@ -1,0 +1,436 @@
+namespace given.english
+
+// Writes the files a target gives, then holds them to the checker: in every situation it reached, every change it made
+// has to come out the same. A target is not trusted, whoever wrote it. src/build.ts and src/conform.ts do the same.
+
+/// Why a build stops, as it is told.
+pub struct Stopped { why: str }
+
+/// A target that is kept here, or any program that reads a message and answers it: see src/targets/external.ts.
+pub enum Target { Blood, Program { path: str, name: str } }
+pub fn Target.name(t: Target) -> str { match t { .Blood => "blood", .Program { name, .. } => name.clone() } }
+
+pub struct Built { written: Vec<str> = [], kept: u64 = 0, removed: Vec<str> = [], edited: Vec<str> = [], cases: u64 = 0, unchanged: bool = false, wrong: str = "" }
+struct Held { cases: u64, wrong: str }
+
+fn on_disk(path: str) -> Option<str> needs { std.sys.Fs } { try { .Some(hash_file(std.sys.Fs.read_text(path)?)) } catch { _ => .None } }
+fn folder(path: str) -> str { let at = std.text.rfind(path, "/") ?? 0; cut(path, 0, at) }
+fn write(path: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all(folder(path))?
+    std.sys.Fs.write(path, std.bytes.of_str(text))?
+}
+
+pub fn build(spec: Spec, target: Target, dir: str, mut lock: Lock, upto: u64) -> Built needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd, std.sys.IoError } {
+    let units = match target { .Blood => spec.in_blood(), .Program { path, name } => generated(spec, path, name)? }
+    units.sort_by { (a: File, b: File) -> Ordering => a.path.cmp(b.path) }
+    let name = target.name()
+    let was = Output { target: name.clone(), files: [], agrees: .None }
+    for b in lock.built { if b.target == name { was = b.clone() } }
+    let out = Built {}
+    let now: Vec<(str, str)> = []
+    for u in units {
+        let path = "$dir/${u.path}"
+        let disk = on_disk(path)
+        let old: Option<str> = .None
+        for f in was.files { if f.0 == u.path { old = .Some(f.1.clone()) } }
+        if old is .Some(o) { if disk is .Some(d) { if d != o { // someone changed this by hand: never write over it
+            out.edited.push(u.path.clone())
+            now.push((u.path.clone(), o.clone()))
+            continue
+        } } }
+        let hash = hash_file(u.text)
+        now.push((u.path.clone(), hash.clone()))
+        if disk is .Some(d) { if d == hash { out.kept += 1; continue } }
+        write(path, u.text)?
+        out.written.push(u.path.clone())
+    }
+    for f in was.files {
+        if (now.find_index { x => x.0 == f.0 }).is_some() { continue }
+        let path = "$dir/${f.0}"
+        let .Some(disk) = on_disk(path) else { continue }
+        if disk != f.1 { out.edited.push(f.0.clone()); continue }
+        std.sys.Fs.remove(path)?
+        out.removed.push(f.0.clone())
+    }
+    let key = told_key(spec, upto, now, out.edited)?
+    let agrees: Option<Agreed> = .None
+    if was.agrees is .Some(a) { if a.key == key && out.written.is_empty() { agrees = .Some(a.clone()) } }
+    if agrees is .Some(a) { out.cases = a.cases; out.unchanged = true }
+    else {
+        let held = match target { .Blood => spec.held_in_blood(dir, upto)?, .Program { path, name } => spec.held(path, name, dir, upto)? }
+        out.cases = held.cases
+        out.wrong = held.wrong.clone()
+        if held.wrong.is_empty() { agrees = .Some(Agreed { key: key.clone(), cases: held.cases }) }
+    }
+    let next = Output { target: name.clone(), files: now, agrees }
+    if (lock.built.find_index { b => b.target == name }) is .Some(i) { lock.built[i] = next } else { lock.built.push(next) }
+    out
+}
+
+// ---- running other programs
+
+struct Ran { ok: bool, out: str, err: str }
+/// Runs a program in a folder with this to read, and waits for it to finish.
+fn run(program: str, args: Vec<str>, dir: str, input: std.bytes.Bytes) -> Ran needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    let c = std.sys.command(program)
+    c.args = args.clone()
+    c.cwd = dir.clone()
+    c.timeout_ns = 300000000000
+    // What it says goes to files, so that neither side can be left waiting for the other to listen.
+    let at = "${std.sys.temp_dir()}/given-${std.sys.Process.pid()}"
+    let options = std.sys.SpawnOptions { stdin: .Pipe, stdout: .File { path: "$at.out" }, stderr: .File { path: "$at.err" }, own_group: true, reset_sigpipe: true }
+    let child = std.sys.spawn_io(c, options)?
+    try { child.write_all(input)? } catch { _ => {} } // it may well stop without reading everything
+    let ok = std.sys.IoChild.close_exit(move child)? == std.sys.Exit.Code { code: 0 }
+    let said = Ran { ok, out: said_in("$at.out"), err: said_in("$at.err") }
+    try { std.sys.Fs.remove("$at.out")? } catch { _ => {} }
+    try { std.sys.Fs.remove("$at.err")? } catch { _ => {} }
+    said
+}
+fn said_in(path: str) -> str needs { std.sys.Fs } { try { std.text.from_utf8_lossy(std.sys.Fs.read(path)?) } catch { _ => "" } }
+
+// ---- a target that is a program
+
+fn ask(path: str, name: str, what: str, message: std.bytes.Bytes) -> std.json.Value needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+    let ran = try { run(path, [], "", message)? } catch { std.sys.IoError { .. } => fail Stopped { why: "$name can't be run." } }
+    if !ran.ok { fail Stopped { why: "$name stopped when asked to $what:\n${last(if std.text.trim(ran.err).is_empty() { ran.out } else { std.text.trim(ran.err) }, 2000)}" } }
+    std.json.decode_value_bytes(ran.out, 512) ?? { fail Stopped { why: "$name was asked to $what, and what it answered is not JSON: ${std.json.encode<str>(first(ran.out, 200))}" } }
+}
+fn first(s: str, most: u64) -> str { if s.len <= most { s.clone() } else { let b: [u8] = s; std.text.from_utf8_lossy(b[0..most]) } }
+fn last(s: str, most: u64) -> str { if s.len <= most { s.clone() } else { let b: [u8] = s; std.text.from_utf8_lossy(b[b.len - most..b.len]) } }
+
+fn generated(spec: Spec, path: str, name: str) -> Vec<File> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd } {
+    let j = Json.new()
+    j.open('{')
+    j.says("ask", "generate")
+    j.key("program")
+    j.core(lower(spec))
+    j.close('}')
+    let said = ask(path, name, "generate", j.out)?
+    if given.member(said, "cannot") is .Some(all) {
+        let why = ""
+        for c in given.items(all)? { why.push("\n  Statement ${given.text_of(c, "n")?}: ${given.text_of(c, "why")?}") }
+        if !why.is_empty() { fail Stopped { why: "$name can't do this:$why" } }
+    }
+    let .Some(files) = given.member(said, "files") else { fail Stopped { why: "$name answered without any files" } }
+    let out: Vec<File> = []
+    for f in given.items(files)? {
+        let said_at = given.text_of(f, "path")?
+        let at = std.path.normalize(said_at)
+        if at.starts_with("/") || at.starts_with("..") { fail Stopped { why: "$name wants to write outside its folder: $said_at" } }
+        out.push(File { path: at, text: given.text_of(f, "text")? })
+    }
+    out
+}
+
+/// The checker leaves out what can't matter. A target is told everything.
+fn Json.full_row(mut j: Json, m: given.Machine, t: u64, row: Vec<given.Lit>) {
+    j.open('{')
+    j.key("id")
+    j.known(m, row[0])
+    for f in 0..m.things[t].fields.len() { j.key(m.things[t].fields[f]); j.known(m, if row[f + 1] == .Nothing { m.things[t].blanks[f] } else { row[f + 1] }) }
+    j.close('}')
+}
+fn Json.known(mut j: Json, m: given.Machine, x: given.Lit) {
+    match x { .Flag { value } => j.flag(value), .Number { value } => j.number(value), .Text { at } => j.text(m.texts[at]), _ => j.raw("null") }
+}
+fn Json.change(mut j: Json, m: given.Machine, a: given.Change) {
+    j.open('{')
+    match a {
+        .Add { set, row } => { j.says("do", "add"); j.says("set", m.things[set].set); j.key("row"); j.full_row(m, set, row) }
+        .Remove { set, id } => { j.says("do", "remove"); j.says("set", m.things[set].set); j.count("id", id) }
+        .Set { set, id, field, value } => { j.says("do", "set"); j.says("set", m.things[set].set); j.count("id", id); j.says("field", m.things[set].fields[field]); j.key("value"); j.known(m, value) }
+        .Answer { set, id, with } => {
+            j.says("do", "answer")
+            j.says("set", m.things[set].set)
+            j.count("id", id)
+            j.key("with")
+            j.open('{')
+            for x in with { j.key(m.things[set].fields[x.0]); j.known(m, x.1) }
+            j.close('}')
+        }
+        .Press { button, id } => { j.says("do", "press"); j.count("button", button); if m.buttons[button].set.is_some() { j.count("id", id) } }
+        .Tick { every } => { j.says("do", "tick"); j.count("every", every) }
+        _ => {}
+    }
+    j.close('}')
+}
+
+/// Only what matters of how everything is, to compare.
+fn slim(m: given.Machine, w: given.World) -> str {
+    let j = Json.new()
+    j.open('[')
+    for t in 0..m.things.len() {
+        if !m.used[t] { continue }
+        j.open('[')
+        for at in 0..w.size(m, t) {
+            j.open('[')
+            j.number(w.id(m, t, at).to_i64())
+            for f in sorted_fields(m, t) { j.known(m, w.get(m, t, at, f)) }
+            j.close(']')
+        }
+        j.close(']')
+    }
+    j.close(']')
+    std.text.from_utf8_lossy(j.out)
+}
+fn slim_said(m: given.Machine, world: std.json.Value) -> str fails { given.Odd } {
+    let j = Json.new()
+    j.open('[')
+    for t in 0..m.things.len() {
+        if !m.used[t] { continue }
+        j.open('[')
+        if given.member(world, m.things[t].set) is .Some(rows) { { for r in given.items(rows)? {
+            j.open('[')
+            j.said(given.member(r, "id"))
+            for f in sorted_fields(m, t) { j.said(given.member(r, m.things[t].fields[f])) }
+            j.close(']')
+        } } }
+        j.close(']')
+    }
+    j.close(']')
+    std.text.from_utf8_lossy(j.out)
+}
+fn Json.said(mut j: Json, v: Option<view std.json.Value>) { if v is .Some(x) { j.raw(std.json.encode<std.json.Value>(x)) } else { j.raw("null") } }
+fn sorted_fields(m: given.Machine, t: u64) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for f in 0..m.things[t].fields.len() { if m.looked[t][f] { out.push(f) } }
+    out.sort_by { (a: u64, b: u64) -> Ordering => m.things[t].fields[a].cmp(m.things[t].fields[b]) }
+    out
+}
+fn listed_ids(ids: Vec<u64>) -> str { std.text.join(ids.map { x => "$x" }, ",") }
+fn Spec.set_ids(s: Spec, m: given.Machine, w: given.World, name: str) -> Vec<u64> fails { given.Odd } { m.member_ids(w, given.Which { set: m.set_of(name)?, so: .And { of: [] } }, .Nothing) }
+/// What the program says when it is simply run.
+fn Spec.shown(s: Spec) -> str { let out = ""; for p in s.page { if p.m is .Text(text) { out.push(text); out.push("\n") } }; out }
+
+fn Spec.held(s: Spec, path: str, name: str, dir: str, upto: u64) -> Held needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd } {
+    let c = lower(s)
+    let all = given.Machine.new(c)?.cases(upto, 4000)
+    let m: view given.Machine = all.m
+    let many = all.all.len()
+    let j = Json.new()
+    j.open('{')
+    j.says("ask", "try")
+    j.key("program")
+    j.core(c)
+    j.says("dir", dir)
+    j.key("cases")
+    j.open('[')
+    for x in all.all {
+        j.open('{')
+        j.key("world")
+        j.open('{')
+        for t in 0..m.things.len() { j.key(m.things[t].set); j.open('['); for at in 0..x.world.size(m, t) { j.full_row(m, t, x.world.row(m, t, at)) }; j.close(']') }
+        j.close('}')
+        j.count("me", x.world.me)
+        j.key("change")
+        j.change(m, x.by)
+        j.close('}')
+    }
+    j.close(']')
+    j.close('}')
+    let said = ask(path, name, "try", j.out)?
+    let .Some(results) = given.member(said, "results") else { return Held { cases: many, wrong: "$name answered without results: ${first(std.json.encode<std.json.Value>(said), 500)}" } }
+    let answers = given.items(results)?
+    if answers.len != many { return Held { cases: many, wrong: "it was asked to try $many changes, and answered ${answers.len}" } }
+    for i in 0..many { if s.differs(m, all.all[i], answers[i])? is .Some(what) { return Held { cases: many, wrong: "${m.told(all.all[i].world)}, then ${m.tell(all.all[i].by)}: $what" } } }
+    let shown = s.shown()
+    if given.maybe_text(said, "says")? is .Some(x) { if x != shown { return Held { cases: many, wrong: "running it says ${std.json.encode<str>(x)}, not ${std.json.encode<str>(shown)}" } } }
+    Held { cases: many, wrong: "" }
+}
+/// What is wrong with one answer, if anything.
+fn Spec.differs(s: Spec, m: given.Machine, x: given.Case, got: std.json.Value) -> Option<str> fails { given.Odd } {
+    let now = slim_said(m, given.need(got, "world")?)?
+    let want = slim(m, x.after)
+    let refused = given.maybe_text(got, "refused")?
+    if refused is .Some(why) {
+        if x.result.is_some() { return .Some("expected $want, but it is refused: $why") }
+        let known = false // it has to be a sentence that said no, and not some other trouble
+        for g in s.guards { if s.say(.Guard { m: g.m.clone() }) == why { known = true } }
+        for r in s.refuses { if s.say(.Refuse { what: r.m.clone() }) == why { known = true } }
+        if !known { return .Some("refused, but by no sentence: $why") }
+    } else if x.result.is_none() { return .Some("expected it to be refused, got $now") }
+    if now != want { return .Some("expected $want, got $now${if x.result.is_none() { ", after refusing it" } else { "" }}") }
+    let sets = given.need(got, "sets")?
+    for v in s.views {
+        let ids = listed_ids(s.set_ids(m, x.after, v.m.name)?)
+        let said: Vec<str> = []
+        for id in given.items(given.need(sets, v.m.name)?)? { said.push(std.json.encode<std.json.Value>(id)) }
+        if std.text.join(said, ",") != ids { return .Some("expected ${v.m.name} to be $ids, got ${std.text.join(said, ",")}") }
+    }
+    let numbers = given.need(got, "numbers")?
+    for i in 0..s.numbers.len() {
+        let name = s.numbers[i].m.name.clone()
+        let n = m.total(x.after, m.numbers[i])
+        let said = std.json.encode<std.json.Value>(given.need(numbers, name)?)
+        if said != "$n" { return .Some("expected $name to be $n, got $said") }
+    }
+    .None
+}
+
+// ---- Blood, which is compiled once with every change in it. What is left there keeps holding the code to them.
+
+fn Spec.held_in_blood(s: Spec, dir: str, upto: u64) -> Held needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd, std.sys.IoError } {
+    let all = given.Machine.new(lower(s))?.cases(upto, 1500)
+    let many = all.all.len()
+    write("$dir/conform_tests.blood", s.blood_tests(all)?)?
+    let tested = in_blood(["test"], dir)?
+    if !tested.ok { return Held { cases: many, wrong: first(std.text.trim("${tested.out}${tested.err}"), 4000) } }
+    let shown = s.shown()
+    if !shown.is_empty() {
+        let ran = in_blood(["run", "main.blood"], dir)?
+        if !ran.ok || ran.out != shown { return Held { cases: many, wrong: "running it says ${std.json.encode<str>(first(std.text.trim("${ran.out}${ran.err}"), 1000))}, not ${std.json.encode<str>(shown)}" } }
+    }
+    Held { cases: many, wrong: "" }
+}
+fn in_blood(args: Vec<str>, dir: str) -> Ran needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+    let home = "${std.sys.Env.var("HOME") ?? ""}/.blood/bin/blood"
+    try { run("blood", args, dir, std.bytes.Bytes.new())? } catch { std.sys.IoError { .. } => try { run(home, args, dir, std.bytes.Bytes.new())? } catch { std.sys.IoError { .. } => fail Stopped { why: "Trying what was generated needs Blood: https://blood-lang.org" } } }
+}
+
+/// A value as one piece of a line, with every text by its place in a list, so that no text can be mistaken for the line around it.
+fn cell(m: given.Machine, f: Field, x: given.Lit, mut texts: Vec<str>) -> str {
+    match x {
+        .Flag { value } => if value { "1" } else { "0" }
+        .Number { value } => "$value"
+        .Text { at } => if f.kind == .Choice { "${f.options.find_index({ o => o == m.texts[at] }) ?? 0}" } else { "${given.place(mut texts, m.texts[at])}" }
+        _ => "0"
+    }
+}
+fn blood_row(m: given.Machine, t: Thing, row: Vec<given.Lit>, mut texts: Vec<str>) -> str {
+    let out: Vec<str> = [if row[0] is .Number(id) { "$id" } else { "0" }]
+    for f in 0..t.fields.len() { out.push(cell(m, t.fields[f], row[f + 1], mut texts)) }
+    std.text.join(out, ",")
+}
+fn Spec.blood_world(s: Spec, m: given.Machine, things: Vec<Thing>, w: given.World, mut texts: Vec<str>) -> str fails { given.Odd } {
+    let out: Vec<str> = []
+    for t in things {
+        let at = m.set_of(t.plural)?
+        let rows: Vec<str> = []
+        for k in 0..w.size(m, at) { rows.push(blood_row(m, t, w.row(m, at, k), mut texts)) }
+        out.push(std.text.join(rows, " "))
+    }
+    if s.me.is_some() { out.push("${w.me}") }
+    std.text.join(out, ";")
+}
+fn Spec.blood_change(s: Spec, m: given.Machine, a: given.Change, mut texts: Vec<str>) -> str {
+    match a {
+        .Press { button, id } => "press $button/$id/"
+        .Tick { every } => "tick $every/0/"
+        .Add { set, row } => { let t = s.named(m.things[set].name); "add ${t.name}/0/${blood_row(m, t, row, mut texts)}" }
+        .Remove { set, id } => "remove ${m.things[set].name}/$id/"
+        .Set { set, id, field, value } => { let t = s.named(m.things[set].name); "set ${t.name} ${t.fields[field].name}/$id/${cell(m, t.fields[field], value, mut texts)}" }
+        .Answer { set, id, with } => {
+            let t = s.named(m.things[set].name)
+            let out: Vec<str> = []
+            if s.outside_of(t.name) is .Some(o) { for f in s.outsides[o].m.last() {
+                let x: given.Lit = .Nothing
+                for w in with { if m.things[set].fields[w.0] == f.name { x = w.1 } }
+                out.push(cell(m, f, x, mut texts))
+            } }
+            "answer ${t.name}/$id/${std.text.join(out, ",")}"
+        }
+        _ => ""
+    }
+}
+fn read_cell(t: Thing, f: Field, text: str) -> str {
+    match f.kind {
+        .Flag => "$text == \"1\""
+        .Text | .Date => "text($text)"
+        .Number => "std.num.parse_i64($text) ?? 0"
+        .Ref => "num($text)"
+        .Choice => "[${std.text.join(f.options.map { o => "${enum_of(t, f)}.${pascal(o)}" }, ", ")}][num($text)]"
+    }
+}
+fn Spec.blood_tests(s: Spec, all: given.Cases) -> str fails { given.Odd } {
+    let m: view given.Machine = all.m
+    let things = s.sorted()
+    let texts: Vec<str> = [""]
+    let cases: Vec<str> = []
+    for x in all.all {
+        let numbers: Vec<str> = []
+        for n in m.numbers { numbers.push("${m.total(x.after, n)}") }
+        let sets: Vec<str> = []
+        for v in s.views { sets.push(std.text.join(s.set_ids(m, x.after, v.m.name)?.map { id => "$id" }, " ")) }
+        let before = s.blood_world(m, things, x.world, mut texts)?
+        let change = s.blood_change(m, x.by, mut texts)
+        let result = if x.result.is_some() { s.blood_world(m, things, x.after, mut texts)? } else { "refused" }
+        cases.push("$before > $change > $result > ${std.text.join(numbers, " ")}|${std.text.join(sets, ",")}")
+    }
+    let arms = ""
+    let of = ""
+    let world = ""
+    let empty: Vec<str> = []
+    for i in 0..things.len() {
+        let t: Thing = things[i].clone()
+        let one = snake(t.name)
+        let many = snake(t.plural)
+        empty.push("$many: []")
+        world.push("    for r in sets[$i].split(\" \") { if !r.is_empty() { w.$many.push(${one}_of(r)) } }\n")
+        let fields = ""
+        for f in 0..t.fields.len() { fields.push(", ${snake(t.fields[f].name)}: ${read_cell(t, t.fields[f], "c[${f + 1}]")}") }
+        of.push("\npriv fn ${one}_of(s: str) -> ${pascal(t.name)} {\n    let c = s.split(\",\")\n    ${pascal(t.name)} { id: num(c[0])$fields }\n}\n")
+        if !m.used[m.set_of(t.plural)?] { continue }
+        if t.single.is_none() {
+            arms.push("    if verb == \"add ${t.name}\" { w.add_$one(${one}_of(arg))?; return }\n")
+            arms.push("    if verb == \"remove ${t.name}\" { w.remove_$one(id)?; return }\n")
+        }
+        for f in t.fields { if f.kind != .Ref { arms.push("    if verb == \"set ${t.name} ${f.name}\" { w.set_${one}_${snake(f.name)}(id, ${read_cell(t, f, "arg")})?; return }\n") } }
+    }
+    for o in s.outsides {
+        let t = s.named(o.m.thing)
+        if !m.used[m.set_of(t.plural)?] { continue }
+        let given_all: Vec<str> = []
+        let fields = o.m.last()
+        for i in 0..fields.len() { given_all.push(read_cell(t, fields[i], "c[$i]")) }
+        arms.push("    if verb == \"answer ${t.name}\" { let c = arg.split(\",\"); w.answer_${snake(t.name)}(id, ${std.text.join(given_all, ", ")})?; return }\n")
+    }
+    for i in 0..s.buttons.len() { arms.push("    if verb == \"press $i\" { w.${s.press_name(i)}(${if s.buttons[i].m.set.is_some() { "id" } else { "" }})?; return }\n") }
+    let tick: u64 = 0
+    for r in s.ruled() { if r.m is .Every(_) { arms.push("    if verb == \"tick $tick\" { w.every_${r.fn_name}()?; return }\n"); tick += 1 } }
+    if s.me.is_some() { world.push("    w.me = num(sets[${things.len()}])\n") }
+    let sets = ""
+    for v in s.views { let name = snake(v.m.name); sets.push("    let ${name}_ids: Vec<str> = []\n    for x in w.${snake(s.table(v.m.name).plural)} { if in_$name(w, x) { ${name}_ids.push(\"$${x.id}\") } }\n    sets.push(std.text.join(${name}_ids, \" \"))\n") }
+    let numbers: Vec<str> = []
+    for n in s.numbers { numbers.push("\"$${${snake(n.m.name)}(w)}\"") }
+    "$NS// Every change the checker tried, as \"situation > change > result > named numbers and sets\".
+
+priv fn num(s: str) -> u64 { std.num.parse_u64(s) ?? 0 }
+priv fn text(s: str) -> str { TEXTS[num(s)].clone() }
+$of
+priv fn world_of(s: str) -> World {
+    let w = World { ${std.text.join(empty, ", ")} }
+    let sets = s.split(\";\")
+$world    w
+}
+
+priv fn act(mut w: World, verb: str, id: u64, arg: str) fails { Refused } {
+$arms}
+
+priv fn facts(w: World) -> str {
+    let numbers: Vec<str> = [${std.text.join(numbers, ", ")}]
+    let sets: Vec<str> = []
+$sets    let left = std.text.join(numbers, \" \")
+    let right = std.text.join(sets, \",\")
+    \"$${left}|$${right}\"
+}
+
+test \"behaves as the sentences say\" {
+    let wrong: Vec<str> = []
+    for line in CASES.split(\"\\n\") {
+        if line.is_empty() { continue }
+        let part = line.split(\" > \")
+        let how = part[1].split(\"/\")
+        let w = world_of(part[0])
+        let refused = try { act(mut w, how[0], num(how[1]), how[2])?; false } catch { Refused { .. } => true }
+        let ok = if part[2] == \"refused\" { refused } else { !refused && w == world_of(part[2]) && facts(w) == part[3] }
+        if !ok { wrong.push(line.clone()) }
+    }
+    if !wrong.is_empty() { std.test.fail_msg(wrong[0]) }
+    assert wrong.is_empty()
+}
+
+const TEXTS: [str; ${texts.len()}] = [${std.text.join(texts.map { x => quoted(x) }, ", ")}]
+const CASES: str = \"${std.text.join(cases, "\\n")}\"
+"
+}

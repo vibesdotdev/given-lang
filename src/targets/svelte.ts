@@ -1,6 +1,6 @@
 import { camel, kept, pascal, thingOf, type Column, type Field, type Numbered, type Spec, type Thing } from '../ir'
 import { sayerOf } from '../say'
-import { TsWriter, buttonName, logicUnits, namesUsed, placeOf } from './typescript'
+import { TsWriter, logicUnits, placeOf } from './typescript'
 import type { Target, Unit } from './target'
 
 const capital = (s: string) => s.replace(/^./, (c) => c.toUpperCase())
@@ -38,10 +38,8 @@ function units(spec: Spec): Unit[] {
     const buttons = spec.buttons.filter((b) => b.set && thingOf(spec, b.set) === thing)
     const inputs = spec.inputs.filter((i) => thingOf(spec, i.set) === thing).map(({ n: _i, ...i }) => i)
     const bare = buttons.map(({ n: _b, ...b }) => b)
-    const related = thing.fields.map((f) => (f.type === 'ref' ? [f, nameField(spec.things.get(f.to)!)] : f))
     return {
       path: `${name}.svelte`,
-      from: [m, bare, buttons.map((b) => buttonName(spec, b)), inputs, related, namesUsed(spec, [m, bare, inputs])],
       text: () => {
         const w = new TsWriter(spec, './logic/')
         const it = camel(thing.name)
@@ -89,7 +87,6 @@ function units(spec: Spec): Unit[] {
     const fields = m.fields.map((f) => fieldOf(thing, f))
     return {
       path: `${name}.svelte`,
-      from: [m, fields.map((f) => [f, f.type === 'ref' ? nameField(spec.things.get(f.to)!) : 0]), namesUsed(spec, m)],
       text: () => {
         const w = new TsWriter(spec, './logic/')
         const table = w.set(thing.plural)
@@ -121,8 +118,8 @@ function units(spec: Spec): Unit[] {
   if (spec.everys.length) { app.runtime('startClock'); start.push('', '$effect(startClock)') }
   if (spec.guards.length || spec.refuses.length) { app.runtime('refusal'); parts.push('{#if $refusal}<p role="alert">{$refusal}</p>{/if}') }
   const text = `${script(app, `import './logic/index'\n${imports.join('')}${start.join('\n')}`)}\n<main>\n${parts.map((p) => `  ${p}\n`).join('')}</main>\n`
-  out.push({ path: 'App.svelte', from: text, text: () => text })
+  out.push({ path: 'App.svelte', text: () => text })
   return out
 }
 
-export const svelte: Target = { name: 'svelte', version: 9, units, tries: async (spec, dir, ...a) => (await import('./typescript.try')).tryTypescript(spec, `${dir}/logic`, ...a) }
+export const svelte: Target = { name: 'svelte', units, tries: async (spec, dir, ...a) => (await import('./typescript.try')).tryTypescript(spec, `${dir}/logic`, ...a) }

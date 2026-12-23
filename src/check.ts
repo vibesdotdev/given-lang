@@ -7,7 +7,7 @@ import { atMost, compared, lower } from './core'
 import { an, sayTime, sayerOf } from './say'
 import { Machine, clone, encode, type Action, type Outcome, type Row, type World } from './world'
 
-export const CHECKER = 7 // raise when the checker's meaning changes, so old results are not reused
+export const CHECKER = 8 // raise when the checker's meaning changes, so old results are not reused
 const MAX_SITUATIONS = 60_000
 
 export type Promise_ = Limit & { n: N; implied?: boolean }
@@ -169,19 +169,42 @@ export const everything = (spec: Spec, written = false): Slice =>
 
 const base = (l: Limit) => (l.kind === 'never' ? l.which.from : l.of.from)
 
-/** The part of the spec a slice covers, as data. Two specs with the same one share the result. */
-export function sliceKey(spec: Spec, s: Slice, extra: unknown, scope: number): string {
-  const bare = (xs: { n: N }[], keep: Set<number>) => xs.filter((_, i) => keep.has(i)).map(({ n: _n, ...m }) => m)
-  const things = Object.keys(s.fields).map((set) => thingOf(spec, set))
-  return hash([
-    CHECKER, scope, extra,
-    Object.fromEntries(things.map((t) => [t.plural, [t.fields.filter((f) => s.fields[t.plural]!.has(f.name)).sort((a, b) => (a.name < b.name ? -1 : 1)), t.single ?? null, kept(spec, t.name)]])),
-    PARTS.map((p) => bare(spec[p], s[p])),
-    [...spec.views.values()].filter((v) => thingOf(spec, v.name).plural in s.fields).map(({ n: _n, ...v }) => v).sort((a, b) => (a.name < b.name ? -1 : 1)),
-    spec.ones.filter((o) => things.some((t) => t.name === o.thing)).map(({ n: _n, ...o }) => o),
-    ...(s.me ? [spec.me!.thing] : []),
-  ])
+/** The names given by "some" and "count" are numbered through a whole program. Here, only through the part that matters. */
+function renamed(x: unknown, names = new Map<unknown, string>()): unknown {
+  if (Array.isArray(x)) return x.map((y) => renamed(y, names))
+  if (!x || typeof x !== 'object') return x
+  const o = x as Record<string, unknown>
+  return Object.fromEntries(Object.keys(o).sort().map((k) => {
+    if (k === 'as') { names.set(o.as, String(names.size)); return [k, names.get(o.as)] }
+    return [k, k === 'name' && o.op === 'var' ? names.get(o.name) ?? o.name : renamed(o[k], names)]
+  }))
 }
+
+/**
+ * The part of the published form a check covers, and what is asked about it. Two programs with the same one share
+ * the result, and so do a file and one that uses it: `home` is what statements from there are called here.
+ */
+export function sliceKey(spec: Spec, s: Slice, what: 'settles' | { promise: number } | { example: unknown }, scope: number, home = ''): string {
+  const core = lower(spec)
+  const own = <T extends { n: string; says?: string }>({ says: _s, ...x }: T) => ({ ...x, n: home && x.n.startsWith(`${home} `) ? x.n.slice(home.length + 1) : x.n })
+  const looked = ({ set, start, fields, name, kept }: (typeof core)['things'][number]) => ({
+    set, name, kept, fields: fields.filter((f) => s.fields[set]!.has(f.name)),
+    ...(start ? { start: Object.fromEntries(Object.entries(start).filter(([f]) => s.fields[set]!.has(f))) } : {}),
+  })
+  return hash(renamed([
+    CHECKER, scope, typeof what === 'object' && 'promise' in what ? own(core.promises[what.promise]!) : what,
+    core.things.filter((t) => t.set in s.fields).map(looked),
+    PARTS.map((p) => core[p].filter((_, i) => s[p].has(i)).map(own)),
+    core.sets.filter((v) => thingOf(spec, v.name).plural in s.fields), core.ones.filter((o) => o.set in s.fields), core.outsides.filter((o) => o.set in s.fields).map(own),
+    s.me ? core.me : 0,
+  ]))
+}
+
+/** All of it, for an example, which goes wherever it says. */
+export const whole = (spec: Spec): Slice => ({
+  fields: Object.fromEntries([...spec.things.values()].map((t) => [t.plural, new Set(t.fields.map((f) => f.name))])), me: !!spec.me,
+  ...(Object.fromEntries(PARTS.map((p) => [p, new Set(spec[p].keys())])) as Record<Part, Set<number>>),
+})
 
 /** The statements a slice covers. */
 export const statementsIn = (spec: Spec, s: Slice): N[] => PARTS.flatMap((p) => [...s[p]].map((i) => (spec[p] as { n: N }[])[i]!.n))

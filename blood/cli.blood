@@ -4,9 +4,11 @@ namespace given
 
 priv const USAGE: str = "given read FILE.given      say back what each sentence means
 given check FILE.given     find sentences that break, fight or loop
-given core FILE.given      the published form, which a target is given
+given build FILE.given --to TARGET   check, then generate: blood, or anything else with a program of your own: --to ./my-target
+given core FILE.given      the published form, which such a program is given
 given forms                list the kinds of sentence
 
+build    --out DIR         where generated files go (default: out/NAME/TARGET)
 check    --upto N          how many of each thing to try (default 2)
 
 With nothing after it, given answers one message about a program, as any target does."
@@ -61,16 +63,33 @@ priv fn numbered(ns: Vec<str>) -> str {
     if all.len() < 2 { return std.text.join(all, "") }
     "${std.text.join(all.slice(0, all.len() - 1), ", ")} and ${all[all.len() - 1]}"
 }
+fn lock_of(path: str) -> given.english.Lock needs { std.sys.Fs } fails { Odd } {
+    let text = try { std.sys.Fs.read_text("$path.lock")? } catch { _ => return given.english.Lock {} }
+    given.english.Lock.read(text)?
+}
+fn save(path: str, lock: given.english.Lock) needs { std.sys.Fs } fails { Odd, std.sys.IoError } { std.sys.Fs.write("$path.lock", std.bytes.of_str(lock.text()?))? }
+
 /// Says what holds and what breaks. Does everything hold?
-priv fn check_file(spec: given.english.Spec, upto: u64, p: Paint, mut out: Printed) -> bool fails { Odd } {
+priv fn check_file(path: str, spec: given.english.Spec, mut lock: given.english.Lock, upto: u64, p: Paint, mut out: Printed) -> bool needs { std.sys.Fs } fails { Odd, Halt } {
+    let locks: Vec<(str, given.english.Lock)> = []
+    let history = given.english.changed_history(spec, lock)?
+    for m in spec.modules {
+        let theirs = lock_of(m.key)?
+        for h in given.english.changed_history(m.spec, theirs)? { history.push("${m.name}.given: $h") }
+        locks.push((m.name.clone(), move theirs))
+    }
+    if !history.is_empty() { fail Halt { why: "${p.with(31, "These files only grow.")}\n${std.text.join(history.map { h => "  $h" }, "\n")}" } }
     let ok = true
-    for v in given.english.check(spec, upto)? {
+    for c in given.english.check_all(spec, mut lock, upto, locks)? {
+        let v = c.v.clone()
         if v.holds {
             let rests = if v.needs.is_empty() { "" } else { ", rests on ${numbered(v.needs)}" }
-            let how = if v.title.starts_with("Example") { "" } else { "${v.situations} situations$rests${if v.partial { ", ran out of room for some" } else { "" }}" }
-            out.line("${p.with(32, "holds")}  ${v.title}. ${p.dim(how)}")
+            let how: Vec<str> = []
+            if !v.title.starts_with("Example") { how.push("${v.situations} situations$rests${if v.partial { ", ran out of room for some" } else { "" }}") }
+            if !c.from.is_empty() { how.push("settled in ${c.from}.given") } else if c.kept { how.push("unchanged") }
+            out.line("${p.with(32, "holds")}  ${v.title}. ${p.dim(std.text.join(how, ", "))}")
             for n in v.idle { out.line(p.dim("       Statement $n never does anything.")) }
-            for c in v.careful { out.line("${p.with(1, "careful")} ${c.replace("\n", "\n       ")}") }
+            for x in v.careful { out.line("${p.with(1, "careful")} ${x.replace("\n", "\n       ")}") }
             continue
         }
         ok = false
@@ -84,33 +103,73 @@ priv fn check_file(spec: given.english.Spec, upto: u64, p: Paint, mut out: Print
     ok
 }
 
+priv const TARGETS: str = "typescript svelte sqlite"
+/// One of the targets here by name, or a program anywhere by its path.
+priv fn target_of(to: str) -> given.english.Target needs { std.sys.Fs } fails { Halt, std.sys.IoError } {
+    if to == "blood" { return .Blood }
+    if !to.contains("/") { fail Halt { why: if given.english.among(to, TARGETS) { "$to is not in this program yet. Until it is: bun src/cli.ts build FILE.given --to $to" } else { "Say what to build with --to: blood, or the path of a program, such as ./my-target." } } }
+    if !std.sys.Fs.exists(to)? { fail Halt { why: "There is no target $to." } }
+    .Program { path: whole_path(to)?, name: given.english.base_name(to) }
+}
+priv fn whole_path(path: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.path.normalize(if path.starts_with("/") { path.clone() } else { "${std.sys.Fs.resolve(".")?}/$path" })
+}
+
+priv fn build_file(path: str, spec: given.english.Spec, mut lock: given.english.Lock, upto: u64, to: str, dir: str, p: Paint, mut out: Printed) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Odd, Halt, given.english.Stopped, std.sys.IoError } {
+    let target = target_of(to)?
+    let name = given.english.base_name(path)
+    let at = whole_path(if dir.is_empty() { "out/${if name.ends_with(".given") { given.english.cut(name, 0, name.len - 6) } else { name }}/${target.name()}" } else { dir })?
+    let b = given.english.build(spec, target, at, mut lock, upto)?
+    save(path, lock)?
+    out.line("\n${target.name()}: ${b.written.len()} written, ${b.kept} unchanged${if b.removed.is_empty() { "" } else { ", ${b.removed.len()} removed" }}  ${p.dim(at)}")
+    for f in b.written { out.line("  wrote $f") }
+    for f in b.removed { out.line("  removed $f") }
+    for f in b.edited { out.line("  ${p.with(31, "left alone")} $f: it was edited by hand. \"given lift\" can turn the edit into a sentence.") }
+    if !b.wrong.is_empty() { fail Halt { why: "${p.with(31, "The generated code does not do what the sentences say:")}\n${b.wrong}" } }
+    out.line("  behaves as the sentences say in all ${b.cases} changes tried${if b.unchanged { p.dim(" (unchanged)") } else { "" }}")
+}
+
 /// Do what these words ask. How it went, as a program says it: 0 is well.
-pub fn command(words: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+pub fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     let out = Printed {}
     let p = Paint { on: std.sys.Stdio.is_tty(1) }
     let upto: u64 = 2
+    let to = ""
+    let dir = ""
     let rest: Vec<str> = []
     let i: u64 = 0
     while i < words.len() {
-        if words[i] == "--upto" && i + 1 < words.len() { upto = std.num.parse_u64(words[i + 1]) ?? 0; i += 2; continue }
+        if given.english.among(words[i], "--upto --to --out") && i + 1 < words.len() {
+            let x = words[i + 1].clone()
+            if words[i] == "--upto" { upto = std.num.parse_u64(x) ?? 0 } else if words[i] == "--to" { to = x } else { dir = x }
+            i += 2
+            continue
+        }
         rest.push(words[i].clone())
         i += 1
     }
     if rest.len() == 1 && rest[0] == "forms" { for f in given.english.FORMS { out.line(f) }; std.sys.Stdio.write_out(out.text)?; return 0 }
-    if rest.len() != 2 || !given.english.among(rest[0], "read check core") || upto == 0 { std.sys.Stdio.eprintln(USAGE); return 1 }
+    if rest.len() != 2 || !given.english.among(rest[0], "read check build core") || upto == 0 { std.sys.Stdio.eprintln(USAGE); return 1 }
+    let ok = true
     let why = try {
-        let spec = load(rest[1], p)?
-        let ok = true
-        if rest[0] == "check" { ok = check_file(spec, upto, p, mut out)? }
-        else if rest[0] == "read" { read_back(spec, p, mut out) }
-        else { let j = given.english.Json.new(); j.core(given.english.lower(spec)); out.line(std.text.from_utf8_lossy(j.out)) }
-        std.sys.Stdio.write_out(out.text)?
-        return if ok { 0 } else { 1 }
+        let verb = rest[0].clone()
+        let path = rest[1].clone()
+        let spec = load(path, p)?
+        if verb == "read" { read_back(spec, p, mut out) }
+        else if verb == "core" { let j = given.english.Json.new(); j.core(given.english.lower(spec)); out.line(std.text.from_utf8_lossy(given.english.spaced(j.out))) }
+        else {
+            let lock = lock_of(path)?
+            ok = check_file(path, spec, mut lock, upto, p, mut out)?
+            if ok { lock.statements = given.english.meanings_of(spec)? }
+            save(path, lock)?
+            if ok && verb == "build" { build_file(path, spec, mut lock, upto, to, dir, p, mut out)? }
+        }
+        ""
     } catch {
-        Halt { why } => why
-        Odd { what } => what
+        Halt { why } | Odd { what: why } | given.english.Stopped { why } => why
         _ => ?
     }
-    std.sys.Stdio.eprintln(why)
-    1
+    std.sys.Stdio.write_out(out.text)?
+    if !why.is_empty() { std.sys.Stdio.eprintln(why); return 1 }
+    if ok { 0 } else { 1 }
 }
