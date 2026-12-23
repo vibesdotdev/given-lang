@@ -1,6 +1,6 @@
 namespace given.english
 
-// Writes a program in TypeScript. What runs under it is in files/given.ts and files/store.ts.
+// Writes a program in TypeScript. What runs under it is in files/given.ts, files/store.ts and files/source.ts.
 
 // ---- small pieces
 
@@ -356,5 +356,24 @@ pub fn Spec.in_typescript(s: Spec) -> Vec<File> {
     let says = ""
     for p in s.page { if p.m is .Text(text) { says.push("console.log(${js(text)})\n") } }
     if !says.is_empty() { out.push(File { path: "main.ts", text: says }) }
+    if !s.places().is_empty() {
+        out.push(File { path: "source.ts", text: SOURCES })
+        out.push(File { path: "sources.ts", text: s.sources_ts() })
+    }
     out
+}
+/// What a source is told of what comes from it, and every promise, as rows from elsewhere may be in a state that no sentence leads
+/// to. It is not in index.ts, because a browser can't run a program.
+fn Spec.sources_ts(s: Spec) -> str {
+    let w = Ts { spec: s.clone(), up: "./" }
+    let follow = w.uses("source", "follow")
+    let shapes = ""
+    for p in s.places() {
+        let t = p.0.clone()
+        let fields = t.fields.map { f => "{ name: ${js(f.name)}, as: ${js(camel(f.name))}, type: ${js(kind_name(f.kind))}${match f.kind { .Choice => ", options: [${std.text.join(f.options.map { o => js(o) }, ", ")}]", .Ref => ", to: ${js(plural(f.to))}", _ => "" }} }" }
+        shapes.push("  { source: ${js(p.1)}, name: ${js(p.2)}, set: ${js(t.plural)}, table: ${w.set(t.plural)}${if t.single.is_some() { ", single: true" } else { "" }}, fields: [${std.text.join(fields, ", ")}] },\n")
+    }
+    let promises = ""
+    for p in s.promises { promises.push("  // ${s.say(.Promise { what: p.m.clone() })}\n  ${w.limit(p.m, "${js(s.tells(p.n, .Promise { what: p.m.clone() }))}, ${js(p.n)}")}\n") }
+    "// Things that come from a source, and what has to stay true of them: sources('app.sources.json') connects them.\n\nimport './index'\n${w.imports()}\nexport { troubles } from './source'\n\nexport const sources = (path: string): (() => void) => $follow(path, [\n$shapes], () => {${if promises.is_empty() { "" } else { "\n$promises" }}})\n"
 }

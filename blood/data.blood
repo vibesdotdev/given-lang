@@ -52,8 +52,9 @@ fn column_for(all: Vec<Col>, field: str) -> Option<Col> {
 /// `rules`: have the database apply the sentences itself, instead of the programs that use it.
 fn Spec.plan(s: Spec, db: Shape, path: str, rules: bool) -> Plan needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd, std.sys.IoError } {
     let out = Plan {}
-    let w = Sql { spec: s.clone() }
     let kept: Vec<bool> = s.things.map { t => rules || s.sources.any { x => x.m.thing == t.name } }
+    let w = Sql { spec: s.clone(), words: db.parts.any { p => p.name == "given_words" } }
+    for i in 0..kept.len() { if !kept[i] { w.away.push(s.things[i].name.clone()) } }
     let derived = db.parts.filter { p => among(p.kind, "trigger table view") && low(p.name).starts_with("given_") && !low(p.name).starts_with("given_next_") }
     if (derived.any { d => d.kind == "trigger" }) && !rules { out.problems.push("This database applies the sentences itself. Say --rules to keep it that way.") }
 
@@ -156,6 +157,7 @@ fn Sql.told_one(w: Sql, thing: str, at: str) -> str {
     let known = ""
     for o in w.spec.ones { if o.m.thing == thing { known.push(" WHEN ${o.m.id} THEN ${w.text(o.m.name)}") } }
     let other = "${w.text("$thing ")} || $at"
+    if w.words { other = "coalesce((SELECT ${w.text("$thing ")} || word FROM main.given_words AS given_word WHERE given_word.thing = ${w.text(thing)} AND given_word.id = $at), $other)" }
     if known.is_empty() { other } else { "CASE $at$known ELSE $other END" }
 }
 /// These rows, each told on a line of its own as given.Machine.rows tells them.

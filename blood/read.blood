@@ -452,7 +452,7 @@ fn Reader.check_value(mut r: Reader, f: Field, v: Value, who: Option<u64>) fails
     if !ok { fail r.not("${f.name} can't be ${show_lit(value)}", if f.kind == .Choice { "It can be ${std.text.join(f.options, ", ")}." } else { "It is a ${kind_name(f.kind)}." }) }
 }
 /// Is this written as a day, and one that there is?
-priv fn real_day(t: str) -> bool {
+fn real_day(t: str) -> bool {
     if !is_date(t) { return false }
     let y: u64 = std.num.parse_u64(cut(t, 0, 4)) ?? 0
     let m: u64 = std.num.parse_u64(cut(t, 5, 7)) ?? 0

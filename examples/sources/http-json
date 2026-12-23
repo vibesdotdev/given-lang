@@ -1,0 +1,122 @@
+#!/usr/bin/env node
+/*
+A source for Given that is not part of Given: a service that speaks JSON over HTTP.
+
+  { "crm": { "run": "./sources/http-json", "with": { "address": "https://crm.example/api", "key": { "env": "CRM_KEY" } } } }
+
+  address     GET address/users gives a list of objects, or an object that has the list in it, under the name that "list" says.
+              What comes after is found by its header Link: <…>; rel="next".
+  key         sent as "Authorization: Bearer …", or as it is in the header that "header" names. It only goes to the address itself,
+              and only over https or to this machine.
+  paths       { "users": "people?active=1" }, for a table that is found under something else than its own name
+  names       { "users": { "name": "full_name" } }, for what is called something else there
+  writes      true: things there may be changed. Changing one is PATCH, removing it DELETE, both of address/users/ID with
+              If-Match, so the service has to give each thing an ETag and turn down what is meant for an old one. Adding is a
+              POST that answers with what was added, and its id.
+  idempotent  true: the service does nothing twice for the same Idempotency-Key, so a question whose answer got lost is asked again
+
+null, or something that isn't there, is what a field starts with. It reads one message from its input and writes one answer.
+DESIGN.md says what they are, under "Sources".
+*/
+import { createHash } from 'node:crypto'
+
+let text = ''
+for await (const part of process.stdin.setEncoding('utf8')) text += part
+const { source, ask, with: settings, tables, since, key: once, writes } = JSON.parse(text)
+const key = settings.key ? process.env[settings.key.env] : undefined
+/** Stops, without giving the key away: a service may well repeat it in what it says. */
+const stop = (why) => { console.error(hide(why)); process.exit(1) }
+const hide = (s) => (key ? String(s).replaceAll(key, '…').replaceAll(encodeURIComponent(key), '…') : String(s))
+if (source !== 1) stop('This source knows version 1 of the messages.')
+if (settings.key && !key) stop(`${settings.key.env} is not set in the environment.`)
+
+const base = new URL(`${String(settings.address).replace(/\/$/, '')}/`)
+const here = (url) => ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
+if (!/^https?:$/.test(base.protocol)) stop(`${base.href} is not an address of a service.`)
+if (key && base.protocol !== 'https:' && !here(base)) stop(`${base.origin} is not https, so anyone on the way could read the key. It is not sent.`)
+
+/** One request. Being sent elsewhere is only followed to read something, and the key isn't taken along to another place. */
+async function request(url, method = 'GET', headers = {}, body) {
+  for (let hops = 0; hops < 5; hops++) {
+    const mine = url.origin === base.origin
+    const r = await fetch(url, {
+      method, redirect: 'manual', body: body && JSON.stringify(body),
+      headers: { Accept: 'application/json', ...(body && { 'Content-Type': 'application/json' }), ...headers, ...(key && mine && (settings.header ? { [settings.header]: key } : { Authorization: `Bearer ${key}` })) },
+    }).catch((e) => stop(`${method} ${url.origin}${url.pathname}: ${e.cause?.message || e.cause?.code || e.message}`))
+    if (![301, 302, 303, 307, 308].includes(r.status) || !r.headers.has('location')) return r
+    if (method !== 'GET') stop(`${method} ${url.pathname} is sent on to somewhere else, which is only followed to read something.`)
+    url = new URL(r.headers.get('location'), url)
+  }
+  stop(`${base.origin} keeps sending on to somewhere else.`)
+}
+const said = async (r) => (await r.text().catch(() => '')).slice(0, 300)
+const json = async (r, what) => { const t = await r.text(); try { return JSON.parse(t) } catch { stop(`${what} did not answer with JSON: ${t.slice(0, 100)}`) } }
+
+const table = (name) => tables.find((t) => t.table === name)
+const called = (t, f) => settings.names?.[t.table]?.[f] ?? f
+const path = (t) => settings.paths?.[t.table] ?? t.table
+const one = (t, id) => { const u = new URL(path(t), base); u.search = ''; u.pathname += `/${encodeURIComponent(id)}`; return u }
+const blank = (f) => ({ flag: false, number: 0, ref: 0, choice: f.options?.[0] })[f.type] ?? ''
+const told = (t, r) => ({ id: r[called(t, 'id')], ...Object.fromEntries(t.fields.map((f) => [f.name, r[called(t, f.name)] ?? blank(f)])) })
+const sent = (t, values) => Object.fromEntries(Object.entries(values).map(([f, v]) => [called(t, f), v]))
+
+/** Every row of a table, page after page, and what tells whether that is still so. Nothing, if it is. */
+async function rows(t, tag) {
+  const out = []
+  let url = new URL(path(t), base)
+  let version
+  for (let page = 1; url; page++) {
+    const r = await request(url, 'GET', tag?.startsWith('#') === false ? { 'If-None-Match': tag } : {})
+    if (r.status === 304) return
+    if (!r.ok) stop(`GET ${url.pathname} answered ${r.status}: ${await said(r)}`)
+    const body = await json(r, `GET ${url.pathname}`)
+    const list = settings.list ? body?.[settings.list] : body
+    if (!Array.isArray(list)) stop(`GET ${url.pathname} did not answer with a list${settings.list ? ` under "${settings.list}"` : ''}.`)
+    out.push(...list)
+    const next = /<([^>]*)>\s*;[^,]*\brel="?next\b/.exec(r.headers.get('link') ?? '')?.[1]
+    if (page === 1 && !next) version = r.headers.get('etag') // of several pages it says nothing about the others
+    url = next && new URL(next, url)
+  }
+  return { rows: out.map((r) => told(t, r)), version: version ?? `#${createHash('sha256').update(JSON.stringify(out)).digest('base64')}` }
+}
+async function read() {
+  const old = since ? JSON.parse(since) : {}
+  let all = await Promise.all(tables.map((t) => rows(t, old[t.table])))
+  if (all.every((x, i) => !x || x.version === old[tables[i].table])) return { version: since, same: true }
+  all = await Promise.all(all.map((x, i) => x ?? rows(tables[i])))
+  return { version: JSON.stringify(Object.fromEntries(tables.map((t, i) => [t.table, all[i].version]))), rows: Object.fromEntries(tables.map((t, i) => [t.table, all[i].rows])) }
+}
+
+async function write() {
+  const [w] = writes
+  if (writes.length !== 1) return { cannot: 'This service takes one change at a time.' }
+  const t = table(w.table)
+  const headers = { 'Idempotency-Key': once }
+  /** What it answered. Anything but a yes or a clear no stops this, as nobody can say then whether it was done. */
+  const outcome = async (r) => {
+    if (r.ok) return { kept: true }
+    if ([404, 409, 410, 412].includes(r.status) && !w.new) return { stale: true }
+    if (r.status >= 400 && r.status < 500 && r.status !== 408) return { cannot: hide(`The service says no (${r.status}): ${await said(r)}`) }
+    stop(`It answered ${r.status}: ${await said(r)}`)
+  }
+  if (w.new) {
+    const r = await request(new URL(one(t, '').href.replace(/\/$/, '')), 'POST', headers, sent(t, w.put))
+    const how = await outcome(r)
+    if (!how.kept) return how
+    const id = (r.headers.get('content-length') !== '0' && r.status !== 204 ? await json(r, 'POST') : {})?.[called(t, 'id')] ?? decodeURIComponent(r.headers.get('location')?.split('/').at(-1) ?? '')
+    return { kept: true, ids: { [w.new]: id } }
+  }
+  const url = one(t, w.drop ?? w.put.id)
+  const now = await request(url)
+  if ([404, 410].includes(now.status)) return { stale: true }
+  if (!now.ok) stop(`GET ${url.pathname} answered ${now.status}: ${await said(now)}`)
+  const tag = now.headers.get('etag')
+  if (!tag || tag.startsWith('W/')) return { cannot: 'The service gives this no exact ETag, so what someone else changed could be lost.' }
+  const there = told(t, await json(now, `GET ${url.pathname}`))
+  if (Object.keys(w.was).some((k) => there[k] !== w.was[k])) return { stale: true }
+  if ('drop' in w) return outcome(await request(url, 'DELETE', { ...headers, 'If-Match': tag }))
+  return outcome(await request(url, 'PATCH', { ...headers, 'If-Match': tag }, sent(t, Object.fromEntries(Object.entries(w.put).filter(([k, v]) => v !== w.was[k])))))
+}
+
+const answers = { about: () => ({ source: 1, ...(settings.writes && { writes: 'one' }), ...(settings.idempotent && { repeats: true }) }), read, write }
+process.stdout.write(JSON.stringify(await answers[ask]()))

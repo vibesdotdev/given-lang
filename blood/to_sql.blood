@@ -6,7 +6,8 @@ namespace given.english
 @derive(Copy, Eq)
 pub enum Db { Sqlite, Postgres, Mysql }
 
-struct Sql { spec: Spec, db: Db = .Sqlite, deep: u64 = 1 }
+/// `words`: what ids are called elsewhere is in given_words. `away`: things that are not in this database. See sources.blood.
+struct Sql { spec: Spec, db: Db = .Sqlite, deep: u64 = 1, words: bool = false, away: Vec<str> = [] }
 
 /// How to write a field of something: NEW."name", :name to be filled in later, a variable of MySQL's, or what was
 /// noted down of a row, which has no fields at all if there was no such row.
@@ -51,7 +52,7 @@ fn Sql.column(w: Sql, f: Field) -> str {
     match f.kind {
         .Flag => "$name BOOLEAN NOT NULL$start CHECK ($name IN (0, 1))"
         .Choice => "$name TEXT NOT NULL$start CHECK ($name IN (${w.options(f)}))"
-        .Ref => "$name INTEGER NOT NULL DEFAULT 0 REFERENCES ${w.q(w.table(w.spec.named(f.to)))} (id) DEFERRABLE INITIALLY DEFERRED"
+        .Ref => if w.away.contains(f.to) { "$name INTEGER NOT NULL DEFAULT 0" } else { "$name INTEGER NOT NULL DEFAULT 0 REFERENCES ${w.q(w.table(w.spec.named(f.to)))} (id) DEFERRABLE INITIALLY DEFERRED" }
         .Number => "$name NUMERIC NOT NULL$start"
         _ => "$name TEXT NOT NULL$start"
     }

@@ -64,6 +64,24 @@ doesn't take them for tested.
 A sentence is for the program. Whoever is refused by "Refuse anything that leaves more than 2 cards in progress." is told "There can't be more than 2 cards in
 progress.", in every target, and without a model. To say it yourself, add `When statement 6 refuses, say "Finish something first."`. [More about it](DESIGN.md#what-someone-is-told).
 
+### Data that is somewhere else
+
+`Given users from @crm.users.` says that users come from somewhere, and not from where. `app.sources.json`, beside `app.given`, says how to get there: with any program that reads
+one JSON message and answers it. There is one for [CSV and JSON files](examples/sources/files) and one for [JSON over HTTP](examples/sources/http-json), and yours can do all that these do.
+
+```json
+{ "crm": { "run": "./sources/files", "with": { "folder": "./data" } } }
+```
+
+```sh
+given data app.given          # does what is there fit, and does it break a promise?
+given data app.given --try    # does the source do what it says? For one that is empty
+```
+
+`given data` runs the programs that this file names, and says which before it does. **So on somebody else's folder it runs what they put there: look at that file first.** Nothing else in `given` runs them.
+Generated TypeScript does, once it says `sources('app.sources.json')`: changes go there, what others change there arrives, and what would break a promise isn't taken. A Svelte page
+can't use one yet. [What is promised and what isn't](DESIGN.md#sources).
+
 ### Build it yourself
 
 `given` is written in [Blood](https://blood-lang.org), in [blood/](https://github.com/vibesdotdev/given-lang/tree/main/blood). With Blood 0.0.19 and Clang 16 or later:
@@ -81,6 +99,7 @@ given build samples/todo.given --to svelte --look    # and tries the page in a b
 given now examples/workshop.given                # a long file as it is now, without what was replaced
 given why examples/workshop.given 101            # how a sentence came to be, and what rests on it
 given data samples/todo.given --db todo.db       # what a database needs, and what in it breaks a promise
+given data app.given                             # the same for a service or files, by running what app.sources.json names
 given lift examples/lift/Members.svelte          # code to sentences
 given fmt samples/todo.given --show --add "never more than two things on the go"   # loose English to sentences
 ```
@@ -153,6 +172,7 @@ bun test tests                       # tests/databases.sh bun test tests, with P
   paid for twice. [samples/weather.given](samples/weather.given) asks for a number every hour.
 - [examples/targets/python](examples/targets/python) is a target from outside: 190 lines of Python that turn any
   of these into Python, and are accepted because what they make agrees with the checker.
+- [examples/sources](https://github.com/vibesdotdev/given-lang/tree/main/examples/sources) has two sources from outside, for files and for a service. `given` knows neither of them.
 - [examples/users.given](examples/users.given) grows the way a real file would: a rule, a promise that
   exposes a hole in it, and the sentences appended to fix it.
 - [examples/workshop.given](examples/workshop.given) is a file after a year: 115 sentences, 44 of which replace or take out an earlier one.
