@@ -160,6 +160,16 @@ describe('questions', () => {
     expect([code, d.added]).toEqual([0, `${DELETED}\nShow notes as a list with title.`])
     expect(out).toContain('Show notes as a list with title and body, newest first.')
   })
+  test('a link that only one reading settles tells them apart, and one that only one reading has does not', () => {
+    const give = 'Notes can be handed over'
+    const d = new Desk(`${BASE}${give}.`, { [give]: { readings: [{ clear: ['Only change author of a note when its author is me.'] }, { clear: ['Only remove a note when its author is me.'] }] } })
+    expect(d.fmt().out).toMatch(/note 1's author becomes|note 1 is removed/)
+    const tags = 'Notes can have tags'
+    const e = new Desk(`${BASE}${tags}.`, { [tags]: { readings: [{ clear: ['A tag has a name and belongs to a note.'] }, { clear: ['A tag has a name.', 'A tagging belongs to a note and has a tag.'] }] } })
+    expect(e.fmt().out).not.toContain("tag 1's note becomes")
+    const f = new Desk(BASE)
+    expect(f.fmt('--add', 'Only change author of a note when its author is me.').out).toContain("note 1's author becomes user 2")
+  })
   test('can be left, or answered in other words', () => {
     const d = new Desk(`${BASE}${ACTIVE}.`, { [ACTIVE]: WHO, 'nobody removes notes': one('Only remove a note when it is not in notes.') })
     expect([d.fmt('--answer', '6=leave').code, d.added]).toEqual([0, "Not settled: inactive users can't add notes."])

@@ -243,6 +243,12 @@ pub fn compare(specs: Vec<Spec>, upto: u64, most: u64) -> Compared fails { given
     let t = together(specs, things)?
     let all = given.Machine.new(t.c)?
     let many = specs.len()
+    // Where there is no such field, nobody can change it either.
+    for i in 0..all.guards.len() { let g = all.guards[i].clone(); if g.settled() { for k in 0..many {
+        let thing = all.things[g.set].name.clone()
+        let field = all.things[g.set].fields[g.field ?? 0].clone()
+        if !(specs[k].things.any { x => x.name == thing && x.field(field).is_some() }) { t.guards[k][i] = true }
+    } } }
     let r = given.Reach.new(all)
     // Only what is not in all of them can make a difference, and whatever that rests on.
     let differ = false
