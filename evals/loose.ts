@@ -37,7 +37,7 @@ const cases: { base: string; wish: string; want?: string | string[] }[] = [
   { base: SHOP, wish: 'take one off the stock when an order gets paid', want: "Whenever an order becomes paid, decrease stock of that order's product by 1." },
   { base: SHOP, wish: "we can't sell what we don't have, so stock can't go negative", want: 'Refuse anything that leaves products with stock less than 0.' },
   { base: SHOP, wish: 'only let people order stuff that is in stock', want: 'Get products with stock more than 0 as products in stock.\nOnly add an order when its product is in products in stock.' },
-  { base: USERS, wish: 'email everyone when a user signs up' },
+  { base: USERS, wish: 'email new users when they sign up', want: ['', '\nWhenever a user is removed, remove emails with user equals that user.'].flatMap((gone) => ['', ' after 10 seconds', ' after 30 seconds', ' after 60 seconds'].map((after) => `An email belongs to a user.\nEach email is answered by @email.send with sent or failed${after}.\nWhenever a user is added, add an email with user equals that user.${gone}`)) },
   { base: TODO, wish: 'sort my todos with the newest first', want: 'Instead of statement 5, show todos as a list with title, newest first.' },
   { base: SHOP, wish: 'let me search products by name' },
   { base: USERS, wish: 'only admins can delete other users', want: ['', ' or it is me', ' and it is not me'].flatMap((who) => { // whether you may delete yourself is left open, and guarding the flag is welcome

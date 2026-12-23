@@ -1,8 +1,8 @@
 # Given
 
 A language where the program is a list of English sentences. The sentences are the logic and also the
-promises that get checked. They compile to Blood, TypeScript, Svelte or SQLite, and existing TypeScript,
-Svelte and SQLite databases can be turned back into sentences.
+promises that get checked. They compile to Blood, TypeScript, Svelte, SQLite, or anything else you write a
+target for, and existing TypeScript, Svelte and SQLite databases can be turned back into sentences.
 
 **Status: an experiment.** The ideas work on small programs. See [DESIGN.md](DESIGN.md) for what is
 proved, what is only tested, and what is missing.
@@ -25,6 +25,7 @@ bun install
 bun src/cli.ts read examples/users.given                  # what it understood
 bun src/cli.ts check examples/users.given                 # what breaks, fights or loops
 bun src/cli.ts build examples/users.given --to blood      # or typescript, svelte, sqlite
+bun src/cli.ts build samples/todo.given --to examples/targets/python             # or a target of your own
 bun src/cli.ts data samples/todo.given --db todo.db       # what a database needs, and what in it breaks a promise
 bun src/cli.ts draft samples/todo.given "never more than two things on the go"   # loose English to sentences
 bun src/cli.ts lift examples/lift/Members.svelte          # code to sentences
@@ -45,6 +46,8 @@ bun test tests
   out from other things: prices, stock, spending limits, and bookings that must not overlap.
 - [samples/payment.given](samples/payment.given) asks a bank for money. Checking it showed that an order could be
   paid for twice. [samples/weather.given](samples/weather.given) asks for a number every hour.
+- [examples/targets/python](examples/targets/python) is a target from outside: 190 lines of Python that turn any
+  of these into Python, and are accepted because what they make agrees with the checker.
 - [examples/users.given](examples/users.given) grows the way a real file would: a rule, a promise that
   exposes a hole in it, and the sentences appended to fix it.
 - [examples/lift/Members.svelte](examples/lift/Members.svelte) is ordinary Svelte with a bug.

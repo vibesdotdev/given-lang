@@ -5,12 +5,15 @@ import { basename, relative, resolve } from 'node:path'
 import { byN, type N, type Spec } from './ir'
 import { FORMS, ReadError, read } from './read'
 import { sayerOf } from './say'
+import { lower } from './core'
 import { accept, build, changedHistory, checkAll, loadLock, saveLock, type Lock } from './build'
-import { TARGETS } from './targets/all'
+import { targetOf, TARGETS } from './targets/all'
 
 const USAGE = `given read FILE.given                    say back what each sentence means
 given check FILE.given                   find sentences that break, fight or loop
-given build FILE.given --to TARGET       check, then generate: ${Object.keys(TARGETS).join(', ')}
+given build FILE.given --to TARGET       check, then generate: ${Object.keys(TARGETS).join(', ')},
+                                         or anything else with a program of your own: --to ./my-target
+given core FILE.given                    the published form, which such a program is given
 given draft FILE.given "what you want"   write sentences for it, check them, and show them
 given data FILE.given --db FILE.db       what a SQLite database needs, and what in it breaks a promise
 given lift FILE.ts|FILE.svelte|FILE.db   turn code or a database into sentences, as a draft
@@ -107,7 +110,7 @@ async function data(spec: Spec) {
 }
 
 if (verb === 'forms') console.log(FORMS.join('\n'))
-else if (!verb || !file || !['read', 'check', 'build', 'lift', 'data', 'draft'].includes(verb)) stop(USAGE)
+else if (!verb || !file || !['read', 'check', 'build', 'lift', 'data', 'draft', 'core'].includes(verb)) stop(USAGE)
 else if (!existsSync(file) && verb !== 'draft') stop(`There is no file ${file}.`)
 else if (verb === 'lift') {
   if (/\.(db|sqlite3?)$/.test(file)) console.log((await import('./data')).liftDatabase(new Database(file, { readonly: true })).text)
@@ -129,14 +132,15 @@ else if (verb === 'lift') {
 } else {
   const spec = load(file)
   if (verb === 'read') readBack(spec)
+  else if (verb === 'core') console.log(JSON.stringify(lower(spec), null, 1))
   else if (verb === 'data') await data(spec)
   else {
     const { ok, lock } = check(file, spec)
     if (ok) accept(spec, lock)
     saveLock(file, lock)
     if (verb === 'check' || !ok) process.exit(ok ? 0 : 1)
-    const target = TARGETS[to ?? '']
-    if (!target) stop(`Say what to build with --to: ${Object.keys(TARGETS).join(', ')}.`)
+    const target = targetOf(to ?? '')
+    if (!target) stop(`Say what to build with --to: ${Object.keys(TARGETS).join(', ')}, or the path of a program, such as ./my-target.`)
     const dir = resolve(outDir ?? `out/${basename(file, '.given')}/${target.name}`)
     const b = await build(spec, target, dir, lock, upto)
     saveLock(file, lock)

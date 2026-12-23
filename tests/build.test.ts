@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { compile } from 'svelte/compiler'
 import { read } from '../src/read'
 import { accept, build, changedHistory, checkAll } from '../src/build'
-import { conformTypescript } from '../src/conform'
+import { conform } from '../src/conform'
 import { typescript } from '../src/targets/typescript'
 import { svelte } from '../src/targets/svelte'
 import { FULL, NEVER, dir, files, growing, lock } from './helpers'
@@ -62,7 +62,7 @@ describe('generated TypeScript is really compared', () => {
     await build(read(FULL), typescript, d, lock(), 2)
     const path = join(d, 'rules/s006.ts')
     writeFileSync(path, readFileSync(path, 'utf8').replace('session.user === user.id', 'session.id === user.id'))
-    expect((await conformTypescript(read(FULL), d, 2)).wrong).toBeDefined()
+    expect((await conform(read(FULL), typescript, d, 2)).wrong).toBeDefined()
   })
   test('TypeScript agrees with the checker on 60 programs', async () => {
     let cases = 0

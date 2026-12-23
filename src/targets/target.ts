@@ -1,7 +1,24 @@
-// What every target provides: a list of units. A unit is one generated file, plus everything its text
-// depends on. The build keeps a file until what it depends on changes.
+// What every target provides. One that is kept here is given the middle form, so that its code can follow the
+// wording. One from anywhere else is a program given the published form: see external.ts.
 
-import type { Spec } from '../ir'
+import type { CoreChange } from '../core'
+import type { Lit, Spec } from '../ir'
+import type { Row } from '../world'
 
+/** One generated file, and everything its text depends on. The build keeps a file until what it depends on changes. */
 export type Unit = { path: string; from: unknown; text: () => string }
-export type Target = { name: string; version: number; units: (spec: Spec) => Unit[] }
+
+/** A situation, who is asking (0 is nobody), and what changes. New things get the lowest id that is free. */
+export type Try = { world: Record<string, Row[]>; me: number; change: CoreChange }
+/** How everything is afterwards, and the sentence that refused it if one did. */
+export type Tried = { refused?: string; world: Record<string, Record<string, Lit>[]>; sets: Record<string, number[]>; numbers: Record<string, number> }
+export type Reply = { results: Tried[]; says?: string } // says: what running the program prints
+
+export type Target = {
+  name: string
+  version: number
+  units: (spec: Spec) => Unit[]
+  /** Run the generated code in `dir` on each of these. One that has to be compiled first compares by itself, with what is expected, and says what is wrong. */
+  tries: (spec: Spec, dir: string, cases: Try[], expected: { cases: import('../check').Case[]; fields: Record<string, Set<string>> }) => Promise<Reply | { wrong?: string }>
+  most?: number // changes to try, when each takes long
+}

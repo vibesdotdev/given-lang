@@ -358,7 +358,7 @@ ${may.join('\n')}`
   return out
 }
 
-export const blood: Target = { name: 'blood', version: 6, units }
+export const blood: Target = { name: 'blood', version: 6, units, tries: async (...a) => (await import('./blood.try')).tryBlood(...a), most: 1500 }
 
 // ---- holding the generated Blood to the checker's behaviour
 

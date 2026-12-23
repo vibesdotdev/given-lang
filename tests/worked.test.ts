@@ -5,7 +5,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { build } from '../src/build'
 import { checkPromise, checkSettles, implied } from '../src/check'
-import { conformSqlite } from '../src/conform'
+import { conform } from '../src/conform'
 import { canonical, type Meaning } from '../src/ir'
 import { liftAll } from '../src/lift'
 import { read } from '../src/read'
@@ -83,7 +83,7 @@ describe('random programs', () => {
       if (checkSettles(s, 1).status !== 'holds') continue
       const d = dir()
       for (const u of sqlite.units(s)) { mkdirSync(dirname(join(d, u.path)), { recursive: true }); writeFileSync(join(d, u.path), u.text()) }
-      const r = await conformSqlite(s, d, 2, 400)
+      const r = await conform(s, sqlite, d, 2, 400)
       if (r.wrong) throw new Error(`${worked(seed)}\n${r.wrong}`)
     }
   }, 60_000)

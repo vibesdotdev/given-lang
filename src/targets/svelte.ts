@@ -125,4 +125,4 @@ function units(spec: Spec): Unit[] {
   return out
 }
 
-export const svelte: Target = { name: 'svelte', version: 9, units }
+export const svelte: Target = { name: 'svelte', version: 9, units, tries: async (spec, dir, ...a) => (await import('./typescript.try')).tryTypescript(spec, `${dir}/logic`, ...a) }

@@ -287,7 +287,7 @@ function units(spec: Spec): Unit[] {
   return out
 }
 
-export const sqlite: Target = { name: 'sqlite', version: 6, units }
+export const sqlite: Target = { name: 'sqlite', version: 6, units, tries: async (...a) => (await import('./sqlite.try')).trySqlite(...a) }
 export const answerFile = (table: string) => `answer-${table}`
 /** The parts of a schema, in the order they have to be run. */
 export const schemaParts = (spec: Spec) => {

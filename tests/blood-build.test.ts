@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { read } from '../src/read'
 import { build } from '../src/build'
-import { bloodPath } from '../src/conform'
+import { bloodPath } from '../src/targets/blood.try'
 import { blood } from '../src/targets/blood'
 import { FULL, dir, growing, lock } from './helpers'
 

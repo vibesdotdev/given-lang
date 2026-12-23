@@ -284,4 +284,4 @@ const spoken = (spec: Spec): Unit[] => {
   return [{ path: 'main.ts', from: text, text: () => text }]
 }
 
-export const typescript: Target = { name: 'typescript', version: 7, units: (spec) => [...logicUnits(spec), ...spoken(spec)] }
+export const typescript: Target = { name: 'typescript', version: 7, units: (spec) => [...logicUnits(spec), ...spoken(spec)], tries: async (...a) => (await import('./typescript.try')).tryTypescript(...a) }

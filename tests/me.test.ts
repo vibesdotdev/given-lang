@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { read } from '../src/read'
 import { build } from '../src/build'
 import { checkSettles, transitions } from '../src/check'
-import { conformSqlite, conformTypescript } from '../src/conform'
+import { conform } from '../src/conform'
 import { apply, plan } from '../src/data'
 import { sqlite } from '../src/targets/sqlite'
 import { typescript } from '../src/targets/typescript'
@@ -81,9 +81,9 @@ describe('generated code', () => {
     expect(() => db.exec('UPDATE given_me SET who = 1')).toThrow(/FOREIGN KEY/)
     expect((db.query('SELECT who FROM given_me').get() as { who: null }).who).toBeNull()
   })
-  for (const [target, conform, file, from, to] of [
-    [typescript, conformTypescript, 'rules/s007.ts', 'my.admin === true', 'true'],
-    [sqlite, conformSqlite, 'rules/s007.sql', 'given_my."admin" = 1', '1'],
+  for (const [target, file, from, to] of [
+    [typescript, 'rules/s007.ts', 'my.admin === true', 'true'],
+    [sqlite, 'rules/s007.sql', 'given_my."admin" = 1', '1'],
   ] as const)
     test(`${target.name}: letting everyone in is caught`, async () => {
       const d = dir()
@@ -93,6 +93,6 @@ describe('generated code', () => {
       const was = readFileSync(path, 'utf8')
       expect(was).toContain(from)
       writeFileSync(path, was.replace(from, to))
-      expect((await conform(spec, d, 2)).wrong).toBeDefined()
+      expect((await conform(spec, target, d, 2)).wrong).toBeDefined()
     }, 30_000)
 })

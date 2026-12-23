@@ -10,7 +10,7 @@ import { mkdir } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { canonical, hash, type N, type Spec } from './ir'
 import { checkExample, checkPromise, checkSettles, describe, everything, implied, promiseSlice, sliceKey, statementsIn, type Result } from './check'
-import { conformBlood, conformSqlite, conformTypescript, type Conformance } from './conform'
+import { conform, type Conformance } from './conform'
 import type { Target } from './targets/target'
 
 type Known = Result & { idle?: N[]; careful?: string[] }
@@ -125,7 +125,7 @@ export async function build(spec: Spec, target: Target, dir: string, lock: Lock,
   const key = hash([scope, canonical(now.files), out.edited])
   if (was.agrees?.key === key && !out.written.length) out.agrees = { cases: was.agrees.cases, kept: true }
   else {
-    const result = target.name === 'blood' ? await conformBlood(spec, dir, scope) : target.name === 'sqlite' ? await conformSqlite(spec, dir, scope) : await conformTypescript(spec, target.name === 'svelte' ? join(dir, 'logic') : dir, scope)
+    const result = await conform(spec, target, dir, scope)
     out.agrees = { ...result, kept: false }
   }
   if (!out.agrees.wrong) now.agrees = { key, cases: out.agrees.cases }

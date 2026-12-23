@@ -129,6 +129,39 @@ Whenever a charge becomes paid, mark that charge's order as paid.
 - **An answer can't be used inside a condition,** such as "when @passwords.strength of its password is at least 3".
   That would need the checker to try every function there could be.
 
+## Targets from anywhere
+
+Four targets live here. Any other is a program: `given build app.given --to ./my-target`. It reads one JSON
+message from its input, writes one answer and stops, so it can be written in anything.
+
+| Sent | Answered with |
+|---|---|
+| `{"ask":"generate","program":…}` | `{"files":[{"path","text"}]}`, or `{"cannot":[{"n","why"}]}` naming each sentence it has no way to do |
+| `{"ask":"try","program":…,"dir":…,"cases":[{"world","me","change"}]}` | `{"results":[{"world","sets","numbers","refused"?}]}`, one for each case |
+
+- **A target is not trusted.** It is accepted when it agrees with the checker on every change tried: the same
+  things afterwards, the same numbers and sets, and a sentence that says no where one should. So a person or a model
+  can write one. This is testing, as bounded as the rest, and says nothing about what a page looks like.
+- **[examples/targets/python](examples/targets/python) is one,** in about 190 lines, and agrees on every sample. It is
+  written against nothing but the message, which is how we know that the message says enough.
+- The four that live here go through the same comparison, but are given the middle form instead of the published one.
+  Their code has to stay close to the wording, so that it reads well and can be lifted back into sentences.
+
+### The published form
+
+`given core app.given` prints it. The types are in [src/core.ts](src/core.ts), and `given` is its version.
+
+- The middle form has a short way to say each common thing. This has one way for everything, so there is less to
+  support: every condition is one expression, and every limit is a set of things that are `wrong`.
+- `row` is the one a condition is about, `it` the one the sentence is about, and `me` whoever is asking.
+- **Nothing** comes from following a link to something gone. Arithmetic with nothing is nothing, and comparing with it is
+  never true, not even "is not". Setting a field to nothing leaves it as it was, and adding with nothing gives the blank.
+- A change is followed by rounds. In each, find everyone who joined or left a rule's set since the last round, then
+  do what those rules say, in order. Stop when nobody did. A rule's `if` is read as things are when its turn comes.
+- `guards` are asked just before each single change, about the row as it is. Setting a field to what it is already changes nothing.
+- `refuses` are looked at once at the end. What was already wrong before the change doesn't count.
+- Everything in an effect is worked out before any of it happens.
+
 ## Loose English
 
 `given draft` asks a model for sentences. The answer must be readable by the fixed grammar, is said back,
@@ -157,33 +190,12 @@ sentence is listed with its line number.
 
 ## Next: not built yet
 
-Two things stand between this and a general language. Each is a way to add support without changing the
-core, instead of one more sentence for one more sample.
-
-### Targets as plug-ins
-
-Today four targets are listed in `src/targets/all.ts`, and `src/conform.ts` has its own code for comparing each.
-Instead, a target is any program that answers these messages, one JSON object a line:
-
-| Sent | Answered with |
-|---|---|
-| `about` | its name and version, and the parts of the middle form it can't express |
-| `generate` + middle form | files, each with what it was made from, so caching still works |
-| `load` + a situation, and who is asking | `ok` |
-| `do` + a change | the new situation and the value of every number and named set, or the statement that refused |
-
-- `given build --to ./my-target` runs it. A sentence it can't express is an error naming that sentence.
-- **A target is not trusted.** It is accepted when it agrees with the checker on every change tried, so a
-  person or a model can write one. This is testing, as bounded as the rest, and says nothing about markup.
-- The middle form becomes a published format with a version, since others will depend on it.
-- First step: move the four that exist onto it. If they don't fit, the messages are wrong.
-
 ### Not tied to Bun
 
 Bun is where this was quickest to try out, not a decision. The goal is one `given` program written in Blood.
 
-1. The middle form is published and targets move to the messages above, so they can stay in any language.
-2. Then the checker and the reader are written in Blood, held to the same answers as this version.
+1. The checker is written in Blood. It is given the published form, and held to the same answers as this version.
+2. Then the reader, held to the same meanings and the same words back.
 3. Lifting comes last. It needs TypeScript's and Svelte's own parsers, so it can stay a separate program.
 
 ## Open questions
