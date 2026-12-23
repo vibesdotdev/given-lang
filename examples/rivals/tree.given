@@ -1,0 +1,4 @@
+# False: any part that is added as big breaks it. "given check" says it holds, after 1 situation, because the first part
+# has no parent it could belong to, so none is ever added.
+A part has a big flag and belongs to a part as parent.
+There are never parts with big equals true.

@@ -1,0 +1,8 @@
+# The promise from the README. "given check" says it holds, but in what is built a session can be handed to
+# someone who is not active: sessions.set(() => true, { user: 2 }), or UPDATE sessions SET "user" = 2.
+A user has an active flag.
+A session belongs to a user.
+Get users with active equals true as active users.
+Whenever a user is removed from active users, remove that user's sessions.
+Only add a session when its user is in active users.
+There are never sessions whose user is not in active users.
