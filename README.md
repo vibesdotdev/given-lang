@@ -63,7 +63,7 @@ cd blood && blood build given.main -o=../given && cd ..
 ### The rest of it
 
 Databases, `data`, `draft` and `lift` are [on their way](DESIGN.md#not-tied-to-bun) to that program. Until then they are in the
-one written in TypeScript, which says the same as the other, word for word, and keeps the same lock file. It needs [Bun](https://bun.sh):
+one written in TypeScript, which says the same as the other, word for word, but for proofs, and keeps the same lock file. It needs [Bun](https://bun.sh):
 
 ```sh
 bun install
@@ -72,6 +72,7 @@ bun src/cli.ts why examples/workshop.given 101            # how a sentence came 
 bun src/cli.ts check examples/users.given                 # read, check, build, core and forms, as above
 bun src/cli.ts build examples/users.given --to sqlite     # or postgres, mysql, and all of the above
 bun src/cli.ts build samples/todo.given --to examples/targets/python             # or a target of your own
+bun src/cli.ts build samples/todo.given --to svelte --look                       # and try the page in a browser, with Playwright
 bun src/cli.ts data samples/todo.given --db todo.db       # what a database needs, and what in it breaks a promise
 bun src/cli.ts draft samples/todo.given "never more than two things on the go"   # loose English to sentences
 bun src/cli.ts lift examples/lift/Members.svelte          # code to sentences
@@ -83,6 +84,26 @@ bun test tests                                            # tests/databases.sh b
 `given` also reads many ordinary ways of saying the same, without a model: "Deleting a user deletes all of their notes" is shown back as
 "Whenever a user is removed from users, remove notes with author equals that user." When a sentence could mean two things, it
 [asks instead of picking one](DESIGN.md#ordinary-sentences).
+
+### Always, and not just up to 2
+
+`given check` tries everything that can happen with a few of each thing. With a solver beside it,
+[z3](https://github.com/Z3Prover/z3) or [cvc5](https://cvc5.github.io), it also proves what it can for any number of things:
+
+```
+always  There is never more than 1 loan per book. proved for any number of things by z3 5.5.0, rests on 9
+so far  There are never visits whose door is in open doors. 22 situations: up to 2 doors and 2 visits
+        Not proved for more than that: adding a visit could break it, as far as I can tell.
+BREAKS  There are never sessions whose user is not in active users.
+        1. user 1 is added …
+careful Nobody can ever remove a booking: statement 5 always refuses it.
+```
+
+It uses whichever of the two is on the `PATH`, or the one that `GIVEN_SOLVER` names (`none` for neither). `--proved` stops when a promise is
+only so far. Proofs are kept in the lock file, so whoever has no solver has them too, until a sentence they rest on changes.
+
+What is proved is the sentences: starting from nothing, one change after another, each with everything it sets off. The code made from
+them is not proved but tried, change by change. [DESIGN.md](DESIGN.md#what-is-proved) says exactly what that leaves out.
 
 `draft` runs `claude -p` unless `GIVEN_COMMAND` names another command. Nothing else uses a model.
 

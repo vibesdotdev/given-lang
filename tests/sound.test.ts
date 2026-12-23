@@ -4,7 +4,7 @@ import { Database } from 'bun:sqlite'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { build, checkAll } from '../src/build'
-import { covered, implied } from '../src/check'
+import { checkExample, covered, implied } from '../src/check'
 import { read } from '../src/read'
 import { Machine, type World } from '../src/world'
 import { plural } from '../src/ir'
@@ -55,7 +55,7 @@ describe('what is settled', () => {
     const TASKS = 'A user has a name.\nA task belongs to a user as owner.\nWhenever a user is removed, remove tasks with owner equals that user.\nOnly add a task when there are no tasks with owner equals its owner.\nThere are never more than 1 task per owner.'
     expect(one(TASKS.replace('there are no tasks with owner equals its owner', 'the number of tasks with owner equals its owner is less than 1'), 'There is never')).toMatchObject({ status: 'holds' })
     const moved = `${TASKS.replace('there are no tasks with owner equals its owner', 'the number of tasks with owner equals its owner is less than 1')}\nOnly change owner of a task when its owner is not 1.`
-    expect(one(moved, 'There are never')).toMatchObject({ status: 'broken', story: expect.stringContaining("'s owner becomes user") })
+    expect(one(moved, 'There is never')).toMatchObject({ status: 'broken', story: expect.stringContaining("'s owner becomes user") })
   })
 })
 
@@ -174,3 +174,8 @@ test('what is said to hold also holds in a database that is changed at random', 
   expect([1, 2, 3].some((seed) => broken(less, seed).length > 0)).toBe(true)
   expect(one(less, 'There is never').status).toBe('broken')
 }, 60_000)
+
+test('an example can say that nothing belongs to what is not there', () => {
+  const spec = read(`A user has a name.\nA session belongs to a user.\nWhenever a user is removed, remove sessions with user equals that user.\nFor example, add a session with user equals 1, then it is refused.`)
+  expect(checkExample(spec, spec.examples[0]!).status).toBe('holds')
+})
