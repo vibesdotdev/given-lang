@@ -5,7 +5,7 @@ import { answerFields, blankOf, snake, thingOf, type Lit, type Spec } from '../i
 import { MysqlWriter, mysqlParts } from './mysql'
 import { postgresParts, PostgresWriter } from './postgres'
 import { answer, buttonRoutine, every } from './server'
-import type { Target, Tried } from './target'
+import { Untried, type Target, type Tried } from './target'
 import { statementFiles } from './typescript'
 
 const HARNESS = { postgres: 'try.postgres.sql', mysql: 'try.mysql.sql' }
@@ -25,7 +25,7 @@ function inOne(kind: keyof typeof CLIENTS, script: string): string[] {
   }
   const db = `given_try_${process.pid}_${Math.random().toString(36).slice(2, 8)}`
   const made = run(c.first, `CREATE DATABASE ${c.q}${db}${c.q};`)
-  if (!made.ok) throw new Error(`Trying what was generated needs a ${c.name} where "${c.how}" may make a database. It makes one of its own, and drops it after. ${made.err}`)
+  if (!made.ok) throw new Untried(`Trying what was generated needs a ${c.name} where "${c.how}" may make a database. It makes one of its own, and drops it after. ${made.err.replace(/\.?$/, '.')}`)
   try {
     const r = run(db, script)
     if (!r.ok) throw new Error(`${c.name} says: ${r.err}`)

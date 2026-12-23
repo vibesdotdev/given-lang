@@ -194,6 +194,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.St
     if !words.is_empty() || std.sys.Stdio.is_tty(0) { return command(words)? }
     let said = std.bytes.Bytes.new()
     while std.sys.Stdio.read_in(mut said)? > 0 {}
+    if said.is_empty() { std.sys.Stdio.eprintln(USAGE); return 1 }
     let why = try { std.sys.Stdio.write_out(reply(said)?)?; return 0 } catch {
         Odd { what } => what
         std.json.Bad { .. } => "that is not JSON"

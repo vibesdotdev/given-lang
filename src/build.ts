@@ -14,7 +14,7 @@ import { lower } from './core'
 import { hash, saidOf, type N, type Spec } from './ir'
 import { checkExample, checkPromise, checkSettles, describe, everything, implied, promiseSlice, sliceKey, statementsIn, whole, type Result } from './check'
 import { conform, type Conformance } from './conform'
-import type { Target } from './targets/target'
+import { Untried, type Target } from './targets/target'
 
 type Known = Result & { idle?: N[]; careful?: string[] }
 export type Lock = {
@@ -81,7 +81,7 @@ export function checkAll(spec: Spec, lock: Lock, scope: number, locks: Record<st
   return out
 }
 
-export type Built = { written: string[]; kept: number; removed: string[]; edited: string[]; agrees?: Conformance & { kept: boolean } }
+export type Built = { written: string[]; kept: number; removed: string[]; edited: string[]; agrees?: Conformance & { kept: boolean }; untried?: string }
 
 export async function build(spec: Spec, target: Target, dir: string, lock: Lock, scope: number): Promise<Built> {
   const was = lock.built[target.name] ?? { files: {} }
@@ -116,10 +116,12 @@ export async function build(spec: Spec, target: Target, dir: string, lock: Lock,
   const key = hash([scope, program, now.files, out.edited])
   if (was.agrees?.key === key && !out.written.length) out.agrees = { cases: was.agrees.cases, kept: true }
   else {
-    const result = await conform(spec, target, dir, scope)
-    out.agrees = { ...result, kept: false }
+    try { out.agrees = { ...(await conform(spec, target, dir, scope)), kept: false } } catch (e) {
+      if (!(e instanceof Untried)) throw e
+      out.untried = e.message
+    }
   }
-  if (!out.agrees.wrong) now.agrees = { key, cases: out.agrees.cases }
+  if (out.agrees && !out.agrees.wrong) now.agrees = { key, cases: out.agrees.cases }
   lock.built[target.name] = now
   return out
 }

@@ -9,6 +9,7 @@ import { lower } from './core'
 import { covered } from './check'
 import { accept, build, changedHistory, checkAll, loadLock, saveLock, type Lock } from './build'
 import { targetOf, TARGETS } from './targets/all'
+import { version } from '../package.json'
 
 const USAGE = `given read FILE.given                    say back what each sentence means
 given check FILE.given                   find sentences that break, fight or loop
@@ -19,6 +20,7 @@ given draft FILE.given "what you want"   write sentences for it, check them, and
 given data FILE.given --db FILE.db       what a SQLite database needs, and what in it breaks a promise
 given lift FILE.ts|FILE.svelte|FILE.db   turn code or a database into sentences, as a draft
 given forms                              list the kinds of sentence
+given --version                          which one this is
 
 build    --out DIR    where generated files go (default: out/NAME/TARGET)
          --even-if-unsure   also when a check gave up, but never when something breaks
@@ -40,6 +42,9 @@ function stop(message: string): never {
   console.error(message)
   process.exit(1)
 }
+
+const reason = (e: Error & { path?: string }) => (e.path ? `${e.path} can't be written.` : e.message)
+const keep = (path: string, lock: Lock) => { try { saveLock(path, lock) } catch (e) { stop(reason(e as Error)) } }
 
 const trouble = (path: string, e: ReadError) => `${red(`${e.file ? relative('.', e.file) : path}:${e.line}`)} statement ${e.n}: ${e.message}.${e.hint ? `\n${e.hint}` : ''}`
 
@@ -117,7 +122,9 @@ async function data(spec: Spec) {
   if (p.wrong.length) process.exit(1)
 }
 
-if (verb === 'forms') console.log(FORMS.join('\n'))
+if (['--help', '-h', 'help'].includes(verb!)) console.log(USAGE)
+else if (verb === '--version') console.log(`given ${version}`)
+else if (verb === 'forms') console.log(FORMS.join('\n'))
 else if (!verb || !file || !['read', 'check', 'build', 'lift', 'data', 'draft', 'core'].includes(verb)) stop(USAGE)
 else if (!existsSync(file) && verb !== 'draft') stop(`There is no file ${file}.`)
 else if (verb === 'lift') {
@@ -146,19 +153,20 @@ else if (verb === 'lift') {
     const { ok, unsure, lock } = check(file, spec)
     if (unsure && !ok && verb === 'build') console.log('\nNothing was built, because a check gave up. To build it all the same, say --even-if-unsure.')
     if (ok) accept(spec, lock)
-    saveLock(file, lock)
+    keep(file, lock)
     if (verb === 'check' || !ok) process.exit(ok ? 0 : 1)
     const known = () => { try { return targetOf(to ?? '') } catch (e) { stop((e as Error).message) } }
     const target = known()
     if (!target) stop(`Say what to build with --to: ${Object.keys(TARGETS).join(', ')}, or the path of a program, such as ./my-target.`)
     const dir = resolve(outDir ?? `out/${basename(file, '.given')}/${target.name}`)
-    const b = await build(spec, target, dir, lock, upto).catch((e: Error) => stop(e.message))
-    saveLock(file, lock)
+    const b = await build(spec, target, dir, lock, upto).catch((e: Error) => stop(reason(e)))
+    keep(file, lock)
     console.log(`\n${target.name}: ${b.written.length} written, ${b.kept} unchanged${b.removed.length ? `, ${b.removed.length} removed` : ''}  ${dim(dir)}`)
     for (const f of b.written) console.log(`  wrote ${f}`)
     for (const f of b.removed) console.log(`  removed ${f}`)
     for (const f of b.edited) console.log(`  ${red('left alone')} ${f}: it was edited by hand. "given lift" can turn the edit into a sentence.`)
     if (b.agrees?.wrong) stop(`${red('The generated code does not do what the sentences say:')}\n${b.agrees.wrong}`)
+    if (b.untried) { console.error(`${bold('Written, but not tried.')} ${b.untried} With that in place, build again.`); process.exit(2) }
     console.log(`  behaves as the sentences say in all ${b.agrees!.cases} changes tried${b.agrees!.kept ? dim(' (unchanged)') : ''}`)
   }
 }
