@@ -336,7 +336,9 @@ class Reader {
   }
 
   private checkValue(f: Field, v: Value, who?: Thing) {
-    const kind: Kind | undefined = 'calc' in v ? kindOf(this.spec, v.calc, this.env(who)) : 'its' in v && v.its !== 'id' ? (this.same ? this.row : who)?.fields.find((x) => x.name === v.its) : undefined
+    const its = this.same ? this.row : who
+    if ('its' in v && v.its !== 'id' && its) this.field(its, v.its, () => ({ ...f, name: v.its })) // it has one too, of the same kind
+    const kind: Kind | undefined = 'calc' in v ? kindOf(this.spec, v.calc, this.env(who)) : 'its' in v && v.its !== 'id' ? its?.fields.find((x) => x.name === v.its) : undefined
     if (kind && (kind.type !== f.type || (f.type === 'ref' && kind.to !== (f as Kind).to))) this.fail(`${f.name} is a ${f.type === 'ref' ? f.to : f.type}, and this is a ${kind.type === 'ref' ? kind.to : kind.type}`)
     if ('named' in v && v.named === 'me' && !(f.type === 'ref' && f.to === this.asker().name)) this.fail(`${f.name} can't be me`, `I am a ${this.asker().name}.`)
     if (!('lit' in v)) return

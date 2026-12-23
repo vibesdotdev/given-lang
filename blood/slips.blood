@@ -1,0 +1,81 @@
+namespace given
+
+// "Only add a booking when …" says nothing about changing one later. This looks for a change after which something is there that
+// could not have been added as it is then: the way round a limit that whoever wrote it may not have thought of.
+
+/// `fields`: what was changed. `sure`: false if there was too much to try, and then nothing else is known.
+pub struct Slip { steps: Vec<str>, fields: Vec<u64>, sure: bool }
+
+priv fn Machine.only(m: Machine, guards: Vec<Guard>, refuses: Vec<Wrong>) -> Machine {
+    let x = m.clone()
+    x.guards = guards.clone()
+    x.refuses = refuses.clone()
+    x.rules = []
+    x
+}
+/// Would this one be let in as it is now, if it were not there yet?
+priv fn Machine.lets_in(only: Machine, w: World, set: u64, id: u64) -> bool {
+    let at = w.find(only, set, id) ?? { return true }
+    let row = w.row(only, set, at)
+    let x = w.clone()
+    let left: Vec<Lit> = []
+    for i in 0..w.size(only, set) { if i != at { for v in w.row(only, set, i) { left.push(v) } } }
+    x.tables[set] = move left
+    !(only.step(x, .Add { set, row }, [], false) is .Refused { .. })
+}
+
+/// The shortest way round the i-th guard, which is about adding something.
+pub fn Machine.slip(m: Machine, i: u64, scope: u64) -> Option<Slip> {
+    let g = m.guards[i].clone()
+    let r = Reach.new(m)
+    r.guard(m, g)
+    r.close(m)
+    let s = Search.new(m, r, scope, Tries { exact: true }, Room { things: [] })
+    let only = s.m.only([g.clone()], [])
+    let seen = s.begin()
+    let at: u64 = 0
+    while seen.more(at) {
+        let w = seen.visits[at].world.clone()
+        for a in s.changes(w) {
+            let end = s.m.step(w, a, s.order, false)
+            seen.note(a, end)
+            s.tire(end)
+            if end is .Ok { world, .. } {
+                if a is .Set { set, id, with } { if set == g.set && only.lets_in(w, set, id) && !only.lets_in(world, set, id) {
+                    let steps = s.m.path(seen, at)
+                    steps.push(s.m.tell(a))
+                    return .Some(Slip { steps, fields: with.map { x => x.0 }, sure: true })
+                } }
+                seen.add(world.clone(), at, a)
+            }
+        }
+        at += 1
+    }
+    if seen.out() { .Some(Slip { steps: [], fields: [], sure: false }) } else { .None }
+}
+
+/// Do the i-th guard and the k-th thing that is refused let in exactly the same, whatever is there already?
+pub fn Machine.same_adds(m: Machine, i: u64, k: u64, scope: u64) -> bool {
+    let g = m.guards[i].clone()
+    let r = Reach.new(m)
+    r.guard(m, g)
+    r.which(m, m.refuses[k].which)
+    r.close(m)
+    let s = Search.new(m, r, scope, Tries { exact: true }, Room { things: [] })
+    let one = s.m.only([g.clone()], [])
+    let other = s.m.only([], [m.refuses[k].clone()])
+    let seen = s.begin()
+    let at: u64 = 0
+    while seen.more(at) {
+        let w = seen.visits[at].world.clone()
+        for a in s.changes(w) {
+            if a is .Add { set, .. } { if set == g.set && (one.step(w, a, [], false) is .Refused { .. }) != (other.step(w, a, [], false) is .Refused { .. }) { return false } }
+            let end = s.m.step(w, a, s.order, false)
+            seen.note(a, end)
+            s.tire(end)
+            if end is .Ok { world, .. } { seen.add(world.clone(), at, a) }
+        }
+        at += 1
+    }
+    !seen.out()
+}

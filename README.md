@@ -63,7 +63,7 @@ cd blood && blood build given.main -o=../given && cd ..
 ### The rest of it
 
 Databases, `data`, `draft` and `lift` are [on their way](DESIGN.md#not-tied-to-bun) to that program. Until then they are in the
-one written in TypeScript, which says the same as the other, word for word, and keeps the same lock file. It needs [Bun](https://bun.sh):
+one written in TypeScript, which says the same as the other, word for word, but for proofs, and keeps the same lock file. It needs [Bun](https://bun.sh):
 
 ```sh
 bun install
@@ -72,6 +72,7 @@ bun src/cli.ts why examples/workshop.given 101            # how a sentence came 
 bun src/cli.ts check examples/users.given                 # read, check, build, core and forms, as above
 bun src/cli.ts build examples/users.given --to sqlite     # or postgres, mysql, and all of the above
 bun src/cli.ts build samples/todo.given --to examples/targets/python             # or a target of your own
+bun src/cli.ts build samples/todo.given --to svelte --look                       # and try the page in a browser, with Playwright
 bun src/cli.ts data samples/todo.given --db todo.db       # what a database needs, and what in it breaks a promise
 bun src/cli.ts draft samples/todo.given "never more than two things on the go"   # loose English to sentences
 bun src/cli.ts lift examples/lift/Members.svelte          # code to sentences
@@ -80,7 +81,44 @@ bun test tests                                            # tests/databases.sh b
 
 [Every push](https://github.com/vibesdotdev/given-lang/actions) is tested, on real databases too, and builds the programs above and tries each in an empty place.
 
-`draft` runs `claude -p` unless `GIVEN_COMMAND` names another command. Nothing else uses a model.
+### Always, and not just up to 2
+
+`given check` tries everything that can happen with a few of each thing. With a solver beside it,
+[z3](https://github.com/Z3Prover/z3) or [cvc5](https://cvc5.github.io), it also proves what it can for any number of things:
+
+```
+always  There are never more than 1 loan per book. proved for any number of things by z3 5.5.0, rests on 9
+so far  There are never visits whose door is in open doors. 22 situations: up to 2 doors and 2 visits
+        Not proved for more than that: adding a visit could break it, as far as I can tell.
+BREAKS  There are never sessions whose user is not in active users.
+        1. user 1 is added …
+careful Nobody can ever remove a booking: statement 5 always refuses it.
+```
+
+It uses whichever of the two is on the `PATH`, or the one that `GIVEN_SOLVER` names (`none` for neither). `--proved` stops when a promise is
+only so far. Proofs are kept in the lock file, so whoever has no solver has them too, until a sentence they rest on changes.
+
+What is proved is the sentences: starting from nothing, one change after another, each with everything it sets off. The code made from
+them is not proved but tried, change by change. [DESIGN.md](DESIGN.md#what-is-proved) says exactly what that leaves out.
+
+### Write it your way
+
+`given fmt`, which only the Blood program has, turns what you wrote into clear English that says exactly what will run:
+
+```
+- When a user is deleted, delete their notes          Whenever a user is removed from users, remove notes with author equals that user.
+- Nadie puede tener más de cinco notas                Refuse anything that leaves more than 5 notes per author.
+- It should show a header bar at the top              Not settled: it should show a header bar at the top. # Missing: where something goes on a page
+```
+
+There are many ways to say something, and one way it is written down: what `given read` says back. So a sentence that Given reads already
+is written that way too, without a model, and means exactly what it did. What can mean two things leads to a question, with the shortest situation in which they differ, in a terminal or as
+`--answer 12=a`. What can't be said exactly stays in your words, and nothing is built until it is settled, or you say `--unsettled`.
+`--add "…"` adds something and shows the difference it makes. It writes nothing if that would break a promise, and says what would keep it. `--show` writes nothing, and `--check` tells CI whether anything would change.
+Your own words are kept in the lock file: `given why FILE.given 12` shows them.
+
+`fmt` and `draft` run `claude -p`, unless `GIVEN_COMMAND` names another command. If it is empty, there is no model, and what the
+grammar can't read is marked as not settled. Nothing else uses a model.
 
 ## What to look at
 

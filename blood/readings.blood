@@ -1,0 +1,25 @@
+namespace given.english
+
+// Everything a sentence could mean. Building reads a sentence only when there is one such thing, and a formatter can ask
+// which was meant when there are more, because each comes as clear sentences: ones the fixed grammar in read.blood reads.
+
+/// One thing a sentence could mean. `says` are the clear sentences that say it, in order: mostly one, but a sentence that shows
+/// "my notes" may first have to say what those are. Reading them gives the same meaning. `by` tells it from the other
+/// readings, such as "It depends on who is asking", and is empty when there is no other.
+pub struct Reading { says: Vec<str>, by: str }
+
+/// `clear`: the fixed grammar reads the words as they stand, so there is one reading and nothing to change.
+/// With no reading at all, `trouble` says why, and `near` has one or two clear sentences that are closest to the words.
+pub struct Readings { clear: bool, all: Vec<Reading>, near: Vec<str>, trouble: Option<Trouble> }
+
+/// What `words`, a sentence without its full stop, could mean at the end of the file `key`. Fails if the file up to there can't be read.
+pub fn readings(files: Vec<File>, key: str, words: str) -> Readings fails { Trouble } {
+    let r = read_so_far(files, key, [])?
+    let n = r.spec.statements.len()
+    let was = r.spec.clone()
+    let s = Sentence { n: n + 1, line: 0, words: words.clone() }
+    try { r.take(s)? } catch { Trouble { n: a, line, message, hint, file } => return Readings { clear: false, all: [], near: [], trouble: .Some(Trouble { n: a, line, message, hint, file }) } }
+    let says: Vec<str> = []
+    for m in r.spec.statements[n].meanings { says.push(was.say(m)) }
+    Readings { clear: true, all: [Reading { says, by: "" }], near: [], trouble: .None }
+}

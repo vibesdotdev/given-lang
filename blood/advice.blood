@@ -8,13 +8,13 @@ pub fn check(spec: Spec, upto: u64) -> Vec<given.Verdict> fails { given.Odd } {
     check_all(spec, mut lock, upto, [])?.map { c => c.v.clone() }
 }
 
-fn check_one(spec: Spec, m: given.Machine, i: u64, upto: u64) -> given.Verdict fails { given.Odd } {
+fn check_one(spec: Spec, m: given.Machine, i: u64, upto: u64, quick: bool = false) -> given.Verdict fails { given.Odd } {
     let v = given.check_promise(m, m.promises[i], upto)
     if !v.lost.is_empty() {
         let from = spec.sources[0].m.from.clone()
         let dot = std.text.rfind(from, ".") ?? 0
         for t in v.lost { let many = m.things[t].set.clone(); v.suggest.push(spec.say(.Source { m: Source { thing: m.things[t].name.clone(), name: many.clone(), from: "${if dot == 0 { "" } else { cut(from, 0, dot + 1) }}$many" } })) }
-    } else if !v.holds && v.gave_up.is_empty() && v.story.len() > 1 { v.suggest = spec.suggest(i, upto)? }
+    } else if !v.holds && v.gave_up.is_empty() && v.story.len() > 1 { v.suggest = if quick { spec.mend(i, upto)? } else { spec.suggest(i, upto)? } }
     v
 }
 
@@ -29,8 +29,20 @@ fn Spec.promised(s: Spec, i: u64) -> Limit {
     .Never { which: Some { from: "", so: [] } }
 }
 
+/// The same as below, for "given fmt", which checks everything again when it is told to add them. So it is enough here that the promise
+/// holds, and that with one of each thing the sentences it can meet are not found to disagree.
+fn Spec.mend(s: Spec, i: u64, upto: u64) -> Vec<str> fails { given.Odd } {
+    let what = s.promised(i)
+    let m = given.Machine.new(lower(s))?
+    let x = Mentions {}
+    match what { .Never { which } => x.some(which), .AtMost { of, .. } => x.some(of) }
+    // What is always refused is never so, unless signing in or a restart brings it about, which nothing refuses.
+    let plain = !s.asks(x) && ((m.things.all { t => t.kept }) || !(m.things.any { t => t.kept }))
+    s.suggested(i, upto, true, plain)?
+}
 /// Sentences that would make a broken promise hold. Each one offered has been checked.
-fn Spec.suggest(s: Spec, i: u64, upto: u64) -> Vec<str> fails { given.Odd } {
+fn Spec.suggest(s: Spec, i: u64, upto: u64) -> Vec<str> fails { given.Odd } { s.suggested(i, upto, false, false)? }
+fn Spec.suggested(s: Spec, i: u64, upto: u64, near: bool, plain: bool) -> Vec<str> fails { given.Odd } {
     let what = s.promised(i)
     if what is .Never { which } { if which.so.len() == 1 { if which.so[0] is .In { field, not, set, by } { if not && by.is_none() {
         let react = Rule { added: false, set: Some { from: set.clone(), so: [] }, so: [], does: [.Remove { which: Some { from: which.from.clone(), so: just(field, its("id")) } }] }
@@ -42,9 +54,10 @@ fn Spec.suggest(s: Spec, i: u64, upto: u64) -> Vec<str> fails { given.Odd } {
             if way.0 { fixed.rules.push(Own { n: "-1", m: react.clone() }); said.push(s.say(.Rule { m: react.clone() })) }
             if way.1 { fixed.guards.push(Own { n: "-2", m: only.clone() }); said.push(s.say(.Guard { m: only.clone() })) }
             let m = given.Machine.new(lower(fixed))?
-            if given.holds(m, m.promises[i], upto) && given.check_settles(m, upto, []).holds { return said }
+            if given.holds(m, m.promises[i], upto) && (if near { m.around(i).gets_on() } else { given.check_settles(m, upto, []).holds }) { return said }
         }
     } } } }
+    if plain { return [s.say(.Refuse { what })] }
     let fixed = s.clone()
     fixed.refuses.push(Own { n: "-3", m: what.clone() })
     let m = given.Machine.new(lower(fixed))?
@@ -58,9 +71,13 @@ priv fn asked_of_me(p: Pred, n: str, mut out: Vec<Own<Pred>>) {
     if p is .Any(of) { for x in of { asked_of_me(x, n, mut out) } }
     if p is .Me { is_so } { if is_so is .Some(x) { if !(out.any { o => o.m == x }) { out.push(Own { n: n.clone(), m: x.clone() }) } } }
 }
-fn Spec.settles(s: Spec, upto: u64) -> given.Verdict fails { given.Odd } {
+fn Spec.rights(s: Spec) -> Vec<Own<Pred>> {
     let rights: Vec<Own<Pred>> = []
     for g in s.guards { for p in g.m.when { asked_of_me(p, g.n, mut rights) } }
+    rights
+}
+fn Spec.settles(s: Spec, upto: u64) -> given.Verdict fails { given.Odd } {
+    let rights = s.rights()
     let watched = s.clone()
     let me = if s.me is .Some(x) { x.0.clone() } else { "" }
     for i in 0..rights.len() { watched.views.push(Own { n: "0", m: View { name: "right $i?", of: Some { from: plural(me), so: [rights[i].m.clone()] } } }) } // no sentence can name a set like this
@@ -76,23 +93,23 @@ fn Spec.settles(s: Spec, upto: u64) -> given.Verdict fails { given.Odd } {
             if l.right != i { continue }
             let steps = ""
             for k in 0..l.steps.len() { steps.push("${if k > 0 { "\n" } else { "" }}  ${k + 1}. ${l.steps[k]}") }
-            v.careful.push("Statement ${rights[i].n} trusts whoever can say \"$said\", and someone who can't is able to hand that out:\n$steps${s.stops(is_so, mine, me, l.by)}")
+            v.careful.push("Statement ${rights[i].n} trusts whoever can say \"$said\", and someone who can't is able to hand that out:\n$steps${if s.stops(is_so, mine, me, l.by) is .Some(g) { "\nThis would stop it:\n  ${s.say(.Guard { m: g })}" } else { "" }}")
         }
         if v.never.contains(i) { v.careful.push("Nobody can ever say \"$said\", so statement ${rights[i].n} never lets anyone through on that.") }
     }
     v
 }
 /// What to say to keep a right with those who have it.
-fn Spec.stops(s: Spec, is_so: Pred, mine: Pred, me: str, by: given.Kind) -> str {
-    let .Two { field, op, value } = is_so else { return "" }
-    if op != .Eq || field == "id" { return "" }
-    let .Lit { value: x } = value else { return "" }
+fn Spec.stops(s: Spec, is_so: Pred, mine: Pred, me: str, by: given.Kind) -> Option<Guard> {
+    let .Two { field, op, value } = is_so else { return .None }
+    if op != .Eq || field == "id" { return .None }
+    let .Lit { value: x } = value else { return .None }
     let guard = Guard { act: .Change, thing: me.clone(), field: .Some(field.clone()), when: [mine.clone()] }
     if by == .Add {
         let without: Pred = if x == Lit.Flag(true) { .Two { field: field.clone(), op: .Eq, value: .Lit { value: .Flag { value: false } } } } else { .Two { field: field.clone(), op: .Ne, value: value.clone() } }
         guard = Guard { act: .Add, thing: me.clone(), field: .None, when: [.Any { of: [move without, mine.clone()] }] }
-    } else if by != .Set { return "" }
-    "\nThis would stop it:\n  ${s.say(.Guard { m: guard })}"
+    } else if by != .Set { return .None }
+    .Some(guard)
 }
 
 // ---- examples
@@ -106,6 +123,7 @@ fn Spec.follow(s: Spec, n: str, x: Example) -> given.Verdict fails { given.Odd }
     if x.then is .Some(t) { acted.views.push(Own { n: "0", m: View { name: "wanted?", of: t.1.clone() } }) }
     let m = given.Machine.new(lower(acted))?
     for t in 0..m.things.len() { for id in 1..51u64 { m.things[t].ids.push(id) } }
+    for p in m.promises { if p.implied { m.refuses.push(p.clone()) } } // nothing can belong to what isn't there
     let order: Vec<u64> = []
     for i in 0..m.rules.len() { order.push(i) }
     let v = given.Verdict { title: "Example $n", holds: false, why: "example" }
