@@ -147,10 +147,9 @@ fn Asking.with_program(a: Asking, folder: str) -> Vec<Outcome> needs { std.sys.E
 }
 
 /// Asks whichever is here.
+const NO_SQLITE: str = "SQLite is a part of other programs, and none of them is here: Node 22.13 or later, Bun, Deno or sqlite3."
 fn Asking.ask(a: Asking) -> Vec<Outcome> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd, std.sys.IoError } {
-    let (id, seed): (i32, u64) = std.sys.Fs.temp_seed("given")
-    let folder = "${std.sys.temp_dir()}/given-$id-$seed"
-    std.sys.Fs.create_dir_mode(folder, 448u32)? // nobody else can look or write in it
+    let folder = own_folder()? // nobody else can look or write in it
     let out = try { a.ask_in(folder)? } catch { e => { try { std.sys.Fs.remove_tree(folder)? } catch { _ => {} }; fail e } }
     try { std.sys.Fs.remove_tree(folder)? } catch { _ => {} }
     out
@@ -190,5 +189,5 @@ fn Asking.ask_in(a: Asking, folder: str) -> Vec<Outcome> needs { std.sys.Env, st
         }
         return out
     }
-    try { a.with_program(folder)? } catch { std.sys.IoError { .. } => fail Stopped { why: "SQLite is a part of other programs, and none of them is here: Node 22.13 or later, Bun, Deno or sqlite3." }, _ => ? }
+    try { a.with_program(folder)? } catch { std.sys.IoError { .. } => fail Stopped { why: NO_SQLITE.clone() }, _ => ? }
 }
