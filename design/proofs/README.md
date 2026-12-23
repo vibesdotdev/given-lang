@@ -1,9 +1,9 @@
 # Design: proof, for any number of things
 
 **The criticism.** "You say the sentences are formally verified. You try up to 2 of each thing and call it a day."
-That is true today. This design makes a promise mean *always*, and keeps today's search for what it is best at: stories.
+That was true when this was written. This design makes a promise mean *always*, and keeps today's search for what it is best at: stories.
 
-**Asked of you before it is built:** the three questions at the end.
+**Agreed, and built.** [DESIGN.md](../../DESIGN.md#what-is-proved) says what there is now. This is how it came to be, with the trial it rests on.
 
 ## What a check would say
 
@@ -72,14 +72,14 @@ because a proof is only worth what it assumes. The numbers above assume it is fi
   if the sentences haven't changed, and otherwise says "so far".
 - `attack` becomes a test: every program made at random is asked of both.
 
-## Lanes, once this is agreed
+## Lanes
 
 1. **Logic**: published form to SMT-LIB, in Blood and TypeScript, the same text. Asking a solver, the four answers, the lock file.
 2. **Attack**: as a test, with far more programs, and with two solvers.
 3. **Doing two things for many at once**, which is most of what isn't proved.
 4. **Totals**: a total moves by what changed, so the solver can be told how, without adding anything up.
 
-## Questions
+## Questions, all answered as recommended
 
 1. **Is a solver beside `given` acceptable?** z3 is one MIT-licensed program of about 30 MB. Recommended: use one if it is there, and have
    the installer offer it. The other way is a prover of our own in Blood: nothing to install, much less proved, and one more thing to distrust.
