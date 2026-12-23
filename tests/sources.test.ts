@@ -191,6 +191,31 @@ describe('a service that speaks JSON over HTTP', () => {
     expect(a.change(() => a.users.add({ name: 'Cy', active: true }))).toBe(true)
     expect(a.sessions.rows).toHaveLength(1)
   })
+  test('if something can not be removed there, what went with it here is put back', async () => {
+    await tell({ set: { users: [ada] } })
+    const { a, d, start } = await app(APP, crm({}, { every: 1000 }))
+    given(['data', 'app.given', '--db', 'app.db', '--apply'], d)
+    const other = new Database(join(d, 'app.db'))
+    a.connect('db', a.sqlite(new Database(join(d, 'app.db'))))
+    start()
+    expect(a.change(() => a.sessions.add({ user: a.users.rows[0].id }))).toBe(true)
+    const all = () => [a.users.rows.length, a.sessions.rows.length, other.query('SELECT * FROM sessions').all().length]
+    await tell({ status: 503 })
+    expect(a.change(() => a.users.remove(() => true))).toBe(false)
+    expect(all()).toEqual([1, 1, 1])
+    await tell()
+    expect(a.change(() => a.users.remove(() => true))).toBe(true)
+    expect(all()).toEqual([0, 0, 0])
+    // If that can't be done either, it says where half of it is.
+    await tell({ set: { users: [ada] } })
+    const b = await app(APP, crm({}, { every: 1000 }))
+    let saves = 0
+    b.a.connect('db', { load: () => ({ rows: saves ? [] : [{ id: 1, user: b.a.users.rows[0]?.id }], last: 1 }), stale: () => false, save: () => { if (saves++) throw new Error('gone') } })
+    b.start()
+    b.a.sessions.rows = [{ id: 1, user: b.a.users.rows[0].id }]
+    await tell({ status: 503 })
+    expect(() => b.a.change(() => b.a.users.remove(() => true))).toThrow(/^Half of a change stays in @db, because the rest could not be kept: @crm did not say/)
+  }, 30_000)
   test('an answer that got lost: what can be looked up is, and what can not is said', async () => {
     await tell({ set: { users: [ada] } })
     const { a, start } = await app(ALL.replace('Given sessions from @crm.sessions.\n', ''), crm({}, { seconds: 1.5, every: 1000 }))

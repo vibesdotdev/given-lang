@@ -1,6 +1,7 @@
 // What ordinary code asks before it changes something. A sentence drafted from it has to stop exactly what the code stops, so the
 // code is run as well: the same calls, in the same situations, have to change the same things.
 import { describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
 import { attempt, lift, read, type Change, type World } from './given'
 
 const TYPES = `type Member = { id: number; name: string; banned: boolean; age: number }
@@ -99,4 +100,16 @@ describe('what can not be said is told, and not guessed', () => {
     expect(r.said).toEqual([])
     expect(r.unsure.join()).toContain('Only remove a task when its done equals false.')
   })
+})
+
+test('a type that only helps the code is not a thing', () => {
+  const helper = 'type Different = { shape: Shape; id: number; row?: Row }\n'
+  const { sentences, unknown } = lift([{ path: 'x.ts', text: TYPES + helper }])
+  expect(sentences).toEqual(lift([{ path: 'x.ts', text: TYPES }]).sentences)
+  expect(unknown).toEqual(['x.ts:5  shape: Shape;', 'x.ts:5  row?: Row'])
+  // With some of them in a list it is one, whatever is left out, and so is one with nothing but an id.
+  expect(lift([{ path: 'x.ts', text: `${TYPES}${helper}let all: Different[] = []` }]).meanings).toContainEqual({ kind: 'thing', name: 'different', fields: [] })
+  expect(lift([{ path: 'x.ts', text: `${TYPES}type Empty = { id: number }` }]).meanings).toContainEqual({ kind: 'thing', name: 'empty', fields: [] })
+  // What reaches a source has nothing that looks like one either.
+  for (const f of ['store', 'source']) expect(lift([{ path: `${f}.ts`, text: readFileSync(`blood/files/${f}.ts`, 'utf8') }]).meanings).toEqual([])
 })
