@@ -76,100 +76,129 @@ priv fn show_changes(f: given.english.Formatted, no_model: bool, p: Paint, mut o
     }
 }
 
-priv fn format_file(a: Asked, p: Paint, mut out: Printed) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Halt, Odd, given.english.Trouble, std.sys.IoError } {
+/// One run of the command: what it was asked to do, and what it has found out since.
+priv struct Session {
+    a: Asked,
+    p: Paint,
+    was: str, // what is in the file
+    source: str, // the same, with what is added
+    files: Vec<given.english.File>,
+    lock: given.english.Lock,
+    kept: str, // where what the model said is kept
+    replies: Vec<given.english.Reply> = [],
+    told: Vec<given.english.Told> = [],
+    tries: Vec<(str, u64)> = [],
+    typing: bool = false, // is there somebody to ask?
+    last: bool = false, // no model will be asked any more
+    why: str = "", // why none could be
+}
+priv fn opened(a: Asked, p: Paint) -> Session needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Halt, Odd, std.sys.IoError } {
     let there = std.sys.Fs.exists(a.path)?
     if !there && a.add.is_empty() { fail Halt { why: "There is no file ${a.path}." } }
     let was = if there { std.text.from_utf8_lossy(std.sys.Fs.read(a.path)?) } else { "" }
     let source = if a.add.is_empty() { was.clone() } else if std.text.trim(was).is_empty() { "${a.add}\n" } else { "${std.text.trim_end(was)}\n\n${a.add}\n" }
     let files: Vec<given.english.File> = [given.english.File { path: a.path.clone(), text: source.clone() }]
     for used in given.english.uses_in(source) { gather(given.english.found_at(used, a.path), mut files) }
-    let lock = lock_of(a.path)?
-    let kept = given.english.kept_at(a.path, source)
-    let replies: Vec<given.english.Reply> = if a.check || (a.again && a.told.is_empty()) { [] } else { given.english.kept_replies(kept) }
-    let told = a.told.clone()
-    let typing = !a.check && std.sys.Stdio.is_tty(0) && std.sys.Stdio.is_tty(1)
-    let last = a.check
-    let why = "" // no model was asked
-    let tries: Vec<(str, u64)> = []
+    let s = Session { a: a.clone(), p: p.clone(), was, files, lock: lock_of(a.path)?, kept: given.english.kept_at(a.path, source), source, told: a.told.clone(), last: a.check }
+    if !a.check && !(a.again && a.told.is_empty()) { s.replies = given.english.kept_replies(s.kept) }
+    s.typing = !a.check && std.sys.Stdio.is_tty(0) && std.sys.Stdio.is_tty(1)
+    s
+}
+priv fn format_file(a: Asked, p: Paint, mut out: Printed) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Halt, Odd, given.english.Trouble, std.sys.IoError } {
+    let s = opened(a, p)?
     loop {
-        let f = given.english.format(files, a.path, source, lock, replies, told, a.again, last)?
-        // What a model can still be asked: lines it has not seen, and ones where something it said can't be used.
-        if !last {
-            let ask: Vec<(u64, str)> = []
-            let before: Vec<str> = []
-            for x in f.wants { if !(ask.any { y => y.1 == x.1 }) { ask.push(x.clone()) } }
-            for x in f.wrong { if !(ask.any { y => y.1 == x.0 }) { for i in 0..f.lines.len() { if f.lines[i].said == x.0 || (f.wrong.len() == 1 && f.lines[i].left == "asked") { ask.push((i + 1, x.0.clone())); before.push(x.1.clone()); break } } } }
-            ask.retain { x => !(tries.any { t => t.0 == x.1 && t.1 >= 3 }) }
-            if ask.len() > 15 { ask.truncate(15) }
-            if ask.is_empty() { last = true; continue }
-            if typing { std.sys.Stdio.eprintln(p.dim("Asking a model what ${if ask.len() == 1 { "1 line" } else { "${ask.len()} lines" }} could mean…")) }
-            let program = std.text.join(numbered_lines(f), "\n")
-            let answer = try { given.english.ask_model(given.english.question(program, ask, before))? } catch { given.english.Stopped { why: x } => { why = x; last = true; continue } }
-            let new = given.english.replies_in(answer, ask)
-            for x in ask {
-                let t = tries.find_index { t => t.0 == x.1 }
-                let many: u64 = if t is .Some(k) { tries[k].1 += 1; tries[k].1 } else { tries.push((x.1.clone(), 1)); 1 }
-                let r = new.find_index { r => r.words == x.1 }
-                if r.is_none() && many < 3 { continue }
-                replies.retain { r => r.words != x.1 }
-                replies.push(if r is .Some(k) { new[k].clone() } else { given.english.Reply { words: x.1.clone() } })
-                // A letter is an answer to a question that was asked before. This one is new.
-                let lost = told.filter { t => t.n == x.0 && t.text.len == 1 && a.told.any { y => y.n == t.n && y.text == t.text } }
-                if !lost.is_empty() && many == 1 {
-                    told.retain { t => !(t.n == x.0 && t.text.len == 1) }
-                    out.line("What was asked about line ${x.0} is no longer known, so \"${lost[0].text}\" was not used.")
-                }
-            }
-            given.english.keep_replies(kept, replies)
-            continue
-        }
-        if !f.questions.is_empty() && !a.check {
-            for n in f.notes { out.line(n) }
-            if typing {
-                let q = f.questions[0].clone()
-                ask_about(q, p, mut out)
-                out.text.push("Which one? [${std.text.join(letters(q.choices.len()), "/")}, leave, or say it another way] ")
-                std.sys.Stdio.write_out(out.text)?
-                out.text = ""
-                if typed() is .Some(x) {
-                    if !x.is_empty() { told.push(given.english.Told { n: q.n, text: x }); last = false }
-                    continue
-                }
-                out.line("")
-            }
-            for q in f.questions { ask_about(q, p, mut out) }
-            let n = f.questions[0].n
-            let again = "given fmt ${a.path}${if a.add.is_empty() { "" } else { " --add ${in_shell(a.add)}" }}${if a.show { " --show" } else { "" }}"
-            for t in told { again.push(" --answer ${t.n}=${if t.text.len == 1 || t.text == "leave" { t.text.clone() } else { in_shell(t.text) }}") }
-            out.line("\nNothing was written. To answer, run it again:")
-            out.line("  $again${std.text.join(f.questions.map { q => " --answer ${q.n}=a" }, "")}")
-            out.line("Instead of a letter, it can be other words, such as --answer $n=${in_shell("${f.questions[0].choices[0].says[0]}.")}, or \"leave\" to keep it as not settled.")
-            return 2
-        }
-        let next = f.remember(lock)
-        let history = given.english.changed_history(f.spec, lock)?
-        if !history.is_empty() && (f.lines.any { l => l.touched }) {
-            fail Halt { why: "${p.with(31, "These files only grow, and this would change what was accepted.")}\n${std.text.join(history.map { h => "  $h" }, "\n")}" }
-        }
-        let changed = f.text != source || !a.add.is_empty()
-        if a.check {
-            if !changed { out.line("${p.with(32, "clear")}  ${a.path}: formatting changes nothing."); return 0 }
-            show_changes(f, false, p, mut out)
-            out.line("\nFormatting would change ${a.path}.")
-            return 1
-        }
+        let f = given.english.format(s.files, a.path, s.source, s.lock, s.replies, s.told, a.again, s.last)?
+        if !s.last { s.ask_model(f, mut out); continue }
+        if a.check { return s.checked(f, mut out) }
+        if f.questions.is_empty() { return s.finish(f, mut out)? }
         for n in f.notes { out.line(n) }
-        if !why.is_empty() { out.line(p.dim(why)) }
-        show_changes(f, !why.is_empty(), p, mut out)
-        if !a.add.is_empty() { show_difference(a.path, files, was, f, p, mut out)? }
-        if a.show { out.line(if changed { "\nNothing was written, because of --show." } else { "${p.with(32, "clear")}  ${a.path}: formatting changes nothing." }); return 0 }
-        if changed { std.sys.Fs.write(a.path, std.bytes.of_str(f.text))? }
-        if next.text()? != lock.text()? { save(a.path, next)? }
-        try { std.sys.Fs.remove(kept)? } catch { _ => {} }
-        let open = f.spec.statements.filter { s => s.forgotten_by == 0 && s.meanings.any { m => m is .Unsettled { .. } } }.len()
-        out.line("${if changed { "\n${p.with(32, "Wrote")} ${a.path}." } else { "${p.with(32, "clear")}  ${a.path}: nothing to change." }}${if open == 0 { "" } else { " ${if open == 1 { "1 statement is" } else { "$open statements are" }} not settled, so it can't be built yet." }}")
-        return 0
+        if s.typing { if s.ask_person(f.questions[0], mut out)? { continue } }
+        s.leave_questions(f, mut out)
+        return 2
     }
+}
+
+/// What a model can still be asked: lines it has not seen, and ones where something it said can't be used.
+priv fn Session.to_ask(s: Session, f: given.english.Formatted, mut before: Vec<str>) -> Vec<(u64, str)> {
+    let ask: Vec<(u64, str)> = []
+    for x in f.wants { if !(ask.any { y => y.1 == x.1 }) { ask.push(x.clone()) } }
+    for x in f.wrong {
+        if (ask.any { y => y.1 == x.0 }) { continue }
+        let i = f.lines.find_index { l => l.said == x.0 || (f.wrong.len() == 1 && l.left == "asked") } ?? continue
+        ask.push((i + 1, x.0.clone()))
+        before.push(x.1.clone())
+    }
+    ask.retain { x => !(s.tries.any { t => t.0 == x.1 && t.1 >= 3 }) }
+    if ask.len() > 15 { ask.truncate(15) }
+    ask
+}
+priv fn Session.ask_model(mut s: Session, f: given.english.Formatted, mut out: Printed) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+    let before: Vec<str> = []
+    let ask = s.to_ask(f, mut before)
+    if ask.is_empty() { s.last = true; return }
+    if s.typing { std.sys.Stdio.eprintln(s.p.dim("Asking a model what ${if ask.len() == 1 { "1 line" } else { "${ask.len()} lines" }} could mean…")) }
+    let answer = try { given.english.ask_model(given.english.question(std.text.join(numbered_lines(f), "\n"), ask, before))? } catch { given.english.Stopped { why } => { s.why = why; s.last = true; return } }
+    let new = given.english.replies_in(answer, ask)
+    for x in ask {
+        let many: u64 = 1
+        if (s.tries.find_index { t => t.0 == x.1 }) is .Some(k) { s.tries[k].1 += 1; many = s.tries[k].1 } else { s.tries.push((x.1.clone(), 1)) }
+        let r = new.find_index { r => r.words == x.1 }
+        if r.is_none() && many < 3 { continue }
+        s.replies.retain { r => r.words != x.1 }
+        s.replies.push(if r is .Some(k) { new[k].clone() } else { given.english.Reply { words: x.1.clone() } })
+        if many == 1 { s.forget_letters(x.0, mut out) }
+    }
+    given.english.keep_replies(s.kept, s.replies)
+}
+/// A letter is an answer to a question that was asked before. If the model had to be asked again, this is a new question.
+priv fn Session.forget_letters(mut s: Session, n: u64, mut out: Printed) {
+    for t in s.a.told { if t.n == n && t.text.len == 1 { out.line("What was asked about line $n is no longer known, so \"${t.text}\" was not used.") } }
+    s.told.retain { t => !(t.n == n && t.text.len == 1) }
+}
+/// Was there an answer?
+priv fn Session.ask_person(mut s: Session, q: given.english.Question, mut out: Printed) -> bool needs { std.sys.Stdio } fails { std.sys.IoError } {
+    ask_about(q, s.p, mut out)
+    out.text.push("Which one? [${std.text.join(letters(q.choices.len()), "/")}, leave, or say it another way] ")
+    std.sys.Stdio.write_out(out.text)?
+    out.text = ""
+    let x = typed() ?? { s.typing = false; std.sys.Stdio.write_out("\n")?; return false }
+    if !x.is_empty() { s.told.push(given.english.Told { n: q.n, text: x }); s.last = false }
+    true
+}
+priv fn Session.leave_questions(s: Session, f: given.english.Formatted, mut out: Printed) {
+    for q in f.questions { ask_about(q, s.p, mut out) }
+    let again = "given fmt ${s.a.path}${if s.a.add.is_empty() { "" } else { " --add ${in_shell(s.a.add)}" }}${if s.a.show { " --show" } else { "" }}"
+    for t in s.told { again.push(" --answer ${t.n}=${if t.text.len == 1 || t.text == "leave" { t.text.clone() } else { in_shell(t.text) }}") }
+    out.line("\nNothing was written. To answer, run it again:")
+    out.line("  $again${std.text.join(f.questions.map { q => " --answer ${q.n}=a" }, "")}")
+    out.line("Instead of a letter, it can be other words, such as --answer ${f.questions[0].n}=${in_shell("${f.questions[0].choices[0].says[0]}.")}, or \"leave\" to keep it as not settled.")
+}
+priv fn Session.changes(s: Session, f: given.english.Formatted) -> bool { f.text != s.source || !s.a.add.is_empty() }
+priv fn Session.checked(s: Session, f: given.english.Formatted, mut out: Printed) -> u8 {
+    if !s.changes(f) { out.line("${s.p.with(32, "clear")}  ${s.a.path}: formatting changes nothing."); return 0 }
+    show_changes(f, false, s.p, mut out)
+    out.line("\nFormatting would change ${s.a.path}.")
+    1
+}
+priv fn Session.finish(s: Session, f: given.english.Formatted, mut out: Printed) -> u8 needs { std.sys.Fs } fails { Halt, Odd, std.sys.IoError } {
+    let path = s.a.path.clone()
+    let changed = s.changes(f)
+    let history = given.english.changed_history(f.spec, s.lock)?
+    if !history.is_empty() && (f.lines.any { l => l.touched }) {
+        fail Halt { why: "${s.p.with(31, "These files only grow, and this would change what was accepted.")}\n${std.text.join(history.map { h => "  $h" }, "\n")}" }
+    }
+    for n in f.notes { out.line(n) }
+    if !s.why.is_empty() { out.line(s.p.dim(s.why)) }
+    show_changes(f, !s.why.is_empty(), s.p, mut out)
+    if !s.a.add.is_empty() { show_difference(path, s.files, s.was, f, s.p, mut out)? }
+    if s.a.show { out.line(if changed { "\nNothing was written, because of --show." } else { "${s.p.with(32, "clear")}  $path: formatting changes nothing." }); return 0 }
+    if changed { std.sys.Fs.write(path, std.bytes.of_str(f.text))? }
+    let next = f.remember(s.lock)
+    if next.text()? != s.lock.text()? { save(path, next)? }
+    try { std.sys.Fs.remove(s.kept)? } catch { _ => {} }
+    let open = f.spec.statements.filter { x => x.forgotten_by == 0 && x.meanings.any { m => m is .Unsettled { .. } } }.len()
+    out.line("${if changed { "\n${s.p.with(32, "Wrote")} $path." } else { "${s.p.with(32, "clear")}  $path: nothing to change." }}${if open == 0 { "" } else { " ${if open == 1 { "1 statement is" } else { "$open statements are" }} not settled, so it can't be built yet." }}")
+    0
 }
 priv fn numbered_lines(f: given.english.Formatted) -> Vec<str> {
     let out: Vec<str> = []
