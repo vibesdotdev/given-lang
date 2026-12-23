@@ -56,6 +56,9 @@ fn Way.turn(mut w: Way) -> bool {
     false
 }
 
+/// What tells this way from the others.
+fn Way.because(mut w: Way, why: str) { w.by = if w.by.is_empty() { why.clone() } else { "${w.by}. $why" } }
+
 // ---- words
 
 fn Way.peek(w: Way, k: u64) -> str { if w.i + k < w.end { w.toks[w.i + k].t.clone() } else { "" } }
@@ -346,7 +349,7 @@ fn Way.others(mut w: Way, t: u64) -> bool {
     let at = w.i
     w.any("any")
     if w.any("someone anyone everyone") { if w.any("else else's") { w.eat("'s"); return true } }
-    else if w.any("other another each") { if w.eat("other's") || w.any("people people's users'") || w.sees(0, "'s") || w.noun_is(t) { w.eat("'s"); return true } }
+    else if w.any("other another each") { if w.any("people person users") || w.sees(0, "'s") || w.noun_is(t) { w.eat("'s"); return true } }
     else if w.any("others others'") { w.eat("'s"); return true }
     w.i = at
     false
@@ -356,7 +359,13 @@ fn Way.noun_is(mut w: Way, t: u64) -> bool { let at = w.i; if w.noun() is .Some(
 /// Some of a thing, with everything said about which. `with_too`: "with" can go on here, and isn't about how to show them.
 fn Way.group(mut w: Way, with_too: bool) -> Group fails { Trouble } {
     let start = w.i
-    let all = w.any("all every each") 
+    let g = w.grouped(with_too)?
+    if !g.so.is_empty() { g.called = w.said(start, w.i) }
+    g
+}
+fn Way.grouped(mut w: Way, with_too: bool) -> Group fails { Trouble } {
+    let start = w.i
+    let all = w.any("all every each")
     w.any("any some those these")
     if w.eat("own") || (w.sees(0, "my your their his her its") && w.sees(1, "own")) || w.sees(0, "my your") { // the asker's own
         w.any("my your their his her its")
@@ -368,8 +377,12 @@ fn Way.group(mut w: Way, with_too: bool) -> Group fails { Trouble } {
         g.called = w.said(start, w.i)
         return w.which(move g, with_too)?
     }
-    if w.any("its their his her") { // "their notes", about what the sentence is about
+    if w.sees(0, "its their his her") { // "their notes", about what the sentence is about
         w.must(!w.near.is_empty())?
+        let their = w.i
+        let far: Option<At> = try { let of = w.refers()?; let x = w.at_of(of)?; w.must(w.eat("'s"))?; .Some(x) } catch { _ => .None } // "its book's reservations"
+        if far is .Some(x) { let g = w.described()?; g.so = w.first(two(.Eq, get(w.link(g.t, x.t)?.name, var("row")), x.id.clone()), g.so); return w.which(move g, with_too)? }
+        w.i = their + 1
         let x = w.near[w.pick(w.near.len())].clone()
         let g = w.described()?
         g.so = w.first(two(.Eq, get(w.link(g.t, x.t)?.name, var("row")), x.id.clone()), g.so)
@@ -435,7 +448,12 @@ fn Way.which(mut w: Way, move g: Group, with_too: bool) -> Group fails { Trouble
             g.so.append_move(ps)
             continue
         }
-        if with_too && w.sees(0, "with without") { g.so.append_move(w.with(Ref { e: row_id(), t: .Some(g.t), f: .None })?); continue }
+        if with_too && w.sees(0, "with without") && !w.sees(1, "same") { g.so.append_move(w.with(Ref { e: row_id(), t: .Some(g.t), f: .None })?); continue }
+        if w.sees_field(0, g.t) && w.sees(1, "before after on") { // "loans due before 2026-01-01"
+            let f = w.member(row, w.field(g.t)?)
+            g.so.append_move(w.being(f)?)
+            continue
+        }
         if w.any("whose") {
             let of = w.along(row)?
             g.so.append_move(w.all_said(of)?)
@@ -455,7 +473,7 @@ fn Way.which(mut w: Way, move g: Group, with_too: bool) -> Group fails { Trouble
 /// "tasks they own", "the tasks that I review": the word for what the owner or the reviewer does.
 fn Way.owned(mut w: Way, mut g: Group) -> bool fails { Trouble } {
     let at = w.i
-    if !w.sees(0, "i they you it he she") { return false }
+    if !w.sees(0, "i they you it he she") || (w.near.is_empty() && !w.sees(0, "i you")) { return false }
     let who = w.refers()?
     let x = w.at_of(who)?
     let said = w.peek(0)
@@ -501,7 +519,7 @@ fn Way.said_of(mut w: Way, x: Ref) -> Vec<Pred> fails { Trouble } {
     let not = false
     if w.any("do does did") { w.must(w.eat("not"))?; not = true }
     if w.any("is are be was were being been am becomes become gets get") {
-        if w.eat("not") { not = !not }
+        if w.any("not never") { not = !not }
         let ps = w.being(x)?
         return if not { w.opposites(ps)? } else { ps }
     }
@@ -513,6 +531,13 @@ fn Way.said_of(mut w: Way, x: Ref) -> Vec<Pred> fails { Trouble } {
     if w.any("belong belongs") {
         w.must(w.eat("to") && x.t.is_some())?
         let at = w.at_of(x)?
+        let i = w.i
+        let the = i < w.end && w.toks[i].the
+        if w.noun() is .Some(g) { if !the && g.so.is_empty() && g.from == w.many(g.t) && (w.done() || w.sees(0, "and or")) { // "belongs to a reader": to any that there is
+            let some: Expr = .Some { set: g.from, name: "x", so: .Two { op: .Eq, a: get("id", var("x")), b: w.member(at, w.link(at.t, g.t)?).e.clone() } }
+            return [.Test { of: if not { .Not { of: some } } else { some } }]
+        } }
+        w.i = i
         let ps = w.preds_of(w.linked(at.t)?, at)
         w.must(!ps.is_empty())?
         return if not { w.opposites(ps)? } else { ps }
@@ -556,10 +581,12 @@ fn Way.being(mut w: Way, x: Ref) -> Vec<Pred> fails { Trouble } {
             if w.noun() is .Some(g) { w.must(g.t == t)?; return [.Test { of: .Some { set: g.from.clone(), name: "x", so: .Two { op: .Eq, a: get("id", var("x")), b: x.e.clone() } } }] }
             fail w.lost()
         }
+        if w.sees(0, "with without") { return w.with(x)? }
         if w.any("by for of from") { return w.preds_of(w.linked(t)?, at) }
         // "its author is me", "its reviewer is its owner"
         let y = w.refers()?
         w.must(y.t == x.t)?
+        if x.e == me_id() { return [two(.Eq, y.e.clone(), x.e.clone())] }
         return [two(.Eq, x.e.clone(), y.e.clone())]
     }
     let b = w.value(x.f)?
@@ -577,9 +604,10 @@ fn Way.having(mut w: Way, x: Ref) -> Vec<Pred> fails { Trouble } {
     let out = w.having_one(at)?
     loop {
         let i = w.i
-        if !w.eat("and") { return out }
+        if !w.any("and or") { return out }
+        let or = w.toks[i].t == "or"
         let more = try { if w.sees(0, "is are has have") { fail w.lost() }; w.having_one(at)? } catch { _ => { w.i = i; return out } }
-        out.append_move(more)
+        if or { out = w.either(out, more)? } else { out.append_move(more) }
     }
 }
 fn Way.having_one(mut w: Way, x: At) -> Vec<Pred> fails { Trouble } {
@@ -616,6 +644,10 @@ fn Way.having_one(mut w: Way, x: At) -> Vec<Pred> fails { Trouble } {
         let said: Option<Vec<Pred>> = if no { .None } else { try { .Some(w.being(of)?) } catch { _ => .None } }
         if said is .Some(ps) { return ps }
         w.i = i
+        if f.kind == .Ref { // "an owner": one that there still is
+            let some: Expr = .Some { set: plural(f.to), name: "x", so: .Two { op: .Eq, a: get("id", var("x")), b: of.e.clone() } }
+            return [.Test { of: if no { .Not { of: some } } else { some } }]
+        }
         w.must(f.kind is .Text | .Date)?
         return [two(if no { .Eq } else { .Ne }, of.e, .Lit { value: .Text { value: "" } })]
     }

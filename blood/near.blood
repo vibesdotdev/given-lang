@@ -1,0 +1,91 @@
+namespace given.english
+
+// When a sentence can't be read, the closest ones that can, filled in with the words it used. A sentence is offered only
+// if the clear form reads it, and it is nearer the more of those words it has and the fewer others.
+
+/// A sentence that might be what was meant, and how near it is.
+priv struct Guess { says: str, near: i64 }
+
+/// The one or two clear sentences closest to these words, or none if they have too little in common with any.
+fn Reader.nearest(r: Reader, toks: Vec<Token>) -> Vec<str> {
+    let w = Way { end: toks.len(), toks: toks.clone(), spec: r.spec.clone() }
+    if r.spec.me is .Some(me) { w.me = r.spec.thing(me.0) }
+    let things: Vec<u64> = []
+    let fields: Vec<(u64, Field)> = []
+    let states: Vec<(u64, Field, Lit)> = []
+    let does: Vec<Doing> = []
+    let count: i64 = 0
+    for k in 0..toks.len() {
+        if toks[k].quoted { continue }
+        let said = toks[k].t.clone()
+        if w.spec.thing(singular(said)) is .Some(t) { if !things.contains(t) { things.push(t) }; continue }
+        w.i = k
+        if count == 0 { if w.number() is .Some(n) { count = n } }
+        if among(said, BUILT_WITH) { continue }
+        for t in 0..w.spec.things.len() {
+            for f in w.spec.things[t].fields { if f.name == said || f.name == singular(said) { fields.push((t, f.clone())) } }
+            if w.state(t, said) is .Some(s) { states.push((t, s.0, s.1)) }
+        }
+        let what = doing(said)
+        if what != .None && !does.contains(what) { does.push(what) }
+    }
+    // A field alone brings what has it.
+    if things.is_empty() { for f in fields { if !things.contains(f.0) { things.push(f.0) } }; for s in states { if !things.contains(s.0) { things.push(s.0) } } }
+    let out: Vec<Guess> = []
+    let it = two(.Eq, row_id(), get("id", var("it")))
+    let me = w.me
+    let stops = (toks.any { x => among(x.t, "can may must only nobody not never") })
+    for t in things {
+        let name = w.spec.things[t].name.clone()
+        let many = w.many(t)
+        let of_t = Some { from: many.clone(), so: [] }
+        let mine: Vec<Pred> = []
+        if me is .Some(m) { for f in w.links(t, m) { if mine.is_empty() || ((toks.any { x => x.t == f.name })) { mine = [two(.Eq, get(f.name, var("row")), me_id())] } } }
+        let like: Vec<Pred> = []
+        for s in states { if s.0 == t { like.push(two(.Eq, get(s.1.name, var("row")), .Lit { value: s.2.clone() })) } }
+        let mine_like: Vec<Pred> = []
+        if me is .Some(m) { for s in states { if s.0 == m { mine_like.push(two(.Eq, get(s.1.name, var("me")), .Lit { value: s.2.clone() })) } } }
+        for d in does {
+            let act: given.Act = if d == .Add { .Add } else if d == .Remove { .Remove } else if d == .Change { .Change } else { continue }
+            let may: i64 = if (toks.any { x => among(x.t, "can may must only nobody not allow let") }) { 4 } else { 0 }
+            for so in [mine_like.clone(), like.clone(), mine.clone()] { if !so.is_empty() { out.push(Guess { says: w.spec.say(.Guard { m: Guard { act, thing: name.clone(), field: .None, when: [so[0].clone()] } }), near: 2 + may }) } }
+            if d == .Remove {
+                for u in things { if u != t && stops && !w.links(u, t).is_empty() { out.push(Guess { says: "Only remove a $name when it has no ${w.many(u)}.", near: 7 }) } }
+                for u in things { if u != t && !stops { for f in w.links(u, t) {
+                    let gone = Rule { added: false, set: of_t.clone(), so: [], does: [.Remove { which: Some { from: w.many(u), so: [two(.Eq, get(f.name, var("row")), get("id", var("it")))] } }] }
+                    out.push(Guess { says: w.spec.say(.Rule { m: gone }), near: 4 + (if (toks.any { x => among(x.t, "when if after once") }) { 3 } else { 0 }) })
+                } } }
+                if (toks.any { x => among(x.t, "every daily night day hour week old") }) { out.push(Guess { says: w.spec.say(.Every { m: Every { seconds: 86400, does: [.Remove { which: Some { from: many.clone(), so: like.clone() } }] } }), near: 4 + (if like.is_empty() { 0 } else { 1 }) }) }
+            }
+        }
+        if count > 0 { for u in things { if u != t { for f in w.links(t, u) { out.push(Guess { says: w.spec.say(.Refuse { what: .AtMost { max: count, of: Some { from: many.clone(), so: if like.is_empty() { [] } else { [like[0].clone()] } }, per: .Some(f.name.clone()) } }), near: 7 }) } } } }
+        for x in fields { if x.0 == t {
+            let f = x.1.clone()
+            if f.kind is .Text | .Date { if (toks.any { x => among(x.t, "must required empty need needs without") }) { out.push(Guess { says: w.spec.say(.Refuse { what: .Never { which: Some { from: many.clone(), so: [two(.Eq, get(f.name, var("row")), .Lit { value: .Text { value: "" } })] } } }), near: 5 }) } }
+            if f.kind == .Number && count > 0 { out.push(Guess { says: w.spec.say(.Refuse { what: .Never { which: Some { from: many.clone(), so: [two(.Gt, get(f.name, var("row")), number_of(count))] } } }), near: 5 }) }
+            if (toks.any { x => among(x.t, "unique same duplicate twice") }) { out.push(Guess { says: w.spec.say(.Refuse { what: .AtMost { max: 1, of: of_t.clone(), per: .Some(f.name.clone()) } }), near: 6 }) }
+        } }
+        if !like.is_empty() {
+            let called = "${std.text.join(toks.filter { x => states.any { s => s.0 == t && among(x.t, lit_name(s.1, s.2)) } }.map { x => x.t.clone() }, " ")} $many"
+            if w.spec.view_at(called).is_none() && called != " $many" && like.len() == 1 { out.push(Guess { says: w.spec.say(.View { m: View { name: called, of: Some { from: many.clone(), so: like.clone() } } }), near: 3 }) }
+        }
+        if does.contains(.Show) {
+            let cs: Vec<Column> = []
+            for f in fields { if f.0 == t { cs.push(.Field { name: f.1.name.clone() }) } }
+            if cs.is_empty() { for f in w.columns(t) { cs.push(.Field { name: f.name.clone() }) } }
+            for u in things { if u != t { if w.links(u, t).len() == 1 { cs.push(.Count { set: w.many(u), by: w.links(u, t)[0].name.clone() }) } } }
+            out.push(Guess { says: w.spec.say(.Show { set: many.clone(), fields: cs, order: .None }), near: 4 })
+        }
+        if (toks.any { x => x.t == "button" }) { out.push(Guess { says: w.spec.say(.Button { m: Button { label: "Delete", set: .Some(many.clone()), does: [.Remove { which: Some { from: many.clone(), so: [it.clone()] } }] } }), near: 5 }) }
+    }
+    out.sort_by { (a: Guess, b: Guess) -> Ordering => b.near.cmp(a.near) }
+    let says: Vec<str> = []
+    for g in out {
+        if says.len() == 2 { break }
+        let said = try { std.text.join(r.said_clearly([g.says.clone()])?, " ") } catch { Trouble { .. } => "" }
+        if !said.is_empty() && !says.contains(said) { says.push(said) }
+    }
+    says
+}
+/// What a state is called: the flag, or the choice.
+priv fn lit_name(f: Field, x: Lit) -> str { if x is .Text(t) { t.clone() } else { f.name.clone() } }

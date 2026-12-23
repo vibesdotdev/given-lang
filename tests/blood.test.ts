@@ -82,8 +82,9 @@ const ours = (files: Files, path: string): unknown => {
     return { trouble: { n: e.n, line: e.line, message: e.message, hint: e.hint, file: e.file } }
   }
 }
+// Only Blood's reads ordinary sentences, so it is asked for the clear form alone. What it does with the others is in ways.test.ts.
 const theirs = (files: Files, path: string): unknown => {
-  const p = Bun.spawnSync([program], { stdin: Buffer.from(JSON.stringify({ ask: 'read', path, files: Object.entries(files).map(([path, text]) => ({ path, text })) })), stdout: 'pipe', stderr: 'pipe', timeout: 5000 })
+  const p = Bun.spawnSync([program], { stdin: Buffer.from(JSON.stringify({ ask: 'read', clear: true, path, files: Object.entries(files).map(([path, text]) => ({ path, text })) })), stdout: 'pipe', stderr: 'pipe', timeout: 5000 })
   if (p.exitCode !== 0) throw new Error(`${p.stderr} for ${files[path]}`)
   return JSON.parse(p.stdout.toString())
 }

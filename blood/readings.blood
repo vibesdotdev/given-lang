@@ -45,6 +45,7 @@ fn Reader.every_way(r: Reader, words: str, why: Trouble) -> Readings {
     let me = w.me
     let all: Vec<Reading> = []
     let refused: Option<Trouble> = .None
+    let whole = false // all of it was tried, so there is nothing else that it could mean
     for _ in 0..TRIES {
         let went = try { w.sentence()?; true } catch { _ => false }
         if went {
@@ -57,14 +58,24 @@ fn Reader.every_way(r: Reader, words: str, why: Trouble) -> Readings {
         }
         w.me = me
         w.toks = toks.clone()
-        if !w.turn() { break }
+        if !w.turn() { whole = true; break }
+    }
+    let trouble = Trouble { n: why.n, line: why.line, message: why.message.clone(), hint: why.hint.clone(), file: why.file.clone() }
+    if all.len() == 1 && !whole {
+        trouble.message = "this could be read in too many ways to be sure of it"
+        trouble.hint = "One of them is:\n  ${std.text.join(all[0].says, " ")}"
+        return Readings { clear: false, all: [], near: all[0].says.clone(), trouble: .Some(trouble) }
     }
     if all.len() == 1 { all[0].by = "" }
     if !all.is_empty() { return Readings { clear: false, all, near: [], trouble: .None } }
     let trouble = Trouble { n: why.n, line: why.line, message: why.message.clone(), hint: why.hint.clone(), file: why.file.clone() }
     if !w.cannot.is_empty() { trouble.message = w.cannot.clone(); trouble.hint = "" }
     else if refused is .Some(x) { trouble.message = x.message.clone(); trouble.hint = x.hint.clone() }
-    Readings { clear: false, all: [], near: [], trouble: .Some(trouble) }
+    // When it is known what was meant, and that it can't be said, something else is no help.
+    let near: Vec<str> = if w.cannot.is_empty() { r.nearest(toks) } else { [] }
+    // The clear form's own hint is about just what was wrong. The list of everything it knows is for when nothing is close.
+    if !near.is_empty() && (trouble.hint.is_empty() || trouble.hint.starts_with("I know sentences like")) { trouble.hint = "The closest I know:\n  ${std.text.join(near, "\n  ")}" }
+    Readings { clear: false, all: [], near, trouble: .Some(trouble) }
 }
 /// These sentences as the clear form says them, once it has read them. It may not learn of anything new from them that nobody said.
 fn Reader.said_clearly(r: Reader, says: Vec<str>) -> Vec<str> fails { Trouble } {
