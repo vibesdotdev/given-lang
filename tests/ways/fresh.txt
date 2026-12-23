@@ -1,0 +1,157 @@
+# Sixty more, about subjects that weren't used before. Written and committed before the reader was run on any of them.
+# > what someone might write     = what it means     ? one of several things it could mean, so it has to ask     ! can't be said yet
+== school
+A student has a name, an email and an expelled flag.
+A course has a title, a full flag and a credits number.
+An enrolment has a passed flag and a score number and belongs to a student and belongs to a course.
+A teacher has a name and a retired flag.
+A lesson has a topic and a start date and belongs to a course and belongs to a teacher.
+Given the signed-in student as me.
+--
+> If a student gets expelled, remove their enrolments.
+= Whenever a student becomes expelled, remove that student's enrolments.
+> Nobody can enrol in a course that is full.
+= Only add an enrolment when its course's full equals false.
+> Students can only enrol in the same course once.
+= Refuse anything that leaves enrolments where there is another enrolment with student equals their student and course equals their course.
+> A student may take no more than six courses.
+= Refuse anything that leaves more than 6 enrolments per student.
+> Every lesson needs a teacher.
+= Refuse anything that leaves lessons whose teacher is not in teachers.
+> When a teacher retires, take them off their lessons.
+!
+> Retired teachers can't give lessons.
+? Only add a lesson when its teacher's retired equals false.
+? Refuse anything that leaves teachers with retired equals true and that have any lessons.
+> Scores go from 0 to 100.
+!
+> A score can't be higher than 100.
+= Refuse anything that leaves enrolments with score more than 100.
+> If a course is cancelled, so are its lessons.
+= Whenever a course is removed, remove that course's lessons.
+> Two students can't share an email address.
+= Refuse anything that leaves more than 1 student per email.
+> Students must be able to see their own scores.
+!
+> Expelled students are not allowed to enrol.
+? Only add an enrolment when I am not expelled.
+? Only add an enrolment when its student's expelled equals false.
+> Good students are those with more than 3 passed enrolments.
+= Get students where the number of enrolments with student equals their id and passed equals true is more than 3 as good students.
+> Show me all the courses that aren't full yet.
+= Get courses with full equals false as not full courses. Show not full courses as a list with title, full and credits.
+> Courses must be worth at least 1 credit.
+= Refuse anything that leaves courses with credits less than 1.
+> You can't delete a course while students are enrolled in it.
+= Only remove a course when it has no enrolments.
+> I want a list of teachers sorted by name.
+= Show teachers as a list with name and retired, sorted by name.
+> A lesson without a topic makes no sense.
+!
+> Passing an enrolment gives the student a point.
+!
+
+== garden
+A gardener has a name and an away flag.
+A bed has a name, a width number and a sunny flag.
+A plant has a name, a height number, a dead flag and a planted date and belongs to a bed and belongs to a gardener.
+A watering has a litres number and belongs to a plant and belongs to a gardener.
+A pest has a name and belongs to a plant.
+--
+> Dead plants get removed every day.
+= Every day, remove plants with dead equals true.
+> When a plant dies, delete its waterings.
+= Whenever a plant becomes dead, remove that plant's waterings.
+> Pulling out a bed also gets rid of the plants in it.
+= Whenever a bed is removed, remove that bed's plants.
+> A bed holds at most 12 plants.
+= Refuse anything that leaves more than 12 plants per bed.
+> Don't water dead plants.
+= Only add a watering when its plant's dead equals false.
+> Each plant should be in a bed.
+? Refuse anything that leaves plants whose bed is not in beds.
+? There are never plants whose bed is not in beds.
+> A watering is never more than 20 litres.
+? Refuse anything that leaves waterings with litres more than 20.
+? There are never waterings with litres more than 20.
+> Show the tallest plants first.
+= Show plants as a list with name, height, dead and planted, highest height first.
+> Plants with pests can't be moved to another bed.
+= Only change bed of a plant when it has no pests.
+> Tell the gardener when a plant needs water.
+!
+> Tall plants are plants over 100 high.
+= Get plants with height more than 100 as tall plants.
+> How many plants are in each bed?
+= Show beds as a list with name, width, sunny and the number of plants.
+> Gardeners who are away can't be given plants.
+? Only add a plant when its gardener's away equals false.
+? Only change gardener of a plant when its gardener's away equals false.
+> Once a plant is dead it can't be watered anymore.
+= Only add a watering when its plant's dead equals false.
+> A gardener looks after 30 plants at most.
+? Refuse anything that leaves more than 30 plants per gardener.
+? There are never more than 30 plants per gardener.
+> A plant's height can only go up.
+!
+> There shouldn't be any beds without plants.
+? Refuse anything that leaves beds that have no plants.
+? There are never beds that have no plants.
+> Beds need to be wider than 0.
+= Refuse anything that leaves beds with width at most 0.
+> When a gardener is deleted, the plant is deleted.
+? Whenever a gardener is removed, remove that gardener's plants.
+? Whenever a gardener is removed, remove plants.
+> Let gardeners mark a plant as dead.
+= Each plant has a "Mark as dead" button to mark that plant as dead.
+
+== hiring
+A recruiter has a name and an admin flag.
+A job has a title, a salary number and a status of draft, open or closed and belongs to a recruiter.
+A candidate has a name, an email and a hired flag.
+An application has a status of new, invited or rejected and belongs to a job and belongs to a candidate.
+An interview has a day date and belongs to an application and belongs to a recruiter.
+Given the signed-in recruiter as me.
+--
+> Candidates can apply to a job only once.
+= Refuse anything that leaves applications where there is another application with candidate equals their candidate and job equals their job.
+> Applications for closed jobs are not accepted.
+= Only add an application when its job's status is not closed.
+> When we hire a candidate, reject all their other applications.
+= Whenever a candidate becomes hired, mark that candidate's applications as rejected.
+> When an application is rejected, its interviews are called off.
+= Whenever an application becomes rejected, remove that application's interviews.
+> Closing a job rejects every application for it.
+= Whenever a job becomes closed, mark that job's applications as rejected.
+> Only the recruiter who posted the job can edit it.
+= Only change a job when its recruiter is me.
+> Admins can edit any job.
+!
+> A job has to have a title and a salary.
+= Refuse anything that leaves jobs with title equals empty or salary equals 0.
+> No interviews with rejected applicants.
+!
+> Every application gets at most three interviews.
+? Refuse anything that leaves more than 3 interviews per application.
+? There are never more than 3 interviews per application.
+> Open jobs are listed with the highest salary first.
+= Get jobs with status equals open as open jobs. Show open jobs as a list with title, status and salary, highest salary first.
+> We never advertise a job that pays less than 1000.
+!
+> Drafts can be deleted, open jobs can't.
+= Only remove a job when its status is not open.
+> Show the number of new applications.
+= Get the number of applications with status equals new as number of new applications. Show number of new applications.
+> Deleting a candidate wipes their applications too.
+= Whenever a candidate is removed, remove that candidate's applications.
+> A recruiter can't delete another recruiter's job.
+= Only remove a job when its recruiter is me.
+> New jobs start as a draft.
+? Only add a job when its status equals draft.
+? Whenever a job is added, mark that job as draft.
+> When an interview is deleted, reject the application.
+= Whenever an interview is removed, mark that interview's application as rejected.
+> Hired candidates shouldn't have open applications.
+!
+> An application needs both a job and a candidate.
+= Refuse anything that leaves applications whose job is not in jobs or whose candidate is not in candidates.
