@@ -87,9 +87,10 @@ fn Sql.each(w: Sql, rule: str, t: Thing, body: str) -> str { if w.is_postgres() 
 /// With the row it was given the id of as "it", if that is in the set.
 fn Sql.with_one(mut w: Sql, set: str, t: Thing, body: str) -> str { if w.is_postgres() { w.postgres_one(set, t, body) } else { w.mysql_one(set, t, body) } }
 /// A whole row, to be remembered.
-fn Sql.whole(w: Sql, t: Thing) -> str {
-    if w.is_postgres() { return "to_jsonb(x)" }
-    "JSON_OBJECT(${std.text.join(t.fields.map { f => "${w.text(f.name)}, x.${w.q(f.name)}" }, ", ")})"
+fn Sql.whole(w: Sql, t: Thing) -> str { w.whole_of(t, "x") }
+fn Sql.whole_of(w: Sql, t: Thing, x: str) -> str {
+    if w.is_postgres() { return "to_jsonb($x)" }
+    "JSON_OBJECT(${std.text.join(t.fields.map { f => "${w.text(f.name)}, $x.${w.q(f.name)}" }, ", ")})"
 }
 /// Puts a row in a list, or takes the place of the one there.
 fn Sql.remember(w: Sql, list: str, select: str) -> str {
@@ -353,7 +354,7 @@ fn Sql.server_change(mut w: Sql, name: str, m: Meaning, set: Option<str>, note: 
 }
 
 /// `own`: what comes before everything. `first`: what is waited for as things change, and `locks`: how to wait for the rest.
-fn Sql.parts(mut w: Sql, reach: Reach, own: str, first: str, locks: str) -> Parts {
+fn Sql.parts(mut w: Sql, reach: Reach, own: str, first: str, locks: str, lost: Vec<u64>) -> Parts {
     let s = w.spec.clone()
     let out = Parts {}
     if !own.is_empty() { out.tables.push(sql_file("tables/_given", own)) }
@@ -399,7 +400,7 @@ fn Sql.parts(mut w: Sql, reach: Reach, own: str, first: str, locks: str) -> Part
     let indexes = ""
     for x in reach.sought() { let t: Thing = s.things[x.0].clone(); if x.1 != "id" { let f = field_in(t, x.1); if f.kind != .Ref { indexes.push(w.index(t, f)) } } }
     if !indexes.is_empty() { out.rules.push(sql_file("rules/_indexes", indexes)) }
-    let last = if w.is_postgres() { w.postgres_settles(reach, acts, checks, locks) } else { w.mysql_settles(reach, acts, checks, locks) }
+    let last = if w.is_postgres() { w.postgres_settles(reach, acts, checks, locks) } else { w.mysql_settles(reach, acts, checks, locks, lost) }
     if !last.is_empty() {
         if !learns.is_empty() { last.push("\n-- Run this after putting rows in some other way: nothing reacts to what is there already.\n${w.routine("given_learn", learns, Given {})}${if w.is_postgres() { "SELECT ${w.q("given_learn")}();" } else { w.call("given_learn") }}\n") }
         out.rules.push(sql_file("rules/zz_settle", last))

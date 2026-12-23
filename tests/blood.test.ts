@@ -314,7 +314,7 @@ describe('building', () => {
     }
   }, 60_000)
   // With no database there both write the same files, and say in the same words that nothing tried them.
-  for (const to of ['postgres'])
+  for (const to of ['postgres', 'mysql'])
     test(`makes the same for ${to}, from every sample and from programs made at random`, () => {
       const all = Object.fromEntries(EVERY.map((f) => [f, readFileSync(f, 'utf8')]))
       const nowhere = { PGHOST: '/nowhere', MYSQL_UNIX_PORT: '/nowhere/s' }
@@ -429,13 +429,6 @@ Show users as a list with last-name, sorted by last-name.` }, TO_BLOOD)
     const r = alone(['build', 'app.given', '--to', 'svelte'], dirname(process.execPath))
     expect(r.out).toContain('behaves as the sentences say')
   }, 60_000)
-  test('says so when a target is not in it yet', async () => {
-    const at = dir()
-    await Bun.write(`${at}/app.given`, 'A user has a name.')
-    const r = said([program, 'build', 'app.given', '--to', 'mysql'], at)
-    expect(r.err).toContain('mysql is not in this program yet')
-    expect(r.code).toBe(1)
-  })
 })
 
 describe('a database', () => {

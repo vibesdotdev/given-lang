@@ -8,7 +8,8 @@ import { build } from '../src/build'
 import type { Target } from '../src/targets/target'
 
 const root = mkdtempSync(join(tmpdir(), 'given-'))
-afterAll(() => rmSync(root, { recursive: true, force: true }))
+// Many small files take a while to remove on a busy machine, longer than the 5 seconds a hook gets.
+afterAll(() => rmSync(root, { recursive: true, force: true }), 60_000)
 let dirs = 0
 export const dir = () => join(root, String(++dirs))
 export const lock = () => ({ statements: [], checks: {}, built: {} })

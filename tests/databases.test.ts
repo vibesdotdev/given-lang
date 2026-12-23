@@ -90,7 +90,7 @@ describe.skipIf(!process.env.GIVEN_DATABASES)('the program in Blood', () => {
     if (p.exitCode) throw new Error(p.stdout.toString() + p.stderr.toString())
   }, 300_000)
   const make = (at: string, path: string, to: string) => { const r = spawnSync([program, 'build', path, '--to', to, '--upto', '1'], { cwd: at, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe', env: { ...process.env, NO_COLOR: '1' } }); return { out: r.stdout.toString(), err: r.stderr.toString() } }
-  for (const to of ['postgres']) {
+  for (const to of ['postgres', 'mysql']) {
     test(`tries every sample on ${to}`, () => {
       const at = dir()
       cpSync(root, at, { recursive: true })

@@ -220,12 +220,12 @@ sentence is listed with its line number.
   and `tests/samples.test.ts` lists which are waiting.
 - **Lifting knows a handful of common patterns** and reads only TypeScript and Svelte.
 
-## Next: not built yet
+## Written in Blood
 
 ### Not tied to Bun
 
-Bun is where this was quickest to try out, not a decision. The goal is one `given` program written in Blood, in
-[blood/](https://github.com/vibesdotdev/given-lang/tree/main/blood). It is held to the TypeScript one, so that neither is trusted alone: it has already shown that the
+Bun is where this was quickest to try out, not a decision. `given` is one program written in Blood, in
+[blood/](https://github.com/vibesdotdev/given-lang/tree/main/blood), and does everything itself. The older one in TypeScript is only there to compare it with, so that neither is trusted alone: it has already shown that the
 TypeScript checker took one situation for several, and missed one way of saying a limit, and that a set could be named
 after what it is made from, which nothing ever finished reading.
 
@@ -235,11 +235,12 @@ after what it is made from, which nothing ever finished reading.
 | Finding what breaks, loops or disagrees | done: tries the same situations and tells the same story, about 10 times as fast |
 | Suggesting sentences, following examples, and warning about rights | done: the same sentences, stories and warnings |
 | Reading sentences, saying them back, and the published form | done: the same meanings, words and refusals, over tens of thousands of scrambled texts |
-| The `given` command | `read`, `check`, `build`, `core` and `forms`: the same output and the same exit code. One file that needs nothing else, for Linux, macOS and Windows. Code it can't run where it is, it writes, calls untried, and ends with 2 |
+| The `given` command | done: the same output and the same exit code. One file that needs nothing else, for Linux, macOS and Windows. Code it can't run where it is, it writes, calls untried, and ends with 2 |
 | The lock file | done: byte for byte the same, and tested by letting the two programs take turns on one folder |
 | Building Blood, TypeScript and Svelte, and building with any program as a target | done: the same files, tried against the same changes. TypeScript is run by whichever of Node, Bun and Deno is there |
-| Building for databases, data files and drafting | next. Until then the program in Blood says to use the TypeScript one |
-| Lifting | last. It needs TypeScript's and Svelte's own parsers, so it can stay a separate program |
+| Building for SQLite, Postgres and MySQL | done: the same files, tried on the real database with whatever is there to reach it |
+| Looking at data files, and drafting | done: the same words, and the same database after `--apply` |
+| Lifting | done. TypeScript and Svelte are read by the parsers of [blood-runes](https://github.com/aewing/blood-runes), which are built in |
 
 ## Open questions
 

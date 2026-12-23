@@ -40,16 +40,24 @@ cat >> team.given <<'END'
 Only add a session when its user is in active users.
 Whenever a user is removed from users, remove sessions with user equals that user.
 END
-given build team.given --to typescript    # or svelte, blood, or a target of your own by its path
+given build team.given --to typescript    # or svelte, sqlite, postgres, mysql, blood, or a target of your own by its path
 ```
 
 It runs on any Linux (x86-64 or arm64), on macOS 15 or later on Apple silicon, and on 64-bit Windows, where Blood itself is still
 experimental: there, unpack `given-windows-x64.zip` by hand. [install.sh](install.sh) holds what it downloads to the checksum
 it was released with.
 
-Reading, checking and writing code need nothing more. To *try* the code it wrote, `given` has to run it, with
-Node 22.18 or later, Bun or Deno for TypeScript and Svelte, and with [Blood](https://blood-lang.org) for Blood. Without those the files are there, `given` says
-they are not tried, and it ends with 2 and not 0, so that a script doesn't take them for tested.
+Reading, checking, writing code and lifting need nothing more. To *try* the code it wrote, `given` has to run it:
+
+| Made for | Tried with |
+|---|---|
+| TypeScript, Svelte | Node 22.18 or later, Bun or Deno |
+| SQLite, and `given data` | Node 22.13 or later, Bun, Deno or `sqlite3` |
+| Postgres, MySQL | `psql` or `mysql`, on a server where you may make a database |
+| Blood | [Blood](https://blood-lang.org) |
+
+Without those the files are there, `given` says they are not tried, and it ends with 2 and not 0, so that a script
+doesn't take them for tested.
 
 ### Build it yourself
 
@@ -62,23 +70,26 @@ cd blood && blood build given.main -o=../given && cd ..
 
 ### The rest of it
 
-Databases, `data`, `draft` and `lift` are [on their way](DESIGN.md#not-tied-to-bun) to that program. Until then they are in the
-one written in TypeScript, which says the same as the other, word for word, and keeps the same lock file. It needs [Bun](https://bun.sh):
+```sh
+given build samples/todo.given --to examples/targets/python    # a target of your own
+given data samples/todo.given --db todo.db       # what a database needs, and what in it breaks a promise
+given lift examples/lift/Members.svelte          # code to sentences
+given draft samples/todo.given "never more than two things on the go"   # loose English to sentences
+```
+
+`draft` runs `claude -p` unless `GIVEN_COMMAND` names another command. Nothing else uses a model.
+
+### Test it
+
+An older `given`, written in TypeScript, is still in [src/](https://github.com/vibesdotdev/given-lang/tree/main/src). Nobody needs it to use Given. The tests hold the two to
+the same words and files, and need [Bun](https://bun.sh) and Blood:
 
 ```sh
 bun install
-bun src/cli.ts check examples/users.given                 # read, check, build, core and forms, as above
-bun src/cli.ts build examples/users.given --to sqlite     # or postgres, mysql, and all of the above
-bun src/cli.ts build samples/todo.given --to examples/targets/python             # or a target of your own
-bun src/cli.ts data samples/todo.given --db todo.db       # what a database needs, and what in it breaks a promise
-bun src/cli.ts draft samples/todo.given "never more than two things on the go"   # loose English to sentences
-bun src/cli.ts lift examples/lift/Members.svelte          # code to sentences
-bun test tests                                            # tests/databases.sh bun test tests, with Postgres and MySQL
+bun test tests                       # tests/databases.sh bun test tests, with Postgres and MySQL
 ```
 
 [Every push](https://github.com/vibesdotdev/given-lang/actions) is tested, on real databases too, and builds the programs above and tries each in an empty place.
-
-`draft` runs `claude -p` unless `GIVEN_COMMAND` names another command. Nothing else uses a model.
 
 ## What to look at
 
