@@ -6,7 +6,7 @@
 **The idea.** Write what you mean. Formatting the file turns it into clear English that says exactly what will run, the way a
 code formatter settles spacing. The clear English is the program: it is what gets read, checked, kept and built.
 
-**Asked of you before it is built:** the four questions at the end.
+**Agreed, and being built.** The questions at the end are answered.
 
 ## What it is like
 
@@ -103,7 +103,7 @@ One run takes 17 seconds. In all three, both Spanish lines were made clear and t
 - **It missed what can be said**: one run called "Titles can't be empty" impossible, though "Only add a note when its title is not empty" is a sentence. Hence step 1.
 - **The lines are ours.** The real test is people who have never seen Given.
 
-## Lanes, once this is agreed
+## Lanes
 
 1. **More ways to say the 64 things**, without a model: at least 15 of the 25 plain sentences. In both programs.
 2. **`given fmt`**: readings, questions, "Not settled", the lock file. It replaces `draft`.
@@ -112,7 +112,7 @@ One run takes 17 seconds. In all three, both Spanish lines were made clear and t
 5. **A second language**, after 1 and 2.
 6. **A test with sentences we did not write**, for example from public issue trackers and requirement lists, scored by behaviour.
 
-## Questions
+## Questions, all answered as recommended
 
 1. **May `given build` go on while something is not settled?** Recommended: no, unless told to (`--unsettled`). "Only admins can see salaries" is not something to find out about after it is live.
 2. **Where should your own words be kept?** Recommended: in the lock file, so the program stays clean. The other way is a comment above each sentence.
