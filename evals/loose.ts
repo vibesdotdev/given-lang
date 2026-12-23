@@ -40,12 +40,11 @@ const cases: { base: string; wish: string; want?: string | string[] }[] = [
   { base: USERS, wish: 'email everyone when a user signs up' },
   { base: TODO, wish: 'sort my todos with the newest first', want: 'Instead of statement 5, show todos as a list with title, newest first.' },
   { base: SHOP, wish: 'let me search products by name' },
-  { base: USERS, wish: 'only admins can delete other users', want: [
-    'Given the signed-in user as me.\nOnly remove a user when I am an admin or it is me.',
-    'Given the signed-in user as me.\nOnly remove a user when I am an admin.',
-    'Given the signed-in user as me.\nOnly remove a user when I am an admin and it is not me.',
-    'Given the signed-in user as me.\nOnly remove a user when I am an admin.\nOnly change admin of a user when I am an admin.',
-  ] },
+  { base: USERS, wish: 'only admins can delete other users', want: ['', ' or it is me', ' and it is not me'].flatMap((who) => { // whether you may delete yourself is left open, and guarding the flag is welcome
+    const remove = `Given the signed-in user as me.\nOnly remove a user when I am an admin${who}.`
+    const change = `${remove}\nOnly change admin of a user when I am an admin`
+    return [remove, `${change}.`, `${change} or there are no admins.`]
+  }) },
   { base: SHOP, wish: 'cancel orders that are older than 30 days' },
 ]
 
