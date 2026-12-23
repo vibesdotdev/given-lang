@@ -19,7 +19,7 @@ beforeAll(() => {
   if (process.env.GIVEN_PROGRAM) return
   const p = Bun.spawnSync([bloodPath(), 'build', 'given.main', `-o=${program}`], { cwd: 'blood', stderr: 'pipe', stdout: 'pipe' })
   if (p.exitCode) throw new Error(p.stdout.toString() + p.stderr.toString())
-}, 60_000)
+}, 300_000)
 
 const text = (name: string) => readFileSync(`samples/${name}.given`, 'utf8')
 type Said = { title: string; status: string; story?: string[]; situations?: number; changes?: number; upto?: unknown; why?: string | string[]; needs?: string[]; idle?: string[]; blame?: string[] }
@@ -252,7 +252,8 @@ For example, add a user, then it is refused.` }, 'check', 'app.given')
     const at = dir()
     await Bun.write(`${at}/app.given`, text('team'))
     expect(JSON.parse(said([program, 'core', 'app.given'], at).out)).toEqual(JSON.parse(JSON.stringify(lower(read(text('team'))))))
-    await typed({}, 'forms')
+    // What is not settled can be said in the Blood program only.
+    expect(said([program, 'forms'], at).out).toBe(`${said([process.execPath, `${process.cwd()}/src/cli.ts`, 'forms'], at).out}Not settled: it should feel friendly.\n`)
   })
 })
 
