@@ -19,7 +19,7 @@ const ME = `${PEOPLE}Given the signed-in user as me.\n`
 
 describe('the lists of ordinary sentences', () => {
   // How many of each have to be read, or asked about, as they should be. No other may be read as something else.
-  for (const [list, enough] of [['known', 120], ['aside', 53], ['clarify', 24]] as const)
+  for (const [list, enough] of [['known', 120], ['aside', 53], ['clarify', 24], ['fresh', 33]] as const)
     test(list, () => {
       const tally: Record<How, number> = { right: 0, asked: 0, refused: 0, fairly: 0, WRONG: 0 }
       const wrong: string[] = []
@@ -97,6 +97,24 @@ test('conditions follow a link', () => {
   const base = `${PEOPLE}A session belongs to a user.\n`
   for (const start of ['There are never', 'Refuse anything that leaves'])
     expect(ask(given, base, `${start} sessions whose user is not active`).all.map((a) => a.says)).toEqual([[`${start} sessions where their user's active equals false.`]])
+})
+
+test('a word that is known in one place is known in the others', () => {
+  const base = 'A member has a name, an email and an active flag.\nA room has a name, a size number and an open flag.\nA booking has a paid flag and a price number and belongs to a member and belongs to a room.\n'
+  const all = (words: string) => ask(given, base, words).all.map((a) => a.says.join(' '))
+  const same: [string, string[]][] = [
+    ["Only add a booking when its room's open equals true.", ["You can't book a closed room", "A room can't be booked if it is closed", 'Rooms can only be booked when they are open']],
+    ["Whenever a booking is added to bookings, set open of that booking's room to false.", ['When a member books a room, close it', 'When a room is booked, close it', 'Booking a room closes it', 'Rooms close when they are booked']],
+    ['Whenever a member is removed from members, remove bookings with member equals that member.', ['When a member leaves, their bookings go too', 'When a member goes, so do their bookings', 'Deleting a member cancels all of their bookings']],
+    ['Refuse anything that leaves more than 3 bookings per member.', ['Members are limited to 3 bookings each', 'Members can have 3 bookings at most', "A member can't book more than 3 rooms"]],
+    ['Refuse anything that leaves more than 1 booking per room.', ['A room can only be booked once', "A room can't be booked twice"]],
+    ['Refuse anything that leaves more than 1 member per email.', ['Each email can only be used once', "An email can't be used more than once", "Two members can't share an email"]],
+    ['Show bookings as a list with paid and price, highest price first.', ['Show the bookings, most expensive first', 'Show the most expensive bookings first']],
+  ]
+  for (const [is, said] of same) for (const x of said) expect([x, ...all(x)]).toEqual([x, is])
+  const why = (words: string) => ask(given, base, words).trouble?.message
+  expect(why('Show the rooms, most expensive first')).toBe('a room has no number that says how expensive it is')
+  expect(why('There must always be at least one active member')).toBe('sentences can say that there are never too many, but not that there are always enough')
 })
 
 test('one of them is never read as all of them, however it is said', () => {

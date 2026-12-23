@@ -221,6 +221,10 @@ what happens. Every way of doing that which leads to a meaning is said in the cl
   that is only checked. "Users who aren't active can't add notes" can be about who is asking or about whose note it is.
 - **None** is refused, with the one or two closest clear sentences, filled in with the words that were used.
 
+In the clear form too, **"the member" is never all of them**. After an event about a booking it is that booking's member. If a
+task belongs to two members, or a member can have many bookings, it is refused with the clear sentences to choose from. Removing,
+marking or changing all of them needs the plural: "remove members".
+
 `readings` in [blood/readings.blood](blood/readings.blood) gives all of them, for something that wants to ask. One reading can
 be more than one sentence. Something that can be said but changes nothing, such as "Admins can delete notes", is refused with the reason.
 [tests/ways](tests/ways) has the lists of sentences this is measured with: `bun tests/ways/score.ts known show`.

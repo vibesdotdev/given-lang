@@ -389,10 +389,12 @@ fn Way.group(mut w: Way, with_too: bool) -> Group fails { Trouble } {
 /// What to call a group. "Notes that are not done" is "not done notes".
 fn Group.short(g: Group) -> str {
     let ws = std.text.lower(g.called).split(" ")
-    let k = (ws.find_index { x => among(x, "who that which") }) ?? { return std.text.lower(g.called) }
-    if k == 0 || k + 2 >= ws.len() || !among(ws[k + 1], "is are") { return std.text.lower(g.called) }
+    if ws.len() > 1 && among(ws[0], "all every each") { ws = ws.slice(1, ws.len()) }
+    let said = std.text.join(ws, " ")
+    let k = (ws.find_index { x => among(x, "who that which") }) ?? { return said }
+    if k == 0 || k + 2 >= ws.len() || !among(ws[k + 1], "is are") { return said }
     let not = ws[k + 2] == "not"
-    if k + (if not { 4 } else { 3 }) != ws.len() { return std.text.lower(g.called) }
+    if k + (if not { 4 } else { 3 }) != ws.len() { return said }
     "${if not { "not " } else { "" }}${singular(ws[ws.len() - 1])} ${std.text.join(ws.slice(0, k), " ")}"
 }
 fn Way.grouped(mut w: Way, with_too: bool) -> Group fails { Trouble } {
@@ -510,6 +512,12 @@ fn Way.measure(w: Way, t: u64, names: str) -> Option<Field> {
 }
 /// "products cheaper than 10", "older than 18"
 fn Way.compared(mut w: Way, t: u64) -> Option<Pred> fails { Trouble } {
+    let at = w.i
+    if w.how() is .Some(op) { if w.number() is .Some(n) { if !w.done() { // "over 100 high", "more than 20 litres"
+        if measured(w.peek(0), "") is .Some(x) { if w.measure(t, x.0) is .Some(f) { w.i += 1; return .Some(two(op, get(f.name, var("row")), number_of(n))) } }
+        if w.sees_field(0, t) { let f = w.field(t)?; if f.kind == .Number { return .Some(two(op, get(f.name, var("row")), number_of(n))) } }
+    } } }
+    w.i = at
     if w.done() || !w.sees(0, "more less") || !w.sees(1, "than") { return .None }
     let m = measured(w.toks[w.i].raw, "er") ?? { return .None }
     let f = w.measure(t, m.0) ?? { return .None }
@@ -633,10 +641,17 @@ fn Way.being(mut w: Way, x: Ref) -> Vec<Pred> fails { Trouble } {
         if !said.is_empty() { if w.state_pred(at, said) is .Some(p) { w.i += 1; if w.any("flag") {}; return [p] } }
         w.i = i
         if w.any("in among") || w.eat("1 of") { // in a set that has a name
-            if w.noun() is .Some(g) { w.must(g.t == t)?; return [.Test { of: .Some { set: g.from.clone(), name: "x", so: .Two { op: .Eq, a: get("id", var("x")), b: x.e.clone() } } }] }
-            fail w.lost()
+            let set = w.i
+            if w.noun() is .Some(g) { if g.t == t { return [.Test { of: .Some { set: g.from.clone(), name: "x", so: .Two { op: .Eq, a: get("id", var("x")), b: x.e.clone() } } }] } }
+            w.i = set - 1
         }
         if w.sees(0, "with without") { return w.with(x)? }
+        if w.any("in on at") { // "in a bed": one that there still is
+            let g = w.group(true)?
+            let of = w.member(at, w.link(t, g.t)?)
+            if g.so.is_empty() { w.must(!g.many)?; return [.Test { of: .Some { set: g.from.clone(), name: "x", so: .Two { op: .Eq, a: get("id", var("x")), b: of.e.clone() } } }] }
+            return w.preds_of(g.so, w.at_of(of)?)
+        }
         if w.any("by for of from") { return w.preds_of(w.linked(t)?, at) }
         // "its author is me", "its reviewer is its owner"
         let y = w.refers()?

@@ -4,7 +4,9 @@ namespace given.english
 // sentence is built like is for ways.blood; here it is only which words say the same.
 
 /// Said one way for another, wherever it comes. The first that fits is taken, so longer ones come first. Nothing means it adds nothing.
-priv const SAME: [(str, str); 153] = [
+priv const SAME: [(str, str); 187] = [
+    ("show me", "show"), ("show us", "show"), ("give me", "show"),
+    ("look after", "have"), ("looks after", "has"), ("be worth", "have"), ("is worth", "has"), ("are worth", "have"), ("be called off", "be removed"), ("called off", "cancelled"), ("call off", "cancel"), ("calls off", "cancels"), ("pull out", "remove"), ("pulls out", "removes"), ("pulling out", "removing"), ("pulled out", "removed"), ("wider than", "more than"), ("narrower than", "less than"), ("deeper than", "more than"), ("faster than", "more than"), ("slower than", "less than"), ("need both", "must have"), ("needs both", "must have"), ("have both", "have"), ("has both", "has"), ("be both", "be"), ("are both", "are"), ("is both", "is"), ("i want list of", "show"), ("we want list of", "show"), ("i need list of", "show"), ("we need list of", "show"), ("gets rid of", "removes"), ("getting rid of", "removing"),
     ("must have been", "must be"), ("have not been", "are not"), ("has not been", "is not"), ("have never been", "are not"), ("has never been", "is not"), ("have been", "are"), ("has been", "is"), ("had been", "was"), ("limit of", "at most"), ("go away", "go"), ("goes away", "goes"), ("more than once", "more than 1 times"), ("older than", "more than"), ("younger than", "less than"), ("heavier than", "more than"), ("lighter than", "less than"), ("taller than", "more than"),
     ("no more than", "at most"), ("not more than", "at most"), ("up to", "at most"), ("maximum of", "at most"), ("no fewer than", "at least"), ("no less than", "at least"), ("minimum of", "at least"),
     ("no later than", "on or before"), ("not later than", "on or before"), ("no earlier than", "on or after"), ("not earlier than", "on or after"), ("later than", "after"), ("earlier than", "before"),
@@ -43,7 +45,7 @@ fn is_form(said: str, verb: str) -> bool {
     forms.contains(said)
 }
 priv const DOING: [(Doing, str); 8] = [
-    (.Remove, "remove delete erase discard cancel drop clear"), (.Add, "add create write make post place submit enter open"), (.Change, "change edit update modify alter rename"),
+    (.Remove, "remove delete erase discard cancel drop clear wipe"), (.Add, "add create write make post place submit enter open"), (.Change, "change edit update modify alter rename"),
     (.Mark, "mark flag"), (.Set, "set reset"), (.Up, "increase raise increment"), (.Down, "decrease reduce lower decrement subtract"), (.Show, "show list display see"),
 ]
 @derive(Copy, Eq)
@@ -67,8 +69,8 @@ fn makes(state: str) -> Vec<str> {
     if state.ends_with("ve") { return ["${cut(state, 0, state.len - 1)}ate"] }
     [state.clone()]
 }
-priv const MADE: [(str, str); 12] = [
-    ("paid", "pay settle"), ("sent", "send"), ("sold", "sell"), ("done", "finish complete"), ("finished", "finish complete"), ("completed", "complete finish"), ("hidden", "hide"), ("lost", "lose"), ("public", "publish"), ("visible", "unhide"), ("open", "open reopen"), ("won", "win"),
+priv const MADE: [(str, str); 13] = [
+    ("dead", "die kill"), ("paid", "pay settle"), ("sent", "send"), ("sold", "sell"), ("done", "finish complete"), ("finished", "finish complete"), ("completed", "complete finish"), ("hidden", "hide"), ("lost", "lose"), ("public", "publish"), ("visible", "unhide"), ("open", "open reopen"), ("won", "win"),
 ]
 /// Two words for one state, and two that are never both so.
 priv const ALIKE: [(str, str); 3] = [("done", "finished completed complete"), ("finished", "done completed complete"), ("completed", "done finished complete")]
@@ -92,7 +94,8 @@ fn comes_of(noun: str, verb: str) -> bool {
 }
 
 /// Words for having more or less of something, and the fields that hold how much.
-priv const MEASURED: [(str, str, str); 7] = [
+priv const MEASURED: [(str, str, str); 10] = [
+    ("wide", "narrow", "width"), ("deep", "shallow", "depth"), ("fast", "slow", "speed"),
     ("expensive costly pricey", "cheap", "price cost amount fee"), ("old", "young", "age"), ("big large", "small", "size"), ("long", "short", "length duration"), ("heavy", "light", "weight"), ("high tall", "low short", "height"), ("good", "bad", "rating score stars"),
 ]
 /// "cheapest" and "cheaper" for "cheap", "biggest" for "big", with `end` as "est" or "er".

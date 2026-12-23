@@ -101,7 +101,7 @@ fn Way.event_of(w: Way, g: Group, added: bool, state: Vec<Pred>, owned: bool, di
 fn Way.event(mut w: Way) -> Event fails { Trouble } {
     let at = w.i
     if w.pick(2) == 0 { // someone does it
-        if !w.any("someone anyone i you they") { let g = w.group(false)?; w.must(!g.many && g.so.is_empty())? }
+        if !w.any("someone anyone i we you they") { let g = w.group(false)?; w.must(!g.many && g.so.is_empty())? }
         return w.event_done()?
     }
     w.i = at
@@ -393,7 +393,7 @@ fn Way.every(mut w: Way) fails { Trouble } {
     let unit: i64 = if u == "second" { 1 } else if u == "minute" { 60 } else if u == "hour" { 3600 } else if u == "day" { 86400 } else { fail w.lost() }
     w.must(many > 0 && many < 100000)?
     if at == 0 { w.eat(",") } else { w.must(w.done())?; w.i = 0; w.end = at }
-    let does = w.effects(.None)?
+    let does = if w.active(w.peek(0)) { w.effects(.None)? } else { w.undergoes(.None)? } // "dead plants get removed every day"
     w.must(w.done())?
     w.end = w.toks.len()
     w.i = w.end
@@ -809,7 +809,7 @@ fn Way.limit(mut w: Way) fails { Trouble } {
         if never { not = !not }
         let verb = w.word()?
         let makes = w.noun_of(verb)
-        w.must(among(verb, "have has get gets") || doing(verb) == .Add || makes.is_some())?
+        w.must(among(verb, "have has get gets hold holds contain contains take takes fit fits keep keeps") || doing(verb) == .Add || makes.is_some())?
         if m is .Some(x) { if x.only { w.i -= 1; w.toks[w.i] = word_as("only") } }
         let max = w.at_most(not)?
         w.must(max > 0)?
@@ -861,7 +861,7 @@ fn Way.limit(mut w: Way) fails { Trouble } {
         w.must(!k.only && !(no && k.not))?
         if k.not { not = true }
         // "Admins can have more than 5 notes" stops nobody.
-        if k.may && !not && !w.sees(1, "at") { fail w.no(MAY) }
+        if k.may && !not && !w.sees(1, "at") { w.must(w.toks[w.end - 1].t != "times")?; fail w.no(MAY) }
     }
     if w.eat("never") { not = !not }
     if m is .None { w.must(w.sees(0, "is are has have need needs"))? } // or it doesn't say anything
@@ -898,6 +898,13 @@ fn Way.none_like(mut w: Way) fails { Trouble } {
     if w.eat("refuse anything that leaves") || w.eat("refuse") { // the clear form, with a group it doesn't know
         let g = w.group(true)?
         w.must(w.done() && !g.so.is_empty())?
+        return w.never(.Never { which: Some { from: g.from, so: g.so } }, true)?
+    }
+    if !w.sees(0, "there") { // "Bookings for closed rooms are not allowed"
+        let g = w.group(true)?
+        w.must(g.many && !g.so.is_empty() && w.any("is are") && w.eat("not") && w.any("allowed accepted permitted") && w.done())?
+        if w.toks[w.i - 1].t == "accepted" || w.pick(2) == 0 { w.because("It is only about adding one"); return w.allowed(Act { act: .Add, field: .None, g }, [], false, false, true)? }
+        w.because("There may never be any")
         return w.never(.Never { which: Some { from: g.from, so: g.so } }, true)?
     }
     w.must(w.eat("there"))?
@@ -1046,6 +1053,7 @@ fn Way.how_often(mut w: Way) fails { Trouble } {
     let g = Group { t: 0, from: "", so: [] }
     let field = ""
     let other = ""
+    let both = false
     if done_to {
         let .Some(a) = about else { fail w.lost() }
         w.must(a.by.is_none())?
@@ -1067,11 +1075,12 @@ fn Way.how_often(mut w: Way) fails { Trouble } {
         field = by.name.clone()
         if !w.sees_number(0) && !w.sees(0, "only at more") {
             w.any("for in on to about")
-            w.any("same")
+            let same = w.any("same")
             let of = w.group(false)?
             w.must(of.so.is_empty() && !of.many)?
             other = w.link(t, of.t)?.name.clone()
             w.must(other != field)?
+            both = same
         }
     }
     if w.any("only") { m.only = true }
@@ -1081,7 +1090,7 @@ fn Way.how_often(mut w: Way) fails { Trouble } {
     if !other.is_empty() {
         let name = w.spec.things[g.t].name.clone()
         if max > 1 { fail w.no("sentences can limit how many ${w.many(g.t)} there are for each $field or for each $other, but not for both together, unless it is one") }
-        if w.pick(2) == 0 { w.because("One $name for the same $field and $other"); return w.together(g, [field, other], m.stops)? }
+        if both || w.pick(2) == 0 { w.because("One $name for the same $field and $other"); return w.together(g, [field, other], m.stops)? }
         w.because("One $name for each $field, whatever the $other")
     }
     w.never(.AtMost { max, of: Some { from: g.from.clone(), so: g.so.clone() }, per: .Some(field) }, m.stops)?
