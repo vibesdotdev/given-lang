@@ -1,5 +1,5 @@
 import { blankOf, camel, canonical, isMe, kept, pascal, plural, singular, slug, thingOf, type Effect, type Expr, type Limit, type Lit, type Meaning, type Numbered, type Pred, type Some, type Spec, type Thing, type Value } from '../ir'
-import { sayerOf } from '../say'
+import { lasting, sayerOf } from '../say'
 import type { Target, Unit } from './target'
 
 export const RUNTIME = await Bun.file(new URL('./given.runtime.ts', import.meta.url)).text()
@@ -216,6 +216,7 @@ export function logicUnits(spec: Spec): Unit[] {
           if (m.kind === 'refuse') return `${w.limit(m.what, sayerOf(spec).say(m))}\n`
           if (m.kind === 'guard') {
             const t = spec.things.get(m.thing)!
+            if (m.settled) return `${w.runtime('settled')}(${w.set(t.plural)}, ${lit(key(m.field!))}, ${why})\n`
             return `${w.runtime('only')}(${w.set(t.plural)}).${m.act}(${w.test(m.when, t)}, ${why}${m.field ? `, ${lit(key(m.field))}` : ''})\n`
           }
           const it = camel(thingOf(spec, m.set.from).name)
@@ -223,6 +224,18 @@ export function logicUnits(spec: Spec): Unit[] {
           return `${w.runtime('whenever')}(${w.some(m.set)}).${m.on === 'added' ? 'gains' : 'loses'}((${it}) => {\n${iff}${body(m.do, it)}})\n`
         })()
         return `${w.imports()}\n${doc(spec, m)}${code}`
+      },
+    })
+  }
+  const links = [...spec.things.values()].flatMap((t) => t.fields.flatMap((f) => (f.type === 'ref' ? [{ t, f, to: plural(f.to) }] : [])))
+  if (links.length) {
+    index.push(`import './rules/links'`)
+    units.push({
+      path: 'rules/links.ts',
+      text: () => {
+        const w = new TsWriter(spec)
+        const code = links.map(({ t, f, to }) => `${w.runtime('belongs')}(${w.set(t.plural)}, ${lit(key(f.name))}, ${w.set(to)}, ${lit(lasting(t, f))})\n`).join('')
+        return `${w.imports()}\n// What nobody has to say: a link is always to something.\n${code}`
       },
     })
   }

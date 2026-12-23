@@ -5,7 +5,8 @@ promises that get checked. They compile to Blood, TypeScript, Svelte, SQLite, Po
 target for, and existing TypeScript, Svelte and SQLite databases can be turned back into sentences.
 
 **Status: an experiment.** The ideas work on small programs. See [DESIGN.md](DESIGN.md) for what is
-proved, what is only tested, and what is missing.
+proved, what is only tested, and what is missing, and [PRIOR-ART.md](PRIOR-ART.md) for how it compares with Alloy, TLA+, Dafny,
+Inform, Gherkin, Datalog, SQL and asking a model, including where it is worse.
 
 ```
 Given user with ID equals 4 as user A, and user array from @db.users,
@@ -18,35 +19,66 @@ There are never sessions whose user is not in active users.
 
 ## Try it
 
-Needs [Bun](https://bun.sh), and [Blood](https://blood-lang.org) for the Blood target.
+`given` is one file of about 2 MB that needs nothing else. **Nothing is released yet**, so the first line below says so and
+stops, until there is a version on the [releases page](https://github.com/vibesdotdev/given-lang/releases). Until then,
+[build it](#build-it-yourself).
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/vibesdotdev/given-lang/main/install.sh | sh     # into ~/.local/bin
+
+cat > team.given <<'END'
+A user has a name and an active flag.
+A session belongs to a user.
+Get users with active equals true as active users.
+Whenever a user is removed from active users, remove that user's sessions.
+There are never sessions whose user is not in active users.
+END
+given read team.given     # what it understood
+given check team.given    # two promises break: it tells how, and gives a sentence to append for each
+
+cat >> team.given <<'END'
+Only add a session when its user is in active users.
+Whenever a user is removed from users, remove sessions with user equals that user.
+END
+given build team.given --to typescript    # or svelte, blood, or a target of your own by its path
+```
+
+It runs on any Linux (x86-64 or arm64), on macOS 15 or later on Apple silicon, and on 64-bit Windows, where Blood itself is still
+experimental: there, unpack `given-windows-x64.zip` by hand. [install.sh](install.sh) holds what it downloads to the checksum
+it was released with.
+
+Reading, checking and writing code need nothing more. To *try* the code it wrote, `given` has to run it, with
+Node 22.18 or later, Bun or Deno for TypeScript and Svelte, and with [Blood](https://blood-lang.org) for Blood. Without those the files are there, `given` says
+they are not tried, and it ends with 2 and not 0, so that a script doesn't take them for tested.
+
+### Build it yourself
+
+`given` is written in [Blood](https://blood-lang.org), in [blood/](https://github.com/vibesdotdev/given-lang/tree/main/blood). With Blood 0.0.19 and Clang 16 or later:
+
+```sh
+cd blood && blood build given.main -o=../given && cd ..
+./given check samples/todo.given
+```
+
+### The rest of it
+
+Databases, `data`, `draft` and `lift` are [on their way](DESIGN.md#not-tied-to-bun) to that program. Until then they are in the
+one written in TypeScript, which says the same as the other, word for word, and keeps the same lock file. It needs [Bun](https://bun.sh):
 
 ```sh
 bun install
-bun src/cli.ts read examples/users.given                  # what it understood
 bun src/cli.ts now examples/workshop.given                # a long file as it is now, without what was replaced
 bun src/cli.ts why examples/workshop.given 101            # how a sentence came to be, and what rests on it
-bun src/cli.ts check examples/users.given                 # what breaks, fights or loops
-bun src/cli.ts build examples/users.given --to blood      # or typescript, svelte, sqlite, postgres, mysql
+bun src/cli.ts check examples/users.given                 # read, check, build, core and forms, as above
+bun src/cli.ts build examples/users.given --to sqlite     # or postgres, mysql, and all of the above
 bun src/cli.ts build samples/todo.given --to examples/targets/python             # or a target of your own
 bun src/cli.ts data samples/todo.given --db todo.db       # what a database needs, and what in it breaks a promise
 bun src/cli.ts draft samples/todo.given "never more than two things on the go"   # loose English to sentences
 bun src/cli.ts lift examples/lift/Members.svelte          # code to sentences
-bun src/cli.ts forms                                      # the sentences it knows
-bun test tests
+bun test tests                                            # tests/databases.sh bun test tests, with Postgres and MySQL
 ```
 
-Going from sentences to a tested program doesn't need Bun. `given` is also one program written in Blood:
-
-```sh
-cd blood && blood build given.main -o=../given && cd ..
-./given check samples/todo.given                  # also read, now, why, core and forms
-./given fmt notes.given                           # makes what you wrote in your own words clear
-./given build samples/todo.given --to svelte      # or typescript, blood, or a target of your own by its path
-```
-
-It says the same as the one above, word for word, keeps the same lock file, and checks faster. What it makes in TypeScript is
-tried with Node, Bun or Deno, whichever is there. Databases, `data`, `draft` and `lift` are
-[on their way](DESIGN.md#not-tied-to-bun).
+[Every push](https://github.com/vibesdotdev/given-lang/actions) is tested, on real databases too, and builds the programs above and tries each in an empty place.
 
 ### Write it your way
 

@@ -8,6 +8,8 @@
                       └──check──▶  every reachable situation, up to N of each thing
 ```
 
+What this owes to Alloy, TLA+, Ivy, Inform, Datalog, SQL and others, and where they do better, is in [PRIOR-ART.md](PRIOR-ART.md).
+
 ## Decisions
 
 1. **The middle form is the program.** English is read into it, targets are generated from it, and code
@@ -28,8 +30,17 @@
 
 ## What is checked
 
-`given check` starts from an empty world and tries every possible change, in every order, up to a small
-number of each thing. It reports:
+`given check` starts from an empty world and tries every change that anyone could make from outside, in every order, up to a
+small number of each thing: adding, removing, and changing any one or several fields at once. There are three answers, and
+only the first is good news:
+
+- **holds**, followed by what was covered: "up to 2 books and 2 loans". Where numbers matter, it lists the ones it tried.
+  They are chosen from what the sentences compare and add up, so that both sides of every limit are reached.
+- **broken**, with the shortest story that breaks it.
+- **gave up**, with why: there was too much to try, or the sentences go on adding for ever. That is not a yes. `given build`
+  builds nothing then, unless told `--even-if-unsure`, and never builds what is broken.
+
+What it looks for:
 
 - **Broken promises:** the shortest story that breaks one, and sentences that would fix it. Suggested
   sentences are checked before they are offered.
@@ -37,7 +48,14 @@ number of each thing. It reports:
 - **Loops:** sentences that set each other off and never finish.
 - **What a promise rests on:** the statements that would break it if they were removed.
 
-`given build` then replays the same changes through the generated code and compares every result.
+**What something belongs to is settled when it is made.** "A loan belongs to a book" means that book, for as long as the loan
+is there, so nobody has to write a sentence against moving it. A program that does want it to change says so: with a
+"whenever", a button or a clock that sets it, with "Only change the book of a loan when …", or by showing an input for it. The same goes for what a
+question to the outside says, once it is asked. Every target refuses such a change in words, "A loan's book is settled when it is made.",
+and an id never changes at all. Code from outside can also ask to belong to something that isn't there. That is refused too.
+
+`given build` then replays the same changes through the generated code, the refused ones too, and compares every result. A
+comparison in which nothing could be tried is a failure, not agreement.
 
 ## The program as it is now
 
@@ -196,7 +214,8 @@ message from its input, writes one answer and stops, so it can be written in any
 
 ### The published form
 
-`given core app.given` prints it. The types are in [src/core.ts](https://github.com/vibesdotdev/given-lang/blob/main/src/core.ts), and `given` is its version.
+`given core app.given` prints it. The types are in [src/core.ts](https://github.com/vibesdotdev/given-lang/blob/main/src/core.ts), and `given` is its version. In version 2, a `set`
+change has `with`, any number of fields that change at once, and what is settled is a guard like any other.
 
 - The middle form has a short way to say each common thing. This has one way for everything, so there is less to
   support: every condition is one expression, and every limit is a set of things that are `wrong`.
@@ -206,7 +225,9 @@ message from its input, writes one answer and stops, so it can be written in any
 - A change is followed by rounds. In each, find everyone who joined or left a rule's set since the last round, then
   do what those rules say, in order. Stop when nobody did. A rule's `if` is read as things are when its turn comes.
 - `guards` are asked just before each single change, about the row as it is. Setting a field to what it is already changes nothing.
-- `refuses` are looked at once at the end. What was already wrong before the change doesn't count.
+  When several change at once, every guard sees the row as it was before any of them. An id never changes.
+- `refuses` are looked at once at the end. What was already wrong before the change doesn't count. A promise marked `implied` is
+  one too: nothing may belong to something that isn't there.
 - Everything in an effect is worked out before any of it happens.
 
 ## Loose English
@@ -247,7 +268,10 @@ sentence is listed with its line number.
 ## What this does not do
 
 - **It is not a proof for any number of things.** It covers every case up to N of each (2 unless you
-  say otherwise). Most mistakes of this kind show up with two or three, but that is not a proof.
+  say otherwise), and the numbers and dates it lists. Most mistakes of this kind show up with two or three, but that is not a proof.
+- **Several changes in one transaction are not tried.** A database judges them together, when they are kept. The
+  checker makes each change by itself, with everything it sets off.
+- **Of things with very many fields, only every two changed together are tried,** and the check then says that it gave up.
 - **It cannot tell whether a sentence says what you meant.** Saying it back is the only safeguard.
 - **Generated programs only keep things in SQLite.** Postgres and MySQL are targets: they apply the sentences
   themselves, for any program that uses them. `connect` and `given data` don't reach them yet.
@@ -273,11 +297,11 @@ after what it is made from, which nothing ever finished reading.
 | Finding what breaks, loops or disagrees | done: tries the same situations and tells the same story, about 10 times as fast |
 | Suggesting sentences, following examples, and warning about rights | done: the same sentences, stories and warnings |
 | Reading sentences, saying them back, and the published form | done: the same meanings, words and refusals, over tens of thousands of scrambled texts |
-| The `given` command | `read`, `now`, `why`, `check`, `build`, `core` and `forms`: the same output and the same exit code. Nothing else to install, except Blood itself to try the Blood it makes |
+| The `given` command | `read`, `now`, `why`, `check`, `build`, `core` and `forms`: the same output and the same exit code. One file that needs nothing else, for Linux, macOS and Windows. Code it can't run where it is, it writes, calls untried, and ends with 2 |
 | The lock file | done: byte for byte the same, and tested by letting the two programs take turns on one folder |
 | Building Blood, TypeScript and Svelte, and building with any program as a target | done: the same files, tried against the same changes. TypeScript is run by whichever of Node, Bun and Deno is there |
 | Making loose English clear | done, and only here: `given fmt` |
-| Building for databases, and data files | next. Until then `given build --to sqlite`, `postgres` or `mysql` in Blood says to use the TypeScript one |
+| Building for databases, and data files | next. Until then the program in Blood says to use the TypeScript one |
 | Lifting | last. It needs TypeScript's and Svelte's own parsers, so it can stay a separate program |
 
 ## Open questions

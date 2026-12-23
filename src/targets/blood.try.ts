@@ -1,5 +1,5 @@
 import { bloodConformance } from './blood'
-import type { Target } from './target'
+import { Untried, type Target } from './target'
 
 export const bloodPath = () => Bun.which('blood') ?? `${process.env.HOME}/.blood/bin/blood`
 
@@ -7,7 +7,8 @@ export const bloodPath = () => Bun.which('blood') ?? `${process.env.HOME}/.blood
 export const tryBlood: Target['tries'] = async (spec, dir, tries, { cases, fields }) => {
   await Bun.write(`${dir}/conform_tests.blood`, bloodConformance(spec, fields, cases))
   const run = (...args: string[]) => {
-    const p = Bun.spawnSync([bloodPath(), ...args], { cwd: dir, stdout: 'pipe', stderr: 'pipe' })
+    let p
+    try { p = Bun.spawnSync([bloodPath(), ...args], { cwd: dir, stdout: 'pipe', stderr: 'pipe' }) } catch { throw new Untried('Trying what was generated needs Blood, and it is not here: https://blood-lang.org') }
     return { ok: p.exitCode === 0, said: p.stdout.toString(), all: (p.stdout.toString() + p.stderr.toString()).trim() }
   }
   const test = run('test')

@@ -3,6 +3,13 @@ namespace given
 // What one check depends on, and every situation it can get into. src/check.ts is the same in TypeScript.
 
 const MAX_SITUATIONS: u64 = 60000
+const MAX_CHANGES: u64 = 3000000
+const MAX_KINDS: u64 = 100000 // of one thing: with more ways to make it than this, only every two fields of it are tried together
+const VAST_SITUATIONS: u64 = 5000 // and then a longer look says little more
+const VAST_CHANGES: u64 = 300000
+/// Up to about this many situations, there is time to try more numbers.
+const FEW: u64 = 5000
+const MANY: u64 = 20000
 
 // ---- what a check depends on
 
@@ -131,7 +138,7 @@ pub fn Reach.guard(mut r: Reach, m: Machine, g: Guard) {
     let first: Option<u64> = .None // there has to be something to change
     let some = false
     for f in 0..m.things[g.set].fields.len() {
-        if m.things[g.set].kinds[f] == .Ref { continue }
+        if m.settled(g.set, f) { continue }
         if first.is_none() { first = .Some(f) }
         if r.looked[g.set][f] { some = true }
     }
@@ -154,17 +161,34 @@ priv fn Reach.wide(m: Machine, written: bool) -> Reach {
     for e in m.everys { for d in e.does { r.does(m, d) } }
     for x in m.refuses { r.which(m, x.which) }
     for x in m.numbers { r.set(m, x.set); r.calc(m, x.so); if x.sum is .Some(s) { r.calc(m, s) } }
-    for g in m.guards { r.guard(m, g) }
+    for g in m.guards {
+        if g.settled() { if written { r.field(m, g.set, g.field ?? 0) }; continue }
+        r.guard(m, g)
+    }
     for s in 0..m.named.len() { r.set(m, s + m.things.len()) }
     for p in m.promises { if !p.implied { r.which(m, p.which) } }
+    // No sentence looks at anything. Then there is still making, changing and removing things.
+    if written && !r.used.contains(true) { for t in 0..m.things.len() { r.set(m, t); for f in 0..m.things[t].fields.len() { r.field(m, t, f) } } }
     r.close(m)
     r
 }
 
 // ---- the situations to try
 
-/// What each field is compared with anywhere, and which fields something is worked out from. Fields go by name alone.
-priv struct Compared { names: Vec<str>, lits: Vec<Vec<Lit>>, worked: Vec<bool> }
+/// What some sentences compare, which says what is worth trying. Fields go by name alone.
+priv struct Compared {
+    names: Vec<str> = [],
+    lits: Vec<Vec<Lit>> = [], // what each is compared with as it stands, or set to
+    worked: Vec<bool> = [], // is something worked out from it? Then one value more than usual is needed
+    tests: Vec<Test> = [], // every comparison that takes some working out
+    by: i64 = 0, // the furthest anything is counted up or down in one go
+    groups: Vec<bool>, // what is looked at as a group: how many there are, or whether there is one
+    ids: bool = false, // does it matter which id something has, beyond whether it is the same one?
+    seen: Vec<bool>, // the named sets looked into
+    asked: bool = true,
+    links: Vec<str>,
+}
+priv struct Test { op: Op, a: Calc, b: Calc, asked: bool } // asked: it is in what is being looked for
 
 priv fn Compared.at(mut c: Compared, name: str) -> u64 {
     if (c.names.find_index { x => x == name }) is .Some(i) { return i }
@@ -173,55 +197,194 @@ priv fn Compared.at(mut c: Compared, name: str) -> u64 {
     c.worked.push(false)
     c.names.len() - 1
 }
-priv fn Compared.with(mut c: Compared, name: str, e: Calc) -> bool {
-    let .Lit { value } = e else { return false }
+priv fn Compared.put(mut c: Compared, name: str, values: Vec<Lit>) {
+    if c.links.contains(name) { c.ids = true }
     let i = c.at(name)
-    if !c.lits[i].contains(value) { c.lits[i].push(value) }
-    true
+    for x in values { if !c.lits[i].contains(x) { c.lits[i].push(x) } }
+}
+/// Which field this gets, and of what.
+priv fn got(m: Machine, e: Calc) -> Option<(str, Calc)> {
+    match e {
+        .Get { table, field, of } => .Some((m.things[table].fields[field].clone(), of.clone()))
+        .Id { of } => .Some(("id", of.clone()))
+        _ => .None
+    }
+}
+priv fn Compared.is_id(c: Compared, m: Machine, e: Calc) -> bool { if got(m, e) is .Some(x) { c.links.contains(x.0) } else { false } }
+/// Everything a named set is made of is looked at too. Gives the thing it is made from.
+priv fn Compared.set(mut c: Compared, m: Machine, set: u64) -> u64 {
+    if set < m.things.len() { return set }
+    let at = set - m.things.len()
+    if !c.seen[at] { c.seen[at] = true; c.see(m, m.named[at].so) }
+    c.set(m, m.named[at].of)
+}
+priv fn Compared.group(mut c: Compared, m: Machine, set: u64) { let of = c.set(m, set); c.groups[of] = true }
+/// On both sides of where a comparison with a whole number changes its answer. `top` over `under` is that number.
+priv fn around(op: Op, top: i64, under: i64) -> [i64; 2] {
+    let p = if under < 0 { -top } else { top }
+    let q = abs(under)
+    let floor = if p % q < 0 { p / q - 1 } else { p / q }
+    if op == .Lt || op == .Ge { let ceil = if p % q == 0 { floor } else { floor + 1 }; [ceil - 1, ceil] } else { [floor, floor + 1] }
 }
 priv fn Compared.see(mut c: Compared, m: Machine, e: Calc) {
     match e {
         .Lit { .. } | .Var { .. } | .Me => {}
-        .Get { table, field, of } => { let i = c.at(m.things[table].fields[field]); c.worked[i] = true; c.see(m, of) }
-        .Id { of } | .Not { of } | .Divides { of, .. } => c.see(m, of)
-        .Find { id, .. } => c.see(m, id)
+        .Get { of, .. } | .Id { of } => { if got(m, e) is .Some(x) { let i = c.at(x.0); c.worked[i] = true }; c.see(m, of) }
+        .Not { of } => c.see(m, of)
+        .Divides { by, of } => { if got(m, of) is .Some(x) { c.put(x.0, [.Number { value: by }]) }; c.see(m, of) }
+        .Find { set, id } => { c.set(m, set); c.see(m, id) }
         .And { of } | .Or { of } => for x in of { c.see(m, x) }
-        .Some { so, .. } | .Count { so, .. } => c.see(m, so)
-        .Two { a, b, .. } | .Else { a, b } => {
-            if a is .Get { table, field, of } { if c.with(m.things[table].fields[field], b) { c.see(m, of); return } }
+        .Some { set, slot, so } | .Count { set, slot, so } => {
+            let just = false // just this one, and not the others
+            if so is .Two { op, a, .. } { if op == .Eq { if a is .Id { of } { if of is .Var { slot: s } { just = s == slot } } } }
+            if just { c.set(m, set) } else { c.group(m, set) }
+            c.see(m, so)
+        }
+        .Else { a, b } => { c.see(m, a); c.see(m, b) }
+        .Two { op, a, b } => {
+            if op != .Eq && op != .Ne && (c.is_id(m, a) || c.is_id(m, b)) { c.ids = true }
+            if op != .Plus && op != .Minus && op != .Times {
+                if got(m, a) is .Some(x) { if b is .Lit { value } {
+                    if value is .Number(n) { let r = around(op, n, 1); c.put(x.0, [.Number { value: r[0] }, .Number { value: r[1] }]) } else { c.put(x.0, [value]) }
+                    c.see(m, x.1)
+                    return
+                } }
+                c.tests.push(Test { op, a: a.clone(), b: b.clone(), asked: c.asked })
+            }
             c.see(m, a)
             c.see(m, b)
         }
     }
 }
-priv fn Compared.does(mut c: Compared, m: Machine, d: Does) {
-    match d {
-        .Remove { which } => c.see(m, which.so)
-        .Add { set, with, .. } => for f in 0..with.len() { if with[f] is .Some(x) { if !c.with(m.things[set].fields[f], x) { c.see(m, x) } } }
-        .Set { which, field, value } => {
-            c.see(m, which.so)
-            let name = m.things[m.base(which.set)].fields[field].clone()
-            if value is .Two { op, a, b } { // "add 2 to its count"
-                if (op == .Plus || op == .Minus) && is_row(a, field) { if !c.with(name, b) { c.see(m, b) }; return }
-            }
-            if !c.with(name, value) { c.see(m, value) }
+priv fn Compared.value(mut c: Compared, m: Machine, name: str, x: Calc) { if x is .Lit { value } { c.put(name, [value]) } else { c.see(m, x) } }
+priv fn Compared.does(mut c: Compared, m: Machine, all: Vec<Does>) {
+    for d in all { match d {
+        .Remove { which } => c.which(m, which)
+        .Add { set, each, with } => {
+            if each is .Some(e) { c.group(m, e) }
+            for f in 0..with.len() { if with[f] is .Some(x) { c.value(m, m.things[set].fields[f], x) } }
         }
-    }
+        .Set { which, field, value } => {
+            c.which(m, which)
+            if value is .Two { op, a, b } { if op == .Plus || op == .Minus { if b is .Lit { value: v } { if v is .Number(n) { if is_row(a, field) { // "add 2 to its count"
+                if abs(n) > c.by { c.by = abs(n) }
+                continue
+            } } } } }
+            c.value(m, m.things[m.base(which.set)].fields[field], value)
+        }
+    } }
 }
+priv fn Compared.which(mut c: Compared, m: Machine, w: Which) { c.set(m, w.set); c.see(m, w.so) }
 priv fn is_row(c: Calc, field: u64) -> bool {
     if c is .Get { field: f, of, .. } { if of is .Var { slot } { return f == field && slot == 0 } }
     false
 }
-priv fn Machine.compared(m: Machine) -> Compared {
-    let c = Compared { names: [], lits: [], worked: [] }
-    for s in m.named { c.see(m, s.so) }
-    for g in m.guards { c.see(m, g.when) }
-    for r in m.refuses { c.see(m, r.which.so) }
-    for r in m.promises { c.see(m, r.which.so) }
-    for r in m.rules { c.see(m, r.which.so); c.see(m, r.so); for d in r.does { c.does(m, d) } }
-    for e in m.everys { for d in e.does { c.does(m, d) } }
-    for b in m.buttons { for d in b.does { c.does(m, d) } }
+/// Of the sentences that matter to this, and of what is looked for.
+priv fn Machine.compared(m: Machine, r: Reach, about: Option<Which>, all: bool) -> Compared {
+    let links: Vec<str> = ["id"]
+    for t in m.things { for f in 0..t.fields.len() { if t.kinds[f] == .Ref && !links.contains(t.fields[f]) { links.push(t.fields[f].clone()) } } }
+    let c = Compared { groups: Vec.filled<bool>(m.things.len(), false), seen: Vec.filled<bool>(m.named.len(), false), links: move links }
+    if about is .Some(w) { c.which(m, w) }
+    c.asked = false
+    if all { for s in 0..m.named.len() { c.set(m, s + m.things.len()) } }
+    for i in 0..m.guards.len() { if r.guards[i] { c.see(m, m.guards[i].when) } }
+    for i in 0..m.refuses.len() { if r.refuses[i] { c.which(m, m.refuses[i].which) } }
+    for i in 0..m.rules.len() { if r.rules[i] { c.which(m, m.rules[i].which); c.see(m, m.rules[i].so); c.does(m, m.rules[i].does) } }
+    for i in 0..m.everys.len() { if r.everys[i] { c.does(m, m.everys[i].does) } }
+    for i in 0..m.buttons.len() { if r.buttons[i] { if m.buttons[i].set is .Some(s) { c.set(m, s) }; c.does(m, m.buttons[i].does) } }
     c
+}
+
+/// The numbers worth trying for each field, so that every comparison comes out both ways. src/core.ts says what the four are.
+priv struct Numbers { least: Vec<Vec<i64>>, must: Vec<Vec<i64>>, near: Vec<Vec<i64>>, far: Vec<Vec<i64>> }
+priv struct Part { e: Calc, field: Option<u64>, most: i64 } // what can be more or less in a comparison
+
+priv fn Compared.said(c: Compared, at: u64) -> Vec<i64> {
+    let out: Vec<i64> = []
+    for x in c.lits[at] { if x is .Number(n) { out.push(n) } }
+    out.sort_by { (a: i64, b: i64) -> Ordering => a.cmp(b) }
+    out
+}
+priv fn parts_in(mut c: Compared, m: Machine, e: Calc, scope: i64, mut parts: Vec<Part>) {
+    if e is .Two { op, a, b } { if op == .Plus || op == .Minus || op == .Times { parts_in(mut c, m, a, scope, mut parts); parts_in(mut c, m, b, scope, mut parts); return } }
+    if (parts.any { p => p.e == e }) { return }
+    if e is .Count { .. } { parts.push(Part { e: e.clone(), field: .None, most: scope }) }
+    if got(m, e) is .Some(x) {
+        let at = c.at(x.0)
+        let most: i64 = 0
+        for n in c.said(at) { if n > most { most = n } }
+        parts.push(Part { e: e.clone(), field: .Some(at), most })
+    }
+}
+priv fn exact(x: i64) -> Option<i64> { if abs(x) > BIGGEST { .None } else { .Some(x) } }
+priv fn now_at(e: Calc, parts: Vec<Part>, now: Vec<i64>) -> Option<i64> {
+    if e is .Lit { value } { return if value is .Number(n) { exact(n) } else { .None } }
+    if e is .Two { op, a, b } { if op == .Plus || op == .Minus || op == .Times {
+        let x = now_at(a, parts, now) ?? { return .None }
+        let y = now_at(b, parts, now) ?? { return .None }
+        return exact(match op { .Plus => x + y, .Minus => x - y, _ => times(x, y) })
+    } }
+    let i = (parts.find_index { p => p.e == e }) ?? { return .None }
+    exact(now[i])
+}
+priv fn Test.apart(t: Test, parts: Vec<Part>, now: Vec<i64>) -> Option<i64> {
+    let x = now_at(t.a, parts, now) ?? { return .None }
+    let y = now_at(t.b, parts, now) ?? { return .None }
+    exact(x - y)
+}
+/// The two values of one part at which this comes out differently, with the rest as they are in `now`.
+priv fn Test.solve(t: Test, parts: Vec<Part>, mine: u64, move now: Vec<i64>) -> Vec<i64> {
+    now[mine] = 0
+    let none = t.apart(parts, now) ?? { return [] }
+    now[mine] = 1
+    let each = exact((t.apart(parts, now) ?? { return [] }) - none) ?? { return [] }
+    now[mine] = 0
+    if each == 0 { return [] }
+    // Where one is compared with another as they are, trying each with a few values is enough.
+    if none == 0 { for k in 0..parts.len() { if k != mine {
+        let more = now.clone()
+        more[k] += 1
+        if t.apart(parts, more) is .Some(x) { if x != 0 && (x < 0) != (each < 0) { return [] } }
+    } } }
+    let op: Op = if each > 0 { t.op } else { match t.op { .Gt => .Lt, .Lt => .Gt, .Ge => .Le, .Le => .Ge, _ => t.op } }
+    let r = around(op, -none, each)
+    [r[0], r[1]]
+}
+priv fn Compared.numbers(mut c: Compared, m: Machine, scope: u64) -> Numbers {
+    let found: Vec<(u64, u64, i64)> = [] // 0 for must, 1 for near and 2 for far, which field, and what
+    for t in c.tests.clone() {
+        let parts: Vec<Part> = []
+        parts_in(mut c, m, t.a, scope.to_i64(), mut parts)
+        parts_in(mut c, m, t.b, scope.to_i64(), mut parts)
+        let to: u64 = if t.asked { 0 } else { 1 }
+        for mine in 0..parts.len() {
+            let field = parts[mine].field ?? { continue }
+            for x in t.solve(parts, mine, parts.map { _ => 0i64 }) { found.push((to, field, x)) }
+            for x in t.solve(parts, mine, parts.map { p => if p.field.is_some() { 0 } else { p.most } }) { found.push((to, field, x)) }
+            for x in t.solve(parts, mine, parts.map { p => p.most }) { found.push((2, field, x)) }
+        }
+    }
+    let out = Numbers { least: [], must: [], near: [], far: [] }
+    for f in 0..c.names.len() {
+        let first: Vec<i64> = [0]
+        for x in c.said(f) { if !first.contains(x) { first.push(x) } }
+        for k in 0..3u64 {
+            let mine: Vec<i64> = []
+            for x in found { if x.0 == k && x.1 == f { mine.push(x.2) } }
+            mine.sort_by { (a: i64, b: i64) -> Ordering => a.cmp(b) }
+            for x in mine { if !first.contains(x) { first.push(x) } }
+            if k == 0 { out.least.push(filled(first, 2)); out.must.push(filled(first, if c.worked[f] { 3 } else { 2 })) }
+            else if k == 1 { out.near.push(filled(first, if c.worked[f] { 3 } else { 2 })) }
+            else { out.far.push(filled(first, if c.worked[f] { 3 } else { 2 })) }
+        }
+    }
+    out
+}
+/// At least so many, and one of them more than nothing.
+priv fn filled(some: Vec<i64>, many: u64) -> Vec<i64> {
+    let out = some.clone()
+    for n in [1i64, 2] { if (out.len() < many || !(out.any { x => x > 0 })) && !out.contains(n) { out.push(n) } }
+    out
 }
 
 /// "2026-12-23" as days since 1970, and back.
@@ -250,52 +413,103 @@ priv fn date_of(n: i64) -> str {
     "$y-${if mo < 10 { "0" } else { "" }}$mo-${if d < 10 { "0" } else { "" }}$d"
 }
 
+pub struct Tries {
+    about: Option<Which> = .None, // what is looked for, which says what is worth trying as much as any sentence does
+    all: bool = false, // for comparing with something else that should do the same: never one at a time, and also what is always refused
+    one: bool = false, // but only what changes one field at a time, and nothing that is settled
+    exact: bool = false, // every id by itself: for telling a story, in which nobody changes names on the way
+}
+/// What was tried. A thing with 0 was tried one at a time, because nothing here looks at more than one of them.
+/// `most`: some counting would have gone further than this, and was not followed.
+pub struct Upto { things: Vec<(str, u64)> = [], values: Vec<(str, Vec<i64>)> = [], most: Option<i64> = .None }
+
+/// What there is to do with one thing: the fields whoever adds one fills in, and the ones that can change after that.
+priv struct Plan { own: Vec<u64>, free: Vec<u64>, fixed: Vec<u64>, together: bool, vast: bool, alike: bool, plain: Vec<u64>, links: Vec<u64> }
+
 /// A program cut down to one check, with what there is to try.
-pub struct Search { m: Machine, domains: Vec<Vec<Vec<Lit>>>, order: Vec<u64>, buttons: Vec<u64>, everys: Vec<u64>, me: bool, forgets: bool, outside: Vec<Option<u64>> }
+pub struct Search { m: Machine, domains: Vec<Vec<Vec<Lit>>>, plans: Vec<Plan>, order: Vec<u64>, buttons: Vec<u64>, everys: Vec<u64>, me: bool, forgets: bool, outside: Vec<Option<u64>>, upto: Upto, tries: Tries, alike: bool, vast: bool }
 
 priv fn once(mut xs: Vec<Lit>, x: Lit) { if !xs.contains(x) { xs.push(x) } }
 
-pub fn Search.new(all: Machine, r: Reach, scope: u64) -> Search {
-    let known = all.compared()
-    let m = all.clone()
-    let far: i64 = 0
-    let domains: Vec<Vec<Vec<Lit>>> = []
+priv fn capped(x: u64) -> u64 { if x > 1000000000 { 1000000000 } else { x } }
+/// Roughly how many situations there are with these numbers, to see whether there is time for more.
+priv fn Machine.size_of(m: Machine, domains: Vec<Vec<Vec<Lit>>>, numbers: Vec<Vec<Vec<i64>>>) -> u64 {
+    let n: u64 = 1
     for t in 0..m.things.len() {
-        // Finding "more than 2" takes three of them.
-        let many = scope
-        for i in 0..all.refuses.len() { if r.refuses[i] { if all.at_most(all.refuses[i].which, t) is .Some(x) { if x + 1 > many { many = x + 1 } } } }
-        for p in all.promises { if all.at_most(p.which, t) is .Some(x) { if x + 1 > many { many = x + 1 } } }
-        if m.things[t].start.is_some() { many = 1 }
+        if !m.used[t] { continue }
+        let one: u64 = 1
+        for f in 0..m.things[t].fields.len() { if m.looked[t][f] {
+            let k = match m.things[t].kinds[f] { .Number => numbers[t][f].len(), .Ref => m.things[m.things[t].to[f]].ids.len(), _ => domains[t][f].len() }
+            one = capped(one * (if k == 0 { 1 } else { k }))
+        } }
+        for i in 0..m.things[t].ids.len() { n = capped(n * (one + i + 1) / (i + 1)) }
+    }
+    n
+}
+/// Which list of numbers each field has.
+priv fn Machine.numbered(m: Machine, known: Compared, lists: Vec<Vec<i64>>) -> Vec<Vec<Vec<i64>>> {
+    let out: Vec<Vec<Vec<i64>>> = []
+    for t in m.things {
+        let fields: Vec<Vec<i64>> = []
+        for f in t.fields { let ns: Vec<i64> = [0, 1]; if (known.names.find_index { x => x == f }) is .Some(i) { ns = lists[i].clone() }; fields.push(move ns) }
+        out.push(move fields)
+    }
+    out
+}
+
+pub fn Search.new(all: Machine, r: Reach, scope: u64, tries: Tries, room: Room) -> Search {
+    let known = all.compared(r, tries.about, tries.all)
+    let numbers = known.numbers(all, scope)
+    let m = all.clone()
+    m.looked = r.looked.clone()
+    m.used = r.used.clone()
+    m.guards = []
+    for i in 0..all.guards.len() { if r.guards[i] { m.guards.push(all.guards[i].clone()) } }
+    m.refuses = []
+    for i in 0..all.refuses.len() { if r.refuses[i] { m.refuses.push(all.refuses[i].clone()) } }
+    // Code that belongs to nobody here can ask to belong to something that isn't there, and has to be refused.
+    if tries.all { for i in 0..all.promises.len() { if all.promises[i].implied && all.implied_used(i, r) { m.refuses.push(all.promises[i].clone()) } } }
+    let order = which(r.rules)
+    let buttons = which(r.buttons)
+    let everys = which(r.everys)
+    let linked = Vec.filled<bool>(m.things.len(), false)
+    for t in 0..m.things.len() { for f in 0..m.things[t].fields.len() { if m.looked[t][f] && m.things[t].kinds[f] == .Ref { linked[m.things[t].to[f]] = true } } }
+    let quiet = order.is_empty() && buttons.is_empty() && everys.is_empty() && !tries.all
+    let lone: Vec<bool> = []
+    for t in 0..m.things.len() {
+        let single = m.things[t].start.is_some()
         let ids: Vec<u64> = []
         for o in m.ones { if o.set == t { ids.push(o.id) } }
+        // With nothing looking at the others, or making anything happen, what is so for one of them is so for any number.
+        let alone = quiet && !single && ids.is_empty() && !known.groups[t] && !linked[t] && !(r.me && m.me == Option.Some(t))
+        lone.push(alone)
+        // Finding "more than 2" takes three of them.
+        let many: u64 = 1
+        if !single && !alone {
+            many = scope
+            if t < room.things.len() { if room.things[t] > many { many = room.things[t] } }
+            for x in m.refuses { if all.at_most(x.which, t) is .Some(n) { if n + 1 > many { many = n + 1 } } }
+            if tries.about is .Some(w) { if all.at_most(w, t) is .Some(n) { if n + 1 > many { many = n + 1 } } }
+        }
         let next: u64 = 1
         while ids.len() < many { if !ids.contains(next) { ids.push(next) }; next += 1 }
         ids.sort_u64()
         m.things[t].ids = move ids
+    }
 
+    let domains: Vec<Vec<Vec<Lit>>> = []
+    for t in 0..m.things.len() {
         let fields: Vec<Vec<Lit>> = []
         for f in 0..m.things[t].fields.len() {
             let name = m.things[t].fields[f].clone()
-            let lits: Vec<Lit> = []
-            let worked = false
-            if (known.names.find_index { x => x == name }) is .Some(i) { lits = known.lits[i].clone(); worked = known.worked[i] }
+            let lits: Vec<Lit> = if (known.names.find_index { x => x == name }) is .Some(i) { known.lits[i].clone() } else { [] }
             let texts = m.texts.clone()
             lits.sort_by { (a: Lit, b: Lit) -> Ordering => in_order(texts, a, b) }
             let vs: Vec<Lit> = []
             match m.things[t].kinds[f] {
                 .Flag => { vs.push(.Flag { value: false }); vs.push(.Flag { value: true }) }
                 .Choice => vs = m.things[t].options[f].clone()
-                .Ref => {}
-                .Number => {
-                    vs.push(.Number { value: 0 })
-                    vs.push(.Number { value: 1 })
-                    if worked { vs.push(.Number { value: 2 }) }
-                    for x in lits { if x is .Number(n) {
-                        for k in [n - 1, n, n + 1] { once(mut vs, .Number { value: k }) }
-                        if r.looked[t][f] && n.abs() > far { far = n.abs() }
-                    } }
-                    if r.looked[t][f] { if m.things[t].start is .Some(s) { if s[f + 1] is .Number(n) { if n.abs() > far { far = n.abs() } } } }
-                }
+                .Ref | .Number => {}
                 .Text | .Date => {
                     let dates = m.things[t].kinds[f] == .Date
                     vs.push(.Text { at: 0 })
@@ -314,21 +528,71 @@ pub fn Search.new(all: Machine, r: Reach, scope: u64) -> Search {
         }
         domains.push(move fields)
     }
-    m.most = far + scope.to_i64() + 1
-    m.looked = r.looked.clone()
-    m.used = r.used.clone()
-    m.guards = []
-    for i in 0..all.guards.len() { if r.guards[i] { m.guards.push(all.guards[i].clone()) } }
-    m.refuses = []
-    for i in 0..all.refuses.len() { if r.refuses[i] { m.refuses.push(all.refuses[i].clone()) } }
+    let chosen = m.numbered(known, numbers.far)
+    if m.size_of(domains, chosen) > FEW {
+        chosen = m.numbered(known, numbers.near)
+        if m.size_of(domains, chosen) > MANY { chosen = m.numbered(known, numbers.must) }
+        if m.size_of(domains, chosen) > MANY { chosen = m.numbered(known, numbers.least) }
+    }
+    let most = if room.most > known.by { room.most } else { known.by }
+    let upto = Upto {}
+    for t in 0..m.things.len() {
+        if !m.used[t] { continue }
+        if m.things[t].start.is_none() { upto.things.push((m.things[t].set.clone(), if lone[t] { 0 } else { m.things[t].ids.len() })) }
+        for f in 0..m.things[t].fields.len() {
+            if m.things[t].kinds[f] != .Number || !m.looked[t][f] { continue }
+            let vs = chosen[t][f].clone()
+            domains[t][f] = vs.map { n => Lit.Number { value: n } }
+            for n in vs { if abs(n) > most { most = abs(n) } }
+            if m.things[t].start is .Some(s) { if s[f + 1] is .Number(n) { if abs(n) > most { most = abs(n) } } }
+            vs.sort_by { (a: i64, b: i64) -> Ordering => a.cmp(b) }
+            let name = m.things[t].fields[f].clone()
+            if !(upto.values.any { x => x.0 == name }) { upto.values.push((name, move vs)) }
+        }
+    }
+    m.most = most + scope.to_i64() + 1
+
     let keeps = false
     let loses = false
     let outside: Vec<Option<u64>> = []
+    let plans: Vec<Plan> = []
     for t in 0..m.things.len() {
         if m.used[t] { if m.things[t].kept { keeps = true } else { loses = true } }
         outside.push(m.outsides.find_index { o => o.set == t })
+        let own: Vec<u64> = []
+        let free: Vec<u64> = []
+        let fixed: Vec<u64> = []
+        let plain: Vec<u64> = []
+        let links: Vec<u64> = []
+        let kinds: u64 = 1
+        for f in 0..m.things[t].fields.len() {
+            if !m.looked[t][f] { continue }
+            let link = m.things[t].kinds[f] == .Ref
+            if link { links.push(f) } else { plain.push(f) }
+            let k = if link { m.things[m.things[t].to[f]].ids.len() } else { domains[t][f].len() }
+            kinds = capped(kinds * (if k == 0 { 1 } else { k }))
+            if outside[t] is .Some(o) { if m.outsides[o].answer == f || m.outsides[o].gives.contains(f) { continue } }
+            own.push(f)
+            if all.settled(t, f) { fixed.push(f) } else { free.push(f) }
+        }
+        plans.push(Plan {
+            // Changing two fields at once is only something else than one after the other when a sentence can come in between.
+            together: free.len() > 1 && (!order.is_empty() || !m.refuses.is_empty() || (m.guards.any { g => g.act == .Change && g.set == t && !g.settled() })),
+            // Which user is 1 and which is 2 makes no difference, unless a sentence says so.
+            alike: m.used[t] && !tries.all && !tries.exact && !known.ids && m.things[t].start.is_none() && !(m.ones.any { o => o.set == t }),
+            vast: m.used[t] && kinds > MAX_KINDS, own: move own, free: move free, fixed: move fixed, plain: move plain, links: move links,
+        })
     }
-    Search { m: move m, domains: move domains, order: which(r.rules), buttons: which(r.buttons), everys: which(r.everys), me: r.me, forgets: keeps && loses, outside: move outside }
+    let alike = plans.any { p => p.alike }
+    let vast = plans.any { p => p.vast }
+    Search { m: move m, domains: move domains, plans: move plans, order: move order, buttons: move buttons, everys: move everys, me: r.me, forgets: keeps && loses, outside: move outside, upto: move upto, tries: tries.clone(), alike, vast }
+}
+/// Which link the promises that nobody made are about, in the order of the things and their fields.
+priv fn Machine.implied_used(m: Machine, i: u64, r: Reach) -> bool {
+    let k: u64 = 0
+    for j in 0..i { if m.promises[j].implied { k += 1 } }
+    for t in 0..m.things.len() { for f in 0..m.things[t].fields.len() { if m.things[t].kinds[f] == .Ref { if k == 0 { return r.looked[t][f] }; k -= 1 } } }
+    false
 }
 priv fn which(xs: Vec<bool>) -> Vec<u64> {
     let out: Vec<u64> = []
@@ -351,46 +615,165 @@ priv fn Machine.at_most(m: Machine, w: Which, table: u64) -> Option<u64> {
     .None
 }
 
-/// Every way of filling in these fields: the first changes slowest.
-priv fn Search.rows(s: Search, w: World, t: u64, fields: Vec<u64>, move blank: Vec<Lit>) -> Vec<Vec<Lit>> {
+// ---- situations that are the same but for who is called 1 and who 2
+
+/// Does anything belong to something that is gone? Then it matters who gets that id next.
+priv fn Search.astray(s: Search, w: World) -> bool {
+    for t in 0..s.plans.len() { for f in s.plans[t].links { for at in 0..w.size(s.m, t) {
+        if w.get(s.m, t, at, f) is .Number(n) { if n != 0 && w.find(s.m, s.m.things[t].to[f], n.to_u64()).is_none() { return true } }
+    } } }
+    false
+}
+priv fn Search.compare(s: Search, w: World, t: u64, a: u64, b: u64) -> Ordering {
+    for f in s.plans[t].plain { let how = in_order(s.m.texts, w.get(s.m, t, a, f), w.get(s.m, t, b, f)); if how != .Equal { return how } }
+    if w.me != 0 && s.m.me == Option.Some(t) { return (w.id(s.m, t, a) == w.me).cmp(w.id(s.m, t, b) == w.me) }
+    .Equal
+}
+priv fn Search.linked(s: Search, w: World, t: u64, at: u64, f: u64) -> Option<u64> { if w.get(s.m, t, at, f) is .Number(n) { w.find(s.m, s.m.things[t].to[f], n.to_u64()) } else { .None } }
+/// Such situations need trying only once. This puts everything in an order by what is so for it, and hands out the ids
+/// again. Two that it can't tell apart may still end up as two situations, which costs time and nothing else.
+pub fn Search.renamed(s: Search, move w: World) -> World {
+    if !s.alike || s.astray(w) { return w }
+    let m: view Machine = s.m
+    let places: Vec<Vec<u64>> = [] // who comes first, by where they are now
+    for t in 0..m.things.len() {
+        let at: Vec<u64> = []
+        for i in 0..w.size(m, t) { at.push(i) }
+        if s.plans[t].alike && at.len() > 1 { at.sort_by { (a: u64, b: u64) -> Ordering =>
+            let how = s.compare(w, t, a, b)
+            if how != .Equal { return how }
+            for f in s.plans[t].links {
+                let x = s.linked(w, t, a, f)
+                let y = s.linked(w, t, b, f)
+                if x.is_some() != y.is_some() { return x.is_some().cmp(y.is_some()) }
+                if x is .Some(p) { if y is .Some(q) { let how = s.compare(w, m.things[t].to[f], p, q); if how != .Equal { return how } } }
+            }
+            a.cmp(b)
+        } }
+        places.push(move at)
+    }
+    let out = World { tables: [], me: w.me }
+    for t in 0..m.things.len() {
+        let table: Vec<Lit> = Vec.with_capacity<Lit>(w.tables[t].len())
+        for i in 0..places[t].len() {
+            let at = places[t][i]
+            for k in 0..m.things[t].fields.len() + 1 {
+                let x = w.cell(m, t, at, k)
+                if k == 0 { if s.plans[t].alike { x = .Number { value: m.things[t].ids[i].to_i64() } } }
+                else if m.looked[t][k - 1] && m.things[t].kinds[k - 1] == .Ref { let to = m.things[t].to[k - 1]; if s.plans[to].alike { if s.linked(w, t, at, k - 1) is .Some(p) { x = .Number { value: m.things[to].ids[(places[to].find_index { y => y == p }) ?? 0].to_i64() } } } }
+                table.push(x)
+            }
+        }
+        out.tables.push(move table)
+    }
+    if w.me != 0 { if m.me is .Some(users) { if s.plans[users].alike { if w.find(m, users, w.me) is .Some(p) { out.me = m.things[users].ids[(places[users].find_index { y => y == p }) ?? 0] } } } }
+    out
+}
+
+// ---- every change there is to try
+
+priv const SELF: Lit = .Number { value: -1 }
+
+/// What a field can be now.
+priv fn Search.options(s: Search, w: World, t: u64, f: u64) -> Vec<Lit> {
+    if s.m.things[t].kinds[f] != .Ref { return s.domains[t][f].clone() }
+    let vs: Vec<Lit> = []
+    let to = s.m.things[t].to[f]
+    for at in 0..w.size(s.m, to) { vs.push(w.cell(s.m, to, at, 0)) }
+    vs
+}
+/// Every way of filling in these fields: the first changes slowest. With `new`, it can also belong to itself.
+priv fn Search.rows(s: Search, w: World, t: u64, fields: Vec<u64>, move blank: Vec<Lit>, new: bool) -> Vec<Vec<Lit>> {
+    let all: Vec<Vec<Lit>> = []
+    for f in fields { let vs = s.options(w, t, f); if new && s.m.things[t].kinds[f] == .Ref && s.m.things[t].to[f] == t { vs.push(SELF) }; all.push(move vs) }
+    if s.plans[t].vast { return pairs(fields, all, move blank) }
     let rows: Vec<Vec<Lit>> = [move blank]
-    for f in fields {
-        let vs: Vec<Lit> = []
-        if s.m.things[t].kinds[f] == .Ref {
-            let to = s.m.things[t].to[f]
-            for at in 0..w.size(s.m, to) { vs.push(w.cell(s.m, to, at, 0)) }
-        } else { vs = s.domains[t][f].clone() }
+    for i in 0..fields.len() {
         let more: Vec<Vec<Lit>> = []
-        for r in rows { for v in vs { let x = r.clone(); x[f + 1] = v; more.push(move x) } }
+        for r in rows { for v in all[i] { let x = r.clone(); x[fields[i] + 1] = v; more.push(move x) } }
         rows = move more
     }
     rows
+}
+/// Not every way, but every two of them together, with the rest as usual.
+priv fn pairs(fields: Vec<u64>, all: Vec<Vec<Lit>>, move usual: Vec<Lit>) -> Vec<Vec<Lit>> {
+    for i in 0..fields.len() { if all[i].is_empty() { return [] }; usual[fields[i] + 1] = all[i][0] }
+    let rows: Vec<Vec<Lit>> = [usual.clone()]
+    for i in 0..fields.len() { for a in 1..all[i].len() {
+        let one = usual.clone()
+        one[fields[i] + 1] = all[i][a]
+        rows.push(one.clone())
+        for k in i + 1..fields.len() { for b in 1..all[k].len() { let two = one.clone(); two[fields[k] + 1] = all[k][b]; rows.push(move two) } }
+    } }
+    rows
+}
+/// The id of something this could belong to, but that isn't there.
+priv fn Search.gone(s: Search, w: World, t: u64, f: u64, id: u64) -> Lit {
+    let to = s.m.things[t].to[f]
+    let k: u64 = 1
+    while w.find(s.m, to, k).is_some() || (to == t && k == id) { k += 1 }
+    .Number { value: k.to_i64() }
+}
+/// The next value after the one it has, if there is another.
+priv fn after(vs: Vec<Lit>, now: Lit) -> Option<Lit> {
+    if vs.len() < 2 { return .None }
+    if (vs.find_index { x => x == now }) is .Some(i) { .Some(vs[(i + 1) % vs.len()]) } else { .Some(vs[0]) }
 }
 
 /// Every change someone could make now.
 pub fn Search.changes(s: Search, w: World) -> Vec<Change> {
     let m: view Machine = s.m
     let out: Vec<Change> = []
+    let any = s.alike && !s.astray(w) // the next one can have any id, so one will do
     for t in 0..m.things.len() {
         if !m.used[t] { continue }
+        let p: view Plan = s.plans[t]
         let single = m.things[t].start.is_some()
-        let open: Vec<u64> = [] // what whoever adds one fills in
         let blank: Vec<Lit> = [.Nothing]
-        for f in 0..m.things[t].fields.len() {
-            let from_outside = if s.outside[t] is .Some(o) { m.outsides[o].answer == f || m.outsides[o].gives.contains(f) } else { false }
-            if m.looked[t][f] && !from_outside { open.push(f) }
-            blank.push(if m.looked[t][f] { m.things[t].blanks[f] } else { .Nothing })
-        }
-        let rows: Vec<Vec<Lit>> = if single { [] } else { s.rows(w, t, open, blank.clone()) }
+        for f in 0..m.things[t].fields.len() { blank.push(if m.looked[t][f] { m.things[t].blanks[f] } else { .Nothing }) }
+        let rooms: Vec<Vec<Lit>> = if p.together && !p.vast && !s.tries.all && w.size(m, t) > 0 { s.rows(w, t, p.free, blank.clone(), false) } else { [] }
+        let rows: Option<Vec<Vec<Lit>>> = .None
+        let news: u64 = 0
         for id in m.things[t].ids {
             let .Some(at) = w.find(m, t, id) else {
-                for r in rows { let row = r.clone(); row[0] = .Number { value: id.to_i64() }; out.push(.Add { set: t, row: move row }) }
+                if single { continue }
+                news += 1
+                if news > 1 && any && p.alike { continue }
+                if rows.is_none() { rows = .Some(s.rows(w, t, p.own, blank.clone(), true)) }
+                if rows is .Some(all) { for r in all {
+                    let row = r.clone()
+                    for f in p.own { if m.things[t].kinds[f] == .Ref && row[f + 1] == SELF { row[f + 1] = .Number { value: id.to_i64() } } } // the first of these can only belong to itself
+                    row[0] = .Number { value: id.to_i64() }
+                    out.push(.Add { set: t, row: move row })
+                } }
+                if s.tries.all && news == 1 { for f in p.own { if m.things[t].kinds[f] == .Ref {
+                    let row = blank.clone()
+                    row[0] = .Number { value: id.to_i64() }
+                    let whole = true
+                    for g in p.own { if g == f { row[g + 1] = s.gone(w, t, f, id) } else { let vs = s.options(w, t, g); if vs.is_empty() { whole = false } else { row[g + 1] = vs[0] } } }
+                    if whole { out.push(.Add { set: t, row: move row }) }
+                } } }
                 continue
             }
             if !single { out.push(.Remove { set: t, id }) }
-            if s.outside[t] is .Some(o) { s.answers(w, m.outsides[o], id, mut out); continue }
-            // Who something belongs to is fixed when it is made; everything else can change.
-            for f in open { if m.things[t].kinds[f] != .Ref { for v in s.domains[t][f] { if v != w.get(m, t, at, f) { out.push(.Set { set: t, id, field: f, value: v }) } } } }
+            if s.outside[t] is .Some(o) { s.answers(w, m.outsides[o], id, mut out) }
+            for f in p.free { for v in s.options(w, t, f) { if v != w.get(m, t, at, f) { out.push(.Set { set: t, id, with: [(f, v)] }) } } }
+            if !s.tries.all {
+                for r in rooms {
+                    let with: Vec<(u64, Lit)> = []
+                    for f in p.free { if r[f + 1] != w.get(m, t, at, f) { with.push((f, r[f + 1])) } }
+                    if with.len() > 1 { out.push(.Set { set: t, id, with: move with }) }
+                }
+                continue
+            }
+            for f in p.free { if m.things[t].kinds[f] == .Ref { out.push(.Set { set: t, id, with: [(f, s.gone(w, t, f, 0))] }) } }
+            if s.tries.one { continue }
+            for i in 0..p.free.len() { for k in i + 1..p.free.len() {
+                let f = p.free[i]
+                let g = p.free[k]
+                if after(s.options(w, t, f), w.get(m, t, at, f)) is .Some(x) { if after(s.options(w, t, g), w.get(m, t, at, g)) is .Some(y) { out.push(.Set { set: t, id, with: [(f, x), (g, y)] }) } }
+            } }
+            for f in p.fixed { out.push(.Set { set: t, id, with: [(f, after(s.options(w, t, f), w.get(m, t, at, f)) ?? .Number { value: 0 })] }) } // all refused, and so is belonging to nobody
         }
     }
     for b in s.buttons {
@@ -414,7 +797,7 @@ priv fn Search.answers(s: Search, w: World, o: Outside, id: u64, mut out: Vec<Ch
     for a in o.answers {
         let answered = if a is .Text(at) { m.texts[at] == "answered" } else { false }
         if !answered && !has { continue }
-        let rows: Vec<Vec<Lit>> = if answered { s.rows(w, o.set, gives, Vec.filled<Lit>(m.things[o.set].fields.len() + 1, .Nothing)) } else { [[]] }
+        let rows: Vec<Vec<Lit>> = if answered { s.rows(w, o.set, gives, Vec.filled<Lit>(m.things[o.set].fields.len() + 1, .Nothing), false) } else { [[]] }
         for r in rows {
             let with: Vec<(u64, Lit)> = []
             if answered { for g in gives { with.push((g, r[g + 1])) } }
@@ -426,40 +809,94 @@ priv fn Search.answers(s: Search, w: World, o: Outside, id: u64, mut out: Vec<Ch
 
 /// How a situation was reached: from which other one, and by what.
 pub struct Visit { world: World, from: u64, by: Change }
-pub struct Seen { visits: Vec<Visit>, known: Set<World>, changes: u64 = 0, full: bool = false }
+/// What could be asked for, and came to an end not even once.
+pub struct Never { kind: (u64, u64), by: Change, needs: Option<Room> }
+pub struct Seen { visits: Vec<Visit>, known: Set<World>, changes: u64 = 0, full: bool = false, never: Vec<Never> = [], done: Vec<(u64, u64)> = [], made: Vec<bool>, vast: bool }
 
-pub fn Seen.partial(s: Seen) -> bool { s.known.len() > MAX_SITUATIONS || s.full }
 pub fn Search.begin(s: Search) -> Seen {
     let start = s.m.empty()
     let known: Set<World> = Set.new<World>()
     known.insert(start.clone())
-    Seen { visits: [Visit { world: move start, from: 0, by: .Restart }], known: move known }
+    let seen = Seen { visits: [], known: move known, made: Vec.filled<bool>(s.m.things.len(), false), vast: s.vast }
+    seen.look(start)
+    seen.visits.push(Visit { world: move start, from: 0, by: .Restart })
+    seen
+}
+priv fn Seen.look(mut s: Seen, w: World) { for t in 0..w.tables.len() { if !w.tables[t].is_empty() { s.made[t] = true } } }
+/// Is there time to go on from situation `i`?
+pub fn Seen.more(s: Seen, i: u64) -> bool { i < s.visits.len() && !s.past() }
+priv fn Seen.past(s: Seen) -> bool { s.known.len() > (if s.vast { VAST_SITUATIONS } else { MAX_SITUATIONS }) || s.changes > (if s.vast { VAST_CHANGES } else { MAX_CHANGES }) }
+/// There was more to try than there is time for.
+pub fn Seen.out(s: Seen) -> bool { s.vast || s.past() }
+priv fn sort_of(a: Change) -> (u64, u64) {
+    match a { .Add { set, .. } => (0, set), .Remove { set, .. } => (1, set), .Set { set, .. } => (2, set), .Answer { set, .. } => (3, set), .Press { button, .. } => (4, button), .Tick { every } => (5, every), .Sign { .. } => (6, 0), .Restart => (7, 0) }
+}
+pub fn Search.tire(mut s: Search, end: Outcome) { if end is .Loop { grows, .. } { if grows { s.m.rounds = ROUNDS / 5 } } }
+/// Remember how this went.
+pub fn Seen.note(mut s: Seen, a: Change, end: Outcome) {
+    s.changes += 1
+    let kind = sort_of(a)
+    if end is .Full { .. } { s.full = true }
+    if s.done.contains(kind) { return }
+    match end {
+        .Ok { .. } | .Refused { .. } => s.done.push(kind)
+        .Full { needs, .. } => if !(s.never.any { x => x.kind == kind }) { s.never.push(Never { kind, by: a.clone(), needs: .Some(needs.clone()) }) }
+        .Loop { .. } => if !(s.never.any { x => x.kind == kind }) { s.never.push(Never { kind, by: a.clone(), needs: .None }) }
+    }
 }
 /// Is this one new? If so it is kept, to go on from later.
 pub fn Seen.add(mut s: Seen, move w: World, from: u64, by: Change) -> bool {
     if s.known.contains(w) { return false }
     s.known.insert(w.clone())
+    s.look(w)
     s.visits.push(Visit { world: move w, from, by: by.clone() })
     true
 }
+/// Makes room for what never had enough of it to happen even once. Is that worth another look?
+pub fn Seen.widen(s: Seen, mut room: Room) -> bool {
+    if s.out() { return false }
+    let more = false
+    for x in s.never { if !s.done.contains(x.kind) { if x.needs is .Some(needs) {
+        more = true
+        if needs.most > room.most { room.most = needs.most }
+        for t in 0..needs.things.len() { if needs.things[t] > room.things[t] { room.things[t] = needs.things[t] } }
+    } } }
+    more
+}
+/// Why what was covered is not everything it should have been, if it is not.
+pub fn Search.short(s: Search, seen: Seen) -> Vec<str> {
+    if seen.out() { return ["There is more to try than I have room for. I stopped after ${seen.known.len()} situations and ${seen.changes} changes."] }
+    let m: view Machine = s.m
+    let out: Vec<str> = []
+    for x in seen.never { if !seen.done.contains(x.kind) {
+        out.push("This ${if x.needs.is_some() { "needs more room than I have, so it was never tried" } else { "never finishes, so what comes after it was never tried" }}: ${m.tell(x.by)}.")
+    } }
+    let names: Vec<str> = []
+    for t in 0..m.things.len() { if m.used[t] && !seen.made[t] && !seen.done.contains((0, t)) && !(seen.never.any { x => x.kind == (0, t) }) { names.push(m.things[t].name.clone()) } }
+    if !names.is_empty() { out.push("There can never be a first ${std.text.join(names, " or a first ")}, because it has to belong to something that can't be there before it.") }
+    out
+}
+pub fn Search.covered(s: Search, seen: Seen) -> Upto { let u = s.upto.clone(); if seen.full { u.most = .Some(s.m.most) }; u }
 
 // ---- for holding generated code to the same behaviour
 
 /// One change in one situation, and what comes of it: nothing, if a sentence refuses it.
-pub struct Case { world: World, by: Change, result: Option<World>, after: World }
+pub struct Case { world: World, by: Change, result: Option<World>, after: World, link: bool } // link: refused, because something would belong to what isn't there
 pub struct Cases { m: Machine, all: Vec<Case> } // the machine knows which fields matter
 
-/// Every change the checker knows about, up to so many.
-pub fn Machine.cases(all: Machine, scope: u64, most: u64) -> Cases {
-    let s = Search.new(all, Reach.wide(all, true), scope)
+/// Every change the checker knows about, up to so many. `one`: see Tries.
+pub fn Machine.cases(all: Machine, scope: u64, most: u64, one: bool) -> Cases {
+    let s = Search.new(all, Reach.wide(all, true), scope, Tries { all: true, one }, Room { things: [] })
     let seen = s.begin()
     let out: Vec<Case> = []
     let tried: u64 = 0
     let i: u64 = 0
-    while i < seen.visits.len() && seen.known.len() <= MAX_SITUATIONS {
+    while seen.more(i) {
         let w = seen.visits[i].world.clone()
         for a in s.changes(w) {
             let end = s.m.step(w, a, s.order, false)
+            seen.note(a, end)
+            s.tire(end)
             tried += 1
             if tried > most * 10 { return Cases { m: s.m.clone(), all: move out } }
             // The first half are the smallest situations, and the rest are spread over the larger ones after them.
@@ -467,10 +904,10 @@ pub fn Machine.cases(all: Machine, scope: u64, most: u64) -> Cases {
             let real = !(a is .Restart | .Sign { .. })
             match end {
                 .Ok { world, .. } => {
-                    if wanted && real { out.push(Case { world: w.clone(), by: a.clone(), result: .Some(world.clone()), after: world.clone() }) }
+                    if wanted && real { out.push(Case { world: w.clone(), by: a.clone(), result: .Some(world.clone()), after: world.clone(), link: false }) }
                     if !wanted || out.len() < most { seen.add(world.clone(), i, a) }
                 }
-                .Refused { .. } => if wanted && real { out.push(Case { world: w.clone(), by: a.clone(), result: .None, after: w.clone() }) }
+                .Refused { link, .. } => if wanted && real { out.push(Case { world: w.clone(), by: a.clone(), result: .None, after: w.clone(), link }) }
                 _ => {}
             }
             if wanted && out.len() >= most { return Cases { m: s.m.clone(), all: move out } }

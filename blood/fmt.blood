@@ -23,7 +23,7 @@ priv fn asked_for(words: Vec<str>) -> Asked fails { Halt } {
             }
         }
         else if w.starts_with("--") || !a.path.is_empty() { fail Halt { why: HOW } }
-        else { a.path = w }
+        else { a.path = slashed(w) }
         i += 1
     }
     if a.path.is_empty() { fail Halt { why: HOW } }
@@ -233,7 +233,7 @@ fn format_command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sy
     let p = Paint { on: std.sys.Stdio.is_tty(1) }
     let code: u8 = 1
     let why = try { code = format_file(asked_for(words)?, p, mut out)?; "" } catch {
-        Halt { why } | Odd { what: why } => why
+        Halt { why, .. } | Odd { what: why } => why
         given.english.Trouble { line, message, hint, file, .. } => "${if file.is_empty() { "Line $line" } else { "$file:$line" }}: $message.${if hint.is_empty() { "" } else { "\n$hint" }}"
         _ => ?
     }

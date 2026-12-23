@@ -224,7 +224,7 @@ fn same_end(a: given.Outcome, b: given.Outcome) -> bool {
         .Ok { world, .. } => if b is .Ok { world: other, .. } { world == other } else { false }
         .Refused { .. } => b is .Refused { .. }
         .Loop { .. } => b is .Loop { .. }
-        .Full => b is .Full
+        .Full { .. } => b is .Full { .. }
     }
 }
 /// Why it ended like this, to tell one kind of difference from another.
@@ -255,7 +255,10 @@ pub fn compare(specs: Vec<Spec>, upto: u64, most: u64) -> Compared fails { given
     let out = Compared {}
     if !differ { return out }
     r.close(all)
-    let s = given.Search.new(all, r, upto)
+    // What only some of them say is settled has to be tried, or nobody would see that the others let it change.
+    let open = all.clone()
+    for i in 0..open.guards.len() { if open.guards[i].settled() && (t.guards.any { x => !x[i] }) { open.guards[i].when = .Lit { value: .Flag { value: true } } } }
+    let s = given.Search.new(open, r, upto, given.Tries { exact: true }, given.Room { things: [] })
     let ms: Vec<given.Machine> = []
     let orders: Vec<Vec<u64>> = []
     for k in 0..many {
@@ -270,7 +273,7 @@ pub fn compare(specs: Vec<Spec>, upto: u64, most: u64) -> Compared fails { given
     let seen = s.begin()
     let why: Vec<str> = []
     let i: u64 = 0
-    while i < seen.visits.len() {
+    while seen.more(i) {
         let w = seen.visits[i].world.clone()
         for x in see { if !why.contains(x.key) { if x.ends(s.m, w) is .Some(ends) {
             why.push(x.key.clone())
@@ -285,7 +288,7 @@ pub fn compare(specs: Vec<Spec>, upto: u64, most: u64) -> Compared fails { given
                 if a is .Tick { every } { if !t.everys[k][every] { ends.push(.Ok { world: w.clone(), fired: [] }); continue } }
                 ends.push(ms[k].step(w, a, orders[k], false))
             }
-            if (ends.any { e => e is .Full }) { continue }
+            if (ends.any { e => e is .Full { .. } }) { continue }
             if !(ends.all { e => same_end(ends[0], e) }) {
                 let because = std.text.join(ends.map { e => reason(s.m, e) }, "/")
                 if !why.contains(because) {
@@ -301,6 +304,7 @@ pub fn compare(specs: Vec<Spec>, upto: u64, most: u64) -> Compared fails { given
         }
         i += 1
     }
+    if seen.out() { out.unsure = true }
     out
 }
 fn ended(m: given.Machine, x: given.Outcome, no: bool) -> str {
