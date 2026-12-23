@@ -8,7 +8,7 @@ import { build } from '../src/build'
 import type { Target } from '../src/targets/target'
 
 const root = mkdtempSync(join(tmpdir(), 'given-'))
-afterAll(() => rmSync(root, { recursive: true, force: true }))
+afterAll(() => rmSync(root, { recursive: true, force: true }), 60_000)
 let dirs = 0
 export const dir = () => join(root, String(++dirs))
 export const lock = () => ({ statements: [], checks: {}, built: {} })

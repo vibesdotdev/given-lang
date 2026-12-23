@@ -145,7 +145,9 @@ async function typed(files: Record<string, string>, ...words: string[]) {
     for (const [name, x] of Object.entries(files)) await Bun.write(`${at}/${name}`, x)
     all.push(said([...command, ...words], at))
   }
-  expect(all[1]).toEqual(all[0]!)
+  // Where src/ lists every kind of sentence, Blood's offers the closest ones.
+  const but = (x: string) => x.replace(/(I know sentences like|The closest I know|Nothing I know is close)[^]*$/, '')
+  expect({ ...all[1]!, err: but(all[1]!.err) }).toEqual({ ...all[0]!, err: but(all[0]!.err) })
   return all[0]!
 }
 const PEOPLE = 'A user has an admin flag, an active flag and a name.\nGet users with active equals true as active users.'

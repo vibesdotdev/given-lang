@@ -57,7 +57,7 @@ fn Reader.nearest(r: Reader, toks: Vec<Token>) -> Vec<str> {
                     let gone = Rule { added: false, set: of_t.clone(), so: [], does: [.Remove { which: Some { from: w.many(u), so: [two(.Eq, get(f.name, var("row")), get("id", var("it")))] } }] }
                     out.push(Guess { says: w.spec.say(.Rule { m: gone }), near: 4 + (if (toks.any { x => among(x.t, "when if after once") }) { 3 } else { 0 }) })
                 } } }
-                if (toks.any { x => among(x.t, "every daily night day hour week old") }) { out.push(Guess { says: w.spec.say(.Every { m: Every { seconds: 86400, does: [.Remove { which: Some { from: many.clone(), so: like.clone() } }] } }), near: 4 + (if like.is_empty() { 0 } else { 1 }) }) }
+                if !like.is_empty() && (toks.any { x => among(x.t, "every daily night day hour week") }) { out.push(Guess { says: w.spec.say(.Every { m: Every { seconds: 86400, does: [.Remove { which: Some { from: many.clone(), so: like.clone() } }] } }), near: 5 }) }
             }
         }
         if count > 0 { for u in things { if u != t { for f in w.links(t, u) { out.push(Guess { says: w.spec.say(.Refuse { what: .AtMost { max: count, of: Some { from: many.clone(), so: if like.is_empty() { [] } else { [like[0].clone()] } }, per: .Some(f.name.clone()) } }), near: 7 }) } } } }

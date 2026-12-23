@@ -75,6 +75,7 @@ fn Reader.every_way(r: Reader, words: str, why: Trouble) -> Readings {
     let near: Vec<str> = if w.cannot.is_empty() { r.nearest(toks) } else { [] }
     // The clear form's own hint is about just what was wrong. The list of everything it knows is for when nothing is close.
     if !near.is_empty() && (trouble.hint.is_empty() || trouble.hint.starts_with("I know sentences like")) { trouble.hint = "The closest I know:\n  ${std.text.join(near, "\n  ")}" }
+    if near.is_empty() && trouble.hint.starts_with("I know sentences like") { trouble.hint = "Nothing I know is close to that. To see every kind of sentence I know, type: given forms" }
     Readings { clear: false, all: [], near, trouble: .Some(trouble) }
 }
 /// These sentences as the clear form says them, once it has read them. It may not learn of anything new from them that nobody said.
