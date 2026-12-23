@@ -159,6 +159,7 @@ describe('what is done to others', () => {
 
 test('who may do something is not what there may be', () => {
   expect(ask(given, WHOSE, 'Nobody without an email can book').all.map((x) => x.says.at(-1))).toEqual(['Only add a booking when my email is not empty.', "Only add a booking when its member's email is not empty."])
+  expect(ask(given, WHOSE, 'Mark the member as inactive when their last booking is removed').near).toEqual([])
   expect(ask(given, WHOSE, 'Nobody can book without an email').near).toEqual(["Only add a booking when its member's email is not empty."])
 })
 

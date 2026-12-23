@@ -8,7 +8,7 @@ import {
   type Column, type Compare, type Effect, type Expr, type Field, type Kind, type Limit, type Lit, type Meaning, type Module, type N, type Order, type Pred, type Some, type Spec, type Statement, type Step, type Thing, type Value,
 } from './ir'
 import { sayerOf } from './say'
-import { MIXED, readings, which } from './whose'
+import { askedOnce, readings, which } from './whose'
 
 export class ReadError extends Error {
   file = '' // set when the trouble is in a file this one uses
@@ -339,7 +339,9 @@ class Reader {
   }
 
   private checkValue(f: Field, v: Value, who?: Thing) {
-    const kind: Kind | undefined = 'calc' in v ? kindOf(this.spec, v.calc, this.env(who)) : 'its' in v && v.its !== 'id' ? (this.same ? this.row : who)?.fields.find((x) => x.name === v.its) : undefined
+    const its = this.same ? this.row : who
+    if ('its' in v && v.its !== 'id' && its) this.field(its, v.its, () => ({ ...f, name: v.its })) // it has one too, of the same kind
+    const kind: Kind | undefined = 'calc' in v ? kindOf(this.spec, v.calc, this.env(who)) : 'its' in v && v.its !== 'id' ? its?.fields.find((x) => x.name === v.its) : undefined
     if (kind && (kind.type !== f.type || (f.type === 'ref' && kind.to !== (f as Kind).to))) this.fail(`${f.name} is a ${f.type === 'ref' ? f.to : f.type}, and this is a ${kind.type === 'ref' ? kind.to : kind.type}`)
     if ('named' in v && v.named === 'me' && !(f.type === 'ref' && f.to === this.asker().name)) this.fail(`${f.name} can't be me`, `I am a ${this.asker().name}.`)
     if (!('lit' in v)) return
@@ -1242,7 +1244,7 @@ class Reader {
     const words = this.s.words.replace(/^Instead of statement \d+, /i, '').replace(/\s+/g, ' ')
     if (`${words}.`.toLowerCase() === sayerOf(this.spec).say(said).toLowerCase()) return
     const all = readings(this.spec, said, this.wide)
-    if (all === 'mixed') this.fail(...MIXED)
+    if ('no' in all) this.fail(...all.no)
     if (all.length) this.fail(...which(all.map((x) => ({ ...x, says: this.words(out, x.says) }))))
   }
   private words(out: Meaning[], says: string): string { return out[0]?.kind === 'forget' ? `Instead of statement ${out[0].n}, ${says.replace(/^./, (c) => c.toLowerCase())}` : says }
@@ -1448,7 +1450,8 @@ function whole(spec: Spec) {
       const asked = (name: string, field: string) => { const o = spec.outsides.find((x) => x.thing === name); return o && answerFields(o).some((f) => f.name === field) ? o : undefined }
       for (const e of effectsIn(m)) {
         const said = e.do === 'add' ? Object.keys(e.with).map((f) => asked(e.thing, f)).find((o) => o) : e.do === 'set' ? spec.outsides.find((o) => o.thing === thingOf(spec, e.which.from).name) : undefined
-        if (said) fail(e.do === 'add' ? `only ${said.by} can say what the answer is` : `a ${said.thing} can't be changed once it has been asked`, `To ask again, add another ${said.thing}.`)
+        if (said && e.do === 'set') fail(...askedOnce(said.thing))
+        if (said) fail(`only ${said.by} can say what the answer is`, `To ask again, add another ${said.thing}.`)
       }
       const shown = m.kind === 'input' ? spec.outsides.find((o) => o.thing === thingOf(spec, m.set).name) : m.kind === 'form' ? m.fields.map((f) => asked(m.thing, f)).find((o) => o) : undefined
       if (shown) fail(`only ${shown.by} can say what the answer is, and what was asked can't be changed`, 'Show it in a list instead.')

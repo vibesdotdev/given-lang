@@ -108,7 +108,7 @@ fn Reader.said_whose(r: Reader, says: Vec<str>, wide: Vec<str>, by: str) -> Vec<
     for s in says {
         let all = x.clear(cut(s, 0, s.len - 1))?
         let said = x.spec.all_said(all)
-        let whose = try { x.spec.all_or_own(all[all.len() - 1], all_of)? } catch { Mixed { .. } => fail r.not(MIXED, UNMIX) }
+        let whose = try { x.spec.all_or_own(all[all.len() - 1], all_of)? } catch { Unasked { why, hint } => fail r.not(why, hint) }
         if all[0] is .Forget { n } { for y in mut whose { y.says = [instead_of("$n", y.says[0])] } }
         if whose.is_empty() { for y in mut out { y.says.append_move(said.clone()) }; continue }
         for y in whose { r.said_clearly(y.says)? }

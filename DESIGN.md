@@ -320,9 +320,40 @@ be more than one sentence. Something that can be said but changes nothing, such 
 
 ## Loose English
 
-`given draft` asks a model for sentences. The answer must be readable by the fixed grammar, is said back,
-is checked, and is shown with the shortest situation in which it changes anything. Nothing is added
-without `--accept`. The model is never part of reading, checking or building.
+`given fmt` makes what someone wrote clear, in this order, and stops at the first step that settles a line:
+
+1. The fixed grammar reads it, ordinary sentences too. What it reads needs no model. What it reads as two sentences becomes two.
+2. A model proposes readings, if there is one. It never decides: the grammar has to read each, and one that uses things nobody
+   declared, or puts words on the page that the author didn't write, is thrown out. What is written down is what the grammar says back.
+3. The checker runs the readings side by side, and finds the shortest situation in which they do or show something different.
+   If there is none, there is nothing to ask: the first is taken, and the others are mentioned. Two readings of the grammar itself are
+   always asked about. A few of each thing may be too few to tell them apart.
+4. Otherwise somebody has to say. Nothing is written until every question has its answer.
+5. The checker looks at the result, whatever the model thought, and asks if something is only promised, only looked at when it is
+   added, a right that people can give themselves, never lets anything through, breaks a promise, or can be done by
+   anyone while another sentence limits the like. And if what "Only add …" keeps out can still be brought about by changing something
+   later: `slips.blood` looks for the shortest such change, and what is offered is "Refuse anything that leaves …", if that lets the same
+   things be added. If it doesn't, what is offered is that the field can't be changed.
+6. Every sentence is written in the clear form, which is what `read` says back, if the whole program still means the same.
+   A reason, and which statement it replaces, stay.
+
+- **"Not settled: …" is a sentence.** It does nothing, and is shown by `read`, `now` and `check`. `given build` stops at one unless told
+  `--unsettled`. If any part of a line can't be said, the whole line stays so, because half of what someone asked for looks like all of it.
+- **A number never moves** once a check has accepted the file, a sentence mentions a number, or the file was clear already. What a line
+  needs besides its first sentence then goes to the end. A sentence that was accepted can't be formatted into another meaning,
+  but one that was not settled can still become anything.
+- **`--add` keeps promises,** the implied ones too. If one would break that held before, nothing is written, and it says what would keep it.
+  What was settled for the file as it was isn't worked out again, if what is added only says no or does nothing: whatever that stops, it stops
+  altogether, so there are fewer situations and no new ones. The sentences may then only disagree where they didn't if "Only …" is added,
+  which is asked halfway through a change, so that is looked at again.
+- **It is stable.** Lines in the clear form don't change again, and one that a model could not settle is not asked about again without `--again`.
+  With no model, that isn't recorded, so a later one gets its turn.
+- **An answer goes with its question.** What the model said is kept, outside the folder, until the file is written. If it is
+  gone, the question is asked again, instead of taking a letter for something it wasn't about.
+- Your words, and what was filled in, are in the lock file under `words`. The TypeScript program keeps them there, but can't read "Not settled".
+
+`given draft`, in the TypeScript program, is the older way: it only adds sentences, and `given fmt --add "…"` does the same.
+Neither is ever part of reading, checking or building.
 
 ## Code back to sentences
 
@@ -368,7 +399,8 @@ after what it is made from, which nothing ever finished reading.
 | The `given` command | `read`, `now`, `why`, `check`, `build`, `core` and `forms`: the same output and the same exit code. One file that needs nothing else, for Linux, macOS and Windows. Code it can't run where it is, it writes, calls untried, and ends with 2 |
 | The lock file | done: byte for byte the same, and tested by letting the two programs take turns on one folder |
 | Building Blood, TypeScript and Svelte, and building with any program as a target | done: the same files, tried against the same changes. TypeScript is run by whichever of Node, Bun and Deno is there |
-| Building for databases, data files and drafting | next. Until then the program in Blood says to use the TypeScript one, and so does `--look` |
+| Making loose English clear | done, and only here: `given fmt` |
+| Building for databases, and data files | next. Until then the program in Blood says to use the TypeScript one, and so does `--look` |
 | Lifting | last. It needs TypeScript's and Svelte's own parsers, so it can stay a separate program |
 
 ## Open questions

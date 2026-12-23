@@ -40,7 +40,7 @@ function own(spec: Spec, some: Some, t: Thing): { so: Pred; by: string }[] {
 const settled = (some: Some) => /"its":|"var":"it"/.test(canonical(some.where)) || some.where.some((p) => p.op === 'eq' && p.field === 'id')
 
 /** Everything this could mean, or nothing if there is only one. `wide`: what was said to be all of them. */
-export function readings(spec: Spec, m: Meaning, wide: Some[]): Reading[] | 'mixed' {
+export function readings(spec: Spec, m: Meaning, wide: Some[]): Reading[] | { no: readonly [string, string] } {
   if (m.kind !== 'rule' && !(m.kind === 'button' && m.set)) return []
   const t = thingOf(spec, m.kind === 'rule' ? m.set.from : m.set!)
   const reached = m.do.flatMap((e) => e.do === 'add' ? [] : [canonical(e.which)])
@@ -51,14 +51,21 @@ export function readings(spec: Spec, m: Meaning, wide: Some[]): Reading[] | 'mix
       const same = canonical(e.which)
       const all = wide.filter((x) => canonical(x) === same).length === reached.filter((x) => x === same).length
       const mine = all ? [] : own(spec, e.which, t)
-      if (mine.length && e.which.where.some((p) => p.op === 'any')) return 'mixed'
+      if (mine.length && e.which.where.some((p) => p.op === 'any')) return { no: MIXED }
       if (mine.length) ways = [...mine.map((x) => ({ e: { ...e, which: { from: e.which.from, where: [...e.which.where, x.so] } }, by: x.by })), { e, by: 'All of them' }]
     }
     out = out.flatMap((x) => ways.map((w) => ({ does: [...x.does, w.e], by: w.by ? [...x.by, w.by] : x.by })))
   }
-  return out.length < 2 ? [] : out.map((x) => ({ says: sayerOf(spec).say({ ...m, do: x.does }), by: x.by.join('. ') }))
+  if (out.length < 2) return []
+  // Whichever was meant would be refused, so there is nothing to ask.
+  for (const e of m.do) if (e.do === 'set') {
+    const { name } = thingOf(spec, e.which.from)
+    if (spec.outsides.some((o) => o.thing === name)) return { no: askedOnce(name) }
+  }
+  return out.map((x) => ({ says: sayerOf(spec).say({ ...m, do: x.does }), by: x.by.join('. ') }))
 }
 
-export const MIXED = ['this could be about all of them, or only about those that go with it', 'Say "all" if it is all of them, or name them first with "Get … as …".'] as const
+export const askedOnce = (thing: string) => [`a ${thing} can't be changed once it has been asked`, `To ask again, add another ${thing}.`] as const
+const MIXED = ['this could be about all of them, or only about those that go with it', 'Say "all" if it is all of them, or name them first with "Get … as …".'] as const
 /** The question, as a refusal says it. */
 export const which = (all: Reading[]): [string, string] => [`this could mean ${all.length === 2 ? 'two' : all.length} things`, `Say which:\n${all.map((x) => `  ${x.says}${x.by && `  # ${x.by}.`}`).join('\n')}`]

@@ -56,7 +56,7 @@ priv fn is_settled(some: Some) -> bool {
 priv fn reaches(e: Effect) -> Option<Some> { match e { .Remove { which } | .Set { which, .. } => .Some(which.clone()), _ => .None } }
 
 /// Everything this could mean, or nothing if there is only one. `wide`: what was said to be all of them.
-fn Spec.all_or_own(s: Spec, m: Meaning, wide: Vec<str>) -> Vec<Reading> fails { Mixed } {
+fn Spec.all_or_own(s: Spec, m: Meaning, wide: Vec<str>) -> Vec<Reading> fails { Unasked } {
     let (set, does): (str, Vec<Effect>) = match m {
         .Rule { m: r } => (r.set.from.clone(), r.does.clone())
         .Button { m: b } => { let .Some(set) = b.set else { return [] }; (set.clone(), b.does.clone()) }
@@ -72,7 +72,7 @@ fn Spec.all_or_own(s: Spec, m: Meaning, wide: Vec<str>) -> Vec<Reading> fails { 
             let same = s.among_said(some, "")
             let all = wide.filter { x => x == same }.len() == reached.filter { x => x == same }.len()
             let mine: Vec<(Pred, str)> = if all { [] } else { s.own(some, t) }
-            if !mine.is_empty() && (some.so.any { p => p is .Any { .. } }) { fail Mixed {} }
+            if !mine.is_empty() && (some.so.any { p => p is .Any { .. } }) { fail Unasked { why: "this could be about all of them, or only about those that go with it", hint: "Say \"all\" if it is all of them, or name them first with \"Get … as …\"." } }
             for x in mine {
                 let which = some.clone()
                 which.so.push(x.0.clone())
@@ -90,6 +90,7 @@ fn Spec.all_or_own(s: Spec, m: Meaning, wide: Vec<str>) -> Vec<Reading> fails { 
         out = next
     }
     if out.len() < 2 { return [] }
+    for e in does { if e is .Set { which, .. } { let thing = s.things[s.of(which.from) ?? 0].name.clone(); if s.outside_of(thing).is_some() { fail Unasked { why: "a $thing can't be changed once it has been asked", hint: "To ask again, add another $thing." } } } }
     let all: Vec<Reading> = []
     for x in out {
         let does = x.0.clone()
@@ -97,10 +98,9 @@ fn Spec.all_or_own(s: Spec, m: Meaning, wide: Vec<str>) -> Vec<Reading> fails { 
     }
     all
 }
-struct Mixed {}
+/// It can't be asked, as every answer would be refused for this.
+struct Unasked { why: str, hint: str }
 
-const MIXED: str = "this could be about all of them, or only about those that go with it"
-const UNMIX: str = "Say \"all\" if it is all of them, or name them first with \"Get … as …\"."
 
 /// Whatever isn't in the clear form has to say whose they are, if it does something to more than the one it is about.
 fn Reader.sure(mut r: Reader, out: Vec<Meaning>) fails { Trouble } {
@@ -108,7 +108,7 @@ fn Reader.sure(mut r: Reader, out: Vec<Meaning>) fails { Trouble } {
     let m = out[out.len() - 1].clone()
     if !(m is .Rule { .. } || m is .Button { .. }) { return }
     if same_words("${r.s.words}.", std.text.join(r.spec.all_said(out), " ")) { return }
-    let all = try { r.spec.all_or_own(m, r.wide)? } catch { Mixed { .. } => fail r.not(MIXED, UNMIX) }
+    let all = try { r.spec.all_or_own(m, r.wide)? } catch { Unasked { why, hint } => fail r.not(why, hint) }
     if all.is_empty() { return }
     if out[0] is .Forget { n } { for x in mut all { x.says = [instead_of("$n", x.says[0])] } }
     r.asks = all.clone()

@@ -61,7 +61,7 @@ fn Reader.nearest(r: Reader, toks: Vec<Token>) -> Vec<str> {
             for so in when { if !so.is_empty() { out.push(Guess { says: w.spec.say(.Guard { m: Guard { act, thing: name.clone(), field: .None, when: [so[0].clone()] } }), near: 2 + may }) } }
             if d == .Remove {
                 for u in things { if u != t && stops && !w.links(u, t).is_empty() { out.push(Guess { says: "Only remove a $name when it has no ${w.many(u)}.", near: 7 }) } }
-                for u in things { if u != t && !stops { for f in w.links(u, t) {
+                for u in things { if u != t && !stops && !(does.any { x => x is .Mark | .Set | .Up | .Down }) { for f in w.links(u, t) { // and nothing else is done
                     let gone = Rule { added: false, set: of_t.clone(), so: [], does: [.Remove { which: Some { from: w.many(u), so: [two(.Eq, get(f.name, var("row")), get("id", var("it")))] } }] }
                     out.push(Guess { says: w.spec.say(.Rule { m: gone }), near: 4 + (if (toks.any { x => among(x.t, "when if after once") }) { 3 } else { 0 }) })
                 } } }
