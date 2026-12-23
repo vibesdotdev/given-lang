@@ -24,7 +24,27 @@ jobs:
         run: sudo apt-get update -q && sudo apt-get install -yq musl-dev
       - run: .github/build-binary.sh ${{ matrix.name }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with: { name: 'given-${{ matrix.name }}', path: 'dist/given-${{ matrix.name }}.tar.gz', if-no-files-found: error }
+        with: { name: 'given-${{ matrix.name }}', path: 'dist/given-${{ matrix.name }}.*', if-no-files-found: error }
+
+  windows-parts:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - run: .github/install-blood.sh
+      - run: .github/build-binary.sh windows-x64-parts
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with: { name: windows-x64-parts, path: dist/windows-x64-parts, if-no-files-found: error, retention-days: 1 }
+  windows-x64:
+    needs: windows-parts
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: { name: windows-x64-parts, path: dist/windows-x64-parts }
+      - run: .github/build-binary.sh windows-x64
+        shell: bash
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with: { name: given-windows-x64, path: dist/given-windows-x64.zip, if-no-files-found: error }
 
   # The program that will be downloaded, held to everything the one in TypeScript says and writes, and put in place by install.sh.
   same:
@@ -36,7 +56,7 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.4.5 }
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with: { path: dist, merge-multiple: true }
+        with: { path: dist, pattern: 'given-*', merge-multiple: true }
       - run: tests/install.sh dist
       - run: .github/install-blood.sh
       - run: bun install --frozen-lockfile

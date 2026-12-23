@@ -213,7 +213,7 @@ For example, add a user, then it is refused.` }, 'check', 'app.given')
   })
   test.skipIf(process.getuid!() === 0)('tells what it found where it may not write', async () => { // root may write anywhere
     const at = dir()
-    await Bun.write(`${at}/app.given`, PEOPLE)
+    await Bun.write(`${at}/app.given`, text('todo'))
     chmodSync(at, 0o555)
     const [ts, blood] = [[process.execPath, `${process.cwd()}/src/cli.ts`], [program]].map((x) => said([...x, 'check', 'app.given'], at))
     chmodSync(at, 0o755)
