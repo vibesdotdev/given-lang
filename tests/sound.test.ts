@@ -189,3 +189,18 @@ test('an example can say that nothing belongs to what is not there', () => {
   const [r] = checked(read(`A user has a name.\nA session belongs to a user.\nWhenever a user is removed, remove sessions with user equals that user.\nFor example, add a session with user equals 1, then it is refused.`), 2, 'Example')
   expect(r!.status).toBe('holds')
 })
+
+// Nothing noticed when the program was made to stop looking at this.
+test('several things that one change makes active may not matter by which comes first', () => {
+  const [r] = checked(read(`A user has an active flag and an age number.\nA counter has a count number.\nThere is one counter with count equals 0.\nA sale has a size number.\nWhenever a sale is added, mark users as active.\nWhenever a user becomes active, set count of the counter to that user's age.`), 2, 'The sentences finish')
+  expect(r!.status).toBe('broken')
+  expect(r!.story.join('\n')).toContain('disagree about what happens next')
+})
+
+test('one amount that can\'t be worked out does not keep the others from changing', () => {
+  const s = read(`A tier has a price number.\nA seat belongs to a tier and has a cost number.\nA sale has a size number.\nWhenever a sale is added, set cost of seats to their tier's price.`)
+  const seat = (id: number, tier: number, cost: number) => ({ id, tier, cost })
+  const world: World = { tiers: [{ id: 1, price: 5 }], seats: [seat(1, 9, 1), seat(2, 1, 1)], sales: [] }
+  const [r] = attempt(s.program, [{ world, change: { do: 'add', set: 'sales', row: { id: 1, size: 0 } } }])
+  expect(r!.world.seats).toEqual([seat(1, 9, 1), seat(2, 1, 5)])
+})
