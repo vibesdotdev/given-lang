@@ -72,7 +72,7 @@ priv fn show_changes(f: given.english.Formatted, no_model: bool, p: Paint, mut o
         if !l.settled && !l.part.is_empty() { out.line("      This much can be said, with --answer ${i + 1}=a: ${std.text.join(l.part, ". ")}.") }
         if !l.filled.is_empty() { out.line("      Filled in: ${std.text.join(l.filled, "; ")}.") }
         for o in l.thrown { out.line(p.dim("      Not used: $o")) }
-        for o in l.others { out.line("      It could also be this, which does the same: $o") }
+        for o in l.others { out.line("      It could also be this, and nobody would see it behave differently: $o") }
     }
 }
 
@@ -147,6 +147,10 @@ priv fn format_file(a: Asked, p: Paint, mut out: Printed) -> u8 needs { std.sys.
             return 2
         }
         let next = f.remember(lock)
+        let history = given.english.changed_history(f.spec, lock)?
+        if !history.is_empty() && (f.lines.any { l => l.touched }) {
+            fail Halt { why: "${p.with(31, "These files only grow, and this would change what was accepted.")}\n${std.text.join(history.map { h => "  $h" }, "\n")}" }
+        }
         let changed = f.text != source || !a.add.is_empty()
         if a.check {
             if !changed { out.line("${p.with(32, "clear")}  ${a.path}: formatting changes nothing."); return 0 }

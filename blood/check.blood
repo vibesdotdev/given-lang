@@ -159,6 +159,11 @@ priv fn first_break(m: Machine, p: Wrong, scope: u64) -> Break {
 
 /// Can this promise still be broken?
 pub fn breaks(m: Machine, p: Wrong, scope: u64) -> bool { first_break(m, p, scope).bad.is_some() }
+/// The same, but nothing if there were more situations than could be tried.
+pub fn surely_breaks(m: Machine, p: Wrong, scope: u64) -> Option<bool> {
+    let b = first_break(m, p, scope)
+    if b.bad.is_some() { .Some(true) } else if b.seen.partial() { .None } else { .Some(false) }
+}
 
 priv fn without(m: Machine, n: u64) -> Machine {
     let x = m.clone()

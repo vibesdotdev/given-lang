@@ -60,11 +60,17 @@ fn Work.doubt(w: Work, i: u64) -> Option<Doubt> fails { given.Odd } {
     for p in 0..spec.promises.len() {
         let k = ns.find_index { n => "$n" == spec.promises[p].n } ?? continue
         let key = "promise ${spec.promises[p].n}"
-        if decided.contains(key) || !given.breaks(m, m.promises[p], upto) { continue }
+        if decided.contains(key) { continue }
+        let broken = given.surely_breaks(m, m.promises[p], upto)
+        if broken is .Some(b) { if !b { continue } }
         let choices: Vec<Choice> = []
         let refuse = says.clone()
         refuse[k] = bare(spec.say(.Refuse { what: spec.promises[p].m.clone() }))
         choices.push(Choice { says: refuse, by: "Whatever would lead to it is refused" })
+        if broken.is_none() {
+            choices.push(Choice { by: "It is only promised", ..keep.clone() })
+            return .Some(Doubt { key, why: "is only promised, and there are too many situations to tell whether anything keeps it", choices })
+        }
         let fix = spec.suggest(p, upto)?
         if fix.len() > 0 && !fix[0].starts_with("Refuse") { let x = says.clone(); for f in fix { x.push(bare(f)) }; choices.push(Choice { says: x, by: "It is put right" }) }
         choices.push(Choice { by: "It is only promised, and checking says that it breaks", ..keep.clone() })
@@ -111,17 +117,37 @@ fn Work.doubt(w: Work, i: u64) -> Option<Doubt> fails { given.Odd } {
         // Closing one way can leave another, such as being added with it and getting it later.
         let safe = says.clone()
         let now = spec.clone()
+        let story: Vec<str> = []
         for _ in 0..4u64 {
-            let stop = now.first_leak(r.m, upto)? ?? { break }
-            let next = w.reads(i, with_one(safe, stop)) ?? { break }
-            safe.push(stop)
+            let leak = now.first_leak(r.m, upto)? ?? { break }
+            let stop = leak.0.clone()
+            if story.is_empty() { story = leak.1.clone() }
+            // Somebody has to be the first, or nobody ever could.
+            let open = "$stop or ${spec.nobody(r.m)}"
+            let said = if w.reads(i, with_one(safe, open)).is_some() { open } else { stop }
+            let next = w.reads(i, with_one(safe, said)) ?? { break }
+            safe.push(said)
             now = next
         }
         if safe.len() == says.len() { continue }
-        let choices: Vec<Choice> = [Choice { says: safe, by: "Only someone who can may let others" }, Choice { by: "Anyone may", ..keep.clone() }]
+        let choices: Vec<Choice> = [Choice { says: safe, by: "Only someone who can may let others", ends: ["that is refused"] }, Choice { by: "Anyone may", ends: ["that is allowed"], ..keep.clone() }]
         let mine: Pred = .Me { is_so: .Some(r.m.clone()) }
-        if w.offer(i, key, "trusts whoever can say \"${spec.preds_said([mine], "thing", true)}\", and people can make that so themselves", choices, true)? is .Some(d) { return .Some(d.clone()) }
+        return .Some(Doubt { key, why: "trusts whoever can say \"${spec.preds_said([mine], "thing", true)}\", and anyone can make that so", stories: [story], choices })
     }
+
+    // "Only add a note when its author is active" stops nobody who puts someone else's name on it.
+    if spec.me is .Some(me) { for g in spec.guards {
+        if g.m.act != .Add || !(ns.any { n => "$n" == g.n }) || spec.asks(g.m.asked()) { continue }
+        let said = spec.preds_said(g.m.when, g.m.thing, true)
+        for f in spec.things[spec.thing(g.m.thing) ?? 0].fields {
+            if f.kind != .Ref || f.to != me.0 || find_word(said, f.name).is_none() { continue }
+            let own = "Only add ${an(g.m.thing)} when its ${f.name} is me"
+            let key = "name $own"
+            if decided.contains(key) { continue }
+            let choices: Vec<Choice> = [Choice { says: with_one(says, own), by: "Nobody may add one in someone else's name" }, Choice { by: "Anyone may", ..keep.clone() }]
+            if w.offer(i, key, "goes by its ${f.name}, and anyone can name someone else", choices, true)? is .Some(d) { return .Some(d.clone()) }
+        }
+    } }
 
     // Anyone may do this, while other sentences limit who may do the like.
     let does: Vec<Guard> = []
@@ -163,14 +189,20 @@ fn Work.doubt(w: Work, i: u64) -> Option<Doubt> fails { given.Odd } {
     }
     .None
 }
-/// What would stop the first way there is to hand out this right without having it.
-fn Spec.first_leak(s: Spec, is_so: Pred, upto: u64) -> Option<str> fails { given.Odd } {
+/// "there is no user with active equals true"
+fn Spec.nobody(s: Spec, is_so: Pred) -> str {
+    let me = if s.me is .Some(x) { x.0.clone() } else { "" }
+    "there is no ${s.among_said(Some { from: plural(me), so: [is_so.clone()] }, "").replace("${plural(me)} ", "$me ")}"
+}
+/// What would stop the first way there is to hand out this right without having it, and what that way is.
+fn Spec.first_leak(s: Spec, is_so: Pred, upto: u64) -> Option<(str, Vec<str>)> fails { given.Odd } {
     let rights = s.rights()
     let me = if s.me is .Some(x) { x.0.clone() } else { "" }
     for l in s.settles(upto)?.leaks { if rights[l.right].m == is_so {
-        if s.stops(is_so, .Me { is_so: .Some(is_so.clone()) }, me, l.by) is .Some(g) { return .Some(bare(s.say(.Guard { m: g }))) }
+        if s.stops(is_so, .Me { is_so: .Some(is_so.clone()) }, me, l.by) is .Some(g) { return .Some((bare(s.say(.Guard { m: g })), l.steps.clone())) }
     } }
     .None
 }
 /// Does this say who may change what the other one is about?
-fn Spec.limits(s: Spec, g: Guard, d: Guard) -> bool { let m = Mentions {}; for p in g.when { m.pred(p) }; g.thing == d.thing && g.act != .Add && s.asks(m) }
+fn Spec.limits(s: Spec, g: Guard, d: Guard) -> bool { g.thing == d.thing && g.act != .Add && s.asks(g.asked()) }
+fn Guard.asked(g: Guard) -> Mentions { let m = Mentions {}; for p in g.when { m.pred(p) }; m }

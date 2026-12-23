@@ -1,0 +1,253 @@
+// `given fmt`, with a model that gives fixed answers: what someone wrote becomes clear, stays marked, or leads to a question.
+import { beforeAll, describe, expect, test } from 'bun:test'
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { bloodPath } from '../src/targets/blood.try'
+import { dir } from './helpers'
+
+const program = `${dir()}-given`
+beforeAll(() => {
+  const p = Bun.spawnSync([bloodPath(), 'build', 'given.main', `-o=${program}`], { cwd: 'blood', stderr: 'pipe', stdout: 'pipe' })
+  if (p.exitCode) throw new Error(p.stdout.toString() + p.stderr.toString())
+}, 60_000)
+
+const BASE = `A user has a name, an email and an active flag.
+A note has a title, a body and a done flag and belongs to a user as author.
+Given users from @db.users.
+Given notes from @db.notes.
+Given the signed-in user as me.
+`
+type Reading = { clear: string[]; by?: string; filled?: string[] }
+type Reply = { readings: Reading[]; missing?: string }
+/** A folder with one file in it, and a model that knows an answer to some lines. It gives the next one each time it is asked. */
+class Desk {
+  at = dir()
+  constructor(source: string, public answers: Record<string, Reply | Reply[]> = {}, public model = true) {
+    mkdirSync(`${this.at}/tmp`, { recursive: true })
+    this.source = source
+    writeFileSync(`${this.at}/model.ts`, `
+      import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
+      const asked = await Bun.stdin.text()
+      const n = readdirSync('${this.at}').filter((f) => f.startsWith('asked')).length
+      writeFileSync('${this.at}/asked' + n, asked)
+      const all = JSON.parse(readFileSync('${this.at}/answers.json', 'utf8'))
+      const lines = asked.slice(asked.indexOf('Its author wrote')).split('\\n\\n')[0].split('\\n').slice(1).map((l) => /^(\\d+)\\. (.*)$/.exec(l))
+      const times = (w) => readdirSync('${this.at}').filter((f) => f.startsWith('asked') && readFileSync('${this.at}/' + f, 'utf8').split('Its author wrote')[1].includes('. ' + w + '\\n')).length
+      console.log('Here you are:\\n' + JSON.stringify(lines.flatMap(([, n, w]) => { const a = all[w]; return a ? [{ n: Number(n), ...(Array.isArray(a) ? a[Math.min(times(w), a.length) - 1] : a) }] : [] })))`)
+  }
+  get source() { return readFileSync(`${this.at}/app.given`, 'utf8') }
+  set source(s: string) { writeFileSync(`${this.at}/app.given`, s) }
+  get lock() { return existsSync(`${this.at}/app.given.lock`) ? JSON.parse(readFileSync(`${this.at}/app.given.lock`, 'utf8')) : {} }
+  /** The lines after the program they are added to. */
+  get added() { return this.source.replace(BASE, '').trim() }
+  get asked() { return readdirSync(this.at).filter((f) => f.startsWith('asked')).length }
+  get env() {
+    writeFileSync(`${this.at}/answers.json`, JSON.stringify(this.answers))
+    return { ...process.env, TMPDIR: `${this.at}/tmp`, GIVEN_COMMAND: this.model ? `'${process.execPath}' ${this.at}/model.ts` : '' }
+  }
+  run(...words: string[]) {
+    const p = Bun.spawnSync([program, ...words], { cwd: this.at, env: this.env, stdin: 'ignore' })
+    return { code: p.exitCode, out: p.stdout.toString() + p.stderr.toString() }
+  }
+  fmt(...more: string[]) { return this.run('fmt', 'app.given', ...more) }
+}
+const one = (...clear: string[]): Reply => ({ readings: [{ clear }] })
+const DELETE = 'When a user is deleted, delete their notes'
+const DELETED = "Whenever a user is removed, remove that user's notes."
+const BAR = 'It should show a header bar at the top of the screen'
+const ACTIVE = "Inactive users can't add notes"
+const WHO: Reply = { readings: [{ clear: ['Only add a note when I am active.'], by: 'It depends on who is asking' }, { clear: ["Only add a note when its author's active equals true."], by: 'It depends on whose note it is' }] }
+
+describe('what is clear', () => {
+  test('is left exactly as it is, and no model is asked', () => {
+    for (const name of ['library', 'notes', 'blog', 'todo', 'timer', 'weather']) {
+      const d = new Desk(readFileSync(`samples/${name}.given`, 'utf8'))
+      const was = d.source
+      expect([name, d.fmt().code, d.fmt('--check').code, d.source === was, d.asked, d.lock]).toEqual([name, 0, 0, true, 0, {}])
+    }
+  }, 30_000)
+  test('comments, headings and spaces survive, and formatting twice changes nothing', () => {
+    const d = new Desk(`# Notes\n${BASE}\n# What people want\n- ${DELETE}   # asked for by support\n\n  1) ${BAR}!\nOnly remove a user\n# as they said\nwhen it has no notes.   # twice`, { [DELETE]: one(DELETED), [BAR]: { readings: [], missing: 'where something goes on a page.' } })
+    expect(d.fmt('--check').code).toBe(1)
+    expect([d.fmt().code, d.asked]).toEqual([0, 1])
+    expect(d.source).toBe(`# Notes\n${BASE}\n# What people want\n${DELETED}   # asked for by support\n\n  Not settled: it should show a header bar at the top of the screen. # Missing: where something goes on a page\nOnly remove a user\n# as they said\nwhen it has no notes.   # twice`)
+    const [source, lock] = [d.source, JSON.stringify(d.lock)]
+    expect([d.fmt().code, d.fmt('--check').code, d.asked]).toEqual([0, 0, 1])
+    expect([d.source, JSON.stringify(d.lock)]).toEqual([source, lock])
+    expect(d.run('why', 'app.given', '6').out).toContain(`As you wrote it:\n  ${DELETE}`)
+  })
+  test('is said back by the grammar, in any language', () => {
+    const d = new Desk(`${BASE}Cuando se borra un usuario, borra también sus notas.`, { 'Cuando se borra un usuario, borra también sus notas': { readings: [{ clear: ["whenever a user is removed from users, remove notes with author equals that user"], filled: ['also the finished ones'] }] } })
+    const { code, out } = d.fmt()
+    expect([code, d.added]).toEqual([0, DELETED])
+    expect(out).toContain('Filled in: also the finished ones.')
+    expect(d.lock.words['6']).toMatchObject({ said: 'Cuando se borra un usuario, borra también sus notas', filled: ['also the finished ones'] })
+  })
+})
+
+describe('what is not settled', () => {
+  test('a header bar stays, says what is missing, and is not built', () => {
+    const d = new Desk(`${BASE}${DELETED}\n${BAR}.`, { [BAR]: { readings: [], missing: 'where something goes on a page' } })
+    expect(d.fmt().code).toBe(0)
+    expect(d.added).toBe(`${DELETED}\nNot settled: it should show a header bar at the top of the screen. # Missing: where something goes on a page`)
+    expect(d.run('read', 'app.given').out).toContain('Not settled: it should show a header bar at the top of the screen.')
+    expect(d.run('now', 'app.given').out).toMatch(/What is not settled\n\nNot settled: it should show a header bar/)
+    const check = d.run('check', 'app.given')
+    expect([check.code, check.out]).toEqual([0, expect.stringContaining('Missing: where something goes on a page.')])
+    const build = d.run('build', 'app.given', '--to', 'typescript', '--out', 'out')
+    expect([build.code, existsSync(`${d.at}/out`)]).toEqual([1, false])
+    expect(build.out).toContain('Nothing is built while something is not settled.')
+    expect(d.run('build', 'app.given', '--to', 'typescript', '--out', 'out', '--unsettled').code).toBe(0)
+    // Once it has been accepted, it may still become anything, and the note about what is missing goes.
+    d.answers = { [BAR]: one('Show "a header bar".') }
+    expect([d.fmt('--again').code, d.added]).toEqual([0, `${DELETED}\nShow "a header bar".`])
+    expect(d.run('check', 'app.given').code).toBe(0)
+    d.source = d.source.replace('Show "a header bar".', 'Not settled: a header bar.')
+    expect(d.run('check', 'app.given').out).toContain('These files only grow.')
+  }, 30_000)
+  test('without a model, everything still works, and one can be asked later', () => {
+    const d = new Desk(`${BASE}${DELETE}\nGet users with active equals true as active users\n`, { [DELETE]: one(DELETED) }, false)
+    const { code, out } = d.fmt()
+    expect([code, out]).toEqual([0, expect.stringContaining('no model was asked')])
+    expect(d.added).toBe('Not settled: when a user is deleted, delete their notes.\nGet users with active equals true as active users.')
+    d.model = true
+    expect([d.fmt().code, d.added]).toEqual([0, `${DELETED}\nGet users with active equals true as active users.`])
+    expect(d.lock.words['6'].said).toBe(DELETE)
+  })
+  test('one that a person marked is left alone', () => {
+    const d = new Desk(`${BASE}Not settled: something about "quotes.`)
+    expect([d.fmt().code, d.asked, d.added]).toEqual([0, 0, 'Not settled: something about "quotes.'])
+  })
+  test('the part that can be said is offered, and not taken', () => {
+    const line = 'Delete old notes, and the notes of deleted users'
+    const d = new Desk(`${BASE}${line}`, { [line]: { readings: [{ clear: [DELETED] }], missing: 'when a note is old' } })
+    expect(d.fmt('--show').out).toContain(`This much can be said, with --answer 6=a: ${DELETED}`)
+    expect([d.fmt().code, d.added]).toEqual([0, 'Not settled: delete old notes, and the notes of deleted users. # Missing: when a note is old'])
+    expect([d.fmt('--answer', `6=${DELETED}`).code, d.added]).toEqual([0, DELETED])
+  })
+  test('proposals that can not be read, use what nobody declared or put words in the page are thrown out', () => {
+    for (const bad of ['Delete the notes too.', 'Whenever a user is removed, remove comments with user equals that user.', 'Show "Welcome to Notes".', 'Not settled: their notes.']) {
+      const d = new Desk(`${BASE}${DELETE}`, { [DELETE]: [one(bad), one(DELETED)] })
+      expect([bad, d.fmt().code, d.asked, d.added]).toEqual([bad, 0, 2, DELETED])
+      const never = new Desk(`${BASE}${DELETE}`, { [DELETE]: one(bad) })
+      expect([bad, never.fmt().code, never.asked, never.added.slice(0, 60)]).toEqual([bad, 0, 3, 'Not settled: when a user is deleted, delete their notes. # M'])
+    }
+  }, 60_000)
+})
+
+describe('questions', () => {
+  test('are asked with the shortest situation in which the readings differ, and nothing is written before the answer', () => {
+    const d = new Desk(`${BASE}${ACTIVE}.`, { [ACTIVE]: WHO })
+    const was = d.source
+    const { code, out } = d.fmt()
+    expect([code, d.source, d.lock]).toEqual([2, was, {}])
+    expect(out).toContain(`6. "${ACTIVE}" could mean two things.
+    What happens:
+      1. user 1 is added (active)
+      2. note 1 is added (belongs to user 1)
+  a. It depends on who is asking: that is refused
+     Only add a note when I am active.
+  b. It depends on whose note it is: that is allowed`)
+    expect(out).toContain('given fmt app.given --answer 6=a')
+    expect([d.fmt('--answer', '6=b', '--answer', '6=b').code, d.asked, d.added]).toEqual([0, 1, "Only add a note when its author's active equals true."])
+  })
+  test('the same behaviour is no question, and neither is what is only looks', () => {
+    const list = 'show the notes'
+    const d = new Desk(`${BASE}${DELETE}\n${list}`, {
+      [DELETE]: { readings: [{ clear: [DELETED] }, { clear: ['Whenever a user is removed, remove notes with author equals that user.'] }] },
+      [list]: { readings: [{ clear: ['Show notes as a list with title.'] }, { clear: ['Show notes as a list with title and body, newest first.'] }] },
+    })
+    const { code, out } = d.fmt()
+    expect([code, d.added]).toEqual([0, `${DELETED}\nShow notes as a list with title.`])
+    expect(out).toContain('Show notes as a list with title and body, newest first.')
+  })
+  test('can be left, or answered in other words', () => {
+    const d = new Desk(`${BASE}${ACTIVE}.`, { [ACTIVE]: WHO, 'nobody removes notes': one('Only remove a note when it is not in notes.') })
+    expect([d.fmt('--answer', '6=leave').code, d.added]).toEqual([0, "Not settled: inactive users can't add notes."])
+    expect([d.fmt().code, d.asked]).toEqual([0, 1])
+    d.source = `${BASE}${ACTIVE}.`
+    expect([d.fmt('--answer', "6=Only add a note when its author is me.").code, d.added]).toEqual([0, 'Only add a note when its author equals me.'.replace('equals', 'is')])
+    expect(d.lock.words['6'].said).toBe(ACTIVE)
+  })
+  test('a letter is not taken for the answer to another question', () => {
+    const d = new Desk(`${BASE}${ACTIVE}.`, { [ACTIVE]: WHO })
+    const { code, out } = d.fmt('--answer', '6=b')
+    expect([code, d.source]).toEqual([2, `${BASE}${ACTIVE}.`])
+    expect(out).toContain('no longer known')
+  })
+  test('in a terminal, one after the other, and then it is written', () => {
+    if (process.platform !== 'linux' || !Bun.which('script')) return
+    const d = new Desk(`${BASE}${ACTIVE}.`, { [ACTIVE]: WHO })
+    const p = Bun.spawnSync(['script', '-qec', `${program} fmt app.given`, '/dev/null'], { cwd: d.at, env: d.env, stdin: Buffer.from('what?\n'.replace('what?', 'a') + 'b\n') })
+    expect(p.stdout.toString()).toContain('Which one? [a/b, leave, or say it another way]')
+    expect([p.exitCode, d.added]).toEqual([0, 'Only add a note when I am active.'])
+  })
+})
+
+describe('what the checker asks by itself', () => {
+  const asks = (line: string, clear: string[], about: string, answers: [string, string][], before = '') => {
+    for (const [letter, end] of answers) {
+      const d = new Desk(`${BASE}${before}${line}.`, { [line]: one(...clear) })
+      const { code, out } = d.fmt()
+      expect([line, code, out]).toEqual([line, 2, expect.stringContaining(about)])
+      expect([letter, d.fmt('--answer', `${d.source.split('\n').length}=${letter}`).code, d.added.replace(before.trim(), '').trim()]).toEqual([letter, 0, end])
+      expect(d.fmt('--check').code).toBe(0)
+    }
+  }
+  test('a promise that nothing keeps', () => asks('Nobody may have more than five notes', ['There are never more than 5 notes per author.'], 'is a promise that nothing keeps',
+    [['a', 'Refuse anything that leaves more than 5 notes per author.'], ['b', 'There are never more than 5 notes per author.']]), 30_000)
+  test('a right that people can give themselves', () => asks('Only active people add notes', ['Only add a note when I am active.'], 'anyone can make that so',
+    [['a', 'Only add a note when I am active.\nOnly add a user when its active equals false or I am active or there is no user with active equals true.\nOnly change active of a user when I am active or there is no user with active equals true.'], ['b', 'Only add a note when I am active.']]))
+  test('a limit that only holds at the start', () => asks("Titles can't be empty", ['Only add a note when its title is not empty.'], 'is only looked at when a note is added',
+    [['a', 'Refuse anything that leaves notes with title equals empty.'], ['b', 'Only add a note when its title is not empty.']]))
+  test('a rule that never lets anything through', () => asks('Notes only when there are notes', ['Only add a note when there are notes.'], 'never lets anything through',
+    [['a', 'Only add a note when there is a note or there are no notes.'], ['b', 'Only add a note when there is a note.']]))
+  test('something anyone could do while others are limited', () => asks('a button to delete a note', ['Each note in notes has a "Delete" button to remove that note.'], 'is something anyone could do',
+    [['a', 'Each note in notes has a "Delete" button to remove that note.\nOnly remove a note when its author equals me.'], ['b', 'Each note in notes has a "Delete" button to remove that note.']], 'Only change a note when its author equals me.\n'))
+  test('a limit that goes by a name anyone can put there', () => asks('Active authors only', ["Only add a note when its author's active equals true."], 'goes by its author, and anyone can name someone else',
+    [['a', "Only add a note when its author's active equals true.\nOnly add a note when its author is me."], ['b', "Only add a note when its author's active equals true."]]))
+  test('a promise that it breaks', () => asks('keep the notes of deleted users', ['Forget statement 6.'], 'breaks statement 7: There are never notes whose author is not in users',
+    [['b', 'Forget statement 6.']], `${DELETED}\nThere are never notes whose author is not in users.\n`))
+})
+
+describe('numbers', () => {
+  test('of a program that was clear or is mentioned never move, and what is needed besides goes to the end', () => {
+    const line = 'show my own notes'
+    const clear = ['Get notes with author equals me as my notes.', 'Show my notes as a list with title.']
+    const d = new Desk(`${BASE}${line}.\nShow users as a list with name.\nInstead of statement 7, show users as a list with email.`, { [line]: one(...clear) })
+    expect([d.fmt().code, d.added]).toEqual([0, `${clear[0]}\nShow users as a list with name.\nInstead of statement 7, show users as a list with email.\n${clear[1]}`])
+    const e = new Desk(`${BASE}${line}.\nShow users as a list with name.`, { [line]: one(...clear) })
+    expect([e.fmt().code, e.added]).toEqual([0, `${clear.join('\n')}\nShow users as a list with name.`])
+    expect(Object.keys(e.lock.words)).toEqual(['6', '7'])
+  })
+  test('an accepted file grows by what is added to it', () => {
+    const d = new Desk(`${BASE}Get users with active equals true as active users.`, { [DELETE]: one(DELETED) })
+    expect(d.run('check', 'app.given').code).toBe(1) // notes of removed users
+    d.source += `\n${DELETE}`
+    expect([d.fmt().code, d.run('check', 'app.given').code]).toEqual([0, 0])
+    d.source += `\n${BAR}`
+    expect([d.fmt().code, d.run('check', 'app.given').code]).toEqual([0, 0])
+    expect(d.lock.words['7'].said).toBe(DELETE)
+    // What was accepted can't be changed by saying it in other words.
+    const was = d.source
+    d.source = was.replace('Get users with active equals true as active users.', 'only active people')
+    d.answers = { 'only active people': one('Get users with active equals false as active users.') }
+    expect(d.fmt()).toEqual({ code: 1, out: expect.stringContaining('These files only grow') })
+    d.answers = { 'only active people': one('Get users with active equals true as active users.') }
+    d.source = d.source + ' '
+    expect([d.fmt().code, d.source]).toEqual([0, `${was} `])
+  })
+})
+
+test('--add writes it at the end, and shows the difference it makes', () => {
+  const d = new Desk(BASE, { [DELETE]: one(DELETED) })
+  const shown = d.fmt('--add', DELETE, '--show')
+  expect([shown.code, d.source]).toEqual([0, BASE])
+  expect(shown.out).toContain('A difference this makes:\n  1. user 1 is added\n  2. note 1 is added (belongs to user 1)\n  3. user 1 is removed\n  Before: that leaves')
+  expect([d.fmt('--add', DELETE).code, d.source]).toEqual([0, `${BASE}\n${DELETED}\n`])
+  const e = new Desk('', { 'A list of things to do': one('A todo has a title and a done flag.', 'Show todos as a list with title.') })
+  expect([e.fmt('--add', 'A list of things to do').code, e.source]).toEqual([0, 'A todo has a title and a done flag.\nShow todos as a list with title.\n'])
+})
+test('says how it is used, and what is wrong with a file', () => {
+  const d = new Desk('Use users from ./nowhere.\n')
+  expect([d.run('fmt').code, d.fmt('--answer', 'x').code, d.fmt('--what').code, d.run('fmt', 'none.given').code]).toEqual([1, 1, 1, 1])
+})

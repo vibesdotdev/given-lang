@@ -99,6 +99,11 @@ fn together(specs: Vec<Spec>, things: Vec<Thing>) -> Together fails { given.Odd 
     for k in 0..specs.len() {
         let spec = specs[k].clone()
         spec.things = things.clone()
+        for x in spec.page { if x.m is .Tell(number) { if spec.number_at(number) is .Some(i) { // what a number counts can't have a name in any sentence
+            let m = spec.numbers[i].m.clone()
+            let name = "counted $number?"
+            if spec.view_at(name).is_none() { spec.views.push(Own { n: "0", m: View { name, of: m.of.clone() } }) }
+        } } }
         let c = lower(spec)
         if t.c.me is .None { t.c.me = c.me.clone() }
         for i in 0..c.things.len() { if c.things[i].kept { t.c.things[i].kept = true } }
@@ -152,6 +157,10 @@ fn Spec.facts(s: Spec, names: Vec<(str, str)>) -> Vec<Fact> {
     for x in s.page {
         match x.m {
             .Show { set, .. } => out.push(Fact { key: "shown ${s.thing_said(set)}", yes: "is shown", no: "is not shown", set: known_as(names, set) })
+            .Tell { number } => { if s.number_at(number) is .Some(i) {
+                let sum = std.text.join(s.numbers[i].m.sum, " times ")
+                out.push(Fact { key: "counted $sum", yes: if sum.is_empty() { "is counted" } else { "is in the total" }, no: if sum.is_empty() { "is not counted" } else { "is not in the total" }, set: known_as(names, "counted $number?") })
+            } }
             .Form { thing, .. } => out.push(once_on_page("add ${an(thing)}"))
             _ => {}
         }

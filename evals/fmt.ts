@@ -94,7 +94,7 @@ for (let run = 1; run <= times; run++) {
   await Promise.all(Array.from({ length: wide }, async () => { for (let i = next++; i < lines.length; i = next++) done[i] = await one(lines[i]!, `${tmpdir()}/given-fmt-eval/${process.pid}-${run}-${i}`) }))
   for (const [name, part] of [['the 30', done.slice(0, TRIAL.length)], ['20 more', done.slice(TRIAL.length)]] as const) {
     console.log(`\n==== run ${run}, ${name}`)
-    for (const d of part) console.log(`\n${d.how.toUpperCase().padEnd(12)}${d.line}\n${d.left.replace(/^/gm, '   → ')}${d.questions.replace(/^/gm, '   | ')}${d.how === 'failed' ? d.out : ''}${/Filled in.*|It could also.*|Not used.*/.test(d.out) ? `\n${d.out.split('\n').filter((l) => /Filled in|It could also|Not used|This much/.test(l)).join('\n')}` : ''}`)
+    for (const d of part) console.log(`\n${d.how.toUpperCase().padEnd(12)}${d.line}\n${d.left.replace(/^/gm, '   → ')}${d.questions && `\n${d.questions.trim().replace(/^/gm, '   | ')}`}${d.how === 'failed' ? d.out : ''}${/Filled in.*|It could also.*|Not used.*/.test(d.out) ? `\n${d.out.split('\n').filter((l) => /Filled in|It could also|Not used|This much/.test(l)).join('\n')}` : ''}`)
     const tally = (how: string) => part.filter((d) => d.how === how).length
     console.log(`\nrun ${run}, ${name}: ${['clear', 'asks', 'not settled', 'failed'].map((h) => `${h} ${tally(h)}`).join(', ')}`)
   }

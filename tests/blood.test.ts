@@ -217,7 +217,8 @@ For example, add a user, then it is refused.` }, 'check', 'app.given')
     const at = dir()
     await Bun.write(`${at}/app.given`, text('team'))
     expect(JSON.parse(said([program, 'core', 'app.given'], at).out)).toEqual(JSON.parse(JSON.stringify(lower(read(text('team'))))))
-    await typed({}, 'forms')
+    // What is not settled can be said in the Blood program only.
+    expect(said([program, 'forms'], at).out).toBe(`${said([process.execPath, `${process.cwd()}/src/cli.ts`, 'forms'], at).out}Not settled: it should feel friendly.\n`)
   })
 })
 

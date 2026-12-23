@@ -40,6 +40,7 @@ Going from sentences to a tested program doesn't need Bun. `given` is also one p
 ```sh
 cd blood && blood build given.main -o=../given && cd ..
 ./given check samples/todo.given                  # also read, now, why, core and forms
+./given fmt notes.given                           # makes what you wrote in your own words clear
 ./given build samples/todo.given --to svelte      # or typescript, blood, or a target of your own by its path
 ```
 
@@ -47,7 +48,23 @@ It says the same as the one above, word for word, keeps the same lock file, and 
 tried with Node, Bun or Deno, whichever is there. Databases, `data`, `draft` and `lift` are
 [on their way](DESIGN.md#not-tied-to-bun).
 
-`draft` runs `claude -p` unless `GIVEN_COMMAND` names another command. Nothing else uses a model.
+### Write it your way
+
+`given fmt`, which only the Blood program has, turns what you wrote into clear English that says exactly what will run:
+
+```
+- When a user is deleted, delete their notes          Whenever a user is removed, remove that user's notes.
+- Nadie puede tener más de cinco notas                Refuse anything that leaves more than 5 notes per author.
+- It should show a header bar at the top              Not settled: it should show a header bar at the top. # Missing: where something goes on a page
+```
+
+What can mean two things leads to a question, with the shortest situation in which they differ, in a terminal or as
+`--answer 12=a`. What can't be said exactly stays in your words, and nothing is built until it is settled, or you say `--unsettled`.
+`--add "…"` adds something and shows the difference it makes, `--show` writes nothing, and `--check` tells CI whether anything would change.
+Your own words are kept in the lock file: `given why FILE.given 12` shows them.
+
+`fmt` and `draft` run `claude -p`, unless `GIVEN_COMMAND` names another command. If it is empty, there is no model, and what the
+grammar can't read is marked as not settled. Nothing else uses a model.
 
 ## What to look at
 
