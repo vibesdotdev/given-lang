@@ -76,10 +76,10 @@ given now examples/workshop.given                # a long file as it is now, wit
 given why examples/workshop.given 101            # how a sentence came to be, and what rests on it
 given data samples/todo.given --db todo.db       # what a database needs, and what in it breaks a promise
 given lift examples/lift/Members.svelte          # code to sentences
-given draft samples/todo.given "never more than two things on the go"   # loose English to sentences
+given fmt samples/todo.given --show --add "never more than two things on the go"   # loose English to sentences
 ```
 
-`draft` runs `claude -p` unless `GIVEN_COMMAND` names another command. Nothing else uses a model.
+`fmt` runs `claude -p` unless `GIVEN_COMMAND` names another command. Nothing else uses a model.
 
 ### Always, and not just up to 2
 
@@ -100,6 +100,25 @@ only so far. Proofs are kept in the lock file, so whoever has no solver has them
 
 What is proved is the sentences: starting from nothing, one change after another, each with everything it sets off. The code made from
 them is not proved but tried, change by change. [DESIGN.md](DESIGN.md#what-is-proved) says exactly what that leaves out.
+
+### Write it your way
+
+`given fmt` turns what you wrote into clear English that says exactly what will run:
+
+```
+- When a user is deleted, delete their notes          Whenever a user is removed from users, remove notes with author equals that user.
+- Nadie puede tener más de cinco notas                Refuse anything that leaves more than 5 notes per author.
+- It should show a header bar at the top              Not settled: it should show a header bar at the top. # Missing: where something goes on a page
+```
+
+There are many ways to say something, and one way it is written down: what `given read` says back. So a sentence that Given reads already
+is written that way too, without a model, and means exactly what it did. What can mean two things leads to a question, with the shortest situation in which they differ, in a terminal or as
+`--answer 12=a`. What can't be said exactly stays in your words, and nothing is built until it is settled, or you say `--unsettled`.
+`--add "…"` adds something and shows the difference it makes. It writes nothing if that would break a promise, and says what would keep it. `--show` writes nothing, and `--check` tells CI whether anything would change.
+Your own words are kept in the lock file: `given why FILE.given 12` shows them.
+
+`fmt` runs `claude -p`, unless `GIVEN_COMMAND` names another command. If it is empty, there is no model, and what the
+grammar can't read is marked as not settled. Nothing else uses a model.
 
 ### Test it
 

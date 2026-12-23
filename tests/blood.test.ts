@@ -256,7 +256,8 @@ For example, add a user, then it is refused.` }, 'check', 'app.given')
     const at = dir()
     await Bun.write(`${at}/app.given`, text('team'))
     expect(JSON.parse(said([program, 'core', 'app.given'], at).out)).toEqual(JSON.parse(JSON.stringify(lower(read(text('team'))))))
-    await typed({}, 'forms')
+    // What is not settled can be said in the Blood program only.
+    expect(said([program, 'forms'], at).out).toBe(`${said([process.execPath, `${process.cwd()}/src/cli.ts`, 'forms'], at).out}Not settled: it should feel friendly.\n`)
   })
 })
 
@@ -542,41 +543,6 @@ describe('a database', () => {
     }
   }, 60_000)
 })
-
-test('loose English becomes the same sentences, whatever the model answers', async () => {
-  const go = async (source: string, wish: string, answers: string[], ...more: string[]) => {
-    const all = []
-    for (const command of [[process.execPath, `${process.cwd()}/src/cli.ts`], [program]]) {
-      const at = dir()
-      mkdirSync(at, { recursive: true })
-      if (source) writeFileSync(`${at}/app.given`, source)
-      answers.forEach((a, i) => writeFileSync(`${at}/answer${i + 1}`, a))
-      const model = `n=$(cat ${at}/n 2>/dev/null || echo 0); n=$((n+1)); echo $n > ${at}/n; cat > ${at}/asked$n; [ -f ${at}/answer$n ] || exit 3; cat ${at}/answer$n`
-      const p = Bun.spawnSync([...command, 'draft', 'app.given', wish, ...more], { cwd: at, env: { ...process.env, GIVEN_COMMAND: model } })
-      all.push({ code: p.exitCode, out: p.stdout.toString(), err: p.stderr.toString(), files: everything(at) })
-    }
-    expect(all[1]).toEqual(all[0]!)
-    return all[0]!
-  }
-  const app = `${PEOPLE}\nA session belongs to a user.\nWhenever a user is removed, remove that user's sessions.`
-  const once = await go(app, 'kick people  out\nwhen we disable them', ["```\n1. Whenever a user is removed from active users, remove that user's sessions\n```\n"], '--accept')
-  expect(once.files['app.given']).toContain('# Asked for: kick people out when we disable them')
-  expect(once.out).toContain('A difference this makes:')
-  await go(app, 'x', ['Kick them out.', '- Forget statement 4.', 'Forget statement 4.'], '--accept')
-  await go(app, 'x', ['Never have sessions of inactive users.', 'There are never sessions whose user is not in active users.', 'Only add a session when its user is in active users.\nThere are never sessions whose user is not in active users.\nWhenever a user is removed from active users, remove that user\'s sessions.'])
-  await go(app, 'x', ['Sure!\n* CANNOT: sending email \nsorry'])
-  await go(app, 'x', ['# nothing\n'])
-  await go(app, 'x', ['What?', 'No.', 'Why?', 'Hm.'])
-  await go(app, 'x', [])
-  await go(app, ' ', [])
-  await go('A user has', 'x', [])
-  await go('', 'a list of things to do', ['A todo has a title and a done flag.\nShow todos as a list with title.'], '--accept')
-  for (const i of [700, 703]) {
-    const lines = worked(i).split('\n')
-    await go(lines.slice(0, -2).join('\n'), 'more', [lines.slice(-2).join('\n'), lines.at(-2)!], '--upto', '1')
-    await go(worked(i), 'less', [`Forget statement ${lines.length - 1}.`, 'Forget statement 6.'], '--upto', '1')
-  }
-}, 110_000)
 
 describe('code back to sentences', () => {
   type Code = { path: string; text: string }

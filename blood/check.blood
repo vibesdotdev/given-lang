@@ -176,8 +176,35 @@ priv fn one_break(m: Machine, p: Wrong, scope: u64, exact: bool, room: Room) -> 
 }
 priv fn Break.holds(b: Break) -> bool { b.bad.is_none() && b.s.short(b.seen).is_empty() }
 
+/// The part of a program that has anything to do with this promise.
+pub fn Machine.around(m: Machine, promise: u64) -> Machine {
+    let r = Reach.promise(m, m.promises[promise])
+    let x = m.clone()
+    x.rules = []
+    for i in 0..m.rules.len() { if r.rules[i] { x.rules.push(m.rules[i].clone()) } }
+    x.guards = []
+    for i in 0..m.guards.len() { if r.guards[i] { x.guards.push(m.guards[i].clone()) } }
+    x.refuses = []
+    for i in 0..m.refuses.len() { if r.refuses[i] { x.refuses.push(m.refuses[i].clone()) } }
+    x.everys = []
+    for i in 0..m.everys.len() { if r.everys[i] { x.everys.push(m.everys[i].clone()) } }
+    x.buttons = []
+    for i in 0..m.buttons.len() { if r.buttons[i] { x.buttons.push(m.buttons[i].clone()) } }
+    x.promises = [m.promises[promise].clone()]
+    x.numbers = []
+    x
+}
+/// Is nothing found to go on for ever, or to depend on the order, with one of each thing?
+pub fn Machine.gets_on(m: Machine) -> bool { let v = check_settles(m, 1, []); v.holds || !v.gave_up.is_empty() }
 /// Does this promise hold?
 pub fn holds(m: Machine, p: Wrong, scope: u64) -> bool { first_break(m, p, scope, false).holds() }
+/// Can this promise still be broken?
+pub fn breaks(m: Machine, p: Wrong, scope: u64) -> bool { first_break(m, p, scope, false).bad.is_some() }
+/// The same, but nothing if the check gave up.
+pub fn surely_breaks(m: Machine, p: Wrong, scope: u64) -> Option<bool> {
+    let b = first_break(m, p, scope, false)
+    if b.bad.is_some() { .Some(true) } else if b.holds() { .Some(false) } else { .None }
+}
 
 priv fn without(m: Machine, n: u64) -> Machine {
     let x = m.clone()

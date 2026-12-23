@@ -15,7 +15,7 @@ pub struct Lifted { text: str, sentences: Vec<str>, unsure: Vec<str>, unknown: V
 struct Shaped { code: str, name: str, plural: str, fields: Vec<Field> = [], codes: Vec<(str, str)> = [] }
 /// A name in the code that is worked with, and which thing it is one of.
 struct Var { name: str, e: Expr, shape: Option<u64> }
-struct Told { e: Expr, shape: Option<u64> }
+struct WithShape { e: Expr, shape: Option<u64> }
 struct Keeper { set: str, name: str, so: Expr }
 /// What a name in a function stands for: a value, one of a thing, or the one that `by` says.
 struct Stand { name: str, value: Option<Value> = .None, row: Option<u64> = .None, by: u32 = 0 }
@@ -224,16 +224,16 @@ fn Lifter.env(l: Lifter, scope: Vec<Stand>, row: str, shape: Option<u64>) -> Vec
     env
 }
 /// Anything that is worked out. Only what a sentence can say, so there is nothing here that needs brackets.
-fn Lifter.expr(l: Lifter, id: u32, env: Vec<Var>) -> Option<Told> {
+fn Lifter.expr(l: Lifter, id: u32, env: Vec<Var>) -> Option<WithShape> {
     let at = l.bare(id)
     let n = l.node(at)
-    if l.lit(at) is .Some(value) { return .Some(Told { e: .Lit { value }, shape: .None }) }
+    if l.lit(at) is .Some(value) { return .Some(WithShape { e: .Lit { value }, shape: .None }) }
     let name = l.name(at)
     if !name.is_empty() {
-        for v in env { if v.name == name { return .Some(Told { e: v.e.clone(), shape: v.shape }) } }
-        return if l.one(name) is .Some(o) { .Some(Told { e: .Lit { value: .Number { value: o.id } }, shape: .None }) } else { .None }
+        for v in env { if v.name == name { return .Some(WithShape { e: v.e.clone(), shape: v.shape }) } }
+        return if l.one(name) is .Some(o) { .Some(WithShape { e: .Lit { value: .Number { value: o.id } }, shape: .None }) } else { .None }
     }
-    if l.asker.is_some() { if l.part(at) is .Some(p) { if p.0 == "me" && p.1 == "one" { return .Some(Told { e: .Var { name: "me" }, shape: l.asker }) } } }
+    if l.asker.is_some() { if l.part(at) is .Some(p) { if p.0 == "me" && p.1 == "one" { return .Some(WithShape { e: .Var { name: "me" }, shape: l.asker }) } } }
     if l.member(at) is .Some(m) {
         if m.1 == "length" { // orders.rows.length, orders.rows.filter(…).length
             let rows = l.bare(m.0)
@@ -241,46 +241,46 @@ fn Lifter.expr(l: Lifter, id: u32, env: Vec<Var>) -> Option<Told> {
             let by: u32 = 0
             if l.method(rows) is .Some(f) { if f.name == "filter" { from = f.of; by = arg(f.args, 0) } }
             let k = l.kept(from, by, from != rows, env)?
-            return .Some(Told { e: .Count { set: k.set, name: k.name, so: k.so }, shape: .None })
+            return .Some(WithShape { e: .Count { set: k.set, name: k.name, so: k.so }, shape: .None })
         }
         let of = l.expr(m.0, env)?
         let field = if m.1 == "id" { "id" } else { let shape = of.shape?; l.code_name(shape, m.1)? }
-        return .Some(Told { e: .Get { field, of: of.e }, shape: .None })
+        return .Some(WithShape { e: .Get { field, of: of.e }, shape: .None })
     }
     if l.calls(at, "holds") is .Some(args) {
         if args.len() == 3 {
             let how = l.quoted(args[1])?
-            return .Some(Told { e: .Two { op: op_of(how)?, a: l.expr(args[0], env)?.e, b: l.expr(args[2], env)?.e }, shape: .None })
+            return .Some(WithShape { e: .Two { op: op_of(how)?, a: l.expr(args[0], env)?.e, b: l.expr(args[2], env)?.e }, shape: .None })
         }
     }
     if l.method(at) is .Some(m) {
         if m.args.len() == 1 {
-            if m.name == "some" { let k = l.kept(m.of, m.args[0], true, env)?; return .Some(Told { e: .Some { set: k.set, name: k.name, so: k.so }, shape: .None }) }
+            if m.name == "some" { let k = l.kept(m.of, m.args[0], true, env)?; return .Some(WithShape { e: .Some { set: k.set, name: k.name, so: k.so }, shape: .None }) }
             if m.name != "get" { return .None }
             let set = l.set(m.of)?
-            return .Some(Told { e: .Find { set: set.set.clone(), id: l.expr(m.args[0], env)?.e }, shape: .Some(set.shape) })
+            return .Some(WithShape { e: .Find { set: set.set.clone(), id: l.expr(m.args[0], env)?.e }, shape: .Some(set.shape) })
         }
     }
-    if l.not(at) is .Some(x) { let e = l.expr(x, env)?.e; return if e is .Some { .. } { .Some(Told { e: .Not { of: e }, shape: .None }) } else { .None } }
+    if l.not(at) is .Some(x) { let e = l.expr(x, env)?.e; return if e is .Some { .. } { .Some(WithShape { e: .Not { of: e }, shape: .None }) } else { .None } }
     let sign = l.sign(at)
     if sign.is_empty() { return .None }
     if sign == "??" { return l.expr(n.a, env) } // what to use when there is nothing
     let left = l.bare(n.a)
     if sign == "===" && l.sign(left) == "%" { // every so many
         let by = l.whole(l.bare(l.node(left).b))?
-        return if l.whole(l.bare(n.b)) == .Some(0) { .Some(Told { e: .Divides { by, of: l.expr(l.node(left).a, env)?.e }, shape: .None }) } else { .None }
+        return if l.whole(l.bare(n.b)) == .Some(0) { .Some(WithShape { e: .Divides { by, of: l.expr(l.node(left).a, env)?.e }, shape: .None }) } else { .None }
     }
     let a = l.expr(n.a, env)?.e
     let b = l.expr(n.b, env)?.e
     if sign == "&&" {
         let all: Vec<Expr> = []
         for x in [a, b] { if x is .And { of } { for y in of { all.push(y.clone()) } } else { all.push(x.clone()) } }
-        return .Some(Told { e: .And { of: all }, shape: .None })
+        return .Some(WithShape { e: .And { of: all }, shape: .None })
     }
     let op: given.Op = match sign { "+" => .Plus, "-" => .Minus, "*" => .Times, _ => op_of(sign)? }
     // Sentences are worked out from left to right, with nothing to say another order.
     if op is .Plus | .Minus | .Times && (adds(b) || (op == .Times && (adds(a) || (b is .Two { op: .Times, .. })))) { return .None }
-    .Some(Told { e: .Two { op, a, b }, shape: .None })
+    .Some(WithShape { e: .Two { op, a, b }, shape: .None })
 }
 fn adds(e: Expr) -> bool { if e is .Two { op, .. } { op is .Plus | .Minus } else { false } }
 /// Some of a set, by a test that can name what is around it. `tested`: there has to be one.

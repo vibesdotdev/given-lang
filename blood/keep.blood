@@ -7,7 +7,11 @@ const CHECKER: u64 = 10 // the same as in src/check.ts
 
 pub struct Agreed { key: str, cases: u64 }
 pub struct Output { target: str, files: Vec<(str, str)>, agrees: Option<Agreed> } // each file, and the hash of what was written in it
-pub struct Lock { statements: Vec<str> = [], checks: Vec<(str, given.Verdict)> = [], built: Vec<Output> = [], proofs: Vec<(str, Kept)> = [] } // proofs.blood says what is in the last
+pub struct Lock { statements: Vec<str> = [], checks: Vec<(str, given.Verdict)> = [], built: Vec<Output> = [], proofs: Vec<(str, Kept)> = [], words: Vec<Said> = [] } // proofs.blood says what is in "proofs"
+/// What someone wrote before "given fmt" made it clear, and the statement that is there now. `means` tells that statement from
+/// any other, wherever it is. `missing` is what kept it from being settled. `left`
+/// is why it is not asked about again: "asked" if a model could not settle it, and "told" if someone said to leave it.
+pub struct Said { n: u64, means: str, words: str, missing: str = "", filled: Vec<str> = [], left: str = "" }
 
 // ---- hashes
 
@@ -194,8 +198,9 @@ pub fn remembered(spec: Spec, lock: Lock, upto: u64, locks: Vec<(str, Lock)>) ->
 }
 
 /// `locks` holds what the files this one uses already know about themselves. A promise that nothing here can affect
-/// was settled there, and is not worked out again.
-pub fn check_all(spec: Spec, mut lock: Lock, upto: u64, locks: Vec<(str, Lock)>) -> Vec<Checked> fails { given.Odd } {
+/// was settled there, and is not worked out again. `skip`: the titles of what is left out.
+/// `quick`: what to say to put things right is only looked for close by.
+pub fn check_all(spec: Spec, mut lock: Lock, upto: u64, locks: Vec<(str, Lock)>, skip: Vec<str> = [], quick: bool = false) -> Vec<Checked> fails { given.Odd } {
     let known = remembered(spec, lock, upto, locks)?
     let c = lower(spec)
     let m = given.Machine.new(c)?
@@ -203,19 +208,20 @@ pub fn check_all(spec: Spec, mut lock: Lock, upto: u64, locks: Vec<(str, Lock)>)
     let out: Vec<Checked> = []
     for i in 0..known.len() {
         let k = known[i].clone()
-        let v = if k.old is .Some(v) { v.clone() } else { check_one(spec, m, i, upto)? }
+        if skip.contains(k.title) { continue }
+        let v = if k.old is .Some(v) { v.clone() } else { check_one(spec, m, i, upto, quick)? }
         v.title = k.title.clone()
         if k.from.is_empty() { used.push((k.key.clone(), v.clone())) }
         out.push(Checked { v, kept: k.old.is_some(), from: k.from.clone() })
     }
-    if !spec.rules.is_empty() || (spec.guards.any { g => !g.m.settled }) || !spec.refuses.is_empty() || !spec.everys.is_empty() {
+    if !spec.rules.is_empty() || (spec.guards.any { g => !g.m.settled }) || !spec.refuses.is_empty() || !spec.everys.is_empty() { if !skip.contains(FINISH) {
         let key = slice_key(c, given.Reach.everything(m), "\"settles\"", 0, upto, "")?
         let old = lock.kept(key)
         let v = if old is .Some(v) { v.clone() } else { spec.settles(upto)? }
-        v.title = "The sentences finish, and never disagree with each other"
+        v.title = FINISH
         used.push((key, v.clone()))
         out.push(Checked { v, kept: old.is_some() })
-    }
+    } }
     for x in spec.examples {
         let j = Json.new()
         j.open('{')
@@ -229,9 +235,39 @@ pub fn check_all(spec: Spec, mut lock: Lock, upto: u64, locks: Vec<(str, Lock)>)
         used.push((key, v.clone()))
         out.push(Checked { v, kept: old.is_some() })
     }
-    lock.checks = []
+    if skip.is_empty() { lock.checks = [] }
     for u in used { if (lock.checks.find_index { x => x.0 == u.0 }).is_none() { lock.checks.push(u.clone()) } }
     out
+}
+const FINISH: str = "The sentences finish, and never disagree with each other"
+
+/// The titles of everything about a program that is checked, but for its examples.
+pub fn titles(s: Spec) -> Vec<str> fails { given.Odd } { let out: Vec<str> = [FINISH.clone()]; for p in given.Machine.new(lower(s))?.promises { out.push(given.titled(p)) }; out }
+
+/// What can't have been broken by going from one program to the other, by its title. New sentences that only say no, or that do nothing,
+/// leave fewer situations and no new ones: whatever they stop, they stop altogether. So all that was so before still is.
+/// "Only … when …" also judges what other sentences do, halfway through, so then those may disagree where they did not.
+pub fn still_so(before: Spec, after: Spec) -> Vec<str> fails { given.Odd } {
+    let old = before.statements.len()
+    if after.statements.len() < old { return [] }
+    for i in 0..old { if mark_of(before.statements[i]) != mark_of(after.statements[i]) { return [] } }
+    let judges = false
+    for i in old..after.statements.len() { for m in after.statements[i].meanings {
+        if m is .Guard { .. } { judges = true }
+        else if !(m is .Refuse { .. } | .Promise { .. } | .Unsettled { .. } | .Example { .. } | .Show { .. } | .Text { .. } | .Head { .. } | .Tell { .. } | .View { .. } | .Number { .. }) { return [] }
+    } }
+    // Saying who may change something can also be what lets it change at all, and a new word can be a new thing.
+    if before.shape()? != after.shape()? { return [] }
+    titles(before)?.filter { t => t != FINISH || !judges }
+}
+/// Everything there is, and what of it can never change.
+fn Spec.shape(s: Spec) -> str fails { given.Odd } {
+    let j = Json.new()
+    j.open('[')
+    for t in lower(s).things { j.says("set", t.set); j.says("name", t.name); for f in t.fields { j.field(f) } }
+    for g in s.guards { if g.m.settled { j.text("${g.m.thing} ${g.m.field ?? ""}") } }
+    j.close(']')
+    std.text.from_utf8_lossy(j.out)
 }
 fn Lock.kept(l: Lock, key: str) -> Option<given.Verdict> { for x in l.checks { if x.0 == key { return .Some(x.1.clone()) } }; .None }
 
@@ -242,7 +278,7 @@ pub fn changed_history(spec: Spec, lock: Lock) -> Vec<str> fails { given.Odd } {
     for i in 0..lock.statements.len() {
         let n = i + 1
         if i >= now.len() { out.push("Statement $n is gone. To drop it, put it back and append \"Forget statement $n.\"") }
-        else if now[i] != lock.statements[i] { out.push("Statement $n no longer means what it did. Put it back and append \"Instead of statement $n, …\"") }
+        else if now[i] != lock.statements[i] && lock.statements[i] != unsettled_meaning(spec.statements[i])? { out.push("Statement $n no longer means what it did. Put it back and append \"Instead of statement $n, …\"") }
     }
     out
 }
@@ -251,11 +287,35 @@ pub fn meanings_of(spec: Spec) -> Vec<str> fails { given.Odd } {
     for s in spec.statements {
         let j = Json.new()
         j.open('[')
-        for m in s.meanings { j.meaning(m) }
+        for m in s.meanings { if m is .Unsettled { .. } { j.meaning(.Unsettled { text: "" }) } else { j.meaning(m) } }
         j.close(']')
         out.push(hash(j.out, false)?)
     }
     out
+}
+/// What this statement would have been while nothing was settled about it. Nothing can rest on that, so it may still become anything.
+fn unsettled_meaning(s: Statement) -> str fails { given.Odd } {
+    let j = Json.new()
+    j.open('[')
+    if !s.meanings.is_empty() { if s.meanings[0] is .Forget { .. } { j.meaning(s.meanings[0]) } }
+    j.meaning(.Unsettled { text: "" })
+    j.close(']')
+    hash(j.out, false)?
+}
+/// Tells a statement from every other, also from others that are not settled.
+pub fn mark_of(s: Statement) -> str {
+    let j = Json.new()
+    j.open('[')
+    for m in s.meanings { j.meaning(m) }
+    j.close(']')
+    hash_text(j.out)
+}
+/// What was written before this statement was made clear, if that is known.
+pub fn Lock.said(l: Lock, s: Statement) -> Option<Said> {
+    let mark = mark_of(s)
+    for w in l.words { if w.n == s.n && w.means == mark { return .Some(w.clone()) } }
+    for w in l.words { if w.means == mark { return .Some(w.clone()) } } // it was written further up or down
+    .None
 }
 
 // ---- the record as JSON
@@ -303,6 +363,21 @@ pub fn Lock.text(l: Lock) -> str fails { given.Odd } {
     }
     j.close('}')
     j.proofs(l)
+    if !l.words.is_empty() {
+        j.key("words")
+        j.open('{')
+        for w in l.words {
+            j.key("${w.n}")
+            j.open('{')
+            j.says("means", w.means)
+            j.says("said", w.words)
+            if !w.missing.is_empty() { j.says("missing", w.missing) }
+            if !w.filled.is_empty() { j.texts("filled", w.filled) }
+            if !w.left.is_empty() { j.says("left", w.left) }
+            j.close('}')
+        }
+        j.close('}')
+    }
     j.close('}')
     "${std.text.from_utf8_lossy(spaced(j.out))}\n"
 }
@@ -366,5 +441,9 @@ pub fn Lock.read(text: str) -> Lock fails { given.Odd } {
         l.built.push(Output { target: keys[i].clone(), files: move files, agrees })
     } }
     l.read_proofs(v)?
+    if given.member(v, "words") is .Some(words) { if words is .Object { keys, values } { for i in 0..keys.len() {
+        let x: view std.json.Value = values[i]
+        l.words.push(Said { n: std.num.parse_u64(keys[i]) ?? 0, means: given.text_of(x, "means")?, words: given.text_of(x, "said")?, missing: given.maybe_text(x, "missing")? ?? "", filled: strs(x, "filled")?, left: given.maybe_text(x, "left")? ?? "" })
+    } } }
     l
 }
