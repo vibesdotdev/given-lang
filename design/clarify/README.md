@@ -93,7 +93,7 @@ A sentence's meaning has no language. The reader and the sayer do. So:
 | Partly | – | – | – | 1 |
 | Not settled | 29 | 6 | 4 | 3 |
 
-One run takes 17 seconds. Both Spanish lines came out right in run 1, and the header bar was not settled in run 1 or 2, as it should be.
+One run takes 17 seconds. In all three, both Spanish lines were made clear and the header bar was left not settled, as it should be.
 
 **What went wrong, and what the design does about it:**
 
