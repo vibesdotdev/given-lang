@@ -202,7 +202,7 @@ addEventListener('load', () => new ResizeObserver(() => { if (frameElement) fram
 
 const INSTALL = `<section class="band get" id="install" aria-labelledby="g-h"><div class="two">
 <div><h2 id="g-h">Try it yourself</h2>
-<p>One program of about 2 MB for Linux, and for macOS 15 or later on Apple silicon. On Windows, take the zip from the <a href="https://github.com/vibesdotdev/given-lang/releases">releases page</a>. It isn’t signed yet, so Windows and macOS may warn you if you download it with a browser.</p>
+<p>One program, a 3 MB download, for Linux, and for macOS 15 or later on Apple silicon. On Windows, take the zip from the <a href="https://github.com/vibesdotdev/given-lang/releases">releases page</a>. It isn’t signed yet, so Windows and macOS may warn you if you download it with a browser.</p>
 <p>To run what it writes, you’ll also need Node 22.18 or later, Bun or Deno.</p></div>
 <pre tabindex="0"><code>curl -fsSL https://given.vibes.dev/install.sh | sh
 curl -fsSO https://given.vibes.dev/site/programs/workshops.given

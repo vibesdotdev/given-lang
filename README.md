@@ -28,7 +28,7 @@ asking a model, including where it is worse.
 
 ## Your first program
 
-`given` is one file of about 2 MB that needs nothing else.
+`given` is one file, a 3 MB download, that needs nothing else.
 
 ```sh
 curl -fsSL https://given.vibes.dev/install.sh | sh     # into ~/.local/bin
