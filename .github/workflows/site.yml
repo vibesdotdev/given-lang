@@ -25,7 +25,8 @@ jobs:
       - run: bun install --frozen-lockfile
       - name: Make the pages that show Given at work
         run: bun site/make.ts
-      - run: sh site/prepare.sh .
+      - name: Colour the programs in the documents
+        run: bun site/paint.ts .
       - uses: actions/jekyll-build-pages@44a6e6beabd48582f863aeeb6cb2151cc1716697 # v1
       - name: Check the title, description and share image
         run: sh site/check.sh _site
