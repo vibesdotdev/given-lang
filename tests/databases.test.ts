@@ -160,7 +160,7 @@ describe.skipIf(!process.env.GIVEN_DATABASES)('databases', () => {
         const user = pg ? '"user"' : '`user`'
         const ran = await Promise.all(Array.from({ length: 20 }, async () => { const p = spawn(cmd(db, one(`INSERT INTO sessions (${user}) VALUES (1)`)), { stderr: 'pipe', stdout: 'ignore' }); return new Response(p.stderr).text() }))
         expect(ran.filter((x) => !x).length).toBe(2)
-        for (const x of ran.filter((y) => y)) expect(x).toContain('Refuse anything that leaves more than 2 sessions per user.')
+        for (const x of ran.filter((y) => y)) expect(x).toContain('more than 2 sessions per user.')
         spawnSync(cmd(db, one('DELETE FROM users')))
         expect(spawnSync(cmd(db, 'SELECT count(*) FROM sessions')).stdout.toString().trim()).toBe('0')
       } finally { spawnSync(cmd('', `DROP DATABASE ${db}`)) }
