@@ -402,17 +402,23 @@ ${drops_it(table)}    ELSE
 ${w.sets_back(t, false)}    END IF;
 "
 }
-/// What others did to it since.
+/// What others did to it since. If it could not be done again, what has its id now is someone else's.
 fn Sql.keeps_later(w: Sql, t: Thing) -> str {
     let table = w.q(w.table(t))
     let there = "    SELECT count(*) INTO there FROM $table FORCE INDEX (PRIMARY) WHERE id = at_id FOR UPDATE;\n"
-    let later = "    IF was_gone THEN\n${drops_it(table)}    ELSEIF NOT there AND (SELECT later IS NOT NULL FROM given_undone WHERE n = at_n) THEN\n${w.puts_back(t, "later")}      UPDATE given_undone SET later = NULL WHERE n = at_n;\n    END IF;\n"
+    let later = "    IF was_gone AND (SELECT why IS NULL FROM given_undone WHERE n = at_n) THEN\n${drops_it(table)}    ELSEIF NOT there AND (SELECT later IS NOT NULL FROM given_undone WHERE n = at_n) THEN\n${w.puts_back(t, "later")}      UPDATE given_undone SET later = NULL WHERE n = at_n;\n    END IF;\n"
     "$there${quietly(later)}"
 }
 /// What a COMMIT kept without given_finish. Such a row was never judged by what came with it, and what was locked for it is free again. So
 /// all of them are taken back, the last one first, and then done again, the first one first, each as a change of its own by who asked for it. What
 /// a sentence refuses then stays as it was. All of that is one transaction, so nobody else sees anything of it in between.
 fn Sql.mysql_left(w: Sql, lost: bool) -> str {
+    // What went wrong may be due to something that was left since these were found. Then it says nothing yet, and all are to be done together.
+    let alone = "SELECT EXISTS (SELECT 1 FROM given_changed WHERE whose <> CONNECTION_ID()) INTO @given_is;
+    IF @given_is THEN
+      $AGAIN_MYSQL
+    END IF;
+"
     let undo = ""
     let again = ""
     let since = ""
@@ -444,7 +450,7 @@ BEGIN
     IF state = '40001' OR no = 1205 OR @given_tries < 10 THEN
       RESIGNAL;
     END IF;
-    -- Someone got around the triggers. That may not stop everyone else for good, so it stays, and this says so.
+    $alone    -- Someone got around the triggers. That may not stop everyone else for good, so it stays, and this says so.
     ROLLBACK TO SAVEPOINT given_undo;
     UPDATE given_undone SET why = CONCAT('KEPT, as it could not be taken back: ', said), finder = NULL, seen = NULL, n = NULL WHERE n = at_n;
   END;
@@ -470,7 +476,7 @@ BEGIN
       IF state = '40001' OR no = 1205 THEN
         RESIGNAL; -- it got in someone's way, which says nothing about whether it may be
       END IF;
-      ROLLBACK TO SAVEPOINT given_redo;
+${further("    $alone")}      ROLLBACK TO SAVEPOINT given_redo;
       UPDATE given_undone SET why = coalesce(@given_refused, said), statement = @given_statement WHERE n = at_n;
     END;
 ${redo}    CALL given_settle();
@@ -484,7 +490,7 @@ ${redo}    CALL given_settle();
       IF state = '40001' OR no = 1205 THEN
         RESIGNAL;
       END IF;
-      ROLLBACK TO SAVEPOINT given_after;
+${further("    $alone")}      ROLLBACK TO SAVEPOINT given_after;
       UPDATE given_undone SET why = coalesce(why, CONCAT('What was done to it later could not be done again: ', said)) WHERE n = at_n;
     END;
     SAVEPOINT given_after;
