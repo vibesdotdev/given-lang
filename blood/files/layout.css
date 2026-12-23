@@ -3,6 +3,11 @@
  * This can't: "given build --look" says which one is broken.
  */
 @layer given {
+  /* On a phone too, nothing is cut off: a word that is longer than a line is broken, and nothing is wider than what it is in. */
+  body { overflow-wrap: anywhere; }
+  *, ::before, ::after { box-sizing: border-box; }
+  input, select, button { max-width: 100%; }
+
   /* A header goes from side to side, with nothing above it. */
   body { margin: 0; }
   body > header { display: flow-root; }

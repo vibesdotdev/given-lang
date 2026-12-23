@@ -161,8 +161,7 @@ pub fn Spec.in_svelte(s: Spec) -> Vec<File> {
     let title = if s.title().is_empty() { "" } else { "  <h1>${html(s.title())}</h1>\n" }
     let header = ""
     let laid: Vec<Meaning> = []
-    let moved = false
-    for p in s.page { if p.m is .Header { .. } | .Put { .. } { laid.push(p.m.clone()) }; if p.m is .Links { moved = true } }
+    for p in s.page { if p.m is .Header { .. } | .Put { .. } { laid.push(p.m.clone()) } }
     if s.header() is .Some(x) {
         let of: Vec<Unit> = placed.header.map { at => Unit.One { at, below: false } }
         header = "<header${if x.m { " class=\"stays\" use:keepClear" } else { "" }}>\n$title${d.units(of, "  ", 2)}</header>\n"
@@ -192,11 +191,10 @@ pub fn Spec.in_svelte(s: Spec) -> Vec<File> {
     let refuses = !s.said_guards().is_empty() || !s.refuses.is_empty()
     let keeps = if s.header() is .Some(x) { x.m } else { false }
     if refuses { parts.push("  <p role=\"alert\" use:why></p>\n") }
-    let own = if laid.is_empty() && !moved { "" } else { "import './layout.css'\n" }
-    if !own.is_empty() { out.push(File { path: "layout.css", text: LAYOUT }) }
+    out.push(File { path: "layout.css", text: LAYOUT })
     out.push(File { path: "page.css", text: STYLE })
     out.push(File { path: "page.ts", text: PAGE })
-    out.push(File { path: "App.svelte", text: "${app.script("import './logic/index'\n${own}import './page.css'\nimport { ${if keeps { "keepClear, " } else { "" }}keepPlace${if refuses { ", why" } else { "" }} } from './page'\n$brings${std.text.join(start, "\n")}")}\n${s.head()}$above$header<main use:keepPlace>\n$title$parts</main>\n" })
+    out.push(File { path: "App.svelte", text: "${app.script("import './logic/index'\nimport './layout.css'\nimport './page.css'\nimport { ${if keeps { "keepClear, " } else { "" }}keepPlace${if refuses { ", why" } else { "" }} } from './page'\n$brings${std.text.join(start, "\n")}")}\n${s.head()}$above$header<main use:keepPlace>\n$title$parts</main>\n" })
     out
 }
 fn together(mut row: Vec<str>, ind: str, below: bool) -> str {

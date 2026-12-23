@@ -133,3 +133,30 @@ function dropTeam(team: number) {
 if (tasks) {}
 tasks.length = 0
 `
+
+/** Every sentence about where things go. */
+export const LAID = `A member has a name and a phone.
+A loan has a book and belongs to a member.
+Given members from @db.members.
+Given loans from @db.loans.
+Whenever a member is removed, remove loans with member equals that member.
+Get the number of loans as books out.
+The page is called "Shelf".
+Show a header that stays at the top.
+Show links to the sections.
+Show books out.
+Show a "Help" link to "https://example.com/help".
+Show a "Clear" button to remove loans.
+Show "Bring it back in three weeks.".
+Show a form to add a loan with book and member.
+Show loans as a list with book and member.
+Show a form to add a member with name and phone.
+Show members as a list with name, phone and the number of loans, sorted by name.
+Each loan has a "Returned" button to remove that loan.
+Put the links to the sections, books out, the "Help" link and the "Clear" button in the header.
+Put loans and the form to add a loan in a section called "Loans".
+Put members and the form to add a member in a section called "Members".
+Put loans and the form to add a loan beside each other.
+Put the form to add a member below members.
+Put "Bring it back in three weeks." below the section "Members".
+`
