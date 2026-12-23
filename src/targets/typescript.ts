@@ -7,7 +7,7 @@ export const STORES = await Bun.file(new URL('./store.runtime.ts', import.meta.u
 const lit = (v: Lit) => JSON.stringify(v)
 /** What a field is called: last-name is lastName. */
 const key = camel
-const file = (name: string) => name.replace(/([a-z0-9])([A-Z])/g, '$1-$2').replace(/\W+/g, '-').toLowerCase()
+export const file = (name: string) => name.replace(/([a-z0-9])([A-Z])/g, '$1-$2').replace(/\W+/g, '-').toLowerCase()
 
 const OPS = { eq: '===', ne: '!==', gt: '>', lt: '<', ge: '>=', le: '<=' }
 

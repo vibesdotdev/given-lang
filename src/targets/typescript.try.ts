@@ -7,7 +7,7 @@ import type { Target } from './target'
 import { answerName, buttonName } from './typescript'
 
 /** What the generated code calls everything. */
-const names = (spec: Spec) => ({
+export const namesOf = (spec: Spec) => ({
   things: Object.fromEntries([...spec.things.values()].map((t) => [t.plural, { as: camel(t.plural), fields: Object.fromEntries(t.fields.map((f) => [f.name, camel(f.name)])), answer: answerName(t) }])),
   sets: Object.fromEntries([...spec.views.keys()].map((s) => [s, camel(s)])),
   numbers: Object.fromEntries([...spec.numbers.keys()].map((n) => [n, camel(n)])),
@@ -19,7 +19,7 @@ export const tryTypescript: Target['tries'] = async (spec, dir, cases) => {
   const fresh = mkdtempSync(join(tmpdir(), 'given-conform-'))
   cpSync(dir, fresh, { recursive: true })
   try {
-    return await tryAll(fresh, { names: names(spec), me: !!spec.me, cases })
+    return await tryAll(fresh, { names: namesOf(spec), me: !!spec.me, cases })
   } finally {
     rmSync(fresh, { recursive: true, force: true })
   }

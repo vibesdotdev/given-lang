@@ -10,6 +10,8 @@ fn escaped(s: str, quotes: bool) -> str {
     }
     std.text.from_utf8_lossy(out)
 }
+/// A name as a page says it: last-name is "Last name".
+fn heading(s: str) -> str { capital(s.replace("-", " ")) }
 fn html(s: str) -> str { escaped(s, false) }
 fn quoted_html(s: str) -> str { "\"${escaped(s, true)}\"" }
 /// What to call one of these on a page: its name or title, if it has one.
@@ -17,7 +19,10 @@ fn name_field(t: Thing) -> Option<Field> { for f in t.fields { if f.kind == .Tex
 fn field_in(t: Thing, name: str) -> Field { t.field(name) ?? Field { name: name.clone(), kind: .Text } }
 fn js_options(f: Field) -> str { std.text.join(f.options.map { o => "'$o'" }, " | ") }
 fn html_options(f: Field) -> str { std.text.join(f.options.map { o => "<option>$o</option>" }, "") }
-fn input_type(f: Field) -> str { if f.kind == .Number || f.kind == .Date { " type=\"${kind_name(f.kind)}\"" } else { "" } }
+/// An empty box is not a number, and 1.5 is not a whole one: the browser says so.
+fn typed(f: Field) -> str { match f.kind { .Number => " type=\"number\" required", .Date => " type=\"date\"", _ => "" } }
+/// The first of a row's columns says which one it is, when it can do that by itself. A number or a yes can't.
+fn names_it(t: Thing, c: Column) -> bool { match c { .Count { .. } => false, .Field { name } => name == "id" || (match field_in(t, name).kind { .Text | .Ref | .Choice => true, _ => false }) } }
 
 /// The script of a component. Every line is moved in, but for the empty ones.
 fn Ts.script(w: Ts, more: str) -> str {
@@ -55,16 +60,23 @@ pub fn Spec.in_svelte(s: Spec) -> Vec<File> {
     for f in s.logic() { out.push(File { path: "logic/${f.path}", text: f.text.clone() }) }
     let used: Vec<str> = []
     let parts = ""
+    let title = ""
+    let buttons: Vec<str> = [] // next to each other, they are one row
     let brings = ""
     let app = Ts { spec: s.clone(), up: "./logic/" }
     for p in s.page {
+        if p.m is .Head { what, text, .. } { if what == "called" { title = "  <h1>${html(text)}</h1>\n" }; continue }
+        if p.m is .Button { m } {
+            for i in 0..s.buttons.len() { if s.buttons[i].n == p.n && s.buttons[i].m.label == m.label && s.buttons[i].m.set.is_none() { buttons.push("<button onclick={() => ${app.button(i)}()}>${html(m.label)}</button>"); break } }
+            continue
+        }
+        parts.push(together(mut buttons))
         let name = ""
         let part = ""
         match p.m {
             .Text { text } => { part = "<p>${html(text)}</p>" }
-            .Tell { number } => { part = "<p>${capital(number)}: {$$${app.number(number)}}</p>" }
-            .Value { field, set } => { part = "<p>${capital(field)}: {$$${app.set(set)}[0]?.${camel(field)}}</p>" }
-            .Button { m } => { for i in 0..s.buttons.len() { if s.buttons[i].n == p.n && s.buttons[i].m.label == m.label && s.buttons[i].m.set.is_none() { part = "<button onclick={() => ${app.button(i)}()}>${html(m.label)}</button>"; break } } }
+            .Tell { number } => { part = "<p>${heading(number)}: <output>{$$${app.number(number)}}</output></p>" }
+            .Value { field, set } => { part = "<p>${heading(field)}: <output>{${app.shown(field_in(s.table(set), field), "$$${app.set(set)}[0]?")}}</output></p>" }
             .Form { thing, .. } => { name = component(mut used, "Add${pascal(thing)}") }
             .Show { set, .. } => { name = component(mut used, pascal(set)) }
             _ => continue
@@ -72,10 +84,11 @@ pub fn Spec.in_svelte(s: Spec) -> Vec<File> {
         if !name.is_empty() {
             brings.push("import $name from './$name.svelte'\n")
             part = "<$name />"
-            out.push(File { path: "$name.svelte", text: if p.m is .Form { .. } { s.form_svelte(p.m) } else { s.list_svelte(p.m) } })
+            out.push(File { path: "$name.svelte", text: if p.m is .Form { .. } { s.form_svelte(p.m) } else { s.list_svelte(p.m, name) } })
         }
         parts.push("  $part\n")
     }
+    parts.push(together(mut buttons))
     let start: Vec<str> = []
     let stores: Vec<str> = []
     for p in s.places() { if !stores.contains(p.1) { stores.push(p.1.clone()) } }
@@ -92,9 +105,18 @@ pub fn Spec.in_svelte(s: Spec) -> Vec<File> {
         for o in s.outsides { start.push("//   answers('${o.m.by}', async (${camel(o.m.thing)}) => …)") }
     }
     if !s.everys.is_empty() { app.runtime("startClock"); start.push(""); start.push("$$effect(startClock)") }
-    if !s.guards.is_empty() || !s.refuses.is_empty() { app.runtime("refusal"); parts.push("  {#if $$refusal}<p role=\"alert\">{$$refusal}</p>{/if}\n") }
-    out.push(File { path: "App.svelte", text: "${app.script("import './logic/index'\n$brings${std.text.join(start, "\n")}")}\n${s.head()}<main>\n$parts</main>\n" })
+    let refuses = !s.guards.is_empty() || !s.refuses.is_empty()
+    if refuses { parts.push("  <p role=\"alert\" use:why></p>\n") }
+    out.push(File { path: "page.css", text: STYLE })
+    out.push(File { path: "page.ts", text: PAGE })
+    out.push(File { path: "App.svelte", text: "${app.script("import './logic/index'\nimport './page.css'\nimport { keepPlace${if refuses { ", why" } else { "" }} } from './page'\n$brings${std.text.join(start, "\n")}")}\n${s.head()}<main use:keepPlace>\n$title$parts</main>\n" })
     out
+}
+fn together(mut buttons: Vec<str>) -> str {
+    if buttons.is_empty() { return "" }
+    let row = "  <p>${std.text.join(buttons, " ")}</p>\n"
+    buttons.clear()
+    row
 }
 fn component(mut used: Vec<str>, name: str) -> str {
     let i: u64 = 1
@@ -110,20 +132,32 @@ fn Ts.only_for(mut w: Ts, of: str, shown: str, t: Thing, markup: str) -> str {
     if of == shown || of == t.plural { return markup.clone() }
     "{#if $$${w.set(of)}.some((x) => x.id === ${camel(t.name)}.id)}$markup{/if}"
 }
-fn Spec.list_svelte(s: Spec, m: Meaning) -> str {
+fn Spec.list_svelte(s: Spec, m: Meaning, name: str) -> str {
     let .Show { set, fields, order } = m else { return "" }
     let t = s.table(set)
     let w = Ts { spec: s.clone(), up: "./logic/" }
     let it = camel(t.name)
     let rows = "$$${w.set(set)}"
+    let called = file_name(name)
+    let id = "${called}_{$it.id}"
     let said: Vec<Meaning> = [m.clone()]
+    let cells = ""
+    let named = fields.is_empty() || names_it(t, fields[0])
+    if named { cells.push("      <span id=\"$id\">${w.cell(if fields.is_empty() { .Field { name: "id" } } else { fields[0].clone() }, t, it)}</span>\n") }
+    let rest = ""
+    let from: u64 = if named { 1 } else { 0 }
+    for i in from..fields.len() {
+        let c = fields[i].clone()
+        rest.push("        <div><dt>${heading(match c { .Field { name: of } => of.clone(), .Count { set: of, .. } => of.clone() })}</dt> <dd>${w.cell(c, t, it)}</dd></div>\n")
+    }
+    if !rest.is_empty() { cells.push("      <dl${if named { "" } else { " id=\"$id\"" }}>\n$rest      </dl>\n") }
     let controls = ""
     for x in s.statements {
         if x.forgotten_by > 0 { continue }
         for y in x.meanings { if y is .Input { set: of, field } { if s.table(of).name == t.name {
             said.push(y.clone())
-            let box = w.input(t, field_in(t, field), it)
-            controls.push("    ${w.only_for(of, set, t, box)}\n")
+            let box = w.input(t, field_in(t, field), it, id)
+            controls.push("      ${w.only_for(of, set, t, box)}\n")
         } } }
     }
     for i in 0..s.buttons.len() {
@@ -131,45 +165,48 @@ fn Spec.list_svelte(s: Spec, m: Meaning) -> str {
         let .Some(of) = b.set else { continue }
         if s.table(of).name != t.name { continue }
         said.push(.Button { m: b.clone() })
-        let press = "<button onclick={() => ${w.button(i)}($it.id)}>${html(b.label)}</button>"
-        controls.push("    ${w.only_for(of, set, t, press)}\n")
+        let press = "<button aria-describedby=\"$id\" onclick={() => ${w.button(i)}($it.id)}>${html(b.label)}</button>"
+        controls.push("      ${w.only_for(of, set, t, press)}\n")
     }
-    let cells: Vec<str> = []
-    for c in fields { cells.push("<span>${w.cell(c, t, it)}</span>") }
-    if cells.is_empty() { cells.push("<span>${w.cell(.Field { name: "id" }, t, it)}</span>") }
     if order is .Some(o) {
         let by = camel(o.by)
         let text = o.by != "id" && field_in(t, o.by).kind == .Text
         rows.push(".toSorted((a, b) => ${if text { "a.$by.localeCompare(b.$by)" } else if o.down { "b.$by - a.$by" } else { "a.$by - b.$by" }})")
     }
-    "${s.about(said)}${w.script("")}\n<h2>${capital(set)}</h2>\n<ul>\n  {#each $rows as $it ($it.id)}\n  <li>\n    ${std.text.join(cells, " ")}\n$controls  </li>\n  {:else}\n  <li>No $set.</li>\n  {/each}\n</ul>\n"
+    "${s.about(said)}${w.script("")}\n<section aria-labelledby=\"$called\">\n  <h2 id=\"$called\">${heading(set)}</h2>\n  <ul role=\"list\">\n    {#each $rows as $it ($it.id)}\n    <li>\n$cells$controls    </li>\n    {:else}\n    <li>Nothing here.</li>\n    {/each}\n  </ul>\n</section>\n"
+}
+/// What a field of something says to a person.
+fn Ts.shown(mut w: Ts, f: Field, of: str) -> str {
+    let value = "$of.${camel(f.name)}"
+    if f.kind == .Flag { return "$value ? 'yes' : 'no'" }
+    if f.kind != .Ref { return value }
+    let to = w.spec.named(f.to)
+    if name_field(to) is .Some(shown) { "$$${w.set(to.plural)}.find((x) => x.id === $value)?.${camel(shown.name)}" } else { value }
 }
 fn Ts.cell(mut w: Ts, c: Column, t: Thing, it: str) -> str {
     match c {
-        .Count { set, by } => "{$$${w.set(set)}.filter((x) => x.${camel(by)} === $it.id).length} $set"
+        .Count { set, by } => "{$$${w.set(set)}.filter((x) => x.${camel(by)} === $it.id).length}"
         .Field { name } => {
             if name == "id" { return "${t.name} {$it.id}" }
             let f = field_in(t, name)
-            let at = "$it.${camel(name)}"
-            if f.kind == .Flag { return "{$at ? '$name' : 'not $name'}" }
-            if f.kind != .Ref { return "{$at}" }
-            let to = w.spec.named(f.to)
-            if name_field(to) is .Some(shown) { "{$$${w.set(to.plural)}.find((x) => x.id === $at)?.${camel(shown.name)}}" } else { "${f.to} {$at}" }
+            "${if f.kind == .Ref && name_field(w.spec.named(f.to)).is_none() { "${f.to} " } else { "" }}{${w.shown(f, it)}}"
         }
     }
 }
 /// A refused change must not stay on the screen as if it had happened, so the box is set to what is so now.
-fn Ts.input(mut w: Ts, t: Thing, f: Field, it: str) -> str {
+fn Ts.input(mut w: Ts, t: Thing, f: Field, it: str, id: str) -> str {
     let table = w.set(t.plural)
     let name = camel(f.name)
     let now = "$table.get($it.id)?.$name"
     let value = match f.kind { .Flag => "box.checked", .Choice => "box.value as ${js_options(f)}", .Number => "Number(box.value)", _ => "box.value" }
     let shown = if f.kind == .Flag { "box.checked = $now ?? false" } else { "box.value = String($now ?? '')" }
-    let save = "onchange={({ currentTarget: box }) => { $table.set((other) => other.id === $it.id, { $name: $value }); $shown }}"
+    let label = heading(f.name)
+    let first = if f.kind == .Number { "if (box.reportValidity()) " } else { "" }
+    let save = "aria-describedby=\"$id\" onchange={({ currentTarget: box }) => { $first$table.set((other) => other.id === $it.id, { $name: $value }); $shown }}"
     match f.kind {
-        .Flag => "<label><input type=\"checkbox\" checked={$it.$name} $save /> ${f.name}</label>"
-        .Choice => "<label>${f.name} <select value={$it.$name} $save>${html_options(f)}</select></label>"
-        _ => "<label>${f.name} <input${input_type(f)} value={$it.$name} $save /></label>"
+        .Flag => "<label><input type=\"checkbox\" checked={$it.$name} $save /> $label</label>"
+        .Choice => "<label>$label <select value={$it.$name} $save>${html_options(f)}</select></label>"
+        _ => "<label>$label <input${typed(f)} value={$it.$name} $save /></label>"
     }
 }
 fn Spec.form_svelte(s: Spec, m: Meaning) -> str {
@@ -182,21 +219,22 @@ fn Spec.form_svelte(s: Spec, m: Meaning) -> str {
     let blank: Vec<str> = []
     for name in fields {
         let f = field_in(t, name)
+        let label = heading(f.name)
         let at = "values.${camel(f.name)}"
         let box = match f.kind {
-            .Flag => "<label><input type=\"checkbox\" bind:checked={$at} /> ${f.name}</label>"
-            .Choice => "<label>${f.name} <select bind:value={$at}>${html_options(f)}</select></label>"
+            .Flag => "<label><input type=\"checkbox\" bind:checked={$at} /> $label</label>"
+            .Choice => "<label>$label <select bind:value={$at}>${html_options(f)}</select></label>"
             .Ref => {
                 let to = s.named(f.to)
                 let shown = if name_field(to) is .Some(x) { "{x.${camel(x.name)}}" } else { "${to.name} {x.id}" }
-                "<label>${f.name} <select bind:value={$at} required>{#each $$${w.set(to.plural)} as x (x.id)}<option value={x.id}>$shown</option>{/each}</select></label>"
+                "<label>$label <select bind:value={$at} required><option value={undefined}>Choose one</option>{#each $$${w.set(to.plural)} as x (x.id)}<option value={x.id}>$shown</option>{/each}</select></label>"
             }
-            _ => "<label>${f.name} <input${input_type(f)} bind:value={$at} /></label>"
+            _ => "<label>$label <input${typed(f)} bind:value={$at} /></label>"
         }
         boxes.push("  $box\n")
         let start = match f.kind { .Flag => "false", .Number => "0", .Ref => "undefined as number | undefined", .Choice => "'${f.options[0]}' as ${js_options(f)}", _ => "''" }
         blank.push("${camel(f.name)}: $start")
     }
     let more = "\nconst blank = () => ({ ${std.text.join(blank, ", ")} })\nlet values = $$state(blank())\nfunction add(event: SubmitEvent) {\n  event.preventDefault()\n  if (change(() => $table.add({ ...values }))) values = blank()\n}\n"
-    "${s.about([m.clone()])}${w.script(more)}\n<form onsubmit={add}>\n$boxes  <button>Add ${t.name}</button>\n</form>\n"
+    "${s.about([m.clone()])}${w.script(more)}\n<form aria-label=\"Add ${t.name}\" onsubmit={add}>\n$boxes  <button>Add ${t.name}</button>\n</form>\n"
 }

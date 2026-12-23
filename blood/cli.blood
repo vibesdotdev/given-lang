@@ -126,7 +126,7 @@ priv fn build_file(path: str, spec: given.english.Spec, mut lock: given.english.
     out.line("\n${target.name()}: ${b.written.len()} written, ${b.kept} unchanged${if b.removed.is_empty() { "" } else { ", ${b.removed.len()} removed" }}  ${p.dim(at)}")
     for f in b.written { out.line("  wrote $f") }
     for f in b.removed { out.line("  removed $f") }
-    for f in b.edited { out.line("  ${p.with(31, "left alone")} $f: it was edited by hand. \"given lift\" can turn the edit into a sentence.") }
+    for f in b.edited { out.line("  ${p.with(31, "left alone")} $f: it was edited by hand.${if f.ends_with(".css") { "" } else { " \"given lift\" can turn the edit into a sentence." }}") }
     if !b.wrong.is_empty() { fail Halt { why: "${p.with(31, "The generated code does not do what the sentences say:")}\n${b.wrong}" } }
     out.line("  behaves as the sentences say in all ${b.cases} changes tried${if b.unchanged { p.dim(" (unchanged)") } else { "" }}")
 }
@@ -150,6 +150,7 @@ pub fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.P
         rest.push(words[i].clone())
         i += 1
     }
+    if rest.contains("--look") { std.sys.Stdio.eprintln("Looking at a page in a browser is not in this program yet. Until it is: bun src/cli.ts build FILE.given --to svelte --look"); return 1 }
     if rest.len() == 1 && rest[0] == "forms" { for f in given.english.FORMS { out.line(f) }; std.sys.Stdio.write_out(out.text)?; return 0 }
     if rest.len() != 2 || !given.english.among(rest[0], "read check build core") || upto == 0 { std.sys.Stdio.eprintln(USAGE); return 1 }
     let ok = true

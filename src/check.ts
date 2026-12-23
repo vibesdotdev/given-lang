@@ -569,6 +569,40 @@ export function transitions(spec: Spec, scope: number, limit = 4000): { fields: 
   return { fields: slice.fields, cases }
 }
 
+/**
+ * Changes from situations further in than `transitions` gets to in a large program, where there are thousands of ways to
+ * add the first of everything. This goes on from one change to the next at random, always the same way, and tries one of
+ * every kind of change at each step.
+ */
+export function wander(spec: Spec, scope: number, walks = 40, steps = 12): Pick<Case, 'world' | 'action' | 'result'>[] {
+  const m = machineFor(spec, everything(spec, true), scope)
+  let seed = 1
+  const any = <T>(xs: T[]): T => xs[(seed = (seed * 48271) % 2147483647) % xs.length]!
+  const out: Pick<Case, 'world' | 'action' | 'result'>[] = []
+  for (let walk = 0; walk < walks; walk++) {
+    let world = m.empty()
+    for (let step = 0; step < steps; step++) {
+      const kinds = new Map<string, Action[]>()
+      for (const a of actionsOf.get(m)!(world)) {
+        const { do: what, set, field, button, every } = a as Record<string, unknown>
+        const key = JSON.stringify([what, set, field, button, every])
+        kinds.set(key, [...(kinds.get(key) ?? []), a])
+      }
+      const next: World[] = []
+      for (const all of kinds.values()) {
+        const action = any(all)
+        const o = m.step(world, action)
+        if (o.end !== 'ok' && o.end !== 'refused') continue
+        if (action.do !== 'restart' && action.do !== 'sign') out.push({ world, action, result: o.end === 'ok' ? o.world : null })
+        if (o.end === 'ok' && action.do !== 'restart') next.push(o.world, ...(action.do === 'add' ? [o.world, o.world] : [])) // more often than not, there is more
+      }
+      if (!next.length) break
+      world = any(next)
+    }
+  }
+  return out
+}
+
 /** Follow a "For example" sentence and see whether it ends the way it says. */
 export function checkExample(spec: Spec, x: Extract<Meaning, { kind: 'example' }>): Result {
   const all = Object.fromEntries([...spec.things.values()].map((t) => [t.plural, new Set(t.fields.map((f) => f.name))]))
