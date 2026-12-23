@@ -1,7 +1,8 @@
 // Postgres as a target. The rules are applied as a transaction is kept, by a trigger that is put off until then.
 
-import { blankOf, type Field, type Lit, type Spec, type Thing } from '../ir'
-import { ServerWriter, parts, type Parts } from './server'
+import { blankOf, type Field, type Lit, type Some, type Spec, type Thing } from '../ir'
+import { ServerWriter, family, parts, waits, type Parts, type When } from './server'
+import { pointsAt, Reach, type Known, type Need } from './reach'
 import type { Target, Unit } from './target'
 
 const KINDS = { flag: 'boolean', number: 'numeric', text: 'text', choice: 'text', date: 'text COLLATE "C"', ref: 'integer' }
@@ -19,68 +20,246 @@ export class PostgresWriter extends ServerWriter {
   }
   /** Said once every table is there, as two can point at each other. */
   points(t: Thing): string { return t.fields.flatMap((f) => (f.type === 'ref' ? [`ALTER TABLE ${this.q(this.table(t))} ADD FOREIGN KEY (${this.q(f.name)}) REFERENCES ${this.q(this.table(this.spec.things.get(f.to)!))} (id) DEFERRABLE INITIALLY DEFERRED;\n`] : [])).join('') }
-  body(returns: string, declares: string, body: string): string { return ` RETURNS ${returns} LANGUAGE plpgsql${returns === 'trigger' ? ' SET jit = off' : ''} AS $given$\n#variable_conflict use_column\n${declares}BEGIN\n${body}END $given$;\n` }
-  routine(name: string, body: string, on: { with?: Field[]; about?: Thing } = {}): string {
-    return `CREATE FUNCTION ${this.q(name)}(${(on.with ?? []).map((f) => `${this.given(f.name)} ${this.type(f)}`.replace(' COLLATE "C"', '')).join(', ')})${this.body('void', on.about ? `DECLARE it ${this.q(this.table(on.about))};\n` : '', body)}`
+  body(returns: string, declares: string, body: string): string { return ` RETURNS ${returns} LANGUAGE plpgsql${returns === 'trigger' && /SELECT|settle/.test(body) ? ' SET jit = off' : ''} AS $given$\n#variable_conflict use_column\n${declares}BEGIN\n${body}END $given$;\n` }
+  routine(name: string, body: string, on: { with?: Field[]; about?: Thing; settles?: boolean } = {}): string {
+    const takes = on.settles ? 'given_since bigint, given_kinds text[]' : (on.with ?? []).map((f) => `${this.given(f.name)} ${this.type(f)}`.replace(' COLLATE "C"', '')).join(', ')
+    return `CREATE FUNCTION ${this.q(name)}(${takes})${this.body('void', on.about ? `DECLARE it ${this.q(this.table(on.about))};\n` : '', body)}`
   }
-  call(name: string): string { return `PERFORM ${this.q(name)}();` }
+  call(name: string, settles = false): string { return `PERFORM ${this.q(name)}(${settles ? 'given_since, given_kinds' : ''});` }
+  readonly whose = 'pg_current_xact_id()'
+  past(rec: string, f: Field): string { return f.type === 'text' || f.type === 'choice' ? `(${rec}->>${this.lit(f.name)})` : f.type === 'date' ? `(${rec}->>${this.lit(f.name)} COLLATE "C")` : `(${rec}->>${this.lit(f.name)})::${KINDS[f.type]}` }
+  moved(e: string, f: string): string { return `${e}.was->${this.lit(f)} IS DISTINCT FROM ${e}.now->${this.lit(f)}` }
+  // Found first and then looked up one by one, however many there turn out to be.
+  oneOf(value: string, queries: string[]): string { return `${value} = ANY (ARRAY(${queries.join(' UNION ALL ')}))` }
+  touched(ts: Iterable<Thing>): string { return `given_kinds && ARRAY[${[...ts].map((t) => this.lit(this.table(t))).join(', ')}]` }
+  index(t: Thing, f: Field): string { return `CREATE INDEX ON ${this.q(this.table(t))}${f.type === 'text' ? ' USING hash' : ''} (${this.q(f.name)});\n` }
   refuse(why: string): string { return `RAISE EXCEPTION USING ERRCODE = 'check_violation', MESSAGE = ${this.lit(why)};` }
   it(f: string): string { return `it.${this.q(f)}` }
-  each(rule: string, t: Thing, body: string): string { return `  FOR it IN SELECT (jsonb_populate_record(NULL::${this.q(this.table(t))}, was)).* FROM given_due WHERE rule = ${this.lit(rule)} ORDER BY given_due.id LOOP\n${body}  END LOOP;\n  DELETE FROM given_due WHERE rule = ${this.lit(rule)};\n` }
+  each(rule: string, t: Thing, body: string): string { return `  FOR it IN SELECT (jsonb_populate_record(NULL::${this.q(this.table(t))}, was)).* FROM given_due WHERE whose = ${this.whose} AND rule = ${this.lit(rule)} ORDER BY given_due.id LOOP\n${body}  END LOOP;\n  DELETE FROM given_due WHERE whose = ${this.whose} AND rule = ${this.lit(rule)};\n` }
   one(set: string, t: Thing, body: string): string {
     const table = this.q(this.table(t))
-    return `  SELECT * INTO it FROM ${table} WHERE id = given_id${this.set(set) === table ? '' : ` AND id IN (SELECT id FROM ${this.set(set)})`};\n  IF FOUND THEN\n${body.replace(/^ {2}/gm, '    ')}  END IF;\n`
+    const direct = this.direct({ from: set, where: [] }, (f) => `it.${this.q(f)}`)
+    return `  SELECT * INTO it FROM ${table} WHERE id = given_id${direct === undefined ? ` AND id IN (SELECT id FROM ${this.set(set)})` : direct && ` AND ${direct}`} FOR NO KEY UPDATE;\n  IF FOUND THEN\n${body.replace(/^ {2}/gm, '    ')}  END IF;\n`
   }
   whole(_: Thing, x: string): string { return x ? `to_jsonb(${x})` : 'jsonb' }
   remember(list: string, select: string): string { return `INSERT INTO ${list} (id, was) ${select} ON CONFLICT (id) DO UPDATE SET was = excluded.was WHERE ${list}.was <> excluded.was;` }
   trigger(name: string, on: 'INSERT' | 'UPDATE' | 'DELETE', t: Thing, body: string): string {
     return `CREATE FUNCTION ${this.q(name)}()${this.body('trigger', '', `${body}  RETURN ${on === 'DELETE' ? 'OLD' : 'NEW'};\n`)}CREATE TRIGGER ${this.q(name)} BEFORE ${on} ON ${this.q(this.table(t))} FOR EACH ROW EXECUTE FUNCTION ${this.q(name)}();\n`
   }
+  fires(name: string, when: string, body: string): string { return `CREATE FUNCTION ${this.q(name)}()${this.body('trigger', '', body)}CREATE TRIGGER ${this.q(name)} ${when} EXECUTE FUNCTION ${this.q(name)}();\n` }
   differs(a: string, b: string): string { return `${a} IS DISTINCT FROM ${b}` }
   update(t: string, field: string, next: string, from: string): string { return `UPDATE ${t} SET ${field} = ${next} FROM (${from}) AS given_new WHERE given_new.id = ${t}.id AND given_new.value IS NOT NULL;` }
   delete(t: string, from: string): string { return `DELETE FROM ${t} WHERE id IN (${from});` }
   nothing(t: Thing): string { return `nextval(pg_get_serial_sequence(${this.lit(this.q(this.table(t)))}, 'id'))` }
 }
 
-const TURNS = (w: PostgresWriter) => `-- Whoever changes anything takes this row first, so changes happen one after another, however many are asked for at once.
-CREATE TABLE given_turn (one integer PRIMARY KEY CHECK (one = 1), turn bigint NOT NULL);
-INSERT INTO given_turn VALUES (1, 0);
-CREATE FUNCTION given_turns()${w.body('trigger', '', `  IF coalesce(current_setting('given.changing', TRUE), '') = '' THEN
-    PERFORM set_config('given.changing', 'yes', TRUE);
-    UPDATE given_turn SET turn = turn + 1;
+const CHANGES = (w: PostgresWriter) => `-- What each transaction has changed, as it was and as it is, and what is to be acted on. A transaction only sees its own, and leaves nothing.
+CREATE UNLOGGED TABLE given_changed (whose xid8 NOT NULL DEFAULT pg_current_xact_id(), n bigint GENERATED ALWAYS AS IDENTITY, kind text NOT NULL, id integer NOT NULL, was jsonb, now jsonb, PRIMARY KEY (whose, n));
+CREATE UNLOGGED TABLE given_due (whose xid8, rule text, id integer, was jsonb NOT NULL, PRIMARY KEY (whose, rule, id));
+-- Before anything else that waits for the transaction to be kept, so that what things point at is looked at after the sentences.
+CREATE FUNCTION given_begins()${w.body('trigger', '', `  PERFORM set_config('given.changing', 'yes', TRUE);
+  INSERT INTO given_changed (kind, id) VALUES ('', 0);
+  RETURN NULL;
+`)}CREATE FUNCTION given_changes()${w.body('trigger', '', `  -- One that this transaction made itself was not there before.
+  IF position(' ' || TG_TABLE_NAME || ':' || OLD.id || ' ' IN current_setting('given.made', TRUE)) > 0 THEN
+    IF TG_OP = 'UPDATE' THEN
+      INSERT INTO given_changed (kind, id, now) VALUES (TG_TABLE_NAME, NEW.id, to_jsonb(NEW));
+    END IF;
+    RETURN NULL;
+  END IF;
+  IF OLD.id <> NEW.id THEN
+    INSERT INTO given_changed (kind, id, was, now) VALUES (TG_TABLE_NAME, OLD.id, to_jsonb(OLD), NULL), (TG_TABLE_NAME, NEW.id, NULL, to_jsonb(NEW));
+  ELSIF coalesce(NEW.id, OLD.id) IS NOT NULL THEN
+    INSERT INTO given_changed (kind, id, was, now) VALUES (TG_TABLE_NAME, coalesce(NEW.id, OLD.id), to_jsonb(OLD), to_jsonb(NEW));
   END IF;
   RETURN NULL;
 `)}`
-const CHANGES = (w: PostgresWriter) => `
--- What this transaction has changed, and whose turn it is to be acted on. Both are empty in between.
-CREATE TABLE given_changed (kind text, id integer, seen boolean NOT NULL DEFAULT FALSE, PRIMARY KEY (kind, id));
-CREATE TABLE given_due (rule text, id integer, was jsonb NOT NULL, PRIMARY KEY (rule, id));
-CREATE FUNCTION given_changes()${w.body('trigger', '', `  INSERT INTO given_changed (kind, id) SELECT DISTINCT TG_TABLE_NAME, x.id FROM (VALUES (OLD.id), (NEW.id)) AS x (id) WHERE x.id IS NOT NULL
-    ON CONFLICT (kind, id) DO UPDATE SET seen = FALSE;
+/** No sentence minds that these are added, so it is only remembered that they are new. When there are many it is noted down like the rest. */
+const MADE = (w: PostgresWriter) => `CREATE FUNCTION given_makes()${w.body('trigger', '', `  IF length(coalesce(current_setting('given.made', TRUE), '')) < 2000 THEN
+    PERFORM set_config('given.made', coalesce(nullif(current_setting('given.made', TRUE), ''), ' ') || TG_TABLE_NAME || ':' || NEW.id || ' ', TRUE);
+  ELSE
+    IF coalesce(current_setting('given.changing', TRUE), '') = '' THEN
+      PERFORM set_config('given.changing', 'yes', TRUE);
+      INSERT INTO given_changed (kind, id) VALUES ('', 0);
+    END IF;
+    INSERT INTO given_changed (kind, id, now) VALUES (TG_TABLE_NAME, NEW.id, to_jsonb(NEW));
+  END IF;
   RETURN NULL;
+`)}`
+const AGAIN = `RAISE EXCEPTION USING ERRCODE = 'serialization_failure', MESSAGE = 'Something else was changed since this transaction began, so try it again.';`
+const WAITS = (w: PostgresWriter) => `
+-- What changes wait for: a table, or the rows of one that have a value somewhere, as two numbers. They are taken in the order of
+-- those, and kept until the transaction ends. Two values can come to the same number, which only makes them wait once in a while.
+CREATE FUNCTION given_slot(value text) RETURNS integer LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $given$ SELECT hashtext(value) & 255 $given$;
+CREATE FUNCTION given_wait(families integer[], slots integer[], shuts boolean[])${w.body('void', 'DECLARE x record;\n', `  FOR x IN SELECT family, slot, bool_or(shut) AS shut FROM unnest(families, slots, shuts) AS y (family, slot, shut) WHERE slot IS NOT NULL GROUP BY family, slot ORDER BY family, slot LOOP
+    IF x.shut THEN
+      PERFORM pg_advisory_xact_lock(x.family, x.slot);
+    ELSE
+      PERFORM pg_advisory_xact_lock_shared(x.family, x.slot);
+    END IF;
+  END LOOP;
+`)}-- What was pointed at but wasn't there when that mattered. If someone else turns out to have added it since, it has to be tried again.
+CREATE UNLOGGED TABLE given_lost (whose xid8 NOT NULL DEFAULT pg_current_xact_id(), kind text, id integer, last boolean NOT NULL DEFAULT FALSE);
+CREATE FUNCTION given_found()${w.body('trigger', 'DECLARE found_by xid;\n', `  IF NOT NEW.last THEN -- after everything else that waits for the transaction to be kept
+    INSERT INTO given_lost (kind, id, last) VALUES (NEW.kind, NEW.id, TRUE);
+    RETURN NULL;
+  END IF;
+  EXECUTE format('SELECT xmin FROM %I WHERE id = $1', NEW.kind) INTO found_by USING NEW.id;
+  IF found_by IS NOT NULL AND txid_status((pg_current_xact_id()::text::bigint & ~4294967295) + found_by::text::bigint) = 'committed' THEN
+    ${AGAIN}
+  END IF;
+  DELETE FROM given_lost WHERE whose = ${w.whose};
+  RETURN NULL;
+`)}CREATE CONSTRAINT TRIGGER given_found AFTER INSERT ON given_lost DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION given_found();
+-- REPEATABLE READ and SERIALIZABLE go on seeing everything as it was when they began. If anything was kept since then, what is
+-- looked at here could be out of date, so it has to be tried again, as Postgres itself says there.
+CREATE TABLE given_tick (one integer);
+CREATE FUNCTION given_fresh()${w.body('void', `DECLARE
+  since bigint := pg_snapshot_xmax(pg_current_snapshot())::text::bigint;
+  upto bigint;
+`, `  BEGIN
+    INSERT INTO given_tick VALUES (1) RETURNING xmin::text::bigint INTO upto;
+    RAISE EXCEPTION USING ERRCODE = 'GV000';
+  EXCEPTION WHEN SQLSTATE 'GV000' THEN
+    upto := since + ((upto - since) % 4294967296 + 4294967296) % 4294967296;
+  END;
+  IF EXISTS (SELECT 1 FROM pg_snapshot_xip(pg_current_snapshot()) AS x (id) WHERE pg_xact_status(x.id) = 'committed')
+    OR EXISTS (SELECT 1 FROM generate_series(since, upto - 1) AS x (id) WHERE pg_xact_status(x.id::text::xid8) = 'committed') THEN
+    ${AGAIN}
+  END IF;
 `)}`
 const ME = (users: string) => `
 -- Say who is asking for as long as a transaction lasts: BEGIN; SET LOCAL given.me = 4; ...; COMMIT;
 CREATE FUNCTION given_me() RETURNS integer LANGUAGE sql STABLE AS $given$ SELECT id FROM ${users} WHERE id = nullif(current_setting('given.me', TRUE), '')::integer $given$;
 `
 
+const ROW = { keep: 'KEY SHARE', change: 'NO KEY UPDATE', remove: 'UPDATE' }
+const FRESH = `  IF current_setting('transaction_isolation') NOT LIKE 'read%' THEN\n    PERFORM given_fresh();\n  END IF;\n`
+
+/** What has to be waited for, and when. What a change is only judged by once it is all there is waited for then, when everything that it
+ *  needs can be put in order. What decides whether a row may be changed at all has to be waited for as that happens. */
+function waiting(w: PostgresWriter, spec: Spec, reach: Reach): { any: boolean; early: string; late: string } {
+  const things = [...spec.things.values()]
+  const slot = (value: string, f: Field) => `given_slot(${f.type === 'number' ? `trim_scale(${value})` : `(${value})`}::text)`
+  const only = (n: Need, is: (s: Some) => string[]) => (n.only ? `(${n.only.flatMap(is).map((x) => `(${x || 'TRUE'})`).join(' OR ')})` : '')
+  const values = (v: Known, rows: string[]) => ('its' in v ? rows.map((r) => `${r}.${w.q(v.its)}`) : 'lit' in v ? [w.lit(v.lit)] : ['given_me()'])
+  let early = ''
+  for (const t of things) {
+    const table = w.q(w.table(t))
+    const acts = [['INSERT', 'add', ['NEW']], ['UPDATE', 'change', ['OLD', 'NEW']], ['DELETE', 'remove', ['OLD']]] as const
+    for (const [act, kind, rows] of acts) {
+      const gates = waits(reach, t, (c) => c.kind === kind).needs.filter((x) => x.need.gate).map((x) => ({ ...x, at: family(w, x.need) })).sort((a, b) => a.at - b.at)
+      // One for each, so that only those that a change needs are taken. They fire by name, which is also the order they are taken in.
+      for (const x of gates) {
+        const gate = `given_00_gate_${String(x.at).padStart(10, '0')}_${x.shut ? 'a' : 'b'}`
+        if (!early.includes(`FUNCTION "${gate}"()`)) early += `-- Passed by whoever changes ${w.table(x.need.table)} by a value, and shut by who can't tell which values it will come to.\nCREATE FUNCTION "${gate}"()${w.body('trigger', '', `  PERFORM pg_advisory_xact_lock${x.shut ? '' : '_shared'}(${x.at}, 0);\n  RETURN NULL;\n`)}`
+        early += `CREATE TRIGGER "${gate}_${act.toLowerCase()}" BEFORE ${act}${kind === 'change' ? ` OF ${x.when.fields.map((f) => w.q(f)).join(', ')}` : ''} ON ${table} FOR EACH STATEMENT EXECUTE FUNCTION "${gate}"();\n`
+      }
+      const { needs, holds: all_holds, looks } = waits(reach, t, (c) => c.kind === kind && (reach.asksFirst(c) || !reach.matters(c).length))
+      // Who is asking is known before any row is, and so held before any row is.
+      const mine = all_holds.filter((x) => 'me' in x.hold.val && x.hold.table !== t)
+      const holds = all_holds.filter((x) => !mine.includes(x))
+      for (const { hold: h, when } of mine) early += w.fires(`given_0_me_${act.toLowerCase()}_${w.table(t)}`, `BEFORE ${act}${kind === 'change' ? ` OF ${when.fields.map((f) => w.q(f)).join(', ')}` : ''} ON ${table} FOR EACH STATEMENT`, `  PERFORM 1 FROM ${w.q(w.table(h.table))} WHERE id = given_me() FOR ${ROW[h.how]};\n  RETURN NULL;\n`)
+      const keys = needs.filter((x) => !x.need.gate).map((x) => ({ ...x, at: family(w, x.need) })).sort((a, b) => a.at - b.at)
+      if (!keys.length && !holds.length) continue
+      const now = rows[rows.length - 1]!
+      const moved = (x: When) => x.fields.map((f) => `OLD.${w.q(f)} IS DISTINCT FROM NEW.${w.q(f)}`).join(' OR ')
+      const all = kind === 'change' ? [...new Set([...keys, ...holds].map((x) => moved(x.when)))] : ['']
+      const said = (x: When, test = '') => { const c = [all.length > 1 ? `(${moved(x)})` : '', test].filter((y) => y); return c.length ? `CASE WHEN ${c.join(' AND ')} THEN ` : '' }
+      let body = holds.map(({ hold: h, when }) => {
+        const own = pointsAt(t, h)
+        const vs = [...new Set(values(h.val, own ? [now] : [...rows]))]
+        const test = all.length > 1 ? `  IF ${moved(when)} THEN\n` : ''
+        const to = w.q(w.table(h.table))
+        const there = h.looks && own ? `    IF NOT FOUND${rows.length > 1 && 'its' in h.val ? ` AND ${w.differs(`OLD.${w.q(h.val.its)}`, `NEW.${w.q(h.val.its)}`)}` : ''} THEN\n      INSERT INTO given_lost (kind, id) VALUES (${w.lit(w.table(h.table))}, NEW.${w.q((h.val as { its: string }).its)});\n    END IF;\n` : ''
+        const get = (v: string[]) => `    PERFORM 1 FROM ${to} WHERE ${w.q(h.col)} ${v.length > 1 ? `IN (${v.join(', ')}) ORDER BY id` : `= ${v[0]}${h.col === 'id' ? '' : ' ORDER BY id'}`} FOR ${ROW[h.how]};\n`
+        const run = get(vs) + there
+        return test ? `${test}${run}  END IF;\n` : run.replace(/^ {2}/gm, '')
+      }).join('')
+      const slots = keys.flatMap(({ need: n, shut, when, at }) => {
+        const c = said(when, only(n, (s) => rows.map((r) => w.inside(s, (f) => `${r}.${w.q(f)}`))))
+        const wrap = (x: string) => (c ? `${c}${x} END` : x)
+        return (n.col ? [...new Set(values(n.val!, [...rows]))].map((v) => slot(v, w.field(n.table, n.col!))) : ['0']).map((x) => ({ at, shut, x: wrap(x), of: `${w.table(n.table)}${n.col ? `.${n.col}` : ''}` }))
+      })
+      const one = slots.length && new Set(slots.map((x) => x.at)).size === slots.length
+      if (one) body += slots.map((x) => `  PERFORM pg_advisory_xact_lock${x.shut ? '' : '_shared'}(${x.at}, ${x.x}); -- ${x.of}\n`).join('')
+      else if (slots.length) body += `  PERFORM given_wait(ARRAY[${slots.map((x) => x.at).join(', ')}], ARRAY[${slots.map((x) => x.x).join(', ')}], ARRAY[${slots.map((x) => w.lit(x.shut)).join(', ')}]); -- ${[...new Set(slots.map((x) => x.of))].join(', ')}\n`
+      early += w.fires(`given_0_locks_${act.toLowerCase()}_${w.table(t)}`, `BEFORE ${act} ON ${table} FOR EACH ROW${kind === 'change' ? ` WHEN (${all.join(' OR ')})` : ''}`, `${body}${looks ? FRESH : ''}  RETURN ${now};\n`)
+    }
+  }
+  let late = ''
+  let asks = false
+  let looking = false
+  for (const t of things) {
+    const { needs, holds, looks } = waits(reach, t, (c) => !reach.asksFirst(c) && reach.matters(c).length > 0)
+    const keys = needs.filter((x) => !x.need.gate)
+    looking ||= looks
+    const cond = (x: When) => {
+      if (x.add && x.remove && x.fields.length === t.fields.length) return ''
+      return `(${[x.add ? 'e.was IS NULL' : '', x.remove ? 'e.now IS NULL' : '', x.fields.length ? `(e.was IS NOT NULL AND e.now IS NOT NULL AND (${x.fields.map((f) => w.moved('e', f)).join(' OR ')}))` : ''].filter((y) => y).join(' OR ')})`
+    }
+    const and = (c: string) => (c ? ` AND ${c}` : '')
+    const from = (v: Known) => ('its' in v ? `(VALUES (${w.was(t, 'was')(v.its)}), (${w.was(t, 'now')(v.its)}))` : `(VALUES (${values(v, [])[0]}))`)
+    const kind = (body: string) => `  IF ${w.touched([t])} THEN\n${body}  END IF;\n`
+    if (holds.length) late += kind(holds.map(({ hold: h, when }) => {
+      const to = w.q(w.table(h.table))
+      const own = pointsAt(t, h) && 'its' in h.val && w.was(t, 'now')(h.val.its)
+      const old = `SELECT ${own || 'v.value'} ${w.noted(t, true, 'e', own ? undefined : `given_changed AS e, LATERAL ${from(h.val)} AS v (value)`)}${and(cond(when))}`
+      const get = `    PERFORM 1 FROM ${to} WHERE ${w.oneOf(w.q(h.col), [old])} ORDER BY id FOR ${ROW[h.how]};\n`
+      return h.looks && own ? `${get}    INSERT INTO given_lost (kind, id) SELECT ${w.lit(w.table(h.table))}, ${own} ${w.noted(t, true)}${and(cond(when))} AND ${own} IS NOT NULL AND NOT EXISTS (SELECT 1 FROM ${to} AS x WHERE x.id = ${own});\n` : get
+    }).join(''))
+    const rows = keys.flatMap(({ need: n, shut, when }) => {
+      const test = [cond(when), only(n, (s) => [w.wasIn(s, t), w.wasIn(s, t, 'now')])].filter((x) => x).join(' AND ')
+      const slots = !n.col ? ['0'] : 'its' in n.val! ? (['was', 'now'] as const).map((r) => slot(w.was(t, r)((n.val as { its: string }).its), w.field(n.table, n.col!))) : [slot(values(n.val!, [])[0]!, w.field(n.table, n.col))]
+      return slots.map((x) => `(${family(w, n)}, ${test ? `CASE WHEN ${test} THEN ${x} END` : x}, ${w.lit(shut)})`)
+    })
+    if (rows.length) late += kind(`    SELECT families || array_agg(family), slots || array_agg(slot), shuts || array_agg(shut) INTO families, slots, shuts\n      ${w.noted(t, true, 'e', `given_changed AS e, LATERAL (VALUES\n        ${rows.join(',\n        ')}) AS x (family, slot, shut)`)};\n`)
+    asks ||= rows.length > 0
+  }
+  if (asks) late += `  PERFORM given_wait(families, slots, shuts);\n`
+  if (asks && looking) late += FRESH.replace("'read%'", "'read%' AND cardinality(array_remove(slots, NULL)) > 0")
+  return { any: !!(early || late), early, late: late && `CREATE FUNCTION given_locks(given_since bigint, given_kinds text[])${w.body('void', `DECLARE families integer[] := '{}'; slots integer[] := '{}'; shuts boolean[] := '{}';\n`, late)}` }
+}
+
 export function postgresParts(spec: Spec): Parts {
   const w = new PostgresWriter(spec)
   const things = [...spec.things.values()]
-  const reacts = spec.rules.length + spec.guards.length + spec.refuses.length > 0
+  const reach = new Reach(spec, w)
   const settles = spec.rules.length + spec.refuses.length > 0
-  const out = parts(spec, w, [...(reacts ? [TURNS(w)] : []), ...(settles ? [CHANGES(w)] : [])].join(''), (rounds, checks, watched) => {
-    if (!reacts) return ''
+  const { any, early, late } = waiting(w, spec, reach)
+  // Whoever is removed may have been added a moment before, in the same transaction.
+  const makes = things.filter((thing) => !reach.matters({ thing, kind: 'add' }).length && reach.changes().some((c) => c.thing === thing && reach.matters(c).length))
+  const out = parts(spec, w, reach, [...(settles ? [CHANGES(w), ...(makes.length ? [MADE(w)] : [])] : []), ...(any ? [WAITS(w)] : [])].join(''), early, ({ notes, happens, checks }) => {
+    if (!settles) return ''
     const triggers = things.map((t) => {
       const table = w.q(w.table(t))
-      return `CREATE TRIGGER given_turns BEFORE INSERT OR UPDATE OR DELETE ON ${table} FOR EACH STATEMENT EXECUTE FUNCTION given_turns();\n` +
-        (watched.has(t) ? `CREATE TRIGGER given_changes AFTER INSERT OR UPDATE OR DELETE ON ${table} FOR EACH ROW EXECUTE FUNCTION given_changes();\n` : '')
+      const on = reach.changes().filter((c) => c.thing === t && reach.matters(c).length)
+      const fields = on.flatMap((c) => (c.field ? [c.field] : []))
+      const fires = (name: string, act: string, when = '') => `CREATE TRIGGER ${name}_${act.toLowerCase()} AFTER ${act} ON ${table} FOR EACH ROW${when} EXECUTE FUNCTION ${name}();\n`
+      const begins = [...new Set(on.map((c) => ({ add: 'INSERT', remove: 'DELETE', change: 'UPDATE' })[c.kind]))]
+      return (on.length ? `CREATE TRIGGER given_0_begins BEFORE ${begins.join(' OR ')} ON ${table} FOR EACH STATEMENT WHEN (coalesce(current_setting('given.changing', TRUE), '') = '') EXECUTE FUNCTION given_begins();\n` : '') + (on.some((c) => c.kind === 'add') ? fires('given_changes', 'INSERT') : makes.includes(t) ? fires('given_makes', 'INSERT') : '') + (on.some((c) => c.kind === 'remove') ? fires('given_changes', 'DELETE') : '') +
+        (on.length ? fires('given_changes', 'UPDATE', ` WHEN (${['id', ...fields].map((f) => `OLD.${w.q(f)} IS DISTINCT FROM NEW.${w.q(f)}`).join(' OR ')})`) : '')
     }).join('')
-    if (!settles) return triggers
-    const loop = rounds && `  WHILE EXISTS (SELECT 1 FROM given_changed WHERE NOT seen) LOOP\n    rounds := rounds + 1;\n    IF rounds > 1000 THEN\n      ${w.refuse('These sentences keep setting each other off.')}\n    END IF;\n${rounds}  END LOOP;\n`
-    return `-- As a transaction is about to be kept: act on what it changed, and on what that changed, and then see that nothing refuses it.
+    const acts = happens && `${notes}    IF EXISTS (SELECT 1 FROM given_due WHERE whose = ${w.whose}) THEN\n${happens.replace(/^/gm, '  ').replace(/ +$/, '')}    END IF;\n`
+    return `${late}-- As a transaction is about to be kept: act on what it changed, and on what that changed, and then see that nothing refuses it.
 -- To have that happen sooner, and see what comes of it: SET CONSTRAINTS given_settle IMMEDIATE;
-CREATE FUNCTION given_settle()${w.body('trigger', loop && 'DECLARE rounds integer := 0;\n', `  SET CONSTRAINTS ALL DEFERRED; -- what things point at is looked at after this, not in the middle of it\n${loop}${checks}  DELETE FROM given_changed;\n  PERFORM set_config('given.changing', '', TRUE);\n  RETURN NULL;\n`)}CREATE CONSTRAINT TRIGGER given_settle AFTER UPDATE ON given_turn DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION given_settle();\n${triggers}`
+CREATE FUNCTION given_settle()${w.body('trigger', 'DECLARE rounds integer := 0; given_since bigint := 0; last bigint; given_kinds text[]; all_kinds text[] := \'{}\';\n', `  SET CONSTRAINTS ALL DEFERRED; -- what things point at is looked at after this, not in the middle of it
+  LOOP
+    SELECT max(n), array_agg(DISTINCT kind) INTO last, given_kinds FROM given_changed WHERE whose = ${w.whose} AND n > given_since;
+    EXIT WHEN last IS NULL;
+    rounds := rounds + 1;
+    IF rounds > 1000 THEN
+      ${w.refuse('These sentences keep setting each other off.')}
+    END IF;
+    all_kinds := all_kinds || given_kinds;
+${makes.length ? `    PERFORM set_config('given.made', '', TRUE); -- what is there by now can be removed like anything else\n` : ''}${late && `    ${w.call('given_locks', true)}\n`}${acts}    given_since := last;
+  END LOOP;
+  given_since := 0;
+  given_kinds := all_kinds;
+${checks.replace(/^ {2}/gm, '')}  DELETE FROM given_changed WHERE whose = ${w.whose};
+  PERFORM set_config('given.changing', '', TRUE);${makes.length ? `\n  PERFORM set_config('given.made', '', TRUE);` : ''}
+  RETURN NULL;
+`)}CREATE CONSTRAINT TRIGGER given_settle AFTER INSERT ON given_changed DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.kind = '') EXECUTE FUNCTION given_settle();\n${triggers}`
   }, {
     note: 'SELECT ?;', needs: '',
     now: (name) => `SELECT ${w.q(name)}();`,
