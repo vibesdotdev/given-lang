@@ -6,9 +6,9 @@
 // it changes meaning or goes away; adding a key that can be ignored is not a change.
 
 import { blankOf, kept, plural, type Compare, type Effect, type Expr, type Field, type Limit, type Lit, type Meaning, type N, type Pred, type Some, type Spec, type Value } from './ir'
-import { an, sayerOf } from './say'
+import { lasting, sayerOf } from './say'
 
-export const CORE = 1
+export const CORE = 2
 
 /** Anything that is worked out. "Nothing" is what a link to something gone gives, and it spreads. */
 export type CoreExpr =
@@ -51,7 +51,7 @@ export type Core = {
 export type CoreChange =
   | { do: 'add'; set: string; row: Record<string, Lit> }
   | { do: 'remove'; set: string; id: number }
-  | { do: 'set'; set: string; id: number; field: string; value: Lit }
+  | { do: 'set'; set: string; id: number; with: Record<string, Lit> } // one field, or several at once
   | { do: 'answer'; set: string; id: number; with: Record<string, Lit> }
   | { do: 'press'; button: number; id?: number } // which of the program's buttons
   | { do: 'tick'; every: number }
@@ -93,7 +93,11 @@ class Lowering {
   }
   pred(p: Pred, row: CoreExpr, it: CoreExpr): CoreExpr {
     if (p.op === 'is') return this.expr(p.test, { row, it })
-    if (p.op === 'me') return p.is ? this.pred(p.is, ME, ME) : { op: 'eq', a: get('id', ME), b: get('id', ME) } // nothing is not even itself
+    if (p.op === 'me') {
+      const someone: CoreExpr = { op: 'eq', a: get('id', ME), b: get('id', ME) } // nothing is not even itself
+      const is = p.is && this.pred(p.is, ME, ME)
+      return !is ? someone : p.is!.op === 'notin' ? all([someone, is]) : is // nobody has nothing, which must not let them in
+    }
     if (p.op === 'any') return { op: 'or', of: p.of.map((x) => this.pred(x, row, it)) }
     if (p.op === 'none') return { op: 'not', of: { op: 'some', set: p.set, as: this.fresh(), where: all([]) } }
     if (p.op === 'in' || p.op === 'notin') {
@@ -156,7 +160,7 @@ export function lower(spec: Spec): Core {
     promises: [
       ...spec.promises.map((p) => ({ ...at(p), wrong: l.wrong(p) })),
       ...[...spec.things.values()].flatMap((t) => t.fields.flatMap((f) => (f.type !== 'ref' ? [] : [{
-        n: String(t.at[f.name] ?? 0), says: `Every ${t.name} belongs to ${an(f.name)} that still exists.`, implied: true as const,
+        n: String(t.at[f.name] ?? 0), says: lasting(t, f), implied: true as const,
         wrong: l.wrong({ kind: 'never', which: { from: t.plural, where: [{ field: f.name, op: 'notin', set: plural(f.to) }] } }),
       }]))),
     ],
@@ -170,43 +174,148 @@ export function atMost({ set, where }: CoreSome): number | undefined {
   return last?.op === 'gt' && last.a.op === 'count' && last.a.set === set && last.b.op === 'number' ? last.b.value : undefined
 }
 
-/**
- * What a program compares each field with, which says what values are worth trying, and which fields it works
- * something out from, for which 0 and 1 are not enough. Fields go by name alone.
- */
-export function compared(core: Core): { with: Map<string, Set<Lit>>; worked: Set<string> } {
-  const out = { with: new Map<string, Set<Lit>>(), worked: new Set<string>() }
-  const add = (field: string, e: CoreExpr) => {
-    if (e.op !== 'flag' && e.op !== 'number' && e.op !== 'text') return false
+/** The sentences that a check looks at. */
+export type Looked = Pick<Core, 'guards' | 'refuses' | 'rules' | 'everys' | 'buttons'> & { limits: CoreSome[]; sets: string[] }
+type Test = { op: Compare; a: CoreExpr; b: CoreExpr }
+type Compared = {
+  /** What each field is compared with as it stands, or set to. Fields go by name alone. */
+  with: Map<string, Set<Lit>>
+  /** The fields that something is worked out from, for which one value more than usual is needed. */
+  worked: Set<string>
+  /** Every comparison that takes some working out. `asked`: it is in what is being looked for. */
+  tests: (Test & { asked: boolean })[]
+  /** The furthest anything is counted up or down in one go. */
+  by: number
+  /** What is looked at as a group: how many there are, or whether there is one. Whose others matter, in short. */
+  groups: Set<string>
+  /** Does it matter which id something has, beyond whether it is the same one? */
+  ids: boolean
+}
+
+/** On both sides of where a comparison with a whole number changes its answer. */
+const around = (op: Compare, at: number): number[] => (op === 'lt' || op === 'ge' ? [Math.ceil(at) - 1, Math.ceil(at)] : [Math.floor(at), Math.floor(at) + 1])
+
+/** What some sentences compare, which says what is worth trying. */
+export function compared(core: Core, looked: Looked): Compared {
+  const out: Compared = { with: new Map(), worked: new Set(), tests: [], by: 0, groups: new Set(), ids: false }
+  const links = new Set(['id', ...core.things.flatMap((t) => t.fields.filter((f) => f.type === 'ref').map((f) => f.name))])
+  const isId = (e: CoreExpr) => e.op === 'get' && links.has(e.field)
+  const put = (field: string, ...values: Lit[]) => {
+    if (links.has(field)) out.ids = true
     if (!out.with.has(field)) out.with.set(field, new Set())
-    out.with.get(field)!.add(e.value)
-    return true
+    values.forEach((x) => out.with.get(field)!.add(x))
+  }
+  const seen = new Set<string>()
+  let asked = true
+  const group = (name: string): void => {
+    const of = set(name)
+    if (of) out.groups.add(of)
+  }
+  /** Everything a named set is made of is looked at too. Gives the thing it is made from. */
+  const set = (name: string): string => {
+    const view = core.sets.find((x) => x.name === name)
+    if (!view) return name
+    if (!seen.has(name)) { seen.add(name); see(view.where) }
+    return set(view.of)
   }
   const see = (e: CoreExpr): void => {
     if (e.op === 'get') { out.worked.add(e.field); return see(e.of) }
-    if ('a' in e) {
-      if (e.a.op === 'get' && add(e.a.field, e.b)) return see(e.a.of)
-      see(e.a)
-      return see(e.b)
-    }
     if (e.op === 'and' || e.op === 'or') return e.of.forEach(see)
-    if (e.op === 'not' || e.op === 'divides') return see(e.of)
-    if (e.op === 'some' || e.op === 'count') return see(e.where)
-    if (e.op === 'find') return see(e.id)
+    if (e.op === 'not') return see(e.of)
+    if (e.op === 'divides') { if (e.of.op === 'get') put(e.of.field, e.by); return see(e.of) }
+    if (e.op === 'some' || e.op === 'count') {
+      const w = e.where
+      if (w.op === 'eq' && w.a.op === 'get' && w.a.field === 'id' && w.a.of.op === 'var' && w.a.of.name === e.as) set(e.set) // just this one, and not the others
+      else group(e.set)
+      return see(w)
+    }
+    if (e.op === 'find') { set(e.set); return see(e.id) }
+    if (!('a' in e)) return
+    if (e.op !== 'eq' && e.op !== 'ne' && e.op !== 'else' && (isId(e.a) || isId(e.b))) out.ids = true
+    if (e.op !== 'plus' && e.op !== 'minus' && e.op !== 'times' && e.op !== 'else') {
+      const { a, b } = e
+      if (a.op === 'get' && (b.op === 'flag' || b.op === 'text')) { put(a.field, b.value); return see(a.of) }
+      if (a.op === 'get' && b.op === 'number') { put(a.field, ...around(e.op, b.value)); return see(a.of) }
+      out.tests.push({ ...(e as Test), asked })
+    }
+    see(e.a)
+    see(e.b)
   }
+  const value = (field: string, x: CoreExpr) => (x.op === 'flag' || x.op === 'number' || x.op === 'text' ? put(field, x.value) : see(x))
   const deeds = (es: CoreEffect[]) => es.forEach((e) => {
-    if (e.do !== 'add') see(e.which.where)
-    if (e.do === 'add') for (const w of e.with) if (!add(w.field, w.value)) see(w.value)
+    if (e.do === 'add') { if (e.each) group(e.each); return e.with.forEach((w) => value(w.field, w.value)) }
+    set(e.which.set)
+    see(e.which.where)
     if (e.do !== 'set') return
     const v = e.value
-    const by = (v.op === 'plus' || v.op === 'minus') && v.a.op === 'get' && v.a.field === e.field && v.a.of.op === 'var' && v.a.of.name === 'row' ? v.b : v // "add 2 to its count"
-    if (!add(e.field, by)) see(by)
+    if ((v.op === 'plus' || v.op === 'minus') && v.b.op === 'number' && v.a.op === 'get' && v.a.field === e.field && v.a.of.op === 'var' && v.a.of.name === 'row') out.by = Math.max(out.by, Math.abs(v.b.value)) // "add 2 to its count"
+    else value(e.field, v)
   })
-  core.sets.forEach((s) => see(s.where))
-  core.guards.forEach((g) => see(g.when))
-  ;[...core.refuses, ...core.promises].forEach((l) => see(l.wrong.where))
-  core.rules.forEach((r) => { see(r.which.where); see(r.if); deeds(r.do) })
-  core.everys.forEach((e) => deeds(e.do))
-  core.buttons.forEach((b) => deeds(b.do))
+  const limit = (l: CoreSome) => { set(l.set); see(l.where) }
+  looked.limits.forEach(limit)
+  asked = false
+  looked.sets.forEach(set)
+  looked.guards.forEach((g) => see(g.when))
+  looked.refuses.forEach((r) => limit(r.wrong))
+  looked.rules.forEach((r) => { set(r.which.set); see(r.which.where); see(r.if); deeds(r.do) })
+  looked.everys.forEach((e) => deeds(e.do))
+  looked.buttons.forEach((b) => { if (b.set) set(b.set); deeds(b.do) })
   return out
+}
+
+/**
+ * The numbers worth trying for each field, so that every comparison comes out both ways. "Price plus tax is
+ * more than 175" is worked backwards: with no tax, the price to try is 175 and one more. `must` has that for what is
+ * being looked for, and `near` for every sentence. `far` is also with the rest as big as anything else said allows,
+ * which is where two limits meet. `least` is for when there is too much to try: `must`, without a third value for
+ * what is worked with.
+ */
+export function numbersFor(c: Compared, scope: number): Record<'least' | 'must' | 'near' | 'far', Map<string, number[]>> {
+  const must = new Map<string, Set<number>>()
+  const near = new Map<string, Set<number>>()
+  const far = new Map<string, Set<number>>()
+  const put = (to: typeof near, field: string, values: number[]) => {
+    if (!to.has(field)) to.set(field, new Set())
+    values.forEach((x) => to.get(field)!.add(x))
+  }
+  const said = (field: string) => [...(c.with.get(field) ?? [])].filter((x) => typeof x === 'number')
+  for (const t of c.tests) {
+    const parts = new Map<string, { field?: string; most: number }>() // what can be more or less
+    const gather = (e: CoreExpr): void => {
+      if (e.op === 'plus' || e.op === 'minus' || e.op === 'times') { gather(e.a); gather(e.b) }
+      else if (e.op === 'get') parts.set(JSON.stringify(e), { field: e.field, most: Math.max(0, ...said(e.field)) })
+      else if (e.op === 'count') parts.set(JSON.stringify(e), { most: scope })
+    }
+    gather(t.a)
+    gather(t.b)
+    const exact = (n: number) => (Number.isSafeInteger(n) ? n : NaN)
+    const at = (e: CoreExpr, now: Map<string, number>): number =>
+      exact(e.op === 'number' ? e.value : e.op === 'plus' ? at(e.a, now) + at(e.b, now) : e.op === 'minus' ? at(e.a, now) - at(e.b, now) : e.op === 'times' ? at(e.a, now) * at(e.b, now) : now.get(JSON.stringify(e)) ?? NaN)
+    const apart = (now: Map<string, number>) => exact(at(t.a, now) - at(t.b, now))
+    for (const [mine, { field }] of parts) {
+      if (!field) continue
+      const solve = (to: typeof near, others: (p: { field?: string; most: number }) => number) => {
+        const now = new Map([...parts].map(([k, p]) => [k, k === mine ? 0 : others(p)]))
+        const none = apart(now)
+        const each = apart(new Map(now).set(mine, 1)) - none
+        if (!each || Number.isNaN(none) || !Number.isSafeInteger(each)) return
+        // Where one is compared with another as they are, trying each with a few values is enough.
+        if (!none && [...parts.keys()].some((k) => k !== mine && Math.sign(apart(new Map(now).set(k, now.get(k)! + 1))) === -Math.sign(each))) return
+        const op = each > 0 ? t.op : ({ gt: 'lt', lt: 'gt', ge: 'le', le: 'ge', eq: 'eq', ne: 'ne' } as const)[t.op]
+        put(to, field, around(op, -none / each))
+      }
+      const to = t.asked ? must : near
+      solve(to, () => 0)
+      solve(to, (p) => (p.field ? 0 : p.most))
+      solve(far, (p) => p.most)
+    }
+  }
+  const list = (field: string, few: boolean, ...more: Iterable<number>[]) => {
+    const out = new Set([0, ...said(field).sort((a, b) => a - b), ...more.flatMap((x) => [...x].sort((a, b) => a - b))])
+    for (const n of [1, 2]) if (out.size < (c.worked.has(field) && !few ? 3 : 2) || ![...out].some((x) => x > 0)) out.add(n)
+    return [...out]
+  }
+  const fields = [...new Set([...c.with.keys(), ...c.worked])]
+  const of = (few: boolean, ...some: (typeof must)[]) => new Map(fields.map((f) => [f, list(f, few, ...some.map((x) => x.get(f) ?? []))]))
+  return { least: of(true, must), must: of(false, must), near: of(false, must, near), far: of(false, must, near, far) }
 }
