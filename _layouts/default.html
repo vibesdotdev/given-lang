@@ -9,7 +9,18 @@
 </head>
 <body>
 <header class="top"><a class="name" href="{{ '/' | relative_url }}">Given</a>
-<nav aria-label="Site"><a class="keep" href="{{ '/README.html' | relative_url }}">Guide</a><a href="{{ '/DESIGN.html' | relative_url }}">Design</a><a href="{{ '/PRIOR-ART.html' | relative_url }}">Compared</a><a class="keep" href="https://github.com/vibesdotdev/given-lang">GitHub</a></nav></header>
+<nav aria-label="Site"><a href="{{ '/tour.html' | relative_url }}">Tour</a><a href="{{ '/examples.html' | relative_url }}">Examples</a><a href="{{ '/README.html' | relative_url }}"{% if page.title == 'Guide' %} aria-current="page"{% endif %}>Guide</a><a href="https://github.com/vibesdotdev/given-lang">GitHub</a></nav></header>
 <main class="text">{{ content }}</main>
+<footer class="band foot"><nav aria-label="More"><a href="{{ '/README.html' | relative_url }}">Guide</a><a href="{{ '/DESIGN.html' | relative_url }}">How it works</a><a href="{{ '/PRIOR-ART.html' | relative_url }}">Compared with others</a><a href="https://github.com/vibesdotdev/given-lang">GitHub</a></nav></footer>
+<script>{
+// These documents are long, so they start with what is in them.
+const heads = [...document.querySelectorAll('.text h2[id]')]
+if (heads.length > 3) {
+  const box = document.createElement('details'), list = document.createElement('ul'), name = document.createElement('summary')
+  box.className = 'contents'; box.open = innerWidth > 600; name.textContent = 'On this page'
+  for (const h of heads) { const item = document.createElement('li'), link = document.createElement('a'); link.href = '#' + h.id; link.textContent = h.textContent; item.append(link); list.append(item) }
+  box.append(name, list); heads[0].before(box)
+}
+}</script>
 </body>
 </html>

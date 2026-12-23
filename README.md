@@ -1,28 +1,34 @@
 # Given
 
-A language where the program is a list of English sentences. The sentences are the logic and also the
-promises that get checked. They compile to Blood, TypeScript, Svelte, SQLite, Postgres, MySQL, or anything else you write a
-target for, and existing TypeScript, Svelte and SQLite databases can be turned back into sentences.
+**Write the rules in English. Find the one you forgot.**
 
-**[See it work](https://given.vibes.dev/)**: take a rule out of a small program, and see what goes wrong.
-
-**Status: an experiment.** The ideas work on small programs. See [DESIGN.md](DESIGN.md) for what is
-proved, what is only tested, and what is missing, and [PRIOR-ART.md](PRIOR-ART.md) for how it compares with Alloy, TLA+, Dafny,
-Inform, Gherkin, Datalog, SQL and asking a model, including where it is worse.
+Given is a programming language made of English sentences. You say what there is, what may happen, and what must never happen.
+Given looks for ways around your rules, shows you the shortest one, and only then writes the code: TypeScript, Svelte, SQLite,
+Postgres, MySQL, [Blood](https://blood-lang.org), or anything else you write a target for.
 
 ```
-Given user with ID equals 4 as user A, and user array from @db.users,
-get users with active equals true as active users.
+A tool has a name.
+A neighbour has a name.
+A loan belongs to a tool and belongs to a neighbour.
+Get tools that have no loans as tools at home.
 
-Whenever a user is removed from active users, remove that user's sessions.
-Only add a session when its user is in active users.
-There are never sessions whose user is not in active users.
+There is never more than 1 loan per tool.
+
+Only add a loan when its tool is in tools at home.
+Whenever a tool is removed, remove that tool's loans.
+Only remove a neighbour when they have no loans.
 ```
 
-## Try it
+[See it find a hole in a program](https://given.vibes.dev/), [take the tour](https://given.vibes.dev/tour.html), or
+[try six small apps](https://given.vibes.dev/examples.html) next to the sentences they were made from.
 
-`given` is one file of about 2 MB that needs nothing else. Every version is on the
-[releases page](https://github.com/vibesdotdev/given-lang/releases), and you can also [build it](#build-it-yourself).
+**This is version 0.0.1, an experiment that works on small programs.** [DESIGN.md](DESIGN.md) says what is proved, what is only
+tested and what is missing. [PRIOR-ART.md](PRIOR-ART.md) compares it with Alloy, TLA+, Dafny, Inform, Gherkin, Datalog, SQL and
+asking a model, including where it is worse.
+
+## Your first program
+
+`given` is one file of about 2 MB that needs nothing else.
 
 ```sh
 curl -fsSL https://given.vibes.dev/install.sh | sh     # into ~/.local/bin
@@ -35,20 +41,31 @@ Whenever a user is removed from active users, remove that user's sessions.
 There are never sessions whose user is not in active users.
 END
 given read team.given     # what it understood
-given check team.given    # two promises break: it tells how, and gives a sentence to append for each
+given check team.given    # two promises break
+```
 
+For each broken promise, `given check` shows the steps that break it and a sentence that would prevent it. Add both and build:
+
+```sh
 cat >> team.given <<'END'
 Only add a session when its user is in active users.
 Whenever a user is removed from users, remove sessions with user equals that user.
 END
-given build team.given --to typescript    # or svelte, sqlite, postgres, mysql, blood, or a target of your own by its path
+given build team.given --to typescript    # or svelte, sqlite, postgres, mysql, blood
 ```
 
-It runs on any Linux (x86-64 or arm64), on macOS 15 or later on Apple silicon, and on 64-bit Windows, where Blood itself is still
-experimental: there, unpack `given-windows-x64.zip` by hand. [install.sh](install.sh) holds what it downloads to the checksum
-it was released with. The programs are not signed, so macOS and Windows may warn you about one that you downloaded with a browser.
+### Where it runs
 
-Reading, checking, writing code and lifting need nothing more. To *try* the code it wrote, `given` has to run it:
+It runs on Linux (x86-64 and arm64), on macOS 15 or later on Apple silicon, and on 64-bit Windows. On Windows, unpack
+`given-windows-x64.zip` from the [releases page](https://github.com/vibesdotdev/given-lang/releases) by hand. Blood, which Given
+is written in, is still experimental there.
+
+The programs aren't signed yet, so macOS and Windows may warn you about one you downloaded with a browser.
+[install.sh](install.sh) compares what it downloads with the checksum it was released with.
+
+### What you need to run what it writes
+
+Reading, checking and writing code need nothing more. Given also tries the code it wrote, and for that it has to run it:
 
 | Made for | Tried with |
 |---|---|
@@ -57,17 +74,71 @@ Reading, checking, writing code and lifting need nothing more. To *try* the code
 | Postgres, MySQL | `psql` or `mysql`, on a server where you may make a database |
 | Blood | [Blood](https://blood-lang.org) |
 
-Without those the files are there, `given` says they are not tried, and it ends with 2 and not 0, so that a script
-doesn't take them for tested.
+Without those you still get the files. `given` then says they weren't tried and ends with 2 instead of 0, so a script won't mistake
+them for tested.
 
-### What people are told
+## Write it your way
 
-A sentence is for the program. Whoever is refused by "Refuse anything that leaves more than 2 cards in progress." is told "There can't be more than 2 cards in
-progress.", in every target, and without a model. To say it yourself, add `When statement 6 refuses, say "Finish something first."`. [More about it](DESIGN.md#what-someone-is-told).
+Given reads many ordinary ways of saying the same thing, without an AI model. "Deleting a user deletes all of their notes" is
+read as "Whenever a user is removed from users, remove notes with author equals that user." When a sentence could mean two
+things, Given [asks which](DESIGN.md#ordinary-sentences).
 
-### Where things go
+For looser notes, or another language, there is `given fmt`. It rewrites them as sentences that say exactly what will run:
 
-Things are on a page in the order you show them, until a sentence puts them elsewhere:
+```
+- When a user is deleted, delete their notes          Whenever a user is removed from users, remove notes with author equals that user.
+- Nadie puede tener más de cinco notas                Refuse anything that leaves more than 5 notes per author.
+- It should show a header bar at the top              Show a header at the top.
+- It should feel fast and friendly                    Not settled: it should feel fast and friendly. # Missing: what would make it so
+```
+
+- **It asks when the difference matters.** You get the question with the shortest situation in which the two meanings differ, and
+  answer it in the terminal or with `--answer 12=a`. When they only look different, like a header that stays and one that
+  scrolls away, it chooses and says which.
+- **It doesn't guess the rest.** What can't be said exactly stays in your words, and nothing is built until you settle it or say
+  `--unsettled`.
+- **It keeps your words.** `given why FILE.given 12` shows what you wrote for sentence 12.
+
+| | |
+|---|---|
+| `--add "…"` | adds something and shows the difference it makes, unless it would break a promise |
+| `--show` | shows the result and writes nothing |
+| `--check` | tells CI whether anything would change |
+
+What Given can read already is formatted without a model. For the rest, `fmt` runs `claude -p`, or the command that
+`GIVEN_COMMAND` names. Set that to nothing to go without: sentences it can't read are then marked as not settled. Nothing else in
+Given uses a model.
+
+## Know what was checked
+
+`given check` tries everything that can happen with a few of each thing, two unless you ask for more. With a solver installed,
+[z3](https://github.com/Z3Prover/z3) or [cvc5](https://cvc5.github.io), it also proves what it can for any number of things:
+
+```
+always  There is never more than 1 loan per book. proved for any number of things by z3 5.5.0, rests on 9
+so far  There are never visits whose door is in open doors. 22 situations: up to 2 doors and 2 visits
+        Not proved for more than that: adding a visit could break it, as far as I can tell.
+BREAKS  There are never sessions whose user is not in active users.
+        1. user 1 is added …
+careful Nobody can ever remove a booking: statement 5 always refuses it.
+```
+
+Given uses the solver it finds on your `PATH`, or the one that `GIVEN_SOLVER` names (`none` for neither). With `--proved` it stops
+when a promise only holds "so far". Proofs are kept in the lock file, so people without a solver have them too, until a sentence
+they rest on changes.
+
+The proof is about the sentences. The code made from them is tested against them, change by change, and not proved.
+[What is proved](DESIGN.md#what-is-proved) says exactly what that leaves out.
+
+## Choose what people are told
+
+Someone who runs into "Refuse anything that leaves more than 2 cards in progress." is told "There can't be more than 2 cards in
+progress." To put it your own way, add `When statement 6 refuses, say "Finish something first."`
+[More about it](DESIGN.md#what-someone-is-told).
+
+## Arrange the page
+
+Things appear in the order you show them, until a sentence puts them elsewhere:
 
 ```
 Show a header that stays at the top.
@@ -79,38 +150,35 @@ Put waiting repairs, repairs in progress and repairs to collect beside each othe
 Put members below loans.
 ```
 
-`given build --look` holds a page to these too, in a browser, on a phone and on a desktop: nothing cut off, nothing on top of something else, and
-all of it within reach of the Tab key. [samples/repairs.given](samples/repairs.given) uses them. Colours, sizes and taste have no sentences: they are
-yours, in `page.css`. [What each one promises](DESIGN.md#where-things-go).
+`given build --look` opens the page in a browser, at the size of a phone and of a desktop, and checks that it does what these say,
+that nothing is cut off or covered, and that the Tab key reaches everything. Colours, sizes and taste have no sentences. They're
+yours, in `page.css`. [samples/repairs.given](samples/repairs.given) uses all of this, and
+[the design](DESIGN.md#where-things-go) says what each one promises.
 
-### Data that is somewhere else
+## Use data from somewhere else
 
-`Given users from @crm.users.` says that users come from somewhere, and not from where. `app.sources.json`, beside `app.given`, says how to get there: with any program that reads
-one JSON message and answers it. There is one for [CSV and JSON files](examples/sources/files) and one for [JSON over HTTP](examples/sources/http-json), and yours can do all that these do.
+`Given users from @crm.users.` says that users come from outside. How to get there is in `app.sources.json`, beside `app.given`:
 
 ```json
 { "crm": { "run": "./sources/files", "with": { "folder": "./data" } } }
 ```
+
+A source is any program that reads a JSON message and answers it. There is one for [CSV and JSON files](examples/sources/files) and one
+for [JSON over HTTP](examples/sources/http-json), and yours can do everything they do.
 
 ```sh
 given data app.given          # does what is there fit, and does it break a promise?
 given data app.given --try    # does the source do what it says? For one that is empty
 ```
 
-`given data` runs the programs that this file names, and says which before it does. **So on somebody else's folder it runs what they put there: look at that file first.** Nothing else in `given` runs them.
-Generated TypeScript does, once it says `sources('app.sources.json')`: changes go there, what others change there arrives, and what would break a promise isn't taken. A Svelte page
-can't use one yet. [What is promised and what isn't](DESIGN.md#sources).
+**`given data` runs the programs that `app.sources.json` names, so read that file before using it on somebody else's folder.** It
+says which ones before it runs them, and no other command does.
 
-### Build it yourself
+Generated TypeScript can use the same sources, with `sources('app.sources.json')`. Changes go out, changes from elsewhere come in,
+and a change that would break a promise isn't taken. A Svelte page can't use sources yet.
+[What is promised and what isn't](DESIGN.md#sources).
 
-`given` is written in [Blood](https://blood-lang.org), in [blood/](https://github.com/vibesdotdev/given-lang/tree/main/blood). With Blood 0.0.19 and Clang 16 or later:
-
-```sh
-cd blood && blood pkg fetch && blood build given.main -o=../given && cd ..
-./given check samples/todo.given
-```
-
-### The rest of it
+## More commands
 
 ```sh
 given build samples/todo.given --to examples/targets/python    # a target of your own
@@ -123,63 +191,7 @@ given lift examples/lift/Members.svelte          # code to sentences
 given fmt samples/todo.given --show --add "never more than two things on the go"   # loose English to sentences
 ```
 
-`given` also reads many ordinary ways of saying the same, without a model: "Deleting a user deletes all of their notes" is shown back as
-"Whenever a user is removed from users, remove notes with author equals that user." When a sentence could mean two things, it
-[asks instead of picking one](DESIGN.md#ordinary-sentences).
-
-### Always, and not just up to 2
-
-`given check` tries everything that can happen with a few of each thing. With a solver beside it,
-[z3](https://github.com/Z3Prover/z3) or [cvc5](https://cvc5.github.io), it also proves what it can for any number of things:
-
-```
-always  There is never more than 1 loan per book. proved for any number of things by z3 5.5.0, rests on 9
-so far  There are never visits whose door is in open doors. 22 situations: up to 2 doors and 2 visits
-        Not proved for more than that: adding a visit could break it, as far as I can tell.
-BREAKS  There are never sessions whose user is not in active users.
-        1. user 1 is added …
-careful Nobody can ever remove a booking: statement 5 always refuses it.
-```
-
-It uses whichever of the two is on the `PATH`, or the one that `GIVEN_SOLVER` names (`none` for neither). `--proved` stops when a promise is
-only so far. Proofs are kept in the lock file, so whoever has no solver has them too, until a sentence they rest on changes.
-
-What is proved is the sentences: starting from nothing, one change after another, each with everything it sets off. The code made from
-them is not proved but tried, change by change. [DESIGN.md](DESIGN.md#what-is-proved) says exactly what that leaves out.
-
-### Write it your way
-
-`given fmt` turns what you wrote into clear English that says exactly what will run:
-
-```
-- When a user is deleted, delete their notes          Whenever a user is removed from users, remove notes with author equals that user.
-- Nadie puede tener más de cinco notas                Refuse anything that leaves more than 5 notes per author.
-- It should show a header bar at the top              Show a header at the top.
-- It should feel fast and friendly                    Not settled: it should feel fast and friendly. # Missing: what would make it so
-```
-
-There are many ways to say something, and one way it is written down: what `given read` says back. So a sentence that Given reads already
-is written that way too, without a model, and means exactly what it did. What can mean two things leads to a question, with the shortest situation in which they differ, in a terminal or as
-`--answer 12=a`. If they only look different, as a header that stays and one that scrolls away do, it chooses and says which. What can't be said exactly stays in your words, and nothing is built until it is settled, or you say `--unsettled`.
-`--add "…"` adds something and shows the difference it makes. It writes nothing if that would break a promise, and says what would keep it. `--show` writes nothing, and `--check` tells CI whether anything would change.
-Your own words are kept in the lock file: `given why FILE.given 12` shows them.
-
-`fmt` runs `claude -p`, unless `GIVEN_COMMAND` names another command. If it is empty, there is no model, and what the
-grammar can't read is marked as not settled. Nothing else uses a model.
-
-### Test it
-
-The tests ask `given` itself, and are run by [Bun](https://bun.sh). They need Blood to build it, or `GIVEN_PROGRAM` to say where one is,
-and Python for a second opinion on what a program does:
-
-```sh
-bun install
-bun test tests                       # tests/databases.sh bun test tests, with Postgres and MySQL
-```
-
-[Every push](https://github.com/vibesdotdev/given-lang/actions) is tested, on real databases too, and builds the programs above and tries each in an empty place.
-
-## What to look at
+## Programs to read
 
 - [samples/](https://github.com/vibesdotdev/given-lang/tree/main/samples) has the apps every framework gets tried on: hello world, to-do, cart, kanban, and
   [a clinic](https://github.com/vibesdotdev/given-lang/tree/main/samples/clinic) made of three files that use each other. The ones that can't be said yet are
@@ -200,6 +212,27 @@ bun test tests                       # tests/databases.sh bun test tests, with P
 - [examples/lift/Members.svelte](examples/lift/Members.svelte) is ordinary Svelte with a bug.
   [examples/members.given](examples/members.given) is what it was lifted to, plus the promise that
   found the bug and the sentence that fixed it.
+
+## Build it yourself
+
+`given` is written in [Blood](https://blood-lang.org), in [blood/](https://github.com/vibesdotdev/given-lang/tree/main/blood). With Blood 0.0.19 and Clang 16 or later:
+
+```sh
+cd blood && blood pkg fetch && blood build given.main -o=../given && cd ..
+./given check samples/todo.given
+```
+
+The tests ask `given` itself, and are run by [Bun](https://bun.sh). They need Blood, or `GIVEN_PROGRAM` to say where a built one is,
+and Python for a second opinion on what a program does:
+
+```sh
+bun install
+bun test tests                       # tests/databases.sh bun test tests, with Postgres and MySQL
+bun site/make.ts                     # the pages of given.vibes.dev, from site/pages/ and what given answers
+```
+
+[Every push](https://github.com/vibesdotdev/given-lang/actions) is tested, on real databases too. It also builds the programs above
+and tries each one on an empty machine.
 
 ## License
 
