@@ -1,6 +1,8 @@
 namespace given
 
-// The checks, and telling in English what goes wrong. src/check.ts is the same in TypeScript.
+// Tries every situation the sentences allow, up to a small number of each thing, and says in English what goes wrong. A check
+// looks only at the statements that can affect it, so it is smaller to explore, and its result can be kept until one of those
+// changes. That something holds is about everything that was tried, and is not a proof for more. Giving up says nothing either way.
 
 pub struct Verdict {
     title: str,

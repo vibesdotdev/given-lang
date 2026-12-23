@@ -2,7 +2,7 @@ namespace given.english
 
 // SQLite as a target: the database applies the sentences itself, so no program that uses it can skip one. A named
 // set is a view. "Whenever" is a pair of triggers: one keeps a list of who is in the set, and the other acts when
-// that list gains or loses someone. src/targets/sqlite.ts writes the same.
+// that list gains or loses someone.
 
 /// A list kept the same as what `now` selects. `due`: whoever joins or leaves is written down, to be acted on after.
 struct Watch { list: str, now: str, tables: Vec<u64>, copies: Vec<str>, alone: bool, due: bool }

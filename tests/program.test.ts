@@ -4,9 +4,9 @@ import { describe, expect, test } from 'bun:test'
 import { appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { EMBEDDED } from './embed'
-import { ask, build, check, program, read, ReadError, readIn, type Code, type Files, type Spec, type Verdict } from './given'
+import { ask, build, check, own, program, read, ReadError, readIn, type Code, type Files, type Spec, type Verdict } from './given'
 import { dir, FULL, grow, KINDS, lock, ODD, ORDINARY } from './helpers'
-import { code, inFiles, joined, worked } from './random'
+import { inFiles, joined, worked } from './random'
 
 const text = (name: string) => readFileSync(`samples/${name}.given`, 'utf8')
 /** What it finds of a program that it is only told in the published form. */
@@ -56,7 +56,6 @@ describe('the checker, told the published form', () => {
 
 /** Can it be read? */
 const reads = (files: Files, path = Object.keys(files)[0]!): boolean => { try { readIn(files, path, { clear: true }); return true } catch (e) { if (e instanceof ReadError) return false; throw e } }
-const samples = [...new Bun.Glob('samples/*.given').scanSync('.')].sort()
 
 // Each of these is about something only a few texts have.
 test('the reader knows notes, awkward names, and what is no longer there', () => {
@@ -155,7 +154,7 @@ For example, add a user, then it is refused.` }, 'check', 'app.given')
     expect(r.out.match(/careful/g)!.length).toBe(2)
     expect(r.out).toContain('This would stop it:')
   }, 60_000)
-  test('refuses what it can't read, and files that are not there', async () => {
+  test('refuses what can not be read, and files that are not there', async () => {
     for (const x of ['A user has a name.\nShow "x', 'Use users from ./nowhere.', 'Get users who sing as singers.', 'The page is at "/x".', 'The page is at "https:///x".', 'The page is at "https://a b".',
       'The page is called "".', 'The page is called "A".\nThe page is called "B".', 'The page was once "A".', 'The page has a picture "https://a.b" of a cat.'])
       expect((await typed({ 'app.given': x }, 'read', 'app.given')).code).toBe(1)
@@ -371,9 +370,10 @@ describe('a database', () => {
   const data = (...more: string[]) => ['data', 'app.given', '--db', 'app.db', ...more]
   for (const path of EVERY.filter((p) => !ALONE.includes(p) && !p.includes('clinic'))) test(`is made ready for ${path}`, () => {
     const r = told(readFileSync(path, 'utf8'), '', data('--apply'), data(), data('--rules', '--apply'), data('--rules'), data(), ['lift', 'app.db'])
-    const empty = r[0]!.out.startsWith('ready') // it keeps nothing
-    expect(r.map((x) => x.code)).toEqual([0, 0, 0, 0, empty || r[2]!.out.startsWith('ready') ? 0 : 1, 0])
-    for (const i of [1, 3]) expect(r[i]!.out).toStartWith('ready')
+    expect(r.map((x) => x.code)).toEqual([0, 0, 0, 0, 1, 0]) // once it applies the sentences itself, that has to be said
+    expect(r[1]!.out).toMatch(/^ready /m)
+    expect(r[3]!.out).toContain('keeps every promise')
+    expect(r[4]!.out).toStartWith('DISAGREES')
   }, 60_000)
   test('and is told what is already in it breaks', () => {
     let broken = 0
@@ -431,7 +431,7 @@ describe('code back to sentences', () => {
     const r = said([program, 'lift', ...all.map((x) => x.path)], at)
     return r.out + r.err
   }
-  test('from a page with everything on it', () => expect(lifted(code(KINDS, 'svelte'))).toStartWith('# Drafted'))
+  test('from a page with everything on it', () => expect(lifted(own(KINDS, 'svelte'))).toStartWith('# Drafted'))
   test('ordinary code, with what it does not understand told', () => {
     const r = lifted([{ path: 'tasks.ts', text: ORDINARY }])
     expect(r).toContain('A task has a title and belongs to a team-member and belongs to a team-member as boss and has a done flag and a hours number.')

@@ -22,7 +22,7 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.4.5 }
       - run: bun install --frozen-lockfile
-      - run: bunx tsc --noEmit --noUnusedLocals
+      - run: bun x --package typescript@6.0.3 tsc --noEmit --noUnusedLocals
       # A new test file is run without anyone having to add it here. The databases have a job of their own.
       - id: list
         run: echo "tests=$(ls tests/*.test.ts | grep -v databases | sed 's|tests/||; s|\.test\.ts||' | jq -Rsc 'split("\n") - [""]')" >> "$GITHUB_OUTPUT"

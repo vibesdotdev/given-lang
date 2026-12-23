@@ -1,18 +1,23 @@
 namespace given
 
-// The published form of a program. src/core.ts says what is in it, and DESIGN.md what it means.
+// The published form of a program: what anything outside is given, whatever language it is written in. The middle form in
+// ir.blood has a short way to say each common thing, so that sentences and code stay readable. This has one way to say
+// everything, so that little has to be understood to use all of it.
+//
+// It is plain JSON, with the keys that are read here. DESIGN.md says what it means under "The published form". The number under
+// "given" goes up when something in it changes meaning or goes away; adding a key that can be ignored is not a change.
 
 @derive(Copy, Eq)
 pub enum Op { Eq, Ne, Gt, Lt, Ge, Le, Plus, Minus, Times }
 
-/// Anything that is worked out.
+/// Anything that is worked out. "Nothing" is what a link to something gone gives, and it spreads.
 @derive(Eq)
 pub enum Work {
     Flag { value: bool },
     Number { value: i64 },
     Text { value: str },
-    Var { name: str },
-    Get { field: str, of: Work },
+    Var { name: str }, // it, row, me, or a name given by some and count
+    Get { field: str, of: Work }, // "id" is a field of everything
     Find { set: str, id: Work },
     Two { op: Op, a: Work, b: Work },
     Divides { by: i64, of: Work },
@@ -21,9 +26,10 @@ pub enum Work {
     Not { of: Work },
     Some { set: str, name: str, so: Work },
     Count { set: str, name: str, so: Work },
-    Else { a: Work, b: Work },
+    Else { a: Work, b: Work }, // a, or b when a is nothing
 }
 
+/// `so` is about "row".
 pub struct Among { set: str, so: Work }
 pub struct With { field: str, value: Work }
 pub enum Deed {
@@ -37,11 +43,15 @@ pub enum Type { Flag, Text, Number, Date, Choice, Ref }
 @derive(Copy, Eq)
 pub enum Act { Add, Remove, Change }
 
+/// `to`: a set.
 pub struct CoreField { name: str, kind: Type, options: Vec<str>, to: str }
+/// `start`: there is exactly one, and it starts like this.
 pub struct CoreThing { name: str, set: str, fields: Vec<CoreField>, kept: bool, from: Option<str> = .None, start: Option<std.json.Value> }
+/// Each comes after the ones it is made from.
 pub struct CoreSet { name: str, of: str, so: Work }
 pub struct CoreNumber { name: str, set: str, so: Work, sum: Option<Work> }
 pub struct CoreGuard { n: str, says: str, act: Act, set: str, field: Option<str>, when: Work }
+/// `implied`: nobody said it, but a link to nothing is always wrong.
 pub struct CoreLimit { n: str, says: str, wrong: Among, implied: bool }
 pub struct CoreOne { name: str, set: str, id: u64 }
 pub struct CoreRule { n: str, says: str, added: bool, which: Among, so: Work, does: Vec<Deed> }
@@ -50,7 +60,7 @@ pub struct CoreButton { n: str, label: str, set: Option<str>, does: Vec<Deed> }
 pub struct CoreOutside { n: str, says: str, set: str, by: str, answers: Vec<str>, gives: Vec<str>, after: Option<i64> = .None }
 pub struct Core {
     things: Vec<CoreThing>,
-    me: Option<str>,
+    me: Option<str>, // whoever is asking is in this set
     ones: Vec<CoreOne>,
     sets: Vec<CoreSet>,
     numbers: Vec<CoreNumber>,

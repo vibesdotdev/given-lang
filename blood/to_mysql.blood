@@ -2,7 +2,6 @@ namespace given.english
 
 // MySQL as a target. It can put nothing off until a transaction is kept, and a trigger there may not write to the
 // table that set it off. So a change is made between two calls, given_start and given_finish, and refused outside.
-// src/targets/mysql.ts writes the same.
 
 fn Sql.mysql_table(w: Sql, t: Thing) -> str {
     let all: Vec<str> = ["id INTEGER PRIMARY KEY AUTO_INCREMENT"]

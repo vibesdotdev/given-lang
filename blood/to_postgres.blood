@@ -1,7 +1,6 @@
 namespace given.english
 
 // Postgres as a target. Triggers apply the rules to every row that is changed, before the next one is, or as the statement ends.
-// src/targets/postgres.ts writes the same.
 
 fn Sql.postgres_table(w: Sql, t: Thing) -> str {
     let table = w.q(w.table(t))

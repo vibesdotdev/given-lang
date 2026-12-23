@@ -1,7 +1,8 @@
 namespace given.english
 
 // English to middle form, by a fixed grammar, so a sentence always means the same thing. A sentence outside the
-// grammar is refused with a hint. src/read.ts is the same in TypeScript, down to the words of each refusal.
+// grammar is refused with a hint. Parts of a whole are different in
+// every database and language, so numbers have none.
 
 /// Why a sentence can't be read. `file` is set when the trouble is in a file this one uses.
 pub struct Trouble { n: u64, line: u64, message: str, hint: str, file: str }

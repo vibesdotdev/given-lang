@@ -1,8 +1,8 @@
 namespace given.english
 
 // Code back to sentences. It reads two kinds of code: what Given generates, which comes back exactly, and ordinary
-// TypeScript and Svelte, which comes back as a draft for a person to accept. src/lift.ts is the same in TypeScript, and
-// lift_page.blood does what a page shows. The code is parsed by blood-runes, so nothing else has to be installed.
+// TypeScript and Svelte, which comes back as a draft for a person to accept. What a page
+// shows is in lift_page.blood. The code is parsed by blood-runes, so nothing else has to be installed.
 //
 // Ordinary code says what one function does, not what should always happen. A "whenever" is only drafted when every
 // function that makes the same change also does the same follow-up. When they differ, that is reported, and nothing is

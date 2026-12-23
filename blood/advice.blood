@@ -1,7 +1,7 @@
 namespace given.english
 
 // The checks that need sentences as well as the program: what to say to put a broken promise right, following
-// "For example", and warning about rights that anyone can hand out. src/check.ts is the same in TypeScript.
+// "For example", and warning about rights that anyone can hand out.
 
 /// `about`: how what is asked about starts, or nothing for all of it.
 pub fn check(spec: Spec, upto: u64, about: str = "") -> Vec<given.Verdict> fails { given.Odd } {

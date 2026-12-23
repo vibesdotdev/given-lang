@@ -190,7 +190,7 @@ What remains:
 
 ### Side by side
 
-All sentences are known when the schema is made, so `src/targets/reach.ts` works out then, for each kind of change, what it
+All sentences are known when the schema is made, so `blood/reach.blood` works out then, for each kind of change, what it
 and all it sets off can look at and can write: rows with some value in some column ("sessions with this user"), or a
 whole table when that can't be told. A change waits for another only if one looks at what the other writes. A user added
 where no sentence minds waits for nobody.
@@ -214,7 +214,7 @@ guess of what comes next is too small, that can cost a deadlock but not a promis
 - **What still waits**: changes to the same group, changes that all look at one total, such as "at most 5 admins", and changes
   whose reach can't be told from their own values.
 - **How it is tried**: `tests/together.test.ts` has 12 clients do random things to the same few rows, on every isolation level, and then
-  does all that was kept once more, one at a time, with the interpreter. Some do up to three changes in one transaction, or three rows in one statement. Both have to end the same. With the waiting taken out, they don't.
+  does all that was kept once more, one at a time, with `given` itself. Some do up to three changes in one transaction, or three rows in one statement. Both have to end the same. With the waiting taken out, they don't.
 
 ## Who is asking
 
@@ -311,7 +311,7 @@ the place of whoever uses a keyboard when the thing they were on goes away.
 
 ## Targets from anywhere
 
-Four targets live here. Any other is a program: `given build app.given --to ./my-target`. It reads one JSON
+Six targets live here: Blood, TypeScript, Svelte, SQLite, Postgres and MySQL. Any other is a program: `given build app.given --to ./my-target`. It reads one JSON
 message from its input, writes one answer and stops, so it can be written in anything.
 
 | Sent | Answered with |
@@ -324,12 +324,18 @@ message from its input, writes one answer and stops, so it can be written in any
   can write one. This is testing, as bounded as the rest, and says nothing about what a page looks like.
 - **[examples/targets/python](examples/targets/python) is one,** in about 190 lines, and agrees on every sample. It is
   written against nothing but the message, which is how we know that the message says enough.
-- The four that live here go through the same comparison, but are given the middle form instead of the published one.
+- The ones that live here go through the same comparison, but are given the middle form instead of the published one.
   Their code has to stay close to the wording, so that it reads well and can be lifted back into sentences.
+
+### Asking `given`
+
+`given` with nothing after it reads one JSON message and answers it, which is how another program can read sentences, check them, write code and
+hold it to them, or work out what a change comes to. [blood/asks.blood](blood/asks.blood) lists the messages about sentences, and the table above has
+those about a program. The tests here use nothing else. They may still change; the published form doesn't without its version going up.
 
 ### The published form
 
-`given core app.given` prints it. The types are in [src/core.ts](https://github.com/vibesdotdev/given-lang/blob/main/src/core.ts), and `given` is its version. In version 2, a `set`
+`given core app.given` prints it. The types are in [blood/core.blood](https://github.com/vibesdotdev/given-lang/blob/main/blood/core.blood), and `given` is its version. In version 2, a `set`
 change has `with`, any number of fields that change at once, and what is settled is a guard like any other.
 
 - The middle form has a short way to say each common thing. This has one way for everything, so there is less to
@@ -365,7 +371,7 @@ marking or changing all of them needs the plural: "all members".
 everyone's, and the second can't be undone. So if an event about one thing removes or changes others that go with it, by a link or
 by a link of a link, and nothing says which, it is asked. "Their" says it is their own, and "all" that it is all of them. Only a sentence
 that is word for word in the clear form is taken as it stands: "Whenever a member is removed from members, remove bookings." This looks at the
-meaning, in one place that every way of saying it goes through: [blood/whose.blood](blood/whose.blood) and [src/whose.ts](src/whose.ts).
+meaning, in one place that every way of saying it goes through: [blood/whose.blood](blood/whose.blood).
 
 `readings` in [blood/readings.blood](blood/readings.blood) gives all of them, for something that wants to ask. One reading can
 be more than one sentence. Something that can be said but changes nothing, such as "Admins can delete notes", is refused with the reason.
@@ -403,10 +409,9 @@ be more than one sentence. Something that can be said but changes nothing, such 
   With no model, that isn't recorded, so a later one gets its turn.
 - **An answer goes with its question.** What the model said is kept, outside the folder, until the file is written. If it is
   gone, the question is asked again, instead of taking a letter for something it wasn't about.
-- Your words, and what was filled in, are in the lock file under `words`. The TypeScript program keeps them there, but can't read "Not settled".
+- Your words, and what was filled in, are in the lock file under `words`.
 
-`given fmt --add "…"` takes the place of `given draft`, which only the older program in `src/` still has.
-Neither is ever part of reading, checking or building.
+`given fmt` is never part of reading, checking or building.
 
 ## Code back to sentences
 
@@ -437,26 +442,35 @@ sentence is listed with its line number.
 
 ### Not tied to Bun
 
-Bun is where this was quickest to try out, not a decision. `given` is one program written in Blood, in
-[blood/](https://github.com/vibesdotdev/given-lang/tree/main/blood), and does everything itself, but for `--look`. The older one in TypeScript is only there to compare it with, so that neither is trusted alone: it has already shown that the
+Bun is where this was quickest to try out, not a decision. `given` is one program written in Blood, all of it in
+[blood/](https://github.com/vibesdotdev/given-lang/tree/main/blood). What is in `blood/files` is what other programs run: what generated TypeScript and Svelte
+need beside them, and the scripts that try code, pages and databases. It is part of the program, and Bun only runs the tests.
+
+The first `given` was written in TypeScript, and both were kept until they said and wrote the same. That was worth a lot: it showed that the
 TypeScript checker took one situation for several, and missed one way of saying a limit, and that a set could be named
-after what it is made from, which nothing ever finished reading.
+after what it is made from, which nothing ever finished reading. With one program left, this is there instead:
+
+- **What it answered then is kept,** in `tests/kept`: about 4,200 answers to samples, random programs, damaged texts, code to lift and a file that
+  grows. A difference shows up as a difference in git, for someone to accept or not.
+- **A second one that shares nothing with it.** `tests/second.py` works out what a program does from [the published form](#the-published-form) alone.
+  It wanders through situations, and every change has to come to the same. What is said to hold may never break on the way.
+- **What is generated is run,** in TypeScript, Blood, Python, SQLite, Postgres and MySQL, and has to agree on every change that is tried.
 
 | Part | In Blood |
 |---|---|
 | What a program does | done: agrees on every sample, as any target has to |
-| Finding what breaks, loops or disagrees | done: tries the same situations and tells the same story, about 10 times as fast |
-| Proving promises for any number of things | done, and only in Blood |
-| Suggesting sentences, following examples, and warning about rights | done: the same sentences, stories and warnings |
-| Reading sentences, saying them back, and the published form | done: the same meanings, words and refusals, over tens of thousands of scrambled texts |
-| The `given` command | done: the same output and the same exit code. One file that needs nothing else, for Linux, macOS and Windows. Code it can't run where it is, it writes, calls untried, and ends with 2 |
-| The lock file | done: byte for byte the same, and tested by letting the two programs take turns on one folder |
-| Building Blood, TypeScript and Svelte, and building with any program as a target | done: the same files, tried against the same changes. TypeScript is run by whichever of Node, Bun and Deno is there |
-| Building for SQLite, Postgres and MySQL | done: the same files, tried on the real database with whatever is there to reach it |
-| Looking at data files | done: the same words, and the same database after `--apply` |
+| Finding what breaks, loops or disagrees | done, about 10 times as fast as it was |
+| Proving promises for any number of things | done |
+| Suggesting sentences, following examples, and warning about rights | done |
+| Reading sentences, saying them back, and the published form | done |
+| The `given` command | done. One file that needs nothing else, for Linux, macOS and Windows. Code it can't run where it is, it writes, calls untried, and ends with 2 |
+| The lock file | done |
+| Building Blood, TypeScript and Svelte, and building with any program as a target | done. TypeScript is run by whichever of Node, Bun and Deno is there |
+| Building for SQLite, Postgres and MySQL | done, and tried on the real database with whatever is there to reach it |
+| Looking at data files | done |
 | Lifting | done. TypeScript and Svelte are read by the parsers of [blood-runes](https://github.com/aewing/blood-runes), which are built in |
-| Trying a page in a real browser, with `--look` | not yet. Only the TypeScript one does it |
-| Making loose English clear | done, and only here: `given fmt` |
+| Trying a page in a real browser, with `--look` | done. What should be there is worked out in Blood. A script with Playwright, run by Node or Bun, does what it is told and says what it sees |
+| Making loose English clear | done: `given fmt` |
 
 ## Open questions
 

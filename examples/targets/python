@@ -3,8 +3,8 @@
 
     given build app.given --to examples/targets/python
 
-It reads one message from its input and writes one answer. src/targets/external.ts says what they are, and
-DESIGN.md what is in a program. Everything it knows about a program is in the message."""
+It reads one message from its input and writes one answer. blood/build.blood says what they are, and DESIGN.md
+what is in a program. Everything it knows about a program is in the message."""
 import importlib.util, json, os, re, sys
 
 RUNTIME = '''"""How things change. The same for every program; what this one does is in app.py."""

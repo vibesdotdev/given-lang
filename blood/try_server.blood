@@ -1,7 +1,7 @@
 namespace given.english
 
 // Tries what was generated for Postgres and MySQL on a real one: `psql` and `mysql` find it the way they always do,
-// and a database of its own is made there for as long as it takes. src/targets/server.try.ts does the same.
+// and a database of its own is made there for as long as it takes.
 
 fn as_input(text: str) -> std.bytes.Bytes { let b = std.bytes.Bytes.new(); b.push_str(text); b }
 /// Everything the script says, a line each.

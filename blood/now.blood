@@ -1,7 +1,7 @@
 namespace given.english
 
 // A file only grows, so after a while most of it is history. This is the other way to look at it: the program as it is
-// now, in the clear form, put in the order a person would read it in. src/now.ts is the same in TypeScript.
+// now, in the clear form, put in the order a person would read it in.
 
 /// One thing that is so, and the statements that say it.
 pub struct Line { m: Meaning, ns: Vec<str> }

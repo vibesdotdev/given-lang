@@ -4,7 +4,7 @@ namespace given.english
 // asked for, then every "whenever" it sets off, in rounds, and only then is it seen whether anything refuses it. What
 // was changed is noted down, as it was and as it is, so that the sentences only look at what that can matter to and not
 // at every row. Two changes wait for each other only when one could look at what the other does: see reach.blood.
-// src/targets/server.ts writes the same. What each one says its own way is in to_postgres.blood and to_mysql.blood.
+// What each one says its own way is in to_postgres.blood and to_mysql.blood.
 
 /// The files, by what they are for.
 struct Parts { tables: Vec<File> = [], sets: Vec<File> = [], rules: Vec<File> = [], changes: Vec<File> = [] }

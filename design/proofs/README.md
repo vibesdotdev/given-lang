@@ -39,8 +39,8 @@ A solver that says "I don't know" is never taken as a yes.
 | Longest | 1.2 s (`payment.given`); most take 0.1 to 0.4 s |
 | Not proved | "never more than 1 payments per order", which needs a fact about charges nobody has stated |
 
-A translation that is wrong could prove anything, so it was attacked. [attack.ts](attack.ts) takes each sentence out of each of the
-smaller samples in turn, adds 240 programs made at random, and asks the checker about all 420 programs. Of 683 answers:
+A translation that is wrong could prove anything, so it was attacked. [tests/prove.test.ts](../../tests/prove.test.ts) grew out of that. The attack took each sentence out of each of the
+smaller samples in turn, added 240 programs made at random, and asked the checker about all 420 programs. Of 683 answers:
 
 | Checker | Prover | |
 |---|---|---|

@@ -3,7 +3,7 @@ namespace given.english
 // What a change can touch, worked out from the sentences before anything runs, so that a database only makes two changes
 // wait for each other when one could look at what the other does. Every condition is a look at some rows of a table:
 // those where one column has a value that the changed row says ("the sessions of that user"), or else all of them.
-// src/targets/reach.ts works out the same. A thing is its place in `things` here.
+// A thing is its place in `things` here.
 
 /// A value that is known as soon as a row changes: one of its fields, a fixed one, who is asking, or the id of something new.
 @derive(Eq)

@@ -1,7 +1,8 @@
 namespace given
 
-// What a program does, worked out directly from its published form. src/world.ts is the same machine in
-// TypeScript, and tests/blood.test.ts holds the two to the same answers.
+// What a program does, worked out directly from its published form. This is the reference: the
+// checker explores it, and everything that is generated has to agree with it on every change. tests/second.py works it out in a way
+// of its own, and tests/second.test.ts holds the two to the same answers.
 
 /// Something known. A text is its place in the program's list of texts, so that a world is only numbers.
 @derive(Copy, Eq, Hash)
@@ -440,7 +441,7 @@ pub fn Machine.total(m: Machine, w: World, t: Total) -> i64 {
 
 // ---- changing things
 
-/// What nobody said may never change: see src/ir.ts. No sentence comes to "never" by itself.
+/// What nobody said may never change: see Guard in ir.blood. No sentence comes to "never" by itself.
 pub fn Guard.settled(g: Guard) -> bool { g.act == .Change && g.field.is_some() && g.when == Calc.Lit { value: .Flag { value: false } } }
 pub fn Machine.settled(m: Machine, table: u64, field: u64) -> bool { m.guards.any { g => g.set == table && g.field == Option.Some(field) && g.settled() } }
 

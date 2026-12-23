@@ -1,6 +1,6 @@
 namespace given.english
 
-// Sentences as SQL, for every database: src/targets/sql.ts writes the same. What each one says its own way is
+// Sentences as SQL, for every database. What each one says its own way is
 // asked of `db`.
 
 @derive(Copy, Eq)

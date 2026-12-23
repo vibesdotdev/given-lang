@@ -1,10 +1,11 @@
 // How often does loose English become the right sentences? Scored on behaviour and not on wording: the
 // draft has to do the same as a reference answer in every situation up to 2 of each thing.
-// Asks a real model, so it is not part of the tests:  bun evals/loose.ts [model]
+// `given fmt --add` does the work, with a real model, so this is not part of the tests:   bun evals/loose.ts PROGRAM
+// PROGRAM is what `blood build given.main -o=given` makes in blood/. GIVEN_COMMAND names the model, as it does for `given fmt`.
 
-import { draft, differences } from '../src/draft'
-import { canonical, type Spec } from '../src/ir'
-import { read } from '../src/read'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { resolve } from 'node:path'
 
 const USERS = `A user has a name, an active flag and an admin flag.
 A session belongs to a user.
@@ -48,35 +49,43 @@ const cases: { base: string; wish: string; like?: RegExp; want?: string | string
   { base: SHOP, wish: 'cancel orders that are older than 30 days' },
 ]
 
-const page = (s: Spec) => canonical(s.page.map(({ n: _n, ...m }) => m))
-async function score({ base, wish, want, like }: (typeof cases)[number]) {
-  const d = await draft(base, wish, '', 2)
-  if (!want) return { right: !d.ok && d.cannot, d }
-  if (!d.ok) return { right: false, d }
-  if (like?.test(d.sentences.join(' ')) && !d.broken.length) return { right: true, d }
-  const right = [want].flat().some((w) => {
-    const ref = read(`${base}\n${w}`)
-    try {
-      return !differences(ref, d.spec).length && !differences(d.spec, ref).length && page(ref) === page(d.spec)
-    } catch {
-      return false // it made up something the reference does not have
-    }
-  })
-  return { right, d }
+const program = resolve(process.argv[2] ?? 'given')
+const run = async (words: string[], message?: unknown) => {
+  const p = Bun.spawn([program, ...words], { stdout: 'pipe', stderr: 'pipe', stdin: message ? Buffer.from(JSON.stringify(message)) : 'ignore' })
+  const [out, err] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text()])
+  return { code: await p.exited, out, err }
+}
+/** Do these two do the same in every situation, and show the same? */
+async function same(a: string, b: string): Promise<boolean> {
+  const r = await run([], { ask: 'compare', files: [{ path: '/a.given', text: a }, { path: '/b.given', text: b }], path: '/a.given', other: '/b.given', upto: 2 })
+  if (r.code) return false // it made up something that can't be read next to the reference
+  const { apart, unsure } = JSON.parse(r.out)
+  return !apart.length && !unsure
 }
 
-if (import.meta.main) {
-  if (process.argv[2]) process.env.GIVEN_MODEL = process.argv[2]
-  const results: { right: boolean; text: string }[] = []
-  let next = 0
-  await Promise.all(Array.from({ length: 4 }, async () => {
-    while (next < cases.length) {
-      const i = next++
-      const { right, d } = await score(cases[i]!)
-      const said = d.ok ? d.sentences.join(' ') + (d.broken.length ? '  [warns: breaks something]' : '') : d.why.replace(/\n\s*/g, ' ')
-      results[i] = { right, text: `${right ? 'right' : 'WRONG'}  ${cases[i]!.wish}\n       ${said}${d.rounds > 1 ? `  (${d.rounds} tries)` : ''}` }
-    }
-  }))
-  results.forEach((r) => console.log(r.text))
-  console.log(`\n${results.filter((r) => r.right).length} of ${cases.length} right, with ${process.env.GIVEN_MODEL ?? 'the default model'}`)
+/** A question is answered with its first choice, until there are none. */
+async function score({ base, wish, want, like }: (typeof cases)[number], at: string) {
+  mkdirSync(at, { recursive: true })
+  const path = `${at}/app.given`
+  writeFileSync(path, `${base}\n`)
+  const answers: string[] = []
+  for (;;) {
+    const r = await run(['fmt', path, '--add', wish, ...answers])
+    const question = r.code === 2 && answers.length < 16 && /^(\d+)\. "/m.exec(r.out)
+    if (question) { answers.push('--answer', `${question[1]}=a`); continue }
+    const text = readFileSync(path, 'utf8'), added = text.slice(base.length).trim()
+    const open = !added || /Not settled:/.test(added)
+    const said = `${added || (r.out + r.err).trim()}${answers.length ? `  (${answers.length / 2} asked)` : ''}`
+    if (!want) return { right: open, said }
+    if (open) return { right: false, said }
+    if (like?.test(added.replace(/\s+/g, ' '))) return { right: true, said }
+    for (const w of [want].flat()) if (await same(`${base}\n${w}`, text)) return { right: true, said }
+    return { right: false, said }
+  }
 }
+
+const results: { right: boolean; said: string }[] = []
+let next = 0
+await Promise.all(Array.from({ length: 4 }, async () => { for (let i = next++; i < cases.length; i = next++) results[i] = await score(cases[i]!, `${tmpdir()}/given-loose-eval/${process.pid}-${i}`) }))
+results.forEach((r, i) => console.log(`${r.right ? 'right' : 'WRONG'}  ${cases[i]!.wish}\n       ${r.said.replace(/\n/g, '\n       ')}`))
+console.log(`\n${results.filter((r) => r.right).length} of ${cases.length} right`)

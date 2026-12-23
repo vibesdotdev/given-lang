@@ -1,6 +1,6 @@
 namespace given.english
 
-// The middle form as JSON, just as src/ir.ts has it.
+// The middle form as JSON.
 
 /// Writes JSON, and knows where the commas go.
 pub struct Json { out: std.bytes.Bytes, more: bool = false }

@@ -1,7 +1,7 @@
 namespace given.english
 
-// Middle form to English: how a sentence is said back, in the language it was read from. src/say.ts is the same
-// in TypeScript. `who` is what "that …" refers to, or empty, and `me` is how to say whose a field is: its, or their.
+// Middle form to English: how a sentence is said back, in the language it was read from. Reading it again
+// changes nothing. `who` is what "that …" refers to, or empty, and `me` is how to say whose a field is: its, or their.
 
 pub fn an(word: str) -> str {
     let b: u8 = if word.is_empty() { 0 } else { word.byte(0) }

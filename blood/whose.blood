@@ -2,7 +2,7 @@ namespace given.english
 
 // "When a member is removed, delete the unpaid bookings": that member's, or everyone's? What a sentence like that does to the
 // others can't be undone, so unless it is in the clear form or says "all", it is asked. This looks at what was understood and
-// not at the words, so it holds for every way of saying it. src/whose.ts is the same in TypeScript.
+// not at the words, so it holds for every way of saying it.
 
 /// What can be reached from one of a thing by following what it belongs to.
 struct Path { names: Vec<str>, end: u64, e: Expr }

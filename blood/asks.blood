@@ -10,6 +10,7 @@ namespace given
 //   write     the "files" of a target, named by "to"
 //   build     writes them to "out", and holds them to the sentences
 //   hold      holds what is in "out" already to the sentences, with at most "most" changes
+//   compare   the shortest situations in which the file at "path" and the one at "other" do different things, up to "upto" of each thing
 //   lift      sentences for the code in "files"
 //
 // The other messages are about a program in its published form: those in main.blood.
@@ -62,6 +63,16 @@ pub fn asked(v: std.json.Value) -> std.bytes.Bytes needs { std.sys.Env, std.sys.
                 j.says("lock", lock.text()?)
             }
             "hold" => { let h = given.english.hold(spec_in(v)?, target_in(v)?, whole_path(text_of(v, "out")?)?, upto_in(v)?, if member(v, "most") is .Some(x) { number(x)?.to_u64() } else { 4000 })?; held_told(mut j, h.cases, h.wrong, h.untried) }
+            "compare" => {
+                let other = try { given.english.read(files_in(v)?, text_of(v, "other")?, [])? } catch { given.english.Trouble { line, message, hint, .. } => fail Odd { what: "line $line: $message. $hint" }, _ => ? }
+                let c = given.english.compare([spec_in(v)?, other], upto_in(v)?, 4)?
+                j.key("apart")
+                j.open('[')
+                for x in c.all { j.open('{'); j.texts("steps", x.steps); j.texts("ends", x.ends); j.close('}') }
+                j.close(']')
+                j.key("unsure")
+                j.flag(c.unsure || c.other) // `other`: about different things, so there is nothing to compare
+            }
             "lift" => {
                 let l = given.english.lift_code(files_in(v)?.map { f => given.english.Code { path: f.path.clone(), text: f.text.clone() } })?
                 j.says("text", l.text)

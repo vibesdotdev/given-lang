@@ -1,14 +1,30 @@
 namespace given.english
 
 // Writes the files a target gives, then holds them to the checker: in every situation it reached, every change it made
-// has to come out the same. A target is not trusted, whoever wrote it. src/build.ts and src/conform.ts do the same.
+// has to come out the same. A target is not trusted, whoever wrote it.
+//
+// A target from anywhere is any program that reads one JSON message from its input and writes one back:
+//
+//   {"ask":"generate","program":…}                    {"files":[{"path":"…","text":"…"}]}, or {"cannot":[{"n":"5","why":"…"}]}
+//   {"ask":"try","program":…,"dir":"…","cases":[…]}   {"results":[…]}, one for each case, and "says" if running it prints something
+//
+// The program is in the published form: see core.blood. A case is a situation, who is asking (0 is nobody), and what changes. New
+// things get the lowest id that is free.
+//
+//   {"world":{"users":[{"id":1,"name":"a"}]},"me":0,"change":{"do":"remove","set":"users","id":1}}
+//
+// What is done is "add" with a "row" that has every field; "remove"; "set" or "answer" "with" some fields; "press" for a "button", by
+// its place in the program, and the "id" it is beside, if any; or "tick" for the "every" at that place. A result is how everything
+// is afterwards, who is in each named set, what each number comes to, and the sentence that refused it, if one did.
+//
+//   {"world":{"users":[]},"sets":{"active users":[]},"numbers":{},"refused":"…"}
 
 /// Why a build stops, as it is told.
 pub struct Stopped { why: str }
 /// Why what was written could not be tried: what runs it is not here. The files are fine to have, and say so.
 struct Untried { why: str }
 
-/// A target that is kept here, or any program that reads a message and answers it: see src/targets/external.ts.
+/// A target that is kept here, or any program that reads a message and answers it.
 pub enum Target { Blood, TypeScript, Svelte, Sqlite, Postgres, Mysql, Program { path: str, name: str } }
 pub fn Target.name(t: Target) -> str { match t { .Blood => "blood", .TypeScript => "typescript", .Svelte => "svelte", .Sqlite => "sqlite", .Postgres => "postgres", .Mysql => "mysql", .Program { name, .. } => name.clone() } }
 

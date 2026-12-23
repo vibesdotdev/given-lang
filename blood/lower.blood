@@ -1,6 +1,6 @@
 namespace given.english
 
-// The middle form to the published one, which has one way to say everything. src/core.ts is the same in TypeScript.
+// The middle form to the published one, which has one way to say everything.
 
 priv fn work_lit(x: Lit) -> given.Work {
     match x { .Flag { value } => .Flag { value }, .Number { value } => .Number { value }, .Text { value } => .Text { value: value.clone() } }

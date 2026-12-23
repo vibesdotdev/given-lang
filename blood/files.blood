@@ -6,7 +6,7 @@ pub struct File { path: str, text: str }
 /// `key`: the one being read. `above`: the ones that use it. `clear_only`: read nothing but the clear form.
 pub struct Files { all: Vec<File>, key: str, above: Vec<str>, clear_only: bool = false }
 
-/// One of each kind of sentence. tests/blood.test.ts checks that this is the list in src/read.ts.
+/// One of each kind of sentence. tests/program.test.ts checks that they can be read.
 pub const FORMS: [str; 64] = [
     "A user has a name, an active flag and an age number.",
     "An order has a status of open, paid or shipped.",

@@ -46,7 +46,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: { name: given-windows-x64, path: dist/given-windows-x64.zip, if-no-files-found: error }
 
-  # The program that will be downloaded, held to everything the one in TypeScript says and writes, and put in place by install.sh.
+  # The program that will be downloaded, held to what the program is known to answer, and put in place by install.sh.
   same:
     needs: build
     runs-on: ubuntu-24.04
@@ -60,4 +60,4 @@ jobs:
       - run: tests/install.sh dist
       - run: .github/install-blood.sh
       - run: bun install --frozen-lockfile
-      - run: tar xzf dist/given-linux-x64.tar.gz given && GIVEN_PROGRAM=$PWD/given bun test tests/blood.test.ts
+      - run: tar xzf dist/given-linux-x64.tar.gz given && GIVEN_PROGRAM=$PWD/given bun test tests/program.test.ts tests/kept.test.ts
