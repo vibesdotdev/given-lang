@@ -42,10 +42,10 @@ test('the generated TypeScript has no type errors', () => {
   symlinkSync(resolve(import.meta.dir, '../node_modules'), join(d, 'node_modules'))
   const options = { strict: true, erasableSyntaxOnly: true, noEmit: true, skipLibCheck: true, target: 'ESNext', module: 'ESNext', moduleResolution: 'bundler', types: ['bun'] }
   writeFileSync(join(d, 'tsconfig.json'), JSON.stringify({ compilerOptions: options, files: ready.map((n) => `${n}/index.ts`) }))
-  const run = () => { const p = Bun.spawnSync([process.execPath, 'x', '--package', TYPESCRIPT, 'tsc', '-p', d]); return p.stdout.toString() + p.stderr.toString() }
-  expect(run()).toBe('')
+  const run = () => { const p = Bun.spawnSync([process.execPath, 'x', '--package', TYPESCRIPT, 'tsc', '-p', d]); return { code: p.exitCode, said: p.stdout.toString() } } // Bun says what it downloads on the other one
+  expect(run()).toEqual({ code: 0, said: '' })
   writeFileSync(join(d, ready[0]!, 'index.ts'), 'export const wrong: number = "a"\n') // and it does look
-  expect(run()).toContain('TS2322')
+  expect(run().said).toContain('TS2322')
 }, 60_000)
 
 /** Generated code, lifted, says the same as the sentences it came from. */
