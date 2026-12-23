@@ -22,17 +22,39 @@ Refuse anything that leaves more than 2 sessions per user.
 Each user has a "+1" button to set name of that user to "a".
 Each user has a "+1" button to set name of that user to "it's \\ b".`
 
+const MADE = `A user has a late flag.
+A ping has a name.
+A mark has a name.
+Whenever a ping is added, remove users with late equals true.
+Whenever a user is removed, add a mark.
+Show a "Go" button to add a user with late equals true and add a ping.`
+
 describe.skipIf(!process.env.GIVEN_DATABASES)('databases', () => {
   for (const target of [postgres, mysql]) {
     const wrong = async (text: string, key = '') => { const spec = read(text, key); return (await build(spec, target, dir(), lock(), 1)).agrees!.wrong }
     for (const n of names) test(`${target.name} does what ${n} says`, async () => expect(await wrong(readFileSync(`${root}/${n}.given`, 'utf8'), `${root}/${n}.given`)).toBeUndefined(), 60_000)
     test(`${target.name} does what programs made at random say`, async () => {
       for (let i = 300; i < 312; i++) expect([i, await wrong(worked(i))]).toEqual([i, undefined])
+    }, 120_000)
+    test(`${target.name}: what is made and gone again in one change`, async () => {
+      // There when the first round is over, and so removed in the next.
+      expect(await wrong(MADE)).toBeUndefined()
+      // Never there as far as anyone can tell.
+      const pg = target === postgres
+      const db = `given_test_${process.pid}`
+      const cmd = (on: string) => (pg ? ['psql', '-XqAt', '-v', 'ON_ERROR_STOP=1', '-d', on || 'postgres'] : ['mysql', '--batch', '--skip-column-names', ...(on ? [on] : [])])
+      const run = (on: string, sql: string) => { const r = spawnSync(cmd(on), { stdin: Buffer.from(sql) }); expect(r.stderr.toString()).toBe(''); return r.stdout.toString().trim() }
+      run('', `CREATE DATABASE ${db};`)
+      try {
+        run(db, target.units(read(MADE)).at(-1)!.text())
+        const work = 'INSERT INTO users (late) VALUES (TRUE); UPDATE users SET late = FALSE; DELETE FROM users;'
+        expect(run(db, `${pg ? `BEGIN; ${work} COMMIT;` : `CALL given_start(); ${work} CALL given_finish();`} SELECT (SELECT count(*) FROM marks) + (SELECT count(*) FROM given_changed);`)).toBe('0')
+      } finally { run('', `DROP DATABASE ${db};`) }
     }, 60_000)
     test(`${target.name}: code that does something else is caught`, async () => {
       const d = dir()
       const units = target.units
-      const broken = { ...target, units: (s: Parameters<typeof units>[0]) => units(s).map((u) => ({ ...u, text: () => u.text().replaceAll('many > 2', 'many > 3') })) }
+      const broken = { ...target, units: (s: Parameters<typeof units>[0]) => units(s).map((u) => ({ ...u, text: () => u.text().replaceAll('AS some_of_them) > 2', 'AS some_of_them) > 3') })) }
       expect((await build(read(SEATS), broken, d, lock(), 1)).agrees!.wrong).toContain('expected it to be refused')
     }, 60_000)
     test(`${target.name} keeps a promise when many ask at once`, async () => {

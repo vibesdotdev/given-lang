@@ -77,7 +77,7 @@ export const tryMysql: Target['tries'] = async (spec, dir, cases) => {
   const lit = (v: Lit) => (typeof v === 'number' ? String(v) : w.lit(v))
   const names = {
     start: loaded(dir, [p.tables]).includes('PROCEDURE given_start(') ? `CALL given_start(${spec.me ? '?' : ''})` : '',
-    learns: spec.rules.length + spec.refuses.length > 0,
+    learns: loaded(dir, [p.rules]).includes('PROCEDURE `given_learn`('),
     empty: things.map((t) => `DELETE FROM ${w.q(w.table(t))}`),
     fill: things.map((t) => {
       const of = [{ name: 'id', type: 'ref' as const, to: '' }, ...t.fields]
