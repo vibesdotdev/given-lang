@@ -1,4 +1,4 @@
-import { blankOf, camel, canonical, kept, pascal, plural, singular, slug, thingOf, type Effect, type Limit, type Lit, type Meaning, type Numbered, type Pred, type Some, type Spec, type Thing, type Value } from '../ir'
+import { blankOf, camel, canonical, isMe, kept, pascal, plural, singular, slug, thingOf, type Effect, type Limit, type Lit, type Meaning, type Numbered, type Pred, type Some, type Spec, type Thing, type Value } from '../ir'
 import { sayerOf } from '../say'
 import type { Target, Unit } from './target'
 
@@ -25,12 +25,17 @@ export class TsWriter {
   value(v: Value, it: string): string {
     if ('lit' in v) return lit(v.lit)
     if ('its' in v) return `${it}.${key(v.its)}`
+    if (v.named === 'me') return `${this.use('me', 'me')}.id`
     return this.use(`names/${file(v.named)}`, camel(v.named.toLowerCase()))
   }
   pred(p: Pred, row: string, it: string): string {
+    if (p.op === 'me') return `${this.use('me', 'me')}.is(${p.is ? `(my) => ${this.pred(p.is, 'my', '')}` : ''})`
+    if (p.op === 'any') return `(${p.of.map((x) => this.pred(x, row, it)).join(' || ')})`
+    if (p.op === 'none') return `!${this.set(p.set)}.rows.length`
     const field = `${row}.${key(p.field)}`
     if (p.op === 'in' || p.op === 'notin') return `${p.op === 'in' ? '' : '!'}${this.set(p.set)}.has(${field}${p.by ? `, '${p.by}'` : ''})`
     const op = { eq: '===', ne: '!==', gt: '>', lt: '<', ge: '>=', le: '<=' }[p.op]
+    if (isMe(p.value)) return `${this.use('me', 'me')}.is((my) => ${field} ${op} my.id)`
     return `${field} ${op} ${this.value(p.value, it)}`
   }
   /** A row test. The row is named after its thing, or "other" when that name is already taken. */
@@ -120,6 +125,12 @@ export function logicUnits(spec: Spec): Unit[] {
       },
     })
   }
+  if (spec.me) {
+    const t = spec.things.get(spec.me.thing)!
+    index.push("export * from './me'")
+    const text = `${doc(spec, { kind: 'me', thing: t.name })}import { signedIn } from './given'\nimport { ${camel(t.plural)} } from './things/${file(t.name)}'\n\nexport const me = signedIn(${camel(t.plural)})\n`
+    units.push({ path: 'me.ts', from: text, text: () => text })
+  }
   const places = [...spec.things.values()].filter((t) => kept(spec, t.name)).map((t) => ({ thing: t, ...placeOf(spec.sources.find((s) => s.thing === t.name)!.from, t) }))
   if (places.length) {
     index.push("import './places'", "export * from './store'")
@@ -174,7 +185,7 @@ export function logicUnits(spec: Spec): Unit[] {
           if (m.kind === 'refuse') return `${w.limit(m.what, sayerOf(spec).say(m))}\n`
           if (m.kind === 'guard') {
             const t = spec.things.get(m.thing)!
-            return `${w.runtime('only')}(${w.set(t.plural)}).${m.act}(${w.test(m.when, t)}, ${why})\n`
+            return `${w.runtime('only')}(${w.set(t.plural)}).${m.act}(${w.test(m.when, t)}, ${why}${m.field ? `, ${lit(m.field)}` : ''})\n`
           }
           const it = camel(thingOf(spec, m.set.from).name)
           const iff = m.if.length ? `  if (!(${m.if.map((p) => w.pred(p, it, it)).join(' && ')})) return\n` : ''
@@ -213,4 +224,4 @@ const spoken = (spec: Spec): Unit[] => {
   return [{ path: 'main.ts', from: text, text: () => text }]
 }
 
-export const typescript: Target = { name: 'typescript', version: 2, units: (spec) => [...logicUnits(spec), ...spoken(spec)] }
+export const typescript: Target = { name: 'typescript', version: 3, units: (spec) => [...logicUnits(spec), ...spoken(spec)] }

@@ -39,6 +39,8 @@ bun test tests
 - [samples/](samples) has the apps every framework gets tried on: hello world, to-do, cart, kanban, and
   [a clinic](samples/clinic) made of three files that use each other. The ones that can't be said yet are
   there too, so what is missing stays visible.
+- [samples/team.given](samples/team.given) says who may do what. Checking it is what showed that anyone could
+  have made themselves an admin.
 - [examples/users.given](examples/users.given) grows the way a real file would: a rule, a promise that
   exposes a hole in it, and the sentences appended to fix it.
 - [examples/lift/Members.svelte](examples/lift/Members.svelte) is ordinary Svelte with a bug.

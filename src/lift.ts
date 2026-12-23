@@ -32,6 +32,7 @@ class Lifter {
   numbers = new Map<string, string>() // variable name -> what it is called
   buttons = new Map<string, Extract<Meaning, { kind: 'button' }>>()
   singles = new Set<string>()
+  asker?: Shape // who "me" is one of
   meanings: Meaning[] = []
   doings: Doing[] = []
   unknown: string[] = []
@@ -69,6 +70,8 @@ class Lifter {
       const one = this.ones.get(e.text)
       return scope.get(e.text)?.value ?? (one && { named: one.name })
     }
+    if (this.asker && ts.isPropertyAccessExpression(e) && isId(e.expression, 'me') && e.name.text === 'id') return { named: 'me' }
+    if (ts.isPropertyAccessExpression(e) && isId(e.expression) && e.name.text === 'id' && canonical(scope.get(e.expression.text)?.value) === canonical({ named: 'me' })) return { named: 'me' }
     if (ts.isPropertyAccessExpression(e) && isId(e.expression)) {
       const at = scope.get(e.expression.text)
       if (at?.value && 'its' in at.value && at.value.its === 'id' && at.row) return { its: at.row.codeNames.get(e.name.text) ?? e.name.text }
@@ -101,15 +104,34 @@ class Lifter {
         const [a, b] = [this.test(e.left, row, shape, scope), this.test(e.right, row, shape, scope)]
         return a && b && [...a, ...b]
       }
+      if (k === ts.SyntaxKind.BarBarToken) {
+        const [a, b] = [this.test(e.left, row, shape, scope), this.test(e.right, row, shape, scope)]
+        if (a?.length !== 1 || b?.length !== 1) return // "and" inside "or" has no sentence
+        return [{ op: 'any', of: [a[0]!, b[0]!].flatMap((p) => (p.op === 'any' ? p.of : [p])) }]
+      }
       const op = ({ [ts.SyntaxKind.EqualsEqualsEqualsToken]: 'eq', [ts.SyntaxKind.ExclamationEqualsEqualsToken]: 'ne', [ts.SyntaxKind.GreaterThanToken]: 'gt', [ts.SyntaxKind.LessThanToken]: 'lt', [ts.SyntaxKind.GreaterThanEqualsToken]: 'ge', [ts.SyntaxKind.LessThanEqualsToken]: 'le' } as const)[k as ts.SyntaxKind.EqualsEqualsEqualsToken]
       const f = this.fieldOf(e.left, row, shape)
       const value = this.value(e.right, scope)
       return op && f && value && [{ field: f.name, op, value }]
     }
     if (ts.isPrefixUnaryExpression(e) && e.operator === ts.SyntaxKind.ExclamationToken) {
+      const rows = unwrap(e.operand as ts.Expression) // !admins.rows.length
+      if (ts.isPropertyAccessExpression(rows) && rows.name.text === 'length' && ts.isPropertyAccessExpression(rows.expression) && rows.expression.name.text === 'rows') {
+        const set = this.set(rows.expression.expression)
+        return set && [{ op: 'none', set: set.name }]
+      }
       const p = this.test(e.operand as ts.Expression, row, shape, scope)
       const not = p?.length === 1 ? negate(p[0]!) : undefined
       return not && [not]
+    }
+    if (this.asker && ts.isCallExpression(e) && ts.isPropertyAccessExpression(e.expression) && isId(e.expression.expression, 'me') && e.expression.name.text === 'is') {
+      const fn = e.arguments[0] && unwrap(e.arguments[0])
+      if (!fn) return [{ op: 'me' }]
+      if (!ts.isArrowFunction(fn) || ts.isBlock(fn.body)) return
+      const my = fn.parameters[0]?.name.getText(this.file) ?? '' // me.is((my) => note.author === my.id) is about the note
+      const about = this.test(fn.body, row, shape, new Map(scope).set(my, { value: { named: 'me' } }))
+      if (about?.length === 1 && 'value' in about[0]! && 'named' in about[0].value && about[0].value.named === 'me') return about
+      return this.preds(e.arguments[0], this.asker, scope)?.map((is) => ({ op: 'me' as const, is }))
     }
     if (ts.isCallExpression(e) && ts.isPropertyAccessExpression(e.expression) && e.expression.name.text === 'has') {
       const set = this.set(e.expression.expression)
@@ -241,7 +263,7 @@ class Lifter {
     if (ts.isCallExpression(e) && ts.isPropertyAccessExpression(e.expression) && e.expression.name.text === 'some') {
       const set = this.set(e.expression.expression)
       const p = set && this.preds(e.arguments[0], set.shape, scope)
-      if (p?.length === 1 && p[0]!.field === 'id' && p[0]!.op === 'eq') return [{ field: canonical((p[0] as { value: Value }).value), op: 'in', set: set!.name }]
+      if (p?.length === 1 && p[0]!.op === 'eq' && p[0]!.field === 'id') return [{ field: canonical((p[0] as { value: Value }).value), op: 'in', set: set!.name }]
     }
   }
 
@@ -369,6 +391,13 @@ class Lifter {
         return true
       }
     }))
+    this.each(sources, (s) => vars(s, (name, _v, init) => { // export const me = signedIn(users)
+      const of = name === 'me' && ts.isCallExpression(init) && isId(init.expression, 'signedIn') ? this.set(init.arguments[0]!) : undefined
+      if (!of) return
+      this.asker = of.shape
+      this.meanings.push({ kind: 'me', thing: of.shape.name })
+      return true
+    }))
     this.each(sources, (s) => vars(s, (name, _v, init) => {
       let e: ts.Expression = init
       if (ts.isArrowFunction(e) && !e.parameters.length && !ts.isBlock(e.body)) e = unwrap(e.body)
@@ -486,7 +515,8 @@ class Lifter {
       const set = this.set(head.arguments[0]!)
       const when = set && this.preds(fn, set.shape, new Map())
       if (!when) return false
-      this.meanings.push({ kind: 'guard', act: how as 'add' | 'remove', thing: set!.shape.name, when })
+      const field = e.arguments[2] && ts.isStringLiteralLike(e.arguments[2]) ? { field: e.arguments[2].text } : {}
+      this.meanings.push({ kind: 'guard', act: how as 'add' | 'remove' | 'change', thing: set!.shape.name, ...field, when })
       return true
     }
     if (head.expression.text !== 'whenever') return false
@@ -567,6 +597,7 @@ class Lifter {
         const main = g.d.ops[0]!.effect
         if (main.do !== 'add') return []
         return g.d.guards.flatMap((p) => {
+          if (!('field' in p)) return []
           const field = Object.entries(main.with).find(([, v]) => canonical(v) === p.field)?.[0]
           return field ? [{ ...p, field } as Pred] : []
         })
@@ -760,7 +791,7 @@ export function liftAll(sources: Source[]): Lifted {
   l.conclude()
   l.markup(pages)
 
-  const rank = ['thing', 'single', 'source', 'one', 'view', 'number', 'rule', 'every', 'guard', 'refuse', 'never', 'atmost', 'page', 'input', 'button', 'forget']
+  const rank = ['thing', 'single', 'source', 'one', 'me', 'view', 'number', 'rule', 'every', 'guard', 'refuse', 'never', 'atmost', 'page', 'input', 'button', 'forget']
   const place = (m: Meaning) => rank.indexOf(['show', 'text', 'tell', 'value', 'form'].includes(m.kind) || (m.kind === 'button' && !m.set) ? 'page' : m.kind)
   const meanings = l.meanings.filter((m, i) => l.meanings.findIndex((x) => canonical(x) === canonical(m)) === i).sort((a, b) => place(a) - place(b))
   const sayer = l.sayer()

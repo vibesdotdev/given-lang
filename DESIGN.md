@@ -68,6 +68,25 @@ to the program that runs, not to the sentences.
 force, because "whenever" belongs to the data. What was settled in that file is not checked again unless
 this file could affect it. Files cannot use each other in a circle.
 
+## Who is asking
+
+`Given the signed-in user as me.` lets sentences about what someone may do use "I", "my" and "me":
+`Only remove a note when its author is me or I am an admin.`
+
+- **Nobody is a case of its own.** With nobody signed in, every comparison with "me" is false, including
+  "is not me", so forgetting to sign someone in refuses rather than allows. Someone who is removed is nobody.
+- **Rights belong to changes, not to facts.** "Never" and "Refuse anything that…" can't mention "me",
+  because whether something is so can't depend on who looks. Follow-ups count as asked for by whoever set them
+  off. Nobody is asking when time goes by.
+- **`given check` watches for rights that leak.** If someone without a right can hand it out, it shows how
+  and offers the sentence that stops it. This is a warning, since sometimes it is meant.
+- **Proving who someone is stays outside.** Given is told who is asking, and holds no passwords. A server
+  wraps each request in `me.as(id, work)`; a page calls `me.signIn(id)`. In SQLite, `given_me` is set and
+  cleared inside one transaction, and one that leaves it set can't be committed.
+- **It limits changes, not looking.** "Get notes with author equals me as my notes" picks what to show. It
+  does not hide the rest from someone who reads the data directly. A rule in a page can be got around by
+  whoever runs the page, so rights have to be applied by a server or the database as well.
+
 ## Loose English
 
 `given draft` asks a model for sentences. The answer must be readable by the fixed grammar, is said back,
@@ -90,10 +109,71 @@ sentence is listed with its line number.
 - **The markup is not compared.** The logic under a Svelte component is replayed and compared. The
   component itself is only compiled.
 - **The Blood target reuses the lowest free id,** which a real system should not do.
-- **Not sayable yet:** who is making a change, dates and overlapping times, belonging to two things at once, searching, grids and turns,
-  numbered lists, calling other services and what to do when they fail. `samples/` has one app for each,
+- **Not sayable yet:** keeping a field secret, dates and overlapping times, belonging to two things at once, searching, grids and turns,
+  numbered lists, and calling outside code (see below). `samples/` has one app for each,
   and `tests/samples.test.ts` lists which are waiting.
 - **Lifting knows a handful of common patterns** and reads only TypeScript and Svelte.
+
+## Next: not built yet
+
+Four things stand between this and a general language. Each is a way to add support without changing the
+core, instead of one more sentence for one more sample.
+
+### Targets as plug-ins
+
+Today four targets are listed in `src/targets/all.ts`, and `src/conform.ts` has its own code for comparing each.
+Instead, a target is any program that answers these messages, one JSON object a line:
+
+| Sent | Answered with |
+|---|---|
+| `about` | its name and version, and the parts of the middle form it can't express |
+| `generate` + middle form | files, each with what it was made from, so caching still works |
+| `load` + a situation, and who is asking | `ok` |
+| `do` + a change | the new situation and the value of every number and named set, or the statement that refused |
+
+- `given build --to ./my-target` runs it. A sentence it can't express is an error naming that sentence.
+- **A target is not trusted.** It is accepted when it agrees with the checker on every change tried, so a
+  person or a model can write one. This is testing, as bounded as the rest, and says nothing about markup.
+- The middle form becomes a published format with a version, since others will depend on it.
+- First step: move the four that exist onto it. If they don't fit, the messages are wrong.
+
+### Outside code
+
+A payment service, an email, or a function written by hand. The sentences say what goes in, what can come
+back and what must stay true. They don't say how. The wording is a proposal:
+
+```
+Given strength from ./passwords.strength, which takes a text and gives a number from 0 to 4.
+Given charge from ./stripe.charge, which takes an amount and answers paid, declined or nothing.
+
+Whenever an order is added, ask charge with its total.
+Whenever charge answers paid for an order, mark that order as paid.
+Whenever charge answers nothing for an order within 1 minute, mark that order as unpaid.
+```
+
+- **"Gives" is for a calculation:** immediate, changes nothing, and the same answer for the same input.
+- **"Answers" is for a service.** A change can't wait for a network, so the question is stored with the change
+  and sent after it is kept. The answer arrives later as a change of its own.
+- **The checker never runs outside code.** It tries every allowed answer, at every moment one could arrive,
+  including none. What it proves therefore holds whatever the code does within its description.
+- **The running program enforces the description.** An answer outside it is refused. A question carries an id,
+  so asking twice after a crash can be recognised, and a second answer to it is ignored.
+
+### Expressions and joins
+
+"This person has a membership in its room" should be built from general parts: conditions over two things,
+and arithmetic. It should not be a sentence of its own. Dates and overlapping times rest on this too.
+
+### Not tied to Bun
+
+Bun is where this was quickest to try out, not a decision. The goal is one `given` program written in Blood.
+
+1. Keep Bun out of the core: reader, middle form, checker. Files, processes and SQLite go behind the edges.
+2. Move targets to the messages above, so that they can stay in any language.
+3. Port the reader and checker to Blood, held to the same answers as this version by the same comparison.
+4. Lifting comes last. It needs TypeScript's and Svelte's own parsers, so it can stay a separate program.
+
+This waits until the grammar changes less often, because until then every change would be made twice.
 
 ## Open questions
 

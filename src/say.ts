@@ -4,7 +4,7 @@
 import { plural, singular, thingOf, type Column, type Effect, type Field, type Limit, type Meaning, type Order, type Pred, type Some, type Spec, type Step, type Value } from './ir'
 
 /** What saying a sentence needs to know about the names in it. */
-export type Voice = { thing(set: string): string; single(set: string): boolean }
+export type Voice = { thing(set: string): string; single(set: string): boolean; me?(): string | undefined }
 export const plain: Voice = { thing: (s) => singular(s.split(' ').at(-1)!), single: () => false }
 export const voiceOf = (spec: Pick<Spec, 'things' | 'views'>): Voice => ({
   thing: (s) => { try { return thingOf(spec, s).name } catch { return plain.thing(s) } },
@@ -36,7 +36,19 @@ export class Sayer {
     return v.its === 'id' ? `that ${thing}` : `that ${thing}'s ${v.its}`
   }
 
+  /** One condition by itself, such as "I am admin". */
+  condition(p: Pred): string { return this.preds([p], { thing: 'thing' }, 'it') }
+
   private pred(p: Pred, who?: Who): string {
+    if (p.op === 'none') return `there are no ${p.set}`
+    if (p.op === 'any') return p.of.map((x) => this.pred(x, who)).join(' or ')
+    if (p.op === 'me') {
+      const is = p.is
+      if (!is) return 'I am signed in'
+      if (is.op === 'in' || is.op === 'notin') return is.by ? `I have ${is.op === 'in' ? 'any' : 'no'} ${is.set}` : is.field === 'id' ? `I am ${is.op === 'in' ? '' : 'not '}in ${is.set}` : `my ${this.pred(is)}`
+      if (is.op === 'eq' && 'lit' in is.value && typeof is.value.lit === 'boolean') return `I am ${is.value.lit ? '' : 'not '}${is.field}`
+      return `my ${this.pred(is)}`
+    }
     if (p.op === 'in' || p.op === 'notin') return `${p.field} is ${p.op === 'in' ? '' : 'not '}in ${p.set}`
     const value = this.value(p.value, who)
     if (p.op === 'eq') return `${p.field} equals ${value}`
@@ -45,8 +57,13 @@ export class Sayer {
 
   /** `about` is how the sentence points at what the conditions are about: "users that have no sessions", "when it has no sessions". */
   private preds(ps: Pred[], who: Who, about: 'them' | 'it'): string {
+    const [either] = ps
+    if (ps.length === 1 && either!.op === 'any') return either.of.map((p) => this.preds([p], who, about)).join(' or ')
     return ps
       .map((p, i) => {
+        if (p.op === 'me' || p.op === 'none') return this.pred(p, who)
+        if (p.op === 'any') return this.pred(p, who)
+        if (about === 'it' && p.field === 'id' && (p.op === 'eq' || p.op === 'ne') && 'named' in p.value && p.value.named === 'me') return `it is ${p.op === 'eq' ? '' : 'not '}me`
         if ('by' in p && p.by) return `${about === 'it' ? 'it has' : 'that have'} ${p.op === 'in' ? 'any' : 'no'} ${p.set}`
         return `${i ? '' : about === 'it' ? 'its ' : p.op === 'eq' ? 'with ' : 'whose '}${this.pred(p, who)}`
       })
@@ -62,7 +79,7 @@ export class Sayer {
   /** "that user" when the target is exactly the thing being talked about. */
   private target(s: Some, who: Who): string {
     const [p] = s.where
-    if (s.where.length === 1 && p!.field === 'id' && p!.op === 'eq' && 'its' in p!.value) return this.value(p!.value, who)
+    if (s.where.length === 1 && p!.op === 'eq' && p!.field === 'id' && 'its' in p!.value) return this.value(p!.value, who)
     return this.some(s, who)
   }
 
@@ -108,6 +125,7 @@ export class Sayer {
 
   private step(s: Step): string {
     if (s.do === 'press') return `press "${s.label}"${s.id === undefined ? '' : ` for ${this.pressed(s.label)} ${s.id}`}`
+    if (s.do === 'sign') return s.id ? `sign in as ${this.voice.me?.() ?? 'user'} ${s.id}` : 'sign out'
     if (s.do === 'pass') return `wait ${sayTime(s.seconds)}`
     return this.effect(s)
   }
@@ -124,6 +142,8 @@ export class Sayer {
         return `there is one ${m.thing}${this.withs(Object.fromEntries(Object.entries(m.with).map(([k, lit]) => [k, { lit }])))}`
       case 'one':
         return `given ${m.thing} with id equals ${m.id} as ${m.name}`
+      case 'me':
+        return `given the signed-in ${m.thing} as me`
       case 'source':
         return `given ${m.name} from ${m.from}`
       case 'view':
@@ -138,7 +158,7 @@ export class Sayer {
       case 'every':
         return `every ${sayTime(m.seconds, '')}, ${this.effects(m.do)}`
       case 'guard':
-        return `only ${m.act} ${an(m.thing)} when ${this.preds(m.when, m, 'it')}`
+        return `only ${m.act} ${m.field ? `${m.field} of ` : ''}${an(m.thing)} when ${this.preds(m.when, m, 'it')}`
       case 'refuse':
         return `refuse anything that leaves ${this.limit(m.what)}`
       case 'never':
@@ -180,8 +200,8 @@ export class Sayer {
   say(m: Meaning): string { return capital(this.sentence(m)) + '.' }
 }
 
-export function sayerOf(spec: Pick<Spec, 'things' | 'views' | 'buttons'>): Sayer {
-  const s = new Sayer(voiceOf(spec))
+export function sayerOf(spec: Pick<Spec, 'things' | 'views' | 'buttons'> & { me?: { thing: string } }): Sayer {
+  const s = new Sayer({ ...voiceOf(spec), me: () => spec.me?.thing })
   s.pressed = (label) => { const b = spec.buttons.find((x) => x.label === label && x.set); return b ? voiceOf(spec).thing(b.set!) : 'thing' }
   s.isText = (set, field) => thingOf(spec, set).fields.find((f) => f.name === field)?.type === 'text'
   s.box = (set, field) => (thingOf(spec, set).fields.find((f) => f.name === field)?.type === 'flag' ? 'a checkbox' : 'an input')

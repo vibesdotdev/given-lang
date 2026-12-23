@@ -1,0 +1,32 @@
+# Who may do what
+
+A user has a name and an admin flag.
+A note has a body and belongs to a user as author.
+Given users from @db.users.
+Given notes from @db.notes.
+Given the signed-in user as me.
+Get users with admin equals true as admins.
+Get notes with author equals me as my notes.
+
+Only add a note when its author is me.
+Only change a note when its author is me.
+Only remove a note when its author is me or I am an admin.
+Only remove a user when I am an admin.
+Whenever a user is removed, remove that user's notes.
+
+# Checking showed that anyone could make themselves an admin, or sign up as one. Someone has to be the first.
+
+Only change admin of a user when I am an admin or there are no admins.
+Only add a user when its admin equals false or I am an admin or there are no admins.
+
+Show a form to add a user with name and admin.
+Show users as a list with name.
+Show my notes as a list with body, newest first.
+Show notes as a list with author and body, newest first.
+Each user has a checkbox for admin.
+Each user has a "Remove" button to remove that user.
+Each note has a "Delete" button to remove that note.
+Show a "New note" button to add a note with author equals me and body equals "Hello".
+
+For example, add a user with admin equals true and add a user and sign in as user 2 and remove user 1, then it is refused.
+For example, add a user with admin equals true and add a user and sign in as user 1 and remove user 2, then there is 1 user.

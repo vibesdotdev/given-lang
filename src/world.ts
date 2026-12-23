@@ -1,10 +1,11 @@
 // What the sentences mean, as a plain interpreter. This is the reference: the checker explores it,
 // and every generated target has to agree with it on every change.
 
-import { blankOf, kept, plural, thingOf, type Effect, type Limit, type Lit, type N, type Pred, type Some, type Spec, type Value } from './ir'
+import { blankOf, isMe, kept, plural, thingOf, type Effect, type Limit, type Lit, type N, type Pred, type Some, type Spec, type Value } from './ir'
 
 export type Row = { id: number; [field: string]: Lit }
-export type World = Record<string, Row[]> // by plural name, rows sorted by id
+/** By plural name, rows sorted by id. "me" holds the id of whoever is signed in, when a check looks at that. */
+export type World = Record<string, Row[]>
 
 export type Action =
   | { do: 'add'; set: string; row: Row }
@@ -14,6 +15,7 @@ export type Action =
   | { do: 'tick'; every: number } // index into spec.everys
   | { do: 'effect'; effect: Effect } // only in examples
   | { do: 'restart' }
+  | { do: 'sign'; id: number } // from now on, this one is asking; 0 is nobody
 
 export type Outcome =
   | { end: 'ok'; world: World; fired: Set<N> }
@@ -37,10 +39,17 @@ export class Machine {
     public fields: Record<string, Set<string>>, // by plural name
     public parts: Parts = spec,
     public most = Infinity, // the furthest a number may go from zero by counting
+    public asks = false, // whether who is signed in matters
   ) {}
 
   empty(): World {
-    return Object.fromEntries(Object.keys(this.fields).sort().map((k) => [k, this.initial(k)]))
+    return { ...Object.fromEntries(Object.keys(this.fields).sort().map((k) => [k, this.initial(k)])), ...(this.asks ? { me: [] } : {}) }
+  }
+
+  /** Whoever is asking. Someone who no longer exists is nobody. */
+  me(w: World): Row | undefined {
+    const id = w.me?.[0]?.id
+    return id && this.spec.me ? w[plural(this.spec.me.thing)]?.find((r) => r.id === id) : undefined
   }
   private initial(set: string): Row[] {
     const t = thingOf(this.spec, set)
@@ -50,16 +59,21 @@ export class Machine {
     return [row]
   }
 
-  private value(v: Value, it?: Row): Lit {
+  private value(w: World, v: Value, it?: Row): Lit {
     if ('lit' in v) return v.lit
     if ('its' in v) return it![v.its]!
+    if (v.named === 'me') return this.me(w)?.id ?? 0
     return this.spec.ones.find((o) => o.name === v.named)!.id
   }
 
   test(w: World, p: Pred, row: Row, it?: Row): boolean {
+    if (p.op === 'me') { const me = this.me(w); return !!me && (!p.is || this.test(w, p.is, me)) }
+    if (p.op === 'any') return p.of.some((x) => this.test(w, x, row, it))
+    if (p.op === 'none') return !this.members(w, { from: p.set, where: [] }).length
     if (p.op === 'in' || p.op === 'notin') return this.members(w, { from: p.set, where: [] }).some((r) => r[p.by ?? 'id'] === row[p.field]) === (p.op === 'in')
+    if (isMe(p.value) && !this.me(w)) return false // nobody is not anyone, and not someone else either
     const a = row[p.field]!
-    const b = this.value(p.value, it)
+    const b = this.value(w, p.value, it)
     switch (p.op) {
       case 'eq': return a === b
       case 'ne': return a !== b
@@ -91,15 +105,22 @@ export class Machine {
     return per ? rows.filter((r) => rows.filter((x) => x[per] === r[per]).length > max) : rows.length > max ? rows : []
   }
 
-  private guard(w: World, act: 'add' | 'remove', set: string, row: Row) {
+  /** A change is judged by how things are just before it. */
+  private guard(w: World, act: 'add' | 'remove' | 'change', set: string, row: Row, field?: string) {
     for (const g of this.parts.guards)
-      if (g.act === act && plural(g.thing) === set && !g.when.every((p) => this.test(w, p, row))) throw new Refused(g.n)
+      if (g.act === act && plural(g.thing) === set && (!g.field || g.field === field) && !g.when.every((p) => this.test(w, p, row))) throw new Refused(g.n)
   }
 
   private add(w: World, set: string, row: Row) {
     this.guard(w, 'add', set, row)
     w[set]!.push(row)
     w[set]!.sort((a, b) => a.id - b.id)
+  }
+
+  private change(w: World, set: string, row: Row, field: string, value: Lit) {
+    if (row[field] === value) return // setting something to what it is already changes nothing
+    this.guard(w, 'change', set, row, field)
+    row[field] = value
   }
 
   private remove(w: World, set: string, id: number) {
@@ -117,17 +138,17 @@ export class Machine {
       if (!this.fields[set]!.has(e.field)) return
       for (const r of this.members(w, e.which, it)) {
         const row = w[set]!.find((x) => x.id === r.id)!
-        const v = this.value(e.value, it)
-        if (!e.how) { row[e.field] = v; continue }
+        const v = this.value(w, e.value, it)
+        if (!e.how) { this.change(w, set, row, e.field, v); continue }
         const sum = Number(row[e.field]) + (e.how === 'up' ? Number(v) : -Number(v))
         if (Math.abs(sum) > this.most) throw new Full()
-        row[e.field] = sum
+        this.change(w, set, row, e.field, sum)
       }
     } else {
       const id = this.ids[set]!.find((i) => !w[set]!.some((r) => r.id === i))
       if (id === undefined) throw new Full()
       const row: Row = { id }
-      for (const f of this.fields[set]!) row[f] = e.with[f] ? this.value(e.with[f]!, it) : this.blank(set, f)
+      for (const f of this.fields[set]!) row[f] = e.with[f] ? this.value(w, e.with[f]!, it) : this.blank(set, f)
       this.add(w, set, row)
     }
   }
@@ -136,15 +157,16 @@ export class Machine {
 
   /** One change from outside, then every "whenever" it sets off, until nothing more happens. */
   step(before: World, a: Action, order = this.parts.rules.map((_, i) => i), backwards = false): Outcome {
+    if (a.do === 'sign') return { end: 'ok', fired: new Set(), world: { ...before, me: a.id ? [{ id: a.id }] : [] } }
     // Nobody removed what a restart forgets, so nothing reacts to it.
-    if (a.do === 'restart') return { end: 'ok', fired: new Set(), world: Object.fromEntries(Object.entries(clone(before)).map(([set, rows]) => [set, kept(this.spec, thingOf(this.spec, set).name) ? rows : this.initial(set)])) }
+    if (a.do === 'restart') return { end: 'ok', fired: new Set(), world: Object.fromEntries(Object.entries(clone(before)).map(([set, rows]) => [set, set === 'me' ? [] : kept(this.spec, thingOf(this.spec, set).name) ? rows : this.initial(set)])) }
     let now = clone(before)
     let prev = before
     const fired = new Set<N>()
     try {
       if (a.do === 'add') this.add(now, a.set, { ...a.row })
       else if (a.do === 'remove') this.remove(now, a.set, a.id)
-      else if (a.do === 'change') now[a.set]!.find((r) => r.id === a.id)![a.field] = a.value
+      else if (a.do === 'change') this.change(now, a.set, now[a.set]!.find((r) => r.id === a.id)!, a.field, a.value)
       else if (a.do === 'effect') this.effect(now, a.effect)
       else if (a.do === 'tick') for (const e of this.spec.everys[a.every]!.do) this.effect(now, e)
       else {
@@ -181,6 +203,7 @@ export class Machine {
         const old = this.offenders(before, r.what)
         if (this.offenders(now, r.what).some((x) => !old.some((y) => y.id === x.id))) throw new Refused(r.n)
       }
+      if (now.me && !this.me(now)) now.me = [] // whoever it was is gone
       return { end: 'ok', world: now, fired }
     } catch (e) {
       if (e instanceof Refused) return { end: 'refused', by: e.by }

@@ -35,7 +35,9 @@ How it works:
 - "Whenever" makes something happen. "Only … when …" and "Refuse anything that leaves …" stop something from happening. "There are never …" is a promise that gets checked and does nothing by itself.
 - One word for each thing and field, in the singular: "belongs to a user" makes a field called user. Things have an id already.
 - Reuse the names the file already has. Add nothing that was not asked for.
-- There is no way to say anything about the current user, dates, searching, sending messages, or calling other services.
+- "Given the signed-in user as me." comes before any sentence with "I", "my" or "me", unless the file has it already. Then "Only add …", "Only change …" and "Only remove … when …" can say who may: "when I am an admin", "when its owner is me", "when I am an admin or it is me".
+- A right that is a field, such as admin, needs "Only change admin of a user when …" too, or anyone could give it to themselves.
+- There is no way to say anything about dates, searching, sending messages, or calling other services.
 
 Answer with the sentences to add, one per line, and nothing else. No numbers, no quotes around them, no explanation.
 If the request cannot be said with these kinds of sentence, answer with one line: CANNOT: and what is missing.`
@@ -99,7 +101,7 @@ export function differences(before: Spec, after: Spec, most = 2): string[] {
   const slice = everything(after)
   const now = machineFor(after, slice, 2)
   // The same shapes as now, but reacting the way it did before.
-  const was = new Machine({ ...before, things: after.things, ones: after.ones, sources: after.sources }, now.ids, now.fields, { rules: before.rules, guards: before.guards, refuses: before.refuses }, now.most)
+  const was = new Machine({ ...before, things: after.things, ones: after.ones, me: after.me, sources: after.sources }, now.ids, now.fields, { rules: before.rules, guards: before.guards, refuses: before.refuses }, now.most)
   const tell = new Teller(after)
   const seen = new Set<string>()
   let looked = 0

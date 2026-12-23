@@ -2,7 +2,7 @@
 // one. A named set is a view. "Whenever" is a pair of triggers: one keeps a list of who is in the set,
 // and the other acts when that list gains or loses someone.
 
-import { blankOf, canonical, kept, slug, snake, thingOf, type Effect, type Field, type Limit, type Lit, type Meaning, type N, type Pred, type Some, type Spec, type Thing, type Value } from '../ir'
+import { asks, blankOf, canonical, isMe, kept, slug, snake, thingOf, type Effect, type Field, type Limit, type Lit, type Meaning, type N, type Pred, type Some, type Spec, type Thing, type Value } from '../ir'
 import { sayerOf } from '../say'
 import type { Target, Unit } from './target'
 import { buttonName, namesUsed, placeOf, statementFiles } from './typescript'
@@ -30,11 +30,17 @@ export class SqlWriter {
   value(v: Value, it: (field: string) => string): string {
     if ('lit' in v) return lit(v.lit)
     if ('its' in v) return it(v.its)
+    if (v.named === 'me') return `coalesce((SELECT id FROM ${this.users()} WHERE id = (SELECT who FROM given_me)), 0)`
     return String(this.spec.ones.find((o) => o.name === v.named)!.id)
   }
+  private users(): string { return q(this.table(this.spec.things.get(this.spec.me!.thing)!)) }
   pred(p: Pred, row: (field: string) => string, it: (field: string) => string): string {
+    if (p.op === 'me') return `EXISTS (SELECT 1 FROM ${this.users()} AS given_my WHERE given_my.id = (SELECT who FROM given_me)${p.is ? ` AND ${this.pred(p.is, (f) => `given_my.${q(f)}`, it)}` : ''})`
+    if (p.op === 'any') return `(${p.of.map((x) => this.pred(x, row, it)).join(' OR ')})`
+    if (p.op === 'none') return `NOT EXISTS (SELECT 1 FROM ${this.set(p.set)})`
     if (p.op === 'in' || p.op === 'notin') return `${row(p.field)} ${p.op === 'in' ? 'IN' : 'NOT IN'} (SELECT ${q(p.by ?? 'id')} FROM ${this.set(p.set)})`
-    return `${row(p.field)} ${{ eq: '=', ne: '<>', gt: '>', lt: '<', ge: '>=', le: '<=' }[p.op]} ${this.value(p.value, it)}`
+    const test = `${row(p.field)} ${{ eq: '=', ne: '<>', gt: '>', lt: '<', ge: '>=', le: '<=' }[p.op]} ${this.value(p.value, it)}`
+    return isMe(p.value) ? `(${test} AND ${this.value(p.value, it)} <> 0)` : test
   }
   where(s: Some, it: (field: string) => string = () => { throw new Error('nothing to refer to') }): string {
     return s.where.length ? ` WHERE ${s.where.map((p) => this.pred(p, q, it)).join(' AND ')}` : ''
@@ -65,7 +71,11 @@ export class SqlWriter {
     const view = this.spec.views.get(s.from)
     if (view) this.tables(view.of, out)
     else out.add(thingOf(this.spec, s.from))
-    for (const p of s.where) if (p.op === 'in' || p.op === 'notin') this.tables({ from: p.set, where: [] }, out)
+    const look = (p: Pred): void => {
+      if (p.op === 'in' || p.op === 'notin' || p.op === 'none') this.tables({ from: p.set, where: [] }, out)
+      if (p.op === 'any') p.of.forEach(look)
+    }
+    s.where.forEach(look)
     return out
   }
 }
@@ -105,17 +115,29 @@ CREATE TRIGGER given_ready_tries AFTER INSERT ON given_ready BEGIN
 END;
 `
 
+/** Leaving someone signed in would let whoever comes next act as them, so SQLite is made to refuse to keep it. */
+const ASKED = 'Say who is asking and make the change in one transaction, and set "who" back to NULL before COMMIT.'
+const ME = `
+-- Whoever is asking for a change, or NULL for nobody:
+--   BEGIN; UPDATE given_me SET who = 4; ...the change...; UPDATE given_me SET who = NULL; COMMIT;
+-- It points into the table that is always empty, so a transaction that leaves it set cannot be kept.
+CREATE TABLE given_me (one INTEGER PRIMARY KEY CHECK (one = 1), who INTEGER, never INTEGER GENERATED ALWAYS AS (who) STORED REFERENCES given_never (id) DEFERRABLE INITIALLY DEFERRED);
+INSERT INTO given_me (one) VALUES (1);
+CREATE TRIGGER given_me_ready BEFORE UPDATE ON given_me BEGIN INSERT INTO given_ready VALUES (1); END;
+`
+
 const doc = (spec: Spec, m: Meaning) => `-- ${sayerOf(spec).say(m)}\n`
 
 function units(spec: Spec): Unit[] {
   const out: Unit[] = []
   const w = new SqlWriter(spec)
   const things = [...spec.things.values()]
-  const place = (m: unknown) => things.filter((t) => canonical(m).includes(`"${t.plural}"`) || canonical(m).includes(`"${t.name}"`)).map((t) => [t.name, w.table(t)])
+  const place = (m: unknown) => [asks(spec, m) ? w.table(spec.things.get(spec.me!.thing)!) : 0, things.filter((t) => canonical(m).includes(`"${t.plural}"`) || canonical(m).includes(`"${t.name}"`)).map((t) => [t.name, w.table(t)])]
   const put = (path: string, from: unknown, text: () => string) => out.push({ path, from, text })
   const reacts = spec.rules.length + spec.guards.length + spec.refuses.length > 0
 
-  put('tables/_given.sql', OWN, () => OWN)
+  const own = OWN + (spec.me ? ME : '')
+  put('tables/_given.sql', own, () => own)
   for (const t of things) {
     const table = w.table(t)
     put(`tables/${table}.sql`, [table, t.fields, t.fields.map((f) => (f.type === 'ref' ? w.table(spec.things.get(f.to)!) : 0)), t.single ?? null], () =>
@@ -138,12 +160,13 @@ function units(spec: Spec): Unit[] {
   // Guards come first, so that nothing has reacted to a change that is about to be refused.
   for (const { m: { n, ...m }, k } of statementFiles([...spec.guards, ...spec.refuses, ...spec.rules])) {
     const name = `given_${slug(n).replaceAll('-', '_')}${k > 1 ? `_${k}` : ''}`
-    put(`rules/${slug(n)}${k > 1 ? `-${k}` : ''}.sql`, [name, m, namesUsed(spec, m), place(m), [...spec.views.values()].filter((v) => canonical(m).includes(v.name)), m.kind === 'rule' ? thingOf(spec, m.set.from).fields : 0], () => {
+    put(`rules/${slug(n)}${k > 1 ? `-${k}` : ''}.sql`, [name, m, namesUsed(spec, m), place(m), [...spec.views.values()].filter((v) => canonical(m).includes(v.name)), m.kind === 'rule' ? thingOf(spec, m.set.from).fields : m.kind === 'guard' && m.act === 'change' ? spec.things.get(m.thing)!.fields : 0], () => {
       const say = lit(sayerOf(spec).say(m))
       if (m.kind === 'guard') {
         const t = spec.things.get(m.thing)!
-        const [on, row] = m.act === 'add' ? ['INSERT', 'NEW'] : ['DELETE', 'OLD']
-        return `${doc(spec, m)}CREATE TRIGGER ${q(name)} BEFORE ${on} ON ${q(w.table(t))}\nWHEN NOT (${m.when.map((p) => w.pred(p, (f) => `${row}.${q(f)}`, (f) => `${row}.${q(f)}`)).join(' AND ')}) BEGIN\n  SELECT RAISE(ABORT, ${say});\nEND;\n`
+        const [on, row] = m.act === 'add' ? ['INSERT', 'NEW'] : m.act === 'remove' ? ['DELETE', 'OLD'] : ['UPDATE', 'OLD']
+        const changes = m.act === 'change' ? `(${(m.field ? [m.field] : t.fields.map((f) => f.name)).map((f) => `OLD.${q(f)} IS NOT NEW.${q(f)}`).join(' OR ') || '0'}) AND ` : ''
+        return `${doc(spec, m)}CREATE TRIGGER ${q(name)} BEFORE ${on} ON ${q(w.table(t))}\nWHEN ${changes}NOT (${m.when.map((p) => w.pred(p, (f) => `${row}.${q(f)}`, (f) => `${row}.${q(f)}`)).join(' AND ')}) BEGIN\n  SELECT RAISE(ABORT, ${say});\nEND;\n`
       }
       if (m.kind === 'refuse') {
         const l = m.what
@@ -165,7 +188,7 @@ function units(spec: Spec): Unit[] {
     })
   }
 
-  const why = spec.refuses.length ? `-- After a change is refused as it is being kept: which sentence said no.\nCREATE VIEW given_refused AS ${statementFiles([...spec.guards, ...spec.refuses]).filter(({ m }) => m.kind === 'refuse').map(({ m, k }) => `SELECT why FROM ${q(`given_${slug(m.n as N).replaceAll('-', '_')}${k > 1 ? `_${k}` : ''}`)} WHERE never IS NOT NULL`).join(' UNION ')};\n` : ''
+  const why = spec.refuses.length || spec.me ? `-- After a change is refused as it is being kept: which sentence said no.\nCREATE VIEW given_refused AS ${[...statementFiles([...spec.guards, ...spec.refuses]).filter(({ m }) => m.kind === 'refuse').map(({ m, k }) => `SELECT why FROM ${q(`given_${slug(m.n as N).replaceAll('-', '_')}${k > 1 ? `_${k}` : ''}`)} WHERE never IS NOT NULL`), ...(spec.me ? [`SELECT ${lit(ASKED)} AS why FROM given_me WHERE who IS NOT NULL`] : [])].join(' UNION ')};\n` : ''
   if (why) put('rules/zz_refused.sql', why, () => why)
 
   const change = (path: string, m: { kind: 'every' | 'button'; do: Effect[]; set?: string } & Meaning, note: string) =>
@@ -178,7 +201,7 @@ function units(spec: Spec): Unit[] {
   return out
 }
 
-export const sqlite: Target = { name: 'sqlite', version: 1, units }
+export const sqlite: Target = { name: 'sqlite', version: 2, units }
 /** The parts of a schema, in the order they have to be run. */
 export const schemaParts = (spec: Spec) => {
   const all = units(spec)

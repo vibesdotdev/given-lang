@@ -79,6 +79,7 @@ function check(path: string, spec: Spec, quiet = false): { ok: boolean; lock: Lo
       const old = from ? `settled in ${from}.given` : kept ? 'unchanged' : ''
       console.log(`${green('holds')}  ${title}. ${dim([how, old].filter((x) => x).join(', '))}`)
       for (const n of r.idle ?? []) console.log(dim(`       Statement ${n} never does anything.`))
+      for (const c of r.careful ?? []) console.log(`${bold('careful')} ${c.replaceAll('\n', '\n       ')}`)
     } else {
       console.log(`${red('BREAKS')} ${title}.`)
       r.story.forEach((line, i) => console.log(`       ${i + 1}. ${line}`))

@@ -13,7 +13,7 @@ import { checkExample, checkPromise, checkSettles, describe, everything, implied
 import { conformBlood, conformSqlite, conformTypescript, type Conformance } from './conform'
 import type { Target } from './targets/target'
 
-type Known = Result & { idle?: N[] }
+type Known = Result & { idle?: N[]; careful?: string[] }
 export type Lock = {
   statements: string[]
   checks: Record<string, Known>

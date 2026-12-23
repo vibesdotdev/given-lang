@@ -15,6 +15,8 @@ import App from '${dir}/App.svelte'
 import * as logic from '${dir}/logic/index'
 Object.assign(window, { logic })
 init_operations()
+// ?as=1 shows the page as user 1. A real page signs people in some other way, and then calls me.signIn.
+if (logic.me) logic.me.signIn(Number(new URLSearchParams(location.search).get('as') ?? 0))
 mount(App, { target: document.body })`
 
 const built = await Bun.build({

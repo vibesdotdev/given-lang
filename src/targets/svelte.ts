@@ -74,10 +74,14 @@ function units(spec: Spec): Unit[] {
   }
 
   function input(w: TsWriter, t: Thing, f: Field, it: string): string {
-    const save = (value: string) => `onchange={(event) => ${w.set(t.plural)}.set((other) => other.id === ${it}.id, { ${f.name}: ${value} })}`
-    if (f.type === 'flag') return `<label><input type="checkbox" checked={${it}.${f.name}} ${save('event.currentTarget.checked')} /> ${f.name}</label>`
-    if (f.type === 'choice') return `<label>${f.name} <select value={${it}.${f.name}} ${save(`event.currentTarget.value as ${f.options.map((o) => `'${o}'`).join(' | ')}`)}>${f.options.map((o) => `<option>${o}</option>`).join('')}</select></label>`
-    return `<label>${f.name} <input${f.type === 'number' ? ' type="number"' : ''} value={${it}.${f.name}} ${save(f.type === 'number' ? 'Number(event.currentTarget.value)' : 'event.currentTarget.value')} /></label>`
+    // A refused change must not stay on the screen as if it had happened, so the box is set to what is so now.
+    const save = (value: string, box: 'value' | 'checked' = 'value') => {
+      const [table, now] = [w.set(t.plural), `${w.set(t.plural)}.get(${it}.id)?.${f.name}`]
+      return `onchange={({ currentTarget: box }) => { ${table}.set((other) => other.id === ${it}.id, { ${f.name}: ${value} }); box.${box} = ${box === 'checked' ? `${now} ?? false` : `String(${now} ?? '')`} }}`
+    }
+    if (f.type === 'flag') return `<label><input type="checkbox" checked={${it}.${f.name}} ${save('box.checked', 'checked')} /> ${f.name}</label>`
+    if (f.type === 'choice') return `<label>${f.name} <select value={${it}.${f.name}} ${save(`box.value as ${f.options.map((o) => `'${o}'`).join(' | ')}`)}>${f.options.map((o) => `<option>${o}</option>`).join('')}</select></label>`
+    return `<label>${f.name} <input${f.type === 'number' ? ' type="number"' : ''} value={${it}.${f.name}} ${save(f.type === 'number' ? 'Number(box.value)' : 'box.value')} /></label>`
   }
 
   function form(name: string, { n: _n, ...m }: Numbered<'form'>): Unit {
@@ -120,4 +124,4 @@ function units(spec: Spec): Unit[] {
   return out
 }
 
-export const svelte: Target = { name: 'svelte', version: 3, units }
+export const svelte: Target = { name: 'svelte', version: 5, units }

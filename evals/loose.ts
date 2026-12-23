@@ -40,7 +40,12 @@ const cases: { base: string; wish: string; want?: string | string[] }[] = [
   { base: USERS, wish: 'email everyone when a user signs up' },
   { base: TODO, wish: 'sort my todos with the newest first', want: 'Instead of statement 5, show todos as a list with title, newest first.' },
   { base: SHOP, wish: 'let me search products by name' },
-  { base: USERS, wish: 'only admins can delete other users' },
+  { base: USERS, wish: 'only admins can delete other users', want: [
+    'Given the signed-in user as me.\nOnly remove a user when I am an admin or it is me.',
+    'Given the signed-in user as me.\nOnly remove a user when I am an admin.',
+    'Given the signed-in user as me.\nOnly remove a user when I am an admin and it is not me.',
+    'Given the signed-in user as me.\nOnly remove a user when I am an admin.\nOnly change admin of a user when I am an admin.',
+  ] },
   { base: SHOP, wish: 'cancel orders that are older than 30 days' },
 ]
 

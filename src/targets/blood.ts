@@ -1,4 +1,4 @@
-import { canonical, pascal, plural, slug, snake, thingOf, type Effect, type Field, type Limit, type Lit, type Meaning, type N, type Numbered, type Pred, type Some, type Spec, type Thing, type Value } from '../ir'
+import { canonical, isMe, pascal, plural, slug, snake, thingOf, type Effect, type Field, type Limit, type Lit, type Meaning, type N, type Numbered, type Pred, type Some, type Spec, type Thing, type Value } from '../ir'
 import { sayerOf } from '../say'
 import type { Case, Slice } from '../check'
 import type { Action, Row, World } from '../world'
@@ -19,17 +19,22 @@ const NS = 'namespace app\n\n'
 class Writer {
   constructor(private spec: Spec) {}
   private lit(v: Lit, f?: Field): string { return f?.type === 'choice' ? `.${pascal(String(v))}` : typeof v === 'string' ? quoted(v) : JSON.stringify(v) }
-  value(v: Value, it: string, f?: Field): string {
+  value(v: Value, it: string, world: string, f?: Field): string {
     if ('lit' in v) return this.lit(v.lit, f)
     if ('its' in v) return `${it}.${name(v.its)}${f?.type === 'text' ? '.clone()' : ''}`
+    if (v.named === 'me') return `who(${world})`
     return name(v.named).toUpperCase()
   }
   pred(p: Pred, t: Thing, world: string, row: string, it: string): string {
+    if (p.op === 'me') return `${myName(this.spec, p)}(${world})`
+    if (p.op === 'any') return `(${p.of.map((x) => this.pred(x, t, world, row, it)).join(' || ')})`
+    if (p.op === 'none') return `no_${name(p.set)}(${world})`
     const field = `${row}.${name(p.field)}`
     if (p.op === 'in' || p.op === 'notin') return `${p.op === 'in' ? '' : '!'}has_${name(p.set)}${p.by ? `_by_${name(p.by)}` : ''}(${world}, ${field})`
     const f = t.fields.find((x) => x.name === p.field)
     if (f?.type === 'flag' && p.op === 'eq' && 'lit' in p.value) return p.value.lit ? field : `!${field}`
-    return `${field} ${{ eq: '==', ne: '!=', gt: '>', lt: '<', ge: '>=', le: '<=' }[p.op]} ${this.value(p.value, it, f)}`
+    if (isMe(p.value)) return `(who(${world}) != 0 && ${field} ${p.op === 'ne' ? '!=' : '=='} who(${world}))`
+    return `${field} ${{ eq: '==', ne: '!=', gt: '>', lt: '<', ge: '>=', le: '<=' }[p.op]} ${this.value(p.value, it, world, f)}`
   }
   some(s: Some, world: string, row: string, it: string): string {
     const t = thingOf(this.spec, s.from)
@@ -50,7 +55,7 @@ class Writer {
   effect(e: Effect, it: string, i: number): string {
     if (e.do === 'add') {
       const t = this.spec.things.get(e.thing)!
-      const fields = Object.entries(e.with).map(([f, v]) => `, ${name(f)}: ${this.value(v, it, t.fields.find((x) => x.name === f))}`)
+      const fields = Object.entries(e.with).map(([f, v]) => `, ${name(f)}: ${this.value(v, it, 'now', t.fields.find((x) => x.name === f))}`)
       return `put_${name(t.name)}(mut now, ${pascal(t.name)} { id: next_${name(t.name)}(now)${fields.join('')} })?`
     }
     const t = thingOf(this.spec, e.which.from)
@@ -58,10 +63,19 @@ class Writer {
     const find = `let ${hit}: Vec<u64> = []\nfor x in now.${name(t.plural)} { if ${this.some(e.which, 'now', 'x', it)} { ${hit}.push(x.id) } }\n`
     if (e.do === 'remove') return `${find}for id in ${hit} { drop_${name(t.name)}(mut now, id)? }`
     const f = t.fields.find((x) => x.name === e.field)!
-    return `${find}for i in 0..now.${name(t.plural)}.len() { if ${hit}.contains(now.${name(t.plural)}[i].id) { now.${name(t.plural)}[i].${name(f.name)} ${e.how === 'up' ? '+=' : e.how === 'down' ? '-=' : '='} ${this.value(e.value, it, f)} } }`
+    const [at, value] = [`now.${name(t.plural)}[i]`, this.value(e.value, it, 'now', f)]
+    if (!limited(this.spec, t, f)) return `${find}for i in 0..now.${name(t.plural)}.len() { if ${hit}.contains(${at}.id) { ${at}.${name(f.name)} ${e.how === 'up' ? '+=' : e.how === 'down' ? '-=' : '='} ${value} } }`
+    const next = e.how ? `${at}.${name(f.name)} ${e.how === 'up' ? '+' : '-'} ${value}` : value
+    return `${find}for i in 0..now.${name(t.plural)}.len() {\n    if !${hit}.contains(${at}.id) { continue }\n    let next = ${next}\n${changing(t, f, at, 'next').replace(/^/gm, '    ')}\n    ${at}.${name(f.name)} = move next\n}`
   }
   effects(es: Effect[], it: string, pad: string): string { return es.map((e, i) => this.effect(e, it, i).replace(/^/gm, pad) + '\n').join('') }
 }
+
+/** Does a sentence limit who may change this? */
+const limited = (spec: Spec, t: Thing, f: Field) => spec.guards.some((g) => g.act === 'change' && g.thing === t.name && (!g.field || g.field === f.name))
+const changing = (t: Thing, f: Field, at: string, next: string) => `if ${at}.${name(f.name)} != ${next} {\n    let old = ${at}.clone()\n    may_change_${name(t.name)}(now, old, "${f.name}")?\n}`
+/** "I am admin" is i_am_admin. */
+const myName = (spec: Spec, p: Pred) => sayerOf(spec).condition(p).toLowerCase().replace(/-(?=\d)/g, 'minus_').replace(/\W+/g, '_').replace(/_$/, '')
 
 /** What a meaning's code depends on besides itself. Adding needs a whole shape; the rest, just some fields. */
 function shapes(spec: Spec, m: unknown): unknown {
@@ -74,6 +88,7 @@ function shapes(spec: Spec, m: unknown): unknown {
   ]
 }
 
+const effectsOf = (x: unknown): Effect[] => ((x as { do?: Effect[] }).do ?? [])
 const ruleName = (n: N, k: number) => `${slug(n).replaceAll('-', '_')}${k > 1 ? `_${k}` : ''}`
 
 function units(spec: Spec): Unit[] {
@@ -84,8 +99,8 @@ function units(spec: Spec): Unit[] {
   put('package.blood', manifest, () => manifest)
 
   const start = (t: Thing) => (t.single ? `[${pascal(t.name)} { id: 1${Object.entries(t.single).map(([k, v]) => { const f = t.fields.find((x) => x.name === k)!; return `, ${name(k)}: ${f.type === 'choice' ? `${enumOf(t, f)}.${pascal(String(v))}` : JSON.stringify(v)}` }).join('')} }]` : '[]')
-  put('world.blood', things.map((t) => [t.name, t.plural, t.single ? [t.single, t.fields] : 0]), () =>
-    `${NS}/// Everything the program remembers.\n@derive(Eq, Hash, Show)\npub struct World {\n${things.map((t) => `    pub ${name(t.plural)}: Vec<${pascal(t.name)}> = ${start(t)},\n`).join('')}}\n\n` +
+  put('world.blood', [things.map((t) => [t.name, t.plural, t.single ? [t.single, t.fields] : 0]), !!spec.me], () =>
+    `${NS}/// Everything the program remembers.\n@derive(Eq, Hash, Show)\npub struct World {\n${things.map((t) => `    pub ${name(t.plural)}: Vec<${pascal(t.name)}> = ${start(t)},\n`).join('')}${spec.me ? '    pub me: u64 = 0, // whoever is asking for a change, or 0 for nobody\n' : ''}}\n\n` +
     `/// A sentence said no, and this is the sentence. Nothing was changed.\n@derive(Eq, Show)\npub struct Refused { pub why: str }\n`)
 
   for (const t of things)
@@ -141,6 +156,27 @@ pub fn has_${name(v.name)}(w: World, id: u64) -> bool {
       const t = thingOf(spec, v.of.from)
       return `${NS}${doc(spec, v)}pub fn ${name(v.name)}(w: World) -> i64 {\n    let sum: i64 = 0\n    for x in w.${name(t.plural)} { if ${new Writer(spec).some(v.of, 'w', 'x', 'x')} { sum += ${v.sum ? v.sum.map((f) => `x.${name(f)}`).join(' * ') : '1'} } }\n    sum\n}\n`
     })
+  if (spec.me) {
+    const users = name(spec.things.get(spec.me.thing)!.plural)
+    const text = `${NS}${doc(spec, { kind: 'me', thing: spec.me.thing })}/// The id of whoever is asking, or 0 for nobody.\npub fn who(w: World) -> u64 { if has_${users}(w, w.me) { w.me } else { 0 } }\n`
+    put('me.blood', text, () => text)
+  }
+  const asked = new Map<string, Extract<Pred, { op: 'me' | 'none' }>>()
+  const ask = (x: unknown): void => {
+    if (!x || typeof x !== 'object') return
+    const p = x as Pred
+    if (p.op === 'me') asked.set(myName(spec, p), p)
+    if (p.op === 'none') asked.set(`no_${name(p.set)}`, p)
+    Object.values(x).forEach(ask)
+  }
+  ;[...spec.views.values(), ...spec.numbers.values(), ...spec.rules, ...spec.guards, ...spec.buttons].forEach(ask)
+  for (const [fn, p] of asked)
+    put(`links/${fn}.blood`, [fn, p, shapes(spec, p), spec.me?.thing ?? 0], () => {
+      const t = p.op === 'none' ? thingOf(spec, p.set) : spec.things.get(spec.me!.thing)!
+      const w = new Writer(spec)
+      const [test, found] = p.op === 'none' ? [w.some({ from: p.set, where: [] }, 'w', 'x', 'x'), 'false'] : [`x.id == w.me${p.is ? ` && ${w.pred(p.is, t, 'w', 'x', 'x')}` : ''}`, 'true']
+      return `${NS}pub fn ${fn}(w: World) -> bool {\n    for x in w.${name(t.plural)} { if ${test} { return ${found} } }\n    ${found === 'true' ? 'false' : 'true'}\n}\n`
+    })
   // "Books that have a loan" looks through loans by their book.
   const links = new Map<string, { set: string; by: string }>()
   const link = (x: unknown): void => {
@@ -158,9 +194,11 @@ pub fn has_${name(v.name)}(w: World, id: u64) -> bool {
     })
 
   const named = statementFiles([...spec.rules, ...spec.everys, ...spec.guards, ...spec.refuses]).map(({ m, k }) => ({ m, fn: ruleName(m.n, k) }))
+  /** Which of the things this changes have limits on that. */
+  const checked = (x: unknown): string[] => effectsOf(x).filter((e) => e.do === 'set' && limited(spec, thingOf(spec, e.which.from), { name: e.field } as Field)).map((e) => canonical(e))
   for (const { m: { n: _n, ...m }, fn } of named) {
     const adds = m.kind === 'rule' || m.kind === 'every' ? m.do.flatMap((e) => (e.do === 'add' ? [spec.things.get(e.thing)] : [])) : []
-    put(`rules/${fn}.blood`, [fn, m, shapes(spec, m), adds], () => {
+    put(`rules/${fn}.blood`, [fn, m, shapes(spec, m), adds, checked(m)], () => {
       const w = new Writer(spec)
       if (m.kind === 'every') return `${NS}${doc(spec, m)}/// Something with a clock has to call this on time.\npub fn World.every_${fn}(mut w: World) fails { Refused } {\n    let now = w.clone()\n${w.effects(m.do, '', '    ')}    settle(w.clone(), mut now)?\n    w = move now\n}\n`
       if (m.kind === 'refuse') return `${NS}${doc(spec, m)}priv fn ${fn}(w: World) -> Vec<u64> {\n${w.wrong(m.what)}}\n`
@@ -184,13 +222,17 @@ ${iff}${w.effects(m.do, 'it', '        ')}    }
   }
 
   const why = (m: Meaning) => quoted(sayerOf(spec).say(m))
-  const wiring = [things.map((t) => t.name), named.map(({ m, fn }) => [fn, m.kind, m.kind === 'guard' || m.kind === 'refuse' ? [m, why(m)] : ''])]
+  const wiring = [things.map((t) => t.name), spec.me?.thing ?? 0, named.map(({ m, fn }) => [fn, m.kind, m.kind === 'guard' || m.kind === 'refuse' ? [m, why(m)] : ''])]
   put('settle.blood', wiring, () => {
     const may = things.flatMap((t) => (['add', 'remove'] as const).map((act) => {
       const mine = named.filter(({ m }) => m.kind === 'guard' && m.act === act && m.thing === t.name)
       const body = mine.map(({ m, fn }) => `    if !${fn}(w, x) { fail Refused { why: ${why(m)} } }\n`).join('')
       return `priv fn may_${act}_${name(t.name)}(w: World, x: ${pascal(t.name)}) fails { Refused } {\n${body}}\n`
     }))
+    for (const t of things) {
+      const mine = named.filter(({ m }) => m.kind === 'guard' && m.act === 'change' && m.thing === t.name)
+      if (mine.length) may.push(`priv fn may_change_${name(t.name)}(w: World, x: ${pascal(t.name)}, field: str) fails { Refused } {\n${mine.map(({ m, fn }) => `    if ${m.kind === 'guard' && m.field ? `field == "${m.field}" && ` : ''}!${fn}(w, x) { fail Refused { why: ${why(m)} } }\n`).join('')}}\n`)
+    }
     const rules = named.filter(({ m }) => m.kind === 'rule')
     const refuses = named.filter(({ m }) => m.kind === 'refuse')
     const allow = refuses.length ? `    // What was already wrong may stay, or it could never be put right.\n${refuses.map(({ m, fn }) => `    let old_${fn} = ${fn}(first)\n    for id in ${fn}(now) { if !old_${fn}.contains(id) { fail Refused { why: ${why(m)} } } }\n`).join('')}` : ''
@@ -202,13 +244,13 @@ ${refuses.length ? '    let first = start.clone()\n' : ''}    let was = move sta
 ${rules.map(({ fn }) => `        ${fn}(was, base, mut now)?\n`).join('')}        if now == base { break }
         was = move base
     }
-${allow}}
+${allow}${spec.me ? `    if who(now) == 0 { now.me = 0 }\n` : ''}}
 
 ${may.join('\n')}`
   })
 
   const buttons = spec.buttons.map((b) => ({ ...b, n: pressName(spec, b) }))
-  put('changes.blood', [things.map((t) => [t.name, t.plural, t.fields, !!t.single]), buttons, shapes(spec, buttons)], () => {
+  put('changes.blood', [things.map((t) => [t.name, t.plural, t.fields, !!t.single, t.fields.filter((f) => limited(spec, t, f)).map((f) => f.name)]), buttons, shapes(spec, buttons), buttons.map(checked)], () => {
     const w = new Writer(spec)
     const change = (head: string, body: string) => `${head} {\n    let now = w.clone()\n${body}    settle(w.clone(), mut now)?\n    w = move now\n}\n`
     const all = things.flatMap((t) => {
@@ -220,7 +262,9 @@ ${may.join('\n')}`
         ]),
         ...t.fields.filter((f) => f.type !== 'ref').map((f) =>
           change(`pub fn World.set_${one}_${name(f.name)}(mut w: World, id: u64, move value: ${type(t, f)}) fails { Refused }`,
-            `    for i in 0..now.${many}.len() { if now.${many}[i].id == id { now.${many}[i].${name(f.name)} = value${f.type === 'text' ? '.clone()' : ''} } }\n`)),
+            limited(spec, t, f)
+              ? `    for i in 0..now.${many}.len() {\n        if now.${many}[i].id != id { continue }\n${changing(t, f, `now.${many}[i]`, 'value').replace(/^/gm, '        ')}\n        now.${many}[i].${name(f.name)} = value${f.type === 'text' ? '.clone()' : ''}\n    }\n`
+              : `    for i in 0..now.${many}.len() { if now.${many}[i].id == id { now.${many}[i].${name(f.name)} = value${f.type === 'text' ? '.clone()' : ''} } }\n`)),
       ]
     })
     buttons.forEach(({ n: fn, ...b }) => {
@@ -241,7 +285,7 @@ ${may.join('\n')}`
   return out
 }
 
-export const blood: Target = { name: 'blood', version: 2, units }
+export const blood: Target = { name: 'blood', version: 3, units }
 
 // ---- holding the generated Blood to the checker's behaviour
 
@@ -250,11 +294,11 @@ export function bloodConformance(spec: Spec, fields: Slice['fields'], cases: Cas
   const things = sorted(spec)
   const cell = (f: Field, r: Row) => (f.name in r ? (f.type === 'flag' ? (r[f.name] ? 1 : 0) : f.type === 'choice' ? f.options.indexOf(String(r[f.name])) : r[f.name]) : f.type === 'text' ? '' : 0)
   const row = (t: Thing, r: Row) => [r.id, ...t.fields.map((f) => cell(f, r))].join(',')
-  const world = (w: World | null) => (w ? things.map((t) => (w[t.plural] ?? []).map((r) => row(t, r)).join(' ')).join(';') : 'refused')
+  const world = (w: World | null) => (w ? [...things.map((t) => (w[t.plural] ?? []).map((r) => row(t, r)).join(' ')), ...(spec.me ? [w.me?.[0]?.id ?? 0] : [])].join(';') : 'refused')
   const act = (a: Action): string => {
     if (a.do === 'press') return `press ${a.button}/${a.id ?? 0}/`
     if (a.do === 'tick') return `tick ${a.every}/0/`
-    if (a.do === 'restart' || a.do === 'effect') throw new Error('only for checking')
+    if (a.do === 'restart' || a.do === 'effect' || a.do === 'sign') throw new Error('only for checking')
     const t = thingOf(spec, a.set)
     if (a.do === 'add') return `add ${t.name}/0/${row(t, a.row)}`
     if (a.do === 'remove') return `remove ${t.name}/${a.id}/`
@@ -286,7 +330,7 @@ priv fn ${name(t.name)}_of(s: str) -> ${pascal(t.name)} {
 priv fn world_of(s: str) -> World {
     let w = World { ${things.map((t) => `${name(t.plural)}: []`).join(', ')} }
     let sets = s.split(";")
-${things.map((t, i) => `    for r in sets[${i}].split(" ") { if !r.is_empty() { w.${name(t.plural)}.push(${name(t.name)}_of(r)) } }\n`).join('')}    w
+${things.map((t, i) => `    for r in sets[${i}].split(" ") { if !r.is_empty() { w.${name(t.plural)}.push(${name(t.name)}_of(r)) } }\n`).join('')}${spec.me ? `    w.me = num(sets[${things.length}])\n` : ''}    w
 }
 
 priv fn act(mut w: World, verb: str, id: u64, arg: str) fails { Refused } {

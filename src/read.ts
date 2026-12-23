@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs'
 import { basename, dirname, resolve } from 'node:path'
 import {
-  canonical, emptySpec, plural, singular, thingOf,
+  asks, canonical, emptySpec, plural, singular, thingOf,
   type Column, type Effect, type Field, type Limit, type Lit, type Meaning, type Module, type N, type Order, type Pred, type Some, type Spec, type Statement, type Step, type Thing, type Value,
 } from './ir'
 
@@ -23,6 +23,7 @@ export const FORMS = [
   'There is one counter with count equals 10.',
   'Given users from @db.users.',
   'Given user with id equals 4 as user A.',
+  'Given the signed-in user as me.',
   'Get users with active equals true as active users.',
   'Get users with age at least 18 as adults.',
   'Get users that have no sessions as signed out users.',
@@ -34,10 +35,13 @@ export const FORMS = [
   'Every 5 minutes, decrease count of the counter by 1.',
   'Only add a session when its user is in active users.',
   'Only remove a user when it has no sessions.',
+  'Only add a session when its user is me.',
+  'Only change a user when it is me or I am active.',
+  'Only change age of a user when I am in adults or there are no adults.',
   'There are never sessions with user not in active users.',
   'There are never more than 2 sessions per user.',
   'Refuse anything that leaves more than 1 session per user.',
-  'Refuse anything that would break statement 20.',
+  'Refuse anything that would break statement 24.',
   'Never remove user A.',
   'Show "Welcome".',
   'Show people here.',
@@ -54,6 +58,7 @@ export const FORMS = [
   'Each user in active users has a "Rest" button to mark that user as not active and set age of that user to 0.',
   'For example, add a user with active equals true and press "Sign out" for user 1, then there are no sessions.',
   'For example, add a session with user equals 1, then it is refused.',
+  'For example, add a user and sign in as user 1 and add a session with user equals 1, then it is refused.',
   'Forget statement 4.',
   'Instead of statement 4, …',
   'Use users and active users from ./accounts.',
@@ -96,13 +101,13 @@ export function sentences(source: string): { n: number; line: number; words: str
   return out
 }
 
-type Verb = 'remove' | 'add' | 'mark' | 'set' | 'up' | 'down' | 'press' | 'wait'
+type Verb = 'remove' | 'add' | 'mark' | 'set' | 'up' | 'down' | 'press' | 'wait' | 'sign'
 const VERBS: Record<string, Verb> = {
   remove: 'remove', removes: 'remove', delete: 'remove', deletes: 'remove', end: 'remove', ends: 'remove',
   add: 'add', adds: 'add', create: 'add', creates: 'add',
   mark: 'mark', marks: 'mark', set: 'set', sets: 'set',
   increase: 'up', raise: 'up', decrease: 'down', reduce: 'down', lower: 'down', subtract: 'down',
-  press: 'press', wait: 'wait',
+  press: 'press', wait: 'wait', sign: 'sign',
 }
 const SECONDS: Record<string, number> = { second: 1, minute: 60, hour: 3600, day: 86400 }
 const STARTS = new Set(['given', 'get', 'whenever', 'when', 'never', 'there', 'only', 'show', 'each', 'every', 'forget', 'instead', 'then'])
@@ -137,6 +142,28 @@ class Reader {
     if (!tok || tok.quoted || !/^[a-z]/.test(tok.t)) this.fail(`I expected ${what} ${this.where()}`)
     this.i++
     return tok.t
+  }
+
+  // ---- who is asking
+
+  private asker(): Thing {
+    if (!this.spec.me) this.fail('I don\'t know who "I" and "me" are yet', 'First append something like "Given the signed-in user as me."')
+    return this.spec.things.get(this.spec.me.thing)!
+  }
+
+  /** "I am an admin", "I am in admins", "I have no debts", "my age is at least 18", "I am signed in" */
+  private aboutMe(): Pred[] {
+    const t = this.asker()
+    if (this.eat('my')) return [{ op: 'me', is: this.compare(t) }]
+    this.expect('i')
+    if (this.eat('have')) return this.has(t).map((is) => ({ op: 'me', is }))
+    this.expect('am')
+    if (this.eat('signed', 'in') || this.eat('signed-in')) return [{ op: 'me' }]
+    const not = this.peek(1) === 'in' && this.eat('not')
+    if (!this.eat('in')) return [{ op: 'me', is: this.state(t) }]
+    const set = this.setName()
+    if (thingOf(this.spec, set) !== t) this.fail(`I am a ${t.name}, so I can't be in ${set}`)
+    return [{ op: 'me', is: { field: 'id', op: not ? 'notin' : 'in', set } }]
   }
 
   // ---- names
@@ -220,6 +247,7 @@ class Reader {
       if (named !== who.name) this.fail(`"that ${named}" is unclear: this sentence is about a ${who.name}`)
       return this.eat("'s") ? { its: this.word('a field') } : { its: 'id' }
     }
+    if (this.eat('me')) return this.asker(), { named: 'me' }
     const one = this.named(this.spec.ones.map((o) => o.name), true)
     if (one) return this.mayUse(one), { named: one }
     if (/^\d+$/.test(this.peek(1)) && this.spec.things.has(tok.t)) { this.i += 2; return { lit: Number(this.toks[this.i - 1]!.t) } } // "user 1"
@@ -227,7 +255,7 @@ class Reader {
   }
 
   private typeOf(name: string, v: Value, who?: Thing): Field {
-    if ('named' in v) return { name, type: 'ref', to: this.spec.ones.find((o) => o.name === v.named)!.thing }
+    if ('named' in v) return { name, type: 'ref', to: v.named === 'me' ? this.asker().name : this.spec.ones.find((o) => o.name === v.named)!.thing }
     if ('its' in v) {
       if (v.its === 'id') return { name, type: 'ref', to: who!.name }
       const f = who!.fields.find((x) => x.name === v.its)
@@ -238,6 +266,7 @@ class Reader {
   }
 
   private checkValue(f: Field, v: Value) {
+    if ('named' in v && v.named === 'me' && !(f.type === 'ref' && f.to === this.asker().name)) this.fail(`${f.name} can't be me`, `I am a ${this.asker().name}.`)
     if (!('lit' in v)) return
     const ok =
       f.type === 'flag' ? typeof v.lit === 'boolean'
@@ -285,6 +314,14 @@ class Reader {
 
   /** One condition. Having none of something can take several, one for each way of belonging. */
   private pred(t: Thing, who?: Thing): Pred[] {
+    if (this.peek() === 'my' || (this.peek() === 'i' && ['am', 'have'].includes(this.peek(1)))) return this.aboutMe()
+    if (this.eat('there', 'are', 'no') || this.eat('there', 'is', 'no')) return [{ op: 'none', set: this.setName() }]
+    if (this.eat('it', 'belongs', 'to', 'me')) return [{ field: this.back(t, this.asker()), op: 'eq', value: { named: 'me' } }]
+    const not = this.eat('it', 'is', 'not', 'me')
+    if (not || this.eat('it', 'is', 'me')) {
+      if (this.asker() !== t) this.fail(`a ${t.name} can't be me`, `Say who it belongs to, such as "its owner is me".`)
+      return [{ field: 'id', op: not ? 'ne' : 'eq', value: { named: 'me' } }]
+    }
     if (this.eat('with', 'no')) { this.i--; return this.has(t) }
     if (['that', 'which', 'who', 'it'].includes(this.peek()) && ['has', 'have'].includes(this.peek(1))) { this.i += 2; return this.has(t) }
     return [this.compare(t, who)]
@@ -315,10 +352,19 @@ class Reader {
 
   private preds(t: Thing, who?: Thing): Pred[] {
     const out = this.pred(t, who)
-    while (this.peek() === 'and' && !(this.peek(1) in VERBS) && !STARTS.has(this.peek(1))) {
+    const more = () => this.peek() === 'and' && !(this.peek(1) in VERBS) && (!STARTS.has(this.peek(1)) || (this.peek(1) === 'there' && this.peek(3) === 'no'))
+    const mixed = (): never => this.fail('"and" and "or" together can be read in two ways', 'Name one part first with "Get … as …", or say it in two sentences.')
+    if (this.peek() === 'or') {
+      const of = [...out]
+      while (this.eat('or')) of.push(...this.pred(t, who).flatMap((p, _, all) => (all.length > 1 ? mixed() : [p])))
+      if (out.length > 1 || more()) mixed()
+      return [{ op: 'any', of }]
+    }
+    while (more()) {
       this.eat('and')
       out.push(...this.pred(t, who))
     }
+    if (this.peek() === 'or') mixed()
     return out
   }
 
@@ -354,7 +400,7 @@ class Reader {
 
   private effect(who?: Thing): Effect {
     const verb = VERBS[this.word('something to do')]
-    if (!verb || verb === 'press' || verb === 'wait') { this.i--; this.fail(`I don't know how to do this ${this.where()}`, 'I can remove, add, mark, set, increase and decrease.') }
+    if (!verb || verb === 'press' || verb === 'wait' || verb === 'sign') { this.i--; this.fail(`I don't know how to do this ${this.where()}`, 'I can remove, add, mark, set, increase and decrease.') }
     if (verb === 'remove') return { do: 'remove', which: this.some(who) }
     if (verb === 'up' || verb === 'down') { // "increase count of X by 1", "subtract 1 from count of X"
       const first = /^-?\d/.test(this.peek()) ? this.value(who) : undefined
@@ -461,7 +507,7 @@ class Reader {
       this.expect('as')
       const name = this.freshName()
       const [p] = which.where
-      if (mode === 'given' && which.where.length === 1 && p!.field === 'id' && p!.op === 'eq' && 'value' in p! && 'lit' in p!.value) {
+      if (mode === 'given' && which.where.length === 1 && p!.op === 'eq' && p!.field === 'id' && 'value' in p! && 'lit' in p!.value) {
         const one = { kind: 'one' as const, name, thing: thingOf(this.spec, which.from).name, id: Number(p!.value.lit) }
         out.push(one)
         this.spec.ones.push({ ...one, n: this.s.n })
@@ -561,13 +607,17 @@ class Reader {
       } else {
         this.eat('has')
         const f = this.word('a field')
+        if (f === 'secret') this.fail('I can\'t keep secrets, so passwords have to stay with whatever signs people in', 'Say who is asking with "Given the signed-in user as me.", and leave out how they prove it.')
         if (this.eat('flag')) put({ name: f, type: 'flag' })
         else if (this.eat('number')) put({ name: f, type: 'number' })
         else if (this.eat('of')) {
           const options = [this.word('a choice')]
           while (this.eat(',') || this.eat('or')) options.push(this.word('a choice'))
           put({ name: f, type: 'choice', options })
-        } else put({ name: f, type: 'text' })
+        } else {
+          if (!this.done() && !['and', ',', 'belongs', 'also'].includes(this.peek())) this.fail(`I read "${f}" as one thing a ${name} has, and then got lost ${this.where()}`, 'Name one thing at a time: "has a title and a body and belongs to a user as author and belongs to a user as editor".')
+          put({ name: f, type: 'text' })
+        }
       }
     }
     return { kind: 'thing', name, fields }
@@ -619,6 +669,16 @@ class Reader {
         const id = 'named' in v ? this.spec.ones.find((o) => o.name === v.named)!.id : 'lit' in v ? Number(v.lit) : NaN
         if (!Number.isInteger(id)) this.fail('I expected which one, such as "user 1"')
         return { do: 'press', label: label.raw, id }
+      }
+      if (this.eat('sign', 'out')) return this.asker(), { do: 'sign', id: 0 }
+      if (this.eat('sign', 'in')) {
+        const t = this.asker()
+        this.expect('as')
+        this.eat(t.name)
+        const v = this.value()
+        const id = 'named' in v ? this.spec.ones.find((o) => o.name === v.named)?.id : 'lit' in v ? Number(v.lit) : NaN
+        if (!Number.isInteger(id)) this.fail(`I expected who, such as "${t.name} 1"`)
+        return { do: 'sign', id: id! }
       }
       if (this.eat('wait')) return { do: 'pass', seconds: this.length() ?? this.fail('I expected how long, such as "5 minutes"') }
       return this.effect()
@@ -762,6 +822,10 @@ class Reader {
         owns(name, spec[key].has(name))
         ;(spec[key] as Map<string, unknown>).set(name, { ...v, n: label(v.n) })
       }
+    if (m.spec.me) {
+      if (spec.me && spec.me.thing !== m.spec.me.thing) this.fail(`whoever is signed in is a ${m.spec.me.thing} in ${m.name}.given, and a ${spec.me.thing} here`)
+      spec.me ??= { ...m.spec.me, n: label(m.spec.me.n) }
+    }
     for (const o of m.spec.ones) owns(o.name, spec.ones.some((x) => x.name === o.name))
     for (const key of ['ones', 'sources', 'rules', 'everys', 'guards', 'refuses', 'promises'] as const)
       for (const x of m.spec[key]) if (isNew(x)) (spec[key] as { n: N }[]).push({ ...x, n: label(x.n) })
@@ -787,6 +851,14 @@ class Reader {
       this.expect(',')
       return [{ kind: 'forget', n }, ...this.sentence()]
     }
+    if (this.eat('given', 'signed-in') || this.eat('given', 'signed', 'in')) {
+      const { name: thing } = this.thingNamed('who can sign in')
+      this.expect('as')
+      this.expect('me')
+      if (this.spec.me && this.spec.me.thing !== thing) this.fail(`I am already a ${this.spec.me.thing} (statement ${this.spec.me.n})`)
+      this.spec.me = { kind: 'me', thing, n: this.s.n }
+      return [{ kind: 'me', thing }]
+    }
     if (['given', 'get'].includes(this.peek())) return this.clauses()
     if (this.eatAny('whenever', 'when')) return [this.rule()]
     if (this.peek() === 'use') return this.i++, [this.use()]
@@ -808,9 +880,18 @@ class Reader {
       if (seconds) return this.expect(','), [{ kind: 'every', seconds, do: this.effects() }]
       this.i--
     }
+    if (this.eat('only', 'change')) {
+      const first = this.peek(1) === 'of' ? this.word('a field') : undefined
+      if (first) this.eat('of')
+      const t = this.thingNamed('a thing')
+      const field = first ?? (this.eat("'s") ? this.word('a field') : undefined)
+      if (field) this.field(t, field, () => ({ name: field, type: 'flag' }))
+      this.expect('when', 'if')
+      return [{ kind: 'guard', act: 'change', thing: t.name, ...(field ? { field } : {}), when: this.preds(t) }]
+    }
     if (this.eat('only')) {
-      const verb = VERBS[this.word('"add" or "remove"')]
-      if (verb !== 'add' && verb !== 'remove') this.fail('I can only limit adding and removing')
+      const verb = VERBS[this.word('"add", "change" or "remove"')]
+      if (verb !== 'add' && verb !== 'remove') this.fail('I can only limit adding, changing and removing')
       const t = this.thingNamed('a thing')
       this.expect('when', 'if')
       return [{ kind: 'guard', act: verb, thing: t.name, when: this.preds(t) }]
@@ -847,6 +928,7 @@ class Reader {
 function drop(spec: Spec, n: number) {
   for (const key of ['ones', 'sources', 'rules', 'everys', 'guards', 'refuses', 'promises', 'page', 'shows', 'inputs', 'buttons', 'examples'] as const)
     (spec[key] as { n: N }[]) = (spec[key] as { n: N }[]).filter((x) => x.n !== n)
+  if (spec.me?.n === n) delete spec.me
   for (const map of [spec.views, spec.numbers]) for (const [name, v] of map) if (v.n === n) map.delete(name)
   for (const t of spec.things.values()) if (t.at['one of these'] === n) { delete t.single; delete t.at['one of these'] }
 }
@@ -864,7 +946,7 @@ export function setsIn(x: unknown, out = new Set<string>()): Set<string> {
 
 /** What a statement does to things, wherever in it that is said. */
 export function effectsIn(m: Meaning): Effect[] {
-  return m.kind === 'rule' || m.kind === 'every' || m.kind === 'button' ? m.do : m.kind === 'example' ? m.do.filter((s): s is Effect => s.do !== 'press' && s.do !== 'pass') : []
+  return m.kind === 'rule' || m.kind === 'every' || m.kind === 'button' ? m.do : m.kind === 'example' ? m.do.filter((s): s is Effect => s.do !== 'press' && s.do !== 'pass' && s.do !== 'sign') : []
 }
 
 /** Finds the text of another file, given the path a sentence says and the file it says it in. */
@@ -917,6 +999,11 @@ function whole(spec: Spec) {
         fail(`this uses "${set}", which no longer means anything`, 'Replace this statement too, or give that name a new meaning.')
       }
     for (const m of s.meanings) {
+      if (asks(spec, m)) {
+        if (!spec.me) fail('this uses "me", which no longer means anyone', 'Replace this statement too, or say again who "me" is.')
+        if (m.kind === 'every') fail('nobody is asking when time goes by', 'Leave "me" out of this one.')
+        if (['never', 'atmost', 'refuse'].includes(m.kind) || (m.kind === 'rule' && asks(spec, m.set))) fail('what is so can\'t depend on who is asking', 'What someone may do can: "Only add … when …", "Only change … when …" or "Only remove … when …".')
+      }
       if (m.kind === 'tell' && !spec.numbers.has(m.number)) fail(`this uses "${m.number}", which no longer means anything`, 'Replace this statement too, or give that name a new meaning.')
       const changed = effectsIn(m).flatMap((e) => (e.do === 'add' ? [spec.things.get(e.thing)!] : e.do === 'remove' ? [thingOf(spec, e.which.from)] : []))
       if (m.kind === 'form') changed.push(spec.things.get(m.thing)!)

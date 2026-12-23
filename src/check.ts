@@ -6,7 +6,7 @@ import { byN, hash, kept, plural, thingOf, type Effect, type Limit, type Lit, ty
 import { an, sayTime, sayerOf } from './say'
 import { Machine, clone, encode, type Action, type Outcome, type Row, type World } from './world'
 
-export const CHECKER = 2 // raise when the checker's meaning changes, so old results are not reused
+export const CHECKER = 3 // raise when the checker's meaning changes, so old results are not reused
 const MAX_SITUATIONS = 60_000
 
 export type Promise_ = Limit & { n: N; implied?: boolean }
@@ -14,10 +14,10 @@ export type Promise_ = Limit & { n: N; implied?: boolean }
 const PARTS = ['rules', 'guards', 'refuses', 'everys', 'buttons'] as const
 type Part = (typeof PARTS)[number]
 /** The part of a spec that one check depends on: some fields, and some statements by their place in the spec. */
-export type Slice = { fields: Record<string, Set<string>> } & Record<Part, Set<number>>
+export type Slice = { fields: Record<string, Set<string>>; me: boolean } & Record<Part, Set<number>>
 
 export type Result =
-  | { status: 'holds'; situations: number; changes: number; needs: N[]; partial: boolean }
+  | { status: 'holds'; situations: number; changes: number; needs: N[]; partial: boolean; careful?: string[] }
   | { status: 'broken'; why: 'promise' | 'loop' | 'order' | 'example'; story: string[]; blame: N[]; suggest: string[] }
 
 // ---- what a check depends on
@@ -36,6 +36,7 @@ class Reach implements Slice {
   buttons = new Set<number>()
   refuses = new Set<number>()
   everys = new Set<number>()
+  me = false
   constructor(private spec: Spec) {}
 
   set(name: string) {
@@ -51,9 +52,22 @@ class Reach implements Slice {
     const f = t.fields.find((x) => x.name === field)
     if (f?.type === 'ref') this.set(plural(f.to))
   }
-  value(v: Value, who?: string) { if ('its' in v && who) this.field(who, v.its) }
+  value(v: Value, who?: string) {
+    if ('its' in v && who) this.field(who, v.its)
+    if ('named' in v && v.named === 'me') this.asking()
+  }
+  /** Who is signed in matters, so there have to be some who could be. */
+  private asking(): string {
+    this.me = true
+    const set = plural(this.spec.me!.thing)
+    this.set(set)
+    return set
+  }
   preds(set: string, ps: Pred[], who?: string) {
     for (const p of ps) {
+      if (p.op === 'me') { const users = this.asking(); if (p.is) this.preds(users, [p.is]); continue }
+      if (p.op === 'any') { this.preds(set, p.of, who); continue }
+      if (p.op === 'none') { this.set(p.set); continue }
       this.field(set, p.field)
       if (p.op === 'in' || p.op === 'notin') { this.set(p.set); if (p.by) this.field(p.set, p.by) }
       else this.value(p.value, who)
@@ -92,7 +106,7 @@ class Reach implements Slice {
         due.forEach((e) => this.effect(e, r.set.from))
       })
       this.spec.guards.forEach((g, i) => {
-        if (!(plural(g.thing) in this.fields)) return
+        if (!(plural(g.thing) in this.fields) || (g.field && !this.fields[plural(g.thing)]!.has(g.field))) return
         this.guards.add(i)
         this.preds(plural(g.thing), g.when)
       })
@@ -115,7 +129,7 @@ class Reach implements Slice {
       })
     }
   }
-  private size() { return PARTS.reduce((n, p) => n + this[p].size, 0) + Object.values(this.fields).reduce((n, f) => n + 1 + f.size, 0) }
+  private size() { return Number(this.me) + PARTS.reduce((n, p) => n + this[p].size, 0) + Object.values(this.fields).reduce((n, f) => n + 1 + f.size, 0) }
 }
 
 export const everything = (spec: Spec): Slice =>
@@ -125,7 +139,14 @@ export const everything = (spec: Spec): Slice =>
     for (const x of spec.everys) x.do.forEach((e) => r.effect(e))
     for (const x of spec.refuses) r.limit(x.what)
     for (const x of spec.numbers.values()) { r.some(x.of); x.sum?.forEach((f) => r.field(x.of.from, f)) }
-    for (const x of spec.guards) r.preds(plural(x.thing), x.when)
+    for (const x of spec.guards) {
+      r.preds(plural(x.thing), x.when)
+      if (x.act !== 'change') continue
+      const t = spec.things.get(x.thing)!
+      const changes = t.fields.filter((f) => f.type !== 'ref')
+      if (x.field) r.field(t.plural, x.field)
+      else if (changes[0] && !changes.some((f) => r.fields[t.plural]?.has(f.name))) r.field(t.plural, changes[0].name) // something to change
+    }
     for (const x of spec.views.values()) r.some(x.of)
     for (const p of spec.promises) r.limit(p)
   })
@@ -142,6 +163,7 @@ export function sliceKey(spec: Spec, s: Slice, extra: unknown, scope: number): s
     PARTS.map((p) => bare(spec[p], s[p])),
     [...spec.views.values()].filter((v) => thingOf(spec, v.name).plural in s.fields).map(({ n: _n, ...v }) => v).sort((a, b) => (a.name < b.name ? -1 : 1)),
     spec.ones.filter((o) => things.some((t) => t.name === o.thing)).map(({ n: _n, ...o }) => o),
+    ...(s.me ? [spec.me!.thing] : []),
   ])
 }
 
@@ -174,7 +196,7 @@ export function machineFor(spec: Spec, s: Slice, scope: number): Machine {
     for (const f of t.fields) if (f.type === 'number' && fields.has(f.name)) for (const n of [...used(f.name), t.single?.[f.name] ?? 0]) far = Math.max(far, Math.abs(Number(n)))
   }
   const pick = <K extends 'rules' | 'guards' | 'refuses'>(p: K) => (spec[p] as Spec[K][number][]).filter((_, i) => s[p].has(i)) as Spec[K]
-  const m = new Machine(spec, ids, s.fields, { rules: pick('rules'), guards: pick('guards'), refuses: pick('refuses') }, far + scope + 1)
+  const m = new Machine(spec, ids, s.fields, { rules: pick('rules'), guards: pick('guards'), refuses: pick('refuses') }, far + scope + 1, s.me)
   const counted = JSON.stringify([spec.rules, spec.buttons, spec.everys]) // amounts that sentences count by need more than one size
   const values = new Map<string, Lit[]>()
   const domain = (set: string, field: string): Lit[] => {
@@ -219,6 +241,10 @@ export function machineFor(spec: Spec, s: Slice, scope: number): Machine {
       else for (const r of m.members(w, { from: set, where: [] })) out.push({ do: 'press', button: b, id: r.id })
     }
     for (const e of s.everys) out.push({ do: 'tick', every: e })
+    if (s.me) {
+      const now = w.me![0]?.id ?? 0
+      for (const id of [0, ...w[plural(spec.me!.thing)]!.map((r) => r.id)]) if (id !== now) out.push({ do: 'sign', id })
+    }
     if (forgets) out.push({ do: 'restart' })
     return out
   })
@@ -284,6 +310,7 @@ export class Teller {
       return `someone presses "${label}"${set ? ` for ${this.one(set, a.id!)}` : ''}`
     }
     if (a.do === 'tick') return `${sayTime(this.spec.everys[a.every]!.seconds, '1 ')} goes by`
+    if (a.do === 'sign') return a.id ? `${this.one(plural(this.spec.me!.thing), a.id)} signs in` : 'they sign out'
     if (a.do === 'restart') return 'the program restarts, and forgets everything that is not kept anywhere'
     if (a.do === 'effect') return sayerOf(this.spec).effect(a.effect)
     if (typeof a.value === 'boolean') return `${this.one(a.set, a.id)} becomes ${a.value ? '' : 'not '}${a.field}`
@@ -291,7 +318,7 @@ export class Teller {
   }
   path(v: Visit): string[] { return v.from ? [...this.path(v.from), this.action(v.by!)] : [] }
   rows(set: string, rows: Row[]): string { return rows.map((r) => this.one(set, r.id) + this.with(set, r)).join(' and ') }
-  world(w: World): string { return Object.entries(w).map(([k, rows]) => (rows.length ? this.rows(k, rows) : `no ${k}`)).join('; ') }
+  world(w: World): string { return Object.entries(w).flatMap(([k, rows]) => (k !== 'me' ? [rows.length ? this.rows(k, rows) : `no ${k}`] : rows.map((r) => `${this.one(plural(this.spec.me!.thing), r.id)} is signed in`))).join('; ') }
 }
 
 // ---- the checks
@@ -373,7 +400,9 @@ export function checkSettles(spec: Spec, scope: number): Result & { idle?: N[] }
   const tell = new Teller(spec)
   const used = new Set<N>()
   let bad: Result | undefined
+  const rights = new Rights(spec, m, tell)
   const stats = explore(m, () => {}, (v, a, o) => {
+    rights.watch(v, a, o)
     if (o.end === 'ok') o.fired.forEach((n) => used.add(n))
     if (o.end === 'refused') used.add(o.by)
     if (o.end === 'loop') {
@@ -405,7 +434,54 @@ export function checkSettles(spec: Spec, scope: number): Result & { idle?: N[] }
   })
   if (bad) return bad
   const idle = stats.partial ? [] : [...spec.rules, ...spec.guards, ...spec.refuses].map((x) => x.n).filter((n) => !used.has(n))
-  return { status: 'holds', ...stats, needs: [], idle }
+  const careful = rights.careful(stats.partial)
+  return { status: 'holds', ...stats, needs: [], idle, ...(careful.length ? { careful } : {}) }
+}
+
+/**
+ * "Only remove a user when I am an admin" is worth nothing if anyone can make themselves an admin. This
+ * watches for someone handing out a right they don't have. Sometimes that is meant, so it is pointed
+ * out and does not count as broken. The first one ever has to come from somewhere, so that is let be.
+ */
+class Rights {
+  private all: { is: Pred; n: N; had: boolean; leaks: Map<string, string> }[] = []
+  constructor(private spec: Spec, private m: Machine, private tell: Teller) {
+    const find = (p: Pred, n: N): void => {
+      if (p.op === 'any') p.of.forEach((x) => find(x, n))
+      if (p.op === 'me' && p.is && !this.all.some((r) => hash(r.is) === hash(p.is))) this.all.push({ is: p.is, n, had: false, leaks: new Map() })
+    }
+    for (const g of spec.guards) g.when.forEach((p) => find(p, g.n))
+  }
+  private who(w: World, is: Pred): number[] { return w[plural(this.spec.me!.thing)]!.filter((r) => this.m.test(w, is, r)).map((r) => r.id) }
+
+  watch(v: Visit, a: Action, o: Outcome) {
+    if (o.end !== 'ok' || a.do === 'restart') return
+    for (const r of this.all) {
+      const [before, after] = [this.who(v.world, r.is), this.who(o.world, r.is)]
+      if (after.length) r.had = true
+      if (a.do === 'sign' || r.leaks.has(a.do) || !before.length) continue
+      const me = this.m.me(v.world)
+      if (me && before.includes(me.id)) continue
+      const users = plural(this.spec.me!.thing)
+      const blank: Row = { id: 0, ...Object.fromEntries([...this.m.fields[users]!].map((f) => [f, this.m.blank(users, f)])) }
+      if (!after.some((id) => !before.includes(id)) || this.m.test(v.world, r.is, blank)) continue // what everyone starts with is no right
+      const steps = [...this.tell.path(v), this.tell.action(a)].map((l, i) => `  ${i + 1}. ${l}`).join('\n')
+      r.leaks.set(a.do, `Statement ${r.n} trusts whoever can say "${this.say(r.is)}", and someone who can't is able to hand that out:\n${steps}${this.fix(r.is, a)}`)
+    }
+  }
+  private say(is: Pred): string { return sayerOf(this.spec).condition({ op: 'me', is }) }
+  private fix(is: Pred, a: Action): string {
+    const thing = this.spec.me!.thing
+    if (is.op !== 'eq' || is.field === 'id' || !('lit' in is.value)) return ''
+    const guard = { kind: 'guard' as const, thing }
+    const mine: Pred = { op: 'me', is }
+    if (a.do === 'change') return `\nThis would stop it:\n  ${sayerOf(this.spec).say({ ...guard, act: 'change', field: is.field, when: [mine] })}`
+    if (a.do === 'add') return `\nThis would stop it:\n  ${sayerOf(this.spec).say({ ...guard, act: 'add', when: [{ op: 'any', of: [is.value.lit === true ? { ...is, value: { lit: false } } : { ...is, op: 'ne' }, mine] }] })}`
+    return ''
+  }
+  careful(partial: boolean): string[] {
+    return this.all.flatMap((r) => [...r.leaks.values(), ...(r.had || partial ? [] : [`Nobody can ever say "${this.say(r.is)}", so statement ${r.n} never lets anyone through on that.`])])
+  }
 }
 
 export type Case = { world: World; action: Action; result: World | null; numbers: Record<string, number>; sets: Record<string, number[]> }
@@ -416,7 +492,7 @@ export function transitions(spec: Spec, scope: number, limit = 4000): { fields: 
   const m = machineFor(spec, slice, scope)
   const cases: Case[] = []
   explore(m, () => {}, (v, a, o) => {
-    if (a.do !== 'restart' && (o.end === 'ok' || o.end === 'refused')) {
+    if (a.do !== 'restart' && a.do !== 'sign' && (o.end === 'ok' || o.end === 'refused')) {
       const after = o.end === 'ok' ? o.world : v.world
       cases.push({ world: clone(v.world), action: a, result: o.end === 'ok' ? o.world : null, numbers: Object.fromEntries([...spec.numbers.keys()].map((n) => [n, m.number(after, n)])), sets: Object.fromEntries([...spec.views.keys()].map((s) => [s, m.members(after, { from: s, where: [] }).map((r) => r.id)])) })
     }
@@ -428,7 +504,7 @@ export function transitions(spec: Spec, scope: number, limit = 4000): { fields: 
 /** Follow a "For example" sentence and see whether it ends the way it says. */
 export function checkExample(spec: Spec, x: Extract<Meaning, { kind: 'example' }>): Result {
   const all = Object.fromEntries([...spec.things.values()].map((t) => [t.plural, new Set(t.fields.map((f) => f.name))]))
-  const m = new Machine(spec, Object.fromEntries(Object.keys(all).map((k) => [k, Array.from({ length: 50 }, (_, i) => i + 1)])), all)
+  const m = new Machine(spec, Object.fromEntries(Object.keys(all).map((k) => [k, Array.from({ length: 50 }, (_, i) => i + 1)])), all, spec, Infinity, !!spec.me)
   const tell = new Teller(spec)
   const story: string[] = []
   const broken = (...lines: string[]): Result => ({ status: 'broken', why: 'example', story: [...story, ...lines], blame: [], suggest: [] })
@@ -444,6 +520,9 @@ export function checkExample(spec: Spec, x: Extract<Meaning, { kind: 'example' }
       const due = spec.everys.flatMap((e, every) => Array.from({ length: Math.floor(s.seconds / e.seconds) }, (_, k) => ({ at: (k + 1) * e.seconds, every })))
       if (due.length > 10_000) return broken('That is too long to follow.')
       actions = due.sort((a, b) => a.at - b.at || a.every - b.every).map(({ every }) => ({ do: 'tick', every }))
+    } else if (s.do === 'sign') {
+      if (s.id && !w[plural(spec.me!.thing)]!.some((r) => r.id === s.id)) return broken(`There is no ${spec.me!.thing} ${s.id} to sign in then.`)
+      actions = [s]
     } else actions = [{ do: 'effect', effect: s }]
     for (const a of actions) {
       const o = m.step(w, a)
@@ -460,6 +539,6 @@ export function checkExample(spec: Spec, x: Extract<Meaning, { kind: 'example' }
 }
 
 export function describe(spec: Spec, p: Promise_): string {
-  if (p.implied && p.kind === 'never') return `Every ${thingOf(spec, p.which.from).name} belongs to ${an(p.which.where[0]!.field)} that still exists`
+  if (p.implied && p.kind === 'never') return `Every ${thingOf(spec, p.which.from).name} belongs to ${an((p.which.where[0] as { field: string }).field)} that still exists`
   return sayerOf(spec).say({ ...p }).replace(/\.$/, '')
 }

@@ -29,6 +29,7 @@ export async function conformTypescript(spec: Spec, dir: string, scope: number):
     const tables = Object.fromEntries(sets.map((s) => [s, code[camel(s)]]))
     for (const c of cases) {
       for (const s of sets) tables[s].rows = c.world[s]!.map((r) => ({ ...tables[s].blank, ...r }))
+      if (spec.me) code.me.signIn(c.world.me?.[0]?.id ?? 0)
       const a = c.action
       const ok =
         a.do === 'add' ? code.change(() => tables[a.set].add(a.row))
@@ -86,6 +87,7 @@ export async function conformSqlite(spec: Spec, dir: string, scope: number): Pro
     db.close()
     return bytes
   }
+  const ask = (db: Database, world: World | null) => { if (spec.me) db.prepare('UPDATE given_me SET who = ?').run(world?.me?.[0]?.id ?? null) }
   const sentences = new Set([...spec.guards, ...spec.refuses].map((m) => sayerOf(spec).say(m)))
   let last = ''
   let start: Uint8Array = new Uint8Array()
@@ -104,6 +106,7 @@ export async function conformSqlite(spec: Spec, dir: string, scope: number): Pro
     }
     try {
       db.exec('BEGIN')
+      ask(db, c.world)
       if (a.do === 'add') insert(db, a.set, a.row)
       else if (a.do === 'remove') db.prepare(`DELETE FROM ${q(w.table(thingOf(spec, a.set)))} WHERE id = ?`).run(a.id)
       else if (a.do === 'change') db.prepare(`UPDATE ${q(w.table(thingOf(spec, a.set)))} SET ${q(a.field)} = ? WHERE id = ?`).run(cell(a.value)!, a.id)
@@ -114,6 +117,7 @@ export async function conformSqlite(spec: Spec, dir: string, scope: number): Pro
         const { m, k } = statementFiles(spec.everys)[a.every]!
         run(`${slug(m.n)}${k > 1 ? `-${k}` : ''}`)
       }
+      ask(db, null)
       db.exec('COMMIT')
     } catch (e) {
       refused = String((e as Error).message)
@@ -124,6 +128,7 @@ export async function conformSqlite(spec: Spec, dir: string, scope: number): Pro
     const now = Object.fromEntries(sets.map((s) => [s, db.prepare(`SELECT * FROM ${q(w.table(thingOf(spec, s)))} ORDER BY id`).all()]))
     const got = refused ? 'refused' : slim(now)
     const want = c.result ? slim(c.result) : 'refused'
+    if (spec.me && !refused) { db.exec('BEGIN'); ask(db, c.result) } // what "my notes" are depends on who is looking
     const other = refused ? undefined : Object.entries(c.sets).find(([name, ids]) => String((db.prepare(`SELECT id FROM ${q(snake(name))} ORDER BY id`).all() as { id: number }[]).map((r) => r.id)) !== String(ids)) ?? Object.entries(c.numbers).find(([name, n]) => (db.prepare(`SELECT value FROM ${q(snake(name))}`).get() as { value: number }).value !== n)
     db.close()
     if (got !== want || other) return { cases: cases.length, wrong: `${key} then ${JSON.stringify(a)}: expected ${other ? `${other[0]} to be ${other[1]}` : want}, got ${got}${refused ? ` (${refused})` : ''}` }

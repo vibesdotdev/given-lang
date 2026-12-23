@@ -10,7 +10,7 @@ const LIMIT = 1000
 
 const tables: Table<any>[] = []
 const reactions: { set: Rows<any>; on: 'gains' | 'loses'; run: (it: any) => void }[] = []
-const limits: { table: Table<any>; act: 'add' | 'remove'; ok: (it: any) => boolean; why: string }[] = []
+const limits: { table: Table<any>; act: 'add' | 'remove' | 'change'; ok: (it: any) => boolean; why: string; field?: string }[] = []
 const refusals: { wrong: () => Row[]; why: string }[] = []
 const listeners = new Set<() => void>()
 
@@ -58,8 +58,13 @@ export class Table<T extends Row> extends Rows<T> {
   }
   set(which: (row: T) => boolean, values: Partial<T> | ((row: T) => Partial<T>)): void {
     change(() => {
-      const hit = new Set(this.rows.filter(which))
-      this.rows = this.rows.map((r) => (hit.has(r) ? { ...r, ...(typeof values === 'function' ? values(r) : values) } : r))
+      for (const row of this.rows.filter(which)) {
+        const next = { ...row, ...(typeof values === 'function' ? values(row) : values) }
+        const changed = Object.keys(next).filter((k) => next[k as keyof T] !== row[k as keyof T])
+        if (!changed.length) continue
+        allow(this, 'change', row, changed)
+        this.rows = this.rows.map((r) => (r.id === row.id ? next : r))
+      }
     })
   }
 }
@@ -78,6 +83,27 @@ class Why extends Live<string> {
   protected now() { return this.value }
 }
 
+/** Whoever is asking for a change. Until someone is signed in, and once they no longer exist, that is nobody. */
+class Me<T extends Row> extends Live<T | undefined> {
+  private who = 0
+  constructor(private of: Table<T>) { super() }
+  protected now() { return this.of.get(this.who) }
+  /** Their id, or 0 for nobody. */
+  get id(): number { return this.now()?.id ?? 0 }
+  /** Is someone signed in, and is this true of them? */
+  is(ok: (my: T) => boolean = () => true): boolean { const my = this.now(); return !!my && ok(my) }
+  /** From now on, this one is asking. For a page, where there is one person. Check who they are first. */
+  signIn(id: number): void { this.who = id; listeners.forEach((l) => l()) }
+  signOut(): void { this.signIn(0) }
+  /** Only while this work runs, this one is asking. For a server, where every request is someone else's. */
+  as<R>(id: number, work: () => R): R {
+    const was = this.who
+    this.who = id
+    try { return work() } finally { this.who = was }
+  }
+}
+export const signedIn = <T extends Row>(of: Table<T>) => new Me(of)
+
 export const table = <T extends Row>(name: string, blank: Omit<T, 'id'>, start: T[] = []) => new Table<T>(name, blank, start)
 /** A table with exactly one row, from the start and always. */
 export const single = <T extends Row>(name: string, blank: Omit<T, 'id'>, start: Partial<T> = {}) => table<T>(name, blank, [{ id: 1, ...blank, ...start } as T])
@@ -92,6 +118,8 @@ export const whenever = <T extends Row>(set: Rows<T>) => ({
 export const only = <T extends Row>(table: Table<T>) => ({
   add: (ok: (it: T) => boolean, why: string) => void limits.push({ table, act: 'add', ok, why }),
   remove: (ok: (it: T) => boolean, why: string) => void limits.push({ table, act: 'remove', ok, why }),
+  /** Judged by how things are just before the change. With a field: only when that one changes. */
+  change: (ok: (it: T) => boolean, why: string, field?: string) => void limits.push({ table, act: 'change', ok, why, field }),
 })
 /** Refuse any change after which there would be some of these. */
 export const never = <T extends Row>(set: Rows<T>, why: string) => void refusals.push({ wrong: () => set.rows, why })
@@ -115,8 +143,8 @@ export function startClock(): () => void {
 /** The sentence that refused the last change, or nothing if it went through. */
 export const refusal = new Why()
 
-function allow(table: Table<any>, act: 'add' | 'remove', row: Row) {
-  const no = limits.find((l) => l.table === table && l.act === act && !l.ok(row))
+function allow(table: Table<any>, act: 'add' | 'remove' | 'change', row: Row, changed: string[] = []) {
+  const no = limits.find((l) => l.table === table && l.act === act && (!l.field || changed.includes(l.field)) && !l.ok(row))
   if (no) throw new Refused(no.why)
 }
 

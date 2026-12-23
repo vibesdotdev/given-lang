@@ -9,7 +9,10 @@ export type N = number | string
 export type Value =
   | { lit: Lit }
   | { its: string } // a field of the thing the sentence is about ("that user", "its name")
-  | { named: string } // something named by a "Given … as …" sentence
+  | { named: string } // something named by a "Given … as …" sentence, or "me" for whoever is asking
+
+/** Comparing with whoever is asking is never true while that is nobody, so what they may do is never more by accident. */
+export const isMe = (v: Value): boolean => 'named' in v && v.named === 'me'
 
 export type Compare = 'eq' | 'ne' | 'gt' | 'lt' | 'ge' | 'le'
 export type Pred =
@@ -18,6 +21,9 @@ export type Pred =
   // whose id is the "book" of something in loans.
   | { field: string; op: 'in'; set: string; by?: string }
   | { field: string; op: 'notin'; set: string; by?: string }
+  | { op: 'me'; is?: Pred } // someone is signed in, and this is true of them
+  | { op: 'none'; set: string } // there are none of these at all
+  | { op: 'any'; of: Pred[] } // at least one of these
 
 /** Some of a thing: everything in a named set that matches every condition. */
 export type Some = { from: string; where: Pred[] }
@@ -43,19 +49,20 @@ export type Column = string | { count: string; by: string }
 /** Lists are oldest first unless a sentence says otherwise. Ids only ever go up, so by id is by age. */
 export type Order = { by: string; down?: true }
 
-export type Step = Effect | { do: 'press'; label: string; id?: number } | { do: 'pass'; seconds: number }
+export type Step = Effect | { do: 'press'; label: string; id?: number } | { do: 'pass'; seconds: number } | { do: 'sign'; id: number } // 0 signs out
 
 export type Meaning =
   | { kind: 'use'; names: string[]; from: string }
   | { kind: 'thing'; name: string; fields: Field[] }
   | { kind: 'single'; thing: string; with: Record<string, Lit> }
   | { kind: 'one'; name: string; thing: string; id: number }
+  | { kind: 'me'; thing: string } // whoever is asking for a change is one of these, or nobody
   | { kind: 'source'; thing: string; name: string; from: string }
   | { kind: 'view'; name: string; of: Some }
   | { kind: 'number'; name: string; of: Some; sum?: string[] } // how many, or the total of fields multiplied together
   | { kind: 'rule'; on: 'added' | 'removed'; set: Some; if: Pred[]; do: Effect[] }
   | { kind: 'every'; seconds: number; do: Effect[] }
-  | { kind: 'guard'; act: 'add' | 'remove'; thing: string; when: Pred[] }
+  | { kind: 'guard'; act: 'add' | 'remove' | 'change'; thing: string; field?: string; when: Pred[] } // the field is for changing just that
   | { kind: 'refuse'; what: Limit }
   | Limit
   | { kind: 'show'; set: string; fields: Column[]; order?: Order }
@@ -100,6 +107,7 @@ export type Spec = {
   visible: Set<string> // the ones this file said it uses
   things: Map<string, Thing> // by singular name
   ones: Of<'one'>[]
+  me?: Of<'me'>
   sources: Of<'source'>[]
   views: Map<string, Of<'view'>>
   numbers: Map<string, Of<'number'>>
@@ -143,6 +151,15 @@ export function thingOf(spec: Pick<Spec, 'things' | 'views'>, set: string): Thin
   if (view) return thingOf(spec, view.of.from)
   for (const t of spec.things.values()) if (t.plural === set) return t
   throw new Error(`no set called "${set}"`)
+}
+
+/** Does this depend on who is asking, itself or through a named set? */
+export function asks(spec: Pick<Spec, 'views'>, x: unknown): boolean {
+  if (!x || typeof x !== 'object') return false
+  if (Array.isArray(x)) return x.some((y) => asks(spec, y))
+  const o = x as Record<string, unknown>
+  if (o.op === 'me' || o.named === 'me') return true
+  return Object.entries(o).some(([k, v]) => (typeof v === 'string' ? ['from', 'set', 'count'].includes(k) && asks(spec, spec.views.get(v)?.of) : asks(spec, v)))
 }
 
 /** JSON with sorted keys, so the same meaning always gives the same text. */
