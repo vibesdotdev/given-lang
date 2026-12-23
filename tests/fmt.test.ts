@@ -323,7 +323,7 @@ test('--add does not write what breaks a promise, unless the file broke it alrea
   // It is found again when what holds is known already, and after what only says no.
   const g = new Desk(`${BASE}${DELETED}\n`)
   expect(g.run('check', 'app.given').code).toBe(0)
-  expect([g.fmt('--add', 'Refuse anything that leaves more than 20 notes.').code, g.fmt('--add', 'Forget statement 6.').code, g.run('check', 'app.given').code]).toEqual([0, 1, 0])
+  expect([g.fmt('--add', 'Refuse anything that leaves more than 3 notes.').code, g.fmt('--add', 'Forget statement 6.').code, g.run('check', 'app.given').code]).toEqual([0, 1, 0])
 }, 30_000)
 test('says how it is used, and what is wrong with a file', () => {
   const d = new Desk('Use users from ./nowhere.\n')
