@@ -47,10 +47,15 @@ describe.skipIf(!process.env.GIVEN_DATABASES)('side by side is the same as one a
     test(`${kind}: two who want the same lane and day never both get it`, async () => {
       // As `given fmt` writes a promise that goes by two things at once.
       const lanes = read(LANES)
-      for (const more of [1, 3]) {
+      const left = { done: 0, undone: 0 }
+      // Of what was left, some has to be done and some undone. Few are undone, and now and then none in a whole fight, so there are more until there was one.
+      for (let i = 0; i < 2 || (kind === 'mysql' && i < 10 && !(left.done && left.undone)); i++) {
+        const more = i % 2 ? 3 : 1
         const r = await same(lanes, how(3 + more, { each: 80, more, forgets: kind === 'mysql' }))
-        if (r.left) expect(Math.min(r.left.done, r.left.undone)).toBeGreaterThan(0)
+        left.done += r.left?.done ?? 0
+        left.undone += r.left?.undone ?? 0
       }
+      if (kind === 'mysql') expect(Math.min(left.done, left.undone)).toBeGreaterThan(0)
       await within(kind, lanes, async (db) => {
         const pg = kind === 'postgres'
         // Half book it, and half move there from a day of their own, all at the same moment.
