@@ -29,7 +29,7 @@
 
 <section class="band hero" aria-labelledby="h">
 <header><h1 id="h">A programming language written in English</h1>
-<p>The sentences are the program, and the promises it has to keep. Given looks for a way to break them, and only then writes the code.</p></header>
+<p>The sentences are the program, and the promises it has to keep. Given looks for a way to break them, and only then writes the code. <a href="#get">Install it</a></p></header>
 <div class="sheet">
 <div class="program"><p class="hint">A lending library. Take out a rule, and see what goes wrong.</p>
 <ol class="lines">{{program}}</ol></div>
@@ -82,20 +82,18 @@
 <li><strong>It is a weaker checker than Alloy, TLA+ or Dafny.</strong> What’s different is that the sentences you check are also the ones that run. <a href="PRIOR-ART.html">We tried the closest rivals</a>.</li>
 <li><strong>Some things can’t be said.</strong> Pages with their own addresses, search, times of day and secret fields are still missing.</li>
 <li><strong>It only reads English.</strong> A model can turn other languages into it, but the program is written down in English.</li>
-<li><strong>There is no download yet.</strong> You have to build it.</li>
+<li><strong>It isn’t signed.</strong> macOS and Windows may warn you about a copy you downloaded with a browser, and there is nothing for Macs with an Intel processor.</li>
 </ul></section>
 
-<section class="band get" aria-labelledby="g-h"><div class="two">
-<div><h2 id="g-h">Build it and try the library</h2>
-<p>Given is one program of about 2 MB, written in <a href="https://blood-lang.org">Blood</a>. You need Blood 0.0.19 and Clang 16 or later.</p>
-<p>Then the <a href="README.html">guide</a> has the rest: databases, your own targets, data from files and services, and proofs.</p></div>
-<pre tabindex="0"><code>git clone https://github.com/vibesdotdev/given-lang
-cd given-lang/blood
-blood pkg fetch
-blood build given.main -o=../given
-cd ..
-./given check site/library.given
-./given build site/library.given --to svelte</code></pre>
+<section class="band get" id="get" aria-labelledby="g-h"><div class="two">
+<div><h2 id="g-h">Install it and try the library</h2>
+<p>Given is one program of about 2 MB for Linux and for macOS 15 or later on Apple silicon. It goes into <code>~/.local/bin</code>, once its checksum is right. For Windows, take the zip from the <a href="https://github.com/vibesdotdev/given-lang/releases">releases page</a>.</p>
+<p>Then the <a href="README.html">guide</a> has the rest: databases, your own targets, data from files and services, proofs, and how to build Given yourself.</p></div>
+<pre tabindex="0"><code>curl -fsSL https://given.vibes.dev/install.sh | sh
+curl -fsSO https://given.vibes.dev/site/library.given
+
+given check library.given
+given build library.given --to svelte</code></pre>
 </div></section>
 </main>
 <footer class="band foot"><p>Open source under the MIT license. What you see on this page was made by Given itself, from <a href="https://github.com/vibesdotdev/given-lang/blob/main/site/library.given">these 20 sentences</a>.</p>

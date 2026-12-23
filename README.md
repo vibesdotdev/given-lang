@@ -21,12 +21,11 @@ There are never sessions whose user is not in active users.
 
 ## Try it
 
-`given` is one file of about 2 MB that needs nothing else. **Nothing is released yet**, so the first line below says so and
-stops, until there is a version on the [releases page](https://github.com/vibesdotdev/given-lang/releases). Until then,
-[build it](#build-it-yourself).
+`given` is one file of about 2 MB that needs nothing else. Every version is on the
+[releases page](https://github.com/vibesdotdev/given-lang/releases), and you can also [build it](#build-it-yourself).
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/vibesdotdev/given-lang/main/install.sh | sh     # into ~/.local/bin
+curl -fsSL https://given.vibes.dev/install.sh | sh     # into ~/.local/bin
 
 cat > team.given <<'END'
 A user has a name and an active flag.
@@ -47,7 +46,7 @@ given build team.given --to typescript    # or svelte, sqlite, postgres, mysql, 
 
 It runs on any Linux (x86-64 or arm64), on macOS 15 or later on Apple silicon, and on 64-bit Windows, where Blood itself is still
 experimental: there, unpack `given-windows-x64.zip` by hand. [install.sh](install.sh) holds what it downloads to the checksum
-it was released with.
+it was released with. The programs are not signed, so macOS and Windows may warn you about one that you downloaded with a browser.
 
 Reading, checking, writing code and lifting need nothing more. To *try* the code it wrote, `given` has to run it:
 
