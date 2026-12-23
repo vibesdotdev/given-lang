@@ -260,4 +260,4 @@ const spoken = (spec: Spec): Unit[] => {
   return [{ path: 'main.ts', from: text, text: () => text }]
 }
 
-export const typescript: Target = { name: 'typescript', version: 5, units: (spec) => [...logicUnits(spec), ...spoken(spec)] }
+export const typescript: Target = { name: 'typescript', version: 6, units: (spec) => [...logicUnits(spec), ...spoken(spec)] }

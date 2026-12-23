@@ -1,20 +1,14 @@
-# Prices, stock and spending limits, worked out from other things
+# A shop order that can only go forwards
 
-A customer has a name and a limit number.
-A product has a name and a price number and a stock number.
-An order belongs to a customer and belongs to a product and has a quantity number and a total number.
-Given the signed-in customer as me.
-Get products with stock equals 0 as sold out products.
-Get orders whose total is more than their customer's limit as big orders.
-Get customers where the number of orders with customer equals their id is at least 2 as regulars.
-Only add an order when its quantity is at least 1 and its quantity is at most its product's stock.
-Only add an order when its customer is me and its product is not in sold out products.
-Only change a customer's limit when my limit is more than its limit.
-Only change an order when its quantity is at least 1.
-Whenever an order is added, set total of that order to that order's quantity times that order's product's price.
-Whenever an order is added, decrease stock of products with id equals that order's product by that order's quantity.
-Whenever a customer is removed, remove orders with customer equals that customer.
-Whenever a product is removed, remove orders with product equals that product.
-Refuse anything that leaves products whose stock is less than 0.
-Refuse anything that leaves orders whose quantity times 2 is more than their product's price plus their customer's limit plus 3.
-Show products as a list with name and price and stock.
+An order has a status of open, paid, shipped or cancelled.
+A parcel belongs to an order.
+Given orders from @db.orders.
+Given parcels from @db.parcels.
+Get orders with status equals paid as paid orders.
+Whenever an order becomes shipped, add a parcel with order equals that order.
+Only add a parcel when its order is not in paid orders.
+Whenever an order is removed, remove that order's parcels.
+
+Show orders as a list with status.
+Each order has a "Pay" button to mark that order as paid.
+Each order in paid orders has a "Ship" button to mark that order as shipped.

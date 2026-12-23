@@ -239,7 +239,7 @@ export const slug = (n: N): string => {
 }
 
 /** What a flag, a number and the rest are before anyone says otherwise. */
-export const blankOf = (f: Field): Lit => (f.type === 'flag' ? false : f.type === 'text' ? '' : f.type === 'choice' ? f.options[0]! : 0)
+export const blankOf = (f: Field): Lit => (f.type === 'flag' ? false : f.type === 'text' || f.type === 'date' ? '' : f.type === 'choice' ? f.options[0]! : 0)
 
 /** Things kept somewhere, such as @db.users, are still there after a restart. The rest start again. */
 export const kept = (spec: Pick<Spec, 'sources'>, thing: string): boolean => spec.sources.some((s) => s.thing === thing)

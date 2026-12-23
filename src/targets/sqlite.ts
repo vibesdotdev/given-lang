@@ -247,7 +247,7 @@ function units(spec: Spec): Unit[] {
   return out
 }
 
-export const sqlite: Target = { name: 'sqlite', version: 3, units }
+export const sqlite: Target = { name: 'sqlite', version: 4, units }
 /** The parts of a schema, in the order they have to be run. */
 export const schemaParts = (spec: Spec) => {
   const all = units(spec)

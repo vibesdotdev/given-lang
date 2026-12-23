@@ -124,4 +124,4 @@ function units(spec: Spec): Unit[] {
   return out
 }
 
-export const svelte: Target = { name: 'svelte', version: 7, units }
+export const svelte: Target = { name: 'svelte', version: 8, units }

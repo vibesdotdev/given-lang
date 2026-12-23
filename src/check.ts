@@ -6,7 +6,7 @@ import { byN, canonical, hash, kept, looks, plural, thingOf, type Effect, type E
 import { an, sayTime, sayerOf } from './say'
 import { Machine, clone, encode, type Action, type Outcome, type Row, type World } from './world'
 
-export const CHECKER = 4 // raise when the checker's meaning changes, so old results are not reused
+export const CHECKER = 5 // raise when the checker's meaning changes, so old results are not reused
 const MAX_SITUATIONS = 60_000
 
 export type Promise_ = Limit & { n: N; implied?: boolean }

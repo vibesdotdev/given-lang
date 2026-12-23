@@ -1,8 +1,9 @@
 // Every sample, through every target that needs no compiler of its own. `waiting` is the scoreboard: a
 // sample leaves it when its sentences can all be read, and must then work everywhere.
 import { describe, expect, test } from 'bun:test'
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import ts from 'typescript'
 import { Glob } from 'bun'
 import { compile } from 'svelte/compiler'
 import { canonical, type Meaning, type Spec } from '../src/ir'
@@ -38,6 +39,16 @@ describe('samples', () => {
     }, 60_000)
   }
 })
+
+test('the generated TypeScript has no type errors', () => {
+  const d = dir()
+  const roots = all.filter((n) => !waiting.includes(n)).map((name) => {
+    for (const u of typescript.units(read(...load(name)))) { mkdirSync(dirname(join(d, name, u.path)), { recursive: true }); writeFileSync(join(d, name, u.path), u.text()) }
+    return join(d, name, 'index.ts')
+  })
+  const options = { strict: true, noEmit: true, skipLibCheck: true, target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler, types: ['bun'], typeRoots: [resolve(import.meta.dir, '../node_modules/@types')] }
+  expect(ts.getPreEmitDiagnostics(ts.createProgram(roots, options)).map((x) => `${x.file?.fileName.replace(d, '')}: ${ts.flattenDiagnosticMessageText(x.messageText, ' ')}`)).toEqual([])
+}, 60_000)
 
 /** Generated code, lifted, says the same as the sentences it came from. */
 function comesBack(spec: Spec, made: Record<string, string>, withPage: boolean) {
