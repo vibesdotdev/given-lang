@@ -73,7 +73,8 @@ async function score({ base, wish, want, like }: (typeof cases)[number], at: str
     const r = await run(['fmt', path, '--add', wish, ...answers])
     const question = r.code === 2 && answers.length < 16 && /^(\d+)\. "/m.exec(r.out)
     if (question) { answers.push('--answer', `${question[1]}=a`); continue }
-    const text = readFileSync(path, 'utf8'), added = text.slice(base.length).trim()
+    const text = readFileSync(path, 'utf8')
+    const added = text.split('\n').filter((l) => l.trim()).slice(base.split('\n').length).join('\n') // it may write the first ones another way too
     const open = !added || /Not settled:/.test(added)
     const said = `${added || (r.out + r.err).trim()}${answers.length ? `  (${answers.length / 2} asked)` : ''}`
     if (!want) return { right: open, said }

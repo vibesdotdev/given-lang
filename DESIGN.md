@@ -440,6 +440,10 @@ does and not what was meant. A "whenever" is only drafted when every function th
 also does the same follow-up. If they differ, both are named and nothing is assumed. Code that fits no
 sentence is listed with its line number.
 
+What a function asks before its change, `if (!title || hours > 40) return`, is drafted as "Only add a task when …", and `if (…) { … }` around
+all of it is the same. The sentence has to stop exactly what the code stops: `tests/lift.test.ts` runs both on the same calls. So
+`if (member?.banned) return` is listed as not understood until the code also says what happens when there is no member.
+
 ## What this does not do
 
 - **Not everything is proved.** Without a solver, or where it says "so far", it covers every case up to N of each (2 unless you

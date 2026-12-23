@@ -464,3 +464,12 @@ describe('code back to sentences', () => {
     expect(said([program, 'lift', 'gone.ts'], '.')).toEqual({ out: '', err: 'There is no file gone.ts.\n', code: 1 })
   })
 })
+
+test('whether two programs do anything different, and how it shows', () => {
+  const USERS = 'A user has a name and an active flag.\nA session belongs to a user.\nGet users with active equals true as active users.\n'
+  const compare = (a: string, b: string) => ask<{ apart: { steps: string[]; ends: string[] }[]; unsure: boolean }>({ ask: 'compare', files: [{ path: '/a.given', text: USERS + a }, { path: '/b.given', text: USERS + b }], path: '/a.given', other: '/b.given', upto: 2 })
+  expect(compare('Only add a session when its user is in active users.', "Only add a session when its user's active equals true.")).toEqual({ apart: [], unsure: false })
+  const { apart } = compare('Only add a session when its user is in active users.', '')
+  expect(apart.length).toBeGreaterThan(0)
+  expect(apart[0]!.steps.join()).toContain('session')
+})
