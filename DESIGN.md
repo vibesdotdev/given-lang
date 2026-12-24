@@ -462,7 +462,8 @@ the most the checker had, and with names of 62 letters without a space:
 
 ## Targets from anywhere
 
-Six targets live here: Blood, TypeScript, Svelte, SQLite, Postgres and MySQL. Any other is a program: `given build app.given --to ./my-target`. It reads one JSON
+Six targets live here: Blood, TypeScript, Svelte, SQLite, Postgres and MySQL. Any other is a program, or
+[a folder that says what it is](design/targets/folder.md) and can come from elsewhere with `given add`: `given build app.given --to ./my-target`. The program reads one JSON
 message from its input, writes one answer and stops, so it can be written in anything.
 
 | Sent | Answered with |
@@ -473,7 +474,7 @@ message from its input, writes one answer and stops, so it can be written in any
 - **A target is not trusted.** It is accepted when it agrees with the checker on every change tried: the same
   things afterwards, the same numbers and sets, and a sentence that says no where one should. So a person or a model
   can write one. This is testing, as bounded as the rest, and says nothing about what a page looks like.
-- **[examples/targets/python](examples/targets/python) is one,** in about 200 lines, and agrees on every sample. It is
+- **[examples/targets/python](https://github.com/vibesdotdev/given-lang/tree/main/examples/targets/python) is one,** in about 200 lines, and agrees on every sample. It is
   written against nothing but the message, which is how we know that the message says enough.
 - The ones that live here go through the same comparison, but are given the middle form instead of the published one.
   Their code has to stay close to the wording, so that it reads well and can be lifted back into sentences.

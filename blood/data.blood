@@ -81,7 +81,7 @@ fn Spec.plan(s: Spec, db: Shape, path: str, rules: bool) -> Plan needs { std.sys
             for c in has { if c.name == "id" && !c.is_number() { out.problems.push("The \"id\" in \"$table\" is ${if c.kind.is_empty() { "untyped" } else { c.kind }}, and here an id is a whole number.") } }
             for f in t.fields {
                 let .Some(c) = column_for(has, f.name) else {
-                    out.needs.push(Needed { why: "a ${t.name} has a ${f.name} now", run: "ALTER TABLE ${w.q(table)} ADD COLUMN ${w.column(f).replace(" NOT NULL DEFAULT 0 REFERENCES", " DEFAULT NULL REFERENCES")};" })
+                    out.needs.push(Needed { why: "${an(t.name)} has a ${f.name} now", run: "ALTER TABLE ${w.q(table)} ADD COLUMN ${w.column(f).replace(" NOT NULL DEFAULT 0 REFERENCES", " DEFAULT NULL REFERENCES")};" })
                     continue
                 }
                 if !f.fits(c) { out.problems.push("A ${t.name}'s ${f.name} is a ${kind_name(f.kind)} in the sentences, but \"$table.${c.name}\" is ${if c.kind.is_empty() { "untyped" } else { c.kind }}.") }

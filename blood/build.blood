@@ -25,10 +25,14 @@ pub struct Stopped { why: str }
 struct Untried { why: str }
 
 /// A target that is kept here, or any program that reads a message and answers it.
-pub enum Target { Blood, TypeScript, Svelte, Sqlite, Postgres, Mysql, Program { path: str, name: str } }
-pub fn Target.name(t: Target) -> str { match t { .Blood => "blood", .TypeScript => "typescript", .Svelte => "svelte", .Sqlite => "sqlite", .Postgres => "postgres", .Mysql => "mysql", .Program { name, .. } => name.clone() } }
+pub enum Target { Blood, TypeScript, Svelte, Sqlite, Postgres, Mysql, Program { path: str, name: str }, Kit { kit: Kit } }
+pub fn Target.name(t: Target) -> str { match t { .Blood => "blood", .TypeScript => "typescript", .Svelte => "svelte", .Sqlite => "sqlite", .Postgres => "postgres", .Mysql => "mysql", .Program { name, .. } => name.clone(), .Kit { kit } => kit.name.clone() } }
+/// One that is still written in here, by its name.
+pub fn built_in(name: str) -> Option<Target> { match name { "blood" => .Some(.Blood), "typescript" => .Some(.TypeScript), "svelte" => .Some(.Svelte), "sqlite" => .Some(.Sqlite), "postgres" => .Some(.Postgres), "mysql" => .Some(.Mysql), _ => .None } }
+/// Who does the writing: Given itself, when the target says that this is still so.
+fn Target.writer(t: Target) -> Target { if t is .Kit { kit } { if kit.inside { if built_in(kit.name) is .Some(b) { return b.clone() } } }; t.clone() }
 
-pub struct Built { written: Vec<str> = [], kept: u64 = 0, removed: Vec<str> = [], edited: Vec<str> = [], cases: u64 = 0, unchanged: bool = false, wrong: str = "", untried: str = "" }
+pub struct Built { written: Vec<str> = [], kept: u64 = 0, removed: Vec<str> = [], edited: Vec<str> = [], cases: u64 = 0, unchanged: bool = false, wrong: str = "", untried: str = "", broken: str = "" }
 struct Held { cases: u64, wrong: str }
 
 const NOTHING: str = "nothing could be tried, because no change in this program ever comes to an end"
@@ -44,12 +48,15 @@ fn write(path: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
 /// What an answer to one of these is given by.
 fn answer_name(t: Thing) -> str { camel("answer ${t.name}") }
 /// Every file of a program in what this target makes.
-pub fn units(spec: Spec, target: Target, own: Vec<File> = [], ways: Vec<(str, str)> = []) -> Vec<File> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd } {
-    if target is .Svelte { if spec.bare_header() is .Some(n) { fail Stopped { why: "Statement $n asks for a header, and nothing says what is in it. Say what the page is called: \"The page is called \"…\".\" Or put something in it: \"Put … in the header.\"" } } }
-    match target { .Blood => spec.in_blood(), .TypeScript => spec.made_by(["typescript"], own, ways)?, .Svelte => spec.made_by(["svelte", "typescript"], own, ways)?, .Sqlite => spec.in_sqlite(), .Postgres => spec.in_postgres(), .Mysql => spec.in_mysql(), .Program { path, name } => generated(spec, path, name)? }
+pub fn units(spec: Spec, asked: Target, own: Vec<File> = [], ways: Vec<(str, str)> = []) -> Vec<File> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd } {
+    let target = asked.writer()
+    let pages = match target { .Svelte => true, .Kit { kit } => kit.does("pages"), _ => false }
+    if pages { if spec.bare_header() is .Some(n) { fail Stopped { why: "Statement $n asks for a header, and nothing says what is in it. Say what the page is called: \"The page is called \"…\".\" Or put something in it: \"Put … in the header.\"" } } }
+    match target { .Blood => spec.in_blood(), .TypeScript => spec.made_by(["typescript"], own, ways)?, .Svelte => spec.made_by(["svelte", "typescript"], own, ways)?, .Sqlite => spec.in_sqlite(), .Postgres => spec.in_postgres(), .Mysql => spec.in_mysql(), .Program { path, name } => generated(spec, .Itself { path: path.clone() }, name)?, .Kit { kit } => kit.units(spec, own, ways)? }
 }
 /// Holds what is in a folder to the sentences, whoever wrote it, with at most so many changes.
-pub fn hold(spec: Spec, target: Target, dir: str, upto: u64, most: u64 = 4000) -> Built needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd, std.sys.IoError } {
+pub fn hold(spec: Spec, asked: Target, dir: str, upto: u64, most: u64 = 4000) -> Built needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd, std.sys.IoError } {
+    let target = asked.writer()
     let out = Built {}
     let held = try { match target { .Blood => spec.held_in_blood(dir, upto)?, .Svelte => spec.held(target, "$dir/logic", upto, most)?, _ => spec.held(target, dir, upto, most)? } } catch { Untried { why } => { out.untried = why; Held { cases: 0, wrong: "" } }, _ => ? }
     out.cases = held.cases
@@ -57,51 +64,103 @@ pub fn hold(spec: Spec, target: Target, dir: str, upto: u64, most: u64 = 4000) -
     out
 }
 
-pub fn build(spec: Spec, target: Target, dir: str, mut lock: Lock, upto: u64) -> Built needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd, std.sys.IoError } {
-    let units = units(spec, target)?
-    units.sort_by { (a: File, b: File) -> Ordering => a.path.cmp(b.path) }
-    let name = target.name()
-    let was = Output { target: name.clone(), files: [], agrees: .None }
-    for b in lock.built { if b.target == name { was = b.clone() } }
-    let out = Built {}
-    let now: Vec<(str, str)> = []
+/// Whatever wrote these, nothing goes outside the folder: not by its name, and not through a link that somebody put there, say with an app that they
+/// sent. The folder itself may be a link, as that is for whoever builds to say.
+pub fn stays_in(path: str, dir: str) needs { std.sys.Fs } fails { Stopped } {
+    if unsafe_path(path) is .Some(why) { fail Stopped { why: "I don't write ${plain(path)}: $why." } }
+    let at = dir.clone()
+    for p in path.split("/") {
+        at = "$at/$p"
+        let link = try { std.sys.Fs.lstat(at)?.kind is .Symlink } catch { std.sys.IoError { .. } => false }
+        if link { fail Stopped { why: "I don't write $path in $dir, because $at is a link that leads somewhere else. Remove it if you want this written." } }
+    }
+}
+
+/// What has to happen in a folder so that these files are in it. `now` is what was meant to be in each, by its hash.
+pub struct Placing { write: Vec<File> = [], drop: Vec<str> = [], kept: u64 = 0, edited: Vec<str> = [], now: Vec<(str, str)> = [] }
+/// `shy`: a file that was there before Given ever wrote one is left alone too.
+pub fn placing(units: Vec<File>, dir: str, was: Vec<(str, str)>, shy: bool) -> Placing needs { std.sys.Fs } fails { Stopped } {
+    let out = Placing {}
     for u in units {
-        let path = "$dir/${u.path}"
-        let disk = on_disk(path)
+        stays_in(u.path, dir)?
+        let disk = on_disk("$dir/${u.path}")
         let old: Option<str> = .None
-        for f in was.files { if f.0 == u.path { old = .Some(f.1.clone()) } }
+        for f in was { if f.0 == u.path { old = .Some(f.1.clone()) } }
         if old is .Some(o) { if disk is .Some(d) { if d != o { // someone changed this by hand: never write over it
             out.edited.push(u.path.clone())
-            now.push((u.path.clone(), o.clone()))
+            out.now.push((u.path.clone(), o.clone()))
             continue
         } } }
         let hash = hash_file(u.text)
-        now.push((u.path.clone(), hash.clone()))
-        if disk is .Some(d) { if d == hash { out.kept += 1; continue } }
-        write(path, u.text)?
-        out.written.push(u.path.clone())
+        if disk is .Some(d) { if d == hash { out.now.push((u.path.clone(), hash.clone())); out.kept += 1; continue }; if shy && old.is_none() { out.edited.push(u.path.clone()); continue } }
+        out.now.push((u.path.clone(), hash.clone()))
+        out.write.push(u.clone())
     }
-    for f in was.files {
-        if (now.find_index { x => x.0 == f.0 }).is_some() { continue }
-        let path = "$dir/${f.0}"
-        let .Some(disk) = on_disk(path) else { continue }
-        if disk != f.1 { out.edited.push(f.0.clone()); continue }
-        std.sys.Fs.remove(path)?
-        out.removed.push(f.0.clone())
+    for f in was {
+        if (out.now.find_index { x => x.0 == f.0 }).is_some() || unsafe_path(f.0).is_some() { continue }
+        stays_in(f.0, dir)?
+        let .Some(disk) = on_disk("$dir/${f.0}") else { continue }
+        if disk != f.1 { out.edited.push(f.0.clone()) } else { out.drop.push(f.0.clone()) }
     }
-    let key = told_key(spec, upto, now, out.edited)?
+    out
+}
+pub fn Placing.done(p: Placing, dir: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    for f in p.write { write("$dir/${f.path}", f.text)? }
+    for f in p.drop { std.sys.Fs.remove("$dir/$f")? }
+}
+fn Lock.built_for(l: Lock, name: str) -> Output { for b in l.built { if b.target == name { return b.clone() } }; Output { target: name.clone(), files: [], agrees: .None } }
+fn Lock.now_built(mut l: Lock, next: Output) { if (l.built.find_index { b => b.target == next.target }) is .Some(i) { l.built[i] = next.clone() } else { l.built.push(next.clone()) } }
+
+/// Why what is in this folder can't be made into an app, asked of what the target says for that. It needs what "given run" puts beside it: with
+/// `asked` false, that wasn't there. What somebody edited by hand can do what the sentences say and still be broken like this.
+pub struct Compiled { asked: bool, wrong: str = "" }
+pub fn compiled(target: Target, dir: str, beside: str) -> Compiled needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, std.sys.IoError } {
+    let .Kit { kit } = target else { return Compiled { asked: false } }
+    let .Some(r) = kit.run else { return Compiled { asked: false } }
+    if r.compiles.is_empty() { return Compiled { asked: false } }
+    if !r.installs.is_empty() && !std.sys.Fs.exists("$beside/${r.installs}")? { return Compiled { asked: false } }
+    for w in r.compiles { if w.starts_with("./") && !std.sys.Fs.exists("$beside/$w")? { return Compiled { asked: false } } }
+    let (program, gone) = found_program(r.compiles[0], kit.needs, false)
+    if !gone.is_empty() { return Compiled { asked: false } }
+    let words: Vec<str> = []
+    for w in r.compiles { words.push(gaps_filled(w, [("built", .Text(std.path.relative(beside, dir)))])?) }
+    let ran = run(program, words.slice(1, words.len()), beside, std.bytes.Bytes.new())?
+    let why = std.text.trim("${ran.err}\n${ran.out}")
+    Compiled { asked: true, wrong: if ran.ok { "" } else if why.is_empty() { "${std.text.join(words, " ")} did not end well, and didn't say why." } else { why.clone() } }
+}
+
+/// `own`: patterns of whoever makes the app. With `aside`, it is tried in that folder first, and `dir` stays as it was unless it does what the sentences say.
+pub fn build(spec: Spec, target: Target, dir: str, mut lock: Lock, upto: u64, aside: str = "", own: Vec<File> = []) -> Built needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd, std.sys.IoError } {
+    let units = units(spec, target, own)?
+    units.sort_by { (a: File, b: File) -> Ordering => a.path.cmp(b.path) }
+    let name = target.name()
+    let was = lock.built_for(name)
+    let put = placing(units, dir, was.files, false)?
+    let out = Built { written: put.write.map { f => f.path.clone() }, kept: put.kept, removed: put.drop.clone(), edited: put.edited.clone() }
+    let held: Option<Built> = .None
+    if !aside.is_empty() && !out.written.is_empty() {
+        stays_in(std.path.relative(folder(dir), aside), folder(dir))? // as all that is in it is removed
+        if std.sys.Fs.exists(aside)? { std.sys.Fs.remove_tree(aside)? }
+        for u in units { write("$aside/${u.path}", if out.edited.contains(u.path) { std.sys.Fs.read_text("$dir/${u.path}") ?? u.text.clone() } else { u.text.clone() })? }
+        let h = hold(spec, target, aside, upto)?
+        if h.wrong.is_empty() { h.broken = compiled(target, aside, folder(dir))?.wrong }
+        std.sys.Fs.remove_tree(aside)?
+        if !h.wrong.is_empty() || !h.broken.is_empty() { return h }
+        held = .Some(h)
+    }
+    put.done(dir)?
+    let key = told_key(spec, upto, put.now, out.edited)?
     let agrees: Option<Agreed> = .None
     if was.agrees is .Some(a) { if a.key == key && out.written.is_empty() { agrees = .Some(a.clone()) } }
     if agrees is .Some(a) { out.cases = a.cases; out.unchanged = true }
     else {
-        let held = hold(spec, target, dir, upto)?
-        out.cases = held.cases
-        out.wrong = held.wrong.clone()
-        out.untried = held.untried.clone()
-        if held.wrong.is_empty() && out.untried.is_empty() { agrees = .Some(Agreed { key: key.clone(), cases: held.cases }) }
+        let h = if held is .Some(x) { x.clone() } else { hold(spec, target, dir, upto)? }
+        out.cases = h.cases
+        out.wrong = h.wrong.clone()
+        out.untried = h.untried.clone()
+        if h.wrong.is_empty() && h.untried.is_empty() { agrees = .Some(Agreed { key: key.clone(), cases: h.cases }) }
     }
-    let next = Output { target: name.clone(), files: now, agrees }
-    if (lock.built.find_index { b => b.target == name }) is .Some(i) { lock.built[i] = next } else { lock.built.push(next) }
+    lock.now_built(Output { target: name.clone(), files: put.now.clone(), agrees })
     out
 }
 
@@ -139,8 +198,17 @@ fn said_in(path: str) -> str needs { std.sys.Fs } { try { std.text.from_utf8_los
 
 // ---- a target that is a program
 
-fn ask(path: str, name: str, what: str, message: std.bytes.Bytes) -> std.json.Value needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
-    let ran = try { run(path, [], "", message)? } catch { std.sys.IoError { .. } => fail Stopped { why: "$name can't be run." } }
+fn ask(who: Who, name: str, what: str, message: std.bytes.Bytes) -> std.json.Value needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, Untried } {
+    let ran = try {
+        match who {
+            .Itself { path } => run(path, [], "", message)?
+            .Words { words, needs } => {
+                let (program, gone) = found_program(words[0], needs, true)
+                if !gone.is_empty() { fail Untried { why: "$name needs $gone." } }
+                run(program, words.slice(1, words.len()), "", message)?
+            }
+        }
+    } catch { std.sys.IoError { .. } => fail Stopped { why: "$name can't be run." }, _ => ? }
     answer(ran, name, what)?
 }
 fn answer(ran: Ran, name: str, what: str) -> std.json.Value fails { Stopped } {
@@ -150,14 +218,14 @@ fn answer(ran: Ran, name: str, what: str) -> std.json.Value fails { Stopped } {
 fn first(s: str, most: u64) -> str { if s.len <= most { s.clone() } else { let b: [u8] = s; std.text.from_utf8_lossy(b[0..most]) } }
 fn last(s: str, most: u64) -> str { if s.len <= most { s.clone() } else { let b: [u8] = s; std.text.from_utf8_lossy(b[b.len - most..b.len]) } }
 
-fn generated(spec: Spec, path: str, name: str) -> Vec<File> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd } {
+fn generated(spec: Spec, who: Who, name: str) -> Vec<File> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd } {
     let j = Json.new()
     j.open('{')
     j.says("ask", "generate")
     j.key("program")
     j.core(lower(spec))
     j.close('}')
-    let said = ask(path, name, "generate", j.out)?
+    let said = try { ask(who, name, "generate", j.out)? } catch { Untried { why } => fail Stopped { why }, _ => ? }
     if given.member(said, "cannot") is .Some(all) {
         let why = ""
         for c in given.items(all)? { why.push("\n  Statement ${given.text_of(c, "n")?}: ${given.text_of(c, "why")?}") }
@@ -166,12 +234,9 @@ fn generated(spec: Spec, path: str, name: str) -> Vec<File> needs { std.sys.Env,
     let .Some(files) = given.member(said, "files") else { fail Stopped { why: "$name answered without any files" } }
     let out: Vec<File> = []
     for f in given.items(files)? {
-        let said_at = given.text_of(f, "path")?
-        let at = std.path.normalize(said_at)
-        if at.starts_with("/") || at.starts_with("..") { fail Stopped { why: "$name wants to write outside its folder: $said_at" } }
-        out.push(File { path: at, text: given.text_of(f, "text")? })
+        out.push(File { path: given.text_of(f, "path")?, text: given.text_of(f, "text")? })
     }
-    out
+    held_inside(out, name)?
 }
 
 /// The checker leaves out what can't matter. A target is told everything.
@@ -263,10 +328,13 @@ fn Spec.held(s: Spec, target: Target, dir: str, upto: u64, most: u64) -> Held ne
     if target is .Sqlite { return s.compared(name, all, s.tried_in_sqlite(dir, all)?)? }
     if target is .Postgres { return s.compared(name, all, s.tried_in_postgres(dir, all)?)? }
     if target is .Mysql { return s.compared(name, all, s.tried_in_mysql(dir, all)?)? }
+    // Whoever wrote it tries it: nobody else knows how it is started.
+    let who: Option<(Who, str, str)> = match target { .Program { path, .. } => .Some((Who.Itself { path: path.clone() }, dir.clone(), "")), .Kit { kit } => if kit.tries(dir) is .Some(x) { .Some((x.0.asked(), x.1.clone(), x.0.told(s)?)) } else { .None }, _ => .None }
+    if target is .Kit { .. } { if who.is_none() { fail Untried { why: "$name has no \"program\" that tries what it wrote." } } }
     let j = Json.new()
     j.open('{')
-    if target is .Program { .. } { j.says("ask", "try"); j.key("program"); j.core(c) } else { j.called(s) }
-    j.says("dir", dir)
+    if who.is_some() { j.says("ask", "try"); j.key("program"); j.core(c); if who is .Some(w) { if !w.2.is_empty() { j.says("told", w.2) } } } else { j.called(s) }
+    j.says("dir", if who is .Some(w) { w.1.clone() } else { dir.clone() })
     j.key("cases")
     j.open('[')
     for x in all.all {
@@ -282,7 +350,7 @@ fn Spec.held(s: Spec, target: Target, dir: str, upto: u64, most: u64) -> Held ne
     }
     j.close(']')
     j.close('}')
-    let said = if target is .Program { path, .. } { ask(path, name, "try", j.out)? } else { run_script(name, RUN, j.out, ["node", "bun", "deno"], "Trying what was generated needs Node 22.18 or later, Bun or Deno")? }
+    let said = if who is .Some(w) { ask(w.0, name, "try", j.out)? } else { run_script(name, RUN, j.out, ["node", "bun", "deno"], "Trying what was generated needs Node 22.18 or later, Bun or Deno")? }
     s.compared(name, all, said)?
 }
 fn Spec.compared(s: Spec, name: str, all: given.Cases, said: std.json.Value) -> Held fails { given.Odd } {
@@ -329,7 +397,7 @@ fn Json.called(mut j: Json, s: Spec) {
     j.texts("buttons", buttons)
     j.close('}')
 }
-priv const OLD: str = "is too old to run TypeScript" // run.mjs says so
+priv const OLD: str = "is too old to run TypeScript" // try.mjs says so
 /// Runs one of the scripts kept here with whatever there is to run it.
 fn run_script(name: str, script: str, message: std.bytes.Bytes, by: Vec<str>, needs: str) -> std.json.Value needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, Untried, std.sys.IoError } {
     let at = own_folder()?
