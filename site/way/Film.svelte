@@ -88,8 +88,8 @@
     place(); wake()
   }
   function play() {
-    if (running) { running = auto = false; return }
-    const done = t >= scene.lasts
+    if (running && !over) { running = auto = false; return }
+    const done = over || t >= scene.lasts
     running = auto = true
     if (done) void go(i < SCENES.length - 1 ? i + 1 : 0)
     wake()
@@ -109,6 +109,7 @@
   const touch = (does: () => void) => { if (running || t < scene.lasts) end(); running = auto = false; does(); wake() }
   function key(e: KeyboardEvent) {
     if (e.metaKey || e.ctrlKey || e.altKey) return
+    if ((e.target as HTMLElement).closest('input')) return // that is typing
     if (e.key === 'ArrowRight') next(); else if (e.key === 'ArrowLeft') void back(); else if (e.key === ' ' && !(e.target as HTMLElement).closest('button, a')) { e.preventDefault(); play() }
   }
   onMount(() => {
@@ -187,7 +188,7 @@
   </div>
 
   <div class="controls">
-    <button type="button" class="play" onclick={play} aria-label={over ? 'Play again' : running ? 'Pause' : 'Play'}><svg viewBox="0 0 24 24" aria-hidden="true">{#if running}<path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" />{:else if over}<path d="M12 5V1.5L6.5 6.5 12 11.500V8a5 5 0 1 1-5 5H4a8 8 0 1 0 8-8z" />{:else}<path d="M7.500 4.500v15l12-7.500z" />{/if}</svg></button>
+    <button type="button" class="play" onclick={play} aria-label={over ? 'Play again' : running ? 'Pause' : 'Play'}><svg viewBox="0 0 24 24" aria-hidden="true">{#if running && !over}<path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" />{:else if over}<path d="M12 5V1.5L6.5 6.5 12 11.500V8a5 5 0 1 1-5 5H4a8 8 0 1 0 8-8z" />{:else}<path d="M7.500 4.500v15l12-7.500z" />{/if}</svg></button>
     <ol>{#each CHAPTERS as c, n (c.name)}<li style:flex-grow={c.scenes.length}><button type="button" aria-current={n === chapter ? 'step' : undefined} onclick={() => step(SCENES.indexOf(c.scenes[0]!))}><i><b style:transform="scaleX({far(n)})"></b></i><span>{c.name}</span></button></li>{/each}</ol>
     <button type="button" class="plain" disabled={i === 0} onclick={back}>Back</button>
     <button type="button" class="next" disabled={over} onclick={next}>Next<i style:transform="scaleX({running && auto && i < SCENES.length - 1 ? t / scene.lasts : 0})"></i></button>
