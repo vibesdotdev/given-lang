@@ -93,6 +93,7 @@ that has to be installed. It comes second, and then an app can ask for it instea
 **A session** is 32 random bytes in a cookie, and only the SHA-256 of it is kept, with who, since when and until when.
 
 - The cookie is `HttpOnly`, `SameSite=Strict`, `Path=/`, and has no `Domain`. It is `Secure`, with `__Host-` before its name, everywhere but on this computer, where there is no HTTPS.
+- With `Strict`, a link from an email or a chat to a page of the app comes without the cookie. That is all right, as what comes is only the app itself, the same for everyone, and that asks the server once it is there, with the cookie. A test follows such a link from another site.
 - **Its name has something of the app's own,** as in `given-repairs-3f9a1c`: the app's name, and a few signs that are made up once and kept with its data. Cookies of `localhost` go to every port, so with one name for all, signing in to one app would sign you out of another.
   An app on this computer still gets to see the cookies of the others, as no name prevents that. So each looks only at its own, and never writes down any. What it is worth ends with the app that made it.
 - There is a new one at every sign-in. Signing out removes it at the server and ends what that page follows. So does being removed. "Sign out everywhere" and a new password do it for all of that person's.
@@ -102,7 +103,8 @@ that has to be installed. It comes second, and then an app can ask for it instea
 would be one place.
 
 *A stranger can't keep somebody out.* The wait is only for typing a password. A session that is there goes on, a link works, and a browser that this person signed in with before has a mark of its own (a second cookie, worth nothing by itself), with a count of its own. So a stranger's
-tries make only strangers wait. After a hundred wrong ones in a row from elsewhere, the password works only in browsers that have the mark, until the next right one or a link.
+tries make only strangers wait. The mark is as secret as a session, and is kept the same way: only a hash of it, in a cookie that scripts can't read. It ends with "Sign out everywhere" and with a new password. The answer to a wrong
+password is the same with it and without it, so nobody learns from it that an address is known. After a hundred wrong ones in a row from elsewhere, the password works only in browsers that have the mark, until the next right one or a link.
 
 *It can't fill the memory.* For addresses that are known there is a count beside the person. For all others, and for places, there is a table of 100,000 at most, by a hash of 16 bytes made with a key that is new at each start. Each is forgotten after an hour, and when it is full
 the oldest goes. An address longer than 320 letters is refused before anything else. Places are counted by the first 64 bits of an IPv6 address, as one person has all that come after. Links and sessions have a number each at most as well: one link for each person, where a new one ends the old, and
