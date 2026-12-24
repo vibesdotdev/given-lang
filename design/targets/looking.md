@@ -76,6 +76,24 @@ passed with that and the keeping of one's place for the keyboard added. For Reac
 - When that is refused, the form stays open, says why itself, and still has what was typed. "Cancel" then changes nothing. Where nothing is called that, it is Escape.
 - When it is saved, the form is gone, and the keyboard is somewhere sensible.
 
+A form to add something behind a button is looked at in the same way. What was typed in it is still there when it is opened again after Escape, and gone after "Cancel".
+
+## Several pages
+
+Each kind of page is opened by its address, and by the links that lead to it from the first one. For the page of each issue, that is the issue with the most to see.
+
+- Every page has its own first heading, its own title in the tab, and only what the sentences put on it. The links to the pages are there, and the one someone is on has `aria-current="page"`.
+- Whatever has a page of its own is a link to it, in every list and wherever something belongs to it.
+- A link changes the address, starts the page at its top, and the keyboard goes on from its heading. Back leads to where they were, on the link they had followed.
+- Loaded again, or opened from a link that someone sent, it is the same page. For an issue that isn't there, and for an address that nothing is at, the page says so and has a link to go on from.
+- What was typed and not sent is still there after leaving the page and Back. What was refused is no longer said on the next page.
+- Everything done by hand is done on the page where it is, and measured there. Whoever removes the issue whose page they are on gets to the page that lists it, and is told, with `role="status"`.
+
+## Asking first
+
+With `Ask before removing an issue.`, each button that would remove one is pressed, and the question has to be there, name what would go, and have the keyboard in it.
+It is answered with no first: Enter pressed twice, Escape, or "Cancel". Nothing may have changed, and the keyboard is back on the button. Then it is pressed again, and "Remove" has to do it.
+
 ## Whether it can be read
 
 What nobody can read isn't shown. So the colours on the screen are measured, in the light and in the dark, on a phone and on a desktop, and once while something is being refused.
@@ -95,7 +113,7 @@ The numbers are those of WCAG 2, level AA, and [colour.blood](https://github.com
 
 ## What is taken for granted
 
-- **Everything is on one page, and there from the start.** What opens after a click isn't found: a menu, a tab, a dialog with the form to add something in it. The one exception is a form to change something.
+- **What opens is known from a sentence:** a form to change something, a form to add something behind a button, a question. A menu, a tab or anything else that opens after a click isn't found.
 - **A list shows all its lines.** Pages of ten, or lines that are only made when they are scrolled to, count as missing.
 - **A line is found by its place,** once all lines were compared, so two can have the same name. They are the list's own: a form for a new one that is itself a line of the list counts as one line too many.
 - **A box in a list counts as soon as it is left, or on Enter.** One with a "Save" beside it has a button that no sentence knows.
@@ -106,6 +124,9 @@ The numbers are those of WCAG 2, level AA, and [colour.blood](https://github.com
 ## What it can't see
 
 - What happens to a form that is open while someone else changes or removes the same thing, or opens a second one.
+- The page of every single thing: only the one with the most on it is looked at for each kind, and those where something is done by hand.
+- Where someone goes who removes something after a link had led them to its page. It is tried for those who came straight there.
+- Whether a page that waits for its data says so in the meantime.
 - Whether a page is pleasant, or clear to someone who doesn't know it. Boxes that are too small to press aren't measured.
 - What is drawn: on a `<canvas>`, in a picture, or by a stylesheet (`content: "…"`). Inside an `<iframe>` or a closed shadow root there is nothing to find.
 - A list that opens on a click and is made of something else than `<select>` or radio buttons. It is found as a box to choose from without anything in it, and so refused.

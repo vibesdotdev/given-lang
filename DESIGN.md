@@ -464,7 +464,7 @@ the most the checker had, and with names of 62 letters without a space:
 - **What was typed and not saved stays** when its page is left, for each issue by itself, until it is saved or let go of.
 - **Before it asks, it tries.** A button can remove things in many ways, also through a rule. So what it would do is done with every rule, compared, and undone before
   anyone hears of it. If a rule refuses, that is said and nothing is asked.
-- **`--look` can't try these pages yet,** nor a form behind a button or asking first, and says so. `tests/addresses.test.ts` has each of them in a browser, for one app.
+- **`--look` opens each kind of page** by its address and by its links, goes Back, loads it again, opens a form behind a button and answers a question both ways. Of the pages for each of something it looks at the one with the most on it, and not at all of them. `tests/look-pages.test.ts` breaks an app in many ways to see that it is noticed.
 - **An app with pages has to be at the start of its site,** and what isn't there yet, because it is still on its way from a server, is said to be gone.
 - **Whatever is on no other page is on the first,** at "/", so a file without such a sentence means what it did.
 - **Two things that could have the same address are refused** when they are read, and so is a page by a field that two could share.

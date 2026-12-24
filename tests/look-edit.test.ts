@@ -1,5 +1,5 @@
 // Looking at a page with a form to change something: it is opened, filled in and saved as a person would, and a form that does it wrong is
-// caught. What can't be looked at yet is said, and not left out.
+// caught.
 import { afterAll, expect, test } from 'bun:test'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -25,18 +25,6 @@ Each person has a "Remove" button to remove that person.
 const LOOK = ['--to', 'svelte', '--out', 'out', '--look', '--even-if-unsure']
 const open = await browser()
 afterAll(async () => void (await open?.close()), 60_000)
-
-test('what can\'t be looked at yet is said before anything is written', () => {
-  for (const [more, why] of [
-    ['Show a page called "People" at "/people".\nPut people on the page "People".', 'Several pages'], ['Put the form to add an issue behind a "New issue" button.', 'A form that opens with a button'], ['Each issue has a "Remove" button to remove that issue.\nAsk before removing an issue.', 'Asking before something is removed'],
-  ]) {
-    const at = dir()
-    mkdirSync(at, { recursive: true })
-    writeFileSync(join(at, 'app.given'), `${SAID}${more}\n`)
-    const r = given(['build', 'app.given', ...LOOK], at)
-    expect([r.code, r.err, r.out.includes('written')]).toEqual([1, expect.stringContaining(`${why} can't be looked at yet`), false])
-  }
-})
 
 const FORM = 'ChangeIssue.svelte'
 const MISTAKES: [string, string, string | RegExp, string, RegExp][] = [

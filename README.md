@@ -172,7 +172,7 @@ Ask before removing an issue.
 `given check` says if no link leads to a page, or a link goes nowhere. `given run` and `given build --to svelte` write an app where every page has its
 address, Back and reload work, and an issue that is gone says so. Whoever puts the app on a server has to have it answer every address with the app.
 [The design](https://github.com/vibesdotdev/given-lang/blob/main/design/pages/README.md) says what each sentence promises, and
-[issues.given](https://github.com/vibesdotdev/given-lang/tree/main/design/pages/issues) has all of them. `--look` can't try several pages yet, and says so.
+[issues.given](https://github.com/vibesdotdev/given-lang/tree/main/design/pages/issues) has all of them. `--look` opens each kind of page in a browser, by its address and by its links.
 `Show a form to change an issue with title and due.` opens from a "Change" button on each issue in a list, or is on the issue's own page if it has one.
 
 ## Use data from somewhere else

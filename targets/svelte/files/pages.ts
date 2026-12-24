@@ -101,7 +101,8 @@ export function starts(all: Page[], start: Page) {
 export function arrived() {
   if (!moved || going) return
   if (done) { tell(done); done = '' }
-  const link = back && [...document.querySelectorAll<HTMLAnchorElement>('main a')].find((a) => plain(a.pathname) === from)
+  const leads = (where: string) => [...document.querySelectorAll<HTMLAnchorElement>(where)].find((a) => a.origin === location.origin && plain(a.pathname) === from)
+  const link = back && (leads('main a') ?? leads('a')) // one in the page itself before one in the header
   scrollTo(0, back ? heights.get(entry) ?? 0 : 0)
   if (link) link.focus({ preventScroll: true })
   else heading(document.querySelector('h1'))

@@ -88,7 +88,7 @@ function installed(name, dir) {
  *   heading   with its `level`
  *   list      with the `names` it can be found by: its own, its caption, and the heading before it, which is `by`
  *   row       a line of a list or a table, or an <article>
- *   form      what is filled in and sent together. `open`: a dialog that is open, which comes last wherever it is on the page
+ *   form      what is filled in and sent together. `loose`: only boxes and buttons that are kept near each other. `open`: a dialog that is open, which comes last wherever it is on the page
  *   part      a named part of the page. header, main and nav are the parts that have a name of their own
  *   tick, choose, type   a box, by what one does with it, with its label in `names`
  *   press     a button. `off`: it can't be pressed now. `sends`: Enter in the form it is in presses it
@@ -277,7 +277,7 @@ function looking() {
       }
       // What changes while someone listens, such as a number, is on the page like anything else.
       if (what === 'status' || live === 'polite') { const text = one(words(e, true)); if (text) into('alert', { text, polite: true }); inner(); return flush() }
-      if (what === 'link') { into('link', { text: one(words(e)), to: e.getAttribute('href') ?? '' }); return inner() }
+      if (what === 'link') { into('link', { text: one(words(e)), to: e.getAttribute('href') ?? '', ...(e.getAttribute('aria-current') === 'page' ? { here: true } : {}) }); return inner() }
       if (what === 'list' || what === 'feed') { into('list', names()); next.list = next.up; return apart() }
       if (what === 'table' || what === 'grid' || what === 'treegrid') { into('list', names()); next.list = next.up; next.table = { heads: [] }; return apart() }
       if (what === 'row' && at.table) {
@@ -310,7 +310,7 @@ function looking() {
       }
       if (what === 'dialog' || what === 'alertdialog' || ((what === 'form' || what === 'search') && !at.opened && every(e, 'input:not([type=hidden]), select, textarea, [role=textbox], [role=checkbox], [role=switch], [role=radio], [role=combobox], [role=spinbutton]').length) || together.has(e)) {
         const { names: called } = names()
-        into('form', opened.has(e) ? { open: true } : {})
+        into('form', opened.has(e) ? { open: true } : together.has(e) && what !== 'form' ? { loose: true } : {})
         next.opened = opened.has(e) // a <form> in it is the same one
         const at_ = next.up
         const was = title
@@ -355,7 +355,7 @@ function looking() {
     const rest = of.filter((at) => !all[at].names.some((n) => CLOSES.test(n)))
     return calls(all, 'press', press, inIt)[0] ?? of.find((at) => all[at].sends) ?? (rest.length === 1 ? rest[0] : undefined)
   }
-  function find({ list, form, line, press, box, link, opened, nth = 0 }) {
+  function find({ list, form, line, press, box, link, to, own, opened, nth = 0 }) {
     const { all, elements } = read()
     const within = (i, k) => { for (let at = all[i].up; at >= 0; at = all[at].up) if (k.includes(all[at].k)) return at; return -1 }
     const boxes = (among) => BOXES.flatMap((k) => calls(all, k, box, among)).sort((a, b) => a - b)
@@ -376,7 +376,12 @@ function looking() {
       const is = (f) => all[f].names.some((n) => same(n, form)) || buttons(f).some((b) => [all[b].text, ...all[b].names].some((n) => same(n, form)))
       const of = all.map((x, at) => at).filter((at) => all[at].k === 'form' && is(at))[nth]
       if (of !== undefined) i = press !== undefined ? calls(all, 'press', press, (at) => within(at, ['form']) === of)[0] ?? buttons(of).at(-1) : boxes((at) => within(at, ['form']) === of)[0]
-    } else i = calls(all, link !== undefined ? 'link' : 'press', link ?? press, (at) => within(at, ['row', 'form']) < 0 || link !== undefined)[nth]
+    } else if (link !== undefined) i = calls(all, 'link', link, (at) => to === undefined || all[at].to === to)[nth]
+    else {
+      // What the page of something has for that is in no form, and may be kept together.
+      const alone = (at) => { for (let u = all[at].up; u >= 0; u = all[u].up) if (all[u].k === 'row' || (all[u].k === 'form' && !(own && all[u].loose))) return false; return true }
+      i = (box !== undefined ? boxes(alone) : calls(all, 'press', press, alone))[nth]
+    }
     if (i === undefined) throw new Error(`I can't find ${press !== undefined ? `the button "${press}"` : link !== undefined ? `the link "${link}"` : `the box "${box}"`}${list !== undefined ? ` in line ${line + 1} of "${list}"` : form !== undefined ? ` in the form "${form}"` : opened ? ' in the form that opened' : ''}.`)
     return elements[i]
   }
@@ -425,8 +430,9 @@ function looking() {
   async function see(so) {
     const kept = JSON.stringify((await asked('now'))?.world ?? {}) // as it is now: it may be what the page goes on to change
     await new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0) })
+    await new Promise((r) => later(r)) // a dialog says that it closed a moment after it did
     await still()
-    return { page: read().all, ...(so ? { so: JSON.parse(kept) } : {}), ...(trouble.length ? { trouble: trouble[0].split('\n')[0] } : {}) }
+    return { page: read().all, path: location.pathname, title: one(document.title), ...(so ? { so: JSON.parse(kept) } : {}), ...(trouble.length ? { trouble: trouble[0].split('\n')[0] } : {}) }
   }
   /** Steps that need no mouse or keyboard, all at once, as asking a browser anything takes longer than doing it. Stops where the page has to be loaded again. */
   async function steps(all) {
@@ -663,7 +669,7 @@ function looking() {
   /** Everything the Tab key has to reach, in the order it is read. One of what belongs together is enough: the arrow keys do the rest. */
   function stops() {
     const known = new Set()
-    return every(document.body, `${CONTROL}, summary`).filter((e) => {
+    return every(over() ?? document.body, `${CONTROL}, summary`).filter((e) => { // nobody gets to what is behind something open
       if (e.id === 'look-edge' || e.disabled || e.getAttribute('aria-disabled') === 'true' || !e.checkVisibility({ visibilityProperty: true }) || outer(e, '[inert], [aria-hidden=true]')) return false
       if (e.matches('input[type=radio], [role=radio]')) { const group = e.name ? `${e.name} ${every(document.body, 'form').indexOf(e.form)}` : outer(e, '[role=radiogroup]'); if (known.has(group)) return false; known.add(group) }
       return true
@@ -709,8 +715,9 @@ function looking() {
     document.getElementById('look-edge')?.remove()
     const e = Object.assign(document.createElement('button'), { id: 'look-edge' })
     e.style.cssText = 'position: fixed; opacity: 0; width: 1px; height: 1px; min-height: 0; padding: 0; border: 0; pointer-events: none'
-    if (back) document.body.append(e)
-    else document.body.prepend(e)
+    const all = over() ?? document.body
+    if (back) all.append(e)
+    else all.prepend(e)
     scrollTo({ top: back ? document.documentElement.scrollHeight : 0, behavior: 'instant' })
     e.focus({ preventScroll: true })
     settled()
@@ -746,8 +753,17 @@ function looking() {
     const r = wanted.getBoundingClientRect()
     return { to: all[at].text, seen: r.top >= 0 && r.bottom <= innerHeight && holds(wanted, top(r.left + 2, r.top + r.height / 2)) }
   }
-  const held = () => { const e = active(); return !!e && e !== document.body }
-  return { read, says, steps, ready, hand, choice, on, see, measure, colours, inside, out, edge, onto, leave, landed, held }
+  let was = 0
+  /** Someone is about to follow a link: from how far down. */
+  const leaving = () => { was = scrollY }
+  const drawn = () => new Promise((r) => requestAnimationFrame(() => later(r)))
+  /** Where a link led: how far from the top of the page, and whether the keyboard goes on from its heading. */
+  async function arrived() { await drawn(); const e = active(); const h = every(document.body, 'h1, [role=heading][aria-level="1"]').find(shown); return { top: Math.round(scrollY), on: !!e && !!h && e !== document.body && (holds(h, e) || holds(e, h)) } }
+  /** Back: how far from where they were, and where the link goes that the keyboard is on. */
+  async function returned() { await drawn(); return { off: Math.round(Math.abs(scrollY - was)), on: active()?.closest?.('a[href]')?.getAttribute('href') ?? '' } }
+  /** What the keyboard is on, or nothing when it has to start again from the top. */
+  const held = () => { const e = active(); return e && e !== document.body ? says(e) : '' }
+  return { read, says, steps, ready, hand, choice, on, see, measure, colours, inside, out, edge, onto, leave, landed, held, leaving, arrived, returned }
 }
 
 // ---- starting a page
@@ -818,6 +834,14 @@ async function offered(tab) {
   if (!(await tab.evaluate(has))) await tab.waitForFunction(has, undefined, { timeout: 5000 }).catch(() => { throw new Error(OFFERS) })
 }
 
+const marked = (url) => { url.searchParams.set('given-look', ''); return url.href }
+/** The same address again. Whoever followed a link to it doesn't have the mark that Given puts after an address. */
+async function reopened(tab) {
+  const url = new URL(tab.url())
+  if (url.searchParams.has('given-look')) await tab.reload(); else await tab.goto(marked(url))
+  await offered(tab)
+}
+
 /** Each step is a list: what to do, and with what. Gives what was seen by each step that looks at something, and stops when one can't be done. */
 async function walk(tab, steps, trouble) {
   const saw = []
@@ -852,9 +876,14 @@ async function walk(tab, steps, trouble) {
     scheme: ([colorScheme]) => tab.emulateMedia({ colorScheme }),
     colours: ([opened]) => tab.evaluate((o) => look.colours(o), opened),
     tabs: ([back]) => tabs(tab, back),
+    // Another address of the same app, as if someone typed it.
+    go: async ([path]) => { await tab.goto(marked(new URL(path, tab.url()))); await offered(tab) },
+    reload: () => reopened(tab),
+    visit: async ([place, keys]) => { const e = await hand(place); await e.scrollIntoViewIfNeeded(); await tab.evaluate(() => look.leaving()); await press(e, keys); await offered(tab); return tab.evaluate(() => look.arrived()) },
+    back: async () => { await tab.goBack(); await offered(tab); return tab.evaluate(() => look.returned()) },
     follow: async ([place]) => { await (await hand(place)).click(); return tab.evaluate(() => look.landed()) },
   }
-  const looks = ['measure', 'colours', 'tabs', 'follow', 'inside']
+  const looks = ['measure', 'colours', 'tabs', 'follow', 'inside', 'visit', 'back']
   const inside = ['be', 'change', 'again', 'see', 'held']
   const plain = (why) => why.split('\n')[0].replace(/^[\w.]+: (Error: )?/, '')
   for (let i = 0; i < steps.length; i++) {
@@ -866,7 +895,7 @@ async function walk(tab, steps, trouble) {
       const done = await tab.evaluate((all) => look.steps(all), steps.slice(i, to))
       saw.push(...done.saw)
       if (done.failed) return { saw, stopped: { at: i + done.failed.at, why: done.failed.why.split('\n')[0] } }
-      if (done.reload !== undefined) { i += done.reload; await tab.reload(); await offered(tab) } else i = to - 1
+      if (done.reload !== undefined) { i += done.reload; await reopened(tab) } else i = to - 1
     } catch (e) { return { saw, stopped: { at: i, why: trouble[0] ?? plain(e.message) } } }
   }
   return { saw }
@@ -1000,7 +1029,7 @@ function given(logic, names, again) {
       else if (window.clocks[a.every]) window.clocks[a.every]() // what the page itself started, so one that forgot to is noticed
       else throw new Error('Nothing on this page follows the time.')
     },
-    again,
+    ...(again ? { again } : {}),
   }
 }
 
@@ -1009,17 +1038,18 @@ function served(dir, names, svelte, compile) {
   const inside = (code, path) => code.replace(/(\bfrom\s*|\bimport\s*)(['"])([^'"./][^'"]*)\2/g, (all, before, q, name) => { const at = found(name, path, svelte); return at ? `${before}${q}${pathOf(at)}${q}` : all })
   const pathOf = (file) => `/${encodeURI(file.replaceAll('\\', '/').replace(/^\//, ''))}`
   const fileOf = (path) => (process.platform === 'win32' ? decodeURI(path).slice(1) : decodeURI(path))
+  // What someone typed outlives its page there, so only opening the app again lets go of it.
   const start = `
 import { mount, unmount } from 'svelte'
 import App from '${pathOf(join(dir, 'App.svelte'))}'
 import * as logic from '${pathOf(join(dir, 'logic/index'))}'
 const show = () => mount(App, { target: document.body })
 let app = show()
-window.given = (${given})(logic, ${JSON.stringify(names)}, () => { unmount(app); clocks.length = 0; app = show() })`
+window.given = (${given})(logic, ${JSON.stringify(names)}, ${existsSync(join(dir, 'kept.ts')) ? 'undefined' : '() => { unmount(app); clocks.length = 0; app = show() }'})`
   // Time goes by when it is told to.
   const page = () => `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>page</title><script>const clocks = []; window.clocks = clocks; window.setInterval = (run) => clocks.push(run)</script><body><script type="module">${inside(start, join(dir, 'App.svelte'))}</script></body>`
-  return (pathname) => {
-    if (pathname === '/') return ['text/html', page()]
+  return (pathname, whole) => {
+    if (pathname === '/' || whole) return ['text/html', page()]
     const asked = fileOf(pathname)
     const path = [asked, `${asked}.ts`, `${asked}.js`].find((p) => /\.\w+$/.test(p) && existsSync(p))
     if (!path) return undefined
@@ -1039,7 +1069,8 @@ export function main(names, port, from) {
   const give = served(dir, names, svelte, module.createRequire(join(dir, 'page.js'))(join(svelte, 'compiler/index.js')).compile)
   createServer((asked, answer) => {
     const say = (code, type, text) => { answer.writeHead(code, { 'content-type': `${type}; charset=utf-8` }); answer.end(text) }
-    try { const given = give(new URL(asked.url, 'http://x').pathname); if (given) say(200, ...given); else say(404, 'text/plain', '') } catch (e) { say(500, 'text/plain', e.message) }
+    // Every address of the app is the app.
+    try { const given = give(new URL(asked.url, 'http://x').pathname, asked.headers['sec-fetch-dest'] === 'document'); if (given) say(200, ...given); else say(404, 'text/plain', '') } catch (e) { say(500, 'text/plain', e.message) }
   }).listen(port, '127.0.0.1')
 }
 "#
@@ -1553,7 +1584,8 @@ export function starts(all: Page[], start: Page) {
 export function arrived() {
   if (!moved || going) return
   if (done) { tell(done); done = '' }
-  const link = back && [...document.querySelectorAll<HTMLAnchorElement>('main a')].find((a) => plain(a.pathname) === from)
+  const leads = (where: string) => [...document.querySelectorAll<HTMLAnchorElement>(where)].find((a) => a.origin === location.origin && plain(a.pathname) === from)
+  const link = back && (leads('main a') ?? leads('a')) // one in the page itself before one in the header
   scrollTo(0, back ? heights.get(entry) ?? 0 : 0)
   if (link) link.focus({ preventScroll: true })
   else heading(document.querySelector('h1'))

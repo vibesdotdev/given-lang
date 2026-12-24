@@ -579,6 +579,9 @@ priv fn OnPage.box_of(mut x: OnPage, among: Vec<u64>, want: WantedBox) -> Option
 }
 priv fn quoted_each(xs: Vec<str>) -> str { if xs.is_empty() { "nothing" } else { std.text.join(xs.map { o => "\"$o\"" }, ", ") } }
 
+/// Is it said in passing that this was removed?
+fn OnPage.heard_of(x: OnPage, gone: str) -> bool { x.all.any { f => f.kind == .Alert && std.text.contains(f.text, gone) && std.text.contains(std.text.lower(f.text), "removed") } }
+
 /// Whether the page tells whoever is there one of these, or of all it could, none.
 fn OnPage.tells(x: OnPage, why: Vec<str>, could: Vec<str>) -> Option<str> {
     let said: Vec<str> = []
