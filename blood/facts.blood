@@ -20,7 +20,7 @@ fn apart(name: str) -> str {
     std.text.from_utf8_lossy(out)
 }
 /// `label`: what a person reads, as for everything that has one. Given looks for it on the page, so no target makes one up.
-/// `kind`: flag, number, text, date, choice or ref. `blank`: what it is until someone says. `to`: the list a ref is to one of, where
+/// `kind`: flag, number, text, date, choice or ref. `blank`: what it is until someone says. `to`: the list a ref is to one of, where `one` is "a user" and
 /// `shown` is the field that says to a person which one it is, and nothing when only its number can.
 pub fn Spec.field_fact(s: Spec, f: Field) -> given.patterns.Fact {
     let to = NO
@@ -28,6 +28,7 @@ pub fn Spec.field_fact(s: Spec, f: Field) -> given.patterns.Fact {
         let t = s.named(f.to)
         let all: Vec<(str, given.patterns.Fact)> = []
         if s.list_fact(t.plural) is .Of(of) { all = of }
+        all.push(("one", fact("${if among(cut(f.to, 0, 1), "a e i o u") { "an" } else { "a" }} ${f.to}")))
         all.push(("shown", if name_field(t) is .Some(x) { fact(x.name) } else { NO }))
         to = .Of(all)
     }
@@ -36,3 +37,18 @@ pub fn Spec.field_fact(s: Spec, f: Field) -> given.patterns.Fact {
 }
 /// The sentences that something was written from.
 pub fn Spec.says_fact(s: Spec, ms: Vec<Meaning>) -> given.patterns.Fact { .Many(ms.map { m => fact(s.say(m)) }) }
+
+// ---- forms that patterns ask for
+
+fn js(s: str) -> str { std.json.encode<str>(s) }
+fn upper_ascii(b: u8) -> bool { b >= 'A' && b <= 'Z' }
+/// What the file for this is called: plus1User is in plus1-user.
+fn file_name(name: str) -> str {
+    let b: [u8] = name
+    let out = std.bytes.Bytes.new()
+    for i in 0..b.len {
+        if i > 0 && upper_ascii(b[i]) && alnum(b[i - 1]) && !upper_ascii(b[i - 1]) { out.push_byte('-') }
+        out.push_byte(b[i])
+    }
+    std.text.lower(plainly(std.text.from_utf8_lossy(out), true, "-"))
+}

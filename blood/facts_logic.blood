@@ -1,0 +1,255 @@
+namespace given.english
+
+// The logic of a program as facts, for the patterns of whichever target writes it: conditions and sums as trees, what each file is about,
+// and in which order. Like facts.blood, nothing here knows how any language writes it.
+//
+// An expression says with `gone` that it can come to nothing, because it follows a link to something that may not be there any more.
+// Counting with nothing gives nothing, and comparing with nothing is never true, so a comparison says with `sure` that neither side is ever nothing.
+//
+//   flag number text      {value}
+//   one                   {name}              the one that is called so here
+//   me                    {}                  whoever is asking, or nobody
+//   who                   {}                  the id of whoever is asking
+//   named                 {name}              the id of the one that a sentence calls so
+//   field                 {name, of}
+//   find                  {set, id}           the one in there with this id
+//   compare               {how, a, b, sure}   how: equals differs more less at-least at-most
+//   plus minus times      {a, b}
+//   divides               {by, of}            is it divisible by this?
+//   and or                {of}
+//   not                   {of}
+//   some count            {set, one, so}      is there one for which this is so, and how many. No `so`: any of them
+//   empty                 {set}
+//   in                    {value, set, by}    is this the id of one in there, or with `by`, that field of one?
+//   am                    {one, so}           is anyone asking, for whom this is so?
+//
+// A test is {one, so}: is this so of the one with that name? No `so`: it is so of all of them. "Some" is {from, which}: a list and a test.
+
+const NONE_SAID: given.patterns.Fact = .Text("")
+fn maybe(x: Option<str>) -> given.patterns.Fact { fact(x ?? "") }
+fn known(all: Vec<(str, given.patterns.Fact)>) -> given.patterns.Fact { .Of(all.clone()) }
+fn kinded(kind: str, more: Vec<(str, given.patterns.Fact)>) -> given.patterns.Fact {
+    let out: Vec<(str, given.patterns.Fact)> = [("kind", fact(kind))]
+    for x in more { out.push(x.clone()) }
+    .Of(out)
+}
+
+// ---- conditions and sums
+
+/// Might this come to nothing, because it follows a link to something that may be gone?
+fn may_be_nothing(e: Expr) -> bool {
+    match e {
+        .Find { .. } => true
+        .Var { name } => name == "me"
+        .Get { of, .. } => may_be_nothing(of)
+        .Two { op, a, b } => (op == .Plus || op == .Minus || op == .Times) && (may_be_nothing(a) || may_be_nothing(b))
+        _ => false
+    }
+}
+fn is_sum(op: given.Op) -> bool { op == .Plus || op == .Minus || op == .Times }
+/// Does this look at the row being changed?
+fn sees_row(e: Expr) -> bool {
+    match e {
+        .Lit { .. } => false
+        .Var { name } => name == "row"
+        .Get { of, .. } | .Divides { of, .. } | .Not { of } => sees_row(of)
+        .Find { id, .. } => sees_row(id)
+        .Two { a, b, .. } => sees_row(a) || sees_row(b)
+        .And { of } => { for x in of { if sees_row(x) { return true } }; false }
+        .Some { so, .. } | .Count { so, .. } => sees_row(so)
+    }
+}
+
+/// What "it" and "row" are called here, and each name that some and count gave.
+struct Naming { it: str = "", row: str = "", more: Vec<(str, str)> = [] }
+fn Naming.one(c: Naming, name: str) -> str {
+    for i in 0..c.more.len() { let x = c.more[c.more.len() - 1 - i].clone(); if x.0 == name { return x.1.clone() } }
+    if name == "it" { c.it.clone() } else { c.row.clone() }
+}
+fn Naming.taken(c: Naming, name: str) -> bool { if c.it == name || c.row == name { return true }; for x in c.more { if x.1 == name { return true } }; false }
+/// A row is named after its thing, or "other" when that name is already taken.
+fn row_called(t: Thing, it: str) -> str { if t.name == it { "other" } else { t.name.clone() } }
+
+fn op_called(op: given.Op) -> str { match op { .Eq => "equals", .Ne => "differs", .Gt => "more", .Lt => "less", .Ge => "at-least", .Le => "at-most", .Plus => "plus", .Minus => "minus", .Times => "times" } }
+fn lit_fact(x: Lit) -> given.patterns.Fact { let value = match x { .Flag { value } => given.patterns.Fact.Yes(value), .Number { value } => fact("$value"), .Text { value } => fact(value) }; kinded(match x { .Flag { .. } => "flag", .Number { .. } => "number", .Text { .. } => "text" }, [("value", value), ("gone", NO)]) }
+fn one_fact(name: str) -> given.patterns.Fact { kinded("one", [("name", fact(name)), ("gone", NO)]) }
+fn its_fact(name: str, of: str) -> given.patterns.Fact { kinded("field", [("name", fact(name)), ("of", one_fact(of)), ("gone", NO)]) }
+fn compare_fact(op: given.Op, a: given.patterns.Fact, b: given.patterns.Fact, sure: bool) -> given.patterns.Fact { kinded("compare", [("how", fact(op_called(op))), ("a", a.clone()), ("b", b.clone()), ("sure", .Yes(sure))]) }
+
+fn Spec.expr_fact(s: Spec, e: Expr, c: Naming) -> given.patterns.Fact {
+    let gone: (str, given.patterns.Fact) = ("gone", .Yes(may_be_nothing(e)))
+    match e {
+        .Lit { value } => lit_fact(value)
+        .Var { name } => if name == "me" { kinded("me", [gone]) } else { one_fact(c.one(name)) }
+        .Get { field, of } => kinded("field", [("name", fact(field)), ("of", s.expr_fact(of, c)), gone])
+        .Find { set, id } => kinded("find", [("set", s.list_fact(set)), ("id", s.expr_fact(id, c)), gone])
+        .Some { set, name, so } => s.each_fact("some", set, name, so, c)
+        .Count { set, name, so } => s.each_fact("count", set, name, so, c)
+        .And { of } => kinded("and", [("of", .Many(of.map { x => s.expr_fact(x, c) }))])
+        .Not { of } => kinded("not", [("of", s.expr_fact(of, c))])
+        .Divides { by, of } => kinded("divides", [("by", fact("$by")), ("of", s.expr_fact(of, c))])
+        .Two { op, a, b } => {
+            if is_sum(op) { return kinded(op_called(op), [("a", s.expr_fact(a, c)), ("b", s.expr_fact(b, c)), gone]) }
+            compare_fact(op, s.expr_fact(a, c), s.expr_fact(b, c), !may_be_nothing(a) && !may_be_nothing(b))
+        }
+    }
+}
+fn Spec.each_fact(s: Spec, kind: str, set: str, name: str, so: Expr, c: Naming) -> given.patterns.Fact {
+    let called = if c.taken(name) { "${name}2" } else { name.clone() }
+    let more = c.clone()
+    more.more.push((name.clone(), called.clone()))
+    let all = if so is .And { of } { of.is_empty() } else { false }
+    kinded(kind, [("set", s.list_fact(set)), ("one", fact(called)), ("so", if all { NONE_SAID } else { s.expr_fact(so, more) })])
+}
+/// `it`: what the sentence is about, which has this name.
+fn Spec.value_fact(s: Spec, v: Value, it: str, row: str) -> given.patterns.Fact {
+    match v {
+        .Lit { value } => lit_fact(value)
+        .Its { field } => its_fact(field, it)
+        .Calc { of } => s.expr_fact(of, Naming { it: it.clone(), row: row.clone() })
+        .Named { name } => if name == "me" { kinded("who", []) } else { kinded("named", [("name", fact(name))]) }
+    }
+}
+fn Spec.pred_fact(s: Spec, p: Pred, row: str, it: str) -> given.patterns.Fact {
+    let about = if it.is_empty() { row.clone() } else { it.clone() }
+    match p {
+        .Test { of } => s.expr_fact(of, Naming { row: row.clone(), it: about })
+        .Me { is_so } => kinded("am", [("one", fact("my")), ("so", if is_so is .Some(x) { s.pred_fact(x, "my", "") } else { NONE_SAID })])
+        .Any { of } => kinded("or", [("of", .Many(of.map { x => s.pred_fact(x, row, it) }))])
+        .None { set } => kinded("empty", [("set", s.list_fact(set))])
+        .In { field, not, set, by } => {
+            let there = kinded("in", [("value", its_fact(field, row)), ("set", s.list_fact(set)), ("by", maybe(by))])
+            if not { kinded("not", [("of", there)]) } else { there }
+        }
+        .Two { field, op, value } => {
+            let at = its_fact(field, row)
+            if is_me(value) { return kinded("am", [("one", fact("my")), ("so", compare_fact(op, at, its_fact("id", "my"), true))]) }
+            let sure = if value is .Calc { of } { !may_be_nothing(of) } else { true }
+            compare_fact(op, at, s.value_fact(value, about, row), sure)
+        }
+    }
+}
+/// All of these at once, or nothing when there are none.
+fn Spec.all_fact(s: Spec, ps: Vec<Pred>, row: str, it: str) -> given.patterns.Fact {
+    if ps.is_empty() { return NONE_SAID }
+    if ps.len() == 1 { return s.pred_fact(ps[0], row, it) }
+    kinded("and", [("of", .Many(ps.map { p => s.pred_fact(p, row, it) }))])
+}
+fn Spec.test_fact(s: Spec, ps: Vec<Pred>, t: Thing, it: str) -> given.patterns.Fact {
+    let row = row_called(t, it)
+    known([("one", fact(row)), ("so", s.all_fact(ps, row, it))])
+}
+fn Spec.some_fact(s: Spec, x: Some) -> given.patterns.Fact { known([("from", s.list_fact(x.from)), ("which", s.test_fact(x.so, s.table(x.from), ""))]) }
+
+// ---- what is done
+
+/// Which of a table these are, a named set being one more condition.
+fn Spec.those(s: Spec, which: Some) -> Vec<Pred> {
+    if s.view_at(which.from).is_none() { return which.so.clone() }
+    let out: Vec<Pred> = [.In { field: "id", not: false, set: which.from.clone(), by: .None }]
+    for p in which.so { out.push(p.clone()) }
+    out
+}
+
+/// Each is done to a thing's own table, `set`. A change says with `sees` that what it becomes depends on the one that changes.
+fn Spec.effect_fact(s: Spec, e: Effect, it: str) -> given.patterns.Fact {
+    match e {
+        .Add { thing, with, each } => {
+            let row = if each is .Some(u) { row_called(s.table(u), it) } else { it.clone() }
+            let of = with.map { x => known([("name", fact(x.0)), ("value", s.value_fact(x.1, it, row))]) }
+            kinded("add", [("set", s.list_fact(plural(thing))), ("with", .Many(of)), ("each", if each is .Some(u) { s.list_fact(u) } else { NONE_SAID }), ("one", fact(row))])
+        }
+        .Remove { which } => { let t = s.table(which.from); kinded("remove", [("set", s.list_fact(t.plural)), ("which", s.test_fact(s.those(which), t, it))]) }
+        .Set { which, field, value, how } => {
+            let t = s.table(which.from)
+            let row = row_called(t, it)
+            let sees = if value is .Calc { of } { sees_row(of) } else { false }
+            kinded(match how { .To => "set", .Up => "up", .Down => "down" }, [("set", s.list_fact(t.plural)), ("which", s.test_fact(s.those(which), t, it)), ("one", fact(row)), ("field", fact(field)), ("value", s.value_fact(value, it, row)), ("sees", .Yes(sees))])
+        }
+    }
+}
+fn Spec.effects_fact(s: Spec, es: Vec<Effect>, it: str) -> given.patterns.Fact { .Many(es.map { e => s.effect_fact(e, it) }) }
+
+// ---- what a program is made of
+
+/// "@db.users" is the table "users" of the store called "db".
+fn place_of(from: str, t: Thing) -> (str, str) {
+    let at = std.text.rfind(from, ".") ?? { return (cut(from, 1, from.len), t.plural.clone()) }
+    (cut(from, 1, at), cut(from, at + 1, from.len))
+}
+/// Where each thing that is kept is kept: the thing, its store and its table.
+fn Spec.places(s: Spec) -> Vec<(Thing, str, str)> {
+    let out: Vec<(Thing, str, str)> = []
+    for t in s.things { for x in s.sources { if x.m.thing == t.name { let p = place_of(x.m.from, t); out.push((t.clone(), p.0.clone(), p.1.clone())); break } } }
+    out
+}
+
+fn values_fact(all: Vec<(str, Lit)>) -> given.patterns.Fact { .Many(all.map { x => known([("name", fact(x.0)), ("value", lit_fact(x.1))]) }) }
+/// `blank`: what each field is until someone says. `start`: how the only one there is starts.
+fn Spec.thing_fact(s: Spec, t: Thing) -> given.patterns.Fact {
+    known([("name", fact(t.name)), ("list", s.list_fact(t.plural)), ("fields", .Many(t.fields.map { f => s.field_fact(f) })),
+        ("blank", values_fact(t.fields.map { f => (f.name.clone(), f.blank()) })), ("single", .Yes(t.single.is_some())), ("start", if t.single is .Some(with) { values_fact(with) } else { NONE_SAID })])
+}
+fn Spec.limit_fact(s: Spec, l: Limit, told: str, n: str) -> given.patterns.Fact {
+    match l {
+        .Never { which } => kinded("never", [("which", s.some_fact(which)), ("told", fact(told)), ("n", fact(n))])
+        .AtMost { max, of, per } => kinded("at-most", [("max", fact("$max")), ("which", s.some_fact(of)), ("per", maybe(per)), ("told", fact(told)), ("n", fact(n))])
+    }
+}
+/// `name`: what a file for it is called, "s006", or "s006 2" for the second thing that a sentence means.
+fn Spec.rule_fact(s: Spec, r: Ruled) -> given.patterns.Fact {
+    let told = s.tells_of(r)
+    let what = match r.m {
+        .Every { m } => kinded("every", [("seconds", fact("${m.seconds}")), ("does", s.effects_fact(m.does, ""))])
+        .Refuse { what: l } => s.limit_fact(l, told, r.n)
+        .Guard { m } => {
+            let t = s.named(m.thing)
+            kinded(if m.settled { "settled" } else { "only" }, [("act", fact(act_name(m.act))), ("set", s.list_fact(t.plural)), ("field", maybe(m.field)), ("which", s.test_fact(m.when, t, ""))])
+        }
+        .Rule { m } => { let it = s.table(m.set.from).name; kinded("when", [("added", .Yes(m.added)), ("which", s.some_fact(m.set)), ("one", fact(it)), ("so", s.all_fact(m.so, it, it)), ("does", s.effects_fact(m.does, it))]) }
+        _ => NONE_SAID
+    }
+    known([("name", fact("${slug(r.n)}${if r.k > 1 { " ${r.k}" } else { "" }}")), ("n", fact(r.n)), ("said", fact(s.say(r.m))), ("told", fact(told)), ("what", what)])
+}
+/// `sum`: what to add up for each `one`, and nothing when they are only counted.
+fn Spec.total_fact(s: Spec, v: Number) -> given.patterns.Fact {
+    let row = s.table(v.of.from).name
+    let sum = NONE_SAID
+    for i in 0..v.sum.len() { let one = its_fact(v.sum[i], row); sum = if i == 0 { one } else { kinded("times", [("a", sum.clone()), ("b", one), ("gone", NO)]) } }
+    known([("name", fact(v.name)), ("said", fact(s.say(.Number { m: v.clone() }))), ("which", s.some_fact(v.of)), ("one", fact(row)), ("sum", sum)])
+}
+/// `set`: the list whose every one has this button, and nothing for one that stands alone.
+fn Spec.press_fact(s: Spec, i: u64) -> given.patterns.Fact {
+    let b = s.buttons[i].m.clone()
+    let it = if b.set is .Some(set) { s.table(set).name } else { "" }
+    known([("button", s.button_fact(i)), ("said", fact(s.say(.Button { m: b.clone() }))), ("set", if b.set is .Some(set) { s.list_fact(set) } else { NONE_SAID }), ("one", fact(it)), ("does", s.effects_fact(b.does, it))])
+}
+/// Something that is answered from outside.
+fn Spec.question_fact(s: Spec, o: Outside) -> given.patterns.Fact {
+    known([("name", fact(o.thing)), ("set", s.list_fact(s.named(o.thing).plural)), ("said", fact(s.say(.Outside { m: o.clone() }))), ("by", fact(o.by)),
+        ("answers", .Many(o.answers.map { a => fact(a) })), ("gives", .Many(o.gives.map { f => fact(f.name) })), ("after", if o.after is .Some(a) { fact("$a") } else { NONE_SAID })])
+}
+
+/// Everything there is to write the logic from.
+pub fn Spec.logic_fact(s: Spec) -> given.patterns.Fact {
+    let links: Vec<given.patterns.Fact> = []
+    for t in s.things { for f in t.fields { if f.kind == .Ref { links.push(known([("set", s.list_fact(t.plural)), ("field", fact(f.name)), ("to", s.list_fact(plural(f.to))), ("told", fact(s.tells_link(t, f))), ("n", fact(said_at(t, f)))])) } } }
+    let buttons: Vec<given.patterns.Fact> = []
+    for i in 0..s.buttons.len() { buttons.push(s.press_fact(i)) }
+    let texts: Vec<given.patterns.Fact> = []
+    for p in s.page { if p.m is .Text(text) { texts.push(fact(text)) } }
+    known([
+        ("things", .Many(s.things.map { t => s.thing_fact(t) })),
+        ("me", if s.me is .Some(me) { known([("set", s.list_fact(s.named(me.0).plural)), ("said", fact(s.say(.Me { thing: me.0.clone() })))]) } else { NONE_SAID }),
+        ("places", .Many(s.places().map { p => known([("thing", s.thing_fact(p.0)), ("source", fact(p.1)), ("table", fact(p.2))]) })),
+        ("names", .Many(s.ones.map { o => known([("name", fact(o.m.name)), ("id", fact("${o.m.id}")), ("said", fact(s.say(.One { m: o.m.clone() })))]) })),
+        ("sets", .Many(s.views.map { v => known([("name", fact(v.m.name)), ("said", fact(s.say(.View { m: v.m.clone() }))), ("of", s.some_fact(v.m.of))]) })),
+        ("numbers", .Many(s.numbers.map { v => s.total_fact(v.m) })),
+        ("rules", .Many(s.ruled(true).map { r => s.rule_fact(r) })),
+        ("links", .Many(links)),
+        ("questions", .Many(s.outsides.map { o => s.question_fact(o.m) })),
+        ("buttons", .Many(buttons)),
+        ("promises", .Many(s.promises.map { p => known([("said", fact(s.say(.Promise { what: p.m.clone() }))), ("what", s.limit_fact(p.m, s.tells(p.n, .Promise { what: p.m.clone() }), p.n))]) })),
+        ("texts", .Many(texts)),
+    ])
+}

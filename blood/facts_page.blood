@@ -17,7 +17,7 @@ fn Spec.reads_fact(s: Spec, r: Reads) -> given.patterns.Fact {
 }
 
 /// A page that is being told, from top to bottom. Its lists and forms are also told by themselves, for a target with a file for each.
-/// `ways`: how a list is shown, where somebody said: "cards".
+/// `ways`: how a list is shown, where somebody said: "cards" is of the kind list.cards, which has to have a pattern of its own.
 struct Telling { s: Spec, titles: Vec<str>, ids: Vec<str>, used: Vec<str> = [], lists: Vec<given.patterns.Fact> = [], forms: Vec<given.patterns.Fact> = [], pieces: Vec<given.patterns.Fact> = [], ways: Vec<(str, str)> = [], reads: Reads = Reads {} }
 
 fn id_for(title: str) -> str {
@@ -80,7 +80,7 @@ fn lined(mut out: Vec<given.patterns.Fact>, mut line: Vec<given.patterns.Fact>, 
     out.push(.Of([("kind", fact("line")), ("below", .Yes(below)), ("parts", .Many(line.clone()))]))
     line.clear()
 }
-fn Telling.way(d: Telling, set: str) -> str { for w in d.ways { if w.0 == set { return w.1.clone() } }; "list" }
+fn Telling.way(d: Telling, set: str) -> str { for w in d.ways { if w.0 == set { return "list.${w.1}" } }; "list" }
 fn Telling.id_of(d: Telling, title: str) -> str { d.ids[d.titles.find_index({ t => t == title }) ?? 0].clone() }
 /// A button or a link, and nothing for the rest.
 fn Telling.pressed(d: Telling, at: u64) -> Option<given.patterns.Fact> {
@@ -200,3 +200,5 @@ pub fn Spec.page_facts(s: Spec, ways: Vec<(str, str)> = []) -> given.patterns.Fa
         ("refuses", .Yes(!s.said_guards().is_empty() || !s.refuses.is_empty())), ("clock", .Yes(!s.everys.is_empty())), ("places", .Many(places.map { x => fact(x) })),
         ("asks", .Many(s.outsides.map { o => given.patterns.Fact.Of([("by", fact(o.m.by)), ("thing", fact(o.m.thing))]) }))])
 }
+/// The statement that asks for a header, when nothing says what is in it.
+pub fn Spec.bare_header(s: Spec) -> Option<str> { if s.header() is .Some(x) { if s.title().is_empty() && s.placed().header.is_empty() { return .Some(x.n.clone()) } }; .None }

@@ -66,6 +66,3 @@ choices = «each o in options»<option>«o»</option>«end»
 typed = «if kind is "number"» type="number" required«else if kind is "date"» type="date"«end»
 
 # What the logic calls these
-list = «if made»«bring camel name from "sets/" file name»«else»«bring camel name from "things/" file thing»«end»
-number = «bring camel name from "numbers/" file name»
-button = «bring camel name from "buttons/" file name»
