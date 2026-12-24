@@ -85,6 +85,8 @@ async function at(path: string, use: (tab: Tab) => Promise<void>) {
     expect(wrong).toEqual([])
   } finally { await tab.close() }
 }
+/** Going back takes the browser a moment. */
+const until = async (tab: Tab, at: string) => { for (let i = 0; i < 100 && path(tab) !== at; i++) await Bun.sleep(20) }
 const path = (tab: Tab) => new URL(tab.url()).pathname
 const h1 = (tab: Tab) => tab.locator('h1').allTextContents()
 const on = (tab: Tab) => tab.evaluate(() => { const e = document.activeElement!; return `${e.tagName} ${e.textContent}` })
@@ -163,7 +165,8 @@ describe.skipIf(!open)('in a browser', () => {
     await tab.goto(new URL('/issues/1', server!.url).href)
     await seed(tab)
     await logic(tab, 'logic.issues.remove((x) => x.id === 1)') // by someone else
-    expect([await h1(tab), path(tab)]).toEqual([['There is no issue 1.'], '/issues/1'])
+    await Bun.sleep(50)
+    expect([await h1(tab), path(tab), await tab.getByRole('status').textContent()]).toEqual([['There is no issue 1.'], '/issues/1', ''])
     await link(tab, 'Go to Tracker').click()
     expect(await h1(tab)).toEqual(['Tracker'])
   }), 30_000)
@@ -194,10 +197,33 @@ describe.skipIf(!open)('in a browser', () => {
     await ask.getByRole('button', { name: 'Remove' }).click()
     expect([await tab.locator('main li').count(), await on(tab)]).toEqual([1, 'BUTTON Remove'])
   }), 30_000)
-  test('removed on its own page, it is gone there, and the keyboard is on the heading that says so', () => at('/issues/1', async (tab) => {
-    await button(tab, 'Remove').click()
-    await tab.getByRole('alertdialog').getByRole('button', { name: 'Remove' }).click()
-    expect([await h1(tab), await on(tab)]).toEqual([['There is no issue 1.'], 'H1 There is no issue 1.'])
+  const removes = async (tab: Tab) => { await button(tab, 'Remove').click(); await tab.getByRole('alertdialog').getByRole('button', { name: 'Remove' }).click() }
+  const status = (tab: Tab) => tab.getByRole('status').textContent()
+  test('whoever removes something on its own page is back where they came from, and is told once', () => at('/people', async (tab) => {
+    await link(tab, 'Tracker').click()
+    await tab.evaluate(() => { new MutationObserver(() => { (window as any).seen = ((window as any).seen ?? '') + document.querySelector('main')!.textContent }).observe(document.body, { childList: true, subtree: true }) })
+    await link(tab, 'Broken link').click()
+    await removes(tab)
+    await until(tab, '/')
+    expect([await h1(tab), await status(tab), await link(tab, 'Slow page').count(), await tab.evaluate(() => document.activeElement!.tagName)]).toEqual([['Tracker'], '“Broken link” was removed.', 1, 'H1'])
+    expect(await tab.evaluate(() => (window as any).seen)).not.toContain('There is no issue') // not even for a moment
+    await tab.goBack() // not to what is gone
+    expect([path(tab), await h1(tab), await status(tab)]).toEqual(['/people', ['People'], ''])
+  }), 30_000)
+  test('whoever came straight to its address is on the page that lists it, and Back doesn\'t lead to it', () => at('/issues/1', async (tab) => {
+    const many = await tab.evaluate(() => history.length)
+    await removes(tab)
+    await until(tab, '/')
+    expect([await h1(tab), await status(tab), await on(tab), await tab.evaluate(() => history.length)]).toEqual([['Tracker'], '“Broken link” was removed.', 'H1 Tracker', many])
+    await button(tab, 'New issue').click() // it was said, and they went on
+    expect(await status(tab)).toBe('')
+  }), 30_000)
+  test('Back never leads to what they removed, however often they had been there', () => at('/', async (tab) => {
+    for (const x of ['Broken link', 'Tracker', 'People', 'Tracker', 'Broken link']) await link(tab, x).click()
+    await removes(tab)
+    const seen: string[] = []
+    for (const back of [false, true, true, true, true]) { if (back) await tab.goBack().catch(() => {}); await Bun.sleep(100); seen.push(`${path(tab)} ${await h1(tab)}`) }
+    expect(seen.slice(0, 4)).toEqual(['/ Tracker', '/people People', '/ Tracker', '/ Tracker'])
   }), 30_000)
   test('a form behind a button opens with it, keeps what a rule refused, and closes once it is added', () => at('/', async (tab) => {
     expect(await tab.getByRole('textbox', { name: 'Title' }).count()).toBe(0)

@@ -14,6 +14,10 @@ let from = '' // where they were before
 let back = false
 let entry = 0
 const heights = new Map<number, number>()
+let doing: ReturnType<typeof setTimeout> | undefined // is somebody pressing or changing something at this moment?
+let going = false // on the way from a page that is gone
+let done = '' // what to say once they are there
+const removed = new Set<string>() // the addresses of what they removed
 const heard = new Set<(p: Place) => void>()
 
 const plain = (path: string) => (path.length > 1 && path.endsWith('/') ? path.slice(0, -1) : path)
@@ -33,15 +37,22 @@ export const addressOf = (p: Page, one: object | undefined) => { const x = p.by 
 export const isAt = (p: Page, one: object, which: string) => String((one as Record<string, unknown>)[p.by ?? '']) === which
 
 export const here = { subscribe(run: (p: Place) => void) { heard.add(run); run(place); return () => void heard.delete(run) } }
+let says = ''
+const listening = new Set<(text: string) => void>()
+/** What they have just done, when the page it was done on is gone. */
+export const told = { subscribe(run: (text: string) => void) { listening.add(run); run(says); return () => void listening.delete(run) } }
+function tell(text: string) { says = text; for (const run of listening) run(text) }
 function show(address: string) {
   const next = placeOf(address)
   if (next.path === place.path) return
   from = place.path
   place = next
+  tell('')
   moved = true
   for (const run of heard) run(place)
 }
 
+const DOES = ['click', 'change', 'submit']
 /** Follows the links to pages of the app, and leaves every other to the browser. */
 export function starts(all: Page[], start: Page) {
   pages = all
@@ -66,17 +77,21 @@ export function starts(all: Page[], start: Page) {
   const pop = (e: PopStateEvent) => {
     back = true
     entry = e.state?.entry ?? entry
+    going = false
     show(location.pathname)
   }
   const touched = () => { used = true }
+  // What a press leads to has happened by the time the timer goes off. What anyone else does comes after that.
+  const does = () => { tell(''); clearTimeout(doing); doing = setTimeout(() => { doing = undefined }) }
   const scrolled = () => void heights.set(entry, scrollY)
   const leave = () => { history.scrollRestoration = 'auto' } // a reload stays where it was
   document.addEventListener('click', click)
+  for (const what of DOES) document.addEventListener(what, does, true)
   document.addEventListener('focusin', touched)
   addEventListener('popstate', pop)
   addEventListener('scroll', scrolled, { passive: true })
   addEventListener('pagehide', leave)
-  return () => { document.removeEventListener('click', click); document.removeEventListener('focusin', touched); removeEventListener('popstate', pop); removeEventListener('scroll', scrolled); removeEventListener('pagehide', leave) }
+  return () => { document.removeEventListener('click', click); for (const what of DOES) document.removeEventListener(what, does, true); document.removeEventListener('focusin', touched); removeEventListener('popstate', pop); removeEventListener('scroll', scrolled); removeEventListener('pagehide', leave) }
 }
 
 /**
@@ -84,11 +99,28 @@ export function starts(all: Page[], start: Page) {
  * link they had followed.
  */
 export function arrived() {
-  if (!moved) return
+  if (!moved || going) return
+  if (done) { tell(done); done = '' }
   const link = back && [...document.querySelectorAll<HTMLAnchorElement>('main a')].find((a) => plain(a.pathname) === from)
   scrollTo(0, back ? heights.get(entry) ?? 0 : 0)
   if (link) link.focus({ preventScroll: true })
   else heading(document.querySelector('h1'))
+}
+/**
+ * Whoever removes what a page is about is done there. They go back to where they came from, or to `to` when they came straight to it,
+ * and hear that it was removed. `name` is what was there until now, or nothing. Says whether they go: anyone else stays, and sees that it is gone.
+ */
+export function leaves(name: string, to: string): boolean {
+  if (name && doing) { removed.add(place.path); done = `“${name}” was removed.` }
+  else if (name || !back || !removed.has(place.path)) return false // Back never leads to it either
+  going = true
+  queueMicrotask(() => {
+    if (entry > 0) return history.back()
+    going = back = false
+    history.replaceState({ entry }, '', to)
+    show(to)
+  })
+  return true
 }
 export function heading(h: HTMLElement | null) {
   if (!h) return
