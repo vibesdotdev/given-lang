@@ -838,6 +838,6 @@ pub fn released() -> Vec<Released> {
     [
         Released { name: "password", version: "0.1.0", can: "proving", on: "", sha256: "fbda5927c416f46647d49d98ec9e6930ca6259013e41460104300194cfad2a89" },
         Released { name: "svelte", version: "0.2.0", can: "rules pages finding running hiding signing", on: "typescript", sha256: "4b42c0e20c6e2e7c401ff569fb7fb676f99a74b5b10ebe5005bb2704f0428760" },
-        Released { name: "typescript", version: "0.1.0", can: "rules finding keeping hiding serving asking signing", on: "", sha256: "01576ea4964c67b37e918676682858413a5393670bd392e59e445b6c7b78a7a3" }
+        Released { name: "typescript", version: "0.1.0", can: "rules finding keeping hiding serving asking signing", on: "", sha256: "0e0746f2d63430ec55a50a73225d0cd10d591ca1c7a0a6059c64edbe0137acec" }
     ]
 }

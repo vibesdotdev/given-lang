@@ -88,10 +88,12 @@ With `People sign in with their email.` there is this as well. [Signing in](../s
 |---|---|
 | `GET /given/enter#LINK` | a page of the server's own, with a button. What is after the `#` never goes to a server by itself |
 | `POST /given/enter` | `{"link"}`, and for the first person `"with"`: makes the cookie. With `"look": true` it only says who the link is for |
+| `POST /given/enter` | `{"who", "proof"}`, where there is a [way to say who you are](../signing-in/README.md#a-plugin-that-tells-who-someone-is): `{"who": "ada@example.com", "proof": {"way": "password", "password": …}}`. With `{"look": true}` and no link it says what to ask. A `"proof"` beside a link, or beside what someone who signs up says, is what they choose. Too many tries are answered with 429 and `retry-after` |
+| `POST /given/another` | `{"old", "proof"}`: whoever is signed in chooses another one. Without `"old"` only where there was none |
 | `POST /given/leave` | signs out, and with `"everywhere": true` everywhere |
 | `POST /given/known` | `{"id"}`: this person has read that a link was made for them |
 
-A `view` then has `signing`: `in`, `name`, `anyone` (is there anybody at all) and `notices`. The answer to a button that invites has `links`: `[{"id", "name", "link"}]`. That is the only time a link is ever said.
+A `view` then has `signing`: `in`, `name`, `anyone` (is there anybody at all), `proves` (is there another way in than a link), `has` (has this person chosen what to come back with) and `notices`. The answer to a button that invites has `links`: `[{"id", "name", "link"}]`. That is the only time a link is ever said.
 
 ## What a target has to do
 

@@ -38,12 +38,13 @@ A key that means nothing is refused too, as a misspelt one would otherwise do no
 | `needs` | what has to be installed: a `program`, others that do as well (`or`), the `least` version, its `name` for people, and where it is `from` |
 | `run` | how to start what it wrote, below |
 | `asking` | what it writes in place of `files` when a server has the rules. Only with `asking` in `can`. What builds on it gets this too |
+| `proves` | for each server that it is made for, what it adds to that: `{"typescript": [{"write": "password.ts", "copy": "typescript/password.ts"}]}`. One of them is called as the target is. Only with `proving` in `can` |
 | `serve` | how it is a server, below. Has to be there with `serving` |
 | `look` | how a page is opened to be looked at. `true`: as it is run. `{"start", "address"}`: another way. `{}`: Given hands out the files itself. `given build --look` uses the last two. The first can't be used yet |
 | `inside` | Given's own writer still does it. Only for names that Given knows |
 
 It `can` do any of: `rules` (apply them), `keeping` (keep things), `pages`, `finding` (search, filter and sort a list, and show some of it at a time; a server that says it does that for the page, see [long lists](server.md#long-lists)), `signing` (sign people in, or for a page, show who is, the way out and the links that are made), `hiding` (keep from someone what they may not see), `sections` (share a page with another target), `serving` (be a server), `asking` (have a button on somebody
-else's server, by asking that for changes), `running`, and `reading` (read code back). What the targets it builds on can do, it can too.
+else's server, by asking that for changes), `proving` (tell whether people are who they say, for [signing in](../signing-in/README.md#a-plugin-that-tells-who-someone-is), and then nothing else), `running`, and `reading` (read code back). What the targets it builds on can do, it can too.
 
 ## How it is run
 

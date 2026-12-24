@@ -683,7 +683,7 @@ describe('anyone may sign up', () => {
 const TEAPOTS = 'four teapots on Tuesday', FERRY = 'the ferry left without its band'
 const typed = (password: string) => ({ way: 'password', password })
 describe('people sign in with a password', () => {
-  const x = place(OPEN, 'Svelte', true), it = shown(x)
+  const x = place(`${OPEN}Only remove a person when I am an admin.\nEach person has a "Forget" button to remove that person.\n`, 'Svelte', true), it = shown(x)
   const NOT = { refused: 'That isn’t right.' }
   let ada: Client
   const raw = (path: string, what: object, cookie = '') => fetch(it.url + path, { method: 'POST', headers: { 'content-type': 'application/json', cookie }, body: JSON.stringify(what) })
@@ -819,10 +819,21 @@ describe('people sign in with a password', () => {
     db.close()
     expect((await eve.view()).signing.in).toBe(false)
   }, 60_000)
+  test('whoever is removed can no longer come in, and what was kept of their password goes', async () => {
+    const db = new Database(join(x.at, 'kept.sqlite'), { readonly: true }), n = () => (db.query('SELECT count(*) AS n FROM given_proofs').get() as { n: number }).n
+    const { id } = (await ada.view()).world.people.find((p: any) => p.name === 'Eve')
+    expect(n()).toBe(2)
+    expect((await ada.ask({ do: 'press', button: 'forget person', id })).done).toBe(true)
+    await later()
+    expect(await back(client(it.url), 'eve@x.org', 'seven otters at breakfast')).toEqual(NOT)
+    expect((await back(client(it.url), 'ada@x.org', TEAPOTS)).done).toBe(true)
+    expect(n()).toBe(1)
+    db.close()
+  }, 60_000)
   test('nothing that was typed is in what is kept', () => {
     const db = new Database(join(x.at, 'kept.sqlite'), { readonly: true })
     const proofs = db.query('SELECT person, way, kept FROM given_proofs').all() as { kept: string }[]
-    expect(proofs.length).toBe(2)
+    expect(proofs.length).toBe(1)
     for (const { kept } of proofs) expect(kept).toMatch(/^scrypt 17 8 1 [\w-]{22} [\w-]{43}$/)
     db.close()
     for (const f of ['kept.sqlite', 'kept.sqlite-wal']) if (existsSync(join(x.at, f))) { const all = readFileSync(join(x.at, f), 'latin1'); for (const t of [TEAPOTS, FERRY, 'seven otters']) expect(all).not.toContain(t) }

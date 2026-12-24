@@ -37,7 +37,7 @@
 | Search, filters, another order, and long lists in parts | yes: `Show a search box for issues by title and author.` Not yet by asking a server, see [finding things](../find/README.md) | Shop, Issues |
 | Pictures and files | no | Shop |
 | Data that people share, through a server | no | Clinic, Shop, Issues |
-| Signing in | yes, by a link that somebody hands on: `People sign in with their email.` The server is TypeScript and answers only its own computer as yet, see [signing in](../signing-in/README.md) | Clinic, Shop, Issues |
+| Signing in | yes, by a link that somebody hands on, and with a password after `given add password`: `People sign in with their email.` The server is TypeScript and answers only its own computer as yet, see [signing in](../signing-in/README.md) | Clinic, Shop, Issues |
 | Who may see something | yes: `Only show an issue when its author is me.` A page shows only that, and TypeScript has what a server needs to send only that. No server is written yet, and databases refuse | Clinic, Issues |
 | What others change appears at once | no | Issues |
 | Sending mail | no | Clinic, Issues |

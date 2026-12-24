@@ -87,6 +87,7 @@ export function signs(app: string) {
     /** A new one at every sign-in, so nobody can have known it before. */
     function comes(id: number, request: IncomingMessage) {
       const now = Date.now(), said = secret()
+      clears()
       run('DELETE FROM given_sessions WHERE hash = ? OR until <= ?', hashed(token(request)), now)
       run('INSERT INTO given_sessions VALUES (?, ?, ?, ?)', hashed(said), id, now, now + days * DAY)
       run('DELETE FROM given_sessions WHERE person = ? AND hash NOT IN (SELECT hash FROM given_sessions WHERE person = ? ORDER BY since DESC, rowid DESC LIMIT ?)', id, id, SESSIONS)
@@ -108,7 +109,12 @@ export function signs(app: string) {
     const asks = (f: Field) => ({ name: f.name, type: f.type, options: f.options, ...(f.name === by.name && { fills: 'username' }) })
 
     // ---- saying who you are, by whatever way there is
-    for (const { person: id } of all<{ person: number }>('SELECT DISTINCT person FROM given_proofs')) if (!person(id)) run('DELETE FROM given_proofs WHERE person = ?', id)
+    /** What is kept of those who left goes, at the start and whenever somebody comes in. Nobody could come in with it, as a number is never given again. */
+    function clears() {
+      const here = new Set((table.rows as any[]).map((r) => r.id))
+      for (const { person: id } of all<{ person: number }>('SELECT DISTINCT person FROM given_proofs')) if (!here.has(id)) run('DELETE FROM given_proofs WHERE person = ?', id)
+    }
+    clears()
     const kept = (id: number, way: string) => all<{ kept: string; wrong: number }>('SELECT kept, wrong FROM given_proofs WHERE person = ? AND way = ?', id, way)[0]
     const has = (id: number) => proofs.some((p) => kept(id, p.name))
     const guesses = new Guesses(), places = new Guesses()
