@@ -273,7 +273,8 @@ pub fn check_all(spec: Spec, mut lock: Lock, upto: u64, locks: Vec<(str, Lock)>,
         j.close(']')
         let key = hash(j.out, false)?
         let old = lock.kept(key)
-        let v = if old is .Some(v) { v.clone() } else { spec.finds_out(upto)? }
+        if longer { if old is .Some(v) { if stopped_looking(v) { old = .None } } }
+        let v = if old is .Some(v) { v.clone() } else { spec.finds_out(upto, longer)? }
         v.title = FINDS_OUT
         used.push((key, v.clone()))
         out.push(Checked { v, kept: old.is_some() })

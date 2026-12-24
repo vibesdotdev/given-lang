@@ -171,3 +171,19 @@ test "with enough to try with, what one doesn't use is for the others" {
     assert many.all { v => v.holds && !v.more }
     assert many[3].needs == ["9"]
 }
+test "what gave up is only tried again when that can help" {
+    let v = given.Verdict { title: "", holds: false, gave_up: ["${given.TOO_MUCH} I stopped."], among: "a" }
+    assert !v.stale("a") && v.stale("b") && v.short_looked() // something else is checked with it now, or it may take longer
+    let long = given.Verdict { among: "a+", ..v.clone() }
+    assert !long.stale("a") && long.stale("b") && !long.short_looked()
+    let never = given.Verdict { title: "", holds: false, gave_up: ["There can never be a first member."] }
+    assert !never.stale("b") && !never.short_looked()
+}
+test "taking longer finishes what gave up" {
+    let m = given.Machine.new(lower(read([File { path: "/app.given", text: chain(5, true) }], "/app.given", [])?))?
+    let purse = given.Purse { left: 60000 }
+    let long = given.Purse { left: 600000, longer: true }
+    let job: Vec<given.Job> = [given.Job { m: m.clone(), promise: .Some(3) }]
+    assert given.check_together(job, 2, mut purse)[0].ran_out()
+    assert given.check_together(job, 2, mut long)[0].holds
+}

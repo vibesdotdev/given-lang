@@ -133,16 +133,19 @@ fn Spec.stops(s: Spec, is_so: Pred, mine: Pred, me: str, by: given.Kind) -> Opti
 
 // ---- what someone may not see
 
+const MORE_WAYS: str = "There is more to try about"
+/// Did it stop before everything was tried?
+pub fn stopped_looking(v: given.Verdict) -> bool { v.careful.any { x => x.starts_with(MORE_WAYS) } }
 /// Can anyone find out what they may not see?
-fn Spec.finds_out(s: Spec, upto: u64) -> given.Verdict fails { given.Odd } {
+fn Spec.finds_out(s: Spec, upto: u64, longer: bool = false) -> given.Verdict fails { given.Odd } {
     let m = given.Machine.new(lower(s))?
     let shown: Vec<u64> = []
     for p in s.page { for set in p.m.mentions().sets { if s.view_at(set).is_some() { let k = m.set_of(set)?; if !shown.contains(k) { shown.push(k) } } } }
     for b in s.buttons { if b.m.set is .Some(set) { if s.view_at(set).is_some() { let k = m.set_of(set)?; if !shown.contains(k) { shown.push(k) } } } }
-    let x = given.check_seeing(m, upto, shown)
+    let x = given.check_seeing(m, upto, shown, mut given.Purse.new(upto, longer))
     let v = given.Verdict { title: "", holds: true, why: "seeing", situations: x.situations, changes: x.changes, upto: x.upto.clone() }
     for f in x.all { v.careful.push(f.says.clone()) }
-    if x.out { v.careful.push("There is more to try about who can find out what than I have time for, so there may be more ways than ${if x.all.is_empty() { "none" } else { "these" }}.") }
+    if x.out { v.careful.push("$MORE_WAYS who can find out what than I have time for, so there may be more ways than ${if x.all.is_empty() { "none" } else { "these" }}.") }
     v
 }
 

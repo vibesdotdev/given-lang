@@ -43,7 +43,9 @@ only the first is good news:
 How much a whole check may try is fixed, and counted in changes, not in seconds, so every computer finds the same. Every
 promise has an equal share. One that had too little is tried with one of each thing, which finds the short ways to break it,
 and then gets what others left over, if that is a lot more. What a promise rests on comes last, and says "and maybe more" when
-it isn't finished. With `--upto 3` or higher there is more to try with, and it takes longer.
+it isn't finished. With `--upto 3` or higher there is more to try with, and it takes longer. So it does with `--take-longer`,
+which tries up to ten times as much, and is said where something gave up for that reason. What it finds is kept in the record,
+so building afterwards doesn't need it. "Nobody finds out what they may not see" has as much again, shared in the same way.
 
 What it looks for:
 

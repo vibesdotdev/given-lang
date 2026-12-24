@@ -181,6 +181,7 @@ priv fn check_file(path: str, spec: given.english.Spec, mut lock: given.english.
         let known = if !proof.from.is_empty() { ", settled in ${proof.from}.given" } else if proof.kept { ", unchanged" } else { "" }
         // A proof is worth more than having tried a lot, and is as good when there was too much to try.
         if proof.proved { out.line("${p.with(32, "always")} ${v.title}. ${p.dim("proved for any number of things by ${proof.by}$rests$known")}"); continue }
+        if !longer && given.english.stopped_looking(v) { shortly = true }
         if v.holds && proof.tried {
             out.line("${p.with(33, "so far")} ${v.title}. ${p.dim("${v.situations} situations$rests${said_upto(v.upto)}$known")}")
             out.line(p.dim("       Not proved for more than that: ${proof.why}."))
