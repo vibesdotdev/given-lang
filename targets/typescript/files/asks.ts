@@ -2,9 +2,12 @@
 // is decided here. It has what the page needs of the rules' own given.ts, so the page is the same either way.
 
 type Row = { id: number }
-type Said = { me: number; world: Record<string, Record<string, unknown>[]>; sets: Record<string, number[]>; numbers: Record<string, number>; counts?: Record<string, Record<string, Record<number, number>>> }
+type Said = { me: number; world: Record<string, Record<string, unknown>[]>; sets: Record<string, number[]>; numbers: Record<string, number>; counts?: Record<string, Record<string, Record<number, number>>>; signing?: Signing }
+/** Who is signed in, and what they should know: that somebody made a link that lets someone in as them, and whether it was used. */
+type Signing = { in: boolean; name: string; anyone: boolean; notices: { id: number; by: string; made: string; used: boolean }[] }
+type Link = { id: number; name: string; link: string }
 type News = { run?: string; turn?: number; view?: Said }
-type Answer = News & { done?: true; removed?: { set: string; id: number }[]; refused?: string; statement?: string; gone?: string; over?: string; cannot?: string; failed?: string }
+type Answer = News & { done?: true; removed?: { set: string; id: number }[]; links?: Link[]; refused?: string; statement?: string; gone?: string; over?: string; cannot?: string; failed?: string }
 /** A day, written 2026-12-23, or '' for none. In this form the order of the text is the order of the days. */
 export type Day = string
 
@@ -88,6 +91,7 @@ async function send(what: What, dry = false): Promise<Answer> {
   }
   pending--
   if (!dry) for (const { set, id } of answer.removed ?? []) gone.set(set, (gone.get(set) ?? new Set()).add(id))
+  if (answer.links) links = [...links.filter((l) => !answer.links!.some((x) => x.id === l.id)), ...answer.links]
   take(answer, by)
   if (held && !pending) { const h = held; held = undefined; take(h, by) }
   why(answer.refused ?? answer.gone ?? answer.over ?? answer.cannot ?? answer.failed ?? '', answer.statement)
@@ -140,6 +144,21 @@ class Me extends Live<number> {
   /** While you try it, this one is asking. A server that people use doesn't listen to that. */
   signIn(id: number): void { if (id === as) return; as = id; last = { run: '', turn: 0 }; follow(); void look() }
 }
+/** Links that were made on this page, which the server doesn't know any more: it only keeps what they come to. */
+let links: Link[] = []
+/** Signing in, for a page that has it. Nobody signs in here: a link leads to a page of the server's own, which gives a cookie that nothing here can read. */
+class Signs extends Live<(Signing & { links: Link[] }) | undefined> {
+  protected now() { return view.signing && { ...view.signing, links: links.map((l) => ({ ...l, link: `${where || globalThis.location?.origin || ''}/given/enter#${l.link}` })) } }
+  async leave(everywhere = false): Promise<void> { links = []; await this.says('leave', { everywhere }); last = { run: '', turn: 0 }; follow(); await look() }
+  /** They have read it. */
+  knows(id: number): Promise<void> { return this.says('known', { id }) }
+  /** The link was handed on, so it needn't be here any longer. */
+  putAway(id: number): void { links = links.filter((l) => l.id !== id); tell() }
+  private async says(path: string, what: object) {
+    try { await fetch(to(path), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(what), signal: AbortSignal.timeout(WAIT) }) } catch { why(words.away) }
+  }
+}
+export const signing = new Signs()
 class Known extends Live<boolean> { protected now() { return !!last.run } }
 /** Did the server say anything yet? Until it did, nobody knows what isn't there. */
 export const known = new Known()

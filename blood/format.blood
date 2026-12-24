@@ -78,6 +78,7 @@ fn Work.read(w: Work) -> Spec fails { Trouble } {
     for i in 0..all.len() { r.take(Sentence { n: i + 1, line: w.lines[all[i].0].piece.line, words: all[i].1.clone() })? }
     r.whole_file()?
     r.spec.guards.append_move(r.spec.settled())
+    r.spec.guards.append_move(r.spec.invites_known())
     r.spec.clone()
 }
 /// The same with this line saying something else, if that can be read.

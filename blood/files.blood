@@ -139,6 +139,7 @@ pub fn read_files(files: Files) -> Spec fails { Trouble } {
     let r = read_so_far(files)?
     r.whole_file()?
     r.spec.guards.append_move(r.spec.settled())
+    r.spec.guards.append_move(r.spec.invites_known())
     r.spec.clone()
 }
 /// Every sentence, before looking at whether they are right together.
@@ -267,6 +268,7 @@ fn Reader.bring(mut r: Reader, m: Module) fails { Trouble } {
     r.spec.promises = before_mine(fresh(m, have, m.spec.promises), r.spec.promises)
     r.spec.tells = before_mine(fresh(m, have, m.spec.tells).map { x => Own { n: x.n.clone(), m: OwnWords { of: label(m, x.m.of), text: x.m.text.clone() } } }, r.spec.tells)
     r.spec.sees = before_mine(fresh(m, have, m.spec.sees), r.spec.sees)
+    r.spec.signs = before_mine(fresh(m, have, m.spec.signs), r.spec.signs)
     r.spec.known = before_mine(fresh(m, have, m.spec.known).map { x => Own { n: x.n.clone(), m: if x.m is .Refusal { n } { given.MayKnow.Refusal { n: label(m, n) } } else { x.m.clone() } } }, r.spec.known)
     for x in m.spec.modules { if !have.contains(x.name) { r.spec.modules.push(x.clone()) } }
     r.spec.modules.push(m.clone())
@@ -290,7 +292,7 @@ fn Reader.whole_file(mut r: Reader) fails { Trouble } {
         for m in s.meanings { for name in m.mentions().ones {
             if r.spec.one(name) is .None { fail r.not("this uses \"$name\", which no longer means anything", "Replace this statement too, or give that name a new meaning.") }
         } }
-        for m in s.meanings { r.still(m)? }
+        for m in s.meanings { r.still(m)?; r.signs_right(m)? }
     }
     let wrong = r.spec.misaddressed()
     if wrong.is_none() { wrong = r.spec.placed().wrong }

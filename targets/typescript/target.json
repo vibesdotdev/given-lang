@@ -2,7 +2,7 @@
   "name": "typescript",
   "version": "0.1.0",
   "form": 3,
-  "can": ["rules", "keeping", "hiding", "serving", "asking"],
+  "can": ["rules", "keeping", "hiding", "serving", "asking", "signing"],
   "keeps": ["sqlite"],
   "patterns": "patterns",
   "program": ["node", "./try.mjs", "now"],
@@ -41,8 +41,12 @@
       { "write": "store.ts", "copy": "files/store.ts", "if": "not logic.places" },
       { "write": "seam.ts", "by": "seam-file" },
       { "write": "who.ts", "copy": "files/who.ts" },
+      { "write": "sign-in.ts", "copy": "files/sign-in.ts" },
+      { "write": "sign.ts", "copy": "files/sign.ts", "if": "logic.signing" },
+      { "write": "enter.ts", "copy": "files/enter.ts", "if": "logic.signing" },
       { "write": "serve.ts", "copy": "files/serve.ts" }
     ],
+    "anyone": ["node", "./anyone.mjs", "«data»/«app».sqlite", "«address»", "«logic.signing.set.name»", "«logic.signing.called.name»", "«logic.signing.by.name»"],
     "tries": ["node", "./try.mjs", "serve", "«dir»", "«port»", "«told»"],
     "run": {
       "files": [

@@ -95,7 +95,7 @@ describe('over the connection', () => {
   test('it is built, and page and server together do what the sentences say', () => {
     expect(built.err).toBe('')
     expect(built.out).toMatch(/together they behave as the sentences say in all \d+ changes tried/)
-    expect(built.out).toMatch(/nobody can sign in yet/)
+    expect(built.out).toMatch(/no sentence says how anyone signs in/)
   })
 
   test('both are TypeScript without a mistake', () => {
@@ -227,7 +227,7 @@ describe('a page in Svelte, for two people', () => {
     put(at, { 'dist/index.html': `${before} src="/app.js">${after}`, 'dist/app.js': script!.replaceAll('<\\/script', '</script'), 'start.mjs': `import * as module from 'node:module'
 module.registerHooks({ resolve: (path, from, next) => { try { return next(path, from) } catch (e) { return next(path + '.ts', from) } } })
 const { serve } = await import('./out/app/typescript/serve.ts')
-await serve({ port: Number(process.argv[2]), file: ':memory:', page: 'dist', pretend: true, more: async (request) => { const as = /as=(\\d+)/.exec(request.headers.cookie ?? ''); if (as) request.url += '?as=' + as[1]; return false } })
+await serve({ port: Number(process.argv[2]), file: ':memory:', page: 'dist', who: (request) => Number(/as=(\\d+)/.exec(request.headers.cookie ?? '')?.[1] ?? 0) })
 const { change, people, teams, issues } = await import('./out/app/typescript/index.ts')
 if (!change(() => {
   for (const name of ['Ada', 'Bob']) people.add({ name, phone: 'phone-of-' + name })

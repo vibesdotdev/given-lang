@@ -2,6 +2,7 @@
 // Deno. It answers "try", as build.blood says it.
 
 import { spawnSync } from 'node:child_process'
+import { createHash, randomBytes } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import * as module from 'node:module'
 import { join } from 'node:path'
@@ -56,6 +57,7 @@ async function serveAll(dir, port, told) {
   const names = JSON.parse(readFileSync(told, 'utf8'))
   const code = await import(pathToFileURL(join(dir, 'index.ts')).href)
   const { serve, body } = await import(pathToFileURL(join(dir, 'serve.ts')).href)
+  let started
   let first // the id that a case gives to what it adds, which nobody can say to a server that people use
   code.ids.next = (rows) => { if (first) { const id = first; first = undefined; return id } for (let i = 1; ; i++) if (!rows.some((r) => r.id === i)) return i }
   const things = Object.entries(names.things).map(([set, t]) => ({ ...t, set, table: code[t.as], back: back(t.fields) }))
@@ -81,7 +83,22 @@ async function serveAll(dir, port, told) {
     }),
   }
   const more = async (request, to, path) => { const say = answers[path]; if (!say || request.method !== 'POST') return false; to.end(JSON.stringify(say(await body(request)))); return true }
-  const started = await serve({ port: Number(port), file: ':memory:', pretend: true, more }, false)
+  // Where people sign in, they have a cookie here too, and so everything is tried with those: what one of each kind is worth is what this says.
+  let db
+  if (existsSync(join(dir, 'sign.ts'))) {
+    const { signs } = await import(pathToFileURL(join(dir, 'sign.ts')).href)
+    const signing = (around) => { db = around.db; return signs('trying')(around) }
+    answers['/given/cookies'] = ({ me: who }) => {
+      const name = db.prepare("SELECT value FROM given_app WHERE name = 'cookie'").all()[0].value
+      const session = (until) => {
+        const said = randomBytes(32).toString('base64url')
+        db.prepare('INSERT INTO given_sessions VALUES (?, ?, ?, ?)').run(createHash('sha256').update(said).digest('base64url'), who, Date.now(), until)
+        return `given-trying-${name}=${said}`
+      }
+      return { mine: who ? session(Date.now() + 1e8) : '', ended: session(1), 'made up': `given-trying-${name}=${randomBytes(32).toString('base64url')}` }
+    }
+    started = await serve({ port: Number(port), file: ':memory:', signs: signing, more }, false)
+  } else started = await serve({ port: Number(port), file: ':memory:', who: (request) => Number(new URL(request.url, 'http://x').searchParams.get('as')), more }, false)
   process.stdin.on('end', () => process.exit()).resume()
 }
 
@@ -90,25 +107,42 @@ async function tryWith(server, dir, { names, cases }) {
   const page = await import(pathToFileURL(join(dir, 'index.ts')).href)
   await page.start({ away: 'The server did not answer.', late: 'The server did not answer.' }, server)
   const { there } = names
+  // Where people sign in, a page is only believed by its cookie. One that ended, or that somebody made up, has to be worth what none is worth.
+  const cookies = new Map()
+  let mine, without
+  if (there.signing) {
+    const send = globalThis.fetch
+    const bare = async (what, cookie) => { const { run, turn, ...said } = await (await send(`${server}/given/ask`, { ...what, headers: { ...what.headers, ...(cookie && { cookie }) }, signal: undefined })).json(); return JSON.stringify(said) }
+    globalThis.fetch = async (to, what = {}) => {
+      if (String(to).includes('/given/ask') && mine) {
+        const dry = { ...what, body: JSON.stringify({ ...JSON.parse(what.body), dry: true }) }
+        const none = await bare(dry)
+        for (const kind of ['ended', 'made up']) if ((await bare(dry, mine[kind])) !== none) without ??= `The server believes a cookie that ${kind === 'ended' ? 'ended' : 'it never gave to anyone'}.`
+      }
+      return send(to, mine?.mine ? { ...what, headers: { ...what.headers, cookie: mine.mine } } : what)
+    }
+  }
   const ask = async (what, message = {}) => { const r = await fetch(`${server}/given/${what}`, { method: 'POST', body: JSON.stringify(message) }); if (!r.ok) throw new Error(`${what}: ${await r.text()}`); return r.json() }
   const in_ = (set, id) => !set || page[set].rows.some((r) => r.id === id)
   /** A link to what this person may not see is one that the page doesn't offer. */
   const offers = (t, said) => Object.entries(t.links ?? {}).every(([f, to]) => !said[f] || !there.things[to] || in_(there.things[to].as, said[f]))
   /** The page's own way to do this, if it has one. What it can't say has to be what it is until somebody does. */
-  const byPage = (a) => {
+  const byPage = (a, world) => {
     const t = there.things[a.set], one = (r) => r.id === a.id
     if (a.do === 'press') { const as = names.buttons[a.button]; return as in there.presses && in_(there.presses[as], a.id) && (() => page[as](a.id)) }
-    if (a.do === 'add') { const form = t?.adds.find((f) => f && Object.entries(a.row).every(([k, v]) => k === 'id' || f.includes(k) || v === names.things[a.set].blank[k])); return form && offers(t, a.row) && (() => page[t.as].add(renamed(Object.fromEntries(form.map((k) => [k, a.row[k]])), t.fields))) }
+    if (a.do === 'add') { if (a.set === there.signing && !world[a.set].length) return // the first one comes in by a link
+      const form = t?.adds.find((f) => f && Object.entries(a.row).every(([k, v]) => k === 'id' || f.includes(k) || v === names.things[a.set].blank[k])); return form && offers(t, a.row) && (() => page[t.as].add(renamed(Object.fromEntries(form.map((k) => [k, a.row[k]])), t.fields))) }
     if (a.do === 'set') return t && in_(t.as, a.id) && offers(t, a.with) && Object.keys(a.with).every((k) => t.changes[k]?.some((only) => only === true || (only && in_(only, a.id)))) && (() => page[t.as].set(one, renamed(a.with, t.fields)))
   }
   const results = []
   let asked = 0
   for (const { world, me, change } of cases) {
     await ask('situation', { world, next: change.do === 'add' ? change.row.id : undefined })
+    if (there.signing) { if (!cookies.has(me)) cookies.set(me, await ask('cookies', { me })); mine = cookies.get(me) }
     page.me?.signIn(me)
     await page.look()
     if (page.refusal.value === 'The server did not answer.') throw new Error(page.refusal.value)
-    const its = byPage(change)
+    const its = byPage(change, world)
     let refused
     if (its) { asked++; if (!(await page.change(its))) refused = page.refusal.value } else { refused = (await ask('do', { change, me })).refused; await page.look() }
     const all = await ask('all', { me })
@@ -123,6 +157,7 @@ async function tryWith(server, dir, { names, cases }) {
     for (const [n, as] of Object.entries(there.numbers)) now.numbers[n] = page[as].value
     results.push({ ...(refused === undefined ? {} : { refused }), ...all })
   }
+  if (without) throw new Error(without)
   return { results, asked }
 }
 

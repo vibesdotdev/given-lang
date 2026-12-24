@@ -339,7 +339,7 @@ fn Spec.ruled(s: Spec, all_of_it: bool) -> Vec<Ruled> {
     let all: Vec<Own<Meaning>> = []
     for r in s.rules { all.push(Own { n: r.n.clone(), m: .Rule { m: r.m.clone() } }) }
     for r in s.everys { all.push(Own { n: r.n.clone(), m: .Every { m: r.m.clone() } }) }
-    for r in if all_of_it { s.guards.clone() } else { s.said_guards() } { all.push(Own { n: r.n.clone(), m: .Guard { m: r.m.clone() } }) }
+    for r in if all_of_it { s.asked_guards() } else { s.said_guards() } { all.push(Own { n: r.n.clone(), m: .Guard { m: r.m.clone() } }) }
     for r in s.refuses { all.push(Own { n: r.n.clone(), m: .Refuse { what: r.m.clone() } }) }
     each_named(all)
 }

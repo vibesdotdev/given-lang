@@ -982,6 +982,7 @@ fn Reader.picks_out(r: Reader, t: u64, so: Vec<Pred>) -> bool {
 // ---- effects
 
 fn Reader.effect(mut r: Reader, who: Option<u64>) -> Effect fails { Trouble } {
+    if r.eat("invite") { return r.invited(who)? }
     let verb = verb_of(r.word("something to do")?)
     if verb is .None | .Press | .Wait | .Sign { r.i -= 1; fail r.not("I don't know how to do this ${r.at()}", "I can remove, add, mark, set, increase and decrease.") }
     if verb == .Remove { return .Remove { which: r.affected(who)? } }
@@ -1690,6 +1691,7 @@ fn Reader.sentence(mut r: Reader) -> Vec<Meaning> fails { Trouble } {
     if r.any("whenever when") { return [r.rule()?] }
     if r.eat("use") { return [r.uses()?] }
     if r.sees(0, "only never") && r.peek(1) == "show" { return [r.seen()?] }
+    if r.signing()? is .Some(m) { return [m.clone()] }
     if r.sees(1, "may") && r.peek(2) == "know" { return [r.may_know()?] }
     if r.eat("there are never") || r.eat("there is never") || r.eat("never") { return [r.never()?] }
     if r.eat("there is one") {
@@ -1715,6 +1717,12 @@ fn Reader.sentence(mut r: Reader) -> Vec<Meaning> fails { Trouble } {
         if !field.is_empty() { r.field(t, field, .Flag)? }
         r.expect("when if")?
         return [.Guard { m: Guard { act: .Change, thing: r.name(t), field: if field.is_empty() { .None } else { .Some(field) }, when: r.about(t)? } }]
+    }
+    if r.eat("only invite") {
+        let t = r.thing_named("a thing")?
+        r.can_invite(t)?
+        r.expect("when if")?
+        return [.Guard { m: Guard { act: .Change, thing: r.name(t), field: .Some(INVITED), when: r.about(t)? } }]
     }
     if r.eat("only") {
         let verb = verb_of(r.word("\"add\", \"change\" or \"remove\"")?)
@@ -1780,6 +1788,7 @@ fn Spec.drop(mut s: Spec, n: str) {
     s.tells.retain { x => x.n != n }
     s.sees.retain { x => x.n != n }
     s.known.retain { x => x.n != n }
+    s.signs.retain { x => x.n != n }
     s.page.retain { x => x.n != n }
     s.buttons.retain { x => x.n != n }
     s.examples.retain { x => x.n != n }
@@ -1789,7 +1798,7 @@ fn Spec.drop(mut s: Spec, n: str) {
     let lost = if s.me is .Some(me) { me.1 == n } else { false }
     if lost {
         s.me = .None
-        for x in s.statements { if x.forgotten_by == 0 { for m in x.meanings { if m is .Me { thing } { s.me = .Some((thing.clone(), "${x.n}")) } } } }
+        for x in s.statements { if x.forgotten_by == 0 { for m in x.meanings { match m { .Me { thing } => s.me = .Some((thing.clone(), "${x.n}")), .Signing { what } => if what is .By { thing, .. } { s.me = .Some((thing.clone(), "${x.n}")) }, _ => {} } } } }
     }
     for t in 0..s.things.len() {
         let single = false
@@ -1810,6 +1819,7 @@ fn Spec.drop(mut s: Spec, n: str) {
 /// Put one more sentence into force. One that isn't in the clear form is read if it can mean only one thing.
 fn Reader.take(mut r: Reader, s: Sentence) fails { Trouble } {
     r.s = s.clone()
+    r.may_invite(s.words)
     let page: Vec<str> = []
     for p in r.spec.page { page.push(p.n.clone()) }
     let was: Option<Spec> = if r.files.clear_only { .None } else { Option.Some(r.spec.clone()) }
@@ -1832,6 +1842,7 @@ fn Reader.take(mut r: Reader, s: Sentence) fails { Trouble } {
             .Promise { what } => r.spec.promises.push(Own { n: n.clone(), m: what.clone() })
             .See { m } => r.spec.sees.push(Own { n: n.clone(), m: m.clone() })
             .Known { what } => r.spec.known.push(Own { n: n.clone(), m: what.clone() })
+            .Signing { what } => { r.spec.signs.push(Own { n: n.clone(), m: what.clone() }); if what.refuses() is .Some(l) { r.spec.refuses.push(Own { n: n.clone(), m: l.clone() }) } }
             .Told { m } => r.spec.tells.push(Own { n: n.clone(), m: m.clone() })
             .Button { m } => r.spec.buttons.push(Own { n: n.clone(), m: m.clone() })
             .Source { m } => r.spec.sources.push(Own { n: n.clone(), m: m.clone() })

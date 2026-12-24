@@ -35,6 +35,7 @@ fn together(app: str, spec: given.english.Spec) -> Option<Together> needs { std.
         }
     }
     if page.is_empty() { fail Halt { why: "$at:$line A server is asked by a page, and nothing says what that is built with. Say \"Build the page with ….\" too." } }
+    if spec.signs_unready() is .Some(x) { fail Halt { why: "Statement ${x.0}: ${x.1}" } }
     let p = added_kit(page, app, at, page_line)?
     let s = added_kit(server, app, at, line)?
     let .Some(serve) = s.serve else { fail Halt { why: "$at:$line ${shown_as(server)} can't be a server." } }
@@ -139,6 +140,7 @@ fn Together.build_command(t: Together, path: str, spec: given.english.Spec, mut 
     for f in b.edited { out.line("  ${p.with(31, "left alone")} $f: it was edited by hand.") }
     if !b.untried.is_empty() { fail Halt { why: "${p.with(1, "Written, but not tried.")} ${b.untried} With that in place, build again.", code: 2 } }
     out.line("  together they behave as the sentences say in all ${b.cases} changes tried${if b.unchanged { p.dim(" (unchanged)") } else { "" }}")
-    if !spec.sees.is_empty() { out.line("  ${p.with(1, "careful")} What someone may not see never leaves the server. But nobody can sign in yet, so it takes everyone for nobody, and under given run it believes whoever says who they are.") }
+    if !spec.sees.is_empty() && spec.signs.is_empty() { out.line("  ${p.with(1, "careful")} What someone may not see never leaves the server. But no sentence says how anyone signs in, so it takes everyone for nobody, and under given run it believes whoever says who they are. Say \"People sign in with their email.\"") }
+    if !spec.signs.is_empty() { out.line("  people sign in with a cookie, and one that ended or was made up was worth nothing in any of them") }
     out.line(p.dim("  given run starts them"))
 }

@@ -9,7 +9,7 @@ namespace given.english
 // With `if`, only when «if …» would be so. `copy` in place of `by` is a file of the target's own, as it is. `alone`: not for a target that is built on
 // this one. In every file `up` is the way back to where the target's files begin: "../" for each folder.
 //
-// "can" has what this target can do. One without "hiding" is not asked to write a program that keeps something from someone.
+// "can" has what this target can do. One without "signing" is not asked to write part of an app that people sign in to, and one without "hiding" is not asked to write a program that keeps something from someone.
 //
 // "on": {"typescript": {"at": "logic"}} says that another target's files go in that folder. A file is written by the patterns of its own target,
 // and those of what that one is on. What someone made themselves goes before all of them.
@@ -22,6 +22,8 @@ pub fn made_from(targets: Vec<(str, Vec<File>)>, own: Vec<File>, facts: given.pa
     let ats: Vec<(str, str)> = []
     let hidden: Vec<str> = []
     if facts is .Of(_) { if given.patterns.known_in(known, "logic.hides")? is .Many(hides) { for x in hides { if x is .Text(said) { hidden.push(said.clone()) } } } }
+    // Who signs in is seen to by the server, and the page has to show the links that are made. Without a server there is nothing that could.
+    let signing = side != .Whole && !(facts is .Of(_) && given.patterns.known_in(known, "logic.signing")? == given.patterns.Fact.Text(""))
     let theirs: Vec<Vec<File>> = []
     let first = given.patterns.patterns_in(own)?
     for i in 0..targets.len() {
@@ -41,6 +43,11 @@ pub fn made_from(targets: Vec<(str, Vec<File>)>, own: Vec<File>, facts: given.pa
                 let can = false
                 if given.member(all, "can") is .Some(list) { for x in given.items(list)? { if given.text(x)? == "hiding" { can = true } } }
                 if !can { fail Stopped { why: "Nothing is written, because $name can't keep anything from anyone yet, and would show what these hide:\n  ${std.text.join(hidden, "\n  ")}\nA target that can has \"hiding\" under \"can\" in its target.json." } }
+            }
+            if signing && i == 0 {
+                let can = false
+                if given.member(all, "can") is .Some(list) { for x in given.items(list)? { if given.text(x)? == "signing" { can = true } } }
+                if !can { fail Stopped { why: "Nothing is written, because $name can't sign people in. A target that can has \"signing\" under \"can\" in its target.json." } }
             }
             if given.member(all, "on") is .Some(on) { if on is .Object { keys, values } { for k in 0..keys.len() {
                 let folder = given.maybe_text(values[k], "at")? ?? ""

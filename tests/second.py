@@ -12,7 +12,7 @@ class Endless(Exception): pass
 
 ask = json.load(sys.stdin)
 P, MOST = ask["program"], ask["most"]
-assert P["given"] in (3, 4)
+assert P["given"] in (3, 4, 5)
 dice = random.Random(ask["seed"])
 THINGS = {t["set"]: t for t in P["things"]}
 SETS = {s["name"]: s for s in P["sets"]}

@@ -1,5 +1,6 @@
 // The server. It has the rules, keeps everything in one SQLite file, tells each page what it shows, and makes the changes that pages ask for.
-// How they talk is in design/targets/server.md of Given. It only answers this computer until people can sign in: see who.ts.
+// How they talk is in design/targets/server.md of Given. It only answers this computer. Who is asking is said by sign.ts, where
+// people sign in, and is nobody otherwise.
 
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
@@ -8,7 +9,8 @@ import './index'
 import { broken, change, connect, keep, refusal, removedHere, startClock, would, type Row, type Store } from './given'
 import { adds, as, changes, kept, presses, words, type Field } from './seam'
 import { sqlite } from './store'
-import { among, pretend, reaches, sees, there, who } from './who'
+import type { Around, Link, Signs } from './sign-in'
+import { among, reaches, sees, there } from './who'
 
 // ---- keeping things
 
@@ -34,8 +36,7 @@ function made(db: Database) {
     } else for (const [c, how] of columns) if (!has.includes(c)) db.exec(`ALTER TABLE ${q(name)} ADD COLUMN ${how}`)
   }
 }
-async function keeping(file: string): Promise<Store> {
-  const db = await opened(file)
+async function keeping(db: Database, file: string): Promise<Store> {
   db.exec('PRAGMA journal_mode = WAL')
   db.exec('PRAGMA synchronous = FULL')
   db.exec('PRAGMA busy_timeout = 5000')
@@ -56,11 +57,13 @@ async function keeping(file: string): Promise<Store> {
 
 type Values = Record<string, unknown>
 type Asked = { do?: unknown; set?: unknown; id?: unknown; with?: unknown; button?: unknown }
-type Answer = { done: true; removed?: { set: string; id: number }[] } | { refused: string; statement: string } | { gone: string } | { over: string } | { cannot: string } | { failed: string }
+type Answer = { done: true; removed?: { set: string; id: number }[]; links?: Link[] } | { refused: string; statement: string } | { gone: string } | { over: string } | { cannot: string } | { failed: string }
 const isDay = (x: string) => x === '' || (/^\d{4}-\d\d-\d\d$/.test(x) && !Number.isNaN(Date.parse(x)) && new Date(x).toISOString().startsWith(x))
 const fits = (f: Field, x: unknown) =>
   typeof x === OURS[f.type] && (f.type === 'number' ? Number.isSafeInteger(x) : f.type === 'ref' ? Number.isSafeInteger(x) && (x as number) >= 0 : f.type === 'date' ? isDay(x as string) : f.type === 'choice' ? f.options!.includes(x as string) : true)
 const isObject = (x: unknown): x is Values => typeof x === 'object' && x !== null && !Array.isArray(x)
+
+let signs: Signs | undefined
 
 /** What was said, as the code here calls it, or what is wrong with it. What they can't see is a link to nothing, as it is after that was removed. */
 function values(by: number, said: unknown, fields: Field[]): Values | string {
@@ -89,12 +92,14 @@ function answered(by: number, ask: unknown, dry: boolean): Answer {
   const forms = adds.filter((a) => a.name === set)
   if (what === 'add' && forms.length) {
     const all = values(by, said, forms.flatMap((f) => f.fields))
+    if (typeof all !== 'string') signs?.tidy(set as string, all)
     return typeof all === 'string' ? { cannot: all } : went(by, dry, () => forms[0]!.table.add(all as any))
   }
   const boxes = changes.filter((c) => c.name === set)
   if (what === 'set' && boxes.length) {
     const all = values(by, said, boxes.map((b) => b.field))
     if (typeof all === 'string') return { cannot: all }
+    signs?.tidy(set as string, all)
     if (!reaches(by, set as string, id as number)) return { gone: words.gone }
     for (const field of Object.keys(all)) { const its = boxes.filter((b) => b.field.as === field); if (!its.some((b) => !b.only || among(by, b.only, id as number))) return { over: its[0]!.over! } }
     return went(by, dry, () => boxes[0]!.table.set((r) => r.id === id, all as any))
@@ -112,7 +117,7 @@ const RUN = crypto.randomUUID()
 /** What each person was last sent. It has a number of its own for each of them, as one for everybody would tell that something hidden has changed. */
 const seen = new Map<number, { text: string; turn: number }>()
 function news(id: number): { text: string; turn: number } {
-  const text = JSON.stringify(there(id))
+  const text = JSON.stringify({ ...there(id), ...(signs && { signing: signs.news(id) }) })
   const was = seen.get(id)
   if (was?.text === text) return was
   const now = { text, turn: (was?.turn ?? 0) + 1 }
@@ -121,10 +126,11 @@ function news(id: number): { text: string; turn: number } {
 }
 const latest = (id: number) => { const n = news(id); return `"run":"${RUN}","turn":${n.turn},"view":${n.text}` }
 
-type Follower = { id: number; to: ServerResponse; turn: number }
+type Follower = { id: number; from: IncomingMessage; to: ServerResponse; turn: number }
 const followers = new Set<Follower>()
 const MOST = 1000
 function told(f: Follower) {
+  if (who(f.from) !== f.id) return void f.to.end() // who signed out, or was removed. The page asks again, as nobody
   if (f.to.writableNeedDrain) return // it reads slower than things change, so it only gets the last of them, from "drain"
   const n = news(f.id)
   if (n.turn === f.turn) return
@@ -137,8 +143,8 @@ function changed() {
   due = true
   setImmediate(() => { due = false; for (const f of followers) told(f) })
 }
-/** Ends what this person follows, such as when they sign out. */
-export const leave = (id: number) => { for (const f of followers) if (f.id === id) f.to.end() }
+/** The id of who is asking, or 0 for nobody. It never goes by an id that a browser sent. */
+let who: (request: IncomingMessage) => number = () => 0
 
 // ---- over HTTP
 
@@ -170,15 +176,20 @@ async function asked(request: IncomingMessage, to: ServerResponse, by: number) {
   const once = !dry && typeof said?.once === 'string' && said.once.length <= 100 ? `${by} ${said.once}` : ''
   let answer = once ? before.get(once) : undefined
   if (!answer) {
-    try { answer = answered(by, said?.ask, dry) } catch (e) { console.error(e); answer = { failed: words.failed } } // what went wrong is for whoever runs this
+    try {
+      const early = signs?.early(said?.ask)
+      answer = early ? { over: early } : answered(by, said?.ask, dry)
+      const links = !dry && 'done' in answer ? signs?.made(by) : undefined
+      if (links?.length) answer = { ...(answer as { done: true }), links }
+    } catch (e) { console.error(e); answer = { failed: words.failed } } // what went wrong is for whoever runs this
     if (once && !('failed' in answer)) { before.set(once, answer); if (before.size > 1000) before.delete(before.keys().next().value!) }
   }
   say(to, 'done' in answer ? 200 : 'cannot' in answer ? 400 : 'failed' in answer ? 500 : 409, `{${JSON.stringify(answer).slice(1, -1)},${latest(by)}}`)
 }
-function follows(to: ServerResponse, id: number) {
+function follows(from: IncomingMessage, to: ServerResponse, id: number) {
   if (followers.size >= MOST) return say(to, 503, '{"cannot":"Too many pages are open."}')
   to.writeHead(200, { ...HEADERS, 'content-type': 'text/event-stream', connection: 'keep-alive', 'x-accel-buffering': 'no' })
-  const f = { id, to, turn: 0 }
+  const f = { id, from, to, turn: 0 }
   followers.add(f)
   to.on('close', () => followers.delete(f)).on('drain', () => told(f)).on('error', () => followers.delete(f))
   told(f)
@@ -202,35 +213,40 @@ export type Settings = {
   file: string
   /** A folder with the page as it was built, when this hands that out too. */
   page?: string
-  /** Lets whoever asks say who they are, to try things. */
-  pretend?: boolean
+  /** How people sign in: sign.ts. Without it everyone is nobody. */
+  signs?: (around: Around) => Signs
+  /** Who is asking, for a program that tries this one. It is never what a browser says. */
+  who?: (request: IncomingMessage) => number
   /** Anything else to answer, before the rest. Says whether it did. */
   more?: (request: IncomingMessage, to: ServerResponse, path: string) => Promise<boolean>
 }
 /** Starts it. `clock`: whether things happen by themselves as time passes. */
-export async function serve({ port, file: keeps, page, pretend: may, more }: Settings, clock = true): Promise<{ store: Store; kept: { name: string; table: { rows: Row[] } }[] }> {
-  const store = await keeping(keeps)
-  if (may) pretend()
+export async function serve({ port, file: keeps, page, signs: signing, who: says, more }: Settings, clock = true): Promise<{ store: Store; kept: { name: string; table: { rows: Row[] } }[]; signs?: Signs }> {
+  const db = await opened(keeps)
+  const store = await keeping(db, keeps)
+  signs = signing?.({ db, say, body, values: (said, fields) => values(0, said, fields), changed })
+  who = says ?? signs?.who ?? who
   const server = createServer((request, to) => {
     void (async () => {
       const no = stranger(request)
       if (no) return say(to, 403, JSON.stringify({ cannot: no }))
       const path = new URL(request.url ?? '/', 'http://x').pathname
       if (more && (await more(request, to, path))) return
+      if (signs && (await signs.answers(request, to, path))) return
       const how = `${request.method} ${path}`
       const by = who(request)
       if (how === 'POST /given/ask') return asked(request, to, by)
       if (how === 'GET /given/view') return say(to, 200, `{${latest(by)}}`)
-      if (how === 'GET /given/changes') return follows(to, by)
+      if (how === 'GET /given/changes') return follows(request, to, by)
       if (page && request.method === 'GET' && !path.startsWith('/given/')) return file(page, path, (request.headers.accept ?? '').includes('text/html'), to)
       say(to, 404, '{"cannot":"There is nothing here."}')
     })().catch((e) => { console.error(e); if (!to.headersSent) say(to, 500, JSON.stringify({ failed: words.failed })); else to.destroy() })
   })
   server.headersTimeout = 10_000
   server.requestTimeout = 30_000 // nobody holds a place by never finishing what they ask
-  setInterval(() => { for (const f of followers) if (!f.to.writableNeedDrain) f.to.write('event: still\ndata: \n\n') }, 15_000).unref()
+  setInterval(() => { for (const f of followers) if (who(f.from) !== f.id) f.to.end(); else if (!f.to.writableNeedDrain) f.to.write('event: still\ndata: \n\n') }, 15_000).unref()
   refusal.subscribe(changed) // which hears of every change, whoever made it
   if (clock) startClock()
   await new Promise<void>((ready, fail) => server.once('error', fail).listen(port, '127.0.0.1', ready))
-  return { store, kept }
+  return { store, kept, signs }
 }

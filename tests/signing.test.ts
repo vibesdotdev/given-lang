@@ -1,0 +1,387 @@
+// Signing in, as design/signing-in/README.md has it: what the sentences say, what the server gives and believes, and that nothing that was built can be anyone.
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { Database } from 'bun:sqlite'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:net'
+import { dirname, join, resolve } from 'node:path'
+import { copied, given } from './given'
+import { dir } from './helpers'
+import { pageOf } from './page'
+import { browser, type Tab } from './tab'
+
+const WHO = `A person has a name, an email and an admin flag.
+Given the signed-in person as me.
+People sign in with their email.
+The first person to sign in is an admin.
+Only add a person when I am an admin.
+Only remove a person when I am an admin.
+Only invite a person when I am an admin.
+`
+const APP = `${WHO}A task has a title and a private flag.
+A task belongs to a person as owner.
+Whenever a person is removed, remove tasks with owner equals that person.
+Only add a task when its owner is me.
+Only remove a task when I am signed in.
+Only show a task when its private is false or its owner is me.
+Show people as a list with name.
+Show tasks as a list with title and owner.
+Show a form to add a person with name and email.
+Show a form to add a task with title, private and owner.
+Each person has an "Invite" button to invite that person.
+Each person has a "Forget" button to remove that person.
+Each task has a "Done" button to remove that task.
+`
+const SMALL = {
+  'shelf/small/target.json': JSON.stringify({ name: 'small', version: '0.1.0', form: 4, can: ['rules', 'pages', 'finding', 'hiding', 'signing'], on: { typescript: { version: '0.1', at: 'logic' } }, patterns: 'patterns', files: [{ write: 'page.txt', by: 'page' }] }),
+  'shelf/small/patterns/page.txt': '«each p in page.pieces»«p.label»\n«end»',
+}
+const put = (at: string, files: Record<string, string>) => { for (const [f, text] of Object.entries(files)) { mkdirSync(dirname(join(at, f)), { recursive: true }); writeFileSync(join(at, f), text) } }
+function place(text: string, page = 'Small') {
+  const at = dir()
+  copied(resolve('targets/typescript'), join(at, 'shelf/typescript'))
+  copied(resolve('targets/svelte'), join(at, 'shelf/svelte'))
+  put(at, { 'app.given': text, 'app.build.given': `Build the page with ${page}.\nBuild the server with TypeScript.\nKeep everything in SQLite.\n`, ...SMALL })
+  const says = (...words: string[]) => given(words, at, { GIVEN_HOME: join(at, 'home'), GIVEN_TARGETS: join(at, 'shelf') })
+  return { at, says, add: () => { for (const t of ['typescript', page.toLowerCase()]) expect(says('add', t).err).toBe('') } }
+}
+const free = () => new Promise<number>((r) => { const s = createServer().listen(0, '127.0.0.1', () => { const { port } = s.address() as { port: number }; s.close(() => r(port)) }) })
+const until = async (what: string, done: () => unknown) => { for (const stop = Date.now() + 20_000; Date.now() < stop; await Bun.sleep(20)) if (await done()) return; throw new Error(`never: ${what}`) }
+/** What a program says for a file with this in it. */
+const reads = (text: string, ...words: string[]) => { const at = dir(); put(at, { 'app.given': text }); return given([...(words.length ? words : ['now']), 'app.given'], at) }
+
+describe('the sentences', () => {
+  test('are said back as they were said', () => {
+    const { out, err } = reads(`${WHO}Signing in lasts 14 days.\nShow people as a list with name.\nEach person has an "Invite" button to invite that person.\n`)
+    expect(err).toBe('')
+    for (const x of ['People sign in with their email.', 'The first person to sign in is admin.', 'Only invite a person when I am admin.', 'Signing in lasts 14 days.', 'to invite that person.']) expect(out).toContain(x)
+    expect(out).not.toMatch(/invited/)
+  })
+  test.each([
+    ['Users log in with their email address.', 'People sign in with their email.'],
+    ['People can sign in with their email.', 'People sign in with their email.'],
+    ['Everyone signs in by email.', 'People sign in with their email.'],
+  ])('%s', (said, is) => {
+    const { out, err } = reads(`A person has a name, an email and an admin flag.\nGiven the signed-in person as me.\n${said}\n`)
+    expect(err).toBe('')
+    expect(out).toContain(is)
+  })
+  test.each([
+    ['The first person to sign up is an admin.', 'The first person to sign in is admin.'],
+    ['The first person becomes an admin.', 'The first person to sign in is admin.'],
+    ['People stay signed in for 2 weeks.', 'Signing in lasts 14 days.'],
+    ['Sessions last 7 days.', 'Signing in lasts 7 days.'],
+    ['Only admins can invite people.', 'Only invite a person when I am admin.'],
+  ])('%s', (said, is) => {
+    const { out, err } = reads(`A person has a name, an email and an admin flag.\nGiven the signed-in person as me.\nPeople sign in with their email.\n${said}\n`)
+    expect(err).toBe('')
+    expect(out).toContain(is)
+  })
+  test.each([
+    ['A person has an email.\nA team has a name.\nGiven the signed-in person as me.\nTeams sign in with their name.', /whoever is signed in is a person/],
+    ['A person has an email and an age number.\nPeople sign in with their age.', /age is not a text/],
+    ['A person has an email.\nPeople sign in with their name.', /has no "name"/],
+    ['A person has an email.\nEach person has an "In" button to invite that person.', /nothing says how anyone signs in/],
+    ['A person has an email.\nPeople sign in with their email.\nEvery hour, invite all people.', /only a button can invite/],
+    ['A person has an email.\nPeople sign in with their email.\nSigning in lasts 5 minutes.', /whole days/],
+  ])('%s', (text, why) => { const { code, err, out } = reads(`${text}\n`); expect(code).not.toBe(0); expect(err + out).toMatch(why) })
+
+  test('"given check" says who can become anyone, and what works for someone who is not signed in', () => {
+    const { out } = reads(APP.replace('Only remove a task when I am signed in.\n', ''), 'check')
+    expect(out).toContain('they can become any person that they may invite')
+    expect(out).toMatch(/Nothing stops someone who isn't signed in from pressing "Done"\. If something should:\n\s+Only remove a task when I am signed in\./)
+    expect(out).not.toMatch(/isn't signed in from (adding|pressing "(Invite|Forget)")/)
+    expect(out).not.toContain('gave up')
+  }, 60_000)
+  test('nothing is built when nobody could ever come in, or anyone could invite', () => {
+    for (const [without, why] of [['The first person to sign in is an admin.\n', /nobody could ever come in/], ['Only invite a person when I am an admin.\n', /whoever may invite a person can become anyone, and nothing says who may/]] as const) {
+      const x = place(APP.replace(without, ''))
+      x.add()
+      expect(x.says('build', 'app.given').err).toMatch(why)
+      expect(existsSync(join(x.at, 'out'))).toBe(false)
+    }
+  }, 60_000)
+  test('nothing is built without a server, or by what cannot sign anyone in', () => {
+    const x = place(APP)
+    x.add()
+    expect(x.says('build', 'app.given', '--to', 'typescript').err).toMatch(/only sign in where there is a server/)
+    const at = join(x.at, 'shelf/small/target.json')
+    writeFileSync(at, readFileSync(at, 'utf8').replace(',"signing"', ''))
+    x.add()
+    expect(x.says('build', 'app.given').err).toMatch(/small can't sign people in/)
+  }, 60_000)
+})
+
+type Client = { cookie: string; get(path: string): Promise<Response>; post(path: string, what?: object): Promise<any>; ask(what: object): Promise<any>; view(): Promise<any>; enter(link: string, with_?: object): Promise<any> }
+/** Somebody with a browser of their own, which keeps what it is given. */
+function client(url: string, cookie = ''): Client {
+  const c: Client = {
+    cookie,
+    get: (path) => fetch(url + path, { headers: { cookie: c.cookie } }),
+    async post(path, what = {}) {
+      const r = await fetch(url + path, { method: 'POST', headers: { 'content-type': 'application/json', cookie: c.cookie }, body: JSON.stringify(what) })
+      const set = r.headers.get('set-cookie')
+      if (set) c.cookie = /Max-Age=0/.test(set) ? '' : set.split(';')[0]!
+      return r.json()
+    },
+    ask: (what) => c.post('/given/ask', { ask: what, once: crypto.randomUUID() }),
+    view: async () => (await (await c.get('/given/view')).json() as any).view,
+    enter: (link, with_) => c.post('/given/enter', { link, ...(with_ && { with: with_ }) }),
+  }
+  return c
+}
+
+describe('the server', () => {
+  const x = place(APP)
+  const running: Bun.Subprocess[] = []
+  /** Starts it from what was built, as whoever puts it online would. */
+  async function start(name: string, ...more: string[]) {
+    const port = await free(), data = join(x.at, `${name}.data`)
+    mkdirSync(data, { recursive: true })
+    put(x.at, { [`${name}.mjs`]: `import * as module from 'node:module'
+module.registerHooks({ resolve: (path, from, next) => { try { return next(path, from) } catch (e) { return next(path + '.ts', from) } } })
+const { serve } = await import('./out/app/typescript/serve.ts')
+const { signs } = await import('./out/app/typescript/sign.ts')
+const { signs: s } = await serve({ port: ${port}, file: ${JSON.stringify(join(data, 'app.sqlite'))}, signs: signs(${JSON.stringify(name)}) })
+console.log('first:' + s.first() + ':')
+` })
+    const p = Bun.spawn(['node', `${name}.mjs`, ...more], { cwd: x.at, stdout: 'pipe', stderr: 'inherit' })
+    running.push(p)
+    let said = ''
+    void (async () => { for await (const part of p.stdout) said += new TextDecoder().decode(part) })()
+    const url = `http://127.0.0.1:${port}`
+    await until('a server', () => /first:.*:/.test(said))
+    return { url, first: /first:(.*):/.exec(said)![1]!, stop: async () => { p.kill(9); await p.exited }, file: join(data, 'app.sqlite') }
+  }
+  let built: ReturnType<typeof x.says>
+  let one: Awaited<ReturnType<typeof start>>
+  let ada: Client
+  beforeAll(async () => {
+    x.add()
+    built = x.says('build', 'app.given')
+    if (built.code) throw new Error(built.out + built.err)
+    one = await start('one')
+    ada = client(one.url)
+  }, 300_000)
+  afterAll(async () => { for (const p of running) { p.kill(9); await p.exited } })
+  const invited = async (by: Client, id: number): Promise<string> => { const r = await by.ask({ do: 'press', button: 'Invite', id }); if (!r.links) throw new Error(JSON.stringify(r)); return r.links[0].link }
+
+  test('is tried with cookies when it is built', () => {
+    expect(built.out).toMatch(/together they behave as the sentences say in all \d+ changes tried/)
+    expect(built.out).toContain('one that ended or was made up was worth nothing')
+  })
+  test('is TypeScript without a mistake', () => {
+    put(x.at, { 'tsconfig.json': JSON.stringify({ compilerOptions: { target: 'esnext', module: 'preserve', strict: true, noUncheckedIndexedAccess: true, noUnusedLocals: true, lib: ['esnext', 'dom', 'dom.iterable'], types: ['node'], typeRoots: [resolve('node_modules/@types')], skipLibCheck: true, noEmit: true, allowImportingTsExtensions: true }, include: ['out/**/*.ts'] }) })
+    const p = Bun.spawnSync([process.execPath, 'x', '--package', 'typescript@6.0.3', 'tsc', '-p', x.at])
+    expect(p.stdout.toString()).toBe('')
+  }, 120_000)
+
+  test('the first link makes the first person, once, and nothing else can while there is nobody', async () => {
+    const stranger = client(one.url)
+    expect((await stranger.ask({ do: 'add', set: 'people', with: { name: 'Eve', email: 'eve@x.org' } })).over).toMatch(/Nobody is here yet/)
+    expect((await stranger.enter('nonsense')).cannot).toMatch(/of no use/)
+    expect(await stranger.post('/given/enter', { link: one.first, look: true })).toEqual({ first: [{ name: 'name', type: 'text' }, { name: 'email', type: 'text' }] })
+    expect((await ada.enter(one.first, { name: 'Ada' })).refused).toMatch(/Say the email/)
+    expect((await ada.enter(one.first, { name: 'Ada', email: 'a@x.org', admin: false })).cannot).toMatch(/"admin" can't be said/)
+    const [a, b] = await Promise.all([ada.enter(one.first, { name: 'Ada', email: ' Ada@x.org ' }), stranger.enter(one.first, { name: 'Eve', email: 'eve@x.org' })])
+    expect([a.done, b.cannot]).toEqual([true, expect.stringMatching(/of no use/)])
+    const view = await ada.view()
+    expect(view.signing).toEqual({ in: true, name: 'Ada', anyone: true, notices: [] })
+    expect(view.world.people.length).toBe(1)
+    expect((await stranger.view()).signing.in).toBe(false)
+    expect(new Database(one.file, { readonly: true }).query('SELECT email, admin FROM people').all()).toEqual([{ email: 'Ada@x.org', admin: 1 }])
+  })
+  test('the cookie is one that no script can read, that no other site brings, and that is only kept as a hash', async () => {
+    await ada.ask({ do: 'add', set: 'people', with: { name: 'Bob', email: 'bob@x.org' } })
+    const link = await invited(ada, 2)
+    const r = await fetch(`${one.url}/given/enter`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ link }) })
+    const set = r.headers.get('set-cookie')!
+    expect(set).toMatch(/^given-one-[0-9a-f]{6}=[\w-]{43}; Path=\/; HttpOnly; SameSite=Strict; Max-Age=2592000$/)
+    const kept = readFileSync(one.file, 'latin1') + readFileSync(`${one.file}-wal`, 'latin1')
+    for (const secret of [link, /=([^;]+)/.exec(set)![1]!, ada.cookie.split('=')[1]!, one.first]) expect(kept).not.toContain(secret)
+  })
+  test('nobody else can invite, a link works once, a new one ends the last, and the one it is about is told', async () => {
+    const bob = client(one.url), stranger = client(one.url)
+    expect((await stranger.ask({ do: 'press', button: 'Invite', id: 1 })).refused).toBeTruthy()
+    const old = await invited(ada, 2), link = await invited(ada, 2)
+    expect((await bob.enter(old)).cannot).toMatch(/of no use/)
+    expect((await bob.enter(link)).done).toBe(true)
+    expect((await stranger.enter(link)).cannot).toMatch(/of no use/)
+    const no = await bob.ask({ do: 'press', button: 'Invite', id: 1 })
+    expect([no.links, no.done, typeof no.refused]).toEqual([undefined, undefined, 'string'])
+    const { signing } = await bob.view()
+    expect(signing.notices.map((n: any) => [n.by, n.used])).toEqual([['Ada', true], ['Ada', false], ['Ada', true]])
+    expect((await ada.view()).signing.notices).toEqual([])
+    for (const n of signing.notices) await ada.post('/given/known', { id: n.id }) // which are not hers
+    expect((await bob.view()).signing.notices.length).toBe(3)
+    for (const n of signing.notices) await bob.post('/given/known', { id: n.id })
+    expect((await bob.view()).signing.notices).toEqual([])
+  })
+  test('two who are signed in each get what is theirs, and one is never taken for the other', async () => {
+    const bob = client(one.url)
+    await bob.enter(await invited(ada, 2))
+    expect((await ada.ask({ do: 'add', set: 'tasks', with: { title: 'hers', private: true, owner: 1 } })).done).toBe(true)
+    expect((await bob.ask({ do: 'add', set: 'tasks', with: { title: 'his', private: true, owner: 2 } })).done).toBe(true)
+    expect((await bob.ask({ do: 'add', set: 'tasks', with: { title: 'forged', private: false, owner: 1 } })).refused).toBeTruthy()
+    const seen = async (c: Client) => (await c.view()).world.tasks.map((t: any) => t.title)
+    for (let i = 0; i < 3; i++) expect(await Promise.all([seen(ada), seen(bob), seen(client(one.url))])).toEqual([['hers'], ['his'], []])
+    const as = await fetch(`${one.url}/given/view?as=1`, { headers: { cookie: bob.cookie } })
+    expect(await as.text()).not.toContain('hers')
+  })
+  test('nobody gets what another one has to sign in with, however it is written', async () => {
+    for (const email of ['BOB@x.org', ' bob@x.org ', 'Bob@X.ORG']) expect((await ada.ask({ do: 'add', set: 'people', with: { name: 'Bob 2', email } })).refused).toMatch(/email/)
+    expect((await ada.ask({ do: 'add', set: 'people', with: { name: 'Zoë', email: 'zo\u00eb@x.org' } })).done).toBe(true)
+    expect((await ada.ask({ do: 'add', set: 'people', with: { name: 'Zoë 2', email: 'zoe\u0308@x.org' } })).refused).toBeTruthy()
+    expect((await ada.ask({ do: 'add', set: 'people', with: { name: 'Zoe', email: 'zoe@x.org' } })).done).toBe(true)
+    await ada.ask({ do: 'add', set: 'people', with: { name: 'No email' } })
+    const id = (await ada.view()).world.people.find((p: any) => p.name === 'No email').id
+    expect((await ada.ask({ do: 'press', button: 'Invite', id })).refused).toBeTruthy()
+  })
+  test('signing out, everywhere, and being removed end what is followed at once', async () => {
+    const here = client(one.url), there = client(one.url)
+    await here.enter(await invited(ada, 2)); await there.enter(await invited(ada, 2))
+    const follow = async (c: Client) => { const r = await c.get('/given/changes'); let over = false; void (async () => { try { for await (const _ of r.body as any) { /* news */ } } catch { /* it ended */ } over = true })(); return () => over }
+    const [a, b] = [await follow(here), await follow(there)]
+    const was = here.cookie
+    await here.post('/given/leave')
+    await until('its end', a)
+    expect([(await client(one.url, was).view()).signing.in, (await there.view()).signing.in, b()]).toEqual([false, true, false])
+    const again = client(one.url)
+    await again.enter(await invited(ada, 2))
+    const waiting = await invited(ada, 2)
+    await again.post('/given/leave', { everywhere: true })
+    await until('its end', b)
+    expect((await there.view()).signing.in).toBe(false)
+    expect((await client(one.url).enter(waiting)).cannot).toMatch(/of no use/)
+    await there.enter(await invited(ada, 2))
+    const c = await follow(there)
+    expect((await ada.ask({ do: 'press', button: 'Forget', id: 2 })).done).toBe(true)
+    await until('its end', c)
+    expect((await there.view()).signing.in).toBe(false)
+  })
+  test('another site, a form, and one that is too long get nowhere', async () => {
+    const ask = (headers: Record<string, string>, body = '{}') => fetch(`${one.url}/given/leave`, { method: 'POST', headers: { cookie: ada.cookie, 'content-type': 'application/json', ...headers }, body })
+    expect((await ask({ origin: 'http://evil.example' })).status).toBe(403)
+    expect((await ask({ 'sec-fetch-site': 'cross-site' })).status).toBe(403)
+    expect((await ask({ 'content-type': 'text/plain' })).status).toBe(415)
+    expect((await client(one.url, `${ada.cookie.split('=')[0]}=${'x'.repeat(5000)}`).view()).signing.in).toBe(false)
+    expect((await ada.view()).signing.in).toBe(true)
+  })
+  test('two apps on one computer: neither knows the cookies of the other, and signing out of one does nothing to the other', async () => {
+    const two = await start('two')
+    const both = client(two.url)
+    await both.enter(two.first, { name: 'Tom', email: 'tom@x.org' })
+    const jar = `${ada.cookie}; ${both.cookie}`
+    expect([(await client(one.url, jar).view()).signing.name, (await client(two.url, jar).view()).signing.name]).toEqual(['Ada', 'Tom'])
+    expect((await client(two.url, ada.cookie).view()).signing.in).toBe(false)
+    const [name] = both.cookie.split('=')
+    expect((await client(two.url, `${name}=${ada.cookie.split('=')[1]}`).view()).signing.in).toBe(false)
+    await client(two.url, jar).post('/given/leave')
+    expect([(await client(one.url, jar).view()).signing.in, (await client(two.url, jar).view()).signing.in]).toEqual([true, false])
+    await two.stop()
+  }, 40_000)
+  test('sessions last when it is started again, and a first link does not', async () => {
+    const three = await start('three')
+    await three.stop()
+    const again = await start('three')
+    expect(again.first).not.toBe(three.first)
+    expect((await client(again.url).enter(three.first, { name: 'x', email: 'x' })).cannot).toMatch(/of no use/)
+    const c = client(again.url)
+    await c.enter(again.first, { name: 'Tim', email: 'tim@x.org' })
+    await again.stop()
+    const third = await start('three')
+    expect(third.first).toBe('')
+    expect((await client(third.url, c.cookie).view()).signing.name).toBe('Tim')
+    const db = new Database(third.file)
+    db.run('PRAGMA busy_timeout = 5000'); db.run('UPDATE given_sessions SET until = 1'); db.close()
+    expect((await client(third.url, c.cookie).view()).signing.in).toBe(false)
+    await third.stop()
+  }, 60_000)
+  test('what was built cannot be anyone, with every word that "given run" uses', async () => {
+    const files = [...new Bun.Glob('**/*').scanSync(join(x.at, 'out'))]
+    expect(files.filter((f) => /anyone/.test(f))).toEqual([])
+    for (const f of files) expect([f, readFileSync(join(x.at, 'out', f), 'utf8').match(/anyone\.|pretend|searchParams/g)]).toEqual([f, null])
+    const four = await start('four', 'making', '--anyone', '--pretend', 'as=1')
+    const c = client(four.url)
+    await c.enter(four.first, { name: 'Uma', email: 'uma@x.org' })
+    for (const path of ['/given/view?as=1', '/given/view?me=1']) expect(((await (await fetch(four.url + path, { headers: { cookie: 'as=1' } })).json()) as any).view.signing.in).toBe(false)
+    await four.stop()
+  }, 40_000)
+  test('"given run" lets you in as each of them, by a link like any other', async () => {
+    const p = Bun.spawnSync(['node', resolve('targets/typescript/anyone.mjs'), one.file, `${one.url}/`, 'people', 'name', 'email'])
+    expect(p.stderr.toString()).toBe('')
+    const link = /Ada: .*#(\S+)/.exec(p.stdout.toString())![1]!
+    const c = client(one.url)
+    expect((await c.enter(link)).done).toBe(true)
+    expect((await c.view()).signing.name).toBe('Ada')
+  })
+})
+
+describe('in a browser', () => {
+  const x = place(APP, 'Svelte')
+  let p: Bun.Subprocess | undefined, open: Awaited<ReturnType<typeof browser>>, url = '', said = ''
+  beforeAll(async () => {
+    x.add()
+    const r = x.says('build', 'app.given')
+    if (r.code) throw new Error(r.out + r.err)
+    open = await browser()
+    if (!open) return
+    const [, before, script, after] = /^([^]*<script type="module")>([^]*)(<\/script>[^]*)$/.exec(await pageOf(join(x.at, 'out/app/svelte')))!
+    const port = await free()
+    put(x.at, { 'dist/index.html': `${before} src="/app.js">${after}`, 'dist/app.js': script!.replaceAll('<\\/script', '</script'), 'start.mjs': `import * as module from 'node:module'
+module.registerHooks({ resolve: (path, from, next) => { try { return next(path, from) } catch (e) { return next(path + '.ts', from) } } })
+const { serve } = await import('./out/app/typescript/serve.ts')
+const { signs } = await import('./out/app/typescript/sign.ts')
+const { signs: s } = await serve({ port: ${port}, file: ':memory:', page: 'dist', signs: signs('app') })
+console.log('first:' + s.first() + ':')
+` })
+    url = `http://127.0.0.1:${port}`
+    p = Bun.spawn(['node', 'start.mjs'], { cwd: x.at, stdout: 'pipe', stderr: 'inherit' })
+    void (async () => { for await (const part of p!.stdout as ReadableStream<Uint8Array>) said += new TextDecoder().decode(part) })()
+    await until('a server', () => /first:.*:/.test(said))
+  }, 300_000)
+  afterAll(async () => { p?.kill(9); await open?.close() }, 60_000)
+
+  test.skipIf(!process.env.NODE_PATH && !existsSync('/opt/pw-browsers'))('the first one comes in, invites another, and hears of a link that was made', async () => {
+    if (!open) return
+    const wrong: string[] = []
+    const page = async (at: string) => { const tab = await open!.newPage(); tab.on('pageerror', (e) => wrong.push(e.message)); await tab.goto(at); return tab }
+    const has = (tab: Tab, what: string) => until(what, async () => (await tab.evaluate(() => document.body.innerText)).includes(what))
+    const ada = await page(url)
+    await has(ada, 'Nobody is here yet')
+    await ada.goto(`${url}/given/enter#${/first:(.*):/.exec(said)![1]}`)
+    await has(ada, 'You are the first one here')
+    await ada.locator('input').nth(0).fill('Ada')
+    await ada.locator('input').nth(1).fill('ada@x.org')
+    await ada.getByRole('button', { name: 'Start' }).click()
+    await has(ada, 'Signed in as Ada')
+    expect(await ada.evaluate(() => document.cookie)).toBe('')
+    const form = ada.locator('form').nth(0)
+    await form.locator('input').nth(0).fill('Bob')
+    await form.locator('input').nth(1).fill('bob@x.org')
+    await form.getByRole('button').nth(0).click()
+    await has(ada, 'Bob')
+    await ada.locator('li, article, tr').filter({ hasText: 'Bob' }).getByRole('button', { name: 'Invite' }).nth(0).click()
+    await has(ada, 'This lets someone in as Bob')
+    const link = await ada.locator('.signing input').nth(0).inputValue()
+    expect(link).toStartWith(`${url}/given/enter#`)
+    const bob = await page(link)
+    await has(bob, 'You were invited as Bob')
+    await bob.getByRole('button', { name: 'Come in as Bob' }).click()
+    await has(bob, 'Signed in as Bob')
+    await has(bob, 'Ada made a link on')
+    await bob.getByRole('button', { name: 'I know' }).click()
+    await until('it is gone', async () => !(await bob.evaluate(() => document.body.innerText)).includes('made a link'))
+
+    // Somebody who follows a link from another site is still signed in, though the browser leaves the cookie out of that first request.
+    const port = await free()
+    const other = Bun.serve({ port, hostname: 'localhost', fetch: () => new Response(`<a href="${url}/">app</a>`, { headers: { 'content-type': 'text/html' } }) })
+    await bob.goto(`http://localhost:${port}/`)
+    await bob.locator('a').nth(0).click()
+    await has(bob, 'Signed in as Bob')
+    void other.stop(true)
+    await bob.getByRole('button', { name: 'Sign out' }).nth(0).click()
+    await has(bob, 'You aren’t signed in')
+    await has(ada, 'Signed in as Ada')
+    expect(wrong).toEqual([])
+  }, 90_000)
+})

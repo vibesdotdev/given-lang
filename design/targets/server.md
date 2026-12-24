@@ -53,6 +53,19 @@ The answer has one of these, and always `run`, `turn` and `view`:
 
 **No page waits for ever.** After ten seconds without an answer it asks again, three times, and then says that the server can't be reached and that it can't tell whether it was done. When nothing at all is heard for 40 seconds it says that what is there may be old, and connects again.
 
+## When people sign in
+
+With `People sign in with their email.` there is this as well. [Signing in](../signing-in/README.md) says what it has to hold.
+
+| | |
+|---|---|
+| `GET /given/enter#LINK` | a page of the server's own, with a button. What is after the `#` never goes to a server by itself |
+| `POST /given/enter` | `{"link"}`, and for the first person `"with"`: makes the cookie. With `"look": true` it only says who the link is for |
+| `POST /given/leave` | signs out, and with `"everywhere": true` everywhere |
+| `POST /given/known` | `{"id"}`: this person has read that a link was made for them |
+
+A `view` then has `signing`: `in`, `name`, `anyone` (is there anybody at all) and `notices`. The answer to a button that invites has `links`: `[{"id", "name", "link"}]`. That is the only time a link is ever said.
+
 ## What a target has to do
 
 For a page, `asking` in `target.json` says what is written in place of `files`: something with the same shape as the rules, that asks the server. A target that builds on `typescript` gets that from it. A form then has to wait for its answer, which is the only thing that had to change in the Svelte ones: `«if seam»await «end»`.
@@ -64,6 +77,7 @@ For a server, `serve` has `files` (written besides `files`), `run` (how it is st
 | `POST /given/situation` | `{"world", "next"}`: this is all there is now, and the ids go on from `next` |
 | `POST /given/do` | `{"change", "me"}`: makes a change that no button asks for, such as a day that goes by |
 | `POST /given/all` | everything there is, shown or not |
+| `POST /given/cookies` | `{"me"}`: only when people sign in. Three cookies: `mine` for this person, one that `ended`, and one that was `made up`. Everything the page asks for is then asked with the first, and tried with the others, which have to be worth nothing |
 
 ## The one in TypeScript
 
@@ -73,11 +87,12 @@ For a server, `serve` has `files` (written besides `files`), `run` (how it is st
 - A new field gets its first value in what was there already. When a sentence makes another kind of something that was kept, the server says which one it is about, and doesn't start.
 - A change that makes a number too big to be right is refused. Numbers are right up to 9,007,199,254,740,991.
 - What someone may not see never leaves it, and is no news to them when it changes.
-- `who.ts` is the only place that says who is asking and what they are sent.
+- `who.ts` is the only place that says what someone is sent, and `sign.ts` the only one that says who is asking.
 
 ## What isn't there
 
-- **It only answers this computer, for nobody can sign in.** `who.ts` says that everybody is nobody. Under `given run` a page can say who it is, to try things. Signing in is being designed, and until it is there the server listens to 127.0.0.1 alone and there is no setting for more.
+- **It only answers this computer.** It listens to 127.0.0.1 alone. What it takes to be reached from elsewhere is a later step of [signing in](../signing-in/README.md#in-this-order).
+- **Without a sentence that says how people sign in, everybody is nobody.** Then only `given run` lets a page say who it is, to try things.
 - **Things a sentence gets from somewhere else stay in that SQLite file.** `Given users from @db.users` isn't connected to anything in a server.
 - **Ids tell how many there are.** They go up by one, so someone who gets number 40 knows about 39 others.
 - **Searching is done on the page.** "Show 20 issues at a time" draws 20, and all of them were sent. What it takes to ask the server for those 20 is in [what someone looks for in a list](../find/README.md#when-a-server-keeps-the-data).

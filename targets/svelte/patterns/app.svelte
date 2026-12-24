@@ -10,6 +10,9 @@
   «if page.confirms»
   import Ask from './Ask.svelte'
   «end»
+  «if seam.signs»
+  import Signing from './Signing.svelte'
+  «end»
   «if page.places»
 
   // On a page, things are kept in the browser. Connect something else here to keep them elsewhere.
@@ -39,6 +42,9 @@
 «end»
 «if page.says»
 «show page.says as about»
+«end»
+«if seam.signs»
+<Signing />
 «end»
 «if page.header»
 «show page.header as header»

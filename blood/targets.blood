@@ -7,12 +7,12 @@ pub const MANIFEST: str = "target.json"
 // The forms of a published program that there can be targets for: see core.blood. 4 is one with several pages, a form behind a button or asking first.
 const OLDEST: i64 = 3
 const NEWEST: i64 = 4
-pub const ABLE: str = "rules keeping pages finding hiding sections serving asking running reading"
+pub const ABLE: str = "rules keeping pages finding hiding sections serving asking signing running reading"
 /// What it can do, as it is told.
 fn able(what: str) -> str {
     match what {
         "rules" => "apply rules", "keeping" => "keep things", "pages" => "show pages", "finding" => "find something in a list", "hiding" => "keep something from someone", "sections" => "share a page with another target", "serving" => "be a server"
-        "asking" => "ask a server for changes", "running" => "run", _ => "read code back"
+        "asking" => "ask a server for changes", "signing" => "sign people in", "running" => "run", _ => "read code back"
     }
 }
 
@@ -23,8 +23,9 @@ pub struct NeededProgram { programs: Vec<str>, least: str = "", name: str, from:
 pub struct BuiltOn { name: str, version: str, at: str = "" }
 /// How to see what it wrote.
 pub struct Running { files: Vec<Wrote> = [], install: Vec<str> = [], installs: str = "", compiles: Vec<str> = [], start: Vec<str>, address: str = "", reloads: bool = false }
-/// How it is a server. `files` are written beside its own, `run` says how it is started, and `tries` how it is started to be tried.
-pub struct Serving { files: Vec<Wrote>, tries: Vec<str>, run: Running }
+/// How it is a server. `files` are written beside its own, `run` says how it is started, `tries` how it is started to be tried,
+/// and `anyone` what says how to come in as each person there is, where people sign in. Only `given run` asks for that.
+pub struct Serving { files: Vec<Wrote>, tries: Vec<str>, anyone: Vec<str> = [], run: Running }
 /// How a page is put in a situation, to be looked at. Without anything to start, Given hands out the files itself.
 pub struct Looking { start: Vec<str> = [], address: str = "", as_run: bool = false }
 pub struct Kit {
@@ -283,11 +284,12 @@ pub fn read_kit(all: Vec<File>, at: str, called: str) -> Kit fails { Stopped } {
     }
     if given.member(v, "serve") is .Some(r) {
         let what = "\"serve\""
-        p.only(r, "files tries run", what)?
+        p.only(r, "files tries run anyone", what)?
         let .Some(how) = given.member(r, "run") else { fail p.wrong("\"serve\" doesn't say how to \"run\" it.") }
-        let serve = Serving { files: p.wrote(r, k, "files", what)?, tries: p.words(r, "tries", what)?, run: p.running(how, k, "\"run\" of \"serve\"")? }
+        let serve = Serving { files: p.wrote(r, k, "files", what)?, tries: p.words(r, "tries", what)?, anyone: if given.has(r, "anyone") { p.words(r, "anyone", what)? } else { [] }, run: p.running(how, k, "\"run\" of \"serve\"")? }
         if serve.tries.is_empty() { fail p.wrong("\"serve\" doesn't say how it is started to be tried: \"tries\", such as [\"node\", \"./try.mjs\", \"«dir»\", \"«port»\"].") }
         if !serve.run.address.is_empty() { fail p.wrong("\"serve\" has an \"address\", which Given knows: it is this computer, at the port it picks.") }
+        for w in serve.anyone { try { given.patterns.read_pattern("anyone", w)? } catch { Stopped { why } => fail p.wrong(why) } }
         for w in serve.tries { try { given.patterns.read_pattern("tries", w)? } catch { Stopped { why } => fail p.wrong(why) } }
         k.serve = .Some(serve)
     }

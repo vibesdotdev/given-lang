@@ -212,6 +212,7 @@ priv fn check_file(path: str, spec: given.english.Spec, mut lock: given.english.
     }
     for x in unsettled_in(spec, lock) { out.line("${p.with(33, "open")}   Statement $x") }
     for x in spec.unsaid() { out.line("${p.with(1, "careful")} $x") }
+    for x in spec.signs_careful() { out.line("${p.with(1, "careful")} ${x.replace("\n", "\n       ")}") }
     for x in spec.astray() { out.line("${p.with(1, "careful")} $x") }
     for x in proofs.never { out.line("${p.with(1, "careful")} $x") }
     if !open.is_empty() && solver.is_none() && proofs_wanted() { out.line(p.dim("       What holds was tried with what is listed there, and no more. With z3 or cvc5 here, or named by GIVEN_SOLVER, I can prove it for any number.")) }
@@ -389,6 +390,7 @@ pub fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.P
             let beside: Option<Together> = .None
             if verb == "build" {
                 if to.is_empty() { beside = together(path, spec)?; if beside.is_none() { to = made_with(path, spec)? } } else { let _ = made_of(path, spec)? }
+                if beside.is_none() && !looking && !spec.signs.is_empty() { fail Halt { why: given.english.ALONE } }
                 if beside.is_none() && !is_here(to, path)? { to = offered(path, spec, to, false, p)? }
             }
             let lock = lock_of(path)?

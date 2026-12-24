@@ -61,5 +61,12 @@ export const presses: { name: string; press: (id: number) => boolean; list: stri
   { name: «quoted p.button.name», press: «show p.button as button», list: «if p.set»«quoted p.set.of.name», set: «show p.set as list»«if p.over», over: «quoted p.over»«end»«else»''«end» },
   «end»
 ]
+«if logic.signing»
+/** Who signs in, by what, and what is so for the first of them. `asked`: the flag that says that somebody asked for a link for them. */
+export const signing: { name: string; table: Table<any>; by: Field; called: Field; asked: string; first: Record<string, unknown>; fields: Field[]; days: number; twice: string; statement: string } = {
+  name: «quoted logic.signing.set.name», table: «show logic.signing.set as list», by: «show logic.signing.by as source-field», called: «show logic.signing.called as source-field», asked: «if logic.signing.asked»«quoted camel logic.signing.asked»«else»''«end»,
+  first: «show logic.signing.first as row», fields: [«each f in logic.signing.fields»«show f as source-field»«between», «end»], days: «logic.signing.days», twice: «quoted logic.signing.twice», statement: «quoted logic.signing.n»,
+}
+«end»
 /** What a server has to say besides the sentences. */
 export const words = { gone: «quoted seam.words.gone», failed: «quoted seam.words.failed» }

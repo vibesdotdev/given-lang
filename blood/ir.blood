@@ -121,6 +121,7 @@ pub enum Meaning {
     Every { m: Every },
     Guard { m: Guard },
     See { m: WhoSees },
+    Signing { what: Signing }, // what people sign in with, and what is so for the first: signin.blood
     Known { what: given.MayKnow }, // may be known, although it comes from what someone may not see
     Refuse { what: Limit },
     Promise { what: Limit },
@@ -182,6 +183,7 @@ pub struct Spec {
     tells: Vec<Own<OwnWords>> = [],
     sees: Vec<Own<WhoSees>> = [],
     known: Vec<Own<given.MayKnow>> = [],
+    signs: Vec<Own<Signing>> = [],
     page: Vec<Own<Meaning>> = [],
     buttons: Vec<Own<Button>> = [],
     examples: Vec<Own<Example>> = [],

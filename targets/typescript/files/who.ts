@@ -1,22 +1,9 @@
-// Who is asking, and what they are sent. Nothing else in the server decides either, so whoever adds signing in, or a limit to who sees
-// what, does it here.
+// What each person is sent. Nothing else in the server decides that.
 
-import type { IncomingMessage } from 'node:http'
 import type { Rows } from './given'
 import { as, asking, counts, lists, numbers, seen, seenNumber, sets, type List } from './seam'
 
 export type View = { me: number; world: Record<string, Record<string, unknown>[]>; sets: Record<string, number[]>; numbers: Record<string, number>; counts?: Record<string, Record<string, Record<number, number>>> }
-
-let pretending = false
-/** Lets whoever asks say who they are: "?as=4". Only for trying things on your own computer. */
-export const pretend = () => { pretending = true }
-
-/** The id of who is asking, or 0 for nobody. It never goes by an id that a browser sent, except while pretending. */
-export function who(request: IncomingMessage): number {
-  if (!pretending) return 0
-  const id = Number(new URL(request.url ?? '/', 'http://x').searchParams.get('as'))
-  return Number.isSafeInteger(id) && id > 0 ? id : 0
-}
 
 /** What the page shows of these, without what this person may not see. A field that is hidden from them isn't in it at all. */
 const rows = (l: List) => { const all = l.shown.map((s) => new Set(seen(s).rows.map((r) => r.id))); return seen(l.table).rows.filter((r) => all.some((s) => s.has(r.id))) }

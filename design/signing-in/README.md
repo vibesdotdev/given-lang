@@ -6,7 +6,7 @@ would have to write that part, which is the part where mistakes cost the most.
 **The idea.** The sentences say *that* people sign in, by what, and who may come in. How they prove who they are is a plugin, like a target. Everything around it, where most mistakes are
 made, is in the server and is the same for every way: nobody has to know it, and no sentence and no plugin can leave it out.
 
-Nothing of this is built.
+**Nothing of this works yet.** The first step below is written on this branch, and was neither compiled nor tried.
 
 ## What a person writes
 
@@ -131,7 +131,7 @@ email tells it anyway. `given check` finds that already, and says so.
 
 **Two apps at once,** on two ports of one computer: signing in to one, or out of it, does nothing to the other, and the cookie of one is worth nothing at the other. A test does that.
 
-**Trying it as somebody.** `given run` offers to be each person there is, without proof. What does that is one file of its own, `anyone.ts`, that `given run` hands to the server when it starts it, from a folder that isn't `out/`. What `given build` writes has no such file and nothing that asks for one, and no setting that turns it on.
+**Trying it as somebody.** `given run` offers to be each person there is, without proof. The server knows nothing of that: `anyone.mjs`, which only `given run` starts and which is never in `out/`, puts a link for each of them in the file that everything is kept in, as whoever has that file can. So what is built has no way to be anyone, and no setting that turns one on.
 A test looks through every file that was built for it, and starts the server from them, with every word that `given run` uses, and is taken for nobody.
 
 ## What we don't promise
