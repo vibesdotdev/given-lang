@@ -1,0 +1,118 @@
+// "given run": the app as people will see it, started as its target says.
+import { afterEach, describe, expect, test } from 'bun:test'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { copied, given, program } from './given'
+import { dir } from './helpers'
+
+const APP = 'A todo has a title and a done flag.\nWhenever a todo is added, mark that todo as not done.\n'
+const running: { kill(signal?: number): void }[] = []
+afterEach(() => { for (const p of running.splice(0)) p.kill(9) })
+const until = async (what: string, done: () => unknown, ms = 20000) => { for (const end = Date.now() + ms; Date.now() < end; await Bun.sleep(50)) if (await done()) return; throw new Error(`never: ${what}`) }
+const put = (at: string, files: Record<string, string>) => { for (const [f, text] of Object.entries(files)) { mkdirSync(dirname(join(at, f)), { recursive: true }); writeFileSync(join(at, f), text) } }
+
+/** A target that knows no Svelte: it writes a list of what there is, and a server of a few lines hands that out as it was when it started. */
+const tiny = (run: object = {}, server = SERVER) => ({
+  'shelf/tiny/target.json': JSON.stringify({ name: 'tiny', version: '0.1.0', form: 3, can: ['rules', 'running'], on: { typescript: { version: '0.1', at: 'logic' } }, patterns: 'patterns', files: [{ write: 'list.txt', by: 'list' }], needs: [{ program: 'node', least: '18' }],
+    run: { files: [{ write: 'server.mjs', copy: 'server.mjs' }], start: ['node', './server.mjs', '«port»', '«app»'], address: 'http://127.0.0.1:«port»/', reloads: false, ...run } }),
+  'shelf/tiny/patterns/list.txt': '«each t in logic.things»«t.list.name»\n«end»',
+  'shelf/tiny/server.mjs': server,
+})
+const SERVER = `import { readFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+const text = process.argv[3] + ': ' + readFileSync('tiny/list.txt', 'utf8')
+process.stdin.on('end', () => process.exit()).resume()
+createServer((_, r) => r.end(text)).listen(Number(process.argv[2]), '127.0.0.1')
+`
+function app(files: Record<string, string>, target = 'tiny') {
+  const at = dir()
+  put(at, { 'app.given': APP, ...files })
+  copied(resolve('targets/typescript'), join(at, 'shelf/typescript'))
+  if (target === 'svelte') copied(resolve('targets/svelte'), join(at, 'shelf/svelte'))
+  const env = { GIVEN_HOME: join(at, 'home'), GIVEN_TARGETS: join(at, 'shelf') }
+  const add = given(['add', target], at, env)
+  expect(add.err).toBe('')
+  const start = () => {
+    const p = Bun.spawn([program, 'run', 'app.given'], { cwd: at, env: { ...process.env, ...env }, stdin: 'ignore', stdout: Bun.file(join(at, 'said')), stderr: Bun.file(join(at, 'wrong')) })
+    running.push(p)
+    return p
+  }
+  const said = () => (existsSync(join(at, 'said')) ? readFileSync(join(at, 'said'), 'utf8') : '')
+  const address = async (ms?: number) => { await until(`an address in ${said()}`, () => /is at http/.test(said()), ms); return /is at (http\S+)/.exec(said())![1]! }
+  return { at, add, start, said, address, wrong: () => readFileSync(join(at, 'wrong'), 'utf8'), says: (text: string) => appendFileSync(join(at, 'app.given'), `${text}\n`), run: (...more: string[]) => given(['run', 'app.given', ...more], at, env) }
+}
+const page = async (at: string) => { try { return await (await fetch(at)).text() } catch { return '' } }
+
+describe('running an app', () => {
+  test('it is built, started and shown, changes with the sentences, and stays as it was when one is wrong', async () => {
+    const x = app(tiny())
+    const p = x.start()
+    const at = await x.address()
+    expect(at).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/$/)
+    expect(await page(at)).toBe('app: todos\n')
+    x.says('A note has a title.')
+    await until('notes', async () => (await page(at)) === 'app: todos\nnotes\n' || (await page(at)) === 'app: notes\ntodos\n')
+    const good = await page(at)
+    x.says('Flurb the gromp sideways.')
+    await until('the reason', () => /I don't know this kind of sentence.*Flurb[^]*The app stays as it was/.test(x.said()))
+    expect(await page(at)).toBe(good)
+    writeFileSync(join(x.at, 'app.given'), `${APP}A note has a title.\nA label has a title.\n`)
+    await until('labels', async () => (await page(at)).includes('labels'))
+    p.kill(9) // however it ends, what it started ends too
+    await until('the end of the server', async () => (await page(at)) === '')
+  }, 60000)
+
+  test('what is around the app is made once, and stays as somebody changed it', async () => {
+    const x = app(tiny())
+    const p = x.start()
+    const at = await x.address()
+    p.kill(9)
+    await until('the end of the server', async () => (await page(at)) === '')
+    const f = join(x.at, 'out/app/server.mjs')
+    writeFileSync(f, readFileSync(f, 'utf8').replace("+ ': ' +", "+ ', by me: ' +"))
+    writeFileSync(join(x.at, 'said'), '')
+    x.start()
+    expect(await page(await x.address())).toBe('app, by me: todos\n')
+  }, 60000)
+
+  test('a file that was there before is not written over', async () => {
+    const x = app({ ...tiny(), 'out/app/server.mjs': SERVER.replace("': '", "' was here: '") })
+    x.start()
+    expect(await page(await x.address())).toBe('app was here: todos\n')
+  }, 60000)
+
+  test('getting what it needs is done once', async () => {
+    const x = app(tiny({ install: ['node', '-e', "require('fs').appendFileSync('got', 'x')"], installs: 'got' }))
+    for (const _ of [1, 2]) { writeFileSync(join(x.at, 'said'), ''); const p = x.start(); const at = await x.address(); p.kill(9); await until('its end', async () => (await page(at)) === '') }
+    expect(readFileSync(join(x.at, 'out/app/got'), 'utf8')).toBe('x')
+  }, 60000)
+
+  test('what goes wrong is said', () => {
+    expect(app(tiny({ install: ['node', '-e', 'process.exit(3)'] })).run().err).toMatch(/What tiny needs could not be installed/)
+    expect(app(tiny({}, 'process.exit(1)')).run().err).toMatch(/What showed the app has stopped by itself: node \.\/server\.mjs/)
+    const bare = dir()
+    put(bare, { 'app.given': APP })
+    const none = (...words: string[]) => given(['run', 'app.given', ...words], bare, { GIVEN_HOME: join(bare, 'home') }).err
+    expect(none()).toMatch(/nothing was added for it yet.*given add svelte/)
+    expect(none('--to', 'svelte')).toMatch(/add it first: given add svelte/)
+  }, 60000)
+
+  test('a target that wants to write outside, or to be shown elsewhere, does neither', () => {
+    const x = dir()
+    for (const [run, why] of [[{ files: [{ write: '../../server.mjs', copy: 'server.mjs' }] }, /outside the folder/], [{ address: 'http://example.com:«port»/' }, /on this computer/]] as const) {
+      put(x, { 'app.given': APP, ...tiny(run) })
+      expect(given(['add', './shelf/tiny'], x, { GIVEN_HOME: join(x, 'home') }).err).toMatch(why)
+    }
+  })
+})
+
+test('Svelte: the page of an app is there, from what npm has', async () => {
+  const x = app({ 'app.given': `${APP}Show todos as a list with title.\n` }, 'svelte')
+  const p = x.start()
+  const at = await x.address(90000)
+  expect(await page(at)).toContain('<title>app</title>')
+  expect(await page(`${at}main.ts`)).toContain('svelte/App.svelte')
+  expect((await fetch(`${at}svelte/App.svelte`)).status).toBe(200)
+  p.kill(9)
+  await until('the end of Vite', async () => (await page(at)) === '')
+}, 120000)
