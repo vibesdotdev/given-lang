@@ -35,6 +35,8 @@ describe('what a target says it is', () => {
     ['no way to write', mine({ program: [] }), /it says no way to write anything/],
     ['a file nobody writes', mine({ files: [{ write: 'a.ts' }] }), /a\.ts has to say either "by"/],
     ['a copy of nothing', mine({ files: [{ write: 'a.ts', copy: 'gone.ts' }] }), /a\.ts is a copy of gone\.ts, and there is no such file/],
+    ['a way to show a list without its pattern', { ...mine({ program: undefined, patterns: 'patterns', ways: { 'component.list': ['tiles'] }, files: [{ write: 'a.ts', by: 'it' }] }), 'mine/patterns/it.ts': '' }, /it says it can show a list as tiles, and there is no pattern component\.list\.tiles/],
+    ['a way that no sentence can say', mine({ ways: { 'component.list': ['big, bright'] } }), /"big, bright" can't be a way to show a list/],
     ['a pattern that is not there', { ...mine({ patterns: 'patterns', files: [{ write: 'a.ts', by: 'gone' }] }), 'mine/patterns/it.ts': '' }, /a\.ts is written by gone, and there is no such pattern in patterns/],
     ['a broken pattern', { ...mine({ patterns: 'patterns', files: [{ write: 'a.ts', by: 'it' }] }), 'mine/patterns/it.ts': '«each x in y»' }, /mine: The pattern it has something that doesn't end/],
     ['a file outside', mine({ files: [{ write: '../a.ts', copy: 'mine.py' }] }), /it wants to write \.\.\/a\.ts, and it is outside the folder/],
