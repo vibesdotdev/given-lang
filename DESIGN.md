@@ -101,7 +101,7 @@ have come out as it did.
 
 Where one of these isn't so, situations are tried as before. If there are too many, they are tried again with only the fields that matter to this and without what only makes
 fewer of them possible. If that holds, all of it does. If that finds something, it may not be possible, so then it still gives up. Even what is proved is tried a little, as that finds
-sentences that never do anything. `tests/finish.test.ts` tries thousands of changes on programs made at random, and what is proved may never break.
+sentences that never do anything. `blood/finish_tests.blood` tries them on programs made at random, and what is proved may never break.
 
 What a proof does not cover:
 

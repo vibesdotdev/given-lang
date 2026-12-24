@@ -415,7 +415,7 @@ priv fn try_settles(all: Machine, scope: u64, rights: Vec<u64>, mut purse: Purse
 }
 /// That they finish is known, and not everything was tried. Who can hand out a right may still be more than was found.
 priv fn Verdict.unsure_of(mut v: Verdict, rights: Vec<u64>) {
-    if !rights.is_empty() { v.careful.push("There is more to try about who can hand out a right than I have time for, so there may be more ways than ${if v.leaks.is_empty() { "none" } else { "these" }}.") }
+    if !rights.is_empty() { v.careful.push("There is more to try about who can hand out a right than I have time for${if v.leaks.is_empty() { ". I found no way for someone who has none, but there may be one" } else { ", so there may be more ways than these" }}.") }
 }
 priv fn tried_settles(all: Machine, reach: Reach, scope: u64, rights: Vec<u64>, mut purse: Purse) -> Told {
     let room = Room { things: Vec.filled<u64>(all.things.len(), 0) }
