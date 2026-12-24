@@ -45,6 +45,22 @@ function app(files: Record<string, string>, target = 'tiny') {
 const page = async (at: string) => { try { return await (await fetch(at)).text() } catch (e) { if (/ECONNRE|ConnectionRe|Unable to connect|socket/.test(`${(e as { code?: string }).code} ${e}`)) return ''; throw e } }
 
 describe('running an app', () => {
+  test('a second one in the same folder says where it is already, and leaves it alone', async () => {
+    const x = app(tiny())
+    const p = x.start()
+    const at = await x.address()
+    const second = x.run()
+    expect([second.code, second.out]).toEqual([1, ''])
+    expect(second.err).toBe(`app.given is running already, and is at ${at}. It changes with the sentences there. To start it anew, stop that one first, with Ctrl-C where it was started.\n`)
+    expect(await page(at)).toBe('app: todos\n')
+    // One that was stopped in the hardest way is no longer there.
+    p.kill(9)
+    await until('the end', async () => (await page(at)) === '')
+    writeFileSync(join(x.at, 'said'), '')
+    x.start()
+    expect(await page(await x.address())).toBe('app: todos\n')
+  }, 60_000)
+
   test('it is built, started and shown, changes with the sentences, and stays as it was when one is wrong', async () => {
     const x = app(tiny())
     const p = x.start()

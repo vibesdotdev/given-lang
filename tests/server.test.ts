@@ -222,6 +222,12 @@ for (const [name, made] of Object.entries(SERVERS)) describe.skipIf(name === 'bl
   }, 120_000)
 })
 
+test('two builds in one folder wait for each other', async () => {
+  const x = place(LITTLE)
+  const both = await Promise.all([1, 2].map(async () => { const p = Bun.spawn([program, 'build', 'app.given'], { cwd: x.at, env: { ...process.env, ...x.env }, stdout: 'pipe', stderr: 'pipe' }); return [await new Response(p.stderr).text(), await p.exited] }))
+  expect(both).toEqual([['', 0], ['', 0]])
+}, 120_000)
+
 describe('a server in Blood instead', () => {
   const made = MADE.replace('TypeScript', 'Blood')
   afterEach(end)
@@ -271,7 +277,7 @@ describe('a server in Blood instead', () => {
     mkdirSync(join(zones, 'Europe'), { recursive: true })
     const day = (east: number) => new Date(Date.now() + east * 1000).toISOString().slice(0, 10)
     const ahead = (east: number) => { const b = Buffer.alloc(54); b.write('TZif'); b.writeUInt32BE(1, 36); b.writeUInt32BE(4, 40); b.writeInt32BE(east, 44); b.write('XXX', 50); writeFileSync(join(zones, 'Europe/Amsterdam'), b) }
-    const x = place('An issue has a title and a due date.\nA note has a title and a day date.\nToday is the day in "Europe/Amsterdam".\nGet issues whose due is before today as late issues.\nWhenever an issue is added to late issues, add a note with title equals that issue\'s title and day equals today.\nGet the number of late issues as late in all.\nShow late in all.\nShow late issues as a list with title and due.\nShow notes as a list with title and day.\nShow a form to add an issue with title and due.\n', made)
+    const x = place('An issue has a title and a due date.\nA note has a title and a day date.\nToday is the day in "Europe/Amsterdam".\nGet issues whose due is before today as late issues.\nWhenever an issue is added to late issues, add a note with title equals that issue\'s title and day equals today.\nEvery 30 days, add a note with title equals "too soon".\nGet the number of late issues as late in all.\nShow late in all.\nShow late issues as a list with title and due.\nShow notes as a list with title and day.\nShow a form to add an issue with title and due.\n', made)
     const built = x.says('build', 'app.given')
     expect(built.out).toMatch(/together they behave as the sentences say in all \d+ changes tried/)
     mkdirSync(join(x.at, 'app.data'), { recursive: true })
