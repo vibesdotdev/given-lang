@@ -87,15 +87,12 @@ pub fn Machine.midnight_is_quiet(m: Machine) -> bool {
 
 /// Do they finish, and agree, for any number of things? No means that this can't tell.
 pub fn Machine.surely_settles(m: Machine) -> bool {
-    if m.midnight_may_fail() { return false }
+    if !m.midnight_is_quiet() { return false }
     let looks: Vec<Looks> = []
     for r in m.rules { looks.push(m.work_looks(r)) }
     for a in m.rules { for j in 0..m.rules.len() { if m.minds(a, m.rules[j], looks[j]) { return false } } } // also with itself, about another one
     true
 }
-
-/// Nobody can stop midnight, so what it sets off may not be refused. Whether it is takes trying.
-pub fn Machine.midnight_may_fail(m: Machine) -> bool { m.today.is_some() && (!m.refuses.is_empty() || (m.guards.any { g => !g.settled() })) && !m.midnight_is_quiet() }
 
 /// What matters to whether they do, when it takes too long to try everything: what a "whenever" looks at and does, and what may say no to that.
 /// Whatever else says no only means that there is less to try, so without it nothing is missed. It may find what can't happen.

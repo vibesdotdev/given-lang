@@ -99,6 +99,7 @@ have come out as it did.
 - When none of them adds anything, what is removed runs out. When a field is only ever set to one thing, it changes at most once. So then they finish.
 - What a change sets off goes in rounds. If nothing that is due in a round changes what something else due looks at, any order gives the same.
   What a guard asks counts as looked at, and so does how many there are.
+- No sentence may refuse midnight, so nothing that refuses, and no "whenever", may look at what day it is.
 
 Where one of these isn't so, situations are tried as before. If there are too many, they are tried again with only the fields that matter to this and without what only makes
 fewer of them possible. If that holds, all of it does. If that finds something, it may not be possible, so then it still gives up. Even what is proved is tried a little, as that finds
