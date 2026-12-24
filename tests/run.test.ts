@@ -63,6 +63,21 @@ describe('running an app', () => {
     await until('the end of the server', async () => (await page(at)) === '')
   }, 60000)
 
+  test('what nobody could settle is said first, and the app starts; what breaks stops it', async () => {
+    const flags = [...'abcdefghijklmnopqrs'].map((x) => `s${x}`)
+    const BOXES = `A box has ${flags.map((x) => `a ${x} flag`).join(' and ')}.\nThere are never boxes with ${flags.map((x) => `${x} equals true`).join(' and ')}.\nRefuse anything that would break statement 2.\n`
+    const x = app({ ...tiny(), 'app.given': BOXES })
+    x.env.GIVEN_SOLVER = 'none' // one would settle it
+    x.start()
+    expect(await page(await x.address(60000))).toBe('app: boxes\n')
+    expect(x.said()).toMatch(/^GAVE UP There are never boxes [^\n]*\. It may hold or not\.\nbuilt  app\.given/m)
+    // "given build" says it in the same words, and does nothing.
+    const built = given(['build', 'app.given', '--to', 'tiny', '--out', 'there'], x.at, x.env)
+    expect([built.code, built.out]).toEqual([1, expect.stringMatching(/^GAVE UP There are never boxes [^\n]*\. It may hold or not\.$[^]*Nothing was built/m)])
+    x.says('A pen has a red flag.\nThere are never pens with red equals true.')
+    await until('what breaks', () => /BREAKS[^]*The app stays as it was/.test(x.said()), 60000)
+  }, 180000)
+
   test('what is around the app is made once, and stays as somebody changed it', async () => {
     const x = app(tiny())
     const p = x.start()
