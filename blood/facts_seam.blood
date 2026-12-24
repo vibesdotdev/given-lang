@@ -124,6 +124,6 @@ pub fn Spec.seam_fact(s: Spec) -> given.patterns.Fact {
     let presses = x.presses.map { i => given.patterns.Fact.Of([("button", s.button_fact(i)), ("set", if s.buttons[i].m.set is .Some(of) { s.with_whole(of) } else { NO }), ("over", fact(if s.buttons[i].m.set is .Some(of) { over(of, s.table(of)) } else { "" }))]) }
     let counts: Vec<given.patterns.Fact> = []
     for p in s.page { if p.m is .Show { fields, .. } { for c in fields { if c is .Count { set, by } { if (s.known.any { k => k.m == given.MayKnow.Count { set: set.clone() } }) { counts.push(.Of([("set", s.list_fact(set)), ("by", s.field_fact(s.table(set), field_in(s.table(set), by)))])) } } } } }
-    .Of([("signs", .Yes(!s.signs.is_empty())), ("lists", .Many(lists)), ("counts", .Many(counts)), ("sets", .Many(sets)), ("numbers", .Many(x.numbers.map { n => s.number_fact(n) })), ("adds", .Many(x.adds.clone())), ("changes", .Many(x.changes.clone())), ("presses", .Many(presses)),
+    .Of([("lists", .Many(lists)), ("counts", .Many(counts)), ("sets", .Many(sets)), ("numbers", .Many(x.numbers.map { n => s.number_fact(n) })), ("adds", .Many(x.adds.clone())), ("changes", .Many(x.changes.clone())), ("presses", .Many(presses)),
         ("words", .Of([("gone", fact("That is no longer there.")), ("failed", fact("Something went wrong on the server, so nothing was changed.")), ("away", fact("The server can't be reached, so I can't tell whether that was done.")), ("late", fact("The server can't be reached. What is here may be old."))]))])
 }

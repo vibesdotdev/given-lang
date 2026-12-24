@@ -133,7 +133,7 @@ export function signs(app: string) {
         }
         if (request.method !== 'GET' || (path !== '/given/enter' && path !== '/given/enter.js')) return false
         const page = path === '/given/enter'
-        say(to, 200, page ? PAGE : LOOKS, { 'content-type': `text/${page ? 'html' : 'javascript'}; charset=utf-8`, 'content-security-policy': "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'" })
+        say(to, 200, page ? PAGE : LOOKS, { 'content-type': `text/${page ? 'html' : 'javascript'}; charset=utf-8`, 'x-frame-options': 'DENY', 'content-security-policy': "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'" })
         return true
       },
       news: (id) => ({

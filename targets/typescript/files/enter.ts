@@ -24,6 +24,8 @@ export const PAGE = `<!doctype html>
 export const LOOKS = `const at = (id) => document.getElementById(id)
 const why = at('why'), form = at('form')
 const link = location.hash.slice(1)
+history.replaceState(null, '', location.pathname) // so that nobody finds it later in the address bar, or in where the browser has been
+addEventListener('hashchange', () => location.reload()) // another link, opened where this one was
 const ask = async (more) => {
   try { return await (await fetch('/given/enter', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ link, ...more }) })).json() }
   catch { return { cannot: 'The server can\\u2019t be reached. Try again.' } }
@@ -31,7 +33,7 @@ const ask = async (more) => {
 const made = (kind, is) => Object.assign(document.createElement(kind), is)
 const capital = (x) => x[0].toUpperCase() + x.slice(1)
 let fields = []
-if (!link) why.textContent = 'Open the link that you were given. It is only of use once.'
+if (!link) why.textContent = 'Open the link that you were given once more. It isn\\u2019t kept in the address.'
 else ask({ look: true }).then((is) => {
   if (is.cannot) { why.textContent = is.cannot; return }
   at('what').textContent = is.first ? 'You are the first one here' : 'You were invited as ' + is.name

@@ -2,6 +2,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { Database } from 'bun:sqlite'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { request as httpRequest } from 'node:http'
 import { createServer } from 'node:net'
 import { dirname, join, resolve } from 'node:path'
 import { copied, given } from './given'
@@ -266,8 +267,16 @@ console.log('first:' + s.first() + ':')
     expect((await ask({ 'content-type': 'text/plain' })).status).toBe(415)
     const opens = { cookie: ada.cookie, 'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' }
     expect((await fetch(`${one.url}/given/enter`, { headers: opens })).status).toBe(200) // a link may lead here
-    for (const path of ['/given/view', '/given/changes', '/given/enter.js']) expect([path, (await fetch(one.url + path, { headers: opens })).status]).toEqual([path, 403])
-    expect((await fetch(`${one.url}/given/enter`, { headers: { ...opens, 'sec-fetch-dest': 'iframe' } })).status).toBe(403)
+    // Sent as it stands here, as "fetch" would tidy it up first.
+    const raw = (path: string, method = 'GET', more = {}) => new Promise<number>((done, fail) => httpRequest({ host: '127.0.0.1', port: new URL(one.url).port, path, method, headers: { ...opens, ...more } }, (a) => { a.resume(); done(a.statusCode!) }).on('error', fail).end())
+    expect(await raw('/given/enter')).toBe(200)
+    for (const path of ['/given/view', '/given/changes', '/given/enter.js', '/given/ask', '/given/leave', '/given/', '/given', '/given/enter/', '/given/enter/x', '/given/enter?x', '/given/enter?', '//given/enter', '/given//enter', '/given/%65nter', '/%67iven/enter', '/given%2fenter', '/given/%2e/enter',
+      '/given/%2e%2e/given/enter', '/x/../given/enter', '/given/./enter', '/Given/enter', '/given/Enter', '/GIVEN/ENTER', '/given/enter%00', '/given/enter.', 'http://x/given/enter']) expect([path, await raw(path)]).toEqual([path, 403])
+    for (const method of ['POST', 'HEAD', 'PUT']) expect([method, await raw('/given/enter', method)]).toEqual([method, 403])
+    for (const more of [{ 'sec-fetch-dest': 'iframe' }, { 'sec-fetch-mode': 'cors' }, { host: 'example.com' }, { origin: 'http://evil.example' }]) expect([more, await raw('/given/enter', 'GET', more)]).toEqual([more, 403])
+    const enters = await fetch(`${one.url}/given/enter`)
+    expect(enters.headers.get('content-security-policy')).toContain("frame-ancestors 'none'")
+    expect(enters.headers.get('x-frame-options')).toBe('DENY')
     expect((await client(one.url, `${ada.cookie.split('=')[0]}=${'x'.repeat(5000)}`).view()).signing.in).toBe(false)
     expect((await ada.view()).signing.in).toBe(true)
   })
@@ -369,10 +378,26 @@ console.log('first:' + s.first() + ':')
     await has(ada, 'This lets someone in as Bob')
     const link = await ada.locator('.signing input').nth(0).inputValue()
     expect(link).toStartWith(`${url}/given/enter#`)
+    // Whatever looks at a link before the one it is for doesn't use it up, and the browser doesn't keep it.
+    await fetch(link)
+    const early = await page(link)
+    await has(early, 'You were invited as Bob')
+    expect(early.url()).toBe(`${url}/given/enter`)
+    await early.goto(url)
+    await early.goBack()
+    await has(early, 'Open the link that you were given once more')
+    expect(early.url()).toBe(`${url}/given/enter`)
+    await early.evaluate((l) => { location.href = l }, link) // the same page, with another end
+    await has(early, 'You were invited as Bob')
+    await early.close()
     const bob = await page(link)
     await has(bob, 'You were invited as Bob')
     await bob.getByRole('button', { name: 'Come in as Bob' }).click()
     await has(bob, 'Signed in as Bob')
+    const late = await page(link)
+    await has(late, 'This link is of no use any more. A link works once, and not for long. Whoever gave it to you can make a new one.')
+    expect(await late.locator('button').count()).toBe(0)
+    await late.close()
     await has(bob, 'Ada made a link on')
     await bob.getByRole('button', { name: 'I know' }).click()
     await until('it is gone', async () => !(await bob.evaluate(() => document.body.innerText)).includes('made a link'))

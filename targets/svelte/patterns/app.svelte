@@ -10,7 +10,7 @@
   «if page.confirms»
   import Ask from './Ask.svelte'
   «end»
-  «if seam.signs»
+  «if page.signs»
   import Signing from './Signing.svelte'
   «end»
   «if page.places»
@@ -43,7 +43,7 @@
 «if page.says»
 «show page.says as about»
 «end»
-«if seam.signs»
+«if page.signs»
 <Signing />
 «end»
 «if page.header»

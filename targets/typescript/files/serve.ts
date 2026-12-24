@@ -150,8 +150,15 @@ let who: (request: IncomingMessage) => number = () => 0
 
 // ---- over HTTP
 
+/** All that is here and not of the app, however somebody writes it. */
+function beside(path: string): boolean {
+  try { path = decodeURIComponent(path) } catch { /* then as it stands */ }
+  return /^[\\/]*given([\\/]|$)/i.test(path)
+}
+/** The pages among it that a link from elsewhere may open, written exactly like this. Such a page is the same for everybody, and opening it changes nothing. */
+const OPENS = ['/given/enter']
 /** Only this computer, and only a page that came from here: another site that is open in the same browser can send requests too. It may have a link to a
- * page of this, though. `opens`: this only opens one, and that is the same for everybody. */
+ * page of this, though. `opens`: this asks for no more than that, which is the same for everybody and changes nothing. */
 function stranger(request: IncomingMessage, opens: boolean): string {
   const { host = '', origin } = request.headers
   if (!/^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(host)) return 'This only answers this computer.'
@@ -199,7 +206,8 @@ function follows(from: IncomingMessage, to: ServerResponse, id: number) {
   told(f)
 }
 const KINDS: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' }
-const PAGE = { 'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'" }
+/** No other site can put it in a frame, where somebody could be made to press a button that they don't see. */
+const PAGE = { 'x-frame-options': 'DENY', 'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'" }
 /** `asks`: whoever asks wants a page, and not a picture or a script that is missing. */
 function file(folder: string, path: string, asks: boolean, to: ServerResponse) {
   const top = resolve(folder)
@@ -232,8 +240,10 @@ export async function serve({ port, file: keeps, page, signs: signing, who: says
   who = says ?? signs?.who ?? who
   const server = createServer((request, to) => {
     void (async () => {
-      const path = new URL(request.url ?? '/', 'http://x').pathname
-      const no = stranger(request, request.method === 'GET' && (!path.startsWith('/given/') || path === '/given/enter'))
+      const path = new URL((request.url ?? '/').replace(/^\/+/, '/'), 'http://x').pathname
+      const mine = beside(path)
+      const opens = request.method === 'GET' && (mine ? OPENS.includes(request.url!) : !!page)
+      const no = stranger(request, opens)
       if (no) return say(to, 403, JSON.stringify({ cannot: no }))
       if (more && (await more(request, to, path))) return
       if (signs && (await signs.answers(request, to, path))) return
@@ -242,7 +252,7 @@ export async function serve({ port, file: keeps, page, signs: signing, who: says
       if (how === 'POST /given/ask') return asked(request, to, by)
       if (how === 'GET /given/view') return say(to, 200, `{${latest(by)}}`)
       if (how === 'GET /given/changes') return follows(request, to, by)
-      if (page && request.method === 'GET' && !path.startsWith('/given/')) return file(page, path, (request.headers.accept ?? '').includes('text/html'), to)
+      if (page && request.method === 'GET' && !mine) return file(page, path, (request.headers.accept ?? '').includes('text/html'), to)
       say(to, 404, '{"cannot":"There is nothing here."}')
     })().catch((e) => { console.error(e); if (!to.headersSent) say(to, 500, JSON.stringify({ failed: words.failed })); else to.destroy() })
   })

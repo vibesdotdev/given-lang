@@ -241,7 +241,7 @@ Each note has a "Remove" button to remove that note.
   }, 60_000)
   test('"given check" says that what can be looked for can be read, shown or not', () => {
     const x = place(WHAT + HIDES.replace(/Everyone.*\n/, '') + PAGE)
-    const { out } = x.says('check', 'app.given')
+    const { out } = x.says('check', 'app.given', '--upto', '1') // as this is read off the sentences, and trying two of each takes 20 seconds of work
     expect(out).not.toContain('nothing on the page shows the note') // which the form to change one does
     expect(out).toContain('The issues can be sorted by points, and nothing on the page shows the points of an issue.')
     expect(out).toContain('The people can be searched by phone, and nothing on the page shows the phone of a person. It can be read all the same')
@@ -274,7 +274,7 @@ if (!change(() => {
     url = `http://127.0.0.1:${port}`
     p = Bun.spawn(['node', 'start.mjs', String(port)], { cwd: at, stdout: 'ignore', stderr: 'inherit' })
     await until('a server', () => fetch(url).then((r) => r.ok, () => false))
-  }, 200_000)
+  }, 900_000) // building it is 35 seconds of work, and five times that on a computer that is busy. This only ends what would never end
   afterAll(async () => { p?.kill(9); await open?.close() }, 60_000)
 
   test('has none of what decides who may see what', () => {
