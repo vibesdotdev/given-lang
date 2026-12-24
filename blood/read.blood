@@ -1258,9 +1258,15 @@ fn Reader.rule(mut r: Reader) -> Meaning fails { Trouble } {
     .Rule { m: Rule { added, set, so, does: r.effects(.Some(t))? } }
 }
 
+/// "A trip belongs to a guest and has a guest number": the number is most likely called "guest number".
+priv fn two_words(f: Field) -> str {
+    if f.kind != .Number && f.kind != .Date && f.kind != .Flag { return "" }
+    let name = "${f.name.replace("-", " ")} ${kind_name(f.kind)}"
+    "If it is another one, called \"$name\", say so with what it is after it: \"${an(name)} text\" or \"${an(name)} ${kind_name(f.kind)}\"."
+}
 fn Reader.puts(mut r: Reader, t: u64, mut fields: Vec<Field>, move f: Field) fails { Trouble } {
     if f.name == "id" { fail r.not("everything already has an id", "") }
-    if r.spec.things[t].field(f.name) is .Some(old) { if old != f { fail r.not("a ${r.name(t)}'s ${f.name} is already a ${kind_name(old.kind)}", "") } }
+    if r.spec.things[t].field(f.name) is .Some(old) { if old != f { fail r.not("the ${f.name} of ${an(r.name(t))} is already ${if old.kind == .Ref { an(old.to) } else { an(kind_name(old.kind)) }}", two_words(f)) } }
     else { r.gains(t, f)? }
     fields.push(f)
 }

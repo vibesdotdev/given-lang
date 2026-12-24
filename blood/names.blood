@@ -5,8 +5,6 @@ namespace given.english
 // together wherever they come. See decision 2 in DESIGN.md.
 
 priv const KINDS: str = "flag number date text"
-/// Words that say something about a field, or that something is left out, and are no part of what it is called.
-priv const ABOUT_IT: str = "unique optional required mandatory secret private hidden no"
 
 /// Can these words be what one field is called? Why not, and what helps. A date and then something else was always two fields.
 fn not_one_name(ws: Vec<str>, name: str) -> Option<(str, str)> {
@@ -180,7 +178,7 @@ fn Reader.with_the_rest(r: Reader, name: str) -> str {
     let out = name.clone()
     let k: u64 = if r.i < r.toks.len() { r.i } else { r.toks.len() }
     while k > 0 { if r.toks[k - 1].t == name { break }; k -= 1 }
-    if k == 0 { return out }
+    if k == 0 || !r.plain_at(k - 1) { return out }
     while r.plain_at(k) && !r.toks[k].an && !r.toks[k].the { out.push("-${r.toks[k].t}"); k += 1 }
     out
 }

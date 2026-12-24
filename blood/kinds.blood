@@ -1283,7 +1283,7 @@ fn Way.shape(mut w: Way) fails { Trouble } {
         w.eat("1")
         let to = singular(w.word()?)
         w.must(!among(to, BUILT_WITH))?
-        if w.eat("as") { fields.push(Field { name: w.word()?, kind: .Ref, to }) } else { fields.append_move(w.belonging_to(t, to)) }
+        if w.eat("as") { fields.push(Field { name: w.field_called(name)?, kind: .Ref, to }) } else { fields.append_move(w.belonging_to(t, to)) }
         if w.done() { break }
         w.must(w.any("and ,"))?
         if w.eat("and") {}

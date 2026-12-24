@@ -71,6 +71,7 @@ describe('what can not be read says what helps', () => {
     ['A guest has a date of birth.', `can't have "of"`, 'a birth date'],
     ['A guest has a bike number plate.', 'one thing that a guest has, or two', 'a bike-number-plate', 'a bike number and a plate'],
     ['A guest has a bike a problem.', 'Put "and" or a comma between'],
+    ['A trip belongs to a guest and has a guest number.', 'the guest of a trip is already a guest', 'a guest number text'],
     ['A guest has a name for each host.', '"for" is a word that holds a sentence together'],
     ['Show guests as a list with full name.', 'A guest has a full name.', 'before this one'],
     [`${GUEST}Show guests as a list with last name.`, 'a guest has no "last name"', 'A guest has a last name.', 'It has: full name, phone number'],

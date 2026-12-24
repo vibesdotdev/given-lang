@@ -67,7 +67,7 @@ test "a thing that only a statement out of force spoke of is not there any more"
 }
 test "nothing is called by a word that a sentence needs for itself" {
     for s in ["An order has a status of open, paid or\na and a parcel.", "An order has a status of open, paid or or lost.", "An order has a width number An and a height number."] {
-        assert refused("$s\n").contains("can't be the name of anything")
+        assert refused("$s\n").contains("a word that holds a sentence together")
     }
     assert refused("An order has a grade of grade-a or grade-b.\n").is_empty()
 }
@@ -216,4 +216,29 @@ test "a limit is said as people say it, and has the hash of the words of before"
         assert now.say(before.statements[2].meanings[0]).starts_with("Never allow ")
     }
     assert at_first("// Never allow more than 4 guests.\nlet a = \"Never allow this\"\n") == "// Refuse anything that leaves more than 4 guests.\nlet a = \"Never allow this\"\n"
+}
+
+priv fn said_back(text: str) -> str fails { Trouble } {
+    let s = read([File { path: "/app.given", text: text.clone() }], "/app.given", [])?
+    s.say(s.statements[s.statements.len() - 1].meanings[0])
+}
+test "a name of several words is one name, however many" {
+    let guest = "A guest has a very long last name, a shoe size number and a birth date.\n"
+    assert said_back("${guest}Show guests as a list with very long last name and shoe size.")? == "Show guests as a list with very long last name and shoe size."
+    assert said_back("${guest}Never allow guests with birth date after today.")? == "Never allow guests whose birth is after today."
+    assert said_back("A guest has a full-name.\nShow guests as a list with full-name.")? == "Show guests as a list with full-name."
+}
+test "a word that is a kind stays the kind" {
+    let s = read([File { path: "/app.given", text: "A guest has a phone number, a due date and a phone number text.".clone() }], "/app.given", [])?
+    let fields: view Vec<Field> = s.things[0].fields
+    assert fields.len() == 3
+    assert fields[0].name == "phone" && fields[0].kind == .Number
+    assert fields[1].name == "due" && fields[1].kind == .Date
+    assert fields[2].name == "phone-number" && fields[2].kind == .Text
+}
+test "a sentence that ends in a quoted one needs no other full stop, and can have it" {
+    assert one_stop("Show \"Hi.\".") == "Show \"Hi.\""
+    assert one_stop("Show \"Hi\".") == "Show \"Hi\"."
+    assert one_stop("Show guests.") == "Show guests."
+    assert sentences("Show \"Hi.\"\nShow \"Ho.\".\nShow \"Is it?\"")?.len() == 3
 }

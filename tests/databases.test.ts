@@ -21,6 +21,15 @@ Never allow more than 2 sessions per user.
 Each user has a "+1" button to set name of that user to "a".
 Each user has a "+1" button to set name of that user to "it's \\ b".`
 
+const CALLED = `A guest has a full name, a phone number text, a birth date, a shoe size number and a very shy flag.
+A visit belongs to a guest as main guest.
+Get guests that are very shy as very shy guests.
+Whenever a guest is removed, remove visits with main guest equals that guest.
+Never allow more than 1 guest per full name.
+Never allow more than 2 visits per main guest.
+Never allow guests whose shoe size is more than 60.
+Only add a visit when its main guest is not in very shy guests.`
+
 const MADE = `A user has a late flag.
 A ping has a name.
 A mark has a name.
@@ -52,6 +61,7 @@ describe.skipIf(!process.env.GIVEN_DATABASES)('databases', () => {
       for (let i = 300; i < 321; i++) expect([i, wrong(worked(i))]).toEqual([i, undefined])
     }, 900_000)
     test(`${target}: letters from everywhere`, async () => expect(wrong(LETTERS)).toBeUndefined(), 900_000)
+    test(`${target}: names of several words`, async () => expect(wrong(CALLED)).toBeUndefined(), 900_000)
     test(`${target}: what is made and gone again in one change`, async () => {
       // There when the first round is over, and so removed in the next.
       expect(wrong(MADE)).toBeUndefined()

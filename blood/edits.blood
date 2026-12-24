@@ -477,7 +477,7 @@ pub fn read_since(files: Vec<File>, key: str, locks: Vec<(str, Lock)>) -> Spec f
             let p = raw.find_index { p => p.path == m.key } ?? 0
             for c in changes(best(was, m.name, ledger_in(built, m.key)), since.now.uses[k].1, raw[p], m.spec) { since.changes.push("${base_name(m.key)}: $c") }
         }
-        since.changes.append_move(other_fields(was.fields, since.now.fields))
+        since.changes.append_move(other_fields(was.fields, since.now.fields).map { x => as_written(as_written(x, was), since.now) })
         spec.since = since
         return spec
     }
@@ -533,6 +533,18 @@ priv fn changes(was: Ledger, now: Ledger, p: Paper, spec: Spec) -> Vec<str> {
     out
 }
 
+/// What is said about names, with each as it is where it is written: "full name", or "full-name".
+priv fn as_written(said: str, l: Ledger) -> str {
+    let out = said.clone()
+    for x in l.fields {
+        let name = x.split(".")
+        if name.len() < 2 { continue }
+        let code = name[1].split(":")[0].clone()
+        let spaced = code.replace("-", " ")
+        if spaced != code && (l.lines.any { w => std.text.lower(w.words).contains(spaced) }) { out = with_spaces(out, code, false) }
+    }
+    out
+}
 /// What is kept under other names now. What people put in stays where it is, and looks to them as if it is gone.
 priv fn other_fields(was: Vec<str>, now: Vec<str>) -> Vec<str> {
     let out: Vec<str> = []
@@ -560,7 +572,7 @@ priv fn other_fields(was: Vec<str>, now: Vec<str>) -> Vec<str> {
         }
         out.append_move(other)
     }
-    out.map { x => x.replace("-", " ") } // "full-name" can also be said as "full name"
+    out
 }
 
 // ---- in the lock file
