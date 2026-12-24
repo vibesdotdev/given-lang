@@ -1408,7 +1408,7 @@ fn Due.wrong(d: Due, x: Screen, saw: std.json.Value, mut extras: Extras, mut car
             let to = given.text_of(saw, "to")?
             if to != as_shown(title) { .Some("the link to \"$title\" goes to ${if to.is_empty() { "nothing" } else { "\"$to\"" }}") } else if !given.truth(given.need(saw, "seen")?)? { .Some("the link to \"$title\" leaves its heading where it can't be seen") } else { .None }
         }
-        .Inside => if given.truth(saw)? { .None } else { .Some("a form opens, and the keyboard isn't in it") }
+        .Inside => if maybe_truth(saw, "closed")? { .Some(NOT_OPEN) } else if maybe_truth(saw, "held")? { .None } else { .Some("a form opens, and the keyboard isn't in it") }
         .Whole => {
             if maybe_truth(saw, "closed")? { return .Some(NOT_OPEN) }
             if given.maybe_text(saw, "cut")? is .Some(what) { return .Some("\"$what\" is cut off") }

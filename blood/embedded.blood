@@ -418,7 +418,7 @@ function looking() {
   const over = () => every(document.body, 'dialog, [aria-modal=true]').findLast((e) => shown(e) && (e.matches(':modal') || e.getAttribute('aria-modal') === 'true'))
   /** What has opened, also when the rest can still be used. */
   const front = () => every(document.body, 'dialog, [role=dialog], [role=alertdialog]').findLast(shown)
-  const inside = () => { const e = active(); return !!e && !!(e.matches('dialog, [role=dialog], [role=alertdialog]') || outer(e, 'dialog, [role=dialog], [role=alertdialog]')) }
+  const inside = () => { const e = active(); return { closed: !front(), held: !!e && !!(e.matches('dialog, [role=dialog], [role=alertdialog]') || outer(e, 'dialog, [role=dialog], [role=alertdialog]')) } }
   /** The button that closes what is open without saving, if it has one. */
   function out() {
     const { all, elements } = read()
