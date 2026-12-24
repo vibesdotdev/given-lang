@@ -45,6 +45,8 @@ describe.skipIf(!process.env.GIVEN_DATABASES)('databases', () => {
     const made = (text: string, d: string, path?: string, upto = 1) => { const r = build(read(text, path), target, d, undefined, upto); return r.wrong ?? r.untried }
     const wrong = (text: string, path?: string) => made(text, dir(), path)
     for (const n of names) test(`${target} does what ${n} says`, async () => expect(wrong(readFileSync(`${root}/${n}.given`, 'utf8'), `${root}/${n}.given`)).toBeUndefined(), 60_000)
+    // With one of each, so without going on to three. These two are given a change as a whole, so what is made at random needs no more than
+    // that, and it would take twice the time. The programs that do need three of something are in several.test.ts.
     // Each has a time of its own: on a busy machine all of them together can take minutes, and none of them may.
     for (let i = 300; i < 321; i++) test(`${target} does what program ${i} made at random says`, () => expect(wrong(worked(i))).toBeUndefined(), 60_000)
     test(`${target}: letters from everywhere`, async () => expect(wrong(LETTERS)).toBeUndefined(), 60_000)

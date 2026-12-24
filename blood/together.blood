@@ -171,7 +171,9 @@ priv fn Together.held(t: Together, spec: given.english.Spec, page: str, server: 
 fn Together.build_command(t: Together, path: str, spec: given.english.Spec, mut lock: given.english.Lock, upto: u64, dir: str, looking: bool, p: Paint, mut out: Printed) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Net } fails { Odd, Halt, given.english.Stopped, std.sys.IoError } {
     if looking { fail Halt { why: "A page beside a server can't be looked at yet. Without the server it can: --to ${t.page.name} --look" } }
     let at = whole_path(if dir.is_empty() { "out/${given.english.base_name(app_name(path))}" } else { dir })?
-    let both = t.build(path, spec, at, mut lock, upto)?
+    let turn = my_turn(at)?
+    let both = try { t.build(path, spec, at, mut lock, upto)? } catch { e => { std.sys.Fs.close_quiet(move turn); fail e } }
+    std.sys.Fs.close_quiet(move turn)
     let b = both.all()
     if !b.wrong.is_empty() { fail Halt { why: "${p.with(31, "Nothing was written: together, ${t.said()} don't do what the sentences say.")}\n${b.wrong}" } }
     if !b.broken.is_empty() { fail Halt { why: "${p.with(31, "Nothing was written, because this can't be made into an app:")}\n  ${b.broken}" } }

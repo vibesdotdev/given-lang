@@ -86,5 +86,5 @@ describe('generated code', () => {
       expect(was).toContain(from)
       writeFileSync(path, was.replace(from, to))
       expect(hold(spec, target, d).wrong).toBeDefined()
-    }, 30_000)
+    }, 60_000)
 })

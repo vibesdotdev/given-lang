@@ -1,0 +1,29 @@
+namespace given
+
+// Two programs in the folder of one app at once. Whatever is tried and made there is in places with one name, so the second would take away what
+// the first is working on. A file that is locked says that somebody is there. It is let go of when they end, however that was.
+
+/// Holds the file at `at`, and makes it first. Nothing when someone else has it, unless this waits for them.
+priv fn held_file(at: str, waits: bool) -> Option<std.os.Fd> needs { std.sys.Fs } fails { std.sys.IoError } {
+    if !std.sys.Fs.exists(at)? { given.english.write(at, "")? } // and the folder it is in
+    let fd = std.sys.Fs.open(at, .ReadWriteCreateNoFollow)?
+    try { std.sys.Fs.lock(fd, if waits { .Exclusive } else { .ExclusiveNonBlocking })? } catch {
+        std.sys.IoError { kind, path } => { std.sys.Fs.close_quiet(move fd); if kind == .WouldBlock && !waits { return .None }; fail std.sys.IoError { kind, path } }
+    }
+    .Some(move fd)
+}
+/// Where the app that runs in this folder can be seen. Empty for as long as it is being started.
+priv fn seen_at(dir: str) -> str { "$dir/.given/running-at" }
+/// The app of this folder runs now, and here. When it does already, this says where.
+fn runs_here(dir: str, path: str) -> std.os.Fd needs { std.sys.Fs } fails { Halt, given.english.Stopped, std.sys.IoError } {
+    given.english.stays_in(".given/running", dir)?
+    if held_file("$dir/.given/running", false)? is .Some(fd) { return fd }
+    let at = given.english.plain(std.sys.Fs.read_text(seen_at(dir)) ?? "")
+    fail Halt { why: "$path ${if at.is_empty() { "is being started by another \"given run\" already" } else { "is running already, and is at $at" }}. It changes with the sentences there. To start it anew, stop that one first, with Ctrl-C where it was started." }
+}
+fn runs_at(dir: str, address: str) needs { std.sys.Fs } fails { std.sys.IoError } { given.english.write(seen_at(dir), address)? }
+/// Waits until nobody else is trying anything in this folder, and has them wait for this.
+fn my_turn(dir: str) -> std.os.Fd needs { std.sys.Fs } fails { given.english.Stopped, std.sys.IoError } {
+    given.english.stays_in(".given/turn", dir)?
+    loop { if held_file("$dir/.given/turn", true)? is .Some(fd) { return fd } }
+}

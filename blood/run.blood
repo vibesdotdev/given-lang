@@ -90,8 +90,10 @@ priv fn rebuilt(k: given.english.Kit, beside: Option<Together>, path: str, dir: 
         save(path, lock)?
         if fine {
             let new = New { right: true }
-            let b = if beside is .Some(t) { let x = t.build(path, spec, dir, mut lock, upto)?; new.page = x.page.any_new(); new.server = x.server.any_new(); x.all() }
-                else { given.english.build(spec, .Kit { kit: k.clone() }, "$dir/${k.name}", mut lock, upto, "$dir/.given/${k.name}", given.english.own_patterns(folder_of(path), k.name)?)? }
+            let turn = my_turn(dir)?
+            let b = try { if beside is .Some(t) { let x = t.build(path, spec, dir, mut lock, upto)?; new.page = x.page.any_new(); new.server = x.server.any_new(); x.all() }
+                else { given.english.build(spec, .Kit { kit: k.clone() }, "$dir/${k.name}", mut lock, upto, "$dir/.given/${k.name}", given.english.own_patterns(folder_of(path), k.name)?)? } } catch { e => { std.sys.Fs.close_quiet(move turn); fail e } }
+            std.sys.Fs.close_quiet(move turn)
             if beside.is_none() { new.page = b.any_new() }
             if !b.wrong.is_empty() { fail Halt { why: "${p.with(31, "What ${if beside is .Some(t) { t.said() } else { k.name }} wrote does not do what the sentences say:")}\n${b.wrong}" } }
             if !b.broken.is_empty() { fail Halt { why: "${p.with(31, "What ${k.name} would write can't be made into an app:")}\n  ${b.broken}" } }
@@ -182,9 +184,16 @@ priv fn data_folder(path: str, at: str) -> str needs { std.sys.Fs } fails { std.
     if folder_of(path).is_empty() || folder_of(path) == "." { "${given.english.base_name(at)}/" } else { "$at/" }
 }
 
-/// Runs until someone stops it.
+/// Runs until someone stops it, unless it runs already.
 fn run_app(path: str, to: str, dir: str, upto: u64, p: Paint) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Net } fails { Halt, Odd, given.english.Stopped, std.sys.IoError } {
     if !std.sys.Fs.exists(path)? { fail Halt { why: "There is no file $path." } }
+    let at = whole_path(if dir.is_empty() { "out/${given.english.base_name(app_name(path))}" } else { dir })?
+    let here = runs_here(at, path)?
+    try { run_in(path, to, at, upto, p)? } catch { e => { std.sys.Fs.close_quiet(move here); fail e } }
+    std.sys.Fs.close_quiet(move here)
+}
+priv fn run_in(path: str, to: str, at: str, upto: u64, p: Paint) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Net } fails { Halt, Odd, given.english.Stopped, std.sys.IoError } {
+    runs_at(at, "")?
     let beside: Option<Together> = if to.is_empty() && std.sys.Fs.exists(made_of_at(path))? { together(path, load(path, Paint { on: false })?)? } else { .None }
     let k = if beside is .Some(t) { t.page.clone() } else { to_run(path, to, p)? }
     let r = k.run ?? { fail Halt { why: "${k.name} doesn't say how to run what it writes, so there is nothing to start." } }
@@ -192,7 +201,6 @@ fn run_app(path: str, to: str, dir: str, upto: u64, p: Paint) needs { std.sys.En
     if beside is .Some(t) { for x in given.english.missing(t.server.needs, true) { if !gone.contains(x) { gone.push(x.clone()) } } }
     if !gone.is_empty() { fail Halt { why: "${if beside is .Some(t) { t.said() } else { k.name }} needs ${std.text.join(gone, "\n  and ")}" } }
     let name = given.english.base_name(app_name(path))
-    let at = whole_path(if dir.is_empty() { "out/$name" } else { dir })?
     let places: Vec<str> = [k.name.clone(), ".given/installed"]
     if beside is .Some(t) { places.push(t.server_in.clone()) }
     for f in places { given.english.stays_in(f, at)? }
@@ -217,7 +225,7 @@ fn run_app(path: str, to: str, dir: str, upto: u64, p: Paint) needs { std.sys.En
         made_ready(t.server, "${t.server_in} server", t.serve.run, path, at, its, p)?
         serving = in_words(t.serve.run.start, its)?
     }
-    let going = Going { k: k.clone(), r: r.clone(), beside, path: path.clone(), at, upto, named: !to.is_empty(), name, address: address.clone(), port, asked, told: address.is_empty(), was, kept }
+    let going = Going { k: k.clone(), r: r.clone(), beside, path: path.clone(), at: at.clone(), upto, named: !to.is_empty(), name, address: address.clone(), port, asked, told: address.is_empty(), was, kept }
     let end = After.Page
     while end == .Page {
         let child = started(words, k.needs, k.name, going.at)?
@@ -258,7 +266,7 @@ priv fn Going.watched(mut g: Going, mut child: std.sys.IoChild, mut server: Vec<
             let status = answer_at(g.address, g.port)
             // A server has no page of its own, so any answer will do.
             let there = g.beside.is_none() || answer_at("http://127.0.0.1:${g.asked}/", g.asked) > 0
-            if status > 0 && status < 500 && there { g.told = true; say_now("${p.with(1, "${g.name} is at ${g.address}")}\n${if g.kept.is_empty() { "" } else { "What people put in it is kept in ${g.kept}, and never in out/.\n" }}${p.dim("Change ${g.path}, and it changes with it. Ctrl-C stops it.")}") }
+            if status > 0 && status < 500 && there { g.told = true; try { runs_at(g.at, g.address)? } catch { std.sys.IoError { .. } => {} }; say_now("${p.with(1, "${g.name} is at ${g.address}")}\n${if g.kept.is_empty() { "" } else { "What people put in it is kept in ${g.kept}, and never in out/.\n" }}${p.dim("Change ${g.path}, and it changes with it. Ctrl-C stops it.")}") }
             else if !late && std.sys.Clock.now() - since > 20000000000 { late = true; say_now("${p.with(33, "There is no page at ${g.address} yet,")} which is where ${g.k.name} said the app would be: ${if status > 0 && !there { "its server doesn't answer" } else if status > 0 { "it answers with $status" } else { "nothing answers" }}. I keep trying.") }
         }
         let now = as_is(g.path)
