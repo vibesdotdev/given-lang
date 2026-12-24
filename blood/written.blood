@@ -51,6 +51,9 @@ fn Json.expr(mut j: Json, e: Expr) {
         .Two { op, a, b } => { j.says("op", op_name(op)); j.key("of"); j.open('['); j.expr(a); j.expr(b); j.close(']') }
         .Divides { by, of } => { j.says("op", "divides"); j.key("by"); j.number(by); j.key("of"); j.open('['); j.expr(of); j.close(']') }
         .And { of } => j.exprs("and", of)
+        .Later { unit, by, of } => { j.says("op", "later"); j.says("unit", unit.name()); j.key("by"); j.number(by); j.key("of"); j.open('['); j.expr(of); j.close(']') }
+        .First { unit, of } => { j.says("op", "first"); j.says("unit", unit.name()); j.key("of"); j.open('['); j.expr(of); j.close(']') }
+        .Days { from, to } => { j.says("op", "days"); j.key("of"); j.open('['); j.expr(from); j.expr(to); j.close(']') }
         .Not { of } => { j.says("op", "not"); j.key("of"); j.open('['); j.expr(of); j.close(']') }
         .Some { set, name, so } => { j.says("some", set); j.says("as", name); j.key("where"); j.expr(so) }
         .Count { set, name, so } => { j.says("count", set); j.says("as", name); j.key("where"); j.expr(so) }
@@ -122,6 +125,7 @@ fn Json.step(mut j: Json, s: Step) {
     match s {
         .Does { .. } => {}
         .Press { label, id } => { j.says("do", "press"); j.says("label", label); if id is .Some(n) { j.key("id"); j.number(n) } }
+        .On { day } => { j.says("do", "on"); j.says("day", day) }
         .Pass { seconds } => { j.says("do", "pass"); j.key("seconds"); j.number(seconds) }
         .Sign { id } => { j.says("do", "sign"); j.key("id"); j.number(id) }
         .Answer { thing, id, with } => { j.says("do", "answer"); j.says("thing", thing); j.key("id"); j.number(id); j.lits("with", with) }
@@ -133,6 +137,7 @@ pub fn act_name(a: given.Act) -> str { match a { .Add => "add", .Remove => "remo
 pub fn Json.meaning(mut j: Json, x: Meaning) {
     j.open('{')
     match x {
+        .Today { place } => { j.says("kind", "today"); j.says("in", place) }
         .Use { names, from } => { j.says("kind", "use"); j.texts("names", names); j.says("from", from) }
         .Thing { name, fields } => { j.says("kind", "thing"); j.says("name", name); j.fields("fields", fields) }
         .Single { thing, with } => { j.says("kind", "single"); j.says("thing", thing); j.lits("with", with) }

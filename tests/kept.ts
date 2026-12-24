@@ -24,7 +24,7 @@ const heard = (of: string, at: string, words: string[], look = ''): Answer => {
   const files = look && r.code !== 1 ? written(join(at, look)) : undefined
   return { of, words: words.join(' '), code: r.code, says, ...(files && { files }) }
 }
-const EVERY = ['samples', 'examples'].flatMap((d) => (readdirSync(d, { recursive: true }) as string[]).filter((f) => f.endsWith('.given')).map((f) => `${d}/${f.replaceAll('\\', '/')}`)).sort()
+const EVERY = ['samples', 'examples'].flatMap((d) => (readdirSync(d, { recursive: true }) as string[]).filter((f) => f.endsWith('.given') && !f.endsWith('.build.given')).map((f) => `${d}/${f.replaceAll('\\', '/')}`)).sort()
 const every = Object.fromEntries(EVERY.map((f) => [f, readFileSync(f, 'utf8')]))
 /** Each target's files, without the words that say nothing could try them. Checked once, as the record is there after. */
 const builds = (of: string, files: Files, path: string): Answer[] => { const at = put(files); return TARGETS.map((to) => { const { says, ...rest } = heard(of, at, ['build', path, '--to', to, '--out', `made/${to}`, '--upto', '1'], `made/${to}`); return rest.files ? rest : { ...rest, says } }) }

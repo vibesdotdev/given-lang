@@ -29,8 +29,8 @@
 | Who may change something | yes: `Only remove an issue when I am its author or I am an admin.` | Clinic, Issues |
 | Something from outside that can fail, such as a payment | yes: `Each charge is answered by @bank.charge with paid or declined after 30 seconds.` | Shop |
 | Something every so often | yes: `Every minute, remove …` | Clinic |
-| A design of its own | only in a stylesheet, or by writing the page | Board |
-| Dates counted from today | no | Tracker, Clinic |
+| A design of its own | yes, in Svelte: `The page is dark green on cream, with round corners.` | Board |
+| Dates counted from today | yes: `Get issues whose due is before today as late issues.` Times of day: no | Tracker, Clinic |
 | Several pages, one for each thing, with an address | yes, in Svelte: `Each issue has a page at "/issues/" followed by its id.` | Shop, Issues |
 | A form to change something | yes: `Show a form to change an issue with title and due.` | Shop, Clinic |
 | A form that opens with a button, asking first | yes, in Svelte: `Ask before removing an issue.` | Shop, Clinic |
@@ -46,7 +46,7 @@
 | Changing an app that has data already | SQLite only, with `given data` | Issues |
 | Putting it online | no | all |
 
-So today none of the five can be made whole. That is what this table is for.
+The first is [Board](https://github.com/vibesdotdev/given-lang/tree/main/examples/board), and its README says what it still lacks. None of the other four can be made whole today. That is what this table is for.
 
 **Who may see something comes before signing in.** An app with a server that hides nothing would send everything to everyone, whatever the page shows.
 

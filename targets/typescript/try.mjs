@@ -13,6 +13,7 @@ import { pathToFileURL } from 'node:url'
 export async function tryAll(dir, { names, me, cases }) {
   const code = await import(pathToFileURL(join(dir, 'index.ts')).href)
   code.ids.next = (rows) => { for (let i = 1; ; i++) if (!rows.some((r) => r.id === i)) return i }
+  if (code.time) code.time.now = () => -6e13 // no midnight passes here but the ones that are tried
   const things = Object.entries(names.things).map(([set, t]) => ({ ...t, set, table: code[t.as], back: Object.fromEntries(Object.entries(t.fields).map(([f, c]) => [c, f])) }))
   const renamed = (row, to) => Object.fromEntries(Object.entries(row).map(([k, v]) => [to[k] ?? k, v]))
   const results = cases.map(({ world, me: who, change: a }) => {

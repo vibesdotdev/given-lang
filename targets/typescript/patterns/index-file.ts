@@ -1,4 +1,7 @@
 export { answers, change, clock, connect, ids, refusal, startClock } from './given'
+«if logic.today»
+export { time } from './day'
+«end»
 «each t in logic.things»
 export * from './things/«file t.name»'
 «end»

@@ -581,7 +581,7 @@ fn Way.whose(mut w: Way, a: Act, who: Vec<Pred>) -> Vec<Pred> fails { Trouble } 
 /// Is this about whoever is asking and nothing else?
 fn mine_only(p: Pred) -> bool { if p is .Test(e) { !has_row(e) } else { true } }
 fn has_row(e: Expr) -> bool {
-    match e { .Var { name } => name == "row", .Get { of, .. } | .Divides { of, .. } | .Not { of } => has_row(of), .Find { id, .. } => has_row(id), .Two { a, b, .. } => has_row(a) || has_row(b), .And { of } => of.any { x => has_row(x) }, .Some { so, .. } | .Count { so, .. } => has_row(so), _ => false }
+    match e { .Var { name } => name == "row", .Get { of, .. } | .Divides { of, .. } | .Not { of } | .Later { of, .. } | .First { of, .. } => has_row(of), .Find { id, .. } => has_row(id), .Two { a, b, .. } | .Days { from: a, to: b } => has_row(a) || has_row(b), .And { of } => of.any { x => has_row(x) }, .Some { so, .. } | .Count { so, .. } => has_row(so), _ => false }
 }
 /// What is said of whoever is asking, said of another.
 fn mine_to(w: Way, e: Expr, to: At) -> Expr {

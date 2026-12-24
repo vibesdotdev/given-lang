@@ -15,7 +15,7 @@ priv fn w_all(move each: Vec<given.Work>) -> given.Work {
     if of.len() == 1 { of.pop() ?? .And { of: [] } } else { .And { of } }
 }
 
-struct Lowering { spec: Spec, names: u64 = 0 }
+struct Lowering { spec: Spec, names: u64 = 0, days: bool = false }
 fn Lowering.fresh(mut l: Lowering) -> str { l.names += 1; "x${l.names - 1}" }
 
 fn Lowering.expr(mut l: Lowering, e: Expr, env: Vec<(str, given.Work)>) -> given.Work {
@@ -34,6 +34,9 @@ fn Lowering.expr(mut l: Lowering, e: Expr, env: Vec<(str, given.Work)>) -> given
         .Not { of } => .Not { of: l.expr(of, env) }
         .Divides { by, of } => .Divides { by, of: l.expr(of, env) }
         .Two { op, a, b } => { let x = l.expr(a, env); .Two { op, a: x, b: l.expr(b, env) } }
+        .Later { unit, by, of } => { l.days = true; .Later { unit, by, of: l.expr(of, env) } }
+        .First { unit, of } => { l.days = true; .First { unit, of: l.expr(of, env) } }
+        .Days { from, to } => { l.days = true; let x = l.expr(from, env); .Days { from: x, to: l.expr(to, env) } }
     }
 }
 /// Renamed, so that no name ever hides another.
@@ -141,7 +144,7 @@ pub fn lower(spec: Spec) -> given.Core {
             j.close('}')
             start = .Some(std.json.decode_value_bytes(j.out, 8) ?? .Null)
         }
-        c.things.push(given.CoreThing { name: t.name.clone(), set: t.plural.clone(), fields, kept: from.is_some(), from, start })
+        c.things.push(given.CoreThing { name: t.name.clone(), set: t.plural.clone(), fields, kept: from.is_some() || t.name == TODAY, from, start }) // whatever a restart forgets, it is still the same day
     }
     for o in spec.ones { c.ones.push(given.CoreOne { name: o.m.name.clone(), set: plural(o.m.thing), id: o.m.id.to_u64() }) }
     for n in spec.numbers {
@@ -179,6 +182,8 @@ pub fn lower(spec: Spec) -> given.Core {
         c.page.push(std.text.from_utf8_lossy(j.out))
     }
     if !spec.beyond_one_page().is_empty() || !spec.all_seeks().is_empty() { c.newer = true }
+    if spec.knows_today() { c.newer = true; c.today = .Some(if spec.place is .Some(p) { p.0.clone() } else { "" }) }
+    if l.days { c.newer = true; c.counts_days = true }
     for x in spec.statements { if x.forgotten_by == 0 { for m in x.meanings { if m is .Edit { .. } | .Seek { .. } { let j = Json.new(); j.meaning(m); c.page.push(std.text.from_utf8_lossy(j.out)) } } } }
     c
 }
@@ -201,6 +206,9 @@ fn Json.work(mut j: Json, w: given.Work) {
         .Not { of } => { j.says("op", "not"); j.key("of"); j.work(of) }
         .Some { set, name, so } => { j.says("op", "some"); j.says("set", set); j.says("as", name); j.key("where"); j.work(so) }
         .Count { set, name, so } => { j.says("op", "count"); j.says("set", set); j.says("as", name); j.key("where"); j.work(so) }
+        .Later { unit, by, of } => { j.says("op", "later"); j.says("unit", unit.name()); j.key("by"); j.number(by); j.key("of"); j.work(of) }
+        .First { unit, of } => { j.says("op", "first"); j.says("unit", unit.name()); j.key("of"); j.work(of) }
+        .Days { from, to } => { j.says("op", "days"); j.key("from"); j.work(from); j.key("to"); j.work(to) }
         .Else { a, b } => { j.says("op", "else"); j.key("a"); j.work(a); j.key("b"); j.work(b) }
     }
     j.close('}')
@@ -276,6 +284,7 @@ pub fn Json.core_part(mut j: Json, c: given.Core, all: bool) {
         j.close('}')
     }
     j.close(']')
+    if c.today is .Some(place) { j.key("today"); j.open('{'); if !place.is_empty() { j.says("in", place) }; j.close('}') }
     if c.me is .Some(me) { j.says("me", me) }
     j.key("ones")
     j.open('[')

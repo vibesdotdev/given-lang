@@ -1,0 +1,78 @@
+# Boards of cards that move from left to right, kept in this browser
+
+A board has a name.
+A card has a title, a notes, a due date and a stage of waiting, started or finished and belongs to a board.
+A step has a name and a done flag and belongs to a card.
+Given boards from @db.boards.
+Given cards from @db.cards.
+Given steps from @db.steps.
+
+Today is the day in "Europe/Amsterdam".
+
+# The columns
+Get cards with stage equals "waiting" as cards to do.
+Get cards with stage equals "started" as cards in progress.
+Get cards with stage equals "finished" as finished cards.
+Get cards whose stage is not "finished" and due is before today as overdue cards.
+Get the number of overdue cards as overdue.
+
+# What has to stay so
+Refuse anything that leaves more than 3 cards in progress per board.
+When statement 13 refuses, say "Three cards are in progress already. Finish one first.".
+Only add a board when its name is not empty.
+When statement 15 refuses, say "Give the board a name.".
+Only add a card when its title is not empty.
+When statement 17 refuses, say "Give the card a title.".
+Whenever a board is removed from boards, remove cards with board equals that board.
+Whenever a card is removed from cards, remove steps with card equals that card.
+
+# Moving a card
+Each card in cards to do has a "Start" button to set stage of that card to "started".
+Each card in cards in progress has a "Finish" button to set stage of that card to "finished".
+Each card in cards in progress has a "Put back" button to set stage of that card to "waiting".
+Each card in finished cards has a "Reopen" button to set stage of that card to "started".
+
+# The pages
+The page is called "Board".
+Show a header that stays at the top.
+Show overdue.
+Show links to the pages.
+Put the links to the pages and overdue in the header.
+
+Show a page called "Boards" at "/".
+Show boards as cards with name and the number of cards.
+Show a form to add a board with name.
+Put boards and the form to add a board on the page "Boards".
+Put the form to add a board behind a "New board" button.
+
+Show a page called "All cards" at "/cards".
+Show cards as a table with title, board, stage and due.
+Show a search box for cards by title and notes.
+Show a filter for cards by board and stage.
+Put cards on the page "All cards".
+
+Each board has a page at "/boards/" followed by its id.
+Show cards to do as cards with title and due.
+Show cards in progress as cards with title and due.
+Show finished cards as cards with title.
+Show a form to add a card with title and due.
+Put its cards to do, its cards in progress and its finished cards on the page of each board.
+Put the form to add a card on the page of each board.
+Put cards to do, cards in progress and finished cards beside each other.
+Put the form to add a card behind a "New card" button.
+Show a form to change a board with name.
+
+Each card has a page at "/cards/" followed by its id.
+Show the stage, due and notes of each card on its page.
+Show a form to change a card with title, notes and due.
+Show steps as a list with name.
+Each step in steps has a checkbox for done.
+Each step in steps has a "Remove" button to remove that step.
+Show a form to add a step with name.
+Put its steps and the form to add a step on the page of each card.
+
+Overdue cards are red.
+Each card in cards has a "Remove" button to remove that card.
+Each board in boards has a "Remove" button to remove that board.
+Ask before removing a card.
+Ask before removing a board.

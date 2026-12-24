@@ -89,5 +89,6 @@ export function browser(name: string, storage: Pick<Storage, 'getItem' | 'setIte
       storage.setItem(`given:${name}`, (seen = JSON.stringify(all)))
     },
     stale: () => read() !== seen,
+    days: true,
   }
 }

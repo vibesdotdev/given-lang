@@ -113,6 +113,9 @@ fn Sql.expr(mut w: Sql, e: Expr, names: Vec<Named>) -> str {
             if is_sum(op) { return "($x ${sign_of(op)} $y)" }
             w.surely("$x ${sql_op(op)} $y", may_be_nothing(a) || may_be_nothing(b))
         }
+        .Later { unit, by, of } => w.later(unit, by, w.expr(of, names))
+        .First { unit, of } => w.first_day(unit, w.expr(of, names))
+        .Days { from, to } => { let x = w.expr(from, names); w.days(x, w.expr(to, names)) }
         .Var { .. } | .Find { .. } => "" // a whole thing has no value of its own
     }
 }
@@ -220,8 +223,8 @@ fn Sql.offenders(mut w: Sql, l: Limit) -> str {
 fn looks_away(e: Expr) -> bool {
     match e {
         .Some { .. } | .Count { .. } | .Find { .. } => true
-        .Get { of, .. } | .Divides { of, .. } | .Not { of } => looks_away(of)
-        .Two { a, b, .. } => looks_away(a) || looks_away(b)
+        .Get { of, .. } | .Divides { of, .. } | .Not { of } | .Later { of, .. } | .First { of, .. } => looks_away(of)
+        .Two { a, b, .. } | .Days { from: a, to: b } => looks_away(a) || looks_away(b)
         .And { of } => of.any { x => looks_away(x) }
         _ => false
     }
@@ -258,10 +261,10 @@ fn Sql.pred_tables(w: Sql, p: Pred, mut out: Vec<u64>) {
 fn Sql.expr_tables(w: Sql, e: Expr, mut out: Vec<u64>) {
     match e {
         .Var { name } => { if name == "me" { w.tables(Some { from: w.spec.users().plural, so: [] }, mut out) } }
-        .Get { of, .. } | .Divides { of, .. } | .Not { of } => w.expr_tables(of, mut out)
+        .Get { of, .. } | .Divides { of, .. } | .Not { of } | .Later { of, .. } | .First { of, .. } => w.expr_tables(of, mut out)
         .Find { set, id } => { w.expr_tables(id, mut out); w.tables(Some { from: set.clone(), so: [] }, mut out) }
         .Some { set, so, .. } | .Count { set, so, .. } => { w.tables(Some { from: set.clone(), so: [] }, mut out); w.expr_tables(so, mut out) }
-        .Two { a, b, .. } => { w.expr_tables(a, mut out); w.expr_tables(b, mut out) }
+        .Two { a, b, .. } | .Days { from: a, to: b } => { w.expr_tables(a, mut out); w.expr_tables(b, mut out) }
         .And { of } => for x in of { w.expr_tables(x, mut out) }
         .Lit { .. } => {}
     }

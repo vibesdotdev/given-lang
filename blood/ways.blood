@@ -228,6 +228,9 @@ fn Way.moved(w: Way, e: Expr, to: At) -> Expr {
         .Find { set, id } => .Find { set: set.clone(), id: w.moved(id, to) }
         .Two { op, a, b } => .Two { op, a: w.moved(a, to), b: w.moved(b, to) }
         .Divides { by, of } => .Divides { by, of: w.moved(of, to) }
+        .Later { unit, by, of } => .Later { unit, by, of: w.moved(of, to) }
+        .First { unit, of } => .First { unit, of: w.moved(of, to) }
+        .Days { from, to: end } => .Days { from: w.moved(from, to), to: w.moved(end, to) }
         .And { of } => .And { of: of.map { x => w.moved(x, to) } }
         .Not { of } => .Not { of: w.moved(of, to) }
         .Some { set, name, so } => .Some { set: set.clone(), name: name.clone(), so: w.moved(so, to) }
@@ -274,6 +277,7 @@ fn Way.simple_value(mut w: Way, f: Option<Field>) -> Expr fails { Trouble } {
     if w.done() { fail w.lost() }
     let tok = w.toks[w.i].clone()
     if tok.quoted || is_date(tok.t) { w.i += 1; return .Lit { value: .Text { value: if tok.quoted { tok.raw } else { tok.t } } } }
+    if !(if f is .Some(x) { x.kind == .Choice && x.options.contains(tok.t) } else { false }) { if w.day(f)? is .Some(d) { return d } }
     if w.number() is .Some(n) { return number_of(n) }
     if w.any("true on") { return .Lit { value: .Flag { value: true } } }
     if w.any("false off") { return .Lit { value: .Flag { value: false } } }
@@ -614,7 +618,8 @@ fn Way.said_of(mut w: Way, x: Ref) -> Vec<Pred> fails { Trouble } {
     if not { w.opposites(ps)? } else { ps }
 }
 /// What comes after "is".
-fn Way.being(mut w: Way, x: Ref) -> Vec<Pred> fails { Trouble } {
+fn Way.being(mut w: Way, x: Ref) -> Vec<Pred> fails { Trouble } { preds_filled(w.being_so(x)?) }
+fn Way.being_so(mut w: Way, x: Ref) -> Vec<Pred> fails { Trouble } {
     if w.eat("not") { return w.opposites(w.being(x)?)? }
     if w.eat("between") {
         let a = w.value(x.f)?
@@ -623,6 +628,7 @@ fn Way.being(mut w: Way, x: Ref) -> Vec<Pred> fails { Trouble } {
         return [two(.Ge, x.e.clone(), move a), two(.Le, x.e.clone(), move b)]
     }
     if x.f is .Some(f) {
+        if f.kind == .Date { if w.on_days(x.e) is .Some(all) { return all.map { e => as_pred(e) } } }
         if f.kind == .Number { if w.eat("negative") { return [two(.Lt, x.e.clone(), number_of(0))] }; if w.eat("positive") { return [two(.Gt, x.e.clone(), number_of(0))] } }
         if f.kind is .Text | .Date { if w.any("empty") { return [two(.Eq, x.e.clone(), .Lit { value: .Text { value: "" } })] }; if w.any("required mandatory filled set") { w.eat("in"); return [two(.Ne, x.e.clone(), .Lit { value: .Text { value: "" } })] } }
     }

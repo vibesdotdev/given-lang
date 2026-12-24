@@ -31,6 +31,7 @@ describe('it is refused, with what would do', () => {
   const cases: [string, string, RegExp][] = [
     ['all of them', 'Repairs are red.', /all repairs would be the same colour[^]*Overdue repairs are red/],
     ['a shade that has no meaning', 'Overdue repairs are teal.', /teal can't mean something[^]*red, orange, yellow, green, blue, purple and grey/],
+    ['ones without a name', 'Repairs in the yard are red.', /I don't know which repairs these are[^]*Late repairs are red/],
     ['twice', 'Overdue repairs are red.\nOverdue repairs are blue.', /statement 5 already says what colour overdue repairs are[^]*Instead of statement 5, overdue repairs are blue/],
     ['what no list shows', 'A van has a plate and a broken flag.\nGiven vans whose broken equals true as broken vans.\nBroken vans are red.', /no list on the page shows vans[^]*Show vans as a list/],
   ]

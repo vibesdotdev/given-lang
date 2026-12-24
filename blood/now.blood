@@ -15,7 +15,7 @@ priv fn place(m: Meaning) -> (u64, u64) {
         .Use { .. } => (0, 0)
         .Thing { .. } => (1, 0)
         .Single { .. } => (1, 1)
-        .Me { .. } => (1, 2)
+        .Me { .. } | .Today { .. } => (1, 2)
         .One { .. } => (1, 3)
         .Source { .. } | .Outside { .. } => (2, 0)
         .View { .. } | .Number { .. } => (3, 0)
@@ -83,7 +83,7 @@ pub fn Spec.now(s: Spec) -> Vec<Part> {
     let all = s.used()
     let said: Vec<Line> = []
     for x in s.statements { if x.forgotten_by == 0 { for m in x.meanings { said.push(Line { m: m.clone(), ns: ["${x.n}"] }) } } }
-    for t in s.things {
+    for t in s.said_things() {
         let answered = if s.outside_of(t.name) is .Some(o) { s.outsides[o].m.fields().map { f => f.name.clone() } } else { [] }
         let named: Vec<str> = []
         let ns: Vec<str> = []
@@ -215,7 +215,7 @@ pub fn Spec.why(s: Spec, n: u64, known: Vec<Remembered>, words: Lock, look: Look
     }
     under(look, "How it came to be:", was, mut out)
     let stays: Vec<str> = []
-    for t in s.things {
+    for t in s.said_things() {
         let fields: Vec<Field> = []
         for f in t.fields { for a in t.at { if a.0 == f.name { for k in all { if a.1 == "$k" && s.statements[k - 1].forgotten_by > 0 { fields.push(f.clone()) } } } } }
         if !fields.is_empty() { stays.push(s.say(.Thing { name: t.name.clone(), fields })) }

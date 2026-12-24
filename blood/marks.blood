@@ -26,6 +26,7 @@ fn Spec.mark_word(s: Spec, set: str) -> str {
 fn Reader.starts_mark(r: Reader) -> bool { let n = r.toks.len(); n > r.i + 2 && r.toks[n - 2].t == "are" && !r.toks[n - 2].quoted && !r.toks[n - 1].quoted && is_colour(r.toks[n - 1].t) }
 fn Reader.mark(mut r: Reader) -> Meaning fails { Trouble } {
     let set = r.set_name()?
+    if r.peek(0) != "are" { fail r.not("I don't know which $set these are ${r.at()}", "Say first which they are, such as \"Get $set whose … as late $set.\", and then \"Late $set are ${r.toks[r.toks.len() - 1].t}.\"") }
     if set == r.many(r.of(set)) { fail r.not("all $set would be the same colour, and then it says nothing about any of them", "Say which ones, such as \"Overdue $set are red.\" What the whole page looks like is said in the file that says what the app is made of.") }
     r.expect("are")?
     let said = r.word("a colour")?

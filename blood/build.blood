@@ -50,6 +50,7 @@ pub fn units(spec: Spec, asked: Target, own: Vec<File> = [], ways: Vec<(str, str
     let target = asked.writer()
     let pages = match target { .Kit { kit } => kit.does("pages"), _ => false }
     if pages { if spec.bare_header() is .Some(n) { fail Stopped { why: "Statement $n asks for a header, and nothing says what is in it. Say what the page is called: \"The page is called \"…\".\" Or put something in it: \"Put … in the header.\"" } } }
+    if !(target is .Program { .. } | .Kit { .. }) || !spec.sources.is_empty() { let no = spec.no_place(); if !no.is_empty() { fail Stopped { why: no } } }
     match target { .Blood => spec.in_blood(), .Sqlite => spec.in_sqlite(), .Postgres => spec.in_postgres(), .Mysql => spec.in_mysql(), .Program { path, name } => generated(spec, .Itself { path: path.clone() }, name)?, .Kit { kit } => kit.units(spec, own, ways)? }
 }
 /// Holds what is in a folder to the sentences, whoever wrote it, with at most so many changes.
@@ -246,7 +247,7 @@ fn Json.full_row(mut j: Json, m: given.Machine, t: u64, row: Vec<given.Lit>) {
     j.close('}')
 }
 fn Json.known(mut j: Json, m: given.Machine, x: given.Lit) {
-    match x { .Flag { value } => j.flag(value), .Number { value } => j.number(value), .Text { at } => j.text(m.texts[at]), _ => j.raw("null") }
+    match x { .Flag { value } => j.flag(value), .Number { value } => j.number(value), .Text { at } => j.text(m.texts[at]), .Day { n } => j.text(given.date_of(n)), _ => j.raw("null") }
 }
 fn Json.change(mut j: Json, m: given.Machine, a: given.Change) {
     j.open('{')
@@ -444,6 +445,7 @@ fn cell(m: given.Machine, f: Field, x: given.Lit, mut texts: Vec<str>) -> str {
         .Flag { value } => if value { "1" } else { "0" }
         .Number { value } => "$value"
         .Text { at } => if f.kind == .Choice { "${f.options.find_index({ o => o == m.texts[at] }) ?? 0}" } else { "${given.place(mut texts, m.texts[at])}" }
+        .Day { n } => "${given.place(mut texts, given.date_of(n))}"
         _ => "0"
     }
 }
