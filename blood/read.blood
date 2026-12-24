@@ -1778,4 +1778,35 @@ fn Reader.take(mut r: Reader, s: Sentence) fails { Trouble } {
     r.spec.page.truncate(at)
     r.spec.page.append_move(move mine)
     r.spec.page.append_move(move rest)
+    if (meanings.any { m => m is .Forget { .. } }) { r.spec.only_said() }
+}
+
+/// A thing that nobody said there is, and that only a statement out of force spoke of, isn't there any more. "Show ready as jobs a list with note" made
+/// one of "ready", and "Instead of" that it goes again. One that a sentence said there is stays, as do its fields.
+fn Spec.only_said(mut s: Spec) {
+    loop {
+        let gone: Option<u64> = .None
+        for i in 0..s.things.len() { if gone is .None && s.things[i].inferred && !s.speaks_of(s.things[i]) { gone = .Some(i) } }
+        let .Some(i) = gone else { return }
+        let _ = s.things.remove(i) ?? { return }
+    }
+}
+fn Shown.speaks_of(w: Shown, t: Thing) -> bool { match w { .List { set } | .Value { set, .. } | .Its { set, .. } => set == t.plural, .Form { thing } | .FormFor { thing, .. } => thing == t.name, _ => false } }
+fn Spec.speaks_of(s: Spec, t: Thing) -> bool {
+    if (s.things.any { x => x.name != t.name && (x.fields.any { f => f.kind == .Ref && f.to == t.name }) }) { return true }
+    for x in s.statements { if x.forgotten_by == 0 { for m in x.meanings {
+        if m.mentions().sets.contains(t.plural) { return true }
+        if (m.effects().any { e => if e is .Add { thing, .. } { thing == t.name } else { false } }) { return true }
+        let here = match m {
+            .Thing { name: a, .. } | .Single { thing: a, .. } | .Me { thing: a } | .Form { thing: a, .. } | .PageOf { thing: a, .. } | .Facts { thing: a, .. } | .Ask { thing: a } => a == t.name
+            .One { m: o } => o.thing == t.name
+            .Source { m: o } => o.thing == t.name
+            .Outside { m: o } => o.thing == t.name
+            .Guard { m: g } => g.thing == t.name
+            .Put { what, spot } => (what.any { w => w.speaks_of(t) }) || match spot { .Of { thing } => thing == t.name, .Below { what: w } => w.speaks_of(t), _ => false }
+            _ => false
+        }
+        if here { return true }
+    } } }
+    false
 }
