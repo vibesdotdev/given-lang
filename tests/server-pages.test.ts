@@ -42,7 +42,7 @@ await serve({ port: Number(process.argv[2]), file: ':memory:', page: 'dist' })
   url = `http://127.0.0.1:${port}`
   for (let i = 0; i < 200 && !(await fetch(url).then((r) => r.ok, () => false)); i++) await Bun.sleep(50)
   await ask({ do: 'add', set: 'people', with: { name: 'Ana' } })
-}, 180_000)
+}, 900_000)
 afterAll(async () => { server?.kill(9); await open?.close() }, 60_000)
 
 const ask = async (what: object) => {

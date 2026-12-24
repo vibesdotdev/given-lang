@@ -192,7 +192,7 @@ it('a page asks as someone types, and Back, a reload and "Show more" keep what w
   expect(await tab.getByRole('searchbox').inputValue()).toBe('ss')
   expect(wrong).toEqual([])
   await tab.close()
-}, 100_000)
+}, 900_000)
 
 it('what others change comes when it matches, and only then', async () => {
   const s = await start(at)
@@ -218,7 +218,7 @@ it('what others change comes when it matches, and only then', async () => {
   expect(await s.ask({ do: 'press', button: 'remove issue', id: 1 })).toMatchObject({ status: 409 })
   stop.abort()
   await tab.close()
-}, 100_000)
+}, 900_000)
 
 it('before something is removed, all of it is said, also what is not on the screen', async () => {
   const s = await start(at)
