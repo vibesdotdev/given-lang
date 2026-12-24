@@ -81,6 +81,21 @@ And it believes who is asking: `?as=2` is the one with id 2, and `?as=0` is nobo
 - What someone may not see never leaves it, and is no news to them when it changes.
 - `who.ts` is the only place that says who is asking and what they are sent.
 
+## The one in Blood
+
+```
+Build the page with Svelte.
+Build the server with Blood.
+Keep everything in SQLite.
+```
+
+After `given add svelte`, `given add typescript` and `given add blood` this works as the other one does, for the same page and with the same tests. It needs Blood 0.0.19, and Clang is not needed.
+
+- **It is one program.** Making it takes about half a minute on a computer with nothing else to do, each time a sentence changes, and `given run` says so. The page goes on with the old one until then. One that was made is started in about a second.
+- **It keeps things in the same file, in the same way.** Change the word in `app.build.given`, and the other one goes on where this one stopped, with the same ids.
+- Its packages, for HTTP and for SQLite, are fetched by `blood pkg fetch` as `package.lock` has them. `given add blood` says that before anything is run.
+- **It can't do these yet:** count days, keep something from someone, and ask a service. An app with a sentence about any of them is refused, with that sentence, before anything is written.
+
 ## What isn't there
 
 - **It only answers this computer, for nobody can sign in.** `who.ts` says that everybody is nobody. Under `given run` a page can say who it is, to try things. Signing in is being designed, and until it is there the server listens to 127.0.0.1 alone and there is no setting for more.
