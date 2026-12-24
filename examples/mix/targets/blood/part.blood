@@ -1,0 +1,101 @@
+namespace app
+
+// Parts of a page, for a page that is written in something else. Each is a function from what is seen to HTML, so it runs anywhere, and what
+// can be asked for is in the HTML: see part.ts. How two texts are sorted for whoever is reading is something only their browser knows.
+
+extern service Browser { fn compare(a: [u8], b: [u8]) -> i32 = "given_compare"; }
+
+fn call(mut out: std.bytes.Bytes, ask: str) { out.push_str(" data-ask=\""); html(mut out, ask); out.push_byte('"') }
+fn in_set(v: std.json.Value, name: str, id: u64) -> bool {
+    let all = need(need(v, "sets") ?? { return false }, name) ?? { return false }
+    for x in items(all) ?? { return false } { if number(x) ?? 0 == id.to_i64() { return true } }
+    false
+}
+«each t in reads»
+fn some_«snake t.set»(v: std.json.Value) -> Vec<«pascal t.name»> fails { Odd } {
+    let out: Vec<«pascal t.name»> = []
+    for x in items(need(need(v, "things")?, "«t.set»")?)? { out.push(read_«snake t.name»(x, id_of(need(x, "id")?)?)?) }
+    out
+}
+«end»
+«each p in parts»
+«if p.kind is "list"»
+/// «p.says»
+fn part_«p.at»(v: std.json.Value, mut out: std.bytes.Bytes) needs { Browser } fails { Odd } {
+    let all = some_«snake p.table»(v)?
+    «each s in p.uses»
+    let «snake s» = some_«snake s»(v)?
+    «end»
+    «if p.named»
+    all.retain { x => in_set(v, "«p.set»", x.id) }
+    «end»
+    «if p.order»
+    all.sort_by { (a: «pascal p.thing», b: «pascal p.thing») -> Ordering => «if p.order.text»Browser.compare(std.bytes.of_str(«p.order.first».«snake p.order.by»), std.bytes.of_str(«p.order.second».«snake p.order.by»)).cmp(0)«else»«p.order.first».«snake p.order.by».cmp(«p.order.second».«snake p.order.by»)«end» }
+    «end»
+    out.push_str("<section aria-labelledby=\"«p.id»\"><h«p.level» id=\"«p.id»\">«heading p.set»</h«p.level»><ul role=\"list\">")
+    for x in all {
+        out.push_str("<li><span id=\"«p.id»_${x.id}\">")
+        «each f in p.firsts»
+        «show f as cell»
+        «end»
+        out.push_str("</span>")
+        «if p.rest»
+        out.push_str("<dl>")
+        «each f in p.rest»
+        out.push_str("<div><dt>«heading f.heading»</dt> <dd>")
+        «show f as cell»
+        out.push_str("</dd></div>")
+        «end»
+        out.push_str("</dl>")
+        «end»
+        «each b in p.boxes»
+        out.push_str("<label><input type=\"checkbox\" data-kind=\"flag\" data-field=\"«b.name»\" aria-describedby=\"«p.id»_${x.id}\"${if x.«snake b.name» { " checked" } else { "" }}")
+        call(mut out, "{\"do\":\"set\",\"set\":\"«p.table»\",\"id\":${x.id}}")
+        out.push_str("> «heading b.name»</label>")
+        «end»
+        «each b in p.buttons»
+        «if b.named»if in_set(v, "«b.set»", x.id) «end»{
+            out.push_str("<button aria-describedby=\"«p.id»_${x.id}\"")
+            call(mut out, "{\"do\":\"press\",\"button\":«b.at»,\"id\":${x.id}}")
+            out.push_str(">")
+            html(mut out, r#"«b.label»"#)
+            out.push_str("</button>")
+        }
+        «end»
+        out.push_str("</li>")
+    }
+    if all.is_empty() { out.push_str("<li>Nothing here.</li>") }
+    out.push_str("</ul></section>")
+}
+«else»
+/// «p.says»
+fn part_«p.at»(v: std.json.Value, mut out: std.bytes.Bytes) needs { Browser } fails { Odd } {
+    «each s in p.uses»
+    let «snake s» = some_«snake s»(v)?
+    «end»
+    out.push_str("<form aria-label=\"Add «p.thing»\"")
+    call(mut out, "{\"do\":\"add\",\"set\":\"«p.table»\"}")
+    out.push_str(">")
+    «each f in p.fields»
+    out.push_str("<label>")
+    «show f as entry»
+    out.push_str("</label>")
+    «end»
+    out.push_str("<button>Add «p.thing»</button></form>")
+}
+«end»
+«end»
+
+/// Writes how part `at` looks, and says how long that is. If there is no room for it, nobody should read it, and it is asked again with enough.
+@export("part") pub fn part(at: u32, seen: [u8], mut into: [u8]) -> u32 needs { Browser } {
+    let out = std.bytes.Bytes.new()
+    try {
+        let v = json_of(seen)?
+        «each p in parts»
+        if at == «p.at» { part_«p.at»(v, mut out)? }
+        «end»
+    } catch { Odd { .. } => { out.clear() } }
+    let all = out.view_of()
+    if all.len() <= into.len() { for i in 0..all.len() { into[i] = all[i] } }
+    all.len().to_u32()
+}

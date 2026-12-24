@@ -1,0 +1,290 @@
+namespace app
+
+// The server. It answers a page over the seam, and it is the one place where a change is decided. One request is dealt with at a time, so
+// two people who want the same thing are always one after the other.
+
+/// `last`: what was asked for not long ago, so that asking again because the answer got lost does nothing twice.
+struct Kept { db: bsqlite.Database, w: World, run: u64, turn: u64 = 1, sees: str, broken: bool = false, last: Vec<(str, Answer)> = [], errands: Vec<Errand> = [], due: Vec<u64> = [] }
+struct Answer { status: u16, body: str, changed: bool = false }
+/// Something that code of ours in another language was asked to do for someone, and may ask one change for.
+struct Errand { ticket: str, who: u64, button: i64, id: u64, born: u64, conn: u64, answer: str = "" }
+
+fn shown_to(w: World) -> str { bytes_text(view(w)) }
+fn envelope(k: Kept) -> str { "\"run\":\"${k.run}\",\"turn\":${k.turn},\"view\":${k.sees}" }
+fn telling(key: str, why: str) -> str { "{\"$key\":${std.json.encode<str>(why)}}" }
+
+/// The world, the file it is kept in, and all that happens to them.
+service Keeper {
+    fn sees() -> str;
+    fn ask(who: u64, body: [u8]) -> Answer;
+    fn begin(who: u64, ask: [u8], conn: u64) -> Option<str>;
+    fn errand(body: [u8]) -> Answer;
+    fn end(conn: u64) -> str;
+    fn tick(now_ms: u64) -> bool;
+    fn is_broken() -> bool;
+    fn put(body: [u8]) -> Answer;
+    fn all() -> str;
+}
+fn slot_of(move k: Kept) -> std.sync.Mutex<Option<Kept>> from {} { std.sync.Mutex.new<Option<Kept>>(.Some(move k)) }
+fn take(slot: std.sync.Mutex<Option<Kept>>) -> Option<Kept> from {} { std.sync.Mutex.with<Option<Kept>, Option<Kept>>(slot, |mut cur: Option<Kept>| -> Option<Kept> { std.mem.replace<Option<Kept>>(mut cur, .None) }) }
+fn over(move k: Option<Kept>) needs { std.sys.Fs } { match move k { .Some(x) => { let Kept { db, .. } = move x; bsqlite.Database.close(move db) }, .None => () } }
+fn closed(move slot: std.sync.Mutex<Option<Kept>>) needs { std.sys.Fs } { over(std.sync.Mutex.into_inner<Option<Kept>>(move slot)) }
+fn give(slot: std.sync.Mutex<Option<Kept>>, move k: Kept) needs { std.sys.Fs } {
+    let next: Option<Kept> = .Some(move k)
+    let was = std.sync.Mutex.with<Option<Kept>, Option<Kept>>(slot, |mut cur: Option<Kept>| -> Option<Kept> { std.mem.replace<Option<Kept>>(mut cur, std.mem.replace<Option<Kept>>(mut next, .None)) })
+    over(move next)
+    over(move was)
+}
+
+/// Decides, keeps, and only then has it be so. What can't be kept didn't happen, and nothing is done any more: the file is looked at
+/// anew when the program starts again.
+fn Kept.change(mut k: Kept, who: u64, ask: std.json.Value) -> Answer needs { std.sys.Fs } {
+    if k.broken { return Answer { status: 503, body: telling("failed", "The last change could not be kept, so nothing is changed any more.") } }
+    let next = k.w.clone()
+    «if me»
+    next.me = who
+    «end»
+    try { decide(mut next, ask)? } catch {
+        Refused { why, statement } => return Answer { status: 409, body: "{\"refused\":${std.json.encode<str>(why)},\"statement\":${std.json.encode<str>(statement)},${envelope(k)}}" }
+        Odd { what } => return Answer { status: 400, body: telling("cannot", what) }
+    }
+    «if me»
+    next.me = 0
+    «end»
+    if next != k.w {
+        try { keep(mut k.db, k.w, next)? } catch { e => { k.broken = true; return Answer { status: 500, body: telling("failed", "It could not be kept: ${bsqlite.error_text(e)}") } } }
+        k.w = next
+        k.turn += 1
+        k.sees = shown_to(k.w)
+        return Answer { status: 200, body: "{\"done\":true,${envelope(k)}}", changed: true }
+    }
+    Answer { status: 200, body: "{\"done\":true,${envelope(k)}}" }
+}
+fn Kept.asked(mut k: Kept, who: u64, body: [u8], all: bool) -> Answer needs { std.sys.Fs } {
+    try {
+        let v = json_of(body)?
+        only_has(v, ["ask", "once"])?
+        let ask = need(v, "ask")?
+        let once = if member(v, "once") is .Some(x) { text(x)? } else { "" }
+        if !once.is_empty() { for old in k.last { if old.0 == once { return Answer { status: old.1.status, body: old.1.body.clone() } } } }
+        if !all { page_asks(ask)? }
+        if member(ask, "button") is .Some(b) { if member(ask, "id") is .Some(which) { if !beside(k.w, number(b)?, id_of(which)?) { return Answer { status: 409, body: "{\"gone\":\"That is no longer there.\",${envelope(k)}}" } } } }
+        let answer = k.change(who, ask)
+        if !once.is_empty() { if k.last.len() >= 256 { k.last = k.last.slice(128, k.last.len()) }; k.last.push((once, answer.clone())) }
+        answer
+    } catch { Odd { what } => Answer { status: 400, body: telling("cannot", what) } }
+}
+
+pub layer Keeper.Live(path: str, everything: bool): Keeper needs { std.sys.Fs, std.sys.Clock, std.sys.Random } fails { Odd } {
+    let slot: std.sync.Mutex<Option<Kept>> = started(path)?
+    defer closed(move slot)
+    fn sees() -> str { let .Some(k) = take(slot) else { return "{}" }; let out = "{${envelope(k)}}"; give(slot, move k); out }
+    fn ask(who: u64, body: [u8]) -> Answer { let .Some(k) = take(slot) else { return busy() }; let out = k.asked(who, body, everything); give(slot, move k); out }
+    fn begin(who: u64, ask: [u8], conn: u64) -> Option<str> { let .Some(k) = take(slot) else { return .None }; let out = begun(mut k, who, ask, conn); give(slot, move k); out }
+    fn errand(body: [u8]) -> Answer { let .Some(k) = take(slot) else { return busy() }; let out = k.errand_asks(body); give(slot, move k); out }
+    fn end(conn: u64) -> str { let .Some(k) = take(slot) else { return "" }; let out = ended(mut k, conn); give(slot, move k); out }
+    fn tick(now_ms: u64) -> bool { let .Some(k) = take(slot) else { return false }; let out = k.ticked(now_ms); give(slot, move k); out }
+    fn is_broken() -> bool { let .Some(k) = take(slot) else { return true }; let out = k.broken; give(slot, move k); out }
+    fn put(body: [u8]) -> Answer { let .Some(k) = take(slot) else { return busy() }; let out = k.put_all(body); give(slot, move k); out }
+    fn all() -> str { let .Some(k) = take(slot) else { return "{}" }; let out = bytes_text(view(k.w)); give(slot, move k); out }
+}
+fn busy() -> Answer { Answer { status: 503, body: telling("failed", "The server is busy.") } }
+fn started(path: str) -> std.sync.Mutex<Option<Kept>> from {} needs { std.sys.Fs, std.sys.Clock, std.sys.Random } fails { Odd } {
+    let db = try { open_kept(path)? } catch { e => fail Odd { what: "${bsqlite.error_text(e)}. Is this running already?" } }
+    let w = try { load(mut db)? } catch {
+        Odd { what } => { bsqlite.Database.close(move db); fail Odd { what } }
+        e => { bsqlite.Database.close(move db); fail Odd { what: "It can't be read: ${bsqlite.error_text(e)}" } }
+    }
+    let sees = shown_to(w)
+    slot_of(Kept { db: move db, w, run: std.sys.Clock.wall().ns.to_u64(), sees })
+}
+
+/// Only for trying it out: another situation, instead of what is there. It is written in the file and read from it again.
+fn Kept.put_all(mut k: Kept, body: [u8]) -> Answer needs { std.sys.Fs } {
+    try {
+        let w = read_world(json_of(body)?)?
+        «each t in things»
+        w.ids.push(0)
+        «end»
+        w.ids = [] // so that what is new gets the lowest id that is free, as when it is checked
+        keep(mut k.db, k.w, w)?
+        k.w = load(mut k.db)?
+        k.w.ids = []
+        k.turn += 1
+        k.sees = shown_to(k.w)
+        Answer { status: 200, body: "{}" }
+    } catch { Odd { what } => Answer { status: 400, body: telling("cannot", what) }, e => Answer { status: 500, body: telling("failed", bsqlite.error_text(e)) } }
+}
+
+// ---- parts of the server in another language
+
+/// Which buttons are done elsewhere.
+fn is_errand(button: i64) -> bool { «each b in errands»button == «b.at» || «end»false }
+/// What such a part may ask for: what its own sentence does, and nothing else.
+fn may_be_asked(button: i64, ask: std.json.Value) fails { Odd } {
+    let does = text_in(ask, "do")?
+    let set = text_in(ask, "set")?
+    «each b in errands»
+    if button == «b.at» {
+        «each a in b.asks»
+        if does == "«a.kind»" && set == "«a.set»" { only_has(ask, ["do", "set"«if a.kind is "add"», "with"«else if a.kind is "set"», "id", "with"«else», "id"«end»])?; «if a.fields»only_has(need(ask, "with")?, [«each f in a.fields»"«f»"«between», «end»])?; «end»return }
+        «end»
+    }
+    «end»
+    fail Odd { what: "That button doesn't $does $set." }
+}
+fn begun(mut k: Kept, who: u64, body: [u8], conn: u64) -> Option<str> needs { std.sys.Clock, std.sys.Random } {
+    let v = json_of(body) ?? { return .None }
+    let ask = need(v, "ask") ?? { return .None }
+    page_asks(ask) ?? { return .None }
+    if (text_in(ask, "do") ?? "") != "press" { return .None }
+    let button = number(need(ask, "button") ?? { return .None }) ?? { return .None }
+    let which = if member(ask, "id") is .Some(x) { id_of(x) ?? 0 } else { 0 }
+    if !is_errand(button) || k.broken { return .None }
+    if member(ask, "id").is_some() && !beside(k.w, button, which) { return .None }
+    let now = std.sys.Clock.now()
+    k.errands.retain { e => now - e.born < 60000000000 }
+    let ticket = std.text.to_hex(std.sys.Random.bytes(16) ?? { return .None })
+    k.errands.push(Errand { ticket: ticket.clone(), who, button, id: which, born: now, conn })
+    .Some("{\"ticket\":\"$ticket\",\"button\":$button,\"id\":$which,${envelope(k)}}")
+}
+/// It is given one change for one ticket. The ticket says for whom, so it can't be for anybody else.
+fn Kept.errand_asks(mut k: Kept, body: [u8]) -> Answer needs { std.sys.Fs } {
+    let at: u64 = 0
+    let answer = try {
+        let v = json_of(body)?
+        only_has(v, ["ticket", "of"])?
+        let ticket = text_in(v, "ticket")?
+        let found = false
+        for i in 0..k.errands.len() { if k.errands[i].ticket == ticket { found = true; at = i } }
+        if !found { return Answer { status: 403, body: telling("cannot", "Nobody asked for that.") } }
+        k.errands[at].ticket = ""
+        let of = need(v, "of")?
+        for one in items(of)? { may_be_asked(k.errands[at].button, one)? }
+        if k.errands[at].id != 0 && !beside(k.w, k.errands[at].button, k.errands[at].id) { Answer { status: 409, body: "{\"gone\":\"That is no longer there.\",${envelope(k)}}" } }
+        else { k.change(k.errands[at].who, json_of(std.bytes.of_str("{\"do\":\"all\",\"of\":${std.json.encode<std.json.Value>(of)}}"))?) }
+    } catch { Odd { what } => Answer { status: 400, body: telling("cannot", what) } }
+    if at < k.errands.len() && k.errands[at].ticket.is_empty() { k.errands[at].answer = answer.body.clone() }
+    answer
+}
+/// What the page is told, which is what was decided here and not what the part says about it.
+fn ended(mut k: Kept, conn: u64) -> str {
+    let out = "{\"failed\":\"That didn't work, and nothing was changed.\"}"
+    for e in k.errands { if e.conn == conn && !e.answer.is_empty() { out = e.answer.clone() } }
+    k.errands.retain { e => e.conn != conn }
+    out
+}
+
+fn Kept.ticked(mut k: Kept, now_ms: u64) -> bool needs { std.sys.Fs } {
+    let changed = false
+    let every: [u64] = [«each e in everys»«e.seconds»«between», «end»]
+    for i in 0..every.len() {
+        if k.due.len() == i { k.due.push(now_ms + every[i] * 1000) }
+        if now_ms < k.due[i] { continue }
+        k.due[i] = now_ms + every[i] * 1000
+        let ask = json_of(std.bytes.of_str("{\"do\":\"tick\",\"every\":$i}")) ?? { continue }
+        if k.change(0, ask).changed { changed = true }
+    }
+    changed
+}
+layer Clockwork: http.Ticker needs { Keeper, http.SseHub } {
+    fn on_tick(now_ms: u64) -> http.TickAction {
+        if Keeper.is_broken() { return .Stop }
+        if Keeper.tick(now_ms) { tell_all() }
+        .Continue
+    }
+}
+
+// ---- over HTTP
+
+fn tell_all() needs { Keeper, http.SseHub } { if http.SseHub.subscriber_count("all") > 0 { let _ = http.SseHub.publish("all", http.SseFrame.data(Keeper.sees())) } }
+fn json(status: u16, body: str) -> http.Response { http.Response.text(status, body.clone()).with_content_type("application/json") }
+struct Served { path: str, kind: str, body: Vec<u8> }
+
+/// `port`: this one. A page from anywhere else that a browser here has open can't ask for anything: its own address is in Origin, or
+/// in Host when a name was made to mean this machine.
+fn from_here(req: http.Request, port: u16) -> bool {
+    let host = req.header("host") ?? ""
+    let here = host == "127.0.0.1:$port" || host == "localhost:$port"
+    here && (if req.header("origin") is .Some(from) { from == "http://$host" } else { true })
+}
+layer Web(port: u16, page: Vec<Served>, errands: str, pretend: bool): http.Exchange needs { Keeper, http.SseHub } {
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
+        for i in 0..page.len() { b.add(.Get, page[i].path, i.to_u32() + 100)? }
+        b.add(.Get, "/given/view", 1)?
+        b.add_stream(.Get, "/given/changes", 2)?
+        b.add(.Post, "/given/ask", 3)?
+        b.add(.Post, "/given/errand", 4)?
+        if pretend { b.add(.Post, "/given/situation", 5)? }
+    }
+    fn handle(meta: http.RequestMeta, mut req: http.Request, _body: http.CompletedBody) -> http.Outcome {
+        if !from_here(req, port) { return .Reply(json(403, telling("cannot", "This server only answers its own page."))) }
+        if http.unmatched_response(req) is .Some(r) { return .Reply(r) }
+        let route = req.route_id()
+        if route >= 100 { let f: view Served = page[(route - 100).to_u64()]; return .Reply(http.Response.bytes(200, f.body.clone()).with_content_type(f.kind).with_header("Cache-Control", "no-cache")) }
+        // Nobody signs in yet. Only when it is tried out does a request say who is asking, and is it believed.
+        let who = if pretend { std.num.parse_u64(req.header("given-me") ?? "0") ?? 0 } else { 0 }
+        if route == 1 { return .Reply(json(200, Keeper.sees())) }
+        if route == 2 {
+            http.SseHub.subscribe(meta.conn_id, "all")
+            http.SseHub.push_to(meta.conn_id, http.SseFrame.data(Keeper.sees()))
+            return .Sse { head: http.ResponseHead.sse(), config: http.SseConfig { max_queue_bytes: 67108864, heartbeat_ms: 15000 } }
+        }
+        if !(req.header("content-type") ?? "").starts_with("application/json") { return .Reply(json(415, telling("cannot", "Ask in JSON."))) }
+        if route == 5 { let a = Keeper.put(req.body_bytes()); return .Reply(json(a.status, a.body)) }
+        if route == 3 && !errands.is_empty() {
+            if Keeper.begin(who, req.body_bytes(), meta.conn_id.raw()) is .Some(errand) { return .Pipe { upstream: http.ClientRequest.post(errands).with_json_body(errand) } }
+        }
+        let a = if route == 4 { Keeper.errand(req.body_bytes()) } else { Keeper.ask(who, req.body_bytes()) }
+        if a.changed { tell_all() }
+        .Reply(json(a.status, a.body))
+    }
+    fn pipe_chunk(meta: http.RequestMeta, _flight: http.FlightId, _chunk: [u8], done: bool, mut out: std.bytes.Bytes) -> http.PullStep {
+        if !done { return .More }
+        out.push_str(Keeper.end(meta.conn_id.raw()))
+        .Done
+    }
+    fn on_send(_meta: http.RequestMeta, mut head: http.ResponseHead) {
+        head.headers.set("X-Content-Type-Options", "nosniff") ?? ()
+        head.headers.set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; frame-ancestors 'none'; base-uri 'none'") ?? ()
+    }
+}
+
+const ONLY_HERE: str = "Nothing in the sentences says who may see what, so this server would send everything to everyone who can reach it. That is why it only answers this machine, on 127.0.0.1."
+
+pub fn main() -> u8 needs { std.sys.Host } {
+    let file = "app.db"
+    let folder = ""
+    let errands = ""
+    let port: u16 = 4173
+    let pretend = false
+    for a in std.os.args() {
+        if a == "--pretend" { pretend = true }
+        else if a.starts_with("--db=") { file = a[5..a.len()].clone() }
+        else if a.starts_with("--page=") { folder = a[7..a.len()].clone() }
+        else if a.starts_with("--errands=") { errands = a[10..a.len()].clone() }
+        else if a.starts_with("--port=") { port = (std.num.parse_u64(a[7..a.len()]) ?? 4173).to_u16() }
+        else { std.sys.Stdio.eprintln(if a.starts_with("--host") { ONLY_HERE } else { "I don't know \"$a\"." }); return 2 }
+    }
+    let page: Vec<Served> = []
+    if !folder.is_empty() {
+        for f in [("/", "index.html", "text/html; charset=utf-8"), ("/page.js", "page.js", "text/javascript"), ("/page.css", "page.css", "text/css"), ("/part.wasm", "part.wasm", "application/wasm")] {
+            let body = std.sys.Fs.read("$folder/${f.1}") ?? { continue }
+            page.push(Served { path: f.0.clone(), kind: f.2.clone(), body })
+        }
+    }
+    let pipes = http.PipeConfig { client: http.ClientReactorConfig { allow_http: true, allow_private_ips: true, ..http.ClientReactorConfig.default() } }
+    try {
+        provide { http.SseHub.Memory(http.SseHubConfig {}), http.LiteralLookup, http.WorkerLane.None, http.PipeLane.Live(pipes), Keeper.Live(file, pretend), Web(port, page, errands, pretend), Clockwork } {
+            let listener = http.listen_on(http.LOOPBACK, port)?
+            defer { std.sys.Net.close_quiet(move listener) }
+            std.sys.Stdio.eprintln("Ready on http://127.0.0.1:$port")
+            http.serve_exchange_on(listener, http.ServeOptions { tick_ms: .Some(200) })?
+        }
+    } catch {
+        Odd { what } => { std.sys.Stdio.eprintln("$file: $what"); return 1 }
+        std.sys.IoError { .. } => { std.sys.Stdio.eprintln("Port $port can't be used. Is this running already?"); return 1 }
+        _ => return 1
+    }
+    0
+}

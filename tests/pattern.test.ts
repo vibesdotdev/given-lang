@@ -6,7 +6,7 @@ type Facts = { [name: string]: unknown }
 const says = (text: string, facts: Facts, small = '') => ask<{ text: string }>({ ask: 'pattern', files: [{ path: 'it', text }], small, name: 'it', facts }).text
 
 test('a gap is what is known by that name, in the form that is asked for', () => {
-  expect(says('«a.b» «camel a.b» «pascal a.b» «file a.b» «heading a.b» «quoted a.b» «camel "x" pascal a.b»', { a: { b: 'late last-name' } })).toBe('late last-name lateLastName LateLastName late-last-name Late last name "late last-name" xLateLastName')
+  expect(says('«a.b» «camel a.b» «pascal a.b» «snake a.b» «file a.b» «heading a.b» «quoted a.b» «camel "x" pascal a.b»', { a: { b: 'late last-name' } })).toBe('late last-name lateLastName LateLastName late_last_name late-last-name Late last name "late last-name" xLateLastName')
   expect(says('«html a» «attr a»', { a: '<"{' })).toBe('&#60;"&#123; "&#60;&#34;&#123;"')
   expect(says('{«a»}', { a: 3 })).toBe('{3}')
 })

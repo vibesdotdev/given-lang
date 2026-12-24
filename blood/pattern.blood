@@ -20,10 +20,10 @@ enum Stroke {
     Plain(str), Put(Vec<Word>), Each { name: str, of: str, body: Vec<Stroke>, between: Vec<Stroke> }, If { arms: Vec<(Vec<Word>, Vec<Stroke>)>, other: Vec<Stroke> }
     Show { of: str, by: str }, Bring { name: Vec<Word>, from: Vec<Word> }, Brought
 }
-const FORMS_OF: str = "camel pascal file heading lower html attr quoted"
+const FORMS_OF: str = "camel pascal snake file heading lower html attr quoted"
 /// The ways to write a name or a text that Given knows.
 fn formed(how: str, s: str) -> str {
-    match how { "camel" => given.english.camel(s), "pascal" => given.english.pascal(s), "file" => given.english.file_name(s), "heading" => given.english.heading(s), "lower" => std.text.lower(s), "html" => given.english.html(s), "attr" => given.english.quoted_html(s), _ => given.english.js(s) }
+    match how { "camel" => given.english.camel(s), "pascal" => given.english.pascal(s), "snake" => given.english.snake(s), "file" => given.english.file_name(s), "heading" => given.english.heading(s), "lower" => std.text.lower(s), "html" => given.english.html(s), "attr" => given.english.quoted_html(s), _ => given.english.js(s) }
 }
 
 // ---- reading
