@@ -62,7 +62,7 @@ fn BothBuilt.all(b: BothBuilt) -> given.english.Built {
 }
 
 /// Writes both aside, holds them to the sentences together, and puts them in `dir` only when they do what those say.
-fn Together.build(t: Together, path: str, spec: given.english.Spec, dir: str, mut lock: given.english.Lock, upto: u64) -> BothBuilt needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Net } fails { Halt, Odd, given.english.Stopped, std.sys.IoError } {
+fn Together.build(t: Together, path: str, spec: given.english.Spec, dir: str, mut lock: given.english.Lock, upto: u64) -> BothBuilt needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Net, std.sys.Stdio } fails { Halt, Odd, given.english.Stopped, std.sys.IoError } {
     if spec.bare_header() is .Some(n) { fail Halt { why: "Statement $n asks for a header, and nothing says what is in it. Say what the page is called: \"The page is called \"…\".\"" } }
     let built: Vec<given.english.Built> = []
     let puts: Vec<given.english.Placing> = []
@@ -113,7 +113,7 @@ priv fn Together.waits(t: Together, mut child: std.sys.IoChild, port: u16) -> st
     ""
 }
 /// Starts the server to be tried, and has the page's target try every change with it.
-priv fn Together.held(t: Together, spec: given.english.Spec, page: str, server: str, upto: u64) -> given.english.Held needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Net } fails { Halt, Odd, given.english.Stopped, given.english.Untried, std.sys.IoError } {
+priv fn Together.held(t: Together, spec: given.english.Spec, page: str, server: str, upto: u64) -> given.english.Held needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Net, std.sys.Stdio } fails { Halt, Odd, given.english.Stopped, given.english.Untried, std.sys.IoError } {
     let gone = given.english.found_program(t.serve.tries[0], t.server.needs, true).1.clone()
     if !gone.is_empty() { fail given.english.Untried { why: "${t.server.name} needs $gone." } }
     let port = free_port()?
@@ -128,7 +128,7 @@ priv fn Together.held(t: Together, spec: given.english.Spec, page: str, server: 
 }
 
 /// "given build", for all of it.
-fn Together.build_command(t: Together, path: str, spec: given.english.Spec, mut lock: given.english.Lock, upto: u64, dir: str, looking: bool, p: Paint, mut out: Printed) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Net } fails { Odd, Halt, given.english.Stopped, std.sys.IoError } {
+fn Together.build_command(t: Together, path: str, spec: given.english.Spec, mut lock: given.english.Lock, upto: u64, dir: str, looking: bool, p: Paint, mut out: Printed) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Net, std.sys.Stdio } fails { Odd, Halt, given.english.Stopped, std.sys.IoError } {
     if looking { fail Halt { why: "A page beside a server can't be looked at yet. Without the server it can: --to ${t.page.name} --look" } }
     let at = whole_path(if dir.is_empty() { "out/${given.english.base_name(app_name(path))}" } else { dir })?
     let both = t.build(path, spec, at, mut lock, upto)?

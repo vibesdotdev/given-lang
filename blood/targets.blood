@@ -405,7 +405,7 @@ fn Kit.written(k: Kit, spec: Spec, own: Vec<File>, ways: Vec<(str, str)>, side: 
     k.every(mut all)
     spec.made_with(all, own, ways, side)?
 }
-fn Kit.units(k: Kit, spec: Spec, own: Vec<File>, ways: Vec<(str, str)>, side: Side = .Whole) -> Vec<File> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd } {
+fn Kit.units(k: Kit, spec: Spec, own: Vec<File>, ways: Vec<(str, str)>, side: Side = .Whole) -> Vec<File> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, given.Odd } {
     if !k.files.is_empty() { return held_inside(k.written(spec, own, ways, side)?, k.name)? }
     let out: Vec<File> = []
     for i in 0..k.under.len() { for f in k.under[i].units(spec, own, ways, side)? { out.push(File { path: if k.on[i].at.is_empty() { f.path.clone() } else { "${k.on[i].at}/${f.path}" }, text: f.text.clone() }) } }
@@ -457,7 +457,7 @@ pub fn Kit.around(k: Kit, r: Running, known: Vec<(str, given.patterns.Fact)>) ->
 pub enum Who { Itself { path: str }, Words { words: Vec<str>, needs: Vec<NeededProgram> } }
 
 /// Where the program by this name is, or another that does as well, or what is missing. Only `asking` runs anything: the program, to say its version.
-fn found_program(program: str, needs: Vec<NeededProgram>, asking: bool) -> (str, str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+fn found_program(program: str, needs: Vec<NeededProgram>, asking: bool) -> (str, str) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
     let first = std.sys.which(program, .AllowScripts) ?? ""
     let i = needs.find_index({ n => n.programs.contains(program) }) ?? { return (first.clone(), if first.is_empty() { "$program, which is not here" } else { "" }) }
     let n = needs[i].clone()
@@ -471,7 +471,7 @@ fn found_program(program: str, needs: Vec<NeededProgram>, asking: bool) -> (str,
     ("", "${n.name}${if n.least.is_empty() { "" } else { " ${n.least} or later" }}, ${if old.is_empty() { "which is not here" } else { "and what is here is $old" }}${if n.from.is_empty() { "" } else { ": ${n.from}" }}")
 }
 /// Everything that is not on this computer.
-pub fn missing(needs: Vec<NeededProgram>, asking: bool) -> Vec<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+pub fn missing(needs: Vec<NeededProgram>, asking: bool) -> Vec<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
     let out: Vec<str> = []
     for n in needs { let gone = found_program(n.programs[0], needs, asking).1.clone(); if !gone.is_empty() { out.push(gone) } }
     out

@@ -103,7 +103,7 @@ fn complaint(said: str) -> Option<(u64, str)> {
     if open + 2 < what.len && what.ends_with(")") && (std.num.parse_u64(cut(what, open + 2, what.len - 1)) ?? LATER) != LATER { what = cut(what, 0, open) }
     .Some((n, what))
 }
-fn Asking.with_program(a: Asking, folder: str) -> Vec<Outcome> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, std.sys.IoError } {
+fn Asking.with_program(a: Asking, folder: str) -> Vec<Outcome> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     write("$folder/own", "")? // instead of the settings someone has for themselves
     let args: Vec<str> = ["-batch", "-init", "$folder/own"]
     // Of a database that is there already nothing may be kept once something fails.
@@ -114,7 +114,7 @@ fn Asking.with_program(a: Asking, folder: str) -> Vec<Outcome> needs { std.sys.E
     let until: Vec<u64> = Vec.filled<u64>(a.attempts.len(), LATER)
     loop {
         let s = a.script(folder, until)
-        let ran = run("sqlite3", args, "", s.text)?
+        let ran = run("sqlite3", args, "", s.text, "sqlite3, which is trying what was written")?
         let wrong: Vec<Option<str>> = Vec.filled<Option<str>>(a.attempts.len(), .None)
         let again = false
         for said in ran.err.split("\n") {
@@ -148,13 +148,13 @@ fn Asking.with_program(a: Asking, folder: str) -> Vec<Outcome> needs { std.sys.E
 
 /// Asks whichever is here.
 const NO_SQLITE: str = "SQLite is a part of other programs, and none of them is here: Node 22.13 or later, Bun, Deno or sqlite3."
-fn Asking.ask(a: Asking) -> Vec<Outcome> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd, std.sys.IoError } {
+fn Asking.ask(a: Asking) -> Vec<Outcome> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, given.Odd, std.sys.IoError } {
     let folder = own_folder()? // nobody else can look or write in it
     let out = try { a.ask_in(folder)? } catch { e => { try { std.sys.Fs.remove_tree(folder)? } catch { _ => {} }; fail e } }
     try { std.sys.Fs.remove_tree(folder)? } catch { _ => {} }
     out
 }
-fn Asking.ask_in(a: Asking, folder: str) -> Vec<Outcome> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd, std.sys.IoError } {
+fn Asking.ask_in(a: Asking, folder: str) -> Vec<Outcome> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, given.Odd, std.sys.IoError } {
     let j = Json.new()
     j.open('{')
     j.says("path", a.path)
@@ -177,7 +177,7 @@ fn Asking.ask_in(a: Asking, folder: str) -> Vec<Outcome> needs { std.sys.Env, st
         args.push("$folder/ask.mjs")
         args.push("$folder/ask.json")
         args.push(folder.clone())
-        let ran = try { run(x, args, "", std.bytes.Bytes.new())? } catch { std.sys.IoError { kind, .. } => { if kind == .TimedOut { fail Stopped { why: too_long(x) } }; continue } }
+        let ran = try { run(x, args, "", std.bytes.Bytes.new(), "$x, which is trying what was written")? } catch { std.sys.IoError { kind, .. } => { if kind == .TimedOut { fail Stopped { why: too_long(x) } }; continue } }
         if !ran.ok { continue } // an older one, without SQLite in it
         let said = answer(ran, "SQLite", "try")?
         if given.maybe_text(said, "trouble")? is .Some(why) { fail Stopped { why } }

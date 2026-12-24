@@ -7,7 +7,7 @@ const SYSTEM: str = "You turn what people write into sentences of a small contro
 
 /// Claude Code by default. GIVEN_MODEL picks the model, and GIVEN_COMMAND replaces the whole command: anything that
 /// takes a question on its input and answers on its output can be used. If that is empty, there is no model.
-fn ask_model(question: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+fn ask_model(question: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let asked = std.bytes.Bytes.new()
     asked.push_str(question)
     let own = std.sys.Env.var("GIVEN_COMMAND")
