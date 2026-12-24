@@ -38,7 +38,7 @@ pub fn Drawing.read_from(p: Drawing) -> Vec<(str, str)> {
 /// Words that say which ones, or how, everywhere else. Among words that nobody checks they would look as if somebody did.
 priv const SKILLED: str = "with without sorted newest oldest highest lowest whose who where when whenever only unless my mine first total"
 /// Where a free word often begins. A sentence that says nothing of who may do what, and starts with none of these, isn't about how something looks.
-priv const LEADS: str = "as in on around along across over under between inside through at against like"
+priv const LEADS: str = "drawn as in on around along across over under between inside through at against like"
 priv const LETS: str = "me us people everyone anyone you them someone"
 /// What can stand between the words that matter: "drag them to another chair".
 priv const FILLS: str = "it them one each to onto on in into another other different any from between of their its your free empty or and next"

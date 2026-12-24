@@ -87,7 +87,7 @@ describe('a way of your own', () => {
   test('nothing is written when nobody has it, and it says what there is', () => {
     const x = place({ 'app.given': app }), r = x.build()
     expect(r.code).toBe(1)
-    expect(r.err).toBe('Statement 4 shows repairs as tickets, and nothing here can. What there is: a list, cards and a table. One of your own would be patterns/tickets.svelte, beside the app.\n')
+    expect(r.err).toBe('Statement 4 shows repairs as tickets, and nothing here can. What there is: a list, cards and a table. One of your own would be patterns/tickets.svelte, beside the app.\n  Your AI can draw it, or you can. For that, say: Show repairs drawn as tickets with bike.\n')
     expect(() => x.out('App.svelte')).toThrow()
   })
   for (const at of ['patterns/tickets.svelte', 'patterns/svelte/tickets.svelte', 'patterns/component.list.tickets.svelte']) test(`it is there with ${at}`, () => {

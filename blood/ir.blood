@@ -345,7 +345,7 @@ pub fn Spec.settled(s: Spec) -> Vec<Own<Guard>> {
     out
 }
 priv fn Spec.sets(s: Spec, es: Vec<Effect>, thing: str, field: str) -> bool { es.any { e => if e is .Set { which, field: f, .. } { f == field && s.is_of(which.from, thing) } else { false } } }
-priv fn Spec.is_of(s: Spec, set: str, thing: str) -> bool { if s.of(set) is .Some(t) { s.things[t].name == thing } else { false } }
+fn Spec.is_of(s: Spec, set: str, thing: str) -> bool { if s.of(set) is .Some(t) { s.things[t].name == thing } else { false } }
 /// Does a sentence change this, or say who may?
 priv fn Spec.moves(s: Spec, thing: str, field: str) -> bool {
     for r in s.rules { if s.sets(r.m.does, thing, field) { return true } }

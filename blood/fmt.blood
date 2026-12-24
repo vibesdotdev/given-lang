@@ -48,7 +48,7 @@ priv fn ask_about(q: given.english.Question, p: Paint, mut out: Printed) {
 priv fn in_shell(s: str) -> str { "'${s.replace("'", "'\\''")}'" }
 
 /// A line that somebody typed, or nothing at the end.
-priv fn typed() -> Option<str> needs { std.sys.Stdio } {
+fn typed() -> Option<str> needs { std.sys.Stdio } {
     let all = std.bytes.Bytes.new()
     loop {
         let more = std.bytes.Bytes.new()

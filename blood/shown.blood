@@ -64,7 +64,7 @@ fn Spec.ways_said(s: Spec, ways: Vec<(str, str)>) -> Vec<(str, str, str)> {
 }
 /// The patterns of whoever makes the app, with those that are only called what a way is, such as tickets.svelte, in the place where the target looks
 /// for it. Fails when the page shows something in a way that nobody has.
-fn Spec.with_ways(s: Spec, targets: Vec<(str, Vec<File>)>, own: Vec<File>, ways: Vec<(str, str)>) -> Vec<File> fails { Stopped } {
+fn Spec.with_ways(s: Spec, targets: Vec<(str, Vec<File>)>, own: Vec<File>, ways: Vec<(str, str)>, draws: bool = false) -> Vec<File> fails { Stopped } {
     let of = ""
     let has: Vec<str> = ["list"]
     for t in targets { for w in ways_in(t.1) { if of.is_empty() { of = w.of.clone() }; if w.of == of { for x in w.has { if !has.contains(x) { has.push(x.clone()) } } } } }
@@ -84,7 +84,7 @@ fn Spec.with_ways(s: Spec, targets: Vec<(str, Vec<File>)>, own: Vec<File>, ways:
         let like = pattern_file(targets[0].1, of)
         let there = has.clone()
         for m in mine { there.push(m.clone()) }
-        fail Stopped { why: "${if a.2.is_empty() { "The look of the app" } else { "Statement ${a.2}" }} shows ${a.0} as ${way_said(a.1)}, and nothing here can. ${if there.len() == 1 { "${targets[0].0} only has lists." } else { "What there is: ${listed(there.map { w => way_said(w) }, "and")}." }}${if of.is_empty() { "" } else { " One of your own would be patterns/${a.1.replace(" ", "-")}${cut(like, stem_of(like).len, like.len)}, beside the app." }}" }
+        fail Stopped { why: "${if a.2.is_empty() { "The look of the app" } else { "Statement ${a.2}" }} shows ${a.0} as ${way_said(a.1)}, and nothing here can. ${if there.len() == 1 { "${targets[0].0} only has lists." } else { "What there is: ${listed(there.map { w => way_said(w) }, "and")}." }}${if of.is_empty() { "" } else { " One of your own would be patterns/${a.1.replace(" ", "-")}${cut(like, stem_of(like).len, like.len)}, beside the app." }}${if draws { s.drawn_instead(a.0, a.1) } else { "" }}" }
     }
     // A pattern of one's own from before there was anything to look for would leave that out, and nobody would know.
     for x in s.all_seeks() { if x.m is .Seek { set, .. } {
@@ -93,6 +93,18 @@ fn Spec.with_ways(s: Spec, targets: Vec<(str, Vec<File>)>, own: Vec<File>, ways:
         for f in out { if !of.is_empty() && stem_of(f.path) == by && !f.text.contains("find") { fail Stopped { why: "Statement ${x.n} says what can be looked for in $set, and your own pattern ${f.path} doesn't show that, so nothing was written. The target's own list pattern has the lines with \"find\" in them." } } }
     } }
     out
+}
+/// The same list as a part that somebody draws, which is what most who write "as a seating plan" are after. With where they can be dragged to, if there
+/// is one such thing to say.
+pub fn Spec.drawn_instead(s: Spec, set: str, way: str) -> str {
+    for x in s.page { if x.m is .Show { set: of, way: w, fields, order, .. } { if of == set && w == way {
+        let p = Drawing { of: .List { set: set.clone() }, fields: fields.clone(), order: order.clone(), how: "drawn as ${way_said(way)}" }
+        let t = s.table(set)
+        let to = t.fields.filter { f => among(kind_name(f.kind), "choice number") && !s.places_of(t, f).is_empty() }
+        if to.len() == 1 && s.outside_of(t.name).is_none() { p.hands.push(Hand { puts: true, field: to[0].name.clone() }) }
+        return "\n  Your AI can draw it, or you can. For that, say: ${capital(s.drawing_said(p))}."
+    } } }
+    ""
 }
 /// The file of a pattern, for what its name ends with.
 fn pattern_file(files: Vec<File>, of: str) -> str {

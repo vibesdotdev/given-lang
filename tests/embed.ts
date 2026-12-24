@@ -20,5 +20,6 @@ const given = `/// A target that is released with this version of Given. It isn'
 export const EMBEDDED = `namespace given.english\n\n// Made by tests/embed.ts from blood/files, and from targets/ only the hashes, so change it there.\n\n${[
   raw('LOOK', 'What opens a page in a browser.', file('look.mjs')),
   raw('LOOK_PARTS', 'What tries a part that somebody drew, after that.', file('look-parts.mjs')),
+  raw('LOOK_SHOW', 'What shows such a part to whoever says yes or no to it, after the first.', file('look-show.mjs')),
   raw('TRY_POSTGRES', 'What tries Postgres.', file('try.postgres.sql')), raw('TRY_MYSQL', 'What tries MySQL.', file('try.mysql.sql')), given].join('\n')}`
 if (import.meta.main) await Bun.write(new URL('../blood/embedded.blood', import.meta.url), EMBEDDED)

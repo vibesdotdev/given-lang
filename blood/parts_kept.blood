@@ -12,10 +12,12 @@ pub struct Drawn { write: str, begin: str, told: str, reader: Vec<str> }
 /// `gets`: all that it is handed, and what can be done with it. `like`: each file with the hash of what was in it. `target`: how that target has its parts.
 @derive(Eq)
 pub struct MadeFrom { sentence: str, gets: str, like: Vec<(str, str)>, target: str }
-/// `by`: "hand", or the program that was asked. `asked`: what someone said should be different.
-pub struct Version { n: u64, by: str, asked: str = "", from: MadeFrom, file: str }
-/// Everything that was kept of one. `file`: what it is called, with its ending. `now`: which of them is in use.
-pub struct KeptPart { file: str, now: u64, versions: Vec<Version> }
+/// `by`: "hand" or "AI". `asked`: what someone said should be different. `tried`: it did what the sentence says. Without that it is only here so that
+/// nothing that somebody wrote is lost.
+pub struct Version { n: u64, by: str, asked: str = "", from: MadeFrom, file: str, tried: bool = true }
+/// Everything that was kept of one. `file`: what it is called, with its ending. `now`: which of them is in use. `new`: what was drawn and did what the
+/// sentence says, when nobody was there to say yes to it.
+pub struct KeptPart { file: str, now: u64, versions: Vec<Version>, new: Option<Version> = .None }
 
 /// One on the page, and what there is of it. `text`: what is in its file now.
 pub struct PartHere { n: str, m: Drawing, name: str, file: str, from: MadeFrom, text: Option<str>, kept: Option<KeptPart> }
@@ -49,21 +51,30 @@ fn from_told(mut j: Json, f: MadeFrom) {
     j.close('}')
     j.says("target", f.target)
 }
+fn version_text(v: Version) -> str {
+    let j = Json.new()
+    j.open('{')
+    j.count("n", v.n)
+    j.says("by", v.by)
+    if !v.asked.is_empty() { j.says("asked", v.asked) }
+    if !v.tried { j.key("tried"); j.flag(false) }
+    from_told(mut j, v.from)
+    j.says("file", v.file)
+    j.close('}')
+    std.text.from_utf8_lossy(j.out)
+}
+fn one_version(x: std.json.Value) -> Version fails { given.Odd } {
+    let like: Vec<(str, str)> = []
+    if given.member(x, "like") is .Some(l) { if l is .Object { keys: ks, values: vs } { for k in 0..ks.len() { like.push((ks[k].clone(), given.text(vs[k])?.to_owned())) } } }
+    Version { n: given.number(given.need(x, "n")?)?.to_u64(), by: given.text_of(x, "by")?, asked: given.maybe_text(x, "asked")? ?? "", file: given.text_of(x, "file")?, tried: if given.member(x, "tried") is .Some(t) { given.truth(t)? } else { true },
+        from: MadeFrom { sentence: given.text_of(x, "sentence")?, gets: given.text_of(x, "gets")?, like, target: given.text_of(x, "target")? } }
+}
 /// A line for each version, so that Git shows what was added.
 fn kept_text(all: Vec<KeptPart>) -> str {
     let parts = all.map { p =>
-        let lines = p.versions.map { v =>
-            let j = Json.new()
-            j.open('{')
-            j.count("n", v.n)
-            j.says("by", v.by)
-            if !v.asked.is_empty() { j.says("asked", v.asked) }
-            from_told(mut j, v.from)
-            j.says("file", v.file)
-            j.close('}')
-            "    ${std.text.from_utf8_lossy(j.out)}"
-        }
-        "  ${std.json.encode<str>(p.file)}: {\"now\": ${p.now}, \"versions\": [\n${std.text.join(lines, ",\n")}\n  ]}"
+        let lines = p.versions.map { v => "    ${version_text(v)}" }
+        let new = if p.new is .Some(v) { "\"new\": ${version_text(v)}, " } else { "" }
+        "  ${std.json.encode<str>(p.file)}: {\"now\": ${p.now}, $new\"versions\": [\n${std.text.join(lines, ",\n")}\n  ]}"
     }
     "{\n${std.text.join(parts, ",\n")}\n}\n"
 }
@@ -74,12 +85,8 @@ fn kept_in(text: str) -> Vec<KeptPart> fails { given.Odd } {
     for i in 0..keys.len() {
         if unsafe_path(keys[i]) is .Some(why) { fail given.Odd { what: "${plain(keys[i])} can't be a part, as $why" } }
         let p = KeptPart { file: keys[i].clone(), now: given.number(given.need(values[i], "now")?)?.to_u64(), versions: [] }
-        for x in given.items(given.need(values[i], "versions")?)? {
-            let like: Vec<(str, str)> = []
-            if given.member(x, "like") is .Some(l) { if l is .Object { keys: ks, values: vs } { for k in 0..ks.len() { like.push((ks[k].clone(), given.text(vs[k])?.to_owned())) } } }
-            p.versions.push(Version { n: given.number(given.need(x, "n")?)?.to_u64(), by: given.text_of(x, "by")?, asked: given.maybe_text(x, "asked")? ?? "", file: given.text_of(x, "file")?,
-                from: MadeFrom { sentence: given.text_of(x, "sentence")?, gets: given.text_of(x, "gets")?, like, target: given.text_of(x, "target")? } })
-        }
+        if given.member(values[i], "new") is .Some(x) { p.new = .Some(one_version(x)?) }
+        for x in given.items(given.need(values[i], "versions")?)? { p.versions.push(one_version(x)?) }
         out.push(p)
     }
     out
@@ -89,6 +96,8 @@ pub fn kept_parts(path: str) -> Vec<KeptPart> needs { std.sys.Fs } fails { Stopp
     if !std.sys.Fs.exists(at)? { return [] }
     try { kept_in(std.sys.Fs.read_text(at)?)? } catch { given.Odd { what } => fail Stopped { why: "I can't read $at: $what. Get it back as it was, say from Git, or remove it and make the parts again." }, std.Malformed { .. } => fail Stopped { why: "$at is not a text." }, _ => ? }
 }
+/// versions/guests.new.svelte: drawn, and nobody has said yes to it.
+fn new_file(file: str) -> str { let dot = std.text.rfind(file, ".") ?? file.len; "versions/${cut(file, 0, dot)}.new${cut(file, dot, file.len)}" }
 /// guests.svelte, and versions/guests.2.svelte for the second that was kept.
 pub fn version_file(file: str, n: u64) -> str { let dot = std.text.rfind(file, ".") ?? file.len; "versions/${cut(file, 0, dot)}.$n${cut(file, dot, file.len)}" }
 
@@ -130,9 +139,11 @@ pub fn PartHere.version(p: PartHere) -> Option<Version> {
     let .Some(k) = p.kept else { return .None }
     let hash = hash_file(text)
     let found: Option<Version> = .None
-    for v in k.versions { if v.file == hash && (found.is_none() || v.n == k.now) { found = .Some(v.clone()) } }
+    for v in k.versions { if v.tried && v.file == hash && (found.is_none() || v.n == k.now) { found = .Some(v.clone()) } }
     found
 }
+/// One that was made from just what there is now, and did what it says: nobody has to be asked for that again.
+pub fn PartHere.made_before(p: PartHere) -> Option<Version> { let .Some(k) = p.kept else { return .None }; let out: Option<Version> = .None; for v in k.versions { if v.tried && v.from == p.from { out = .Some(v.clone()) } }; out }
 /// What is different now from what this was made for, in words, or nothing.
 pub fn MadeFrom.changed(now: MadeFrom, was: MadeFrom) -> str {
     if now.sentence != was.sentence { return "It was made for \"${was.sentence}\"" }
@@ -147,7 +158,7 @@ pub fn parts_in_use(path: str, spec: Spec, k: Kit) -> Vec<File> needs { std.sys.
     if spec.drawings().is_empty() { return out }
     for p in parts_here(path, spec, k)? {
         let .Some(text) = p.text else { fail Stopped { why: "Nobody has made the part that statement ${p.n} needs: ${p.from.sentence}\n  To have it made, or to write it yourself: given make $path ${p.n}" } }
-        if p.version() is .Some(v) { let what = p.from.changed(v.from); if !what.is_empty() { fail Stopped { why: "Statement ${p.n} has a part that was made for something else. $what.\n  To have it changed: given make $path ${p.n}\n  To keep it as it is: given make $path ${p.n} --as-it-is" } } }
+        if p.version() is .Some(v) { let what = p.from.changed(v.from); if !what.is_empty() { fail Stopped { why: "Statement ${p.n} has a part that was made for something else. $what.${if p.made_before() is .Some(old) { "\n  Version ${old.n} was made for just this. To use it again: given back $path ${p.n} ${old.n}" } else { "" }}\n  To have it changed: given make $path ${p.n}\n  To keep it as it is: given make $path ${p.n} --as-it-is" } } }
         out.push(File { path: "parts/${p.file}", text: text.clone() })
     }
     out
@@ -207,26 +218,73 @@ fn let_after(l: str, mark: str) -> Option<str> { if !l.contains(mark) { return .
 
 /// Keeps this as one more version, and as the one in use. The same text for the same sentence is the version it was already.
 pub fn keep_part(path: str, p: PartHere, text: str, by: str, asked: str) -> u64 needs { std.sys.Fs } fails { Stopped, std.sys.IoError } {
-    let top = parts_at(path)
-    let all = kept_parts(path)?
-    if !(all.any { x => x.file == p.file }) { all.push(KeptPart { file: p.file.clone(), now: 0, versions: [] }) }
+    let (all, i) = kept_with(path, p, text)?
+    let hash = hash_file(text)
     let n: u64 = 0
-    for i in 0..all.len() {
-        if all[i].file != p.file { continue }
-        let hash = hash_file(text)
-        for v in all[i].versions { if v.file == hash && v.from == p.from { n = v.n } }
-        if n == 0 {
-            for v in all[i].versions { if v.n > n { n = v.n } }
-            n += 1
-            all[i].versions.push(Version { n, by: by.clone(), asked: asked.clone(), from: p.from.clone(), file: hash })
-        }
-        all[i].now = n
+    for k in 0..all[i].versions.len() { if all[i].versions[k].file == hash && all[i].versions[k].from == p.from { n = all[i].versions[k].n; all[i].versions[k].tried = true } }
+    if n == 0 {
+        n = all[i].next()
+        all[i].versions.push(Version { n, by: by.clone(), asked: asked.clone(), from: p.from.clone(), file: hash })
     }
-    all.sort_by { (a: KeptPart, b: KeptPart) -> Ordering => a.file.cmp(b.file) }
+    all[i].now = n
+    all[i].new = .None
+    let top = parts_at(path)
     write("$top/${version_file(p.file, n)}", text)?
     write("$top/${p.file}", text)?
     write("$top/parts.json", kept_text(all))?
+    if std.sys.Fs.exists("$top/${new_file(p.file)}")? { std.sys.Fs.remove("$top/${new_file(p.file)}")? }
     n
+}
+/// The number of the next version.
+fn KeptPart.next(k: KeptPart) -> u64 { let n: u64 = 0; for v in k.versions { if v.n > n { n = v.n } }; n + 1 }
+/// All that was kept, and which of them is about this. What someone wrote by hand and is in the way of `text` becomes a version too, as it would be lost.
+fn kept_with(path: str, p: PartHere, text: str) -> (Vec<KeptPart>, u64) needs { std.sys.Fs } fails { Stopped, std.sys.IoError } {
+    let all = kept_parts(path)?
+    if !(all.any { x => x.file == p.file }) { all.push(KeptPart { file: p.file.clone(), now: 0, versions: [] }) }
+    all.sort_by { (a: KeptPart, b: KeptPart) -> Ordering => a.file.cmp(b.file) }
+    let i = all.find_index({ x => x.file == p.file }) ?? 0
+    if p.text is .Some(was) {
+        let hash = hash_file(was)
+        if was != text && !(all[i].versions.any { v => v.file == hash }) {
+            let n = all[i].next()
+            all[i].versions.push(Version { n, by: "hand", from: p.from.clone(), file: hash, tried: false })
+            write("${parts_at(path)}/${version_file(p.file, n)}", was)?
+        }
+    }
+    (all, i)
+}
+/// Puts by what was drawn, for whoever says yes or no to it later. What is in use stays as it is.
+pub fn put_by(path: str, p: PartHere, text: str, asked: str) needs { std.sys.Fs } fails { Stopped, std.sys.IoError } {
+    let (all, i) = kept_with(path, p, p.text ?? "")?
+    all[i].new = .Some(Version { n: all[i].next(), by: "AI", asked: asked.clone(), from: p.from.clone(), file: hash_file(text) })
+    write("${parts_at(path)}/${new_file(p.file)}", text)?
+    write("${parts_at(path)}/parts.json", kept_text(all))?
+}
+/// What was put by, and what someone had asked to be different in it.
+pub fn PartHere.waiting(p: PartHere, path: str) -> Option<(Version, str)> needs { std.sys.Fs } fails { Stopped, std.sys.IoError } {
+    let .Some(k) = p.kept else { return .None }
+    let .Some(v) = k.new else { return .None }
+    .Some((v.clone(), text_as(path, new_file(p.file), v.file)?))
+}
+/// The text of a file that Given wrote, if it still is what it was.
+fn text_as(path: str, file: str, hash: str) -> str needs { std.sys.Fs } fails { Stopped, std.sys.IoError } {
+    let at = "${parts_at(path)}/$file"
+    if !std.sys.Fs.exists(at)? { fail Stopped { why: "$at isn't there any more." } }
+    let text = try { std.sys.Fs.read_text(at)? } catch { std.Malformed { .. } => fail Stopped { why: "$at is not a text." }, _ => ? }
+    if hash_file(text) != hash { fail Stopped { why: "$at was changed since it was kept, so it isn't what it says it is. Get it back as it was, say from Git." } }
+    text
+}
+/// Version `n` is in use again. What was in use stays a version.
+pub fn part_back(path: str, p: PartHere, n: u64) -> Version needs { std.sys.Fs } fails { Stopped, std.sys.IoError } {
+    let none = "There is no version $n of ${p.file}."
+    let .Some(k) = p.kept else { fail Stopped { why: none } }
+    let .Some(v) = k.versions.find({ x => x.n == n }) else { fail Stopped { why: none } }
+    let text = text_as(path, version_file(p.file, n), v.file)?
+    let (all, i) = kept_with(path, p, text)?
+    all[i].now = n
+    write("${parts_at(path)}/${p.file}", text)?
+    write("${parts_at(path)}/parts.json", kept_text(all))?
+    v.clone()
 }
 
 // ---- until somebody has made one

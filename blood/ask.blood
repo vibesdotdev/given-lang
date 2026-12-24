@@ -7,23 +7,77 @@ const SYSTEM: str = "You turn what people write into sentences of a small contro
 
 /// Claude Code by default. GIVEN_MODEL picks the model, and GIVEN_COMMAND replaces the whole command: anything that
 /// takes a question on its input and answers on its output can be used. If that is empty, there is no model.
-fn ask_model(question: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
-    let asked = std.bytes.Bytes.new()
-    asked.push_str(question)
+fn ask_model(question: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } { ask_as(SYSTEM, question, [])? }
+
+/// A picture that goes with a question.
+pub struct Picture { name: str, media: str, data: Vec<u8> }
+/// The same as whoever `system` says. A command of one's own reads only text, so it is never asked about a picture that it wouldn't see.
+fn ask_as(system: str, question: str, pictures: Vec<Picture>) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let own = std.sys.Env.var("GIVEN_COMMAND")
     let command = own ?? ""
     if own.is_some() && command.is_empty() { fail Stopped { why: "GIVEN_COMMAND is empty, so no model was asked." } }
+    if !command.is_empty() && !pictures.is_empty() { fail Stopped { why: "${pictures[0].name} is a picture, and GIVEN_COMMAND gets only text, so nothing was asked. Without GIVEN_COMMAND it is Claude Code that is asked, which can see it." } }
+    let asked = std.bytes.Bytes.new()
+    asked.push_str(if command.is_empty() { with_pictures(question, pictures) } else if system == SYSTEM { question.clone() } else { "$system\n\n$question" })
     let model = std.sys.Env.var("GIVEN_MODEL") ?? ""
     let args: Vec<str> = ["-c", command.clone()]
     if command.is_empty() {
-        args = ["-p", "--system-prompt", SYSTEM, "--tools", "", "--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence"]
+        args = ["-p", "--system-prompt", system.clone(), "--tools", "", "--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence"]
+        if !pictures.is_empty() { args.append_move(["--input-format", "stream-json", "--output-format", "stream-json", "--verbose"]) }
         if !model.is_empty() { args.push("--model"); args.push(model) }
     }
     let ran = try { run(if command.is_empty() { "claude" } else { "sh" }, args, std.sys.temp_dir(), asked)? } catch {
         _ => fail Stopped { why: "There is no model here to ask. GIVEN_COMMAND can say what to ask instead: any command that reads a question and writes an answer." }
     }
     if !ran.ok { fail Stopped { why: "The model could not be asked: ${first(std.text.trim(if ran.err.is_empty() { ran.out } else { ran.err }), 500)}" } }
-    ran.out
+    if pictures.is_empty() { ran.out } else { result_in(ran.out) ?? { fail Stopped { why: "What the model answered can't be read." } } }
+}
+/// Only a message can have pictures in it.
+priv fn with_pictures(question: str, pictures: Vec<Picture>) -> str {
+    if pictures.is_empty() { return question.clone() }
+    let j = Json.new()
+    j.open('{')
+    j.says("type", "user")
+    j.key("message")
+    j.open('{')
+    j.says("role", "user")
+    j.key("content")
+    j.open('[')
+    j.open('{'); j.says("type", "text"); j.says("text", question); j.close('}')
+    for x in pictures {
+        j.open('{')
+        j.says("type", "image")
+        j.key("source")
+        j.open('{'); j.says("type", "base64"); j.says("media_type", x.media); j.says("data", in_64(x.data)); j.close('}')
+        j.close('}')
+    }
+    j.close(']')
+    j.close('}')
+    j.close('}')
+    "${std.text.from_utf8_lossy(j.out)}\n"
+}
+priv fn in_64(b: [u8]) -> str {
+    let signs: [u8] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+    let out: Vec<u8> = []
+    let i: u64 = 0
+    while i < b.len {
+        let n = b[i].to_u64() * 65536 + (if i + 1 < b.len { b[i + 1].to_u64() * 256 } else { 0 }) + (if i + 2 < b.len { b[i + 2].to_u64() } else { 0 })
+        out.push(signs[n / 262144])
+        out.push(signs[n / 4096 % 64])
+        out.push(if i + 1 < b.len { signs[n / 64 % 64] } else { '=' })
+        out.push(if i + 2 < b.len { signs[n % 64] } else { '=' })
+        i += 3
+    }
+    std.text.from_utf8_lossy(out)
+}
+/// What was answered in the end, among a line for each thing that happened.
+priv fn result_in(said: str) -> Option<str> {
+    let out: Option<str> = .None
+    for l in said.split("\n") {
+        let v = std.json.decode_value_bytes(l, 64) ?? continue
+        if (given.text_of(v, "type") ?? "") == "result" { out = .Some(given.text_of(v, "result") ?? continue) }
+    }
+    out
 }
 
 const HOW_IT_WORKS: str = r#"How it works:

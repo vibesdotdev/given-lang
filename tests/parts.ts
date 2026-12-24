@@ -1,7 +1,7 @@
 // What the tests of parts share: apps with a part that a person wrote, in a folder of their own.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, delimiter, join } from 'node:path'
-import { given } from './given'
+import { about, given, program } from './given'
 import { dir } from './helpers'
 
 /** Trying a part takes Playwright and a browser. Without it these tests are left out, but never where all of them have to run. */
@@ -27,5 +27,49 @@ export function app(text: string, file: string, part?: string) {
   const draws = (x: string) => writeFileSync(join(at, 'parts/app', file), x)
   says(text)
   if (part !== undefined) draws(part)
-  return { at, says, draws, to: 'svelte', run(verb: string, ...more: string[]) { return given([verb, 'app.given', '--to', this.to, ...more], at) } }
+  return { at, says, draws, to: 'svelte', env: {} as Record<string, string>, run(verb: string, ...more: string[]) { return given([verb, 'app.given', '--to', this.to, ...more], at, this.env) } }
+}
+/** An app with something in the place of an AI: it gives these answers, one after another, and then the last again. No AI is asked, and none wrote them. */
+export function asking(text: string, file: string, answers: string[], part?: string) {
+  const x = app(text, file, part)
+  const home = join(x.at, '..', `${basename(x.at)}-ai`)
+  mkdirSync(home)
+  answers.forEach((a, i) => writeFileSync(join(home, `answer.${i + 1}`), a))
+  // It is a command by the name of claude, so that what goes with a picture is asked for as it is of the real one.
+  writeFileSync(join(home, 'claude'), `#!/bin/sh
+cd '${home}'
+n=1; while [ -e "asked.$n" ]; do n=$((n + 1)); done
+cat > "asked.$n"; printf '%s\\n' "$@" > "with.$n"
+[ -e "answer.$n" ] || n=${answers.length}
+cat "answer.$n"
+`)
+  chmodSync(join(home, 'claude'), 0o755)
+  x.env = { PATH: `${home}${delimiter}${process.env.PATH}`, GIVEN_COMMAND: `'${home}/claude'` }
+  const asked = () => { const all: string[] = []; for (let i = 1; existsSync(join(home, `asked.${i}`)); i++) all.push(readFileSync(join(home, `asked.${i}`), 'utf8')); return all }
+  return Object.assign(x, { home, asked })
+}
+/** What someone in a terminal sees who types these, each after the words it answers. */
+export function typing(x: ReturnType<typeof app>, words: string[], says: [string, string][]) {
+  const run = `
+import json, os, pty, sys
+pid, fd = pty.fork()
+if pid == 0: os.execvp(sys.argv[2], sys.argv[2:])
+out = b''
+def more():
+    global out
+    try: got = os.read(fd, 9999)
+    except OSError: got = b''
+    out += got
+    return len(got) > 0
+at = 0
+for after, say in json.loads(sys.argv[1]):
+    while after.encode() not in out[at:] and more(): pass
+    at = len(out)
+    try: os.write(fd, say.encode() + b'\\n')
+    except OSError: break
+while more(): pass
+sys.stdout.buffer.write(out)
+sys.exit(os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]))`
+  const p = Bun.spawnSync(['python3', '-c', run, JSON.stringify(says), program, ...words, '--to', x.to], { cwd: x.at, env: { ...about, ...x.env }, stdout: 'pipe', stderr: 'pipe' })
+  return { code: p.exitCode, out: p.stdout.toString().replaceAll('\r\n', '\n').replace(/\x1b\[\d*m/g, '') }
 }

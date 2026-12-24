@@ -511,11 +511,14 @@ fn Walk.see(mut k: Walk, told: str, want: Want) {
 /// Puts the page in a situation: everything there is, and who is asking.
 fn Walk.put(mut k: Walk, x: Screen, w: given.World) {
     k.start("be")
-    k.j.open('{')
-    for t in 0..x.m.things.len() { k.j.key(x.m.things[t].set); k.j.open('['); for at in 0..w.size(x.m, t) { k.j.full_row(x.m, t, w.row(x.m, t, at)) }; k.j.close(']') }
-    k.j.close('}')
+    k.j.world(x, w)
     k.j.number(w.me.to_i64())
     k.end()
+}
+fn Json.world(mut j: Json, x: Screen, w: given.World) {
+    j.open('{')
+    for t in 0..x.m.things.len() { j.key(x.m.things[t].set); j.open('['); for at in 0..w.size(x.m, t) { j.full_row(x.m, t, w.row(x.m, t, at)) }; j.close(']') }
+    j.close('}')
 }
 /// Does what no button on the page does, such as time going by. The page has to follow.
 fn Walk.beneath(mut k: Walk, x: Screen, a: given.Change) { k.start("change"); k.j.change(x.m, a); k.end() }

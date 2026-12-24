@@ -438,15 +438,13 @@ fn Drawer.said_of(d: Drawer, w: given.World) -> Vec<str> {
     out
 }
 
-/// Tries this text as the part that is number `which` on the page.
-pub fn try_part(spec: Spec, k: Kit, own: Vec<File>, which: u64, text: str) -> PartTried needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, given.Odd, std.sys.IoError } {
+/// The page with only this part, in "page" in the folder `at`, and how it is started.
+fn drawer(spec: Spec, k: Kit, own: Vec<File>, which: u64, text: str, at: str) -> (Drawer, Start) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, given.Odd, std.sys.IoError } {
     let only = spec.only_part(which)
     let d_ = k.drawn ?? { fail Stopped { why: "${k.said()} says nothing of how its parts are drawn." } }
     let name = only.part_names()[0].clone()
     let mine = own.filter { f => !f.path.starts_with("parts/") }
     mine.push(File { path: "parts/${part_file(d_, name)}", text: text.clone() })
-    let at = own_folder()?
-    defer { try { std.sys.Fs.remove_tree(at)? } catch { _ => {} } }
     let dir = "$at/page"
     for f in k.units(only, mine, [])? { stays_in(f.path, dir)?; write("$dir/${f.path}", f.text)? }
     let m = given.Machine.new(lower(only))?
@@ -458,11 +456,57 @@ pub fn try_part(spec: Spec, k: Kit, own: Vec<File>, which: u64, text: str) -> Pa
     let d = Drawer { p: p.clone(), name, t: x.m.things.len(), set: 0, x } // of a number there is no table
     if !p.list().is_empty() { d.set = d.x.m.set_of(p.list())?; d.t = d.x.m.base(d.set) }
     if p.order.is_some() { d.ranked() }
+    (d, k.starts(only, dir, at)?)
+}
+/// What somebody opens to look at a part before they say yes to it, as a program for Node and what it is told: the same page as is tried, with some to look at.
+/// It is in the folder `at`, and whoever starts it removes that.
+pub fn part_shown(spec: Spec, k: Kit, own: Vec<File>, which: u64, text: str, at: str, port: u64) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, given.Odd, std.sys.IoError } {
+    let (d, start) = drawer(spec, k, own, which, text, at)?
+    let list = !d.p.list().is_empty()
+    let none = d.signed(d.singles(d.rest(d.x.m.empty(), if list { 2 } else { 0 }), 40))
+    let some = if list { d.signed(d.filled(none, d.t, 3, 0)) } else { d.signed(d.singles(d.rest(d.x.m.empty(), 3), 7)) }
+    let full = if list { d.signed(d.filled(none, d.t, SOME, 0)) } else { d.signed(d.singles(d.rest(d.x.m.empty(), SOME), 400)) }
+    let j = Json.new()
+    j.open('{')
+    j.says("dir", "$at/page")
+    j.count("port", port)
+    j.texts("start", start.command)
+    j.says("address", start.address)
+    j.says("what", "${capital(spec.drawing_said(d.p))}.")
+    j.key("worlds")
+    j.open('[')
+    for x in [("Empty", none.clone()), ("A few", some), ("More", full.clone()), ("Long names", d.lasting(d.x.stretched(full), full))] { j.open('{'); j.says("name", x.0); j.key("world"); j.world(d.x, x.1); j.count("me", x.1.me); j.close('}') }
+    j.close(']')
+    j.close('}')
+    write("$at/show.json", std.text.from_utf8_lossy(j.out))?
+    write("$at/show.mjs", "$LOOK\n$LOOK_SHOW\nawait show()\n")?
+}
+/// Whether a part can be tried here at all, before anybody is asked to draw one.
+pub fn can_try() needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+    let at = own_folder()?
+    defer { try { std.sys.Fs.remove_tree(at)? } catch { _ => {} } }
+    write("$at/index.html", "<!doctype html><title>page</title>")?
+    let j = Json.new()
+    j.open('{')
+    j.says("dir", at)
+    j.texts("start", [])
+    j.says("address", "")
+    j.key("steps")
+    j.open('[')
+    j.close(']')
+    j.close('}')
+    let _ = browse(j.out)?
+}
+/// Tries this text as the part that is number `which` on the page.
+pub fn try_part(spec: Spec, k: Kit, own: Vec<File>, which: u64, text: str) -> PartTried needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, given.Odd, std.sys.IoError } {
+    let at = own_folder()?
+    defer { try { std.sys.Fs.remove_tree(at)? } catch { _ => {} } }
+    let (d, start) = drawer(spec, k, own, which, text, at)?
+    let dir = "$at/page"
     let out = PartTried {}
-    let start = k.starts(only, dir, at)?
     // What it does with a mouse says little while something isn't there, and takes longest to find out.
     let all = d.walked(dir, start, false, mut out)?
-    if p.hands.is_empty() || !out.wrong.is_empty() { return out }
+    if d.p.hands.is_empty() || !out.wrong.is_empty() { return out }
     for had in all {
         let some: Vec<str> = []
         if !had.is_empty() { for i in 0..5u64 { let day = had[i * (had.len() - 1) / 4].clone(); if !some.contains(day) { some.push(day) } } }

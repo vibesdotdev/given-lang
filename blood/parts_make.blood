@@ -2,63 +2,315 @@ namespace given
 
 // given make: a part that somebody draws, from nothing to one that is kept.
 
-const HOW_MAKE: str = "How to: given make FILE.given [STATEMENT] [--by-hand]
+const HOW_MAKE: str = "How to: given make FILE.given [STATEMENT]
   STATEMENT     which one, when the page has several parts
+  --ask         ask your AI without asking you first
+  --but \"...\"   what should be different from how it is now
+  --look        look at what there is, before you say yes to it
+  --keep        yes: keep what was drawn when nobody was there to say so
   --by-hand     write a file to start from, for a part that you draw yourself
-  --to TARGET   which target it is for, when several can have it
-  --as-it-is    the sentence changed, and the part you have is still what you want"
+  --as-it-is    the sentence changed, and the part you have is still what you want
+  --to TARGET   which target it is for, when several can have it"
+const HOW_VERSIONS: str = "How to: given versions FILE.given [STATEMENT]"
+const HOW_BACK: str = "How to: given back FILE.given [STATEMENT] VERSION"
 
-struct Making { path: str, which: str = "", to: str = "", by_hand: bool = false, as_it_is: bool = false }
+struct Making { path: str, which: str = "", to: str = "", but: str = "", ask: bool = false, look: bool = false, keep: bool = false, by_hand: bool = false, as_it_is: bool = false }
 priv fn making(words: Vec<str>) -> Making fails { Halt } {
     let m = Making { path: "" }
     for i in 1..words.len() {
         let w = words[i].clone()
         if words[i - 1] == "--to" && i > 1 { m.to = slashed(w); continue }
+        if words[i - 1] == "--but" && i > 1 { m.but = std.text.trim(w); continue }
         match w {
-            "--to" => {}
+            "--to" | "--but" => if i + 1 == words.len() { fail Halt { why: HOW_MAKE } }
+            "--ask" => m.ask = true
+            "--look" => m.look = true
+            "--keep" => m.keep = true
             "--by-hand" => m.by_hand = true
             "--as-it-is" => m.as_it_is = true
             _ => if w.starts_with("-") { fail Halt { why: HOW_MAKE } } else if m.path.is_empty() && w.ends_with(".given") { m.path = slashed(w) } else if m.which.is_empty() { m.which = w.clone() } else { fail Halt { why: HOW_MAKE } }
         }
     }
+    let ways: u64 = 0
+    for on in [m.ask || !m.but.is_empty(), m.look, m.keep, m.by_hand, m.as_it_is] { if on { ways += 1 } }
+    if ways > 1 { fail Halt { why: "Those can't go together.\n$HOW_MAKE" } }
     m
 }
 /// "statement 9", or the sentence itself when it is the only one.
 fn part_said(p: given.english.PartHere) -> str { "Statement ${p.n}: ${p.from.sentence}" }
 
 /// The part that is meant, and where it is among those on the page.
-fn which_part(all: Vec<given.english.PartHere>, path: str, which: str) -> u64 fails { Halt } {
-    if all.is_empty() { fail Halt { why: "Nothing in $path is shown in a way of its own. That is said like this: ${given.english.DRAWN_FORMS[0]}" } }
+fn which_part(all: Vec<given.english.PartHere>, path: str, which: str, spec: given.english.Spec) -> u64 fails { Halt } {
+    if all.is_empty() {
+        for x in spec.page { if x.m is .Show { set, way, .. } { if !given.english.among(way, "list cards table") && !way.is_empty() { fail Halt { why: "Statement ${x.n} shows $set as ${given.english.way_said(way)}, which is looked for among the patterns that there are.${spec.drawn_instead(set, way)}" } } } }
+        fail Halt { why: "Nothing in $path is shown in a way of its own. That is said like this: ${given.english.DRAWN_FORMS[0]}" }
+    }
     if which.is_empty() && all.len() == 1 { return 0 }
     for i in 0..all.len() { if all[i].n == which || all[i].name == which { return i } }
     let list = std.text.join(all.map { p => "  ${p.n}  ${p.from.sentence}" }, "\n")
     fail Halt { why: "${if which.is_empty() { "Which one?" } else { "Statement $which shows nothing in a way of its own. These do:" }}\n$list" }
 }
 
-fn make_command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+/// The page's target, its parts, and which of them is meant.
+priv struct AtPart { path: str, spec: given.english.Spec, kit: given.english.Kit, i: u64, part: given.english.PartHere }
+priv fn at_part(named: str, which: str, target: str, p: Paint) -> AtPart needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Halt, given.english.Stopped, Odd, std.sys.IoError } {
+    let path = if named.is_empty() { only_app()? } else { named.clone() }
+    let spec = load(path, p)?
+    let to = if target.is_empty() { made_with(path, spec)? } else { target.clone() }
+    if !is_here(to, path)? { to = offered(path, spec, to, true, p)? }
+    let .Kit { kit } = target_of(to, path)? else { fail Halt { why: "This app is made with a target that has no pages." } }
+    let all = given.english.parts_here(path, spec, kit)?
+    let i = which_part(all, path, which, spec)?
+    AtPart { path, spec, kit, i, part: all[i].clone() }
+}
+/// Says all of it now: what comes next can take a minute.
+fn Printed.now(mut o: Printed) needs { std.sys.Stdio } fails { std.sys.IoError } { std.sys.Stdio.write_out(o.text)?; o.text = "" }
+
+fn make_command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Net } fails { std.sys.IoError } {
     let p = Paint { on: std.sys.Stdio.is_tty(1) }
     let out = Printed {}
     let why = try {
         let m = making(words)?
-        if m.path.is_empty() { m.path = only_app()? }
-        let spec = load(m.path, p)?
-        let to = if m.to.is_empty() { made_with(m.path, spec)? } else { m.to.clone() }
-        if !is_here(to, m.path)? { to = offered(m.path, spec, to, true, p)? }
-        let .Kit { kit } = target_of(to, m.path)? else { fail Halt { why: "This app is made with a target that has no pages." } }
-        let all = given.english.parts_here(m.path, spec, kit)?
-        let i = which_part(all, m.path, m.which)?
-        let part = all[i].clone()
-        out.line("${p.with(1, part_said(part))}\n")
+        let a = at_part(m.path, m.which, m.to, p)?
+        m.path = a.path.clone()
+        let (spec, kit, part) = (a.spec.clone(), a.kit.clone(), a.part.clone())
+        out.line("${p.with(1, part_said(part))}")
         let at = "${given.english.parts_at(m.path)}/${part.file}"
-        if part.text is .Some(text) {
-            if m.by_hand && !m.as_it_is { out.line(p.dim("$at is there already, so nothing is written over it.")) }
-            kept_by_hand(m, spec, kit, part, i, text, at, p, mut out)?
-        } else {
-            if !m.by_hand { fail Halt { why: "Nobody has made this yet. To write it yourself: given make ${m.path} ${part.n} --by-hand" } }
+        let known = part.version()
+        let changed = if known is .Some(v) { part.from.changed(v.from) } else { "" }
+        let mine = part.text.is_some() && m.but.is_empty() && !m.ask // nobody is asked about a part that is there and still fits
+        if m.look { a.looked_at_now(p, mut out)? }
+        else if m.keep { a.kept_later(p, mut out)? }
+        else if m.by_hand && part.text.is_none() {
             given.english.write(at, part.begun(spec, kit)?)?
             out.line("Wrote $at. It draws all of it with plain boxes, and says at the top what it gets.")
             out.line("Change it as you like, and then: given make ${m.path} ${part.n}")
         }
+        else if mine && (changed.is_empty() || m.as_it_is || m.by_hand) {
+            if m.by_hand { out.line(p.dim("$at is there already, so nothing is written over it.")) }
+            kept_by_hand(m, spec, kit, part, a.i, part.text ?? "", at, p, mut out)?
+        }
+        else if m.as_it_is { fail Halt { why: "There is no part yet that could stay as it is." } }
+        else if part.made_before() is .Some(v) && m.but.is_empty() && !m.ask {
+            let _ = given.english.part_back(m.path, part, v.n)?
+            out.line("${p.with(32, "used again")}  Version ${v.n} was made for just this, so nobody was asked.")
+        }
+        else { a.drawn_by_ai(m, changed, p, mut out)? }
+        ""
+    } catch {
+        Halt { why, .. } | given.english.Stopped { why } | Odd { what: why } => why
+        std.sys.IoError { path, .. } => "$path can't be read or written."
+    }
+    std.sys.Stdio.write_out(out.text)?
+    if why.is_empty() { return 0 }
+    std.sys.Stdio.eprintln(why)
+    1
+}
+
+// ---- asking an AI
+
+/// One line that someone types after a question, or nothing when there is nobody.
+priv fn one_line(question: str) -> Option<str> needs { std.sys.Stdio } fails { std.sys.IoError } { std.sys.Stdio.write_out(question)?; typed() }
+/// From nothing, or from what there is, to a part that someone said yes to.
+fn AtPart.drawn_by_ai(a: AtPart, m: Making, changed: str, p: Paint, mut out: Printed) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Net } fails { Halt, given.english.Stopped, Odd, std.sys.IoError } {
+    let part = a.part.clone()
+    let here = "${a.path} ${part.n}"
+    let there = std.sys.Stdio.is_tty(0) && std.sys.Stdio.is_tty(1)
+    let likes = given.english.likes(a.path, part.m)?
+    if !changed.is_empty() { out.line("$changed.") }
+    let held = a.spec.held_said(part.m)
+    for i in 0..held.len() { out.line("  ${if i == 0 { "held to" } else { "       " }}     ${held[i]}") }
+    if !part.m.how.is_empty() { out.line("  only drawn  \"${part.m.how}\": whether it looks like that is for you to say") }
+    let told = a.spec.told_with(part.m).map { x => x.0.clone() }
+    let sent: Vec<str> = ["this sentence"]
+    if !told.is_empty() { sent.push("statement${if told.len() == 1 { "" } else { "s" }} ${given.english.listed(told, "and")}") }
+    for f in part.m.like { sent.push(f.clone()) }
+    if part.text.is_some() { sent.push("the part as it is") }
+    out.line("  your AI     gets ${given.english.listed(sent, "and")}. No other files, and no tools")
+    out.now()?
+    if !m.ask {
+        if !there { fail Halt { why: "${if !changed.is_empty() { "It was not changed" } else if part.text.is_some() { "Nothing was changed" } else { "Nobody has made this yet" }}, and there is nobody here to say yes. To ask ${given.english.who_is_asked()}: given make $here${if m.but.is_empty() { "" } else { " --but \"...\"" }} --ask\n${if part.text.is_some() { "To keep it as it is: given make $here --as-it-is" } else { "To write it yourself: given make $here --by-hand" }}" } }
+        let said = one_line("Ask ${given.english.who_is_asked()}? [y/n] ")? ?? "n"
+        if !given.english.among(std.text.lower(said), "y yes") { fail Halt { why: "Nobody was asked. ${if part.text.is_some() { "To keep it as it is: given make $here --as-it-is" } else { "To write it yourself: given make $here --by-hand" }}" } }
+    }
+    given.english.can_try()? // before anybody is asked for something that then can't be tried
+    let own = given.english.own_patterns(folder_of(a.path), a.kit.name)?
+    let base = part.text.clone() ?? ""
+    let wanted = m.but.clone()
+    let asked: Vec<str> = if wanted.is_empty() { [] } else { [wanted.clone()] }
+    let good = ""
+    loop {
+        let (text, r) = try { a.asked_until_right(own, likes, base, wanted, p, mut out)? } catch {
+            given.english.Stopped { why } => { if good.is_empty() { fail given.english.Stopped { why } }; ("", given.english.PartTried { wrong: [("asked", why)] }) }
+            _ => ?
+        }
+        if r.wrong.is_empty() { good = text.clone(); told_tried(r, p, mut out) }
+        else {
+            let what = if r.wrong[0].0 == "asked" { r.wrong[0].1.clone() } else { "${p.with(31, "It didn't work: ${given.english.ASKS} tries, and none does what the sentence says.")} What is wrong with the last:\n${wrong_said(r)}" }
+            if good.is_empty() { fail Halt { why: "$what\nNothing was kept, and nothing has changed. Ask again, or write it yourself: given make $here${if part.text.is_some() { "" } else { " --by-hand" }}" } }
+            out.line(what)
+            out.line("The one from before that is still here.")
+            asked.truncate(asked.len() - 1)
+        }
+        if !there {
+            given.english.put_by(a.path, part, good, std.text.join(asked, " "))?
+            out.line("Nobody was here to say yes to it, so it isn't in the app yet.")
+            out.line("  To look at it:             given make $here --look")
+            out.line("  To say yes:                given make $here --keep")
+            out.line("  To have it done otherwise: given make $here --ask --but \"...\"")
+            return
+        }
+        out.now()?
+        let said = a.asked_while_shown(own, good)?
+        if given.english.among(std.text.lower(said), "y yes") { break }
+        if given.english.among(std.text.lower(said), "n no") { fail Halt { why: "Nothing was kept, and nothing has changed." } }
+        wanted = said.clone()
+        asked.push(said)
+        base = good.clone()
+    }
+    let n = given.english.keep_part(a.path, part, good, "AI", std.text.join(asked, " "))?
+    out.line("${p.with(32, "kept")}  ${given.english.parts_at(a.path)}/${part.file}, as version $n. It is a file of yours now.")
+}
+/// Asks at most so many times, each time with what was wrong before. Gives the last answer and what is wrong with it, or nothing is.
+fn AtPart.asked_until_right(a: AtPart, own: Vec<given.english.File>, likes: given.english.Likes, base: str, wanted: str, p: Paint, mut out: Printed) -> (str, given.english.PartTried) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { given.english.Stopped, Odd, std.sys.IoError } {
+    let b = given.english.Before { text: base.clone(), wanted: wanted.clone() }
+    let text = ""
+    let r = given.english.PartTried {}
+    for n in 1..=given.english.ASKS {
+        out.now()?
+        text = a.part.asked(a.spec, a.kit, likes, b)?
+        r = a.part.faults(a.spec, a.kit, own, a.i, text)?
+        if r.wrong.is_empty() { out.line("  try $n       does what the sentence says"); return (text, r) }
+        for i in 0..r.wrong.len() { if i < 4 { out.line("  ${if i == 0 { "try $n" } else { "     " }}       ${r.wrong[i].1}") } }
+        if r.wrong.len() > 4 { out.line(p.dim("              and ${r.wrong.len() - 4} more")) }
+        b = given.english.Before { text: text.clone(), wanted: wanted.clone(), faults: r.wrong.map { x => x.1.clone() }, from: base.clone() }
+    }
+    (text, r)
+}
+/// What serves a page with this part to look at, in the folder `dir`, and where it is.
+fn AtPart.shown(a: AtPart, own: Vec<given.english.File>, text: str, dir: str) -> (std.sys.IoChild, str) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Net } fails { Halt, given.english.Stopped, Odd, std.sys.IoError } {
+    let port = free_port()?
+    given.english.part_shown(a.spec, a.kit, own, a.i, text, dir, port.to_u64())?
+    let child = started(["node", "$dir/show.mjs"], [], "Showing a part", ".")?
+    let at = "http://127.0.0.1:$port/"
+    let since = std.sys.Clock.now()
+    while answer_at(at, port) == 0 && std.sys.Clock.now() - since < 20000000000 { let _ = try { child.wait_within(50000000)? } catch { std.sys.IoError { .. } => .None } }
+    (child, at)
+}
+/// Yes, no, or what should be different, while they can look at it.
+fn AtPart.asked_while_shown(a: AtPart, own: Vec<given.english.File>, text: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Net } fails { Halt, given.english.Stopped, Odd, std.sys.IoError } {
+    let dir = given.english.own_folder()?
+    defer { try { std.sys.Fs.remove_tree(dir)? } catch { _ => {} } }
+    let (child, at) = a.shown(own, text, dir)?
+    defer { std.sys.IoChild.abort(move child) }
+    std.sys.Stdio.write_out("Look at it: $at\n")?
+    loop {
+        let said = one_line("Keep it? [y, n, or say what should be different] ")? ?? "n"
+        if said.len > 3 || given.english.among(std.text.lower(said), "y yes n no") && !said.is_empty() { return said }
+    }
+}
+/// The text that is waiting for a yes, or else what is in use.
+priv fn AtPart.latest(a: AtPart) -> (str, bool) needs { std.sys.Fs } fails { Halt, given.english.Stopped, std.sys.IoError } {
+    if a.part.waiting(a.path)? is .Some(x) { return (x.1.clone(), true) }
+    (a.part.text.clone() ?? { fail Halt { why: "Nobody has made this yet, so there is nothing to look at. To have it made: given make ${a.path} ${a.part.n}" } }, false)
+}
+fn AtPart.looked_at_now(a: AtPart, p: Paint, mut out: Printed) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Net } fails { Halt, given.english.Stopped, Odd, std.sys.IoError } {
+    let (text, waits) = a.latest()?
+    let dir = given.english.own_folder()?
+    defer { try { std.sys.Fs.remove_tree(dir)? } catch { _ => {} } }
+    let (child, at) = a.shown(given.english.own_patterns(folder_of(a.path), a.kit.name)?, text, dir)?
+    defer { std.sys.IoChild.abort(move child) }
+    out.line("${if waits { "This waits for a yes" } else { "This is in use" }}: $at")
+    if waits { out.line("To say yes: given make ${a.path} ${a.part.n} --keep") }
+    out.now()?
+    let _ = one_line("Enter when you have seen it. ")?
+}
+/// Says yes to what was drawn when nobody was there.
+fn AtPart.kept_later(a: AtPart, p: Paint, mut out: Printed) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Halt, given.english.Stopped, Odd, std.sys.IoError } {
+    let here = "${a.path} ${a.part.n}"
+    let .Some((v, text)) = a.part.waiting(a.path)? else { fail Halt { why: "Nothing waits for a yes here. To have it made: given make $here" } }
+    let what = a.part.from.changed(v.from)
+    if !what.is_empty() { fail Halt { why: "It can't be kept, as it was made for something else. $what.\nTo have it made again: given make $here --ask" } }
+    // Other sentences may have changed since.
+    let r = a.part.faults(a.spec, a.kit, given.english.own_patterns(folder_of(a.path), a.kit.name)?, a.i, text)?
+    if !r.wrong.is_empty() { fail Halt { why: "${p.with(31, "It isn't kept, as it doesn't do what the sentence says any more:")}\n${wrong_said(r)}\nTo have it changed: given make $here --ask" } }
+    told_tried(r, p, mut out)
+    let n = given.english.keep_part(a.path, a.part, text, "AI", v.asked)?
+    out.line("${p.with(32, "kept")}  ${given.english.parts_at(a.path)}/${a.part.file}, as version $n. It is a file of yours now.")
+}
+
+// ---- versions
+
+priv fn numbers_after(words: Vec<str>, how: str) -> (str, Vec<str>, str) fails { Halt } {
+    let path = ""
+    let to = ""
+    let rest: Vec<str> = []
+    for i in 1..words.len() {
+        let w = words[i].clone()
+        if words[i - 1] == "--to" && i > 1 { to = slashed(w) }
+        else if w == "--to" {}
+        else if w.starts_with("-") { fail Halt { why: how.clone() } }
+        else if path.is_empty() && w.ends_with(".given") { path = slashed(w) }
+        else { rest.push(w) }
+    }
+    (path, rest, to)
+}
+fn versions_command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    let p = Paint { on: std.sys.Stdio.is_tty(1) }
+    let out = Printed {}
+    let why = try {
+        let (path, rest, to) = numbers_after(words, HOW_VERSIONS)?
+        if rest.len() > 1 { fail Halt { why: HOW_VERSIONS } }
+        if path.is_empty() { path = only_app()? }
+        let spec = load(path, p)?
+        let n = spec.drawings().len()
+        for i in 0..n {
+            // Without a number, all of them.
+            if !rest.is_empty() && i > 0 { break }
+            let a = at_part(path, if rest.is_empty() { spec.drawings()[i].n } else { rest[0] }, to, p)?
+            if i > 0 { out.line("") }
+            a.versions_said(p, mut out)
+        }
+        if n == 0 { let _ = at_part(path, "", to, p)? }
+        ""
+    } catch {
+        Halt { why, .. } | given.english.Stopped { why } | Odd { what: why } => why
+        std.sys.IoError { path, .. } => "$path can't be read or written."
+    }
+    std.sys.Stdio.write_out(out.text)?
+    if why.is_empty() { return 0 }
+    std.sys.Stdio.eprintln(why)
+    1
+}
+fn AtPart.versions_said(a: AtPart, p: Paint, mut out: Printed) {
+    out.line("${p.with(1, part_said(a.part))}")
+    let now = if a.part.version() is .Some(v) { v.n } else { 0 }
+    let all: Vec<given.english.Version> = if a.part.kept is .Some(k) { k.versions.clone() } else { [] }
+    if all.is_empty() { out.line("  No version was kept yet. ${if a.part.text.is_some() { "To keep what is in ${a.part.file}" } else { "To have it made, or to write it yourself" }}: given make ${a.path} ${a.part.n}") }
+    for v in all {
+        let says: Vec<str> = [if v.by == "hand" { "by hand" } else { "drawn by your AI" }]
+        if !v.asked.is_empty() { says.push("you asked: \"${v.asked}\"") }
+        if !v.tried { says.push("not known to do what the sentence says") }
+        out.line("  ${v.n}  ${std.text.join(says, ", ")}${if v.n == now { p.with(32, "  in use") } else { "" }}")
+        if v.from.sentence != a.part.from.sentence { out.line(p.dim("     for: ${v.from.sentence}")) } else if v.from != a.part.from { out.line(p.dim("     from before what it gets was changed")) }
+    }
+    if now == 0 && a.part.text.is_some() && !all.is_empty() { out.line("  In use is what someone wrote in ${a.part.file} since. To keep that as well: given make ${a.path} ${a.part.n}") }
+    if a.part.kept is .Some(k) { if k.new.is_some() { out.line("  One more waits for a yes: given make ${a.path} ${a.part.n} --look") } }
+}
+fn back_command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    let p = Paint { on: std.sys.Stdio.is_tty(1) }
+    let out = Printed {}
+    let why = try {
+        let (path, rest, to) = numbers_after(words, HOW_BACK)?
+        if rest.is_empty() || rest.len() > 2 { fail Halt { why: HOW_BACK } }
+        let a = at_part(path, if rest.len() == 2 { rest[0] } else { "" }, to, p)?
+        let n = std.num.parse_u64(rest[rest.len() - 1]) ?? { fail Halt { why: HOW_BACK } }
+        let unkept = a.part.text.is_some() && a.part.version().is_none()
+        let v = given.english.part_back(a.path, a.part, n)?
+        out.line("${p.with(32, "used again")}  Version $n of ${a.part.file}. ${if unkept { "What was in it, which nobody had kept, is a version now too." } else { "What was in it is still a version." }}")
+        let what = a.part.from.changed(v.from)
+        if !what.is_empty() { out.line("$what, so building stops until you say that it is right: given make ${a.path} ${a.part.n} --as-it-is") }
+        else if !v.tried { out.line("It isn't known to do what the sentence says. The next build tries it.") }
         ""
     } catch {
         Halt { why, .. } | given.english.Stopped { why } | Odd { what: why } => why

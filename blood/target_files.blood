@@ -117,13 +117,15 @@ pub fn Spec.made_with(s: Spec, targets: Vec<(str, Vec<File>)>, own: Vec<File> = 
             let all = std.json.decode_value_bytes(f.text, 16) ?? { fail odd_target(name, "can't be read as JSON.") }
             let knows = false
             let shows = false
+            let draws = false
             let finds = false // what can be looked for in a list came with the same version, and a target can know only that
             try {
                 if given.member(all, "form") is .Some(x) { knows = given.number(x)? >= 4 }
                 if given.member(all, "can") is .Some(can) { for x in given.items(can)? { if given.text(x)? == "pages" { shows = true }; if given.text(x)? == "finding" { finds = true } } }
+                draws = given.member(all, "parts").is_some() && side == .Whole
             } catch { given.Odd { what } => fail odd_target(name, "is not as it should be: $what.") }
             s.held_to_form(name, knows || !shows, finds || !shows)?
-            if shows { mine = s.with_ways(targets, own, ways)? }
+            if shows { mine = s.with_ways(targets, own, ways, draws)? }
         } }
     }
     made_from(targets, mine, s.all_facts(ways, side), side)?
