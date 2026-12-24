@@ -31,9 +31,9 @@
 | Something every so often | yes: `Every minute, remove …` | Clinic |
 | A design of its own | only in a stylesheet, or by writing the page | Board |
 | Dates counted from today | no | Tracker, Clinic |
-| Several pages, one for each thing, with an address | read and checked, and written by no target yet: `Each issue has a page at "/issues/" followed by its id.` | Shop, Issues |
+| Several pages, one for each thing, with an address | yes, in Svelte: `Each issue has a page at "/issues/" followed by its id.` | Shop, Issues |
 | A form to change something | yes: `Show a form to change an issue with title and due.` | Shop, Clinic |
-| A form that opens with a button, asking first | read and checked, and written by no target yet | Shop, Clinic |
+| A form that opens with a button, asking first | yes, in Svelte: `Ask before removing an issue.` | Shop, Clinic |
 | Search, filters, and long lists in parts | no | Shop, Issues |
 | Pictures and files | no | Shop |
 | Data that people share, through a server | no | Clinic, Shop, Issues |

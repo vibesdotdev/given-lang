@@ -4,23 +4,28 @@ form.attr = {"&":"&#38;","<":"&#60;",">":"&#62;","{":"&#123;","}":"&#125;","\"":
 form.comment = {"--":"- -"}
 
 # What a file needs from the logic, which is TypeScript in a folder of its own.
-bring = import { «each n in names»«n»«between», «end» } from './logic/«place»'
+bring = import { «each n in names»«n»«between», «end» } from '«if place is "pages"»./pages«else if place is "addresses"»./addresses«else if place is "kept"»./kept«else if place is "ask"»./ask«else if place is "page"»./page«else»./logic/«place»«end»'
 
 # Around everything
 about = <!-- «each s in this»«comment s»«between» «end» -->
-title = «if page.title»<h1>«html page.title»</h1>«end»
+title = «if page.title»«if page.pages»«show app-name»«else»<h1>«html page.title»</h1>«end»«end»
+# With several pages, what the app is called leads to the first, and is the heading there if that has no name of its own.
+app-name = «if page.unnamed»{#if $«bring "here" from "pages"».page === «bring camel page.start.called from "addresses"»}<h1><a href="/">«html page.title»</a></h1>{:else}<p><a href="/">«html page.title»</a></p>{/if}«else»<p><a href="/">«html page.title»</a></p>«end»
+tabbed = «if tab»«html tab»«if page.title» – «html page.title»«end»«else»«html label»«end»
 below = «if below» class="below"«end»
 
 # On the page. A list or a form is a file of its own.
-part = <«pascal called» />
+part = <«pascal called»«if of» of={«safe camel of.thing».id}«end» />
 part.words = <p«show below»>«html text»</p>
 part.number = <p«show below»>«html number.label»: <output>{$«show number as number»}</output></p>
-part.value = <p«show below»>«html field.label»: <output>{«show field as value»}</output></p>
+part.value = <p«show below»>«html field.label»: <output>«show field as valued»</output></p>
 part.line = <p«show below»>«each p in parts»«show p as pressed»«between» «end»</p>
-pressed.press = <button onclick={() => «show button as button»()}>«html label»</button>
+pressed.press = <button onclick={() => «if page.confirms»«bring "asks" from "ask"»(() => «show button as button»())«else»«show button as button»()«end»}>«html label»</button>
 pressed.link = <a href="«attr to»">«html label»</a>
 
 # What the only one there is says to a person
+valued.ref = «if to.page»<a href={«bring "addressOf" from "pages"»(«bring camel to.page.called from "addresses"», $«show to as list».find((x) => x.id === $«show list as list»[0]?.«camel name»))}>{«show this as value»}</a>«else»{«show this as value»}«end»
+valued = {«show this as value»}
 value.flag = «if hidden»$«show list as list»[0]?.«camel name» === undefined ? '«page.words.hidden»' : «end»$«show list as list»[0]?.«camel name» ? '«page.words.yes»' : '«page.words.no»'
 value.ref = «if to.shown»$«show to as list».find((x) => x.id === $«show list as list»[0]?.«camel name»)?.«camel to.shown»«else»$«show list as list»[0]?.«camel name»«end»«show unseen»
 value = $«show list as list»[0]?.«camel name»«show unseen»
@@ -33,10 +38,17 @@ cell.count = {$«if everyone»«show list as whole»«else»«show list as list�
 cell.flag = {«if hidden»«safe camel thing».«camel name» === undefined ? '«page.words.hidden»' : «end»«safe camel thing».«camel name» ? '«page.words.yes»' : '«page.words.no»'}
 cell.ref = «if to.shown»{$«show to as list».find((x) => x.id === «safe camel thing».«camel name»)?.«camel to.shown»«show unseen»}«else if hidden»{«safe camel thing».«camel name» === undefined ? '«page.words.hidden»' : '«to.thing» ' + «safe camel thing».«camel name»}«else»«to.thing» {«safe camel thing».«camel name»}«end»
 cell = {«safe camel thing».«camel name»«show unseen»}
+# The same, and a link to the page of what it belongs to.
+linked.ref = «if to.page»<a href={«bring "addressOf" from "pages"»(«bring camel to.page.called from "addresses"», $«show to as list».find((x) => x.id === «safe camel thing».«camel name»))}>«show this as cell»</a>«else»«show this as cell»«end»
+linked = «show this as cell»
+# What one is called in a link and in a heading, which can't be empty.
+calling = «if named»«safe camel thing».«camel named» || «end»`«thing» ${«safe camel thing».id}`
+naming.text = {«safe camel thing».«camel name» || `«thing» ${«safe camel thing».id}`}
+naming = «show this as cell»
 # What isn't shown comes last, in no order of its own.
 sorted.text = .toSorted((a, b) => «if hidden»(a.«camel by» ?? '\uffff').localeCompare(b.«camel by» ?? '\uffff')«else»a.«camel by».localeCompare(b.«camel by»)«end»)
 sorted = .toSorted((a, b) => «if hidden»«if down»(b.«camel by» ?? -Infinity) - (a.«camel by» ?? -Infinity)«else»(a.«camel by» ?? Infinity) - (b.«camel by» ?? Infinity)«end»«else if down»b.«camel by» - a.«camel by»«else»a.«camel by» - b.«camel by»«end»)
-control.press = <button aria-describedby="«show row»" onclick={() => «show button as button»(«safe camel thing».id)}>«html label»</button>
+control.press = <button aria-describedby="«show row»" onclick={() => «if page.confirms»«bring "asks" from "ask"»(() => «show button as button»(«safe camel thing».id))«else»«show button as button»(«safe camel thing».id)«end»}>«html label»</button>
 control.change = «show field as change»
 
 # Boxes in a line. A refused change must not stay on the screen as if it had happened, so the box is set to what is so now.
@@ -60,14 +72,14 @@ kept.choice = «show type»
 kept = string
 counted.number = , «camel name»: typed.«camel name» === undefined ? undefined : Number(typed.«camel name»)
 counted = 
-untold = «if hidden»{#if «show was» === undefined}<option value={undefined} selected disabled>«html page.words.hidden»</option>{/if}«end»
+untold = «if hidden»{#if («show was») === undefined}<option value={undefined} selected disabled>«html page.words.hidden»</option>{/if}«end»
 was = typed.«camel name» ?? now.«camel name»
 # What someone may not see is not in its box, which says so. It stays as it is until they put something there: who may do that is for the rules.
-box.flag = <label><input type="checkbox" checked={«show was»} «if hidden»indeterminate={«show was» === undefined} «end»onchange={({ currentTarget: box }) => { typed.«camel name» = box.checked }} /> «html label»</label>
+box.flag = <label><input type="checkbox" checked={«show was»} «if hidden»indeterminate={(«show was») === undefined} «end»onchange={({ currentTarget: box }) => { typed.«camel name» = box.checked }} /> «html label»</label>
 box.choice = <label>«html label» <select value={«show was»} onchange={({ currentTarget: box }) => { typed.«camel name» = box.value as «show type» }}>«show untold»«show choices»</select></label>
 box.ref = <label>«html label» <select value={«show was»} onchange={({ currentTarget: box }) => { typed.«camel name» = Number(box.value) }}«if not hidden» required«end»>«show untold»{#each $«show to as list» as x (x.id)}<option value={x.id}>«if to.shown»{x.«camel to.shown»}«else»«to.thing» {x.id}«end»</option>{/each}</select></label>
-box.number = <label>«html label» <input type="number"«if hidden» required={«show was» !== undefined} placeholder={«show was» === undefined ? '«page.words.hidden»' : undefined}«else» required«end» value={«show was»} oninput={({ currentTarget: box }) => { typed.«camel name» = «if hidden»box.value === '' && !box.validity.badInput && now.«camel name» === undefined ? undefined : «end»box.value }} /></label>
-box = <label>«html label» <input«show typed»«if hidden» placeholder={«show was» === undefined ? '«page.words.hidden»' : undefined}«end» value={«show was»} oninput={({ currentTarget: box }) => { typed.«camel name» = «if hidden»box.value === '' && now.«camel name» === undefined ? undefined : «end»box.value }} /></label>
+box.number = <label>«html label» <input type="number"«if hidden» required={(«show was») !== undefined} placeholder={(«show was») === undefined ? '«page.words.hidden»' : undefined}«else» required«end» value={«show was»} oninput={({ currentTarget: box }) => { typed.«camel name» = «if hidden»box.value === '' && !box.validity.badInput && now.«camel name» === undefined ? undefined : «end»box.value }} /></label>
+box = <label>«html label» <input«show typed»«if hidden» placeholder={(«show was») === undefined ? '«page.words.hidden»' : undefined}«end» value={«show was»} oninput={({ currentTarget: box }) => { typed.«camel name» = «if hidden»box.value === '' && now.«camel name» === undefined ? undefined : «end»box.value }} /></label>
 
 # Boxes in a form
 field.flag = <label><input type="checkbox" bind:checked={values.«camel name»} /> «html label»</label>

@@ -133,11 +133,13 @@ Only show due of an issue when its owner is me.`, async (tab) => {
     expect(await box(tab, 'Hours').evaluate((e: any) => e.placeholder)).toBe('Not shown')
     expect(await box(tab, 'Status').evaluate((e: any) => e.selectedOptions[0].label)).toBe('Not shown')
     expect(await box(tab, 'Urgent').evaluate((e: any) => e.indeterminate)).toBe(true)
+    await box(tab, 'Urgent').check()
+    expect(await box(tab, 'Urgent').evaluate((e: any) => e.indeterminate)).toBe(false)
     await box(tab, 'Hours').fill('7')
     await box(tab, 'Hours').fill('')
     await box(tab, 'Title').fill('Dead link')
     await save(tab)
-    expect(await issue(tab)).toEqual({ id: 1, title: 'Dead link', due: '2026-05-01', hours: 2, status: 'open', urgent: false, owner: 1 }) // all but the title is as it was
+    expect(await issue(tab)).toEqual({ id: 1, title: 'Dead link', due: '2026-05-01', hours: 2, status: 'open', urgent: true, owner: 1 }) // all but these two is as it was
     await tab.evaluate(() => (window as any).logic.me.signIn(1))
     await button(tab).click()
     expect(await seen()).toEqual(['Dead link', '2026-05-01', '2'])

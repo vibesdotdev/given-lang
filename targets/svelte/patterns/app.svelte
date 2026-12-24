@@ -7,6 +7,9 @@
   «each x in page.pieces»
   import «pascal x.called» from './«pascal x.called».svelte'
   «end»
+  «if page.confirms»
+  import Ask from './Ask.svelte'
+  «end»
   «if page.places»
 
   // On a page, things are kept in the browser. Connect something else here to keep them elsewhere.
@@ -51,3 +54,6 @@
   <p role="alert" {@attach why}></p>
   «end»
 </main>
+«if page.confirms»
+<Ask />
+«end»
