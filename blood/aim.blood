@@ -344,8 +344,23 @@ priv fn Aim.look(mut a: Aim, e: u64, w: World, of: Change) -> Look {
     let short = if guard { own } else { a.edges[e].left_apart(a.m, after, .Some(w.clone())).1 }
     let who: Vec<u64> = []
     let held = a.m.held_back(a.edges[e].n, w, after, by, mut who)
-    a.in_the_way(e, short, who)
+    if !a.m.dangles(w, by) { a.in_the_way(e, short, who) }
     Look { d: at_least(short + held), by: by.clone(), next: .None }
+}
+/// Of which things it fills in which fields, and with what.
+priv fn Change.fields(a: Change) -> Vec<(u64, u64, Lit)> {
+    let all: Vec<(u64, u64, Lit)> = []
+    match a {
+        .Add { set, row } => for f in 0..row.len() - 1 { all.push((set, f, row[f + 1])) }
+        .Set { set, with, .. } | .Answer { set, with, .. } => for x in with { all.push((set, x.0, x.1)) }
+        _ => {}
+    }
+    all
+}
+/// Does it link to something that isn't there? What was thought of in another situation can, and being refused for that says nothing about a rule.
+priv fn Machine.dangles(m: Machine, w: World, a: Change) -> bool {
+    for x in a.fields() { if m.things[x.0].kinds[x.1] == .Ref { if x.2 is .Number(n) { if n > 0 && w.find(m, m.things[x.0].to[x.1], n.to_u64()).is_none() { return true } } } }
+    false
 }
 /// What was thought of in another situation, where nothing had this id yet.
 priv fn Machine.with_new_id(m: Machine, w: World, a: Change) -> Change {
@@ -367,13 +382,7 @@ priv fn Change.with_value(a: Change, f: u64, v: Lit) -> Change {
 /// The numbers and days in a change.
 priv fn Machine.values(m: Machine, a: Change) -> Vec<(u64, i64, bool)> {
     let out: Vec<(u64, i64, bool)> = []
-    let all: Vec<(u64, u64, Lit)> = []
-    match a {
-        .Add { set, row } => for f in 0..row.len() - 1 { all.push((set, f, row[f + 1])) }
-        .Set { set, with, .. } | .Answer { set, with, .. } => for x in with { all.push((set, x.0, x.1)) }
-        _ => {}
-    }
-    for x in all {
+    for x in a.fields() {
         let kind = m.things[x.0].kinds[x.1]
         if kind == .Number { if x.2 is .Number(n) { out.push((x.1, n, false)) } }
         if kind == .Date { if m.day(x.2) is .Some(n) { out.push((x.1, n, true)) } }

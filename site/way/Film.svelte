@@ -1,7 +1,7 @@
 <script lang="ts">
   // The film. It plays by itself, and everything in it can be pressed. How things move comes from way.blood.
   import { onMount, tick } from 'svelte'
-  import { CHAPTERS, SCENES, type Card } from './scenes'
+  import { CHAPTERS, filled, SCENES, type Card } from './scenes'
   import { mover } from './way'
   import type { Told } from './dinner'
   let { told }: { told: Told } = $props()
@@ -129,7 +129,7 @@
   <div class="stage s-{id}" bind:this={stage}>
     {#each scene.show as { card, says } (card)}
       <div class="part p-{card}" data-card={card} data-now={card === current ? 1 : undefined}>
-      {#key i}<p class="label">{says}</p>{/key}
+      {#key i}<p class="label">{filled(says, told)}</p>{/key}
       <div class="plate is-{card}">
         {#if card === 'words'}
           <p class="name">dinner.given</p><ol class:counted={id === 'change'}>{#each words as w, n (n)}<li class:now={n === lit} class:gone={added && n === 3}>{@html w}</li>{/each}</ol>
