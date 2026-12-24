@@ -171,6 +171,7 @@ fn Spec.read_unshown(s: Spec) -> Vec<str> {
     for p in s.page { match p.m {
         .Show { set, fields, .. } => for c in fields { if c is .Field { name } { shown.push((s.table(set).name, name.clone())) } }
         .Facts { thing, fields } => for c in fields { if c is .Field { name } { shown.push((thing.clone(), name.clone())) } }
+        .Drawn { m } => for x in m.read_from() { if !x.1.is_empty() { shown.push((s.table(x.0).name, x.1.clone())) } }
         .Input { set, field } | .Value { set, field } => shown.push((s.table(set).name, field.clone()))
         .PageOf { thing, by, .. } => { shown.push((thing.clone(), by.clone())); if name_field(s.named(thing)) is .Some(f) { shown.push((thing.clone(), f.name.clone())) } }
         _ => {}

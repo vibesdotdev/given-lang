@@ -140,6 +140,7 @@ fn Reader.signs_right(r: Reader, m: Meaning) fails { Trouble } {
         .Form { thing, fields } => (thing.clone(), fields.clone())
         .Facts { thing, fields } => (thing.clone(), shown_fields(fields))
         .Show { set, fields, .. } => (s.thing_said(set), shown_fields(fields))
+        .Drawn { m: d } => if d.list().is_empty() { return } else { (s.thing_said(d.list()), d.read_from().map { x => x.1.clone() }) }
         _ => return
     }
     if (fields.any { f => s.ours(set, f) }) { fail r.not("\"$INVITED\" is what I call it for the moment that a link is made for ${an(set)}, so there is never anything to see or to fill in", "Give it another name.") }

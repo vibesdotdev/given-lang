@@ -70,7 +70,8 @@ priv fn page_lines(lines: Vec<Line>) -> Vec<Line> {
         if l.m is .Head { .. } | .Header { .. } | .Put { .. } | .Page { .. } | .PageOf { .. } { continue }
         if !beside(l.m).is_empty() { continue }
         out.push(l.clone())
-        if l.m is .Show { set, .. } { if !listed.contains(set) {
+        let on = match l.m { .Show { set, .. } => set.clone(), .Drawn { m } => m.list(), _ => "" }
+        if !on.is_empty() { let set = on; if !listed.contains(set) {
             listed.push(set.clone())
             for b in lines { if beside(b.m) == set { out.push(b.clone()) } }
         } }

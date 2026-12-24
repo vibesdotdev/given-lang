@@ -117,6 +117,13 @@ pub const FORMS: [str; 108] = [
     "Instead of statement 4, …",
     "Use users and active users from ./accounts.",
 ]
+/// What somebody else draws, by themselves for the same reason.
+pub const DRAWN_FORMS: [str; 4] = [
+    "Show guests around a table with name, and let me drag them to a chair.",
+    "Show money spent as a thermometer that fills up to the budget.",
+    "Show workouts on a calendar with day, and let me press a day to add one.",
+    "Show guests as a seating plan like table.png with name.",
+]
 /// And these where people sign in, which only what is made with a server can do. So they are beside the others and not among them.
 pub const SIGNING_FORMS: [str; 6] = [
     "Users sign in with their email.",
@@ -317,7 +324,7 @@ fn Reader.whole_file(mut r: Reader) fails { Trouble } {
         for m in s.meanings { for name in m.mentions().ones {
             if r.spec.one(name) is .None { fail r.not("this uses \"$name\", which no longer means anything", "Replace this statement too, or give that name a new meaning.") }
         } }
-        for m in s.meanings { r.still(m)?; r.signs_right(m)?; if m is .Streak { m: k } { r.still_a_streak(k)? } }
+        for m in s.meanings { r.still(m)?; r.signs_right(m)?; if m is .Drawn { m: d } { r.part_right(d)? }; if m is .Streak { m: k } { r.still_a_streak(k)? } }
     }
     let wrong = r.spec.misaddressed()
     if wrong.is_none() { wrong = r.spec.placed().wrong }
@@ -345,6 +352,7 @@ fn Reader.still(r: Reader, m: Meaning) fails { Trouble } {
     // What nobody may see can't be on a page either, in whichever order the two were said.
     let on_page: Vec<(str, str)> = match m {
         .Show { set, fields, order, .. } => { let out: Vec<(str, str)> = [(set.clone(), "")]; for c in fields { if c is .Field { name } { out.push((set.clone(), name.clone())) } }; if order is .Some(o) { out.push((set.clone(), o.by.clone())) }; out }
+        .Drawn { m: d } => d.read_from()
         .Seek { set, by, .. } => by.map { f => (set.clone(), f.clone()) }
         .Facts { thing, fields } => { let out: Vec<(str, str)> = []; for c in fields { if c is .Field { name } { out.push((plural(thing), name.clone())) } }; out }
         .PageOf { thing, .. } => [(plural(thing), "")]

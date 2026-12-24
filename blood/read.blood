@@ -194,6 +194,7 @@ struct Reader {
     wide: Vec<str> = [], // what was said to be all of them
     counts: Vec<(Expr, bool)> = [], // the numbers that count nobody's own, "there are no signups" too, in order, and whether they said "all"
     asks: Vec<Reading> = [], // what it could mean, when it doesn't say whose
+    drawn: bool = false, // what is being read shows a part: parts.blood
     said: bool = false, // these are words that `say` made, so there is nothing to ask
     names: Vec<(str, u64)> = [], // the ones that "there is a …" and "the number of …" are looking at
 }
@@ -1564,6 +1565,7 @@ fn whole_address(s: str) -> bool {
 }
 
 fn Reader.show(mut r: Reader) -> Vec<Meaning> fails { Trouble } {
+    if r.drawn { return r.part()? }
     if !r.done() && r.toks[r.i].quoted {
         let label = r.toks[r.i].raw.clone()
         r.i += 1
@@ -1608,17 +1610,7 @@ fn Reader.show(mut r: Reader) -> Vec<Meaning> fails { Trouble } {
     if r.eat("with") {
         loop {
             r.any("their its")
-            if r.eat("number of") {
-                r.any("their its")
-                let count = r.set_name()?
-                let of = r.of(count)
-                let by = if r.eat("as") { // "the number of loans as guarantor", when a loan belongs to two people
-                    let name = r.word("a field")?
-                    if !r.backs(of, t, true)?.contains(name) { fail r.not("a ${r.name(of)} does not belong to a ${r.name(t)} as $name", "") }
-                    name
-                } else { r.back(of, t)? }
-                fields.push(.Count { set: count, by })
-            } else {
+            if r.eat("number of") { fields.push(r.count_column(t)?) } else {
                 let f = r.word("a field")?
                 if r.spec.streak(r.name(t), f) is .Some(k) { fields.push(k.column()); if r.starts_order() || !r.also() { break }; continue }
                 if f != "id" { r.field(t, f, .Text)? }
@@ -1634,6 +1626,18 @@ fn Reader.show(mut r: Reader) -> Vec<Meaning> fails { Trouble } {
     }
     let order: Option<Order> = if r.starts_order() { .Some(r.order(t)?) } else { .None }
     [.Show { set, way, fields, title, order }]
+}
+/// After "the number of".
+fn Reader.count_column(mut r: Reader, t: u64) -> Column fails { Trouble } {
+    r.any("their its")
+    let count = r.set_name()?
+    let of = r.of(count)
+    let by = if r.eat("as") { // "the number of loans as guarantor", when a loan belongs to two people
+        let name = r.word("a field")?
+        if !r.backs(of, t, true)?.contains(name) { fail r.not("a ${r.name(of)} does not belong to a ${r.name(t)} as $name", "") }
+        name
+    } else { r.back(of, t)? }
+    .Count { set: count, by }
 }
 /// "user with name and age", "active user with age"
 fn Reader.edit(mut r: Reader) -> Meaning fails { Trouble } {
@@ -1809,6 +1813,7 @@ fn Reader.sentence(mut r: Reader) -> Vec<Meaning> fails { Trouble } {
     if r.sees(1, "has is belongs also exists") { return [r.shape()?] }
     let forms: Vec<str> = []
     for f in FORMS { forms.push("  $f") }
+    for f in DRAWN_FORMS { forms.push("  $f") }
     for f in SIGNING_FORMS { forms.push("  $f") }
     if r.toks.is_empty() { fail r.not(if std.text.trim(r.s.words.replace(".", "")).is_empty() { "there is a full stop with nothing before it" } else { "\"${r.s.words}\" says nothing yet" }, "Take it away, or say something, such as:\n${std.text.join(forms, "\n")}") }
     fail r.not("I don't know this kind of sentence: \"${r.s.words}\"", "I know sentences like:\n${std.text.join(forms, "\n")}")
@@ -1878,18 +1883,32 @@ fn Spec.drop(mut s: Spec, n: str) {
     }
 }
 
+/// What a sentence that isn't in the clear form means. `was`: how things were before it, or nothing when only the clear form will do and it shows nothing.
+fn Reader.not_clear(mut r: Reader, s: Sentence, was: Option<Spec>, move why: Trouble) -> Vec<Meaning> fails { Trouble } {
+    let before = r.clone()
+    if was is .Some(old) { before.spec = old.clone() }
+    r = before.clone()
+    if r.as_drawn(s.words, true)? is .Some(out) { return out }
+    if r.files.clear_only { if r.as_drawn(s.words, false)? is .Some(out) { return out }; fail why }
+    let no = try { return r.understood(s, why)? } catch { Trouble { n, line, message, hint, file } => Trouble { n, line, message, hint, file } }
+    r = before
+    if r.as_drawn(s.words, false)? is .Some(out) { return out }
+    let x = r.clone()
+    x.toks = tokenize(s.words)
+    x.i = 0
+    if x.lets_alone() { fail r.not("this doesn't say what it is about", "Say it in the sentence that shows them: \"Show guests around a table, and let me drag them to a chair.\"") }
+    fail no
+}
 /// Put one more sentence into force. One that isn't in the clear form is read if it can mean only one thing.
 fn Reader.take(mut r: Reader, s: Sentence) fails { Trouble } {
     r.s = s.clone()
     r.may_invite(s.words)?
     let page: Vec<str> = []
     for p in r.spec.page { page.push(p.n.clone()) }
-    let was: Option<Spec> = if r.files.clear_only { .None } else { Option.Some(r.spec.clone()) }
+    let was: Option<Spec> = if r.files.clear_only && !std.text.lower(s.words).contains("show") { .None } else { Option.Some(r.spec.clone()) }
     let meanings = try { r.clear(s.words)? } catch { Trouble { n: a, line, message, hint, file } => {
         let why = Trouble { n: a, line, message, hint, file }
-        let .Some(old) = was else { fail why }
-        r.spec = old
-        r.understood(s, why)?
+        r.not_clear(s, was, move why)?
     } }
     let n = "${s.n}"
     if (meanings.any { m => if m is .Thing { fields, .. } { fields.any { f => f.kind == .Ref } } else { false } }) { r.still_sure()? }

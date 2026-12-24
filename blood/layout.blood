@@ -24,6 +24,7 @@ const BESIDE: u64 = 4
 fn Meaning.as_shown(m: Meaning) -> Option<Shown> {
     match m {
         .Show { set, .. } => .Some(.List { set: set.clone() })
+        .Drawn { m: d } => .Some(d.of.clone())
         .Tell { number } => .Some(.Number { name: number.clone() })
         .Value { field, set } => .Some(.Value { field: field.clone(), set: set.clone() })
         .Text { text } => .Some(.Words { text: text.clone() })

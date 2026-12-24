@@ -332,7 +332,7 @@ pub fn lasting(t: Thing, f: Field) -> str { "Every ${t.name} belongs to ${an(f.n
 pub fn unlinked(t: Thing, f: Field) -> Limit { .Never { which: Some { from: t.plural.clone(), so: [.In { field: f.name.clone(), not: true, set: plural(f.to), by: .None }] } } }
 
 /// How many of these each has, as a list or a page shows it.
-priv fn Spec.count_shown(s: Spec, set: str, by: str) -> str { let called = s.counted(set); if called != set { called } else { "the number of $set${if s.ways(set, by).len() > 1 { " as $by" } else { "" }}" } }
+fn Spec.count_shown(s: Spec, set: str, by: str) -> str { let called = s.counted(set); if called != set { called } else { "the number of $set${if s.ways(set, by).len() > 1 { " as $by" } else { "" }}" } }
 pub fn Spec.say(s: Spec, m: Meaning) -> str {
     let x = s.sentence(m)
     "${std.text.upper(cut(x, 0, 1))}${cut(x, 1, x.len)}."
@@ -387,6 +387,7 @@ fn Spec.sentence(s: Spec, as_meant: Meaning) -> str {
             for c in fields { cs.push(match c { .Field { name } => if name == title { "$name as the title" } else { name.clone() }, .Count { set: n, by } => s.count_shown(n, by) }) }
             "show $set as ${way_said(way)}${if cs.is_empty() { "" } else { " with ${listed(cs, "and")}" }}${if order is .Some(o) { ", ${s.order_said(set, o)}" } else { "" }}"
         }
+        .Drawn { m } => s.drawing_said(m)
         .Text { text } => "show \"$text\""
         .Head { what, text, about } => if what == "picture" { "the page has the picture \"$text\"${if about is .Some(x) { " of \"$x\"" } else { "" }}" } else { "the page is $what \"$text\"" }
         .Tell { number } => "show $number"

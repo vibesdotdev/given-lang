@@ -1,0 +1,356 @@
+namespace given.english
+
+// "Show guests around a table with name, and let me drag them to a chair." Given knows guests, names and chairs, and not how to draw a table. So
+// somebody else draws that part: an AI, or a programmer. What is said here is what the part gets, what may be done with it, and which words are only
+// for whoever draws it. design/parts has all of it. None of this knows what is drawn, or in which language.
+
+/// What someone may do with the pointer or the keyboard. Put: one of the things that are shown is put on a place, which sets this field of it.
+/// Otherwise a place is pressed, which adds one with this in the field.
+@derive(Eq)
+pub struct Hand { puts: bool, field: str }
+/// `of`: what is shown. `fields`: what is said of each, when that is a list. `also`: numbers and fields that the free words mention, which are shown too.
+/// `how`: the free words. `like`: files beside the app to go by.
+pub struct Drawing { of: Shown, fields: Vec<Column> = [], order: Option<Order> = .None, also: Vec<Shown> = [], how: str, like: Vec<str> = [], hands: Vec<Hand> = [] }
+
+/// The list it shows, or nothing when that is a number or a field.
+pub fn Drawing.list(p: Drawing) -> str { if p.of is .List { set } { set.clone() } else { "" } }
+/// Everything it has to say besides a list.
+pub fn Drawing.facts(p: Drawing) -> Vec<Shown> { let out: Vec<Shown> = if p.of is .List { .. } { [] } else { [p.of.clone()] }; for x in p.also { out.push(x.clone()) }; out }
+fn Mentions.drawing(mut m: Mentions, p: Drawing) {
+    if !p.list().is_empty() { m.set(p.list()) }
+    for c in p.fields { if c is .Count { set, .. } { m.set(set) } }
+    for x in p.facts() { if x is .Value { set, .. } { m.set(set) } }
+}
+/// Every part of the page, with its statement.
+pub fn Spec.drawings(s: Spec) -> Vec<Own<Drawing>> { let out: Vec<Own<Drawing>> = []; for p in s.page { if p.m is .Drawn { m } { out.push(Own { n: p.n.clone(), m: m.clone() }) } }; out }
+
+/// What it has to know, as a list and a field, or "" for that there are any.
+pub fn Drawing.read_from(p: Drawing) -> Vec<(str, str)> {
+    let out: Vec<(str, str)> = []
+    let set = p.list()
+    if !set.is_empty() { out.push((set.clone(), "")); for c in p.fields { if c is .Field { name } { out.push((set.clone(), name.clone())) } }; for h in p.hands { out.push((set.clone(), h.field.clone())) }; if p.order is .Some(o) { out.push((set.clone(), o.by.clone())) } }
+    for x in p.facts() { if x is .Value { field, set: of } { out.push((of.clone(), field.clone())) } }
+    out
+}
+
+// ---- reading
+
+/// Words that say which ones, or how, everywhere else. Among words that nobody checks they would look as if somebody did.
+priv const SKILLED: str = "with without sorted newest oldest highest lowest whose who where when whenever only unless my mine first total"
+/// Where a free word often begins. A sentence that says nothing of who may do what, and starts with none of these, isn't about how something looks.
+priv const LEADS: str = "as in on around along across over under between inside through at against like"
+priv const LETS: str = "me us people everyone anyone you them someone"
+/// What can stand between the words that matter: "drag them to another chair".
+priv const FILLS: str = "it them one each to onto on in into another other different any from between of their its your free empty or and next"
+
+/// Where each token is in what was written. Articles are no tokens.
+priv fn token_places(s: str) -> Vec<(u64, u64)> {
+    let out: Vec<(u64, u64)> = []
+    let i: u64 = 0
+    while i < s.len {
+        if blank(s.byte(i)) { i += 1; continue }
+        let end = token_end(s, i)
+        let raw = cut(s, i, end)
+        if !(among(raw, "a an the") || (out.is_empty() && among(raw, "A An The"))) { out.push((i, end)) }
+        i = end
+    }
+    out
+}
+/// One letter more, less, other, or two the other way round.
+fn one_slip(a: str, b: str) -> bool {
+    if a == b || a.len + 1 < b.len || b.len + 1 < a.len { return false }
+    let i: u64 = 0
+    while i < a.len && i < b.len && a.byte(i) == b.byte(i) { i += 1 }
+    let rest_a = cut(a, i, a.len)
+    let rest_b = cut(b, i, b.len)
+    if a.len > b.len { return cut(rest_a, 1, rest_a.len) == rest_b }
+    if b.len > a.len { return cut(rest_b, 1, rest_b.len) == rest_a }
+    if rest_a.len > 0 && cut(rest_a, 1, rest_a.len) == cut(rest_b, 1, rest_b.len) { return true }
+    rest_a.len > 1 && rest_a.byte(0) == rest_b.byte(1) && rest_a.byte(1) == rest_b.byte(0) && cut(rest_a, 2, rest_a.len) == cut(rest_b, 2, rest_b.len)
+}
+
+/// A sentence that nothing else reads, if it shows something in a way that somebody else has to draw. Nothing when it isn't about that, so that what
+/// was wrong with it before is told. A failure is about this sentence as a part.
+fn Reader.as_part(r: Reader, words: str, sure: bool) -> Option<Reader> fails { Trouble } {
+    let x = r.clone()
+    x.s.words = words.clone()
+    x.toks = tokenize(words)
+    x.i = 0
+    x.drawn = true
+    x.said = false
+    // "Instead of statement 4, show …" is about what follows.
+    let from: u64 = if x.peek(0) == "instead" && x.peek(2) == "statement" && x.peek(4) == "," { 5 } else { 0 }
+    if x.peek(from) != "show" || from + 2 >= x.toks.len() || x.toks[from + 1].quoted { return .None }
+    if x.says_part(from) { return .Some(x) }
+    // Without those it is one only when there is such a thing, and what comes after it can start how something looks.
+    let y = x.clone()
+    y.i = from + 1
+    let names = y.spec.numbers.map { n => n.m.name.clone() }
+    let one = y.named(names, true).is_some() || y.peek(1) == "of" // of a number or a single field there is no list, so nothing else could be meant
+    if one { if y.peek(1) == "of" { y.i += 2; let had = y.spec.things.len(); let t = try { y.thing_named("")? } catch { Trouble { .. } => return .None }; if t >= had || y.spec.things[t].single.is_none() { return .None } } }
+    else {
+        if sure { return .None }
+        let had = y.spec.things.len()
+        let set = try { y.set_name()? } catch { Trouble { .. } => return .None }
+        if y.spec.things.len() > had { if y.i < y.toks.len() && among(y.toks[y.i].t, "around across along over under between inside through against") { fail y.no_such(set) }; return .None }
+    }
+    if !one && y.peek(0) == "as" { // "as a price list" is a way to show a list, and what is wrong with one of those is said there
+        let k: u64 = 1
+        while !y.peek(k).is_empty() && !y.sees(k, "with ,") { k += 1 }
+        if k < 5 || y.sees(1, "list lists table tables card cards grid") { return .None }
+    }
+    if y.i < y.toks.len() && among(y.toks[y.i].t, LEADS) { .Some(x) } else { .None }
+}
+/// Does it say what someone can do with it, or what it should be like? Nothing else does.
+priv fn Reader.says_part(r: Reader, from: u64) -> bool {
+    for k in from..r.toks.len() { if (r.toks[k].t == "let" && k + 1 < r.toks.len() && among(r.toks[k + 1].t, LETS)) || (r.toks[k].t == "like" && r.file_at(k + 1).is_some()) { return true } }
+    false
+}
+/// The same sentence, read as one that shows a part. Nothing when it isn't one, and then what was wrong with it before is what to say.
+fn Reader.as_drawn(mut r: Reader, words: str, sure: bool) -> Option<Vec<Meaning>> fails { Trouble } {
+    let x = r.as_part(words, sure)? ?? { return .None }
+    let out = x.read()?
+    x.drawn = false
+    x.said = r.said
+    r = x
+    .Some(out)
+}
+/// A file name that starts at this token, and the token after it.
+priv fn Reader.file_at(r: Reader, k: u64) -> Option<(str, u64)> {
+    let at = token_places(r.s.words)
+    if k >= at.len() || k >= r.toks.len() { return .None }
+    let from = at[k].0
+    let to = from
+    while to < r.s.words.len && !blank(r.s.words.byte(to)) { to += 1 }
+    while to > from && among(cut(r.s.words, to - 1, to), ", .") { to -= 1 }
+    let name = cut(r.s.words, from, to)
+    let dot = std.text.rfind(name, ".") ?? { return .None }
+    if dot == 0 || dot + 1 == name.len || (name.starts_with(".") && !name.starts_with("./") && !name.starts_with("../")) { return .None }
+    let next = k
+    while next < at.len() && at[next].0 < to { next += 1 }
+    .Some((name, next))
+}
+/// What comes after "Show" when it is a part.
+fn Reader.part(mut r: Reader) -> Vec<Meaning> fails { Trouble } {
+    let things = r.spec.things.len()
+    let numbers = r.spec.numbers.map { n => n.m.name.clone() }
+    let p = Drawing { of: .Links, how: "" }
+    let t: Option<u64> = .None
+    if r.named(numbers, true) is .Some(i) { r.may_use(numbers[i])?; p.of = .Number { name: numbers[i].clone() } }
+    else if r.peek(1) == "of" {
+        let field = r.peek(0)
+        r.i += 2
+        let of = r.set_name()?
+        if r.spec.things.len() > things { fail r.no_such(of) }
+        if r.spec.things[r.of(of)].single.is_none() || r.spec.things[r.of(of)].field(field).is_none() { fail r.not("I don't know which $field that is", "Something that is drawn is a list, a number that has a name, or a field of something there is one of.") }
+        p.of = .Value { field, set: of }
+    } else {
+        let set = r.set_name()?
+        if r.spec.things.len() > things { fail r.no_such(set) }
+        t = .Some(r.of(set))
+        p.of = .List { set }
+    }
+    let places = token_places(r.s.words)
+    let hows: Vec<str> = []
+    while !r.done() {
+        if r.peek(0) == "with" && !p.list().is_empty() && p.fields.is_empty() { r.i += 1; r.part_fields(t ?? 0, mut p)?; continue }
+        if r.starts_order() && !p.list().is_empty() && p.order.is_none() { p.order = .Some(r.order(t ?? 0)?); continue }
+        if r.peek(0) == "like" { if r.file_at(r.i + 1) is .Some(f) { r.i = f.1; p.like.push(f.0.clone()); while r.sees(0, "and") && r.file_at(r.i + 1).is_some() { let g = r.file_at(r.i + 1) ?? { break }; r.i = g.1; p.like.push(g.0.clone()) }; continue } }
+        let k: u64 = if r.eat(", and") || r.any(", and") { 1 } else { 0 }
+        if r.peek(0) == "let" && r.sees(1, LETS) { r.i += 2; p.hands.push(r.hand(t, p.list())?); continue }
+        if k > 0 && hows.is_empty() { fail r.not("I don't know what comes here, ${r.at()}", "After a comma it can say what someone can do: \"…, and let me drag them to a day.\"") }
+        if k > 0 { r.i -= 1; while r.i > 0 && r.sees(0, ", and") { r.i -= 1 }; r.i += 1 }
+        // free words, up to the next that says something
+        let from = r.i
+        while !r.done() {
+            if r.i > from && (r.starts_order() || r.sees(0, "with") || (r.peek(0) == "like" && r.file_at(r.i + 1).is_some()) || (r.peek(0) == "let" && r.sees(1, LETS))) { break }
+            if r.sees(0, ", and") && ((r.peek(1) == "let" && r.sees(2, LETS)) || (r.peek(1) == "and" && r.peek(2) == "let" && r.sees(3, LETS))) { break }
+            if r.peek(0) == "," && r.i > from && { let y = r.clone(); y.starts_order() } { break }
+            r.i += 1
+        }
+        if !hows.is_empty() { fail r.not("how it looks is said in two places here", "Say it in one go: \"Show guests around a round table with name, and let me drag them to a chair.\"") }
+        r.free_words(from, t, mut p)?
+        let start: u64 = if from == 0 { 0 } else { places[from - 1].1 }
+        hows.push(std.text.join(std.text.trim(cut(r.s.words, start, places[r.i - 1].1)).split(" ").filter { w => !w.is_empty() }, " "))
+    }
+    for f in p.like { if unsafe_path(if f.starts_with("./") { cut(f, 2, f.len) } else { f.clone() }).is_some() { fail r.not("$f is somewhere else than this app, and whoever draws this gets to see it", "Put it in the folder of the app, or in one inside that.") } }
+    if hows.is_empty() && p.like.is_empty() { fail r.not("nothing says how this should look", "Say it after what is shown, as in \"Show guests around a table\".") }
+    if !hows.is_empty() { p.how = hows[0].clone() }
+    if !p.how.is_empty() && !among(std.text.lower(p.how.split(" ")[0]), LEADS) { fail r.not("I don't know what \"${p.how}\" is about", "How something looks starts with a word such as \"as\", \"on\" or \"around\": \"Show guests around a table\".") }
+    if t is .Some(i) {
+        if p.fields.is_empty() {
+            let x = r.spec.things[i].clone()
+            let f = name_field(x) ?? { if x.fields.is_empty() { fail r.not("a ${x.name} has nothing to show", "") } else { x.fields[0].clone() } }
+            p.fields.push(.Field { name: f.name.clone() })
+        }
+    }
+    [.Drawn { m: p }]
+}
+priv fn Reader.no_such(r: Reader, what: str) -> Trouble { r.not("there is no such thing as $what", "What there is: ${listed(r.spec.things.slice(0, r.spec.things.len() - 1).map { t => t.plural.clone() }, "and")}.") }
+priv fn Reader.part_fields(mut r: Reader, t: u64, mut p: Drawing) fails { Trouble } {
+    loop {
+        r.any("their its")
+        if r.eat("number of") { p.fields.push(r.count_column(t)?); if r.starts_order() || !(r.sees(0, ", and") && !(r.sees(1, "let") || r.sees(2, "let"))) || !r.also() { break }; continue }
+        let f = r.word("a field")?
+        if r.spec.things[t].field(f).is_none() { fail r.not("${an(r.name(t))} has no $f", "What it has: ${listed(r.spec.things[t].fields.map { x => x.name.clone() }, "and")}. After \"with\" comes what is said of each, so say how it looks without that word.") }
+        if !(p.fields.any { c => if c is .Field { name } { name == f } else { false } }) { p.fields.push(.Field { name: f }) }
+        if r.starts_order() || !(r.sees(0, ", and") && !(r.sees(1, "let") || r.sees(2, "let"))) || !r.also() { break }
+    }
+}
+/// "drag them to a chair", "press a day to add one"
+priv fn Reader.hand(mut r: Reader, t: Option<u64>, set: str) -> Hand fails { Trouble } {
+    let .Some(i) = t else { fail r.not("there is only one of this, so there is nothing to drag or to add", "") }
+    let one = r.name(i)
+    let verb = r.word("what someone can do")?
+    let puts = among(verb, "drag move put drop")
+    if !puts && !among(verb, "press click tap choose pick") { fail r.not("I don't know how someone would $verb something here", "What can be said is \"let me drag them to a …\" and \"let me press a … to add one\".") }
+    let field = ""
+    let adds = false
+    while !r.done() && !(r.sees(0, ", and") && (r.sees(1, "let") || r.sees(2, "let"))) && !(r.peek(0) == "like" && r.file_at(r.i + 1).is_some()) {
+        let w = r.peek(0)
+        if !puts && w == "to" && r.sees(1, "add create make") {
+            r.i += 2
+            if !(r.any("one another it") || r.eat(one)) { fail r.not("I can only add another $one here", "Say \"to add one\".") }
+            adds = true
+            break
+        }
+        let f = if r.spec.things[i].field(w) is .Some(x) { Option.Some(x.clone()) } else { r.spec.things[i].field(singular(w)) }
+        if f is .Some(x) { if !field.is_empty() && field != x.name { fail r.not("that would change two things at once, $field and ${x.name}", "Say one of them.") }; field = x.name.clone(); r.i += 1; continue }
+        if among(w, FILLS) || w == one || w == r.many(i) || w == set { r.i += 1; continue }
+        fail r.not("${an(one)} has no $w yet, so nobody would know ${if puts { "where one was put" } else { "which one was pressed" }}", "Say what that is first, such as \"${capital(an(one))} has a $w number.\" or \"${capital(an(one))} has a $w of left, middle or right.\"")
+    }
+    if field.is_empty() { fail r.not("nothing says ${if puts { "where they can be put" } else { "what can be pressed" }}", "Such as: \"let me ${if puts { "drag them to another day" } else { "press a day to add one" }}\".") }
+    if !puts && !adds { fail r.not("nothing says what pressing a $field does", "Say \"let me press a $field to add one\".") }
+    if field == INVITED { fail r.not("only a button can invite somebody", "") }
+    Hand { puts, field }
+}
+/// Nobody checks these words, so there may be nothing in them that looks as if somebody did. What the program knows by name in there is shown as well.
+priv fn Reader.free_words(r: Reader, from: u64, t: Option<u64>, mut p: Drawing) fails { Trouble } {
+    let to = r.i
+    let numbers = r.spec.numbers.map { n => n.m.name.clone() }
+    let known: Vec<str> = ["with", "like", "sorted"]
+    for x in r.spec.things { known.push(x.name.clone()); known.push(x.plural.clone()) }
+    if t is .Some(i) { for f in r.spec.things[i].fields { known.push(f.name.clone()); for o in f.options { known.push(std.text.lower(o)) } } }
+    for n in numbers { for w in n.split(" ") { known.push(std.text.lower(w)) } }
+    let singles: Vec<u64> = []
+    let k = from
+    while k < to {
+        if r.toks[k].quoted { k += 1; continue }
+        let w = r.toks[k].t.clone()
+        if r.file_at(k) is .Some(f) { fail r.not("I don't know what ${f.0} is here for", "Say \"like ${f.0}\" if it should look like that.") }
+        let x = r.clone()
+        x.i = k
+        if x.named(numbers, true) is .Some(i) { if x.i <= to { p.shows(.Number { name: numbers[i].clone() }); k = x.i; continue } }
+        if among(w, SKILLED) || (w == "number" && k + 1 < to && r.toks[k + 1].t == "of") { fail r.not("\"$w\" says which ones or in which order, and among the words about how it looks nobody would check it", "Name those first, as in \"Get guests with chair more than 0 as seated guests.\", and show them. If it is only about how it looks, put it in quotes.") }
+        if t is .Some(i) {
+            let of = r.spec.things[i].clone()
+            let f = of.fields.find_index { f => f.name == w || f.name == singular(w) || (f.options.any { o => std.text.lower(o) == w }) }
+            if f is .Some(j) { let name = of.fields[j].name.clone(); if !(p.fields.any { c => if c is .Field { name: n } { n == name } else { false } }) { if p.fields.is_empty() && name_field(of) is .Some(first) && first.name != name { p.fields.push(.Field { name: first.name.clone() }) }; p.fields.push(.Field { name }) }; k += 1; continue }
+            if w == of.name || w == of.plural { k += 1; continue }
+        }
+        let owners: Vec<u64> = []
+        for j in 0..r.spec.things.len() { if r.spec.things[j].single.is_some() && r.spec.things[j].field(w).is_some() { owners.push(j) } }
+        if owners.len() == 1 { singles.push(owners[0]); p.shows(.Value { field: w.clone(), set: r.many(owners[0]) }); k += 1; continue }
+        let same = if r.spec.thing(w) is .Some(j) { Option.Some(j) } else { r.spec.thing(singular(w)) }
+        if same is .Some(j) {
+            if singles.contains(j) || (if p.of is .Value { set, .. } { set == r.many(j) } else { false }) { k += 1; continue }
+            fail r.not("\"$w\" is something in this program, and this part gets only ${r.spec.shown_said(p.of)}", "If it isn't about ${r.many(j)}, put it in quotes, as in \"around a \"$w\"\".")
+        }
+        if w.len > 2 { for y in known { if y.len > 3 && w != y && one_slip(w, y) && !among(w, "last least lost") { fail r.not("\"$w\" looks like \"$y\" with a letter wrong", "If it is what you meant, put it in quotes.") } } }
+        k += 1
+    }
+}
+priv fn Drawing.shows(mut p: Drawing, x: Shown) { if p.of != x && !(p.also.any { y => y == x }) { p.also.push(x.clone()) } }
+
+/// "Let me drag them to a chair." by itself.
+fn Reader.lets_alone(r: Reader) -> bool { r.sees(0, "let") && r.sees(1, LETS) }
+
+// ---- saying it back
+
+fn Spec.drawing_said(s: Spec, p: Drawing) -> str {
+    let cs: Vec<str> = []
+    for c in p.fields { cs.push(match c { .Field { name } => name.clone(), .Count { set, by } => s.count_shown(set, by) }) }
+    let hands = ""
+    for h in p.hands { hands.push(if h.puts { ", and let me drag them to a ${h.field}" } else { ", and let me press a ${h.field} to add one" }) }
+    "show ${s.shown_said(p.of)}${if p.how.is_empty() { "" } else { " ${p.how}" }}${if p.like.is_empty() { "" } else { " like ${std.text.join(p.like, " and ")}" }}${if cs.is_empty() { "" } else { " with ${listed(cs, "and")}" }}${if p.order is .Some(o) { ", ${s.order_said(p.list(), o)}" } else { "" }}$hands"
+}
+fn Json.drawing(mut j: Json, p: Drawing) {
+    j.says("kind", "part")
+    j.key("of")
+    j.shown(p.of)
+    if !p.fields.is_empty() { j.columns(p.fields) }
+    if p.order is .Some(o) { j.key("order"); j.open('{'); j.says("by", o.by); if o.down { j.key("down"); j.flag(true) }; j.close('}') }
+    if !p.also.is_empty() { j.key("also"); j.open('['); for x in p.also { j.shown(x) }; j.close(']') }
+    j.says("how", p.how)
+    if !p.like.is_empty() { j.texts("like", p.like) }
+    if !p.hands.is_empty() { j.key("hands"); j.open('['); for h in p.hands { j.open('{'); j.says("does", if h.puts { "put" } else { "add" }); j.says("field", h.field); j.close('}') }; j.close(']') }
+}
+
+/// Where nothing can draw them, nothing is written: a page without them would look finished.
+pub const UNDRAWN: str = "nobody has drawn that yet"
+fn Spec.undrawn(s: Spec) -> str { let all = s.drawings(); if all.is_empty() { "" } else { "Statement ${all[0].n} says \"${capital(s.drawing_said(all[0].m))}\", and $UNDRAWN, so nothing was written." } }
+
+// ---- which places there are
+
+/// More than this is no picture any more.
+priv const PLACES: i64 = 200
+/// Whole numbers that "Refuse anything …" keeps this field between, both ends included.
+priv fn Spec.bounds(s: Spec, t: Thing, field: str) -> (Option<i64>, Option<i64>) {
+    let least: Option<i64> = .None
+    let most: Option<i64> = .None
+    for x in s.refuses {
+        let .Never { which } = x.m else { continue }
+        if which.from != t.plural || which.so.len() != 1 { continue }
+        let .Two { field: f, op, value } = which.so[0] else { continue }
+        if f != field { continue }
+        let .Lit { value: v } = value else { continue }
+        let .Number { value: n } = v else { continue }
+        match op {
+            .Gt => if most.is_none() || (most ?? 0) > n { most = .Some(n) }
+            .Ge => if most.is_none() || (most ?? 0) > n - 1 { most = .Some(n - 1) }
+            .Lt => if least.is_none() || (least ?? 0) < n { least = .Some(n) }
+            .Le => if least.is_none() || (least ?? 0) < n + 1 { least = .Some(n + 1) }
+            _ => {}
+        }
+    }
+    (least, most)
+}
+/// Why nobody could say which places there are for this field.
+priv fn Spec.placeless(s: Spec, t: Thing, f: Field) -> str {
+    if f.kind == .Text { return "a ${f.name} can be any text, so there is no end to the places" }
+    if f.kind != .Number { return "" }
+    let (least, most) = s.bounds(t, f.name)
+    let .Some(a) = least else { return "nothing says what the lowest ${f.name} is" }
+    let .Some(b) = most else { return "nothing says what the highest ${f.name} is" }
+    if b - a + 1 > PLACES { return "there would be ${b - a + 1} places, and $PLACES is the most" }
+    if b < a { return "no ${f.name} is allowed at all" }
+    ""
+}
+/// All the places there are for a field that is a number, a choice or a yes, in Given's words. Nothing for a day, or something else there is: only
+/// whoever looks at the app then knows which there are.
+pub fn Spec.places_of(s: Spec, t: Thing, f: Field) -> Vec<Lit> {
+    match f.kind {
+        .Choice => f.options.map { o => Lit.Text { value: o.clone() } }
+        .Flag => [.Flag { value: true }, .Flag { value: false }]
+        .Number => { let (a, b) = s.bounds(t, f.name); let out: Vec<Lit> = []; if a is .Some(x) { if b is .Some(y) { let i = x; while i <= y && i - x < PLACES { out.push(.Number { value: i }); i += 1 } } }; out }
+        _ => []
+    }
+}
+/// What only the whole file can show to be wrong with a part.
+fn Reader.part_right(r: Reader, p: Drawing) fails { Trouble } {
+    for x in p.facts() {
+        if x is .Number { name } { if r.spec.number_at(name).is_none() { fail r.not("this uses \"$name\", which no longer means anything", "Replace this statement too, or give that name a new meaning.") } }
+        if x is .Value { field, set } { if r.spec.things[r.of(set)].single.is_none() { fail r.not("there can be many $set now, so I don't know whose $field to show", "Replace this statement too, or say again that there is one.") } }
+    }
+    if p.list().is_empty() { return }
+    let t = r.spec.things[r.of(p.list())].clone()
+    if r.spec.outside_of(t.name).is_some() && !p.hands.is_empty() { fail r.not("what is asked of something outside can't be moved about or added here", "Show it without \"let me\".") }
+    for h in p.hands {
+        let f = field_in(t, h.field)
+        let why = r.spec.placeless(t, f)
+        if why.is_empty() { continue }
+        let (least, most) = r.spec.bounds(t, f.name)
+        let hint = if f.kind == .Number { "Say it, such as: ${if least.is_none() { "Refuse anything that leaves ${t.plural} with ${f.name} less than 1. " } else { "" }}${if most.is_none() { "Refuse anything that leaves ${t.plural} with ${f.name} more than 6." } else { "" }}" } else { "What has places is a number between two others, a day, something else there is, or a choice, such as: \"${capital(an(t.name))} has a side of left or right.\"" }
+        fail r.not("$why", hint)
+    }
+}

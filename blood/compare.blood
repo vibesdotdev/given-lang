@@ -174,6 +174,7 @@ fn Spec.facts(s: Spec, names: Vec<(str, str)>) -> Vec<Fact> {
     for x in s.page {
         match x.m {
             .Show { set, .. } => out.push(Fact { key: "shown ${s.thing_said(set)}", yes: "is shown", no: "is not shown", set: known_as(names, set) })
+            .Drawn { m } => { let it = s.drawing_said(m); out.push(Fact { key: it.clone(), yes: "it is there to ${it}", no: "it is not there to ${it}", set: "" }) }
             .Tell { number } => { if s.number_at(number) is .Some(i) {
                 let sum = std.text.join(s.numbers[i].m.sum, " times ")
                 out.push(Fact { key: "counted $sum", yes: if sum.is_empty() { "is counted" } else { "is in the total" }, no: if sum.is_empty() { "is not counted" } else { "is not in the total" }, set: known_as(names, "counted $number?") })

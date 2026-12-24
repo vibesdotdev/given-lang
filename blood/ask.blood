@@ -63,6 +63,7 @@ Answer with only a JSON array, in English: [{"n":1,"readings":[{"clear":["…"],
 fn question(program: str, lines: Vec<(u64, str)>, before: Vec<str>) -> str {
     let forms = ""
     for f in FORMS { forms.push("  $f\n") }
+    for f in DRAWN_FORMS { forms.push("  $f\n") }
     for f in SIGNING_FORMS { forms.push("  $f\n") }
     let asked = std.text.join(lines.map { l => "${l.0}. ${l.1}" }, "\n")
     let wrong = if before.is_empty() { "" } else { "\nWhat you answered before can't be used:\n${std.text.join(before, "\n")}\nAnswer again for the lines above, with sentences of only the kinds shown.\n" }

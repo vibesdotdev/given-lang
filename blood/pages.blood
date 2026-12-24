@@ -203,6 +203,7 @@ fn Spec.goes_to(s: Spec, all: Vec<Address>, us: Vec<Unit>) -> Vec<u64> {
             pages_for(all, s.things[t].name, mut out)
             for c in fields { if c is .Field { name } { if s.things[t].field(name) is .Some(f) { pages_for(all, f.to, mut out) } } }
         }
+        .Drawn { m } => { let t = s.of(m.list()) ?? { continue }; pages_for(all, s.things[t].name, mut out); for c in m.fields { if c is .Field { name } { if s.things[t].field(name) is .Some(f) { pages_for(all, f.to, mut out) } } } }
         .Value { field, set } => { let t = s.of(set) ?? { continue }; if s.things[t].field(field) is .Some(f) { pages_for(all, f.to, mut out) } }
         _ => {}
     } } }

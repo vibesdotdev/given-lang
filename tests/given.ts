@@ -104,7 +104,7 @@ export const lift = (files: Code[]) => ask<Lifted>({ ask: 'lift', files })
 export const now = (s: Spec) => ask<{ text: string }>({ ask: 'now', ...about_(s) }).text
 /** One of each kind of sentence. */
 /** Every kind of sentence, and those for an app that people sign in to, which can't be built without a server. */
-export const [FORMS, SIGNING_FORMS] = given(['forms'], '.').out.trim().split('\n\n').map((x) => x.split('\n')) as [string[], string[]]
+export const [FORMS, SIGNING_FORMS, DRAWN_FORMS] = given(['forms'], '.').out.trim().split('\n\n').map((x) => x.split('\n')) as [string[], string[], string[]]
 
 export type Lit = string | number | boolean
 export type Row = { id: number; [field: string]: string | number | boolean }

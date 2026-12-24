@@ -134,7 +134,7 @@ fn Json.step(mut j: Json, s: Step) {
 }
 pub fn act_name(a: given.Act) -> str { match a { .Add => "add", .Remove => "remove", .Change => "change" } }
 
-priv fn Json.columns(mut j: Json, fields: Vec<Column>) {
+fn Json.columns(mut j: Json, fields: Vec<Column>) {
     j.key("fields")
     j.open('[')
     for c in fields { match c { .Field { name } => j.text(name), .Count { set: s, by } => { j.open('{'); j.says("count", s); j.says("by", by); j.close('}') } } }
@@ -177,6 +177,7 @@ pub fn Json.meaning(mut j: Json, x: Meaning) {
             j.columns(fields)
             if order is .Some(o) { j.key("order"); j.open('{'); j.says("by", o.by); if o.down { j.key("down"); j.flag(true) }; j.close('}') }
         }
+        .Drawn { m } => j.drawing(m)
         .Text { text } => { j.says("kind", "text"); j.says("text", text) }
         .Head { what, text, about } => { j.says("kind", "head"); j.says("what", what); j.says("text", text); if about is .Some(x) { j.says("of", x) } }
         .Tell { number } => { j.says("kind", "tell"); j.says("number", number) }

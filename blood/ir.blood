@@ -133,6 +133,7 @@ pub enum Meaning {
     Promise { what: Limit },
     Told { m: OwnWords }, // what someone is told when a statement refuses: tells.blood
     Show { set: str, way: str, fields: Vec<Column>, title: str, order: Option<Order> }, // title: the column that says what a line is about, if a sentence says so
+    Drawn { m: Drawing }, // shown in a way that somebody else draws: parts.blood
     Head { what: str, text: str, about: Option<str> }, // what the page says about itself, and what a picture is of
     Text { text: str },
     Tell { number: str },
@@ -198,7 +199,7 @@ pub struct Spec {
 
 /// Has this a place of its own on the page? A button that each of a set has is wherever they are.
 pub fn Meaning.on_page(x: Meaning) -> bool {
-    match x { .Head { .. } | .Show { .. } | .Text { .. } | .Tell { .. } | .Value { .. } | .Form { .. } | .Link { .. } | .Links | .Header { .. } | .Put { .. } | .Page { .. } | .PageOf { .. } | .Pages | .Facts { .. } | .Ask { .. } => true, .Button { m } => m.set.is_none(), _ => false }
+    match x { .Head { .. } | .Show { .. } | .Drawn { .. } | .Text { .. } | .Tell { .. } | .Value { .. } | .Form { .. } | .Link { .. } | .Links | .Header { .. } | .Put { .. } | .Page { .. } | .PageOf { .. } | .Pages | .Facts { .. } | .Ask { .. } => true, .Button { m } => m.set.is_none(), _ => false }
 }
 
 // ---- words
@@ -352,6 +353,7 @@ priv fn Spec.moves(s: Spec, thing: str, field: str) -> bool {
     for r in s.buttons { if s.sets(r.m.does, thing, field) { return true } }
     for g in s.guards { if g.m.act == .Change && g.m.thing == thing && g.m.field == Option.Some(field.clone()) { return true } }
     for p in s.page { if p.m is .Input { set, field: f } { if f == field && s.is_of(set, thing) { return true } } }
+    for p in s.page { if p.m is .Drawn { m } { if (m.hands.any { h => h.puts && h.field == field }) && s.is_of(m.list(), thing) { return true } } }
     for x in s.statements { if x.forgotten_by == 0 { for m in x.meanings { if m is .Edit { set, fields } { if fields.contains(field) && s.is_of(set, thing) { return true } } } } }
     false
 }
@@ -364,7 +366,7 @@ pub fn Spec.said_guards(s: Spec) -> Vec<Own<Guard>> { s.guards.filter { g => !g.
 
 /// Every set a meaning names and whether it asks who is asking, in the order it says so.
 pub struct Mentions { sets: Vec<str> = [], ones: Vec<str> = [], me: bool = false, it: bool = false, counts: bool = false, days: bool = false }
-priv fn Mentions.set(mut m: Mentions, name: str) { if !m.sets.contains(name) { m.sets.push(name.clone()) } }
+fn Mentions.set(mut m: Mentions, name: str) { if !m.sets.contains(name) { m.sets.push(name.clone()) } }
 pub fn Mentions.expr(mut m: Mentions, e: Expr) {
     match e {
         .Lit { .. } => {}
@@ -419,6 +421,7 @@ pub fn Meaning.mentions(x: Meaning) -> Mentions {
         .Known { what } => match what { .Count { set } => m.set(set), _ => {} }
         .Refuse { what } | .Promise { what } => m.limit(what)
         .Show { set, fields, .. } => { m.set(set); for c in fields { if c is .Count { set: s, .. } { m.set(s) } } }
+        .Drawn { m: d } => m.drawing(d)
         .Value { set, .. } | .Input { set, .. } | .Edit { set, .. } | .Seek { set, .. } => m.set(set)
         .Button { m: b } => { if b.set is .Some(s) { m.set(s) }; for e in b.does { m.effect(e) } }
         .Example { m: e } => { for s in e.does { if s is .Does(x) { m.effect(x) } }; if e.then is .Some(t) { m.some(t.1) } }

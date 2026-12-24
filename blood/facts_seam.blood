@@ -106,6 +106,7 @@ fn Seam.part(mut x: Seam, m: Meaning, n: str, at: u64) {
     match m {
         .Tell { number } => if !x.numbers.contains(number) { x.numbers.push(number.clone()) }
         .Value { field, set } => { x.whole(set); x.read(set, field) }
+        .Drawn { .. } => {} // refused before this: Spec.no_parts_there
         .Button { m: b } => for i in 0..s.buttons.len() { if s.buttons[i].n == n && s.buttons[i].m.label == b.label && s.buttons[i].m.set.is_none() { x.press(i) } }
         .Form { thing, fields } => {
             let t = s.named(thing)
