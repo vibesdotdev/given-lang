@@ -484,12 +484,17 @@ fn Reader.check_value(mut r: Reader, f: Field, v: Value, who: Option<u64>) fails
     }
     let said = if f.kind == .Ref { f.to.clone() } else { kind_name(f.kind) }
     if kind is .Some(k) {
-        if k.kind != f.kind || (f.kind == .Ref && k.to != f.to) { fail r.not("${f.name} is a $said, and this is a ${if k.kind == .Ref { k.to.clone() } else { kind_name(k.kind) }}", "") }
+        if k.kind != f.kind || (f.kind == .Ref && k.to != f.to) { fail r.not("${f.name} is ${an(said)}, and this is ${an(if k.kind == .Ref { k.to.clone() } else { kind_name(k.kind) })}", "") }
     }
-    if v is .Named(name) { if name == "me" {
-        let me = r.name(r.asker()?)
-        if !(f.kind == .Ref && f.to == me) { fail r.not("${f.name} can't be me", "I am a $me.") }
-    } }
+    if v is .Named(name) {
+        if name == "me" {
+            let me = r.name(r.asker()?)
+            if !(f.kind == .Ref && f.to == me) { fail r.not("${f.name} can't be me", "I am a $me.") }
+        } else if r.spec.one(name) is .Some(i) {
+            let one = r.spec.ones[i].m.thing.clone()
+            if !(f.kind == .Ref && f.to == one) { fail r.not("${f.name} is ${an(said)}, and $name is ${an(one)}", "") }
+        }
+    }
     let .Lit { value } = v else { return }
     let ok = match f.kind {
         .Flag => value is .Flag(_)
@@ -882,8 +887,8 @@ fn Reader.compare(mut r: Reader, t: u64, who: Option<u64>) -> Vec<Pred> fails { 
     let value = r.value(who, r.spec.things[t].field(name))?
     r.ordered(op, if name == "id" { .Some(Field { name: "id", kind: .Ref, to: r.name(t) }) } else { r.spec.things[t].field(name) })?
     if name == "id" {
-        if value is .Its(field) { let i = if r.same { r.row } else { who }; if field != "id" && i is .Some(at) { if r.known(at, field)? is .None { r.gains(at, Field { name: field.clone(), kind: .Ref, to: r.name(t) })? } } } // or a slip in its name would find nothing, and say nothing
         if value is .Lit(x) { if !(x is .Number(_)) { fail r.not("id can't be ${show_lit(x)}", "It is a number.") } }
+        r.check_value(Field { name: "id", kind: .Ref, to: r.name(t) }, value, who)? // the number of something else, or a slip in its name, would find one that has nothing to do with it
     } else { r.fits(t, name, value, who)? }
     [.Two { field: name, op, value }]
 }

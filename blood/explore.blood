@@ -8,6 +8,16 @@ const MAX_CHANGES: u64 = 3000000
 const MAX_KINDS: u64 = 100000 // of one thing: with more ways to make it than this, only every two fields of it are tried together
 const VAST_SITUATIONS: u64 = 5000 // and then a longer look says little more
 const VAST_CHANGES: u64 = 300000
+/// What there is to try with, for one whole check: counted and not timed, so that every computer finds the same. A change takes longer to
+/// try the more there is in a program, so it counts for more there.
+pub struct Purse { left: u64, longer: bool = false }
+const PURSE: u64 = 40000000 // some 10 seconds, on a slow computer
+/// Whoever asks for more of each thing has more time. And whoever says that it may take longer has ten times as much of all of it.
+pub fn Purse.new(scope: u64, longer: bool = false) -> Purse { Purse { left: PURSE * (if scope > 2 { scope } else { 1 }) * (if longer { 10 } else { 1 }), longer } }
+/// Hands out part of it. What is not used comes back with `back`.
+pub fn Purse.lend(mut p: Purse, much: u64) -> Purse { let x = if much < p.left { much } else { p.left }; p.left -= x; Purse { left: x, longer: p.longer } }
+pub fn Purse.back(mut p: Purse, x: Purse) { p.left += x.left }
+
 /// Up to about this many situations, there is time to try more numbers.
 const FEW: u64 = 5000
 const MANY: u64 = 20000
@@ -450,7 +460,7 @@ pub fn Search.new(all: Machine, r: Reach, scope: u64, tries: Tries, room: Room) 
     let m = all.clone()
     m.looked = r.looked.clone()
     m.used = r.used.clone()
-    if !r.me { m.door = .None } // where nobody signs in while it is tried, all is asked by someone who may
+    m.door = all.at_the_door(r)
     m.guards = []
     for i in 0..all.guards.len() { if r.guards[i] { m.guards.push(all.guards[i].clone()) } }
     m.refuses = []
@@ -668,6 +678,55 @@ pub fn Search.renamed(s: Search, move w: World) -> World {
     out
 }
 
+/// Are these two the same but for which number each thing has? What takes too long to find out is taken for different.
+pub fn Search.same_but_for_ids(s: Search, a: World, b: World) -> bool {
+    let rows: Vec<(u64, u64)> = []
+    for t in 0..s.m.things.len() {
+        if a.size(s.m, t) != b.size(s.m, t) { return false }
+        for i in 0..a.size(s.m, t) { rows.push((t, i)) }
+    }
+    let tries: u64 = 5000
+    s.pair_up(a, b, rows, [], mut tries)
+}
+/// `to`: which one in `b` each of the first ones in `a` is.
+priv fn Search.pair_up(s: Search, a: World, b: World, rows: Vec<(u64, u64)>, to: Vec<u64>, mut tries: u64) -> bool {
+    let m: view Machine = s.m
+    if tries == 0 { return false }
+    tries -= 1
+    if to.len() == rows.len() {
+        let me = if a.me == 0 { 0 } else if m.me is .Some(users) { s.paired(a, b, rows, to, users, a.me) } else { a.me }
+        if me != b.me { return false }
+        for k in 0..rows.len() {
+            let (t, i) = rows[k]
+            for f in 0..m.things[t].fields.len() {
+                if !m.looked[t][f] || m.things[t].kinds[f] != .Ref { continue }
+                let x = a.cell(m, t, i, f + 1)
+                let y = b.cell(m, t, to[k], f + 1)
+                if x is .Number(n) { if y != (Lit.Number { value: s.paired(a, b, rows, to, m.things[t].to[f], n.to_u64()).to_i64() }) { return false } } else if x != y { return false }
+            }
+        }
+        return true
+    }
+    let (t, i) = rows[to.len()]
+    for j in 0..b.size(m, t) {
+        let taken = false
+        for k in 0..to.len() { if rows[k].0 == t && to[k] == j { taken = true } }
+        if taken || (!s.plans[t].alike && a.id(m, t, i) != b.id(m, t, j)) { continue }
+        let same = true
+        for f in 0..m.things[t].fields.len() { if m.things[t].kinds[f] != .Ref && a.cell(m, t, i, f + 1) != b.cell(m, t, j, f + 1) { same = false } }
+        if !same { continue }
+        let more = to.clone()
+        more.push(j)
+        if s.pair_up(a, b, rows, more, mut tries) { return true }
+    }
+    false
+}
+/// Which number the one with this number has in the other. One that isn't there keeps its own.
+priv fn Search.paired(s: Search, a: World, b: World, rows: Vec<(u64, u64)>, to: Vec<u64>, t: u64, id: u64) -> u64 {
+    for k in 0..rows.len() { if rows[k].0 == t && a.id(s.m, t, rows[k].1) == id { return b.id(s.m, t, to[k]) } }
+    id
+}
+
 // ---- every change there is to try
 
 priv const SELF: Lit = .Number { value: -1 }
@@ -810,21 +869,32 @@ priv fn Search.answers(s: Search, w: World, o: Outside, id: u64, mut out: Vec<Ch
 pub struct Visit { world: World, from: u64, by: Change }
 /// What could be asked for, and came to an end not even once.
 pub struct Never { kind: (u64, u64), by: Change, needs: Option<Room> }
-pub struct Seen { visits: Vec<Visit>, known: Set<World>, changes: u64 = 0, full: bool = false, never: Vec<Never> = [], done: Vec<(u64, u64)> = [], made: Vec<bool>, vast: bool }
+pub struct Seen { visits: Vec<Visit>, known: Set<World>, changes: u64 = 0, full: bool = false, never: Vec<Never> = [], done: Vec<(u64, u64)> = [], made: Vec<bool>, vast: bool, steps: u64 = 0, much: u64 = 1000000000, most: u64, room: u64 }
 
 pub fn Search.begin(s: Search) -> Seen {
     let start = s.m.empty()
     let known: Set<World> = Set.new<World>()
     known.insert(start.clone())
-    let seen = Seen { visits: [], known: move known, made: Vec.filled<bool>(s.m.things.len(), false), vast: s.vast }
+    let seen = Seen { visits: [], known: move known, made: Vec.filled<bool>(s.m.things.len(), false), vast: s.vast, most: if s.vast { VAST_CHANGES } else { MAX_CHANGES }, room: if s.vast { VAST_SITUATIONS } else { MAX_SITUATIONS } }
     seen.look(start)
     seen.visits.push(Visit { world: move start, from: 0, by: .Restart })
     seen
 }
+/// Keeps to what is left, and says what a change counts for here.
+pub fn Seen.within(mut s: Seen, m: Machine, p: Purse) -> u64 {
+    let each: u64 = 10 + m.rules.len() + m.refuses.len()
+    for x in m.used { if x { each += 1 } }
+    s.much = p.left / each
+    if p.longer { s.most *= 10; s.room *= 10 }
+    each
+}
+pub fn Purse.pay(mut p: Purse, s: Seen, each: u64) { let x = s.steps * each; p.left -= if x < p.left { x } else { p.left } }
+/// It stopped because there was nothing left to try with, and with more it could go on.
+pub fn Seen.spent(s: Seen) -> bool { s.steps > s.much }
 priv fn Seen.look(mut s: Seen, w: World) { for t in 0..w.tables.len() { if !w.tables[t].is_empty() { s.made[t] = true } } }
 /// Is there time to go on from situation `i`?
 pub fn Seen.more(s: Seen, i: u64) -> bool { i < s.visits.len() && !s.past() }
-priv fn Seen.past(s: Seen) -> bool { s.known.len() > (if s.vast { VAST_SITUATIONS } else { MAX_SITUATIONS }) || s.changes > (if s.vast { VAST_CHANGES } else { MAX_CHANGES }) }
+priv fn Seen.past(s: Seen) -> bool { s.known.len() > s.room || s.changes > s.most || s.steps > s.much }
 /// There was more to try than there is time for.
 pub fn Seen.out(s: Seen) -> bool { s.vast || s.past() }
 priv fn sort_of(a: Change) -> (u64, u64) {
@@ -834,6 +904,7 @@ pub fn Search.tire(mut s: Search, end: Outcome) { if end is .Loop { grows, .. } 
 /// Remember how this went.
 pub fn Seen.note(mut s: Seen, a: Change, end: Outcome) {
     s.changes += 1
+    s.steps += 1
     let kind = sort_of(a)
     if end is .Full { .. } { s.full = true }
     if s.done.contains(kind) { return }
@@ -862,9 +933,10 @@ pub fn Seen.widen(s: Seen, mut room: Room) -> bool {
     } } }
     more
 }
+pub const TOO_MUCH: str = "There is more to try than I have room for."
 /// Why what was covered is not everything it should have been, if it is not.
 pub fn Search.short(s: Search, seen: Seen) -> Vec<str> {
-    if seen.out() { return ["There is more to try than I have room for. I stopped after ${seen.known.len()} situations and ${seen.changes} changes."] }
+    if seen.out() { return ["$TOO_MUCH I stopped after ${seen.known.len()} situations and ${seen.changes} changes."] }
     let m: view Machine = s.m
     let out: Vec<str> = []
     for x in seen.never { if !seen.done.contains(x.kind) {
@@ -893,7 +965,7 @@ pub fn Machine.cases(all: Machine, scope: u64, most: u64, one: bool) -> Cases {
     while seen.more(i) {
         let w = seen.visits[i].world.clone()
         for a in s.changes(w) {
-            let end = s.m.step(w, a, s.order, false)
+            let (end, so) = s.m.step_and_ids(w, a, s.order, false)
             seen.note(a, end)
             s.tire(end)
             tried += 1
@@ -903,7 +975,7 @@ pub fn Machine.cases(all: Machine, scope: u64, most: u64, one: bool) -> Cases {
             let real = !(a is .Restart | .Sign { .. })
             match end {
                 .Ok { world, .. } => {
-                    if wanted && real { out.push(Case { world: w.clone(), by: a.clone(), result: .Some(world.clone()), after: world.clone(), link: false }) }
+                    if wanted && real { out.push(Case { world: w.clone(), by: a.clone(), result: .Some(so.clone()), after: so.clone(), link: false }) }
                     if !wanted || out.len() < most { seen.add(world.clone(), i, a) }
                 }
                 .Refused { link, .. } => if wanted && real { out.push(Case { world: w.clone(), by: a.clone(), result: .None, after: w.clone(), link }) }
@@ -948,9 +1020,10 @@ pub fn Machine.wander(all: Machine, scope: u64) -> Cases {
                 seed = seed * 48271 % 2147483647
                 let a = some[seed % some.len()].clone()
                 if a is .Restart { continue }
-                match s.m.step(w, a, s.order, false) {
+                let (end, real) = s.m.step_and_ids(w, a, s.order, false)
+                match end {
                     .Ok { world, .. } => {
-                        if !(a is .Sign { .. }) { out.push(Case { world: w.clone(), by: a.clone(), result: .Some(world.clone()), after: world.clone(), link: false }) }
+                        if !(a is .Sign { .. }) { out.push(Case { world: w.clone(), by: a.clone(), result: .Some(real.clone()), after: real.clone(), link: false }) }
                         for _n in 0..(if a is .Add { .. } { 3u64 } else { 1u64 }) { next.push(world.clone()) } // more often than not, there is more
                     }
                     .Refused { link, .. } => if !(a is .Sign { .. }) { out.push(Case { world: w.clone(), by: a.clone(), result: .None, after: w.clone(), link }) }

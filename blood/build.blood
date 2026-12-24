@@ -9,7 +9,7 @@ namespace given.english
 //   {"ask":"try","program":…,"dir":"…","cases":[…]}   {"results":[…]}, one for each case, and "says" if running it prints something
 //
 // The program is in the published form: see core.blood. A case is a situation, who is asking (0 is nobody), and what changes. New
-// things get the lowest id that is free.
+// things get the lowest id that nobody has, or had since the change began: what takes the place of something is not the same thing.
 //
 //   {"world":{"users":[{"id":1,"name":"a"}]},"me":0,"change":{"do":"remove","set":"users","id":1}}
 //
@@ -64,7 +64,7 @@ pub fn Spec.alone(s: Spec, by: str) -> str {
     "Statement $n has people sign in, which takes a server that lets them in, and ${if by.is_empty() { "here there is none" } else { "$by alone isn't one" }}. So nothing was written. Say in app.build.given what makes the page and what makes the server: \"Build the server with TypeScript.\""
 }
 /// Every file of a program in what this target makes.
-pub fn units(spec: Spec, asked: Target, own: Vec<File> = [], ways: Vec<(str, str)> = []) -> Vec<File> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd } {
+pub fn units(spec: Spec, asked: Target, own: Vec<File> = [], ways: Vec<(str, str)> = []) -> Vec<File> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, given.Odd } {
     let target = asked.writer()
     let pages = match target { .Kit { kit } => kit.does("pages"), _ => false }
     if pages { if spec.bare_header() is .Some(n) { fail Stopped { why: "Statement $n asks for a header, and nothing says what is in it. Say what the page is called: \"The page is called \"…\".\" Or put something in it: \"Put … in the header.\"" } } }
@@ -73,7 +73,7 @@ pub fn units(spec: Spec, asked: Target, own: Vec<File> = [], ways: Vec<(str, str
     match target { .Blood => spec.in_blood(), .Sqlite => spec.in_sqlite(), .Postgres => spec.in_postgres(), .Mysql => spec.in_mysql(), .Program { path, name } => generated(spec, .Itself { path: path.clone() }, name)?, .Kit { kit } => kit.units(spec, own, ways)? }
 }
 /// Holds what is in a folder to the sentences, whoever wrote it, with at most so many changes.
-pub fn hold(spec: Spec, asked: Target, dir: str, upto: u64, most: u64 = 4000) -> Built needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd, std.sys.IoError } {
+pub fn hold(spec: Spec, asked: Target, dir: str, upto: u64, most: u64 = 4000) -> Built needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, given.Odd, std.sys.IoError } {
     let target = asked.writer()
     let out = Built {}
     let held = try { match target { .Blood => spec.held_in_blood(dir, upto)?, _ => spec.held(target, dir, upto, most)? } } catch { Untried { why } => { out.untried = why; Held { cases: 0, wrong: "" } }, _ => ? }
@@ -132,7 +132,7 @@ fn Lock.now_built(mut l: Lock, next: Output) { if (l.built.find_index { b => b.t
 /// Why what is in this folder can't be made into an app, asked of what the target says for that. It needs what "given run" puts beside it: with
 /// `asked` false, that wasn't there. What somebody edited by hand can do what the sentences say and still be broken like this.
 pub struct Compiled { asked: bool, wrong: str = "" }
-pub fn compiled(target: Target, dir: str, beside: str) -> Compiled needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, std.sys.IoError } {
+pub fn compiled(target: Target, dir: str, beside: str) -> Compiled needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     let .Kit { kit } = target else { return Compiled { asked: false } }
     let .Some(r) = kit.run else { return Compiled { asked: false } }
     if r.compiles.is_empty() { return Compiled { asked: false } }
@@ -142,13 +142,13 @@ pub fn compiled(target: Target, dir: str, beside: str) -> Compiled needs { std.s
     if !gone.is_empty() { return Compiled { asked: false } }
     let words: Vec<str> = []
     for w in r.compiles { words.push(gaps_filled(w, [("built", .Text(std.path.relative(beside, dir)))])?) }
-    let ran = run(program, words.slice(1, words.len()), beside, std.bytes.Bytes.new())?
+    let ran = run(program, words.slice(1, words.len()), beside, std.bytes.Bytes.new(), "$program, which is looking over what was written")?
     let why = std.text.trim("${ran.err}\n${ran.out}")
     Compiled { asked: true, wrong: if ran.ok { "" } else if why.is_empty() { "${std.text.join(words, " ")} did not end well, and didn't say why." } else { why.clone() } }
 }
 
 /// `own`: patterns of whoever makes the app. With `aside`, it is tried in that folder first, and `dir` stays as it was unless it does what the sentences say.
-pub fn build(spec: Spec, target: Target, dir: str, mut lock: Lock, upto: u64, aside: str = "", own: Vec<File> = []) -> Built needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd, std.sys.IoError } {
+pub fn build(spec: Spec, target: Target, dir: str, mut lock: Lock, upto: u64, aside: str = "", own: Vec<File> = []) -> Built needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, given.Odd, std.sys.IoError } {
     let units = units(spec, target, own)?
     units.sort_by { (a: File, b: File) -> Ordering => a.path.cmp(b.path) }
     let name = target.name()
@@ -193,22 +193,31 @@ fn own_folder() -> str needs { std.sys.Env, std.sys.Fs } fails { std.sys.IoError
     std.sys.Fs.create_dir_mode(at, 448u32)? // 0700, and it stops if someone was there first
     at
 }
-/// Runs a program in a folder with this to read, and waits for it to finish.
-fn run(program: str, args: Vec<str>, dir: str, input: std.bytes.Bytes) -> Ran needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+/// How long a program may take. It only ends what would never end: what is seconds of work takes minutes on a computer that has a lot else to do.
+const PATIENT: u64 = 30
+fn too_long(name: str) -> str { "$name hadn't finished after $PATIENT minutes, so I stopped it. Either it never ends, or this computer has too much else to do. Try it again when there is less." }
+/// After this long, whoever is looking hears what it waits for.
+const SILENT: u64 = 20
+fn waiting(what: str) needs { std.sys.Stdio } { if !what.is_empty() && std.sys.Stdio.is_tty(2) { std.sys.Stdio.eprintln("Still waiting for $what.") } }
+/// Runs a program in a folder with this to read, and waits for it to finish. `what`: what there is to wait for, when that can take long.
+fn run(program: str, args: Vec<str>, dir: str, input: std.bytes.Bytes, what: str = "") -> Ran needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     let c = std.sys.command(program)
     c.args = args.clone()
     c.cwd = dir.clone()
-    c.timeout_ns = 300000000000
+    c.timeout_ns = PATIENT * 60000000000
     // What it says goes to files, so that neither side can be left waiting for the other to listen.
     let at = own_folder()?
-    let said = try { run_in(at, c, input)? } catch { e => { try { std.sys.Fs.remove_tree(at)? } catch { _ => {} }; fail e } }
+    let said = try { run_in(at, c, input, what)? } catch { e => { try { std.sys.Fs.remove_tree(at)? } catch { _ => {} }; fail e } }
     try { std.sys.Fs.remove_tree(at)? } catch { _ => {} }
     said
 }
-fn run_in(at: str, c: std.sys.Command, input: std.bytes.Bytes) -> Ran needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+fn run_in(at: str, c: std.sys.Command, input: std.bytes.Bytes, what: str) -> Ran needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     let options = std.sys.SpawnOptions { stdin: .Pipe, stdout: .File { path: "$at/out" }, stderr: .File { path: "$at/err" }, own_group: true, reset_sigpipe: true }
     let child = std.sys.spawn_io(c, options)?
     try { child.write_all(input)? } catch { _ => {} } // it may well stop without reading everything
+    child.close_stdin()
+    let done = try { child.wait_within(SILENT * 1000000000)? } catch { _ => .Some(.Code { code: 1 }) } // what is wrong is said when it is closed
+    if done.is_none() { waiting(what) }
     let ok = std.sys.IoChild.close_exit(move child)? == std.sys.Exit.Code { code: 0 }
     Ran { ok, out: said_in("$at/out"), err: said_in("$at/err") }
 }
@@ -216,17 +225,18 @@ fn said_in(path: str) -> str needs { std.sys.Fs } { try { std.text.from_utf8_los
 
 // ---- a target that is a program
 
-fn ask(who: Who, name: str, what: str, message: std.bytes.Bytes) -> std.json.Value needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, Untried } {
+fn ask(who: Who, name: str, what: str, message: std.bytes.Bytes) -> std.json.Value needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, Untried } {
+    let long = "$name, which is ${if what == "try" { "trying what was written" } else { "writing" }}"
     let ran = try {
         match who {
-            .Itself { path } => run(path, [], "", message)?
+            .Itself { path } => run(path, [], "", message, long)?
             .Words { words, needs } => {
                 let (program, gone) = found_program(words[0], needs, true)
                 if !gone.is_empty() { fail Untried { why: "$name needs $gone." } }
-                run(program, words.slice(1, words.len()), "", message)?
+                run(program, words.slice(1, words.len()), "", message, long)?
             }
         }
-    } catch { std.sys.IoError { .. } => fail Stopped { why: "$name can't be run." }, _ => ? }
+    } catch { std.sys.IoError { kind, .. } => fail Stopped { why: if kind == .TimedOut { too_long(name) } else { "$name can't be run." } }, _ => ? }
     answer(ran, name, what)?
 }
 fn answer(ran: Ran, name: str, what: str) -> std.json.Value fails { Stopped } {
@@ -236,7 +246,7 @@ fn answer(ran: Ran, name: str, what: str) -> std.json.Value fails { Stopped } {
 fn first(s: str, most: u64) -> str { if s.len <= most { s.clone() } else { let b: [u8] = s; std.text.from_utf8_lossy(b[0..most]) } }
 fn last(s: str, most: u64) -> str { if s.len <= most { s.clone() } else { let b: [u8] = s; std.text.from_utf8_lossy(b[b.len - most..b.len]) } }
 
-fn generated(spec: Spec, who: Who, name: str) -> Vec<File> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd } {
+fn generated(spec: Spec, who: Who, name: str) -> Vec<File> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, given.Odd } {
     let j = Json.new()
     j.open('{')
     j.says("ask", "generate")
@@ -341,7 +351,7 @@ fn Spec.set_ids(s: Spec, m: given.Machine, w: given.World, name: str) -> Vec<u64
 fn Spec.shown(s: Spec) -> str { let out = ""; for p in s.page { if p.m is .Text(text) { out.push(text); out.push("\n") } }; out }
 
 /// `server`: where the server is that a page asks, which is then held to them together with it.
-fn Spec.held(s: Spec, target: Target, dir: str, upto: u64, most: u64, server: str = "") -> Held needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, Untried, given.Odd, std.sys.IoError } {
+fn Spec.held(s: Spec, target: Target, dir: str, upto: u64, most: u64, server: str = "", side: Side = .Whole) -> Held needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, Untried, given.Odd, std.sys.IoError } {
     let name = target.name()
     let c = lower(s)
     let all = given.Machine.new(c)?.cases(upto, if target is .Mysql && most > 1000 { 1000 } else { most }, false)
@@ -354,7 +364,7 @@ fn Spec.held(s: Spec, target: Target, dir: str, upto: u64, most: u64, server: st
     // Whoever wrote it tries it: nobody else knows how it is started.
     let who: (Who, str, str) = match target {
         .Program { path, .. } => (Who.Itself { path: path.clone() }, dir.clone(), "")
-        .Kit { kit } => if kit.tries(dir) is .Some(x) { (x.0.asked(), x.1.clone(), x.0.told(s, if server.is_empty() { .Whole } else { .Page })?) } else { fail Untried { why: "$name has no \"program\" that tries what it wrote." } }
+        .Kit { kit } => if kit.tries(dir) is .Some(x) { (x.0.asked(), x.1.clone(), x.0.told(s, side)?) } else { fail Untried { why: "$name has no \"program\" that tries what it wrote." } }
         _ => fail Untried { why: "Given knows no way to try what $name wrote." }
     }
     let j = Json.new()
@@ -397,14 +407,14 @@ fn Spec.compared(s: Spec, name: str, all: given.Cases, said: std.json.Value) -> 
 }
 priv const OLD: str = "is too old to run TypeScript" // try.mjs says so
 /// Runs one of the scripts kept here with whatever there is to run it.
-fn run_script(name: str, script: str, message: std.bytes.Bytes, by: Vec<str>, needs: str) -> std.json.Value needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, Untried, std.sys.IoError } {
+fn run_script(name: str, script: str, message: std.bytes.Bytes, by: Vec<str>, needs: str) -> std.json.Value needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, Untried, std.sys.IoError } {
     let at = own_folder()?
     let file = "$at/try.mjs"
     write(file, "$script\nawait main()\n")?
     let ran: Option<Ran> = .None
     for x in by {
         let args: Vec<str> = if x == "deno" { ["run", "-A", "--unstable-sloppy-imports", file.clone()] } else { [file.clone()] }
-        let tried: Option<Ran> = try { .Some(run(x, args, "", message)?) } catch { std.sys.IoError { .. } => .None }
+        let tried: Option<Ran> = try { .Some(run(x, args, "", message, "$x, which is trying what was written")?) } catch { std.sys.IoError { kind, .. } => { if kind == .TimedOut { fail Stopped { why: too_long(x) } }; .None } }
         if tried is .Some(r) { ran = .Some(r.clone()); if r.ok || !std.text.contains(r.err, OLD) { break } }
     }
     try { std.sys.Fs.remove_tree(at)? } catch { _ => {} }
@@ -468,7 +478,7 @@ fn Spec.differs(s: Spec, m: given.Machine, x: given.Case, got: std.json.Value) -
 
 // ---- Blood, which is compiled once with every change in it. What is left there keeps holding the code to them.
 
-fn Spec.held_in_blood(s: Spec, dir: str, upto: u64) -> Held needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Untried, given.Odd, std.sys.IoError } {
+fn Spec.held_in_blood(s: Spec, dir: str, upto: u64) -> Held needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Untried, given.Odd, std.sys.IoError } {
     let all = given.Machine.new(lower(s))?.cases(upto, 1500, true)
     let many = all.all.len()
     if many == 0 && s.does_something() { return Held { cases: 0, wrong: NOTHING } }
@@ -482,9 +492,9 @@ fn Spec.held_in_blood(s: Spec, dir: str, upto: u64) -> Held needs { std.sys.Env,
     }
     Held { cases: many, wrong: "" }
 }
-fn in_blood(args: Vec<str>, dir: str) -> Ran needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Untried } {
+fn in_blood(args: Vec<str>, dir: str) -> Ran needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Untried } {
     let home = "${std.sys.Env.var("HOME") ?? ""}/.blood/bin/blood"
-    try { run("blood", args, dir, std.bytes.Bytes.new())? } catch { std.sys.IoError { .. } => try { run(home, args, dir, std.bytes.Bytes.new())? } catch { std.sys.IoError { .. } => fail Untried { why: "Trying what was generated needs Blood, and it is not here: https://blood-lang.org" } } }
+    try { run("blood", args, dir, std.bytes.Bytes.new(), "blood, which is trying what was written")? } catch { std.sys.IoError { .. } => try { run(home, args, dir, std.bytes.Bytes.new(), "blood, which is trying what was written")? } catch { std.sys.IoError { .. } => fail Untried { why: "Trying what was generated needs Blood, and it is not here: https://blood-lang.org" } } }
 }
 
 /// A value as one piece of a line, with every text by its place in a list, so that no text can be mistaken for the line around it.

@@ -29,7 +29,7 @@ priv fn to_run(path: str, to: str, p: Paint) -> given.english.Kit needs { std.sy
 }
 
 /// Starts a program where people see what it says. It gets the same Ctrl-C, and what it reads ends when this one does.
-fn started(words: Vec<str>, needs: Vec<given.english.NeededProgram>, name: str, dir: str, quiet: bool = false) -> std.sys.IoChild needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Halt } {
+fn started(words: Vec<str>, needs: Vec<given.english.NeededProgram>, name: str, dir: str, quiet: bool = false) -> std.sys.IoChild needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Halt } {
     let (program, gone) = given.english.found_program(words[0], needs, true)
     if !gone.is_empty() { fail Halt { why: "$name needs $gone." } }
     let c = std.sys.command(program)
@@ -83,10 +83,12 @@ priv fn rebuilt(k: given.english.Kit, beside: Option<Together>, path: str, dir: 
             if !same { fail Halt { why: "The app is now made of something else. To see that, stop this and run it again." } }
         }
         let lock = lock_of(path)?
-        let known = check_file(path, spec, mut lock, upto, false, p, mut out)?
-        if known == .Holds { lock.statements = given.english.meanings_of(spec)? }
+        let known = check_file(path, spec, mut lock, upto, false, false, p, mut out)?
+        // Running it is how someone tries what they said. What nobody could settle is said first, and isn't in the way. What breaks is.
+        let fine = known == .Holds || known == .Unsure
+        if fine { lock.statements = given.english.meanings_of(spec)? }
         save(path, lock)?
-        if known == .Holds {
+        if fine {
             let new = New { right: true }
             let b = if beside is .Some(t) { let x = t.build(path, spec, dir, mut lock, upto)?; new.page = x.page.any_new(); new.server = x.server.any_new(); x.all() }
                 else { given.english.build(spec, .Kit { kit: k.clone() }, "$dir/${k.name}", mut lock, upto, "$dir/.given/${k.name}", given.english.own_patterns(folder_of(path), k.name)?)? }
@@ -94,7 +96,9 @@ priv fn rebuilt(k: given.english.Kit, beside: Option<Together>, path: str, dir: 
             if !b.wrong.is_empty() { fail Halt { why: "${p.with(31, "What ${if beside is .Some(t) { t.said() } else { k.name }} wrote does not do what the sentences say:")}\n${b.wrong}" } }
             if !b.broken.is_empty() { fail Halt { why: "${p.with(31, "What ${k.name} would write can't be made into an app:")}\n  ${b.broken}" } }
             save(path, lock)?
+            let unsure = out.unsure.clone()
             out = Printed {}
+            for x in unsure { out.line(x) }
             for x in unsettled_in(spec, lock) { out.line("${p.with(33, "not in the app yet")}  Statement $x") }
             for f in b.edited { out.line("${p.with(33, "left alone")}  $f: it was edited by hand") }
             if !b.untried.is_empty() { out.line("${p.with(33, "not tried")}  ${b.untried}") }
@@ -197,7 +201,7 @@ fn run_app(path: str, to: str, dir: str, upto: u64, p: Paint) needs { std.sys.En
     while !rebuilt(k, beside, path, at, upto, true, !to.is_empty(), p)?.right { was = changed_from(was, path) }
     let port = free_port()?
     let asked = free_port()?
-    let known = load(path, p)?.known_of(if beside.is_some() { .Page } else { .Whole }, [("app", .Text(name.clone())), ("built", .Text(k.name.clone())), ("port", .Text("$port")), ("server", .Text(if beside.is_some() { "http://127.0.0.1:$asked" } else { "" }))])
+    let known = load(path, p)?.known_of(if beside is .Some(t) { given.english.Side.Page { finds: t.finds() } } else { given.english.Side.Whole }, [("app", .Text(name.clone())), ("built", .Text(k.name.clone())), ("port", .Text("$port")), ("server", .Text(if beside.is_some() { "http://127.0.0.1:$asked" } else { "" }))])
     made_ready(k, k.name, r, path, at, known, p)?
     let words = in_words(r.start, known)?
     let address = if r.address.is_empty() { "" } else { given.english.gaps_filled(r.address, known)? }
@@ -211,7 +215,7 @@ fn run_app(path: str, to: str, dir: str, upto: u64, p: Paint) needs { std.sys.En
         let kept_at = whole_path("${folder_of(path)}/$name.data")?
         kept = data_folder(path, kept_at)?
         // What is around a server can go by the sentences too, such as what it has to ask elsewhere.
-        let its = load(path, p)?.known_of(.Server, [("app", .Text(name.clone())), ("built", .Text(t.server_in.clone())), ("port", .Text("$asked")), ("mode", .Text("making")), ("data", .Text(kept_at))])
+        let its = load(path, p)?.known_of(.Server { finds: t.finds() }, [("app", .Text(name.clone())), ("built", .Text(t.server_in.clone())), ("port", .Text("$asked")), ("mode", .Text("making")), ("data", .Text(kept_at))])
         made_ready(t.server, "${t.server_in} server", t.serve.run, path, at, its, p)?
         serving = in_words(t.serve.run.start, its)?
         if !t.serve.anyone.is_empty() && !load(path, p)?.signs.is_empty() { its.push(("address", .Text(address.clone()))); lets = in_words(t.server.from_there(t.serve.anyone), its)? }

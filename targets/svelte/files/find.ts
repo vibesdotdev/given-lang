@@ -1,4 +1,4 @@
-// What someone looks for in a list, and what matches it. It is in the address of the page too, so that it can be sent to somebody and is
+// What someone looks for in a list. What matches it is in match.ts of the logic. It is in the address of the page too, so that it can be sent to somebody and is
 // there after a reload, and Back undoes a step of looking. Nothing here knows about the app.
 
 import { tick } from 'svelte'
@@ -77,37 +77,18 @@ export function looking<K extends string>(list: string, by: Record<K, string[] |
       first?.focus()
     },
     /** The keyboard goes on from the first of the new ones. */
-    async more(button: HTMLElement) {
+    async more(button: HTMLElement, there?: () => Promise<void>) {
       const list = button.parentElement!.querySelector('ul, tbody')!
       const from = list.children.length
       asks({ shown: now.shown + step }, false)
       await tick()
+      if (there) { await there(); await tick() } // a server is asked for them
       const next = list.children[from] as HTMLElement | undefined
       if (next) next.tabIndex = -1
       next?.focus()
     },
   }
 }
-
-// ---- what matches
-
-const ALIKE: Record<string, string> = { Ø: 'O', Ł: 'L', Đ: 'D', Ħ: 'H', Ŧ: 'T', Æ: 'AE', Œ: 'OE' }
-/** A text without what doesn't count: "Café" is CAFE, "Straße" is STRASSE and "Łódź" is LODZ. */
-export const folded = (text: string) => (/^[\x20-\x7e]*$/.test(text) ? text.toUpperCase() : text.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[ØŁĐĦŦÆŒ]/g, (x) => ALIKE[x]!))
-export const words = (typed: string) => folded(typed).split(/\s+/).filter((x) => x)
-/** Is each of these words in one of these? */
-export function has(words: string[], ...texts: (string | number | undefined)[]) {
-  if (!words.length) return true
-  const all = texts.map((x) => folded(String(x ?? '')))
-  return words.every((w) => all.some((x) => x.includes(w)))
-}
-/** Is it what was chosen, if anything was? */
-export const is = (chosen: string, x: string | number | boolean | undefined) => !chosen || (x !== undefined && chosen === (typeof x === 'boolean' ? (x ? 'yes' : 'no') : String(x)))
-/** Earliest first, and whatever has no date after all that have. */
-export const byDay = (a: string, b: string, down: boolean) => (a === b ? 0 : !a ? 1 : !b ? -1 : a < b === down ? 1 : -1)
-
-/** What whoever looks may not see is not there, and comes after all that is. */
-export const hiddenLast = <T,>(a: T | undefined, b: T | undefined, order: (a: T, b: T) => number) => (a === undefined ? (b === undefined ? 0 : 1) : b === undefined ? -1 : order(a, b))
 
 // ---- how many there are
 

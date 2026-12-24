@@ -307,7 +307,7 @@ pub fn Spec.logic_fact(s: Spec, side: Side = .Whole) -> given.patterns.Fact {
         ("texts", .Many(texts)),
         ("signing", s.signing_fact()),
         ("hides", .Many(s.sees.map { x => fact(s.say(.See { m: x.m.clone() })) })),
-        ("sees", .Many(if side == .Page { [] } else { s.sees.map { x => s.sight_fact(x.m) } })),
-        ("known", .Many(if side == .Page { [] } else { s.known.map { x => s.known_fact(x.m) } })),
+        ("sees", .Many(if side.of_page() { [] } else { s.sees.map { x => s.sight_fact(x.m) } })),
+        ("known", .Many(if side.of_page() { [] } else { s.known.map { x => s.known_fact(x.m) } })),
     ])
 }

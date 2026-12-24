@@ -48,6 +48,26 @@ describe('a second one agrees', () => {
   for (let from = 0; from < some.length; from += 20) test(`about programs made at random, from ${from}`, () => { for (const [i, text] of some.slice(from, from + 20).entries()) about(text, from + i) }, 180_000)
   // The first has one of each kind of sentence. The checker looks at 3 million changes before it gives up on that, which is 40 seconds of work.
   for (const [i, text] of hard.entries()) test(`about one that is hard to check, ${i + 1}`, () => about(text, some.length + i), 180_000)
+  test('about who may ask at all, which nobody asks of midnight and the clock', () => {
+    const s = read(`A person has a name, an email and an admin flag.
+Given the signed-in person as me.
+People sign in with their email.
+The first person to sign in is an admin.
+Only people who are signed in may use this.
+A task has a title, a done flag and a due date and belongs to a person as owner.
+Only remove a person when I am an admin.
+Whenever a person is removed, remove tasks with owner equals that person.
+Get tasks whose due is before today as late tasks.
+Whenever a task is added to late tasks, mark that task as done.
+Every day, remove tasks with done equals true.
+Each task has a "Done" button to mark that task as done.
+`)
+    count(agrees(s, 4000))
+    const said = wander(s.program, 4000).cases.filter((c) => !c.me)
+    const went = (what: (c: Change) => boolean) => said.filter((c) => what(c.change) && c.came.refused === undefined).length
+    expect(went((c) => c.do === 'tick')).toBeGreaterThan(50)
+    expect(went((c) => c.do === 'press' || c.do === 'remove')).toBe(0)
+  }, 180_000)
   // Without one of its sentences, a promise that was kept is often broken. Whatever is then said to break, it has to stumble on too.
   test('about what breaks when a sentence is missing', () => {
     let found = 0

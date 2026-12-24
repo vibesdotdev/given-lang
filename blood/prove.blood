@@ -56,8 +56,28 @@ fn a_an(name: str) -> str { given.english.an(name) }
 
 /// Something that whoever makes the change decides.
 fn Logic.pick(mut l: Logic, what: str, sort: Sort) -> str { let n = l.some(what, sort); l.picked.push(n.clone()); n }
+/// Only people who are signed in ask for anything, but for whoever is the first of all: see Door in machine.blood. Midnight, the clock and what answers aren't anybody.
+fn Logic.asked(mut l: Logic, st: u64, a: Move, values: Vec<str>) fails { Cant } {
+    let door = l.m.door.clone() ?? { return }
+    let people = l.m.me ?? { return }
+    let nobody = every("x", isnt("(${l.states[st].alive[people]} x)"))
+    let may: Vec<str> = [if door.someone { isnt(nobody) } else { l.is_there(st, people, "me") }]
+    match a {
+        .Add { set } => if set == people {
+            if door.open { return } // whoever signs up is nobody until they did
+            let first: Vec<str> = [nobody.clone()]
+            for x in door.first { if l.m.looked[people][x.0] { let v = l.lit(x.1)?; first.push(same(values[x.0], v.is)) } }
+            may.push(all_of(first))
+        }
+        .Change { set } => if l.m.today == .Some(set) { return }
+        .Remove { .. } | .Press { .. } => {}
+        _ => return
+    }
+    l.hint(any_of(may))
+}
 /// The change itself, before anything is set off by it.
 fn Logic.begin(mut l: Logic, st: u64, a: Move) -> u64 fails { Cant } {
+    if !(a is .Add { .. }) { l.asked(st, a, [])? }
     match a {
         .Add { set } => {
             let id = l.pick("new", .Number)
@@ -73,6 +93,7 @@ fn Logic.begin(mut l: Logic, st: u64, a: Move) -> u64 fails { Cant } {
                 }
                 values.push(v)
             }
+            l.asked(st, a, values)?
             l.add_one(st, set, id, values)?
         }
         .Remove { set } => {
@@ -239,7 +260,13 @@ fn helpers(m: Machine, r: Reach) -> Vec<Goal> {
 // ---- a solver: any program that reads SMT-LIB 2
 
 pub struct Solver { path: str, name: str }
-const HARD: u64 = 3000000 // how much work one question is worth to z3, which counts it the same on every machine
+// How much a solver may do is counted in its own steps, which are the same on every computer, and not in seconds. A step of cvc5 is
+// worth about four of z3, so they are counted in those of z3.
+const HARD: u64 = 3000000 // for one question
+const PROOFS: u64 = 40000000 // for a whole program: some 10 seconds, on a slow computer
+priv const CVC5: u64 = 4
+priv const EACH: u64 = 4000 // what it takes to put a question, whatever comes of it
+priv const ROUND: u64 = 50000 // and to work out what to ask next
 const AT_ONCE: u64 = 4
 
 /// With GIVEN_SOLVER=none nothing is proved, and nothing is said about it.
@@ -262,31 +289,47 @@ pub fn find_solver() -> Option<Solver> needs { std.sys.Env, std.sys.Fs, std.sys.
     }
     .None
 }
-/// Asks everything that is wanted. No answer, or anything that is not plainly an answer, is the same as "I don't know".
+/// Asks everything that is wanted. No answer, or anything that is not plainly an answer, is the same as "I don't know". What it could
+/// not find out only because there was so little left is asked again if there is more later.
 pub fn Solver.answer(s: Solver, mut a: Asker) needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
     let all = std.mem.take(mut a.wanted)
+    let z3 = s.name.starts_with("z3")
     let parts: Vec<str> = []
+    let fair = a.left / (all.len() + 1)
+    let most = all.map { q => let hard = if q.ends_with("$QUICK\n") { HARD / 4 } else { HARD }; if fair < hard { fair + 1000 } else { hard } }
     for k in 0..AT_ONCE {
         let text = std.bytes.Bytes.new()
         for i in 0..all.len() { if i % AT_ONCE == k {
-            text.push_str("(reset)\n${if s.name.starts_with("z3") { "(set-option :rlimit ${if all[i].ends_with("$QUICK\n") { HARD / 4 } else { HARD }})\n(set-option :timeout 30000)\n" } else { "(set-option :tlimit-per 5000)\n" }}(set-logic ALL)\n(echo \"question $i\")\n")
+            text.push_str("(reset)\n${if z3 { "(set-option :rlimit ${most[i]})\n(set-option :timeout 30000)\n" } else { "(set-option :rlimit-per ${most[i] / CVC5})\n" }}(set-logic ALL)\n(echo \"question $i\")\n")
             text.push_str(all[i])
-            text.push_str("(check-sat)\n")
+            text.push_str(if z3 { "(check-sat)\n(get-info :rlimit)\n" } else { "(check-sat)\n(get-info :all-statistics)\n" })
         } }
         if !text.is_empty() { parts.push(std.text.from_utf8_lossy(text)) }
     }
     let said = Vec.filled<Said>(all.len(), .Unknown)
+    let steps: u64 = ROUND
     for out in s.said(parts) {
         let at: Option<u64> = .None
         for line in out.lines() {
+            if line.starts_with("(:") { steps += if z3 { number_after(line, ":rlimit ") } else { number_after(line, "resourceUnitsUsed\" ") * CVC5 }; continue }
             let x = line.replace("\"", "").trim()
             if x.starts_with("question ") { at = try { .Some(std.num.parse_u64(x[9..x.len()])?) } catch { _ => .None }; continue }
             if at is .Some(i) { if i < said.len() { said[i] = if x == "unsat" { .Impossible } else if x == "sat" { .Possible } else { .Unknown } } }
             at = .None // only the very next line can be the answer: after a complaint it would be to another question
         }
     }
+    steps += EACH * all.len()
+    a.left -= if steps < a.left { steps } else { a.left }
     let i: u64 = 0
-    for q in move all { if said[i] == .Unknown && a.patience > 0 && !q.ends_with("$LAST\n") { a.patience -= 1 }; a.known.insert(q, said[i]); i += 1 }
+    for q in move all {
+        if said[i] == .Unknown && most[i] == fair + 1000 { i += 1; continue }
+        if said[i] == .Unknown && a.patience > 0 && !q.ends_with("$LAST\n") { a.patience -= 1 }; a.known.insert(q, said[i]); i += 1 }
+}
+priv fn number_after(line: str, name: str) -> u64 {
+    let at = std.text.find(line, name) ?? { return 0 }
+    let end = at + name.len
+    while end < line.len && line[end..end + 1] >= "0" && line[end..end + 1] <= "9" { end += 1 }
+    std.num.parse_u64(line[at + name.len..end]) ?? 0
 }
 /// What it says to each of these, all of them running at the same time.
 priv fn Solver.said(s: Solver, parts: Vec<str>) -> Vec<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
@@ -313,26 +356,74 @@ priv fn Solver.said(s: Solver, parts: Vec<str>) -> Vec<str> needs { std.sys.Env,
 }
 
 /// For each promise: is it proved, and if not, what stands in the way.
-pub struct Proof { proved: bool, why: str = "", with: Vec<str> = [] }
-pub fn prove_promise(m: Machine, p: Wrong, s: Solver, mut a: Asker) -> Proof needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
-    let r = Reach.promise(m, p)
-    let goals = helpers(m, r)
-    let title = titled(p)
-    let .Some(mine) = goals.find_index { g => g.says == title && g.n == m.ns[p.n] && !g.guess } else { return Proof { proved: false, why: "I can't find it among what I am proving" } }
+pub struct Proof { proved: bool, why: str = "", with: Vec<str> = [], spent: bool = false }
+/// Each of these promises, and what nobody can ever do if `never` is asked, with one limit for all of it.
+/// Showing one thing shows all that it leans on as well. So they are taken from the smallest part of the program to the largest, and each
+/// time twice as far on: that way a long chain of promises takes little more than its last one. Who settles others too gets their share with it.
+/// Whatever isn't finished goes on from where it was, for as long as there is something left.
+pub fn prove_together(m: Machine, which: Vec<u64>, never: bool, s: Solver, longer: bool) -> (Vec<Proof>, Option<Vec<str>>) needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let a = Asker.new()
+    let left = PROOFS * (if longer { 10 } else { 1 })
+    let out = which.map { _ => Proof { proved: false, why: NO_ROOM, spent: true } }
+    let parts = which.map { i => Reach.promise(m, m.promises[i]) }
+    let order: Vec<u64> = []
+    for k in 0..which.len() { order.push(k) }
+    order.sort_by { (x: u64, y: u64) -> Ordering => if parts[x].size == parts[y].size { x.cmp(y) } else { parts[x].size.cmp(parts[y].size) } }
+    let ever: Option<Vec<str>> = .None
+    loop {
+        let had = left
+        let step: u64 = 1
+        let todo = order.filter { k => out[k].spent }
+        while !todo.is_empty() {
+            let k = todo[if step <= todo.len() { step - 1 } else { todo.len() - 1 }]
+            let goals = helpers(m, parts[k])
+            let others: u64 = 0
+            for x in todo { if x != k && helps(m, parts[k], which[x]) { others += 1 } }
+            // Never all of it, while there are smaller ones that may still do with less.
+            a.left = left * (others + 1) / (todo.len() + 1)
+            if others > 0 && a.left > left / 2 { a.left = left / 2 }
+            left -= a.left
+            out[k] = prove_promise(m, which[k], parts[k], goals, s, mut a, which, mut out)
+            left += a.left
+            todo.retain { x => x != k && out[x].spent }
+            step = if out[k].proved { step * 2 } else { 1 }
+        }
+        if never && ever.is_none() {
+            a.left = left
+            ever = never_done(m, Reach.everything(m), s, mut a)
+            left = a.left
+        }
+        if !(out.any { x => x.spent }) || left < ROUND || left == had { break }
+    }
+    (move out, move ever)
+}
+const NO_ROOM: str = "there was more to find out than I have room for"
+/// One of them. What else is shown on the way is filled in, for those in `which`.
+fn prove_promise(m: Machine, promise: u64, r: Reach, goals: Vec<Goal>, s: Solver, mut a: Asker, which: Vec<u64>, mut out: Vec<Proof>) -> Proof needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let at: Vec<u64> = [] // the promises that the first goals are about, in the same order
+    for i in 0..m.promises.len() { if helps(m, r, i) { at.push(i) } }
+    let .Some(mine) = at.find_index { i => i == promise } else { return Proof { proved: false, why: "I can't find it among what I am proving" } }
     a.patience = PATIENCE
     loop {
         try {
             let t = prove(m, r, goals, false, mut a)?
-            let with: Vec<str> = []
-            for i in 0..goals.len() { if t.live[i] && i != mine && !goals[i].guess { with.push(goals[i].n.clone()) } }
-            return Proof { proved: t.live[mine], why: t.why[mine].clone(), with }
+            let own = Proof { proved: t.live[mine], why: t.why[mine].clone() }
+            for g in 0..at.len() {
+                if !t.live[g] { continue }
+                let with: Vec<str> = []
+                for i in 0..goals.len() { if t.live[i] && i != g && !goals[i].guess { with.push(goals[i].n.clone()) } }
+                if g == mine { own.with = move with }
+                else if which.find_index({ i => i == at[g] }) is .Some(k) { if out[k].spent { out[k] = Proof { proved: true, with } } }
+            }
+            return move own
         } catch { Wait { .. } => {} }
+        if a.left == 0 { return Proof { proved: false, why: NO_ROOM, spent: true } }
         s.answer(mut a)
     }
 }
 
-/// What nobody can ever do, and which sentence is in the way: the sentences together may forbid more than any of them says.
-pub fn never_done(m: Machine, r: Reach, s: Solver, mut a: Asker) -> Vec<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+/// What nobody can ever do, or nothing if there wasn't enough left to find that out, and which sentence is in the way: the sentences together may forbid more than any of them says.
+pub fn never_done(m: Machine, r: Reach, s: Solver, mut a: Asker) -> Option<Vec<str>> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
     let goals = helpers(m, r)
     a.patience = PATIENCE
     loop {
@@ -344,8 +435,10 @@ pub fn never_done(m: Machine, r: Reach, s: Solver, mut a: Asker) -> Vec<str> nee
                 // It is because of each sentence without which it could be done.
                 let ns: Vec<str> = []
                 for n in 0..m.ns.len() {
-                    if !(m.guards.any { g => g.n == n }) && !(m.refuses.any { g => g.n == n }) { continue }
+                    let door = if m.door is .Some(d) { d.n == n } else { false }
+                    if !door && !(m.guards.any { g => g.n == n }) && !(m.refuses.any { g => g.n == n }) { continue }
                     let less = m.clone()
+                    if door { less.door = .None }
                     for g in mut less.guards { if g.n == n { g.when = .And { of: [] } } }
                     for g in mut less.refuses { if g.n == n { g.which.so = .Or { of: [] } } }
                     let still = less.cant(r, goals, t.live, x, mut a)
@@ -354,8 +447,9 @@ pub fn never_done(m: Machine, r: Reach, s: Solver, mut a: Asker) -> Vec<str> nee
                 }
                 out.push("${x.never(m, r)}: ${if ns.is_empty() { "the sentences together rule it out" } else { "statement ${std.text.join(ns, " and ")} always refuses it" }}.")
             }
-            if !waits { return out }
+            if !waits { return .Some(out.clone()) }
         } catch { Wait { .. } => {} }
+        if a.left == 0 { return .None }
         s.answer(mut a)
     }
 }
@@ -388,15 +482,17 @@ fn Move.never(a: Move, m: Machine, r: Reach) -> str {
 pub fn prove_all(program: std.json.Value, mut out: std.bytes.Bytes) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Odd } {
     let m = Machine.new(Core.read(program)?)?
     let .Some(s) = find_solver() else { fail Odd { what: "there is no solver" } }
-    let a = Asker.new()
+    let which: Vec<u64> = []
+    for i in 0..m.promises.len() { which.push(i) }
+    let all = prove_together(m, which, false, s, false).0
     out.push_str("{\"by\":\"${s.name}\",\"results\":[")
     for i in 0..m.promises.len() {
-        let p = prove_promise(m, m.promises[i], s, mut a)
+        let p: view Proof = all[i]
         out.push_str(if i > 0 { ",{\"title\":" } else { "{\"title\":" })
         std.json.push_str(mut out, titled(m.promises[i]))
         out.push_str(",\"proved\":${p.proved},\"why\":")
         std.json.push_str(mut out, p.why)
         out.push_str("}")
     }
-    out.push_str("],\"asked\":${a.known.len()}}")
+    out.push_str("]}")
 }

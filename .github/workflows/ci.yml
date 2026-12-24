@@ -73,7 +73,8 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - run: .github/install-blood.sh
       - run: cd blood && blood check
-      - run: cd blood && blood test
+      # That one tries thousands of sentences, which is more than half a minute's work when the computer is busy.
+      - run: 'cd blood && blood test --timeout "given.english.words about days in any order are read or refused, and nothing else=120"'
       - run: cd blood && blood build given.main -o=../given
       - run: ./given check samples/todo.given
 

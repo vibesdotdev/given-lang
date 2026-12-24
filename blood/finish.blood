@@ -1,0 +1,110 @@
+namespace given
+
+// Some sentences finish, and agree with each other, whatever there is and however much of it. That can be seen from what they look at and what
+// they change, without trying anything. This says so only when it is sure, and says nothing about the rest: check.blood tries those out.
+//
+// They finish. Nothing here adds, so what is removed runs out. And a field is only ever set to one thing, the same one by whatever sets it, so
+// after that it stays as it is, and it changes at most once. When nothing changes any more, nothing is due any more.
+//
+// They agree. What one change sets off goes in rounds, and what is due in a round only depends on how things were before and after the round
+// before it. So it is enough that within a round it makes no difference which goes first. It makes none when nothing that is due changes what
+// another one looks at, and when two that set the same field set it to the same thing. Removing twice is the same as removing once.
+//
+// What says no is looked at as well. Something that is refused is only looked at when it is due, so a field that is guarded may not go away first.
+
+/// What some work looks at. `rows`: whether something is there, or how many there are, beyond the one it is about.
+struct Looks { rows: Vec<bool>, fields: Vec<(u64, u64)> = [] }
+fn Looks.new(m: Machine) -> Looks { Looks { rows: Vec.filled<bool>(m.things.len(), false) } }
+fn Looks.field(mut l: Looks, t: u64, f: u64) { if !l.fields.contains((t, f)) { l.fields.push((t, f)) } }
+/// What makes this one of a named set. The one it is about is there, so that is no question.
+fn Looks.set(mut l: Looks, m: Machine, set: u64) {
+    if set < m.things.len() { return }
+    l.set(m, m.named[set - m.things.len()].of)
+    l.calc(m, m.named[set - m.things.len()].so)
+}
+fn Looks.which(mut l: Looks, m: Machine, w: Which) { l.set(m, w.set); l.calc(m, w.so) }
+fn Looks.calc(mut l: Looks, m: Machine, c: Calc) {
+    match c {
+        .Lit { .. } | .Var { .. } => {}
+        .Me => if m.me is .Some(t) { l.rows[t] = true }
+        .Get { table, field, of } => {
+            if of is .Var { slot } { if slot == IT { return } } // as it was when it joined or left, whatever happens to it since
+            l.field(table, field)
+            l.calc(m, of)
+        }
+        .Id { of } | .Not { of } | .Divides { of, .. } | .Later { of, .. } | .First { of, .. } => l.calc(m, of)
+        .Find { set, id } => { l.rows[m.base(set)] = true; l.set(m, set); l.calc(m, id) }
+        .Two { a, b, .. } | .Else { a, b } | .Days { from: a, to: b } => { l.calc(m, a); l.calc(m, b) }
+        .And { of } | .Or { of } => for x in of { l.calc(m, x) }
+        .Some { set, so, .. } | .Count { set, so, .. } => { l.rows[m.base(set)] = true; l.set(m, set); l.calc(m, so) }
+    }
+}
+const IT: u64 = 1 // what the sentence is about: see Machine.members
+
+/// Everything one "whenever" looks at while it does what it says, with what may say no to that.
+fn Machine.work_looks(m: Machine, r: Rule) -> Looks {
+    let l = Looks.new(m)
+    l.calc(m, r.so)
+    for d in r.does {
+        match d {
+            .Remove { which } => l.which(m, which)
+            .Set { which, value, .. } => { l.which(m, which); l.calc(m, value) }
+            .Add { each, with, .. } => { if each is .Some(e) { l.rows[m.base(e)] = true; l.set(m, e) }; for x in with { if x is .Some(c) { l.calc(m, c) } } }
+        }
+        for g in m.guards { if g.judges(m, d) { l.calc(m, g.when); if d is .Set { which, .. } { l.rows[m.base(which.set)] = true } } }
+    }
+    l
+}
+/// Can this say no to that?
+fn Guard.judges(g: Guard, m: Machine, d: Does) -> bool {
+    match d {
+        .Add { set, .. } => g.act == .Add && g.set == set
+        .Remove { which } => g.act == .Remove && g.set == m.base(which.set)
+        .Set { which, field, .. } => g.act == .Change && g.set == m.base(which.set) && (g.field.is_none() || g.field == Option.Some(field))
+    }
+}
+/// Does doing the one change what the other looks at, or set the same field to something else?
+fn Machine.minds(m: Machine, a: Rule, b: Rule, seen: Looks) -> bool {
+    for d in a.does { match d {
+        .Add { .. } => return true // which one gets the first id depends on which goes first
+        .Remove { which } => if seen.rows[m.base(which.set)] { return true }
+        .Set { which, field, value } => {
+            let t = m.base(which.set)
+            if seen.fields.contains((t, field)) { return true }
+            for e in b.does { if e is .Set { which: other, field: f, value: v } { if m.base(other.set) == t && f == field && !(value is .Lit { .. } && value == v) { return true } } }
+        }
+    } }
+    false
+}
+/// Can nothing say no to midnight, and does no "whenever" wait for it?
+pub fn Machine.midnight_is_quiet(m: Machine) -> bool {
+    let .Some(today) = m.today else { return true }
+    let l = Looks.new(m)
+    for r in m.rules { l.which(m, r.which) }
+    for w in m.refuses { l.which(m, w.which) }
+    !l.rows[today] && !(l.fields.any { f => f.0 == today }) && !(m.guards.any { g => g.set == today }) && !(m.rules.any { r => m.base(r.which.set) == today }) && !(m.refuses.any { w => m.base(w.which.set) == today })
+}
+
+/// Do they finish, and agree, for any number of things? No means that this can't tell.
+pub fn Machine.surely_settles(m: Machine) -> bool {
+    if !m.midnight_is_quiet() { return false }
+    let looks: Vec<Looks> = []
+    for r in m.rules { looks.push(m.work_looks(r)) }
+    for a in m.rules { for j in 0..m.rules.len() { if m.minds(a, m.rules[j], looks[j]) { return false } } } // also with itself, about another one
+    true
+}
+
+/// What matters to whether they do, when it takes too long to try everything: what a "whenever" looks at and does, and what may say no to that.
+/// Whatever else says no only means that there is less to try, so without it nothing is missed. It may find what can't happen.
+pub fn Reach.settling(m: Machine) -> Reach {
+    let r = Reach.new(m)
+    for i in 0..m.rules.len() { r.rules[i] = true; r.which(m, m.rules[i].which); r.calc(m, m.rules[i].so); for d in m.rules[i].does { r.does(m, d) } }
+    let all = m.clone()
+    all.refuses = []
+    all.guards = m.guards.clone()
+    // One that judges nothing here is made to say yes, so that it keeps its place and looks at nothing.
+    for g in mut all.guards { if !g.settled() && !(m.rules.any { x => x.does.any { d => g.judges(m, d) } }) { g.when = .And { of: [] } } }
+    r.close(all)
+    for i in 0..m.guards.len() { if all.guards[i].when != m.guards[i].when { r.guards[i] = false } }
+    r
+}

@@ -46,7 +46,7 @@ await serve({ port: Number(process.argv[2]), file: ':memory:', page: 'dist' })
 afterAll(async () => { server?.kill(9); await open?.close() }, 60_000)
 
 const ask = async (what: object) => {
-  const answer = (await (await fetch(`${url}/given/ask`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ask: what }) })).json()) as { done?: true; cannot?: string; removed?: object[]; view: { world: Record<string, { id: number }[]> } }
+  const answer = (await (await fetch(`${url}/given/ask`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ask: what, look: { parts: { 'open issues': { shown: 1000 } } } }) })).json()) as { done?: true; cannot?: string; removed?: object[]; view: { world: Record<string, { id: number }[]> } }
   if (answer.cannot) throw new Error(answer.cannot)
   return answer
 }

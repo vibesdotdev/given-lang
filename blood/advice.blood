@@ -10,13 +10,14 @@ pub fn check(spec: Spec, upto: u64, about: str = "") -> Vec<given.Verdict> fails
     check_all(spec, mut lock, upto, [], skip)?.map({ c => c.v.clone() }).filter { v => v.title.starts_with(about) }
 }
 
-fn check_one(spec: Spec, m: given.Machine, i: u64, upto: u64, quick: bool = false) -> given.Verdict fails { given.Odd } {
-    let v = given.check_promise(m, m.promises[i], upto)
+/// With what to say to put it right, if it is broken.
+fn advised(spec: Spec, m: given.Machine, i: u64, was: given.Verdict, upto: u64, quick: bool, mut purse: given.Purse) -> given.Verdict fails { given.Odd } {
+    let v = was.clone()
     if !v.lost.is_empty() {
         let from = spec.sources[0].m.from.clone()
         let dot = std.text.rfind(from, ".") ?? 0
         for t in v.lost { let many = m.things[t].set.clone(); v.suggest.push(spec.say(.Source { m: Source { thing: m.things[t].name.clone(), name: many.clone(), from: "${if dot == 0 { "" } else { cut(from, 0, dot + 1) }}$many" } })) }
-    } else if !v.holds && v.gave_up.is_empty() && v.story.len() > 1 { v.suggest = if quick { spec.mend(i, upto)? } else { spec.suggest(i, upto)? } }
+    } else if !v.holds && v.gave_up.is_empty() && v.story.len() > 1 { v.suggest = if quick { spec.mend(i, upto, mut purse)? } else { spec.suggest(i, upto, mut purse)? } }
     v
 }
 
@@ -33,18 +34,18 @@ fn Spec.promised(s: Spec, i: u64) -> Limit {
 
 /// The same as below, for "given fmt", which checks everything again when it is told to add them. So it is enough here that the promise
 /// holds, and that with one of each thing the sentences it can meet are not found to disagree.
-fn Spec.mend(s: Spec, i: u64, upto: u64) -> Vec<str> fails { given.Odd } {
+fn Spec.mend(s: Spec, i: u64, upto: u64, mut purse: given.Purse) -> Vec<str> fails { given.Odd } {
     let what = s.promised(i)
     let m = given.Machine.new(lower(s))?
     let x = Mentions {}
     match what { .Never { which } => x.some(which), .AtMost { of, .. } => x.some(of) }
-    // What is always refused is never so, unless signing in or a restart brings it about, which nothing refuses.
-    let plain = !s.asks(x) && ((m.things.all { t => t.kept }) || !(m.things.any { t => t.kept }))
-    s.suggested(i, upto, true, plain)?
+    // What is always refused is never so, unless signing in or a restart brings it about, which nothing refuses, or midnight, which nothing can.
+    let plain = !s.asks(x) && m.today.is_none() && ((m.things.all { t => t.kept }) || !(m.things.any { t => t.kept }))
+    s.suggested(i, upto, true, plain, mut purse)?
 }
 /// Sentences that would make a broken promise hold. Each one offered has been checked.
-fn Spec.suggest(s: Spec, i: u64, upto: u64) -> Vec<str> fails { given.Odd } { s.suggested(i, upto, false, false)? }
-fn Spec.suggested(s: Spec, i: u64, upto: u64, near: bool, plain: bool) -> Vec<str> fails { given.Odd } {
+fn Spec.suggest(s: Spec, i: u64, upto: u64, mut purse: given.Purse) -> Vec<str> fails { given.Odd } { s.suggested(i, upto, false, false, mut purse)? }
+fn Spec.suggested(s: Spec, i: u64, upto: u64, near: bool, plain: bool, mut purse: given.Purse) -> Vec<str> fails { given.Odd } {
     let what = s.promised(i)
     if what is .Never { which } { if which.so.len() == 1 { if which.so[0] is .In { field, not, set, by } { if not && by.is_none() {
         let react = Rule { added: false, set: Some { from: set.clone(), so: [] }, so: [], does: [.Remove { which: Some { from: which.from.clone(), so: just(field, its("id")) } }] }
@@ -56,14 +57,22 @@ fn Spec.suggested(s: Spec, i: u64, upto: u64, near: bool, plain: bool) -> Vec<st
             if way.0 { fixed.rules.push(Own { n: "-1", m: react.clone() }); said.push(s.say(.Rule { m: react.clone() })) }
             if way.1 { fixed.guards.push(Own { n: "-2", m: only.clone() }); said.push(s.say(.Guard { m: only.clone() })) }
             let m = given.Machine.new(lower(fixed))?
-            if given.holds(m, m.promises[i], upto) && (if near { m.around(i).gets_on() } else { given.check_settles(m, upto, []).holds }) { return said }
+            if given.holds(m, m.promises[i], upto, mut purse) && s.goes_on(m, i, upto, near, mut purse) { return said }
         }
     } } } }
     if plain { return [s.say(.Refuse { what })] }
     let fixed = s.clone()
     fixed.refuses.push(Own { n: "-3", m: what.clone() })
     let m = given.Machine.new(lower(fixed))?
-    if given.holds(m, m.promises[i], upto) { [s.say(.Refuse { what })] } else { [] }
+    if given.holds(m, m.promises[i], upto, mut purse) && (m.today.is_none() || s.goes_on(m, i, upto, near, mut purse)) { [s.say(.Refuse { what })] } else { [] }
+}
+/// Do the sentences still finish? With too much to try, what this promise can meet is looked at with one of each thing.
+fn Spec.goes_on(s: Spec, m: given.Machine, i: u64, upto: u64, near: bool, mut purse: given.Purse) -> bool {
+    if !near {
+        let v = given.check_settles(m, upto, [], mut purse)
+        if v.holds || v.among.is_empty() { return v.holds }
+    }
+    m.around(i).gets_on(mut purse)
 }
 
 // ---- rights
@@ -78,7 +87,9 @@ fn Spec.rights(s: Spec) -> Vec<Own<Pred>> {
     for g in s.guards { for p in g.m.when { asked_of_me(p, g.n, mut rights) } }
     rights
 }
-fn Spec.settles(s: Spec, upto: u64) -> given.Verdict fails { given.Odd } {
+fn Spec.settles(s: Spec, upto: u64) -> given.Verdict fails { given.Odd } { s.trusted(given.check_together([s.settling()?], upto, mut given.Purse.new(upto))[0]) }
+/// What to ask to find out whether the sentences finish, and whether anyone can hand out a right.
+fn Spec.settling(s: Spec) -> given.Job fails { given.Odd } {
     let rights = s.rights()
     let watched = s.clone()
     let me = if s.me is .Some(x) { x.0.clone() } else { "" }
@@ -86,7 +97,13 @@ fn Spec.settles(s: Spec, upto: u64) -> given.Verdict fails { given.Odd } {
     let m = given.Machine.new(lower(watched))?
     let sets: Vec<u64> = []
     for i in 0..rights.len() { sets.push(m.things.len() + m.named.len() - rights.len() + i) }
-    let v = given.check_settles(m, upto, sets)
+    given.Job { m, promise: .None, rights: sets }
+}
+/// The same, with what there is to say about each right.
+fn Spec.trusted(s: Spec, was: given.Verdict) -> given.Verdict {
+    let rights = s.rights()
+    let me = if s.me is .Some(x) { x.0.clone() } else { "" }
+    let v = was.clone()
     for i in 0..rights.len() {
         let is_so = rights[i].m.clone()
         let mine: Pred = .Me { is_so: .Some(is_so.clone()) }
@@ -116,16 +133,19 @@ fn Spec.stops(s: Spec, is_so: Pred, mine: Pred, me: str, by: given.Kind) -> Opti
 
 // ---- what someone may not see
 
+const MORE_WAYS: str = "There is more to try about"
+/// Did it stop before everything was tried?
+pub fn stopped_looking(v: given.Verdict) -> bool { v.careful.any { x => x.starts_with(MORE_WAYS) } }
 /// Can anyone find out what they may not see?
-fn Spec.finds_out(s: Spec, upto: u64) -> given.Verdict fails { given.Odd } {
+fn Spec.finds_out(s: Spec, upto: u64, longer: bool = false) -> given.Verdict fails { given.Odd } {
     let m = given.Machine.new(lower(s))?
     let shown: Vec<u64> = []
     for p in s.page { for set in p.m.mentions().sets { if s.view_at(set).is_some() { let k = m.set_of(set)?; if !shown.contains(k) { shown.push(k) } } } }
     for b in s.buttons { if b.m.set is .Some(set) { if s.view_at(set).is_some() { let k = m.set_of(set)?; if !shown.contains(k) { shown.push(k) } } } }
-    let x = given.check_seeing(m, upto, shown)
+    let x = given.check_seeing(m, upto, shown, mut given.Purse.new(upto, longer))
     let v = given.Verdict { title: "", holds: true, why: "seeing", situations: x.situations, changes: x.changes, upto: x.upto.clone() }
     for f in x.all { v.careful.push(f.says.clone()) }
-    if x.out { v.careful.push("There is more to try about who can find out what than I have time for, so there may be more ways than ${if x.all.is_empty() { "none" } else { "these" }}.") }
+    if x.out { v.careful.push("$MORE_WAYS who can find out what than I have time for, so there may be more ways than ${if x.all.is_empty() { "none" } else { "these" }}.") }
     v
 }
 
@@ -165,7 +185,7 @@ fn Spec.read_unshown(s: Spec) -> Vec<str> {
         let it = (t.name.clone(), u.1.clone())
         if u.1 == "id" || shown.contains(it) || told.contains(it) { continue }
         told.push(it)
-        out.push("The ${u.0} ${u.2} ${u.1}, and nothing on the page shows the ${u.1} of ${an(t.name)}. It can be read all the same: whoever may see ${an(t.name)} is\n       sent it, so that their browser can go by it. If they shouldn't know it, leave out going by it, or say who may see it.")
+        out.push("The ${u.0} ${u.2} ${u.1}, and nothing on the page shows the ${u.1} of ${an(t.name)}. ${if s.shows_some(u.0) { "It can be found out all the same: whoever isn't kept\n       from seeing it can look for it until they know, and where no server does the looking their browser is sent it." } else { "It can be read all the same: whoever may see ${an(t.name)} is\n       sent it, so that their browser can go by it." }} If they shouldn't know it, leave out going by it, or say who may see it.")
     }
     out
 }

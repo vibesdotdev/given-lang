@@ -11,6 +11,13 @@
 
   let { which }: { which: string } = $props()
   const «safe camel thing» = $derived($«show all as list».find((x) => «bring "isAt" from "pages"»(«bring camel called from "addresses"», x, which)))
+  «if seam»
+  «if seam.finds»
+  const theOne = «bring "pageOf" from "given"»(«show all as list»)
+  $effect.pre(() => theOne.look(which))
+  $effect.pre(() => () => theOne.leave())
+  «end»
+  «end»
   let was: { id: number; name: string } | undefined
   let going = $state(false) // whoever removed it is on the way to another page
   $effect.pre(() => {
