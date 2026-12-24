@@ -7,8 +7,20 @@ const says = (text: string, facts: Facts, small = '') => ask<{ text: string }>({
 
 test('a gap is what is known by that name, in the form that is asked for', () => {
   expect(says('«a.b» «camel a.b» «pascal a.b» «file a.b» «heading a.b» «quoted a.b» «camel "x" pascal a.b»', { a: { b: 'late last-name' } })).toBe('late last-name lateLastName LateLastName late-last-name Late last name "late last-name" xLateLastName')
-  expect(says('«html a» «attr a»', { a: '<"{' })).toBe('&#60;"&#123; "&#60;&#34;&#123;"')
   expect(says('{«a»}', { a: 3 })).toBe('{3}')
+})
+test('a target has forms of its own, which never touch what they wrote themselves', () => {
+  expect(says('«html a» "«attr a»" «html heading a»', { a: '<"&' }, 'form.html = {"&":"&#38;","<":"&#60;"}\nform.attr = {"&":"&#38;","<":"&#60;","\\"":"&#34;"}')).toBe('&#60;"&#38; "&#60;&#34;&#38;" &#60;"&#38;')
+  expect(says('«swift a»', { a: 'say "\\(x)"' }, `form.swift = ${JSON.stringify({ '"': '\\"', '\\': '\\\\' })}`)).toBe('say \\"\\\\(x)\\"')
+  expect(() => says('«html a»', { a: '' }, 'form.html = & &#38;')).toThrow('what is there')
+})
+test('what is shown alone on a line is moved in with all of its lines, and is no line when it is nothing', () => {
+  const part = { kind: 'row', of: [{ kind: 'words', text: 'a' }, { kind: 'gone' }, { kind: 'words', text: 'b' }] }
+  const text = '«if kind is "row"»\n<div>\n  «each x in of»\n  «show x as part»\n  «end»\n</div>\n«else»\n«if kind is "words"»\n<p>\n\n  «text»</p>\n«end»\n«end»\n'
+  const of = (small: string, start: string) => ask<{ text: string }>({ ask: 'pattern', files: [{ path: 'it', text: start }, { path: 'part', text }], small, name: 'it', facts: { part, all: [] } }).text
+  expect(of('', '<main>\n  «show part as part»\n</main>\n')).toBe('<main>\n  <div>\n    <p>\n\n      a</p>\n    <p>\n\n      b</p>\n  </div>\n</main>\n')
+  expect(of('bring = use «place»', 'x {\n  «brought»\n  «bring "a" from "b"»\n}\n')).toBe('x {\n  use b\n  a\n}\n')
+  expect(of('', 'x {\n  «brought»\n}\n')).toBe('x {\n}\n')
 })
 test('a line that only steers is not there, and one with anything else is', () => {
   const list = 'one\n  «each x in all»\n  - «x»\n  «end»\ntwo\n'
