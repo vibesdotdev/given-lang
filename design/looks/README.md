@@ -22,6 +22,9 @@ be read, and each target writes it in its own way.
   from green or has it read aloud. `--look` holds the page to that word like to any other.
 - **How a list is shown can be said in both.** It is natural to say it with what is shown. A look can say otherwise, so that one app can have several looks without being copied.
 
+**What a colour means.** There are seven that everybody has a name for: red, orange, yellow, green, blue, purple and grey. The word comes from what these are called: "Overdue" for overdue
+repairs, "To collect" for repairs to collect. With several on one line all the words are there, and its name has the colour that was said first. `Repairs are red.` is refused, as a colour that all of them have says nothing.
+
 ## 1. Ways to show a list
 
 ```
@@ -108,7 +111,7 @@ The [repair shop](https://github.com/vibesdotdev/given-lang/blob/main/samples/re
 Parts 1 and 3 and a way of your own from part 2 are built. The rest above is what is meant to come.
 
 - A component of your own can't be named in a sentence.
-- A colour can't mean something yet: `Overdue repairs are red.` isn't understood.
+- A colour that means something is on the lines of a list, and not yet on the page of each.
 - Only the Svelte target has looks. A target without them refuses a sentence about them.
 - The type is one that the reader's device has, so serif is not the same serif everywhere.
 - There are no pictures, so a card has none.

@@ -96,22 +96,22 @@
   button { background: var(--button); cursor: pointer; }
   button:hover { border-color: currentColor; }
   form button { background: var(--strong); border-color: var(--strong-edge); color: var(--on-strong); font-weight: 600; }
-  /* A colour that means something: in a word, and on what the line is about. */
+  /* A colour that means something: in a word, and on what the line is about. With several, that has the first one's. */
   .mark { --is: var(--grey); display: inline-block; flex: none; padding: 0 .5em; border-radius: calc(var(--corner) * .75); background: var(--is); color: var(--paper); font: 600 .75rem/1.6 var(--type); vertical-align: .125em; white-space: nowrap; }
   .mark.red { --is: var(--red); }
-  :is(span, strong, th):has(> .mark.red) { color: var(--red); }
+  :is(span, strong, th):has(> .mark.red:first-of-type) { color: var(--red); }
   .mark.orange { --is: var(--orange); }
-  :is(span, strong, th):has(> .mark.orange) { color: var(--orange); }
+  :is(span, strong, th):has(> .mark.orange:first-of-type) { color: var(--orange); }
   .mark.yellow { --is: var(--yellow); }
-  :is(span, strong, th):has(> .mark.yellow) { color: var(--yellow); }
+  :is(span, strong, th):has(> .mark.yellow:first-of-type) { color: var(--yellow); }
   .mark.green { --is: var(--green); }
-  :is(span, strong, th):has(> .mark.green) { color: var(--green); }
+  :is(span, strong, th):has(> .mark.green:first-of-type) { color: var(--green); }
   .mark.blue { --is: var(--blue); }
-  :is(span, strong, th):has(> .mark.blue) { color: var(--blue); }
+  :is(span, strong, th):has(> .mark.blue:first-of-type) { color: var(--blue); }
   .mark.purple { --is: var(--purple); }
-  :is(span, strong, th):has(> .mark.purple) { color: var(--purple); }
+  :is(span, strong, th):has(> .mark.purple:first-of-type) { color: var(--purple); }
   .mark.grey { --is: var(--grey); }
-  :is(span, strong, th):has(> .mark.grey) { color: var(--grey); }
+  :is(span, strong, th):has(> .mark.grey:first-of-type) { color: var(--grey); }
   /* What can't be undone has a mark, and where it is asked about, it is red as well. */
   .removes::before { content: ''; display: inline-block; width: .875em; height: .875em; margin-right: .375rem; vertical-align: -.0625em; background: currentColor; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round' d='M2.5 4h11M6 4V2h4v2M4 4l.7 10h6.6L12 4M6.6 7v4M9.4 7v4'/%3E%3C/svg%3E") center / contain no-repeat; }
   [role='alertdialog'] .removes { background: var(--danger); border-color: var(--danger); color: var(--on-danger); font-weight: 600; }

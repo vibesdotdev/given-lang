@@ -7,11 +7,11 @@ pub const MANIFEST: str = "target.json"
 // The forms of a published program that there can be targets for: see core.blood. 4 is one with several pages, a form behind a button or asking first.
 const OLDEST: i64 = 3
 const NEWEST: i64 = 4
-pub const ABLE: str = "rules keeping pages sections serving asking running reading looks"
+pub const ABLE: str = "rules keeping pages finding sections serving asking running reading looks"
 /// What it can do, as it is told.
 fn able(what: str) -> str {
     match what {
-        "rules" => "apply rules", "keeping" => "keep things", "pages" => "show pages", "sections" => "share a page with another target", "serving" => "be a server"
+        "rules" => "apply rules", "keeping" => "keep things", "pages" => "show pages", "finding" => "find something in a list", "sections" => "share a page with another target", "serving" => "be a server"
         "asking" => "ask a server for changes", "running" => "run", "looks" => "have a look of your own", _ => "read code back"
     }
 }
@@ -24,7 +24,7 @@ pub struct BuiltOn { name: str, version: str, at: str = "" }
 /// How to see what it wrote.
 pub struct Running { files: Vec<Wrote> = [], install: Vec<str> = [], installs: str = "", compiles: Vec<str> = [], start: Vec<str>, address: str = "", reloads: bool = false }
 /// How a page is put in a situation, to be looked at. Without anything to start, Given hands out the files itself.
-pub struct Looking { start: Vec<str> = [], address: str = "" }
+pub struct Looking { start: Vec<str> = [], address: str = "", as_run: bool = false }
 pub struct Kit {
     name: str, version: str, can: Vec<str>, form: i64 = 0, keeps: Vec<str> = [], on: Vec<BuiltOn> = [], patterns: str = "", files: Vec<Wrote> = [], program: Vec<str> = [], tell: str = ""
     inside: bool = false, // what writes it is still part of Given
@@ -275,7 +275,7 @@ pub fn read_kit(all: Vec<File>, at: str, called: str) -> Kit fails { Stopped } {
             if value {
                 let .Some(r) = k.run else { fail p.wrong("\"look\" is true, and it doesn't say how to \"run\".") }
                 if r.address.is_empty() { fail p.wrong("\"look\" is true, and \"run\" has no \"address\".") }
-                k.look = .Some(Looking { start: r.start.clone(), address: r.address.clone() })
+                k.look = .Some(Looking { start: r.start.clone(), address: r.address.clone(), as_run: true })
             }
         } else {
             p.only(l, "start address", what)?
@@ -383,7 +383,7 @@ fn Kit.units(k: Kit, spec: Spec, own: Vec<File>, ways: Vec<(str, str)>) -> Vec<F
     if !k.files.is_empty() { return held_inside(k.written(spec, own, ways)?, k.name)? }
     let out: Vec<File> = []
     for i in 0..k.under.len() { for f in k.under[i].units(spec, own, ways)? { out.push(File { path: if k.on[i].at.is_empty() { f.path.clone() } else { "${k.on[i].at}/${f.path}" }, text: f.text.clone() }) } }
-    if !k.program.is_empty() { spec.held_to_form(k.name, k.form >= 4 || !k.can.contains("pages"))?; if k.can.contains("pages") { let _ = spec.with_ways([(k.name.clone(), k.all.clone())], [], ways)?; spec.held_to_looks(k.name, k.can.contains("looks"))? }; for f in generated(spec, k.asked(), k.name)? { out.push(f.clone()) } }
+    if !k.program.is_empty() { spec.held_to_form(k.name, k.form >= 4 || !k.can.contains("pages"), k.can.contains("finding") || !k.can.contains("pages"))?; if k.can.contains("pages") { let _ = spec.with_ways([(k.name.clone(), k.all.clone())], [], ways)?; spec.held_to_looks(k.name, k.can.contains("looks"))? }; for f in generated(spec, k.asked(), k.name)? { out.push(f.clone()) } }
     held_inside(out, k.name)?
 }
 /// Who tries what was written, and where that is: the target itself, or else the one it builds on.

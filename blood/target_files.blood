@@ -73,10 +73,8 @@ fn within(files: Vec<File>, folder: str) -> Vec<File> {
     for f in files { if f.path.starts_with(folder) { out.push(File { path: cut(f.path, folder.len, f.path.len), text: f.text.clone() }) } }
     out
 }
-/// A program as the files of these targets, for the ones that are still inside.
-/// `own`: patterns of the project itself. `ways`: how a list is shown, where the look of the app says so.
-pub fn Spec.made_by(s: Spec, names: Vec<str>, own: Vec<File> = [], ways: Vec<(str, str)> = []) -> Vec<File> fails { Stopped } { s.made_with(names.map { n => (n.clone(), target_files(n)) }, own, ways)? }
-/// The same for targets that are anywhere. One that shows pages, and knows only a form from before there could be several, would leave
+/// A program as the files of these targets. `own`: patterns of the project itself. `ways`: how a list is shown, where the look of the app says so.
+/// One that shows pages, and knows only a form from before there could be several, would leave
 /// out what it doesn't know. So nothing is written.
 pub fn Spec.made_with(s: Spec, targets: Vec<(str, Vec<File>)>, own: Vec<File> = [], ways: Vec<(str, str)> = []) -> Vec<File> fails { Stopped } {
     let mine = own.clone()
@@ -87,11 +85,12 @@ pub fn Spec.made_with(s: Spec, targets: Vec<(str, Vec<File>)>, own: Vec<File> = 
             let knows = false
             let shows = false
             let looks = false
+            let finds = false // what can be looked for in a list came with the same version, and a target can know only that
             try {
                 if given.member(all, "form") is .Some(x) { knows = given.number(x)? >= 4 }
-                if given.member(all, "can") is .Some(can) { for x in given.items(can)? { if given.text(x)? == "pages" { shows = true }; if given.text(x)? == "looks" { looks = true } } }
+                if given.member(all, "can") is .Some(can) { for x in given.items(can)? { if given.text(x)? == "pages" { shows = true }; if given.text(x)? == "finding" { finds = true }; if given.text(x)? == "looks" { looks = true } } }
             } catch { given.Odd { what } => fail odd_target(name, "is not as it should be: $what.") }
-            s.held_to_form(name, knows || !shows)?
+            s.held_to_form(name, knows || !shows, finds || !shows)?
             if shows { s.held_to_looks(name, looks)?; mine = s.with_ways(targets, own, ways)? }
         } }
     }
@@ -99,9 +98,10 @@ pub fn Spec.made_with(s: Spec, targets: Vec<(str, Vec<File>)>, own: Vec<File> = 
 }
 /// What a page looks like would be left out by a target that knows nothing of that.
 fn Spec.held_to_looks(s: Spec, name: str, can: bool) fails { Stopped } { if s.style.is_some() && !can { fail Stopped { why: "Pages by the target $name can't have a look of your own yet, so nothing was written." } } }
-fn Spec.held_to_form(s: Spec, name: str, knows: bool) fails { Stopped } {
-    let beyond = s.beyond_one_page()
-    if knows || beyond.is_empty() { return }
+fn Spec.held_to_form(s: Spec, name: str, knows: bool, finds: bool) fails { Stopped } {
+    let beyond = if knows { [] } else { s.beyond_one_page() }
+    if !finds { beyond.append_move(s.sought_after()) }
+    if beyond.is_empty() { return }
     let why = ""
     for x in beyond { why.push("\n  Statement ${x.n}: ${x.why}") }
     fail Stopped { why: "Pages by the target $name can't have these yet, so nothing was written:$why" }

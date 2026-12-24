@@ -8,7 +8,7 @@ fn Way.say(mut w: Way, m: Meaning) { w.out.push(w.spec.say(m)) }
 /// Take the sentence as one of the kinds there are.
 fn Way.sentence(mut w: Way) fails { Trouble } {
     w.asks = false
-    match w.pick(17) {
+    match w.pick(18) {
         0 => w.when()?
         1 => w.every()?
         2 => w.who_may()?
@@ -25,6 +25,7 @@ fn Way.sentence(mut w: Way) fails { Trouble } {
         13 => w.own_page()?
         14 => w.ask_first()?
         15 => w.coloured()?
+        16 => w.look_for()?
         _ => w.offer()?
     }
     w.must(w.done() && !w.out.is_empty())?

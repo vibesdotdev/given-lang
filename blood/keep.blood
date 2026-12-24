@@ -258,7 +258,7 @@ pub fn still_so(before: Spec, after: Spec) -> Vec<str> fails { given.Odd } {
     let judges = false
     for i in old..after.statements.len() { for m in after.statements[i].meanings {
         if m is .Guard { .. } { judges = true }
-        else if !(m is .Refuse { .. } | .Promise { .. } | .Told { .. } | .Unsettled { .. } | .Example { .. } | .Show { .. } | .Text { .. } | .Head { .. } | .Header { .. } | .Link { .. } | .Links | .Put { .. } | .Page { .. } | .PageOf { .. } | .Pages | .Facts { .. } | .Ask { .. } | .Mark { .. } | .Tell { .. } | .View { .. } | .Number { .. }) { return [] }
+        else if !(m is .Refuse { .. } | .Promise { .. } | .Told { .. } | .Unsettled { .. } | .Example { .. } | .Show { .. } | .Text { .. } | .Head { .. } | .Header { .. } | .Link { .. } | .Links | .Put { .. } | .Page { .. } | .PageOf { .. } | .Pages | .Facts { .. } | .Ask { .. } | .Seek { .. } | .Mark { .. } | .Tell { .. } | .View { .. } | .Number { .. }) { return [] }
     } }
     // Saying who may change something can also be what lets it change at all, and a new word can be a new thing.
     if before.shape()? != after.shape()? { return [] }
