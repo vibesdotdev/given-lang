@@ -60,7 +60,7 @@ else's server, by asking that for changes), `running`, and `reading` (read code 
 - `install` runs when it never did, when one of those files changed, or when the folder `installs` is gone.
 - `compiles` says whether what is in a folder can be made into an app: it ends with 0, or says why not. A page that somebody edited can do what the sentences say and still have a bracket too few.
 - `start` keeps running. Its input ends when `given run` does, however that ended, and then it **has to stop by itself**.
-- `«port»` is one that was free, `«app»` the name of the app and `«built»` the folder. The address is always on this computer.
+- `«port»` is one that was free, `«app»` the name of the app and `«built»` the folder. The address is always on this computer. It is said once a page that is asked for there is answered with less than 500.
 - `reloads`: it notices new files by itself. Otherwise it is stopped and started again.
 
 A change to a sentence is checked, written to a folder aside, tried and compiled there, and only then goes where the app is read from. When something is wrong the app stays as it was.
