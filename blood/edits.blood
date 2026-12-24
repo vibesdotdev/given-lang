@@ -14,8 +14,9 @@ pub struct Pointer { n: u64, file: str, from: u64, to: u64, reason: bool } // re
 
 /// A sentence that says a number that isn't right any more. `now` is what it has to be.
 pub struct Fix { path: str, line: u64, was: u64, now: u64 }
-/// What is different since the last build, for the people who read it. `texts`: the files that say another number now, with what they should be.
-pub struct Since { changes: Vec<str> = [], fixes: Vec<Fix> = [], texts: Vec<File> = [], now: Ledger = Ledger {}, right: Ledger = Ledger {}, others: Vec<(str, Ledger)> = [] } // right, others: with `texts` written
+/// What is different since the last build, for the people who read it. `texts`: the files that say another number now, as they should be, and `before`: as
+/// they were read.
+pub struct Since { changes: Vec<str> = [], fixes: Vec<Fix> = [], texts: Vec<File> = [], before: Vec<str> = [], now: Ledger = Ledger {}, right: Ledger = Ledger {}, others: Vec<(str, Ledger)> = [] } // right, others: with `texts` written
 
 // ---- where a sentence points
 
@@ -449,7 +450,7 @@ pub fn read_since(files: Vec<File>, key: str, locks: Vec<(str, Lock)>) -> Spec f
         for l in 0..mine.lines.len() { if !(t.was.any { w => w == Option.Some(l) }) { lost = true } else { for i in 0..t.was.len() { if t.was[i] == Option.Some(l) && one_spaced(mine.lines[l].words) != one_spaced(all[at].pieces[i].words) { lost = true } } } }
         if round == 0 && lost && !mine.wordless() { means = now; continue }
         let since = Since { fixes: fixes.clone() }
-        for i in 0..all.len() { if all[i].text != files[i].text { since.texts.push(right[i].clone()) } }
+        for i in 0..all.len() { if all[i].text != files[i].text { since.texts.push(right[i].clone()); since.before.push(files[i].text.clone()) } }
         let fields = spec.fields_kept()
         since.now = Ledger { lines: lines_of(raw[at], spec, t, now, ""), last: t.last, fields: fields.clone() }
         since.right = Ledger { lines: lines_of(all[at], spec, t, now, ""), last: t.last, fields }

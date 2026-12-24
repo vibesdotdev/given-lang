@@ -32,7 +32,7 @@ The build goes on in each of these, unless it says otherwise. What is said comes
 | put a line in the middle, or at the top | `Line 2 is new: …` The others are not written again, and nothing about them is checked again that it can't affect |
 | swap two lines | `Line 4 was further up: …` Said because order can matter: "whenever" is done in the order of the file, and so is the page |
 | say the same in other words | nothing |
-| put a line above one that others point at | `Line 9 said statement 4, which is statement 5 now. That is written in app.given now.` |
+| put a line above one that others point at | `Line 9 said statement 4, which is statement 5 now.` and that the right one is written in the file |
 | delete a line that others point at | It stops: `Line 9 is about a statement that is gone: "…" Take it away too, or say which one it is about.` For "Instead of statement 4, …" it offers what comes after the comma, as a sentence of its own |
 | move a line below one that points at it | It stops, and says which line has to come first |
 | edit `s004.ts` by hand, then put a line above its sentence | nothing about that file: it is still `s004.ts`, with the edit in it |
@@ -63,4 +63,5 @@ Numbers in a sentence such as "When statement 7 of lanes refuses" are followed i
 
 - Without the lock file nothing is known about before. Numbers then mean what stands there, and nothing is said. The lock file belongs in git beside the sentences.
 - A sentence that was changed beyond recognition, or changed and moved, is one that is gone and one that is new. What someone edited by hand for the old one is left behind, and that is said.
+- A number in a note, after a `#`, isn't followed.
 - After an edit in the middle, a number in what is built is a name and not a place.

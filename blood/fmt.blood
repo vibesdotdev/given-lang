@@ -194,7 +194,7 @@ priv fn Session.leave_questions(s: Session, f: given.english.Formatted, mut out:
 priv fn Session.changes(s: Session, f: given.english.Formatted) -> bool { f.text != s.source || !s.a.add.is_empty() || !s.fixes.is_empty() }
 priv fn Session.checked(s: Session, f: given.english.Formatted, mut out: Printed) -> u8 {
     if !s.changes(f) { out.line("${s.p.with(32, "clear")}  ${s.a.path}: formatting changes nothing."); return 0 }
-    for x in s.fixes { out.line(x.told(s.a.path)) }
+    for x in told_some(s.fixes, s.a.path) { out.line(x) }
     show_changes(f, false, s.p, mut out)
     out.line("\nFormatting would change ${s.a.path}.")
     1
@@ -209,7 +209,7 @@ priv fn Session.finish(s: Session, read: given.english.Formatted, mut out: Print
     f.spec = try { given.english.read_since(last, path, s.locks)? } catch { given.english.Astray { why } => fail Halt { why: "$path: $why" }, given.english.Trouble { message, .. } => fail Halt { why: message }, _ => ? }
     for n in f.notes { out.line(n) }
     if !s.why.is_empty() { out.line(s.p.dim(s.why)) }
-    for x in s.fixes { out.line("${s.p.with(33, "number")}  ${x.told(path)}") }
+    for x in told_some(s.fixes, path) { out.line("${s.p.with(33, "number")}  $x") }
     show_changes(f, !s.why.is_empty(), s.p, mut out)
     for x in f.spec.since.changes { if x.contains(" changed. ") { out.line(x) } } // what it meant when it was built, or last checked
     let checks = s.lock.clone() // what is known already is not worked out again

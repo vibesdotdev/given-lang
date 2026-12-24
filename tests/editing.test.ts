@@ -148,7 +148,7 @@ describe('a sentence that points at another', () => {
     // And another above it before anything is built.
     p.lines = ['A shed has a door.', ...p.lines]
     const yes = p.person('build', 'app.given', '--to', 'typescript', '--out', 'typescript', '--upto', '1')
-    expect([yes.code, yes.out]).toEqual([0, expect.stringContaining('Line 7 said statement 5, which is statement 6 now. That is written in app.given now.')])
+    expect([yes.code, yes.out]).toEqual([0, expect.stringContaining('Line 7 said statement 5, which is statement 6 now.\n        The right one is written in app.given now.')])
     expect(p.lines[6]).toStartWith('When statement 6 refuses')
     expect([p.made()['rules/s004.ts'], told(p.built())]).toEqual([expect.stringContaining('The house is full.'), []])
   })
@@ -247,6 +247,23 @@ describe('what is kept', () => {
     p.text = APP.replaceAll('guest', 'visitor').replace('age number', 'age')
     expect(p.run('check', 'app.given').code).toBe(1) // 17 is no text
   })
+  test('what a server keeps', () => {
+    const p = new Paper(APP, { 'app.build.given': 'Build the page with Svelte.\nBuild the server with TypeScript.\n' })
+    const built = () => { const b = p.run('build', 'app.given', '--out', 'made', '--upto', '1'); expect([b.code, b.out]).toEqual([0, expect.any(String)]) }
+    /** Starts it on what is there, and says what it complains of. */
+    const starts = () => Bun.spawnSync([process.execPath, '-e', "const { serve } = await import('./made/typescript/serve.ts'); await serve({ port: 0, file: 'app.sqlite' }); process.exit()"], { cwd: p.at }).stderr.toString()
+    const guests = (sql = 'SELECT * FROM guests ORDER BY id') => { const db = new Database(`${p.at}/app.sqlite`); const all = db.query(sql).all(); db.close(); return all }
+    built()
+    expect(starts()).toBe('')
+    for (const n of ['Ann', 'Bo', 'Cy']) guests(`INSERT INTO guests (name, age) VALUES ('${n}', 40)`)
+    p.text = p.text.replace('than 4', 'than 2').replace('A guest has a name.', 'A guest has a name.\nA guest has a phone.').replace('statement 4', 'statement 5')
+    built()
+    expect(starts()).toContain('3 of what is in app.sqlite already break statement 4: The house is full.')
+    p.text = p.text.replaceAll('name', 'full-name')
+    built()
+    starts()
+    expect(guests()).toEqual(['Ann', 'Bo', 'Cy'].map((name, i) => ({ id: i + 1, name, age: 40, phone: '', full_name: '' })))
+  }, 60_000)
   test('the names of constraints in Postgres and MySQL', () => {
     for (const to of ['postgres', 'mysql']) {
       const p = new Paper()

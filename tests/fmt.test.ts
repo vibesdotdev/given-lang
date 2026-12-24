@@ -139,9 +139,9 @@ describe('what is not settled', () => {
     // Once it has been accepted, it may still become anything, and the note about what is missing goes.
     d.answers = { [BAR]: one('Show "a chart".') }
     expect([d.fmt('--again').code, d.added]).toEqual([0, `${DELETED}\nShow "a chart".`])
-    expect(d.run('check', 'app.given').code).toBe(0)
+    expect(d.run('check', 'app.given').out).toMatch(/^Line \d+ changed\. It was: Not settled: .* Now: Show "a chart"\.$/m)
     d.source = d.source.replace('Show "a chart".', 'Not settled: a chart.')
-    expect(d.run('check', 'app.given').out).toContain('Line 7 changed. It was: Show "a chart". Now: Not settled: a chart.')
+    expect(d.run('check', 'app.given').out).not.toContain('changed') // since it was built
   }, 30_000)
   test('without a model, everything still works, and one can be asked later', () => {
     const d = new Desk(`${BASE}${DELETE}\nGet users with active equals true as active users\n`, { [DELETE]: one(DELETED) }, false)

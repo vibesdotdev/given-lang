@@ -167,20 +167,29 @@ fn say_since(path: str, spec: given.english.Spec, mut lock: given.english.Lock, 
     let s: view given.english.Since = spec.since
     for x in s.changes { out.line(x) }
     if !writes {
-        if !building { for x in s.fixes { out.line("${p.with(33, "number")}  ${x.told(path)} given fmt ${x.path} writes it.") } }
+        if !building { for x in told_some(s.fixes, path) { out.line("${p.with(33, "number")}  $x") }; if !s.fixes.is_empty() { out.line(p.dim("        given fmt writes the right one.")) } }
         lock.remember(s.now, false)
         return
     }
     if s.fixes.is_empty() { lock.remember(s.now, false); return }
+    for i in 0..s.texts.len() { if (std.sys.Fs.read_text(s.texts[i].path) ?? "") != s.before[i] { fail Halt { why: "${s.texts[i].path} was changed just now, so nothing was written in it. Build again." } } }
     for t in s.texts {
         std.sys.Fs.write(t.path, std.bytes.of_str(t.text))?
         for o in s.others { if o.0 == t.path { let its = lock_of(t.path)?; its.remember(o.1, false); save(t.path, its)? } }
     }
-    for x in s.fixes { out.line("${p.with(33, "number")}  ${x.told(path)} That is written in ${x.path} now.") }
+    for x in told_some(s.fixes, path) { out.line("${p.with(33, "number")}  $x") }
+    out.line(p.dim("        The right one is written in ${std.text.join(s.texts.map { t => t.path.clone() }, " and ")} now."))
     lock.remember(s.right, false)
     save(path, lock)? // at once, as it is what tells what the numbers are about
 }
 fn given.english.Fix.told(x: given.english.Fix, path: str) -> str { "${if x.path == path { "Line ${x.line}" } else { "${x.path}, line ${x.line}," }} said statement ${x.was}, which is statement ${x.now} now." }
+/// A line above everything moves all numbers, and nobody has to read them all.
+fn told_some(all: Vec<given.english.Fix>, path: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for i in 0..all.len() { if i < 3 || all.len() < 6 { out.push(all[i].told(path)) } }
+    if out.len() < all.len() { out.push("And ${all.len() - out.len()} more like that.") }
+    out
+}
 /// Is a person at a terminal?
 fn somebody() -> bool needs { std.sys.Stdio } { std.sys.Stdio.is_tty(0) && std.sys.Stdio.is_tty(1) }
 /// Nobody's sentences are written in unless a person is building.
@@ -188,7 +197,7 @@ fn numbers_right(path: str, spec: given.english.Spec, p: Paint) fails { Halt } {
     if spec.since.fixes.is_empty() { return }
     let files: Vec<str> = []
     for x in spec.since.fixes { if !files.contains(x.path) { files.push(x.path.clone()) } }
-    fail Halt { why: "${p.with(31, "Nothing was built, because a sentence says a number that isn't right any more.")}\n${std.text.join(spec.since.fixes.map { x => "  ${x.told(path)}" }, "\n")}\nThis puts it right: ${std.text.join(files.map { f => "given fmt $f" }, " and ")}" }
+    fail Halt { why: "${p.with(31, "Nothing was built, because a sentence says a number that isn't right any more.")}\n${std.text.join(told_some(spec.since.fixes, path).map { x => "  $x" }, "\n")}\nThis puts it right: ${std.text.join(files.map { f => "given fmt $f" }, " and ")}" }
 }
 
 /// Says what holds, what breaks and what it gave up on, and which of these there was.

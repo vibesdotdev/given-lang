@@ -286,7 +286,7 @@ Show users as a list with last-name, sorted by last-name.` }, TO_BLOOD)
     const go = steps()
     expect(go({ 'app.given': FULL }, TO_BLOOD).code).toBe(0)
     expect(go({ 'app.given': FULL.replace('Only add', 'Only create') }, TO_BLOOD).out).toContain('0 written')
-    for (const x of [FULL.replace('id equals 4', 'id equals 5'), FULL.split('\n').slice(0, 5).join('\n')]) {
+    for (const x of [FULL.replace('id equals 4', 'id equals 5'), FULL.split('\n').slice(0, 9).join('\n')]) {
       const r = go({ 'app.given': x }, TO_BLOOD)
       expect(r.out).toMatch(/^(Line 4 changed\. It was|Gone, it was statement \d+): /m)
       expect(r.code).toBe(0)
