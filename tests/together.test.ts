@@ -101,22 +101,29 @@ DELIMITER ;`
         expect(ask('SELECT count(*) FROM given_undone;')).toBe('0')
       }, change)
     }, 60000)
-    // An account that turns up halfway through a payment to itself: taking the money found nobody, and giving it back would make some.
-    if (kind === 'mysql') test('mysql: what turns up halfway is not acted on by half', async () => {
+    // An account that is gone halfway through a payment to itself, and then there again: taking the money found nobody, and giving it back
+    // would make some. It is gone from the start, or goes while the payment waits to hold on to it.
+    if (kind === 'mysql') for (const goes of [false, true]) test(`mysql: what turns up halfway is not acted on by half${goes ? ', when it went just before' : ''}`, async () => {
       const give = '    UPDATE `accounts` FORCE INDEX (PRIMARY) SET `balance` = `accounts`.`balance` + `it_amount`'
       const change = (schema: string) => {
         expect(schema.split(give).length).toBe(2)
-        return `CREATE TABLE step (is_done VARCHAR(20));\n${schema.replace(give, () => `    DO GET_LOCK('taken', 0); WHILE NOT EXISTS (SELECT 1 FROM step) DO DO SLEEP(0.01); END WHILE;\n${give}`)}`
+        return `CREATE TABLE step (is_done VARCHAR(20));\n${schema.replace(give, () => `    IF @pays THEN DO GET_LOCK('taken', 0); WHILE NOT EXISTS (SELECT 1 FROM step) DO DO SLEEP(0.01); END WHILE; END IF;\n${give}`)}
+DELIMITER //
+CREATE PROCEDURE after_lock(which VARCHAR(20)) BEGIN WHILE IS_USED_LOCK(which) IS NULL DO DO SLEEP(0.01); END WHILE; END //
+CREATE PROCEDURE after_someone_waits() BEGIN DECLARE n INTEGER DEFAULT 0; WHILE n = 0 DO DO SLEEP(0.01); SELECT count(*) INTO n FROM performance_schema.data_lock_waits; END WHILE; END //
+DELIMITER ;`
       }
       await within(kind, sample('bank'), async (db, ask) => {
         const by = async (sql: string) => { const p = spawn(client(kind, db), { stdin: Buffer.from(sql), stdout: 'ignore', stderr: 'pipe' }); return (await new Response(p.stderr).text()).trim() }
-        const [pays] = await Promise.all([
-          by('CALL given_start(); INSERT INTO transfers (id, payer, payee, amount) VALUES (1, 1, 1, 3); CALL given_finish();'),
-          by("DELIMITER //\nCREATE PROCEDURE after_lock(which VARCHAR(20)) BEGIN WHILE IS_USED_LOCK(which) IS NULL DO DO SLEEP(0.01); END WHILE; END //\nDELIMITER ;\nCALL after_lock('taken'); CALL given_start(); INSERT INTO accounts (id, balance) VALUES (1, 0); CALL given_finish(); INSERT INTO step VALUES ('added');"),
+        const add = 'CALL given_start(); INSERT INTO accounts (id, balance) VALUES (1, 0); CALL given_finish();'
+        if (goes) ask(add)
+        const said = await Promise.all([
+          by(`${goes ? "CALL after_lock('gone');" : ''} SET @pays = TRUE; CALL given_start(); INSERT INTO transfers (id, payer, payee, amount) VALUES (1, 1, 1, 3); CALL given_finish();`),
+          by(`${goes ? "CALL given_start(); DELETE FROM accounts WHERE id = 1; DO GET_LOCK('gone', 0); CALL after_someone_waits(); CALL given_finish();" : ''} CALL after_lock('taken'); ${add} INSERT INTO step VALUES ('added');`),
         ])
         expect(ask('SELECT id, CAST(balance AS SIGNED) FROM accounts;')).toBe('1\t0')
         expect(ask('SELECT count(*) FROM transfers;')).toBe('0')
-        expect(pays).toContain('try it again')
+        expect(said).toEqual([expect.stringContaining('try it again'), ''])
       }, change)
     }, 60000)
     // Would this notice? Without the waiting it does.
