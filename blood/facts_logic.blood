@@ -77,8 +77,9 @@ fn Naming.one(c: Naming, name: str) -> str {
     if name == "it" { c.it.clone() } else { c.row.clone() }
 }
 fn Naming.taken(c: Naming, name: str) -> bool { if c.it == name || c.row == name { return true }; for x in c.more { if x.1 == name { return true } }; false }
-/// A row is named after its thing, or "other" when that name is already taken, also where the thing itself is called that.
-fn row_called(t: Thing, it: str) -> str { if t.name != it { t.name.clone() } else if it == "other" { "another" } else { "other" } }
+/// What the second of a thing is called where two are spoken of: the first of these that isn't what the thing itself is called.
+const SECOND: [str; 2] = ["other", "another"]
+fn row_called(t: Thing, it: str) -> str { if t.name != it { t.name.clone() } else if it == SECOND[0] { SECOND[1].clone() } else { SECOND[0].clone() } }
 
 fn op_called(op: given.Op) -> str { match op { .Eq => "equals", .Ne => "differs", .Gt => "more", .Lt => "less", .Ge => "at-least", .Le => "at-most", .Plus => "plus", .Minus => "minus", .Times => "times" } }
 fn lit_fact(x: Lit) -> given.patterns.Fact { let value = match x { .Flag { value } => given.patterns.Fact.Yes(value), .Number { value } => fact("$value"), .Text { value } => fact(value) }; certain(match x { .Flag { .. } => "flag", .Number { .. } => "number", .Text { .. } => "text" }, [("value", value)]) }

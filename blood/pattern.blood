@@ -212,7 +212,8 @@ fn Patterns.in_form(p: Patterns, how: str, s: str) -> str {
 
 /// One file being written. What is known under no name is something that was shown, so that all there is in it is known by its own.
 /// What is known can be as large as the whole app, so there is one of these for all the files, and what only one of them knows is taken away again.
-pub struct Filler { known: Vec<(str, Fact)> = [], brought: Vec<(str, Vec<str>)> = [], far: Option<str> = .None, inside: str = "" }
+/// `rows`: what one of something is called in this app. A list can be called the same, and then it is the list that gives way.
+pub struct Filler { known: Vec<(str, Fact)> = [], rows: Vec<str> = [], brought: Vec<(str, Vec<str>)> = [], far: Option<str> = .None, inside: str = "" }
 /// These lines moved in by so much. Nothing is no line at all.
 fn moved(s: str, far: str) -> str {
     let text = if s.ends_with("\n") { given.english.cut(s, 0, s.len - 1) } else { s.clone() }
@@ -310,6 +311,7 @@ fn Filler.parts(mut w: Filler, all: Patterns, ps: Vec<Stroke>) -> str fails { gi
                 let own = false
                 for x in name { if x is .Name(_) { own = true } }
                 let here = if own && all.at("renamed").is_some() { all.in_form("safe", what) } else { what.clone() }
+                if own && all.at("renamed").is_some() && w.rows.contains(here) { here = "${here}_" }
                 if here != what { what = w.show(all, "renamed", .Of([("name", .Text(what.clone())), ("local", .Text(here.clone()))]))? }
                 let place = w.text(all, from)?
                 let there = false
