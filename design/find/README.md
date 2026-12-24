@@ -26,10 +26,10 @@ People also say "Let people search issues by title", "Issues can be filtered by 
 | **What was typed stays** | Nobody else's change touches it, whatever it does to the list. |
 
 All of it is the same for cards and tables. A search box is part of its list, and goes where the list is put.
+
 ## Which letters are the same
 
-Capitals and accents don't count, on either side. "cafe" finds "Café", "CAFÉ" finds "cafe", "strasse" finds "Straße", "lodz" finds "Łódź". In full: both are taken apart as Unicode's NFKD does, the marks from U+0300 to U+036F
-are left out, ø ł đ ħ ŧ æ œ are o l d h t ae oe, and then all are capitals. Everything else counts, so marks that make another letter in Hindi, Thai or Japanese do. Spaces only part the words.
+Capitals and accents don't count, on either side. "cafe" finds "Café", "CAFÉ" finds "cafe", "strasse" finds "Straße", "lodz" finds "Łódź". In full: both are taken apart as Unicode's NFKD does, the marks from U+0300 to U+036F are left out, ø ł đ ħ ŧ æ œ are o l d h t ae oe, and then all are capitals. Everything else counts, so marks that make another letter in Hindi, Thai or Japanese do. Spaces only part the words.
 
 ## For everyone
 
@@ -49,7 +49,7 @@ are left out, ø ł đ ħ ŧ æ œ are o l d h t ae oe, and then all are capital
 ## What someone may not see
 
 A search never finds by something that is hidden from whoever searches. All of it is worked out from what they may see: the lines, how many, and the people a filter offers. A field hidden from them is as if it were empty: no word finds
-it, only "Any" has it, and in an order it comes last, both ways. Somebody hidden in an address looks the same as somebody who is gone. A field that nobody may see can't be searched, filtered or sorted by at all.
+it, only "Any" has it, and in an order it comes last, both ways. Somebody hidden in an address looks the same as somebody who is gone. A field that nobody may see can't be searched, filtered or sorted by at all. With a server the same goes for which part of a long list something is in: what is hidden takes no place there.
 
 ## What is refused
 
@@ -67,33 +67,31 @@ In Chromium, with 10,000 issues and 100 people, from what is done until the page
 | filter by stage, and by none again | | 211, 734 | 21, 20 |
 | another order | | 1266 to 1489 | 29 to 39 |
 
-So looking through 10,000 is quick, and drawing them is what takes time. A list that can get long needs "Show 20 issues at a time."
+Looking through 10,000 is quick, and drawing them is what takes time. A list that can get long needs "Show 20 issues at a time."
 
 ## When a server keeps the data
 
-Then the same four sentences are one question, and the page doesn't need the rest:
+A list with "… at a time" is then looked through by [the server](../targets/server.md#long-lists), which sends only what is on the screen and how many match. Without that sentence the whole list is on the screen, so the page has it and looks for itself.
 
-```
-{"list":"open issues","words":["ana","link"],"in":["title","author"],"where":{"stage":"open"},"order":{"by":"due","down":true},"first":20}   →   {"found":312,"rows":[…]}
-```
+**It is the same sentence either way.** Both use one file, `match.ts`. 500 questions made at random, about texts with é in one and in two parts, ß, İ, ı, ligatures, capitals, `%`, `_` and quotes, gave the same ones in the same order in Chromium and on the server. The page says which language it sorts texts by.
 
-What that needs, for it to be the same sentence:
+An issue has a title, a note, a person and two comments. In Chromium beside a server on the same busy computer, the middle of three. With 10 issues both ways send 11 kB and take about as long:
 
-1. **Who may see something is asked first,** see above, and also for the name of what it belongs to.
-2. **The same letters.** What Postgres and MySQL take for equal differs from the above and from each other. So the server keeps each searched field a second time, folded, and looks in that with `LIKE`, with `%`, `_` and `\` taken as they
-   are. Without an index made for that, a database reads all of them each time. Which index, on Postgres and on MySQL, hasn't been tried.
-3. **One order,** ending with the id, so that equal ones don't move about between "20" and "40". For a text the server needs the order of one language that is said once, as a browser sorts by whose it is.
-4. **The first 40, and not "20 after the 20th".** Something may have been added at the top. It costs more the further someone goes, which is what search is for.
-5. **It is asked again** when anything it could be about changes, and an answer to an older question is thrown away.
+| issues | | sent when opened | until the first is there | sent for a letter | a letter | a change by someone |
+|---|---|---|---|---|---|---|
+| 10,000 | whole list | 4.8 MB | 636 ms | nothing | 81 ms | 109 ms |
+| | on the screen | 13 kB | 140 ms | 7 kB | 35 ms | 36 ms |
+| 100,000 | whole list | 50 MB | 2397 ms | nothing | 562 ms | 1288 ms |
+| | on the screen | 14 kB | 155 ms | 7 kB | 208 ms | 418 ms |
 
-The facts that patterns get, and the published form, are already the question above, so a page only has to send it. That isn't built: [a server](../targets/server.md) sends every page all that its lists have, with the fields that are searched, filtered and sorted by, and the page finds in that. So it goes on while others change things, and nothing is asked for each letter typed.
+Where not everyone may see everything, the server first works out what this person may. Of 100,000 it then took 130 ms for the first 20, and about 400 ms for a word, without the way there and back.
+
+**SQLite isn't asked.** Its `LIKE` takes é and É for two letters, and everything is in the server's memory anyway, where 100,000 texts are looked through as quickly. Its index for parts of words (FTS5, trigram) takes 0.1 to 59 ms, but knows nothing shorter than three letters, took four seconds to fill, and counts before anyone can say who may see what. For Postgres and MySQL nothing was tried.
 
 ## The facts for patterns
 
-A list has `find`, or nothing. In it: `search` (its label and the fields), `filters` (fields, with the options there are), `sorts` (each with its label, its field, and whether it goes down), `own` (what the list's own order is called), `step`, what one and several
-are called, and `at`, which is what its parts of an address start with. How an app that isn't in a browser keeps them is its own matter.
+A list has `find`, or nothing. In it: `search` (its label and the fields), `filters` (fields, with the options there are), `sorts` (each with its label, its field, and whether it goes down), `own` (what the list's own order is called), `step`, what one and several are called, and `at`, which is what its parts of an address start with. How an app that isn't in a browser keeps them is its own matter.
 
 ## What stays not settled
 
-Several options at once ("open or waiting"), from one date to another, and more than so much (a filter by a date or a number is refused until there is a sentence for it). An order by how many comments something has. The best match first,
-and words that are nearly right. One search box for several lists.
+Several options at once ("open or waiting"), from one date to another, and more than so much (a filter by a date or a number is refused until there is a sentence for it). An order by how many comments something has. The best match first, and words that are nearly right. One search box for several lists.
