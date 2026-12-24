@@ -184,6 +184,9 @@ Put the form to add an issue behind a "New issue" button.
 Ask before removing an issue.
 ```
 
+An app keeps what people put in it when a sentence says where: `Given issues from @browser.issues.` is the browser itself. Without one a reload starts afresh, and `given run` and `given build` say so, with the
+sentences to add.
+
 `given check` says if no link leads to a page, or a link goes nowhere. `given run` and `given build --to svelte` write an app where every page has its
 address, Back and reload work, and an issue that is gone says so. Whoever puts the app on a server has to have it answer every address with the app.
 [The design](https://github.com/vibesdotdev/given-lang/blob/main/design/pages/README.md) says what each sentence promises, and
