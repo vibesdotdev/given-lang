@@ -410,7 +410,7 @@ fn Kit.written(k: Kit, spec: Spec, own: Vec<File>, ways: Vec<(str, str)>, side: 
     spec.made_with(all, own, ways, side)?
 }
 fn Kit.units(k: Kit, spec: Spec, own: Vec<File>, ways: Vec<(str, str)>, side: Side = .Whole) -> Vec<File> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd } {
-    if side == .Server && !spec.outsides.is_empty() && !k.does("services") {
+    if side.of_server() && !spec.outsides.is_empty() && !k.does("services") {
         let why = ""
         for x in spec.outsides { why.push("\n  Statement ${x.n}: ${spec.say(.Outside { m: x.m.clone() })}") }
         fail Stopped { why: "Nothing is written, because a server in ${k.name} can't ask other services yet, so nothing would ever answer these:$why" }
@@ -419,8 +419,8 @@ fn Kit.units(k: Kit, spec: Spec, own: Vec<File>, ways: Vec<(str, str)>, side: Si
     let out: Vec<File> = []
     if k.inside { if built_in(k.name) is .Some(b) {
         // As a server it has a way to start of its own, and says itself what it builds on.
-        for f in given.english.units(spec, b, own, ways)? { if side != .Server || (f.path != "main.blood" && f.path != "package.blood") { out.push(f.clone()) } }
-        if side == .Server { out.append_move(k.written(spec, own, ways, side)?) }
+        for f in given.english.units(spec, b, own, ways)? { if !side.of_server() || (f.path != "main.blood" && f.path != "package.blood") { out.push(f.clone()) } }
+        if side.of_server() { out.append_move(k.written(spec, own, ways, side)?) }
         return held_inside(out, k.name)?
     } }
     for i in 0..k.under.len() { for f in k.under[i].units(spec, own, ways, side)? { out.push(File { path: if k.on[i].at.is_empty() { f.path.clone() } else { "${k.on[i].at}/${f.path}" }, text: f.text.clone() }) } }

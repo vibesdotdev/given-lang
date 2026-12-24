@@ -2,7 +2,7 @@
   "name": "typescript",
   "version": "0.1.0",
   "form": 4,
-  "can": ["rules", "keeping", "hiding", "serving", "services", "asking"],
+  "can": ["rules", "finding", "keeping", "hiding", "serving", "services", "asking"],
   "keeps": ["sqlite"],
   "patterns": "patterns",
   "program": ["node", "./try.mjs", "now"],
@@ -10,6 +10,7 @@
   "needs": [{ "program": "node", "or": ["bun"], "name": "Node", "least": "22.18", "from": "https://nodejs.org" }],
   "files": [
     { "write": "given.ts", "copy": "files/given.ts" },
+    { "write": "match.ts", "copy": "files/match.ts", "if": "page.finds" },
     { "write": "day.ts", "copy": "files/day.ts", "if": "logic.days" },
     { "write": "things/«file name».ts", "by": "thing-file", "each": "t in logic.things" },
     { "write": "me.ts", "by": "me-file", "if": "logic.me" },
@@ -31,6 +32,7 @@
   ],
   "asking": [
     { "write": "given.ts", "copy": "files/asks.ts" },
+    { "write": "match.ts", "copy": "files/match.ts", "if": "page.finds" },
     { "write": "things/«file name».ts", "by": "there-thing-file", "each": "l in seam.lists" },
     { "write": "sets/«file name».ts", "by": "there-set-file", "each": "s in seam.sets" },
     { "write": "numbers/«file name».ts", "by": "there-number-file", "each": "n in seam.numbers" },
@@ -40,6 +42,7 @@
   "serve": {
     "files": [
       { "write": "store.ts", "copy": "files/store.ts", "if": "not logic.places" },
+      { "write": "match.ts", "copy": "files/match.ts", "if": "not page.finds" },
       { "write": "seam.ts", "by": "seam-file" },
       { "write": "who.ts", "copy": "files/who.ts" },
       { "write": "serve.ts", "copy": "files/serve.ts" }

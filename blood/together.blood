@@ -44,6 +44,8 @@ fn together(app: str, spec: given.english.Spec) -> Option<Together> needs { std.
 
 /// How building went, for each of them. How it was tried is in that of the page.
 struct BothBuilt { page: given.english.Built, server: given.english.Built, page_in: str, server_in: str }
+/// Does the server find what someone looks for, and send only what is on the screen? Either of them may not know how. Then it sends whole lists, and the page finds.
+fn Together.finds(t: Together) -> bool { t.page.does("finding") && t.server.does("finding") }
 priv fn within(folder: str, all: Vec<str>) -> Vec<str> { all.map { f => "$folder/$f" } }
 /// As one, with each file by the folder it is in.
 fn BothBuilt.all(b: BothBuilt) -> given.english.Built {
@@ -67,7 +69,7 @@ fn Together.build(t: Together, path: str, spec: given.english.Spec, dir: str, mu
     let edited: Vec<str> = []
     // Either of them can refuse a sentence, and then nothing at all was written.
     let all: Vec<(str, Vec<given.english.File>)> = []
-    for x in [(t.page.clone(), t.page_in.clone(), given.english.Side.Page), (t.server.clone(), t.server_in.clone(), given.english.Side.Server)] {
+    for x in [(t.page.clone(), t.page_in.clone(), given.english.Side.Page { finds: t.finds() }), (t.server.clone(), t.server_in.clone(), given.english.Side.Server { finds: t.finds() })] {
         let units = x.0.units(spec, given.english.own_patterns(folder_of(path), x.0.name)?, [], x.2)?
         units.sort_by { (a: given.english.File, b: given.english.File) -> Ordering => a.path.cmp(b.path) }
         all.push((x.1.clone(), move units))
@@ -156,11 +158,11 @@ priv fn Together.held(t: Together, spec: given.english.Spec, page: str, server: 
     let made = t.made(server, given.english.folder(given.english.folder(given.english.folder(server))))?
     let port = free_port()?
     let told = "${given.english.folder(server)}/told.json" // what the code calls everything, as only its patterns know that
-    given.english.write(told, t.server.told(spec, .Server)?)?
+    given.english.write(told, t.server.told(spec, .Server { finds: t.finds() })?)?
     let words = in_words(t.server.from_there(t.serve.tries), [("dir", .Text(server.clone())), ("port", .Text("$port")), ("told", .Text(told)), ("made", .Text(made))])?
     let child = started(words, t.server.needs, t.server.name, server, true)?
     let wrong = t.waits(mut child, port)
-    let held = try { if wrong.is_empty() { spec.held(.Kit { kit: t.page.clone() }, page, upto, 4000, "http://127.0.0.1:$port")? } else { given.english.Held { cases: 0, wrong } } } catch { e => { std.sys.IoChild.abort(move child); fail e } }
+    let held = try { if wrong.is_empty() { spec.held(.Kit { kit: t.page.clone() }, page, upto, 4000, "http://127.0.0.1:$port", .Page { finds: t.finds() })? } else { given.english.Held { cases: 0, wrong } } } catch { e => { std.sys.IoChild.abort(move child); fail e } }
     std.sys.IoChild.abort(move child)
     held
 }

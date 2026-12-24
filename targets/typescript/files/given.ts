@@ -24,7 +24,7 @@ const listeners = new Set<() => void>()
 const totals: { value: number }[] = []
 
 /** How new rows get an id. */
-export const ids = { next: (rows: readonly Row[], last: number): number => Math.max(last, ...rows.map((r) => r.id)) + 1 }
+export const ids = { next: (rows: readonly Row[], last: number): number => rows.reduce((most, r) => Math.max(most, r.id), last) + 1 }
 
 /** What is new, and gets its id from the place where it is kept, has one below 0 until then. */
 let unnamed = -(2 ** 52)
@@ -312,6 +312,7 @@ function reload(names: string[]) {
 }
 function writes(start: Snapshot, store: string): Write[] {
   return kept.filter((k) => k.store === store).flatMap(({ table, name }): Write[] => {
+    if (start.get(table) === table.rows) return []
     const before = new Map((start.get(table) ?? []).map((r) => [r.id, r]))
     const after = new Set(table.rows.map((r: Row) => r.id))
     return [
@@ -439,7 +440,8 @@ function once(work: () => void, arriving?: Arriving, here = false, dry?: (start:
       const due = reactions.flatMap(({ set, on, run }) => {
         const [before, after] = [during(was, () => set.rows), set.rows]
         const [from, to] = on === 'gains' ? [after, before] : [before, after]
-        return from.filter((r) => !to.some((x) => x.id === r.id)).map((it) => () => run(it))
+        const those = new Set(to.map((r) => r.id)) // looking through all of them for each one takes 15 seconds with 100,000
+        return from.filter((r) => !those.has(r.id)).map((it) => () => run(it))
       })
       if (!due.length) break
       due.forEach((run) => run())
