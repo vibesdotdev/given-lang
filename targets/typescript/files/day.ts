@@ -22,7 +22,7 @@ export function daysAfter(day: Day | undefined, many: number): Day | undefined {
 /** A month after 31 January is the last day of February, as there is no 31st. */
 export function monthsAfter(day: Day | undefined, many: number): Day | undefined {
   if (counted(day) === undefined) return undefined
-  const [y, m, d] = day!.split('-').map(Number)
+  const [y, m, d] = day!.split('-').map(Number) as [number, number, number]
   const months = y * 12 + m - 1 + many
   if (months < 12 || months >= 120_000) return undefined
   const first = `${String(Math.floor(months / 12)).padStart(4, '0')}-${String((months % 12) + 1).padStart(2, '0')}`
@@ -55,8 +55,8 @@ export function dayIn(place: string | undefined, at: number): Day {
 export function calendar(place?: string): Table<Row & { day: Day }> {
   const today = single<Row & { day: Day }>('today', { day: '' }, { day: dayIn(place, time.now()) })
   const now = () => {
-    for (const to = dayIn(place, time.now()); today.rows[0].day < to; )
-      if (!change(() => { const at = today.rows[0].day; if (at < to) today.set(() => true, { day: daysAfter(at, 1) ?? to }) })) return // a sentence refuses it
+    for (const to = dayIn(place, time.now()); today.rows[0]!.day < to; )
+      if (!change(() => { const at = today.rows[0]!.day; if (at < to) today.set(() => true, { day: daysAfter(at, 1) ?? to }) })) return // a sentence refuses it
   }
   const start = () => {
     let timer: ReturnType<typeof setTimeout>

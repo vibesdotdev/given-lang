@@ -23,6 +23,11 @@ test "a streak asks which date, and for one a day" {
     assert !why_not("A habit has a name.\nA check belongs to a habit.\n$said\n").is_empty()
     assert !why_not("A habit has a name.\nA check belongs to a habit and has a day date and a due date.\n$ONCE$said\n").is_empty()
 }
+test "nothing else is called today" {
+    for x in ["Get issues whose title is empty as today.", "Get the number of issues as Tomorrow."] { assert why_not("$ISSUES$x\n").contains("is a day, so nothing else can be called that") }
+    assert why_not("${ISSUES}A today has a name.\n").contains("today is a day")
+    assert why_not("${ISSUES}Get issues whose due is today as due today.\n").is_empty()
+}
 test "words about days in any order are read or refused, and nothing else" {
     let words = ["today", "yesterday", "tomorrow", "in", "3", "days", "week", "this", "next", "the", "last", "before", "after", "on", "or", "due", "2028-02-29", "a", "month", "ago", "is", "within", "first", "day", "of", "\"Europe/Amsterdam\"", "streak", "row", "up", "to", "0", "99999999999", "between", "and", "from", "now", "since"]
     verify.property(seed: 26, trials: 3000) { mut t =>

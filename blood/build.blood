@@ -22,7 +22,8 @@ namespace given.english
 // A program with sentences that not every target knows is in version 4 of the form. Then "generate" has to be answered with
 // "knows":4 beside the files, or nothing is written. If it says who may see what, a result also has "seen": the same world, sets
 // and numbers as they are for "me", without what they may not see.
-// A page beside a server is asked the same with "server", the address of one that was started to be tried: see together.blood.
+// A page beside a server is asked the same with "server", the address of one that was started to be tried: see together.blood. When
+// somebody may not see everything it also asks that server about what is hidden, and says "wrong" if the answer gives it away.
 
 /// Why a build stops, as it is told.
 pub struct Stopped { why: str }
@@ -385,6 +386,7 @@ fn Spec.compared(s: Spec, name: str, all: given.Cases, said: std.json.Value) -> 
     if answers.len != many { return Held { cases: many, wrong: "it was asked to try $many changes, and answered ${answers.len}" } }
     for i in 0..many { if s.differs(m, all.all[i], answers[i])? is .Some(what) { return Held { cases: many, wrong: "${m.told(all.all[i].world)}, then ${m.tell(all.all[i].by)}: $what" } } }
     let shown = s.shown()
+    if given.maybe_text(said, "wrong")? is .Some(x) { return Held { cases: many, wrong: x } }
     if given.maybe_text(said, "says")? is .Some(x) { if x != shown { return Held { cases: many, wrong: "running it says ${std.json.encode<str>(x)}, not ${std.json.encode<str>(shown)}" } } }
     Held { cases: many, wrong: "" }
 }

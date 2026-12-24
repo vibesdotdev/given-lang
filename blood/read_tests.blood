@@ -1,0 +1,107 @@
+namespace given.english
+
+// What is asked here is asked of the functions themselves, so nothing has to be built first: blood test
+
+priv fn verdict(text: str, title: str) -> given.Verdict needs { std.test.Asserts } fails { Trouble, given.Odd } {
+    for v in check(read([File { path: "/app.given", text: text.clone() }], "/app.given", [])?, 2)? { if v.title.starts_with(title) { return v.clone() } }
+    std.test.fail_msg("nothing was said about: $title")
+    given.Verdict { title: "", holds: false }
+}
+priv fn library(rule: str) -> str { "A book has a title.\nA reader has a name.\nA loan belongs to a book and belongs to a reader.\n$rule\nThere is never more than 1 loan per book.\n" }
+priv const ONE_FIELD: str = "A task has a tall flag and a wide flag.\nOnly add a task when its wide equals false and its tall equals false.\nOnly change wide of a task when its tall equals false.\nOnly change tall of a task when its wide equals false.\nThere are never tasks with wide equals true and tall equals true."
+
+test "a sentence is cut where it ends" {
+    let s = sentences("A note has a title. Add a note.")?
+    assert s.len() == 2
+}
+test "a day has to exist" {
+    assert real_day("2026-02-28")
+    assert real_day("2028-02-29")
+    assert !real_day("2026-02-29")
+    assert !real_day("2026-02-30")
+}
+test "a promise nothing guards is broken, with a story that leads there" {
+    let v = verdict(library(""), "There is never")?
+    assert !v.holds
+    assert v.gave_up.is_empty()
+    assert v.story.len() > 0
+}
+test "a promise that is guarded holds" {
+    let v = verdict(library("Only add a loan when there are no loans with book equals its book."), "There is never")?
+    assert v.holds
+    assert v.situations > 1
+}
+test "two fields changed at once get past two guards" {
+    let v = verdict(ONE_FIELD, "There are never")?
+    assert !v.holds
+    assert std.text.join(v.story, "\n").contains("at once")
+}
+
+priv fn refused(text: str) -> str { try { let _ = read([File { path: "/app.given", text: text.clone() }], "/app.given", [])?; "" } catch { Trouble { message, .. } => message } }
+
+test "a sentence that says nothing yet is refused in words" {
+    for s in [".", ". .", "the.", "A.", "please.", ", .", "Show the most."] { assert !refused("A note has a title.\n$s\n").is_empty() }
+}
+
+test "a full stop with nothing before it is said to be that" {
+    for s in [".", ". ."] { assert refused("A note has a title.\n$s\n") == "there is a full stop with nothing before it" }
+    assert refused("A note has a title.\nthe.\n") == "\"the\" says nothing yet"
+}
+
+priv fn there(text: str) -> str fails { Trouble } {
+    let names: Vec<str> = []
+    for t in read([File { path: "/app.given", text: text.clone() }], "/app.given", [])?.things { names.push(t.name.clone()) }
+    std.text.join(names, " ")
+}
+test "a thing that only a statement out of force spoke of is not there any more" {
+    let odd = "A job has a note.\nShow ready as jobs a list with note.\n"
+    assert there(odd)? == "job ready"
+    assert there("${odd}Forget statement 2.\n")? == "job"
+    assert there("${odd}Instead of statement 2, show jobs as a list with note.\n")? == "job"
+    // But it is while something else speaks of it, or when somebody said that there is one.
+    assert there("${odd}Show a form to add a ready with note.\nForget statement 2.\n")? == "job ready"
+    // So it isn't in what is built either, nor has it a table.
+    let s = read([File { path: "/app.given", text: "${odd}Forget statement 2.\n" }], "/app.given", [])?
+    for files in [s.in_sqlite(), s.in_postgres(), s.in_mysql(), s.in_blood()] { for f in files { assert !std.text.contains(f.text, "readies") } }
+    assert there("A job has a note.\nA part has a name.\nForget statement 2.\n")? == "job part"
+}
+test "nothing is called by a word that a sentence needs for itself" {
+    for s in ["An order has a status of open, paid or\na and a parcel.", "An order has a status of open, paid or or lost.", "An order has a width number An and a height number."] {
+        assert refused("$s\n").contains("can't be the name of anything")
+    }
+    assert refused("An order has a grade of grade-a or grade-b.\n").is_empty()
+}
+test "what is not there, or is another thing, is not looked for in silence" {
+    let shop = "A line has a name.\nA product has a stock number.\nAn order belongs to a product and has a quantity number.\n"
+    assert refused("${shop}Whenever an order is added, decrease stock of products with id equals that order's prodct by that order's quantity.\n") == "an order has no \"prodct\""
+    assert refused("${shop}Whenever a line is added, remove orders with product equals that line.\n") == "product is a product, and this is a line"
+    assert refused("${shop}Get lines where the number of orders with product equals their id is at least 2 as big lines.\n") == "product is a product, and this is a line"
+    assert refused("${shop}Whenever an order is added, decrease stock of products with id equals that order's product by that order's quantity.\n").is_empty()
+    assert refused("${shop}Whenever a product is removed, remove orders with product equals that product.\n").is_empty()
+}
+test "only whoever is signed in is called me" {
+    assert refused("A line has a price number.\nGet lines with price more than 1 as me.\n") == "\"me\" is whoever is signed in"
+    assert refused("A line has a price number.\nGet the number of lines as me.\n") == "\"me\" is whoever is signed in"
+}
+test "a set can be called group A" {
+    let s = read([File { path: "/app.given", text: "A user has a team number.\nGet users with team equals 1 as group A.\nShow group A as a list with team.\n" }], "/app.given", [])?
+    assert s.written(s.now(), Look {}).contains("as group A.")
+}
+test "things are written down in the order in which they are first spoken of" {
+    let text = "A job belongs to a person.\nA part has a name.\nA person has a name.\n"
+    let s = read([File { path: "/app.given", text: text.clone() }], "/app.given", [])?
+    assert there(text)? == "job person part"
+    assert there(s.written(s.now(), Look {}))? == "job person part"
+}
+
+// Whatever is typed is read, or leads to a Trouble that says something. It never stops the program.
+priv const JUMBLE: str = "a an the A note user has title flag done number . , \" ' and or when Only add change remove Whenever is are more than 1 -1 99999999999999999999 times it its me my Get as Show list with button to never Never please é ß 日 loan belongs in most least newest first count total sum of with where equals by each every can must only once twice another same because so that then if unless than at least zero one two \"Remove\" \"a ( ) %"
+test "any jumble of words is read or refused in words" (seed: u64) {
+    verify.property(seed: seed, trials: 4000) { mut t =>
+        let words = JUMBLE.split(" ")
+        let starts = ["", "", "Show ", "Only add a note when ", "Whenever a note is added, ", "Never let ", "There are never ", "A note ", "Get notes ", "Show a form to add a note ", "Each note has a ", "The number of notes "]
+        let text = "A note has a title and a done flag and belongs to a user. A user has a name. ${starts[t.pick(starts.len())]}"
+        for _ in 0..t.uint_span(0, 14) { text.push(words[t.pick(words.len())]); text.push(" ") }
+        try { let _ = read([File { path: "/app.given", text: text.clone() }], "/app.given", [])?; true } catch { Trouble { message, .. } => !message.is_empty() }
+    }
+}

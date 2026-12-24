@@ -64,6 +64,8 @@ A target does any of these, and says which. It can build on another: Svelte brin
 
 - **Patterns decide little.** They can repeat, leave out, and choose by kind. Anything more is worked out by Given, once, for everyone.
 - **They are text, not a program.** They need nothing installed, and getting one from somebody else doesn't run their code when files are written.
+- **People choose the names, and a target's own give way.** Somebody may call a sum "total", and so may a file that the target copies. A target says which names are its own,
+  in `ours`, and which words its language keeps, in `reserved`. `«safe camel name»` is then `total_`, only where the two would meet, and everybody else still finds it as `total`.
 - **Files that never change** go beside them, such as what generated TypeScript needs to run.
 
 **Or as a program,** for what isn't a matter of wording, by the message there is today. Taking turns in MySQL is probably one. A target can use patterns for most parts and a program for one.
