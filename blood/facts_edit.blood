@@ -15,6 +15,7 @@ fn Spec.edits(s: Spec) -> Vec<(Meaning, str)> {
     } } } }
     out
 }
+pub fn Spec.has_edits(s: Spec) -> bool { !s.edits().is_empty() }
 /// What the button says. With more than one form for the same thing, each says what it is for.
 fn Spec.edit_label(s: Spec, set: str, fields: Vec<str>) -> str {
     let same: u64 = 0
@@ -29,7 +30,7 @@ fn Spec.edit_fact(s: Spec, m: Meaning, called: str) -> Vec<(str, given.patterns.
     let reads = Reads {}
     reads.list(t.plural)
     for f in fields { reads.field(s, field_in(t, f)) }
-    [("kind", fact("edit")), ("called", fact(called)), ("label", fact(label)), ("says", s.says_fact([m.clone()])), ("list", s.list_fact(set)), ("all", s.list_fact(t.plural)), ("thing", fact(t.name)),
+    [("kind", fact(if s.page_of(t.name) { "edit.page" } else { "edit" })), ("called", fact(called)), ("label", fact(label)), ("says", s.says_fact([m.clone()])), ("list", s.list_fact(set)), ("all", s.list_fact(t.plural)), ("thing", fact(t.name)),
         ("named", if name_field(t) is .Some(f) { fact(f.name) } else { NO }), ("fields", .Many(fields.map { f => s.field_fact(field_in(t, f)) })), ("reads", s.reads_fact(reads))]
 }
 fn Spec.edit_facts(s: Spec) -> given.patterns.Fact { .Many(s.edits().map { e => given.patterns.Fact.Of(s.edit_fact(e.0, e.1)) }) }

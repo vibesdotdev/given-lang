@@ -631,7 +631,7 @@ priv fn Screen.walk(mut x: Screen, start: Vec<given.World>, plan: Vec<Tried>, mu
                 k.end()
                 // Nothing may be sent at all. Being refused for another reason would hide that it was.
                 let name = x.thing(t).fields[f.fields[at]].name.clone()
-                k.see("", .Unsent { world: full.clone(), says: "a ${x.thing(t).name} is sent with ${if kind == .Ref { "no $name chosen" } else { "\"${bad[b]}\" for its $name" }}" })
+                k.see("", .Unsent { world: full.clone(), says: "${an(x.thing(t).name)} is sent with ${if kind == .Ref { "no $name chosen" } else { "\"${bad[b]}\" for its $name" }}" })
                 out.cases += 1
                 out.by_hand += 1
             }
@@ -654,6 +654,26 @@ priv fn Screen.walk(mut x: Screen, start: Vec<given.World>, plan: Vec<Tried>, mu
             out.by_hand += 1
         } } } }
     }
+    // Nor can a form to change something be saved with one.
+    for e in x.edits { for i in 0..x.shows.len() {
+        if x.shows[i].table != e.table { continue }
+        let rows = x.rows(full, x.shows[i])
+        let .Some(line) = rows.find_index({ at => x.has(full, e.set, e.table, full.id(x.m, e.table, at)) }) else { continue }
+        for f in e.fields { if x.m.things[e.table].kinds[f] == .Number { for b in bad {
+            k.does("again")
+            k.put(x, full)
+            k.press(x.in_list(i, line).pressed(e.label), false)
+            k.kind(Handle { opened: true }.boxed(x.label(e.table, f)), b)
+            k.start("try")
+            k.at(Handle { opened: true }.pressed("Save"))
+            k.end()
+            k.see("", .Unsent { world: full.clone(), says: "${an(x.thing(e.table).name)} is changed with \"$b\" for its ${x.thing(e.table).fields[f].name}" })
+            k.does("again")
+            out.cases += 1
+            out.by_hand += 1
+        } } }
+        break
+    } }
     k.j.close(']')
     k
 }
@@ -969,6 +989,11 @@ pub fn look_at_svelte(spec: Spec, dir: str, upto: u64) -> Looked needs { std.sys
     let at = own_folder()?
     defer { try { std.sys.Fs.remove_tree(at)? } catch { _ => {} } }
     look(spec, dir, started_svelte(spec, at)?, upto)?
+}
+/// What can't be looked at yet, or nothing. To say that a page was tried when only some of it was would be worse than not trying.
+pub fn Spec.unseen(s: Spec) -> str {
+    let what = if s.has_pages() { "Several pages" } else if !s.placed().behind.is_empty() { "A form that opens with a button" } else if (s.page.any { p => p.m is .Ask { .. } }) { "Asking before something is removed" } else { return "" }
+    "$what can't be looked at yet, so looking would claim more than was tried. Without it, everything is written and tried but the page."
 }
 /// Have the page there first. This does as many changes to it as there is time for.
 pub fn look(spec: Spec, dir: str, start_by: Start, upto: u64) -> Looked needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd, std.sys.IoError } {

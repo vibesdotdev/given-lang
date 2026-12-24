@@ -11,3 +11,5 @@
   dialog form button[type='button'] { background: var(--button, ButtonFace); border-color: var(--edge, GrayText); color: inherit; font-weight: inherit; }
   dialog [role='alert'] { position: static; flex: 1 1 100%; margin: 0; }
 }
+/* Why something was refused is said once, where it was typed. */
+main:has(dialog[open]) > [role='alert'] { display: none; }

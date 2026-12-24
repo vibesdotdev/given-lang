@@ -95,7 +95,8 @@ The numbers are those of WCAG 2, level AA, and [colour.blood](https://github.com
 
 ## What is taken for granted
 
-- **Everything is on one page, and there from the start.** What opens after a click isn't found: a menu, a tab, a dialog with the form to add something in it. The one exception is a form to change something.
+- **Everything is on one page, and there from the start.** What opens after a click isn't found: a menu, a tab, a dialog with the form to add something in it.
+  A form to change something is the exception. In the line there is a button "Change", or "Change title and due" when there are several.
 - **A list shows all its lines.** Pages of ten, or lines that are only made when they are scrolled to, count as missing.
 - **A line is found by its place,** once all lines were compared, so two can have the same name. They are the list's own: a form for a new one that is itself a line of the list counts as one line too many.
 - **A box in a list counts as soon as it is left, or on Enter.** One with a "Save" beside it has a button that no sentence knows.
