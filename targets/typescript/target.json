@@ -4,6 +4,9 @@
   "form": 3,
   "can": ["rules", "keeping"],
   "patterns": "patterns",
+  "program": ["node", "./try.mjs", "now"],
+  "tell": "try-names",
+  "needs": [{ "program": "node", "or": ["bun"], "name": "Node", "least": "22.18", "from": "https://nodejs.org" }],
   "files": [
     { "write": "given.ts", "copy": "files/given.ts" },
     { "write": "day.ts", "copy": "files/day.ts", "if": "logic.days" },

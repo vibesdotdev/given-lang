@@ -1,0 +1,9 @@
+{
+  "name": "python",
+  "version": "0.1.0",
+  "form": 3,
+  "says": "Python, with nothing to install. It applies rules, and leaves the page to others.",
+  "can": ["rules"],
+  "program": ["python3", "./python.py"],
+  "needs": [{ "program": "python3", "or": ["python"], "name": "Python", "least": "3.12", "from": "https://www.python.org/downloads" }]
+}

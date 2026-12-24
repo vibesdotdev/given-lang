@@ -351,7 +351,9 @@ form, `Expr`, so a new way to say something seldom needs a new kind of meaning.
 - **Amounts are worked out before anything changes,** so the order rows are changed in makes no difference.
 - **There are no brackets.** Times comes before plus. A sum that would need brackets needs a field of its own.
 - **There is no division**, because it would need an answer for zero. "Is divisible by 3" can be said.
-- **Dates are days**, written 2026-12-23. There is no "today" yet.
+- **Dates are days**, written 2026-12-23. An empty one comes before nothing, and so does a day that can't be worked out.
+- **There is one today**, that of the place in `Today is the day in "Europe/Amsterdam".` Midnight is a change like any other: a set gains and loses members, "whenever" acts on it, and nobody can stop it, so a sentence
+  that would have to is one that breaks. The checker goes from one day on which something turns to the next. [design/days](https://github.com/vibesdotdev/given-lang/blob/main/design/days/README.md) has what was decided, and why.
 
 ## Things outside
 
@@ -405,7 +407,11 @@ has to be shown, in the right words.
 - **It is an option, not a part of every build,** because a build can't need a browser. Playwright is used if it is
   there. The tests do this for every sample, and break pages in 67 ways to see that each is noticed: 32 in what they show and do, and
   35 in where things are.
-- **It is for the Svelte made here.** It knows how these pages are laid out, so it can't be pointed at just any page.
+- **It is for any page.** It looks for what a person or a screen reader finds: headings, lists, labels, buttons, links. So a list may be a table or a row of cards, and
+  what the page is made of doesn't matter. `given look app.given DIR` holds a page you wrote yourself to the sentences. [design/targets/looking.md](design/targets/looking.md)
+  says how a page is started and put in a situation, what is looked for, and what is not seen. The page made here in Svelte is started like any other. The tests do it for one
+  app written by hand in five ways, from tables to `<div>`s with roles, and break those too.
+- **What the page keeps has to be right too,** and not only what it shows, after everything that is done by hand.
 
 The markup is plain HTML: a `section` with a heading for each list, a `ul` of what is in it, a `dl` for its columns, and a
 label for every box. `page.css` is how that looks until you say otherwise: light and dark, on a phone or a wide screen.
@@ -458,7 +464,8 @@ the most the checker had, and with names of 62 letters without a space:
 
 ## Targets from anywhere
 
-Six targets live here: Blood, TypeScript, Svelte, SQLite, Postgres and MySQL. Any other is a program: `given build app.given --to ./my-target`. It reads one JSON
+Six targets live here: Blood, TypeScript, Svelte, SQLite, Postgres and MySQL. Any other is a program, or
+[a folder that says what it is](design/targets/folder.md) and can come from elsewhere with `given add`: `given build app.given --to ./my-target`. The program reads one JSON
 message from its input, writes one answer and stops, so it can be written in anything.
 
 | Sent | Answered with |
@@ -469,7 +476,7 @@ message from its input, writes one answer and stops, so it can be written in any
 - **A target is not trusted.** It is accepted when it agrees with the checker on every change tried: the same
   things afterwards, the same numbers and sets, and a sentence that says no where one should. So a person or a model
   can write one. This is testing, as bounded as the rest, and says nothing about what a page looks like.
-- **[examples/targets/python](examples/targets/python) is one,** in about 200 lines, and agrees on every sample. It is
+- **[examples/targets/python](https://github.com/vibesdotdev/given-lang/tree/main/examples/targets/python) is one,** in about 200 lines, and agrees on every sample. It is
   written against nothing but the message, which is how we know that the message says enough.
 - The ones that live here go through the same comparison, but are given the middle form instead of the published one.
   Their code has to stay close to the wording, so that it reads well and can be lifted back into sentences.
@@ -486,8 +493,8 @@ those about a program. The tests here use nothing else. They may still change; t
 change has `with`, any number of fields that change at once, and what is settled is a guard like any other. In version 3, every guard, every limit in `refuses` and every `implied`
 promise has `tells`, beside `says`, and `refused` in an answer has to be one of those: `says` is for a comment, and `tells` for whoever is refused. `n` is the statement.
 A page has `header`, `link`, `links` and `put` too, which a target that makes no page needs nothing of.
-In version 4, `page` has pages with addresses of their own, what goes on them, what opens with a button and what is asked first. A program
-without any of those is still published as version 3, so a target that knows only that can go on using it.
+In version 4, `page` has pages with addresses of their own, what goes on them, what opens with a button and what is asked first. It also has days: `today` is a thing there is one of, with one
+field, `day`, and beside the things it says `"today": {"in": "Europe/Amsterdam"}`. An amount can be `later`, `first` or `days`. A program without any of those is still published as version 3, so a target that knows only that can go on using it.
 A target for version 2 answers with `says`, so it is no longer accepted, and has to use `tells` there and nothing else.
 
 - The middle form has a short way to say each common thing. This has one way for everything, so there is less to
@@ -615,7 +622,7 @@ all of it is the same. The sentence has to stop exactly what the code stops: `te
   nothing about whether a page is pleasant to use.
 - **The Blood target reuses the lowest free id,** which a real system should not do.
 - **Sayable, and written by no target yet:** pages with addresses of their own, a form behind a button, and asking before something is removed.
-- **Not sayable yet:** menus and tabs, keeping a field secret, today's date and times of day, searching, grids and turns, and numbered lists. `samples/` has one app for each,
+- **Not sayable yet:** menus and tabs, keeping a field secret, times of day, searching, grids and turns, and numbered lists. `samples/` has one app for each,
   and `tests/samples.test.ts` lists which are waiting.
 - **Lifting knows a handful of common patterns** and reads only TypeScript and Svelte.
 
@@ -650,7 +657,7 @@ after what it is made from, which nothing ever finished reading. With one progra
 | Building for SQLite, Postgres and MySQL | done, and tried on the real database with whatever is there to reach it |
 | Looking at data files | done |
 | Lifting | done. TypeScript and Svelte are read by the parsers of [blood-runes](https://github.com/aewing/blood-runes), which are built in |
-| Trying a page in a real browser, with `--look` | done. What should be there is worked out in Blood. A script with Playwright, run by Node or Bun, does what it is told and says what it sees |
+| Trying a page in a real browser, with `--look` | done. What should be there is worked out in Blood. A script with Playwright, run by Node or Bun, does what it is told and says what it finds, on any page |
 | Making loose English clear | done: `given fmt` |
 
 ## Open questions

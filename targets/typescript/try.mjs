@@ -1,5 +1,5 @@
 // Runs generated TypeScript on each change that was tried. It is plain JavaScript for whatever is there to run it: Bun, Node or
-// Deno. `given` writes it down and starts it: see build.blood.
+// Deno. It answers "try", as build.blood says it.
 
 import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
@@ -8,7 +8,7 @@ import { pathToFileURL } from 'node:url'
 
 /**
  * `names` is what the code calls everything: { things: { users: { as, fields: { "last-name": "lastName" }, answer? } },
- * sets: { "active users": "activeUsers" }, numbers: {…}, buttons: […] }. Cases and results are as in build.blood.
+ * sets: { "active users": "activeUsers" }, numbers: {…}, buttons: […] }, which the pattern try-names writes. Cases and results are as in build.blood.
  */
 export async function tryAll(dir, { names, me, cases }) {
   const code = await import(pathToFileURL(join(dir, 'index.ts')).href)
@@ -49,6 +49,7 @@ export async function main() {
   }
   let text = ''
   for await (const part of process.stdin.setEncoding('utf8')) text += part
-  const { dir, ...message } = JSON.parse(text)
-  process.stdout.write(JSON.stringify(await tryAll(dir, message)))
+  const { dir, told, program, ...message } = JSON.parse(text)
+  process.stdout.write(JSON.stringify(await tryAll(dir, told ? { ...message, names: JSON.parse(told), me: 'me' in program } : message)))
 }
+if (process.argv[2] === 'now') await main()

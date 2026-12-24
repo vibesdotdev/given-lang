@@ -332,7 +332,7 @@ fn Reader.known(r: Reader, t: u64, name: str) -> Option<Field> fails { Trouble }
     if x.field(name) is .Some(f) { return .Some(f) }
     if !x.inferred {
         let has = if x.fields.is_empty() { "nothing yet" } else { names_of(x.fields) }
-        fail r.not("a ${x.name} has no \"$name\"", "It has: $has. To add one, append \"A ${x.name} has a $name.\"")
+        fail r.not("${an(x.name)} has no \"$name\"", "It has: $has. To add one, append \"A ${x.name} has a $name.\"")
     }
     .None
 }
@@ -423,7 +423,7 @@ fn Reader.type_of(r: Reader, name: str, v: Value, who: Option<u64>) -> Field fai
             let t = who ?? 0
             if field == "id" { f.kind = .Ref; f.to = r.name(t) }
             else if r.spec.things[t].field(field) is .Some(x) { f = x }
-            else { fail r.not("a ${r.name(t)} has no \"$field\"", "") }
+            else { fail r.not("${an(r.name(t))} has no \"$field\"", "") }
         }
         .Calc { of } => { if r.kind(of, who) is .Some(k) { f = k } else { f.kind = .Number } }
         .Lit { value } => { f.kind = match value { .Flag { .. } => .Flag, .Number { .. } => .Number, .Text { value: t } => if is_date(t) { .Date } else { .Text } } }
@@ -903,7 +903,7 @@ fn Reader.some(mut r: Reader, who: Option<u64>) -> Some fails { Trouble } {
         let one = singular(field)
         let owned = r.thing(field)? // "that user's sessions"
         if owned is .None && one != field { owned = .Some(r.new_thing(one, field)?) }
-        let .Some(o) = owned else { fail r.not("I don't know how a ${r.name(t)} has \"$field\"", "Say who they belong to: \"A $one belongs to a ${r.name(t)}.\"") }
+        let .Some(o) = owned else { fail r.not("I don't know how ${an(r.name(t))} has \"$field\"", "Say who they belong to: \"A $one belongs to a ${r.name(t)}.\"") }
         return Some { from: r.many(o), so: just(r.back(o, t)?, its("id")) }
     }
     let from = r.set_name()?
@@ -1267,7 +1267,7 @@ fn Reader.twice(mut r: Reader) -> Limit fails { Trouble } {
     if r.eat("that overlap") {
         let ok = false
         if r.spec.things[t].field("start") is .Some(a) { if r.spec.things[t].field("end") is .Some(b) { ok = a.kind == b.kind && (a.kind == .Date || a.kind == .Number) } }
-        if !ok { fail r.not("I don't know when a ${r.name(t)} starts and ends", "Say so first: \"A ${r.name(t)} has a start date and an end date.\"") }
+        if !ok { fail r.not("I don't know when ${an(r.name(t))} starts and ends", "Say so first: \"A ${r.name(t)} has a start date and an end date.\"") }
         conds.push(.Two { op: .Lt, a: get("start", var("a")), b: get("end", var("row")) })
         conds.push(.Two { op: .Gt, a: get("end", var("a")), b: get("start", var("row")) })
     }

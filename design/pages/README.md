@@ -127,7 +127,7 @@ A link pasted somewhere shows what the page says without being run. For the page
 
 ## In the browser
 
-[issues](issues) is one sample, held in a browser by tests/addresses.test.ts: `issues.given`, and what a target would write for its pages, by hand. The logic, the list of people and the styles are what Given
+[issues](https://github.com/vibesdotdev/given-lang/tree/main/design/pages/issues) is one sample, held in a browser by tests/addresses.test.ts: `issues.given`, and what a target would write for its pages, by hand. The logic, the list of people and the styles are what Given
 writes for the same sentences without those about pages, so what is in the folder is what is still to be written.
 
 `pages.ts` knows nothing about the app, and `ask.ts` hardly anything. They can be files of the target as they are. The rest needs these facts, in Given's words:

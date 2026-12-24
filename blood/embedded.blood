@@ -2,9 +2,9 @@ namespace given.english
 
 // Made by tests/embed.ts from blood/files and targets/, so change it there.
 
-/// What tries them.
+/// What tries TypeScript.
 pub const RUN: str = r#"// Runs generated TypeScript on each change that was tried. It is plain JavaScript for whatever is there to run it: Bun, Node or
-// Deno. `given` writes it down and starts it: see build.blood.
+// Deno. It answers "try", as build.blood says it.
 
 import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
@@ -13,7 +13,7 @@ import { pathToFileURL } from 'node:url'
 
 /**
  * `names` is what the code calls everything: { things: { users: { as, fields: { "last-name": "lastName" }, answer? } },
- * sets: { "active users": "activeUsers" }, numbers: {…}, buttons: […] }. Cases and results are as in build.blood.
+ * sets: { "active users": "activeUsers" }, numbers: {…}, buttons: […] }, which the pattern try-names writes. Cases and results are as in build.blood.
  */
 export async function tryAll(dir, { names, me, cases }) {
   const code = await import(pathToFileURL(join(dir, 'index.ts')).href)
@@ -54,21 +54,690 @@ export async function main() {
   }
   let text = ''
   for await (const part of process.stdin.setEncoding('utf8')) text += part
-  const { dir, ...message } = JSON.parse(text)
-  process.stdout.write(JSON.stringify(await tryAll(dir, message)))
+  const { dir, told, program, ...message } = JSON.parse(text)
+  process.stdout.write(JSON.stringify(await tryAll(dir, told ? { ...message, names: JSON.parse(told), me: 'me' in program } : message)))
 }
+if (process.argv[2] === 'now') await main()
 "#
 
 /// What opens a page in a browser.
-pub const LOOK: str = r#"// Opens a generated page in a browser, does to it what it is told, and says what it sees. It is plain JavaScript for Node or
-// Bun, and knows nothing of any sentence: the `given` in Blood works out what to do and what should be there. See look.blood.
+pub const LOOK: str = r#"// Opens a page in a browser, does to it what it is told, and says what a person or a screen reader finds there. It knows nothing of any
+// sentence, nor of what the page is made of: the `given` in Blood works out what to do and what should be there. See look.blood, and
+// design/targets/looking.md for what a page has to offer. It is plain JavaScript for Node or Bun.
+
+import { spawn } from 'node:child_process'
+import { existsSync, readFileSync, statSync } from 'node:fs'
+import { createServer } from 'node:net'
+import * as module from 'node:module'
+import { delimiter, dirname, extname, join, normalize } from 'node:path'
+
+const NEEDS = 'Looking at a page needs Playwright and a browser: npm install playwright && npx playwright install chromium'
+
+/** A package beside the page or wherever this was started, or else among those installed for everyone. */
+function installed(name, dir) {
+  for (const from of [dir, process.cwd()]) for (let at = from; ; at = dirname(at)) {
+    if (existsSync(join(at, 'node_modules', name, 'package.json'))) return join(at, 'node_modules', name)
+    if (at === dirname(at)) break
+  }
+  const shared = [...(process.env.NODE_PATH ?? '').split(delimiter).filter((p) => p), join(dirname(process.execPath), '../lib/node_modules')]
+  return shared.map((p) => join(p, name)).find((p) => existsSync(join(p, 'package.json')))
+}
+
+/**
+ * Runs in the browser before the page does. What is found is a flat list, in the order it is read: `up` says which one each is in.
+ *   text      some words, or a value. A tab is where one element ends and the next begins. `heard`: only a screen reader finds it
+ *   heading   with its `level`
+ *   list      with the `names` it can be found by: its own, its caption, and the heading before it, which is `by`
+ *   row       a line of a list or a table, or an <article>
+ *   form      what is filled in and sent together, or an open dialog
+ *   part      a named part of the page. header, main and nav are the parts that have a name of their own
+ *   tick, choose, type   a box, by what one does with it, with its label in `names`
+ *   press     a button. `off`: it can't be pressed now
+ *   link      with where it goes in `to`
+ *   alert     what is said to whoever is there. With `polite` it can wait, and may be a part of the page as well
+ */
+function looking() {
+  const INPUTS = { checkbox: 'checkbox', radio: 'radio', button: 'button', submit: 'button', reset: 'button', image: 'button' }
+  const TAGS = {
+    A: (e) => (e.hasAttribute('href') ? 'link' : ''), BUTTON: 'button', SELECT: 'select', TEXTAREA: 'textbox', INPUT: (e) => (e.type === 'hidden' ? 'none' : INPUTS[e.type] ?? 'textbox'),
+    H1: 'heading', H2: 'heading', H3: 'heading', H4: 'heading', H5: 'heading', H6: 'heading', UL: 'list', OL: 'list', MENU: 'list', LI: 'listitem', TABLE: 'table', TR: 'row', TH: 'columnheader', TD: 'cell',
+    FORM: 'form', NAV: 'navigation', MAIN: 'main', ARTICLE: 'article', ASIDE: 'complementary', DIALOG: 'dialog', SECTION: 'region', FIELDSET: 'group',
+    HEADER: (e) => (outer(e, 'main, section, article, nav, aside') ? '' : 'banner'), IMG: 'img', OUTPUT: 'status', PROGRESS: 'meter', METER: 'meter',
+  }
+  const SKIPPED = new Set(['SCRIPT', 'STYLE', 'TEMPLATE', 'NOSCRIPT', 'OPTION', 'DATALIST', 'IFRAME', 'HEAD', 'TITLE'])
+  const CONTROL = 'button, input:not([type=hidden]), select, textarea, a[href], [role=button], [role=checkbox], [role=switch], [role=radio], [role=textbox], [role=spinbutton], [role=combobox]'
+  const role = (e) => { const said = e.getAttribute('role')?.trim().split(/\s+/)[0]; if (said) return said; const of = TAGS[e.tagName]; return (typeof of === 'function' ? of(e) : of) ?? '' }
+  const parent = (e) => e.assignedSlot ?? e.parentElement ?? (e.getRootNode() instanceof ShadowRoot ? e.getRootNode().host : null)
+  const outer = (e, css) => { for (let at = parent(e); at; at = parent(at)) if (at.matches(css)) return at }
+  const children = (e) => (e.shadowRoot ? e.shadowRoot.childNodes : e.tagName === 'SLOT' && e.assignedNodes().length ? e.assignedNodes() : e.childNodes)
+  /** Every element, also those inside components of the web's own kind. */
+  const every = (from, css, out = []) => { for (const e of from.children) { if (e.matches(css)) out.push(e); if (e.shadowRoot) every(e.shadowRoot, css, out); every(e, css, out) } return out }
+  const one = (text) => text.replace(/\s+/g, ' ').trim()
+
+  // ---- can it be seen
+  const shown = (e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true, contentVisibilityAuto: true })
+  const sized = (e) => { const r = e.getBoundingClientRect(); return r.width > 1 && r.height > 1 }
+  /** Kept from the eye, and there for a screen reader: a box of a pixel, something cut to nothing, or moved off the page. */
+  function tucked(e) {
+    const r = e.getBoundingClientRect()
+    const how = getComputedStyle(e)
+    if ((r.width <= 1 || r.height <= 1) && how.overflow !== 'visible') return true
+    if (/^inset\((50|100)%/.test(how.clipPath) || (how.position === 'absolute' && /^rect\((0px,? ?|1px,? ?){4}\)$/.test(how.clip))) return true
+    return r.width > 0 && r.right + scrollX <= 0 && (how.position === 'absolute' || how.position === 'fixed')
+  }
+  const hiddenFrom = (e) => e.getAttribute('aria-hidden') === 'true' || e.inert
+  const seen = (e) => { if (!shown(e) || !sized(e)) return false; for (let at = e; at; at = parent(at)) if (hiddenFrom(at) || tucked(at)) return false; return true }
+  /** What a person presses for a box: itself, or its label when the box is only drawn. */
+  const pressed = (e) => (seen(e) ? e : [...(e.labels ?? [])].find(seen))
+
+  // ---- what it says
+  /** The words in it, `eye` for only those that can be seen. Not what is typed or chosen in a box inside it. */
+  function words(e, eye) {
+    let out = ''
+    for (const n of children(e)) {
+      if (n.nodeType === 3) out += n.data
+      if (n.nodeType !== 1 || SKIPPED.has(n.tagName) || n.tagName === 'SELECT' || n.tagName === 'TEXTAREA' || hiddenFrom(n)) continue
+      if (eye ? !shown(n) || tucked(n) : getComputedStyle(n).display === 'none') continue
+      const block = !getComputedStyle(n).display.startsWith('inline')
+      const own = role(n) === 'img' || n.tagName === 'svg' ? n.getAttribute('alt') ?? n.getAttribute('aria-label') ?? '' : n.tagName === 'BR' ? ' ' : words(n, eye)
+      out += block ? ` ${own} ` : own
+    }
+    return out
+  }
+  const byId = (e, key) => (e.getAttribute(key) ?? '').split(/\s+/).map((id) => id && e.getRootNode().getElementById?.(id)).filter((x) => x)
+  const clean = (label) => one(label).replace(/\s*\((required|optional)\)$/i, '').replace(/[\s:*]+$/, '')
+  /** What a screen reader calls it. A placeholder is gone once someone types, so it is not a name. */
+  function named(e) {
+    const by = byId(e, 'aria-labelledby').map((x) => one(x.getAttribute('aria-label') ?? words(x))).join(' ').trim()
+    return by || one(e.getAttribute('aria-label') ?? '') || one([...(e.labels ?? [])].map((l) => words(l)).join(' ')) || one(e.getAttribute('alt') ?? '')
+      || one(words(e.querySelector(':scope > legend, :scope > caption') ?? document.createElement('i'))) || (/^(checkbox|switch|radio|button|link)$/.test(e.getAttribute('role') ?? '') ? one(words(e)) : '') || one(e.getAttribute('title') ?? '')
+  }
+  /** <time> and <data> say what they mean beside how they put it, as long as the two fit together. */
+  function meant(e) {
+    const text = one(words(e, true))
+    const digits = text.match(/\d+/g) ?? []
+    if (e.tagName === 'DATA') return e.value.replace(/\D/g, '') === digits.join('') ? e.value : undefined
+    const day = /^(\d{4})-\d\d-(\d\d)$/.exec(e.dateTime)
+    return day && digits.some((d) => +d === +day[2]) && !digits.some((d) => d.length === 4 && d !== day[1]) ? e.dateTime : undefined
+  }
+
+  /** Everything there is, and the element of each. */
+  function read() {
+    const all = []
+    const elements = []
+    const radios = new Set()
+    const add = (what, e) => { elements.push(e); return all.push(what) - 1 }
+    let title // the heading that is above what comes next
+    let words_ // what is being read, until a block ends
+    const flush = () => {
+      if (!words_) return
+      const { text, ...of } = words_
+      words_ = undefined
+      const said = text.replace(/[^\S\t]+/g, ' ').replace(/ ?\t[ \t]*/g, (x) => (x.includes(' ') ? ' ' : '\t')).replace(/^[ \t]+|[ \t]+$/g, '')
+      if (said) add({ k: 'text', up: of.up, text: said, ...(of.heard ? { heard: true } : {}) }, of.nodes)
+    }
+    const say = (text, node, at) => { if (words_ && (words_.up !== at.up || words_.heard !== at.heard)) flush(); words_ ??= { text: '', up: at.up, heard: at.heard, nodes: [] }; words_.text += text; words_.nodes.push(node) }
+
+    // What isn't in a form is one all the same, if it is boxes and a button that are kept together.
+    const together = new Set()
+    const inside = 'form, dialog, li, tr, article, [role=form], [role=dialog], [role=listitem], [role=row], [role=article]'
+    const loose = every(document.body, 'button, input, select, textarea, [role=button], [role=textbox], [role=checkbox], [role=switch]').filter((e) => !outer(e, inside) && pressed(e))
+    const push = loose.filter((e) => role(e) === 'button')
+    for (const box of loose) {
+      if (role(box) === 'button') continue
+      let at = parent(box)
+      while (at && !push.some((b) => at.contains(b))) at = parent(at)
+      if (at && !at.matches('body, main, [role=main]')) together.add(at)
+    }
+
+    const box = (k, e, up, more) => {
+      const label = clean(named(e))
+      const off = e.disabled || e.readOnly || e.getAttribute('aria-disabled') === 'true' || e.getAttribute('aria-readonly') === 'true'
+      // What can't be changed is only a way to show something.
+      if (off) { flush(); return add({ k: 'text', up, text: `${label}\t${k === 'tick' ? (more.on ? 'yes' : 'no') : more.value}` }, [e]) }
+      return add({ k, up, names: [label], ...more, ...(e.validity?.valid === false || e.getAttribute('aria-invalid') === 'true' ? { bad: true } : {}) }, e)
+    }
+    const alike = (e) => (role(e.parentElement) === 'radiogroup' || outer(e, '[role=radiogroup]') || e.tagName !== 'INPUT'
+      ? every(outer(e, '[role=radiogroup]') ?? e.parentElement, 'input[type=radio], [role=radio]')
+      : e.name ? every(e.form ?? document.body, 'input[type=radio]').filter((x) => x.name === e.name && x.form === e.form) : [e])
+
+    function go(e, at) {
+      if (e.nodeType === 3) { if (at.mute) return; if (e.data.trim() ? shown(e.parentElement) : words_) say(e.data, e, at); return }
+      if (e.nodeType !== 1 || SKIPPED.has(e.tagName) || hiddenFrom(e)) return
+      const how = getComputedStyle(e)
+      if (how.display === 'none' || how.opacity === '0' && !e.matches('input')) return
+      const what = role(e)
+      const { up } = at
+      if (what === 'none' && e.tagName === 'INPUT') return
+      // ---- boxes, buttons and what is said
+      if (e.matches('input, select, textarea') || ['button', 'checkbox', 'switch', 'textbox', 'searchbox', 'spinbutton', 'radio', 'combobox', 'listbox'].includes(what)) {
+        if (!pressed(e)) return
+        flush()
+        if (what === 'button') {
+          const text = one(e.tagName === 'INPUT' ? e.value : words(e, true))
+          return void add({ k: 'press', up, text, names: [one(e.getAttribute('aria-label') || byId(e, 'aria-labelledby').length ? named(e) : words(e)) || named(e)], ...(e.disabled || e.getAttribute('aria-disabled') === 'true' ? { off: true } : {}) }, e)
+        }
+        if (what === 'checkbox' || what === 'switch') return void box('tick', e, up, { on: e.tagName === 'INPUT' ? e.checked : e.getAttribute('aria-checked') === 'true' })
+        if (what === 'radio') {
+          if (radios.has(e)) return
+          const group = alike(e)
+          group.forEach((x) => radios.add(x))
+          const on = group.find((x) => (x.tagName === 'INPUT' ? x.checked : x.getAttribute('aria-checked') === 'true'))
+          const call = (x) => clean(named(x) || words(x))
+          const holder = outer(e, '[role=radiogroup], fieldset')
+          return void add({ k: 'choose', up, names: [holder ? clean(named(holder)) : ''], value: on ? call(on) : '', options: group.map(call) }, group)
+        }
+        if (e.tagName === 'SELECT') return void box('choose', e, up, { value: one(e.selectedOptions[0]?.label ?? ''), options: [...e.options].filter((o) => !o.hidden).map((o) => one(o.label)) })
+        return void box(what === 'combobox' || what === 'listbox' ? 'choose' : 'type', e, up, { value: e.value ?? one(words(e)), ...(what === 'combobox' || what === 'listbox' ? { options: [] } : {}) })
+      }
+      // Nothing to choose from yet is still a box.
+      if (what === 'radiogroup' && !every(e, 'input[type=radio], [role=radio]').length) { flush(); return void add({ k: 'choose', up, names: [clean(named(e))], value: '', options: [] }, []) }
+      const live = e.getAttribute('aria-live')
+      if (what === 'alert' || live === 'assertive') {
+        flush()
+        const text = one(words(e, true))
+        if (text && (seen(e) || every(e, '*').some(seen))) add({ k: 'alert', up, text }, e)
+        return
+      }
+      if (what === 'img' || e.tagName === 'svg' || what === 'meter') {
+        const text = what === 'meter' ? e.getAttribute('aria-valuetext') ?? e.getAttribute('aria-valuenow') ?? String(e.value ?? '') : named(e)
+        if (text && seen(e)) say(`\t${text}\t`, e, at)
+        return
+      }
+      if (e.matches('time[datetime], data[value]') && shown(e)) { const text = meant(e); if (text !== undefined) return say(`\t${text}\t`, e, at) }
+      if (e.tagName === 'BR') return void (words_ && say(' ', e, at))
+      // The label of a box is said with the box.
+      const label = e.tagName === 'LABEL' && e.control && pressed(e.control)
+
+      // ---- what has other things in it
+      const next = { ...at, mute: at.mute || !!label }
+      if (!at.heard && how.display !== 'contents' && tucked(e)) {
+        // Something drawn beside it that a screen reader is not told of, such as a tick beside the word "yes", is seen in its place.
+        const drawn = [...(e.parentElement?.children ?? [])].some((x) => x !== e && shown(x) && sized(x) && !tucked(x) && (hiddenFrom(x) || x.tagName === 'svg' || (x.tagName === 'IMG' && !x.alt)))
+        if (!drawn) next.heard = true
+      }
+      const block = !how.display.startsWith('inline') && how.display !== 'contents'
+      const into = (k, more = {}) => { flush(); next.up = add({ k, up, ...more }, e) }
+      const inner = () => { for (const n of children(e)) go(n, next); if (block || next.up !== up || next.heard !== at.heard) flush(); else if (words_) words_.text += '\t' }
+      /** What comes after a line or a part of the page isn't under a heading that is in it. */
+      const apart = () => { const was = title; inner(); title = was }
+      const names = () => { const own = clean(named(e)); return { names: [...new Set([own, title?.text].filter((x) => x))], ...(title?.at === undefined ? {} : { by: title.at }) } }
+      if (block || next.heard !== at.heard) flush()
+      else if (words_) words_.text += '\t'
+
+      if (what === 'heading') {
+        const text = one(words(e))
+        if (!text || !shown(e)) return inner()
+        into('heading', { level: +(e.getAttribute('aria-level') ?? (/^H\d$/.test(e.tagName) ? e.tagName[1] : 2)), text, ...(next.heard ? { heard: true } : {}) })
+        title = { text, at: next.up }
+        return inner()
+      }
+      // What changes while someone listens, such as a number, is on the page like anything else.
+      if (what === 'status' || live === 'polite') { const text = one(words(e, true)); if (text) into('alert', { text, polite: true }); inner(); return flush() }
+      if (what === 'link') { into('link', { text: one(words(e)), to: e.getAttribute('href') ?? '' }); return inner() }
+      if (what === 'list' || what === 'feed') { into('list', names()); next.list = next.up; return apart() }
+      if (what === 'table' || what === 'grid' || what === 'treegrid') { into('list', names()); next.list = next.up; next.table = { heads: [] }; return apart() }
+      if (what === 'row' && at.table) {
+        const cells = [...e.children].map((c) => ({ c, head: role(c) === 'columnheader' && c.getAttribute('scope') !== 'row' && role(c) !== 'rowheader' }))
+        if (cells.length && cells.every((x) => x.head)) { let i = 0; for (const { c } of cells) { for (let n = c.colSpan ?? 1; n > 0; n--) at.table.heads[i++] = one(words(c)) } return }
+        if (outer(e, 'thead, tfoot, table')?.matches('thead, tfoot')) return inner()
+        into('row')
+        let i = 0
+        const was = title
+        for (const { c } of cells) {
+          const head = at.table.heads[i]
+          i += c.colSpan ?? 1
+          if (head) add({ k: 'text', up: next.up, text: head, heard: true }, [])
+          go(c, next)
+          flush()
+        }
+        title = was
+        return
+      }
+      if (what === 'listitem' && at.list !== undefined && all[up].k === 'list') { into('row'); next.list = undefined; return apart() }
+      if (what === 'article' && at.list === undefined && !at.row) {
+        // Articles after one heading are the lines of one list, though nothing holds them together.
+        flush()
+        const holder = at.cards.find((c) => c.title === title?.at && c.up === up)
+        const cards = holder ?? { title: title?.at, up, at: add({ k: 'list', up, names: title ? [title.text] : [], ...(title?.at === undefined ? {} : { by: title.at }) }, e) }
+        if (!holder) at.cards.push(cards)
+        next.up = add({ k: 'row', up: cards.at, names: [clean(named(e))] }, e)
+        next.row = true
+        return apart()
+      }
+      if (what === 'dialog' || what === 'alertdialog' || ((what === 'form' || what === 'search') && every(e, 'input:not([type=hidden]), select, textarea, [role=textbox], [role=checkbox], [role=switch], [role=radio], [role=combobox], [role=spinbutton]').length) || together.has(e)) {
+        const { names: called } = names()
+        into('form', {})
+        const at_ = next.up
+        const was = title
+        title = undefined
+        inner()
+        const first = all.find((x, i) => i > at_ && x.k === 'heading' && x.up === at_)
+        all[at_].names = [...new Set([...called, first?.text].filter((x) => x))]
+        title = was
+        return
+      }
+      if (what === 'banner' || what === 'main' || what === 'navigation') { into(what === 'banner' ? 'header' : what === 'main' ? 'main' : 'nav', { names: [named(e)] }); return inner() }
+      if (['region', 'group', 'complementary', 'tabpanel'].includes(what) && named(e)) {
+        into('part', { names: [clean(named(e))] })
+        const was = title
+        title = { text: clean(named(e)) }
+        inner()
+        title = was
+        return
+      }
+      return inner()
+    }
+    go(document.body, { up: -1, heard: false, cards: [] })
+    flush()
+    return { all, elements }
+  }
+
+  // ---- where something is, in the words of the page
+  const same = (a, b) => a.toLowerCase() === b.toLowerCase()
+  /** A button is called this if that is what it says. "Remove Ada" is a good name for the "Remove" button of Ada's line. */
+  const calls = (all, k, label, among) => {
+    const some = all.map((x, i) => i).filter((i) => all[i].k === k && among(i))
+    const exact = some.filter((i) => [all[i].text, ...(all[i].names ?? [])].some((n) => n && same(n, label)))
+    return exact.length ? exact : some.filter((i) => (all[i].names ?? []).some((n) => n.toLowerCase().startsWith(`${label.toLowerCase()} `)))
+  }
+  const BOXES = ['tick', 'choose', 'type']
+  function find({ list, form, line, press, box, link, nth = 0 }) {
+    const { all, elements } = read()
+    const within = (i, k) => { for (let at = all[i].up; at >= 0; at = all[at].up) if (k.includes(all[at].k)) return at; return -1 }
+    const boxes = (among) => BOXES.flatMap((k) => calls(all, k, box, among)).sort((a, b) => a - b)
+    const called = (k, name) => all.map((x, i) => i).filter((i) => all[i].k === k && all[i].names.some((n) => same(n, name)))
+    let i
+    if (list !== undefined) {
+      const of = called('list', list)[nth]
+      const row = all.map((x, at) => at).filter((at) => all[at].k === 'row' && all[at].up === of)[line]
+      const inRow = (at) => { for (let u = all[at].up; u >= 0; u = all[u].up) if (u === row) return true; return false }
+      i = row === undefined ? undefined : (press !== undefined ? calls(all, 'press', press, inRow) : boxes(inRow))[0]
+    } else if (form !== undefined) {
+      const buttons = (f) => all.map((x, at) => at).filter((at) => all[at].k === 'press' && within(at, ['form']) === f)
+      const is = (f) => all[f].names.some((n) => same(n, form)) || buttons(f).some((b) => [all[b].text, ...all[b].names].some((n) => same(n, form)))
+      const of = all.map((x, at) => at).filter((at) => all[at].k === 'form' && is(at))[nth]
+      if (of !== undefined) i = press !== undefined ? calls(all, 'press', press, (at) => within(at, ['form']) === of)[0] ?? buttons(of).at(-1) : boxes((at) => within(at, ['form']) === of)[0]
+    } else i = calls(all, link !== undefined ? 'link' : 'press', link ?? press, (at) => within(at, ['row', 'form']) < 0 || link !== undefined)[nth]
+    if (i === undefined) throw new Error(`I can't find ${press !== undefined ? `the button "${press}"` : link !== undefined ? `the link "${link}"` : `the box "${box}"`}${list !== undefined ? ` in line ${line + 1} of "${list}"` : form !== undefined ? ` in the form "${form}"` : ''}.`)
+    return elements[i]
+  }
+  /** The same, if it can be pressed now. */
+  function ready(place) {
+    const e = hand(place)
+    return e.matches(':disabled') || e.getAttribute('aria-disabled') === 'true' ? undefined : e
+  }
+  /** What to press for it, or for one of what can be chosen. */
+  function hand(place, option, nth) {
+    let e = find(place)
+    if (Array.isArray(e)) e = e.filter((x) => option === undefined || one(clean(named(x) || words(x))) === clean(option))[nth ?? 0]
+    return e && (pressed(e) ?? e)
+  }
+  function choice(place, option, nth) {
+    const e = find(place)
+    if (Array.isArray(e)) return -1
+    const at = [...(e.options ?? [])].map((o, i) => i).filter((i) => one(e.options[i].label) === option)[nth]
+    if (at === undefined) throw new Error(`"${option}" can't be chosen for "${place.box}".`)
+    return at
+  }
+
+  const on = (place) => { const e = find(place); return e.tagName === 'INPUT' ? e.checked : e.getAttribute('aria-checked') === 'true' }
+
+  // ---- once the page has done what it was asked to
+  const known = new WeakSet() // one that is over may still have something to set off
+  async function still() {
+    for (let i = 0; i < 20; i++) {
+      const moving = document.getAnimations().filter((a) => (a.playState === 'running' || !known.has(a)) && a.effect?.getComputedTiming().endTime !== Infinity && !(a instanceof CSSTransition && /color|shadow|outline|fill|stroke/.test(a.transitionProperty)))
+      if (!moving.length) return
+      for (const a of moving) known.add(a)
+      for (const a of moving) try { a.finish() } catch { /* it has no end */ }
+      await new Promise((r) => requestAnimationFrame(() => setTimeout(r)))
+    }
+  }
+  /** What the page itself has to do. One that never answers is told so, or nobody would know what this waits for. */
+  const later = window.setTimeout.bind(window)
+  function asked(name, ...what) {
+    let over
+    const late = new Promise((_, no) => { over = later(() => no(new Error(`window.given.${name} did not answer in 10 seconds.`)), 10_000) })
+    return Promise.race([Promise.resolve(window.given[name](...what)), late]).finally(() => clearTimeout(over))
+  }
+  const trouble = [] // what went wrong in the page's own code. Without an `error` it is a warning, or of another site
+  addEventListener('error', (e) => { if (e.error) trouble.push(e.error.message ?? String(e.error)) })
+  addEventListener('unhandledrejection', (e) => trouble.push(e.reason?.message ?? String(e.reason)))
+  async function see(so) {
+    const kept = JSON.stringify((await asked('now'))?.world ?? {}) // as it is now: it may be what the page goes on to change
+    await new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0) })
+    await still()
+    return { page: read().all, ...(so ? { so: JSON.parse(kept) } : {}), ...(trouble.length ? { trouble: trouble[0].split('\n')[0] } : {}) }
+  }
+  /** Steps that need no mouse or keyboard, all at once, as asking a browser anything takes longer than doing it. Stops where the page has to be loaded again. */
+  async function steps(all) {
+    const saw = []
+    for (const [i, [what, ...with_]] of all.entries()) {
+      try {
+        if (what === 'see') saw.push(await see(...with_))
+        else if (what === 'held') saw.push(held())
+        else if (what !== 'again') await asked(what, ...with_)
+        else if (window.given.again) await asked('again')
+        else return { saw, reload: i }
+      } catch (e) { return { saw, failed: { at: i, why: trouble[0] ?? e?.message ?? String(e) } } }
+    }
+    return { saw }
+  }
+
+  // ---- where things are
+  const boxOf = (e) => {
+    const rects = (Array.isArray(e) ? e : [e]).flatMap((n) => {
+      if (n.nodeType === 3) { const r = document.createRange(); r.selectNodeContents(n); return [...r.getClientRects()] }
+      const r = n.getBoundingClientRect()
+      return r.width || r.height ? [r] : [...n.children].map((c) => c.getBoundingClientRect())
+    }).filter((r) => r.width && r.height)
+    if (!rects.length) return [0, 0, 0, 0]
+    return [Math.min(...rects.map((r) => r.left)), Math.min(...rects.map((r) => r.top)) + scrollY, Math.max(...rects.map((r) => r.right)), Math.max(...rects.map((r) => r.bottom)) + scrollY].map(Math.round)
+  }
+  const top = (x, y) => { let hit = document.elementFromPoint(x, y); while (hit?.shadowRoot) { const in_ = hit.shadowRoot.elementFromPoint(x, y); if (!in_ || in_ === hit) break; hit = in_ } return hit }
+  const paints = (e) => { const { backgroundColor: c, backgroundImage } = getComputedStyle(e); return backgroundImage !== 'none' || !/^rgba|\//.test(c) || +/([\d.]+)\)$/.exec(c)[1] > 0.4 }
+  const holds = (e, x) => { for (let at = x; at; at = parent(at)) if (at === e) return true; return false }
+  const says = (e) => (one(e.matches('input, select, textarea') ? named(e) : words(e)) || named(e) || e.tagName.toLowerCase()).slice(0, 40)
+  /** Where each thing is, as [left, top, right, bottom], and the first that is cut off or has something else on top of it. */
+  function measure() {
+    const { innerHeight: high } = window
+    const wide = document.documentElement.clientWidth
+    scrollTo(0, 0)
+    const { all, elements } = read()
+    // A list or a form is as big as what is drawn around it and its heading, and nothing else.
+    const around = (x, e) => {
+      const head = x.by === undefined ? undefined : elements[x.by]
+      const element = (n) => (n.nodeType === 3 ? n.parentElement : n)
+      const mine = (p) => elements.every((o) => [o].flat().map(element).every((n) => !holds(p, n) || holds(e, n) || holds(n, e) || (head && holds(head, n))))
+      let at = e
+      while (parent(at) && !parent(at).matches('main, [role=main], body') && mine(parent(at))) at = parent(at)
+      return head && !holds(at, head) && parent(head) === parent(at) ? [head, at] : [at]
+    }
+    all.forEach((x, i) => { x.box = boxOf(x.k === 'list' || x.k === 'form' ? around(x, elements[i]) : elements[i]) })
+
+    // What can be read or used has to be whole, and has to be what is there at its spot.
+    let cut, covered
+    const across = document.documentElement.scrollWidth
+    for (const e of every(document.body, '*')) {
+      const control = e.matches(CONTROL)
+      const texts = [...e.childNodes].filter((n) => n.nodeType === 3 && n.data.trim())
+      if ((!control && !texts.length) || SKIPPED.has(e.tagName) || !seen(e)) continue
+      const rects = () => (control ? [...e.getClientRects()] : texts.flatMap((n) => { const r = document.createRange(); r.selectNodeContents(n); return [...r.getClientRects()] })).filter((r) => r.width && r.height)
+      e.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' })
+      const parts = rects()
+      if (!parts.length || parts.some((r) => r.left < -1 || r.right > wide + 1)) cut ??= says(e)
+      for (let up = control ? parent(e) : e; up && up !== document.body; up = parent(up)) {
+        const how = getComputedStyle(up)
+        if (how.overflow === 'visible' || how.display.startsWith('inline') && how.display === 'inline') continue
+        const edge = up.getBoundingClientRect()
+        // What can be scrolled to is not cut off, as long as it fits once it is there.
+        const along = /auto|scroll/.test(how.overflowX) && up.scrollWidth > up.clientWidth
+        const down = /auto|scroll/.test(how.overflowY) && up.scrollHeight > up.clientHeight
+        if (parts.some((r) => (along ? r.width > edge.width + 1 : r.left < edge.left - 1 || r.right > edge.right + 1) || (!down && (r.top < edge.top - 1 || r.bottom > edge.bottom + 1)))) cut ??= says(e)
+      }
+      const line = outer(e, 'li, tr, article, [role=listitem], [role=row], label')
+      for (const r of parts) for (const [x, y] of [[0.5, 0.5], [0.2, 0.3], [0.8, 0.7]]) {
+        const at = [r.left + r.width * x, r.top + r.height * y]
+        if (at[0] < 0 || at[0] > wide || at[1] < 0 || at[1] > high) continue
+        const hit = top(...at)
+        // Its own words can have something in front of them that is a part of it.
+        if (hit === e || (holds(e, hit) && (control || !paints(hit)))) continue
+        if (getComputedStyle(e).pointerEvents === 'none' && holds(hit, e)) continue // it lets what holds it be pressed
+        const over = hit?.closest('a[href], button, label, input')
+        if (!control && line && over && holds(line, over)) continue // the whole line can be pressed
+        covered ??= says(e)
+      }
+    }
+    scrollTo(0, 0)
+
+    // At the end of a page that is long enough to scroll.
+    let end
+    const headers = elements.filter((e, i) => all[i].k === 'header')
+    const mains = elements.filter((e, i) => all[i].k === 'main')
+    if (headers[0] && mains[0]) {
+      const more = document.createElement('div')
+      more.style.cssText = 'height: 300vh; grid-column: 1 / -1; flex: none'
+      mains[0].append(more)
+      scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' })
+      const r = headers[0].getBoundingClientRect()
+      const paint = document.createElement('canvas').getContext('2d')
+      paint.fillStyle = getComputedStyle(headers[0]).backgroundColor
+      paint.fillRect(0, 0, 1, 1)
+      const hit = top(wide / 2, r.top + r.height / 2)
+      end = { top: Math.round(r.top), seen: !!hit && holds(headers[0], hit), solid: paint.getImageData(0, 0, 1, 1).data[3] === 255 }
+      more.remove()
+      scrollTo({ top: 0, behavior: 'instant' })
+    }
+    return { page: all, wide, high, across, headers: headers.length, mains: mains.length, ...(end ? { end } : {}), ...(cut ? { cut } : {}), ...(covered ? { covered } : {}) }
+  }
+
+  // ---- the keyboard
+  /** Everything the Tab key has to reach, in the order it is read. One of what belongs together is enough: the arrow keys do the rest. */
+  function stops() {
+    const known = new Set()
+    return every(document.body, `${CONTROL}, summary`).filter((e) => {
+      if (e.id === 'look-edge' || e.disabled || e.getAttribute('aria-disabled') === 'true' || !e.checkVisibility({ visibilityProperty: true }) || outer(e, '[inert], [aria-hidden=true]')) return false
+      if (e.matches('input[type=radio], [role=radio]')) { const group = e.name ? `${e.name} ${every(document.body, 'form').indexOf(e.form)}` : outer(e, '[role=radiogroup]'); if (known.has(group)) return false; known.add(group) }
+      return true
+    })
+  }
+  const group = (e) => (e.matches('input[type=radio]') && e.name ? stops().find((x) => x.name === e.name && x.form === e.form) : e.matches('[role=radio]') ? stops().find((x) => outer(x, '[role=radiogroup]') === outer(e, '[role=radiogroup]')) : e)
+  const active = () => { let e = document.activeElement; while (e?.shadowRoot?.activeElement) e = e.shadowRoot.activeElement; return e }
+  /** Puts whoever uses the keyboard just before everything, or just after it. Gives how many stops there are. */
+  function edge(back) {
+    document.getElementById('look-edge')?.remove()
+    const e = Object.assign(document.createElement('button'), { id: 'look-edge' })
+    e.style.cssText = 'position: fixed; opacity: 0; width: 1px; height: 1px; min-height: 0; padding: 0; border: 0; pointer-events: none'
+    if (back) document.body.append(e)
+    else document.body.prepend(e)
+    scrollTo({ top: back ? document.documentElement.scrollHeight : 0, behavior: 'instant' })
+    e.focus({ preventScroll: true })
+    return stops().length
+  }
+  /** Which of all that can be used the keyboard is on, and whether that can be seen. */
+  function onto() {
+    const e = active()
+    if (!e || e === document.body || e.id === 'look-edge') return undefined
+    const at = stops().indexOf(group(e))
+    const it = e.matches('input') ? pressed(e) ?? e : e
+    const r = it.getBoundingClientRect()
+    // Of a box that is only drawn, the browser brings the real one into view, which is a corner of what there is to see.
+    const clear = [[0.5, 0.5], [0.2, 0.3], [0.8, 0.7], ...(it === e ? [] : [[0.1, 0.1]])][it === e ? 'every' : 'some'](([x, y]) => { const hit = top(r.left + r.width * x, r.top + r.height * y); return !!hit && (holds(it, hit) || holds(hit.closest('label') ?? it, it)) })
+    return { at, says: says(e), seen: clear }
+  }
+  const leave = () => { document.getElementById('look-edge')?.remove(); scrollTo({ top: 0, behavior: 'instant' }) }
+
+  /** Once a link has been followed: where that went, and whether it can be seen. */
+  async function landed(title) {
+    for (let last = -1, same_ = 0; same_ < 3;) { same_ = scrollY === last ? same_ + 1 : 0; last = scrollY; await new Promise((r) => requestAnimationFrame(r)) } // it may go there bit by bit
+    const { all, elements } = read()
+    const heads = all.map((x, i) => i).filter((i) => all[i].k === 'heading')
+    let id = ''
+    try { id = decodeURIComponent(location.hash.slice(1)) } catch { /* not a name of anything */ }
+    const to = document.querySelector(':target') ?? (id && document.getElementById(id))
+    // To the heading itself, to what it is the heading of, or to an empty mark before it.
+    const at = !to ? undefined : heads.find((i) => holds(elements[i], to) || holds(to, elements[i]) || (to.compareDocumentPosition(elements[i]) & 4 && !one(words(to))))
+    const wanted = at === undefined ? undefined : elements[at]
+    if (!wanted) return { to: to ? one(words(to)).slice(0, 40) : '' }
+    const r = wanted.getBoundingClientRect()
+    return { to: all[at].text, seen: r.top >= 0 && r.bottom <= innerHeight && holds(wanted, top(r.left + 2, r.top + r.height / 2)) }
+  }
+  const held = () => { const e = active(); return !!e && e !== document.body }
+  return { read, says, steps, ready, hand, choice, on, see, measure, edge, onto, leave, landed, held }
+}
+
+// ---- starting a page
+
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2', '.wasm': 'application/wasm' }
+const HERE = 'http://page.test/'
+/** The files of a folder, as they are. */
+function handed(dir) {
+  return (url) => {
+    let path = normalize(join(dir, decodeURIComponent(new URL(url).pathname)))
+    if (!path.startsWith(normalize(dir))) return undefined
+    if (!existsSync(path) && !extname(path)) path = dir // an address that the page itself knows
+    if (existsSync(path) && statSync(path).isDirectory()) path = join(path, 'index.html')
+    return existsSync(path) ? { contentType: `${TYPES[extname(path)] ?? 'application/octet-stream'}; charset=utf-8`, body: readFileSync(path) } : undefined
+  }
+}
+const free = () => new Promise((done, not) => { const s = createServer(); s.on('error', not); s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => done(port)) }) })
+/** Starts what serves the page, and waits until it answers. Gives where it is, and how to stop it. Its input ends when this does. */
+async function started(dir, command, address) {
+  const port = String(await free())
+  const at = address.replaceAll('«port»', port)
+  const [program, ...words] = command.map((w) => w.replaceAll('«port»', port))
+  const child = spawn(program === 'node' ? process.execPath : program, words, { cwd: dir, detached: process.platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe'] })
+  let said = ''
+  let ended
+  for (const s of [child.stdout, child.stderr]) s.setEncoding('utf8').on('data', (x) => { said = (said + x).slice(-4000) })
+  child.on('error', (e) => { ended = e.message })
+  child.on('exit', (code) => { ended ??= `it ended with ${code}` })
+  const stop = () => { try { if (process.platform === 'win32') child.kill(); else process.kill(-child.pid) } catch { /* it has gone already */ } }
+  process.on('exit', stop)
+  for (let i = 0; i < 3000 && ended === undefined; i++) {
+    try { await fetch(at, { redirect: 'manual' }); return { at, stop } } catch { await new Promise((r) => setTimeout(r, 10)) }
+  }
+  stop()
+  // Of a program that stopped with an error, that is what to say, and not where it was.
+  const why = /^\w*Error: (.*)$/m.exec(said)?.[1] ?? said.trim()
+  return { why: `The page could not be started with "${command.join(' ')}": ${why || ended || 'it doesn\'t answer'}`, stop }
+}
+
+// ---- what is done to it
+
+/** Goes through the whole page with Tab, or back with Shift and Tab. What went wrong first, or nothing. */
+async function tabs(tab, back) {
+  const count = await tab.evaluate((b) => look.edge(b), back)
+  let next = back ? count - 1 : 0
+  let last = -1
+  try {
+    for (let i = 0; i < count * 4 + 12; i++) { // a date is several stops
+      await tab.keyboard.press(back ? 'Shift+Tab' : 'Tab')
+      const now = await tab.evaluate(() => look.onto())
+      if (!now) break
+      if (now.at < 0 || now.at === last) continue // something that scrolls is a stop as well, and that is fine
+      if (now.at !== next) return `goes to "${now.says}" out of turn`
+      if (!now.seen) return `goes to "${now.says}", which can't be seen then`
+      last = now.at
+      next += back ? -1 : 1
+    }
+    return next === (back ? -1 : count) ? '' : `reaches ${back ? count - 1 - next : next} of the ${count} things that can be used`
+  } finally { await tab.evaluate(() => look.leave()) }
+}
+
+const OFFERS = 'The page has no window.given, so there is no way to put it in a situation. It has to have be, now and change.'
+async function offered(tab) {
+  const has = () => typeof window.given?.be === 'function' && typeof window.given.now === 'function' && typeof window.given.change === 'function'
+  if (!(await tab.evaluate(has))) await tab.waitForFunction(has, undefined, { timeout: 5000 }).catch(() => { throw new Error(OFFERS) })
+}
+
+/** Each step is a list: what to do, and with what. Gives what was seen by each step that looks at something, and stops when one can't be done. */
+async function walk(tab, steps, trouble) {
+  const saw = []
+  const hand = async (...what) => {
+    const e = (await tab.evaluateHandle((x) => look.hand(...x), what)).asElement()
+    if (!e) throw new Error(`I can't find "${what[1] ?? what[0].box ?? what[0].press}".`)
+    return e
+  }
+  const press = async (e, keys, key = 'Enter') => {
+    if (keys) { await e.focus(); return tab.keyboard.press(key) }
+    try { await e.click() } catch (why) { throw /intercepts pointer events/.test(why.message) ? new Error(`Something is on top of "${await tab.evaluate((x) => look.says(x), e)}".`) : why }
+  }
+  const ready = async (place) => (await tab.evaluateHandle((p) => look.ready(p), place)).asElement()
+  const does = {
+    press: async ([place, keys]) => { const e = await ready(place); if (!e) throw new Error(`"${place.press}" can't be pressed.`); await press(e, keys) },
+    // A button that can't be pressed is one way to not send something.
+    try: async ([place]) => { const e = await ready(place); if (e) await press(e) },
+    tick: async ([place, on, keys]) => { const e = await hand(place); if ((await tab.evaluate((p) => look.on(p), place)) !== on) await press(e, keys, 'Space') },
+    type: async ([place, text]) => { const e = await hand(place); await e.focus(); await e.fill(text) },
+    choose: async ([place, option, nth]) => {
+      const at = await tab.evaluate((x) => look.choice(...x), [place, option, nth])
+      if (at < 0) return press(await hand(place, option, nth))
+      const e = await hand(place)
+      await e.focus()
+      await e.selectOption({ index: at })
+    },
+    key: ([key]) => tab.keyboard.press(key),
+    size: ([width, height]) => tab.setViewportSize({ width, height }),
+    measure: async () => { await tab.evaluate(() => look.see()); return tab.evaluate(() => look.measure()) },
+    tabs: ([back]) => tabs(tab, back),
+    follow: async ([place]) => { await (await hand(place)).click(); return tab.evaluate(() => look.landed()) },
+  }
+  const looks = ['measure', 'tabs', 'follow']
+  const inside = ['be', 'change', 'again', 'see', 'held']
+  const plain = (why) => why.split('\n')[0].replace(/^[\w.]+: (Error: )?/, '')
+  for (let i = 0; i < steps.length; i++) {
+    const [what, ...with_] = steps[i]
+    try {
+      if (!inside.includes(what)) { const said = await does[what](with_); if (looks.includes(what)) saw.push(said); continue }
+      let to = i
+      while (to < steps.length && inside.includes(steps[to][0])) to++
+      const done = await tab.evaluate((all) => look.steps(all), steps.slice(i, to))
+      saw.push(...done.saw)
+      if (done.failed) return { saw, stopped: { at: i + done.failed.at, why: done.failed.why.split('\n')[0] } }
+      if (done.reload !== undefined) { i += done.reload; await tab.reload(); await offered(tab) } else i = to - 1
+    } catch (e) { return { saw, stopped: { at: i, why: trouble[0] ?? plain(e.message) } } }
+  }
+  return { saw }
+}
+
+/** One message in, one answer out: {dir, start, address, steps}, or {texts} to have these put in the order a browser gives them. */
+export async function main() {
+  let text = ''
+  for await (const part of process.stdin.setEncoding('utf8')) text += part
+  const { dir, start, address, steps, texts } = JSON.parse(text)
+  const say = (answer) => process.stdout.write(JSON.stringify(answer))
+  if (texts) {
+    const { compare } = new Intl.Collator('en-US')
+    const all = [...texts].sort(compare)
+    return say(texts.map((x) => all.findIndex((y) => compare(x, y) === 0)))
+  }
+  const playwright = installed('playwright', dir)
+  if (!playwright) return say({ needs: NEEDS })
+  const starting = start.length ? started(dir, start, address) : { at: HERE, stop: () => {} }
+  let browser
+  try { browser = await module.createRequire(join(dir, 'page.js'))(playwright).chromium.launch() } catch (e) { (await starting).stop(); return say({ needs: `${NEEDS}\n${e.message.split('\n')[0]}` }) }
+  const { at, stop, why } = await starting
+  try {
+    if (why) return say({ needs: why })
+    const tab = await (await browser.newContext({ locale: 'en-US', reducedMotion: 'reduce' })).newPage()
+    const trouble = []
+    const broken = [] // the first file that can't be made says more than all that goes wrong without it
+    const home = new URL(at).origin
+    tab.on('pageerror', (e) => trouble.push(e.message.split('\n')[0]))
+    tab.setDefaultTimeout(3000)
+    await tab.addInitScript(`window.look = (${looking})()`)
+    if (!start.length) {
+      const give = handed(dir)
+      await tab.route(`${home}/**`, async (r) => { const given = give(r.request().url()); await r.fulfill(given ?? { status: 404 }) })
+    }
+    tab.on('response', async (r) => {
+      const { pathname, origin } = new URL(r.url())
+      if (r.status() < 400 || origin !== home || pathname === '/favicon.ico' || !['document', 'script', 'stylesheet'].includes(r.request().resourceType())) return
+      broken.push(r.status() < 500 ? `${pathname} is not there` : undefined)
+      if (r.status() >= 500) broken[broken.length - 1] = (await r.text().catch(() => '')).split('\n')[0] || `${pathname} can't be given`
+    })
+    await tab.goto(`${at}${at.includes('?') ? '&' : '?'}given-look`, { waitUntil: 'load', timeout: 30000 })
+    let not
+    if (!broken.length && !trouble.length) await offered(tab).catch((e) => { not = e.message })
+    not = broken.find((x) => x) ?? trouble[0] ?? not
+    say(not ? { saw: [], stopped: { at: 0, why: not } } : await walk(tab, steps, trouble))
+  } finally {
+    await browser.close()
+    stop()
+  }
+}
+"#
+
+/// What starts a page in Svelte, for that.
+pub const START_SVELTE: str = r#"// Starts a page in generated Svelte so that it can be looked at, by the same contract as anybody's page: design/targets/looking.md. It
+// makes each file into what a browser can run when it is asked for, so nothing has to be bundled first.
 
 import { existsSync, readFileSync } from 'node:fs'
+import { createServer } from 'node:http'
 import * as module from 'node:module'
 import { delimiter, dirname, join } from 'node:path'
-
-const HOME = 'http://page.test'
-const NEEDS = 'Looking at a page needs Svelte, Playwright and a browser: npm install svelte playwright && npx playwright install chromium'
 
 // ---- finding what is installed
 
@@ -81,9 +750,9 @@ function installed(name, from) {
   }
 }
 /** A package beside the page or wherever this was started, or else among those installed for everyone. */
-function anywhere(name, dir) {
+function anywhere(name, dir, from) {
   const shared = [...(process.env.NODE_PATH ?? '').split(delimiter).filter((p) => p), join(dirname(process.execPath), '../lib/node_modules')]
-  return installed(name, dir) ?? installed(name, process.cwd()) ?? shared.map((p) => join(p, name)).find((p) => existsSync(join(p, 'package.json')))
+  return installed(name, dir) ?? installed(name, from) ?? shared.map((p) => join(p, name)).find((p) => existsSync(join(p, 'package.json')))
 }
 /** What a package says to use for this name, in a browser. */
 function chosen(from) {
@@ -116,8 +785,38 @@ function found(name, path, svelte) {
 // ---- the page
 
 const strip = (text) => (globalThis.Bun ? new Bun.Transpiler({ loader: 'ts', target: 'browser' }).transformSync(text) : module.stripTypeScriptTypes(text))
+
+/** Runs in the browser. `window.given`, on top of the generated code. `names` is what the code calls everything: see try.mjs. */
+function given(logic, names, again) {
+  const things = Object.entries(names.things).map(([set, t]) => ({ ...t, set, table: logic[t.as], back: Object.fromEntries(Object.entries(t.fields).map(([f, c]) => [c, f])) }))
+  const renamed = (row, to) => Object.fromEntries(Object.entries(row).map(([k, v]) => [to[k] ?? k, v]))
+  const thing = (set) => things.find((t) => t.set === set)
+  logic.ids.next = (rows) => { for (let i = 1; ; i++) if (!rows.some((r) => r.id === i)) return i }
+  if (logic.time) logic.time.now = () => -6e13 // no midnight passes here but the ones that are tried
+  return {
+    be(world, me) {
+      for (const t of things) t.table.rows = world[t.set].map((r) => renamed(r, t.fields))
+      logic.me?.signIn(me)
+      logic.change(() => {}) // and says so to whoever follows it
+    },
+    now: () => ({ world: Object.fromEntries(things.map((t) => [t.set, t.table.rows.map((r) => renamed(r, t.back))])) }),
+    change(a) {
+      const t = thing(a.set)
+      const one = (r) => r.id === a.id
+      if (a.do === 'add') logic.change(() => t.table.add(renamed(a.row, t.fields)))
+      else if (a.do === 'remove') logic.change(() => t.table.remove(one))
+      else if (a.do === 'set') logic.change(() => t.table.set(one, renamed(a.with, t.fields)))
+      else if (a.do === 'answer') logic[t.answer](a.id, renamed(a.with, t.fields))
+      else if (a.do === 'press') logic[names.buttons[a.button]](a.id)
+      else if (window.clocks[a.every]) window.clocks[a.every]() // what the page itself started, so one that forgot to is noticed
+      else throw new Error('Nothing on this page follows the time.')
+    },
+    again,
+  }
+}
+
 /** Everything the browser asks for, made into what it can run, one file at a time. */
-function served(dir, svelte, compile) {
+function served(dir, names, svelte, compile) {
   const inside = (code, path) => code.replace(/(\bfrom\s*|\bimport\s*)(['"])([^'"./][^'"]*)\2/g, (all, before, q, name) => { const at = found(name, path, svelte); return at ? `${before}${q}${pathOf(at)}${q}` : all })
   const pathOf = (file) => `/${encodeURI(file.replaceAll('\\', '/').replace(/^\//, ''))}`
   const fileOf = (path) => (process.platform === 'win32' ? decodeURI(path).slice(1) : decodeURI(path))
@@ -127,260 +826,32 @@ import App from '${pathOf(join(dir, 'App.svelte'))}'
 import * as logic from '${pathOf(join(dir, 'logic/index'))}'
 const show = () => mount(App, { target: document.body })
 let app = show()
-Object.assign(window, { logic, again: () => { unmount(app); app = show() } })`
-  return (url) => {
-    if (url === `${HOME}/`) return ['text/html', `<!doctype html><html lang="en"><meta name="viewport" content="width=device-width"><link rel="icon" href="data:,"><title>page</title><body><script type="module">${inside(start, join(dir, 'App.svelte'))}</script></body>`]
-    const asked = fileOf(new URL(url).pathname)
+window.given = (${given})(logic, ${JSON.stringify(names)}, () => { unmount(app); clocks.length = 0; app = show() })`
+  // Time goes by when it is told to.
+  const page = () => `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>page</title><script>const clocks = []; window.clocks = clocks; window.setInterval = (run) => clocks.push(run)</script><body><script type="module">${inside(start, join(dir, 'App.svelte'))}</script></body>`
+  return (pathname) => {
+    if (pathname === '/') return ['text/html', page()]
+    const asked = fileOf(pathname)
     const path = [asked, `${asked}.ts`, `${asked}.js`].find((p) => /\.\w+$/.test(p) && existsSync(p))
     if (!path) return undefined
     const text = read(path)
     if (path.endsWith('.css')) return ['text/javascript', `document.head.append(Object.assign(document.createElement('style'), { textContent: ${JSON.stringify(text)} }))`]
-    return ['text/javascript', inside(path.endsWith('.svelte') ? compile(text, { filename: path, generate: 'client' }).js.code : path.endsWith('.ts') ? strip(text) : text, path)]
+    return ['text/javascript', inside(path.endsWith('.svelte') ? compile(text, { filename: path, generate: 'client', css: 'injected' }).js.code : path.endsWith('.ts') ? strip(text) : text, path)]
   }
 }
 
-/** Runs in the browser. It reads what a person could: something hidden, or without a size, is not there. */
-function readScreen() {
-  const seen = (e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true, contentVisibilityAuto: true }) && e.getBoundingClientRect().width > 1 && e.getBoundingClientRect().height > 1
-  const text = (e) => (e && e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) ? e.innerText.replace(/\s+/g, ' ').trim() : '')
-  const controls = (e) => [...e.querySelectorAll('button, input, select')].filter(seen).map((c) => {
-    if (c instanceof HTMLButtonElement) return { press: text(c) }
-    const label = [...(c.labels?.[0]?.childNodes ?? [])].map((n) => (n.nodeType === 3 ? n.textContent : '')).join('').trim() // not what its options say
-    if (c instanceof HTMLSelectElement) return { box: 'select', label, value: c.selectedOptions[0]?.label ?? '', options: [...c.options].map((o) => o.label) }
-    return { box: c.type, label, value: c.type === 'checkbox' ? c.checked : c.value }
-  })
-  const pressed = (e) => (e.matches('a') ? { link: text(e), to: e.getAttribute('href') } : text(e))
-  const parts = (within) => [...within.children].flatMap((e) => {
-    if (e.getAttribute('role') === 'alert') return text(e) ? [{ refused: text(e) }] : []
-    if (!seen(e)) return []
-    if (e.matches('.beside')) return parts(e)
-    if (e.matches('h1')) return [{ heading: text(e) }]
-    if (e.matches('form')) return [{ form: e.getAttribute('aria-label') ?? '', controls: controls(e) }]
-    if (e.matches('nav')) return [{ links: [...e.querySelectorAll('a')].filter(seen).map(text) }]
-    if (e.matches('section')) {
-      const label = document.getElementById(e.getAttribute('aria-labelledby') ?? '')
-      if (e.matches('.group')) return [{ section: text(label), parts: parts(e) }]
-      const items = [...e.querySelectorAll('ul > li')].filter(seen)
-      const rows = items.filter((li) => li.firstElementChild).map((li) => ({
-        ...(li.querySelector(':scope > span') ? { name: text(li.querySelector(':scope > span')) } : {}),
-        columns: [...li.querySelectorAll('dl > div')].map((d) => [text(d.querySelector('dt')), text(d.querySelector('dd'))]),
-        controls: controls(li),
-      }))
-      const bare = items.find((li) => !li.firstElementChild)
-      return [{ list: text(label), rows, ...(bare ? { empty: text(bare) } : {}) }]
-    }
-    if (e.querySelector('button, p > a')) return [{ buttons: [...e.querySelectorAll('button, a')].filter(seen).map(pressed) }]
-    return e.matches('.group > h2') ? [] : [{ says: text(e) }]
-  })
-  const main = document.querySelector('main')
-  return [...[...document.querySelectorAll('body > header')].filter(seen).map((e) => ({ header: parts(e) })), ...(main ? parts(main) : [])]
-}
-
-/**
- * Runs in the browser. Where each part of the page is, as [left, top, right, bottom], and the first thing that is cut off or has
- * something else on top of it. A part is what a sentence shows: a list, a form, a button, some words, or a section.
- */
-function measure() {
-  const { innerHeight: high } = window
-  const wide = document.documentElement.clientWidth
-  const box = (e) => { const r = e.getBoundingClientRect(); return [r.left, r.top + scrollY, r.right, r.bottom + scrollY].map(Math.round) }
-  const says = (e) => `${e.labels?.[0]?.innerText ?? e.innerText ?? ''}`.replace(/\s+/g, ' ').trim().slice(0, 40) || e.tagName.toLowerCase()
-  const visible = (e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true })
-  scrollTo(0, 0)
-  const top = [...document.querySelectorAll('header')].filter((e) => visible(e) && !e.closest('main, section, article, nav, aside'))
-  const boxes = []
-  const go = (e) => {
-    if (e.matches('h1, h2, [role=alert]')) return
-    if (e.matches('.group')) boxes.push(box(e))
-    if (e.matches('.beside, .group')) return [...e.children].forEach(go)
-    if (e.matches('p') && e.querySelector('button, a')) return boxes.push(...[...e.querySelectorAll('button, a')].map(box))
-    boxes.push(box(e))
-  }
-  for (const e of [...top, ...document.querySelectorAll('main')]) [...e.children].forEach(go)
-
-  // What can be read or used has to be whole, and has to be what is there at its spot.
-  let cut, covered
-  const across = document.documentElement.scrollWidth
-  for (const e of document.querySelectorAll('body *')) {
-    const control = e.matches('button, input, select, a')
-    const words = [...e.childNodes].filter((n) => n.nodeType === 3 && n.textContent.trim())
-    if ((!control && !words.length) || e.closest('option, script, style') || !visible(e)) continue
-    const rects = () => (control ? [e.getBoundingClientRect()] : words.flatMap((n) => { const r = document.createRange(); r.selectNodeContents(n); return [...r.getClientRects()] })).filter((r) => r.width && r.height)
-    e.scrollIntoView({ block: 'center', inline: 'nearest' })
-    const all = rects()
-    if (!all.length || all.some((r) => r.left < -1 || r.right > wide + 1)) cut ??= says(e)
-    for (let up = control ? e.parentElement : e; up && up !== document.body; up = up.parentElement) {
-      if (getComputedStyle(up).overflow === 'visible') continue
-      const edge = up.getBoundingClientRect()
-      if (all.some((r) => r.left < edge.left - 1 || r.right > edge.right + 1 || r.top < edge.top - 1 || r.bottom > edge.bottom + 1)) cut ??= says(e)
-    }
-    for (const r of all) for (const [x, y] of [[0.5, 0.5], [0.2, 0.3], [0.8, 0.7]]) {
-      const at = [r.left + r.width * x, r.top + r.height * y]
-      if (at[0] < 0 || at[0] > wide || at[1] < 0 || at[1] > high) continue
-      const hit = document.elementFromPoint(...at)
-      if (hit !== e && !e.contains(hit)) covered ??= says(e)
-    }
-  }
-  scrollTo(0, 0)
-
-  // At the end of a page that is long enough to scroll.
-  let end
-  if (top[0]) {
-    const more = document.createElement('div')
-    more.style.cssText = 'height: 300vh; grid-column: 1 / -1'
-    document.querySelector('main').append(more)
-    scrollTo(0, document.documentElement.scrollHeight)
-    const r = top[0].getBoundingClientRect()
-    const paint = document.createElement('canvas').getContext('2d')
-    paint.fillStyle = getComputedStyle(top[0]).backgroundColor
-    paint.fillRect(0, 0, 1, 1)
-    const hit = document.elementFromPoint(wide / 2, r.top + r.height / 2)
-    end = { top: Math.round(r.top), seen: !!hit && top[0].contains(hit), solid: paint.getImageData(0, 0, 1, 1).data[3] === 255 }
-    more.remove()
-    scrollTo(0, 0)
-  }
-  const headings = [...document.querySelectorAll('h1, h2, h3, h4, h5, h6')].filter(visible)
-  return {
-    wide, high, across, boxes, headers: top.length, mains: document.querySelectorAll('main').length,
-    levels: headings.map((e) => +e.tagName[1]),
-    unnamed: [...document.querySelectorAll('section')].filter((e) => { const by = document.getElementById(e.getAttribute('aria-labelledby') ?? ''); return !by || by !== e.querySelector('h1, h2, h3, h4, h5, h6') || !by.innerText.trim() }).length,
-    ...(top[0] ? { header: box(top[0]), end } : {}), ...(cut ? { cut } : {}), ...(covered ? { covered } : {}),
-  }
-}
-/** Runs in the browser. Puts whoever uses the keyboard just before everything, or just after it. */
-function edge(back) {
-  document.getElementById('look-edge')?.remove()
-  const e = Object.assign(document.createElement('button'), { id: 'look-edge' })
-  e.style.cssText = 'position: fixed; opacity: 0; width: 1px; height: 1px; min-height: 0; padding: 0; border: 0; pointer-events: none'
-  if (back) document.body.append(e)
-  else document.body.prepend(e)
-  scrollTo(0, back ? document.documentElement.scrollHeight : 0)
-  e.focus({ preventScroll: true })
-}
-/** Runs in the browser. Which of all that can be used the keyboard is on, and whether that can be seen. */
-function onto() {
-  const e = document.activeElement
-  if (!e || e === document.body || e.id === 'look-edge') return undefined
-  const all = [...document.querySelectorAll('a[href], button, input, select')].filter((x) => x.id !== 'look-edge' && x.checkVisibility({ visibilityProperty: true }))
-  const r = e.getBoundingClientRect()
-  const says = `${e.labels?.[0]?.innerText ?? e.innerText ?? ''}`.replace(/\s+/g, ' ').trim().slice(0, 40)
-  const seen = [[0.5, 0.5], [0.2, 0.3], [0.8, 0.7]].every(([x, y]) => { const hit = document.elementFromPoint(r.left + r.width * x, r.top + r.height * y); return !!hit && (hit === e || e.contains(hit)) })
-  return { at: all.indexOf(e), of: all.length, says, seen }
-}
-/** Goes through the whole page with Tab, or back with Shift and Tab. What went wrong first, or nothing. */
-async function tabs(tab, back) {
-  await tab.evaluate(edge, back)
-  const count = await tab.evaluate(() => [...document.querySelectorAll('a[href], button, input, select')].filter((x) => x.id !== 'look-edge' && x.checkVisibility({ visibilityProperty: true })).length)
-  let next = back ? count - 1 : 0
-  let last = -1
-  try {
-    for (let i = 0; i < count * 4 + 4; i++) { // a date is several stops
-      await tab.keyboard.press(back ? 'Shift+Tab' : 'Tab')
-      const now = await tab.evaluate(onto)
-      if (!now) break
-      if (now.at === last) continue
-      if (now.at !== next) return `goes to "${now.says}" out of turn`
-      if (!now.seen) return `goes to "${now.says}", which can't be seen then`
-      last = now.at
-      next += back ? -1 : 1
-    }
-    return next === (back ? -1 : count) ? '' : `reaches ${back ? count - 1 - next : next} of the ${count} things that can be used`
-  } finally { await tab.evaluate(() => { document.getElementById('look-edge')?.remove(); scrollTo(0, 0) }) }
-}
-/** Runs in the browser, once a link has been followed: where that went, and whether it can be seen. */
-function landed() {
-  const e = document.querySelector(':target')
-  if (!e) return { to: '' }
-  const r = e.getBoundingClientRect()
-  const hit = document.elementFromPoint(r.left + 2, r.top + r.height / 2)
-  return { to: e.innerText.replace(/\s+/g, ' ').trim(), seen: r.top >= 0 && r.bottom <= innerHeight && (hit === e || e.contains(hit)) }
-}
-
-/** Runs in the browser, for what is not done by hand. */
-function under([what, ...with_]) {
-  const { logic, timers } = window
-  const [name, id, to] = with_
-  if (what === 'time') return void timers.at(-name).run()
-  if (what === 'call') return void logic[name](...with_.slice(1))
-  if (what === 'add') return void logic.change(() => logic[name].add(id))
-  if (what === 'remove') return void logic.change(() => logic[name].remove((r) => r.id === id))
-  if (what === 'set') return void logic.change(() => logic[name].set((r) => r.id === id, to))
-  if (what === 'again') return void window.again()
-  if (what === 'many') return logic[name].rows.length
-  if (what === 'said') return document.querySelector('[role=alert]')?.textContent ?? ''
-  if (what === 'held') return document.activeElement !== document.body
-  if (what !== 'rows') throw new Error(`I can't do "${what}".`)
-  if (logic.time) logic.time.now = () => -6e13 // no midnight passes here but the ones that are tried
-  logic.ids.next = (rows) => { for (let i = 1; ; i++) if (!rows.some((r) => r.id === i)) return i }
-  for (const [table, rows] of Object.entries(name)) logic[table].rows = rows
-  if (logic.me) logic.me.signIn(id)
-  logic.change(() => {}) // and says so to whoever follows it
-}
-
-/**
- * Each step is a list: what to do, and with what. A place is a list of which one of what, each inside the one before it:
- * [["main > form", 0], ["button", 0]]. Gives what was seen by each step that looks at something, and stops when one can't be done.
- */
-async function walk(tab, steps, trouble) {
-  const saw = []
-  const at = (place) => place.reduce((in_, [css, nth]) => in_.locator(css).nth(nth), tab)
-  for (const [i, step] of steps.entries()) {
-    const [what, a, b] = step
-    try {
-      if (what === 'see') saw.push({ page: await tab.evaluate(readScreen), ...(trouble.length ? { trouble: trouble[0] } : {}) })
-      else if (what === 'click') await at(a).click()
-      else if (what === 'focus') await at(a).focus()
-      else if (what === 'key') await tab.keyboard.press(a)
-      else if (what === 'type') await at(a).fill(b)
-      else if (what === 'tick') await at(a).setChecked(b)
-      else if (what === 'choose') await at(a).selectOption({ index: b })
-      else if (what === 'size') await tab.setViewportSize({ width: a, height: b })
-      else if (what === 'measure') saw.push(await tab.evaluate(measure))
-      else if (what === 'tabs') saw.push(await tabs(tab, a))
-      else if (what === 'follow') { await at(a).click(); await tab.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))); saw.push(await tab.evaluate(landed)) }
-      else { const said = await tab.evaluate(under, step); if (said !== undefined) saw.push(said) }
-    } catch (e) { return { saw, stopped: { at: i, why: trouble[0] ?? e.message.split('\n')[0] } } }
-  }
-  return { saw }
-}
-
-/** One message in, one answer out: {dir, steps}, or {texts} to have these put in the order a browser gives them. */
-export async function main() {
-  let text = ''
-  for await (const part of process.stdin.setEncoding('utf8')) text += part
-  const { dir, steps, texts } = JSON.parse(text)
-  if (texts) {
-    const { compare } = new Intl.Collator('en-US')
-    const all = [...texts].sort(compare)
-    return process.stdout.write(JSON.stringify(texts.map((x) => all.findIndex((y) => compare(x, y) === 0))))
-  }
+/** On this port, the page in the folder this was started in. `from`: where someone asked for it, as Svelte may be there. */
+export function main(names, port, from) {
+  const dir = process.cwd()
+  process.stdin.on('end', () => process.exit()).resume() // whoever started this is gone
+  const svelte = anywhere('svelte', dir, from)
+  if (!svelte) throw new Error('Looking at a page in Svelte needs Svelte: npm install svelte')
   if (!globalThis.Bun && !module.stripTypeScriptTypes) throw new Error(`Node ${process.versions.node} is too old to run TypeScript: it has to be 22.18 or later.`)
-  const [svelte, playwright] = ['svelte', 'playwright'].map((x) => anywhere(x, dir))
-  if (!svelte || !playwright) return process.stdout.write(JSON.stringify({ needs: NEEDS }))
-  const require = module.createRequire(join(dir, 'page.js'))
-  let browser
-  try { browser = await require(playwright).chromium.launch() } catch (e) { return process.stdout.write(JSON.stringify({ needs: `${NEEDS}\n${e.message.split('\n')[0]}` })) }
-  try {
-    const tab = await (await browser.newContext({ locale: 'en-US' })).newPage()
-    const trouble = []
-    tab.on('pageerror', (e) => trouble.push(e.message))
-    tab.on('console', (m) => { if (m.type() === 'error') trouble.push(m.text()) })
-    tab.setDefaultTimeout(3000)
-    // Time goes by when it is told to.
-    await tab.addInitScript(() => { const timers = []; Object.assign(window, { timers, setInterval: (run, ms) => timers.push({ run, ms }) }) })
-    const give = served(dir, svelte, require(join(svelte, 'compiler/index.js')).compile)
-    const broken = [] // the first file that can't be made says more than all that goes wrong without it
-    await tab.route('**/*', async (r) => {
-      let given
-      try { given = give(r.request().url()) } catch (e) { broken.push(e.message.split('\n')[0]) }
-      await r.fulfill(given ? { contentType: given[0], body: given[1] } : { status: 404 })
-    })
-    await tab.goto(`${HOME}/`)
-    if (!broken.length && !trouble.length) await tab.waitForFunction(() => window.logic).catch(() => {})
-    process.stdout.write(JSON.stringify(broken.length ? { saw: [], stopped: { at: 0, why: broken[0] } } : await walk(tab, steps, trouble)))
-  } finally {
-    await browser.close()
-  }
+  const give = served(dir, names, svelte, module.createRequire(join(dir, 'page.js'))(join(svelte, 'compiler/index.js')).compile)
+  createServer((asked, answer) => {
+    const say = (code, type, text) => { answer.writeHead(code, { 'content-type': `${type}; charset=utf-8` }); answer.end(text) }
+    try { const given = give(new URL(asked.url, 'http://x').pathname); if (given) say(200, ...given); else say(404, 'text/plain', '') } catch (e) { say(500, 'text/plain', e.message) }
+  }).listen(port, '127.0.0.1')
 }
 "#
 
@@ -774,14 +1245,15 @@ pub const TARGET_6: str = r#"«show says as about»
   import { why } from './page'
 
   let { id, by }: { id: number; by: string } = $props()
-  let open = $state(false)
+  let open = $state(0) // how often it was, and 0 while it is closed
   /** Only what someone typed. The other boxes follow what is so, and saving leaves them alone. */
   let typed: { «each f in fields»«camel f.name»?: «show f as kept»«between»; «end» } = $state({})
   let dialog: HTMLDialogElement | undefined = $state()
   const now = $derived($«show all as list».find((x) => x.id === id))
   const nothing = () => «bring "change" from "given"»(() => {}) // so that what was refused is no longer said
-  const start = () => { nothing(); typed = {}; open = true }
-  const end = () => { nothing(); typed = {}; open = false }
+  const start = () => { nothing(); typed = {}; open++ }
+  /** A browser says that it closed a moment after it did. Someone quick has it open again by then. */
+  const end = () => { if (dialog?.open) return; nothing(); typed = {}; open = 0 }
   function save(event: SubmitEvent) {
     event.preventDefault()
     if («bring "change" from "given"»(() => «show all as list».set((x) => x.id === id, { ...typed«each f in fields»«show f as counted»«end» }))) dialog?.close()
@@ -789,7 +1261,7 @@ pub const TARGET_6: str = r#"«show says as about»
 </script>
 
 <button aria-haspopup="dialog" aria-describedby={by} onclick={start}>«html label»</button>
-{#if open && now}
+{#key open}{#if open && now}
   <dialog bind:this={dialog} aria-labelledby="{by}_form" onclose={end} {@attach opens(() => Object.keys(typed).length > 0)}>
     <p id="{by}_form">Change «if named»{now.«camel named» || '«thing» ' + id}«else»«thing» {id}«end»</p>
     <form onsubmit={save}>
@@ -801,7 +1273,7 @@ pub const TARGET_6: str = r#"«show says as about»
       <button type="button" onclick={() => dialog?.close()}>Cancel</button>
     </form>
   </dialog>
-{/if}
+{/if}{/key}
 "#
 
 /// targets/svelte/patterns/component.form.svelte
@@ -929,8 +1401,37 @@ pub const TARGET_13: str = r#"<section class="group«if below» below«end»" ar
 </section>
 "#
 
+/// targets/svelte/patterns/run-index.html
+pub const TARGET_14: str = r#"<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>«html app»</title>
+  </head>
+  <body>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
+"#
+
+/// targets/svelte/patterns/run-main.ts
+pub const TARGET_15: str = r#"// Puts the app on the page. This file is yours: once you change it, "given run" leaves it alone.
+
+import { mount } from 'svelte'
+import App from './«built»/App.svelte'
+import * as logic from './«built»/logic/index'
+
+// While you try it, ?as=1 in the address is being signed in as the person with id 1. What you publish has to sign
+// people in for real, and then call me.signIn with who they are.
+const { me } = logic as { me?: { signIn(id: number): void } }
+if (import.meta.env.DEV && me) me.signIn(Number(new URLSearchParams(location.search).get('as') ?? 0))
+
+mount(App, { target: document.body })
+"#
+
 /// targets/svelte/patterns/small.txt
-pub const TARGET_14: str = r#"# How Svelte writes a text that has something in it that it would read as its own.
+pub const TARGET_16: str = r#"# How Svelte writes a text that has something in it that it would read as its own.
 form.html = {"&":"&#38;","<":"&#60;",">":"&#62;","{":"&#123;","}":"&#125;"}
 form.attr = {"&":"&#38;","<":"&#60;",">":"&#62;","{":"&#123;","}":"&#125;","\"":"&#34;"}
 form.comment = {"--":"- -"}
@@ -1014,8 +1515,1173 @@ typed = «if kind is "number"» type="number" required«else if kind is "date"»
 # What the logic calls these
 "#
 
+/// targets/svelte/run/compiles.mjs
+pub const TARGET_17: str = r#"// Can what was written be made into a page? node compiles.mjs svelte
+// Vite builds it as for publishing, and nothing is written. What is wrong is said, with the file and the line.
+
+import { build } from 'vite'
+import { relative, resolve, sep } from 'node:path'
+
+const dir = resolve(process.argv[2] ?? '.')
+try {
+  await build({ logLevel: 'silent', build: { write: false, minify: false, rollupOptions: { input: `${dir}/App.svelte` } } })
+} catch (e) {
+  const of = e.errors?.[0] ?? e
+  const file = of.id ?? of.loc?.file
+  const line = of.loc?.line ?? of.start?.line
+  const said = String(of.message).split('\n')[0].replaceAll(`${dir}${sep}`, '').replaceAll(`${dir.replaceAll(sep, '/')}/`, '')
+  const at = file ? `${relative(dir, file)}${line ? `:${line}` : ''}` : ''
+  console.error(said.startsWith(at) ? said : `${at} ${said}`)
+  process.exit(1)
+}
+"#
+
+/// targets/svelte/run/package-lock.json
+pub const TARGET_18: str = r#"{
+  "name": "app",
+  "lockfileVersion": 3,
+  "requires": true,
+  "packages": {
+    "": {
+      "name": "app",
+      "devDependencies": {
+        "@sveltejs/vite-plugin-svelte": "7.4.0",
+        "svelte": "5.61.1",
+        "vite": "8.4.5"
+      }
+    },
+    "node_modules/@jridgewell/gen-mapping": {
+      "version": "0.3.13",
+      "resolved": "https://registry.npmjs.org/@jridgewell/gen-mapping/-/gen-mapping-0.3.13.tgz",
+      "integrity": "sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==",
+      "dev": true,
+      "license": "MIT",
+      "dependencies": {
+        "@jridgewell/sourcemap-codec": "^1.5.0",
+        "@jridgewell/trace-mapping": "^0.3.24"
+      }
+    },
+    "node_modules/@jridgewell/remapping": {
+      "version": "2.3.5",
+      "resolved": "https://registry.npmjs.org/@jridgewell/remapping/-/remapping-2.3.5.tgz",
+      "integrity": "sha512-LI9u/+laYG4Ds1TDKSJW2YPrIlcVYOwi2fUC6xB43lueCjgxV4lffOCZCtYFiH6TNOX+tQKXx97T4IKHbhyHEQ==",
+      "dev": true,
+      "license": "MIT",
+      "dependencies": {
+        "@jridgewell/gen-mapping": "^0.3.5",
+        "@jridgewell/trace-mapping": "^0.3.24"
+      }
+    },
+    "node_modules/@jridgewell/resolve-uri": {
+      "version": "3.1.3",
+      "resolved": "https://registry.npmjs.org/@jridgewell/resolve-uri/-/resolve-uri-3.1.3.tgz",
+      "integrity": "sha512-lhTtjtoEArWBjismtfS761S9Hlyn+nIZqOZVYoZ1Xn82PMNMVnk+jj/NhC4fAXGTs7ydONcJiR5vyQBTMDu27g==",
+      "dev": true,
+      "license": "MIT",
+      "engines": {
+        "node": ">=6.0.0"
+      }
+    },
+    "node_modules/@jridgewell/sourcemap-codec": {
+      "version": "1.6.0",
+      "resolved": "https://registry.npmjs.org/@jridgewell/sourcemap-codec/-/sourcemap-codec-1.6.0.tgz",
+      "integrity": "sha512-T7jf+5zgsZHwNJ4lvQ7/aezbyk0nNX+zJVWpmHA7VYsEx7a7qr5Rg5IbtJFqkgze5Y2sruq1RUY8Q837Od7iFw==",
+      "dev": true,
+      "license": "MIT"
+    },
+    "node_modules/@jridgewell/trace-mapping": {
+      "version": "0.3.31",
+      "resolved": "https://registry.npmjs.org/@jridgewell/trace-mapping/-/trace-mapping-0.3.31.tgz",
+      "integrity": "sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==",
+      "dev": true,
+      "license": "MIT",
+      "dependencies": {
+        "@jridgewell/resolve-uri": "^3.1.0",
+        "@jridgewell/sourcemap-codec": "^1.4.14"
+      }
+    },
+    "node_modules/@oxc-project/types": {
+      "version": "0.163.0",
+      "resolved": "https://registry.npmjs.org/@oxc-project/types/-/types-0.163.0.tgz",
+      "integrity": "sha512-qhrnX/CaAe5hmDfzReWpZifJ7hJ7hfR4ChsDF355GjyoQAJjB2wXy5aFvJqpNCu1sEevUO45REl7JgtF1X+y8w==",
+      "dev": true,
+      "license": "MIT",
+      "funding": {
+        "url": "https://github.com/sponsors/oxc-project"
+      }
+    },
+    "node_modules/@rolldown/binding-android-arm-eabi": {
+      "version": "1.5.1",
+      "resolved": "https://registry.npmjs.org/@rolldown/binding-android-arm-eabi/-/binding-android-arm-eabi-1.5.1.tgz",
+      "integrity": "sha512-ZGJ1GJMeVhFHiNbnHbct7YzanG2lBXfP1hiKVck278QOe2jQhPttXQ+euA1UbwrR9QgL057bMzJZVICpFnbXAQ==",
+      "cpu": [
+        "arm"
+      ],
+      "dev": true,
+      "license": "MIT",
+      "optional": true,
+      "os": [
+        "android"
+      ],
+      "engines": {
+        "node": "^20.19.0 || >=22.12.0"
+      }
+    },
+    "node_modules/@rolldown/binding-android-arm64": {
+      "version": "1.5.1",
+      "resolved": "https://registry.npmjs.org/@rolldown/binding-android-arm64/-/binding-android-arm64-1.5.1.tgz",
+      "integrity": "sha512-ZGDeOW5VTJjqNGBccaRLQ2xCU8FmeZ/7uKLGt8ud2CrhCtOf77ejZvVqifZPfKDtVd3DLC+zRYuRj3VDpFcGbw==",
+      "cpu": [
+        "arm64"
+      ],
+      "dev": true,
+      "license": "MIT",
+      "optional": true,
+      "os": [
+        "android"
+      ],
+      "engines": {
+        "node": "^20.19.0 || >=22.12.0"
+      }
+    },
+    "node_modules/@rolldown/binding-darwin-arm64": {
+      "version": "1.5.1",
+      "resolved": "https://registry.npmjs.org/@rolldown/binding-darwin-arm64/-/binding-darwin-arm64-1.5.1.tgz",
+      "integrity": "sha512-rLXMSLD/YiQp+rvjB8lQZXILCLvt1fXTUkHF72tkCo0YaKA4zHD/L3KltDIWybiiFCixlfFeZxcC/wNnTNRzuA==",
+      "cpu": [
+        "arm64"
+      ],
+      "dev": true,
+      "license": "MIT",
+      "optional": true,
+      "os": [
+        "darwin"
+      ],
+      "engines": {
+        "node": "^20.19.0 || >=22.12.0"
+      }
+    },
+    "node_modules/@rolldown/binding-darwin-x64": {
+      "version": "1.5.1",
+      "resolved": "https://registry.npmjs.org/@rolldown/binding-darwin-x64/-/binding-darwin-x64-1.5.1.tgz",
+      "integrity": "sha512-0jj1HVC0M+ofl/6/URm/LtD3YvOhyUsVjBtVvJyaNE4OAY8xLTz7M0+25YxHTPV/ryiAyEvGOSv1HTnUNd2DXQ==",
+      "cpu": [
+        "x64"
+      ],
+      "dev": true,
+      "license": "MIT",
+      "optional": true,
+      "os": [
+        "darwin"
+      ],
+      "engines": {
+        "node": "^20.19.0 || >=22.12.0"
+      }
+    },
+    "node_modules/@rolldown/binding-freebsd-x64": {
+      "version": "1.5.1",
+      "resolved": "https://registry.npmjs.org/@rolldown/binding-freebsd-x64/-/binding-freebsd-x64-1.5.1.tgz",
+      "integrity": "sha512-pkyga8EVQe6g6JlPm8Qsx1UQSPKKV56b3FsZi7Gwm6ojrZYgsuxiqLsFlFmTT3yy3IqIJKgG+NHfUwocCtODxg==",
+      "cpu": [
+        "x64"
+      ],
+      "dev": true,
+      "license": "MIT",
+      "optional": true,
+      "os": [
+        "freebsd"
+      ],
+      "engines": {
+        "node": "^20.19.0 || >=22.12.0"
+      }
+    },
+    "node_modules/@rolldown/binding-linux-arm-gnueabihf": {
+      "version": "1.5.1",
+      "resolved": "https://registry.npmjs.org/@rolldown/binding-linux-arm-gnueabihf/-/binding-linux-arm-gnueabihf-1.5.1.tgz",
+      "integrity": "sha512-rZmS50ekyXBRBIiVCIV1PJT/JBnaON/5wTHJprgz1vXGo8c+MsFviaR0BV9oveelE+uc1pg3cW/nPBrTAk7lgQ==",
+      "cpu": [
+        "arm"
+      ],
+      "dev": true,
+      "license": "MIT",
+      "optional": true,
+      "os": [
+        "linux"
+      ],
+      "engines": {
+        "node": "^20.19.0 || >=22.12.0"
+      }
+    },
+    "node_modules/@rolldown/binding-linux-arm64-gnu": {
+      "version": "1.5.1",
+      "resolved": "https://registry.npmjs.org/@rolldown/binding-linux-arm64-gnu/-/binding-linux-arm64-gnu-1.5.1.tgz",
+      "integrity": "sha512-vvm+sVfYdnlvOS4dnwQcbb073UofKXT/zKkexXfOpo1JvYfLjQZypfQoKNLCmuft1+T4uvcNvmJKVAPox2gXbQ==",
+      "cpu": [
+        "arm64"
+      ],
+      "dev": true,
+      "license": "MIT",
+      "optional": true,
+      "os": [
+        "linux"
+      ],
+      "engines": {
+        "node": "^20.19.0 || >=22.12.0"
+      }
+    },
+    "node_modules/@rolldown/binding-linux-arm64-musl": {
+      "version": "1.5.1",
+      "resolved": "https://registry.npmjs.org/@rolldown/binding-linux-arm64-musl/-/binding-linux-arm64-musl-1.5.1.tgz",
+      "integrity": "sha512-JSgb8j4QgWrgy7jAahyXi9rzDO7NBWVcUsuQXm+D7EDMii26mmUzPgHdEHkHuSioRPMr294zYw6lE7biBM70wQ==",
+      "cpu": [
+        "arm64"
+      ],
+      "dev": true,
+      "license": "MIT",
+      "optional": true,
+      "os": [
+        "linux"
+      ],
+      "engines": {
+        "node": "^20.19.0 || >=22.12.0"
+      }
+    },
+    "node_modules/@rolldown/binding-linux-ppc64-gnu": {
+      "version": "1.5.1",
+      "resolved": "https://registry.npmjs.org/@rolldown/binding-linux-ppc64-gnu/-/binding-linux-ppc64-gnu-1.5.1.tgz",
+      "integrity": "sha512-czYIoOm19bvWk25s7SANOyC7qVQsOXY53jB9qS2T78cR01JtuK4L0XITSatoc+/35HnigrKFIA/aIhzhm/TvTA==",
+      "cpu": [
+        "ppc64"
+      ],
+      "dev": true,
+      "license": "MIT",
+      "optional": true,
+      "os": [
+        "linux"
+      ],
+      "engines": {
+        "node": "^20.19.0 || >=22.12.0"
+      }
+    },
+    "node_modules/@rolldown/binding-linux-s390x-gnu": {
+      "version": "1.5.1",
+      "resolved": "https://registry.npmjs.org/@rolldown/binding-linux-s390x-gnu/-/binding-linux-s390x-gnu-1.5.1.tgz",
+      "integrity": "sha512-RIlcvgIY44YYm+BpfnMjA8q99+5mXB+ZCmD51hQgva4Hvly1sGxsMEvfYdW+dVlxlvw2xkW7u2LrxSK1MP/ofA==",
+      "cpu": [
+        "s390x"
+      ],
+      "dev": true,
+      "license": "MIT",
+      "optional": true,
+      "os": [
+        "linux"
+      ],
+      "engines": {
+        "node": "^20.19.0 || >=22.12.0"
+      }
+    },
+    "node_modules/@rolldown/binding-linux-x64-gnu": {
+      "version": "1.5.1",
+      "resolved": "https://registry.npmjs.org/@rolldown/binding-linux-x64-gnu/-/binding-linux-x64-gnu-1.5.1.tgz",
+      "integrity": "sha512-yzBS3zezW2JNz2r7yaMNafe5A6bJ+Tno/ZaKPsNDF6Kocor7Km+Hom+OBOw00FwtwfFT7d0uIlT+7S8yT+D45Q==",
+      "cpu": [
+        "x64"
+      ],
+      "dev": true,
+      "license": "MIT",
+      "optional": true,
+      "os": [
+        "linux"
+      ],
+      "engines": {
+        "node": "^20.19.0 || >=22.12.0"
+      }
+    },
+    "node_modules/@rolldown/binding-linux-x64-musl": {
+      "version": "1.5.1",
+      "resolved": "https://registry.npmjs.org/@rolldown/binding-linux-x64-musl/-/binding-linux-x64-musl-1.5.1.tgz",
+      "integrity": "sha512-kdjVQjMca17YQINBABfgA8VTjD+T99DEtIqvRfb7RSOuzNu1L0X7SqPJ05uAVkMX9U3TddfWB4dGiBhNwZo1jg==",
+      "cpu": [
+        "x64"
+      ],
+      "dev": true,
+      "license": "MIT",
+      "optional": true,
+      "os": [
+        "linux"
+      ],
+      "engines": {
+        "node": "^20.19.0 || >=22.12.0"
+      }
+    },
+    "node_modules/@rolldown/binding-openharmony-arm64": {
+      "version": "1.5.1",
+      "resolved": "https://registry.npmjs.org/@rolldown/binding-openharmony-arm64/-/binding-openharmony-arm64-1.5.1.tgz",
+      "integrity": "sha512-MuRe65OibGqW1SaXKIZHnnVqMYlbXeSWZyHs5eKjCDVtY/iQGNsK8Tuz2DphcZI9XXBKccpEPQXw2tFwoPmgHQ==",
+      "cpu": [
+        "arm64"
+      ],
+      "dev": true,
+      "license": "MIT",
+      "optional": true,
+      "os": [
+        "openharmony"
+      ],
+      "engines": {
+        "node": "^20.19.0 || >=22.12.0"
+      }
+    },
+    "node_modules/@rolldown/binding-wasm32-wasi": {
+      "version": "1.5.1",
+      "resolved": "https://registry.npmjs.org/@rolldown/binding-wasm32-wasi/-/binding-wasm32-wasi-1.5.1.tgz",
+      "integrity": "sha512-Uo9BtMJVVStHrMSkvo2Q2vzPt5lfpUyQe1QYP9qBQhJP2uYmJNrCY+uZjoc79qSJS3b7zDZKgXAWjS0nbqrQqg==",
+      "cpu": [
+        "wasm32"
+      ],
+      "dev": true,
+      "license": "MIT",
+      "optional": true,
+      "dependencies": {
+        "@oxc-project/types": "0.163.0"
+      },
+      "engines": {
+        "node": "^20.19.0 || ^22.13.0 || >=23.5.0"
+      }
+    },
+    "node_modules/@rolldown/binding-win32-arm64-msvc": {
+      "version": "1.5.1",
+      "resolved": "https://registry.npmjs.org/@rolldown/binding-win32-arm64-msvc/-/binding-win32-arm64-msvc-1.5.1.tgz",
+      "integrity": "sha512-69FF2FOqQQRH/HOyqBmhYrjc9bm4nJC78xT4dd+CBtulJR7Srzo1wDAzonfR3aPR9F1BMINQPI4ktAZ9genu7A==",
+      "cpu": [
+        "arm64"
+      ],
+      "dev": true,
+      "license": "MIT",
+      "optional": true,
+      "os": [
+        "win32"
+      ],
+      "engines": {
+        "node": "^20.19.0 || >=22.12.0"
+      }
+    },
+    "node_modules/@rolldown/binding-win32-x64-msvc": {
+      "version": "1.5.1",
+      "resolved": "https://registry.npmjs.org/@rolldown/binding-win32-x64-msvc/-/binding-win32-x64-msvc-1.5.1.tgz",
+      "integrity": "sha512-I2xXFSIQL7tWyHfSSlDvzPH/wi9dF4vUNtMjKwQHQxCenDcRKeOjPNquunqPk6hbHDMkMp5nsz3laQ6WXU0Kig==",
+      "cpu": [
+        "x64"
+      ],
+      "dev": true,
+      "license": "MIT",
+      "optional": true,
+      "os": [
+        "win32"
+      ],
+      "engines": {
+        "node": "^20.19.0 || >=22.12.0"
+      }
+    },
+    "node_modules/@rolldown/pluginutils": {
+      "version": "1.1.2",
+      "resolved": "https://registry.npmjs.org/@rolldown/pluginutils/-/pluginutils-1.1.2.tgz",
+      "integrity": "sha512-9r1cDtD0TxNBF9lVoW3Xj29xy+K+6581w4SN++wpqCDp+PG7i6hL1iU6H3pxy0ULkApALahn4s8uvN/AsKAIWA==",
+      "dev": true,
+      "license": "MIT"
+    },
+    "node_modules/@sveltejs/acorn-typescript": {
+      "version": "1.0.13",
+      "resolved": "https://registry.npmjs.org/@sveltejs/acorn-typescript/-/acorn-typescript-1.0.13.tgz",
+      "integrity": "sha512-wgKggnhZVL9Bfx1OaKKTrYY9BFRk6C8UAkQNUcIv1+llzYrIqy+RZm5HPKzn0NpEBvTVhTqB4kQyllZywsRBRQ==",
+      "dev": true,
+      "license": "MIT",
+      "peerDependencies": {
+        "acorn": "^8.9.0"
+      }
+    },
+    "node_modules/@sveltejs/vite-plugin-svelte": {
+      "version": "7.4.0",
+      "resolved": "https://registry.npmjs.org/@sveltejs/vite-plugin-svelte/-/vite-plugin-svelte-7.4.0.tgz",
+      "integrity": "sha512-axdrLTE4UTT2j7DNJpinwn/ltwKsnwCd+16Bpk1QDrECqbnijL9PBxe4yBduXldJ8PmToGsp1lne+7gFMI+O8g==",
+      "dev": true,
+      "license": "MIT",
+      "dependencies": {
+        "obug": "^3.0.0",
+        "vitefu": "^1.1.2"
+      },
+      "engines": {
+        "node": "^20.19 || ^22.12 || >=24"
+      },
+      "peerDependencies": {
+        "svelte": "^5.46.4",
+        "vite": "^8.0.0-beta.7 || ^8.0.0"
+      }
+    },
+    "node_modules/@types/estree": {
+      "version": "1.0.11",
+      "resolved": "https://registry.npmjs.org/@types/estree/-/estree-1.0.11.tgz",
+      "integrity": "sha512-YBdNe5JcjYR0sPhJW1QIeRCmI11YhYvaRuGCs9+WCeTTb+Yhb2BE2XMe5/wAqF10FK5g3+q1PDhQABfT7aX0gg==",
+      "dev": true,
+      "license": "MIT"
+    },
+    "node_modules/acorn": {
+      "version": "8.19.2",
+      "resolved": "https://registry.npmjs.org/acorn/-/acorn-8.19.2.tgz",
+      "integrity": "sha512-UlXz1bm+5jr58+6wbIbp2doUeFW8j+aQzLQjdP5o3jymYJ4GzQcYgqEKrMXG+4GSaQ3UB6pF6TmtxQwLmLq6gA==",
+      "dev": true,
+      "license": "MIT",
+      "bin": {
+        "acorn": "bin/acorn"
+      },
+      "engines": {
+        "node": ">=0.4.0"
+      }
+    },
+    "node_modules/aria-query": {
+      "version": "5.3.1",
+      "resolved": "https://registry.npmjs.org/aria-query/-/aria-query-5.3.1.tgz",
+      "integrity": "sha512-Z/ZeOgVl7bcSYZ/u/rh0fOpvEpq//LZmdbkXyc7syVzjPAhfOa9ebsdTSjEBDU4vs5nC98Kfduj1uFo0qyET3g==",
+      "dev": true,
+      "license": "Apache-2.0",
+      "engines": {
+        "node": ">= 0.4"
+      }
+    },
+    "node_modules/axobject-query": {
+      "version": "4.1.0",
+      "resolved": "https://registry.npmjs.org/axobject-query/-/axobject-query-4.1.0.tgz",
+      "integrity": "sha512-qIj0G9wZbMGNLjLmg1PT6v2mE9AH2zlnADJD/2tC6E00hgmhUOfEB6greHPAfLRSufHqROIUTkw6E+M3lH0PTQ==",
+      "dev": true,
+      "license": "Apache-2.0",
+      "engines": {
+        "node": ">= 0.4"
+      }
+    },
+    "node_modules/clsx": {
+      "version": "2.1.1",
+      "resolved": "https://registry.npmjs.org/clsx/-/clsx-2.1.1.tgz",
+      "integrity": "sha512-eYm0QWBtUrBWZWG0d386OGAw16Z995PiOVo2B7bjWSbHedGl5e0ZWaq65kOGgUSNesEIDkB9ISbTg/JK9dhCZA==",
+      "dev": true,
+      "license": "MIT",
+      "engines": {
+        "node": ">=6"
+      }
+    },
+    "node_modules/detect-libc": {
+      "version": "2.1.2",
+      "resolved": "https://registry.npmjs.org/detect-libc/-/detect-libc-2.1.2.tgz",
+      "integrity": "sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ==",
+      "dev": true,
+      "license": "Apache-2.0",
+      "engines": {
+        "node": ">=8"
+      }
+    },
+    "node_modules/devalue": {
+      "version": "6.0.4",
+      "resolved": "https://registry.npmjs.org/devalue/-/devalue-6.0.4.tgz",
+      "integrity": "sha512-8L3d5HaKt6/wnWKRtwmJu7qrLM6YiGb6mxktIFfgjQzQzIAR5vAZdHioZv/252Pp4SN/xu47oxe7RlwoZzWTTA==",
+      "dev": true,
+      "license": "MIT",
+      "engines": {
+        "node": ">=18"
+      }
+    },
+    "node_modules/esm-env": {
+      "version": "1.2.2",
+      "resolved": "https://registry.npmjs.org/esm-env/-/esm-env-1.2.2.tgz",
+      "integrity": "sha512-Epxrv+Nr/CaL4ZcFGPJIYLWFom+YeV1DqMLHJoEd9SYRxNbaFruBwfEX/kkHUJf55j2+TUbmDcmuilbP1TmXHA==",
+      "dev": true,
+      "license": "MIT"
+    },
+    "node_modules/esrap": {
+      "version": "2.4.2",
+      "resolved": "https://registry.npmjs.org/esrap/-/esrap-2.4.2.tgz",
+      "integrity": "sha512-WpVZsWnSheHBy+fGrO/0duwnbe6ODZH1QyBbjupreSCJGojaBWRncrq+HVeIJ8eHQjEwSJg9hC4yPJyNVOrpqg==",
+      "dev": true,
+      "license": "MIT",
+      "dependencies": {
+        "@jridgewell/sourcemap-codec": "^1.4.15"
+      },
+      "peerDependencies": {
+        "@typescript-eslint/types": "^8.2.0"
+      },
+      "peerDependenciesMeta": {
+        "@typescript-eslint/types": {
+          "optional": true
+        }
+      }
+    },
+    "node_modules/fdir": {
+      "version": "6.5.0",
+      "resolved": "https://registry.npmjs.org/fdir/-/fdir-6.5.0.tgz",
+      "integrity": "sha512-tIbYtZbucOs0BRGqPJkshJUYdL+SDH7dVM8gjy+ERp3WAUjLEFJE+02kanyHtwjWOnwrKYBiwAmM0p4kLJAnXg==",
+      "dev": true,
+      "license": "MIT",
+      "engines": {
+        "node": ">=12.0.0"
+      },
+      "peerDependencies": {
+        "picomatch": "^3 || ^4"
+      },
+      "peerDependenciesMeta": {
+        "picomatch": {
+          "optional": true
+        }
+      }
+    },
+    "node_modules/fsevents": {
+      "version": "2.3.3",
+      "resolved": "https://registry.npmjs.org/fsevents/-/fsevents-2.3.3.tgz",
+      "integrity": "sha512-5xoDfX+fL7faATnagmWPpbFtwh/R77WmMMqqHGS65C3vvB0YHrgF+B1YmZ3441tMj5n63k0212XNoJwzlhffQw==",
+      "dev": true,
+      "hasInstallScript": true,
+      "license": "MIT",
+      "optional": true,
+      "os": [
+        "darwin"
+      ],
+      "engines": {
+        "node": "^8.16.0 || ^10.6.0 || >=11.0.0"
+      }
+    },
+    "node_modules/is-reference": {
+      "version": "3.0.3",
+      "resolved": "https://registry.npmjs.org/is-reference/-/is-reference-3.0.3.tgz",
+      "integrity": "sha512-ixkJoqQvAP88E6wLydLGGqCJsrFUnqoH6HnaczB8XmDH1oaWU+xxdptvikTgaEhtZ53Ky6YXiBuUI2WXLMCwjw==",
+      "dev": true,
+      "license": "MIT",
+      "dependencies": {
+        "@types/estree": "^1.0.6"
+      }
+    },
+    "node_modules/lightningcss": {
+      "version": "1.33.0",
+      "resolved": "https://registry.npmjs.org/lightningcss/-/lightningcss-1.33.0.tgz",
+      "integrity": "sha512-WkUDrojuJs0xkgGf2udWxa3yGBRxPtxUkB79i6aCZLRgc7PM8fZe9TosfPDcvEpQZbuFASnHYmRLBLUbmLOIIA==",
+      "dev": true,
+      "license": "MPL-2.0",
+      "dependencies": {
+        "detect-libc": "^2.0.3"
+      },
+      "engines": {
+        "node": ">= 12.0.0"
+      },
+      "funding": {
+        "type": "opencollective",
+        "url": "https://opencollective.com/parcel"
+      },
+      "optionalDependencies": {
+        "lightningcss-android-arm64": "1.33.0",
+        "lightningcss-darwin-arm64": "1.33.0",
+        "lightningcss-darwin-x64": "1.33.0",
+        "lightningcss-freebsd-x64": "1.33.0",
+        "lightningcss-linux-arm-gnueabihf": "1.33.0",
+        "lightningcss-linux-arm64-gnu": "1.33.0",
+        "lightningcss-linux-arm64-musl": "1.33.0",
+        "lightningcss-linux-x64-gnu": "1.33.0",
+        "lightningcss-linux-x64-musl": "1.33.0",
+        "lightningcss-win32-arm64-msvc": "1.33.0",
+        "lightningcss-win32-x64-msvc": "1.33.0"
+      }
+    },
+    "node_modules/lightningcss-android-arm64": {
+      "version": "1.33.0",
+      "resolved": "https://registry.npmjs.org/lightningcss-android-arm64/-/lightningcss-android-arm64-1.33.0.tgz",
+      "integrity": "sha512-gEpRTalKdosp4Bb8qWtc2iOgE5SeIHlpS1up9bFq2wAyYhl1UdTObYiHe98zEM9SQvSoqQZ1IQD0JNpg3Ml5pg==",
+      "cpu": [
+        "arm64"
+      ],
+      "dev": true,
+      "license": "MPL-2.0",
+      "optional": true,
+      "os": [
+        "android"
+      ],
+      "engines": {
+        "node": ">= 12.0.0"
+      },
+      "funding": {
+        "type": "opencollective",
+        "url": "https://opencollective.com/parcel"
+      }
+    },
+    "node_modules/lightningcss-darwin-arm64": {
+      "version": "1.33.0",
+      "resolved": "https://registry.npmjs.org/lightningcss-darwin-arm64/-/lightningcss-darwin-arm64-1.33.0.tgz",
+      "integrity": "sha512-Sciaz8eenNTKn9b3t7+xr0ipTp9YxKQY4npwQ3mrRuL0BAVHBLyZxofhaKBAVtzmtRZ/zTyo0/to4B1uWG/Djg==",
+      "cpu": [
+        "arm64"
+      ],
+      "dev": true,
+      "license": "MPL-2.0",
+      "optional": true,
+      "os": [
+        "darwin"
+      ],
+      "engines": {
+        "node": ">= 12.0.0"
+      },
+      "funding": {
+        "type": "opencollective",
+        "url": "https://opencollective.com/parcel"
+      }
+    },
+    "node_modules/lightningcss-darwin-x64": {
+      "version": "1.33.0",
+      "resolved": "https://registry.npmjs.org/lightningcss-darwin-x64/-/lightningcss-darwin-x64-1.33.0.tgz",
+      "integrity": "sha512-Z5UPAxzrjlWNNyGy6i65cJzzvgJ5D3T6wMvs+gWpY9d7qRhANrxqAp6LhxIgZhWEw18RfJTGcRxjuLIBr+m8XQ==",
+      "cpu": [
+        "x64"
+      ],
+      "dev": true,
+      "license": "MPL-2.0",
+      "optional": true,
+      "os": [
+        "darwin"
+      ],
+      "engines": {
+        "node": ">= 12.0.0"
+      },
+      "funding": {
+        "type": "opencollective",
+        "url": "https://opencollective.com/parcel"
+      }
+    },
+    "node_modules/lightningcss-freebsd-x64": {
+      "version": "1.33.0",
+      "resolved": "https://registry.npmjs.org/lightningcss-freebsd-x64/-/lightningcss-freebsd-x64-1.33.0.tgz",
+      "integrity": "sha512-QQM/Ti/hQajJwCY+RiWuCZ9sdtI/XQk7nDK5vC8kkdwixezOlDgvDx7+RT+QjK6FcFT4MpsuoBnHIo/O3StRRg==",
+      "cpu": [
+        "x64"
+      ],
+      "dev": true,
+      "license": "MPL-2.0",
+      "optional": true,
+      "os": [
+        "freebsd"
+      ],
+      "engines": {
+        "node": ">= 12.0.0"
+      },
+      "funding": {
+        "type": "opencollective",
+        "url": "https://opencollective.com/parcel"
+      }
+    },
+    "node_modules/lightningcss-linux-arm-gnueabihf": {
+      "version": "1.33.0",
+      "resolved": "https://registry.npmjs.org/lightningcss-linux-arm-gnueabihf/-/lightningcss-linux-arm-gnueabihf-1.33.0.tgz",
+      "integrity": "sha512-N7FVBe6iS24MlM6R/4RBTxGhQheZGs7tiQ9U32UtF75NzP5Q7xWPRqLBCKxlRQRk3rY1jCIPLzx7WzOhuUIRLQ==",
+      "cpu": [
+        "arm"
+      ],
+      "dev": true,
+      "license": "MPL-2.0",
+      "optional": true,
+      "os": [
+        "linux"
+      ],
+      "engines": {
+        "node": ">= 12.0.0"
+      },
+      "funding": {
+        "type": "opencollective",
+        "url": "https://opencollective.com/parcel"
+      }
+    },
+    "node_modules/lightningcss-linux-arm64-gnu": {
+      "version": "1.33.0",
+      "resolved": "https://registry.npmjs.org/lightningcss-linux-arm64-gnu/-/lightningcss-linux-arm64-gnu-1.33.0.tgz",
+      "integrity": "sha512-j2v/itmy4HlNxlc6voKXYgBqNi0Ng2LShg4z7GufpEgs05P+2suBVyi9I6YHq5uoVFx9ETin3eCEhLVyXGQnKg==",
+      "cpu": [
+        "arm64"
+      ],
+      "dev": true,
+      "license": "MPL-2.0",
+      "optional": true,
+      "os": [
+        "linux"
+      ],
+      "engines": {
+        "node": ">= 12.0.0"
+      },
+      "funding": {
+        "type": "opencollective",
+        "url": "https://opencollective.com/parcel"
+      }
+    },
+    "node_modules/lightningcss-linux-arm64-musl": {
+      "version": "1.33.0",
+      "resolved": "https://registry.npmjs.org/lightningcss-linux-arm64-musl/-/lightningcss-linux-arm64-musl-1.33.0.tgz",
+      "integrity": "sha512-yiO5ROMuYQgXbC60yjZU5CYSFZGKXL0HFATXt9mHJn1+zW55oCtMI9NfcVhYLMFDL7gV7oBPon/EmMMGg2OvtQ==",
+      "cpu": [
+        "arm64"
+      ],
+      "dev": true,
+      "license": "MPL-2.0",
+      "optional": true,
+      "os": [
+        "linux"
+      ],
+      "engines": {
+        "node": ">= 12.0.0"
+      },
+      "funding": {
+        "type": "opencollective",
+        "url": "https://opencollective.com/parcel"
+      }
+    },
+    "node_modules/lightningcss-linux-x64-gnu": {
+      "version": "1.33.0",
+      "resolved": "https://registry.npmjs.org/lightningcss-linux-x64-gnu/-/lightningcss-linux-x64-gnu-1.33.0.tgz",
+      "integrity": "sha512-ar+Ju7LmcN0Jo4FpL4hpFybwNG9/3A/Br5KW2n2jyODg3MEZXaDYADdemoNS+BDNfMgKvylJLj4S5tyRActuAg==",
+      "cpu": [
+        "x64"
+      ],
+      "dev": true,
+      "license": "MPL-2.0",
+      "optional": true,
+      "os": [
+        "linux"
+      ],
+      "engines": {
+        "node": ">= 12.0.0"
+      },
+      "funding": {
+        "type": "opencollective",
+        "url": "https://opencollective.com/parcel"
+      }
+    },
+    "node_modules/lightningcss-linux-x64-musl": {
+      "version": "1.33.0",
+      "resolved": "https://registry.npmjs.org/lightningcss-linux-x64-musl/-/lightningcss-linux-x64-musl-1.33.0.tgz",
+      "integrity": "sha512-RYiYbkokw0trfKqqzfF55lginwEPrD3OJDfTuJzFs1MK6iFnDenaz1fqLLtX4ITG3OktJQXOeTaw1awrBAlZPw==",
+      "cpu": [
+        "x64"
+      ],
+      "dev": true,
+      "license": "MPL-2.0",
+      "optional": true,
+      "os": [
+        "linux"
+      ],
+      "engines": {
+        "node": ">= 12.0.0"
+      },
+      "funding": {
+        "type": "opencollective",
+        "url": "https://opencollective.com/parcel"
+      }
+    },
+    "node_modules/lightningcss-win32-arm64-msvc": {
+      "version": "1.33.0",
+      "resolved": "https://registry.npmjs.org/lightningcss-win32-arm64-msvc/-/lightningcss-win32-arm64-msvc-1.33.0.tgz",
+      "integrity": "sha512-1K+MPfLSFVpphzpdbfkhlWk6wBrTObBzS2T6db10PNOZgR9GoVsAWzwNyuhUYYbTp23j+4RrncfujZ4uAzXvwA==",
+      "cpu": [
+        "arm64"
+      ],
+      "dev": true,
+      "license": "MPL-2.0",
+      "optional": true,
+      "os": [
+        "win32"
+      ],
+      "engines": {
+        "node": ">= 12.0.0"
+      },
+      "funding": {
+        "type": "opencollective",
+        "url": "https://opencollective.com/parcel"
+      }
+    },
+    "node_modules/lightningcss-win32-x64-msvc": {
+      "version": "1.33.0",
+      "resolved": "https://registry.npmjs.org/lightningcss-win32-x64-msvc/-/lightningcss-win32-x64-msvc-1.33.0.tgz",
+      "integrity": "sha512-OlEICDx/Xl0FqSp4bry8zFnCvGpig3Gl4gCquvYwHuqJKEC1+n9NgDniFvqHGmMv1ZkqDJrDqKKSykTDX+ehuA==",
+      "cpu": [
+        "x64"
+      ],
+      "dev": true,
+      "license": "MPL-2.0",
+      "optional": true,
+      "os": [
+        "win32"
+      ],
+      "engines": {
+        "node": ">= 12.0.0"
+      },
+      "funding": {
+        "type": "opencollective",
+        "url": "https://opencollective.com/parcel"
+      }
+    },
+    "node_modules/locate-character": {
+      "version": "3.0.0",
+      "resolved": "https://registry.npmjs.org/locate-character/-/locate-character-3.0.0.tgz",
+      "integrity": "sha512-SW13ws7BjaeJ6p7Q6CO2nchbYEc3X3J6WrmTTDto7yMPqVSZTUyY5Tjbid+Ab8gLnATtygYtiDIJGQRRn2ZOiA==",
+      "dev": true,
+      "license": "MIT"
+    },
+    "node_modules/magic-string": {
+      "version": "0.30.21",
+      "resolved": "https://registry.npmjs.org/magic-string/-/magic-string-0.30.21.tgz",
+      "integrity": "sha512-vd2F4YUyEXKGcLHoq+TEyCjxueSeHnFxyyjNp80yg0XV4vUhnDer/lvvlqM/arB5bXQN5K2/3oinyCRyx8T2CQ==",
+      "dev": true,
+      "license": "MIT",
+      "dependencies": {
+        "@jridgewell/sourcemap-codec": "^1.5.5"
+      }
+    },
+    "node_modules/nanoid": {
+      "version": "3.3.20",
+      "resolved": "https://registry.npmjs.org/nanoid/-/nanoid-3.3.20.tgz",
+      "integrity": "sha512-uKdg2G3GNCKQn9byYOpxbGqrT2fGO5KRt5J/8b3pok8rT6qxGWF6hxMyJiEYtAf+FVyYuD9hRaDqX5uPFYJ4ZQ==",
+      "dev": true,
+      "funding": [
+        {
+          "type": "github",
+          "url": "https://github.com/sponsors/ai"
+        }
+      ],
+      "license": "MIT",
+      "bin": {
+        "nanoid": "bin/nanoid.cjs"
+      },
+      "engines": {
+        "node": "^10 || ^12 || ^13.7 || ^14 || >=15.0.1"
+      }
+    },
+    "node_modules/napi-windows-process-start-time": {
+      "version": "0.1.0",
+      "resolved": "https://registry.npmjs.org/napi-windows-process-start-time/-/napi-windows-process-start-time-0.1.0.tgz",
+      "integrity": "sha512-zHxhzKsIFu3elch3eFw69WEUGc79DFhbc3nD/WEOzWL/pFFLZRW13EHnuO0c+0YjncE5uCaS9ICHxOBXkb6vPw==",
+      "cpu": [
+        "x64",
+        "arm64"
+      ],
+      "dev": true,
+      "license": "MIT",
+      "optional": true,
+      "os": [
+        "win32"
+      ],
+      "engines": {
+        "node": ">=20"
+      }
+    },
+    "node_modules/obug": {
+      "version": "3.0.0",
+      "resolved": "https://registry.npmjs.org/obug/-/obug-3.0.0.tgz",
+      "integrity": "sha512-5vvB5+W7ePv+p3uqxi+RcW1XAzLW0/hxt3/4X4Lc4qHudzOhmBiBwOY6DRob4WnanAEGvNcLjF+KNOufrUoEQw==",
+      "dev": true,
+      "funding": [
+        "https://github.com/sponsors/sxzz",
+        "https://opencollective.com/debug"
+      ],
+      "license": "MIT",
+      "engines": {
+        "node": ">=12.20.0"
+      }
+    },
+    "node_modules/picocolors": {
+      "version": "1.1.1",
+      "resolved": "https://registry.npmjs.org/picocolors/-/picocolors-1.1.1.tgz",
+      "integrity": "sha512-xceH2snhtb5M9liqDsmEw56le376mTZkEX/jEb/RxNFyegNul7eNslCXP9FDj/Lcu0X8KEyMceP2ntpaHrDEVA==",
+      "dev": true,
+      "license": "ISC"
+    },
+    "node_modules/picomatch": {
+      "version": "4.0.7",
+      "resolved": "https://registry.npmjs.org/picomatch/-/picomatch-4.0.7.tgz",
+      "integrity": "sha512-qcJu88Q2IWqJsDD529JKMdwGm/dvInW4HvQnRwiH9JtihJvzGOscDtHE3x1pBKeUOTysQ8kVmLnJ2kJu7yhcGA==",
+      "dev": true,
+      "license": "MIT",
+      "engines": {
+        "node": ">=12"
+      },
+      "funding": {
+        "url": "https://github.com/sponsors/jonschlinkert"
+      }
+    },
+    "node_modules/postcss": {
+      "version": "8.5.35",
+      "resolved": "https://registry.npmjs.org/postcss/-/postcss-8.5.35.tgz",
+      "integrity": "sha512-BcO2AITrmcLMT9E6ePMePF2b8zIO3bDQrwcojnCZFncJ0V5cdITS09TOST7mj1wm/lCCMPmwkYUX3kY5zdLifA==",
+      "dev": true,
+      "funding": [
+        {
+          "type": "opencollective",
+          "url": "https://opencollective.com/postcss/"
+        },
+        {
+          "type": "tidelift",
+          "url": "https://tidelift.com/funding/github/npm/postcss"
+        },
+        {
+          "type": "github",
+          "url": "https://github.com/sponsors/ai"
+        }
+      ],
+      "license": "MIT",
+      "dependencies": {
+        "nanoid": "^3.3.20",
+        "picocolors": "^1.1.1",
+        "source-map-js": "^1.3.0"
+      },
+      "engines": {
+        "node": "^10 || ^12 || >=14"
+      }
+    },
+    "node_modules/rolldown": {
+      "version": "1.5.1",
+      "resolved": "https://registry.npmjs.org/rolldown/-/rolldown-1.5.1.tgz",
+      "integrity": "sha512-KWyt0TfYKmhdnGQk1+fXT2KWrH6bwdBL3hbUk4or2hA5NO3pVaKSY4905CwzntZi1pXIp9tcKNazviqlm0JAwQ==",
+      "dev": true,
+      "license": "MIT",
+      "dependencies": {
+        "@oxc-project/types": "=0.163.0",
+        "@rolldown/pluginutils": "^1.0.0"
+      },
+      "bin": {
+        "rolldown": "bin/cli.mjs"
+      },
+      "engines": {
+        "node": "^20.19.0 || >=22.12.0"
+      },
+      "optionalDependencies": {
+        "@rolldown/binding-android-arm-eabi": "1.5.1",
+        "@rolldown/binding-android-arm64": "1.5.1",
+        "@rolldown/binding-darwin-arm64": "1.5.1",
+        "@rolldown/binding-darwin-x64": "1.5.1",
+        "@rolldown/binding-freebsd-x64": "1.5.1",
+        "@rolldown/binding-linux-arm-gnueabihf": "1.5.1",
+        "@rolldown/binding-linux-arm64-gnu": "1.5.1",
+        "@rolldown/binding-linux-arm64-musl": "1.5.1",
+        "@rolldown/binding-linux-ppc64-gnu": "1.5.1",
+        "@rolldown/binding-linux-s390x-gnu": "1.5.1",
+        "@rolldown/binding-linux-x64-gnu": "1.5.1",
+        "@rolldown/binding-linux-x64-musl": "1.5.1",
+        "@rolldown/binding-openharmony-arm64": "1.5.1",
+        "@rolldown/binding-wasm32-wasi": "1.5.1",
+        "@rolldown/binding-win32-arm64-msvc": "1.5.1",
+        "@rolldown/binding-win32-x64-msvc": "1.5.1"
+      }
+    },
+    "node_modules/source-map-js": {
+      "version": "1.3.0",
+      "resolved": "https://registry.npmjs.org/source-map-js/-/source-map-js-1.3.0.tgz",
+      "integrity": "sha512-pdUVfIWcK0kCgK831ibqkZDcL7I9zljjOu0TQFnA+fiQ6y1CYqYB7RkTOHHO45FGMg5P/Mvk/+4ToQ7gAYAL5Q==",
+      "dev": true,
+      "license": "BSD-3-Clause",
+      "engines": {
+        "node": ">=6.0.0"
+      }
+    },
+    "node_modules/svelte": {
+      "version": "5.61.1",
+      "resolved": "https://registry.npmjs.org/svelte/-/svelte-5.61.1.tgz",
+      "integrity": "sha512-2YU/U7NOZETqZwyug2CM/tGF361yMEq6XwRvs1pArKGUixpLTbPKUN8oFuDi26Vtzj0QDuullT3NEAuRW4j0FQ==",
+      "dev": true,
+      "license": "MIT",
+      "dependencies": {
+        "@jridgewell/remapping": "^2.3.5",
+        "@jridgewell/sourcemap-codec": "^1.6.0",
+        "@sveltejs/acorn-typescript": "^1.0.13",
+        "@types/estree": "^1.0.9",
+        "acorn": "^8.18.0",
+        "aria-query": "5.3.1",
+        "axobject-query": "^4.1.0",
+        "clsx": "^2.1.1",
+        "devalue": "^6.0.4",
+        "esm-env": "^1.2.1",
+        "esrap": "^2.4.2",
+        "is-reference": "^3.0.3",
+        "locate-character": "^3.0.0",
+        "magic-string": "^0.30.11",
+        "zimmerframe": "^1.1.2"
+      },
+      "engines": {
+        "node": ">=18"
+      }
+    },
+    "node_modules/tinyglobby": {
+      "version": "0.2.17",
+      "resolved": "https://registry.npmjs.org/tinyglobby/-/tinyglobby-0.2.17.tgz",
+      "integrity": "sha512-wXR/dYpcqKmfWpEdZjiKJOwCNFndD0DMnrW/cYjVGttEkBfVgcLFHoNrlj47mjOVic9yyNu65alsgF4NQyTa2g==",
+      "dev": true,
+      "license": "MIT",
+      "dependencies": {
+        "fdir": "^6.5.0",
+        "picomatch": "^4.0.4"
+      },
+      "engines": {
+        "node": ">=12.0.0"
+      },
+      "funding": {
+        "url": "https://github.com/sponsors/SuperchupuDev"
+      }
+    },
+    "node_modules/vite": {
+      "version": "8.4.5",
+      "resolved": "https://registry.npmjs.org/vite/-/vite-8.4.5.tgz",
+      "integrity": "sha512-D1pBGmAqvuYEVw9z3VK+O6fJfBwr5/C8DFo7oTls79y0gf3lLyXI1zGn8T1mQMenZtdcSPtsB6ag0VsX3sLAhA==",
+      "dev": true,
+      "license": "MIT",
+      "dependencies": {
+        "lightningcss": "^1.33.0",
+        "picomatch": "^4.0.7",
+        "postcss": "^8.5.35",
+        "rolldown": "~1.5.1",
+        "tinyglobby": "^0.2.17"
+      },
+      "bin": {
+        "vite": "bin/vite.js"
+      },
+      "engines": {
+        "node": "^20.19.0 || >=22.12.0"
+      },
+      "funding": {
+        "url": "https://github.com/vitejs/vite?sponsor=1"
+      },
+      "optionalDependencies": {
+        "fsevents": "~2.3.3",
+        "napi-windows-process-start-time": "^0.1.0"
+      },
+      "peerDependencies": {
+        "@types/node": "^20.19.0 || >=22.12.0",
+        "@vitejs/devtools": "^0.7.1 || ^0.8.0 || ^0.9.0",
+        "esbuild": "^0.27.0 || ^0.28.0",
+        "jiti": ">=1.21.0",
+        "less": "^4.0.0",
+        "sass": "^1.70.0",
+        "sass-embedded": "^1.70.0",
+        "stylus": ">=0.54.8",
+        "sugarss": "^5.0.0",
+        "terser": "^5.16.0",
+        "tsx": "^4.8.1",
+        "yaml": "^2.4.2"
+      },
+      "peerDependenciesMeta": {
+        "@types/node": {
+          "optional": true
+        },
+        "@vitejs/devtools": {
+          "optional": true
+        },
+        "esbuild": {
+          "optional": true
+        },
+        "jiti": {
+          "optional": true
+        },
+        "less": {
+          "optional": true
+        },
+        "sass": {
+          "optional": true
+        },
+        "sass-embedded": {
+          "optional": true
+        },
+        "stylus": {
+          "optional": true
+        },
+        "sugarss": {
+          "optional": true
+        },
+        "terser": {
+          "optional": true
+        },
+        "tsx": {
+          "optional": true
+        },
+        "yaml": {
+          "optional": true
+        }
+      }
+    },
+    "node_modules/vitefu": {
+      "version": "1.1.4",
+      "resolved": "https://registry.npmjs.org/vitefu/-/vitefu-1.1.4.tgz",
+      "integrity": "sha512-qbEIDswfXH3x3IYRMScl/bf1AVW0dn7Z8qkr7g7nohkusfuC7tcFa7t5EoTOz60AunosLM9sDrDjHxsX+Up+CQ==",
+      "dev": true,
+      "license": "MIT",
+      "workspaces": [
+        "tests/deps/*",
+        "tests/projects/*",
+        "tests/projects/workspace/packages/*"
+      ],
+      "peerDependencies": {
+        "vite": "^3.0.0 || ^4.0.0 || ^5.0.0 || ^6.0.0 || ^7.0.0 || ^8.0.0"
+      },
+      "peerDependenciesMeta": {
+        "vite": {
+          "optional": true
+        }
+      }
+    },
+    "node_modules/zimmerframe": {
+      "version": "1.1.5",
+      "resolved": "https://registry.npmjs.org/zimmerframe/-/zimmerframe-1.1.5.tgz",
+      "integrity": "sha512-msJxIvYDYcoNL+PJsu+7qmpDWsYmAxTY+2TNYXXF0hzBzBk0BMecOqDOG/EckUoKCuKwObfbugIl8QpqHDXeFA==",
+      "dev": true,
+      "license": "MIT"
+    }
+  }
+}
+"#
+
+/// targets/svelte/run/package.json
+pub const TARGET_19: str = r#"{
+  "name": "app",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "7.4.0",
+    "svelte": "5.61.1",
+    "vite": "8.4.5"
+  }
+}
+"#
+
+/// targets/svelte/run/start.mjs
+pub const TARGET_20: str = r#"// Shows the app while it is being made, at the port that "given run" gives it: node start.mjs 5173
+// Vite is started from here and not by its own command, because this has to end when "given run" does, however that ended.
+
+import { createServer } from 'vite'
+
+process.stdin.on('end', () => process.exit()).resume()
+const server = await createServer({ logLevel: 'warn', server: { host: '127.0.0.1', port: Number(process.argv[2] ?? 5173), strictPort: true } })
+await server.listen()
+"#
+
+/// targets/svelte/run/vite.config.js
+pub const TARGET_21: str = r#"// How the app is run and built. This file is yours: once you change it, "given run" leaves it alone.
+
+import { svelte } from '@sveltejs/vite-plugin-svelte'
+import { defineConfig } from 'vite'
+
+// The rules are set up once for each page, so new ones need the page to start again. What was filled in is kept, as it is in the browser.
+const again = {
+  name: 'given',
+  hotUpdate({ file }) {
+    if (file.endsWith('.css')) return
+    this.environment.hot.send({ type: 'full-reload' })
+    return []
+  },
+}
+
+export default defineConfig({ base: './', clearScreen: false, plugins: [svelte(), again] })
+"#
+
 /// targets/svelte/target.json
-pub const TARGET_15: str = r#"{
+pub const TARGET_22: str = r#"{
   "name": "svelte",
   "version": "0.1.0",
   "form": 3,
@@ -1031,12 +2697,33 @@ pub const TARGET_15: str = r#"{
     { "write": "page.css", "copy": "files/page.css" },
     { "write": "page.ts", "copy": "files/page.ts" },
     { "write": "App.svelte", "by": "app" }
-  ]
+  ],
+  "needs": [
+    { "program": "node", "name": "Node", "least": "22.18", "from": "https://nodejs.org" },
+    { "program": "npm", "or": ["bun"], "from": "https://nodejs.org" }
+  ],
+  "run": {
+    "files": [
+      { "write": "package.json", "copy": "run/package.json" },
+      { "write": "package-lock.json", "copy": "run/package-lock.json" },
+      { "write": "start.mjs", "copy": "run/start.mjs" },
+      { "write": "compiles.mjs", "copy": "run/compiles.mjs" },
+      { "write": "vite.config.js", "copy": "run/vite.config.js" },
+      { "write": "index.html", "by": "run-index" },
+      { "write": "main.ts", "by": "run-main" }
+    ],
+    "install": ["npm", "install", "--ignore-scripts", "--no-fund", "--no-audit", "--loglevel=error"],
+    "installs": "node_modules",
+    "compiles": ["node", "./compiles.mjs", "«built»"],
+    "start": ["node", "./start.mjs", "«port»"],
+    "address": "http://127.0.0.1:«port»/",
+    "reloads": true
+  }
 }
 "#
 
 /// targets/typescript/files/day.ts
-pub const TARGET_16: str = r#"// What day it is, and counting in days. A day is a text, 2026-12-23. What is no day at all, such as the empty one, gives
+pub const TARGET_23: str = r#"// What day it is, and counting in days. A day is a text, 2026-12-23. What is no day at all, such as the empty one, gives
 // undefined, and so does what would be before the year 1 or after 9999. Nothing here uses hours, so no clock that changes for summer
 // can make a day longer or shorter.
 
@@ -1111,7 +2798,7 @@ export function calendar(place?: string): Table<Row & { day: Day }> {
 "#
 
 /// targets/typescript/files/given.ts
-pub const TARGET_17: str = r#"// The small runtime under generated TypeScript. One change from outside sets off every "whenever"
+pub const TARGET_24: str = r#"// The small runtime under generated TypeScript. One change from outside sets off every "whenever"
 // until nothing more happens. If anything refuses, the whole change is undone.
 
 export type Row = { id: number }
@@ -1547,7 +3234,7 @@ function once(work: () => void, arriving?: Arriving): boolean {
 "#
 
 /// targets/typescript/files/source.ts
-pub const TARGET_18: str = r#"// Things that are kept elsewhere, reached through a program of anyone's own: see "Sources" in DESIGN.md. It is sent one JSON
+pub const TARGET_25: str = r#"// Things that are kept elsewhere, reached through a program of anyone's own: see "Sources" in DESIGN.md. It is sent one JSON
 // message and answers it. What it says is not trusted: all of it is looked at before any of it is taken.
 
 import { spawn, spawnSync } from 'node:child_process'
@@ -1898,7 +3585,7 @@ export function follow(path: string, shapes: Shape[], promises: () => void): () 
 "#
 
 /// targets/typescript/files/store.ts
-pub const TARGET_19: str = r#"// Places to keep things. Each one is a Store: read a table, and write a whole change or none of it.
+pub const TARGET_26: str = r#"// Places to keep things. Each one is a Store: read a table, and write a whole change or none of it.
 
 import { Stale, type Row, type Store } from './given'
 
@@ -1995,11 +3682,11 @@ export function browser(name: string, storage: Pick<Storage, 'getItem' | 'setIte
 "#
 
 /// targets/typescript/patterns/bring.ts
-pub const TARGET_20: str = r#"import { «each n in names»«n»«between», «end» } from '«if up»«up»«else»./«end»«place»'
+pub const TARGET_27: str = r#"import { «each n in names»«n»«between», «end» } from '«if up»«up»«else»./«end»«place»'
 "#
 
 /// targets/typescript/patterns/button-file.ts
-pub const TARGET_21: str = r#"«brought»
+pub const TARGET_28: str = r#"«brought»
 
 // «said»
 export const «camel button.name» = «if set»«bring "button" from "given"»(«quoted button.label», «show set as list», («safe camel one») => {«else»«bring "alone" from "given"»(«quoted button.label», () => {«end»
@@ -2010,7 +3697,7 @@ export const «camel button.name» = «if set»«bring "button" from "given"»(�
 "#
 
 /// targets/typescript/patterns/index-file.ts
-pub const TARGET_22: str = r#"export { answers, change, clock, connect, ids, refusal, startClock } from './given'
+pub const TARGET_29: str = r#"export { answers, change, clock, connect, ids, refusal, startClock } from './given'
 «if logic.today»
 export { time } from './day'
 «end»
@@ -2048,7 +3735,7 @@ export * from './buttons/«file b.button.name»'
 "#
 
 /// targets/typescript/patterns/links-file.ts
-pub const TARGET_23: str = r#"«brought»
+pub const TARGET_30: str = r#"«brought»
 
 // What nobody has to say: a link is always to something.
 «each l in logic.links»
@@ -2057,32 +3744,32 @@ pub const TARGET_23: str = r#"«brought»
 "#
 
 /// targets/typescript/patterns/main-file.ts
-pub const TARGET_24: str = r#"«each t in logic.texts»
+pub const TARGET_31: str = r#"«each t in logic.texts»
 console.log(«quoted t»)
 «end»
 "#
 
 /// targets/typescript/patterns/me-file.ts
-pub const TARGET_25: str = r#"// «logic.me.said»
+pub const TARGET_32: str = r#"// «logic.me.said»
 «brought»
 
 export const me = «bring "signedIn" from "given"»(«show logic.me.set as list»)
 "#
 
 /// targets/typescript/patterns/name-file.ts
-pub const TARGET_26: str = r#"// «said»
+pub const TARGET_33: str = r#"// «said»
 export const «safe camel lower name» = «id»
 "#
 
 /// targets/typescript/patterns/number-file.ts
-pub const TARGET_27: str = r#"«brought»
+pub const TARGET_34: str = r#"«brought»
 
 // «said»
 export const «camel name» = «if sum»«bring "total" from "given"»(«show which as some», («safe camel one») => «show sum as expr»)«else»«bring "count" from "given"»(«show which as some»)«end»
 "#
 
 /// targets/typescript/patterns/places-file.ts
-pub const TARGET_28: str = r#"// Where things are kept. Until "connect" says where each of these is, they are only remembered.
+pub const TARGET_35: str = r#"// Where things are kept. Until "connect" says where each of these is, they are only remembered.
 
 import { keep } from './given'
 «each p in logic.places»
@@ -2095,7 +3782,7 @@ keep('«p.source»', «camel p.thing.list.name», '«p.table»')
 "#
 
 /// targets/typescript/patterns/question-file.ts
-pub const TARGET_29: str = r#"«brought»
+pub const TARGET_36: str = r#"«brought»
 
 // «said»
 // Say what answers it: answers('«by»', async («safe camel name») => …)
@@ -2103,14 +3790,14 @@ export const «camel "answer " pascal name» = «bring "outside" from "given"»(
 "#
 
 /// targets/typescript/patterns/rule-file.ts
-pub const TARGET_30: str = r#"«brought»
+pub const TARGET_37: str = r#"«brought»
 
 // «said»
 «show what as rule»
 "#
 
 /// targets/typescript/patterns/rule.every.ts
-pub const TARGET_31: str = r#"«bring "every" from "given"»(«seconds», () => {
+pub const TARGET_38: str = r#"«bring "every" from "given"»(«seconds», () => {
   «each e in does»
   «show e as effect»
   «end»
@@ -2118,7 +3805,7 @@ pub const TARGET_31: str = r#"«bring "every" from "given"»(«seconds», () => 
 "#
 
 /// targets/typescript/patterns/rule.when.ts
-pub const TARGET_32: str = r#"«bring "whenever" from "given"»(«show which as some»).«if added»gains«else»loses«end»((«safe camel one») => {
+pub const TARGET_39: str = r#"«bring "whenever" from "given"»(«show which as some»).«if added»gains«else»loses«end»((«safe camel one») => {
   «if so»
   if (!(«show so as expr»)) return
   «end»
@@ -2129,14 +3816,14 @@ pub const TARGET_32: str = r#"«bring "whenever" from "given"»(«show which as 
 "#
 
 /// targets/typescript/patterns/set-file.ts
-pub const TARGET_33: str = r#"«brought»
+pub const TARGET_40: str = r#"«brought»
 
 // «said»
 export const «camel name» = «show of as view»
 "#
 
 /// targets/typescript/patterns/small.txt
-pub const TARGET_34: str = r#"# What is short enough for one line: name = text. What each name is given is in blood/facts.blood and blood/facts_logic.blood.
+pub const TARGET_41: str = r#"# What is short enough for one line: name = text. What each name is given is in blood/facts.blood and blood/facts_logic.blood.
 
 # What another file has, wherever it is mentioned.
 list = «if made»«bring camel name from "sets/" file name»«else»«bring camel name from "things/" file thing»«end»
@@ -2223,7 +3910,7 @@ reserved = arguments await break case catch class const continue debugger defaul
 "#
 
 /// targets/typescript/patterns/sources-file.ts
-pub const TARGET_35: str = r#"// Things that come from a source, and what has to stay true of them: sources('app.sources.json') connects them.
+pub const TARGET_42: str = r#"// Things that come from a source, and what has to stay true of them: sources('app.sources.json') connects them.
 
 import './index'
 «brought»
@@ -2243,7 +3930,7 @@ export const sources = (path: string): (() => void) => «bring "follow" from "so
 "#
 
 /// targets/typescript/patterns/thing-file.ts
-pub const TARGET_36: str = r#"«brought»
+pub const TARGET_43: str = r#"«brought»
 
 export type «pascal name» = { id: number«each f in fields»; «camel f.name»: «show f as type»«end» }
 «if today»
@@ -2256,13 +3943,21 @@ export const «camel list.name» = «if single»«bring "single" from "given"»�
 «end»
 "#
 
+/// targets/typescript/patterns/try-names.json
+pub const TARGET_44: str = r#"{"things": {«each t in logic.things»"«t.list.name»": {"as": "«camel t.list.name»", "fields": {«each f in t.fields»"«f.name»": "«camel f.name»"«between», «end»}, "answer": "«camel "answer " pascal t.name»"}«between», «end»},
+"sets": {«each s in logic.sets»"«s.name»": "«camel s.name»"«between», «end»}, "numbers": {«each n in logic.numbers»"«n.name»": "«camel n.name»"«between», «end»}, "buttons": [«each b in logic.buttons»"«camel b.button.name»"«between», «end»]}
+"#
+
 /// targets/typescript/target.json
-pub const TARGET_37: str = r#"{
+pub const TARGET_45: str = r#"{
   "name": "typescript",
   "version": "0.1.0",
   "form": 3,
   "can": ["rules", "keeping"],
   "patterns": "patterns",
+  "program": ["node", "./try.mjs", "now"],
+  "tell": "try-names",
+  "needs": [{ "program": "node", "or": ["bun"], "name": "Node", "least": "22.18", "from": "https://nodejs.org" }],
   "files": [
     { "write": "given.ts", "copy": "files/given.ts" },
     { "write": "day.ts", "copy": "files/day.ts", "if": "logic.days" },
@@ -2285,11 +3980,69 @@ pub const TARGET_37: str = r#"{
 }
 "#
 
+/// targets/typescript/try.mjs
+pub const TARGET_46: str = r#"// Runs generated TypeScript on each change that was tried. It is plain JavaScript for whatever is there to run it: Bun, Node or
+// Deno. It answers "try", as build.blood says it.
+
+import { spawnSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+
+/**
+ * `names` is what the code calls everything: { things: { users: { as, fields: { "last-name": "lastName" }, answer? } },
+ * sets: { "active users": "activeUsers" }, numbers: {…}, buttons: […] }, which the pattern try-names writes. Cases and results are as in build.blood.
+ */
+export async function tryAll(dir, { names, me, cases }) {
+  const code = await import(pathToFileURL(join(dir, 'index.ts')).href)
+  code.ids.next = (rows) => { for (let i = 1; ; i++) if (!rows.some((r) => r.id === i)) return i }
+  if (code.time) code.time.now = () => -6e13 // no midnight passes here but the ones that are tried
+  const things = Object.entries(names.things).map(([set, t]) => ({ ...t, set, table: code[t.as], back: Object.fromEntries(Object.entries(t.fields).map(([f, c]) => [c, f])) }))
+  const renamed = (row, to) => Object.fromEntries(Object.entries(row).map(([k, v]) => [to[k] ?? k, v]))
+  const results = cases.map(({ world, me: who, change: a }) => {
+    for (const t of things) t.table.rows = world[t.set].map((r) => renamed(r, t.fields))
+    if (me) code.me.signIn(who)
+    const t = things.find((x) => x.set === a.set)
+    const one = (r) => r.id === a.id
+    const ok =
+      a.do === 'add' ? code.change(() => t.table.add(renamed(a.row, t.fields)))
+      : a.do === 'remove' ? code.change(() => t.table.remove(one))
+      : a.do === 'set' ? code.change(() => t.table.set(one, renamed(a.with, t.fields)))
+      : a.do === 'answer' ? code[t.answer](a.id, renamed(a.with, t.fields))
+      : a.do === 'tick' ? code.clock[a.every].run()
+      : code[names.buttons[a.button]](a.id)
+    return {
+      ...(ok ? {} : { refused: code.refusal.value }),
+      world: Object.fromEntries(things.map((x) => [x.set, x.table.rows.map((r) => renamed(r, x.back))])),
+      sets: Object.fromEntries(Object.entries(names.sets).map(([s, c]) => [s, code[c].rows.map((r) => r.id)])),
+      numbers: Object.fromEntries(Object.entries(names.numbers).map(([n, c]) => [n, code[c].value])),
+    }
+  })
+  const main = join(dir, 'main.ts')
+  if (!existsSync(main)) return { results }
+  return { results, says: spawnSync(process.execPath, [...(globalThis.Deno ? ['run'] : []), main], { encoding: 'utf8' }).stdout }
+}
+
+/** One message in, one answer out. */
+export async function main() {
+  if (!globalThis.Bun && !globalThis.Deno) { // Node wants to be told which file './given' is
+    const { registerHooks } = await import('node:module')
+    if (!registerHooks || !process.features.typescript) throw new Error(`Node ${process.versions.node} is too old to run TypeScript: it has to be 22.18 or later.`)
+    registerHooks({ resolve: (path, from, next) => { try { return next(path, from) } catch (e) { if (!path.startsWith('.')) throw e; return next(`${path}.ts`, from) } } })
+  }
+  let text = ''
+  for await (const part of process.stdin.setEncoding('utf8')) text += part
+  const { dir, told, program, ...message } = JSON.parse(text)
+  process.stdout.write(JSON.stringify(await tryAll(dir, told ? { ...message, names: JSON.parse(told), me: 'me' in program } : message)))
+}
+if (process.argv[2] === 'now') await main()
+"#
+
 /// What is in the folder of this target.
 pub fn target_files(name: str) -> Vec<File> {
     match name {
-        "svelte" => [File { path: "files/edit.css", text: TARGET_0 }, File { path: "files/edit.ts", text: TARGET_1 }, File { path: "files/layout.css", text: TARGET_2 }, File { path: "files/page.css", text: TARGET_3 }, File { path: "files/page.ts", text: TARGET_4 }, File { path: "patterns/app.svelte", text: TARGET_5 }, File { path: "patterns/component.edit.svelte", text: TARGET_6 }, File { path: "patterns/component.form.svelte", text: TARGET_7 }, File { path: "patterns/component.list.svelte", text: TARGET_8 }, File { path: "patterns/head.svelte", text: TARGET_9 }, File { path: "patterns/header.svelte", text: TARGET_10 }, File { path: "patterns/part.links.svelte", text: TARGET_11 }, File { path: "patterns/part.row.svelte", text: TARGET_12 }, File { path: "patterns/part.section.svelte", text: TARGET_13 }, File { path: "patterns/small.txt", text: TARGET_14 }, File { path: "target.json", text: TARGET_15 }]
-        "typescript" => [File { path: "files/day.ts", text: TARGET_16 }, File { path: "files/given.ts", text: TARGET_17 }, File { path: "files/source.ts", text: TARGET_18 }, File { path: "files/store.ts", text: TARGET_19 }, File { path: "patterns/bring.ts", text: TARGET_20 }, File { path: "patterns/button-file.ts", text: TARGET_21 }, File { path: "patterns/index-file.ts", text: TARGET_22 }, File { path: "patterns/links-file.ts", text: TARGET_23 }, File { path: "patterns/main-file.ts", text: TARGET_24 }, File { path: "patterns/me-file.ts", text: TARGET_25 }, File { path: "patterns/name-file.ts", text: TARGET_26 }, File { path: "patterns/number-file.ts", text: TARGET_27 }, File { path: "patterns/places-file.ts", text: TARGET_28 }, File { path: "patterns/question-file.ts", text: TARGET_29 }, File { path: "patterns/rule-file.ts", text: TARGET_30 }, File { path: "patterns/rule.every.ts", text: TARGET_31 }, File { path: "patterns/rule.when.ts", text: TARGET_32 }, File { path: "patterns/set-file.ts", text: TARGET_33 }, File { path: "patterns/small.txt", text: TARGET_34 }, File { path: "patterns/sources-file.ts", text: TARGET_35 }, File { path: "patterns/thing-file.ts", text: TARGET_36 }, File { path: "target.json", text: TARGET_37 }]
+        "svelte" => [File { path: "files/edit.css", text: TARGET_0 }, File { path: "files/edit.ts", text: TARGET_1 }, File { path: "files/layout.css", text: TARGET_2 }, File { path: "files/page.css", text: TARGET_3 }, File { path: "files/page.ts", text: TARGET_4 }, File { path: "patterns/app.svelte", text: TARGET_5 }, File { path: "patterns/component.edit.svelte", text: TARGET_6 }, File { path: "patterns/component.form.svelte", text: TARGET_7 }, File { path: "patterns/component.list.svelte", text: TARGET_8 }, File { path: "patterns/head.svelte", text: TARGET_9 }, File { path: "patterns/header.svelte", text: TARGET_10 }, File { path: "patterns/part.links.svelte", text: TARGET_11 }, File { path: "patterns/part.row.svelte", text: TARGET_12 }, File { path: "patterns/part.section.svelte", text: TARGET_13 }, File { path: "patterns/run-index.html", text: TARGET_14 }, File { path: "patterns/run-main.ts", text: TARGET_15 }, File { path: "patterns/small.txt", text: TARGET_16 }, File { path: "run/compiles.mjs", text: TARGET_17 }, File { path: "run/package-lock.json", text: TARGET_18 }, File { path: "run/package.json", text: TARGET_19 }, File { path: "run/start.mjs", text: TARGET_20 }, File { path: "run/vite.config.js", text: TARGET_21 }, File { path: "target.json", text: TARGET_22 }]
+        "typescript" => [File { path: "files/day.ts", text: TARGET_23 }, File { path: "files/given.ts", text: TARGET_24 }, File { path: "files/source.ts", text: TARGET_25 }, File { path: "files/store.ts", text: TARGET_26 }, File { path: "patterns/bring.ts", text: TARGET_27 }, File { path: "patterns/button-file.ts", text: TARGET_28 }, File { path: "patterns/index-file.ts", text: TARGET_29 }, File { path: "patterns/links-file.ts", text: TARGET_30 }, File { path: "patterns/main-file.ts", text: TARGET_31 }, File { path: "patterns/me-file.ts", text: TARGET_32 }, File { path: "patterns/name-file.ts", text: TARGET_33 }, File { path: "patterns/number-file.ts", text: TARGET_34 }, File { path: "patterns/places-file.ts", text: TARGET_35 }, File { path: "patterns/question-file.ts", text: TARGET_36 }, File { path: "patterns/rule-file.ts", text: TARGET_37 }, File { path: "patterns/rule.every.ts", text: TARGET_38 }, File { path: "patterns/rule.when.ts", text: TARGET_39 }, File { path: "patterns/set-file.ts", text: TARGET_40 }, File { path: "patterns/small.txt", text: TARGET_41 }, File { path: "patterns/sources-file.ts", text: TARGET_42 }, File { path: "patterns/thing-file.ts", text: TARGET_43 }, File { path: "patterns/try-names.json", text: TARGET_44 }, File { path: "target.json", text: TARGET_45 }, File { path: "try.mjs", text: TARGET_46 }]
         _ => []
     }
 }
