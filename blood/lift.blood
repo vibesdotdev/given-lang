@@ -980,6 +980,7 @@ fn Lifter.rest(mut l: Lifter, s: u32, whole: runes.js.Span) {
         }
     }
     if page && (said.starts_with("let values") || said.starts_with("function add(event")) { return }
+    if page && said.starts_with("const the") { for i in 0..l.pages.len() { if l.pages[i].script == l.at && l.sought(i).is_some() { return } } } // read with the list it is for
     l.missed(whole.start, said)
 }
 

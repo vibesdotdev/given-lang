@@ -9,29 +9,29 @@ namespace given.english
 pub struct Looked { cases: u64 = 0, by_hand: u64 = 0, wrong: str = "" }
 
 /// Everything of a set, as `Machine.members` asks for it.
-priv fn every_one(set: u64) -> given.Which { given.Which { set, so: .And { of: [] } } }
-priv fn whole(x: given.Lit) -> u64 { if x is .Number(n) { if n > 0 { n.to_u64() } else { 0 } } else { 0 } }
+fn every_one(set: u64) -> given.Which { given.Which { set, so: .And { of: [] } } }
+fn whole(x: given.Lit) -> u64 { if x is .Number(n) { if n > 0 { n.to_u64() } else { 0 } } else { 0 } }
 /// As a browser shows it, with one space where there were more.
-priv fn as_shown(s: str) -> str { std.text.join(s.replace("\n", " ").replace("\t", " ").split(" ").filter { w => !w.is_empty() }, " ") }
+fn as_shown(s: str) -> str { std.text.join(s.replace("\n", " ").replace("\t", " ").split(" ").filter { w => !w.is_empty() }, " ") }
 
 /// Knows what should be on the page. `ranks`: where each text comes when a list is in order.
-priv struct Screen { spec: Spec, placed: Placed, m: given.Machine, shows: Vec<Listed>, forms: Vec<Filling>, says: bool, ranks: Vec<i64> = [] }
-priv struct Listed { set: u64, table: u64, fields: Vec<Column>, order: Option<(u64, bool)> } // in order of field 0, its id, or a field after it
-priv struct Filling { table: u64, fields: Vec<u64> }
+struct Screen { spec: Spec, placed: Placed, m: given.Machine, shows: Vec<Listed>, forms: Vec<Filling>, says: bool, ranks: Vec<i64> = [] }
+struct Listed { set: u64, table: u64, fields: Vec<Column>, order: Option<(u64, bool)>, seeks: Seeking = Seeking {}, asked: LookedFor = LookedFor {} } // in order of field 0, its id, or a field after it
+struct Filling { table: u64, fields: Vec<u64> }
 /// A box in a line of a list, or a button.
 @derive(Copy, Eq)
-priv enum Control { Box { field: u64 }, Button { button: u64 } }
+enum Control { Box { field: u64 }, Button { button: u64 } }
 
-priv fn Screen.thing(x: Screen, t: u64) -> view Thing { x.spec.things[t] }
-priv fn Screen.text_of(x: Screen, v: given.Lit) -> str { match v { .Text { at } => x.m.texts[at].clone(), .Number { value } => "$value", .Flag { value } => if value { "yes" } else { "no" }, _ => "" } }
+fn Screen.thing(x: Screen, t: u64) -> view Thing { x.spec.things[t] }
+fn Screen.text_of(x: Screen, v: given.Lit) -> str { match v { .Text { at } => x.m.texts[at].clone(), .Number { value } => "$value", .Flag { value } => if value { "yes" } else { "no" }, _ => "" } }
 /// What each of these is called where one can be chosen.
-priv fn Screen.called(x: Screen, w: given.World, t: u64, id: u64) -> str {
+fn Screen.called(x: Screen, w: given.World, t: u64, id: u64) -> str {
     let .Some(shown) = name_field(x.thing(t)) else { return "${x.thing(t).name} $id" }
     let .Some(at) = w.find(x.m, t, id) else { return "" }
     x.text_of(w.get(x.m, t, at, x.at_field(t, shown.name)))
 }
-priv fn Screen.at_field(x: Screen, t: u64, name: str) -> u64 { x.m.things[t].fields.find_index({ f => f == name }) ?? 0 }
-priv fn Screen.cell(x: Screen, w: given.World, t: u64, at: u64, c: Column) -> str {
+fn Screen.at_field(x: Screen, t: u64, name: str) -> u64 { x.m.things[t].fields.find_index({ f => f == name }) ?? 0 }
+fn Screen.cell(x: Screen, w: given.World, t: u64, at: u64, c: Column) -> str {
     match c {
         .Count { set, by } => {
             let of = try { x.m.set_of(set)? } catch { _ => return "" }
@@ -49,7 +49,7 @@ priv fn Screen.cell(x: Screen, w: given.World, t: u64, at: u64, c: Column) -> st
     }
 }
 /// `choosing`: in a form, where nothing is chosen until someone does.
-priv fn Screen.box(x: Screen, w: given.World, t: u64, f: u64, value: given.Lit, choosing: bool, mut j: Json) {
+fn Screen.box(x: Screen, w: given.World, t: u64, f: u64, value: given.Lit, choosing: bool, mut j: Json) {
     let of: view Field = x.thing(t).fields[f]
     j.open('{')
     j.says("box", match of.kind { .Flag => "checkbox", .Choice | .Ref => "select", .Number => "number", .Date => "date", .Text => "text" })
@@ -69,30 +69,33 @@ priv fn Screen.box(x: Screen, w: given.World, t: u64, f: u64, value: given.Lit, 
     j.close('}')
 }
 /// Which rows are in a list, first to last, by where they are in their table.
-priv fn Screen.rows(x: Screen, w: given.World, l: Listed) -> Vec<u64> {
-    let rows = x.m.members(w, every_one(l.set), .Nothing)
+fn Screen.rows(x: Screen, w: given.World, l: Listed) -> Vec<u64> { let all = x.found(w, l); all.slice(0, if l.asked.shown > 0 && l.asked.shown < all.len() { l.asked.shown } else { all.len() }) }
+/// The same without what comes after "Show 20 more".
+fn Screen.found(x: Screen, w: given.World, l: Listed) -> Vec<u64> {
+    let rows = x.m.members(w, every_one(l.set), .Nothing).filter { at => x.fits(w, l, at) }
+    if l.asked.order > 0 { return x.put_in_order(w, l, rows, l.seeks.orders[l.asked.order - 1]) }
     let .Some(o) = l.order else { return rows }
     let keyed = rows.map { at => (match w.cell(x.m, l.table, at, o.0) { .Text { at: t } => if t < x.ranks.len() { x.ranks[t] } else { 0 }, .Number { value } => value, _ => 0 }, at) }
     keyed.sort_by { (a: (i64, u64), b: (i64, u64)) -> Ordering => if a.0 == b.0 { a.1.cmp(b.1) } else if o.1 { b.0.cmp(a.0) } else { a.0.cmp(b.0) } }
     keyed.map { k => k.1 }
 }
-priv fn columns_of(l: Listed) -> Vec<Column> { if l.fields.is_empty() { [.Field { name: "id" }] } else { l.fields.clone() } }
+fn columns_of(l: Listed) -> Vec<Column> { if l.fields.is_empty() { [.Field { name: "id" }] } else { l.fields.clone() } }
 /// How many lines of a list can be told apart by what they say.
-priv fn Screen.apart(x: Screen, w: given.World, l: Listed) -> u64 {
+fn Screen.apart(x: Screen, w: given.World, l: Listed) -> u64 {
     let all: Set<str> = Set.new<str>()
     for at in x.m.members(w, every_one(l.set), .Nothing) { all.insert(std.text.join(columns_of(l).map { c => x.cell(w, l.table, at, c) }, "\n")) }
     all.len()
 }
-priv fn Screen.has(x: Screen, w: given.World, set: u64, t: u64, id: u64) -> bool { x.m.base(set) == t && x.m.member_ids(w, every_one(set), .Nothing).contains(id) }
+fn Screen.has(x: Screen, w: given.World, set: u64, t: u64, id: u64) -> bool { x.m.base(set) == t && x.m.member_ids(w, every_one(set), .Nothing).contains(id) }
 /// The boxes and buttons for one of a set, which are only there for those they are for.
-priv fn Screen.controls(x: Screen, w: given.World, t: u64, id: u64) -> Vec<Control> {
+fn Screen.controls(x: Screen, w: given.World, t: u64, id: u64) -> Vec<Control> {
     let out: Vec<Control> = []
     for i in x.inputs() { if x.has(w, i.0, t, id) { out.push(.Box { field: i.1 }) } }
     for b in 0..x.m.buttons.len() { if x.m.buttons[b].set is .Some(set) { if x.has(w, set, t, id) { out.push(.Button { button: b }) } } }
     out
 }
 /// Which field of which set can be changed in a list, as the sentences say it.
-priv fn Screen.inputs(x: Screen) -> Vec<(u64, u64)> {
+fn Screen.inputs(x: Screen) -> Vec<(u64, u64)> {
     let out: Vec<(u64, u64)> = []
     for s in x.spec.statements { if s.forgotten_by == 0 { for m in s.meanings { if m is .Input { set, field } {
         let of = try { x.m.set_of(set)? } catch { _ => continue }
@@ -102,7 +105,7 @@ priv fn Screen.inputs(x: Screen) -> Vec<(u64, u64)> {
 }
 /// Everything on the page from top to bottom, each part as files/look.mjs says it. `typed` is what is in the boxes of each
 /// form now, with nothing chosen until someone does.
-priv fn Screen.parts(x: Screen, w: given.World, typed: Vec<Vec<given.Lit>>) -> Vec<str> {
+fn Screen.parts(x: Screen, w: given.World, typed: Vec<Vec<given.Lit>>) -> Vec<str> {
     let title: Vec<str> = if x.spec.title().is_empty() { [] } else { [one_part("heading", as_shown(x.spec.title()))] }
     let seen = DrawnSoFar { forms: 0, shows: 0 }
     let out: Vec<str> = []
@@ -117,8 +120,8 @@ priv fn Screen.parts(x: Screen, w: given.World, typed: Vec<Vec<given.Lit>>) -> V
     out
 }
 /// How many lists and forms have been said already.
-priv struct DrawnSoFar { forms: u64, shows: u64 }
-priv fn Screen.units(x: Screen, w: given.World, typed: Vec<Vec<given.Lit>>, us: Vec<Unit>, mut seen: DrawnSoFar) -> Vec<str> {
+struct DrawnSoFar { forms: u64, shows: u64 }
+fn Screen.units(x: Screen, w: given.World, typed: Vec<Vec<given.Lit>>, us: Vec<Unit>, mut seen: DrawnSoFar) -> Vec<str> {
     let out: Vec<str> = []
     let row: Vec<str> = [] // buttons and links next to each other are one row
     for u in us {
@@ -149,7 +152,7 @@ priv fn Screen.units(x: Screen, w: given.World, typed: Vec<Vec<given.Lit>>, us: 
     out
 }
 /// A button is its label, and a link says where it goes as well.
-priv fn Screen.pressed(x: Screen, at: u64) -> Option<str> {
+fn Screen.pressed(x: Screen, at: u64) -> Option<str> {
     let j = Json.new()
     match x.spec.page[at].m {
         .Button { m } => j.text(as_shown(m.label))
@@ -158,7 +161,7 @@ priv fn Screen.pressed(x: Screen, at: u64) -> Option<str> {
     }
     .Some(std.text.from_utf8_lossy(j.out))
 }
-priv fn Screen.form(x: Screen, w: given.World, f: Filling, thing: str, typed: Vec<given.Lit>) -> str {
+fn Screen.form(x: Screen, w: given.World, f: Filling, thing: str, typed: Vec<given.Lit>) -> str {
     let j = Json.new()
     j.open('{')
     j.says("form", "Add $thing")
@@ -172,15 +175,16 @@ priv fn Screen.form(x: Screen, w: given.World, f: Filling, thing: str, typed: Ve
     j.close('}')
     std.text.from_utf8_lossy(j.out)
 }
-priv fn one_part(key: str, text: str) -> str { let j = Json.new(); j.open('{'); j.says(key, text); j.close('}'); std.text.from_utf8_lossy(j.out) }
-priv fn row_of(said: Vec<str>) -> str { "{\"buttons\":[${std.text.join(said, ",")}]}" }
-priv fn Screen.list(x: Screen, w: given.World, l: Listed, title: str) -> str {
+fn one_part(key: str, text: str) -> str { let j = Json.new(); j.open('{'); j.says(key, text); j.close('}'); std.text.from_utf8_lossy(j.out) }
+fn row_of(said: Vec<str>) -> str { "{\"buttons\":[${std.text.join(said, ",")}]}" }
+fn Screen.list(x: Screen, w: given.World, l: Listed, title: str) -> str {
     let named = l.fields.is_empty() || names_it(x.thing(l.table), l.fields[0])
     let columns = columns_of(l)
     let rows = x.rows(w, l)
     let j = Json.new()
     j.open('{')
     j.says("list", title)
+    if l.seeks.any() { x.finder(w, l, title, mut j) }
     j.key("rows")
     j.open('[')
     for at in rows {
@@ -205,7 +209,9 @@ priv fn Screen.list(x: Screen, w: given.World, l: Listed, title: str) -> str {
         j.close('}')
     }
     j.close(']')
-    if rows.is_empty() { j.says("empty", "Nothing here.") }
+    if rows.is_empty() { j.says("empty", if l.asked.narrows() { "Nothing matches." } else { "Nothing here." }) }
+    let left = x.found(w, l).len() - rows.len()
+    if left > 0 { j.says("more", "Show ${if left < l.seeks.step { left } else { l.seeks.step }} more") }
     j.close('}')
     std.text.from_utf8_lossy(j.out)
 }
@@ -215,7 +221,7 @@ priv fn Screen.list(x: Screen, w: given.World, l: Listed, title: str) -> str {
 /// The checker leaves out what can't matter to any sentence, so a title is empty wherever it only gets shown. Those get
 /// something here, different in every row, or a page that showed the wrong field would look right. It is also awkward to show.
 /// `bare`: nothing in the row is worth keeping.
-priv fn Screen.dress(mut x: Screen, w: given.World, t: u64, row: Vec<given.Lit>, bare: bool) -> Vec<given.Lit> {
+fn Screen.dress(mut x: Screen, w: given.World, t: u64, row: Vec<given.Lit>, bare: bool) -> Vec<given.Lit> {
     let id = whole(row[0])
     let out: Vec<given.Lit> = [row[0]]
     for i in 0..x.m.things[t].fields.len() {
@@ -231,10 +237,10 @@ priv fn Screen.dress(mut x: Screen, w: given.World, t: u64, row: Vec<given.Lit>,
     }
     out
 }
-priv const IDS: u64 = 50
-priv fn dressed_date(field: u64, id: u64) -> str { "2026-0${field % 9 + 1}-${28 - id % 18}" }
-priv fn dressed_text(field: str, id: u64) -> str { let at = 25 - id % 26; "$field ${cut("abcdefghijklmnopqrstuvwxyz", at, at + 1)} <b>&{$id}" }
-priv fn Screen.dressed(mut x: Screen, world: given.World, bare: bool) -> given.World {
+const IDS: u64 = 50
+fn dressed_date(field: u64, id: u64) -> str { "2026-0${field % 9 + 1}-${28 - id % 18}" }
+fn dressed_text(field: str, id: u64) -> str { let at = 25 - id % 26; "$field ${cut("abcdefghijklmnopqrstuvwxyz", at, at + 1)} <b>&{$id}" }
+fn Screen.dressed(mut x: Screen, world: given.World, bare: bool) -> given.World {
     let w = world.clone()
     for t in 0..x.m.things.len() { if !x.m.used[t] { w.tables[t] = blank_rows(x.m, t, if x.m.things[t].start.is_some() { 1 } else { 2 }) } }
     for t in 0..x.m.things.len() {
@@ -244,26 +250,26 @@ priv fn Screen.dressed(mut x: Screen, world: given.World, bare: bool) -> given.W
     }
     w
 }
-priv fn blank_rows(m: given.Machine, t: u64, many: u64) -> Vec<given.Lit> {
+fn blank_rows(m: given.Machine, t: u64, many: u64) -> Vec<given.Lit> {
     let out: Vec<given.Lit> = []
     for id in 1..=many { out.push(.Number { value: id.to_i64() }); for _f in m.things[t].fields { out.push(.Nothing) } }
     out
 }
-priv fn apart_worlds(worlds: Vec<given.World>) -> Vec<given.World> {
+fn apart_worlds(worlds: Vec<given.World>) -> Vec<given.World> {
     let known: Set<given.World> = Set.new<given.World>()
     let out: Vec<given.World> = []
     for w in worlds { if !known.contains(w) { known.insert(w.clone()); out.push(w.clone()) } }
     out
 }
 /// Six of these at most, from all over.
-priv fn six(worlds: Vec<given.World>) -> Vec<given.World> {
+fn six(worlds: Vec<given.World>) -> Vec<given.World> {
     let at: Vec<u64> = []
     if !worlds.is_empty() { for i in 0..6u64 { let k = i * worlds.len() / 6; if !at.contains(k) { at.push(k) } } }
     at.map { k => worlds[k].clone() }
 }
-priv const AGAIN: str = "again"
+const AGAIN: str = "again"
 /// The checker has no reason to try what matters to no sentence, but the page has a form or a box for it all the same.
-priv fn Screen.unmattering(mut x: Screen, worlds: Vec<given.World>) -> Vec<(given.World, given.Change)> {
+fn Screen.unmattering(mut x: Screen, worlds: Vec<given.World>) -> Vec<(given.World, given.Change)> {
     let out: Vec<(given.World, given.Change)> = []
     for f in x.forms { if !x.m.used[f.table] { for w in six(worlds) { out.push((w.clone(), .Add { set: f.table, row: Vec.filled<given.Lit>(x.m.things[f.table].fields.len() + 1, .Nothing) })) } } }
     for i in x.inputs() {
@@ -288,14 +294,14 @@ priv fn Screen.unmattering(mut x: Screen, worlds: Vec<given.World>) -> Vec<(give
 }
 
 /// Where on the page something is done: a control in a line of a list, a form with what goes in it, or a button by itself, the first of which is 0.
-priv enum By { Under, List { list: u64, row: u64, control: u64 }, Form { form: u64, values: Vec<given.Lit> }, Alone { nth: u64 } }
+enum By { Under, List { list: u64, row: u64, control: u64 }, Form { form: u64, values: Vec<given.Lit> }, Alone { nth: u64 } }
 /// `apart`: how many lines of that list look different.
-priv struct Tried { world: given.World, action: given.Change, by: By = .Under, apart: u64 = 0, ends: Ends = .Refused { n: 0 }, kind: str = "", keys: bool = false }
+struct Tried { world: given.World, action: given.Change, by: By = .Under, apart: u64 = 0, ends: Ends = .Refused { n: 0 }, kind: str = "", keys: bool = false }
 /// What it leads to, or the statement that refuses it.
-priv enum Ends { Ok { world: given.World }, Refused { n: u64 } }
+enum Ends { Ok { world: given.World }, Refused { n: u64 } }
 
 /// Every way a person could do this on the page, such as in each list that has a button for it.
-priv fn Screen.by_hand(mut x: Screen, w: given.World, a: given.Change) -> Vec<Tried> {
+fn Screen.by_hand(mut x: Screen, w: given.World, a: given.Change) -> Vec<Tried> {
     let wanted: Control = .Button { button: 0 }
     let table: u64 = 0
     let who: u64 = 0
@@ -324,7 +330,7 @@ priv fn Screen.by_hand(mut x: Screen, w: given.World, a: given.Change) -> Vec<Tr
     }
     out
 }
-priv fn Screen.top_button(x: Screen, w: given.World, a: given.Change, button: u64) -> Vec<Tried> {
+fn Screen.top_button(x: Screen, w: given.World, a: given.Change, button: u64) -> Vec<Tried> {
     let mine: view Own<Button> = x.spec.buttons[button]
     let nth: u64 = 0
     for u in x.placed.flat() { if u is .One { at, .. } {
@@ -335,7 +341,7 @@ priv fn Screen.top_button(x: Screen, w: given.World, a: given.Change, button: u6
     } }
     []
 }
-priv fn Screen.in_form(mut x: Screen, w: given.World, t: u64, row: Vec<given.Lit>) -> Vec<Tried> {
+fn Screen.in_form(mut x: Screen, w: given.World, t: u64, row: Vec<given.Lit>) -> Vec<Tried> {
     let blanks = x.m.things[t].blanks.clone()
     for i in 0..x.forms.len() {
         if x.forms[i].table != t { continue }
@@ -358,7 +364,7 @@ priv fn Screen.in_form(mut x: Screen, w: given.World, t: u64, row: Vec<given.Lit
 }
 
 /// The same things, one from each group in turn, until there are no more. Then the same again within each group, by the next key.
-priv fn in_turn(all: Vec<u64>, keys: Vec<Vec<str>>, by: u64) -> Vec<u64> {
+fn in_turn(all: Vec<u64>, keys: Vec<Vec<str>>, by: u64) -> Vec<u64> {
     if by >= keys.len() { return all.clone() }
     let where_: Map<str, u64> = Map.new<str, u64>()
     let groups: Vec<Vec<u64>> = []
@@ -371,11 +377,11 @@ priv fn in_turn(all: Vec<u64>, keys: Vec<Vec<str>>, by: u64) -> Vec<u64> {
     while out.len() < all.len() { for l in lists { if i < l.len() { out.push(l[i]) } }; i += 1 }
     out
 }
-priv fn people(w: given.World, m: given.Machine) -> Vec<u64> { let out: Vec<u64> = []; for t in 0..m.things.len() { out.push(w.size(m, t)) }; out.push(if w.me == 0 { 0 } else { 1 }); out }
+fn people(w: given.World, m: given.Machine) -> Vec<u64> { let out: Vec<u64> = []; for t in 0..m.things.len() { out.push(w.size(m, t)) }; out.push(if w.me == 0 { 0 } else { 1 }); out }
 /// Some of every kind of change, in every place on the page it can be made, and however it ends. Where a list has rows that
 /// look different comes first, and the first of them and another in turn, since with only one row a button for the wrong one
 /// can't be told from the right one. Each is done with the mouse and with the keyboard, so there are at least two of every kind.
-priv fn Screen.plan(mut x: Screen, cases: Vec<(given.World, given.Change)>, most: u64) -> Vec<Tried> {
+fn Screen.plan(mut x: Screen, cases: Vec<(given.World, given.Change)>, most: u64) -> Vec<Tried> {
     let order: Vec<u64> = []
     for i in 0..x.m.rules.len() { order.push(i) }
     let all: Vec<Tried> = []
@@ -412,7 +418,7 @@ priv fn Screen.plan(mut x: Screen, cases: Vec<(given.World, given.Change)>, most
     out
 }
 /// For every list, some situations with the most in it, whether or not anything can be done there.
-priv fn Screen.fullest(x: Screen, worlds: Vec<given.World>) -> Vec<given.World> {
+fn Screen.fullest(x: Screen, worlds: Vec<given.World>) -> Vec<given.World> {
     let out: Vec<given.World> = []
     for l in x.shows {
         let many: Vec<(u64, u64)> = []
@@ -426,45 +432,45 @@ priv fn Screen.fullest(x: Screen, worlds: Vec<given.World>) -> Vec<given.World> 
 // ---- telling the browser what to do
 
 /// What has to be so after a step that looks at something, and what to say first if it isn't.
-priv struct Due { step: u64, told: str, want: Want }
+struct Due { step: u64, told: str, want: Want }
 /// Page: these parts, and with `why`, one of those at the end. Is: just this. The last is what to say when it is something else.
-priv enum Want {
+enum Want {
     Page { parts: Vec<str>, why: Vec<str> },
     Is { value: str, says: str },
     Laid { phone: bool, long: bool }, // everything where the sentences say, on a screen of this size
     Keys, // the Tab key goes everywhere
     Landed { title: str }, // a link went to this section
 }
-priv struct Walk { j: Json, steps: u64 = 0, dues: Vec<Due> = [] }
+struct Walk { j: Json, steps: u64 = 0, dues: Vec<Due> = [] }
 // A place on the page is a list: which one of what, each inside the one before it.
-priv const CONTROLS: str = "button, input, select"
-priv const FORM: str = "main form"
-priv const ALONE: str = ":is(body > header, main) button:not(li button, form button)"
+const CONTROLS: str = "button, input, select"
+const FORM: str = "main form"
+const ALONE: str = ":is(body > header, main) button:not(li button, form button, .find button, .more)"
 
-priv fn Walk.start(mut k: Walk, what: str) { k.j.open('['); k.j.text(what) }
-priv fn Walk.end(mut k: Walk) { k.j.close(']'); k.steps += 1 }
-priv fn Walk.does(mut k: Walk, what: str) { k.start(what); k.end() }
-priv fn Walk.at(mut k: Walk, p: Vec<(str, u64)>) { k.j.open('['); for x in p { k.j.open('['); k.j.text(x.0); k.j.number(x.1.to_i64()); k.j.close(']') }; k.j.close(']') }
-priv fn Walk.to(mut k: Walk, what: str, p: Vec<(str, u64)>) { k.start(what); k.at(p); k.end() }
-priv fn Walk.key(mut k: Walk, key: str) { k.start("key"); k.j.text(key); k.end() }
-priv fn Walk.kind(mut k: Walk, p: Vec<(str, u64)>, text: str) { k.start("type"); k.at(p); k.j.text(text); k.end() }
-priv fn Walk.see(mut k: Walk, told: str, want: Want) { k.dues.push(Due { step: k.steps, told: told.clone(), want: want.clone() }); k.does("see") }
+fn Walk.start(mut k: Walk, what: str) { k.j.open('['); k.j.text(what) }
+fn Walk.end(mut k: Walk) { k.j.close(']'); k.steps += 1 }
+fn Walk.does(mut k: Walk, what: str) { k.start(what); k.end() }
+fn Walk.at(mut k: Walk, p: Vec<(str, u64)>) { k.j.open('['); for x in p { k.j.open('['); k.j.text(x.0); k.j.number(x.1.to_i64()); k.j.close(']') }; k.j.close(']') }
+fn Walk.to(mut k: Walk, what: str, p: Vec<(str, u64)>) { k.start(what); k.at(p); k.end() }
+fn Walk.key(mut k: Walk, key: str) { k.start("key"); k.j.text(key); k.end() }
+fn Walk.kind(mut k: Walk, p: Vec<(str, u64)>, text: str) { k.start("type"); k.at(p); k.j.text(text); k.end() }
+fn Walk.see(mut k: Walk, told: str, want: Want) { k.dues.push(Due { step: k.steps, told: told.clone(), want: want.clone() }); k.does("see") }
 
 /// A row as the generated code has it.
-priv fn Walk.row(mut k: Walk, x: Screen, t: u64, row: Vec<given.Lit>) {
+fn Walk.row(mut k: Walk, x: Screen, t: u64, row: Vec<given.Lit>) {
     k.j.open('{')
     k.j.key("id")
     k.j.known(x.m, row[0])
     for f in 0..x.thing(t).fields.len() { k.j.key(camel(x.thing(t).fields[f].name)); k.j.known(x.m, row[f + 1]) }
     k.j.close('}')
 }
-priv fn Walk.with(mut k: Walk, x: Screen, t: u64, with: Vec<(u64, given.Lit)>) {
+fn Walk.with(mut k: Walk, x: Screen, t: u64, with: Vec<(u64, given.Lit)>) {
     k.j.open('{')
     for y in with { k.j.key(camel(x.thing(t).fields[y.0].name)); k.j.known(x.m, y.1) }
     k.j.close('}')
 }
 /// Puts the page in a situation, by what is under it.
-priv fn Walk.put(mut k: Walk, x: Screen, w: given.World) {
+fn Walk.put(mut k: Walk, x: Screen, w: given.World) {
     k.start("rows")
     k.j.open('{')
     for t in 0..x.m.things.len() {
@@ -478,7 +484,7 @@ priv fn Walk.put(mut k: Walk, x: Screen, w: given.World) {
     k.end()
 }
 /// Does what no button on the page does, such as time going by. The page has to follow.
-priv fn Walk.beneath(mut k: Walk, x: Screen, a: given.Change) {
+fn Walk.beneath(mut k: Walk, x: Screen, a: given.Change) {
     match a {
         .Tick { every } => { k.start("time"); k.j.number((x.m.everys.len() - every).to_i64()) } // counted from the last clock that was started
         .Press { button, id } => { k.start("call"); k.j.text(x.spec.button_name(button)); if x.m.buttons[button].set.is_some() { k.j.number(id.to_i64()) } }
@@ -491,7 +497,7 @@ priv fn Walk.beneath(mut k: Walk, x: Screen, a: given.Change) {
     k.end()
 }
 /// Fills in one box as a person does. An option is chosen by its place, since two can have the same name.
-priv fn Walk.fill(mut k: Walk, x: Screen, w: given.World, p: Vec<(str, u64)>, t: u64, f: u64, value: given.Lit, in_form: bool) {
+fn Walk.fill(mut k: Walk, x: Screen, w: given.World, p: Vec<(str, u64)>, t: u64, f: u64, value: given.Lit, in_form: bool) {
     k.to("focus", p)
     match x.m.things[t].kinds[f] {
         .Flag => { k.start("tick"); k.at(p); k.j.flag(value == .Flag { value: true }); k.end() }
@@ -500,9 +506,9 @@ priv fn Walk.fill(mut k: Walk, x: Screen, w: given.World, p: Vec<(str, u64)>, t:
         _ => k.kind(p, x.text_of(value))
     }
 }
-priv fn Walk.press(mut k: Walk, p: Vec<(str, u64)>, keys: bool) { if keys { k.to("focus", p); k.key("Enter") } else { k.to("click", p) } }
-priv fn in_list(list: u64, row: u64, control: u64) -> Vec<(str, u64)> { [("main section:has(> ul)", list), ("ul > li", row), (CONTROLS, control)] }
-priv fn Walk.hand(mut k: Walk, x: Screen, d: Tried) {
+fn Walk.press(mut k: Walk, p: Vec<(str, u64)>, keys: bool) { if keys { k.to("focus", p); k.key("Enter") } else { k.to("click", p) } }
+fn in_list(list: u64, row: u64, control: u64) -> Vec<(str, u64)> { [("main section:has(> ul)", list), ("ul > li", row), (CONTROLS, control)] }
+fn Walk.hand(mut k: Walk, x: Screen, d: Tried) {
     match d.by {
         .Under => k.beneath(x, d.action)
         .Alone { nth } => k.press([(ALONE, nth)], d.keys)
@@ -523,16 +529,16 @@ priv fn Walk.hand(mut k: Walk, x: Screen, d: Tried) {
 }
 
 /// One statement can refuse in several ways, each said by itself.
-priv fn Screen.why(x: Screen, n: u64) -> Vec<str> {
+fn Screen.why(x: Screen, n: u64) -> Vec<str> {
     let out: Vec<str> = []
     for g in x.m.guards { if g.n == n { out.push(as_shown(g.tells)) } }
     for r in x.m.refuses { if r.n == n { out.push(as_shown(r.tells)) } }
     out
 }
-priv fn Screen.blank(x: Screen, f: Filling) -> Vec<given.Lit> { f.fields.map { i => if x.m.things[f.table].kinds[i] == .Ref { given.Lit.Nothing } else { x.m.things[f.table].blanks[i] } } }
+fn Screen.blank(x: Screen, f: Filling) -> Vec<given.Lit> { f.fields.map { i => if x.m.things[f.table].kinds[i] == .Ref { given.Lit.Nothing } else { x.m.things[f.table].blanks[i] } } }
 
 /// The whole of what is done to the page, in order, and what should be seen after each.
-priv fn Screen.walk(mut x: Screen, start: Vec<given.World>, plan: Vec<Tried>, mut out: Looked) -> Walk {
+fn Screen.walk(mut x: Screen, start: Vec<given.World>, plan: Vec<Tried>, mut out: Looked) -> Walk {
     let k = Walk { j: Json.new() }
     let blank: Vec<Vec<given.Lit>> = x.forms.map { f => x.blank(f) }
     let typed = blank.clone()
@@ -560,6 +566,8 @@ priv fn Screen.walk(mut x: Screen, start: Vec<given.World>, plan: Vec<Tried>, mu
         if d.keys && !(d.by is .Under) { k.dues.push(Due { step: k.steps, told: then.clone(), want: .Is { value: "true", says: "whoever uses the keyboard has to start again from the top of the page" } }); k.does("held") }
         if d.by is .Form { form, .. } { if d.ends is .Refused { .. } { typed[form] = blank[form].clone(); k.does("again") } } // the next one starts afresh
     }
+
+    x.look_for(start, blank, mut k, mut out)
 
     // A form can't be sent with nothing chosen, or with something that is not a whole number.
     let bare = given.World { tables: [], me: 0 }
@@ -614,11 +622,11 @@ priv fn Screen.walk(mut x: Screen, start: Vec<given.World>, plan: Vec<Tried>, mu
 // ---- where things are
 
 /// How wide and high each screen is.
-priv const PHONE: (u64, u64) = (360, 640)
-priv const DESKTOP: (u64, u64) = (1280, 800)
+const PHONE: (u64, u64) = (360, 640)
+const DESKTOP: (u64, u64) = (1280, 800)
 /// A name that nothing can break, and a very large number.
-priv const LONG: str = "Abcdefghijklmnopqrstuvwxyz0123456789Abcdefghijklmnopqrstuvwxyz"
-priv fn Screen.stretched(mut x: Screen, world: given.World) -> given.World {
+const LONG: str = "Abcdefghijklmnopqrstuvwxyz0123456789Abcdefghijklmnopqrstuvwxyz"
+fn Screen.stretched(mut x: Screen, world: given.World) -> given.World {
     let w = world.clone()
     let text = given.Lit.Text { at: given.place(mut x.m.texts, LONG) }
     for t in 0..x.m.things.len() {
@@ -634,7 +642,7 @@ priv fn Screen.stretched(mut x: Screen, world: given.World) -> given.World {
 }
 /// On a phone and on a desktop, with nothing in the page, with the most, and with the longest: everything has to be where the
 /// sentences say, whole, and there for the keyboard.
-priv fn Screen.everywhere(mut x: Screen, start: Vec<given.World>, mut k: Walk) {
+fn Screen.everywhere(mut x: Screen, start: Vec<given.World>, mut k: Walk) {
     let fullest: u64 = 0
     let most: u64 = 0
     for i in 0..start.len() { let n: u64 = 0; for t in 0..x.m.things.len() { n += start[i].size(x.m, t) }; if n > most { most = n; fullest = i } }
@@ -666,17 +674,17 @@ priv fn Screen.everywhere(mut x: Screen, start: Vec<given.World>, mut k: Walk) {
     }
     k.does("again")
 }
-priv fn Walk.measure(mut k: Walk, told: str, want: Want) { k.dues.push(Due { step: k.steps, told: told.clone(), want: want.clone() }); k.does("measure") }
+fn Walk.measure(mut k: Walk, told: str, want: Want) { k.dues.push(Due { step: k.steps, told: told.clone(), want: want.clone() }); k.does("measure") }
 
 /// Left, top, right and bottom.
-priv struct Rect { l: i64, t: i64, r: i64, b: i64 }
-priv fn rect_in(v: std.json.Value) -> Rect fails { given.Odd } {
+struct Rect { l: i64, t: i64, r: i64, b: i64 }
+fn rect_in(v: std.json.Value) -> Rect fails { given.Odd } {
     let xs = given.items(v)?
     if xs.len != 4 { fail given.Odd { what: "a box has four sides" } }
     Rect { l: given.number(xs[0])?, t: given.number(xs[1])?, r: given.number(xs[2])?, b: given.number(xs[3])? }
 }
 /// Which of the parts of the page this is, counted as they are read.
-priv fn Screen.nth(x: Screen, s: Shown) -> u64 {
+fn Screen.nth(x: Screen, s: Shown) -> u64 {
     let all = x.placed.flat()
     for i in 0..all.len() { match all[i] {
         .One { at, .. } => { if x.spec.page[at].m.as_shown() is .Some(y) { if y == s { return i } } }
@@ -686,7 +694,7 @@ priv fn Screen.nth(x: Screen, s: Shown) -> u64 {
     0
 }
 /// The first promise about where things are that isn't kept. A pixel is only how something was rounded.
-priv fn Screen.laid(x: Screen, saw: std.json.Value, phone: bool, long: bool) -> Option<str> fails { given.Odd } {
+fn Screen.laid(x: Screen, saw: std.json.Value, phone: bool, long: bool) -> Option<str> fails { given.Odd } {
     let wide = given.number(given.need(saw, "wide")?)?
     if given.maybe_text(saw, "cut")? is .Some(what) { return .Some("\"$what\" is cut off") }
     if given.number(given.need(saw, "across")?)? > wide + 1 { return .Some("the page is wider than the screen") }
@@ -741,16 +749,16 @@ priv fn Screen.laid(x: Screen, saw: std.json.Value, phone: bool, long: bool) -> 
     } } }
     .None
 }
-priv fn Screen.shown_at(x: Screen, i: u64) -> Shown { match x.placed.flat()[i] { .One { at, .. } => x.spec.page[at].m.as_shown() ?? .Links, .Section { title, .. } => .Section { title: title.clone() }, _ => .Links } }
-priv fn Screen.called_at(x: Screen, i: u64) -> str { x.spec.shown_said(x.shown_at(i)) }
-priv fn Screen.many_at(x: Screen, i: u64) -> bool { x.shown_at(i) is .List { .. } | .Links }
+fn Screen.shown_at(x: Screen, i: u64) -> Shown { match x.placed.flat()[i] { .One { at, .. } => x.spec.page[at].m.as_shown() ?? .Links, .Section { title, .. } => .Section { title: title.clone() }, _ => .Links } }
+fn Screen.called_at(x: Screen, i: u64) -> str { x.spec.shown_said(x.shown_at(i)) }
+fn Screen.many_at(x: Screen, i: u64) -> bool { x.shown_at(i) is .List { .. } | .Links }
 
 // ---- what came of it
 
 /// The same JSON, always written the same way.
-priv fn same_way(text: str) -> str { try { std.json.encode<std.json.Value>(std.json.decode_value_bytes(text, 64)?) } catch { _ => text.clone() } }
+fn same_way(text: str) -> str { try { std.json.encode<std.json.Value>(std.json.decode_value_bytes(text, 64)?) } catch { _ => text.clone() } }
 /// The first thing that is not as it should be, in words.
-priv fn differs_in(got: Vec<str>, want: Vec<str>) -> Option<str> {
+fn differs_in(got: Vec<str>, want: Vec<str>) -> Option<str> {
     let i: u64 = 0
     while i < got.len() || i < want.len() {
         let g = if i < got.len() { got[i].clone() } else { "" }
@@ -763,7 +771,7 @@ priv fn differs_in(got: Vec<str>, want: Vec<str>) -> Option<str> {
     .None
 }
 /// In the same list, with as many lines, it is one of those that is wrong.
-priv fn line_apart(g: str, w: str) -> Option<str> {
+fn line_apart(g: str, w: str) -> Option<str> {
     let a = std.json.decode_value_bytes(g, 64) ?? { return .None }
     let b = std.json.decode_value_bytes(w, 64) ?? { return .None }
     let .Some(name) = (try { given.maybe_text(b, "list")? } catch { _ => .None }) else { return .None }
@@ -778,7 +786,7 @@ priv fn line_apart(g: str, w: str) -> Option<str> {
     }
     .None
 }
-priv fn Due.wrong(d: Due, x: Screen, saw: std.json.Value) -> Option<str> fails { given.Odd } {
+fn Due.wrong(d: Due, x: Screen, saw: std.json.Value) -> Option<str> fails { given.Odd } {
     match d.want {
         .Laid { phone, long } => x.laid(saw, phone, long)?
         .Keys => if saw is .Str { value: s } { if s.is_empty() { .None } else { .Some("the Tab key $s") } } else { .Some("the Tab key was not tried") }
@@ -799,15 +807,15 @@ priv fn Due.wrong(d: Due, x: Screen, saw: std.json.Value) -> Option<str> fails {
     }
 }
 
-priv const LOOKING: str = "Looking at a page needs Node 22.18 or later, or Bun"
-priv fn browse(message: std.bytes.Bytes) -> std.json.Value needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, std.sys.IoError } {
+const LOOKING: str = "Looking at a page needs Node 22.18 or later, or Bun"
+fn browse(message: std.bytes.Bytes) -> std.json.Value needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, std.sys.IoError } {
     let said = try { run_script("The page", LOOK, message, ["node", "bun"], LOOKING)? } catch { Untried { why } => fail Stopped { why }, _ => ? }
     if (try { given.maybe_text(said, "needs")? } catch { _ => .None }) is .Some(why) { fail Stopped { why } }
     said
 }
 
 /// How many changes are tried in the browser, if there are not more kinds of them than that.
-priv const MOST: u64 = 150
+const MOST: u64 = 150
 /// Write the page first. This does as many changes to it as there is time for.
 pub fn look(spec: Spec, dir: str, upto: u64) -> Looked needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd, std.sys.IoError } {
     let m = given.Machine.new(lower(spec))?
@@ -830,13 +838,16 @@ pub fn look(spec: Spec, dir: str, upto: u64) -> Looked needs { std.sys.Env, std.
             let table = x.m.base(of)
             let by: Option<(u64, bool)> = .None
             if order is .Some(o) { by = .Some((if o.by == "id" { 0 } else { x.m.field_of(table, o.by)? + 1 }, o.down)); if o.by != "id" { if x.m.things[table].kinds[x.m.field_of(table, o.by)?] == .Text { sorted = true } } }
-            x.shows.push(Listed { set: of, table, fields: fields.clone(), order: by })
+            let seeks = x.seeking(set, table, order)?
+            for o in seeks.orders { if o.by != "id" { let k = x.m.things[table].kinds[x.m.field_of(table, o.by)?]; if k == .Text || k == .Ref { sorted = true } } }
+            x.shows.push(Listed { set: of, table, fields: fields.clone(), order: by, asked: LookedFor { by: seeks.filters.map { _ => 0u64 }, shown: seeks.step }, seeks: move seeks })
         }
         .Form { thing, fields } => { let t = spec.thing(thing) ?? 0; let all: Vec<u64> = []; for f in fields { all.push(x.m.field_of(t, f)?) }; x.forms.push(Filling { table: t, fields: all }) }
         _ => {}
     } } }
     if sorted {
         for t in x.m.things.clone() { for i in 0..t.fields.len() { if t.kinds[i] == .Text { for id in 0..=IDS { given.place(mut x.m.texts, dressed_text(t.fields[i], id)) } } } }
+        given.place(mut x.m.texts, "") // what belongs to nothing goes by this
         for k in 0..6u64 { given.place(mut x.m.texts, "$AGAIN $k </li>") }
         let j = Json.new()
         j.open('{')

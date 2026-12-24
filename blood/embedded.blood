@@ -165,8 +165,9 @@ function readScreen() {
         columns: [...li.querySelectorAll('dl > div')].map((d) => [text(d.querySelector('dt')), text(d.querySelector('dd'))]),
         controls: controls(li),
       }))
+      const finder = e.querySelector('.find'), count = e.querySelector('.found'), more = e.querySelector('.more')
       const bare = items.find((li) => !li.firstElementChild)
-      return [{ list: text(label), rows, ...(bare ? { empty: text(bare) } : {}) }]
+      return [{ list: text(label), ...(finder || count ? { find: finder ? controls(finder) : [], count: text(count) } : {}), rows, ...(bare ? { empty: text(bare) } : {}), ...(more && seen(more) ? { more: text(more) } : {}) }]
     }
     if (e.querySelector('button, p > a')) return [{ buttons: [...e.querySelectorAll('button, a')].filter(seen).map(pressed) }]
     return e.matches('.group > h2') ? [] : [{ says: text(e) }]
@@ -203,7 +204,7 @@ function measure() {
   for (const e of document.querySelectorAll('body *')) {
     const control = e.matches('button, input, select, a')
     const words = [...e.childNodes].filter((n) => n.nodeType === 3 && n.textContent.trim())
-    if ((!control && !words.length) || e.closest('option, script, style') || !visible(e)) continue
+    if ((!control && !words.length) || e.closest('option, script, style, [role=status]') || !visible(e)) continue
     const rects = () => (control ? [e.getBoundingClientRect()] : words.flatMap((n) => { const r = document.createRange(); r.selectNodeContents(n); return [...r.getClientRects()] })).filter((r) => r.width && r.height)
     e.scrollIntoView({ block: 'center', inline: 'nearest' })
     const all = rects()
@@ -305,6 +306,7 @@ function under([what, ...with_]) {
   if (what === 'remove') return void logic.change(() => logic[name].remove((r) => r.id === id))
   if (what === 'set') return void logic.change(() => logic[name].set((r) => r.id === id, to))
   if (what === 'again') return void window.again()
+  if (what === 'afresh') { history.replaceState(null, '', '/'); return void window.again() }
   if (what === 'many') return logic[name].rows.length
   if (what === 'said') return document.querySelector('[role=alert]')?.textContent ?? ''
   if (what === 'held') return document.activeElement !== document.body
@@ -333,6 +335,8 @@ async function walk(tab, steps, trouble) {
       else if (what === 'tick') await at(a).setChecked(b)
       else if (what === 'choose') await at(a).selectOption({ index: b })
       else if (what === 'size') await tab.setViewportSize({ width: a, height: b })
+      else if (what === 'back') { await tab.goBack(); await tab.waitForTimeout(50) }
+      else if (what === 'heard') { await tab.waitForTimeout(600); saw.push(await tab.evaluate((nth) => document.querySelectorAll('main section:has(> ul)')[nth].querySelector('[role=status]')?.textContent ?? '', a)) }
       else if (what === 'measure') saw.push(await tab.evaluate(measure))
       else if (what === 'tabs') saw.push(await tabs(tab, a))
       else if (what === 'follow') { await at(a).click(); await tab.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))); saw.push(await tab.evaluate(landed)) }

@@ -2,7 +2,7 @@
 // design/find/README.md says what each part of it promises.
 import { afterAll, describe, expect, test } from 'bun:test'
 import { compile } from 'svelte/compiler'
-import { ask, build, now, read, ReadError, says, units, write } from './given'
+import { ask, build, lift, now, own, read, ReadError, says, units, write } from './given'
 import { dir, lock } from './helpers'
 import { pageOf } from './page'
 import { browser, type Tab } from './tab'
@@ -224,4 +224,20 @@ describe.skipIf(!open)('in a browser', () => {
     await box(tab).fill('x'.repeat(200))
     expect(await tab.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0)
   }), 30_000)
+})
+
+describe('given lift', () => {
+  const code = (more: string) => own(`${ISSUES}${more}`, 'svelte')
+  for (const some of [...ALL, ALL.join('\n')]) test(`reads them back from the page: ${some.split('\n').length > 1 ? 'all of them' : some}`, () => {
+    const back = lift(code(some))
+    expect(back.sentences.filter((x) => some.includes(x))).toEqual(some.split('\n'))
+    expect(back.sentences).toContain('Show issues as a list with title, author, stage, due and points, newest first.')
+    expect(back.unknown.filter((x) => x.includes('Issues.svelte'))).toEqual([])
+  })
+  test('tells what somebody added to it, as no sentence says that', () => {
+    const changed = code(ALL.join('\n')).map((x) => ({ ...x, text: x.text.replace('      .toSorted(', '      .filter((x) => x.points > 3)\n      .toSorted(') }))
+    const back = lift(changed)
+    expect(back.unknown.some((x) => x.includes('const theFound'))).toBe(true)
+    expect(back.sentences.some((x) => x.startsWith('Show a search box'))).toBe(false)
+  })
 })

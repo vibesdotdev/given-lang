@@ -112,9 +112,12 @@ fn Lifter.walk(mut l: Lifter, p: u64, id: u32, row: Option<Row>, mut fields: Vec
             let list = l.sorted_by(b.expression)
             let name = l.name(b.pattern)
             let set = l.set(list.0)
+            let sought: Option<(SetOf, Option<Order>, Vec<Meaning>)> = if l.words(b.expression).starts_with("theFound") { l.sought(p) } else { .None }
+            if sought is .Some(all) { set = .Some(all.0.clone()) }
             let .Some(s) = set else { l.only(node.start, "each", b.expression); return }
             if name.is_empty() { l.only(node.start, "each", b.expression); return }
             let order: Option<Order> = if list.1 == 0 { .None } else { l.order(list.1, s.shape) }
+            if sought is .Some(all) { order = all.1.clone(); l.meanings.append_move(all.2.clone()) }
             if list.1 != 0 && order.is_none() { l.missed(node.start, "the order of ${s.set}") }
             let at = l.meanings.len()
             let shown: Vec<Column> = []
@@ -125,7 +128,7 @@ fn Lifter.walk(mut l: Lifter, p: u64, id: u32, row: Option<Row>, mut fields: Vec
         .IfBlock(b) => { // {#if $activeUsers.some((x) => x.id === user.id)}
             if row is .Some(r) {
                 if b.alternate == 0 { if l.is_in(b.condition, r.name) is .Some(s) { l.walk(p, b.consequent, .Some(Row { name: r.name.clone(), set: r.set.clone(), within: s.set.clone() }), mut fields, mut walked); return } }
-            } else if l.words(b.condition) == "$$refusal" { return }
+            } else if l.words(b.condition) == "$$refusal" || (l.words(b.condition).starts_with("theFound.length > ") && l.sought(p).is_some()) { return }
             l.only(node.start, "if", b.condition)
         }
         .AwaitBlock(b) => l.only(node.start, "await", b.expression)
@@ -254,6 +257,7 @@ fn Lifter.element(mut l: Lifter, p: u64, id: u32, name: str, e: runes.template.E
         l.meanings.push(.Form { thing: l.shapes[t].name.clone(), fields: all })
         return true
     }
+    if among(l.attribute_text(p, e.attributes, "class") ?? "", "find found heard") && l.sought(p).is_some() { return true } // read where its list is
     let inside = l.children(p, e.fragment)
     if name == "p" && !inside.is_empty() { if l.text_only(p, inside) is .Some(text) { l.meanings.push(.Text { text: text.clone() }); return true } }
     if row is .Some(r) { if name == "input" || name == "select" {
@@ -359,4 +363,88 @@ fn Lifter.click(mut l: Lifter, id: u32, row: Row) -> Option<Vec<Effect>> {
     } }
     let d = l.body("button", 0, [], a.body, scope)
     if d.unknown.is_empty() { .Some(d.does.clone()) } else { .None }
+}
+
+// ---- what can be looked for in a list, which a page always writes in one way
+
+/// A text in quotes, or nothing.
+fn Eater.quoted(mut e: Eater) -> Option<str> {
+    if !e.eat("\"") { return .None }
+    let from = e.at
+    while e.at < e.text.len && e.text.byte(e.at) != '"' { e.at += 1 }
+    let out = cut(e.text, from, e.at)
+    if e.eat("\"") { .Some(out) } else { .None }
+}
+/// From just after this to just before that.
+fn part_after(text: str, start: str, end: str) -> Option<str> {
+    let from = std.text.find(text, start) ?? { return .None }
+    let to = std.text.find_from(text, end, from + start.len) ?? { return .None }
+    .Some(cut(text, from + start.len, to))
+}
+/// `$issues` with what is looked for in it: what is shown, in what order, and the sentences. Nothing if any of it is not as expected.
+fn Lifter.sought(l: Lifter, p: u64) -> Option<(SetOf, Option<Order>, Vec<Meaning>)> {
+    let text = l.pages[p].text.clone()
+    let found = part_after(text, "const theFound = $$derived.by(() => {", "\n  })")?
+    let x = Eater { text: "${part_after("$found\n", "return $$", "\n")?}\n" }
+    let code = x.word()
+    let s: SetOf = if l.table(code) is .Some(t) { SetOf { set: l.plural(t), shape: t } } else { l.view(code)? }
+    let out: Vec<Meaning> = []
+    if part_after(found, ".filter((x) => has(typed", "))\n") is .Some(fields) {
+        let by: Vec<str> = []
+        for one in fields.split(", ") {
+            if one.is_empty() { continue }
+            let at = std.text.find(one, "x.") ?? { return .None }
+            let e = Eater { text: one.clone(), at: at + 2 }
+            by.push(l.code_name(s.shape, e.word())?)
+            if !(at == 0 && e.at == one.len) && !(one.starts_with("the") && cut(one, 0, at).ends_with(".get(") && cut(one, e.at, one.len) == ")") { return .None }
+        }
+        out.push(.Seek { set: s.set.clone(), how: "search", by, step: 0 })
+    }
+    let asks = part_after(text, "const theSearch = looking(", ")\n")?
+    let e = Eater { text: asks.clone(), at: (std.text.find(asks, ", {") ?? { return .None }) + 3 }
+    let filters: Vec<str> = []
+    while !e.eat("}, [") {
+        if e.eat(" }, [") { break }
+        if e.eat(",") {}
+        if !e.eat(" ") { return .None }
+        filters.push(e.quoted()?)
+        if !e.eat(": ") { return .None }
+        if e.eat("undefined") || e.eat("['yes', 'no']") { continue }
+        if !e.eat("[") { return .None }
+        loop { e.quoted()?; if !e.eat(", ") { break } }
+        if !e.eat("]") { return .None }
+    }
+    if !filters.is_empty() { out.push(.Seek { set: s.set.clone(), how: "filter", by: filters.clone(), step: 0 }) }
+    let sorts: Vec<str> = []
+    while !e.eat("], ") {
+        if !sorts.is_empty() { e.eat(", ") }
+        let way = e.quoted()?
+        let field = if way.starts_with("-") { cut(way, 1, way.len) } else { way }
+        if !sorts.contains(field) { sorts.push(field) }
+    }
+    if !sorts.is_empty() { out.push(.Seek { set: s.set.clone(), how: "sort", by: sorts.clone(), step: 0 }) }
+    // Anything else in it is something that somebody added, and no sentence would say it.
+    let chosen = ".filter((x) => ${std.text.join(filters.map { f => "is(by[\"$f\"], x.${camel(f)})" }, " && ")})"
+    let known: Vec<str> = ["const typed = words($$theSearch.search)", "const { by } = $$theSearch", "const { sort } = $$theSearch", "return $$$code", chosen, ".toSorted((a, b) =>"]
+    let lines = found.split("\n").map { y => std.text.trim(y) }
+    for i in 0..lines.len() {
+        let y = lines[i]
+        if y.is_empty() || known.contains(y) || y.starts_with(".filter((x) => has(typed") || (i + 1 == lines.len() && (y.starts_with("a.") || y.starts_with("b.") || y.starts_with(".toSorted((a, b) => "))) { continue }
+        if !(y.starts_with("sort === \"") && y.ends_with(" :") && sorts.any({ f => std.text.contains(y, ".${camel(f)}") })) { return .None }
+    }
+    let step = std.num.parse_i64(cut(e.text, e.at, e.text.len)) ?? { return .None }
+    if step > 0 { out.push(.Seek { set: s.set.clone(), how: "part", by: [], step }) }
+    let order: Option<Order> = .None
+    if std.text.contains(found, ".toSorted(") { // the last way to compare is the list's own
+        let before = if sorts.is_empty() { "=> " } else { " :\n" }
+        let from = (std.text.rfind(found, before) ?? { return .None }) + before.len
+        let c = Eater { text: std.text.trim(cut(found, from, found.len)) }
+        let first = c.word()
+        if !c.eat(".") { return .None }
+        let field = c.word()
+        if !(c.eat(" - ") || c.eat(".localeCompare(")) { return .None }
+        let by = if field == "id" { "id" } else { l.code_name(s.shape, field)? }
+        if by != "id" || first == "b" { order = .Some(Order { by, down: first == "b" }) }
+    }
+    .Some((s, order, out))
 }
