@@ -122,10 +122,11 @@ describe('midnight on a server', () => {
     // What day it is isn't told to a page that doesn't show it.
     expect(JSON.stringify(pages[0]!.at(-1))).not.toContain('"today"')
   }, 60_000)
+  // It writes a day in the reader's words, from the day it was sent and not from what time it is.
   test('leaves nothing to the page: it has no clock, and no rule about days', () => {
     const page = readdirSync(join(out('app'), 'svelte'), { recursive: true, encoding: 'utf8' }).filter((f) => /\.(ts|svelte)$/.test(f))
     expect(page.length).toBeGreaterThan(5)
-    for (const f of page) expect([f, /startClock|calendar\(|today\.rows|new Date|Date\.now/.exec(readFileSync(join(out('app'), 'svelte', f), 'utf8'))?.[0]]).toEqual([f, undefined])
+    for (const f of page) expect([f, /startClock|calendar\(|today\.rows|new Date(?!\(`)|Date\.now/.exec(readFileSync(join(out('app'), 'svelte', f), 'utf8'))?.[0]]).toEqual([f, undefined])
   })
   test('that went by while it was off comes before the first answer, day by day and once', async () => {
     const file = join(at, `${++files}.sqlite`)
