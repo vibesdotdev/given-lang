@@ -121,7 +121,7 @@ is held to the sentences like any other: it can look like anything, as long as w
 
 ## In which order
 
-Each step is a pull request that leaves everything working.
+Each step leaves everything working, and from step 3 on ends with [an app](../apps/README.md) that couldn't be made before.
 
 1. **Patterns, with TypeScript and Svelte.** What they write has to stay the same to the letter, which `tests/kept` shows.
 2. **Pages are looked at by what a person finds,** and no longer by how our Svelte is laid out.
