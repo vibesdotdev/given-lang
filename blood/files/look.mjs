@@ -780,6 +780,12 @@ async function reopened(tab) {
   await offered(tab)
 }
 
+/** A page that is busy forever answers nothing, not even that it is. */
+function soon(answer, many = 1) {
+  let over
+  return Promise.race([answer, new Promise((_, no) => { over = setTimeout(() => no(new Error('The page is busy with something that never ends, and does not answer any more.')), 60_000 + 200 * many) })]).finally(() => clearTimeout(over))
+}
+
 /** Each step is a list: what to do, and with what. Gives what was seen by each step that looks at something, and stops when one can't be done. */
 async function walk(tab, steps, trouble) {
   const saw = []
@@ -827,10 +833,10 @@ async function walk(tab, steps, trouble) {
   for (let i = 0; i < steps.length; i++) {
     const [what, ...with_] = steps[i]
     try {
-      if (!inside.includes(what)) { const said = await does[what](with_); if (looks.includes(what)) saw.push(said); continue }
+      if (!inside.includes(what)) { const said = await soon(does[what](with_)); if (looks.includes(what)) saw.push(said); continue }
       let to = i
       while (to < steps.length && inside.includes(steps[to][0])) to++
-      const done = await tab.evaluate((all) => look.steps(all), steps.slice(i, to))
+      const done = await soon(tab.evaluate((all) => look.steps(all), steps.slice(i, to)), to - i)
       saw.push(...done.saw)
       if (done.failed) return { saw, stopped: { at: i + done.failed.at, why: done.failed.why.split('\n')[0] } }
       if (done.reload !== undefined) { i += done.reload; await reopened(tab) } else i = to - 1

@@ -77,7 +77,8 @@ const MISTAKES: [string, string, string | RegExp, string, RegExp][] = [
   ['doesn\'t say that it was removed', PAGES, 'if (done) { tell(done);', 'if (done) {', /nobody is told that/],
 ]
 const MISTAKES_REFUSED: typeof MISTAKES = [
-  ['still says what was refused on the page before', APP, '{#key $here.path}', "<p role=\"alert\" {@attach (e) => { const w = new MutationObserver(() => { const t = document.querySelector('main [role=alert]')?.textContent; if (t) e.textContent = t }); w.observe(document.body, { subtree: true, childList: true, characterData: true }) }}></p>\n{#key $here.path}", /nothing was refused/],
+  ['still says what was refused on the page before', APP, 'void $here; change(() => {}); arrived()', 'void $here; arrived()', /nothing was refused|is told|says/],
+  ['hangs once something was refused', 'page.ts', '  return refusal', '  refusal.subscribe((text) => { while (text); })\n  return refusal', /never ends/],
   ['closes it when it is refused', FORM, 'issues.add({ ...values }))) return', 'issues.add({ ...values }))) return dialog?.close()', /no form is open|told why/],
   ['forgets what was typed when it is refused', FORM, 'issues.add({ ...values }))) return', 'issues.add({ ...values }))) return void (values = blank())', /should have/],
   ['forgets it on the page of each', 'ChangeIssue.svelte', '{ ...typed }))) end()', '{ ...typed })) || true) typed = {}', /should have/],
