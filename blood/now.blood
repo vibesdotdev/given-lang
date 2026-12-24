@@ -55,7 +55,7 @@ priv fn put_first(lines: Vec<Line>, i: u64, mut order: Vec<u64>) {
 }
 
 /// The set that each one of has this beside it.
-priv fn beside(m: Meaning) -> str { match m { .Button { m: b } => b.set.clone() ?? "", .Input { set, .. } => set.clone(), _ => "" } }
+priv fn beside(m: Meaning) -> str { match m { .Button { m: b } => b.set.clone() ?? "", .Input { set, .. } | .Edit { set, .. } => set.clone(), _ => "" } }
 /// What the page says about itself comes first, and what each of a set has beside it after the first list of that set. Where things
 /// go is last, as it is about all of them.
 priv fn page_lines(lines: Vec<Line>) -> Vec<Line> {
@@ -63,8 +63,9 @@ priv fn page_lines(lines: Vec<Line>) -> Vec<Line> {
     let listed: Vec<str> = []
     for l in lines { if l.m is .Head { .. } { out.push(l.clone()) } }
     for l in lines { if l.m is .Header { .. } { out.push(l.clone()) } }
+    for l in lines { if l.m is .Page { .. } | .PageOf { .. } { out.push(l.clone()) } }
     for l in lines {
-        if l.m is .Head { .. } | .Header { .. } | .Put { .. } { continue }
+        if l.m is .Head { .. } | .Header { .. } | .Put { .. } | .Page { .. } | .PageOf { .. } { continue }
         if !beside(l.m).is_empty() { continue }
         out.push(l.clone())
         if l.m is .Show { set, .. } { if !listed.contains(set) {

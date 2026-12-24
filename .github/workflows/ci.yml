@@ -57,8 +57,9 @@ jobs:
         run: bun install --frozen-lockfile --cwd site
       - if: matrix.name == 'prove' # a solver, which is all that makes proofs possible
         run: python3 -m venv /tmp/z3 && /tmp/z3/bin/pip install -q z3-solver==5.5.0.0 && echo "GIVEN_SOLVER=/tmp/z3/bin/z3" >> "$GITHUB_ENV"
-      - if: matrix.name == 'look' || matrix.name == 'seen' # a browser
+      - name: Get a browser, for a test that uses one
         run: |
+          grep -q "playwright\|'./tab'" "tests/${{ matrix.name }}.test.ts" || exit 0
           npm install --prefix "$RUNNER_TEMP/browser" playwright@1.63.0
           "$RUNNER_TEMP/browser/node_modules/.bin/playwright" install --with-deps chromium
           echo "NODE_PATH=$RUNNER_TEMP/browser/node_modules" >> "$GITHUB_ENV"

@@ -8,7 +8,7 @@ fn Way.say(mut w: Way, m: Meaning) { w.out.push(w.spec.say(m)) }
 /// Take the sentence as one of the kinds there are.
 fn Way.sentence(mut w: Way) fails { Trouble } {
     w.asks = false
-    match w.pick(14) {
+    match w.pick(16) {
         0 => w.when()?
         1 => w.every()?
         2 => w.who_may()?
@@ -22,6 +22,8 @@ fn Way.sentence(mut w: Way) fails { Trouble } {
         10 => w.turned_round()?
         11 => w.how_often()?
         12 => w.placed()?
+        13 => w.own_page()?
+        14 => w.ask_first()?
         _ => w.offer()?
     }
     w.must(w.done() && !w.out.is_empty())?
@@ -1334,7 +1336,9 @@ fn Way.offer(mut w: Way) fails { Trouble } {
     if w.eat("there should be") || w.eat("there must be") || w.eat("there is") || w.any("add show") || w.eat("we need") || w.eat("i want") || w.eat("i need") {
         if w.eat("form") {
             w.must(w.any("to for"))?
-            w.must(doing(w.word()?) == .Add || w.toks[w.i - 1].t == "new")?
+            let what = doing(w.word()?)
+            if what == .Change { return w.edit()? }
+            w.must(what == .Add || w.toks[w.i - 1].t == "new")?
             return w.form()?
         }
         w.must(w.eat("button") && w.any("to for that which"))?
@@ -1379,12 +1383,23 @@ fn Way.form(mut w: Way) fails { Trouble } {
     else { for f in w.spec.things[g.t].fields { fields.push(f.name.clone()) } }
     w.say(.Form { thing: w.spec.things[g.t].name.clone(), fields })
 }
+/// "edit a task", "update an open issue's title and due", "change a user with their name and email"
+fn Way.edit(mut w: Way) fails { Trouble } {
+    let g = w.described()?
+    let fields: Vec<str> = []
+    if w.any("with") || w.eat("'s") { loop { w.any("its their"); fields.push(w.field(g.t)?.name.clone()); if !w.any(", and") { break }; if w.eat("and") {} } }
+    else { for f in w.columns(g.t) { fields.push(f.name.clone()) } } // what it belongs to is settled, unless it is named
+    w.must(!fields.is_empty())?
+    let set = w.set_for(g)?
+    w.say(.Edit { set, fields })
+}
 /// What a button does, once "to" has been taken. One for adding something is a form, because there is something to fill in.
 fn Way.button(mut w: Way, label: str, beside: Option<Group>) fails { Trouble } {
     let start = w.i
     let said = w.word()?
     let what = doing(said)
     if what == .Add && label.is_empty() && beside.is_none() { return w.form()? }
+    if what == .Change && label.is_empty() && beside.is_none() { return w.edit()? } // there is something to fill in here too
     let g: Group = if beside is .Some(b) && w.any("it them") { b } else { w.group(false)? }
     w.must(!g.all)? // for all of them at once, the clear form has a button of its own
     let which = Some { from: w.many(g.t), so: [two(.Eq, row_id(), get("id", var("it")))] }
@@ -1414,10 +1429,21 @@ fn Way.placed(mut w: Way) fails { Trouble } {
     let at = w.i
     if w.pick(2) == 0 { return w.bar()? }
     w.i = at
-    let what: Vec<Shown> = [w.on_page()?]
-    while w.any(", and") { w.eat("and"); what.push(w.on_page()?) }
+    let what: Vec<Shown> = []
+    let its: Vec<bool> = []
+    loop { its.push(w.any("its their")); what.push(w.on_page()?); if !w.any(", and") { break }; let _ = w.eat("and") }
     if w.any("should must will") {}
+    if w.any("on") { return w.on_which(what, its)? }
     if w.any("go goes be is are sit sits stand stands appear appears shown show") { w.any("shown placed put") }
+    if w.any("on") { return w.on_which(what, its)? }
+    w.must(!its.contains(true))?
+    if w.any("open opens behind") {
+        w.any("with from by behind")
+        w.must(w.i < w.end && w.toks[w.i].quoted)?
+        w.i += 1
+        w.must(w.eat("button"))?
+        return w.say(.Put { what, spot: .Behind { label: w.toks[w.i - 2].raw.clone() } })
+    }
     if w.eat("in header") || w.eat("in header bar") || w.eat("in top bar") || w.eat("inside header") {
         if w.eat("bar") {}
         if w.eat("at top") {}
@@ -1438,13 +1464,129 @@ fn Way.placed(mut w: Way) fails { Trouble } {
     while w.any(", and") { w.eat("and"); under.push(w.on_page()?) }
     w.say(.Put { what: under, spot: .Below { what: what[0].clone() } })
 }
+/// `on the page "Issues"`, `on the "Issues" page`, "on the page of each issue", "on each issue's page"
+fn Way.on_which(mut w: Way, what: Vec<Shown>, its: Vec<bool>) fails { Trouble } {
+    if w.i < w.end && w.toks[w.i].quoted || (w.sees(0, "page") && w.i + 1 < w.end && w.toks[w.i + 1].quoted) {
+        w.must(!its.contains(true))?
+        let first = w.eat("page")
+        w.i += 1
+        let page = w.toks[w.i - 1].raw.clone()
+        if !first { w.must(w.eat("page"))? }
+        return w.say(.Put { what: what.clone(), spot: .On { page } })
+    }
+    let t = w.whose_page()?
+    w.shows_of(t, what, its)?
+}
+/// "The page of each issue", "each issue's page"
+fn Way.whose_page(mut w: Way) -> u64 fails { Trouble } {
+    let of = w.eat("page of")
+    w.must(w.any("each every all"))?
+    let g = w.described()?
+    w.must(g.so.is_empty() && (of || (w.eat("'s") && w.eat("page"))))?
+    g.t
+}
+/// These on the page of each `t`: of what belongs to it, only its own, which has to have been said.
+fn Way.shows_of(mut w: Way, t: u64, what: Vec<Shown>, its: Vec<bool>) fails { Trouble } {
+    let all: Vec<Shown> = []
+    for i in 0..what.len() { all.push(if what[i] is .List { set } { w.must(its[i])?; Shown.Its { set: set.clone(), by: "" } } else { what[i].clone() }) }
+    w.say(.Put { what: all, spot: .Of { thing: w.spec.things[t].name.clone() } })
+}
+/// "Every issue should have its own page at "/issues/" followed by its number", with "/issues/{id}" for the same, and
+/// "the page of each issue should show its status and its comments"
+fn Way.own_page(mut w: Way) fails { Trouble } {
+    if w.pick(2) == 1 {
+        let t = w.whose_page()?
+        w.any("should must will")
+        w.must(w.any("show shows have has list lists display displays contain contains"))?
+        let fields: Vec<str> = []
+        let what: Vec<Shown> = []
+        let its: Vec<bool> = []
+        loop {
+            let own = w.any("its their")
+            if w.sees_field(0, t) { fields.push(w.field(t)?.name.clone()) } else { what.push(w.on_page()?); its.push(own) }
+            if !w.any(", and") { break }
+            let _ = w.eat("and")
+        }
+        if !fields.is_empty() { w.say(.Facts { thing: w.spec.things[t].name.clone(), fields }) }
+        if !what.is_empty() { w.shows_of(t, what, its)? }
+        return
+    }
+    w.any("all every each")
+    let g = w.described()?
+    w.must(g.so.is_empty())?
+    w.any("should must will needs")
+    w.must(w.any("have has get gets"))?
+    w.any("its their")
+    w.any("own")
+    w.must(w.eat("page"))?
+    w.must(w.any("at with"))?
+    if w.any("address url path") { w.any("of like") }
+    w.must(w.i < w.end && w.toks[w.i].quoted)?
+    let at = w.toks[w.i].raw.clone()
+    w.i += 1
+    let last = at.split("/")
+    let end = last[last.len() - 1].clone()
+    let said = std.text.lower(end.replace("{", "").replace("}", "").replace("[", "").replace("]", "").replace(":", "").replace("<", "").replace(">", ""))
+    if !end.is_empty() {
+        w.must(said != std.text.lower(end))? // "/issues/7" is only one of them
+        at = cut(at, 0, at.len - end.len)
+    } else { w.must(w.eat("followed by") && (w.any("its their") || true))?; said = w.word()? }
+    let t = g.t
+    let all = w.fields_called(t, said)
+    let by = if !all.is_empty() { all[0].name.clone() } else { w.must(among(said, "id number"))?; "id" }
+    w.must(at.len > 0)?
+    w.say(.PageOf { thing: w.spec.things[t].name.clone(), at: if at.len > 1 { cut(at, 0, at.len - 1) } else { at }, by })
+}
+/// "Ask for confirmation before deleting an issue", "confirm before you remove an issue", "deleting an issue should ask first"
+fn Way.ask_first(mut w: Way) fails { Trouble } {
+    if w.any("ask confirm") {
+        w.any("people users someone them me")
+        while w.any("for confirmation first if whether they are really sure people user users") {}
+        w.must(w.any("before"))?
+        w.any("they you i people someone we")
+        w.must(doing(w.word()?) == .Remove)?
+        let g = w.described()?
+        w.must(g.so.is_empty())?
+        return w.say(.Ask { thing: w.spec.things[g.t].name.clone() })
+    }
+    w.must(doing(w.word()?) == .Remove)?
+    let g = w.described()?
+    w.must(g.so.is_empty() && w.any("should must needs has"))?
+    w.any("to")
+    w.must(w.any("ask be confirm need confirmed"))?
+    while w.any("for confirmation confirmed first if whether they are really sure people user users") {}
+    w.say(.Ask { thing: w.spec.things[g.t].name.clone() })
+}
 /// A header, what is in it, and whether it stays; or links to the sections; or a link.
 fn Way.bar(mut w: Way) fails { Trouble } {
+    let page = w.i < w.end && w.toks[w.i].quoted && w.i + 1 < w.end && w.toks[w.i + 1].t == "page"
+    if page || w.eat("page called") || w.eat("page named") { // `an "Issues" page at "/issues"`
+        w.must(w.i < w.end && w.toks[w.i].quoted)?
+        let name = w.toks[w.i].raw.clone()
+        w.i += if page { 2 } else { 1 }
+        w.must(w.any("at with"))?
+        if w.any("address url path") { w.any("of") }
+        w.must(w.i < w.end && w.toks[w.i].quoted)?
+        w.i += 1
+        return w.say(.Page { name, at: w.toks[w.i - 1].raw.clone() })
+    }
+    if w.i + 1 < w.end && w.toks[w.i].quoted && w.toks[w.i + 1].t == "button" { // `a "New issue" button that opens the form to add an issue`
+        let label = w.toks[w.i].raw.clone()
+        w.i += 2
+        w.any("that which to should")
+        w.must(w.any("open opens"))?
+        return w.say(.Put { what: [w.on_page()?], spot: .Behind { label } })
+    }
+    if w.eat("links to") || w.eat("link to") || w.eat("menu of") || w.eat("menu with") {
+        if w.any("all every each") || w.sees(0, "pages") { w.must(w.any("pages page"))?; return w.say(.Pages) }
+        w.i -= 2
+    }
     let stays = w.any("sticky fixed permanent persistent")
     if w.any("navigation nav navbar") { // "a navigation bar"
         w.must(!stays)?
         w.any("bar menu links")
-        w.any("to with for") && w.any("sections")
+        if w.any("to with for") { let _ = w.eat("links to"); w.any("all every each"); if w.any("pages") { return w.say(.Pages) }; w.any("sections") }
+        else if w.spec.has_pages() && !(w.spec.page.any { p => if p.m is .Put { spot, .. } { spot is .Section { .. } } else { false } }) { return w.say(.Pages) }
         return w.say(.Links)
     }
     if w.eat("link") {
@@ -1500,6 +1642,7 @@ fn Way.on_page(mut w: Way) -> Shown fails { Trouble } {
         return x
     }
     if w.eat("section") { w.must(w.i < w.end && w.toks[w.i].quoted)?; w.i += 1; return .Section { title: w.toks[w.i - 1].raw.clone() } }
+    if w.eat("links to pages") { w.must(w.spec.page.any { p => p.m is .Pages })?; return .Pages }
     if w.eat("links to sections") || w.eat("navigation") || w.eat("section links") { w.must(w.spec.page.any { p => p.m is .Links })?; return .Links }
     let from = w.i
     let best: Option<Shown> = .None

@@ -1426,8 +1426,12 @@ fn Reader.show(mut r: Reader) -> Vec<Meaning> fails { Trouble } {
     }
     if r.sees(0, "header") && r.sees(1, "at that") { return [r.header()?] }
     if r.eat("links to sections") { return [.Links] }
+    if r.eat("links to pages") { return [.Pages] }
+    if r.peek(0) == "page" && r.peek(1) == "called" { return [r.page()?] }
+    if r.starts_facts() { return [r.facts()?] }
     if r.eat("form") {
         r.expect("to")?
+        if r.eat("change") { return [r.edit()?] }
         r.expect("add")?
         let t = r.thing_named("a thing")?
         let fields: Vec<str> = []
@@ -1474,6 +1478,22 @@ fn Reader.show(mut r: Reader) -> Vec<Meaning> fails { Trouble } {
     }
     let order: Option<Order> = if r.starts_order() { .Some(r.order(t)?) } else { .None }
     [.Show { set, fields, order }]
+}
+/// "user with name and age", "active user with age"
+fn Reader.edit(mut r: Reader) -> Meaning fails { Trouble } {
+    let set = r.one_of()?
+    let t = r.of(set)
+    let fields: Vec<str> = []
+    if !r.eat("with") { fail r.not("I expected what can be changed in it ${r.at()}", "Such as: a form to change ${an(r.name(t))} with ${if r.spec.things[t].fields.is_empty() { "name" } else { listed(r.spec.things[t].fields.map { f => f.name.clone() }, "and") }}.") }
+    loop {
+        let f = r.word("a field")?
+        if f == "id" { fail r.not("an id never changes", "") }
+        r.field(t, f, .Text)?
+        if fields.contains(f) { fail r.not("$f is in this form twice", "") }
+        fields.push(f)
+        if !r.also() { break }
+    }
+    .Edit { set, fields }
 }
 fn Reader.starts_order(r: Reader) -> bool {
     let k: u64 = if r.peek(0) == "," { 1 } else { 0 }
@@ -1594,6 +1614,7 @@ fn Reader.sentence(mut r: Reader) -> Vec<Meaning> fails { Trouble } {
         return [.Guard { m: Guard { act: if verb == .Add { .Add } else { .Remove }, thing: r.name(t), field: .None, when: r.about(t)? } }]
     }
     if r.eat("show") { return r.show()? }
+    if r.peek(0) == "ask" && r.peek(1) == "before" { return [r.ask_first()?] }
     if r.eat("put") { return [r.put_on_page()?] }
     if r.peek(0) == "page" && r.i + 3 < r.toks.len() && r.toks[r.i + 3].quoted { return [r.head()?] }
     if r.sees(0, "each every") {
@@ -1604,6 +1625,7 @@ fn Reader.sentence(mut r: Reader) -> Vec<Meaning> fails { Trouble } {
             if k > 0 && among(r.toks[k].t, "checkbox input") && k + 1 < r.toks.len() && r.toks[k + 1].t == "for" { input = true }
         }
         r.i += 1
+        if quoted && r.peek(1) == "has" && r.peek(2) == "page" && r.peek(3) == "at" { return [r.page_of()?] }
         if input || quoted { return [r.each_has(input)?] }
     }
     if r.peek(1) == "is" && r.peek(2) == "answered" { return [r.outside()?] }
