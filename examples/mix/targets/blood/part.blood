@@ -8,7 +8,7 @@ extern service Browser { fn compare(a: [u8], b: [u8]) -> i32 = "given_compare"; 
 fn call(mut out: std.bytes.Bytes, ask: str) { out.push_str(" data-ask=\""); html(mut out, ask); out.push_byte('"') }
 fn in_set(v: std.json.Value, name: str, id: u64) -> bool {
     let all = need(need(v, "sets") ?? { return false }, name) ?? { return false }
-    for x in items(all) ?? { return false } { if number(x) ?? 0 == id.to_i64() { return true } }
+    for x in items(all) ?? { return false } { if (number(x) ?? -1) == id.to_i64() { return true } }
     false
 }
 «each t in reads»

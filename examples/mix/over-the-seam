@@ -1,0 +1,33 @@
+#!/usr/bin/env bun
+// A target for `given build … --to`, so that Given holds the whole to its sentences: every change that the checker tried is asked for with
+// the page's own code, over HTTP, from a server that keeps things in a file, and what the page then sees is what is compared. See hold.ts.
+
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { start } from './start'
+import { ask, take, seen, type View } from './targets/svelte/given'
+
+const message = await Bun.stdin.json()
+if (message.ask === 'generate') console.log(JSON.stringify({ files: [{ path: 'README.txt', text: 'Held over HTTP: see examples/mix/hold.ts.\n' }] }))
+else {
+  const kept = mkdtempSync(join(tmpdir(), 'given-mix-'))
+  const { url, stop } = await start(process.env.GIVEN_MIX_OUT!, Number(process.env.GIVEN_MIX_PORT), ['--pretend', `--db=${join(kept, 'app.db')}`])
+  try {
+    const results = []
+    for (const { world, me, change } of message.cases) {
+      const put = await fetch(`${url}/given/situation`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(world) })
+      if (!put.ok) throw new Error(`${await put.text()} ${JSON.stringify(world)}`)
+      const { do: does, set, id, row, with: values, button, every } = change
+      const what = does === 'add' ? { do: 'add', set, id: row.id, with: Object.fromEntries(Object.entries(row).filter(([k]) => k !== 'id')) }
+        : does === 'remove' ? { do: 'remove', set, id } : does === 'press' ? { do: 'press', button, ...(id === undefined ? {} : { id }) }
+        : does === 'tick' ? { do: 'tick', every } : { do: 'set', set, id, with: values }
+      take({ run: '', turn: 0 })
+      const answer = await ask(what, url, 1, { 'given-me': String(me) })
+      if (answer.failed || answer.cannot) throw new Error(`${answer.failed ?? answer.cannot} ${JSON.stringify(change)}`)
+      const { things, sets, numbers } = seen.value as View
+      results.push({ world: things, sets, numbers, ...(answer.refused ? { refused: answer.refused } : {}) })
+    }
+    console.log(JSON.stringify({ results }))
+  } finally { await stop(); rmSync(kept, { recursive: true }) }
+}

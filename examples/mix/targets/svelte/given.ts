@@ -39,13 +39,13 @@ class Why extends Live<string> {
 export const refusal = new Why()
 
 /** Asks the server for a change. When there is no answer it is asked again with the same `once`, so that it can't be done twice. */
-export async function ask(what: Record<string, unknown>, where = '', tries = 3): Promise<Answer> {
+export async function ask(what: Record<string, unknown>, where = '', tries = 3, headers: Record<string, string> = {}): Promise<Answer> {
   const body = JSON.stringify({ ask: what, once: crypto.randomUUID() })
   let answer: Answer = { failed: "The server can't be reached, so nothing is known to have changed." }
   for (let i = 0; i < tries; i++) {
     if (i) await new Promise((r) => setTimeout(r, 300 * i))
     try {
-      const r = await fetch(`${where}/given/ask`, { method: 'POST', headers: { 'content-type': 'application/json' }, body })
+      const r = await fetch(`${where}/given/ask`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body, signal: AbortSignal.timeout(10000) })
       answer = await r.json()
       break
     } catch { /* it may have been done all the same, and then asking again says so */ }

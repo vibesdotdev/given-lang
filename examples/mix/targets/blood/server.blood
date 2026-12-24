@@ -7,10 +7,13 @@ namespace app
 struct Kept { db: bsqlite.Database, w: World, run: u64, turn: u64 = 1, sees: str, broken: bool = false, last: Vec<(str, Answer)> = [], errands: Vec<Errand> = [], due: Vec<u64> = [] }
 struct Answer { status: u16, body: str, changed: bool = false }
 /// Something that code of ours in another language was asked to do for someone, and may ask one change for.
-struct Errand { ticket: str, who: u64, button: i64, id: u64, born: u64, conn: u64, answer: str = "" }
+struct Errand { ticket: str, who: u64, button: i64, id: u64, born: u64, conn: u64, once: str, answer: str = "" }
 
 fn shown_to(w: World) -> str { bytes_text(view(w)) }
-fn envelope(k: Kept) -> str { "\"run\":\"${k.run}\",\"turn\":${k.turn},\"view\":${k.sees}" }
+/// The world as one person has it: what is "mine" depends on who that is.
+fn as_seen_by(w: World, who: u64) -> World { let out = w.clone(); «if me»out.me = who; «end»out }
+fn there(w: World, who: u64, button: i64, which: u64) -> bool { beside(«if me»as_seen_by(w, who)«else»w«end», button, which) }
+fn envelope(k: Kept, who: u64) -> str { "\"run\":\"${k.run}\",\"turn\":${k.turn},\"view\":${if who == 0 { k.sees.clone() } else { shown_to(as_seen_by(k.w, who)) }}" }
 fn telling(key: str, why: str) -> str { "{\"$key\":${std.json.encode<str>(why)}}" }
 
 /// The world, the file it is kept in, and all that happens to them.
@@ -40,12 +43,9 @@ fn give(slot: std.sync.Mutex<Option<Kept>>, move k: Kept) needs { std.sys.Fs } {
 /// anew when the program starts again.
 fn Kept.change(mut k: Kept, who: u64, ask: std.json.Value) -> Answer needs { std.sys.Fs } {
     if k.broken { return Answer { status: 503, body: telling("failed", "The last change could not be kept, so nothing is changed any more.") } }
-    let next = k.w.clone()
-    «if me»
-    next.me = who
-    «end»
+    let next = as_seen_by(k.w, who)
     try { decide(mut next, ask)? } catch {
-        Refused { why, statement } => return Answer { status: 409, body: "{\"refused\":${std.json.encode<str>(why)},\"statement\":${std.json.encode<str>(statement)},${envelope(k)}}" }
+        Refused { why, statement } => return Answer { status: 409, body: "{\"refused\":${std.json.encode<str>(why)},\"statement\":${std.json.encode<str>(statement)},${envelope(k, who)}}" }
         Odd { what } => return Answer { status: 400, body: telling("cannot", what) }
     }
     «if me»
@@ -56,9 +56,19 @@ fn Kept.change(mut k: Kept, who: u64, ask: std.json.Value) -> Answer needs { std
         k.w = next
         k.turn += 1
         k.sees = shown_to(k.w)
-        return Answer { status: 200, body: "{\"done\":true,${envelope(k)}}", changed: true }
+        return Answer { status: 200, body: "{\"done\":true,${envelope(k, who)}}", changed: true }
     }
-    Answer { status: 200, body: "{\"done\":true,${envelope(k)}}" }
+    Answer { status: 200, body: "{\"done\":true,${envelope(k, who)}}" }
+}
+/// What was said to this before, if it was asked before.
+fn Kept.answered(k: Kept, once: str) -> Option<Answer> {
+    if !once.is_empty() { for old in k.last { if old.0 == once { return .Some(Answer { status: old.1.status, body: old.1.body.clone() }) } } }
+    .None
+}
+fn Kept.remember(mut k: Kept, once: str, answer: Answer) {
+    if once.is_empty() { return }
+    if k.last.len() >= 256 { k.last = k.last.slice(128, k.last.len()) }
+    k.last.push((once.clone(), answer.clone()))
 }
 fn Kept.asked(mut k: Kept, who: u64, body: [u8], all: bool) -> Answer needs { std.sys.Fs } {
     try {
@@ -66,11 +76,11 @@ fn Kept.asked(mut k: Kept, who: u64, body: [u8], all: bool) -> Answer needs { st
         only_has(v, ["ask", "once"])?
         let ask = need(v, "ask")?
         let once = if member(v, "once") is .Some(x) { text(x)? } else { "" }
-        if !once.is_empty() { for old in k.last { if old.0 == once { return Answer { status: old.1.status, body: old.1.body.clone() } } } }
+        if k.answered(once) is .Some(old) { return old }
         if !all { page_asks(ask)? }
-        if member(ask, "button") is .Some(b) { if member(ask, "id") is .Some(which) { if !beside(k.w, number(b)?, id_of(which)?) { return Answer { status: 409, body: "{\"gone\":\"That is no longer there.\",${envelope(k)}}" } } } }
+        if member(ask, "button") is .Some(b) { if member(ask, "id") is .Some(which) { if !there(k.w, who, number(b)?, id_of(which)?) { return Answer { status: 409, body: "{\"gone\":\"That is no longer there.\",${envelope(k, who)}}" } } } }
         let answer = k.change(who, ask)
-        if !once.is_empty() { if k.last.len() >= 256 { k.last = k.last.slice(128, k.last.len()) }; k.last.push((once, answer.clone())) }
+        k.remember(once, answer)
         answer
     } catch { Odd { what } => Answer { status: 400, body: telling("cannot", what) } }
 }
@@ -78,7 +88,7 @@ fn Kept.asked(mut k: Kept, who: u64, body: [u8], all: bool) -> Answer needs { st
 pub layer Keeper.Live(path: str, everything: bool): Keeper needs { std.sys.Fs, std.sys.Clock, std.sys.Random } fails { Odd } {
     let slot: std.sync.Mutex<Option<Kept>> = started(path)?
     defer closed(move slot)
-    fn sees() -> str { let .Some(k) = take(slot) else { return "{}" }; let out = "{${envelope(k)}}"; give(slot, move k); out }
+    fn sees() -> str { let .Some(k) = take(slot) else { return "{}" }; let out = "{${envelope(k, 0)}}"; give(slot, move k); out }
     fn ask(who: u64, body: [u8]) -> Answer { let .Some(k) = take(slot) else { return busy() }; let out = k.asked(who, body, everything); give(slot, move k); out }
     fn begin(who: u64, ask: [u8], conn: u64) -> Option<str> { let .Some(k) = take(slot) else { return .None }; let out = begun(mut k, who, ask, conn); give(slot, move k); out }
     fn errand(body: [u8]) -> Answer { let .Some(k) = take(slot) else { return busy() }; let out = k.errand_asks(body); give(slot, move k); out }
@@ -141,12 +151,14 @@ fn begun(mut k: Kept, who: u64, body: [u8], conn: u64) -> Option<str> needs { st
     let button = number(need(ask, "button") ?? { return .None }) ?? { return .None }
     let which = if member(ask, "id") is .Some(x) { id_of(x) ?? 0 } else { 0 }
     if !is_errand(button) || k.broken { return .None }
-    if member(ask, "id").is_some() && !beside(k.w, button, which) { return .None }
+    if member(ask, "id").is_some() && !there(k.w, who, button, which) { return .None }
+    let once = if member(v, "once") is .Some(x) { text(x) ?? "" } else { "" }
+    if k.answered(once).is_some() { return .None }
     let now = std.sys.Clock.now()
     k.errands.retain { e => now - e.born < 60000000000 }
     let ticket = std.text.to_hex(std.sys.Random.bytes(16) ?? { return .None })
-    k.errands.push(Errand { ticket: ticket.clone(), who, button, id: which, born: now, conn })
-    .Some("{\"ticket\":\"$ticket\",\"button\":$button,\"id\":$which,${envelope(k)}}")
+    k.errands.push(Errand { ticket: ticket.clone(), who, button, id: which, born: now, conn, once })
+    .Some("{\"ticket\":\"$ticket\",\"button\":$button,\"id\":$which,\"things\":${bytes_text(view_for(as_seen_by(k.w, who), button))}}")
 }
 /// It is given one change for one ticket. The ticket says for whom, so it can't be for anybody else.
 fn Kept.errand_asks(mut k: Kept, body: [u8]) -> Answer needs { std.sys.Fs } {
@@ -159,10 +171,17 @@ fn Kept.errand_asks(mut k: Kept, body: [u8]) -> Answer needs { std.sys.Fs } {
         for i in 0..k.errands.len() { if k.errands[i].ticket == ticket { found = true; at = i } }
         if !found { return Answer { status: 403, body: telling("cannot", "Nobody asked for that.") } }
         k.errands[at].ticket = ""
+        let who = k.errands[at].who
+        let once = k.errands[at].once.clone()
+        if k.answered(once) is .Some(old) { k.errands[at].answer = old.body.clone(); return old }
         let of = need(v, "of")?
         for one in items(of)? { may_be_asked(k.errands[at].button, one)? }
-        if k.errands[at].id != 0 && !beside(k.w, k.errands[at].button, k.errands[at].id) { Answer { status: 409, body: "{\"gone\":\"That is no longer there.\",${envelope(k)}}" } }
-        else { k.change(k.errands[at].who, json_of(std.bytes.of_str("{\"do\":\"all\",\"of\":${std.json.encode<std.json.Value>(of)}}"))?) }
+        if k.errands[at].id != 0 && !there(k.w, who, k.errands[at].button, k.errands[at].id) { Answer { status: 409, body: "{\"gone\":\"That is no longer there.\",${envelope(k, who)}}" } }
+        else {
+            let done = k.change(who, json_of(std.bytes.of_str("{\"do\":\"all\",\"of\":${std.json.encode<std.json.Value>(of)}}"))?)
+            k.remember(once, done)
+            done
+        }
     } catch { Odd { what } => Answer { status: 400, body: telling("cannot", what) } }
     if at < k.errands.len() && k.errands[at].ticket.is_empty() { k.errands[at].answer = answer.body.clone() }
     answer

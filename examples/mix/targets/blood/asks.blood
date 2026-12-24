@@ -26,12 +26,10 @@ pub fn read_«snake t.name»(v: std.json.Value, id: u64) -> «pascal t.name» fa
 /// THIS IS WHERE THAT GOES. All that leaves the server for the page goes through here, and so do the sets and numbers below.
 pub fn seen(w: World) -> World { w.clone() }
 
-/// All that the page is sent: only the things it reads, with only the fields it shows. Sets are ids, worked out from what may be seen.
-pub fn view(all: World) -> std.bytes.Bytes {
-    let w = seen(all)
-    let out = std.bytes.Bytes.new()
-    out.push_str("{\"things\":{")
-    «each t in reads»
+«each v in views»
+/// The things that the «v.name» reads, with only the fields it needs.
+fn things_of_«snake v.name»(w: World, mut out: std.bytes.Bytes) {
+    «each t in v.reads»
     out.push_str("\"«t.set»\":[")
     for i in 0..w.«snake t.set».len() {
         if i > 0 { out.push_byte(',') }
@@ -48,6 +46,14 @@ pub fn view(all: World) -> std.bytes.Bytes {
     «between»
     out.push_byte(',')
     «end»
+}
+«end»
+/// All that the page is sent. Sets are ids, worked out from what may be seen.
+pub fn view(all: World) -> std.bytes.Bytes {
+    let w = seen(all)
+    let out = std.bytes.Bytes.new()
+    out.push_str("{\"things\":{")
+    things_of_page(w, mut out)
     out.push_str("},\"sets\":{")
     «each s in sets»
     out.push_str("\"«s.name»\":[")
@@ -72,6 +78,18 @@ pub fn view(all: World) -> std.bytes.Bytes {
     out
 }
 fn ids_in(mut out: std.bytes.Bytes, ids: Vec<u64>) { for i in 0..ids.len() { if i > 0 { out.push_byte(',') }; out.push_u64(ids[i]) } }
+
+/// All that what does this button in another language is sent, about what whoever pressed it may see.
+pub fn view_for(all: World, button: i64) -> std.bytes.Bytes {
+    let w = seen(all)
+    let out = std.bytes.Bytes.new()
+    out.push_byte('{')
+    «each e in errands»
+    if button == «e.at» { things_of_errand_«e.at»(w, mut out) }
+    «end»
+    out.push_byte('}')
+    out
+}
 
 /// Everything there is, with every field: what is kept, and what is put back when a situation is tried.
 pub fn read_world(v: std.json.Value) -> World fails { Odd } {

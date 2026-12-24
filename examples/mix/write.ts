@@ -5,7 +5,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, write
 import { basename, dirname, join, resolve } from 'node:path'
 import { ask, readIn, units, type Code, type Program, type Spec } from '../../tests/given'
 import { madeOf, type Made } from './made_of'
-import { does, seamOfAll, seamOfPage, table, things, type Seam } from './seam'
+import { does, readsOf, seamOfAll, seamOfPage, table, things, type Seam } from './seam'
 
 const here = import.meta.dir
 const said = (target: string, name: string) => readFileSync(join(here, 'targets', target, name), 'utf8')
@@ -16,6 +16,8 @@ const swap = (text: string, from: string | RegExp, to: string) => { if (!(typeof
 
 export function programOf(path: string): Spec {
   const spec = readIn({ [resolve(path)]: readFileSync(path, 'utf8') }, resolve(path))
+  // A program that says who may see what, or that asks others outside, is not one that this server can keep its word for yet.
+  if (spec.program.given !== 3 || spec.program.outsides?.length) throw new Error(`This server knows version 3 of the published form, and nothing outside. ${basename(path)} needs more.`)
   // The published form leaves out the boxes on a page, so they are taken from what was read.
   const gone = new Set(spec.statements.filter((s) => s.forgottenBy).map((s) => s.n))
   for (const s of spec.statements) if (!gone.has(s.n)) for (const m of s.meanings) if (m.kind === 'input') spec.program.page.push({ kind: 'input', set: m.set, field: m.field })
@@ -32,6 +34,7 @@ export function factsOf(p: Program, seam: Seam, made: Made, logic: Code[]) {
     me: seam.me, things: things(p), reads: seam.reads, sets: seam.sets, numbers: seam.numbers, buttons,
     everys: p.everys.map((e: any, at: number) => ({ at, seconds: e.seconds, called: ticks[at]! })),
     page: { asks: seam.asks },
+    views: [{ name: 'page', reads: seam.reads }, ...made.buttons.filter((b) => b.by !== 'Blood').map((b) => ({ name: `errand ${b.at}`, reads: readsOf(p, b.at) }))],
     errands: made.buttons.filter((b) => b.by !== 'Blood').map((b) => ({ at: b.at, asks: does(p, b.at) })),
   }
 }
@@ -52,7 +55,7 @@ function remembersIds(p: Program, logic: Code[]): Code[] {
 
 const PACKAGE = {
   server: 'Package {\n    name: "app"\n    version: "0.1.0"\n    entry: "app.main"\n    deps: [\n        Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }\n        Dep { name: "bsqlite", source: .Blood, caps: [.Clock, .Fs, .Stdio] }\n    ]\n    grants: [\n        Grant { via: ["http", "schedule"], caps: [.Clock] }\n        Grant { via: ["http", "tls"], caps: [.Fs] }\n        Grant { via: ["http", "tls.io"], caps: [.Fs, .Net] }\n    ]\n}\n',
-  part: 'Package {\n    name: "app"\n    version: "0.1.0"\n    ffi: Ffi {\n        symbols: ["part", "attempt", "given_compare"]\n        common: Link { ld_flags: ["-Wl,--allow-undefined"] }\n    }\n}\n',
+  part: 'Package {\n    name: "app"\n    version: "0.1.0"\n    ffi: Ffi {\n        symbols: ["part", "given_compare"]\n        common: Link { ld_flags: ["--allow-undefined"] }\n    }\n}\n',
 }
 
 /** The server in Blood. */

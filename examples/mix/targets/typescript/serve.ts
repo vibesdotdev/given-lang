@@ -12,8 +12,8 @@ const server = Bun.serve({
   hostname: '127.0.0.1',
   port: Number(process.argv[3] ?? 0),
   async fetch(request) {
-    const { ticket, button, id, view } = (await request.json()) as any
-    const of = asks(buttons[button]!, id, view.things)
+    const { ticket, button, id, things } = (await request.json()) as any
+    const of = asks(buttons[button]!, id, things)
     // The page is told what the server says about this, and not what is said here.
     await fetch(`${back}/given/errand`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ticket, of }) })
     return new Response('{}')

@@ -59,6 +59,24 @@ const press = (p: Program, at: number): Ask => { const b = p.buttons[at]; return
 /** What a button does, as what may be asked for by whoever does it in another language. */
 export const does = (p: Program, at: number) => p.buttons[at].do.map((e: any) => ({ kind: e.do, set: table(p, e.do === 'add' ? e.set : e.which.set), fields: e.do === 'set' ? [e.field] : e.do === 'add' ? e.with.map((w: any) => w.field) : [] }))
 
+/** What such a part has to know for that: the things its sentence speaks of, with only the fields it speaks of. */
+export function readsOf(p: Program, at: number): Seen[] {
+  const b = p.buttons[at]
+  const fields = new Set<string>()
+  const look = (x: any) => { if (!x || typeof x !== 'object') return; if (typeof x.field === 'string') fields.add(x.field); Object.values(x).forEach(look) }
+  const sets = new Set(tables(p, b))
+  const all = [b, ...p.sets.filter((s: any) => within(p, b).has(s.name)), ...p.numbers.filter((n: any) => JSON.stringify(b).includes(JSON.stringify(n.name)))]
+  all.forEach(look)
+  for (const n of all) tables(p, n).forEach((t) => sets.add(t))
+  return things(p).filter((t) => sets.has(t.set)).map((t) => ({ name: t.name, set: t.set, fields: t.fields.filter((f) => fields.has(f.name)) }))
+}
+const within = (p: Program, x: any): Set<string> => {
+  const all = new Set<string>()
+  const add = (name: string) => { const s = p.sets.find((y: any) => y.name === name); if (s && !all.has(name)) { all.add(name); add(s.of); about(s.where).forEach(add) } }
+  about(x).forEach(add)
+  return all
+}
+
 /** What a page needs: only what is on it, so what isn't shown never leaves the server and what has no button can't be asked for. */
 export function seamOfPage(p: Program): Seam {
   const reads = new Map<string, Set<string>>()
