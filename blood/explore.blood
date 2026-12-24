@@ -159,7 +159,7 @@ pub fn Reach.guard(mut r: Reach, m: Machine, g: Guard) {
 /// Everything any sentence looks at or does.
 pub fn Reach.everything(m: Machine) -> Reach { Reach.wide(m, false) }
 /// `written`: also what is only ever written down and never looked at, as when comparing with generated code.
-priv fn Reach.wide(m: Machine, written: bool) -> Reach {
+fn Reach.wide(m: Machine, written: bool) -> Reach {
     let r = Reach.new(m)
     if written {
         for x in m.rules { r.adds(m, x.does) }
@@ -952,7 +952,7 @@ pub fn Search.covered(s: Search, seen: Seen) -> Upto { let u = s.upto.clone(); i
 // ---- for holding generated code to the same behaviour
 
 /// One change in one situation, and what comes of it: nothing, if a sentence refuses it.
-pub struct Case { world: World, by: Change, result: Option<World>, after: World, link: bool } // link: refused, because something would belong to what isn't there
+pub struct Case { world: World, by: Change, result: Option<World>, after: World, link: bool, no: u64 = 0 } // link: refused, because something would belong to what isn't there. no: by which statement, counted from 1
 pub struct Cases { m: Machine, all: Vec<Case> } // the machine knows which fields matter
 
 /// Every change the checker knows about, up to so many. `one`: see Tries.
@@ -978,7 +978,7 @@ pub fn Machine.cases(all: Machine, scope: u64, most: u64, one: bool) -> Cases {
                     if wanted && real { out.push(Case { world: w.clone(), by: a.clone(), result: .Some(so.clone()), after: so.clone(), link: false }) }
                     if !wanted || out.len() < most { seen.add(world.clone(), i, a) }
                 }
-                .Refused { link, .. } => if wanted && real { out.push(Case { world: w.clone(), by: a.clone(), result: .None, after: w.clone(), link }) }
+                .Refused { n, link, .. } => if wanted && real { out.push(Case { world: w.clone(), by: a.clone(), result: .None, after: w.clone(), link, no: n + 1 }) }
                 _ => {}
             }
             if wanted && out.len() >= most { return Cases { m: s.m.clone(), all: move out } }
@@ -1027,7 +1027,7 @@ pub fn Machine.wander(all: Machine, scope: u64) -> Cases {
                         if !(a is .Sign { .. }) { out.push(Case { world: w.clone(), by: a.clone(), result: .Some(real.clone()), after: real.clone(), link: false }) }
                         for _n in 0..(if a is .Add { .. } { 3u64 } else { 1u64 }) { next.push(world.clone()) } // more often than not, there is more
                     }
-                    .Refused { link, .. } => if !(a is .Sign { .. }) { out.push(Case { world: w.clone(), by: a.clone(), result: .None, after: w.clone(), link }) }
+                    .Refused { n, link, .. } => if !(a is .Sign { .. }) { out.push(Case { world: w.clone(), by: a.clone(), result: .None, after: w.clone(), link, no: n + 1 }) }
                     _ => {}
                 }
             }

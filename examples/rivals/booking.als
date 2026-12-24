@@ -1,4 +1,4 @@
--- samples/booking.given in Alloy 6. "after ok" in the last fact is the "Refuse anything that leaves" sentence.
+-- samples/booking.given in Alloy 6. "after ok" in the last fact is the "Never allow" sentence.
 module booking
 open util/ordering[Day]
 sig Day {}

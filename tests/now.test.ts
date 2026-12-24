@@ -149,7 +149,15 @@ Instead of statement 2, get forget statement 2 with active equals false as inste
     expect(now(read(group))).toContain('as group A.')
   })
   test('and "per" is only for what somebody said there is', () => {
-    expect(() => read('Given links from @db.links.\nRefuse anything that leaves more than 1 link per slug.')).toThrow("I don't know what a slug is")
+    expect(() => read('Given links from @db.links.\nNever allow more than 1 link per slug.')).toThrow("I don't know what a slug is")
+  })
+  test('when whoever answered something is not asked any more', () => {
+    const base = 'A user has a name.\nA charge belongs to a user and has an amount number.\nEach charge is answered by @bank.charge with paid or declined.\nNever show the amount of a charge.\n@bank.charge may know the amount of a charge.\n'
+    expect(now(read(base))).toContain('may know') // for as long as they answer
+    for (const x of ['Forget statement 3.', 'Instead of statement 3, a user has an email.', 'Instead of statement 3, each charge is answered by @other.charge with paid or declined.']) {
+      expect(comesBack(base + x)).toBe(true)
+      expect(now(read(base + x))).not.toContain('may know')
+    }
   })
   test('for texts that are nearly right', () => {
     let count = 0

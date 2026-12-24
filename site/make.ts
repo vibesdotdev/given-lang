@@ -14,11 +14,11 @@ import { filled, SCENES } from './way/scenes'
 const root = resolve(import.meta.dir, '..')
 const read = (file: string) => readFileSync(join(root, file), 'utf8')
 /** The rules a visitor can take out of the sheet on the front page. The last one is missing when they arrive. */
-export const RULES = ['Only add a signup', 'Whenever a workshop', 'Refuse anything']
+export const RULES = ['Only add a signup', 'Whenever a workshop', 'Never allow']
 
 type Seed = Record<string, object[]>
 const EXAMPLES: { name: string; title: string; about: string; card: string; quote: string; try: string; seed: Seed; as?: number }[] = [
-  { name: 'kanban', title: 'A board with a limit', card: 'Kanban board', about: 'Cards move from waiting to doing to finished, and no more than two can be in progress.', quote: 'Refuse anything that leaves more than 2 cards in progress.', try: 'Start a third card.',
+  { name: 'kanban', title: 'A board with a limit', card: 'Kanban board', about: 'Cards move from waiting to doing to finished, and no more than two can be in progress.', quote: 'Never allow more than 2 cards in progress.', try: 'Start a third card.',
     seed: { cards: [{ title: 'Order flour', stage: 'doing' }, { title: 'Fix the oven door', stage: 'doing' }, { title: 'Print the menus', stage: 'waiting' }, { title: 'Call the plumber', stage: 'finished' }] } },
   { name: 'repairs', title: 'A repair shop', card: 'Repair shop', about: 'A page with a header, two sections and lists side by side. Each repair moves across the bench until somebody collects it.', quote: 'Only remove a customer when it has no repairs.', try: 'Remove a customer whose bike is still in the shop.',
     seed: { customers: [{ name: 'Noor', phone: '555 0142' }, { name: 'Pim', phone: '555 0117' }, { name: 'Aiko', phone: '555 0163' }], repairs: [{ bike: 'Red city bike', problem: 'Flat tyre', stage: 'waiting', customer: 1 }, { bike: 'Cargo bike', problem: 'Slipping chain', stage: 'started', customer: 2 }] } },
@@ -26,7 +26,7 @@ const EXAMPLES: { name: string; title: string; about: string; card: string; quot
     seed: { todos: [{ title: 'Water the plants', done: false }, { title: 'Post the letter', done: true }, { title: 'Buy bread', done: false }] } },
   { name: 'team', title: 'Who may do what', card: 'Shared notes', about: 'Notes that several people read, but only the author or an admin can delete. You’re signed in as Sam, who isn’t an admin. Checking an earlier version showed that anyone could make themselves one.', quote: 'Only change admin of a user when I am an admin or there are no admins.', try: 'Make Sam an admin, or delete Lena’s note.', as: 2,
     seed: { users: [{ name: 'Lena', admin: true }, { name: 'Sam', admin: false }], notes: [{ body: 'The key is under the blue pot', author: 1 }, { body: 'Bring your own mug', author: 2 }] } },
-  { name: 'poll', title: 'One vote each', card: 'Poll', about: 'Everyone gets one vote. Taking a choice away takes its votes with it.', quote: 'Refuse anything that leaves more than 1 vote per voter.', try: 'Vote twice as Bo.',
+  { name: 'poll', title: 'One vote each', card: 'Poll', about: 'Everyone gets one vote. Taking a choice away takes its votes with it.', quote: 'Never allow more than 1 vote per voter.', try: 'Vote twice as Bo.',
     seed: { choices: [{ name: 'Lake' }, { name: 'Museum' }, { name: 'Stay in' }], voters: [{ name: 'Bo' }, { name: 'Mai' }, { name: 'Lou' }], votes: [{ voter: 1, choice: 1 }] } },
   { name: 'flashcards', title: 'Flashcards', card: 'Flashcards', about: 'A card you get right goes up a level, and one you miss goes back to the start. A card can’t be added as already known.', quote: 'Only add a card when its level equals 0.', try: 'Press “Got it” three times on one card, and watch the count.',
     seed: { cards: [{ front: 'el pan', back: 'bread', level: 2 }, { front: 'la llave', back: 'key', level: 0 }] } },
@@ -100,7 +100,7 @@ export async function make(): Promise<Record<string, string>> {
 
     page('index.html', {
       program: front(sheet, known),
-      full: rule_of('Only add a signup'), cut: rule_of('Refuse'), cancel: rule_of('Whenever a workshop'),
+      full: rule_of('Only add a signup'), cut: rule_of('Never allow'), cancel: rule_of('Whenever a workshop'),
       verdict: verdicts['110']!,
       verdicts: JSON.stringify(verdicts).replaceAll('<', '\\u003c'),
       tabs: targets.map((t, i) => `<button type="button" role="tab" id="tab-${i}" aria-controls="made-${i}" aria-selected="${!i}" tabindex="${i ? -1 : 0}">${t.name}</button>`).join(''),
@@ -108,7 +108,7 @@ export async function make(): Promise<Record<string, string>> {
       pairs: loose.map((x, i) => `<div><dt>${safe(x)}</dt><dd>${ink(understood[i]!, names([...start, ...understood].join('\n')))}</dd></div>`).join('\n'),
       members: code(members, 'typescript'),
       lifted: sentencesOf(lifted.out).filter((x) => !x.startsWith('Show')).map((x, _, all) => `<li${/removed from|"Deactivate"/.test(x) ? ' class="on"' : ''}>${ink(x, names(all.join('\n')))}</li>`).join('\n'),
-      changes: Number(/all (\d+) changes/.exec(typescript.out)![1]).toLocaleString('en-US'),
+      changes: Number(/in (?:all|the) (\d+) changes/.exec(typescript.out)![1]).toLocaleString('en-US'),
       cards: EXAMPLES.map((x) => `<li><a href="examples.html#${x.name}"><div class="small" aria-hidden="true"><iframe src="site/apps/${x.name}.html" title="" tabindex="-1" loading="lazy" inert></iframe></div><h3>${x.card}</h3><p>${curly(x.about.split('. ')[0]!.replace(/\.$/, ''))}.</p></a></li>`).join('\n'),
     })
     made['site/apps/workshops.html'] = await appOf(sheet, 'workshops', WORKSHOPS)

@@ -72,7 +72,7 @@ different then **arrives** as one change:
 
 - **"Whenever" acts on it,** because it is about the data. A user who disappears from the CRM takes their sessions along.
 - **"Only" is not asked.** It is about what someone does here. What happened elsewhere has happened, and between two readings steps are missed: an order that comes in paid was open once.
-- **Every promise and every "Refuse anything that leaves …" is looked at,** after all that it set off. If one breaks, what came is not taken: the program goes on with what it had, and says so.
+- **Every promise and every "Never allow …" is looked at,** after all that it set off. If one breaks, what came is not taken: the program goes on with what it had, and says so.
   If all of it can't be taken together, each row is tried by itself, so one bad row doesn't keep the rest out.
 - **What is wrong from the start is taken,** and told. Not starting at all would help nobody. Only what gets worse is turned away, as with any other change.
 

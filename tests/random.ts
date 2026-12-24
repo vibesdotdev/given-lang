@@ -41,7 +41,7 @@ export const worked = (seed: number): string => {
       () => `set cost of odd bookings to ${plain(() => worth('their'))}`,
       () => `add a booking with room equals that booking's room and cost equals ${plain(() => worth("that booking's"))}`,
     ])()}.`,
-    `Refuse anything that leaves ${pick(['odd bookings', 'bookings'])} where ${plain(() => about('their'))}.`,
+    `Never allow ${pick(['odd bookings', 'bookings'])} where ${plain(() => about('their'))}.`,
   ]
   return ['A user has an age number.', 'A room has a size number and an open flag and belongs to a user as owner.', 'A booking belongs to a room and has a cost number.', 'Given the signed-in user as me.', 'Get rooms with open equals true as open rooms.', 'Whenever a user is removed, remove rooms with owner equals that user.', 'Whenever a room is removed, remove bookings with room equals that room.', ...lines].join('\n').replaceAll('  ', ' ')
 }

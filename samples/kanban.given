@@ -5,7 +5,7 @@ Given cards from @db.cards.
 Get cards with stage equals waiting as waiting cards.
 Get cards with stage equals doing as cards in progress.
 Get cards with stage equals finished as finished cards.
-Refuse anything that leaves more than 2 cards in progress.
+Never allow more than 2 cards in progress.
 
 Show a form to add a card with title.
 Show waiting cards as a list with title.

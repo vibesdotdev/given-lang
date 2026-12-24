@@ -43,7 +43,7 @@ Show ready jobs as a list with note.
 Each job in waiting jobs has a "Start" button to mark that job as working.
 Each job in jobs on the stand has a "Finish" button to mark that job as ready.
 Each job in ready jobs has a "Fetched" button to mark that job as fetched.
-Refuse anything that leaves more than 2 jobs on the stand.
+Never allow more than 2 jobs on the stand.
 Forget statement 5.
 
 # April: people who fix things
@@ -55,7 +55,7 @@ Show mechanics as a list with name.
 Show a form to add a mechanic with name.
 Each mechanic has a checkbox for away.
 Get mechanics with away equals false as mechanics here.
-Instead of statement 35, refuse anything that leaves more than 1 job on the stand per mechanic, because the second stand is for paint.
+Instead of statement 35, never allow more than 1 job on the stand per mechanic, because the second stand is for paint.
 Instead of statement 9, show a form to add a job with bike, mechanic and note.
 Only add a job when its mechanic is in mechanics here.
 Whenever a mechanic is removed, remove that mechanic's jobs.
@@ -83,7 +83,7 @@ Show a form to add a use with job, part and quantity.
 Whenever a job is removed, remove that job's uses.
 Whenever a part is removed, remove that part's uses.
 Whenever a use is added, decrease stock of that use's part by 1.
-Refuse anything that leaves parts with stock less than 0.
+Never allow parts with stock less than 0.
 Only add a use when its quantity is at least 0.
 Instead of statement 65, whenever a use is added, decrease stock of that use's part by that use's quantity, because three spokes were counted as one.
 Instead of statement 67, only add a use when its quantity is at least 1, because a use of none is a typing mistake.
@@ -111,7 +111,7 @@ A job also has a price number and a paid flag.
 Only remove a job when its stage is fetched.
 Each job in ready jobs has a "Paid" button to mark that job as paid.
 Only change stage of a job when its paid is true.
-Instead of statement 87, refuse anything that leaves jobs with stage equals fetched and paid equals false, because that also stopped work from starting.
+Instead of statement 87, never allow jobs with stage equals fetched and paid equals false, because that also stopped work from starting.
 Instead of statement 85, only remove a job when its stage is fetched and its paid is true.
 Instead of statement 89, only remove a job when its stage is fetched or its stage is waiting, because people change their minds.
 Instead of statement 83, show ready jobs as a list with note and price, newest first.
@@ -123,14 +123,14 @@ Show money to come.
 There are never waiting jobs whose mechanic is not in mechanics here.
 Only change away of a mechanic when it has no jobs.
 Instead of statement 95, whenever a mechanic becomes away, remove waiting jobs with mechanic equals that mechanic.
-Instead of statement 96, refuse anything that leaves waiting jobs whose mechanic is not in mechanics here, because the list of what people asked for was gone.
+Instead of statement 96, never allow waiting jobs whose mechanic is not in mechanics here, because the list of what people asked for was gone.
 Forget statement 94.
 Instead of statement 51, show mechanics as a list with name and the number of waiting jobs.
 
 # October: loose ends
 
-Instead of statement 44, refuse anything that leaves more than 2 jobs on the stand per mechanic.
-Instead of statement 100, refuse anything that leaves more than 1 job on the stand per mechanic, because two at once went wrong again.
+Instead of statement 44, never allow more than 2 jobs on the stand per mechanic.
+Instead of statement 100, never allow more than 1 job on the stand per mechanic, because two at once went wrong again.
 A customer also has a phone.
 Instead of statement 7, show a form to add a customer with name and phone.
 Instead of statement 76, show customers as a list with name, phone and the number of bikes, sorted by name.

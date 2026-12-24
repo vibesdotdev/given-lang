@@ -112,7 +112,7 @@ describe('is refused', () => {
     ['Show a page called "A" at "/a/../b".', /would lead somewhere else/],
     ['Each issue has a page at "/issues".', /needs an address of its own.*"\/issues\/" followed by its id/],
     ['Each issue has a page at "/issues" followed by its id.', /"\/issues" followed by 7 is "\/issues7".*Did you mean "\/issues\/"/],
-    ['Each issue has a page at "/issues/" followed by its slug.', /two issues can have the same slug.*Refuse anything that leaves more than 1 issue per slug/],
+    ['Each issue has a page at "/issues/" followed by its slug.', /two issues can have the same slug.*Never allow more than 1 issue per slug/],
     ['Each issue has a page at "/issues/" followed by its due.', /due is a date, which can't be an address/],
     ['Put issues on the page "Nowhere".', /there is no page called "Nowhere".*at "\/nowhere"/],
     ['Put its comments on the page of each issue.', /an issue has no page of its own.*at "\/issues\/" followed by its id/],
@@ -132,7 +132,7 @@ describe('is refused', () => {
   ]
   for (const [text, why] of cases) test(text.split('\n').at(-1)!, () => expect(refused(text)).toMatch(why))
   test('but not where a sentence keeps them apart', () => {
-    const slug = 'Refuse anything that leaves more than 1 issue per slug.\nEach issue has a page at "/issues/" followed by its slug.'
+    const slug = 'Never allow more than 1 issue per slug.\nEach issue has a page at "/issues/" followed by its slug.'
     expect(read(`${BASE}${slug}`).program.given).toBe(4)
     expect(refused(`${slug}\nShow a page called "New" at "/issues/new".`)).toMatch(/"\/issues\/new" could also be the page of one issue/)
     expect(refused(`${slug}\nForget statement 12.`)).toMatch(/can have the same slug/)
