@@ -3,7 +3,7 @@
 
 type Row = { id: number }
 export type View = { things: Record<string, Row[]>; sets: Record<string, number[]>; numbers: Record<string, number>; me?: number }
-export type Answer = { done?: true; refused?: string; statement?: string; gone?: string; cannot?: string; failed?: string }
+export type Answer = { done?: true; refused?: string; statement?: string; gone?: string; cannot?: string; failed?: string; look?: true }
 
 /** Something a page can follow. This is the Svelte store contract, so a component can write `$activeUsers`. */
 class Live<V> {
@@ -50,7 +50,7 @@ export async function ask(what: Record<string, unknown>, where = '', tries = 3, 
       break
     } catch { /* it may have been done all the same, and then asking again says so */ }
   }
-  take(answer)
+  take(answer.look ? await fetch(`${where}/given/view`).then((r) => r.json(), () => ({})) : answer) // too much to send along by way of another language
   refusal.said = answer.refused ?? answer.gone ?? answer.failed ?? answer.cannot ?? ''
   refusal.statement = answer.statement ?? ''
   tell()

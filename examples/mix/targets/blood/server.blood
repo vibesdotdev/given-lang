@@ -5,7 +5,8 @@ namespace app
 
 /// `last`: what was asked for not long ago, so that asking again because the answer got lost does nothing twice.
 struct Kept { db: bsqlite.Database, w: World, run: u64, turn: u64 = 1, sees: str, broken: bool = false, last: Vec<(str, Answer)> = [], errands: Vec<Errand> = [], due: Vec<u64> = [] }
-struct Answer { status: u16, body: str, changed: bool = false }
+/// `short`: the same without the view, which whoever gets it asks for by itself.
+struct Answer { status: u16, body: str, changed: bool = false, short: str = "" }
 /// Something that code of ours in another language was asked to do for someone, and may ask one change for.
 struct Errand { ticket: str, who: u64, button: i64, id: u64, born: u64, conn: u64, once: str, answer: str = "" }
 
@@ -14,6 +15,7 @@ fn shown_to(w: World) -> str { bytes_text(view(w)) }
 fn as_seen_by(w: World, who: u64) -> World { let out = w.clone(); «if me»out.me = who; «end»out }
 fn there(w: World, who: u64, button: i64, which: u64) -> bool { beside(«if me»as_seen_by(w, who)«else»w«end», button, which) }
 fn envelope(k: Kept, who: u64) -> str { "\"run\":\"${k.run}\",\"turn\":${k.turn},\"view\":${if who == 0 { k.sees.clone() } else { shown_to(as_seen_by(k.w, who)) }}" }
+fn answer(k: Kept, who: u64, status: u16, said: str, changed: bool) -> Answer { Answer { status, body: "{$said,${envelope(k, who)}}", changed, short: "{$said,\"look\":true}" } }
 fn telling(key: str, why: str) -> str { "{\"$key\":${std.json.encode<str>(why)}}" }
 
 /// The world, the file it is kept in, and all that happens to them.
@@ -45,7 +47,7 @@ fn Kept.change(mut k: Kept, who: u64, ask: std.json.Value) -> Answer needs { std
     if k.broken { return Answer { status: 503, body: telling("failed", "The last change could not be kept, so nothing is changed any more.") } }
     let next = as_seen_by(k.w, who)
     try { decide(mut next, ask)? } catch {
-        Refused { why, statement } => return Answer { status: 409, body: "{\"refused\":${std.json.encode<str>(why)},\"statement\":${std.json.encode<str>(statement)},${envelope(k, who)}}" }
+        Refused { why, statement } => return answer(k, who, 409, "\"refused\":${std.json.encode<str>(why)},\"statement\":${std.json.encode<str>(statement)}", false)
         Odd { what } => return Answer { status: 400, body: telling("cannot", what) }
     }
     «if me»
@@ -56,13 +58,13 @@ fn Kept.change(mut k: Kept, who: u64, ask: std.json.Value) -> Answer needs { std
         k.w = next
         k.turn += 1
         k.sees = shown_to(k.w)
-        return Answer { status: 200, body: "{\"done\":true,${envelope(k, who)}}", changed: true }
+        return answer(k, who, 200, "\"done\":true", true)
     }
-    Answer { status: 200, body: "{\"done\":true,${envelope(k, who)}}" }
+    answer(k, who, 200, "\"done\":true", false)
 }
 /// What was said to this before, if it was asked before.
 fn Kept.answered(k: Kept, once: str) -> Option<Answer> {
-    if !once.is_empty() { for old in k.last { if old.0 == once { return .Some(Answer { status: old.1.status, body: old.1.body.clone() }) } } }
+    if !once.is_empty() { for old in k.last { if old.0 == once { return .Some(Answer { status: old.1.status, body: old.1.body.clone(), short: old.1.short.clone() }) } } }
     .None
 }
 fn Kept.remember(mut k: Kept, once: str, answer: Answer) {
@@ -78,10 +80,10 @@ fn Kept.asked(mut k: Kept, who: u64, body: [u8], all: bool) -> Answer needs { st
         let once = if member(v, "once") is .Some(x) { text(x)? } else { "" }
         if k.answered(once) is .Some(old) { return old }
         if !all { page_asks(ask)? }
-        if member(ask, "button") is .Some(b) { if member(ask, "id") is .Some(which) { if !there(k.w, who, number(b)?, id_of(which)?) { return Answer { status: 409, body: "{\"gone\":\"That is no longer there.\",${envelope(k, who)}}" } } } }
-        let answer = k.change(who, ask)
-        k.remember(once, answer)
-        answer
+        if member(ask, "button") is .Some(b) { if member(ask, "id") is .Some(which) { if !there(k.w, who, number(b)?, id_of(which)?) { return answer(k, who, 409, "\"gone\":\"That is no longer there.\"", false) } } }
+        let said = k.change(who, ask)
+        k.remember(once, said)
+        said
     } catch { Odd { what } => Answer { status: 400, body: telling("cannot", what) } }
 }
 
@@ -163,7 +165,7 @@ fn begun(mut k: Kept, who: u64, body: [u8], conn: u64) -> Option<str> needs { st
 /// It is given one change for one ticket. The ticket says for whom, so it can't be for anybody else.
 fn Kept.errand_asks(mut k: Kept, body: [u8]) -> Answer needs { std.sys.Fs } {
     let at: u64 = 0
-    let answer = try {
+    let said = try {
         let v = json_of(body)?
         only_has(v, ["ticket", "of"])?
         let ticket = text_in(v, "ticket")?
@@ -173,19 +175,21 @@ fn Kept.errand_asks(mut k: Kept, body: [u8]) -> Answer needs { std.sys.Fs } {
         k.errands[at].ticket = ""
         let who = k.errands[at].who
         let once = k.errands[at].once.clone()
-        if k.answered(once) is .Some(old) { k.errands[at].answer = old.body.clone(); return old }
+        if k.answered(once) is .Some(old) { k.errands[at].answer = passed_on(old); return old }
         let of = need(v, "of")?
         for one in items(of)? { may_be_asked(k.errands[at].button, one)? }
-        if k.errands[at].id != 0 && !there(k.w, who, k.errands[at].button, k.errands[at].id) { Answer { status: 409, body: "{\"gone\":\"That is no longer there.\",${envelope(k, who)}}" } }
+        if k.errands[at].id != 0 && !there(k.w, who, k.errands[at].button, k.errands[at].id) { answer(k, who, 409, "\"gone\":\"That is no longer there.\"", false) }
         else {
             let done = k.change(who, json_of(std.bytes.of_str("{\"do\":\"all\",\"of\":${std.json.encode<std.json.Value>(of)}}"))?)
             k.remember(once, done)
             done
         }
     } catch { Odd { what } => Answer { status: 400, body: telling("cannot", what) } }
-    if at < k.errands.len() && k.errands[at].ticket.is_empty() { k.errands[at].answer = answer.body.clone() }
-    answer
+    if at < k.errands.len() && k.errands[at].ticket.is_empty() { k.errands[at].answer = passed_on(said) }
+    said
 }
+/// Blood's http package breaks off when more than 256 KB is passed on at once.
+fn passed_on(a: Answer) -> str { if a.body.len() > 200000 && !a.short.is_empty() { a.short.clone() } else { a.body.clone() } }
 /// What the page is told, which is what was decided here and not what the part says about it.
 fn ended(mut k: Kept, conn: u64) -> str {
     let out = "{\"failed\":\"That didn't work, and nothing was changed.\"}"

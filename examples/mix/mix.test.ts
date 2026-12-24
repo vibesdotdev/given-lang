@@ -2,11 +2,13 @@
 // What does a button in TypeScript is replaced by ones that do it wrong, to see that none of them can get around a sentence.
 
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { cpSync, existsSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { Database } from 'bun:sqlite'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { start } from './start'
+import { hold } from './hold'
+import { build, start } from './start'
 
 const built = join(import.meta.dir, 'built')
 const dir = mkdtempSync(join(tmpdir(), 'given-mix-test-'))
@@ -15,9 +17,9 @@ const { chromium } = createRequire(`${root}/x.js`)('playwright')
 let browser: any
 let port = 4340
 
-type App = { url: string; stop: () => Promise<void> }
+type App = { server: Bun.Subprocess; url: string; stop: () => Promise<void> }
 /** The app as it was built, but with this in the place of what does "Collected" in TypeScript, if anything. */
-async function open(name: string, instead = ''): Promise<App> {
+async function open(name: string, instead = '', more: string[] = []): Promise<App> {
   const out = join(dir, `${name}-${port}`)
   for (const what of ['site', 'desk']) { if (!existsSync(out)) cpSync(join(built, 'errands'), join(out, 'errands'), { recursive: true }); symlinkSync(join(built, what), join(out, what)) }
   if (instead) writeFileSync(join(out, 'errands/serve.ts'), `const back = process.argv[2]!
@@ -25,7 +27,7 @@ const errand = (ticket: string, of: unknown[]) => fetch(back + '/given/errand', 
 const server = Bun.serve({ hostname: '127.0.0.1', port: 0, async fetch(request) { const { ticket, id } = (await request.json()) as any; ${instead} } })
 console.log('Ready on ' + server.url)
 `)
-  return start(out, port++, [`--db=${join(dir, `${name}.db`)}`])
+  return start(out, port++, [`--db=${join(dir, `${name}.db`)}`, ...more])
 }
 const ask = (app: App, what: object, once = ''): Promise<any> => fetch(`${app.url}/given/ask`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ask: what, once }) }).then((r) => (r.status === 502 ? { failed: 'Nobody does that now.' } : r.json())) as any
 const view = async (app: App) => ((await (await fetch(`${app.url}/given/view`)).json()) as any).view
@@ -53,7 +55,7 @@ test('two people at two pages', async () => {
       await two.getByLabel('Problem').fill('Typed, and not sent yet') // news of others takes nothing away
       await add.getByRole('button').click()
       await two.getByRole('region', { name: 'Customers' }).getByText(name, { exact: true }).waitFor()
-      expect(await add.getByLabel('Name').inputValue()).toBe('')
+      await one.waitForFunction(() => !(document.querySelector('[data-field=name]') as HTMLInputElement).value) // the other page can hear of it first
     }
     expect(await two.getByLabel('Problem').inputValue()).toBe('Typed, and not sent yet')
     const customers = two.getByRole('region', { name: 'Customers' }).getByRole('listitem')
@@ -168,3 +170,72 @@ test('only what is on the page can be asked for, and only by it', async () => {
     expect([elsewhere.exitCode, elsewhere.stderr.toString()]).toEqual([2, expect.stringContaining('only answers this machine')] as any)
   } finally { await app.stop() }
 }, 40000)
+
+test('another app, with a page in Svelte and nothing said about the rest', async () => {
+  const out = join(built, 'todo')
+  mkdirSync(out, { recursive: true })
+  cpSync(join(import.meta.dir, '../../samples/todo.given'), join(out, 'todo.given'))
+  await build(join(out, 'todo.given'), out, true)
+  const app = await start(out, port++, [`--db=${join(dir, 'todo.db')}`])
+  try {
+    const [one, two] = [await browser.newPage(), await browser.newPage()]
+    for (const p of [one, two]) await p.goto(app.url)
+    const form = one.getByRole('form')
+    for (const title of ['Milk', 'Eggs']) { await form.getByRole('textbox').fill(title); await form.getByRole('button').click(); await two.getByText(title).waitFor() }
+    await form.getByRole('button').click()
+    await one.getByRole('alert').getByText('A todo can only be added when its title is not empty.').waitFor()
+    const ticked = (p: any) => p.getByRole('checkbox').evaluateAll((all: HTMLInputElement[]) => all.map((x) => x.checked))
+    for (const [left, boxes] of [[1, [true, false]], [2, [false, false]], [1, [true, false]]] as const) {
+      await one.getByRole('checkbox').first().click()
+      for (const p of [one, two]) { await p.getByText(`Items left: ${left}`).waitFor(); expect(await ticked(p)).toEqual(boxes) }
+    }
+    await two.getByRole('button', { name: 'Clear finished' }).click()
+    await one.getByText('Eggs').waitFor({ state: 'detached' })
+    expect(await one.getByRole('listitem').count()).toBe(1)
+  } finally { await app.stop() }
+}, 900000)
+
+test('forty people at once, and then the power goes', async () => {
+  let app = await open('crowd')
+  const file = join(dir, 'crowd.db')
+  try {
+    await ask(app, customer)
+    await Promise.all(Array.from({ length: 40 }, () => ask(app, repair)))
+    const begun = await Promise.all(Array.from({ length: 40 }, (_, i) => ask(app, { do: 'press', button: start_, id: i + 1 })))
+    expect(begun.filter((a) => a.done).length).toBe(2)
+    expect(begun.filter((a) => a.refused === "There can't be more than 2 repairs in progress.").length).toBe(38)
+    const said: number[] = []
+    const asking = Promise.all(Array.from({ length: 40 }, async (_, i) => { for (let j = 0; ; j++) { const a = await ask(app, { ...customer, with: { name: `${i}-${j}`, phone: '' } }).catch(() => undefined); if (!a) return; said.push(...a.view.things.customers.filter((c: any) => c.name === `${i}-${j}`).map((c: any) => c.id)) } }))
+    await Bun.sleep(300)
+    app.server.kill('SIGKILL')
+    await asking
+    await app.stop()
+    // Real SQLite reads the file too, and finds in it all that anyone was told is done.
+    const db = new Database(file)
+    expect(db.query('PRAGMA integrity_check').get()).toEqual({ integrity_check: 'ok' })
+    const there = new Set(db.query('SELECT id FROM customers').values().map(([id]) => id))
+    expect(said.length).toBeGreaterThan(40)
+    expect(said.filter((id) => !there.has(id))).toEqual([])
+    expect(db.query("SELECT count(*) AS n FROM repairs WHERE stage = 'started'").get()).toEqual({ n: 2 })
+    db.close()
+    app = await open('crowd')
+    expect((await view(app)).things.customers.length).toBe(there.size)
+  } finally { await app.stop() }
+}, 40000)
+
+test('TypeScript when there is a lot', async () => {
+  const app = await open('lot', '', ['--pretend'])
+  try {
+    const repairs = Array.from({ length: 6000 }, (_, i) => ({ id: i + 1, bike: `Bike ${i}`, problem: 'Flat', stage: 'ready', customer: 1 }))
+    const put = await fetch(`${app.url}/given/situation`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ customers: [{ id: 1, name: 'Ann', phone: '1' }], repairs }) })
+    expect(put.status).toBe(200)
+    expect(await ask(app, { do: 'press', button: collected, id: 5 })).toEqual({ done: true, look: true })
+    expect((await view(app)).things.repairs.length).toBe(5999)
+  } finally { await app.stop() }
+}, 40000)
+
+test('a wrong one is found out', async () => {
+  // Without the sentence about two repairs in progress, what runs in Chromium is no longer what the sentences say.
+  const spoil = (where: string) => { const at = join(where, 'settle.blood'); const text = readFileSync(at, 'utf8'); const less = text.replace(/^ *for id in s011.*\n/m, ''); expect(less).not.toBe(text); writeFileSync(at, less) }
+  await expect(hold(join(import.meta.dir, 'desk.given'), 'in a browser', spoil)).rejects.toThrow('expected it to be refused')
+}, 100000)

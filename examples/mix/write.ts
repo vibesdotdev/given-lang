@@ -1,11 +1,11 @@
 // Writes an app from its sentences and app.build.given: bun write.ts APP.given OUT
 // Everything is written from the seam (seam.ts), by patterns in targets/. The logic itself is what `given build` writes today.
 
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import { ask, readIn, units, type Code, type Program, type Spec } from '../../tests/given'
 import { madeOf, type Made } from './made_of'
-import { does, readsOf, seamOfAll, seamOfPage, table, things, type Seam } from './seam'
+import { does, readsOf, seamOfPage, table, things, type Seam } from './seam'
 
 const here = import.meta.dir
 const said = (target: string, name: string) => readFileSync(join(here, 'targets', target, name), 'utf8')
@@ -55,7 +55,7 @@ function remembersIds(p: Program, logic: Code[]): Code[] {
 
 const PACKAGE = {
   server: 'Package {\n    name: "app"\n    version: "0.1.0"\n    entry: "app.main"\n    deps: [\n        Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }\n        Dep { name: "bsqlite", source: .Blood, caps: [.Clock, .Fs, .Stdio] }\n    ]\n    grants: [\n        Grant { via: ["http", "schedule"], caps: [.Clock] }\n        Grant { via: ["http", "tls"], caps: [.Fs] }\n        Grant { via: ["http", "tls.io"], caps: [.Fs, .Net] }\n    ]\n}\n',
-  part: 'Package {\n    name: "app"\n    version: "0.1.0"\n    ffi: Ffi {\n        symbols: ["part", "given_compare"]\n        common: Link { ld_flags: ["--allow-undefined"] }\n    }\n}\n',
+  part: 'Package {\n    name: "app"\n    version: "0.1.0"\n    ffi: Ffi {\n        symbols: [SYMBOLS]\n        common: Link { ld_flags: ["--allow-undefined"] }\n    }\n}\n',
 }
 
 /** The server in Blood. */
@@ -99,8 +99,8 @@ function partsIn(spec: Spec, section: string, seam: Seam, from: number): Part[] 
 export function partsInBlood(spec: Spec, seam: Seam, made: Made, parts: Part[], trying = false): Code[] {
   const logic = units(spec, 'blood')
   const facts = { ...factsOf(spec.program, seam, made, logic), parts }
-  const files = [...remembersIds(spec.program, logic), { path: 'seam.blood', text: said('blood', 'seam.blood') }, { path: 'package.blood', text: PACKAGE.part }, { path: 'asks.blood', text: fill('blood', 'asks.blood', facts) }]
-  return [...files, trying ? { path: 'attempt.blood', text: said('blood', 'attempt.blood') } : { path: 'part.blood', text: fill('blood', 'part.blood', facts) }]
+  const files = [...remembersIds(spec.program, logic), { path: 'seam.blood', text: said('blood', 'seam.blood') }, { path: 'package.blood', text: PACKAGE.part.replace('SYMBOLS', trying ? '"part"' : '"part", "given_compare"') }, { path: 'asks.blood', text: fill('blood', 'asks.blood', facts) }]
+  return [...files, trying ? { path: 'attempt.blood', text: fill('blood', 'attempt.blood', facts) } : { path: 'part.blood', text: fill('blood', 'part.blood', facts) }]
 }
 
 /** The page in Svelte, with its logic at the server's side of the seam. */

@@ -42,11 +42,13 @@ export async function buildPage(dir: string, to: string) {
   await Bun.write(join(to, 'page.js'), js!)
   await Bun.write(join(to, 'index.html'), html.replace(/<style>[^]*?<\/style>/, '<link rel="stylesheet" href="/page.css">').replace(/<script type="module">[^]*<\/script><\/body>/, '<script type="module" src="/page.js"></script></body>'))
 }
+/** The part of a page that is in Blood. */
+export const buildWasm = (dir: string, to: string) => run('The part of the page in Blood', ['blood', 'build', 'app', '--target', 'wasm32-unknown-unknown', '--emit', 'cdylib', '-o', to], dir, forWasm(join(dir, '..')))
 export async function build(app: string, out: string, fast = false) {
   const { made, parts } = write(app, resolve(app, '../app.build.given'), out)
   const site = join(out, 'site')
   await buildPage(join(out, 'page'), site)
-  if (parts.length) await run('The part of the page in Blood', ['blood', 'build', 'app', '--target', 'wasm32-unknown-unknown', '--emit', 'cdylib', '-o', join(site, 'part.wasm')], join(out, 'part'), forWasm(out))
+  if (parts.length) await buildWasm(join(out, 'part'), join(site, 'part.wasm'))
   if (!existsSync(join(out, 'server/package.lock'))) await run("Blood's own packages", ['blood', 'pkg', 'lock'], join(out, 'server'))
   await run('The server in Blood', ['blood', 'build', 'app.main', ...(fast ? ['--dev'] : []), '-o', join(out, 'desk')], join(out, 'server'))
   return made
