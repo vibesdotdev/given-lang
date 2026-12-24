@@ -13,6 +13,8 @@ test('a target has forms of its own, which never touch what they wrote themselve
   expect(says('«html a» "«attr a»" «html heading a»', { a: '<"&' }, 'form.html = {"&":"&#38;","<":"&#60;"}\nform.attr = {"&":"&#38;","<":"&#60;","\\"":"&#34;"}')).toBe('&#60;"&#38; "&#60;&#34;&#38;" &#60;"&#38;')
   expect(says('«swift a»', { a: 'say "\\(x)"' }, `form.swift = ${JSON.stringify({ '"': '\\"', '\\': '\\\\' })}`)).toBe('say \\"\\\\(x)\\"')
   expect(() => says('«html a»', { a: '' }, 'form.html = & &#38;')).toThrow('what is there')
+  // With letters outside ASCII in the text, in what is changed, and in a gap's own words.
+  expect(says('«html a» «html "é&→"»', { a: 'Café & 日本<👩‍👩‍👧>' }, 'form.html = {"&":"&#38;","<":"‹","日":"day"}')).toBe('Café &#38; day本‹👩‍👩‍👧> é&#38;→')
 })
 test('what is shown alone on a line is moved in with all of its lines, and is no line when it is nothing', () => {
   const part = { kind: 'row', of: [{ kind: 'words', text: 'a' }, { kind: 'gone' }, { kind: 'words', text: 'b' }] }
