@@ -55,7 +55,7 @@ fn Reader.address(mut r: Reader) -> str fails { Trouble } {
     let said = r.quoted("the address of the page, in quotes, such as \"/issues\"")?
     if whole_address(said) { fail r.not("\"$said\" says where the app is as well", "An address of a page starts with \"/\". Where the app is has a sentence of its own: \"The page is at \"https://example.com\".\"") }
     if !said.starts_with("/") || said.contains("//") { fail r.not("\"$said\" is not an address of a page", "It starts with \"/\", such as \"/issues\".") }
-    for i in 0..said.len { if said.byte(i) <= ' ' || among(cut(said, i, i + 1), "? # % \\ { } [ ] < > : * ( ) | ^ ` \"") { fail r.not("\"$said\" has something in it that an address can't have", "Letters, digits, \"-\", \"_\", \".\" and \"/\" are safe.") } }
+    for i in 0..said.len { if said.byte(i) <= ' ' || said.byte(i) > '~' || among(cut(said, i, i + 1), "? # % \\ { } [ ] < > : * ( ) | ^ ` \"") { fail r.not("\"$said\" has something in it that an address can't have", "The letters a to z, digits, \"-\", \"_\", \".\" and \"/\" are safe.") } }
     for p in said.split("/") { if p == "." || p == ".." { fail r.not("\"$said\" would lead somewhere else", "Say the whole address, without \"$p\".") } }
     if said.len > 1 && said.ends_with("/") { cut(said, 0, said.len - 1) } else { said }
 }

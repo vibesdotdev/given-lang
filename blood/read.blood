@@ -100,6 +100,31 @@ priv fn token_end(s: str, i: u64) -> u64 {
     while run < s.len && s.byte(run) >= 128 && s.byte(run) < 192 { run += 1 } // the rest of one character
     run
 }
+/// How long the character here is when it is a letter, or a picture, that the name of a thing can't have, and 0 for any other. Dashes, curly
+/// quotes, arrows and the like are not part of a word, so what is wrong with those is for the sentence to say.
+priv fn beyond(s: str, i: u64) -> u64 {
+    let b = s.byte(i)
+    if b < 192 { return 0 }
+    let n: u64 = if b < 224 { 2 } else if b < 240 { 3 } else { 4 }
+    let second = s.byte(i + 1)
+    if (b == 0xc2 && second < 0xc0) || (b == 0xe2 && (second == 0x80 || second == 0x81 || second == 0x86 || second == 0x87)) { 0 } else { n }
+}
+/// The first word outside quotes with such a letter, whole: "größe".
+priv fn word_beyond(s: str) -> Option<str> {
+    let i: u64 = 0
+    while i < s.len {
+        if s.byte(i) == '"' { i = (std.text.find_from(s, "\"", i + 1) ?? s.len) + 1; continue }
+        let from = i
+        let some = false
+        while i < s.len {
+            let n = beyond(s, i)
+            if n > 0 { some = true; i += n } else if in_word(s.byte(i)) || (s.byte(i) == '-' && i > from) || (some && std.text.matches_at(s, i, "\u{200d}")) { i += if s.byte(i) < 128 { 1 } else { 3 } } else { break }
+        }
+        if some { return .Some(cut(s, from, i)) }
+        if i == from { i += 1; while i < s.len && s.byte(i) >= 128 && s.byte(i) < 192 { i += 1 } }
+    }
+    .None
+}
 pub fn tokenize(s: str) -> Vec<Token> {
     let out: Vec<Token> = []
     let i: u64 = 0
@@ -321,7 +346,9 @@ fn Reader.fresh_name(mut r: Reader) -> str fails { Trouble } {
     let words: Vec<str> = []
     while !r.done() && !r.sees(0, ", and") { words.push(r.toks[r.i].raw.clone()); r.i += 1 }
     if words.is_empty() { fail r.not("I expected a name after \"as\"", "") }
-    std.text.join(words, " ")
+    let name = std.text.join(words, " ")
+    for i in 0..name.len { if name.byte(i) >= 128 { fail r.not("the name \"$name\" has a sign that a name can't have", "A name is made of the letters a to z and digits.") } }
+    name
 }
 /// The field with this name, or nothing if this sentence may be the one that says there is one.
 fn Reader.known(r: Reader, t: u64, name: str) -> Option<Field> fails { Trouble } {
@@ -1604,10 +1631,19 @@ fn Reader.clear(mut r: Reader, words: str) -> Vec<Meaning> fails { Trouble } {
 }
 fn Reader.read(mut r: Reader) -> Vec<Meaning> fails { Trouble } {
     if !r.unsettled(0) { for x in r.toks { if x.t == "\"" { fail r.not("a quote mark is open and never closed", "Put one on each side of the words: \"Remove\".") } } }
+    if r.has_beyond() is .Some(why) { fail why }
     let out = r.sentence()?
     if !r.done() { fail r.not("I understood the start, but not ${r.here()}", "") }
     if !r.said { r.sure(out)? }
     out
+}
+/// Names become the names of files, tables and functions, and those are made of these letters everywhere. What a person reads is in quotes.
+fn Reader.has_beyond(r: Reader) -> Option<Trouble> {
+    let some = r.toks.any { x => !x.quoted && x.raw.len > 1 && beyond(x.raw, 0) > 0 } // which leaves out a reason after "because"
+    if !some { return .None }
+    for k in 0..r.toks.len() { if r.unsettled(k) { return .None } }
+    let word = word_beyond(r.s.words) ?? { return .None }
+    .Some(r.not("the word \"$word\" has a letter that a name can't have", "Outside quotes, words are made of the letters a to z and digits. Between quotes any letter is fine, as in: The page is called \"$word\"."))
 }
 fn Reader.unsettled(r: Reader, at: u64) -> bool { at + 2 < r.toks.len() && r.toks[at].t == "not" && r.toks[at + 1].t == "settled" && r.toks[at + 2].t == ":" }
 /// "Not settled: it should feel friendly" is kept as it was written, and does nothing.

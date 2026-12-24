@@ -36,7 +36,7 @@ priv const BUILT_WITH: str = "a an the and or not no of to in on at by for from 
 /// Is this a word for doing something, in any of its forms? "deleted", "deletes" and "deleting" are all "delete".
 fn is_form(said: str, verb: str) -> bool {
     if said == verb { return true }
-    if verb.is_empty() || !said.starts_with(cut(verb, 0, verb.len - 1)) { return false }
+    if verb.is_empty() || !letter(verb.byte(verb.len - 1)) || !said.starts_with(cut(verb, 0, verb.len - 1)) { return false }
     let last = cut(verb, verb.len - 1, verb.len)
     let less = cut(verb, 0, verb.len - 1)
     let forms: Vec<str> = ["${verb}s", "${verb}es", "${verb}ed", "${verb}ing", "${verb}${last}ed", "${verb}${last}ing"]
@@ -101,6 +101,7 @@ priv const MEASURED: [(str, str, str); 10] = [
 /// "cheapest" and "cheaper" for "cheap", "biggest" for "big", with `end` as "est" or "er".
 priv fn degree(said: str, word: str, end: str) -> bool {
     if (word == "good" && said == "best" || word == "bad" && said == "worst") && end == "est" || (word == "good" && said == "better" || word == "bad" && said == "worse") && end == "er" { return true }
+    if !letter(word.byte(word.len - 1)) { return false }
     let less = cut(word, 0, word.len - 1)
     said == "$word$end" || (word.ends_with("e") && said == "$less$end") || (word.ends_with("y") && said == "${less}i$end") || said == "$word${cut(word, word.len - 1, word.len)}$end"
 }
