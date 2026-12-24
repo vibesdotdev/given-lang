@@ -345,8 +345,12 @@ fn Spec.held(s: Spec, target: Target, dir: str, upto: u64, most: u64, server: st
     // What removes several at once can go wrong at the third and not at the second. There are too many situations with that much in them to try
     // them all, so this goes from one to the next at random, always the same way.
     let far = given.Machine.new(c)?.wander(upto + 1)
-    far.all.truncate(enough)
-    if target is .Mysql { let some: Vec<given.Case> = []; for i in 0..far.all.len() { if i % 4 == 0 { some.push(far.all[i].clone()) } }; far.all = move some } // it takes ten times as long as the others
+    let some = enough / 4
+    if far.all.len() > some { // from all along the way, as there is little at the start
+        let spread: Vec<given.Case> = []
+        for i in 0..some { spread.push(far.all[i * far.all.len() / some].clone()) }
+        far.all = move spread
+    }
     if far.all.is_empty() { return held }
     let further = s.held_in(c, target, dir, far, server)?
     Held { cases: held.cases + further.cases, wrong: further.wrong.clone() }

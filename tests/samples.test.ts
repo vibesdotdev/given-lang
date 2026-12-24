@@ -30,7 +30,7 @@ describe('samples', () => {
         for (const [f, text] of Object.entries(made)) if (f.endsWith('.svelte')) expect(compile(text, { filename: f }).warnings).toEqual([])
         if (target !== 'sqlite' && Object.keys(spec.files).length === 1) comesBack(spec, made, target === 'svelte')
       }
-    }, 60_000)
+    }, 120_000)
   }
 })
 

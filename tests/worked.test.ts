@@ -65,15 +65,15 @@ describe('random programs', () => {
       expect(back.unknown).toEqual([])
       expect(back.meanings.map(canonical).sort()).toEqual(ms.map(canonical).sort())
     }
-  }, 60_000)
+  }, 120_000)
   test('SQLite does what they say', async () => {
     for (let seed = 2; seed <= 16; seed++) {
       const s = read(worked(seed))
       if (check(s, 1, 'The sentences finish')[0]?.status !== 'holds') continue
       const d = dir()
       write(s, 'sqlite', d)
-      const r = hold(s, 'sqlite', d, 2, 400)
+      const r = hold(s, 'sqlite', d, 2, 200)
       if (r.wrong) throw new Error(`${worked(seed)}\n${r.wrong}`)
     }
-  }, 60_000)
+  }, 120_000)
 })

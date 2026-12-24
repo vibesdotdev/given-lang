@@ -940,6 +940,7 @@ priv const STEPS: u64 = 12
 /// kind of change at each step.
 pub fn Machine.wander(all: Machine, scope: u64) -> Cases {
     let s = Search.new(all, Reach.wide(all, true), scope, Tries {}, Room { things: [] })
+    for p in all.promises { if p.implied { s.m.refuses.push(p.clone()) } } // a link is always to something, whoever makes the change
     let seed: u64 = 1
     let out: Vec<Case> = []
     for _walk in 0..WALKS {
