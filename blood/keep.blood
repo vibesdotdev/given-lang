@@ -198,8 +198,18 @@ pub fn remembered(spec: Spec, lock: Lock, upto: u64, locks: Vec<(str, Lock)>) ->
         if x.from.is_empty() { x.old = lock.kept(x.key) }
         out.push(x)
     }
+    // What gave up because of all there was to do may be found now that there is less.
+    let among = among_all(out)?
+    for i in 0..out.len() { let stale = if out[i].old is .Some(v) { !v.among.is_empty() && v.among != among } else { false }; if stale { out[i].old = .None } }
     out
 }
+fn among_all(all: Vec<Remembered>) -> str fails { given.Odd } { 
+    let j = Json.new()
+    j.open('[')
+    for x in all { j.text(x.key) }
+    j.close(']')
+    hash(j.out, false)?
+ }
 
 /// `locks` holds what the files this one uses already know about themselves. A promise that nothing here can affect
 /// was settled there, and is not worked out again. `skip`: the titles of what is left out.
@@ -208,24 +218,48 @@ pub fn check_all(spec: Spec, mut lock: Lock, upto: u64, locks: Vec<(str, Lock)>,
     let known = remembered(spec, lock, upto, locks)?
     let c = lower(spec)
     let m = given.Machine.new(c)?
+    let among = among_all(known)?
     let used: Vec<(str, given.Verdict)> = []
     let out: Vec<Checked> = []
+    // All that has to be found out at once, so that it can share what there is to try with.
+    let jobs: Vec<given.Job> = []
+    let of: Vec<Option<u64>> = [] // which promise each is about
+    for i in 0..known.len() { if !skip.contains(known[i].title) && known[i].old.is_none() { jobs.push(given.Job { m: m.clone(), promise: .Some(i) }); of.push(.Some(i)) } }
+    let settles = (!spec.rules.is_empty() || (spec.guards.any { g => !g.m.settled }) || !spec.refuses.is_empty() || !spec.everys.is_empty()) && !skip.contains(FINISH)
+    let key = if settles { slice_key(c, given.Reach.everything(m), "\"settles\"", 0, upto, "")? } else { "" }
+    let old = lock.kept(key)
+    if old is .Some(v) { if !v.among.is_empty() && v.among != among { old = .None } }
+    if settles && old.is_none() { jobs.push(spec.settling()?); of.push(.None) }
+    let purse = given.Purse.new(upto)
+    let found = given.check_together(jobs, upto, mut purse)
+    for v in mut found { if !v.among.is_empty() { v.among = among.clone() } }
+    let wrong: u64 = 0
+    for v in found { if !v.holds && v.gave_up.is_empty() { wrong += 1 } }
+    let all = given.Purse.new(upto).left
+    let advice = given.Purse { left: if purse.left > all / 4 { purse.left } else { all / 4 } } // what to say about it is worth a little more time
     for i in 0..known.len() {
         let k = known[i].clone()
         if skip.contains(k.title) { continue }
-        let v = if k.old is .Some(v) { v.clone() } else { check_one(spec, m, i, upto, quick)? }
+        let v = if k.old is .Some(v) { v.clone() } else {
+            let v = found[of.find_index { x => x == Option.Some(i) } ?? 0].clone()
+            if !v.holds && v.gave_up.is_empty() {
+                let own = advice.lend(advice.left / wrong)
+                wrong -= 1
+                v = advised(spec, m, i, v, upto, quick, mut own)?
+                advice.back(own)
+            }
+            v
+        }
         v.title = k.title.clone()
         if k.from.is_empty() { used.push((k.key.clone(), v.clone())) }
         out.push(Checked { v, kept: k.old.is_some(), from: k.from.clone() })
     }
-    if !spec.rules.is_empty() || (spec.guards.any { g => !g.m.settled }) || !spec.refuses.is_empty() || !spec.everys.is_empty() { if !skip.contains(FINISH) {
-        let key = slice_key(c, given.Reach.everything(m), "\"settles\"", 0, upto, "")?
-        let old = lock.kept(key)
-        let v = if old is .Some(v) { v.clone() } else { spec.settles(upto)? }
+    if settles {
+        let v = if old is .Some(v) { v.clone() } else { spec.trusted(found[found.len() - 1]) }
         v.title = FINISH
         used.push((key, v.clone()))
         out.push(Checked { v, kept: old.is_some() })
-    } }
+    }
     if !spec.sees.is_empty() && !skip.contains(FINDS_OUT) {
         let j = Json.new()
         j.open('[')
@@ -347,8 +381,9 @@ fn Json.verdict(mut j: Json, v: given.Verdict) {
         j.count("situations", v.situations)
         j.count("changes", v.changes)
         if !v.title.starts_with("Example") { j.key("upto"); let u = std.bytes.Bytes.new(); v.upto.show(mut u); j.raw(std.text.from_utf8_lossy(u)) }
-        if !v.gave_up.is_empty() { j.texts("why", v.gave_up); j.close('}'); return }
+        if !v.gave_up.is_empty() { j.texts("why", v.gave_up); if !v.among.is_empty() { j.says("among", v.among) }; j.close('}'); return }
         j.numbers("needs", v.needs)
+        if v.more { j.key("more"); j.raw("true") }
         if v.title.starts_with("The sentences finish") { j.numbers("idle", v.idle) }
         if !v.careful.is_empty() { j.texts("careful", v.careful) }
     } else {
@@ -448,7 +483,7 @@ pub fn Lock.read(text: str) -> Lock fails { given.Odd } {
             title: "", holds, gave_up: if status == "gave up" { strs(x, "why")? } else { [] }, why: if status == "careful" { "seeing" } else if tried { "" } else { given.text_of(x, "why")? },
             situations: if tried { given.number(given.need(x, "situations")?)?.to_u64() } else { 0 }, changes: if tried { given.number(given.need(x, "changes")?)?.to_u64() } else { 0 },
             upto: if given.member(x, "upto") is .Some(u) { upto_of(u)? } else { given.Upto {} },
-            needs: strs(x, "needs")?, idle: strs(x, "idle")?, story: strs(x, "story")?, blame: strs(x, "blame")?, suggest: strs(x, "suggest")?, careful: strs(x, "careful")?,
+            more: given.member(x, "more").is_some(), among: if given.member(x, "among").is_some() { given.text_of(x, "among")? } else { "" }, needs: strs(x, "needs")?, idle: strs(x, "idle")?, story: strs(x, "story")?, blame: strs(x, "blame")?, suggest: strs(x, "suggest")?, careful: strs(x, "careful")?,
         }))
     } }
     if given.need(v, "built")? is .Object { keys, values } { for i in 0..keys.len() {

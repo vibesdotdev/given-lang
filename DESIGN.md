@@ -351,7 +351,9 @@ tell what a list left out. What a program *does* goes by all there is, whoever l
 
 - **`given check` looks for what gets out all the same.** Two situations that are the same to someone have to stay the same, whatever that person does. If they don't, it shows both: a refusal that
   goes by something hidden, a change that lets someone see more, a "whenever" that writes something hidden where it can be seen, a set that comes out wrong. Each has a sentence that allows
-  or stops it. This tries a few of each thing, and is not a proof. When there is too much to try, it says so.
+  or stops it. This tries a few of each thing, and is not a proof. There is so much to
+  try with for a whole check, counted in changes and not in seconds, so every computer finds the same. Each promise has an equal
+  share, and what one doesn't use is for the others. One that isn't finished then says that it gave up, and how far it got.
 - **In a browser alone it protects nothing,** because all of it is there. The TypeScript target has what a server needs: `me.as(id, shown)` is all there is for that person, and
   `me.as(id, () => sees(issues, 7))` whether 7 is there for them. Nothing here writes that server.
 - **SQLite, Postgres, MySQL and Blood refuse** a program with these sentences, and name them.

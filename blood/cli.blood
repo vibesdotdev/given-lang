@@ -174,7 +174,7 @@ priv fn check_file(path: str, spec: given.english.Spec, mut lock: given.english.
         let proof = if i < proofs.each.len() { proofs.each[i].clone() } else { given.english.Proven {} }
         if !proof.proved && (i < proofs.each.len() || v.title == given.english.FINDS_OUT) { open.push(v.title.clone()) } // who can find out what is never proved, only looked for
         i += 1
-        let rests = if v.needs.is_empty() { "" } else { ", rests on ${given.english.numbered(v.needs)}" }
+        let rests = if v.needs.is_empty() { "" } else { ", rests on ${given.english.numbered(v.needs)}${if v.more { " and maybe more" } else { "" }}" }
         let known = if !proof.from.is_empty() { ", settled in ${proof.from}.given" } else if proof.kept { ", unchanged" } else { "" }
         // A proof is worth more than having tried a lot, and is as good when there was too much to try.
         if proof.proved { out.line("${p.with(32, "always")} ${v.title}. ${p.dim("proved for any number of things by ${proof.by}$rests$known")}"); continue }

@@ -246,7 +246,7 @@ pub fn Spec.why(s: Spec, n: u64, known: Vec<Remembered>, words: Lock, look: Look
             if k.n == me && !k.implied { stands.push("It has not been checked as things are now.") }
             continue
         }
-        if k.n == me && !k.implied { stands.push(if !v.gave_up.is_empty() { "The check gave up on it, so it may break." } else if !v.holds { "It breaks." } else if v.needs.is_empty() { "It holds, and rests on nothing else." } else { "It holds, and rests on ${numbered(v.needs)}." }) }
+        if k.n == me && !k.implied { stands.push(if !v.gave_up.is_empty() { "The check gave up on it, so it may break." } else if !v.holds { "It breaks." } else if v.needs.is_empty() { if v.more { "It holds. There was too much to try to find out what it rests on." } else { "It holds, and rests on nothing else." } } else { "It holds, and rests on ${numbered(v.needs)}${if v.more { ", and maybe on more" } else { "" }}." }) }
         if v.holds && v.needs.contains(me) { rest.push("${k.title}.") }
     }
     under(look, "As a promise:", stands, mut out)

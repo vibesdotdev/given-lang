@@ -119,3 +119,55 @@ test "any jumble of words is read or refused in words" (seed: u64) {
         try { let _ = read([File { path: "/app.given", text: text.clone() }], "/app.given", [])?; true } catch { Trouble { message, .. } => !message.is_empty() }
     }
 }
+
+// ---- when there is too much to try
+
+/// Things that each belong to the one before. With `rules`, each is removed with that one.
+priv fn chain(many: u64, rules: bool) -> str {
+    let names = ["bolt", "bord", "bosk", "bomp", "bond", "calt", "card", "cask", "camp", "cand", "dult", "durd", "dusk", "dump", "dund", "felt", "ferd", "fesk", "femp", "fend", "gilt", "gird", "gisk", "gimp", "gind", "holt", "hord", "hosk", "homp", "hond"]
+    let out = "A bolt has a note.\n"
+    for i in 1..many { out = "${out}A ${names[i]} belongs to a ${names[i - 1]}.\n" }
+    if rules { for i in 1..many { out = "${out}Whenever a ${names[i - 1]} is removed, remove ${names[i]}s with ${names[i - 1]} equals that ${names[i - 1]}.\n" } }
+    out
+}
+/// All that is asked of it, with this much to try with, and how much is left then.
+priv fn tried(text: str, left: u64) -> (Vec<given.Verdict>, u64) fails { Trouble, given.Odd } {
+    let m = given.Machine.new(lower(read([File { path: "/app.given", text: text.clone() }], "/app.given", [])?))?
+    let jobs: Vec<given.Job> = []
+    for i in 0..m.promises.len() { jobs.push(given.Job { m: m.clone(), promise: .Some(i) }) }
+    jobs.push(given.Job { m: m.clone(), promise: .None })
+    let purse = given.Purse { left }
+    let all = given.check_together(jobs, 2, mut purse)
+    (move all, purse.left)
+}
+test "with too much to try, each promise has its share, and none is said to hold that isn't finished" {
+    let all = tried(chain(30, true), 9000000)?.0
+    assert all.len() == 30
+    assert all[0].holds && all[1].holds
+    assert !all[29].holds
+    for v in all {
+        if v.holds { continue }
+        assert v.gave_up.len() == 2 && v.situations > 0
+        assert v.gave_up[1].starts_with("With no more than one of each thing")
+    }
+}
+test "the same is found each time" {
+    let a = tried(chain(12, true), 1000000)?
+    let b = tried(chain(12, true), 1000000)?
+    assert a.1 == b.1
+    for i in 0..a.0.len() { assert a.0[i].status() == b.0[i].status() && a.0[i].changes == b.0[i].changes && a.0[i].needs == b.0[i].needs }
+}
+test "a short way to break it is found however much else there is" {
+    // Only the last one is not removed with the one before.
+    let all = tried("${chain(14, true)}A hond belongs to a dump.\n", 600000)?.0
+    let v = all[13].clone()
+    assert v.status() == "broken" && v.story.len() > 2
+    assert all.any { x => x.status() == "gave up" }
+}
+test "with enough to try with, what one doesn't use is for the others" {
+    let few = tried(chain(5, true), 250000)?.0
+    let many = tried(chain(5, true), 5000000)?.0
+    assert few[0].holds && !(few.all { v => v.holds })
+    assert many.all { v => v.holds && !v.more }
+    assert many[3].needs == ["9"]
+}

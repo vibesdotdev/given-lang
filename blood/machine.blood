@@ -93,7 +93,8 @@ pub enum Change {
 
 /// Loop: back where it was before, or bigger every time and not finished. Full: it finishes, but with more things or bigger
 /// numbers than this check allows for. No world: a number got too big to go on with.
-pub enum Outcome { Ok { world: World, fired: Vec<u64> }, Refused { n: u64, tells: str, link: bool }, Loop { fired: Vec<u64>, grows: bool }, Full { world: Option<World>, needs: Room } }
+/// Together: how many sentences, and how many times one of them, had something to do at the same moment. With one, nothing can go before it.
+pub enum Outcome { Ok { world: World, fired: Vec<u64>, together: (u64, u64) }, Refused { n: u64, tells: str, link: bool }, Loop { fired: Vec<u64>, grows: bool }, Full { world: Option<World>, needs: Room } }
 /// How many of each thing there may be, in the order of the things, and how far a number may get from zero by counting.
 pub struct Room { things: Vec<u64>, most: i64 = 0 }
 /// When sentences have not finished by now, they never will. Finishing takes a few rounds, and never this many things.
@@ -595,12 +596,12 @@ pub fn Machine.empty(m: Machine) -> World {
 /// One change from outside, then every "whenever" it sets off, until nothing more happens. `order` is which rules, first to last.
 pub fn Machine.step(m: Machine, before: World, a: Change, order: Vec<u64>, backwards: bool) -> Outcome {
     match a {
-        .Sign { id } => { let w = before.clone(); w.me = id; return .Ok { world: move w, fired: [] } }
+        .Sign { id } => { let w = before.clone(); w.me = id; return .Ok { world: move w, fired: [], together: (0, 0) } }
         .Restart => { // nobody removed what a restart forgets, so nothing reacts to it
             let w = before.clone()
             w.me = 0
             for t in 0..m.things.len() { if !m.things[t].kept { w.tables[t] = m.first(t) } }
-            return .Ok { world: move w, fired: [] }
+            return .Ok { world: move w, fired: [], together: (0, 0) }
         }
         _ => {}
     }
@@ -622,9 +623,9 @@ priv fn Machine.run(m: Machine, before: World, a: Change, order: Vec<u64>, backw
             let it: Lit = .Nothing
             if b.set is .Some(set) {
                 let table = m.base(set)
-                let .Some(at) = before.find(m, table, id) else { return .Ok { world: move now, fired: [] } }
+                let .Some(at) = before.find(m, table, id) else { return .Ok { world: move now, fired: [], together: (0, 0) } }
                 let env = m.env()
-                if !m.within(before, set, at, mut env) { return .Ok { world: move now, fired: [] } }
+                if !m.within(before, set, at, mut env) { return .Ok { world: move now, fired: [], together: (0, 0) } }
                 now.about = before.row(m, table, at)
                 it = .One { set: table, at: ABOUT }
             }
@@ -638,6 +639,7 @@ priv fn Machine.run(m: Machine, before: World, a: Change, order: Vec<u64>, backw
     let seen: Vec<(World, World)> = []
     let late: Vec<u64> = [] // what goes on after everything that finishes has
     let round: u64 = 1
+    let together: (u64, u64) = (0, 0)
     while !order.is_empty() {
         let due: Vec<(u64, u64, Vec<Lit>)> = [] // which rule, of which table, about what
         for i in order {
@@ -652,6 +654,10 @@ priv fn Machine.run(m: Machine, before: World, a: Change, order: Vec<u64>, backw
             for row in move rows { due.push((i, table, move row)) }
         }
         if due.is_empty() { break }
+        let kinds: u64 = 1
+        for i in 1..due.len() { if due[i].0 != due[i - 1].0 { kinds += 1 } }
+        if kinds > together.0 { together.0 = kinds }
+        if due.len() > together.1 { together.1 = due.len() }
         if (seen.any { x => x.0 == prev && x.1 == now }) { return .Loop { fired: fired.clone(), grows: false } }
         seen.push((prev.clone(), now.clone()))
         if round == m.rounds / 2 { late = [] }
@@ -681,5 +687,5 @@ priv fn Machine.run(m: Machine, before: World, a: Change, order: Vec<u64>, backw
     }
     if now.me != 0 && now.asker(m) == .Nothing { now.me = 0 } // whoever it was is gone
     if m.over(now) is .Some(needs) { return .Full { world: .Some(move now), needs: needs.clone() } }
-    .Ok { world: move now, fired: fired.clone() }
+    .Ok { world: move now, fired: fired.clone(), together }
 }
