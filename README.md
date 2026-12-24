@@ -175,6 +175,20 @@ address, Back and reload work, and an issue that is gone says so. Whoever puts t
 [issues.given](https://github.com/vibesdotdev/given-lang/tree/main/design/pages/issues) has all of them. `--look` opens each kind of page in a browser, by its address and by its links.
 `Show a form to change an issue with title and due.` opens from a "Change" button on each issue in a list, or is on the issue's own page if it has one.
 
+### Finding things
+
+```
+Show a search box for issues by title and author.
+Show a filter for issues by stage, urgent and author.
+Show a way to sort issues by title and due.
+Show 20 issues at a time.
+```
+
+Each is about a list on the page, and works in the browser. A search takes what is typed as words, and shows whatever has all of them, without looking at
+capitals and accents: "cafe" finds "Café". What someone looks for is in the address, so it can be sent to somebody, and Back undoes it. Others also say
+"Let people search issues by title" or "Issues can be filtered by stage".
+[The design](https://github.com/vibesdotdev/given-lang/blob/main/design/find/README.md) says what each promises, and how long 10,000 issues take.
+
 ## Use data from somewhere else
 
 `Given users from @crm.users.` says that users come from outside. How to get there is in `app.sources.json`, beside `app.given`:

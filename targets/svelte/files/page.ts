@@ -18,7 +18,7 @@ export function keepPlace(page: HTMLElement) {
   let was: { control: HTMLElement; item: Element; list: Element; at: number } | undefined
   const note = ({ target }: FocusEvent) => {
     const control = target as HTMLElement
-    const item = control.closest('li')
+    const item = control.closest('li, tr')
     const list = item?.parentElement
     was = item && list ? { control, item, list, at: [...list.children].indexOf(item) } : undefined
   }
@@ -28,7 +28,7 @@ export function keepPlace(page: HTMLElement) {
     if (control.isConnected) return control.focus()
     const next = item.isConnected ? item : list.children[Math.min(at, list.children.length - 1)]
     const all = [...(next?.querySelectorAll<HTMLElement>(CONTROLS) ?? [])]
-    const heading = list.parentElement?.querySelector<HTMLElement>('h2, h3')
+    const heading = list.closest('section')?.querySelector<HTMLElement>('h2, h3')
     if (heading) heading.tabIndex = -1
     ;(all.find((x) => x.textContent === control.textContent && x.tagName === control.tagName) ?? all[0] ?? heading)?.focus()
   })

@@ -7,7 +7,7 @@ put in a situation**.
 ## How a page is started
 
 If the folder has an `index.html` and no `look.json`, nothing has to be started: Given hands out the files. Otherwise `look.json` says how. A
-target is to say the same under `look` in its manifest, which isn't connected yet:
+target says the same under `look` in its [target.json](folder.md):
 
 ```json
 { "start": ["node", "serve.mjs", "«port»"], "address": "http://127.0.0.1:«port»/" }
@@ -38,7 +38,7 @@ change({ do: 'set', set: 'users', id: 1, with: { admin: true } }) // or add, rem
 
 A row that comes from elsewhere may bring its own `id`. Any other gets the lowest that is free. Time stands still but for a `tick`.
 
-That is all of it. The page Given writes in Svelte is started and asked like this too, by [svelte.mjs](https://github.com/vibesdotdev/given-lang/blob/main/blood/files/svelte.mjs), and has no other way in.
+That is all of it. The page Given writes in Svelte is started and asked like this too, by [look.mjs](https://github.com/vibesdotdev/given-lang/blob/main/targets/svelte/look.mjs) in its target, and has no other way in.
 [tests/pages](https://github.com/vibesdotdev/given-lang/tree/main/tests/pages) has five more, written by hand, and `tests/seen.test.ts` breaks those in more than 40 ways.
 
 Two pages that the patterns in [looks](looks) make were tried once, and are not in the tests: the cards for `samples/repairs.given`, which passed as they are, and the same page in
@@ -53,6 +53,7 @@ passed with that and the keeping of one's place for the keyboard added. For Reac
 | a list | `<ul>`, `<ol>` with its `<li>`, a heading before it or a name of its own | a `<table>` with a caption, an `<article>` for each, `role="list"`, `feed` or `grid` |
 | a field of a line, or a number | its label and its value, next to each other | the value first, the head of a table's column, a label only a screen reader finds |
 | a box | a box with a label: around it, beside it with `for`, or `aria-label` | `role="checkbox"` or `"switch"`, radio buttons for a choice, a box that is only drawn |
+| something to look for in a list | `<div role="search" aria-label="Find issues">` with the boxes, before the list, and how many were found in `role="status"` | a `<search>` or a `<form>` of that name |
 | a form | a `<form>` with that name, or with a button of that name | boxes and a button that are kept together, `role="form"`, an open dialog |
 | a form to change one | a button in its line, that opens a `<dialog>` with a name, the boxes and "Save" | `role="dialog"`, any name, a button of another name if it is the only one that doesn't close it |
 | a button | a `<button>` that says so | `role="button"`, a picture with a name, "Remove Ada" for "Remove" |
@@ -114,7 +115,7 @@ The numbers are those of WCAG 2, level AA, and [colour.blood](https://github.com
 ## What is taken for granted
 
 - **What opens is known from a sentence:** a form to change something, a form to add something behind a button, a question. A menu, a tab or anything else that opens after a click isn't found.
-- **A list shows all its lines.** Pages of ten, or lines that are only made when they are scrolled to, count as missing.
+- **A list shows all its lines,** or as many as "Show 20 issues at a time." says, with a button "Show 20 more". Pages of ten that no sentence asked for, or lines that are only made when they are scrolled to, count as missing.
 - **A line is found by its place,** once all lines were compared, so two can have the same name. They are the list's own: a form for a new one that is itself a line of the list counts as one line too many.
 - **A box in a list counts as soon as it is left, or on Enter.** One with a "Save" beside it has a button that no sentence knows.
 - **A list and its heading, or a value and its label, are neighbours.** A label that is a picture without a name is none, and neither is a placeholder.

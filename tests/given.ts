@@ -20,6 +20,9 @@ function built(): string {
 }
 export const program = process.env.GIVEN_PROGRAM ? resolve(process.env.GIVEN_PROGRAM) : built()
 
+/** Given has no TypeScript or Svelte of its own. By this they are the folders in targets/, as they are now, for everything that is run from here: "--to svelte" in
+ * a test is targets/svelte, unless the test says otherwise. */
+export const TARGETS = process.env.GIVEN_TARGETS = resolve(import.meta.dir, '../targets')
 /** Svelte is installed here, and what is written in a test's own folder has to find it. */
 const about = { ...process.env, NODE_PATH: [resolve(import.meta.dir, '../node_modules'), process.env.NODE_PATH].filter((p) => p).join(delimiter) }
 export type Ended = { code: number; out: string; err: string }
@@ -94,7 +97,7 @@ export const units = (s: Spec, to: string) => ask<{ files: Code[] }>({ ask: 'wri
 /** Writes what a target makes, and tries nothing. */
 export function write(s: Spec, to: string, out: string) { for (const u of units(s, to)) { const at = join(out, u.path); mkdirSync(dirname(at), { recursive: true }); writeFileSync(at, u.text) } }
 /** What a person would have of generated code: all of it but what is the same under every program. */
-export const own = (text: string, to: string) => units(read(text), to).filter((x) => !/(^|\/)((given|store|sources?|page|edit)\.ts|(page|layout|edit)\.css)$/.test(x.path))
+export const own = (text: string, to: string) => units(read(text), to).filter((x) => !/(^|\/)((given|store|sources?|page|edit|find)\.ts|(page|layout|edit|find)\.css)$/.test(x.path))
 export type Lifted = { text: string; sentences: string[]; meanings: Meaning[]; unsure: string[]; unknown: string[] }
 export const lift = (files: Code[]) => ask<Lifted>({ ask: 'lift', files })
 /** The program as it is now. */

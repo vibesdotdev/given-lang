@@ -69,6 +69,11 @@ describe.skipIf(!open)('in a browser', () => {
     expect(byHand).toBeGreaterThan(90)
   }, 240_000)
 
+  for (const way of ['cards', 'a table']) test(`and one with every list as ${way}`, () => {
+    expect(looked(KINDS.replaceAll('as a list', `as ${way}`)).byHand).toBeGreaterThan(90)
+    expect(looked(LAID.replaceAll('as a list', `as ${way}`)).byHand).toBeGreaterThan(30)
+  }, 100_000)
+
   test('and one with everything in its place, with and without its style', () => {
     const { at, byHand } = looked(LAID)
     expect(byHand).toBeGreaterThan(30)
