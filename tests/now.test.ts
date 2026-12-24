@@ -8,7 +8,7 @@ import { amended, inFiles, joined, program, scrambled, worked, type Files } from
 
 /** What a program does, without the numbers of its statements, or the order of what has no order: things, fields, sets and buttons. */
 export const does = (spec: Spec): unknown => {
-  const { things, sets, ones, numbers, guards, promises, buttons, outsides, page, ...rest } = spec.program
+  const { things, sets, ones, numbers, guards, promises, buttons, outsides, page, sees, known, ...rest } = spec.program
   const plain = (x: unknown): unknown => {
     if (!x || typeof x !== 'object') return x
     if (Array.isArray(x)) return x.map(plain)

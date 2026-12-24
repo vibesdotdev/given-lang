@@ -26,7 +26,7 @@ describe('saying it', () => {
     const all = ['Only show an issue when its author is me or I have a membership in its team.', 'Only show the email of a user when it is me.', 'Never show the salary of a user.',
       'Get issues with cost more than 100 as dear issues.', 'Everyone may know dear issues.', 'Everyone may know the number of issues.']
     const s = read(TEAM + all.join('\n'))
-    expect(read(`${TEAM}${says(s).slice(-6).join('\n')}`, undefined, { clear: true }).program).toEqual(s.program)
+    expect(read(`${TEAM}${says(s).slice(-6).join('\n')}`).program).toEqual(s.program)
   })
   for (const [words, ...clear] of [
     ['Never show an email', 'Never show the email of a user.'],
