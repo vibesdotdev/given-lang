@@ -31,6 +31,66 @@ function numbered(code, things) {
   }
   return (world, first) => { had = new Map(things.map((t) => [t, new Set(world[t.set].map((r) => r.id))])); next = first }
 }
+/** A clock that is moved by hand, for as long as `during` takes, with timers that can wait no longer than real ones. */
+function clockwork(during) {
+  const real = { setTimeout, setInterval, clearTimeout, clearInterval }, today = Date.now
+  const due = new Map()
+  let now = 0
+  const sets = (again) => (does, ms, ...with_) => {
+    const wait = ms >= 1 && ms < 2 ** 31 ? Math.trunc(ms) : 1
+    const timer = { ref: () => timer, unref: () => timer, hasRef: () => true }
+    due.set(timer, { at: now + wait, again: again && wait, does: () => does(...with_) })
+    return timer
+  }
+  const clear = (timer) => void due.delete(timer)
+  Object.assign(globalThis, { setTimeout: sets(false), setInterval: sets(true), clearTimeout: clear, clearInterval: clear })
+  Date.now = () => now
+  /** Goes on until then, or until there is `enough`. Says when that was. */
+  const until = (end, enough) => {
+    while (!enough()) {
+      let next
+      for (const x of due) if (x[1].at <= end && !(next && next[1].at <= x[1].at)) next = x
+      if (!next) { now = end; break }
+      const [timer, x] = next
+      now = x.at
+      if (x.again) x.at += x.again
+      else due.delete(timer)
+      x.does()
+    }
+    return now
+  }
+  try { return during(until) } finally { Object.assign(globalThis, real); Date.now = today }
+}
+/** Whether what goes by time goes at the right time: twice each "every", and once what waits for an answer. The cases do what an "every" does
+ * without waiting for it. Says what is wrong, or nothing. */
+async function mistimed(dir, code, things, { everys, outsides }, cases) {
+  const given = await import(pathToFileURL(join(dir, 'given.ts')).href)
+  const all = given.clock.splice(0), midnights = given.keepsUp.splice(0) // midnights are tried as changes
+  try {
+    for (const [i, { seconds }] of everys.entries()) {
+      const at = clockwork((until) => {
+        const went = []
+        given.clock.push({ ...all[i], run: () => { went.push(Date.now()); return true } })
+        const stop = given.startClock()
+        until(seconds * 2000, () => went.length > 2)
+        stop()
+        given.clock.pop()
+        return went
+      })
+      if (at.length !== 2 || at.some((x, n) => x !== (n + 1) * seconds * 1000)) return `what is done every ${seconds} seconds was done ${at.length ? `after ${at.slice(0, 2).map((x) => x / 1000).join(' and ')} seconds` : 'never'}`
+    }
+  } finally { given.clock.push(...all); given.keepsUp.push(...midnights) }
+  for (const { set, by, after } of outsides) {
+    const from = after && cases.find(({ world }) => world[set].some((r) => r.answer === 'waiting'))
+    if (!from) continue
+    for (const t of things) t.table.rows = from.world[t.set].map((r) => renamed(r, t.fields))
+    const { table } = things.find((t) => t.set === set), { id } = table.rows.find((r) => r.answer === 'waiting')
+    given.refusal.value = ''
+    const gone = () => table.get(id)?.answer !== 'waiting' || given.refusal.value !== ''
+    const at = clockwork((until) => { given.answers(by, () => new Promise(() => {})); return until(after * 1000, gone) })
+    if (at !== after * 1000 || !gone()) return `${by} has ${after} seconds to answer, and ${gone() ? `had ${at / 1000}` : 'was waited for longer'}`
+  }
+}
 const renamed = (row, to) => Object.fromEntries(Object.entries(row).map(([k, v]) => [to[k] ?? k, v]))
 /** What whoever is signed in may see, for a program that says so. */
 const mine = (code, things) => { const { world, sets, numbers } = code.shown(); return { world: Object.fromEntries(things.map((x) => [x.set, world[x.set].map((r) => renamed(r, x.back)).sort((a, b) => a.id - b.id)])), sets, numbers } }
@@ -40,7 +100,7 @@ const back = (names) => Object.fromEntries(Object.entries(names).map(([k, v]) =>
  * `names` is what the code calls everything: { things: { users: { as, fields: { "last-name": "lastName" }, answer? } },
  * sets: { "active users": "activeUsers" }, numbers: {…}, buttons: […] }, which the pattern try-names writes. Cases and results are as in build.blood.
  */
-export async function tryAll(dir, { names, me, cases }) {
+export async function tryAll(dir, { names, me, cases, timed }) {
   const code = await import(pathToFileURL(join(dir, 'index.ts')).href)
   if (code.time) code.time.now = () => -6e13 // no midnight passes here but the ones that are tried
   const things = Object.entries(names.things).map(([set, t]) => ({ ...t, set, table: code[t.as], back: back(t.fields) }))
@@ -58,8 +118,9 @@ export async function tryAll(dir, { names, me, cases }) {
       ...(names.hides && { seen: mine(code, things) }),
     }
   })
+  const wrong = timed && (await mistimed(dir, code, things, timed, cases))
   const main = join(dir, 'main.ts')
-  if (!existsSync(main)) return { results }
+  if (wrong || !existsSync(main)) return { results, ...(wrong && { wrong }) }
   return { results, says: spawnSync(process.execPath, [...(globalThis.Deno ? ['run'] : []), main], { encoding: 'utf8' }).stdout }
 }
 
@@ -283,7 +344,7 @@ export async function main() {
   for await (const part of process.stdin.setEncoding('utf8')) text += part
   const { dir, told, program, server, ...message } = JSON.parse(text)
   if (server) return void process.stdout.write(JSON.stringify(await tryWith(server, dir, { ...message, names: JSON.parse(told) })))
-  process.stdout.write(JSON.stringify(await tryAll(dir, told ? { ...message, names: JSON.parse(told), me: 'me' in program } : message)))
+  process.stdout.write(JSON.stringify(await tryAll(dir, told ? { ...message, names: JSON.parse(told), me: 'me' in program, timed: { everys: program.everys ?? [], outsides: program.outsides ?? [] } } : message)))
 }
 if (process.argv[2] === 'now') await main()
 if (process.argv[2] === 'serve') await serveAll(...process.argv.slice(3))

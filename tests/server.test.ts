@@ -47,10 +47,11 @@ function place(text = SHOP, made = MADE, more: Record<string, string> = {}) {
   put(at, { 'app.given': text, 'app.build.given': made, ...SMALL })
   copied(resolve('targets/typescript'), join(at, 'shelf/typescript'))
   copied(resolve('targets/svelte'), join(at, 'shelf/svelte'))
+  copied(resolve('targets/sqlite'), join(at, 'shelf/sqlite'))
   put(at, more)
   const env = { GIVEN_HOME: join(at, 'home'), GIVEN_TARGETS: join(at, 'shelf') }
   const says = (...words: string[]) => given(words, at, env)
-  for (const t of ['typescript', 'small', 'svelte']) expect(says('add', t).err).toBe('')
+  for (const t of ['typescript', 'small', 'svelte', 'sqlite']) expect(says('add', t).err).toBe('')
   return { at, env, says }
 }
 const running: { kill(signal?: number): void; exited: Promise<number> }[] = []
