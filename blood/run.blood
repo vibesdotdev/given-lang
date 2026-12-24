@@ -90,10 +90,11 @@ priv fn rebuilt(k: given.english.Kit, beside: Option<Together>, path: str, dir: 
         save(path, lock)?
         if fine {
             let new = New { right: true }
+            let made = not_there(dir)?
             let turn = my_turn(dir)?
-            let b = try { if beside is .Some(t) { let x = t.build(path, spec, dir, mut lock, upto)?; new.page = x.page.any_new(); new.server = x.server.any_new(); x.all() }
-                else { given.english.build(spec, .Kit { kit: k.clone() }, "$dir/${k.name}", mut lock, upto, "$dir/.given/${k.name}", given.english.own_patterns(folder_of(path), k.name)?)? } } catch { e => { std.sys.Fs.close_quiet(move turn); fail e } }
-            std.sys.Fs.close_quiet(move turn)
+            let b = try { if beside is .Some(t) { let x = t.build_now(path, spec, dir, mut lock, upto)?; new.page = x.page.any_new(); new.server = x.server.any_new(); x.all() }
+                else { lock.built = lock_of(path)?.built; let x = given.english.build(spec, .Kit { kit: k.clone() }, "$dir/${k.name}", mut lock, upto, "$dir/.given/${k.name}", given.english.own_patterns(folder_of(path), k.name)?)?; if x.wrong.is_empty() && x.broken.is_empty() { save(path, lock)? }; x } } catch { e => { turn_over(move turn, dir, made); fail e } }
+            turn_over(move turn, dir, made)
             if beside.is_none() { new.page = b.any_new() }
             if !b.wrong.is_empty() { fail Halt { why: "${p.with(31, "What ${if beside is .Some(t) { t.said() } else { k.name }} wrote does not do what the sentences say:")}\n${b.wrong}" } }
             if !b.broken.is_empty() { fail Halt { why: "${p.with(31, "What ${k.name} would write can't be made into an app:")}\n  ${b.broken}" } }

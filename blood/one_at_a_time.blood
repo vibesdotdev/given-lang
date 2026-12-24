@@ -25,5 +25,40 @@ fn runs_at(dir: str, address: str) needs { std.sys.Fs } fails { std.sys.IoError 
 /// Waits until nobody else is trying anything in this folder, and has them wait for this.
 fn my_turn(dir: str) -> std.os.Fd needs { std.sys.Fs } fails { given.english.Stopped, std.sys.IoError } {
     given.english.stays_in(".given/turn", dir)?
-    loop { if held_file("$dir/.given/turn", true)? is .Some(fd) { return fd } }
+    let at = "$dir/.given/turn"
+    loop {
+        // It can be gone at any moment until it is held: whoever had it takes it away when nothing was written.
+        let got = try { held_file(at, true)? } catch { std.sys.IoError { kind, path } => { if kind == .NotFound { continue }; fail std.sys.IoError { kind, path } } }
+        let .Some(fd) = move got else { continue }
+        if is_at(fd, at) { return fd }
+        std.sys.Fs.close_quiet(move fd)
+    }
+}
+/// Whether this is the file that has that name now.
+priv fn is_at(fd: std.os.Fd, at: str) -> bool needs { std.sys.Fs } {
+    let now = std.sys.Fs.lstat(at) ?? { return false }
+    let own = std.sys.Fs.stat_fd(fd) ?? { return false }
+    now.file_id() == own.file_id()
+}
+/// The folders that would be made for this one, the innermost first.
+fn not_there(dir: str) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let out: Vec<str> = []
+    let at = dir.clone()
+    while !at.is_empty() && !std.sys.Fs.exists(at)? { out.push(at.clone()); at = given.english.folder(at) }
+    out
+}
+/// The next one can go on. When nothing was written there is nothing left either: `made` are the folders that were not there before.
+fn turn_over(move turn: std.os.Fd, dir: str, made: Vec<str>) needs { std.sys.Fs } {
+    if holds_only("$dir/.given", ["turn"]) {
+        std.sys.Fs.remove("$dir/.given/turn") ?? ()
+        if holds_only("$dir/.given", []) { std.sys.Fs.remove_tree("$dir/.given") ?? () }
+        for at in made { if !holds_only(at, []) { break }; std.sys.Fs.remove_tree(at) ?? () }
+    }
+    std.sys.Fs.close_quiet(move turn)
+}
+priv fn holds_only(dir: str, names: [str]) -> bool needs { std.sys.Fs } {
+    let all = std.sys.Fs.list(dir) ?? { return false }
+    if all.len() != names.len() { return false }
+    for e in all { let here = false; for n in names { if n == e.name { here = true } }; if !here { return false } }
+    true
 }

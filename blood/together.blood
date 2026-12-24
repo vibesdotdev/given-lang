@@ -107,6 +107,14 @@ fn Together.build(t: Together, path: str, spec: given.english.Spec, dir: str, mu
     lock.now_built(given.english.Output { target: t.server_in.clone(), files: puts[1].now.clone(), agrees: .None })
     out
 }
+/// The same, for whoever has their turn. What another one wrote while this waited is in the lock now, and not by anyone's hand.
+fn Together.build_now(t: Together, path: str, spec: given.english.Spec, dir: str, mut lock: given.english.Lock, upto: u64) -> BothBuilt needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Net } fails { Halt, Odd, given.english.Stopped, std.sys.IoError } {
+    lock.built = lock_of(path)?.built
+    let out = t.build(path, spec, dir, mut lock, upto)?
+    let b = out.all()
+    if b.wrong.is_empty() && b.broken.is_empty() { save(path, lock)? }
+    out
+}
 
 /// What the program that this server is made into is called: by all it is made of, so that the one that was tried is the one that is started.
 priv fn Together.made_name(t: Together, server: str) -> str needs { std.sys.Fs } fails { given.english.Stopped, std.sys.IoError } {
@@ -171,13 +179,13 @@ priv fn Together.held(t: Together, spec: given.english.Spec, page: str, server: 
 fn Together.build_command(t: Together, path: str, spec: given.english.Spec, mut lock: given.english.Lock, upto: u64, dir: str, looking: bool, p: Paint, mut out: Printed) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Net } fails { Odd, Halt, given.english.Stopped, std.sys.IoError } {
     if looking { fail Halt { why: "A page beside a server can't be looked at yet. Without the server it can: --to ${t.page.name} --look" } }
     let at = whole_path(if dir.is_empty() { "out/${given.english.base_name(app_name(path))}" } else { dir })?
+    let made = not_there(at)?
     let turn = my_turn(at)?
-    let both = try { t.build(path, spec, at, mut lock, upto)? } catch { e => { std.sys.Fs.close_quiet(move turn); fail e } }
-    std.sys.Fs.close_quiet(move turn)
+    let both = try { t.build_now(path, spec, at, mut lock, upto)? } catch { e => { turn_over(move turn, at, made); fail e } }
+    turn_over(move turn, at, made)
     let b = both.all()
     if !b.wrong.is_empty() { fail Halt { why: "${p.with(31, "Nothing was written: together, ${t.said()} don't do what the sentences say.")}\n${b.wrong}" } }
     if !b.broken.is_empty() { fail Halt { why: "${p.with(31, "Nothing was written, because this can't be made into an app:")}\n  ${b.broken}" } }
-    save(path, lock)?
     out.line("\n${t.said()}: ${b.written.len()} written, ${b.kept} unchanged${if b.removed.is_empty() { "" } else { ", ${b.removed.len()} removed" }}  ${p.dim(at)}")
     for f in b.written { out.line("  wrote $f") }
     for f in b.removed { out.line("  removed $f") }
