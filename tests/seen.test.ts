@@ -37,7 +37,7 @@ async function page(name: string, ...changes: Change[]): Promise<string> {
   writeFileSync(join(out, 'index.html'), `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Club</title><body></body><script type="module">${(await built.outputs[0]!.text()).replaceAll('</script', '<\\/script')}</script></html>`)
   return out
 }
-/** Looks at as many pages at a time as there is room for, whichever test asks. */
+/** Looks at as many pages at a time as there is room for. The tests go one after the other, so that none has its time taken by waiting for another. */
 let room = Math.min(3, Math.max(2, availableParallelism()))
 const waiting: (() => void)[] = []
 async function look(at: string, app = 'club') {
@@ -46,12 +46,10 @@ async function look(at: string, app = 'club') {
 }
 
 describe.skipIf(!here)('a page written by hand', () => {
-  for (const name of ['cards', 'table', 'aria', 'svelte', 'served'])
-    test.concurrent(`${name} shows and does what the sentences say`, async () => {
-      const r = await look(await page(name))
-      expect(r).toMatchObject({ code: 0, err: '' })
-      expect(Number(/, (\d+) of them by hand/.exec(r.out)![1])).toBeGreaterThan(50)
-    }, 900_000)
+  test('each shows and does what the sentences say', async () => {
+    const all = await Promise.all(['cards', 'table', 'aria', 'svelte', 'served'].map(async (name) => ({ name, ...(await look(await page(name))) })))
+    expect(all.filter((r) => r.code || r.err || !(Number(/, (\d+) of them by hand/.exec(r.out)?.[1]) > 50))).toEqual([])
+  }, 900_000)
 
   // None of these is a mistake, so none may be taken for one.
   const harmless: Record<string, Change[]> = {
@@ -76,8 +74,9 @@ describe.skipIf(!here)('a page written by hand', () => {
       ['index.html', "<td>${p.role}</td>", '<td><svg role="img" aria-label="${p.role}" width="20" height="20"><circle cx="10" cy="10" r="9" /></svg></td>'], // only a picture, with a name
     ],
   }
-  for (const [name, changes] of Object.entries(harmless)) test.concurrent(`${name} may also be another way`, async () => {
-    expect(await look(await page(name, ...changes))).toMatchObject({ code: 0, err: '' })
+  test('cards and a table may also be another way', async () => {
+    const all = await Promise.all(Object.entries(harmless).map(async ([name, changes]) => ({ name, ...(await look(await page(name, ...changes))) })))
+    expect(all.filter((r) => r.code || r.err)).toEqual([])
   }, 900_000)
 
   // Colours: each is a style for one page, and what has to be said, or nothing when it can be read.
@@ -102,7 +101,7 @@ describe.skipIf(!here)('a page written by hand', () => {
     ['the keyboard hidden', '#again:focus { outline: none }', /nothing shows that the keyboard is on "Start again"/],
     ['the keyboard hardly to be seen', '#again:focus { outline: 2px solid #ddd }', /can't be seen that the keyboard is on "Start again": .* 1\.3 to 1 \(#dddddd on #ffffff\)/],
   ]
-  test.concurrent('words, boxes and the keyboard can be seen, in the light and in the dark', async () => {
+  test('words, boxes and the keyboard can be seen, in the light and in the dark', async () => {
     const missed: string[] = []
     await Promise.all(colours.map(async ([what, css, says]) => {
       const r = await look(await page('cards', styled(css)))
@@ -111,26 +110,28 @@ describe.skipIf(!here)('a page written by hand', () => {
     }))
     expect(missed).toEqual([])
   }, 900_000)
-  test.concurrent('a button that is only a picture can be seen', async () => {
+  test('a button that is only a picture can be seen', async () => {
     const drawn = (ink: string): Change => ['index.html', /(<button[^>]*id="again"[^>]*)>[^<]*</, `$1 aria-label="Start again"><svg width="20" height="20"><circle cx="10" cy="10" r="9" fill="${ink}" /></svg><`]
-    expect(await look(await page('cards', drawn('#666')))).toMatchObject({ code: 0, err: '' })
-    expect((await look(await page('cards', drawn('#ddd')))).err).toMatch(/the picture on "Start again" can't be seen: its contrast is .* a picture that can be pressed needs 3/)
+    const [good, pale] = await Promise.all(['#666', '#ddd'].map(async (ink) => look(await page('cards', drawn(ink)))))
+    expect(good).toMatchObject({ code: 0, err: '' })
+    expect(pale!.err).toMatch(/the picture on "Start again" can't be seen: its contrast is .* a picture that can be pressed needs 3/)
   }, 900_000)
-  test.concurrent('nobody but a person can tell whether words on a picture can be read', async () => {
+  test('nobody but a person can tell whether words on a picture can be read', async () => {
     const r = await look(await page('cards', styled('.intro { background: linear-gradient(#fff, #000) }')))
     expect(r).toMatchObject({ code: 0, err: '' })
     expect(r.out).toContain('careful There is a picture or a gradient behind "Everybody plays on Sunday.". I can\'t tell')
   }, 900_000)
 
   // A form that opens over the page to change one of a list, and is no <dialog>.
-  test.concurrent('a form may open in any way that says so', async () => {
-    for (const changes of [[], [
+  test('a form may open in any way that says so', async () => {
+    const all = await Promise.all(([[], [
       ['index.html', ' aria-modal="true"', ''],
       ['index.html', '>Save note<', '>Update<'],
       ['index.html', '<h2 id="what">Edit note</h2>', '<p id="what">What should it be?</p>'],
       ['index.html', '<button type="button" id="x" aria-label="Close">×</button>', '<i id="x"></i>'],
       ['index.html', '<button type="button" id="cancel">Cancel</button>', '<i id="cancel"></i>'], // only Escape closes it
-    ]] as Change[][]) expect(await look(await page('opens', ...changes), 'notes')).toMatchObject({ code: 0, err: '' })
+    ]] as Change[][]).map(async (changes) => look(await page('opens', ...changes), 'notes')))
+    expect(all.filter((r) => r.code || r.err)).toEqual([])
   }, 900_000)
   const opening: [string, string, string, RegExp][] = [
     ['leaves the keyboard behind', "    $('title').focus()\n", '', /the keyboard isn't in it/],
@@ -146,7 +147,7 @@ describe.skipIf(!here)('a page written by hand', () => {
     ['drops whoever used the keyboard', "; document.querySelector(`[data-id=\"${id}\"]`)?.focus()", '', /keyboard has to start again/],
     ['says why behind it', "$('why').textContent = on ? no : ''; $('told').textContent = on ? '' : no", "$('told').textContent = no", /nobody is told why/],
   ]
-  test.concurrent('a form that opens is caught when it is wrong', async () => {
+  test('a form that opens is caught when it is wrong', async () => {
     const missed: string[] = []
     await Promise.all(opening.map(async ([what, from, to, says]) => {
       const r = await look(await page('opens', ['index.html', from, to]), 'notes')
@@ -208,7 +209,7 @@ describe.skipIf(!here)('a page written by hand', () => {
     ['never says that it is done', 'served', ['club.html', '</script>', 'window.given.now = () => new Promise(() => {})\n</script>'], /window\.given\.now did not answer/],
     ['offers no way in', 'served', ['club.html', 'window.given =', 'const mine ='], /window\.given/],
   ]
-  for (const name of ['cards', 'table', 'aria', 'svelte', 'served']) test.concurrent(`${name} is caught when it is wrong`, async () => {
+  for (const name of ['cards', 'table', 'aria', 'svelte', 'served']) test(`${name} is caught when it is wrong`, async () => {
     const missed: string[] = []
     await Promise.all(mistakes.filter((m) => m[1] === name).map(async ([what, , change, says]) => {
       const r = await look(await page(name, change))
