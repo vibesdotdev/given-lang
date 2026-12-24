@@ -749,8 +749,8 @@ pub struct Released { name: str, version: str, can: str, on: str, sha256: str }
 pub fn released() -> Vec<Released> {
     [
         Released { name: "postgres", version: "0.1.0", can: "rules keeping", on: "", sha256: "42ddd6c64af18b660fc138c9064fd18b134cf9220c52bfb9737d7301311ac836" },
-        Released { name: "sqlite", version: "0.1.0", can: "rules keeping", on: "", sha256: "897c21054c0ccb5999c7b06d0648b7ea49b2b31bbc445f92f0b5eb80b394d83a" },
-        Released { name: "svelte", version: "0.2.0", can: "rules pages finding running hiding", on: "typescript", sha256: "b179f78bac4a1d316ca7ce4dee6450b9f6aa883b44a3b80b53f77ac634069c74" },
-        Released { name: "typescript", version: "0.1.0", can: "rules finding keeping hiding serving asking", on: "", sha256: "66141cc38bf31a591997a9ee26fd82e3bfd8076400a02dd2fc7391c8c98a9301" }
+        Released { name: "sqlite", version: "0.1.0", can: "rules keeping", on: "", sha256: "9f5264c78aecbb1ae1bc538cf3e4fc7e47a84f617a4dea24008fa005a28fbff3" },
+        Released { name: "svelte", version: "0.2.0", can: "rules pages finding running hiding signing", on: "typescript", sha256: "b8a2a8f302dc1177a728ac16b2fe9f6fff0ce2bc0a8d89d77970bf09ae3b9c61" },
+        Released { name: "typescript", version: "0.1.0", can: "rules finding keeping hiding serving asking signing", on: "", sha256: "f9e72fc82ccdaa5f9746fd9cc741ed733a32b1dd2d3b2ed160e90bba5e5502c2" }
     ]
 }

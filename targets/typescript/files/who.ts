@@ -1,7 +1,5 @@
-// Who is asking, and what they are sent. Nothing else in the server decides either, so whoever adds signing in, or a limit to who sees
-// what, does it here.
+// What each person is sent. Nothing else in the server decides that.
 
-import type { IncomingMessage } from 'node:http'
 import { found, type Question } from './match'
 import type { Rows } from './given'
 import { as, asking, counts, lists, numbers, seen, seenNumber, sets, theNear, theOnes, theParts, type List } from './seam'
@@ -34,17 +32,6 @@ export function looks(said: unknown): Look | undefined {
   }
   for (const [name, which] of Object.entries(open)) { if (typeof which !== 'string' || !theOnes.some((o) => o.list === name)) return undefined; out.ones[name] = which }
   return out
-}
-
-let pretending = false
-/** Lets whoever asks say who they are: "?as=4". Only for trying things on your own computer. */
-export const pretend = () => { pretending = true }
-
-/** The id of who is asking, or 0 for nobody. It never goes by an id that a browser sent, except while pretending. */
-export function who(request: IncomingMessage): number {
-  if (!pretending) return 0
-  const id = Number(new URL(request.url ?? '/', 'http://x').searchParams.get('as'))
-  return Number.isSafeInteger(id) && id > 0 ? id : 0
 }
 
 type Any = Record<string, any> & { id: number }

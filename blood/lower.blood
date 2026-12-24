@@ -152,7 +152,7 @@ pub fn lower(spec: Spec) -> given.Core {
         for f in n.m.sum { let x = w_get(f, row.clone()); sum = .Some(if sum is .Some(a) { .Two { op: .Times, a: a.clone(), b: x } } else { x }) }
         c.numbers.push(given.CoreNumber { name: n.m.name.clone(), set: n.m.of.from.clone(), so: l.all(n.m.of.so, row, row), sum })
     }
-    for g in spec.guards { c.guards.push(given.CoreGuard { n: g.n.clone(), says: spec.say(.Guard { m: g.m.clone() }), tells: spec.tells(g.n, .Guard { m: g.m.clone() }), act: g.m.act, set: plural(g.m.thing), field: g.m.field.clone(), when: l.all(g.m.when, row, row) }) }
+    for g in spec.asked_guards() { c.guards.push(given.CoreGuard { n: g.n.clone(), says: spec.say(.Guard { m: g.m.clone() }), tells: spec.tells(g.n, .Guard { m: g.m.clone() }), act: g.m.act, set: plural(g.m.thing), field: g.m.field.clone(), when: l.all(g.m.when, row, row) }) }
     for s in spec.sees { c.sees.push(given.CoreSight { n: s.n.clone(), says: spec.say(.See { m: s.m.clone() }), set: plural(s.m.thing), field: s.m.field.clone(), when: if s.m.never { .Flag { value: false } } else { l.all(s.m.when, row, row) } }) }
     for k in spec.known { c.known.push(given.CoreKnown { n: k.n.clone(), says: spec.say(.Known { what: k.m.clone() }), what: k.m.clone() }) }
     for r in spec.refuses { c.refuses.push(given.CoreLimit { n: r.n.clone(), says: spec.say(.Refuse { what: r.m.clone() }), tells: spec.tells(r.n, .Refuse { what: r.m.clone() }), wrong: l.wrong(r.m), implied: false }) }
@@ -183,6 +183,7 @@ pub fn lower(spec: Spec) -> given.Core {
         } else { j.meaning(p.m) }
         c.page.push(std.text.from_utf8_lossy(j.out))
     }
+    c.signing = spec.signing_lowered()
     if !spec.beyond_one_page().is_empty() || !spec.all_seeks().is_empty() { c.newer = true }
     if spec.knows_today() { c.newer = true; c.today = .Some(if spec.place is .Some(p) { p.0.clone() } else { "" }) }
     if l.days { c.newer = true; c.counts_days = true }
@@ -330,6 +331,7 @@ pub fn Json.core_part(mut j: Json, c: given.Core, all: bool) {
     j.open('[')
     for o in c.outsides { j.outside(o, o.n, true) }
     j.close(']')
+    if c.signing is .Some(x) { j.key("signing"); j.raw(std.json.encode<std.json.Value>(x)) }
     if !c.sees.is_empty() {
         j.key("sees")
         j.open('[')

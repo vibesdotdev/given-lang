@@ -4,6 +4,7 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, symli
 import { dirname, join, resolve } from 'node:path'
 import { copied, given, program } from './given'
 import { dir } from './helpers'
+import { browser, type Tab } from './tab'
 
 const APP = 'A todo has a title and a done flag.\nWhenever a todo is added, mark that todo as not done.\n'
 const running: { kill(signal?: number): void }[] = []
@@ -180,3 +181,70 @@ test('Svelte: the page of an app is there, from what npm has', async () => {
   p.kill(9)
   await until('the end of Vite', async () => (await page(at)) === '')
 }, 120000)
+
+// What people see first, all of it as it comes from "given run": Vite, the page, the server behind it, and the link that is said here.
+describe('Svelte beside a server, in a browser', () => {
+  const MADE = 'Build the page with Svelte.\nBuild the server with TypeScript.\nKeep everything in SQLite.\n'
+  const TASKS = 'A task has a title.\nShow tasks as a list with title.\nShow a form to add a task with title.\n'
+  const has = (tab: Tab, what: string) => until(`${what} on the page`, async () => (await tab.evaluate(() => document.body.innerText).catch(() => '')).includes(what), 30000) // it may be on its way to another page
+  const started = async (text: string, look: (tab: Tab, x: ReturnType<typeof app>, at: string) => Promise<void>) => {
+    const open = await browser()
+    if (!open) return
+    try {
+      const x = app({ 'app.given': text, 'app.build.given': MADE }, 'svelte')
+      copied(resolve('targets/sqlite'), join(x.at, 'shelf/sqlite'))
+      expect(given(['add', 'sqlite'], x.at, x.env).err).toBe('')
+      x.start()
+      await until('an address, or why not', () => /is at http/.test(x.said()) || x.wrong(), 200000)
+      expect(x.wrong()).toBe('')
+      const tab = await open.newPage({}), wrong: string[] = []
+      tab.on('pageerror', (e) => wrong.push(e.message))
+      await look(tab, x, await x.address())
+      expect(wrong).toEqual([])
+    } finally { await open.close() }
+  }
+  const adds = async (tab: Tab, title: string) => {
+    const form = tab.locator('form').nth(0)
+    await form.locator('input').nth(0).fill(title)
+    await form.getByRole('button').nth(0).click()
+    await until(title, async () => (await tab.locator('main').nth(0).textContent())?.includes(title))
+  }
+  test.skipIf(!process.env.NODE_PATH && !existsSync('/opt/pw-browsers'))('where nobody signs in', () => started(TASKS, async (tab, _, at) => {
+    await tab.goto(at)
+    await adds(tab, 'Buy milk')
+    await tab.reload()
+    await has(tab, 'Buy milk')
+  }), 300000)
+  test.skipIf(!process.env.NODE_PATH && !existsSync('/opt/pw-browsers'))('where people sign in: the first link is said, and lets one in', () => started(`A person has a name and an email and an admin flag.
+People sign in with their email.
+The first person to sign in is an admin.
+Only people who are signed in may use this.
+Only add a person when I am an admin.
+Only invite a person when I am an admin.
+Show people as a list with name.
+Show a form to add a person with name and email.
+Each person has an "Invite" button to invite that person.
+`, async (tab, x, at) => {
+    await tab.goto(at)
+    await has(tab, 'Nobody is here yet')
+    const links = () => x.said().match(/http\S+\/given\/enter#\S+/g) ?? []
+    await until('the first link', () => links().length)
+    await tab.goto(links()[0]!)
+    await has(tab, 'You are the first one here')
+    await tab.locator('input').nth(0).fill('Ada')
+    await tab.locator('input').nth(1).fill('ada@example.com')
+    await tab.getByRole('button', { name: 'Start' }).click()
+    await has(tab, 'Signed in as Ada')
+    await tab.locator('main form input').nth(0).fill('Bob')
+    await tab.locator('main form input').nth(1).fill('bob@example.com')
+    await tab.locator('main form button').nth(0).click()
+    await until('Bob', async () => (await tab.locator('main').nth(0).textContent())?.includes('Bob'))
+    await tab.locator('main li, main tr, main article').filter({ hasText: 'Bob' }).getByRole('button', { name: 'Invite' }).nth(0).click()
+    await has(tab, 'This lets someone in as Bob')
+    const bob = await tab.locator('.signing input').nth(0).inputValue()
+    expect(bob).toStartWith(`${at}given/enter#`) // where the page is, and not where the server is
+    await tab.goto(bob)
+    await tab.getByRole('button', { name: 'Come in as Bob' }).click()
+    await has(tab, 'Signed in as Bob')
+  }), 300000)
+})

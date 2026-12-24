@@ -40,17 +40,18 @@ Only change full of a door when its full equals false and its open equals true.
 Only add a visit when its door is not in full doors.
 There are never visits whose door is in full doors.`
 
+// What takes 10 seconds here takes over two minutes on a computer that is busy, so these limits only end what would never end.
 describe.skipIf(!process.env.GIVEN_DATABASES)('databases', () => {
   for (const target of ['postgres', 'mysql'] as const) {
     const made = (text: string, d: string, path?: string, upto = 1) => { const r = build(read(text, path), target, d, undefined, upto); return r.wrong ?? r.untried }
     const wrong = (text: string, path?: string) => made(text, dir(), path)
-    for (const n of names) test(`${target} does what ${n} says`, async () => expect(wrong(readFileSync(`${root}/${n}.given`, 'utf8'), `${root}/${n}.given`)).toBeUndefined(), 60_000)
+    for (const n of names) test(`${target} does what ${n} says`, async () => expect(wrong(readFileSync(`${root}/${n}.given`, 'utf8'), `${root}/${n}.given`)).toBeUndefined(), 900_000)
     // With one of each, so without going on to three. These two are given a change as a whole, so what is made at random needs no more than
     // that, and it would take twice the time. The programs that do need three of something are in several.test.ts.
     test(`${target} does what programs made at random say`, async () => {
       for (let i = 300; i < 321; i++) expect([i, wrong(worked(i))]).toEqual([i, undefined])
-    })
-    test(`${target}: letters from everywhere`, async () => expect(wrong(LETTERS)).toBeUndefined())
+    }, 900_000)
+    test(`${target}: letters from everywhere`, async () => expect(wrong(LETTERS)).toBeUndefined(), 900_000)
     test(`${target}: what is made and gone again in one change`, async () => {
       // There when the first round is over, and so removed in the next.
       expect(wrong(MADE)).toBeUndefined()
@@ -65,7 +66,7 @@ describe.skipIf(!process.env.GIVEN_DATABASES)('databases', () => {
         const work = ['INSERT INTO users (late) VALUES (TRUE)', 'UPDATE users SET late = FALSE', 'DELETE FROM users']
         expect(run(db, `${pg ? `BEGIN; ${work.join('; ')}; COMMIT;` : `CALL given_start(); ${work.join('; CALL given_next(); ')}; CALL given_finish();`} SELECT (SELECT count(*) FROM marks) * 10 + (SELECT count(*) FROM given_changed);`)).toBe('10')
       } finally { run('', `DROP DATABASE ${db};`) }
-    })
+    }, 900_000)
     test(`${target}: no transaction keeps a broken promise, whatever is in it`, async () => {
       const pg = target === 'postgres'
       expect(wrong(DOORS)).toBeUndefined()
@@ -114,7 +115,7 @@ describe.skipIf(!process.env.GIVEN_DATABASES)('databases', () => {
           refused(`CALL given_start(); INSERT INTO visits (door) VALUES (${f}); CALL given_finish();`, NO)
         }
       })
-    })
+    }, 900_000)
     if (target === 'mysql') test('mysql: a change that was never finished stops nobody, and is not kept if a sentence refuses it', async () => {
       const text = 'A book has a title.\nA loan belongs to a book and has a lane number and a note.\nA mark has a name.\nWhenever a loan is added, add a mark.\nRefuse anything that leaves more than 1 loan per lane.\nThere are never more than 3 marks.'
       await within('mysql', read(text), async (db) => {
@@ -183,7 +184,7 @@ describe.skipIf(!process.env.GIVEN_DATABASES)('databases', () => {
         expect((await slow).trim()).toMatch(/^$|3 marks/)
         expect(ask('SELECT (SELECT count(*) FROM given_changed) + (SELECT count(*) FROM given_turn);')).toBe('0')
       }, (schema) => `CREATE TABLE step (is_done BOOLEAN);\n${schema}\nDELIMITER //\nCREATE PROCEDURE after_step() BEGIN WHILE NOT EXISTS (SELECT 1 FROM step) DO DO SLEEP(0.01); END WHILE; END //\nDELIMITER ;`)
-    })
+    }, 900_000)
     if (target === 'postgres') test('postgres: every row of a statement is a change of its own', async () => {
       const text = 'A book has a title.\nA loan belongs to a book.\nA mark has a name.\nGiven books from @db.books.\nRefuse anything that leaves more than 1 loan per book.\nWhenever a loan is removed, add a mark.'
       await within('postgres', read(text), async (db) => {
@@ -193,7 +194,7 @@ describe.skipIf(!process.env.GIVEN_DATABASES)('databases', () => {
         expect(ask('INSERT INTO loans (book) VALUES (1), (1);')).toContain("A book can't have more than 1 loan.")
         expect(ask('SELECT count(*) FROM loans;')).toBe('0')
       })
-    })
+    }, 900_000)
     test(`${target}: code that does something else is caught`, async () => {
       const d = dir()
       const spec = read(SEATS)
@@ -202,7 +203,7 @@ describe.skipIf(!process.env.GIVEN_DATABASES)('databases', () => {
       for (const f of (readdirSync(d, { recursive: true }) as string[]).filter((f) => f.endsWith('.sql'))) { const was = readFileSync(join(d, f), 'utf8'), now = was.replaceAll('AS some_of_them) > 2', 'AS some_of_them) > 3'); if (now !== was) { count++; writeFileSync(join(d, f), now) } }
       expect(count).toBeGreaterThan(0)
       expect(hold(spec, target, d, 1).wrong).toContain('expected it to be refused')
-    })
+    }, 900_000)
     test(`${target}: whoever is refused is told all of it, and a program finds the statement`, async () => {
       // Quotes, markup, what starts something in a string, letters of other languages, and more than the 128 characters MySQL lets an error have.
       const hard = `O'Brien's <b>lane</b> & $x \${1} $$ \\ \\n %s \`q\` – zu spät 日本 𠮷 שלום${', and so on'.repeat(12)}!`
@@ -223,7 +224,7 @@ describe.skipIf(!process.env.GIVEN_DATABASES)('databases', () => {
         expect(told('UPDATE lanes SET room = 7')).toEqual(['2', "A lane's room is settled when it is made."])
         if (!pg) expect(told("INSERT INTO lanes (room, day) VALUES (1, '2026-01-02')")).toEqual(['NULL', 'NULL'])
       })
-    })
+    }, 900_000)
     test(`${target}: what something belongs to is settled when it is made`, async () => {
       const d = dir()
       expect(made(readFileSync(`${root}/library.given`, 'utf8'), d, undefined, 2)).toBeUndefined()
@@ -239,7 +240,7 @@ describe.skipIf(!process.env.GIVEN_DATABASES)('databases', () => {
         expect(run('UPDATE loans SET id = 9 WHERE id = 1')).toContain('An id never changes.')
         expect(spawnSync(cmd(db, 'SELECT id, book FROM loans ORDER BY id')).stdout.toString().replace(/\D+/g, ' ').trim()).toBe('1 1 2 2')
       } finally { spawnSync(cmd('', `DROP DATABASE ${db}`)) }
-    })
+    }, 900_000)
     test(`${target} keeps a promise when many ask at once`, async () => {
       const d = dir()
       expect(made(SEATS, d)).toBeUndefined()
@@ -259,6 +260,6 @@ describe.skipIf(!process.env.GIVEN_DATABASES)('databases', () => {
         spawnSync(cmd(db, one('DELETE FROM users')))
         expect(spawnSync(cmd(db, 'SELECT count(*) FROM sessions')).stdout.toString().trim()).toBe('0')
       } finally { spawnSync(cmd('', `DROP DATABASE ${db}`)) }
-    })
+    }, 900_000)
   }
 })

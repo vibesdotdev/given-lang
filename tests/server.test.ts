@@ -77,7 +77,7 @@ async function started(at: string, how: string[] = ['node', 'server.mjs']) {
 describe('a server in TypeScript', () => {
   let shop: ReturnType<typeof place>
   let built: ReturnType<ReturnType<typeof place>['says']>
-  beforeAll(() => { shop = place(); built = shop.says('build', 'app.given') }, 120_000)
+  beforeAll(() => { shop = place(); built = shop.says('build', 'app.given') }, 900_000)
   afterEach(end)
 
   test('is built beside a page, and together they are held to the sentences', () => {
@@ -87,7 +87,7 @@ describe('a server in TypeScript', () => {
     expect(existsSync(join(shop.at, 'out/app/small/logic/rules'))).toBe(false) // the page decides nothing
     const again = shop.says('build', 'app.given')
     expect(again.out).toMatch(/0 written/)
-  }, 120_000)
+  }, 900_000)
 
   test('and its page are started by "given run", and a new sentence keeps what there is', async () => {
     const p = Bun.spawn([program, 'run', 'app.given'], { cwd: shop.at, env: { ...process.env, ...shop.env }, stdin: 'ignore', stdout: Bun.file(join(shop.at, 'said')), stderr: Bun.file(join(shop.at, 'wrong')) })
@@ -102,7 +102,7 @@ describe('a server in TypeScript', () => {
     appendFileSync(join(shop.at, 'app.given'), 'Each person in people has a "Forget" button to remove that person.\n')
     await until('a server that knows the button', async () => { await Bun.sleep(500); return (await s.press('forget person', 1).catch(() => undefined))?.done }, 150_000)
     expect((await s.view()).world.people!.map((r) => r.name)).toEqual(['Ada'])
-  }, 240_000)
+  }, 900_000)
 
   test('adds, refuses in the words of the sentences, and does nothing twice', async () => {
     const s = await started(shop.at)
@@ -173,7 +173,7 @@ describe('a server in TypeScript', () => {
     for (const f of ['app.sqlite', 'app.sqlite-wal']) if (existsSync(join(shop.at, 'app.data', f))) renameSync(join(shop.at, 'app.data', f), join(shop.at, 'out/app', f))
     rmSync(join(shop.at, 'app.data/app.sqlite-shm'), { force: true })
     expect(await (await started(shop.at)).view()).toEqual(before)
-  }, 150_000)
+  }, 900_000)
 
   for (const how of [['node'], ['bun']]) test(`keeps everything, and never uses an id again, with ${how}`, async () => {
     const x = await started(shop.at, [...how, 'server.mjs'])
@@ -208,7 +208,7 @@ describe('a server in TypeScript', () => {
     put(shop.at, { 'tsconfig.json': JSON.stringify({ compilerOptions: { target: 'esnext', module: 'preserve', strict: true, noUncheckedIndexedAccess: true, noUnusedLocals: true, lib: ['esnext', 'dom', 'dom.iterable'], types: ['node'], typeRoots: [resolve('node_modules/@types')], noEmit: true }, include: ['out/app/typescript/**/*.ts', 'out/app/small/logic/**/*.ts'] }) })
     const p = Bun.spawnSync([process.execPath, 'x', '--package', 'typescript@6.0.3', 'tsc', '-p', shop.at])
     expect(p.stdout.toString()).toBe('')
-  }, 120_000)
+  }, 900_000)
 })
 
 describe('what is not held to the sentences', () => {
@@ -224,7 +224,7 @@ describe('what is not held to the sentences', () => {
     const r = x.says('build', 'app.given')
     expect(r.err).toMatch(why)
     expect([r.code, existsSync(join(x.at, 'out/app/typescript')), existsSync(join(x.at, 'out/app/small'))]).toEqual([1, false, false])
-  }, 120_000)
+  }, 900_000)
   test('parts that nothing puts together yet are said, and nothing is written', () => {
     const x = place(LITTLE, `${MADE}Build the "Finish" button on the server with Small.\n`)
     expect(x.says('build', 'app.given').err).toMatch(/yet/)

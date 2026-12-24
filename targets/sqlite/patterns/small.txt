@@ -105,3 +105,7 @@ joined = «if this»«end»
 acted = «if this»«end»
 broken = «if this»«end»
 refused = «if this»«end»
+
+# Where only people who are signed in may change anything, what follows from a change is asked for by nobody, and this says so.
+starts-by-itself = «if logic.signing»«if logic.signing.only»INSERT INTO given_follows (n) VALUES (NULL);«end»«end»
+ends-by-itself = «if logic.signing»«if logic.signing.only»DELETE FROM given_follows WHERE n = (SELECT max(n) FROM given_follows);«end»«end»

@@ -56,8 +56,27 @@ fn a_an(name: str) -> str { given.english.an(name) }
 
 /// Something that whoever makes the change decides.
 fn Logic.pick(mut l: Logic, what: str, sort: Sort) -> str { let n = l.some(what, sort); l.picked.push(n.clone()); n }
+/// Only people who are signed in ask for anything, but for whoever is the first of all: see Door in machine.blood. Midnight, the clock and what answers aren't anybody.
+fn Logic.asked(mut l: Logic, st: u64, a: Move, values: Vec<str>) fails { Cant } {
+    let door = l.m.door.clone() ?? { return }
+    let people = l.m.me ?? { return }
+    let nobody = every("x", isnt("(${l.states[st].alive[people]} x)"))
+    let may: Vec<str> = [if door.someone { isnt(nobody) } else { l.is_there(st, people, "me") }]
+    match a {
+        .Add { set } => if set == people {
+            let first: Vec<str> = [nobody.clone()]
+            for x in door.first { if l.m.looked[people][x.0] { let v = l.lit(x.1)?; first.push(same(values[x.0], v.is)) } }
+            may.push(all_of(first))
+        }
+        .Change { set } => if l.m.today == .Some(set) { return }
+        .Remove { .. } | .Press { .. } => {}
+        _ => return
+    }
+    l.hint(any_of(may))
+}
 /// The change itself, before anything is set off by it.
 fn Logic.begin(mut l: Logic, st: u64, a: Move) -> u64 fails { Cant } {
+    if !(a is .Add { .. }) { l.asked(st, a, [])? }
     match a {
         .Add { set } => {
             let id = l.pick("new", .Number)
@@ -73,6 +92,7 @@ fn Logic.begin(mut l: Logic, st: u64, a: Move) -> u64 fails { Cant } {
                 }
                 values.push(v)
             }
+            l.asked(st, a, values)?
             l.add_one(st, set, id, values)?
         }
         .Remove { set } => {
@@ -414,8 +434,10 @@ pub fn never_done(m: Machine, r: Reach, s: Solver, mut a: Asker) -> Option<Vec<s
                 // It is because of each sentence without which it could be done.
                 let ns: Vec<str> = []
                 for n in 0..m.ns.len() {
-                    if !(m.guards.any { g => g.n == n }) && !(m.refuses.any { g => g.n == n }) { continue }
+                    let door = if m.door is .Some(d) { d.n == n } else { false }
+                    if !door && !(m.guards.any { g => g.n == n }) && !(m.refuses.any { g => g.n == n }) { continue }
                     let less = m.clone()
+                    if door { less.door = .None }
                     for g in mut less.guards { if g.n == n { g.when = .And { of: [] } } }
                     for g in mut less.refuses { if g.n == n { g.which.so = .Or { of: [] } } }
                     let still = less.cant(r, goals, t.live, x, mut a)

@@ -238,6 +238,7 @@ fn Spec.effect_said(s: Spec, e: Effect, who: str) -> str {
     match e {
         .Remove { which } => "remove ${s.target_said(which, who)}"
         .Set { which, field, value, how } => {
+            if s.lets_in(e) { return "invite ${s.target_said(which, who)}" }
             let v = s.value_said(value, who, "their")
             let verb = match how { .To => "set", .Up => "increase", .Down => "decrease" }
             "$verb $field of ${s.target_said(which, who)} ${if how == .To { "to" } else { "by" }} $v"
@@ -345,6 +346,7 @@ fn Spec.sentence(s: Spec, as_meant: Meaning) -> str {
         .One { m } => "given ${m.thing} with id equals ${m.id} as ${m.name}"
         .Today { place } => "today is the day in \"$place\""
         .Me { thing } => "given the signed-in $thing as me"
+        .Signing { what } => s.signing_said(what)
         .Source { m } => "given ${m.name} from ${m.from}"
         .View { m } => if s.counted(m.name) != m.name { s.said_as_streak(m.name) } else { "get ${s.among_said(m.of, "")} as ${m.name}" }
         .Streak { m } => s.streak_said(m)
@@ -366,7 +368,7 @@ fn Spec.sentence(s: Spec, as_meant: Meaning) -> str {
             "whenever ${an(who)} is ${if m.added { "added to" } else { "removed from" }} ${s.among_said(m.set, "")}$so, ${s.effects_said(m.does, who)}"
         }
         .Every { m } => "every ${time_said(m.seconds, "")}, ${s.effects_said(m.does, "")}"
-        .Guard { m } => if m.settled { "${an(m.thing)}'s ${m.field ?? ""} is settled when it is made" } else { "only ${act_name(m.act)} ${if m.field is .Some(f) { "$f of " } else { "" }}${an(m.thing)} when ${s.preds_said(m.when, m.thing, true)}" }
+        .Guard { m } => if m.act == .Change && m.field == Option.Some(INVITED) && s.ours(m.thing, INVITED) { "only invite ${an(m.thing)} when ${s.preds_said(m.when, m.thing, true)}" } else if m.settled { "${an(m.thing)}'s ${m.field ?? ""} is settled when it is made" } else { "only ${act_name(m.act)} ${if m.field is .Some(f) { "$f of " } else { "" }}${an(m.thing)} when ${s.preds_said(m.when, m.thing, true)}" }
         .See { m } => {
             let what = "${if m.field is .Some(f) { "the $f of " } else { "" }}${an(m.thing)}"
             if m.never { "never show $what" } else { "only show $what when ${s.preds_said(m.when, m.thing, true)}" }

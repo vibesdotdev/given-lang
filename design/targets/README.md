@@ -166,7 +166,7 @@ What isn't as good as it should be:
 
 ## What SQLite showed
 
-SQLite is written from [targets/sqlite](https://github.com/vibesdotdev/given-lang/tree/main/targets/sqlite): 362 lines of patterns, 90 of JavaScript that try the result in a real SQLite, and 111 of SQL that do the same where there is only `sqlite3`. That took the place of
+SQLite is written from [targets/sqlite](https://github.com/vibesdotdev/given-lang/tree/main/targets/sqlite): 400 lines of patterns, 90 of JavaScript that try the result in a real SQLite, and 111 of SQL that do the same where there is only `sqlite3`. That took the place of
 445 lines of Blood that wrote and tried it, and of 97 in the part that finds a SQLite for `given data`.
 
 **A language of rules, and not of steps, needs no program either.** SQLite has no variables, so a rule is one condition inside a trigger. Patterns do that. What was missing:

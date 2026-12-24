@@ -262,10 +262,10 @@ fn values_fact(all: Vec<(str, Lit)>) -> given.patterns.Fact { .Many(all.map { x 
 /// `blank`: what each field is until someone says. `start`: how the only one there is starts. `decides`: can a change to one make a sentence
 /// act or refuse, about it or about anything else, or leave a link to nothing? `each`: is one of these added for each of something else?
 /// `guarded`: it is the only one there is, and a sentence that refuses or acts counts on that.
-/// `today`: this is what says what day it is, and only the clock changes it.
+/// `shut`: does nobody change one before they are signed in? `today`: this is what says what day it is, and only the clock changes it.
 fn Spec.thing_fact(s: Spec, t: Thing) -> given.patterns.Fact {
     known([("today", .Yes(t.name == TODAY)), ("where", fact(if s.place is .Some(p) { p.0.clone() } else { "" })), ("name", fact(t.name)), ("list", s.list_fact(t.plural)), ("fields", .Many(t.fields.map { f => s.field_fact(t, f) })),
-        ("blank", values_fact(t.fields.map { f => (f.name.clone(), f.blank()) })), ("single", .Yes(t.single.is_some())), ("start", if t.single is .Some(with) { values_fact(with) } else { NONE_SAID }),
+        ("blank", values_fact(t.fields.map { f => (f.name.clone(), f.blank()) })), ("shut", .Yes(s.signs_only().is_some() && t.name != TODAY)), ("single", .Yes(t.single.is_some())), ("start", if t.single is .Some(with) { values_fact(with) } else { NONE_SAID }),
         ("guarded", .Yes(t.single.is_some() && s.reacts())), ("decides", .Yes(s.watched().any { x => x == t.name })), ("each", .Yes(s.added_for_each(t.name)))])
 }
 fn Spec.added_for_each(s: Spec, thing: str) -> bool {
@@ -349,6 +349,24 @@ fn Spec.known_fact(s: Spec, x: given.MayKnow) -> given.patterns.Fact {
     }
 }
 
+/// Who signs in. `asked`: the flag that asks for a link. `fields`: what the first one is asked, which is what the page asks of anyone who is added.
+fn Spec.signing_fact(s: Spec) -> given.patterns.Fact {
+    let .Some(by) = s.signs_by() else { return NONE_SAID }
+    let t = s.named(by.0)
+    let first = s.first_one() ?? []
+    let asks: Vec<str> = [by.1.clone()]
+    for p in s.page { if p.m is .Form { thing, fields } { if thing == t.name { for f in fields { if !asks.contains(f) { asks.push(f.clone()) } } } } }
+    asks.retain { f => field_in(t, f).kind != .Ref && !(first.any { x => x.0 == f }) }
+    let fields: Vec<given.patterns.Fact> = []
+    for f in t.fields { if asks.contains(f.name) { fields.push(s.field_fact(t, f)) } }
+    let twice = ""
+    for x in s.signs { if x.n == by.2 { if x.m.refuses() is .Some(l) { twice = s.tells(x.n, .Refuse { what: l.clone() }) } } }
+    known([
+        ("set", s.list_fact(t.plural)), ("by", s.field_fact(t, field_in(t, by.1))), ("called", s.field_fact(t, name_field(t) ?? field_in(t, by.1))), ("only", if s.signs_only() is .Some(n) { known([("n", fact(n)), ("tells", fact(s.shut_out(n)))]) } else { NONE_SAID }), ("asked", if s.ours(t.name, INVITED) { fact(INVITED) } else { NONE_SAID }),
+        ("first", values_fact(first)), ("fields", .Many(fields)), ("days", fact("${s.signed_for()}")), ("twice", fact(twice)), ("n", fact(by.2)),
+    ])
+}
+
 /// Each of these rules, with when it has to be looked at again. That is known of what acts, in the order of those, and then of what refuses.
 fn Spec.watched_facts(s: Spec, reach: Reach, rules: Vec<Ruled>) -> Vec<given.patterns.Fact> {
     let out: Vec<given.patterns.Fact> = []
@@ -400,6 +418,7 @@ pub fn Spec.logic_fact(s: Spec, side: Side = .Whole) -> given.patterns.Fact {
         ("buttons", .Many(buttons)),
         ("promises", .Many(s.promises.map { p => known([("said", fact(s.say(.Promise { what: p.m.clone() }))), ("what", s.limit_fact(p.m, s.tells(p.n, .Promise { what: p.m.clone() }), p.n))]) })),
         ("texts", .Many(texts)),
+        ("signing", s.signing_fact()),
         ("hides", .Many(s.sees.map { x => fact(s.say(.See { m: x.m.clone() })) })),
         ("sees", .Many(if side.of_page() { [] } else { s.sees.map { x => s.sight_fact(x.m) } })),
         ("known", .Many(if side.of_page() { [] } else { s.known.map { x => s.known_fact(x.m) } })),

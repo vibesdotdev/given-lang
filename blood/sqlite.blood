@@ -37,7 +37,7 @@ fn complaint(said: str) -> str {
     if what.ends_with(")") && (std.num.parse_u64(cut(what, open + 2, what.len - 1)) ?? 0) != 0 { cut(what, 0, open) } else { what }
 }
 /// The same for the `sqlite3` program. Nothing of a change may be kept once something in it fails, so it stops there.
-fn Asking.with_program(a: Asking, folder: str) -> Outcome needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, std.sys.IoError } {
+fn Asking.with_program(a: Asking, folder: str) -> Outcome needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     write("$folder/own", "")? // instead of the settings someone has for themselves
     let args: Vec<str> = ["-batch", "-init", "$folder/own", "-bail"]
     if a.reads { args.push("-readonly") }
@@ -47,7 +47,7 @@ fn Asking.with_program(a: Asking, folder: str) -> Outcome needs { std.sys.Env, s
     for x in a.does { s.push_str("$x;\n") }
     for x in a.see { s.push_str(".print given sees\n$x;\n") }
     s.push_str(".print given done\n")
-    let ran = run("sqlite3", args, "", s)?
+    let ran = run("sqlite3", args, "", s, "sqlite3, which is asked about the database")?
     let out = Outcome {}
     let done = false
     for line in ran.out.split("\n") {
@@ -62,13 +62,13 @@ fn Asking.with_program(a: Asking, folder: str) -> Outcome needs { std.sys.Env, s
 
 /// Asks whichever is here.
 const NO_SQLITE: str = "SQLite is a part of other programs, and none of them is here: Node 22.13 or later, Bun, Deno or sqlite3."
-fn Asking.ask(a: Asking) -> Outcome needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd, std.sys.IoError } {
+fn Asking.ask(a: Asking) -> Outcome needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, given.Odd, std.sys.IoError } {
     let folder = own_folder()? // nobody else can look or write in it
     let out = try { a.ask_in(folder)? } catch { e => { try { std.sys.Fs.remove_tree(folder)? } catch { _ => {} }; fail e } }
     try { std.sys.Fs.remove_tree(folder)? } catch { _ => {} }
     out
 }
-fn Asking.ask_in(a: Asking, folder: str) -> Outcome needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd, std.sys.IoError } {
+fn Asking.ask_in(a: Asking, folder: str) -> Outcome needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, given.Odd, std.sys.IoError } {
     let j = Json.new()
     j.open('{')
     j.says("path", a.path)
@@ -84,7 +84,7 @@ fn Asking.ask_in(a: Asking, folder: str) -> Outcome needs { std.sys.Env, std.sys
         let args: Vec<str> = if x == "deno" { ["run", "-A"] } else { [] }
         args.push("$folder/ask.mjs")
         args.push("$folder/ask.json")
-        let ran = try { run(x, args, "", std.bytes.Bytes.new())? } catch { std.sys.IoError { .. } => continue }
+        let ran = try { run(x, args, "", std.bytes.Bytes.new(), "$x, which is asked about the database")? } catch { std.sys.IoError { kind, .. } => { if kind == .TimedOut { fail Stopped { why: too_long(x) } }; continue } }
         if !ran.ok { continue } // an older one, without SQLite in it
         let said = answer(ran, "SQLite", "try")?
         if given.maybe_text(said, "trouble")? is .Some(why) { fail Stopped { why } }

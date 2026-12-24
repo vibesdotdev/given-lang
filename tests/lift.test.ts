@@ -113,3 +113,11 @@ test('a type that only helps the code is not a thing', () => {
   // What reaches a source has nothing that looks like one either.
   for (const f of ['store', 'source']) expect(lift([{ path: `${f}.ts`, text: readFileSync(`targets/typescript/files/${f}.ts`, 'utf8') }]).meanings).toEqual([])
 })
+
+test('that people sign in is said to be missing, and an app about cookies has none of it', () => {
+  const missing = (path: string, text: string) => lift([{ path: 'x.ts', text: TYPES }, { path, text }]).unknown.filter((x) => x.includes('how people sign in'))
+  expect(missing('auth.ts', `export const who = (request: { headers: { cookie?: string } }) =>\n  request.headers.cookie`)).toEqual([expect.stringMatching(/^auth\.ts:2 .*say it: "People sign in with their email\."$/)])
+  expect(missing('Top.svelte', '<input type="password" />').length).toBe(1)
+  expect(missing('bakery.ts', `type Cookie = { id: number; name: string; session: string }\nlet cookies: Cookie[] = []\nexport function addCookie(name: string) { cookies.push({ id: cookies.length + 1, name, session: '' }) }`)).toEqual([])
+  expect(missing('Members.svelte', readFileSync('examples/lift/Members.svelte', 'utf8'))).toEqual([]) // it only says who is asking, and so does the draft
+})

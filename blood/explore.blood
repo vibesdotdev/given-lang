@@ -460,6 +460,7 @@ pub fn Search.new(all: Machine, r: Reach, scope: u64, tries: Tries, room: Room) 
     let m = all.clone()
     m.looked = r.looked.clone()
     m.used = r.used.clone()
+    m.door = all.at_the_door(r)
     m.guards = []
     for i in 0..all.guards.len() { if r.guards[i] { m.guards.push(all.guards[i].clone()) } }
     m.refuses = []
