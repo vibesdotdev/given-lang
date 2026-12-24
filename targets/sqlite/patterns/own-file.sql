@@ -36,3 +36,11 @@ CREATE TABLE given_me (one INTEGER PRIMARY KEY CHECK (one = 1), who INTEGER, nev
 INSERT INTO given_me (one) VALUES (1);
 CREATE TRIGGER given_me_ready BEFORE UPDATE ON given_me BEGIN INSERT INTO given_ready VALUES (1); END;
 «end»
+«if logic.signing»
+«if logic.signing.only»
+
+-- One in here while what happens was asked for by nobody: it follows from a change, or the clock does it. It points into the table that is always
+-- empty, so a transaction that leaves one here cannot be kept.
+CREATE TABLE given_follows (n INTEGER PRIMARY KEY, never INTEGER DEFAULT 1 REFERENCES given_never (id) DEFERRABLE INITIALLY DEFERRED);
+«end»
+«end»

@@ -3,7 +3,7 @@ namespace given
 // The commands that work on something else than sentences: a database, or code.
 
 /// Is everything as it should be?
-fn data_for(spec: given.english.Spec, path: str, applying: bool, rules: bool, made: Vec<given.english.File>, p: Paint, mut out: Printed) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Halt, Odd, given.english.Stopped, std.sys.IoError } {
+fn data_for(spec: given.english.Spec, path: str, applying: bool, rules: bool, made: Vec<given.english.File>, p: Paint, mut out: Printed) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Halt, Odd, given.english.Stopped, std.sys.IoError } {
     let fresh = !std.sys.Fs.exists(path)?
     if fresh && !applying { out.line(p.dim("$path does not exist yet, so this is for an empty one.")) }
     let at = if fresh { "" } else { whole_path(path)? }
@@ -57,7 +57,7 @@ fn sources_for(spec: given.english.Spec, path: str, file: str, trying: bool, p: 
 }
 
 /// Code in one file or in several that use each other, or one database.
-fn lift_for(paths: Vec<str>, mut out: Printed) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Halt, Odd, given.english.Stopped, std.sys.IoError } {
+fn lift_for(paths: Vec<str>, mut out: Printed) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Halt, Odd, given.english.Stopped, std.sys.IoError } {
     for path in paths { if !std.sys.Fs.exists(path)? { fail Halt { why: "There is no file $path." } } }
     let first = paths[0].clone()
     if first.ends_with(".db") || first.ends_with(".sqlite") || first.ends_with(".sqlite3") { out.line(given.english.lift_database(whole_path(first)?)?); return }

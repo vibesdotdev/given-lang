@@ -22,6 +22,7 @@ namespace given.english
 //   finds                              are there any of these three? Only when page and server both say they can do "finding"
 //   counts    {set, by}               how many there are of a list for each thing they belong to, where everyone may know that. What is sent of
 //                                      the list itself can be fewer
+//   signs     do people sign in? Then the page also says who is, and has a way out: what for is under logic.signing
 //   words     {gone, away, late, failed} what a server adds to the sentences, for people to read
 //
 // How they talk to each other is in design/targets/server.md. This is `false` when an app is written as a whole.

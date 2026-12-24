@@ -31,6 +31,12 @@ BEGIN;
 
 «show r as rule-file»
 «end»
+«each t in logic.things»
+«if t.shut»
+
+«show t as door-file»
+«end»
+«end»
 «if logic.reacts»
 
 «show rounds-file»

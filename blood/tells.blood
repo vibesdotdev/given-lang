@@ -357,7 +357,12 @@ fn Voice.is_only(v: Voice, name: str, field: str) -> bool {
 pub fn Spec.tells(s: Spec, n: str, m: Meaning) -> str {
     if s.own_words(n) is .Some(x) { return x }
     match m {
-        .Guard { m: g } => if g.settled { s.say(m) } else { "${first_upper(s.guard_tells(g))}." }
+        .Guard { m: g } => {
+            if g.settled { return s.say(m) }
+            // As it was said, also when it is asked in more words than that, so that somebody can be the first: Spec.asked_guards.
+            for x in s.guards { if x.n == n && x.m.act == g.act && x.m.thing == g.thing && (x.m.field == g.field || x.m.field.is_none()) { return "${first_upper(s.guard_tells(x.m))}." } }
+            "${first_upper(s.guard_tells(g))}."
+        }
         .Refuse { what } => "${first_upper(s.limit_tells(what))}."
         _ => s.say(m)
     }
@@ -384,18 +389,21 @@ fn Spec.guard_tells(s: Spec, g: Guard) -> str {
     let flag: Option<str> = .None
     if g.field is .Some(f) { if s.things[t].field(f) is .Some(x) { if x.kind == .Flag { flag = whats(f) } } }
     let one = s.is_person(g.thing)
+    let lets_in = g.field == Option.Some(INVITED) && s.ours(g.thing, INVITED)
+    if lets_in { act = "invite"; verb = "invited" }
     if bs.len() == 1 && bs[0].of == var("row") && !bs[0].mine.is_empty() && g.act != .Add {
         let b: Bit = bs[0].clone()
         if b.mine == "id" {
-            let what = if g.field is .Some(f) { if flag is .Some(x) { "whether you are $x" } else { "your own ${said(f)}" } } else { "yourself" }
+            let what = if lets_in { "yourself" } else if g.field is .Some(f) { if flag is .Some(x) { "whether you are $x" } else { "your own ${said(f)}" } } else { "yourself" }
             return if b.no { "you can't $act $what" } else { "you can only $act $what" }
         }
         if !b.no && v.is_only("row", b.mine) {
             let many = plural(g.thing)
-            return "you can only $act ${if g.field is .Some(f) { if flag is .Some(x) { "whether your own $many are ${if x == an(said(f)) { plural(said(f)) } else { x.clone() }}" } else { "the ${said(f)} of your own $many" } } else { "your own $many" }}"
+            return "you can only $act ${if lets_in { "your own $many" } else if g.field is .Some(f) { if flag is .Some(x) { "whether your own $many are ${if x == an(said(f)) { plural(said(f)) } else { x.clone() }}" } else { "the ${said(f)} of your own $many" } } else { "your own $many" }}"
         }
     }
-    let what = if g.field is .Some(f) { if flag is .Some(x) { "whether ${an(g.thing)} is $x" } else { "${an(g.thing)}'s ${said(f)}" } } else { an(g.thing) }
+    if lets_in { if s.signs_by() is .Some(by) { if g.when.len() == 1 && g.when[0] == filled(by.1) { return "${an(g.thing)} without ${an(said(by.1))} can't be invited" } } }
+    let what = if lets_in { an(g.thing) } else if g.field is .Some(f) { if flag is .Some(x) { "whether ${an(g.thing)} is $x" } else { "${an(g.thing)}'s ${said(f)}" } } else { an(g.thing) }
     if v.about_you(bs) is .Some(x) { return "you have to $x to $act $what" }
     "$what can only be $verb when ${v.all_said(bs)}"
 }

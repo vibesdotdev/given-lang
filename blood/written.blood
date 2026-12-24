@@ -165,6 +165,7 @@ pub fn Json.meaning(mut j: Json, x: Meaning) {
         .Every { m } => { j.says("kind", "every"); j.key("seconds"); j.number(m.seconds); j.effects(m.does) }
         .Guard { m } => { j.says("kind", "guard"); j.says("act", act_name(m.act)); j.says("thing", m.thing); if m.field is .Some(f) { j.says("field", f) }; j.preds("when", m.when) }
         .See { m } => { j.says("kind", "see"); j.says("thing", m.thing); if m.field is .Some(f) { j.says("field", f) }; if m.never { j.key("never"); j.flag(true) } else { j.preds("when", m.when) } }
+        .Signing { what } => { j.says("kind", "signing"); j.signing(what) }
         .Known { what } => { j.says("kind", "known"); j.may_know(what) }
         .Refuse { what } => { j.says("kind", "refuse"); j.key("what"); j.open('{'); j.limit(what); j.close('}') }
         .Promise { what } => j.limit(what)

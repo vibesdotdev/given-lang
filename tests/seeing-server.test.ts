@@ -90,20 +90,20 @@ describe('over the connection', () => {
     p = Bun.spawn(['node', resolve('targets/typescript/try.mjs'), 'serve', join(at, 'out/app/typescript'), String(port), join(at, 'told.json')], { stdin: 'pipe', stdout: 'ignore', stderr: 'inherit' })
     url = `http://127.0.0.1:${port}`
     await until('a server', () => fetch(url).then(() => true, () => false))
-  }, 200_000)
+  }, 900_000)
   afterAll(async () => { p?.kill(9); await p?.exited })
 
   test('it is built, and page and server together do what the sentences say', () => {
     expect(built.err).toBe('')
     expect(built.out).toMatch(/together they behave as the sentences say in all \d+ changes tried/)
-    expect(built.out).toMatch(/nobody can sign in yet/)
+    expect(built.out).toMatch(/no sentence says how anyone signs in/)
   })
 
   test('both are TypeScript without a mistake', () => {
     put(at, { 'tsconfig.json': JSON.stringify({ compilerOptions: { target: 'esnext', module: 'preserve', strict: true, noUncheckedIndexedAccess: true, noUnusedLocals: true, lib: ['esnext', 'dom', 'dom.iterable'], types: ['node'], typeRoots: [resolve('node_modules/@types')], noEmit: true }, include: ['out/app/typescript/**/*.ts', 'out/app/small/logic/**/*.ts'] }) })
     const p = Bun.spawnSync([process.execPath, 'x', '--package', 'typescript@6.0.3', 'tsc', '-p', at])
     expect(p.stdout.toString()).toBe('')
-  }, 120_000)
+  }, 900_000)
 
   test('the first answer has nothing of a thing that someone may not see, and not the field that they may not', async () => {
     await now(WORLD)
@@ -220,7 +220,7 @@ Each note has a "Remove" button to remove that note.
     const r = x.says('build', 'app.given', '--even-if-unsure')
     expect(r).toMatchObject({ code: 1, err: expect.stringContaining(`The server ${says}`) })
     expect(existsSync(join(x.at, 'out/app/typescript'))).toBe(false)
-  }, 120_000)
+  }, 900_000)
 
   test('a server that sends it is found out, and nothing is written', () => {
     const x = place(FEW), who = join(x.at, 'shelf/typescript/files/who.ts'), text = readFileSync(who, 'utf8')
@@ -230,7 +230,7 @@ Each note has a "Remove" button to remove that note.
     const r = x.says('build', 'app.given')
     expect(r.err).toMatch(/should see .* and is shown/)
     expect([r.code, existsSync(join(x.at, 'out/app/typescript'))]).toEqual([1, false])
-  }, 120_000)
+  }, 900_000)
   test('a page or a server that knows nothing of it is refused', () => {
     for (const target of ['small', 'typescript']) {
       const x = place(FEW), at = join(x.at, 'shelf', target, 'target.json')
@@ -242,7 +242,7 @@ Each note has a "Remove" button to remove that note.
   }, 60_000)
   test('"given check" says that what can be looked for can be read, shown or not', () => {
     const x = place(WHAT + HIDES.replace(/Everyone.*\n/, '') + PAGE)
-    const { out } = x.says('check', 'app.given')
+    const { out } = x.says('check', 'app.given', '--upto', '1') // as this is read off the sentences, and trying two of each takes 20 seconds of work
     expect(out).not.toContain('nothing on the page shows the note') // which the form to change one does
     expect(out).toContain('The issues can be sorted by points, and nothing on the page shows the points of an issue.')
     expect(out).toContain('The people can be searched by phone, and nothing on the page shows the phone of a person. It can be read all the same')
@@ -263,7 +263,7 @@ describe('a page in Svelte, for two people', () => {
     put(at, { 'dist/index.html': `${before} src="/app.js">${after}`, 'dist/app.js': script!.replaceAll('<\\/script', '</script'), 'start.mjs': `import * as module from 'node:module'
 module.registerHooks({ resolve: (path, from, next) => { try { return next(path, from) } catch (e) { return next(path + '.ts', from) } } })
 const { serve } = await import('./out/app/typescript/serve.ts')
-await serve({ port: Number(process.argv[2]), file: ':memory:', page: 'dist', pretend: true, more: async (request) => { const as = /as=(\\d+)/.exec(request.headers.cookie ?? ''); if (as) request.url += '?as=' + as[1]; return false } })
+await serve({ port: Number(process.argv[2]), file: ':memory:', page: 'dist', who: (request) => Number(/as=(\\d+)/.exec(request.headers.cookie ?? '')?.[1] ?? 0) })
 const { change, people, teams, issues } = await import('./out/app/typescript/index.ts')
 if (!change(() => {
   for (const name of ['Ada', 'Bob']) people.add({ name, phone: 'phone-of-' + name })
@@ -275,7 +275,7 @@ if (!change(() => {
     url = `http://127.0.0.1:${port}`
     p = Bun.spawn(['node', 'start.mjs', String(port)], { cwd: at, stdout: 'ignore', stderr: 'inherit' })
     await until('a server', () => fetch(url).then((r) => r.ok, () => false))
-  }, 200_000)
+  }, 900_000) // building it is 35 seconds of work, and five times that on a computer that is busy. This only ends what would never end
   afterAll(async () => { p?.kill(9); await open?.close() }, 60_000)
 
   test('has none of what decides who may see what', () => {

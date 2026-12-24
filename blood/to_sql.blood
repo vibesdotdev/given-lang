@@ -235,11 +235,11 @@ const CHANGES: [str; 3] = ["INSERT", "UPDATE", "DELETE"]
 fn Ruled.file(r: Ruled) -> str { "${slug(r.n)}${if r.k > 1 { "-${r.k}" } else { "" }}" }
 fn Spec.remark(s: Spec, m: Meaning) -> str { "-- ${s.say(m)}\n" }
 /// Does any sentence refuse or act on something? What goes without saying isn't one.
-fn Spec.reacts(s: Spec) -> bool { !(s.said_guards().is_empty() && s.refuses.is_empty() && s.rules.is_empty()) }
+fn Spec.reacts(s: Spec) -> bool { s.signs_only().is_some() || !(s.said_guards().is_empty() && s.refuses.is_empty() && s.rules.is_empty()) }
 /// Guards come first, so that nothing has reacted to a change that is about to be refused.
 fn Spec.held_to(s: Spec) -> Vec<Ruled> {
     let all: Vec<Own<Meaning>> = []
-    for r in s.guards { all.push(Own { n: r.n.clone(), m: .Guard { m: r.m.clone() } }) }
+    for r in s.asked_guards() { all.push(Own { n: r.n.clone(), m: .Guard { m: r.m.clone() } }) }
     for r in s.refuses { all.push(Own { n: r.n.clone(), m: .Refuse { what: r.m.clone() } }) }
     for r in s.rules { all.push(Own { n: r.n.clone(), m: .Rule { m: r.m.clone() } }) }
     each_named(all)

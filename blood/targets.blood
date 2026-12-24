@@ -7,12 +7,12 @@ pub const MANIFEST: str = "target.json"
 // The forms of a published program that there can be targets for: see core.blood. 4 is one with several pages, a form behind a button, asking first, or days.
 const OLDEST: i64 = 3
 const NEWEST: i64 = 4
-pub const ABLE: str = "rules keeping pages finding hiding sections serving asking running reading"
+pub const ABLE: str = "rules keeping pages finding hiding sections serving asking signing running reading"
 /// What it can do, as it is told.
 fn able(what: str) -> str {
     match what {
         "rules" => "apply rules", "keeping" => "keep things", "pages" => "show pages", "finding" => "find something in a list", "hiding" => "keep something from someone", "sections" => "share a page with another target", "serving" => "be a server"
-        "asking" => "ask a server for changes", "running" => "run", _ => "read code back"
+        "asking" => "ask a server for changes", "signing" => "sign people in", "running" => "run", _ => "read code back"
     }
 }
 
@@ -25,8 +25,9 @@ pub struct Instead { needs: Vec<str>, program: Vec<str> }
 pub struct BuiltOn { name: str, version: str, at: str = "" }
 /// How to see what it wrote.
 pub struct Running { files: Vec<Wrote> = [], install: Vec<str> = [], installs: str = "", compiles: Vec<str> = [], start: Vec<str>, address: str = "", reloads: bool = false }
-/// How it is a server. `files` are written beside its own, `run` says how it is started, and `tries` how it is started to be tried.
-pub struct Serving { files: Vec<Wrote>, tries: Vec<str>, run: Running }
+/// How it is a server. `files` are written beside its own, `run` says how it is started, `tries` how it is started to be tried,
+/// and `anyone` what says how to come in as each person there is, where people sign in. Only `given run` asks for that.
+pub struct Serving { files: Vec<Wrote>, tries: Vec<str>, anyone: Vec<str> = [], run: Running }
 /// How a page is put in a situation, to be looked at. Without anything to start, Given hands out the files itself.
 pub struct Looking { start: Vec<str> = [], address: str = "", as_run: bool = false }
 pub struct Kit {
@@ -296,11 +297,12 @@ pub fn read_kit(all: Vec<File>, at: str, called: str) -> Kit fails { Stopped } {
     }
     if given.member(v, "serve") is .Some(r) {
         let what = "\"serve\""
-        p.only(r, "files tries run", what)?
+        p.only(r, "files tries run anyone", what)?
         let .Some(how) = given.member(r, "run") else { fail p.wrong("\"serve\" doesn't say how to \"run\" it.") }
-        let serve = Serving { files: p.wrote(r, k, "files", what)?, tries: p.words(r, "tries", what)?, run: p.running(how, k, "\"run\" of \"serve\"")? }
+        let serve = Serving { files: p.wrote(r, k, "files", what)?, tries: p.words(r, "tries", what)?, anyone: if given.has(r, "anyone") { p.words(r, "anyone", what)? } else { [] }, run: p.running(how, k, "\"run\" of \"serve\"")? }
         if serve.tries.is_empty() { fail p.wrong("\"serve\" doesn't say how it is started to be tried: \"tries\", such as [\"node\", \"./try.mjs\", \"«dir»\", \"«port»\"].") }
         if !serve.run.address.is_empty() { fail p.wrong("\"serve\" has an \"address\", which Given knows: it is this computer, at the port it picks.") }
+        for w in serve.anyone { try { given.patterns.read_pattern("anyone", w)? } catch { Stopped { why } => fail p.wrong(why) } }
         for w in serve.tries { try { given.patterns.read_pattern("tries", w)? } catch { Stopped { why } => fail p.wrong(why) } }
         k.serve = .Some(serve)
     }
@@ -416,7 +418,7 @@ fn Kit.written(k: Kit, spec: Spec, own: Vec<File>, ways: Vec<(str, str)>, side: 
     k.every(mut all)
     spec.made_with(all, own, ways, side)?
 }
-fn Kit.units(k: Kit, spec: Spec, own: Vec<File>, ways: Vec<(str, str)>, side: Side = .Whole) -> Vec<File> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd } {
+fn Kit.units(k: Kit, spec: Spec, own: Vec<File>, ways: Vec<(str, str)>, side: Side = .Whole) -> Vec<File> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, given.Odd } {
     if !k.files.is_empty() { return held_inside(k.written(spec, own, ways, side)?, k.name)? }
     let out: Vec<File> = []
     for i in 0..k.under.len() { for f in k.under[i].units(spec, own, ways, side)? { out.push(File { path: if k.on[i].at.is_empty() { f.path.clone() } else { "${k.on[i].at}/${f.path}" }, text: f.text.clone() }) } }
@@ -468,7 +470,7 @@ pub fn Kit.around(k: Kit, r: Running, known: Vec<(str, given.patterns.Fact)>) ->
 pub enum Who { Itself { path: str }, Words { words: Vec<str>, needs: Vec<NeededProgram>, otherwise: Vec<Instead> } }
 
 /// Where the program by this name is, or another that does as well, or what is missing. Only `asking` runs anything: the program, to say its version.
-fn found_program(program: str, needs: Vec<NeededProgram>, asking: bool) -> (str, str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+fn found_program(program: str, needs: Vec<NeededProgram>, asking: bool) -> (str, str) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
     let first = std.sys.which(program, .AllowScripts) ?? ""
     let i = needs.find_index({ n => n.programs.contains(program) }) ?? { return (first.clone(), if first.is_empty() { "$program, which is not here" } else { "" }) }
     let n = needs[i].clone()
@@ -482,7 +484,7 @@ fn found_program(program: str, needs: Vec<NeededProgram>, asking: bool) -> (str,
     ("", "${n.name}${if n.least.is_empty() { "" } else { " ${n.least} or later" }}, ${if old.is_empty() { "which is not here" } else { "and what is here is $old" }}${if n.from.is_empty() { "" } else { ": ${n.from}" }}")
 }
 /// Everything that is not on this computer.
-pub fn missing(needs: Vec<NeededProgram>, asking: bool) -> Vec<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+pub fn missing(needs: Vec<NeededProgram>, asking: bool) -> Vec<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
     let out: Vec<str> = []
     for n in needs { let gone = found_program(n.programs[0], needs, asking).1.clone(); if !gone.is_empty() { out.push(gone) } }
     out

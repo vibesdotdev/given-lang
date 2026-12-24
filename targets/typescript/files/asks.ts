@@ -2,9 +2,12 @@
 // is decided here. It has what the page needs of the rules' own given.ts, so the page is the same either way.
 
 type Row = { id: number }
-type Said = { me: number; world: Record<string, Record<string, unknown>[]>; sets: Record<string, number[]>; numbers: Record<string, number>; counts?: Record<string, Record<string, Record<number, number>>>; parts?: Record<string, { ids: number[]; found: number }> }
-type News = { run?: string; turn?: number; view?: Said }
-type Answer = News & { done?: true; removed?: { set: string; id: number }[]; refused?: string; statement?: string; gone?: string; over?: string; cannot?: string; failed?: string }
+type Said = { me: number; world: Record<string, Record<string, unknown>[]>; sets: Record<string, number[]>; numbers: Record<string, number>; counts?: Record<string, Record<string, Record<number, number>>>; parts?: Record<string, { ids: number[]; found: number }>; signing?: Signing }
+/** Who is signed in, and what they should know: that somebody made a link that lets someone in as them, and whether it was used. */
+type Signing = { in: boolean; name: string; anyone: boolean; notices: { id: number; by: string; made: string; used: boolean }[]; came: { id: number; name: string; at: string }[] }
+type Link = { id: number; name: string; link: string }
+type News = { run?: string; turn?: number; view?: Said; at?: number }
+type Answer = News & { done?: true; removed?: { set: string; id: number }[]; links?: Link[]; refused?: string; statement?: string; gone?: string; over?: string; cannot?: string; failed?: string }
 /** A day, written 2026-12-23, or '' for none. In this form the order of the text is the order of the days. */
 export type Day = string
 
@@ -22,8 +25,10 @@ abstract class Live<V> {
 }
 
 let view: Said = { me: 0, world: {}, sets: {}, numbers: {} }
-/** Which start of the server that was from, and how many times it had changed. An answer and the news can overtake each other, and the later one counts. */
-let last = { run: '', turn: 0 }
+/** Whose news that was, since which start of the server, and how many times it had changed. An answer and the news can overtake each other, and the later
+ * one counts. `at`: when it was asked for, which decides when it is somebody else's: who signs out or is removed goes on as nobody. */
+let last = { run: '', turn: 0, at: 0 }
+let clock = 0
 let where = ''
 let as = 0
 let words = { away: '', late: '' }
@@ -70,7 +75,7 @@ function turnTo(next: string) {
 }
 
 const lists: There<any>[] = []
-const older = (x: News, than: { run?: string; turn?: number }) => x.run === than.run && x.turn! <= than.turn!
+const older = (x: News, than: News) => (x.run === than.run ? x.turn! <= than.turn! : x.at! < than.at!)
 /** How many answers are on their way. Until the last of them is there nobody knows who removed what is missing in the news, so that waits. */
 let pending = 0
 let held: { said: News; by: number; look: string } | undefined
@@ -79,7 +84,9 @@ function take(said: News, by: number, look: string) {
   if (!said.view || by !== as || look !== asked || older(said, last)) return
   if (pending && look === shown && lacks(said.view)) { if (!held || !older(said, held.said)) held = { said, by, look }; return }
   if (held && !older(held.said, said)) held = undefined // which is from before this
-  last = { run: said.run!, turn: said.turn! }
+  const other = last.run !== '' && last.run !== said.run
+  if (other) before.clear() // that was for somebody else
+  last = { run: said.run!, turn: said.turn!, at: said.at! }
   view = said.view
   shown = look
   before.delete(look)
@@ -87,7 +94,11 @@ function take(said: News, by: number, look: string) {
   if (before.size > 20) before.delete(before.keys().next().value!)
   for (const l of lists) l.read()
   tell()
+  if (other && said.at !== since) follow() // as what is followed is still the news of who it was
 }
+
+/** Somebody else is asking from here on, or nobody. What was sent to the last one isn't shown again. */
+function another(): void { last = { run: '', turn: 0, at: ++clock }; before.clear(); held = undefined; follow() }
 
 class Why extends Live<string> {
   value = ''
@@ -126,9 +137,11 @@ async function ask(what: What): Promise<boolean> {
 async function send(what: What, dry = false): Promise<Answer> {
   const by = as, look = asked, body = JSON.stringify({ ask: what, ...(look && { look: JSON.parse(look) }), once: crypto.randomUUID(), ...(dry && { dry }) })
   let answer: Answer = { failed: dry ? words.late : words.away }
+  let at = 0
   pending++
   for (let i = 0; i < TRIES; i++) {
     if (i) await new Promise((r) => setTimeout(r, 300 * i))
+    at = ++clock
     try {
       answer = (await (await fetch(to('ask'), { method: 'POST', headers: { 'content-type': 'application/json' }, body, signal: AbortSignal.timeout(WAIT) })).json()) as Answer
       break
@@ -136,8 +149,9 @@ async function send(what: What, dry = false): Promise<Answer> {
   }
   pending--
   if (!dry) for (const { set, id } of answer.removed ?? []) gone.set(set, (gone.get(set) ?? new Set()).add(id))
+  if (answer.links) links = [...links.filter((l) => !answer.links!.some((x) => x.id === l.id)), ...answer.links]
   if (!dry && answer.done) before.clear()
-  take(answer, by, look)
+  take({ ...answer, at }, by, look)
   if (held && !pending) { const h = held; held = undefined; take(h.said, h.by, h.look) }
   why(answer.refused ?? answer.gone ?? answer.over ?? answer.cannot ?? answer.failed ?? '', answer.statement)
   return answer
@@ -220,8 +234,23 @@ class Me extends Live<number> {
   get id(): number { return view.me }
   protected now() { return this.id }
   /** While you try it, this one is asking. A server that people use doesn't listen to that. */
-  signIn(id: number): void { if (id === as) return; as = id; last = { run: '', turn: 0 }; before.clear(); follow(); void look() }
+  signIn(id: number): void { if (id === as) return; as = id; another(); void look() }
 }
+/** Links that were made on this page, which the server doesn't know any more: it only keeps what they come to. */
+let links: Link[] = []
+/** Signing in, for a page that has it. Nobody signs in here: a link leads to a page of the server's own, which gives a cookie that nothing here can read. */
+class Signs extends Live<(Signing & { links: Link[] }) | undefined> {
+  protected now() { return view.signing && { ...view.signing, links: links.map((l) => ({ ...l, link: `${where || globalThis.location?.origin || ''}/given/enter#${l.link}` })) } }
+  async leave(everywhere = false): Promise<void> { links = []; await this.says('leave', { everywhere }); another(); await look() }
+  /** They have read it. */
+  knows(id: number): Promise<void> { return this.says('known', { id }) }
+  /** The link was handed on, so it needn't be here any longer. */
+  putAway(id: number): void { links = links.filter((l) => l.id !== id); tell() }
+  private async says(path: string, what: object) {
+    try { await fetch(to(path), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(what), signal: AbortSignal.timeout(WAIT) }) } catch { why(words.away) }
+  }
+}
+export const signing = new Signs()
 class Known extends Live<boolean> { protected now() { return isNow() } }
 /** Did the server say what is on the screen now? Until it did, nobody knows what isn't there. */
 export const known = new Known()
@@ -243,22 +272,34 @@ export async function change(work: () => unknown): Promise<boolean> {
 /** Gets what there is now. */
 export async function look(): Promise<void> {
   turnTo(wanted())
-  const by = as, look = asked
-  try { take((await (await fetch(to('view', look), { signal: AbortSignal.timeout(WAIT) })).json()) as News, by, look) } catch { why(words.late) }
+  const by = as, look = asked, at = ++clock
+  try { take({ ...((await (await fetch(to('view', look), { signal: AbortSignal.timeout(WAIT) })).json()) as News), at }, by, look) } catch { why(words.late) }
 }
 let news: EventSource | undefined
 let quiet: ReturnType<typeof setTimeout> | undefined
+/** When what is followed now was asked for. */
+let since = 0
 /** Hears of every change, whoever makes it. The browser connects again by itself, but not when a connection only looks as if it were there. */
 function follow() {
   if (!globalThis.EventSource) return
-  const by = as, look = asked
+  const by = as, what = asked
   news?.close() // first, as a browser has only so many connections to one place
-  const mine = (news = new EventSource(to('changes', look)))
+  const mine = (news = new EventSource(to('changes', what)))
+  since = ++clock
   const heard = () => { clearTimeout(quiet); quiet = setTimeout(follow, SILENCE); if (refusal.value === words.late) why('') }
   heard()
-  mine.onmessage = (e) => { heard(); take(JSON.parse(e.data), by, look) }
+  mine.onopen = () => { if (mine === news) since = ++clock } // also each time the browser connects again
+  mine.onmessage = (e) => { heard(); if (mine === news) take({ ...JSON.parse(e.data), at: since }, by, what) }
+  mine.addEventListener('over', () => { if (mine === news) { another(); void look() } }) // whoever this was is signed out
   mine.addEventListener('still', heard)
   mine.onerror = () => { setTimeout(() => { if (mine === news && mine.readyState !== 1) { why(words.late); if (mine.readyState === 2) follow() } }, 3000) }
 }
 /** Starts, with what there is before anything is shown. `at`: where the server is, when that isn't where the page came from. */
-export async function start(says: typeof words, at = ''): Promise<void> { words = says; where = at; follow(); if (globalThis.location || at) await look() }
+export async function start(says: typeof words, at = ''): Promise<void> {
+  words = says
+  where = at
+  // Somebody came in, in another tab. The server can't tell a page that, as it only knows whom a page asked for.
+  if (globalThis.location) new BroadcastChannel('given').onmessage = () => { another(); void look() }
+  follow()
+  if (globalThis.location || at) await look()
+}

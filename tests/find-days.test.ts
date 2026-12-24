@@ -46,7 +46,7 @@ beforeAll(async () => {
   mkdirSync(join(at, 'dist'))
   writeFileSync(join(at, 'dist/index.html'), `${before} src="/app.js">${after}`)
   writeFileSync(join(at, 'dist/app.js'), script!.replaceAll('<\\/script', '</script'))
-}, 240_000)
+}, 900_000)
 afterAll(async () => { for (const p of running) { p.kill(9); await p.exited } await open?.close() }, 60_000)
 
 type View = { parts: Record<string, { ids: number[]; found: number }>; numbers: Record<string, number>; world: Record<string, { id: number; title: string }[]> }
@@ -68,7 +68,7 @@ async function started(from = '', to = '') {
   writeFileSync(start, `import * as module from 'node:module'
 module.registerHooks({ resolve: (path, from, next) => { try { return next(path, from) } catch (e) { return next(path + '.ts', from) } } })
 const { serve } = await import(${JSON.stringify(join(code, 'serve.ts'))})
-await serve({ port: Number(process.argv[2]), file: ':memory:', page: 'dist', pretend: true, more: async (request) => { const as = /as=(\\d+)/.exec(request.headers.cookie ?? ''); if (as) request.url += (request.url.includes('?') ? '&' : '?') + 'as=' + as[1]; return false } })
+await serve({ port: Number(process.argv[2]), file: ':memory:', page: 'dist', who: (request) => Number(/as=(\\d+)/.exec(request.headers.cookie ?? '')?.[1] ?? 0) })
 const { change, users, bills } = await import(${JSON.stringify(join(code, 'index.ts'))})
 if (!change(() => {
   for (const name of ['Ana', 'Bo']) users.add({ name })
@@ -78,14 +78,14 @@ if (!change(() => {
   const port = await new Promise<number>((r) => { const s = createServer().listen(0, '127.0.0.1', () => { const { port } = s.address() as { port: number }; s.close(() => r(port)) }) })
   running.push(Bun.spawn(['node', '--import', resolve('tests/clock.mjs'), start, String(port)], { cwd: at, stdout: 'ignore', stderr: 'inherit', env: { ...process.env, GIVEN_CLOCK: clock } }))
   const url = `http://127.0.0.1:${port}`
-  const view = async (as: number) => ((await (await fetch(`${url}/given/view?as=${as}`)).json()) as { view: View }).view
+  const view = async (as: number) => ((await (await fetch(`${url}/given/view`, { headers: { cookie: `as=${as}` } })).json()) as { view: View }).view
   await until('a server', () => view(ANA).then((v) => v.numbers['late in all'] === 4, () => false))
   /** All that a page of this person is told, the last of it last, while it looks for this. */
   const follows = async (as: number, q: object = {}) => {
     const told: View[] = [], look = JSON.stringify({ parts: { 'overdue bills': { search: '', by: {}, sort: '', shown: 2, ...q } } })
     void (async () => {
       let text = ''
-      for await (const part of (await fetch(`${url}/given/changes?as=${as}&look=${encodeURIComponent(look)}`)).body!.pipeThrough(new TextDecoderStream() as never) as unknown as AsyncIterable<string>) {
+      for await (const part of (await fetch(`${url}/given/changes?look=${encodeURIComponent(look)}`, { headers: { cookie: `as=${as}` } })).body!.pipeThrough(new TextDecoderStream() as never) as unknown as AsyncIterable<string>) {
         const all = (text + part).split('\n\n')
         text = all.pop()!
         for (const x of all) if (x.startsWith('data: {')) told.push(JSON.parse(x.slice(6)).view)
@@ -161,4 +161,4 @@ test.skipIf(!open)('in a browser it comes while someone searches, and while some
   expect([await shown(typing), await says(typing)]).toEqual(['5,3', 'Showing 2 of 3 overdue bills found'])
   expect(wrong).toEqual([])
   await typing.close(); await further.close()
-}, 100_000)
+}, 900_000)

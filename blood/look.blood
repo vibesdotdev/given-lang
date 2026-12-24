@@ -923,7 +923,7 @@ fn Due.wrong(d: Due, x: Screen, saw: std.json.Value, mut extras: Extras) -> Opti
 }
 
 const LOOKING: str = "Looking at a page needs Node 22.18 or later, or Bun"
-fn browse(message: std.bytes.Bytes) -> std.json.Value needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, std.sys.IoError } {
+fn browse(message: std.bytes.Bytes) -> std.json.Value needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     let said = try { run_script("The page", LOOK, message, ["node", "bun"], LOOKING)? } catch { Untried { why } => fail Stopped { why }, _ => ? }
     if (try { given.maybe_text(said, "needs")? } catch { _ => .None }) is .Some(why) { fail Stopped { why } }
     said
@@ -945,7 +945,7 @@ priv fn Kit.starts(k: Kit, spec: Spec, dir: str, at: str) -> Start needs { std.s
     Start { command: l.start.map { w => if w.starts_with("./") { "${k.at}/${cut(w, 2, w.len)}" } else { w.replace("«told»", told).replace("«from»", from) } }, address: l.address.clone() }
 }
 /// The page in this folder that this target made, looked at.
-pub fn look_at_made(k: Kit, spec: Spec, dir: str, upto: u64) -> Looked needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd, std.sys.IoError } {
+pub fn look_at_made(k: Kit, spec: Spec, dir: str, upto: u64) -> Looked needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, given.Odd, std.sys.IoError } {
     let at = own_folder()?
     defer { try { std.sys.Fs.remove_tree(at)? } catch { _ => {} } }
     look(spec, dir, k.starts(spec, dir, at)?, upto)?
@@ -956,7 +956,7 @@ pub fn Spec.unseen(s: Spec) -> str {
     "$what can't be looked at yet, so looking would claim more than was tried. Without it, everything is written and tried but the page."
 }
 /// Have the page there first. This does as many changes to it as there is time for.
-pub fn look(spec: Spec, dir: str, start_by: Start, upto: u64) -> Looked needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd, std.sys.IoError } {
+pub fn look(spec: Spec, dir: str, start_by: Start, upto: u64) -> Looked needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, given.Odd, std.sys.IoError } {
     let m = given.Machine.new(lower(spec))?
     let start: Vec<given.World> = [m.empty()]
     // All of these call every text the same, so that what one finds can be used in the next.

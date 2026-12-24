@@ -8,7 +8,9 @@ CREATE TRIGGER "given_«snake r.name»_notes" AFTER «if added»INSERT«else»DE
 END;
 «know it one»«know self ""»«know at "OLD."»
 CREATE TRIGGER "given_«snake r.name»_happens" AFTER DELETE ON "given_«snake r.name»_due"«if so» WHEN «show so as expr»«end» BEGIN
+  «show starts-by-itself»
   «each e in does»
   «show e as effect»
   «end»
+  «show ends-by-itself»
 END;

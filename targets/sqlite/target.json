@@ -16,6 +16,7 @@
     { "write": "sets/«under name».sql", "by": "number-file", "each": "n in logic.numbers" },
     { "write": "rules/_«show t.list as table».sql", "by": "ready-file", "each": "t in logic.things", "if": "logic.reacts" },
     { "write": "rules/«file name».sql", "by": "rule-file", "each": "r in logic.held" },
+    { "write": "rules/asks-«show t.list as table».sql", "by": "door-file", "each": "t in logic.things", "if": "t.shut" },
     { "write": "rules/_rounds.sql", "by": "rounds-file", "if": "logic.reacts" },
     { "write": "rules/after-«show t.list as table».sql", "by": "after-file", "each": "t in logic.things", "if": "t.decides" },
     { "write": "rules/zz_refused.sql", "by": "refused-file", "if": "logic.refuses" },
