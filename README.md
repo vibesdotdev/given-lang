@@ -260,7 +260,7 @@ given fmt samples/todo.given --show --add "never more than two things on the go"
 - [examples/users.given](examples/users.given) grows the way a real file would: a rule, a promise that
   exposes a hole in it, and the sentences appended to fix it.
 - [examples/repair-shop](https://github.com/vibesdotdev/given-lang/tree/main/examples/repair-shop) is a page and a server that everyone at the shop uses at once, with everything kept in SQLite. In that folder:
-  `given add svelte`, `given add typescript`, `given run`. [How that works](design/targets/server.md), and that nobody can sign in yet.
+  `given add svelte`, `given add typescript`, `given run`. [How that works](design/targets/server.md). Nobody signs in to this one. An app [can say that people do](design/signing-in/README.md).
 - [examples/workshop.given](examples/workshop.given) is a file after a year: 115 sentences, 44 of which replace or take out an earlier one.
   `given now` shows the 63 that are left as one document.
 - [examples/lift/Members.svelte](examples/lift/Members.svelte) is ordinary Svelte with a bug.
