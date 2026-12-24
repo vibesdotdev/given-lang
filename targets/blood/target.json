@@ -1,7 +1,7 @@
 {
   "name": "blood",
   "version": "0.1.0",
-  "form": 3,
+  "form": 4,
   "can": ["rules", "serving"],
   "keeps": ["sqlite"],
   "inside": true,
@@ -9,12 +9,13 @@
   "needs": [{ "program": "blood", "name": "Blood", "least": "0.0.19", "from": "https://blood-lang.org" }],
   "serve": {
     "files": [
-      { "write": "package.blood", "copy": "files/package.blood" },
+      { "write": "package.blood", "by": "package-file" },
       { "write": "package.lock", "copy": "files/package.lock" },
       { "write": "server/json.blood", "copy": "files/json.blood" },
       { "write": "server/things.blood", "by": "things-file" },
       { "write": "server/who.blood", "by": "who-file" },
       { "write": "server/asks.blood", "by": "asks-file" },
+      { "write": "server/clock.blood", "by": "clock-file", "if": "logic.today" },
       { "write": "server/keep.blood", "by": "keep-file" },
       { "write": "server/tried.blood", "by": "tried-file" },
       { "write": "server/main.blood", "by": "main-file" }

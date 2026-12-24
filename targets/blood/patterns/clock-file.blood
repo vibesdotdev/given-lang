@@ -1,0 +1,42 @@
+namespace app.server
+
+// What day it is. Midnight is a change like any other, and this is what makes it: before anyone is answered, before each change and when it
+// passes. Days go by one at a time, also those that nobody was here for, as each can set something off. They never go back.
+
+/// How a zone is chosen in C, which is what the computer's own clock goes by.
+extern service Zones { fn chosen(name: std.ffi.CStr, zone: std.ffi.CStr, over: i32) -> i32 = "setenv"; }
+
+«each t in logic.things»
+«if t.today»
+/// Where it is that day, or nothing for wherever this computer is.
+const PLACE: str = «if t.where»«dollars quoted t.where»«else»""«end»
+fn choose() needs { Zones } { «if t.where»let _ = Zones.chosen(c"TZ", c«dollars quoted t.where», 1) «end»}
+«end»
+«end»
+
+/// Has the clock go by that place. A zone that the computer doesn't know would quietly be that of Greenwich, so it is refused.
+fn in_place() needs { Zones, std.sys.Env, std.sys.Fs } fails { Odd } {
+    if PLACE.is_empty() { return }
+    let zones = std.sys.Env.var("TZDIR") ?? ""
+    let at = "${if zones.is_empty() { "/usr/share/zoneinfo" } else { zones }}/$PLACE"
+    if !(std.sys.Fs.exists(at) ?? false) { fail Odd { what: "Today is the day in $PLACE, and this computer doesn't know what time it is there: there is no $at. On Linux the package tzdata has it." } }
+    choose()
+}
+/// The day it is there now.
+fn day_now() -> Option<str> needs { std.sys.Clock } {
+    let now = std.sys.Clock.wall()
+    let east = std.sys.Clock.zone_offset(now) ?? { return .None }
+    app.days_after("1970-01-01", std.i64.div_floor(std.i64.div_floor(now.ns, 1000000000) + east, 86400))
+}
+/// Has every day go by that has. Says whether anything is different.
+fn Kept.up_to_date(mut k: Kept) -> bool needs { std.sys.Fs, std.sys.Clock, std.sys.Stdio } {
+    let changed = false
+    let .Some(to) = day_now() else { return false }
+    while !k.broken && k.w.today[0].day < to {
+        let now = k.w.clone()
+        let next = app.days_after(now.today[0].day, 1) ?? to.clone()
+        try { now.day_is(next)? } catch { app.Refused { .. } => return changed } // a sentence refuses that day
+        if k.becomes(move now) { changed = true }
+    }
+    changed
+}

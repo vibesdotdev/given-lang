@@ -61,8 +61,8 @@ fn Kept.asked(mut k: Kept, by: u64, body: [u8]) -> Reply needs { std.sys.Fs, std
     }
     Reply { status: answer.status, body: "{${answer.says},${k.latest(by).0}}", changed }
 }
-fn Kept.timed(mut k: Kept, now_ms: u64) -> bool needs { std.sys.Fs, std.sys.Stdio } {
-    let changed = false
+fn Kept.timed(mut k: Kept, now_ms: u64) -> bool needs { std.sys.Fs, std.sys.Clock, std.sys.Stdio } {
+    let changed = «if logic.today»k.up_to_date()«else»false«end»
     let all = often()
     for i in 0..all.len() {
         if k.due.len() == i { k.due.push(now_ms + all[i] * 1000) }
@@ -98,7 +98,7 @@ layer Keeper.Live(file: str, trying: bool): Keeper needs { std.sys.Fs, std.sys.C
     let slot: std.sync.Mutex<Option<Kept>> = opened(file, trying)?
     defer closed(move slot)
     fn latest(id: u64) -> (str, u64) { let .Some(k) = take(slot) else { return ("\"cannot\":\"The server is busy.\"", 0) }; let out = k.latest(id); give(slot, move k); out }
-    fn ask(id: u64, body: [u8]) -> Reply { let .Some(k) = take(slot) else { return busy() }; let out = k.asked(id, body); give(slot, move k); out }
+    fn ask(id: u64, body: [u8]) -> Reply { let .Some(k) = take(slot) else { return busy() }; «if logic.today»let new = !trying && k.up_to_date(); let out = k.asked(id, body); out.changed = out.changed || new«else»let out = k.asked(id, body)«end»; give(slot, move k); out }
     fn on_time(now_ms: u64) -> bool { if trying { return false }; let .Some(k) = take(slot) else { return false }; let out = k.timed(now_ms); give(slot, move k); out }
     fn tries(what: str, body: [u8]) -> Reply { let .Some(k) = take(slot) else { return busy() }; let out = k.tries(what, body); give(slot, move k); out }
 }
@@ -110,13 +110,17 @@ fn once_free(file: str) -> bsqlite.Database needs { std.sys.Fs, std.sys.Clock } 
     }
     bsqlite.Database.open_rw(file)?
 }
-fn opened(file: str, trying: bool) -> std.sync.Mutex<Option<Kept>> from {} needs { std.sys.Fs, std.sys.Clock } fails { Odd } {
+fn opened(file: str, trying: bool) -> std.sync.Mutex<Option<Kept>> from {} needs { std.sys.Fs, std.sys.Clock, std.sys.Stdio } fails { Odd } {
     let db = try { if trying { bsqlite.Database.open_memory_rw()? } else { once_free(file)? } } catch { e => fail Odd { what: "$file can't be opened: ${bsqlite.error_text(e)}. Is this running already?" } }
     let w = try { ready(mut db)?; load(mut db, trying)? } catch {
         Odd { what } => { bsqlite.Database.close(move db); fail Odd { what: "$file can't be used. $what." } }
         e => { bsqlite.Database.close(move db); fail Odd { what: "$file can't be used: ${bsqlite.error_text(e)}. Is this running already?" } }
     }
-    slot_of(Kept { db: move db, w, run: "${std.sys.Clock.wall().ns}" })
+    let k = Kept { db: move db, w, run: "${std.sys.Clock.wall().ns}" }
+    «if logic.today»
+    if !trying { let _ = k.up_to_date() }
+    «end»
+    slot_of(move k)
 }
 
 // ---- telling pages
@@ -265,6 +269,9 @@ pub fn main() -> u8 needs { std.sys.Host } {
     let page: Vec<Served> = []
     if !folder.is_empty() { page_in(folder, "", mut page) ?? { std.sys.Stdio.eprintln("$folder can't be read."); return 1 } }
     try {
+        «if logic.today»
+        if !trying { provide { Zones } { in_place()? } }
+        «end»
         provide { http.SseHub.Memory(http.SseHubConfig {}), http.LiteralLookup, http.WorkerLane.None, http.PipeLane.None, Keeper.Live("$data/$name.sqlite", trying), Followers.Live, Web(page, trying, making), Clockwork(making || trying) } {
             let listener = http.listen_on(http.LOOPBACK, port)?
             defer { std.sys.Net.close_quiet(move listener) }

@@ -71,9 +71,9 @@ const SERVERS: Record<string, Server> = {
   blood: { called: 'Blood', file: 'server/main.blood', ways: ['itself'], how: (at) => [join(at, 'out/app/.given/made', readdirSync(join(at, 'out/app/.given/made')).find((f) => !f.includes('.'))!)], long: 10 },
 }
 /** The server alone, as it is started from its folder. */
-async function started(at: string, how: string[]) {
+async function started(at: string, how: string[], more: Record<string, string> = {}) {
   const port = await free()
-  const p = Bun.spawn([...how, String(port), '--data', '../../app.data'], { cwd: join(at, 'out/app'), stdout: 'ignore', stderr: 'pipe' })
+  const p = Bun.spawn([...how, String(port), '--data', '../../app.data'], { cwd: join(at, 'out/app'), env: { ...process.env, ...more }, stdout: 'ignore', stderr: 'pipe' })
   running.push(p)
   const url = `http://127.0.0.1:${port}`
   await until('a server', async () => { if (p.exitCode !== null) throw new Error(await new Response(p.stderr).text()); return fetch(`${url}/given/view`).then(() => true, () => false) })
@@ -228,11 +228,9 @@ describe('a server in Blood instead', () => {
   test('says what it can\'t do yet, sentence by sentence, and writes nothing', () => {
     const hides = place('A person has a name, a salary number and an admin flag.\nGiven the signed-in person as me.\nOnly show the salary of a person when it is me.\nShow people as a list with name and salary.\n', made.replace('Small', 'Svelte'))
     expect(hides.says('build', 'app.given').err).toMatch(/blood can't keep anything from anyone yet[^]*Statement 3: Only show the salary/)
-    const days = place('A task has a title and a due date.\nToday is the day in "Europe/Amsterdam".\nGet tasks whose due is before today as late tasks.\nShow late tasks as a list with title.\n', made.replace('Small', 'Svelte'))
-    expect(days.says('build', 'app.given').err).toMatch(/blood can't count days yet[^]*Statement 3: Get tasks whose due is before today/)
     const pays = place('A charge has an amount number.\nEach charge is answered by @bank.charge with paid or failed after 30 seconds.\nShow charges as a list with amount.\nShow a form to add a charge with amount.\n', made)
     expect(pays.says('build', 'app.given').err).toMatch(/a server in blood can't ask other services yet[^]*Statement 2: Each charge is answered by @bank.charge/)
-    for (const x of [hides, days, pays]) expect(existsSync(join(x.at, 'out'))).toBe(false)
+    for (const x of [hides, pays]) expect(existsSync(join(x.at, 'out'))).toBe(false)
   }, 60_000)
   test('says where Blood is to be had when it isn\'t here', () => {
     const x = place(LITTLE, made)
@@ -266,6 +264,42 @@ describe('a server in Blood instead', () => {
     expect(await three.view()).toEqual(after)
     await three.add('people', { name: 'Di' })
     expect((await three.view()).world.people!.at(-1)!.id).toBe(5)
+  }, 900_000)
+  test.skipIf(!blood || process.platform !== 'linux')('has midnight by itself, and every day that went by while it was off', async () => {
+    // Where it is that day is for the computer's zone files to say, so here one of those has midnight in a moment.
+    const zones = dir()
+    mkdirSync(join(zones, 'Europe'), { recursive: true })
+    const day = (east: number) => new Date(Date.now() + east * 1000).toISOString().slice(0, 10)
+    const ahead = (east: number) => { const b = Buffer.alloc(54); b.write('TZif'); b.writeUInt32BE(1, 36); b.writeUInt32BE(4, 40); b.writeInt32BE(east, 44); b.write('XXX', 50); writeFileSync(join(zones, 'Europe/Amsterdam'), b) }
+    const x = place('An issue has a title and a due date.\nA note has a title and a day date.\nToday is the day in "Europe/Amsterdam".\nGet issues whose due is before today as late issues.\nWhenever an issue is added to late issues, add a note with title equals that issue\'s title and day equals today.\nGet the number of late issues as late in all.\nShow late in all.\nShow late issues as a list with title and due.\nShow notes as a list with title and day.\nShow a form to add an issue with title and due.\n', made)
+    const built = x.says('build', 'app.given')
+    expect(built.out).toMatch(/together they behave as the sentences say in all \d+ changes tried/)
+    mkdirSync(join(x.at, 'app.data'), { recursive: true })
+    const start = (TZDIR = zones) => started(x.at, SERVERS.blood!.how(x.at), { TZDIR })
+    const notes = async (s: { view: () => Promise<Said['view']> }) => (await s.view()).world.notes!.map((n) => `${n.title} ${n.day}`)
+
+    let east = 86400 - 8 - (Math.floor(Date.now() / 1000) % 86400)
+    if (east > 43200) east -= 86400
+    ahead(east)
+    let s = await start()
+    const today = day(east)
+    for (const [title, due] of [['one', today], ['two', day(east + 2 * 86400)]]) expect((await s.add('issues', { title, due })).done).toBe(true)
+    expect(await notes(s)).toEqual([])
+    const heard: string[] = []
+    void fetch(`${s.url}/given/changes`).then(async (r) => { for await (const part of r.body!) heard.push(new TextDecoder().decode(part)) }).catch(() => {})
+    await until('midnight', () => heard.some((h) => h.includes('"late in all":1')), 20_000) // nobody asked for anything
+    expect(await notes(s)).toEqual([`one ${day(east)}`])
+    expect(day(east)).not.toBe(today)
+
+    await end()
+    ahead(east + 4 * 86400)
+    s = await start()
+    expect(await notes(s)).toEqual([`one ${day(east)}`, `two ${day(east + 2 * 86400)}`]) // and not the day that it is by now
+    await end()
+    ahead(east - 86400)
+    expect((await (await start()).view()).numbers['late in all']).toBe(2) // no day comes back
+    await end()
+    await expect(start('/nowhere')).rejects.toThrow(/this computer doesn't know what time it is there: there is no \/nowhere\/Europe\/Amsterdam/)
   }, 900_000)
 })
 

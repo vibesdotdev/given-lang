@@ -118,7 +118,8 @@ After `given add svelte`, `given add typescript` and `given add blood` this work
 - **It keeps things in the same file, in the same way.** Change the word in `app.build.given`, and the other one goes on where this one stopped, with the same ids.
 - Its packages, for HTTP and for SQLite, are fetched by `blood pkg fetch` as `package.lock` has them. `given add blood` says that before anything is run.
 - **It sends whole lists,** also of [long ones](#long-lists), and the page looks in them.
-- **It can't do these yet:** count days, keep something from someone, and ask a service. An app with a sentence about any of them is refused, with that sentence, before anything is written.
+- **What day it is** comes from the zone files of the computer it runs on. When those don't have the place in the sentence, it says so and doesn't start.
+- **It can't do these yet:** keep something from someone, and ask a service. An app with a sentence about either of them is refused, with that sentence, before anything is written.
 
 ## What isn't there
 
