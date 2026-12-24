@@ -29,7 +29,7 @@ The page sets `window.given`, with three functions, or four. Each may give a pro
 | `change(what)` | Makes a change that nobody can make by hand on this page: a row that comes from elsewhere, or time going by. The page has to follow. |
 | `again()` | Every form is as if the page was just opened. Without it the page is loaded again, which takes longer. |
 
-`world` and `what` are in Given's own words, the ones in the sentences, and are the same as for any [target](../../blood/build.blood):
+`world` and `what` are in Given's own words, the ones in the sentences, and are the same as for any [target](https://github.com/vibesdotdev/given-lang/blob/main/blood/build.blood):
 
 ```js
 be({ users: [{ id: 1, 'last-name': 'Lovelace', admin: false }] }, 1)
@@ -38,10 +38,10 @@ change({ do: 'set', set: 'users', id: 1, with: { admin: true } }) // or add, rem
 
 What is added next gets the lowest `id` that is free. Time stands still but for a `tick`.
 
-That is all of it. The page Given writes in Svelte is started and asked like this too, by [svelte.mjs](../../blood/files/svelte.mjs), and has no other way in.
-[tests/pages](../../tests/pages) has five more, written by hand, and `tests/seen.test.ts` breaks those in more than 40 ways.
+That is all of it. The page Given writes in Svelte is started and asked like this too, by [svelte.mjs](https://github.com/vibesdotdev/given-lang/blob/main/blood/files/svelte.mjs), and has no other way in.
+[tests/pages](https://github.com/vibesdotdev/given-lang/tree/main/tests/pages) has five more, written by hand, and `tests/seen.test.ts` breaks those in more than 40 ways.
 
-Two pages that the patterns on `claude/svelte-patterns` make were tried once, and are not in the tests: the cards for `samples/repairs.given`, which passed as they are, and the same page in
+Two pages that the patterns in [looks](looks) make were tried once, and are not in the tests: the cards for `samples/repairs.given`, which passed as they are, and the same page in
 React. That one was refused for what its patterns leave out (a header that doesn't stay, and hides what a link goes to), and
 passed with that and the keeping of one's place for the keyboard added. For React, `now()` has to wait until it has drawn.
 

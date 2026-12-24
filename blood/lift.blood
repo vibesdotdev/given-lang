@@ -1309,7 +1309,7 @@ fn rank_of(m: Meaning) -> u64 {
     match m {
         .Thing { .. } => 0, .Outside { .. } => 1, .Single { .. } => 2, .Source { .. } => 3, .One { .. } => 4, .Me { .. } => 5, .View { .. } => 6, .Number { .. } => 7
         .Rule { .. } => 8, .Every { .. } => 9, .Guard { .. } => 10, .Refuse { .. } => 11
-        .Input { .. } => 13
+        .Input { .. } | .Edit { .. } => 13
         .Button { m } => if m.set.is_some() { 14 } else { 12 }
         .Put { .. } => 15 // once everything it is about has been shown
         _ => 12

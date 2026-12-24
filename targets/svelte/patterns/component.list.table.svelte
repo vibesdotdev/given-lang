@@ -66,7 +66,7 @@
       thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
       table, tbody { display: block; }
       tbody { border-top: 1px solid var(--line); }
-      tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(45%); gap: .125rem 1rem; padding: .75rem 0; border-bottom: 1px solid var(--line); }
+      tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(45%); gap: 0 1rem; padding: .75rem 0; border-bottom: 1px solid var(--line); }
       tbody :is(th, td, .amount) { display: block; grid-column: 1; padding: 0; border: 0; text-align: left; }
       .label { display: inline; margin-right: .375rem; color: var(--quiet); }
       /* Beside the rest while there is room, as in a list. */

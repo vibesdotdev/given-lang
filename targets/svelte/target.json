@@ -8,6 +8,9 @@
   "ways": { "component.list": ["cards", "table"] },
   "files": [
     { "write": "«pascal x.called».svelte", "by": "component", "each": "x in page.pieces" },
+    { "write": "«pascal e.called».svelte", "by": "component", "each": "e in page.edits" },
+    { "write": "edit.css", "copy": "files/edit.css", "if": "page.edits" },
+    { "write": "edit.ts", "copy": "files/edit.ts", "if": "page.edits" },
     { "write": "layout.css", "copy": "files/layout.css" },
     { "write": "page.css", "copy": "files/page.css" },
     { "write": "page.ts", "copy": "files/page.ts" },

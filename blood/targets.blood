@@ -364,7 +364,7 @@ pub fn unpacked(text: [u8], name: str) -> Vec<File> fails { Stopped } {
 
 /// Of what it needs, only what `given build` runs: getting and starting an app takes more.
 fn Kit.to_build(k: Kit) -> Vec<Wants> { k.needs.filter { n => !k.program.is_empty() && n.programs.contains(k.program[0]) } }
-/// It and all it builds on, as made_from takes them.
+/// It and all it builds on, as made_with takes them.
 fn Kit.every(k: Kit, mut out: Vec<(str, Vec<File>)>) {
     if (out.any { x => x.0 == k.name }) { return }
     out.push((k.name.clone(), k.all.clone()))
@@ -373,7 +373,7 @@ fn Kit.every(k: Kit, mut out: Vec<(str, Vec<File>)>) {
 fn Kit.written(k: Kit, spec: Spec, own: Vec<File>, ways: Vec<(str, str)>) -> Vec<File> fails { Stopped } {
     let all: Vec<(str, Vec<File>)> = []
     k.every(mut all)
-    made_from(all, if k.does("pages") { spec.with_ways(all, own, ways)? } else { own.clone() }, spec.all_facts(ways))?
+    spec.made_with(all, own, ways)?
 }
 fn Kit.units(k: Kit, spec: Spec, own: Vec<File>, ways: Vec<(str, str)>) -> Vec<File> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd } {
     if !k.files.is_empty() { return held_inside(k.written(spec, own, ways)?, k.name)? }

@@ -418,6 +418,17 @@ can be emptied, because `layout.css` keeps what the sentences and the next part 
 again when it is the same one, keeps the place of whoever uses a keyboard when the thing they were on goes away, and keeps what a link or
 the Tab key goes to out from under a header that stays.
 
+### A form to change something
+
+`Show a form to change an issue with title and due.` puts a "Change" button beside each issue in a list, which opens the form. "An open issue" is for those in open issues only.
+[design/pages](design/pages/README.md) has the reasons, and `tests/edit.test.ts` tries each of these in a browser:
+
+- **Save is one change,** which happens or doesn't, so a rule sees everything that was typed together. A refusal is shown in the form, and keeps what was typed.
+- **Only what someone typed in is changed.** The other boxes follow what is so, also while the form is open. For one box that two people typed in, the last to save wins, and nobody is told.
+- **Cancel and Escape change nothing.** Before the page is left with something typed and not saved, the browser asks.
+- **What something belongs to can be changed there** if the form names it, as with an input. Otherwise it stays settled.
+- **`--look` can't try this form yet,** and says so instead of passing. The logic under it is compared as always.
+
 ### Where things go
 
 What is shown is in the order of the file, until "Put …" says otherwise. [design/layout](design/layout/README.md) has the reasons, and
@@ -438,8 +449,16 @@ the most the checker had, and with names of 62 letters without a space:
 - **What can't be put somewhere is refused when it is read:** what the page doesn't show, or shows twice, a list in the header, two places for one thing, and
   one below another that is below it. The order of these sentences makes no difference, so neither does which is said first.
 - **A header with nothing in it is not built.** It would be an empty bar, and Given makes up no words.
-- **What is left to taste is not sayable:** colours, sizes, "modern". Neither are several pages with addresses of their own, things that open and close, or
-  a footer.
+- **What is left to taste is not sayable:** colours, sizes, "modern". Neither is a footer.
+
+### Several pages
+
+[design/pages](https://github.com/vibesdotdev/given-lang/blob/main/design/pages/README.md) has the sentences and what they promise. They are read, said back, published and checked, in
+[blood/pages.blood](https://github.com/vibesdotdev/given-lang/blob/main/blood/pages.blood). No target writes them yet, and Svelte names the sentences it can't follow instead of leaving any out.
+
+- **Whatever is on no other page is on the first,** at "/", so a file without such a sentence means what it did.
+- **Two things that could have the same address are refused** when they are read, and so is a page by a field that two could share.
+- **What may be meant is only mentioned:** a page that no link leads to, a link inside the app to no page of it, and a page with nothing on it. `given check` says "careful".
 
 ## Targets from anywhere
 
@@ -472,6 +491,8 @@ those about a program. The tests here use nothing else. They may still change; t
 change has `with`, any number of fields that change at once, and what is settled is a guard like any other. In version 3, every guard, every limit in `refuses` and every `implied`
 promise has `tells`, beside `says`, and `refused` in an answer has to be one of those: `says` is for a comment, and `tells` for whoever is refused. `n` is the statement.
 A page has `header`, `link`, `links` and `put` too, which a target that makes no page needs nothing of.
+In version 4, `page` has pages with addresses of their own, what goes on them, what opens with a button and what is asked first. A program
+without any of those is still published as version 3, so a target that knows only that can go on using it.
 A target for version 2 answers with `says`, so it is no longer accepted, and has to use `tells` there and nothing else.
 
 - The middle form has a short way to say each common thing. This has one way for everything, so there is less to
@@ -598,7 +619,8 @@ all of it is the same. The sentence has to stop exactly what the code stops: `te
   screen with `--look`, in Chromium and no other browser. That tries some of the changes, not all of them, and says
   nothing about whether a page is pleasant to use.
 - **The Blood target reuses the lowest free id,** which a real system should not do.
-- **Not sayable yet:** pages with addresses of their own, and things that open and close, keeping a field secret, today's date and times of day, searching, grids and turns, and numbered lists. `samples/` has one app for each,
+- **Sayable, and written by no target yet:** pages with addresses of their own, a form behind a button, and asking before something is removed.
+- **Not sayable yet:** menus and tabs, keeping a field secret, today's date and times of day, searching, grids and turns, and numbered lists. `samples/` has one app for each,
   and `tests/samples.test.ts` lists which are waiting.
 - **Lifting knows a handful of common patterns** and reads only TypeScript and Svelte.
 
