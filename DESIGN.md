@@ -660,7 +660,7 @@ after what it is made from, which nothing ever finished reading. With one progra
 | The `given` command | done. One file that needs nothing else, for Linux, macOS and Windows. Code it can't run where it is, it writes, calls untried, and ends with 2 |
 | The lock file | done |
 | Building Blood, TypeScript and Svelte, and building with any program as a target | done. TypeScript is run by whichever of Node, Bun and Deno is there |
-| Building for SQLite, Postgres and MySQL | done, and tried on the real database with whatever is there to reach it |
+| Building for SQLite, Postgres and MySQL | done, and tried on the real database. SQLite is a folder, which tries it with Node or Bun |
 | Looking at data files | done |
 | Lifting | done. TypeScript and Svelte are read by the parsers of [blood-runes](https://github.com/aewing/blood-runes), which are built in |
 | Trying a page in a real browser, with `--look` | done. What should be there is worked out in Blood. A script with Playwright, run by Node or Bun, does what it is told and says what it finds, on any page |

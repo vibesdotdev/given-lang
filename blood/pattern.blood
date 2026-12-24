@@ -67,16 +67,16 @@ fn forms_in(ps: Vec<Pattern>) -> Vec<Form> fails { given.english.Stopped } {
 enum Mark { Text(str), Gap(Vec<Word>), Alone { far: str, ws: Vec<Word> } }
 fn gap_words(s: str, name: str) -> Vec<Word> fails { given.english.Stopped } {
     let out: Vec<Word> = []
-    let word = ""
+    let word = std.bytes.Bytes.new()
     let quoted = false
     for i in 0..s.len {
         let b = s.byte(i)
-        if b == '"' { if quoted { out.push(.Quoted(word.clone())); word = "" } else if !word.is_empty() { fail given.english.Stopped { why: "The pattern $name has a quote in the middle of a word: «$s»" } }; quoted = !quoted; continue }
-        if b == ' ' && !quoted { if !word.is_empty() { out.push(.Name(word.clone())); word = "" }; continue }
-        word.push(given.english.cut(s, i, i + 1))
+        if b == '"' { if quoted { out.push(.Quoted(std.text.from_utf8_lossy(word))); word = std.bytes.Bytes.new() } else if word.len() > 0 { fail given.english.Stopped { why: "The pattern $name has a quote in the middle of a word: «$s»" } }; quoted = !quoted; continue }
+        if b == ' ' && !quoted { if word.len() > 0 { out.push(.Name(std.text.from_utf8_lossy(word))); word = std.bytes.Bytes.new() }; continue }
+        word.push_byte(b)
     }
     if quoted { fail given.english.Stopped { why: "The pattern $name has a quote that doesn't end: «$s»" } }
-    if !word.is_empty() { out.push(.Name(word)) }
+    if word.len() > 0 { out.push(.Name(std.text.from_utf8_lossy(word))) }
     if out.is_empty() { fail given.english.Stopped { why: "The pattern $name has an empty gap." } }
     out
 }

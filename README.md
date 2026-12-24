@@ -70,7 +70,8 @@ Reading, checking and writing code need nothing more. Given also tries the code 
 | Made for | Tried with |
 |---|---|
 | TypeScript, Svelte | Node 22.18 or later, Bun or Deno |
-| SQLite, and `given data` | Node 22.13 or later, Bun, Deno or `sqlite3` |
+| SQLite | Node 22.13 or later, or Bun |
+| `given data` | Node 22.13 or later, Bun, Deno or `sqlite3` |
 | Postgres, MySQL | `psql` or `mysql`, on a server where you may make a database |
 | Blood | [Blood](https://blood-lang.org) |
 

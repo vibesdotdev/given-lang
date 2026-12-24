@@ -1,7 +1,7 @@
 # Design: no language is built in
 
 **The criticism.** Given said a program can become anything, yet six targets were part of it: Blood, TypeScript, Svelte, SQLite, Postgres and MySQL.
-Everyone got all six, whichever they used. They also had a way in that nobody else has. TypeScript and Svelte have left since. A target of your own gets a JSON message
+Everyone got all six, whichever they used. They also had a way in that nobody else has. TypeScript, Svelte and SQLite have left since. A target of your own gets a JSON message
 and has to work out the rest. It can write logic, but it can't have its page looked at, its database checked, or its code read back.
 
 **The idea.** Given knows what an app is, and no language. A target says how each part of an app is written in its language. Given does
@@ -11,11 +11,11 @@ everything else, for every target alike, and none is part of the program.
 
 | Part | Today | Lines of Blood |
 |---|---|---|
-| Writing code | four writers inside, for Blood, SQLite, Postgres and MySQL. TypeScript and Svelte are [folders](https://github.com/vibesdotdev/given-lang/tree/main/targets) that nobody has before asking for them | 2,684 |
-| Trying it on databases | inside, for SQLite, Postgres and MySQL | 340 |
+| Writing code | three writers inside, for Blood, Postgres and MySQL. TypeScript, Svelte and SQLite are [folders](https://github.com/vibesdotdev/given-lang/tree/main/targets) that nobody has before asking for them | 2,430 |
+| Trying it on databases | inside, for Postgres and MySQL | 204 |
 | Looking at a page | inside, for [any page that can be started](looking.md) | 1,300 |
-| Reading code back | inside, for TypeScript and Svelte | 1,769 |
-| Looking at data | inside, for SQLite | 461 |
+| Reading code back | inside, for TypeScript and Svelte | 1,780 |
+| Looking at data | inside, for SQLite | 365 |
 
 That is about a quarter of the 26,400 lines in `blood/`. `blood/files` has about 800 more, in the languages themselves. What a target would need is there already in one case:
 [examples/targets/python](https://github.com/vibesdotdev/given-lang/tree/main/examples/targets/python) is a target from outside, in 191 lines, and agrees with the checker on every sample.
@@ -134,7 +134,7 @@ Each step leaves everything working, and from step 3 on ends with [an app](../ap
 3. **`given add` and `given run`.** TypeScript and Svelte leave the program. Done: they come from the release.
 4. **A server, and different languages in one app:** a page in Svelte and a server in Blood first, then one endpoint in TypeScript, then a section in Blood.
 5. **Looks and your own components,** then several pages.
-6. **SQLite, Postgres, MySQL, Blood, and reading code back** leave too. A test says that the program names no language.
+6. **SQLite, Postgres, MySQL, Blood, and reading code back** leave too. A test says that the program names no language. SQLite has left, and [the others have a plan](#what-the-others-take).
 7. **A page target that isn't Svelte,** written with nothing but this document. If Given has to change for it, this was only made for Svelte.
 
 ## What the first step showed, for logic
@@ -161,6 +161,44 @@ What isn't as good as it should be:
 - **A pattern can't ask for one of two kinds** (`«else if kind is "never"»` has to be there twice), nor count. Python writes three lists out of one list of rules and shows it.
 - **Lines get long.** What is recursive has to fit on one line of `small.txt`, and `effect.up` is harder to read there than it was in Blood. The patterns for whole files read better.
 - **Writing takes longer:** about 10 ms for a program like `samples/stock.given`, where it was 2 or 3.
+
+## What SQLite showed
+
+SQLite is written from [targets/sqlite](https://github.com/vibesdotdev/given-lang/tree/main/targets/sqlite): 334 lines of patterns, and 83 of JavaScript that try the result in a real SQLite. That took the place of
+398 lines of Blood that wrote and tried it, and of 97 in the part that finds a SQLite for `given data`.
+
+**A language of rules, and not of steps, needs no program either.** SQLite has no variables, so a rule is one condition inside a trigger. Patterns do that. What was missing:
+
+- **`«know at "OLD."»`,** a name for something from here on. In a trigger the same row is `OLD` before the change and `NEW` after it, and every pattern for a condition has to know which.
+- **Facts that code never asked for.** The table a list comes from, what a thing decides on, what a new row has where nobody said, whether a rule looks at anything
+  but the row itself, and whether anything happens by itself at all.
+
+**What is written isn't the same to the letter.** It means the same: every sample that can be read does what its sentences say. Some helpers have other names, and the views `given_refused` and `given_tells` are always there.
+
+**What got worse:** trying it needs Node 22.13 or Bun. With only Deno or `sqlite3` it is written, and called untried. `given data` still takes any of the four. An app without a page
+now has two targets that fit, SQLite and TypeScript, so `given build` names both and picks neither.
+
+## What the others take
+
+Lines are of Blood, without what is shared. This is a plan, and none of it has been tried.
+
+| | What it is made of | Becomes | What is hard |
+|---|---|---|---|
+| **Postgres** | 398, and 82 of SQL that try it | patterns, and a program that tries it | its program has to reach Postgres. `psql` is what is used today |
+| **MySQL** | 714, and 45 of SQL that try it | about 300 lines are SQL that hardly changes, and become files. The rest patterns | see below |
+| **both** | 455 in `to_server.blood`, 255 in `to_sql.blood`, 204 that try it | patterns that each has for itself, and new facts | who waits for whom |
+| **Blood** | 608 | patterns, together with [the server](../mix/README.md) | a type for each kind of field, and finding a row before it is used. It is compiled once, with every change in it |
+| **Reading code back** | 1,780 | not looked into | the parsers are made for one language each |
+| **`given data`** | 269, and 96 that reach SQLite | stays for now | it reads somebody else's file, before there is an app |
+
+- **What a change waits for stays in Given.** `reach.blood` works out which rows a rule looks at, in 574 lines that know no database. Today only our writers can ask it. It has to
+  become facts, which is the first step and serves both.
+- **MySQL can't look at a table while it changes it.** So what a step does is put aside first and done after, and today that is found by reading the SQL that was just written, line by
+  line (`asides`). A pattern can't do that. Either Given says of each step that it looks at what it changes, or MySQL has a program for that part. The first is better if it works, as the
+  next database may have the same limit.
+- **How to reach a database from a folder** isn't decided. Its own program can start `psql` and `mysql`, as Given does today. That needs nothing new, but each has its own way to say where the database is.
+
+In this order: the facts from `reach.blood`, Postgres, MySQL, then `to_sql.blood` and `to_server.blood` go. Blood goes by itself, with the server.
 
 ## What could be wrong with this
 
