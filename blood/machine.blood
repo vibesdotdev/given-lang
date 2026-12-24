@@ -65,6 +65,8 @@ pub struct Machine {
     open: OpenTo = OpenTo {},
     me: Option<u64>,
     asked: Option<(u64, u64)> = .None, // the flag that is only there for the moment that a link is made for someone: signin.blood
+    signs: bool = false, // do people sign in? Then everybody is told whether there is anyone yet
+    shut: bool = false, // is nobody told anything who isn't signed in?
     most: i64 = ANY, // the furthest a number may go from zero by counting
     rounds: u64 = ROUNDS, // once something has been seen to go on and on, the next time takes less to believe
 }
@@ -257,6 +259,7 @@ pub fn Machine.new_with(c: Core, texts: Vec<str>) -> Machine fails { Odd } {
         m.used.push(true)
     }
     if c.me is .Some(x) { m.me = .Some(m.set_of(x)?) }
+    if c.signing is .Some(x) { m.signs = true; m.shut = member(x, "only").is_some() }
     if c.signing is .Some(x) { if member(x, "asked") is .Some(flag) {
         let named = text(flag)?
         let t = m.set_of(text(need(x, "set")?)?)?

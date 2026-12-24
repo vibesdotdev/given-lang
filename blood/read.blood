@@ -1750,6 +1750,7 @@ fn Reader.sentence(mut r: Reader) -> Vec<Meaning> fails { Trouble } {
     if r.sees(1, "has is belongs also exists") { return [r.shape()?] }
     let forms: Vec<str> = []
     for f in FORMS { forms.push("  $f") }
+    for f in SIGNING_FORMS { forms.push("  $f") }
     fail r.not("I don't know this kind of sentence: \"${r.s.words}\"", "I know sentences like:\n${std.text.join(forms, "\n")}")
 }
 /// "user has a checkbox for active", "user in active users has a "Rest" button to …"

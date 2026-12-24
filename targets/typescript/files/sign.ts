@@ -140,6 +140,7 @@ export function signs(app: string) {
         in: id > 0, name: name(id && person(id)), anyone: table.rows.length > 0,
         notices: id ? all<{ id: number; by_whom: string; made: number; used: number }>('SELECT id, by_whom, made, used FROM given_links WHERE person = ? AND known = 0 ORDER BY id', id).map((x) => ({ id: x.id, by: x.by_whom, made: new Date(x.made).toISOString(), used: x.used > 0 })) : [],
       }),
+      shut: (id) => signing.only && !id,
       made(id) {
         if (!signing.asked) return []
         const out = asked().map((r) => ({ id: r.id, name: name(r), link: link(r.id, name(person(id)) || 'someone who is not signed in', r.id === id, 7 * DAY) }))

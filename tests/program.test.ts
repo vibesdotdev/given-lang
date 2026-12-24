@@ -182,7 +182,7 @@ For example, add a user, then it is refused.` }, 'check', 'app.given')
     const at = dir()
     await Bun.write(`${at}/app.given`, text('team'))
     expect(JSON.parse(said([program, 'core', 'app.given'], at).out)).toEqual(read(text('team')).program)
-    const forms = said([program, 'forms'], at).out.trim().split('\n')
+    const forms = said([program, 'forms'], at).out.trim().split('\n\n')[0]!.split('\n')
     expect(forms.at(-1)).toBe('Not settled: it should feel friendly.')
     expect(reads({ '/x/a.given': forms.slice(0, -4).join('\n') })).toBe(true) // the last ones need other files, or a statement 4 that they replace
   })

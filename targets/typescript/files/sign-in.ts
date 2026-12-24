@@ -22,6 +22,8 @@ export type Signs = {
   who: (request: IncomingMessage) => number
   answers: (request: IncomingMessage, to: ServerResponse, path: string) => Promise<boolean>
   news: (id: number) => News
+  /** Is this somebody who is told nothing at all? */
+  shut: (id: number) => boolean
   /** The links that a change asked for, for whoever asked for it. */
   made: (by: number) => Link[]
   /** Is this something that only the first link can do? */

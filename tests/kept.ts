@@ -4,7 +4,7 @@
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { check, given, lift, now as inForce, own, read, ReadError, readIn, sentences, units, type Code, type Spec } from './given'
+import { check, FORMS, given, lift, now as inForce, own, read, ReadError, readIn, sentences, units, type Code, type Spec } from './given'
 import { FULL, grow, KINDS, LAID, LETTERS, ODD, ORDINARY } from './texts'
 import { amended, inFiles, joined, program as plain, reaching, scrambled, spoiled, WHOSE, worked, type Files } from './random'
 
@@ -62,7 +62,7 @@ export const kinds: Record<string, () => Answer[]> = {
     ...Array.from({ length: 20 }, (_, i) => ({ of: `random ${i}`, words: 'now', code: 0, says: inForce(read(amended(worked(i).split('\n'), i, 25, (t) => reads({ '/x/a.given': t }, '/x/a.given')).join('\n'))) }))],
   // Texts that are nearly right.
   damaged: () => {
-    const forms = given(['forms'], '.').out.trim().split('\n').slice(0, -4)
+    const forms = FORMS.slice(0, -4)
     const texts = EVERY.filter((f) => f.startsWith('samples/') && !f.includes('clinic')).map((f) => sentences(every[f]!)).concat([forms])
     let k = 0
     return [...[...scrambled(texts, 7, 1500)].map((l) => meant({ '/x/a.given': l.join('\n') })),

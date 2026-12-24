@@ -357,7 +357,7 @@ pub fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.P
         match words[i] { "--even-if-unsure" => guessing = true, "--proved" => proved = true, "--apply" => applying = true, "--try" => trying = true, "--rules" => rules = true, "--unsettled" => unsettled = true, "--look" => looking = true, x => rest.push(x.clone()) }
         i += 1
     }
-    if rest.len() == 1 && rest[0] == "forms" { for f in given.english.FORMS { out.line(f) }; out.line("Not settled: it should feel friendly."); std.sys.Stdio.write_out(out.text)?; return 0 }
+    if rest.len() == 1 && rest[0] == "forms" { for f in given.english.FORMS { out.line(f) }; out.line("Not settled: it should feel friendly."); out.line(""); for f in given.english.SIGNING_FORMS { out.line(f) }; std.sys.Stdio.write_out(out.text)?; return 0 }
     if rest.len() == 1 && given.english.among(rest[0], "--help -h help") { std.sys.Stdio.write_out("$USAGE\n")?; return 0 }
     if rest.len() == 1 && rest[0] == "--version" { std.sys.Stdio.write_out("given $VERSION\n")?; return 0 }
     if !rest.is_empty() && rest[0] == "draft" { std.sys.Stdio.eprintln("That is said another way now: given fmt FILE.given --add \"what you want\", with --show to only look."); return 1 }

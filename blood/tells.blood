@@ -357,6 +357,7 @@ pub fn Spec.tells(s: Spec, n: str, m: Meaning) -> str {
     if s.own_words(n) is .Some(x) { return x }
     match m {
         .Guard { m: g } => {
+            if s.signs_only() == Option.Some(n.clone()) { return "You have to be signed in for that." }
             if g.settled { return s.say(m) }
             // As it was said, also when it is asked in more words than that, so that somebody can be the first: Spec.asked_guards.
             for x in s.guards { if x.n == n && x.m.act == g.act && x.m.thing == g.thing && (x.m.field == g.field || x.m.field.is_none()) { return "${first_upper(s.guard_tells(x.m))}." } }

@@ -60,6 +60,8 @@ pub fn Machine.seen_by(m: Machine, w: World, who: u64) -> World {
     out
 }
 fn Machine.is_me(m: Machine, t: u64, id: u64, who: u64) -> bool { who != 0 && id == who && m.me == Option.Some(t) }
+/// Who is removed is nobody from then on.
+fn Machine.is_in(m: Machine, w: World, who: u64) -> bool { if m.me is .Some(t) { who != 0 && w.find(m, t, who).is_some() } else { false } }
 fn Machine.may_see(m: Machine, w: World, t: u64, field: Option<u64>, mut env: Vec<Lit>) -> bool {
     for s in m.sees { if s.set == t && s.field == field { if !m.so(w, s.when, mut env) { return false } } }
     true
@@ -75,7 +77,7 @@ pub fn Machine.for_seen(m: Machine, all: World) -> Machine {
 }
 /// Who is in a named set and what a number comes to, for someone who sees `seen` of `all`.
 pub fn Machine.seen_set(m: Machine, all: World, seen: World, set: u64) -> Vec<u64> { m.for_seen(all).member_ids(seen, Which { set, so: .And { of: [] } }, .Nothing) }
-pub fn Machine.seen_number(m: Machine, all: World, seen: World, i: u64) -> i64 { if m.open.numbers.contains(i) { m.total(all, m.numbers[i]) } else { m.for_seen(all).total(seen, m.numbers[i]) } }
+pub fn Machine.seen_number(m: Machine, all: World, seen: World, i: u64) -> i64 { if m.shut && !m.is_in(all, seen.me) { 0 } else if m.open.numbers.contains(i) { m.total(all, m.numbers[i]) } else { m.for_seen(all).total(seen, m.numbers[i]) } }
 
 fn who_sees(who: str, what: str, sees: Vec<bool>) -> Vec<str> { sees.map { yes => "$who ${if yes { "sees" } else { "doesn't see" }} $what" } }
 /// What someone sees by one of these programs and not by another, as each of them has it.
@@ -135,6 +137,7 @@ fn Machine.placed(m: Machine, all: World, seen: World, mut known: Vec<Vec<u64>>,
     for o in m.ones { if seen.find(m, o.set, o.id).is_some() { more.push(.Number { value: o.set.to_i64() }); more.push(place_in(known, o.set, .Number { value: o.id.to_i64() })); more.push(.Number { value: o.id.to_i64() }) } }
     out.tables.push(move more)
     if loose { return out }
+    if m.signs && !m.is_in(all, seen.me) { if m.me is .Some(t) { if m.used[t] { out.tables.push([.Flag { value: all.size(m, t) > 0 }]) } } }
     for s in m.open.sets { if s >= m.things.len() && m.used[m.base(s)] {
         let t = m.base(s)
         let ids = m.member_ids(all, Which { set: s, so: .And { of: [] } }, .Nothing)

@@ -16,6 +16,9 @@
   «if page.signs»
   import Signing from './Signing.svelte'
   «end»
+  «if page.shut»
+  import { signing } from './logic/index'
+  «end»
   «if page.places»
 
   // On a page, things are kept in the browser. Connect something else here to keep them elsewhere.
@@ -49,6 +52,9 @@
 «if page.signs»
 <Signing />
 «end»
+«if page.shut»
+{#if $signing?.in}
+«end»
 «if page.header»
 «show page.header as header»
 «end»
@@ -67,6 +73,9 @@
   «end»
 </main>
 {/key}
+«if page.shut»
+{/if}
+«end»
 «if page.confirms»
 <Ask />
 «end»

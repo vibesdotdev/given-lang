@@ -108,6 +108,8 @@ def seen(world, me):
     was = {s: SETS[s] for s in SETS if s in told}
     now = {s: {"name": s, "of": table(s), "where": {"op": "or", "of": [{"op": "eq", "a": {"op": "get", "of": {"op": "var", "name": "row"}, "field": "id"}, "b": {"op": "number", "value": i}} for i in has(s)]}} for s in was}
     totals = {x["name"]: total(x, world, {"me": None}) for x in P["numbers"] if x["name"] in told}
+    # Where only people who are signed in are told anything, what everyone may know is nothing to anyone else. Who was removed is nobody.
+    if P.get("signing", {}).get("only") and not any(r["id"] == me for r in world[P["me"]]): totals = {n: 0 for n in totals}
     SETS.update(now)
     try: return {"world": mine, "sets": {s: [r["id"] for r in members(s, mine, {"me": None})] for s in SETS}, "numbers": {x["name"]: total(x, mine, {"me": None}) for x in P["numbers"]} | totals}
     finally: SETS.update(was)

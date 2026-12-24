@@ -119,7 +119,7 @@ type News = { text: string; run: string; turn: number }
  * changed, and a page has to know that somebody else's news isn't older because its number is lower. */
 const seen = new Map<number, News>()
 function news(id: number): News {
-  const text = JSON.stringify({ ...there(id), ...(signs && { signing: signs.news(id) }) })
+  const text = JSON.stringify({ ...(signs?.shut(id) ? { me: 0, world: {}, sets: {}, numbers: {} } : there(id)), ...(signs && { signing: signs.news(id) }) })
   const was = seen.get(id)
   if (was?.text === text) return was
   const now = { text, run: was?.run ?? crypto.randomUUID(), turn: (was?.turn ?? 0) + 1 }

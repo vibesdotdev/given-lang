@@ -6,7 +6,7 @@ would have to write that part, which is the part where mistakes cost the most.
 **The idea.** The sentences say *that* people sign in, by what, and who may come in. How they prove who they are is a plugin, like a target. Everything around it, where most mistakes are
 made, is in the server and is the same for every way: nobody has to know it, and no sentence and no plugin can leave it out.
 
-**The first step below works,** with TypeScript as the server. These are written here and aren't there yet: `Only people who are signed in may use this.`, `Anyone may sign up.`, `Show a form to sign in.`, a password or any other plugin, and being reached from other computers.
+**The first step below works,** with TypeScript as the server. And so does `Only people who are signed in may use this.` These are written here and aren't there yet: `Anyone may sign up.`, `Show a form to sign in.`, a password or any other plugin, and being reached from other computers.
 
 ## What a person writes
 
@@ -38,8 +38,9 @@ People sign in with a password.
 | **Signing in lasts 30 days.** | After that they sign in again. This is so if nobody says anything. |
 
 **Before someone signs in,** `me` is nobody, as now: everything about me is not so. There is no sentence for "Only someone who is signed in may …" besides the ones there are, as they say it
-about each thing: `Only add an issue when I am signed in.`, `Only show an issue when I am signed in.` For all of it at once: **`Only people who are signed in may use this.`** Then the page has only
-the form to sign in for anyone else, the server sends them nothing, and nothing can be asked for.
+about each thing: `Only add an issue when I am signed in.`, `Only show an issue when I am signed in.` For all of it at once: **`Only people who are signed in may use this.`** Then anyone else gets the page
+with only the way in, the server sends them nothing, and nothing can be asked for. It says both of the sentences above for every thing there is, so the checker needs nothing new for it. It also goes before `Everyone may know …`: that is everyone who is
+signed in. Two things are still there for anyone: whether there is anybody at all, as the first one has to come in somehow, and the page itself, with its title, its labels and the names of its buttons. What nobody else should read doesn't belong in a sentence.
 
 **On the page** there is a form to sign in and a "Sign out" button, where `Show a form to sign in.` puts them, and otherwise at the top. "Sign out everywhere" is beside it.
 

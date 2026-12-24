@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { request as httpRequest } from 'node:http'
 import { createServer } from 'node:net'
 import { dirname, join, resolve } from 'node:path'
-import { copied, given } from './given'
+import { copied, given, SIGNING_FORMS } from './given'
 import { dir } from './helpers'
 import { pageOf } from './page'
 import { browser, type Tab } from './tab'
@@ -57,6 +57,13 @@ describe('the sentences', () => {
     for (const x of ['People sign in with their email.', 'The first person to sign in is admin.', 'Only invite a person when I am admin.', 'Signing in lasts 14 days.', 'to invite that person.']) expect(out).toContain(x)
     expect(out).not.toMatch(/invited/)
   })
+  test('each kind that "given forms" lists is read, and "given fmt" leaves it alone', () => {
+    const at = dir(), text = `A user has a name, an email and an admin flag.\n${SIGNING_FORMS.join('\n')}\n`
+    put(at, { 'app.given': text })
+    expect(given(['now', 'app.given'], at)).toMatchObject({ code: 0, err: '' })
+    expect(given(['fmt', 'app.given'], at)).toMatchObject({ code: 0, err: '' })
+    expect(readFileSync(join(at, 'app.given'), 'utf8')).toBe(text)
+  })
   test.each([
     ['Users log in with their email address.', 'People sign in with their email.'],
     ['People can sign in with their email.', 'People sign in with their email.'],
@@ -71,6 +78,8 @@ describe('the sentences', () => {
     ['The first person becomes an admin.', 'The first person to sign in is admin.'],
     ['People stay signed in for 2 weeks.', 'Signing in lasts 14 days.'],
     ['Sessions last 7 days.', 'Signing in lasts 7 days.'],
+    ...['Only people who are signed in may use this.', 'Only signed-in people can use this app.', 'Only users who are logged in can use the app.', 'Everyone has to sign in first.', 'You must be signed in to use this.', 'People need to log in before they can use the app.', 'Nobody can use this without signing in.', 'No one may see the app unless they are signed in.']
+      .map((said): [string, string] => [said, 'Only people who are signed in may use this.']),
     ['Only admins can invite people.', 'Only invite a person when I am admin.'],
   ])('%s', (said, is) => {
     const { out, err } = reads(`A person has a name, an email and an admin flag.\nGiven the signed-in person as me.\nPeople sign in with their email.\n${said}\n`)
@@ -79,6 +88,8 @@ describe('the sentences', () => {
   })
   test.each([
     ['A person has an email.\nA team has a name.\nGiven the signed-in person as me.\nTeams sign in with their name.', /whoever is signed in is a person/],
+    ['A person has an email.\nA team has a name.\nGiven the signed-in person as me.\nOnly teams who are signed in may use this.', /whoever is signed in is a person/],
+    ['A person has an email.\nOnly people who are signed in may use that.', /I expected "this"/],
     ['A person has an email and an age number.\nPeople sign in with their age.', /age is not a text/],
     ['A person has an email.\nPeople sign in with their name.', /has no "name"/],
     ['A person has an email.\nEach person has an "In" button to invite that person.', /nothing says how anyone signs in/],
@@ -330,15 +341,16 @@ console.log('first:' + s.first() + ':')
   })
 })
 
-describe('in a browser', () => {
-  const x = place(APP, 'Svelte')
-  let p: Bun.Subprocess | undefined, open: Awaited<ReturnType<typeof browser>>, url = '', said = ''
+/** Builds it with Svelte, and starts it with the page as it is handed out. */
+function shown(x: ReturnType<typeof place>) {
+  const it = { url: '', first: '', built: '', open: undefined as Awaited<ReturnType<typeof browser>> }
+  let p: Bun.Subprocess | undefined, said = ''
   beforeAll(async () => {
     x.add()
     const r = x.says('build', 'app.given')
     if (r.code) throw new Error(r.out + r.err)
-    open = await browser()
-    if (!open) return
+    it.built = r.out
+    it.open = await browser()
     const [, before, script, after] = /^([^]*<script type="module")>([^]*)(<\/script>[^]*)$/.exec(await pageOf(join(x.at, 'out/app/svelte')))!
     const port = await free()
     put(x.at, { 'dist/index.html': `${before} src="/app.js">${after}`, 'dist/app.js': script!.replaceAll('<\\/script', '</script'), 'start.mjs': `import * as module from 'node:module'
@@ -348,21 +360,88 @@ const { signs } = await import('./out/app/typescript/sign.ts')
 const { signs: s } = await serve({ port: ${port}, file: ':memory:', page: 'dist', signs: signs('app') })
 console.log('first:' + s.first() + ':')
 ` })
-    url = `http://127.0.0.1:${port}`
+    it.url = `http://127.0.0.1:${port}`
     p = Bun.spawn(['node', 'start.mjs'], { cwd: x.at, stdout: 'pipe', stderr: 'inherit' })
     void (async () => { for await (const part of p!.stdout as ReadableStream<Uint8Array>) said += new TextDecoder().decode(part) })()
     await until('a server', () => /first:.*:/.test(said))
-  }, 300_000)
-  afterAll(async () => { p?.kill(9); await open?.close() }, 60_000)
+    it.first = /first:(.*):/.exec(said)![1]!
+  }, 900_000) // building it takes as long as the computer needs. This only ends what would never end
+  afterAll(async () => { p?.kill(9); await it.open?.close() }, 60_000)
+  return it
+}
 
-  test.skipIf(!process.env.NODE_PATH && !existsSync('/opt/pw-browsers'))('the first one comes in, invites another, and hears of a link that was made', async () => {
+// Without "Only people who are signed in may use this." the first two would be there for everyone, and the last is said to be.
+const SHUT = `${WHO}Only people who are signed in may use this.
+A task has a title.
+Get the number of tasks as work.
+Everyone may know the work.
+Show the work.
+Show people as a list with name.
+Show tasks as a list with title.
+Show a form to add a task with title.
+Show a form to add a person with name and email.
+Each person has an "Invite" button to invite that person.
+Each task has a "Done" button to remove that task.
+`
+describe('only people who are signed in', () => {
+  const it = shown(place(SHUT, 'Svelte'))
+  test('it is checked, and there is nothing left to be careful about for someone who is not signed in', () => {
+    expect(it.built).toMatch(/holds {2}Nobody finds out what they may not see/)
+    expect(it.built).not.toMatch(/isn't signed in from/)
+  })
+  let ada: Client
+  test('nobody else is told anything, and nothing can be asked for', async () => {
+    const nobody = client(it.url)
+    ada = client(it.url)
+    const none = { me: 0, world: {}, sets: {}, numbers: {} }
+    expect(await nobody.view()).toEqual({ ...none, signing: { in: false, name: '', anyone: false, notices: [] } })
+    expect((await ada.enter(it.first, { name: 'Ada', email: 'ada@x.org' })).done).toBe(true)
+    expect((await ada.ask({ do: 'add', set: 'tasks', with: { title: 'Secret plan' } })).done).toBe(true)
+    expect((await ada.view()).numbers).toEqual({ work: 1 })
+    expect({ ...(await nobody.view()), signing: 0 }).toEqual({ ...none, signing: 0 }) // not even how many there are, which everyone may know
+    for (const what of [{ do: 'add', set: 'tasks', with: { title: 'x' } }, { do: 'add', set: 'people', with: { name: 'Eve', email: 'eve@x.org' } }, { do: 'press', button: 'remove task', id: 1 }, { do: 'press', button: 'remove task', id: 99 }]) {
+      const said = await nobody.ask(what)
+      expect([what, said.done, JSON.stringify(said).includes('Secret')]).toEqual([what, undefined, false])
+    }
+    const same = async (id: number) => { const { run, turn, view, ...rest } = await nobody.ask({ do: 'press', button: 'remove task', id }); return rest }
+    expect(await same(1)).toEqual(await same(99))
+    expect((await nobody.ask({ do: 'add', set: 'tasks', with: { title: 'x' } })).refused).toBe('You have to be signed in for that.')
+    expect((await ada.view()).numbers).toEqual({ work: 1 })
+  })
+  test.skipIf(!process.env.NODE_PATH && !existsSync('/opt/pw-browsers'))('the page has only the way in, until they come in and after they go', async () => {
+    const { open, url } = it
     if (!open) return
     const wrong: string[] = []
-    const page = async (at: string) => { const tab = await open!.newPage(); tab.on('pageerror', (e) => wrong.push(e.message)); await tab.goto(at); return tab }
+    const page = async (at: string) => { const tab = await open.newPage({}); tab.on('pageerror', (e) => wrong.push(e.message)); await tab.goto(at); return tab }
+    const has = (tab: Tab, what: string) => until(what, async () => (await tab.evaluate(() => document.body.innerText).catch(() => '')).includes(what))
+    const things = (tab: Tab) => tab.locator('main, form, h1, h2, ul, li, table').count()
+    const tab = await page(url)
+    await has(tab, 'You aren’t signed in')
+    expect(await things(tab)).toBe(0)
+    if (!(await ada.view()).world.people.some((x: any) => x.name === 'Bob')) await ada.ask({ do: 'add', set: 'people', with: { name: 'Bob', email: 'bob@x.org' } })
+    const bob = (await ada.view()).world.people.find((x: any) => x.name === 'Bob').id
+    await tab.goto(`${url}/given/enter#${(await ada.ask({ do: 'press', button: 'invite person', id: bob })).links[0].link}`)
+    await tab.getByRole('button', { name: 'Come in as Bob' }).click()
+    await has(tab, 'Signed in as Bob')
+    await until('all of it', async () => (await tab.locator('form').count()) > 0 && (await tab.locator('main').count()) === 1)
+    await tab.getByRole('button', { name: 'Sign out' }).nth(0).click()
+    await has(tab, 'You aren’t signed in')
+    expect(await things(tab)).toBe(0)
+    expect(wrong).toEqual([])
+  }, 60_000)
+})
+
+describe('in a browser', () => {
+  const it = shown(place(APP, 'Svelte'))
+  test.skipIf(!process.env.NODE_PATH && !existsSync('/opt/pw-browsers'))('the first one comes in, invites another, and hears of a link that was made', async () => {
+    const { url, open } = it
+    if (!open) return
+    const wrong: string[] = []
+    const page = async (at: string) => { const tab = await open!.newPage({}); tab.on('pageerror', (e) => wrong.push(e.message)); await tab.goto(at); return tab }
     const has = (tab: Tab, what: string) => until(what, async () => (await tab.evaluate(() => document.body.innerText).catch(() => '')).includes(what)) // it may be on its way to another page
     const ada = await page(url)
     await has(ada, 'Nobody is here yet')
-    await ada.goto(`${url}/given/enter#${/first:(.*):/.exec(said)![1]}`)
+    await ada.goto(`${url}/given/enter#${it.first}`)
     await has(ada, 'You are the first one here')
     await ada.locator('input').nth(0).fill('Ada')
     await ada.locator('input').nth(1).fill('ada@x.org')
