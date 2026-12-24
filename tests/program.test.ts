@@ -130,7 +130,7 @@ describe('the command', () => {
       'app.given': 'Use users and active users from ./lib/people.\nA visit belongs to a user.\nThere are never visits with user not in active users.\nThere are never more than 1 visit per user.',
     }, 'check', 'app.given')
     expect(r.code).toBe(1)
-    expect(r.out).toContain('Appending this makes it hold:')
+    expect(r.out).toContain('With this it holds:')
   }, 60_000)
   test('says what a restart forgets', async () => {
     const r = await typed({ 'app.given': 'A user has a name.\nA visit belongs to a user.\nGiven visits from @db.visits.\nWhenever a user is removed, remove visits with user equals that user.' }, 'check', 'app.given')
@@ -286,11 +286,12 @@ Show users as a list with last-name, sorted by last-name.` }, TO_BLOOD)
     const go = steps()
     expect(go({ 'app.given': FULL }, TO_BLOOD).code).toBe(0)
     expect(go({ 'app.given': FULL.replace('Only add', 'Only create') }, TO_BLOOD).out).toContain('0 written')
-    for (const x of [FULL.replace('id equals 4', 'id equals 5'), FULL.split('\n').slice(0, 5).join('\n')]) {
+    for (const x of [FULL.replace('id equals 4', 'id equals 5'), FULL.split('\n').slice(0, 9).join('\n')]) {
       const r = go({ 'app.given': x }, TO_BLOOD)
-      expect(r.err).toContain('These files only grow.')
-      expect(r.code).toBe(1)
+      expect(r.out).toMatch(/^(Line 4 changed\. It was|Gone, it was statement \d+): /m)
+      expect(r.code).toBe(0)
     }
+    expect(go({ 'app.given': FULL }, TO_BLOOD).code).toBe(0)
     const rule = 'out/app/blood/rules/s007.blood'
     const edited = go({ 'app.given': `${FULL}\nEach user has a "Delete" button to remove that user.` }, TO_BLOOD, (x) => appendFileSync(`${x}/${rule}`, '// mine\n'))
     expect(edited.out).toContain('left alone rules/s007.blood')
@@ -310,7 +311,7 @@ Show users as a list with last-name, sorted by last-name.` }, TO_BLOOD)
     expect(go(files, TO_BLOOD).out).toContain('settled in people.given')
     expect(go(files, TO_BLOOD).out).toContain('unchanged')
     const r = go({ ...files, 'lib/people.given': files['lib/people.given'].replace('active equals true', 'active equals false') }, TO_BLOOD)
-    expect(r.err).toContain('people.given: ')
+    expect(r.out).toContain('people.given: Line 2 changed. It was: ')
   }, 60_000)
   test('any program as a target, and what is wrong with one that lies', () => {
     const python = readFileSync('examples/targets/python/python.py', 'utf8')

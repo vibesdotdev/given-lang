@@ -23,10 +23,13 @@ What this owes to Alloy, TLA+, Ivy, Inform, Datalog, SQL and others, and where t
    deleted and being switched off, in one sentence. Forgetting the second case is a common bug.
 5. **"Whenever" holds everywhere.** It belongs to the data and not to one function, so no code path can
    skip it. One change and everything it sets off happen together or not at all.
-6. **The file only grows.** An accepted sentence can be reworded but its meaning cannot change. To
-   change it, append "Instead of statement 4, …" or "Forget statement 4." Numbers therefore never move,
-   and results, generated files and error messages can refer to them. What is left after all that is
-   [a document of its own](#the-program-as-it-is-now).
+6. **A file is edited like any other, and nothing changes silently.** Change a line, delete it, or put one in the
+   middle, and build. The build says first what is different since the last one: "Line 4 changed. It was: …. Now: …."
+   A statement has a number, its place in the file, which people read and write, and a name that stays with it for good, which is
+   what generated files, constraints and refusals go by. So what didn't change isn't written again, an edit by hand stays with its
+   sentence, and "When statement 4 refuses, …" can't come to be about another one: [how that works](design/editing/README.md).
+   To keep the old sentence in the file, append "Instead of statement 4, …" or "Forget statement 4." instead. What is left
+   after all that is [a document of its own](#the-program-as-it-is-now).
 
 ## What is checked
 
@@ -116,7 +119,7 @@ What a proof does not cover:
 
 ## The program as it is now
 
-A file that only grows is mostly history after a while. `given now` prints the rest: what is in force, in the clear form,
+A file that keeps its history, with "Instead of statement 4, …", is mostly that after a while. `given now` prints the rest: what is in force, in the clear form,
 under headings, in an order where nothing is used before it is said. `given why FILE.given 12` says how a statement came to be.
 [examples/workshop.given](examples/workshop.given) is a year of one workshop: 115 statements, of which 63 are left.
 
@@ -181,7 +184,9 @@ The grammar goes by the names you chose. A flag called `rush` gives "it is not r
 
 These are kept in a lock file beside the sentences, and either `given` program can go on from what the other wrote.
 
-Rewording a sentence without changing its meaning redoes nothing. Files edited by hand are never
+It also has the words and the name of each statement as they were at the last build, so the next one can [say what changed](design/editing/README.md).
+
+Rewording a sentence without changing its meaning redoes nothing, and neither does putting another one above it. Files edited by hand are never
 overwritten.
 
 ## Databases
@@ -638,9 +643,9 @@ be more than one sentence. Something that can be said but changes nothing, such 
 
 - **"Not settled: …" is a sentence.** It does nothing, and is shown by `read`, `now` and `check`. `given build` stops at one unless told
   `--unsettled`. If any part of a line can't be said, the whole line stays so, because half of what someone asked for looks like all of it.
-- **A number never moves** once a check has accepted the file, a sentence mentions a number, or the file was clear already. What a line
-  needs besides its first sentence then goes to the end. A sentence that was accepted can't be formatted into another meaning,
-  but one that was not settled can still become anything.
+- **Formatting doesn't move a number** once Given knows the file, a sentence mentions a number, or the file was clear already. What a line
+  needs besides its first sentence then goes to the end. If somebody else moved one, by putting a line above it, the numbers that
+  sentences say are put right, and that is said.
 - **`--add` keeps promises,** the implied ones too. If one would break that held before, nothing is written, and it says what would keep it.
   What was settled for the file as it was isn't worked out again, if what is added only says no or does nothing: whatever that stops, it stops
   altogether, so there are fewer situations and no new ones. The sentences may then only disagree where they didn't if "Only …" is added,

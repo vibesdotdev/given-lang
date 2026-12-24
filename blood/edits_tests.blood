@@ -1,0 +1,16 @@
+namespace given.english
+
+test "a sentence points at statements outside quotes, and rests on them unless it is a reason" {
+    let all = pointed("When statement 4 refuses, say \"See statement 9.\", because statement 2 of people says so")
+    assert all.map { p => p.n } == [4, 2]
+    assert all.map { p => p.file.clone() } == ["", "people"]
+    assert all.map { p => p.reason } == [false, true]
+    assert pointed("A statement has a number").is_empty() && pointed("Show misstatement 4").is_empty() && pointed("Forget statement 4b").is_empty()
+    assert repointed("Forget statement 9", pointed("Forget statement 9"), [10]) == "Forget statement 10"
+}
+test "what is told changes every number at once, and never what somebody wrote between quotes" {
+    let of: Vec<(str, str)> = [("4", "5"), ("5", "4"), ("accounts 5", "accounts 6")]
+    assert renamed_in("Statements 4, accounts 5 and 5 refuse 4 guests.", of) == "Statements 5, accounts 6 and 4 refuse 4 guests."
+    assert renamed_in("statement 5 of accounts, and statement 5", of) == "statement 6 of accounts, and statement 4"
+    assert renamed_in("Say \"statement 4\" as statement 4 does.", of) == "Say \"statement 4\" as statement 5 does."
+}

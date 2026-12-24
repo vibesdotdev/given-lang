@@ -90,7 +90,10 @@ fn load(path: str, p: Paint) -> given.english.Spec needs { std.sys.Fs } fails { 
     let files: Vec<given.english.File> = []
     gather(path, mut files)
     if files.is_empty() { fail Halt { why: "There is no file $path." } }
-    try { given.english.read(files, path, [])? } catch {
+    // What each of them was tells what a number in a sentence is about, and what has changed.
+    let locks = try { files.map { f => (f.path.clone(), lock_of(f.path)?) } } catch { Odd { what } => fail Halt { why: what } }
+    try { given.english.read_since(files, path, locks)? } catch {
+        given.english.Astray { why } | Odd { what: why } => fail Halt { why: "${p.with(31, path)}: $why" }
         given.english.Trouble { n, line, message, hint, file } => {
             let at = p.with(31, "${if file.is_empty() { path } else { file }}:$line")
             fail Halt { why: "$at statement $n: $message.${if hint.is_empty() { "" } else { "\n$hint" }}" }
@@ -103,7 +106,8 @@ priv fn pad(s: str, width: u64) -> str { let out = ""; while out.len + s.len < w
 /// From this statement on.
 fn read_back(spec: given.english.Spec, from: u64, p: Paint, mut out: Printed) {
     for s in spec.statements { if s.n < from { continue }; for i in 0..s.meanings.len() {
-        let line = "${pad(if i > 0 { "" } else { "${s.n}" }, 3)}  ${spec.say(s.meanings[i])}"
+        let name = spec.name_of("${s.n}")
+        let line = "${pad(if i > 0 { "" } else { "${s.n}" }, 3)}  ${spec.say(s.meanings[i])}${if i == 0 && name != "${s.n}" { "  ${p.dim("[${given.english.slug(name)}]")}" } else { "" }}"
         out.line(if s.forgotten_by > 0 { p.dim("$line  [replaced by ${s.forgotten_by}]") } else { line })
     } }
     if from > 1 { return }
@@ -127,7 +131,9 @@ priv fn show_now(path: str, spec: given.english.Spec, p: Paint, mut out: Printed
     out.line("\n${spec.written(spec.now(), p.look())}")
 }
 priv fn show_why(path: str, spec: given.english.Spec, which: str, upto: u64, p: Paint, mut out: Printed) needs { std.sys.Fs } fails { Odd, Halt } {
-    let n = std.num.parse_u64(which) ?? 0
+    let named = which.starts_with("s") // "s004", as a file is called
+    let n = std.num.parse_u64(if named { given.english.cut(which, 1, which.len) } else { which }) ?? 0
+    if named { n = std.num.parse_u64(spec.number_of("$n")) ?? 0; if spec.name_of("$n") != "${std.num.parse_u64(given.english.cut(which, 1, which.len)) ?? 0}" { n = 0 } }
     if n == 0 || n > spec.statements.len() { fail Halt { why: if which.is_empty() { "Say which statement: given why $path 12" } else { "There is no statement $which in $path, which has ${spec.statements.len()}." } } }
     let lock = lock_of(path)?
     out.line(spec.why(n, given.english.remembered(spec, lock, upto, locks_of(spec)?)?, lock, p.look()))
@@ -155,12 +161,48 @@ priv fn some_of(xs: Vec<str>, last: str) -> str { if xs.len() < 2 { std.text.joi
 
 @derive(Copy, Eq)
 priv enum Found { Holds, Unsure, Breaks, Unproved } // the last only when asked for proof
+/// Says what is different since the last build. A number that a sentence says and that isn't right any more is written in the file if a person is
+/// building, and nowhere else: `writes`.
+fn say_since(path: str, spec: given.english.Spec, mut lock: given.english.Lock, building: bool, writes: bool, p: Paint, mut out: Printed) needs { std.sys.Fs } fails { Odd, Halt, std.sys.IoError } {
+    let s: view given.english.Since = spec.since
+    for x in s.changes { out.line(x) }
+    if !writes {
+        if !building { for x in told_some(s.fixes, path) { out.line("${p.with(33, "number")}  $x") }; if !s.fixes.is_empty() { out.line(p.dim("        given fmt writes the right one.")) } }
+        lock.remember(s.now, false)
+        return
+    }
+    if s.fixes.is_empty() { lock.remember(s.now, false); return }
+    for i in 0..s.texts.len() { if (std.sys.Fs.read_text(s.texts[i].path) ?? "") != s.before[i] { fail Halt { why: "${s.texts[i].path} was changed just now, so nothing was written in it. Build again." } } }
+    for t in s.texts {
+        std.sys.Fs.write(t.path, std.bytes.of_str(t.text))?
+        for o in s.others { if o.0 == t.path { let its = lock_of(t.path)?; its.remember(o.1, false); save(t.path, its)? } }
+    }
+    for x in told_some(s.fixes, path) { out.line("${p.with(33, "number")}  $x") }
+    out.line(p.dim("        The right one is written in ${std.text.join(s.texts.map { t => t.path.clone() }, " and ")} now."))
+    lock.remember(s.right, false)
+    save(path, lock)? // at once, as it is what tells what the numbers are about
+}
+fn given.english.Fix.told(x: given.english.Fix, path: str) -> str { "${if x.path == path { "Line ${x.line}" } else { "${x.path}, line ${x.line}," }} said statement ${x.was}, which is statement ${x.now} now." }
+/// A line above everything moves all numbers, and nobody has to read them all.
+fn told_some(all: Vec<given.english.Fix>, path: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for i in 0..all.len() { if i < 3 || all.len() < 6 { out.push(all[i].told(path)) } }
+    if out.len() < all.len() { out.push("And ${all.len() - out.len()} more like that.") }
+    out
+}
+/// Is a person at a terminal?
+fn somebody() -> bool needs { std.sys.Stdio } { std.sys.Stdio.is_tty(0) && std.sys.Stdio.is_tty(1) }
+/// Nobody's sentences are written in unless a person is building.
+fn numbers_right(path: str, spec: given.english.Spec, p: Paint) fails { Halt } {
+    if spec.since.fixes.is_empty() { return }
+    let files: Vec<str> = []
+    for x in spec.since.fixes { if !files.contains(x.path) { files.push(x.path.clone()) } }
+    fail Halt { why: "${p.with(31, "Nothing was built, because a sentence says a number that isn't right any more.")}\n${std.text.join(told_some(spec.since.fixes, path).map { x => "  $x" }, "\n")}\nThis puts it right: ${std.text.join(files.map { f => "given fmt $f" }, " and ")}" }
+}
+
 /// Says what holds, what breaks and what it gave up on, and which of these there was.
 priv fn check_file(path: str, spec: given.english.Spec, mut lock: given.english.Lock, upto: u64, proved: bool, longer: bool, p: Paint, mut out: Printed) -> Found needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Odd, Halt } {
     let locks = locks_of(spec)?
-    let history = given.english.changed_history(spec, lock)?
-    for i in 0..locks.len() { for h in given.english.changed_history(spec.modules[i].spec, locks[i].1)? { history.push("${locks[i].0}.given: $h") } }
-    if !history.is_empty() { fail Halt { why: "${p.with(31, "These files only grow.")}\n${std.text.join(history.map { h => "  $h" }, "\n")}" } }
     let broken = false
     let unsure = false
     let provable = false
@@ -214,7 +256,7 @@ priv fn check_file(path: str, spec: given.english.Spec, mut lock: given.english.
         out.line("${p.with(31, "BREAKS")} ${v.title}.")
         for i in 0..v.story.len() { out.line("       ${i + 1}. ${v.story[i]}") }
         if !v.suggest.is_empty() {
-            out.line("       Appending this makes it hold:")
+            out.line("       With this it holds:")
             for s in v.suggest { out.line("         ${p.with(1, s)}") }
         }
     }
@@ -239,7 +281,7 @@ priv fn unsettled_in(spec: given.english.Spec, lock: given.english.Lock) -> Vec<
     let out: Vec<str> = []
     for m in spec.modules { for x in unsettled_in(m.spec, given.english.Lock {}) { out.push("${m.name} $x") } }
     for s in spec.statements { if s.forgotten_by == 0 { for m in s.meanings { if m is .Unsettled(text) {
-        let missing = if lock.said(s) is .Some(w) { w.missing.clone() } else { "" }
+        let missing = if lock.said(s, spec.names) is .Some(w) { w.missing.clone() } else { "" }
         out.push("${s.n} is not settled: $text.${if missing.is_empty() { "" } else { " Missing: $missing." }}")
     } } } }
     out
@@ -296,7 +338,9 @@ priv fn build_file(path: str, spec: given.english.Spec, mut lock: given.english.
     if looking && !spec.unseen().is_empty() { fail Halt { why: spec.unseen() } }
     let name = given.english.base_name(path)
     let at = whole_path(if dir.is_empty() { "out/${if name.ends_with(".given") { given.english.cut(name, 0, name.len - 6) } else { name }}/${target.name()}" } else { dir })?
-    let b = given.english.build(spec, target, at, mut lock, upto, "", given.english.own_patterns(folder_of(path), target.name())?)?
+    let called = spec.by_name()
+    let b = try { given.english.build(called, target, at, mut lock, upto, "", given.english.own_patterns(folder_of(path), target.name())?)? } catch { given.english.Stopped { why } => fail Halt { why: spec.in_numbers(why) }, _ => ? }
+    lock.remember(lock.latest(), true)
     save(path, lock)?
     out.line("\n${target.name()}: ${b.written.len()} written, ${b.kept} unchanged${if b.removed.is_empty() { "" } else { ", ${b.removed.len()} removed" }}  ${p.dim(at)}")
     // Said, so that nobody takes what is on this computer only for what everyone has.
@@ -304,7 +348,7 @@ priv fn build_file(path: str, spec: given.english.Spec, mut lock: given.english.
     for f in b.written { out.line("  wrote $f") }
     for f in b.removed { out.line("  removed $f") }
     for f in b.edited { out.line("  ${p.with(31, "left alone")} $f: it was edited by hand.${if f.ends_with(".css") { "" } else { " \"given lift\" can turn the edit into a sentence." }}") }
-    if !b.wrong.is_empty() { fail Halt { why: "${p.with(31, "The generated code does not do what the sentences say:")}\n${b.wrong}" } }
+    if !b.wrong.is_empty() { fail Halt { why: "${p.with(31, "The generated code does not do what the sentences say:")}\n${spec.in_numbers(b.wrong)}" } }
     if !b.untried.is_empty() { fail Halt { why: "${p.with(1, "Written, but not tried.")} ${b.untried} With that in place, build again.", code: 2 } }
     let c = given.english.compiled(target, at, folder_of(at))?
     if !c.wrong.is_empty() { fail Halt { why: "${p.with(31, "The rules do what the sentences say, but this can't be made into an app:")}\n  ${c.wrong}" } }
@@ -315,7 +359,7 @@ priv fn build_file(path: str, spec: given.english.Spec, mut lock: given.english.
     if target is .Kit { kit } { if kit.run is .Some(r) { if !r.compiles.is_empty() { out.line(if c.asked { "  can be made into an app" } else { p.dim("  whether it can be made into an app was not tried, as what that takes is not here: given run gets it") }) } } }
     if !looking { return }
     let .Kit { kit } = target else { return }
-    looked_at(given.english.look_at_made(kit, spec, at, upto)?, p, mut out)?
+    looked_at(given.english.look_at_made(kit, called, at, upto)?, p, mut out)?
 }
 
 /// A page that somebody wrote, in this folder. Its look.json says how to start it: {"start":["node","serve.mjs","«port»"],"address":"http://localhost:«port»/"}.
@@ -332,7 +376,7 @@ priv fn look_file(spec: given.english.Spec, dir: str, upto: u64, p: Paint, mut o
             start.address = maybe_text(said, "address")? ?? { fail Halt { why: "$dir/look.json says how to start the page, and not at which address it is then." } }
         }
     } else if !std.sys.Fs.exists("$at/index.html")? { fail Halt { why: "There is no page in $dir: it has neither index.html nor a look.json that says how to start one." } }
-    looked_at(given.english.look(spec, at, start, upto)?, p, mut out)?
+    looked_at(given.english.look(spec.by_name(), at, start, upto)?, p, mut out)?
 }
 priv fn looked_at(r: given.english.Looked, p: Paint, mut out: Printed) fails { Halt } {
     if !r.wrong.is_empty() { fail Halt { why: "${p.with(31, "The page does not show or do what the sentences say:")}\n${r.wrong}" } }
@@ -413,10 +457,15 @@ pub fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.P
                 if beside.is_none() && !is_here(to, path)? { to = offered(path, spec, to, false, p)? }
             }
             let lock = lock_of(path)?
+            let mine = verb == "build" && somebody()
+            say_since(path, spec, mut lock, verb == "build", mine, p, mut out)?
+            std.sys.Stdio.write_out(out.text)? // before anything is done
+            out.text = ""
+            if verb == "build" && !mine { numbers_right(path, spec, p)? }
             let known = check_file(path, spec, mut lock, upto, proved, longer, p, mut out)?
             ok = known == .Holds || (known == .Unsure && guessing)
             if known == .Unsure && !ok && verb == "build" { out.line("\nNothing was built, because a check gave up. To build it all the same, say --even-if-unsure.") }
-            if ok { lock.statements = given.english.meanings_of(spec)? }
+            if ok && lock.built.is_empty() && verb == "check" { lock.remember(lock.latest(), true) } // where nothing is ever built
             save(path, lock)?
             if ok && verb == "build" && !unsettled { settled(spec, lock, p)? }
             if ok && verb == "build" { if beside is .Some(t) { t.build_command(path, spec, mut lock, upto, dir, looking, p, mut out)? } else { build_file(path, spec, mut lock, upto, to, dir, looking, p, mut out)? } }

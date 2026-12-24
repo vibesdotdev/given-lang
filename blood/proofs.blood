@@ -52,6 +52,7 @@ fn Kept.again(k: Kept, among: str, longer: bool) -> bool { !k.among.is_empty() &
 /// `checked` is what trying things out said. What it broke needs no proof. Without a solver only what was proved before is known.
 pub fn prove_all(spec: Spec, checked: Vec<Checked>, mut lock: Lock, locks: Vec<(str, Lock)>, solver: Option<given.Solver>, longer: bool = false) -> Proofs needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { given.Odd } {
     let c = lower(spec)
+    let called = lower(spec.by_name())
     let m = given.Machine.new(c)?
     // Everything that can be known already is looked up first, so that the rest can share what a solver may do.
     let looked: Vec<Sought> = []
@@ -63,15 +64,15 @@ pub fn prove_all(spec: Spec, checked: Vec<Checked>, mut lock: Lock, locks: Vec<(
         ns.push(c.promises[i].n.clone())
         for k in 0..c.promises.len() { if given.helps(m, r, k) { ns.push(c.promises[k].n.clone()) } }
         let home = home_of(ns)
-        let x = Sought { key: proof_key(c, m, r, .Some(i), "")?, against }
+        let x = Sought { key: proof_key(called, m, r, .Some(i), "")?, against }
         if !home.is_empty() {
-            let there = proof_key(c, m, r, .Some(i), home)?
+            let there = proof_key(called, m, r, .Some(i), home)?
             for l in locks { if l.0 == home { if l.1.proof(there) is .Some(y) { if y.proved { x.home = home.clone(); x.old = .Some(y.clone()) } } } }
         }
         looked.push(x)
     }
     let all_of_it = given.Reach.everything(m)
-    let last = proof_key(c, m, all_of_it, .None, "")?
+    let last = proof_key(called, m, all_of_it, .None, "")?
     let j = Json.new()
     j.open('[')
     for x in looked { j.text(x.key) }
@@ -81,12 +82,12 @@ pub fn prove_all(spec: Spec, checked: Vec<Checked>, mut lock: Lock, locks: Vec<(
     let which: Vec<u64> = []
     for i in 0..looked.len() {
         if looked[i].broken || !looked[i].home.is_empty() { continue }
-        let old = lock.proof(looked[i].key)
+        let old: Option<Kept> = if lock.proof(looked[i].key) is .Some(x) { Option.Some(spec.proof_now(x)) } else { .None }
         if old is .Some(x) { if solver is .Some(s) { if !x.proved && (s.name != x.by || x.again(among, longer)) { old = .None } } } // another one may know more
         if old.is_none() { which.push(i) }
         looked[i].old = old
     }
-    let ever = lock.proof(last)
+    let ever: Option<Kept> = if lock.proof(last) is .Some(x) { Option.Some(spec.proof_now(x)) } else { .None }
     if ever is .Some(x) { if solver.is_some() && !x.proved && x.again(among, longer) { ever = .None } }
     let wide = if longer { "$among+" } else { among.clone() }
     if solver is .Some(s) {
@@ -108,7 +109,7 @@ pub fn prove_all(spec: Spec, checked: Vec<Checked>, mut lock: Lock, locks: Vec<(
     }
     if ever is .Some(x) { out.never = x.never.clone(); out.short = !x.among.is_empty(); used.push((last, x.clone())) }
     lock.proofs = []
-    for u in used { if (lock.proofs.find_index { x => x.0 == u.0 }).is_none() { lock.proofs.push(u.clone()) } }
+    for u in used { if (lock.proofs.find_index { x => x.0 == u.0 }).is_none() { lock.proofs.push((u.0.clone(), spec.proof_kept(u.1))) } }
     out
 }
 
