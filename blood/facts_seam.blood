@@ -11,6 +11,7 @@ namespace given.english
 //   changes   {set, field, only}       a box beside each, or in a form to change one. `only`: the list of those
 //                                      that have it, and otherwise all do
 //   presses   {button, set}            a button, by its name. `set`: the list whose every one has it
+//                                      Both have `over`: what to say when it is there, and not in that list any more
 //   words     {gone, away, late, failed} what a server adds to the sentences, for people to read
 //
 // How they talk to each other is in design/targets/server.md. This is `false` when an app is written as a whole.
@@ -61,7 +62,7 @@ fn Seam.box(mut x: Seam, t: Thing, shown: str, set: str, field: str) {
     if set != t.plural { x.list(set) }
     if x.boxes.contains("$set, $field") { return }
     x.boxes.push("$set, $field")
-    x.changes.push(.Of([("set", x.s.list_fact(t.plural)), ("field", x.s.field_fact(field_in(t, field))), ("only", x.s.only_fact(set, t.plural, t))]))
+    x.changes.push(.Of([("set", x.s.list_fact(t.plural)), ("field", x.s.field_fact(field_in(t, field))), ("only", x.s.only_fact(set, t.plural, t)), ("over", fact(over(set, t)))]))
 }
 
 /// One thing on the page.
@@ -73,8 +74,11 @@ fn Seam.part(mut x: Seam, m: Meaning, n: str) {
         .Button { m: b } => for i in 0..s.buttons.len() { if s.buttons[i].n == n && s.buttons[i].m.label == b.label && s.buttons[i].m.set.is_none() { x.press(i) } }
         .Form { thing, fields } => {
             let t = s.named(thing)
-            for f in fields { x.says(t, f); x.leads(field_in(t, f)) }
-            x.adds.push(.Of([("set", s.list_fact(t.plural)), ("thing", fact(t.name)), ("fields", .Many(fields.map { f => s.field_fact(field_in(t, f)) }))]))
+            let all = fields.clone()
+            // On the page of an issue, what is added there belongs to that issue.
+            for p in s.page { if p.m is .Put { what, .. } { for y in what { if y is .FormFor { thing: of, by } { if of == thing && !all.contains(by) { all.push(by.clone()) } } } } }
+            for f in all { x.says(t, f); x.leads(field_in(t, f)) }
+            x.adds.push(.Of([("set", s.list_fact(t.plural)), ("thing", fact(t.name)), ("fields", .Many(all.map { f => s.field_fact(field_in(t, f)) }))]))
         }
         .Show { set, fields, order } => {
             let t = s.table(set)
@@ -84,8 +88,9 @@ fn Seam.part(mut x: Seam, m: Meaning, n: str) {
             x.beside(t, set)
         }
         .Facts { thing, fields } => { let t = s.named(thing); x.list(t.plural); for f in fields { x.read(t.plural, f) }; x.beside(t, t.plural) }
+        .Put { what, .. } => for y in what { if y is .Its { set, by } { x.read(set, by) } }
         .Ask { thing } => { let t = s.named(thing); if name_field(t) is .Some(called) { x.read(t.plural, called.name) } else { x.list(t.plural) } }
-        .PageOf { thing, by, .. } => { let t = s.named(thing); x.list(t.plural); x.read(t.plural, by) }
+        .PageOf { thing, by, .. } => { let t = s.named(thing); x.list(t.plural); x.read(t.plural, by); if name_field(t) is .Some(called) { x.read(t.plural, called.name) } }
         _ => {}
     }
 }
@@ -96,6 +101,8 @@ fn Spec.with_whole(s: Spec, set: str) -> given.patterns.Fact {
     all.push(("of", s.list_fact(s.table(set).plural)))
     .Of(all)
 }
+/// What to say when it is still there, and no longer one that has this button or box. Whoever was slower can see that it is there.
+fn over(set: str, t: Thing) -> str { if set == t.plural { "" } else { "This is not one of the $set any more. Somebody else may have been first." } }
 /// Everything between the page of this and a server.
 pub fn Spec.seam_fact(s: Spec) -> given.patterns.Fact {
     let x = Seam { s: s.clone() }
@@ -109,7 +116,7 @@ pub fn Spec.seam_fact(s: Spec) -> given.patterns.Fact {
         lists.push(.Of([("name", fact(t.name)), ("list", s.list_fact(t.plural)), ("shown", .Many(l.shown.map { y => s.list_fact(y) })), ("fields", .Many(fields))]))
         for y in l.shown { if s.view_at(y).is_some() { sets.push(s.with_whole(y)) } }
     }
-    let presses = x.presses.map { i => given.patterns.Fact.Of([("button", s.button_fact(i)), ("set", if s.buttons[i].m.set is .Some(of) { s.with_whole(of) } else { NO })]) }
+    let presses = x.presses.map { i => given.patterns.Fact.Of([("button", s.button_fact(i)), ("set", if s.buttons[i].m.set is .Some(of) { s.with_whole(of) } else { NO }), ("over", fact(if s.buttons[i].m.set is .Some(of) { over(of, s.table(of)) } else { "" }))]) }
     .Of([("lists", .Many(lists)), ("sets", .Many(sets)), ("numbers", .Many(x.numbers.map { n => s.number_fact(n) })), ("adds", .Many(x.adds.clone())), ("changes", .Many(x.changes.clone())), ("presses", .Many(presses)),
         ("words", .Of([("gone", fact("That is no longer there.")), ("failed", fact("Something went wrong on the server, so nothing was changed.")), ("away", fact("The server can't be reached, so I can't tell whether that was done.")), ("late", fact("The server can't be reached. What is here may be old."))]))])
 }

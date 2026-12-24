@@ -79,13 +79,13 @@ fn within(files: Vec<File>, folder: str) -> Vec<File> {
     out
 }
 /// A program as the files of these targets, for the ones that are still inside.
-/// `own`: patterns of the project itself. `ways`: how a list is shown, where it isn't as a list, until there is a sentence for it.
+/// `own`: patterns of the project itself. `ways`: how a list is shown, where the look of the app says so.
 pub fn Spec.made_by(s: Spec, names: Vec<str>, own: Vec<File> = [], ways: Vec<(str, str)> = []) -> Vec<File> fails { Stopped } { s.made_with(names.map { n => (n.clone(), target_files(n)) }, own, ways)? }
 /// The same for targets that are anywhere. One that shows pages, and knows only a form from before there could be several, would leave
 /// out what it doesn't know. So nothing is written.
 pub fn Spec.made_with(s: Spec, targets: Vec<(str, Vec<File>)>, own: Vec<File> = [], ways: Vec<(str, str)> = [], side: Side = .Whole) -> Vec<File> fails { Stopped } {
-    let beyond = s.beyond_one_page()
-    if !beyond.is_empty() && targets.len() > 0 {
+    let mine = own.clone()
+    if targets.len() > 0 {
         let name = targets[0].0.clone()
         for f in targets[0].1 { if f.path == "target.json" {
             let all = std.json.decode_value_bytes(f.text, 16) ?? { fail odd_target(name, "can't be read as JSON.") }
@@ -96,9 +96,10 @@ pub fn Spec.made_with(s: Spec, targets: Vec<(str, Vec<File>)>, own: Vec<File> = 
                 if given.member(all, "can") is .Some(can) { for x in given.items(can)? { if given.text(x)? == "pages" { shows = true } } }
             } catch { given.Odd { what } => fail odd_target(name, "is not as it should be: $what.") }
             s.held_to_form(name, knows || !shows)?
+            if shows { mine = s.with_ways(targets, own, ways)? }
         } }
     }
-    made_from(targets, own, s.all_facts(ways, side), side)?
+    made_from(targets, mine, s.all_facts(ways, side), side)?
 }
 fn Spec.held_to_form(s: Spec, name: str, knows: bool) fails { Stopped } {
     let beyond = s.beyond_one_page()

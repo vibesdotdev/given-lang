@@ -5,7 +5,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { extname, join, resolve, sep } from 'node:path'
 import './index'
-import { broken, change, connect, keep, refusal, removedHere, startClock, would, type Row, type Store } from './given'
+import { broken, change, connect, keep, refusal, removedHere, startClock, would, type Row, type Rows, type Store } from './given'
 import { adds, as, changes, kept, presses, words, type Field } from './seam'
 import { sqlite } from './store'
 import { pretend, reaches, sees, there, who } from './who'
@@ -56,7 +56,7 @@ async function keeping(file: string): Promise<Store> {
 
 type Values = Record<string, unknown>
 type Asked = { do?: unknown; set?: unknown; id?: unknown; with?: unknown; button?: unknown }
-type Answer = { done: true; removed?: { set: string; id: number }[] } | { refused: string; statement: string } | { gone: string } | { cannot: string } | { failed: string }
+type Answer = { done: true; removed?: { set: string; id: number }[] } | { refused: string; statement: string } | { gone: string } | { over: string } | { cannot: string } | { failed: string }
 const isDay = (x: string) => x === '' || (/^\d{4}-\d\d-\d\d$/.test(x) && !Number.isNaN(Date.parse(x)) && new Date(x).toISOString().startsWith(x))
 const fits = (f: Field, x: unknown) =>
   typeof x === OURS[f.type] && (f.type === 'number' ? Number.isSafeInteger(x) : f.type === 'ref' ? Number.isSafeInteger(x) && (x as number) >= 0 : f.type === 'date' ? isDay(x as string) : f.type === 'choice' ? f.options!.includes(x as string) : true)
@@ -82,6 +82,7 @@ function went(by: number, dry: boolean, work: () => void): Answer {
   const removed = before.flatMap(({ list, ids }) => ids.filter((id) => gone(list.table, id)).map((id) => ({ set: list.name, id })))
   return { done: true, ...(removed.length && { removed }) }
 }
+const inside = (by: number, set: Rows<any>, id: number) => as(by, () => set.has(id)) // some lists are about whoever asks
 /** Only what the page has a form, a box or a button for can be asked for, by whoever can see what it is about. */
 function answered(by: number, ask: unknown, dry: boolean): Answer {
   if (!isObject(ask)) return { cannot: 'Nothing was asked.' }
@@ -95,13 +96,14 @@ function answered(by: number, ask: unknown, dry: boolean): Answer {
   if (what === 'set' && boxes.length) {
     const all = values(by, said, boxes.map((b) => b.field))
     if (typeof all === 'string') return { cannot: all }
-    const has = (field: string) => boxes.some((b) => b.field.as === field && (!b.only || b.only.has(id as number)))
-    if (!reaches(by, set as string, id as number) || !Object.keys(all).every(has)) return { gone: words.gone }
+    if (!reaches(by, set as string, id as number)) return { gone: words.gone }
+    for (const field of Object.keys(all)) { const its = boxes.filter((b) => b.field.as === field); if (!its.some((b) => !b.only || inside(by, b.only, id as number))) return { over: its[0]!.over! } }
     return went(by, dry, () => boxes[0]!.table.set((r) => r.id === id, all as any))
   }
   const b = what === 'press' ? presses.find((p) => p.name === button) : undefined
   if (!b) return { cannot: 'The page has nothing that asks for this.' }
-  if (b.set && !(reaches(by, b.list, id as number) && b.set.has(id as number))) return { gone: words.gone }
+  if (b.set && !reaches(by, b.list, id as number)) return { gone: words.gone }
+  if (b.set && !inside(by, b.set, id as number)) return { over: b.over ?? words.gone }
   return went(by, dry, () => void b.press(id as number))
 }
 
@@ -118,7 +120,7 @@ function news(id: number): { text: string; turn: number } {
   seen.set(id, now)
   return now
 }
-const inside = (id: number) => { const n = news(id); return `"run":"${RUN}","turn":${n.turn},"view":${n.text}` }
+const latest = (id: number) => { const n = news(id); return `"run":"${RUN}","turn":${n.turn},"view":${n.text}` }
 
 type Follower = { id: number; to: ServerResponse; turn: number }
 const followers = new Set<Follower>()
@@ -128,7 +130,7 @@ function told(f: Follower) {
   const n = news(f.id)
   if (n.turn === f.turn) return
   f.turn = n.turn
-  f.to.write(`data: {${inside(f.id)}}\n\n`)
+  f.to.write(`data: {${latest(f.id)}}\n\n`)
 }
 let due = false
 function changed() {
@@ -172,7 +174,7 @@ async function asked(request: IncomingMessage, to: ServerResponse, by: number) {
     try { answer = answered(by, said?.ask, dry) } catch (e) { console.error(e); answer = { failed: words.failed } } // what went wrong is for whoever runs this
     if (once && !('failed' in answer)) { before.set(once, answer); if (before.size > 1000) before.delete(before.keys().next().value!) }
   }
-  say(to, 'done' in answer ? 200 : 'cannot' in answer ? 400 : 'failed' in answer ? 500 : 409, `{${JSON.stringify(answer).slice(1, -1)},${inside(by)}}`)
+  say(to, 'done' in answer ? 200 : 'cannot' in answer ? 400 : 'failed' in answer ? 500 : 409, `{${JSON.stringify(answer).slice(1, -1)},${latest(by)}}`)
 }
 function follows(to: ServerResponse, id: number) {
   if (followers.size >= MOST) return say(to, 503, '{"cannot":"Too many pages are open."}')
@@ -219,7 +221,7 @@ export async function serve({ port, file: keeps, page, pretend: may, more }: Set
       const how = `${request.method} ${path}`
       const by = who(request)
       if (how === 'POST /given/ask') return asked(request, to, by)
-      if (how === 'GET /given/view') return say(to, 200, `{${inside(by)}}`)
+      if (how === 'GET /given/view') return say(to, 200, `{${latest(by)}}`)
       if (how === 'GET /given/changes') return follows(to, by)
       if (page && request.method === 'GET' && !path.startsWith('/given/')) return file(page, path, (request.headers.accept ?? '').includes('text/html'), to)
       say(to, 404, '{"cannot":"There is nothing here."}')

@@ -34,17 +34,22 @@ JSON over HTTP, under `/given/`. Names are Given's own, with their spaces: `"ope
 
 `once` is made up by the page for each change. When no answer comes, it asks again with the same one, and gets the answer it missed. So nothing is done twice.
 
+With `"dry": true` nothing is changed, and the answer is what would come of it. That is how a page asks before it removes something.
+
 The answer has one of these, and always `run`, `turn` and `view`:
 
 | | | |
 |---|---|---|
-| `done` | 200 | |
+| `done` | 200 | and `removed` when anything went away that this person could see: `[{"set": "issues", "id": 7}]` |
 | `refused`, `statement` | 409 | the reason in the words of the sentences, and which one it was |
-| `gone` | 409 | what it is about was removed, or isn't in the list any more, or was never there for this person. These are the same words, so nobody learns that something hidden is there |
+| `gone` | 409 | what it is about was removed, or was never there for this person. These are the same words, so nobody learns that something hidden is there |
+| `over` | 409 | it is there, and not in the list that has this button or box any more: "This is not one of the waiting repairs any more. Somebody else may have been first." |
 | `cannot` | 400 | the page has nothing that asks for this. Only somebody else's program sees it |
 | `failed` | 500 | something is wrong with the server. What it is stands in the server's own output, and not in the answer |
 
 `view` has `me`, `world` (the things, by what all of them are called, with the fields that are read), `sets` (who is in each list that a sentence makes) and `numbers`. `run` is made up each time the server starts, and `turn` goes up when what this person sees changes, so a page can tell which of two views is the later one.
+
+**A page knows what its own person removed.** The answer says so. News of it can overtake the answer, so a page with an answer on its way waits with news in which something is missing.
 
 **No page waits for ever.** After ten seconds without an answer it asks again, three times, and then says that the server can't be reached and that it can't tell whether it was done. When nothing at all is heard for 40 seconds it says that what is there may be old, and connects again.
 
@@ -62,7 +67,7 @@ For a server, `serve` has `files` (written besides `files`), `run` (how it is st
 
 ## The one in TypeScript
 
-`given run` keeps everything in `out/APP/APP.sqlite`, and writes `server.mjs` beside that. To start it by yourself after that: `node server.mjs 8080` in `out/APP`, and `--page FOLDER` to have it hand out a built page too. It needs Node 22.18 or Bun, and nothing else is installed.
+`given run` keeps everything in `APP.data/APP.sqlite`, beside the sentences, and says so. `out/` can go at any time and be made again. To start the server by yourself after that: `node server.mjs 8080 --data ../../APP.data` in `out/APP`, and `--page FOLDER` to have it hand out a built page too. It needs Node 22.18 or Bun, and nothing else is installed.
 
 - An id is never used again, also after everything was removed and the server was started anew.
 - A new field gets its first value in what was there already. When a sentence makes another kind of something that was kept, the server says which one it is about, and doesn't start.

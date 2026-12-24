@@ -4,7 +4,7 @@
 type Row = { id: number }
 type Said = { me: number; world: Record<string, Record<string, unknown>[]>; sets: Record<string, number[]>; numbers: Record<string, number> }
 type News = { run?: string; turn?: number; view?: Said }
-type Answer = News & { done?: true; removed?: { set: string; id: number }[]; refused?: string; statement?: string; gone?: string; cannot?: string; failed?: string }
+type Answer = News & { done?: true; removed?: { set: string; id: number }[]; refused?: string; statement?: string; gone?: string; over?: string; cannot?: string; failed?: string }
 /** A day, written 2026-12-23, or '' for none. In this form the order of the text is the order of the days. */
 export type Day = string
 
@@ -90,7 +90,7 @@ async function send(what: What, dry = false): Promise<Answer> {
   if (!dry) for (const { set, id } of answer.removed ?? []) gone.set(set, (gone.get(set) ?? new Set()).add(id))
   take(answer, by)
   if (held && !pending) { const h = held; held = undefined; take(h, by) }
-  why(answer.refused ?? answer.gone ?? answer.cannot ?? answer.failed ?? '', answer.statement)
+  why(answer.refused ?? answer.gone ?? answer.over ?? answer.cannot ?? answer.failed ?? '', answer.statement)
   return answer
 }
 /** Adding the same again while it is still being added is one press too many. */

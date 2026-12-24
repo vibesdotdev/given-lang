@@ -47,7 +47,7 @@
         { "write": "server.mjs", "by": "run-server" },
         { "write": "answers.ts", "by": "run-answers", "if": "logic.questions" }
       ],
-      "start": ["node", "./server.mjs", "«port»", "«mode»"],
+      "start": ["node", "./server.mjs", "«port»", "«mode»", "--data", "«data»"],
       "reloads": false
     }
   }

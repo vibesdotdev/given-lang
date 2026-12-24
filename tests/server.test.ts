@@ -1,6 +1,6 @@
 // A page made with one target, and a server made with another: what is built, what the server keeps, refuses and tells, and what goes wrong.
 import { afterEach, beforeAll, describe, expect, test } from 'bun:test'
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { dirname, join, resolve } from 'node:path'
 import { copied, given, program } from './given'
@@ -25,6 +25,8 @@ Show a form to change an open repair with bike and price.
 Each repair in open repairs has a "Finish" button to mark that repair as done.
 Each repair in open repairs has a "Scrap" button to remove that repair.
 `
+/** Fewer things to try, for what is found out at once or not at all. */
+const LITTLE = SHOP.replace('a damage, a price number and', 'and').replace('a bike, and', 'a bike and').replace(/^.*(takings|to change an|Scrap).*\n/gm, '').replaceAll('bike, price and person', 'bike and person').replace('more than 3', 'more than 1')
 const MADE = 'Build the page with Small.\nBuild the server with TypeScript.\nKeep everything in SQLite.\n'
 const put = (at: string, files: Record<string, string>) => { for (const [f, text] of Object.entries(files)) { mkdirSync(dirname(join(at, f)), { recursive: true }); writeFileSync(join(at, f), text) } }
 
@@ -64,7 +66,7 @@ const talk = (at: string) => {
 /** The server alone, as it is started from its folder. */
 async function started(at: string, how: string[] = ['node', 'server.mjs']) {
   const port = await free()
-  const p = Bun.spawn([...how, String(port)], { cwd: join(at, 'out/app'), stdout: 'ignore', stderr: 'pipe' })
+  const p = Bun.spawn([...how, String(port), '--data', '../../app.data'], { cwd: join(at, 'out/app'), stdout: 'ignore', stderr: 'pipe' })
   running.push(p)
   const url = `http://127.0.0.1:${port}`
   await until('a server', async () => { if (p.exitCode !== null) throw new Error(await new Response(p.stderr).text()); return fetch(`${url}/given/view`).then(() => true, () => false) })
@@ -113,7 +115,7 @@ describe('a server in TypeScript', () => {
     const [red] = (await s.view()).sets['open repairs']!
     expect((await s.ask({ do: 'set', set: 'repairs', id: red, with: { bike: 'Pink', price: 6 } })).view.world.repairs!.find((r) => r.id === red)).toMatchObject({ bike: 'Pink', price: 6 }) // the form to change one
     expect((await s.press('finish repair', red)).view.numbers.waiting).toBe(2)
-    expect(await s.press('finish repair', red)).toMatchObject({ status: 409, gone: 'That is no longer there.' }) // it has no button any more
+    expect(await s.press('finish repair', red)).toMatchObject({ status: 409, gone: 'That is no longer there.' }) // the page doesn't show it any more
   }, 60_000)
 
   test('only sends what the page shows, and only does what the page has something for', async () => {
@@ -155,6 +157,23 @@ describe('a server in TypeScript', () => {
     stop.abort()
   }, 60_000)
 
+  test('what people put in it is not in "out", and stays when that goes away', async () => {
+    expect(readFileSync(join(shop.at, 'said'), 'utf8')).toContain('What people put in it is kept in app.data/, and never in out/.')
+    expect([existsSync(join(shop.at, 'app.data/app.sqlite')), existsSync(join(shop.at, 'out/app/app.sqlite')), readFileSync(join(shop.at, 'app.data/.gitignore'), 'utf8')]).toEqual([true, false, expect.stringMatching(/kept in this folder[^]*\n\*\n/)])
+    const before = await (await started(shop.at)).view()
+    await end()
+    const server = readFileSync(join(shop.at, 'out/app/server.mjs'), 'utf8')
+    rmSync(join(shop.at, 'out'), { recursive: true })
+    expect(shop.says('build', 'app.given').err).toBe('')
+    writeFileSync(join(shop.at, 'out/app/server.mjs'), server) // which "given run" makes again
+    expect(await (await started(shop.at)).view()).toEqual(before)
+    await end()
+    // It was kept in out/ once. That is found, also what was only in the journal.
+    for (const f of ['app.sqlite', 'app.sqlite-wal']) if (existsSync(join(shop.at, 'app.data', f))) renameSync(join(shop.at, 'app.data', f), join(shop.at, 'out/app', f))
+    rmSync(join(shop.at, 'app.data/app.sqlite-shm'), { force: true })
+    expect(await (await started(shop.at)).view()).toEqual(before)
+  }, 150_000)
+
   for (const how of [['node'], ['bun']]) test(`keeps everything, and never uses an id again, with ${how}`, async () => {
     const x = await started(shop.at, [...how, 'server.mjs'])
     const before = await x.view()
@@ -192,15 +211,15 @@ describe('what is not held to the sentences', () => {
   for (const [what, file, from, to, why] of lies) test(`${what} is found, and nothing is written`, () => {
     const text = readFileSync(resolve('targets/typescript', file), 'utf8')
     expect(text).toContain(from)
-    const x = place(SHOP, MADE, { [`shelf/typescript/${file}`]: text.replace(from, to) })
+    const x = place(LITTLE, MADE, { [`shelf/typescript/${file}`]: text.replace(from, to) })
     const r = x.says('build', 'app.given')
     expect(r.err).toMatch(why)
     expect([r.code, existsSync(join(x.at, 'out/app/typescript')), existsSync(join(x.at, 'out/app/small'))]).toEqual([1, false, false])
   }, 120_000)
   test('parts that nothing puts together yet are said, and nothing is written', () => {
-    const x = place(SHOP, `${MADE}Build the "Finish" button on the server with Small.\n`)
+    const x = place(LITTLE, `${MADE}Build the "Finish" button on the server with Small.\n`)
     expect(x.says('build', 'app.given').err).toMatch(/yet/)
-    const y = place(SHOP, 'Build the server with TypeScript.\n')
+    const y = place(LITTLE, 'Build the server with TypeScript.\n')
     expect(y.says('build', 'app.given').err).toMatch(/A server is asked by a page/)
     for (const z of [x, y]) expect(existsSync(join(z.at, 'out'))).toBe(false)
   }, 60_000)

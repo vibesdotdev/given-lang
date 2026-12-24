@@ -103,6 +103,13 @@ fn Lifter.walk_all(mut l: Lifter, p: u64, ids: Vec<u32>, row: Option<Row>, mut f
 /// What is only there some of the time is not said by a sentence that has it there always.
 fn Lifter.only(mut l: Lifter, at: u32, what: str, code: u32) { l.missed(at, "{#$what ${in_short(l.words(code), 80)}}") }
 
+/// Somebody's own way can look like anything, and what it is called can only be guessed from what it was given for its style. So that is told.
+fn Lifter.way_of(mut l: Lifter, at: u32, styled: str) -> str {
+    if among("cards", styled) { return "cards" }
+    if !styled.is_empty() { l.missed(at, "how a list with the style \"$styled\" is shown. Below it is a plain list. If that is a way of your own, say it: \"… as $styled\"") }
+    "list"
+}
+
 fn Lifter.walk(mut l: Lifter, p: u64, id: u32, row: Option<Row>, mut fields: Vec<Column>, mut walked: Vec<bool>) {
     if id == 0 { return }
     let node = l.pages[p].c.node(id)
@@ -120,7 +127,7 @@ fn Lifter.walk(mut l: Lifter, p: u64, id: u32, row: Option<Row>, mut fields: Vec
             let shown: Vec<Column> = []
             l.walk(p, b.body, .Some(Row { name, set: s.clone(), within: s.set.clone() }), mut shown, mut walked)
             if shown.len() == 1 { if shown[0] is .Field { name: only } { if only == "id" { shown.clear() } } } // how a list says who is in it, when no sentence does
-            l.meanings.insert(at, .Show { set: s.set.clone(), fields: shown, order }) ?? {}
+            l.meanings.insert(at, .Show { set: s.set.clone(), way: l.way.clone(), fields: shown, title: "", order }) ?? {}
         }
         .IfBlock(b) => { // {#if $activeUsers.some((x) => x.id === user.id)}
             if row is .Some(r) {
@@ -139,11 +146,14 @@ fn Lifter.walk(mut l: Lifter, p: u64, id: u32, row: Option<Row>, mut fields: Vec
             if e.kind == .SvelteHead { l.head(p, e.fragment); return }
             let name = l.said(e.name)
             let from = l.meanings.len()
+            let way = l.way.clone()
+            if name == "table" { l.way = "table" } else if among(name, "ul ol") { l.way = l.way_of(node.start, l.attribute_text(p, e.attributes, "class") ?? "") }
             if e.kind == .Component { for i in 0..l.pages.len() { if l.pages[i].name == name { l.component(i, mut walked); return } } }
             if !(e.kind == .Regular && l.element(p, id, name, e, row)) {
                 l.walk_all(p, l.pages[p].c.siblings(e.attributes), row, mut fields, mut walked)
                 l.walk(p, e.fragment, row, mut fields, mut walked)
             }
+            l.way = way
             if row.is_none() && e.kind == .Regular { l.place(p, id, name, e, from) }
         }
         _ => {}

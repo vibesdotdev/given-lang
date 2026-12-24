@@ -170,6 +170,14 @@ priv fn answered(fd: std.os.Fd, ask: str) -> u64 needs { std.sys.Net, std.sys.Cl
     std.num.parse_u64(given.english.cut(first, 9, 12)) ?? 0
 }
 
+/// The folder for what a server keeps, beside the sentences. It is no part of what is built, which can always go and be made again. It says what
+/// it is, and stays out of git, as it has what people wrote and not what the app is.
+priv fn data_folder(path: str, at: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    let note = "$at/.gitignore"
+    if !std.sys.Fs.exists(note)? { given.english.write(note, "# Everything that people put in ${given.english.base_name(path)} is kept in this folder. It can't be made again.\n*\n")? }
+    if folder_of(path).is_empty() || folder_of(path) == "." { "${given.english.base_name(at)}/" } else { "$at/" }
+}
+
 /// Runs until someone stops it.
 fn run_app(path: str, to: str, dir: str, upto: u64, p: Paint) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Net } fails { Halt, Odd, given.english.Stopped, std.sys.IoError } {
     if !std.sys.Fs.exists(path)? { fail Halt { why: "There is no file $path." } }
@@ -196,13 +204,16 @@ fn run_app(path: str, to: str, dir: str, upto: u64, p: Paint) needs { std.sys.En
     let c = given.english.compiled(.Kit { kit: k.clone() }, "$at/${k.name}", at)?
     if !c.wrong.is_empty() { say_now("${p.with(31, "This can't be made into an app as it is:")}\n  ${c.wrong}") }
     let serving: Vec<str> = []
+    let kept = ""
     if beside is .Some(t) {
+        let kept_at = whole_path("${folder_of(path)}/$name.data")?
+        kept = data_folder(path, kept_at)?
         // What is around a server can go by the sentences too, such as what it has to ask elsewhere.
-        let its = load(path, p)?.known_of([("app", .Text(name.clone())), ("built", .Text(t.server_in.clone())), ("port", .Text("$asked")), ("mode", .Text("making"))])
+        let its = load(path, p)?.known_of([("app", .Text(name.clone())), ("built", .Text(t.server_in.clone())), ("port", .Text("$asked")), ("mode", .Text("making")), ("data", .Text(kept_at))])
         made_ready(t.server, "${t.server_in} server", t.serve.run, path, at, its, p)?
         serving = in_words(t.serve.run.start, its)?
     }
-    let going = Going { k: k.clone(), r: r.clone(), beside, path: path.clone(), at, upto, named: !to.is_empty(), name, address: address.clone(), port, asked, told: address.is_empty(), was }
+    let going = Going { k: k.clone(), r: r.clone(), beside, path: path.clone(), at, upto, named: !to.is_empty(), name, address: address.clone(), port, asked, told: address.is_empty(), was, kept }
     let end = After.Page
     while end == .Page {
         let child = started(words, k.needs, k.name, going.at)?
@@ -215,7 +226,7 @@ priv fn say_now(s: str) needs { std.sys.Stdio } { try { std.sys.Stdio.write_out(
 /// What has to be started again, or has ended.
 @derive(Copy, Eq)
 priv enum After { Page, Server, Ended, ServerEnded }
-priv struct Going { k: given.english.Kit, r: given.english.Running, beside: Option<Together>, path: str, at: str, upto: u64, named: bool, name: str, address: str, port: u16, asked: u16, told: bool, was: str }
+priv struct Going { k: given.english.Kit, r: given.english.Running, beside: Option<Together>, path: str, at: str, upto: u64, named: bool, name: str, address: str, port: u16, asked: u16, told: bool, was: str, kept: str }
 /// The same, with the server that belongs to it. When only that is new, the page stays and finds it again by itself.
 priv fn Going.with_server(mut g: Going, mut child: std.sys.IoChild, serving: Vec<str>, p: Paint) -> After needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Net } {
     let end = After.Server
@@ -239,7 +250,7 @@ priv fn Going.watched(mut g: Going, mut child: std.sys.IoChild, mut server: Vec<
             let status = answer_at(g.address, g.port)
             // A server has no page of its own, so any answer will do.
             let there = g.beside.is_none() || answer_at("http://127.0.0.1:${g.asked}/", g.asked) > 0
-            if status > 0 && status < 500 && there { g.told = true; say_now("${p.with(1, "${g.name} is at ${g.address}")}\n${p.dim("Change ${g.path}, and it changes with it. Ctrl-C stops it.")}") }
+            if status > 0 && status < 500 && there { g.told = true; say_now("${p.with(1, "${g.name} is at ${g.address}")}\n${if g.kept.is_empty() { "" } else { "What people put in it is kept in ${g.kept}, and never in out/.\n" }}${p.dim("Change ${g.path}, and it changes with it. Ctrl-C stops it.")}") }
             else if !late && std.sys.Clock.now() - since > 20000000000 { late = true; say_now("${p.with(33, "There is no page at ${g.address} yet,")} which is where ${g.k.name} said the app would be: ${if status > 0 && !there { "its server doesn't answer" } else if status > 0 { "it answers with $status" } else { "nothing answers" }}. I keep trying.") }
         }
         let now = as_is(g.path)

@@ -46,6 +46,10 @@ naming.text = {«safe camel thing».«camel name» || `«thing» ${«safe camel 
 naming = «show this as cell»
 sorted.text = .toSorted((a, b) => a.«camel by».localeCompare(b.«camel by»))
 sorted = .toSorted((a, b) => «if down»b.«camel by» - a.«camel by»«else»a.«camel by» - b.«camel by»«end»)
+# Amounts are under each other in a table, to be compared.
+side.number =  class="amount"
+side.count =  class="amount"
+side = «""»
 control.press = <button aria-describedby="«show row»" onclick={() => «if page.confirms»«bring "asks" from "ask"»(() => «show button as button»(«safe camel thing».id))«else»«show button as button»(«safe camel thing».id)«end»}>«html label»</button>
 control.change = «show field as change»
 

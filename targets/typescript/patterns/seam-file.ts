@@ -38,16 +38,16 @@ export const adds: { name: string; table: Table<any>; fields: Field[] }[] = [
   { name: «quoted a.set.name», table: «show a.set as list», fields: [«each f in a.fields»«show f as source-field»«between», «end»] },
   «end»
 ]
-/** Boxes beside each of a list. `only`: the ones that have it, when that isn't all of them. */
-export const changes: { name: string; table: Table<any>; field: Field; only?: Rows<any> }[] = [
+/** Boxes beside each of a list. `only`: the ones that have it, when that isn't all of them, and `over` what to say of one that hasn't any more. */
+export const changes: { name: string; table: Table<any>; field: Field; only?: Rows<any>; over?: string }[] = [
   «each c in seam.changes»
-  { name: «quoted c.set.name», table: «show c.set as list», field: «show c.field as source-field»«if c.only», only: «show c.only as list»«end» },
+  { name: «quoted c.set.name», table: «show c.set as list», field: «show c.field as source-field»«if c.only», only: «show c.only as list», over: «quoted c.over»«end» },
   «end»
 ]
 /** Buttons. `set`: the ones that have it, and `list` all of their kind. */
-export const presses: { name: string; press: (id: number) => boolean; list: string; set?: Rows<any> }[] = [
+export const presses: { name: string; press: (id: number) => boolean; list: string; set?: Rows<any>; over?: string }[] = [
   «each p in seam.presses»
-  { name: «quoted p.button.name», press: «show p.button as button», list: «if p.set»«quoted p.set.of.name», set: «show p.set as list»«else»''«end» },
+  { name: «quoted p.button.name», press: «show p.button as button», list: «if p.set»«quoted p.set.of.name», set: «show p.set as list»«if p.over», over: «quoted p.over»«end»«else»''«end» },
   «end»
 ]
 /** What a server has to say besides the sentences. */

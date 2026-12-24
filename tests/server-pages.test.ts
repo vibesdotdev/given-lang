@@ -7,7 +7,7 @@ import { dir } from './helpers'
 import { pageOf } from './page'
 import { browser, type Tab } from './tab'
 
-const SAID = readFileSync(join(import.meta.dir, '../design/pages/issues/issues.given'), 'utf8')
+const SAID = readFileSync(join(import.meta.dir, '../design/pages/issues/issues.given'), 'utf8') + 'Each issue in open issues has a "Close" button to mark that issue as closed.\n'
 const at = dir()
 const open = await browser()
 let server: ReturnType<typeof Bun.spawn> | undefined
@@ -39,7 +39,11 @@ await serve({ port: Number(process.argv[2]), file: ':memory:', page: 'dist' })
 }, 180_000)
 afterAll(async () => { server?.kill(9); await open?.close() }, 60_000)
 
-const ask = async (what: object) => (await (await fetch(`${url}/given/ask`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ask: what }) })).json()) as { done?: true; removed?: object[]; view: { world: Record<string, { id: number }[]> } }
+const ask = async (what: object) => {
+  const answer = (await (await fetch(`${url}/given/ask`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ask: what }) })).json()) as { done?: true; cannot?: string; removed?: object[]; view: { world: Record<string, { id: number }[]> } }
+  if (answer.cannot) throw new Error(answer.cannot)
+  return answer
+}
 /** A new issue with two comments, and its address. */
 const issue = async (title: string) => {
   const id = (await ask({ do: 'add', set: 'issues', with: { title, person: 1 } })).view.world.issues!.at(-1)!.id
@@ -122,6 +126,17 @@ it('whoever is refused because somebody else was first stays, and sees that it i
     await Bun.sleep(700)
     expect(new URL(mine!.url()).pathname).toBe(path)
     expect(await mine!.evaluate(() => document.body.innerText)).not.toContain('was removed')
+  }, path)
+}, 60_000)
+
+it('whoever is slower with a button is told that somebody was first, as it is still there', async () => {
+  const { path, id } = await issue('Close me')
+  await pages(async (mine) => {
+    await shows(mine!, 'Close me')
+    await mine!.route('**/given/ask', async (r) => { await ask({ do: 'press', button: 'close issue', id }); await (r as any).continue() })
+    await button(mine!, 'Close').click()
+    await shows(mine!, 'This is not one of the open issues any more. Somebody else may have been first.')
+    await shows(mine!, 'closed')
   }, path)
 }, 60_000)
 

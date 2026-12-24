@@ -197,6 +197,31 @@ describe.skipIf(!open)('in a browser', () => {
     await ask.getByRole('button', { name: 'Remove' }).click()
     expect([await tab.locator('main li').count(), await on(tab)]).toEqual([1, 'BUTTON Remove'])
   }), 30_000)
+  for (const way of ['cards', 'a table']) test(`as ${way}, each has a link to its page, and removing one asks first`, async () => {
+    const folder = dir()
+    write(read(SAID.replaceAll('as a list', `as ${way}`)), 'svelte', folder)
+    for (const f of readdirSync(folder).filter((f) => f.endsWith('.svelte'))) expect([f, compile(readFileSync(join(folder, f), 'utf8'), { filename: f, generate: 'client' }).warnings.map((w) => w.message)]).toEqual([f, []])
+    const html = await pageOf(folder)
+    const site = Bun.serve({ port: 0, fetch: () => new Response(html, { headers: { 'content-type': 'text/html' } }) })
+    const tab = await open!.newPage({ viewport: { width: 1000, height: 800 } })
+    try {
+      await tab.goto(site.url.href)
+      await seed(tab)
+      expect(await tab.locator(way === 'cards' ? 'main ul.cards' : 'main table').count()).toBeGreaterThan(0)
+      await button(tab, 'Remove').nth(0).focus()
+      await tab.keyboard.press('Enter')
+      const ask = tab.getByRole('alertdialog', { name: 'Remove “Broken link”?' })
+      expect([await ask.count(), await on(tab)]).toEqual([1, 'BUTTON Cancel'])
+      await tab.keyboard.press('Enter')
+      expect([await ask.count(), await on(tab), await link(tab, 'Broken link').count()]).toEqual([0, 'BUTTON Remove', 1])
+      await link(tab, 'Broken link').click()
+      expect([path(tab), await h1(tab), (await tab.locator('main').textContent())!.match(/Seen it too|Since Monday/g)]).toEqual(['/issues/1', ['Broken link'], ['Seen it too']])
+      await tab.goBack()
+      await button(tab, 'Remove').nth(0).click()
+      await ask.getByRole('button', { name: 'Remove' }).click()
+      expect([await link(tab, 'Broken link').count(), await link(tab, 'Slow page').count(), await on(tab)]).toEqual([0, 1, 'BUTTON Remove'])
+    } finally { await tab.close(); await site.stop(true) }
+  }, 30_000)
   const removes = async (tab: Tab) => { await button(tab, 'Remove').click(); await tab.getByRole('alertdialog').getByRole('button', { name: 'Remove' }).click() }
   const status = (tab: Tab) => tab.getByRole('status').textContent()
   test('whoever removes something on its own page is back where they came from, and is told once', () => at('/people', async (tab) => {
