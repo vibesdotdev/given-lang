@@ -73,10 +73,8 @@ fn within(files: Vec<File>, folder: str) -> Vec<File> {
     for f in files { if f.path.starts_with(folder) { out.push(File { path: cut(f.path, folder.len, f.path.len), text: f.text.clone() }) } }
     out
 }
-/// A program as the files of these targets, for the ones that are still inside.
-/// `own`: patterns of the project itself. `ways`: how a list is shown, where the look of the app says so.
-pub fn Spec.made_by(s: Spec, names: Vec<str>, own: Vec<File> = [], ways: Vec<(str, str)> = []) -> Vec<File> fails { Stopped } { s.made_with(names.map { n => (n.clone(), target_files(n)) }, own, ways)? }
-/// The same for targets that are anywhere. One that shows pages, and knows only a form from before there could be several, would leave
+/// A program as the files of these targets. `own`: patterns of the project itself. `ways`: how a list is shown, where the look of the app says so.
+/// One that shows pages, and knows only a form from before there could be several, would leave
 /// out what it doesn't know. So nothing is written.
 pub fn Spec.made_with(s: Spec, targets: Vec<(str, Vec<File>)>, own: Vec<File> = [], ways: Vec<(str, str)> = []) -> Vec<File> fails { Stopped } {
     let mine = own.clone()

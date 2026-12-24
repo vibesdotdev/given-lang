@@ -1,7 +1,7 @@
 # Design: no language is built in
 
-**The criticism.** Given says a program can become anything, yet six targets are part of it: Blood, TypeScript, Svelte, SQLite, Postgres and MySQL.
-Everyone gets all six, whichever they use. They also have a way in that nobody else has. A target of your own gets a JSON message
+**The criticism.** Given said a program can become anything, yet six targets were part of it: Blood, TypeScript, Svelte, SQLite, Postgres and MySQL.
+Everyone got all six, whichever they used. They also had a way in that nobody else has. TypeScript and Svelte have left since. A target of your own gets a JSON message
 and has to work out the rest. It can write logic, but it can't have its page looked at, its database checked, or its code read back.
 
 **The idea.** Given knows what an app is, and no language. A target says how each part of an app is written in its language. Given does
@@ -11,13 +11,13 @@ everything else, for every target alike, and none is part of the program.
 
 | Part | Today | Lines of Blood |
 |---|---|---|
-| Writing code | six writers inside, which read a form of the program that no outside target is given | 3,383 |
+| Writing code | four writers inside, for Blood, SQLite, Postgres and MySQL. TypeScript and Svelte are [folders](https://github.com/vibesdotdev/given-lang/tree/main/targets) that nobody has before asking for them | 2,684 |
 | Trying it on databases | inside, for SQLite, Postgres and MySQL | 340 |
 | Looking at a page | inside, for [any page that can be started](looking.md) | 1,300 |
 | Reading code back | inside, for TypeScript and Svelte | 1,769 |
 | Looking at data | inside, for SQLite | 461 |
 
-That is about a quarter of the 24,400 lines in `blood/`. `blood/files` has about 1,500 more, in the languages themselves. What a target would need is there already in one case:
+That is about a quarter of the 26,400 lines in `blood/`. `blood/files` has about 800 more, in the languages themselves. What a target would need is there already in one case:
 [examples/targets/python](https://github.com/vibesdotdev/given-lang/tree/main/examples/targets/python) is a target from outside, in 191 lines, and agrees with the checker on every sample.
 
 ## Who does what
@@ -131,7 +131,7 @@ Each step leaves everything working, and from step 3 on ends with [an app](../ap
 
 1. **Patterns, with TypeScript and Svelte.** What they write has to stay the same to the letter, which `tests/kept` shows.
 2. **Pages are looked at by what a person finds,** and no longer by how our Svelte is laid out. Done: [looking.md](looking.md).
-3. **`given add` and `given run`.** TypeScript and Svelte leave the program.
+3. **`given add` and `given run`.** TypeScript and Svelte leave the program. Done: they come from the release.
 4. **A server, and different languages in one app:** a page in Svelte and a server in Blood first, then one endpoint in TypeScript, then a section in Blood.
 5. **Looks and your own components,** then several pages.
 6. **SQLite, Postgres, MySQL, Blood, and reading code back** leave too. A test says that the program names no language.
@@ -156,7 +156,7 @@ and `?.`, other brackets, and no way to say `me.is(…)`. The facts say `gone` a
 
 What isn't as good as it should be:
 
-- **Trying it still knows TypeScript.** How a generated program is started and what is called what in it is in `build.blood` and `files/run.mjs`. It has to come from the target.
+- **Trying it knew TypeScript.** How a generated program is started and what is called what in it was in `build.blood`. It comes from the target now: `try.mjs`, and `tell` in its `target.json`.
 - **Two names in the facts were made for code:** a rule is called "s006", and a button that stands alone "press new note".
 - **A pattern can't ask for one of two kinds** (`«else if kind is "never"»` has to be there twice), nor count. Python writes three lists out of one list of rules and shows it.
 - **Lines get long.** What is recursive has to fit on one line of `small.txt`, and `effect.up` is harder to read there than it was in Blood. The patterns for whole files read better.

@@ -123,8 +123,8 @@ createServer((_, r) => { r.statusCode = Date.now() - from < 24000 ? 500 : 404; r
     const bare = dir()
     put(bare, { 'app.given': APP })
     const none = (...words: string[]) => given(['run', 'app.given', ...words], bare, { GIVEN_HOME: join(bare, 'home') }).err
-    expect(none()).toMatch(/nothing was added for it yet.*given add svelte/)
-    expect(none('--to', 'svelte')).toMatch(/add it first: given add svelte/)
+    expect(none()).toMatch(/^This app needs a target\. To get svelte, from .*: given add svelte\n$/)
+    expect(none('--to', 'sqlite')).toMatch(/sqlite doesn't say how to run what it writes/)
   }, 60000)
 
   test.skipIf(process.platform === 'win32')('a link that came with an app is not followed', () => {
