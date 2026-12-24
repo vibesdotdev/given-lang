@@ -33,8 +33,8 @@ Show waiting repairs as cards with bike and problem, sorted by bike.
 3. **Refusing.** Whether there are any cards is asked before anything is written. Today it stops with "The pattern component shows component.list.tiles, and there is no
    such pattern", which has to say it in the words of the sentence: "Statement 26 shows customers as tiles. There is no pattern for that: svelte has list, and yours are cards."
 4. **Where yours are.** `patterns/` beside the program, or `patterns/svelte/` for one target only. `made_from` takes them as `own`, and nothing reads them from disk yet.
-5. **Being held to the sentences.** `--look` accepted these cards after all 151 changes when the name of a card was a `<span>`, and refused them with `<strong>`,
-   because it finds a name by our markup. It has to go by what a person finds, which is a change of its own.
+5. **Being held to the sentences.** Done: `given look` goes by [what a person finds](../looking.md), and accepts these cards after all 151 changes. It refused them
+   when it found a name by our markup, for having it in a `<strong>`.
 6. **Reading back.** `given lift` reads the markup of our lists, and doesn't know what somebody else's cards are. It should say so and keep the sentence.
 
 Forms can have ways too ("as a dialog"). A way is part of the kind, `list.cards`, so that the cards of a list and of a form are not mixed up.
