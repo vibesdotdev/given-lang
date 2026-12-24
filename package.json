@@ -1,17 +1,10 @@
 {
   "name": "given-lang",
-  "version": "0.0.3",
+  "version": "0.0.2",
   "private": true,
   "license": "MIT",
   "type": "module",
-  "scripts": {
-    "test": "bun test tests"
-  },
-  "dependencies": {
-    "svelte": "5.61.1"
-  },
-  "devDependencies": {
-    "@types/bun": "1.4.5",
-    "shiki": "4.6.0"
-  }
+  "scripts": { "test": "bun test tests" },
+  "dependencies": { "svelte": "5.61.1" },
+  "devDependencies": { "@types/bun": "1.4.5" }
 }
