@@ -102,8 +102,16 @@ layer Keeper.Live(file: str, trying: bool): Keeper needs { std.sys.Fs, std.sys.C
     fn on_time(now_ms: u64) -> bool { if trying { return false }; let .Some(k) = take(slot) else { return false }; let out = k.timed(now_ms); give(slot, move k); out }
     fn tries(what: str, body: [u8]) -> Reply { let .Some(k) = take(slot) else { return busy() }; let out = k.tries(what, body); give(slot, move k); out }
 }
+/// The server before this one may still be writing the last of it down, so it is waited for a little.
+fn once_free(file: str) -> bsqlite.Database needs { std.sys.Fs, std.sys.Clock } fails { bsqlite.Error } {
+    for _ in 0..25 {
+        try { return bsqlite.Database.open_rw(file)? } catch { e => if !std.text.contains(bsqlite.error_text(e), "locked") { fail e } }
+        std.sys.Clock.sleep(std.time.millis(200))
+    }
+    bsqlite.Database.open_rw(file)?
+}
 fn opened(file: str, trying: bool) -> std.sync.Mutex<Option<Kept>> from {} needs { std.sys.Fs, std.sys.Clock } fails { Odd } {
-    let db = try { if trying { bsqlite.Database.open_memory_rw()? } else { bsqlite.Database.open_rw(file)? } } catch { e => fail Odd { what: "$file can't be opened: ${bsqlite.error_text(e)}. Is this running already?" } }
+    let db = try { if trying { bsqlite.Database.open_memory_rw()? } else { once_free(file)? } } catch { e => fail Odd { what: "$file can't be opened: ${bsqlite.error_text(e)}. Is this running already?" } }
     let w = try { ready(mut db)?; load(mut db, trying)? } catch {
         Odd { what } => { bsqlite.Database.close(move db); fail Odd { what: "$file can't be used. $what." } }
         e => { bsqlite.Database.close(move db); fail Odd { what: "$file can't be used: ${bsqlite.error_text(e)}. Is this running already?" } }
@@ -140,7 +148,7 @@ layer Clockwork(making: bool): http.Ticker needs { Keeper, Followers, std.sys.Po
         if making && has_ended() { return .Stop }
         if Keeper.on_time(now_ms) { Followers.tell() }
         // Pages know by this that the server is there.
-        if std.sync.Mutex.with<u64, bool>(next, |mut at: u64| -> bool { if now_ms < at { false } else { at = now_ms + 15000; true } }) { Followers.still() }
+        if std.sync.Mutex.with<u64, bool>(next, |mut at: u64| -> bool { let is_so = at > 0 && now_ms >= at; if at == 0 || is_so { at = now_ms + 15000 }; is_so }) { Followers.still() }
         .Continue
     }
 }

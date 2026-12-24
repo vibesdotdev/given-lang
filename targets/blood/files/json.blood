@@ -8,6 +8,7 @@ pub struct Odd { pub what: str }
 
 /// The largest whole number that every language here can hold.
 const MOST: i64 = 9007199254740991
+const NOT_WHOLE: str = "Numbers here are whole, such as 1 or 2."
 
 fn json_of(text: [u8]) -> std.json.Value fails { Odd } { std.json.decode_value_bytes(text, 16) ?? { fail Odd { what: "That is not JSON." } } }
 fn member(v: std.json.Value, key: str) -> Option<view std.json.Value> {
@@ -23,11 +24,13 @@ fn items(v: std.json.Value) -> [std.json.Value] fails { Odd } { match v { .List 
 fn odd(v: std.json.Value) -> Odd { let s: str = std.json.encode<std.json.Value>(v); Odd { what: "This can't be said here: ${if s.len > 60 { std.text.from_utf8_lossy(std.bytes.of_str(s).slice(0, 60)) } else { s }}" } }
 fn text(v: std.json.Value) -> str fails { Odd } { match v { .Str { value } => value.clone(), _ => fail odd(v) } }
 fn number(v: std.json.Value) -> i64 fails { Odd } {
-    let n = if v is .Number { .. } { std.num.parse_i64(std.json.encode<std.json.Value>(v)) ?? { fail odd(v) } } else { fail odd(v) }
-    if n > MOST || n < -MOST { fail odd(v) }
-    n
+    let .Number { .. } = v else { fail Odd { what: NOT_WHOLE } }
+    let n = std.num.parse_f64(std.json.encode<std.json.Value>(v)) ?? { fail odd(v) }
+    if n > MOST.to_f64() || n < -MOST.to_f64() { fail Odd { what: "That makes a number too big to go on with." } }
+    if std.f64.floor(n) != n { fail Odd { what: NOT_WHOLE } }
+    n.to_i64()
 }
-fn id_of(v: std.json.Value) -> u64 fails { Odd } { let n = number(v)?; if n < 0 { fail odd(v) }; n.to_u64() }
+fn id_of(v: std.json.Value) -> u64 fails { Odd } { let n = number(v) ?? { fail odd(v) }; if n < 0 { fail odd(v) }; n.to_u64() }
 fn flag(v: std.json.Value) -> bool fails { Odd } { match v { .Bool { value } => value, _ => fail odd(v) } }
 /// A day that there is, as 2026-12-23, or nothing.
 fn day(v: std.json.Value) -> str fails { Odd } {

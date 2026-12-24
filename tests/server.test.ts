@@ -175,7 +175,7 @@ for (const [name, made] of Object.entries(SERVERS)) describe.skipIf(name === 'bl
     await end()
     const server = name === 'typescript' && readFileSync(join(shop.at, 'out/app/server.mjs'), 'utf8')
     rmSync(join(shop.at, 'out'), { recursive: true })
-    expect(shop.says('build', 'app.given').err).toBe('')
+    expect(shop.says('build', 'app.given').err).toBe(name === 'blood' ? 'blood makes a program of the server, which can take some minutes …\n' : '')
     if (server) writeFileSync(join(shop.at, 'out/app/server.mjs'), server) // which "given run" makes again
     expect(await (await start()).view()).toEqual(before)
     await end()

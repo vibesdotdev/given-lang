@@ -113,6 +113,13 @@ fn Together.made(t: Together, server: str, dir: str) -> str needs { std.sys.Env,
     let made = "$dir/.given/made/${t.made_name(server)?}"
     if std.sys.Fs.exists(made)? { return made }
     std.sys.Fs.make_dir_all("$dir/.given/made")?
+    // Packages first: whoever cleaned up after another app may have taken them away.
+    if !t.serve.gets.is_empty() {
+        let words = in_words(t.server.from_there(t.serve.gets), [("dir", .Text(server.clone()))])?
+        let child = started(words, t.server.needs, t.server.name, server, true)?
+        let there = std.sys.IoChild.wait(move child)? == std.sys.Exit.Code { code: 0 }
+        if !there { fail Halt { why: "What the server needs can't be had: ${std.text.join(words, " ")}\nWhat went wrong is above." } }
+    }
     let words = in_words(t.server.from_there(t.serve.makes), [("dir", .Text(server.clone())), ("made", .Text("$made.new"))])?
     std.sys.Stdio.eprintln("${t.server.name} makes a program of the server, which can take some minutes …")
     let child = started(words, t.server.needs, t.server.name, server, true)? // what goes wrong is said where everybody sees it, and it may take as long as it takes

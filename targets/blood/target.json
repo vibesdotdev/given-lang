@@ -19,6 +19,7 @@
       { "write": "server/tried.blood", "by": "tried-file" },
       { "write": "server/main.blood", "by": "main-file" }
     ],
+    "gets": ["blood", "pkg", "fetch"],
     "makes": ["blood", "build", "--dev", "app.server.main", "-o=«made»"],
     "tries": ["«made»", "«port»", "--try"],
     "run": { "start": ["«made»", "«port»", "«mode»", "--data", "«data»", "--name", "«app»"], "reloads": false }
