@@ -2,11 +2,12 @@
   // The bike shop as somebody sees it in an editor, and a walk through it. What is in it comes from shop.ts.
   import { onMount } from 'svelte'
   import Lane from './Lane.svelte'
+  import { filled } from './scenes'
   import { STEPS, type View } from './steps'
   import type { Line, Run } from './shop'
 
   type Given = { lines: Record<string, Line[]>; paths: string[]; count: number }
-  let { lines, paths }: Given = $props()
+  let { lines, paths, count }: Given = $props()
   let more: { files: Record<string, string>; runs: Record<string, Run> } | null = $state.raw(null), failed = $state(false)
   let at = $state(0), view: View = $state.raw(STEPS[0]!.views[0]!), file = $state('shop.given'), line = $state(0), trip = $state(0)
   let shut: Record<string, boolean> = $state({ 'out/window': true, 'out/desk/svelte/logic': true, 'out/desk/typescript/buttons': true, 'out/desk/typescript/sets': true, 'out/desk/typescript/things': true })
@@ -60,7 +61,7 @@
 {#snippet link(path: string, n = 0)}<button type="button" class="link" onclick={() => look(path, n)}>{path.replace(/^out\//, '')}{n ? `, line ${n}` : ''}</button>{/snippet}
 
 <div class="walk">
-  <div class="tell"><p class="count">Step {at + 1} of {STEPS.length}</p><h2>{step.title}</h2>{#each step.text as t (t)}<p>{t}</p>{/each}</div>
+  <div class="tell"><p class="count">Step {at + 1} of {STEPS.length}</p><h2>{step.title}</h2>{#each step.text as t (t)}<p>{filled(t, { count })}</p>{/each}</div>
   <div class="steer"><div class="pick" role="group" aria-label="Try it">{#each step.views as v (v.name)}<button type="button" aria-pressed={view.name === v.name} onclick={() => show(v)}>{v.name}</button>{/each}</div>
     <div class="turns"><button type="button" class="plain" disabled={at === 0} onclick={() => go(at - 1)}>Back</button><button type="button" disabled={at === STEPS.length - 1} onclick={() => go(at + 1)}>Next{#if at < STEPS.length - 1}: {STEPS[at + 1]!.title}{/if}</button></div></div>
 </div>
@@ -103,6 +104,6 @@
       {/if}
     </aside>
   </div>
-  {#if view.trip}{#key trip}<Lane trip={{ ...view.trip, id: view.name }} />{/key}{/if}
+  {#if view.trip}{#key trip}<Lane trip={{ ...view.trip, name: filled(view.trip.name, { count }), id: view.name }} />{/key}{/if}
   {#if run}<div class="terminal"><div class="bar"><b>{view.run === 'asked' ? 'You and your AI' : 'Terminal'}</b></div><pre tabindex="0"><code>{#if view.run !== 'asked'}<span class="rem">$</span>{' '}{/if}<b>{run.command}</b>{'\n'}{@html run.out}</code></pre></div>{/if}
 </div>

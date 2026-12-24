@@ -30,7 +30,7 @@ export const CHAPTERS: { name: string; scenes: Scene[] }[] = [
   ] },
   { name: 'Changing it', scenes: [
     { id: 'change', say: 'You find a bigger table.', show: [{ card: 'words', at: 0, says: 'So you add a line that replaces number four' }, { card: 'app', at: 6, says: 'And now there’s room for Eva' }], beats: [3, 8, 10], lasts: 30 },
-    { id: 'piece', say: 'The rest of the app stays the way it was.', show: [{ card: 'pieces', at: 1, says: 'Only 2 of the app’s 19 files changed' }, { card: 'app', at: 7, says: 'Your guests are still there' }], beats: [4], lasts: 20 },
+    { id: 'piece', say: 'The rest of the app stays the way it was.', show: [{ card: 'pieces', at: 1, says: 'Only {changed} of the app’s {count} files changed' }, { card: 'app', at: 7, says: 'Your guests are still there' }], beats: [4], lasts: 20 },
     { id: 'yours', say: 'You can change the code yourself, too.', show: [{ card: 'code', at: 1, says: 'Say you want a different heading' }, { card: 'app', at: 9, says: 'And there’s your new heading' }], beats: [6], lasts: 30 },
   ] },
   { name: 'Still to come', scenes: [
@@ -45,3 +45,5 @@ export const CHAPTERS: { name: string; scenes: Scene[] }[] = [
   ] },
 ]
 export const SCENES = CHAPTERS.flatMap((x) => x.scenes)
+/** With the numbers that came out of the build, wherever something says `{count}`. */
+export const filled = (says: string, from: object) => says.replace(/\{(\w+)\}/g, (_, x: string) => String((from as Record<string, unknown>)[x]))
