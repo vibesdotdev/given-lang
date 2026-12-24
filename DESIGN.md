@@ -489,7 +489,7 @@ A page has `header`, `link`, `links` and `put` too, which a target that makes no
 A target for version 2 answers with `says`, so it is no longer accepted, and has to use `tells` there and nothing else.
 
 In version 4, a program can have `sees`, where `when` says who a thing or a `field` of it is shown to, and `known`, with what may be known all the same. Without
-those it is still version 3. A target has to answer `"knows": 4` with its files, or nothing is written, and a result has `seen` too: `world`, `sets` and `numbers` as they are for `me`.
+those it is still version 3. A target has to answer `"knows": 4` with its files, or nothing is written, and a result has `seen` too: `world`, `sets` and `numbers` as they are for `me`. A target made of patterns needs `"hiding"` under `"can"` in its `target.json`, and finds them in `logic.sees` and `logic.known`.
 
 - The middle form has a short way to say each common thing. This has one way for everything, so there is less to
   support: every condition is one expression, and every limit is a set of things that are `wrong`.
