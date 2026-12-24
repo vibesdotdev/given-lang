@@ -5,7 +5,7 @@ namespace given.english
 
 fn as_input(text: str) -> std.bytes.Bytes { let b = std.bytes.Bytes.new(); b.push_str(text); b }
 /// Everything the script says, a line each.
-fn Db.in_one(db: Db, script: str) -> Vec<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, Untried } {
+fn Db.in_one(db: Db, script: str) -> Vec<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, Untried } {
     let (id, seed): (i32, u64) = std.sys.Fs.temp_seed("given")
     let name = "given_try_${id}_$seed"
     let named = if db == .Postgres { "Postgres" } else { "MySQL" }
@@ -19,13 +19,13 @@ fn Db.in_one(db: Db, script: str) -> Vec<str> needs { std.sys.Env, std.sys.Fs, s
     out.retain { l => !l.is_empty() }
     out
 }
-fn Db.told(db: Db, name: str, script: str) -> Ran needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+fn Db.told(db: Db, name: str, script: str) -> Ran needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
     let client = if db == .Postgres { "psql" } else { "mysql" }
     let args: Vec<str> = if db == .Postgres { ["-X", "-q", "-A", "-t", "-v", "ON_ERROR_STOP=1", "-d", if name.is_empty() { "postgres" } else { name.clone() }] }
         else { ["--default-character-set=utf8mb4", "--batch", "--raw", "--skip-column-names", "--max-allowed-packet=64M"] }
     if db == .Mysql && !name.is_empty() { args.push(name.clone()) }
     let quiet = if db == .Postgres { "SET client_min_messages = warning;\n" } else { "" }
-    let r = try { run(client, args, "", as_input("$quiet$script"))? } catch { std.sys.IoError { .. } => Ran { ok: false, out: "", err: "$client can't be run" } }
+    let r = try { run(client, args, "", as_input("$quiet$script"), "$client, which is trying what was written")? } catch { std.sys.IoError { kind, .. } => Ran { ok: false, out: "", err: if kind == .TimedOut { too_long(client) } else { "$client can't be run" } } }
     let lines = std.text.trim(r.err).split("\n")
     Ran { ok: r.ok, out: r.out.clone(), err: std.text.join(lines.slice(0, if lines.len() < 4 { lines.len() } else { 4 }), "\n") }
 }
@@ -88,7 +88,7 @@ fn Sql.postgres_names(w: Sql) -> str {
     j.close('}')
     json_of(j)
 }
-fn Spec.tried_in_postgres(s: Spec, dir: str, all: given.Cases) -> std.json.Value needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, Untried } {
+fn Spec.tried_in_postgres(s: Spec, dir: str, all: given.Cases) -> std.json.Value needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, Untried } {
     let w = Sql { spec: s.clone(), db: .Postgres }
     let m: view given.Machine = all.m
     // A SELECT would print a line, and only answers should.
@@ -158,7 +158,7 @@ fn Sql.mysql_asked(w: Sql, m: given.Machine, x: given.Change) -> str {
         _ => ""
     }
 }
-fn Spec.tried_in_mysql(s: Spec, dir: str, all: given.Cases) -> std.json.Value needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, Untried } {
+fn Spec.tried_in_mysql(s: Spec, dir: str, all: given.Cases) -> std.json.Value needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, Untried } {
     let w = Sql { spec: s.clone(), db: .Mysql }
     let m: view given.Machine = all.m
     let p = s.mysql_parts()

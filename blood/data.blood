@@ -18,7 +18,7 @@ struct Shape { parts: Vec<Lack> = [], cols: Vec<Col> = [], links: Vec<Link> = []
 
 fn low(s: str) -> str { std.text.lower(s) }
 fn each_row(lines: Vec<str>) -> Vec<std.json.Value> { let all: Vec<std.json.Value> = []; for x in lines { all.push(std.json.decode_value_bytes(x, 8) ?? .Null) }; all }
-fn Shape.read(path: str) -> Shape needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd, std.sys.IoError } {
+fn Shape.read(path: str) -> Shape needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, given.Odd, std.sys.IoError } {
     let plain = "m.type = 'table' AND m.sql NOT LIKE 'CREATE VIRTUAL %'" // looking at others can need what isn't here
     let said = Asking { path: path.clone(), reads: true, attempts: [Attempt { see: [
         "SELECT json_object('type', type, 'name', name, 'sql', coalesce(sql, '')) FROM sqlite_master ORDER BY rowid",
@@ -50,7 +50,7 @@ fn column_for(all: Vec<Col>, field: str) -> Option<Col> {
 }
 
 /// `rules`: have the database apply the sentences itself, instead of the programs that use it.
-fn Spec.plan(s: Spec, db: Shape, path: str, rules: bool) -> Plan needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd, std.sys.IoError } {
+fn Spec.plan(s: Spec, db: Shape, path: str, rules: bool) -> Plan needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, given.Odd, std.sys.IoError } {
     let out = Plan {}
     let kept: Vec<bool> = s.things.map { t => rules || (t.name == TODAY && !s.sources.is_empty()) || s.sources.any { x => x.m.thing == t.name } } // what day it was last is kept beside the rest
     let w = Sql { spec: s.clone(), words: db.parts.any { p => p.name == "given_words" } }
@@ -197,7 +197,7 @@ fn Sql.told_rows(w: Sql, t: Thing, ids: str) -> str {
 }
 
 /// All of the plan or none of it.
-pub fn apply(path: str, p: Plan, fresh: bool) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd, std.sys.IoError } {
+pub fn apply(path: str, p: Plan, fresh: bool) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, given.Odd, std.sys.IoError } {
     let a = Asking { path: path.clone(), settings: "${if fresh { "PRAGMA journal_mode = WAL; " } else { "" }}PRAGMA foreign_keys = OFF;", attempts: [Attempt { does: ["BEGIN"] }] }
     for x in p.needs { a.attempts[0].does.push(x.run.clone()) }
     a.attempts[0].does.push("COMMIT")
@@ -241,7 +241,7 @@ fn options_in(sql: str, column: str) -> Vec<str> {
 }
 fn readable(text: str) -> bool { try { let _ = read([File { path: "/draft.given", text: text.clone() }], "/draft.given", [])?; true } catch { _ => false } }
 
-pub fn lift_database(path: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd, std.sys.IoError } {
+pub fn lift_database(path: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, given.Odd, std.sys.IoError } {
     let db = Shape.read(path)?
     let unknown: Vec<str> = []
     let tables: Vec<Lack> = []

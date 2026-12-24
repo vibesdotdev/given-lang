@@ -25,5 +25,15 @@ if (!existsSync(file) && existsSync(before)) {
   console.log(`What was kept in ${before} is in ${file} now.`)
 }
 const { serve } = await import('./«built»/serve.ts')
-await serve({ port: Number(port), file, page: after('--page'), pretend: making })
+«if logic.signing»
+const { signs } = await import('./«built»/sign.ts')
+const served = await serve({ port: Number(port), file, page: after('--page'), signs: signs('«app»') })
+const first = making ? '' : served.signs.first()
 if (!making) console.log(`The server is at http://127.0.0.1:${port}/`)
+if (first) console.log(`Nobody is here yet. Whoever opens this link is the first one. It works once, within an hour, and until this is started again:\n  http://127.0.0.1:${port}/given/enter#${first}`)
+«else»
+// Nobody can sign in, as no sentence says how, so everyone is nobody. Only "given run" lets whoever asks say who they are, to try things: "?as=4".
+const as = (request) => { const id = Number(new URL(request.url, 'http://x').searchParams.get('as')); return Number.isSafeInteger(id) && id > 0 ? id : 0 }
+await serve({ port: Number(port), file, page: after('--page'), ...(making && { who: as }) })
+if (!making) console.log(`The server is at http://127.0.0.1:${port}/`)
+«end»

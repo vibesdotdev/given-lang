@@ -9,7 +9,7 @@ namespace given.english
 // With `if`, only when «if …» would be so. `copy` in place of `by` is a file of the target's own, as it is. `alone`: not for a target that is built on
 // this one. In every file `up` is the way back to where the target's files begin: "../" for each folder.
 //
-// "can" has what this target can do. One without "hiding" is not asked to write a program that keeps something from someone.
+// "can" has what this target can do. One without "signing" is not asked to write part of an app that people sign in to, and one without "hiding" is not asked to write a program that keeps something from someone.
 //
 // "on": {"typescript": {"at": "logic"}} says that another target's files go in that folder. A file is written by the patterns of its own target,
 // and those of what that one is on. What someone made themselves goes before all of them.
@@ -27,6 +27,9 @@ pub fn made_from(targets: Vec<(str, Vec<File>)>, own: Vec<File>, facts: given.pa
     let ats: Vec<(str, str)> = []
     let hidden: Vec<str> = []
     if facts is .Of(_) { if w.knows("logic.hides")? is .Many(hides) { for x in hides { if x is .Text(said) { hidden.push(said.clone()) } } } }
+    // Who signs in is seen to by the server, and the page has to show the links that are made. Without a server there is nothing that could.
+    let signing = false
+    if side != .Whole && facts is .Of(_) { signing = !(w.knows("logic.signing")? is .Text("")) }
     let theirs: Vec<Vec<File>> = []
     let first = given.patterns.patterns_in(own)?
     for i in 0..targets.len() {
@@ -46,6 +49,11 @@ pub fn made_from(targets: Vec<(str, Vec<File>)>, own: Vec<File>, facts: given.pa
                 let can = false
                 if given.member(all, "can") is .Some(list) { for x in given.items(list)? { if given.text(x)? == "hiding" { can = true } } }
                 if !can { fail Stopped { why: "Nothing is written, because $name can't keep anything from anyone yet, and would show what these hide:\n  ${std.text.join(hidden, "\n  ")}\nA target that can has \"hiding\" under \"can\" in its target.json." } }
+            }
+            if signing && i == 0 {
+                let can = false
+                if given.member(all, "can") is .Some(list) { for x in given.items(list)? { if given.text(x)? == "signing" { can = true } } }
+                if !can { fail Stopped { why: "Nothing is written, because $name can't sign people in. A target that can has \"signing\" under \"can\" in its target.json." } }
             }
             if given.member(all, "on") is .Some(on) { if on is .Object { keys, values } { for k in 0..keys.len() {
                 let folder = given.maybe_text(values[k], "at")? ?? ""
@@ -130,9 +138,9 @@ fn Spec.held_to_form(s: Spec, name: str, knows: bool, finds: bool) fails { Stopp
 }
 /// All there is to ask for in a pattern.
 pub fn Spec.all_facts(s: Spec, ways: Vec<(str, str)> = [], side: Side = .Whole) -> given.patterns.Fact { .Of([("logic", s.logic_fact(side)), ("page", s.page_facts(ways, side)), ("seam", if side == .Whole { NO } else { s.seam_fact(side.finds()) })]) }
-/// The same for a server, and this besides.
-pub fn Spec.known_of(s: Spec, more: Vec<(str, given.patterns.Fact)>) -> Vec<(str, given.patterns.Fact)> {
+/// The same for what is around it, and this besides: what "given run" puts beside a page or a server can ask for all that they can.
+pub fn Spec.known_of(s: Spec, side: Side, more: Vec<(str, given.patterns.Fact)>) -> Vec<(str, given.patterns.Fact)> {
     let out = more.clone()
-    if s.all_facts([], .Server { finds: false }) is .Of(all) { for x in all { out.push(x.clone()) } }
+    if s.all_facts([], side) is .Of(all) { for x in all { out.push(x.clone()) } }
     out
 }

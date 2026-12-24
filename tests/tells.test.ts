@@ -199,3 +199,18 @@ test('one of something is not many', () => {
   // What was written before is still read.
   for (const old of ['A user has a hours number.', 'A user has a name.\nThere are never more than 1 users.', 'A user has an hours number.\nOnly add a user when its hours is at most 4.']) expect(() => read(old)).not.toThrow()
 })
+
+test('who may be invited is said as inviting, and not as changing something of them', () => {
+  const s = read(`A user has a name, an email and an admin flag.
+Given the signed-in user as me.
+Users sign in with their email.
+The first user to sign in is an admin.
+Each user has an "Invite" button to invite that user.
+Only invite a user when I am an admin.
+Only invite a user when it is not me.
+Only invite a user when its name is not empty.
+Only change admin of a user when I am an admin.`)
+  const told = s.program.guards.map((g: any) => g.tells)
+  for (const x of ['You have to be an admin to invite a user.', "You can't invite yourself.", "A user without an email can't be invited.", 'You have to be an admin to change whether a user is an admin.']) expect(told).toContain(x)
+  expect(told.filter((x: string) => /whether .* invited/.test(x))).toEqual([])
+})

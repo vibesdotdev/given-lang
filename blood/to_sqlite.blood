@@ -100,15 +100,44 @@ INSERT INTO given_me (one) VALUES (1);
 CREATE TRIGGER given_me_ready BEFORE UPDATE ON given_me BEGIN INSERT INTO given_ready VALUES (1); END;
 "#
 
+/// Where only people who are signed in may use it, what follows from a change is asked for by nobody, and has to be told from what somebody asks for.
+const FOLLOWS_SQLITE: str = r#"
+-- One in here while what happens was asked for by nobody: it follows from a change, or the clock does it. It points into the table that is always
+-- empty, so a transaction that leaves one here cannot be kept.
+CREATE TABLE given_follows (n INTEGER PRIMARY KEY, never INTEGER DEFAULT 1 REFERENCES given_never (id) DEFERRABLE INITIALLY DEFERRED);
+"#
+fn Spec.by_itself(s: Spec, does: str) -> str {
+    if s.signs_only().is_none() || does.is_empty() { return does.clone() }
+    "  INSERT INTO given_follows (n) VALUES (NULL);\n$does  DELETE FROM given_follows WHERE n = (SELECT max(n) FROM given_follows);\n"
+}
+/// Asked once, of whoever asks for a change: are they signed in, or the very first?
+fn Sql.sqlite_door(mut w: Sql, t: Thing, n: str) -> str {
+    let table = w.table(t)
+    let who = if w.spec.signs_by() is .Some(by) { by.0.clone() } else { return "" }
+    let people = w.q(w.table(w.spec.named(who)))
+    let theirs = t.name == who
+    let code = ""
+    for on in CHANGES {
+        let first = ""
+        if on == "INSERT" && theirs {
+            let so = "NOT EXISTS (SELECT 1 FROM $people)"
+            for x in w.spec.first_one() ?? [] { so.push(" AND NEW.${w.q(x.0)} = ${w.lit(x.1)}") }
+            first = " AND NOT ($so)"
+        }
+        code.push("CREATE TRIGGER ${w.q("given_door_${table}_${std.text.lower(on)}")} BEFORE $on ON ${w.q(table)}\nWHEN NOT EXISTS (SELECT 1 FROM given_follows) AND NOT EXISTS (SELECT 1 FROM $people WHERE id = ${w.who()})$first BEGIN\n  SELECT RAISE(ABORT, ${w.text(w.spec.shut_out(n))});\nEND;\n")
+    }
+    code
+}
+
 /// The file a statement is in: s006, or s006-2 for the second thing it means.
 fn Ruled.file(r: Ruled) -> str { "${slug(r.n)}${if r.k > 1 { "-${r.k}" } else { "" }}" }
 fn Spec.remark(s: Spec, m: Meaning) -> str { "-- ${s.say(m)}\n" }
 /// Does any sentence refuse or act on something? What goes without saying isn't one.
-fn Spec.reacts(s: Spec) -> bool { !(s.said_guards().is_empty() && s.refuses.is_empty() && s.rules.is_empty()) }
+fn Spec.reacts(s: Spec) -> bool { s.signs_only().is_some() || !(s.said_guards().is_empty() && s.refuses.is_empty() && s.rules.is_empty()) }
 /// Guards come first, so that nothing has reacted to a change that is about to be refused.
 fn Spec.held_to(s: Spec) -> Vec<Ruled> {
     let all: Vec<Own<Meaning>> = []
-    for r in s.guards { all.push(Own { n: r.n.clone(), m: .Guard { m: r.m.clone() } }) }
+    for r in s.asked_guards() { all.push(Own { n: r.n.clone(), m: .Guard { m: r.m.clone() } }) }
     for r in s.refuses { all.push(Own { n: r.n.clone(), m: .Refuse { what: r.m.clone() } }) }
     for r in s.rules { all.push(Own { n: r.n.clone(), m: .Rule { m: r.m.clone() } }) }
     each_named(all)
@@ -180,16 +209,16 @@ CREATE TRIGGER ${w.q("${name}_notes")} AFTER ${if m.added { "INSERT" } else { "D
   INSERT INTO $due (${w.names(all)}) VALUES (${std.text.join(all.map { c => "$row.${w.q(c)}" }, ", ")});
 END;
 CREATE TRIGGER ${w.q("${name}_happens")} AFTER DELETE ON $due${if so.is_empty() { "" } else { " WHEN ${std.text.join(so, " AND ")}" }} BEGIN
-${does}END;
+${w.spec.by_itself(does)}END;
 "
 }
 /// Something to run by hand, or by a program: `:name` is filled in with what the one it is about has.
-fn Sql.change(mut w: Sql, m: Meaning, does: Vec<Effect>, note: str) -> str {
+fn Sql.change(mut w: Sql, m: Meaning, does: Vec<Effect>, note: str, clock: bool) -> str {
     let all: Vec<str> = []
-    if w.spec.reacts() { all.push(BEGINS.clone()) }
-    for e in does { all.push(w.effect(e, .Asked)) }
-    if w.spec.reacts() { all.push(ENDS.clone()) }
-    "${w.spec.remark(m)}-- $note\n${std.text.join(all, "\n")}\n"
+    let text = ""
+    for e in does { text.push("${w.effect(e, .Asked)}\n") }
+    if clock { text = w.spec.by_itself(text) }
+    "${w.spec.remark(m)}-- $note\n${if w.spec.reacts() { "$BEGINS\n$text$ENDS\n" } else { text }}"
 }
 fn answer_file(table: str) -> str { "answer-$table" }
 
@@ -197,7 +226,7 @@ fn answer_file(table: str) -> str { "answer-$table" }
 pub fn Spec.in_sqlite(s: Spec) -> Vec<File> {
     let out: Vec<File> = []
     let w = Sql { spec: s.clone() }
-    let own = "$OWN_SQLITE${if s.reacts() { CHANGE_SQLITE } else { "" }}${if s.me.is_some() { ME_SQLITE } else { "" }}"
+    let own = "$OWN_SQLITE${if s.reacts() { CHANGE_SQLITE } else { "" }}${if s.me.is_some() { ME_SQLITE } else { "" }}${if s.signs_only().is_some() { FOLLOWS_SQLITE } else { "" }}"
     out.push(File { path: "tables/_given.sql", text: own })
     for t in s.things { out.push(File { path: "tables/${w.table(t)}.sql", text: w.sqlite_table(t) }) }
     let many: Vec<str> = []
@@ -241,6 +270,8 @@ pub fn Spec.in_sqlite(s: Spec) -> Vec<File> {
         }
         out.push(File { path: "rules/${r.file()}.sql", text: "${s.remark(r.m)}$code" })
     }
+    // Of all that refuses, SQLite asks what was made last first. It doesn't promise that, and it only decides which of them says so.
+    if s.signs_only() is .Some(n) { for t in s.said_things() { out.push(File { path: "rules/asks-${w.table(t)}.sql", text: w.sqlite_door(t, n) }) } }
     let tells = held.filter { r => !(r.m is .Rule { .. }) }.map { r => "(${w.text(r.n)}, ${w.text(s.tells_of(r))})" }
     for t in s.things { for f in t.fields { if f.kind == .Ref {
         let at = w.text(said_at(t, f))
@@ -272,15 +303,16 @@ pub fn Spec.in_sqlite(s: Spec) -> Vec<File> {
     for i in 0..s.buttons.len() {
         let b: Button = s.buttons[i].m.clone()
         let note = if b.set is .Some(set) { "Run as one transaction, with the values of the one in ${w.set(set)} it is for." } else { "Run as one transaction." }
-        out.push(File { path: "changes/${s.button_name(i)}.sql", text: w.change(.Button { m: b.clone() }, b.does, note) })
+        out.push(File { path: "changes/${s.button_name(i)}.sql", text: w.change(.Button { m: b.clone() }, b.does, note, false) })
     }
-    for r in s.on_time() { out.push(File { path: "changes/${r.file()}.sql", text: w.change(r.m, r.m.effects(), "SQLite has no clock, so something else has to run this on time, as one transaction.") }) }
+    for r in s.on_time() { out.push(File { path: "changes/${r.file()}.sql", text: w.change(r.m, r.m.effects(), "SQLite has no clock, so something else has to run this on time, as one transaction.", true) }) }
     if w.new_day() is .Some(f) { out.push(f) }
     for o in s.outsides {
         let table = w.table(s.named(o.m.thing))
         let names: Vec<str> = o.m.gives.map { f => f.name.clone() }
         names.push("answer")
-        out.push(File { path: "changes/${answer_file(table)}.sql", text: "${s.remark(.Outside { m: o.m.clone() })}-- SQLite can't ask anyone, so something else has to. What is still waiting for an answer:\n--   SELECT * FROM ${w.q(table)} WHERE answer = 'waiting'\nUPDATE ${w.q(table)} SET ${std.text.join(names.map { f => "${w.q(f)} = :${snake_as_is(f)}" }, ", ")} WHERE id = :id;\n" })
+        let answered = "UPDATE ${w.q(table)} SET ${std.text.join(names.map { f => "${w.q(f)} = :${snake_as_is(f)}" }, ", ")} WHERE id = :id;\n"
+        out.push(File { path: "changes/${answer_file(table)}.sql", text: "${s.remark(.Outside { m: o.m.clone() })}-- SQLite can't ask anyone, so something else has to. What is still waiting for an answer:\n--   SELECT * FROM ${w.q(table)} WHERE answer = 'waiting'\n${s.by_itself(answered)}" })
     }
     out.push(File { path: "schema.sql", text: "-- Everything at once: sqlite3 app.db < schema.sql\n\nBEGIN;\n\n$schema\nCOMMIT;\n" })
     out
