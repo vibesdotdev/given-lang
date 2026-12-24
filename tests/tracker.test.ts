@@ -101,7 +101,11 @@ describe.skipIf(!open)('in a browser, as it is built', () => {
     const offline = join(out, 'dist/offline.js')
     writeFileSync(offline, readFileSync(offline, 'utf8').replace(/given [0-9a-f]{16}/, 'given 0123456789abcdef'))
     host(Number(new URL(url).port))
-    await until('the new version', async () => { await tab.goto(`${url}/`); return (await tab.locator('#newer').count()) === 1 })
+    // Opened once and then again, as people do: with every page that opens, a browser waits a little longer before it asks for a new version.
+    await tab.goto(`${url}/`)
+    await until('the new version', () => tab.evaluate(async () => (await caches.keys()).join() === 'given 0123456789abcdef'), 60_000)
+    await tab.goto(`${url}/`)
+    expect(await tab.locator('#newer').count()).toBe(1)
     expect([await streak('Walk'), await tab.evaluate(async () => (await caches.keys()).join())]).toEqual(['3', 'given 0123456789abcdef'])
     expect(wrong).toEqual([])
     await tab.close()

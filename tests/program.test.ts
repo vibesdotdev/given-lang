@@ -460,6 +460,9 @@ describe('code back to sentences', () => {
   })
   test('a file that is not there, or is not code', () => {
     expect(lifted([{ path: 'A.svelte', text: '<ul>\n{#each' }])).toMatch(/^A\.svelte:\d+ can't be read as code: /)
+    // Styles have no sentences, and come along with "out/app/*".
+    const TASKS = { path: 'a.ts', text: 'type User = { id: number; name: string }\nlet users: User[] = []\n' }
+    expect(lifted([TASKS, { path: 'pages.css', text: '@layer given { p { margin: 0 } }' }]).replace('a.ts, pages.css', 'a.ts')).toBe(lifted([TASKS]))
     expect(lifted([{ path: 'a.ts', text: 'let users = [' }])).toMatch(/^a\.ts:1 can't be read as code: /)
     expect(said([program, 'lift', 'gone.ts'], '.')).toEqual({ out: '', err: 'There is no file gone.ts.\n', code: 1 })
   })

@@ -1355,6 +1355,7 @@ pub fn lift_code(all: Vec<Code>) -> Lifted fails { Stopped } {
     let scripts: Vec<Coded> = []
     let pages: Vec<Page> = []
     for c in all {
+        if c.path.ends_with(".css") { continue } // how it looks is no sentence, and "out/app/*" has it too
         if c.path.ends_with(".svelte") {
             let page = try { runes.template.parse(c.text, runes.template.ParseOptions { keep_types: true })? } catch { runes.diagnostics.Diagnostic { message, start, .. } => fail Stopped { why: not_code(c, start.to_u64(), message) } }
             let tops: Vec<Top> = if page.node(page.instance).data is .Script(s) { tops_of(page.js, s.program) } else { [] }
