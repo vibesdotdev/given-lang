@@ -23,6 +23,10 @@ jobs:
         with: { bun-version: 1.4.5 }
       - run: .github/install-blood.sh
       - run: bun install --frozen-lockfile && bun install --frozen-lockfile --cwd site
+      - name: Get the Clang that Blood 0.0.19 needs for WebAssembly
+        run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends clang-19 lld-19
+      - name: Try the Blood half of the model on how.html
+        run: cd site/way && blood pkg fetch && blood test .
       - name: Make the pages that show Given at work
         run: bun site/make.ts
       - name: Colour the programs in the documents
