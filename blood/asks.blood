@@ -12,6 +12,9 @@ namespace given
 //   hold      holds what is in "out" already to the sentences, with at most "most" changes
 //   compare   the shortest situations in which the file at "path" and the one at "other" do different things, up to "upto" of each thing
 //   lift      sentences for the code in "files"
+//   facts     what patterns are given to write a program from, "logic" and "page"
+//   made      the files that "targets" write for the "facts", the first one asked for and then what it is on, each with its name and the "files" in its
+//             folder: blood/target_files.blood. "files" beside them are patterns of someone's own
 //   pattern   what the pattern called "name" writes for the "facts": "files" are patterns, each with its path as its name, and "small" is the text with small ones
 //
 // The other messages are about a program in its published form: those in main.blood.
@@ -49,6 +52,12 @@ pub fn asked(v: std.json.Value) -> std.bytes.Bytes needs { std.sys.Env, std.sys.
     try {
         match ask {
             "now" => { let spec = spec_in(v)?; j.says("text", spec.written(spec.now(), given.english.Look {})) }
+            "facts" => { let s = spec_in(v)?; j.key("logic"); j.fact(s.logic_fact()); j.key("page"); j.fact(s.page_facts()) }
+            "made" => {
+                let targets: Vec<(str, Vec<given.english.File>)> = []
+                for t in items(need(v, "targets")?)? { targets.push((text_of(t, "name")?, files_in(t)?)) }
+                files_told(mut j, given.english.made_from(targets, files_in(v)?, given.patterns.facts_in(need(v, "facts")?)?)?)
+            }
             "write" => files_told(mut j, given.english.units(spec_in(v)?, target_in(v)?)?)
             "build" => {
                 let lock = if maybe_text(v, "lock")? is .Some(x) { if x.is_empty() { given.english.Lock {} } else { given.english.Lock.read(x)? } } else { given.english.Lock {} }

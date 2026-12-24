@@ -5,6 +5,7 @@ namespace given.patterns
 //   «title»                 what is known by that name, and «one.label» is the label of one
 //   «camel set.name»        in another form: see `formed` for those that Given knows. "Text" in quotes is itself, and what follows is put after it
 //                           A target has forms of its own, such as how it writes a text with a < in it: form.html = {"&":"&#38;","<":"&#60;"}
+//                           «safe camel one» is class_ where the pattern "reserved" has class in it: a word that this language keeps for itself
 //   «each x in list» … «between» … «end»
 //   «if x» … «else if not y is "flag"» … «else» … «end»      no, nothing and an empty list are not so
 //   «show x as cell»        the pattern cell.KIND, by the kind of x, or cell, which then knows all there is in x
@@ -28,10 +29,10 @@ enum Stroke {
     Show { of: str, by: str, beside: str, after: bool }, Bring { name: Vec<Word>, from: Vec<Word>, said: bool }, Brought
     Alone { far: str, of: Vec<Stroke> }
 }
-const FORMS_OF: str = "camel pascal file heading lower quoted"
+const FORMS_OF: str = "camel pascal snake file heading lower quoted safe"
 /// The ways to write a name or a text that Given knows.
 fn formed(how: str, s: str) -> str {
-    match how { "camel" => given.english.camel(s), "pascal" => given.english.pascal(s), "file" => given.english.file_name(s), "heading" => given.english.heading(s), "lower" => std.text.lower(s), _ => given.english.js(s) }
+    match how { "camel" => given.english.camel(s), "pascal" => given.english.pascal(s), "snake" => given.english.snake(s), "file" => given.english.file_name(s), "heading" => given.english.heading(s), "lower" => std.text.lower(s), _ => given.english.js(s) }
 }
 /// A form of a target's own: what it writes in place of what, all at once, so that nothing it wrote is taken for what was there.
 struct Form { name: str, from: Vec<str>, to: Vec<str> }
@@ -224,7 +225,11 @@ fn Filler.known_as(w: Filler, path: str) -> Fact fails { given.english.Stopped }
     }
     fail w.wrong("asks for $path, which nothing here is called")
 }
-fn Filler.in_form(w: Filler, how: str, s: str) -> str { for f in w.forms { if f.name == how { return f.of(s) } }; formed(how, s) }
+fn Filler.in_form(w: Filler, how: str, s: str) -> str {
+    for f in w.forms { if f.name == how { return f.of(s) } }; if how != "safe" { return formed(how, s) }
+    for p in w.patterns { if p.name == "reserved" { for x in p.parts { if x is .Plain(all) { if given.english.among(s, all) { return "${s}_" } } } } }
+    s.clone()
+}
 fn Filler.text(w: Filler, ws: Vec<Word>) -> str fails { given.english.Stopped } {
     let out = ""
     let how: Vec<str> = []

@@ -37,6 +37,16 @@ pub fn Spec.field_fact(s: Spec, f: Field) -> given.patterns.Fact {
 /// The sentences that something was written from.
 pub fn Spec.says_fact(s: Spec, ms: Vec<Meaning>) -> given.patterns.Fact { .Many(ms.map { m => fact(s.say(m)) }) }
 
+/// For whoever asks what the facts of a program are.
+pub fn Json.fact(mut j: Json, x: given.patterns.Fact) {
+    match x {
+        .Text(s) => j.text(s)
+        .Yes(b) => j.flag(b)
+        .Many(all) => { j.open('['); for y in all { j.fact(y) }; j.close(']') }
+        .Of(all) => { j.open('{'); for y in all { j.key(y.0); j.fact(y.1) }; j.close('}') }
+    }
+}
+
 // ---- forms that patterns ask for
 
 fn js(s: str) -> str { std.json.encode<str>(s) }

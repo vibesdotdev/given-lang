@@ -1820,7 +1820,7 @@ pub const TARGET_16: str = r#"import { «each n in names»«n»«between», «en
 pub const TARGET_17: str = r#"«brought»
 
 // «said»
-export const «camel button.name» = «if set»«bring "button" from "given"»(«quoted button.label», «show set as list», («camel one») => {«else»«bring "alone" from "given"»(«quoted button.label», () => {«end»
+export const «camel button.name» = «if set»«bring "button" from "given"»(«quoted button.label», «show set as list», («safe camel one») => {«else»«bring "alone" from "given"»(«quoted button.label», () => {«end»
   «each e in does»
   «show e as effect»
   «end»
@@ -1886,14 +1886,14 @@ export const me = «bring "signedIn" from "given"»(«show logic.me.set as list�
 
 /// targets/typescript/patterns/name-file.ts
 pub const TARGET_22: str = r#"// «said»
-export const «camel lower name» = «id»
+export const «safe camel lower name» = «id»
 "#
 
 /// targets/typescript/patterns/number-file.ts
 pub const TARGET_23: str = r#"«brought»
 
 // «said»
-export const «camel name» = «if sum»«bring "total" from "given"»(«show which as some», («camel one») => «show sum as expr»)«else»«bring "count" from "given"»(«show which as some»)«end»
+export const «camel name» = «if sum»«bring "total" from "given"»(«show which as some», («safe camel one») => «show sum as expr»)«else»«bring "count" from "given"»(«show which as some»)«end»
 "#
 
 /// targets/typescript/patterns/places-file.ts
@@ -1913,7 +1913,7 @@ keep('«p.source»', «camel p.thing.list.name», '«p.table»')
 pub const TARGET_25: str = r#"«brought»
 
 // «said»
-// Say what answers it: answers('«by»', async («camel name») => …)
+// Say what answers it: answers('«by»', async («safe camel name») => …)
 export const «camel "answer " pascal name» = «bring "outside" from "given"»('«by»', «show set as list», [«each a in answers»«quoted a»«between», «end»]«if gives», [«each g in gives»«quoted camel g»«between», «end»]«else if after», []«end»«if after», «after»«end»)
 "#
 
@@ -1933,7 +1933,7 @@ pub const TARGET_27: str = r#"«bring "every" from "given"»(«seconds», () => 
 "#
 
 /// targets/typescript/patterns/rule.when.ts
-pub const TARGET_28: str = r#"«bring "whenever" from "given"»(«show which as some»).«if added»gains«else»loses«end»((«camel one») => {
+pub const TARGET_28: str = r#"«bring "whenever" from "given"»(«show which as some»).«if added»gains«else»loses«end»((«safe camel one») => {
   «if so»
   if (!(«show so as expr»)) return
   «end»
@@ -1972,10 +1972,10 @@ sign.at-most = <=
 expr.flag = «if value»true«else»false«end»
 expr.number = «value»
 expr.text = «quoted value»
-expr.one = «camel name»
+expr.one = «safe camel name»
 expr.me = «bring "me" from "me"».one
 expr.who = «bring "me" from "me"».id
-expr.named = «bring camel lower name from "names/" file name»
+expr.named = «bring safe camel lower name from "names/" file name»
 expr.field = «show of as expr»«if of.gone»?«end».«camel name»
 expr.find = «show set as list».get(«show id as expr»«if id.gone» ?? 0«end»)
 expr.compare = «if sure»«show a as expr before compare» «show how as sign» «show b as expr after compare»«else»«bring "holds" from "given"»(«show a as expr», '«show how as sign»', «show b as expr»)«end»
@@ -1998,18 +1998,18 @@ amount.find = «show this as amount-of-one»
 amount = «show this as expr»
 amount-of-one = «if gone»(«show this as expr» ?? NaN)«else»«show this as expr»«end»
 
-test = «if so»(«camel one») => «show so as expr»«else»() => true«end»
+test = «if so»(«safe camel one») => «show so as expr»«else»() => true«end»
 some = «if which.so»«show this as view»«else»«show from as list»«end»
 view = «bring "view" from "given"»(«show from as list», «show which as test»)
 why = «quoted told», «quoted n»
 row = «if this»{ «show this as values» }«else»{}«end»
 values = «each x in this»«camel x.name»: «show x.value as expr»«between», «end»
 
-effect.add = «show set as list».add(«if each»...«show each as list».rows.map((«camel one») => ({ «show with as values» }))«else»{ «show with as values» }«end»)
+effect.add = «show set as list».add(«if each»...«show each as list».rows.map((«safe camel one») => ({ «show with as values» }))«else»{ «show with as values» }«end»)
 effect.remove = «show set as list».remove(«show which as test»)
-effect.set = «show set as list».set(«show which as test», «if sees»(«camel one») => ({ «camel field»: «show value as expr» })«else»{ «camel field»: «show value as expr» }«end»)
-effect.up = «show set as list».set(«show which as test», («camel one») => ({ «camel field»: «camel one».«camel field» + «show value as amount before up» }))
-effect.down = «show set as list».set(«show which as test», («camel one») => ({ «camel field»: «camel one».«camel field» - «show value as amount before down» }))
+effect.set = «show set as list».set(«show which as test», «if sees»(«safe camel one») => ({ «camel field»: «show value as expr» })«else»{ «camel field»: «show value as expr» }«end»)
+effect.up = «show set as list».set(«show which as test», («safe camel one») => ({ «camel field»: «safe camel one».«camel field» + «show value as amount before up» }))
+effect.down = «show set as list».set(«show which as test», («safe camel one») => ({ «camel field»: «safe camel one».«camel field» - «show value as amount before down» }))
 
 limit.never = «bring "never" from "given"»(«show which as some», «show why»)
 limit.at-most = «bring "atMost" from "given"»(«max», «show which as some», «if per»'«camel per»'«else»null«end», «show why»)
@@ -2026,6 +2026,9 @@ type.choice = «each o in options»«quoted o»«between» | «end»
 type.ref = number /* «to.one» */
 
 source-field = { name: «quoted name», as: «quoted camel name», type: «quoted kind»«if kind is "choice"», options: [«each o in options»«quoted o»«between», «end»]«else if kind is "ref"», to: «quoted to.name»«end» }
+
+# Words that can't be the name of something.
+reserved = arguments await break case catch class const continue debugger default delete do else enum eval export extends false finally for function if implements import in instanceof interface let new null package private protected public return static super switch this throw true try typeof var void while with yield
 "#
 
 /// targets/typescript/patterns/sources-file.ts

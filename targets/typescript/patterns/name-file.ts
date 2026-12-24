@@ -1,2 +1,2 @@
 // «said»
-export const «camel lower name» = «id»
+export const «safe camel lower name» = «id»
