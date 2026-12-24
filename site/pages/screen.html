@@ -1,0 +1,113 @@
+<!-- title: From sentence to screen: how Given makes a page | Given -->
+<!-- about: See which sentence becomes which file, which HTML and CSS, and which part of the page. Then arrange it, restyle it with your own CSS, or put your own Svelte on the same rules. -->
+<section class="band night hero short"><header><h1>From sentence to screen</h1>
+<div><p>You can make a whole one-page app without writing any Svelte. You say what’s on the page and where it goes. How it looks is a stylesheet, and that one is yours.</p></div></header>
+<nav class="jump" aria-label="On this page"><a href="#becomes">What becomes what</a><a href="#arrange">Arrange it</a><a href="#yours">Make it yours</a><a href="#run">Run it</a><a href="#not-yet">What it can’t do yet</a></nav></section>
+
+<section class="band" id="becomes" aria-labelledby="b-h">
+<header><h2 id="b-h">What becomes what</h2>
+<p>Given writes ordinary Svelte files, and Svelte turns those into the HTML in your browser. Choose a sentence to see the code it became, and its place on the page.</p></header>
+<div class="parts">
+<div class="says window" role="tablist" aria-orientation="vertical" aria-label="Sentences from repairs.given">{{says}}</div>
+<div class="made window">{{pieces}}</div>
+<div class="seen window"><div class="bar"><b>On the page</b><span id="where" aria-live="polite">{{where}}</span></div>
+<div class="shot"><div class="inner"><iframe id="lit-app" src="site/apps/shop-parts.html" title="" tabindex="-1" aria-hidden="true" inert></iframe><i class="lit"></i></div></div></div>
+</div>
+<p class="after">These are {{shown}} of the {{count}} sentences in <a href="examples.html#repairs">the repair shop</a>. The code is what Given wrote for them when this site was made.</p>
+<dl class="versus four">
+<div><dt><code>*.svelte</code></dt><dd>What’s on the page</dd><dd>A component for each list and form, and <code>App.svelte</code> around them. The markup is plain HTML: sections, headings, lists, labels.</dd></div>
+<div><dt><code>logic/</code></dt><dd>What the rules allow</dd><dd>TypeScript without any markup in it. Buttons and forms ask it for a change, and it says yes or no.</dd></div>
+<div><dt><code>layout.css</code></dt><dd>Where things go</dd><dd>Only what your sentences say about places, kept apart from the looks so that you can change one without the other.</dd></div>
+<div><dt><code>page.css</code></dt><dd>How it all looks</dd><dd>Colours, type, spacing, light and dark. Given writes the first version. After that it’s yours.</dd></div>
+</dl></section>
+
+<section class="band tint" id="arrange" aria-labelledby="a-h">
+<div class="beside"><div class="lede"><h2 id="a-h">Say where things go</h2>
+<p>Things appear in the order you show them, until a sentence that starts with “Put” says otherwise. You can put them in the header, in a section with a name, beside each other or below one another.</p>
+<p>There’s nothing extra to say for a phone. What was beside each other goes below when there’s no room for it. Scroll either one: the header stays, because a sentence says so.</p></div>
+<div class="window"><div class="bar"><b>repairs.given</b></div><ol class="given">{{puts}}</ol></div></div>
+<div class="sizes"><figure><div class="window sized" style="--w: 1280; --h: 800"><iframe class="still" src="site/apps/shop-parts.html" title="The repair shop on a desktop" loading="lazy"></iframe></div><figcaption>On a desktop, 1280 wide</figcaption></figure>
+<figure><div class="window sized" style="--w: 390; --h: 800"><iframe class="still" src="site/apps/shop-parts.html" title="The repair shop on a phone" loading="lazy"></iframe></div><figcaption>On a phone, 390 wide</figcaption></figure></div>
+</section>
+
+<section class="band" id="yours" aria-labelledby="m-h">
+<header><h2 id="m-h">Make it yours</h2>
+<p>Here is one program in three looks. They share the same rules and the same repairs, so what you do in one is there in the next. Start a third repair in each of them, and each says no.</p></header>
+<div class="looks">
+<div role="tablist" aria-label="Looks"><button type="button" role="tab" id="look-0" aria-controls="look-p0" aria-selected="true">As it arrives</button><button type="button" role="tab" id="look-1" aria-controls="look-p1" aria-selected="false" tabindex="-1">Your CSS</button><button type="button" role="tab" id="look-2" aria-controls="look-p2" aria-selected="false" tabindex="-1">Your Svelte</button></div>
+<div role="tabpanel" id="look-p0" aria-labelledby="look-0"><p>You wrote sentences, and nothing else. It’s plain on purpose. Everything on it has a label and can be reached with the keyboard, and it follows the reader’s light or dark setting.</p>
+<div class="window"><div class="bar"><b>Spoke &amp; Wheel</b><span>Running</span></div><iframe class="still" src="site/apps/shop-plain.html" title="The app as it arrives" loading="lazy"></iframe></div></div>
+<div role="tabpanel" id="look-p1" aria-labelledby="look-1" hidden><p>These {{css_lines}} lines were added to <code>page.css</code>. Everything Given wrote there is in a layer, so any style of yours wins without a fight.</p>
+<div class="window"><div class="bar"><b>Spoke &amp; Wheel</b><span>Running</span></div><iframe class="still" src="site/apps/shop-css.html" title="The app with a changed page.css" loading="lazy"></iframe></div>
+<div class="window source"><div class="bar"><b>page.css</b><span>What was added</span></div><pre tabindex="0"><code>{{css}}</code></pre></div></div>
+<div role="tabpanel" id="look-p2" aria-labelledby="look-2" hidden><p>This page is one Svelte component of {{svelte_lines}} lines, written by hand. It takes its lists, its buttons and its refusals from <code>logic/</code>, and uses the form that Given wrote. It has no rules of its own.</p>
+<div class="window"><div class="bar"><b>Spoke &amp; Wheel</b><span>Running</span></div><iframe class="still" src="site/apps/shop-board.html" title="The app with a hand-written Svelte component" loading="lazy"></iframe></div>
+<div class="window source"><div class="bar"><b>Board.svelte</b><span>All of it</span></div><pre tabindex="0"><code>{{svelte}}</code></pre></div></div>
+</div>
+<div class="two keep"><div><h3>What happens when you build again</h3>
+<p>Given never writes over a file you’ve changed. For <code>page.css</code> that’s all you need to know, since your sentences don’t depend on it.</p>
+<p><strong>A generated <code>.svelte</code> file is different.</strong> Once you edit one, Given stops updating it, and it falls behind your sentences. In this build it still asks for a button that’s gone, and the app won’t compile until you fix that yourself.</p>
+<p>So put your own markup in a component of your own, next to Given’s, and leave the generated ones alone.</p></div>
+<div class="window"><div class="bar"><b>repairs.given</b><span>One sentence added</span></div><ol class="given" style="counter-reset: line {{count}}"><li>{{again}}</li></ol>{{rebuilt}}</div></div>
+</section>
+
+<section class="band tint" id="run" aria-labelledby="r-h"><div class="two"><div><h2 id="r-h">Run it</h2>
+<p>What Given writes needs a Svelte project around it, and it doesn’t make that for you yet. Vite does, in one command. Three lines of TypeScript then put the app on the page.</p>
+<p>That’s everything between the sentences and a working app, and you still haven’t written any Svelte. You’ll need Node, and <a href="#install">Given itself</a>.</p></div>
+<div class="window"><div class="bar"><b>Terminal</b></div><pre tabindex="0"><code>{{run}}</code></pre></div></div></section>
+
+<section class="band" id="not-yet" aria-labelledby="n-h"><header><h2 id="n-h">What it can’t do yet</h2></header>
+<div class="trust"><div><h3>Today</h3>
+<ul><li><strong>One page per app.</strong> It can have sections with links to them, but not a second page with its own address.</li>
+<li><strong>Nothing to say about looks.</strong> No sentence sets a colour or asks for cards, a table or a picture. That’s CSS, or a component of yours.</li>
+<li><strong>Your component can’t be named in a sentence.</strong> You can use Given’s parts in your page, but Given can’t place yours in the page it writes.</li></ul></div>
+<div><h3>And behind the page</h3>
+<ul><li><strong>No server.</strong> The page keeps things in that one browser, so nobody else sees them. Given can write the same rules for a server or a database, but connecting the two is up to you.</li>
+<li><strong>No project.</strong> You need one that runs Svelte, as above.</li></ul>
+<h3 class="next">Where this is going</h3>
+<p>We want Svelte, TypeScript and the databases to be plugins that you choose, instead of being built into Given. Each would describe in patterns how its language says things, so that you could add your own or mix several in one app. And <code>given run</code> should start an app without a project around it. {{going}}</p></div></div></section>
+
+{{install}}
+<script>{
+const tabs = (list, picked) => { const all = [...list.querySelectorAll('[role=tab]')]
+  const pick = (tab) => { all.forEach((t) => { t.setAttribute('aria-selected', t === tab); t.tabIndex = t === tab ? 0 : -1; document.getElementById(t.getAttribute('aria-controls')).hidden = t !== tab }); picked(tab, all.indexOf(tab)) }
+  all.forEach((t, i) => { t.addEventListener('click', () => pick(t)); t.addEventListener('keydown', (e) => { const to = { ArrowRight: i + 1, ArrowDown: i + 1, ArrowLeft: i - 1, ArrowUp: i - 1, Home: 0, End: all.length - 1 }[e.key]; if (to === undefined) return; e.preventDefault(); const next = all.at(to % all.length); next.focus({ preventScroll: true }); pick(next) }) }) }
+
+// An app drawn as wide as it says, and made smaller to fit.
+const fit = new ResizeObserver((all) => all.forEach(({ target: t }) => t.style.setProperty('--scale', t.clientWidth / t.style.getPropertyValue('--w'))))
+document.querySelectorAll('.sized').forEach((x) => fit.observe(x))
+
+// The sentence that is chosen lights up what it became.
+const app = document.getElementById('lit-app'), shot = document.querySelector('.shot'), inner = shot.firstElementChild, lit = inner.querySelector('.lit'), where = document.getElementById('where')
+const says = document.querySelector('.says'), parts = document.querySelector('.parts')
+let scale = 1
+const light = () => {
+  const doc = app.contentDocument, on = says.querySelector('[aria-selected=true]')
+  const boxes = [...(doc?.querySelectorAll(on.dataset.place) ?? [])].map((x) => x.getBoundingClientRect()).filter((r) => r.height)
+  if (!boxes.length) return
+  const [l, t] = [Math.min(...boxes.map((r) => r.left)), Math.min(...boxes.map((r) => r.top))], [r, b] = [Math.max(...boxes.map((r) => r.right)), Math.max(...boxes.map((r) => r.bottom))]
+  const full = on.dataset.place.includes('header'), room = full ? 0 : 8, h = (b - t + 2 * room) * scale
+  Object.assign(lit.style, { left: (l - room) * scale + 'px', top: (t - room) * scale + 'px', width: (r - l + 2 * room) * scale + 'px', height: h + 'px' })
+  const top = (t - room) * scale // the page is only moved when it has to be
+  shot.scrollTo({ top: top + h + 12 <= shot.clientHeight ? 0 : top - Math.max(12, (shot.clientHeight - h) / 2), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+}
+const size = () => {
+  const wide = shot.clientWidth > 520 ? 900 : 430
+  scale = shot.clientWidth / wide
+  Object.assign(app.style, { width: wide + 'px', transform: `scale(${scale})` }); inner.style.height = app.offsetHeight * scale + 'px'; light()
+}
+const press = (on) => {
+  const doc = app.contentDocument
+  doc?.querySelector('[role=alert]')?.replaceChildren()
+  if (on.dataset.press) doc?.querySelector(on.dataset.press)?.click()
+  setTimeout(size, 60)
+}
+new ResizeObserver(size).observe(shot); new ResizeObserver(size).observe(app)
+tabs(says, (on, i) => {
+  where.textContent = on.dataset.where; parts.style.setProperty('--at', 2 * i + 1); press(on)
+  // On a phone what it became opens under the sentence, which should stay in sight.
+  if (matchMedia('(max-width: 62rem)').matches) requestAnimationFrame(() => on.scrollIntoView({ block: 'start' }))
+})
+// Each look has the app in it again, and starts from what was done in the others.
+tabs(document.querySelector('.looks [role=tablist]'), (tab) => { const look = document.getElementById(tab.getAttribute('aria-controls')).querySelector('iframe'); if (look.contentWindow?.startOver) look.contentWindow.location.reload() })
+}</script>
