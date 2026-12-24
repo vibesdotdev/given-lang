@@ -110,6 +110,8 @@ There are never more than 0 marks.`
     db.close()
     const file = join(dirname(path), 'app.given')
     writeFileSync(file, MARKS)
+    const plain = () => given(['data', file, '--db', path], dirname(path)).out
+    expect(plain()).toContain('from another version of Given')
     for (let time = 0; time < 2; time++) {
       const r = given(['data', file, '--db', path, '--rules', '--apply'], dirname(path))
       expect([r.code, r.out.includes('BREAKS There are never more than 0 marks, but mark 1')]).toEqual([broken ? 1 : 0, broken])
@@ -117,12 +119,44 @@ There are never more than 0 marks.`
       expect(rows(now)).toEqual(was)
       expect(parts(now)).toEqual(parts(fresh))
       now.close()
+      expect(plain()).toContain('applies the sentences itself')
+      expect(plain()).not.toContain('from another version of Given')
     }
     const now = open(path)
     if (broken) return
     expect(() => now.exec('UPDATE users SET id = 9')).toThrow('An id never changes.')
     now.exec('DELETE FROM users')
     expect(rows(now)).toEqual([[], [], []])
+  })
+})
+
+describe('what somebody made themselves in a database', () => {
+  const OURS = 'A room has a name.\nA mark has a name.\nGet rooms with name equals "x" as x rooms.\nWhenever a room is removed, add a mark.'
+  const theirs = [
+    'CREATE INDEX by_name ON rooms (name)',
+    'CREATE TABLE seen (what TEXT)',
+    'CREATE VIEW long_names AS SELECT * FROM x_rooms WHERE length(name) > 9',
+    "CREATE TRIGGER told AFTER INSERT ON rooms BEGIN INSERT INTO seen VALUES (NEW.name); END",
+  ]
+  const all = (db: Database) => db.query('SELECT name, sql FROM sqlite_master ORDER BY name').values()
+  const again = (path: string) => given(['data', join(dirname(path), 'app.given'), '--db', path, '--rules', '--apply'], dirname(path))
+  test('stays, and so does everything when it stops half way', () => {
+    const path = place()
+    const db = ready(path, OURS, '--rules')
+    writeFileSync(join(dirname(path), 'app.given'), OURS)
+    db.exec('PRAGMA recursive_triggers = ON; PRAGMA foreign_keys = ON')
+    for (const sql of theirs) db.exec(sql)
+    const was = all(db)
+    expect(again(path).code).toBe(0)
+    expect(all(db)).toEqual(was)
+    db.exec("INSERT INTO rooms (name) VALUES ('a long name'); DELETE FROM rooms")
+    expect([count(db, 'seen'), count(db, 'marks')]).toEqual([1, 1])
+    // An index with the name of something of ours: the old rules are gone by then, and this one can't be made.
+    db.exec('DROP TABLE given_round; CREATE INDEX given_round ON rooms (name)')
+    const then = all(db)
+    const r = again(path)
+    expect([r.code === 0, r.out + r.err]).toEqual([false, expect.stringContaining('Nothing was changed')])
+    expect(all(db)).toEqual(then)
   })
 })
 
