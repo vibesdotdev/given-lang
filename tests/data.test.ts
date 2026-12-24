@@ -1,9 +1,9 @@
 // Real SQLite files: made, filled, reopened, shared, and turned back into sentences.
 import { Database } from 'bun:sqlite'
 import { describe, expect, test } from 'bun:test'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
-import { build, given, read, readIn } from './given'
+import { build, given, read, readIn, units } from './given'
 import { dir, lock, prepared } from './helpers'
 
 const APP = `A user has a name and an active flag.
@@ -79,6 +79,50 @@ describe('preparing a database', () => {
     expect(() => db.exec('INSERT INTO sessions (user) VALUES (2)')).toThrow()
     db.exec('UPDATE users SET active = 0 WHERE id = 1')
     expect(count(db, 'sessions')).toBe(0)
+  })
+})
+
+describe('a database made by 0.0.3 gets the rules as they are now', () => {
+  // older/marks-0.0.3.sql is what it wrote for this. Removing a user with three rooms left a mark there.
+  const MARKS = `A user has a name.
+A room belongs to a user.
+A mark has a name.
+Whenever a user is removed, remove rooms with user equals that user.
+Whenever a room is removed, if the number of rooms is at least 2, add a mark.
+Only add a mark when the number of rooms is at least 2 and the number of users is 0.
+Refuse anything that leaves more than 1 user.
+Only remove a room when the number of users is 0.
+There are never more than 0 marks.`
+  const open = (path: string) => { const db = new Database(path); db.exec('PRAGMA recursive_triggers = ON; PRAGMA foreign_keys = ON'); return db }
+  const rows = (db: Database) => ['users', 'rooms', 'marks'].map((t) => db.query(`SELECT * FROM ${t}`).values())
+  const parts = (db: Database) => (db.query('SELECT name, sql FROM sqlite_master ORDER BY name').values() as [string, string | null][]).map(([n, sql]) => [n, (sql ?? '').replace(/\s+/g, ' ')])
+  for (const broken of [false, true]) test(broken ? 'one that breaks a promise already is told so, and keeps what is in it' : 'one that is fine', () => {
+    const path = place()
+    const fresh = new Database(':memory:')
+    fresh.exec(units(read(MARKS), 'sqlite').find((u) => u.path === 'schema.sql')!.text)
+    const db = open(path)
+    db.exec(readFileSync(join(import.meta.dir, 'older/marks-0.0.3.sql'), 'utf8'))
+    db.exec("INSERT INTO users (name) VALUES ('Ada')")
+    for (let i = 0; i < 3; i++) db.exec('INSERT INTO rooms ("user") VALUES (1)')
+    if (broken) db.exec('DELETE FROM users')
+    const was = rows(db)
+    expect(was[2]!.length).toBe(broken ? 1 : 0)
+    db.close()
+    const file = join(dirname(path), 'app.given')
+    writeFileSync(file, MARKS)
+    for (let time = 0; time < 2; time++) {
+      const r = given(['data', file, '--db', path, '--rules', '--apply'], dirname(path))
+      expect([r.code, r.out.includes('BREAKS There are never more than 0 marks, but mark 1')]).toEqual([broken ? 1 : 0, broken])
+      const now = open(path)
+      expect(rows(now)).toEqual(was)
+      expect(parts(now)).toEqual(parts(fresh))
+      now.close()
+    }
+    const now = open(path)
+    if (broken) return
+    expect(() => now.exec('UPDATE users SET id = 9')).toThrow('An id never changes.')
+    now.exec('DELETE FROM users')
+    expect(rows(now)).toEqual([[], [], []])
   })
 })
 

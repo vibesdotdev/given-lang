@@ -144,7 +144,12 @@ fn Spec.plan(s: Spec, db: Shape, path: str, rules: bool) -> Plan needs { std.sys
     for p in s.in_sqlite() {
         if p.path.starts_with("changes/") || p.path == "schema.sql" { continue }
         if !p.path.starts_with("tables/") || p.path == "tables/_given.sql" || p.text.starts_with("-- Anything put in here") { all.push(p.text.clone()); continue }
-        for l in p.text.split("\n") { if l.starts_with("CREATE VIEW \"given_next_") { all.push(l.clone()) } } // the table itself is there
+        let on = false // the table itself is there, but not what holds its ids
+        for l in p.text.split("\n") {
+            if l.starts_with("CREATE TRIGGER ") { on = true }
+            if on || l.starts_with("CREATE VIEW \"given_next_") { all.push(l.clone()) }
+            if l == "END;" { on = false }
+        }
     }
     out.needs.push(Needed { why: "the database applies the sentences itself", run: std.text.trim(std.text.join(all, "\n")) })
     out
