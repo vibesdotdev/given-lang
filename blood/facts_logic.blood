@@ -264,6 +264,24 @@ fn Spec.known_fact(s: Spec, x: given.MayKnow) -> given.patterns.Fact {
     }
 }
 
+/// Who signs in. `asked`: the flag that asks for a link. `fields`: what the first one is asked, which is what the page asks of anyone who is added.
+fn Spec.signing_fact(s: Spec) -> given.patterns.Fact {
+    let .Some(by) = s.signs_by() else { return NONE_SAID }
+    let t = s.named(by.0)
+    let first = s.first_one() ?? []
+    let asks: Vec<str> = [by.1.clone()]
+    for p in s.page { if p.m is .Form { thing, fields } { if thing == t.name { for f in fields { if !asks.contains(f) { asks.push(f.clone()) } } } } }
+    asks.retain { f => field_in(t, f).kind != .Ref && !(first.any { x => x.0 == f }) }
+    let fields: Vec<given.patterns.Fact> = []
+    for f in t.fields { if asks.contains(f.name) { fields.push(s.field_fact(t, f)) } }
+    let twice = ""
+    for x in s.signs { if x.n == by.2 { if x.m.refuses() is .Some(l) { twice = s.tells(x.n, .Refuse { what: l.clone() }) } } }
+    known([
+        ("set", s.list_fact(t.plural)), ("by", s.field_fact(t, field_in(t, by.1))), ("called", s.field_fact(t, name_field(t) ?? field_in(t, by.1))), ("only", if s.signs_only() is .Some(n) { known([("n", fact(n)), ("tells", fact(s.shut_out(n)))]) } else { NONE_SAID }), ("asked", if s.ours(t.name, INVITED) { fact(INVITED) } else { NONE_SAID }),
+        ("first", values_fact(first)), ("fields", .Many(fields)), ("days", fact("${s.signed_for()}")), ("twice", fact(twice)), ("n", fact(by.2)),
+    ])
+}
+
 /// Everything there is to write the logic from.
 /// A page beside a server has only what whoever looks at it may see, so there nothing says who may see what, only that something may be hidden.
 pub fn Spec.logic_fact(s: Spec, side: Side = .Whole) -> given.patterns.Fact {
@@ -288,6 +306,7 @@ pub fn Spec.logic_fact(s: Spec, side: Side = .Whole) -> given.patterns.Fact {
         ("buttons", .Many(buttons)),
         ("promises", .Many(s.promises.map { p => known([("said", fact(s.say(.Promise { what: p.m.clone() }))), ("what", s.limit_fact(p.m, s.tells(p.n, .Promise { what: p.m.clone() }), p.n))]) })),
         ("texts", .Many(texts)),
+        ("signing", s.signing_fact()),
         ("hides", .Many(s.sees.map { x => fact(s.say(.See { m: x.m.clone() })) })),
         ("sees", .Many(if side.of_page() { [] } else { s.sees.map { x => s.sight_fact(x.m) } })),
         ("known", .Many(if side.of_page() { [] } else { s.known.map { x => s.known_fact(x.m) } })),

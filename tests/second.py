@@ -12,7 +12,7 @@ class Endless(Exception): pass
 
 ask = json.load(sys.stdin)
 P, MOST = ask["program"], ask["most"]
-assert P["given"] in (3, 4)
+assert P["given"] in (3, 4, 5)
 dice = random.Random(ask["seed"])
 THINGS = {t["set"]: t for t in P["things"]}
 SETS = {s["name"]: s for s in P["sets"]}
@@ -123,6 +123,8 @@ def seen(world, me):
     was = {s: SETS[s] for s in SETS if s in told}
     now = {s: {"name": s, "of": table(s), "where": {"op": "or", "of": [{"op": "eq", "a": {"op": "get", "of": {"op": "var", "name": "row"}, "field": "id"}, "b": {"op": "number", "value": i}} for i in has(s)]}} for s in was}
     totals = {x["name"]: total(x, world, {"me": None}) for x in P["numbers"] if x["name"] in told}
+    # Where only people who are signed in are told anything, what everyone may know is nothing to anyone else. Who was removed is nobody.
+    if P.get("signing", {}).get("only") and not any(r["id"] == me for r in world[P["me"]]): totals = {n: 0 for n in totals}
     SETS.update(now)
     try: return {"world": mine, "sets": {s: [r["id"] for r in members(s, mine, {"me": None})] for s in SETS}, "numbers": {x["name"]: total(x, mine, {"me": None}) for x in P["numbers"]} | totals}
     finally: SETS.update(was)
@@ -131,8 +133,15 @@ def total(x, world, names): return sum(work(x["sum"], world, {**names, "row": r}
 
 def wrong(limit, world): return {r["id"] for r in among(limit["wrong"], world, {"me": None})}
 
+def shut_out(world, me, change):
+    """Where only people who are signed in may use it, nobody else asks for anything, but to be the first. The clock and what answers don't ask."""
+    s = P.get("signing", {})
+    if not s.get("only") or change["do"] in ("tick", "answer") or change.get("set") == "today" or any(r["id"] == me for r in world[s["set"]]): return False
+    return not (change["do"] == "add" and change["set"] == s["set"] and not world[s["set"]] and all(change["row"][f] == v for f, v in s.get("first", {}).items()))
+
 def after(world, me, change):
     """This change and all that follows from it, or what refuses it."""
+    if shut_out(world, me, change): raise Refused(P["signing"]["only"]["tells"])
     now, it = Moment(world, me), None
     if change["do"] == "add": now.add(change["set"], dict(change["row"]))
     elif change["do"] == "remove": now.remove(change["set"], change["id"])

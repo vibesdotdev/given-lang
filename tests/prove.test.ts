@@ -230,6 +230,28 @@ solving('attacked', () => {
       for (let i = 1; i <= 12; i++) proved += fair(`${text}\nForget statement ${i}.`, 2, `samples/${name}.given`)
       expect(proved).toBeGreaterThan(5)
     }, 110_000)
+  test('who may ask at all, which nobody asks of midnight and the clock', () => {
+    const app = `A person has a name, an email and an admin flag.
+Given the signed-in person as me.
+People sign in with their email.
+The first person to sign in is an admin.
+Only people who are signed in may use this.
+A task has a title, a done flag and a due date.
+`
+    const shut = `${app}Only add a task when its done equals false or the number of people is 0.
+Only change done of a task when the number of people is 0.
+There are never tasks with done equals true.
+`
+    const late = 'Get tasks whose due is before today as late tasks.\n'
+    expect(fair(`${app}${late}Whenever a task is added to late tasks, remove that task.\nThere are never late tasks.`, 2)).toBeGreaterThan(0)
+    expect(fair(shut, 2)).toBeGreaterThan(0) // with no people nobody is signed in, so nobody asks
+    const says = (text: string) => run(real!, 'check', file(text), '--proved').said
+    expect(says(shut)).toMatch(/always There are never tasks with done equals true\..* rests on 5, 7 and 8/)
+    for (const [more, when] of [['Every day, mark all tasks as done.', '1 day goes by'], [`${late}Whenever a task is added to late tasks, mark that task as done.`, 'it becomes 2028-02-29']]) {
+      fair(shut + more, 2)
+      expect(says(shut + more)).toMatch(new RegExp(`BREAKS There are never tasks with done equals true\\.[^]*person 1 is removed\\s+\\d\\. ${when}`))
+    }
+  }, 600_000)
   for (let i = from; i < to; i += 2)
     test(`programs made at random, ${i} and ${i + 1}`, () => { for (const k of [i, i + 1]) { fair(simple(k), 2); fair(worked(k), 1) } }, 110_000)
 })

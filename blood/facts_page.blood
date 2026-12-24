@@ -246,6 +246,8 @@ pub fn Spec.page_facts(s: Spec, ways: Vec<(str, str)> = [], side: Side = .Whole)
     let d = Telling { s: s.clone(), sent: side.finds(), ids: s.section_ids(titles), titles, ways: ways.clone(), owners: sections.map { x => x.1.clone() } }
     let pages = s.pages()
     for x in s.page_names(pages.all) { d.used.push(pascal(x)) }
+    let signs = side != .Whole && !s.signs.is_empty() // nobody signs in to a page that has no server
+    if signs { d.used.push("Signing") }
     for x in ["App", "Ask", "Nowhere"] { if s.has_pages() || !s.placed().behind.is_empty() || (s.page.any { p => p.m is .Ask { .. } }) { d.used.push(x.clone()) } } // files of their own
     for e in s.edits() { d.used.push(pascal(e.1)) } // so that no list is called the same
     let header = NO
@@ -261,7 +263,7 @@ pub fn Spec.page_facts(s: Spec, ways: Vec<(str, str)> = [], side: Side = .Whole)
     let alone = !side.of_page()
     if alone { for p in s.places() { if !places.contains(p.1) { places.push(p.1.clone()) } } }
     .Of([("title", fact(s.title())), ("head", s.head_fact()), ("says", s.says_fact(laid)), ("header", header), ("parts", .Many(parts)), ("reads", s.reads_fact(d.reads)), ("words", page_words()),
-        ("lists", .Many(d.lists.clone())), ("forms", .Many(d.forms.clone())), ("pieces", .Many(d.pieces.clone())), ("edits", s.edit_facts()), ("finds", .Yes(!s.all_seeks().is_empty())), ("pages", .Many(told)), ("start", start), ("unnamed", .Yes(pages.all.len() > 0 && pages.all[pages.start].name.is_empty())), ("confirms", s.asked_first()), ("keeps", .Yes(keeps)), ("inlists", .Yes(s.edits().any { e => if e.0 is .Edit { set, .. } { !s.page_of(s.table(set).name) } else { false } })), ("shows", .Yes(keeps || asks_first)), ("home", fact(if pages.all.is_empty() { "" } else { s.page_label(pages.all[pages.start]) })), ("opens", .Yes(s.has_edits() || keeps || asks_first)),
+        ("signs", .Yes(signs)), ("shut", .Yes(signs && s.signs_only().is_some())), ("lists", .Many(d.lists.clone())), ("forms", .Many(d.forms.clone())), ("pieces", .Many(d.pieces.clone())), ("edits", s.edit_facts()), ("finds", .Yes(!s.all_seeks().is_empty())), ("pages", .Many(told)), ("start", start), ("unnamed", .Yes(pages.all.len() > 0 && pages.all[pages.start].name.is_empty())), ("confirms", s.asked_first()), ("keeps", .Yes(keeps)), ("inlists", .Yes(s.edits().any { e => if e.0 is .Edit { set, .. } { !s.page_of(s.table(set).name) } else { false } })), ("shows", .Yes(keeps || asks_first)), ("home", fact(if pages.all.is_empty() { "" } else { s.page_label(pages.all[pages.start]) })), ("opens", .Yes(s.has_edits() || keeps || asks_first)),
         ("refuses", .Yes(!alone || !s.said_guards().is_empty() || !s.refuses.is_empty())), ("clock", .Yes(alone && (!s.everys.is_empty() || s.knows_today()))), ("places", .Many(places.map { x => fact(x) })),
         ("asks", .Many(if alone { s.outsides.map { o => given.patterns.Fact.Of([("by", fact(o.m.by)), ("thing", fact(o.m.thing))]) } } else { [] }))])
 }

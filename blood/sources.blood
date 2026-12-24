@@ -299,7 +299,7 @@ fn Sql.known(w: Sql, l: Limit, things: Vec<str>) -> bool {
 }
 
 /// What of it breaks a promise, and which promises are also about something that was not read.
-pub fn Spec.broken_by(s: Spec, seen: Gathered) -> (Vec<str>, Vec<str>) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd, std.sys.IoError } {
+pub fn Spec.broken_by(s: Spec, seen: Gathered) -> (Vec<str>, Vec<str>) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, given.Odd, std.sys.IoError } {
     let all = s.gathered().spec.clone()
     all.sources.retain { x => seen.read.contains(x.m.thing) }
     let unknown = all.only_about(seen.read)

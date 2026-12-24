@@ -25,7 +25,7 @@ JSON over HTTP, under `/given/`. Names are Given's own, with their spaces: `"ope
 | | |
 |---|---|
 | `GET /given/view` | all that this person's page shows |
-| `GET /given/changes` | the same, and again each time it changes, as server-sent events. An event `still` comes every 15 seconds, so that a page knows the server is there |
+| `GET /given/changes` | the same, and again each time it changes, as server-sent events. An event `still` comes every 15 seconds, so that a page knows the server is there. `over` comes last, when this person was signed out or removed: the page then asks again, as whoever it is now |
 | `POST /given/ask` | asks for one change, and answers with what there is after it |
 
 ```json
@@ -51,7 +51,7 @@ The answer has one of these, and always `run`, `turn` and `view`:
 | `cannot` | 400 | the page has nothing that asks for this. Only somebody else's program sees it |
 | `failed` | 500 | something is wrong with the server. What it is stands in the server's own output, and not in the answer |
 
-`view` has `me`, `world` (the things, by what all of them are called, with the fields that are read), `sets` (who is in each list that a sentence makes) and `numbers`. All of it is as [this person may see it](../seeing/README.md): what is hidden from them isn't in it, and a hidden field isn't in its row. Where a sentence says that everyone may know how many issues there are, `counts` has that for each thing they belong to: `{"issues": {"author": {"1": 3}}}`. `run` is made up each time the server starts, and `turn` goes up when what this person sees changes, so a page can tell which of two views is the later one.
+`view` has `me`, `world` (the things, by what all of them are called, with the fields that are read), `sets` (who is in each list that a sentence makes) and `numbers`. All of it is as [this person may see it](../seeing/README.md): what is hidden from them isn't in it, and a hidden field isn't in its row. Where a sentence says that everyone may know how many issues there are, `counts` has that for each thing they belong to: `{"issues": {"author": {"1": 3}}}`. `run` is made up for each person each time the server starts, and `turn` goes up when what this person sees changes. So a page can tell which of two views is the later one: with the same `run` the one with the higher `turn`, and otherwise the one it asked for last. Without that, the page of someone who was removed would take the answer for nobody for old news, and go on showing what they saw.
 
 ### Long lists
 
@@ -80,6 +80,19 @@ The answer has one of these, and always `run`, `turn` and `view`:
 
 **No page waits for ever.** After ten seconds without an answer it asks again, three times, and then says that the server can't be reached and that it can't tell whether it was done. When nothing at all is heard for 40 seconds it says that what is there may be old, and connects again.
 
+## When people sign in
+
+With `People sign in with their email.` there is this as well. [Signing in](../signing-in/README.md) says what it has to hold.
+
+| | |
+|---|---|
+| `GET /given/enter#LINK` | a page of the server's own, with a button. What is after the `#` never goes to a server by itself |
+| `POST /given/enter` | `{"link"}`, and for the first person `"with"`: makes the cookie. With `"look": true` it only says who the link is for |
+| `POST /given/leave` | signs out, and with `"everywhere": true` everywhere |
+| `POST /given/known` | `{"id"}`: this person has read that a link was made for them |
+
+A `view` then has `signing`: `in`, `name`, `anyone` (is there anybody at all) and `notices`. The answer to a button that invites has `links`: `[{"id", "name", "link"}]`. That is the only time a link is ever said.
+
 ## What a target has to do
 
 For a page, `asking` in `target.json` says what is written in place of `files`: something with the same shape as the rules, that asks the server. A target that builds on `typescript` gets that from it. A form then has to wait for its answer, which is the only thing that had to change in the Svelte ones: `«if seam»await «end»`.
@@ -91,8 +104,9 @@ For a server, `serve` has `files` (written besides `files`), `run` (how it is st
 | `POST /given/situation` | `{"world", "next"}`: this is all there is now, and the ids go on from `next` |
 | `POST /given/do` | `{"change", "me"}`: makes a change that no button asks for, such as a day that goes by |
 | `POST /given/all` | everything there is, shown or not |
+| `POST /given/cookies` | `{"me"}`: only when people sign in. Three cookies: `mine` for this person, one that `ended`, and one that was `made up`. Everything the page asks for is then asked with the first, and tried with the others, which have to be worth nothing |
 
-And it believes who is asking: `?as=2` is the one with id 2, and `?as=0` is nobody.
+And where no sentence says how people sign in, it believes who is asking: `?as=2` is the one with id 2, and `?as=0` is nobody.
 
 ## The one in TypeScript
 
@@ -102,11 +116,12 @@ And it believes who is asking: `?as=2` is the one with id 2, and `?as=0` is nobo
 - A new field gets its first value in what was there already. When a sentence makes another kind of something that was kept, the server says which one it is about, and doesn't start.
 - A change that makes a number too big to be right is refused. Numbers are right up to 9,007,199,254,740,991.
 - What someone may not see never leaves it, and is no news to them when it changes.
-- `who.ts` is the only place that says who is asking and what they are sent.
+- `who.ts` is the only place that says what someone is sent, and `sign.ts` the only one that says who is asking.
 
 ## What isn't there
 
-- **It only answers this computer, for nobody can sign in.** `who.ts` says that everybody is nobody. Under `given run` a page can say who it is, to try things. Signing in is being designed, and until it is there the server listens to 127.0.0.1 alone and there is no setting for more.
+- **It only answers this computer.** It listens to 127.0.0.1 alone. What it takes to be reached from elsewhere is a later step of [signing in](../signing-in/README.md#in-this-order).
+- **Without a sentence that says how people sign in, everybody is nobody.** Then only `given run` lets a page say who it is, to try things.
 - **Only a page that builds on the one in TypeScript asks the server about what is hidden.** It is the page's target that tries both together. One with a try of its own can leave this out, and `given build` doesn't notice. Each way to ask is tried in up to 40 situations.
 - **Things a sentence gets from somewhere else stay in that SQLite file.** `Given users from @db.users` isn't connected to anything in a server.
 - **Ids tell how many there are.** They go up by one, so someone who gets number 40 knows about 39 others.

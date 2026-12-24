@@ -2,11 +2,21 @@
 // Deno. It answers "try", as build.blood says it.
 
 import { spawnSync } from 'node:child_process'
+import { createHash, randomBytes } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import * as module from 'node:module'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
+/** Why this isn't for whoever asks, where only people who are signed in may ask for anything. In a server that is asked of what comes in from
+ * outside, and here something is done straight away, also what no page asks for. The clock and what answers aren't anybody. */
+function shutOut({ only }, things, who, a) {
+  if (!only || a.do === 'tick' || a.do === 'answer' || a.set === 'today') return
+  const people = things.find((t) => t.set === only.set).table.rows
+  if (people.some((r) => r.id === who)) return
+  if (a.do === 'add' && a.set === only.set && !people.length && Object.entries(only.first).every(([f, v]) => a.row[f] === v)) return
+  return only.why
+}
 /** Does this to the code itself. Says whether it was done. */
 function done(code, names, things, a) {
   const t = things.find((x) => x.set === a.set)
@@ -109,9 +119,10 @@ export async function tryAll(dir, { names, me, cases, timed }) {
     for (const t of things) t.table.rows = world[t.set].map((r) => renamed(r, t.fields))
     begins(world, a.do === 'add' ? a.row.id : undefined)
     if (me) code.me.signIn(who)
-    const ok = done(code, names, things, a)
+    const shut = shutOut(names, things, who, a)
+    const ok = !shut && done(code, names, things, a)
     return {
-      ...(ok ? {} : { refused: code.refusal.value }),
+      ...(ok ? {} : { refused: shut ?? code.refusal.value }),
       world: Object.fromEntries(things.map((x) => [x.set, x.table.rows.map((r) => renamed(r, x.back))])),
       sets: Object.fromEntries(Object.entries(names.sets).map(([s, c]) => [s, code[c].rows.map((r) => r.id)])),
       numbers: Object.fromEntries(Object.entries(names.numbers).map(([n, c]) => [n, code[c].value])),
@@ -132,6 +143,7 @@ async function serveAll(dir, port, told) {
   const names = JSON.parse(readFileSync(told, 'utf8'))
   const code = await import(pathToFileURL(join(dir, 'index.ts')).href)
   const { serve, body } = await import(pathToFileURL(join(dir, 'serve.ts')).href)
+  let started
   const things = Object.entries(names.things).map(([set, t]) => ({ ...t, set, table: code[t.as], back: back(t.fields) }))
   const begins = numbered(code, things) // a case says the id of what it adds, which nobody can say to a server that people use
   const kept = (t) => started.store.load(t.set, t.table.blank).rows
@@ -143,6 +155,8 @@ async function serveAll(dir, port, told) {
       return {}
     },
     '/given/do': ({ change: a, me: who }) => {
+      const shut = shutOut(names, things, who, a)
+      if (shut) return { refused: shut }
       if (code.me) code.me.signIn(who)
       const ok = done(code, names, things, a)
       if (code.me) code.me.signIn(0)
@@ -156,7 +170,22 @@ async function serveAll(dir, port, told) {
     }),
   }
   const more = async (request, to, path) => { const say = answers[path]; if (!say || request.method !== 'POST') return false; to.end(JSON.stringify(say(await body(request)))); return true }
-  const started = await serve({ port: Number(port), file: ':memory:', pretend: true, more }, false)
+  // Where people sign in, they have a cookie here too, and so everything is tried with those: what one of each kind is worth is what this says.
+  let db
+  if (existsSync(join(dir, 'sign.ts'))) {
+    const { signs } = await import(pathToFileURL(join(dir, 'sign.ts')).href)
+    const signing = (around) => { db = around.db; return signs('trying')(around) }
+    answers['/given/cookies'] = ({ me: who }) => {
+      const name = db.prepare("SELECT value FROM given_app WHERE name = 'cookie'").all()[0].value
+      const session = (until) => {
+        const said = randomBytes(32).toString('base64url')
+        db.prepare('INSERT INTO given_sessions VALUES (?, ?, ?, ?)').run(createHash('sha256').update(said).digest('base64url'), who, Date.now(), until)
+        return `given-trying-${name}=${said}`
+      }
+      return { mine: who ? session(Date.now() + 1e8) : '', ended: session(1), 'made up': `given-trying-${name}=${randomBytes(32).toString('base64url')}` }
+    }
+    started = await serve({ port: Number(port), file: ':memory:', signs: signing, more }, false)
+  } else started = await serve({ port: Number(port), file: ':memory:', who: (request) => Number(new URL(request.url, 'http://x').searchParams.get('as')), more }, false)
   process.stdin.on('end', () => process.exit()).resume()
 }
 
@@ -165,9 +194,9 @@ async function serveAll(dir, port, told) {
  * Each way to ask is tried in up to `MOST_OFTEN` situations, taken from all over. Says what went wrong first, or nothing. */
 const MOST_OFTEN = 40
 const NEVER = 987654321
-async function givesAway(server, ask, { names, cases }) {
+async function givesAway(server, ask, as, { names, cases }) {
   const { there } = names
-  const post = async (me, what, dry) => { const r = await fetch(`${server}/given/ask?as=${me}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ask: what, dry }) }); return { code: r.status, text: await r.text() } }
+  const post = async (me, what, dry) => { await as(me); const r = await fetch(`${server}/given/ask?as=${me}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ask: what, dry }) }); return { code: r.status, text: await r.text() } }
   const plain = ({ code, text }) => `${code} ${text.replace(/"turn":\d+/, '"turn":0')}` // which time something is sent goes by what came before
   // Something else than what is there, as sending the same again would change nothing even where it is let through.
   const values = {}
@@ -185,7 +214,7 @@ async function givesAway(server, ask, { names, cases }) {
     const shown = (set) => all.seen.world[set] ?? []
     if (!there.parts.some((p) => shown(p.all).length)) return // then no list has anything to tell
     const same = JSON.stringify([all.seen.world, all.seen.sets])
-    const views = async (looks) => { const out = []; for (const l of looks) { const r = await fetch(`${server}/given/view?as=${me}&look=${encodeURIComponent(JSON.stringify(l))}`); const { view } = await r.json(); out.push(JSON.stringify([r.status, view?.parts, view?.world, view?.sets])) } return out }
+    const views = async (looks) => { await as(me); const out = []; for (const l of looks) { const r = await fetch(`${server}/given/view?as=${me}&look=${encodeURIComponent(JSON.stringify(l))}`); const { view } = await r.json(); out.push(JSON.stringify([r.status, view?.parts, view?.world, view?.sets])) } return out }
     for (const [set, rows] of Object.entries(world)) for (const r of rows) {
       const its = all.seen.world[set]?.find((x) => x.id === r.id)
       const put = (row) => ({ ...world, [set]: rows.flatMap((x) => (x !== r ? x : row ?? [])) })
@@ -276,6 +305,23 @@ async function tryWith(server, dir, { names, cases }) {
   const page = await import(pathToFileURL(join(dir, 'index.ts')).href)
   await page.start({ away: 'The server did not answer.', late: 'The server did not answer.' }, server)
   const { there } = names
+  // Where people sign in, a page is only believed by its cookie. One that ended, or that somebody made up, has to be worth what none is worth.
+  const cookies = new Map()
+  let mine, without
+  let links = [] // that were made since the last situation
+  if (there.signing) {
+    const send = globalThis.fetch
+    const bare = async (what, cookie) => { const { run, turn, ...said } = await (await send(`${server}/given/ask`, { ...what, headers: { ...what.headers, ...(cookie && { cookie }) }, signal: undefined })).json(); return JSON.stringify(said) }
+    globalThis.fetch = async (to, what = {}) => {
+      const r = await send(to, mine?.mine ? { ...what, headers: { ...what.headers, cookie: mine.mine } } : what)
+      if (!String(to).includes('/given/ask') || !mine) return r
+      links.push(...((await r.clone().json()).links ?? []))
+      const dry = { ...what, body: JSON.stringify({ ...JSON.parse(what.body), dry: true }) } // after it, as the first one gets the id that the case says
+      const none = await bare(dry)
+      for (const kind of ['ended', 'made up']) if ((await bare(dry, mine[kind])) !== none) without ??= `The server believes a cookie that ${kind === 'ended' ? 'ended' : 'it never gave to anyone'}.`
+      return r
+    }
+  }
   // Of a list that is shown some at a time the page has only what is on the screen, so here that is all of it, and the page is that of the one that is about to change.
   const parts = there.parts.map((p) => ({ ...p, on: page.partOf(p.name, page[p.as]) }))
   const ones = Object.entries(there.ones).map(([set, by]) => ({ set, by, on: page.pageOf(page[there.things[set].as]) }))
@@ -285,28 +331,34 @@ async function tryWith(server, dir, { names, cases }) {
     for (const o of ones) o.on.look(String(world[o.set].find((r) => r.id === a.id)?.[o.by] ?? ''))
   }
   const ask = async (what, message = {}) => { const r = await fetch(`${server}/given/${what}`, { method: 'POST', body: JSON.stringify(message) }); if (!r.ok) throw new Error(`${what}: ${await r.text()}`); return r.json() }
+  const as = async (me) => { if (there.signing) { if (!cookies.has(me)) cookies.set(me, await ask('cookies', { me })); mine = cookies.get(me) } }
   const in_ = (set, id) => !set || page[set].rows.some((r) => r.id === id)
   /** A link to what this person may not see is one that the page doesn't offer. */
   const offers = (t, said) => Object.entries(t.links ?? {}).every(([f, to]) => !said[f] || !there.things[to] || in_(there.things[to].as, said[f]))
   /** The page's own way to do this, if it has one. What it can't say has to be what it is until somebody does. */
-  const byPage = (a) => {
+  const byPage = (a, world) => {
     const t = there.things[a.set], one = (r) => r.id === a.id
     if (a.do === 'press') { const as = names.buttons[a.button]; return as in there.presses && in_(there.presses[as], a.id) && (() => page[as](a.id)) }
-    if (a.do === 'add') { const form = t?.adds.find((f) => f && Object.entries(a.row).every(([k, v]) => k === 'id' || f.includes(k) || v === names.things[a.set].blank[k])); return form && offers(t, a.row) && (() => page[t.as].add(renamed(Object.fromEntries(form.map((k) => [k, a.row[k]])), t.fields))) }
+    if (a.do === 'add') { if (a.set === there.signing && !world[a.set].length) return // the first one comes in by a link
+      const form = t?.adds.find((f) => f && Object.entries(a.row).every(([k, v]) => k === 'id' || f.includes(k) || v === names.things[a.set].blank[k])); return form && offers(t, a.row) && (() => page[t.as].add(renamed(Object.fromEntries(form.map((k) => [k, a.row[k]])), t.fields))) }
     if (a.do === 'set') return t && in_(t.as, a.id) && offers(t, a.with) && Object.keys(a.with).every((k) => t.changes[k]?.some((only) => only === true || (only && in_(only, a.id)))) && (() => page[t.as].set(one, renamed(a.with, t.fields)))
   }
   const results = []
   let asked = 0
   for (const { world, me, change } of cases) {
     await ask('situation', { world, next: change.do === 'add' ? change.row.id : undefined })
+    await as(me)
     page.me?.signIn(me)
     opens(world, change)
     await page.look()
     if (page.refusal.value === 'The server did not answer.') throw new Error(page.refusal.value)
-    const its = byPage(change)
+    links = []
+    const its = byPage(change, world)
     let refused
     if (its) { asked++; if (!(await page.change(its))) refused = page.refusal.value } else { refused = (await ask('do', { change, me })).refused; await page.look() }
     const all = await ask('all', { me })
+    // Who a link was made for has the flag that asked for it no more, as that was seen to. Up to there it has to be as the sentences say.
+    if (there.asked) for (const w of [all.world, all.seen?.world]) for (const { id } of links) { const r = w?.[there.signing].find((x) => x.id === id); if (r?.[there.asked]) without ??= 'A link was made, and the server still keeps that somebody asked for it.'; if (r) r[there.asked] = true }
     const now = all.seen ?? all // where somebody may not see everything, the page shows what they may
     // What the page shows has to be so as well, so it takes the place of what the server says about that. What it leaves out of what it reads is left out,
     // and of what is on the screen whole nothing may be missing.
@@ -327,7 +379,8 @@ async function tryWith(server, dir, { names, cases }) {
     for (const [n, as] of Object.entries(there.numbers)) now.numbers[n] = page[as].value
     results.push({ ...(refused === undefined ? {} : { refused }), ...all })
   }
-  const { wrong, tried } = await givesAway(server, ask, { names, cases })
+  if (without) return { results, asked, wrong: without }
+  const { wrong, tried } = await givesAway(server, ask, as, { names, cases })
   return { results, asked, hidden: tried, ...(wrong && { wrong }) }
 }
 

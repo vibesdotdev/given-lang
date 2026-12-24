@@ -84,7 +84,7 @@ fn Sql.rows_as_json(w: Sql, t: Thing) -> str {
 fn read_made(path: str) -> str needs { std.sys.Fs } fails { Stopped } { try { std.sys.Fs.read_text(path)? } catch { _ => fail Stopped { why: "$path is gone, or can't be read." } } }
 
 /// Asked and answered the same way as any other target: see build.blood.
-fn Spec.tried_in_sqlite(s: Spec, dir: str, all: given.Cases) -> std.json.Value needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, Untried, given.Odd, std.sys.IoError } {
+fn Spec.tried_in_sqlite(s: Spec, dir: str, all: given.Cases) -> std.json.Value needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, Untried, given.Odd, std.sys.IoError } {
     let w = Sql { spec: s.clone() }
     let m: view given.Machine = all.m
     let a = Asking { settings: "PRAGMA recursive_triggers = ON; PRAGMA foreign_keys = ON;" }

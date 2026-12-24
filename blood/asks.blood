@@ -49,7 +49,7 @@ priv fn spec_in(v: std.json.Value) -> given.english.Spec fails { Odd } {
 }
 priv fn upto_in(v: std.json.Value) -> u64 fails { Odd } { if member(v, "upto") is .Some(x) { number(x)?.to_u64() } else { 2 } }
 
-pub fn asked(v: std.json.Value) -> std.bytes.Bytes needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Odd } {
+pub fn asked(v: std.json.Value) -> std.bytes.Bytes needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Odd } {
     let ask = text_of(v, "ask")?
     if ask == "read" { return told(v)? }
     if ask == "readings" { return meant(v)? }

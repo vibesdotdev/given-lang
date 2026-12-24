@@ -7,7 +7,7 @@ const SYSTEM: str = "You turn what people write into sentences of a small contro
 
 /// Claude Code by default. GIVEN_MODEL picks the model, and GIVEN_COMMAND replaces the whole command: anything that
 /// takes a question on its input and answers on its output can be used. If that is empty, there is no model.
-fn ask_model(question: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+fn ask_model(question: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let asked = std.bytes.Bytes.new()
     asked.push_str(question)
     let own = std.sys.Env.var("GIVEN_COMMAND")
@@ -63,6 +63,7 @@ Answer with only a JSON array, in English: [{"n":1,"readings":[{"clear":["…"],
 fn question(program: str, lines: Vec<(u64, str)>, before: Vec<str>) -> str {
     let forms = ""
     for f in FORMS { forms.push("  $f\n") }
+    for f in SIGNING_FORMS { forms.push("  $f\n") }
     let asked = std.text.join(lines.map { l => "${l.0}. ${l.1}" }, "\n")
     let wrong = if before.is_empty() { "" } else { "\nWhat you answered before can't be used:\n${std.text.join(before, "\n")}\nAnswer again for the lines above, with sentences of only the kinds shown.\n" }
     "These are examples of every kind of sentence there is:\n$forms\n$HOW_IT_WORKS\n\nThis is a program. What says \"Not settled\" is not clear yet:\n$program\nIts author wrote these lines in their own words, and each will take the place of the sentence with its number:\n$asked\n\n$HOW_TO_ANSWER\n$wrong"
