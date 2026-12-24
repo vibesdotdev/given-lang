@@ -21,12 +21,14 @@
       { "write": "package.json", "copy": "run/package.json" },
       { "write": "package-lock.json", "copy": "run/package-lock.json" },
       { "write": "start.mjs", "copy": "run/start.mjs" },
+      { "write": "compiles.mjs", "copy": "run/compiles.mjs" },
       { "write": "vite.config.js", "copy": "run/vite.config.js" },
       { "write": "index.html", "by": "run-index" },
       { "write": "main.ts", "by": "run-main" }
     ],
     "install": ["npm", "install", "--ignore-scripts", "--no-fund", "--no-audit", "--loglevel=error"],
     "installs": "node_modules",
+    "compiles": ["node", "./compiles.mjs", "«built»"],
     "start": ["node", "./start.mjs", "«port»"],
     "address": "http://127.0.0.1:«port»/",
     "reloads": true

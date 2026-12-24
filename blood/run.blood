@@ -13,6 +13,7 @@ priv const GETS: str = "given add svelte"
 /// The one target that can be started: the one that was named, the one of the page, or the only one that was added.
 priv fn to_run(path: str, to: str) -> given.english.Kit needs { std.sys.Env, std.sys.Fs } fails { Halt, given.english.Stopped, std.sys.IoError } {
     let name = to.clone()
+    if name.is_empty() && std.sys.Fs.exists(made_of_at(path))? { name = made_with(path, load(path, Paint { on: false })?)? }
     if name.is_empty() {
         let can: Vec<str> = []
         let added = build_lock(path)?
@@ -49,6 +50,8 @@ priv fn made_ready(k: given.english.Kit, r: given.english.Running, path: str, di
     let files = k.around(known)?
     let put = given.english.placing(files, dir, lock.built_for(name).files, true)
     put.done(dir)?
+    // What was there before Given, or was changed since, is run as it is. Nobody should have to guess that.
+    for f in put.edited { std.sys.Stdio.write_out("${p.with(33, "left alone")}  $f: it is not as ${k.name} would write it, and is used as it is\n")? }
     lock.now_built(given.english.Output { target: name, files: put.now.clone(), agrees: .None })
     save(path, lock)?
     if r.install.is_empty() { return }
@@ -66,10 +69,11 @@ priv fn made_ready(k: given.english.Kit, r: given.english.Running, path: str, di
 }
 
 /// Checks and builds once. Whether the app is now what the sentences say, and whether anything in it changed.
-priv fn rebuilt(k: given.english.Kit, path: str, dir: str, upto: u64, first: bool, p: Paint) -> (bool, bool) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+priv fn rebuilt(k: given.english.Kit, path: str, dir: str, upto: u64, first: bool, named: bool, p: Paint) -> (bool, bool) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     let out = Printed {}
     let why = try {
         let spec = load(path, p)?
+        if std.sys.Fs.exists(made_of_at(path))? && !named { let with = made_with(path, spec)?; if with != k.name { fail Halt { why: "The app is now made with $with. To see that, stop this and run it again." } } }
         let lock = lock_of(path)?
         let known = check_file(path, spec, mut lock, upto, false, p, mut out)?
         if known == .Holds { lock.statements = given.english.meanings_of(spec)? }
@@ -77,6 +81,7 @@ priv fn rebuilt(k: given.english.Kit, path: str, dir: str, upto: u64, first: boo
         if known == .Holds {
             let b = given.english.build(spec, .Kit { kit: k.clone() }, "$dir/${k.name}", mut lock, upto, "$dir/.given/${k.name}", given.english.own_patterns(folder_of(path), k.name)?)?
             if !b.wrong.is_empty() { fail Halt { why: "${p.with(31, "What ${k.name} wrote does not do what the sentences say:")}\n${b.wrong}" } }
+            if !b.broken.is_empty() { fail Halt { why: "${p.with(31, "What ${k.name} would write can't be made into an app:")}\n  ${b.broken}" } }
             save(path, lock)?
             out = Printed {}
             for x in unsettled_in(spec, lock) { out.line("${p.with(33, "not in the app yet")}  Statement $x") }
@@ -101,6 +106,7 @@ priv fn rebuilt(k: given.english.Kit, path: str, dir: str, upto: u64, first: boo
 priv fn as_is(path: str) -> str needs { std.sys.Fs } {
     let files: Vec<given.english.File> = []
     gather(path, mut files)
+    for f in [made_of_at(path), build_lock_at(path)] { files.push(given.english.File { path: f.clone(), text: std.sys.Fs.read_text(f) ?? "" }) }
     let own = try { given.english.folder_files("${folder_of(path)}/patterns")? } catch { _ => [] }
     files.append_move(own)
     std.text.join(files.map { f => "${f.path}\n${f.text}" }, "\u{0}")
@@ -137,24 +143,27 @@ fn run_app(path: str, to: str, dir: str, upto: u64, p: Paint) needs { std.sys.En
     let name = given.english.base_name(app_name(path))
     let at = whole_path(if dir.is_empty() { "out/$name" } else { dir })?
     let was = as_is(path)
-    while !rebuilt(k, path, at, upto, true, p)?.0 { was = changed_from(was, path) }
+    while !rebuilt(k, path, at, upto, true, !to.is_empty(), p)?.0 { was = changed_from(was, path) }
     let port = free_port()?
     let known: Vec<(str, given.patterns.Fact)> = [("app", .Text(name.clone())), ("built", .Text(k.name.clone())), ("port", .Text("$port"))]
     made_ready(k, r, path, at, known, p)?
     let words = in_words(r.start, known)?
     let address = if r.address.is_empty() { "" } else { given.patterns.filled([], r.address, known)? }
+    // What was there before may have been edited by hand. It is started all the same, as what shows it can say more.
+    let c = given.english.compiled(.Kit { kit: k.clone() }, "$at/${k.name}", at)?
+    if !c.wrong.is_empty() { say_now("${p.with(31, "This can't be made into an app as it is:")}\n  ${c.wrong}") }
     let told = address.is_empty()
     let again = true
     while again {
         let child = started(words, k.needs, k.name, at)?
-        again = watched(k, r, path, at, upto, name, address, port, mut told, mut was, mut child, p)
+        again = watched(k, r, path, at, upto, !to.is_empty(), name, address, port, mut told, mut was, mut child, p)
         std.sys.IoChild.abort(move child)
     }
     fail Halt { why: "What showed the app has stopped by itself: ${std.text.join(words, " ")}" }
 }
 priv fn say_now(s: str) needs { std.sys.Stdio } { try { std.sys.Stdio.write_out("$s\n")? } catch { std.sys.IoError { .. } => {} } }
 /// Until what shows the app ends, or has to be started again.
-priv fn watched(k: given.english.Kit, r: given.english.Running, path: str, at: str, upto: u64, name: str, address: str, port: u16, mut told: bool, mut was: str, mut child: std.sys.IoChild, p: Paint) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Net } {
+priv fn watched(k: given.english.Kit, r: given.english.Running, path: str, at: str, upto: u64, named: bool, name: str, address: str, port: u16, mut told: bool, mut was: str, mut child: std.sys.IoChild, p: Paint) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Net } {
     let since = std.sys.Clock.now()
     loop {
         let ended = try { child.wait_within(if told { 300000000 } else { 50000000 })?.is_some() } catch { std.sys.IoError { .. } => true }
@@ -166,7 +175,7 @@ priv fn watched(k: given.english.Kit, r: given.english.Running, path: str, at: s
         let now = as_is(path)
         if now == was { continue }
         was = now
-        let (_, new) = try { rebuilt(k, path, at, upto, false, p)? } catch { std.sys.IoError { path: where_, .. } => { say_now("$where_ can't be read or written."); (false, false) } }
+        let (_, new) = try { rebuilt(k, path, at, upto, false, named, p)? } catch { std.sys.IoError { path: where_, .. } => { say_now("$where_ can't be read or written."); (false, false) } }
         if new && !r.reloads { return true }
     }
 }

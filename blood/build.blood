@@ -32,7 +32,7 @@ pub fn built_in(name: str) -> Option<Target> { match name { "blood" => .Some(.Bl
 /// Who does the writing: Given itself, when the target says that this is still so.
 fn Target.writer(t: Target) -> Target { if t is .Kit { kit } { if kit.inside { if built_in(kit.name) is .Some(b) { return b.clone() } } }; t.clone() }
 
-pub struct Built { written: Vec<str> = [], kept: u64 = 0, removed: Vec<str> = [], edited: Vec<str> = [], cases: u64 = 0, unchanged: bool = false, wrong: str = "", untried: str = "" }
+pub struct Built { written: Vec<str> = [], kept: u64 = 0, removed: Vec<str> = [], edited: Vec<str> = [], cases: u64 = 0, unchanged: bool = false, wrong: str = "", untried: str = "", broken: str = "" }
 struct Held { cases: u64, wrong: str }
 
 const NOTHING: str = "nothing could be tried, because no change in this program ever comes to an end"
@@ -97,6 +97,24 @@ pub fn Placing.done(p: Placing, dir: str) needs { std.sys.Fs } fails { std.sys.I
 fn Lock.built_for(l: Lock, name: str) -> Output { for b in l.built { if b.target == name { return b.clone() } }; Output { target: name.clone(), files: [], agrees: .None } }
 fn Lock.now_built(mut l: Lock, next: Output) { if (l.built.find_index { b => b.target == next.target }) is .Some(i) { l.built[i] = next.clone() } else { l.built.push(next.clone()) } }
 
+/// Why what is in this folder can't be made into an app, asked of what the target says for that. It needs what "given run" puts beside it: with
+/// `asked` false, that wasn't there. What somebody edited by hand can do what the sentences say and still be broken like this.
+pub struct Compiled { asked: bool, wrong: str = "" }
+pub fn compiled(target: Target, dir: str, beside: str) -> Compiled needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, std.sys.IoError } {
+    let .Kit { kit } = target else { return Compiled { asked: false } }
+    let .Some(r) = kit.run else { return Compiled { asked: false } }
+    if r.compiles.is_empty() { return Compiled { asked: false } }
+    if !r.installs.is_empty() && !std.sys.Fs.exists("$beside/${r.installs}")? { return Compiled { asked: false } }
+    for w in r.compiles { if w.starts_with("./") && !std.sys.Fs.exists("$beside/$w")? { return Compiled { asked: false } } }
+    let (program, gone) = found_program(r.compiles[0], kit.needs, false)
+    if !gone.is_empty() { return Compiled { asked: false } }
+    let words: Vec<str> = []
+    for w in r.compiles { words.push(given.patterns.filled([], w, [("built", .Text(std.path.relative(beside, dir)))])?) }
+    let ran = run(program, words.slice(1, words.len()), beside, std.bytes.Bytes.new())?
+    let why = std.text.trim("${ran.err}\n${ran.out}")
+    Compiled { asked: true, wrong: if ran.ok { "" } else if why.is_empty() { "${std.text.join(words, " ")} did not end well, and didn't say why." } else { why.clone() } }
+}
+
 /// `own`: patterns of whoever makes the app. With `aside`, it is tried in that folder first, and `dir` stays as it was unless it does what the sentences say.
 pub fn build(spec: Spec, target: Target, dir: str, mut lock: Lock, upto: u64, aside: str = "", own: Vec<File> = []) -> Built needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd, std.sys.IoError } {
     let units = units(spec, target, own)?
@@ -110,8 +128,9 @@ pub fn build(spec: Spec, target: Target, dir: str, mut lock: Lock, upto: u64, as
         if std.sys.Fs.exists(aside)? { std.sys.Fs.remove_tree(aside)? }
         for u in units { write("$aside/${u.path}", if out.edited.contains(u.path) { std.sys.Fs.read_text("$dir/${u.path}") ?? u.text.clone() } else { u.text.clone() })? }
         let h = hold(spec, target, aside, upto)?
+        if h.wrong.is_empty() { h.broken = compiled(target, aside, folder(dir))?.wrong }
         std.sys.Fs.remove_tree(aside)?
-        if !h.wrong.is_empty() { return h }
+        if !h.wrong.is_empty() || !h.broken.is_empty() { return h }
         held = .Some(h)
     }
     put.done(dir)?

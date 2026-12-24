@@ -5,7 +5,7 @@ namespace given.english
 
 pub const MANIFEST: str = "target.json"
 const MADE_FOR: i64 = 3 // of a published program: see core.blood
-const ABLE: str = "rules keeping pages sections serving asking running reading"
+pub const ABLE: str = "rules keeping pages sections serving asking running reading"
 /// What it can do, as it is told.
 fn able(what: str) -> str {
     match what {
@@ -20,7 +20,7 @@ pub struct Wrote { path: str, by: str = "", copy: str = "", each: str = "", so: 
 pub struct Wanted { programs: Vec<str>, least: str = "", name: str, from: str = "" }
 pub struct BuiltOn { name: str, version: str, at: str = "" }
 /// How to see what it wrote.
-pub struct Running { files: Vec<Wrote> = [], install: Vec<str> = [], installs: str = "", start: Vec<str>, address: str = "", reloads: bool = false }
+pub struct Running { files: Vec<Wrote> = [], install: Vec<str> = [], installs: str = "", compiles: Vec<str> = [], start: Vec<str>, address: str = "", reloads: bool = false }
 /// How a page is put in a situation, to be looked at. Without anything to start, Given hands out the files itself.
 pub struct Looking { start: Vec<str> = [], address: str = "" }
 pub struct Kit {
@@ -44,6 +44,7 @@ pub fn Kit.runs(k: Kit) -> Vec<(str, str)> {
     if !k.program.is_empty() { out.push(("given build", std.text.join(k.program, " "))) }
     if k.run is .Some(r) {
         if !r.install.is_empty() { out.push(("given run", std.text.join(r.install, " "))) }
+        if !r.compiles.is_empty() { out.push(("given build and run", std.text.join(r.compiles, " "))) }
         out.push(("given run", std.text.join(r.start, " ")))
     }
     out
@@ -247,8 +248,8 @@ pub fn read_kit(all: Vec<File>, at: str, called: str) -> Kit fails { Stopped } {
     }
     if given.member(v, "run") is .Some(r) {
         let what = "\"run\""
-        p.only(r, "files install installs start address reloads", what)?
-        let run = Running { files: p.wrote(r, k, "files", what)?, install: p.words(r, "install", what)?, installs: p.text(r, "installs", what)?, start: p.words(r, "start", what)?, address: p.text(r, "address", what)?, reloads: p.yes(r, "reloads", what)? }
+        p.only(r, "files install installs compiles start address reloads", what)?
+        let run = Running { files: p.wrote(r, k, "files", what)?, install: p.words(r, "install", what)?, installs: p.text(r, "installs", what)?, compiles: p.words(r, "compiles", what)?, start: p.words(r, "start", what)?, address: p.text(r, "address", what)?, reloads: p.yes(r, "reloads", what)? }
         if run.start.is_empty() { fail p.wrong("\"run\" doesn't say how to \"start\" it, such as [\"node\", \"./server.mjs\"].") }
         if !run.installs.is_empty() { if unsafe_path(run.installs) is .Some(why) { fail p.wrong("installing makes ${run.installs}, and $why.") } }
         if !run.address.is_empty() && !local(run.address) { fail p.wrong(LOCAL) }

@@ -1,0 +1,215 @@
+namespace given
+
+// app.build.given: what an app is made of, in sentences of their own, because what an app does isn't changed by it. Such as "Build the page with
+// Svelte.". The smaller part wins: a section is on the page, and can be in something else all the same. What isn't mentioned goes with what it
+// is in. All of it is held to the app and to what each target can do, before anything is written.
+
+priv const MADE_FORMS: str = "  Build the page with Svelte.
+  Build the server with Blood.
+  Build the section \"Prices\" with Blood.
+  Build the \"Send invoice\" button on the server with TypeScript.
+  Keep everything in Postgres."
+
+pub enum Place { Page, Server, Section { title: str }, Button { label: str }, Keeping }
+/// One sentence. `with`: the target as it is called with "given add".
+pub struct MadeOf { what: Place, with: str, line: u64 }
+
+/// What an app is made of is beside it: shop.build.given for shop.given.
+fn made_of_at(app: str) -> str { "${app_name(app)}.build.given" }
+
+/// How a target is written in a sentence.
+priv fn shown_as(name: str) -> str {
+    match name { "typescript" => "TypeScript", "sqlite" => "SQLite", "mysql" => "MySQL", _ => "${std.text.upper(given.english.cut(name, 0, 1))}${given.english.cut(name, 1, name.len)}" }
+}
+priv fn Place.said(w: Place) -> str { match w { .Page => "the page", .Server => "the server", .Section { title } => "the section \"$title\"", .Button { label } => "the \"$label\" button on the server", .Keeping => "everything" } }
+pub fn MadeOf.say(p: MadeOf) -> str { if p.what is .Keeping { "Keep everything in ${shown_as(p.with)}." } else { "Build ${p.what.said()} with ${shown_as(p.with)}." } }
+fn same_place(a: Place, b: Place) -> bool { a.said() == b.said() }
+
+/// The words at the front, in any case, and without them what is left.
+priv fn past(words: str, front: str) -> Option<str> {
+    if words.len >= front.len { if std.text.lower(given.english.cut(words, 0, front.len)) == front { return .Some(std.text.trim(given.english.cut(words, front.len, words.len))) } }
+    .None
+}
+/// What is in quotes at the front, and what is left.
+priv fn in_quotes(words: str) -> Option<(str, str)> {
+    if !words.starts_with("\"") { return .None }
+    let rest = given.english.cut(words, 1, words.len)
+    let end = std.text.find(rest, "\"") ?? { return .None }
+    if end == 0 { return .None }
+    .Some((given.english.cut(rest, 0, end), std.text.trim(given.english.cut(rest, end + 1, rest.len))))
+}
+priv fn without_stop(s: str) -> str { if s.ends_with(".") { given.english.cut(s, 0, s.len - 1) } else { s.clone() } }
+/// A sentence over several lines has all the spaces of those between its words. What is in quotes stays as it is.
+priv fn one_space(s: str) -> str {
+    let all: Vec<str> = []
+    for p in s.split("\"") { let x = p.clone(); if all.len() % 2 == 0 { while x.contains("  ") { x = x.replace("  ", " ") } }; all.push(x) }
+    std.text.join(all, "\"")
+}
+priv fn one_part(s: given.english.Sentence) -> Option<MadeOf> {
+    let words = one_space(without_stop(s.words))
+    let what: Place = .Page
+    let rest = ""
+    if past(words, "keep everything in ") is .Some(x) { what = .Keeping; rest = "with $x" }
+    else {
+        let .Some(b) = past(words, "build ") else { return .None }
+        let b = past(b, "the ") ?? b.clone()
+        if past(b, "page ") is .Some(x) { rest = x.clone() }
+        else if past(b, "server ") is .Some(x) { what = .Server; rest = x.clone() }
+        else if past(b, "section ") is .Some(x) { let .Some((title, left)) = in_quotes(x) else { return .None }; what = .Section { title }; rest = left }
+        else if in_quotes(b) is .Some((label, left)) { what = .Button { label }; rest = past(left, "button on the server ") ?? { return .None } }
+        else { return .None }
+    }
+    let .Some(name) = past(rest, "with ") else { return .None }
+    let name = std.text.lower(name).replace(" ", "-")
+    if !given.english.is_target_name(name) { return .None }
+    .Some(MadeOf { what, with: name, line: s.line })
+}
+priv fn its_text(at: str) -> str needs { std.sys.Fs } fails { Halt } { try { std.sys.Fs.read_text(at)? } catch { _ => fail Halt { why: "$at can't be read as text." } } }
+/// Only read, and not yet held to anything.
+fn made_in(text: str, at: str) -> Vec<MadeOf> fails { Halt } {
+    let all = try { given.english.sentences(text)? } catch { given.english.Trouble { line, message, hint, .. } => fail Halt { why: "$at:$line $message.${if hint.is_empty() { "" } else { "\n$hint" }}" } }
+    let out: Vec<MadeOf> = []
+    for s in all {
+        let .Some(p) = one_part(s) else { fail Halt { why: "$at:${s.line} I don't know this kind of sentence here: \"${without_stop(s.words)}\".\nThis file only says what the app is made of, such as:\n$MADE_FORMS" } }
+        for q in out { if same_place(q.what, p.what) { fail Halt { why: "$at:${p.line} Line ${q.line} already says what ${if p.what is .Keeping { "everything is kept in" } else { "${p.what.said()} is built with" }}. Keep one of them." } } }
+        out.push(p)
+    }
+    out
+}
+
+/// What makes a part: what was said of it, or else of what it is in.
+pub fn who_makes(parts: Vec<MadeOf>, what: Place) -> str {
+    for p in parts { if same_place(p.what, what) { return p.with.clone() } }
+    match what { .Section { .. } => who_makes(parts, .Page), .Button { .. } => who_makes(parts, .Server), _ => "" }
+}
+
+// ---- held to the app, and to what each target can do
+
+/// What a target can do. One that is still written in here says so in its folder, if it has one.
+priv struct Able { name: str, can: Vec<str>, keeps: Vec<str> = [] }
+priv fn able_to(name: str, app: str) -> Able needs { std.sys.Env, std.sys.Fs } fails { Halt, given.english.Stopped, std.sys.IoError } {
+    let all: Vec<str> = given.english.ABLE.split(" ").map { w => w.clone() }
+    let t = target_of(name, app)?
+    if t is .Kit { kit } { return Able { name: name.clone(), can: all.filter { w => kit.does(w) }, keeps: kit.keeps.clone() } }
+    let files = given.english.target_files(name)
+    if !files.is_empty() { let k = given.english.read_kit(files, "", name)?; return Able { name: name.clone(), can: k.can.clone(), keeps: k.keeps.clone() } }
+    Able { name: name.clone(), can: if given.english.among(name, "sqlite postgres mysql") { ["rules", "keeping"] } else { ["rules"] } }
+}
+priv fn of(able: Vec<Able>, name: str) -> Able { for a in able { if a.name == name { return a.clone() } }; Able { name: name.clone(), can: [] } }
+priv fn Able.must(a: Able, what: str, at: str, line: u64) fails { Halt } {
+    if a.can.contains(what) { return }
+    fail Halt { why: "$at:$line ${shown_as(a.name)} can't ${given.english.able(what)}. It can ${given.english.listed(a.can.map { w => given.english.able(w) }, "and")}." }
+}
+
+/// What the app is made of, if that was said. Everything in it is there, and can be done.
+fn made_of(app: str, spec: given.english.Spec) -> Vec<MadeOf> needs { std.sys.Env, std.sys.Fs } fails { Halt, given.english.Stopped, std.sys.IoError } {
+    let at = made_of_at(app)
+    if !std.sys.Fs.exists(at)? { return [] }
+    let parts = made_in(its_text(at)?, at)?
+    if parts.is_empty() { fail Halt { why: "$at doesn't say yet what the app is made of. Such as:\n$MADE_FORMS" } }
+    let added = build_lock(app)?
+    let able: Vec<Able> = []
+    for p in parts { if !(able.any { a => a.name == p.with }) {
+        if !(added.any { l => l.name == p.with }) && given.english.built_in(p.with).is_none() { fail Halt { why: "$at:${p.line} ${shown_as(p.with)} was not added to this app. If there is such a target: given add ${p.with}" } }
+        able.push(able_to(p.with, app)?)
+    } }
+    let page = who_makes(parts, .Page)
+    let server = who_makes(parts, .Server)
+    let titles = spec.placed().titles()
+    let labels: Vec<str> = []
+    for b in spec.buttons { if !labels.contains(b.m.label) { labels.push(b.m.label.clone()) } }
+    for p in parts {
+        let a = of(able, p.with)
+        match p.what {
+            .Page => a.must("pages", at, p.line)?
+            .Server => a.must("serving", at, p.line)?
+            .Section { title } => {
+                if !titles.contains(title) { fail Halt { why: "$at:${p.line} The page has no section \"$title\". ${if titles.is_empty() { "It has no sections: put something in one first, such as \"Put … in a section called \"$title\".\"" } else { "It has ${given.english.listed(titles.map { t => "\"$t\"" }, "and")}." }}" } }
+                if page.is_empty() { fail Halt { why: "$at:${p.line} The section is on the page, and nothing says what that is built with. Say \"Build the page with ….\" too." } }
+                a.must(if page == p.with { "pages" } else { "sections" }, at, p.line)?
+                if page != p.with { of(able, page).must("sections", at, p.line)? }
+            }
+            .Button { label } => {
+                if !labels.contains(label) { fail Halt { why: "$at:${p.line} There is no \"$label\" button. ${if labels.is_empty() { "The app has no buttons." } else { "There is ${given.english.listed(labels.map { t => "\"$t\"" }, "and")}." }}" } }
+                if server.is_empty() { fail Halt { why: "$at:${p.line} The button is on the server, and nothing says what that is built with. Say \"Build the server with ….\" too." } }
+                if server != p.with { a.must("asking", at, p.line)? }
+            }
+            .Keeping => {
+                a.must("keeping", at, p.line)?
+                if !server.is_empty() && server != p.with { let s = of(able, server); if !s.keeps.contains(p.with) { fail Halt { why: "$at:${p.line} A server in ${shown_as(server)} can't keep things in ${shown_as(p.with)}. It can keep them in ${given.english.listed(s.keeps.map { k => shown_as(k) }, "or")}." } } }
+            }
+        }
+    }
+    parts
+}
+
+/// Which target makes an app when nobody said it with --to: the one its parts name, or the only one that was added.
+fn made_with(app: str, spec: given.english.Spec) -> str needs { std.sys.Env, std.sys.Fs } fails { Halt, given.english.Stopped, std.sys.IoError } {
+    let names: Vec<str> = []
+    for p in made_of(app, spec)? { if !names.contains(p.with) { names.push(p.with.clone()) } }
+    // This is the one place that says so. Whoever puts several together starts here, with `made_of` and `who_makes`.
+    if names.len() > 1 { fail Halt { why: "${made_of_at(app)} is right, but I can't put ${given.english.listed(names.map { n => shown_as(n) }, "and")} together in one app yet, so nothing was written. Each can be built by itself: given build $app --to ${names[0]}" } }
+    if names.len() == 1 { return names[0].clone() }
+    // What another one builds on came along with it, and nobody asked for that by itself.
+    let added = build_lock(app)?
+    let under: Vec<str> = []
+    for l in added { for b in kept_target(l, added, app, 0)?.on { under.push(b.name.clone()) } }
+    let asked: Vec<str> = []
+    for l in added { if !under.contains(l.name) { asked.push(l.name.clone()) } }
+    if asked.len() == 1 { return asked[0].clone() }
+    if asked.len() > 1 { fail Halt { why: "${given.english.listed(asked.map { n => shown_as(n) }, "and")} were added. Say which one to build with, such as --to ${asked[0]}, or in ${made_of_at(app)} what each of them makes:\n$MADE_FORMS" } }
+    ""
+}
+
+// ---- the file by itself: "given read" and "given fmt"
+
+/// The same sentences as they are said back, one on a line. Notes and empty lines stay where they are.
+fn parts_tidied(text: str, at: str) -> str fails { Halt } {
+    let parts = made_in(text, at)?
+    let out: Vec<str> = []
+    let i: u64 = 0
+    let line: u64 = 0
+    for l in text.split("\n") {
+        line += 1
+        let bare = std.text.trim(l)
+        if bare.is_empty() || bare.starts_with("#") { out.push(bare.clone()); continue }
+        let was = out.len()
+        while i < parts.len() { if parts[i].line != line { break }; out.push(parts[i].say()); i += 1 }
+        let said = given.english.without_note(l)
+        let note = std.text.trim(given.english.cut(l, said.len, l.len))
+        if !note.is_empty() { if out.len() > was { out[out.len() - 1] = "${out[out.len() - 1]} $note" } else { out.push(note.clone()) } }
+    }
+    std.text.join(out, "\n")
+}
+/// Reads or formats such a file. Whether the command was one for it.
+fn made_of_command(words: Vec<str>) -> Option<u8> needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let path = ""
+    for w in words.slice(1, words.len()) { if w.ends_with(".build.given") { path = slashed(w) } }
+    if path.is_empty() { return .None }
+    let app = "${given.english.cut(path, 0, path.len - 12)}.given"
+    let code: u8 = 0
+    let why = try {
+        if !std.sys.Fs.exists(path)? { fail Halt { why: "There is no file $path." } }
+        let text = its_text(path)?
+        if words[0] == "read" && words.len() == 2 {
+            let n: u64 = 0
+            let p = Paint { on: std.sys.Stdio.is_tty(1) }
+            let parts = if std.sys.Fs.exists(app)? { let _ = made_in(text, path)?; made_of(app, load(app, p)?)? } else { made_in(text, path)? }
+            for x in parts { n += 1; std.sys.Stdio.write_out("$n  ${x.say()}\n")? }
+        }
+        else if words[0] == "fmt" && (words.len() == 2 || (words.len() == 3 && (words.contains("--check") || words.contains("--show")))) {
+            let now = parts_tidied(text, path)?
+            if now == text { std.sys.Stdio.write_out("$path is clear already.\n")? }
+            else if words.contains("--check") { std.sys.Stdio.write_out("$path would change.\n")?; code = 1 }
+            else if words.contains("--show") { std.sys.Stdio.write_out(now)? }
+            else { std.sys.Fs.write(path, std.bytes.of_str(now))?; std.sys.Stdio.write_out("$path is written anew.\n")? }
+        }
+        else { fail Halt { why: "$path says what an app is made of, and can be used with \"given read\" and \"given fmt\". The app itself is $app." } }
+        ""
+    } catch {
+        Halt { why, .. } | given.english.Stopped { why } => why
+        std.sys.IoError { path: at, .. } => "$at can't be read or written."
+    }
+    if !why.is_empty() { std.sys.Stdio.eprintln(why); return .Some(1) }
+    .Some(code)
+}

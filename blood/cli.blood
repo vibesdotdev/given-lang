@@ -7,6 +7,7 @@ given now FILE.given       the program as it is now, without what was replaced
 given why FILE.given 12    how statement 12 came to be, and what rests on it
 given check FILE.given     find sentences that break, fight or loop
 given fmt FILE.given       make what you wrote clear, and ask only what has to be asked
+given build FILE.given     check, then generate with the target you added, or as FILE.build.given says
 given build FILE.given --to TARGET   check, then generate: typescript, svelte, sqlite, postgres, mysql or blood, or a target of your own: --to ./my-target
 given add TARGET           get a target for the app in this folder: a name, a folder or an address. Only \"given add\" gets all it had
 given run FILE.given       the app as people will see it, and again whenever a sentence changes
@@ -253,7 +254,10 @@ priv fn build_file(path: str, spec: given.english.Spec, mut lock: given.english.
     for f in b.edited { out.line("  ${p.with(31, "left alone")} $f: it was edited by hand.${if f.ends_with(".css") { "" } else { " \"given lift\" can turn the edit into a sentence." }}") }
     if !b.wrong.is_empty() { fail Halt { why: "${p.with(31, "The generated code does not do what the sentences say:")}\n${b.wrong}" } }
     if !b.untried.is_empty() { fail Halt { why: "${p.with(1, "Written, but not tried.")} ${b.untried} With that in place, build again.", code: 2 } }
+    let c = given.english.compiled(target, at, folder_of(at))?
+    if !c.wrong.is_empty() { fail Halt { why: "${p.with(31, "The rules do what the sentences say, but this can't be made into an app:")}\n  ${c.wrong}" } }
     out.line("  behaves as the sentences say in all ${b.cases} changes tried${if b.unchanged { p.dim(" (unchanged)") } else { "" }}")
+    if target is .Kit { kit } { if kit.run is .Some(r) { if !r.compiles.is_empty() { out.line(if c.asked { "  can be made into an app" } else { p.dim("  whether it can be made into an app was not tried, as what that takes is not here: given run gets it") }) } } }
     if !looking { return }
     let r = given.english.look(spec, at, upto)?
     if !r.wrong.is_empty() { fail Halt { why: "${p.with(31, "The page does not show or do what the sentences say:")}\n${r.wrong}" } }
@@ -262,6 +266,7 @@ priv fn build_file(path: str, spec: given.english.Spec, mut lock: given.english.
 
 /// Do what these words ask. How it went, as a program says it: 0 is well.
 pub fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Net } fails { std.sys.IoError } {
+    if words.len() > 1 { if words[0] != "add" && words[0] != "run" { if made_of_command(words)? is .Some(code) { return code } } }
     if !words.is_empty() { if words[0] == "fmt" { return format_command(words)? }; if words[0] == "add" { return add_command(words)? }; if words[0] == "run" { return run_command(words)? }; if words[0] == "pack" { return pack_command(words)? } }
     let out = Printed {}
     let p = Paint { on: std.sys.Stdio.is_tty(1) }
@@ -316,6 +321,8 @@ pub fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.P
         else if verb == "why" { show_why(path, spec, if rest.len() > 2 { rest[2].clone() } else { "" }, upto, p, mut out)? }
         else if verb == "core" { let j = given.english.Json.new(); j.core(given.english.lower(spec)); out.line(std.text.from_utf8_lossy(given.english.spaced(j.out))) }
         else {
+            // What it is made of is held to the app first, so that nothing is written when a part of it can't be.
+            if verb == "build" { if to.is_empty() { to = made_with(path, spec)? } else { let _ = made_of(path, spec)? } }
             let lock = lock_of(path)?
             let known = check_file(path, spec, mut lock, upto, proved, p, mut out)?
             ok = known == .Holds || (known == .Unsure && guessing)

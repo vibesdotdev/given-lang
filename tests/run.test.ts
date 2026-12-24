@@ -39,7 +39,7 @@ function app(files: Record<string, string>, target = 'tiny') {
   }
   const said = () => (existsSync(join(at, 'said')) ? readFileSync(join(at, 'said'), 'utf8') : '')
   const address = async (ms?: number) => { await until(`an address in ${said()}`, () => /is at http/.test(said()), ms); return /is at (http\S+)/.exec(said())![1]! }
-  return { at, add, start, said, address, wrong: () => readFileSync(join(at, 'wrong'), 'utf8'), says: (text: string) => appendFileSync(join(at, 'app.given'), `${text}\n`), run: (...more: string[]) => given(['run', 'app.given', ...more], at, env) }
+  return { at, env, add, start, said, address, wrong: () => readFileSync(join(at, 'wrong'), 'utf8'), says: (text: string) => appendFileSync(join(at, 'app.given'), `${text}\n`), run: (...more: string[]) => given(['run', 'app.given', ...more], at, env) }
 }
 const page = async (at: string) => { try { return await (await fetch(at)).text() } catch { return '' } }
 
@@ -113,6 +113,16 @@ test('Svelte: the page of an app is there, from what npm has', async () => {
   expect(await page(at)).toContain('<title>app</title>')
   expect(await page(`${at}main.ts`)).toContain('svelte/App.svelte')
   expect((await fetch(`${at}svelte/App.svelte`)).status).toBe(200)
+  // An edited page that can't be made into one is noticed, by both.
+  const f = join(x.at, 'out/app/svelte/App.svelte')
+  const good = readFileSync(f, 'utf8')
+  writeFileSync(f, `${good}\n{#if}`)
+  const b = given(['build', 'app.given'], x.at, x.env)
+  expect([b.code, b.err]).toEqual([1, expect.stringMatching(/can't be made into an app:\n  App\.svelte:\d+/)])
+  x.says('A note has a title.')
+  await until('the reason', () => /would write can't be made into an app:\s+App\.svelte/.test(x.said()))
+  writeFileSync(f, good)
+  expect(given(['build', 'app.given'], x.at, x.env).out).toContain('  can be made into an app')
   p.kill(9)
   await until('the end of Vite', async () => (await page(at)) === '')
 }, 120000)

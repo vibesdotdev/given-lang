@@ -149,6 +149,25 @@ describe('adding one', () => {
   })
 })
 
+test('patterns beside the app go before those of a target, and one for that target alone before those for all', () => {
+  const only = { on: { typescript: { version: '0.1', at: 'logic' } }, patterns: 'patterns', files: [{ write: 'a.txt', by: 'a' }, { write: 'b.txt', by: 'b' }, { write: 'c.txt', by: 'c' }], program: undefined }
+  const x = place({ 'shelf/mine/target.json': JSON.stringify(manifest(only)), 'shelf/mine/patterns/a.txt': 'theirs', 'shelf/mine/patterns/b.txt': 'theirs', 'shelf/mine/patterns/c.txt': 'theirs', 'patterns/a.txt': 'mine', 'patterns/b.txt': 'mine', 'patterns/mine/b.txt': 'for this one' })
+  copied(resolve('targets/typescript'), join(x.at, 'shelf/typescript'))
+  expect(x.says('add', 'mine').err).toBe('')
+  const r = x.says('build', 'app.given', '--to', 'mine')
+  expect([r.err, ...['a', 'b', 'c'].map((f) => readFileSync(join(x.at, `out/app/mine/${f}.txt`), 'utf8').trim())]).toEqual(['', 'mine', 'for this one', 'theirs'])
+})
+
+test('a target for React, made of patterns alone, is added and built with', () => {
+  const x = place({ 'app.given': `${TODO}\nShow todos as a list with title.\n` })
+  copied(resolve('design/targets/looks/react'), join(x.at, 'shelf/react'))
+  copied(resolve('targets/typescript'), join(x.at, 'shelf/typescript'))
+  expect(x.says('add', 'react').err).toBe('')
+  const r = x.says('build', 'app.given')
+  expect(r.err).toBe('')
+  expect(r.out).toMatch(/wrote App\.tsx[^]*behaves as the sentences say in all \d+ changes tried/)
+})
+
 describe('from an address', () => {
   const served = async (body: (path: string) => string | Response, work: (at: string) => Promise<void>) => {
     const s = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: (r) => { const b = body(new URL(r.url).pathname); return typeof b === 'string' ? new Response(b) : b } })

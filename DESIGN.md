@@ -439,7 +439,8 @@ the most the checker had, and with names of 62 letters without a space:
 
 ## Targets from anywhere
 
-Six targets live here: Blood, TypeScript, Svelte, SQLite, Postgres and MySQL. Any other is a program: `given build app.given --to ./my-target`. It reads one JSON
+Six targets live here: Blood, TypeScript, Svelte, SQLite, Postgres and MySQL. Any other is a program, or
+[a folder that says what it is](design/targets/folder.md) and can come from elsewhere with `given add`: `given build app.given --to ./my-target`. The program reads one JSON
 message from its input, writes one answer and stops, so it can be written in anything.
 
 | Sent | Answered with |
