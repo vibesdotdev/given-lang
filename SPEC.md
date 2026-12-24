@@ -69,7 +69,9 @@ A target is something Given hands to the AI, so that it starts from good work an
 | **Instructions** | how to use it well, what to stay away from, and commands that have to pass | all of them |
 | **Settings** | what your Given can say about it, and what that becomes in the spec | Postgres: which version, a container in development, a secret in production |
 
-A language or a framework usually has a starter. A database usually doesn't: Postgres, MySQL and SQLite have instructions and settings.
+A language or a framework usually has a starter.
+
+**Open: data.** A database isn't a target like the others, and may need a kind of integration of its own. What that looks like is still to be talked about, and nothing is built for it until then. The row about Postgres above is a first idea and not a decision. What is decided: Given doesn't write tables, triggers or queries itself.
 
 - Targets are apart from the core, and the core doesn't know any of them by name. Anybody can make one, change one and share it.
 - Without a target it works too. "The server is written in Go" is enough, and the AI does its best with that.
@@ -92,7 +94,7 @@ What the core does have to know is how to use a finished thing from outside, to 
 The to-do app in `examples/todo`, all the way round:
 
 1. Read the files and make the spec, and rewrite what doesn't make one.
-2. Make the checks, build all pieces at once, and go round until they pass, with a real Postgres in Docker.
+2. Make the checks, build all pieces at once, and go round until they pass, with a real Postgres in Docker. How data is connected is talked about first (see 7).
 3. Start it, and use it.
 4. Studio: click, comment, and see the Given and then the app change.
 
