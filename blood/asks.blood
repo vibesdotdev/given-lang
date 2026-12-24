@@ -12,6 +12,7 @@ namespace given
 //   hold      holds what is in "out" already to the sentences, with at most "most" changes
 //   compare   the shortest situations in which the file at "path" and the one at "other" do different things, up to "upto" of each thing
 //   lift      sentences for the code in "files"
+//   pattern   what the pattern called "name" writes for the "facts": "files" are patterns, each with its path as its name, and "small" is the text with small ones
 //
 // The other messages are about a program in its published form: those in main.blood.
 
@@ -83,6 +84,11 @@ pub fn asked(v: std.json.Value) -> std.bytes.Bytes needs { std.sys.Env, std.sys.
                 j.close(']')
                 j.texts("unsure", l.unsure)
                 j.texts("unknown", l.unknown)
+            }
+            "pattern" => {
+                let all = given.patterns.read_small(maybe_text(v, "small")? ?? "")?
+                for f in files_in(v)? { all.push(given.patterns.read_pattern(f.path, f.text)?) }
+                j.says("text", given.patterns.written_by(all, text_of(v, "name")?, given.patterns.facts_in(need(v, "facts")?)?)?)
             }
             _ => fail Odd { what: "I don't know how to answer \"$ask\"." }
         }

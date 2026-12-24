@@ -1,0 +1,267 @@
+namespace given.patterns
+
+// How a target says what something looks like: its own text, with gaps between « and ».
+//
+//   «title»                 what is known by that name, and «one.label» is the label of one
+//   «camel set.name»        in another form: see `formed` for all of them. "Text" in quotes is itself, and what follows is put after it
+//   «each x in list» … «between» … «end»
+//   «if x» … «else if not y is "flag"» … «else» … «end»      no, nothing and an empty list are not so
+//   «show x as cell»        the pattern cell.KIND, by the kind of x, or cell, which then knows all there is in x
+//   «show cell»             that pattern, with what is known here
+//   «bring NAME from PLACE» NAME, and notes that this file needs it. «brought» is where the notes go: the pattern "bring", for each place
+//
+// A line with nothing on it but each, between, if, else and end isn't there. A name that nothing has is a mistake in the pattern, and never empty.
+
+/// What Given knows about a part of an app, for whoever writes it.
+pub enum Fact { Text(str), Yes(bool), Many(Vec<Fact>), Of(Vec<(str, Fact)>) }
+pub struct Pattern { name: str, parts: Vec<Stroke> }
+enum Word { Name(str), Quoted(str) }
+enum Stroke {
+    Plain(str), Put(Vec<Word>), Each { name: str, of: str, body: Vec<Stroke>, between: Vec<Stroke> }, If { arms: Vec<(Vec<Word>, Vec<Stroke>)>, other: Vec<Stroke> }
+    Show { of: str, by: str }, Bring { name: Vec<Word>, from: Vec<Word> }, Brought
+}
+const FORMS_OF: str = "camel pascal file heading lower html attr quoted"
+/// The ways to write a name or a text that Given knows.
+fn formed(how: str, s: str) -> str {
+    match how { "camel" => given.english.camel(s), "pascal" => given.english.pascal(s), "file" => given.english.file_name(s), "heading" => given.english.heading(s), "lower" => std.text.lower(s), "html" => given.english.html(s), "attr" => given.english.quoted_html(s), _ => given.english.js(s) }
+}
+
+// ---- reading
+
+enum Mark { Text(str), Gap(Vec<Word>) }
+fn gap_words(s: str, name: str) -> Vec<Word> fails { given.english.Stopped } {
+    let out: Vec<Word> = []
+    let word = ""
+    let quoted = false
+    for i in 0..s.len {
+        let b = s.byte(i)
+        if b == '"' { if quoted { out.push(.Quoted(word.clone())); word = "" } else if !word.is_empty() { fail given.english.Stopped { why: "The pattern $name has a quote in the middle of a word: «$s»" } }; quoted = !quoted; continue }
+        if b == ' ' && !quoted { if !word.is_empty() { out.push(.Name(word.clone())); word = "" }; continue }
+        word.push(given.english.cut(s, i, i + 1))
+    }
+    if quoted { fail given.english.Stopped { why: "The pattern $name has a quote that doesn't end: «$s»" } }
+    if !word.is_empty() { out.push(.Name(word)) }
+    if out.is_empty() { fail given.english.Stopped { why: "The pattern $name has an empty gap." } }
+    out
+}
+fn first_word(ws: Vec<Word>) -> str { if ws[0] is .Name(x) { x.clone() } else { "" } }
+/// One line's bits. It isn't there if all it does is steer.
+fn bits_of(text: str, name: str) -> Vec<Mark> fails { given.english.Stopped } {
+    let out: Vec<Mark> = []
+    let lines = text.split("\n")
+    for i in 0..lines.len() {
+        let line: Vec<Mark> = []
+        let steers = false
+        let bare = true
+        let rest = "${lines[i]}${if i + 1 < lines.len() { "\n" } else { "" }}"
+        while !rest.is_empty() {
+            let at = std.text.find(rest, "«") ?? rest.len
+            if at > 0 { let said = given.english.cut(rest, 0, at); if !std.text.trim(said).is_empty() { bare = false }; line.push(.Text(said)) }
+            if at == rest.len { break }
+            let end = std.text.find(rest, "»") ?? { fail given.english.Stopped { why: "The pattern $name has a « without its » on line ${i + 1}." } }
+            if end < at { fail given.english.Stopped { why: "The pattern $name has a » without its « on line ${i + 1}." } }
+            let ws = gap_words(given.english.cut(rest, at + 2, end), name)?
+            if given.english.among(first_word(ws), "each between if else end") { steers = true } else { bare = false }
+            line.push(.Gap(ws))
+            rest = given.english.cut(rest, end + 2, rest.len)
+        }
+        for b in line { if steers && bare { if b is .Text(_) { continue } }; out.push(b.clone()) }
+    }
+    out
+}
+struct PatternReader { name: str, bits: Vec<Mark>, at: u64 = 0 }
+fn PatternReader.wrong(r: PatternReader, why: str) -> given.english.Stopped { given.english.Stopped { why: "The pattern ${r.name} $why" } }
+/// Up to a gap that starts with one of these, which is left for whoever asked.
+fn PatternReader.until(mut r: PatternReader, ends: str) -> Vec<Stroke> fails { given.english.Stopped } {
+    let out: Vec<Stroke> = []
+    while r.at < r.bits.len() {
+        let bit = r.bits[r.at].clone()
+        match bit {
+            .Text(s) => { r.at += 1; out.push(.Plain(s)) }
+            .Gap(ws) => {
+                let w = first_word(ws)
+                if given.english.among(w, ends) { return out }
+                r.at += 1
+                match w {
+                    "each" => {
+                        if ws.len() != 4 { fail r.wrong("has an each that isn't «each x in list»") }
+                        let body = r.until("between end")?
+                        let between: Vec<Stroke> = []
+                        if first_word(r.gap()?) == "between" { r.at += 1; between = r.until("end")? }
+                        r.at += 1
+                        out.push(.Each { name: r.named(ws[1])?, of: r.named(ws[3])?, body, between })
+                    }
+                    "if" => {
+                        let arms: Vec<(Vec<Word>, Vec<Stroke>)> = []
+                        let so = ws.slice(1, ws.len())
+                        let other: Vec<Stroke> = []
+                        loop {
+                            arms.push((so.clone(), r.until("else end")?))
+                            let next = r.gap()?
+                            r.at += 1
+                            if first_word(next) == "end" { break }
+                            if next.len() == 1 { other = r.until("end")?; r.gap()?; r.at += 1; break }
+                            so = next.slice(2, next.len())
+                        }
+                        out.push(.If { arms, other })
+                    }
+                    "show" => out.push(if ws.len() == 2 { .Show { of: "", by: r.named(ws[1])? } } else if ws.len() == 4 { .Show { of: r.named(ws[1])?, by: r.named(ws[3])? } } else { fail r.wrong("has a show that isn't «show x as y»") })
+                    "bring" => {
+                        let i: u64 = 1
+                        while i < ws.len() { if ws[i] is .Name(x) { if x == "from" { break } }; i += 1 }
+                        if i + 1 >= ws.len() { fail r.wrong("has a bring without from") }
+                        out.push(.Bring { name: ws.slice(1, i), from: ws.slice(i + 1, ws.len()) })
+                    }
+                    "brought" => out.push(.Brought)
+                    "end" | "else" | "between" => fail r.wrong("has $w where nothing began")
+                    _ => out.push(.Put(ws))
+                }
+            }
+        }
+    }
+    out
+}
+fn PatternReader.gap(r: PatternReader) -> Vec<Word> fails { given.english.Stopped } { if r.at < r.bits.len() { if r.bits[r.at] is .Gap(ws) { return ws.clone() } }; fail r.wrong("has something that doesn't end") }
+fn PatternReader.named(r: PatternReader, w: Word) -> str fails { given.english.Stopped } { if w is .Name(x) { x.clone() } else { fail r.wrong("has a text where a name belongs") } }
+pub fn read_pattern(name: str, text: str) -> Pattern fails { given.english.Stopped } {
+    let r = PatternReader { name: name.clone(), bits: bits_of(text, name)? }
+    Pattern { name: name.clone(), parts: r.until("")? }
+}
+/// Small ones are kept together: "name = text" on a line of its own, and lines that start with # are for people.
+pub fn read_small(text: str) -> Vec<Pattern> fails { given.english.Stopped } {
+    let out: Vec<Pattern> = []
+    for l in text.split("\n") {
+        if std.text.trim(l).is_empty() || l.starts_with("#") { continue }
+        let at = std.text.find(l, " = ") ?? { fail given.english.Stopped { why: "This is not \"name = text\": $l" } }
+        out.push(read_pattern(std.text.trim(given.english.cut(l, 0, at)), given.english.cut(l, at + 3, l.len))?)
+    }
+    out
+}
+
+// ---- writing
+
+/// One file being written.
+pub struct Filler { patterns: Vec<Pattern>, known: Vec<(str, Fact)> = [], brought: Vec<(str, Vec<str>)> = [], inside: str = "" }
+priv const HERE: str = "\u{0}brought\u{0}"
+fn Filler.wrong(w: Filler, why: str) -> given.english.Stopped { given.english.Stopped { why: "The pattern ${w.inside} $why" } }
+fn Filler.forget(mut w: Filler) { if !w.known.is_empty() { w.known.truncate(w.known.len() - 1) } }
+fn Filler.known_as(w: Filler, path: str) -> Fact fails { given.english.Stopped } {
+    let names = path.split(".")
+    let i = w.known.len()
+    while i > 0 {
+        i -= 1
+        if w.known[i].0 != names[0] { continue }
+        let at = w.known[i].1.clone()
+        for n in names.slice(1, names.len()) {
+            let next: Option<Fact> = .None
+            if at is .Of(all) { for x in all { if x.0 == n { next = .Some(x.1.clone()) } } }
+            at = next ?? { fail w.wrong("asks for $path, and there is no $n in it") }
+        }
+        return at
+    }
+    fail w.wrong("asks for $path, which nothing here is called")
+}
+fn Filler.text(w: Filler, ws: Vec<Word>) -> str fails { given.english.Stopped } {
+    let out = ""
+    let how: Vec<str> = []
+    for x in ws {
+        let s = match x {
+            .Quoted(s) => s.clone()
+            .Name(n) => {
+                if given.english.among(n, FORMS_OF) { how.push(n.clone()); continue }
+                match w.known_as(n)? { .Text(s) => s, _ => fail w.wrong("writes $n, which is not a text") }
+            }
+        }
+        for i in 0..how.len() { s = formed(how[how.len() - 1 - i], s) } // the nearest one first
+        how = []
+        out.push(s)
+    }
+    out
+}
+fn Filler.so(w: Filler, ws: Vec<Word>) -> bool fails { given.english.Stopped } {
+    let rest = ws.clone()
+    let turned = first_word(rest) == "not"
+    if turned { rest = rest.slice(1, rest.len()) }
+    if rest.is_empty() { fail w.wrong("has an if with nothing to ask") }
+    let .Name(path) = rest[0] else { fail w.wrong("asks if a text is so") }
+    let x = w.known_as(path)?
+    let holds = if rest.len() == 1 { match x { .Text(s) => !s.is_empty(), .Yes(b) => b, .Many(all) => !all.is_empty(), .Of(all) => !all.is_empty() } }
+        else if rest.len() == 3 && first_word(rest.slice(1, 3)) == "is" { if x is .Text(s) { s == w.text([rest[2].clone()])? } else { fail w.wrong("compares $path, which is not a text") } }
+        else { fail w.wrong("has an if that isn't «if x» or «if x is y»") }
+    holds != turned
+}
+fn Filler.find(w: Filler, name: str) -> Option<Pattern> { for p in w.patterns { if p.name == name { return .Some(p.clone()) } }; .None }
+fn Filler.parts(mut w: Filler, ps: Vec<Stroke>) -> str fails { given.english.Stopped } {
+    let out = ""
+    for p in ps {
+        match p {
+            .Plain(s) => out.push(s)
+            .Put(ws) => out.push(w.text(ws)?)
+            .Each { name, of, body, between } => {
+                let .Many(all) = w.known_as(of)? else { fail w.wrong("goes through $of, which is not a list") }
+                for i in 0..all.len() {
+                    if i > 0 { out.push(w.parts(between)?) }
+                    w.known.push((name.clone(), all[i].clone()))
+                    out.push(w.parts(body)?)
+                    w.forget()
+                }
+            }
+            .If { arms, other } => {
+                let done = false
+                for a in arms { if !done { if w.so(a.0)? { out.push(w.parts(a.1)?); done = true } } }
+                if !done { out.push(w.parts(other)?) }
+            }
+            .Show { of, by } => out.push(if of.is_empty() { w.show(by, .Of([]))? } else { let x = w.known_as(of)?; w.show(by, x)? })
+            .Bring { name, from } => {
+                let what = w.text(name)?
+                let place = w.text(from)?
+                let there = false
+                for i in 0..w.brought.len() { if w.brought[i].0 == place { there = true; if !w.brought[i].1.contains(what) { w.brought[i].1.push(what.clone()) } } }
+                if !there { w.brought.push((place, [what.clone()])) }
+                out.push(what)
+            }
+            .Brought => out.push(HERE)
+        }
+    }
+    out
+}
+fn Filler.show(mut w: Filler, by: str, x: Fact) -> str fails { given.english.Stopped } {
+    let kind = ""
+    let more: u64 = 0
+    if x is .Of(all) { for a in all { if a.0 == "kind" { if a.1 is .Text(s) { kind = s.clone() } } } }
+    let p = w.find("$by.$kind") ?? { w.find(by) ?? { fail w.wrong("shows $by${if kind.is_empty() { "" } else { ".$kind" }}, and there is no such pattern") } }
+    if x is .Of(all) { for a in all { w.known.push(a.clone()); more += 1 } }
+    let was = w.inside.clone()
+    w.inside = p.name.clone()
+    let out = w.parts(p.parts)?
+    w.inside = was
+    for _ in 0..more { w.forget() }
+    out
+}
+/// A whole file by the pattern of this name.
+pub fn written_by(patterns: Vec<Pattern>, name: str, x: Fact) -> str fails { given.english.Stopped } {
+    let w = Filler { patterns: patterns.clone(), inside: name.clone() }
+    let out = w.show(name, x)?
+    if !std.text.contains(out, HERE) { return out }
+    let places = w.brought.clone()
+    places.sort_by { (a: (str, Vec<str>), b: (str, Vec<str>)) -> Ordering => a.0.cmp(b.0) }
+    let all = ""
+    for p in places {
+        let names = p.1.clone()
+        names.sort_by { (a: str, b: str) -> Ordering => a.cmp(b) }
+        all.push(w.show("bring", .Of([("place", .Text(p.0.clone())), ("names", .Many(names.map { n => Fact.Text(n.clone()) }))]))?)
+    }
+    out.replace(HERE, all)
+}
+
+/// Facts as a message has them. Numbers and nothing are texts, as a pattern can only write them.
+pub fn facts_in(v: std.json.Value) -> Fact fails { given.Odd } {
+    match v {
+        .Null => .Text("")
+        .Bool { value } => .Yes(value)
+        .Number { .. } => .Text(std.json.encode<std.json.Value>(v))
+        .Str { value } => .Text(value.clone())
+        .List { items: all } => { let out: Vec<Fact> = []; for i in 0..all.len() { out.push(facts_in(all[i])?) }; .Many(out) }
+        .Object { keys, values } => { let out: Vec<(str, Fact)> = []; for i in 0..keys.len() { out.push((keys[i].clone(), facts_in(values[i])?)) }; .Of(out) }
+    }
+}

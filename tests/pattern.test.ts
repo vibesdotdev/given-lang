@@ -1,0 +1,67 @@
+// How a target says what something looks like: blood/pattern.blood.
+import { expect, test } from 'bun:test'
+import { ask } from './given'
+
+type Facts = { [name: string]: unknown }
+const says = (text: string, facts: Facts, small = '') => ask<{ text: string }>({ ask: 'pattern', files: [{ path: 'it', text }], small, name: 'it', facts }).text
+
+test('a gap is what is known by that name, in the form that is asked for', () => {
+  expect(says('«a.b» «camel a.b» «pascal a.b» «file a.b» «heading a.b» «quoted a.b» «camel "x" pascal a.b»', { a: { b: 'late last-name' } })).toBe('late last-name lateLastName LateLastName late-last-name Late last name "late last-name" xLateLastName')
+  expect(says('«html a» «attr a»', { a: '<"{' })).toBe('&#60;"&#123; "&#60;&#34;&#123;"')
+  expect(says('{«a»}', { a: 3 })).toBe('{3}')
+})
+test('a line that only steers is not there, and one with anything else is', () => {
+  const list = 'one\n  «each x in all»\n  - «x»\n  «end»\ntwo\n'
+  expect(says(list, { all: ['a', 'b'] })).toBe('one\n  - a\n  - b\ntwo\n')
+  expect(says(list, { all: [] })).toBe('one\ntwo\n')
+  expect(says('[«each x in all»«x»«between», «end»]', { all: ['a', 'b', 'c'] })).toBe('[a, b, c]')
+})
+test('if asks for something that is there, or that is this', () => {
+  const which = '«if a»yes«else if kind is "flag"»flag«else if not b»none«else»b«end»'
+  const is = (a: unknown, kind: string, b: unknown) => says(which, { a, kind, b })
+  expect([is(true, '', ''), is([], 'flag', ''), is('', 'x', false), is(false, 'x', 'y'), is([1], '', '')]).toEqual(['yes', 'flag', 'none', 'b', 'yes'])
+})
+test('show takes the pattern for its kind, or the one for any kind', () => {
+  const small = '# for people\ncell.count = how many «set»\ncell = just «set»\nbare = «who»!'
+  expect(says('«each c in all»«show c as cell»;«end»«show bare»', { who: 'me', all: [{ kind: 'count', set: 'a' }, { kind: 'text', set: 'b' }] }, small)).toBe('how many a;just b;me!')
+})
+test('what a file needs is noted where it is used, and written where it says so', () => {
+  const small = 'bring = import { «each n in names»«n»«between», «end» } from \'./«place»\';'
+  expect(says('«brought»\n«bring camel a from "sets/" file a» «bring "view" from "given"» «bring "count" from "given"» «bring "view" from "given"»', { a: 'late ones' }, small))
+    .toBe("import { count, view } from './given';import { lateOnes } from './sets/late-ones';\nlateOnes view count view")
+})
+test('a mistake in a pattern is said, and never left out', () => {
+  for (const [text, why] of [['«nobody»', 'nobody'], ['«a.c»', 'no c in it'], ['«each x in a»«x»', "doesn't end"], ['«end»', 'nothing began'], ['«a', 'without its »'], ['«show gone»', 'no such pattern'], ['«if a.b is all»«end»', 'not a text'], ['«a»', 'not a text'], ['«»', 'empty']] as const)
+    expect(() => says(text, { a: { b: 'x' }, all: [] })).toThrow(why)
+})
+test('what is written is never read as a pattern', () => {
+  expect(says('«a»«brought»', { a: '«b» \\u0000brought «' })).toBe('«b» \\u0000brought «')
+})
+test('a list in Svelte, from the sentences, reads as it did', () => {
+  const list = `<section aria-labelledby="«id»">
+  <h«level» id="«id»">«heading set»</h«level»>
+  <ul role="list">
+    {#each $«bring camel set from "logic/sets/" file set» as «camel thing» («camel thing».id)}
+    <li>
+      «each c in cells»
+      <dd>«show c as cell»</dd>
+      «end»
+    </li>
+    {/each}
+  </ul>
+</section>
+`
+  const small = 'cell.flag = {«camel thing».«camel name» ? \'yes\' : \'no\'}\ncell = {«camel thing».«camel name»}'
+  expect(says(list, { id: 'waiting-repairs', level: 2, set: 'waiting repairs', thing: 'repair', cells: [{ kind: 'text', name: 'bike' }, { kind: 'flag', name: 'paid-for' }] }, small)).toBe(`<section aria-labelledby="waiting-repairs">
+  <h2 id="waiting-repairs">Waiting repairs</h2>
+  <ul role="list">
+    {#each $waitingRepairs as repair (repair.id)}
+    <li>
+      <dd>{repair.bike}</dd>
+      <dd>{repair.paidFor ? 'yes' : 'no'}</dd>
+    </li>
+    {/each}
+  </ul>
+</section>
+`)
+})
