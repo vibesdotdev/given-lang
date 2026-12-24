@@ -24,11 +24,15 @@ test('compiles without a warning', () => {
 
 const open = await browser()
 let page = ''
+let kept = ''
 let server: ReturnType<typeof Bun.serve> | undefined
 if (open) {
   page = await pageOf(AT)
+  const at = dir()
+  write(read(`${SAID}Keep everything in the browser.\n`), 'svelte', at)
+  kept = await pageOf(at)
   // Every address of the app is answered with the app. "/help" is something else on the same site.
-  server = Bun.serve({ port: 0, fetch: (r) => new Response(new URL(r.url).pathname === '/help' ? '<title>Help</title><h1>Help</h1>' : page, { headers: { 'content-type': 'text/html' } }) })
+  server = Bun.serve({ port: 0, fetch: (r) => new Response(new URL(r.url).pathname === '/help' ? '<title>Help</title><h1>Help</h1>' : new URL(r.url).hostname === 'localhost' ? kept : page, { headers: { 'content-type': 'text/html' } }) })
 }
 afterAll(async () => { await open?.close(); await server?.stop(true) }, 60_000)
 
@@ -203,5 +207,10 @@ describe.skipIf(!open)('in a browser', () => {
     expect(await quick('Remove')).toBe(true)
     await tab.keyboard.press('Escape')
     expect(await quick('New issue')).toBe(true)
+  }), 30_000)
+  test('with what is kept in the browser, a reload shows the same thing', () => at(`http://localhost:${server!.port}/issues/2`, async (tab) => {
+    await button(tab, 'Remove').click()
+    await tab.reload()
+    expect([await h1(tab), await lines(tab)]).toEqual([['Slow page'], ['Since Monday']])
   }), 30_000)
 })

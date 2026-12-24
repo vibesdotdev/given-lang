@@ -1,5 +1,6 @@
 // Asks before a button removes something, whichever way it goes: what it would remove is tried first, with every rule, and undone.
 «brought»
+import './logic/index' // every rule comes before the one below
 
 export type Question = { text: string; run: () => void }
 let hear: (q: Question) => void = (q) => q.run()
