@@ -169,9 +169,12 @@ priv fn one_break(m: Machine, p: Wrong, scope: u64, exact: bool, room: Room, mut
             let end = s.m.step(w, a, s.order, false)
             seen.note(a, end)
             s.tire(end)
-            if end is .Ok { world, .. } {
-                let next = s.renamed(world.clone())
+            // What there is no room for is not gone on from, but it did happen.
+            let full = end is .Full { .. }
+            if end.came() is .Some(after) {
+                let next = if full { after.0.clone() } else { s.renamed(after.0.clone()) }
                 let wrong = !s.m.members(next, p.which, .Nothing).is_empty()
+                if full && !wrong { continue }
                 if seen.add(move next, i, a) && wrong { bad = .Some(seen.visits.len() - 1); break }
             }
         }
@@ -270,7 +273,7 @@ priv fn try_promise(all: Machine, p: Wrong, scope: u64, mut purse: Purse) -> Tol
     let story = k.path(found.seen, bad)
     let from = found.seen.visits[bad].from
     let fired: Vec<str> = []
-    if k.step(found.seen.visits[from].world, found.seen.visits[bad].by, found.s.order, false) is .Ok { fired: ns, .. } { for n in ns { fired.push(k.ns[n].clone()) } }
+    if k.step(found.seen.visits[from].world, found.seen.visits[bad].by, found.s.order, false).came() is .Some(after) { for n in after.1 { fired.push(k.ns[n].clone()) } }
     story.push("Now there is $which, which must never happen.")
     if found.seen.visits[bad].by is .Restart {
         let lost: Vec<u64> = []
@@ -416,7 +419,6 @@ priv fn Machine.settling(all: Machine, scope: u64, rights: Vec<u64>, exact: bool
             let end = m.step(w, a, s.order, false)
             seen.note(a, end)
             match end {
-                .Full { .. } => {}
                 .Refused { n, .. } => if !used.contains(n) { used.push(n) }
                 .Loop { fired, grows } => {
                     let who: Vec<str> = []
@@ -426,8 +428,12 @@ priv fn Machine.settling(all: Machine, scope: u64, rights: Vec<u64>, exact: bool
                     story.push("${if who.len() > 1 { "Statements ${std.text.join(who, " and ")} set each other off" } else { "Statement ${who[0]} sets itself off" }} again and again, and never finish${if grows { ": there is more every time" } else { "" }}.")
                     purse.pay(seen, each); return Told { v: Verdict { title, holds: false, why: "loop", story: move story, blame: move who } }
                 }
-                .Ok { world, fired, together } => {
-                    r.watch(m, seen, i, a, world)
+                _ => {
+                    let full = end is .Full { .. }
+                    let .Some(after) = end.came() else { continue } // a number too big to say
+                    let (world, fired) = after
+                    let together: (u64, u64) = if end is .Ok { together: t, .. } { t } else if end is .Full { together: t, .. } { t } else { (0, 0) }
+                    if !full { r.watch(m, seen, i, a, world) }
                     for n in fired { if !used.contains(n) { used.push(n) } }
                     if !fired.is_empty() {
                         let did: Vec<u64> = []
@@ -457,7 +463,7 @@ priv fn Machine.settling(all: Machine, scope: u64, rights: Vec<u64>, exact: bool
                             purse.pay(seen, each); return Told { v: Verdict { title, holds: false, why: "order", story: move story, blame: move blame } }
                         } }
                     }
-                    seen.add(s.renamed(world.clone()), i, a)
+                    if !full { seen.add(s.renamed(world.clone()), i, a) }
                 }
             }
         }

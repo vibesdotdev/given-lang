@@ -546,6 +546,9 @@ those it is still version 3. A target has to answer `"knows": 4` with its files,
   do what those rules say, in order. Stop when nobody did. A rule's `if` is read as things are when its turn comes.
 - `guards` are asked just before each single change, about the row as it is. Setting a field to what it is already changes nothing.
   When several change at once, every guard sees the row as it was before any of them. An id never changes.
+- What takes the place of something is not the same thing. In one change, with all that it sets off, an id that was there when it began,
+  or that came and went in it, is never given out again. So whoever removes a room and adds one has added a room and removed a room, and
+  what follows from either follows.
 - `refuses` are looked at once at the end. What was already wrong before the change doesn't count. A promise marked `implied` is
   one too: nothing may belong to something that isn't there.
 - Everything in an effect is worked out before any of it happens.
@@ -660,7 +663,7 @@ all of it is the same. The sentence has to stop exactly what the code stops: `te
 - **A page is only looked at when asked.** `given build` compares the logic under a page every time, and what is on the
   screen with `--look`, in Chromium and no other browser. That tries some of the changes, not all of them, and says
   nothing about whether a page is pleasant to use.
-- **The Blood target reuses the lowest free id,** which a real system should not do.
+- **The Blood target reuses the lowest free id,** though never in the change that freed it. A real system should not do that at all.
 - **Written by the Svelte target only:** pages with addresses of their own, a form behind a button, and asking before something is removed. `given lift` doesn't bring these back from code yet, nor a form to change something.
 - **Not sayable yet:** menus and tabs, today's date and times of day, grids and turns, and numbered lists. `samples/` has one app for each,
   and `tests/samples.test.ts` lists which are waiting.
