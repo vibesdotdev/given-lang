@@ -13,7 +13,7 @@ fn Lifter.calendar_in(mut l: Lifter, name: str, init: u32) -> bool {
 }
 /// `today.rows[0].day`, and `daysAfter(…, 3)`, `monthsAfter`, `firstOfWeek` and `daysBetween`.
 fn Lifter.day_worked(l: Lifter, id: u32, env: Vec<Var>) -> Option<Expr> {
-    if l.calendar && l.words(id) == "today.rows[0].day" { return .Some(today_expr()) }
+    if l.calendar && among(l.words(id), "today.rows[0].day today.rows[0]!.day") { return .Some(today_expr()) }
     let c = l.call(id)?
     let args = c.1
     if !among(l.name(c.0), "daysAfter monthsAfter firstOfWeek firstOfMonth firstOfYear daysBetween") { return .None }

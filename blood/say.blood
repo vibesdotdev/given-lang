@@ -95,6 +95,7 @@ fn Spec.expr_said(s: Spec, e: Expr, who: str, me: str) -> str {
         .Some { set, name, so } => s.some_said(set, name, so, false, who, me)
         .Not { of } => if of is .Some { set, name, so } { s.some_said(set, name, so, true, who, me) } else { "" }
         .Count { set, so, .. } => {
+            if s.streak_owner(set, so) is .Some(k) { return s.expr_said(get(k.0, k.1), who, me) }
             let conds: Vec<Expr> = if so is .And(of) { of.clone() } else { [so.clone()] }
             // "the number of their signups", when there is one way that these belong to it
             if conds.len() > 0 { if conds[0] is .Two { op, a, b } { if a is .Get { field, of } { if op == .Eq && b == row_id() && of is .Var(_) && s.ways(set, field).len() == 1 {
@@ -331,6 +332,8 @@ pub fn lasting(t: Thing, f: Field) -> str { "Every ${t.name} belongs to ${an(f.n
 /// The same as a limit.
 pub fn unlinked(t: Thing, f: Field) -> Limit { .Never { which: Some { from: t.plural.clone(), so: [.In { field: f.name.clone(), not: true, set: plural(f.to), by: .None }] } } }
 
+/// How many of these each has, as a list or a page shows it.
+priv fn Spec.count_shown(s: Spec, set: str, by: str) -> str { let called = s.counted(set); if called != set { called } else { "the number of $set${if s.ways(set, by).len() > 1 { " as $by" } else { "" }}" } }
 pub fn Spec.say(s: Spec, m: Meaning) -> str {
     let x = s.sentence(m)
     "${std.text.upper(cut(x, 0, 1))}${cut(x, 1, x.len)}."
@@ -345,7 +348,8 @@ fn Spec.sentence(s: Spec, as_meant: Meaning) -> str {
         .Today { place } => "today is the day in \"$place\""
         .Me { thing } => "given the signed-in $thing as me"
         .Source { m } => "given ${m.name} from ${m.from}"
-        .View { m } => "get ${s.among_said(m.of, "")} as ${m.name}"
+        .View { m } => if s.counted(m.name) != m.name { s.said_as_streak(m.name) } else { "get ${s.among_said(m.of, "")} as ${m.name}" }
+        .Streak { m } => s.streak_said(m)
         .Number { m } => "get the ${if m.sum.is_empty() { "number" } else { "total ${std.text.join(m.sum, " times ")}" }} of ${s.among_said(m.of, "")} as ${m.name}"
         .Outside { m } => {
             let all: Vec<str> = []
@@ -365,11 +369,22 @@ fn Spec.sentence(s: Spec, as_meant: Meaning) -> str {
         }
         .Every { m } => "every ${time_said(m.seconds, "")}, ${s.effects_said(m.does, "")}"
         .Guard { m } => if m.settled { "${an(m.thing)}'s ${m.field ?? ""} is settled when it is made" } else { "only ${act_name(m.act)} ${if m.field is .Some(f) { "$f of " } else { "" }}${an(m.thing)} when ${s.preds_said(m.when, m.thing, true)}" }
+        .See { m } => {
+            let what = "${if m.field is .Some(f) { "the $f of " } else { "" }}${an(m.thing)}"
+            if m.never { "never show $what" } else { "only show $what when ${s.preds_said(m.when, m.thing, true)}" }
+        }
+        .Known { what } => match what {
+            .Named { name } => if (s.things.any { t => t.plural == name }) { "everyone may know when $name come and go" } else { "everyone may know $name" }
+            .Count { set } => "everyone may know the number of $set"
+            .Field { set, field } => "everyone may know the $field of ${an(s.thing_said(set))}"
+            .Refusal { n } => "everyone may know when ${statement_said(n)} refuses"
+            .To { by, set, field } => "$by may know the $field of ${an(s.thing_said(set))}"
+        }
         .Refuse { what } => "refuse anything that leaves ${s.limit_said(what)}"
         .Promise { what } => "there ${if s.is_one(what) { "is" } else { "are" }} never ${s.limit_said(what)}"
         .Show { set, way, fields, title, order } => {
             let cs: Vec<str> = []
-            for c in fields { cs.push(match c { .Field { name } => if name == title { "$name as the title" } else { name.clone() }, .Count { set: n, by } => "the number of $n${if s.ways(n, by).len() > 1 { " as $by" } else { "" }}" }) }
+            for c in fields { cs.push(match c { .Field { name } => if name == title { "$name as the title" } else { name.clone() }, .Count { set: n, by } => s.count_shown(n, by) }) }
             "show $set as ${way_said(way)}${if cs.is_empty() { "" } else { " with ${listed(cs, "and")}" }}${if order is .Some(o) { ", ${s.order_said(set, o)}" } else { "" }}"
         }
         .Text { text } => "show \"$text\""
@@ -390,7 +405,10 @@ fn Spec.sentence(s: Spec, as_meant: Meaning) -> str {
         .Page { name, at } => "show a page called \"$name\" at \"$at\""
         .PageOf { thing, at, by } => "each $thing has a page at \"${if at == "/" { "" } else { at }}/\" followed by its $by"
         .Pages => "show links to the pages"
-        .Facts { thing, fields } => "show the ${listed(fields, "and")} of each $thing on its page"
+        .Facts { thing, fields } => {
+            let all = listed(fields.map { c => match c { .Field { name } => name.clone(), .Count { set, by } => s.count_shown(set, by) } }, "and")
+            "show ${if all.starts_with("the ") { "" } else { "the " }}$all of each $thing on its page"
+        }
         .Mark { set, colour } => "$set are $colour"
         .Ask { thing } => "ask before removing ${an(thing)}"
         .Header { stays } => "show a header ${if stays { "that stays " } else { "" }}at the top"

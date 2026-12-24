@@ -10,8 +10,8 @@ pub enum Span { Day, Week, Month, Year }
 /// The set, and the thing, that has the one day it is today.
 pub const TODAY: str = "today"
 
-priv const FIRST_DAY: i64 = -719162 // 0001-01-01
-priv const LAST_DAY: i64 = 2932896 // 9999-12-31
+const FIRST_DAY: i64 = -719162 // 0001-01-01
+const LAST_DAY: i64 = 2932896 // 9999-12-31
 
 pub fn Span.name(s: Span) -> str { match s { .Day => "day", .Week => "week", .Month => "month", .Year => "year" } }
 fn Span.read(v: std.json.Value) -> Span fails { Odd } {

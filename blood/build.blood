@@ -9,7 +9,7 @@ namespace given.english
 //   {"ask":"try","program":…,"dir":"…","cases":[…]}   {"results":[…]}, one for each case, and "says" if running it prints something
 //
 // The program is in the published form: see core.blood. A case is a situation, who is asking (0 is nobody), and what changes. New
-// things get the lowest id that is free.
+// things get the lowest id that nobody has, or had since the change began: what takes the place of something is not the same thing.
 //
 //   {"world":{"users":[{"id":1,"name":"a"}]},"me":0,"change":{"do":"remove","set":"users","id":1}}
 //
@@ -18,6 +18,12 @@ namespace given.english
 // is afterwards, who is in each named set, what each number comes to, and the sentence that refused it, if one did.
 //
 //   {"world":{"users":[]},"sets":{"active users":[]},"numbers":{},"refused":"…"}
+//
+// A program with sentences that not every target knows is in version 4 of the form. Then "generate" has to be answered with
+// "knows":4 beside the files, or nothing is written. If it says who may see what, a result also has "seen": the same world, sets
+// and numbers as they are for "me", without what they may not see.
+// A page beside a server is asked the same with "server", the address of one that was started to be tried: see together.blood. When
+// somebody may not see everything it also asks that server about what is hidden, and says "wrong" if the answer gives it away.
 
 /// Why a build stops, as it is told.
 pub struct Stopped { why: str }
@@ -33,6 +39,7 @@ pub fn built_in(name: str) -> Option<Target> { match name { "blood" => .Some(.Bl
 fn Target.writer(t: Target) -> Target { if t is .Kit { kit } { if kit.inside { if built_in(kit.name) is .Some(b) { return b.clone() } } }; t.clone() }
 
 pub struct Built { written: Vec<str> = [], kept: u64 = 0, removed: Vec<str> = [], edited: Vec<str> = [], cases: u64 = 0, unchanged: bool = false, wrong: str = "", untried: str = "", broken: str = "" }
+pub fn Built.any_new(b: Built) -> bool { !b.written.is_empty() || !b.removed.is_empty() }
 struct Held { cases: u64, wrong: str }
 
 const NOTHING: str = "nothing could be tried, because no change in this program ever comes to an end"
@@ -45,12 +52,19 @@ fn write(path: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
     std.sys.Fs.write(path, std.bytes.of_str(text))?
 }
 
+/// The sentences about who may see what, for a target that can't do them. A target must never show what they hide.
+fn Spec.hiding(s: Spec) -> str {
+    let out = ""
+    for x in s.sees { out.push("\n  Statement ${x.n}: ${s.say(.See { m: x.m.clone() })}") }
+    out
+}
 /// Every file of a program in what this target makes.
 pub fn units(spec: Spec, asked: Target, own: Vec<File> = [], ways: Vec<(str, str)> = []) -> Vec<File> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd } {
     let target = asked.writer()
     let pages = match target { .Kit { kit } => kit.does("pages"), _ => false }
     if pages { if spec.bare_header() is .Some(n) { fail Stopped { why: "Statement $n asks for a header, and nothing says what is in it. Say what the page is called: \"The page is called \"…\".\" Or put something in it: \"Put … in the header.\"" } } }
     if !(target is .Program { .. } | .Kit { .. }) || !spec.sources.is_empty() { let no = spec.no_place(); if !no.is_empty() { fail Stopped { why: no } } }
+    if target is .Blood | .Sqlite | .Postgres | .Mysql { if !spec.sees.is_empty() { fail Stopped { why: "Nothing is written, because ${target.name()} can't keep anything from anyone yet, and would show what these hide:${spec.hiding()}" } } }
     match target { .Blood => spec.in_blood(), .Sqlite => spec.in_sqlite(), .Postgres => spec.in_postgres(), .Mysql => spec.in_mysql(), .Program { path, name } => generated(spec, .Itself { path: path.clone() }, name)?, .Kit { kit } => kit.units(spec, own, ways)? }
 }
 /// Holds what is in a folder to the sentences, whoever wrote it, with at most so many changes.
@@ -222,7 +236,9 @@ fn generated(spec: Spec, who: Who, name: str) -> Vec<File> needs { std.sys.Env, 
     j.open('{')
     j.says("ask", "generate")
     j.key("program")
-    j.core(lower(spec))
+    let c = lower(spec)
+    let version: i64 = if who is .Itself { .. } { c.version() } else if c.sees.is_empty() && c.known.is_empty() { 3 } else { 4 } // what is in a target.json says itself whether it knows about several pages
+    j.core(c)
     j.close('}')
     let said = try { ask(who, name, "generate", j.out)? } catch { Untried { why } => fail Stopped { why }, _ => ? }
     if given.member(said, "cannot") is .Some(all) {
@@ -230,6 +246,8 @@ fn generated(spec: Spec, who: Who, name: str) -> Vec<File> needs { std.sys.Env, 
         for c in given.items(all)? { why.push("\n  Statement ${given.text_of(c, "n")?}: ${given.text_of(c, "why")?}") }
         if !why.is_empty() { fail Stopped { why: "$name can't do this:$why" } }
     }
+    let knows = if given.member(said, "knows") is .Some(x) { given.number(x)? } else { 3 }
+    if knows < version { fail Stopped { why: "$name doesn't say that it knows version $version of the form, so nothing is written. It could leave out something that has to be so:${spec.hiding()}${std.text.join(spec.beyond_one_page().map { x => "\n  Statement ${x.n}: ${x.why}" }, "")}" } }
     let .Some(files) = given.member(said, "files") else { fail Stopped { why: "$name answered without any files" } }
     let out: Vec<File> = []
     for f in given.items(files)? {
@@ -317,7 +335,8 @@ fn Spec.set_ids(s: Spec, m: given.Machine, w: given.World, name: str) -> Vec<u64
 /// What the program says when it is simply run.
 fn Spec.shown(s: Spec) -> str { let out = ""; for p in s.page { if p.m is .Text(text) { out.push(text); out.push("\n") } }; out }
 
-fn Spec.held(s: Spec, target: Target, dir: str, upto: u64, most: u64) -> Held needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, Untried, given.Odd, std.sys.IoError } {
+/// `server`: where the server is that a page asks, which is then held to them together with it.
+fn Spec.held(s: Spec, target: Target, dir: str, upto: u64, most: u64, server: str = "") -> Held needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, Untried, given.Odd, std.sys.IoError } {
     let name = target.name()
     let c = lower(s)
     let all = given.Machine.new(c)?.cases(upto, if target is .Mysql && most > 1000 { 1000 } else { most }, false)
@@ -330,7 +349,7 @@ fn Spec.held(s: Spec, target: Target, dir: str, upto: u64, most: u64) -> Held ne
     // Whoever wrote it tries it: nobody else knows how it is started.
     let who: (Who, str, str) = match target {
         .Program { path, .. } => (Who.Itself { path: path.clone() }, dir.clone(), "")
-        .Kit { kit } => if kit.tries(dir) is .Some(x) { (x.0.asked(), x.1.clone(), x.0.told(s)?) } else { fail Untried { why: "$name has no \"program\" that tries what it wrote." } }
+        .Kit { kit } => if kit.tries(dir) is .Some(x) { (x.0.asked(), x.1.clone(), x.0.told(s, if server.is_empty() { .Whole } else { .Page })?) } else { fail Untried { why: "$name has no \"program\" that tries what it wrote." } }
         _ => fail Untried { why: "Given knows no way to try what $name wrote." }
     }
     let j = Json.new()
@@ -339,6 +358,7 @@ fn Spec.held(s: Spec, target: Target, dir: str, upto: u64, most: u64) -> Held ne
     j.key("program")
     j.core(c)
     if !who.2.is_empty() { j.says("told", who.2) }
+    if !server.is_empty() { j.says("server", server) }
     j.says("dir", who.1)
     j.key("cases")
     j.open('[')
@@ -366,6 +386,7 @@ fn Spec.compared(s: Spec, name: str, all: given.Cases, said: std.json.Value) -> 
     if answers.len != many { return Held { cases: many, wrong: "it was asked to try $many changes, and answered ${answers.len}" } }
     for i in 0..many { if s.differs(m, all.all[i], answers[i])? is .Some(what) { return Held { cases: many, wrong: "${m.told(all.all[i].world)}, then ${m.tell(all.all[i].by)}: $what" } } }
     let shown = s.shown()
+    if given.maybe_text(said, "wrong")? is .Some(x) { return Held { cases: many, wrong: x } }
     if given.maybe_text(said, "says")? is .Some(x) { if x != shown { return Held { cases: many, wrong: "running it says ${std.json.encode<str>(x)}, not ${std.json.encode<str>(shown)}" } } }
     Held { cases: many, wrong: "" }
 }
@@ -414,6 +435,27 @@ fn Spec.differs(s: Spec, m: given.Machine, x: given.Case, got: std.json.Value) -
         let n = m.total(x.after, m.numbers[i])
         let said = std.json.encode<std.json.Value>(given.need(numbers, name)?)
         if said != "$n" { return .Some("expected $name to be $n, got $said") }
+    }
+    if s.sees.is_empty() { return .None }
+    // And what whoever asked is shown of it.
+    let me = x.world.me
+    let who = if me == 0 { "someone who isn't signed in" } else { m.one(m.me ?? 0, me) }
+    let mine = m.seen_by(x.after, me)
+    let seen = given.need(got, "seen")?
+    let sees = slim_said(m, given.need(seen, "world")?)?
+    if sees != slim(m, mine) { return .Some("$who should see ${slim(m, mine)}, and is shown $sees") }
+    let shown = given.need(seen, "sets")?
+    for v in s.views {
+        let ids = listed_ids(m.seen_set(x.after, mine, m.set_of(v.m.name)?))
+        let said: Vec<str> = []
+        for id in given.items(given.need(shown, v.m.name)?)? { said.push(std.json.encode<std.json.Value>(id)) }
+        if std.text.join(said, ",") != ids { return .Some("$who should see $ids in ${v.m.name}, and is shown ${std.text.join(said, ",")}") }
+    }
+    for i in 0..s.numbers.len() {
+        let name = s.numbers[i].m.name.clone()
+        let n = m.seen_number(x.after, mine, i)
+        let said = std.json.encode<std.json.Value>(given.need(given.need(seen, "numbers")?, name)?)
+        if said != "$n" { return .Some("$who should see $n as $name, and is shown $said") }
     }
     .None
 }

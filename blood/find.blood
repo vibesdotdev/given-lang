@@ -48,7 +48,7 @@ fn Reader.seek(mut r: Reader) -> Meaning fails { Trouble } {
     }
     .Seek { set, how, by, step: 0 }
 }
-/// Why this field is nothing to look for in this way, and what to say instead.
+/// Why this field is nothing to look for in this way, and what to say instead. What nobody may see is refused where all of the sentences are known.
 fn Spec.cant_seek(s: Spec, t: u64, how: str, field: str) -> Option<(str, str)> {
     let many = s.things[t].plural.clone()
     if field == "id" { return if how == "sort" { .None } else { .Some(("an id is only a number that nobody chose", "Say a field that people know it by.")) } }
@@ -207,12 +207,14 @@ fn Spec.order_label(s: Spec, t: Thing, by: str, down: bool) -> str {
 }
 fn Spec.sort_fact(s: Spec, t: Thing, by: str, down: bool) -> given.patterns.Fact {
     let of: Vec<(str, given.patterns.Fact)> = []
-    if by != "id" { if s.field_fact(field_in(t, by)) is .Of(all) { of = all } }
+    if by != "id" { if s.field_fact(t, field_in(t, by)) is .Of(all) { of = all } }
     let kind = if by == "id" { "number" } else { kind_name(field_in(t, by).kind) }
     let out: Vec<(str, given.patterns.Fact)> = [("at", fact("${if down { "-" } else { "" }}$by")), ("label", fact(s.order_label(t, by, down))), ("by", fact(by)), ("kind", fact(kind)), ("down", .Yes(down))]
+    if by == "id" { out.push(("hidden", NO)) }
     for x in of { if !(out.any { y => y.0 == x.0 }) { out.push(x.clone()) } }
     .Of(out)
 }
+fn Spec.hides_order(s: Spec, t: Thing, by: str) -> bool { by != "id" && s.may_hide(t, field_in(t, by)) }
 /// Every order that can be chosen besides the list's own: which field, and whether it goes down.
 fn Spec.other_orders(s: Spec, set: str, own: Order) -> Vec<Order> {
     let out: Vec<Order> = []
@@ -232,8 +234,8 @@ fn Spec.find_fact(s: Spec, t: Thing, set: str, id: str, order: Option<Order>, of
     for x in all { if x.m is .Seek { how, by, step: n, .. } {
         if how == "part" { step = fact("$n"); continue }
         for f in by { if f != "id" { let g = field_in(t, f); reads.field(s, g); if g.kind == .Ref && how != "filter" && !names.contains(g.to) { names.push(g.to.clone()) } } }
-        if how == "search" { search = .Of([("label", fact("Search $set by ${listed(by.map { f => unhyphened(f) }, "and")}")), ("fields", .Many(by.map { f => s.field_fact(field_in(t, f)) }))]) }
-        if how == "filter" { for f in by { filters.push(s.field_fact(field_in(t, f))) } }
+        if how == "search" { search = .Of([("label", fact("Search $set by ${listed(by.map { f => unhyphened(f) }, "and")}")), ("fields", .Many(by.map { f => s.field_fact(t, field_in(t, f)) }))]) }
+        if how == "filter" { for f in by { filters.push(s.field_fact(t, field_in(t, f))) } }
     } }
     if own.by != "id" { let g = field_in(t, own.by); if g.kind == .Ref && !names.contains(g.to) { names.push(g.to.clone()) } }
     let sorts = s.other_orders(set, own).map { o => s.sort_fact(t, o.by, o.down) }
@@ -241,6 +243,7 @@ fn Spec.find_fact(s: Spec, t: Thing, set: str, id: str, order: Option<Order>, of
     let narrows = !filters.is_empty() || search is .Of(_)
     let by_day = (!sorts.is_empty() && own.by != "id" && field_in(t, own.by).kind == .Date) || (sorts.any { x => given.patterns.kind_of(x) == "date" })
     let asks = narrows || !sorts.is_empty()
+    let hides = !sorts.is_empty() && (s.hides_order(t, own.by) || (s.other_orders(set, own).any { o => s.hides_order(t, o.by) }))
     .Of([("at", fact(id)), ("of", of.clone()), ("label", fact("Find $set")), ("one", fact(s.one_said(set))), ("many", fact(set)), ("search", search), ("filters", .Many(filters)), ("sorts", .Many(sorts)), ("own", s.sort_fact(t, own.by, own.down)),
-        ("step", step), ("names", .Many(looked)), ("by-day", .Yes(by_day)), ("narrows", .Yes(narrows)), ("asks", .Yes(asks))])
+        ("step", step), ("names", .Many(looked)), ("by-day", .Yes(by_day)), ("hides", .Yes(hides)), ("narrows", .Yes(narrows)), ("asks", .Yes(asks))])
 }

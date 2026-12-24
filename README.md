@@ -136,6 +136,21 @@ Someone who runs into "Refuse anything that leaves more than 2 cards in progress
 progress." To put it your own way, add `When statement 6 refuses, say "Finish something first."`
 [More about it](DESIGN.md#what-someone-is-told).
 
+## Say who may see what
+
+```
+Given the signed-in user as me.
+Only show an issue when its author is me or I am an admin.
+Only show the email of a user when it is me.
+Never show the password of a user.
+```
+
+For anyone else that issue isn't there: not in a list, a count, or a link to it. `given check` then looks for what gets out some other way, such as a refusal that tells
+whether an email is taken, and shows the shortest example, with the sentence that allows it or stops it.
+
+A page in the browser shows only what it should, but protects nothing, because everything is in that browser. Only a server can do that, and Given doesn't write one yet. The database
+targets and Blood refuse a program that hides something. [The design](design/seeing/README.md) says what was decided, and why.
+
 ## Arrange the page
 
 Things appear in the order you show them, until a sentence puts them elsewhere:
@@ -244,6 +259,8 @@ given fmt samples/todo.given --show --add "never more than two things on the go"
 - [examples/sources](https://github.com/vibesdotdev/given-lang/tree/main/examples/sources) has two sources from outside, for files and for a service. `given` knows neither of them.
 - [examples/users.given](examples/users.given) grows the way a real file would: a rule, a promise that
   exposes a hole in it, and the sentences appended to fix it.
+- [examples/repair-shop](https://github.com/vibesdotdev/given-lang/tree/main/examples/repair-shop) is a page and a server that everyone at the shop uses at once, with everything kept in SQLite. In that folder:
+  `given add svelte`, `given add typescript`, `given run`. [How that works](design/targets/server.md), and that nobody can sign in yet.
 - [examples/workshop.given](examples/workshop.given) is a file after a year: 115 sentences, 44 of which replace or take out an earlier one.
   `given now` shows the 63 that are left as one document.
 - [examples/lift/Members.svelte](examples/lift/Members.svelte) is ordinary Svelte with a bug.

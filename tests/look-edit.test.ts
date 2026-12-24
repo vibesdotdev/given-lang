@@ -79,3 +79,30 @@ test.skipIf(!open)('a form that changes something wrong is caught', async () => 
   await Promise.all([next(), next()])
   expect(missed).toEqual([])
 }, 600_000)
+
+const HIDING = `A person has a name.
+An issue has a title, a size number, a due date, an urgent flag and a status of open or closed.
+An issue belongs to a person as owner.
+Whenever a person is removed from people, remove issues with owner equals that person.
+Given the signed-in person as me.
+Only show size of an issue when its owner is me.
+Only show due of an issue when its owner is me.
+Only show urgent of an issue when its owner is me.
+Only show status of an issue when its owner is me.
+Show people as a list with name.
+Show issues as a list with title and owner.
+Show a form to change an issue with title, size, due, urgent and status.
+`
+test.skipIf(!open)('a form to change what someone doesn\'t see is looked at as they see it, and caught when it shows more', async () => {
+  const at = dir()
+  mkdirSync(at, { recursive: true })
+  writeFileSync(join(at, 'app.given'), HIDING)
+  const r = given(['build', 'app.given', ...LOOK], at)
+  expect([r.code, r.err, r.out]).toEqual([0, '', expect.stringMatching(/shows what the sentences say in a browser, after all \d+ changes tried/)])
+  const path = join(at, 'out', FORM)
+  const was = readFileSync(path, 'utf8')
+  const wrong = was.replace('$issues.find', '$all_issues.find')
+  expect(wrong).not.toBe(was)
+  writeFileSync(path, wrong)
+  expect(given(['build', 'app.given', ...LOOK], at).err).toMatch(/The page does not show or do what the sentences say:/)
+}, 300_000)

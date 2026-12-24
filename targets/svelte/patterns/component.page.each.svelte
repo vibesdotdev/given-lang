@@ -2,13 +2,13 @@
 <script lang="ts">
   «brought»
   «each x in pieces»
-  import «pascal x.called» from './«pascal x.called».svelte'
+  import «safe pascal x.called» from './«safe pascal x.called».svelte'
   «end»
   «each e in opened»
   import «pascal e.called» from './«pascal e.called».svelte'
   «end»
   «each e in edits»
-  import «pascal e.called» from './«pascal e.called».svelte'
+  import «safe pascal e.called» from './«safe pascal e.called».svelte'
   «end»
   import Nowhere from './Nowhere.svelte'
 
@@ -17,8 +17,11 @@
   let was: { id: number; name: string } | undefined
   let going = $state(false) // whoever removed it is on the way to another page
   $effect.pre(() => {
+    «if logic.sees»
+    if (!«safe camel thing» && $«show all as whole».some((x) => x.id === was?.id)) was = undefined // it is there, and no longer for them: nothing more is said about it
+    «end»
     if («safe camel thing») was = { id: «safe camel thing».id, name: «show calling» }
-    else going = «bring "leaves" from "pages"»(was && !$«show all as list».some((x) => x.id === was!.id) ? was.name : '', '«attr back.at»')
+    else going = «bring "leaves" from "pages"»(«show all as whole», was && !$«show all as whole».some((x) => x.id === was!.id) ? was.id : undefined, was?.name ?? '', '«attr back.at»')
   })
 </script>
 
@@ -42,11 +45,11 @@
 </p>
 «end»
 «each e in edits»
-«if e.only»{#if $«show e.only as list».some((x) => x.id === «safe camel thing».id)}«end»<«pascal e.called» id={«safe camel thing».id} />«if e.only»{/if}«end»
+«if e.only»{#if $«show e.only as list».some((x) => x.id === «safe camel thing».id)}«end»<«safe pascal e.called» id={«safe camel thing».id} />«if e.only»{/if}«end»
 «end»
 «each p in parts»
 «show p as part»
 «end»
-{:else if !going}
+{:else if !going«if seam» && $«bring "known" from "given"»«end»}
 <Nowhere title="There is no «html thing» {which}." to="«attr back.at»" name="«attr back.name»" app="«attr page.title»" />
 {/if}

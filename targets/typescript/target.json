@@ -2,7 +2,8 @@
   "name": "typescript",
   "version": "0.1.0",
   "form": 4,
-  "can": ["rules", "keeping"],
+  "can": ["rules", "keeping", "hiding", "serving", "asking"],
+  "keeps": ["sqlite"],
   "patterns": "patterns",
   "program": ["node", "./try.mjs", "now"],
   "tell": "try-names",
@@ -21,9 +22,36 @@
     { "write": "rules/links.ts", "by": "links-file", "if": "logic.links" },
     { "write": "outside/«file name».ts", "by": "question-file", "each": "q in logic.questions" },
     { "write": "buttons/«file button.name».ts", "by": "button-file", "each": "b in logic.buttons" },
+    { "write": "seen.ts", "copy": "files/seen.ts", "if": "logic.sees" },
+    { "write": "who-sees.ts", "by": "who-sees-file", "if": "logic.sees" },
     { "write": "index.ts", "by": "index-file" },
     { "write": "main.ts", "by": "main-file", "if": "logic.texts", "alone": true },
     { "write": "source.ts", "copy": "files/source.ts", "if": "logic.places", "alone": true },
     { "write": "sources.ts", "by": "sources-file", "if": "logic.places", "alone": true }
-  ]
+  ],
+  "asking": [
+    { "write": "given.ts", "copy": "files/asks.ts" },
+    { "write": "things/«file name».ts", "by": "there-thing-file", "each": "l in seam.lists" },
+    { "write": "sets/«file name».ts", "by": "there-set-file", "each": "s in seam.sets" },
+    { "write": "numbers/«file name».ts", "by": "there-number-file", "each": "n in seam.numbers" },
+    { "write": "buttons/«file button.name».ts", "by": "there-button-file", "each": "p in seam.presses" },
+    { "write": "index.ts", "by": "there-index-file" }
+  ],
+  "serve": {
+    "files": [
+      { "write": "store.ts", "copy": "files/store.ts", "if": "not logic.places" },
+      { "write": "seam.ts", "by": "seam-file" },
+      { "write": "who.ts", "copy": "files/who.ts" },
+      { "write": "serve.ts", "copy": "files/serve.ts" }
+    ],
+    "tries": ["node", "./try.mjs", "serve", "«dir»", "«port»", "«told»"],
+    "run": {
+      "files": [
+        { "write": "server.mjs", "by": "run-server" },
+        { "write": "answers.ts", "by": "run-answers", "if": "logic.questions" }
+      ],
+      "start": ["node", "./server.mjs", "«port»", "«mode»", "--data", "«data»"],
+      "reloads": false
+    }
+  }
 }

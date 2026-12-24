@@ -13,6 +13,8 @@ pub struct Verdict {
     changes: u64 = 0,
     upto: Upto = Upto {},
     needs: Vec<str> = [],
+    more: bool = false, // there may be more that it needs: there was too much to try to find that out
+    among: str = "", // it gave up with this much else to check at the same time
     idle: Vec<str> = [],
     story: Vec<str> = [],
     blame: Vec<str> = [],
@@ -150,35 +152,40 @@ priv struct Break { s: Search, seen: Seen, bad: Option<u64> }
 
 /// Breadth first, so the first situation found that breaks it is also the nearest one. Does it again with more room when
 /// some change never had enough of it to happen even once.
-priv fn first_break(m: Machine, p: Wrong, scope: u64, exact: bool) -> Break {
+priv fn first_break(m: Machine, p: Wrong, scope: u64, exact: bool, mut purse: Purse) -> Break {
     let room = Room { things: Vec.filled<u64>(m.things.len(), 0) }
     let round: u64 = 1
     loop {
-        let b = one_break(m, p, scope, exact, room)
+        let b = one_break(m, p, scope, exact, room, mut purse)
         if b.bad.is_some() || !b.seen.widen(mut room) || round > 3 { return b }
         round += 1
     }
 }
-priv fn one_break(m: Machine, p: Wrong, scope: u64, exact: bool, room: Room) -> Break {
+priv fn one_break(m: Machine, p: Wrong, scope: u64, exact: bool, room: Room, mut purse: Purse) -> Break {
     let s = Search.new(m, Reach.promise(m, p), scope, Tries { about: .Some(p.which.clone()), exact }, room)
     let seen = s.begin()
-    if !s.m.members(seen.visits[0].world, p.which, .Nothing).is_empty() { return Break { s: move s, seen: move seen, bad: .Some(0) } }
+    let each = seen.within(s.m, purse)
+    let bad: Option<u64> = if s.m.members(seen.visits[0].world, p.which, .Nothing).is_empty() { .None } else { .Some(0) }
     let i: u64 = 0
-    while seen.more(i) {
+    while bad.is_none() && seen.more(i) {
         let w = seen.visits[i].world.clone()
         for a in s.changes(w) {
             let end = s.m.step(w, a, s.order, false)
             seen.note(a, end)
             s.tire(end)
-            if end is .Ok { world, .. } {
-                let next = s.renamed(world.clone())
-                let bad = !s.m.members(next, p.which, .Nothing).is_empty()
-                if seen.add(move next, i, a) && bad { let at = seen.visits.len() - 1; return Break { s: move s, seen: move seen, bad: .Some(at) } }
+            // What there is no room for is not gone on from, but it did happen.
+            let full = end is .Full { .. }
+            if end.came() is .Some(after) {
+                let next = if full { after.0.clone() } else { s.renamed(after.0.clone()) }
+                let wrong = !s.m.members(next, p.which, .Nothing).is_empty()
+                if full && !wrong { continue }
+                if seen.add(move next, i, a) && wrong { bad = .Some(seen.visits.len() - 1); break }
             }
         }
         i += 1
     }
-    Break { s: move s, seen: move seen, bad: .None }
+    purse.pay(seen, each)
+    Break { s: move s, seen: move seen, bad }
 }
 priv fn Break.holds(b: Break) -> bool { b.bad.is_none() && b.s.short(b.seen).is_empty() }
 
@@ -201,16 +208,16 @@ pub fn Machine.around(m: Machine, promise: u64) -> Machine {
     x
 }
 /// Is nothing found to go on for ever, or to depend on the order, with one of each thing?
-pub fn Machine.gets_on(m: Machine) -> bool { let v = check_settles(m, 1, []); v.holds || !v.gave_up.is_empty() }
-/// Does this promise hold?
-pub fn holds(m: Machine, p: Wrong, scope: u64) -> bool { first_break(m, p, scope, false).holds() }
-/// Can this promise still be broken?
-pub fn breaks(m: Machine, p: Wrong, scope: u64) -> bool { first_break(m, p, scope, false).bad.is_some() }
-/// The same, but nothing if the check gave up.
+pub fn Machine.gets_on(m: Machine, mut purse: Purse) -> bool { let v = check_settles(m, 1, [], mut purse); v.holds || !v.gave_up.is_empty() }
+/// Does this promise hold, as far as what is left lets me try? Can it still be broken?
+pub fn holds(m: Machine, p: Wrong, scope: u64, mut purse: Purse) -> bool { first_break(m, p, scope, false, mut purse).holds() }
+/// Whether it can still be broken, or nothing if the check gave up. One of many asks this, so it has an equal share of what there is for all.
 pub fn surely_breaks(m: Machine, p: Wrong, scope: u64) -> Option<bool> {
-    let b = first_break(m, p, scope, false)
+    let purse = Purse { left: Purse.new(scope).left / (m.promises.len() + 1) }
+    let b = first_break(m, p, scope, false, mut purse)
     if b.bad.is_some() { .Some(true) } else if b.holds() { .Some(false) } else { .None }
 }
+pub fn breaks(m: Machine, p: Wrong, scope: u64) -> bool { surely_breaks(m, p, scope) == Option.Some(true) }
 
 priv fn without(m: Machine, n: u64) -> Machine {
     let x = m.clone()
@@ -221,47 +228,127 @@ priv fn without(m: Machine, n: u64) -> Machine {
 }
 
 pub fn titled(p: Wrong) -> str { if p.says.ends_with(".") { p.says[0..p.says.len() - 1].clone() } else { p.says.clone() } }
-pub fn check_promise(all: Machine, p: Wrong, scope: u64) -> Verdict {
-    let title = titled(p)
-    // Saying no only ever rules situations out. So if this holds with every change allowed, it holds, and
-    // whatever those sentences look at need not be tried out.
+/// `strict`: with every sentence that says no, which was needed to tell. `used`: the statements it may rest on. `spent`: it could go on with more.
+priv struct Told { v: Verdict, strict: bool = false, used: Vec<u64> = [], spent: bool = false }
+/// Saying no only ever rules situations out.
+priv fn lax(all: Machine) -> Machine {
     let m = all.clone()
     m.guards.retain { g => g.settled() }
     m.refuses = []
-    let found = first_break(m, p, scope, false)
-    if (all.guards.len() > m.guards.len() || !all.refuses.is_empty()) && !found.holds() {
+    m
+}
+/// One promise by itself, with all there is to try with.
+pub fn check_promise(all: Machine, i: u64, scope: u64) -> Verdict {
+    let one = check_together([Job { m: all.clone(), promise: .Some(i) }], scope, mut Purse.new(scope))
+    one[0].clone()
+}
+priv fn try_promise(all: Machine, p: Wrong, scope: u64, mut purse: Purse) -> Told {
+    let title = titled(p)
+    // So if this holds with every change allowed, it holds, and whatever those sentences look at need not be tried out.
+    let m = lax(all)
+    let strict = all.guards.len() > m.guards.len() || !all.refuses.is_empty()
+    let half = if strict { purse.lend(purse.left / 2) } else { purse.lend(purse.left) }
+    let found = first_break(m, p, scope, false, mut half)
+    purse.back(half)
+    if found.holds() { strict = false }
+    if strict {
         m = all.clone()
-        found = first_break(m, p, scope, false)
+        found = first_break(m, p, scope, false, mut purse)
     }
-    if found.bad.is_some() { found = first_break(m, p, scope, true) } // it will be told, so everything on the way has to keep its name
+    if found.bad is .Some(_) {
+        found = first_break(m, p, scope, true, mut purse) // it will be told, so everything on the way has to keep its name
+        if found.bad.is_none() { return Told { v: Verdict { title: move title, holds: false, why: "promise", story: ["This can happen, but the way there is too long for me to tell."] } } }
+    }
     let .Some(bad) = found.bad else {
         let short = found.s.short(found.seen)
         let done = Verdict { title: move title, holds: short.is_empty(), gave_up: move short, situations: found.seen.known.len(), changes: found.seen.changes, upto: found.s.covered(found.seen) }
-        if !done.holds { return done }
+        if !done.holds { return Told { v: done, spent: found.seen.spent() } }
         let used: Vec<u64> = []
         for i in found.s.order { if !used.contains(m.rules[i].n) { used.push(m.rules[i].n) } }
         for g in found.s.m.guards { if !g.settled() && !used.contains(g.n) { used.push(g.n) } }
         for g in found.s.m.refuses { if !used.contains(g.n) { used.push(g.n) } }
-        for n in used { if first_break(without(m, n), p, scope, false).bad.is_some() { done.needs.push(m.ns[n].clone()) } }
-        return done
+        return Told { v: done, strict, used: move used }
     }
     let k: view Machine = found.s.m
     let table = k.base(p.which.set)
     let world: view World = found.seen.visits[bad].world
     let which = k.rows(world, table, k.members(world, p.which, .Nothing))
-    if bad == 0 { return Verdict { title: move title, holds: false, why: "promise", story: ["This is so from the start: $which."] } }
+    if bad == 0 { return Told { v: Verdict { title: move title, holds: false, why: "promise", story: ["This is so from the start: $which."] } } }
     let story = k.path(found.seen, bad)
     let from = found.seen.visits[bad].from
     let fired: Vec<str> = []
-    if k.step(found.seen.visits[from].world, found.seen.visits[bad].by, found.s.order, false) is .Ok { fired: ns, .. } { for n in ns { fired.push(k.ns[n].clone()) } }
+    if k.step(found.seen.visits[from].world, found.seen.visits[bad].by, found.s.order, false).came() is .Some(after) { for n in after.1 { fired.push(k.ns[n].clone()) } }
     story.push("Now there is $which, which must never happen.")
     if found.seen.visits[bad].by is .Restart {
         let lost: Vec<u64> = []
         for t in 0..k.things.len() { if k.used[t] && !k.things[t].kept && k.things[t].start.is_none() { lost.push(t) } }
-        return Verdict { title: move title, holds: false, why: "promise", story: move story, lost: move lost }
+        return Told { v: Verdict { title: move title, holds: false, why: "promise", story: move story, lost: move lost } }
     }
     story.push(if fired.is_empty() { "No statement says what to do about that last change." } else { "Statement ${std.text.join(fired, " and ")} reacted, but that was not enough." })
-    Verdict { title: move title, holds: false, why: "promise", story: move story, blame: move fired }
+    Told { v: Verdict { title: move title, holds: false, why: "promise", story: move story, blame: move fired } }
+}
+/// Which statements it breaks without.
+priv fn Told.rests(mut t: Told, all: Machine, p: Wrong, scope: u64, mut purse: Purse) {
+    let m = if t.strict { all.clone() } else { lax(all) }
+    for k in 0..t.used.len() {
+        let own = purse.lend(purse.left / (t.used.len() - k))
+        let b = first_break(without(m, t.used[k]), p, scope, false, mut own)
+        purse.back(own)
+        if b.bad.is_some() { t.v.needs.push(m.ns[t.used[k]].clone()) } else if b.seen.out() { t.v.more = true }
+    }
+}
+
+// ---- all of a program
+
+/// A promise, or without one: whether the sentences finish, and with that `rights`, see Rights.
+pub struct Job { m: Machine, promise: Option<u64>, rights: Vec<u64> = [] }
+priv fn Job.go(j: Job, scope: u64, mut purse: Purse) -> Told { if j.promise is .Some(i) { try_promise(j.m, j.m.promises[i], scope, mut purse) } else { try_settles(j.m, scope, j.rights, mut purse) } }
+
+/// All that is asked about a program, with one purse. Each has an equal share first. What one doesn't use is for those that had too little, and
+/// before that, those are tried with one of each thing: a way to break it that is short comes before a long search. What still isn't
+/// finished then gave up. What each rests on comes last, as it changes nothing about the answer.
+pub fn check_together(jobs: Vec<Job>, scope: u64, mut purse: Purse) -> Vec<Verdict> {
+    let all: Vec<Told> = []
+    let share = purse.left / (if jobs.is_empty() { 1 } else { jobs.len() })
+    for j in jobs { let own = purse.lend(share); all.push(j.go(scope, mut own)); purse.back(own) }
+    let short: Vec<u64> = []
+    for i in 0..all.len() { if all[i].spent {
+        if scope > 1 {
+            let own = purse.lend(share)
+            let small = jobs[i].go(1, mut own)
+            purse.back(own)
+            if !small.v.holds && small.v.gave_up.is_empty() { all[i] = small; continue }
+            if small.v.holds { all[i].v.gave_up.push("With no more than one of each thing I tried everything, and nothing went wrong.") }
+        }
+        short.push(i)
+    } }
+    // The ones with the fewest things are the most likely to finish. It is each time from the start, so it is only worth it with more than before.
+    short.sort_by { (a: u64, b: u64) -> Ordering => let how = all[a].v.upto.things.len().cmp(all[b].v.upto.things.len()); if how == .Equal { a.cmp(b) } else { how } }
+    while !short.is_empty() {
+        let many = purse.left / (share * 2 + 1)
+        if many > short.len() { many = short.len() }
+        // With less than that, all of it is for one: better one answer than something left that nobody used.
+        if many == 0 { if purse.left > share + share / 5 { many = 1 } else { break } }
+        share = purse.left / many
+        let left: Vec<u64> = []
+        for k in 0..many {
+            let i = short[k]
+            let own = purse.lend(purse.left / (many - k))
+            let again = jobs[i].go(scope, mut own)
+            purse.back(own)
+            if again.spent && all[i].v.gave_up.len() > 1 { again.v.gave_up.push(all[i].v.gave_up[1].clone()) }
+            if again.spent { left.push(i) }
+            all[i] = again
+        }
+        for k in many..short.len() { left.push(short[k]) }
+        short = left
+    }
+    for i in 0..all.len() {
+        let own = purse.lend(purse.left / (all.len() - i))
+        if jobs[i].promise is .Some(p) { all[i].rests(jobs[i].m, jobs[i].m.promises[p], scope, mut own) }
+        purse.back(own)
+    }
+    all.map { t => t.said() }
 }
 
 /// Every order of a few, or just both ways round of many.
@@ -303,42 +390,61 @@ fn Rights.watch(mut r: Rights, m: Machine, seen: Seen, at: u64, a: Change, after
 }
 
 /// Do the "whenever" sentences always finish, and agree with each other whichever goes first?
-pub fn check_settles(all: Machine, scope: u64, rights: Vec<u64>) -> Verdict {
-    let sure = all.surely_settles()
-    let v = tried_settles(all, Reach.everything(all), scope, rights, sure)
-    if sure {
-        v.proven = true
-        if !v.gave_up.is_empty() { v.gave_up = []; v.holds = true }
-        return v // if it breaks after all, then that is so: what was seen to happen can happen
+pub fn check_settles(all: Machine, scope: u64, rights: Vec<u64>, mut purse: Purse) -> Verdict { try_settles(all, scope, rights, mut purse).said() }
+/// The answer, with a mark if there was too little left for it.
+priv fn Told.said(t: Told) -> Verdict { let v = t.v.clone(); if t.spent { v.among = "all" }; v }
+priv fn try_settles(all: Machine, scope: u64, rights: Vec<u64>, mut purse: Purse) -> Told {
+    let had = purse.left
+    if all.surely_settles() {
+        // It is still tried a little: that finds sentences that never do anything, and who can hand out a right.
+        let own = purse.lend(if rights.is_empty() { had / 4 } else { had })
+        let t = tried_settles(all, Reach.everything(all), scope, rights, mut own)
+        purse.back(own)
+        t.v.proven = true
+        if !t.v.gave_up.is_empty() { t.v.gave_up = []; t.v.holds = true; t.v.unsure_of(rights) }
+        return Told { v: t.v.clone() } // if it breaks after all, then that is so: what was seen to happen can happen
     }
-    if v.gave_up.is_empty() || !all.midnight_is_quiet() { return v }
+    let t = tried_settles(all, Reach.everything(all), scope, rights, mut purse)
+    if t.v.gave_up.is_empty() { return t }
+    if all.midnight_may_fail() { return t } // all that says no matters then
     // Once more with only what matters to it. What that finds may be something that can't happen, so then nothing is known still.
-    let less = tried_settles(all, Reach.settling(all), scope, [], false)
-    if !less.holds { return v }
-    less.leaks = v.leaks.clone()
-    less.idle = []
-    less
+    let own = purse.left > had / 4
+    let less = if own { purse.lend(purse.left) } else { Purse { left: had / 4, longer: purse.longer } } // what may still settle it is worth a little more time
+    let x = tried_settles(all, Reach.settling(all), scope, [], mut less)
+    if own { purse.back(less) }
+    if !x.v.holds { return t }
+    x.v.leaks = t.v.leaks.clone()
+    x.v.idle = []
+    x.v.unsure_of(rights)
+    Told { v: x.v.clone() }
 }
-priv fn tried_settles(all: Machine, reach: Reach, scope: u64, rights: Vec<u64>, brief: bool) -> Verdict {
+/// That they finish is known, and not everything was tried. Who can hand out a right may still be more than was found.
+priv fn Verdict.unsure_of(mut v: Verdict, rights: Vec<u64>) {
+    if !rights.is_empty() { v.careful.push("There is more to try about who can hand out a right than I have time for${if v.leaks.is_empty() { ". I found no way for someone who has none, but there may be one" } else { ", so there may be more ways than these" }}.") }
+}
+priv fn tried_settles(all: Machine, reach: Reach, scope: u64, rights: Vec<u64>, mut purse: Purse) -> Told {
     let room = Room { things: Vec.filled<u64>(all.things.len(), 0) }
     let round: u64 = 1
     let exact = false
+    let broke: Option<Verdict> = .None
     loop {
         let more = false
-        let v = all.settling(reach, scope, rights, exact, brief && rights.is_empty(), mut room, mut more)
+        let t = all.settling(reach, scope, rights, exact, mut room, mut more, mut purse)
         // What will be told is found again, with everything on the way keeping its name.
-        if !exact && ((!v.holds && v.gave_up.is_empty()) || (!v.leaks.is_empty() && (!more || round > 3))) { exact = true; round = 1; room = Room { things: Vec.filled<u64>(all.things.len(), 0) }; continue }
-        if !more || round > 3 { return v }
+        if exact && !t.v.gave_up.is_empty() { if broke is .Some(b) { return Told { v: Verdict { story: ["This can happen, but the way there is too long for me to tell."], ..b.clone() } } } }
+        if !exact && !t.v.holds && t.v.gave_up.is_empty() { broke = .Some(t.v.clone()) }
+        if !exact && ((!t.v.holds && t.v.gave_up.is_empty()) || (!t.v.leaks.is_empty() && (!more || round > 3))) { exact = true; round = 1; room = Room { things: Vec.filled<u64>(all.things.len(), 0) }; continue }
+        if !more || round > 3 { return t }
         round += 1
     }
 }
-priv fn Machine.settling(all: Machine, reach: Reach, scope: u64, rights: Vec<u64>, exact: bool, brief: bool, mut room: Room, mut more: bool) -> Verdict {
+priv fn Machine.settling(all: Machine, reach: Reach, scope: u64, rights: Vec<u64>, exact: bool, mut room: Room, mut more: bool, mut purse: Purse) -> Told {
     let r = Rights { sets: rights.clone(), had: Vec.filled<bool>(rights.len(), false), leaks: [] }
     let title = "The sentences finish, and never disagree with each other"
     let s = Search.new(all, reach, scope, Tries { exact }, room)
     let m: view Machine = s.m
     let seen = s.begin()
-    seen.brief = brief
+    let each = seen.within(s.m, purse)
     let used: Vec<u64> = []
     let i: u64 = 0
     while seen.more(i) {
@@ -347,14 +453,13 @@ priv fn Machine.settling(all: Machine, reach: Reach, scope: u64, rights: Vec<u64
             let end = m.step(w, a, s.order, false)
             seen.note(a, end)
             match end {
-                .Full { .. } => {}
                 .Refused { n, .. } => {
                     if !used.contains(n) { used.push(n) }
                     if m.is_midnight(a) {
                         let story = m.path(seen, i)
                         story.push(m.tell(a))
                         story.push("Statement ${m.ns[n]} refuses that, but nobody can stop midnight. Say what people may not do in its place, with \"Only add … when …\" or \"Only change … when …\".")
-                        return Verdict { title, holds: false, why: "midnight", story: move story, blame: [m.ns[n].clone()] }
+                        purse.pay(seen, each); return Told { v: Verdict { title, holds: false, why: "midnight", story: move story, blame: [m.ns[n].clone()] } }
                     }
                 }
                 .Loop { fired, grows } => {
@@ -363,21 +468,30 @@ priv fn Machine.settling(all: Machine, reach: Reach, scope: u64, rights: Vec<u64
                     let story = m.path(seen, i)
                     story.push(m.tell(a))
                     story.push("${if who.len() > 1 { "Statements ${std.text.join(who, " and ")} set each other off" } else { "Statement ${who[0]} sets itself off" }} again and again, and never finish${if grows { ": there is more every time" } else { "" }}.")
-                    return Verdict { title, holds: false, why: "loop", story: move story, blame: move who }
+                    purse.pay(seen, each); return Told { v: Verdict { title, holds: false, why: "loop", story: move story, blame: move who } }
                 }
-                .Ok { world, fired } => {
-                    r.watch(m, seen, i, a, world)
+                _ => {
+                    let full = end is .Full { .. }
+                    let .Some(after) = end.came() else { continue } // a number too big to say
+                    let (world, fired) = after
+                    let together: (u64, u64) = if end is .Ok { together: t, .. } { t } else if end is .Full { together: t, .. } { t } else { (0, 0) }
+                    if !full { r.watch(m, seen, i, a, world) }
                     for n in fired { if !used.contains(n) { used.push(n) } }
                     if !fired.is_empty() {
                         let did: Vec<u64> = []
                         let rest: Vec<u64> = []
                         for r in s.order { if fired.contains(m.rules[r].n) { did.push(r) } else { rest.push(r) } }
-                        for first in orders(did) { for backwards in [false, true] {
+                        let ways: Vec<Vec<u64>> = if together.0 > 1 { orders(did) } else { [did.clone()] }
+                        // One whose "if" was not so, because of what another did first, would have done something if it had gone first.
+                        if together.0 > 1 { for r in rest { if (m.rules[r].so != Calc.And { of: [] }) { let one: Vec<u64> = [r]; for x in did { one.push(x) }; ways.push(move one) } } }
+                        for first in ways { for backwards in [false, true] {
+                            if together.0 < 2 && (!backwards || together.1 < 2) { continue }
+                            seen.steps += 1
                             let order = first.clone()
-                            for r in rest { order.push(r) }
+                            for r in rest { if !first.contains(r) { order.push(r) } }
                             let how: str = match m.step(w, a, order, backwards) {
-                                .Ok { world: x, .. } => if x == world || (m.today.is_some() && all.alike(reach, scope, room, x, world)) { continue } else { m.told(x) }
-                                .Full { world: x, .. } => if x is .Some(y) { if y == world { continue } else { m.told(y) } } else { continue } // too big to say
+                                .Ok { world: x, .. } => if x == world || (m.today.is_some() && all.alike(scope, room, x, world)) { continue } else { m.told(x) }
+                                .Full { world: x, .. } => if x is .Some(y) { if y == world || (m.today.is_some() && all.alike(scope, room, y, world)) { continue } else { m.told(y) } } else { continue } // too big to say
                                 .Loop { .. } => "they never finish"
                                 .Refused { .. } => "the change is refused"
                             }
@@ -390,29 +504,34 @@ priv fn Machine.settling(all: Machine, reach: Reach, scope: u64, rights: Vec<u64
                             story.push("Statements ${std.text.join(ns, " and ")} disagree about what happens next.")
                             story.push("In the order written: ${m.told(world)}.")
                             story.push("The other way round: $how.")
-                            return Verdict { title, holds: false, why: "order", story: move story, blame: move blame }
+                            purse.pay(seen, each); return Told { v: Verdict { title, holds: false, why: "order", story: move story, blame: move blame } }
                         } }
                     }
-                    seen.add(s.renamed(world.clone()), i, a)
+                    if !full { seen.add(s.renamed(world.clone()), i, a) }
                 }
             }
         }
         i += 1
     }
+    purse.pay(seen, each)
     more = seen.widen(mut room)
     let short = s.short(seen)
     let done = Verdict { title, holds: true, situations: seen.known.len(), changes: seen.changes, upto: s.covered(seen), leaks: r.leaks.clone() }
     // Without a single "whenever" every change is over at once, however much there is to try.
-    if !short.is_empty() && !s.order.is_empty() { done.holds = false; done.gave_up = move short; return done }
-    if !short.is_empty() || seen.full { return done } // what never happened here may still happen with more room
+    if !short.is_empty() && !s.order.is_empty() { done.holds = false; done.gave_up = move short; return Told { v: done, spent: seen.spent() } }
+    if !short.is_empty() || seen.full { return Told { v: done } } // what never happened here may still happen with more room
     for r in all.rules { if !used.contains(r.n) { done.idle.push(all.ns[r.n].clone()) } }
     for r in all.guards { if !used.contains(r.n) && !r.settled() { done.idle.push(all.ns[r.n].clone()) } }
     for r in all.refuses { if !used.contains(r.n) { done.idle.push(all.ns[r.n].clone()) } }
     for i in 0..r.had.len() { if !r.had[i] { done.never.push(i) } }
-    done
+    Told { v: done }
 }
 
-pub fn Verdict.status(v: Verdict) -> str { if v.holds { "holds" } else if v.gave_up.is_empty() { "broken" } else { "gave up" } }
+/// Nothing breaks when someone can find something out: it is pointed out, and whether it is meant is for a sentence to say.
+pub fn Verdict.found_out(v: Verdict) -> bool { v.why == "seeing" && !v.careful.is_empty() }
+/// It gave up because there was too much to try, so it can help to look for longer.
+pub fn Verdict.ran_out(v: Verdict) -> bool { !v.gave_up.is_empty() && v.gave_up[0].starts_with(TOO_MUCH) }
+pub fn Verdict.status(v: Verdict) -> str { if v.found_out() { "careful" } else if v.holds { "holds" } else if v.gave_up.is_empty() { "broken" } else { "gave up" } }
 pub fn Upto.show(u: Upto, mut out: std.bytes.Bytes) {
     out.push_str("{\"things\":{")
     for i in 0..u.things.len() { if i > 0 { out.push_str(",") }; std.json.push_str(mut out, u.things[i].0); out.push_str(":${u.things[i].1}") }
@@ -428,10 +547,10 @@ priv fn listed_in(xs: Vec<str>, mut out: std.bytes.Bytes) {
 }
 pub fn check_all(program: std.json.Value, upto: u64, mut out: std.bytes.Bytes) fails { Odd } {
     let m = Machine.new(Core.read(program)?)?
-    let all: Vec<Verdict> = []
-    for p in m.promises { all.push(check_promise(m, p, upto)) }
-    if !m.rules.is_empty() || (m.guards.any { g => !g.settled() }) || !m.refuses.is_empty() || !m.everys.is_empty() { all.push(check_settles(m, upto, [])) }
-    write_all(all, mut out)
+    let all: Vec<Job> = []
+    for i in 0..m.promises.len() { all.push(Job { m: m.clone(), promise: .Some(i) }) }
+    if !m.rules.is_empty() || (m.guards.any { g => !g.settled() }) || !m.refuses.is_empty() || !m.everys.is_empty() { all.push(Job { m: m.clone(), promise: .None }) }
+    write_all(check_together(all, upto, mut Purse.new(upto)), mut out)
 }
 pub fn write_all(all: Vec<Verdict>, mut out: std.bytes.Bytes) {
     out.push_str("{\"results\":[")
@@ -456,7 +575,6 @@ pub fn write_all(all: Vec<Verdict>, mut out: std.bytes.Bytes) {
 
 /// At midnight one sentence can make something for each of several at once. Which of them gets the first new id is then all that
 /// goes one way or the other, and that is no disagreement.
-priv fn Machine.alike(all: Machine, reach: Reach, scope: u64, room: Room, a: World, b: World) -> bool {
-    let s = Search.new(all, reach, scope, Tries {}, room)
-    s.renamed(a.clone()) == s.renamed(b.clone())
+priv fn Machine.alike(all: Machine, scope: u64, room: Room, a: World, b: World) -> bool {
+    Search.new(all, Reach.everything(all), scope, Tries {}, room).same_but_for_ids(a, b)
 }

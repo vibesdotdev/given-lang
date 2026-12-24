@@ -102,7 +102,7 @@ fn Telling.one(mut d: Telling, at: u64, below: bool, level: u64) -> Option<given
     match m {
         .Text { text } => .Some(.Of([("kind", fact("words")), ("below", .Yes(below)), ("text", fact(text))]))
         .Tell { number } => { if !d.reads.numbers.contains(number) { d.reads.numbers.push(number.clone()) }; .Some(.Of([("kind", fact("number")), ("below", .Yes(below)), ("number", d.s.number_fact(number))])) }
-        .Value { field, set } => { let f = field_in(d.s.table(set), field); d.reads.list(set); d.reads.field(d.s, f); .Some(.Of([("kind", fact("value")), ("below", .Yes(below)), ("field", d.s.field_fact(f)), ("list", d.s.list_fact(set))])) }
+        .Value { field, set } => { let f = field_in(d.s.table(set), field); d.reads.list(set); d.reads.field(d.s, f); .Some(.Of([("kind", fact("value")), ("below", .Yes(below)), ("field", d.s.field_fact(d.s.table(set), f)), ("list", d.s.list_fact(set))])) }
         .Links => {
             let all: Vec<given.patterns.Fact> = []
             let on: Vec<given.patterns.Fact> = []
@@ -137,18 +137,19 @@ fn heading(s: str) -> str { capital(s.replace("-", " ")) }
 /// The first of a row's columns says which one it is, when it can do that by itself. A number or a yes can't.
 fn names_it(t: Thing, c: Column) -> bool { match c { .Count { .. } => false, .Field { name } => name == "id" || (match field_in(t, name).kind { .Text | .Ref | .Choice => true, _ => false }) } }
 
+/// `everyone`: how many there are may be known, also of those that aren't shown.
 /// "id" is which one it is: "user 4", or only the number under a heading of its own.
 fn Spec.column_fact(s: Spec, t: Thing, c: Column) -> given.patterns.Fact {
     match c {
-        .Count { set, by } => .Of([("kind", fact("count")), ("name", fact(set)), ("label", fact(heading(set))), ("list", s.list_fact(set)), ("by", fact(by))])
-        .Field { name } => if name == "id" { .Of([("kind", fact("id")), ("name", fact("id")), ("label", fact("Id"))]) } else { s.field_fact(field_in(t, name)) }
+        .Count { set, by } => .Of([("kind", fact("count")), ("name", fact(set)), ("label", fact(heading(s.counted(set)))), ("list", s.list_fact(set)), ("by", fact(by)), ("everyone", .Yes(s.known.any { k => k.m == given.MayKnow.Count { set: set.clone() } }))])
+        .Field { name } => if name == "id" { .Of([("kind", fact("id")), ("name", fact("id")), ("label", fact("Id"))]) } else { s.field_fact(t, field_in(t, name)) }
     }
 }
 /// `only`: the list of those it is for, when that isn't all of the ones shown.
 fn Spec.only_fact(s: Spec, of: str, shown: str, t: Thing) -> given.patterns.Fact { if of == shown || of == t.plural { NO } else { s.list_fact(of) } }
 /// How many letters wide a column has to be to look like one: its heading, and as much as is usual in it. What is longer goes on below.
 fn Spec.letters_in(s: Spec, t: Thing, c: Column, first: bool) -> u64 {
-    let label = match c { .Count { set, .. } => heading(set), .Field { name } => name.clone() }
+    let label = match c { .Count { set, .. } => heading(s.counted(set)), .Field { name } => name.clone() }
     let usual: u64 = match c { .Count { .. } => 4, .Field { name } => match field_in(t, name).kind { .Text | .Ref | .Choice => if first { 12 } else { 10 }, .Date => 10, _ => 4 } }
     BETWEEN + (if label.len > usual { label.len } else { usual })
 }
@@ -206,7 +207,7 @@ fn Spec.controls_fact(s: Spec, t: Thing, set: str, page: bool, mut said: Vec<Mea
         for y in x.meanings { if y is .Input { set: of, field } { if s.table(of).name == t.name {
             said.push(y.clone())
             if of != set && of != t.plural { onlys.push(of.clone()) }
-            controls.push(.Of([("kind", fact("change")), ("field", s.field_fact(field_in(t, field))), ("only", s.only_fact(of, set, t))]))
+            controls.push(.Of([("kind", fact("change")), ("field", s.field_fact(t, field_in(t, field))), ("only", s.only_fact(of, set, t))]))
         } } }
     }
     for i in 0..s.buttons.len() {
@@ -225,7 +226,7 @@ fn Spec.form_fact(s: Spec, m: Meaning, called: str, below: bool, of: given.patte
     let reads = Reads {}
     for f in fields { reads.field(s, field_in(t, f)) }
     let kept = s.has_pages() || !behind.is_empty() // it can go away with something typed in it
-    .Of([("kind", fact(if kept { "form.kept" } else { "form" })), ("of", of.clone()), ("behind", fact(behind)), ("called", fact(called)), ("label", fact("Add $thing")), ("id", fact(file_name(pascal(called)))), ("below", .Yes(below)), ("says", s.says_fact([m.clone()])), ("all", s.list_fact(t.plural)), ("thing", fact(t.name)), ("fields", .Many(fields.map { f => s.field_fact(field_in(t, f)) })), ("reads", s.reads_fact(reads))])
+    .Of([("kind", fact(if kept { "form.kept" } else { "form" })), ("of", of.clone()), ("behind", fact(behind)), ("called", fact(called)), ("label", fact("Add $thing")), ("id", fact(file_name(pascal(called)))), ("below", .Yes(below)), ("says", s.says_fact([m.clone()])), ("all", s.list_fact(t.plural)), ("thing", fact(t.name)), ("fields", .Many(fields.map { f => s.field_fact(t, field_in(t, f)) })), ("reads", s.reads_fact(reads))])
 }
 
 /// What the page says about itself, to those who don't open it.
@@ -241,10 +242,11 @@ fn Spec.head_fact(s: Spec) -> given.patterns.Fact {
     if any { .Of(out) } else { NO }
 }
 /// What a page says that no sentence is about. Given looks for these too.
-fn page_words() -> given.patterns.Fact { .Of([("yes", fact("yes")), ("no", fact("no")), ("nothing", fact("Nothing here.")), ("unmatched", fact("Nothing matches.")), ("any", fact("Any")), ("sort", fact("Sort by")), ("clear", fact("Clear")), ("choose", fact("Choose one")), ("sections", fact("Sections")), ("actions", fact("Actions"))]) }
+fn page_words() -> given.patterns.Fact { .Of([("yes", fact("yes")), ("no", fact("no")), ("nothing", fact("Nothing here.")), ("unmatched", fact("Nothing matches.")), ("any", fact("Any")), ("sort", fact("Sort by")), ("clear", fact("Clear")), ("choose", fact("Choose one")), ("hidden", fact("Not shown")), ("sections", fact("Sections")), ("actions", fact("Actions"))]) }
 /// `refuses`: there is something it may say no to. `clock`: things happen by themselves as time passes. `places`: where things are
-/// kept, and `asks` is what something else has to answer.
-pub fn Spec.page_facts(s: Spec, ways: Vec<(str, str)> = []) -> given.patterns.Fact {
+/// kept, and `asks` is what something else has to answer. A page beside a server has none of these: they are the server's, which can always
+/// be out of reach, so there is always something to say.
+pub fn Spec.page_facts(s: Spec, ways: Vec<(str, str)> = [], side: Side = .Whole) -> given.patterns.Fact {
     let ways = if ways.is_empty() { s.ways.clone() } else { ways.clone() }
     let placed = s.placed()
     let sections = s.sections_on()
@@ -264,11 +266,12 @@ pub fn Spec.page_facts(s: Spec, ways: Vec<(str, str)> = []) -> given.patterns.Fa
     let laid: Vec<Meaning> = []
     for p in s.page { if p.m is .Header { .. } | .Put { .. } { laid.push(p.m.clone()) } }
     let places: Vec<str> = []
-    for p in s.places() { if !places.contains(p.1) { places.push(p.1.clone()) } }
+    let alone = side != .Page
+    if alone { for p in s.places() { if !places.contains(p.1) { places.push(p.1.clone()) } } }
     .Of([("title", fact(s.title())), ("look", if s.style is .Some(x) { x.look_fact(s.mark_colours()) } else { NO }), ("head", s.head_fact()), ("says", s.says_fact(laid)), ("header", header), ("parts", .Many(parts)), ("reads", s.reads_fact(d.reads)), ("words", page_words()),
         ("lists", .Many(d.lists.clone())), ("forms", .Many(d.forms.clone())), ("pieces", .Many(d.pieces.clone())), ("edits", s.edit_facts()), ("finds", .Yes(!s.all_seeks().is_empty())), ("pages", .Many(told)), ("start", start), ("unnamed", .Yes(pages.all.len() > 0 && pages.all[pages.start].name.is_empty())), ("confirms", s.asked_first()), ("keeps", .Yes(keeps)), ("inlists", .Yes(s.edits().any { e => if e.0 is .Edit { set, .. } { !s.page_of(s.table(set).name) || s.opened_by(set).is_some() } else { false } })), ("shows", .Yes(keeps || asks_first)), ("home", fact(if pages.all.is_empty() { "" } else { s.page_label(pages.all[pages.start]) })), ("opens", .Yes(s.has_edits() || keeps || asks_first)),
-        ("refuses", .Yes(!s.said_guards().is_empty() || !s.refuses.is_empty())), ("clock", .Yes(!s.everys.is_empty() || s.knows_today())), ("places", .Many(places.map { x => fact(x) })),
-        ("asks", .Many(s.outsides.map { o => given.patterns.Fact.Of([("by", fact(o.m.by)), ("thing", fact(o.m.thing))]) }))])
+        ("refuses", .Yes(!alone || !s.said_guards().is_empty() || !s.refuses.is_empty())), ("clock", .Yes(alone && (!s.everys.is_empty() || s.knows_today()))), ("places", .Many(places.map { x => fact(x) })),
+        ("asks", .Many(if alone { s.outsides.map { o => given.patterns.Fact.Of([("by", fact(o.m.by)), ("thing", fact(o.m.thing))]) } } else { [] }))])
 }
 /// The statement that asks for a header, when nothing says what is in it.
 pub fn Spec.bare_header(s: Spec) -> Option<str> { if s.header() is .Some(x) { if s.title().is_empty() && s.placed().header.is_empty() { return .Some(x.n.clone()) } }; .None }

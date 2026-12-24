@@ -32,7 +32,7 @@ enum Wanted {
     Link { label: str, to: str },
 }
 /// `blank`: nobody has been here yet, so it may be empty or say that something has to be chosen.
-struct WantedBox { kind: Kind, label: str, value: str, options: Vec<str>, blank: bool = false }
+struct WantedBox { kind: Kind, label: str, value: str, options: Vec<str>, blank: bool = false, never: Vec<str> = [] } // never: what is there to choose from, and hidden from whoever looks
 /// What can be looked for in a list. `at` is what its boxes are called together, `clear` whether all of it can be let go of, and `more` the
 /// button for what isn't shown yet.
 struct Asks { at: str = "", boxes: Vec<WantedBox> = [], clear: bool = false, more: str = "" }
@@ -502,6 +502,7 @@ fn OnPage.box(mut x: OnPage, of: u64, want: WantedBox) -> Option<str> {
     if want.kind == .Tick { return if f.on == (want.value == "true") { .None } else { .Some("the box \"${want.label}\" should ${if f.on { "not be ticked, and is" } else { "be ticked, and isn't" }}") } }
     let chosen = f.value.clone()
     if want.kind == .Choose {
+        if f.options.find({ o => want.never.contains(o) }) is .Some(o) { return .Some("the box \"${want.label}\" offers \"$o\", and whoever looks may not see that") }
         // There may be one more, that asks to choose.
         let there: Vec<str> = f.options.filter { o => want.options.contains(o) }
         let wanted = want.options.clone()

@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, wr
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { check, given, lift, now as inForce, own, read, ReadError, readIn, sentences, units, type Code, type Spec } from './given'
-import { FULL, grow, KINDS, LAID, ODD, ORDINARY } from './texts'
+import { FULL, grow, KINDS, LAID, LETTERS, ODD, ORDINARY } from './texts'
 import { amended, inFiles, joined, program as plain, reaching, scrambled, spoiled, WHOSE, worked, type Files } from './random'
 
 /** Nothing here runs what was written, so every machine gives the same answers, whatever is on it. */
@@ -46,7 +46,7 @@ const drafted = (of: string, code: Code[]): Answer => { try { return { of, words
 export const kinds: Record<string, () => Answer[]> = {
   // What each sample and example is read as, what holds of it, what it is now, and what is written for it.
   samples: () => EVERY.flatMap((path) => { const at = put(every); return [heard(path, at, ['read', path]), heard(path, at, ['check', path, '--upto', '1']), heard(path, at, ['now', path]), { ...heard(path, at, ['core', path]), says: undefined, files: { core: mark(given(['core', path], at, ALONE).out) } }] }),
-  written: () => [...EVERY.flatMap((path) => builds(path, every, path)), ...builds('everything a page can have', { 'app.given': KINDS }, 'app.given'), ...builds('everything in its place', { 'app.given': LAID }, 'app.given')],
+  written: () => [...EVERY.flatMap((path) => builds(path, every, path)), ...builds('everything a page can have', { 'app.given': KINDS }, 'app.given'), ...builds('everything in its place', { 'app.given': LAID }, 'app.given'), ...builds('letters from everywhere', { 'app.given': LETTERS }, 'app.given')],
   // The same for programs made at random, where only the marks are kept of what is long.
   random: () => Array.from({ length: 40 }, (_, i) => (i % 2 ? worked(i) : plain(i))).flatMap((text, i) => { const at = put({ 'app.given': text }); return [heard(`random ${i}`, at, ['check', 'app.given', '--upto', '1']), marked(`random ${i}`, read(text))] }),
   // One that grows, sentence by sentence, with its record and the files from before.

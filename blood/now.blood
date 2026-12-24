@@ -18,10 +18,12 @@ priv fn place(m: Meaning) -> (u64, u64) {
         .Me { .. } | .Today { .. } => (1, 2)
         .One { .. } => (1, 3)
         .Source { .. } | .Outside { .. } => (2, 0)
-        .View { .. } | .Number { .. } => (3, 0)
+        .View { .. } | .Streak { .. } | .Number { .. } => (3, 0)
         .Rule { .. } | .Every { .. } => (4, 0)
         .Guard { .. } | .Refuse { .. } => (5, 0)
         .Told { .. } => (5, 1)
+        .See { .. } => (5, 2)
+        .Known { .. } => (5, 3)
         .Promise { .. } => (6, 0)
         .Example { .. } => (8, 0)
         .Unsettled { .. } => (9, 0)
@@ -50,7 +52,7 @@ priv fn made_first(lines: Vec<Line>) -> Vec<Line> {
 }
 priv fn put_first(lines: Vec<Line>, i: u64, mut order: Vec<u64>) {
     if order.contains(i) { return }
-    for set in lines[i].m.mentions().sets { for k in 0..lines.len() { if k != i { if lines[k].m is .View { m } { if m.name == set { put_first(lines, k, mut order) } } } } }
+    for set in lines[i].m.mentions().sets { for k in 0..lines.len() { if k != i { if (match lines[k].m { .View { m } => m.name == set, .Streak { m } => m.view.name == set, _ => false }) { put_first(lines, k, mut order) } } } }
     order.push(i)
 }
 
@@ -83,7 +85,16 @@ pub fn Spec.now(s: Spec) -> Vec<Part> {
     let all = s.used()
     let said: Vec<Line> = []
     for x in s.statements { if x.forgotten_by == 0 { for m in x.meanings { said.push(Line { m: m.clone(), ns: ["${x.n}"] }) } } }
-    for t in s.said_things() {
+    // In the order in which they are first spoken of when this is read again: what another file brings, and what a thing belongs to right after it.
+    let order: Vec<u64> = []
+    for i in 0..s.things.len() { if (s.owner.any { o => o.0 == s.things[i].plural }) { order.push(i) } }
+    let next: u64 = 0
+    loop {
+        if next == order.len() { for i in 0..s.things.len() { if !order.contains(i) { order.push(i); break } } }
+        if next == order.len() { break }
+        let t = s.things[order[next]].clone()
+        next += 1
+        if t.name == TODAY { continue }
         let answered = if s.outside_of(t.name) is .Some(o) { s.outsides[o].m.fields().map { f => f.name.clone() } } else { [] }
         let named: Vec<str> = []
         let ns: Vec<str> = []
@@ -100,6 +111,7 @@ pub fn Spec.now(s: Spec) -> Vec<Part> {
             if here && !ns.contains(at) { ns.push(at) }
         }
         if fields.is_empty() && !mine && (s.owner.any { o => o.0 == t.plural }) { continue }
+        for f in fields { if f.kind == .Ref { if s.thing(f.to) is .Some(to) { if !order.contains(to) { order.push(to) } } } }
         ns.sort_by { (a: str, b: str) -> Ordering => given.by_n(a, b) }
         // What a statement with words of its own says is said by itself, or the words would be for the rest as well.
         let alone: Vec<str> = []
@@ -124,8 +136,10 @@ pub fn Spec.now(s: Spec) -> Vec<Part> {
     for p in s.page { all.push(Line { m: p.m.clone(), ns: [p.n.clone()] }) }
     s.with_words(arranged(all))
 }
-/// Is this what someone is told by a sentence of this file?
-priv fn told_here(m: Meaning) -> bool { if m is .Told { m: x } { !x.of.contains(" ") } else { false } }
+/// Is this about a sentence of this file that refuses, by its number?
+priv fn told_here(m: Meaning) -> bool {
+    match m { .Told { m: x } => !x.of.contains(" "), .Known { what } => if what is .Refusal { n } { !n.contains(" ") } else { false }, _ => false }
+}
 /// What someone is told comes right after what refuses, and says the number that has here, as the sentences are counted again when this is read.
 priv fn Spec.with_words(s: Spec, parts: Vec<Part>) -> Vec<Part> {
     let n: u64 = 0
@@ -135,6 +149,7 @@ priv fn Spec.with_words(s: Spec, parts: Vec<Part>) -> Vec<Part> {
             n += 1
             lines.push(l.clone())
             let at = n
+            for k in s.known { if k.m is .Refusal { n: of } { if l.ns.contains(of) && !k.n.contains(" ") && refuses(l.m) { n += 1; lines.push(Line { m: .Known { what: .Refusal { n: "$at" } }, ns: [k.n.clone()] }) } } }
             for t in s.tells { if l.ns.contains(t.m.of) && !t.n.contains(" ") && refuses(l.m) { n += 1; lines.push(Line { m: .Told { m: OwnWords { of: "$at", text: t.m.text.clone() } }, ns: [t.n.clone()] }) } }
         }
         Part { title: p.title.clone(), lines }
@@ -232,7 +247,7 @@ pub fn Spec.why(s: Spec, n: u64, known: Vec<Remembered>, words: Lock, look: Look
             if k.n == me && !k.implied { stands.push("It has not been checked as things are now.") }
             continue
         }
-        if k.n == me && !k.implied { stands.push(if !v.gave_up.is_empty() { "The check gave up on it, so it may break." } else if !v.holds { "It breaks." } else if v.needs.is_empty() { "It holds, and rests on nothing else." } else { "It holds, and rests on ${numbered(v.needs)}." }) }
+        if k.n == me && !k.implied { stands.push(if !v.gave_up.is_empty() { "The check gave up on it, so it may break." } else if !v.holds { "It breaks." } else if v.needs.is_empty() { if v.more { "It holds. There was too much to try to find out what it rests on." } else { "It holds, and rests on nothing else." } } else { "It holds, and rests on ${numbered(v.needs)}${if v.more { ", and maybe on more" } else { "" }}." }) }
         if v.holds && v.needs.contains(me) { rest.push("${k.title}.") }
     }
     under(look, "As a promise:", stands, mut out)

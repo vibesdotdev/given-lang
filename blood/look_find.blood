@@ -32,7 +32,7 @@ fn plain_text(s: str) -> bool { for i in 0..s.len { if s.byte(i) >= 128 { return
 
 /// Is all that is asked so for this one?
 fn Screen.fits(x: Screen, w: given.World, l: Listed, at: u64) -> bool {
-    let all = l.seeks.search.map { f => unmarked(x.cell(w, l.table, at, .Field { name: f.name.clone() })) }
+    let all = l.seeks.search.map { f => { let i = x.at_field(l.table, f.name); if x.unseen(w, l.table, i, w.get(x.m, l.table, at, i)) { "" } else { unmarked(x.cell(w, l.table, at, .Field { name: f.name.clone() })) } } } // nobody finds by what they don't see
     for y in split_words(unmarked(l.asked.words)) { if !(all.any { s => std.text.contains(s, y) }) { return false } }
     for i in 0..l.asked.by.len() { if l.asked.by[i] > 0 {
         let f = l.seeks.filters[i]
@@ -53,6 +53,7 @@ fn Screen.place_by(x: Screen, w: given.World, t: u64, at: u64, o: Order) -> i64 
     if o.by == "id" { return w.id(x.m, t, at).to_i64() }
     let f = x.at_field(t, o.by)
     let v = w.get(x.m, t, at, f)
+    if x.unseen(w, t, f, v) { return if o.down { -9007199254740991 } else { 9007199254740991 } } // last both ways
     match x.m.things[t].kinds[f] {
         .Number => if v is .Number(n) { n } else { 0 }
         .Choice => (x.thing(t).fields[f].options.find_index({ y => y == x.text_of(v) }) ?? 0).to_i64()
@@ -72,7 +73,12 @@ fn Screen.put_in_order(x: Screen, w: given.World, l: Listed, rows: Vec<u64>, o: 
 fn Screen.asks_of(x: Screen, w: given.World, l: Listed) -> Asks {
     let out = Asks { at: "Find ${l.seeks.set}", clear: l.asked.narrows() }
     if !l.seeks.search.is_empty() { out.boxes.push(WantedBox { kind: .Type, label: l.seeks.label.clone(), value: l.asked.words.clone(), options: [] }) }
-    for i in 0..l.seeks.filters.len() { out.boxes.push(chooser(x.label(l.table, l.seeks.filters[i]), x.options(w, l, i), l.asked.by[i])) }
+    for i in 0..l.seeks.filters.len() { 
+        let f = l.seeks.filters[i]
+        let b = chooser(x.label(l.table, f), x.options(w, l, i), l.asked.by[i])
+        if x.m.things[l.table].kinds[f] == .Ref { b.never = x.kept_back(w, x.m.things[l.table].to[f], b.options) }
+        out.boxes.push(b)
+    }
     if !l.seeks.orders.is_empty() { out.boxes.push(chooser("Sort by", x.order_labels(l), l.asked.order)) }
     let left = x.sought(w, l).len() - x.rows(w, l).len()
     if left > 0 { out.more = "Show ${if left < l.seeks.step { left } else { l.seeks.step }} more" }
@@ -93,7 +99,7 @@ fn Screen.how_many(x: Screen, w: given.World, l: Listed) -> str {
 /// Enough for a list to have more than two parts, with something in everything.
 fn Screen.many_of(mut x: Screen, l: Listed) -> given.World {
     let most: u64 = if l.seeks.step == 0 { 7 } else if 2 * l.seeks.step + 1 < IDS { 2 * l.seeks.step + 1 } else { IDS }
-    let w = given.World { tables: [], me: 0 }
+    let w = given.World { tables: [], me: if x.spec.sees.is_empty() || x.m.me.is_none() { 0 } else { 1 } }
     for t in 0..x.m.things.len() { w.tables.push(blank_rows(x.m, t, if t == l.table { most } else if x.m.things[t].start.is_some() { 1 } else { 3 })) }
     let full = x.dressed(w, true)
     // And one that has no date yet, not the first or the last of them.
@@ -110,18 +116,26 @@ fn Screen.look_for(mut x: Screen, start: Vec<given.World>, typed: Vec<Vec<given.
         let nothing = l.asked.clone()
         let here = Handle { form: "Find ${l.seeks.set}" }
         let w = x.many_of(l)
+        let (e, mine): (Screen, given.World) = x.eyes(w)
         let other = start[start.len() - 1].clone()
         k.put(x, w)
         x.sees(w, typed, i, nothing, "", mut k, mut out)
-        k.told("many ${l.seeks.set}", x.how_many(w, x.shows[i]))
+        k.told("many ${l.seeks.set}", e.how_many(mine, x.shows[i]))
         if !l.seeks.search.is_empty() {
             let box = here.boxed(l.seeks.label)
             let words: Vec<str> = []
-            let rows = x.sought(w, l)
+            let rows = e.sought(mine, l)
             for n in 0..l.seeks.search.len() { if !rows.is_empty() {
-                let said = split_words(x.cell(w, l.table, rows[(n + 1) % rows.len()], .Field { name: l.seeks.search[n].name.clone() }))
+                let said = split_words(e.cell(mine, l.table, rows[(n + 1) % rows.len()], .Field { name: l.seeks.search[n].name.clone() }))
                 if !said.is_empty() { if plain_text(std.text.join(said, "")) { words.push(accented(said[said.len() - 1])); words.push("${accented(said[said.len() - 1])}  ${accented(said[0])}") } }
             } }
+            // And by what is there, and not for whoever looks.
+            if e.all.is_some() { for f in l.seeks.search { for at in x.m.members(w, every_one(l.set), .Nothing) {
+                let all = x.cell(w, l.table, at, .Field { name: f.name.clone() })
+                let id = w.id(x.m, l.table, at)
+                let same = if mine.find(x.m, l.table, id) is .Some(k) { e.cell(mine, l.table, k, .Field { name: f.name.clone() }) == all } else { false }
+                if !same && !all.is_empty() && !words.contains(all) { words.push(all); break }
+            } } }
             words.push("nothing is like this")
             for y in words {
                 let a = nothing.clone()
@@ -129,11 +143,11 @@ fn Screen.look_for(mut x: Screen, start: Vec<given.World>, typed: Vec<Vec<given.
                 let told = "with \"$y\" looked for"
                 k.kind(box, y)
                 x.sees(w, typed, i, a, told, mut k, mut out)
-                k.told(told, x.how_many(w, x.shows[i]))
+                k.told(told, e.how_many(mine, x.shows[i]))
                 k.put(x, other)
                 x.sees(other, typed, i, a, "$told while somebody changes things", mut k, mut out)
-                k.put(x, w)
                 k.does("again")
+                k.put(x, w) // after it, as a page that keeps its things in a store reads them from there when it opens, and nothing here writes to one
                 x.sees(w, typed, i, a, "$told and the page opened again", mut k, mut out)
             }
             k.press(here.pressed("Clear"), true)
@@ -142,7 +156,7 @@ fn Screen.look_for(mut x: Screen, start: Vec<given.World>, typed: Vec<Vec<given.
             k.does("held")
         }
         for n in 0..l.seeks.filters.len() {
-            let all = x.options(w, l, n)
+            let all = e.options(mine, l, n)
             let label = x.label(l.table, l.seeks.filters[n])
             for c in 1..=all.len() {
                 let a = nothing.clone()
@@ -163,7 +177,7 @@ fn Screen.look_for(mut x: Screen, start: Vec<given.World>, typed: Vec<Vec<given.
         if l.seeks.step > 0 {
             let a = nothing.clone()
             loop {
-                let more = x.asks_of(w, x.shows[i]).more
+                let more = e.asks_of(mine, x.shows[i]).more
                 if more.is_empty() { break }
                 a.shown += l.seeks.step
                 k.press(Handle { press: more.clone() }, a.shown % (2 * l.seeks.step) == 0)
@@ -175,12 +189,13 @@ fn Screen.look_for(mut x: Screen, start: Vec<given.World>, typed: Vec<Vec<given.
         // All of it at once, and then Back.
         x.shows[i].asked = nothing.clone()
         k.does("afresh")
+        k.put(x, w)
         if l.seeks.filters.len() > 0 && !l.seeks.search.is_empty() {
             let a = nothing.clone()
             a.words = "a"
             k.kind(here.boxed(l.seeks.label), "a")
             a.by[0] = 1
-            k.pick(here.boxed(x.label(l.table, l.seeks.filters[0])), x.options(w, l, 0), 1)
+            k.pick(here.boxed(x.label(l.table, l.seeks.filters[0])), e.options(mine, l, 0), 1)
             x.sees(w, typed, i, a, "with \"a\" looked for and a filter", mut k, mut out)
             a.by[0] = 0
             k.does("back")
@@ -205,7 +220,7 @@ fn Walk.told(mut k: Walk, when: str, text: str) { k.due(when, .Said { text: text
 /// The whole page has to be as it is when just this is asked of this list.
 fn Screen.sees(mut x: Screen, w: given.World, typed: Vec<Vec<given.Lit>>, i: u64, a: LookedFor, told: str, mut k: Walk, mut out: Looked) {
     x.shows[i].asked = a.clone()
-    k.see("${if told.is_empty() { "many" } else { "$told, of" }} ${x.shows[i].seeks.set}", .Page { parts: x.parts(w, typed), why: [], world: w.clone(), so: false })
+    k.see("${if told.is_empty() { "many" } else { "$told, of" }} ${x.shows[i].seeks.set}", .Page { parts: x.looks(w, typed), why: [], world: w.clone(), so: false })
     out.cases += 1
     if !told.is_empty() { out.by_hand += 1 }
 }

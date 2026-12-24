@@ -65,23 +65,36 @@ export const spoiled = (code: string, seed: number): string => {
   }
   return parts.join('')
 }
-/** Texts with words taken out, put in, swapped and changed, the same ones every time. */
+type UpTo = (n: number) => number
+const drawn = (seed: number): UpTo => { let s = seed; return (n) => { s = (s * 1103515245 + 12345) % 2147483648; return Math.floor((s / 2147483648) * n) } }
+const ODD = ['and', 'or', 'not', 'their', 'its', 'that', 'is', 'my', '0', '1.5', '99999999999999999999', '2026-02-30', '2026-12-23', 'empty', '"', ',', '.', 'é', '’s', 'constructor', 'id', 'number of', 'because', '-3', 'another', 'plus', 'times', 'divisible by 3']
+/** One text with a word or two taken out, put in, swapped or changed, or a sentence said again instead of another. */
+function odd(text: string[], words: string[], upTo: UpTo): string[] {
+  const lines = [...text]
+  for (let j = 1 + upTo(2); j; j--) {
+    const at = upTo(lines.length), w = lines[at]!.split(' '), i = upTo(w.length), how = upTo(5)
+    if (how === 0) w.splice(i, 1)
+    else if (how === 1) w.splice(i, 0, words[upTo(words.length)]!)
+    else if (how === 2) w[i] = words[upTo(words.length)]!
+    else if (how === 3) [w[i], w[(i + 1) % w.length]] = [w[(i + 1) % w.length]!, w[i]!]
+    else lines.push(`Instead of statement ${1 + upTo(lines.length)}, ${lines[upTo(lines.length)]}`)
+    lines[at] = w.join(' ')
+  }
+  return lines
+}
+const wordsOf = (lines: string[]) => [...new Set(lines.flatMap((x) => x.split(' ')))].concat(ODD)
+/** Texts that are nearly right, the same ones every time, as long as nobody adds a text or changes one: then they are all others. tests/kept has these. */
 export function* scrambled(texts: string[][], seed: number, count: number): Generator<string[]> {
-  let s = seed
-  const upTo = (n: number) => { s = (s * 1103515245 + 12345) % 2147483648; return Math.floor((s / 2147483648) * n) }
-  const words = [...new Set(texts.flat().flatMap((x) => x.split(' ')))].concat(['and', 'or', 'not', 'their', 'its', 'that', 'is', 'my', '0', '1.5', '99999999999999999999', '2026-02-30', '2026-12-23', 'empty', '"', ',', '.', 'é', '’s', 'constructor', 'id', 'number of', 'because', '-3', 'another', 'plus', 'times', 'divisible by 3'])
-  for (let k = 0; k < count; k++) {
-    const lines = [...texts[upTo(texts.length)]!]
-    for (let j = 1 + upTo(2); j; j--) {
-      const at = upTo(lines.length), w = lines[at]!.split(' '), i = upTo(w.length), how = upTo(5)
-      if (how === 0) w.splice(i, 1)
-      else if (how === 1) w.splice(i, 0, words[upTo(words.length)]!)
-      else if (how === 2) w[i] = words[upTo(words.length)]!
-      else if (how === 3) [w[i], w[(i + 1) % w.length]] = [w[(i + 1) % w.length]!, w[i]!]
-      else lines.push(`Instead of statement ${1 + upTo(lines.length)}, ${lines[upTo(lines.length)]}`)
-      lines[at] = w.join(' ')
-    }
-    yield lines
+  const upTo = drawn(seed), words = wordsOf(texts.flat())
+  for (let k = 0; k < count; k++) yield odd(texts[upTo(texts.length)]!, words, upTo)
+}
+/** So many of each text, drawn from that text alone. A new sample adds its own, and those of the others stay what they were, so what was tried yesterday is tried today. */
+export function* each(texts: string[][], seed: number, many: number): Generator<string[]> {
+  for (const text of texts) {
+    let from = seed
+    for (const c of text.join('\n')) from = (Math.imul(from, 31) + c.codePointAt(0)!) >>> 0
+    const upTo = drawn(from % 2147483648), words = wordsOf(text)
+    for (let k = 0; k < many; k++) yield odd(text, words, upTo)
   }
 }
 
@@ -121,33 +134,4 @@ export function* reaching(all = ''): Generator<{ words: string; of: string }> {
             const say = [`${active} ${which}${end(active)}`, ...(passive ? [`${which} ${passive}`] : [])]
             for (const x of say) for (const words of [`When ${when}, ${x}`, `Whenever ${when}, ${x}`, `${x[0]!.toUpperCase()}${x.slice(1)} when ${when}`]) yield { words, of }
           }
-}
-
-/** Sentences that set each other off, in every way that could make a difference to whether they finish and agree: what says no to them, what they
- *  count, sets that others change, and what day it is. Most only remove and set, so that something can be seen of them without trying. */
-export const setting = (seed: number): string => {
-  let x = seed * 2654435761 + 11
-  const pick = <T>(xs: T[]): T => { x = (Math.imul(x ^ (x >>> 15), 2246822519) + 0x9e3779b9) >>> 0; return xs[x % xs.length]! }
-  const dated = seed % 5 === 0
-  const event = () => pick([
-    'a user is removed', 'a team is removed', 'a session is removed', 'a session is added', 'a user becomes active', 'a user becomes not late', 'a user is removed from active users', 'a team is added to busy teams',
-    'a team is removed from busy teams', 'a session becomes old', ...(dated ? ['a session is added to past sessions', 'a session is removed from past sessions'] : []),
-  ])
-  const effect = (e: string) => pick([
-    ...(e.includes('a user') ? ['remove sessions with user equals that user', 'remove sessions with user equals that user', 'mark sessions with user equals that user as old', 'mark that user as late', 'remove users with team equals that user\'s team'] : []),
-    ...(e.includes('a team') ? ['remove users with team equals that team', 'remove users with team equals that team', 'mark users with team equals that team as late', 'mark users with team equals that team as not active'] : []),
-    ...(e.includes('a session') ? ['mark that session\'s user as active', 'mark that session\'s user as late', 'mark that session as old', 'remove that session\'s user'] : []),
-    'remove all late users', 'mark all sessions as not old', 'remove all old sessions', 'mark all idle users as late', 'remove all active users', 'mark all users as active',
-    pick(['add a session with user equals 1', 'remove all empty teams', 'mark all active users as not late']),
-  ])
-  const iff = (e: string) => pick(['', '', '', ', if the number of all old sessions is more than 0', ', if the number of all users is less than 2', ...(e.includes('a user') ? [', if its late is true', ', if its team is in busy teams'] : [])])
-  const more = Array.from({ length: 1 + (seed % 3) }, () => { const e = event(); return `Whenever ${e}${iff(e)}, ${effect(e)}${pick(['', '', ` and ${effect(e)}`])}.` })
-  const no = () => pick([
-    'Only remove a user when it is not late.', 'Only remove a user when it has no sessions.', 'Only remove a session when it is old.', 'Only remove a session when its user is in active users.', 'Only change late of a user when it is active.',
-    'Only change old of a session when the number of all sessions is less than 2.', 'Only change active of a user when it has no sessions.', 'Refuse anything that leaves more than 1 active users.', 'Refuse anything that leaves users with late equals true and active equals true.',
-    ...(dated ? ['Refuse anything that leaves past sessions where their old is false.', 'Only remove a session when its day is before today.'] : []),
-  ])
-  for (let i = 0; i < seed % 4; i++) more.push(no())
-  return ['A team has a name.', 'A user has an active flag and a late flag and belongs to a team.', `A session belongs to a user and has an old flag${dated ? ' and a day date' : ''}.`, ...(dated ? ['Today is the day in "Europe/Amsterdam".', 'Get sessions whose day is before today as past sessions.'] : []),
-    'Get users with active equals true as active users.', 'Get teams that have users as busy teams.', 'Get teams that have no users as empty teams.', 'Get users with late equals true as late users.', 'Get users that have no sessions as idle users.', 'Get sessions with old equals true as old sessions.', ...more].join('\n')
 }

@@ -1,0 +1,144 @@
+namespace given
+
+// An app in several parts: a page written by one target and a server by another, as app.build.given says. Neither knows what the other is
+// written in. What they need of each other is in facts_seam.blood, how they talk is in design/targets/server.md, and both are held
+// to the sentences at once: every change the checker tried is asked for by way of the page's own code, where the page can ask for it, and
+// what everyone would see after it has to be what the sentences say.
+
+/// `page_in` and `server_in`: the folders in out/NAME that they are written in.
+pub struct Together { page: given.english.Kit, server: given.english.Kit, serve: given.english.Serving, page_in: str, server_in: str }
+fn Together.said(t: Together) -> str { "${t.page.name} and ${t.server.name}" }
+fn Together.same(t: Together, o: Together) -> bool { t.page.said() == o.page.said() && t.server.said() == o.server.said() }
+
+/// Something is written for a page beside a server, by it or by what it builds on.
+priv fn writes_asking(k: given.english.Kit) -> bool { !k.asking.is_empty() || (k.under.any { u => writes_asking(u) }) }
+/// What was added, as only that has the files that try it.
+priv fn added_kit(name: str, app: str, at: str, line: u64) -> given.english.Kit needs { std.sys.Env, std.sys.Fs } fails { Halt, given.english.Stopped, std.sys.IoError } {
+    if target_of(name, app)? is .Kit { kit } { return kit.clone() }
+    fail Halt { why: "$at:$line ${shown_as(name)} was not added to this app: given add $name" }
+}
+/// The page and the server that this app is made of, or nothing when it has no server.
+fn together(app: str, spec: given.english.Spec) -> Option<Together> needs { std.sys.Env, std.sys.Fs } fails { Halt, given.english.Stopped, std.sys.IoError } {
+    let parts = made_of(app, spec)?
+    let at = made_of_at(app)
+    let server = who_makes(parts, .Server)
+    if server.is_empty() { return .None }
+    let page = who_makes(parts, .Page)
+    let line: u64 = 0
+    let page_line: u64 = 0
+    for p in parts {
+        match p.what {
+            .Server => line = p.line
+            .Page => page_line = p.line
+            .Section { .. } | .Button { .. } => { let whole = if p.what is .Section { .. } { page } else { server }; if p.with != whole { fail Halt { why: "$at:${p.line} I can't put a part in ${shown_as(p.with)} into what ${shown_as(whole)} makes yet, so nothing was written. Without this line the app can be built." } } }
+            _ => {}
+        }
+    }
+    if page.is_empty() { fail Halt { why: "$at:$line A server is asked by a page, and nothing says what that is built with. Say \"Build the page with ….\" too." } }
+    let p = added_kit(page, app, at, page_line)?
+    let s = added_kit(server, app, at, line)?
+    let .Some(serve) = s.serve else { fail Halt { why: "$at:$line ${shown_as(server)} can't be a server." } }
+    if !p.does("asking") || !writes_asking(p) { fail Halt { why: "$at:$page_line ${shown_as(page)} can't ask a server for changes, so its page can't have one." } }
+    .Some(Together { page: p, serve: serve.clone(), page_in: page.clone(), server_in: if server == page { "$server-server" } else { server }, server: s })
+}
+
+/// How building went, for each of them. How it was tried is in that of the page.
+struct BothBuilt { page: given.english.Built, server: given.english.Built, page_in: str, server_in: str }
+priv fn within(folder: str, all: Vec<str>) -> Vec<str> { all.map { f => "$folder/$f" } }
+/// As one, with each file by the folder it is in.
+fn BothBuilt.all(b: BothBuilt) -> given.english.Built {
+    let out = b.page.clone()
+    out.written = within(b.page_in, b.page.written)
+    out.removed = within(b.page_in, b.page.removed)
+    out.edited = within(b.page_in, b.page.edited)
+    out.kept += b.server.kept
+    for f in within(b.server_in, b.server.written) { out.written.push(f.clone()) }
+    for f in within(b.server_in, b.server.removed) { out.removed.push(f.clone()) }
+    for f in within(b.server_in, b.server.edited) { out.edited.push(f.clone()) }
+    out
+}
+
+/// Writes both aside, holds them to the sentences together, and puts them in `dir` only when they do what those say.
+fn Together.build(t: Together, path: str, spec: given.english.Spec, dir: str, mut lock: given.english.Lock, upto: u64) -> BothBuilt needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Net } fails { Halt, Odd, given.english.Stopped, std.sys.IoError } {
+    if spec.bare_header() is .Some(n) { fail Halt { why: "Statement $n asks for a header, and nothing says what is in it. Say what the page is called: \"The page is called \"…\".\"" } }
+    let built: Vec<given.english.Built> = []
+    let puts: Vec<given.english.Placing> = []
+    let now: Vec<(str, str)> = []
+    let edited: Vec<str> = []
+    let aside = "$dir/.given/trying"
+    given.english.stays_in(".given/trying", dir)? // as all that is in it is removed
+    if std.sys.Fs.exists(aside)? { std.sys.Fs.remove_tree(aside)? }
+    for x in [(t.page.clone(), t.page_in.clone(), given.english.Side.Page), (t.server.clone(), t.server_in.clone(), given.english.Side.Server)] {
+        let units = x.0.units(spec, given.english.own_patterns(folder_of(path), x.0.name)?, [], x.2)?
+        units.sort_by { (a: given.english.File, b: given.english.File) -> Ordering => a.path.cmp(b.path) }
+        given.english.stays_in(x.1, dir)?
+        let put = given.english.placing(units, "$dir/${x.1}", lock.built_for(x.1).files, false)?
+        for u in units { given.english.write("$aside/${x.1}/${u.path}", if put.edited.contains(u.path) { std.sys.Fs.read_text("$dir/${x.1}/${u.path}") ?? u.text.clone() } else { u.text.clone() })? }
+        for f in put.now { now.push(("${x.1}/${f.0}", f.1.clone())) }
+        for f in put.edited { edited.push("${x.1}/$f") }
+        built.push(given.english.Built { written: put.write.map { f => f.path.clone() }, kept: put.kept, removed: put.drop.clone(), edited: put.edited.clone() })
+        puts.push(put)
+    }
+    let out = BothBuilt { page: built[0].clone(), server: built[1].clone(), page_in: t.page_in.clone(), server_in: t.server_in.clone() }
+    let key = given.english.told_key(spec, upto, now, edited)?
+    let agrees: Option<given.english.Agreed> = .None
+    let was = lock.built_for(t.page_in)
+    if was.agrees is .Some(a) { if a.key == key && !out.page.any_new() && !out.server.any_new() { agrees = .Some(a.clone()); out.page.cases = a.cases; out.page.unchanged = true } }
+    if agrees.is_none() {
+        let h = try { t.held(spec, "$aside/${t.page_in}", "$aside/${t.server_in}", upto)? } catch { given.english.Untried { why } => { out.page.untried = why; given.english.Held { cases: 0, wrong: "" } }, _ => ? }
+        out.page.cases = h.cases
+        out.page.wrong = h.wrong.clone()
+        if h.wrong.is_empty() { out.page.broken = given.english.compiled(.Kit { kit: t.page.clone() }, "$aside/${t.page_in}", dir)?.wrong }
+        if h.wrong.is_empty() && out.page.untried.is_empty() && out.page.broken.is_empty() { agrees = .Some(given.english.Agreed { key: key.clone(), cases: h.cases }) }
+    }
+    std.sys.Fs.remove_tree(aside)?
+    if !out.page.wrong.is_empty() || !out.page.broken.is_empty() { return out }
+    puts[0].done("$dir/${t.page_in}")?
+    puts[1].done("$dir/${t.server_in}")?
+    lock.now_built(given.english.Output { target: t.page_in.clone(), files: puts[0].now.clone(), agrees })
+    lock.now_built(given.english.Output { target: t.server_in.clone(), files: puts[1].now.clone(), agrees: .None })
+    out
+}
+
+/// Until the server answers. Otherwise, why it won't.
+priv fn Together.waits(t: Together, mut child: std.sys.IoChild, port: u16) -> str needs { std.sys.Net, std.sys.Clock, std.sys.Process } {
+    let since = std.sys.Clock.now()
+    while answer_at("http://127.0.0.1:$port/", port) == 0 {
+        if (try { child.wait_within(20000000)?.is_some() } catch { std.sys.IoError { .. } => true }) { return "the server of ${t.server.name} stopped as soon as it was started" }
+        if std.sys.Clock.now() - since > 30000000000 { return "the server of ${t.server.name} did not answer within 30 seconds" }
+    }
+    ""
+}
+/// Starts the server to be tried, and has the page's target try every change with it.
+priv fn Together.held(t: Together, spec: given.english.Spec, page: str, server: str, upto: u64) -> given.english.Held needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Net } fails { Halt, Odd, given.english.Stopped, given.english.Untried, std.sys.IoError } {
+    let gone = given.english.found_program(t.serve.tries[0], t.server.needs, true).1.clone()
+    if !gone.is_empty() { fail given.english.Untried { why: "${t.server.name} needs $gone." } }
+    let port = free_port()?
+    let told = "${given.english.folder(server)}/told.json" // what the code calls everything, as only its patterns know that
+    given.english.write(told, t.server.told(spec, .Server)?)?
+    let words = in_words(t.server.from_there(t.serve.tries), [("dir", .Text(server.clone())), ("port", .Text("$port")), ("told", .Text(told))])?
+    let child = started(words, t.server.needs, t.server.name, server, true)?
+    let wrong = t.waits(mut child, port)
+    let held = try { if wrong.is_empty() { spec.held(.Kit { kit: t.page.clone() }, page, upto, 4000, "http://127.0.0.1:$port")? } else { given.english.Held { cases: 0, wrong } } } catch { e => { std.sys.IoChild.abort(move child); fail e } }
+    std.sys.IoChild.abort(move child)
+    held
+}
+
+/// "given build", for all of it.
+fn Together.build_command(t: Together, path: str, spec: given.english.Spec, mut lock: given.english.Lock, upto: u64, dir: str, looking: bool, p: Paint, mut out: Printed) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Net } fails { Odd, Halt, given.english.Stopped, std.sys.IoError } {
+    if looking { fail Halt { why: "A page beside a server can't be looked at yet. Without the server it can: --to ${t.page.name} --look" } }
+    let at = whole_path(if dir.is_empty() { "out/${given.english.base_name(app_name(path))}" } else { dir })?
+    let both = t.build(path, spec, at, mut lock, upto)?
+    let b = both.all()
+    if !b.wrong.is_empty() { fail Halt { why: "${p.with(31, "Nothing was written: together, ${t.said()} don't do what the sentences say.")}\n${b.wrong}" } }
+    if !b.broken.is_empty() { fail Halt { why: "${p.with(31, "Nothing was written, because this can't be made into an app:")}\n  ${b.broken}" } }
+    save(path, lock)?
+    out.line("\n${t.said()}: ${b.written.len()} written, ${b.kept} unchanged${if b.removed.is_empty() { "" } else { ", ${b.removed.len()} removed" }}  ${p.dim(at)}")
+    for f in b.written { out.line("  wrote $f") }
+    for f in b.removed { out.line("  removed $f") }
+    for f in b.edited { out.line("  ${p.with(31, "left alone")} $f: it was edited by hand.") }
+    if !b.untried.is_empty() { fail Halt { why: "${p.with(1, "Written, but not tried.")} ${b.untried} With that in place, build again.", code: 2 } }
+    out.line("  together they behave as the sentences say in all ${b.cases} changes tried${if b.unchanged { p.dim(" (unchanged)") } else { "" }}")
+    if !spec.sees.is_empty() { out.line("  ${p.with(1, "careful")} What someone may not see never leaves the server. But nobody can sign in yet, so it takes everyone for nobody, and under given run it believes whoever says who they are.") }
+    out.line(p.dim("  given run starts them"))
+}

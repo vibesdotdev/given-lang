@@ -3,7 +3,7 @@
   «brought»
   «each c in controls»
   «if c.kind is "edit"»
-  import «pascal c.called» from './«pascal c.called».svelte'
+  import «safe pascal c.called» from './«safe pascal c.called».svelte'
   «end»
   «end»
   «if of»

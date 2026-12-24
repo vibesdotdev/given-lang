@@ -17,7 +17,7 @@ fn whole(x: given.Lit) -> u64 { if x is .Number(n) { if n > 0 { n.to_u64() } els
 fn as_shown(s: str) -> str { std.text.join(s.replace("\n", " ").replace("\t", " ").split(" ").filter { w => !w.is_empty() }, " ") }
 
 /// Knows what should be on the page. `ranks`: where each text comes when a list is in order.
-struct Screen { spec: Spec, placed: Placed, m: given.Machine, shows: Vec<Listed>, titles: Vec<str>, forms: Vec<Filling>, says: bool, ranks: Vec<i64> = [] }
+struct Screen { spec: Spec, placed: Placed, m: given.Machine, shows: Vec<Listed>, titles: Vec<str>, forms: Vec<Filling>, says: bool, ranks: Vec<i64> = [], all: Option<given.World> = .None } // all: how everything is, when this is what someone sees of it
 struct Listed { set: u64, table: u64, fields: Vec<Column>, titled: bool, order: Option<Order>, seeks: Seeking = Seeking {}, asked: LookedFor = LookedFor {} }
 struct Filling { table: u64, fields: Vec<u64> }
 /// A box in a line of a list, a button, or the button that opens a form to change it.
@@ -25,13 +25,37 @@ struct Filling { table: u64, fields: Vec<u64> }
 enum Control { Box { field: u64 }, Button { button: u64 }, Edit { edit: u64 } }
 struct Editing { set: u64, table: u64, fields: Vec<u64>, label: str }
 
+/// This page for whoever is signed in, and what they see of the situation.
+fn Screen.eyes(x: Screen, w: given.World) -> (Screen, given.World) {
+    if x.spec.sees.is_empty() { return (x.clone(), w.clone()) }
+    let y = x.clone()
+    y.m = x.m.for_seen(w)
+    y.all = .Some(w.clone())
+    (y, x.m.seen_by(w, w.me))
+}
+fn Screen.looks(x: Screen, w: given.World, typed: Vec<Vec<given.Lit>>) -> Vec<Wanted> {
+    if x.spec.sees.is_empty() { return x.parts(w, typed) }
+    let e = x.eyes(w)
+    e.0.parts(e.1, typed)
+}
 fn Screen.thing(x: Screen, t: u64) -> view Thing { x.spec.things[t] }
 fn Screen.text_of(x: Screen, v: given.Lit) -> str { match v { .Text { at } => x.m.texts[at].clone(), .Day { n } => given.date_of(n), .Number { value } => "$value", .Flag { value } => if value { "yes" } else { "no" }, _ => "" } }
+/// Is this, or what it leads to, hidden from whoever looks?
+fn Screen.unseen(x: Screen, w: given.World, t: u64, f: u64, v: given.Lit) -> bool {
+    if x.all.is_none() { return false }
+    if v == .Nothing { return true }
+    if x.m.things[t].kinds[f] != .Ref { return false }
+    let to = x.m.things[t].to[f]
+    let n = name_field(x.thing(to)) ?? { return false }
+    let k = w.find(x.m, to, whole(v)) ?? { return false }
+    w.get(x.m, to, k, x.at_field(to, n.name)) == .Nothing
+}
 /// What each of these is called where one can be chosen.
 fn Screen.called(x: Screen, w: given.World, t: u64, id: u64) -> str {
     let .Some(shown) = name_field(x.thing(t)) else { return "${x.thing(t).name} $id" }
     let .Some(at) = w.find(x.m, t, id) else { return "" }
-    x.text_of(w.get(x.m, t, at, x.at_field(t, shown.name)))
+    let v = w.get(x.m, t, at, x.at_field(t, shown.name))
+    if v == .Nothing { "${x.thing(t).name} $id" } else { x.text_of(v) }
 }
 fn Screen.at_field(x: Screen, t: u64, name: str) -> u64 { x.m.things[t].fields.find_index({ f => f == name }) ?? 0 }
 fn Screen.cell(x: Screen, w: given.World, t: u64, at: u64, c: Column) -> str {
@@ -41,15 +65,24 @@ fn Screen.cell(x: Screen, w: given.World, t: u64, at: u64, c: Column) -> str {
             let from = x.m.base(of)
             let f = x.at_field(from, by)
             let id = w.cell(x.m, t, at, 0)
+            if x.all is .Some(all) { if x.m.open.counts.contains(of) { return "${x.m.members(all, every_one(of), .Nothing).filter({ k => all.get(x.m, from, k, f) == id }).len()}" } }
             "${x.m.members(w, every_one(of), .Nothing).filter({ k => w.get(x.m, from, k, f) == id }).len()}"
         }
         .Field { name } => {
             if name == "id" { return "${x.thing(t).name} ${w.id(x.m, t, at)}" }
             let f = x.at_field(t, name)
             let v = w.get(x.m, t, at, f)
+            if x.unseen(w, t, f, v) { return "Not shown" }
             if x.m.things[t].kinds[f] == .Ref { x.called(w, x.m.things[t].to[f], whole(v)) } else { x.text_of(v) }
         }
     }
+}
+/// What would be offered of these if nothing were hidden from whoever looks, besides `all`.
+fn Screen.kept_back(x: Screen, w: given.World, t: u64, all: Vec<str>) -> Vec<str> {
+    let .Some(whole_of) = x.all else { return [] }
+    let out: Vec<str> = []
+    for at in 0..whole_of.size(x.m, t) { let one = as_shown(x.called(whole_of, t, whole_of.id(x.m, t, at))); if !all.contains(one) { out.push(one) } }
+    out
 }
 /// `choosing`: in a form, where nothing is chosen until someone does.
 fn Screen.box(x: Screen, w: given.World, t: u64, f: u64, value: given.Lit, choosing: bool) -> WantedBox {
@@ -63,7 +96,7 @@ fn Screen.box(x: Screen, w: given.World, t: u64, f: u64, value: given.Lit, choos
             let all: Vec<str> = []
             for at in 0..w.size(x.m, to) { all.push(as_shown(x.called(w, to, w.id(x.m, to, at)))) }
             let there = w.find(x.m, to, whole(value)).is_some()
-            WantedBox { kind: .Choose, label, value: if there { as_shown(x.called(w, to, whole(value))) } else { "" }, options: all, blank: !there }
+            WantedBox { kind: .Choose, label, value: if there { as_shown(x.called(w, to, whole(value))) } else { "" }, never: x.kept_back(w, to, all), options: all, blank: !there }
         }
         _ => WantedBox { kind: .Type, label, value: x.text_of(value), options: [], blank: choosing && value == x.m.things[t].blanks[f] }
     }
@@ -137,7 +170,7 @@ fn Screen.units(x: Screen, w: given.World, typed: Vec<Vec<given.Lit>>, us: Vec<U
         .Section { title, of, .. } => out.push(.Section { title: as_shown(title), of: x.units(w, typed, of, mut seen) })
         .One { at, .. } => match x.spec.page[at].m {
             .Text { text } => out.push(.Words { text: as_shown(text) })
-            .Tell { number } => { for i in 0..x.m.numbers.len() { if x.m.numbers[i].name == number { out.push(.Fact { label: heading(number), value: ways_of_number(x.m.total(w, x.m.numbers[i])) }) } } }
+            .Tell { number } => { for i in 0..x.m.numbers.len() { if x.m.numbers[i].name == number { out.push(.Fact { label: heading(number), value: ways_of_number(if x.all is .Some(all) { x.m.seen_number(all, w, i) } else { x.m.total(w, x.m.numbers[i]) }) }) } } }
             .Value { field, set } => out.push(.Fact { label: heading(field), value: x.ways(w, x.spec.of(set) ?? 0, 0, .Field { name: field.clone() }) })
             .Links => out.push(.Links { titles: x.placed.titles().map { t => as_shown(t) } })
             .Button { m } => out.push(.Button { label: as_shown(m.label) })
@@ -159,7 +192,7 @@ fn Screen.units(x: Screen, w: given.World, typed: Vec<Vec<given.Lit>>, us: Vec<U
 fn Screen.ways(x: Screen, w: given.World, t: u64, at: u64, c: Column) -> Vec<str> {
     let said = as_shown(x.cell(w, t, at, c))
     let number = match c { .Count { .. } => true, .Field { name } => name != "id" && x.m.things[t].kinds[x.at_field(t, name)] == .Number }
-    if number { ways_of_number(std.num.parse_i64(said) ?? 0) } else { [said] }
+    if number && said != "Not shown" { ways_of_number(std.num.parse_i64(said) ?? 0) } else { [said] }
 }
 fn Screen.lines(x: Screen, w: given.World, l: Listed) -> Vec<WantedLine> {
     let named = l.fields.is_empty() || l.titled
@@ -167,7 +200,7 @@ fn Screen.lines(x: Screen, w: given.World, l: Listed) -> Vec<WantedLine> {
     let out: Vec<WantedLine> = []
     for at in x.rows(w, l) {
         let line = WantedLine { name: if named { as_shown(x.cell(w, l.table, at, columns[0])) } else { "" }, columns: [], boxes: [], buttons: [] }
-        for c in columns.slice(if named { 1 } else { 0 }, columns.len()) { line.columns.push((heading(match c { .Field { name } => name.clone(), .Count { set, .. } => set.clone() }), x.ways(w, l.table, at, c))) }
+        for c in columns.slice(if named { 1 } else { 0 }, columns.len()) { line.columns.push((heading(match c { .Field { name } => name.clone(), .Count { set, .. } => x.spec.counted(set) }), x.ways(w, l.table, at, c))) }
         for c in x.controls(w, l.table, w.id(x.m, l.table, at)) { match c {
             .Box { field } => line.boxes.push(x.box(w, l.table, field, w.get(x.m, l.table, at, field), false))
             .Button { button } => line.buttons.push(as_shown(x.m.buttons[button].label))
@@ -296,6 +329,7 @@ enum Ends { Ok { world: given.World }, Refused { n: u64 } }
 
 /// Every way a person could do this on the page, such as in each list that has a button for it.
 fn Screen.by_hand(mut x: Screen, w: given.World, a: given.Change) -> Vec<Tried> {
+    let (e, seen): (Screen, given.World) = x.eyes(w)
     let wanted: Vec<Control> = []
     let table: u64 = 0
     let who: u64 = 0
@@ -307,7 +341,9 @@ fn Screen.by_hand(mut x: Screen, w: given.World, a: given.Change) -> Vec<Tried> 
             who = id
         }
         .Set { set, id, with } => {
-            for c in with { if x.m.things[set].kinds[c.0] == .Ref { if w.find(x.m, x.m.things[set].to[c.0], whole(c.1)).is_none() { return [] } } } // there is nothing to choose
+            for c in with { if x.m.things[set].kinds[c.0] == .Ref { if seen.find(x.m, x.m.things[set].to[c.0], whole(c.1)).is_none() { return [] } } } // there is nothing to choose
+            // A box for what isn't shown is empty already, so leaving it empty changes nothing.
+            if x.spec.sees.len() > 0 { if seen.find(x.m, set, id) is .Some(at) { for c in with { if seen.get(x.m, set, at, c.0) == .Nothing && x.text_of(c.1).is_empty() { return [] } } } }
             if with.len() == 1 { wanted.push(.Box { field: with[0].0 }) } // only a form can change two things at once
             let edits = x.edits()
             for e in 0..edits.len() { if edits[e].table == set && (with.all { c => edits[e].fields.contains(c.0) }) { wanted.push(.Edit { edit: e }) } }
@@ -320,8 +356,8 @@ fn Screen.by_hand(mut x: Screen, w: given.World, a: given.Change) -> Vec<Tried> 
     let out: Vec<Tried> = []
     for i in 0..x.shows.len() {
         if x.shows[i].table != table { continue }
-        let .Some(row) = x.rows(w, x.shows[i]).find_index({ at => w.id(x.m, table, at) == who }) else { continue }
-        let there = x.controls(w, table, who)
+        let .Some(row) = e.rows(seen, x.shows[i]).find_index({ at => seen.id(x.m, table, at) == who }) else { continue }
+        let there = e.controls(seen, table, who)
         for c in wanted { if there.contains(c) { out.push(Tried { world: w.clone(), action: a.clone(), by: .List { list: i, row, control: c }, apart: x.apart(w, x.shows[i]) }) } }
     }
     out
@@ -352,7 +388,8 @@ fn Screen.in_form(mut x: Screen, w: given.World, t: u64, row: Vec<given.Lit>) ->
         mine[0] = .Number { value: id.to_i64() }
         let full = x.dress(w, t, mine, false)
         let values: Vec<given.Lit> = fields.map { f => full[f + 1] }
-        for f in fields { if x.m.things[t].kinds[f] == .Ref { if w.find(x.m, x.m.things[t].to[f], whole(full[f + 1])).is_none() { return [] } } } // there is nothing to choose
+        let there = if x.spec.sees.is_empty() { w.clone() } else { x.m.seen_by(w, w.me) }
+        for f in fields { if x.m.things[t].kinds[f] == .Ref { if there.find(x.m, x.m.things[t].to[f], whole(full[f + 1])).is_none() { return [] } } } // there is nothing to choose
         let added: Vec<given.Lit> = [mine[0]]
         for f in 0..blanks.len() { added.push(if fields.contains(f) { full[f + 1] } else { blanks[f] }) }
         return [Tried { world: w.clone(), action: .Add { set: t, row: move added }, by: .Form { form: i, values } }]
@@ -517,17 +554,25 @@ fn Screen.in_edit(x: Screen, w: given.World, e: Editing, id: u64, typed: Vec<(u6
     e.fields.map { f =>
         let value = w.get(x.m, e.table, at, f)
         for c in typed { if c.0 == f { value = c.1 } }
-        x.box(w, e.table, f, value, false)
+        let b = x.box(w, e.table, f, value, false)
+        if value == .Nothing && x.all.is_some() && b.kind == .Choose {
+            let options: Vec<str> = ["Not shown"]
+            options.append_move(b.options.clone())
+            b.value = "Not shown"
+            b.options = options
+        }
+        b
     }
 }
 fn Walk.hand(mut k: Walk, x: Screen, d: Tried) {
+    let (eyes, seen): (Screen, given.World) = x.eyes(d.world)
     match d.by {
         .Under => k.beneath(x, d.action)
         .Alone { label, nth } => k.press(Handle { press: label.clone(), nth }, d.keys)
         .Form { form, values } => {
             let f: view Filling = x.forms[form]
             let p = x.form_at(form)
-            for i in 0..f.fields.len() { k.fill(x, d.world, p.boxed(x.label(f.table, f.fields[i])), f.table, f.fields[i], values[i], d.keys) }
+            for i in 0..f.fields.len() { k.fill(eyes, seen, p.boxed(x.label(f.table, f.fields[i])), f.table, f.fields[i], values[i], d.keys) }
             k.press(p.pressed(p.form), d.keys)
         }
         .List { list, row, control } => {
@@ -537,13 +582,13 @@ fn Walk.hand(mut k: Walk, x: Screen, d: Tried) {
             if control is .Edit { edit } {
                 let e = x.edits()[edit].clone()
                 k.press(p.pressed(e.label), d.keys)
-                k.see("${x.m.told(d.world)}, then the \"${e.label}\" button in line ${row + 1} of ${x.titles[list]}", .Open { boxes: x.in_edit(d.world, e, id, []), why: [], world: d.world.clone() })
-                for c in with { k.fill(x, d.world, SAVE_FORM().boxed(x.label(set, c.0)), set, c.0, c.1, d.keys) }
+                k.see("${x.m.told(d.world)}, then the \"${e.label}\" button in line ${row + 1} of ${x.titles[list]}", .Open { boxes: eyes.in_edit(seen, e, id, []), why: [], world: d.world.clone() })
+                for c in with { k.fill(eyes, seen, SAVE_FORM().boxed(x.label(set, c.0)), set, c.0, c.1, d.keys) }
                 k.press(SAVE_FORM().pressed(SAVE), d.keys)
                 return
             }
             let kind = x.m.things[set].kinds[with[0].0]
-            k.fill(x, d.world, p.boxed(x.label(set, with[0].0)), set, with[0].0, with[0].1, d.keys)
+            k.fill(eyes, seen, p.boxed(x.label(set, with[0].0)), set, with[0].0, with[0].1, d.keys)
             if kind != .Flag && kind != .Choice && kind != .Ref { k.key(if d.keys { "Enter" } else { "Tab" }) } // it counts once they are done typing
         }
     }
@@ -556,8 +601,10 @@ fn Screen.why(x: Screen, n: u64) -> Vec<str> {
     for r in x.m.refuses { if r.n == n { out.push(as_shown(r.tells)) } }
     out
 }
-/// Everything a sentence could say when it refuses.
-fn Screen.could(x: Screen) -> Vec<str> { let out: Vec<str> = []; for g in x.m.guards { out.push(as_shown(g.tells)) }; for r in x.m.refuses { out.push(as_shown(r.tells)) }; out }
+/// What the logic says of a number that it can't keep, whatever the sentences are (targets/typescript/files/given.ts). A page doesn't let anyone send one.
+const UNKEPT: [str; 2] = ["Numbers here are whole, such as 1 or 2.", "That makes a number too big to go on with."]
+/// Everything a sentence could say when it refuses, and what is said of a number.
+fn Screen.could(x: Screen) -> Vec<str> { let out: Vec<str> = []; for t in UNKEPT { out.push(t.clone()) }; for g in x.m.guards { out.push(as_shown(g.tells)) }; for r in x.m.refuses { out.push(as_shown(r.tells)) }; out }
 fn Screen.blank(x: Screen, f: Filling) -> Vec<given.Lit> { f.fields.map { i => if x.m.things[f.table].kinds[i] == .Ref { given.Lit.Nothing } else { x.m.things[f.table].blanks[i] } } }
 
 /// The whole of what is done to the page, in order, and what should be seen after each.
@@ -569,28 +616,28 @@ fn Screen.walk(mut x: Screen, start: Vec<given.World>, plan: Vec<Tried>, mut out
     k.j.open('[')
     for w in start {
         k.put(x, w)
-        k.see(x.m.told(w), .Page { parts: x.parts(w, typed), why: [], world: w.clone(), so: false })
+        k.see(x.m.told(w), .Page { parts: x.looks(w, typed), why: [], world: w.clone(), so: false })
     }
     x.everywhere(start, mut k)
     for d in plan {
         let story = x.m.told(d.world)
         k.put(x, d.world)
-        k.see(story, .Page { parts: x.parts(d.world, typed), why: [], world: d.world.clone(), so: false })
+        k.see(story, .Page { parts: x.looks(d.world, typed), why: [], world: d.world.clone(), so: false })
         let then = "$story, then ${x.m.tell(d.action)}${if d.by is .Under { "" } else if d.keys { ", with the keyboard" } else { ", with the mouse" }}"
         k.hand(x, d)
         out.cases += 1
         if !(d.by is .Under) { out.by_hand += 1 }
         match d.ends {
-            .Ok { world } => k.see(then, .Page { parts: x.parts(world, typed), why: [], world: world.clone(), so: true })
+            .Ok { world } => k.see(then, .Page { parts: x.looks(world, typed), why: [], world: world.clone(), so: true })
             .Refused { n } => {
                 let why = if x.says { x.why(n) } else { [] }
                 if d.by is .List { control, .. } { if control is .Edit { edit } { if d.action is .Set { id, with, .. } {
-                    k.see(then, .Open { boxes: x.in_edit(d.world, x.edits()[edit], id, with), why, world: d.world.clone() })
+                    k.see(then, .Open { boxes: { let e = x.eyes(d.world); e.0.in_edit(e.1, x.edits()[edit], id, with) }, why, world: d.world.clone() })
                     k.does("again")
                     continue
                 } } }
                 if d.by is .Form { form, values } { typed[form] = values.clone() } // what was typed stays, to be put right
-                k.see(then, .Page { parts: x.parts(d.world, typed), why: if x.says { x.why(n) } else { [] }, world: d.world.clone(), so: true })
+                k.see(then, .Page { parts: x.looks(d.world, typed), why: if x.says { x.why(n) } else { [] }, world: d.world.clone(), so: true })
                 if !scolded && x.says && !(d.by is .Under) { scolded = true; k.readable(then); k.scheme("light") } // what it says then has to be read as well
             }
         }
@@ -601,13 +648,15 @@ fn Screen.walk(mut x: Screen, start: Vec<given.World>, plan: Vec<Tried>, mut out
     x.look_for(start, blank, mut k, mut out)
 
     // A form can't be sent with nothing chosen, or with something that is not a whole number.
-    let bare = given.World { tables: [], me: 0 }
+    let bare = given.World { tables: [], me: if x.spec.sees.is_empty() || x.m.me.is_none() { 0 } else { 1 } }
     for t in 0..x.m.things.len() { bare.tables.push(blank_rows(x.m, t, 1)) }
     let full = x.dressed(bare, true)
     let bad = ["", "1.5"]
     for i in 0..x.forms.len() {
         let f = Filling { table: x.forms[i].table, fields: x.forms[i].fields.clone() }
         let t = f.table
+        let e = x.eyes(full)
+        if (f.fields.any { f => x.m.things[t].kinds[f] == .Ref && e.1.find(x.m, x.m.things[t].to[f], 1).is_none() }) { continue } // nobody can choose what they don't see
         for at in 0..f.fields.len() {
             let kind = x.m.things[t].kinds[f.fields[at]]
             for b in 0..(if kind == .Ref { 1u64 } else if kind == .Number { 2u64 } else { 0u64 }) {
@@ -630,15 +679,16 @@ fn Screen.walk(mut x: Screen, start: Vec<given.World>, plan: Vec<Tried>, mut out
     // Nor can a box in a list be left with one: it goes back to what is so, or says itself that it is wrong.
     for i in 0..x.shows.len() {
         let t = x.shows[i].table
-        let rows = x.rows(full, x.shows[i])
+        let e = x.eyes(full)
+        let rows = e.0.rows(e.1, x.shows[i])
         if rows.is_empty() { continue }
-        let all = x.controls(full, t, full.id(x.m, t, rows[0]))
+        let all = e.0.controls(e.1, t, e.1.id(x.m, t, rows[0]))
         for c in 0..all.len() { if all[c] is .Box { field } { if x.m.things[t].kinds[field] == .Number { for b in bad {
             k.does("again")
             k.put(x, full)
             k.kind(x.in_list(i, 0).boxed(x.label(t, field)), b)
             k.key("Tab")
-            k.see("with \"$b\" typed for the ${x.thing(t).fields[field].name} of a ${x.thing(t).name}", .Page { parts: x.parts(full, blank), why: [], world: full.clone(), so: true })
+            k.see("with \"$b\" typed for the ${x.thing(t).fields[field].name} of a ${x.thing(t).name}", .Page { parts: x.looks(full, blank), why: [], world: full.clone(), so: true })
             k.dues[k.dues.len() - 1].undone = true
             out.cases += 1
             out.by_hand += 1
@@ -647,8 +697,9 @@ fn Screen.walk(mut x: Screen, start: Vec<given.World>, plan: Vec<Tried>, mut out
     // Nor can a form to change something be saved with one.
     for e in x.edits() { for i in 0..x.shows.len() {
         if x.shows[i].table != e.table { continue }
-        let rows = x.rows(full, x.shows[i])
-        let .Some(line) = rows.find_index({ at => x.has(full, e.set, e.table, full.id(x.m, e.table, at)) }) else { continue }
+        let (y, mine): (Screen, given.World) = x.eyes(full)
+        let rows = y.rows(mine, x.shows[i])
+        let .Some(line) = rows.find_index({ at => y.has(mine, e.set, e.table, mine.id(x.m, e.table, at)) }) else { continue }
         for f in e.fields { if x.m.things[e.table].kinds[f] == .Number { for b in bad {
             k.does("again")
             k.put(x, full)
@@ -705,12 +756,12 @@ fn Screen.everywhere(mut x: Screen, start: Vec<given.World>, mut k: Walk) {
         k.j.number(size.1.to_i64())
         k.end()
         k.put(x, start[0])
-        k.measure("$on, with nothing there", .Laid { parts: x.parts(start[0], blank), world: start[0].clone(), phone, long: false })
+        k.measure("$on, with nothing there", .Laid { parts: x.looks(start[0], blank), world: start[0].clone(), phone, long: false })
         k.put(x, long)
-        k.measure("$on, with very long names and numbers", .Laid { parts: x.parts(long, blank), world: long.clone(), phone, long: true })
+        k.measure("$on, with very long names and numbers", .Laid { parts: x.looks(long, blank), world: long.clone(), phone, long: true })
         k.put(x, start[fullest])
         let story = "$on, after ${x.m.told(start[fullest])}"
-        k.measure(story, .Laid { parts: x.parts(start[fullest], blank), world: start[fullest].clone(), phone, long: false })
+        k.measure(story, .Laid { parts: x.looks(start[fullest], blank), world: start[fullest].clone(), phone, long: false })
         k.readable(on)
         // In the dark on a desktop from here on, so that the keyboard is tried in both.
         if phone { k.scheme("light") }
@@ -836,11 +887,17 @@ fn Screen.kept(x: Screen, w: given.World, so: std.json.Value) -> Option<str> fai
                 let want = std.text.from_utf8_lossy(j.out)
                 let got = if given.member(rows[i], name) is .Some(y) { std.json.encode<std.json.Value>(y) } else { "null" }
                 let link = x.m.things[t].kinds[f] == .Ref
+                if got == "null" && v == .Nothing { continue }
                 if got != want && !(link && among(got, "null 0") && among(want, "null 0")) { return .Some("the $name of ${x.thing(t).name} $id should be $want, and the page keeps $got") }
             }
         }
     }
     .None
+}
+/// A page that has some of it hidden may keep only what whoever looks may see, which is better, or everything.
+fn Screen.keeps(x: Screen, w: given.World, so: std.json.Value) -> Option<str> fails { given.Odd } {
+    if !x.spec.sees.is_empty() { if x.kept(x.m.seen_by(w, w.me), so)?.is_none() { return .None } }
+    x.kept(w, so)?
 }
 /// Some colours that can be seen on another, and the one of them that shows best. Any of them is enough: a box has an edge, or a colour of its own.
 priv struct Shade { says: str, on: Colour, ink: Colour, contrast: u64, unsure: bool }
@@ -906,11 +963,11 @@ fn Due.wrong(d: Due, x: Screen, saw: std.json.Value, mut extras: Extras, mut car
             let on = OnPage.of(given.need(saw, "page")?)?
             if on.tells(why, x.could()) is .Some(what) { return .Some(what) }
             if on.opened(boxes, SAVE) is .Some(what) { return .Some(what) }
-            x.kept(world, given.need(saw, "so")?)?
+            x.keeps(world, given.need(saw, "so")?)?
         }
         .Unsent { world, says } => {
             if given.maybe_text(saw, "trouble")? is .Some(what) { return .Some(what) }
-            if x.kept(world, given.need(saw, "so")?)?.is_some() { return .Some(says.clone()) }
+            if x.keeps(world, given.need(saw, "so")?)?.is_some() { return .Some(says.clone()) }
             if OnPage.of(given.need(saw, "page")?)?.tells([], x.could()).is_some() { return .Some("$says, and is refused only then") }
             .None
         }
@@ -921,12 +978,12 @@ fn Due.wrong(d: Due, x: Screen, saw: std.json.Value, mut extras: Extras, mut car
             let on = OnPage.of(page)?
             on.undone = d.undone
             if on.tells(why, x.could()) is .Some(what) {
-                if so && !why.is_empty() { if x.kept(world, given.need(saw, "so")?)? is .Some(done) { return .Some("this should be refused, as \"${why[0]}\", and isn't: $done") } }
+                if so && !why.is_empty() { if x.keeps(world, given.need(saw, "so")?)? is .Some(done) { return .Some("this should be refused, as \"${why[0]}\", and isn't: $done") } }
                 return .Some(what)
             }
             if on.holds(parts, facts).is_some() { on = OnPage.of(page)?; on.undone = d.undone; on.careful = true; return on.holds(parts, facts) }
             extras.add(on, d.told)
-            if so { return x.kept(world, given.need(saw, "so")?)? }
+            if so { return x.keeps(world, given.need(saw, "so")?)? }
             .None
         }
     }
@@ -950,7 +1007,7 @@ priv fn Kit.starts(k: Kit, spec: Spec, dir: str, at: str) -> Start needs { std.s
     let .Some(l) = k.look else { fail Stopped { why: "${k.said()} doesn't say how its page can be looked at." } }
     if l.as_run { fail Stopped { why: "${k.said()} says that its page is looked at as it is run, which --look can't do yet." } }
     let told = "$at/told.json"
-    if k.tries(dir) is .Some(x) { write(told, x.0.told(spec)?)? }
+    if k.tries(dir) is .Some(x) { write(told, x.0.told(spec, .Whole)?)? }
     let from = std.sys.Fs.resolve(".")?
     Start { command: l.start.map { w => if w.starts_with("./") { "${k.at}/${cut(w, 2, w.len)}" } else { w.replace("«told»", told).replace("«from»", from) } }, address: l.address.clone() }
 }

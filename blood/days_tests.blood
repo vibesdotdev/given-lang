@@ -1,0 +1,77 @@
+namespace given.english
+
+// Sentences about days, read by the function itself: blood test
+
+priv const ISSUES: str = "An issue has a title and a due date.\nToday is the day in \"Europe/Amsterdam\".\n"
+priv const HABITS: str = "A habit has a name.\nA check belongs to a habit and has a day date.\n"
+priv const ONCE: str = "Refuse anything that leaves two checks with the same habit and day.\n"
+priv fn as_read(text: str) -> Spec fails { Trouble } { read([File { path: "/app.given", text: text.clone() }], "/app.given", [])? }
+priv fn why_not(text: str) -> str { try { let _ = as_read(text)?; "" } catch { Trouble { message, .. } => message } }
+/// As `given now` writes all of it.
+priv fn written_back(text: str) -> str fails { Trouble } { let s = as_read(text)?; s.written(s.now(), Look {}) }
+
+test "what is said about days is written back so that it is read as the same" {
+    for x in ["is before today", "is today", "is within the next 7 days", "is within the last 2 weeks", "is this month", "is next week", "is last year", "is on or after 3 days ago", "is on or before 1 month after today", "is tomorrow", "is before the first day of the month of today"] {
+        let one = written_back("${ISSUES}Get issues whose due $x as those issues.\n")?
+        assert written_back(one)? == one
+    }
+}
+test "a streak asks which date, and for one a day" {
+    let said = "The streak of a habit is the number of days in a row with a check, up to today or yesterday."
+    assert why_not("$HABITS$ONCE$said\n").is_empty()
+    assert why_not("$HABITS$said\n").contains("at most one check a day")
+    assert !why_not("A habit has a name.\nA check belongs to a habit.\n$said\n").is_empty()
+    assert !why_not("A habit has a name.\nA check belongs to a habit and has a day date and a due date.\n$ONCE$said\n").is_empty()
+}
+test "nothing else is called today" {
+    for x in ["Get issues whose title is empty as today.", "Get the number of issues as Tomorrow."] { assert why_not("$ISSUES$x\n").contains("is a day, so nothing else can be called that") }
+    assert why_not("${ISSUES}A today has a name.\n").contains("today is a day")
+    assert why_not("${ISSUES}Get issues whose due is today as due today.\n").is_empty()
+}
+test "words about days in any order are read or refused, and nothing else" {
+    let words = ["today", "yesterday", "tomorrow", "in", "3", "days", "week", "this", "next", "the", "last", "before", "after", "on", "or", "due", "2028-02-29", "a", "month", "ago", "is", "within", "first", "day", "of", "\"Europe/Amsterdam\"", "streak", "row", "up", "to", "0", "99999999999", "between", "and", "from", "now", "since"]
+    verify.property(seed: 26, trials: 3000) { mut t =>
+        let some: Vec<str> = []
+        for _ in 0..1 + t.pick(8) { some.push(words[t.pick(words.len())].clone()) }
+        let tail = std.text.join(some, " ")
+        let text = match t.pick(3) { 0 => "${ISSUES}Get issues whose due $tail as those issues.\n", 1 => "${ISSUES}Whenever an issue is added, set its due to $tail.\n", _ => "$HABITS${ONCE}The streak of a habit is $tail.\n" }
+        // Whatever is read is written so that it can be read again.
+        let one = try { written_back(text)? } catch { Trouble { .. } => return true }
+        (try { written_back(one)? } catch { Trouble { message, .. } => message }) == one
+    }
+}
+
+// Midnight can take something away and make another of the same kind.
+priv const SHIFTS: str = "Today is the day in \"Europe/Amsterdam\".\nA shift has a day date.\nA note belongs to a shift and has a text.\nRefuse anything that leaves more than 2 shifts.\nGet shifts whose day is before today as past shifts.\nWhenever a shift is removed, remove notes with shift equals that shift.\n"
+priv fn found(text: str) -> Vec<given.Verdict> fails { Trouble, given.Odd } { check(as_read(text)?, 2)? }
+test "what midnight replaces, with what belongs to it, is the same whichever goes first" {
+    let all = found("${SHIFTS}Whenever a shift is added to past shifts, remove that shift and add a shift with day equals today.\nWhenever a shift is added, add a note with shift equals that shift and text equals \"new\".\nThere are never more than 2 shifts.\n")?
+    for v in all { assert v.holds }
+}
+test "what midnight adds without taking anything away is found" {
+    let all = found("${SHIFTS}Only add a shift when its day is today.\nWhenever a shift is added to past shifts, add a note with shift equals that shift and text equals \"late\".\nThere are never notes with text equals \"late\".\n")?
+    assert all.any { v => v.status() == "broken" && v.story.any { x => x.starts_with("it becomes") } }
+}
+test "two sentences that disagree at midnight are still found" {
+    let all = found("${SHIFTS}Whenever a shift is added to past shifts, set text of notes to \"a\".\nWhenever a shift is added to past shifts, set text of notes to \"b\".\n")?
+    assert all.any { v => v.why == "order" }
+}
+test "what is refused at midnight is found by trying, also where it can be seen that the rest finishes" {
+    let all = found("Today is the day in \"Europe/Amsterdam\".\nA shift has a day date and a done flag.\nGet shifts whose day is before today as past shifts.\nWhenever a shift is added to past shifts, mark that shift as done.\nOnly change done of a shift when its day is today.\n")?
+    assert all.any { v => v.why == "midnight" && !v.proven }
+    let fine = found("Today is the day in \"Europe/Amsterdam\".\nA shift has a day date and a done flag.\nGet shifts whose day is before today as past shifts.\nWhenever a shift is added to past shifts, mark that shift as done.\n")?
+    assert fine.any { v => v.proven && v.holds }
+}
+test "what is only so after midnight is not said to be mended by refusing it" {
+    let start = "Today is the day in \"Europe/Amsterdam\".\nA shift has a day date.\nOnly add a shift when its day is today.\nOnly change day of a shift when its day is today.\n"
+    let text = "${start}There are never shifts whose day is before today.\nThere are never more than 1 shift.\n"
+    for quick in [true, false] {
+        let s = as_read(text)?
+        let m = given.Machine.new(lower(s))?
+        let found = check(s, 2)?
+        assert !found[0].holds && !found[1].holds
+        let late = advised(s, m, 0, found[0], 2, quick, mut given.Purse.new(2))?
+        let many = advised(s, m, 1, found[1], 2, quick, mut given.Purse.new(2))?
+        assert late.suggest.is_empty() && many.suggest.len() == 1
+    }
+}

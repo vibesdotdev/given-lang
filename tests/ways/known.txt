@@ -91,7 +91,7 @@ Given the signed-in user as me.
 > Old notes should be cleaned up.
 !
 > Only admins can see emails.
-!
+= Only show the email of a user when I am admin.
 > There are never notes whose author is not active.
 = There are never notes where their author's active equals false.
 
@@ -186,7 +186,7 @@ Given the signed-in customer as me.
 > Shipped orders can't be deleted.
 = Only remove an order when its status is not shipped.
 > A customer can only see their own orders.
-!
+= Only show an order when its customer equals me.
 > Customers can only cancel their own orders.
 !
 > A parcel can only be made for a paid order.

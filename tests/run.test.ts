@@ -67,7 +67,7 @@ describe('running an app', () => {
     const flags = [...'abcdefghijklmnopqrs'].map((x) => `s${x}`)
     const BOXES = `A box has ${flags.map((x) => `a ${x} flag`).join(' and ')}.\nThere are never boxes with ${flags.map((x) => `${x} equals true`).join(' and ')}.\nRefuse anything that would break statement 2.\n`
     const x = app({ ...tiny(), 'app.given': BOXES })
-    x.env.GIVEN_SOLVER = 'none' // one would settle it
+    Object.assign(x.env, { GIVEN_SOLVER: 'none' }) // one would settle it
     x.start()
     expect(await page(await x.address(60000))).toBe('app: boxes\n')
     expect(x.said()).toMatch(/^GAVE UP There are never boxes [^\n]*\. It may hold or not\.\nbuilt  app\.given/m)

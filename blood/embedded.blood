@@ -323,7 +323,7 @@ function looking() {
     return at
   }
 
-  const on = (place) => { const e = find(place); return e.tagName === 'INPUT' ? e.checked : e.getAttribute('aria-checked') === 'true' }
+  const on = (place) => { const e = find(place); return e.indeterminate ? undefined : e.tagName === 'INPUT' ? e.checked : e.getAttribute('aria-checked') === 'true' }
 
   // ---- once the page has done what it was asked to
   const known = new WeakSet() // one that is over may still have something to set off
@@ -758,7 +758,14 @@ async function walk(tab, steps, trouble) {
     press: async ([place, keys]) => { const e = await ready(place); if (!e) throw new Error(`"${place.press}" can't be pressed.`); await press(e, keys) },
     // A button that can't be pressed is one way to not send something.
     try: async ([place]) => { const e = await ready(place); if (e) await press(e) },
-    tick: async ([place, on, keys]) => { const e = await hand(place); if ((await tab.evaluate((p) => look.on(p), place)) !== on) await press(e, keys, 'Space') },
+    tick: async ([place, on, keys]) => {
+      const e = await hand(place)
+      const is = () => tab.evaluate((p) => look.on(p), place)
+      const was = await is()
+      if (was !== on) await press(e, keys, 'Space')
+      // One that was neither may need another press. Any other isn't looked for again: its line may be gone now, and rightly.
+      if (was === undefined && (await is()) !== on) await press(e, keys, 'Space')
+    },
     type: async ([place, text]) => { const e = await hand(place); await e.focus(); await e.fill(text) },
     choose: async ([place, option, nth]) => {
       const at = await tab.evaluate((x) => look.choice(...x), [place, option, nth])
@@ -795,6 +802,8 @@ async function walk(tab, steps, trouble) {
 }
 
 /** One message in, one answer out: {dir, start, address, steps}, or {texts} to have these put in the order a browser gives them. */
+const LATE = 'The browser had not opened the page after 30 seconds, so the page was not looked at, and nothing is known to be wrong with it. Try again when this computer has less to do. If it is the same then, something that the page starts with never ends.'
+
 export async function main() {
   let text = ''
   for await (const part of process.stdin.setEncoding('utf8')) text += part
@@ -815,6 +824,7 @@ export async function main() {
     if (why) return say({ needs: why })
     const tab = await (await browser.newContext({ locale: 'en-US', reducedMotion: 'reduce' })).newPage()
     const trouble = []
+    let late = false
     const broken = [] // the first file that can't be made says more than all that goes wrong without it
     const home = new URL(at).origin
     tab.on('pageerror', (e) => trouble.push(e.message.split('\n')[0]))
@@ -830,7 +840,8 @@ export async function main() {
       broken.push(r.status() < 500 ? `${pathname} is not there` : undefined)
       if (r.status() >= 500) broken[broken.length - 1] = (await r.text().catch(() => '')).split('\n')[0] || `${pathname} can't be given`
     })
-    await tab.goto(`${at}${at.includes('?') ? '&' : '?'}given-look`, { waitUntil: 'load', timeout: 30000 })
+    await tab.goto(`${at}${at.includes('?') ? '&' : '?'}given-look`, { waitUntil: 'load', timeout: 30000 }).catch((e) => { if (e.name !== 'TimeoutError') throw e; late = true })
+    if (late && !broken.length && !trouble.length) return say({ needs: LATE }) // which says nothing about what the page shows
     let not
     if (!broken.length && !trouble.length) await offered(tab).catch((e) => { not = e.message })
     not = broken.find((x) => x) ?? trouble[0] ?? not
@@ -845,14 +856,16 @@ export async function main() {
 /// What tries Postgres.
 pub const TRY_POSTGRES: str = r#"-- Tries what was generated for Postgres on one change after another. `names` is what the database calls everything.
 
--- New things get the lowest id that is free, as they do for the checker, but for the one that is being tried.
+-- New things get the lowest id that nobody has, or had since the change began, as they do for the checker, but for the one that is being tried.
+CREATE TABLE given_try_gone (kind text, id integer);
+CREATE FUNCTION given_try_goes() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN INSERT INTO given_try_gone VALUES (TG_TABLE_NAME, OLD.id); RETURN OLD; END $$;
 CREATE FUNCTION given_try_id() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF current_setting('given.trying', TRUE) = TG_TABLE_NAME THEN
     PERFORM set_config('given.trying', '', TRUE);
     RETURN NEW;
   END IF;
-  EXECUTE format('SELECT min(n) FROM (SELECT 1 AS n UNION SELECT id + 1 FROM %1$I) AS x WHERE n NOT IN (SELECT id FROM %1$I)', TG_TABLE_NAME) INTO NEW.id;
+  EXECUTE format('SELECT min(n) FROM (SELECT 1 AS n UNION SELECT id + 1 FROM (SELECT id FROM %1$I UNION ALL SELECT id FROM given_try_gone WHERE kind = $1) AS y) AS x WHERE n NOT IN (SELECT id FROM %1$I UNION ALL SELECT id FROM given_try_gone WHERE kind = $1)', TG_TABLE_NAME) INTO NEW.id USING TG_TABLE_NAME;
   RETURN NEW;
 END $$;
 
@@ -923,6 +936,7 @@ DECLARE t record;
 BEGIN
   FOR t IN SELECT tablename AS name FROM pg_tables WHERE schemaname = 'public' AND tablename NOT LIKE 'given\_%' LOOP
     EXECUTE format('CREATE TRIGGER a_given_try BEFORE INSERT ON %I FOR EACH ROW EXECUTE FUNCTION given_try_id()', t.name);
+    EXECUTE format('CREATE TRIGGER a_given_try_gone BEFORE DELETE ON %I FOR EACH ROW EXECUTE FUNCTION given_try_goes()', t.name);
   END LOOP;
 END $$;
 "#
@@ -964,6 +978,7 @@ BEGIN
   WHILE i < JSON_LENGTH(names->'$.fill') DO CALL given_try_run(JSON_UNQUOTE(JSON_EXTRACT(names, CONCAT('$.fill[', i, ']')))); SET i = i + 1; END WHILE;
   IF names->'$.learns' = TRUE THEN CALL given_try_run('CALL given_learn()'); END IF;
   SET foreign_key_checks = 1, @given_trying = NULL, @given_adding = IF(a->'$.do' = CAST('"add"' AS JSON), a->>'$.set', '');
+  DELETE FROM given_try_gone; -- what a change before this one removed is not gone since this one began
   CALL given_try_change(names, me, a, run);
   -- What "mine" is depends on who is looking.
   IF CHAR_LENGTH(names->>'$.start') > 0 THEN CALL given_try_run(REPLACE(names->>'$.start', '?', IF(me = 0, 'NULL', me))); END IF;
@@ -979,7 +994,7 @@ DELIMITER ;
 pub struct Released { name: str, version: str, can: str, on: str, sha256: str }
 pub fn released() -> Vec<Released> {
     [
-        Released { name: "svelte", version: "0.2.0", can: "rules pages finding looks running", on: "typescript", sha256: "5b3ea23e7dce0101a7a9f002109bae4be4c661000fad41c78a96295dba1fd50f" },
-        Released { name: "typescript", version: "0.1.0", can: "rules keeping", on: "", sha256: "d900a7d6a9f6eee4e78b4d4353a80c5d97ba1d2339bd3d6493ce6a03caecc61e" }
+        Released { name: "svelte", version: "0.2.0", can: "rules pages finding looks running hiding", on: "typescript", sha256: "c4bdb70da9b6b7e89c071d528b8db86ccb803d2e05fec9f2c15681a8afc44b32" },
+        Released { name: "typescript", version: "0.1.0", can: "rules keeping hiding serving asking", on: "", sha256: "072a5bde7cadf5ad5bce93e5fa89a2df37cecf93eb152ac31fa434cc23440790" }
     ]
 }

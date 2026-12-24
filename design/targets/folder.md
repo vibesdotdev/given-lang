@@ -15,7 +15,7 @@ A key that means nothing is refused too, as a misspelt one would otherwise do no
   "on": { "typescript": { "version": "0.1", "at": "logic" } },
   "patterns": "patterns",
   "files": [
-    { "write": "«pascal x.called».svelte", "by": "component", "each": "x in page.pieces" },
+    { "write": "«safe pascal x.called».svelte", "by": "component", "each": "x in page.pieces" },
     { "write": "page.css", "copy": "files/page.css" }
   ],
   "needs": [{ "program": "node", "name": "Node", "least": "22.18", "from": "https://nodejs.org" }]
@@ -37,10 +37,12 @@ A key that means nothing is refused too, as a misspelt one would otherwise do no
 | `tell` | a pattern whose text goes to the program as `"told"` with every `"try"`, such as what the written code calls things |
 | `needs` | what has to be installed: a `program`, others that do as well (`or`), the `least` version, its `name` for people, and where it is `from` |
 | `run` | how to start what it wrote, below |
+| `asking` | what it writes in place of `files` when a server has the rules. Only with `asking` in `can`. What builds on it gets this too |
+| `serve` | how it is a server, below. Has to be there with `serving` |
 | `look` | how a page is opened to be looked at. `true`: as it is run. `{"start", "address"}`: another way. `{}`: Given hands out the files itself. `given build --look` uses the last two. The first can't be used yet |
 | `inside` | Given's own writer still does it. Only for names that Given knows |
 
-It `can` do any of: `rules` (apply them), `keeping` (keep things), `pages`, `finding` (search, filter and sort a list, and show some of it at a time), `sections` (share a page with another target), `serving` (be a server), `asking` (have a button on somebody
+It `can` do any of: `rules` (apply them), `keeping` (keep things), `pages`, `finding` (search, filter and sort a list, and show some of it at a time), `hiding` (keep from someone what they may not see), `sections` (share a page with another target), `serving` (be a server), `asking` (have a button on somebody
 else's server, by asking that for changes), `running`, and `reading` (read code back). What the targets it builds on can do, it can too.
 
 ## How it is run
@@ -64,6 +66,23 @@ else's server, by asking that for changes), `running`, and `reading` (read code 
 - In `look`, `«told»` is a file with what `tell` wrote, and `«from»` the folder that Given was asked from.
 - `«port»` is one that was free, `«app»` the name of the app and `«built»` the folder. The address is always on this computer. It is said once a page that is asked for there is answered with less than 500.
 - `reloads`: it notices new files by itself. Otherwise it is stopped and started again.
+
+## How it is a server
+
+```json
+"serve": {
+  "files": [{ "write": "serve.ts", "copy": "files/serve.ts" }],
+  "tries": ["node", "./try.mjs", "serve", "«dir»", "«port»", "«told»"],
+  "run": { "files": [{ "write": "server.mjs", "by": "run-server" }], "start": ["node", "./server.mjs", "«port»", "«mode»", "--data", "«data»"] }
+}
+```
+
+- `files` are written besides those in `files` above, in the same folder.
+- `tries` starts what was written in `«dir»` so that it can be tried, with nothing kept. `«told»` is a file with what the pattern `tell` said.
+- `run` is as above, without an address, as nobody opens it. `«mode»` is `making`: `given run` started it, so it ends when its input does. `«data»` is the folder to keep things in, which is there and is no part of what is built.
+- A page gets the server's address as `«server»` in its `start`, which is empty when there is none, and hands on what is asked under `/given/`.
+
+[server.md](server.md) says what a page and a server say to each other.
 
 A change to a sentence is checked, written to a folder aside, tried and compiled there, and only then goes where the app is read from. When something is wrong the app stays as it was.
 

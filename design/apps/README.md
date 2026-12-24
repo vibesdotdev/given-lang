@@ -38,7 +38,7 @@
 | Pictures and files | no | Shop |
 | Data that people share, through a server | no | Clinic, Shop, Issues |
 | Signing in | no. Given is told who is asking, and nothing asks | Clinic, Shop, Issues |
-| Who may see something | no | Clinic, Issues |
+| Who may see something | yes: `Only show an issue when its author is me.` A page shows only that, and TypeScript has what a server needs to send only that. No server is written yet, and databases refuse | Clinic, Issues |
 | What others change appears at once | no | Issues |
 | Sending mail | no | Clinic, Issues |
 | Working without a connection | no | Tracker |
@@ -48,7 +48,7 @@
 
 The first is [Board](https://github.com/vibesdotdev/given-lang/tree/main/examples/board), and its README says what it still lacks. None of the other four can be made whole today. That is what this table is for.
 
-**Who may see something comes before signing in.** An app with a server that hides nothing would send everything to everyone, whatever the page shows.
+**Who may see something comes before signing in.** An app with a server that hides nothing would send everything to everyone, whatever the page shows. How is in [seeing](../seeing/README.md), and what comes next in [signing in](../signing-in/README.md).
 
 ## What counts as done
 

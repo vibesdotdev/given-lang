@@ -1,0 +1,202 @@
+namespace given.english
+
+// How many days in a row, such as "The streak of a habit is the number of days in a row with a check."
+//
+// It is made into a set of its own when it is read: those that count, "streak checks". A day counts when as many are there from
+// it up to today, without today, as there are days from it to today. So a gap ends it, and a day that has only just begun
+// doesn't. That is right as long as no day is there twice, which is why a rule has to say that. Whatever comes after this only
+// sees a set and how many are in it, so no target, no database and nothing in the checker knows what a streak is.
+
+pub struct Streak { name: str, thing: str, set: str, by: str, day: str, view: View }
+
+pub fn Spec.streaks(s: Spec) -> Vec<(str, Streak)> {
+    let out: Vec<(str, Streak)> = []
+    for x in s.statements { if x.forgotten_by == 0 { for m in x.meanings { if m is .Streak { m: k } { out.push(("${x.n}", k.clone())) } } } }
+    out
+}
+fn Spec.streak(s: Spec, thing: str, name: str) -> Option<Streak> { for k in s.streaks() { if k.1.thing == thing && k.1.name == name { return .Some(k.1.clone()) } }; .None }
+/// What to call how many are in this set: "streak", or the set itself.
+fn Spec.counted(s: Spec, set: str) -> str { for k in s.streaks() { if k.1.view.name == set { return k.1.name.clone() } }; set.clone() }
+/// The number, as a list and a page show it.
+fn Streak.column(k: Streak) -> Column { .Count { set: k.view.name.clone(), by: k.by.clone() } }
+/// The number, for the one that this is.
+fn Streak.of(k: Streak, name: str, owner: Expr) -> Expr { .Count { set: k.view.name.clone(), name: name.clone(), so: .Two { op: .Eq, a: get(k.by, var(name)), b: get("id", owner.clone()) } } }
+/// Whose number this is, if it is that of a streak.
+fn Spec.streak_owner(s: Spec, set: str, so: Expr) -> Option<(str, Expr)> {
+    let .Two { op, a, b } = so else { return .None }
+    if op != .Eq { return .None }
+    for k in s.streaks() { if k.1.view.name == set { if a is .Get { field, .. } { if field == k.1.by { if b is .Get { field: id, of } { if id == "id" { return .Some((k.1.name.clone(), of.clone())) } } } } } }
+    .None
+}
+
+fn streak_set(name: str, set: str, by: str, day: str) -> View {
+    let mine = get(day, var("a"))
+    let so: Expr = .And { of: all_filled([.Two { op: .Eq, a: get(by, var("a")), b: get(by, var("row")) }, .Two { op: .Ge, a: mine.clone(), b: get(day, var("row")) }, .Two { op: .Lt, a: mine, b: today_expr() }]) }
+    View { name: "$name $set", of: Some { from: set.clone(), so: [.Test { of: .Two { op: .Eq, a: .Count { set: set.clone(), name: "a", so }, b: .Days { from: get(day, var("row")), to: today_expr() } } }] } }
+}
+priv const UP_TO: str = ", up to today or yesterday"
+fn Spec.streak_said(s: Spec, k: Streak) -> str {
+    let dates = s.table(k.set).fields.filter { f => f.kind == .Date }.len()
+    "the ${k.name} of ${an(k.thing)} is the number of days in a row with ${an(s.one_said(k.set))}${if dates > 1 { " by its ${k.day}" } else { "" }}$UP_TO"
+}
+/// The set it is made into, for whoever reads the code: it is there because of this sentence.
+fn Spec.said_as_streak(s: Spec, set: str) -> str { for k in s.streaks() { if k.1.view.name == set { return s.streak_said(k.1) } }; "" }
+
+// ---- reading one
+
+/// `streak of habit is number of days in row with check`
+fn Reader.starts_streak(r: Reader) -> bool {
+    if r.peek(1) != "of" || r.sees(0, "show get given put page") { return false }
+    for k in r.i + 3..r.toks.len() { if r.toks[k].t == "is" { return k + 5 < r.toks.len() && r.toks[k + 1].t == "number" && r.toks[k + 2].t == "of" && r.toks[k + 3].t == "days" && r.toks[k + 4].t == "in" && r.toks[k + 5].t == "row" } }
+    false
+}
+fn Reader.streak(mut r: Reader) -> Meaning fails { Trouble } {
+    let name = r.word("what to call it")?
+    r.expect("of")?
+    let t = r.thing_named("whose it is")?
+    let thing = r.name(t)
+    r.expect("is")?
+    r.eat("number of days in row")
+    if r.spec.things[t].field(name).is_some() { fail r.not("${an(thing)} has a $name already, which isn't counted", "Give this another name.") }
+    if r.spec.streak(thing, name).is_some() { fail r.not("an earlier statement already says what the $name of ${an(thing)} is", "To change it, append \"Instead of statement …, …\".") }
+    if !r.any("with having") { fail r.not("I expected what each of those days has ${r.at()}", "Such as: with a check.") }
+    let from = r.i
+    if r.eat("no") { fail r.not("I can only count days in a row that have something, and not those that have nothing", "") }
+    let named = r.named(r.view_names().map { v => one_word(v, r.many(r.of(v)), r.name(r.of(v))) }, true).is_some() || r.names_a_set() || r.spec.thing(singular(r.peek(0))).is_some()
+    r.i = from
+    if !named { for k in from + 1..r.toks.len() { if r.spec.thing(singular(r.toks[k].t)) is .Some(u) {
+        let which = std.text.join(r.toks.slice(from, k).map { x => x.raw.clone() }, " ")
+        fail r.not("I don't know which ${r.many(u)} are \"$which\"", "Name them first: \"Get ${r.many(u)} … as $which ${r.many(u)}.\"")
+    } } }
+    let set = r.one_of()?
+    let u = r.of(set)
+    let one = r.name(u)
+    if r.starts_preds() && !(r.peek(0) == "with" && r.done()) { fail r.not("I can't tell which ${r.many(u)} count from more words here", "Name them first with \"Get ${r.many(u)} … as …\", and say that name here.") }
+    let by = r.back(u, t)?
+    let dates = r.spec.things[u].fields.filter { f => f.kind == .Date }.map { f => f.name.clone() }
+    if dates.is_empty() { fail r.not("${an(one)} has no date, so I don't know on which day it is", "Say it first: \"${capital(an(one))} has a day date.\"") }
+    let day = dates[0].clone()
+    let after = if r.peek(0) == "," && r.sees(1, "by on") { 2 } else if r.sees(0, "by on") { 1 } else { 0u64 }
+    if after > 0 {
+        r.i += after
+        r.any("its their")
+        day = r.word("a date")?
+        r.any("date")
+        if !dates.contains(day) { fail r.not("${an(one)} has no date called $day", "It has: ${std.text.join(dates, ", ")}.") }
+    } else if dates.len() > 1 { fail r.not("${an(one)} has more than one date: ${listed(dates, "and")}", "Say which one: \"… in a row with ${an(r.spec.one_said(set))} by its $day, up to today or yesterday.\"") }
+    let to = r.i
+    r.eat(",")
+    if r.eat("up to") || r.eat("until") {
+        if !(r.eat("today or yesterday") || r.eat("yesterday or today")) { r.i = to; fail r.not("a day isn't missed until it is over, so what ends yesterday still counts", "Say \"up to today or yesterday\", or leave it out.") }
+    } else { r.i = to }
+    r.today()
+    let view = streak_set(name, set, by, day)
+    r.free(view.name)?
+    r.spec.views.push(Own { n: "${r.s.n}", m: view.clone() })
+    .Streak { m: Streak { name, thing, set, by, day, view } }
+}
+
+// ---- no day twice
+
+/// Is this set the other one, or part of it?
+priv fn Spec.is_within(s: Spec, set: str, other: str) -> bool {
+    let at = set.clone()
+    for _ in 0..s.views.len() + 1 { if at == other { return true }; if s.view_at(at) is .Some(v) { at = s.views[v].m.of.from.clone() } else { return false } }
+    false
+}
+/// Is it so that two of these are the same only by whose they are and by their day?
+priv fn one_a_day(so: Expr, by: str, day: str, apart: bool) -> bool {
+    let all: Vec<Expr> = if so is .And(of) { of.clone() } else { [so.clone()] }
+    let other = false
+    for e in all {
+        let .Two { op, a, b } = e else { return false }
+        let .Get { field, of: x } = a else { return false }
+        let .Get { field: same, of: y } = b else { return false }
+        if field != same || x == y || !(x is .Var(_)) || !(y is .Var(_)) { return false }
+        if op == .Ne && field == "id" { other = true } else if op != .Eq || !(field == by || field == day) { return false }
+    }
+    other == apart
+}
+priv fn Spec.once_a_day(s: Spec, k: Streak) -> bool {
+    for r in s.refuses {
+        match r.m {
+            .AtMost { max, of, per } => if max == 1 && of.so.is_empty() && s.is_within(k.set, of.from) { if per is .Some(f) { if f == k.by || f == k.day { return true } } else { return true } }
+            .Never { which } => {
+                if which.so.len() != 1 || !s.is_within(k.set, which.from) { continue }
+                let .Test { of: e } = which.so[0] else { continue }
+                if e is .Some { set, so, .. } { if s.is_within(k.set, set) && one_a_day(so, k.by, k.day, true) { return true } }
+                if e is .Two { op, a, b } { if a is .Count { set, so, .. } { if b is .Lit { value } { if value is .Number(n) {
+                    let two = (op == .Gt && n == 1) || (op == .Ge && n == 2)
+                    if two && s.is_within(k.set, set) && one_a_day(so, k.by, k.day, false) { return true }
+                } } } }
+            }
+        }
+    }
+    false
+}
+/// A streak is counted right only while no day is there twice, and stays apart from what a thing has.
+fn Reader.still_a_streak(r: Reader, k: Streak) fails { Trouble } {
+    let t = r.spec.thing(k.thing) ?? 0
+    if r.spec.things[t].field(k.name).is_some() { fail r.not("${an(k.thing)} has a ${k.name} of its own too", "Give one of them another name.") }
+    if !r.spec.once_a_day(k) { fail r.not("nothing says that ${an(k.thing)} has at most one ${r.spec.one_said(k.set)} a day, and with two on one day the days can't be counted", "Append: Refuse anything that leaves two ${k.set} with the same ${k.by} and the same ${k.day}.") }
+}
+
+// ---- in looser English
+
+/// "A habit's streak is how many days in a row it has a check", "The streak of a habit counts the days in a row that it has checks"
+fn Way.streak(mut w: Way) fails { Trouble } {
+    let name = ""
+    let thing = ""
+    if w.sees(1, "'s") { thing = singular(w.word()?); w.i += 1; name = w.word()? }
+    else if w.sees(1, "of") { name = w.word()?; w.any("of"); w.any("each every"); thing = singular(w.word()?) }
+    else { w.any("each every"); thing = singular(w.word()?); w.must(w.any("has"))?; name = w.word()?; w.must(w.any("of that which for"))? }
+    let t = w.spec.thing(thing) ?? { fail w.lost() }
+    w.any("is counts are shows")
+    w.eat("how many") || w.eat("number of")
+    w.must(w.eat("days in row") || w.eat("consecutive days"))?
+    w.any("that when where on")
+    if w.eat("which") {}
+    if w.any("it they") { w.must(w.any("has have had"))? } else { w.must(w.any("with"))? }
+    let set = ""
+    let at = w.i
+    for v in w.spec.views { let u = w.spec.of(v.m.name) ?? 0; w.i = at; if w.eat(v.m.name) || w.eat(one_word(v.m.name, w.many(u), w.spec.things[u].name)) { set = v.m.name.clone(); break } }
+    if set.is_empty() { w.i = at; let u = w.spec.thing(singular(w.word()?)) ?? { fail w.lost() }; set = w.many(u) }
+    let u = w.spec.of(set) ?? 0
+    let by = w.link(u, t)?.name
+    let dates = w.spec.things[u].fields.filter { f => f.kind == .Date }.map { f => f.name.clone() }
+    if dates.is_empty() { fail w.no("${an(w.spec.things[u].name)} has no date, so I don't know on which day it is") }
+    let day = dates[0].clone()
+    w.eat(",")
+    if w.any("by on") { w.any("its their"); day = w.word()?; w.any("date"); w.must(dates.contains(day))? }
+    else if dates.len() > 1 { fail w.no("${an(w.spec.things[u].name)} has more than one date: ${listed(dates, "and")}. Say which one, as in \"by its $day\"") }
+    w.eat(",")
+    w.eat("up to today or yesterday")
+    w.must(w.done())?
+    w.say(.Streak { m: Streak { name: name.clone(), thing: w.spec.things[t].name.clone(), set: set.clone(), by: by.clone(), day: day.clone(), view: streak_set(name, set, by, day) } })
+}
+
+// ---- from code
+
+/// The same, with each set that is exactly what a streak is made into said as a streak. Whoever counted in another way keeps their own.
+fn Spec.streaks_in(mut s: Spec, all: Vec<Meaning>) -> Vec<Meaning> {
+    for m in all { if m is .Refuse { what } { s.refuses.push(Own { n: "1", m: what.clone() }) } }
+    let out: Vec<Meaning> = []
+    for m in all {
+        let x = m.clone()
+        if m is .View { m: v } { if s.streak_of(v) is .Some(k) { x = .Streak { m: k }; s.statements.push(Statement { n: 1, line: 0, words: "", meanings: [x.clone()] }) } }
+        out.push(x)
+    }
+    out
+}
+priv fn Spec.streak_of(s: Spec, v: View) -> Option<Streak> {
+    let set = v.of.from
+    if v.name.len < set.len + 2 || !v.name.ends_with(" $set") { return .None }
+    let name = cut(v.name, 0, v.name.len - set.len - 1)
+    if name.contains(" ") || s.of(set).is_none() { return .None }
+    let fields = s.table(set).fields
+    for by in fields { if by.kind == .Ref { for day in fields { if day.kind == .Date {
+        let k = Streak { name: name.clone(), thing: by.to.clone(), set: set.clone(), by: by.name.clone(), day: day.name.clone(), view: streak_set(name, set, by.name, day.name) }
+        if k.view.of == v.of && s.once_a_day(k) { return .Some(k) }
+    } } } }
+    .None
+}
