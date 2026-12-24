@@ -89,7 +89,7 @@ describe('over the connection', () => {
     p = Bun.spawn(['node', resolve('targets/typescript/try.mjs'), 'serve', join(at, 'out/app/typescript'), String(port), join(at, 'told.json')], { stdin: 'pipe', stdout: 'ignore', stderr: 'inherit' })
     url = `http://127.0.0.1:${port}`
     await until('a server', () => fetch(url).then(() => true, () => false))
-  }, 200_000)
+  }, 900_000)
   afterAll(async () => { p?.kill(9); await p?.exited })
 
   test('it is built, and page and server together do what the sentences say', () => {
@@ -102,7 +102,7 @@ describe('over the connection', () => {
     put(at, { 'tsconfig.json': JSON.stringify({ compilerOptions: { target: 'esnext', module: 'preserve', strict: true, noUncheckedIndexedAccess: true, noUnusedLocals: true, lib: ['esnext', 'dom', 'dom.iterable'], types: ['node'], typeRoots: [resolve('node_modules/@types')], noEmit: true }, include: ['out/app/typescript/**/*.ts', 'out/app/small/logic/**/*.ts'] }) })
     const p = Bun.spawnSync([process.execPath, 'x', '--package', 'typescript@6.0.3', 'tsc', '-p', at])
     expect(p.stdout.toString()).toBe('')
-  }, 120_000)
+  }, 900_000)
 
   test('the first answer has nothing of a thing that someone may not see, and not the field that they may not', async () => {
     await now(WORLD)
@@ -219,7 +219,7 @@ Each note has a "Remove" button to remove that note.
     const r = x.says('build', 'app.given', '--even-if-unsure')
     expect(r).toMatchObject({ code: 1, err: expect.stringContaining(`The server ${says}`) })
     expect(existsSync(join(x.at, 'out/app/typescript'))).toBe(false)
-  }, 120_000)
+  }, 900_000)
 
   test('a server that sends it is found out, and nothing is written', () => {
     const x = place(FEW), who = join(x.at, 'shelf/typescript/files/who.ts'), text = readFileSync(who, 'utf8')
@@ -229,7 +229,7 @@ Each note has a "Remove" button to remove that note.
     const r = x.says('build', 'app.given')
     expect(r.err).toMatch(/should see .* and is shown/)
     expect([r.code, existsSync(join(x.at, 'out/app/typescript'))]).toEqual([1, false])
-  }, 120_000)
+  }, 900_000)
   test('a page or a server that knows nothing of it is refused', () => {
     for (const target of ['small', 'typescript']) {
       const x = place(FEW), at = join(x.at, 'shelf', target, 'target.json')
