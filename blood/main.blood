@@ -123,7 +123,7 @@ priv fn attempt(program: std.json.Value, cases: std.json.Value, first: u64, mut 
 
 priv fn reply(said: [u8]) -> std.bytes.Bytes needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Odd, std.json.Bad } {
     let v = std.json.decode_value_bytes(said, 256)?
-    if has(v, "files") { return asked(v)? }
+    if has(v, "files") || text_of(v, "ask")? == "contrast" { return asked(v)? }
     let out = std.bytes.Bytes.new()
     let program = need(v, "program")?
     if text_of(v, "ask")? == "prove" { prove_all(program, mut out)?; return out }
