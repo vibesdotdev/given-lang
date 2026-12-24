@@ -1,7 +1,7 @@
 namespace given.english
 
 // Things that are kept elsewhere, reached through a program of anyone's own. DESIGN.md says under "Sources" what it is sent and
-// has to answer. Generated TypeScript asks it as it runs: see files/source.ts. Here is what "given data" says about one: whether what
+// has to answer. Generated TypeScript asks it as it runs: see targets/typescript/files/source.ts. Here is what "given data" says about one: whether what
 // is there fits the sentences, and whether it does what it says. Nothing else here ever runs it.
 
 /// One source, as app.sources.json says it is reached.
@@ -9,7 +9,7 @@ struct Reached { name: str, run: Vec<str>, dir: str, with: std.json.Value, hidde
 /// What was found out about all of them.
 struct Gathered { problems: Vec<str> = [], sql: Vec<str> = [], read: Vec<str> = [], words: std.OrderedMap<str, u64> = std.OrderedMap.new<str, u64>() }
 
-const WORDS: u64 = 4503599627370496 // ids that are words are numbered from here, as in files/source.ts
+const WORDS: u64 = 4503599627370496 // ids that are words are numbered from here, as in targets/typescript/files/source.ts
 fn short(v: std.json.Value) -> str { let s = std.json.encode<std.json.Value>(v); if s.len > 60 { "${first(s, 60)}…" } else { s } }
 fn members(v: std.json.Value) -> Vec<(str, std.json.Value)> {
     let out: Vec<(str, std.json.Value)> = []
