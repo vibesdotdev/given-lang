@@ -62,6 +62,7 @@ export function sqlite(db: Sqlite): Store {
       }
     },
     stale: () => version() !== seen,
+    days: true,
   }
 }
 

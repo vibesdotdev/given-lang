@@ -45,10 +45,12 @@ fn Reader.place(mut r: Reader) -> Meaning fails { Trouble } {
     if r.done() || !r.toks[r.i].quoted { fail r.not("I expected a place in quotes ${r.at()}", hint) }
     let place = r.toks[r.i].raw.clone()
     r.i += 1
-    if place != "UTC" && !place.contains("/") { fail r.not("\"$place\" doesn't say which place", if place.contains(":") || place.starts_with("GMT") || place.starts_with("UTC") { "So many hours from UTC is wrong for half of the year where the clock changes. $hint" } else { hint }) }
-    let b: [u8] = place
-    for i in 0..b.len { if !letter(b[i]) && !digit(b[i]) && !among("${place[i..i + 1]}", "/ _ - +") { fail r.not("\"$place\" is not the name of a time zone", hint) } }
-    if place.starts_with("/") || place.ends_with("/") { fail r.not("\"$place\" is not the name of a time zone", hint) }
+    if !is_place(place) {
+        let hours = place.contains(":") || ((place.starts_with("GMT") || place.starts_with("UTC")) && place.len > 3)
+        if hours { fail r.not("\"$place\" doesn't say which place", "So many hours from UTC is wrong for half of the year where the clock changes. $hint") }
+        if place_meant(place) is .Some(near) { fail r.not("I don't know a place called \"$place\"", "Did you mean \"$near\"? Today is the day in \"$near\".") }
+        fail r.not("I don't know a place called \"$place\"", "Take the large city nearest to it that is in the time zone database. $hint")
+    }
     if r.spec.place is .Some(p) { if p.0 != place { fail r.not("it is already the day in \"${p.0}\" (statement ${p.1})", "There is one today in a program. To change it: Instead of statement ${p.1}, today is the day in \"$place\".") } }
     else { r.spec.place = .Some((place.clone(), "${r.s.n}")) }
     .Today { place }
