@@ -30,6 +30,7 @@ pub fn Spec.field_fact(s: Spec, f: Field) -> given.patterns.Fact {
         if s.list_fact(t.plural) is .Of(of) { all = of }
         all.push(("one", fact("${if among(cut(f.to, 0, 1), "a e i o u") { "an" } else { "a" }} ${f.to}")))
         all.push(("shown", if name_field(t) is .Some(x) { fact(x.name) } else { NO }))
+        all.push(("page", s.own_page(f.to)))
         to = .Of(all)
     }
     let blank = match f.blank() { .Flag { value } => given.patterns.Fact.Yes(value), .Number { value } => fact("$value"), .Text { value } => fact(value) }

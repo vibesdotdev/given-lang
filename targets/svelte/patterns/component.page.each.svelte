@@ -1,0 +1,43 @@
+«show says as about»
+<script lang="ts">
+  «brought»
+  «each x in pieces»
+  import «pascal x.called» from './«pascal x.called».svelte'
+  «end»
+  «each e in edits»
+  import «pascal e.called» from './«pascal e.called».svelte'
+  «end»
+  import Nowhere from './Nowhere.svelte'
+
+  let { which }: { which: string } = $props()
+  const «safe camel thing» = $derived($«show all as list».find((x) => «bring "isAt" from "pages"»(«bring camel called from "addresses"», x, which)))
+</script>
+
+<svelte:head>
+  {#if «safe camel thing»}<title>{«show calling»}«if page.title» – «html page.title»«end»</title>{/if}
+</svelte:head>
+{#if «safe camel thing»}
+<h1 id="«show row»" {@attach «bring "whenLost" from "pages"»}>{«show calling»}</h1>
+«if facts»
+<dl>
+  «each c in facts»
+  <div><dt>«html c.label»</dt> <dd>«show c as linked»</dd></div>
+  «end»
+</dl>
+«end»
+«if controls»
+<p class="controls">
+  «each c in controls»
+  «if c.only»{#if $«show c.only as list».some((x) => x.id === «safe camel thing».id)}«end»«show c as control»«if c.only»{/if}«end»
+  «end»
+</p>
+«end»
+«each e in edits»
+«if e.only»{#if $«show e.only as list».some((x) => x.id === «safe camel thing».id)}«end»<«pascal e.called» id={«safe camel thing».id} />«if e.only»{/if}«end»
+«end»
+«each p in parts»
+«show p as part»
+«end»
+{:else}
+<Nowhere title="There is no «html thing» {which}." to="«attr back.at»" name="«attr back.name»" app="«attr page.title»" />
+{/if}

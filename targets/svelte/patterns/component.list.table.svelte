@@ -6,6 +6,10 @@
   import «pascal c.called» from './«pascal c.called».svelte'
   «end»
   «end»
+  «if of»
+
+  let { of }: { of: number } = $props()
+  «end»
 </script>
 
 <section class="wide«if below» below«end»" aria-labelledby="«id»">
@@ -27,13 +31,13 @@
       </tr>
     </thead>
     <tbody role="rowgroup">
-      {#each $«show list as list»«if order»«show order as sorted»«end» as «safe camel thing» («safe camel thing».id)}
+      {#each $«show list as list»«if of».filter((x) => x.«camel of.by» === of)«end»«if order»«show order as sorted»«end» as «safe camel thing» («safe camel thing».id)}
       <tr role="row"«if not first» id="«show row»"«end»>
         «if first»
-        <th role="rowheader" scope="row" id="«show row»">«show first as cell»</th>
+        <th role="rowheader" scope="row" id="«show row»">«if to»<a href={«bring "addressOf" from "pages"»(«bring camel to.called from "addresses"», «safe camel thing»)}>«show first as naming»</a>«else»«show first as cell»«end»</th>
         «end»
         «each c in rest»
-        <td role="cell"«show c as side»><span class="label">«html c.label»</span> <span>«show c as cell»</span></td>
+        <td role="cell"«show c as side»><span class="label">«html c.label»</span> <span>«show c as linked»</span></td>
         «end»
         «if controls»
         <td role="cell" class="does">
