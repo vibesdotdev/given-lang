@@ -6,7 +6,7 @@ export function draw(place, html, heading) {
   const was = inside ? [...place.querySelectorAll('[data-key]')].indexOf(on) : -1
   place.innerHTML = html
   if (!inside) return
-  const all = [...place.querySelectorAll('[data-key]')]
+  const all = [...place.querySelectorAll('[data-key]:not(:disabled)')]
   const next = all.find((e) => e.dataset.key === key) ?? all[Math.min(was, all.length - 1)] ?? heading
   if (next === heading && heading.tabIndex < 0) heading.tabIndex = -1
   next.focus()

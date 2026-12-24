@@ -183,6 +183,7 @@ and a change that would break a promise isn't taken. A Svelte page can't use sou
 ```sh
 given build samples/todo.given --to examples/targets/python    # a target of your own
 given build samples/todo.given --to svelte --look    # and tries the page in a browser, with Playwright
+given look app.given ./my-page                   # the same for a page you wrote yourself, in anything: design/targets/looking.md
 given now examples/workshop.given                # a long file as it is now, without what was replaced
 given why examples/workshop.given 101            # how a sentence came to be, and what rests on it
 given data samples/todo.given --db todo.db       # what a database needs, and what in it breaks a promise

@@ -757,7 +757,10 @@ priv fn Due.wrong(d: Due, x: Screen, saw: std.json.Value, mut extras: Extras) ->
             let facts = x.facts(world)
             let on = OnPage.of(page)?
             on.undone = d.undone
-            if on.tells(why, x.could()) is .Some(what) { return .Some(what) }
+            if on.tells(why, x.could()) is .Some(what) {
+                if so && !why.is_empty() { if x.kept(world, given.need(saw, "so")?)? is .Some(done) { return .Some("this should be refused, as \"${why[0]}\", and isn't: $done") } }
+                return .Some(what)
+            }
             if on.holds(parts, facts).is_some() { on = OnPage.of(page)?; on.undone = d.undone; on.careful = true; return on.holds(parts, facts) }
             extras.add(on, d.told)
             if so { return x.kept(world, given.need(saw, "so")?)? }
@@ -855,7 +858,7 @@ pub fn look(spec: Spec, dir: str, start_by: Start, upto: u64) -> Looked needs { 
         if d.wrong(x, saw[i], mut extras)? is .Some(what) { out.wrong = if d.told.is_empty() { what } else { "${d.told}: $what" }; return out }
     }
     if given.member(said, "stopped") is .Some(s) {
-        let told = if saw.len < k.dues.len() { k.dues[saw.len].told.clone() } else { "" }
+        let told = if saw.len > 0 && saw.len < k.dues.len() { k.dues[saw.len].told.clone() } else { "" }
         out.wrong = "${if told.is_empty() { "" } else { "$told: " }}${given.text_of(s, "why")?}"
     } else if saw.len != k.dues.len() { out.wrong = "I looked ${k.dues.len()} times, and was told ${saw.len} times what was there" }
     else if extras.wrong() is .Some(what) { out.wrong = what }

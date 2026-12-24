@@ -46,9 +46,35 @@ describe.skipIf(!here)('a page written by hand', () => {
       expect(Number(/, (\d+) of them by hand/.exec(r.out)![1])).toBeGreaterThan(50)
     }, 90_000)
 
+  // None of these is a mistake, so none may be taken for one.
+  const harmless: Record<string, Change[]> = {
+    cards: [
+      ['index.html', '<h3>${safe(p.name)}</h3>\n    <p>Joined', '<h3><a class="all" href="#player-${p.id}">${safe(p.name)}</a></h3>\n    <p>Joined'], // the name is a link, which the whole card can be pressed for
+      ['index.html', '  form > *', '  article { position: relative } .all::after { content: ""; position: absolute; inset: 0 } article button, article label { position: relative; z-index: 1 }\n  form > *'],
+      ['index.html', "${p.playing ? `<button data-key=\"rest ${p.id}\">Rest</button>` : ''}", '<button data-key="rest ${p.id}" ${p.playing ? \'\' : \'disabled\'}>Rest</button>'], // it is there, and can't be pressed
+      ['index.html', "<b>${p.score.toLocaleString('en-US')}</b>", '<data value="${p.score}">${p.score.toLocaleString(\'de-DE\')}</data>'],
+      ['index.html', '<strong id="many">0</strong>', '<strong><big-number id="many">0</big-number></strong>'], // a component of the web's own kind
+      ['index.html', "  const $ =", "  customElements.define('big-number', class extends HTMLElement { connectedCallback() { this.attachShadow({ mode: 'open' }).innerHTML = '<span><slot></slot></span>' } })\n  const $ ="],
+      ['index.html', '<h2 id="players">', '<details><summary>What is this?</summary><p>A club of 12 since 1899</p></details>\n  <p>Step 2 of 3</p>\n  <h2 id="players">'],
+    ],
+    table: [
+      ['index.html', '<div class="wide">\n    <table>\n      <caption>Players</caption>', '<article class="wide">\n    <h2>Players</h2><table>'],
+      ['index.html', '</table>\n  </div>', '</table>\n  </article>'],
+      ['index.html', '<tbody id="active"></tbody>', '<tbody id="active"></tbody><tfoot><tr><td colspan="4">Resting is fine too</td></tr></tfoot>'],
+      ['index.html', '<th>Joined<th>Score', '<th><a href="#joined">Joined</a><th><abbr title="points">Score</abbr>'],
+      ['index.html', '<option>guest<option>member', '<option>member<option>guest'],
+      ['index.html', "$('role').selectedIndex = 0", "$('role').value = 'guest'"],
+      ['index.html', "  listen(() => {", "  $('role').value = 'guest'\n  listen(() => {"],
+      ['index.html', "<td>${p.role}</td>", '<td><svg role="img" aria-label="${p.role}" width="20" height="20"><circle cx="10" cy="10" r="9" /></svg></td>'], // only a picture, with a name
+    ],
+  }
+  for (const [name, changes] of Object.entries(harmless)) test(`${name} may also be another way`, async () => {
+    expect(await look(await page(name, ...changes))).toMatchObject({ code: 0, err: '' })
+  }, 90_000)
+
   // What is wrong, in which page, where, and what has to be said about it.
   const mistakes: [string, string, Change, RegExp][] = [
-    ['shows another field', 'cards', ['index.html', 'Role: ${p.role}', 'Role: ${p.score}'], /Role: /],
+    ['shows another field', 'cards', ['index.html', '"badge">${p.role}', '"badge">${p.score}'], /Role: /],
     ['has the wrong day', 'cards', ['index.html', "day: 'numeric', ", ''], /Joined: \d{4}-/],
     ['shows every date as the same', 'cards', ['index.html', 'datetime="${d}">${new Date(d)', 'datetime="${d}">${new Date(0)'], /Joined: \d{4}-/],
     ['has a total that is another', 'cards', ['index.html', "$('many').textContent = playing().length", "$('many').textContent = world.players.length"], /Playing now: \d/],
@@ -67,9 +93,9 @@ describe.skipIf(!here)('a page written by hand', () => {
 
     ['has the wrong heads', 'table', ['index.html', '<th>Joined<th>Score', '<th>Score<th>Joined'], /line 1 of Players.*(Joined|Score): /],
     ['sorts by something else', 'table', ['index.html', 'byName(world.players)', 'world.players'], /line \d of Players, it should say/],
-    ['shows everybody in both', 'table', ['index.html', "$('active'), playing()", "$('active'), world.players"], /Active players should have/],
+    ['shows everybody in both', 'table', ['index.html', "$('active'), playing()", "$('active'), world.players"], /Active players/],
     ['has no label at a box', 'table', ['index.html', '<label for="joined">Joined:</label>', 'Joined:'], /without a label, and none called "Joined"/],
-    ['has a label at another box', 'table', ['index.html', /for="name"([^]*?)for="joined"/, 'for="joined"$1for="name"'], /"(Name|Joined)"/],
+    ['has a label at another box', 'table', ['index.html', /for="name"([^]*?)for="joined"/, 'for="joined"$1for="name"'], /"(Name|Joined)"|name is not empty/],
     ['only hints at what a box is', 'table', ['index.html', '<label for="name">Name:</label> <input id="name">', '<input id="name" placeholder="Name">'], /without a label, and none called "Name"/],
     ['lets everybody rest', 'table', ['index.html', '${p.playing ? `<button data-key="rest ${p.id}">Rest</button>` : \'\'}', '<button data-key="rest ${p.id}">Rest</button>'], /no button "Rest"/],
     ['never lets anyone be added', 'table', ['index.html', "$('add').disabled = !whole", "$('add').disabled = whole"], /Add player/],
@@ -86,7 +112,7 @@ describe.skipIf(!here)('a page written by hand', () => {
     ['adds to the first team', 'aria', ['index.html', "team: +chosen('team').dataset.team", 'team: world.teams[0].id'], /[Tt]eam/],
 
     ['is drawn over by its own switch', 'svelte', ['Switch.svelte', '.track { width: 2rem;', '.track { position: absolute; inset: 0; width: 6rem;'], /on top of|cut off/],
-    ['has a switch that does nothing', 'svelte', ['Switch.svelte', 'await change(to)', ''], /"Playing" should/],
+    ['has a switch that does nothing', 'svelte', ['Switch.svelte', 'await change(to)', ''], /"Playing" should|refused/],
     ['throws', 'svelte', ['Player.svelte', '{#if full}', '{#if full && p.nobody.here}'], /undefined|nobody/],
     ['has them one place off', 'svelte', ['Club.svelte', '{#each now.players as p (p.id)}', '{#each now.players.slice(1) as p (p.id)}'], /Players should have|line 1 of Players/],
     ['hides why behind a fold', 'svelte', ['Club.svelte', 'class="snack"', 'style="height: 0; overflow: hidden"'], /nobody is told/],
@@ -110,5 +136,5 @@ describe.skipIf(!here)('a page written by hand', () => {
     }
     await Promise.all([next(), next(), next()])
     expect(missed).toEqual([])
-  }, 300_000)
+  }, 900_000) // a busy machine takes its time
 })

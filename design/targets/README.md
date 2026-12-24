@@ -13,7 +13,7 @@ everything else, for every target alike, and none is part of the program.
 |---|---|---|
 | Writing code | six writers inside, which read a form of the program that no outside target is given | 3,383 |
 | Trying it on databases | inside, for SQLite, Postgres and MySQL | 340 |
-| Looking at a page | inside, for pages laid out as our Svelte is | 873 |
+| Looking at a page | inside, for [any page that can be started](looking.md) | 1,300 |
 | Reading code back | inside, for TypeScript and Svelte | 1,769 |
 | Looking at data | inside, for SQLite | 461 |
 
@@ -124,7 +124,7 @@ is held to the sentences like any other: it can look like anything, as long as w
 Each step leaves everything working, and from step 3 on ends with [an app](../apps/README.md) that couldn't be made before.
 
 1. **Patterns, with TypeScript and Svelte.** What they write has to stay the same to the letter, which `tests/kept` shows.
-2. **Pages are looked at by what a person finds,** and no longer by how our Svelte is laid out.
+2. **Pages are looked at by what a person finds,** and no longer by how our Svelte is laid out. Done: [looking.md](looking.md).
 3. **`given add` and `given run`.** TypeScript and Svelte leave the program.
 4. **A server, and different languages in one app:** a page in Svelte and a server in Blood first, then one endpoint in TypeScript, then a section in Blood.
 5. **Looks and your own components,** then several pages.

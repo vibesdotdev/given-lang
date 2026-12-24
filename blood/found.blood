@@ -173,7 +173,7 @@ priv fn OnPage.pair(mut x: OnPage, from: u64, to: u64, label: str, value: Vec<st
         let v = x.gap(l.1, to)
         for w in value { if x.here(v, to, w, false) is .Some(end) { if x.only_heard((v, end)) { quiet = true } else { x.wipe((l.0, end)); return .At { from: l.0 } } } }
         let alone = l.0 == from || x.said[l.0 - 1] == '\n'
-        if instead.is_none() || (alone && !first_of) { let end = v; while end < to && x.said[end] != '\n' { end += 1 }; instead = .Some(x.words(v, end)); first_of = alone }
+        if instead.is_none() || (alone && !first_of) { instead = .Some(x.around(l, v, to, alone, label)); first_of = alone }
         at = l.0 + 1
     }
     for w in value {
@@ -184,8 +184,20 @@ priv fn OnPage.pair(mut x: OnPage, from: u64, to: u64, label: str, value: Vec<st
         }
     }
     if quiet { return .Wrong { why: "only a screen reader finds \"$label: ${value[0]}\"" } }
-    if instead is .Some(y) { return .Wrong { why: "it should say \"$label: ${value[0]}\", and says \"${if y.is_empty() { label.clone() } else { "$label: $y" }}\"" } }
+    if instead is .Some(y) { return .Wrong { why: "it should say \"$label: ${value[0]}\", and $y" } }
     .Wrong { why: "nothing says \"$label: ${value[0]}\"" }
+}
+
+/// What it says where a label is: before it, right after it, or in what comes next.
+priv fn OnPage.around(x: OnPage, l: (u64, u64), v: u64, to: u64, alone: bool, label: str) -> str {
+    let start = l.0
+    let end = v
+    while start > 0 && x.said[start - 1] != '\n' { start -= 1 }
+    while end < to && x.said[end] != '\n' { end += 1 }
+    let next = x.words(v, end)
+    if next.is_empty() { return "there is nothing after \"$label\"" }
+    if (span(l.1, v).any { i => x.said[i] == '\n' }) { return if alone { "after \"$label\" comes \"$next\"" } else { "says \"${x.words(start, l.1)}\"" } }
+    "says \"${if alone { "$label: $next" } else { x.words(start, end) }}\""
 }
 
 // ---- what is left over
@@ -464,5 +476,5 @@ fn OnPage.tells(x: OnPage, why: Vec<str>, could: Vec<str>) -> Option<str> {
         return .None
     }
     for t in said { for w in why { if std.text.contains(t, w) { return .None } } }
-    .Some("it was refused, and nobody is told: \"${why[0]}\" should be in something with role=\"alert\"${if loud is .Some(t) { ", which says \"$t\"" } else { "" }}")
+    .Some("this is refused, and nobody is told why: \"${why[0]}\" should be in something with role=\"alert\"${if loud is .Some(t) { ", which says \"$t\"" } else { "" }}")
 }

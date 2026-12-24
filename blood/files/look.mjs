@@ -170,10 +170,10 @@ function looking() {
       // Nothing to choose from yet is still a box.
       if (what === 'radiogroup' && !every(e, 'input[type=radio], [role=radio]').length) { flush(); return void add({ k: 'choose', up, names: [clean(named(e))], value: '', options: [] }, []) }
       const live = e.getAttribute('aria-live')
-      if (what === 'alert' || what === 'alertdialog' || live === 'assertive') {
+      if (what === 'alert' || live === 'assertive') {
         flush()
         const text = one(words(e, true))
-        if (text && shown(e)) add({ k: 'alert', up, text }, e)
+        if (text && (seen(e) || every(e, '*').some(seen))) add({ k: 'alert', up, text }, e)
         return
       }
       if (what === 'img' || e.tagName === 'svg' || what === 'meter') {
@@ -242,7 +242,7 @@ function looking() {
         next.row = true
         return apart()
       }
-      if (what === 'dialog' || ((what === 'form' || what === 'search') && every(e, 'input:not([type=hidden]), select, textarea, [role=textbox], [role=checkbox], [role=switch], [role=radio], [role=combobox], [role=spinbutton]').length) || together.has(e)) {
+      if (what === 'dialog' || what === 'alertdialog' || ((what === 'form' || what === 'search') && every(e, 'input:not([type=hidden]), select, textarea, [role=textbox], [role=checkbox], [role=switch], [role=radio], [role=combobox], [role=spinbutton]').length) || together.has(e)) {
         const { names: called } = names()
         into('form', {})
         const at_ = next.up
@@ -344,6 +344,7 @@ function looking() {
     return [Math.min(...rects.map((r) => r.left)), Math.min(...rects.map((r) => r.top)) + scrollY, Math.max(...rects.map((r) => r.right)), Math.max(...rects.map((r) => r.bottom)) + scrollY].map(Math.round)
   }
   const top = (x, y) => { let hit = document.elementFromPoint(x, y); while (hit?.shadowRoot) { const in_ = hit.shadowRoot.elementFromPoint(x, y); if (!in_ || in_ === hit) break; hit = in_ } return hit }
+  const paints = (e) => { const { backgroundColor: c, backgroundImage } = getComputedStyle(e); return backgroundImage !== 'none' || !/^rgba|\//.test(c) || +/([\d.]+)\)$/.exec(c)[1] > 0.4 }
   const holds = (e, x) => { for (let at = x; at; at = parent(at)) if (at === e) return true; return false }
   const says = (e) => (one(e.matches('input, select, textarea') ? named(e) : words(e)) || named(e) || e.tagName.toLowerCase()).slice(0, 40)
   /** Where each thing is, as [left, top, right, bottom], and the first that is cut off or has something else on top of it. */
@@ -388,7 +389,8 @@ function looking() {
         const at = [r.left + r.width * x, r.top + r.height * y]
         if (at[0] < 0 || at[0] > wide || at[1] < 0 || at[1] > high) continue
         const hit = top(...at)
-        if (hit === e || holds(e, hit)) continue
+        // Its own words can have something in front of them that is a part of it.
+        if (hit === e || (holds(e, hit) && (control || !paints(hit)))) continue
         if (getComputedStyle(e).pointerEvents === 'none' && holds(hit, e)) continue // it lets what holds it be pressed
         const over = hit?.closest('a[href], button, label, input')
         if (!control && line && over && holds(line, over)) continue // the whole line can be pressed
@@ -470,7 +472,7 @@ function looking() {
     return { to: all[at].text, seen: r.top >= 0 && r.bottom <= innerHeight && holds(wanted, top(r.left + 2, r.top + r.height / 2)) }
   }
   const held = () => { const e = active(); return !!e && e !== document.body }
-  return { read, hand, choice, on, see, measure, edge, onto, leave, landed, held }
+  return { read, says, hand, choice, on, see, measure, edge, onto, leave, landed, held }
 }
 
 // ---- starting a page
@@ -482,6 +484,7 @@ function handed(dir) {
   return (url) => {
     let path = normalize(join(dir, decodeURIComponent(new URL(url).pathname)))
     if (!path.startsWith(normalize(dir))) return undefined
+    if (!existsSync(path) && !extname(path)) path = dir // an address that the page itself knows
     if (existsSync(path) && statSync(path).isDirectory()) path = join(path, 'index.html')
     return existsSync(path) ? { contentType: `${TYPES[extname(path)] ?? 'application/octet-stream'}; charset=utf-8`, body: readFileSync(path) } : undefined
   }
@@ -545,7 +548,11 @@ async function walk(tab, steps, trouble) {
     if (!e) throw new Error(`I can't find "${what[1] ?? what[0].box ?? what[0].press}".`)
     return e
   }
-  const press = async (e, keys, key = 'Enter') => { if (keys) { await e.focus(); await tab.keyboard.press(key) } else await e.click() }
+  const press = async (e, keys, key = 'Enter') => {
+    if (!(await e.isEnabled())) throw new Error(`"${await tab.evaluate((x) => look.says(x), e)}" can't be pressed.`)
+    if (keys) { await e.focus(); return tab.keyboard.press(key) }
+    try { await e.click() } catch (why) { throw /intercepts pointer events/.test(why.message) ? new Error(`Something is on top of "${await tab.evaluate((x) => look.says(x), e)}".`) : why }
+  }
   const does = {
     be: ([world, me]) => tab.evaluate(([w, m]) => window.given.be(w, m), [world, me]),
     change: ([what]) => tab.evaluate((c) => window.given.change(c), what),
@@ -553,12 +560,12 @@ async function walk(tab, steps, trouble) {
     see: async ([so]) => ({ ...(await tab.evaluate((s) => look.see(s), so)), ...(trouble.length ? { trouble: trouble[0] } : {}) }),
     press: async ([place, keys]) => press(await hand(place), keys),
     // A button that can't be pressed is one way to not send something.
-    try: async ([place]) => { const e = await hand(place); if (await e.isEnabled()) await e.click() },
+    try: async ([place]) => { const e = await hand(place); if (await e.isEnabled()) await press(e) },
     tick: async ([place, on, keys]) => { const e = await hand(place); if ((await tab.evaluate((p) => look.on(p), place)) !== on) await press(e, keys, 'Space') },
     type: async ([place, text]) => { const e = await hand(place); await e.focus(); await e.fill(text) },
     choose: async ([place, option, nth]) => {
       const at = await tab.evaluate((x) => look.choice(...x), [place, option, nth])
-      if (at < 0) return (await hand(place, option, nth)).click()
+      if (at < 0) return press(await hand(place, option, nth))
       const e = await hand(place)
       await e.focus()
       await e.selectOption({ index: at })
@@ -603,7 +610,7 @@ export async function main() {
     const trouble = []
     const broken = [] // the first file that can't be made says more than all that goes wrong without it
     const home = new URL(at).origin
-    tab.on('pageerror', (e) => trouble.push(e.message))
+    tab.on('pageerror', (e) => trouble.push(e.message.split('\n')[0]))
     tab.setDefaultTimeout(3000)
     await tab.addInitScript(`window.look = (${looking})()`)
     if (!start.length) {
