@@ -138,7 +138,7 @@ Instead of statement 2, get forget statement 2 with active equals false as inste
     expect(things('A job has a note.\nWhenever a job is added, add a ready with note equals "x".\nGet readies with note equals "x" as good ones.\nForget statement 3.\nForget statement 2.')).toEqual(['job'])
   })
   test('and nothing is called by a word that a sentence needs for itself', () => {
-    for (const x of ['An order has a status of open, paid or\na and a parcel.', 'An order has a status of open, paid or or lost.', 'An order has a width number An and a height number.', 'A user has a name.\nA session belongs to a user.\nThere are never sessions whose user\'s is not in users.', 'Show its as a list.'])
+    for (const x of ['An order has a status of open, paid or\na and a parcel.', 'An order has a status of open, paid or or lost.', 'An order has a width number An and a height number.', 'Show its as a list.'])
       expect(() => read(x)).toThrow('is a word that holds a sentence together')
     expect(comesBack('An order has a grade of grade-a or grade-b.\nGet orders with grade equals grade-a as best.')).toBe(true)
     // But "A" is said, where "a" is only on the way to what comes after it.

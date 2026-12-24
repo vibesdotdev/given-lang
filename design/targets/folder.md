@@ -15,7 +15,7 @@ A key that means nothing is refused too, as a misspelt one would otherwise do no
   "on": { "typescript": { "version": "0.1", "at": "logic" } },
   "patterns": "patterns",
   "files": [
-    { "write": "«pascal x.called».svelte", "by": "component", "each": "x in page.pieces" },
+    { "write": "«safe pascal x.called».svelte", "by": "component", "each": "x in page.pieces" },
     { "write": "page.css", "copy": "files/page.css" }
   ],
   "needs": [{ "program": "node", "name": "Node", "least": "22.18", "from": "https://nodejs.org" }]

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { compile } from 'svelte/compiler'
-import { build, given, hold, read } from './given'
+import { build, given, hold, program as built, read, TARGETS } from './given'
 import { FULL, NEVER, dir, files, growing, lock } from './helpers'
 import { program } from './random'
 
@@ -57,6 +57,18 @@ describe('building', () => {
     for (const [f, text] of pages) for (const generate of ['client', 'server'] as const) expect(compile(text, { filename: f, generate }).warnings).toEqual([])
   })
 })
+
+// Each file once had a copy of all that is known about the page, all at the same time: 13 GB for 159 lists with a button each, until the system stopped it.
+test('a page with many lists and buttons does not take all the memory there is', () => {
+  const at = dir()
+  mkdirSync(at, { recursive: true })
+  const many = Array.from({ length: 80 }, (_, i) => `Get lines with price more than ${i} as set ${i}.\nShow set ${i} as a list with price.\nEach line in set ${i} has a "Drop ${i}" button to remove that line.\n`)
+  writeFileSync(join(at, 'app.given'), `A line has a price number.\n${many.join('')}`)
+  const p = Bun.spawnSync([built, 'build', 'app.given', '--to', 'svelte', '--out', 'out'], { cwd: at, env: { ...process.env, GIVEN_TARGETS: TARGETS } })
+  expect(p.stderr.toString()).toBe('')
+  expect(p.stdout.toString()).toContain('behaves as the sentences say')
+  expect(p.resourceUsage!.maxRSS / 1024 / 1024).toBeLessThan(600) // MB: 110 as this is written, and 1800 before
+}, 60_000)
 
 describe('generated TypeScript is really compared', () => {
   test('a broken TypeScript rule is caught', async () => {

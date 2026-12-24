@@ -211,7 +211,8 @@ fn Patterns.in_form(p: Patterns, how: str, s: str) -> str {
 }
 
 /// One file being written. What is known under no name is something that was shown, so that all there is in it is known by its own.
-struct Filler { known: Vec<(str, Fact)> = [], brought: Vec<(str, Vec<str>)> = [], far: Option<str> = .None, inside: str = "" }
+/// What is known can be as large as the whole app, so there is one of these for all the files, and what only one of them knows is taken away again.
+pub struct Filler { known: Vec<(str, Fact)> = [], brought: Vec<(str, Vec<str>)> = [], far: Option<str> = .None, inside: str = "" }
 /// These lines moved in by so much. Nothing is no line at all.
 fn moved(s: str, far: str) -> str {
     let text = if s.ends_with("\n") { given.english.cut(s, 0, s.len - 1) } else { s.clone() }
@@ -345,16 +346,20 @@ fn Filler.show(mut w: Filler, all: Patterns, by: str, x: Fact) -> str fails { gi
     w.known.truncate(before)
     out
 }
-/// What is known by this name among these.
-pub fn known_in(known: Vec<(str, Fact)>, path: str) -> Fact fails { given.english.Stopped } { Filler { known: known.clone(), inside: path.clone() }.known_as(path)? }
+/// What is known by this name.
+pub fn Filler.knows(mut w: Filler, path: str) -> Fact fails { given.english.Stopped } { w.inside = path.clone(); w.known_as(path)? }
 /// A short text with gaps, such as where a file goes.
-pub fn filled(all: Patterns, text: str, known: Vec<(str, Fact)>) -> str fails { given.english.Stopped } {
-    let w = Filler { known: known.clone(), inside: text.clone() }
+pub fn Filler.filled(mut w: Filler, all: Patterns, text: str) -> str fails { given.english.Stopped } {
+    w.inside = text.clone()
     w.parts(all, read_pattern(text, text)?.parts)?
 }
+pub fn filled(all: Patterns, text: str, known: Vec<(str, Fact)>) -> str fails { given.english.Stopped } { let w = Filler { known: known.clone() }; w.filled(all, text)? }
 /// A whole file by the pattern of this name, where these are known.
-pub fn written_by(all: Patterns, name: str, x: Fact, known: Vec<(str, Fact)> = []) -> str fails { given.english.Stopped } {
-    let w = Filler { known: known.clone(), inside: name.clone() }
+pub fn written_by(all: Patterns, name: str, x: Fact, known: Vec<(str, Fact)> = []) -> str fails { given.english.Stopped } { let w = Filler { known: known.clone() }; w.written_by(all, name, x)? }
+pub fn Filler.written_by(mut w: Filler, all: Patterns, name: str, x: Fact) -> str fails { given.english.Stopped } {
+    w.inside = name.clone()
+    w.brought = []
+    w.far = .None
     let out = w.show(all, name, x)?
     if !std.text.contains(out, HERE) { return out }
     let places = w.brought.clone()
