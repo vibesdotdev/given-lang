@@ -188,8 +188,8 @@ fn Lifter.not(l: Lifter, id: u32) -> Option<u32> { let n = l.node(id); if n.kind
 
 fn Lifter.code_name(l: Lifter, shape: u64, code: str) -> Option<str> { same_pair(l.shapes[shape].codes, code) }
 fn Lifter.field(l: Lifter, shape: u64, name: str) -> Option<Field> { for f in l.shapes[shape].fields { if f.name == name { return .Some(f.clone()) } }; .None }
-/// allUsers is users as it is, beside the users that someone may see.
-fn without_all(code: str) -> str { if code.len > 3 && code.starts_with("all") && is_upper(code.byte(3)) { "${low(cut(code, 3, 4))}${cut(code, 4, code.len)}" } else { code.clone() } }
+/// all_users is users as it is, beside the users that someone may see.
+fn without_all(code: str) -> str { if code.starts_with("all_") { cut(code, 4, code.len) } else { code.clone() } }
 fn Lifter.table(l: Lifter, code: str) -> Option<u64> { for name in [code.clone(), without_all(code)] { for t in l.tables { if t.0 == name { return .Some(t.1) } } }; .None }
 fn Lifter.view(l: Lifter, code: str) -> Option<SetOf> { for name in [code.clone(), without_all(code)] { for v in l.views { if v.code == name { return .Some(SetOf { set: v.name.clone(), shape: v.shape }) } } }; .None }
 fn Lifter.one(l: Lifter, code: str) -> Option<One> { for o in l.ones { if o.0 == code { return .Some(o.1.clone()) } }; .None }

@@ -218,3 +218,11 @@ test('two programs that differ only in who may see something are told apart', ()
   expect(apart[0].ends).toEqual(["someone who isn't signed in doesn't see the email of user 1", "someone who isn't signed in sees the email of user 1"])
   expect(compare('Only show a user when it is me.', own).apart[0].ends.join('\n')).toMatch(/doesn't see user 1\n.* sees user 1$/)
 })
+
+test('a target of patterns that hides nothing is not asked to, and one that can is', () => {
+  const s = read('A user has a name and an email.\nGiven the signed-in user as me.\nOnly show the email of a user when it is me.')
+  const made = (can: string[]) => asked<{ files: { path: string; text: string }[] }>({ ask: 'made', files: Object.entries(s.files).map(([path, text]) => ({ path, text })), path: s.path, name: 'x', on: [],
+    folder: [{ path: 'target.json', text: JSON.stringify({ can, files: [{ write: 'a.txt', by: 'a' }] }) }, { path: 'patterns/a.txt', text: '«each x in logic.sees»\n«x.set.name» «x.field» «if x.never»never«else»«x.which.so.kind»«end»\n«end»\n' }] }).files
+  expect(() => made(['rules'])).toThrow(/x can't keep anything from anyone yet, and would show what these hide:\n  Only show the email of a user when it is me\./)
+  expect(made(['rules', 'hiding'])).toEqual([{ path: 'a.txt', text: 'users email am\n' }])
+})

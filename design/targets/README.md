@@ -118,6 +118,7 @@ Show waiting repairs as cards.
 
 Given knows that this is a list, shown in a way called "cards". What cards look like is a pattern, from the target or from you. So your own component
 is held to the sentences like any other: it can look like anything, as long as what should be there is there and works. Colours and spacing stay in a stylesheet.
+[A first try](looks/README.md) has the list as cards, the same page in React, and what the sentence needs.
 
 ## In which order
 
@@ -130,6 +131,31 @@ Each step leaves everything working, and from step 3 on ends with [an app](../ap
 5. **Looks and your own components,** then several pages.
 6. **SQLite, Postgres, MySQL, Blood, and reading code back** leave too. A test says that the program names no language.
 7. **A page target that isn't Svelte,** written with nothing but this document. If Given has to change for it, this was only made for Svelte.
+
+## What the first step showed, for logic
+
+TypeScript is written from [targets/typescript](../../targets/typescript): `target.json` says which files there are, and `patterns/` what is in them. 379 lines of Blood
+that knew TypeScript became about 200 lines of patterns, and 260 lines that know what a condition, a change or a rule is and no language
+([facts_logic.blood](../../blood/facts_logic.blood)). What is written stayed the same to the letter.
+
+**It was enough for everything that is written.** No part of the logic needs a program. Four things were missing in patterns, and are in now:
+
+- **Brackets.** A target says in one line what binds looser than what (`binds = and | compare | plus minus | times`), and Given puts them where they are needed.
+- **Words a language keeps for itself,** as a list. Without it, a program about a class or a package made TypeScript that doesn't run.
+- **Showing something in a second way,** so that a part of a sum can be what it always is, with something around it.
+- **Noting what a file needs** without writing it there.
+
+**A second language needs no change to the facts.** [python-patterns](../../examples/targets/python-patterns) is 176 lines of patterns, beside 86 of Python that never change. It does
+what the sentences say for every sample that can be read, by the same changes that TypeScript is tried with. Python has `None` where TypeScript has `NaN`
+and `?.`, other brackets, and no way to say `me.is(…)`. The facts say `gone` and `sure` for the first, and Python writes them its own way.
+
+What isn't as good as it should be:
+
+- **Trying it still knows TypeScript.** How a generated program is started and what is called what in it is in `build.blood` and `files/run.mjs`. It has to come from the target.
+- **Two names in the facts were made for code:** a rule is called "s006", and a button that stands alone "press new note".
+- **A pattern can't ask for one of two kinds** (`«else if kind is "never"»` has to be there twice), nor count. Python writes three lists out of one list of rules and shows it.
+- **Lines get long.** What is recursive has to fit on one line of `small.txt`, and `effect.up` is harder to read there than it was in Blood. The patterns for whole files read better.
+- **Writing takes longer:** about 10 ms for a program like `samples/stock.given`, where it was 2 or 3.
 
 ## What could be wrong with this
 

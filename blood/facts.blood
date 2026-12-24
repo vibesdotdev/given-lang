@@ -1,0 +1,64 @@
+namespace given.english
+
+// What Given knows about an app, for whoever writes it: blood/pattern.blood says how a target uses it. This has what every kind of target
+// needs, and facts_page.blood what is on a page. Everything is in Given's own words: a name has its spaces, and how a language writes it
+// is the target's. Someone who writes React, SwiftUI or a page in a terminal has to be able to use a fact as it is.
+
+fn fact(s: str) -> given.patterns.Fact { .Text(s.clone()) }
+const NO: given.patterns.Fact = .Yes(false)
+
+/// A list, wherever it is mentioned. `made`: a sentence made it, and otherwise it is everything there is of a thing.
+pub fn Spec.list_fact(s: Spec, set: str) -> given.patterns.Fact { .Of([("name", fact(set)), ("made", .Yes(s.view_at(set).is_some())), ("thing", fact(s.table(set).name))]) }
+pub fn Spec.number_fact(s: Spec, name: str) -> given.patterns.Fact { .Of([("name", fact(name)), ("label", fact(heading(name)))]) }
+/// `name` is one that no other button has: "sign out user".
+pub fn Spec.button_fact(s: Spec, at: u64) -> given.patterns.Fact { .Of([("name", fact(apart(s.button_name(at)))), ("label", fact(s.buttons[at].m.label))]) }
+/// signOutUser is "sign out user".
+fn apart(name: str) -> str {
+    let out = std.bytes.Bytes.new()
+    let b: [u8] = name
+    for i in 0..b.len { if upper_ascii(b[i]) && i > 0 { out.push_byte(' ') }; out.push_str(std.text.lower(cut(name, i, i + 1))) }
+    std.text.from_utf8_lossy(out)
+}
+/// `label`: what a person reads, as for everything that has one. Given looks for it on the page, so no target makes one up.
+/// `kind`: flag, number, text, date, choice or ref. `blank`: what it is until someone says. `to`: the list a ref is to one of, where `one` is "a user" and
+/// `shown` is the field that says to a person which one it is, and nothing when only its number can.
+/// `hidden`: someone may be shown this thing and not this field, or not what it leads to. Then there is nothing in it for them.
+pub fn Spec.field_fact(s: Spec, t: Thing, f: Field) -> given.patterns.Fact {
+    let to = NO
+    if f.kind == .Ref {
+        let t = s.named(f.to)
+        let all: Vec<(str, given.patterns.Fact)> = []
+        if s.list_fact(t.plural) is .Of(of) { all = of }
+        all.push(("one", fact("${if among(cut(f.to, 0, 1), "a e i o u") { "an" } else { "a" }} ${f.to}")))
+        all.push(("shown", if name_field(t) is .Some(x) { fact(x.name) } else { NO }))
+        to = .Of(all)
+    }
+    let blank = match f.blank() { .Flag { value } => given.patterns.Fact.Yes(value), .Number { value } => fact("$value"), .Text { value } => fact(value) }
+    .Of([("name", fact(f.name)), ("label", fact(heading(f.name))), ("kind", fact(kind_name(f.kind))), ("options", .Many(f.options.map { o => fact(o) })), ("blank", blank), ("to", to), ("hidden", .Yes(s.may_hide(t, f)))])
+}
+/// Might someone who sees one of these not see this of it, or what it leads to?
+fn Spec.may_hide(s: Spec, t: Thing, f: Field) -> bool {
+    if (s.sees.any { x => x.m.thing == t.name && x.m.field == Option.Some(f.name.clone()) }) { return true }
+    if s.me is .Some(me) { if me.0 == t.name && s.hides_some(t.name) { return true } } // they are there for themselves all the same
+    if f.kind != .Ref { return false }
+    if s.hides_some(f.to) { return true }
+    if name_field(s.named(f.to)) is .Some(x) { s.may_hide(s.named(f.to), x) } else { false }
+}
+fn Spec.hides_some(s: Spec, name: str) -> bool { s.sees.any { x => x.m.thing == name && x.m.field.is_none() } }
+/// The sentences that something was written from.
+pub fn Spec.says_fact(s: Spec, ms: Vec<Meaning>) -> given.patterns.Fact { .Many(ms.map { m => fact(s.say(m)) }) }
+
+// ---- forms that patterns ask for
+
+fn js(s: str) -> str { std.json.encode<str>(s) }
+fn upper_ascii(b: u8) -> bool { b >= 'A' && b <= 'Z' }
+/// What the file for this is called: plus1User is in plus1-user.
+fn file_name(name: str) -> str {
+    let b: [u8] = name
+    let out = std.bytes.Bytes.new()
+    for i in 0..b.len {
+        if i > 0 && upper_ascii(b[i]) && alnum(b[i - 1]) && !upper_ascii(b[i - 1]) { out.push_byte('-') }
+        out.push_byte(b[i])
+    }
+    std.text.lower(plainly(std.text.from_utf8_lossy(out), true, "-"))
+}

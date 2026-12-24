@@ -85,6 +85,14 @@ Whenever a user is removed from users, remove charges with user equals that user
 Whenever a team is removed from teams, remove issues with team equals that team.
 Only change admin of a user when I am admin.
 Only add a user when its admin equals false or I am admin.
+A setting has a code and a loud flag.
+There is one setting with code equals "a".
+Only show the code of a setting when I am an admin.
+Only show loud of a setting when I am an admin.
+Show the code of the setting.
+Show loud of the setting.
+Get users with salary more than 0 as all users.
+Show all users as a list with name.
 `
 
 describe.skipIf(!open)('in a browser', () => {

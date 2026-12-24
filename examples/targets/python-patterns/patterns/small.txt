@@ -1,0 +1,66 @@
+# Python for the same facts that targets/typescript is written from.
+
+list = now.all(«quoted name»)
+
+binds = or | and | not | compare divides | plus minus | times
+brackets = («it»)
+
+sign.equals = ==
+sign.differs = !=
+sign.more = >
+sign.less = <
+sign.at-least = >=
+sign.at-most = <=
+# The same for what may be nothing: comparing with None is never so.
+careful.equals = «bring "eq" from "given"»
+careful.differs = «bring "ne" from "given"»
+careful.more = «bring "gt" from "given"»
+careful.less = «bring "lt" from "given"»
+careful.at-least = «bring "ge" from "given"»
+careful.at-most = «bring "le" from "given"»
+
+expr.flag = «if value»True«else»False«end»
+expr.number = «value»
+expr.text = «quoted value»
+expr.one = «safe snake name»
+expr.me = now.me
+expr.who = now.who
+expr.named = NAMES[«quoted name»]
+expr.field = «if of.gone»«bring "get" from "given"»(«show of as expr», «quoted name»)«else»«show of as expr»[«quoted name»]«end»
+expr.find = now.find(«quoted set.name», «show id as expr»)
+expr.compare = «if sure»«show a as expr after compare» «show how as sign» «show b as expr after compare»«else»«show careful-one»«end»
+careful-one = «show how as careful»(«show a as expr», «show b as expr»)
+expr.plus = «if gone»«bring "plus" from "given"»(«show a as expr», «show b as expr»)«else»«show a as expr before plus» + «show b as expr after plus»«end»
+expr.minus = «if gone»«bring "minus" from "given"»(«show a as expr», «show b as expr»)«else»«show a as expr before minus» - «show b as expr after minus»«end»
+expr.times = «if gone»«bring "times" from "given"»(«show a as expr», «show b as expr»)«else»«show a as expr before times» * «show b as expr after times»«end»
+expr.divides = «if of.gone»«bring "divides" from "given"»(«show of as expr», «by»)«else»«show of as expr before times» % «by» == 0«end»
+expr.and = «each x in of»«show x as expr before and»«between» and «end»
+expr.or = «each x in of»«show x as expr before or»«between» or «end»
+expr.not = not «show of as expr before not»
+expr.some = «if so»any(«show so as expr» for «safe snake one» in «show set as list»)«else»bool(«show set as list»)«end»
+expr.count = «if so»sum(1 for «safe snake one» in «show set as list» if «show so as expr»)«else»len(«show set as list»)«end»
+expr.empty = not «show set as list»
+expr.in = now.has(«quoted set.name», «show value as expr»«if by», «quoted by»«end»)
+expr.am = «if so»((«safe snake one» := now.me) is not None and «show so as expr before and»)«else»now.me is not None«end»
+
+# Those of a list for which this is so.
+some = «if which.so»[«safe snake which.one» for «safe snake which.one» in «show from as list» if «show which.so as expr»]«else»«show from as list»«end»
+when = «if so» if «show so as expr»«end»
+value = «quoted name»: «show value as expr»
+values = {«each x in this»«show x as value»«between», «end»}
+
+# Every amount is worked out before anything changes.
+effect.add = «if each»for values in [«show with as values» for «safe snake one» in «show each as list»]: now.add(«quoted set.name», **values)«else»now.add(«quoted set.name», **«show with as values»)«end»
+effect.remove = for «safe snake which.one» in [«safe snake which.one» for «safe snake which.one» in «show set as list»«show which as when»]: now.remove(«quoted set.name», «safe snake which.one»["id"])
+effect.set = «show this as change-each»
+effect.up = «show this as change-each»
+effect.down = «show this as change-each»
+change-each = for id, value in [(«safe snake one»["id"], «show this as becomes») for «safe snake one» in «show set as list»«show which as when»]: now.set(«quoted set.name», id, **{«quoted field»: value})
+becomes.set = «show value as expr»
+becomes.up = «if value.gone»«bring "plus" from "given"»(«safe snake one»[«quoted field»], «show value as expr»)«else»«safe snake one»[«quoted field»] + «show value as expr after plus»«end»
+becomes.down = «if value.gone»«bring "minus" from "given"»(«safe snake one»[«quoted field»], «show value as expr»)«else»«safe snake one»[«quoted field»] - «show value as expr after minus»«end»
+
+wrong.never = return «show which as some»
+wrong.at-most = all = «show which as some»; return [x for x in all if «if per»sum(1 for y in all if y[«quoted per»] == x[«quoted per»])«else»len(all)«end» > «max»]
+
+reserved = False None True and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield now values id value

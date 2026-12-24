@@ -1,0 +1,205 @@
+namespace given.english
+
+// What is on a page, as facts for whoever writes it: what there is, in which order and inside what, what it is called and who it is
+// for. Nothing here knows what it will look like, or in which language it is written.
+
+/// What something on the page is read from, so that it can follow every change to it: Svelte does that where it is mentioned, and React
+/// has to be told at the top.
+struct Reads { lists: Vec<str> = [], numbers: Vec<str> = [] }
+fn Reads.list(mut r: Reads, name: str) { if !r.lists.contains(name) { r.lists.push(name.clone()) } }
+/// A field that is a link shows what it links to.
+fn Reads.field(mut r: Reads, s: Spec, f: Field) { if f.kind == .Ref { r.list(s.named(f.to).plural) } }
+fn Spec.reads_fact(s: Spec, r: Reads) -> given.patterns.Fact {
+    let out: Vec<given.patterns.Fact> = []
+    for x in r.lists { if s.list_fact(x) is .Of(of) { let all = of.clone(); all.push(("kind", fact("list"))); out.push(.Of(all)) } }
+    for x in r.numbers { if s.number_fact(x) is .Of(of) { let all = of.clone(); all.push(("kind", fact("number"))); out.push(.Of(all)) } }
+    .Many(out)
+}
+
+/// A page that is being told, from top to bottom. Its lists and forms are also told by themselves, for a target with a file for each.
+/// `ways`: how a list is shown, where somebody said: "cards" is of the kind list.cards, which has to have a pattern of its own.
+struct Telling { s: Spec, titles: Vec<str>, ids: Vec<str>, used: Vec<str> = [], lists: Vec<given.patterns.Fact> = [], forms: Vec<given.patterns.Fact> = [], pieces: Vec<given.patterns.Fact> = [], ways: Vec<(str, str)> = [], reads: Reads = Reads {} }
+
+fn id_for(title: str) -> str {
+    let out = ""
+    for i in 0..title.len { let b = title.byte(i); if std.text.is_ascii_alnum(b) { out.push(std.text.lower(cut(title, i, i + 1))) } else if !out.is_empty() && !out.ends_with("-") { out.push("-") } }
+    let x = if out.ends_with("-") { cut(out, 0, out.len - 1) } else { out }
+    if x.is_empty() { "section" } else { x }
+}
+/// What to call each section in a link to it, which is nothing that a list is called.
+fn Spec.section_ids(s: Spec, titles: Vec<str>) -> Vec<str> {
+    let lists: Vec<str> = []
+    for p in s.page { if p.m is .Show { set, .. } { lists.push(file_name(pascal(set))) } }
+    let out: Vec<str> = []
+    for t in titles {
+        let i: u64 = 1
+        loop { let x = if i > 1 { "${id_for(t)}-$i" } else { id_for(t) }; if !lists.contains(x) && !out.contains(x) { out.push(x); break }; i += 1 }
+    }
+    out
+}
+/// A name that nothing else on the page has, however it is written: "people", and then "people 2".
+fn Telling.named(mut d: Telling, name: str) -> str {
+    let i: u64 = 1
+    loop {
+        let x = if i > 1 { "$name $i" } else { name.clone() }
+        if !d.used.contains(pascal(x)) { d.used.push(pascal(x)); return x }
+        i += 1
+    }
+}
+
+/// These parts of the page. `level`: which heading a list gets here.
+fn Telling.parts(mut d: Telling, of: Vec<Unit>, level: u64) -> Vec<given.patterns.Fact> {
+    let out: Vec<given.patterns.Fact> = []
+    let line: Vec<given.patterns.Fact> = [] // buttons and links next to each other are on one line
+    let lower = false
+    for u in of {
+        if u is .One { at, below } {
+            if d.pressed(at) is .Some(x) {
+                if below { lined(mut out, mut line, lower); lower = true }
+                line.push(x)
+                continue
+            }
+        }
+        lined(mut out, mut line, lower)
+        lower = false
+        match u {
+            .One { at, below } => if d.one(at, below, level) is .Some(x) { out.push(x) }
+            .Row { of: parts, below } => {
+                let each: Vec<given.patterns.Fact> = [] // two buttons are still beside each other
+                for x in parts { each.append_move(d.parts([x.clone()], level)) }
+                out.push(.Of([("kind", fact("row")), ("below", .Yes(below)), ("parts", .Many(each))]))
+            }
+            .Section { title, of: parts, below } => out.push(.Of([("kind", fact("section")), ("below", .Yes(below)), ("title", fact(title)), ("id", fact(d.id_of(title))), ("parts", .Many(d.parts(parts, 3)))]))
+        }
+    }
+    lined(mut out, mut line, lower)
+    out
+}
+fn lined(mut out: Vec<given.patterns.Fact>, mut line: Vec<given.patterns.Fact>, below: bool) {
+    if line.is_empty() { return }
+    out.push(.Of([("kind", fact("line")), ("below", .Yes(below)), ("parts", .Many(line.clone()))]))
+    line.clear()
+}
+fn Telling.way(d: Telling, set: str) -> str { for w in d.ways { if w.0 == set { return "list.${w.1}" } }; "list" }
+fn Telling.id_of(d: Telling, title: str) -> str { d.ids[d.titles.find_index({ t => t == title }) ?? 0].clone() }
+/// A button or a link, and nothing for the rest.
+fn Telling.pressed(d: Telling, at: u64) -> Option<given.patterns.Fact> {
+    let n = d.s.page[at].n.clone()
+    match d.s.page[at].m.clone() {
+        .Button { m } => {
+            for i in 0..d.s.buttons.len() { if d.s.buttons[i].n == n && d.s.buttons[i].m.label == m.label && d.s.buttons[i].m.set.is_none() { return .Some(.Of([("kind", fact("press")), ("label", fact(m.label)), ("button", d.s.button_fact(i))])) } }
+            .None
+        }
+        .Link { label, to } => .Some(.Of([("kind", fact("link")), ("label", fact(label)), ("to", fact(to))]))
+        _ => .None
+    }
+}
+fn Telling.one(mut d: Telling, at: u64, below: bool, level: u64) -> Option<given.patterns.Fact> {
+    let m = d.s.page[at].m.clone()
+    match m {
+        .Text { text } => .Some(.Of([("kind", fact("words")), ("below", .Yes(below)), ("text", fact(text))]))
+        .Tell { number } => { if !d.reads.numbers.contains(number) { d.reads.numbers.push(number.clone()) }; .Some(.Of([("kind", fact("number")), ("below", .Yes(below)), ("number", d.s.number_fact(number))])) }
+        .Value { field, set } => { let f = field_in(d.s.table(set), field); d.reads.list(set); d.reads.field(d.s, f); .Some(.Of([("kind", fact("value")), ("below", .Yes(below)), ("field", d.s.field_fact(d.s.table(set), f)), ("list", d.s.list_fact(set))])) }
+        .Links => .Some(.Of([("kind", fact("links")), ("below", .Yes(below)), ("sections", .Many(d.titles.map { t => given.patterns.Fact.Of([("title", fact(t)), ("id", fact(d.id_of(t)))]) }))]))
+        .Form { thing, .. } => { let called = d.named("add $thing"); let x = d.s.form_fact(m, called, below); d.forms.push(x.clone()); d.pieces.push(x.clone()); .Some(x) }
+        .Show { set, .. } => { let called = d.named(set); let x = d.s.show_fact(m, called, level, below, d.way(set)); d.lists.push(x.clone()); d.pieces.push(x.clone()); .Some(x) }
+        _ => .None
+    }
+}
+
+/// What to call one of these on a page: its name or title, if it has one.
+fn name_field(t: Thing) -> Option<Field> { for f in t.fields { if f.kind == .Text { return .Some(f.clone()) } }; .None }
+fn field_in(t: Thing, name: str) -> Field { t.field(name) ?? Field { name: name.clone(), kind: .Text } }
+/// A name as a page says it: last-name is "Last name".
+fn heading(s: str) -> str { capital(s.replace("-", " ")) }
+/// The first of a row's columns says which one it is, when it can do that by itself. A number or a yes can't.
+fn names_it(t: Thing, c: Column) -> bool { match c { .Count { .. } => false, .Field { name } => name == "id" || (match field_in(t, name).kind { .Text | .Ref | .Choice => true, _ => false }) } }
+
+/// `everyone`: how many there are may be known, also of those that aren't shown.
+/// "id" is which one it is: "user 4", or only the number under a heading of its own.
+fn Spec.column_fact(s: Spec, t: Thing, c: Column) -> given.patterns.Fact {
+    match c {
+        .Count { set, by } => .Of([("kind", fact("count")), ("name", fact(set)), ("label", fact(heading(set))), ("list", s.list_fact(set)), ("by", fact(by)), ("everyone", .Yes(s.known.any { k => k.m == given.MayKnow.Count { set: set.clone() } }))])
+        .Field { name } => if name == "id" { .Of([("kind", fact("id")), ("name", fact("id")), ("label", fact("Id"))]) } else { s.field_fact(t, field_in(t, name)) }
+    }
+}
+/// `only`: the list of those it is for, when that isn't all of the ones shown.
+fn Spec.only_fact(s: Spec, of: str, shown: str, t: Thing) -> given.patterns.Fact { if of == shown || of == t.plural { NO } else { s.list_fact(of) } }
+/// `all`: everything there is of the same thing. `first`: what says which one a line is about, or nothing when the first column can't,
+/// and `rest` are the other columns.
+fn Spec.show_fact(s: Spec, m: Meaning, called: str, level: u64, below: bool, way: str) -> given.patterns.Fact {
+    let .Show { set, fields, order } = m else { return NO }
+    let t = s.table(set)
+    let said: Vec<Meaning> = [m.clone()]
+    let named = fields.is_empty() || names_it(t, fields[0])
+    let first = if named { s.column_fact(t, if fields.is_empty() { .Field { name: "id" } } else { fields[0].clone() }) } else { NO }
+    let rest = fields.slice(if named && !fields.is_empty() { 1 } else { 0 }, fields.len()).map { c => s.column_fact(t, c) }
+    let controls: Vec<given.patterns.Fact> = []
+    let onlys: Vec<str> = []
+    for x in s.statements {
+        if x.forgotten_by > 0 { continue }
+        for y in x.meanings { if y is .Input { set: of, field } { if s.table(of).name == t.name {
+            said.push(y.clone())
+            if of != set && of != t.plural { onlys.push(of.clone()) }
+            controls.push(.Of([("kind", fact("change")), ("field", s.field_fact(t, field_in(t, field))), ("only", s.only_fact(of, set, t))]))
+        } } }
+    }
+    for i in 0..s.buttons.len() {
+        let b = s.buttons[i].m.clone()
+        let .Some(of) = b.set else { continue }
+        if s.table(of).name != t.name { continue }
+        said.push(.Button { m: b.clone() })
+        if of != set && of != t.plural { onlys.push(of.clone()) }
+        controls.push(.Of([("kind", fact("press")), ("label", fact(b.label)), ("button", s.button_fact(i)), ("only", s.only_fact(of, set, t))]))
+    }
+    let reads = Reads {}
+    reads.list(set)
+    for c in fields { match c { .Count { set: of, .. } => reads.list(of), .Field { name } => reads.field(s, field_in(t, name)) } }
+    for x in onlys { reads.list(x) }
+    let sorted = NO
+    if order is .Some(o) { sorted = .Of([("by", fact(o.by)), ("kind", fact(if o.by == "id" { "number" } else { kind_name(field_in(t, o.by).kind) })), ("down", .Yes(o.down)), ("hidden", .Yes(o.by != "id" && s.may_hide(t, field_in(t, o.by))))]) }
+    .Of([("kind", fact(way)), ("called", fact(called)), ("label", fact(heading(set))), ("id", fact(file_name(pascal(called)))), ("level", fact("$level")), ("below", .Yes(below)), ("says", s.says_fact(said)), ("list", s.list_fact(set)), ("all", s.list_fact(t.plural)),
+        ("thing", fact(t.name)), ("first", first), ("rest", .Many(rest)), ("controls", .Many(controls)), ("order", sorted), ("reads", s.reads_fact(reads))])
+}
+fn Spec.form_fact(s: Spec, m: Meaning, called: str, below: bool) -> given.patterns.Fact {
+    let .Form { thing, fields } = m else { return NO }
+    let t = s.named(thing)
+    let reads = Reads {}
+    for f in fields { reads.field(s, field_in(t, f)) }
+    .Of([("kind", fact("form")), ("called", fact(called)), ("label", fact("Add $thing")), ("id", fact(file_name(pascal(called)))), ("below", .Yes(below)), ("says", s.says_fact([m.clone()])), ("all", s.list_fact(t.plural)), ("thing", fact(t.name)), ("fields", .Many(fields.map { f => s.field_fact(t, field_in(t, f)) })), ("reads", s.reads_fact(reads))])
+}
+
+/// What the page says about itself, to those who don't open it.
+fn Spec.head_fact(s: Spec) -> given.patterns.Fact {
+    let out: Vec<(str, given.patterns.Fact)> = [("title", fact("")), ("about", fact("")), ("at", fact("")), ("picture", fact("")), ("shows", fact(""))]
+    let any = false
+    for p in s.page { if p.m is .Head { what, text, about } {
+        any = true
+        let i: u64 = if what == "called" { 0 } else if what == "about" { 1 } else if what == "at" { 2 } else { 3 }
+        out[i].1 = fact(text)
+        if i == 3 { out[4].1 = fact(about ?? "") }
+    } }
+    if any { .Of(out) } else { NO }
+}
+/// What a page says that no sentence is about. Given looks for these too.
+fn page_words() -> given.patterns.Fact { .Of([("yes", fact("yes")), ("no", fact("no")), ("nothing", fact("Nothing here.")), ("choose", fact("Choose one")), ("hidden", fact("Not shown")), ("sections", fact("Sections"))]) }
+/// `refuses`: there is something it may say no to. `clock`: things happen by themselves as time passes. `places`: where things are
+/// kept, and `asks` is what something else has to answer.
+pub fn Spec.page_facts(s: Spec, ways: Vec<(str, str)> = []) -> given.patterns.Fact {
+    let placed = s.placed()
+    let titles = placed.titles()
+    let d = Telling { s: s.clone(), ids: s.section_ids(titles), titles, ways: ways.clone() }
+    let header = NO
+    if s.header() is .Some(x) { header = .Of([("stays", .Yes(x.m)), ("parts", .Many(d.parts(placed.header.map { at => Unit.One { at, below: false } }, 2)))]) }
+    let parts = d.parts(placed.parts, 2)
+    let laid: Vec<Meaning> = []
+    for p in s.page { if p.m is .Header { .. } | .Put { .. } { laid.push(p.m.clone()) } }
+    let places: Vec<str> = []
+    for p in s.places() { if !places.contains(p.1) { places.push(p.1.clone()) } }
+    .Of([("title", fact(s.title())), ("head", s.head_fact()), ("says", s.says_fact(laid)), ("header", header), ("parts", .Many(parts)), ("reads", s.reads_fact(d.reads)), ("words", page_words()),
+        ("lists", .Many(d.lists.clone())), ("forms", .Many(d.forms.clone())), ("pieces", .Many(d.pieces.clone())),
+        ("refuses", .Yes(!s.said_guards().is_empty() || !s.refuses.is_empty())), ("clock", .Yes(!s.everys.is_empty())), ("places", .Many(places.map { x => fact(x) })),
+        ("asks", .Many(s.outsides.map { o => given.patterns.Fact.Of([("by", fact(o.m.by)), ("thing", fact(o.m.thing))]) }))])
+}
+/// The statement that asks for a header, when nothing says what is in it.
+pub fn Spec.bare_header(s: Spec) -> Option<str> { if s.header() is .Some(x) { if s.title().is_empty() && s.placed().header.is_empty() { return .Some(x.n.clone()) } }; .None }
