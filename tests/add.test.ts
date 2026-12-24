@@ -1,9 +1,10 @@
 // Targets from outside: what a target's folder has to be like, and "given add".
 import { describe, expect, test } from 'bun:test'
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { ask, copied, given, givenToo, program, type Ended } from './given'
 import { dir } from './helpers'
+import { network } from './network'
 
 const python = resolve('examples/targets/python')
 const TODO = 'A todo has a title and a done flag.\nWhenever a todo is added, mark that todo as not done.\nRefuse anything that leaves todos with title equals "".'
@@ -263,16 +264,12 @@ describe('from an address', () => {
 describe.skipIf(process.platform === 'win32')('one that is released with Given', () => {
   const svelte = resolve('targets/svelte')
   const PAGE = `${TODO}\nShow todos as a list with title.\n`
-  /** Somebody who has only the program, and a network with what `packed` gives by the name of a file. It is a curl of our own, which writes down each time it is asked. */
-  function someone(packed: (file: string) => string | undefined = () => undefined) {
+  /** Somebody who has only the program, and a network. */
+  function someone(other?: (target: string) => string | undefined) {
     const x = place({ 'app.given': PAGE })
-    const released = join(x.at, 'released'), asked = join(x.at, 'asked')
-    mkdirSync(released)
-    for (const name of ['svelte', 'typescript']) { given(['pack', resolve('targets', name)], released); const other = packed(name); if (other !== undefined) writeFileSync(join(released, `${name}.target.json`), other) }
-    put(x.at, { 'bin/curl': `#!/bin/sh\nfor x; do case "$was" in -o) to=$x;; --url) url=$x;; esac; was=$x; done\necho "$url" >> '${asked}'\n[ -e '${released}' ] || { echo 'Could not resolve host' >&2; exit 6; }\ncat '${released}'/"\${url##*/}" > "$to"\n` })
-    chmodSync(join(x.at, 'bin/curl'), 0o755)
-    const env = { GIVEN_HOME: join(x.at, 'home'), GIVEN_TARGETS: '', PATH: `${join(x.at, 'bin')}:${process.env.PATH}` }
-    return { ...x, env, says: (...words: string[]) => given(words, x.at, env), asked: () => (existsSync(asked) ? readFileSync(asked, 'utf8').trim().split('\n') : []), unplug: () => rmSync(released, { recursive: true }) }
+    const { path, asked, unplug } = network(x.at, { other })
+    const env = { GIVEN_HOME: join(x.at, 'home'), GIVEN_TARGETS: '', PATH: path }
+    return { ...x, env, says: (...words: string[]) => given(words, x.at, env), asked, unplug }
   }
   test('is not in the program, which says in one line how to get it, and gets nothing by itself', () => {
     const x = someone()

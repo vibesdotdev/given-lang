@@ -3,8 +3,8 @@
 **Write the rules in English. Find the one you forgot.**
 
 Given is a programming language made of English sentences. You say what there is, what may happen, and what must never happen.
-Given looks for ways around your rules, shows you the shortest one, and only then writes the code: TypeScript, Svelte, SQLite,
-Postgres, MySQL, [Blood](https://blood-lang.org), or anything else you write a target for.
+Given looks for ways around your rules, shows you the shortest one, and only then writes the code, in what you choose: Svelte,
+TypeScript, SQLite, Postgres, MySQL, [Blood](https://blood-lang.org), or anything else you write a target for.
 
 ```
 A tool has a name.
@@ -28,7 +28,7 @@ asking a model, including where it is worse.
 
 ## Your first program
 
-`given` is one file, a 3 MB download, that needs nothing else.
+`given` is one file, a 3 MB download, that needs nothing else to read and check a program.
 
 ```sh
 curl -fsSL https://given.vibes.dev/install.sh | sh     # into ~/.local/bin
@@ -44,14 +44,29 @@ given read team.given     # what it understood
 given check team.given    # two promises break
 ```
 
-For each broken promise, `given check` shows the steps that break it and a sentence that would prevent it. Add both and build:
+For each broken promise, `given check` shows the steps that break it and a sentence that would prevent it. Add both, and say what is on the page:
 
 ```sh
 cat >> team.given <<'END'
 Only add a session when its user is in active users.
 Whenever a user is removed from users, remove sessions with user equals that user.
+Show a form to add a user with name and active.
+Show a form to add a session with user.
+Show active users as a list with name and active.
+Show sessions as a list with user.
 END
-given build team.given --to typescript    # or svelte, sqlite, postgres, mysql, blood
+given add svelte         # what turns sentences into a Svelte app, from the release of this same version
+given run team.given     # the app at an address on your computer, and again whenever you change a sentence
+```
+
+What makes an app out of sentences is a **target**. Given doesn't come with one for Svelte or TypeScript: `given add` gets it, lists every program
+it will run, and writes down in `team.build.lock` exactly which one it is. Nothing is fetched unless you ask. Without a network, or for one of your own, it takes a folder:
+`given add ./my-target`. [What a target is](design/targets/folder.md) says the rest.
+
+`given run` puts what Svelte needs around the app in `out/team`, which takes Node 22.18 or later. For only the code, in a project you already have:
+
+```sh
+given build team.given --to typescript    # which came along with Svelte. Or sqlite, postgres, mysql, blood, which are still part of Given
 ```
 
 ### Where it runs
@@ -69,7 +84,7 @@ Reading, checking and writing code need nothing more. Given also tries the code 
 
 | Made for | Tried with |
 |---|---|
-| TypeScript, Svelte | Node 22.18 or later, Bun or Deno |
+| TypeScript, Svelte | Node 22.18 or later, or Bun |
 | SQLite, and `given data` | Node 22.13 or later, Bun, Deno or `sqlite3` |
 | Postgres, MySQL | `psql` or `mysql`, on a server where you may make a database |
 | Blood | [Blood](https://blood-lang.org) |
@@ -197,8 +212,8 @@ and a change that would break a promise isn't taken. A Svelte page can't use sou
 ## More commands
 
 ```sh
-given add svelte                                 # a target for the app in this folder. What it will run is listed, and nothing is run
-given run app.given                              # the app in your browser, and again whenever a sentence changes
+given add ./my-target                            # a target of your own for the app in this folder. What it will run is listed, and nothing is run
+given pack ./my-target                           # makes one file of it, for others to add
 given build samples/todo.given --to examples/targets/python    # a target of your own
 given build samples/todo.given --to svelte --look    # and tries the page in a browser, with Playwright
 given look app.given ./my-page                   # the same for a page you wrote yourself, in anything: design/targets/looking.md

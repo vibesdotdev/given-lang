@@ -7,6 +7,7 @@ import { given } from '../tests/given'
 import { pageOf } from '../tests/page'
 import { answer, code, curly, ink, names, safe, sentencesOf, type Names } from './ink'
 import { screen, SEED } from './screen'
+import { RUN, STEPS } from './steps'
 import { story } from './story'
 
 const root = resolve(import.meta.dir, '..')
@@ -131,7 +132,7 @@ export async function make(): Promise<Record<string, string>> {
       again: said_there(shop.again), rebuilt: terminal('given build repairs.given --to svelte --out app', shop.answer),
       run: code(RUN, 'sh'),
       // It is linked to from the moment it is there.
-      going: existsSync(join(root, 'design/targets/README.md')) ? '<a href="https://github.com/vibesdotdev/given-lang/tree/main/design/targets">The design is written down</a>, and none of it works yet.' : 'None of this works yet.',
+      going: existsSync(join(root, 'design/targets/README.md')) ? '<a href="https://github.com/vibesdotdev/given-lang/tree/main/design/targets">The design is written down</a>, and part of it works.' : '',
     })
     made['site/apps/shop-parts.html'] = app(shop.apps.plain, 'shop-parts', SEED, { fresh: true })
     for (const look of ['plain', 'css', 'board'] as const) made[`site/apps/shop-${look}.html`] = app(shop.apps[look], 'shop', SEED, { bare: true })
@@ -224,37 +225,11 @@ addEventListener('load', () => new ResizeObserver(() => { if (frameElement && !f
   return mine.replace('<body>', () => `${start}<body>`)
 }
 
-/** How to get from sentences to a page in a browser, as it was tried. */
-const RUN = `# A Svelte project, without its example page
-npm create vite@latest shop -- --template svelte-ts --no-interactive
-cd shop && npm install && rm src/App.svelte
-
-# The program, and the app
-curl -fsSO https://given.vibes.dev/samples/repairs.given
-given build repairs.given --to svelte --out src
-
-# What starts it
-cat > src/main.ts <<'END'
-import { mount } from 'svelte'
-import App from './App.svelte'
-mount(App, { target: document.body })
-END
-
-npm run dev`
-
 const INSTALL = `<section class="band night get" id="install" aria-labelledby="g-h"><div class="two">
 <div><h2 id="g-h">Install Given</h2>
 <p>One program, a 3 MB download, for Linux and for macOS 15 or later on Apple silicon. For Windows, take the zip from the <a href="https://github.com/vibesdotdev/given-lang/releases">releases page</a>. It isn’t signed yet, so Windows and macOS may warn you if you download it with a browser.</p>
-<p>To run what it writes, you’ll also need Node 22.18 or later, Bun or Deno.</p></div>
-<div class="window"><div class="bar"><b>Terminal</b></div><pre tabindex="0"><code>${code(`# Install it
-curl -fsSL https://given.vibes.dev/install.sh | sh
-
-# Get the workshops program from this site
-curl -fsSO https://given.vibes.dev/site/programs/workshops.given
-
-# Check it, and make the app
-given check workshops.given
-given build workshops.given --to svelte`, 'sh')}</code></pre></div>
+<p>To run the app you’ll also need Node 22.18 or later. Svelte isn’t part of Given: <code>given add</code> gets it when you ask, and lists what it will run.</p></div>
+<div class="window"><div class="bar"><b>Terminal</b></div><pre tabindex="0"><code>${code(STEPS, 'sh')}</code></pre></div>
 </div></section>`
 
 /** Three dots, as in "therefore": what follows from what is given. */

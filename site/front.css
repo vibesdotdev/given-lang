@@ -2,7 +2,7 @@
 .band > header { display: grid; gap: 1rem; max-width: 44rem; margin-bottom: clamp(2rem, 4vw, 3.25rem); }
 .band > header p, .two p, .hero p { font-size: 1.125rem; color: var(--quiet); }
 .tint { background: var(--tint); }
-.go { display: flex; flex-wrap: wrap; gap: .75rem; }
+.hero .copies { margin: 0; } .first { font-size: 1rem; line-height: 1.7; color: var(--ink); white-space: pre-wrap; } .go { display: flex; flex-wrap: wrap; gap: .75rem; }
 .top.night { border-bottom: 0; }
 
 .hero { padding-top: clamp(1.5rem, 4vw, 3.5rem); padding-bottom: 0; position: relative; }

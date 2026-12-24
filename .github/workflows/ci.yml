@@ -36,7 +36,7 @@ jobs:
       # A new test file is run without anyone having to add it here. The databases have a job of their own.
       - id: list
         env: { WHAT: '${{ steps.what.outputs.what }}' }
-        run: echo "tests=$(ls tests/*.test.ts | grep -v databases | if [ "$WHAT" = site ]; then grep -x tests/site.test.ts; else cat; fi | sed 's|tests/||; s|\.test\.ts||' | jq -Rsc 'split("\n") - [""]')" >> "$GITHUB_OUTPUT"
+        run: echo "tests=$(ls tests/*.test.ts | grep -v databases | if [ "$WHAT" = site ]; then grep -xE 'tests/(site|first-steps).test.ts'; else cat; fi | sed 's|tests/||; s|\.test\.ts||' | jq -Rsc 'split("\n") - [""]')" >> "$GITHUB_OUTPUT"
 
   test:
     needs: types

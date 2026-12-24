@@ -52,8 +52,8 @@
 </section>
 
 <section class="band tint" id="run" aria-labelledby="r-h"><div class="two"><div><h2 id="r-h">Run it</h2>
-<p>What Given writes needs a Svelte project around it, and it doesn’t make that for you yet. Vite does, in one command. Three lines of TypeScript then put the app on the page.</p>
-<p>That’s everything between the sentences and a working app, and you still haven’t written any Svelte. You’ll need Node, and <a href="#install">Given itself</a>.</p></div>
+<p>Given knows no Svelte by itself. <code>given add</code> gets what does, and <code>given run</code> puts a small project around the app, starts it, and says at which address it is.</p>
+<p>That’s everything between the sentences and a working app, and you still haven’t written any Svelte. When you change a sentence, the app changes with it. You’ll need Node, and <a href="#install">Given itself</a>.</p></div>
 <div class="window"><div class="bar"><b>Terminal</b></div><pre tabindex="0"><code>{{run}}</code></pre></div></div></section>
 
 <section class="band" id="not-yet" aria-labelledby="n-h"><header><h2 id="n-h">What it can’t do yet</h2></header>
@@ -63,9 +63,9 @@
 <li><strong>Your component can’t be named in a sentence.</strong> You can use Given’s parts in your page, but Given can’t place yours in the page it writes.</li></ul></div>
 <div><h3>And behind the page</h3>
 <ul><li><strong>No server.</strong> The page keeps things in that one browser, so nobody else sees them. Given can write the same rules for a server or a database, but connecting the two is up to you.</li>
-<li><strong>No project.</strong> You need one that runs Svelte, as above.</li></ul>
+<li><strong>Nothing to put it online.</strong> <code>given run</code> is for your own computer. What it makes is a Vite project, which you can build and publish as any other.</li></ul>
 <h3 class="next">Where this is going</h3>
-<p>We want Svelte, TypeScript and the databases to be plugins that you choose, instead of being built into Given. Each would describe in patterns how its language says things, so that you could add your own or mix several in one app. And <code>given run</code> should start an app without a project around it. {{going}}</p></div></div></section>
+<p>Svelte and TypeScript are add-ons that you choose. Each says in patterns how its language says things. We want the databases and Blood to be like that too, and to let you mix several in one app. {{going}}</p></div></div></section>
 
 {{install}}
 <script>{
