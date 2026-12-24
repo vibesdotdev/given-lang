@@ -161,6 +161,14 @@ fn Lifter.walk(mut l: Lifter, p: u64, id: u32, row: Option<Row>, mut fields: Vec
         .Element(e) => {
             if e.kind == .SvelteHead { l.head(p, e.fragment); return }
             let name = l.said(e.name)
+            if row is .Some(r) { // <span class="mark red">Overdue</span>, on those that are
+                let styled = l.attribute_text(p, e.attributes, "class") ?? ""
+                if styled.starts_with("mark ") { 
+                    let colour = cut(styled, 5, styled.len)
+                    if !(l.meanings.any { m => if m is .Mark { set, .. } { set == r.within } else { false } }) { l.meanings.push(.Mark { set: r.within.clone(), colour }) }
+                    return
+                }
+            }
             let from = l.meanings.len()
             let way = l.way.clone()
             if name == "table" { l.way = "table" } else if among(name, "ul ol") { l.way = l.way_of(node.start, l.attribute_text(p, e.attributes, "class") ?? "") }
