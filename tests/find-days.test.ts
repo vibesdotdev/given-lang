@@ -78,14 +78,14 @@ if (!change(() => {
   const port = await new Promise<number>((r) => { const s = createServer().listen(0, '127.0.0.1', () => { const { port } = s.address() as { port: number }; s.close(() => r(port)) }) })
   running.push(Bun.spawn(['node', '--import', resolve('tests/clock.mjs'), start, String(port)], { cwd: at, stdout: 'ignore', stderr: 'inherit', env: { ...process.env, GIVEN_CLOCK: clock } }))
   const url = `http://127.0.0.1:${port}`
-  const view = async (as: number) => ((await (await fetch(`${url}/given/view?as=${as}`)).json()) as { view: View }).view
+  const view = async (as: number) => ((await (await fetch(`${url}/given/view`, { headers: { cookie: `as=${as}` } })).json()) as { view: View }).view
   await until('a server', () => view(ANA).then((v) => v.numbers['late in all'] === 4, () => false))
   /** All that a page of this person is told, the last of it last, while it looks for this. */
   const follows = async (as: number, q: object = {}) => {
     const told: View[] = [], look = JSON.stringify({ parts: { 'overdue bills': { search: '', by: {}, sort: '', shown: 2, ...q } } })
     void (async () => {
       let text = ''
-      for await (const part of (await fetch(`${url}/given/changes?as=${as}&look=${encodeURIComponent(look)}`)).body!.pipeThrough(new TextDecoderStream() as never) as unknown as AsyncIterable<string>) {
+      for await (const part of (await fetch(`${url}/given/changes?look=${encodeURIComponent(look)}`, { headers: { cookie: `as=${as}` } })).body!.pipeThrough(new TextDecoderStream() as never) as unknown as AsyncIterable<string>) {
         const all = (text + part).split('\n\n')
         text = all.pop()!
         for (const x of all) if (x.startsWith('data: {')) told.push(JSON.parse(x.slice(6)).view)
