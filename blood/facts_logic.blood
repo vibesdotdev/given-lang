@@ -276,7 +276,7 @@ fn Spec.signing_fact(s: Spec) -> given.patterns.Fact {
     let twice = ""
     for x in s.signs { if x.n == by.2 { if x.m.refuses() is .Some(l) { twice = s.tells(x.n, .Refuse { what: l.clone() }) } } }
     known([
-        ("set", s.list_fact(t.plural)), ("by", s.field_fact(t, field_in(t, by.1))), ("called", s.field_fact(t, name_field(t) ?? field_in(t, by.1))), ("only", if s.signs_only() is .Some(n) { known([("n", fact(n)), ("tells", fact(s.shut_out(n)))]) } else { NONE_SAID }), ("open", .Yes(s.signs_up().is_some())), ("asked", if s.ours(t.name, INVITED) { fact(INVITED) } else { NONE_SAID }),
+        ("set", s.list_fact(t.plural)), ("by", s.field_fact(t, field_in(t, by.1))), ("called", s.field_fact(t, name_field(t) ?? field_in(t, by.1))), ("only", if s.signs_only() is .Some(n) { known([("n", fact(n)), ("tells", fact(s.shut_out(n)))]) } else { NONE_SAID }), ("open", .Yes(s.signs_up().is_some())), ("proofs", .Many(s.proofs.map { x => known([("name", fact(x))]) })), ("asked", if s.ours(t.name, INVITED) { fact(INVITED) } else { NONE_SAID }),
         ("first", values_fact(first)), ("fields", .Many(fields)), ("days", fact("${s.signed_for()}")), ("twice", fact(twice)), ("n", fact(by.2)),
     ])
 }

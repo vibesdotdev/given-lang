@@ -7,12 +7,12 @@ pub const MANIFEST: str = "target.json"
 // The forms of a published program that there can be targets for: see core.blood. 4 is one with several pages, a form behind a button, asking first, or days.
 const OLDEST: i64 = 3
 const NEWEST: i64 = 4
-pub const ABLE: str = "rules keeping pages finding hiding sections serving asking signing running reading"
+pub const ABLE: str = "rules keeping pages finding hiding sections serving asking signing proving running reading"
 /// What it can do, as it is told.
 fn able(what: str) -> str {
     match what {
         "rules" => "apply rules", "keeping" => "keep things", "pages" => "show pages", "finding" => "find something in a list", "hiding" => "keep something from someone", "sections" => "share a page with another target", "serving" => "be a server"
-        "asking" => "ask a server for changes", "signing" => "sign people in", "running" => "run", _ => "read code back"
+        "asking" => "ask a server for changes", "signing" => "sign people in", "proving" => "tell whether people are who they say", "running" => "run", _ => "read code back"
     }
 }
 
@@ -32,6 +32,7 @@ pub struct Kit {
     name: str, version: str, can: Vec<str>, form: i64 = 0, keeps: Vec<str> = [], on: Vec<BuiltOn> = [], patterns: str = "", files: Vec<Wrote> = [], program: Vec<str> = [], tell: str = ""
     inside: bool = false, // what writes it is still part of Given
     needs: Vec<NeededProgram> = [], run: Option<Running> = .None, look: Option<Looking> = .None
+    proves: Vec<(str, Vec<Wrote>)> = [] // for a server by each of these targets, the files that tell whether someone is who they say
     asking: Vec<Wrote> = [], serve: Option<Serving> = .None // what is written in place of `files` when a server has the rules, and how it is one
     at: str = "", all: Vec<File> = [], // the folder it is in, and everything there
     under: Vec<Kit> = [] // those it builds on, in the order of `on`
@@ -218,7 +219,7 @@ pub fn read_kit(all: Vec<File>, at: str, called: str) -> Kit fails { Stopped } {
     if std.text.trim(text).is_empty() { fail p.wrong("there is no $MANIFEST in it, or it is empty. That says what a target is.") }
     let v = std.json.decode_value_bytes(text, 32) ?? { fail p.wrong("its $MANIFEST is not JSON.") }
     let me = MANIFEST
-    p.only(v, "name version form can keeps ways on patterns files program tell inside needs run look asking serve says", me)?
+    p.only(v, "name version form can keeps ways on patterns files program tell inside needs run look asking serve proves says", me)?
     let k = Kit { name: p.text(v, "name", me)?, version: p.text(v, "version", me)?, can: p.texts(v, "can", me)?, keeps: p.texts(v, "keeps", me)?, at: at.clone(), all: all.clone() }
     if !is_target_name(k.name) { fail p.wrong("its \"name\" is \"${k.name}\". It should be small letters, numbers and -, such as \"my-target\".") }
     p.name = k.name.clone()
@@ -260,12 +261,25 @@ pub fn read_kit(all: Vec<File>, at: str, called: str) -> Kit fails { Stopped } {
     k.files = p.wrote(v, k, "files", me)?
     k.asking = p.wrote(v, k, "asking", me)?
     if !k.asking.is_empty() && !k.can.contains("asking") { fail p.wrong("it says what it writes for \"asking\", and not that it can do that.") }
+    if given.member(v, "proves") is .Some(for_) {
+        let .Object { keys, .. } = for_ else { fail p.wrong("\"proves\" should say what it writes for which server: {\"typescript\": [{\"write\": \"${k.name}.ts\", \"copy\": \"${k.name}.ts\"}]}.") }
+        for i in 0..keys.len() {
+            if !is_target_name(keys[i]) { fail p.wrong("\"proves\" has \"${keys[i]}\", which is not the name of a target.") }
+            let files = p.wrote(for_, k, keys[i], "\"proves\"")?
+            // The server looks for it by its name, and there is nothing to fill in: whatever the app says, this is the same.
+            if !(files.any { f => cut(f.path, 0, std.text.rfind(f.path, ".") ?? 0) == k.name }) { fail p.wrong("for ${keys[i]} it should write a file that is called as it is itself, such as ${k.name}.ts.") }
+            for f in files { if f.copy.is_empty() || !f.each.is_empty() || !f.so.is_empty() || f.path.contains("«") { fail p.wrong("${f.path} is in \"proves\", where every file is a \"copy\", as it is.") } }
+            k.proves.push((keys[i].clone(), files))
+        }
+    }
+    if k.can.contains("proving") != !k.proves.is_empty() { fail p.wrong(if k.proves.is_empty() { "it says that it can do \"proving\", and not what it \"proves\" that with." } else { "it says what it \"proves\" with, and not that it can do \"proving\"." }) }
+    if k.can.contains("proving") && k.can.len() > 1 { fail p.wrong("it can do \"proving\", and more. That decides who gets in, so a target that does that does nothing else.") }
     k.program = p.words(v, "program", me)?
     k.tell = p.text(v, "tell", me)?
     if !k.tell.is_empty() && !k.has_pattern(k.tell) { fail p.wrong("it wants to \"tell\" its program what ${k.tell} writes, and there is no such pattern.") }
     k.inside = p.yes(v, "inside", me)?
     for w in k.program { if w.starts_with("./") { if !k.has(cut(w, 2, w.len)) { fail p.wrong("its program is ${cut(w, 2, w.len)}, and there is no such file.") } } }
-    if k.files.is_empty() && k.program.is_empty() && !k.inside && k.on.is_empty() { fail p.wrong("it says no way to write anything: \"patterns\" and \"files\", or a \"program\".") }
+    if k.files.is_empty() && k.program.is_empty() && !k.inside && k.on.is_empty() && k.proves.is_empty() { fail p.wrong("it says no way to write anything: \"patterns\" and \"files\", or a \"program\".") }
     for x in p.list(v, "needs", me)? {
         let what = "something in \"needs\""
         p.only(x, "program or least name from", what)?

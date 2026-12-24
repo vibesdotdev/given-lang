@@ -90,12 +90,15 @@ fn load(path: str, p: Paint) -> given.english.Spec needs { std.sys.Fs } fails { 
     let files: Vec<given.english.File> = []
     gather(path, mut files)
     if files.is_empty() { fail Halt { why: "There is no file $path." } }
-    try { given.english.read(files, path, [])? } catch {
+    let proofs = proofs_at(path)
+    let spec = try { given.english.read(files, path, [])? } catch {
         given.english.Trouble { n, line, message, hint, file } => {
             let at = p.with(31, "${if file.is_empty() { path } else { file }}:$line")
             fail Halt { why: "$at statement $n: $message.${if hint.is_empty() { "" } else { "\n$hint" }}" }
         }
     }
+    spec.proofs = proofs
+    spec
 }
 
 priv fn pad(s: str, width: u64) -> str { let out = ""; while out.len + s.len < width { out.push(" ") }; out.push(s); out }

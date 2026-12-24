@@ -1,0 +1,9 @@
+{
+  "name": "password",
+  "version": "0.1.0",
+  "form": 4,
+  "can": ["proving"],
+  "proves": {
+    "typescript": [{ "write": "password.ts", "copy": "typescript/password.ts" }]
+  }
+}

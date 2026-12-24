@@ -8,9 +8,11 @@ priv const MADE_FORMS: str = "  Build the page with Svelte.
   Build the server with Blood.
   Build the section \"Prices\" with Blood.
   Build the \"Send invoice\" button on the server with TypeScript.
-  Keep everything in Postgres."
+  Keep everything in Postgres.
+  People sign in with a password."
 
-pub enum Place { Page, Server, Section { title: str }, Button { label: str }, Keeping }
+pub enum Place { Page, Server, Section { title: str }, Button { label: str }, Keeping, Proof { who: str, way: str } }
+/// How people say who they are can be several things, so `way` is in there as well.
 /// One sentence. `with`: the target as it is called with "given add".
 pub struct MadeOf { what: Place, with: str, line: u64 }
 
@@ -21,8 +23,8 @@ fn made_of_at(app: str) -> str { "${app_name(app)}.build.given" }
 priv fn shown_as(name: str) -> str {
     match name { "typescript" => "TypeScript", "sqlite" => "SQLite", "mysql" => "MySQL", _ => "${std.text.upper(given.english.cut(name, 0, 1))}${given.english.cut(name, 1, name.len)}" }
 }
-priv fn Place.said(w: Place) -> str { match w { .Page => "the page", .Server => "the server", .Section { title } => "the section \"$title\"", .Button { label } => "the \"$label\" button on the server", .Keeping => "everything" } }
-pub fn MadeOf.say(p: MadeOf) -> str { if p.what is .Keeping { "Keep everything in ${shown_as(p.with)}." } else { "Build ${p.what.said()} with ${shown_as(p.with)}." } }
+priv fn Place.said(w: Place) -> str { match w { .Page => "the page", .Server => "the server", .Section { title } => "the section \"$title\"", .Button { label } => "the \"$label\" button on the server", .Keeping => "everything", .Proof { who, way } => "how $who sign in with $way" } }
+pub fn MadeOf.say(p: MadeOf) -> str { if p.what is .Keeping { "Keep everything in ${shown_as(p.with)}." } else if p.what is .Proof { who, .. } { "$who sign in with ${given.english.an(p.with.replace("-", " "))}." } else { "Build ${p.what.said()} with ${shown_as(p.with)}." } }
 fn same_place(a: Place, b: Place) -> bool { a.said() == b.said() }
 
 /// The words at the front, in any case, and without them what is left.
@@ -44,6 +46,32 @@ priv fn one_space(s: str) -> str {
     let all: Vec<str> = []
     for p in s.split("\"") { let x = p.clone(); if all.len() % 2 == 0 { while x.contains("  ") { x = x.replace("  ", " ") } }; all.push(x) }
     std.text.join(all, "\"")
+}
+/// "People sign in with a password or a passkey."
+priv fn proofs_in(words: str, line: u64) -> Vec<MadeOf> {
+    let low = std.text.lower(words)
+    for says in [" sign in with ", " log in with ", " can sign in with ", " can log in with ", " sign in by ", " log in by "] {
+        let at = std.text.find(low, says) ?? { continue }
+        let who = std.text.trim(given.english.cut(words, 0, at))
+        if who.is_empty() || who.contains(" ") { continue }
+        let out: Vec<MadeOf> = []
+        for x in given.english.cut(low, at + says.len, low.len).replace(", or ", ",").replace(" or ", ",").split(",") {
+            let way = std.text.trim(x)
+            for a in ["a ", "an ", "their ", "the "] { if way.starts_with(a) { way = std.text.trim(given.english.cut(way, a.len, way.len)); break } }
+            way = way.replace(" ", "-")
+            if !given.english.is_target_name(way) { return [] }
+            let name = "${std.text.upper(given.english.cut(who, 0, 1))}${given.english.cut(who, 1, who.len)}"
+            out.push(MadeOf { what: .Proof { who: name, way: way.clone() }, with: way.clone(), line })
+        }
+        return out
+    }
+    []
+}
+/// How people say who they are, for a sentence that needs to know. What is wrong with the file is said once something is made by it.
+fn proofs_at(app: str) -> Vec<str> needs { std.sys.Fs } {
+    let out: Vec<str> = []
+    for p in (try { made_in(std.sys.Fs.read_text(made_of_at(app))?, "")? } catch { _ => [] }) { if p.what is .Proof { way, .. } { out.push(way.clone()) } }
+    out
 }
 priv fn one_part(s: given.english.Sentence) -> Option<MadeOf> {
     let words = one_space(without_stop(s.words))
@@ -70,6 +98,9 @@ fn made_in(text: str, at: str) -> Vec<MadeOf> fails { Halt } {
     let all = try { given.english.sentences(text)? } catch { given.english.Trouble { line, message, hint, .. } => fail Halt { why: "$at:$line $message.${if hint.is_empty() { "" } else { "\n$hint" }}" } }
     let out: Vec<MadeOf> = []
     for s in all {
+        let ways = proofs_in(one_space(without_stop(s.words)), s.line)
+        for p in ways { for q in out { if same_place(q.what, p.what) { fail Halt { why: "$at:${p.line} Line ${q.line} already says that. Keep one of them." } } }; out.push(p.clone()) }
+        if !ways.is_empty() { continue }
         let .Some(p) = one_part(s) else { fail Halt { why: "$at:${s.line} I don't know this kind of sentence here: \"${without_stop(s.words)}\".\nThis file only says what the app is made of, such as:\n$MADE_FORMS" } }
         for q in out { if same_place(q.what, p.what) { fail Halt { why: "$at:${p.line} Line ${q.line} already says what ${if p.what is .Keeping { "everything is kept in" } else { "${p.what.said()} is built with" }}. Keep one of them." } } }
         out.push(p)
@@ -131,6 +162,13 @@ fn made_of(app: str, spec: given.english.Spec) -> Vec<MadeOf> needs { std.sys.En
                 if server.is_empty() { fail Halt { why: "$at:${p.line} The button is on the server, and nothing says what that is built with. Say \"Build the server with ….\" too." } }
                 if server != p.with { a.must("asking", at, p.line)? }
             }
+            .Proof { who, .. } => {
+                a.must("proving", at, p.line)?
+                let .Some(by) = spec.signs_by() else { fail Halt { why: "$at:${p.line} The app doesn't say that anyone signs in. Say there by what they are known: \"People sign in with their email.\"" } }
+                let all = given.english.said(spec.named(by.0).plural)
+                if std.text.lower(who) != all { fail Halt { why: "$at:${p.line} In the app, $all sign in, and not ${std.text.lower(who)}. Say \"${std.text.upper(given.english.cut(all, 0, 1))}${given.english.cut(all, 1, all.len)} sign in with ${given.english.an(p.with.replace("-", " "))}.\"" } }
+                if server.is_empty() { fail Halt { why: "$at:${p.line} Signing in is done by a server, and nothing says what that is built with. Say \"Build the server with ….\" too." } }
+            }
             .Keeping => {
                 a.must("keeping", at, p.line)?
                 if !server.is_empty() && server != p.with { let s = of(able, server); if !s.keeps.contains(p.with) { fail Halt { why: "$at:${p.line} A server in ${shown_as(server)} can't keep things in ${shown_as(p.with)}. It can keep them in ${given.english.listed(s.keeps.map { k => shown_as(k) }, "or")}." } } }
@@ -143,7 +181,7 @@ fn made_of(app: str, spec: given.english.Spec) -> Vec<MadeOf> needs { std.sys.En
 /// Which target makes an app when nobody said it with --to: the one its parts name, or the only one that was added.
 fn made_with(app: str, spec: given.english.Spec) -> str needs { std.sys.Env, std.sys.Fs } fails { Halt, given.english.Stopped, std.sys.IoError } {
     let names: Vec<str> = []
-    for p in made_of(app, spec)? { if !names.contains(p.with) { names.push(p.with.clone()) } }
+    for p in made_of(app, spec)? { if !names.contains(p.with) && !(p.what is .Proof { .. }) { names.push(p.with.clone()) } }
     // With a server there are two to build, which together.blood does.
     if names.len() > 1 { fail Halt { why: "${made_of_at(app)}: ${given.english.listed(names.map { n => shown_as(n) }, "and")} are only put together around a server, and nothing says what that is built with. Say \"Build the server with ….\" too." } }
     if names.len() == 1 { return names[0].clone() }
@@ -152,7 +190,7 @@ fn made_with(app: str, spec: given.english.Spec) -> str needs { std.sys.Env, std
     let under: Vec<str> = []
     for l in added { for b in kept_target(l, added, app, 0)?.on { under.push(b.name.clone()) } }
     let asked: Vec<str> = []
-    for l in added { if !under.contains(l.name) { asked.push(l.name.clone()) } }
+    for l in added { if !under.contains(l.name) && !kept_target(l, added, app, 0)?.can.contains("proving") { asked.push(l.name.clone()) } }
     if asked.len() == 1 { return asked[0].clone() }
     if asked.len() > 1 { fail Halt { why: "${given.english.listed(asked.map { n => shown_as(n) }, "and")} were added. Say which one to build with, such as --to ${asked[0]}, or in ${made_of_at(app)} what each of them makes:\n$MADE_FORMS" } }
     ""

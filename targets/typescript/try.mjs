@@ -108,11 +108,13 @@ async function serveAll(dir, port, told) {
       ...(names.hides && { seen: code.me ? code.me.as(who, () => mine(code, things)) : mine(code, things) }),
     }),
   }
-  const more = async (request, to, path) => { const say = answers[path]; if (!say || request.method !== 'POST') return false; to.end(JSON.stringify(say(await body(request)))); return true }
+  const more = async (request, to, path) => { const say = answers[path]; if (!say || request.method !== 'POST') return false; to.end(JSON.stringify(await say(await body(request)))); return true }
   // Where people sign in, they have a cookie here too, and so everything is tried with those: what one of each kind is worth is what this says.
   let db
   if (existsSync(join(dir, 'sign.ts'))) {
     const { signs } = await import(pathToFileURL(join(dir, 'sign.ts')).href)
+    const { proofs } = await import(pathToFileURL(join(dir, 'proofs.ts')).href)
+    answers['/given/proofs'] = async () => { for (const p of proofs) { const wrong = await proves(p); if (wrong) return { wrong } } return {} }
     const signing = (around) => { db = around.db; return signs('trying')(around) }
     answers['/given/cookies'] = ({ me: who }) => {
       const name = db.prepare("SELECT value FROM given_app WHERE name = 'cookie'").all()[0].value
@@ -126,6 +128,21 @@ async function serveAll(dir, port, told) {
     started = await serve({ port: Number(port), file: ':memory:', signs: signing, more }, false)
   } else started = await serve({ port: Number(port), file: ':memory:', who: (request) => Number(new URL(request.url, 'http://x').searchParams.get('as')), more }, false)
   process.stdin.on('end', () => process.exit()).resume()
+}
+
+/** Whether a way for people to say who they are does what it says. It can't show that nobody else gets in, but one that lets in everybody, or keeps what was typed, is found. */
+async function proves({ name, tries: [one, other], asks, chooses, wrong, keep, goes, ...rest }) {
+  const it = { name, asks, chooses, wrong, keep, goes, ...rest }, bad = (why) => `The way to sign in called ${name} can't be used: ${why}`
+  const typed = Object.values(one).join(''), none = Object.fromEntries(Object.keys(one).map((k) => [k, '']))
+  if (it.wrong(one, []) || it.wrong(other, [])) return bad('it refuses what it says itself is fine.')
+  if (!it.wrong(none, [])) return bad('it takes nothing at all.')
+  const kept = await it.keep(one), again = await it.keep(one)
+  for (const x of [typed, encodeURIComponent(typed), ...['base64', 'base64url', 'hex'].map((x) => Buffer.from(typed).toString(x))]) if (kept.toLowerCase().includes(x.toLowerCase())) return bad('what was typed can be read in what it keeps.')
+  if (kept === again) return bad('it keeps the same for two people who chose the same, so one that is found out tells of the others.')
+  if (!(await it.goes(one, kept)) || !(await it.goes(one, again))) return bad('it doesn\'t take what was chosen.')
+  const often = Object.fromEntries(Object.entries(one).map(([k, x]) => [k, x + x]))
+  for (const [what, said, was] of [['another one', other, kept], ['nothing', none, kept], ['it twice in a row', often, kept], ['anything for someone who chose none', one, undefined], ['anything for someone who chose none', none, undefined], ['what it keeps itself, which a thief would have', Object.fromEntries(Object.keys(one).map((k) => [k, kept])), kept]])
+    if (await it.goes(said, was)) return bad(`it takes ${what}.`)
 }
 
 /** Whether the server gives away that something hidden is there. As each person, everything that a page can ask with an id is asked about one that is hidden
@@ -318,6 +335,7 @@ async function tryWith(server, dir, { names, cases }) {
     for (const [n, as] of Object.entries(there.numbers)) now.numbers[n] = page[as].value
     results.push({ ...(refused === undefined ? {} : { refused }), ...all })
   }
+  if (there.signing) without ??= (await ask('proofs')).wrong
   if (without) return { results, asked, wrong: without }
   const { wrong, tried } = await givesAway(server, ask, as, { names, cases })
   return { results, asked, hidden: tried, ...(wrong && { wrong }) }

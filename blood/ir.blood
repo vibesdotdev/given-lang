@@ -192,6 +192,7 @@ pub struct Spec {
     sees: Vec<Own<WhoSees>> = [],
     known: Vec<Own<given.MayKnow>> = [],
     signs: Vec<Own<Signing>> = [],
+    proofs: Vec<str> = [], // how people say who they are, besides a link. The app doesn't say that, but app.build.given beside it
     page: Vec<Own<Meaning>> = [],
     buttons: Vec<Own<Button>> = [],
     examples: Vec<Own<Example>> = [],

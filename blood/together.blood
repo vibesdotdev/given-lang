@@ -6,9 +6,15 @@ namespace given
 // what everyone would see after it has to be what the sentences say.
 
 /// `page_in` and `server_in`: the folders in out/NAME that they are written in.
-pub struct Together { page: given.english.Kit, server: given.english.Kit, serve: given.english.Serving, page_in: str, server_in: str }
+pub struct Together { page: given.english.Kit, server: given.english.Kit, serve: given.english.Serving, page_in: str, server_in: str, proofs: Vec<given.english.Kit> = [] }
 fn Together.said(t: Together) -> str { "${t.page.name} and ${t.server.name}" }
-fn Together.same(t: Together, o: Together) -> bool { t.page.said() == o.page.said() && t.server.said() == o.server.said() }
+fn Together.same(t: Together, o: Together) -> bool { t.page.said() == o.page.said() && t.server.said() == o.server.said() && std.text.join(t.proofs.map { k => k.said() }, " ") == std.text.join(o.proofs.map { k => k.said() }, " ") }
+/// What goes beside the server's own files, so that it can tell whether people are who they say.
+priv fn Together.proving(t: Together) -> Vec<given.english.File> fails { given.english.Stopped } {
+    let out: Vec<given.english.File> = []
+    for k in t.proofs { for x in k.proves { if x.0 == t.server.name { for w in x.1 { for f in k.all { if f.path == w.copy { out.push(given.english.File { path: w.path.clone(), text: f.text.clone() }) } } } } } }
+    out
+}
 
 /// Something is written for a page beside a server, by it or by what it builds on.
 priv fn writes_asking(k: given.english.Kit) -> bool { !k.asking.is_empty() || (k.under.any { u => writes_asking(u) }) }
@@ -40,7 +46,13 @@ fn together(app: str, spec: given.english.Spec) -> Option<Together> needs { std.
     let s = added_kit(server, app, at, line)?
     let .Some(serve) = s.serve else { fail Halt { why: "$at:$line ${shown_as(server)} can't be a server." } }
     if !p.does("asking") || !writes_asking(p) { fail Halt { why: "$at:$page_line ${shown_as(page)} can't ask a server for changes, so its page can't have one." } }
-    .Some(Together { page: p, serve: serve.clone(), page_in: page.clone(), server_in: if server == page { "$server-server" } else { server }, server: s })
+    let proofs: Vec<given.english.Kit> = []
+    for x in parts { if x.what is .Proof { way, .. } {
+        let k = added_kit(way, app, at, x.line)?
+        if !(k.proves.any { y => y.0 == server }) { fail Halt { why: "$at:${x.line} ${shown_as(way)} can't be used by a server in ${shown_as(server)}. It is made for ${given.english.listed(k.proves.map { y => shown_as(y.0) }, "and")}." } }
+        proofs.push(k)
+    } }
+    .Some(Together { page: p, proofs, serve: serve.clone(), page_in: page.clone(), server_in: if server == page { "$server-server" } else { server }, server: s })
 }
 
 /// How building went, for each of them. How it was tried is in that of the page.
@@ -73,6 +85,10 @@ fn Together.build(t: Together, path: str, spec: given.english.Spec, dir: str, mu
     if std.sys.Fs.exists(aside)? { std.sys.Fs.remove_tree(aside)? }
     for x in [(t.page.clone(), t.page_in.clone(), given.english.Side.Page { finds: t.finds() }), (t.server.clone(), t.server_in.clone(), given.english.Side.Server { finds: t.finds() })] {
         let units = x.0.units(spec, given.english.own_patterns(folder_of(path), x.0.name)?, [], x.2)?
+        if x.2 is .Server { .. } { for f in t.proving()? {
+            if (units.any { u => std.text.lower(u.path) == std.text.lower(f.path) }) { fail Halt { why: "Two of what the server is made of want to write ${f.path}." } }
+            units.push(f.clone())
+        } }
         units.sort_by { (a: given.english.File, b: given.english.File) -> Ordering => a.path.cmp(b.path) }
         given.english.stays_in(x.1, dir)?
         let put = given.english.placing(units, "$dir/${x.1}", lock.built_for(x.1).files, false)?

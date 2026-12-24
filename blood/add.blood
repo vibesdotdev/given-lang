@@ -209,7 +209,8 @@ priv fn Adding.add(mut a: Adding, from: str, dir: str, sha256: str, must: str) n
     let next = Locked { name: k.name.clone(), version: k.version.clone(), from: if named || is_address(g.from) { g.from.clone() } else { seen_from(a.app, if at.is_empty() { from.clone() } else { at.clone() })? }, sha256: hash.clone(), runs: runs.clone() }
     keep_target(k, hash)?
     a.out.line("${a.p.with(32, k.said())}${if was is .Some(w) { if w.version != k.version { ", which was ${w.version}," } else { "" } } else { "" }} can ${k.abilities()}.${if k.on.is_empty() { "" } else { " It builds on ${given.english.listed(k.on.map { b => b.name.clone() }, "and")}." }}")
-    if runs.is_empty() { a.out.line("  Nothing of it is ever run: Given fills it in.") }
+    if k.can.contains("proving") { a.out.line("  ${a.p.with(1, "It decides who gets in.")} What it writes goes into your server and sees what people type. So only add one that you would trust with that.") }
+    else if runs.is_empty() { a.out.line("  Nothing of it is ever run: Given fills it in.") }
     else {
         a.out.line("  Nothing of it was run. What will be, as you and with all you may do:")
         for r in runs { a.out.line("    $r${if was is .Some(w) { if w.runs.contains(r) { "" } else { "  ${a.p.with(1, "(new)")}" } } else { "" }}") }
@@ -237,6 +238,7 @@ fn how_to_add(name: str, app: str) -> str needs { std.sys.Fs } { "given add $nam
 /// One of those released with Given that would do. One that shows pages is more than an app without them asks for, and is taken if nothing else can run.
 fn fitting(page: bool, runs: bool) -> str {
     let all = given.english.released()
+    all.retain { r => !given.english.among("proving", r.can) }
     for r in all { if given.english.among("pages", r.can) == page && (!runs || given.english.among("running", r.can)) { return r.name.clone() } }
     for r in all { if !runs || given.english.among("running", r.can) { return r.name.clone() } }
     all[0].name.clone()

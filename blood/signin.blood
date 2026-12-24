@@ -354,7 +354,7 @@ pub fn Spec.signs_careful(s: Spec) -> Vec<str> {
     } }
     if s.signs_up() is .Some(n) {
         out.push("Statement $n lets anyone in who says ${an(said(by.1))}. Nobody checks that it is theirs. Whoever tries one that somebody has is told that it is taken, and so learns that they are here.")
-        if !s.ours(by.0, INVITED) { out.push("Whoever signs up can come back for ${s.signed_for()} day${if s.signed_for() == 1 { "" } else { "s" }} in the same browser, and then nothing lets them in again. A button that invites ${an(by.0)} makes a link that does.") }
+        if !s.ours(by.0, INVITED) && s.proofs.is_empty() { out.push("Whoever signs up can come back for ${s.signed_for()} day${if s.signed_for() == 1 { "" } else { "s" }} in the same browser, and then nothing lets them in again. A button that invites ${an(by.0)} makes a link that does, and so does a password: \"${capital(s.named(by.0).plural)} sign in with a password.\" in app.build.given.") }
     }
     for x in s.open_to_strangers() { out.push("Nothing stops someone who isn't signed in from ${x.0}. If something should:\n  ${x.1}") }
     out

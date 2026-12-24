@@ -13,10 +13,10 @@ process.emitWarning = () => {}
 const db = globalThis.Bun ? new (await import('bun:sqlite')).Database(file) : new (await import('node:sqlite')).DatabaseSync(file)
 process.emitWarning = warn
 db.exec('PRAGMA busy_timeout = 5000')
-/** The one that somebody made in the app stays as it is, as they may be about to use it. */
+/** -1: whoever comes in by it needn't choose a password, as this is only to try an app. The one that somebody made in the app stays as it is, as they may be about to use it. */
 function link(person) {
   const said = randomBytes(32).toString('base64url')
-  db.prepare('INSERT INTO given_links (hash, person, by_whom, made, until, known) VALUES (?, ?, ?, ?, ?, 1)').run(createHash('sha256').update(said).digest('base64url'), person, 'given run', Date.now(), Date.now() + HOUR)
+  db.prepare('INSERT INTO given_links (hash, person, by_whom, made, until, known, maker) VALUES (?, ?, ?, ?, ?, 1, -1)').run(createHash('sha256').update(said).digest('base64url'), person, 'given run', Date.now(), Date.now() + HOUR)
   return `${address}given/enter#${said}`
 }
 const columns = names.map((n) => q(n.replaceAll('-', '_')))

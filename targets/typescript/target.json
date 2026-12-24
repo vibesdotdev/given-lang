@@ -47,6 +47,8 @@
       { "write": "who.ts", "copy": "files/who.ts" },
       { "write": "sign-in.ts", "copy": "files/sign-in.ts" },
       { "write": "sign.ts", "copy": "files/sign.ts", "if": "logic.signing" },
+      { "write": "guess.ts", "copy": "files/guess.ts", "if": "logic.signing" },
+      { "write": "proofs.ts", "by": "proofs-file", "if": "logic.signing" },
       { "write": "enter.ts", "copy": "files/enter.ts", "if": "logic.signing" },
       { "write": "serve.ts", "copy": "files/serve.ts" }
     ],
