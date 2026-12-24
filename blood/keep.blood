@@ -7,7 +7,7 @@ namespace given.english
 //   built       for each target, what was written in each file, and whether it was held to the checker
 //   words       what someone wrote before "given fmt" made it clear
 
-const CHECKER: u64 = 10 // goes up when what a check means changes, so that old results are not used again
+const CHECKER: u64 = 11 // goes up when what a check means changes, so that old results are not used again
 
 pub struct Agreed { key: str, cases: u64 }
 pub struct Output { target: str, files: Vec<(str, str)>, agrees: Option<Agreed> } // each file, and the hash of what was written in it

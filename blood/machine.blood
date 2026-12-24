@@ -74,9 +74,10 @@ fn least(x: i64) -> i64 { if x > ANY { ANY } else if x < -ANY { -ANY } else { x 
 fn times(p: i64, q: i64) -> i64 { if p == 0 || q == 0 { 0 } else if abs(p) > ANY / abs(q) { if (p < 0) == (q < 0) { ANY } else { -ANY } } else { p * q } }
 
 /// Each table is its rows one after another, and each row its id and then its fields. Rows are kept in order of id.
-/// `fresh` and `about` are rows that a sentence is looking at and that are in no table. Between changes they are empty.
+/// `fresh` and `about` are rows that a sentence is looking at and that are in no table. `gone` is what was removed so far, as a table and an id, so that
+/// nothing new gets that id: it would look as if it had been there all along. Between changes they are empty.
 @derive(Eq, Hash)
-pub struct World { tables: Vec<Vec<Lit>>, me: u64, fresh: Vec<Lit> = [], about: Vec<Lit> = [] }
+pub struct World { tables: Vec<Vec<Lit>>, me: u64, fresh: Vec<Lit> = [], about: Vec<Lit> = [], gone: Vec<(u64, u64)> = [] }
 priv const FRESH: u64 = 1000000000000
 pub const ABOUT: u64 = 1000000000001
 
@@ -93,7 +94,9 @@ pub enum Change {
 
 /// Loop: back where it was before, or bigger every time and not finished. Full: it finishes, but with more things or bigger
 /// numbers than this check allows for. No world: a number got too big to go on with.
-pub enum Outcome { Ok { world: World, fired: Vec<u64> }, Refused { n: u64, tells: str, link: bool }, Loop { fired: Vec<u64>, grows: bool }, Full { world: Option<World>, needs: Room } }
+pub enum Outcome { Ok { world: World, fired: Vec<u64> }, Refused { n: u64, tells: str, link: bool }, Loop { fired: Vec<u64>, grows: bool }, Full { world: Option<World>, needs: Room, fired: Vec<u64> = [] } }
+/// How things are after it and who reacted, also where there is no room to go on from there.
+pub fn Outcome.came(end: Outcome) -> Option<(World, Vec<u64>)> { match end { .Ok { world, fired } => .Some((world.clone(), fired.clone())), .Full { world: .Some(world), fired, .. } => .Some((world.clone(), fired.clone())), _ => .None } }
 /// How many of each thing there may be, in the order of the things, and how far a number may get from zero by counting.
 pub struct Room { things: Vec<u64>, most: i64 = 0 }
 /// When sentences have not finished by now, they never will. Finishing takes a few rounds, and never this many things.
@@ -498,6 +501,7 @@ priv fn Machine.remove(m: Machine, mut w: World, set: u64, id: u64) fails { Stop
     let table: Vec<Lit> = Vec.with_capacity<Lit>(w.tables[set].len())
     for i in 0..w.tables[set].len() { if i < at * stride || i >= (at + 1) * stride { table.push(w.tables[set][i]) } }
     w.tables[set] = move table
+    w.gone.push((set, id))
 }
 
 /// What the sentence is about is in `w.about`, as it was when it joined or left, whatever has happened to it since.
@@ -554,16 +558,89 @@ priv fn Machine.effect(m: Machine, mut w: World, d: Does, it: Lit) fails { Stop 
         }
     }
 }
-/// The first id nobody has. There is always room while something is going on; what is left at the end is what counts.
+/// The first id that nobody has, and that nobody had since this change began. There is always room while something is going on; what is left at the
+/// end is what counts.
 priv fn Machine.free(m: Machine, w: World, set: u64) -> u64 {
-    for id in m.things[set].ids { if w.find(m, set, id).is_none() { return id } }
+    for id in m.things[set].ids { if m.is_free(w, set, id) { return id } }
     let id: u64 = 1
-    while w.find(m, set, id).is_some() { id += 1 }
+    while !m.is_free(w, set, id) { id += 1 }
     id
+}
+priv fn Machine.is_free(m: Machine, w: World, set: u64, id: u64) -> bool { w.find(m, set, id).is_none() && !w.gone.contains((set, id)) }
+
+/// The same with other ids: for each table, which id becomes which.
+priv fn Machine.with_ids(m: Machine, w: World, to: Vec<Vec<(u64, u64)>>) -> World {
+    let out = World { tables: [], me: if m.me is .Some(users) { called(to[users], w.me) } else { w.me } }
+    for t in 0..m.things.len() {
+        let rows: Vec<Vec<Lit>> = []
+        for at in 0..w.size(m, t) {
+            let row = w.row(m, t, at)
+            row[0] = .Number { value: called(to[t], w.id(m, t, at)).to_i64() }
+            for f in 0..m.things[t].fields.len() { if m.things[t].kinds[f] == .Ref { if row[f + 1] is .Number(n) { if n > 0 { row[f + 1] = .Number { value: called(to[m.things[t].to[f]], n.to_u64()).to_i64() } } } } }
+            rows.push(move row)
+        }
+        rows.sort_by { (a: Vec<Lit>, b: Vec<Lit>) -> Ordering => number_in(a[0]).cmp(number_in(b[0])) }
+        let table: Vec<Lit> = Vec.with_capacity<Lit>(w.tables[t].len())
+        for row in rows { for x in row { table.push(x) } }
+        out.tables.push(move table)
+    }
+    out
+}
+priv fn called(to: Vec<(u64, u64)>, id: u64) -> u64 { if (to.find_index { x => x.0 == id }) is .Some(i) { to[i].1 } else { id } }
+priv fn number_in(x: Lit) -> i64 { if x is .Number(n) { n } else { 0 } }
+/// Every id of each table that is in these or that something in them belongs to, and that wasn't there at first. In order.
+priv fn Machine.later(m: Machine, before: World, all: Vec<World>, links: bool) -> Vec<Vec<u64>> {
+    let out: Vec<Vec<u64>> = m.things.map { _ => [] }
+    for w in all { for t in 0..m.things.len() { for at in 0..w.size(m, t) {
+        out[t].push(w.id(m, t, at))
+        if links { for f in 0..m.things[t].fields.len() { if m.things[t].kinds[f] == .Ref { if w.get(m, t, at, f) is .Number(n) { if n > 0 { out[m.things[t].to[f]].push(n.to_u64()) } } } } }
+    } } }
+    for t in 0..out.len() {
+        out[t].sort_u64()
+        let once: Vec<u64> = []
+        for id in out[t] { if before.find(m, t, id).is_none() && (once.is_empty() || once[once.len() - 1] != id) { once.push(id) } }
+        out[t] = move once
+    }
+    out
+}
+/// Is something in here new that may have a higher number than it needs, or did something come and go?
+priv fn Machine.renews(m: Machine, before: World, w: World) -> bool {
+    if w.gone.is_empty() { return false }
+    for t in 0..m.things.len() { for at in 0..w.size(m, t) { if before.find(m, t, w.id(m, t, at)).is_none() { return true } } }
+    w.gone.any { x => before.find(m, x.0, x.1).is_none() }
+}
+/// Sentences that go on for ever make something new every time, so nothing is ever quite as it was. This calls what is new by its place among the new.
+priv fn Machine.by_place(m: Machine, before: World, prev: World, now: World) -> (World, World) {
+    if !m.renews(before, now) && !m.renews(before, prev) { return (prev.clone(), now.clone()) }
+    let later = m.later(before, [prev.clone(), now.clone()], true)
+    let to: Vec<Vec<(u64, u64)>> = []
+    for ids in later { let all: Vec<(u64, u64)> = []; for i in 0..ids.len() { all.push((ids[i], FRESH + i + 2)) }; to.push(move all) }
+    (m.with_ids(prev, to), m.with_ids(now, to))
+}
+/// Once a change is over nobody can tell a new number from one that is free again. The lowest there are keep this small: a room that takes the place of
+/// another needs no space for two. `own` is what whoever made the change called the thing they added.
+priv fn Machine.lowered(m: Machine, before: World, now: World, own: Option<(u64, u64)>) -> World {
+    let to: Vec<Vec<(u64, u64)>> = []
+    let later = m.later(before, [now.clone()], false)
+    let named = m.later(m.empty(), [now.clone()], true) // something may still belong to what is gone, and must not come to belong to what is new
+    for t in 0..m.things.len() {
+        let all: Vec<(u64, u64)> = []
+        let taken: Vec<u64> = []
+        for id in named[t] { if own == Option.Some((t, id)) || !later[t].contains(id) { taken.push(id) } }
+        for id in later[t] {
+            if own == Option.Some((t, id)) { continue }
+            let low: u64 = 0
+            for x in m.things[t].ids { if low == 0 && !taken.contains(x) { low = x } }
+            if low == 0 { low = 1; while taken.contains(low) { low += 1 } }
+            taken.push(low)
+            all.push((id, low))
+        }
+        to.push(move all)
+    }
+    m.with_ids(now, to)
 }
 /// What this needs, if that is more than there is room for.
 priv fn Machine.over(m: Machine, w: World) -> Option<Room> {
-    if m.most == ANY { return .None }
     let needs = Room { things: Vec.filled<u64>(m.things.len(), 0) }
     let more = false
     for t in 0..m.things.len() {
@@ -593,7 +670,30 @@ pub fn Machine.empty(m: Machine) -> World {
 }
 
 /// One change from outside, then every "whenever" it sets off, until nothing more happens. `order` is which rules, first to last.
+/// Where there is only room for so much, what is new has low numbers after it.
 pub fn Machine.step(m: Machine, before: World, a: Change, order: Vec<u64>, backwards: bool) -> Outcome {
+    let end = m.really(before, a, order, backwards)
+    let .Ok { world, fired } = end else { return end }
+    if m.most == ANY && world.gone.is_empty() { return end }
+    m.over_with(before, a, world, fired)
+}
+/// The same, and how things are with the ids that what is new really got, if it came to an end.
+pub fn Machine.step_and_ids(m: Machine, before: World, a: Change, order: Vec<u64>, backwards: bool) -> (Outcome, World) {
+    let end = m.really(before, a, order, backwards)
+    let .Ok { world, fired } = end else { return (move end, before.clone()) }
+    let real = world.clone()
+    real.gone = []
+    (m.over_with(before, a, world, fired), move real)
+}
+/// How things are once a change is over.
+priv fn Machine.over_with(m: Machine, before: World, a: Change, now: World, fired: Vec<u64>) -> Outcome {
+    if m.most == ANY { let same = now.clone(); same.gone = []; return .Ok { world: move same, fired: fired.clone() } }
+    let own: Option<(u64, u64)> = if a is .Add { set, row } { .Some((set, number_in(row[0]).to_u64())) } else { .None }
+    let low = if m.renews(before, now) { m.lowered(before, now, own) } else { now.clone() }
+    low.gone = []
+    if m.over(low) is .Some(needs) { .Full { world: .Some(move low), needs: needs.clone(), fired: fired.clone() } } else { .Ok { world: move low, fired: fired.clone() } }
+}
+priv fn Machine.really(m: Machine, before: World, a: Change, order: Vec<u64>, backwards: bool) -> Outcome {
     match a {
         .Sign { id } => { let w = before.clone(); w.me = id; return .Ok { world: move w, fired: [] } }
         .Restart => { // nobody removed what a restart forgets, so nothing reacts to it
@@ -652,8 +752,9 @@ priv fn Machine.run(m: Machine, before: World, a: Change, order: Vec<u64>, backw
             for row in move rows { due.push((i, table, move row)) }
         }
         if due.is_empty() { break }
-        if (seen.any { x => x.0 == prev && x.1 == now }) { return .Loop { fired: fired.clone(), grows: false } }
-        seen.push((prev.clone(), now.clone()))
+        let at = m.by_place(before, prev, now)
+        if (seen.any { x => x.0 == at.0 && x.1 == at.1 }) { return .Loop { fired: fired.clone(), grows: false } }
+        seen.push(move at)
         if round == m.rounds / 2 { late = [] }
         let many = false
         for t in 0..m.things.len() { if now.size(m, t) > THINGS { many = true } }
@@ -680,6 +781,5 @@ priv fn Machine.run(m: Machine, before: World, a: Change, order: Vec<u64>, backw
         if (m.member_ids(now, r.which, .Nothing).any { id => !old.contains(id) }) { fail .Refused { n: r.n, tells: r.tells.clone(), link: r.implied } }
     }
     if now.me != 0 && now.asker(m) == .Nothing { now.me = 0 } // whoever it was is gone
-    if m.over(now) is .Some(needs) { return .Full { world: .Some(move now), needs: needs.clone() } }
     .Ok { world: move now, fired: fired.clone() }
 }
