@@ -213,9 +213,15 @@ fn Spec.picked(s: Spec, which: Some, it: str) -> Vec<(str, given.patterns.Fact)>
         let all: Vec<given.patterns.Fact> = []
         if s.view_at(which.from) is .Some(v) { for p in s.all_tests(s.views[v].m.of) { all.push(s.pred_fact(p, row, "")) } }
         for p in which.so { all.push(s.pred_fact(p, row, it)) }
-        itself = known([("one", fact(row)), ("so", if all.is_empty() { NONE_SAID } else if all.len() == 1 { all[0].clone() } else { certain("and", [("of", .Many(all))]) })])
+        let asks = which.so.any({ p => asks_more(p) }) || (if s.view_at(which.from) is .Some(v) { s.all_tests(s.views[v].m.of).any({ p => asks_more(p) }) } else { false })
+        itself = known([("one", fact(row)), ("asks", .Yes(asks)), ("by", maybe(found_by(which, t))), ("so", if all.is_empty() { NONE_SAID } else if all.len() == 1 { all[0].clone() } else { certain("and", [("of", .Many(all))]) })])
     }
     [("those", s.some_fact(which, it)), ("itself", itself)]
+}
+/// The field that finds these rows: their id, or what they point at. Nothing if they are found by something else.
+fn found_by(which: Some, t: Thing) -> Option<str> {
+    for p in which.so { if p is .Two { field, op, .. } { if op == .Eq && (field == "id" || field_in(t, field).kind == .Ref) { return .Some(field.clone()) } } }
+    .None
 }
 /// Does working this value out take more than the row itself?
 fn looks_up(v: Value) -> bool {
@@ -231,7 +237,7 @@ fn Spec.effect_fact(s: Spec, e: Effect, it: str) -> given.patterns.Fact {
             let row = if each is .Some(u) { row_called(s.table(u), it) } else { it.clone() }
             let t = s.named(thing)
             let of = with.map { x => known([("name", fact(x.0)), ("value", s.value_fact(x.1, it, row)), ("blank", lit_fact(field_in(t, x.0).blank()))]) }
-            kinded("add", [("set", s.list_fact(plural(thing))), ("with", .Many(of)), ("each", if each is .Some(u) { s.list_fact(u) } else { NONE_SAID }), ("one", fact(row))])
+            kinded("add", [("set", s.list_fact(plural(thing))), ("with", .Many(of)), ("each", if each is .Some(u) { s.list_fact(u) } else { NONE_SAID }), ("one", fact(row)), ("far", .Yes(with.any { x => looks_up(x.1) }))])
         }
         .Remove { which } => { let t = s.table(which.from); kinded("remove", with_facts([("set", s.list_fact(t.plural)), ("which", s.test_fact(s.those(which), t, it))], s.picked(which, it))) }
         .Set { which, field, value, how } => {
@@ -268,6 +274,8 @@ fn Spec.thing_fact(s: Spec, t: Thing) -> given.patterns.Fact {
         ("blank", values_fact(t.fields.map { f => (f.name.clone(), f.blank()) })), ("single", .Yes(t.single.is_some())), ("start", if t.single is .Some(with) { values_fact(with) } else { NONE_SAID }),
         ("guarded", .Yes(t.single.is_some() && s.reacts())), ("decides", .Yes(s.watched().any { x => x == t.name })), ("each", .Yes(s.added_for_each(t.name)))])
 }
+/// Does anything here act, so that what things point at has to wait until everything has happened?
+fn Spec.acts(s: Spec) -> bool { s.reacts() || !s.buttons.is_empty() || !s.everys.is_empty() || !s.outsides.is_empty() || s.me.is_some() }
 fn Spec.added_for_each(s: Spec, thing: str) -> bool {
     let all: Vec<Effect> = []
     for r in s.rules { all.append_move(r.m.does.clone()) }
@@ -304,7 +312,7 @@ fn Spec.rule_fact(s: Spec, r: Ruled, watch: given.patterns.Fact) -> given.patter
             let t = s.named(m.thing)
             kinded(if m.settled { "settled" } else { "only" }, [("act", fact(act_name(m.act))), ("set", s.list_fact(t.plural)), ("field", maybe(m.field)), ("which", s.test_fact(m.when, t, ""))])
         }
-        .Rule { m } => { let it = s.table(m.set.from).name; kinded("when", [("added", .Yes(m.added)), ("which", s.some_fact(m.set)), ("looks", s.looks_fact(m.set)), ("alone", .Yes(Sql { spec: s.clone() }.alone(m.set))), ("one", fact(it)), ("so", s.all_fact(m.so, it, it)), ("does", s.effects_fact(m.does, it))]) }
+        .Rule { m } => { let it = s.table(m.set.from).name; kinded("when", [("added", .Yes(m.added)), ("which", s.some_fact(m.set)), ("looks", s.looks_fact(m.set)), ("alone", .Yes(Sql { spec: s.clone() }.alone(m.set))), ("one", fact(it)), ("so", s.all_fact(m.so, it, it)), ("asks", .Yes(m.so.any { p => asks_more(p) })), ("does", s.effects_fact(m.does, it))]) }
         _ => NONE_SAID
     }
     known([("name", fact("${slug(r.n)}${if r.k > 1 { " ${r.k}" } else { "" }}")), ("n", fact(r.n)), ("said", fact(s.say(r.m))), ("told", fact(told)), ("what", what), ("watch", watch.clone())])
@@ -349,6 +357,25 @@ fn Spec.known_fact(s: Spec, x: given.MayKnow) -> given.patterns.Fact {
     }
 }
 
+/// plusOneCount is plus_one_count.
+fn Spec.button_routine(s: Spec, at: u64) -> str {
+    let name = s.button_name(at)
+    let b: [u8] = name
+    let out = std.bytes.Bytes.new()
+    for i in 0..b.len {
+        if i > 0 && upper_ascii(b[i]) && alnum(b[i - 1]) && !upper_ascii(b[i - 1]) { out.push_byte(' ') }
+        out.push_byte(b[i])
+    }
+    snake(std.text.from_utf8_lossy(out))
+}
+/// A table comes after the ones it points into, when it can.
+fn Spec.in_turn(s: Spec, t: u64, on: Vec<u64>, mut out: Vec<u64>) {
+    if out.contains(t) || on.contains(t) { return }
+    let more = on.clone()
+    more.push(t)
+    for f in s.things[t].fields { if f.kind == .Ref { s.in_turn(s.thing(f.to) ?? 0, more, mut out) } }
+    if !out.contains(t) { out.push(t) }
+}
 /// Each of these rules, with when it has to be looked at again. That is known of what acts, in the order of those, and then of what refuses.
 fn Spec.watched_facts(s: Spec, reach: Reach, rules: Vec<Ruled>) -> Vec<given.patterns.Fact> {
     let out: Vec<given.patterns.Fact> = []
@@ -363,7 +390,8 @@ fn Spec.watched_facts(s: Spec, reach: Reach, rules: Vec<Ruled>) -> Vec<given.pat
 fn Spec.turned(s: Spec) -> Vec<Thing> { let turns: Vec<u64> = []; for t in 0..s.things.len() { s.in_turn(t, [], mut turns) }; turns.map { t => s.things[t].clone() } }
 /// Everything there is to write the logic from. `rules` has every rule, and `held` and `timed` have the same for a target that keeps to them by itself,
 /// such as a database: what refuses comes first there, so that nothing has acted on a change that is about to be refused, and what happens at a time
-/// is apart. `reacts`: does a sentence refuse or act on something? `refuses`: is there anything a change can be refused for? `tells`: what each
+/// is apart. `reacts`: does a sentence refuse or act on something? `acts`: or does anything else here, such as a button, or someone
+/// who is asking? `loose-links`: the links when nothing does, so that they never have to wait for what is still to happen. `refuses`: is there anything a change can be refused for? `tells`: what each
 /// sentence, `n`, then says. `tables`: the things once more, each after what it points at, where that can be. `points`: is anything pointed at, by a
 /// link or by who is asking?
 /// A page beside a server has only what whoever looks at it may see, so there nothing says who may see what, only that something may be hidden.
@@ -387,7 +415,7 @@ pub fn Spec.logic_fact(s: Spec, side: Side = .Whole) -> given.patterns.Fact {
         ("names", .Many(s.ones.map { o => known([("name", fact(o.m.name)), ("id", fact("${o.m.id}")), ("said", fact(s.say(.One { m: o.m.clone() })))]) })),
         ("sets", .Many(s.views.map { v => known([("name", fact(v.m.name)), ("said", fact(s.say(.View { m: v.m.clone() }))), ("of", s.some_fact(v.m.of))]) })),
         ("numbers", .Many(s.numbers.map { v => s.total_fact(v.m) })),
-        ("reacts", .Yes(s.reacts())),
+        ("reacts", .Yes(s.reacts())), ("acts", .Yes(s.acts())), ("loose-links", .Many(if s.acts() { [] } else { links.clone() })),
         ("held", .Many(s.watched_facts(reach, held))),
         ("timed", .Many(s.watched_facts(reach, s.on_time()))),
         ("refuses", .Yes(s.reacts() || s.me.is_some() || !links.is_empty())),

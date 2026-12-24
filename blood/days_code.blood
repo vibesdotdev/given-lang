@@ -5,95 +5,12 @@ namespace given.english
 // A date is a text in every target, so what is no day at all is always possible, and may never be an error halfway a change.
 
 fn Sql.later(w: Sql, unit: given.Span, by: i64, of: str) -> str {
-    let months = unit == .Month
-    match w.db {
-        .Sqlite => w.sqlite_day(of, if months { "CASE WHEN substr(date(d, '$by months'), 9) = substr(d, 9) THEN date(d, '$by months') ELSE date(d, '$by months', 'start of month', '-1 day') END" } else { "date(d, '$by days')" })
-        _ => "given_${if months { "months" } else { "days" }}_after($of, $by)"
-    }
+    w.sqlite_day(of, if unit == .Month { "CASE WHEN substr(date(d, '$by months'), 9) = substr(d, 9) THEN date(d, '$by months') ELSE date(d, '$by months', 'start of month', '-1 day') END" } else { "date(d, '$by days')" })
 }
-fn Sql.first_day(w: Sql, unit: given.Span, of: str) -> str {
-    match w.db {
-        .Sqlite => w.sqlite_day(of, match unit { .Week => "date(d, '-6 days', 'weekday 1')", .Month => "date(d, 'start of month')", .Year => "date(d, 'start of year')", _ => "d" })
-        _ => "given_first_of_${unit.name()}($of)"
-    }
-}
-fn Sql.days(w: Sql, from: str, to: str) -> str {
-    if w.db != .Sqlite { return "given_days_between($from, $to)" }
-    "(SELECT CASE WHEN date(a) = a AND date(b) = b AND min(a, b) >= '0001' THEN CAST(julianday(b) - julianday(a) AS INTEGER) END FROM (SELECT $from AS a, $to AS b))"
-}
+fn Sql.first_day(w: Sql, unit: given.Span, of: str) -> str { w.sqlite_day(of, match unit { .Week => "date(d, '-6 days', 'weekday 1')", .Month => "date(d, 'start of month')", .Year => "date(d, 'start of year')", _ => "d" }) }
+fn Sql.days(w: Sql, from: str, to: str) -> str { "(SELECT CASE WHEN date(a) = a AND date(b) = b AND min(a, b) >= '0001' THEN CAST(julianday(b) - julianday(a) AS INTEGER) END FROM (SELECT $from AS a, $to AS b))" }
 /// SQLite makes 2 March of 30 February, and knows words such as "now", so it is only asked about what it would write itself.
 fn Sql.sqlite_day(w: Sql, of: str, work: str) -> str { "(SELECT day FROM (SELECT CASE WHEN date(d) = d AND d >= '0001' THEN $work END AS day FROM (SELECT $of AS d)) WHERE day >= '0001')" }
-
-const REAL_DAY: str = "-- A date that is no day at all, such as an empty one, is nothing here, and never an error.\n"
-const DAYS_MYSQL: str = r#"DELIMITER //
-CREATE FUNCTION given_day(day TEXT) RETURNS DATE DETERMINISTIC NO SQL
-BEGIN
-  IF day IS NULL OR NOT REGEXP_LIKE(day, '^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$') OR LEFT(day, 4) = '0000' THEN RETURN NULL; END IF;
-  IF CAST(RIGHT(day, 2) AS UNSIGNED) > DAY(LAST_DAY(CONCAT(LEFT(day, 8), '01'))) THEN RETURN NULL; END IF;
-  RETURN CAST(day AS DATE);
-END //
-CREATE FUNCTION given_days_after(day TEXT, many INTEGER) RETURNS VARCHAR(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin DETERMINISTIC NO SQL
-BEGIN
-  DECLARE n BIGINT DEFAULT TO_DAYS(given_day(day)) + many;
-  IF n IS NULL OR n < 366 OR n > 3652424 THEN RETURN NULL; END IF;
-  RETURN DATE_FORMAT(FROM_DAYS(n), '%Y-%m-%d');
-END //
-CREATE FUNCTION given_months_after(day TEXT, many INTEGER) RETURNS VARCHAR(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin DETERMINISTIC NO SQL
-BEGIN
-  DECLARE at DATE DEFAULT given_day(day);
-  DECLARE n BIGINT DEFAULT YEAR(at) * 12 + MONTH(at) - 1 + many;
-  IF n IS NULL OR n < 12 OR n >= 120000 THEN RETURN NULL; END IF;
-  RETURN DATE_FORMAT(DATE_ADD(at, INTERVAL many MONTH), '%Y-%m-%d');
-END //
-CREATE FUNCTION given_first_of_week(day TEXT) RETURNS VARCHAR(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin DETERMINISTIC NO SQL
-RETURN given_days_after(day, -WEEKDAY(given_day(day))) //
-CREATE FUNCTION given_first_of_month(day TEXT) RETURNS VARCHAR(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin DETERMINISTIC NO SQL
-RETURN DATE_FORMAT(given_day(day), '%Y-%m-01') //
-CREATE FUNCTION given_first_of_year(day TEXT) RETURNS VARCHAR(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin DETERMINISTIC NO SQL
-RETURN DATE_FORMAT(given_day(day), '%Y-01-01') //
-CREATE FUNCTION given_days_between(a TEXT, b TEXT) RETURNS INTEGER DETERMINISTIC NO SQL
-RETURN DATEDIFF(given_day(b), given_day(a)) //
-DELIMITER ;
-"#
-/// What a server database has to know to count days, before anything that does.
-fn Sql.day_functions(w: Sql) -> str { if !w.spec.counts_days() { "" } else { "$REAL_DAY$DAYS_MYSQL" } }
-
-/// How a database gets to know that midnight has passed. One day at a time, as each can set something off.
-fn Sql.new_day(w: Sql) -> Option<File> {
-    if !w.spec.knows_today() { return .None }
-    let place = if w.spec.place is .Some(p) { p.0.clone() } else { "UTC" }
-    let said = "-- What day it is in $place. Days go by one at a time, and never back.\n"
-    match w.db {
-        .Sqlite => .Some(sql_file("changes/today", "$said-- SQLite has no clock and knows no time zones, so something else has to say what day it is there: when it starts, before a change, and at
--- midnight. Run this as one transaction, again and again until it changes nothing, with the day it is as :day.
-UPDATE \"today\" SET \"day\" = CASE \"day\" WHEN '' THEN :day ELSE date(\"day\", '+1 day') END WHERE \"day\" < :day;\n"))
-        .Mysql => {
-            let start = if w.spec.acts() { "    CALL given_start(${if w.spec.me.is_some() { "NULL" } else { "" }});\n" } else { "" }
-            let finish = if w.spec.acts() { "    CALL given_finish();\n" } else { "" }
-            .Some(sql_file("changes/given_new_day", "$said-- clock/given_new_day.sql has this run every minute. Where even that is too late, run it before a change, too.
-DELIMITER //
-CREATE PROCEDURE given_new_day()
-BEGIN
-  DECLARE was VARCHAR(10);
-  DECLARE new DATE DEFAULT DATE(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', ${w.text(if place == "UTC" { "+00:00" } else { place })}));
-  IF new IS NULL THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'MySQL has no time zones yet. Run: mysql_tzinfo_to_sql /usr/share/zoneinfo | mysql mysql';
-  END IF;
-  days: LOOP
-    SELECT `day` INTO was FROM `today` WHERE id = 1;
-    IF was >= DATE_FORMAT(new, '%Y-%m-%d') THEN LEAVE days; END IF;
-$start    UPDATE `today` SET `day` = DATE_FORMAT(IF(was = '', new, DATE_ADD(was, INTERVAL 1 DAY)), '%Y-%m-%d') WHERE id = 1 AND `day` = was;
-$finish  END LOOP;
-END //
-DELIMITER ;
-"))
-        }
-    }
-}
-/// MySQL can keep the time itself.
-fn midnight_event() -> File {
-    sql_file("clock/given_new_day", "-- Has MySQL itself see when midnight has passed. It needs event_scheduler to be on, which it is unless someone turned it off.\nDELIMITER //\nCREATE EVENT given_new_day ON SCHEDULE EVERY 1 MINUTE DO\nBEGIN\n  CALL given_new_day();\nEND //\nDELIMITER ;\n")
-}
 
 // ---- in Blood
 
@@ -143,22 +60,6 @@ fn written(n: i64) -> Option<str> {
     while y.len < 4 { y = "0$y" }
     .Some("$y-${if p.1 < 10 { "0" } else { "" }}${p.1}-${if p.2 < 10 { "0" } else { "" }}${p.2}")
 }
-pub fn days_after(day: str, many: i64) -> Option<str> { if day_number(day) is .Some(n) { written(n + many) } else { .None } }
-/// A month after 31 January is the last day of February, as there is no 31st.
-pub fn months_after(day: str, many: i64) -> Option<str> {
-    let .Some(n) = day_number(day) else { return .None }
-    let p = parts_of(n)
-    let months = p.0 * 12 + p.1 - 1 + many
-    if months < 12 || months >= 120000 { return .None }
-    let first = from_parts(months / 12, months % 12 + 1, 1)
-    let last = parts_of(first + 31)
-    let long = from_parts(last.0, last.1, 1) - first
-    written(first + (if p.2 > long { long } else { p.2 }) - 1)
-}
-/// A week starts on Monday.
-pub fn first_of_week(day: str) -> Option<str> { if day_number(day) is .Some(n) { written(n - (n - FIRST_DAY) % 7) } else { .None } }
-pub fn first_of_month(day: str) -> Option<str> { if day_number(day) is .Some(n) { written(n - parts_of(n).2 + 1) } else { .None } }
-pub fn first_of_year(day: str) -> Option<str> { if day_number(day) is .Some(n) { written(from_parts(parts_of(n).0, 1, 1)) } else { .None } }
 pub fn days_between(from: str, to: str) -> Option<i64> {
     let .Some(a) = day_number(from) else { return .None }
     let .Some(b) = day_number(to) else { return .None }
@@ -166,14 +67,6 @@ pub fn days_between(from: str, to: str) -> Option<i64> {
 }
 "#
 const DAY_IS_BLOOD: str = r#"
-/// Whoever runs this says what day it is in PLACE, before a change and when midnight passes there. Every day since the last time goes
-/// by, one after another, as each can set something off. A day that has been changes nothing.
-pub fn World.day_is(mut w: World, day: str) fails { Refused } {
-    let .Some(to) = day_number(day) else { return }
-    if day_number(w.today[0].day) is .Some(from) {
-        for n in from + 1..to + 1 { if written(n) is .Some(next) { w.set_today_day(1, move next)? } }
-    } else { w.set_today_day(1, day.clone())? }
-}
 "#
 fn Spec.days_file(s: Spec) -> str {
     "$NS$DAYS_BLOOD${if s.knows_today() { DAY_IS_BLOOD.replace("PLACE", if s.place is .Some(p) { p.0.clone() } else { "its place" }) } else { "" }}"

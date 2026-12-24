@@ -1,40 +1,29 @@
 namespace given.english
 
-// Sentences as SQL, for every database. What each one says its own way is
-// asked of `db`.
-
-@derive(Copy, Eq)
-pub enum Db { Sqlite, Mysql }
+// Sentences as SQL for SQLite, which Given itself asks about what is in someone's database: see data.blood and sources.blood. What a database is
+// written from is in its target's folder.
 
 /// `words`: what ids are called elsewhere is in given_words. `away`: things that are not in this database. See sources.blood.
-struct Sql { spec: Spec, db: Db = .Sqlite, deep: u64 = 1, words: bool = false, away: Vec<str> = [] }
+struct Sql { spec: Spec, deep: u64 = 1, words: bool = false, away: Vec<str> = [] }
 
-/// How to write a field of something: NEW."name", a variable of MySQL's, or what was
-/// noted down of a row, which has no fields at all if there was no such row.
-enum RowAt { Of { before: str }, Variable, Noted { thing: u64, rec: str } }
+/// How to write a field of something: x."name".
+enum RowAt { Of { before: str } }
 struct Named { name: str, at: RowAt }
 fn as_both(it: RowAt, row: RowAt) -> Vec<Named> { [Named { name: "it", at: it.clone() }, Named { name: "row", at: row.clone() }] }
 
-fn Sql.q(w: Sql, name: str) -> str { if w.db == .Mysql { "`${name.replace("`", "``")}`" } else { "\"${name.replace("\"", "\"\"")}\"" } }
+fn Sql.q(w: Sql, name: str) -> str { "\"${name.replace("\"", "\"\"")}\"" }
 fn Sql.lit(w: Sql, v: Lit) -> str {
     match v {
-        .Flag { value } => if w.db == .Sqlite { if value { "1" } else { "0" } } else if value { "TRUE" } else { "FALSE" }
+        .Flag { value } => if value { "1" } else { "0" }
         .Number { value } => "$value"
         .Text { value } => w.text(value)
     }
 }
-fn Sql.text(w: Sql, s: str) -> str { "'${(if w.db == .Mysql { s.replace("\\", "\\\\") } else { s.clone() }).replace("'", "''")}'" }
-fn Sql.no(w: Sql) -> str { if w.db == .Sqlite { "0" } else { "FALSE" } }
-fn Sql.who(w: Sql) -> str { if w.db == .Sqlite { "(SELECT who FROM given_me)" } else { "given_me()" } }
+fn Sql.text(w: Sql, s: str) -> str { "'${s.replace("'", "''")}'" }
+fn Sql.who(w: Sql) -> str { "(SELECT who FROM given_me)" }
 /// Without a remainder. SQLite's % would first drop the part after the point.
-fn Sql.divides(w: Sql, a: str, by: i64) -> str { if w.db == .Sqlite { "($a) = $by * CAST(($a) / $by AS INTEGER)" } else { "mod($a, $by) = 0" } }
-fn Sql.field(w: Sql, at: RowAt, f: str) -> str {
-    match at {
-        .Of { before } => "$before${w.q(f)}"
-        .Noted { thing, rec } => if f == "id" { "CASE WHEN $rec IS NOT NULL THEN ${cut(rec, 0, (std.text.rfind(rec, ".") ?? 0) + 1)}id END" } else { w.past(rec, field_in(w.spec.things[thing], f)) }
-        .Variable => if f == "id" { "it_id" } else { w.q("it_$f") }
-    }
-}
+fn Sql.divides(w: Sql, a: str, by: i64) -> str { "($a) = $by * CAST(($a) / $by AS INTEGER)" }
+fn Sql.field(w: Sql, at: RowAt, f: str) -> str { let .Of { before } = at; "$before${w.q(f)}" }
 
 /// The table a thing is in: the one it is said to come from, or one named after it.
 fn Sql.table(w: Sql, t: Thing) -> str {
@@ -61,14 +50,6 @@ fn Sql.create(w: Sql, t: Thing) -> str {
     let all: Vec<str> = ["id INTEGER PRIMARY KEY AUTOINCREMENT"]
     for f in t.fields { all.push(w.column(f)) }
     "CREATE TABLE ${w.q(w.table(t))} (\n  ${std.text.join(all, ",\n  ")}\n);\n"
-}
-/// The one there always is of something, as it starts out.
-fn Sql.first(w: Sql, t: Thing) -> str {
-    let .Some(with) = t.single else { return "" }
-    let names: Vec<str> = ["id"]
-    let values: Vec<str> = ["1"]
-    for x in with { names.push(x.0.clone()); values.push(w.lit(x.1)) }
-    "INSERT INTO ${w.q(w.table(t))} (${w.names(names)}) VALUES (${std.text.join(values, ", ")});\n"
 }
 fn Sql.names(w: Sql, names: Vec<str>) -> str { std.text.join(names.map { n => w.q(n) }, ", ") }
 
@@ -118,7 +99,7 @@ fn Sql.expr(mut w: Sql, e: Expr, names: Vec<Named>) -> str {
         .Var { .. } | .Find { .. } => "" // a whole thing has no value of its own
     }
 }
-fn Sql.surely(w: Sql, so: str, maybe: bool) -> str { if maybe { "coalesce($so, ${w.no()})" } else { so.clone() } }
+fn Sql.surely(w: Sql, so: str, maybe: bool) -> str { if maybe { "coalesce($so, 0)" } else { so.clone() } }
 fn Sql.those(mut w: Sql, set: str, name: str, so: Expr, names: Vec<Named>) -> str {
     let one = "given_$name"
     let from = "FROM ${w.set(set)} AS $one"
@@ -134,11 +115,10 @@ fn Sql.pred(mut w: Sql, p: Pred, row: RowAt, it: RowAt) -> str {
         .Test { of } => w.expr(of, as_both(it, row))
         .Any { of } => { let all: Vec<str> = []; for x in of { all.push(w.pred(x, row, it)) }; "(${std.text.join(all, " OR ")})" }
         .None { set } => "NOT EXISTS (SELECT 1 FROM ${w.set(set)})"
-        // Asked of the one row there may be, where IN would have the whole set worked out.
-        .In { field, not, set, by } => if w.db != .Sqlite { "${if not { "NOT " } else { "" }}EXISTS (SELECT 1 FROM ${w.set(set)} AS given_in WHERE given_in.${w.q(by ?? "id")} = ${w.field(row, field)})" } else { "${w.field(row, field)} ${if not { "NOT IN" } else { "IN" }} (SELECT ${w.q(by ?? "id")} FROM ${w.set(set)})" }
+        .In { field, not, set, by } => "${w.field(row, field)} ${if not { "NOT IN" } else { "IN" }} (SELECT ${w.q(by ?? "id")} FROM ${w.set(set)})"
         .Two { field, op, value } => {
             let start = "${w.field(row, field)} ${sql_op(op)}"
-            if value is .Calc { of } { return "coalesce($start ${w.expr(of, as_both(it, row))}, ${w.no()})" }
+            if value is .Calc { of } { return "coalesce($start ${w.expr(of, as_both(it, row))}, 0)" }
             let v = w.value(value, it)
             if is_me(value) { "($start $v AND $v <> 0)" } else { "$start $v" }
         }
@@ -148,7 +128,6 @@ fn Sql.pred(mut w: Sql, p: Pred, row: RowAt, it: RowAt) -> str {
 fn Sql.worked_out(w: Sql, p: Pred) -> bool {
     match p {
         .Test { .. } => true
-        .In { .. } => w.db != .Sqlite
         .Any { of } => of.any { x => w.worked_out(x) }
         .Me { is_so } => if is_so is .Some(x) { w.worked_out(x) } else { false }
         .Two { value, .. } => value is .Calc { .. }
@@ -164,7 +143,6 @@ fn Sql.filter(mut w: Sql, s: Some, it: Option<RowAt>) -> str {
     " WHERE ${std.text.join(all, " AND ")}"
 }
 fn Sql.some(mut w: Sql, s: Some, columns: str, it: Option<RowAt>) -> str { "SELECT $columns FROM ${w.set(s.from)}${w.filter(s, it)}" }
-
 
 fn Sql.offenders(mut w: Sql, l: Limit) -> str {
     match l {
@@ -228,12 +206,8 @@ fn Sql.expr_tables(w: Sql, e: Expr, mut out: Vec<u64>) {
     }
 }
 
-// ---- what every database is written from
+// ---- what a target is written from
 
-const CHANGES: [str; 3] = ["INSERT", "UPDATE", "DELETE"]
-/// The file a statement is in: s006, or s006-2 for the second thing it means.
-fn Ruled.file(r: Ruled) -> str { "${slug(r.n)}${if r.k > 1 { "-${r.k}" } else { "" }}" }
-fn Spec.remark(s: Spec, m: Meaning) -> str { "-- ${s.say(m)}\n" }
 /// Does any sentence refuse or act on something? What goes without saying isn't one.
 fn Spec.reacts(s: Spec) -> bool { !(s.said_guards().is_empty() && s.refuses.is_empty() && s.rules.is_empty()) }
 /// Guards come first, so that nothing has reacted to a change that is about to be refused.
@@ -250,9 +224,3 @@ fn Spec.on_time(s: Spec) -> Vec<Ruled> {
     each_named(all)
 }
 fn limited_to(l: Limit) -> Some { match l { .Never { which } => which.clone(), .AtMost { of, .. } => of.clone() } }
-fn field_names(t: Thing) -> Vec<str> { t.fields.map { f => f.name.clone() } }
-/// The columns of a named number, with what it is the total of.
-fn Sql.counted(mut w: Sql, v: Number) -> str {
-    let what = if v.sum.is_empty() { "count(*)" } else { "coalesce(sum(${std.text.join(v.sum.map { f => w.q(f) }, " * ")}), 0)" }
-    "SELECT $what AS value FROM ${w.set(v.of.from)}${w.filter(v.of, .None)}"
-}

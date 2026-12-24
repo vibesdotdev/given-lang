@@ -62,7 +62,7 @@ test "a thing that only a statement out of force spoke of is not there any more"
     assert there("${odd}Show a form to add a ready with note.\nForget statement 2.\n")? == "job ready"
     // So it isn't in what is built either, nor has it a table.
     let s = read([File { path: "/app.given", text: "${odd}Forget statement 2.\n" }], "/app.given", [])?
-    for files in [s.in_mysql(), s.in_blood()] { for f in files { assert !std.text.contains(f.text, "readies") } }
+    for f in s.in_blood() { assert !std.text.contains(f.text, "readies") }
     assert there("A job has a note.\nA part has a name.\nForget statement 2.\n")? == "job part"
 }
 test "nothing is called by a word that a sentence needs for itself" {

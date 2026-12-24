@@ -91,7 +91,7 @@ priv fn able_to(name: str, app: str) -> Able needs { std.sys.Env, std.sys.Fs } f
     let all: Vec<str> = given.english.ABLE.split(" ").map { w => w.clone() }
     let t = target_of(name, app)?
     if t is .Kit { kit } { return Able { name: name.clone(), can: all.filter { w => if w == "serving" { kit.can.contains(w) } else { kit.does(w) } }, keeps: kit.keeps.clone() } }
-    Able { name: name.clone(), can: if name == "mysql" { ["rules", "keeping"] } else { ["rules"] } }
+    Able { name: name.clone(), can: ["rules"] }
 }
 priv fn of(able: Vec<Able>, name: str) -> Able { for a in able { if a.name == name { return a.clone() } }; Able { name: name.clone(), can: [] } }
 priv fn Able.must(a: Able, what: str, at: str, line: u64) fails { Halt } {

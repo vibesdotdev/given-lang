@@ -217,28 +217,21 @@ fn Sight.in_set(mut v: Sight, w: Sql, s: Some, row: u64, it: u64, mut out: Vec<G
 }
 fn env_at(env: Vec<(str, u64)>, name: str) -> Option<u64> { let out: Option<u64> = .None; for x in env { if x.0 == name { out = .Some(x.1) } }; out }
 fn Sight.reads(mut v: Sight, row: u64, col: str) { let r = v.rows[row].clone(); note_col(mut r.cols, col); v.rows[row] = r }
-/// The ones it started from, given values of a column here.
-fn Sight.back(v: Sight, w: Sql, row: u64, col: str, values: str) -> Option<str> {
+/// Can the ones it started from be told from a value of a column here? `more`: did that take a step to other rows by now?
+fn Sight.back(v: Sight, row: u64, col: str, more: bool) -> Option<bool> {
     let r: Sighted = v.rows[row].clone()
-    let table = w.q(w.table(w.spec.things[r.row.thing]))
     match r.back {
         .Never => .None
-        .Root => .Some(if col == "id" { values.clone() } else { "SELECT id FROM $table WHERE ${w.one_of(w.q(col), [values.clone()])}" })
-        .Links => {
-            for l in r.links {
-                let from = if col == l.col { values.clone() } else { "SELECT ${w.q(l.col)} FROM $table WHERE ${w.one_of(w.q(col), [values.clone()])}" }
-                if v.invert(w, l.of, l.env, from) is .Some(x) { if !x.is_empty() { return .Some(x) } }
-            }
-            .None
-        }
+        .Root => .Some(more || col != "id")
+        .Links => { for l in r.links { if v.invert(l.of, l.env, more || col != l.col) == .Some(true) { return .Some(true) } }; .None }
     }
 }
-fn Sight.invert(v: Sight, w: Sql, e: Option<Expr>, env: Vec<(str, u64)>, values: str) -> Option<str> {
+fn Sight.invert(v: Sight, e: Option<Expr>, env: Vec<(str, u64)>, more: bool = false) -> Option<bool> {
     let .Some(x) = e else { return .None }
     let .Get { field, of } = x else { return .None }
     match of {
-        .Var { name } => if env_at(env, name) is .Some(row) { v.back(w, row, field, values) } else { .None }
-        .Find { set, id } => v.invert(w, .Some(id.clone()), env, if field == "id" { values.clone() } else { "SELECT id FROM ${w.set(set)} WHERE ${w.one_of(w.q(field), [values.clone()])}" })
+        .Var { name } => if env_at(env, name) is .Some(row) { v.back(row, field, more) } else { .None }
+        .Find { id, .. } => v.invert(.Some(id.clone()), env, more || field != "id")
         _ => .None
     }
 }
@@ -250,7 +243,7 @@ fn Sight.enter(mut v: Sight, w: Sql, set: str, links: Vec<Tie>, mut out: Vec<Gla
     for l in links { note_known(mut row.known, l.col, l.val); note_col(mut cols, l.col) }
     let near: Option<Near> = .None
     for l in links {
-        if near.is_some() || v.invert(w, l.of, l.env, "").is_none() { continue }
+        if near.is_some() || v.invert(l.of, l.env).is_none() { continue }
         let .Some(of) = l.of else { continue }
         let root: Option<str> = .None
         let owned = false

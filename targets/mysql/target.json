@@ -1,0 +1,31 @@
+{
+  "name": "mysql",
+  "version": "0.1.0",
+  "form": 4,
+  "can": ["rules", "keeping"],
+  "patterns": "patterns",
+  "program": ["sh", "./try.sh"],
+  "tell": "try-names",
+  "needs": [{ "program": "mysql", "name": "MySQL", "from": "https://dev.mysql.com/downloads/mysql/" }],
+  "files": [
+    { "write": "tables/_given.sql", "by": "own-file" },
+    { "write": "tables/_days.sql", "by": "days-file", "if": "logic.counts-days" },
+    { "write": "tables/«show t.list as table».sql", "by": "table-file", "each": "t in logic.tables" },
+    { "write": "tables/_refs.sql", "by": "refs-file", "if": "logic.loose-links" },
+    { "write": "tables/_refs.sql", "by": "refs-file", "if": "logic.me" },
+    { "write": "sets/«under name».sql", "by": "set-file", "each": "s in logic.sets" },
+    { "write": "sets/«under name».sql", "by": "number-file", "each": "n in logic.numbers" },
+    { "write": "rules/_«show t.list as table».sql", "by": "single-file", "each": "t in logic.things", "if": "t.guarded" },
+    { "write": "rules/_waits.sql", "by": "waits-file", "if": "logic.turns.whole.firsts" },
+    { "write": "rules/«file name».sql", "by": "rule-file", "each": "r in logic.held" },
+    { "write": "rules/_indexes.sql", "by": "indexes-file", "if": "logic.turns.sought" },
+    { "write": "rules/zz_settle.sql", "by": "settle-file", "if": "logic.acts" },
+    { "write": "changes/«b.called».sql", "by": "button-file", "each": "b in logic.buttons" },
+    { "write": "changes/every_«snake name».sql", "by": "every-file", "each": "r in logic.timed" },
+    { "write": "changes/given_new_day.sql", "by": "today-file", "each": "t in logic.things", "if": "t.today" },
+    { "write": "changes/answer_«show q.set as table».sql", "by": "answer-file", "each": "q in logic.questions" },
+    { "write": "clock/every_«snake name».sql", "by": "clock-file", "each": "r in logic.timed" },
+    { "write": "clock/given_new_day.sql", "by": "midnight-file", "each": "t in logic.things", "if": "t.today" },
+    { "write": "schema.sql", "by": "schema-file" }
+  ]
+}

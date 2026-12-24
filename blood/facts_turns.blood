@@ -20,6 +20,7 @@ namespace given.english
 //     first          for each kind of change that has to wait before it is made: {act, gates, askers, holds, needs, any, fields, several, again, looks, names}
 //     last           what it waits for after that, {holds, needs}: several holds of one table are one, with what each is of in `of`
 //   }
+//   whole      the same for a database where all of a transaction is one change: see below
 //   sought     the fields that rows are looked for by
 // }
 //
@@ -27,7 +28,6 @@ namespace given.english
 // To hold is to keep others from touching a row: {set, by, grip: keep change remove, value, own: is that what this row points at, misses, when}.
 // To need is to take a number for a value: {number, shut, set, by, kind, value, only: the tests of which one has to be so, when}.
 
-fn act_word_fact(a: given.Act) -> given.patterns.Fact { fact(act_name(a)) }
 fn Spec.waited_fact(s: Spec, v: Known, t: u64) -> given.patterns.Fact {
     match v {
         .Its { field } => kinded("its", [("name", fact(field)), ("of", fact(if field == "id" { "ref" } else { kind_name(field_in(s.things[t], field).kind) }))])
@@ -65,8 +65,8 @@ fn Spec.need_fact(s: Spec, y: Waited, t: u64, number: u64) -> given.patterns.Fac
     known([("number", fact("$number")), ("shut", .Yes(y.shut)), ("set", s.list_fact(on.plural)), ("by", maybe(n.col)), ("kind", fact(kind)), ("value", value), ("only", .Many(only)), ("when", y.when.fact_of(s.things[t]))])
 }
 fn Spec.hold_fact(s: Spec, h: Holding, t: u64) -> given.patterns.Fact {
-    known([("set", s.list_fact(s.things[h.hold.table].plural)), ("by", fact(h.hold.col)), ("grip", fact(match h.hold.how { .Keep => "keep", .Change => "change", .Remove => "remove" })), ("value", s.waited_fact(h.hold.val, t)),
-        ("own", .Yes(s.points_at(t, h.hold))), ("misses", .Yes(s.misses(t, h.hold))), ("when", h.when.fact_of(s.things[t]))])
+    known([("set", s.list_fact(s.things[h.hold.table].plural)), ("by", fact(h.hold.col)), ("kind", fact(if h.hold.col == "id" { "id" } else { kind_name(field_in(s.things[h.hold.table], h.hold.col).kind) })), ("grip", fact(match h.hold.how { .Keep => "keep", .Change => "change", .Remove => "remove" })), ("value", s.waited_fact(h.hold.val, t)),
+        ("own", .Yes(s.points_at(t, h.hold))), ("looks", .Yes(h.hold.looks)), ("misses", .Yes(s.misses(t, h.hold))), ("when", h.when.fact_of(s.things[t]))])
 }
 fn Spec.misses(s: Spec, t: u64, h: Hold) -> bool { is_its(h.val).is_some() && s.can_miss(t, h) }
 fn asked_by(v: Known) -> bool { v is .Asker }
@@ -203,10 +203,106 @@ fn Reach.turns_fact(r: Reach) -> given.patterns.Fact {
     }
     let sought: Vec<given.patterns.Fact> = []
     for x in r.sought() { let t: Thing = s.things[x.0].clone(); if x.1 != "id" { let f = field_in(t, x.1); if f.kind != .Ref { sought.push(known([("set", s.list_fact(t.plural)), ("field", fact(f.name)), ("kind", fact(kind_name(f.kind)))])) } } }
-    known([("any", .Yes(s.takes_turns() || firsts || lasts)), ("takes", .Yes(s.takes_turns())), ("acts", .Yes(!s.rules.is_empty())), ("learns", .Yes(r.sentences.any { x => !x.alone })), ("waits", .Yes(firsts || lasts)), ("firsts", .Yes(firsts)), ("lasts", .Yes(lasts)), ("asks", .Yes(asks)), ("looks", .Yes(looks)), ("misses", .Yes(misses)), ("lost", .Yes(!gone.is_empty())), ("things", .Many(things)), ("sought", .Many(sought))])
+    known([("any", .Yes(s.takes_turns() || firsts || lasts)), ("takes", .Yes(s.takes_turns())), ("acts", .Yes(!s.rules.is_empty())), ("learns", .Yes(r.sentences.any { x => !x.alone })), ("waits", .Yes(firsts || lasts)), ("firsts", .Yes(firsts)), ("lasts", .Yes(lasts)), ("asks", .Yes(asks)), ("looks", .Yes(looks)), ("misses", .Yes(misses)), ("lost", .Yes(!gone.is_empty())), ("things", .Many(things)), ("whole", r.whole_fact()), ("sought", .Many(sought))])
 }
 /// With only "Only" there is nothing to set off, but nothing may point at what isn't there, not even for a moment, or it could be judged by that.
 fn Spec.takes_turns(s: Spec) -> bool { !s.rules.is_empty() || !s.refuses.is_empty() || (!s.said_guards().is_empty() && (s.things.any { t => t.fields.any({ f => f.kind == .Ref }) })) }
+
+// ---- the same, where all of a transaction is one change
+
+/// What is waited for there: `numbers`, everything that there is a number for, and `lost`, what can be missing where something points at it, with
+/// what points at it. Both in the order they are first spoken of, as that is how they are written down.
+struct Whole { numbers: Vec<(u64, u64, Option<str>)> = [], lost: Vec<u64> = [] }
+fn Whole.need(mut x: Whole, r: Reach, y: Waited, t: u64) -> given.patterns.Fact {
+    let number = r.w.family(y.need)
+    if !x.numbers.any({ n => n.0 == number }) { x.numbers.push((number, y.need.table, y.need.col.clone())) }
+    r.w.spec.need_fact(y, t, number)
+}
+fn Whole.loses(mut x: Whole, t: u64) { if !x.lost.contains(t) { x.lost.push(t) } }
+/// As a row changes: only what decides whether it may. Others hold on to what it points at, which can turn out not to be there.
+fn Whole.early(mut x: Whole, r: Reach, t: u64, act: given.Act) -> Option<given.patterns.Fact> {
+    let s: view Spec = r.w.spec
+    let of = r.changes_to(t)
+    of.retain { c => c.act == act && r.asks_first(c) }
+    let all = r.waits(of)
+    if all.needs.is_empty() && all.holds.is_empty() { return .None }
+    let holds: Vec<given.patterns.Fact> = []
+    for y in all.holds {
+        let own = is_its(y.hold.val).is_some() && s.points_at(t, y.hold)
+        if y.hold.how != .Keep || y.hold.table == t || (own && act == .Remove) { continue }
+        if own && y.hold.looks { x.loses(y.hold.table) }
+        holds.push(s.hold_fact(y, t))
+    }
+    let needs: Vec<given.patterns.Fact> = []
+    for y in all.needs { needs.push(x.need(r, y, t)) }
+    let asker = all.needs.any({ n => if n.need.val is .Some(v) { asked_by(v) } else { false } }) || all.holds.any({ h => asked_by(h.hold.val) })
+    .Some(known([("act", fact(act_name(act))), ("asker", .Yes(asker)), ("holds", .Many(holds)), ("needs", .Many(needs))]))
+}
+/// And the rest once it is all known. What a row points at has to stay, or two changes could each see that nothing is wrong.
+fn Whole.late(mut x: Whole, r: Reach, t: u64) -> Vec<(str, given.patterns.Fact)> {
+    let s: view Spec = r.w.spec
+    let thing: Thing = s.things[t].clone()
+    let of = r.changes_to(t)
+    of.retain { c => !r.asks_first(c) }
+    let all = r.waits(of)
+    let stays: Vec<given.patterns.Fact> = []
+    for f in thing.fields { if f.kind == .Ref {
+        x.loses(s.thing(f.to) ?? 0)
+        stays.push(known([("name", fact(f.name)), ("kind", fact(kind_name(f.kind))), ("set", s.list_fact(plural(f.to))), ("when", When { add: true, fields: [f.name.clone()] }.fact_of(thing))]))
+    } }
+    let holds: Vec<given.patterns.Fact> = []
+    for y in all.holds {
+        if !s.points_at(t, y.hold) { holds.push(s.hold_fact(y, t)) }
+        if !s.can_miss(t, y.hold) { continue }
+        x.loses(y.hold.table)
+        let name = is_its(y.hold.val) ?? ""
+        let more: Vec<given.patterns.Fact> = [known([("name", fact(name)), ("kind", fact("ref")), ("set", s.list_fact(s.things[y.hold.table].plural)), ("when", y.when.fact_of(thing))])]
+        for z in stays { more.push(z.clone()) }
+        stays = more
+    }
+    let needs: Vec<given.patterns.Fact> = []
+    for y in all.needs { needs.push(x.need(r, y, t)) }
+    [("stays", given.patterns.Fact.Many(stays)), ("holds", .Many(holds)), ("needs", .Many(needs))]
+}
+/// Does anyone look at this change? If not, it isn't noted down. What replaces a row takes that away after the one that comes instead was judged.
+fn Reach.minds(r: Reach, c: Touch) -> bool {
+    if r.matters(c) { return true }
+    let x = r.needed(c)
+    if !(x.needs.is_empty() && x.holds.is_empty()) { return true }
+    let t: Thing = r.w.spec.things[c.thing].clone()
+    if c.act == .Remove { (r.w.spec.things.any { y => y.fields.any({ f => f.kind == .Ref && f.to == t.name }) }) || (r.w.spec.guards.any { g => g.m.act == .Add && g.m.thing == t.name }) }
+    else { t.fields.any { f => f.kind == .Ref && (c.field.is_none() || c.field == .Some(f.name.clone())) } }
+}
+/// {things: [{set, columns, first: [{act, asker, holds, needs}], stays, holds, needs, watched, adds, removes, moved}], numbers, lost, firsts, asks, lasts}
+fn Reach.whole_fact(r: Reach) -> given.patterns.Fact {
+    let s: Spec = r.w.spec.clone()
+    let x = Whole {}
+    let before: Vec<Vec<given.patterns.Fact>> = []
+    for t in 0..s.things.len() { let all: Vec<given.patterns.Fact> = []; for act in EVERY_ACT { if x.early(r, t, act) is .Some(f) { all.push(f.clone()) } }; before.push(all) }
+    let things: Vec<given.patterns.Fact> = []
+    let asks = false
+    let lasts = false
+    for i in 0..s.things.len() {
+        let t: Thing = s.things[i].clone()
+        let late = x.late(r, i)
+        let any = false
+        for y in late { if y.1 is .Many(some) { if !some.is_empty() { any = true; lasts = true; if y.0 == "needs" { asks = true } } } }
+        let minded = r.changes_to(i)
+        minded.retain { c => r.minds(c) }
+        let moved: Vec<str> = []
+        for f in t.fields { if minded.any({ c => c.field == .Some(f.name.clone()) }) { moved.push(f.name.clone()) } }
+        let out: Vec<(str, given.patterns.Fact)> = [("set", s.list_fact(t.plural)), ("columns", s.columns_fact(t)), ("first", given.patterns.Fact.Many(before[i].clone())),
+            ("watched", .Yes(!minded.is_empty() || s.guards.any({ g => g.m.thing == t.name }))), ("adds", .Yes(minded.any { c => c.act == .Add })), ("removes", .Yes(minded.any { c => c.act == .Remove })), ("moved", texts_fact(moved)), ("late", .Yes(any))]
+        things.push(known(with_facts(out, late)))
+    }
+    let lost = x.lost.map { t =>
+        let by: Vec<given.patterns.Fact> = []
+        for y in s.things { for f in y.fields { if f.kind == .Ref && f.to == s.things[t].name { by.push(known([("set", s.list_fact(y.plural)), ("field", fact(f.name))])) } } }
+        known([("set", s.list_fact(s.things[t].plural)), ("by", .Many(by))])
+    }
+    known([("things", .Many(things)), ("numbers", .Many(x.numbers.map { n => known([("number", fact("${n.0}")), ("first", .Yes(n.0 == x.numbers[0].0)), ("set", s.list_fact(s.things[n.1].plural)), ("by", maybe(n.2))]) })), ("lost", .Many(lost)),
+        ("firsts", .Yes(before.any { b => !b.is_empty() })), ("asks", .Yes(asks)), ("lasts", .Yes(lasts))])
+}
 
 // ---- what a sentence has to look at again
 

@@ -32,10 +32,10 @@ pub struct Stopped { why: str }
 struct Untried { why: str }
 
 /// A target that is still written in here, one in a folder, or any program that reads a message and answers it.
-pub enum Target { Blood, Mysql, Program { path: str, name: str }, Kit { kit: Kit } }
-pub fn Target.name(t: Target) -> str { match t { .Blood => "blood", .Mysql => "mysql", .Program { name, .. } => name.clone(), .Kit { kit } => kit.name.clone() } }
+pub enum Target { Blood, Program { path: str, name: str }, Kit { kit: Kit } }
+pub fn Target.name(t: Target) -> str { match t { .Blood => "blood", .Program { name, .. } => name.clone(), .Kit { kit } => kit.name.clone() } }
 /// One that is still written in here, by its name.
-pub fn built_in(name: str) -> Option<Target> { match name { "blood" => .Some(.Blood), "mysql" => .Some(.Mysql), _ => .None } }
+pub fn built_in(name: str) -> Option<Target> { match name { "blood" => .Some(.Blood), _ => .None } }
 /// Who does the writing: Given itself, when the target says that this is still so.
 fn Target.writer(t: Target) -> Target { if t is .Kit { kit } { if kit.inside { if built_in(kit.name) is .Some(b) { return b.clone() } } }; t.clone() }
 
@@ -68,7 +68,7 @@ pub fn units(spec: Spec, asked: Target, own: Vec<File> = [], ways: Vec<(str, str
     if is_store || !spec.sources.is_empty() { let no = spec.no_place(); if !no.is_empty() { fail Stopped { why: no } } }
     let hides = match target { .Kit { kit } => kit.does("hiding"), .Program { .. } => true, _ => false } // one that has to say so itself is asked when it writes
     if is_store && !hides { if !spec.sees.is_empty() { fail Stopped { why: "Nothing is written, because ${target.name()} can't keep anything from anyone yet, and would show what these hide:${spec.hiding()}" } } }
-    match target { .Blood => spec.in_blood(), .Mysql => spec.in_mysql(), .Program { path, name } => generated(spec, .Itself { path: path.clone() }, name)?, .Kit { kit } => kit.units(spec, own, ways)? }
+    match target { .Blood => spec.in_blood(), .Program { path, name } => generated(spec, .Itself { path: path.clone() }, name)?, .Kit { kit } => kit.units(spec, own, ways)? }
 }
 /// What the target that writes SQLite makes, for a database that is there already. That only takes its rules, which show nobody anything, so
 /// neither who may see what nor whose today it is makes any difference to it.
@@ -358,8 +358,7 @@ fn Spec.shown(s: Spec) -> str { let out = ""; for p in s.page { if p.m is .Text(
 /// `server`: where the server is that a page asks, which is then held to them together with it.
 fn Spec.held(s: Spec, target: Target, dir: str, upto: u64, most: u64, server: str = "", side: Side = .Whole) -> Held needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, Untried, given.Odd, std.sys.IoError } {
     let c = lower(s)
-    let enough = if target is .Mysql && most > 1000 { 1000 } else { most }
-    let near = given.Machine.new(c)?.cases(upto, enough, false)
+    let near = given.Machine.new(c)?.cases(upto, most, false)
     if near.all.is_empty() && s.does_something() { return Held { cases: 0, wrong: NOTHING } }
     let near_many = near.all.len()
     let held = s.held_in(c, target, dir, near, server, side)?
@@ -367,7 +366,7 @@ fn Spec.held(s: Spec, target: Target, dir: str, upto: u64, most: u64, server: st
     // What removes several at once can go wrong at the third and not at the second. There are too many situations with that much in them to try
     // them all, so this goes from one to the next at random, always the same way.
     let far = given.Machine.new(c)?.wander(upto + 1)
-    let some = std.num.min(enough / 4, std.num.max(near_many, 250)) // no more work than the first, unless that was nothing much
+    let some = std.num.min(most / 4, std.num.max(near_many, 250)) // no more work than the first, unless that was nothing much
     if far.all.len() > some { // from all along the way, as there is little at the start
         let spread: Vec<given.Case> = []
         for i in 0..some { spread.push(far.all[i * far.all.len() / some].clone()) }
@@ -382,7 +381,6 @@ fn Spec.held_in(s: Spec, c: given.Core, target: Target, dir: str, all: given.Cas
     let name = target.name()
     let m: view given.Machine = all.m
     let many = all.all.len()
-    if target is .Mysql { return s.compared(name, all, s.tried_in_mysql(dir, all)?)? }
     // Whoever wrote it tries it: nobody else knows how it is started.
     let who: (Who, str, str) = match target {
         .Program { path, .. } => (Who.Itself { path: path.clone() }, dir.clone(), "")
