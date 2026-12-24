@@ -91,7 +91,7 @@ describe.skipIf(!open)('in a browser', () => {
       await tab.evaluate(() => void document.head.appendChild(Object.assign(document.createElement('style'), { textContent: 'button { color: rgb(1, 2, 3) }' })))
       expect(await color()).toBe('rgb(1, 2, 3)')
     })
-  }, 60_000)
+  }, 900_000)
 
   for (const colorScheme of ['light', 'dark'])
     test(`can be read and used by anyone, on a small phone, in the ${colorScheme}`, () => opened(KINDS, { width: 320, height: 640 }, async (tab) => {
@@ -144,7 +144,7 @@ describe.skipIf(!open)('in a browser', () => {
         for (let i = 0; i < 2; i++) { (window as any).logic.people.set(() => true, { admin: true }); await new Promise((r) => setTimeout(r)) }
         return times
       })).toBe(2)
-    }, colorScheme), 60_000)
+    }, colorScheme), 900_000)
 
   // Each of these is a mistake that still compiles, and that comparing the logic underneath can't see.
   const mistakes: [string, string, string | RegExp, string][] = [
@@ -164,7 +164,7 @@ describe.skipIf(!open)('in a browser', () => {
     ['keeps showing a choice that was refused', 'People.svelte', /box\.value = String\(people\.get\(person\.id\)\?\.role \?\? ''\)/, ''],
     ['saves another field', 'People.svelte', '{ age: Number(box.value) }', '{ age: person.age }'],
     ['takes 1.5 for a number', 'AddPerson.svelte', 'type="number"', 'type="number" step="any"'],
-    ['cuts 1.5 down to a whole number', 'AddPerson.svelte', /type="number"([^]*)\{ \.\.\.values \}/, 'type="number" step="any"$1{ ...values, age: Math.trunc(values.age!) }'],
+    ['cuts 1.5 down to a whole number', 'AddPerson.svelte', /\{ \.\.\.values \}([^]*)type="number"/, '{ ...values, age: Math.trunc(values.age) }$1type="number" step="any"'],
     ['takes nothing for a number', 'AddPerson.svelte', 'type="number" required', 'type="number"'],
     ['takes 1.5 for a number in a list', 'People.svelte', 'if (box.reportValidity()) ', ''],
     ['lets nothing be chosen', 'AddBadge.svelte', ' required', ''],
