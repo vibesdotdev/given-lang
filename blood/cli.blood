@@ -67,7 +67,7 @@ priv fn asks_how(words: Vec<str>) -> bool {
 const VERSION: str = "0.0.3"
 
 /// What a command has to say, printed all at once.
-struct Printed { text: str = "" }
+struct Printed { text: str = "", unsure: Vec<str> = [] } // unsure: the lines about what nobody could settle
 fn Printed.line(mut o: Printed, s: str) { o.text.push(s); o.text.push("\n") }
 
 /// Colors, for a terminal and nothing else.
@@ -195,7 +195,9 @@ priv fn check_file(path: str, spec: given.english.Spec, mut lock: given.english.
         }
         if !v.gave_up.is_empty() {
             unsure = true
-            out.line("${p.with(31, "GAVE UP")} ${v.title}. ${p.dim("It may hold or not.")}")
+            let said = "${p.with(31, "GAVE UP")} ${v.title}. ${p.dim("It may hold or not.")}"
+            out.unsure.push(said.clone())
+            out.line(said)
             for x in v.gave_up { out.line("       $x") }
             out.line(p.dim("       What I tried: ${covered(v.upto)}."))
             if proof.tried { out.line(p.dim("       Not proved either: ${proof.why}.")) }

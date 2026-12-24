@@ -38,7 +38,8 @@ only the first is good news:
   They are chosen from what the sentences compare and add up, so that both sides of every limit are reached.
 - **broken**, with the shortest story that breaks it.
 - **gave up**, with why: there was too much to try, or the sentences go on adding for ever. That is not a yes. `given build`
-  builds nothing then, unless told `--even-if-unsure`, and never builds what is broken.
+  builds nothing then, unless told `--even-if-unsure`, and never builds what is broken. `given run` goes on, as that is how
+  someone tries an app, and says first which sentence nobody could settle.
 
 What it looks for:
 
