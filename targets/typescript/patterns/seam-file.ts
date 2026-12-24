@@ -15,6 +15,14 @@ export const as = <R>(_id: number, work: () => R): R => work()
 export const asking = (): number => 0
 «end»
 
+/** The same list or number, with only what whoever is asking may see. */
+«if logic.sees»
+export { seen, seenNumber } from './seen'
+«else»
+export const seen = (all: Rows<any>): Rows<any> => all
+export const seenNumber = (all: { value: number }): { value: number } => all
+«end»
+
 /** Everything there is, all of which is kept. */
 export const kept: { name: string; table: Table<any>; single?: true; fields: Field[] }[] = [
   «each t in logic.things»
@@ -30,7 +38,10 @@ export const lists: List[] = [
   «end»
 ]
 export const sets: [name: string, set: Rows<any>][] = [«each s in seam.sets»[«quoted s.name», «show s as list»]«between», «end»]
-export const numbers: [name: string, number: { value: number }][] = [«each n in seam.numbers»[«quoted n.name», «show n as number»]«between», «end»]
+export const numbers: [name: string, number: any][] = [«each n in seam.numbers»[«quoted n.name», «show n as number»]«between», «end»]
+
+/** How many there are for each thing that they belong to, where everyone may know that. */
+export const counts: { name: string; set: Rows<any>; by: Field }[] = [«each c in seam.counts»{ name: «quoted c.set.name», set: «show c.set as list», by: «show c.by as source-field» }«between», «end»]
 
 /** Forms: only these fields can be said of something new. */
 export const adds: { name: string; table: Table<any>; fields: Field[] }[] = [

@@ -7,7 +7,7 @@ import { attempt, check, read, readIn, ReadError, type Change, type Program, typ
 import { KINDS, ODD } from './texts'
 import { program as plain, worked } from './random'
 
-type Walk = { cases: { world: World; me: number; change: Change; came: { refused?: string; world: World; sets?: Record<string, number[]>; numbers?: Record<string, number> } }[]; broken: Record<string, unknown[]> }
+type Walk = { cases: { world: World; me: number; change: Change; came: { refused?: string; world: World; sets?: Record<string, number[]>; numbers?: Record<string, number>; seen?: unknown } }[]; broken: Record<string, unknown[]> }
 const wander = (program: Program, steps: number, seed = 1, most = 2, strict = false): Walk => {
   const p = Bun.spawnSync(['python3', 'tests/second.py'], { stdin: Buffer.from(JSON.stringify({ program, seed, steps, most, strict })), stdout: 'pipe', stderr: 'pipe' })
   if (p.exitCode) throw new Error(p.stderr.toString())
@@ -19,7 +19,7 @@ const agrees = (s: Spec, steps: number, seed = 1) => {
   const said = attempt(s.program, cases.map(({ world, me, change }) => ({ world, me, change })))
   const differs = cases.flatMap(({ came, ...c }, i) => {
     const x = said[i]!
-    const same = came.refused !== undefined ? x.refused !== undefined && Bun.deepEquals(x.world, came.world) : x.refused === undefined && Bun.deepEquals(x.world, came.world) && Bun.deepEquals(x.sets, came.sets) && Bun.deepEquals(x.numbers, came.numbers)
+    const same = came.refused !== undefined ? x.refused !== undefined && Bun.deepEquals(x.world, came.world) : x.refused === undefined && Bun.deepEquals(x.world, came.world) && Bun.deepEquals(x.sets, came.sets) && Bun.deepEquals(x.numbers, came.numbers) && Bun.deepEquals(x.seen, came.seen)
     return same ? [] : [{ ...c, second: came, given: x }]
   })
   expect(differs.slice(0, 1)).toEqual([])
@@ -44,6 +44,14 @@ describe('a second one agrees', () => {
       count(agrees(s, 400, i))
       expect({ text, broken: held(s, upto, wander(s.program, 400, i, upto).broken) }).toEqual({ text, broken: [] })
     }
+  }, 180_000)
+  test('about what there is for each person', () => {
+    const base = `A user has a name, a salary number and an admin flag.\nA team has a title.\nA membership belongs to a user and belongs to a team.\nAn issue has a cost number and a done flag and belongs to a user as author and belongs to a team.\nGiven the signed-in user as me.
+Whenever a user is removed, remove memberships with user equals that user and remove issues with author equals that user.\nWhenever a team is removed, remove memberships with team equals that team and remove issues with team equals that team.
+Get issues with cost more than 1 as dear issues.\nGet dear issues with done equals false as urgent issues.\nGet teams that have no memberships as free teams.\nGet issues where their author's salary is not 1 as odd issues.\nGet the number of dear issues as dear count.\nGet the total salary of users as payroll.\n`
+    const hides = ['Only show an issue when its author is me or I have a membership in its team.', 'Only show an issue when its done equals false.', 'Only show a user when it is me or I am an admin.', 'Only show the salary of a user when it is me.', 'Never show the cost of an issue.', 'Only show a membership when its user is me.', 'Only show a team when I have a membership in it.', 'Never show the author of an issue.',
+      'Everyone may know dear issues.', 'Everyone may know free teams.', 'Everyone may know payroll.', 'Everyone may know dear count.']
+    for (let i = 0; i < 60; i++) count(agrees(read(base + ['Never show the title of a team.', ...hides.filter((_, k) => (i * 2654435761 >>> (k + 5)) & 1)].join('\n')), 300, i))
   }, 180_000)
   // Without one of its sentences, a promise that was kept is often broken. Whatever is then said to break, it has to stumble on too.
   test('about what breaks when a sentence is missing', () => {

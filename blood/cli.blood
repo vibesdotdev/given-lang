@@ -172,7 +172,7 @@ priv fn check_file(path: str, spec: given.english.Spec, mut lock: given.english.
     for c in checked {
         let v = c.v.clone()
         let proof = if i < proofs.each.len() { proofs.each[i].clone() } else { given.english.Proven {} }
-        if i < proofs.each.len() && !proof.proved { open.push(v.title.clone()) }
+        if !proof.proved && (i < proofs.each.len() || v.title == given.english.FINDS_OUT) { open.push(v.title.clone()) } // who can find out what is never proved, only looked for
         i += 1
         let rests = if v.needs.is_empty() { "" } else { ", rests on ${given.english.numbered(v.needs)}" }
         let known = if !proof.from.is_empty() { ", settled in ${proof.from}.given" } else if proof.kept { ", unchanged" } else { "" }
@@ -183,6 +183,7 @@ priv fn check_file(path: str, spec: given.english.Spec, mut lock: given.english.
             out.line(p.dim("       Not proved for more than that: ${proof.why}."))
             continue
         }
+        if v.found_out() { for x in v.careful { out.line("${p.with(1, "careful")} ${x.replace("\n", "\n       ")}") }; out.line(p.dim("       Looked for in ${v.situations} situations${said_upto(v.upto)}.")); continue }
         if v.holds {
             let how: Vec<str> = []
             if !v.title.starts_with("Example") { how.push("${v.situations} situations$rests${said_upto(v.upto)}") }
@@ -210,6 +211,7 @@ priv fn check_file(path: str, spec: given.english.Spec, mut lock: given.english.
         }
     }
     for x in unsettled_in(spec, lock) { out.line("${p.with(33, "open")}   Statement $x") }
+    for x in spec.unsaid() { out.line("${p.with(1, "careful")} $x") }
     for x in spec.astray() { out.line("${p.with(1, "careful")} $x") }
     for x in proofs.never { out.line("${p.with(1, "careful")} $x") }
     if !open.is_empty() && solver.is_none() && proofs_wanted() { out.line(p.dim("       What holds was tried with what is listed there, and no more. With z3 or cvc5 here, or named by GIVEN_SOLVER, I can prove it for any number.")) }
@@ -295,6 +297,8 @@ priv fn build_file(path: str, spec: given.english.Spec, mut lock: given.english.
     let c = given.english.compiled(target, at, folder_of(at))?
     if !c.wrong.is_empty() { fail Halt { why: "${p.with(31, "The rules do what the sentences say, but this can't be made into an app:")}\n  ${c.wrong}" } }
     out.line("  behaves as the sentences say in all ${b.cases} changes tried${if b.unchanged { p.dim(" (unchanged)") } else { "" }}")
+    let browser = match target.writer() { .Kit { kit } => kit.does("pages") && !kit.can.contains("serving"), _ => false }
+    if browser { if !spec.sees.is_empty() { out.line("  ${p.with(1, "careful")} It shows only what whoever is signed in may see, and that protects nothing: all of it is in the browser. Only a server can keep it from them.") } }
     if target is .Kit { kit } { if kit.run is .Some(r) { if !r.compiles.is_empty() { out.line(if c.asked { "  can be made into an app" } else { p.dim("  whether it can be made into an app was not tried, as what that takes is not here: given run gets it") }) } } }
     if !looking { return }
     let .Kit { kit } = target else { return }

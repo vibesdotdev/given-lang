@@ -16,6 +16,8 @@ With these in `app.build.given`, `given run` starts a page and a server, and eve
 
 **They are tried together.** `given build` starts the server with nothing in it, and has the page's own code ask it for every change the checker tried, over HTTP and with the real database. What the page then has is compared with what the sentences say. When anything differs, neither of them is written.
 
+**The server is also asked what no page would ask.** Where somebody may not see everything, each button, box and form is asked for with the id of something that is hidden from them, and again with an id that never was there, both to do it and with `dry`. The two answers have to be the same to the letter, but for `turn`, and nothing hidden may have changed. So an answer never says an id back.
+
 ## What goes between them
 
 JSON over HTTP, under `/given/`. Names are Given's own, with their spaces: `"open repairs"`.
@@ -47,7 +49,7 @@ The answer has one of these, and always `run`, `turn` and `view`:
 | `cannot` | 400 | the page has nothing that asks for this. Only somebody else's program sees it |
 | `failed` | 500 | something is wrong with the server. What it is stands in the server's own output, and not in the answer |
 
-`view` has `me`, `world` (the things, by what all of them are called, with the fields that are read), `sets` (who is in each list that a sentence makes) and `numbers`. `run` is made up each time the server starts, and `turn` goes up when what this person sees changes, so a page can tell which of two views is the later one.
+`view` has `me`, `world` (the things, by what all of them are called, with the fields that are read), `sets` (who is in each list that a sentence makes) and `numbers`. All of it is as [this person may see it](../seeing/README.md): what is hidden from them isn't in it, and a hidden field isn't in its row. Where a sentence says that everyone may know how many issues there are, `counts` has that for each thing they belong to: `{"issues": {"author": {"1": 3}}}`. `run` is made up each time the server starts, and `turn` goes up when what this person sees changes, so a page can tell which of two views is the later one.
 
 **A page knows what its own person removed.** The answer says so. News of it can overtake the answer, so a page with an answer on its way waits with news in which something is missing.
 
@@ -65,6 +67,8 @@ For a server, `serve` has `files` (written besides `files`), `run` (how it is st
 | `POST /given/do` | `{"change", "me"}`: makes a change that no button asks for, such as a day that goes by |
 | `POST /given/all` | everything there is, shown or not |
 
+And it believes who is asking: `?as=2` is the one with id 2, and `?as=0` is nobody.
+
 ## The one in TypeScript
 
 `given run` keeps everything in `APP.data/APP.sqlite`, beside the sentences, and says so. `out/` can go at any time and be made again. To start the server by yourself after that: `node server.mjs 8080 --data ../../APP.data` in `out/APP`, and `--page FOLDER` to have it hand out a built page too. It needs Node 22.18 or Bun, and nothing else is installed.
@@ -72,11 +76,13 @@ For a server, `serve` has `files` (written besides `files`), `run` (how it is st
 - An id is never used again, also after everything was removed and the server was started anew.
 - A new field gets its first value in what was there already. When a sentence makes another kind of something that was kept, the server says which one it is about, and doesn't start.
 - A change that makes a number too big to be right is refused. Numbers are right up to 9,007,199,254,740,991.
+- What someone may not see never leaves it, and is no news to them when it changes.
 - `who.ts` is the only place that says who is asking and what they are sent.
 
 ## What isn't there
 
 - **It only answers this computer, for nobody can sign in.** `who.ts` says that everybody is nobody. Under `given run` a page can say who it is, to try things. Signing in is being designed, and until it is there the server listens to 127.0.0.1 alone and there is no setting for more.
+- **Only a page that builds on the one in TypeScript asks the server about what is hidden.** It is the page's target that tries both together. One with a try of its own can leave this out, and `given build` doesn't notice. Each way to ask is tried in up to 40 situations.
 - **Things a sentence gets from somewhere else stay in that SQLite file.** `Given users from @db.users` isn't connected to anything in a server.
 - **Ids tell how many there are.** They go up by one, so someone who gets number 40 knows about 39 others.
 - **Searching is done on the page.** "Show 20 issues at a time" draws 20, and all of them were sent. What it takes to ask the server for those 20 is in [what someone looks for in a list](../find/README.md#when-a-server-keeps-the-data).

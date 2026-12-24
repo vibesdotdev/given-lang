@@ -22,6 +22,8 @@ priv fn place(m: Meaning) -> (u64, u64) {
         .Rule { .. } | .Every { .. } => (4, 0)
         .Guard { .. } | .Refuse { .. } => (5, 0)
         .Told { .. } => (5, 1)
+        .See { .. } => (5, 2)
+        .Known { .. } => (5, 3)
         .Promise { .. } => (6, 0)
         .Example { .. } => (8, 0)
         .Unsettled { .. } => (9, 0)
@@ -133,8 +135,10 @@ pub fn Spec.now(s: Spec) -> Vec<Part> {
     for p in s.page { all.push(Line { m: p.m.clone(), ns: [p.n.clone()] }) }
     s.with_words(arranged(all))
 }
-/// Is this what someone is told by a sentence of this file?
-priv fn told_here(m: Meaning) -> bool { if m is .Told { m: x } { !x.of.contains(" ") } else { false } }
+/// Is this about a sentence of this file that refuses, by its number?
+priv fn told_here(m: Meaning) -> bool {
+    match m { .Told { m: x } => !x.of.contains(" "), .Known { what } => if what is .Refusal { n } { !n.contains(" ") } else { false }, _ => false }
+}
 /// What someone is told comes right after what refuses, and says the number that has here, as the sentences are counted again when this is read.
 priv fn Spec.with_words(s: Spec, parts: Vec<Part>) -> Vec<Part> {
     let n: u64 = 0
@@ -144,6 +148,7 @@ priv fn Spec.with_words(s: Spec, parts: Vec<Part>) -> Vec<Part> {
             n += 1
             lines.push(l.clone())
             let at = n
+            for k in s.known { if k.m is .Refusal { n: of } { if l.ns.contains(of) && !k.n.contains(" ") && refuses(l.m) { n += 1; lines.push(Line { m: .Known { what: .Refusal { n: "$at" } }, ns: [k.n.clone()] }) } } }
             for t in s.tells { if l.ns.contains(t.m.of) && !t.n.contains(" ") && refuses(l.m) { n += 1; lines.push(Line { m: .Told { m: OwnWords { of: "$at", text: t.m.text.clone() } }, ns: [t.n.clone()] }) } }
         }
         Part { title: p.title.clone(), lines }

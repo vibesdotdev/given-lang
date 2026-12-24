@@ -8,7 +8,7 @@ import { amended, each, inFiles, joined, program, scrambled, worked, type Files 
 
 /** What a program does, without the numbers of its statements, or the order of what has no order: things, fields, sets and buttons. */
 export const does = (spec: Spec): unknown => {
-  const { things, sets, ones, numbers, guards, promises, buttons, outsides, page, ...rest } = spec.program
+  const { things, sets, ones, numbers, guards, promises, buttons, outsides, page, sees, known, ...rest } = spec.program
   const plain = (x: unknown): unknown => {
     if (!x || typeof x !== 'object') return x
     if (Array.isArray(x)) return x.map(plain)
@@ -20,13 +20,15 @@ export const does = (spec: Spec): unknown => {
   // The names that are made up along the way depend on how many came before.
   const named = (x: unknown): unknown => { const seen: string[] = []; return JSON.parse(canonical(x).replace(/"x\d+"/g, (v: string) => { if (!seen.includes(v)) seen.push(v); return `"v${seen.indexOf(v)}"` })) }
   const bare = <T extends object>(xs: T[]) => xs.map((x) => canonical(named(plain({ ...x, n: 0 }))))
+  // Which statement refuses is not the same number, and says the same.
+  const told = (known ?? []).map((k: { what: string; statement?: string }) => (k.what === 'refusal' ? { ...k, says: '', statement: [...guards, ...rest.refuses].find((x) => x.n === k.statement)?.says } : k))
   const first = (kind: string) => ({ head: 0, header: 1, page: 1.5, 'page of': 1.5, put: 3 })[kind] ?? 2 // these say the same wherever they are among the rest
   // What is looked for in a list is part of that list, so it says the same wherever it is among the rest, and `now` puts it there. Among those
   // of one list the order stays, as they are named in that order above it. tests/find.test.ts builds both orders and compares.
   const isLooking = (p: { kind: string }) => ['search', 'filter', 'sort', 'at a time'].includes(p.kind)
   const looking = page.filter(isLooking) as unknown as { set: string }[]
   return {
-    ...rest, rules: bare(rest.rules), everys: bare(rest.everys), refuses: bare(rest.refuses),
+    ...rest, sees: bare(sees ?? []).sort(), known: bare(told).sort(), rules: bare(rest.rules), everys: bare(rest.everys), refuses: bare(rest.refuses),
     things: things.map((t) => canonical({ ...t, fields: t.fields.map(canonical).sort() })).sort(),
     ...Object.fromEntries(Object.entries({ sets, ones, numbers, guards, promises, buttons, outsides }).map(([k, xs]) => [k, bare(xs as object[]).sort()])),
     looking: looking.toSorted((a, b) => (a.set < b.set ? -1 : a.set > b.set ? 1 : 0)).map(canonical),
@@ -57,7 +59,7 @@ const all: Files = Object.fromEntries(samples.map((f) => [f, readFileSync(f, 'ut
 describe('reading the program as it is now gives the same program', () => {
   test('for every sample and every kind of sentence', () => {
     const cannot = samples.filter((f) => !comesBack(all[f]!, all, f)).map((f) => f.slice(root.length + 1))
-    expect(cannot).toEqual(['samples/fizzbuzz.given', 'samples/login.given', 'samples/tictactoe.given'])
+    expect(cannot).toEqual(['samples/fizzbuzz.given', 'samples/tictactoe.given'])
     expect(comesBack(FORMS.slice(0, -3).join('\n'))).toBe(true)
   })
   test('for programs made at random, and changed again and again', () => {

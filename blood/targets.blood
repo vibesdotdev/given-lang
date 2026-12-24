@@ -7,11 +7,11 @@ pub const MANIFEST: str = "target.json"
 // The forms of a published program that there can be targets for: see core.blood. 4 is one with several pages, a form behind a button or asking first.
 const OLDEST: i64 = 3
 const NEWEST: i64 = 4
-pub const ABLE: str = "rules keeping pages finding sections serving asking running reading"
+pub const ABLE: str = "rules keeping pages finding hiding sections serving asking running reading"
 /// What it can do, as it is told.
 fn able(what: str) -> str {
     match what {
-        "rules" => "apply rules", "keeping" => "keep things", "pages" => "show pages", "finding" => "find something in a list", "sections" => "share a page with another target", "serving" => "be a server"
+        "rules" => "apply rules", "keeping" => "keep things", "pages" => "show pages", "finding" => "find something in a list", "hiding" => "keep something from someone", "sections" => "share a page with another target", "serving" => "be a server"
         "asking" => "ask a server for changes", "running" => "run", _ => "read code back"
     }
 }

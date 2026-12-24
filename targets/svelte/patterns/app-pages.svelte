@@ -64,3 +64,6 @@
 «if page.confirms»
 <Ask />
 «end»
+«if logic.sees»
+<!-- This shows only what whoever is signed in may see, and protects nothing: all of it is in this browser, and whoever sits there can look. Only a server can keep it from them. -->
+«end»
