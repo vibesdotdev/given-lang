@@ -409,6 +409,8 @@ has to be shown, in the right words.
   what the page is made of doesn't matter. `given look app.given DIR` holds a page you wrote yourself to the sentences. [design/targets/looking.md](design/targets/looking.md)
   says how a page is started and put in a situation, what is looked for, and what is not seen. The page made here in Svelte is started like any other. The tests do it for one
   app written by hand in five ways, from tables to `<div>`s with roles, and break those too.
+- **What nobody can read isn't shown.** The contrast of words, boxes and the ring of the keyboard is measured against what is really behind them, in the light and in the dark, and
+  refused below what WCAG AA asks for. Where a picture is behind them it says "careful", as no number would be true.
 - **What the page keeps has to be right too,** and not only what it shows, after everything that is done by hand.
 
 The markup is plain HTML: a `section` with a heading for each list, a `ul` of what is in it, a `dl` for its columns, and a

@@ -15,6 +15,7 @@ namespace given
 //   pattern   what the pattern called "name" writes for the "facts": "files" are patterns, each with its path as its name, and "small" is the text with small ones
 //   facts     all there is for a pattern to ask for
 //   made      the "files" of a target that isn't in here: "folder" has its files, "name" is its name and "on" the ones it is on
+//   contrast  how well one of two colours can be read on the other: "of" is [[0,0,0],[255,255,255]], and it needs no "files"
 //
 // "write", "facts" and "made" take "own", patterns of the project itself, and "ways", how a list is shown: {"waiting repairs": "cards"}.
 // That is until there is a sentence for it.
@@ -105,6 +106,12 @@ pub fn asked(v: std.json.Value) -> std.bytes.Bytes needs { std.sys.Env, std.sys.
                 let all = given.patterns.read_small(maybe_text(v, "small")? ?? "")?
                 for f in files_in(v)? { all.push(given.patterns.read_pattern(f.path, f.text)?) }
                 j.says("text", given.patterns.written_by(given.patterns.Patterns.of(all)?, text_of(v, "name")?, given.patterns.facts_in(need(v, "facts")?)?)?)
+            }
+            "contrast" => {
+                let of: Vec<given.english.Colour> = []
+                for c in items(need(v, "of")?)? { of.push(given.english.colour_in(c)?) }
+                if of.len() != 2 { fail Odd { what: "Contrast is between two colours." } }
+                j.count("contrast", given.english.contrast(of[0], of[1]))
             }
             _ => fail Odd { what: "I don't know how to answer \"$ask\"." }
         }

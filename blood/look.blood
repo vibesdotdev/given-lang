@@ -7,7 +7,8 @@ namespace given.english
 // files/look.mjs does as it is told in the browser and says what it found, and knows nothing of what that should be. found.blood holds the two
 // together. Neither knows how a page is written: how one is started and put in a situation is in design/targets/looking.md.
 
-pub struct Looked { cases: u64 = 0, by_hand: u64 = 0, wrong: str = "" }
+/// `careful`: what nobody could tell but someone who looks at it.
+pub struct Looked { cases: u64 = 0, by_hand: u64 = 0, wrong: str = "", careful: Vec<str> = [] }
 
 /// Everything of a set, as `Machine.members` asks for it.
 priv fn every_one(set: u64) -> given.Which { given.Which { set, so: .And { of: [] } } }
@@ -397,7 +398,8 @@ priv enum Want {
     Unsent { world: given.World, says: str }, // nothing has changed, and nothing was even asked for
     Held, // whoever uses the keyboard is still somewhere on the page
     Laid { parts: Vec<Wanted>, world: given.World, phone: bool, long: bool }, // everything where the sentences say, on a screen of this size
-    Keys, // the Tab key goes everywhere
+    Keys, // the Tab key goes everywhere, and it can be seen where it is
+    Readable, // no words, boxes or pictures are lost in what is behind them
     Landed { title: str }, // a link went to this section
 }
 priv struct Walk { j: Json, steps: u64 = 0, dues: Vec<Due> = [] }
@@ -502,6 +504,7 @@ priv fn Screen.walk(mut x: Screen, start: Vec<given.World>, plan: Vec<Tried>, mu
     let k = Walk { j: Json.new() }
     let blank: Vec<Vec<given.Lit>> = x.forms.map { f => x.blank(f) }
     let typed = blank.clone()
+    let scolded = false
     k.j.open('[')
     for w in start {
         k.put(x, w)
@@ -521,6 +524,7 @@ priv fn Screen.walk(mut x: Screen, start: Vec<given.World>, plan: Vec<Tried>, mu
             .Refused { n } => {
                 if d.by is .Form { form, values } { typed[form] = values.clone() } // what was typed stays, to be put right
                 k.see(then, .Page { parts: x.parts(d.world, typed), why: if x.says { x.why(n) } else { [] }, world: d.world.clone(), so: true })
+                if !scolded && x.says && !(d.by is .Under) { scolded = true; k.readable(then); k.scheme("light") } // what it says then has to be read as well
             }
         }
         if d.keys && !(d.by is .Under) { k.due(then, .Held); k.does("held") }
@@ -618,8 +622,11 @@ priv fn Screen.everywhere(mut x: Screen, start: Vec<given.World>, mut k: Walk) {
         k.put(x, start[fullest])
         let story = "$on, after ${x.m.told(start[fullest])}"
         k.measure(story, .Laid { parts: x.parts(start[fullest], blank), world: start[fullest].clone(), phone, long: false })
+        k.readable(on)
+        // In the dark on a desktop from here on, so that the keyboard is tried in both.
+        if phone { k.scheme("light") }
         for back in [false, true] {
-            k.dues.push(Due { step: k.steps, told: "$story${if back { ", going back" } else { "" }}", want: .Keys })
+            k.dues.push(Due { step: k.steps, told: "$story${if phone { "" } else { ", in the dark" }}${if back { ", going back" } else { "" }}", want: .Keys })
             k.start("tabs")
             k.j.flag(back)
             k.end()
@@ -630,8 +637,18 @@ priv fn Screen.everywhere(mut x: Screen, start: Vec<given.World>, mut k: Walk) {
             k.at(Handle { link: as_shown(x.placed.titles()[i]) })
             k.end()
         } }
+        if !phone { k.put(x, start[0]); k.readable("$on, with nothing there"); k.scheme("light") }
     }
     k.does("again")
+}
+priv fn Walk.scheme(mut k: Walk, which: str) { k.start("scheme"); k.j.text(which); k.end() }
+/// In the light and in the dark, which it stays in.
+priv fn Walk.readable(mut k: Walk, told: str) {
+    for dark in [false, true] {
+        k.scheme(if dark { "dark" } else { "light" })
+        k.due("$told, in the ${if dark { "dark" } else { "light" }}", .Readable)
+        k.does("colours")
+    }
 }
 priv fn Walk.measure(mut k: Walk, told: str, want: Want) { k.dues.push(Due { step: k.steps, told: told.clone(), want: want.clone() }); k.does("measure") }
 
@@ -736,10 +753,59 @@ priv fn Screen.kept(x: Screen, w: given.World, so: std.json.Value) -> Option<str
     }
     .None
 }
-priv fn Due.wrong(d: Due, x: Screen, saw: std.json.Value, mut extras: Extras) -> Option<str> fails { given.Odd } {
+/// Some colours that can be seen on another, and the one of them that shows best. Any of them is enough: a box has an edge, or a colour of its own.
+priv struct Shade { says: str, on: Colour, ink: Colour, contrast: u64, unsure: bool }
+priv fn shade_in(v: std.json.Value, says: str) -> Shade fails { given.Odd } {
+    let on = colour_in(given.need(v, "on")?)?
+    let best = Shade { says: says.clone(), on, ink: on, contrast: 100, unsure: given.member(v, "unsure").is_some() }
+    for c in given.items(given.need(v, "inks")?)? { let ink = colour_in(c)?; let n = contrast(ink, on); if n > best.contrast { best.contrast = n; best.ink = ink } }
+    best
+}
+priv fn Shade.told(s: Shade, needs: str) -> str { "${as_ratio(s.contrast)} to 1 (${s.ink.as_hex()} on ${s.on.as_hex()}), and $needs" }
+/// The worst of what can't be read or found on the screen. Where a picture or a gradient is behind it, no number says so.
+priv fn unreadable(saw: std.json.Value, mut careful: Vec<str>) -> Option<str> fails { given.Odd } {
+    let worst: u64 = 100
+    let out: Option<str> = .None
+    for v in given.items(saw)? {
+        let s = shade_in(v, given.text_of(v, "says")?)?
+        let kind = given.text_of(v, "kind")?
+        let large = given.member(v, "large").is_some()
+        let need = if kind == "words" && !large { FOR_WORDS } else { FOR_EDGES }
+        if s.unsure { if !careful.contains(s.says) { careful.push(s.says.clone()) }; continue }
+        let share = s.contrast * 100 / need
+        if share >= worst { continue }
+        worst = share
+        out = .Some(match kind {
+            "words" => "\"${s.says}\" can't be read: its contrast with what is behind it is ${s.told(if large { "large words need 3" } else { "words need 4.5" })}"
+            "edge" => "nobody can see where the box \"${s.says}\" is: the contrast of its edge is ${s.told("a box needs 3")}"
+            _ => "the picture on \"${s.says}\" can't be seen: its contrast is ${s.told("a picture that can be pressed needs 3")}"
+        })
+    }
+    out
+}
+/// Whether it can't be seen that the keyboard is on this.
+priv fn lost(v: std.json.Value) -> Option<str> fails { given.Odd } {
+    let says = given.text_of(v, "says")?
+    let best: Option<Shade> = .None
+    for one in given.items(given.need(v, "all")?)? {
+        let s = shade_in(one, says)?
+        if s.unsure || s.contrast >= FOR_EDGES { return .None }
+        if best is .Some(b) { if b.contrast >= s.contrast { continue } }
+        best = .Some(s)
+    }
+    let .Some(s) = best else { return .Some("nothing shows that the keyboard is on \"$says\": it looks the same as before") }
+    .Some("it can't be seen that the keyboard is on \"$says\": the contrast of what shows it is ${s.told("it needs 3")}")
+}
+priv fn Due.wrong(d: Due, x: Screen, saw: std.json.Value, mut extras: Extras, mut careful: Vec<str>) -> Option<str> fails { given.Odd } {
     match d.want {
         .Laid { parts, world, phone, long } => x.laid(saw, parts, x.facts(world), phone, long)?
-        .Keys => if saw is .Str { value: s } { if s.is_empty() { .None } else { .Some("the Tab key $s") } } else { .Some("the Tab key was not tried") }
+        .Keys => {
+            let why = given.text_of(saw, "why")?
+            if !why.is_empty() { return .Some("the Tab key $why") }
+            for r in given.items(given.need(saw, "rings")?)? { if lost(r)? is .Some(what) { return .Some(what) } }
+            .None
+        }
+        .Readable => unreadable(saw, mut careful)?
         .Landed { title } => {
             let to = given.text_of(saw, "to")?
             if to != as_shown(title) { .Some("the link to \"$title\" goes to ${if to.is_empty() { "nothing" } else { "\"$to\"" }}") } else if !given.truth(given.need(saw, "seen")?)? { .Some("the link to \"$title\" leaves its heading where it can't be seen") } else { .None }
@@ -852,15 +918,20 @@ pub fn look(spec: Spec, dir: str, start_by: Start, upto: u64) -> Looked needs { 
     let said = browse(j.out)?
     let saw = given.items(given.need(said, "saw")?)?
     let extras = Extras.new()
+    let careful: Vec<str> = []
     for i in 0..k.dues.len() {
         let d: view Due = k.dues[i]
         if i >= saw.len { break }
-        if d.wrong(x, saw[i], mut extras)? is .Some(what) { out.wrong = if d.told.is_empty() { what } else { "${d.told}: $what" }; return out }
+        if d.wrong(x, saw[i], mut extras, mut careful)? is .Some(what) { out.wrong = if d.told.is_empty() { what } else { "${d.told}: $what" }; return out }
     }
     if given.member(said, "stopped") is .Some(s) {
         let told = if saw.len > 0 && saw.len < k.dues.len() { k.dues[saw.len].told.clone() } else { "" }
         out.wrong = "${if told.is_empty() { "" } else { "$told: " }}${given.text_of(s, "why")?}"
     } else if saw.len != k.dues.len() { out.wrong = "I looked ${k.dues.len()} times, and was told ${saw.len} times what was there" }
     else if extras.wrong() is .Some(what) { out.wrong = what }
+    if !careful.is_empty() {
+        let some = std.text.join(careful.slice(0, if careful.len() > 3 { 3u64 } else { careful.len() }).map { s => "\"$s\"" }, ", ")
+        out.careful.push("There is a picture or a gradient behind $some${if careful.len() > 3 { " and ${careful.len() - 3} more" } else { "" }}. I can't tell whether that can be read, so look at it yourself.")
+    }
     out
 }
