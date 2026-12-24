@@ -10,9 +10,10 @@ priv const KINDS: str = "flag number date text"
 fn not_one_name(ws: Vec<str>, name: str) -> Option<(str, str)> {
     let words = std.text.join(ws, " ")
     let of = capital(an(name))
+    let rest = std.text.join(ws.filter { w => !among(w, "unique required mandatory") }, " ")
     for w in ws {
-        if among(w, "unique") { return .Some(("\"unique\" is a rule about it, and not part of what it is called", "Say that ${an(name)} has ${an(ws[ws.len() - 1])}, and then the rule: \"Never allow more than 1 $name per ${ws[ws.len() - 1]}.\"")) }
-        if among(w, "required mandatory") { return .Some(("\"$w\" is a rule about it, and not part of what it is called", "Say that ${an(name)} has ${an(ws[ws.len() - 1])}, and then the rule: \"Never allow ${plural(name)} whose ${ws[ws.len() - 1]} is empty.\"")) }
+        if among(w, "unique") { return .Some(("\"unique\" is a rule about it, and not part of what it is called", "Say that ${an(name)} has ${an(rest)}, and then the rule: \"Never allow more than 1 $name per ${rest}.\"")) }
+        if among(w, "required mandatory") { return .Some(("\"$w\" is a rule about it, and not part of what it is called", "Say that ${an(name)} has ${an(rest)}, and then the rule: \"Never allow ${plural(name)} whose ${rest} is empty.\"")) }
         if w == "optional" { return .Some(("everything that is typed in may be left empty", "Say it without \"optional\".")) }
         if among(w, "secret private hidden") { return .Some(("\"$w\" is about who may see it", "Say that in a sentence of its own: \"Never show the ${ws[ws.len() - 1]} of ${an(name)}.\"")) }
         if among(w, BUILT_WITH) || w == "no" { return .Some(("\"$words\" can't be what one thing is called, as \"$w\" is a word that holds a sentence together", "Say what it has in fewer words, such as: \"$of has a full name, an age number and an active flag.\"")) }

@@ -373,6 +373,8 @@ fn Reader.fresh_name(mut r: Reader) -> str fails { Trouble } {
     if words.is_empty() { fail r.not("I expected a name after \"as\"", "") }
     let name = std.text.join(words, " ")
     for i in 0..name.len { if name.byte(i) >= 128 { fail r.not("the name \"$name\" has a sign that a name can't have", "A name is made of the letters a to z and digits.") } }
+    // Something like an address between quotes would come apart when it is read again.
+    for k in 0..words.len() { if r.toks[r.i - words.len() + k].quoted { for i in 0..words[k].len { let b = words[k].byte(i); if !(letter(b) || (b >= '0' && b <= '9') || b == ' ' || b == '-') { fail r.not("the name \"$name\" has a sign that a name can't have", "A name is made of the letters a to z and digits.") } } } }
     if among(std.text.lower(name), "today tomorrow yesterday") { fail r.not("$name is a day, so nothing else can be called that", "Say what there is of it, such as \"checks $name\".") }
     name
 }
