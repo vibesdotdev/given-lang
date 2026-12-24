@@ -37,7 +37,7 @@ export function sqlite(db: Sqlite): Store {
         return row as Row
       })
       const counted = db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'sqlite_sequence'").all().length ? (db.prepare('SELECT seq FROM sqlite_sequence WHERE name = ?').all(table)[0] as { seq: number } | undefined) : undefined
-      return { rows, last: Math.max(0, Number(counted?.seq ?? 0), ...rows.map((r) => r.id)) }
+      return { rows, last: rows.reduce((most, r) => Math.max(most, r.id), Number(counted?.seq ?? 0)) }
     },
     save(writes) {
       db.exec('BEGIN IMMEDIATE')

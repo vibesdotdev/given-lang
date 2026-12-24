@@ -86,6 +86,14 @@ async function tryWith(server, dir, { names, cases }) {
   const page = await import(pathToFileURL(join(dir, 'index.ts')).href)
   await page.start({ away: 'The server did not answer.', late: 'The server did not answer.' }, server)
   const { there } = names
+  // Of a list that is shown some at a time the page has only what is on the screen, so here that is all of it, and the page is that of the one that is about to change.
+  const parts = there.parts.map((p) => ({ ...p, on: page.partOf(p.name, page[p.as]) }))
+  const ones = Object.entries(there.ones).map(([set, by]) => ({ set, by, on: page.pageOf(page[there.things[set].as]) }))
+  /** Looks at everything a page can have on its screen: of each part, and for one that is about something else, what is about the one that is changed. */
+  const opens = (world, a) => {
+    for (const p of parts) p.on.look({ search: '', by: {}, sort: '', shown: 1e6, ...(p.of && { of: world[p.all].find((r) => r.id === a.id)?.[p.of] ?? a.row?.[p.of] ?? world[p.all][0]?.[p.of] ?? 0 }) })
+    for (const o of ones) o.on.look(String(world[o.set].find((r) => r.id === a.id)?.[o.by] ?? ''))
+  }
   const ask = async (what, message = {}) => { const r = await fetch(`${server}/given/${what}`, { method: 'POST', body: JSON.stringify(message) }); if (!r.ok) throw new Error(`${what}: ${await r.text()}`); return r.json() }
   const in_ = (set, id) => !set || page[set].rows.some((r) => r.id === id)
   /** The page's own way to do this, if it has one. What it can't say has to be what it is until somebody does. */
@@ -100,15 +108,25 @@ async function tryWith(server, dir, { names, cases }) {
   for (const { world, me, change } of cases) {
     await ask('situation', { world, next: change.do === 'add' ? change.row.id : undefined })
     page.me?.signIn(me)
+    opens(world, change)
     await page.look()
     if (page.refusal.value === 'The server did not answer.') throw new Error(page.refusal.value)
     const its = byPage(change)
     let refused
     if (its) { asked++; if (!(await page.change(its))) refused = page.refusal.value } else { refused = (await ask('do', { change, me })).refused; await page.look() }
     const all = await ask('all')
+    // Of what is on the screen whole nothing may be missing.
     // What the page shows has to be so as well, so it takes the place of what the server says about that.
-    for (const [set, t] of Object.entries(there.things)) { const now = new Map(page[t.as].rows.map((r) => [r.id, renamed(r, back(t.fields))])); all.world[set] = [...all.world[set].map((r) => ({ ...r, ...now.get(r.id) })), ...[...now.values()].filter((r) => !all.world[set].some((x) => x.id === r.id))] }
-    for (const [set, as] of Object.entries(there.sets)) all.sets[set] = page[as].rows.map((r) => r.id)
+    for (const [set, t] of Object.entries(there.things)) { const now = new Map(page[t.as].rows.map((r) => [r.id, renamed(r, back(t.fields))])); all.world[set] = [...all.world[set].filter((r) => now.has(r.id) || !there.whole.includes(set)).map((r) => ({ ...r, ...now.get(r.id) })), ...[...now.values()].filter((r) => !all.world[set].some((x) => x.id === r.id))] }
+    for (const [set, as] of Object.entries(there.sets)) {
+      const has = page[as].rows.map((r) => r.id), its = page[there.things[there.of[set]].as]
+      all.sets[set] = [...all.sets[set].filter((id) => has.includes(id) || !(its.get(id) || there.whole.includes(set))), ...has.filter((id) => !all.sets[set].includes(id))]
+    }
+    // Everything there is of a part is on the screen, so that is what the server has to have counted.
+    for (const p of parts) p.on.subscribe(({ rows, found }) => {
+      const of = p.on.asked.of, those = (p.name === p.all ? all.world[p.all] : all.world[p.all].filter((r) => all.sets[p.name].includes(r.id))).filter((r) => !p.of || r[p.of] === of)
+      if (found !== those.length || rows.length !== found) throw new Error(`the server found ${found} ${p.name} and sent ${rows.length}, and there are ${those.length}`)
+    })()
     for (const [n, as] of Object.entries(there.numbers)) all.numbers[n] = page[as].value
     results.push({ ...(refused === undefined ? {} : { refused }), ...all })
   }

@@ -71,22 +71,16 @@ So looking through 10,000 is quick, and drawing them is what takes time. A list 
 
 ## When a server keeps the data
 
-Then the same four sentences are one question, and the page doesn't need the rest:
+A list with "… at a time" is then looked through by [the server](../targets/server.md#long-lists), which sends only what is on the screen and how many match. Without that sentence the whole list is on the screen, so the page has it and looks for itself.
 
-```
-{"list":"open issues","words":["ana","link"],"in":["title","author"],"where":{"stage":"open"},"order":{"by":"due","down":true},"first":20}   →   {"found":312,"rows":[…]}
-```
+**It is the same sentence either way.** Both use one file, `match.ts`. 500 questions made at random, about texts with é in one and in two parts, ß, İ, ı, ligatures, capitals, `%`, `_` and quotes, gave the same ones in the same order in Chromium and on the server. The page says which language it sorts texts by.
 
-What that needs, for it to be the same sentence:
+An issue has a title, a note, a person and two comments. In Chromium beside a server on the same busy computer, the middle of three:
 
-1. **Who may see something is asked first,** see above, and also for the name of what it belongs to.
-2. **The same letters.** What Postgres and MySQL take for equal differs from the above and from each other. So the server keeps each searched field a second time, folded, and looks in that with `LIKE`, with `%`, `_` and `\` taken as they
-   are. Without an index made for that, a database reads all of them each time. Which index, on Postgres and on MySQL, hasn't been tried.
-3. **One order,** ending with the id, so that equal ones don't move about between "20" and "40". For a text the server needs the order of one language that is said once, as a browser sorts by whose it is.
-4. **The first 40, and not "20 after the 20th".** Something may have been added at the top. It costs more the further someone goes, which is what search is for.
-5. **It is asked again** when anything it could be about changes, and an answer to an older question is thrown away.
+MEASURED
 
-The facts that patterns get, and the published form, are already the question above, so a page only has to send it. That isn't built: [a server](../targets/server.md) sends every page all that its lists have, with the fields that are searched, filtered and sorted by, and the page finds in that. So it goes on while others change things, and nothing is asked for each letter typed.
+**SQLite isn't asked.** Its `LIKE` takes é and É for two letters, and all there is is in the server's memory anyway. A folded copy of 100,000 texts in SQLite was looked through in 35 to 200 ms, and in memory in 140 to 200 ms. Its index for parts of words (FTS5, trigram) took 59 ms for a word that is in
+many and 0.1 ms for one in two of them, but knows nothing shorter than three letters, took four seconds to fill, and counts before anyone can say who may see what. So nothing is won by it yet. For Postgres and MySQL nothing was tried.
 
 ## The facts for patterns
 

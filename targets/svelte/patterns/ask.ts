@@ -17,7 +17,7 @@ const said = (a: Asked, all: Row[]) => (all.length > 1 ? `${all.length} ${a.many
 export «if seam»async «end»function asks(run: () => unknown) {
   const gone = «if seam»await «end»«bring "would" from "given"»(run)
   if (!gone) return // a rule says no, which the page then says
-  const all = ASKED.map(({ list }) => list.rows.filter((x) => gone(list as never, x.id)))
+  const all = ASKED.map(({ list }) => «if seam»gone.all(list as never)«else»list.rows.filter((x) => gone(list as never, x.id))«end»)
   const parts = ASKED.flatMap((a, i) => (all[i]!.length ? [said(a, all[i]!)] : []))
   if (!parts.length) return void run()
   hear({ text: `Remove ${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0]}?`, run: () => void run() })

@@ -3,8 +3,11 @@
 import type { Rows, Table } from './given'
 «brought»
 
-export type Field = { name: string; as: string; type: 'flag' | 'text' | 'number' | 'date' | 'choice' | 'ref'; options?: string[]; to?: string }
-export type List = { name: string; table: Table<any>; shown: Rows<any>[]; reads: Field[] }
+import type { Field, Part } from './match'
+
+export type { Field }
+/** `shown`: whoever may see it sees those in any of these, and `whole` are the ones they are sent all of, wherever they are on the page. */
+export type List = { name: string; table: Table<any>; shown: Rows<any>[]; whole: Rows<any>[]; reads: Field[] }
 
 /** Does something as this person, or as nobody. */
 «if logic.me»
@@ -25,13 +28,32 @@ export const kept: { name: string; table: Table<any>; single?: true; fields: Fie
 export const lists: List[] = [
   «each l in seam.lists»
   «if l.shown»
-  { name: «quoted l.list.name», table: «show l.list as list», shown: [«each s in l.shown»«show s as list»«between», «end»], reads: [«each f in l.fields»«if f.read»«show f as source-field», «end»«end»] },
+  { name: «quoted l.list.name», table: «show l.list as list», shown: [«each s in l.shown»«show s as list»«between», «end»], whole: [«each s in l.whole»«show s as list»«between», «end»], reads: [«each f in l.fields»«if f.read»«show f as source-field», «end»«end»] },
   «end»
   «end»
 ]
 export const sets: [name: string, set: Rows<any>][] = [«each s in seam.sets»[«quoted s.name», «show s as list»]«between», «end»]
 export const numbers: [name: string, number: { value: number }][] = [«each n in seam.numbers»[«quoted n.name», «show n as number»]«between», «end»]
 
+/** Lists that are shown some at a time. Someone looks for something in them here, and is only sent what is on the screen. */
+export const parts: ({ name: string; list: string; set: Rows<any> } & Part)[] = [
+  «each p in seam.parts»
+  {
+    name: «quoted p.at», list: «quoted p.all.name», set: «show p.list as list»,«if p.of» of: «quoted camel p.of.by»,«end»
+    search: [«if p.search»«each f in p.search.fields»«show f as source-field»«between», «end»«end»], filters: [«each f in p.filters»«show f as source-field»«between», «end»],
+    names: { «each n in p.names»«quoted n.name»: «quoted camel n.shown», «end»},
+    sorts: [«each s in p.sorts»«show s as seam-order»«between», «end»], own: «show p.own as seam-order»,
+  },
+  «end»
+]
+/** Each of these has a page of its own, by what is in this field. */
+export const ones: { list: string; by: string }[] = [«each o in seam.ones»{ list: «quoted o.list.name», by: «quoted camel o.by» }«between», «end»]
+/** Of these, only what belongs to something that is sent goes with it. `own`: only what belongs to the one whose page is open. */
+export const near: { list: string; set: Rows<any>; by: string; to: string; own: boolean }[] = [
+  «each n in seam.near»
+  { list: «quoted n.all.name», set: «show n.list as list», by: «quoted camel n.by», to: «quoted n.to.name», own: «if n.own»true«else»false«end» },
+  «end»
+]
 /** Forms: only these fields can be said of something new. */
 export const adds: { name: string; table: Table<any>; fields: Field[] }[] = [
   «each a in seam.adds»

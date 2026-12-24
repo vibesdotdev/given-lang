@@ -368,13 +368,13 @@ describe('given lift', () => {
 describe.skipIf(!open)('given build --look', () => {
   // What is broken in each: a file of the page, what is in it, and what is there instead.
   const mistakes: [string, string, string, string][] = [
-    ['takes any word for enough', 'find.ts', 'words.every', 'words.some'],
-    ['looks at capitals', 'find.ts', '? text.toUpperCase()', '? text'],
-    ['looks at accents', 'find.ts', ".replace(/[\\u0300-\\u036f]/g, '')", ''],
-    ['finds only whole texts', 'find.ts', 'x.includes(w)', 'x === w'],
-    ['filters the wrong way around', 'find.ts', '!chosen || chosen ===', '!chosen || chosen !=='],
+    ['takes any word for enough', 'logic/match.ts', 'words.every', 'words.some'],
+    ['looks at capitals', 'logic/match.ts', '? text.toUpperCase()', '? text'],
+    ['looks at accents', 'logic/match.ts', ".replace(/[\\u0300-\\u036f]/g, '')", ''],
+    ['finds only whole texts', 'logic/match.ts', 'x.includes(w)', 'x === w'],
+    ['filters the wrong way around', 'logic/match.ts', '!chosen || chosen ===', '!chosen || chosen !=='],
     ['has an order that is another', 'Issues.svelte', "sort === \"-points\" ? b.points - a.points", "sort === \"-points\" ? a.points - b.points"],
-    ['puts what has no date first', 'find.ts', '!a ? 1 : !b ? -1', '!a ? -1 : !b ? 1'],
+    ['puts what has no date first', 'logic/match.ts', '!a ? 1 : !b ? -1', '!a ? -1 : !b ? 1'],
     ['shows one too many', 'Issues.svelte', '.slice(0, $theSearch.shown)', '.slice(0, $theSearch.shown + 1)'],
     ['shows one more each time', 'find.ts', 'now.shown + step', 'now.shown + 1'],
     ['says that there is nothing when nothing matches', 'Issues.svelte', "{narrows($theSearch) ? 'Nothing matches.' : 'Nothing here.'}", 'Nothing here.'],

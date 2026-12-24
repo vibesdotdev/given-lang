@@ -73,6 +73,7 @@ type.choice = «each o in options»«quoted o»«between» | «end»
 type.ref = number /* «to.one» */
 
 source-field = { name: «quoted name», as: «quoted camel name», type: «quoted kind»«if kind is "choice"», options: [«each o in options»«quoted o»«between», «end»]«else if kind is "ref"», to: «quoted to.name»«end» }
+seam-order = { at: «quoted at», as: «quoted camel by», type: «quoted kind»«if kind is "choice"», options: [«each o in options»«quoted o»«between», «end»]«else if kind is "ref"», to: «quoted to.name»«end», down: «if down»true«else»false«end» }
 
 # Words that can't be the name of something.
 reserved = arguments await break case catch class const continue debugger default delete do else enum eval export extends false finally for function if implements import in instanceof interface let new null package private protected public return static super switch this throw true try typeof var void while with yield

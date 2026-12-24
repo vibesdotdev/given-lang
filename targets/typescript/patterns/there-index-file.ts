@@ -1,6 +1,6 @@
 import { start«if logic.me», signedIn«end» } from './given'
 
-export { change, look, refusal, start } from './given'
+export { change, look, «if seam.finds»pageOf, partOf, «end»refusal, start } from './given'
 «each l in seam.lists»
 export * from './things/«file l.name»'
 «end»
