@@ -57,6 +57,7 @@ form.onsubmit = async (e) => {
   button.disabled = true
   const said = Object.fromEntries(fields.map((f) => { const box = form.elements.namedItem(f.name); return [f.name, f.type === 'flag' ? box.checked : f.type === 'number' ? Number(box.value) : box.value] }))
   const is = await ask(fields.length ? { with: said } : {})
+  if (is.done) new BroadcastChannel('given').postMessage('came in') // the other tabs here have the same cookie from now on
   if (is.done) return location.replace('/') // which also takes the link out of where the browser has been
   why.textContent = is.refused ?? is.cannot ?? is.failed ?? 'That did not work.'
   button.disabled = false

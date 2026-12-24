@@ -37,7 +37,8 @@ export type Tab = Pick<Place, 'getByRole' | 'locator'> & {
   url(): string
   close(): Promise<void>
 }
-type Browser = { newPage(o: object): Promise<Tab>; close(): Promise<void> }
+/** Tabs that are opened in one `newContext` have the same cookies, as in one browser. */
+type Browser = { newPage(o: object): Promise<Tab>; newContext(): Promise<{ newPage(): Promise<Tab>; close(): Promise<void> }>; close(): Promise<void> }
 /** Bun's tests don't look where NODE_PATH says, so it is asked for by its place. */
 export async function browser(): Promise<Browser | undefined> {
   const places = [process.cwd(), ...(process.env.NODE_PATH ?? '').split(delimiter).filter((p) => p).map((p) => join(p, 'playwright'))]

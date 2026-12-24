@@ -295,4 +295,11 @@ function follow() {
   mine.onerror = () => { setTimeout(() => { if (mine === news && mine.readyState !== 1) { why(words.late); if (mine.readyState === 2) follow() } }, 3000) }
 }
 /** Starts, with what there is before anything is shown. `at`: where the server is, when that isn't where the page came from. */
-export async function start(says: typeof words, at = ''): Promise<void> { words = says; where = at; follow(); if (globalThis.location || at) await look() }
+export async function start(says: typeof words, at = ''): Promise<void> {
+  words = says
+  where = at
+  // Somebody came in, in another tab. The server can't tell a page that, as it only knows whom a page asked for.
+  if (globalThis.location) new BroadcastChannel('given').onmessage = () => { another(); void look() }
+  follow()
+  if (globalThis.location || at) await look()
+}

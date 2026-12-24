@@ -645,7 +645,7 @@ describe('a part of a long list', () => {
     if (!it.open) return
     expect((await ada.ask({ do: 'add', set: 'people', with: { name: 'Bob', email: 'bob@x.org' } })).done).toBe(true)
     const wrong: string[] = []
-    const tab = await it.open.newPage({})
+    const browser = await it.open.newContext(), tab = await browser.newPage()
     tab.on('pageerror', (e) => wrong.push(e.message))
     const text = () => tab.evaluate(() => document.body.innerText)
     const has = (what: string) => until(what, async () => (await text().catch(() => '')).includes(what)).catch(async (e) => { throw new Error(`${e.message}, but\n${await text()}`) })
@@ -681,11 +681,16 @@ describe('a part of a long list', () => {
     await until('the search', async () => tab.url().includes('cret'))
     await Bun.sleep(700)
     expect(await seen()).toEqual([])
-    // And when somebody else signs in while the page stays as it is, as from another tab.
+    // And when somebody else comes in from another tab, while the page stays as it is.
+    const elsewhere = async () => {
+      const his = await link((await ada.view()).world.people.find((x: any) => x.name === 'Bob').id), other = await browser.newPage()
+      await other.goto(`${it.url}/given/enter#${his}`)
+      await other.getByRole('button', { name: 'Come in as Bob' }).click()
+      await has('Signed in as Bob')
+      await other.close()
+    }
     await looksAround()
-    const his = await link((await ada.view()).world.people.find((x: any) => x.name === 'Bob').id)
-    await tab.evaluate(async (link) => { for (const [path, what] of [['leave', {}], ['enter', { link }]] as const) await fetch(`/given/${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(what) }) }, his)
-    await has('Signed in as Bob')
+    await elsewhere()
     await until('nothing of hers', async () => !(await text()).includes('secret'))
     await watches()
     await add(ada, 1, 'secret 501')
@@ -696,7 +701,12 @@ describe('a part of a long list', () => {
     await Bun.sleep(700)
     expect(await seen()).toEqual([])
     await has('Signed in as Bob')
+    // A page that knows that nobody is signed in hears of it too.
+    await tab.getByRole('button', { name: 'Sign out' }).nth(0).click()
+    await has('You aren’t signed in')
+    await elsewhere()
     expect(wrong).toEqual([])
+    await browser.close()
   }, 150_000)
   test('someone who signs out while they follow parts of it hears nothing more, and what they had is worth nothing', async () => {
     const late = client(it.url), part = { search: '', by: {}, sort: '', shown: 3 }
