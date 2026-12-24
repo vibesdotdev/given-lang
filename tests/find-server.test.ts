@@ -179,7 +179,7 @@ it('a page asks as someone types, and Back, a reload and "Show more" keep what w
   await tab.locator('.find select').nth(0).selectOption('open')
   const both = await find({ search: 'ss', by: { stage: 'open' } })
   await until('the open ones among them', async () => (await shown(tab)).join() === both.ids.join())
-  await until('it in the address', async () => tab.url().includes('issues.stage=open'))
+  await until('it in the address', async () => (await tab.evaluate(() => location.search)).includes('issues.stage=open'))
   await tab.reload()
   await until('the same after a reload', async () => (await shown(tab)).join() === both.ids.join())
   await tab.goBack()
@@ -318,6 +318,19 @@ Show a way to sort issues by points, author, team and title.
 Show 2 issues at a time.
 Each issue has a "Close" button to mark that issue as closed.
 `
+/** Less of the same, so that there is less to try. */
+const LESS = `A person has a name and a shy flag.
+An issue has a title, a note and a private flag and belongs to a person as author.
+Whenever a person is removed, remove issues with author equals that person.
+Given the signed-in person as me.
+Only show an issue when its private is false or its author is me.
+Only show the name of a person when its shy is false.
+Only show the note of an issue when its author is me.
+Show issues as a list with title and author.
+Show a search box for issues by note and author.
+Show a way to sort issues by author.
+Show 1 issue at a time.
+`
 /** Ana, who is 1, looks. She sees all of her own issues, 1 and 5. 3 is private and Bo's, team 2 is secret, and Bo is shy. `other`: all that she may not see is different. */
 const situation = (other: boolean) => {
   const by = <T,>(a: T, b: T) => (other ? b : a)
@@ -387,7 +400,7 @@ for (const [what, file, from, to] of FAULTS) test(`a server that tells by ${what
   const f = join(shelf, 'typescript/files', file), text = readFileSync(f, 'utf8')
   expect(text.split(from)).toHaveLength(2)
   writeFileSync(f, text.replace(from, () => to))
-  const built = made(at, SHY, MADE, shelf, '--even-if-unsure')
+  const built = made(at, LESS, MADE, shelf, '--even-if-unsure')
   expect(built.err).toMatch(/gives away that something hidden is there|the server found/)
   expect(existsSync(join(at, 'out/app/svelte'))).toBe(false)
 }, 200_000)

@@ -103,8 +103,12 @@ async function givesAway(server, ask, { names, cases }) {
   let tried = 0
   let idle = 0
   /** What a part of a long list shows: how many there are, which come first, and what is found. Something else that is hidden, or nothing hidden at all, may make no difference to that. */
-  const tellsOf = async (all, world, me) => {
-    if (!there.parts.length) return
+  const tellsOf = async ({ world, me }) => {
+    await ask('situation', { world })
+    const all = await ask('all', { me })
+    if (!all.seen) return
+    const shown = (set) => all.seen.world[set] ?? []
+    if (!there.parts.some((p) => shown(p.all).length)) return // then no list has anything to tell
     const same = JSON.stringify([all.seen.world, all.seen.sets])
     const views = async (looks) => { const out = []; for (const l of looks) { const r = await fetch(`${server}/given/view?as=${me}&look=${encodeURIComponent(JSON.stringify(l))}`); const { view } = await r.json(); out.push(JSON.stringify([r.status, view?.parts, view?.world, view?.sets])) } return out }
     for (const [set, rows] of Object.entries(world)) for (const r of rows) {
@@ -113,12 +117,11 @@ async function givesAway(server, ask, { names, cases }) {
       const others = Object.keys(r).filter((f) => f !== 'id' && !(its && f in its)).map((f) => ({ key: `${set} ${f}`, texts: [r[f], other(set, f, r[f])], f, world: put({ ...r, [f]: other(set, f, r[f]) }) }))
       if (!its) others.push({ key: set, texts: Object.values(r), world: put() })
       for (const { key, f, texts, world: another } of others) {
-        if ((often[`part ${key}`] ?? 0) >= 6) continue
+        if ((often[`part ${key}`] ?? 0) >= MOST_OFTEN) continue
         await ask('situation', { world: another })
         const now = await ask('all', { me })
         if (JSON.stringify([now.seen.world, now.seen.sets]) !== same) continue // that something is hidden can also hide or show something else
         often[`part ${key}`] = (often[`part ${key}`] ?? 0) + 1
-        idle = 0
         const looks = there.parts.flatMap((p) => {
           const base = { search: '', by: {}, sort: '', shown: p.shows, ...(p.of && { of: shown(p.all)[0]?.[p.of] ?? 0 }) }
           const typed = p.asks ? texts.filter((x) => typeof x === 'string' && x).map((search) => ({ search, shown: 100 })) : []
@@ -134,6 +137,13 @@ async function givesAway(server, ask, { names, cases }) {
       }
     }
   }
+  if (there.parts.length) {
+    // The more there is the more there is to tell, so those with the most come first.
+    const size = ({ world }) => Object.values(world).reduce((n, rows) => n + rows.length, 0)
+    const all = [...new Map(cases.map((c) => [JSON.stringify([c.world, c.me]), c])).values()].sort((a, b) => size(b) - size(a))
+    const most = all.filter((c) => size(c) * 2 >= size(all[0]))
+    for (let i = 0; i < most.length && i < 200; i++) { const wrong = await tellsOf(most[(i * 7919) % most.length]); if (wrong) return { tried, wrong } }
+  }
   const step = cases.length % 7919 ? 7919 : 1 // a prime, so that each has its turn, and those that are alike don't come together
   for (let i = 0; i < cases.length && idle < 400; i++) {
     const { world, me } = cases[(i * step) % cases.length]
@@ -147,8 +157,6 @@ async function givesAway(server, ask, { names, cases }) {
     if (!all.seen) return { tried }
     const shown = (set) => all.seen.world[set] ?? []
     const hidden = (set) => (all.world[set] ?? []).find((r) => !shown(set).some((x) => x.id === r.id))
-    const told = await tellsOf(all, world, me)
-    if (told) return { tried, wrong: told }
     const links = (t) => Object.entries(t.links ?? {}).filter(([f, to]) => f && hidden(to))
     /** What is asked, for this id. `about`: it is about that one itself, so nothing at all may come of it. */
     const ways = []
