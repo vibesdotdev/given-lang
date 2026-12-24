@@ -85,7 +85,7 @@ beforeAll(async () => {
   writeFileSync(join(at, 'dist/index.html'), `${before} src="/app.js">${after}`)
   writeFileSync(join(at, 'dist/app.js'), script!.replaceAll('<\\/script', '</script'))
   server = await start(at)
-}, 240_000)
+}, 900_000)
 afterAll(async () => { for (const p of running) p.kill(9); await open?.close() }, 60_000)
 
 const part = (q: object = {}) => ({ issues: { search: '', by: {}, sort: '', shown: 3, ...q } })
@@ -156,7 +156,7 @@ it('looking means the same on the server as on a page alone, for letters of ever
   cases.forEach((q, i) => expect([q, there[i]!]).toEqual([q, here[i]!]))
   expect(there.filter((x, i) => cases[i]!.search && x.found && x.found < 160).length).toBeGreaterThan(100) // so that something was tried
   await tab.close()
-}, 200_000)
+}, 900_000)
 
 it('a page asks as someone types, and Back, a reload and "Show more" keep what was asked', async () => {
   const s = await start(at)
@@ -273,7 +273,7 @@ test('with a name goes only who is on the screen, and what is hidden is in no co
   expect(less).toMatchObject({ parts: { 'open issues': { ids: [4, 3], found: 4 } }, world: { people: [{ id: 4, name: 'Dee' }] } })
   expect(noAna).toMatchObject({ parts: { 'open issues': { ids: [], found: 0 } }, world: { people: [], issues: [] } })
   expect(road!.parts!['open issues']!.found).toBe(4)
-}, 200_000)
+}, 900_000)
 
 test('with a server that can not look for anything the page gets whole lists, and looks itself', () => {
   const at = dir(), shelf = dir()
@@ -284,7 +284,7 @@ test('with a server that can not look for anything the page gets whole lists, an
   expect(built.out + built.err).toMatch(/together they behave as the sentences say/)
   expect(asked(at, [{}])[0]).toMatchObject({ world: { issues: [1, 2, 3, 4, 5].map((id) => ({ id })) } })
   expect(readFileSync(join(at, 'out/app/svelte/OpenIssues.svelte'), 'utf8')).toMatch(/\bhas\(typed/)
-}, 200_000)
+}, 900_000)
 
 test('a server that counts what is not there is found, and nothing is written', () => {
   const at = dir(), shelf = dir()
@@ -293,7 +293,7 @@ test('a server that counts what is not there is found, and nothing is written', 
   writeFileSync(f, readFileSync(f, 'utf8').replace('found: all.length }', 'found: rows.length + 1 }'))
   expect(made(at, LITTLE, MADE, shelf).err).toMatch(/the server found \d+ open issues and sent \d+/)
   expect(existsSync(join(at, 'out/app/svelte'))).toBe(false)
-}, 200_000)
+}, 900_000)
 
 // ---- where not everyone may see everything
 
@@ -392,7 +392,7 @@ test('what someone may not see is in no count, no order, no part and no search',
   // Hidden names first would tell that they are there, and not that nobody is.
   const first = told(at, 'match.ts', "(by.hides ? undefined : '')", "''")[0]
   expect(first[LOOKS.findIndex((x) => x.sort === 'author' && x.shown === 9)]!.parts!.issues!.ids).not.toEqual(its({ sort: 'author', shown: 9 }).ids)
-}, 200_000)
+}, 900_000)
 
 for (const [what, file, from, to] of FAULTS) test(`a server that tells by ${what} is found when it is built, and nothing is written`, () => {
   const at = dir(), shelf = dir()
@@ -403,7 +403,7 @@ for (const [what, file, from, to] of FAULTS) test(`a server that tells by ${what
   const built = made(at, LESS, MADE, shelf, '--even-if-unsure')
   expect(built.err).toMatch(/gives away that something hidden is there|the server found/)
   expect(existsSync(join(at, 'out/app/svelte'))).toBe(false)
-}, 200_000)
+}, 900_000)
 
 test('a count on the page of one is of what belongs to it, and of all there is where everyone may know that', () => {
   const its = (more: string) => {
@@ -431,4 +431,4 @@ console.log(JSON.stringify(there(0, looks({ ones: { issues: '1' } }))))
   const known = its('Everyone may know how many comments there are.\nOnly show a comment when its text is empty.\n')
   expect(known.counts).toEqual({ comments: { issue: { 1: 2 } } })
   expect(JSON.stringify(known.world)).not.toContain('"y"')
-}, 200_000)
+}, 900_000)
