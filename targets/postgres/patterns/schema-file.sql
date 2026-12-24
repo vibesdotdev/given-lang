@@ -66,6 +66,9 @@ BEGIN;
 «show q as answer-file»
 
 «end»
+«if not logic.things»
+
+«end»
 COMMIT;
 «each t in logic.things»
 «if t.today»

@@ -1,7 +1,7 @@
 # Design: no language is built in
 
 **The criticism.** Given said a program can become anything, yet six targets were part of it: Blood, TypeScript, Svelte, SQLite, Postgres and MySQL.
-Everyone got all six, whichever they used. They also had a way in that nobody else has. TypeScript, Svelte and SQLite have left since. A target of your own gets a JSON message
+Everyone got all six, whichever they used. They also had a way in that nobody else has. TypeScript, Svelte, SQLite and Postgres have left since. A target of your own gets a JSON message
 and has to work out the rest. It can write logic, but it can't have its page looked at, its database checked, or its code read back.
 
 **The idea.** Given knows what an app is, and no language. A target says how each part of an app is written in its language. Given does
@@ -11,8 +11,8 @@ everything else, for every target alike, and none is part of the program.
 
 | Part | Today | Lines of Blood |
 |---|---|---|
-| Writing code | three writers inside, for Blood, Postgres and MySQL. TypeScript, Svelte and SQLite are [folders](https://github.com/vibesdotdev/given-lang/tree/main/targets) that nobody has before asking for them | 2,430 |
-| Trying it on databases | inside, for Postgres and MySQL | 204 |
+| Writing code | two writers inside, for Blood and MySQL. TypeScript, Svelte, SQLite and Postgres are [folders](https://github.com/vibesdotdev/given-lang/tree/main/targets) that nobody has before asking for them | 2,060 |
+| Trying it on databases | inside, for MySQL | 160 |
 | Looking at a page | inside, for [any page that can be started](looking.md) | 1,300 |
 | Reading code back | inside, for TypeScript and Svelte | 1,780 |
 | Looking at data | inside, for SQLite | 365 |
@@ -136,7 +136,7 @@ Each step leaves everything working, and from step 3 on ends with [an app](../ap
 3. **`given add` and `given run`.** TypeScript and Svelte leave the program. Done: they come from the release.
 4. **A server, and different languages in one app:** a page in Svelte and a server in Blood first, then one endpoint in TypeScript, then a section in Blood.
 5. **Looks and your own components,** then several pages.
-6. **SQLite, Postgres, MySQL, Blood, and reading code back** leave too. A test says that the program names no language. SQLite has left, and [the others have a plan](#what-the-others-take).
+6. **SQLite, Postgres, MySQL, Blood, and reading code back** leave too. A test says that the program names no language. SQLite and Postgres have left, and [the others have a plan](#what-the-others-take).
 7. **A page target that isn't Svelte,** written with nothing but this document. If Given has to change for it, this was only made for Svelte.
 
 ## What the first step showed, for logic
@@ -185,27 +185,41 @@ that with [`otherwise`](folder.md). Both were asked the same for every sample, a
 
 **An app without a page now has two targets that fit,** SQLite and TypeScript. Before either is added, `given build` names both and picks neither. With one added it takes that one.
 
+## What Postgres showed
+
+Postgres is written from [targets/postgres](https://github.com/vibesdotdev/given-lang/tree/main/targets/postgres): 868 lines of patterns, and 125 of shell and SQL that try the result in a real Postgres. That took the place of
+398 lines of Blood for Postgres alone, and of its side of what it shared with MySQL.
+
+**What a change waits for is a fact.** Two changes at once can each be fine and be wrong together, so a change has to wait for some of the others. Which ones takes working out what every rule looks
+at, and no pattern can. `logic.turns` says it for each list and each kind of change: which rows to hold, which numbers to wait for, and in which order. It is made in 257 lines that know no
+database. The patterns say how Postgres holds and waits.
+
+**So is which rows to look at again.** A rule about bookings and their rooms has to look at the bookings of a room that changed. `watch` of a rule says how to get from what changed to what that can
+have moved, as steps from one list to the next, and nothing when it could be any row.
+
+**One row, five ways to write its fields:** `NEW."open"`, `it."open"`, `"rooms"."open"`, `x."open"`, and `(e.was->>'open')::boolean` for a row as it was. `«know at …»` was made for two, and
+does for five.
+
+**What is written stayed the same to the letter,** for every sample and example, and for more than a thousand other programs, most of them made at random.
+
 ## What the others take
 
 Lines are of Blood, without what is shared. This is a plan, and none of it has been tried.
 
 | | What it is made of | Becomes | What is hard |
 |---|---|---|---|
-| **Postgres** | 398, and 82 of SQL that try it | patterns, and a program that tries it | its program has to reach Postgres. `psql` is what is used today |
 | **MySQL** | 714, and 45 of SQL that try it | about 300 lines are SQL that hardly changes, and become files. The rest patterns | see below |
-| **both** | 455 in `to_server.blood`, 255 in `to_sql.blood`, 204 that try it | patterns that each has for itself, and new facts | who waits for whom |
+| | 438 in `to_server.blood`, 258 in `to_sql.blood`, 160 that try it | patterns | the facts are there, since Postgres |
 | **Blood** | 608 | patterns, together with [the server](../mix/README.md) | a type for each kind of field, and finding a row before it is used. It is compiled once, with every change in it |
 | **Reading code back** | 1,780 | not looked into | the parsers are made for one language each |
 | **`given data`** | 269, and 96 that reach SQLite | stays for now | it reads somebody else's file, before there is an app |
 
-- **What a change waits for stays in Given.** `reach.blood` works out which rows a rule looks at, in 574 lines that know no database. Today only our writers can ask it. It has to
-  become facts, which is the first step and serves both.
 - **MySQL can't look at a table while it changes it.** So what a step does is put aside first and done after, and today that is found by reading the SQL that was just written, line by
   line (`asides`). A pattern can't do that. Either Given says of each step that it looks at what it changes, or MySQL has a program for that part. The first is better if it works, as the
   next database may have the same limit.
-- **How to reach a database from a folder** isn't decided. Its own program can start `psql` and `mysql`, as Given does today. That needs nothing new, but each has its own way to say where the database is.
+- **How to reach a database from a folder:** its own program starts `mysql`, as Postgres' starts `psql`. Each finds the database the way it always does.
 
-In this order: the facts from `reach.blood`, Postgres, MySQL, then `to_sql.blood` and `to_server.blood` go. Blood goes by itself, with the server.
+In this order: MySQL, then `to_sql.blood` and `to_server.blood` go. Blood goes by itself, with the server.
 
 ## What could be wrong with this
 
