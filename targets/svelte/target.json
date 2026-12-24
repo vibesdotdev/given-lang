@@ -23,12 +23,15 @@
     { "write": "Ask.svelte", "copy": "files/Ask.svelte", "if": "page.confirms" },
     { "write": "find.css", "copy": "files/find.css", "if": "page.finds" },
     { "write": "find.ts", "copy": "files/find.ts", "if": "page.finds" },
+    { "write": "parts/hands.ts", "copy": "files/hands.ts", "if": "page.draws" },
+    { "write": "parts/parts.css", "copy": "files/parts.css", "if": "page.draws" },
     { "write": "layout.css", "copy": "files/layout.css" },
     { "write": "page.css", "copy": "files/page.css" },
     { "write": "page.ts", "copy": "files/page.ts" },
     { "write": "App.svelte", "by": "app", "if": "not page.pages" },
     { "write": "App.svelte", "by": "app-pages", "if": "page.pages" }
   ],
+  "parts": { "write": "parts/«safe pascal part».svelte", "begin": "part-begin", "told": "part-told", "reader": ["node", "./part.mjs"] },
   "needs": [
     { "program": "node", "name": "Node", "least": "22.18", "from": "https://nodejs.org" },
     { "program": "npm", "or": ["bun"], "from": "https://nodejs.org" }

@@ -1,0 +1,268 @@
+namespace given.english
+
+// The parts that somebody drew, beside the app that they are for: dinner.given has its own in parts/dinner. guests.svelte there is the one in use,
+// an ordinary file that anyone may change. versions/ has every one that was ever kept, and parts.json what each was made from, so that the same
+// sentences give the same app without asking anyone again.
+
+/// How a target has its parts: what the file is called, the pattern of one to start from, the pattern of what whoever draws it is told, and the
+/// program that reads one and says what in it isn't allowed. design/parts says what that is asked and what it answers.
+pub struct Drawn { write: str, begin: str, told: str, reader: Vec<str> }
+
+/// What a part was made from. Any of these being different means that it was made for something else.
+/// `gets`: all that it is handed, and what can be done with it. `like`: each file with the hash of what was in it. `target`: how that target has its parts.
+@derive(Eq)
+pub struct MadeFrom { sentence: str, gets: str, like: Vec<(str, str)>, target: str }
+/// `by`: "hand", or the program that was asked. `asked`: what someone said should be different.
+pub struct Version { n: u64, by: str, asked: str = "", from: MadeFrom, file: str }
+/// Everything that was kept of one. `file`: what it is called, with its ending. `now`: which of them is in use.
+pub struct KeptPart { file: str, now: u64, versions: Vec<Version> }
+
+/// One on the page, and what there is of it. `text`: what is in its file now.
+pub struct PartHere { n: str, m: Drawing, name: str, file: str, from: MadeFrom, text: Option<str>, kept: Option<KeptPart> }
+
+/// Where the parts of this app are.
+pub fn parts_at(path: str) -> str { let name = base_name(path); "${if std.text.contains(path, "/") { cut(path, 0, std.text.rfind(path, "/") ?? 0) } else { "." }}/parts/${if name.ends_with(".given") { cut(name, 0, name.len - 6) } else { name }}" }
+
+/// All that a part is handed, in words. It is what changes when the sentence means something else for whoever draws it.
+pub fn Spec.gets_said(s: Spec, p: Drawing) -> str {
+    let out: Vec<str> = []
+    if !p.list().is_empty() {
+        let t = s.table(p.list())
+        let all: Vec<str> = p.fields.map { c => match c { .Count { set, by } => "how many ${s.counted(set)} by $by", .Field { name } => if name == "id" { "id" } else { let f = field_in(t, name); "$name (${s.kind_said(f)})" } } }
+        out.push("${p.list()}: ${std.text.join(all, ", ")}")
+        if p.order is .Some(o) { out.push(s.order_said(p.list(), o)) }
+        for h in p.hands { out.push("${if h.puts { "put on" } else { "add with" }} ${h.field}: ${std.text.join(s.places_of(t, field_in(t, h.field)).map { v => lit_plain(v) }, ", ")} (${s.kind_said(field_in(t, h.field))})") }
+    }
+    for x in p.facts() { out.push(match x { .Number { name } => "$name (number)", .Value { field, set } => "$field (${s.kind_said(field_in(s.table(set), field))})", _ => "" }) }
+    std.text.join(out, "\n")
+}
+fn Spec.kind_said(s: Spec, f: Field) -> str { match f.kind { .Choice => std.text.join(f.options, " or "), .Ref => { let to = s.named(f.to); if name_field(to) is .Some(x) { "${an(f.to)} by ${x.name}" } else { an(f.to) } }, _ => kind_name(f.kind) } }
+
+// ---- parts.json
+
+fn from_told(mut j: Json, f: MadeFrom) {
+    j.says("sentence", f.sentence)
+    j.says("gets", f.gets)
+    j.key("like")
+    j.open('{')
+    for x in f.like { j.says(x.0, x.1) }
+    j.close('}')
+    j.says("target", f.target)
+}
+/// A line for each version, so that Git shows what was added.
+fn kept_text(all: Vec<KeptPart>) -> str {
+    let parts = all.map { p =>
+        let lines = p.versions.map { v =>
+            let j = Json.new()
+            j.open('{')
+            j.count("n", v.n)
+            j.says("by", v.by)
+            if !v.asked.is_empty() { j.says("asked", v.asked) }
+            from_told(mut j, v.from)
+            j.says("file", v.file)
+            j.close('}')
+            "    ${std.text.from_utf8_lossy(j.out)}"
+        }
+        "  ${std.json.encode<str>(p.file)}: {\"now\": ${p.now}, \"versions\": [\n${std.text.join(lines, ",\n")}\n  ]}"
+    }
+    "{\n${std.text.join(parts, ",\n")}\n}\n"
+}
+fn kept_in(text: str) -> Vec<KeptPart> fails { given.Odd } {
+    let v = std.json.decode_value_bytes(text, 16) ?? { fail given.Odd { what: "it is not JSON" } }
+    let .Object { keys, values } = v else { fail given.Odd { what: "it should be a { … }" } }
+    let out: Vec<KeptPart> = []
+    for i in 0..keys.len() {
+        if unsafe_path(keys[i]) is .Some(why) { fail given.Odd { what: "${plain(keys[i])} can't be a part, as $why" } }
+        let p = KeptPart { file: keys[i].clone(), now: given.number(given.need(values[i], "now")?)?.to_u64(), versions: [] }
+        for x in given.items(given.need(values[i], "versions")?)? {
+            let like: Vec<(str, str)> = []
+            if given.member(x, "like") is .Some(l) { if l is .Object { keys: ks, values: vs } { for k in 0..ks.len() { like.push((ks[k].clone(), given.text(vs[k])?.to_owned())) } } }
+            p.versions.push(Version { n: given.number(given.need(x, "n")?)?.to_u64(), by: given.text_of(x, "by")?, asked: given.maybe_text(x, "asked")? ?? "", file: given.text_of(x, "file")?,
+                from: MadeFrom { sentence: given.text_of(x, "sentence")?, gets: given.text_of(x, "gets")?, like, target: given.text_of(x, "target")? } })
+        }
+        out.push(p)
+    }
+    out
+}
+pub fn kept_parts(path: str) -> Vec<KeptPart> needs { std.sys.Fs } fails { Stopped, std.sys.IoError } {
+    let at = "${parts_at(path)}/parts.json"
+    if !std.sys.Fs.exists(at)? { return [] }
+    try { kept_in(std.sys.Fs.read_text(at)?)? } catch { given.Odd { what } => fail Stopped { why: "I can't read $at: $what. Get it back as it was, say from Git, or remove it and make the parts again." }, std.Malformed { .. } => fail Stopped { why: "$at is not a text." }, _ => ? }
+}
+/// guests.svelte, and versions/guests.2.svelte for the second that was kept.
+pub fn version_file(file: str, n: u64) -> str { let dot = std.text.rfind(file, ".") ?? file.len; "versions/${cut(file, 0, dot)}.$n${cut(file, dot, file.len)}" }
+
+// ---- what there is
+
+/// What a reference is, by what is in it.
+fn like_hash(path: str, file: str) -> str needs { std.sys.Fs } fails { Stopped, std.sys.IoError } {
+    let dir = cut(parts_at(path), 0, std.text.find(parts_at(path), "/parts/") ?? 0)
+    stays_in(if file.starts_with("./") { cut(file, 2, file.len) } else { file.clone() }, dir)?
+    if !std.sys.Fs.exists("$dir/$file")? { fail Stopped { why: "The part should be like $file, and there is no such file beside $path." } }
+    hash_text(std.sys.Fs.read("$dir/$file")?)
+}
+/// Every part of the app, as this target has them.
+pub fn parts_here(path: str, spec: Spec, k: Kit) -> Vec<PartHere> needs { std.sys.Fs } fails { Stopped, std.sys.IoError } {
+    let all = spec.drawings()
+    if all.is_empty() { return [] }
+    let d = k.drawn ?? { fail Stopped { why: "Statement ${all[0].n} shows something in a way of its own, and ${k.said()} says nothing of how its parts are drawn." } }
+    let kept = kept_parts(path)?
+    let names = spec.part_names()
+    let out: Vec<PartHere> = []
+    for i in 0..all.len() {
+        let file = part_file(d, names[i])
+        let m = all[i].m.clone()
+        let like: Vec<(str, str)> = []
+        for f in m.like { like.push((f.clone(), like_hash(path, f)?)) }
+        let from = MadeFrom { sentence: "${capital(spec.drawing_said(m))}.", gets: spec.gets_said(m), like, target: k.name.clone() }
+        let at = "${parts_at(path)}/$file"
+        let text: Option<str> = if std.sys.Fs.exists(at)? { .Some(try { std.sys.Fs.read_text(at)? } catch { std.Malformed { .. } => fail Stopped { why: "$at is not a text." }, _ => ? }) } else { .None }
+        out.push(PartHere { n: all[i].n.clone(), m, name: names[i].clone(), file: file.clone(), from, text, kept: kept.find { x => x.file == file } })
+    }
+    out
+}
+/// What one is called beside the app: "guests 2" is guests-2.svelte.
+fn part_file(d: Drawn, name: str) -> str { "${name.replace(" ", "-")}${cut(d.write, std.text.rfind(d.write, ".") ?? d.write.len, d.write.len)}" }
+
+/// Is what is in its file one that was kept, and which?
+pub fn PartHere.version(p: PartHere) -> Option<Version> {
+    let .Some(text) = p.text else { return .None }
+    let .Some(k) = p.kept else { return .None }
+    let hash = hash_file(text)
+    let found: Option<Version> = .None
+    for v in k.versions { if v.file == hash && (found.is_none() || v.n == k.now) { found = .Some(v.clone()) } }
+    found
+}
+/// What is different now from what this was made for, in words, or nothing.
+pub fn MadeFrom.changed(now: MadeFrom, was: MadeFrom) -> str {
+    if now.sentence != was.sentence { return "It was made for \"${was.sentence}\"" }
+    for l in now.like { let old = if was.like.find({ x => x.0 == l.0 }) is .Some(x) { x.1.clone() } else { "" }; if old != l.1 { return "${l.0} is not what it was when it was made" } }
+    if now.gets != was.gets { return "What it gets, or where things can go, has changed since it was made" }
+    ""
+}
+/// The parts in use, as the files that a target puts with what it writes. One that was made for something else isn't used: it could look right, and
+/// be about what the sentence said before. Whoever wrote one by hand is taken at their word, as they change it as they go.
+pub fn parts_in_use(path: str, spec: Spec, k: Kit) -> Vec<File> needs { std.sys.Fs } fails { Stopped, std.sys.IoError } {
+    let out: Vec<File> = []
+    if spec.drawings().is_empty() { return out }
+    for p in parts_here(path, spec, k)? {
+        let .Some(text) = p.text else { fail Stopped { why: "Nobody has made the part that statement ${p.n} needs: ${p.from.sentence}\n  To have it made, or to write it yourself: given make $path ${p.n}" } }
+        if p.version() is .Some(v) { let what = p.from.changed(v.from); if !what.is_empty() { fail Stopped { why: "Statement ${p.n} has a part that was made for something else. $what.\n  To have it changed: given make $path ${p.n}\n  To keep it as it is: given make $path ${p.n} --as-it-is" } } }
+        out.push(File { path: "parts/${p.file}", text: text.clone() })
+    }
+    out
+}
+/// Patterns of one's own, and the parts.
+pub fn own_files(path: str, spec: Spec, k: Kit) -> Vec<File> needs { std.sys.Fs } fails { Stopped, std.sys.IoError } {
+    let top = parts_at(path)
+    let out = own_patterns(cut(top, 0, std.text.find(top, "/parts/") ?? 0), k.name)?
+    if k.does("pages") { out.append_move(parts_in_use(path, spec, k)?) } // the rules by themselves show nothing
+    out
+}
+
+// ---- with what a target writes
+
+/// Each part's own file, where the target has it. Fails when there is none: a page without it would look finished.
+fn Kit.with_parts(k: Kit, spec: Spec, own: Vec<File>, side: Side) -> Vec<File> fails { Stopped } {
+    let all = spec.drawings()
+    if all.is_empty() || side.of_server() || !k.does("pages") { return [] }
+    let d = k.drawn ?? { fail Stopped { why: "Statement ${all[0].n} shows something in a way of its own, and ${k.said()} says nothing of how its parts are drawn." } }
+    if side != .Whole { fail Stopped { why: "Statement ${all[0].n} shows something in a way of its own, and that can't be done beside a server yet, so nothing was written." } }
+    let patterns = k.its_patterns()?
+    let names = spec.part_names()
+    let out: Vec<File> = []
+    for i in 0..all.len() {
+        let file = part_file(d, names[i])
+        let mine = own.find({ f => f.path == "parts/$file" }) ?? { fail Stopped { why: "Statement ${all[i].n} says \"${capital(spec.drawing_said(all[i].m))}.\", and nobody has drawn that yet, so nothing was written." } }
+        out.push(File { path: given.patterns.filled(patterns, d.write, [("part", .Text(names[i].clone()))])?, text: mine.text.clone() })
+    }
+    out
+}
+
+// ---- writing one, and keeping it
+
+/// The file to start from when somebody writes a part: it draws all there is with plain boxes, and says what it is handed.
+pub fn PartHere.begun(p: PartHere, spec: Spec, k: Kit) -> str fails { Stopped } {
+    let d = k.drawn ?? { fail Stopped { why: "${k.said()} says nothing of how its parts are drawn." } }
+    given.patterns.written_by(k.its_patterns()?, d.begin, .Of(spec.part_facts(p.m, p.name)))?
+}
+/// What the target's own reader says isn't allowed in this, each with its line.
+pub fn Kit.not_allowed(k: Kit, text: str) -> Vec<(u64, str)> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, given.Odd, std.sys.IoError } {
+    let d = k.drawn ?? { fail Stopped { why: "${k.said()} says nothing of how its parts are drawn." } }
+    let j = Json.new()
+    j.open('{')
+    j.says("text", text)
+    j.close('}')
+    let words = d.reader.map { w => if w.starts_with("./") { "${k.at}/${cut(w, 2, w.len)}" } else { w.clone() } }
+    let ran = try { run(words[0], words.slice(1, words.len()), std.sys.Fs.resolve(".")?, j.out)? } catch { std.sys.IoError { .. } => fail Stopped { why: "Reading a part takes ${words[0]}, which isn't here." } }
+    if !ran.ok { fail Stopped { why: "The part can't be read here: ${why_stopped(ran.err)}" } }
+    let said = answer(ran, k.name, "read a part")?
+    let out: Vec<(u64, str)> = []
+    for x in given.items(given.need(said, "wrong")?)? { out.push((given.number(given.need(x, "line")?)?.to_u64(), given.text_of(x, "what")?)) }
+    out
+}
+/// What a program said last, without where in its own files it was.
+fn why_stopped(err: str) -> str { for l in err.split("\n") { if let_after(l, "Error: ") is .Some(x) { return x } }; last(std.text.trim(err), 300) }
+fn let_after(l: str, mark: str) -> Option<str> { if !l.contains(mark) { return .None }; .Some(cut(l, (std.text.find(l, mark) ?? 0) + mark.len, l.len)) }
+
+/// Keeps this as one more version, and as the one in use. The same text for the same sentence is the version it was already.
+pub fn keep_part(path: str, p: PartHere, text: str, by: str, asked: str) -> u64 needs { std.sys.Fs } fails { Stopped, std.sys.IoError } {
+    let top = parts_at(path)
+    let all = kept_parts(path)?
+    if !(all.any { x => x.file == p.file }) { all.push(KeptPart { file: p.file.clone(), now: 0, versions: [] }) }
+    let n: u64 = 0
+    for i in 0..all.len() {
+        if all[i].file != p.file { continue }
+        let hash = hash_file(text)
+        for v in all[i].versions { if v.file == hash && v.from == p.from { n = v.n } }
+        if n == 0 {
+            for v in all[i].versions { if v.n > n { n = v.n } }
+            n += 1
+            all[i].versions.push(Version { n, by: by.clone(), asked: asked.clone(), from: p.from.clone(), file: hash })
+        }
+        all[i].now = n
+    }
+    all.sort_by { (a: KeptPart, b: KeptPart) -> Ordering => a.file.cmp(b.file) }
+    write("$top/${version_file(p.file, n)}", text)?
+    write("$top/${p.file}", text)?
+    write("$top/parts.json", kept_text(all))?
+    n
+}
+
+// ---- until somebody has made one
+
+/// The same page with a plain list, a form or numbers in place of each part that nobody has made yet, and which ones those are. Only for trying the app
+/// out: it does the same things, and doesn't look as the sentence says.
+pub fn undrawn_plainly(path: str, spec: Spec, k: Kit) -> (Spec, Vec<PartHere>) needs { std.sys.Fs } fails { Stopped, std.sys.IoError } {
+    let o = spec.clone()
+    let gone: Vec<PartHere> = []
+    if spec.drawings().is_empty() || k.drawn.is_none() { return (o, gone) }
+    let all = parts_here(path, spec, k)?
+    let page: Vec<Own<Meaning>> = []
+    let at: u64 = 0
+    for x in spec.page {
+        let .Drawn { m } = x.m else { page.push(x.clone()); continue }
+        let p = all[at].clone()
+        at += 1
+        // It keeps its name when one before it, about the same, isn't there for now.
+        if p.text.is_some() { let y = m.clone(); y.called = p.name.clone(); page.push(Own { n: x.n.clone(), m: Meaning.Drawn { m: y } }); continue }
+        for y in spec.instead_of(m) { page.push(Own { n: x.n.clone(), m: y.clone() }) }
+        let puts: Vec<str> = m.hands.filter { h => h.puts }.map { h => h.field.clone() }
+        if !puts.is_empty() { for i in 0..o.statements.len() { if "${o.statements[i].n}" == x.n { o.statements[i].meanings.push(.Edit { set: m.list(), fields: puts.clone() }) } } }
+        gone.push(p)
+    }
+    o.page = page
+    (o, gone)
+}
+fn Spec.instead_of(s: Spec, m: Drawing) -> Vec<Meaning> {
+    let out: Vec<Meaning> = []
+    let set = m.list()
+    if !set.is_empty() {
+        let fields = m.fields.clone()
+        for f in m.places() { if !(fields.any { c => if c is .Field { name } { name == f } else { false } }) { fields.push(.Field { name: f.clone() }) } }
+        out.push(.Show { set: set.clone(), way: "list", fields, title: "", order: m.order.clone() })
+        for h in m.hands { if !h.puts { out.push(.Input { set: set.clone(), field: h.field.clone() }) } }
+    }
+    for f in m.facts() { match f { .Number { name } => out.push(.Tell { number: name.clone() }), .Value { field, set: of } => out.push(.Value { field: field.clone(), set: of.clone() }), _ => {} } }
+    out
+}

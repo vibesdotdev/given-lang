@@ -4,7 +4,10 @@
 someone has to write the page by hand.
 
 **The idea.** Given says exactly what such a part has to do, your own AI draws it, Given tries it for real, and you say yes or no. What you said yes to is a file in your project, and no AI
-is asked again. Nothing here is built yet, apart from [a first try](#what-a-first-try-showed).
+is asked again.
+
+**Built so far**, for Svelte: reading the sentences, what a part gets, the hands, the reader, the tries, and [writing a part yourself](#writing-one-yourself). Asking an AI, `versions`, `back`
+and references that reach whoever draws are next. Parts beside a server are refused for now.
 
 ## Which sentences
 
@@ -38,16 +41,25 @@ In Given's words, and the same for every target. For the table:
 ```
 gets     guests: each with id, name, chair          only what whoever looks may see
 places   chair: 0, 1, 2, 3, 4, 5, 6                 all there are, from the sentences
-hold     a guest
-put      a held guest on a chair                    changes the chair of that guest
+thing    a guest                                    can be held, as the sentence lets them be dragged
+place    a chair                                    a held guest is put there, which changes the chair of that guest
 ```
 
-**Given has the hands, and the AI only draws.** The part marks what can be **held**, where it can be **put**, and what can be **pressed**, to do what. The target brings the code that moves,
+**Given has the hands, and whoever draws only draws.** The part has two marks: *this element is that thing*, and *this element is that place*. What can be done with them comes from the
+sentence, and never from the part. The target brings the code that moves,
 follows a finger, lets the keyboard do the same (Enter on a guest, Enter on a chair), asks for the change, and says why not. It is written and tested once. So a part can't ask for anything else, and
 can't forget the keyboard or a refusal. That is also why it isn't about tables: a calendar has days that can be pressed, and a thermometer has nothing to press.
 
 Places are known when they are choices, things there are, yes and no, or whole numbers that "Refuse anything …" keeps between two limits. Otherwise, as with days, Given tries the ones it
 finds, and says that it can't know which are missing.
+
+## Writing one yourself
+
+No AI is needed. `given make dinner.given 9 --by-hand` writes a file to start from. It draws everything with plain boxes, says at the top what it gets and which marks there are, and passes
+as it is. Change it as you like; `given make dinner.given 9` tries it, and keeps it as a version "by hand". It is held to the same as what an AI draws, with one difference: when it uses something
+that an AI may not, such as `fetch`, that is said and doesn't stop you.
+
+This is also the answer to [a component of your own](../looks/README.md#2-your-own) that a sentence can ask for: you draw, and the moving, the keyboard and the refusals are there already.
 
 ## What it is held to
 
@@ -81,7 +93,7 @@ Look at it: http://127.0.0.1:4310/  (empty, a few, full, long names, after a ref
 Keep it? [y, n, or say what should be different] the table should be round
   try 1  Does what the sentences say in all 160 moves tried.
 Keep it? [y/n/…] y
-Kept as version 1: parts/dinner/guests-around-a-table.svelte
+Kept as version 1: parts/dinner/guests.svelte
 ```
 
 | Command | |
@@ -93,7 +105,7 @@ Kept as version 1: parts/dinner/guests-around-a-table.svelte
 
 ## Where it is, and when it is made again
 
-`parts/dinner/guests-around-a-table.svelte` is the one in use: an ordinary file, to read, edit and commit. Beside it, `versions/` has every one that was kept, and `parts.json` what each was
+`parts/dinner/guests.svelte` is the one in use: an ordinary file, to read, edit and commit. Beside it, `versions/` has every one that was kept, and `parts.json` what each was
 made from. All of it belongs with the app, so whoever gets the app needs no AI and no network.
 
 **Made from** is: what the sentence means, its free words, the fields and places it gets, the hash of each reference, and which contract of the target. Not in it: the sentence's
@@ -114,8 +126,8 @@ It is text until two things have looked at it. First the target reads it, withou
 | It could | |
 |---|---|
 | read your files, or use tools | the AI has none. It gets text, and gives text. A reference is only read as an example, and can't give it more |
-| run something on this computer while it is tried | it isn't run by Node, only turned into a page. The page gets a fixed list of files, and no path of its choice |
-| send something out, or fetch something | names such as `fetch`, `window` and `document`, addresses, pictures and frames are refused; and the browser of the try has no network and a policy that forbids it |
+| run something on this computer while it is tried | it isn't run by Node, only turned into a page. The page gets files of the app and of Svelte, and no others |
+| send something out, or fetch something | names such as `fetch`, `window` and `document`, addresses, pictures and frames are refused; and the browser of the try reaches nothing but the page, and says what was asked for |
 | read or change the rest of the page, or what is stored | it is given values and never an element, an event or the data itself. It can't draw outside its own box |
 | get round a rule, or show what somebody may not see | it can only ask, and every rule is asked. It never gets what is hidden |
 
@@ -147,7 +159,10 @@ and workouts on a calendar where pressing a day adds one. Answers took 19 to 31 
   and guests that a mouse can't reach.
 - **The thermometer added "Over the budget" by itself.** That is true, and no sentence says it. Hence the list of fixed texts.
 - **The calendar showed 5 June as "5 Jun",** so a date has to carry its exact value, as [elsewhere](../targets/looking.md#what-is-looked-for). Those two were only read, not tried.
-- **A first reader of what is allowed had two holes** in ten tries at getting past it. It will need attacking like the logic of the proofs.
+- **A first reader of what is allowed had two holes** in ten tries at getting past it, so it was written again as a list of what may be there.
+  [parts-reader.test.ts](https://github.com/vibesdotdev/given-lang/tree/main/tests/parts-reader.test.ts) has every way past it that we could think of. The least obvious ones: a name that is only declared, so that the browser's own is used;
+  a function that is rendered as if it was a snippet, which is handed an element; and an address inside a style that is worked out.
+- **Putting faults into parts found faults in the tries**: money spent was always 0, and every workout was on a day that the calendar had. So each check is now asked for a fault in each of the three sentences.
 - **A picture as a reference reaches the AI** through Claude Code. A command of your own gets text only, so there it has to say that it takes pictures.
 
 ## First to build

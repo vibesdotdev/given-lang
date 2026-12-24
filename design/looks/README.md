@@ -102,6 +102,6 @@ comes to. In Svelte that is one more file, `look.css`, which only says what `--p
 
 Only part 1, and a way of your own from part 2, are built. The rest above is what is meant to come.
 
-- A component of your own can't be named in a sentence.
+- A component of your own can't be named in a sentence. [A part that you draw](../parts/README.md#writing-one-yourself) can be asked for by one.
 - Nothing can be said about colours, type, space or corners. That is still `page.css`.
 - There are no pictures, so a card has none.

@@ -4,7 +4,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import * as module from 'node:module'
-import { delimiter, dirname, join } from 'node:path'
+import { delimiter, dirname, join, posix } from 'node:path'
 
 // ---- finding what is installed
 
@@ -33,6 +33,9 @@ function named(all, name) {
     if (after !== undefined && name.startsWith(before) && name.endsWith(after)) return chosen(to)?.replaceAll('*', name.slice(before.length, name.length - after.length))
   }
 }
+/** The folders whose files are given to the browser: the page, and each package it uses. A page may not read what else is on this computer. */
+const open = new Set()
+const isOpen = (path) => [...open].some((at) => path.startsWith(at.replaceAll('\\', '/').replace(/\/?$/, '/')))
 /** The file that `import … from 'name'` means in the file at `path`. */
 function found(name, path, svelte) {
   if (name.startsWith('#')) {
@@ -44,6 +47,7 @@ function found(name, path, svelte) {
   const of = parts.splice(0, name.startsWith('@') ? 2 : 1).join('/')
   const at = of === 'svelte' ? svelte : installed(of, dirname(path))
   if (!at) return undefined // only named in a comment, or the browser will say what is missing
+  open.add(at)
   const says = JSON.parse(read(join(at, 'package.json')))
   const file = named(says.exports, ['.', ...parts].join('/')) ?? (parts.length ? parts.join('/') : says.module ?? says.main ?? 'index.js')
   return join(at, file)
@@ -101,7 +105,8 @@ window.given = (${given})(logic, ${JSON.stringify(names)}, () => { unmount(app);
   const page = () => `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>page</title><script>const clocks = []; window.clocks = clocks; window.setInterval = (run) => clocks.push(run)</script><body><script type="module">${inside(start, join(dir, 'App.svelte'))}</script></body>`
   return (pathname) => {
     if (pathname === '/') return ['text/html', page()]
-    const asked = fileOf(pathname)
+    const asked = posix.normalize(fileOf(pathname).replaceAll('\\', '/'))
+    if (!isOpen(asked)) return undefined
     const path = [asked, `${asked}.ts`, `${asked}.js`].find((p) => /\.\w+$/.test(p) && existsSync(p))
     if (!path) return undefined
     const text = read(path)
@@ -119,6 +124,8 @@ function main(port, told, from) {
   const svelte = anywhere('svelte', dir, from)
   if (!svelte) throw new Error('Looking at a page in Svelte needs Svelte: npm install svelte')
   if (!globalThis.Bun && !module.stripTypeScriptTypes) throw new Error(`Node ${process.versions.node} is too old to run TypeScript: it has to be 22.18 or later.`)
+  open.add(dir)
+  open.add(svelte)
   const give = served(dir, names, svelte, module.createRequire(join(dir, 'page.js'))(join(svelte, 'compiler/index.js')).compile)
   createServer((asked, answer) => {
     const say = (code, type, text) => { answer.writeHead(code, { 'content-type': `${type}; charset=utf-8` }); answer.end(text) }

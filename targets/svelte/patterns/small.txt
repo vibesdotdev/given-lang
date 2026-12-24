@@ -140,3 +140,64 @@ whole = «if logic.sees»«bring "all_" camel name from "shown"»«else»«show 
 reserved = arguments await break case catch class const continue debugger default delete do else enum eval export extends false finally for function if implements import in instanceof interface let new null package private protected public return static super switch this throw true try typeof var void while with yield
 ours = a add addressOf all arrived asks b blank box browser by byDay change connect content counted currentTarget dialog end event going gone has hear heard here hiddenLast i id is isAt keepClear keepPlace keeps kept known leaves listens looking narrows nothing now of open opens other parts q run said save seen seenNumber shown shows signing sort start startClock starts told typed undefined untrack value values was whenLost which why words x ASKED App Array Ask Asked Date Day Event HTMLDialogElement Map Math Nowhere Number Object Page Question Row Rows Set Signing String SubmitEvent Table Typed
 renamed = «name» as «local»
+
+# What a part that somebody drew gets. What something belongs to is given as its id and what it is called.
+handed.id = «""»
+handed.count = «camel name»: «if everyone»«show list as whole»«show this as those»«else»$«show list as list»«show this as those»«end»
+handed.ref = «camel name»: $«show to as list».filter((x) => x.id === «safe camel thing».«camel name»).map((x) => («show to as one-of»)).at(0)
+handed = «camel name»: «safe camel thing».«camel name»
+one-of = { id: x.id, name: «if shown»x.«camel shown»«if unsure» ?? `«thing» ${x.id}`«end»«else»`«thing» ${x.id}`«end» }
+given.number = $«show number as number»
+given.field = «show field as given-field»
+given-field.ref = $«show to as list».filter((x) => x.id === $«show list as list»[0]?.«camel name»).map((x) => («show to as one-of»)).at(0)
+given-field = $«show list as list»[0]?.«camel name»
+placed = «if open»«show field as open-places»«else»[«each v in values»«show field as place-value»«between», «end»]«end»
+open-places.ref = $«show to as list».map((x) => («show to as one-of»))
+open-places = 
+place-value.choice = '«v»'
+place-value = «v»
+
+# The same as types, and in a plain part to start from.
+handed-type.id = 
+handed-type.count = «camel name»: number
+handed-type = «camel name»: «show this as part-type»«if hidden» | undefined«end»
+part-type.ref = { id: number; name: string } | undefined
+part-type.number = number
+part-type.flag = boolean
+part-type.choice = «show type»
+part-type = string
+given-type.number = «camel name»: number
+given-type.field = «camel name»: «show field as part-type» | undefined
+place-type.ref = { id: number; name: string }
+place-type = «show this as part-type»
+told-cell.id = «thing» {it.id}
+told-cell.count = «html label» {it.«camel name»}
+told-cell.ref = «html label» {it.«camel name»?.name}
+told-cell.flag = «html label» {it.«camel name» ? 'yes' : 'no'}
+told-cell.date = «html label» <time datetime={it.«camel name»}>{it.«camel name»}</time>
+told-cell.text = {it.«camel name»}
+told-cell.choice = {it.«camel name»}
+told-cell = «html label» {it.«camel name»}
+told-spot.ref = «html label» {spot.name}
+told-spot.flag = «html label»: {spot ? 'yes' : 'no'}
+told-spot.date = <time datetime={spot}>{spot}</time>
+told-spot = «html label» {spot}
+at-spot.ref = it.«camel name»?.id === spot.id
+at-spot = it.«camel name» === spot
+spots.date = days
+spots = places.«camel name»
+spot-key.ref = spot.id
+spot-key = spot
+off-spot.ref = !places.«camel name».some((spot) => spot.id === it.«camel name»?.id)
+off-spot.date = !days.includes(it.«camel name»)
+off-spot = !places.«camel name».includes(it.«camel name»)
+told-given.ref = {«camel name»?.name}
+told-given.flag = {«camel name» ? 'yes' : 'no'}
+told-given = {«camel name»}
+
+# What is said of a thing, to whoever draws it.
+said-cell.id = "«thing» " and its id
+said-cell.count = the number «camel name»
+said-cell.ref = «camel name».name
+said-cell.flag = «camel name», as yes or no
+said-cell = «camel name»

@@ -1,0 +1,95 @@
+namespace given.english
+
+// A part that somebody else draws, as facts for a target. The target writes what is around it: that hands it what it may show, and does what
+// someone asks for with it. What the part gets is all there is to it, so this is also what whoever draws it is told.
+//
+//   kind "drawn", called, label, id, level, below, says, of, reads: as for a list
+//   part      what it is called by itself: "guests". Its file is named after it
+//   list, all, thing, columns, order       when it shows a list. What a column belongs to is known by its id and by what it is called
+//   gives     {name, label, kind, number | list, field}     numbers and single fields that it shows
+//   puts      the fields that change when one is put on a place. adds: the fields that pressing a place fills in
+//   places    {field, open, values}        every place there is for each of those. open: they are what the list `to` has now
+//   days      the fields among those that are a day, as there is no end to these
+//   boxes     the first of the fields with places, in a list of its own, and `more` the others
+//   how       the free words, and what it is like
+
+/// What each of them is called by itself: what it is about. The second about the same is "guests 2".
+pub fn Spec.part_names(s: Spec) -> Vec<str> {
+    let out: Vec<str> = []
+    for d in s.drawings() {
+        if !d.m.called.is_empty() { out.push(d.m.called.clone()); continue }
+        let of = match d.m.of { .List { set } => set.clone(), .Number { name } => name.clone(), .Value { field, .. } => field.clone(), _ => "part" }
+        let i: u64 = 1
+        loop { let x = if i > 1 { "$of $i" } else { of.clone() }; if !out.contains(x) { out.push(x); break }; i += 1 }
+    }
+    out
+}
+/// Which one this place on the page is.
+fn Spec.part_at(s: Spec, at: u64) -> u64 { let n: u64 = 0; for i in 0..at { if s.page[i].m is .Drawn { .. } { n += 1 } }; n }
+/// Every field that something is put or added with, once.
+pub fn Drawing.places(p: Drawing) -> Vec<str> { let out: Vec<str> = []; for h in p.hands { if !out.contains(h.field) { out.push(h.field.clone()) } }; out }
+
+fn Spec.gives_fact(s: Spec, x: Shown) -> given.patterns.Fact {
+    match x {
+        .Number { name } => .Of([("name", fact(name)), ("label", fact(heading(name))), ("kind", fact("number")), ("number", s.number_fact(name)), ("list", NO), ("field", NO)])
+        .Value { field, set } => { let t = s.table(set); .Of([("name", fact(field)), ("label", fact(heading(field))), ("kind", fact("field")), ("number", NO), ("list", s.list_fact(set)), ("field", s.field_fact(t, field_in(t, field)))]) }
+        _ => NO
+    }
+}
+fn lit_plain(v: Lit) -> str { match v { .Number { value } => "$value", .Flag { value } => if value { "true" } else { "false" }, .Text { value } => value.clone() } }
+fn Spec.places_fact(s: Spec, t: Thing, field: str) -> given.patterns.Fact {
+    let f = field_in(t, field)
+    .Of([("field", s.field_fact(t, f)), ("open", .Yes(f.kind == .Ref)), ("values", .Many(s.places_of(t, f).map { v => fact(lit_plain(v)) }))])
+}
+/// All of a part, but for how what is around it uses it.
+pub fn Spec.part_facts(s: Spec, p: Drawing, name: str) -> Vec<(str, given.patterns.Fact)> {
+    let set = p.list()
+    let label = if set.is_empty() { match p.of { .Number { name: x } => heading(x), .Value { field, .. } => heading(field), _ => "" } } else { heading(set) }
+    let out: Vec<(str, given.patterns.Fact)> = [("part", fact(name)), ("label", fact(label)), ("how", fact(p.how)), ("like", .Many(p.like.map { x => fact(x) })), ("gives", .Many(p.facts().map { x => s.gives_fact(x) })),
+        ("said", fact("${capital(s.drawing_said(p))}."))]
+    if set.is_empty() { for k in ["list", "all", "thing", "order"] { out.push((k.clone(), NO)) }; for k in ["columns", "puts", "adds", "places", "days", "boxes", "more"] { out.push((k.clone(), .Many([]))) }; return out }
+    let t = s.table(set)
+    let cells: Vec<given.patterns.Fact> = p.fields.map { c => s.column_fact(t, c) }
+    // Which place something is on has to be known to draw it there, also when the sentence doesn't ask for it by name.
+    for f in p.places() { if !(p.fields.any { c => if c is .Field { name: x } { x == f } else { false } }) { cells.push(s.column_fact(t, .Field { name: f.clone() })) } }
+    out.push(("list", s.list_fact(set)))
+    out.push(("all", s.list_fact(t.plural)))
+    out.push(("thing", fact(t.name)))
+    out.push(("order", if p.order is .Some(o) { s.sorted_fact(t, o) } else { NO }))
+    out.push(("columns", .Many(cells)))
+    let puts: Vec<str> = []
+    let adds: Vec<str> = []
+    for h in p.hands { if h.puts { puts.push(h.field.clone()) } else { adds.push(h.field.clone()) } }
+    out.push(("puts", .Many(puts.map { f => s.field_fact(t, field_in(t, f)) })))
+    out.push(("adds", .Many(adds.map { f => s.field_fact(t, field_in(t, f)) })))
+    // Which days there are is up to whoever draws them, so those aren't handed to it.
+    out.push(("places", .Many(p.places().filter { f => field_in(t, f).kind != .Date }.map { f => s.places_fact(t, f) })))
+    out.push(("days", .Many(p.places().filter { f => field_in(t, f).kind == .Date }.map { f => s.field_fact(t, field_in(t, f)) })))
+    let spots = p.places()
+    out.push(("boxes", .Many(spots.slice(0, if spots.is_empty() { 0 } else { 1 }).map { f => s.field_fact(t, field_in(t, f)) })))
+    out.push(("more", .Many(spots.slice(if spots.is_empty() { 0 } else { 1 }, spots.len()).map { f => s.field_fact(t, field_in(t, f)) })))
+    out
+}
+fn Spec.sorted_fact(s: Spec, t: Thing, o: Order) -> given.patterns.Fact { .Of([("by", fact(o.by)), ("kind", fact(if o.by == "id" { "number" } else { kind_name(field_in(t, o.by).kind) })), ("down", .Yes(o.down)), ("hidden", .Yes(o.by != "id" && s.may_hide(t, field_in(t, o.by))))]) }
+
+fn Telling.drawn(mut d: Telling, at: u64, below: bool, level: u64) -> given.patterns.Fact {
+    let .Drawn { m: p } = d.s.page[at].m.clone() else { return NO }
+    let name = d.s.part_names()[d.s.part_at(at)].clone()
+    let called = d.named(name)
+    let reads = Reads {}
+    let set = p.list()
+    if !set.is_empty() {
+        let t = d.s.table(set)
+        reads.list(set)
+        for c in p.fields { match c { .Count { set: of, .. } => reads.list(of), .Field { name: x } => if x != "id" { reads.field(d.s, field_in(t, x)) } } }
+        for f in p.places() { reads.field(d.s, field_in(t, f)) }
+    }
+    for x in p.facts() { match x { .Number { name: n } => if !reads.numbers.contains(n) { reads.numbers.push(n.clone()) }, .Value { field, set: of } => { reads.list(of); reads.field(d.s, field_in(d.s.table(of), field)) }, _ => {} } }
+    let said: Vec<Meaning> = [.Drawn { m: p.clone() }]
+    let out: Vec<(str, given.patterns.Fact)> = [("kind", fact("drawn")), ("called", fact(called)), ("id", fact(file_name(pascal(called)))), ("level", fact("$level")), ("below", .Yes(below)), ("says", d.s.says_fact(said)),
+        ("of", if set.is_empty() { NO } else { d.s.whose_part(at, d.thing) }), ("reads", d.s.reads_fact(reads))]
+    out.append_move(d.s.part_facts(p, name))
+    let x = given.patterns.Fact.Of(out)
+    d.pieces.push(x.clone())
+    x
+}

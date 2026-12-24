@@ -172,6 +172,7 @@ fn Screen.units(x: Screen, w: given.World, typed: Vec<Vec<given.Lit>>, us: Vec<U
         .Section { title, of, .. } => out.push(.Section { title: as_shown(title), of: x.units(w, typed, of, mut seen) })
         .One { at, .. } => match x.spec.page[at].m {
             .Text { text } => out.push(.Words { text: as_shown(text) })
+            .Drawn { .. } => out.push(.Part { name: x.spec.part_names()[x.spec.part_at(at)].clone() })
             .Tell { number } => { for i in 0..x.m.numbers.len() { if x.m.numbers[i].name == number { out.push(.Fact { label: heading(number), value: ways_of_number(if x.all is .Some(all) { x.m.seen_number(all, w, i) } else { x.m.total(w, x.m.numbers[i]) }) }) } } }
             .Value { field, set } => out.push(.Fact { label: heading(field), value: x.ways(w, x.spec.of(set) ?? 0, 0, .Field { name: field.clone() }) })
             .Links => out.push(.Links { titles: x.placed.titles().map { t => as_shown(t) } })
@@ -923,8 +924,8 @@ fn Due.wrong(d: Due, x: Screen, saw: std.json.Value, mut extras: Extras) -> Opti
 }
 
 const LOOKING: str = "Looking at a page needs Node 22.18 or later, or Bun"
-fn browse(message: std.bytes.Bytes) -> std.json.Value needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
-    let said = try { run_script("The page", LOOK, message, ["node", "bun"], LOOKING)? } catch { Untried { why } => fail Stopped { why }, _ => ? }
+fn browse(message: std.bytes.Bytes, more: str = "") -> std.json.Value needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+    let said = try { run_script("The page", if more.is_empty() { LOOK.clone() } else { "$LOOK\n$more" }, message, ["node", "bun"], LOOKING)? } catch { Untried { why } => fail Stopped { why }, _ => ? }
     if (try { given.maybe_text(said, "needs")? } catch { _ => .None }) is .Some(why) { fail Stopped { why } }
     said
 }
@@ -936,7 +937,7 @@ const MOST: u64 = 150
 pub struct Start { command: Vec<str> = [], address: str = "" }
 /// How the page of this target is started, as its "look" says. A target's own file may be told what the code calls everything, in a file by the
 /// name of «told», and where someone asked for this, as what it needs may be installed there: «from».
-priv fn Kit.starts(k: Kit, spec: Spec, dir: str, at: str) -> Start needs { std.sys.Fs } fails { Stopped, std.sys.IoError } {
+fn Kit.starts(k: Kit, spec: Spec, dir: str, at: str) -> Start needs { std.sys.Fs } fails { Stopped, std.sys.IoError } {
     let .Some(l) = k.look else { fail Stopped { why: "${k.said()} doesn't say how its page can be looked at." } }
     if l.as_run { fail Stopped { why: "${k.said()} says that its page is looked at as it is run, which --look can't do yet." } }
     let told = "$at/told.json"

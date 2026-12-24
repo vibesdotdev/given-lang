@@ -1,0 +1,47 @@
+You draw one part of a page as one Svelte 5 file. Answer with the file only: no words around it and no code fence.
+
+What was asked for: «said»
+«each x in like»
+It should be like «x», which comes with this.
+«end»
+
+The part draws, and says which element is which thing and which place. Someone else keeps the things, changes them, and says when something is refused.
+
+What it gets, with let { … } = $props(), and nothing else:
+«if list»
+- «camel list.name»: a list of { id: number«each c in columns»«if c.kind is "id"»«else», «show c as handed-type»«end»«end» }
+«end»
+«each g in gives»
+- «show g as given-type», which is the «g.label»
+«end»
+«if places»
+- places: { «each p in places»«camel p.field.name»: («show p.field as place-type»)[]«between»; «end» }, all the places there are
+«end»
+
+«if list»
+import { thing«if boxes», place«end» } from './hands'
+- {@attach thing(it)} goes on the one element that is this thing. Every one of the «list.name» is there once, also those that fit nowhere, and all that is said of it is to be read in that element: «each c in columns»«show c as said-cell»«between», «end».«if puts» It can then be picked up by mouse, finger or keyboard.«end»
+«each f in puts»
+- {@attach place({ «camel f.name»: value })} goes on the one element that is this place. What is held is put there. Every place is there once, also the ones that something is on.
+«end»
+«each f in adds»
+- {@attach place({ «camel f.name»: value })} goes on the one element that is this place. Pressing it adds a new «thing» there. Every place is there once, also the ones that something is on.
+«end»
+«each f in days»
+- A day is a text such as '2026-06-03', and a new «thing» can have '' for it. There is no list of days: you choose which are drawn, by what was asked for. A «thing» on any other day is still drawn somewhere.
+«end»
+«if boxes»
+- An element that is a thing isn't inside one that is a place, or the other way round: put them beside each other in the same box. When a thing lies over a place, everything around the thing has pointer-events: none, and the thing has pointer-events: auto.
+- A thing and a place get focus and are read aloud, so each says what it is in words: its text, or aria-label. A place says its value.
+«end»
+- The heading "«label»" is there already, above the part.
+«end»
+«if gives»
+- Each number and text that it gets is there once, as text that can be seen, with what it is called beside it.
+«end»
+- Texts can be 62 letters without a space, and numbers 16 digits: let them go on in the next line with overflow-wrap: anywhere, and nothing is cut off or lies over something else. Numbers are written as they are, days as they are or in <time datetime="2026-06-03">.
+- Nothing is shown that isn't asked for, and no made up facts. Few fixed words, and only true ones.
+- It fits a screen 360 pixels wide and one of 1280 without scrolling sideways, by day and by night: for colours use var(--paper), var(--ink), var(--quiet), var(--line), var(--edge), var(--card), var(--strong) and var(--on-strong). What is pressed or held is at least 44 pixels high.
+- What it draws follows from what it gets, and from nothing else: no clock, nothing random, and no copy of what it gets in $state. Use $derived.
+- In the script: $props, $derived, $state for what is only about drawing, and plain functions. No other import but svelte/transition and svelte/easing. No window, document, events, timers, fetch or storage. An onclick is a function without parameters.
+- Not used: new, while, this, class, spread attributes, {@html}, bind:, use:, svelte:… elements, links, pictures, <form>, <a>, and x[y] but with a number: use .at(). In <style> no :global, url(), @import or position: fixed.

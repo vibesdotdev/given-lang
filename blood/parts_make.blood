@@ -1,0 +1,119 @@
+namespace given
+
+// given make: a part that somebody draws, from nothing to one that is kept.
+
+const HOW_MAKE: str = "How to: given make FILE.given [STATEMENT] [--by-hand]
+  STATEMENT     which one, when the page has several parts
+  --by-hand     write a file to start from, for a part that you draw yourself
+  --to TARGET   which target it is for, when several can have it
+  --as-it-is    the sentence changed, and the part you have is still what you want"
+
+struct Making { path: str, which: str = "", to: str = "", by_hand: bool = false, as_it_is: bool = false }
+priv fn making(words: Vec<str>) -> Making fails { Halt } {
+    let m = Making { path: "" }
+    for i in 1..words.len() {
+        let w = words[i].clone()
+        if words[i - 1] == "--to" && i > 1 { m.to = slashed(w); continue }
+        match w {
+            "--to" => {}
+            "--by-hand" => m.by_hand = true
+            "--as-it-is" => m.as_it_is = true
+            _ => if w.starts_with("-") { fail Halt { why: HOW_MAKE } } else if m.path.is_empty() && w.ends_with(".given") { m.path = slashed(w) } else if m.which.is_empty() { m.which = w.clone() } else { fail Halt { why: HOW_MAKE } }
+        }
+    }
+    m
+}
+/// "statement 9", or the sentence itself when it is the only one.
+fn part_said(p: given.english.PartHere) -> str { "Statement ${p.n}: ${p.from.sentence}" }
+
+/// The part that is meant, and where it is among those on the page.
+fn which_part(all: Vec<given.english.PartHere>, path: str, which: str) -> u64 fails { Halt } {
+    if all.is_empty() { fail Halt { why: "Nothing in $path is shown in a way of its own. That is said like this: ${given.english.DRAWN_FORMS[0]}" } }
+    if which.is_empty() && all.len() == 1 { return 0 }
+    for i in 0..all.len() { if all[i].n == which || all[i].name == which { return i } }
+    let list = std.text.join(all.map { p => "  ${p.n}  ${p.from.sentence}" }, "\n")
+    fail Halt { why: "${if which.is_empty() { "Which one?" } else { "Statement $which shows nothing in a way of its own. These do:" }}\n$list" }
+}
+
+fn make_command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    let p = Paint { on: std.sys.Stdio.is_tty(1) }
+    let out = Printed {}
+    let why = try {
+        let m = making(words)?
+        if m.path.is_empty() { m.path = only_app()? }
+        let spec = load(m.path, p)?
+        let to = if m.to.is_empty() { made_with(m.path, spec)? } else { m.to.clone() }
+        if !is_here(to, m.path)? { to = offered(m.path, spec, to, true, p)? }
+        let .Kit { kit } = target_of(to, m.path)? else { fail Halt { why: "This app is made with a target that has no pages." } }
+        let all = given.english.parts_here(m.path, spec, kit)?
+        let i = which_part(all, m.path, m.which)?
+        let part = all[i].clone()
+        out.line("${p.with(1, part_said(part))}\n")
+        let at = "${given.english.parts_at(m.path)}/${part.file}"
+        if part.text is .Some(text) {
+            if m.by_hand && !m.as_it_is { out.line(p.dim("$at is there already, so nothing is written over it.")) }
+            kept_by_hand(m, spec, kit, part, i, text, at, p, mut out)?
+        } else {
+            if !m.by_hand { fail Halt { why: "Nobody has made this yet. To write it yourself: given make ${m.path} ${part.n} --by-hand" } }
+            given.english.write(at, part.begun(spec, kit)?)?
+            out.line("Wrote $at. It draws all of it with plain boxes, and says at the top what it gets.")
+            out.line("Change it as you like, and then: given make ${m.path} ${part.n}")
+        }
+        ""
+    } catch {
+        Halt { why, .. } | given.english.Stopped { why } | Odd { what: why } => why
+        std.sys.IoError { path, .. } => "$path can't be read or written."
+    }
+    std.sys.Stdio.write_out(out.text)?
+    if why.is_empty() { return 0 }
+    std.sys.Stdio.eprintln(why)
+    1
+}
+
+/// What is in the file is tried, and kept when it does what the sentence says.
+priv fn kept_by_hand(m: Making, spec: given.english.Spec, kit: given.english.Kit, part: given.english.PartHere, which: u64, text: str, at: str, p: Paint, mut out: Printed) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Halt, given.english.Stopped, Odd, std.sys.IoError } {
+    let known = part.version()
+    if known is .Some(v) {
+        let changed = part.from.changed(v.from)
+        if !changed.is_empty() && !m.as_it_is { out.line("$changed.") }
+    }
+    let r = tried_part(spec, kit, m.path, which, text, p, mut out)?
+    if !r.wrong.is_empty() { fail Halt { why: "${p.with(31, "It isn't kept, as it doesn't do what the sentence says:")}\n${wrong_said(r)}\n$at is as you left it. Change it, and then again: given make ${m.path} ${part.n}" } }
+    if known is .Some(v) { if v.from == part.from { out.line("${p.with(32, "kept")}  It is version ${v.n} already."); return } }
+    let n = given.english.keep_part(m.path, part, text, if known is .Some(v) { v.by.clone() } else { "hand" }, "")?
+    out.line("${p.with(32, "kept")}  $at, as version $n.")
+}
+fn wrong_said(r: given.english.PartTried) -> str { std.text.join(r.wrong.map { x => "  ${x.1}." }, "\n") }
+
+/// Reads and tries a part that a person wrote. What an AI may not do, they may, and it is said.
+fn tried_part(spec: given.english.Spec, kit: given.english.Kit, path: str, which: u64, text: str, p: Paint, mut out: Printed) -> given.english.PartTried needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { given.english.Stopped, Odd, std.sys.IoError } {
+    let more = kit.not_allowed(text)?
+    let own = given.english.own_patterns(folder_of(path), kit.name)?
+    let r = given.english.try_part(spec, kit, own, which, text)?
+    for x in more { out.line("${p.with(33, "yours to decide")}  Line ${x.0}: ${x.1}") }
+    if !more.is_empty() { out.line(p.dim("An AI may not do that. You may, so it doesn't stop anything.")) }
+    for x in r.asks { out.line("${p.with(33, "yours to decide")}  It asks for $x, which got no answer while this was tried.") }
+    if r.wrong.is_empty() { told_tried(r, p, mut out) }
+    r
+}
+fn told_tried(r: given.english.PartTried, p: Paint, mut out: Printed) {
+    out.line(if r.moves > 0 { "Everything is there and can be read, on a phone and on a desktop, also with very long names." } else { "It says what it should, on a phone and on a desktop, however long that is." })
+    if r.moves > 0 { out.line("${r.moves} moves tried, by mouse and by keyboard: each does what the sentences say.") }
+    if r.fixed.len() > 8 { out.line("It also always says ${r.fixed.len()} other things, such as \"${r.fixed[0]}\".") } else if !r.fixed.is_empty() { out.line("It also always says: ${std.text.join(r.fixed.map { x => "\"$x\"" }, ", ")}.") }
+    for x in r.notes { out.line(p.dim(x)) }
+}
+/// Before a build: parts that were changed by hand since they were kept, or never kept. Whoever wrote one may do what they like in it, and it still has to
+/// show and do what the sentence says.
+fn hand_written(path: str, spec: given.english.Spec, kit: given.english.Kit, p: Paint, mut out: Printed) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Halt, given.english.Stopped, Odd, std.sys.IoError } {
+    if spec.drawings().is_empty() || kit.drawn.is_none() { return }
+    let all = given.english.parts_here(path, spec, kit)?
+    for i in 0..all.len() {
+        let .Some(text) = all[i].text else { continue }
+        if all[i].version().is_some() { continue }
+        out.line("${p.with(1, part_said(all[i]))}")
+        out.line("  ${all[i].file} was written by hand, and isn't kept as a version yet.")
+        let r = try { tried_part(spec, kit, path, i, text, p, mut out)? } catch { given.english.Stopped { why } => { out.line("  ${p.with(1, "careful")} It wasn't tried here. $why"); continue }, _ => ? }
+        if !r.wrong.is_empty() { fail Halt { why: "${p.with(31, "Nothing was built, as ${all[i].file} doesn't do what the sentence says:")}\n${wrong_said(r)}" } }
+        out.line("To keep it: given make $path ${all[i].n}")
+    }
+}

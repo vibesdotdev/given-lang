@@ -1,0 +1,14 @@
+/*
+ * Around a part that somebody drew. How a list or a button looks on the rest of the page is not said there, so that a part looks the same
+ * whatever is in page.css: it only has the colours and the letters from it.
+ */
+@layer given {
+  /* Nothing in it can lie over the rest of the page. */
+  [data-given-drawing] { contain: layout; overflow: clip; overflow-clip-margin: 0.5rem; }
+  [data-given-drawing] :is(ul, ol, li, dl, dt, dd, p, h2, h3, h4, form, label, button, header, nav, section, output, table, th, td, a) { all: revert-layer; }
+  [data-given-drawing] *::before { content: revert-layer; }
+  [data-given-drawing] button { font: inherit; color: inherit; }
+  [data-given-drawing] :focus-visible { outline: 3px solid var(--strong, currentColor); outline-offset: 2px; }
+  [data-given-part] [data-given-thing][aria-pressed='true'] { outline: 3px solid var(--strong, currentColor); outline-offset: 2px; }
+  [data-given-holding] [data-given-place]:hover { outline: 2px solid var(--strong, currentColor); outline-offset: -2px; }
+}

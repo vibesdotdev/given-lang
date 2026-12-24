@@ -19,5 +19,6 @@ const released = readdirSync(targets, { withFileTypes: true }).filter((d) => d.i
 const given = `/// A target that is released with this version of Given. It isn't in the program: "given add" gets it, and holds it to this hash.\npub struct Released { name: str, version: str, can: str, on: str, sha256: str }\npub fn released() -> Vec<Released> {\n    [\n${released.map((r) => `        ${r}`).join(',\n')}\n    ]\n}\n`
 export const EMBEDDED = `namespace given.english\n\n// Made by tests/embed.ts from blood/files, and from targets/ only the hashes, so change it there.\n\n${[
   raw('LOOK', 'What opens a page in a browser.', file('look.mjs')),
+  raw('LOOK_PARTS', 'What tries a part that somebody drew, after that.', file('look-parts.mjs')),
   raw('TRY_POSTGRES', 'What tries Postgres.', file('try.postgres.sql')), raw('TRY_MYSQL', 'What tries MySQL.', file('try.mysql.sql')), given].join('\n')}`
 if (import.meta.main) await Bun.write(new URL('../blood/embedded.blood', import.meta.url), EMBEDDED)

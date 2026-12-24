@@ -9,8 +9,8 @@ namespace given.english
 @derive(Eq)
 pub struct Hand { puts: bool, field: str }
 /// `of`: what is shown. `fields`: what is said of each, when that is a list. `also`: numbers and fields that the free words mention, which are shown too.
-/// `how`: the free words. `like`: files beside the app to go by.
-pub struct Drawing { of: Shown, fields: Vec<Column> = [], order: Option<Order> = .None, also: Vec<Shown> = [], how: str, like: Vec<str> = [], hands: Vec<Hand> = [] }
+/// `called`: what it is called by itself, once that is settled. `how`: the free words. `like`: files beside the app to go by.
+pub struct Drawing { of: Shown, fields: Vec<Column> = [], order: Option<Order> = .None, also: Vec<Shown> = [], how: str, like: Vec<str> = [], hands: Vec<Hand> = [], called: str = "" }
 
 /// The list it shows, or nothing when that is a number or a field.
 pub fn Drawing.list(p: Drawing) -> str { if p.of is .List { set } { set.clone() } else { "" } }
@@ -203,9 +203,16 @@ priv fn Reader.hand(mut r: Reader, t: Option<u64>, set: str) -> Hand fails { Tro
     let one = r.name(i)
     let verb = r.word("what someone can do")?
     let puts = among(verb, "drag move put drop")
+    // "add one by pressing a day" is the same, said from the other end.
+    let adds = false
+    if among(verb, "add create make") && r.sees(0, "one another a an") && (r.sees(1, "by") || r.sees(2, "by")) {
+        r.i += if r.sees(1, "by") { 2 } else { 3 }
+        if !r.any("pressing clicking tapping choosing picking") { fail r.not("I don't know how that adds one", "Say \"let me press a … to add one\".") }
+        adds = true
+        verb = "press"
+    }
     if !puts && !among(verb, "press click tap choose pick") { fail r.not("I don't know how someone would $verb something here", "What can be said is \"let me drag them to a …\" and \"let me press a … to add one\".") }
     let field = ""
-    let adds = false
     while !r.done() && !(r.sees(0, ", and") && (r.sees(1, "let") || r.sees(2, "let"))) && !(r.peek(0) == "like" && r.file_at(r.i + 1).is_some()) {
         let w = r.peek(0)
         if !puts && w == "to" && r.sees(1, "add create make") {
@@ -285,10 +292,6 @@ fn Json.drawing(mut j: Json, p: Drawing) {
     if !p.like.is_empty() { j.texts("like", p.like) }
     if !p.hands.is_empty() { j.key("hands"); j.open('['); for h in p.hands { j.open('{'); j.says("does", if h.puts { "put" } else { "add" }); j.says("field", h.field); j.close('}') }; j.close(']') }
 }
-
-/// Where nothing can draw them, nothing is written: a page without them would look finished.
-pub const UNDRAWN: str = "nobody has drawn that yet"
-fn Spec.undrawn(s: Spec) -> str { let all = s.drawings(); if all.is_empty() { "" } else { "Statement ${all[0].n} says \"${capital(s.drawing_said(all[0].m))}\", and $UNDRAWN, so nothing was written." } }
 
 // ---- which places there are
 

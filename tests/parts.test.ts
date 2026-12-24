@@ -94,6 +94,6 @@ describe('until somebody has drawn it', () => {
     writeFileSync(join(at, 'app.given'), text)
     const r = given(['build', 'app.given', '--to', 'svelte', '--out', 'out'], at)
     expect(r.code).not.toBe(0)
-    expect(r.out + r.err).toContain('nobody has drawn that yet')
+    expect(r.out + r.err).toContain('Nobody has made the part that statement ')
   })
 })

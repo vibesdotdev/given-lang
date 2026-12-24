@@ -33,6 +33,7 @@ pub struct Kit {
     inside: bool = false, // what writes it is still part of Given
     needs: Vec<NeededProgram> = [], run: Option<Running> = .None, look: Option<Looking> = .None
     asking: Vec<Wrote> = [], serve: Option<Serving> = .None // what is written in place of `files` when a server has the rules, and how it is one
+    drawn: Option<Drawn> = .None // how it has the parts that somebody else draws
     at: str = "", all: Vec<File> = [], // the folder it is in, and everything there
     under: Vec<Kit> = [] // those it builds on, in the order of `on`
 }
@@ -48,6 +49,7 @@ pub fn Kit.abilities(k: Kit) -> str {
 pub fn Kit.runs(k: Kit) -> Vec<(str, str)> {
     let out: Vec<(str, str)> = []
     if !k.program.is_empty() { out.push(("given build", std.text.join(k.program, " "))) }
+    if k.drawn is .Some(d) { out.push(("given make, and build with a part of your own", std.text.join(d.reader, " "))) }
     if k.serve is .Some(s) {
         out.push(("given build and run, as a server", std.text.join(s.tries, " ")))
         if !s.run.install.is_empty() { out.push(("given run, as a server", std.text.join(s.run.install, " "))) }
@@ -218,7 +220,7 @@ pub fn read_kit(all: Vec<File>, at: str, called: str) -> Kit fails { Stopped } {
     if std.text.trim(text).is_empty() { fail p.wrong("there is no $MANIFEST in it, or it is empty. That says what a target is.") }
     let v = std.json.decode_value_bytes(text, 32) ?? { fail p.wrong("its $MANIFEST is not JSON.") }
     let me = MANIFEST
-    p.only(v, "name version form can keeps ways on patterns files program tell inside needs run look asking serve says", me)?
+    p.only(v, "name version form can keeps ways on patterns files program tell inside needs run look parts asking serve says", me)?
     let k = Kit { name: p.text(v, "name", me)?, version: p.text(v, "version", me)?, can: p.texts(v, "can", me)?, keeps: p.texts(v, "keeps", me)?, at: at.clone(), all: all.clone() }
     if !is_target_name(k.name) { fail p.wrong("its \"name\" is \"${k.name}\". It should be small letters, numbers and -, such as \"my-target\".") }
     p.name = k.name.clone()
@@ -281,6 +283,17 @@ pub fn read_kit(all: Vec<File>, at: str, called: str) -> Kit fails { Stopped } {
     if given.member(v, "run") is .Some(r) {
         let what = "\"run\""
         k.run = .Some(p.running(r, k, what)?)
+    }
+    if given.member(v, "parts") is .Some(r) {
+        let what = "\"parts\""
+        p.only(r, "write begin told reader", what)?
+        let d = Drawn { write: p.text(r, "write", what)?, begin: p.text(r, "begin", what)?, told: p.text(r, "told", what)?, reader: p.words(r, "reader", what)? }
+        if !d.write.contains("«") || !d.write.contains(".") { fail p.wrong("\"parts\" should say what the file of each is called: \"write\": \"parts/«safe pascal part».svelte\".") }
+        try { given.patterns.read_pattern("write", d.write)? } catch { Stopped { why } => fail p.wrong(why) }
+        for x in [d.begin.clone(), d.told.clone()] { if !k.has_pattern(x) { fail p.wrong("\"parts\" should have both \"begin\" and \"told\", and each the name of one of its patterns. There is no \"$x\".") } }
+        if d.reader.is_empty() { fail p.wrong("\"parts\" doesn't say what \"reader\" looks over what somebody drew, before it is run.") }
+        for w in d.reader { if w.starts_with("./") { if !k.has(cut(w, 2, w.len)) { fail p.wrong("the reader of its parts is ${cut(w, 2, w.len)}, and there is no such file.") } } }
+        k.drawn = .Some(d)
     }
     if given.member(v, "serve") is .Some(r) {
         let what = "\"serve\""
@@ -403,7 +416,10 @@ fn Kit.every(k: Kit, mut out: Vec<(str, Vec<File>)>) {
 fn Kit.written(k: Kit, spec: Spec, own: Vec<File>, ways: Vec<(str, str)>, side: Side) -> Vec<File> fails { Stopped } {
     let all: Vec<(str, Vec<File>)> = []
     k.every(mut all)
-    spec.made_with(all, own, ways, side)?
+    let parts = k.with_parts(spec, own, side)?
+    let out = spec.made_with(all, own.filter { f => !f.path.starts_with("parts/") }, ways, side)?
+    out.append_move(move parts)
+    out
 }
 fn Kit.units(k: Kit, spec: Spec, own: Vec<File>, ways: Vec<(str, str)>, side: Side = .Whole) -> Vec<File> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, given.Odd } {
     if !k.files.is_empty() { return held_inside(k.written(spec, own, ways, side)?, k.name)? }

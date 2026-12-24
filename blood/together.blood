@@ -72,7 +72,7 @@ fn Together.build(t: Together, path: str, spec: given.english.Spec, dir: str, mu
     given.english.stays_in(".given/trying", dir)? // as all that is in it is removed
     if std.sys.Fs.exists(aside)? { std.sys.Fs.remove_tree(aside)? }
     for x in [(t.page.clone(), t.page_in.clone(), given.english.Side.Page { finds: t.finds() }), (t.server.clone(), t.server_in.clone(), given.english.Side.Server { finds: t.finds() })] {
-        let units = x.0.units(spec, given.english.own_patterns(folder_of(path), x.0.name)?, [], x.2)?
+        let units = x.0.units(spec, given.english.own_files(path, spec, x.0)?, [], x.2)?
         units.sort_by { (a: given.english.File, b: given.english.File) -> Ordering => a.path.cmp(b.path) }
         given.english.stays_in(x.1, dir)?
         let put = given.english.placing(units, "$dir/${x.1}", lock.built_for(x.1).files, false)?

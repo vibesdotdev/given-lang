@@ -90,8 +90,9 @@ priv fn rebuilt(k: given.english.Kit, beside: Option<Together>, path: str, dir: 
         save(path, lock)?
         if fine {
             let new = New { right: true }
+            let (plain, gone): (given.english.Spec, Vec<given.english.PartHere>) = if beside.is_none() { given.english.undrawn_plainly(path, spec, k)? } else { (spec.clone(), []) }
             let b = if beside is .Some(t) { let x = t.build(path, spec, dir, mut lock, upto)?; new.page = x.page.any_new(); new.server = x.server.any_new(); x.all() }
-                else { given.english.build(spec, .Kit { kit: k.clone() }, "$dir/${k.name}", mut lock, upto, "$dir/.given/${k.name}", given.english.own_patterns(folder_of(path), k.name)?)? }
+                else { given.english.build(plain, .Kit { kit: k.clone() }, "$dir/${k.name}", mut lock, upto, "$dir/.given/${k.name}", given.english.own_files(path, plain, k)?)? }
             if beside.is_none() { new.page = b.any_new() }
             if !b.wrong.is_empty() { fail Halt { why: "${p.with(31, "What ${if beside is .Some(t) { t.said() } else { k.name }} wrote does not do what the sentences say:")}\n${b.wrong}" } }
             if !b.broken.is_empty() { fail Halt { why: "${p.with(31, "What ${k.name} would write can't be made into an app:")}\n  ${b.broken}" } }
@@ -100,6 +101,7 @@ priv fn rebuilt(k: given.english.Kit, beside: Option<Together>, path: str, dir: 
             out = Printed {}
             for x in unsure { out.line(x) }
             for x in unsettled_in(spec, lock) { out.line("${p.with(33, "not in the app yet")}  Statement $x") }
+            for x in gone { out.line("${p.with(33, "nobody has drawn it yet")}  Statement ${x.n} says \"${x.from.sentence}\" Until then it is a plain ${if x.m.list().is_empty() { "number" } else { "list" }}: given make $path ${x.n}") }
             for f in b.edited { out.line("${p.with(33, "left alone")}  $f: it was edited by hand") }
             if !b.untried.is_empty() { out.line("${p.with(33, "not tried")}  ${b.untried}") }
             out.line("${p.with(32, if first { "built" } else { "built again" })}  $path${if b.untried.is_empty() { ", which does what it says in all ${b.cases} changes tried" } else { "" }}")
@@ -124,6 +126,8 @@ priv fn as_is(path: str) -> str needs { std.sys.Fs } {
     for f in [made_of_at(path), build_lock_at(path)] { files.push(given.english.File { path: f.clone(), text: std.sys.Fs.read_text(f) ?? "" }) }
     let own = try { given.english.folder_files("${folder_of(path)}/patterns")? } catch { _ => [] }
     files.append_move(own)
+    let parts = try { given.english.folder_files(given.english.parts_at(path))? } catch { _ => [] }
+    files.append_move(parts)
     std.text.join(files.map { f => "${f.path}\n${f.text}" }, "\u{0}")
 }
 priv fn changed_from(was: str, path: str) -> str needs { std.sys.Fs, std.sys.Clock } {

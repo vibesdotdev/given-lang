@@ -150,6 +150,8 @@ function looking() {
       if (how.display === 'none' || how.opacity === '0' && !e.matches('input')) return
       const what = role(e)
       const { up } = at
+      // What somebody drew for this page is held to the sentences by itself: look-parts.mjs.
+      if (e.dataset?.givenPart !== undefined) { flush(); return void add({ k: 'text', up, text: `[part ${e.dataset.givenPart}]` }, [e]) }
       if (what === 'none' && e.tagName === 'INPUT') return
       // ---- boxes, buttons and what is said
       if (e.matches('input, select, textarea') || ['button', 'checkbox', 'switch', 'textbox', 'searchbox', 'spinbutton', 'radio', 'combobox', 'listbox'].includes(what)) {
@@ -368,6 +370,7 @@ function looking() {
       try {
         if (what === 'see') saw.push(await see(...with_))
         else if (what === 'held') saw.push(held())
+        else if (look.more[what]) saw.push(await look.more[what](...with_))
         else if (what === 'said') saw.push(await told(...with_))
         else if (what === 'afresh') { history.replaceState(null, '', first); if (window.given.again) await asked('again'); else return { saw, reload: i } }
         else if (what !== 'again') await asked(what, ...with_)
@@ -392,6 +395,49 @@ function looking() {
   const paints = (e) => { const { backgroundColor: c, backgroundImage } = getComputedStyle(e); return backgroundImage !== 'none' || !/^rgba|\//.test(c) || +/([\d.]+)\)$/.exec(c)[1] > 0.4 }
   const holds = (e, x) => { for (let at = x; at; at = parent(at)) if (at === e) return true; return false }
   const says = (e) => (one(e.matches('input, select, textarea') ? named(e) : words(e)) || named(e) || e.tagName.toLowerCase()).slice(0, 40)
+  /** The first in here that is cut off, and the first that has something else on top of it: what can be read or used has to be whole, and has to be
+   * what is there at its spot. `lies`: a place that things are put on may have them on it. */
+  function whole(inside, lies) {
+    const { innerHeight: high } = window
+    const wide = document.documentElement.clientWidth
+    let cut, covered
+    for (const e of every(inside, '*')) {
+      const control = e.matches(CONTROL) && !lies?.(e)
+      const texts = [...e.childNodes].filter((n) => n.nodeType === 3 && n.data.trim())
+      if ((!control && !texts.length) || SKIPPED.has(e.tagName) || !seen(e)) continue
+      const rects = () => (control ? [...e.getClientRects()] : texts.flatMap((n) => { const r = document.createRange(); r.selectNodeContents(n); return [...r.getClientRects()] })).filter((r) => r.width && r.height)
+      e.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' })
+      const parts = rects()
+      if (!parts.length || parts.some((r) => r.left < -1 || r.right > wide + 1)) cut ??= says(e)
+      for (let up = control ? parent(e) : e; up && up !== document.body; up = parent(up)) {
+        const how = getComputedStyle(up)
+        if (how.overflow === 'visible' || how.display.startsWith('inline') && how.display === 'inline') continue
+        const edge = up.getBoundingClientRect()
+        // What can be scrolled to is not cut off, as long as it fits once it is there.
+        const along = /auto|scroll/.test(how.overflowX) && up.scrollWidth > up.clientWidth
+        const down = /auto|scroll/.test(how.overflowY) && up.scrollHeight > up.clientHeight
+        if (parts.some((r) => (along ? r.width > edge.width + 1 : r.left < edge.left - 1 || r.right > edge.right + 1) || (!down && (r.top < edge.top - 1 || r.bottom > edge.bottom + 1)))) cut ??= says(e)
+      }
+      // What a button says can be cut off by the button itself.
+      if (control && texts.length && getComputedStyle(e).overflow !== 'visible') {
+        const edge = e.getBoundingClientRect()
+        for (const n of texts) { const r = document.createRange(); r.selectNodeContents(n); if ([...r.getClientRects()].some((x) => x.width && (x.left < edge.left - 1 || x.right > edge.right + 1 || x.top < edge.top - 1 || x.bottom > edge.bottom + 1))) cut ??= says(e) }
+      }
+      const line = outer(e, 'li, tr, article, [role=listitem], [role=row], label')
+      for (const r of parts) for (const [x, y] of [[0.5, 0.5], [0.2, 0.3], [0.8, 0.7]]) {
+        const at = [r.left + r.width * x, r.top + r.height * y]
+        if (at[0] < 0 || at[0] > wide || at[1] < 0 || at[1] > high) continue
+        const hit = top(...at)
+        // Its own words can have something in front of them that is a part of it.
+        if (hit === e || (holds(e, hit) && (control || !paints(hit)))) continue
+        if (getComputedStyle(e).pointerEvents === 'none' && holds(hit, e)) continue // it lets what holds it be pressed
+        const over = hit?.closest('a[href], button, label, input')
+        if (!control && line && over && holds(line, over)) continue // the whole line can be pressed
+        covered ??= says(e)
+      }
+    }
+    return { cut, covered }
+  }
   /** Where each thing is, as [left, top, right, bottom], and the first that is cut off or has something else on top of it. */
   function measure() {
     const { innerHeight: high } = window
@@ -409,39 +455,8 @@ function looking() {
     }
     all.forEach((x, i) => { x.box = boxOf(x.k === 'list' || x.k === 'form' ? around(x, elements[i]) : elements[i]) })
 
-    // What can be read or used has to be whole, and has to be what is there at its spot.
-    let cut, covered
     const across = document.documentElement.scrollWidth
-    for (const e of every(document.body, '*')) {
-      const control = e.matches(CONTROL)
-      const texts = [...e.childNodes].filter((n) => n.nodeType === 3 && n.data.trim())
-      if ((!control && !texts.length) || SKIPPED.has(e.tagName) || !seen(e)) continue
-      const rects = () => (control ? [...e.getClientRects()] : texts.flatMap((n) => { const r = document.createRange(); r.selectNodeContents(n); return [...r.getClientRects()] })).filter((r) => r.width && r.height)
-      e.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' })
-      const parts = rects()
-      if (!parts.length || parts.some((r) => r.left < -1 || r.right > wide + 1)) cut ??= says(e)
-      for (let up = control ? parent(e) : e; up && up !== document.body; up = parent(up)) {
-        const how = getComputedStyle(up)
-        if (how.overflow === 'visible' || how.display.startsWith('inline') && how.display === 'inline') continue
-        const edge = up.getBoundingClientRect()
-        // What can be scrolled to is not cut off, as long as it fits once it is there.
-        const along = /auto|scroll/.test(how.overflowX) && up.scrollWidth > up.clientWidth
-        const down = /auto|scroll/.test(how.overflowY) && up.scrollHeight > up.clientHeight
-        if (parts.some((r) => (along ? r.width > edge.width + 1 : r.left < edge.left - 1 || r.right > edge.right + 1) || (!down && (r.top < edge.top - 1 || r.bottom > edge.bottom + 1)))) cut ??= says(e)
-      }
-      const line = outer(e, 'li, tr, article, [role=listitem], [role=row], label')
-      for (const r of parts) for (const [x, y] of [[0.5, 0.5], [0.2, 0.3], [0.8, 0.7]]) {
-        const at = [r.left + r.width * x, r.top + r.height * y]
-        if (at[0] < 0 || at[0] > wide || at[1] < 0 || at[1] > high) continue
-        const hit = top(...at)
-        // Its own words can have something in front of them that is a part of it.
-        if (hit === e || (holds(e, hit) && (control || !paints(hit)))) continue
-        if (getComputedStyle(e).pointerEvents === 'none' && holds(hit, e)) continue // it lets what holds it be pressed
-        const over = hit?.closest('a[href], button, label, input')
-        if (!control && line && over && holds(line, over)) continue // the whole line can be pressed
-        covered ??= says(e)
-      }
-    }
+    const { cut, covered } = whole(document.body)
     scrollTo(0, 0)
 
     // At the end of a page that is long enough to scroll.
@@ -517,7 +532,8 @@ function looking() {
     return { to: all[at].text, seen: r.top >= 0 && r.bottom <= innerHeight && holds(wanted, top(r.left + 2, r.top + r.height / 2)) }
   }
   const held = () => { const e = active(); return !!e && e !== document.body }
-  return { read, says, steps, ready, hand, choice, on, see, measure, edge, onto, leave, landed, held }
+  const more = {} // what is looked at besides, by those who bring that: [what it is called]: what is seen
+  return { read, says, steps, ready, hand, choice, on, see, measure, edge, onto, leave, landed, held, more, inner: { words, one, named, seen, shown, tucked, hiddenFrom, children, every, holds, top, whole, still, asked, trouble, SKIPPED } }
 }
 
 // ---- starting a page
@@ -585,6 +601,8 @@ async function offered(tab) {
   if (!(await tab.evaluate(has))) await tab.waitForFunction(has, undefined, { timeout: 5000 }).catch(() => { throw new Error(OFFERS) })
 }
 
+/** What else can be done and looked at, by whoever comes after this file. `looking`: run in the browser once `look` is there. */
+const MORE = { does: {}, looks: [], inside: [], looking: [] }
 /** Each step is a list: what to do, and with what. Gives what was seen by each step that looks at something, and stops when one can't be done. */
 async function walk(tab, steps, trouble) {
   const saw = []
@@ -625,8 +643,9 @@ async function walk(tab, steps, trouble) {
     tabs: ([back]) => tabs(tab, back),
     follow: async ([place]) => { await (await hand(place)).click(); return tab.evaluate(() => look.landed()) },
   }
-  const looks = ['measure', 'tabs', 'follow']
-  const inside = ['be', 'change', 'again', 'afresh', 'see', 'said', 'held']
+  for (const [name, how] of Object.entries(MORE.does)) does[name] = (with_) => how(tab, ...with_)
+  const looks = ['measure', 'tabs', 'follow', ...MORE.looks]
+  const inside = ['be', 'change', 'again', 'afresh', 'see', 'said', 'held', ...MORE.inside]
   const plain = (why) => why.split('\n')[0].replace(/^[\w.]+: (Error: )?/, '')
   for (let i = 0; i < steps.length; i++) {
     const [what, ...with_] = steps[i]
@@ -649,7 +668,7 @@ const LATE = 'The browser had not opened the page after 30 seconds, so the page 
 export async function main() {
   let text = ''
   for await (const part of process.stdin.setEncoding('utf8')) text += part
-  const { dir, start, address, steps, texts } = JSON.parse(text)
+  const { dir, start, address, steps, texts, shut } = JSON.parse(text)
   const say = (answer) => process.stdout.write(JSON.stringify(answer))
   if (texts) {
     const { compare } = new Intl.Collator('en-US')
@@ -660,11 +679,12 @@ export async function main() {
   if (!playwright) return say({ needs: NEEDS })
   const starting = start.length ? started(dir, start, address) : { at: HERE, stop: () => {} }
   let browser
-  try { browser = await module.createRequire(join(dir, 'page.js'))(playwright).chromium.launch() } catch (e) { (await starting).stop(); return say({ needs: `${NEEDS}\n${e.message.split('\n')[0]}` }) }
+  try { browser = await module.createRequire(join(dir, 'page.js'))(playwright).chromium.launch(shut ? { args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost', '--force-webrtc-ip-handling-policy=disable_non_proxied_udp'] } : {}) } catch (e) { (await starting).stop(); return say({ needs: `${NEEDS}\n${e.message.split('\n')[0]}` }) }
   const { at, stop, why } = await starting
   try {
     if (why) return say({ needs: why })
     const tab = await (await browser.newContext({ locale: 'en-US', reducedMotion: 'reduce' })).newPage()
+    const asks = new Set() // whatever isn't the page itself, and is asked for all the same
     const trouble = []
     let late = false
     const broken = [] // the first file that can't be made says more than all that goes wrong without it
@@ -672,26 +692,176 @@ export async function main() {
     tab.on('pageerror', (e) => trouble.push(e.message.split('\n')[0]))
     tab.setDefaultTimeout(3000)
     await tab.addInitScript(`window.look = (${looking})()`)
+    for (const more of MORE.looking) await tab.addInitScript(`(${more})()`)
+    // What somebody else drew may ask for nothing but the page itself.
+    if (shut) await tab.route((url) => url.origin !== home, (r) => { asks.add(new URL(r.request().url()).origin); return r.abort() })
     if (!start.length) {
       const give = handed(dir)
       await tab.route(`${home}/**`, async (r) => { const given = give(r.request().url()); await r.fulfill(given ?? { status: 404 }) })
     }
-    tab.on('response', async (r) => {
+    const hearing = []
+    tab.on('response', (r) => hearing.push((async () => {
       const { pathname, origin } = new URL(r.url())
       if (r.status() < 400 || origin !== home || pathname === '/favicon.ico' || !['document', 'script', 'stylesheet'].includes(r.request().resourceType())) return
       broken.push(r.status() < 500 ? `${pathname} is not there` : undefined)
       if (r.status() >= 500) broken[broken.length - 1] = (await r.text().catch(() => '')).split('\n')[0] || `${pathname} can't be given`
-    })
+    })()))
     await tab.goto(`${at}${at.includes('?') ? '&' : '?'}given-look`, { waitUntil: 'load', timeout: 30000 }).catch((e) => { if (e.name !== 'TimeoutError') throw e; late = true })
     if (late && !broken.length && !trouble.length) return say({ needs: LATE }) // which says nothing about what the page shows
     let not
     if (!broken.length && !trouble.length) await offered(tab).catch((e) => { not = e.message })
+    if (broken.length) await Promise.all(hearing) // what is wrong with a file comes after that something is
     not = broken.find((x) => x) ?? trouble[0] ?? not
-    say(not ? { saw: [], stopped: { at: 0, why: not } } : await walk(tab, steps, trouble))
+    const seen = not ? { saw: [], stopped: { at: 0, why: not } } : await walk(tab, steps, trouble)
+    say({ ...seen, ...(asks.size ? { asks: [...asks] } : {}) })
   } finally {
     await browser.close()
     stop()
   }
+}
+"#
+
+/// What tries a part that somebody drew, after that.
+pub const LOOK_PARTS: str = r#"// Tries a part that somebody drew: does to its things and places what a person would, and says what is to be seen of them. It comes after look.mjs, in
+// the same file. It knows nothing of what was asked for, nor of what a part is about: parts_look.blood does. A part is what is in [data-given-part],
+// a thing in it has data-given-thing with its id, and a place has data-given-place with what being there means.
+
+MORE.looking.push(() => {
+  const { words, one, named, seen, every, holds, top, whole, still, asked, trouble } = window.look.inner
+  const boxOf = (name) => every(document.body, '[data-given-part]').find((e) => e.dataset.givenPart === name)
+  const inBox = (name, css) => every(boxOf(name) ?? document.createElement('i'), css)
+  const things = (name, id) => inBox(name, '[data-given-thing]').filter((e) => id === undefined || e.dataset.givenThing === String(id))
+  const places = (name) => inBox(name, '[data-given-place]')
+  /** The same values in any order are the same place, and lastName is last-name. */
+  const same = (a, b) => { const flat = (x) => JSON.stringify(Object.entries(x).map(([k, v]) => [k.replace(/[^a-z0-9]/gi, '').toLowerCase(), v]).sort(([p], [q]) => (p < q ? -1 : 1))); return flat(a) === flat(b) }
+  const placeOf = (name, to) => places(name).filter((e) => same(JSON.parse(e.dataset.givenPlace), to))
+  /** The days that are said in it as days, whatever they look like. */
+  const days = (e) => [...(e.matches('time[datetime]') ? [e] : []), ...every(e, 'time[datetime]')].filter(seen).map((x) => x.dateTime)
+  const told = (e) => ({ text: one(words(e, true)), heard: one(e.getAttribute('aria-label') ?? words(e)), days: days(e), seen: seen(e) })
+
+  /** Everything that is drawn: what it is, where, and in which colours. What a mouse or the keyboard does to it for a moment is no part of that. */
+  function picture(name) {
+    const box = boxOf(name)
+    if (!box) return []
+    const from = box.getBoundingClientRect()
+    return every(box, '*').filter((e) => e.checkVisibility()).map((e) => {
+      const r = e.getBoundingClientRect()
+      const how = getComputedStyle(e)
+      const text = [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data).join('').replace(/\s+/g, ' ').trim()
+      return { e: e.tagName.toLowerCase(), text, heard: e.getAttribute('aria-label') ?? '', at: [r.left - from.left, r.top - from.top, r.width, r.height].map(Math.round), how: [how.color, how.backgroundColor, how.fill, how.opacity, how.transform].join(' ') }
+    })
+  }
+  const settled = async () => { document.activeElement?.blur?.(); await still(); await new Promise((r) => requestAnimationFrame(() => setTimeout(r))); await still() }
+  const near = (a, b) => a.every((x, i) => Math.abs(x - b[i]) <= 1)
+  /** The first thing that is not the same in two pictures, in words, or nothing. */
+  function unlike(was, now) {
+    for (let i = 0; i < Math.max(was.length, now.length); i++) {
+      const [a, b] = [was[i], now[i]]
+      const say = (x) => (x.text || x.heard ? `"${(x.text || x.heard).slice(0, 40)}"` : `a <${x.e}>`)
+      if (!a) return `${say(b)} is there as well`
+      if (!b) return `${say(a)} is gone`
+      if (a.e !== b.e || a.text !== b.text || a.heard !== b.heard) return `there is ${say(b)} where there should be ${say(a)}`
+      if (!near(a.at, b.at)) return `${say(a)} is somewhere else, or of another size`
+      if (a.how !== b.how) return `${say(a)} has another colour`
+    }
+    return ''
+  }
+  let kept = []
+  Object.assign(window.look.more, {
+    async drawn(name) {
+      const so = JSON.stringify((await asked('now'))?.world ?? {})
+      await settled()
+      const box = boxOf(name)
+      const alert = every(document.body, '[role=alert]').map((e) => one(words(e, true))).join(' ')
+      return {
+        there: !!box, so: JSON.parse(so), alert, text: box ? one(words(box, true)) : '', bits: box ? every(box, '*').filter((e) => !e.matches('h1, h2, h3, h4') && seen(e)).map((e) => one([...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data).join(' '))).filter((x) => x) : [], days: box ? days(box) : [],
+        things: things(name).map((e) => ({ id: +e.dataset.givenThing, ...told(e), held: e.getAttribute('aria-pressed') === 'true' })),
+        places: places(name).map((e) => ({ to: JSON.parse(e.dataset.givenPlace), ...told(e) })),
+        within: [...things(name), ...places(name)].filter((e) => [...things(name), ...places(name)].some((x) => x !== e && holds(x, e))).map((e) => told(e).heard),
+        ...(trouble.length ? { trouble: trouble[0] } : {}),
+      }
+    },
+    /** Remembers how it looks. */
+    async keep(name) { await settled(); kept = picture(name); return true },
+    /** Whether it looks as it did then. */
+    async back(name) { await settled(); return unlike(kept, picture(name)) },
+    /** Whether it looks as it does when it is drawn from the start, with everything as it is now. */
+    async fresh(name) { await settled(); const now = picture(name); await asked('again'); await settled(); return unlike(picture(name), now) },
+    /** How it looks but for what is written, to see whether anything else follows from what it gets. */
+    async shape(name) { await settled(); return JSON.stringify(picture(name).filter((x) => !x.text).map((x) => [x.e, x.at, x.how])) },
+    /** Is all of it there, and on the screen? */
+    async fits(name) {
+      await settled()
+      const box = boxOf(name)
+      if (!box) return { wide: 0, across: 0 }
+      const across = document.documentElement.scrollWidth
+      const lying = new Set(places(name))
+      const { cut, covered } = whole(box, (e) => lying.has(e))
+      const small = [...things(name), ...places(name)].filter((e) => e.matches('[role=button], button')).find((e) => { const r = e.getBoundingClientRect(); return r.width < 24 || r.height < 24 })
+      return { wide: document.documentElement.clientWidth, across, ...(cut ? { cut } : {}), ...(covered ? { covered } : {}), ...(small ? { small: told(small).heard } : {}) }
+    },
+  })
+  /** Where someone would press this: its middle, or else anywhere on it where nothing lies over it. */
+  function spot(e) {
+    e.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' })
+    const r = e.getBoundingClientRect()
+    for (const [x, y] of [[0.5, 0.5], ...[0.1, 0.3, 0.5, 0.7, 0.9].flatMap((y) => [0.5, 0.1, 0.3, 0.7, 0.9].map((x) => [x, y]))]) {
+      const at = [r.left + r.width * x, r.top + r.height * y]
+      const hit = top(...at)
+      if (hit && holds(e, hit)) return { at, free: true }
+    }
+    return { at: [r.left + r.width / 2, r.top + r.height / 2], free: false }
+  }
+  window.look.part = { things, placeOf, spot, told: (e) => told(e).heard || told(e).text }
+})
+MORE.inside.push('drawn', 'keep', 'back', 'fresh', 'shape', 'fits')
+
+async function one_(tab, what, name, key) {
+  const e = (await tab.evaluateHandle(([what, name, key]) => window.look.part[what === 'thing' ? 'things' : 'placeOf'](name, key)[0], [what, name, key])).asElement()
+  if (!e) throw new Error(what === 'thing' ? 'it isn\'t there to be picked up' : 'that place isn\'t there')
+  return e
+}
+async function middle(tab, e, what) {
+  const { at, free } = await tab.evaluate((e) => window.look.part.spot(e), e)
+  if (!free && what) throw new Error(`nobody can ${what}, as something lies over it or lets the mouse through`)
+  return at
+}
+/** Picks up a thing and puts it on a place: how is "drag", "press" or "keys". */
+MORE.does.put = async (tab, name, id, to, how) => {
+  const thing = await one_(tab, 'thing', name, id)
+  const place = await one_(tab, 'place', name, to)
+  if (how === 'keys') {
+    for (const e of [thing, place]) {
+      await e.focus()
+      if (!(await e.evaluate((x) => x === document.activeElement && x.tabIndex >= 0))) throw new Error('the keyboard can\'t get to it')
+      await tab.keyboard.press('Enter')
+    }
+    return
+  }
+  const { mouse } = tab
+  await mouse.move(...await middle(tab, thing, 'pick it up'))
+  await mouse.down()
+  if (how === 'press') {
+    await mouse.up()
+    await mouse.move(...await middle(tab, place))
+    await mouse.down()
+    await mouse.up()
+  } else {
+    // Both have to be on the screen, so what comes last is where the page is scrolled to, and the mouse goes there bit by bit.
+    const [x, y] = await tab.evaluate((e) => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2] }, place)
+    const [a, b] = await tab.evaluate((e) => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2] }, thing)
+    await mouse.move((a + x) / 2, (b + y) / 2, { steps: 2 })
+    await mouse.move(x, y, { steps: 2 })
+    await mouse.up()
+  }
+  await mouse.move(0, 0)
+}
+/** Presses a place with nothing in hand. */
+MORE.does.add = async (tab, name, to, how) => {
+  const place = await one_(tab, 'place', name, to)
+  if (how === 'keys') { await place.focus(); if (!(await place.evaluate((x) => x === document.activeElement && x.tabIndex >= 0))) throw new Error('the keyboard can\'t get to it'); await tab.keyboard.press('Enter'); return }
+  await tab.mouse.click(...await middle(tab, place, 'press it'))
+  await tab.mouse.move(0, 0)
 }
 "#
 
@@ -836,7 +1006,7 @@ DELIMITER ;
 pub struct Released { name: str, version: str, can: str, on: str, sha256: str }
 pub fn released() -> Vec<Released> {
     [
-        Released { name: "svelte", version: "0.2.0", can: "rules pages finding running hiding signing", on: "typescript", sha256: "b8a2a8f302dc1177a728ac16b2fe9f6fff0ce2bc0a8d89d77970bf09ae3b9c61" },
+        Released { name: "svelte", version: "0.2.0", can: "rules pages finding running hiding signing", on: "typescript", sha256: "f8bb39442f740fbd6384e4362ec47b553400496945faf42be894f9ad7bcd84c9" },
         Released { name: "typescript", version: "0.1.0", can: "rules finding keeping hiding serving asking signing", on: "", sha256: "f9e72fc82ccdaa5f9746fd9cc741ed733a32b1dd2d3b2ed160e90bba5e5502c2" }
     ]
 }

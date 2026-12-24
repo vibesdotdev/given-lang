@@ -1,0 +1,480 @@
+namespace given.english
+
+// Holds a part that somebody drew to its sentence, in a real browser, in the page that it is for. What should be there and what should come of a move is
+// worked out here from the sentences, as in look.blood. It knows of things, places and values, and never of tables, calendars or anything else that a
+// part can be: files/look-parts.mjs does what someone would with the mouse and the keyboard, and says what is there.
+//
+//   things    each is there once, can be seen, and says all that the sentence says of it
+//   places    each is there once and says which one it is, and there are no others
+//   values    every number and field is written, and with what it is called
+//   moves     dragging, pressing and the keyboard each do just what they should, and nothing else changes
+//   refused   it is said why, and everything looks as it did
+//   afresh    what is there after a change is what is drawn from the start
+//   fits      nothing is cut off, covered, or wider than the screen, on a phone and on a desktop, also with very long names
+//   alone     it asks for nothing elsewhere, and nothing in it goes wrong
+//
+// Whether it looks good, or like a table at all, is for a person to say.
+
+/// `wrong`: what isn't as it should be, each with the name of its check. `fixed`: words in it that come from nobody's data. `notes`: what is no fault, and good to know.
+pub struct PartTried { moves: u64 = 0, wrong: Vec<(str, str)> = [], fixed: Vec<str> = [], notes: Vec<str> = [], asks: Vec<str> = [] } // asks: what it asked for elsewhere, and didn't get
+
+enum PartWant {
+    Drawn { world: given.World, why: Vec<str> }, // all of it is there, and this is said, or nothing is
+    Same { check: str, as_: str }, // looks as it did: `as_` says as when
+    Fits,
+    Shape,
+}
+struct PartDue { told: str, want: PartWant }
+struct PartWalk { k: Walk, dues: Vec<PartDue> = [], moves: u64 = 0 }
+/// `t`: the table of what is shown. `hidden`: the machine for whoever looks.
+struct Drawer { x: Screen, p: Drawing, name: str, t: u64, set: u64, days: Vec<Vec<str>> = [], now: u64 = 0 } // days: those that it draws in each situation, when a place is a day. now: which situation this is
+
+/// What people are called while a part is tried, one with what could be read as something else in a page.
+priv const NAMED: [str; 12] = ["Ada", "Ben", "Cleo", "Zoë <b>&{4}", "Eva", "Finn", "Gus", "Hana", "Ivo", "Juno", "Kai", "Lena"]
+priv const SOME: u64 = 8
+
+/// The program with nothing on its page but this part, so that the rest of the page is in nobody's way.
+fn Spec.only_part(s: Spec, which: u64) -> Spec {
+    let o = s.clone()
+    let mine = s.drawings()[which].clone()
+    o.page = [Own { n: mine.n.clone(), m: Meaning.Drawn { m: mine.m.clone() } }]
+    for i in 0..o.statements.len() {
+        let here = "${o.statements[i].n}" == mine.n
+        o.statements[i].meanings = s.statements[i].meanings.filter { m => match m { .Drawn { .. } => here, .Input { .. } | .Edit { .. } | .Seek { .. } => false, _ => !m.on_page() } }
+    }
+    o.buttons = s.buttons.map { b => { let y = b.clone(); if y.m.set.is_some() { y.m.set = .None; y.m.does = [] }; y } }.filter { _ => false }
+    o
+}
+
+// ---- situations
+
+/// The machine without who may do what, so that there can be anything in it that may be there at all.
+fn Drawer.maker(d: Drawer) -> given.Machine { let m = d.x.m.clone(); m.guards = []; m }
+fn Drawer.does(d: Drawer, m: given.Machine, w: given.World, a: given.Change) -> Option<given.World> {
+    let order: Vec<u64> = []
+    for i in 0..m.rules.len() { order.push(i) }
+    match m.step(w, a, order, false) { .Ok { world, .. } => .Some(world.clone()), _ => .None }
+}
+fn Drawer.text(mut d: Drawer, s: str) -> given.Lit { .Text { at: given.place(mut d.x.m.texts, s) } }
+/// Every place there is for this field now.
+fn Drawer.spots(mut d: Drawer, w: given.World, f: u64) -> Vec<given.Lit> {
+    match d.x.m.things[d.t].kinds[f] {
+        .Choice => d.x.m.things[d.t].options[f].clone()
+        .Flag => [.Flag { value: true }, .Flag { value: false }]
+        .Ref => { let to = d.x.m.things[d.t].to[f]; let out: Vec<given.Lit> = []; for at in 0..w.size(d.x.m, to) { out.push(w.cell(d.x.m, to, at, 0)) }; out }
+        .Date => { let out: Vec<given.Lit> = []; if d.now < d.days.len() { for day in d.days[d.now].clone() { out.push(d.text(day)) } }; out }
+        .Number => { let out: Vec<given.Lit> = []; for v in d.x.spec.places_of(d.x.thing(d.t), d.x.thing(d.t).fields[f]) { if v is .Number { value } { out.push(.Number { value }) } }; out }
+        _ => []
+    }
+}
+fn Drawer.held(d: Drawer) -> Vec<u64> { d.p.places().map { f => d.x.at_field(d.t, f) } }
+/// Days of one month, one that is far away, and none at all: whatever a part draws, some of these are not in it.
+fn Drawer.some_days(mut d: Drawer) -> Vec<given.Lit> { let out: Vec<given.Lit> = []; for x in ["2026-06-03", "2026-06-17", "2031-01-15", "", "2026-06-17", "2026-06-30"] { out.push(d.text(x)) }; out }
+/// Something for each field of number `i` of these. What it is put on goes round all the places there are, from `from`.
+fn Drawer.row(mut d: Drawer, w: given.World, t: u64, i: u64, from: u64) -> Vec<given.Lit> {
+    let id: u64 = 1
+    while w.find(d.x.m, t, id).is_some() { id += 1 }
+    let row: Vec<given.Lit> = [.Number { value: id.to_i64() }]
+    let first = name_field(d.x.thing(t))
+    let spots = if t == d.t { d.held() } else { [] }
+    for f in 0..d.x.m.things[t].fields.len() {
+        let name = d.x.m.things[t].fields[f].clone()
+        if spots.contains(f) { let all = if d.x.m.things[t].kinds[f] == .Date { d.some_days() } else { d.spots(w, f) }; if !all.is_empty() { row.push(all[(i + from) % all.len()].clone()); continue } }
+        row.push(match d.x.m.things[t].kinds[f] {
+            .Flag => .Flag { value: i % 2 == 1 }
+            .Number => .Number { value: (7 * i + 3).to_i64() }
+            .Date => d.text("2026-0${i % 8 + 2}-1${i % 9}")
+            .Choice => d.x.m.things[t].options[f][i % d.x.m.things[t].options[f].len()].clone()
+            .Text => d.text(if first is .Some(n) { if n.name == name { NAMED[i % 12].clone() } else { "$name ${i + 1}" } } else { "$name ${i + 1}" })
+            .Ref => { let to = d.x.m.things[t].to[f]; let many = w.size(d.x.m, to); if many == 0 { .Nothing } else { w.cell(d.x.m, to, i % many, 0) } }
+        })
+    }
+    row
+}
+/// So many more of these, and before that some of what they belong to. What the sentences refuse is tried on another place.
+fn Drawer.filled(mut d: Drawer, world: given.World, t: u64, many: u64, deep: u64) -> given.World {
+    let w = world.clone()
+    if d.x.m.things[t].start.is_some() { return w }
+    for f in 0..d.x.m.things[t].fields.len() { if d.x.m.things[t].kinds[f] == .Ref { let to = d.x.m.things[t].to[f]; if to != t && deep < 4 && w.size(d.x.m, to) < 2 { w = d.filled(w, to, 3, deep + 1) } } }
+    for i in 0..many { for from in 0..12u64 {
+        let row = d.row(w, t, w.size(d.x.m, t), from)
+        let m = d.maker()
+        if d.does(m, w, .Add { set: t, row }) is .Some(next) { w = next; break }
+    } }
+    w
+}
+/// Whoever is asking is the first of those who can.
+fn Drawer.signed(d: Drawer, w: given.World) -> given.World { let y = w.clone(); if d.x.m.me is .Some(t) { if w.size(d.x.m, t) > 0 { y.me = w.id(d.x.m, t, 0) } }; y }
+/// Everything that a number or a field is worked out from, some of each.
+fn Drawer.rest(mut d: Drawer, world: given.World, many: u64) -> given.World { let w = world.clone(); for t in 0..d.x.m.things.len() { if t != d.t { let have = w.size(d.x.m, t); if have < many { w = d.filled(w, t, many - have, 0) } } }; w }
+/// The only one there is has no numbers of its own until someone fills them in.
+fn Drawer.singles(mut d: Drawer, world: given.World, by: i64) -> given.World {
+    let w = world.clone()
+    for t in 0..d.x.m.things.len() { if d.x.m.things[t].start.is_some() && w.size(d.x.m, t) > 0 && d.x.m.today != Option.Some(t) { for f in 0..d.x.m.things[t].fields.len() {
+        let value: given.Lit = match d.x.m.things[t].kinds[f] { .Number => .Number { value: by }, .Text => d.text("${d.x.m.things[t].fields[f]} $by"), .Date => d.text("2026-07-1${by.to_u64() % 9}"), _ => continue }
+        let m = d.maker()
+        if d.does(m, w, .Set { set: t, id: w.id(d.x.m, t, 0), with: [(f, value)] }) is .Some(next) { w = next }
+    } } }
+    w
+}
+
+/// Everything as long as it can be, and still where it was: a number that says where something is doesn't say how long it is.
+fn Drawer.lasting(d: Drawer, long: given.World, was: given.World) -> given.World {
+    let w = long.clone()
+    if d.p.list().is_empty() { return w }
+    let wide = d.x.m.things[d.t].fields.len() + 1
+    for at in 0..was.size(d.x.m, d.t) { for f in d.held() { w.tables[d.t][at * wide + f + 1] = was.get(d.x.m, d.t, at, f) } }
+    w
+}
+
+// ---- what is done
+
+fn PartWalk.due(mut k: PartWalk, told: str, want: PartWant) { k.dues.push(PartDue { told: told.clone(), want: want.clone() }) }
+fn PartWalk.look(mut k: PartWalk, d: Drawer, what: str) { k.k.start(what); k.k.j.text(d.name); k.k.end() }
+fn PartWalk.size(mut k: PartWalk, wide: i64, high: i64) { k.k.start("size"); k.k.j.number(wide); k.k.j.number(high); k.k.end() }
+fn PartWalk.drawn(mut k: PartWalk, d: Drawer, told: str, w: given.World, why: Vec<str>) { k.due(told, .Drawn { world: w.clone(), why: why.clone() }); k.look(d, "drawn") }
+/// {"chair": 3}, by what the sentences call it.
+fn Drawer.spot_json(d: Drawer, mut j: Json, f: u64, v: given.Lit) { j.open('{'); j.key(d.x.m.things[d.t].fields[f]); j.known(d.x.m, v); j.close('}') }
+fn Drawer.spot_said(d: Drawer, w: given.World, f: u64, v: given.Lit) -> str {
+    let name = d.x.m.things[d.t].fields[f].clone()
+    if d.x.m.things[d.t].kinds[f] == .Ref { "$name ${d.x.called(w, d.x.m.things[d.t].to[f], whole(v))}" } else if v is .Flag { value } { if value { name } else { "not $name" } } else { "$name ${d.x.text_of(v)}" }
+}
+fn Drawer.many_said(d: Drawer, w: given.World) -> str {
+    if d.p.list().is_empty() { let all = d.p.facts().map { x => "${d.x.spec.shown_said(x)} ${d.fact_ways(w, x).get(0) ?? "too large to write"}" }; return "with ${listed(all, "and")}" }
+    let n = d.shown(w).len()
+    "with ${if n == 0 { "no" } else { "$n" }} ${if n == 1 { d.x.thing(d.t).name.clone() } else { d.p.list() }}"
+}
+/// Which of them are shown, by where they are in their table.
+fn Drawer.shown(d: Drawer, w: given.World) -> Vec<u64> { let (e, seen): (Screen, given.World) = d.x.eyes(w); if d.p.list().is_empty() { [] } else { e.rows(seen, Listed { set: d.set, table: d.t, fields: d.p.fields.clone(), titled: false, order: d.order() }) } }
+fn Drawer.order(d: Drawer) -> Option<(u64, bool)> { if d.p.order is .Some(o) { .Some((if o.by == "id" { 0 } else { d.x.at_field(d.t, o.by) + 1 }, o.down)) } else { .None } }
+
+const WAYS: [(str, str); 3] = [("drag", "dragging"), ("press", "pressing"), ("keys", "with the keyboard, putting")]
+/// Puts things on places in every way there is, at most `most` times.
+fn PartWalk.moves(mut k: PartWalk, mut d: Drawer, w: given.World, most: u64) {
+    let rules: Vec<u64> = []
+    for i in 0..d.x.m.rules.len() { rules.push(i) }
+    let (_, seen): (Screen, given.World) = d.x.eyes(w)
+    let all: Vec<(u64, u64, given.Lit)> = [] // which one, which field, and where to
+    let rows = d.shown(w)
+    for h in d.p.hands.clone() { if h.puts { let f = d.x.at_field(d.t, h.field); let spots = d.spots(seen, f); for i in 0..rows.len() { for s in 0..spots.len() { all.push((rows[i], f, spots[(i + s) % spots.len()].clone())) } } } }
+    // Each with another way in turn. When there are too many, some from all over.
+    let done: u64 = 0
+    for n in 0..all.len() {
+        if all.len() > most && n * most / all.len() == (n + 1) * most / all.len() { continue }
+        let (at, f, to) = all[n].clone()
+        let how = WAYS[(done + done / 3) % 3].clone()
+        done += 1
+        let id = seen.id(d.x.m, d.t, at)
+        let who = d.x.called(seen, d.t, id)
+        let told = "${d.many_said(w)}, ${how.1} $who ${if how.0 == "press" { "and then " } else { "to " }}${d.spot_said(seen, f, to)}"
+        k.k.put(d.x, w)
+        k.look(d, "keep")
+        k.dues.push(PartDue { told: "", want: .Shape })
+        k.k.start("put")
+        k.k.j.text(d.name)
+        k.k.j.number(id.to_i64())
+        d.spot_json(mut k.k.j, f, to)
+        k.k.j.text(how.0)
+        k.k.end()
+        k.came(d, told, w, .Set { set: d.t, id, with: [(f, to)] }, rules)
+    }
+}
+/// What should have come of it, and how it looks then.
+fn PartWalk.came(mut k: PartWalk, d: Drawer, told: str, w: given.World, a: given.Change, rules: Vec<u64>) {
+    k.moves += 1
+    match d.x.m.step(w, a, rules, false) {
+        .Ok { world, .. } => { k.drawn(d, told, world, []); k.due(told, .Same { check: "afresh", as_: "drawn from the start" }); k.look(d, "fresh") }
+        .Refused { n, .. } => { let why = d.x.why(n); k.drawn(d, "$told, which is refused", w, why); k.due("$told, which is refused", .Same { check: "refused", as_: "before" }); k.look(d, "back") }
+        _ => { k.moves -= 1; k.drawn(d, told, w, []) }
+    }
+}
+/// Presses places with nothing in hand.
+fn PartWalk.adds(mut k: PartWalk, mut d: Drawer, w: given.World, most: u64) {
+    let rules: Vec<u64> = []
+    for i in 0..d.x.m.rules.len() { rules.push(i) }
+    let (_, seen): (Screen, given.World) = d.x.eyes(w)
+    for h in d.p.hands.clone() { if !h.puts {
+        let f = d.x.at_field(d.t, h.field)
+        let spots = d.spots(seen, f)
+        for n in 0..spots.len() {
+            if spots.len() > most && n * most / spots.len() == (n + 1) * most / spots.len() { continue }
+            let id: u64 = 1
+            while w.find(d.x.m, d.t, id).is_some() { id += 1 }
+            let row: Vec<given.Lit> = [.Number { value: id.to_i64() }]
+            for g in 0..d.x.m.things[d.t].fields.len() { row.push(if g == f { spots[n].clone() } else { d.x.m.things[d.t].blanks[g].clone() }) }
+            let keys = n % 2 == 1
+            let told = "${d.many_said(w)}, pressing ${d.spot_said(seen, f, spots[n])}${if keys { " with the keyboard" } else { "" }}"
+            k.k.put(d.x, w)
+            k.look(d, "keep")
+            k.dues.push(PartDue { told: "", want: .Shape })
+            k.k.start("add")
+            k.k.j.text(d.name)
+            d.spot_json(mut k.k.j, f, spots[n])
+            k.k.j.text(if keys { "keys" } else { "press" })
+            k.k.end()
+            k.came(d, told, w, .Add { set: d.t, row }, rules)
+        }
+    } }
+}
+
+// ---- what came of it
+
+/// Whether these words are somewhere in it, as words of their own.
+fn says_it(text: str, want: str) -> bool {
+    let x = OnPage { all: [], used: [], said: [], at: [], stop: [], heard: [] }
+    let b: [u8] = text
+    for c in b { x.said.push(c) }
+    for at in 0..x.said.len() { if x.here(at, x.said.len(), want, true).is_some() { return true } }
+    false
+}
+struct PartMark { id: i64, to: Vec<(str, std.json.Value)>, text: str, heard: str, days: Vec<str>, seen: bool, held: bool }
+fn mark_in(v: std.json.Value) -> PartMark fails { given.Odd } {
+    let to: Vec<(str, std.json.Value)> = []
+    if given.member(v, "to") is .Some(t) { if t is .Object { keys, values } { for i in 0..keys.len() { to.push((keys[i].clone(), values[i].clone())) } } }
+    PartMark { id: maybe_number(v, "id", 0)?, to, text: given.text_of(v, "text")?.clone(), heard: given.text_of(v, "heard")?.clone(), days: maybe_texts(v, "days")?, seen: maybe_truth(v, "seen")?, held: maybe_truth(v, "held")? }
+}
+fn letters_of(s: str) -> str { std.text.lower(s.replace("-", "").replace("_", "").replace(" ", "")) }
+fn Drawer.is_spot(d: Drawer, m: PartMark, f: u64, v: given.Lit) -> bool {
+    if m.to.len() != 1 || letters_of(m.to[0].0) != letters_of(d.x.m.things[d.t].fields[f]) { return false }
+    let j = Json.new()
+    j.known(d.x.m, v)
+    std.json.encode<std.json.Value>(m.to[0].1) == std.text.from_utf8_lossy(j.out)
+}
+/// Every way to write a value of the page by itself.
+fn Drawer.fact_ways(d: Drawer, w: given.World, s: Shown) -> Vec<str> {
+    match s {
+        .Number { name } => { for i in 0..d.x.m.numbers.len() { if d.x.m.numbers[i].name == name { return ways_of_number(if d.x.spec.sees.is_empty() { d.x.m.total(w, d.x.m.numbers[i]) } else { d.x.m.seen_number(w, w, i) }) } }; [] }
+        .Value { field, set } => { let (e, seen): (Screen, given.World) = d.x.eyes(w); let t = d.x.spec.of(set) ?? 0; if seen.size(e.m, t) == 0 { [] } else { e.ways(seen, t, 0, .Field { name: field.clone() }) } }
+        _ => []
+    }
+}
+/// What is wrong with what there is, in this situation: the name of the check, and why.
+fn Drawer.wrong(mut d: Drawer, w: given.World, why: Vec<str>, saw: std.json.Value) -> Vec<(str, str)> fails { given.Odd } {
+    let out: Vec<(str, str)> = []
+    if given.maybe_text(saw, "trouble")? is .Some(what) { return [("alone", what)] }
+    if !given.truth(given.need(saw, "there")?)? { return [("things", "nothing is drawn at all")] }
+    // What the page keeps comes first: if a move did something else, all that follows is only that.
+    if d.x.keeps(w, given.need(saw, "so")?)? is .Some(what) { out.push((if why.is_empty() { "moves" } else { "refused" }, what)); return out }
+    let alert = given.text_of(saw, "alert")?.clone()
+    if !why.is_empty() && !(why.any { y => alert.contains(y) }) { out.push(("refused", "nobody is told why: \"${why[0]}\"")) }
+    if why.is_empty() && !std.text.trim(alert).is_empty() { out.push(("moves", "it is refused, with \"$alert\", and no sentence refuses it")); return out }
+    let (e, seen): (Screen, given.World) = d.x.eyes(w)
+    let text = given.text_of(saw, "text")?.clone()
+    let days = maybe_texts(saw, "days")?
+    for f in d.p.facts() {
+        let ways = d.fact_ways(w, f)
+        let called = heading(match f { .Number { name } => name.clone(), .Value { field, .. } => field.clone(), _ => "" })
+        if !ways.is_empty() && !ways[0].is_empty() && !(ways.any { y => says_it(text, y) || days.contains(y) }) { out.push(("values", "${called} should be ${ways[0]}, and that is nowhere in it")) }
+        if !says_it(text, called) { out.push(("values", "nothing in it says \"$called\", so nobody knows what the number is")) }
+    }
+    if d.p.list().is_empty() { return out }
+
+    let rows = d.shown(w)
+    let marks: Vec<PartMark> = []
+    for v in given.items(given.need(saw, "things")?)? { marks.push(mark_in(v)?) }
+    for m in marks { if !(rows.any { at => seen.id(e.m, d.t, at).to_i64() == m.id }) { out.push(("things", "it has ${d.x.thing(d.t).name} ${m.id}, \"${m.text}\", which there isn't")) } }
+    let order: Vec<i64> = []
+    for at in rows {
+        let id = seen.id(e.m, d.t, at)
+        let who = e.called(seen, d.t, id)
+        let named = if who.is_empty() { "${d.x.thing(d.t).name} $id" } else { who }
+        let mine = marks.filter { m => m.id == id.to_i64() }
+        order.push(id.to_i64())
+        if mine.is_empty() { out.push(("things", "$named is not there")); continue }
+        if mine.len() > 1 { out.push(("things", "$named is there ${mine.len()} times")); continue }
+        if !mine[0].seen { out.push(("things", "$named is there, and can't be seen")); continue }
+        if mine[0].held { out.push(("moves", "$named is still held")) }
+        for c in d.p.fields {
+            let is = match c { .Count { set, .. } => d.x.spec.counted(set), .Field { name } => name.clone() }
+            let kind: Option<given.Type> = match c { .Count { .. } => .Some(.Number), .Field { name } => if name == "id" { .None } else { .Some(e.m.things[d.t].kinds[e.at_field(d.t, name)]) } }
+            let cell = e.cell(seen, d.t, at, c)
+            if cell == "Not shown" { continue }
+            let ways = e.ways(seen, d.t, at, c)
+            if ways.is_empty() || ways[0].is_empty() { continue }
+            let said = if kind == Option.Some(given.Type.Flag) { let yes = cell == "yes"; says_it(mine[0].text, cell) || (yes == says_it(mine[0].text, heading(is)) && !(yes && says_it(mine[0].text, "not"))) || (!yes && says_it(mine[0].text, "not $is")) }
+                else { ways.any { y => says_it(mine[0].text, y) || mine[0].days.contains(y) } }
+            if !said { out.push(("things", "$named should say its $is, ${ways[0]}, and says \"${mine[0].text}\"")) }
+        }
+    }
+    if d.p.order.is_some() && d.p.hands.is_empty() && out.is_empty() && marks.map({ m => m.id }) != order { out.push(("things", "they are not in the order of the sentence")) }
+
+    let spots: Vec<PartMark> = []
+    for v in given.items(given.need(saw, "places")?)? { spots.push(mark_in(v)?) }
+    let known: u64 = 0
+    for f in d.held() {
+        let name = d.x.m.things[d.t].fields[f].clone()
+        if d.x.m.things[d.t].kinds[f] == .Date {
+            // Which days there are is up to the part. Each has to be a day, once, and to say so.
+            let had: Vec<str> = []
+            for m in spots { if m.to.len() == 1 && letters_of(m.to[0].0) == letters_of(name) { if m.to[0].1 is .Str { value } {
+                known += 1
+                if given.day_number(value).is_none() { out.push(("places", "it has a place for the $name \"$value\", which is no day")); continue }
+                if had.contains(value) { out.push(("places", "the $name $value is there twice")) }
+                had.push(value.clone())
+                if !m.seen { out.push(("places", "the $name $value is there, and can't be seen")) }
+                if !(m.days.contains(value) || says_it(m.heard, value) || day_said(m.heard, value)) { out.push(("places", "nothing says that the place for $value is that day, but \"${m.heard}\". Say the day, the month and the year in it or in its aria-label")) }
+            } } }
+            if had.is_empty() { out.push(("places", "there is no $name to ${if d.p.hands.any({ h => h.puts }) { "put anything on" } else { "press" }}")) }
+            continue
+        }
+        for v in d.spots(seen, f) {
+            let mine = spots.filter { m => d.is_spot(m, f, v) }
+            let said = d.spot_said(seen, f, v)
+            known += mine.len()
+            if mine.is_empty() { out.push(("places", "there is no place for $said")); continue }
+            if mine.len() > 1 { out.push(("places", "the place for $said is there ${mine.len()} times")); continue }
+            if !mine[0].seen { out.push(("places", "the place for $said is there, and can't be seen")); continue }
+            let value = match v { .Flag { .. } => name.clone(), _ => if d.x.m.things[d.t].kinds[f] == .Ref { d.x.called(seen, d.x.m.things[d.t].to[f], whole(v)) } else { d.x.text_of(v) } }
+            if !value.is_empty() && !says_it("${mine[0].text} ${mine[0].heard}", as_shown(value)) { out.push(("places", "nothing says that the place for $said is that one, but \"${mine[0].heard}\"")) }
+        }
+    }
+    if out.is_empty() && spots.len() > known { for m in spots { if !(d.held().any { f => d.x.m.things[d.t].kinds[f] == .Date || (d.spots(seen, f).any { v => d.is_spot(m, f, v) }) }) { out.push(("places", "it has a place \"${m.heard}\" that no sentence allows")) } } }
+    let within = maybe_texts(saw, "within")?
+    if !within.is_empty() { out.push(("places", "\"${within[0]}\" is inside another thing or place. Put them beside each other, or nobody can tell which of them is pressed")) }
+    out
+}
+priv const MONTHS: [str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+/// "3 June 2026", "June 3, 2026", "Wednesday 3 June 2026".
+fn day_said(text: str, day: str) -> bool {
+    let month = MONTHS[((std.num.parse_u64(cut(day, 5, 7)) ?? 1) + 11) % 12].clone()
+    says_it(text, "${std.num.parse_u64(cut(day, 8, 10)) ?? 0}") && (says_it(text, month) || says_it(text, cut(month, 0, 3))) && says_it(text, cut(day, 0, 4))
+}
+
+// ---- all of it
+
+/// Tries a part in the page it is for, which is in `dir`: what is there in each situation, or, when `moving`, what comes of all that can be done with
+/// it. Gives the days that it draws in each, as when where things go is a day, that is up to the part.
+fn Drawer.walked(mut d: Drawer, dir: str, start: Start, moving: bool, mut out: PartTried) -> Vec<Vec<str>> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, given.Odd, std.sys.IoError } {
+    let none = d.signed(d.singles(d.rest(d.x.m.empty(), if d.p.list().is_empty() { 0 } else { 2 }), 40))
+    let k = PartWalk { k: Walk { j: Json.new() } }
+    k.k.j.open('[')
+    k.size(1280, 3000)
+    let worlds: Vec<given.World> = [none.clone()]
+    for many in [1u64, 3, SOME] { worlds.push(d.signed(if d.p.list().is_empty() { d.singles(d.rest(d.x.m.empty(), many), if many == 3 { 7 } else { 400 }) } else { d.filled(none, d.t, many, 0) })) }
+    if !moving {
+        for w in worlds { k.k.put(d.x, w); k.drawn(d, d.many_said(w), w, []) }
+        // Something new, with what was there before still drawn.
+        for i in 1..worlds.len() {
+            k.k.put(d.x, worlds[i - 1])
+            k.k.put(d.x, worlds[i])
+            let told = "going from ${cut(d.many_said(worlds[i - 1]), 5, d.many_said(worlds[i - 1]).len)} to ${cut(d.many_said(worlds[i]), 5, d.many_said(worlds[i]).len)}"
+            k.drawn(d, told, worlds[i], [])
+            k.due(told, .Same { check: "afresh", as_: "drawn from the start" })
+            k.look(d, "fresh")
+        }
+        let full = worlds[worlds.len() - 1].clone()
+        let long = d.lasting(d.x.stretched(full), full)
+        for phone in [true, false] {
+            if phone { k.size(360, 640) } else { k.size(1280, 800) }
+            let on = if phone { "on a phone" } else { "on a desktop" }
+            for w in [none.clone(), full.clone(), long.clone()] { k.k.put(d.x, w); k.due("$on, ${if w == long { "with very long names and numbers" } else { d.many_said(w) }}", .Fits); k.look(d, "fits") }
+        }
+        k.size(1280, 3000)
+        if d.p.list().is_empty() { for w in worlds { k.k.put(d.x, w); k.dues.push(PartDue { told: "shape", want: .Shape }); k.look(d, "shape") } }
+    } else { for i in 0..worlds.len() { d.now = i; k.moves(mut d, worlds[i], if i == 1 { 6 } else { 45 }); k.adds(mut d, worlds[i], 6) } }
+    k.k.j.close(']')
+    let j = Json.new()
+    j.open('{')
+    j.says("dir", dir)
+    j.texts("start", start.command)
+    j.says("address", start.address)
+    j.key("shut")
+    j.flag(true)
+    j.key("steps")
+    j.raw(std.text.from_utf8_lossy(k.k.j.out))
+    j.close('}')
+    let said = browse(j.out, LOOK_PARTS)?
+    let saw = given.items(given.need(said, "saw")?)?
+    for x in maybe_texts(said, "asks")? { if !out.asks.contains(x) { out.asks.push(x.clone()) } }
+    let shapes: Vec<str> = []
+    let days: Vec<Vec<str>> = []
+    let bits: Vec<Vec<str>> = []
+    let values: Vec<str> = []
+    for i in 0..k.dues.len() {
+        if i >= saw.len { break }
+        let due = k.dues[i].clone()
+        match due.want {
+            .Drawn { world, why } => {
+                for x in d.wrong(world, why, saw[i])? { out.found(x.0, "${due.told}: ${x.1}") }
+                bits.push(maybe_texts(saw[i], "bits")?)
+                for v in d.said_of(world) { if !values.contains(v) { values.push(v.clone()) } }
+let had: Vec<str> = []
+                for v in given.items(given.need(saw[i], "places")?)? {
+                    let m = mark_in(v)?
+                    for y in m.days { if !values.contains(y) { values.push(y.clone()) } }
+                    if m.to.len() == 1 { if m.to[0].1 is .Str { value } { if given.day_number(value).is_some() { had.push(value.clone()) } } }
+                }
+                days.push(had)
+            }
+            .Same { check, as_ } => if saw[i] is .Str { value } { if !value.is_empty() { out.found(check, "${due.told}: it should look ${if as_ == "before" { "as it did before" } else { "the same as when it is $as_" }}, and $value") } }
+            .Fits => {
+                let wide = given.number(given.need(saw[i], "wide")?)?
+                if given.maybe_text(saw[i], "cut")? is .Some(what) { out.found("fits", "${due.told}: \"$what\" is cut off") }
+                else if given.number(given.need(saw[i], "across")?)? > wide + 1 { out.found("fits", "${due.told}: it is wider than the screen, ${given.number(given.need(saw[i], "across")?)?} pixels where there are $wide") }
+                else if given.maybe_text(saw[i], "covered")? is .Some(what) { out.found("fits", "${due.told}: something lies over \"$what\"") }
+                if given.maybe_text(saw[i], "small")? is .Some(what) { out.found("fits", "${due.told}: \"$what\" is too small to press: at least 24 pixels each way") }
+            }
+            .Shape => if due.told == "shape" { if saw[i] is .Str { value } { if !shapes.contains(value) { shapes.push(value.clone()) } } }
+        }
+    }
+    if given.member(said, "stopped") is .Some(s) {
+        let told = ""
+        let i = saw.len
+        while i < k.dues.len() && told.is_empty() { told = k.dues[i].told.clone(); i += 1 }
+        out.found("moves", "${if told.is_empty() { "" } else { "$told: " }}${given.text_of(s, "why")?}")
+    }
+    out.moves += k.moves
+    if shapes.len() == 1 { out.notes.push("Nothing in the drawing changes with the number, but the number itself.") }
+    if !moving && bits.len() > 1 { for b in bits[0] { if (bits.all { x => x.contains(b) }) && !(values.any { v => says_it(b, v) }) && !out.fixed.contains(b) { out.fixed.push(b.clone()) } } }
+    days
+}
+/// The same fault in twenty situations is one fault.
+fn PartTried.found(mut t: PartTried, check: str, what: str) { let n: u64 = 0; for x in t.wrong { if x.0 == check { n += 1; if x.1 == what { return } } }; if n < 2 { t.wrong.push((check.clone(), what.clone())) } }
+/// All that is written from what there is.
+fn Drawer.said_of(d: Drawer, w: given.World) -> Vec<str> {
+    let out: Vec<str> = []
+    for f in d.p.facts() { for x in d.fact_ways(w, f) { out.push(x.clone()) } }
+    if !d.p.list().is_empty() { let (e, seen): (Screen, given.World) = d.x.eyes(w); for at in d.shown(w) { for c in d.p.fields { for x in e.ways(seen, d.t, at, c) { if !x.is_empty() { out.push(x.clone()) } } } } }
+    out
+}
+
+/// Tries this text as the part that is number `which` on the page.
+pub fn try_part(spec: Spec, k: Kit, own: Vec<File>, which: u64, text: str) -> PartTried needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, given.Odd, std.sys.IoError } {
+    let only = spec.only_part(which)
+    let d_ = k.drawn ?? { fail Stopped { why: "${k.said()} says nothing of how its parts are drawn." } }
+    let name = only.part_names()[0].clone()
+    let mine = own.filter { f => !f.path.starts_with("parts/") }
+    mine.push(File { path: "parts/${part_file(d_, name)}", text: text.clone() })
+    let at = own_folder()?
+    defer { try { std.sys.Fs.remove_tree(at)? } catch { _ => {} } }
+    let dir = "$at/page"
+    for f in k.units(only, mine, [])? { stays_in(f.path, dir)?; write("$dir/${f.path}", f.text)? }
+    let m = given.Machine.new(lower(only))?
+    for p in m.promises { if p.implied { m.refuses.push(p.clone()) } } // nothing can belong to what isn't there
+    given.place(mut m.texts, "")
+    for t in 0..m.things.len() { m.used[t] = true; m.things[t].ids = []; for id in 1..=IDS { m.things[t].ids.push(id) }; for f in 0..m.looked[t].len() { m.looked[t][f] = true } }
+    let x = Screen { spec: only.clone(), placed: only.placed(), m, shows: [], titles: [], forms: [], says: !only.said_guards().is_empty() || !only.refuses.is_empty() }
+    let p = only.drawings()[0].m.clone()
+    let d = Drawer { p: p.clone(), name, t: x.m.things.len(), set: 0, x } // of a number there is no table
+    if !p.list().is_empty() { d.set = d.x.m.set_of(p.list())?; d.t = d.x.m.base(d.set) }
+    if p.order.is_some() { d.ranked() }
+    let out = PartTried {}
+    let start = k.starts(only, dir, at)?
+    // What it does with a mouse says little while something isn't there, and takes longest to find out.
+    let all = d.walked(dir, start, false, mut out)?
+    if p.hands.is_empty() || !out.wrong.is_empty() { return out }
+    for had in all {
+        let some: Vec<str> = []
+        if !had.is_empty() { for i in 0..5u64 { let day = had[i * (had.len() - 1) / 4].clone(); if !some.contains(day) { some.push(day) } } }
+        d.days.push(some)
+    }
+    let _ = d.walked(dir, start, true, mut out)?
+    out
+}
+/// Where each text comes in an order, for texts that a browser puts in the same one.
+fn Drawer.ranked(mut d: Drawer) {
+    for x in NAMED { let _ = d.text(x) }
+    for t in 0..d.x.m.things.len() { for f in d.x.m.things[t].fields.clone() { for i in 0..20u64 { let _ = d.text("$f $i") } } }
+    let all = d.x.m.texts.map { s => std.text.lower(s) }
+    d.x.ranks = all.map { a => { let n: i64 = 0; for b in all { if b < a { n += 1 } }; n } }
+}

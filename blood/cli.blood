@@ -11,6 +11,7 @@ given build FILE.given     check, then generate with the target you added, or as
 given build FILE.given --to TARGET   check, then generate: typescript, svelte, sqlite, postgres, mysql or blood, or a target of your own: --to ./my-target
 given add TARGET           get a target for the app in this folder: a name, a folder or an address. Only \"given add\" gets all it had
 given run FILE.given       the app as people will see it, and again whenever a sentence changes
+given make FILE.given 9     a part of the page that is somebody draws, such as a seating plan
 given pack ./my-target     check a target of your own, and make one file of it for others to add
 given look FILE.given DIR  hold a page of your own to the sentences, in a browser: DIR has index.html, or look.json to say how it is started
 given core FILE.given      the published form, which such a program is given
@@ -32,6 +33,8 @@ check    --upto N          how many of each thing to try (default 2), and for \"
          --take-longer     try up to ten times as much before giving up
 run      --to TARGET       which target starts it, when several can
          --out DIR         where the app goes (default: out/NAME)
+make     --by-hand         write a file to start from, for a part that you draw yourself
+         --as-it-is        the sentence changed, and the part you have is still what you want
 add      --changed         take it although it has the same version as before and is not the same
 data     --apply           make the changes; without it, they are only shown
          --try             hold a source to what it says, by changing things in one that is empty
@@ -296,7 +299,8 @@ priv fn build_file(path: str, spec: given.english.Spec, mut lock: given.english.
     if looking && !spec.unseen().is_empty() { fail Halt { why: spec.unseen() } }
     let name = given.english.base_name(path)
     let at = whole_path(if dir.is_empty() { "out/${if name.ends_with(".given") { given.english.cut(name, 0, name.len - 6) } else { name }}/${target.name()}" } else { dir })?
-    let b = given.english.build(spec, target, at, mut lock, upto, "", given.english.own_patterns(folder_of(path), target.name())?)?
+    if target is .Kit { kit } { hand_written(path, spec, kit, p, mut out)? }
+    let b = given.english.build(spec, target, at, mut lock, upto, "", if target is .Kit { kit } { given.english.own_files(path, spec, kit)? } else { given.english.own_patterns(folder_of(path), target.name())? })?
     save(path, lock)?
     out.line("\n${target.name()}: ${b.written.len()} written, ${b.kept} unchanged${if b.removed.is_empty() { "" } else { ", ${b.removed.len()} removed" }}  ${p.dim(at)}")
     // Said, so that nobody takes what is on this computer only for what everyone has.
@@ -341,8 +345,8 @@ priv fn looked_at(r: given.english.Looked, p: Paint, mut out: Printed) fails { H
 /// Do what these words ask. How it went, as a program says it: 0 is well.
 pub fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Net } fails { std.sys.IoError } {
     if words.len() > 1 { if asks_how(words) { let how = help_for(words[0]); if !how.is_empty() { std.sys.Stdio.write_out("$how\n")?; return 0 } } }
-    if words.len() > 1 { if words[0] != "add" && words[0] != "run" { if made_of_command(words)? is .Some(code) { return code } } }
-    if !words.is_empty() { if words[0] == "fmt" { return format_command(words)? }; if words[0] == "add" { return add_command(words)? }; if words[0] == "run" { return run_command(words)? }; if words[0] == "pack" { return pack_command(words)? } }
+    if words.len() > 1 { if !given.english.among(words[0], "add run make") { if made_of_command(words)? is .Some(code) { return code } } }
+    if !words.is_empty() { if words[0] == "fmt" { return format_command(words)? }; if words[0] == "add" { return add_command(words)? }; if words[0] == "run" { return run_command(words)? }; if words[0] == "make" { return make_command(words)? }; if words[0] == "pack" { return pack_command(words)? } }
     let out = Printed {}
     let p = Paint { on: std.sys.Stdio.is_tty(1) }
     let upto: u64 = 2
