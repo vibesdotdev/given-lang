@@ -8,13 +8,14 @@ import { ink, names } from '../site/ink'
 import { make, RULES } from '../site/make'
 import { paint } from '../site/paint'
 import { piece } from '../site/screen'
+import { BOARD, how } from '../site/way/say'
 import { copied, given } from './given'
 
 let pages: Record<string, string> = {}
 beforeAll(async () => { pages = await make() }, 120_000)
 
 test('the pages, and an app for each program on them', () => {
-  expect(Object.keys(pages).filter((x) => !x.includes('/')).sort()).toEqual(['examples.html', 'index.html', 'screen.html', 'tour.html'])
+  expect(Object.keys(pages).filter((x) => !x.includes('/')).sort()).toEqual(['examples.html', 'how.html', 'index.html', 'screen.html', 'tour.html'])
   const apps = [...`${pages['index.html']}${pages['tour.html']}${pages['examples.html']}${pages['screen.html']}`.matchAll(/<iframe[^>]* src="([^"]+)"/g)].map((x) => x[1]!)
   expect(apps.length).toBe(20) // six of them small, on the front page, and six of the repair shop
   for (const app of apps) expect(Object.keys(pages)).toContain(app)
@@ -92,5 +93,21 @@ describe('from sentence to screen', () => {
       expect(pages[`site/apps/shop-${look}.html`]).toContain("localStorage.getItem('given:shop:db')")
       expect(pages[`site/apps/shop-${look}.html`]).toContain("There can't be more than 2 repairs in progress.")
     }
+  })
+})
+
+describe('from your words to an app', () => {
+  const page = () => pages['how.html']!
+  test('can be read before any script has run', () => {
+    for (const p of how().parts) expect(page()).toContain(p.words.en.replace('#', '3'))
+    expect(page()).toContain('A model of where Given is going.')
+  })
+  test('shows what is answered about its rules, and these hold', () => {
+    expect(page()).toContain('There are never more than 3 tasks with stage equals "doing" per person.')
+    expect(page()).not.toMatch(/BREAKS|GAVE UP/)
+  })
+  test('what it says a part means is a sentence of those rules', () => {
+    const plain = (html: string) => html.replace(/<[^>]*>/g, '').replace('#', '3')
+    for (const p of how().parts.filter((x) => x.means && x.id !== 'keep')) expect(BOARD).toContain(plain(p.means))
   })
 })

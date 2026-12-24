@@ -8,6 +8,8 @@ import { pageOf } from '../tests/page'
 import { answer, code, curly, ink, names, safe, sentencesOf, type Names } from './ink'
 import { screen, SEED } from './screen'
 import { story } from './story'
+import { wasm, way } from './way/make'
+import { BOARD } from './way/say'
 
 const root = resolve(import.meta.dir, '..')
 const read = (file: string) => readFileSync(join(root, file), 'utf8')
@@ -135,6 +137,11 @@ export async function make(): Promise<Record<string, string>> {
     })
     made['site/apps/shop-parts.html'] = app(shop.apps.plain, 'shop-parts', SEED, { fresh: true })
     for (const look of ['plain', 'css', 'board'] as const) made[`site/apps/shop-${look}.html`] = app(shop.apps[look], 'shop', SEED, { bare: true })
+
+    // From your words to an app: a model of what is meant, in Svelte and Blood, beside what is true of its rules today.
+    const model = await way()
+    page('how.html', { way: model.body, says: model.says, checked: answer(ask(BOARD, ['check']).out) })
+    made['site/how.js'] = model.js
 
     // The tour, in which one program grows, and is asked about as it stands there.
     let grown = ''
@@ -293,12 +300,12 @@ function whole(name: string, body: string): string {
 </head>
 <body>
 <header class="top night"><a class="name" href="./">${LOGO}Given</a>
-<nav aria-label="Site"><a href="tour.html"${here('tour.html')}>Tour</a><a href="screen.html"${here('screen.html')}>Sentence to screen</a><a href="examples.html"${here('examples.html')}>Examples</a><a href="README.html">Guide</a><a class="away" href="https://github.com/vibesdotdev/given-lang">GitHub</a></nav></header>
+<nav aria-label="Site"><a href="tour.html"${here('tour.html')}>Tour</a><a href="how.html"${here('how.html')}>How it’s made</a><a href="examples.html"${here('examples.html')}>Examples</a><a href="README.html">Guide</a><a class="away" href="https://github.com/vibesdotdev/given-lang">GitHub</a></nav></header>
 <main>
 ${body.replace(/^(<!--.*-->\n){2}/, '')}
 </main>
 <footer class="band night foot"><p class="name">${LOGO}Given</p><p>Given is open source under the MIT license. The checks, the code and the apps on this page all come from running it.</p>
-<nav aria-label="More"><a href="tour.html">Tour</a><a href="screen.html">From sentence to screen</a><a href="examples.html">Examples</a><a href="README.html">Guide</a><a href="DESIGN.html">How it works</a><a href="PRIOR-ART.html">Compared with others</a><a href="https://github.com/vibesdotdev/given-lang">GitHub</a></nav></footer>
+<nav aria-label="More"><a href="tour.html">Tour</a><a href="how.html">From your words to an app</a><a href="screen.html">From sentence to screen</a><a href="examples.html">Examples</a><a href="README.html">Guide</a><a href="DESIGN.html">How it works</a><a href="PRIOR-ART.html">Compared with others</a><a href="https://github.com/vibesdotdev/given-lang">GitHub</a></nav></footer>
 <script src="site/contents.js"></script><script src="site/copy.js"></script>
 </body>
 </html>
@@ -306,6 +313,7 @@ ${body.replace(/^(<!--.*-->\n){2}/, '')}
 }
 
 if (import.meta.main) {
+  writeFileSync(join(root, 'site/how.wasm'), wasm())
   for (const [file, text] of Object.entries(await make())) {
     mkdirSync(dirname(join(root, file)), { recursive: true })
     writeFileSync(join(root, file), text)

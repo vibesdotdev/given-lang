@@ -1,0 +1,27 @@
+<!-- title: From your words to an app: how Given builds | Given -->
+<!-- about: Follow five lines of plain English to a running app: what each one means, what must be true, who writes the code, how it’s checked, and what is remembered. Change a line and see what is made again. -->
+<link rel="stylesheet" href="site/how.css">
+<div id="way">{{way}}</div>
+
+<section class="band tint" id="checked" aria-labelledby="c-h"><header><h2 id="c-h">What “checked” means</h2>
+<p>Not everything can be proved. You’re always told which of these three you got.</p></header>
+<dl class="versus three"><div><dt>Rules</dt><dd>Proved</dd><dd class="so">Given looks for any way around them before there’s code. With a solver such as z3, that’s for any number of tasks. Without one, it’s for a few of each.</dd></div>
+<div><dt>Code</dt><dd>Tried</dd><dd class="so">Each part is run, by itself and with the others, and compared with what your sentences say after every step. That finds a lot. It isn’t a proof.</dd></div>
+<div><dt>Taste</dt><dd>Yours</dd><dd class="so">No program knows what feels calm. Given checks that it can be read and used, shows it to you, and remembers what you said.</dd></div></dl>
+<div class="window answer"><div class="bar"><b>What Given says today about the rules of this board</b><span>Terminal</span></div><pre tabindex="0"><code>{{checked}}</code></pre></div></section>
+
+<section class="band" id="today" aria-labelledby="t-h"><header><h2 id="t-h">What works today, and what doesn’t yet</h2></header>
+<div class="trust"><div><h3>Works today</h3><ul>
+<li><strong>Words to meaning</strong>Given reads many ordinary sentences by itself. For looser notes and other languages, <code>given fmt</code> asks your AI, and you see the exact sentence before it counts.</li>
+<li><strong>Checking and proving the rules</strong>As above, before any code is written.</li>
+<li><strong>Rules to code</strong>TypeScript, SQLite, Postgres, MySQL and Blood, and <a href="screen.html">Svelte pages</a> made of fixed patterns. All of it is run against your sentences.</li>
+<li><strong>Files you edited</strong>Given leaves them alone.</li></ul></div>
+<div><h3>Not yet</h3><ul>
+<li><strong>Your AI writing a part</strong>A page can only have what there’s a pattern for. A board you can drag things across isn’t one of them.</li>
+<li><strong>Remembering code you approved</strong>Checks are remembered. Code is made again from its pattern each time.</li>
+<li><strong>Saying how in a sentence</strong>You can choose the language and the database, but not “without a library”.</li>
+<li><strong>Your own code in place of one part</strong>This is being finished, for Svelte.</li></ul></div></div>
+<p class="made-with">The model at the top of this page is a small <a href="https://github.com/vibesdotdev/given-lang/tree/main/site/way">Svelte page with a Blood program in it</a>. Blood works out where everything is, and Svelte draws it.</p>
+<div class="unsolved"><h3>What we haven’t solved</h3><p>Code can do everything you said and also something you never mentioned. So a part should only reach your data through the rules, and Given should list what it does that no sentence asked for.</p></div></section>
+<script type="application/json" id="way-says">{{says}}</script>
+<script type="module" src="site/how.js"></script>
