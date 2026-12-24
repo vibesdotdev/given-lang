@@ -248,6 +248,7 @@ function under([what, ...with_]) {
   if (what === 'said') return document.querySelector('[role=alert]')?.textContent ?? ''
   if (what === 'held') return document.activeElement !== document.body
   if (what !== 'rows') throw new Error(`I can't do "${what}".`)
+  if (logic.time) logic.time.now = () => -6e13 // no midnight passes here but the ones that are tried
   logic.ids.next = (rows) => { for (let i = 1; ; i++) if (!rows.some((r) => r.id === i)) return i }
   for (const [table, rows] of Object.entries(name)) logic[table].rows = rows
   if (logic.me) logic.me.signIn(id)

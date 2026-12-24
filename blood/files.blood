@@ -7,7 +7,7 @@ pub struct File { path: str, text: str }
 pub struct Files { all: Vec<File>, key: str, above: Vec<str>, clear_only: bool = false }
 
 /// One of each kind of sentence. tests/program.test.ts checks that they can be read.
-pub const FORMS: [str; 86] = [
+pub const FORMS: [str; 93] = [
     "A user has a name, an active flag and an age number.",
     "An order has a status of open, paid or shipped.",
     "A session belongs to a user.",
@@ -41,6 +41,12 @@ pub const FORMS: [str; 86] = [
     "Only add a trip when there is a session with user equals its user.",
     "Only add a trip when the number of trips with user equals its user is less than 3.",
     "Get trips whose cost is more than their user's age times 2 plus 5 as dear trips.",
+    "Today is the day in \"Europe/Amsterdam\".",
+    "Get trips whose start is before today as past trips.",
+    "Get trips where their start is in this month as trips this month.",
+    "Get trips whose start is within the next 7 days as coming trips.",
+    "Get trips where the number of days from their start to their end is more than 3 as long trips.",
+    "Get trips whose end is on or after 2 months after their start as very long trips.",
     "Get users with more trips than their age as restless users.",
     "There are never users where the number of their trips is more than 100.",
     "Only change name of a user when the number of all trips is less than 1000.",
@@ -90,6 +96,7 @@ pub const FORMS: [str; 86] = [
     "Each user in active users has a \"Rest\" button to mark that user as not active and set age of that user to 0.",
     "For example, add a user with active equals true and press \"Sign out\" for user 1, then there are no sessions.",
     "For example, add a session with user equals 1, then it is refused.",
+    "For example, today is 2026-12-24 and add a user and wait 3 days, then there are no past trips.",
     "For example, add a user and sign in as user 1 and add a session with user equals 1, then it is refused.",
     "Forget statement 4.",
     "Instead of statement 4, …",

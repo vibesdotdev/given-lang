@@ -56,7 +56,7 @@ export function calendar(place?: string): Table<Row & { day: Day }> {
   const today = single<Row & { day: Day }>('today', { day: '' }, { day: dayIn(place, time.now()) })
   const now = () => {
     for (const to = dayIn(place, time.now()); today.rows[0].day < to; )
-      if (!change(() => today.set(() => true, { day: daysAfter(today.rows[0].day, 1) ?? to }))) return // a sentence refuses it
+      if (!change(() => { const at = today.rows[0].day; if (at < to) today.set(() => true, { day: daysAfter(at, 1) ?? to }) })) return // a sentence refuses it
   }
   const start = () => {
     let timer: ReturnType<typeof setTimeout>
@@ -67,6 +67,6 @@ export function calendar(place?: string): Table<Row & { day: Day }> {
     looks.forEach((on) => globalThis.addEventListener?.(on, keepUp))
     return () => { clearTimeout(timer); looks.forEach((on) => globalThis.removeEventListener?.(on, keepUp)) }
   }
-  keepsUp.push({ now, start })
+  keepsUp.push({ table: today, now, start })
   return today
 }

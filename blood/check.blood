@@ -335,7 +335,7 @@ priv fn Machine.settling(all: Machine, scope: u64, rights: Vec<u64>, exact: bool
                     if m.is_midnight(a) {
                         let story = m.path(seen, i)
                         story.push(m.tell(a))
-                        story.push("Statement ${m.ns[n]} refuses that, but nobody can stop midnight.")
+                        story.push("Statement ${m.ns[n]} refuses that, but nobody can stop midnight. Say what people may not do in its place, with \"Only add … when …\" or \"Only change … when …\".")
                         return Verdict { title, holds: false, why: "midnight", story: move story, blame: [m.ns[n].clone()] }
                     }
                 }

@@ -7,7 +7,7 @@ namespace given.english
 fn Sql.later(w: Sql, unit: given.Span, by: i64, of: str) -> str {
     let months = unit == .Month
     match w.db {
-        .Sqlite => w.sqlite_day(of, if months { "min(date(d, '$by months'), date(d, 'start of month', '${by + 1} months', '-1 day'))" } else { "date(d, '$by days')" })
+        .Sqlite => w.sqlite_day(of, if months { "CASE WHEN substr(date(d, '$by months'), 9) = substr(d, 9) THEN date(d, '$by months') ELSE date(d, '$by months', 'start of month', '-1 day') END" } else { "date(d, '$by days')" })
         _ => "given_${if months { "months" } else { "days" }}_after($of, $by)"
     }
 }
