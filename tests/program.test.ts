@@ -240,7 +240,7 @@ describe('building', () => {
     const app = `A user has a name and a last-name.\nOnly add a user when the number of users is less than 1.\nRefuse anything that leaves users with name equals "x".\nEach user has a "Copy" button to set name of that user to that user's last-name.`
     const go = steps()
     expect(go({ 'app.given': app }, TO_SQLITE).out).toContain('behaves as the sentences say')
-    const edits = [['rules/s002.sql', '< 1', '< 2'], ['rules/s002.sql', "ABORT, 'A user", "ABORT, 'Any user"], ['rules/s003.sql', 'can\'\'t be', 'can\'\'t ever be'], ['changes/copyUser.sql', '= :last_name', '= :name'], ['tables/users.sql', 'CREATE', 'CRATE']] as const
+    const edits = [['rules/s002.sql', '< 1', '< 2'], ['rules/s002.sql', "ABORT, 'A user", "ABORT, 'Any user"], ['rules/_rounds.sql', 'can\'\'t be', 'can\'\'t ever be'], ['changes/copyUser.sql', '= :last_name', '= :name'], ['tables/users.sql', 'CREATE', 'CRATE']] as const
     for (const [file, from, to] of edits) {
       const edit = (from: string, to: string) => (at: string) => {
         const path = `${at}/out/app/sqlite/${file}`
@@ -261,7 +261,7 @@ describe('building', () => {
       symlinkSync(Bun.which(has)!, `${at}/bin/${has}`)
       writeFileSync(`${at}/app.given`, text('team'))
       const p = Bun.spawnSync([program, ...TO_SQLITE, '--upto', '1'], { cwd: at, env: { ...process.env, PATH: `${at}/bin` } })
-      expect(p.stdout.toString() + p.stderr.toString()).toContain('behaves as the sentences say in all 92 changes tried')
+      expect(p.stdout.toString() + p.stderr.toString()).toContain('behaves as the sentences say in all 1092 changes tried')
       const file = `${at}/out/app/sqlite/rules/_users.sql`
       writeFileSync(file, readFileSync(file, 'utf8').replace('BEGIN', 'BEGUN'))
       const q = Bun.spawnSync([program, ...TO_SQLITE, '--upto', '1'], { cwd: at, env: { ...process.env, PATH: `${at}/bin` } })
