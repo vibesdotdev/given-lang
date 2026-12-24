@@ -30,6 +30,22 @@ test('what a file needs is noted where it is used, and written where it says so'
   expect(says('«brought»\n«bring camel a from "sets/" file a» «bring "view" from "given"» «bring "count" from "given"» «bring "view" from "given"»', { a: 'late ones' }, small))
     .toBe("import { count, view } from './given';import { lateOnes } from './sets/late-ones';\nlateOnes view count view")
 })
+test('show picks by a text too, and what is shown can be shown on', () => {
+  const small = 'sign.more = >\nsign = ?\npart.sum = («show this as expr»)\npart = «show this as expr»\nexpr.sum = «a»+1\nexpr = «a»'
+  expect(says('«show how as sign»«show other as sign» «show a as part» «show b as part»', { how: 'more', other: 'less', a: { kind: 'sum', a: 'x' }, b: { kind: 'one', a: 'y' } }, small)).toBe('>? (x+1) y')
+})
+test('brackets go where the order of the target needs them, and nowhere else', () => {
+  const small = 'binds = and | plus minus | times\nbrackets = («it»)\nexpr.one = «name»\nexpr.plus = «show a as expr before plus» + «show b as expr after plus»\nexpr.minus = «show a as expr before minus» - «show b as expr after minus»\nexpr.times = «show a as expr before times» * «show b as expr after times»'
+  const one = (name: string) => ({ kind: 'one', name }), of = (kind: string, a: unknown, b: unknown) => ({ kind, a, b })
+  const a = one('a'), b = one('b'), c = one('c')
+  const sum = (it: unknown, order = small) => says('«show it as expr»', { it }, order)
+  expect([sum(of('minus', of('minus', a, b), c)), sum(of('minus', a, of('plus', b, c))), sum(of('times', of('plus', a, b), c)), sum(of('plus', of('times', a, b), of('times', b, c)))]).toEqual(['a - b - c', 'a - (b + c)', '(a + b) * c', 'a * b + b * c'])
+  expect(sum(of('times', a, of('plus', b, c)), small.replace('plus minus | times', 'plus minus times').replace('(«it»)', '[«it»]'))).toBe('a * [b + c]') // another language, another order
+  expect(() => sum(of('plus', a, b), small.replace('plus minus', 'minus'))).toThrow('beside plus')
+})
+test('need notes what a file needs, and writes nothing', () => {
+  expect(says('«need "startClock" from "given"»go()\n«brought»', {}, 'bring = «place»: «each n in names»«n»«end»')).toBe('go()\ngiven: startClock')
+})
 test('a mistake in a pattern is said, and never left out', () => {
   for (const [text, why] of [['«nobody»', 'nobody'], ['«a.c»', 'no c in it'], ['«each x in a»«x»', "doesn't end"], ['«end»', 'nothing began'], ['«a', 'without its »'], ['«show gone»', 'no such pattern'], ['«if a.b is all»«end»', 'not a text'], ['«a»', 'not a text'], ['«»', 'empty']] as const)
     expect(() => says(text, { a: { b: 'x' }, all: [] })).toThrow(why)
