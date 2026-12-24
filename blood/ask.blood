@@ -27,7 +27,7 @@ fn ask_model(question: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Proc
 }
 
 const HOW_IT_WORKS: str = r#"How it works:
-- Sentences are numbered in order. The file only grows. To change what sentence 4 says, write "Instead of statement 4, …" with the whole new sentence. To drop it, write "Forget statement 4."
+- Sentences are numbered in order, and yours go at the end. To change what sentence 4 says, write "Instead of statement 4, …" with the whole new sentence. To drop it, write "Forget statement 4."
 - A named set is always up to date. "Whenever a user is removed from active users" covers both deleting a user and making them not active, so prefer it over naming one cause.
 - To follow up on every single one, name the thing itself: "Whenever a comment is added, …". A set such as "posts that have no comments" only changes at the first and last one, and a post also leaves it by being removed.
 - "Whenever" makes something happen. "Only … when …" and "Never allow …" stop something from happening. "There are never …" is a promise that gets checked and does nothing by itself.

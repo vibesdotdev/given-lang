@@ -194,7 +194,7 @@ function verdict(text: string, place: (fix: string) => number): string {
     if (holds?.[1]!.startsWith('There are never workshops')) tried = holds[2]!
     if (!first?.startsWith('BREAKS')) continue
     const steps = rest.flatMap((x) => /^\d+\. (.*)$/.exec(x)?.[1] ?? []).filter((x) => !x.startsWith('No statement says'))
-    const at = rest.findIndex((x) => x.startsWith('Appending'))
+    const at = rest.findIndex((x) => x.startsWith('With this it holds'))
     const fix = at < 0 ? undefined : rest[at + 1]
     if (!steps.length || !fix) throw new Error(`a story and a way out were expected: ${part}`)
     const { title, frames } = story(steps)

@@ -86,7 +86,7 @@ pub fn Spec.missought(s: Spec) -> Option<Misplaced> {
         if shown == 0 { return .Some(wrong_in(all[i].n, "the page has no list of $set", if near.is_empty() { "Say \"Show $set as a list …\" too. ${capital(sought(how))} is there with it." } else { "It has one of $near. Say \"$near\" here, or show $set as a list too." })) }
         if shown > 1 { return .Some(wrong_in(all[i].n, "$set are on the page $shown times, so I don't know which list this is for", "Give what one of them shows a name of its own with \"Get … as …\".")) }
         for b in all.slice(0, i) { if b.m is .Seek { set: other, how: same, .. } { if other == set && same == how {
-            return .Some(wrong_in(all[i].n, if how == "part" { "statement ${b.n} already says how many $set there are at a time" } else { "statement ${b.n} already has ${sought(how)} for $set" }, "To change it, append \"Instead of statement ${b.n}, …\"."))
+            return .Some(wrong_in(all[i].n, if how == "part" { "statement ${b.n} already says how many $set there are at a time" } else { "statement ${b.n} already has ${sought(how)} for $set" }, "Change that one, or append \"Instead of statement ${b.n}, …\"."))
         } } }
     }
     .None

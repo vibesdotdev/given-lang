@@ -141,7 +141,7 @@ describe('what is not settled', () => {
     expect([d.fmt('--again').code, d.added]).toEqual([0, `${DELETED}\nShow "a chart".`])
     expect(d.run('check', 'app.given').code).toBe(0)
     d.source = d.source.replace('Show "a chart".', 'Not settled: a chart.')
-    expect(d.run('check', 'app.given').out).toContain('These files only grow.')
+    expect(d.run('check', 'app.given').out).toContain('Line 7 changed. It was: Show "a chart". Now: Not settled: a chart.')
   }, 30_000)
   test('without a model, everything still works, and one can be asked later', () => {
     const d = new Desk(`${BASE}${DELETE}\nGet users with active equals true as active users\n`, { [DELETE]: one(DELETED) }, false)
@@ -294,11 +294,12 @@ describe('numbers', () => {
     d.source += `\n${BAR}`
     expect([d.fmt().code, d.run('check', 'app.given').code]).toEqual([0, 0])
     expect(d.lock.words['7'].said).toBe(DELETE)
-    // What was accepted can't be changed by saying it in other words.
+    // Saying it in other words can change what was accepted, and then that is said.
     const was = d.source
     d.source = was.replace('Get users with active equals true as active users.', 'only active people')
     d.answers = { 'only active people': one('Get users with active equals false as active users.') }
-    expect(d.fmt()).toEqual({ code: 1, out: expect.stringContaining('These files only grow') })
+    expect(d.fmt()).toEqual({ code: 0, out: expect.stringContaining('Line 6 changed. It was: Get users with active equals true as active users. Now: Get users with active equals false as active users.') })
+    d.source = was.replace('Get users with active equals true as active users.', 'only active people')
     d.answers = { 'only active people': one('Get users with active equals true as active users.') }
     d.source = d.source + ' '
     expect([d.fmt().code, d.source]).toEqual([0, `${was} `])
@@ -364,7 +365,7 @@ describe('what it is made of', () => {
     expect(kept.length).toBeGreaterThan(3)
     const at = `${dir()}-locks`
     for (const d of ['samples', 'examples']) Bun.spawnSync(['cp', '-r', d, `${at}-${d}`])
-    for (const f of kept) expect([f, run('check', `${at}-${f}`)]).toEqual([f, expect.not.stringContaining('These files only grow')])
+    for (const f of kept) expect([f, run('check', `${at}-${f}`)]).toEqual([f, expect.not.stringMatching(/ changed\. |^Gone, | is new: |means something else/m)])
   }, 60_000)
 })
 

@@ -32,12 +32,13 @@ describe('building', () => {
     expect(about.every((l) => l.endsWith('unchanged'))).toBe(true)
     expect(more.some((l) => !l.endsWith('unchanged'))).toBe(true)
   })
-  test('accepted statements cannot change meaning or disappear', () => {
+  test('a statement that changes meaning or disappears is said, and nothing is in the way', () => {
     const run = kept()
     expect(run(FULL).code).toBe(0)
-    for (const [text, says] of [[FULL.replace('id equals 4', 'id equals 5'), 'Statement 4 no longer means what it did.'], [FULL.split('\n').slice(0, -1).join('\n'), 'Statement 11 is gone.']] as const) {
+    for (const [text, says] of [[FULL.replace('id equals 4', 'id equals 5'), 'Line 4 changed. It was: '], [FULL.split('\n').slice(0, -1).join('\n'), 'Gone, it was statement 11: ']] as const) {
       const r = run(text)
-      expect([r.code, r.err.split('\n')[1]]).toEqual([1, expect.stringContaining(says)])
+      expect([r.code, r.out]).toEqual([0, expect.stringContaining(says)])
+      run(FULL)
     }
   })
   test('never writes over a file that was edited by hand', async () => {

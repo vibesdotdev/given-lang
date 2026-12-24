@@ -80,7 +80,9 @@ priv fn show_changes(f: given.english.Formatted, no_model: bool, p: Paint, mut o
 priv struct Session {
     a: Asked,
     p: Paint,
-    was: str, // what is in the file
+    was: str, // what is in the file, with every number right
+    fixes: Vec<given.english.Fix> = [], // which were not
+    locks: Vec<(str, given.english.Lock)> = [],
     source: str, // the same, with what is added
     files: Vec<given.english.File>,
     lock: given.english.Lock,
@@ -100,10 +102,25 @@ priv fn opened(a: Asked, p: Paint) -> Session needs { std.sys.Env, std.sys.Fs, s
     let files: Vec<given.english.File> = [given.english.File { path: a.path.clone(), text: source.clone() }]
     // Line by line, as one without a full stop would hide what the others use.
     for x in given.english.cut_up(source, true) { for used in given.english.uses_in("${x.words}.") { gather(given.english.found_at(used, a.path), mut files) } }
-    let s = Session { a: a.clone(), p: p.clone(), was, files, lock: lock_of(a.path)?, kept: given.english.kept_at(a.path, source), source, told: a.told.clone(), last: a.check }
+    let locks = files.map { f => (f.path.clone(), lock_of(f.path)?) }
+    let fixes: Vec<given.english.Fix> = []
+    source = right_in(files, a.path, source, locks, mut fixes)?
+    files[0].text = source.clone()
+    let none: Vec<given.english.Fix> = []
+    let there_now = files.clone()
+    there_now[0].text = was.clone()
+    was = right_in(there_now, a.path, was, locks, mut none)?
+    fixes.retain { x => x.path == a.path }
+    let s = Session { fixes, locks: locks.clone(), a: a.clone(), p: p.clone(), was, files, lock: lock_of(a.path)?, kept: given.english.kept_at(a.path, source), source, told: a.told.clone(), last: a.check }
     if !a.check && !(a.again && a.told.is_empty()) { s.replies = given.english.kept_replies(s.kept) }
     s.typing = !a.check && std.sys.Stdio.is_tty(0) && std.sys.Stdio.is_tty(1)
     s
+}
+/// The text of this file with every number right that nobody touched.
+priv fn right_in(files: Vec<given.english.File>, path: str, text: str, locks: Vec<(str, given.english.Lock)>, mut fixes: Vec<given.english.Fix>) -> str fails { Halt, Odd } {
+    let own = given.english.cut_up(text, false)
+    if (own.any { p => !p.exact }) { own = given.english.pieces_of(files, path, text) }
+    try { given.english.caught_up(files, path, own, locks, mut fixes)?[0].text.clone() } catch { given.english.Astray { why } => fail Halt { why: "$path: $why" }, _ => ? }
 }
 priv fn format_file(a: Asked, p: Paint, mut out: Printed) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Halt, Odd, given.english.Trouble, std.sys.IoError } {
     let s = opened(a, p)?
@@ -174,23 +191,27 @@ priv fn Session.leave_questions(s: Session, f: given.english.Formatted, mut out:
     out.line("  $again${std.text.join(f.questions.map { q => " --answer ${q.n}=a" }, "")}")
     out.line("Instead of a letter, it can be other words, such as --answer ${f.questions[0].n}=${in_shell("${f.questions[0].choices[0].says[0]}.")}, or \"leave\" to keep it as not settled.")
 }
-priv fn Session.changes(s: Session, f: given.english.Formatted) -> bool { f.text != s.source || !s.a.add.is_empty() }
+priv fn Session.changes(s: Session, f: given.english.Formatted) -> bool { f.text != s.source || !s.a.add.is_empty() || !s.fixes.is_empty() }
 priv fn Session.checked(s: Session, f: given.english.Formatted, mut out: Printed) -> u8 {
     if !s.changes(f) { out.line("${s.p.with(32, "clear")}  ${s.a.path}: formatting changes nothing."); return 0 }
+    for x in s.fixes { out.line(x.told(s.a.path)) }
     show_changes(f, false, s.p, mut out)
     out.line("\nFormatting would change ${s.a.path}.")
     1
 }
-priv fn Session.finish(s: Session, f: given.english.Formatted, mut out: Printed) -> u8 needs { std.sys.Fs } fails { Halt, Odd, std.sys.IoError } {
+priv fn Session.finish(s: Session, read: given.english.Formatted, mut out: Printed) -> u8 needs { std.sys.Fs } fails { Halt, Odd, std.sys.IoError } {
+    let f = read.clone()
     let path = s.a.path.clone()
     let changed = s.changes(f)
-    let history = given.english.changed_history(f.spec, s.lock)?
-    if !history.is_empty() && (f.lines.any { l => l.touched }) {
-        fail Halt { why: "${s.p.with(31, "These files only grow, and this would change what was accepted.")}\n${std.text.join(history.map { h => "  $h" }, "\n")}" }
-    }
+    // As it will be, with what each statement was.
+    let last = s.files.clone()
+    last[0].text = f.text.clone()
+    f.spec = try { given.english.read_since(last, path, s.locks)? } catch { given.english.Astray { why } => fail Halt { why: "$path: $why" }, given.english.Trouble { message, .. } => fail Halt { why: message }, _ => ? }
     for n in f.notes { out.line(n) }
     if !s.why.is_empty() { out.line(s.p.dim(s.why)) }
+    for x in s.fixes { out.line("${s.p.with(33, "number")}  ${x.told(path)}") }
     show_changes(f, !s.why.is_empty(), s.p, mut out)
+    for x in f.spec.since.changes { if x.contains(" changed. ") { out.line(x) } } // what it meant when it was built, or last checked
     let checks = s.lock.clone() // what is known already is not worked out again
     if !s.a.add.is_empty() {
         s.show_difference(f, mut out)?
@@ -200,6 +221,7 @@ priv fn Session.finish(s: Session, f: given.english.Formatted, mut out: Printed)
     if changed { std.sys.Fs.write(path, std.bytes.of_str(f.text))? }
     let next = f.remember(s.lock)
     if !s.a.add.is_empty() { next.checks = checks.checks.clone() }
+    if !next.latest().lines.is_empty() { next.remember(f.spec.since.now, false) }
     if next.text()? != s.lock.text()? { save(path, next)? }
     try { std.sys.Fs.remove(s.kept)? } catch { _ => {} }
     let open = f.spec.statements.filter { x => x.forgotten_by == 0 && x.meanings.any { m => m is .Unsettled { .. } } }.len()

@@ -7,9 +7,9 @@ fn data_for(spec: given.english.Spec, path: str, applying: bool, rules: bool, p:
     let fresh = !std.sys.Fs.exists(path)?
     if fresh && !applying { out.line(p.dim("$path does not exist yet, so this is for an empty one.")) }
     let at = if fresh { "" } else { whole_path(path)? }
-    let plan = spec.plan(if fresh { given.english.Shape {} } else { given.english.Shape.read(at)? }, at, rules)?
-    for x in plan.problems { out.line("${p.with(31, "DISAGREES")} $x") }
-    for x in plan.wrong { out.line("${p.with(31, "BREAKS")} $x") }
+    let plan = spec.by_name().plan(if fresh { given.english.Shape {} } else { given.english.Shape.read(at)? }, at, rules)?
+    for x in plan.problems { out.line("${p.with(31, "DISAGREES")} ${spec.in_numbers(x)}") }
+    for x in plan.wrong { out.line("${p.with(31, "BREAKS")} ${spec.in_numbers(x)}") }
     for x in plan.needs {
         let lines = x.run.split("\n")
         let many = lines.len()

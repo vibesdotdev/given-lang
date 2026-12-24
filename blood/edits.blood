@@ -1,0 +1,604 @@
+namespace given.english
+
+// What somebody changed in a file since it was last built. A statement has a number, which is its place in the file as it is now, and a
+// name, which stays with it for good: "4", which is "s004" where a file is called after it. People go by the number, and what is built goes
+// by the name. They are the same until something is changed in the middle. See design/editing.
+
+/// One statement as it was. `to`: the names of the statements that its words point at, in order.
+pub struct Was { name: u64, means: str = "", words: str = "", to: Vec<str> = [] }
+/// A file as it was. `last`: the highest name there ever was. `fields`: "guest.name:text" for all there is. `uses`: the files that it uses.
+pub struct Ledger { lines: Vec<Was> = [], last: u64 = 0, fields: Vec<str> = [], uses: Vec<(str, Ledger)> = [] }
+
+/// "statement 7", or "statement 7 of accounts", in the words of a sentence. `from` and `to`: where the number is.
+pub struct Pointer { n: u64, file: str, from: u64, to: u64, reason: bool } // reason: after "because", so nothing rests on it
+
+/// A sentence that says a number that isn't right any more. `now` is what it has to be.
+pub struct Fix { path: str, line: u64, was: u64, now: u64 }
+/// What is different since the last build, for the people who read it. `texts`: the files that say another number now, with what they should be.
+pub struct Since { changes: Vec<str> = [], fixes: Vec<Fix> = [], texts: Vec<File> = [], now: Ledger = Ledger {}, right: Ledger = Ledger {}, others: Vec<(str, Ledger)> = [] } // right, others: with `texts` written
+
+// ---- where a sentence points
+
+priv fn of_word(b: u8) -> bool { std.text.is_ascii_alnum(b) || b == '_' || b == '-' }
+priv fn past_blanks(s: str, at: u64) -> u64 { let i = at; while i < s.len && blank(s.byte(i)) { i += 1 }; i }
+priv fn past_digits(s: str, at: u64) -> u64 { let i = at; while i < s.len && digit(s.byte(i)) { i += 1 }; i }
+priv fn past_word(s: str, at: u64) -> u64 { let i = at; while i < s.len && of_word(s.byte(i)) { i += 1 }; i }
+
+pub fn pointed(words: str) -> Vec<Pointer> {
+    let out: Vec<Pointer> = []
+    if unsettled_text(words).is_some() { return out }
+    let low = std.text.lower(words)
+    let quoted = false
+    let reason = false
+    for i in 0..low.len {
+        if low.byte(i) == '"' { quoted = !quoted }
+        if quoted || (i > 0 && of_word(low.byte(i - 1))) { continue }
+        if i > 0 && std.text.matches_at(low, i, "because") { reason = true }
+        if !std.text.matches_at(low, i, "statement") { continue }
+        let at = past_blanks(low, i + 9)
+        let end = past_digits(low, at)
+        let n = std.num.parse_u64(cut(low, at, end)) ?? 0
+        if at == i + 9 || n == 0 || (end < low.len && of_word(low.byte(end))) { continue }
+        let file = ""
+        let k = past_blanks(low, end)
+        if k > end && std.text.matches_at(low, k, "of") { let w = past_blanks(low, k + 2); if w > k + 2 { file = cut(low, w, past_word(low, w)) } }
+        out.push(Pointer { n, file, from: at, to: end, reason })
+    }
+    out
+}
+/// The same words with these numbers.
+fn repointed(words: str, all: Vec<Pointer>, ns: Vec<u64>) -> str {
+    let out = ""
+    let from: u64 = 0
+    for k in 0..all.len() { out.push(cut(words, from, all[k].from)); out.push("${ns[k]}"); from = all[k].to }
+    out.push(cut(words, from, words.len))
+    out
+}
+fn one_spaced(words: str) -> str { std.text.join(words.replace("\n", " ").replace("\t", " ").replace("\r", " ").split(" ").filter { w => !w.is_empty() }, " ") }
+
+/// "statement 4" and "Statements 4, accounts 5 and 6" in what is told, with other numbers. What is between quotes is somebody's own.
+fn renamed_in(text: str, of: Vec<(str, str)>) -> str {
+    if of.is_empty() || !text.contains("tatement") { return text.clone() }
+    let out = ""
+    let from: u64 = 0
+    let quoted = false
+    let i: u64 = 0
+    while i < text.len {
+        if text.byte(i) == '"' { quoted = !quoted }
+        if quoted || !std.text.matches_at(text, i, "tatement") { i += 1; continue }
+        i += "tatement".len
+        if i < text.len && text.byte(i) == 's' { i += 1 }
+        let at = i
+        loop {
+            // " 4", " accounts 4" or " 4 of accounts"
+            let start = past_blanks(text, at)
+            if start == at { break }
+            let word_end = if digit(text.byte(start)) { start } else { past_word(text, start) }
+            let file = cut(text, start, word_end)
+            if start == text.len || file == "and" { break }
+            let n_at = if file.is_empty() { start } else { past_blanks(text, word_end) }
+            let end = past_digits(text, n_at)
+            if end == n_at { break }
+            if file.is_empty() && std.text.matches_at(text, end, " of ") { file = cut(text, end + 4, past_word(text, end + 4)) }
+            let n = cut(text, n_at, end)
+            let new = other_name(of, if file.is_empty() { n } else { "$file $n" })
+            let p = new.split(" ")
+            out.push(cut(text, from, n_at))
+            out.push(p[p.len() - 1])
+            from = end
+            i = end
+            at = if std.text.matches_at(text, end, ", ") { end + 1 } else if std.text.matches_at(text, end, " and ") { end + 4 } else { break }
+        }
+    }
+    out.push(cut(text, from, text.len))
+    out
+}
+priv fn other_name(of: Vec<(str, str)>, n: str) -> str { for x in of { if x.0 == n { return x.1.clone() } }; n.clone() }
+
+// ---- numbers and names
+
+pub fn Spec.name_of(s: Spec, n: str) -> str { other_name(s.names, n) }
+pub fn Spec.number_of(s: Spec, name: str) -> str { for x in s.names { if x.1 == name { return x.0.clone() } }; name.clone() }
+priv fn backwards(all: Vec<(str, str)>) -> Vec<(str, str)> { all.map { x => (x.1.clone(), x.0.clone()) } }
+/// What was told about statements by their names, with their numbers.
+pub fn Spec.in_numbers(s: Spec, text: str) -> str { renamed_in(text, backwards(s.names)) }
+priv fn told_as(v: given.Verdict, of: Vec<(str, str)>) -> given.Verdict {
+    if of.is_empty() { return v.clone() }
+    let out = v.clone()
+    out.needs = v.needs.map { n => other_name(of, n) }
+    out.idle = v.idle.map { n => other_name(of, n) }
+    out.blame = v.blame.map { n => other_name(of, n) }
+    out.story = v.story.map { x => renamed_in(x, of) }
+    out.careful = v.careful.map { x => renamed_in(x, of) }
+    out.suggest = v.suggest.map { x => renamed_in(x, of) }
+    out.gave_up = v.gave_up.map { x => renamed_in(x, of) }
+    out.why = renamed_in(v.why, of)
+    out
+}
+/// What is kept about a check says names, so it is still right when a line was put above it.
+fn Spec.kept_as(s: Spec, v: given.Verdict) -> given.Verdict { told_as(v, s.names) }
+fn Spec.told_now(s: Spec, v: given.Verdict) -> given.Verdict { told_as(v, backwards(s.names)) }
+priv fn proof_as(k: Kept, of: Vec<(str, str)>) -> Kept {
+    if of.is_empty() { return k.clone() }
+    let out = k.clone()
+    out.why = renamed_in(k.why, of)
+    out.against = k.against.map { n => other_name(of, n) }
+    out.with = k.with.map { n => other_name(of, n) }
+    out.never = k.never.map { x => renamed_in(x, of) }
+    out
+}
+fn Spec.proof_kept(s: Spec, k: Kept) -> Kept { proof_as(k, s.names) }
+fn Spec.proof_now(s: Spec, k: Kept) -> Kept { proof_as(k, backwards(s.names)) }
+
+/// A meaning that points at another statement, by the name of that one.
+priv fn meaning_named(m: Meaning, of: Vec<(str, str)>) -> Meaning {
+    match m {
+        .Forget { n } => .Forget { n: std.num.parse_u64(other_name(of, "$n")) ?? n }
+        .Told { m: x } => .Told { m: OwnWords { of: other_name(of, x.of), text: x.text.clone() } }
+        .Known { what } => if what is .Refusal { n } { Meaning.Known { what: .Refusal { n: other_name(of, n) } } } else { m.clone() }
+        _ => m.clone()
+    }
+}
+fn Statement.named(x: Statement, of: Vec<(str, str)>) -> Statement {
+    if of.is_empty() { return x.clone() }
+    Statement { n: std.num.parse_u64(other_name(of, "${x.n}")) ?? x.n, meanings: x.meanings.map { m => meaning_named(m, of) }, ..x.clone() }
+}
+priv fn all_named<T: std.Clone>(xs: Vec<Own<T>>, of: Vec<(str, str)>) -> Vec<Own<T>> { let out: Vec<Own<T>> = []; for x in xs { out.push(Own { n: other_name(of, x.n), m: x.m.clone() }) }; out }
+/// These names as they are in a file that this one uses.
+priv fn names_in(all: Vec<(str, str)>, file: str) -> Vec<(str, str)> {
+    let out: Vec<(str, str)> = []
+    let of = "$file "
+    for x in all { if x.0.starts_with(of) { out.push((cut(x.0, of.len, x.0.len), cut(x.1, of.len, x.1.len))) } else if x.0.contains(" ") { out.push(x.clone()) } }
+    out
+}
+/// The same program with every statement called by its name, which is how it is built.
+pub fn Spec.by_name(s: Spec) -> Spec {
+    if s.names.is_empty() { return s.clone() }
+    let of = s.names.clone()
+    let out = s.clone()
+    out.names = []
+    out.statements = s.statements.map { x => x.named(of) }
+    for m in mut out.modules { m.spec.names = names_in(of, m.name); m.spec = m.spec.by_name() }
+    for t in mut out.things { t.at = t.at.map { a => (a.0.clone(), other_name(of, a.1)) } }
+    if s.me is .Some(x) { out.me = .Some((x.0.clone(), other_name(of, x.1))) }
+    if s.place is .Some(x) { out.place = .Some((x.0.clone(), other_name(of, x.1))) }
+    out.ones = all_named(s.ones, of)
+    out.sources = all_named(s.sources, of)
+    out.outsides = all_named(s.outsides, of)
+    out.views = all_named(s.views, of)
+    out.numbers = all_named(s.numbers, of)
+    out.rules = all_named(s.rules, of)
+    out.everys = all_named(s.everys, of)
+    out.guards = all_named(s.guards, of)
+    out.refuses = all_named(s.refuses, of)
+    out.promises = all_named(s.promises, of)
+    out.tells = s.tells.map { x => Own { n: other_name(of, x.n), m: OwnWords { of: other_name(of, x.m.of), text: x.m.text.clone() } } }
+    out.sees = all_named(s.sees, of)
+    out.known = s.known.map { x => Own { n: other_name(of, x.n), m: if x.m is .Refusal { n } { given.MayKnow.Refusal { n: other_name(of, n) } } else { x.m.clone() } } }
+    out.signs = all_named(s.signs, of)
+    out.page = all_named(s.page, of)
+    out.buttons = all_named(s.buttons, of)
+    out.examples = all_named(s.examples, of)
+    out
+}
+
+// ---- finding the statements of before again
+
+/// What tells a statement: its words, the same without the numbers in them, and what it means. Any of them may not be known.
+priv struct Tale { words: str, plain: str, means: str }
+priv fn known_by(words: str, means: str) -> Tale {
+    let w = one_spaced(words)
+    let ps = pointed(w)
+    Tale { plain: repointed(w, ps, Vec.filled<u64>(ps.len(), 0)), words: w, means: means.clone() }
+}
+priv fn same(a: Tale, b: Tale) -> u64 {
+    if !a.words.is_empty() && a.words == b.words { 4 } else if (!a.plain.is_empty() && a.plain == b.plain) || (!a.means.is_empty() && a.means == b.means) { 3 } else { 0 }
+}
+/// How much of the words are in both, up to 100.
+priv fn in_common(a: Tale, b: Tale) -> u64 {
+    let xs = std.text.lower(a.plain).split(" ")
+    let ys = std.text.lower(b.plain).split(" ")
+    let many = xs.len() + ys.len()
+    let both: u64 = 0
+    for x in xs { if (ys.find_index { y => y == x }) is .Some(i) { ys[i] = "\u{0}"; both += 2 } }
+    both * 100 / many
+}
+/// The best way to pair these up in order. `worth`: how much each two of them have in common, by row.
+priv fn in_order(rows: u64, cols: u64, worth: Vec<u64>) -> Vec<(u64, u64)> {
+    let best = Vec.filled<u64>((rows + 1) * (cols + 1), 0)
+    let wide = cols + 1
+    for a in 0..rows { let i = rows - 1 - a; for b in 0..cols { let k = cols - 1 - b
+        let skip = std.num.max(best[(i + 1) * wide + k], best[i * wide + k + 1])
+        let w = worth[i * cols + k]
+        best[i * wide + k] = if w > 0 { std.num.max(skip, w + best[(i + 1) * wide + k + 1]) } else { skip }
+    } }
+    let out: Vec<(u64, u64)> = []
+    let i: u64 = 0
+    let k: u64 = 0
+    while i < rows && k < cols {
+        let w = worth[i * cols + k]
+        if w > 0 && best[i * wide + k] == w + best[(i + 1) * wide + k + 1] { out.push((i, k)); i += 1; k += 1 }
+        else if best[(i + 1) * wide + k] >= best[i * wide + k + 1] { i += 1 } else { k += 1 }
+    }
+    out
+}
+/// For each statement of now which one it was. First what is the same in the same order, then what was moved, and then what was changed
+/// between the same two neighbours.
+priv fn found_again(now: Vec<Tale>, old: Vec<Tale>) -> Vec<Option<u64>> {
+    let out: Vec<Option<u64>> = Vec.filled<Option<u64>>(now.len(), .None)
+    let taken = Vec.filled<bool>(old.len(), false)
+    let steady = Vec.filled<bool>(now.len(), false) // still in the order they were
+    let from: u64 = 0
+    while from < now.len() && from < old.len() && same(now[from], old[from]) == 4 { out[from] = .Some(from); taken[from] = true; steady[from] = true; from += 1 }
+    let rows = now.len() - from
+    let cols = old.len() - from
+    let worth: Vec<u64> = []
+    for i in 0..rows { for k in 0..cols { worth.push(same(now[from + i], old[from + k])) } }
+    for x in in_order(rows, cols, worth) { out[from + x.0] = .Some(from + x.1); taken[from + x.1] = true; steady[from + x.0] = true }
+    for least in [4u64, 3u64] { for i in from..now.len() { if out[i].is_none() { for k in from..old.len() { if !taken[k] && out[i].is_none() && same(now[i], old[k]) >= least { out[i] = .Some(k); taken[k] = true } } } } }
+    for lone in [false, true] {
+        let i = from
+        let last = from // the first of the old ones that can still be between
+        while i < now.len() {
+            if steady[i] { last = (out[i] ?? 0) + 1; i += 1; continue }
+            let end = i
+            while end < now.len() && !steady[end] { end += 1 }
+            let until = if end < now.len() { out[end] ?? old.len() } else { old.len() }
+            let mine: Vec<u64> = []
+            let his: Vec<u64> = []
+            for x in i..end { if out[x].is_none() { mine.push(x) } }
+            for x in last..until { if !taken[x] { his.push(x) } }
+            let pairs: Vec<(u64, u64)> = []
+            if lone { if mine.len() == 1 && his.len() == 1 { pairs.push((0, 0)) } }
+            else {
+                let likes: Vec<u64> = []
+                for x in mine { for y in his { let a = in_common(now[x], old[y]); likes.push(if a >= 60 { a } else { 0 }) } }
+                pairs = in_order(mine.len(), his.len(), likes)
+            }
+            for p in pairs { out[mine[p.0]] = .Some(his[p.1]); taken[his[p.1]] = true; steady[mine[p.0]] = true }
+            i = end
+        }
+    }
+    out
+}
+
+fn Ledger.use_of(l: Ledger, file: str) -> Option<Ledger> { for u in l.uses { if u.0 == file { return .Some(u.1.clone()) } }; .None }
+/// What statement `i` pointed at, by name.
+fn Ledger.points(l: Ledger, i: u64) -> Vec<str> {
+    if !l.lines[i].to.is_empty() { return l.lines[i].to.clone() }
+    pointed(one_spaced(l.lines[i].words)).map { p => l.name_at(p) }
+}
+fn Ledger.name_at(l: Ledger, p: Pointer) -> str {
+    let of = if p.file.is_empty() { l.lines.clone() } else if l.use_of(p.file) is .Some(u) { u.lines.clone() } else { [] }
+    if p.n <= of.len() { "${of[p.n - 1].name}" } else { "${p.n}" }
+}
+
+/// The statements of a file, with what they are called.
+priv struct Traced { was: Vec<Option<u64>>, names: Vec<u64>, last: u64 }
+priv fn traced(words: Vec<str>, means: Vec<str>, old: Ledger) -> Traced {
+    let now: Vec<Tale> = []
+    for i in 0..words.len() { now.push(known_by(words[i], if i < means.len() { means[i] } else { "" })) }
+    let was = found_again(now, old.lines.map { l => known_by(l.words, l.means) })
+    let last = old.last
+    for l in old.lines { if l.name > last { last = l.name } }
+    let names: Vec<u64> = []
+    for i in 0..was.len() {
+        if was[i] is .Some(k) { names.push(old.lines[k].name); continue }
+        last = std.num.max(last + 1, i + 1)
+        names.push(last)
+    }
+    Traced { was, names, last }
+}
+priv fn position(names: Vec<u64>, name: str) -> u64 { for i in 0..names.len() { if "${names[i]}" == name { return i + 1 } }; 0 }
+
+// ---- reading a file with what is remembered of it
+
+/// A file as its reader cuts it.
+priv struct Paper { path: str, name: str, text: str, pieces: Vec<Piece>, means: Vec<str> = [] }
+priv fn Paper.words(p: Paper) -> Vec<str> { p.pieces.map { x => x.words.clone() } }
+/// What a sentence calls a file.
+fn module_name(path: str) -> str { let n = std.text.lower(base_name(path)); if n.ends_with(".given") { cut(n, 0, n.len - 6) } else { n } }
+priv fn ledger_in(all: Vec<(str, Ledger)>, path: str) -> Ledger { for x in all { if x.0 == path { return x.1.clone() } }; Ledger {} }
+priv fn Ledger.wordless(l: Ledger) -> bool { !l.lines.is_empty() && (l.lines.all { x => x.words.is_empty() }) }
+
+/// What was remembered of the file `path`, for one that is about to be read or built with `mine`.
+priv fn best(mine: Ledger, name: str, its: Ledger) -> Ledger { mine.use_of(name) ?? its }
+
+/// Puts the numbers right that a sentence says and nobody touched, in this file. What it is about can be gone, or come after it now.
+priv fn put_right(mut p: Paper, all: Vec<Paper>, old: Ledger, locks: Vec<(str, Ledger)>, mut fixes: Vec<Fix>, mut gone: Vec<str>) -> bool {
+    if old.lines.is_empty() || !(p.pieces.any { x => !pointed(x.words).is_empty() }) { return false }
+    let t = traced(p.words(), p.means, old)
+    let known = !old.wordless()
+    let out = ""
+    let at: u64 = 0
+    let any = false
+    for i in 0..p.pieces.len() {
+        let x: view Piece = p.pieces[i]
+        let ps = pointed(x.words)
+        let k = t.was[i] ?? { continue }
+        if ps.is_empty() { continue }
+        let line: view Was = old.lines[k]
+        let olds = pointed(one_spaced(line.words))
+        let to = old.points(k)
+        let as_is = one_spaced(line.words) == one_spaced(x.words) || !known
+        if !known && (i >= p.means.len() || line.means != p.means[i]) { continue }
+        let ns: Vec<u64> = []
+        for j in 0..ps.len() {
+            let q: view Pointer = ps[j]
+            // The same number in the same sentence: nobody touched it. Any other says what stands there now.
+            let target = ""
+            if !known { target = old.name_at(q) }
+            else if j < olds.len() && olds[j].n == q.n && olds[j].file == q.file { target = to[j].clone() }
+            else { for h in 0..olds.len() { if target.is_empty() && olds.len() != ps.len() && olds[h].n == q.n && olds[h].file == q.file { target = to[h].clone() } } }
+            if target.is_empty() { ns.push(q.n); continue }
+            let there = t.names.clone()
+            if !q.file.is_empty() {
+                let f = all.find_index { y => y.name == q.file } ?? { ns.push(q.n); continue }
+                there = traced(all[f].words(), all[f].means, best(old, q.file, ledger_in(locks, all[f].path))).names
+            }
+            let now = position(there, target)
+            let whose = if q.file.is_empty() { "" } else { " of ${q.file}" }
+            if now == 0 {
+                ns.push(q.n)
+                if q.reason || !as_is { continue }
+                let rest = rest_of(x.words)
+                gone.push("Line ${x.line} is about a statement that is gone: \"${x.words}.\"\n  ${if rest.is_empty() { "Take it away too, or say which one it is about." } else { "Without it, it is a sentence of its own: \"$rest.\"" }}")
+                continue
+            }
+            ns.push(now)
+            if q.file.is_empty() && now > i { if now != q.n || now == i + 1 { gone.push("Line ${x.line} is about statement ${q.n}, which comes after it now, in line ${p.pieces[now - 1].line}. That one has to go first: \"${p.pieces[now - 1].words}.\"") } }
+            if now != q.n { fixes.push(Fix { path: p.path.clone(), line: x.line, was: q.n, now }) }
+        }
+        let same_as = true
+        for j in 0..ps.len() { if ps[j].n != ns[j] { same_as = false } }
+        if same_as { continue }
+        any = true
+        out.push(cut(p.text, at, x.from))
+        let raw = cut(p.text, x.from, x.to)
+        let found = pointed(raw)
+        // With a note between "statement" and its number only the words are left.
+        out.push(if found.len() == ps.len() { repointed(raw, found, ns) } else { "${repointed(x.words, ps, ns)}." })
+        at = x.to
+        p.pieces[i].words = repointed(x.words, ps, ns)
+    }
+    if any { out.push(cut(p.text, at, p.text.len)); p.text = out }
+    any
+}
+/// What is left of "Instead of statement 4, …" without its beginning.
+priv fn rest_of(words: str) -> str {
+    if !std.text.lower(words).starts_with("instead of ") { return "" }
+    let at = std.text.find(words, ",") ?? { return "" }
+    capital(std.text.trim(cut(words, at + 1, words.len)))
+}
+
+/// Why a file that was changed can't be read as it is now.
+pub struct Astray { why: str }
+
+/// The pieces of a file, as the reader cuts it, or as they were found another way.
+priv fn papers(files: Vec<File>, key: str, own: Vec<Piece>) -> Vec<Paper> {
+    files.map { f => Paper { path: f.path.clone(), name: module_name(f.path), text: f.text.clone(), pieces: if f.path == key && !own.is_empty() { own.clone() } else { cut_up(f.text, false) } } }
+}
+/// These files with every number right that a sentence says, and what those were. `then`: what is remembered of each. `means`: what each statement of
+/// `key` means, if that is known already.
+priv fn followed(files: Vec<File>, key: str, own: Vec<Piece>, then: Vec<(str, Ledger)>, means: Vec<str>, mut fixes: Vec<Fix>) -> Vec<Paper> fails { Astray, given.Odd } {
+    let all = papers(files, key, own)
+    let mine = ledger_in(then, key)
+    // An older Given kept only what each statement means, so that has to be read first.
+    for p in mut all {
+        let old = ledger_in(then, p.path)
+        if p.path == key && !means.is_empty() { p.means = means.clone() }
+        else if old.wordless() || (p.path != key && (mine.use_of(p.name) ?? Ledger {}).wordless()) { p.means = try { meanings_of(read(files, p.path, [])?)? } catch { Trouble { .. } => [], _ => ? } }
+    }
+    let gone: Vec<str> = []
+    for i in 0..all.len() {
+        let old = ledger_in(then, all[i].path)
+        if old.lines.is_empty() && all[i].path != key { old = mine.use_of(all[i].name) ?? Ledger {} }
+        let p = all[i].clone()
+        let bad: Vec<str> = []
+        put_right(mut p, all, old, then, mut fixes, mut bad)
+        for b in bad { gone.push(if p.path == key { b.clone() } else { "${p.path}: $b" }) }
+        all[i] = p
+    }
+    if !gone.is_empty() { fail Astray { why: std.text.join(gone, "\n") } }
+    all
+}
+
+/// One file cut into these pieces, with the numbers put right that a sentence says and nobody touched.
+pub fn caught_up(files: Vec<File>, key: str, own: Vec<Piece>, locks: Vec<(str, Lock)>, mut fixes: Vec<Fix>) -> Vec<File> fails { Astray, given.Odd } {
+    followed(files, key, own, locks.map { l => (l.0.clone(), l.1.latest()) }, [], mut fixes)?.map { p => File { path: p.path.clone(), text: p.text.clone() } }
+}
+/// Which of these were not there before.
+fn Lock.new_among(l: Lock, words: Vec<str>) -> Vec<bool> { traced(words, [], l.latest()).was.map { w => w.is_none() } }
+/// What these sentences are called, where that isn't their place.
+fn Lock.names_now(l: Lock, words: Vec<str>) -> Vec<(str, str)> {
+    let t = traced(words, [], l.latest())
+    let out: Vec<(str, str)> = []
+    for i in 0..t.names.len() { if t.names[i] != i + 1 { out.push(("${i + 1}", "${t.names[i]}")) } }
+    out
+}
+
+/// Reads a file and all it uses as they are meant, knowing what they were. `locks`: what is remembered of each, by its path.
+pub fn read_since(files: Vec<File>, key: str, locks: Vec<(str, Lock)>) -> Spec fails { Trouble, Astray, given.Odd } {
+    let then: Vec<(str, Ledger)> = locks.map { l => (l.0.clone(), l.1.latest()) }
+    let built: Vec<(str, Ledger)> = locks.map { l => (l.0.clone(), l.1.was.clone()) }
+    let mine = ledger_in(then, key)
+    let means: Vec<str> = []
+    for round in 0..2u64 {
+        let fixes: Vec<Fix> = []
+        let all = followed(files, key, [], then, means, mut fixes)?
+        let right = all.map { p => File { path: p.path.clone(), text: p.text.clone() } }
+        let spec = read(right, key, [])?
+        let raw = papers(files, key, [])
+        let t = Traced { was: [], names: [], last: 0 }
+        let at = all.find_index { p => p.path == key } ?? 0
+        if all[at].pieces.len() != spec.statements.len() { return spec } // cut another way than it is read, so nothing can be told of it
+        t = traced(all[at].words(), all[at].means, mine)
+        let names: Vec<(str, str)> = []
+        for i in 0..t.names.len() { if t.names[i] != i + 1 { names.push(("${i + 1}", "${t.names[i]}")) } }
+        let its: Vec<Traced> = []
+        for m in spec.modules {
+            let p = all.find_index { p => p.path == m.key } ?? 0
+            let x = traced(all[p].words(), all[p].means, best(mine, m.name, ledger_in(then, m.key)))
+            for i in 0..x.names.len() { if x.names[i] != i + 1 { names.push(("${m.name} ${i + 1}", "${m.name} ${x.names[i]}")) } }
+            its.push(x)
+        }
+        spec.names = names.clone()
+        let now = meanings_of(spec)?
+        // Something was said in other words, or changed: what it means can tell which.
+        let lost = false
+        for l in 0..mine.lines.len() { if !(t.was.any { w => w == Option.Some(l) }) { lost = true } else { for i in 0..t.was.len() { if t.was[i] == Option.Some(l) && one_spaced(mine.lines[l].words) != one_spaced(all[at].pieces[i].words) { lost = true } } } }
+        if round == 0 && lost && !mine.wordless() { means = now; continue }
+        let since = Since { fixes: fixes.clone() }
+        for i in 0..all.len() { if all[i].text != files[i].text { since.texts.push(right[i].clone()) } }
+        let fields = spec.fields_kept()
+        since.now = Ledger { lines: lines_of(raw[at], spec, t, now, ""), last: t.last, fields: fields.clone() }
+        since.right = Ledger { lines: lines_of(all[at], spec, t, now, ""), last: t.last, fields }
+        for k in 0..spec.modules.len() {
+            let m: view Module = spec.modules[k]
+            let p = all.find_index { p => p.path == m.key } ?? 0
+            let local = m.spec.clone()
+            local.names = names_in(names, m.name)
+            let its_means = meanings_of(local)?
+            since.now.uses.push((m.name.clone(), Ledger { lines: lines_of(raw[p], spec, its[k], its_means, m.name), last: its[k].last }))
+            since.right.uses.push((m.name.clone(), Ledger { lines: lines_of(all[p], spec, its[k], its_means, m.name), last: its[k].last }))
+            // Its own lock file has to know that a number in it was put right.
+            if (since.texts.any { x => x.path == m.key }) {
+                let own = ledger_in(then, m.key)
+                let o = traced(all[p].words(), all[p].means, own)
+                if !own.lines.is_empty() { let whole = m.spec.clone(); whole.names = []; for i in 0..o.names.len() { if o.names[i] != i + 1 { whole.names.push(("${i + 1}", "${o.names[i]}")) } }
+                    since.others.push((m.key.clone(), Ledger { lines: lines_of(all[p], whole, o, meanings_of(whole)?, ""), last: o.last, fields: own.fields.clone(), uses: own.uses.clone() })) }
+            }
+        }
+        let was = ledger_in(built, key)
+        since.changes = changes(was, since.now, raw[at], spec)
+        for k in 0..spec.modules.len() {
+            let m: view Module = spec.modules[k]
+            let p = raw.find_index { p => p.path == m.key } ?? 0
+            for c in changes(best(was, m.name, ledger_in(built, m.key)), since.now.uses[k].1, raw[p], m.spec) { since.changes.push("${base_name(m.key)}: $c") }
+        }
+        since.changes.append_move(other_fields(was.fields, since.now.fields))
+        spec.since = since
+        return spec
+    }
+    fail given.Odd { what: "this file can't be followed" }
+}
+/// `file`: the one it is, if another file uses it.
+priv fn lines_of(p: Paper, spec: Spec, t: Traced, means: Vec<str>, file: str) -> Vec<Was> {
+    let out: Vec<Was> = []
+    let right = spec.statements.clone()
+    if !file.is_empty() { for m in spec.modules { if m.name == file { right = m.spec.statements.clone() } } }
+    for i in 0..p.pieces.len() {
+        let to = if i < right.len() { pointed(right[i].words).map { q => let of = if q.file.is_empty() { file } else { q.file }; let n = spec.name_of(if of.is_empty() { "${q.n}" } else { "$of ${q.n}" }).split(" "); n[n.len() - 1].clone() } } else { [] }
+        out.push(Was { name: t.names[i], means: if i < means.len() { means[i].clone() } else { "" }, words: one_spaced(p.pieces[i].words), to })
+    }
+    out
+}
+fn Spec.fields_kept(s: Spec) -> Vec<str> {
+    let out: Vec<str> = []
+    for t in s.things { out.push(t.name.clone()); for f in t.fields { out.push("${t.name}.${f.name}:${kind_name(f.kind)}") } }
+    out
+}
+
+/// What to say about each statement that isn't what it was.
+priv fn changes(was: Ledger, now: Ledger, p: Paper, spec: Spec) -> Vec<str> {
+    let out: Vec<str> = []
+    if was.lines.is_empty() { return out }
+    let old_at: Vec<u64> = [] // where each of now was
+    for l in now.lines { old_at.push((was.lines.find_index { x => x.name == l.name } ?? was.lines.len()) + 1) }
+    // Those that are still in the order they were are the most that can be.
+    let known: Vec<u64> = []
+    for i in 0..old_at.len() { if old_at[i] <= was.lines.len() { known.push(i) } }
+    let rows = known.len()
+    let first: u64 = 0
+    while first < rows && old_at[known[first]] == first + 1 { first += 1 }
+    let left = rows - first
+    let sorted = known.slice(first, rows).map { i => old_at[i] }
+    sorted.sort()
+    let worth: Vec<u64> = []
+    for i in 0..left { for k in 0..left { worth.push(if old_at[known[first + i]] == sorted[k] { 1 } else { 0 }) } }
+    let still = in_order(left, left, worth).map { x => known[first + x.0] }
+    for i in 0..now.lines.len() {
+        let l: view Was = now.lines[i]
+        let line = "Line ${p.pieces[i].line}"
+        if old_at[i] > was.lines.len() { out.push("$line is new: ${l.words}."); continue }
+        let o: view Was = was.lines[old_at[i] - 1]
+        let k = known.find_index { x => x == i } ?? 0
+        let there = k < first || still.contains(i)
+        if o.words != l.words && o.means != l.means { out.push(if o.words.is_empty() { "$line changed. Now: ${l.words}. What it was isn't known, as the lock file is from an older Given." } else { "$line changed. It was: ${o.words}. Now: ${l.words}." }) }
+        else if o.means != l.means && !o.means.is_empty() { out.push("$line is as it was, and means something else because of what changed: ${std.text.join(spec.all_said(spec.statements[i].meanings), " ")}") }
+        if !there { out.push("$line ${if old_at[i] > i + 1 { "was further down" } else { "was further up" }}: ${l.words}.") }
+    }
+    for k in 0..was.lines.len() { if !old_at.contains(k + 1) { out.push(if was.lines[k].words.is_empty() { "Statement ${k + 1} is gone. What it was isn't known, as the lock file is from an older Given." } else { "Gone, it was statement ${k + 1}: ${was.lines[k].words}." }) } }
+    out
+}
+
+/// What is kept under other names now. What people put in stays where it is, and looks to them as if it is gone.
+priv fn other_fields(was: Vec<str>, now: Vec<str>) -> Vec<str> {
+    let out: Vec<str> = []
+    if was.is_empty() { return out }
+    let things = was.filter { x => !x.contains(".") }
+    let gone = things.filter { t => !now.contains(t) }
+    let new = now.filter { x => !x.contains(".") && !things.contains(x) }
+    if !gone.is_empty() {
+        let many = listed(gone.map { t => plural(t) }, "and")
+        out.push("${if new.is_empty() { "" } else { "${capital(listed(new.map { t => plural(t) }, "and"))} are new, and " }}${if new.is_empty() { capital(many) } else { many }} are gone. The $many that people added already stay in the database, but aren't shown.")
+    }
+    for t in things {
+        if gone.contains(t) { continue }
+        let start = "$t."
+        let before = was.filter { x => x.starts_with(start) }.map { x => cut(x, start.len, x.len) }
+        let after = now.filter { x => x.starts_with(start) }.map { x => cut(x, start.len, x.len) }
+        let lost: Vec<str> = []
+        let other: Vec<str> = []
+        for b in before { let f = b.split(":"); if !(after.any { a => a.split(":")[0] == f[0] }) { lost.push(f[0].clone()) } else if !after.contains(b) { other.push("The ${f[0]} of ${an(t)} was a ${f[1]}, and isn't any more. What people filled in as ${f[0]} already may not fit.") } }
+        let added = after.filter { a => !(before.any { b => b.split(":")[0] == a.split(":")[0] }) }.map { a => a.split(":")[0].clone() }
+        if !lost.is_empty() {
+            let old = listed(lost, "and")
+            let are = if lost.len() == 1 { "is" } else { "are" }
+            out.push("${capital(an(t))}: ${if added.is_empty() { "" } else { "${listed(added, "and")} ${if added.len() == 1 { "is" } else { "are" }} new, and " }}$old $are gone. What people filled in as $old already stays in the database, but isn't shown. Say $old again to have it back.")
+        }
+        out.append_move(other)
+    }
+    out
+}
+
+// ---- in the lock file
+
+/// What was there when a file was last seen, which can be later than when it was built.
+pub fn Lock.latest(l: Lock) -> Ledger { if l.seen is .Some(s) { s.clone() } else { l.was.clone() } }
+/// Remembers a file as it is now. `built`: this is what is built, or where nothing ever is, what holds.
+pub fn Lock.remember(mut l: Lock, now: Ledger, built: bool) {
+    if built { l.was = now.clone(); l.seen = .None; return }
+    l.seen = if now.same_as(l.was) { .None } else { .Some(now.clone()) }
+}
+fn Ledger.same_as(a: Ledger, b: Ledger) -> bool {
+    if a.lines.len() != b.lines.len() || a.last != b.last || a.fields != b.fields || a.uses.len() != b.uses.len() { return false }
+    for i in 0..a.lines.len() { if a.lines[i].name != b.lines[i].name || a.lines[i].words != b.lines[i].words || a.lines[i].means != b.lines[i].means || a.points(i) != b.points(i) { return false } }
+    for i in 0..a.uses.len() { if a.uses[i].0 != b.uses[i].0 || !a.uses[i].1.same_as(b.uses[i].1) { return false } }
+    true
+}
+/// The words, and only what doesn't follow from them. "statements" is what each means, as it always was.
+fn Json.ledger(mut j: Json, l: Ledger) {
+    j.texts("statements", l.lines.map { x => x.means.clone() })
+    if !(l.lines.all { x => x.words.is_empty() }) { j.texts("said", l.lines.map { x => x.words.clone() }) }
+    let moved = false
+    for i in 0..l.lines.len() { if l.lines[i].name != i + 1 { moved = true } }
+    if moved { j.key("names"); j.open('['); for x in l.lines { j.number(x.name.to_i64()) }; j.close(']') }
+    if l.last > l.lines.len() { j.count("last", l.last) }
+    let points: Vec<(u64, Vec<str>)> = []
+    for i in 0..l.lines.len() { if !l.lines[i].to.is_empty() && l.lines[i].to != (pointed(l.lines[i].words).map { p => l.name_at(p) }) { points.push((i, l.lines[i].to.clone())) } }
+    if !points.is_empty() { j.key("to"); j.open('{'); for p in points { j.texts("${p.0 + 1}", p.1) }; j.close('}') }
+    if !l.fields.is_empty() { j.texts("fields", l.fields) }
+    if !l.uses.is_empty() { j.key("uses"); j.open('{'); for u in l.uses { j.key(u.0); j.open('{'); j.ledger(u.1); j.close('}') }; j.close('}') }
+}
+fn read_ledger(v: std.json.Value) -> Ledger fails { given.Odd } {
+    let means = strs(v, "statements")?
+    let said = strs(v, "said")?
+    let names = strs(v, "names")?
+    let l = Ledger { fields: strs(v, "fields")? }
+    for i in 0..means.len() { l.lines.push(Was { name: if i < names.len() { std.num.parse_u64(names[i]) ?? i + 1 } else { i + 1 }, means: means[i].clone(), words: if i < said.len() { said[i].clone() } else { "" } }) }
+    l.last = if given.member(v, "last") is .Some(n) { given.number(n)?.to_u64() } else { means.len() }
+    if given.member(v, "to") is .Some(all) { if all is .Object { keys, .. } { for k in 0..keys.len() { let i = std.num.parse_u64(keys[k]) ?? 0; if i > 0 && i <= l.lines.len() { l.lines[i - 1].to = strs(all, keys[k])? } } } }
+    if given.member(v, "uses") is .Some(all) { if all is .Object { keys, values } { for i in 0..keys.len() { l.uses.push((keys[i].clone(), read_ledger(values[i])?)) } } }
+    l
+}

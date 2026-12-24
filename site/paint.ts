@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { answer, code, ink, names, safe, sentencesOf } from './ink'
 
 /** Lines that are all sentences are a Given program. Others are what `given` answers, or a shape of something. */
-const isGiven = (text: string) => { const lines = sentencesOf(text); return lines.length > 0 && lines.every((x) => /^[A-Z].*[.…](  ?#.*)?$/.test(x) && !/^(BREAKS|Appending)/.test(x)) }
+const isGiven = (text: string) => { const lines = sentencesOf(text); return lines.length > 0 && lines.every((x) => /^[A-Z].*[.…](  ?#.*)?$/.test(x) && !/^(BREAKS|With this it holds)/.test(x)) }
 
 export function paint(markdown: string): string {
   return markdown.replace(/^( *)```(\w*)\n([^]*?)^ *```$/gm, (_, inside: string, lang: string, text: string) => {
