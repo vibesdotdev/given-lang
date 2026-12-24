@@ -140,7 +140,7 @@ fn Voice.bits(v: Voice, e: Expr, no: bool) -> Vec<Bit> {
         _ => [Bit { full: "${v.np(e, false)} is ${if no { "not " } else { "" }}so" }]
     }
 }
-fn Voice.of_all(v: Voice, es: Vec<Expr>) -> Vec<Bit> { let out: Vec<Bit> = []; for e in es { out.append_move(v.bits(e, false)) }; out }
+fn Voice.of_all(v: Voice, es: Vec<Expr>) -> Vec<Bit> { let out: Vec<Bit> = []; for e in unfilled(es) { out.append_move(v.bits(e, false)) }; out }
 fn Voice.some_bit(v: Voice, set: str, name: str, so: Expr, no: bool) -> Bit {
     let all = parts_of(so)
     let id = get("id", var(name))
@@ -170,6 +170,7 @@ fn Voice.two_bit(v: Voice, op: given.Op, a: Expr, b: Expr) -> Bit {
             return Bit { of, no: op == .Ne, mine: field }
         }
     }
+    if v.spec.same_span(op, a, b, "", "its") is .Some(x) { return Bit { of: x.0.clone(), no: op == .Ne, rest: x.1 } }
     let kind = v.field(a)
     if kind is .Some(f) {
         if f.kind == .Flag { if b is .Lit(x) { if x is .Flag(on) { return flag_bit(a, (op == .Ne) == on) } } }
@@ -269,7 +270,7 @@ fn Voice.value(v: Voice, x: Value) -> Expr {
 /// Without what is said twice, or goes without saying: who has to be the author of something has to be signed in.
 fn Voice.all_bits(v: Voice, ps: Vec<Pred>) -> Vec<Bit> {
     let out: Vec<Bit> = []
-    for p in ps { out.append_move(v.pred_bits(ps, p, var("row"))) }
+    for p in preds_unfilled(ps) { out.append_move(v.pred_bits(ps, p, var("row"))) }
     let signed = out.any { b => !b.no && (!b.mine.is_empty() || (b.of == ME || b.of is .Get { of: x, .. } && x == ME) && b.rest != "signed in") }
     let once_: Vec<Bit> = []
     let known: Vec<str> = []
@@ -308,7 +309,7 @@ priv fn Bit.never(b: Bit, many: bool) -> str {
 fn Voice.rels(v: Voice, all: Vec<Expr>, name: str, many: bool, more: Vec<str>) -> str {
     let same: Vec<str> = more.clone()
     let bs: Vec<Bit> = []
-    for e in all { if v.same(e, name) is .Some(f) && name != "row" { same.push(said(f)) } else { bs.append_move(v.bits(e, false)) } }
+    for e in unfilled(all) { if v.same(e, name) is .Some(f) && name != "row" { same.push(said(f)) } else { bs.append_move(v.bits(e, false)) } }
     v.bits_after(bs, name, many, same)
 }
 fn Voice.bits_after(v: Voice, bs: Vec<Bit>, name: str, many: bool, same: Vec<str>) -> str {
@@ -357,7 +358,6 @@ pub fn Spec.tells(s: Spec, n: str, m: Meaning) -> str {
     if s.own_words(n) is .Some(x) { return x }
     match m {
         .Guard { m: g } => {
-            if s.signs_only() == Option.Some(n.clone()) { return "You have to be signed in for that." }
             if g.settled { return s.say(m) }
             // As it was said, also when it is asked in more words than that, so that somebody can be the first: Spec.asked_guards.
             for x in s.guards { if x.n == n && x.m.act == g.act && x.m.thing == g.thing && (x.m.field == g.field || x.m.field.is_none()) { return "${first_upper(s.guard_tells(x.m))}." } }

@@ -183,7 +183,7 @@ fn run_app(path: str, to: str, dir: str, upto: u64, p: Paint) needs { std.sys.En
     if !std.sys.Fs.exists(path)? { fail Halt { why: "There is no file $path." } }
     let beside: Option<Together> = if to.is_empty() && std.sys.Fs.exists(made_of_at(path))? { together(path, load(path, Paint { on: false })?)? } else { .None }
     let k = if beside is .Some(t) { t.page.clone() } else { to_run(path, to, p)? }
-    if beside.is_none() && !load(path, Paint { on: false })?.signs.is_empty() { fail Halt { why: given.english.ALONE } }
+    if beside.is_none() { let spec = load(path, Paint { on: false })?; if !spec.signs.is_empty() { fail Halt { why: spec.alone(k.name) } } }
     let r = k.run ?? { fail Halt { why: "${k.name} doesn't say how to run what it writes, so there is nothing to start." } }
     let gone = given.english.missing(k.needs, true)
     if beside is .Some(t) { for x in given.english.missing(t.server.needs, true) { if !gone.contains(x) { gone.push(x.clone()) } } }

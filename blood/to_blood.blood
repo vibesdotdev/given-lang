@@ -165,6 +165,9 @@ fn Writer.expr(mut w: Writer, e: Expr, world: str, names: Vec<CodeName>, mut fin
         .Count { set, name, so } => "${w.each_of(world, set, name, so, names, "count")}.to_i64()"
         .And { of } => { let parts: Vec<str> = []; for x in of { parts.push(w.is_so(x, world, names)) }; std.text.join(parts, " && ") }
         .Not { of } => "!(${w.is_so(of, world, names)})"
+        .Later { unit, by, of } => { let at = w.expr(of, world, names, mut finds, false); w.day_found(mut finds, "${if unit == .Day { "days" } else { "months" }}_after($at, $by)") }
+        .First { unit, of } => { let at = w.expr(of, world, names, mut finds, false); w.day_found(mut finds, "first_of_${unit.name()}($at)") }
+        .Days { from, to } => { let at = w.expr(from, world, names, mut finds, false); let end = w.expr(to, world, names, mut finds, false); w.day_found(mut finds, "days_between($at, $end)") }
         .Divides { by, of } => "(${w.expr(of, world, names, mut finds, false)}) % $by == 0"
         .Two { op, a, b } => {
             if op == .Plus || op == .Minus || op == .Times { let x = w.expr(a, world, names, mut finds, false); return "($x ${sign_of(op)} ${w.expr(b, world, names, mut finds, false)})" }
@@ -382,6 +385,7 @@ pub fn Spec.in_blood(s: Spec) -> Vec<File> {
     if s.me is .Some(me) {
         out.push(File { path: "me.blood", text: "$NS${s.doc(.Me { thing: me.0.clone() })}/// The id of whoever is asking, or 0 for nobody.\npub fn who(w: World) -> u64 { if has_${snake(s.users().plural)}(w, w.me) { w.me } else { 0 } }\n" })
     }
+    if s.knows_today() || s.counts_days() { out.push(File { path: "days.blood", text: s.days_file() }) }
     s.shared_files(mut out)
     for r in s.ruled(false) { out.push(File { path: "rules/${r.fn_name}.blood", text: s.rule_file(r) }) }
     out.push(File { path: "settle.blood", text: s.settle_file(things) })

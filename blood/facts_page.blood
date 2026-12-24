@@ -140,7 +140,7 @@ fn names_it(t: Thing, c: Column) -> bool { match c { .Count { .. } => false, .Fi
 /// "id" is which one it is: "user 4", or only the number under a heading of its own.
 fn Spec.column_fact(s: Spec, t: Thing, c: Column) -> given.patterns.Fact {
     match c {
-        .Count { set, by } => .Of([("kind", fact("count")), ("name", fact(set)), ("label", fact(heading(set))), ("list", s.list_fact(set)), ("by", fact(by)), ("everyone", .Yes(s.known.any { k => k.m == given.MayKnow.Count { set: set.clone() } }))])
+        .Count { set, by } => .Of([("kind", fact("count")), ("name", fact(set)), ("label", fact(heading(s.counted(set)))), ("list", s.list_fact(set)), ("by", fact(by)), ("everyone", .Yes(s.known.any { k => k.m == given.MayKnow.Count { set: set.clone() } }))])
         .Field { name } => if name == "id" { .Of([("kind", fact("id")), ("name", fact("id")), ("label", fact("Id"))]) } else { s.field_fact(t, field_in(t, name)) }
     }
 }
@@ -148,7 +148,7 @@ fn Spec.column_fact(s: Spec, t: Thing, c: Column) -> given.patterns.Fact {
 fn Spec.only_fact(s: Spec, of: str, shown: str, t: Thing) -> given.patterns.Fact { if of == shown || of == t.plural { NO } else { s.list_fact(of) } }
 /// How many letters wide a column has to be to look like one: its heading, and as much as is usual in it. What is longer goes on below.
 fn Spec.letters_in(s: Spec, t: Thing, c: Column, first: bool) -> u64 {
-    let label = match c { .Count { set, .. } => heading(set), .Field { name } => name.clone() }
+    let label = match c { .Count { set, .. } => heading(s.counted(set)), .Field { name } => name.clone() }
     let usual: u64 = match c { .Count { .. } => 4, .Field { name } => match field_in(t, name).kind { .Text | .Ref | .Choice => if first { 12 } else { 10 }, .Date => 10, _ => 4 } }
     BETWEEN + (if label.len > usual { label.len } else { usual })
 }
@@ -266,7 +266,7 @@ pub fn Spec.page_facts(s: Spec, ways: Vec<(str, str)> = [], side: Side = .Whole)
     if alone { for p in s.places() { if !places.contains(p.1) { places.push(p.1.clone()) } } }
     .Of([("title", fact(s.title())), ("head", s.head_fact()), ("says", s.says_fact(laid)), ("header", header), ("parts", .Many(parts)), ("reads", s.reads_fact(d.reads)), ("words", page_words()),
         ("signs", .Yes(signs)), ("wayin", .Yes(signs && (s.page.any { p => p.m is .SignIn }))), ("shut", .Yes(signs && s.signs_only().is_some())), ("lists", .Many(d.lists.clone())), ("forms", .Many(d.forms.clone())), ("pieces", .Many(d.pieces.clone())), ("edits", s.edit_facts()), ("finds", .Yes(!s.all_seeks().is_empty())), ("pages", .Many(told)), ("start", start), ("unnamed", .Yes(pages.all.len() > 0 && pages.all[pages.start].name.is_empty())), ("confirms", s.asked_first()), ("keeps", .Yes(keeps)), ("inlists", .Yes(s.edits().any { e => if e.0 is .Edit { set, .. } { !s.page_of(s.table(set).name) } else { false } })), ("shows", .Yes(keeps || asks_first)), ("home", fact(if pages.all.is_empty() { "" } else { s.page_label(pages.all[pages.start]) })), ("opens", .Yes(s.has_edits() || keeps || asks_first)),
-        ("refuses", .Yes(!alone || !s.said_guards().is_empty() || !s.refuses.is_empty())), ("clock", .Yes(alone && !s.everys.is_empty())), ("places", .Many(places.map { x => fact(x) })),
+        ("refuses", .Yes(!alone || !s.said_guards().is_empty() || !s.refuses.is_empty())), ("clock", .Yes(alone && (!s.everys.is_empty() || s.knows_today()))), ("places", .Many(places.map { x => fact(x) })),
         ("asks", .Many(if alone { s.outsides.map { o => given.patterns.Fact.Of([("by", fact(o.m.by)), ("thing", fact(o.m.thing))]) } } else { [] }))])
 }
 /// The statement that asks for a header, when nothing says what is in it.

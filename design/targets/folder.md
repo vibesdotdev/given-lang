@@ -26,7 +26,7 @@ A key that means nothing is refused too, as a misspelt one would otherwise do no
 |---|---|
 | `name` | small letters, numbers and `-` |
 | `version` | three numbers |
-| `form` | which form of a published program it was made for. This is `"given"` in what `given core` prints: 4 for an app with several pages, a form behind a button or asking first, and otherwise 3. One made for 3 is told of no such app, and one made for 4 can write both |
+| `form` | which form of a published program it was made for. This is `"given"` in what `given core` prints: 4 for an app with several pages, a form behind a button, asking first or days, and otherwise 3. One made for 3 is told of no such app, and one made for 4 can write both |
 | `can` | what it can do, below |
 | `keeps` | what a server can keep things in: `["sqlite"]`. Has to be there with `serving` |
 | `on` | what it builds on, from which version, and in which folder that is written |

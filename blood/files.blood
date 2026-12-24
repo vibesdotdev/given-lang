@@ -7,7 +7,7 @@ pub struct File { path: str, text: str }
 pub struct Files { all: Vec<File>, key: str, above: Vec<str>, clear_only: bool = false }
 
 /// One of each kind of sentence. tests/program.test.ts checks that they can be read.
-pub const FORMS: [str; 99] = [
+pub const FORMS: [str; 108] = [
     "A user has a name, an active flag and an age number.",
     "An order has a status of open, paid or shipped.",
     "A session belongs to a user.",
@@ -104,6 +104,15 @@ pub const FORMS: [str; 99] = [
     "For example, add a user with active equals true and press \"Sign out\" for user 1, then there are no sessions.",
     "For example, add a session with user equals 1, then it is refused.",
     "For example, add a user and sign in as user 1 and add a session with user equals 1, then it is refused.",
+    "Today is the day in \"Europe/Amsterdam\".",
+    "Get trips whose start is before today as past trips.",
+    "Get trips where their start is in this month as trips this month.",
+    "Get trips whose start is within the next 7 days as coming trips.",
+    "Get trips where the number of days from their start to their end is more than 3 as long trips.",
+    "Get trips whose end is on or after 2 months after their start as very long trips.",
+    "Refuse anything that leaves trips where there is another trip with user equals their user and start equals their start.",
+    "The streak of a user is the number of days in a row with a trip by its start, up to today or yesterday.",
+    "For example, today is 2026-12-24 and add a user and wait 3 days, then there are no past trips.",
     "Forget statement 4.",
     "Instead of statement 4, …",
     "Use users and active users from ./accounts.",
@@ -149,6 +158,7 @@ pub fn read(files: Vec<File>, key: str, above: Vec<str>) -> Spec fails { Trouble
 pub fn read_files(files: Files) -> Spec fails { Trouble } {
     let r = read_so_far(files)?
     r.whole_file()?
+    r.spec.settle_today()
     r.spec.guards.append_move(r.spec.settled())
     r.spec.guards.append_move(r.spec.invites_known())
     r.spec.keeps_for_signed_in()
@@ -176,7 +186,7 @@ fn Reader.uses(mut r: Reader) -> Meaning fails { Trouble } {
     let m = Module { name: cut(name, 0, name.len - 6), key, spec }
     r.bring(m)?
     let all: Vec<str> = []
-    for t in m.spec.things { all.push(t.plural.clone()) }
+    for t in m.spec.said_things() { all.push(t.plural.clone()) }
     for v in m.spec.views { all.push(v.m.name.clone()) }
     for v in m.spec.numbers { all.push(v.m.name.clone()) }
     for o in m.spec.ones { all.push(o.m.name.clone()) }
@@ -232,7 +242,12 @@ fn Reader.bring(mut r: Reader, m: Module) fails { Trouble } {
         have.push(x.name.clone())
     }
     if have.contains(m.name) { fail r.not("two files are called ${m.name}.given", "Rename one, so sentences can say which they mean.") }
-    for t in m.spec.things {
+    if m.spec.place is .Some(p) {
+        if r.spec.place is .Some(mine) { if mine.0 != p.0 { fail r.not("it is the day in \"${p.0}\" in ${m.name}.given, and in \"${mine.0}\" here", "There is one today in a program.") } }
+        else { r.spec.place = .Some((p.0.clone(), label(m, p.1))) }
+    }
+    if m.spec.knows_today() { r.today() }
+    for t in m.spec.said_things() {
         let mine = r.spec.thing(t.name)
         r.owns(m, t.plural, mine.is_some() || r.spec.view_at(t.plural).is_some() || r.spec.number_at(t.plural).is_some())?
         let at: Vec<(str, str)> = []
@@ -304,7 +319,7 @@ fn Reader.whole_file(mut r: Reader) fails { Trouble } {
         for m in s.meanings { for name in m.mentions().ones {
             if r.spec.one(name) is .None { fail r.not("this uses \"$name\", which no longer means anything", "Replace this statement too, or give that name a new meaning.") }
         } }
-        for m in s.meanings { r.still(m)?; r.signs_right(m)? }
+        for m in s.meanings { r.still(m)?; r.signs_right(m)?; if m is .Streak { m: k } { r.still_a_streak(k)? } }
     }
     let wrong = r.spec.misaddressed()
     if wrong.is_none() { wrong = r.spec.placed().wrong }
@@ -333,7 +348,7 @@ fn Reader.still(r: Reader, m: Meaning) fails { Trouble } {
     let on_page: Vec<(str, str)> = match m {
         .Show { set, fields, order, .. } => { let out: Vec<(str, str)> = [(set.clone(), "")]; for c in fields { if c is .Field { name } { out.push((set.clone(), name.clone())) } }; if order is .Some(o) { out.push((set.clone(), o.by.clone())) }; out }
         .Seek { set, by, .. } => by.map { f => (set.clone(), f.clone()) }
-        .Facts { thing, fields } => fields.map { f => (plural(thing), f.clone()) }
+        .Facts { thing, fields } => { let out: Vec<(str, str)> = []; for c in fields { if c is .Field { name } { out.push((plural(thing), name.clone())) } }; out }
         .PageOf { thing, .. } => [(plural(thing), "")]
         .Input { set, field } | .Value { field, set } => [(set.clone(), field.clone())]
         _ => []

@@ -32,6 +32,37 @@ Each person has an "Invite" button to invite that person.
 Each person has a "Forget" button to remove that person.
 Each task has a "Done" button to remove that task.
 `
+// Without "Only people who are signed in may use this." the first two would be there for everyone, and the last is said to be.
+const SHUT = `${WHO}Only people who are signed in may use this.
+A task has a title.
+A task belongs to a person as owner.
+Whenever a person is removed, remove tasks with owner equals that person.
+Get the number of tasks as work.
+Everyone may know the work.
+Show the work.
+Show people as a list with name.
+Show a form to sign in.
+Show tasks as a list with title.
+Show a form to add a task with title and owner.
+Show a form to add a person with name and email.
+Each person has an "Invite" button to invite that person.
+Each task has a "Done" button to remove that task.
+`
+// What is done here by nobody: what follows from something else, and what the clock does.
+const LATE = `${WHO}Only people who are signed in may use this.
+A task has a title and a due date.
+A task belongs to a person as owner.
+Today is the day in "Europe/Amsterdam".
+Get tasks whose due is before today as late tasks.
+Whenever a task is added to late tasks, remove that task.
+Whenever a person is removed, remove tasks with owner equals that person.
+Show people as a list with name.
+Show tasks as a list with title and due.
+Show a form to add a task with title, due and owner.
+Show a form to add a person with name and email.
+Each person has a "Forget" button to remove that person.
+Each task has a "Done" button to remove that task.
+`
 const SMALL = {
   'shelf/small/target.json': JSON.stringify({ name: 'small', version: '0.1.0', form: 4, can: ['rules', 'pages', 'finding', 'hiding', 'signing'], on: { typescript: { version: '0.1', at: 'logic' } }, patterns: 'patterns', files: [{ write: 'page.txt', by: 'page' }] }),
   'shelf/small/patterns/page.txt': '«each p in page.pieces»«p.label»\n«end»',
@@ -46,7 +77,7 @@ function place(text: string, page = 'Small') {
   return { at, says, add: () => { for (const t of ['typescript', page.toLowerCase()]) expect(says('add', t).err).toBe('') } }
 }
 const free = () => new Promise<number>((r) => { const s = createServer().listen(0, '127.0.0.1', () => { const { port } = s.address() as { port: number }; s.close(() => r(port)) }) })
-const until = async (what: string, done: () => unknown) => { for (const stop = Date.now() + 20_000; Date.now() < stop; await Bun.sleep(20)) if (await done()) return; throw new Error(`never: ${what}`) }
+const until = async (what: string, done: () => unknown, within = 20_000) => { for (const stop = Date.now() + within; Date.now() < stop; await Bun.sleep(20)) if (await done()) return; throw new Error(`never: ${what}`) }
 /** What a program says for a file with this in it. */
 const reads = (text: string, ...words: string[]) => { const at = dir(); put(at, { 'app.given': text }); return given([...(words.length ? words : ['now']), 'app.given'], at) }
 
@@ -120,7 +151,7 @@ describe('the sentences', () => {
   test('nothing is built without a server, or by what cannot sign anyone in', () => {
     const x = place(APP)
     x.add()
-    expect(x.says('build', 'app.given', '--to', 'typescript').err).toMatch(/only sign in where there is a server/)
+    for (const to of ['typescript', 'mysql', 'postgres', 'sqlite', 'blood']) expect(x.says('build', 'app.given', '--to', to).err).toMatch(new RegExp(`^Statement 3 has people sign in, .* and ${to} alone isn't one\\. So nothing was written`))
     const y = place(APP)
     const at = join(y.at, 'shelf/small/target.json')
     writeFileSync(at, readFileSync(at, 'utf8').replace(',"signing"', ''))
@@ -148,8 +179,8 @@ function client(url: string, cookie = ''): Client {
   return c
 }
 
-describe('the server', () => {
-  const x = place(APP)
+/** What starts it, each time with a file and a port of its own. */
+function starter(x: ReturnType<typeof place>) {
   const running: Bun.Subprocess[] = []
   /** Starts it from what was built, as whoever puts it online would. */
   async function start(name: string, ...more: string[]) {
@@ -162,7 +193,8 @@ const { signs } = await import('./out/app/typescript/sign.ts')
 const { signs: s } = await serve({ port: ${port}, file: ${JSON.stringify(join(data, 'app.sqlite'))}, signs: signs(${JSON.stringify(name)}) })
 console.log('first:' + s.first() + ':')
 ` })
-    const p = Bun.spawn(['node', `${name}.mjs`, ...more], { cwd: x.at, stdout: 'pipe', stderr: Bun.file(join(x.at, `${name}.wrong`)) })
+    const late = join(x.at, `${name}.clock`), clock = existsSync(late) ? ['--import', resolve('tests/clock.mjs')] : []
+    const p = Bun.spawn(['node', ...clock, `${name}.mjs`, ...more], { cwd: x.at, env: { ...process.env, GIVEN_CLOCK: late }, stdout: 'pipe', stderr: Bun.file(join(x.at, `${name}.wrong`)) })
     running.push(p)
     let said = ''
     void (async () => { for await (const part of p.stdout) said += new TextDecoder().decode(part) })()
@@ -170,6 +202,12 @@ console.log('first:' + s.first() + ':')
     await until('a server', () => /first:.*:/.test(said))
     return { url, wrong: () => readFileSync(join(x.at, `${name}.wrong`), 'utf8'), first: /first:(.*):/.exec(said)![1]!, stop: async () => { p.kill(9); await p.exited }, file: join(data, 'app.sqlite') }
   }
+  return { start, running }
+}
+
+describe('the server', () => {
+  const x = place(APP)
+  const { start, running } = starter(x)
   let built: ReturnType<typeof x.says>
   let one: Awaited<ReturnType<typeof start>>
   let ada: Client
@@ -364,9 +402,119 @@ console.log('first:' + s.first() + ':')
   })
 })
 
+// A file that somebody kept tasks in before they belonged to anybody, and that another program writes to as well. No sentence ever makes one of these.
+describe('what belongs to nobody', () => {
+  const x = place(SHUT), { start, running } = starter(x)
+  const before = (path: string) => {
+    const db = new Database(path, { create: true })
+    db.run("CREATE TABLE tasks (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL DEFAULT '')")
+    db.run("INSERT INTO tasks (title) VALUES ('from before'), ('of somebody who is gone')")
+    return db
+  }
+  beforeAll(() => { x.add(); const r = x.says('build', 'app.given'); if (r.code) throw new Error(r.out + r.err) }, 300_000)
+  afterAll(async () => { for (const p of running) { p.kill(9); await p.exited } })
+  test('is there for those who are signed in, and nobody else can remove it by asking the server', async () => {
+    mkdirSync(join(x.at, 'old.data'), { recursive: true })
+    const db = before(join(x.at, 'old.data/app.sqlite')), old = await start('old')
+    db.run('PRAGMA busy_timeout = 5000'); db.run('PRAGMA foreign_keys = OFF')
+    db.run('UPDATE tasks SET owner = 77 WHERE id = 2')
+    expect(db.query('SELECT owner FROM tasks').all()).toEqual([{ owner: 0 }, { owner: 77 }])
+    const nobody = client(old.url), ada = client(old.url)
+    const left = () => db.query('SELECT id FROM tasks').all().length
+    const tries = async () => { for (const id of [1, 2]) for (const dry of [true, false]) { const { done, cannot } = await nobody.post('/given/ask', { ask: { do: 'press', button: 'done task', id }, dry }); expect([done, cannot]).toEqual([undefined, undefined]) } }
+    await tries() // while there is nobody at all
+    expect((await ada.enter(old.first, { name: 'Ada', email: 'ada@x.org' })).done).toBe(true)
+    await tries()
+    expect(left()).toBe(2)
+    expect((await ada.view()).world.tasks.length).toBe(2)
+    for (const id of [1, 2]) { const { view, ...said } = await ada.ask({ do: 'press', button: 'done task', id }); expect(said).toMatchObject({ done: true }) }
+    expect(left()).toBe(0)
+  }, 60_000)
+  test('and nobody else can remove it in a database that keeps to the sentences itself', () => {
+    const db = before(join(x.at, 'rules.sqlite'))
+    expect(x.says('data', 'app.given', '--db', join(x.at, 'rules.sqlite'), '--rules', '--apply').err).toBe('')
+    db.run('PRAGMA recursive_triggers = ON'); db.run('PRAGMA foreign_keys = ON')
+    db.run("INSERT INTO people (name, email, admin) VALUES ('Ada', 'ada@x.org', 1)") // the first one of all, who has nobody to ask
+    expect(() => db.run("INSERT INTO people (name, email, admin) VALUES ('Eve', 'eve@x.org', 1)")).toThrow(/signed in|be an admin/)
+    expect(() => db.run('DELETE FROM people')).toThrow(/signed in|be an admin/)
+    const as = (who: number | null, sql: string) => { try { db.run(`BEGIN; UPDATE given_me SET who = ${who}; ${sql}; UPDATE given_me SET who = NULL; COMMIT`); return '' } catch (e) { if (db.inTransaction) db.run('ROLLBACK'); return (e as Error).message } }
+    for (const id of [1, 2]) expect(as(null, `DELETE FROM tasks WHERE id = ${id}`)).toMatch(/signed in/)
+    expect(as(1, 'DELETE FROM tasks WHERE id = 1')).toBe('')
+    expect(db.query('SELECT id FROM tasks').all()).toEqual([{ id: 2 }])
+  })
+})
+
+describe('what nobody asks for, where only people who are signed in may ask', () => {
+  const x = place(LATE), { start, running } = starter(x)
+  let built = ''
+  beforeAll(() => { x.add(); const r = x.says('build', 'app.given'); built = r.out + r.err; if (r.code) throw new Error(built) }, 900_000)
+  afterAll(async () => { for (const p of running) { p.kill(9); await p.exited } })
+  test('midnight, and what goes with whoever goes, are refused by nothing', () => {
+    expect(built).toMatch(/holds {2}The sentences finish/)
+    expect(built).toMatch(/holds {2}Nobody finds out what they may not see/)
+    expect(built).not.toMatch(/BREAKS|careful Statement 8/)
+    expect(built).toMatch(/together they behave as the sentences say in all \d+ changes tried/)
+  })
+  test('nor is what happens every day', () => {
+    const y = place(LATE.replace('Get tasks whose due is before today as late tasks.\nWhenever a task is added to late tasks, remove that task.\n', 'Every day, remove tasks with title equals "for today".\n'))
+    y.add()
+    const { code, out, err } = y.says('build', 'app.given')
+    expect([code, err]).toEqual([0, ''])
+    expect(out).toMatch(/together they behave as the sentences say in all \d+ changes tried/)
+  }, 900_000)
+  test('a server does so with nobody signed in, and whose time is up is told of it', async () => {
+    const clock = (at: string) => writeFileSync(join(x.at, 'late.clock'), at)
+    clock('2027-03-01T12:00:00Z')
+    const it = await start('late'), ada = client(it.url), nobody = client(it.url), db = new Database(it.file, { readonly: true })
+    const left = () => db.query<{ title: string }, []>('SELECT title FROM tasks ORDER BY id').all().map((r) => r.title)
+    await ada.enter(it.first, { name: 'Ada', email: 'ada@x.org' })
+    for (const [title, due] of [['soon', '2027-03-02'], ['later', '2027-05-02']]) expect((await ada.ask({ do: 'add', set: 'tasks', with: { title, due, owner: 1 } })).done).toBe(true)
+    const heard: string[] = [], open = await ada.get('/given/changes')
+    void (async () => { for await (const part of open.body!) heard.push(new TextDecoder().decode(part as Uint8Array)) })()
+    await until('what there is', () => heard.join('').includes('later'))
+    clock('2027-03-03T12:00:00Z')
+    await until('a midnight', () => left().join() === 'later')
+    expect((await nobody.ask({ do: 'press', button: 'done task', id: 2 })).refused).toBe('You have to be signed in for that.')
+    expect(heard.join('')).not.toContain('event: over')
+    clock('2027-04-15T12:00:00Z') // signing in lasts 30 days
+    await until('that she is signed out', () => heard.join('').includes('event: over'), 40_000)
+    expect(await ada.view()).toMatchObject({ me: 0, world: {} })
+    expect((await ada.ask({ do: 'press', button: 'done task', id: 2 })).refused).toBe('You have to be signed in for that.')
+    expect(left()).toEqual(['later'])
+    db.close()
+  }, 120_000)
+  test('whoever removes themselves takes along what goes with them', async () => {
+    const it = await start('gone'), ada = client(it.url), db = new Database(it.file, { readonly: true })
+    await ada.enter(it.first, { name: 'Ada', email: 'ada@x.org' })
+    expect((await ada.ask({ do: 'add', set: 'tasks', with: { title: 'hers', due: '', owner: 1 } })).done).toBe(true)
+    expect((await ada.ask({ do: 'press', button: 'forget person', id: 1 })).done).toBe(true)
+    expect(db.query('SELECT * FROM tasks').all()).toEqual([])
+    expect(await ada.view()).toMatchObject({ me: 0, signing: { anyone: false } })
+    db.close()
+  }, 60_000)
+  test('so does a database that keeps to the sentences itself', () => {
+    const file = join(x.at, 'rules.sqlite'), db = new Database(file, { create: true })
+    const { code, err } = x.says('data', 'app.given', '--db', file, '--rules', '--apply')
+    expect([code, err]).toEqual([0, ''])
+    db.run('PRAGMA recursive_triggers = ON'); db.run('PRAGMA foreign_keys = ON')
+    const as = (who: number | null, sql: string) => { try { db.run(`BEGIN; UPDATE given_me SET who = ${who}; ${sql}; UPDATE given_me SET who = NULL; COMMIT`); return '' } catch (e) { if (db.inTransaction) db.run('ROLLBACK'); return (e as Error).message } }
+    const left = () => db.query<{ title: string }, []>('SELECT title FROM tasks ORDER BY id').all().map((r) => r.title)
+    db.run("UPDATE today SET day = '2027-03-01'")
+    db.run("INSERT INTO people (name, email, admin) VALUES ('Ada', 'ada@x.org', 1)")
+    for (const [title, due] of [['soon', '2027-03-01'], ['later', '2027-05-02']]) expect(as(1, `INSERT INTO tasks (title, due, owner) VALUES ('${title}', '${due}', 1)`)).toBe('')
+    for (const sql of ["INSERT INTO tasks (title, due, owner) VALUES ('x', '', 1)", "UPDATE tasks SET title = 'x'", 'DELETE FROM tasks', 'DELETE FROM people']) expect(as(null, sql)).toMatch(/signed in/)
+    db.run("UPDATE today SET day = '2027-03-02'")
+    expect(left()).toEqual(['later'])
+    expect(as(1, 'DELETE FROM people WHERE id = 1')).toBe('')
+    expect(left()).toEqual([])
+    expect(db.query('SELECT * FROM given_follows').all()).toEqual([])
+  })
+})
+
 /** Builds it with Svelte, and starts it with the page as it is handed out. */
 function shown(x: ReturnType<typeof place>) {
-  const it = { url: '', first: '', built: '', open: undefined as Awaited<ReturnType<typeof browser>> }
+  const clock = join(x.at, 'clock')
+  const it = { later: (days: number) => writeFileSync(clock, new Date(Date.now() + days * 86_400_000).toISOString()), url: '', first: '', built: '', open: undefined as Awaited<ReturnType<typeof browser>> }
   let p: Bun.Subprocess | undefined, said = ''
   beforeAll(async () => {
     x.add()
@@ -384,7 +532,8 @@ const { signs: s } = await serve({ port: ${port}, file: ':memory:', page: 'dist'
 console.log('first:' + s.first() + ':')
 ` })
     it.url = `http://127.0.0.1:${port}`
-    p = Bun.spawn(['node', 'start.mjs'], { cwd: x.at, stdout: 'pipe', stderr: 'inherit' })
+    it.later(0)
+    p = Bun.spawn(['node', '--import', resolve('tests/clock.mjs'), 'start.mjs'], { cwd: x.at, env: { ...process.env, GIVEN_CLOCK: clock }, stdout: 'pipe', stderr: 'inherit' })
     void (async () => { for await (const part of p!.stdout as ReadableStream<Uint8Array>) said += new TextDecoder().decode(part) })()
     await until('a server', () => /first:.*:/.test(said))
     it.first = /first:(.*):/.exec(said)![1]!
@@ -393,29 +542,11 @@ console.log('first:' + s.first() + ':')
   return it
 }
 
-// Without "Only people who are signed in may use this." the first two would be there for everyone, and the last is said to be.
-const SHUT = `${WHO}Only people who are signed in may use this.
-A task has a title.
-A task belongs to a person as owner.
-Whenever a person is removed, remove tasks with owner equals that person.
-For example, add a person with admin equals true and sign in as person 1 and add a task with owner equals 1 and remove person 1, then there are 0 tasks.
-Get the number of tasks as work.
-Everyone may know the work.
-Show the work.
-Show people as a list with name.
-Show a form to sign in.
-Show tasks as a list with title.
-Show a form to add a task with title and owner.
-Show a form to add a person with name and email.
-Each person has an "Invite" button to invite that person.
-Each task has a "Done" button to remove that task.
-`
 describe('only people who are signed in', () => {
   const it = shown(place(SHUT, 'Svelte'))
   test('it is checked, and there is nothing left to be careful about for someone who is not signed in', () => {
     expect(it.built).toMatch(/holds {2}Nobody finds out what they may not see/)
     expect(it.built).not.toMatch(/isn't signed in from/)
-    expect(it.built).toMatch(/holds {2}Example/) // whoever removes themselves takes what is theirs along
   })
   let ada: Client
   test('nobody else is told anything, and nothing can be asked for', async () => {
@@ -427,11 +558,12 @@ describe('only people who are signed in', () => {
     expect((await ada.ask({ do: 'add', set: 'tasks', with: { title: 'Secret plan', owner: 1 } })).done).toBe(true)
     expect((await ada.view()).numbers).toEqual({ work: 1 })
     expect({ ...(await nobody.view()), signing: 0 }).toEqual({ ...none, signing: 0 }) // not even how many there are, which everyone may know
-    for (const what of [{ do: 'add', set: 'tasks', with: { title: 'x', owner: 1 } }, { do: 'add', set: 'people', with: { name: 'Eve', email: 'eve@x.org' } }, { do: 'press', button: 'remove task', id: 1 }, { do: 'press', button: 'remove task', id: 99 }]) {
+    for (const what of [{ do: 'add', set: 'tasks', with: { title: 'x', owner: 1 } }, { do: 'add', set: 'people', with: { name: 'Eve', email: 'eve@x.org' } }, { do: 'press', button: 'done task', id: 1 }, { do: 'press', button: 'done task', id: 99 }]) {
       const said = await nobody.ask(what)
       expect([what, said.done, JSON.stringify(said).includes('Secret')]).toEqual([what, undefined, false])
+      expect(said.cannot).toBeUndefined() // it is something that the page asks for, so it is refused for who asks it
     }
-    const same = async (id: number) => { const { run, turn, view, ...rest } = await nobody.ask({ do: 'press', button: 'remove task', id }); return rest }
+    const same = async (id: number) => { const { run, turn, view, ...rest } = await nobody.ask({ do: 'press', button: 'done task', id }); return rest }
     expect(await same(1)).toEqual(await same(99))
     expect((await nobody.ask({ do: 'add', set: 'tasks', with: { title: 'x', owner: 1 } })).refused).toBe('You have to be signed in for that.')
     expect((await ada.view()).numbers).toEqual({ work: 1 })
@@ -456,8 +588,18 @@ describe('only people who are signed in', () => {
     await tab.getByRole('button', { name: 'Sign out' }).nth(0).click()
     await has(tab, 'You aren’t signed in')
     expect(await things(tab)).toBe(0)
+    // A page that nobody touches, until signing in has lasted its 30 days.
+    await tab.goto(`${url}/given/enter#${(await ada.ask({ do: 'press', button: 'invite person', id: bob })).links[0].link}`)
+    await tab.getByRole('button', { name: 'Come in as Bob' }).click()
+    await has(tab, 'Signed in as Bob')
+    it.later(29)
+    await Bun.sleep(16_000) // it looks every 15 seconds whose time is up
+    await has(tab, 'Signed in as Bob')
+    it.later(31)
+    await until('that his time is up', async () => (await tab.evaluate(() => document.body.innerText)).includes('You aren’t signed in'), 40_000)
+    expect(await things(tab)).toBe(0)
     expect(wrong).toEqual([])
-  }, 60_000)
+  }, 150_000)
 })
 
 // With pages of their own, a header, and nobody who has to let them in.

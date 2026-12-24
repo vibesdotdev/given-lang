@@ -5,6 +5,7 @@ import { basename, delimiter, join } from 'node:path'
 // What the tests use of Playwright, which is not among the packages here.
 export type Place = {
   getByRole(role: string, how?: { name?: string | RegExp; exact?: boolean }): Place
+  getByText(what: string): Place
   locator(what: string): Place
   filter(how: { hasText: string | RegExp }): Place
   nth(n: number): Place
@@ -22,7 +23,7 @@ export type Place = {
   allTextContents(): Promise<string[]>
   evaluate<R>(run: (e: HTMLElement) => R): Promise<R>
 }
-export type Tab = Pick<Place, 'getByRole' | 'locator'> & {
+export type Tab = Pick<Place, 'getByRole' | 'getByText' | 'locator'> & {
   evaluate<R>(run: () => R): Promise<R>
   evaluate<R, X>(run: (x: X) => R, x: X): Promise<R>
   keyboard: { press(key: string): Promise<void> }

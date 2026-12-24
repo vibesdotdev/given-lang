@@ -92,7 +92,7 @@ fn Seam.part(mut x: Seam, m: Meaning, n: str) {
             for y in s.statements { if y.forgotten_by == 0 { for z in y.meanings { if z is .Seek { set: of, by, .. } { if of == set { for f in by { x.read(set, f) } } } } } }
             x.beside(t, set)
         }
-        .Facts { thing, fields } => { let t = s.named(thing); x.list(t.plural); for f in fields { x.read(t.plural, f) }; x.beside(t, t.plural) }
+        .Facts { thing, fields } => { let t = s.named(thing); x.list(t.plural); for c in fields { match c { .Count { set: of, by } => x.read(of, by), .Field { name } => x.read(t.plural, name) } }; x.beside(t, t.plural) }
         .Put { what, .. } => for y in what { if y is .Its { set, by } { x.read(set, by) } }
         .Ask { thing } => { let t = s.named(thing); if name_field(t) is .Some(called) { x.read(t.plural, called.name) } else { x.list(t.plural) } }
         .PageOf { thing, by, .. } => { let t = s.named(thing); x.list(t.plural); x.read(t.plural, by); if name_field(t) is .Some(called) { x.read(t.plural, called.name) } }

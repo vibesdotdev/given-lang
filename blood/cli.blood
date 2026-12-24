@@ -390,7 +390,7 @@ pub fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.P
             let beside: Option<Together> = .None
             if verb == "build" {
                 if to.is_empty() { beside = together(path, spec)?; if beside.is_none() { to = made_with(path, spec)? } } else { let _ = made_of(path, spec)? }
-                if beside.is_none() && !looking && !spec.signs.is_empty() { fail Halt { why: given.english.ALONE } }
+                if beside.is_none() && !looking && !spec.signs.is_empty() { fail Halt { why: spec.alone(to) } }
                 if beside.is_none() && !is_here(to, path)? { to = offered(path, spec, to, false, p)? }
             }
             let lock = lock_of(path)?

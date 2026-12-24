@@ -131,8 +131,10 @@ const latest = (id: number) => { const n = news(id); return `"run":"${n.run}","t
 type Follower = { id: number; from: IncomingMessage; to: ServerResponse; turn: number }
 const followers = new Set<Follower>()
 const MOST = 1000
+/** Who signed out or was removed, or whose time is up, is told so. The page asks again, as nobody. */
+const left = (f: Follower) => who(f.from) !== f.id && !!f.to.end('event: over\ndata: \n\n')
 function told(f: Follower) {
-  if (who(f.from) !== f.id) return void f.to.end('event: over\ndata: \n\n') // who signed out, or was removed. The page asks again, as nobody
+  if (left(f)) return
   if (f.to.writableNeedDrain) return // it reads slower than things change, so it only gets the last of them, from "drain"
   const n = news(f.id)
   if (n.turn === f.turn) return
@@ -195,7 +197,8 @@ async function asked(request: IncomingMessage, to: ServerResponse, by: number) {
   if (!answer) {
     try {
       const early = signs?.early(said?.ask)
-      answer = early ? { over: early } : answered(by, said?.ask, dry)
+      const shut = signs?.shut(by, said?.ask) // asked once, of whoever asks: what follows from it is asked by nobody
+      answer = early ? { over: early } : shut ? { refused: shut.why, statement: shut.statement } : answered(by, said?.ask, dry)
       if (once) { before.set(once, answer); if (before.size > 1000) before.delete(before.keys().next().value!) } // without the links, which nothing keeps
       const links = !dry && 'done' in answer ? signs?.made(by) : undefined
       if (links?.length) answer = { ...(answer as { done: true }), links }
@@ -264,7 +267,7 @@ export async function serve({ port, file: keeps, page, signs: signing, who: says
   })
   server.headersTimeout = 10_000
   server.requestTimeout = 30_000 // nobody holds a place by never finishing what they ask
-  setInterval(() => { for (const f of followers) if (who(f.from) !== f.id) f.to.end(); else if (!f.to.writableNeedDrain) f.to.write('event: still\ndata: \n\n') }, 15_000).unref()
+  setInterval(() => { for (const f of followers) if (!left(f) && !f.to.writableNeedDrain) f.to.write('event: still\ndata: \n\n') }, 15_000).unref()
   refusal.subscribe(changed) // which hears of every change, whoever made it
   if (clock) startClock()
   await new Promise<void>((ready, fail) => server.once('error', fail).listen(port, '127.0.0.1', ready))

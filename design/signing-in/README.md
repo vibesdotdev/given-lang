@@ -8,10 +8,10 @@ made, is in the server and is the same for every way: nobody has to know it, and
 
 **The first step below works,** with TypeScript as the server. And so do `Only people who are signed in may use this.`, `Anyone may sign up.` and `Show a form to sign in.` These are written here and aren't there yet: a password or any other plugin, and being reached from other computers.
 
-**Not true yet: whoever removes themselves is nobody from then on.** So what that sets off is judged as if nobody asked. An admin removes herself, `Whenever a person is removed, remove
-tasks with owner equals that person.` wants to take her tasks along, and `Only remove a task when I am an admin.` refuses all of it: nothing is removed, and she is told that she has to be an
-admin. That lets nobody do more than they may, but it is wrong. Until who asks is settled when they ask, write `Only remove a task when I am an admin or its owner is not in people.` Nobody
-finds a task like that to begin with, as an owner is always there, so it only lets through what goes along. `Only people who are signed in may use this.` does this by itself.
+**Not true yet: whoever removes themselves is nobody from then on.** So what an "only" with me in it says of what that sets off is asked of nobody. An admin removes herself, `Whenever a person is removed,
+remove tasks with owner equals that person.` wants to take her tasks along, and `Only remove a task when I am an admin.` refuses all of it: nothing is removed, and she is told that she has to be an admin. That lets
+nobody do more than they may, but it is wrong. Until who asks is settled when they ask, she removes her tasks first, or another admin removes her. A sentence that lets tasks go whose owner isn't there is no way out: a file
+from before tasks had owners has some like that, and then anyone could remove those. `Only people who are signed in may use this.` alone doesn't stand in her way.
 
 ## What a person writes
 
@@ -40,11 +40,11 @@ People sign in with a password.
 | **… to invite that person** | Makes a link that lets someone in as that person, once, within 7 days, and shows it to whoever pressed the button. They hand it on themselves, so nothing has to be sent. It is also the way back in for someone who lost theirs. |
 | **Only invite a person when …** | Whoever may do this can become anyone. So a button that invites, and no such sentence, is refused. With one, `given check` still says who that is: see [what it is held to](#what-it-is-held-to). |
 | **Anyone may sign up.** | Without it, people come in by a link only. With it there is a form with the fields that `Show a form to add a person` has, and "Only add a person when …" is asked as for nobody. So one that lets only an admin add people is refused beside it, with what to say instead: `Only add a person when its admin equals false or I am an admin.` Someone is only asked for what they may say: what the first one gets by being the first, such as being an admin, isn't in the form. It goes before `Only people who are signed in may use this.`, for this one thing. While nobody is there, only the first link lets someone in. |
-| **Signing in lasts 30 days.** | After that they sign in again. This is so if nobody says anything. |
+| **Signing in lasts 30 days.** | After that they sign in again. A page that is still open then shows it within 15 seconds. This is so if nobody says anything. |
 
 **Before someone signs in,** `me` is nobody, as now: everything about me is not so. There is no sentence for "Only someone who is signed in may …" besides the ones there are, as they say it
 about each thing: `Only add an issue when I am signed in.`, `Only show an issue when I am signed in.` For all of it at once: **`Only people who are signed in may use this.`** Then anyone else gets the page
-with only the way in, the server sends them nothing, and nothing can be asked for. It says both of the sentences above for every thing there is, so the checker needs nothing new for it. It also goes before `Everyone may know …`: that is everyone who is
+with only the way in, the server sends them nothing, and nothing can be asked for. Who may see is said of every thing there is, as if each had a sentence. Who may ask is asked once, of whoever asks, whatever it is: what follows from that, midnight and `Every day, …` are asked for by nobody, so they aren't refused. It also goes before `Everyone may know …`: that is everyone who is
 signed in. Two things are still there for anyone: whether there is anybody at all, as the first one has to come in somehow, and the page itself, with its title, its labels and the names of its buttons. What nobody else should read doesn't belong in a sentence.
 
 **On the page** it says who is signed in, with "Sign out" and "Sign out everywhere", or how to come in. That is where `Show a form to sign in.` puts it, also in a header or on a page of its own, and otherwise at the top. With `Only people who are signed in may use this.` it is at the top until someone is in, as there is nothing else then.

@@ -145,7 +145,7 @@ export function signs(app: string) {
         notices: id ? all<{ id: number; by_whom: string; made: number; used: number }>('SELECT id, by_whom, made, used FROM given_links WHERE person = ? AND known = 0 ORDER BY id', id).map((x) => ({ id: x.id, by: x.by_whom, made: new Date(x.made).toISOString(), used: x.used > 0 })) : [],
         came: id ? all<{ id: number; person: number; used: number }>('SELECT id, person, used FROM given_links WHERE maker = ? AND used > 0 ORDER BY id', id).filter((x) => person(x.person)).map((x) => ({ id: x.id, name: called_by(id, x.person) || 'Somebody', at: new Date(x.used).toISOString() })) : [],
       }),
-      shut: (id) => signing.only && !id,
+      shut: (id, ask: any) => (id || (signing.open && ask?.do === 'add' && ask.set === signing.name) ? undefined : signing.only),
       made(id) {
         if (!signing.asked) return []
         const out = asked().map((r) => ({ id: r.id, name: called_by(id, r.id) || 'them', link: link(r.id, called_by(r.id, id) || 'Somebody who may invite', r.id === id, 7 * DAY, r.id === id ? 0 : id) }))

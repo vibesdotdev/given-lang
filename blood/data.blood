@@ -52,7 +52,7 @@ fn column_for(all: Vec<Col>, field: str) -> Option<Col> {
 /// `rules`: have the database apply the sentences itself, instead of the programs that use it.
 fn Spec.plan(s: Spec, db: Shape, path: str, rules: bool) -> Plan needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd, std.sys.IoError } {
     let out = Plan {}
-    let kept: Vec<bool> = s.things.map { t => rules || s.sources.any { x => x.m.thing == t.name } }
+    let kept: Vec<bool> = s.things.map { t => rules || (t.name == TODAY && !s.sources.is_empty()) || s.sources.any { x => x.m.thing == t.name } } // what day it was last is kept beside the rest
     let w = Sql { spec: s.clone(), words: db.parts.any { p => p.name == "given_words" } }
     for i in 0..kept.len() { if !kept[i] { w.away.push(s.things[i].name.clone()) } }
     let derived = db.parts.filter { p => among(p.kind, "trigger table view") && low(p.name).starts_with("given_") && !low(p.name).starts_with("given_next_") }
@@ -68,7 +68,7 @@ fn Spec.plan(s: Spec, db: Shape, path: str, rules: bool) -> Plan needs { std.sys
         let names: Vec<(str, str)> = []
         if !kept[i] {}
         else if has.is_empty() && !(db.parts.any { p => among(p.kind, "table view") && low(p.name) == low(table) }) {
-            out.needs.push(Needed { why: "${t.plural} have nowhere to go yet", run: std.text.trim(w.create(t)) })
+            out.needs.push(Needed { why: "${t.plural} ${if t.name == TODAY { "has" } else { "have" }} nowhere to go yet", run: std.text.trim(w.create(t)) })
             if t.single is .Some(with) {
                 let all: Vec<str> = ["id"]
                 let values: Vec<str> = ["1"]
