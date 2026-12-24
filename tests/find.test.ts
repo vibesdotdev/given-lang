@@ -67,6 +67,24 @@ describe('the sentences', () => {
   })
 })
 
+// `given now` says it beside its list, wherever it was said, and tests/now.test.ts takes that for the same program.
+test('it means the same wherever it is said among the rest of the page, for every target', () => {
+  const things = `A user has a name, a city, an age number, an active flag and a stage of new or old.\nGet users with active equals true as active users.\n`
+  const page = [
+    'Show "Welcome".', 'Show users as a table with name, stage and age.', 'Show a form to add a user with name and stage.', 'Show active users as a list with name, city and age.', 'Show links to the sections.',
+    'Each user has an input for name.', 'Each user in active users has a "Rest" button to mark that user as not active.', 'Show a form to change a user with name and age.', 'Show a form to change an active user with city.', 'Put active users in a section called "Here".',
+  ]
+  const looks = (set: string) => [`Show a search box for ${set} by name.`, `Show a filter for ${set} by stage.`, `Show a way to sort ${set} by age.`, `Show 5 ${set} at a time.`]
+  const made = (lines: string[], to: string) => units(read(things + lines.join('\n')), to)
+  for (const to of ['svelte', 'typescript']) for (const x of looks('active users')) {
+    const last = made([...page, ...looks('users'), x], to)
+    for (let i = 0; i < page.length; i++) expect([to, x, page[i], made([...page.slice(0, i), x, ...page.slice(i), ...looks('users')], to)]).toEqual([to, x, page[i], last])
+  }
+  // Among those of one list, only the comment with the sentences has another order.
+  const bare = (lines: string[]) => made(lines, 'svelte').map((f) => ({ ...f, text: f.text.replace(/<!--[^]*?-->/g, '') }))
+  expect(bare([...page, ...looks('users').toReversed()])).toEqual(bare([...page, ...looks('users')]))
+})
+
 test('Svelte compiles each of them, alone and together, without a warning', () => {
   for (const some of [...ALL, ALL.join('\n')]) for (const u of units(read(`${ISSUES}${some}`), 'svelte').filter((u) => u.path.endsWith('.svelte')))
     for (const generate of ['client', 'server'] as const) expect([some, u.path, compile(u.text, { filename: u.path, generate }).warnings]).toEqual([some, u.path, []])
@@ -367,6 +385,23 @@ describe.skipIf(!open)('given build --look', () => {
     ['clears only some of it', 'find.ts', "asks({ search: '', by", "asks({ search: 'x', by"],
     ['calls the box something else', 'Issues.svelte', '<label>Search issues by title and author', '<label>Search'],
   ]
+  // Opened again, such a page reads its things from the store, where what `--look` puts on the page never was.
+  test('passes a page that keeps its things in a store and shows a number, and catches one where the number is missing', () => {
+    const at = dir()
+    mkdirSync(at, { recursive: true })
+    writeFileSync(join(at, 'app.given'), `${ISSUES}Given people from @db.people.\nGiven tags from @db.tags.\nGiven issues from @db.issues.
+Get issues with stage equals open as open issues.\nGet the number of open issues as still open.\nShow still open.\n${SEARCH}\nShow a filter for issues by stage.\n`)
+    expect(given(LOOK, at)).toMatchObject({ code: 0, err: '' })
+    // Never there, and only gone when the page is opened again while something is looked for.
+    for (const [instead, when] of [["{''}", /no issues; no people.*it should say "Still open: 0"/], ["{location.search.includes('issues.search=') ? '' : $stillOpen}", /looked for.*it should say "Still open: \d+"/]] as const) {
+      const d = copied(at, dir())
+      const path = join(d, 'out/App.svelte')
+      const was = readFileSync(path, 'utf8')
+      expect(was).toContain('<output>{$stillOpen}</output>')
+      writeFileSync(path, was.replace('{$stillOpen}', instead))
+      expect([instead, given(LOOK, d).err]).toEqual([instead, expect.stringMatching(when)])
+    }
+  }, 300_000)
   test('passes a page that is right, and catches every one that is wrong', async () => {
     const at = dir()
     mkdirSync(at, { recursive: true })
