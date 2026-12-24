@@ -1,17 +1,22 @@
 // The pages of given.vibes.dev show what `given` answers. Making them asks it, and stops when an answer can't be shown; these
 // hold what the pages say about it, so that they can't say what isn't so.
 import { beforeAll, describe, expect, test } from 'bun:test'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
 import { ink, names } from '../site/ink'
 import { make, RULES } from '../site/make'
 import { paint } from '../site/paint'
+import { piece } from '../site/screen'
+import { copied, given } from './given'
 
 let pages: Record<string, string> = {}
 beforeAll(async () => { pages = await make() }, 120_000)
 
 test('the pages, and an app for each program on them', () => {
-  expect(Object.keys(pages).filter((x) => !x.includes('/')).sort()).toEqual(['examples.html', 'index.html', 'tour.html'])
-  const apps = [...`${pages['index.html']}${pages['tour.html']}${pages['examples.html']}`.matchAll(/<iframe[^>]* src="([^"]+)"/g)].map((x) => x[1]!)
-  expect(apps.length).toBe(14) // six of them small, on the front page
+  expect(Object.keys(pages).filter((x) => !x.includes('/')).sort()).toEqual(['examples.html', 'index.html', 'screen.html', 'tour.html'])
+  const apps = [...`${pages['index.html']}${pages['tour.html']}${pages['examples.html']}${pages['screen.html']}`.matchAll(/<iframe[^>]* src="([^"]+)"/g)].map((x) => x[1]!)
+  expect(apps.length).toBe(20) // six of them small, on the front page, and six of the repair shop
   for (const app of apps) expect(Object.keys(pages)).toContain(app)
 })
 
@@ -58,4 +63,34 @@ test('the tour: the promise breaks before there are rules, and everything holds 
   expect(before).toContain('BREAKS')
   expect(after).toContain('holds')
   expect(after).not.toContain('BREAKS')
+})
+
+describe('from sentence to screen', () => {
+  const plain = (html: string) => html.replace(/<[^>]+>/g, '').replaceAll('&#x3C;', '<').replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&#x26;', '&').replaceAll('&amp;', '&')
+  test('all the code there is, line for line, in what given writes now', () => {
+    const at = mkdtempSync(join(tmpdir(), 'given-screen-'))
+    try {
+      copied(resolve(import.meta.dir, '../samples/repairs.given'), join(at, 'repairs.given'))
+      expect(given(['build', 'repairs.given', '--to', 'svelte', '--out', '.'], at).code).toBe(0)
+      const shown = [...pages['screen.html']!.matchAll(/<b>([^<]*)<\/b><span>lines? (\d+)(?: to (\d+))?<\/span><\/div><pre[^>]*><code>([^]*?)<\/code>/g)]
+      expect(shown.length).toBe(10)
+      for (const [, file, from, to = from, code] of shown) {
+        const lines = readFileSync(join(at, file!), 'utf8').split('\n').slice(Number(from) - 1, Number(to))
+        expect(plain(code!).split('\n').map((x) => x.trim())).toEqual(lines.map((x) => x.trim()))
+      }
+    } finally { rmSync(at, { recursive: true, force: true }) }
+  })
+  test('code that is not there stops the page from being made', () => {
+    expect(() => piece('App.svelte', '<main>\n</main>', '<header', '</header>')).toThrow('App.svelte was expected')
+  })
+  test('what was changed by hand is left alone when it is built again', () => {
+    expect(pages['screen.html']).toContain('left alone page.css')
+    expect(pages['screen.html']).toContain('left alone WaitingRepairs.svelte')
+  })
+  test('the three looks keep their repairs in one place, and all hold the rules', () => {
+    for (const look of ['plain', 'css', 'board']) {
+      expect(pages[`site/apps/shop-${look}.html`]).toContain("localStorage.getItem('given:shop:db')")
+      expect(pages[`site/apps/shop-${look}.html`]).toContain("There can't be more than 2 repairs in progress.")
+    }
+  })
 })
