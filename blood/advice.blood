@@ -145,7 +145,7 @@ fn Spec.finds_out(s: Spec, upto: u64, longer: bool = false) -> given.Verdict fai
     let x = given.check_seeing(m, upto, shown, mut given.Purse.new(upto, longer))
     let v = given.Verdict { title: "", holds: true, why: "seeing", situations: x.situations, changes: x.changes, upto: x.upto.clone() }
     for f in x.all { v.careful.push(f.says.clone()) }
-    if x.out { v.careful.push("$MORE_WAYS who can find out what than I have time for, so there may be more ways than ${if x.all.is_empty() { "none" } else { "these" }}.") }
+    if x.out { v.careful.push("$MORE_WAYS who can find out what than I have time for${if x.all.is_empty() { ". I found no way, but there may be one" } else { ", so there may be more ways than these" }}.") }
     v
 }
 

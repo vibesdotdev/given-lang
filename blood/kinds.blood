@@ -399,6 +399,11 @@ fn Way.every(mut w: Way) fails { Trouble } {
 
 priv const MAY: str = "everyone may do what no sentence stops, so this changes nothing. To stop the others, say \"only\""
 
+/// "An issue may belong to a person" isn't about who may do something, but there is no way to say it yet.
+fn Way.may_already(w: Way) -> str {
+    if (w.toks.any { t => among(t.t, "belong assigned member members") }) { "whatever belongs to something always does, and to one. For what may be missing, or be several, say a thing of its own, such as \"An assignment belongs to an issue and belongs to a person\"" } else { MAY }
+}
+
 /// What someone does: "delete a note", "edit the title of their own note", "add a task to an archived project". `of`: what it was said to be done
 /// to, when that is something else, as in "a room can't be booked if it is closed".
 struct Act { act: given.Act, field: Option<str>, g: Group, of: Option<At> = .None, sees: bool = false, also: Vec<str> = [] } // sees: it is only looked at, whatever `act` is, and so are these fields
@@ -761,7 +766,7 @@ fn Way.may(mut w: Way, at: u64, only: bool, known: Option<Modal>) fails { Troubl
     let mine = w.whose(a, who)?
     w.i = after
     let not = m.not || none
-    if !only && !m.only && !not { w.must(w.toks[w.end - 1].t != "times")?; fail w.no(MAY) }
+    if !only && !m.only && !not { w.must(w.toks[w.end - 1].t != "times")?; fail w.no(w.may_already()) }
     w.allowed(a, mine, only, m.only, not)?
 }
 /// "Notes can only be deleted by their author", "A book can't be removed while it has loans", "Tasks can't be added to archived projects"
@@ -798,7 +803,7 @@ fn Way.object_may(mut w: Way) fails { Trouble } {
     let who: Vec<Pred> = []
     if w.eat("by") { who = w.agent(.Some(a.g.clone()))?; who = w.whose(a, who)? }
     let not = m.not || none
-    if !not && !only && !m.only { fail w.no(MAY) }
+    if !not && !only && !m.only { fail w.no(w.may_already()) }
     if m.only && !who.is_empty() { return w.allowed(a, who, true, false, false)? }
     if only { // "Only open orders can be deleted"
         w.must(who.is_empty() && !a.g.so.is_empty())?
@@ -951,7 +956,7 @@ fn Way.limit(mut w: Way) fails { Trouble } {
         w.must(!k.only && !(no && k.not))?
         if k.not { not = true }
         // "Admins can have more than 5 notes" stops nobody.
-        if k.may && !not && !w.sees(1, "at") { w.must(w.toks[w.end - 1].t != "times")?; fail w.no(MAY) }
+        if k.may && !not && !w.sees(1, "at") { w.must(w.toks[w.end - 1].t != "times")?; fail w.no(w.may_already()) }
     }
     if w.eat("never") { not = !not }
     if m is .None { w.must(w.sees(0, "is are has have need needs"))? } // or it doesn't say anything
@@ -1175,7 +1180,7 @@ fn Way.how_often(mut w: Way) fails { Trouble } {
     }
     if w.any("only") { m.only = true }
     let max: i64 = if w.eat("at most") { w.must(!not)?; w.number() ?? { fail w.lost() } } else if w.eat("more than") { w.must(not)?; w.number() ?? { fail w.lost() } }
-        else { let n = w.number() ?? { fail w.lost() }; if !not && !m.only { fail w.no(MAY) }; if not { n - 1 } else { n } }
+        else { let n = w.number() ?? { fail w.lost() }; if !not && !m.only { fail w.no(w.may_already()) }; if not { n - 1 } else { n } }
     w.must(max > 0 && w.eat("times") && w.done())?
     if !other.is_empty() {
         let name = w.spec.things[g.t].name.clone()
@@ -1466,6 +1471,15 @@ fn Way.offer(mut w: Way) fails { Trouble } {
         let g = w.group(false)?
         w.any("should must")
         w.must(w.any("have has"))?
+        if w.sees(0, CHOOSERS) { // "Each issue has a dropdown for its assignee"
+            w.i += 1
+            if w.any("to") { w.must(w.any("choose pick change set"))? } else { w.must(w.any("for of"))? }
+            w.any("its their")
+            let f = w.field(g.t)?
+            w.must(f.kind != .Flag && w.done())?
+            let set = w.set_for(g)?
+            return w.say(.Input { set, field: f.name.clone() })
+        }
         let label = if w.i < w.end && w.toks[w.i].quoted { w.i += 1; w.toks[w.i - 1].raw.clone() } else { "" }
         let said = if label.is_empty() && !w.sees(0, "button") { w.word()? } else { "" }
         w.must(w.eat("button"))?

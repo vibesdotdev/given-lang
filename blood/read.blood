@@ -279,6 +279,7 @@ fn Reader.about_me(mut r: Reader, who: Option<u64>) -> Vec<Pred> fails { Trouble
     }
     r.expect("am")?
     if r.eat("signed in") || r.eat("signed-in") { return [.Me { is_so: .None }] }
+    if r.peek(0) == "not" && r.sees(1, "signed signed-in") { fail r.not("nobody may do more by not signing in", "Say what everyone may do without \"or I am not signed in\", and what takes someone who is with \"when I am signed in\".") }
     let not = r.peek(1) == "in" && r.eat("not")
     if !r.eat("in") { return [.Me { is_so: .Some(r.state(t)?) }] }
     let set = r.set_name()?
@@ -370,6 +371,7 @@ fn Reader.known(r: Reader, t: u64, name: str) -> Option<Field> fails { Trouble }
     let x: view Thing = r.spec.things[t]
     if x.field(name) is .Some(f) { return .Some(f) }
     if !x.inferred {
+        if among(name, "i we you he she they them") { fail r.not("I got lost where it says \"$name\"", "Say each part in full, such as \"when its owner is me or I am signed in\" or \"when it has no comments and it has no votes\".") }
         let has = if x.fields.is_empty() { "nothing yet" } else { names_of(x.fields) }
         fail r.not("${an(x.name)} has no \"$name\"", "It has: $has. To add one, append \"${capital(an(x.name))} has ${an(name)}.\"")
     }
@@ -1250,7 +1252,15 @@ fn Reader.puts(mut r: Reader, t: u64, mut fields: Vec<Field>, move f: Field) fai
     else { r.gains(t, f)? }
     fields.push(f)
 }
+/// "issue has a choice of stage", where a stage is something that an issue has.
+fn Reader.offers_choice(r: Reader) -> bool {
+    if r.peek(1) != "has" || !r.sees(2, CHOOSERS) || !r.sees(3, "of for") || r.i + 5 != r.toks.len() { return false }
+    if r.spec.thing(singular(r.peek(0))) is .Some(t) { r.spec.things[t].field(r.peek(4)).is_some() } else { false }
+}
+/// What people call a box to choose something from.
+pub const CHOOSERS: str = "choice dropdown menu picker select selector"
 fn Reader.shape(mut r: Reader) -> Meaning fails { Trouble } {
+    if r.offers_choice() { fail r.not("${r.peek(r.toks.len() - 1 - r.i)} is there already, so this is not one more thing to know", "To choose it on the page, say \"Each ${singular(r.peek(0))} has an input for ${r.peek(r.toks.len() - 1 - r.i)}.\"") }
     let name = singular(r.word("a thing")?)
     let t = r.thing(name)? ?? r.new_thing(name, plural(name))?
     r.spec.things[t].inferred = false
@@ -1588,7 +1598,11 @@ fn Reader.show(mut r: Reader) -> Vec<Meaning> fails { Trouble } {
     }
     let numbers: Vec<str> = []
     for n in r.spec.numbers { numbers.push(n.m.name.clone()) }
-    if r.named(numbers, true) is .Some(i) { r.may_use(numbers[i])?; return [.Tell { number: numbers[i].clone() }] }
+    let start = r.i
+    if r.named(numbers, true) is .Some(i) {
+        if r.done() { r.may_use(numbers[i])?; return [.Tell { number: numbers[i].clone() }] }
+        r.i = start // "Show late issues as a list" isn't about a number that is called "late"
+    }
     if r.starts_number() { let m = r.number()?; let number = m.name.clone(); return [.Number { m }, .Tell { number }] }
     if r.peek(1) == "of" {
         let field = r.word("a field")?

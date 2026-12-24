@@ -206,3 +206,33 @@ test "a proof that ran out is only looked for again when there can be more to do
     assert !long.again("a", false) && !long.again("a", true) && long.again("b", false)
     assert !Kept { by: "z3", proved: false }.again("b", true) // it did all it could
 }
+
+priv const TWO_WAYS: str = "A person has a name.\nA project has a name and a private flag.\nAn issue has a title, a due date and a priority of low, normal or high and belongs to a project and belongs to a person as reporter and belongs to a person as assignee.\nGiven the signed-in person as me.\n"
+/// What the last sentence is, in the clear form.
+priv fn clear(more: str) -> str fails { Trouble } {
+    let s = read([File { path: "/app.given", text: "$TWO_WAYS$more\n" }], "/app.given", [])?
+    s.say(s.statements[s.statements.len() - 1].meanings[0])
+}
+test "a list whose name starts as a number is called is still a list" {
+    assert clear("Get issues whose due is before today as late issues.\nGet the number of late issues as late.\nShow late issues as a list with title.")? == "Show late issues as a list with title."
+    assert clear("Get issues whose due is before today as late issues.\nGet the number of late issues as late.\nShow late.")? == "Show late."
+}
+test "a choice, a dropdown or a menu for what is known already is a box for it, and not one more thing to know" {
+    for x in ["Each issue has a choice of priority.", "Each issue has a dropdown for its priority.", "Each issue has a menu to change its priority."] { assert clear(x)? == "Each issue in issues has an input for priority." }
+    assert clear("Each issue has a picker for assignee.")? == "Each issue in issues has an input for assignee."
+    assert clear("An issue has a choice of red or blue.")? == "An issue has a choice of red or blue."
+    assert !refused("${TWO_WAYS}Each project has a choice of private.\n").is_empty() // that is a checkbox
+}
+test "nobody is told to add an \"i\" or a \"signed\" to a thing" {
+    assert refused("${TWO_WAYS}Only show an issue when I can see its project.\n") == "I got lost where it says \"i\""
+    assert refused("${TWO_WAYS}Only add an issue when its reporter is me or I am not signed in.\n") == "nobody may do more by not signing in"
+}
+test "what may belong to something is not about who may do what" {
+    for x in ["An issue may belong to a person.", "An issue can be assigned to a person.", "A person can be a member of many projects."] { assert refused("$TWO_WAYS$x\n").starts_with("whatever belongs to something always does, and to one") }
+    assert refused("${TWO_WAYS}People can remove an issue.\n").starts_with("everyone may do what no sentence stops")
+}
+test "two numbers of the same things say which is which" {
+    let s = read([File { path: "/app.given", text: TWO_WAYS }], "/app.given", [])?
+    assert s.count_called("issues", "assignee") == "issues as assignee"
+    assert s.count_called("issues", "project") == "issues"
+}

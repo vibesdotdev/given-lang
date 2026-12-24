@@ -330,6 +330,8 @@ pub fn lasting(t: Thing, f: Field) -> str { "Every ${t.name} belongs to ${an(f.n
 /// The same as a limit.
 pub fn unlinked(t: Thing, f: Field) -> Limit { .Never { which: Some { from: t.plural.clone(), so: [.In { field: f.name.clone(), not: true, set: plural(f.to), by: .None }] } } }
 
+/// What stands above how many of these each has. Two ways to belong to it are two numbers, so then it says which.
+fn Spec.count_called(s: Spec, set: str, by: str) -> str { let called = s.counted(set); if called == set && s.ways(set, by).len() > 1 { "$set as $by" } else { called } }
 /// How many of these each has, as a list or a page shows it.
 priv fn Spec.count_shown(s: Spec, set: str, by: str) -> str { let called = s.counted(set); if called != set { called } else { "the number of $set${if s.ways(set, by).len() > 1 { " as $by" } else { "" }}" } }
 pub fn Spec.say(s: Spec, m: Meaning) -> str {

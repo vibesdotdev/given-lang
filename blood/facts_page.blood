@@ -139,7 +139,7 @@ fn names_it(t: Thing, c: Column) -> bool { match c { .Count { .. } => false, .Fi
 /// "id" is which one it is: "user 4", or only the number under a heading of its own.
 fn Spec.column_fact(s: Spec, t: Thing, c: Column) -> given.patterns.Fact {
     match c {
-        .Count { set, by } => .Of([("kind", fact("count")), ("name", fact(set)), ("label", fact(heading(s.counted(set)))), ("list", s.list_fact(set)), ("by", fact(by)), ("everyone", .Yes(s.known.any { k => k.m == given.MayKnow.Count { set: set.clone() } }))])
+        .Count { set, by } => .Of([("kind", fact("count")), ("name", fact(set)), ("label", fact(heading(s.count_called(set, by)))), ("list", s.list_fact(set)), ("by", fact(by)), ("everyone", .Yes(s.known.any { k => k.m == given.MayKnow.Count { set: set.clone() } }))])
         .Field { name } => if name == "id" { .Of([("kind", fact("id")), ("name", fact("id")), ("label", fact("Id"))]) } else { s.field_fact(t, field_in(t, name)) }
     }
 }
@@ -147,7 +147,7 @@ fn Spec.column_fact(s: Spec, t: Thing, c: Column) -> given.patterns.Fact {
 fn Spec.only_fact(s: Spec, of: str, shown: str, t: Thing) -> given.patterns.Fact { if of == shown || of == t.plural { NO } else { s.list_fact(of) } }
 /// How many letters wide a column has to be to look like one: its heading, and as much as is usual in it. What is longer goes on below.
 fn Spec.letters_in(s: Spec, t: Thing, c: Column, first: bool) -> u64 {
-    let label = match c { .Count { set, .. } => heading(s.counted(set)), .Field { name } => name.clone() }
+    let label = match c { .Count { set, by } => heading(s.count_called(set, by)), .Field { name } => name.clone() }
     let usual: u64 = match c { .Count { .. } => 4, .Field { name } => match field_in(t, name).kind { .Text | .Ref | .Choice => if first { 12 } else { 10 }, .Date => 10, _ => 4 } }
     BETWEEN + (if label.len > usual { label.len } else { usual })
 }

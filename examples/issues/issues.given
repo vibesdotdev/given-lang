@@ -1,0 +1,112 @@
+# Issues: what there is to do in each project, who does it, and what was said about it.
+
+Today is the day in "Europe/Amsterdam".
+A person has a name.
+A project has a name, a description and a private flag and belongs to a person as owner.
+A membership belongs to a project and belongs to a person.
+An issue has a title, a description, a due date, a stage of open, doing or closed and a priority of low, normal or high and belongs to a project and belongs to a person as reporter and belongs to a person as assignee.
+A comment has a text and a day date and belongs to an issue and belongs to a person as author.
+
+# Who may see what: a private project is there for its owner and its members, and for nobody else.
+
+Given the signed-in person as me.
+Only show a project when its private equals false or its owner equals me or there is a membership with person equals me and project equals its id.
+Only show a membership when its project's private equals false or its project's owner equals me or there is a membership with person equals me and project equals its project.
+Only show an issue when its project's private equals false or its project's owner equals me or there is a membership with person equals me and project equals its project.
+Only show a comment when its issue's project's private equals false or its issue's project's owner equals me or there is a membership with person equals me and project equals its issue's project.
+
+# Who may do what. Until people can sign in, nobody is an owner.
+
+Only add a project when its private equals false or its owner equals me.
+When statement 12 refuses, say "Only the owner can make a project private, once they are signed in.".
+Only change private of a project when its owner equals me.
+Only remove a project when its owner equals me.
+When statement 15 refuses, say "Only the owner can remove a project, once they are signed in.".
+Only remove a project when it has no issues and it has no memberships.
+Only add a membership when its project's owner equals me.
+When statement 18 refuses, say "Only the owner can add members, once they are signed in.".
+Only remove a membership when its project's owner equals me or its person equals me.
+Only remove an issue when its project's owner equals me.
+When statement 21 refuses, say "Only the owner can remove a project with issues in it, once they are signed in.".
+Only remove a person when it has no projects and it has no memberships and it has no issues and it has no comments.
+When statement 23 refuses, say "There is still something with this name on it.".
+Everyone may know when statement 23 refuses.
+
+# What has to be right, whoever does it.
+
+Only add a person when its name is not empty.
+Only add a project when its name is not empty.
+Only add an issue when its title is not empty.
+When statement 28 refuses, say "Give it a title first.".
+Only add a comment when its text is not empty.
+Only add a comment when its issue's stage is not "closed".
+When statement 31 refuses, say "This issue is closed. Open it again to say more.".
+Refuse anything that leaves memberships where there is another membership with project equals their project and person equals their person.
+When statement 33 refuses, say "They are a member already.".
+
+# What follows by itself.
+
+Whenever a comment is added to comments, set day of that comment to today.
+Whenever an issue is removed from issues, remove comments with issue equals that issue.
+
+# What is late.
+
+Get issues whose stage is not "closed" as open issues.
+Get open issues whose due is before today as late issues.
+Get the number of late issues as late.
+
+# The pages.
+
+The page is called "Issues".
+The page is about "What there is to do, and who does it".
+Show a page called "Issues" at "/".
+Show a page called "Late" at "/late".
+Show a page called "Projects" at "/projects".
+Show a page called "People" at "/people".
+Each project has a page at "/projects/" followed by its id.
+Each issue has a page at "/issues/" followed by its id.
+Show a header that stays at the top.
+Show links to the pages.
+Show late.
+Put the links to the pages and late in the header.
+
+Show issues as a list with title, project, assignee, stage, priority, due and the number of comments, newest first.
+Show a search box for issues by title, description and assignee.
+Show a filter for issues by project, stage, priority and assignee.
+Show a way to sort issues by due, priority and title.
+Show 20 issues at a time.
+Show a form to add an issue with title, description, project, due, priority, reporter and assignee.
+Put the form to add an issue behind a "New issue" button.
+Put the form to add an issue and issues on the page "Issues".
+
+Show late issues as a list with title, project, assignee and due.
+Show 20 late issues at a time.
+Put late issues on the page "Late".
+
+Show projects as cards with name, description and the number of open issues.
+Show a form to add a project with name, description, owner and private.
+Put the form to add a project behind a "New project" button.
+Put the form to add a project and projects on the page "Projects".
+
+Show people as a table with name, the number of issues as assignee and the number of issues as reporter, sorted by name.
+Show a form to add a person with name.
+Each person in people has a "Remove" button to remove that person.
+Put people and the form to add a person on the page "People".
+
+Show the description, owner and private of each project on its page.
+Show open issues as a list with title, assignee, stage and due.
+Show 20 open issues at a time.
+Show memberships as a list with person.
+Show a form to add a membership with person.
+Each membership in memberships has a "Take off" button to remove that membership.
+Put its open issues, its memberships and the form to add a membership on the page of each project.
+# Its members and issues go first, while there is still a project to say whose it is.
+Each project in projects has a "Remove" button to remove memberships with project equals that project and remove issues with project equals that project and remove that project.
+Ask before removing a project.
+Ask before removing an issue.
+
+Show the description, project, stage, priority, due, reporter and assignee of each issue on its page.
+Show a form to change an issue with title, description, stage, priority, due and assignee.
+Show comments as a list with text, author and day.
+Show a form to add a comment with text and author.
+Put its comments and the form to add a comment on the page of each issue.
