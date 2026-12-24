@@ -1,0 +1,42 @@
+# How each kind of field is read from what came over the seam, y, and written to it, from x.
+read.flag = flag(y)?
+read.number = number(y)?
+read.ref = id_of(y)?
+read.choice = «snake f.owner»_«snake f.name»_of(text(y)?)?
+read.date = day(y)?
+read = text(y)?
+write.flag = out.push_str(if x.«snake f.name» { "true" } else { "false" })
+write.number = out.push_i64(x.«snake f.name»)
+write.ref = out.push_u64(x.«snake f.name»)
+write.choice = std.json.push_str(mut out, «snake f.owner»_«snake f.name»_text(x.«snake f.name»))
+write = std.json.push_str(mut out, x.«snake f.name»)
+# And how it is kept in SQLite.
+column.flag = INTEGER NOT NULL DEFAULT 0
+column.number = INTEGER NOT NULL DEFAULT 0
+column.ref = INTEGER NOT NULL DEFAULT 0
+column.choice = TEXT NOT NULL DEFAULT '«f.blank»'
+column = TEXT NOT NULL DEFAULT ''
+into.flag = .Int(if x.«snake f.name» { 1 } else { 0 })
+into.number = .Int(x.«snake f.name»)
+into.ref = .Int(x.«snake f.name».to_i64())
+into.choice = bsqlite.OwnedVal.text(«snake f.owner»_«snake f.name»_text(x.«snake f.name»))
+into = bsqlite.OwnedVal.text(x.«snake f.name»)
+from.flag = whole(row.vals[«f.place»])? != 0
+from.number = whole(row.vals[«f.place»])?
+from.ref = whole(row.vals[«f.place»])?.to_u64()
+from.choice = «snake f.owner»_«snake f.name»_of(words(row.vals[«f.place»])?)?
+from = words(row.vals[«f.place»])?
+# What is in a line of a list, for x.
+cell.count = html(mut out, "${(«snake f.of».count { y => y.«snake f.by» == x.id })}")
+cell.flag = html(mut out, if x.«snake f.name» { "yes" } else { "no" })
+cell.number = out.push_i64(x.«snake f.name»)
+cell.ref = for y in «snake f.to» { if y.id == x.«snake f.name» { html(mut out, y.«snake f.called») } }
+cell.choice = html(mut out, «snake f.owner»_«snake f.name»_text(x.«snake f.name»))
+cell = html(mut out, x.«snake f.name»)
+# How something is put in, in a form.
+entry.flag = out.push_str("<input type=\"checkbox\" data-kind=\"flag\" data-field=\"«f.name»\"> «heading f.name»")
+entry.number = out.push_str("«heading f.name» <input type=\"number\" step=\"1\" data-kind=\"number\" data-field=\"«f.name»\" required>")
+entry.date = out.push_str("«heading f.name» <input type=\"date\" data-kind=\"date\" data-field=\"«f.name»\">")
+entry.choice = out.push_str("«heading f.name» <select data-kind=\"choice\" data-field=\"«f.name»\">«each o in f.options»<option>«o»</option>«end»</select>")
+entry.ref = { out.push_str("«heading f.name» <select data-kind=\"ref\" data-field=\"«f.name»\" required><option value=\"\">Choose one</option>"); for y in «snake f.to» { out.push_str("<option value=\"${y.id}\">"); html(mut out, y.«snake f.called»); out.push_str("</option>") }; out.push_str("</select>") }
+entry = out.push_str("«heading f.name» <input data-kind=\"text\" data-field=\"«f.name»\">")
