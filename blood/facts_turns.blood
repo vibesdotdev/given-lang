@@ -25,8 +25,8 @@ namespace given.english
 // }
 //
 // A gate is {number, order, first, shut, set, when}: everyone passes it who goes by a value, and it is shut by who can't tell which values that will be.
-// To hold is to keep others from touching a row: {set, by, grip: keep change remove, value, own: is that what this row points at, misses, when}.
-// To need is to take a number for a value: {number, shut, set, by, kind, value, only: the tests of which one has to be so, when}.
+// To hold is to keep others from touching a row: {set, by, grip: keep change remove, value, own: is that what this row points at, misses, looks: is it looked at as well, when}.
+// `kind` is that of the field in `by`. To need is to take a number for a value: {number, shut, set, by, kind, value, only: the tests of which one has to be so, when}.
 
 fn Spec.waited_fact(s: Spec, v: Known, t: u64) -> given.patterns.Fact {
     match v {

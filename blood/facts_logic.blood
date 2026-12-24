@@ -203,7 +203,8 @@ fn Spec.those(s: Spec, which: Some) -> Vec<Pred> {
     out
 }
 
-/// `those`: which these are, as it was said: a list, which can be a named set, and what is so besides. And `itself`: what it takes for a row to be one of them, when nothing but the row and the one that the sentence is about decides that.
+/// `those`: which these are, as it was said: a list, which can be a named set, and what is so besides. And `itself`: what it takes for a row to be one of them, when nothing but the row and the one that the sentence is about decides that. That
+/// `asks` when it takes who is asking, or a thing that is always there, and `by` is the field that finds these rows quickly.
 fn Spec.picked(s: Spec, which: Some, it: str) -> Vec<(str, given.patterns.Fact)> {
     let t = s.table(which.from)
     let row = row_called(t, it)
@@ -230,7 +231,7 @@ fn looks_up(v: Value) -> bool {
 fn with_facts(a: Vec<(str, given.patterns.Fact)>, b: Vec<(str, given.patterns.Fact)>) -> Vec<(str, given.patterns.Fact)> { let out = a.clone(); for x in b { out.push(x.clone()) }; out }
 
 /// Each is done to a thing's own table, `set`. What is added has what each field is without this, `blank`, for a value that comes to nothing. A change says with `sees` that what it becomes depends on the one that changes,
-/// and with `far` that it takes looking at others.
+/// and with `far` that it takes looking at others. One that is added has the same `far`, for any of its values.
 fn Spec.effect_fact(s: Spec, e: Effect, it: str) -> given.patterns.Fact {
     match e {
         .Add { thing, with, each } => {

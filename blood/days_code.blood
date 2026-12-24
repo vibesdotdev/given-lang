@@ -60,6 +60,22 @@ fn written(n: i64) -> Option<str> {
     while y.len < 4 { y = "0$y" }
     .Some("$y-${if p.1 < 10 { "0" } else { "" }}${p.1}-${if p.2 < 10 { "0" } else { "" }}${p.2}")
 }
+pub fn days_after(day: str, many: i64) -> Option<str> { if day_number(day) is .Some(n) { written(n + many) } else { .None } }
+/// A month after 31 January is the last day of February, as there is no 31st.
+pub fn months_after(day: str, many: i64) -> Option<str> {
+    let .Some(n) = day_number(day) else { return .None }
+    let p = parts_of(n)
+    let months = p.0 * 12 + p.1 - 1 + many
+    if months < 12 || months >= 120000 { return .None }
+    let first = from_parts(months / 12, months % 12 + 1, 1)
+    let last = parts_of(first + 31)
+    let long = from_parts(last.0, last.1, 1) - first
+    written(first + (if p.2 > long { long } else { p.2 }) - 1)
+}
+/// A week starts on Monday.
+pub fn first_of_week(day: str) -> Option<str> { if day_number(day) is .Some(n) { written(n - (n - FIRST_DAY) % 7) } else { .None } }
+pub fn first_of_month(day: str) -> Option<str> { if day_number(day) is .Some(n) { written(n - parts_of(n).2 + 1) } else { .None } }
+pub fn first_of_year(day: str) -> Option<str> { if day_number(day) is .Some(n) { written(from_parts(parts_of(n).0, 1, 1)) } else { .None } }
 pub fn days_between(from: str, to: str) -> Option<i64> {
     let .Some(a) = day_number(from) else { return .None }
     let .Some(b) = day_number(to) else { return .None }
@@ -67,6 +83,14 @@ pub fn days_between(from: str, to: str) -> Option<i64> {
 }
 "#
 const DAY_IS_BLOOD: str = r#"
+/// Whoever runs this says what day it is in PLACE, before a change and when midnight passes there. Every day since the last time goes
+/// by, one after another, as each can set something off. A day that has been changes nothing.
+pub fn World.day_is(mut w: World, day: str) fails { Refused } {
+    let .Some(to) = day_number(day) else { return }
+    if day_number(w.today[0].day) is .Some(from) {
+        for n in from + 1..to + 1 { if written(n) is .Some(next) { w.set_today_day(1, move next)? } }
+    } else { w.set_today_day(1, day.clone())? }
+}
 "#
 fn Spec.days_file(s: Spec) -> str {
     "$NS$DAYS_BLOOD${if s.knows_today() { DAY_IS_BLOOD.replace("PLACE", if s.place is .Some(p) { p.0.clone() } else { "its place" }) } else { "" }}"
