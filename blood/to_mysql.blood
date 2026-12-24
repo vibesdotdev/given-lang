@@ -330,8 +330,10 @@ fn Waiting.late_for(mut x: Waiting, mut w: Sql, reach: Reach, t: u64) -> bool {
         x.loses(h.table)
         let own = w.field(was_at(t, "e.now"), is_its(h.val) ?? "")
         let to = w.table(w.spec.things[h.table])
-        // Before they are held, or one could turn up in between.
-        holding = "  INSERT IGNORE INTO given_lost (whose, kind, id) SELECT ${w.whose()}, ${w.text(to)}, $own ${w.noted(t, true)}${and_so(w.was_when(y.when, thing))} AND e.now IS NOT NULL AND NOT EXISTS (SELECT 1 FROM ${w.q(to)} AS x WHERE x.id = $own);\n$holding"
+        // What isn't there is what could not be held. Looking for it before or after that, one could go or turn up in between.
+        let these = "${w.noted(t, true)}${and_so(w.was_when(y.when, thing))} AND e.now IS NOT NULL"
+        let held = "  SELECT JSON_ARRAYAGG(x.id) INTO @given_held FROM (SELECT DISTINCT $own AS value $these) AS v STRAIGHT_JOIN ${w.q(to)} AS x FORCE INDEX (PRIMARY) ON x.id = v.value FOR SHARE OF x;\n"
+        holding = "$held  INSERT IGNORE INTO given_lost (whose, kind, id) SELECT ${w.whose()}, ${w.text(to)}, $own $these AND $own IS NOT NULL AND NOT coalesce($own MEMBER OF (@given_held), FALSE);\n$holding"
     }
     let asked: Vec<str> = []
     for y in all.needs {
@@ -626,7 +628,7 @@ fn Sql.mysql_settles(w: Sql, reach: Reach, acts: str, checks: str, locks: str, l
     // One that turns up after all, and not by this change, was added by someone else after it mattered.
     for t in lost {
         let table = w.table(w.spec.things[t])
-        last.push("  IF EXISTS (SELECT 1 FROM given_lost AS l JOIN ${w.q(table)} AS x ON x.id = l.id WHERE l.whose = ${w.whose()} AND l.kind = ${w.text(table)} AND NOT EXISTS (SELECT 1 ${w.noted(t, false)} AND e.id = l.id)) THEN\n    $AGAIN_MYSQL\n  END IF;\n")
+        last.push("  IF EXISTS (SELECT 1 FROM given_lost AS l JOIN ${w.q(table)} AS x ON x.id = l.id WHERE l.whose = ${w.whose()} AND l.kind = ${w.text(table)} AND NOT EXISTS (SELECT 1 ${w.noted(t, false)} AND e.was IS NULL AND e.id = l.id)) THEN\n    $AGAIN_MYSQL\n  END IF;\n")
     }
     let waits = if locks.is_empty() { "" } else { w.mysql_routine("given_locks", locks, Given { settles: true }) }
     "$waits-- Act on what was changed, and on what that changed, and then see that nothing refuses it.
