@@ -62,7 +62,7 @@ priv fn asks_how(words: Vec<str>) -> bool {
     false
 }
 /// The same as in package.blood and package.json. A test holds them together.
-const VERSION: str = "0.0.2"
+const VERSION: str = "0.0.3"
 
 /// What a command has to say, printed all at once.
 struct Printed { text: str = "" }
