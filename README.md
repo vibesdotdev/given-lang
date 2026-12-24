@@ -277,12 +277,11 @@ cd blood && blood pkg fetch && blood build given.main -o=../given && cd ..
 ```
 
 The tests ask `given` itself, and are run by [Bun](https://bun.sh). They need Blood, or `GIVEN_PROGRAM` to say where a built one is,
-and Python for a second opinion on what a program does. [How we work](CONTRIBUTING.md) is short:
+and Python for a second opinion on what a program does:
 
 ```sh
 bun install
-tests/all.sh                         # everything, with a browser, a solver, Postgres and MySQL. It has to pass before a pull request
-tests/all.sh look find               # only these, while you work
+bun test tests                       # tests/databases.sh bun test tests, with Postgres and MySQL
 bun site/make.ts                     # the pages of given.vibes.dev, from site/pages/ and what given answers
 ```
 
