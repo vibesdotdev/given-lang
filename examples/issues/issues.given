@@ -41,7 +41,7 @@ When statement 28 refuses, say "Give it a title first.".
 Only add a comment when its text is not empty.
 Only add a comment when its issue's stage is not "closed".
 When statement 31 refuses, say "This issue is closed. Open it again to say more.".
-Refuse anything that leaves memberships where there is another membership with project equals their project and person equals their person.
+Refuse anything that leaves more than 1 membership per project and person.
 When statement 33 refuses, say "They are a member already.".
 
 # What follows by itself.

@@ -266,6 +266,8 @@ given fmt samples/todo.given --show --add "never more than two things on the go"
   `given add svelte`, `given add typescript`, `given run`. [How that works](design/targets/server.md), and that nobody can sign in yet.
 - [examples/tracker](https://github.com/vibesdotdev/given-lang/tree/main/examples/tracker) is a whole app: habits by day and how many days in a row, in several pages, that works without a connection.
   [Use it, and take a rule out](https://given.vibes.dev/tracker.html).
+- [examples/issues](https://github.com/vibesdotdev/given-lang/tree/main/examples/issues) is one for several people at once, with a server and SQLite: projects, some of them private, issues, comments, a search, filters and what is late.
+  [Use it, and take a rule out](https://given.vibes.dev/issues.html).
 - [examples/workshop.given](examples/workshop.given) is a file after a year: 115 sentences, 44 of which replace or take out an earlier one.
   `given now` shows the 63 that are left as one document.
 - [examples/lift/Members.svelte](examples/lift/Members.svelte) is ordinary Svelte with a bug.

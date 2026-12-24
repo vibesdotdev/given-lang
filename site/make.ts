@@ -41,14 +41,29 @@ const TRACKED: Seed = {
   checks: [[1, 9, 8, 6, 5, 4, 3, 2, 1], [2, 2, 1, 0], [3, 5, 3], [4, 20]].flatMap(([habit, ...days]) => days.map((n) => ({ habit, day: `${n} days ago` }))),
 }
 
+/** Enough issues for a second part of the list. The one who looks is Ada, so the private project is there for her. */
+const ISSUES: Seed = {
+  people: ['Ada', 'Bo', 'Mai', 'Noor'].map((name) => ({ name })),
+  projects: [{ name: 'Website', description: 'The new site, and what is wrong with the old one', private: false, owner: 1 }, { name: 'Shop floor', description: 'What breaks, and what is running out', private: false, owner: 2 }, { name: 'Hiring', description: 'Who we talk to, and what we thought', private: true, owner: 1 }],
+  memberships: [{ project: 1, person: 2 }, { project: 3, person: 3 }],
+  issues: [['Photos load slowly on a phone', 1], ['Label printer is out of labels', 2], ['Newsletter form says nothing after sending', 1], ['Prices without tax on the product page', 1], ['The map shows the old address', 1], ['Heating is on at night', 2], ['Back door does not close', 2]]
+    .flatMap(([title, project], i) => ['', ', again', ', since Monday'].map((x, j) => ({ title: title + x, description: '', due: (i + j) % 3 ? `${i + j - 6} days ago` : '', stage: ['closed', 'doing', 'open'][(i + 2 * j) % 3], priority: ['normal', 'high', 'low'][i % 3], project, reporter: 1 + (i % 4), assignee: 1 + ((i + j) % 4) })))
+    .concat([{ title: 'Search finds nothing for "café"', description: 'With an e it does.', due: '', stage: 'doing', priority: 'normal', project: 1, reporter: 4, assignee: 3 }, { title: 'Talk to the two people from Friday', description: 'Both of them can start in March.', due: '0 days ago', stage: 'open', priority: 'high', project: 3, reporter: 1, assignee: 3 }, { title: 'Opening hours are wrong in the footer', description: '', due: '2 days ago', stage: 'open', priority: 'high', project: 1, reporter: 2, assignee: 1 }]),
+  comments: [{ text: 'It is right on the contact page.', day: '1 days ago', issue: 24, author: 2 }, { text: 'Then the footer has its own copy. I take it out.', day: '0 days ago', issue: 24, author: 1 }],
+}
+
+/** Issues without its server, as it is on the site. What was settled about it is in site/programs/issues.given.lock, which `given build` with a solver makes. */
+export const kept_here = (text: string) => text + Object.keys(ISSUES).map((x) => `Given ${x} from @browser.${x}.\n`).join('')
+
 export async function make(): Promise<Record<string, string>> {
   const at = mkdtempSync(join(tmpdir(), 'given-site-'))
   let files = 0
   /** Asks given about this program, in a folder of its own. */
-  const ask = (text: string, words: string[], ends = [0]) => {
+  const ask = (text: string, words: string[], ends = [0], lock?: string) => {
     const dir = join(at, String(files++))
     mkdirSync(dir)
     writeFileSync(join(dir, 'app.given'), text)
+    if (lock) writeFileSync(join(dir, 'app.given.lock'), lock)
     const r = given([words[0]!, 'app.given', ...words.slice(1)], dir)
     if (!ends.includes(r.code)) throw new Error(`given ${words.join(' ')} ended with ${r.code}: ${r.out}${r.err}`)
     return { out: r.out, dir }
@@ -138,6 +153,18 @@ export async function make(): Promise<Record<string, string>> {
       run: code(['tracker.given', 'tracker.build.given'].map((x) => `curl -fsSO https://raw.githubusercontent.com/vibesdotdev/given-lang/main/examples/tracker/${x}`).join('\n') + '\ngiven add svelte\ngiven run tracker.given', 'sh')
     })
     made['site/apps/tracker.html'] = app(await pageOf(join(ask(tracker, ['build', '--to', 'svelte', '--out', 'svelte']).dir, 'svelte')), 'tracker', TRACKED, { pages: true, store: 'browser' })
+
+    // Another, for several people at once. Checking it takes a minute, so what was settled is in its lock, and what is said without a rule in its README. Its own test holds both to what Given says.
+    const issues = read('examples/issues/issues.given'), known_there = names(issues), said_in = read('examples/issues/README.md')
+    const [emptied, told] = ['Only remove a project when it has', 'Everyone may know when'].map((x) => sentencesOf(issues).find((s) => s.startsWith(x))!)
+    const [stranded, learned] = ['BREAKS', 'careful'].map((x) => said_in.split('\n```\n').find((y) => y.startsWith(x))!.trim())
+    page('issues.html', {
+      program: program(issues, sentencesOf(issues).find((s) => s.startsWith('Only show a project'))!), emptied: ink(emptied!, known_there), told: ink(told!, known_there),
+      stranded: terminal('given check issues.given', stranded!), learned: terminal('given check issues.given', learned!),
+      run: code(['issues.given', 'issues.build.given', 'issues.given.lock'].map((x) => `curl -fsSO https://raw.githubusercontent.com/vibesdotdev/given-lang/main/examples/issues/${x}`).join('\n') + '\ngiven add svelte\ngiven add typescript\ngiven run issues.given', 'sh'),
+    })
+    // A page alone has no server that keeps anything, so here the browser does.
+    made['site/apps/issues.html'] = app(await pageOf(join(ask(kept_here(issues), ['build', '--to', 'svelte', '--out', 'svelte'], [0], read('site/programs/issues.given.lock')).dir, 'svelte')), 'issues', ISSUES, { pages: true, as: 1, store: 'browser' })
 
     // From sentence to screen: the repair shop in parts, and in three looks that keep their repairs in one place.
     const shop = await screen(at), shop_names = names(read('samples/repairs.given')), said_there = (x: string) => ink(x, shop_names)
@@ -236,7 +263,7 @@ function app(html: string, name: string, seed: Seed, { as, bare, fresh, pages, s
   if (mine === html) throw new Error('an app was expected to keep its things under given:')
   const start = `${bare ? '' : '<link rel="stylesheet" href="../app.css">'}<meta name="robots" content="noindex"><script>
 const day = (_, n) => new Date(Date.now() - n * 864e5).toLocaleDateString('en-CA', { timeZone: 'Europe/Amsterdam' })
-const fresh = () => localStorage.setItem('${key}', ${JSON.stringify(JSON.stringify(rows)).replaceAll('<', '\\u003c')}.replace(/(\\d+) days ago/g, day))
+const fresh = () => localStorage.setItem('${key}', ${JSON.stringify(JSON.stringify(rows)).replaceAll('<', '\\u003c')}.replace(/(-?\\d+) days ago/g, day))
 ${fresh ? 'fresh()' : `localStorage.getItem('${key}') ?? fresh()`}
 ${pages ? "// Its pages have addresses of their own, from \"/\" on.\nconst here = location.href\nhistory.replaceState(null, '', '/')\nfunction startOver() { fresh(); location.replace(here) }" : 'function startOver() { fresh(); location.reload() }'}${as ? `\nif (!location.search) history.replaceState(null, '', '?as=${as}')` : ''}
 // The page around it gives it the height it needs, unless it is one to scroll in, as a window is.
@@ -319,7 +346,7 @@ function whole(name: string, body: string): string {
 ${body.replace(/^(<!--.*-->\n){2}/, '')}
 </main>
 <footer class="band night foot"><p class="name">${LOGO}Given</p><p>Given is open source under the MIT license. The checks, the code and the apps on this page all come from running it.</p>
-<nav aria-label="More"><a href="tour.html">Tour</a><a href="screen.html">From sentence to screen</a><a href="examples.html">Examples</a><a href="tracker.html">A habit tracker</a><a href="README.html">Guide</a><a href="DESIGN.html">How it works</a><a href="PRIOR-ART.html">Compared with others</a><a href="https://github.com/vibesdotdev/given-lang">GitHub</a></nav></footer>
+<nav aria-label="More"><a href="tour.html">Tour</a><a href="screen.html">From sentence to screen</a><a href="examples.html">Examples</a><a href="tracker.html">A habit tracker</a><a href="issues.html">Issues</a><a href="README.html">Guide</a><a href="DESIGN.html">How it works</a><a href="PRIOR-ART.html">Compared with others</a><a href="https://github.com/vibesdotdev/given-lang">GitHub</a></nav></footer>
 <script src="site/contents.js"></script><script src="site/copy.js"></script>
 </body>
 </html>

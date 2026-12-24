@@ -1,0 +1,778 @@
+{
+ "statements": [],
+ "checks": {
+  "4211978a62399b17": {
+   "status": "gave up",
+   "situations": 25423,
+   "changes": 246907,
+   "upto": {
+    "things": {
+     "people": 2,
+     "projects": 2,
+     "memberships": 2,
+     "issues": 2,
+     "comments": 2
+    },
+    "values": {}
+   },
+   "why": [
+    "There is more to try than I have room for. I stopped after 25423 situations and 246907 changes.",
+    "With no more than one of each thing I tried everything, and nothing went wrong."
+   ],
+   "among": "d47be54f4da969ee"
+  },
+  "dbf51ade22cf3390": {
+   "status": "gave up",
+   "situations": 25423,
+   "changes": 246907,
+   "upto": {
+    "things": {
+     "people": 2,
+     "projects": 2,
+     "memberships": 2,
+     "issues": 2,
+     "comments": 2
+    },
+    "values": {}
+   },
+   "why": [
+    "There is more to try than I have room for. I stopped after 25423 situations and 246907 changes.",
+    "With no more than one of each thing I tried everything, and nothing went wrong."
+   ],
+   "among": "d47be54f4da969ee"
+  },
+  "fd85daae95f41af5": {
+   "status": "gave up",
+   "situations": 25423,
+   "changes": 246907,
+   "upto": {
+    "things": {
+     "people": 2,
+     "projects": 2,
+     "memberships": 2,
+     "issues": 2,
+     "comments": 2
+    },
+    "values": {}
+   },
+   "why": [
+    "There is more to try than I have room for. I stopped after 25423 situations and 246907 changes.",
+    "With no more than one of each thing I tried everything, and nothing went wrong."
+   ],
+   "among": "d47be54f4da969ee"
+  },
+  "885b88952b1ae2e2": {
+   "status": "gave up",
+   "situations": 25423,
+   "changes": 246907,
+   "upto": {
+    "things": {
+     "people": 2,
+     "projects": 2,
+     "memberships": 2,
+     "issues": 2,
+     "comments": 2
+    },
+    "values": {}
+   },
+   "why": [
+    "There is more to try than I have room for. I stopped after 25423 situations and 246907 changes.",
+    "With no more than one of each thing I tried everything, and nothing went wrong."
+   ],
+   "among": "d47be54f4da969ee"
+  },
+  "3d19a491d330f868": {
+   "status": "gave up",
+   "situations": 25423,
+   "changes": 246907,
+   "upto": {
+    "things": {
+     "people": 2,
+     "projects": 2,
+     "memberships": 2,
+     "issues": 2,
+     "comments": 2
+    },
+    "values": {}
+   },
+   "why": [
+    "There is more to try than I have room for. I stopped after 25423 situations and 246907 changes.",
+    "With no more than one of each thing I tried everything, and nothing went wrong."
+   ],
+   "among": "d47be54f4da969ee"
+  },
+  "a4ee2d215f8e190d": {
+   "status": "gave up",
+   "situations": 25423,
+   "changes": 246907,
+   "upto": {
+    "things": {
+     "people": 2,
+     "projects": 2,
+     "memberships": 2,
+     "issues": 2,
+     "comments": 2
+    },
+    "values": {}
+   },
+   "why": [
+    "There is more to try than I have room for. I stopped after 25423 situations and 246907 changes.",
+    "With no more than one of each thing I tried everything, and nothing went wrong."
+   ],
+   "among": "d47be54f4da969ee"
+  },
+  "f10998c5f0c67106": {
+   "status": "holds",
+   "situations": 169,
+   "changes": 1212,
+   "upto": {
+    "things": {
+     "projects": 2,
+     "issues": 2,
+     "comments": 2
+    },
+    "values": {}
+   },
+   "needs": [
+    36
+   ]
+  },
+  "a1f66d5b954cdd22": {
+   "status": "gave up",
+   "situations": 25415,
+   "changes": 246799,
+   "upto": {
+    "things": {
+     "people": 2,
+     "projects": 2,
+     "memberships": 2,
+     "issues": 2,
+     "comments": 2
+    },
+    "values": {}
+   },
+   "why": [
+    "There is more to try than I have room for. I stopped after 25415 situations and 246799 changes.",
+    "With no more than one of each thing I tried everything, and nothing went wrong."
+   ],
+   "among": "d47be54f4da969ee"
+  },
+  "ca697f347763f2d8": {
+   "status": "holds",
+   "situations": 2606,
+   "changes": 36325,
+   "upto": {
+    "things": {
+     "projects": 2,
+     "issues": 2,
+     "comments": 2
+    },
+    "values": {}
+   },
+   "needs": [],
+   "idle": []
+  },
+  "ce476e836e52315c": {
+   "status": "careful",
+   "situations": 66744,
+   "changes": 536258,
+   "upto": {
+    "things": {
+     "people": 2,
+     "projects": 2,
+     "memberships": 2,
+     "issues": 2,
+     "comments": 2
+    },
+    "values": {}
+   },
+   "needs": [],
+   "careful": [
+    "There is more to try about who can find out what than I have time for. I found no way, but there may be one."
+   ]
+  }
+ },
+ "built": {
+  "svelte": {
+   "files": {
+    "AddComment.svelte": {
+     "text": "f8349d45f5c37ea4"
+    },
+    "AddIssue.svelte": {
+     "text": "e52198a890cb34ad"
+    },
+    "AddMembership.svelte": {
+     "text": "9d8a353faa264e93"
+    },
+    "AddPerson.svelte": {
+     "text": "5e3717362d286469"
+    },
+    "AddProject.svelte": {
+     "text": "eebdc931d05136a9"
+    },
+    "App.svelte": {
+     "text": "f30afcc2534b1c7f"
+    },
+    "Ask.svelte": {
+     "text": "c0efc3a5bc373661"
+    },
+    "ChangeIssue.svelte": {
+     "text": "11d8861390e39a03"
+    },
+    "Comments.svelte": {
+     "text": "b866354dad479697"
+    },
+    "Issues.svelte": {
+     "text": "a8b9620e567686d3"
+    },
+    "LateIssues.svelte": {
+     "text": "75078537117b37a5"
+    },
+    "Memberships.svelte": {
+     "text": "0ea3db0ea20e874d"
+    },
+    "Nowhere.svelte": {
+     "text": "d2e0391ee69dd1e2"
+    },
+    "OpenIssues.svelte": {
+     "text": "25fc8eb471780479"
+    },
+    "PageIssue.svelte": {
+     "text": "210dde6ac7204716"
+    },
+    "PageIssues.svelte": {
+     "text": "16a90e4ee6f4971a"
+    },
+    "PageLate.svelte": {
+     "text": "ed1e463437cdffe7"
+    },
+    "PagePeople.svelte": {
+     "text": "6e1bafb46e450ce1"
+    },
+    "PageProject.svelte": {
+     "text": "24d8e72fd77af8bb"
+    },
+    "PageProjects.svelte": {
+     "text": "95e7abac04c6c63c"
+    },
+    "People.svelte": {
+     "text": "5a6b7b1c3d5a9842"
+    },
+    "Projects.svelte": {
+     "text": "d04e0f0e0322c456"
+    },
+    "addresses.ts": {
+     "text": "f4fb7b0e0beece70"
+    },
+    "ask.ts": {
+     "text": "ae71d36f2a46ee90"
+    },
+    "edit.css": {
+     "text": "945ab1270730e8ad"
+    },
+    "find.css": {
+     "text": "f12a88ab2d18b850"
+    },
+    "find.ts": {
+     "text": "aa687337c414425e"
+    },
+    "kept.ts": {
+     "text": "b4cd4b6b141650d2"
+    },
+    "layout.css": {
+     "text": "7ef397406c0244d5"
+    },
+    "logic/buttons/remove-person.ts": {
+     "text": "08694b624c73725b"
+    },
+    "logic/buttons/remove-project.ts": {
+     "text": "fa90eaba106ae8aa"
+    },
+    "logic/buttons/take-off-membership.ts": {
+     "text": "f912066d2345c2e1"
+    },
+    "logic/day.ts": {
+     "text": "68d9030d4b5e0d8c"
+    },
+    "logic/given.ts": {
+     "text": "8a54eb34d213d577"
+    },
+    "logic/index.ts": {
+     "text": "072e3290f09b71b3"
+    },
+    "logic/match.ts": {
+     "text": "13d7fff3c3721a5d"
+    },
+    "logic/me.ts": {
+     "text": "bed085427305b2c8"
+    },
+    "logic/numbers/late.ts": {
+     "text": "69d30dbae513201e"
+    },
+    "logic/places.ts": {
+     "text": "8826950600b6b403"
+    },
+    "logic/rules/links.ts": {
+     "text": "82999d3130356f99"
+    },
+    "logic/rules/s003.ts": {
+     "text": "6f9f187dafba0d0a"
+    },
+    "logic/rules/s004-2.ts": {
+     "text": "898360dc1df54f1b"
+    },
+    "logic/rules/s004.ts": {
+     "text": "7a3333e502950122"
+    },
+    "logic/rules/s005-2.ts": {
+     "text": "42b3e4b4d212b589"
+    },
+    "logic/rules/s005.ts": {
+     "text": "8b425469513006fe"
+    },
+    "logic/rules/s006-2.ts": {
+     "text": "c2ac6e97c6c330fd"
+    },
+    "logic/rules/s006.ts": {
+     "text": "e6a932f8675bbf86"
+    },
+    "logic/rules/s012.ts": {
+     "text": "94b4ce868df3d357"
+    },
+    "logic/rules/s014.ts": {
+     "text": "01ac629f3eead765"
+    },
+    "logic/rules/s015.ts": {
+     "text": "28dc01eb018a3dee"
+    },
+    "logic/rules/s017.ts": {
+     "text": "6658484910f41514"
+    },
+    "logic/rules/s018.ts": {
+     "text": "0e2138c1970bdbb1"
+    },
+    "logic/rules/s020.ts": {
+     "text": "32bc9e44f360627f"
+    },
+    "logic/rules/s021.ts": {
+     "text": "6c30f18155155279"
+    },
+    "logic/rules/s023.ts": {
+     "text": "7b6011eb3ced9197"
+    },
+    "logic/rules/s026.ts": {
+     "text": "4f5894517b000d1f"
+    },
+    "logic/rules/s027.ts": {
+     "text": "20cb6e1ca3592d4e"
+    },
+    "logic/rules/s028.ts": {
+     "text": "d50b207f136d9f11"
+    },
+    "logic/rules/s030.ts": {
+     "text": "11db92b40ae9d3c5"
+    },
+    "logic/rules/s031.ts": {
+     "text": "29760e542b7ba4ad"
+    },
+    "logic/rules/s033.ts": {
+     "text": "f52050ac7dea3d60"
+    },
+    "logic/rules/s035.ts": {
+     "text": "fb640720b59b99a8"
+    },
+    "logic/rules/s036.ts": {
+     "text": "69351044ad7f77f4"
+    },
+    "logic/seen.ts": {
+     "text": "a0d3d818b48dc139"
+    },
+    "logic/sets/late-issues.ts": {
+     "text": "0d7d5a3f98bad7e5"
+    },
+    "logic/sets/open-issues.ts": {
+     "text": "29fe3db576b78d10"
+    },
+    "logic/shown.ts": {
+     "text": "80b0dae87e2e9879"
+    },
+    "logic/store.ts": {
+     "text": "d1316a32f03af59c"
+    },
+    "logic/things/comment.ts": {
+     "text": "2b8ff5dbc5bb4d36"
+    },
+    "logic/things/issue.ts": {
+     "text": "b9a3f8de92c16403"
+    },
+    "logic/things/membership.ts": {
+     "text": "a1a7dd472e5ff587"
+    },
+    "logic/things/person.ts": {
+     "text": "df90c72ea5f775eb"
+    },
+    "logic/things/project.ts": {
+     "text": "ecc17d90f0195d9c"
+    },
+    "logic/things/today.ts": {
+     "text": "33f147a28b70880f"
+    },
+    "logic/who-sees.ts": {
+     "text": "8f92ea75324bbc23"
+    },
+    "page.css": {
+     "text": "1896b4c7d4291639"
+    },
+    "page.ts": {
+     "text": "e49987c0fb4b8ab5"
+    },
+    "pages.css": {
+     "text": "1145109472818fc9"
+    },
+    "pages.ts": {
+     "text": "eb901b961fa0d459"
+    }
+   },
+   "agrees": {
+    "key": "97dd009c48cf9ecb",
+    "cases": 4000
+   }
+  }
+ },
+ "proofs": {
+  "a512a03f4c22d35a": {
+   "by": "z3 5.5.0",
+   "proved": true,
+   "with": [
+    4,
+    4,
+    5,
+    5,
+    5,
+    6,
+    6,
+    33
+   ],
+   "against": [
+    3,
+    4,
+    5,
+    6,
+    12,
+    14,
+    15,
+    17,
+    18,
+    20,
+    21,
+    23,
+    26,
+    27,
+    28,
+    30,
+    31,
+    33,
+    36,
+    69,
+    76,
+    78
+   ]
+  },
+  "53ae1687354bd871": {
+   "by": "z3 5.5.0",
+   "proved": true,
+   "with": [
+    3,
+    4,
+    5,
+    5,
+    5,
+    6,
+    6,
+    33
+   ],
+   "against": [
+    3,
+    4,
+    5,
+    6,
+    12,
+    14,
+    15,
+    17,
+    18,
+    20,
+    21,
+    23,
+    26,
+    27,
+    28,
+    30,
+    31,
+    33,
+    36,
+    69,
+    76,
+    78
+   ]
+  },
+  "d69544326caf00f4": {
+   "by": "z3 5.5.0",
+   "proved": true,
+   "with": [
+    3,
+    4,
+    5,
+    5,
+    5,
+    6,
+    6,
+    33
+   ],
+   "against": [
+    3,
+    4,
+    5,
+    6,
+    12,
+    14,
+    15,
+    17,
+    18,
+    20,
+    21,
+    23,
+    26,
+    27,
+    28,
+    30,
+    31,
+    33,
+    36,
+    69,
+    76,
+    78
+   ]
+  },
+  "9d9b6dfc9dff438f": {
+   "by": "z3 5.5.0",
+   "proved": true,
+   "with": [
+    3,
+    4,
+    4,
+    5,
+    5,
+    6,
+    6,
+    33
+   ],
+   "against": [
+    3,
+    4,
+    5,
+    6,
+    12,
+    14,
+    15,
+    17,
+    18,
+    20,
+    21,
+    23,
+    26,
+    27,
+    28,
+    30,
+    31,
+    33,
+    36,
+    69,
+    76,
+    78
+   ]
+  },
+  "03cf9393cfe4b78d": {
+   "by": "z3 5.5.0",
+   "proved": true,
+   "with": [
+    3,
+    4,
+    4,
+    5,
+    5,
+    6,
+    6,
+    33
+   ],
+   "against": [
+    3,
+    4,
+    5,
+    6,
+    12,
+    14,
+    15,
+    17,
+    18,
+    20,
+    21,
+    23,
+    26,
+    27,
+    28,
+    30,
+    31,
+    33,
+    36,
+    69,
+    76,
+    78
+   ]
+  },
+  "24b6c60b8593daf0": {
+   "by": "z3 5.5.0",
+   "proved": true,
+   "with": [
+    3,
+    4,
+    4,
+    5,
+    5,
+    6,
+    6,
+    33
+   ],
+   "against": [
+    3,
+    4,
+    5,
+    6,
+    12,
+    14,
+    15,
+    17,
+    18,
+    20,
+    21,
+    23,
+    26,
+    27,
+    28,
+    30,
+    31,
+    33,
+    36,
+    69,
+    76,
+    78
+   ]
+  },
+  "271d609d0fb250ba": {
+   "by": "z3 5.5.0",
+   "proved": true,
+   "with": [
+    3,
+    4,
+    4,
+    5,
+    5,
+    5,
+    6,
+    33
+   ],
+   "against": [
+    3,
+    4,
+    5,
+    6,
+    12,
+    14,
+    15,
+    17,
+    18,
+    20,
+    21,
+    23,
+    26,
+    27,
+    28,
+    30,
+    31,
+    33,
+    36,
+    69,
+    76,
+    78
+   ]
+  },
+  "2fc6599612c1700e": {
+   "by": "z3 5.5.0",
+   "proved": true,
+   "with": [
+    3,
+    4,
+    4,
+    5,
+    5,
+    5,
+    6,
+    33
+   ],
+   "against": [
+    3,
+    4,
+    5,
+    6,
+    12,
+    14,
+    15,
+    17,
+    18,
+    20,
+    21,
+    23,
+    26,
+    27,
+    28,
+    30,
+    31,
+    33,
+    36,
+    69,
+    76,
+    78
+   ]
+  },
+  "a28e746f5869050d": {
+   "by": "z3 5.5.0",
+   "proved": true,
+   "with": [],
+   "against": [
+    3,
+    4,
+    5,
+    6,
+    12,
+    14,
+    15,
+    17,
+    18,
+    20,
+    21,
+    23,
+    26,
+    27,
+    28,
+    30,
+    31,
+    33,
+    35,
+    36,
+    69,
+    76,
+    78
+   ]
+  }
+ }
+}
