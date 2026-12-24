@@ -79,6 +79,20 @@ test "what is not there, or is another thing, is not looked for in silence" {
     assert refused("${shop}Whenever an order is added, decrease stock of products with id equals that order's product by that order's quantity.\n").is_empty()
     assert refused("${shop}Whenever a product is removed, remove orders with product equals that product.\n").is_empty()
 }
+priv fn on_removing(shop: str, s: str) -> str { refused("${shop}Whenever an order is added, remove $s.\n") }
+test "an id is only compared with one of the same kind, or with a number that is typed" {
+    let shop = "A user has a name.\nA product has a name.\nAn order belongs to a user and belongs to a product and has a count number.\n"
+    assert on_removing(shop, "users with id equals that order's product") == "id is a user, and this is a product"
+    assert on_removing(shop, "products with id equals that order's id") == "id is a product, and this is an order"
+    assert on_removing(shop, "products with id equals that order") == "id is a product, and this is an order"
+    assert on_removing(shop, "products with id equals that order's count") == "id is a product, and this is a number"
+    assert on_removing(shop, "products with id equals that order's count plus 1") == "id is a product, and this is a number"
+    assert on_removing("${shop}Given the user with id equals 1 as Root.\n", "products with id equals Root") == "id is a product, and Root is a user"
+    assert on_removing(shop, "products with id equals that order's product").is_empty()
+    assert on_removing(shop, "products with id equals 1").is_empty()
+    assert on_removing("${shop}Given the user with id equals 1 as Root.\n", "orders with user equals Root").is_empty()
+    assert refused("${shop}Get users where the number of orders with user equals their id is at least 2 as regulars.\n").is_empty()
+}
 test "only whoever is signed in is called me" {
     assert refused("A line has a price number.\nGet lines with price more than 1 as me.\n") == "\"me\" is whoever is signed in"
     assert refused("A line has a price number.\nGet the number of lines as me.\n") == "\"me\" is whoever is signed in"
