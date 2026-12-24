@@ -17,6 +17,7 @@ struct Together {
     guards: Vec<Vec<bool>> = [],
     refuses: Vec<Vec<bool>> = [],
     everys: Vec<Vec<bool>> = [],
+    sees: Vec<Vec<bool>> = [],
     facts: Vec<Vec<Fact>> = [],
 }
 
@@ -82,8 +83,10 @@ fn all_in_one(specs: Vec<Spec>, things: Vec<Thing>) -> Together fails { given.Od
     for _s in specs { none.push([]) }
     let first = specs[0].clone()
     first.things = things.clone()
-    let t = Together { c: lower(first), rules: none.clone(), guards: none.clone(), refuses: none.clone(), everys: none.clone() }
+    let t = Together { c: lower(first), rules: none.clone(), guards: none.clone(), refuses: none.clone(), everys: none.clone(), sees: none.clone() }
     t.c.sets = []
+    t.c.sees = []
+    t.c.known = []
     t.c.rules = []
     t.c.guards = []
     t.c.refuses = []
@@ -95,6 +98,7 @@ fn all_in_one(specs: Vec<Spec>, things: Vec<Thing>) -> Together fails { given.Od
     let guards: Vec<str> = []
     let refuses: Vec<str> = []
     let everys: Vec<str> = []
+    let sees: Vec<str> = []
     let sets: Vec<str> = []
     for k in 0..specs.len() {
         let spec = specs[k].clone()
@@ -143,6 +147,16 @@ fn all_in_one(specs: Vec<Spec>, things: Vec<Thing>) -> Together fails { given.Od
             let j = Json.new()
             j.every(new, "", false)
             if claimed(mut everys, mut t.everys, k, hash(j.out, true)?) { t.c.everys.push(new) }
+        }
+        for x in c.sees {
+            let new = given.CoreSight { n: "$k ${x.n}", says: x.says.clone(), set: x.set.clone(), field: x.field.clone(), when: renamed(x.when, names) }
+            let j = Json.new()
+            j.open('[')
+            j.text(new.set)
+            j.text(new.field ?? "")
+            j.work(new.when)
+            j.close(']')
+            if claimed(mut sees, mut t.sees, k, hash(j.out, true)?) { t.c.sees.push(new) }
         }
         for p in c.promises { if !p.implied { t.c.promises.push(given.CoreLimit { n: "$k ${p.n}", says: p.says.clone(), tells: "", wrong: among_renamed(p.wrong, names), implied: false }) } }
         t.facts.push(spec.facts(names))
@@ -257,6 +271,8 @@ pub fn compare(specs: Vec<Spec>, upto: u64, most: u64) -> Compared fails { given
     for i in 0..all.refuses.len() { if (t.refuses.any { x => !x[i] }) { differ = true; r.which(all, all.refuses[i].which) } }
     for i in 0..all.everys.len() { if (t.everys.any { x => !x[i] }) { differ = true; for d in all.everys[i].does { r.does(all, d) } } }
     for i in 0..all.guards.len() { if (t.guards.any { x => !x[i] }) { differ = true; r.guard(all, all.guards[i]) } }
+    let sights = false
+    for i in 0..all.sees.len() { if (t.sees.any { x => !x[i] }) { differ = true; sights = true; r.set(all, all.sees[i].set); if all.sees[i].field is .Some(f) { r.field(all, all.sees[i].set, f) }; r.calc(all, all.sees[i].when) } }
     let see = seeings(all, t.facts)?
     for x in see { differ = true; for ss in x.sets { for s in ss { r.set(all, s) } } }
     let out = Compared {}
@@ -265,7 +281,7 @@ pub fn compare(specs: Vec<Spec>, upto: u64, most: u64) -> Compared fails { given
     // What only some of them say is settled has to be tried, or nobody would see that the others let it change.
     let open = all.clone()
     for i in 0..open.guards.len() { if open.guards[i].settled() && (t.guards.any { x => !x[i] }) { open.guards[i].when = .Lit { value: .Flag { value: true } } } }
-    let s = given.Search.new(open, r, upto, given.Tries { exact: true }, given.Room { things: [] })
+    let s = given.Search.new(open, r, upto, given.Tries { exact: true, seeing: sights }, given.Room { things: [] })
     let ms: Vec<given.Machine> = []
     let orders: Vec<Vec<u64>> = []
     for k in 0..many {
@@ -274,6 +290,8 @@ pub fn compare(specs: Vec<Spec>, upto: u64, most: u64) -> Compared fails { given
         for i in 0..all.guards.len() { if r.guards[i] && t.guards[k][i] { m.guards.push(all.guards[i].clone()) } }
         m.refuses = []
         for i in 0..all.refuses.len() { if r.refuses[i] && t.refuses[k][i] { m.refuses.push(all.refuses[i].clone()) } }
+        m.sees = []
+        for i in 0..all.sees.len() { if t.sees[k][i] { m.sees.push(all.sees[i].clone()) } }
         ms.push(move m)
         orders.push(s.order.filter { i => t.rules[k][i] })
     }
@@ -287,6 +305,11 @@ pub fn compare(specs: Vec<Spec>, upto: u64, most: u64) -> Compared fails { given
             out.all.push(Apart { steps: s.m.path(seen, i), ends })
             if out.all.len() >= most { return out }
         } } }
+        if sights { if given.seen_apart(ms, w) is .Some(ends) {
+            sights = false
+            out.all.push(Apart { steps: s.m.path(seen, i), ends })
+            if out.all.len() >= most { return out }
+        } }
         for a in s.changes(w) {
             if seen.changes > AT_ONCE_TRIES { out.unsure = true; return out }
             seen.changes += 1

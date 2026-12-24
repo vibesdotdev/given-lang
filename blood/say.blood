@@ -359,7 +359,7 @@ fn Spec.sentence(s: Spec, as_meant: Meaning) -> str {
             if m.never { "never show $what" } else { "only show $what when ${s.preds_said(m.when, m.thing, true)}" }
         }
         .Known { what } => match what {
-            .Named { name } => "everyone may know $name"
+            .Named { name } => if (s.things.any { t => t.plural == name }) { "everyone may know when $name come and go" } else { "everyone may know $name" }
             .Count { set } => "everyone may know the number of $set"
             .Field { set, field } => "everyone may know the $field of ${an(s.thing_said(set))}"
             .Refusal { n } => "everyone may know when ${statement_said(n)} refuses"

@@ -384,7 +384,7 @@ fn Spec.who_sees_ts(s: Spec) -> str {
     }
     for x in s.known {
         let line = match x.m {
-            .Named { name } => "${w.uses("seen", "everyoneMayKnow")}(${if (s.numbers.any { n => n.m.name == name }) { w.number(name) } else { w.set(name) }})"
+            .Named { name } => if (s.things.any { t => t.plural == name }) { "" } else { "${w.uses("seen", "everyoneMayKnow")}(${if (s.numbers.any { n => n.m.name == name }) { w.number(name) } else { w.set(name) }})" }
             .Count { set } => "${w.uses("seen", "everyoneMayCount")}(${js(set)}, ${w.set(set)})"
             .To { by, set, field } => "${w.uses("seen", "mayKnow")}(${js(by)}, ${w.set(s.table(set).plural)}, ${js(camel(field))})"
             _ => "" // that is only for whoever checks this

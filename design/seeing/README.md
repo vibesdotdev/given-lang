@@ -1,7 +1,7 @@
 # Design: say who may see what
 
-**The criticism.** `Only remove an issue when I am its author or I am an admin.` says who may change something. Nothing says who may see it, and "Never show a password." is
-refused. On a page of your own that is a nuisance. With a server it means that everything is sent to everyone, whatever the page shows.
+**The criticism.** `Only remove an issue when I am its author or I am an admin.` says who may change something. Nothing said who may see it, and "Never show a password." was
+refused. On a page of your own that is a nuisance. With a server it would mean that everything is sent to everyone, whatever the page shows.
 
 **The idea.** A few sentences say what may be shown, and to whom. From them, Given works out what is there *for one person*: the things they may see, with the fields they may see.
 Everything they are shown is worked out from that and from nothing else, so a count or an order can't tell what a list left out. What still gets out some other way is
@@ -25,6 +25,7 @@ Everyone may know when statement 5 refuses.
 | **Only show the email of a user when …** | Others see the user, and for them there is nothing in that field. |
 | **Never show the password of a user** | It can be filled in and changed, and gets out to nobody, admins too. `Never show a password.` means this for everything that has one. |
 | **Everyone may know …** | A set, a number, a field or a refusal that is worked out from hidden things is told as it is. |
+| **Everyone may know when comments come and go** | They can notice that something they can't see was added or removed, by what happens to what they can see. |
 | **@bank.charge may know …** | That field is sent there, although not everyone may see it. |
 
 "Everyone" includes someone who isn't signed in. For them everything about "me" is not so, as everywhere, so forgetting to sign someone in hides rather than shows.
@@ -51,7 +52,7 @@ can't break a promise.
 | **Asking for something hidden**: removing issue 7, or making something that belongs to it | The same as for something that isn't there, in the same words. So is a page at its address. |
 | **A refusal**: "There can't be two users with the same email." | Allowed only when said, see below. |
 | **"Whenever" that writes something hidden where it can be seen** | The same: found by the checker, and allowed only when said. |
-| **An outside service** | Is not a person, so it gets no field that not everyone may see, unless a sentence says that it may know it. Where things are kept (`from @db.users`) is not outside: it has to have everything. |
+| **An outside service** | Is not a person, so it gets no field that not everyone may see, unless a sentence says that it may know it. A sentence about whole things, such as `Only show a charge when its user is me.`, is about people: the service is asked about that charge, so it gets the rest of it. Where things are kept (`from @db.users`) is not outside: it has to have everything. |
 | **What a page says about why there is nothing** | "Not shown", rather than an empty box that looks like there is no email. That someone may not see an email is no secret, as the sentence is the same for all. |
 | **An id** | See "Not covered". |
 
@@ -67,15 +68,18 @@ whether that is fine depends on what it is about: an email at a shop, or at a cl
 whatever that person does has to come out the same to them in both. If it doesn't, they have found something out, and the shortest such story is told:
 
 ```
-careful Someone can find out about users they may not see.
-       With user 1 (email "x"), adding a user (email "x") is refused by statement 5: There can't be two users with the same email.
-       Without it, that goes through. If that may be known: Everyone may know when statement 5 refuses.
+careful Statement 4 lets someone who isn't signed in find out what they may not see. It refuses this, and says "There can't be two users with the same email.":
+         user 1 (email "", not admin); then user 2 is added (email "", not admin)
+       To them this looks the same as here, where that goes through:
+         no users
+       If that may be known, say:
+         Everyone may know when statement 4 refuses.
 ```
 
 | Found | Told |
 |---|---|
 | A refusal that depends on something hidden | what it says, and the sentence that allows it |
-| Someone who can let themselves see: `Only show an issue when its team equals my team.` and anyone may change their team | how, and what to say: `Only change team of a user when …` |
+| Someone who can let themselves see: `Only show an issue when its team equals my team.` and anyone may change their team | how, and what to say: `Only change team of a user when …` Not told when only someone with a right can do it, as in `Only add a membership when I am an admin.`: they were trusted with it |
 | "Whenever" that writes something hidden where it can be seen | from where to where, and the sentence that allows it |
 | A named set that comes out wrong for someone | who is told what |
 

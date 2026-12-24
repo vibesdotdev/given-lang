@@ -140,7 +140,7 @@ priv fn check_file(path: str, spec: given.english.Spec, mut lock: given.english.
     for c in checked {
         let v = c.v.clone()
         let proof = if i < proofs.each.len() { proofs.each[i].clone() } else { given.english.Proven {} }
-        if i < proofs.each.len() && !proof.proved { open.push(v.title.clone()) }
+        if !proof.proved && (i < proofs.each.len() || v.title == given.english.FINDS_OUT) { open.push(v.title.clone()) } // who can find out what is never proved, only looked for
         i += 1
         let rests = if v.needs.is_empty() { "" } else { ", rests on ${given.english.numbered(v.needs)}" }
         let known = if !proof.from.is_empty() { ", settled in ${proof.from}.given" } else if proof.kept { ", unchanged" } else { "" }

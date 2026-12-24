@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { attempt, build, check, given, hold, lift, read, ReadError, units, write, type Spec, type World } from './given'
+import { ask as asked, attempt, build, check, given, hold, lift, read, ReadError, units, write, type Spec, type World } from './given'
 import { dir, lock } from './helpers'
 import { ask } from './ways/score'
 
@@ -91,6 +91,7 @@ describe('what someone can find out', () => {
     ['someone who can let themselves in', `${TEAM}Only show an issue when its author is me or I have a membership in its team.\n`, 'Someone can let themselves see what they may not, by adding a membership:', 'Only add a membership when I am an admin.'],
     ['a rule that writes it where it can be seen', `${TEAM.replace('A team has a title', 'A team has a title and a size number')}Only show a membership when its user is me.\nWhenever a membership is added, increase size of that membership's team by 1.\n`, 'about something they may not see:', 'Everyone may know the size of a team.'],
     ['a set that comes out wrong', `${TEAM}Only show a membership when its user is me.\nGet teams that have no memberships as free teams.\nShow free teams as a list with title.\n`, 'is in "free teams", which isn\'t so', 'Everyone may know free teams.'],
+    ['something of theirs that goes with what they can\'t see', `${TEAM}A comment belongs to an issue and belongs to a user as author.\nWhenever an issue is removed, remove comments with issue equals that issue.\nWhenever a user is removed, remove comments with author equals that user.\nOnly show an issue when its author is me.\nOnly show a comment when its author is me.\n`, 'which comments there are', 'Everyone may know when comments come and go.'],
   ] as const) test(what, () => {
     const said = found(text)
     expect(said.join('\n')).toContain(tells)
@@ -205,4 +206,15 @@ Show a form to add an issue with title, author and team.
     expect(back.sentences.filter((x) => /^(Only show|Never show|Everyone may|@bank.charge may)/.test(x)).sort()).toEqual(says(app).filter((x) => /^(Only show|Never show|Everyone may|@bank.charge may)/.test(x)).sort())
     expect(about(back.meanings).length).toBeGreaterThan(10)
   })
+})
+
+test('two programs that differ only in who may see something are told apart', () => {
+  const me = 'A user has a name and an email.\nGiven the signed-in user as me.\n'
+  const compare = (a: string, b: string) => asked<{ apart: { steps: string[]; ends: string[] }[]; unsure: boolean }>({ ask: 'compare', files: [{ path: '/a.given', text: me + a }, { path: '/b.given', text: me + b }], path: '/a.given', other: '/b.given', upto: 2 })
+  const own = 'Only show the email of a user when it is me.'
+  expect(compare(own, own)).toEqual({ apart: [], unsure: false })
+  const { apart } = compare(own, '')
+  expect(apart.length).toBe(1)
+  expect(apart[0].ends).toEqual(["someone who isn't signed in doesn't see the email of user 1", "someone who isn't signed in sees the email of user 1"])
+  expect(compare('Only show a user when it is me.', own).apart[0].ends.join('\n')).toMatch(/doesn't see user 1\n.* sees user 1$/)
 })

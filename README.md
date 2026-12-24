@@ -136,6 +136,21 @@ Someone who runs into "Refuse anything that leaves more than 2 cards in progress
 progress." To put it your own way, add `When statement 6 refuses, say "Finish something first."`
 [More about it](DESIGN.md#what-someone-is-told).
 
+## Say who may see what
+
+```
+Given the signed-in user as me.
+Only show an issue when its author is me or I am an admin.
+Only show the email of a user when it is me.
+Never show the password of a user.
+```
+
+For anyone else that issue isn't there: not in a list, a count, or a link to it. `given check` then looks for what gets out some other way, such as a refusal that tells
+whether an email is taken, and shows the shortest example, with the sentence that allows it or stops it.
+
+A page in the browser shows only what it should, but protects nothing, because everything is in that browser. Only a server can do that, and Given doesn't write one yet. The database
+targets and Blood refuse a program that hides something. [The design](design/seeing/README.md) says what was decided, and why.
+
 ## Arrange the page
 
 Things appear in the order you show them, until a sentence puts them elsewhere:

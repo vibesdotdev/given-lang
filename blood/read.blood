@@ -1293,6 +1293,14 @@ fn Reader.may_know(mut r: Reader) -> Meaning fails { Trouble } {
     }
     if std.text.lower(by) != "everyone" { fail r.not("only everyone may know something that some may not see", "To say who may see it, use \"Only show … when …\".") }
     if r.any("when that") {
+        if r.peek(0) != "statement" { // "everyone may know when comments come and go"
+            let t = r.spec.thing(singular(r.peek(0))) ?? { fail r.not("I expected a statement that refuses, or things that come and go", "") }
+            r.i += 1
+            r.expect("come")?
+            r.expect("and")?
+            r.expect("go")?
+            return .Known { what: .Named { name: r.many(t) } }
+        }
         r.expect("statement")?
         let k = if r.whole() is .Some(k) { "$k" } else { "NaN" }
         let of = if r.eat("of") { "${r.word("the name of a file")?} $k" } else { k }
@@ -1305,11 +1313,16 @@ fn Reader.may_know(mut r: Reader) -> Meaning fails { Trouble } {
     for v in r.spec.numbers { names.push(v.m.name.clone()) }
     names.append_move(r.view_names())
     if r.named(names, true) is .Some(i) { r.may_use(names[i])?; return .Known { what: .Named { name: names[i].clone() } } }
-    if r.spec.thing(singular(r.peek(0))) is .Some(t) { if r.peek(1) != "'s" && r.peek(1) != "of" { r.i += 1; return .Known { what: .Named { name: r.many(t) } } } }
+    if r.spec.thing(singular(r.peek(0))) is .Some(t) { if r.peek(1) != "'s" && r.peek(1) != "of" { fail r.all_known(t) } }
     let (t, field) = r.what_of()?
-    .Known { what: if field is .Some(f) { .Field { set: r.many(t), field: f } } else { .Named { name: r.many(t) } } }
+    let .Some(f) = field else { fail r.all_known(t) }
+    .Known { what: .Field { set: r.many(t), field: f } }
 }
 
+fn Reader.all_known(r: Reader, t: u64) -> Trouble {
+    let all = r.spec.things[t].plural.clone()
+    r.not("everyone sees all $all, unless a sentence says \"Only show …\"", "To show them to everyone, forget that sentence. If people may notice that $all they can't see come and go: \"Everyone may know when $all come and go.\"")
+}
 /// `statement 7 refuses, say "That lane is taken that day."`, for whoever is refused by it
 fn Reader.told(mut r: Reader) -> Meaning fails { Trouble } {
     r.i += 2

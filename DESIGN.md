@@ -334,9 +334,28 @@ guess of what comes next is too small, that can cost a deadlock but not a promis
 - **Proving who someone is stays outside.** Given is told who is asking, and holds no passwords. A server
   wraps each request in `me.as(id, work)`; a page calls `me.signIn(id)`. In SQLite, `given_me` is set and
   cleared inside one transaction, and one that leaves it set can't be committed.
-- **It limits changes, not looking.** "Get notes with author equals me as my notes" picks what to show. It
-  does not hide the rest from someone who reads the data directly. A rule in a page can be got around by
-  whoever runs the page, so rights have to be applied by a server or the database as well.
+- **A page can be got around by whoever runs it,** so rights have to be applied by a server or the database as well.
+
+## Who may see what
+
+```
+Only show an issue when its author is me or I have a membership in its team.
+Only show the email of a user when it is me.
+Never show the password of a user.
+Everyone may know the number of issues.
+Everyone may know when statement 5 refuses.
+```
+
+For whoever may not see an issue it isn't there, and a hidden field has nothing in it. Every list, set, count and link they are shown is worked out from what is left, so it can't
+tell what a list left out. What a program *does* goes by all there is, whoever looks. [design/seeing](design/seeing/README.md) has what counts as seeing, and what was decided for each way out.
+
+- **`given check` looks for what gets out all the same.** Two situations that are the same to someone have to stay the same, whatever that person does. If they don't, it shows both: a refusal that
+  goes by something hidden, a change that lets someone see more, a "whenever" that writes something hidden where it can be seen, a set that comes out wrong. Each has a sentence that allows
+  or stops it. This tries a few of each thing, and is not a proof. When there is too much to try, it says so.
+- **In a browser alone it protects nothing,** because all of it is there. The TypeScript target has what a server needs: `me.as(id, shown)` is all there is for that person, and
+  `me.as(id, () => sees(issues, 7))` whether 7 is there for them. Nothing here writes that server.
+- **SQLite, Postgres, MySQL and Blood refuse** a program with these sentences, and name them.
+- **An outside service** gets no field that is hidden from anyone, unless `@bank.charge may know the card of a charge.` It does get the rest of what it is asked about.
 
 ## Things worked out from other things
 
@@ -469,6 +488,9 @@ promise has `tells`, beside `says`, and `refused` in an answer has to be one of 
 A page has `header`, `link`, `links` and `put` too, which a target that makes no page needs nothing of.
 A target for version 2 answers with `says`, so it is no longer accepted, and has to use `tells` there and nothing else.
 
+In version 4, a program can have `sees`, where `when` says who a thing or a `field` of it is shown to, and `known`, with what may be known all the same. Without
+those it is still version 3. A target has to answer `"knows": 4` with its files, or nothing is written, and a result has `seen` too: `world`, `sets` and `numbers` as they are for `me`.
+
 - The middle form has a short way to say each common thing. This has one way for everything, so there is less to
   support: every condition is one expression, and every limit is a set of things that are `wrong`.
 - `row` is the one a condition is about, `it` the one the sentence is about, and `me` whoever is asking.
@@ -593,7 +615,7 @@ all of it is the same. The sentence has to stop exactly what the code stops: `te
   screen with `--look`, in Chromium and no other browser. That tries some of the changes, not all of them, and says
   nothing about whether a page is pleasant to use.
 - **The Blood target reuses the lowest free id,** which a real system should not do.
-- **Not sayable yet:** pages with addresses of their own, and things that open and close, keeping a field secret, today's date and times of day, searching, grids and turns, and numbered lists. `samples/` has one app for each,
+- **Not sayable yet:** pages with addresses of their own, and things that open and close, today's date and times of day, searching, grids and turns, and numbered lists. `samples/` has one app for each,
   and `tests/samples.test.ts` lists which are waiting.
 - **Lifting knows a handful of common patterns** and reads only TypeScript and Svelte.
 

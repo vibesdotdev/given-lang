@@ -77,6 +77,29 @@ pub fn Machine.for_seen(m: Machine, all: World) -> Machine {
 pub fn Machine.seen_set(m: Machine, all: World, seen: World, set: u64) -> Vec<u64> { m.for_seen(all).member_ids(seen, Which { set, so: .And { of: [] } }, .Nothing) }
 pub fn Machine.seen_number(m: Machine, all: World, seen: World, i: u64) -> i64 { if m.open.numbers.contains(i) { m.total(all, m.numbers[i]) } else { m.for_seen(all).total(seen, m.numbers[i]) } }
 
+fn who_sees(who: str, what: str, sees: Vec<bool>) -> Vec<str> { sees.map { yes => "$who ${if yes { "sees" } else { "doesn't see" }} $what" } }
+/// What someone sees by one of these programs and not by another, as each of them has it.
+pub fn seen_apart(ms: Vec<Machine>, w: World) -> Option<Vec<str>> {
+    let m = ms[0].clone()
+    let everyone: Vec<u64> = [0]
+    if m.me is .Some(t) { for at in 0..w.size(m, t) { everyone.push(w.id(m, t, at)) } }
+    for who in everyone {
+        let views = ms.map { x => x.seen_by(w, who) }
+        if (views.all { v => v == views[0] }) { continue }
+        for t in 0..m.things.len() { for at in 0..w.size(m, t) {
+            let id = w.id(m, t, at)
+            let there = views.map { v => v.find(m, t, id).is_some() }
+            if (there.any { x => x != there[0] }) { return .Some(who_sees(m.someone(who), m.one(t, id), there)) }
+            if !there[0] { continue }
+            for f in 0..m.things[t].fields.len() {
+                let shown = views.map { v => v.get(m, t, v.find(m, t, id) ?? 0, f) != .Nothing }
+                if (shown.any { x => x != shown[0] }) { return .Some(who_sees(m.someone(who), "the ${m.things[t].fields[f]} of ${m.one(t, id)}", shown)) }
+            }
+        } }
+    }
+    .None
+}
+
 // ---- are two situations the same to someone?
 
 fn place_in(known: Vec<Vec<u64>>, t: u64, x: Lit) -> Lit {
@@ -323,7 +346,7 @@ fn Machine.differ(m: Machine, p: World, q: World) -> Option<(str, str, str)> {
 }
 fn Machine.may_be_known(m: Machine, t: u64, field: Option<u64>) -> (str, str, str) {
     let x: view Table = m.things[t]
-    if field is .Some(f) { ("${x.set} ${x.fields[f]}", "the ${x.fields[f]} of ${given.english.an(x.name)}", "Everyone may know the ${x.fields[f]} of ${given.english.an(x.name)}.") } else { (x.set.clone(), "which ${x.set} there are", "Everyone may know ${x.set}.") }
+    if field is .Some(f) { ("${x.set} ${x.fields[f]}", "the ${x.fields[f]} of ${given.english.an(x.name)}", "Everyone may know the ${x.fields[f]} of ${given.english.an(x.name)}.") } else { (x.set.clone(), "which ${x.set} there are", "Everyone may know when ${x.set} come and go.") }
 }
 
 /// What someone could not see although it was there, and now can, because of what they did.
