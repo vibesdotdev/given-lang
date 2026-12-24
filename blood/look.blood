@@ -1470,6 +1470,50 @@ fn browse(message: std.bytes.Bytes) -> std.json.Value needs { std.sys.Env, std.s
     said
 }
 
+/// A browser that says what it sees a line at a time, until it is done or nobody wants to know more. `rest`: what was read and is no whole line yet.
+struct Watching { child: std.sys.IoChild, at: str, rest: std.bytes.Bytes, from: u64 }
+/// Starts it with what there is to run it with. What it says when it stops goes to a file, so that it never waits for someone to read that.
+fn watch(message: std.bytes.Bytes) -> Watching needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, std.sys.IoError } {
+    let at = own_folder()?
+    write("$at/try.mjs", "$LOOK\nawait main()\n")?
+    for x in ["node", "bun"] {
+        let c = std.sys.command(x)
+        c.args = ["$at/try.mjs"]
+        c.timeout_ns = 600000000000
+        let child = try { std.sys.spawn_io(c, std.sys.SpawnOptions { stdin: .Pipe, stdout: .Capture, stderr: .File { path: "$at/err" }, own_group: true, reset_sigpipe: true })? } catch { _ => continue }
+        try { child.write_all(message)?; child.write_all("\n")? } catch { _ => {} }
+        return Watching { child: move child, at, rest: std.bytes.Bytes.new(), from: 0 }
+    }
+    try { std.sys.Fs.remove_tree(at)? } catch { _ => {} }
+    fail Stopped { why: "$LOOKING, and none of them is here." }
+}
+/// The next thing it says, or nothing once it has stopped.
+fn Watching.next(mut w: Watching) -> Option<std.json.Value> fails { Stopped, std.sys.IoError } {
+    loop {
+        while w.from < w.rest.len() {
+            let all: [u8] = w.rest
+            if all[w.from] == '\n' {
+                let line = std.text.from_utf8_lossy(all[0..w.from])
+                let rest = std.bytes.Bytes.new()
+                rest.push_bytes(all[w.from + 1..all.len])
+                w.rest = move rest
+                w.from = 0
+                return .Some(std.json.decode_value_bytes(line, 512) ?? { fail Stopped { why: "The page was asked to try, and what it answered is not JSON: ${std.json.encode<str>(first(line, 200))}" } })
+            }
+            w.from += 1
+        }
+        if w.child.read_stdout_some(mut w.rest)? == 0 { return .None }
+    }
+}
+/// Ends it. Its input ends, and then it closes the browser and what serves the page. What went wrong, if it stopped by itself.
+fn Watching.end(move w: Watching) -> str needs { std.sys.Fs, std.sys.Process } {
+    let Watching { child, at, .. } = move w
+    try { let _ = std.sys.IoChild.close_exit(move child)? } catch { _ => {} }
+    let why = std.text.trim(said_in("$at/err"))
+    try { std.sys.Fs.remove_tree(at)? } catch { _ => {} }
+    why
+}
+
 /// How many changes are tried in the browser, if there are not more kinds of them than that.
 const MOST: u64 = 150
 /// How a page is started, in the folder it is in: a program with what goes after it, and where it can be found then. In both, «port» is one
@@ -1569,23 +1613,44 @@ pub fn look(spec: Spec, dir: str, start_by: Start, upto: u64) -> Looked needs { 
     j.key("steps")
     j.raw(std.text.from_utf8_lossy(k.j.out))
     j.close('}')
-    let said = browse(j.out)?
-    let saw = given.items(given.need(said, "saw")?)?
     let extras = Extras.new()
     let careful: Vec<str> = []
-    for i in 0..k.dues.len() {
-        let d: view Due = k.dues[i]
-        if i >= saw.len { break }
-        if d.wrong(x, saw[i], mut extras, mut careful)? is .Some(what) { out.wrong = if d.told.is_empty() { what } else { "${d.told}: $what" }; return out }
+    let w = watch(j.out)?
+    let heard = try { x.judged(mut w, k.dues, mut extras, mut careful)? } catch { e => { let _ = Watching.end(move w); fail e } }
+    let trouble = Watching.end(move w)
+    match heard {
+        .Needs { why } => fail Stopped { why }
+        .Wrong { why } => { out.wrong = why; return out }
+        .Quiet => fail Stopped { why: if trouble.contains(OLD) { "$LOOKING, and the Node here is older." } else { "The page stopped when asked to try:\n${last(trouble, 2000)}" } }
+        .Done => {}
     }
-    if given.member(said, "stopped") is .Some(s) {
-        let told = if saw.len > 0 && saw.len < k.dues.len() { k.dues[saw.len].told.clone() } else { "" }
-        out.wrong = "${if told.is_empty() { "" } else { "$told: " }}${given.text_of(s, "why")?}"
-    } else if saw.len != k.dues.len() { out.wrong = "I looked ${k.dues.len()} times, and was told ${saw.len} times what was there" }
-    else if extras.wrong() is .Some(what) { out.wrong = what }
+    if extras.wrong() is .Some(what) { out.wrong = what }
     if !careful.is_empty() {
         let some = std.text.join(careful.slice(0, if careful.len() > 3 { 3u64 } else { careful.len() }).map { s => "\"$s\"" }, ", ")
         out.careful.push("There is a picture or a gradient behind $some${if careful.len() > 3 { " and ${careful.len() - 3} more" } else { "" }}. I can't tell whether that can be read, so look at it yourself.")
     }
     out
+}
+/// How a walk ended: all of it was right, something was wrong, there is no browser, or it stopped and said nothing.
+enum Heard { Done, Wrong { why: str }, Needs { why: str }, Quiet }
+/// Everything it sees, compared with what the sentences say. The first thing that is wrong is enough.
+fn Screen.judged(x: Screen, mut w: Watching, dues: Vec<Due>, mut extras: Extras, mut careful: Vec<str>) -> Heard fails { Stopped, given.Odd, std.sys.IoError } {
+    let n: u64 = 0
+    while w.next()? is .Some(said) {
+        if given.maybe_text(said, "needs")? is .Some(why) { return .Needs { why } }
+        if given.member(said, "stopped") is .Some(s) {
+            let told = if n > 0 && n < dues.len() { dues[n].told.clone() } else { "" }
+            return .Wrong { why: "${if told.is_empty() { "" } else { "$told: " }}${given.text_of(s, "why")?}" }
+        }
+        if given.member(said, "saw") is .Some(saw) {
+            if n < dues.len() {
+                let d: view Due = dues[n]
+                if d.wrong(x, saw, mut extras, mut careful)? is .Some(what) { return .Wrong { why: if d.told.is_empty() { what } else { "${d.told}: $what" } } }
+            }
+            n += 1
+            continue
+        }
+        return if n == dues.len() { .Done } else { .Wrong { why: "I looked ${dues.len()} times, and was told $n times what was there" } }
+    }
+    .Quiet
 }

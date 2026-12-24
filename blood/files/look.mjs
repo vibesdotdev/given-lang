@@ -799,9 +799,9 @@ function soon(answer, many = 1) {
   return Promise.race([answer, new Promise((_, no) => { over = setTimeout(() => no(new Error('The page is busy with something that never ends, and does not answer any more.')), 60_000 + 200 * many) })]).finally(() => clearTimeout(over))
 }
 
-/** Each step is a list: what to do, and with what. Gives what was seen by each step that looks at something, and stops when one can't be done. */
-async function walk(tab, steps, trouble) {
-  const saw = []
+/** Each step is a list: what to do, and with what. Says what was seen by each step that looks at something as soon as it is, and stops when one can't be done. */
+async function walk(tab, steps, trouble, say) {
+  const saw = { push: (...all) => all.forEach((x) => say({ saw: x ?? null })) }
   const hand = async (...what) => {
     const e = (await tab.evaluateHandle((x) => look.hand(...x), what)).asElement()
     if (!e) throw new Error(`I can't find "${what[1] ?? what[0].box ?? what[0].press}".`)
@@ -853,19 +853,23 @@ async function walk(tab, steps, trouble) {
       while (to < steps.length && inside.includes(steps[to][0])) to++
       const done = await soon(tab.evaluate((all) => look.steps(all), steps.slice(i, to)), to - i)
       saw.push(...done.saw)
-      if (done.failed) return { saw, stopped: { at: i + done.failed.at, why: done.failed.why.split('\n')[0] } }
+      if (done.failed) return { stopped: { at: i + done.failed.at, why: done.failed.why.split('\n')[0] } }
       if (done.reload !== undefined) { i += done.reload; await reopened(tab) } else i = to - 1
-    } catch (e) { return { saw, stopped: { at: i, why: trouble[0] ?? plain(e.message) } } }
+    } catch (e) { return { stopped: { at: i, why: trouble[0] ?? plain(e.message) } } }
   }
-  return { saw }
+  return { done: true }
 }
 
-/** One message in, one answer out: {dir, start, address, steps}, or {texts} to have these put in the order a browser gives them. */
+/** One message in, on a line: {dir, start, address, steps}, or {texts} to have these put in the order a browser gives them. What is seen comes out a line
+ * at a time, so that whoever reads it can end this at the first thing that is wrong: it ends with its input. */
 export async function main() {
-  let text = ''
-  for await (const part of process.stdin.setEncoding('utf8')) text += part
+  let ends = () => {}
+  const text = await new Promise((done) => {
+    let all = ''
+    process.stdin.setEncoding('utf8').on('data', (part) => { all += part; if (part.includes('\n')) done(all) }).on('end', () => { done(all); ends() })
+  })
   const { dir, start, address, steps, texts } = JSON.parse(text)
-  const say = (answer) => process.stdout.write(JSON.stringify(answer))
+  const say = (answer) => process.stdout.write(`${JSON.stringify(answer)}\n`)
   if (texts) {
     const { compare } = new Intl.Collator('en-US')
     const all = [...texts].sort(compare)
@@ -873,6 +877,7 @@ export async function main() {
   }
   const playwright = installed('playwright', dir)
   if (!playwright) return say({ needs: NEEDS })
+  ends = () => process.exit() // the browser goes with it, and so does what serves the page
   const starting = start.length ? started(dir, start, address) : { at: HERE, stop: () => {} }
   let browser
   try { browser = await module.createRequire(join(dir, 'page.js'))(playwright).chromium.launch() } catch (e) { (await starting).stop(); return say({ needs: `${NEEDS}\n${e.message.split('\n')[0]}` }) }
@@ -890,19 +895,22 @@ export async function main() {
       const give = handed(dir)
       await tab.route(`${home}/**`, async (r) => { const given = give(r.request().url()); await r.fulfill(given ?? { status: 404 }) })
     }
-    tab.on('response', async (r) => {
+    const answered = async (r) => {
       const { pathname, origin } = new URL(r.url())
       if (r.status() < 400 || origin !== home || pathname === '/favicon.ico' || !['document', 'script', 'stylesheet'].includes(r.request().resourceType())) return
       broken.push(r.status() < 500 ? `${pathname} is not there` : undefined)
       if (r.status() >= 500) broken[broken.length - 1] = (await r.text().catch(() => '')).split('\n')[0] || `${pathname} can't be given`
-    })
+    }
+    tab.on('response', answered)
     await tab.goto(`${at}${at.includes('?') ? '&' : '?'}given-look`, { waitUntil: 'load', timeout: 30000 })
     let not
     if (!broken.length && !trouble.length) await offered(tab).catch((e) => { not = e.message })
     not = broken.find((x) => x) ?? trouble[0] ?? not
-    say(not ? { saw: [], stopped: { at: 0, why: not } } : await walk(tab, steps, trouble))
+    tab.off('response', answered) // nothing is made anew after this, and there are very many of them
+    say(not ? { stopped: { at: 0, why: not } } : await walk(tab, steps, trouble, say))
   } finally {
     await browser.close()
     stop()
+    process.stdin.destroy()
   }
 }

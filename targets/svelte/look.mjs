@@ -96,8 +96,10 @@ let app = show()
 window.given = (${given})(logic, ${JSON.stringify(names)}, ${existsSync(join(dir, 'kept.ts')) ? 'undefined' : '() => { unmount(app); clocks.length = 0; app = show() }'})`
   // Time goes by when it is told to.
   const page = () => `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>page</title><script>const clocks = []; window.clocks = clocks; window.setInterval = (run) => clocks.push(run)</script><body><script type="module">${inside(start, join(dir, 'App.svelte'))}</script></body>`
-  return (pathname, whole) => {
-    if (pathname === '/' || whole) return ['text/html', page()]
+  const made = new Map() // nothing changes while it is looked at, so each file is made once, and the browser keeps it too
+  const once = (pathname) => { if (!made.has(pathname)) made.set(pathname, make(pathname)); return made.get(pathname) }
+  return (pathname, whole) => (pathname === '/' || whole ? ['text/html', page()] : once(pathname))
+  function make(pathname) {
     const asked = fileOf(pathname)
     const path = [asked, `${asked}.ts`, `${asked}.js`].find((p) => /\.\w+$/.test(p) && existsSync(p))
     if (!path) return undefined
@@ -118,7 +120,7 @@ function main(port, told, from) {
   if (!globalThis.Bun && !module.stripTypeScriptTypes) throw new Error(`Node ${process.versions.node} is too old to run TypeScript: it has to be 22.18 or later.`)
   const give = served(dir, names, svelte, module.createRequire(join(dir, 'page.js'))(join(svelte, 'compiler/index.js')).compile)
   createServer((asked, answer) => {
-    const say = (code, type, text) => { answer.writeHead(code, { 'content-type': `${type}; charset=utf-8` }); answer.end(text) }
+    const say = (code, type, text) => { answer.writeHead(code, { 'content-type': `${type}; charset=utf-8`, 'cache-control': type === 'text/javascript' ? 'max-age=86400, immutable' : 'no-store' }); answer.end(text) }
     // Every address of the app is the app.
     try { const given = give(new URL(asked.url, 'http://x').pathname, asked.headers['sec-fetch-dest'] === 'document'); if (given) say(200, ...given); else say(404, 'text/plain', '') } catch (e) { say(500, 'text/plain', e.message) }
   }).listen(port, '127.0.0.1')
