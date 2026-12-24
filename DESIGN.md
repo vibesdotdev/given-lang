@@ -429,8 +429,8 @@ the Tab key goes to out from under a header that stays.
 - **Only what someone typed in is changed.** The other boxes follow what is so, also while the form is open. For one box that two people typed in, the last to save wins, and nobody is told.
 - **Cancel and Escape change nothing.** Before the page is left with something typed and not saved, the browser asks.
 - **What something belongs to can be changed there** if the form names it, as with an input. Otherwise it stays settled.
-- **`--look` opens it, fills it in and saves it,** and looks at what is in its boxes before, and after a refusal. `tests/look-edit.test.ts` breaks the form in 12 ways, and each is noticed.
-  It doesn't measure where things are inside the open form.
+- **`--look` opens it, fills it in, saves it and cancels it,** with the mouse and the keyboard, looks at what is in its boxes before and after a refusal, and measures it while it is open.
+  `tests/look-edit.test.ts` breaks the form in 20 ways, and each is noticed.
 
 ### Where things go
 

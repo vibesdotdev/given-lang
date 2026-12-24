@@ -69,7 +69,7 @@ passed with that and the keeping of one's place for the keyboard added. For Reac
 
 ## A form that opens
 
-`Show a form to change an issue with title and due.` puts a button in each line. It is pressed, with the mouse and with the keyboard, and then:
+`Show a form to change an issue with title and due.` puts a button in each line, "Change", or "Change title and due" when there are several. It is pressed, with the mouse and with the keyboard, and then:
 
 - The form is open, has a name, and the keyboard is in it. Nothing in it is cut off, on a phone or on a desktop, and all of it can be read.
 - Its boxes have what is so. Changing one of them leaves the others as they are, and changing all of them is one change.

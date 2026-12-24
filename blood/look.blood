@@ -908,7 +908,7 @@ priv fn Screen.walk(mut x: Screen, start: Vec<given.World>, plan: Vec<Tried>, mu
                 k.end()
                 // Nothing may be sent at all. Being refused for another reason would hide that it was.
                 let name = x.thing(t).fields[f.fields[at]].name.clone()
-                k.see("", .Unsent { world: full.clone(), says: "a ${x.thing(t).name} is sent with ${if kind == .Ref { "no $name chosen" } else { "\"${bad[b]}\" for its $name" }}" })
+                k.see("", .Unsent { world: full.clone(), says: "${an(x.thing(t).name)} is sent with ${if kind == .Ref { "no $name chosen" } else { "\"${bad[b]}\" for its $name" }}" })
                 out.cases += 1
                 out.by_hand += 1
             }
@@ -946,7 +946,7 @@ priv fn Screen.bad_boxes(x: Screen, w: given.World, p: Whereabouts, t: u64, id: 
         k.put(x, w, p)
         k.kind(h.boxed(x.label(t, field)), b)
         k.key("Tab")
-        k.see("with \"$b\" typed for the ${x.thing(t).fields[field].name} of a ${x.thing(t).name}", x.page(w, x.blanks(), p))
+        k.see("with \"$b\" typed for the ${x.thing(t).fields[field].name} of ${an(x.thing(t).name)}", x.page(w, x.blanks(), p))
         k.dues[k.dues.len() - 1].undone = true
         out.cases += 1
         out.by_hand += 1
@@ -963,7 +963,7 @@ priv fn Screen.bad_edit(x: Screen, w: given.World, p: Whereabouts, edit: u64, do
         k.start("try")
         k.at(form.pressed(SAVE))
         k.end()
-        k.see("", .Unsent { world: w.clone(), says: "a ${x.thing(e.table).name} is changed with \"$b\" for its ${x.thing(e.table).fields[f].name}" })
+        k.see("", .Unsent { world: w.clone(), says: "${an(x.thing(e.table).name)} is changed with \"$b\" for its ${x.thing(e.table).fields[f].name}" })
         k.does("again")
         out.cases += 1
         out.by_hand += 1
