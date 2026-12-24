@@ -187,3 +187,13 @@ test "taking longer finishes what gave up" {
     assert given.check_together(job, 2, mut purse)[0].ran_out()
     assert given.check_together(job, 2, mut long)[0].holds
 }
+test "one that is much larger than the others gets all that they leave" {
+    let m = given.Machine.new(lower(read([File { path: "/app.given", text: chain(5, true) }], "/app.given", [])?))?
+    let large = given.Job { m: m.clone(), promise: .None }
+    let alone = given.Purse { left: 50000000 }
+    assert given.check_together([large.clone()], 2, mut alone)[0].holds
+    // A third of this is too little for it, and what is left after that is enough, though not twice as much.
+    let purse = given.Purse { left: (50000000 - alone.left) * 8 / 5 }
+    let all = given.check_together([given.Job { m: m.clone(), promise: .Some(0) }, given.Job { m: m.clone(), promise: .Some(1) }, large.clone()], 2, mut purse)
+    assert all.all { v => v.holds }
+}

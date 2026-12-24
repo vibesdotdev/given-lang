@@ -318,12 +318,13 @@ pub fn check_together(jobs: Vec<Job>, scope: u64, mut purse: Purse) -> Vec<Verdi
         }
         short.push(i)
     } }
-    // The ones with the fewest things are the most likely to finish. It is each time from the start, so it is only worth it with a lot more than before.
+    // The ones with the fewest things are the most likely to finish. It is each time from the start, so it is only worth it with more than before.
     short.sort_by { (a: u64, b: u64) -> Ordering => let how = all[a].v.upto.things.len().cmp(all[b].v.upto.things.len()); if how == .Equal { a.cmp(b) } else { how } }
     while !short.is_empty() {
         let many = purse.left / (share * 2 + 1)
         if many > short.len() { many = short.len() }
-        if many == 0 { break }
+        // With less than that, all of it is for one: better one answer than something left that nobody used.
+        if many == 0 { if purse.left > share + share / 5 { many = 1 } else { break } }
         share = purse.left / many
         let left: Vec<u64> = []
         for k in 0..many {
