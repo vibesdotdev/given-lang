@@ -32,6 +32,7 @@ fn Meaning.as_shown(m: Meaning) -> Option<Shown> {
         .Form { thing, .. } => .Some(.Form { thing: thing.clone() })
         .Links => .Some(.Links)
         .Pages => .Some(.Pages)
+        .SignIn => .Some(.SignIn)
         _ => .None
     }
 }
@@ -47,6 +48,7 @@ fn Spec.shown_said(s: Spec, x: Shown) -> str {
         .Links => "the links to the sections"
         .Section { title } => "the section \"$title\""
         .Pages => "the links to the pages"
+        .SignIn => "the form to sign in"
         .Its { set, .. } => "its $set"
         .FormFor { thing, .. } => "the form to add ${an(thing)}"
     }
@@ -303,6 +305,7 @@ fn Reader.on_page(mut r: Reader) -> Shown fails { Trouble } {
     }
     if r.eat("links to sections") { return .Links }
     if r.eat("links to pages") { return .Pages }
+    if r.eat("form to sign in") { return .SignIn }
     if r.peek(0) == "section" && r.i + 1 < r.toks.len() && r.toks[r.i + 1].quoted { r.i += 2; return .Section { title: r.toks[r.i - 1].raw.clone() } }
     let all: Vec<Shown> = []
     let names: Vec<str> = []

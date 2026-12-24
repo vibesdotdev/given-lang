@@ -6,7 +6,7 @@ would have to write that part, which is the part where mistakes cost the most.
 **The idea.** The sentences say *that* people sign in, by what, and who may come in. How they prove who they are is a plugin, like a target. Everything around it, where most mistakes are
 made, is in the server and is the same for every way: nobody has to know it, and no sentence and no plugin can leave it out.
 
-**The first step below works,** with TypeScript as the server. And so does `Only people who are signed in may use this.` These are written here and aren't there yet: `Anyone may sign up.`, `Show a form to sign in.`, a password or any other plugin, and being reached from other computers.
+**The first step below works,** with TypeScript as the server. And so do `Only people who are signed in may use this.`, `Anyone may sign up.` and `Show a form to sign in.` These are written here and aren't there yet: a password or any other plugin, and being reached from other computers.
 
 **Not true yet: whoever removes themselves is nobody from then on.** So what that sets off is judged as if nobody asked. An admin removes herself, `Whenever a person is removed, remove
 tasks with owner equals that person.` wants to take her tasks along, and `Only remove a task when I am an admin.` refuses all of it: nothing is removed, and she is told that she has to be an
@@ -39,7 +39,7 @@ People sign in with a password.
 | **The first person to sign in is an admin.** | While there is nobody at all, the server says [one link](#the-first-link), in its own window. Whoever opens it is added as the first person, with this so for them. After that it is only a flag like any other. |
 | **… to invite that person** | Makes a link that lets someone in as that person, once, within 7 days, and shows it to whoever pressed the button. They hand it on themselves, so nothing has to be sent. It is also the way back in for someone who lost theirs. |
 | **Only invite a person when …** | Whoever may do this can become anyone. So a button that invites, and no such sentence, is refused. With one, `given check` still says who that is: see [what it is held to](#what-it-is-held-to). |
-| **Anyone may sign up.** | Without it, people come in by a link only. With it there is a form with the fields that `Show a form to add a person` has, and "Only add a person when …" is asked as for nobody. |
+| **Anyone may sign up.** | Without it, people come in by a link only. With it there is a form with the fields that `Show a form to add a person` has, and "Only add a person when …" is asked as for nobody. So one that lets only an admin add people is refused beside it, with what to say instead: `Only add a person when its admin equals false or I am an admin.` Someone is only asked for what they may say: what the first one gets by being the first, such as being an admin, isn't in the form. It goes before `Only people who are signed in may use this.`, for this one thing. While nobody is there, only the first link lets someone in. |
 | **Signing in lasts 30 days.** | After that they sign in again. This is so if nobody says anything. |
 
 **Before someone signs in,** `me` is nobody, as now: everything about me is not so. There is no sentence for "Only someone who is signed in may …" besides the ones there are, as they say it
@@ -47,7 +47,8 @@ about each thing: `Only add an issue when I am signed in.`, `Only show an issue 
 with only the way in, the server sends them nothing, and nothing can be asked for. It says both of the sentences above for every thing there is, so the checker needs nothing new for it. It also goes before `Everyone may know …`: that is everyone who is
 signed in. Two things are still there for anyone: whether there is anybody at all, as the first one has to come in somehow, and the page itself, with its title, its labels and the names of its buttons. What nobody else should read doesn't belong in a sentence.
 
-**On the page** there is a form to sign in and a "Sign out" button, where `Show a form to sign in.` puts them, and otherwise at the top. "Sign out everywhere" is beside it.
+**On the page** it says who is signed in, with "Sign out" and "Sign out everywhere", or how to come in. That is where `Show a form to sign in.` puts it, also in a header or on a page of its own, and otherwise at the top. With `Only people who are signed in may use this.` it is at the top until someone is in, as there is nothing else then.
+Links that were made and what is said about them stay at the top, so that nobody misses them. As long as there is no password, there is nothing to fill in there: only a link to sign up, where anyone may.
 
 ### When two are the same
 
@@ -153,6 +154,8 @@ it to. Each of them hears it until they say that they know, and neither can put 
 - **Whoever runs the server can be anyone,** and can read everything.
 - **HTTPS isn't made by Given.** Without it, anyone on the way can take a cookie. So a server that is reached from elsewhere doesn't start without the address it is reached at: `--at https://repairs.example.com`. It has to begin with https, only what is asked for at that name is answered, and only pages from there. Whether HTTPS really ends in front of it, the server can't see.
 - **An email isn't checked to be theirs,** as nothing is sent. Someone who is let in by a link was known to whoever handed it to them. With `Anyone may sign up.` nobody was, and `given check` says so.
+- **Nothing slows down signing up.** A program can add as many people as the disk holds. That is so for anything that someone who isn't signed in may add.
+- **Whoever signed up has no way back** once their 30 days are over, or in another browser, until there is a password: only a link from somebody who may invite. `given check` says so when nobody can.
 - **A second step after the password,** more than one kind of person, and one session list for people to look at: not yet.
 
 ## In this order

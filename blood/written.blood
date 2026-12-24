@@ -182,6 +182,7 @@ pub fn Json.meaning(mut j: Json, x: Meaning) {
         .Page { name, at } => { j.says("kind", "page"); j.says("name", name); j.says("at", at) }
         .PageOf { thing, at, by } => { j.says("kind", "page of"); j.says("thing", thing); j.says("at", at); j.says("by", by) }
         .Pages => j.says("kind", "pages")
+        .SignIn => j.says("kind", "sign in")
         .Facts { thing, fields } => { j.says("kind", "facts"); j.says("thing", thing); j.texts("fields", fields) }
         .Ask { thing } => { j.says("kind", "ask"); j.says("before", "remove"); j.says("thing", thing) }
         .Header { stays } => { j.says("kind", "header"); j.key("stays"); j.flag(stays) }
@@ -214,6 +215,7 @@ fn Json.shown(mut j: Json, x: Shown) {
         .Links => { j.key("links"); j.flag(true) }
         .Section { title } => j.says("section", title)
         .Pages => { j.key("pages"); j.flag(true) }
+        .SignIn => { j.key("signin"); j.flag(true) }
         .Its { set, by } => { j.says("list", set); j.says("by", by) }
         .FormFor { thing, by } => { j.says("form", thing); j.says("by", by) }
     }

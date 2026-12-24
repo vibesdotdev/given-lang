@@ -392,6 +392,7 @@ fn Spec.sentence(s: Spec, as_meant: Meaning) -> str {
         .Page { name, at } => "show a page called \"$name\" at \"$at\""
         .PageOf { thing, at, by } => "each $thing has a page at \"${if at == "/" { "" } else { at }}/\" followed by its $by"
         .Pages => "show links to the pages"
+        .SignIn => "show a form to sign in"
         .Facts { thing, fields } => "show the ${listed(fields, "and")} of each $thing on its page"
         .Ask { thing } => "ask before removing ${an(thing)}"
         .Header { stays } => "show a header ${if stays { "that stays " } else { "" }}at the top"

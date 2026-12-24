@@ -81,6 +81,8 @@ describe('the sentences', () => {
     ...['Only people who are signed in may use this.', 'Only signed-in people can use this app.', 'Only users who are logged in can use the app.', 'Everyone has to sign in first.', 'You must be signed in to use this.', 'People need to log in before they can use the app.', 'Nobody can use this without signing in.', 'No one may see the app unless they are signed in.']
       .map((said): [string, string] => [said, 'Only people who are signed in may use this.']),
     ['Only admins can invite people.', 'Only invite a person when I am admin.'],
+    ...['Everyone can sign up.', 'Let anyone create an account.', 'New users can register.', 'People can sign up by themselves.', 'Users can sign themselves up.'].map((said): [string, string] => [said, 'Anyone may sign up.']),
+    ...['Show a login form.', 'Add a sign-in form.', 'There should be a way to log in.'].map((said): [string, string] => [said, 'Show a form to sign in.']),
   ])('%s', (said, is) => {
     const { out, err } = reads(`A person has a name, an email and an admin flag.\nGiven the signed-in person as me.\nPeople sign in with their email.\n${said}\n`)
     expect(err).toBe('')
@@ -92,6 +94,9 @@ describe('the sentences', () => {
     ['A person has an email.\nOnly people who are signed in may use that.', /I expected "this"/],
     ['A person has an email and an age number.\nPeople sign in with their age.', /age is not a text/],
     ['A person has an email.\nPeople sign in with their name.', /has no "name"/],
+    ['A person has an email.\nAnyone may sign up.', /nothing says what anyone signs in with/],
+    ['A person has an email.\nShow a form to sign in.', /nothing says what anyone signs in with/],
+    ['A person has an email.\nPeople sign in with their email.\nShow a form to sign in.\nShow a form to sign in.', /has a form to sign in already \(statement 3\)/],
     ['A person has an email.\nEach person has an "In" button to invite that person.', /nothing says how anyone signs in/],
     ['A person has an email.\nPeople sign in with their email.\nEvery hour, invite all people.', /only a button can invite/],
     ['A person has an email.\nPeople sign in with their email.\nSigning in lasts 5 minutes.', /whole days/],
@@ -198,7 +203,7 @@ console.log('first:' + s.first() + ':')
     const [a, b] = await Promise.all([ada.enter(one.first, { name: 'Ada', email: ' Ada@x.org ' }), stranger.enter(one.first, { name: 'Eve', email: 'eve@x.org' })])
     expect([a.done, b.cannot]).toEqual([true, expect.stringMatching(/of no use/)])
     const view = await ada.view()
-    expect(view.signing).toEqual({ in: true, name: 'Ada', anyone: true, notices: [], came: [] })
+    expect(view.signing).toEqual({ in: true, name: 'Ada', anyone: true, open: false, notices: [], came: [] })
     expect(view.world.people.length).toBe(1)
     expect((await stranger.view()).signing.in).toBe(false)
     expect(new Database(one.file, { readonly: true }).query('SELECT email, admin FROM people').all()).toEqual([{ email: 'Ada@x.org', admin: 1 }])
@@ -398,6 +403,7 @@ Get the number of tasks as work.
 Everyone may know the work.
 Show the work.
 Show people as a list with name.
+Show a form to sign in.
 Show tasks as a list with title.
 Show a form to add a task with title and owner.
 Show a form to add a person with name and email.
@@ -416,7 +422,7 @@ describe('only people who are signed in', () => {
     const nobody = client(it.url)
     ada = client(it.url)
     const none = { me: 0, world: {}, sets: {}, numbers: {} }
-    expect(await nobody.view()).toEqual({ ...none, signing: { in: false, name: '', anyone: false, notices: [], came: [] } })
+    expect(await nobody.view()).toEqual({ ...none, signing: { in: false, name: '', anyone: false, open: false, notices: [], came: [] } })
     expect((await ada.enter(it.first, { name: 'Ada', email: 'ada@x.org' })).done).toBe(true)
     expect((await ada.ask({ do: 'add', set: 'tasks', with: { title: 'Secret plan', owner: 1 } })).done).toBe(true)
     expect((await ada.view()).numbers).toEqual({ work: 1 })
@@ -446,9 +452,85 @@ describe('only people who are signed in', () => {
     await tab.getByRole('button', { name: 'Come in as Bob' }).click()
     await has(tab, 'Signed in as Bob')
     await until('all of it', async () => (await tab.locator('form').count()) > 0 && (await tab.locator('main').count()) === 1)
+    expect([await tab.getByText('Signed in as').count(), await tab.locator('main').getByText('Signed in as').count()]).toEqual([1, 1]) // where the sentence puts it, and nowhere else
     await tab.getByRole('button', { name: 'Sign out' }).nth(0).click()
     await has(tab, 'You aren’t signed in')
     expect(await things(tab)).toBe(0)
+    expect(wrong).toEqual([])
+  }, 60_000)
+})
+
+// With pages of their own, a header, and nobody who has to let them in.
+const OPEN = `A person has a name, an email and an admin flag.
+Given the signed-in person as me.
+People sign in with their email.
+The first person to sign in is an admin.
+Only people who are signed in may use this.
+Anyone may sign up.
+Only add a person when its admin equals false or I am an admin.
+Only change admin of a person when I am an admin.
+A note has a text and belongs to a person as owner.
+Only add a note when its owner is me.
+Whenever a person is removed, remove notes with owner equals that person.
+Show a header at the top.
+Show a form to sign in.
+Put the form to sign in in the header.
+Show a page called "Notes" at "/".
+Show a page called "People" at "/people".
+Show notes as a list with text.
+Show people as a list with name.
+Show a form to add a person with name and email.
+Put the notes on the page "Notes".
+Put the people and the form to add a person on the page "People".
+`
+describe('anyone may sign up', () => {
+  const it = shown(place(OPEN, 'Svelte'))
+  let ada: Client
+  test('it says who can come in, and that nobody makes a way back', () => {
+    expect(it.built).toMatch(/lets anyone in who says an email\. Nobody checks that it is theirs/)
+    expect(it.built).toMatch(/for 30 days in the same browser, and then nothing lets them in again/)
+    expect(it.built).not.toMatch(/isn't signed in from adding a person|is able to hand that out/)
+  })
+  test('nobody signs up before the first one, who has a link', async () => {
+    ada = client(it.url)
+    expect((await ada.enter('', { name: 'Eve', email: 'eve@x.org' })).cannot).toMatch(/of no use/)
+    expect((await ada.enter(it.first, { name: 'Ada', email: 'ada@x.org' })).done).toBe(true)
+    expect((await ada.view()).world.people.length).toBe(1)
+  })
+  test('someone adds themselves, and is in, as nobody but themselves', async () => {
+    const eve = client(it.url), other = client(it.url)
+    expect((await eve.view()).signing).toMatchObject({ in: false, anyone: true, open: true })
+    expect((await eve.post('/given/enter', { link: '', look: true })).up.map((f: any) => f.name)).toEqual(['name', 'email'])
+    expect((await eve.enter('', { name: 'Eve', email: '' })).refused).toMatch(/what you sign in with/)
+    expect((await eve.enter('', { name: 'Eve', email: ' ADA@x.org' })).refused).toMatch(/email/)
+    expect((await eve.enter('', { name: 'Eve', email: 'eve@x.org', admin: true })).done).toBeUndefined()
+    expect((await eve.ask({ do: 'add', set: 'people', with: { name: 'Eve', email: 'eve@x.org', admin: true } })).done).toBeUndefined()
+    expect(eve.cookie).toBe('')
+    expect((await eve.enter('', { name: 'Eve', email: 'eve@x.org' })).done).toBe(true)
+    expect((await eve.view()).signing.name).toBe('Eve')
+    expect((await other.enter('made-up')).cannot).toMatch(/of no use/) // a link that is wrong is not a sign-up
+    expect((await other.view()).world).toEqual({})
+    expect((await ada.view()).world.people.map((p: any) => p.name)).toEqual(['Ada', 'Eve'])
+  })
+  test.skipIf(!process.env.NODE_PATH && !existsSync('/opt/pw-browsers'))('in a browser, from the first page to being in', async () => {
+    if (!it.open) return
+    const tab = await it.open.newPage({}), wrong: string[] = []
+    tab.on('pageerror', (e) => wrong.push(e.message))
+    const has = (what: string) => until(what, async () => (await tab.evaluate(() => document.body.innerText).catch(() => '')).includes(what))
+    await tab.goto(it.url)
+    await has('You aren’t signed in')
+    await tab.getByRole('link', { name: 'sign up' }).nth(0).click()
+    await has('Were you given a link?')
+    await tab.locator('input').nth(0).fill('Bob')
+    await tab.locator('input').nth(1).fill('bob@x.org')
+    await tab.getByRole('button', { name: 'Sign up' }).click()
+    await has('Signed in as Bob')
+    expect([await tab.getByText('Signed in as').count(), await tab.locator('header').getByText('Signed in as').count()]).toEqual([1, 1])
+    await tab.goto(`${it.url}/people`) // the header is on each page
+    await has('Eve')
+    await has('Signed in as Bob')
+    await tab.getByRole('button', { name: 'Sign out' }).nth(0).click()
+    await has('You aren’t signed in')
     expect(wrong).toEqual([])
   }, 60_000)
 })

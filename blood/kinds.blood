@@ -1451,6 +1451,7 @@ fn Way.order(mut w: Way, t: u64) -> Order fails { Trouble } {
 /// "There should be a button to delete a note", "Let users mark notes as done", "Every note should have a delete button"
 fn Way.offer(mut w: Way) fails { Trouble } {
     if w.eat("there should be") || w.eat("there must be") || w.eat("there is") || w.any("add show") || w.eat("we need") || w.eat("i want") || w.eat("i need") {
+        if w.eat("way to sign in") || w.eat("button to sign in") || w.eat("form to sign in") || w.eat("form for signing in") { w.must(w.spec.signs_by().is_some())?; return w.say(.SignIn) }
         if w.eat("form") {
             w.must(w.any("to for"))?
             let what = doing(w.word()?)
@@ -1759,6 +1760,7 @@ fn Way.on_page(mut w: Way) -> Shown fails { Trouble } {
         return x
     }
     if w.eat("section") { w.must(w.i < w.end && w.toks[w.i].quoted)?; w.i += 1; return .Section { title: w.toks[w.i - 1].raw.clone() } }
+    if w.eat("form to sign in") { w.must(w.spec.page.any { p => p.m is .SignIn })?; return .SignIn }
     if w.eat("links to pages") { w.must(w.spec.page.any { p => p.m is .Pages })?; return .Pages }
     if w.eat("links to sections") || w.eat("navigation") || w.eat("section links") { w.must(w.spec.page.any { p => p.m is .Links })?; return .Links }
     let from = w.i

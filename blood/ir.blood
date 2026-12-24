@@ -86,6 +86,7 @@ pub enum Shown {
     Links,
     Section { title: str },
     Pages, // the links to them
+    SignIn, // who is signed in, and the way in and out
     Its { set: str, by: str }, // on the page of each of something: only those that belong to it, by this field
     FormFor { thing: str, by: str }, // the same for what is added there
 }
@@ -142,6 +143,7 @@ pub enum Meaning {
     Page { name: str, at: str },
     PageOf { thing: str, at: str, by: str }, // one for each, at this address and then its id or another field
     Pages, // links to those that are there once
+    SignIn, // who is signed in, and the way in and out
     Facts { thing: str, fields: Vec<str> }, // on the page of each
     Ask { thing: str }, // before a button removes one
     Put { what: Vec<Shown>, spot: Spot },
@@ -191,7 +193,7 @@ pub struct Spec {
 
 /// Has this a place of its own on the page? A button that each of a set has is wherever they are.
 pub fn Meaning.on_page(x: Meaning) -> bool {
-    match x { .Head { .. } | .Show { .. } | .Text { .. } | .Tell { .. } | .Value { .. } | .Form { .. } | .Link { .. } | .Links | .Header { .. } | .Put { .. } | .Page { .. } | .PageOf { .. } | .Pages | .Facts { .. } | .Ask { .. } => true, .Button { m } => m.set.is_none(), _ => false }
+    match x { .Head { .. } | .Show { .. } | .Text { .. } | .Tell { .. } | .Value { .. } | .Form { .. } | .Link { .. } | .Links | .Header { .. } | .Put { .. } | .Page { .. } | .PageOf { .. } | .Pages | .SignIn | .Facts { .. } | .Ask { .. } => true, .Button { m } => m.set.is_none(), _ => false }
 }
 
 // ---- words

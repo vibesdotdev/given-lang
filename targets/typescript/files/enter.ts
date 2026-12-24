@@ -1,4 +1,4 @@
-// The page that a link opens. It has a button, as programs that look at links would use it up otherwise, and it belongs to no app: whatever the
+// The page that a link opens, and where someone signs up. It has a button, as programs that look at links would use it up otherwise, and it belongs to no app: whatever the
 // page is written with, this is the same.
 
 export const PAGE = `<!doctype html>
@@ -33,11 +33,10 @@ const ask = async (more) => {
 const made = (kind, is) => Object.assign(document.createElement(kind), is)
 const capital = (x) => x[0].toUpperCase() + x.slice(1)
 let fields = []
-if (!link) why.textContent = 'Open the link that you were given once more. It isn\\u2019t kept in the address.'
-else ask({ look: true }).then((is) => {
-  if (is.cannot) { why.textContent = is.cannot; return }
-  at('what').textContent = is.first ? 'You are the first one here' : 'You were invited as ' + is.name
-  fields = is.first ?? []
+ask({ look: true }).then((is) => {
+  if (is.cannot) { why.textContent = link ? is.cannot : 'Open the link that you were given once more. It isn\\u2019t kept in the address.'; return }
+  at('what').textContent = is.up ? 'Sign up' : is.first ? 'You are the first one here' : 'You were invited as ' + is.name
+  fields = is.up ?? is.first ?? []
   for (const f of fields) {
     const box = f.options ? made('select', {}) : made('input', { type: f.type === 'flag' ? 'checkbox' : f.type === 'number' || f.type === 'date' ? f.type : 'text' })
     box.name = f.name
@@ -46,7 +45,8 @@ else ask({ look: true }).then((is) => {
     f.type === 'flag' ? label.append(box, capital(f.name)) : label.append(capital(f.name), box)
     form.append(label)
   }
-  form.append(made('button', { textContent: is.first ? 'Start' : 'Come in as ' + is.name }))
+  form.append(made('button', { textContent: is.up ? 'Sign up' : is.first ? 'Start' : 'Come in as ' + is.name }))
+  if (is.up) form.append(made('p', { textContent: 'Were you given a link? Then open that instead, as you are here already.' }))
   form.hidden = false
   form.querySelector('input, select, button').focus()
 })

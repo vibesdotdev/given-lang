@@ -18,6 +18,7 @@
     { "write": "pages.css", "copy": "files/pages.css", "if": "page.pages" },
     { "write": "Nowhere.svelte", "copy": "files/Nowhere.svelte", "if": "page.pages" },
     { "write": "Signing.svelte", "copy": "files/Signing.svelte", "if": "page.signs" },
+    { "write": "SignIn.svelte", "copy": "files/SignIn.svelte", "if": "page.signs" },
     { "write": "kept.ts", "copy": "files/kept.ts", "if": "page.shows" },
     { "write": "ask.ts", "by": "ask", "if": "page.confirms" },
     { "write": "Ask.svelte", "copy": "files/Ask.svelte", "if": "page.confirms" },

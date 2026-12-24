@@ -13,6 +13,7 @@ pub enum Signing {
     First { thing: str, with: Vec<(str, Lit)> }, // and what is so for the first of them
     Lasts { days: i64 },
     Needed { thing: str }, // nobody else sees or changes anything
+    Open { thing: str }, // anyone may add themselves
 }
 
 pub const INVITED: str = "invited"
@@ -25,6 +26,8 @@ pub fn Spec.first_one(s: Spec) -> Option<Vec<(str, Lit)>> { for x in s.signs { i
 pub fn Spec.signed_for(s: Spec) -> i64 { let days = LASTS; for x in s.signs { if x.m is .Lasts { days: d } { days = d } }; days }
 /// The statement that keeps everything for those who are signed in, if there is one.
 pub fn Spec.signs_only(s: Spec) -> Option<str> { for x in s.signs { if x.m is .Needed { .. } { return .Some(x.n.clone()) } }; .None }
+/// The statement that lets anyone add themselves, if there is one.
+pub fn Spec.signs_up(s: Spec) -> Option<str> { for x in s.signs { if x.m is .Open { .. } { return .Some(x.n.clone()) } }; .None }
 /// Is this flag ours, of who can be let in?
 pub fn Thing.lets_in(t: Thing) -> bool { t.at.any { a => a.0 == OURS } }
 pub fn Spec.ours(s: Spec, thing: str, field: str) -> bool { field == INVITED && s.things.any { t => t.name == thing && t.lets_in() } }
@@ -80,6 +83,10 @@ fn Reader.signing(mut r: Reader) -> Option<Meaning> fails { Trouble } {
         r.only_signs(thing)?
         if r.spec.me.is_none() { r.spec.me = .Some((thing.clone(), "${r.s.n}")) }
         return .Some(.Signing { what: .Needed { thing } })
+    }
+    if r.eat("anyone may sign up") {
+        let .Some(by) = r.spec.signs_by() else { fail r.not("nothing says what anyone signs in with", "Before this, say: \"People sign in with their email.\"") }
+        return .Some(.Signing { what: .Open { thing: by.0.clone() } })
     }
     if r.peek(1) != "sign" || r.peek(2) != "in" { return .None }
     let t = r.thing_named("who can sign in")?
@@ -146,7 +153,8 @@ fn Reader.signs_right(r: Reader, m: Meaning) fails { Trouble } {
 
 /// "Users log in with their email address", "The first user is an admin", "People stay signed in for 30 days"
 fn Way.signing(mut w: Way) fails { Trouble } {
-    if w.pick(2) == 1 { return w.needs_signing_in()? }
+    if w.pick(3) == 1 { return w.needs_signing_in()? }
+    if w.pick(3) == 2 { return w.signs_up()? }
     if w.eat("first") {
         let t = if w.eat("to sign in") || w.eat("one to sign in") { let me = w.me ?? { fail w.lost() }; me } else {
             let t = w.spec.thing(singular(w.word()?)) ?? { fail w.lost() }
@@ -171,6 +179,19 @@ fn Way.signing(mut w: Way) fails { Trouble } {
     w.any("address")
     w.must(f.kind == .Text)?
     w.say(.Signing { what: .By { thing: w.spec.things[t].name.clone(), field: f.name.clone() } })
+}
+/// "Everyone can sign up", "People can sign up by themselves", "New users can register", "Let anyone create an account"
+fn Way.signs_up(mut w: Way) fails { Trouble } {
+    let let_them = w.any("let allow")
+    w.any("new")
+    let who = w.word()?
+    let me = w.me ?? { fail w.lost() }
+    w.must(among(who, "anyone anybody everyone everybody people users visitors strangers you") || w.spec.thing(singular(who)) == Option.Some(me))?
+    if let_them { w.any("to") } else { w.must(w.any("can may"))? }
+    w.must(w.eat("sign themselves up") || w.eat("sign up") || w.any("register join") || w.eat("create an account") || w.eat("create account") || w.eat("make an account") || w.eat("make account"))?
+    if w.any("by") { w.must(w.any("themselves themself yourself"))? } else { w.any("themselves freely") }
+    let by = w.spec.signs_by() ?? { fail w.lost() }
+    w.say(.Signing { what: .Open { thing: by.0.clone() } })
 }
 fn Way.use_it(mut w: Way) -> bool { w.any("use see open") && (w.eat("this app") || w.eat("the app") || w.eat("app") || w.eat("this") || w.eat("it")) }
 /// "Only signed-in people may use this", "You have to sign in to use the app", "Nobody can use this without signing in"
@@ -219,6 +240,7 @@ fn Spec.signing_said(s: Spec, x: Signing) -> str {
             "the first $thing to sign in ${listed(out, "and")}"
         }
         .Needed { thing } => "only ${s.table_named(thing)} who are signed in may use this"
+        .Open { .. } => "anyone may sign up"
         .Lasts { days } => "signing in lasts $days day${if days == 1 { "" } else { "s" }}"
     }
 }
@@ -229,6 +251,7 @@ fn Json.signing(mut j: Json, x: Signing) {
         .First { thing, with } => { j.says("thing", thing); j.lits("first", with) }
         .Lasts { days } => { j.key("days"); j.number(days) }
         .Needed { thing } => { j.says("thing", thing); j.key("only"); j.raw("true") }
+        .Open { thing } => { j.says("thing", thing); j.key("open"); j.raw("true") }
     }
 }
 
@@ -252,9 +275,11 @@ fn Spec.invites_known(s: Spec) -> Vec<Own<Guard>> {
 pub fn Spec.keeps_for_signed_in(mut s: Spec) {
     let .Some(n) = s.signs_only() else { return }
     let me: Vec<Pred> = [.Me { is_so: .None }]
+    let open: Option<str> = if s.signs_up().is_some() { if s.signs_by() is .Some(by) { .Some(by.0.clone()) } else { .None } } else { .None }
     for t in s.things {
         if !(s.sees.any { x => x.n == n && x.m.thing == t.name && x.m.field.is_none() }) { s.sees.push(Own { n: n.clone(), m: WhoSees { thing: t.name.clone(), field: .None, when: me.clone() } }) }
         for act in [given.Act.Add, given.Act.Change, given.Act.Remove] {
+            if act == .Add && open == Option.Some(t.name.clone()) { continue } // whoever signs up is nobody until they did
             if (s.guards.any { g => g.n == n && g.m.thing == t.name && g.m.act == act }) { continue }
             let when = me.clone()
             // Whoever removes themselves is nobody from there on, and what belonged to them goes after them. Nobody can start with one of those:
@@ -294,7 +319,8 @@ pub fn Spec.asked_guards(s: Spec) -> Vec<Own<Guard>> {
 fn flag(name: str) -> Pred { .Two { field: name.clone(), op: .Eq, value: .Lit { value: .Flag { value: true } } } }
 
 /// In the published form: {"set": "people", "by": "email", "days": 30, "first": {"admin": true}, "asked": "invited"}. `asked` is the flag that is set when
-/// somebody asks for a link that lets this one in, and that a server turns off once it made it. With "only": true nobody else is told anything at all.
+/// somebody asks for a link that lets this one in, and that a server turns off once it made it. With "only": true nobody else is told anything at all,
+/// and with "open": true anyone may add themselves.
 fn Spec.signing_lowered(s: Spec) -> Option<std.json.Value> {
     let .Some(by) = s.signs_by() else { return .None }
     let j = Json.new()
@@ -306,6 +332,7 @@ fn Spec.signing_lowered(s: Spec) -> Option<std.json.Value> {
     if s.first_one() is .Some(with) { j.lits("first", with) }
     if s.ours(by.0, INVITED) { j.says("asked", INVITED) }
     if s.signs_only().is_some() { j.key("only"); j.raw("true") }
+    if s.signs_up().is_some() { j.key("open"); j.raw("true") }
     j.close('}')
     .Some(std.json.decode_value_bytes(j.out, 8) ?? .Null)
 }
@@ -315,6 +342,11 @@ pub fn Spec.signs_unready(s: Spec) -> Option<(str, str)> {
     if s.signs.is_empty() { return .None }
     let .Some(by) = s.signs_by() else { return .Some((s.signs[0].n.clone(), "it speaks of signing in, and nothing says what anyone signs in with. Say \"People sign in with their email.\"")) }
     if s.first_one().is_none() { return .Some((by.2, "nobody could ever come in, as someone who is in has to let in the next. Say \"The first ${by.0} to sign in is an admin.\", or whatever else is so for them.")) }
+    if s.signs_up() is .Some(n) { for g in s.said_guards() { if g.m.act == .Add && g.m.thing == by.0 && (g.m.when.any { p => s.needs_me(p) }) {
+        let own = ""
+        if s.first_one() is .Some(with) { for w in with { if w.1 is .Flag(on) { if on { own = ", or say what someone who signs up can't give themselves: \"Only add ${an(by.0)} when its ${w.0} equals false or I am ${an(w.0)}.\"" } } } }
+        return .Some((n.clone(), "anyone may sign up, and statement ${g.n} lets only someone who is signed in add ${an(by.0)}, so nobody could. Remove one of them${if own.is_empty() { "." } else { own }}"))
+    } } }
     if s.ours(by.0, INVITED) && !(s.said_guards().any { g => g.m.act == .Change && g.m.thing == by.0 && g.m.field == Option.Some(INVITED) && g.n != by.2 }) {
         for b in s.buttons { if (b.m.does.any { e => s.lets_in(e) }) { return .Some((b.n.clone(), "whoever may invite ${an(by.0)} can become anyone, and nothing says who may. Say \"Only invite ${an(by.0)} when I am an admin.\"")) } }
     }
@@ -329,6 +361,10 @@ pub fn Spec.signs_careful(s: Spec) -> Vec<str> {
         out.push("Statement ${g.n} says who may invite ${an(by.0)}. Whoever may do that makes a link that lets someone in as that ${by.0}, and can open it too. So they can become any ${by.0} that they may invite. The one it is about is told.")
         break
     } }
+    if s.signs_up() is .Some(n) {
+        out.push("Statement $n lets anyone in who says ${an(said(by.1))}. Nobody checks that it is theirs. Whoever tries one that somebody has is told that it is taken, and so learns that they are here.")
+        if !s.ours(by.0, INVITED) { out.push("Whoever signs up can come back for ${s.signed_for()} day${if s.signed_for() == 1 { "" } else { "s" }} in the same browser, and then nothing lets them in again. A button that invites ${an(by.0)} makes a link that does.") }
+    }
     for x in s.open_to_strangers() { out.push("Nothing stops someone who isn't signed in from ${x.0}. If something should:\n  ${x.1}") }
     out
 }
@@ -370,7 +406,7 @@ fn Spec.only_signed_in(s: Spec, act: given.Act, thing: str, field: Option<str>) 
 fn Spec.open_to_strangers(s: Spec) -> Vec<(str, str)> {
     let out: Vec<(str, str)> = []
     for x in s.statements { if x.forgotten_by == 0 { for m in x.meanings { match m {
-        .Form { thing, .. } => if !s.stops_strangers(.Add, thing, .None) { out.push(("adding ${an(thing)}", s.only_signed_in(.Add, thing, .None))) }
+        .Form { thing, .. } => if !(s.signs_up().is_some() && (if s.signs_by() is .Some(by) { by.0 == thing } else { false })) && !s.stops_strangers(.Add, thing, .None) { out.push(("adding ${an(thing)}", s.only_signed_in(.Add, thing, .None))) }
         .Input { set, field } => { let t = s.thing_said(set); if !s.hidden_without_me(t) && !s.only_mine(set) && !s.stops_strangers(.Change, t, .Some(field.clone())) { out.push(("changing the $field of ${an(t)}", s.only_signed_in(.Change, t, .Some(field.clone())))) } }
         .Edit { set, fields } => { let t = s.thing_said(set); for f in fields { if !s.hidden_without_me(t) && !s.only_mine(set) && !s.stops_strangers(.Change, t, .Some(f.clone())) { out.push(("changing the $f of ${an(t)}", s.only_signed_in(.Change, t, .Some(f.clone())))) } } }
         .Button { m: b } => {

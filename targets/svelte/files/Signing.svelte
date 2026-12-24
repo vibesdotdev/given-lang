@@ -1,19 +1,17 @@
 <script lang="ts">
-  // Who is signed in, the way out, and links that let someone in.
+  // Links that let someone in, and what became of them. Who is signed in goes with it, unless a sentence says where that goes.
   import { signing } from './logic/index'
+  import SignIn from './SignIn.svelte'
+  let { way = true }: { way?: boolean } = $props()
   const day = (x: string) => new Date(x).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
   let copied = $state(0)
   async function copy(id: number, link: string) { try { await navigator.clipboard.writeText(link); copied = id } catch { copied = 0 } }
 </script>
 
-{#if $signing}
+{#if $signing && (way || $signing.links.length || $signing.notices.length || $signing.came.length)}
 <section class="signing" aria-label="Signing in">
-  {#if $signing.in}
-  <p>Signed in as {$signing.name} <button type="button" onclick={() => signing.leave()}>Sign out</button> <button type="button" onclick={() => signing.leave(true)}>Sign out everywhere</button></p>
-  {:else if $signing.anyone}
-  <p>You aren’t signed in. To come in, open the link that you were given.</p>
-  {:else}
-  <p>Nobody is here yet. The server says the link for the first one in its own window.</p>
+  {#if way}
+  <SignIn />
   {/if}
   {#each $signing.links as { id, name, link } (id)}
   <div role="status">

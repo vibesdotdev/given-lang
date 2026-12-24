@@ -47,7 +47,7 @@
 «show page.says as about»
 «end»
 «if page.signs»
-<Signing />
+<Signing«if page.wayin» way={«if page.shut»!$signing?.in«else»false«end»}«end» />
 «end»
 «if page.shut»
 {#if $signing?.in}

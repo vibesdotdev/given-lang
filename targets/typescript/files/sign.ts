@@ -6,9 +6,8 @@ import { createHash, randomBytes } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { LOOKS, PAGE } from './enter'
 import { change, never, refusal, view, type Row } from './given'
-import { as, seen, signing } from './seam'
+import { as, seen, signing, type Field } from './seam'
 import type { Around, Signs } from './sign-in'
-
 
 const HOUR = 3_600_000, DAY = 24 * HOUR
 const SESSIONS = 20, NOTICES = 20
@@ -86,23 +85,25 @@ export function signs(app: string) {
     run('DELETE FROM given_links WHERE person = 0')
 
     const GONE = JSON.stringify({ cannot: 'This link is of no use any more. A link works once, and not for long. Whoever gave it to you can make a new one.' })
+    const asks = ({ name, type, options }: Field) => ({ name, type, options })
     async function enters(request: IncomingMessage, to: ServerResponse) {
       const said = await body(request)
       const key = typeof said?.link === 'string' && said.link.length <= 100 ? hashed(said.link) : ''
       const found = all<{ person: number; until: number; used: number }>('SELECT person, until, used FROM given_links WHERE hash = ?', key)[0]
       const none = !table.rows.length
-      if (!found || found.used || found.until <= Date.now() || (found.person ? !person(found.person) : !none)) return say(to, 410, GONE)
-      if (said.look === true) return say(to, 200, JSON.stringify(found.person ? { name: name(person(found.person)) } : { first: signing.fields.map(({ name, type, options }) => ({ name, type, options })) }))
-      let id = found.person
+      const up = signing.open && !none && !said?.link // nobody gave them a link, so they add themselves
+      if (!up && (!found || found.used || found.until <= Date.now() || (found.person ? !person(found.person) : !none))) return say(to, 410, GONE)
+      if (said.look === true) return say(to, 200, JSON.stringify(up ? { up: signing.fields.map(asks) } : found!.person ? { name: name(person(found!.person)) } : { first: signing.fields.map(asks) }))
+      let id = up ? 0 : found!.person
       let start: Record<string, unknown> = {}
       if (!id) {
         const all = values(said.with ?? {}, signing.fields)
         if (typeof all === 'string') return say(to, 400, JSON.stringify({ cannot: all }))
         tidy(all)
         if (!all[by.as]) return say(to, 409, JSON.stringify({ refused: `Say the ${by.name}, as that is what you sign in with.` }))
-        start = { ...all, ...signing.first }
+        start = up ? all : { ...all, ...signing.first }
       }
-      if (run('UPDATE given_links SET used = ? WHERE hash = ? AND used = 0', Date.now(), key) !== 1) return say(to, 410, GONE) // somebody was faster
+      if (!up && run('UPDATE given_links SET used = ? WHERE hash = ? AND used = 0', Date.now(), key) !== 1) return say(to, 410, GONE) // somebody was faster
       if (!id) {
         if (!as(0, () => change(() => table.add(start as any)))) { run('UPDATE given_links SET used = 0 WHERE hash = ?', key); return say(to, 409, JSON.stringify({ refused: refusal.value })) }
         id = Math.max(...table.rows.map((r) => r.id))
@@ -140,7 +141,7 @@ export function signs(app: string) {
         return true
       },
       news: (id) => ({
-        in: id > 0, name: name(id && person(id)), anyone: table.rows.length > 0,
+        in: id > 0, name: name(id && person(id)), anyone: table.rows.length > 0, open: signing.open,
         notices: id ? all<{ id: number; by_whom: string; made: number; used: number }>('SELECT id, by_whom, made, used FROM given_links WHERE person = ? AND known = 0 ORDER BY id', id).map((x) => ({ id: x.id, by: x.by_whom, made: new Date(x.made).toISOString(), used: x.used > 0 })) : [],
         came: id ? all<{ id: number; person: number; used: number }>('SELECT id, person, used FROM given_links WHERE maker = ? AND used > 0 ORDER BY id', id).filter((x) => person(x.person)).map((x) => ({ id: x.id, name: called_by(id, x.person) || 'Somebody', at: new Date(x.used).toISOString() })) : [],
       }),

@@ -1548,6 +1548,11 @@ fn Reader.show(mut r: Reader) -> Vec<Meaning> fails { Trouble } {
     if r.eat("form") {
         r.expect("to")?
         if r.eat("change") { return [r.edit()?] }
+        if r.eat("sign in") {
+            if r.spec.signs_by().is_none() { fail r.not("nothing says what anyone signs in with", "Before this, say: \"People sign in with their email.\"") }
+            for p in r.spec.page { if p.m is .SignIn { fail r.not("the page has a form to sign in already (statement ${p.n})", "") } }
+            return [.SignIn]
+        }
         r.expect("add")?
         let t = r.thing_named("a thing")?
         let fields: Vec<str> = []

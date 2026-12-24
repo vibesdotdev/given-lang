@@ -4,7 +4,7 @@ namespace given.english
 // sentence is built like is for ways.blood; here it is only which words say the same.
 
 /// Said one way for another, wherever it comes. The first that fits is taken, so longer ones come first. Nothing means it adds nothing.
-priv const SAME: [(str, str); 187] = [
+priv const SAME: [(str, str); 193] = [
     ("show me", "show"), ("show us", "show"), ("give me", "show"),
     ("look after", "have"), ("looks after", "has"), ("be worth", "have"), ("is worth", "has"), ("are worth", "have"), ("be called off", "be removed"), ("called off", "cancelled"), ("call off", "cancel"), ("calls off", "cancels"), ("pull out", "remove"), ("pulls out", "removes"), ("pulling out", "removing"), ("pulled out", "removed"), ("wider than", "more than"), ("narrower than", "less than"), ("deeper than", "more than"), ("faster than", "more than"), ("slower than", "less than"), ("need both", "must have"), ("needs both", "must have"), ("have both", "have"), ("has both", "has"), ("be both", "be"), ("are both", "are"), ("is both", "is"), ("i want list of", "show"), ("we want list of", "show"), ("i need list of", "show"), ("we need list of", "show"), ("gets rid of", "removes"), ("getting rid of", "removing"),
     ("must have been", "must be"), ("have not been", "are not"), ("has not been", "is not"), ("have never been", "are not"), ("has never been", "is not"), ("have been", "are"), ("has been", "is"), ("had been", "was"), ("limit of", "at most"), ("go away", "go"), ("goes away", "goes"), ("more than once", "more than 1 times"), ("older than", "more than"), ("younger than", "less than"), ("heavier than", "more than"), ("lighter than", "less than"), ("taller than", "more than"),
@@ -20,6 +20,7 @@ priv const SAME: [(str, str); 187] = [
     ("nobody but", "only"), ("nobody except for", "only"), ("nobody except", "only"), ("nobody other than", "only"), ("nobody apart from", "only"), ("no one but", "only"), ("no one except for", "only"), ("no one except", "only"), ("no one other than", "only"), ("no one apart from", "only"),
     ("no one", "nobody"), ("anybody", "anyone"), ("everybody", "everyone"), ("somebody", "someone"),
     ("logged in", "signed-in"), ("logged-in", "signed-in"), ("signed in", "signed-in"), ("log in", "sign in"),
+    ("login form", "form to sign in"), ("sign-in form", "form to sign in"), ("sign in form", "form to sign in"), ("login button", "form to sign in"), ("sign-in button", "form to sign in"), ("login box", "form to sign in"),
     ("as soon as", "when"), ("every time that", "when"), ("every time", "when"), ("each time", "when"), ("whenever", "when"), ("as long as", "when"), ("so long as", "when"), ("provided that", "when"), ("provided", "when"), ("while", "when"),
     ("once day", "every day"), ("once hour", "every hour"), ("once minute", "every minute"), ("daily", "every day"), ("hourly", "every hour"), ("each day", "every day"), ("each hour", "every hour"), ("each minute", "every minute"),
     ("in order of", "sorted by"), ("ordered by", "sorted by"), ("sort by", "sorted by"), ("arranged by", "sorted by"), ("latest first", "newest first"), ("most recent first", "newest first"),
