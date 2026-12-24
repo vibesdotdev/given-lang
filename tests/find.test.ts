@@ -1,0 +1,227 @@
+// What someone can look for in a list: what the sentences mean, what is refused, and what a person can do with it in a real browser.
+// design/find/README.md says what each part of it promises.
+import { afterAll, describe, expect, test } from 'bun:test'
+import { compile } from 'svelte/compiler'
+import { ask, build, now, read, ReadError, says, units, write } from './given'
+import { dir, lock } from './helpers'
+import { pageOf } from './page'
+import { browser, type Tab } from './tab'
+
+const ISSUES = `A person has a name.
+A tag has a color of red or blue.
+An issue has a title, a body, a due date, a points number, an urgent flag and a stage of open, doing or closed.
+An issue belongs to a person as author.
+Whenever a person is removed, remove issues with author equals that person.
+Show issues as a list with title, author, stage, due and points, newest first.
+`
+const SEARCH = 'Show a search box for issues by title and author.'
+const FILTER = 'Show a filter for issues by stage, urgent and author.'
+const SORT = 'Show a way to sort issues by title, due, stage, author, points and id.'
+const PART = 'Show 5 issues at a time.'
+const ALL = [SEARCH, FILTER, SORT, PART]
+const refused = (more: string) => { try { read(`${ISSUES}${more}`) } catch (e) { const { message, hint } = e as ReadError; return `${message}. ${hint}` } throw new Error(`${more} was read`) }
+const loose = (more: string) => { const r = ask<{ statements: { says: string[] }[]; trouble?: { message: string } }>({ ask: 'read', path: '/x/a.given', files: [{ path: '/x/a.given', text: `${ISSUES}${more}` }] }); return r.trouble?.message ?? r.statements.at(-1)!.says.join(' ') }
+
+describe('the sentences', () => {
+  test('are said back the same, and published', () => {
+    const s = read(`${ISSUES}${ALL.join('\n')}`)
+    expect(says(s).slice(-4)).toEqual(ALL)
+    expect(s.statements.slice(-4).flatMap((x) => x.meanings) as unknown[]).toEqual([
+      { kind: 'search', set: 'issues', fields: ['title', 'author'] },
+      { kind: 'filter', set: 'issues', fields: ['stage', 'urgent', 'author'] },
+      { kind: 'sort', set: 'issues', fields: ['title', 'due', 'stage', 'author', 'points', 'id'] },
+      { kind: 'at a time', set: 'issues', most: 5 },
+    ])
+    for (const x of ALL) expect(now(s)).toContain(x)
+  })
+  for (const [is, ...said] of [
+    ['Show a search box for issues by title and author.', 'Let people search issues by title and author.', 'People can search issues by title and author.', 'Issues can be searched by their title and author.', 'Search issues by title and author.', 'Make issues searchable by title and author.', 'There should be a search box for issues by title and author.'],
+    ['Show a search box for issues by title and body.', 'Add a search box for issues.', 'People can search issues.'],
+    ['Show a filter for issues by stage and author.', 'Issues can be filtered by stage and author.', 'Let people filter issues by stage and author.', 'Show issues with a choice of stage and author.', 'Filter issues by stage and author.'],
+    ['Show a way to sort issues by title and id.', 'People can sort issues by title or age.', 'Issues can be sorted by title and age.', 'Show a choice of order for issues by title and age.'],
+    ['Show 20 issues at a time.', 'Show issues 20 at a time.', 'Show at most 20 issues at a time.', 'Show 20 issues per page.', 'Show issues in parts of 20.'],
+    ['Show 1 issue at a time.', 'Show issues 1 at a time.'],
+  ] as [string, ...string[]][]) for (const x of said) test(`"${x}" is ${is}`, () => expect(loose(x)).toBe(is))
+  test('are refused where they could not work, and say what would', () => {
+    for (const [more, why] of [
+      ['Show a search box for issues by urgent.', /only on or off.*Show a filter for issues by urgent/],
+      ['Show a filter for issues by title.', /title is a text.*Show a search box for issues by title/],
+      ['Show a filter for issues by due.', /due is a date.*Show a way to sort issues by due/],
+      ['Show a way to sort issues by urgent.', /only on or off.*Show a filter for issues by urgent/],
+      ['Show a search box for issues by id.', /only a number that nobody chose/],
+      ['Show a search box for issues by title and title.', /title is there twice/],
+      ['Show a search box for issues by size.', /no "size"/],
+      ['Show 0 issues at a time.', /would show nothing/],
+      ['Show a search box for people by name.', /no list of people.*Show people as a list/],
+      ['Show a search box for issues by title.\nShow a search box for issues by body.', /statement 7 already has a search box for issues.*Instead of statement 7/],
+      ['Show 5 issues at a time.\nShow 6 issues at a time.', /statement 7 already says how many issues/],
+      ['An issue belongs to a tag.\nWhenever a tag is removed, remove issues with tag equals that tag.\nShow a search box for issues by tag.', /has no text that says which one it is.*A tag has a name/],
+    ] as const) expect(refused(more)).toMatch(why)
+  })
+  test('change nothing that holds, and a page without them stays as it was', () => {
+    expect(read(ISSUES).program.guards).toEqual(read(`${ISSUES}${ALL.join('\n')}`).program.guards)
+    expect(units(read(ISSUES), 'svelte').some((u) => /\bfind\b|theFound/.test(u.path + (u.path.endsWith('.svelte') ? u.text.replaceAll('.find(', '') : '')))).toBe(false)
+  })
+})
+
+test('Svelte compiles each of them, alone and together, without a warning', () => {
+  for (const some of [...ALL, ALL.join('\n')]) for (const u of units(read(`${ISSUES}${some}`), 'svelte').filter((u) => u.path.endsWith('.svelte')))
+    for (const generate of ['client', 'server'] as const) expect([some, u.path, compile(u.text, { filename: u.path, generate }).warnings]).toEqual([some, u.path, []])
+  for (const some of [...ALL, ALL.join('\n')]) {
+    const b = build(read(`${ISSUES}${some}`), 'svelte', dir(), lock(), 1)
+    expect([some, b.wrong ?? b.untried]).toEqual([some, undefined])
+  }
+}, 120_000)
+
+const open = await browser()
+afterAll(async () => void (await open?.close()), 60_000)
+/** The page in a browser, at this address, with three people and twelve issues. */
+async function opened(more: string, use: (tab: Tab) => Promise<void>, query = '') {
+  const at = dir()
+  write(read(`${ISSUES}${more}`), 'svelte', at)
+  const html = await pageOf(at)
+  const tab = await open!.newPage({ viewport: { width: 360, height: 640 } })
+  const wrong: string[] = []
+  tab.on('pageerror', (e) => wrong.push(e.message))
+  try {
+    await tab.route('**/*', (r) => r.fulfill({ contentType: 'text/html', body: html }))
+    await tab.goto(`http://app.test/${query}`)
+    await filled(tab)
+    await use(tab)
+    expect(wrong).toEqual([])
+  } finally { await tab.close() }
+}
+const filled = (tab: Tab) => tab.evaluate(() => {
+  const { people, issues } = (window as any).logic
+  people.add({ name: 'Ana Núñez' }, { name: 'Bo' }, { name: 'Łukasz' })
+  const titles = ['Broken link', 'Slow page', 'Café menu', 'CAFE sign', 'Straße is wrong', 'Login']
+  issues.add(...Array.from({ length: 12 }, (_, i) => ({ title: `${titles[i % 6]} ${i + 1}`, body: '', author: (i % 3) + 1, stage: ['open', 'doing', 'closed'][i % 3], due: i % 4 ? `2026-0${(i % 4) + 1}-01` : '', points: i % 5, urgent: i % 2 === 0 })))
+})
+const shown = (tab: Tab) => tab.evaluate(() => [...document.querySelectorAll('section ul > li')].map((x) => Number(/ (\d+)$/.exec(x.querySelector('span')?.textContent ?? '')?.[1] ?? -1)))
+const text = async (tab: Tab, where: string) => (await tab.locator(where).allTextContents()).map((x) => x.replace(/\s+/g, ' ').trim())
+const box = (tab: Tab) => tab.getByRole('searchbox', { name: 'Search issues by title and author' })
+const choice = (tab: Tab, name: string) => tab.getByRole('search').getByRole('combobox', { name, exact: true })
+const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms))
+const query = (tab: Tab) => new URL(tab.url()).search
+
+describe.skipIf(!open)('in a browser', () => {
+  test('search shows exactly what has every word, whatever its capitals and accents', () => opened(SEARCH, async (tab) => {
+    expect(await shown(tab)).toEqual([12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1])
+    for (const [typed, are] of [['cafe', [10, 9, 4, 3]], ['CAFÉ', [10, 9, 4, 3]], ['strasse', [11, 5]], ['lukasz', [12, 9, 6, 3]], ['  menu   ŁUKASZ ', [9, 3]], ['nunez cafe', [10, 4]], ['link 7', [7]], ['', [12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1]]] as const) {
+      await box(tab).fill(typed)
+      expect([typed, await shown(tab)]).toEqual([typed, [...are]])
+    }
+  }), 30_000)
+  test('nothing found is said differently from nothing there, and Clear brings all of it back', () => opened(SEARCH, async (tab) => {
+    await box(tab).fill('zebra')
+    expect(await text(tab, 'ul')).toEqual(['Nothing matches.'])
+    expect(await text(tab, '.found')).toEqual(['No issues found'])
+    await tab.getByRole('button', { name: 'Clear' }).click()
+    expect([(await shown(tab)).length, await box(tab).inputValue(), await tab.getByRole('button', { name: 'Clear' }).count()]).toEqual([12, '', 0])
+    expect(await box(tab).evaluate((e) => e === document.activeElement)).toBe(true)
+    await tab.evaluate(() => (window as any).logic.issues.remove(() => true))
+    expect(await text(tab, 'ul')).toEqual(['Nothing here.'])
+  }), 30_000)
+  test('what was typed stays when somebody else changes things, and what is shown follows', () => opened(SEARCH, async (tab) => {
+    await box(tab).focus()
+    await box(tab).pressSequentially('login')
+    expect(await shown(tab)).toEqual([12, 6])
+    await tab.evaluate(() => { const { issues } = (window as any).logic; issues.add({ title: 'Login again 13', author: 1 }); issues.set((x: any) => x.id === 6, { title: 'Done 6' }) })
+    expect([await shown(tab), await box(tab).inputValue()]).toEqual([[13, 12], 'login'])
+    expect(await box(tab).evaluate((e) => e === document.activeElement)).toBe(true)
+  }), 30_000)
+  test('a screen reader hears how many, once the typing stops', () => opened(SEARCH, async (tab) => {
+    const heard = () => tab.getByRole('status').textContent()
+    await sleep(700)
+    expect(await heard()).toBe('12 issues')
+    await box(tab).pressSequentially('caf')
+    expect(await text(tab, '.found')).toEqual(['4 issues found'])
+    expect(await heard()).toBe('12 issues')
+    await sleep(700)
+    expect(await heard()).toBe('4 issues found')
+    await box(tab).fill('link 7')
+    await sleep(700)
+    expect(await heard()).toBe('1 issue found')
+  }), 30_000)
+  test('a word is one step in the address, which Back undoes and a reload keeps', () => opened(SEARCH, async (tab) => {
+    await box(tab).pressSequentially('café')
+    await sleep(400)
+    await box(tab).pressSequentially(' ana')
+    await sleep(400)
+    expect(query(tab)).toBe('?issues.search=caf%C3%A9+ana')
+    await tab.reload()
+    await filled(tab)
+    expect([await box(tab).inputValue(), await shown(tab)]).toEqual(['café ana', [10, 4]])
+    await tab.goBack()
+    await filled(tab)
+    expect([query(tab), await box(tab).inputValue()]).toEqual(['', ''])
+  }), 30_000)
+  test('filters show exactly what was chosen, together with the search', () => opened(`${SEARCH}\n${FILTER}`, async (tab) => {
+    await choice(tab, 'Stage').selectOption('doing')
+    expect(await shown(tab)).toEqual([11, 8, 5, 2])
+    await choice(tab, 'Urgent').selectOption({ label: 'yes' })
+    expect(await shown(tab)).toEqual([11, 5])
+    await box(tab).fill('11')
+    expect(await shown(tab)).toEqual([11])
+    await choice(tab, 'Author').selectOption({ label: 'Ana Núñez' })
+    expect(await text(tab, 'section ul')).toEqual(['Nothing matches.'])
+    expect(query(tab)).toBe('?issues.search=11&issues.stage=doing&issues.urgent=yes&issues.author=1')
+    await tab.goBack()
+    expect([await shown(tab), await choice(tab, 'Author').inputValue()]).toEqual([[11], ''])
+    await tab.goBack() // the search
+    await tab.goBack() // and what is urgent
+    expect([await shown(tab), await choice(tab, 'Stage').inputValue()]).toEqual([[11, 8, 5, 2], 'doing'])
+  }), 30_000)
+  test('every order is the one it says', () => opened(SORT, async (tab) => {
+    const due = (id: number) => ((id - 1) % 4 ? (id - 1) % 4 : 9)
+    const ids = Array.from({ length: 12 }, (_, i) => i + 1)
+    const by = (key: (id: number) => number, down = false) => ids.toSorted((a, b) => (down ? key(b) - key(a) : key(a) - key(b)) || a - b) // and the oldest first among equals, as in every list
+    const options = await text(tab, '.find option')
+    expect(options).toEqual(['Newest first', 'Title, A to Z', 'Title, Z to A', 'Earliest due first', 'Latest due first', 'Stage, open to closed', 'Stage, closed to open', 'Author, A to Z', 'Author, Z to A', 'Lowest points first', 'Highest points first', 'Oldest first'])
+    for (const [label, are] of [
+      ['Oldest first', ids], ['Newest first', ids.toReversed()],
+      ['Lowest points first', by((id) => (id - 1) % 5)], ['Highest points first', by((id) => (id - 1) % 5, true)],
+      ['Earliest due first', by(due)], ['Latest due first', by((id) => (due(id) === 9 ? 9 : -due(id)))], // what has no date is last both ways
+      ['Stage, open to closed', by((id) => (id - 1) % 3)], ['Stage, closed to open', by((id) => (id - 1) % 3, true)],
+    ] as const) {
+      await choice(tab, 'Sort by').selectOption({ label })
+      expect([label, await shown(tab)]).toEqual([label, [...are]])
+    }
+    await choice(tab, 'Sort by').selectOption({ label: 'Title, A to Z' })
+    const titles = await text(tab, 'li > span')
+    expect(titles).toEqual(titles.toSorted((a, b) => a.localeCompare(b)))
+  }), 30_000)
+  test('a long list comes in parts, and the keyboard goes on from the first new one', () => opened(`${SEARCH}\n${PART}`, async (tab) => {
+    expect([await shown(tab), await text(tab, '.found')]).toEqual([[12, 11, 10, 9, 8], ['Showing 5 of 12 issues']])
+    const more = tab.locator('button.more')
+    expect(await more.textContent()).toBe('Show 5 more')
+    await more.focus()
+    await tab.keyboard.press('Enter')
+    expect([(await shown(tab)).length, await more.textContent(), query(tab)]).toEqual([10, 'Show 2 more', '?issues.shown=10'])
+    expect(await tab.evaluate(() => document.activeElement?.textContent)).toContain('Broken link 7') // the sixth
+    await more.click()
+    expect([(await shown(tab)).length, await more.count(), await text(tab, '.found')]).toEqual([12, 0, ['12 issues']])
+    await box(tab).fill('e')
+    expect((await shown(tab)).length).toBe(5) // something else that is looked for starts at the first of it
+  }), 30_000)
+  test('an address says all of it, and what makes no sense in one is left out', () => opened(ALL.join('\n'), async (tab) => {
+    expect([await shown(tab), await choice(tab, 'Stage').inputValue(), await choice(tab, 'Sort by').inputValue()]).toEqual([[10, 4], 'open', 'title'])
+    await tab.goto('http://app.test/?issues.stage=gone&issues.sort=size&issues.shown=-3&issues.urgent=maybe&other=1#top')
+    await filled(tab)
+    expect([(await shown(tab)).length, await choice(tab, 'Stage').inputValue(), await choice(tab, 'Urgent').inputValue(), await choice(tab, 'Sort by').inputValue()]).toEqual([5, '', '', ''])
+    await choice(tab, 'Stage').selectOption('open')
+    expect(tab.url()).toContain('other=1')
+    expect(tab.url()).toContain('issues.stage=open')
+    expect(tab.url()).toEndWith('#top')
+    await tab.goto('http://app.test/?issues.author=77') // somebody who isn't there
+    await filled(tab)
+    expect([await text(tab, 'section ul'), await choice(tab, 'Author').inputValue()]).toEqual([['Nothing matches.'], '77'])
+  }, '?issues.search=cafe&issues.stage=open&issues.sort=title'), 30_000)
+  test('everything can be reached by keyboard, has a name, and fits on a phone', () => opened(ALL.join('\n'), async (tab) => {
+    const names: string[] = []
+    for (let i = 0; i < 6; i++) { await tab.keyboard.press('Tab'); names.push(await tab.evaluate(() => (document.activeElement as HTMLInputElement).labels?.[0]?.textContent?.trim().split('\n')[0]!.replace(/Any.*|Newest.*/, '').trim() ?? document.activeElement!.textContent!.trim())) }
+    expect(names).toEqual(['Search issues by title and author', 'Stage', 'Urgent', 'Author', 'Sort by', 'Show 5 more'])
+    await box(tab).fill('x'.repeat(200))
+    expect(await tab.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0)
+  }), 30_000)
+})

@@ -2,7 +2,7 @@
   "name": "svelte",
   "version": "0.1.0",
   "form": 3,
-  "can": ["rules", "pages", "running"],
+  "can": ["rules", "pages", "finding", "running"],
   "on": { "typescript": { "version": "0.1", "at": "logic" } },
   "patterns": "patterns",
   "files": [
@@ -10,6 +10,8 @@
     { "write": "«pascal e.called».svelte", "by": "component", "each": "e in page.edits" },
     { "write": "edit.css", "copy": "files/edit.css", "if": "page.edits" },
     { "write": "edit.ts", "copy": "files/edit.ts", "if": "page.edits" },
+    { "write": "find.css", "copy": "files/find.css", "if": "page.finds" },
+    { "write": "find.ts", "copy": "files/find.ts", "if": "page.finds" },
     { "write": "layout.css", "copy": "files/layout.css" },
     { "write": "page.css", "copy": "files/page.css" },
     { "write": "page.ts", "copy": "files/page.ts" },
