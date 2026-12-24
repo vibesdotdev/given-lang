@@ -9,7 +9,6 @@ import { answer, code, curly, ink, names, safe, sentencesOf, type Names } from '
 import { screen, SEED } from './screen'
 import { story } from './story'
 import { wasm, way } from './way/make'
-import { BOARD } from './way/say'
 
 const root = resolve(import.meta.dir, '..')
 const read = (file: string) => readFileSync(join(root, file), 'utf8')
@@ -34,6 +33,10 @@ const EXAMPLES: { name: string; title: string; about: string; card: string; quot
 const WORKSHOPS: Seed = {
   workshops: [{ title: 'Bread for beginners', places: 3 }, { title: 'Bike repair', places: 4 }, { title: 'Linocut', places: 2 }],
   signups: [{ name: 'Ines', workshop: 1 }, { name: 'Tomasz', workshop: 1 }, { name: 'Wren', workshop: 1 }, { name: 'Bo', workshop: 2 }],
+}
+const BIKES: Seed = {
+  customers: [{ name: 'Noor', phone: '555 0142' }, { name: 'Pim', phone: '555 0117' }, { name: 'Aiko', phone: '555 0163' }],
+  repairs: [{ bike: 'Red city bike', problem: 'Flat tyre', stage: 'waiting', customer: 1 }, { bike: 'Cargo bike', problem: 'Slipping chain', stage: 'started', customer: 2 }, { bike: 'Blue racer', problem: 'New brakes', stage: 'started', customer: 3 }, { bike: 'Folding bike', problem: 'Loose saddle', stage: 'ready', customer: 2 }],
 }
 const TOOLS: Seed = { tools: [{ name: 'Ladder' }, { name: 'Drill' }, { name: 'Wheelbarrow' }], neighbours: [{ name: 'Mai' }, { name: 'Lou' }], loans: [{ tool: 1, neighbour: 1 }] }
 
@@ -138,10 +141,12 @@ export async function make(): Promise<Record<string, string>> {
     made['site/apps/shop-parts.html'] = app(shop.apps.plain, 'shop-parts', SEED, { fresh: true })
     for (const look of ['plain', 'css', 'board'] as const) made[`site/apps/shop-${look}.html`] = app(shop.apps[look], 'shop', SEED, { bare: true })
 
-    // From your words to an app: a model of what is meant, in Svelte and Blood, beside what is true of its rules today.
-    const model = await way()
-    page('how.html', { way: model.body, says: model.says, checked: answer(ask(BOARD, ['check']).out) })
-    made['site/how.js'] = model.js
+    // How the sausage is made: a project of two apps to walk through, with what is made of each sentence.
+    const walk = await way(at)
+    page('how.html', { way: walk.body, says: walk.says })
+    made['site/how.js'] = walk.js
+    made['site/how.json'] = walk.files
+    for (const a of ['desk', 'window'] as const) made[`site/apps/bike-${a}.html`] = app(walk.apps[a], 'bike-shop', BIKES)
 
     // The tour, in which one program grows, and is asked about as it stands there.
     let grown = ''

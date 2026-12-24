@@ -8,11 +8,11 @@ import { ink, names } from '../site/ink'
 import { make, RULES } from '../site/make'
 import { paint } from '../site/paint'
 import { piece } from '../site/screen'
-import { BOARD, how } from '../site/way/say'
+import { STEPS } from '../site/way/steps'
 import { copied, given } from './given'
 
 let pages: Record<string, string> = {}
-beforeAll(async () => { pages = await make() }, 120_000)
+beforeAll(async () => { pages = await make() }, 240_000)
 
 test('the pages, and an app for each program on them', () => {
   expect(Object.keys(pages).filter((x) => !x.includes('/')).sort()).toEqual(['examples.html', 'how.html', 'index.html', 'screen.html', 'tour.html'])
@@ -96,18 +96,37 @@ describe('from sentence to screen', () => {
   })
 })
 
-describe('from your words to an app', () => {
+describe('the walk through the bike shop', () => {
   const page = () => pages['how.html']!
+  type Shown = { files: Record<string, string>; runs: Record<string, { out: string; sketch?: true; marks: Record<string, string>; lines: Record<string, unknown>; files: Record<string, string> }> }
+  const shown = () => JSON.parse(pages['site/how.json']!) as Shown
   test('can be read before any script has run', () => {
-    for (const p of how().parts) expect(page()).toContain(p.words.en.replace('#', '3'))
-    expect(page()).toContain('A model of where Given is going.')
+    expect(page()).toContain('This is your project')
+    expect(page()).toContain('Refuse anything that leaves')
   })
-  test('shows what is answered about its rules, and these hold', () => {
-    expect(page()).toContain('There are never more than 3 tasks with stage equals "doing" per person.')
-    expect(page()).not.toMatch(/BREAKS|GAVE UP/)
+  test('everything that a step opens is there', () => {
+    const { files, runs } = shown(), lines = JSON.parse(/id="way-says">([^]*?)<\/script>/.exec(page())![1]!).lines
+    for (const v of STEPS.flatMap((x) => x.views)) {
+      if (v.app) { expect(Object.keys(pages)).toContain(`site/apps/bike-${v.app}.html`); continue }
+      if (v.run) expect(Object.keys(runs)).toContain(v.run)
+      const run = v.run ? runs[v.run]! : undefined, there = { ...lines, ...run?.lines }
+      if (v.line) expect(there[v.file].find((l: { n: number }) => l.n === v.line)?.kind).toBeTruthy()
+      else expect(Boolean(there[v.file] ?? run?.files[v.file] ?? files[v.file])).toBe(true)
+    }
   })
-  test('what it says a part means is a sentence of those rules', () => {
-    const plain = (html: string) => html.replace(/<[^>]*>/g, '').replace('#', '3')
-    for (const p of how().parts.filter((x) => x.means && x.id !== 'keep')) expect(BOARD).toContain(plain(p.means))
+  test('what it says about changing things is what happened', () => {
+    const { runs } = shown()
+    expect(runs.again!.out).toContain('0 written, 40 unchanged')
+    expect(runs.reworded!.out).toContain('0 written, 40 unchanged')
+    expect(runs.three!.out).toContain('1 written, 39 unchanged')
+    expect(runs.three!.marks).toEqual({ 'shop.given': 'changed', 'out/desk/typescript/rules/shop-s007.ts': 'changed' })
+    expect(runs.edited!.marks).toEqual({ 'out/desk/svelte/RepairsToCollect.svelte': 'yours' })
+    expect(runs.edited!.out).toContain('it was edited by hand')
+    expect(runs.broken!.out).toContain("don't do what the sentences say")
+    for (const x of ['no-limit', 'no-follow']) expect(runs[x]!.out).toContain('BREAKS')
+  })
+  test('what can\'t be done yet says so', () => {
+    const { runs } = shown()
+    expect(Object.keys(runs).filter((x) => runs[x]!.sketch).sort()).toEqual(['ai', 'asked', 'back', 'how', 'mine', 'online', 'refer'])
   })
 })

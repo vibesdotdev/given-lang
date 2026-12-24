@@ -1,11 +1,11 @@
-// Builds the model on how.html: way.blood becomes WebAssembly, and Way.svelte becomes a page that can be read before any script has run, and the script that moves it.
+// Builds the walk on how.html: way.blood becomes WebAssembly, and Explorer.svelte becomes a page that can be read before any script has run, and the script that moves it.
 // Svelte's code comes from Blood Runes, which is Svelte's compiler written in Blood.
 import { compile, compileModule } from 'blood-runes'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { BunPlugin } from 'bun'
-import { how } from './say'
+import { shop } from './shop'
 
 const here = import.meta.dir
 const svelte = (generate: 'client' | 'server'): BunPlugin => ({
@@ -37,12 +37,12 @@ export function wasm(): Uint8Array<ArrayBuffer> {
   } finally { rmSync(at, { recursive: true, force: true }) }
 }
 
-export async function way() {
-  const says = how()
-  const path = JSON.stringify(join(here, 'Way.svelte'))
-  const file = join(mkdtempSync(join(tmpdir(), 'given-way-')), 'server.js')
-  await Bun.write(file, await bundle(`import { render } from 'svelte/server'\nimport Way from ${path}\nexport default (props) => render(Way, { props })`, 'server'))
+/** The walk through the bike shop, the files in it, and its two apps. */
+export async function way(at: string) {
+  const { shows, apps } = await shop(at), says = { lines: shows.lines, paths: Object.keys(shows.files).filter((x) => x.startsWith('out/')), count: shows.count }
+  const path = JSON.stringify(join(here, 'Explorer.svelte')), file = join(at, 'explorer.js')
+  await Bun.write(file, await bundle(`import { render } from 'svelte/server'\nimport Explorer from ${path}\nexport default (props) => render(Explorer, { props })`, 'server'))
   const body = ((await import(file)).default(says) as { body: string }).body
-  const js = await bundle(`import { hydrate } from 'svelte'\nimport Way from ${path}\nhydrate(Way, { target: document.getElementById('way'), props: JSON.parse(document.getElementById('way-says').textContent) })`, 'client')
-  return { body, js, says: JSON.stringify(says).replaceAll('<', '\\u003c') }
+  const js = await bundle(`import { hydrate } from 'svelte'\nimport Explorer from ${path}\nhydrate(Explorer, { target: document.getElementById('way'), props: JSON.parse(document.getElementById('way-says').textContent) })`, 'client')
+  return { body, js, says: JSON.stringify(says).replaceAll('<', '\\u003c'), files: JSON.stringify({ files: shows.files, runs: shows.runs }), shows, apps }
 }
