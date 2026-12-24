@@ -55,6 +55,17 @@ describe('the page', () => {
     for (const x of list.split('\n').filter((l) => /<button|<input/.test(l))) expect(it).toContain(x.trim())
     expect(lift(own(text, 'svelte')).sentences).toContain(`Show repairs as ${way} with problem, bike, price, urgent and customer.`)
   })
+  test('a form to change one is there as cards and as a table, and so is a thing whose name means something to Svelte', () => {
+    for (const way of ['cards', 'a table']) {
+      const edit = page(show(`Show repairs as ${way}.\nShow a form to change a repair with bike and problem.`), 'Repairs.svelte')
+      expect(compile(edit, { filename: 'Repairs.svelte' }).warnings).toEqual([])
+      const [, used] = /<(\w+) id=\{repair\.id\}/.exec(edit)!
+      expect(edit).toContain(`import ${used} from './${used}.svelte'`)
+      const state = page(`A state has a name.\nShow states as ${way} with name.`, 'States.svelte')
+      expect(compile(state, { filename: 'States.svelte' }).warnings).toEqual([])
+      expect(state).not.toMatch(/ as state \(/)
+    }
+  })
   test('the title comes first, wherever it was said', () => {
     expect(page(show('Show repairs as cards with bike and problem as the title.'), 'Repairs.svelte')).toMatch(/<strong[^>]*>\{repair\.problem\}<\/strong>[^]*<dt>Bike<\/dt>/)
     expect(page(show('Show repairs as a list with price, bike as the title and problem.'), 'Repairs.svelte')).toMatch(/<span[^>]*>\{repair\.bike\}<\/span>[^]*Price[^]*Problem/)

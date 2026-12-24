@@ -1,12 +1,17 @@
 «show says as about»
 <script lang="ts">
   «brought»
+  «each c in controls»
+  «if c.kind is "edit"»
+  import «pascal c.called» from './«pascal c.called».svelte'
+  «end»
+  «end»
 </script>
 
 <section class="wide«if below» below«end»" aria-labelledby="«id»">
   <h«level» id="«id»">«html label»</h«level»>
   <ul role="list" class="cards">
-    {#each $«show list as list»«if order»«show order as sorted»«end» as «camel thing» («camel thing».id)}
+    {#each $«show list as list»«if order»«show order as sorted»«end» as «safe camel thing» («safe camel thing».id)}
     <li>
       «if first»
       <strong id="«show row»">«show first as cell»</strong>
@@ -21,7 +26,7 @@
       «if controls»
       <div class="does">
         «each c in controls»
-        «if c.only»{#if $«show c.only as list».some((x) => x.id === «camel thing».id)}«end»«show c as control»«if c.only»{/if}«end»
+        «if c.only»{#if $«show c.only as list».some((x) => x.id === «safe camel thing».id)}«end»«show c as control»«if c.only»{/if}«end»
         «end»
       </div>
       «end»
