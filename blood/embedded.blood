@@ -986,8 +986,47 @@ END //
 DELIMITER ;
 "#
 
+/// targets/svelte/files/Ask.svelte
+pub const TARGET_0: str = r#"<!-- Asks before something is removed. -->
+<script lang="ts">
+  import './edit.css'
+  import { listens, type Question } from './ask'
+  import { shows } from './kept'
+
+  let asked: Question | undefined = $state.raw()
+  let dialog: HTMLDialogElement | undefined = $state()
+  // The browser says that a dialog closed a moment after it did. By then the next question may be there, in a dialog of its own.
+  listens((q) => { asked = q })
+  /** Closed, the keyboard is back on the button, and moves on from there when that goes away. */
+  const yes = () => { const { run } = asked!; dialog!.close(); run() }
+</script>
+
+{#key asked}{#if asked}
+  <dialog bind:this={dialog} role="alertdialog" aria-labelledby="ask" onclose={() => { if (!dialog?.open) asked = undefined }} {@attach shows}>
+    <p id="ask">{asked.text}</p>
+    <button onclick={() => dialog!.close()}>Cancel</button>
+    <button onclick={yes}>Remove</button>
+  </dialog>
+{/if}{/key}
+"#
+
+/// targets/svelte/files/Nowhere.svelte
+pub const TARGET_1: str = r#"<!-- For an address that nothing is at, or no longer. -->
+<script lang="ts">
+  import { whenLost } from './pages'
+  let { title, to, name, app }: { title: string; to: string; name: string; app: string } = $props()
+  const tab = $derived(`${title.replace(/\.$/, '')}${app ? ` – ${app}` : ''}`)
+</script>
+
+<svelte:head>
+  <title>{tab}</title>
+</svelte:head>
+<h1 {@attach whenLost}>{title}</h1>
+<p><a href={to}>Go to {name}</a></p>
+"#
+
 /// targets/svelte/files/edit.css
-pub const TARGET_0: str = r#"/*
+pub const TARGET_2: str = r#"/*
  * How a form that opens looks until you say otherwise. It is yours to change or to empty, as page.css is.
  */
 @layer given {
@@ -1000,10 +1039,12 @@ pub const TARGET_0: str = r#"/*
   dialog form button[type='button'] { background: var(--button, ButtonFace); border-color: var(--edge, GrayText); color: inherit; font-weight: inherit; }
   dialog [role='alert'] { position: static; flex: 1 1 100%; margin: 0; }
 }
+/* Why something was refused is said once, where it was typed. */
+main:has(dialog[open]) > [role='alert'] { display: none; }
 "#
 
 /// targets/svelte/files/edit.ts
-pub const TARGET_1: str = r#"// What a form that opens does, whatever it changes.
+pub const TARGET_3: str = r#"// What a form that opens does, whatever it changes.
 
 /** Opens it over the page, and closes with it. The browser asks before the page is left with something typed that isn't saved. */
 export const opens = (unsaved: () => boolean) => (dialog: HTMLDialogElement) => {
@@ -1014,8 +1055,27 @@ export const opens = (unsaved: () => boolean) => (dialog: HTMLDialogElement) => 
 }
 "#
 
+/// targets/svelte/files/kept.ts
+pub const TARGET_4: str = r#"// What someone typed and didn't save stays when its page is left or its form closed, until it is saved or let go of.
+
+const typed = new Set<() => boolean>()
+/** Before the app is closed, the browser asks if any of these has something typed that isn't saved. */
+function unsaved(is: () => boolean) {
+  if (!typed.size) addEventListener('beforeunload', (e) => { if ([...typed].some((x) => x())) e.preventDefault() })
+  typed.add(is)
+}
+/** One for each thing that such a form is about. `there`: is it still? Nobody can save what is about something gone. */
+export function keeps<T extends object>(blank: () => T, there: (about: number) => boolean = () => true) {
+  const all = new Map<number, T>()
+  if (typeof window !== 'undefined') unsaved(() => [...all].some(([about, x]) => JSON.stringify(x) !== JSON.stringify(blank()) && there(about)))
+  return { at: (about: number): T => ({ ...(all.get(about) ?? blank()) }), note: (about: number, now: T) => void all.set(about, now) }
+}
+/** A dialog is open for as long as it is there. */
+export const shows = (dialog: HTMLDialogElement) => dialog.showModal()
+"#
+
 /// targets/svelte/files/layout.css
-pub const TARGET_2: str = r#"/*
+pub const TARGET_5: str = r#"/*
  * Where things go, as the sentences say. How they look is in page.css, which can be changed or emptied without breaking a sentence.
  * This can't: "given build --look" says which one is broken.
  */
@@ -1041,7 +1101,7 @@ pub const TARGET_2: str = r#"/*
 "#
 
 /// targets/svelte/files/page.css
-pub const TARGET_3: str = r#"/*
+pub const TARGET_6: str = r#"/*
  * How the page looks until you say otherwise. To change it, change this file: it is never written over once you have.
  * To go without, empty it. Everything is in a layer, so any style of your own wins, wherever it is and however short.
  */
@@ -1126,7 +1186,7 @@ pub const TARGET_3: str = r#"/*
 "#
 
 /// targets/svelte/files/page.ts
-pub const TARGET_4: str = r#"// What every page does, whatever it is about.
+pub const TARGET_7: str = r#"// What every page does, whatever it is about.
 
 import { refusal } from './logic/given'
 
@@ -1181,8 +1241,203 @@ export function keepClear(header: HTMLElement) {
 }
 "#
 
+/// targets/svelte/files/pages.css
+pub const TARGET_8: str = r#"/* What several pages need beside page.css, and like that it is yours to change. */
+@layer given {
+  header:has(~ main) > p:first-child { margin-right: auto; font-size: 1.125rem; font-weight: 600; }
+  header:has(~ main) :is(h1, p:first-child) a { color: inherit; text-decoration: none; }
+  header:has(~ main) :is(h1, p:first-child) a:hover { text-decoration: underline; }
+  nav a[aria-current] { text-decoration: underline; }
+  h1:focus { outline: none; }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; }
+  .controls label { display: inline-flex; align-items: center; gap: .5rem; }
+  .controls :is(input:not([type='checkbox']), select) { max-width: 10rem; }
+  form button[type='button'] { background: var(--button); border-color: var(--edge); color: inherit; font-weight: inherit; }
+}
+"#
+
+/// targets/svelte/files/pages.ts
+pub const TARGET_9: str = r#"// Which page an address is, and what going from one to another has to do. It knows nothing about the app, and nothing about Svelte.
+
+/** `by`: there is one for each thing, and this field of it is the last part of its address. */
+export type Page = { at: string; by?: string }
+/** `page` is missing when nothing is at that address. `which` is the last part, for a page there is one of for each. */
+export type Place = { path: string; page?: Page; which?: string }
+
+let pages: Page[] = []
+let first: Page | undefined // the one that "/" shows when none is there
+let place: Place = { path: '/' }
+let moved = false // has someone gone anywhere yet? The browser takes care of the first page itself
+let used = false // has anything on the page had the keyboard?
+let from = '' // where they were before
+let back = false
+let entry = 0
+const heights = new Map<number, number>()
+const heard = new Set<(p: Place) => void>()
+
+const plain = (path: string) => (path.length > 1 && path.endsWith('/') ? path.slice(0, -1) : path)
+const start = (p: Page) => (p.at === '/' ? '/' : `${p.at}/`)
+const decoded = (x: string) => { try { return decodeURIComponent(x) } catch { return x } }
+
+export function placeOf(address: string): Place {
+  const path = plain(address)
+  const one = pages.find((p) => !p.by && p.at === path) ?? (path === '/' ? first : undefined)
+  if (one) return { path, page: one }
+  const each = pages.find((p) => p.by && path.startsWith(start(p)) && path.length > start(p).length && !path.slice(start(p).length).includes('/'))
+  return each ? { path, page: each, which: decoded(path.slice(start(each).length)) } : { path }
+}
+/** The address of one of these. Without that field it has none. */
+export const addressOf = (p: Page, one: object | undefined) => { const x = p.by && (one as Record<string, unknown> | undefined)?.[p.by]; return x === undefined || x === null || x === '' || x === false ? undefined : start(p) + encodeURIComponent(String(x)) }
+/** Is this the one? As words, so that "/issues/07" is not issue 7. */
+export const isAt = (p: Page, one: object, which: string) => String((one as Record<string, unknown>)[p.by ?? '']) === which
+
+export const here = { subscribe(run: (p: Place) => void) { heard.add(run); run(place); return () => void heard.delete(run) } }
+function show(address: string) {
+  const next = placeOf(address)
+  if (next.path === place.path) return
+  from = place.path
+  place = next
+  moved = true
+  for (const run of heard) run(place)
+}
+
+/** Follows the links to pages of the app, and leaves every other to the browser. */
+export function starts(all: Page[], start: Page) {
+  pages = all
+  first = start
+  place = placeOf(location.pathname)
+  for (const run of heard) run(place)
+  entry = history.state?.entry ?? 0
+  history.replaceState({ entry }, '')
+  history.scrollRestoration = 'manual'
+  const click = (e: MouseEvent) => {
+    const a = (e.target as Element).closest?.('a')
+    if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target || a.hasAttribute('download') || a.origin !== location.origin) return
+    if (a.hash && a.pathname === location.pathname) return
+    if (!placeOf(a.pathname).page) return
+    e.preventDefault()
+    if (a.href === location.href) return
+    back = false
+    heights.set(entry, scrollY) // a page that has just moved says so only with the next picture
+    history.pushState({ entry: ++entry }, '', a.href)
+    show(a.pathname)
+  }
+  const pop = (e: PopStateEvent) => {
+    back = true
+    entry = e.state?.entry ?? entry
+    show(location.pathname)
+  }
+  const touched = () => { used = true }
+  const scrolled = () => void heights.set(entry, scrollY)
+  const leave = () => { history.scrollRestoration = 'auto' } // a reload stays where it was
+  document.addEventListener('click', click)
+  document.addEventListener('focusin', touched)
+  addEventListener('popstate', pop)
+  addEventListener('scroll', scrolled, { passive: true })
+  addEventListener('pagehide', leave)
+  return () => { document.removeEventListener('click', click); document.removeEventListener('focusin', touched); removeEventListener('popstate', pop); removeEventListener('scroll', scrolled); removeEventListener('pagehide', leave) }
+}
+
+/**
+ * Once the new page is there: a link starts at its top, and a keyboard goes on from its heading. Back is where someone was, on the
+ * link they had followed.
+ */
+export function arrived() {
+  if (!moved) return
+  const link = back && [...document.querySelectorAll<HTMLAnchorElement>('main a')].find((a) => plain(a.pathname) === from)
+  scrollTo(0, back ? heights.get(entry) ?? 0 : 0)
+  if (link) link.focus({ preventScroll: true })
+  else heading(document.querySelector('h1'))
+}
+export function heading(h: HTMLElement | null) {
+  if (!h) return
+  h.tabIndex = -1
+  h.focus({ preventScroll: true })
+}
+/** The keyboard goes on from here when what it was on is gone. A page that was only just opened has nothing to lose. */
+export function whenLost(h: HTMLElement) { if (used) queueMicrotask(() => { if (document.activeElement === document.body) heading(h) }) }
+"#
+
+/// targets/svelte/patterns/addresses.ts
+pub const TARGET_10: str = r#"// Where each page is, as the sentences say.
+import type { Page } from './pages'
+
+«each p in page.pages»
+export const «camel p.called»: Page = { at: «quoted p.at»«if p.by», by: «quoted camel p.by»«end» }
+«end»
+export const PAGES = [«each p in page.pages»«camel p.called»«between», «end»]
+"#
+
+/// targets/svelte/patterns/app-pages.svelte
+pub const TARGET_11: str = r#"<script lang="ts">
+  «brought»
+  import './logic/index'
+  import './layout.css'
+  import './page.css'
+  import './edit.css'
+  import './pages.css'
+  import { «if page.header»«if page.header.stays»keepClear, «end»«end»keepPlace«if page.refuses», why«end» } from './page'
+  «each p in page.pages»
+  import «pascal p.called» from './«pascal p.called».svelte'
+  «end»
+  import Nowhere from './Nowhere.svelte'
+  «if page.confirms»
+  import Ask from './Ask.svelte'
+  «end»
+  «if page.places»
+
+  // On a page, things are kept in the browser. Connect something else here to keep them elsewhere.
+  «each p in page.places»
+  «bring "connect" from "given"»('«p»', «bring "browser" from "store"»('«p»'))
+  «end»
+  «end»
+  «if page.asks»
+
+  // Say here what answers each of these, or nothing will:
+  «each a in page.asks»
+  //   answers('«a.by»', async («camel a.thing») => …)
+  «end»
+  «end»
+  «if page.clock»
+
+  $effect(«bring "startClock" from "given"»)
+  «end»
+
+  $effect(() => «bring "starts" from "pages"»(«bring "PAGES" from "addresses"», «bring camel page.start.called from "addresses"»))
+  $effect(() => { void $«bring "here" from "pages"»; «bring "change" from "given"»(() => {}); «bring "arrived" from "pages"»() }) // what was refused before is no longer said
+</script>
+
+«if page.head»
+«show page.head as heads»
+
+«end»
+«if page.says»
+«show page.says as about»
+«end»
+«if page.header»
+«show page.header as header»
+«end»
+{#key $here.path}
+<main {@attach keepPlace}>
+  {#if !$here.page}
+  <Nowhere title="There is nothing at this address." to="/" name="«attr page.home»" app="«attr page.title»" />
+  «each p in page.pages»
+  {:else if $here.page === «bring camel p.called from "addresses"»}
+  <«pascal p.called»«if p.by» which={$here.which ?? ''}«end» />
+  «end»
+  {/if}
+  «if page.refuses»
+  <p role="alert" {@attach why}></p>
+  «end»
+</main>
+{/key}
+«if page.confirms»
+<Ask />
+«end»
+"#
+
 /// targets/svelte/patterns/app.svelte
-pub const TARGET_5: str = r#"<script lang="ts">
+pub const TARGET_12: str = r#"<script lang="ts">
   «brought»
   import './logic/index'
   import './layout.css'
@@ -1190,6 +1445,9 @@ pub const TARGET_5: str = r#"<script lang="ts">
   import { «if page.header»«if page.header.stays»keepClear, «end»«end»keepPlace«if page.refuses», why«end» } from './page'
   «each x in page.pieces»
   import «pascal x.called» from './«pascal x.called».svelte'
+  «end»
+  «if page.confirms»
+  import Ask from './Ask.svelte'
   «end»
   «if page.places»
 
@@ -1232,10 +1490,93 @@ pub const TARGET_5: str = r#"<script lang="ts">
   <p role="alert" {@attach why}></p>
   «end»
 </main>
+«if page.confirms»
+<Ask />
+«end»
+"#
+
+/// targets/svelte/patterns/ask.ts
+pub const TARGET_13: str = r#"// Asks before a button removes something, whichever way it goes: what it would remove is tried first, with every rule, and undone.
+«brought»
+import './logic/index' // every rule comes before the one below
+
+export type Question = { text: string; run: () => void }
+let hear: (q: Question) => void = (q) => q.run()
+export const listens = (run: typeof hear) => { hear = run }
+
+type Asked = { list: «bring "Table" from "given"»<any>; one: string; many: string; called?: string }
+const ASKED: Asked[] = [
+  «each a in page.confirms»
+  { list: «show a.list as list», one: «quoted a.thing», many: «quoted a.list.name»«if a.named», called: «quoted camel a.named»«end» },
+  «end»
+]
+
+/** What this would do is asked last of all, when every rule has had its say. */
+let trying: (() => void) | undefined
+class Last extends «bring "Rows" from "given"»<«need "type Row" from "given"»Row> { get rows() { trying?.(); return [] } }
+«bring "never" from "given"»(new Last(), '', '')
+const DONE = {}
+/** Those of each list that would be gone, or nothing when a rule says no, which the page then says. */
+function gone(run: () => unknown): Row[][] | undefined {
+  const was = ASKED.map(({ list }) => ({ rows: list.rows as Row[], last: list.last }))
+  let out: Row[][] | undefined
+  let times = 0
+  // It is asked twice: how things were, and how they would be.
+  trying = () => {
+    if (++times < 2) return
+    out = ASKED.map(({ list }, i) => { const left = new Set(list.rows.map((x: Row) => x.id)); return was[i]!.rows.filter((x) => !left.has(x.id)) })
+    throw DONE
+  }
+  try { «bring "change" from "given"»(() => void run()) } catch (e) { if (e !== DONE) throw e } finally { trying = undefined; ASKED.forEach(({ list }, i) => { list.last = was[i]!.last }) }
+  return out
+}
+const said = (a: Asked, all: Row[]) => (all.length > 1 ? `${all.length} ${a.many}` : `“${(a.called && (all[0] as any)[a.called]) || `${a.one} ${all[0]!.id}`}”`)
+
+export function asks(run: () => unknown) {
+  const all = gone(run)
+  if (!all) return
+  const parts = ASKED.flatMap((a, i) => (all[i]!.length ? [said(a, all[i]!)] : []))
+  if (!parts.length) return void run()
+  hear({ text: `Remove ${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0]}?`, run: () => void run() })
+}
+"#
+
+/// targets/svelte/patterns/component.edit.page.svelte
+pub const TARGET_14: str = r#"«show says as about»
+<script lang="ts" module>
+  «brought»
+
+  /** Only what someone typed. The other boxes follow what is so, and saving leaves them alone. */
+  type Typed = { «each f in fields»«camel f.name»?: «show f as kept»«between»; «end» }
+  const kept = «bring "keeps" from "kept"»((): Typed => ({}), (id) => !!«show all as list».get(id))
+</script>
+<script lang="ts">
+  import { untrack } from 'svelte'
+
+  let { id }: { id: number } = $props()
+  let typed = $state(untrack(() => kept.at(id)))
+  $effect(() => kept.note(id, $state.snapshot(typed)))
+  const now = $derived($«show all as list».find((x) => x.id === id))
+  function save(event: SubmitEvent) {
+    event.preventDefault()
+    if («bring "change" from "given"»(() => «show all as list».set((x) => x.id === id, { ...typed«each f in fields»«show f as counted»«end» }))) typed = {}
+  }
+  const end = () => { «bring "change" from "given"»(() => {}); typed = {} } // so that what was refused is no longer said
+</script>
+
+{#if now}
+<form aria-label="«attr label» «attr thing»" onsubmit={save}>
+  «each f in fields»
+  «show f as box»
+  «end»
+  <button>Save</button>
+  <button type="button" onclick={end}>Cancel</button>
+</form>
+{/if}
 "#
 
 /// targets/svelte/patterns/component.edit.svelte
-pub const TARGET_6: str = r#"«show says as about»
+pub const TARGET_15: str = r#"«show says as about»
 <script lang="ts">
   «brought»
   import './edit.css'
@@ -1274,8 +1615,72 @@ pub const TARGET_6: str = r#"«show says as about»
 {/if}{/key}
 "#
 
+/// targets/svelte/patterns/component.form.kept.svelte
+pub const TARGET_16: str = r#"«show says as about»
+<script lang="ts" module>
+  «brought»
+
+  const blank = () => ({ «each f in fields»«camel f.name»: «show f as blank»«between», «end» })
+  const kept = «bring "keeps" from "kept"»(blank«if of», (id) => !!«show of.list as list».get(id)«end»)
+</script>
+<script lang="ts">
+  «if of»
+  import { untrack } from 'svelte'
+
+  let { of }: { of: number } = $props()
+  let values = $state(untrack(() => kept.at(of)))
+  $effect(() => kept.note(of, $state.snapshot(values)))
+  «else»
+  let values = $state(kept.at(0))
+  $effect(() => kept.note(0, $state.snapshot(values)))
+  «end»
+  «if behind»
+  let open = $state(0) // which time it is, or 0 when it is closed
+  let dialog: HTMLDialogElement | undefined = $state()
+  const nothing = () => «bring "change" from "given"»(() => {}) // so that what was refused is no longer said
+  const start = () => { nothing(); open++ }
+  // The browser says that a dialog closed a moment after it did. By then it may be open again, as a new one.
+  const end = () => { if (dialog?.open) return; nothing(); open = 0 }
+  «end»
+  function add(event: SubmitEvent) {
+    event.preventDefault()
+    if (!«bring "change" from "given"»(() => «show all as list».add({ ...values«if of», «camel of.by»: of«end» }))) return
+    values = blank()
+    «if behind»
+    dialog?.close()
+    «end»
+  }
+</script>
+
+«if behind»
+<p«show below»><button aria-haspopup="dialog" onclick={start}>«html behind»</button></p>
+{#key open}{#if open}
+  <dialog bind:this={dialog} aria-labelledby="«id»_form" onclose={end} {@attach «bring "shows" from "kept"»}>
+    <p id="«id»_form">«html behind»</p>
+    <form onsubmit={add}>
+      «each f in fields»
+      «show f as field»
+      «end»
+      «if page.refuses»
+      <p role="alert" {@attach «bring "why" from "page"»}></p>
+      «end»
+      <button>«html label»</button>
+      <button type="button" onclick={() => { values = blank(); dialog?.close() }}>Cancel</button>
+    </form>
+  </dialog>
+{/if}{/key}
+«else»
+<form«show below» aria-label="«attr label»" onsubmit={add}>
+  «each f in fields»
+  «show f as field»
+  «end»
+  <button>«html label»</button>
+</form>
+«end»
+"#
+
 /// targets/svelte/patterns/component.form.svelte
-pub const TARGET_7: str = r#"«show says as about»
+pub const TARGET_17: str = r#"«show says as about»
 <script lang="ts">
   «brought»
 
@@ -1296,7 +1701,7 @@ pub const TARGET_7: str = r#"«show says as about»
 "#
 
 /// targets/svelte/patterns/component.list.svelte
-pub const TARGET_8: str = r#"«show says as about»
+pub const TARGET_18: str = r#"«show says as about»
 <script lang="ts">
   «brought»
   «each c in controls»
@@ -1304,20 +1709,24 @@ pub const TARGET_8: str = r#"«show says as about»
   import «pascal c.called» from './«pascal c.called».svelte'
   «end»
   «end»
+  «if of»
+
+  let { of }: { of: number } = $props()
+  «end»
 </script>
 
 <section«show below» aria-labelledby="«id»">
   <h«level» id="«id»">«html label»</h«level»>
   <ul role="list">
-    {#each $«show list as list»«if order»«show order as sorted»«end» as «safe camel thing» («safe camel thing».id)}
+    {#each $«show list as list»«if of».filter((x) => x.«camel of.by» === of)«end»«if order»«show order as sorted»«end» as «safe camel thing» («safe camel thing».id)}
     <li>
       «if first»
-      <span id="«show row»">«show first as cell»</span>
+      <span id="«show row»">«if to»<a href={«bring "addressOf" from "pages"»(«bring camel to.called from "addresses"», «safe camel thing»)}>«show first as naming»</a>«else»«show first as cell»«end»</span>
       «end»
       «if rest»
       <dl«if not first» id="«show row»"«end»>
         «each c in rest»
-        <div><dt>«html c.label»</dt> <dd>«show c as cell»</dd></div>
+        <div><dt>«html c.label»</dt> <dd>«show c as linked»</dd></div>
         «end»
       </dl>
       «end»
@@ -1332,8 +1741,77 @@ pub const TARGET_8: str = r#"«show says as about»
 </section>
 "#
 
+/// targets/svelte/patterns/component.page.each.svelte
+pub const TARGET_19: str = r#"«show says as about»
+<script lang="ts">
+  «brought»
+  «each x in pieces»
+  import «pascal x.called» from './«pascal x.called».svelte'
+  «end»
+  «each e in edits»
+  import «pascal e.called» from './«pascal e.called».svelte'
+  «end»
+  import Nowhere from './Nowhere.svelte'
+
+  let { which }: { which: string } = $props()
+  const «safe camel thing» = $derived($«show all as list».find((x) => «bring "isAt" from "pages"»(«bring camel called from "addresses"», x, which)))
+</script>
+
+<svelte:head>
+  {#if «safe camel thing»}<title>{«show calling»}«if page.title» – «html page.title»«end»</title>{/if}
+</svelte:head>
+{#if «safe camel thing»}
+<h1 id="«show row»" {@attach «bring "whenLost" from "pages"»}>{«show calling»}</h1>
+«if facts»
+<dl>
+  «each c in facts»
+  <div><dt>«html c.label»</dt> <dd>«show c as linked»</dd></div>
+  «end»
+</dl>
+«end»
+«if controls»
+<p class="controls">
+  «each c in controls»
+  «if c.only»{#if $«show c.only as list».some((x) => x.id === «safe camel thing».id)}«end»«show c as control»«if c.only»{/if}«end»
+  «end»
+</p>
+«end»
+«each e in edits»
+«if e.only»{#if $«show e.only as list».some((x) => x.id === «safe camel thing».id)}«end»<«pascal e.called» id={«safe camel thing».id} />«if e.only»{/if}«end»
+«end»
+«each p in parts»
+«show p as part»
+«end»
+{:else}
+<Nowhere title="There is no «html thing» {which}." to="«attr back.at»" name="«attr back.name»" app="«attr page.title»" />
+{/if}
+"#
+
+/// targets/svelte/patterns/component.page.svelte
+pub const TARGET_20: str = r#"«if says»
+«show says as about»
+«end»
+<script lang="ts">
+  «brought»
+  «each x in pieces»
+  import «pascal x.called» from './«pascal x.called».svelte'
+  «end»
+</script>
+
+<svelte:head>
+  <title>«show tabbed»</title>
+</svelte:head>
+
+«if shown»
+<h1>«html shown»</h1>
+«end»
+«each p in parts»
+«show p as part»
+«end»
+"#
+
 /// targets/svelte/patterns/head.svelte
-pub const TARGET_9: str = r#"<svelte:head>
+pub const TARGET_21: str = r#"<svelte:head>
   «if title»
   <title>«html title»</title>
   «end»
@@ -1364,7 +1842,7 @@ pub const TARGET_9: str = r#"<svelte:head>
 "#
 
 /// targets/svelte/patterns/header.svelte
-pub const TARGET_10: str = r#"<header«if stays» class="stays" {@attach keepClear}«end»>
+pub const TARGET_22: str = r#"<header«if stays» class="stays" {@attach keepClear}«end»>
   «show title»
   «each p in parts»
   «show p as part»
@@ -1372,18 +1850,62 @@ pub const TARGET_10: str = r#"<header«if stays» class="stays" {@attach keepCle
 </header>
 "#
 
+/// targets/svelte/patterns/heads.svelte
+pub const TARGET_23: str = r#"<svelte:head>
+  «if about»
+  <meta name="description" content="«attr about»" />
+  «end»
+  «if at»
+  <link rel="canonical" href="«attr at»{$here.path}" />
+  «end»
+  <meta property="og:type" content="website" />
+  «if title»
+  <meta property="og:title" content="«attr title»" />
+  «end»
+  «if about»
+  <meta property="og:description" content="«attr about»" />
+  «end»
+  «if at»
+  <meta property="og:url" content="«attr at»{$here.path}" />
+  «end»
+  «if picture»
+  <meta property="og:image" content="«attr picture»" />
+  «end»
+  «if shows»
+  <meta property="og:image:alt" content="«attr shows»" />
+  «end»
+  <meta name="twitter:card" content="summary«if picture»_large_image«end»" />
+</svelte:head>
+"#
+
 /// targets/svelte/patterns/part.links.svelte
-pub const TARGET_11: str = r##"<nav«show below» aria-label="«attr page.words.sections»">
+pub const TARGET_24: str = r##"«if on»
+{#if $«bring "here" from "pages"».page && [«each p in on»«bring camel p.called from "addresses"»«between», «end»].includes($here.page)}
+«end»
+<nav«show below» aria-label="«attr page.words.sections»">
   <ul role="list">
     «each s in sections»
-    <li><a href="#«s.id»">«html s.title»</a></li>
+    «if s.only»{#if $here.page === «bring camel s.only from "addresses"»}«end»<li><a href="#«s.id»">«html s.title»</a></li>«if s.only»{/if}«end»
     «end»
   </ul>
 </nav>
+«if on»
+{/if}
+«end»
 "##
 
+/// targets/svelte/patterns/part.pages.svelte
+pub const TARGET_25: str = r#"<nav«show below» aria-label="Pages">
+  <ul role="list">
+    «each l in links»
+    <li><a href="«attr l.at»" aria-current={$«bring "here" from "pages"».page === «bring camel l.called from "addresses"» ? 'page' : undefined}>«html l.label»</a></li>
+    «end»
+  </ul>
+</nav>
+"#
+
 /// targets/svelte/patterns/part.row.svelte
-pub const TARGET_12: str = r#"<div class="beside«if below» below«end»">
+pub const TARGET_26: str = r#"<div class="beside«if below» below«end»">
   «each p in parts»
   «show p as part»
   «end»
@@ -1391,7 +1913,7 @@ pub const TARGET_12: str = r#"<div class="beside«if below» below«end»">
 "#
 
 /// targets/svelte/patterns/part.section.svelte
-pub const TARGET_13: str = r#"<section class="group«if below» below«end»" aria-labelledby="«id»">
+pub const TARGET_27: str = r#"<section class="group«if below» below«end»" aria-labelledby="«id»">
   <h2 id="«id»">«html title»</h2>
   «each p in parts»
   «show p as part»
@@ -1400,7 +1922,7 @@ pub const TARGET_13: str = r#"<section class="group«if below» below«end»" ar
 "#
 
 /// targets/svelte/patterns/run-index.html
-pub const TARGET_14: str = r#"<!doctype html>
+pub const TARGET_28: str = r#"<!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
@@ -1408,13 +1930,13 @@ pub const TARGET_14: str = r#"<!doctype html>
     <title>«html app»</title>
   </head>
   <body>
-    <script type="module" src="./main.ts"></script>
+    <script type="module" src="/main.ts"></script>
   </body>
 </html>
 "#
 
 /// targets/svelte/patterns/run-main.ts
-pub const TARGET_15: str = r#"// Puts the app on the page. This file is yours: once you change it, "given run" leaves it alone.
+pub const TARGET_29: str = r#"// Puts the app on the page. This file is yours: once you change it, "given run" leaves it alone.
 
 import { mount } from 'svelte'
 import App from './«built»/App.svelte'
@@ -1429,29 +1951,34 @@ mount(App, { target: document.body })
 "#
 
 /// targets/svelte/patterns/small.txt
-pub const TARGET_16: str = r#"# How Svelte writes a text that has something in it that it would read as its own.
+pub const TARGET_30: str = r#"# How Svelte writes a text that has something in it that it would read as its own.
 form.html = {"&":"&#38;","<":"&#60;",">":"&#62;","{":"&#123;","}":"&#125;"}
 form.attr = {"&":"&#38;","<":"&#60;",">":"&#62;","{":"&#123;","}":"&#125;","\"":"&#34;"}
 form.comment = {"--":"- -"}
 
 # What a file needs from the logic, which is TypeScript in a folder of its own.
-bring = import { «each n in names»«n»«between», «end» } from './logic/«place»'
+bring = import { «each n in names»«n»«between», «end» } from '«if place is "pages"»./pages«else if place is "addresses"»./addresses«else if place is "kept"»./kept«else if place is "ask"»./ask«else if place is "page"»./page«else»./logic/«place»«end»'
 
 # Around everything
 about = <!-- «each s in this»«comment s»«between» «end» -->
-title = «if page.title»<h1>«html page.title»</h1>«end»
+title = «if page.title»«if page.pages»«show app-name»«else»<h1>«html page.title»</h1>«end»«end»
+# With several pages, what the app is called leads to the first, and is the heading there if that has no name of its own.
+app-name = «if page.unnamed»{#if $«bring "here" from "pages"».page === «bring camel page.start.called from "addresses"»}<h1><a href="/">«html page.title»</a></h1>{:else}<p><a href="/">«html page.title»</a></p>{/if}«else»<p><a href="/">«html page.title»</a></p>«end»
+tabbed = «if tab»«html tab»«if page.title» – «html page.title»«end»«else»«html label»«end»
 below = «if below» class="below"«end»
 
 # On the page. A list or a form is a file of its own.
-part = <«pascal called» />
+part = <«pascal called»«if of» of={«safe camel of.thing».id}«end» />
 part.words = <p«show below»>«html text»</p>
 part.number = <p«show below»>«html number.label»: <output>{$«show number as number»}</output></p>
-part.value = <p«show below»>«html field.label»: <output>{«show field as value»}</output></p>
+part.value = <p«show below»>«html field.label»: <output>«show field as valued»</output></p>
 part.line = <p«show below»>«each p in parts»«show p as pressed»«between» «end»</p>
-pressed.press = <button onclick={() => «show button as button»()}>«html label»</button>
+pressed.press = <button onclick={() => «if page.confirms»«bring "asks" from "ask"»(() => «show button as button»())«else»«show button as button»()«end»}>«html label»</button>
 pressed.link = <a href="«attr to»">«html label»</a>
 
 # What the only one there is says to a person
+valued.ref = «if to.page»<a href={«bring "addressOf" from "pages"»(«bring camel to.page.called from "addresses"», $«show to as list».find((x) => x.id === $«show list as list»[0]?.«camel name»))}>{«show this as value»}</a>«else»{«show this as value»}«end»
+valued = {«show this as value»}
 value.flag = $«show list as list»[0]?.«camel name» ? '«page.words.yes»' : '«page.words.no»'
 value.ref = «if to.shown»$«show to as list».find((x) => x.id === $«show list as list»[0]?.«camel name»)?.«camel to.shown»«else»$«show list as list»[0]?.«camel name»«end»
 value = $«show list as list»[0]?.«camel name»
@@ -1463,9 +1990,16 @@ cell.count = {$«show list as list».filter((x) => x.«camel by» === «safe cam
 cell.flag = {«safe camel thing».«camel name» ? '«page.words.yes»' : '«page.words.no»'}
 cell.ref = «if to.shown»{$«show to as list».find((x) => x.id === «safe camel thing».«camel name»)?.«camel to.shown»}«else»«to.thing» {«safe camel thing».«camel name»}«end»
 cell = {«safe camel thing».«camel name»}
+# The same, and a link to the page of what it belongs to.
+linked.ref = «if to.page»<a href={«bring "addressOf" from "pages"»(«bring camel to.page.called from "addresses"», $«show to as list».find((x) => x.id === «safe camel thing».«camel name»))}>«show this as cell»</a>«else»«show this as cell»«end»
+linked = «show this as cell»
+# What one is called in a link and in a heading, which can't be empty.
+calling = «if named»«safe camel thing».«camel named» || «end»`«thing» ${«safe camel thing».id}`
+naming.text = {«safe camel thing».«camel name» || `«thing» ${«safe camel thing».id}`}
+naming = «show this as cell»
 sorted.text = .toSorted((a, b) => a.«camel by».localeCompare(b.«camel by»))
 sorted = .toSorted((a, b) => «if down»b.«camel by» - a.«camel by»«else»a.«camel by» - b.«camel by»«end»)
-control.press = <button aria-describedby="«show row»" onclick={() => «show button as button»(«safe camel thing».id)}>«html label»</button>
+control.press = <button aria-describedby="«show row»" onclick={() => «if page.confirms»«bring "asks" from "ask"»(() => «show button as button»(«safe camel thing».id))«else»«show button as button»(«safe camel thing».id)«end»}>«html label»</button>
 control.change = «show field as change»
 
 # Boxes in a line. A refused change must not stay on the screen as if it had happened, so the box is set to what is so now.
@@ -1514,7 +2048,7 @@ typed = «if kind is "number"» type="number" required«else if kind is "date"»
 "#
 
 /// targets/svelte/run/compiles.mjs
-pub const TARGET_17: str = r#"// Can what was written be made into a page? node compiles.mjs svelte
+pub const TARGET_31: str = r#"// Can what was written be made into a page? node compiles.mjs svelte
 // Vite builds it as for publishing, and nothing is written. What is wrong is said, with the file and the line.
 
 import { build } from 'vite'
@@ -1535,7 +2069,7 @@ try {
 "#
 
 /// targets/svelte/run/package-lock.json
-pub const TARGET_18: str = r#"{
+pub const TARGET_32: str = r#"{
   "name": "app",
   "lockfileVersion": 3,
   "requires": true,
@@ -2631,7 +3165,7 @@ pub const TARGET_18: str = r#"{
 "#
 
 /// targets/svelte/run/package.json
-pub const TARGET_19: str = r#"{
+pub const TARGET_33: str = r#"{
   "name": "app",
   "private": true,
   "type": "module",
@@ -2649,7 +3183,7 @@ pub const TARGET_19: str = r#"{
 "#
 
 /// targets/svelte/run/start.mjs
-pub const TARGET_20: str = r#"// Shows the app while it is being made, at the port that "given run" gives it: node start.mjs 5173
+pub const TARGET_34: str = r#"// Shows the app while it is being made, at the port that "given run" gives it: node start.mjs 5173
 // Vite is started from here and not by its own command, because this has to end when "given run" does, however that ended.
 
 import { createServer } from 'vite'
@@ -2660,8 +3194,9 @@ await server.listen()
 "#
 
 /// targets/svelte/run/vite.config.js
-pub const TARGET_21: str = r#"// How the app is run and built. This file is yours: once you change it, "given run" leaves it alone.
+pub const TARGET_35: str = r#"// How the app is run and built. This file is yours: once you change it, "given run" leaves it alone.
 
+import { existsSync, readdirSync } from 'node:fs'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
 import { defineConfig } from 'vite'
 
@@ -2675,26 +3210,38 @@ const again = {
   },
 }
 
-export default defineConfig({ base: './', clearScreen: false, plugins: [svelte(), again] })
+// An address such as /issues/7 needs the app to be at the start of its site. An app of one page can be anywhere on one.
+const base = readdirSync('.').some((d) => existsSync(`${d}/addresses.ts`)) ? '/' : './'
+
+export default defineConfig({ base, clearScreen: false, plugins: [svelte(), again] })
 "#
 
 /// targets/svelte/target.json
-pub const TARGET_22: str = r#"{
+pub const TARGET_36: str = r#"{
   "name": "svelte",
   "version": "0.1.0",
-  "form": 3,
+  "form": 4,
   "can": ["rules", "pages", "running"],
   "on": { "typescript": { "version": "0.1", "at": "logic" } },
   "patterns": "patterns",
   "files": [
     { "write": "«pascal x.called».svelte", "by": "component", "each": "x in page.pieces" },
     { "write": "«pascal e.called».svelte", "by": "component", "each": "e in page.edits" },
-    { "write": "edit.css", "copy": "files/edit.css", "if": "page.edits" },
-    { "write": "edit.ts", "copy": "files/edit.ts", "if": "page.edits" },
+    { "write": "edit.css", "copy": "files/edit.css", "if": "page.opens" },
+    { "write": "edit.ts", "copy": "files/edit.ts", "if": "page.inlists" },
+    { "write": "«pascal p.called».svelte", "by": "component", "each": "p in page.pages" },
+    { "write": "addresses.ts", "by": "addresses", "if": "page.pages" },
+    { "write": "pages.ts", "copy": "files/pages.ts", "if": "page.pages" },
+    { "write": "pages.css", "copy": "files/pages.css", "if": "page.pages" },
+    { "write": "Nowhere.svelte", "copy": "files/Nowhere.svelte", "if": "page.pages" },
+    { "write": "kept.ts", "copy": "files/kept.ts", "if": "page.shows" },
+    { "write": "ask.ts", "by": "ask", "if": "page.confirms" },
+    { "write": "Ask.svelte", "copy": "files/Ask.svelte", "if": "page.confirms" },
     { "write": "layout.css", "copy": "files/layout.css" },
     { "write": "page.css", "copy": "files/page.css" },
     { "write": "page.ts", "copy": "files/page.ts" },
-    { "write": "App.svelte", "by": "app" }
+    { "write": "App.svelte", "by": "app", "if": "not page.pages" },
+    { "write": "App.svelte", "by": "app-pages", "if": "page.pages" }
   ],
   "needs": [
     { "program": "node", "name": "Node", "least": "22.18", "from": "https://nodejs.org" },
@@ -2721,7 +3268,7 @@ pub const TARGET_22: str = r#"{
 "#
 
 /// targets/typescript/files/given.ts
-pub const TARGET_23: str = r#"// The small runtime under generated TypeScript. One change from outside sets off every "whenever"
+pub const TARGET_37: str = r#"// The small runtime under generated TypeScript. One change from outside sets off every "whenever"
 // until nothing more happens. If anything refuses, the whole change is undone.
 
 export type Row = { id: number }
@@ -3142,7 +3689,7 @@ function once(work: () => void, arriving?: Arriving): boolean {
 "#
 
 /// targets/typescript/files/source.ts
-pub const TARGET_24: str = r#"// Things that are kept elsewhere, reached through a program of anyone's own: see "Sources" in DESIGN.md. It is sent one JSON
+pub const TARGET_38: str = r#"// Things that are kept elsewhere, reached through a program of anyone's own: see "Sources" in DESIGN.md. It is sent one JSON
 // message and answers it. What it says is not trusted: all of it is looked at before any of it is taken.
 
 import { spawn, spawnSync } from 'node:child_process'
@@ -3493,7 +4040,7 @@ export function follow(path: string, shapes: Shape[], promises: () => void): () 
 "#
 
 /// targets/typescript/files/store.ts
-pub const TARGET_25: str = r#"// Places to keep things. Each one is a Store: read a table, and write a whole change or none of it.
+pub const TARGET_39: str = r#"// Places to keep things. Each one is a Store: read a table, and write a whole change or none of it.
 
 import { Stale, type Row, type Store } from './given'
 
@@ -3589,11 +4136,11 @@ export function browser(name: string, storage: Pick<Storage, 'getItem' | 'setIte
 "#
 
 /// targets/typescript/patterns/bring.ts
-pub const TARGET_26: str = r#"import { «each n in names»«n»«between», «end» } from '«if up»«up»«else»./«end»«place»'
+pub const TARGET_40: str = r#"import { «each n in names»«n»«between», «end» } from '«if up»«up»«else»./«end»«place»'
 "#
 
 /// targets/typescript/patterns/button-file.ts
-pub const TARGET_27: str = r#"«brought»
+pub const TARGET_41: str = r#"«brought»
 
 // «said»
 export const «camel button.name» = «if set»«bring "button" from "given"»(«quoted button.label», «show set as list», («safe camel one») => {«else»«bring "alone" from "given"»(«quoted button.label», () => {«end»
@@ -3604,7 +4151,7 @@ export const «camel button.name» = «if set»«bring "button" from "given"»(�
 "#
 
 /// targets/typescript/patterns/index-file.ts
-pub const TARGET_28: str = r#"export { answers, change, clock, connect, ids, refusal, startClock } from './given'
+pub const TARGET_42: str = r#"export { answers, change, clock, connect, ids, refusal, startClock } from './given'
 «each t in logic.things»
 export * from './things/«file t.name»'
 «end»
@@ -3639,7 +4186,7 @@ export * from './buttons/«file b.button.name»'
 "#
 
 /// targets/typescript/patterns/links-file.ts
-pub const TARGET_29: str = r#"«brought»
+pub const TARGET_43: str = r#"«brought»
 
 // What nobody has to say: a link is always to something.
 «each l in logic.links»
@@ -3648,32 +4195,32 @@ pub const TARGET_29: str = r#"«brought»
 "#
 
 /// targets/typescript/patterns/main-file.ts
-pub const TARGET_30: str = r#"«each t in logic.texts»
+pub const TARGET_44: str = r#"«each t in logic.texts»
 console.log(«quoted t»)
 «end»
 "#
 
 /// targets/typescript/patterns/me-file.ts
-pub const TARGET_31: str = r#"// «logic.me.said»
+pub const TARGET_45: str = r#"// «logic.me.said»
 «brought»
 
 export const me = «bring "signedIn" from "given"»(«show logic.me.set as list»)
 "#
 
 /// targets/typescript/patterns/name-file.ts
-pub const TARGET_32: str = r#"// «said»
+pub const TARGET_46: str = r#"// «said»
 export const «safe camel lower name» = «id»
 "#
 
 /// targets/typescript/patterns/number-file.ts
-pub const TARGET_33: str = r#"«brought»
+pub const TARGET_47: str = r#"«brought»
 
 // «said»
 export const «camel name» = «if sum»«bring "total" from "given"»(«show which as some», («safe camel one») => «show sum as expr»)«else»«bring "count" from "given"»(«show which as some»)«end»
 "#
 
 /// targets/typescript/patterns/places-file.ts
-pub const TARGET_34: str = r#"// Where things are kept. Until "connect" says where each of these is, they are only remembered.
+pub const TARGET_48: str = r#"// Where things are kept. Until "connect" says where each of these is, they are only remembered.
 
 import { keep } from './given'
 «each p in logic.places»
@@ -3686,7 +4233,7 @@ keep('«p.source»', «camel p.thing.list.name», '«p.table»')
 "#
 
 /// targets/typescript/patterns/question-file.ts
-pub const TARGET_35: str = r#"«brought»
+pub const TARGET_49: str = r#"«brought»
 
 // «said»
 // Say what answers it: answers('«by»', async («safe camel name») => …)
@@ -3694,14 +4241,14 @@ export const «camel "answer " pascal name» = «bring "outside" from "given"»(
 "#
 
 /// targets/typescript/patterns/rule-file.ts
-pub const TARGET_36: str = r#"«brought»
+pub const TARGET_50: str = r#"«brought»
 
 // «said»
 «show what as rule»
 "#
 
 /// targets/typescript/patterns/rule.every.ts
-pub const TARGET_37: str = r#"«bring "every" from "given"»(«seconds», () => {
+pub const TARGET_51: str = r#"«bring "every" from "given"»(«seconds», () => {
   «each e in does»
   «show e as effect»
   «end»
@@ -3709,7 +4256,7 @@ pub const TARGET_37: str = r#"«bring "every" from "given"»(«seconds», () => 
 "#
 
 /// targets/typescript/patterns/rule.when.ts
-pub const TARGET_38: str = r#"«bring "whenever" from "given"»(«show which as some»).«if added»gains«else»loses«end»((«safe camel one») => {
+pub const TARGET_52: str = r#"«bring "whenever" from "given"»(«show which as some»).«if added»gains«else»loses«end»((«safe camel one») => {
   «if so»
   if (!(«show so as expr»)) return
   «end»
@@ -3720,14 +4267,14 @@ pub const TARGET_38: str = r#"«bring "whenever" from "given"»(«show which as 
 "#
 
 /// targets/typescript/patterns/set-file.ts
-pub const TARGET_39: str = r#"«brought»
+pub const TARGET_53: str = r#"«brought»
 
 // «said»
 export const «camel name» = «show of as view»
 "#
 
 /// targets/typescript/patterns/small.txt
-pub const TARGET_40: str = r#"# What is short enough for one line: name = text. What each name is given is in blood/facts.blood and blood/facts_logic.blood.
+pub const TARGET_54: str = r#"# What is short enough for one line: name = text. What each name is given is in blood/facts.blood and blood/facts_logic.blood.
 
 # What another file has, wherever it is mentioned.
 list = «if made»«bring camel name from "sets/" file name»«else»«bring camel name from "things/" file thing»«end»
@@ -3808,7 +4355,7 @@ reserved = arguments await break case catch class const continue debugger defaul
 "#
 
 /// targets/typescript/patterns/sources-file.ts
-pub const TARGET_41: str = r#"// Things that come from a source, and what has to stay true of them: sources('app.sources.json') connects them.
+pub const TARGET_55: str = r#"// Things that come from a source, and what has to stay true of them: sources('app.sources.json') connects them.
 
 import './index'
 «brought»
@@ -3828,19 +4375,19 @@ export const sources = (path: string): (() => void) => «bring "follow" from "so
 "#
 
 /// targets/typescript/patterns/thing-file.ts
-pub const TARGET_42: str = r#"«brought»
+pub const TARGET_56: str = r#"«brought»
 
 export type «pascal name» = { id: number«each f in fields»; «camel f.name»: «show f as type»«end» }
 export const «camel list.name» = «if single»«bring "single" from "given"»«else»«bring "table" from "given"»«end»<«pascal name»>('«list.name»', «show blank as row»«if start», «show start as row»«end»)
 "#
 
 /// targets/typescript/patterns/try-names.json
-pub const TARGET_43: str = r#"{"things": {«each t in logic.things»"«t.list.name»": {"as": "«camel t.list.name»", "fields": {«each f in t.fields»"«f.name»": "«camel f.name»"«between», «end»}, "answer": "«camel "answer " pascal t.name»"}«between», «end»},
+pub const TARGET_57: str = r#"{"things": {«each t in logic.things»"«t.list.name»": {"as": "«camel t.list.name»", "fields": {«each f in t.fields»"«f.name»": "«camel f.name»"«between», «end»}, "answer": "«camel "answer " pascal t.name»"}«between», «end»},
 "sets": {«each s in logic.sets»"«s.name»": "«camel s.name»"«between», «end»}, "numbers": {«each n in logic.numbers»"«n.name»": "«camel n.name»"«between», «end»}, "buttons": [«each b in logic.buttons»"«camel b.button.name»"«between», «end»]}
 "#
 
 /// targets/typescript/target.json
-pub const TARGET_44: str = r#"{
+pub const TARGET_58: str = r#"{
   "name": "typescript",
   "version": "0.1.0",
   "form": 3,
@@ -3871,7 +4418,7 @@ pub const TARGET_44: str = r#"{
 "#
 
 /// targets/typescript/try.mjs
-pub const TARGET_45: str = r#"// Runs generated TypeScript on each change that was tried. It is plain JavaScript for whatever is there to run it: Bun, Node or
+pub const TARGET_59: str = r#"// Runs generated TypeScript on each change that was tried. It is plain JavaScript for whatever is there to run it: Bun, Node or
 // Deno. It answers "try", as build.blood says it.
 
 import { spawnSync } from 'node:child_process'
@@ -3930,8 +4477,8 @@ if (process.argv[2] === 'now') await main()
 /// What is in the folder of this target.
 pub fn target_files(name: str) -> Vec<File> {
     match name {
-        "svelte" => [File { path: "files/edit.css", text: TARGET_0 }, File { path: "files/edit.ts", text: TARGET_1 }, File { path: "files/layout.css", text: TARGET_2 }, File { path: "files/page.css", text: TARGET_3 }, File { path: "files/page.ts", text: TARGET_4 }, File { path: "patterns/app.svelte", text: TARGET_5 }, File { path: "patterns/component.edit.svelte", text: TARGET_6 }, File { path: "patterns/component.form.svelte", text: TARGET_7 }, File { path: "patterns/component.list.svelte", text: TARGET_8 }, File { path: "patterns/head.svelte", text: TARGET_9 }, File { path: "patterns/header.svelte", text: TARGET_10 }, File { path: "patterns/part.links.svelte", text: TARGET_11 }, File { path: "patterns/part.row.svelte", text: TARGET_12 }, File { path: "patterns/part.section.svelte", text: TARGET_13 }, File { path: "patterns/run-index.html", text: TARGET_14 }, File { path: "patterns/run-main.ts", text: TARGET_15 }, File { path: "patterns/small.txt", text: TARGET_16 }, File { path: "run/compiles.mjs", text: TARGET_17 }, File { path: "run/package-lock.json", text: TARGET_18 }, File { path: "run/package.json", text: TARGET_19 }, File { path: "run/start.mjs", text: TARGET_20 }, File { path: "run/vite.config.js", text: TARGET_21 }, File { path: "target.json", text: TARGET_22 }]
-        "typescript" => [File { path: "files/given.ts", text: TARGET_23 }, File { path: "files/source.ts", text: TARGET_24 }, File { path: "files/store.ts", text: TARGET_25 }, File { path: "patterns/bring.ts", text: TARGET_26 }, File { path: "patterns/button-file.ts", text: TARGET_27 }, File { path: "patterns/index-file.ts", text: TARGET_28 }, File { path: "patterns/links-file.ts", text: TARGET_29 }, File { path: "patterns/main-file.ts", text: TARGET_30 }, File { path: "patterns/me-file.ts", text: TARGET_31 }, File { path: "patterns/name-file.ts", text: TARGET_32 }, File { path: "patterns/number-file.ts", text: TARGET_33 }, File { path: "patterns/places-file.ts", text: TARGET_34 }, File { path: "patterns/question-file.ts", text: TARGET_35 }, File { path: "patterns/rule-file.ts", text: TARGET_36 }, File { path: "patterns/rule.every.ts", text: TARGET_37 }, File { path: "patterns/rule.when.ts", text: TARGET_38 }, File { path: "patterns/set-file.ts", text: TARGET_39 }, File { path: "patterns/small.txt", text: TARGET_40 }, File { path: "patterns/sources-file.ts", text: TARGET_41 }, File { path: "patterns/thing-file.ts", text: TARGET_42 }, File { path: "patterns/try-names.json", text: TARGET_43 }, File { path: "target.json", text: TARGET_44 }, File { path: "try.mjs", text: TARGET_45 }]
+        "svelte" => [File { path: "files/Ask.svelte", text: TARGET_0 }, File { path: "files/Nowhere.svelte", text: TARGET_1 }, File { path: "files/edit.css", text: TARGET_2 }, File { path: "files/edit.ts", text: TARGET_3 }, File { path: "files/kept.ts", text: TARGET_4 }, File { path: "files/layout.css", text: TARGET_5 }, File { path: "files/page.css", text: TARGET_6 }, File { path: "files/page.ts", text: TARGET_7 }, File { path: "files/pages.css", text: TARGET_8 }, File { path: "files/pages.ts", text: TARGET_9 }, File { path: "patterns/addresses.ts", text: TARGET_10 }, File { path: "patterns/app-pages.svelte", text: TARGET_11 }, File { path: "patterns/app.svelte", text: TARGET_12 }, File { path: "patterns/ask.ts", text: TARGET_13 }, File { path: "patterns/component.edit.page.svelte", text: TARGET_14 }, File { path: "patterns/component.edit.svelte", text: TARGET_15 }, File { path: "patterns/component.form.kept.svelte", text: TARGET_16 }, File { path: "patterns/component.form.svelte", text: TARGET_17 }, File { path: "patterns/component.list.svelte", text: TARGET_18 }, File { path: "patterns/component.page.each.svelte", text: TARGET_19 }, File { path: "patterns/component.page.svelte", text: TARGET_20 }, File { path: "patterns/head.svelte", text: TARGET_21 }, File { path: "patterns/header.svelte", text: TARGET_22 }, File { path: "patterns/heads.svelte", text: TARGET_23 }, File { path: "patterns/part.links.svelte", text: TARGET_24 }, File { path: "patterns/part.pages.svelte", text: TARGET_25 }, File { path: "patterns/part.row.svelte", text: TARGET_26 }, File { path: "patterns/part.section.svelte", text: TARGET_27 }, File { path: "patterns/run-index.html", text: TARGET_28 }, File { path: "patterns/run-main.ts", text: TARGET_29 }, File { path: "patterns/small.txt", text: TARGET_30 }, File { path: "run/compiles.mjs", text: TARGET_31 }, File { path: "run/package-lock.json", text: TARGET_32 }, File { path: "run/package.json", text: TARGET_33 }, File { path: "run/start.mjs", text: TARGET_34 }, File { path: "run/vite.config.js", text: TARGET_35 }, File { path: "target.json", text: TARGET_36 }]
+        "typescript" => [File { path: "files/given.ts", text: TARGET_37 }, File { path: "files/source.ts", text: TARGET_38 }, File { path: "files/store.ts", text: TARGET_39 }, File { path: "patterns/bring.ts", text: TARGET_40 }, File { path: "patterns/button-file.ts", text: TARGET_41 }, File { path: "patterns/index-file.ts", text: TARGET_42 }, File { path: "patterns/links-file.ts", text: TARGET_43 }, File { path: "patterns/main-file.ts", text: TARGET_44 }, File { path: "patterns/me-file.ts", text: TARGET_45 }, File { path: "patterns/name-file.ts", text: TARGET_46 }, File { path: "patterns/number-file.ts", text: TARGET_47 }, File { path: "patterns/places-file.ts", text: TARGET_48 }, File { path: "patterns/question-file.ts", text: TARGET_49 }, File { path: "patterns/rule-file.ts", text: TARGET_50 }, File { path: "patterns/rule.every.ts", text: TARGET_51 }, File { path: "patterns/rule.when.ts", text: TARGET_52 }, File { path: "patterns/set-file.ts", text: TARGET_53 }, File { path: "patterns/small.txt", text: TARGET_54 }, File { path: "patterns/sources-file.ts", text: TARGET_55 }, File { path: "patterns/thing-file.ts", text: TARGET_56 }, File { path: "patterns/try-names.json", text: TARGET_57 }, File { path: "target.json", text: TARGET_58 }, File { path: "try.mjs", text: TARGET_59 }]
         _ => []
     }
 }
