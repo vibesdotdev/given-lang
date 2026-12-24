@@ -180,8 +180,8 @@ pub fn lower(spec: Spec) -> given.Core {
         } else { j.meaning(p.m) }
         c.page.push(std.text.from_utf8_lossy(j.out))
     }
-    if !spec.beyond_one_page().is_empty() { c.newer = true }
-    for x in spec.statements { if x.forgotten_by == 0 { for m in x.meanings { if m is .Edit { .. } { let j = Json.new(); j.meaning(m); c.page.push(std.text.from_utf8_lossy(j.out)) } } } }
+    if !spec.beyond_one_page().is_empty() || !spec.all_seeks().is_empty() { c.newer = true }
+    for x in spec.statements { if x.forgotten_by == 0 { for m in x.meanings { if m is .Edit { .. } | .Seek { .. } { let j = Json.new(); j.meaning(m); c.page.push(std.text.from_utf8_lossy(j.out)) } } } }
     c
 }
 

@@ -53,6 +53,7 @@ passed with that and the keeping of one's place for the keyboard added. For Reac
 | a list | `<ul>`, `<ol>` with its `<li>`, a heading before it or a name of its own | a `<table>` with a caption, an `<article>` for each, `role="list"`, `feed` or `grid` |
 | a field of a line, or a number | its label and its value, next to each other | the value first, the head of a table's column, a label only a screen reader finds |
 | a box | a box with a label: around it, beside it with `for`, or `aria-label` | `role="checkbox"` or `"switch"`, radio buttons for a choice, a box that is only drawn |
+| something to look for in a list | `<div role="search" aria-label="Find issues">` with the boxes, before the list, and how many were found in `role="status"` | a `<search>` or a `<form>` of that name |
 | a form | a `<form>` with that name, or with a button of that name | boxes and a button that are kept together, `role="form"`, an open dialog |
 | a button | a `<button>` that says so | `role="button"`, a picture with a name, "Remove Ada" for "Remove" |
 | a section | a `<section>` named by its heading | any region or group with that name |
@@ -70,7 +71,7 @@ passed with that and the keeping of one's place for the keyboard added. For Reac
 
 - **Everything is on one page, and there from the start.** What opens after a click isn't found: a menu, a tab, a dialog with the form in it.
   A form to change something is the exception. In the line there is a button "Change", or "Change title and due" when there are several, and what it opens has the boxes and a "Save".
-- **A list shows all its lines.** Pages of ten, or lines that are only made when they are scrolled to, count as missing.
+- **A list shows all its lines,** or as many as "Show 20 issues at a time." says, with a button "Show 20 more". Pages of ten that no sentence asked for, or lines that are only made when they are scrolled to, count as missing.
 - **A line is found by its place,** once all lines were compared, so two can have the same name. They are the list's own: a form for a new one that is itself a line of the list counts as one line too many.
 - **A box in a list counts as soon as it is left, or on Enter.** One with a "Save" beside it has a button that no sentence knows.
 - **A list and its heading, or a value and its label, are neighbours.** A label that is a picture without a name is none, and neither is a placeholder.

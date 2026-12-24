@@ -1,0 +1,248 @@
+namespace given.english
+
+// What someone can look for in a list: a search box, filters, another order, and only some at a time. design/find has what each
+// promises. A sentence about one says how a list is looked at. It is no part of what is kept, so nothing here changes what holds.
+
+/// The four of them, as a meaning has it in `how`, and what each is called.
+fn sought(how: str) -> str { match how { "search" => "a search box", "filter" => "a filter", "sort" => "a way to sort", _ => "how many at a time" } }
+fn unhyphened(field: str) -> str { field.replace("-", " ") }
+
+/// What can be looked for in this list, and the statement that says each.
+fn Spec.seeks(s: Spec, set: str) -> Vec<Own<Meaning>> { s.all_seeks().filter { x => if x.m is .Seek { set: of, .. } { of == set } else { false } } }
+pub fn Spec.all_seeks(s: Spec) -> Vec<Own<Meaning>> {
+    let out: Vec<Own<Meaning>> = []
+    for x in s.statements { if x.forgotten_by == 0 { for m in x.meanings { if m is .Seek { .. } { out.push(Own { n: "${x.n}", m: m.clone() }) } } } }
+    out
+}
+
+// ---- the sentences
+
+/// Is this "search box for issues", "filter for issues", "way to sort issues" or "20 issues at a time", after "show"?
+fn Reader.starts_seek(r: Reader) -> bool {
+    (r.peek(0) == "search" && r.peek(1) == "box") || (r.peek(0) == "filter" && r.peek(1) == "for") || (r.peek(0) == "way" && r.peek(1) == "to" && r.peek(2) == "sort") || (r.numeric_next() && r.toks[r.toks.len() - 1].t == "time")
+}
+fn Reader.seek(mut r: Reader) -> Meaning fails { Trouble } {
+    if r.numeric_next() {
+        let step = r.amount_said()?
+        if step < 1 { fail r.not("$step at a time would show nothing", "Say how many fit, such as 20.") }
+        let set = if step == 1 { r.one_of()? } else { r.set_name()? }
+        r.expect("at")?
+        r.expect("time")?
+        return .Seek { set, how: "part", by: [], step }
+    }
+    let how = if r.eat("search box") { "search" } else if r.eat("filter") { "filter" } else { r.eat("way to"); "sort" }
+    if how == "sort" { r.expect("sort")? } else { r.expect("for")? }
+    let set = r.set_name()?
+    let t = r.of(set)
+    let has = r.spec.can_seek(t, how)
+    let such = if has.is_empty() { "" } else { "Such as: \"${r.spec.say(.Seek { set: set.clone(), how: how.clone(), by: has, step: 0 })}\"" }
+    if !r.eat("by") { fail r.not("I expected \"by\", and what to ${if how == "search" { "look in" } else { "go by" }}, ${r.at()}", such) }
+    let by: Vec<str> = []
+    loop {
+        let f = r.word("a field")?
+        if f != "id" { r.field(t, f, if how == "filter" { .Flag } else { .Text })? }
+        if by.contains(f) { fail r.not("$f is there twice", "") }
+        if r.spec.cant_seek(t, how, f) is .Some(x) { fail r.not(x.0, x.1) }
+        by.push(f)
+        if !r.also() { break }
+    }
+    .Seek { set, how, by, step: 0 }
+}
+/// Why this field is nothing to look for in this way, and what to say instead. What nobody may see is refused where all of the sentences are known.
+fn Spec.cant_seek(s: Spec, t: u64, how: str, field: str) -> Option<(str, str)> {
+    let many = s.things[t].plural.clone()
+    if field == "id" { return if how == "sort" { .None } else { .Some(("an id is only a number that nobody chose", "Say a field that people know it by.")) } }
+    let f = s.things[t].field(field) ?? { return .None }
+    let kind = kind_name(f.kind)
+    let filter = "Say \"Show a filter for $many by $field.\""
+    if how == "filter" { return match f.kind {
+        .Flag | .Choice | .Ref => .None
+        .Text => .Some(("$field is a text, and a filter offers what there is to choose from", "Say \"Show a search box for $many by $field.\""))
+        _ => .Some(("$field is a $kind, and a filter offers what there is to choose from", "There is no filter from one $kind to another yet. \"Show a way to sort $many by $field.\" puts them in order."))
+    } }
+    if f.kind == .Flag { return .Some(("$field is only on or off, so there is nothing to ${if how == "search" { "look for in it" } else { "put in order" }}", filter)) }
+    if f.kind == .Ref { if name_field(s.named(f.to)).is_none() { return .Some(("${an(f.to)} has no text that says which one it is", "Give it one first: \"${capital(an(f.to))} has a name.\"")) } }
+    .None
+}
+/// What this can go by, when nobody says.
+fn Spec.can_seek(s: Spec, t: u64, how: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for f in s.things[t].fields { if s.cant_seek(t, how, f.name).is_none() && (how != "search" || f.kind == .Text) { out.push(f.name.clone()) } }
+    out
+}
+fn Spec.seek_said(s: Spec, set: str, how: str, by: Vec<str>, step: i64) -> str {
+    if how == "part" { return "show $step ${if step == 1 { s.one_said(set) } else { set.clone() }} at a time" }
+    "show ${sought(how)} ${if how == "sort" { "" } else { "for " }}$set by ${listed(by, "and")}"
+}
+
+/// A list that isn't there, or that has the same twice.
+pub fn Spec.missought(s: Spec) -> Option<Misplaced> {
+    let all = s.all_seeks()
+    for i in 0..all.len() {
+        let .Seek { set, how, .. } = all[i].m else { continue }
+        let shown: u64 = 0
+        let near = ""
+        for p in s.page { if p.m is .Show { set: list, .. } { if list == set { shown += 1 } else if s.of(list) == s.of(set) { near = list.clone() } } }
+        if shown == 0 { return .Some(wrong_in(all[i].n, "the page has no list of $set", if near.is_empty() { "Say \"Show $set as a list …\" too. ${capital(sought(how))} is there with it." } else { "It has one of $near. Say \"$near\" here, or show $set as a list too." })) }
+        if shown > 1 { return .Some(wrong_in(all[i].n, "$set are on the page $shown times, so I don't know which list this is for", "Give what one of them shows a name of its own with \"Get … as …\".")) }
+        for b in all.slice(0, i) { if b.m is .Seek { set: other, how: same, .. } { if other == set && same == how {
+            return .Some(wrong_in(all[i].n, if how == "part" { "statement ${b.n} already says how many $set there are at a time" } else { "statement ${b.n} already has ${sought(how)} for $set" }, "To change it, append \"Instead of statement ${b.n}, …\"."))
+        } } }
+    }
+    .None
+}
+/// The sentences that a target which can't look for anything would leave out.
+pub fn Spec.sought_after(s: Spec) -> Vec<Misplaced> { s.all_seeks().map { x => wrong_in(x.n, if x.m is .Seek { how, .. } { sought(how) } else { "" }, "") } }
+
+// ---- other ways to say them
+
+/// "Let people search issues by title", "Issues can be filtered by stage", "Show issues with a choice of stage", "Show issues 20 at a time"
+fn Way.look_for(mut w: Way) fails { Trouble } {
+    let offered = w.eat("there should be") || w.eat("there must be") || w.eat("there is") || w.any("add show") || w.eat("we need") || w.eat("i want") || w.eat("i need")
+    if offered {
+        w.any("people users")
+        let how = w.seeker()
+        if !how.is_empty() {
+            w.must(w.any("for of to on"))?
+            w.any("search find filter sort")
+            return w.sought_by(how, w.set_here()?)?
+        }
+        w.upto()
+        let n = w.number()
+        let set = w.set_here()?
+        if n is .Some(k) { w.must(w.at_a_time())?; return w.say_part(set, k)? }
+        if w.eat("with choice of") { return w.fields_to_seek("filter", set)? }
+        if w.any("with") { let too = w.seeker(); w.must(!too.is_empty())?; return w.sought_by(too, set)? }
+        return w.parted(set)?
+    }
+    if w.any("let allow") {
+        w.any_people()?
+        w.eat("to")
+        let how = seeking(w.word()?)
+        w.must(!how.is_empty())?
+        w.any("through in for")
+        return w.sought_by(how, w.set_here()?)?
+    }
+    let at = w.i
+    if w.pick(2) == 0 { // "People can search issues", "Search issues by title"
+        if w.any("people everyone anyone you we i") { w.must(w.any("can should must"))?; w.eat("be able to") }
+        let how = seeking(w.word()?)
+        w.must(!how.is_empty())?
+        w.any("through in for")
+        return w.sought_by(how, w.set_here()?)?
+    }
+    w.i = at
+    if w.any("make") { let set = w.set_here()?; let how = seeking(w.word()?); w.must(!how.is_empty())?; return w.sought_by(how, set)? } // "Make issues searchable by title"
+    let set = w.set_here()? // "Issues can be filtered by stage", "Issues should have a search box"
+    w.must(w.any("can should must have has are is"))?
+    if w.any("have has") || among(w.toks[w.i - 1].t, "have has") { let too = w.seeker(); w.must(!too.is_empty())?; return w.sought_by(too, set)? }
+    if w.eat("be") {}
+    if w.eat("shown") { return w.parted(set)? }
+    let how = seeking(w.word()?)
+    w.must(!how.is_empty())?
+    w.sought_by(how, set)?
+}
+fn undotted(s: str) -> str { if s.ends_with(".") { cut(s, 0, s.len - 1) } else { s.clone() } }
+fn seeking(said: str) -> str { if among(said, "search searched searchable find found") { "search" } else if among(said, "filter filtered filterable narrow") { "filter" } else if among(said, "sort sorted sortable reorder order ordered") { "sort" } else { "" } }
+/// "a search box", "filters", "a way to sort"
+fn Way.seeker(mut w: Way) -> str {
+    let at = w.i
+    if w.any("search") { w.any("box field bar input"); return "search" }
+    if w.any("filter filters") { return "filter" }
+    if w.eat("way to") || w.eat("ways to") { if !w.done() { let how = seeking(w.peek(0)); if !how.is_empty() { return how } } }
+    if w.eat("choice of order") || w.eat("choice of sorting") { return "sort" }
+    w.i = at
+    ""
+}
+/// A whole list, as the page has it. What comes after it says how to look, so "issues by tag" is never "the issues of a tag" here.
+fn Way.set_here(mut w: Way) -> str fails { Trouble } { let all = w.any("all every each"); let g = w.described()?; w.must(g.many || all)?; w.set_for(g)? }
+fn Way.at_a_time(mut w: Way) -> bool { w.done() || w.eat("at time") || w.eat("per page") || w.eat("on each page") || w.eat("on page") }
+fn Way.upto(mut w: Way) { let _ = w.eat("at most") || w.eat("up to") || w.eat("only") }
+/// "20 at a time", "in parts of 20"
+fn Way.parted(mut w: Way, set: str) fails { Trouble } {
+    let parts = w.eat("in parts of") || w.eat("in pages of") || w.eat("in groups of")
+    w.upto()
+    let n = w.number() ?? { fail w.lost() }
+    w.must(parts || w.at_a_time())?
+    w.say_part(set, n)?
+}
+fn Way.say_part(mut w: Way, set: str, n: i64) fails { Trouble } { w.must(n > 0)?; w.say(.Seek { set: set.clone(), how: "part", by: [], step: n }) }
+/// Which fields, once it is known of what. A search box looks in every text when nobody says where.
+fn Way.sought_by(mut w: Way, how: str, set: str) fails { Trouble } {
+    if w.done() && how == "search" {
+        let by = w.spec.can_seek(w.spec.of(set) ?? 0, how)
+        w.must(!by.is_empty())?
+        return w.say(.Seek { set: set.clone(), how: how.clone(), by, step: 0 })
+    }
+    w.must(w.any("by on with in"))?
+    w.fields_to_seek(how, set)?
+}
+fn Way.fields_to_seek(mut w: Way, how: str, set: str) fails { Trouble } {
+    let t = w.spec.of(set) ?? { fail w.lost() }
+    let by: Vec<str> = []
+    loop {
+        w.any("their its")
+        let f = if how == "sort" && w.any("age") && w.fields_called(t, "age").is_empty() { "id" } else { w.field(t)?.name.clone() }
+        w.must(!by.contains(f))?
+        if w.spec.cant_seek(t, how, f) is .Some(x) { w.cannot = "${x.0}. ${undotted(x.1)}"; fail w.lost() } // this says more than whatever else was tried
+        by.push(f)
+        if !w.any(", and or") { break }
+        if w.any("and or") {}
+    }
+    w.say(.Seek { set: set.clone(), how: how.clone(), by, step: 0 })
+}
+
+// ---- for whoever writes it
+
+/// What an order is called where one can be chosen.
+fn Spec.order_label(s: Spec, t: Thing, by: str, down: bool) -> str {
+    if by == "id" { return if down { "Newest first" } else { "Oldest first" } }
+    let f = field_in(t, by)
+    match f.kind {
+        .Number => "${if down { "Highest" } else { "Lowest" }} ${unhyphened(by)} first"
+        .Date => "${if down { "Latest" } else { "Earliest" }} ${unhyphened(by)} first"
+        .Choice => { let a = f.options[0].clone(); let b = f.options[f.options.len() - 1].clone(); "${heading(by)}, ${if down { b.clone() } else { a.clone() }} to ${if down { a } else { b }}" }
+        _ => "${heading(by)}, ${if down { "Z to A" } else { "A to Z" }}"
+    }
+}
+fn Spec.sort_fact(s: Spec, t: Thing, by: str, down: bool) -> given.patterns.Fact {
+    let of: Vec<(str, given.patterns.Fact)> = []
+    if by != "id" { if s.field_fact(t, field_in(t, by)) is .Of(all) { of = all } }
+    let kind = if by == "id" { "number" } else { kind_name(field_in(t, by).kind) }
+    let out: Vec<(str, given.patterns.Fact)> = [("at", fact("${if down { "-" } else { "" }}$by")), ("label", fact(s.order_label(t, by, down))), ("by", fact(by)), ("kind", fact(kind)), ("down", .Yes(down))]
+    if by == "id" { out.push(("hidden", NO)) }
+    for x in of { if !(out.any { y => y.0 == x.0 }) { out.push(x.clone()) } }
+    .Of(out)
+}
+fn Spec.hides_order(s: Spec, t: Thing, by: str) -> bool { by != "id" && s.may_hide(t, field_in(t, by)) }
+/// Every order that can be chosen besides the list's own: which field, and whether it goes down.
+fn Spec.other_orders(s: Spec, set: str, own: Order) -> Vec<Order> {
+    let out: Vec<Order> = []
+    for x in s.seeks(set) { if x.m is .Seek { how, by, .. } { if how == "sort" { for f in by { for down in [f == "id", f != "id"] { if f != own.by || down != own.down { out.push(Order { by: f.clone(), down }) } } } } } }
+    out
+}
+/// What can be looked for in this list, or nothing. `id` is what the list is called where it has to have a name of its own, `names`
+/// what has to be looked up to say what something belongs to, and `narrows` is whether anything can be left out by it.
+fn Spec.find_fact(s: Spec, t: Thing, set: str, id: str, order: Option<Order>, of: given.patterns.Fact, mut reads: Reads) -> given.patterns.Fact {
+    let all = s.seeks(set)
+    if all.is_empty() { return NO }
+    let search = NO
+    let filters: Vec<given.patterns.Fact> = []
+    let step = NO
+    let names: Vec<str> = []
+    let own = if order is .Some(o) { Order { by: o.by.clone(), down: o.down } } else { Order { by: "id", down: false } }
+    for x in all { if x.m is .Seek { how, by, step: n, .. } {
+        if how == "part" { step = fact("$n"); continue }
+        for f in by { if f != "id" { let g = field_in(t, f); reads.field(s, g); if g.kind == .Ref && how != "filter" && !names.contains(g.to) { names.push(g.to.clone()) } } }
+        if how == "search" { search = .Of([("label", fact("Search $set by ${listed(by.map { f => unhyphened(f) }, "and")}")), ("fields", .Many(by.map { f => s.field_fact(t, field_in(t, f)) }))]) }
+        if how == "filter" { for f in by { filters.push(s.field_fact(t, field_in(t, f))) } }
+    } }
+    let sorts = s.other_orders(set, own).map { o => s.sort_fact(t, o.by, o.down) }
+    let looked = names.map { n => { let of: Vec<(str, given.patterns.Fact)> = []; if s.list_fact(s.named(n).plural) is .Of(l) { of = l }; of.push(("shown", if name_field(s.named(n)) is .Some(f) { fact(f.name) } else { NO })); given.patterns.Fact.Of(of) } }
+    let narrows = !filters.is_empty() || search is .Of(_)
+    let by_day = sorts.any { x => given.patterns.kind_of(x) == "date" }
+    let asks = narrows || !sorts.is_empty()
+    let hides = !sorts.is_empty() && (s.hides_order(t, own.by) || (s.other_orders(set, own).any { o => s.hides_order(t, o.by) }))
+    .Of([("at", fact(id)), ("of", of.clone()), ("label", fact("Find $set")), ("one", fact(s.one_said(set))), ("many", fact(set)), ("search", search), ("filters", .Many(filters)), ("sorts", .Many(sorts)), ("own", s.sort_fact(t, own.by, own.down)),
+        ("step", step), ("names", .Many(looked)), ("by-day", .Yes(by_day)), ("hides", .Yes(hides)), ("narrows", .Yes(narrows)), ("asks", .Yes(asks))])
+}

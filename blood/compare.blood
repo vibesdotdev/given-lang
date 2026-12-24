@@ -200,7 +200,10 @@ fn Spec.facts(s: Spec, names: Vec<(str, str)>) -> Vec<Fact> {
         out.push(beside_each("change the $field of ${an(s.thing_said(set))}", known_as(names, set)))
     } else if m is .Edit { set, fields } { for field in fields {
         out.push(beside_each("change the $field of ${an(s.thing_said(set))}", known_as(names, set)))
-    } } } } }
+    } } else if m is .Seek { set, how, by, step } {
+        if how == "part" { out.push(Fact { key: "parts $set $step", yes: "$set are shown $step at a time", no: "$set are not shown $step at a time", set: "" }) }
+        for f in by { out.push(once_on_page("$how $set by $f")) }
+    } } } }
     out
 }
 fn once_on_page(what: str) -> Fact { Fact { key: "once $what", yes: "the page has a way to $what", no: "the page has no way to $what", set: "" } }

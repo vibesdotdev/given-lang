@@ -31,6 +31,7 @@ pub fn Spec.field_fact(s: Spec, t: Thing, f: Field) -> given.patterns.Fact {
         if s.list_fact(t.plural) is .Of(of) { all = of }
         all.push(("one", fact("${if among(cut(f.to, 0, 1), "a e i o u") { "an" } else { "a" }} ${f.to}")))
         all.push(("shown", if name_field(t) is .Some(x) { fact(x.name) } else { NO }))
+        all.push(("unsure", if name_field(t) is .Some(x) { .Yes(s.may_hide(t, x)) } else { NO })) // might someone who sees one not see that?
         all.push(("page", s.own_page(f.to)))
         to = .Of(all)
     }

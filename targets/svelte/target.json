@@ -2,7 +2,7 @@
   "name": "svelte",
   "version": "0.1.0",
   "form": 4,
-  "can": ["rules", "pages", "running", "hiding"],
+  "can": ["rules", "pages", "finding", "running", "hiding"],
   "on": { "typescript": { "version": "0.1", "at": "logic" } },
   "patterns": "patterns",
   "files": [
@@ -19,6 +19,8 @@
     { "write": "kept.ts", "copy": "files/kept.ts", "if": "page.shows" },
     { "write": "ask.ts", "by": "ask", "if": "page.confirms" },
     { "write": "Ask.svelte", "copy": "files/Ask.svelte", "if": "page.confirms" },
+    { "write": "find.css", "copy": "files/find.css", "if": "page.finds" },
+    { "write": "find.ts", "copy": "files/find.ts", "if": "page.finds" },
     { "write": "layout.css", "copy": "files/layout.css" },
     { "write": "page.css", "copy": "files/page.css" },
     { "write": "page.ts", "copy": "files/page.ts" },

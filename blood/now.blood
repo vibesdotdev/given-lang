@@ -57,7 +57,7 @@ priv fn put_first(lines: Vec<Line>, i: u64, mut order: Vec<u64>) {
 }
 
 /// The set that each one of has this beside it.
-priv fn beside(m: Meaning) -> str { match m { .Button { m: b } => b.set.clone() ?? "", .Input { set, .. } | .Edit { set, .. } => set.clone(), _ => "" } }
+priv fn beside(m: Meaning) -> str { match m { .Button { m: b } => b.set.clone() ?? "", .Input { set, .. } | .Edit { set, .. } | .Seek { set, .. } => set.clone(), _ => "" } }
 /// What the page says about itself comes first, and what each of a set has beside it after the first list of that set. Where things
 /// go is last, as it is about all of them.
 priv fn page_lines(lines: Vec<Line>) -> Vec<Line> {

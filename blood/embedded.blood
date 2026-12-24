@@ -181,7 +181,7 @@ function looking() {
 
     // What isn't in a form is one all the same, if it is boxes and a button that are kept together.
     const together = new Set()
-    const inside = 'form, dialog, li, tr, article, [role=form], [role=dialog], [role=listitem], [role=row], [role=article]'
+    const inside = 'form, search, dialog, li, tr, article, [role=form], [role=search], [role=dialog], [role=listitem], [role=row], [role=article]'
     const loose = every(document.body, 'button, input, select, textarea, [role=button], [role=textbox], [role=checkbox], [role=switch]').filter((e) => !outer(e, inside) && pressed(e))
     const push = loose.filter((e) => role(e) === 'button')
     for (const box of loose) {
@@ -411,6 +411,15 @@ function looking() {
     await still()
     return { page: read().all, ...(so ? { so: JSON.parse(kept) } : {}), ...(trouble.length ? { trouble: trouble[0].split('\n')[0] } : {}) }
   }
+  /** Whether this is told to somebody who doesn't see the page. That may wait until nothing has changed for a moment. */
+  async function told(text) {
+    for (let i = 0; i < 40; i++) {
+      if (read().all.some((x) => x.k === 'alert' && x.text === text)) return true
+      await new Promise((r) => later(r, 50))
+    }
+    return false
+  }
+  const first = sessionStorage.givenLook ??= location.href // before anybody looked for anything
   /** Steps that need no mouse or keyboard, all at once, as asking a browser anything takes longer than doing it. Stops where the page has to be loaded again. */
   async function steps(all) {
     const saw = []
@@ -418,6 +427,8 @@ function looking() {
       try {
         if (what === 'see') saw.push(await see(...with_))
         else if (what === 'held') saw.push(held())
+        else if (what === 'said') saw.push(await told(...with_))
+        else if (what === 'afresh') { history.replaceState(null, '', first); if (window.given.again) await asked('again'); else return { saw, reload: i } }
         else if (what !== 'again') await asked(what, ...with_)
         else if (window.given.again) await asked('again')
         else return { saw, reload: i }
@@ -659,6 +670,7 @@ async function walk(tab, steps, trouble) {
       await e.focus()
       await e.selectOption({ index: at })
     },
+    back: () => tab.goBack(),
     key: ([key]) => tab.keyboard.press(key),
     size: ([width, height]) => tab.setViewportSize({ width, height }),
     measure: async () => { await tab.evaluate(() => look.see()); return tab.evaluate(() => look.measure()) },
@@ -666,7 +678,7 @@ async function walk(tab, steps, trouble) {
     follow: async ([place]) => { await (await hand(place)).click(); return tab.evaluate(() => look.landed()) },
   }
   const looks = ['measure', 'tabs', 'follow']
-  const inside = ['be', 'change', 'again', 'see', 'held']
+  const inside = ['be', 'change', 'again', 'afresh', 'see', 'said', 'held']
   const plain = (why) => why.split('\n')[0].replace(/^[\w.]+: (Error: )?/, '')
   for (let i = 0; i < steps.length; i++) {
     const [what, ...with_] = steps[i]
@@ -1057,8 +1069,153 @@ export const opens = (unsaved: () => boolean) => (dialog: HTMLDialogElement) => 
 }
 "#
 
+/// targets/svelte/files/find.css
+pub const TARGET_4: str = r#"/*
+ * How the boxes to look for something are laid out until you say otherwise. It is yours to change, as page.css is. Keep .heard as it is:
+ * it is how a screen reader is told how many there are.
+ */
+@layer given {
+  .find { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; margin: 0 0 .75rem; }
+  .find label { flex: 1 1 8rem; min-width: 0; display: grid; gap: .25rem; }
+  .find label:last-of-type { flex-basis: 10rem; }
+  .find label:has([type='search']) { flex-basis: 100%; }
+  .find :is(input, select) { width: 100%; }
+  .found { margin: 0 0 .5rem; color: var(--quiet, GrayText); font-variant-numeric: tabular-nums; }
+  .heard { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .more { margin-top: .75rem; }
+}
+"#
+
+/// targets/svelte/files/find.ts
+pub const TARGET_5: str = r#"// What someone looks for in a list, and what matches it. It is in the address of the page too, so that it can be sent to somebody and is
+// there after a reload, and Back undoes a step of looking. Nothing here knows about the app.
+
+import { tick } from 'svelte'
+
+/** `search` is as it was typed. In `by` is what was chosen for each field, and nothing chosen is ''. `sort` is '' for the list's own order. */
+export type Asked<K extends string = string> = { search: string; by: Record<K, string>; sort: string; shown: number }
+/** Whether anything may be left out by this. */
+export const narrows = ({ search, by }: Asked) => !!search.trim() || Object.values(by).some((x) => x)
+
+/** `by`: what there is to choose from for each field, or nothing when it is one of some other things. `step`: how many at a time, or 0 for all. */
+export function looking<K extends string>(list: string, by: Record<K, string[] | undefined>, sorts: string[], step: number) {
+  const fields = Object.entries(by) as [K, string[] | undefined][]
+  const here = typeof location === 'object'
+  const start = step || Infinity
+  const called = (field: string) => (['search', 'sort', 'shown'].includes(field) ? `by.${field}` : field) // those three are something else already
+  const read = (): Asked<K> => {
+    const all = new URLSearchParams(here ? location.search : '')
+    const said = (name: string) => all.get(`${list}.${name}`) ?? ''
+    const sort = said('sort')
+    // What isn't so in an address is as if it weren't there.
+    const fits = (x: string, options?: string[]) => (options ? options.includes(x) : /^[1-9]\d{0,15}$/.test(x)) ? x : ''
+    return {
+      search: said('search'), sort: sorts.includes(sort) ? sort : '', shown: Math.max(start, step ? Number(fits(said('shown'))) : 0),
+      by: Object.fromEntries(fields.map(([name, options]) => [name, fits(said(called(name)), options)])) as Record<K, string>,
+    }
+  }
+  let now = read()
+  let typing = false // since the last step, so that a word is one step and not one for each letter
+  let later: ReturnType<typeof setTimeout> | undefined
+  const heard = new Set<(now: Asked<K>) => void>()
+  const tell = () => { for (const run of heard) run(now) }
+
+  function keep(step: boolean) {
+    clearTimeout(later)
+    later = undefined
+    const to = new URL(location.href)
+    // Each goes to the end in turn, so that what is looked for has one address, whichever of it was said first.
+    const put = (name: string, x: string) => { to.searchParams.delete(`${list}.${name}`); if (x) to.searchParams.append(`${list}.${name}`, x) }
+    put('search', now.search.trim() && now.search)
+    for (const [name] of fields) put(called(name), now.by[name])
+    put('sort', now.sort)
+    put('shown', now.shown > start ? String(now.shown) : '')
+    if (to.href !== location.href) history[step ? 'pushState' : 'replaceState'](history.state, '', to)
+  }
+  /** What was typed so far goes in the address before anything else does. */
+  const settled = () => { if (later) keep(!typing); typing = false }
+  const asks = (next: Partial<Asked<K>>, step: boolean) => { settled(); now = { ...now, shown: start, ...next }; keep(step); tell() }
+  const back = () => { clearTimeout(later); later = undefined; typing = false; now = read(); tell() }
+
+  return {
+    subscribe(run: (now: Asked<K>) => void) {
+      if (!heard.size && here) addEventListener('popstate', back)
+      heard.add(run)
+      run(now)
+      return () => {
+        heard.delete(run)
+        if (heard.size || !here) return
+        removeEventListener('popstate', back)
+        clearTimeout(later)
+      }
+    },
+    /** A browser allows only so many changes of the address in a while, so it waits until nothing was typed for a moment. */
+    type(search: string) {
+      now = { ...now, search, shown: start }
+      clearTimeout(later)
+      later = setTimeout(() => { keep(!typing); typing = true }, 300)
+      tell()
+    },
+    settled,
+    choose: (name: K, x: string) => asks({ by: { ...now.by, [name]: x } }, true),
+    sort: (sort: string) => asks({ sort }, true),
+    /** The box or button this was asked with goes away with it, so the keyboard goes on from the first one there is. */
+    clear(button: HTMLElement) {
+      const first = button.parentElement!.querySelector<HTMLElement>('input, select')
+      asks({ search: '', by: Object.fromEntries(fields.map(([name]) => [name, ''])) as Record<K, string> }, true)
+      first?.focus()
+    },
+    /** The keyboard goes on from the first of the new ones. */
+    async more(button: HTMLElement) {
+      const list = button.parentElement!.querySelector('ul, tbody')!
+      const from = list.children.length
+      asks({ shown: now.shown + step }, false)
+      await tick()
+      const next = list.children[from] as HTMLElement | undefined
+      if (next) next.tabIndex = -1
+      next?.focus()
+    },
+  }
+}
+
+// ---- what matches
+
+const ALIKE: Record<string, string> = { Ø: 'O', Ł: 'L', Đ: 'D', Ħ: 'H', Ŧ: 'T', Æ: 'AE', Œ: 'OE' }
+/** A text without what doesn't count: "Café" is CAFE, "Straße" is STRASSE and "Łódź" is LODZ. */
+export const folded = (text: string) => (/^[\x20-\x7e]*$/.test(text) ? text.toUpperCase() : text.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[ØŁĐĦŦÆŒ]/g, (x) => ALIKE[x]!))
+export const words = (typed: string) => folded(typed).split(/\s+/).filter((x) => x)
+/** Is each of these words in one of these? */
+export function has(words: string[], ...texts: (string | number | undefined)[]) {
+  if (!words.length) return true
+  const all = texts.map((x) => folded(String(x ?? '')))
+  return words.every((w) => all.some((x) => x.includes(w)))
+}
+/** Is it what was chosen, if anything was? */
+export const is = (chosen: string, x: string | number | boolean | undefined) => !chosen || (x !== undefined && chosen === (typeof x === 'boolean' ? (x ? 'yes' : 'no') : String(x)))
+/** Earliest first, and whatever has no date after all that have. */
+export const byDay = (a: string, b: string, down: boolean) => (a === b ? 0 : !a ? 1 : !b ? -1 : a < b === down ? 1 : -1)
+
+/** What whoever looks may not see is not there, and comes after all that is. */
+export const hiddenLast = <T,>(a: T | undefined, b: T | undefined, order: (a: T, b: T) => number) => (a === undefined ? (b === undefined ? 0 : 1) : b === undefined ? -1 : order(a, b))
+
+// ---- how many there are
+
+export function counted(found: number, asked: Asked, one: string, many: string) {
+  const end = narrows(asked) ? ' found' : ''
+  if (found > asked.shown) return `Showing ${asked.shown} of ${found} ${many}${end}`
+  return found || end ? `${found || 'No'} ${found === 1 ? one : many}${end}` : ''
+}
+const said = new WeakSet<Element>()
+/** A screen reader reads what changes in here, so it only does once nothing has for a while, and not when the page opens. */
+export const heard = (text: string) => (place: HTMLElement) => {
+  if (!said.has(place)) { said.add(place); place.textContent = text; return }
+  const later = setTimeout(() => { place.textContent = text }, 500)
+  return () => clearTimeout(later)
+}
+"#
+
 /// targets/svelte/files/kept.ts
-pub const TARGET_4: str = r#"// What someone typed and didn't save stays when its page is left or its form closed, until it is saved or let go of.
+pub const TARGET_6: str = r#"// What someone typed and didn't save stays when its page is left or its form closed, until it is saved or let go of.
 
 const typed = new Set<() => boolean>()
 /** Before the app is closed, the browser asks if any of these has something typed that isn't saved. */
@@ -1077,7 +1234,7 @@ export const shows = (dialog: HTMLDialogElement) => dialog.showModal()
 "#
 
 /// targets/svelte/files/layout.css
-pub const TARGET_5: str = r#"/*
+pub const TARGET_7: str = r#"/*
  * Where things go, as the sentences say. How they look is in page.css, which can be changed or emptied without breaking a sentence.
  * This can't: "given build --look" says which one is broken.
  */
@@ -1103,7 +1260,7 @@ pub const TARGET_5: str = r#"/*
 "#
 
 /// targets/svelte/files/page.css
-pub const TARGET_6: str = r#"/*
+pub const TARGET_8: str = r#"/*
  * How the page looks until you say otherwise. To change it, change this file: it is never written over once you have.
  * To go without, empty it. Everything is in a layer, so any style of your own wins, wherever it is and however short.
  */
@@ -1188,7 +1345,7 @@ pub const TARGET_6: str = r#"/*
 "#
 
 /// targets/svelte/files/page.ts
-pub const TARGET_7: str = r#"// What every page does, whatever it is about.
+pub const TARGET_9: str = r#"// What every page does, whatever it is about.
 
 import { refusal } from './logic/given'
 
@@ -1244,7 +1401,7 @@ export function keepClear(header: HTMLElement) {
 "#
 
 /// targets/svelte/files/pages.css
-pub const TARGET_8: str = r#"/* What several pages need beside page.css, and like that it is yours to change. */
+pub const TARGET_10: str = r#"/* What several pages need beside page.css, and like that it is yours to change. */
 @layer given {
   header:has(~ main) > p:first-child { margin-right: auto; font-size: 1.125rem; font-weight: 600; }
   header:has(~ main) :is(h1, p:first-child) a { color: inherit; text-decoration: none; }
@@ -1259,7 +1416,7 @@ pub const TARGET_8: str = r#"/* What several pages need beside page.css, and lik
 "#
 
 /// targets/svelte/files/pages.ts
-pub const TARGET_9: str = r#"// Which page an address is, and what going from one to another has to do. It knows nothing about the app, and nothing about Svelte.
+pub const TARGET_11: str = r#"// Which page an address is, and what going from one to another has to do. It knows nothing about the app, and nothing about Svelte.
 
 /** `by`: there is one for each thing, and this field of it is the last part of its address. */
 export type Page = { at: string; by?: string }
@@ -1322,6 +1479,7 @@ export function starts(all: Page[], start: Page) {
     back = false
     heights.set(entry, scrollY) // a page that has just moved says so only with the next picture
     history.pushState({ entry: ++entry }, '', a.href)
+    if (plain(a.pathname) === place.path) dispatchEvent(new PopStateEvent('popstate', { state: history.state })) // only what is looked for there is another
     show(a.pathname)
   }
   const pop = (e: PopStateEvent) => {
@@ -1361,7 +1519,7 @@ export function whenLost(h: HTMLElement) { if (used) queueMicrotask(() => { if (
 "#
 
 /// targets/svelte/patterns/addresses.ts
-pub const TARGET_10: str = r#"// Where each page is, as the sentences say.
+pub const TARGET_12: str = r#"// Where each page is, as the sentences say.
 import type { Page } from './pages'
 
 «each p in page.pages»
@@ -1371,7 +1529,7 @@ export const PAGES = [«each p in page.pages»«camel p.called»«between», «e
 "#
 
 /// targets/svelte/patterns/app-pages.svelte
-pub const TARGET_11: str = r#"<script lang="ts">
+pub const TARGET_13: str = r#"<script lang="ts">
   «brought»
   import './logic/index'
   import './layout.css'
@@ -1442,7 +1600,7 @@ pub const TARGET_11: str = r#"<script lang="ts">
 "#
 
 /// targets/svelte/patterns/app.svelte
-pub const TARGET_12: str = r#"<script lang="ts">
+pub const TARGET_14: str = r#"<script lang="ts">
   «brought»
   import './logic/index'
   import './layout.css'
@@ -1504,7 +1662,7 @@ pub const TARGET_12: str = r#"<script lang="ts">
 "#
 
 /// targets/svelte/patterns/ask.ts
-pub const TARGET_13: str = r#"// Asks before a button removes something, whichever way it goes: what it would remove is tried first, with every rule, and undone.
+pub const TARGET_15: str = r#"// Asks before a button removes something, whichever way it goes: what it would remove is tried first, with every rule, and undone.
 «brought»
 import './logic/index' // every rule comes before the one below
 
@@ -1553,7 +1711,7 @@ export function asks(run: () => unknown) {
 "#
 
 /// targets/svelte/patterns/component.edit.page.svelte
-pub const TARGET_14: str = r#"«show says as about»
+pub const TARGET_16: str = r#"«show says as about»
 <script lang="ts" module>
   «brought»
 
@@ -1587,7 +1745,7 @@ pub const TARGET_14: str = r#"«show says as about»
 "#
 
 /// targets/svelte/patterns/component.edit.svelte
-pub const TARGET_15: str = r#"«show says as about»
+pub const TARGET_17: str = r#"«show says as about»
 <script lang="ts">
   «brought»
   import './edit.css'
@@ -1627,7 +1785,7 @@ pub const TARGET_15: str = r#"«show says as about»
 "#
 
 /// targets/svelte/patterns/component.form.kept.svelte
-pub const TARGET_16: str = r#"«show says as about»
+pub const TARGET_18: str = r#"«show says as about»
 <script lang="ts" module>
   «brought»
 
@@ -1691,7 +1849,7 @@ pub const TARGET_16: str = r#"«show says as about»
 "#
 
 /// targets/svelte/patterns/component.form.svelte
-pub const TARGET_17: str = r#"«show says as about»
+pub const TARGET_19: str = r#"«show says as about»
 <script lang="ts">
   «brought»
 
@@ -1712,7 +1870,7 @@ pub const TARGET_17: str = r#"«show says as about»
 "#
 
 /// targets/svelte/patterns/component.list.svelte
-pub const TARGET_18: str = r#"«show says as about»
+pub const TARGET_20: str = r#"«show says as about»
 <script lang="ts">
   «brought»
   «each c in controls»
@@ -1724,12 +1882,18 @@ pub const TARGET_18: str = r#"«show says as about»
 
   let { of }: { of: number } = $props()
   «end»
+  «if find»
+  «show find as finding»
+  «end»
 </script>
 
 <section«show below» aria-labelledby="«id»">
   <h«level» id="«id»">«html label»</h«level»>
+  «if find»
+  «show find as finder»
+  «end»
   <ul role="list">
-    {#each $«show list as list»«if of».filter((x) => x.«camel of.by» === of)«end»«if order»«show order as sorted»«end» as «safe camel thing» («safe camel thing».id)}
+    {#each «if find»«show find as found»«else»$«show list as list»«if of».filter((x) => x.«camel of.by» === of)«end»«if order»«show order as sorted»«end»«end» as «safe camel thing» («safe camel thing».id)}
     <li>
       «if first»
       <span id="«show row»">«if to»<a href={«bring "addressOf" from "pages"»(«bring camel to.called from "addresses"», «safe camel thing»)}>«show first as naming»</a>«else»«show first as cell»«end»</span>
@@ -1746,14 +1910,17 @@ pub const TARGET_18: str = r#"«show says as about»
       «end»
     </li>
     {:else}
-    <li>«html page.words.nothing»</li>
+    <li>«if find»«show find as nothing»«else»«html page.words.nothing»«end»</li>
     {/each}
   </ul>
+  «if find»
+  «show find as further»
+  «end»
 </section>
 "#
 
 /// targets/svelte/patterns/component.page.each.svelte
-pub const TARGET_19: str = r#"«show says as about»
+pub const TARGET_21: str = r#"«show says as about»
 <script lang="ts">
   «brought»
   «each x in pieces»
@@ -1799,7 +1966,7 @@ pub const TARGET_19: str = r#"«show says as about»
 "#
 
 /// targets/svelte/patterns/component.page.svelte
-pub const TARGET_20: str = r#"«if says»
+pub const TARGET_22: str = r#"«if says»
 «show says as about»
 «end»
 <script lang="ts">
@@ -1821,8 +1988,68 @@ pub const TARGET_20: str = r#"«if says»
 «end»
 "#
 
+/// targets/svelte/patterns/finder.svelte
+pub const TARGET_23: str = r#"«if asks»
+<div class="find" role="search" aria-label="«attr label»">
+  «if search»
+  <label>«html search.label» <input type="search" value={$theSearch.search} oninput={({ currentTarget: box }) => theSearch.type(box.value)} onchange={theSearch.settled} /></label>
+  «end»
+  «each f in filters»
+  <label>«html f.label» <select value={$theSearch.by[«quoted f.name»]} onchange={({ currentTarget: box }) => theSearch.choose(«quoted f.name», box.value)}><option value="">«html page.words.any»</option>«show f as options»</select></label>
+  «end»
+  «if sorts»
+  <label>«html page.words.sort» <select value={$theSearch.sort} onchange={({ currentTarget: box }) => theSearch.sort(box.value)}><option value="">«html own.label»</option>«each s in sorts»<option value="«attr s.at»">«html s.label»</option>«end»</select></label>
+  «end»
+  «if narrows»
+  {#if narrows($theSearch)}<button type="button" onclick={({ currentTarget }) => theSearch.clear(currentTarget)}>«html page.words.clear»</button>{/if}
+  «end»
+</div>
+«end»
+<p class="found" aria-hidden="true">{theCount}</p>
+<p class="heard" role="status" {@attach heard(theCount)}></p>
+"#
+
+/// targets/svelte/patterns/finding.svelte
+pub const TARGET_24: str = r#"import './find.css'
+import { «if by-day»byDay, «end»counted, «if search»has, «end»heard, «if hides»hiddenLast, «end»«if filters»is, «end»looking«if narrows», narrows«end»«if search», words«end» } from './find'
+
+// What someone looks for here. Nothing that a sentence names is called "the …", so these names are free.
+const theSearch = looking('«at»', {«each f in filters» «quoted f.name»: «show f as offered»«between»,«end»«if filters» «end»}, [«each s in sorts»«quoted s.at»«between», «end»], «if step»«step»«else»0«end»)
+«each n in names»
+const the«pascal n.name» = $derived(new Map($«show n as list».map((x) => [x.id, x.«camel n.shown»])))
+«end»
+const theFound = $derived.by(() => {
+  «if search»
+  const typed = words($theSearch.search)
+  «end»
+  «if filters»
+  const { by } = $theSearch
+  «end»
+  «if sorts»
+  const { sort } = $theSearch
+  «end»
+  return $«show list as list»«if of».filter((x) => x.«camel of.by» === of)«end»
+    «if search»
+    .filter((x) => has(typed«each f in search.fields», «show f as searched»«end»))
+    «end»
+    «if filters»
+    .filter((x) => «each f in filters»is(by[«quoted f.name»], x.«camel f.name»)«between» && «end»)
+    «end»
+    «if sorts»
+    .toSorted((a, b) =>
+      «each s in sorts»
+      sort === «quoted s.at» ? «show s as compared» :
+      «end»
+      «show own as compared»)
+    «else if order»
+    «show order as sorted»
+    «end»
+})
+const theCount = $derived(counted(theFound.length, $theSearch, «quoted one», «quoted many»))
+"#
+
 /// targets/svelte/patterns/head.svelte
-pub const TARGET_21: str = r#"<svelte:head>
+pub const TARGET_25: str = r#"<svelte:head>
   «if title»
   <title>«html title»</title>
   «end»
@@ -1853,7 +2080,7 @@ pub const TARGET_21: str = r#"<svelte:head>
 "#
 
 /// targets/svelte/patterns/header.svelte
-pub const TARGET_22: str = r#"<header«if stays» class="stays" {@attach keepClear}«end»>
+pub const TARGET_26: str = r#"<header«if stays» class="stays" {@attach keepClear}«end»>
   «show title»
   «each p in parts»
   «show p as part»
@@ -1862,7 +2089,7 @@ pub const TARGET_22: str = r#"<header«if stays» class="stays" {@attach keepCle
 "#
 
 /// targets/svelte/patterns/heads.svelte
-pub const TARGET_23: str = r#"<svelte:head>
+pub const TARGET_27: str = r#"<svelte:head>
   «if about»
   <meta name="description" content="«attr about»" />
   «end»
@@ -1890,7 +2117,7 @@ pub const TARGET_23: str = r#"<svelte:head>
 "#
 
 /// targets/svelte/patterns/part.links.svelte
-pub const TARGET_24: str = r##"«if on»
+pub const TARGET_28: str = r##"«if on»
 {#if $«bring "here" from "pages"».page && [«each p in on»«bring camel p.called from "addresses"»«between», «end»].includes($here.page)}
 «end»
 <nav«show below» aria-label="«attr page.words.sections»">
@@ -1906,7 +2133,7 @@ pub const TARGET_24: str = r##"«if on»
 "##
 
 /// targets/svelte/patterns/part.pages.svelte
-pub const TARGET_25: str = r#"<nav«show below» aria-label="Pages">
+pub const TARGET_29: str = r#"<nav«show below» aria-label="Pages">
   <ul role="list">
     «each l in links»
     <li><a href="«attr l.at»" aria-current={$«bring "here" from "pages"».page === «bring camel l.called from "addresses"» ? 'page' : undefined}>«html l.label»</a></li>
@@ -1916,7 +2143,7 @@ pub const TARGET_25: str = r#"<nav«show below» aria-label="Pages">
 "#
 
 /// targets/svelte/patterns/part.row.svelte
-pub const TARGET_26: str = r#"<div class="beside«if below» below«end»">
+pub const TARGET_30: str = r#"<div class="beside«if below» below«end»">
   «each p in parts»
   «show p as part»
   «end»
@@ -1924,7 +2151,7 @@ pub const TARGET_26: str = r#"<div class="beside«if below» below«end»">
 "#
 
 /// targets/svelte/patterns/part.section.svelte
-pub const TARGET_27: str = r#"<section class="group«if below» below«end»" aria-labelledby="«id»">
+pub const TARGET_31: str = r#"<section class="group«if below» below«end»" aria-labelledby="«id»">
   <h2 id="«id»">«html title»</h2>
   «each p in parts»
   «show p as part»
@@ -1933,7 +2160,7 @@ pub const TARGET_27: str = r#"<section class="group«if below» below«end»" ar
 "#
 
 /// targets/svelte/patterns/run-index.html
-pub const TARGET_28: str = r#"<!doctype html>
+pub const TARGET_32: str = r#"<!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
@@ -1947,7 +2174,7 @@ pub const TARGET_28: str = r#"<!doctype html>
 "#
 
 /// targets/svelte/patterns/run-main.ts
-pub const TARGET_29: str = r#"// Puts the app on the page. This file is yours: once you change it, "given run" leaves it alone.
+pub const TARGET_33: str = r#"// Puts the app on the page. This file is yours: once you change it, "given run" leaves it alone.
 
 import { mount } from 'svelte'
 import App from './«built»/App.svelte'
@@ -1962,7 +2189,7 @@ mount(App, { target: document.body })
 "#
 
 /// targets/svelte/patterns/shown-file.ts
-pub const TARGET_30: str = r#"// What a page shows. Everything here has only what whoever is asking may see, except what is called all_…, which is for what has to go by all there is.
+pub const TARGET_34: str = r#"// What a page shows. Everything here has only what whoever is asking may see, except what is called all_…, which is for what has to go by all there is.
 
 import './who-sees'
 import { seen«if logic.numbers», seenNumber«end» } from './seen'
@@ -1989,7 +2216,7 @@ export const «camel n.name» = seenNumber(all_«camel n.name»)
 "#
 
 /// targets/svelte/patterns/small.txt
-pub const TARGET_31: str = r#"# How Svelte writes a text that has something in it that it would read as its own.
+pub const TARGET_35: str = r#"# How Svelte writes a text that has something in it that it would read as its own.
 form.html = {"&":"&#38;","<":"&#60;",">":"&#62;","{":"&#123;","}":"&#125;"}
 form.attr = {"&":"&#38;","<":"&#60;",">":"&#62;","{":"&#123;","}":"&#125;","\"":"&#34;"}
 form.comment = {"--":"- -"}
@@ -2068,14 +2295,17 @@ was = typed.«camel name» ?? now.«camel name»
 # What someone may not see is not in its box, which says so. It stays as it is until they put something there: who may do that is for the rules.
 box.flag = <label><input type="checkbox" checked={«show was»} «if hidden»indeterminate={(«show was») === undefined} «end»onchange={({ currentTarget: box }) => { typed.«camel name» = box.checked }} /> «html label»</label>
 box.choice = <label>«html label» <select value={«show was»} onchange={({ currentTarget: box }) => { typed.«camel name» = box.value as «show type» }}>«show untold»«show choices»</select></label>
-box.ref = <label>«html label» <select value={«show was»} onchange={({ currentTarget: box }) => { typed.«camel name» = Number(box.value) }}«if not hidden» required«end»>«show untold»{#each $«show to as list» as x (x.id)}<option value={x.id}>«if to.shown»{x.«camel to.shown»}«else»«to.thing» {x.id}«end»</option>{/each}</select></label>
+box.ref = <label>«html label» <select value={«show was»} onchange={({ currentTarget: box }) => { typed.«camel name» = Number(box.value) }}«if not hidden» required«end»>«show untold»{#each $«show to as list» as x (x.id)}<option value={x.id}>«show to as called»</option>{/each}</select></label>
 box.number = <label>«html label» <input type="number"«if hidden» required={(«show was») !== undefined} placeholder={(«show was») === undefined ? '«page.words.hidden»' : undefined}«else» required«end» value={«show was»} oninput={({ currentTarget: box }) => { typed.«camel name» = «if hidden»box.value === '' && !box.validity.badInput && now.«camel name» === undefined ? undefined : «end»box.value }} /></label>
 box = <label>«html label» <input«show typed»«if hidden» placeholder={(«show was») === undefined ? '«page.words.hidden»' : undefined}«end» value={«show was»} oninput={({ currentTarget: box }) => { typed.«camel name» = «if hidden»box.value === '' && now.«camel name» === undefined ? undefined : «end»box.value }} /></label>
+
+# What one of these is called where it can be chosen.
+called = «if shown»{x.«camel shown»«if unsure» ?? `«thing» ${x.id}`«end»}«else»«thing» {x.id}«end»
 
 # Boxes in a form
 field.flag = <label><input type="checkbox" bind:checked={values.«camel name»} /> «html label»</label>
 field.choice = <label>«html label» <select bind:value={values.«camel name»}>«show choices»</select></label>
-field.ref = <label>«html label» <select bind:value={values.«camel name»} required><option value={undefined}>«html page.words.choose»</option>{#each $«show to as list» as x (x.id)}<option value={x.id}>«if to.shown»{x.«camel to.shown»}«else»«to.thing» {x.id}«end»</option>{/each}</select></label>
+field.ref = <label>«html label» <select bind:value={values.«camel name»} required><option value={undefined}>«html page.words.choose»</option>{#each $«show to as list» as x (x.id)}<option value={x.id}>«show to as called»</option>{/each}</select></label>
 field = <label>«html label» <input«show typed» bind:value={values.«camel name»} /></label>
 blank.flag = false
 blank.number = 0
@@ -2087,6 +2317,30 @@ choices = «each o in options»<option>«o»</option>«end»
 # An empty box is not a number, and 1.5 is not a whole one: the browser says so.
 typed = «if kind is "number"» type="number" required«else if kind is "date"» type="date"«end»
 
+# What someone can look for in a list. The rest is in find.ts.
+offered.choice = [«each o in options»«quoted o»«between», «end»]
+offered.flag = ['yes', 'no']
+offered.ref = undefined
+found = theFound«if step».slice(0, $theSearch.shown)«end»
+nothing = «if narrows»{narrows($theSearch) ? '«page.words.unmatched»' : '«page.words.nothing»'}«else»«html page.words.nothing»«end»
+further = «if step»{#if theFound.length > $theSearch.shown}<button type="button" class="more" onclick={({ currentTarget }) => theSearch.more(currentTarget)}>Show {Math.min(«step», theFound.length - $theSearch.shown)} more</button>{/if}«end»
+options.choice = «show choices»
+options.flag = <option value="yes">«page.words.yes»</option><option value="no">«page.words.no»</option>
+options.ref = {#each $«show to as list» as x (x.id)}<option value={String(x.id)}>«show to as called»</option>{/each}{#if $theSearch.by[«quoted name»] && !$«show to as list».some((x) => String(x.id) === $theSearch.by[«quoted name»])}<option value={$theSearch.by[«quoted name»]}>«to.thing» {$theSearch.by[«quoted name»]}</option>{/if}
+searched.ref = the«pascal to.name».get(x.«camel name»«if hidden»!«end»)
+searched = x.«camel name»
+# What isn't shown comes last whichever way the order goes, and in no order of its own, or its place would tell what it is.
+compared.ref = «if hidden»hiddenLast(the«pascal to.name».get(a.«camel by»!), the«pascal to.name».get(b.«camel by»!), (a, b) => «if down»b.localeCompare(a)«else»a.localeCompare(b)«end»)«else»(the«pascal to.name».get(«if down»b«else»a«end».«camel by») ?? '').localeCompare(the«pascal to.name».get(«if down»a«else»b«end».«camel by») ?? '')«end»
+compared = «if hidden»hiddenLast(a.«camel by», b.«camel by», (a, b) => «show this as differing»)«else»«show this as comparing»«end»
+comparing.number = «if down»b.«camel by» - a.«camel by»«else»a.«camel by» - b.«camel by»«end»
+comparing.date = byDay(a.«camel by», b.«camel by», «if down»true«else»false«end»)
+differing.date = byDay(a, b, «if down»true«else»false«end»)
+comparing.text = «if down»b.«camel by».localeCompare(a.«camel by»)«else»a.«camel by».localeCompare(b.«camel by»)«end»
+comparing.choice = «show this as offered».indexOf(«if down»b«else»a«end».«camel by») - «show this as offered».indexOf(«if down»a«else»b«end».«camel by»)
+differing.number = «if down»b - a«else»a - b«end»
+differing.text = «if down»b.localeCompare(a)«else»a.localeCompare(b)«end»
+differing.choice = «show this as offered».indexOf(«if down»b«else»a«end») - «show this as offered».indexOf(«if down»a«else»b«end»)
+
 # What the logic calls these
 # A page of a program that hides something reads only what whoever looks at it may see. What is changed, or counted for everyone, is all there is.
 list = «if logic.sees»«bring camel name from "shown"»«else if made»«bring camel name from "sets/" file name»«else»«bring camel name from "things/" file thing»«end»
@@ -2095,7 +2349,7 @@ whole = «if logic.sees»«bring "all_" camel name from "shown"»«else»«show 
 "#
 
 /// targets/svelte/run/compiles.mjs
-pub const TARGET_32: str = r#"// Can what was written be made into a page? node compiles.mjs svelte
+pub const TARGET_36: str = r#"// Can what was written be made into a page? node compiles.mjs svelte
 // Vite builds it as for publishing, and nothing is written. What is wrong is said, with the file and the line.
 
 import { build } from 'vite'
@@ -2116,7 +2370,7 @@ try {
 "#
 
 /// targets/svelte/run/package-lock.json
-pub const TARGET_33: str = r#"{
+pub const TARGET_37: str = r#"{
   "name": "app",
   "lockfileVersion": 3,
   "requires": true,
@@ -3212,7 +3466,7 @@ pub const TARGET_33: str = r#"{
 "#
 
 /// targets/svelte/run/package.json
-pub const TARGET_34: str = r#"{
+pub const TARGET_38: str = r#"{
   "name": "app",
   "private": true,
   "type": "module",
@@ -3230,7 +3484,7 @@ pub const TARGET_34: str = r#"{
 "#
 
 /// targets/svelte/run/start.mjs
-pub const TARGET_35: str = r#"// Shows the app while it is being made, at the port that "given run" gives it: node start.mjs 5173
+pub const TARGET_39: str = r#"// Shows the app while it is being made, at the port that "given run" gives it: node start.mjs 5173
 // Vite is started from here and not by its own command, because this has to end when "given run" does, however that ended.
 
 import { createServer } from 'vite'
@@ -3241,7 +3495,7 @@ await server.listen()
 "#
 
 /// targets/svelte/run/vite.config.js
-pub const TARGET_36: str = r#"// How the app is run and built. This file is yours: once you change it, "given run" leaves it alone.
+pub const TARGET_40: str = r#"// How the app is run and built. This file is yours: once you change it, "given run" leaves it alone.
 
 import { existsSync, readdirSync } from 'node:fs'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
@@ -3264,11 +3518,11 @@ export default defineConfig({ base, clearScreen: false, plugins: [svelte(), agai
 "#
 
 /// targets/svelte/target.json
-pub const TARGET_37: str = r#"{
+pub const TARGET_41: str = r#"{
   "name": "svelte",
   "version": "0.1.0",
   "form": 4,
-  "can": ["rules", "pages", "running", "hiding"],
+  "can": ["rules", "pages", "finding", "running", "hiding"],
   "on": { "typescript": { "version": "0.1", "at": "logic" } },
   "patterns": "patterns",
   "files": [
@@ -3285,6 +3539,8 @@ pub const TARGET_37: str = r#"{
     { "write": "kept.ts", "copy": "files/kept.ts", "if": "page.shows" },
     { "write": "ask.ts", "by": "ask", "if": "page.confirms" },
     { "write": "Ask.svelte", "copy": "files/Ask.svelte", "if": "page.confirms" },
+    { "write": "find.css", "copy": "files/find.css", "if": "page.finds" },
+    { "write": "find.ts", "copy": "files/find.ts", "if": "page.finds" },
     { "write": "layout.css", "copy": "files/layout.css" },
     { "write": "page.css", "copy": "files/page.css" },
     { "write": "page.ts", "copy": "files/page.ts" },
@@ -3316,7 +3572,7 @@ pub const TARGET_37: str = r#"{
 "#
 
 /// targets/typescript/files/given.ts
-pub const TARGET_38: str = r#"// The small runtime under generated TypeScript. One change from outside sets off every "whenever"
+pub const TARGET_42: str = r#"// The small runtime under generated TypeScript. One change from outside sets off every "whenever"
 // until nothing more happens. If anything refuses, the whole change is undone.
 
 export type Row = { id: number }
@@ -3745,7 +4001,7 @@ function once(work: () => void, arriving?: Arriving): boolean {
 "#
 
 /// targets/typescript/files/seen.ts
-pub const TARGET_39: str = r#"// Who may see what. What there is for someone is worked out as if nothing else were there: a list, a set, a count and a link all
+pub const TARGET_43: str = r#"// Who may see what. What there is for someone is worked out as if nothing else were there: a list, a set, a count and a link all
 // come from the tables without what they may not see.
 //
 // This keeps nothing from whoever has the tables. On a page that is whoever sits there, so there it only decides what is shown. On
@@ -3838,7 +4094,7 @@ export const shown = () => ({
 "#
 
 /// targets/typescript/files/source.ts
-pub const TARGET_40: str = r#"// Things that are kept elsewhere, reached through a program of anyone's own: see "Sources" in DESIGN.md. It is sent one JSON
+pub const TARGET_44: str = r#"// Things that are kept elsewhere, reached through a program of anyone's own: see "Sources" in DESIGN.md. It is sent one JSON
 // message and answers it. What it says is not trusted: all of it is looked at before any of it is taken.
 
 import { spawn, spawnSync } from 'node:child_process'
@@ -4189,7 +4445,7 @@ export function follow(path: string, shapes: Shape[], promises: () => void): () 
 "#
 
 /// targets/typescript/files/store.ts
-pub const TARGET_41: str = r#"// Places to keep things. Each one is a Store: read a table, and write a whole change or none of it.
+pub const TARGET_45: str = r#"// Places to keep things. Each one is a Store: read a table, and write a whole change or none of it.
 
 import { Stale, type Row, type Store } from './given'
 
@@ -4285,11 +4541,11 @@ export function browser(name: string, storage: Pick<Storage, 'getItem' | 'setIte
 "#
 
 /// targets/typescript/patterns/bring.ts
-pub const TARGET_42: str = r#"import { «each n in names»«n»«between», «end» } from '«if up»«up»«else»./«end»«place»'
+pub const TARGET_46: str = r#"import { «each n in names»«n»«between», «end» } from '«if up»«up»«else»./«end»«place»'
 "#
 
 /// targets/typescript/patterns/button-file.ts
-pub const TARGET_43: str = r#"«brought»
+pub const TARGET_47: str = r#"«brought»
 
 // «said»
 export const «camel button.name» = «if set»«bring "button" from "given"»(«quoted button.label», «show set as list», («safe camel one») => {«else»«bring "alone" from "given"»(«quoted button.label», () => {«end»
@@ -4300,7 +4556,7 @@ export const «camel button.name» = «if set»«bring "button" from "given"»(�
 "#
 
 /// targets/typescript/patterns/index-file.ts
-pub const TARGET_44: str = r#"export { answers, change, clock, connect, ids, refusal, startClock } from './given'
+pub const TARGET_48: str = r#"export { answers, change, clock, connect, ids, refusal, startClock } from './given'
 «each t in logic.things»
 export * from './things/«file t.name»'
 «end»
@@ -4339,7 +4595,7 @@ export { seen, seenNumber, sees, shown } from './seen'
 "#
 
 /// targets/typescript/patterns/links-file.ts
-pub const TARGET_45: str = r#"«brought»
+pub const TARGET_49: str = r#"«brought»
 
 // What nobody has to say: a link is always to something.
 «each l in logic.links»
@@ -4348,32 +4604,32 @@ pub const TARGET_45: str = r#"«brought»
 "#
 
 /// targets/typescript/patterns/main-file.ts
-pub const TARGET_46: str = r#"«each t in logic.texts»
+pub const TARGET_50: str = r#"«each t in logic.texts»
 console.log(«quoted t»)
 «end»
 "#
 
 /// targets/typescript/patterns/me-file.ts
-pub const TARGET_47: str = r#"// «logic.me.said»
+pub const TARGET_51: str = r#"// «logic.me.said»
 «brought»
 
 export const me = «bring "signedIn" from "given"»(«show logic.me.set as list»)
 "#
 
 /// targets/typescript/patterns/name-file.ts
-pub const TARGET_48: str = r#"// «said»
+pub const TARGET_52: str = r#"// «said»
 export const «safe camel lower name» = «id»
 "#
 
 /// targets/typescript/patterns/number-file.ts
-pub const TARGET_49: str = r#"«brought»
+pub const TARGET_53: str = r#"«brought»
 
 // «said»
 export const «camel name» = «if sum»«bring "total" from "given"»(«show which as some», («safe camel one») => «show sum as expr»)«else»«bring "count" from "given"»(«show which as some»)«end»
 "#
 
 /// targets/typescript/patterns/places-file.ts
-pub const TARGET_50: str = r#"// Where things are kept. Until "connect" says where each of these is, they are only remembered.
+pub const TARGET_54: str = r#"// Where things are kept. Until "connect" says where each of these is, they are only remembered.
 
 import { keep } from './given'
 «each p in logic.places»
@@ -4386,7 +4642,7 @@ keep('«p.source»', «camel p.thing.list.name», '«p.table»')
 "#
 
 /// targets/typescript/patterns/question-file.ts
-pub const TARGET_51: str = r#"«brought»
+pub const TARGET_55: str = r#"«brought»
 
 // «said»
 // Say what answers it: answers('«by»', async («safe camel name») => …)
@@ -4394,14 +4650,14 @@ export const «camel "answer " pascal name» = «bring "outside" from "given"»(
 "#
 
 /// targets/typescript/patterns/rule-file.ts
-pub const TARGET_52: str = r#"«brought»
+pub const TARGET_56: str = r#"«brought»
 
 // «said»
 «show what as rule»
 "#
 
 /// targets/typescript/patterns/rule.every.ts
-pub const TARGET_53: str = r#"«bring "every" from "given"»(«seconds», () => {
+pub const TARGET_57: str = r#"«bring "every" from "given"»(«seconds», () => {
   «each e in does»
   «show e as effect»
   «end»
@@ -4409,7 +4665,7 @@ pub const TARGET_53: str = r#"«bring "every" from "given"»(«seconds», () => 
 "#
 
 /// targets/typescript/patterns/rule.when.ts
-pub const TARGET_54: str = r#"«bring "whenever" from "given"»(«show which as some»).«if added»gains«else»loses«end»((«safe camel one») => {
+pub const TARGET_58: str = r#"«bring "whenever" from "given"»(«show which as some»).«if added»gains«else»loses«end»((«safe camel one») => {
   «if so»
   if (!(«show so as expr»)) return
   «end»
@@ -4420,14 +4676,14 @@ pub const TARGET_54: str = r#"«bring "whenever" from "given"»(«show which as 
 "#
 
 /// targets/typescript/patterns/set-file.ts
-pub const TARGET_55: str = r#"«brought»
+pub const TARGET_59: str = r#"«brought»
 
 // «said»
 export const «camel name» = «show of as view»
 "#
 
 /// targets/typescript/patterns/small.txt
-pub const TARGET_56: str = r#"# What is short enough for one line: name = text. What each name is given is in blood/facts.blood and blood/facts_logic.blood.
+pub const TARGET_60: str = r#"# What is short enough for one line: name = text. What each name is given is in blood/facts.blood and blood/facts_logic.blood.
 
 # What another file has, wherever it is mentioned.
 list = «if made»«bring camel name from "sets/" file name»«else»«bring camel name from "things/" file thing»«end»
@@ -4513,7 +4769,7 @@ reserved = arguments await break case catch class const continue debugger defaul
 "#
 
 /// targets/typescript/patterns/sources-file.ts
-pub const TARGET_57: str = r#"// Things that come from a source, and what has to stay true of them: sources('app.sources.json') connects them.
+pub const TARGET_61: str = r#"// Things that come from a source, and what has to stay true of them: sources('app.sources.json') connects them.
 
 import './index'
 «brought»
@@ -4533,19 +4789,19 @@ export const sources = (path: string): (() => void) => «bring "follow" from "so
 "#
 
 /// targets/typescript/patterns/thing-file.ts
-pub const TARGET_58: str = r#"«brought»
+pub const TARGET_62: str = r#"«brought»
 
 export type «pascal name» = { id: number«each f in fields»; «camel f.name»: «show f as type»«end» }
 export const «camel list.name» = «if single»«bring "single" from "given"»«else»«bring "table" from "given"»«end»<«pascal name»>('«list.name»', «show blank as row»«if start», «show start as row»«end»)
 "#
 
 /// targets/typescript/patterns/try-names.json
-pub const TARGET_59: str = r#"{"things": {«each t in logic.things»"«t.list.name»": {"as": "«camel t.list.name»", "fields": {«each f in t.fields»"«f.name»": "«camel f.name»"«between», «end»}, "answer": "«camel "answer " pascal t.name»"}«between», «end»},
+pub const TARGET_63: str = r#"{"things": {«each t in logic.things»"«t.list.name»": {"as": "«camel t.list.name»", "fields": {«each f in t.fields»"«f.name»": "«camel f.name»"«between», «end»}, "answer": "«camel "answer " pascal t.name»"}«between», «end»},
 "sets": {«each s in logic.sets»"«s.name»": "«camel s.name»"«between», «end»}, "numbers": {«each n in logic.numbers»"«n.name»": "«camel n.name»"«between», «end»}, "buttons": [«each b in logic.buttons»"«camel b.button.name»"«between», «end»]}
 "#
 
 /// targets/typescript/patterns/who-sees-file.ts
-pub const TARGET_60: str = r#"// Who may see what. This only counts where nobody can look at everything: in a browser alone it protects nothing, as all of it is there.
+pub const TARGET_64: str = r#"// Who may see what. This only counts where nobody can look at everything: in a browser alone it protects nothing, as all of it is there.
 
 «brought»
 «each x in logic.sees»
@@ -4574,7 +4830,7 @@ pub const TARGET_60: str = r#"// Who may see what. This only counts where nobody
 "#
 
 /// targets/typescript/target.json
-pub const TARGET_61: str = r#"{
+pub const TARGET_65: str = r#"{
   "name": "typescript",
   "version": "0.1.0",
   "form": 3,
@@ -4607,7 +4863,7 @@ pub const TARGET_61: str = r#"{
 "#
 
 /// targets/typescript/try.mjs
-pub const TARGET_62: str = r#"// Runs generated TypeScript on each change that was tried. It is plain JavaScript for whatever is there to run it: Bun, Node or
+pub const TARGET_66: str = r#"// Runs generated TypeScript on each change that was tried. It is plain JavaScript for whatever is there to run it: Bun, Node or
 // Deno. It answers "try", as build.blood says it.
 
 import { spawnSync } from 'node:child_process'
@@ -4668,8 +4924,8 @@ if (process.argv[2] === 'now') await main()
 /// What is in the folder of this target.
 pub fn target_files(name: str) -> Vec<File> {
     match name {
-        "svelte" => [File { path: "files/Ask.svelte", text: TARGET_0 }, File { path: "files/Nowhere.svelte", text: TARGET_1 }, File { path: "files/edit.css", text: TARGET_2 }, File { path: "files/edit.ts", text: TARGET_3 }, File { path: "files/kept.ts", text: TARGET_4 }, File { path: "files/layout.css", text: TARGET_5 }, File { path: "files/page.css", text: TARGET_6 }, File { path: "files/page.ts", text: TARGET_7 }, File { path: "files/pages.css", text: TARGET_8 }, File { path: "files/pages.ts", text: TARGET_9 }, File { path: "patterns/addresses.ts", text: TARGET_10 }, File { path: "patterns/app-pages.svelte", text: TARGET_11 }, File { path: "patterns/app.svelte", text: TARGET_12 }, File { path: "patterns/ask.ts", text: TARGET_13 }, File { path: "patterns/component.edit.page.svelte", text: TARGET_14 }, File { path: "patterns/component.edit.svelte", text: TARGET_15 }, File { path: "patterns/component.form.kept.svelte", text: TARGET_16 }, File { path: "patterns/component.form.svelte", text: TARGET_17 }, File { path: "patterns/component.list.svelte", text: TARGET_18 }, File { path: "patterns/component.page.each.svelte", text: TARGET_19 }, File { path: "patterns/component.page.svelte", text: TARGET_20 }, File { path: "patterns/head.svelte", text: TARGET_21 }, File { path: "patterns/header.svelte", text: TARGET_22 }, File { path: "patterns/heads.svelte", text: TARGET_23 }, File { path: "patterns/part.links.svelte", text: TARGET_24 }, File { path: "patterns/part.pages.svelte", text: TARGET_25 }, File { path: "patterns/part.row.svelte", text: TARGET_26 }, File { path: "patterns/part.section.svelte", text: TARGET_27 }, File { path: "patterns/run-index.html", text: TARGET_28 }, File { path: "patterns/run-main.ts", text: TARGET_29 }, File { path: "patterns/shown-file.ts", text: TARGET_30 }, File { path: "patterns/small.txt", text: TARGET_31 }, File { path: "run/compiles.mjs", text: TARGET_32 }, File { path: "run/package-lock.json", text: TARGET_33 }, File { path: "run/package.json", text: TARGET_34 }, File { path: "run/start.mjs", text: TARGET_35 }, File { path: "run/vite.config.js", text: TARGET_36 }, File { path: "target.json", text: TARGET_37 }]
-        "typescript" => [File { path: "files/given.ts", text: TARGET_38 }, File { path: "files/seen.ts", text: TARGET_39 }, File { path: "files/source.ts", text: TARGET_40 }, File { path: "files/store.ts", text: TARGET_41 }, File { path: "patterns/bring.ts", text: TARGET_42 }, File { path: "patterns/button-file.ts", text: TARGET_43 }, File { path: "patterns/index-file.ts", text: TARGET_44 }, File { path: "patterns/links-file.ts", text: TARGET_45 }, File { path: "patterns/main-file.ts", text: TARGET_46 }, File { path: "patterns/me-file.ts", text: TARGET_47 }, File { path: "patterns/name-file.ts", text: TARGET_48 }, File { path: "patterns/number-file.ts", text: TARGET_49 }, File { path: "patterns/places-file.ts", text: TARGET_50 }, File { path: "patterns/question-file.ts", text: TARGET_51 }, File { path: "patterns/rule-file.ts", text: TARGET_52 }, File { path: "patterns/rule.every.ts", text: TARGET_53 }, File { path: "patterns/rule.when.ts", text: TARGET_54 }, File { path: "patterns/set-file.ts", text: TARGET_55 }, File { path: "patterns/small.txt", text: TARGET_56 }, File { path: "patterns/sources-file.ts", text: TARGET_57 }, File { path: "patterns/thing-file.ts", text: TARGET_58 }, File { path: "patterns/try-names.json", text: TARGET_59 }, File { path: "patterns/who-sees-file.ts", text: TARGET_60 }, File { path: "target.json", text: TARGET_61 }, File { path: "try.mjs", text: TARGET_62 }]
+        "svelte" => [File { path: "files/Ask.svelte", text: TARGET_0 }, File { path: "files/Nowhere.svelte", text: TARGET_1 }, File { path: "files/edit.css", text: TARGET_2 }, File { path: "files/edit.ts", text: TARGET_3 }, File { path: "files/find.css", text: TARGET_4 }, File { path: "files/find.ts", text: TARGET_5 }, File { path: "files/kept.ts", text: TARGET_6 }, File { path: "files/layout.css", text: TARGET_7 }, File { path: "files/page.css", text: TARGET_8 }, File { path: "files/page.ts", text: TARGET_9 }, File { path: "files/pages.css", text: TARGET_10 }, File { path: "files/pages.ts", text: TARGET_11 }, File { path: "patterns/addresses.ts", text: TARGET_12 }, File { path: "patterns/app-pages.svelte", text: TARGET_13 }, File { path: "patterns/app.svelte", text: TARGET_14 }, File { path: "patterns/ask.ts", text: TARGET_15 }, File { path: "patterns/component.edit.page.svelte", text: TARGET_16 }, File { path: "patterns/component.edit.svelte", text: TARGET_17 }, File { path: "patterns/component.form.kept.svelte", text: TARGET_18 }, File { path: "patterns/component.form.svelte", text: TARGET_19 }, File { path: "patterns/component.list.svelte", text: TARGET_20 }, File { path: "patterns/component.page.each.svelte", text: TARGET_21 }, File { path: "patterns/component.page.svelte", text: TARGET_22 }, File { path: "patterns/finder.svelte", text: TARGET_23 }, File { path: "patterns/finding.svelte", text: TARGET_24 }, File { path: "patterns/head.svelte", text: TARGET_25 }, File { path: "patterns/header.svelte", text: TARGET_26 }, File { path: "patterns/heads.svelte", text: TARGET_27 }, File { path: "patterns/part.links.svelte", text: TARGET_28 }, File { path: "patterns/part.pages.svelte", text: TARGET_29 }, File { path: "patterns/part.row.svelte", text: TARGET_30 }, File { path: "patterns/part.section.svelte", text: TARGET_31 }, File { path: "patterns/run-index.html", text: TARGET_32 }, File { path: "patterns/run-main.ts", text: TARGET_33 }, File { path: "patterns/shown-file.ts", text: TARGET_34 }, File { path: "patterns/small.txt", text: TARGET_35 }, File { path: "run/compiles.mjs", text: TARGET_36 }, File { path: "run/package-lock.json", text: TARGET_37 }, File { path: "run/package.json", text: TARGET_38 }, File { path: "run/start.mjs", text: TARGET_39 }, File { path: "run/vite.config.js", text: TARGET_40 }, File { path: "target.json", text: TARGET_41 }]
+        "typescript" => [File { path: "files/given.ts", text: TARGET_42 }, File { path: "files/seen.ts", text: TARGET_43 }, File { path: "files/source.ts", text: TARGET_44 }, File { path: "files/store.ts", text: TARGET_45 }, File { path: "patterns/bring.ts", text: TARGET_46 }, File { path: "patterns/button-file.ts", text: TARGET_47 }, File { path: "patterns/index-file.ts", text: TARGET_48 }, File { path: "patterns/links-file.ts", text: TARGET_49 }, File { path: "patterns/main-file.ts", text: TARGET_50 }, File { path: "patterns/me-file.ts", text: TARGET_51 }, File { path: "patterns/name-file.ts", text: TARGET_52 }, File { path: "patterns/number-file.ts", text: TARGET_53 }, File { path: "patterns/places-file.ts", text: TARGET_54 }, File { path: "patterns/question-file.ts", text: TARGET_55 }, File { path: "patterns/rule-file.ts", text: TARGET_56 }, File { path: "patterns/rule.every.ts", text: TARGET_57 }, File { path: "patterns/rule.when.ts", text: TARGET_58 }, File { path: "patterns/set-file.ts", text: TARGET_59 }, File { path: "patterns/small.txt", text: TARGET_60 }, File { path: "patterns/sources-file.ts", text: TARGET_61 }, File { path: "patterns/thing-file.ts", text: TARGET_62 }, File { path: "patterns/try-names.json", text: TARGET_63 }, File { path: "patterns/who-sees-file.ts", text: TARGET_64 }, File { path: "target.json", text: TARGET_65 }, File { path: "try.mjs", text: TARGET_66 }]
         _ => []
     }
 }

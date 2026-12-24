@@ -39,7 +39,7 @@ A key that means nothing is refused too, as a misspelt one would otherwise do no
 | `look` | how a page is opened to be looked at. `true`: as it is run. `{"start", "address"}`: another way. `{}`: Given hands out the files itself. It is read and checked, and nothing uses it yet |
 | `inside` | Given's own writer still does it. Only for names that Given knows |
 
-It `can` do any of: `rules` (apply them), `keeping` (keep things), `pages`, `sections` (share a page with another target), `serving` (be a server), `asking` (have a button on somebody
+It `can` do any of: `rules` (apply them), `keeping` (keep things), `pages`, `finding` (search, filter and sort a list, and show some of it at a time), `sections` (share a page with another target), `serving` (be a server), `asking` (have a button on somebody
 else's server, by asking that for changes), `running`, and `reading` (read code back). What the targets it builds on can do, it can too.
 
 ## How it is run

@@ -72,6 +72,7 @@ These go without saying, because a page without them would be broken:
   Without it, the page is refused and that is the hint. When the slug changes, the old address is that of something gone. A product without a slug has no page, and no link to one.
 - **Two things with the same address are refused when they are read:** two pages at "/issues", two kinds of thing after "/issues/", and "/issues/7" beside each issue's own. After a text
   no other address may follow, as someone could call a product "new".
+- **What someone looks for in a list is in the address too,** as `?issues.search=…`: see [finding things](../find/README.md#in-the-address).
 - **A link to an address of this app opens that page.** One such as "/help", which is no page of it, may be there all the same, on the same site. So it isn't refused, and `given check` mentions it.
 
 ## What someone sees when …
@@ -162,7 +163,6 @@ All four are there, in Svelte.
 
 - **Going somewhere after a change,** such as to an issue that was just added.
 - **An address inside another:** "/teams/3/issues/7", and what is there when issue 7 is of another team.
-- **What someone looked for in the address,** so that a search can be sent to somebody. It comes with search.
 - **What else goes along** when something is removed. "Remove "Broken link" and its 4 comments?" can be worked out from the rules, and would be better.
 - **One thing on two pages.** It can be shown twice, but then `Put` doesn't know which.
 - **Telling two people that they typed in the same box.** The last to save wins, and the first isn't told.

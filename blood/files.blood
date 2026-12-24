@@ -7,7 +7,7 @@ pub struct File { path: str, text: str }
 pub struct Files { all: Vec<File>, key: str, above: Vec<str>, clear_only: bool = false }
 
 /// One of each kind of sentence. tests/program.test.ts checks that they can be read.
-pub const FORMS: [str; 93] = [
+pub const FORMS: [str; 97] = [
     "A user has a name, an active flag and an age number.",
     "An order has a status of open, paid or shipped.",
     "A session belongs to a user.",
@@ -93,6 +93,10 @@ pub const FORMS: [str; 93] = [
     "Show links to the pages.",
     "Put the form to add a user behind a \"New user\" button.",
     "Ask before removing a session.",
+    "Show a search box for active users by name.",
+    "Show a filter for active users by active.",
+    "Show a way to sort active users by name and age.",
+    "Show 20 active users at a time.",
     "Each user in active users has a \"Sign out\" button to remove that user's sessions.",
     "Each user in active users has a \"Rest\" button to mark that user as not active and set age of that user to 0.",
     "For example, add a user with active equals true and press \"Sign out\" for user 1, then there are no sessions.",
@@ -288,6 +292,7 @@ fn Reader.whole_file(mut r: Reader) fails { Trouble } {
     }
     let wrong = r.spec.misaddressed()
     if wrong.is_none() { wrong = r.spec.placed().wrong }
+    if wrong.is_none() { wrong = r.spec.missought() }
     if wrong is .Some(x) { for s in r.spec.statements { if "${s.n}" == x.n { r.s = Sentence { n: s.n, line: s.line, words: s.words.clone() }; fail r.not(x.why, x.hint) } } }
 }
 fn Reader.still(r: Reader, m: Meaning) fails { Trouble } {
@@ -310,7 +315,10 @@ fn Reader.still(r: Reader, m: Meaning) fails { Trouble } {
     if m is .Tell(number) { if r.spec.number_at(number) is .None { fail r.not("this uses \"$number\", which no longer means anything", "Replace this statement too, or give that name a new meaning.") } }
     // What nobody may see can't be on a page either, in whichever order the two were said.
     let on_page: Vec<(str, str)> = match m {
-        .Show { set, fields, .. } => { let out: Vec<(str, str)> = [(set.clone(), "")]; for c in fields { if c is .Field { name } { out.push((set.clone(), name.clone())) } }; out }
+        .Show { set, fields, order } => { let out: Vec<(str, str)> = [(set.clone(), "")]; for c in fields { if c is .Field { name } { out.push((set.clone(), name.clone())) } }; if order is .Some(o) { out.push((set.clone(), o.by.clone())) }; out }
+        .Seek { set, by, .. } => by.map { f => (set.clone(), f.clone()) }
+        .Facts { thing, fields } => fields.map { f => (plural(thing), f.clone()) }
+        .PageOf { thing, .. } => [(plural(thing), "")]
         .Input { set, field } | .Value { field, set } => [(set.clone(), field.clone())]
         _ => []
     }

@@ -47,7 +47,11 @@ can't break a promise.
 | **A named set** | The same: worked out from what they may see. "Users with salary more than 100" is empty for whoever may not see salaries. |
 | **A set that would then be wrong**, such as "free workshops" for someone who can't see the signups | Nothing gets out, but they are told something that isn't so. `given check` shows an example, and `Everyone may know free workshops.` puts it right. |
 | **A link to something hidden** | There is nothing in that field. Not the id either, or two issues could be seen to have the same hidden author. |
-| **Order** | A list sorted by a hidden field is in the order things were added. |
+| **Order** | What isn't shown comes last, whichever way the order goes, and among themselves they stay as they were added. Its place would tell what it is. |
+| **A search** | Looks only in what they may see. Searching for "Bo" doesn't find an issue whose author isn't shown, and finds no hidden issue. |
+| **A filter** | Something hidden is only there under "Any". The choices are the ones they may see: a team they can't see isn't offered, and in an address it looks like one that is gone. |
+| **How many, "Showing 20 of 45" and "Show 20 more"** | Count what they may see. |
+| **Searching, filtering or sorting by what nobody may see** | Refused when read, whichever was said first. So is a list in such an order, and the page of each showing it. |
 | **A hidden field that something is shown by** | `Only show a review when its paper is accepted.` tells whoever sees the review that the paper is. That is what the sentence says, so it is allowed. |
 | **Asking for something hidden**: removing issue 7, or making something that belongs to it | The same as for something that isn't there, in the same words. So is a page at its address. |
 | **A refusal**: "There can't be two users with the same email." | Allowed only when said, see below. |

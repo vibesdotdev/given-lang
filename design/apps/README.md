@@ -34,7 +34,7 @@
 | Several pages, one for each thing, with an address | yes, in Svelte: `Each issue has a page at "/issues/" followed by its id.` | Shop, Issues |
 | A form to change something | yes: `Show a form to change an issue with title and due.` | Shop, Clinic |
 | A form that opens with a button, asking first | yes, in Svelte: `Ask before removing an issue.` | Shop, Clinic |
-| Search, filters, and long lists in parts | no | Shop, Issues |
+| Search, filters, another order, and long lists in parts | yes: `Show a search box for issues by title and author.` Not yet by asking a server, see [finding things](../find/README.md) | Shop, Issues |
 | Pictures and files | no | Shop |
 | Data that people share, through a server | no | Clinic, Shop, Issues |
 | Signing in | no. Given is told who is asking, and nothing asks | Clinic, Shop, Issues |

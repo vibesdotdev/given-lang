@@ -1492,6 +1492,7 @@ fn Reader.show(mut r: Reader) -> Vec<Meaning> fails { Trouble } {
     if r.eat("links to pages") { return [.Pages] }
     if r.peek(0) == "page" && r.peek(1) == "called" { return [r.page()?] }
     if r.starts_facts() { return [r.facts()?] }
+    if r.starts_seek() { return [r.seek()?] }
     if r.eat("form") {
         r.expect("to")?
         if r.eat("change") { return [r.edit()?] }
