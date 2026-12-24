@@ -8,8 +8,8 @@ import { dir } from './helpers'
 
 const small = (target: string) => readFileSync(`targets/${target}/patterns/small.txt`, 'utf8')
 const named = (target: string, what: string) => new RegExp(`^${what} = (.*)$`, 'm').exec(small(target))![1]!.split(' ')
-/** keepPlace is what "keep place" becomes. */
-const said = (x: string, between: string) => x.replace(/(?<=.)([A-Z])/g, `${between}$1`).toLowerCase()
+/** keepPlace is what "keep place" becomes, and PAGES is one word. */
+const said = (x: string, between: string) => x.replace(/(?<=[a-z])([A-Z])/g, `${between}$1`).toLowerCase()
 const every = (between: string) => [...new Set(['typescript', 'svelte'].flatMap((t) => [...named(t, 'reserved'), ...named(t, 'ours')]).map((x) => said(x, between)))]
 const reads = (text: string) => { try { read(text); return true } catch (e) { if (e instanceof ReadError) return false; throw e } }
 const PLAIN = 'A line has a price number.\n'
