@@ -97,7 +97,7 @@ export const units = (s: Spec, to: string) => ask<{ files: Code[] }>({ ask: 'wri
 /** Writes what a target makes, and tries nothing. */
 export function write(s: Spec, to: string, out: string) { for (const u of units(s, to)) { const at = join(out, u.path); mkdirSync(dirname(at), { recursive: true }); writeFileSync(at, u.text) } }
 /** What a person would have of generated code: all of it but what is the same under every program. */
-export const own = (text: string, to: string) => units(read(text), to).filter((x) => !/(^|\/)((given|store|sources?|page|edit)\.ts|(page|layout|edit)\.css)$/.test(x.path))
+export const own = (text: string, to: string) => units(read(text), to).filter((x) => !/(^|\/)((given|store|sources?|page|edit|find)\.ts|(page|layout|edit|find)\.css)$/.test(x.path))
 export type Lifted = { text: string; sentences: string[]; meanings: Meaning[]; unsure: string[]; unknown: string[] }
 export const lift = (files: Code[]) => ask<Lifted>({ ask: 'lift', files })
 /** The program as it is now. */

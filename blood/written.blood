@@ -172,6 +172,7 @@ pub fn Json.meaning(mut j: Json, x: Meaning) {
         .Form { thing, fields } => { j.says("kind", "form"); j.says("thing", thing); j.texts("fields", fields) }
         .Input { set, field } => { j.says("kind", "input"); j.says("set", set); j.says("field", field) }
         .Edit { set, fields } => { j.says("kind", "change"); j.says("set", set); j.texts("fields", fields) }
+        .Seek { set, how, by, step } => { j.says("kind", if how == "part" { "at a time" } else { how.clone() }); j.says("set", set); if how == "part" { j.key("most"); j.number(step) } else { j.texts("fields", by) } }
         .Button { m } => { j.says("kind", "button"); j.says("label", m.label); if m.set is .Some(s) { j.says("set", s) }; j.effects(m.does) }
         .Link { label, to } => { j.says("kind", "link"); j.says("label", label); j.says("to", to) }
         .Links => j.says("kind", "links")
