@@ -18,7 +18,12 @@
     {#each $«show list as list»«if of».filter((x) => x.«camel of.by» === of)«end»«if order»«show order as sorted»«end» as «safe camel thing» («safe camel thing».id)}
     <li>
       «if first»
-      <strong id="«show row»">«if to»<a href={«bring "addressOf" from "pages"»(«bring camel to.called from "addresses"», «safe camel thing»)}>«show first as naming»</a>«else»«show first as cell»«end»</strong>
+      <strong id="«show row»">«if to»<a href={«bring "addressOf" from "pages"»(«bring camel to.called from "addresses"», «safe camel thing»)}>«show first as naming»</a>«else»«show first as cell»«end»«each m in marks»«show m as mark»«end»</strong>
+      «end»
+      «if not first»
+      «each m in marks»
+      «show m as mark»
+      «end»
       «end»
       «if rest»
       <dl«if not first» id="«show row»"«end»>

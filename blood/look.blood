@@ -173,6 +173,10 @@ priv fn Screen.lines(x: Screen, w: given.World, l: Listed) -> Vec<WantedLine> {
             .Button { button } => line.buttons.push(as_shown(x.m.buttons[button].label))
             .Edit { edit } => line.buttons.push(x.edits()[edit].label.clone())
         } }
+        for p in x.spec.page { if p.m is .Mark { set, .. } { if x.spec.of(set) == Option.Some(l.table) {
+            let of = try { x.m.set_of(set)? } catch { _ => continue }
+            line.marks.push((x.spec.mark_word(set), x.m.members(w, every_one(of), .Nothing).contains(at)))
+        } } }
         out.push(line)
     }
     out

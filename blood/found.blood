@@ -33,7 +33,7 @@ enum Wanted {
 }
 /// `blank`: nobody has been here yet, so it may be empty or say that something has to be chosen.
 struct WantedBox { kind: Kind, label: str, value: str, options: Vec<str>, blank: bool = false }
-struct WantedLine { name: str, columns: Vec<(str, Vec<str>)>, boxes: Vec<WantedBox>, buttons: Vec<str> }
+struct WantedLine { name: str, columns: Vec<(str, Vec<str>)>, boxes: Vec<WantedBox>, buttons: Vec<str>, marks: Vec<(str, bool)> = [] } // marks: a word that some lines have, and whether this one does
 
 /// 1234 is also 1,234 and 1 234, and a minus can be a real one. None at all is anything: more than a page can count to exactly.
 fn ways_of_number(n: i64) -> Vec<str> {
@@ -453,6 +453,10 @@ priv fn OnPage.line(mut x: OnPage, row: u64, want: WantedLine, title: str, facts
     let own: Vec<str> = [want.name.clone()]
     for c in want.columns { for w in c.1 { own.push(w.clone()) } }
     for w in own { while x.find(from, to, w, false) is .Some(p) { x.wipe(p) } }
+    for m in want.marks {
+        if x.find_seen(from, to, m.0) is .Some(p) { if !m.1 { return .Some("it should not say \"${m.0}\"") }; x.wipe(p) }
+        else if m.1 { return .Some("it should say \"${m.0}\"") }
+    }
     x.leave("a line of $title", from, to, facts)
     .None
 }

@@ -1636,6 +1636,7 @@ fn Reader.sentence(mut r: Reader) -> Vec<Meaning> fails { Trouble } {
     }
     if r.peek(1) == "is" && r.peek(2) == "answered" { return [r.outside()?] }
     if r.sees(1, "has is belongs also exists") { return [r.shape()?] }
+    if r.starts_mark() { return [r.mark()?] }
     let forms: Vec<str> = []
     for f in FORMS { forms.push("  $f") }
     fail r.not("I don't know this kind of sentence: \"${r.s.words}\"", "I know sentences like:\n${std.text.join(forms, "\n")}")

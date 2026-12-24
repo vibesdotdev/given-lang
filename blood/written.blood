@@ -179,6 +179,7 @@ pub fn Json.meaning(mut j: Json, x: Meaning) {
         .PageOf { thing, at, by } => { j.says("kind", "page of"); j.says("thing", thing); j.says("at", at); j.says("by", by) }
         .Pages => j.says("kind", "pages")
         .Facts { thing, fields } => { j.says("kind", "facts"); j.says("thing", thing); j.texts("fields", fields) }
+        .Mark { set, colour } => { j.says("kind", "mark"); j.says("set", set); j.says("colour", colour) }
         .Ask { thing } => { j.says("kind", "ask"); j.says("before", "remove"); j.says("thing", thing) }
         .Header { stays } => { j.says("kind", "header"); j.key("stays"); j.flag(stays) }
         .Put { what, spot } => {

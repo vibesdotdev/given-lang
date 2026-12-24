@@ -182,6 +182,7 @@ fn Spec.show_fact(s: Spec, m: Meaning, called: str, level: u64, below: bool, way
     let onlys: Vec<str> = []
     let controls = s.controls_fact(t, set, mut said, mut onlys)
     if !s.page_of(t.name) { controls.append_move(s.edit_controls(t, set, mut said, mut onlys)) } // or it is on that page
+    let marks = s.marks_fact(t, set, mut said, mut onlys)
     let reads = Reads {}
     reads.list(set)
     for c in fields { match c { .Count { set: of, .. } => reads.list(of), .Field { name } => reads.field(s, field_in(t, name)) } }
@@ -189,7 +190,7 @@ fn Spec.show_fact(s: Spec, m: Meaning, called: str, level: u64, below: bool, way
     let sorted = NO
     if order is .Some(o) { sorted = .Of([("by", fact(o.by)), ("kind", fact(if o.by == "id" { "number" } else { kind_name(field_in(t, o.by).kind) })), ("down", .Yes(o.down))]) }
     .Of([("kind", fact(way)), ("called", fact(called)), ("label", fact(heading(set))), ("id", fact(file_name(pascal(called)))), ("level", fact("$level")), ("below", .Yes(below)), ("says", s.says_fact(said)), ("list", s.list_fact(set)), ("all", s.list_fact(t.plural)),
-        ("thing", fact(t.name)), ("room", fact("${s.room(t, set, fields, named)}")), ("first", first), ("rest", .Many(rest)), ("controls", .Many(controls)), ("of", of.clone()), ("to", s.own_page(t.name)), ("order", sorted), ("reads", s.reads_fact(reads))])
+        ("thing", fact(t.name)), ("room", fact("${s.room(t, set, fields, named)}")), ("first", first), ("rest", .Many(rest)), ("marks", marks), ("controls", .Many(controls)), ("of", of.clone()), ("to", s.own_page(t.name)), ("order", sorted), ("reads", s.reads_fact(reads))])
 }
 /// What each line of the list `set` has to press and to fill in, and the page of each as well. `onlys`: the lists that say which lines.
 fn Spec.controls_fact(s: Spec, t: Thing, set: str, mut said: Vec<Meaning>, mut onlys: Vec<str>) -> Vec<given.patterns.Fact> {
@@ -258,7 +259,7 @@ pub fn Spec.page_facts(s: Spec, ways: Vec<(str, str)> = []) -> given.patterns.Fa
     for p in s.page { if p.m is .Header { .. } | .Put { .. } { laid.push(p.m.clone()) } }
     let places: Vec<str> = []
     for p in s.places() { if !places.contains(p.1) { places.push(p.1.clone()) } }
-    .Of([("title", fact(s.title())), ("look", if s.style is .Some(x) { x.look_fact() } else { NO }), ("head", s.head_fact()), ("says", s.says_fact(laid)), ("header", header), ("parts", .Many(parts)), ("reads", s.reads_fact(d.reads)), ("words", page_words()),
+    .Of([("title", fact(s.title())), ("look", if s.style is .Some(x) { x.look_fact(s.mark_colours()) } else { NO }), ("head", s.head_fact()), ("says", s.says_fact(laid)), ("header", header), ("parts", .Many(parts)), ("reads", s.reads_fact(d.reads)), ("words", page_words()),
         ("lists", .Many(d.lists.clone())), ("forms", .Many(d.forms.clone())), ("pieces", .Many(d.pieces.clone())), ("edits", s.edit_facts()), ("pages", .Many(told)), ("start", start), ("unnamed", .Yes(pages.all.len() > 0 && pages.all[pages.start].name.is_empty())), ("confirms", s.asked_first()), ("keeps", .Yes(keeps)), ("inlists", .Yes(s.edits().any { e => if e.0 is .Edit { set, .. } { !s.page_of(s.table(set).name) } else { false } })), ("shows", .Yes(keeps || asks_first)), ("home", fact(if pages.all.is_empty() { "" } else { s.page_label(pages.all[pages.start]) })), ("opens", .Yes(s.has_edits() || keeps || asks_first)),
         ("refuses", .Yes(!s.said_guards().is_empty() || !s.refuses.is_empty())), ("clock", .Yes(!s.everys.is_empty())), ("places", .Many(places.map { x => fact(x) })),
         ("asks", .Many(s.outsides.map { o => given.patterns.Fact.Of([("by", fact(o.m.by)), ("thing", fact(o.m.thing))]) }))])

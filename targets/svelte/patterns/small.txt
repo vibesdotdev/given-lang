@@ -33,6 +33,8 @@ marked = «if removes» class="removes"«end»
 
 # In a line of a list. "row" is what the first column is called, so that a button can say which one it is about.
 row = «id»_{«safe camel thing».id}
+# What a colour means, in a word as well. The space is there for who has the page read aloud.
+mark = «if only»{#if $«show only as list».some((x) => x.id === «safe camel thing».id)}«end»{' '}<span class="mark «colour»">«html word»</span>«if only»{/if}«end»
 cell.id = «thing» {«safe camel thing».id}
 cell.count = {$«show list as list».filter((x) => x.«camel by» === «safe camel thing».id).length}
 cell.flag = {«safe camel thing».«camel name» ? '«page.words.yes»' : '«page.words.no»'}

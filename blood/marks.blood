@@ -1,0 +1,66 @@
+namespace given.english
+
+// A colour that means something: "Overdue repairs are red." It tells people something, so it is part of what the app does and not of how it looks.
+// So it is never a colour alone. Each line that is red also says "Overdue", for who can't tell red from green or has the page read aloud.
+
+/// The colours that can mean something, each as strong as it is before it is made to fit a page. They have to be told apart, so there are few.
+const HUES: [(str, Colour); 7] = [
+    ("red", Colour { r: 190, g: 34, b: 28 }), ("orange", Colour { r: 208, g: 96, b: 8 }), ("yellow", Colour { r: 214, g: 164, b: 0 }), ("green", Colour { r: 28, g: 128, b: 62 }),
+    ("blue", Colour { r: 34, g: 98, b: 190 }), ("purple", Colour { r: 122, g: 66, b: 178 }), ("grey", Colour { r: 105, g: 110, b: 118 }),
+]
+fn hue_called(word: str) -> Option<str> {
+    let name = match word { "gray" => "grey", "amber" => "orange", "violet" => "purple", _ => word.clone() }
+    for h in HUES { if h.0 == name { return .Some(name) } }
+    .None
+}
+fn hue_names() -> str { let out: Vec<str> = []; for h in HUES { out.push(h.0.clone()) }; listed(out, "and") }
+fn is_colour(word: str) -> bool { hue_called(word).is_some() || tint_at([word.clone()], 0).is_some() }
+
+/// The word on each line: "Overdue" for overdue repairs, and "To collect" for repairs to collect.
+fn Spec.mark_word(s: Spec, set: str) -> str {
+    let t = s.table(set)
+    let words = set.split(" ").filter { w => !(t.plural.split(" ").contains(w)) }
+    if words.is_empty() { heading(set) } else { heading(std.text.join(words, " ")) }
+}
+/// `overdue repairs are red`
+fn Reader.starts_mark(r: Reader) -> bool { let n = r.toks.len(); n > r.i + 2 && r.toks[n - 2].t == "are" && !r.toks[n - 2].quoted && !r.toks[n - 1].quoted && is_colour(r.toks[n - 1].t) }
+fn Reader.mark(mut r: Reader) -> Meaning fails { Trouble } {
+    let set = r.set_name()?
+    if set == r.many(r.of(set)) { fail r.not("all $set would be the same colour, and then it says nothing about any of them", "Say which ones, such as \"Overdue $set are red.\" What the whole page looks like is said in the file that says what the app is made of.") }
+    r.expect("are")?
+    let said = r.word("a colour")?
+    .Mark { set, colour: hue_called(said) ?? { fail r.not("$said can't mean something", "A colour that means something is one that everybody has a name for: ${hue_names()}. Given picks the shade that can be read.") } }
+}
+/// "Show overdue repairs in red", "highlight repairs that are overdue in red", "repairs that are overdue should be red"
+fn Way.coloured(mut w: Way) fails { Trouble } {
+    let first = w.any("show mark highlight colour color make paint display")
+    let g = w.group(false)?
+    if first { w.any("in as with") } else { w.any("should must will"); w.must(w.any("are be is show appear"))?; w.any("shown marked highlighted coloured colored"); w.any("in as") }
+    w.any("bright dark light")
+    let .Some(colour) = hue_called(w.word()?) else { fail w.lost() }
+    w.must(!g.so.is_empty() || w.spec.view_at(g.from).is_some())?
+    let set = w.set_for(g)?
+    w.say(.Mark { set, colour })
+}
+
+/// Two colours for the same ones, or a colour for what no list shows.
+fn Spec.mismarked(s: Spec) fails { Misplaced } {
+    let seen: Vec<(str, str)> = []
+    for p in s.page { if p.m is .Mark { set, colour } {
+        for x in seen { if x.0 == set { fail Misplaced { n: p.n.clone(), why: "statement ${x.1} already says what colour $set are", hint: "To change it, append \"Instead of statement ${x.1}, $set are $colour.\"" } } }
+        seen.push((set.clone(), p.n.clone()))
+        let t = s.table(set)
+        if !(s.page.any { q => if q.m is .Show { set: of, .. } { s.table(of).name == t.name } else { false } }) { fail Misplaced { n: p.n.clone(), why: "no list on the page shows ${t.plural}, so nothing would be $colour", hint: "Show them first: \"Show ${t.plural} as a list.\"" } }
+    } }
+}
+/// What is said on some lines of a list of these. `onlys`: the lists that say which lines.
+fn Spec.marks_fact(s: Spec, t: Thing, set: str, mut said: Vec<Meaning>, mut onlys: Vec<str>) -> given.patterns.Fact {
+    let out: Vec<given.patterns.Fact> = []
+    for p in s.page { if p.m is .Mark { set: of, colour } { if s.table(of).name == t.name {
+        said.push(p.m.clone())
+        if of != set { onlys.push(of.clone()) }
+        out.push(.Of([("word", fact(s.mark_word(of))), ("colour", fact(colour)), ("only", s.only_fact(of, set, t))]))
+    } } }
+    .Many(out)
+}
+fn Spec.mark_colours(s: Spec) -> Vec<str> { let out: Vec<str> = []; for p in s.page { if p.m is .Mark { colour, .. } { if !out.contains(colour) { out.push(colour.clone()) } } }; out }

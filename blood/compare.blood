@@ -169,6 +169,7 @@ fn Spec.facts(s: Spec, names: Vec<(str, str)>) -> Vec<Fact> {
                 let where = match spot { .On { page } => "on the page \"$page\"", .Of { thing } => "on the page of each $thing", .Behind { label } => "behind a \"$label\" button", _ => "" }
                 if !where.is_empty() { for x in what { let it = s.shown_said(x); out.push(Fact { key: "put $it $where", yes: "$it is $where", no: "$it is not $where", set: "" }) } }
             }
+            .Mark { set, colour } => out.push(Fact { key: "marked $set $colour", yes: "$set are $colour", no: "$set are not $colour", set: "" })
             .Ask { thing } => out.push(Fact { key: "asks $thing", yes: "it asks before removing ${an(thing)}", no: "it removes ${an(thing)} without asking", set: "" })
             .Link { to, .. } => out.push(once_on_page("go to $to"))
             _ => {}

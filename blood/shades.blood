@@ -78,6 +78,8 @@ pub fn Style.has_colours(s: Style) -> bool { s.ink.is_some() || s.paper.is_some(
 /// What a page is made of, once. `strong`: what the button of a form is filled with. `wrong`: why something was refused. `danger`: what removes.
 pub struct Shades { all: Vec<(str, Colour)> = [] }
 pub fn Shades.of(s: Shades, name: str) -> Colour { for x in s.all { if x.0 == name { return x.1 } }; BLACK }
+/// The shade of a colour that means something, which can be read here and behind the words of this page.
+fn Shades.hue(s: Shades, c: Colour) -> Colour { c.read_on([s.of("paper"), s.of("card")], FOR_WORDS) }
 priv fn colour_of(t: Option<Tint>) -> Option<Colour> { if t is .Some(x) { .Some(x.colour) } else { .None } }
 priv fn colour_or(t: Option<Tint>, or_: Colour) -> Colour { if t is .Some(x) { x.colour } else { or_ } }
 
@@ -139,9 +141,13 @@ pub fn Style.by_night(s: Style) -> Shades {
 
 priv fn word(how: str) -> given.patterns.Fact { if how.is_empty() || how == "normal" { NO } else { .Of([("kind", fact(how.replace("a lot of", "much").replace(" ", "-")))]) } }
 /// What a target gets of it: every colour by day and by night, and the rest in the words it was said in.
-fn Style.look_fact(s: Style) -> given.patterns.Fact {
+/// `marks`: the colours that mean something here.
+fn Style.look_fact(s: Style, marks: Vec<str>) -> given.patterns.Fact {
     let colours: Vec<given.patterns.Fact> = []
     if s.has_colours() { let day = s.by_day(); let night = s.by_night(); for c in day.all { colours.push(.Of([("name", fact(c.0)), ("day", fact(c.1.as_hex())), ("night", fact(night.of(c.0).as_hex()))])) } }
+    if s.has_colours() { for h in HUES { if marks.contains(h.0) {
+        colours.push(.Of([("name", fact(h.0)), ("day", fact(s.by_day().hue(h.1).as_hex())), ("night", fact(s.by_night().hue(h.1).as_hex()))]))
+    } } }
     let dark = s.has_colours() && colour_or(s.paper, PLAIN_PAPER).is_dark() && s.night_paper.is_none()
     .Of([("says", .Many(s.says.map { x => fact("$x.") })), ("scheme", word(if !s.always.is_empty() { s.always } else if dark { "dark" } else { "" })), ("colours", .Many(colours)),
         ("corners", word(s.corners)), ("space", word(s.space)), ("type", word(s.type)), ("headings", word(s.headings_type)), ("size", word(s.size)), ("shadows", word(s.shadows)), ("lines", word(s.lines))])

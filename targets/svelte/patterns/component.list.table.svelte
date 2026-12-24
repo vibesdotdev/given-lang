@@ -34,7 +34,7 @@
       {#each $«show list as list»«if of».filter((x) => x.«camel of.by» === of)«end»«if order»«show order as sorted»«end» as «safe camel thing» («safe camel thing».id)}
       <tr role="row"«if not first» id="«show row»"«end»>
         «if first»
-        <th role="rowheader" scope="row" id="«show row»">«if to»<a href={«bring "addressOf" from "pages"»(«bring camel to.called from "addresses"», «safe camel thing»)}>«show first as naming»</a>«else»«show first as cell»«end»</th>
+        <th role="rowheader" scope="row" id="«show row»">«if to»<a href={«bring "addressOf" from "pages"»(«bring camel to.called from "addresses"», «safe camel thing»)}>«show first as naming»</a>«else»«show first as cell»«end»«each m in marks»«show m as mark»«end»</th>
         «end»
         «each c in rest»
         <td role="cell"«show c as side»><span class="label">«html c.label»</span> <span>«show c as linked»</span></td>
