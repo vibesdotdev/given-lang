@@ -37,7 +37,7 @@ A key that means nothing is refused too, as a misspelt one would otherwise do no
 | `tell` | a pattern whose text goes to the program as `"told"` with every `"try"`, such as what the written code calls things |
 | `needs` | what has to be installed: a `program`, others that do as well (`or`), the `least` version, its `name` for people, and where it is `from` |
 | `run` | how to start what it wrote, below |
-| `look` | how a page is opened to be looked at. `true`: as it is run. `{"start", "address"}`: another way. `{}`: Given hands out the files itself. It is read and checked, and nothing uses it yet |
+| `look` | how a page is opened to be looked at. `true`: as it is run. `{"start", "address"}`: another way. `{}`: Given hands out the files itself. `given build --look` uses the last two. The first can't be used yet |
 | `inside` | Given's own writer still does it. Only for names that Given knows |
 
 It `can` do any of: `rules` (apply them), `keeping` (keep things), `pages`, `finding` (search, filter and sort a list, and show some of it at a time), `sections` (share a page with another target), `serving` (be a server), `asking` (have a button on somebody
@@ -61,6 +61,7 @@ else's server, by asking that for changes), `running`, and `reading` (read code 
 - `install` runs when it never did, when one of those files changed, or when the folder `installs` is gone.
 - `compiles` says whether what is in a folder can be made into an app: it ends with 0, or says why not. A page that somebody edited can do what the sentences say and still have a bracket too few.
 - `start` keeps running. Its input ends when `given run` does, however that ended, and then it **has to stop by itself**.
+- In `look`, `«told»` is a file with what `tell` wrote, and `«from»` the folder that Given was asked from.
 - `«port»` is one that was free, `«app»` the name of the app and `«built»` the folder. The address is always on this computer. It is said once a page that is asked for there is answered with less than 500.
 - `reloads`: it notices new files by itself. Otherwise it is stopped and started again.
 
@@ -75,13 +76,16 @@ given add https://example.com/my-target.target.json#sha256-…
 given pack ./my-target
 ```
 
-- **A name** is one of the targets in the program, or a file in the release of the same version of Given. No release has any yet: all that Given has are still in the program. `GIVEN_TARGETS` names another folder or address to look in. There is no registry.
+- **A name** is a file in the release of the same version of Given: `svelte.target.json` is beside the programs there. The program has no target in it. It has their names and the hash of each, and takes nothing else for them. There is no registry.
+- **Without a network** it takes a folder, a file that `given pack` made, or what was got before on this computer: that is looked at first, so nothing is fetched twice.
+- **`GIVEN_TARGETS`** names another folder or address to look names up in, and only there. The targets in such a folder are used as they are now, without being added, and building says so. The tests of Given, its website and its CI use [targets/](https://github.com/vibesdotdev/given-lang/tree/main/targets) this way.
 - **An address** has one file, which `given pack` makes: all the texts, in JSON. The hash after `#sha256-` is optional, and is one that whoever made it gave you.
 - **`app.build.lock`** gets the name, the version, where it came from, the hash of all its files, and what it runs. It belongs with the app.
 - **The files** go to your own folder, `~/.given/targets` (`GIVEN_HOME` says another), and never beside the app.
 - **`given add` with nothing after it** gets everything the lock names, at exactly those hashes. That is what someone does with an app from somebody else.
 - **What it builds on** comes along: from beside it when it is a folder, and otherwise by name.
-- Nothing is fetched by any other command. Nothing of a target is run by `given add`.
+- **Building without a target** says in one line which one it takes, where that is, and how to get it. In a terminal it asks, and `y` adds it then and there.
+- Nothing is ever fetched without one of these two. Nothing of a target is run by `given add`.
 
 ## What someone could do with a target
 
@@ -91,7 +95,8 @@ Someone who wants to harm you can write a target, change one that you use, or se
 |---|---|
 | have it run something while it is added | nothing is run then. Every command it has is listed first, and when it changes later, what is new is marked |
 | send an app that brings its target, so that building runs it | the lock names targets and doesn't hold them. Building stops until you say `given add` yourself, which lists what will run |
-| change it where it came from | the hash is another one. The same version with another hash is refused, unless you say `--changed` |
+| change it where it came from | the hash is another one. The same version with another hash is refused, unless you say `--changed`. Only by the name of one that is released with Given does it follow the program, which knows the hash |
+| put something else where Given's own targets are released | the program was made with their hashes, and refuses it |
 | change what was already added, on your computer | the files are hashed again every time they are used |
 | write outside its folder: `..`, `/etc`, `C:\`, `aux`, `.git/hooks` | every name is held to the folder, when the target is read and again when it writes, by the rules of every system at once |
 | have two names that are one file on a Mac or on Windows | refused |
