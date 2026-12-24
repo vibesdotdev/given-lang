@@ -291,7 +291,7 @@ function looking() {
   function saves(all, press, inIt) {
     const of = [...all.keys()].filter((at) => all[at].k === 'press' && inIt(at))
     const rest = of.filter((at) => !all[at].names.some((n) => CLOSES.test(n)))
-    return calls(all, 'press', press, inIt)[0] ?? of.find((at) => all[at].sends) ?? (rest.length === 1 ? rest[0] : undefined)
+    return calls(all, 'press', press, inIt)[0] ?? rest.find((at) => all[at].sends) ?? (rest.length === 1 ? rest[0] : undefined)
   }
   function find({ list, form, line, press, box, link, opened, nth = 0 }) {
     const { all, elements } = read()
@@ -408,11 +408,13 @@ function looking() {
   /** What has opened, also when the rest can still be used. */
   const front = () => every(document.body, 'dialog, [role=dialog], [role=alertdialog]').findLast(shown)
   const inside = () => { const e = active(); return !!e && !!(e.matches('dialog, [role=dialog], [role=alertdialog]') || outer(e, 'dialog, [role=dialog], [role=alertdialog]')) }
-  /** The button that closes what is open without saving, if it has one. */
-  function out() {
+  /** A button that closes what is open without saving, if it has one: "Cancel" is the first of them. What it does isn't asked, as one that sends the form is a mistake to be seen. */
+  function out(nth) {
     const { all, elements } = read()
     const of = all.findLastIndex((x) => x.k === 'form' && x.open)
-    return elements[all.findIndex((x) => x.k === 'press' && x.up >= of && of >= 0 && !x.sends && x.names.some((n) => CLOSES.test(n)))]
+    const says = (at, what) => all[at].names.some((n) => what.test(n))
+    const ways = [...all.keys()].filter((at) => of >= 0 && at > of && all[at].k === 'press' && says(at, CLOSES))
+    return elements[ways.sort((a, b) => says(b, /^cancel$/i) - says(a, /^cancel$/i))[nth]]
   }
   const paints = (e) => { const { backgroundColor: c, backgroundImage } = getComputedStyle(e); return backgroundImage !== 'none' || !/^rgba|\//.test(c) || +/([\d.]+)\)$/.exec(c)[1] > 0.4 }
   const holds = (e, x) => { for (let at = x; at; at = parent(at)) if (at === e) return true; return false }
@@ -798,7 +800,10 @@ async function walk(tab, steps, trouble) {
     size: ([width, height]) => tab.setViewportSize({ width, height }),
     measure: async ([opened]) => { await tab.evaluate(() => look.see()); return tab.evaluate((o) => look.measure(o), opened) },
     inside: () => tab.evaluate(() => look.inside()),
-    cancel: async ([keys]) => { const e = keys ? undefined : (await tab.evaluateHandle(() => look.out())).asElement(); await (e ? press(e) : tab.keyboard.press('Escape')) },
+    cancel: async ([way]) => {
+      const e = way === 'escape' ? undefined : (await tab.evaluateHandle((nth) => look.out(nth), way === 'other' ? 1 : 0)).asElement()
+      await (e ? press(e, way === 'keys') : tab.keyboard.press('Escape'))
+    },
     scheme: ([colorScheme]) => tab.emulateMedia({ colorScheme }),
     colours: ([opened]) => tab.evaluate((o) => look.colours(o), opened),
     tabs: ([back]) => tabs(tab, back),

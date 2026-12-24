@@ -54,21 +54,47 @@ const MISTAKES: [string, string, string | RegExp, string, RegExp][] = [
   ['can\'t be opened', FORM, 'onclick={start}', '', /no form is open/],
   ['starts with those of another', FORM, '$issues.find((x) => x.id === id)', '$issues[0]', /the box ".*" should|should be ticked/],
   ['changes what nobody touched', FORM, '...typed,', "status: 'closed', ...typed,", /[Ss]tatus/],
+  ['can only be opened with the mouse', FORM, 'onclick={start}', 'onclick={(event) => { if (event.detail) start() }}', /no form is open/],
+  ['can only be saved with the keyboard', FORM, '<button>Save', '<button onclick={(event) => { if (event.detail) event.preventDefault() }}>Save', /with the mouse: /],
+  ['is cut off on a wide screen only', 'edit.css', /$/, '\n@media (min-width: 800px) { dialog { position: fixed !important; left: 90vw !important; margin: 0 !important } }', /on a desktop.*with the form "Change" open: ".*" is cut off/],
+  ['can\'t be read in the dark', 'edit.css', /$/, '\n@media (prefers-color-scheme: dark) { dialog { color: #222 !important; background: #111 !important } }', /with the form "Change" open, in the dark: .*can't be read/],
   ['stays open once it is saved', FORM, /if \((change\(.*\))\) dialog\?\.close\(\)/, '$1', /no button|should not be there|no sentence|"Save"/],
-  ['saves on Cancel', FORM, 'onclick={() => dialog?.close()}', 'onclick={() => { typed = { title: \'x\' }; change(() => issues.set((x) => x.id === id, { title: \'x\' })); dialog?.close() }}', /and they cancel: /],
   ['has no name', FORM, ' aria-labelledby="{by}_form"', '', /the form that opens has no name/],
   ['opens without the keyboard', 'edit.ts', 'dialog.showModal()', 'dialog.open = true', /the keyboard isn't in it/],
   ['is too wide for a phone', 'edit.css', /$/, '\ndialog { width: 30rem !important; max-width: none !important }', /with the form "Change" open: ".*" is cut off/],
   ['can\'t be read', 'edit.css', /$/, '\ndialog { color: #999 !important; background: #fff !important }', /with the form "Change" open, in the light: .*can't be read/],
 ]
-test.skipIf(!open)('a form that changes something wrong is caught', async () => {
+// Leaving the form without saving, in an app where no rule could hide that it was saved, with every kind of box.
+const KITCHEN = `A cook has a name.
+A dish has a name, a price number, a start date, a kind of starter or main and a hot flag and belongs to a cook.
+Whenever a cook is removed from cooks, remove dishes with cook equals that cook.
+Show dishes as a list with name, price, start, kind, hot and cook.
+Show a form to change a dish with name, price, start, kind, hot and cook.
+`
+const DISH = 'ChangeDish.svelte'
+const SAVE = /(change\(\(\) => dishes\.set\(.*\)\))(\) dialog\?\.close\(\)[^]*)/
+const CANCEL = 'onclick={() => dialog?.close()}'
+/** Cancel that does this first. */
+const cancel = (does: string): [string, RegExp, string] => [DISH, new RegExp(SAVE.source + CANCEL.replace(/[(){}?.]/g, '\\$&')), `$1$2onclick={(event) => { ${does}; dialog?.close() }}`]
+const LEAVING: typeof MISTAKES = [
+  ['saves on Cancel', ...cancel('$1'), /leaves it without saving, with the mouse: /],
+  ['saves on Cancel with the mouse', ...cancel('if (event.detail) $1'), /leaves it without saving, with the mouse: /],
+  ['saves on Cancel with the keyboard', ...cancel('if (!event.detail) $1'), /leaves it without saving, with the keyboard: /],
+  ['saves on Escape', DISH, new RegExp(SAVE.source + 'onclose=\\{end\\}'), '$1$2oncancel={() => { $1 }} onclose={end}', /leaves it without saving, with Escape: /],
+  ['has a Cancel that sends the form', DISH, `<button type="button" ${CANCEL}>`, '<button>', /leaves it without saving, with the mouse: /],
+  ['has a cross that saves', DISH, new RegExp(SAVE.source + '(<button type="button")'), '$1$2<button type="button" aria-label="Close" onclick={() => { $1; dialog?.close() }}>×</button>$3', /leaves it without saving, with the other button for that: /],
+  ['has a Cancel that does nothing', DISH, CANCEL, '', /and closed again without saving: there is a box/],
+  ['still has what was typed when it is opened again', DISH, /typed = \{\}(; open[^]*?)typed = \{\}(; open[^]*?if \(change\(.*\)\)) dialog\?\.close\(\)/, 'typed$1typed$2 { dialog?.close(); typed = {} }', /leaves it without saving, with the mouse, and opens it again: /],
+  ...['name', 'price', 'start', 'kind', 'hot', 'cook'].map((f): typeof MISTAKES[0] => [`saves the ${f} on Cancel`, ...cancel(`if (typed.${f} !== undefined) change(() => dishes.set((x) => x.id === id, { ${f}: ${f === 'price' ? 'Number(typed.price)' : `typed.${f}`} }))`), /leaves it without saving, with the mouse: /]),
+]
+for (const [name, said, mistakes] of [['changes something wrong', SAID, MISTAKES], ['is left without saving, and does it wrong,', KITCHEN, LEAVING]] as const) test.skipIf(!open)(`a form that ${name} is caught`, async () => {
   const at = dir()
   mkdirSync(at, { recursive: true })
-  writeFileSync(join(at, 'app.given'), SAID)
+  writeFileSync(join(at, 'app.given'), said)
   const r = given(['build', 'app.given', ...LOOK], at)
   expect([r.code, r.err, r.out]).toEqual([0, '', expect.stringMatching(/shows what the sentences say in a browser, after all \d+ changes tried/)])
   const missed: string[] = []
-  const left = [...MISTAKES]
+  const left = [...mistakes]
   const next = async () => {
     for (let m = left.shift(); m; m = left.shift()) {
       const [what, file, from, to, why] = m

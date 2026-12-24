@@ -279,7 +279,7 @@ fn Screen.another(mut x: Screen, w: given.World, t: u64, at: u64, f: u64, k: u64
     let kind = x.m.things[t].kinds[f]
     match kind {
         .Flag => .Flag { value: now == .Flag { value: false } }
-        .Choice => x.m.things[t].options[f].find({ o => o != now }) ?? now
+        .Choice => { let rest = x.m.things[t].options[f].filter { o => o != now }; if rest.is_empty() { now } else { rest[k % rest.len()] } }
         .Number => .Number { value: k.to_i64() }
         .Ref => { let to = x.m.things[t].to[f]; let many = w.size(x.m, to); if many == 0 { now } else { .Number { value: w.id(x.m, to, k % many).to_i64() } } }
         _ => .Text { at: given.place(mut x.m.texts, if k == 5 { "" } else if kind == .Date { "2027-01-1$k" } else { "$AGAIN $k </li>" }) }
@@ -483,8 +483,8 @@ fn Walk.at(mut k: Walk, p: Handle) {
 fn Walk.key(mut k: Walk, key: str) { k.start("key"); k.j.text(key); k.end() }
 fn Walk.kind(mut k: Walk, p: Handle, text: str) { k.start("type"); k.at(p); k.j.text(text); k.end() }
 fn Walk.press(mut k: Walk, p: Handle, keys: bool) { k.start("press"); k.at(p); k.j.flag(keys); k.end() }
-/// Out of what opened, without saving: with its button, or with Escape.
-fn Walk.cancel(mut k: Walk, keys: bool) { k.start("cancel"); k.j.flag(keys); k.end() }
+/// Out of what opened, without saving, in one of WAYS_OUT.
+fn Walk.cancel(mut k: Walk, way: str) { k.start("cancel"); k.j.text(way); k.end() }
 fn Walk.due(mut k: Walk, told: str, want: Want) { k.dues.push(Due { step: k.steps, told: told.clone(), want: want.clone() }) }
 fn Walk.see(mut k: Walk, told: str, want: Want) {
     let so = match want { .Page { so, .. } => so, _ => true }
@@ -568,7 +568,7 @@ fn Screen.could(x: Screen) -> Vec<str> { let out: Vec<str> = []; for g in x.m.gu
 fn Screen.blank(x: Screen, f: Filling) -> Vec<given.Lit> { f.fields.map { i => if x.m.things[f.table].kinds[i] == .Ref { given.Lit.Nothing } else { x.m.things[f.table].blanks[i] } } }
 
 /// The whole of what is done to the page, in order, and what should be seen after each.
-fn Screen.walk(mut x: Screen, start: Vec<given.World>, plan: Vec<Tried>, mut out: Looked) -> Walk {
+fn Screen.walk(mut x: Screen, start: Vec<given.World>, plan: Vec<Tried>, unsaved: Vec<(u64, Unsaved)>, mut out: Looked) -> Walk {
     let k = Walk { j: Json.new() }
     let blank: Vec<Vec<given.Lit>> = x.forms.map { f => x.blank(f) }
     let typed = blank.clone()
@@ -607,13 +607,14 @@ fn Screen.walk(mut x: Screen, start: Vec<given.World>, plan: Vec<Tried>, mut out
             }
         }
         if d.by is .Edit { .. } { if d.ends is .Refused { .. } {
-            k.cancel(d.keys)
+            k.cancel(if d.keys { "escape" } else { "mouse" })
             k.see("$then, and they cancel", .Page { parts: x.parts(d.world, typed), why: [], world: d.world.clone(), so: true })
         } }
         if d.keys && !(d.by is .Under) { k.due(then, .Held); k.does("held") }
         if d.by is .Form { form, .. } { if d.ends is .Refused { .. } { typed[form] = blank[form].clone(); k.does("again") } } // the next one starts afresh
     }
 
+    x.leave(unsaved, blank, mut k, mut out)
     x.look_for(start, blank, mut k, mut out)
 
     // A form can't be sent with nothing chosen, or with something that is not a whole number.
@@ -737,7 +738,8 @@ fn Screen.everywhere(mut x: Screen, start: Vec<given.World>, mut k: Walk) {
             k.end()
             k.readable(told, true)
             k.scheme("light")
-            k.cancel(false)
+            k.cancel("mouse")
+            k.see("$told, and closed again without saving", .Page { parts: x.parts(w, blank), why: [], world: w.clone(), so: true })
         } }
         k.readable(on)
         // In the dark on a desktop from here on, so that the keyboard is tried in both.
@@ -1056,7 +1058,9 @@ pub fn look(spec: Spec, dir: str, start_by: Start, upto: u64) -> Looked needs { 
     for c in x.unmattering(worlds) { cases.push(c.clone()) }
     let out = Looked {}
     let plan = x.plan(cases, MOST)
-    let k = x.walk(start, plan, mut out)
+    let unsaved: Vec<(u64, Unsaved)> = []
+    for e in 0..x.edits.len() { for u in x.unsaved(worlds, x.edits[e].clone()) { unsaved.push((e, u.clone())) } }
+    let k = x.walk(start, plan, unsaved, mut out)
     let j = Json.new()
     j.open('{')
     j.says("dir", dir)

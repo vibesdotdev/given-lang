@@ -1,0 +1,80 @@
+namespace given.english
+
+// Leaving a form to change something without saving, tried in a real browser. look.blood does the rest of the page.
+// What is typed first has to be something that would be saved: if a rule refuses it, nothing changes on a page that saves it all the same.
+
+/// Something to type into the form to change this one, that is new in each of these boxes and that no rule refuses.
+struct Unsaved { world: given.World, id: u64, with: Vec<(u64, given.Lit)> }
+/// How someone gets out of it. "other" is a second button for that, such as a cross in the corner.
+const WAYS_OUT: [(str, str); 4] = [("mouse", "with the mouse"), ("keys", "with the keyboard"), ("escape", "with Escape"), ("other", "with the other button for that")]
+
+/// What to type so that every box has had something new in it. As much as can be at once, and what the rules only allow by itself after that.
+fn Screen.unsaved(mut x: Screen, worlds: Vec<given.World>, e: Editing) -> Vec<Unsaved> {
+    let out: Vec<Unsaved> = []
+    let order: Vec<u64> = []
+    for i in 0..x.m.rules.len() { order.push(i) }
+    let left = e.fields.clone()
+    // Those with most in them come last, and have most to choose from.
+    let some: Vec<given.World> = []
+    for i in 0..worlds.len() { let w = worlds[worlds.len() - 1 - i].clone(); if some.len() < 40 && !x.m.members(w, every_one(e.set), .Nothing).is_empty() { some.push(w.clone()) } }
+    while !left.is_empty() {
+        let best: Option<Unsaved> = .None
+        let most: u64 = 0
+        for w in some {
+            for at in x.m.members(w, every_one(e.set), .Nothing) {
+                let id = w.id(x.m, e.table, at)
+                for k in 0..5u64 {
+                    if most == left.len() { break }
+                    let with: Vec<(u64, given.Lit)> = []
+                    for f in left {
+                        let v = x.another(w, e.table, at, f, k)
+                        if v == w.get(x.m, e.table, at, f) { continue }
+                        let more = with.clone()
+                        more.push((f, v))
+                        let a = given.Change.Set { set: e.table, id, with: more.clone() }
+                        if x.in_edit(w, a, e.table, id, more).is_empty() { continue }
+                        if x.m.step(w, a, order, false) is .Ok { .. } { with = move more }
+                    }
+                    if with.len() > most { most = with.len(); best = .Some(Unsaved { world: w.clone(), id, with: move with }) }
+                }
+            }
+        }
+        let .Some(b) = best else { break } // the rules let nobody change the rest
+        left = left.filter { f => !(b.with.any { v => v.0 == f }) }
+        out.push(move b)
+    }
+    out
+}
+/// Types that in every list with the form, leaves each way, and opens it again. Nothing may have changed, and the boxes have what is so.
+fn Screen.leave(x: Screen, all: Vec<(u64, Unsaved)>, blank: Vec<Vec<given.Lit>>, mut k: Walk, mut out: Looked) {
+    for u in all {
+        let w = u.1.world.clone()
+        let e: view Editing = x.edits[u.0]
+        let id = u.1.id
+        let a = given.Change.Set { set: e.table, id, with: u.1.with.clone() }
+        for d in x.in_edit(w, a, e.table, id, u.1.with) {
+            let .Edit { list, row, edit, .. } = d.by else { continue }
+            if edit != u.0 { continue }
+            for way in WAYS_OUT {
+                let keys = way.0 == "keys"
+                let opens = x.in_list(list, row).pressed(e.label)
+                k.does("again")
+                k.put(x, w)
+                k.press(opens, keys)
+                for v in u.1.with { k.fill(x, w, Handle { opened: true }.boxed(x.label(e.table, v.0)), e.table, v.0, v.1, keys) }
+                k.cancel(way.0)
+                let typed = listed(u.1.with.map { v => x.thing(e.table).fields[v.0].name.replace("-", " ") }, "and")
+                let told = "${x.m.told(w)}, then someone types another $typed in the form \"${e.label}\" for ${x.thing(e.table).name} $id, and leaves it without saving, ${way.1}"
+                k.see(told, .Page { parts: x.parts(w, blank), why: [], world: w.clone(), so: true })
+                if way.0 != "mouse" && way.0 != "other" { k.due(told, .Held); k.does("held") }
+                k.press(opens, keys)
+                let there = x.parts(w, blank)
+                there.push(x.opened(w, edit, id, []))
+                k.see("$told, and opens it again", .Page { parts: there, why: [], world: w.clone(), so: true })
+                k.does("again")
+                out.cases += 1
+                out.by_hand += 1
+            }
+        }
+    }
+}

@@ -435,7 +435,7 @@ They change nothing that is kept, so nothing else that is checked depends on the
 - **Cancel and Escape change nothing.** Before the page is left with something typed and not saved, the browser asks.
 - **What something belongs to can be changed there** if the form names it, as with an input. Otherwise it stays settled.
 - **`--look` opens it, fills it in, saves it and cancels it,** with the mouse and the keyboard, looks at what is in its boxes before and after a refusal, and measures it while it is open.
-  `tests/look-edit.test.ts` breaks the form in 20 ways, and each is noticed.
+  `tests/look-edit.test.ts` breaks the form in 37 ways, 14 of them about leaving it without saving, and each is noticed.
 
 ### Where things go
 

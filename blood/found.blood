@@ -400,8 +400,8 @@ fn OnPage.part(mut x: OnPage, m: Wanted, mut s: Scope, facts: Vec<str>) -> Optio
             // One button to save it, and any that only close it.
             let buttons = span(f, x.stop[f]).filter { k => x.all[k].kind == .Press && x.under(k, f) }
             let found = x.named(buttons, "Save")
-            if found.is_none() { found = buttons.find { k => x.all[k].on } }
             let rest = buttons.filter { k => !closes(x.all[k].names) }
+            if found.is_none() { found = rest.find { k => x.all[k].on } }
             if found.is_none() && rest.len() == 1 { found = .Some(rest[0]) }
             let .Some(save) = found else { return .Some("the form \"$called\" has no button to save it") }
             x.used[save] = true

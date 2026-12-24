@@ -97,6 +97,8 @@ describe.skipIf(!here)('a page written by hand', () => {
     ['on its way to another colour', '.intro { transition: color 5s; color: #222 } @media (prefers-color-scheme: dark) { .intro { color: #fff } }', /in the dark: .*#ffffff on #ffffff/],
     ['a box without an edge', '[name=name] { border: 0; background: #fff }', /nobody can see where the box "Name" is: .* 1\.0 to 1/],
     ['a box with only a colour', 'body { background: #707070; color: #fff } [name=name] { border: 0; background: #fff } button, select, input, .badge { color: #000 }'],
+    ['pale on a wide screen only', '@media (min-width: 800px) { .intro { color: #ddd } }', /^on a desktop.*"Everybody plays on Sunday\." can't be read/m],
+    ['only the reason for a refusal is pale', '[role=alert] { color: #ccc; background: #fff }', /, with the (mouse|keyboard), in the light: ".*" can't be read/],
     ['the keyboard hidden', '#again:focus { outline: none }', /nothing shows that the keyboard is on "Start again"/],
     ['the keyboard hardly to be seen', '#again:focus { outline: 2px solid #ddd }', /can't be seen that the keyboard is on "Start again": .* 1\.3 to 1 \(#dddddd on #ffffff\)/],
   ]
@@ -108,6 +110,11 @@ describe.skipIf(!here)('a page written by hand', () => {
       else if (process.env.SHOW) console.log(`${what}: ${(r.err || r.out).trim().split('\n').at(-1)}`)
     }))
     expect(missed).toEqual([])
+  }, 900_000)
+  test.concurrent('a button that is only a picture can be seen', async () => {
+    const drawn = (ink: string): Change => ['index.html', /(<button[^>]*id="again"[^>]*)>[^<]*</, `$1 aria-label="Start again"><svg width="20" height="20"><circle cx="10" cy="10" r="9" fill="${ink}" /></svg><`]
+    expect(await look(await page('cards', drawn('#666')))).toMatchObject({ code: 0, err: '' })
+    expect((await look(await page('cards', drawn('#ddd')))).err).toMatch(/the picture on "Start again" can't be seen: its contrast is .* a picture that can be pressed needs 3/)
   }, 900_000)
   test.concurrent('nobody but a person can tell whether words on a picture can be read', async () => {
     const r = await look(await page('cards', styled('.intro { background: linear-gradient(#fff, #000) }')))
@@ -129,7 +136,9 @@ describe.skipIf(!here)('a page written by hand', () => {
     ['leaves the keyboard behind', "    $('title').focus()\n", '', /the keyboard isn't in it/],
     ['doesn\'t say that it has opened', 'role="dialog" aria-modal="true"', '', /no form is open/],
     ['has no name', ' aria-labelledby="what"', '', /the form that opens has no name/],
-    ['saves on Cancel', "$('cancel').onclick = $('x').onclick = close", "$('cancel').onclick = $('x').onclick = save", /and they cancel: /],
+    ['saves on Cancel', "$('cancel').onclick = $('x').onclick = close", "$('x').onclick = close; $('cancel').onclick = () => { save(); if (on) close() }", /leaves it without saving, with the mouse: /],
+    ['saves with its cross', "$('cancel').onclick = $('x').onclick = close", "$('cancel').onclick = close; $('x').onclick = save", /leaves it without saving, with the other button for that: /],
+    ['saves on Escape', "if (e.key === 'Escape') close()", "if (e.key === 'Escape') { save(); if (on) close() }", /leaves it without saving, with Escape: /],
     ['closes though it was refused', 'if (!no) close()', 'close()', /no form is open|nobody is told why/],
     ['is too wide for a phone', 'width: min(100%, 24rem)', 'width: 30rem', /with the form "Change" open: ".*" is cut off/],
     ['always opens the first', 'on = notes.find((n) => n.id === +target.dataset.id)', 'on = target.dataset.id && notes[0]', /the box ".*" should/],

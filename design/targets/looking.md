@@ -74,7 +74,8 @@ passed with that and the keeping of one's place for the keyboard added. For Reac
 
 - The form is open, has a name, and the keyboard is in it. Nothing in it is cut off, on a phone or on a desktop, and all of it can be read.
 - Its boxes have what is so. Changing one of them leaves the others as they are, and changing all of them is one change.
-- When that is refused, the form stays open, says why itself, and still has what was typed. "Cancel" then changes nothing. Where nothing is called that, it is Escape.
+- When that is refused, the form stays open, says why itself, and still has what was typed. "Cancel" then changes nothing.
+- When something else is typed in its boxes that could be saved, and it is left with "Cancel" by mouse, with "Cancel" by keyboard, with Escape, or with a second button for that such as a cross, nothing has changed. When it is opened again, its boxes have what is so. A form without such a button is left with Escape.
 - When it is saved, the form is gone, and the keyboard is somewhere sensible.
 
 ## Whether it can be read
@@ -107,6 +108,7 @@ The numbers are those of WCAG 2, level AA, and [colour.blood](https://github.com
 
 ## What it can't see
 
+- Whether "Cancel" keeps a change in a box where the rules allow no other value than the one it has.
 - What happens to a form that is open while someone else changes or removes the same thing, or opens a second one.
 - Whether a page is pleasant, or clear to someone who doesn't know it. Boxes that are too small to press aren't measured.
 - What is drawn: on a `<canvas>`, in a picture, or by a stylesheet (`content: "…"`). Inside an `<iframe>` or a closed shadow root there is nothing to find.
