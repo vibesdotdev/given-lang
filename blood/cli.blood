@@ -151,6 +151,7 @@ priv fn check_file(path: str, spec: given.english.Spec, mut lock: given.english.
             out.line(p.dim("       Not proved for more than that: ${proof.why}."))
             continue
         }
+        if v.found_out() { for x in v.careful { out.line("${p.with(1, "careful")} ${x.replace("\n", "\n       ")}") }; out.line(p.dim("       Looked for in ${v.situations} situations${said_upto(v.upto)}.")); continue }
         if v.holds {
             let how: Vec<str> = []
             if !v.title.starts_with("Example") { how.push("${v.situations} situations$rests${said_upto(v.upto)}") }
@@ -178,6 +179,7 @@ priv fn check_file(path: str, spec: given.english.Spec, mut lock: given.english.
         }
     }
     for x in unsettled_in(spec, lock) { out.line("${p.with(33, "open")}   Statement $x") }
+    for x in spec.unsaid() { out.line("${p.with(1, "careful")} $x") }
     for x in proofs.never { out.line("${p.with(1, "careful")} $x") }
     if !open.is_empty() && solver.is_none() && proofs_wanted() { out.line(p.dim("       What holds was tried with what is listed there, and no more. With z3 or cvc5 here, or named by GIVEN_SOLVER, I can prove it for any number.")) }
     if !broken && proved && !open.is_empty() {
@@ -235,6 +237,7 @@ priv fn build_file(path: str, spec: given.english.Spec, mut lock: given.english.
     if !b.wrong.is_empty() { fail Halt { why: "${p.with(31, "The generated code does not do what the sentences say:")}\n${b.wrong}" } }
     if !b.untried.is_empty() { fail Halt { why: "${p.with(1, "Written, but not tried.")} ${b.untried} With that in place, build again.", code: 2 } }
     out.line("  behaves as the sentences say in all ${b.cases} changes tried${if b.unchanged { p.dim(" (unchanged)") } else { "" }}")
+    if target is .Svelte { if !spec.sees.is_empty() { out.line("  ${p.with(1, "careful")} It shows only what whoever is signed in may see, and that protects nothing: all of it is in the browser. Only a server can keep it from them.") } }
     if !looking { return }
     let r = given.english.look(spec, at, upto)?
     if !r.wrong.is_empty() { fail Halt { why: "${p.with(31, "The page does not show or do what the sentences say:")}\n${r.wrong}" } }

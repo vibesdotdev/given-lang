@@ -75,7 +75,7 @@ export const inForce = (s: Spec) => s.statements.filter((x) => !x.forgottenBy).f
 export const says = (s: Spec) => s.statements.filter((x) => !x.forgottenBy).flatMap((x) => x.meanings.map((m, i) => [m.kind, x.says[i]!] as const)).filter(([kind]) => kind !== 'forget').map(([, x]) => x)
 
 const about_ = (s: Spec) => ({ files: told(s.files), path: s.path })
-export type Verdict = { title: string; status: 'holds' | 'broken' | 'gave up'; why: string | string[]; situations: number; changes: number; upto: { things: Record<string, number>; values: Record<string, number[]>; most?: number }; needs: string[]; idle: string[]; story: string[]; blame: string[]; suggest: string[]; careful: string[] }
+export type Verdict = { title: string; status: 'holds' | 'careful' | 'broken' | 'gave up'; why: string | string[]; situations: number; changes: number; upto: { things: Record<string, number>; values: Record<string, number[]>; most?: number }; needs: string[]; idle: string[]; story: string[]; blame: string[]; suggest: string[]; careful: string[] }
 /** Everything there is to check, or only what has a title that starts like this. */
 export const check = (s: Spec, upto = 2, about = '') => ask<{ results: Verdict[] }>({ ask: 'check', ...about_(s), upto, about }).results
 
@@ -94,7 +94,7 @@ export const units = (s: Spec, to: string) => ask<{ files: Code[] }>({ ask: 'wri
 /** Writes what a target makes, and tries nothing. */
 export function write(s: Spec, to: string, out: string) { for (const u of units(s, to)) { const at = join(out, u.path); mkdirSync(dirname(at), { recursive: true }); writeFileSync(at, u.text) } }
 /** What a person would have of generated code: all of it but what is the same under every program. */
-export const own = (text: string, to: string) => units(read(text), to).filter((x) => !/(^|\/)((given|store|sources?|page)\.ts|(page|layout)\.css)$/.test(x.path))
+export const own = (text: string, to: string) => units(read(text), to).filter((x) => !/(^|\/)((given|seen|store|sources?|page)\.ts|(page|layout)\.css)$/.test(x.path))
 export type Lifted = { text: string; sentences: string[]; meanings: Meaning[]; unsure: string[]; unknown: string[] }
 export const lift = (files: Code[]) => ask<Lifted>({ ask: 'lift', files })
 /** The program as it is now. */
@@ -106,9 +106,11 @@ export type Lit = string | number | boolean
 export type Row = { id: number; [field: string]: string | number | boolean }
 export type World = Record<string, Row[]>
 export type Change = { do: string; [key: string]: unknown }
+/** What someone sees of how things are. What they may not see is null. */
+export type Eyes = { world: Record<string, Record<string, unknown>[]>; sets: Record<string, number[]>; numbers: Record<string, number> }
 /** What each of these changes comes to. One that has no world of its own goes on from what the one before came to. What sentences add is numbered from `first`. */
 export const attempt = (program: Program, cases: { world?: World; me?: number; change: Change }[], first = 0) =>
-  ask<{ results: { refused?: string; world: World; sets: Record<string, number[]>; numbers: Record<string, number> }[] }>({ ask: 'try', program, cases, first }).results
+  ask<{ results: { refused?: string; world: World; sets: Record<string, number[]>; numbers: Record<string, number>; seen?: Eyes }[] }>({ ask: 'try', program, cases, first }).results
 
 /** The same text for the same meaning, whatever order it was written in. */
 export const canonical = (x: unknown): string => JSON.stringify(x, (_, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v))

@@ -61,6 +61,8 @@ pub struct Machine {
     outsides: Vec<Outside>,
     ones: Vec<One>,
     buttons: Vec<Button>,
+    sees: Vec<MaySee> = [], // who_sees.blood
+    open: OpenTo = OpenTo {},
     me: Option<u64>,
     most: i64 = ANY, // the furthest a number may go from zero by counting
     rounds: u64 = ROUNDS, // once something has been seen to go on and on, the next time takes less to believe
@@ -298,6 +300,13 @@ pub fn Machine.new_with(c: Core, texts: Vec<str>) -> Machine fails { Odd } {
         let does = m.does(b.does, it)?
         m.buttons.push(Button { label: b.label.clone(), set, does: move does })
     }
+    for x in c.sees {
+        let set = m.set_of(x.set)?
+        let when = m.about(x.when, .Some(set), .None)?
+        let field: Option<u64> = if x.field is .Some(f) { .Some(m.field_of(set, f)?) } else { .None }
+        m.sees.push(MaySee { n: place(mut m.ns, x.n), set, field, when: move when })
+    }
+    m.open = m.open_to(c.known)?
     m
 }
 

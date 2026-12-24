@@ -49,11 +49,22 @@ fn Ts.uses(mut w: Ts, module: str, name: str) -> str {
     name.clone()
 }
 fn Ts.runtime(mut w: Ts, name: str) -> str { w.uses("given", name) }
-fn Ts.set(mut w: Ts, name: str) -> str {
+/// Is this a page of a program that hides something? Then it reads what whoever looks at it may see.
+fn Ts.hides(w: Ts) -> bool { w.up == "./logic/" && !w.spec.sees.is_empty() }
+fn Ts.set(mut w: Ts, name: str) -> str { if w.hides() { w.uses("shown", camel(name)) } else { w.whole(name) } }
+/// All of a set, whoever may see it, by a name that says so where both could be meant.
+fn Ts.all_of(mut w: Ts, name: str) -> str {
+    if !w.hides() { return w.whole(name) }
+    let all = camel("all $name")
+    let from = if w.spec.view_at(name).is_some() { "sets/${file_name(name)}" } else { "things/${file_name(singular(name))}" }
+    let _ = w.uses(from, "${camel(name)} as $all")
+    all
+}
+fn Ts.whole(mut w: Ts, name: str) -> str {
     if w.spec.view_at(name).is_some() { return w.uses("sets/${file_name(name)}", camel(name)) }
     w.uses("things/${file_name(singular(name))}", camel(name))
 }
-fn Ts.number(mut w: Ts, name: str) -> str { w.uses("numbers/${file_name(name)}", camel(name)) }
+fn Ts.number(mut w: Ts, name: str) -> str { if w.hides() { return w.uses("shown", camel(name)) }; w.uses("numbers/${file_name(name)}", camel(name)) }
 fn Ts.button(mut w: Ts, at: u64) -> str { let name = w.spec.button_name(at); w.uses("buttons/${file_name(name)}", name) }
 fn Ts.value(mut w: Ts, v: Value, it: str) -> str {
     match v {
@@ -99,7 +110,7 @@ fn Ts.expr(mut w: Ts, e: Expr, c: Called) -> str {
             let sure = !may_be_nothing(a) && !may_be_nothing(b)
             let x = w.expr(a, c)
             let y = w.expr(b, c)
-            if sure { "$x ${js_op(op)} $y" } else { "${w.runtime("holds")}($x, '${js_op(op)}', $y)" }
+            if sure && !(op == .Ne && !w.spec.sees.is_empty()) { "$x ${js_op(op)} $y" } else { "${w.runtime("holds")}($x, '${js_op(op)}', $y)" }
         }
     }
 }
@@ -121,6 +132,11 @@ fn Ts.pred(mut w: Ts, p: Pred, row: str, it: str) -> str {
         .In { field, not, set, by } => "${if not { "!" } else { "" }}${w.set(set)}.has($row.${camel(field)}${if by is .Some(b) { ", '${camel(b)}'" } else { "" }})"
         .Two { field, op, value } => {
             let at = "$row.${camel(field)}"
+            // What may not be seen is not different from anything either.
+            if op == .Ne && !w.spec.sees.is_empty() {
+                let differs = w.runtime("holds")
+                return if is_me(value) { "${w.uses("me", "me")}.is((my) => $differs($at, '!==', my.id))" } else { "$differs($at, '!==', ${w.value(value, c.it)})" }
+            }
             if is_me(value) { return "${w.uses("me", "me")}.is((my) => $at ${js_op(op)} my.id)" }
             if value is .Calc { of } {
                 let code = w.expr(of, c)
@@ -323,6 +339,12 @@ pub fn Spec.logic(s: Spec) -> Vec<File> {
         let head = if b.set is .Some(set) { let of = w.set(set); "${w.runtime("button")}(${js(b.label)}, $of, ($it) =>" } else { "${w.runtime("alone")}(${js(b.label)}, () =>" }
         out.push(File { path: "buttons/${file_name(name)}.ts", text: "${w.imports()}\n${s.noted(.Button { m: b.clone() })}export const $name = $head {\n$body})\n" })
     }
+    if !s.sees.is_empty() {
+        out.push(File { path: "seen.ts", text: SEEN })
+        out.push(File { path: "who-sees.ts", text: s.who_sees_ts() })
+        index.push("import './who-sees'")
+        index.push("export { seen, seenNumber, sees, shown } from './seen'")
+    }
     out.push(File { path: "index.ts", text: "${std.text.join(index, "\n")}\n" })
     out
 }
@@ -349,6 +371,39 @@ fn Ts.rule(mut w: Ts, r: Ruled) -> str {
         }
         _ => ""
     }
+}
+
+/// Who may see what, and what everyone may know.
+fn Spec.who_sees_ts(s: Spec) -> str {
+    let w = Ts { spec: s.clone(), up: "./" }
+    let all = ""
+    for x in s.sees {
+        let t = s.named(x.m.thing)
+        let ok = if x.m.never { "() => false" } else { w.check(x.m.when, t, "") }
+        all.push("\n${s.noted(.See { m: x.m.clone() })}${w.uses("seen", "onlyShow")}(${w.set(t.plural)}, $ok${if x.m.field is .Some(f) { ", ${js(camel(f))}" } else { "" }})\n")
+    }
+    for x in s.known {
+        let line = match x.m {
+            .Named { name } => "${w.uses("seen", "everyoneMayKnow")}(${if (s.numbers.any { n => n.m.name == name }) { w.number(name) } else { w.set(name) }})"
+            .Count { set } => "${w.uses("seen", "everyoneMayCount")}(${js(set)}, ${w.set(set)})"
+            .To { by, set, field } => "${w.uses("seen", "mayKnow")}(${js(by)}, ${w.set(s.table(set).plural)}, ${js(camel(field))})"
+            _ => "" // that is only for whoever checks this
+        }
+        all.push("\n${s.noted(.Known { what: x.m.clone() })}${if line.is_empty() { "" } else { "$line\n" }}")
+    }
+    let names = ""
+    for v in s.views { names.push("${w.uses("seen", "called")}(${js(v.m.name)}, ${w.set(v.m.name)})\n") }
+    for n in s.numbers { names.push("${w.uses("seen", "called")}(${js(n.m.name)}, ${w.number(n.m.name)})\n") }
+    "// Who may see what. This only counts where nobody can look at everything: in a browser alone it protects nothing, as all of it is there.\n\n${w.imports()}$all${if names.is_empty() { "" } else { "\n$names" }}"
+}
+/// For a page: everything by the name it has, with only what whoever is asking may see.
+fn Spec.shown_ts(s: Spec) -> str {
+    let brings = ""
+    let all = ""
+    for t in s.things { let x = camel(t.plural); brings.push("import { $x as ${camel("all ${t.plural}")} } from './things/${file_name(t.name)}'\n"); all.push("export const $x = seen(${camel("all ${t.plural}")})\n") }
+    for v in s.views { let x = camel(v.m.name); brings.push("import { $x as ${camel("all ${v.m.name}")} } from './sets/${file_name(v.m.name)}'\n"); all.push("export const $x = seen(${camel("all ${v.m.name}")})\n") }
+    for v in s.numbers { let x = camel(v.m.name); brings.push("import { $x as ${camel("all ${v.m.name}")} } from './numbers/${file_name(v.m.name)}'\n"); all.push("export const $x = seenNumber(${camel("all ${v.m.name}")})\n") }
+    "// What a page shows. Everything here has only what whoever is asking may see.\n\nimport './who-sees'\nimport { seen${if s.numbers.is_empty() { "" } else { ", seenNumber" }} } from './seen'\n$brings\n$all"
 }
 
 pub fn Spec.in_typescript(s: Spec) -> Vec<File> {

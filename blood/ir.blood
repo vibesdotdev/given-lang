@@ -99,6 +99,8 @@ pub struct Outside { thing: str, by: str, answers: Vec<str>, gives: Vec<Field>, 
 pub struct Rule { added: bool, set: Some, so: Vec<Pred>, does: Vec<Effect> }
 pub struct Every { seconds: i64, does: Vec<Effect> }
 pub struct Guard { act: given.Act, thing: str, field: Option<str>, when: Vec<Pred>, settled: bool = false } // settled: nobody said it
+/// Who may see one of these, or what is in a field of it. `never`: nobody, and then there is no `when`.
+pub struct WhoSees { thing: str, field: Option<str>, when: Vec<Pred>, never: bool = false }
 pub struct Button { label: str, set: Option<str>, does: Vec<Effect> }
 pub struct Example { does: Vec<Step>, then: Option<(i64, Some)> } // how many there are, or it is refused
 
@@ -115,6 +117,8 @@ pub enum Meaning {
     Rule { m: Rule },
     Every { m: Every },
     Guard { m: Guard },
+    See { m: WhoSees },
+    Known { what: given.MayKnow }, // may be known, although it comes from what someone may not see
     Refuse { what: Limit },
     Promise { what: Limit },
     Told { m: OwnWords }, // what someone is told when a statement refuses: tells.blood
@@ -166,6 +170,8 @@ pub struct Spec {
     refuses: Vec<Own<Limit>> = [],
     promises: Vec<Own<Limit>> = [],
     tells: Vec<Own<OwnWords>> = [],
+    sees: Vec<Own<WhoSees>> = [],
+    known: Vec<Own<given.MayKnow>> = [],
     page: Vec<Own<Meaning>> = [],
     buttons: Vec<Own<Button>> = [],
     examples: Vec<Own<Example>> = [],
@@ -384,6 +390,8 @@ pub fn Meaning.mentions(x: Meaning) -> Mentions {
         .Rule { m: r } => { m.some(r.set); for p in r.so { m.pred(p) }; for e in r.does { m.effect(e) } }
         .Every { m: r } => for e in r.does { m.effect(e) }
         .Guard { m: g } => for p in g.when { m.pred(p) }
+        .See { m: g } => for p in g.when { m.pred(p) }
+        .Known { what } => match what { .Count { set } => m.set(set), _ => {} }
         .Refuse { what } | .Promise { what } => m.limit(what)
         .Show { set, fields, .. } => { m.set(set); for c in fields { if c is .Count { set: s, .. } { m.set(s) } } }
         .Value { set, .. } | .Input { set, .. } => m.set(set)

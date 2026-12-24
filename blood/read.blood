@@ -506,9 +506,11 @@ fn Reader.has(mut r: Reader, t: u64, who: Option<u64>, field: str, whose: str) -
     if r.sees(0, "in for at on") {
         let link = r.peek(0)
         r.i += 1
-        let v = r.value(who, .None)?
+        // "only show a team when I have a membership in it"
+        let itself = who.is_some() && r.eat("it")
+        let v: Value = if itself { .Its { field: "id" } } else { r.value(who, .None)? }
         let e = r.expr_of(v)
-        let to: Option<u64> = if r.kind(e, who) is .Some(k) { r.spec.thing(k.to) } else { .None }
+        let to: Option<u64> = if itself { who } else if r.kind(e, who) is .Some(k) { r.spec.thing(k.to) } else { .None }
         let .Some(x) = to else { fail r.not("I expected one of something after \"$link\"", "") }
         more.push(.Two { op: .Eq, a: get(r.back(u, x)?, var(r.nested())), b: move e })
     }
@@ -1200,7 +1202,7 @@ fn Reader.shape(mut r: Reader) -> Meaning fails { Trouble } {
         } else {
             r.eat("has")
             let f = r.word("a field")?
-            if f == "secret" { fail r.not("I can't keep secrets, so passwords have to stay with whatever signs people in", "Say who is asking with \"Given the signed-in user as me.\", and leave out how they prove it.") }
+            if f == "secret" && !r.done() && !r.sees(0, "and , belongs also number flag date of") { fail r.not("\"secret\" is about who may see it", "Say that in a sentence of its own: \"Never show the ${r.peek(0)} of a $name.\"") }
             if r.eat("flag") { r.puts(t, mut fields, Field { name: f, kind: .Flag })? }
             else if r.eat("number") { r.puts(t, mut fields, Field { name: f, kind: .Number })? }
             else if r.eat("date") || f == "date" { r.puts(t, mut fields, Field { name: f, kind: .Date })? }
@@ -1258,6 +1260,54 @@ fn Reader.twice(mut r: Reader) -> Limit fails { Trouble } {
         conds.push(.Two { op: .Gt, a: get("end", var("a")), b: get("start", var("row")) })
     }
     .Never { which: Some { from: from.clone(), so: [.Test { of: .Some { set: from, name: "a", so: .And { of: conds } } }] } }
+}
+
+/// The field and the thing in "the email of a user", "a user's email" or "a user".
+fn Reader.what_of(mut r: Reader) -> (u64, Option<str>) fails { Trouble } {
+    let field = if r.peek(1) == "of" { let f = r.word("a field")?; r.eat("of"); f } else { "" }
+    if field.is_empty() && r.spec.thing(singular(r.peek(0))).is_none() && r.peek(1) != "'s" { fail r.not("I don't know what ${an(singular(r.peek(0)))} is", if r.done() { "" } else { "Say what has it, such as \"the ${r.peek(0)} of a user\"." }) }
+    let t = r.thing_named("a thing")?
+    if field.is_empty() && r.eat("'s") { field = r.word("a field")? }
+    if field.is_empty() { return (t, .None) }
+    r.field(t, field, .Text)?
+    (t, .Some(field))
+}
+/// "only show the email of a user when it is me", "never show the password of a user"
+fn Reader.seen(mut r: Reader) -> Meaning fails { Trouble } {
+    let never = r.eat("never")
+    r.i += if never { 1 } else { 2 }
+    let (t, field) = r.what_of()?
+    if never { return .See { m: WhoSees { thing: r.name(t), field, when: [], never } } }
+    r.expect("when if")?
+    .See { m: WhoSees { thing: r.name(t), field, when: r.about(t)? } }
+}
+/// "everyone may know places taken", "@bank.charge may know the card of a charge"
+fn Reader.may_know(mut r: Reader) -> Meaning fails { Trouble } {
+    let by = r.toks[r.i].raw.clone()
+    r.i += 3
+    if by.starts_with("@") {
+        let (t, field) = r.what_of()?
+        let .Some(f) = field else { fail r.not("$by is sent each ${r.name(t)} it answers", "What it may know is a field, such as \"the card of a ${r.name(t)}\".") }
+        if !(if r.spec.outside_of(r.name(t)) is .Some(o) { r.spec.outsides[o].m.by == by } else { false }) { fail r.not("$by doesn't answer a ${r.name(t)}, so it is told nothing about one", "") }
+        return .Known { what: .To { by, set: r.many(t), field: f } }
+    }
+    if std.text.lower(by) != "everyone" { fail r.not("only everyone may know something that some may not see", "To say who may see it, use \"Only show … when …\".") }
+    if r.any("when that") {
+        r.expect("statement")?
+        let k = if r.whole() is .Some(k) { "$k" } else { "NaN" }
+        let of = if r.eat("of") { "${r.word("the name of a file")?} $k" } else { k }
+        r.expect("refuses")?
+        if !r.spec.can_refuse(of) { fail r.not("${statement_said(of)} doesn't refuse anything", "") }
+        return .Known { what: .Refusal { n: of } }
+    }
+    if r.eat("number of") { r.eat("all"); return .Known { what: .Count { set: r.set_name()? } } }
+    let names: Vec<str> = []
+    for v in r.spec.numbers { names.push(v.m.name.clone()) }
+    names.append_move(r.view_names())
+    if r.named(names, true) is .Some(i) { r.may_use(names[i])?; return .Known { what: .Named { name: names[i].clone() } } }
+    if r.spec.thing(singular(r.peek(0))) is .Some(t) { if r.peek(1) != "'s" && r.peek(1) != "of" { r.i += 1; return .Known { what: .Named { name: r.many(t) } } } }
+    let (t, field) = r.what_of()?
+    .Known { what: if field is .Some(f) { .Field { set: r.many(t), field: f } } else { .Named { name: r.many(t) } } }
 }
 
 /// `statement 7 refuses, say "That lane is taken that day."`, for whoever is refused by it
@@ -1544,6 +1594,7 @@ fn Reader.sentence(mut r: Reader) -> Vec<Meaning> fails { Trouble } {
         r.spec.drop("$n")
         // Words for what is gone could be wrong for what is there instead, so they go with it.
         for t in r.spec.tells.clone() { if t.m.of == "$n" && !r.spec.can_refuse("$n") { let at = std.num.parse_u64(t.n) ?? 0; r.spec.statements[at - 1].forgotten_by = r.s.n; r.spec.drop(t.n) } }
+        for k in r.spec.known.clone() { if k.m is .Refusal { n: of } { if of == "$n" && !r.spec.can_refuse(of) { let at = std.num.parse_u64(k.n) ?? 0; if at > 0 { r.spec.statements[at - 1].forgotten_by = r.s.n }; r.spec.drop(k.n) } } }
         let out: Vec<Meaning> = [.Forget { n }]
         if instead { r.expect(",")?; out.append_move(r.sentence()?) }
         return out
@@ -1561,6 +1612,8 @@ fn Reader.sentence(mut r: Reader) -> Vec<Meaning> fails { Trouble } {
     if r.sees(0, "given get") { return r.clauses()? }
     if r.any("whenever when") { return [r.rule()?] }
     if r.eat("use") { return [r.uses()?] }
+    if r.sees(0, "only never") && r.peek(1) == "show" { return [r.seen()?] }
+    if r.sees(1, "may") && r.peek(2) == "know" { return [r.may_know()?] }
     if r.eat("there are never") || r.eat("there is never") || r.eat("never") { return [r.never()?] }
     if r.eat("there is one") {
         let t = r.thing_named("a thing")?
@@ -1588,7 +1641,7 @@ fn Reader.sentence(mut r: Reader) -> Vec<Meaning> fails { Trouble } {
     }
     if r.eat("only") {
         let verb = verb_of(r.word("\"add\", \"change\" or \"remove\"")?)
-        if verb != .Add && verb != .Remove { fail r.not("I can only limit adding, changing and removing", "") }
+        if verb != .Add && verb != .Remove { fail r.not("I can only limit adding, changing, removing and showing", "") }
         let t = r.thing_named("a thing")?
         r.expect("when if")?
         return [.Guard { m: Guard { act: if verb == .Add { .Add } else { .Remove }, thing: r.name(t), field: .None, when: r.about(t)? } }]
@@ -1646,6 +1699,8 @@ fn Spec.drop(mut s: Spec, n: str) {
     s.refuses.retain { x => x.n != n }
     s.promises.retain { x => x.n != n }
     s.tells.retain { x => x.n != n }
+    s.sees.retain { x => x.n != n }
+    s.known.retain { x => x.n != n }
     s.page.retain { x => x.n != n }
     s.buttons.retain { x => x.n != n }
     s.examples.retain { x => x.n != n }
@@ -1696,6 +1751,8 @@ fn Reader.take(mut r: Reader, s: Sentence) fails { Trouble } {
             .Guard { m } => r.spec.guards.push(Own { n: n.clone(), m: m.clone() })
             .Refuse { what } => r.spec.refuses.push(Own { n: n.clone(), m: what.clone() })
             .Promise { what } => r.spec.promises.push(Own { n: n.clone(), m: what.clone() })
+            .See { m } => r.spec.sees.push(Own { n: n.clone(), m: m.clone() })
+            .Known { what } => r.spec.known.push(Own { n: n.clone(), m: what.clone() })
             .Told { m } => r.spec.tells.push(Own { n: n.clone(), m: m.clone() })
             .Button { m } => r.spec.buttons.push(Own { n: n.clone(), m: m.clone() })
             .Source { m } => r.spec.sources.push(Own { n: n.clone(), m: m.clone() })

@@ -15,6 +15,7 @@ export async function tryAll(dir, { names, me, cases }) {
   code.ids.next = (rows) => { for (let i = 1; ; i++) if (!rows.some((r) => r.id === i)) return i }
   const things = Object.entries(names.things).map(([set, t]) => ({ ...t, set, table: code[t.as], back: Object.fromEntries(Object.entries(t.fields).map(([f, c]) => [c, f])) }))
   const renamed = (row, to) => Object.fromEntries(Object.entries(row).map(([k, v]) => [to[k] ?? k, v]))
+  const mine = () => { const { world, sets, numbers } = code.shown(); return { world: Object.fromEntries(things.map((x) => [x.set, world[x.set].map((r) => renamed(r, x.back))])), sets, numbers } }
   const results = cases.map(({ world, me: who, change: a }) => {
     for (const t of things) t.table.rows = world[t.set].map((r) => renamed(r, t.fields))
     if (me) code.me.signIn(who)
@@ -32,6 +33,7 @@ export async function tryAll(dir, { names, me, cases }) {
       world: Object.fromEntries(things.map((x) => [x.set, x.table.rows.map((r) => renamed(r, x.back))])),
       sets: Object.fromEntries(Object.entries(names.sets).map(([s, c]) => [s, code[c].rows.map((r) => r.id)])),
       numbers: Object.fromEntries(Object.entries(names.numbers).map(([n, c]) => [n, code[c].value])),
+      ...(code.shown && { seen: mine() }),
     }
   })
   const main = join(dir, 'main.ts')

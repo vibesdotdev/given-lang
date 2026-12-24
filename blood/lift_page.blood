@@ -317,6 +317,7 @@ fn Lifter.sorted_by(l: Lifter, e: u32) -> (u32, u32) {
     (of, m.args[0])
 }
 /// (a, b) => b.id - a.id, or a.title.localeCompare(b.title)
+fn Lifter.if_there(l: Lifter, id: u32) -> u32 { let at = l.bare(id); if l.sign(at) == "??" { l.bare(l.node(at).a) } else { at } }
 fn Lifter.order(l: Lifter, id: u32, shape: u64) -> Option<Order> {
     let f = l.short(id)?
     if f.params.len() != 2 { return .None }
@@ -325,8 +326,9 @@ fn Lifter.order(l: Lifter, id: u32, shape: u64) -> Option<Order> {
     let right = l.node(body).b
     let text = false
     if l.method(body) is .Some(m) { if m.name != "localeCompare" { return .None }; text = true; left = m.of; right = arg(m.args, 0) } else if l.sign(body) != "-" { return .None }
-    let x = l.part(l.bare(left))?
-    let y = l.part(l.bare(right))?
+    // user.salary ?? Infinity: what isn't shown comes last
+    let x = l.part(l.if_there(left))?
+    let y = l.part(l.if_there(right))?
     let a = l.param(f, 0)
     let b = l.param(f, 1)
     if x.1 != y.1 || !((x.0 == a && y.0 == b) || (x.0 == b && y.0 == a)) { return .None }

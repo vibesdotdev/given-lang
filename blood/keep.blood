@@ -226,6 +226,19 @@ pub fn check_all(spec: Spec, mut lock: Lock, upto: u64, locks: Vec<(str, Lock)>,
         used.push((key, v.clone()))
         out.push(Checked { v, kept: old.is_some() })
     } }
+    if !spec.sees.is_empty() && !skip.contains(FINDS_OUT) {
+        let j = Json.new()
+        j.open('[')
+        j.core(c)
+        j.number(upto.to_i64())
+        j.close(']')
+        let key = hash(j.out, false)?
+        let old = lock.kept(key)
+        let v = if old is .Some(v) { v.clone() } else { spec.finds_out(upto)? }
+        v.title = FINDS_OUT
+        used.push((key, v.clone()))
+        out.push(Checked { v, kept: old.is_some() })
+    }
     for x in spec.examples {
         let j = Json.new()
         j.open('{')
@@ -244,9 +257,10 @@ pub fn check_all(spec: Spec, mut lock: Lock, upto: u64, locks: Vec<(str, Lock)>,
     out
 }
 const FINISH: str = "The sentences finish, and never disagree with each other"
+const FINDS_OUT: str = "Nobody finds out what they may not see"
 
 /// The titles of everything about a program that is checked, but for its examples.
-pub fn titles(s: Spec) -> Vec<str> fails { given.Odd } { let out: Vec<str> = [FINISH.clone()]; for p in given.Machine.new(lower(s))?.promises { out.push(given.titled(p)) }; out }
+pub fn titles(s: Spec) -> Vec<str> fails { given.Odd } { let out: Vec<str> = [FINISH.clone()]; for p in given.Machine.new(lower(s))?.promises { out.push(given.titled(p)) }; if !s.sees.is_empty() { out.push(FINDS_OUT.clone()) }; out }
 
 /// What can't have been broken by going from one program to the other, by its title. New sentences that only say no, or that do nothing,
 /// leave fewer situations and no new ones: whatever they stop, they stop altogether. So all that was so before still is.
@@ -258,11 +272,11 @@ pub fn still_so(before: Spec, after: Spec) -> Vec<str> fails { given.Odd } {
     let judges = false
     for i in old..after.statements.len() { for m in after.statements[i].meanings {
         if m is .Guard { .. } { judges = true }
-        else if !(m is .Refuse { .. } | .Promise { .. } | .Told { .. } | .Unsettled { .. } | .Example { .. } | .Show { .. } | .Text { .. } | .Head { .. } | .Header { .. } | .Link { .. } | .Links | .Put { .. } | .Tell { .. } | .View { .. } | .Number { .. }) { return [] }
+        else if !(m is .Refuse { .. } | .Promise { .. } | .Told { .. } | .See { .. } | .Known { .. } | .Unsettled { .. } | .Example { .. } | .Show { .. } | .Text { .. } | .Head { .. } | .Header { .. } | .Link { .. } | .Links | .Put { .. } | .Tell { .. } | .View { .. } | .Number { .. }) { return [] }
     } }
     // Saying who may change something can also be what lets it change at all, and a new word can be a new thing.
     if before.shape()? != after.shape()? { return [] }
-    titles(before)?.filter { t => t != FINISH || !judges }
+    titles(before)?.filter { t => t != FINDS_OUT && (t != FINISH || !judges) }
 }
 /// Everything there is, and what of it can never change.
 fn Spec.shape(s: Spec) -> str fails { given.Odd } {
@@ -428,10 +442,10 @@ pub fn Lock.read(text: str) -> Lock fails { given.Odd } {
     if given.need(v, "checks")? is .Object { keys, values } { for i in 0..keys.len() {
         let x: view std.json.Value = values[i]
         let status = given.text_of(x, "status")?
-        let holds = status == "holds"
+        let holds = status == "holds" || status == "careful"
         let tried = holds || status == "gave up"
         l.checks.push((keys[i].clone(), given.Verdict {
-            title: "", holds, gave_up: if status == "gave up" { strs(x, "why")? } else { [] }, why: if tried { "" } else { given.text_of(x, "why")? },
+            title: "", holds, gave_up: if status == "gave up" { strs(x, "why")? } else { [] }, why: if status == "careful" { "seeing" } else if tried { "" } else { given.text_of(x, "why")? },
             situations: if tried { given.number(given.need(x, "situations")?)?.to_u64() } else { 0 }, changes: if tried { given.number(given.need(x, "changes")?)?.to_u64() } else { 0 },
             upto: if given.member(x, "upto") is .Some(u) { upto_of(u)? } else { given.Upto {} },
             needs: strs(x, "needs")?, idle: strs(x, "idle")?, story: strs(x, "story")?, blame: strs(x, "blame")?, suggest: strs(x, "suggest")?, careful: strs(x, "careful")?,

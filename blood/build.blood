@@ -18,6 +18,10 @@ namespace given.english
 // is afterwards, who is in each named set, what each number comes to, and the sentence that refused it, if one did.
 //
 //   {"world":{"users":[]},"sets":{"active users":[]},"numbers":{},"refused":"…"}
+//
+// A program with sentences that not every target knows is in version 4 of the form. Then "generate" has to be answered with
+// "knows":4 beside the files, or nothing is written. If it says who may see what, a result also has "seen": the same world, sets
+// and numbers as they are for "me", without what they may not see.
 
 /// Why a build stops, as it is told.
 pub struct Stopped { why: str }
@@ -41,9 +45,16 @@ fn write(path: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
     std.sys.Fs.write(path, std.bytes.of_str(text))?
 }
 
+/// The sentences about who may see what, for a target that can't do them. A target must never show what they hide.
+fn Spec.hiding(s: Spec) -> str {
+    let out = ""
+    for x in s.sees { out.push("\n  Statement ${x.n}: ${s.say(.See { m: x.m.clone() })}") }
+    out
+}
 /// Every file of a program in what this target makes.
 pub fn units(spec: Spec, target: Target) -> Vec<File> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd } {
     if target is .Svelte { if spec.bare_header() is .Some(n) { fail Stopped { why: "Statement $n asks for a header, and nothing says what is in it. Say what the page is called: \"The page is called \"…\".\" Or put something in it: \"Put … in the header.\"" } } }
+    if target is .Blood | .Sqlite | .Postgres | .Mysql { if !spec.sees.is_empty() { fail Stopped { why: "Nothing is written, because ${target.name()} can't keep anything from anyone yet, and would show what these hide:${spec.hiding()}" } } }
     match target { .Blood => spec.in_blood(), .TypeScript => spec.in_typescript(), .Svelte => spec.in_svelte(), .Sqlite => spec.in_sqlite(), .Postgres => spec.in_postgres(), .Mysql => spec.in_mysql(), .Program { path, name } => generated(spec, path, name)? }
 }
 /// Holds what is in a folder to the sentences, whoever wrote it, with at most so many changes.
@@ -153,7 +164,9 @@ fn generated(spec: Spec, path: str, name: str) -> Vec<File> needs { std.sys.Env,
     j.open('{')
     j.says("ask", "generate")
     j.key("program")
-    j.core(lower(spec))
+    let c = lower(spec)
+    let version = c.version()
+    j.core(c)
     j.close('}')
     let said = ask(path, name, "generate", j.out)?
     if given.member(said, "cannot") is .Some(all) {
@@ -161,6 +174,8 @@ fn generated(spec: Spec, path: str, name: str) -> Vec<File> needs { std.sys.Env,
         for c in given.items(all)? { why.push("\n  Statement ${given.text_of(c, "n")?}: ${given.text_of(c, "why")?}") }
         if !why.is_empty() { fail Stopped { why: "$name can't do this:$why" } }
     }
+    let knows = if given.member(said, "knows") is .Some(x) { given.number(x)? } else { 3 }
+    if knows < version { fail Stopped { why: "$name doesn't say that it knows version $version of the form, so nothing is written. It could leave out something that has to be so:${spec.hiding()}" } }
     let .Some(files) = given.member(said, "files") else { fail Stopped { why: "$name answered without any files" } }
     let out: Vec<File> = []
     for f in given.items(files)? {
@@ -372,6 +387,27 @@ fn Spec.differs(s: Spec, m: given.Machine, x: given.Case, got: std.json.Value) -
         let n = m.total(x.after, m.numbers[i])
         let said = std.json.encode<std.json.Value>(given.need(numbers, name)?)
         if said != "$n" { return .Some("expected $name to be $n, got $said") }
+    }
+    if s.sees.is_empty() { return .None }
+    // And what whoever asked is shown of it.
+    let me = x.world.me
+    let who = if me == 0 { "someone who isn't signed in" } else { m.one(m.me ?? 0, me) }
+    let mine = m.seen_by(x.after, me)
+    let seen = given.need(got, "seen")?
+    let sees = slim_said(m, given.need(seen, "world")?)?
+    if sees != slim(m, mine) { return .Some("$who should see ${slim(m, mine)}, and is shown $sees") }
+    let shown = given.need(seen, "sets")?
+    for v in s.views {
+        let ids = listed_ids(m.seen_set(x.after, mine, m.set_of(v.m.name)?))
+        let said: Vec<str> = []
+        for id in given.items(given.need(shown, v.m.name)?)? { said.push(std.json.encode<std.json.Value>(id)) }
+        if std.text.join(said, ",") != ids { return .Some("$who should see $ids in ${v.m.name}, and is shown ${std.text.join(said, ",")}") }
+    }
+    for i in 0..s.numbers.len() {
+        let name = s.numbers[i].m.name.clone()
+        let n = m.seen_number(x.after, mine, i)
+        let said = std.json.encode<std.json.Value>(given.need(given.need(seen, "numbers")?, name)?)
+        if said != "$n" { return .Some("$who should see $n as $name, and is shown $said") }
     }
     .None
 }

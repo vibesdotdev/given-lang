@@ -12,7 +12,7 @@ class Endless(Exception): pass
 
 ask = json.load(sys.stdin)
 P, MOST = ask["program"], ask["most"]
-assert P["given"] == 3
+assert P["given"] in (3, 4)
 dice = random.Random(ask["seed"])
 THINGS = {t["set"]: t for t in P["things"]}
 SETS = {s["name"]: s for s in P["sets"]}
@@ -91,6 +91,29 @@ class Moment:
         else:
             for id, v in [(r["id"], work(deed["value"], self.world, {**names, "row": r})) for r in among(deed["which"], self.world, names)]: self.set(table(deed["which"]["set"]), id, {deed["field"]: v})
 
+def seen(world, me):
+    """What there is of it for one person. What decides that goes by all there is, and who may not see their own row is still signed in."""
+    all_ = Moment(world, me)
+    def may(set, row, field): return all(work(s["when"], world, all_.names(row=row)) for s in P.get("sees", []) if s["set"] == set and s.get("field") == field)
+    full = {s: {r["id"] for r in rows if may(s, r, None)} for s, rows in world.items()}
+    there = {s: ids | ({me} & {r["id"] for r in world[s]} if s == P.get("me") else set()) for s, ids in full.items()}
+    def cell(set, row, f):
+        x = row[f["name"]]
+        if row["id"] not in full[set] or not may(set, row, f["name"]): return None
+        return None if "to" in f and x not in there[f["to"]] and any(r["id"] == x for r in world[f["to"]]) else x
+    mine = {s: [{"id": r["id"], **{f["name"]: cell(s, r, f) for f in THINGS[s]["fields"]}} for r in rows if r["id"] in there[s]] for s, rows in world.items()}
+    # What everyone may know is worked out from all there is, also where another set is made from it.
+    told = {k["name"] for k in P.get("known", []) if k["what"] == "named"}
+    def has(name): return {r["id"] for r in members(name, world, {"me": None})}
+    was = {s: SETS[s] for s in SETS if s in told}
+    now = {s: {"name": s, "of": table(s), "where": {"op": "or", "of": [{"op": "eq", "a": {"op": "get", "of": {"op": "var", "name": "row"}, "field": "id"}, "b": {"op": "number", "value": i}} for i in has(s)]}} for s in was}
+    totals = {x["name"]: total(x, world, {"me": None}) for x in P["numbers"] if x["name"] in told}
+    SETS.update(now)
+    try: return {"world": mine, "sets": {s: [r["id"] for r in members(s, mine, {"me": None})] for s in SETS}, "numbers": {x["name"]: total(x, mine, {"me": None}) for x in P["numbers"]} | totals}
+    finally: SETS.update(was)
+
+def total(x, world, names): return sum(work(x["sum"], world, {**names, "row": r}) or 0 for r in among(x, world, names)) if "sum" in x else len(among(x, world, names))
+
 def wrong(limit, world): return {r["id"] for r in among(limit["wrong"], world, {"me": None})}
 
 def after(world, me, change):
@@ -138,7 +161,7 @@ def look(x):
         elif x.get("op") == "text" and day(x["value"]): said["date"] |= {str(day(x["value"]) + datetime.timedelta(d)) for d in (-1, 0, 1)}
         elif x.get("op") == "text": said["text"].add(x["value"])
         for y in x.values(): look(y)
-look([P[k] for k in ("sets", "numbers", "guards", "refuses", "rules", "everys", "buttons", "promises")])
+look([P[k] for k in ("sets", "numbers", "guards", "refuses", "rules", "everys", "buttons", "promises")] + [P.get("sees", [])])
 said = {k: sorted(v) for k, v in said.items()}
 
 def value(f, world):
@@ -196,7 +219,7 @@ for n in range(ask["steps"]):
     except Refused as e: cases.append({**case, "came": {"world": world, "refused": str(e)}}); continue
     names = Moment(new, who).names()
     cases.append({**case, "came": {"world": new, "sets": {s: [r["id"] for r in members(s, new, names)] for s in SETS},
-        "numbers": {x["name"]: sum(work(x["sum"], new, {**names, "row": r}) or 0 for r in among(x, new, names)) if "sum" in x else len(among(x, new, names)) for x in P["numbers"]}}})
+        "numbers": {x["name"]: total(x, new, names) for x in P["numbers"]}, **({"seen": seen(new, me)} if P.get("sees") else {})}})
     if any(len(rows) > MOST for rows in new.values()): continue
     world, way = new, way + [{"me": me, **change}]
 json.dump({"cases": cases, "broken": broken}, sys.stdout)

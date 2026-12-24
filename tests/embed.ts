@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 const file = (name: string) => readFileSync(new URL(`../blood/files/${name}`, import.meta.url), 'utf8')
 const raw = (name: string, says: string, text: string) => { if (text.includes('"#')) throw new Error(`${name} has "# in it`); return `/// ${says}\npub const ${name}: str = r#"${text}"#\n` }
 export const EMBEDDED = `namespace given.english\n\n// Made by tests/embed.ts from blood/files, so change it there.\n\n${[
-  raw('RUNTIME', 'given.ts', file('given.ts')), raw('STORES', 'store.ts', file('store.ts')), raw('SOURCES', 'source.ts', file('source.ts')),
+  raw('RUNTIME', 'given.ts', file('given.ts')), raw('SEEN', 'seen.ts', file('seen.ts')), raw('STORES', 'store.ts', file('store.ts')), raw('SOURCES', 'source.ts', file('source.ts')),
   raw('PAGE', 'page.ts, for a page, which has the rest in a folder of its own', file('page.ts').replace("'./given'", "'./logic/given'")), raw('STYLE', 'page.css', file('page.css')),
   raw('LAYOUT', 'layout.css, for a page with sentences about where things go', file('layout.css')),
   raw('RUN', 'What tries them.', file('run.mjs')), raw('LOOK', 'What opens a page in a browser.', file('look.mjs')),

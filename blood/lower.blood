@@ -150,6 +150,8 @@ pub fn lower(spec: Spec) -> given.Core {
         c.numbers.push(given.CoreNumber { name: n.m.name.clone(), set: n.m.of.from.clone(), so: l.all(n.m.of.so, row, row), sum })
     }
     for g in spec.guards { c.guards.push(given.CoreGuard { n: g.n.clone(), says: spec.say(.Guard { m: g.m.clone() }), tells: spec.tells(g.n, .Guard { m: g.m.clone() }), act: g.m.act, set: plural(g.m.thing), field: g.m.field.clone(), when: l.all(g.m.when, row, row) }) }
+    for s in spec.sees { c.sees.push(given.CoreSight { n: s.n.clone(), says: spec.say(.See { m: s.m.clone() }), set: plural(s.m.thing), field: s.m.field.clone(), when: if s.m.never { .Flag { value: false } } else { l.all(s.m.when, row, row) } }) }
+    for k in spec.known { c.known.push(given.CoreKnown { n: k.n.clone(), says: spec.say(.Known { what: k.m.clone() }), what: k.m.clone() }) }
     for r in spec.refuses { c.refuses.push(given.CoreLimit { n: r.n.clone(), says: spec.say(.Refuse { what: r.m.clone() }), tells: spec.tells(r.n, .Refuse { what: r.m.clone() }), wrong: l.wrong(r.m), implied: false }) }
     let it = w_var("it")
     for r in spec.rules { let which = l.some(r.m.set, row); let so = l.all(r.m.so, it, it); c.rules.push(given.CoreRule { n: r.n.clone(), says: spec.say(.Rule { m: r.m.clone() }), added: r.m.added, which, so, does: l.effects(r.m.does, false) }) }
@@ -241,6 +243,15 @@ fn Json.limits(mut j: Json, k: str, ls: Vec<given.CoreLimit>) {
     for l in ls { j.item(l.n, l.says, true); if !l.tells.is_empty() { j.says("tells", l.tells) }; if l.implied { j.key("implied"); j.flag(true) }; j.from("wrong", l.wrong); j.close('}') }
     j.close(']')
 }
+fn Json.may_know(mut j: Json, k: given.MayKnow) {
+    match k {
+        .Named { name } => { j.says("what", "named"); j.says("name", name) }
+        .Count { set } => { j.says("what", "count"); j.says("set", set) }
+        .Field { set, field } => { j.says("what", "field"); j.says("set", set); j.says("field", field) }
+        .Refusal { n } => { j.says("what", "refusal"); j.says("statement", n) }
+        .To { by, set, field } => { j.says("what", "to"); j.says("by", by); j.says("set", set); j.says("field", field) }
+    }
+}
 fn Json.field(mut j: Json, f: given.CoreField) {
     j.open('{')
     j.says("name", f.name)
@@ -256,7 +267,7 @@ pub fn Json.core(mut j: Json, c: given.Core) { j.core_part(c, true) }
 pub fn Json.core_part(mut j: Json, c: given.Core, all: bool) {
     j.open('{')
     j.key("given")
-    j.number(3)
+    j.number(c.version())
     j.key("things")
     j.open('[')
     for t in c.things {
@@ -308,6 +319,18 @@ pub fn Json.core_part(mut j: Json, c: given.Core, all: bool) {
     j.open('[')
     for o in c.outsides { j.outside(o, o.n, true) }
     j.close(']')
+    if !c.sees.is_empty() {
+        j.key("sees")
+        j.open('[')
+        for s in c.sees { j.item(s.n, s.says, true); j.says("set", s.set); if s.field is .Some(f) { j.says("field", f) }; j.key("when"); j.work(s.when); j.close('}') }
+        j.close(']')
+    }
+    if !c.known.is_empty() {
+        j.key("known")
+        j.open('[')
+        for k in c.known { j.item(k.n, k.says, true); j.may_know(k.what); j.close('}') }
+        j.close(']')
+    }
     if all {
         j.limits("promises", c.promises)
         j.key("page")

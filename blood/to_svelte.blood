@@ -155,6 +155,7 @@ pub fn Spec.bare_header(s: Spec) -> Option<str> { if s.header() is .Some(x) { if
 pub fn Spec.in_svelte(s: Spec) -> Vec<File> {
     let out: Vec<File> = []
     for f in s.logic() { out.push(File { path: "logic/${f.path}", text: f.text.clone() }) }
+    if !s.sees.is_empty() { out.push(File { path: "logic/shown.ts", text: s.shown_ts() }) }
     let placed = s.placed()
     let titles = placed.titles()
     let d = Drawing { s: s.clone(), app: Ts { spec: s.clone(), up: "./logic/" }, ids: s.section_ids(titles), titles }
@@ -171,7 +172,8 @@ pub fn Spec.in_svelte(s: Spec) -> Vec<File> {
     out.append_move(d.files.clone())
     let app = d.app.clone()
     let brings = d.brings.clone()
-    let above = if laid.is_empty() { "" } else { s.about(laid) }
+    let above = if s.sees.is_empty() { "" } else { "<!-- This shows only what whoever is signed in may see, and protects nothing: all of it is in this browser, and whoever sits there can look. Only a server can keep it from them. -->\n" }
+    if !laid.is_empty() { above.push(s.about(laid)) }
     let start: Vec<str> = []
     let stores: Vec<str> = []
     for p in s.places() { if !stores.contains(p.1) { stores.push(p.1.clone()) } }
@@ -257,10 +259,22 @@ fn Spec.list_svelte(s: Spec, m: Meaning, name: str, level: u64, class: str) -> s
     if order is .Some(o) {
         let by = camel(o.by)
         let text = o.by != "id" && field_in(t, o.by).kind == .Text
-        rows.push(".toSorted((a, b) => ${if text { "a.$by.localeCompare(b.$by)" } else if o.down { "b.$by - a.$by" } else { "a.$by - b.$by" }})")
+        // What isn't shown comes last, in no order of its own.
+        rows.push(if o.by != "id" && s.may_hide(t, field_in(t, o.by)) {
+            if text { ".toSorted((a, b) => (a.$by ?? '\\uffff').localeCompare(b.$by ?? '\\uffff'))" } else if o.down { ".toSorted((a, b) => (b.$by ?? -Infinity) - (a.$by ?? -Infinity))" } else { ".toSorted((a, b) => (a.$by ?? Infinity) - (b.$by ?? Infinity))" }
+        } else { ".toSorted((a, b) => ${if text { "a.$by.localeCompare(b.$by)" } else if o.down { "b.$by - a.$by" } else { "a.$by - b.$by" }})" })
     }
     "${s.about(said)}${w.script("")}\n<section$class aria-labelledby=\"$called\">\n  <h$level id=\"$called\">${heading(set)}</h$level>\n  <ul role=\"list\">\n    {#each $rows as $it ($it.id)}\n    <li>\n$cells$controls    </li>\n    {:else}\n    <li>Nothing here.</li>\n    {/each}\n  </ul>\n</section>\n"
 }
+/// Might someone not see this, or what it leads to?
+fn Spec.may_hide(s: Spec, t: Thing, f: Field) -> bool {
+    if (s.sees.any { x => x.m.thing == t.name && x.m.field == Option.Some(f.name.clone()) }) { return true }
+    if s.me is .Some(me) { if me.0 == t.name && s.hides_some(t.name) { return true } } // they are there for themselves all the same
+    if f.kind != .Ref { return false }
+    if s.hides_some(f.to) { return true }
+    if name_field(s.named(f.to)) is .Some(x) { s.may_hide(s.named(f.to), x) } else { false }
+}
+fn Spec.hides_some(s: Spec, name: str) -> bool { s.sees.any { x => x.m.thing == name && x.m.field.is_none() } }
 /// What a field of something says to a person.
 fn Ts.shown(mut w: Ts, f: Field, of: str) -> str {
     let value = "$of.${camel(f.name)}"
@@ -271,11 +285,15 @@ fn Ts.shown(mut w: Ts, f: Field, of: str) -> str {
 }
 fn Ts.cell(mut w: Ts, c: Column, t: Thing, it: str) -> str {
     match c {
-        .Count { set, by } => "{$$${w.set(set)}.filter((x) => x.${camel(by)} === $it.id).length}"
+        .Count { set, by } => "{$$${if (w.spec.known.any { k => k.m == given.MayKnow.Count { set: set.clone() } }) { w.all_of(set) } else { w.set(set) }}.filter((x) => x.${camel(by)} === $it.id).length}"
         .Field { name } => {
             if name == "id" { return "${t.name} {$it.id}" }
             let f = field_in(t, name)
-            "${if f.kind == .Ref && name_field(w.spec.named(f.to)).is_none() { "${f.to} " } else { "" }}{${w.shown(f, it)}}"
+            let shown = w.shown(f, it)
+            let before = if f.kind == .Ref && name_field(w.spec.named(f.to)).is_none() { "${f.to} " } else { "" }
+            if !w.spec.may_hide(t, f) { return "$before{$shown}" }
+            if f.kind != .Flag && before.is_empty() { return "{$shown ?? 'Not shown'}" }
+            "{$it.${camel(f.name)} === undefined ? 'Not shown' : ${if before.is_empty() { shown } else { "'$before' + $shown" }}}"
         }
     }
 }
@@ -288,7 +306,7 @@ fn Ts.input(mut w: Ts, t: Thing, f: Field, it: str, id: str) -> str {
     let shown = if f.kind == .Flag { "box.checked = $now ?? false" } else { "box.value = String($now ?? '')" }
     let label = heading(f.name)
     let first = if f.kind == .Number { "if (box.reportValidity()) " } else { "" }
-    let save = "aria-describedby=\"$id\" onchange={({ currentTarget: box }) => { $first$table.set((other) => other.id === $it.id, { $name: $value }); $shown }}"
+    let save = "aria-describedby=\"$id\" onchange={({ currentTarget: box }) => { $first${w.all_of(t.plural)}.set((other) => other.id === $it.id, { $name: $value }); $shown }}"
     match f.kind {
         .Flag => "<label><input type=\"checkbox\" checked={$it.$name} $save /> $label</label>"
         .Choice => "<label>$label <select value={$it.$name} $save>${html_options(f)}</select></label>"
@@ -299,7 +317,7 @@ fn Spec.form_svelte(s: Spec, m: Meaning, class: str) -> str {
     let .Form { thing, fields } = m else { return "" }
     let t = s.named(thing)
     let w = Ts { spec: s.clone(), up: "./logic/" }
-    let table = w.set(t.plural)
+    let table = w.all_of(t.plural)
     w.runtime("change")
     let boxes = ""
     let blank: Vec<str> = []

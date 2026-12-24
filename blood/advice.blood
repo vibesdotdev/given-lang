@@ -114,6 +114,36 @@ fn Spec.stops(s: Spec, is_so: Pred, mine: Pred, me: str, by: given.Kind) -> Opti
     .Some(guard)
 }
 
+// ---- what someone may not see
+
+/// Can anyone find out what they may not see?
+fn Spec.finds_out(s: Spec, upto: u64) -> given.Verdict fails { given.Odd } {
+    let m = given.Machine.new(lower(s))?
+    let shown: Vec<u64> = []
+    for p in s.page { for set in p.m.mentions().sets { if s.view_at(set).is_some() { let k = m.set_of(set)?; if !shown.contains(k) { shown.push(k) } } } }
+    for b in s.buttons { if b.m.set is .Some(set) { if s.view_at(set).is_some() { let k = m.set_of(set)?; if !shown.contains(k) { shown.push(k) } } } }
+    let x = given.check_seeing(m, upto, shown)
+    let v = given.Verdict { title: "", holds: true, why: "seeing", situations: x.situations, changes: x.changes, upto: x.upto.clone() }
+    for f in x.all { v.careful.push(f.says.clone()) }
+    if x.out { v.careful.push("There is more to try about who can find out what than I have time for, so there may be more ways than ${if x.all.is_empty() { "none" } else { "these" }}.") }
+    v
+}
+
+/// What is most likely a secret, and nothing says so. And what is best not kept at all.
+pub fn Spec.unsaid(s: Spec) -> Vec<str> {
+    let out: Vec<str> = []
+    for t in s.things { for f in t.fields {
+        let words = f.name.split("-")
+        let last = words[words.len() - 1]
+        if f.kind != .Text || !among(last, "password passcode passphrase pin token secret") { continue }
+        if !(s.sees.any { x => x.m.thing == t.name && (x.m.field.is_none() || x.m.field == Option.Some(f.name.clone())) }) {
+            out.push("Nothing says who may see the ${f.name} of ${an(t.name)}. If nobody may, append:\n         ${s.say(.See { m: WhoSees { thing: t.name.clone(), field: .Some(f.name.clone()), when: [], never: true } })}")
+        }
+        if among(last, "password passcode passphrase") { out.push("The ${f.name} of ${an(t.name)} is kept as it was typed, so whoever gets at what is kept has it, and most people use theirs elsewhere too. It is safer to keep none, and to have\n       people sign in with something made for it: a passkey, a link by mail, or an account they have.") }
+    } }
+    out
+}
+
 // ---- examples
 
 /// Follow a "For example" sentence and see whether it ends the way it says.

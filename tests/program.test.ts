@@ -206,7 +206,7 @@ function steps() {
 }
 const EVERY = [...new Bun.Glob('{samples,examples}/**/*.given').scanSync('.')].sort()
 /** What is there to show a refusal. */
-const ALONE = ['samples/fizzbuzz.given', 'samples/login.given', 'samples/tictactoe.given']
+const ALONE = ['samples/fizzbuzz.given', 'samples/tictactoe.given']
 const TO_SQLITE = ['build', 'app.given', '--to', 'sqlite']
 const TO_BLOOD = ['build', 'app.given', '--to', 'blood', '--upto', '1']
 

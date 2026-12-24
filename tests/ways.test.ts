@@ -75,7 +75,7 @@ describe('a sentence that could mean two things', () => {
 })
 
 test('what nothing can say is told in plain words, and what is close is offered', () => {
-  expect(ask(ME, 'Only admins can see notes').trouble!.message).toContain('not yet who sees it')
+  expect(ask(ME, 'Only admins can see notes').all).toMatchObject([{ says: ['Only show a note when I am admin.'] }])
   expect(ask(ME, 'Admins can delete notes').trouble!.message).toContain('this changes nothing')
   expect(ask(ME, 'A user that wrote something can never be deleted').near).toEqual([])
   expect(ask(ME, 'A user with their notes in here is not to be deleted by anyone ever, only kept').near).toContain('Only remove a user when it has no notes.')

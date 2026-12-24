@@ -21,8 +21,10 @@ export const does = (spec: Spec): unknown => {
   const named = (x: unknown): unknown => { const seen: string[] = []; return JSON.parse(canonical(x).replace(/"x\d+"/g, (v: string) => { if (!seen.includes(v)) seen.push(v); return `"v${seen.indexOf(v)}"` })) }
   const bare = <T extends object>(xs: T[]) => xs.map((x) => canonical(named(plain({ ...x, n: 0 }))))
   const first = (kind: string) => ({ head: 0, header: 1, put: 3 })[kind] ?? 2 // these say the same wherever they are among the rest
+  // Which statement refuses is not the same number, and says the same.
+  const told = (known ?? []).map((k: { what: string; statement?: string }) => (k.what === 'refusal' ? { ...k, says: '', statement: [...guards, ...rest.refuses].find((x) => x.n === k.statement)?.says } : k))
   return {
-    ...rest, rules: bare(rest.rules), everys: bare(rest.everys), refuses: bare(rest.refuses),
+    ...rest, sees: bare(sees ?? []).sort(), known: bare(told).sort(), rules: bare(rest.rules), everys: bare(rest.everys), refuses: bare(rest.refuses),
     things: things.map((t) => canonical({ ...t, fields: t.fields.map(canonical).sort() })).sort(),
     ...Object.fromEntries(Object.entries({ sets, ones, numbers, guards, promises, buttons, outsides }).map(([k, xs]) => [k, bare(xs as object[]).sort()])),
     page: [...page].sort((a, b) => first(a.kind) - first(b.kind)).map((p) => (p.kind === 'button' ? canonical({ ...buttons[p.button as number], n: 0 }) : canonical(p))),
@@ -52,7 +54,7 @@ const all: Files = Object.fromEntries(samples.map((f) => [f, readFileSync(f, 'ut
 describe('reading the program as it is now gives the same program', () => {
   test('for every sample and every kind of sentence', () => {
     const cannot = samples.filter((f) => !comesBack(all[f]!, all, f)).map((f) => f.slice(root.length + 1))
-    expect(cannot).toEqual(['samples/fizzbuzz.given', 'samples/login.given', 'samples/tictactoe.given'])
+    expect(cannot).toEqual(['samples/fizzbuzz.given', 'samples/tictactoe.given'])
     expect(comesBack(FORMS.slice(0, -3).join('\n'))).toBe(true)
   })
   test('for programs made at random, and changed again and again', () => {

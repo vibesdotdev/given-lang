@@ -7,7 +7,7 @@ pub struct File { path: str, text: str }
 pub struct Files { all: Vec<File>, key: str, above: Vec<str>, clear_only: bool = false }
 
 /// One of each kind of sentence. tests/program.test.ts checks that they can be read.
-pub const FORMS: [str; 76] = [
+pub const FORMS: [str; 82] = [
     "A user has a name, an active flag and an age number.",
     "An order has a status of open, paid or shipped.",
     "A session belongs to a user.",
@@ -54,6 +54,12 @@ pub const FORMS: [str; 76] = [
     "Refuse anything that would break statement 42.",
     "When statement 43 refuses, say \"You are signed in already.\"",
     "Never remove user A.",
+    "Only show a session when its user is me or I am active.",
+    "Only show the age of a user when it is me.",
+    "Never show the cost of a trip.",
+    "Everyone may know people here.",
+    "Everyone may know when statement 43 refuses.",
+    "@bank.charge may know the amount of a charge.",
     "The page is called \"Members\".",
     "The page is about \"Who is here today\".",
     "The page is at \"https://example.com/members\".",
@@ -243,6 +249,8 @@ fn Reader.bring(mut r: Reader, m: Module) fails { Trouble } {
     r.spec.refuses = before_mine(fresh(m, have, m.spec.refuses), r.spec.refuses)
     r.spec.promises = before_mine(fresh(m, have, m.spec.promises), r.spec.promises)
     r.spec.tells = before_mine(fresh(m, have, m.spec.tells).map { x => Own { n: x.n.clone(), m: OwnWords { of: label(m, x.m.of), text: x.m.text.clone() } } }, r.spec.tells)
+    r.spec.sees = before_mine(fresh(m, have, m.spec.sees), r.spec.sees)
+    r.spec.known = before_mine(fresh(m, have, m.spec.known).map { x => Own { n: x.n.clone(), m: if x.m is .Refusal { n } { given.MayKnow.Refusal { n: label(m, n) } } else { x.m.clone() } } }, r.spec.known)
     for x in m.spec.modules { if !have.contains(x.name) { r.spec.modules.push(x.clone()) } }
     r.spec.modules.push(m.clone())
 }
@@ -287,6 +295,22 @@ fn Reader.still(r: Reader, m: Meaning) fails { Trouble } {
         if !given { fail r.not("nothing gives a $thing this answer now", "Replace this statement too, or say again what answers.") }
     } } }
     if m is .Tell(number) { if r.spec.number_at(number) is .None { fail r.not("this uses \"$number\", which no longer means anything", "Replace this statement too, or give that name a new meaning.") } }
+    // What nobody may see can't be on a page either, in whichever order the two were said.
+    let on_page: Vec<(str, str)> = match m {
+        .Show { set, fields, .. } => { let out: Vec<(str, str)> = [(set.clone(), "")]; for c in fields { if c is .Field { name } { out.push((set.clone(), name.clone())) } }; out }
+        .Input { set, field } | .Value { field, set } => [(set.clone(), field.clone())]
+        _ => []
+    }
+    for x in on_page {
+        let thing = r.name(r.of(x.0))
+        for s in r.spec.sees { if s.m.never && s.m.thing == thing && (s.m.field ?? "") == x.1 {
+            fail r.not("${statement_said(s.n)} says that nobody may see ${if x.1.is_empty() { an(thing) } else { "the ${x.1} of ${an(thing)}" }}", if x.1.is_empty() { "Leave this out, or replace that statement." } else { "Leave ${x.1} out here. It can still be filled in: \"Show a form to add ${an(thing)} with ${x.1}.\"" })
+        } }
+    }
+    if m is .Known { what } { if what is .Field { set, field } {
+        let thing = r.name(r.of(set))
+        for s in r.spec.sees { if s.m.thing == thing && s.m.field == Option.Some(field.clone()) { fail r.not("${statement_said(s.n)} says who may see the $field of ${an(thing)}, and this says that everyone may", "Forget one of the two.") } }
+    } }
     let changed: Vec<u64> = []
     for e in m.effects() {
         match e {
