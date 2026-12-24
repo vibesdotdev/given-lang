@@ -15,7 +15,7 @@
   const now = $derived($«show all as list».find((x) => x.id === id))
   «if seam»async «end»function save(event: SubmitEvent) {
     event.preventDefault()
-    if («if seam»await «end»«bring "change" from "given"»(() => «show all as list».set((x) => x.id === id, { ...typed«each f in fields»«show f as counted»«end» }))) typed = {}
+    if («if seam»await «end»«bring "change" from "given"»(() => «show all as whole».set((x) => x.id === id, { ...typed«each f in fields»«show f as counted»«end» }))) typed = {}
   }
   const end = () => { «bring "change" from "given"»(() => {}); typed = {} } // so that what was refused is no longer said
 </script>

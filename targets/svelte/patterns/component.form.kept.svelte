@@ -26,7 +26,7 @@
   «end»
   «if seam»async «end»function add(event: SubmitEvent) {
     event.preventDefault()
-    if (!«if seam»(await «end»«bring "change" from "given"»(() => «show all as list».add({ ...values«if of», «camel of.by»: of«end» }))«if seam»)«end») return
+    if (!«if seam»(await «end»«bring "change" from "given"»(() => «show all as whole».add({ ...values«if of», «camel of.by»: of«end» }))«if seam»)«end») return
     values = blank()
     «if behind»
     dialog?.close()

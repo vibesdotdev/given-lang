@@ -79,6 +79,10 @@ test "what is not there, or is another thing, is not looked for in silence" {
     assert refused("${shop}Whenever an order is added, decrease stock of products with id equals that order's product by that order's quantity.\n").is_empty()
     assert refused("${shop}Whenever a product is removed, remove orders with product equals that product.\n").is_empty()
 }
+test "only whoever is signed in is called me" {
+    assert refused("A line has a price number.\nGet lines with price more than 1 as me.\n") == "\"me\" is whoever is signed in"
+    assert refused("A line has a price number.\nGet the number of lines as me.\n") == "\"me\" is whoever is signed in"
+}
 test "a set can be called group A" {
     let s = read([File { path: "/app.given", text: "A user has a team number.\nGet users with team equals 1 as group A.\nShow group A as a list with team.\n" }], "/app.given", [])?
     assert s.written(s.now(), Look {}).contains("as group A.")

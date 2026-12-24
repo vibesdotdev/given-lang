@@ -167,6 +167,7 @@ priv fn Reach.wide(m: Machine, written: bool) -> Reach {
         r.guard(m, g)
     }
     for s in 0..m.named.len() { r.set(m, s + m.things.len()) }
+    for x in m.sees { r.set(m, x.set); if x.field is .Some(f) { r.field(m, x.set, f) }; r.calc(m, x.when) }
     for p in m.promises { if !p.implied { r.which(m, p.which) } }
     // No sentence looks at anything. Then there is still making, changing and removing things.
     if written && !r.used.contains(true) { for t in 0..m.things.len() { r.set(m, t); for f in 0..m.things[t].fields.len() { r.field(m, t, f) } } }
@@ -421,6 +422,7 @@ pub struct Tries {
     about: Option<Which> = .None, // what is looked for, which says what is worth trying as much as any sentence does
     all: bool = false, // for comparing with something else that should do the same: never one at a time, and also what is always refused
     one: bool = false, // but only what changes one field at a time, and nothing that is settled
+    seeing: bool = false, // also what decides who may see what
     exact: bool = false, // every id by itself: for telling a story, in which nobody changes names on the way
 }
 /// What was tried. A thing with 0 was tried one at a time, because nothing here looks at more than one of them.
@@ -463,6 +465,7 @@ priv fn Machine.numbered(m: Machine, known: Compared, lists: Vec<Vec<i64>>) -> V
 
 pub fn Search.new(all: Machine, r: Reach, scope: u64, tries: Tries, room: Room) -> Search {
     let known = all.compared(r, tries.about, tries.all)
+    if tries.seeing || tries.all { for x in all.sees { if r.used[x.set] { known.see(all, x.when) } } }
     let numbers = known.numbers(all, scope)
     let m = all.clone()
     m.looked = r.looked.clone()

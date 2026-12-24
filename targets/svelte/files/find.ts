@@ -102,9 +102,12 @@ export function has(words: string[], ...texts: (string | number | undefined)[]) 
   return words.every((w) => all.some((x) => x.includes(w)))
 }
 /** Is it what was chosen, if anything was? */
-export const is = (chosen: string, x: string | number | boolean) => !chosen || chosen === (typeof x === 'boolean' ? (x ? 'yes' : 'no') : String(x))
+export const is = (chosen: string, x: string | number | boolean | undefined) => !chosen || (x !== undefined && chosen === (typeof x === 'boolean' ? (x ? 'yes' : 'no') : String(x)))
 /** Earliest first, and whatever has no date after all that have. */
 export const byDay = (a: string, b: string, down: boolean) => (a === b ? 0 : !a ? 1 : !b ? -1 : a < b === down ? 1 : -1)
+
+/** What whoever looks may not see is not there, and comes after all that is. */
+export const hiddenLast = <T,>(a: T | undefined, b: T | undefined, order: (a: T, b: T) => number) => (a === undefined ? (b === undefined ? 0 : 1) : b === undefined ? -1 : order(a, b))
 
 // ---- how many there are
 

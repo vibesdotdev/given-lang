@@ -12,6 +12,8 @@ namespace given.english
 //                                      that have it, and otherwise all do
 //   presses   {button, set}            a button, by its name. `set`: the list whose every one has it
 //                                      Both have `over`: what to say when it is there, and not in that list any more
+//   counts    {set, by}               how many there are of a list for each thing they belong to, where everyone may know that. What is sent of
+//                                      the list itself can be fewer
 //   words     {gone, away, late, failed} what a server adds to the sentences, for people to read
 //
 // How they talk to each other is in design/targets/server.md. This is `false` when an app is written as a whole.
@@ -62,7 +64,7 @@ fn Seam.box(mut x: Seam, t: Thing, shown: str, set: str, field: str) {
     if set != t.plural { x.list(set) }
     if x.boxes.contains("$set, $field") { return }
     x.boxes.push("$set, $field")
-    x.changes.push(.Of([("set", x.s.list_fact(t.plural)), ("field", x.s.field_fact(field_in(t, field))), ("only", x.s.only_fact(set, t.plural, t)), ("over", fact(over(set, t)))]))
+    x.changes.push(.Of([("set", x.s.list_fact(t.plural)), ("field", x.s.field_fact(t, field_in(t, field))), ("only", x.s.only_fact(set, t.plural, t)), ("over", fact(over(set, t)))]))
 }
 
 /// One thing on the page.
@@ -78,7 +80,7 @@ fn Seam.part(mut x: Seam, m: Meaning, n: str) {
             // On the page of an issue, what is added there belongs to that issue.
             for p in s.page { if p.m is .Put { what, .. } { for y in what { if y is .FormFor { thing: of, by } { if of == thing && !all.contains(by) { all.push(by.clone()) } } } } }
             for f in all { x.says(t, f); x.leads(field_in(t, f)) }
-            x.adds.push(.Of([("set", s.list_fact(t.plural)), ("thing", fact(t.name)), ("fields", .Many(all.map { f => s.field_fact(field_in(t, f)) }))]))
+            x.adds.push(.Of([("set", s.list_fact(t.plural)), ("thing", fact(t.name)), ("fields", .Many(all.map { f => s.field_fact(t, field_in(t, f)) }))]))
         }
         .Show { set, fields, order } => {
             let t = s.table(set)
@@ -114,11 +116,13 @@ pub fn Spec.seam_fact(s: Spec) -> given.patterns.Fact {
     for l in x.lists {
         let t = s.named(l.thing)
         let fields: Vec<given.patterns.Fact> = []
-        for f in t.fields { if l.reads.contains(f.name) || l.says.contains(f.name) { if s.field_fact(f) is .Of(of) { let all = of.clone(); all.push(("read", .Yes(l.reads.contains(f.name)))); fields.push(.Of(all)) } } }
+        for f in t.fields { if l.reads.contains(f.name) || l.says.contains(f.name) { if s.field_fact(t, f) is .Of(of) { let all = of.clone(); all.push(("read", .Yes(l.reads.contains(f.name)))); fields.push(.Of(all)) } } }
         lists.push(.Of([("name", fact(t.name)), ("list", s.list_fact(t.plural)), ("shown", .Many(l.shown.map { y => s.list_fact(y) })), ("fields", .Many(fields))]))
         for y in l.shown { if s.view_at(y).is_some() { sets.push(s.with_whole(y)) } }
     }
     let presses = x.presses.map { i => given.patterns.Fact.Of([("button", s.button_fact(i)), ("set", if s.buttons[i].m.set is .Some(of) { s.with_whole(of) } else { NO }), ("over", fact(if s.buttons[i].m.set is .Some(of) { over(of, s.table(of)) } else { "" }))]) }
-    .Of([("lists", .Many(lists)), ("sets", .Many(sets)), ("numbers", .Many(x.numbers.map { n => s.number_fact(n) })), ("adds", .Many(x.adds.clone())), ("changes", .Many(x.changes.clone())), ("presses", .Many(presses)),
+    let counts: Vec<given.patterns.Fact> = []
+    for p in s.page { if p.m is .Show { fields, .. } { for c in fields { if c is .Count { set, by } { if (s.known.any { k => k.m == given.MayKnow.Count { set: set.clone() } }) { counts.push(.Of([("set", s.list_fact(set)), ("by", s.field_fact(s.table(set), field_in(s.table(set), by)))])) } } } } }
+    .Of([("lists", .Many(lists)), ("counts", .Many(counts)), ("sets", .Many(sets)), ("numbers", .Many(x.numbers.map { n => s.number_fact(n) })), ("adds", .Many(x.adds.clone())), ("changes", .Many(x.changes.clone())), ("presses", .Many(presses)),
         ("words", .Of([("gone", fact("That is no longer there.")), ("failed", fact("Something went wrong on the server, so nothing was changed.")), ("away", fact("The server can't be reached, so I can't tell whether that was done.")), ("late", fact("The server can't be reached. What is here may be old."))]))])
 }

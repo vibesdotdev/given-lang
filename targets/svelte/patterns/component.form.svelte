@@ -6,7 +6,7 @@
   let values = $state(blank())
   «if seam»async «end»function add(event: SubmitEvent) {
     event.preventDefault()
-    if («if seam»await «end»«bring "change" from "given"»(() => «show all as list».add({ ...values }))) values = blank()
+    if («if seam»await «end»«bring "change" from "given"»(() => «show all as whole».add({ ...values }))) values = blank()
   }
 </script>
 

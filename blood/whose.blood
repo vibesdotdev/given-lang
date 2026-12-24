@@ -297,6 +297,7 @@ fn Numbers.meaning(mut n: Numbers, m: Meaning) -> Meaning {
         .Rule { m: x } => { let t = n.spec.of(x.set.from); let set = n.some(x.set, []); let so = n.preds(x.so, spoken_row(t)); .Rule { m: Rule { added: x.added, set, so, does: n.effects(x.does, t) } } }
         .Every { m: x } => .Every { m: Every { seconds: x.seconds, does: n.effects(x.does, .None) } }
         .Guard { m: x } => .Guard { m: Guard { when: n.preds(x.when, spoken_row(n.spec.thing(x.thing))), ..x.clone() } }
+        .See { m: x } => .See { m: WhoSees { when: n.preds(x.when, spoken_row(n.spec.thing(x.thing))), ..x.clone() } }
         .Refuse { what } => .Refuse { what: n.limit(what) }
         .Promise { what } => .Promise { what: n.limit(what) }
         .Button { m: x } => { let t: Option<u64> = if x.set is .Some(set) { n.spec.of(set) } else { .None }; .Button { m: Button { does: n.effects(x.does, t), ..x.clone() } } }

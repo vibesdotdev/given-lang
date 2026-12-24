@@ -31,17 +31,21 @@ if (!open && process.env.CI) throw new Error(NO_BROWSER) // there it has to be, 
 if (!open) console.warn(`Pages are not compared with their sentences. ${NO_BROWSER}`)
 afterAll(async () => void (await open?.close()), 60_000)
 
-const NOT_YET = /fizzbuzz|login|tictactoe/ // what these ask for can't be said yet
+const NOT_YET = /fizzbuzz|tictactoe/ // what these ask for can't be said yet
 const samples = [...new Glob('samples/**/*.given').scanSync('.')].filter((f) => !NOT_YET.test(f)).sort()
 const LOOK = ['--to', 'svelte', '--out', 'out', '--look']
-/** The page for these sentences, looked at, in a folder of its own with app.given and out/ in it. */
+const before = new Map<string, { at: string; cases: number; byHand: number }>()
+/** The page for these sentences, looked at, in a folder of its own with app.given and out/ in it. The same sentences are looked at once, and copied for each test. */
 function looked(text: string): { at: string; cases: number; byHand: number } {
+  const known = before.get(text)
+  if (known) return { ...known, at: copied(known.at, dir()) }
   const at = dir()
   mkdirSync(at, { recursive: true })
   writeFileSync(join(at, 'app.given'), text)
   const r = given(['build', 'app.given', ...LOOK, '--even-if-unsure'], at)
   expect(r).toMatchObject({ code: 0, err: '' })
   const [, cases, byHand] = /shows what the sentences say in a browser, after all (\d+) changes tried, (\d+) of them by hand/.exec(r.out)!.map(Number)
+  before.set(text, { at: copied(at, dir()), cases: cases!, byHand: byHand! })
   return { at, cases: cases!, byHand: byHand! }
 }
 
@@ -78,6 +82,46 @@ Whenever a map is removed, remove xes with map equals that map.
 Show a search box for open by values.
 Show a way to sort open by price and values.
 `
+const HIDING = `A user has a name, an admin flag and a salary number.
+A team has a title.
+An issue has a title and a cost number and a done flag and belongs to a user as author and belongs to a team.
+A charge has a card and belongs to a user.
+Each charge is answered by @bank.charge with paid or failed.
+Given the signed-in user as me.
+Only show an issue when its author is me or I am an admin.
+Only show the salary of a user when it is me or I am an admin.
+Only show a charge when its user is me.
+Never show the card of a charge.
+Get issues with done equals false as open issues.
+Get issues with author's salary more than 1 as dear issues.
+Get issues with author's salary is not 1 as odd issues.
+Get the number of open issues as open count.
+Get the total salary of users as payroll.
+Everyone may know open count.
+Everyone may know dear issues.
+Everyone may know the number of issues.
+Show users as a list with name and salary, highest salary first.
+Show issues as a list with title, author and cost.
+Show teams as a list with title and the number of issues.
+Show payroll.
+Show open count.
+Each user has an input for salary.
+Show a form to add an issue with title, author and team.
+@bank.charge may know the card of a charge.
+Whenever a user is removed from users, remove issues with author equals that user.
+Whenever a user is removed from users, remove charges with user equals that user.
+Whenever a team is removed from teams, remove issues with team equals that team.
+Only change admin of a user when I am admin.
+Only add a user when its admin equals false or I am admin.
+A setting has a code and a loud flag.
+There is one setting with code equals "a".
+Only show the code of a setting when I am an admin.
+Only show loud of a setting when I am an admin.
+Show the code of the setting.
+Show loud of the setting.
+Get users with salary more than 0 as all users.
+Show all users as a list with name.
+`
 
 describe.skipIf(!open)('in a browser', () => {
   for (const name of samples)
@@ -109,6 +153,17 @@ describe.skipIf(!open)('in a browser', () => {
     expect(JSON.parse(out).needs).toStartWith('The browser had not opened the page after 30 seconds, so the page was not looked at, and nothing is known to be wrong with it.')
   }, 100_000)
 
+  test('and one that hides things, for each person and with nobody signed in', () => {
+    const { cases, byHand } = looked(HIDING)
+    expect(cases).toBeGreaterThan(100)
+    expect(byHand).toBeGreaterThan(10)
+    // the same page, with the lines that hide taken out, has to be noticed
+    const { at } = looked(HIDING)
+    const made = join(at, 'out/logic/who-sees.ts')
+    writeFileSync(made, readFileSync(made, 'utf8').replace(/^onlyShow\(.*\n/gm, ''))
+    const r = given(['build', 'app.given', ...LOOK, '--even-if-unsure'], at)
+    expect(r).toMatchObject({ code: 1, err: expect.stringContaining('should see') })
+  }, 90_000)
   for (const way of ['cards', 'a table']) test(`and one with every list as ${way}`, () => {
     expect(looked(KINDS.replaceAll('as a list', `as ${way}`)).byHand).toBeGreaterThan(90)
     expect(looked(LAID.replaceAll('as a list', `as ${way}`)).byHand).toBeGreaterThan(30)
@@ -185,6 +240,19 @@ describe.skipIf(!open)('in a browser', () => {
         return times
       })).toBe(2)
     }, colorScheme), 900_000)
+
+  test('a number that is not a whole one, or is too big, is refused by what is underneath, and it says which', () => opened(KINDS, { width: 800, height: 600 }, async (tab) => {
+    expect(await tab.evaluate(async () => {
+      const { settings } = (window as any).logic
+      const said: [string, number][] = []
+      for (const size of [1.5, 2 ** 53, 7]) {
+        settings.set(() => true, { size })
+        await new Promise((r) => setTimeout(r))
+        said.push([document.querySelector('[role=alert]')!.textContent!.trim(), settings.rows[0].size])
+      }
+      return said
+    })).toEqual([['Numbers here are whole, such as 1 or 2.', 3], ['That makes a number too big to go on with.', 3], ['', 7]])
+  }))
 
   // Each of these is a mistake that still compiles, and that comparing the logic underneath can't see.
   const mistakes: [string, string, string | RegExp, string][] = [

@@ -17,7 +17,7 @@
   const end = () => { if (dialog?.open) return; nothing(); typed = {}; open = 0 }
   «if seam»async «end»function save(event: SubmitEvent) {
     event.preventDefault()
-    if («if seam»await «end»«bring "change" from "given"»(() => «show all as list».set((x) => x.id === id, { ...typed«each f in fields»«show f as counted»«end» }))) dialog?.close()
+    if («if seam»await «end»«bring "change" from "given"»(() => «show all as whole».set((x) => x.id === id, { ...typed«each f in fields»«show f as counted»«end» }))) dialog?.close()
   }
 </script>
 

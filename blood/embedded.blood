@@ -323,7 +323,7 @@ function looking() {
     return at
   }
 
-  const on = (place) => { const e = find(place); return e.tagName === 'INPUT' ? e.checked : e.getAttribute('aria-checked') === 'true' }
+  const on = (place) => { const e = find(place); return e.indeterminate ? undefined : e.tagName === 'INPUT' ? e.checked : e.getAttribute('aria-checked') === 'true' }
 
   // ---- once the page has done what it was asked to
   const known = new WeakSet() // one that is over may still have something to set off
@@ -602,7 +602,14 @@ async function walk(tab, steps, trouble) {
     press: async ([place, keys]) => { const e = await ready(place); if (!e) throw new Error(`"${place.press}" can't be pressed.`); await press(e, keys) },
     // A button that can't be pressed is one way to not send something.
     try: async ([place]) => { const e = await ready(place); if (e) await press(e) },
-    tick: async ([place, on, keys]) => { const e = await hand(place); if ((await tab.evaluate((p) => look.on(p), place)) !== on) await press(e, keys, 'Space') },
+    tick: async ([place, on, keys]) => {
+      const e = await hand(place)
+      const is = () => tab.evaluate((p) => look.on(p), place)
+      const was = await is()
+      if (was !== on) await press(e, keys, 'Space')
+      // One that was neither may need another press. Any other isn't looked for again: its line may be gone now, and rightly.
+      if (was === undefined && (await is()) !== on) await press(e, keys, 'Space')
+    },
     type: async ([place, text]) => { const e = await hand(place); await e.focus(); await e.fill(text) },
     choose: async ([place, option, nth]) => {
       const at = await tab.evaluate((x) => look.choice(...x), [place, option, nth])
@@ -825,7 +832,7 @@ DELIMITER ;
 pub struct Released { name: str, version: str, can: str, on: str, sha256: str }
 pub fn released() -> Vec<Released> {
     [
-        Released { name: "svelte", version: "0.2.0", can: "rules pages finding running", on: "typescript", sha256: "ab03d474c1adbe3b35001895610ac230e9cd6dd6329360064f50f75ea6c8952a" },
-        Released { name: "typescript", version: "0.1.0", can: "rules keeping serving asking", on: "", sha256: "e418840e7857752ac52bcf3394dd54c2b3a68f229f9ed94334f59ef84c9549cf" }
+        Released { name: "svelte", version: "0.2.0", can: "rules pages finding running hiding", on: "typescript", sha256: "7c2a131091ea47e1bb4ab9dc60a65c5293985f27551441412560c33063abc303" },
+        Released { name: "typescript", version: "0.1.0", can: "rules keeping hiding serving asking", on: "", sha256: "73f93bf7d5d74885eb9cbe0a8e99bfeddebfa010297cf6ca2d58b996bf8e8930" }
     ]
 }

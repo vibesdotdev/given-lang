@@ -42,3 +42,7 @@ export * from './buttons/«file b.button.name»'
 export { «camel b.button.name» as «safe camel b.button.name» } from './buttons/«file b.button.name»' // which could be one of ours here
 «end»
 «end»
+«if logic.sees»
+import './who-sees'
+export { seen, seenNumber, sees, shown } from './seen'
+«end»

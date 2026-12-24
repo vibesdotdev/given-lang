@@ -65,6 +65,11 @@ rule.at-most = «show this as limit»
 rule.only = «bring "only" from "given"»(«show set as list»).«act»(«show which as test», «show why»«if field», «quoted camel field»«end»)
 rule.settled = «bring "settled" from "given"»(«show set as list», «quoted camel field», «show why»)
 
+known.list = «bring "everyoneMayKnow" from "seen"»(«show list as list»)
+known.number = «bring "everyoneMayKnow" from "seen"»(«show number as number»)
+known.count = «bring "everyoneMayCount" from "seen"»(«quoted list.name», «show list as list»)
+known.told = «bring "mayKnow" from "seen"»(«quoted by», «show list as list», «quoted camel field»)
+
 type.flag = boolean
 type.number = number
 type.text = string
@@ -77,5 +82,5 @@ source-field = { name: «quoted name», as: «quoted camel name», type: «quote
 # Words that can't be the name of something.
 reserved = arguments await break case catch class const continue debugger default delete do else enum eval export extends false finally for function if implements import in instanceof interface let new null package private protected public return static super switch this throw true try typeof var void while with yield
 # Names that these files use for something of ours. A person can call something the same: it is total_ where ours is, and total for everybody else.
-ours = adds alone answers as asking atMost belongs browser button change changes clock connect count data every file follow holds id ids keep kept lists look me never numbers only outside path port press presses refusal sets settled signedIn single some sources start startClock table there total troubles undefined view whenever words work Array Date Day Field List Map Number Object Partial Question Record Row Rows Set String Table
+ours = adds alone answers as asking atMost belongs browser button called change changes clock connect count counts data every everyoneMayCount everyoneMayKnow file follow holds id ids keep kept lists look mayKnow me never numbers only onlyShow outside path port press presses refusal seen seenNumber sees sets settled shown signedIn single some sources start startClock table there total troubles undefined view whenever words work Array Date Day Field List Map Number Object Partial Question Record Row Rows Seen Set String Table
 renamed = «name» as «local»
