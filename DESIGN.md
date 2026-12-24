@@ -38,7 +38,16 @@ only the first is good news:
   They are chosen from what the sentences compare and add up, so that both sides of every limit are reached.
 - **broken**, with the shortest story that breaks it.
 - **gave up**, with why: there was too much to try, or the sentences go on adding for ever. That is not a yes. `given build`
-  builds nothing then, unless told `--even-if-unsure`, and never builds what is broken.
+  builds nothing then, unless told `--even-if-unsure`, and never builds what is broken. `given run` goes on, as that is how
+  someone tries an app, and says first which sentence nobody could settle.
+
+How much a whole check may try is fixed, and counted in changes, not in seconds, so every computer finds the same. Every
+promise has an equal share. One that had too little is tried with one of each thing, which finds the short ways to break it,
+and then gets what others left over, if that is more than it had. What a promise rests on comes last, and says "and maybe more" when
+it isn't finished. With `--upto 3` or higher there is more to try with, and it takes longer. So it does with `--take-longer`,
+which tries up to ten times as much, and is said where something gave up for that reason. What it finds is kept in the record,
+so building afterwards doesn't need it. "Nobody finds out what they may not see" has as much again, shared in the same way. A solver
+has one limit for a whole program too, counted in its own steps, and says so of each promise that it didn't get to.
 
 What it looks for:
 
@@ -85,6 +94,17 @@ A mistake in the logic could prove anything, so `tests/prove.test.ts` attacks it
 random, and sees whether the checker can break what was proved. And it takes changes the machine made and asks the solver whether each could
 have come out as it did.
 
+**That the sentences finish, and never disagree,** takes no solver. [blood/finish.blood](https://github.com/vibesdotdev/given-lang/tree/main/blood/finish.blood) sees it from what each "whenever" looks at and changes:
+
+- When none of them adds anything, what is removed runs out. When a field is only ever set to one thing, it changes at most once. So then they finish.
+- What a change sets off goes in rounds. If nothing that is due in a round changes what something else due looks at, any order gives the same.
+  What a guard asks counts as looked at, and so does how many there are.
+- No sentence may refuse midnight, so nothing that refuses, and no "whenever", may look at what day it is.
+
+Where one of these isn't so, situations are tried as before. If there are too many, they are tried again with only the fields that matter to this and without what only makes
+fewer of them possible. If that holds, all of it does. If that finds something, it may not be possible, so then it still gives up. Even what is proved is tried a little, as that finds
+sentences that never do anything. `blood/finish_tests.blood` tries them on programs made at random, and what is proved may never break.
+
 What a proof does not cover:
 
 - **The code that is made.** That is tried with every change up to a small number, as before, and not proved.
@@ -92,7 +112,6 @@ What a proof does not cover:
   and MySQL take whatever is in one transaction. What can still get past that is under [one change at a time](#one-change-at-a-time).
 - **What was there already.** It starts from nothing. `given data` looks for what breaks a promise in a database that you have.
 - **Numbers past 9007199254740991.** To the solver whole numbers have no end. Generated code refuses larger ones.
-- **That the sentences finish,** and don't depend on their order. That is still tried with a few of each.
 - **Totals.** A promise can compare how many there are with any amount. It can't yet say anything about the total of a field.
 
 ## The program as it is now
@@ -145,7 +164,7 @@ at the number of the statement, which is "7", or "lanes 7" if it is from another
 |---|---|---|
 | TypeScript, Svelte | `refusal.value`, or the message of `Refused` | `refusal.statement`, or `statement` of `Refused` |
 | Blood | `why` of `Refused` | `statement` of `Refused` |
-| SQLite | the error. If that only says FOREIGN KEY, at the end of a transaction, `SELECT why, statement FROM given_refused` before `ROLLBACK` | the same, or `given_tells`, which has the statement for each `why` |
+| SQLite | the error. If that only says FOREIGN KEY, at the end of a transaction, someone was left signed in or a change half done: `SELECT why FROM given_refused` before `ROLLBACK` | `given_tells`, which has the statement for each `why` |
 | Postgres | the error | its constraint name: `statement 7` |
 | MySQL | the error, up to 128 characters and with a ? for characters of 4 bytes. All of it is in `@given_refused` | `@given_statement` |
 
@@ -258,6 +277,8 @@ the transaction.
 - What something points at has to be there first: a loan can't be added before its book in the same transaction.
 - If a row sets something off that changes a row the same statement was still to change, Postgres refuses the statement.
 - `TRUNCATE` tells nobody which rows go, so it is refused.
+- **SQLite** acts after each row and before the next, by triggers. What one sentence does to several rows, or a button, is one change: what is in `changes/`
+  puts a row in `given_change` and takes it out again. What something points at has to be there first here too.
 - **MySQL** doesn't let a trigger change the table it is on, so it can't act within a statement. It refuses the second row until
   `given_next()` or `given_finish()` has acted on the first, also when one statement changes both. Only that statement is refused: what was
   done before it stays until you finish or roll back. Rows that no sentence minds can be changed many at a time.
@@ -334,9 +355,28 @@ guess of what comes next is too small, that can cost a deadlock but not a promis
 - **Proving who someone is stays outside.** Given is told who is asking, and holds no passwords. A server
   wraps each request in `me.as(id, work)`; a page calls `me.signIn(id)`. In SQLite, `given_me` is set and
   cleared inside one transaction, and one that leaves it set can't be committed.
-- **It limits changes, not looking.** "Get notes with author equals me as my notes" picks what to show. It
-  does not hide the rest from someone who reads the data directly. A rule in a page can be got around by
-  whoever runs the page, so rights have to be applied by a server or the database as well.
+- **A page can be got around by whoever runs it,** so rights have to be applied by a server or the database as well.
+
+## Who may see what
+
+```
+Only show an issue when its author is me or I have a membership in its team.
+Only show the email of a user when it is me.
+Never show the password of a user.
+Everyone may know the number of issues.
+Everyone may know when statement 5 refuses.
+```
+
+For whoever may not see an issue it isn't there, and a hidden field has nothing in it. Every list, set, count and link they are shown is worked out from what is left, so it can't
+tell what a list left out. What a program *does* goes by all there is, whoever looks. [design/seeing](design/seeing/README.md) has what counts as seeing, and what was decided for each way out.
+
+- **`given check` looks for what gets out all the same.** Two situations that are the same to someone have to stay the same, whatever that person does. If they don't, it shows both: a refusal that
+  goes by something hidden, a change that lets someone see more, a "whenever" that writes something hidden where it can be seen, a set that comes out wrong. Each has a sentence that allows
+  or stops it. This tries a few of each thing, and is not a proof. When there is too much to try, it says so.
+- **In a browser alone it protects nothing,** because all of it is there. The TypeScript target has what a server needs: `me.as(id, shown)` is all there is for that person, and
+  `me.as(id, () => sees(issues, 7))` whether 7 is there for them. Nothing here writes that server.
+- **SQLite, Postgres, MySQL and Blood refuse** a program with these sentences, and name them.
+- **An outside service** gets no field that is hidden from anyone, unless `@bank.charge may know the card of a charge.` It does get the rest of what it is asked about.
 
 ## Things worked out from other things
 
@@ -351,7 +391,9 @@ form, `Expr`, so a new way to say something seldom needs a new kind of meaning.
 - **Amounts are worked out before anything changes,** so the order rows are changed in makes no difference.
 - **There are no brackets.** Times comes before plus. A sum that would need brackets needs a field of its own.
 - **There is no division**, because it would need an answer for zero. "Is divisible by 3" can be said.
-- **Dates are days**, written 2026-12-23. There is no "today" yet.
+- **Dates are days**, written 2026-12-23. An empty one comes before nothing, and so does a day that can't be worked out.
+- **There is one today**, that of the place in `Today is the day in "Europe/Amsterdam".` Midnight is a change like any other: a set gains and loses members, "whenever" acts on it, and nobody can stop it, so a sentence
+  that would have to is one that breaks. The checker goes from one day on which something turns to the next. [design/days](https://github.com/vibesdotdev/given-lang/blob/main/design/days/README.md) has what was decided, and why.
 
 ## Things outside
 
@@ -504,9 +546,12 @@ those about a program. The tests here use nothing else. They may still change; t
 change has `with`, any number of fields that change at once, and what is settled is a guard like any other. In version 3, every guard, every limit in `refuses` and every `implied`
 promise has `tells`, beside `says`, and `refused` in an answer has to be one of those: `says` is for a comment, and `tells` for whoever is refused. `n` is the statement.
 A page has `header`, `link`, `links` and `put` too, which a target that makes no page needs nothing of.
-In version 4, `page` has pages with addresses of their own, what goes on them, what opens with a button and what is asked first. A program
-without any of those is still published as version 3, so a target that knows only that can go on using it.
+In version 4, `page` has pages with addresses of their own, what goes on them, what opens with a button and what is asked first. It also has days: `today` is a thing there is one of, with one
+field, `day`, and beside the things it says `"today": {"in": "Europe/Amsterdam"}`. An amount can be `later`, `first` or `days`. What a thing's own page shows (`facts`) can be how many of something it has, as in a list. A program without any of those is still published as version 3, so a target that knows only that can go on using it.
 A target for version 2 answers with `says`, so it is no longer accepted, and has to use `tells` there and nothing else.
+
+In version 4, a program can have `sees`, where `when` says who a thing or a `field` of it is shown to, and `known`, with what may be known all the same. Without
+those it is still version 3. A target has to answer `"knows": 4` with its files, or nothing is written, and a result has `seen` too: `world`, `sets` and `numbers` as they are for `me`. A target made of patterns needs `"hiding"` under `"can"` in its `target.json`, and finds them in `logic.sees` and `logic.known`.
 
 - The middle form has a short way to say each common thing. This has one way for everything, so there is less to
   support: every condition is one expression, and every limit is a set of things that are `wrong`.
@@ -517,6 +562,9 @@ A target for version 2 answers with `says`, so it is no longer accepted, and has
   do what those rules say, in order. Stop when nobody did. A rule's `if` is read as things are when its turn comes.
 - `guards` are asked just before each single change, about the row as it is. Setting a field to what it is already changes nothing.
   When several change at once, every guard sees the row as it was before any of them. An id never changes.
+- What takes the place of something is not the same thing. In one change, with all that it sets off, an id that was there when it began,
+  or that came and went in it, is never given out again. So whoever removes a room and adds one has added a room and removed a room, and
+  what follows from either follows.
 - `refuses` are looked at once at the end. What was already wrong before the change doesn't count. A promise marked `implied` is
   one too: nothing may belong to something that isn't there.
 - Everything in an effect is worked out before any of it happens.
@@ -631,9 +679,9 @@ all of it is the same. The sentence has to stop exactly what the code stops: `te
 - **A page is only looked at when asked.** `given build` compares the logic under a page every time, and what is on the
   screen with `--look`, in Chromium and no other browser. That tries some of the changes, not all of them, and says
   nothing about whether a page is pleasant to use.
-- **The Blood target reuses the lowest free id,** which a real system should not do.
+- **The Blood target reuses the lowest free id,** though never in the change that freed it. A real system should not do that at all.
 - **Written by the Svelte target only:** pages with addresses of their own, a form behind a button, and asking before something is removed. `given lift` doesn't bring these back from code yet, nor a form to change something.
-- **Not sayable yet:** menus and tabs, keeping a field secret, today's date and times of day, grids and turns, and numbered lists. `samples/` has one app for each,
+- **Not sayable yet:** menus and tabs, times of day, grids and turns, and numbered lists. `samples/` has one app for each,
   and `tests/samples.test.ts` lists which are waiting.
 - **Lifting knows a handful of common patterns** and reads only TypeScript and Svelte.
 

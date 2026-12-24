@@ -30,7 +30,7 @@
 | Something from outside that can fail, such as a payment | yes: `Each charge is answered by @bank.charge with paid or declined after 30 seconds.` | Shop |
 | Something every so often | yes: `Every minute, remove …` | Clinic |
 | A design of its own | only in a stylesheet, or by writing the page | Board |
-| Dates counted from today | no | Tracker, Clinic |
+| Dates counted from today | yes: `Get issues whose due is before today as late issues.` Times of day: no | Tracker, Clinic |
 | Several pages, one for each thing, with an address | yes, in Svelte: `Each issue has a page at "/issues/" followed by its id.` | Shop, Issues |
 | A form to change something | yes: `Show a form to change an issue with title and due.` | Shop, Clinic |
 | A form that opens with a button, asking first | yes, in Svelte: `Ask before removing an issue.` | Shop, Clinic |
@@ -38,7 +38,7 @@
 | Pictures and files | no | Shop |
 | Data that people share, through a server | no | Clinic, Shop, Issues |
 | Signing in | no. Given is told who is asking, and nothing asks | Clinic, Shop, Issues |
-| Who may see something | no | Clinic, Issues |
+| Who may see something | yes: `Only show an issue when its author is me.` A page shows only that, and TypeScript has what a server needs to send only that. No server is written yet, and databases refuse | Clinic, Issues |
 | What others change appears at once | no | Issues |
 | Sending mail | no | Clinic, Issues |
 | Working without a connection | no | Tracker |
@@ -48,7 +48,7 @@
 
 So today none of the five can be made whole. That is what this table is for.
 
-**Who may see something comes before signing in.** An app with a server that hides nothing would send everything to everyone, whatever the page shows.
+**Who may see something comes before signing in.** An app with a server that hides nothing would send everything to everyone, whatever the page shows. How is in [seeing](../seeing/README.md), and what comes next in [signing in](../signing-in/README.md).
 
 ## What counts as done
 

@@ -1,3 +1,3 @@
-«know it ""»«know self ""»
+«know it ""»
 -- «said»
-CREATE VIEW "«q snake name»" AS SELECT * «show of as from»;
+CREATE VIEW "«q under name»" AS SELECT * «show of as from»;

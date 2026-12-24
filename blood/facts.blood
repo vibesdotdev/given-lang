@@ -29,7 +29,8 @@ fn apart(name: str) -> str {
 /// `label`: what a person reads, as for everything that has one. Given looks for it on the page, so no target makes one up.
 /// `kind`: flag, number, text, date, choice or ref. `blank`: what it is until someone says. `to`: the list a ref is to one of, where `one` is "a user" and
 /// `shown` is the field that says to a person which one it is, and nothing when only its number can.
-pub fn Spec.field_fact(s: Spec, f: Field) -> given.patterns.Fact {
+/// `hidden`: someone may be shown this thing and not this field, or not what it leads to. Then there is nothing in it for them.
+pub fn Spec.field_fact(s: Spec, t: Thing, f: Field) -> given.patterns.Fact {
     let to = NO
     if f.kind == .Ref {
         let t = s.named(f.to)
@@ -37,12 +38,22 @@ pub fn Spec.field_fact(s: Spec, f: Field) -> given.patterns.Fact {
         if s.list_fact(t.plural) is .Of(of) { all = of }
         all.push(("one", fact("${if among(cut(f.to, 0, 1), "a e i o u") { "an" } else { "a" }} ${f.to}")))
         all.push(("shown", if name_field(t) is .Some(x) { fact(x.name) } else { NO }))
+        all.push(("unsure", if name_field(t) is .Some(x) { .Yes(s.may_hide(t, x)) } else { NO })) // might someone who sees one not see that?
         all.push(("page", s.own_page(f.to)))
         to = .Of(all)
     }
     let blank = match f.blank() { .Flag { value } => given.patterns.Fact.Yes(value), .Number { value } => fact("$value"), .Text { value } => fact(value) }
-    .Of([("name", fact(f.name)), ("label", fact(heading(f.name))), ("kind", fact(kind_name(f.kind))), ("options", .Many(f.options.map { o => fact(o) })), ("blank", blank), ("to", to)])
+    .Of([("name", fact(f.name)), ("label", fact(heading(f.name))), ("kind", fact(kind_name(f.kind))), ("options", .Many(f.options.map { o => fact(o) })), ("blank", blank), ("to", to), ("hidden", .Yes(s.may_hide(t, f)))])
 }
+/// Might someone who sees one of these not see this of it, or what it leads to?
+fn Spec.may_hide(s: Spec, t: Thing, f: Field) -> bool {
+    if (s.sees.any { x => x.m.thing == t.name && x.m.field == Option.Some(f.name.clone()) }) { return true }
+    if s.me is .Some(me) { if me.0 == t.name && s.hides_some(t.name) { return true } } // they are there for themselves all the same
+    if f.kind != .Ref { return false }
+    if s.hides_some(f.to) { return true }
+    if name_field(s.named(f.to)) is .Some(x) { s.may_hide(s.named(f.to), x) } else { false }
+}
+fn Spec.hides_some(s: Spec, name: str) -> bool { s.sees.any { x => x.m.thing == name && x.m.field.is_none() } }
 /// The sentences that something was written from.
 pub fn Spec.says_fact(s: Spec, ms: Vec<Meaning>) -> given.patterns.Fact { .Many(ms.map { m => fact(s.say(m)) }) }
 

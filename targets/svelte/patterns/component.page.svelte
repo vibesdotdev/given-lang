@@ -4,7 +4,7 @@
 <script lang="ts">
   «brought»
   «each x in pieces»
-  import «pascal x.called» from './«pascal x.called».svelte'
+  import «safe pascal x.called» from './«safe pascal x.called».svelte'
   «end»
 </script>
 

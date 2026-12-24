@@ -73,6 +73,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - run: .github/install-blood.sh
       - run: cd blood && blood check
+      - run: cd blood && blood test
       - run: cd blood && blood build given.main -o=../given
       - run: ./given check samples/todo.given
 
@@ -91,6 +92,7 @@ jobs:
       - run: sudo apparmor_parser -R /etc/apparmor.d/usr.sbin.mysqld || true
       - run: tests/databases.sh bun test tests/databases.test.ts
       - run: tests/databases.sh bun test tests/together.test.ts # many clients at once
+      - run: tests/databases.sh bun test tests/several.test.ts # its part with real databases
 
   binaries:
     needs: types # which is left out for what was tested when it was pushed, and so is this

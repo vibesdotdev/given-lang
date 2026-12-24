@@ -1,6 +1,6 @@
 # Who is asking
 
-A user has a name, an admin flag and a secret password.
+A user has a name, an admin flag and a password.
 Given the signed-in user as me.
 Only remove a user when I am an admin.
-Never show a password.
+Never show the password of a user.

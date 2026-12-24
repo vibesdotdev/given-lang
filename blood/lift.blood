@@ -49,6 +49,7 @@ struct Lifter {
     buttons: Vec<(str, Button)> = [],
     singles: Vec<str> = [],
     asker: Option<u64> = .None, // who "me" is one of
+    calendar: bool = false, // whether `today` is what day it is: lift_days.blood
     meanings: Vec<Meaning> = [],
     words: Vec<(str, str)> = [], // what someone is told by what refuses, and which that is
     links: Vec<(str, str, str)> = [], // the same for what a field of a thing belongs to
@@ -189,8 +190,10 @@ fn Lifter.not(l: Lifter, id: u32) -> Option<u32> { let n = l.node(id); if n.kind
 
 fn Lifter.code_name(l: Lifter, shape: u64, code: str) -> Option<str> { same_pair(l.shapes[shape].codes, code) }
 fn Lifter.field(l: Lifter, shape: u64, name: str) -> Option<Field> { for f in l.shapes[shape].fields { if f.name == name { return .Some(f.clone()) } }; .None }
-fn Lifter.table(l: Lifter, code: str) -> Option<u64> { for t in l.tables { if t.0 == code { return .Some(t.1) } }; .None }
-fn Lifter.view(l: Lifter, code: str) -> Option<SetOf> { for v in l.views { if v.code == code { return .Some(SetOf { set: v.name.clone(), shape: v.shape }) } }; .None }
+/// all_users is users as it is, beside the users that someone may see.
+fn without_all(code: str) -> str { if code.starts_with("all_") { cut(code, 4, code.len) } else { code.clone() } }
+fn Lifter.table(l: Lifter, code: str) -> Option<u64> { for name in [code.clone(), without_all(code)] { for t in l.tables { if t.0 == name { return .Some(t.1) } } }; .None }
+fn Lifter.view(l: Lifter, code: str) -> Option<SetOf> { for name in [code.clone(), without_all(code)] { for v in l.views { if v.code == name { return .Some(SetOf { set: v.name.clone(), shape: v.shape }) } } }; .None }
 fn Lifter.one(l: Lifter, code: str) -> Option<One> { for o in l.ones { if o.0 == code { return .Some(o.1.clone()) } }; .None }
 fn Lifter.plural(l: Lifter, shape: u64) -> str { l.shapes[shape].plural.clone() }
 
@@ -244,6 +247,7 @@ fn Lifter.expr(l: Lifter, id: u32, env: Vec<Var>) -> Option<WithShape> {
         return if l.one(name) is .Some(o) { .Some(WithShape { e: .Lit { value: .Number { value: o.id } }, shape: .None }) } else { .None }
     }
     if l.asker.is_some() { if l.part(at) is .Some(p) { if p.0 == "me" && p.1 == "one" { return .Some(WithShape { e: .Var { name: "me" }, shape: l.asker }) } } }
+    if l.day_worked(at, env) is .Some(e) { return .Some(WithShape { e: e.clone(), shape: .None }) }
     if l.member(at) is .Some(m) {
         if m.1 == "length" { // orders.rows.length, orders.rows.filter(…).length
             let rows = l.bare(m.0)
@@ -875,7 +879,32 @@ fn Lifter.declared(mut l: Lifter, e: u32) -> bool {
     if how == "belongs" && args.len() > 4 {
         if l.quoted(args[1]) is .Some(field) { if l.quoted(args[3]) is .Some(text) { if l.set(args[0]) is .Some(set) { l.links.push((l.shapes[set.shape].name.clone(), field, text)) } } }
     }
-    if how == "settled" || how == "belongs" { return true } // goes without saying
+    if how == "settled" || how == "belongs" || how == "called" { return true } // goes without saying
+    if how == "onlyShow" {
+        let .Some(set) = l.set(arg(args, 0)) else { return false }
+        let .Some(f) = l.short(arg(args, 1)) else { return false }
+        let never = l.is(f.body, .Boolean) && !l.is_true(f.body)
+        let when: Vec<Pred> = []
+        if !never { let .Some(so) = l.tests(args[1], set.shape, []) else { return false }; when = so }
+        let field: Option<str> = .None
+        if args.len() > 2 { let .Some(code) = l.quoted(args[2]) else { return false }; field = .Some(l.code_name(set.shape, code) ?? code) }
+        l.meanings.push(.See { m: WhoSees { thing: l.shapes[set.shape].name.clone(), field, when, never } })
+        return true
+    }
+    if how == "everyoneMayKnow" {
+        if same_pair(l.numbers, l.name(arg(args, 0))) is .Some(number) { l.meanings.push(.Known { what: .Named { name: number.clone() } }); return true }
+        let .Some(set) = l.set(arg(args, 0)) else { return false }
+        l.meanings.push(.Known { what: .Named { name: set.set.clone() } })
+        return true
+    }
+    if how == "everyoneMayCount" { let .Some(set) = l.set(arg(args, 1)) else { return false }; l.meanings.push(.Known { what: .Count { set: set.set.clone() } }); return true }
+    if how == "mayKnow" {
+        let .Some(by) = l.quoted(arg(args, 0)) else { return false }
+        let .Some(set) = l.set(arg(args, 1)) else { return false }
+        let .Some(code) = l.quoted(arg(args, 2)) else { return false }
+        l.meanings.push(.Known { what: .To { by, set: set.set.clone(), field: l.code_name(set.shape, code) ?? code } })
+        return true
+    }
     if how == "keep" && args.len() > 2 {
         let .Some(store) = l.quoted(args[0]) else { return false }
         let .Some(table) = l.quoted(args[2]) else { return false }
@@ -947,7 +976,7 @@ fn Lifter.pass(mut l: Lifter, pass: u64) {
                 let name = l.name(d.a)
                 if name.is_empty() || d.b == 0 { continue }
                 let init = l.bare(d.b)
-                if match pass { 2 => l.table_in(name, d.a, init), 3 => l.asker_in(name, init), 4 => l.view_in(name, init), _ => l.exported(name, init) } { l.scripts[f].tops[i].understood = true }
+                if match pass { 2 => l.calendar_in(name, init) || l.table_in(name, d.a, init), 3 => l.asker_in(name, init), 4 => l.view_in(name, init), _ => l.exported(name, init) } { l.scripts[f].tops[i].understood = true }
             }
         }
     }
@@ -990,7 +1019,7 @@ fn Lifter.rest(mut l: Lifter, s: u32, whole: runes.js.Span) {
 /// These names, as sentences know them.
 fn Lifter.spec(l: Lifter) -> Spec {
     let s = Spec {}
-    for x in l.shapes { s.things.push(Thing { name: x.name.clone(), plural: x.plural.clone(), fields: x.fields.clone(), inferred: false, single: if l.singles.contains(x.plural) { .Some([]) } else { .None } }) }
+    for x in l.shapes { if l.calendar && x.name == TODAY { s.things.push(today_thing()); continue }; s.things.push(Thing { name: x.name.clone(), plural: x.plural.clone(), fields: x.fields.clone(), inferred: false, single: if l.singles.contains(x.plural) { .Some([]) } else { .None } }) }
     for v in l.views { s.views.push(Own { n: "1", m: View { name: v.name.clone(), of: v.of.clone() } }) }
     s
 }
@@ -1308,7 +1337,7 @@ fn tops_of(js: runes.js.Tree, program: u32) -> Vec<Top> {
 }
 fn rank_of(m: Meaning) -> u64 {
     match m {
-        .Thing { .. } => 0, .Outside { .. } => 1, .Single { .. } => 2, .Source { .. } => 3, .One { .. } => 4, .Me { .. } => 5, .View { .. } => 6, .Number { .. } => 7
+        .Thing { .. } => 0, .Outside { .. } => 1, .Single { .. } | .Today { .. } => 2, .Source { .. } => 3, .One { .. } => 4, .Me { .. } => 5, .View { .. } => 6, .Number { .. } => 7
         .Rule { .. } => 8, .Every { .. } => 9, .Guard { .. } => 10, .Refuse { .. } => 11
         .Input { .. } | .Edit { .. } | .Seek { .. } => 13
         .Button { m } => if m.set.is_some() { 14 } else { 12 }
@@ -1376,6 +1405,7 @@ pub fn lift_code(all: Vec<Code>) -> Lifted fails { Stopped } {
     } }
     let s = l.spec()
     for m in kept { if m is .Me { thing } { s.me = .Some((thing.clone(), "1")) } }
+    kept = s.streaks_in(kept)
     let sentences: Vec<str> = kept.map { m => s.say(m) }
     // A draft that can't be read back would be useless, so what can't be is only told.
     let back = s.clone()

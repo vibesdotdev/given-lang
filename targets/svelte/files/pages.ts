@@ -1,5 +1,7 @@
 // Which page an address is, and what going from one to another has to do. It knows nothing about the app, and nothing about Svelte.
 
+import { removedHere } from './logic/given'
+
 /** `by`: there is one for each thing, and this field of it is the last part of its address. */
 export type Page = { at: string; by?: string }
 /** `page` is missing when nothing is at that address. `which` is the last part, for a page there is one of for each. */
@@ -14,7 +16,6 @@ let from = '' // where they were before
 let back = false
 let entry = 0
 const heights = new Map<number, number>()
-let doing: ReturnType<typeof setTimeout> | undefined // is somebody pressing or changing something at this moment?
 let going = false // on the way from a page that is gone
 let done = '' // what to say once they are there
 const removed = new Set<string>() // the addresses of what they removed
@@ -82,8 +83,7 @@ export function starts(all: Page[], start: Page) {
     show(location.pathname)
   }
   const touched = () => { used = true }
-  // What a press leads to has happened by the time the timer goes off. What anyone else does comes after that.
-  const does = () => { tell(''); clearTimeout(doing); doing = setTimeout(() => { doing = undefined }) }
+  const does = () => tell('')
   const scrolled = () => void heights.set(entry, scrollY)
   const leave = () => { history.scrollRestoration = 'auto' } // a reload stays where it was
   document.addEventListener('click', click)
@@ -109,11 +109,11 @@ export function arrived() {
 }
 /**
  * Whoever removes what a page is about is done there. They go back to where they came from, or to `to` when they came straight to it,
- * and hear that it was removed. `name` is what was there until now, or nothing. Says whether they go: anyone else stays, and sees that it is gone.
+ * and hear that it was removed. `id` and `name` are of what was there until now, if anything was. Says whether they go: anyone else stays, and sees that it is gone.
  */
-export function leaves(name: string, to: string): boolean {
-  if (name && doing) { removed.add(place.path); done = `“${name}” was removed.` }
-  else if (name || !back || !removed.has(place.path)) return false // Back never leads to it either
+export function leaves(list: Parameters<typeof removedHere>[0], id: number | undefined, name: string, to: string): boolean {
+  if (id !== undefined && removedHere(list, id)) { removed.add(place.path); done = `“${name}” was removed.` }
+  else if (id !== undefined || !back || !removed.has(place.path)) return false // Back never leads to it either
   going = true
   queueMicrotask(() => {
     if (entry > 0) return history.back()

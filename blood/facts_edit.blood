@@ -31,7 +31,7 @@ fn Spec.edit_fact(s: Spec, m: Meaning, called: str, all: Vec<(Meaning, str)>) ->
     reads.list(t.plural)
     for f in fields { reads.field(s, field_in(t, f)) }
     [("kind", fact(if s.page_of(t.name) { "edit.page" } else { "edit" })), ("called", fact(called)), ("label", fact(label)), ("says", s.says_fact([m.clone()])), ("list", s.list_fact(set)), ("all", s.list_fact(t.plural)), ("thing", fact(t.name)),
-        ("named", if name_field(t) is .Some(f) { fact(f.name) } else { NO }), ("fields", .Many(fields.map { f => s.field_fact(field_in(t, f)) })), ("reads", s.reads_fact(reads))]
+        ("named", if name_field(t) is .Some(f) { fact(f.name) } else { NO }), ("fields", .Many(fields.map { f => s.field_fact(t, field_in(t, f)) })), ("reads", s.reads_fact(reads))]
 }
 fn Spec.edit_facts(s: Spec) -> given.patterns.Fact { let all = s.edits(); .Many(all.map { e => given.patterns.Fact.Of(s.edit_fact(e.0, e.1, all)) }) }
 /// What a line of the list `shown` gets for these, and `onlys` are the lists that say which lines.

@@ -24,10 +24,17 @@ export function tryAll(Database, dir, folder, { names, me, cases }) {
   const quick = 'PRAGMA synchronous = OFF; PRAGMA journal_mode = MEMORY; PRAGMA foreign_keys = OFF;'
   const [bare, start, now] = ['bare.db', 'start.db', 'now.db'].map((x) => join(folder, x))
   const make = (at, sql) => { const db = new Database(at); try { run(db, quick); run(db, sql) } finally { db.close() } }
-  // New things get the lowest id that is free, as they do for Given.
-  const lowest = names.things.map((t) => `DELETE FROM ${q(t.table)};\nDROP VIEW ${q(`given_next_${t.table}`)};\nCREATE VIEW ${q(`given_next_${t.table}`)} AS SELECT min(n) AS id FROM (SELECT 1 AS n UNION SELECT id + 1 FROM ${q(t.table)}) WHERE n NOT IN (SELECT id FROM ${q(t.table)});\n`)
-  make(bare, [...names.files.map(made), ...lowest, ...Object.values(names.sets).map((s) => made(`sets/${s}`)), ...Object.values(names.numbers).map((s) => made(`sets/${s}`))].join('\n'))
-  const rules = names.rules.map(made).join('\n') // after what is there already, as when an existing database gets them
+  // New things get the lowest id that nobody has, or had since the change began, as they do for Given.
+  const lowest = names.things.map((t) => {
+    const [own, next, kind] = [q(t.table), q(`given_next_${t.table}`), lit(t.list)]
+    return `DELETE FROM ${own};
+DROP VIEW ${next};
+CREATE VIEW ${next} AS SELECT min(n) AS id FROM (SELECT 1 AS n UNION SELECT id + 1 FROM ${own} UNION SELECT id + 1 FROM given_try_gone WHERE kind = ${kind}) WHERE n NOT IN (SELECT id FROM ${own} UNION ALL SELECT id FROM given_try_gone WHERE kind = ${kind});
+CREATE TRIGGER ${q(`given_try_gone_${t.table}`)} BEFORE DELETE ON ${own} BEGIN INSERT INTO given_try_gone VALUES (${kind}, OLD.id); END;
+`
+  })
+  make(bare, [...names.files.map(made), 'CREATE TABLE given_try_gone (kind TEXT, id INTEGER);\n', ...lowest, ...Object.values(names.sets).map((s) => made(`sets/${s}`)), ...Object.values(names.numbers).map((s) => made(`sets/${s}`))].join('\n'))
+  const rules = names.rules.filter(Boolean).map(made).join('\n') // after what is there already, as when an existing database gets them
   if (!cases.length) make(start, made('schema')) // at least see that it is accepted
   let db, was
   const results = cases.map(({ world, me: who, change: a }) => {
@@ -55,7 +62,7 @@ export function tryAll(Database, dir, folder, { names, me, cases }) {
       : statements(made(`changes/${button.file}`), button.list ? world[button.list].find((r) => r.id === a.id) ?? {} : {})
     const asks = `UPDATE given_me SET who = ${who}`
     const out = {}
-    try { for (const sql of ['BEGIN', ...(me ? [asks] : []), ...does, ...(me ? ['UPDATE given_me SET who = NULL'] : []), 'COMMIT']) db.exec(sql) } catch (e) {
+    try { for (const sql of ['BEGIN', 'DELETE FROM given_try_gone', ...(me ? [asks] : []), ...does, ...(me ? ['UPDATE given_me SET who = NULL'] : []), 'COMMIT']) db.exec(sql) } catch (e) {
       // SQLite says no more than that when something is refused as it is being kept.
       out.refused = e.message.includes('FOREIGN KEY') ? rows('SELECT why FROM given_refused')[0]?.why ?? e.message : e.message
       try { db.exec('ROLLBACK') } catch {} // SQLite may have done so itself

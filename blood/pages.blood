@@ -79,13 +79,19 @@ fn Reader.starts_facts(r: Reader) -> bool {
     n > r.i + 6 && r.toks[n - 1].t == "page" && r.toks[n - 2].t == "its" && r.toks[n - 3].t == "on" && among(r.toks[n - 5].t, "each every") && r.toks[n - 6].t == "of"
 }
 fn Reader.facts(mut r: Reader) -> Meaning fails { Trouble } {
-    let fields: Vec<str> = []
-    loop { fields.push(r.word("a field")?); if !r.also() { break } }
+    let said: Vec<(str, bool)> = [] // how many of these, or a field
+    loop { if r.eat("number of") { r.any("their its"); said.push((r.set_name()?, true)) } else { said.push((r.word("a field")?, false)) }; if !r.also() { break } }
     r.expect("of")?
     r.i += 1
     let t = r.thing_named("a thing")?
-    for f in fields { if f != "id" { r.field(t, f, .Text)? } }
-    for i in 0..fields.len() { if fields.slice(0, i).contains(fields[i]) { fail r.not("${fields[i]} is there twice", "") } }
+    let fields: Vec<Column> = []
+    for x in said {
+        let f = x.0.clone()
+        if x.1 { fields.push(.Count { set: f, by: r.back(r.of(f), t)? }) }
+        else if r.spec.streak(r.name(t), f) is .Some(k) { fields.push(k.column()) }
+        else { if f != "id" { r.field(t, f, .Text)? }; fields.push(.Field { name: f }) }
+    }
+    for i in 0..said.len() { if said.slice(0, i).contains(said[i]) { fail r.not("${said[i].0} is there twice", "") } }
     r.eat("on its page")
     .Facts { thing: r.name(t), fields }
 }
@@ -149,6 +155,8 @@ fn Spec.addressed(s: Spec) fails { Misplaced } {
         let t = s.thing(a.thing) ?? { continue }
         if s.things[t].single.is_some() { fail wrong_in(a.n, "there is always exactly one ${a.thing}, so it needs no address of its own", "Say \"Show a page called \"…\" at \"…\".\", and put it there.") }
         if a.by == "id" { continue }
+        // An address is in every link, in what the browser remembers, and in whatever someone sends to someone else.
+        for x in s.sees { if x.m.thing == a.thing && x.m.field == Option.Some(a.by.clone()) { fail wrong_in(a.n, "not everyone may see the ${a.by} of ${an(a.thing)}, and this puts it in an address (statement ${x.n})", "Go by its id.") } }
         let f = s.things[t].field(a.by) ?? { continue }
         if f.kind != .Text && f.kind != .Number { fail wrong_in(a.n, "${a.by} is a ${kind_name(f.kind)}, which can't be an address", "Go by its id, or by a text that no two share.") }
         if !s.keeps_apart(a.thing, a.by) { fail wrong_in(a.n, "two ${s.things[t].plural} can have the same ${a.by}, and then they would have the same address", "Append \"Refuse anything that leaves more than 1 ${a.thing} per ${a.by}.\" before this, or go by its id.") }
@@ -220,7 +228,7 @@ pub fn Spec.astray(s: Spec) -> Vec<str> {
         let on = header.clone()
         on.append_cloned(all[seen[next]].parts)
         let to = s.goes_to(all, on)
-        for p in s.page { if p.m is .Facts { thing, fields } { if thing == all[seen[next]].thing { let t = s.thing(thing) ?? 0; for f in fields { if s.things[t].field(f) is .Some(x) { pages_for(all, x.to, mut to) } } } } }
+        for p in s.page { if p.m is .Facts { thing, fields } { if thing == all[seen[next]].thing { let t = s.thing(thing) ?? 0; for c in fields { if c is .Field { name: f } { if s.things[t].field(f) is .Some(x) { pages_for(all, x.to, mut to) } } } } } }
         for i in to { if !seen.contains(i) { seen.push(i) } }
         next += 1
     }

@@ -7,13 +7,13 @@
 form.q = {"\"":"\"\""}
 form.t = {"'":"''"}
 
-# What a list is called: as someone said, or after its name.
-table = «if table»«table»«else»«snake name»«end»
-set = "«if table»«q table»«else»«q snake name»«end»"
-column-name = "«q name»"
+# What a list is called: as someone said, or after its name, with the capitals it has.
+form.under = {" ":"_","-":"_"}
+table = «if table»«table»«else»«under name»«end»
+set = "«if table»«q table»«else»«q under name»«end»"
 
-# Loosest first. What isn't here never needs brackets, and "or" has its own.
-binds = and | not | compare divides in | plus minus | times
+# Loosest first. What isn't here never needs brackets, or has its own.
+binds = and | not | compare divides in
 brackets = («it»)
 
 sign.equals = =
@@ -29,47 +29,50 @@ expr.number = «value»
 expr.text = '«t value»'
 expr.who = coalesce((SELECT id FROM «show logic.me.set as set» WHERE id = «show who»), 0)
 expr.named = «id»
-expr.field = «if of.kind is "me"»(SELECT given_my."«q name»" FROM «show logic.me.set as set» AS given_my WHERE given_my.id = «show who»)«else if of.kind is "find"»(SELECT given_found."«q name»" FROM «show of.set as set» AS given_found WHERE given_found.id = «show of.id as expr»)«else if of.name is it»«if at»«at»"«q name»"«else»:«snake name»«end»«else if of.name is self»«show place as set»."«q name»"«else»"«q of.name»"."«q name»"«end»
-expr.compare = «if not sure»coalesce(«end»«show a as expr before plus» «show how as sign» «show b as expr before plus»«if not sure», 0)«end»
-expr.plus = «show a as expr before plus» + «show b as expr after plus»
-expr.minus = «show a as expr before minus» - «show b as expr after minus»
-expr.times = «show a as expr before times» * «show b as expr after times»
+expr.field = «if of.kind is "me"»(SELECT given_my."«q name»" FROM «show logic.me.set as set» AS given_my WHERE given_my.id = «show who»)«else if of.kind is "find"»(SELECT given_of_«of.deep»."«q name»" FROM «show of.set as set» AS given_of_«of.deep» WHERE given_of_«of.deep».id = «show of.id as expr»)«else if of.name is it»«if at»«at»"«q name»"«else»:«under name»«end»«else if of.name is self»«if wide»«show place as set».«end»"«q name»"«else»given_«of.name»."«q name»"«end»
+expr.compare = «if worked»coalesce(«show this as compared», 0)«else if sure»«show this as compared»«else»coalesce(«show this as compared», 0)«end»
+compared = «show a as expr before compare» «show how as sign» «show b as expr before compare»
+expr.plus = («show a as expr» + «show b as expr»)
+expr.minus = («show a as expr» - «show b as expr»)
+expr.times = («show a as expr» * «show b as expr»)
 # Without a remainder. SQLite's % would first drop the part after the point.
-expr.divides = «if of.gone»coalesce(«end»«show of as expr before plus» = «by» * CAST((«show of as expr») / «by» AS INTEGER)«if of.gone», 0)«end»
+expr.divides = «if of.gone»coalesce(«end»(«show of as expr») = «by» * CAST((«show of as expr») / «by» AS INTEGER)«if of.gone», 0)«end»
 expr.and = «each x in of»«show x as expr before and»«between» AND «end»
 expr.or = («each x in of»«show x as expr»«between» OR «end»)
-expr.not = NOT «show of as expr after not»
+expr.not = «if of.kind is "in"»«show of.value as expr» NOT IN («show of as ids»)«else»NOT «show of as expr after not»«end»
 expr.some = EXISTS (SELECT 1 «show this as others»)
 expr.count = (SELECT count(*) «show this as others»)
 expr.empty = NOT EXISTS (SELECT 1 FROM «show set as set»)
-expr.in = «show value as expr before plus» IN (SELECT «if by»"«q by»"«else»id«end» FROM «show set as set»)
-expr.am = EXISTS (SELECT 1 FROM «show logic.me.set as set» AS "«q one»" WHERE "«q one»".id = «show who»«if so» AND «show so as expr before and»«end»)
-others = FROM «show set as set» AS "«q one»"«if so» WHERE «show so as expr»«end»
+expr.in = «show value as expr» IN («show this as ids»)
+ids = SELECT "«if by»«q by»«else»id«end»" FROM «show set as set»
+expr.am = «if of»(«show of as expr» «show how as sign» «show logic.me as expr.who» AND «show logic.me as expr.who» <> 0)«else»EXISTS (SELECT 1 FROM «show logic.me.set as set» AS given_«one» WHERE given_«one».id = «show who»«if so» AND «show so as expr before and»«end»)«end»
+others = FROM «show set as set» AS given_«one»«if so» WHERE «show so as expr»«end»
 who = (SELECT who FROM given_me)
 
-# Rows of a list for which something is so.
-from = «know self which.one»«know place from»FROM «show from as set»«if which.so» WHERE «show which.so as expr»«end»
+# A date is a text, so what is no day at all is always possible, and is nothing. SQLite makes 2 March of 30 February, and knows words such as
+# "now", so it is only asked about what it would write itself. A month after 31 January is the last day of February, and a week starts on Monday.
+expr.today = (SELECT given_of_1."day" FROM "today" AS given_of_1 WHERE given_of_1.id = 1)
+expr.later = (SELECT day FROM (SELECT CASE WHEN date(d) = d AND d >= '0001' THEN «if unit is "month"»CASE WHEN substr(date(d, '«by» months'), 9) = substr(d, 9) THEN date(d, '«by» months') ELSE date(d, '«by» months', 'start of month', '-1 day') END«else»date(d, '«by» days')«end» END AS day FROM (SELECT «show of as expr» AS d)) WHERE day >= '0001')
+expr.first = (SELECT day FROM (SELECT CASE WHEN date(d) = d AND d >= '0001' THEN «if unit is "week"»date(d, '-6 days', 'weekday 1')«else»date(d, 'start of «unit»')«end» END AS day FROM (SELECT «show of as expr» AS d)) WHERE day >= '0001')
+expr.days = (SELECT CASE WHEN date(a) = a AND date(b) = b AND min(a, b) >= '0001' THEN CAST(julianday(b) - julianday(a) AS INTEGER) END FROM (SELECT «show from as expr» AS a, «show to as expr» AS b))
+
+# Rows of a list for which something is so. Whose a field is, is only said where something else is looked at as well.
+from = FROM «show from as set»«show this as filtered»
+filtered = «know self which.one»«know place from»«know wide which.worked»«if which.so» WHERE «show which.so as expr»«end»
 offenders.never = SELECT id «show which as from»
 offenders.at-most = SELECT id FROM (SELECT * «show which as from»)«if per» AS x«end» WHERE (SELECT count(*) FROM (SELECT * «show which as from»)«if per» AS y WHERE y."«q per»" = x."«q per»"«end») > «max»
 offenders.when = SELECT * «show which as from»
+total.times = «show a as total» * «show b as total»
+total.field = "«q name»"
 
-# What is done. What a row becomes is worked out for every row before any of them changes, unless it is the same for all.
-effect.remove = «know self which.one»«know place set»DELETE FROM «show set as set»«show which as where»;
+# What is done. What has to be worked out is, for every row, before any of them changes.
+effect.remove = DELETE FROM «show set as set»«show those as only»;
 effect.set = «know sign ""»«show this as change»
 effect.up = «know sign "+"»«show this as change»
 effect.down = «know sign "-"»«show this as change»
-change = «know self which.one»«know place set»«know column field»UPDATE «show set as set» SET "«q column»" = «show value as becomes»
-where = «if so» WHERE «show so as expr»«end»
-becomes.flag = «show this as same»
-becomes.number = «show this as same»
-becomes.text = «show this as same»
-becomes.who = «show this as same»
-becomes.named = «show this as same»
-becomes.field = «if of.kind is "one"»«if of.name is it»«show this as same»«else»«show this as worked-out»«end»«else»«show this as worked-out»«end»
-becomes = «show this as worked-out»
-worked-out = «if sign»«show place as set»."«q column»" «sign» «end»given_new.value FROM (SELECT «show place as set».id, «show this as expr» AS value FROM «show place as set»«show which as where») AS given_new WHERE given_new.id = «show place as set».id AND given_new.value IS NOT NULL;
-same = «if sign»"«q column»" «sign» «end»«show this as expr»«show which as where»;
-added = «if value.gone»coalesce(«show value as expr», «show blank as expr»)«else»«show value as expr»«end»
+change = UPDATE «show set as set» SET "«q field»" = «if value.worked»«if sign»«show set as set»."«q field»" «sign» «end»given_new.value FROM (SELECT «show those.from as set».id, «show this as new-value» AS value «show those as from») AS given_new WHERE given_new.id = «show set as set».id AND given_new.value IS NOT NULL;«else»«if sign»"«q field»" «sign» «end»«show value as expr»«show those as only»;«end»
+new-value = «know self those.which.one»«know place those.from»«know wide "yes"»«show value as expr»
+only = «if from.made» WHERE id IN (SELECT id «show this as from»)«else»«show this as filtered»«end»
 
 # The columns of a table. How it starts out is said by its kind.
 column.flag = "«q name»" BOOLEAN NOT NULL DEFAULT «if blank»1«else»0«end» CHECK ("«q name»" IN (0, 1))
@@ -81,9 +84,24 @@ column = "«q name»" TEXT NOT NULL DEFAULT '«t blank»'
 # A column of each field that the things in this list have, with `before` before it.
 copies = «each t in logic.things»«if t.name is of.thing»«each f in t.fields», «before»"«q f.name»"«end»«end»«end»
 
-why.never = UNION SELECT why, '«t n»' FROM "given_«snake r.name»" WHERE never IS NOT NULL
-why.at-most = UNION SELECT why, '«t n»' FROM "given_«snake r.name»" WHERE never IS NOT NULL
-why = «if this»«end»
-tells = «if this»«end»
+# What each kind of sentence has.
+rule.never = «show this as refusal»
+rule.at-most = «show this as refusal»
+rule.only = «show this as guard»
+rule.settled = «show this as guard»
+
+# What a change touched, or only the round before it, of what decides who this is about.
+those-touched = FROM given_touched WHERE «rounds»kind IN («each l in looks»'«show l as table»'«between», «end»)
+touched = «if alone»id IN (SELECT id «show those-touched»)«else»«show any-touched»«end»
+any-touched = EXISTS (SELECT 1 «show those-touched»)
+gone = SELECT id FROM given_touched WHERE kind = '«show this as table»' AND did = 'DELETE' AND id NOT IN (SELECT id FROM «show this as set»)
+acted.when = DELETE FROM "given_«snake r.name»_due";
+broken.never = «show this as settle»
+broken.at-most = «show this as settle»
+refused.never = «show this as ended»
+refused.at-most = «show this as ended»
+ended = SELECT RAISE(ABORT, '«t told»') WHERE EXISTS (SELECT 1 FROM "given_«snake r.name»" WHERE new);
+joined = «if this»«end»
 acted = «if this»«end»
-listed = «if this»«end»
+broken = «if this»«end»
+refused = «if this»«end»

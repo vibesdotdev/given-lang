@@ -162,12 +162,13 @@ fn Spec.tried_in_mysql(s: Spec, dir: str, all: given.Cases) -> std.json.Value ne
     let w = Sql { spec: s.clone(), db: .Mysql }
     let m: view given.Machine = all.m
     let p = s.mysql_parts()
-    // The rules stand aside while a situation is put there, and new things get the lowest id that is free.
+    // The rules stand aside while a situation is put there, and new things get the lowest id that nobody has, or had since the change began.
     let script = read_back(dir, p.all())?.replace("FOR EACH ROW\nBEGIN\n", "FOR EACH ROW\ngiven: BEGIN\n  IF @given_trying THEN LEAVE given; END IF;\n").replace("  IF @given_undoes THEN LEAVE given;", "  IF @given_undoes OR @given_trying THEN LEAVE given;")
-    script.push("\nDELIMITER //\n")
+    script.push("\nCREATE TABLE given_try_gone (kind VARCHAR(64), id INTEGER);\nDELIMITER //\n")
     for t in s.things {
         let table = w.q(w.table(t))
-        script.push("CREATE TRIGGER ${w.q("given_try_${w.table(t)}")} BEFORE INSERT ON $table FOR EACH ROW given: BEGIN\n  IF @given_trying THEN LEAVE given; END IF;\n  IF @given_adding = ${w.text(t.plural)} THEN SET @given_adding = ''; LEAVE given; END IF;\n  SET NEW.id = (SELECT min(n) FROM (SELECT 1 AS n UNION SELECT id + 1 FROM $table) AS x WHERE n NOT IN (SELECT id FROM $table));\nEND //\n")
+        let gone = "SELECT id FROM $table UNION ALL SELECT id FROM given_try_gone WHERE kind = ${w.text(w.table(t))}"
+        script.push("CREATE TRIGGER ${w.q("given_try_${w.table(t)}")} BEFORE INSERT ON $table FOR EACH ROW given: BEGIN\n  IF @given_trying THEN LEAVE given; END IF;\n  IF @given_adding = ${w.text(t.plural)} THEN SET @given_adding = ''; LEAVE given; END IF;\n  SET NEW.id = (SELECT min(n) FROM (SELECT 1 AS n UNION SELECT id + 1 FROM ($gone) AS y) AS x WHERE n NOT IN ($gone));\nEND //\nCREATE TRIGGER ${w.q("given_try_gone_${w.table(t)}")} BEFORE DELETE ON $table FOR EACH ROW given: BEGIN\n  IF @given_trying THEN LEAVE given; END IF;\n  INSERT INTO given_try_gone VALUES (${w.text(w.table(t))}, OLD.id);\nEND //\n")
     }
     let start = if std.text.contains(read_back(dir, p.tables)?, "PROCEDURE given_start(") { "CALL given_start(${if s.me.is_some() { "?" } else { "" }})" } else { "" }
     let learns = std.text.contains(read_back(dir, p.rules)?, "PROCEDURE `given_learn`(")

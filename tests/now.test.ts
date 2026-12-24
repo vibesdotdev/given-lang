@@ -4,11 +4,11 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join, resolve } from 'node:path'
 import { canonical, check, FORMS as every, given, now, read, ReadError, readIn, sentences, type Spec } from './given'
 import { dir, grow } from './helpers'
-import { amended, inFiles, joined, program, scrambled, worked, type Files } from './random'
+import { amended, each, inFiles, joined, program, scrambled, worked, type Files } from './random'
 
 /** What a program does, without the numbers of its statements, or the order of what has no order: things, fields, sets and buttons. */
 export const does = (spec: Spec): unknown => {
-  const { things, sets, ones, numbers, guards, promises, buttons, outsides, page, ...rest } = spec.program
+  const { things, sets, ones, numbers, guards, promises, buttons, outsides, page, sees, known, ...rest } = spec.program
   const plain = (x: unknown): unknown => {
     if (!x || typeof x !== 'object') return x
     if (Array.isArray(x)) return x.map(plain)
@@ -20,13 +20,15 @@ export const does = (spec: Spec): unknown => {
   // The names that are made up along the way depend on how many came before.
   const named = (x: unknown): unknown => { const seen: string[] = []; return JSON.parse(canonical(x).replace(/"x\d+"/g, (v: string) => { if (!seen.includes(v)) seen.push(v); return `"v${seen.indexOf(v)}"` })) }
   const bare = <T extends object>(xs: T[]) => xs.map((x) => canonical(named(plain({ ...x, n: 0 }))))
+  // Which statement refuses is not the same number, and says the same.
+  const told = (known ?? []).map((k: { what: string; statement?: string }) => (k.what === 'refusal' ? { ...k, says: '', statement: [...guards, ...rest.refuses].find((x) => x.n === k.statement)?.says } : k))
   const first = (kind: string) => ({ head: 0, header: 1, page: 1.5, 'page of': 1.5, put: 3 })[kind] ?? 2 // these say the same wherever they are among the rest
   // What is looked for in a list is part of that list, so it says the same wherever it is among the rest, and `now` puts it there. Among those
   // of one list the order stays, as they are named in that order above it. tests/find.test.ts builds both orders and compares.
   const isLooking = (p: { kind: string }) => ['search', 'filter', 'sort', 'at a time'].includes(p.kind)
   const looking = page.filter(isLooking) as unknown as { set: string }[]
   return {
-    ...rest, rules: bare(rest.rules), everys: bare(rest.everys), refuses: bare(rest.refuses),
+    ...rest, sees: bare(sees ?? []).sort(), known: bare(told).sort(), rules: bare(rest.rules), everys: bare(rest.everys), refuses: bare(rest.refuses),
     things: things.map((t) => canonical({ ...t, fields: t.fields.map(canonical).sort() })).sort(),
     ...Object.fromEntries(Object.entries({ sets, ones, numbers, guards, promises, buttons, outsides }).map(([k, xs]) => [k, bare(xs as object[]).sort()])),
     looking: looking.toSorted((a, b) => (a.set < b.set ? -1 : a.set > b.set ? 1 : 0)).map(canonical),
@@ -50,14 +52,14 @@ function comesBack(text: string, files: Files = {}, path = '/x/main.given'): boo
 }
 const FORMS = every.slice(0, -1) // without the one that is not settled
 const root = resolve(import.meta.dir, '..')
-const samples = (readdirSync(root, { recursive: true }) as string[]).filter((f) => /^(samples|examples)\/.*\.given$/.test(f)).sort().map((f) => `${root}/${f}`)
+const samples = (readdirSync(root, { recursive: true }) as string[]).filter((f) => /^(samples|examples)\/.*(?<!\.build)\.given$/.test(f)).sort().map((f) => `${root}/${f}`)
 const texts = samples.map((f) => sentences(readFileSync(f, 'utf8'))).concat([FORMS.slice(0, -3)])
 const all: Files = Object.fromEntries(samples.map((f) => [f, readFileSync(f, 'utf8')]))
 
 describe('reading the program as it is now gives the same program', () => {
   test('for every sample and every kind of sentence', () => {
     const cannot = samples.filter((f) => !comesBack(all[f]!, all, f)).map((f) => f.slice(root.length + 1))
-    expect(cannot).toEqual(['samples/fizzbuzz.given', 'samples/login.given', 'samples/tictactoe.given'])
+    expect(cannot).toEqual(['samples/fizzbuzz.given', 'samples/tictactoe.given'])
     expect(comesBack(FORMS.slice(0, -3).join('\n'))).toBe(true)
   })
   test('for programs made at random, and changed again and again', () => {
@@ -115,9 +117,43 @@ Instead of statement 2, get forget statement 2 with active equals false as inste
     // What a statement said a thing has stays, and so does what a file brought.
     expect(doc('A user has a name.\nForget statement 1.\nA user has an age number.')).toContain('A user has a name and an age number.  # 1, 3')
   })
+  test('for what is first spoken of somewhere else when it is read again', () => {
+    const things = (text: string) => { expect(comesBack(text)).toBe(true); return now(read(text)).split('\n').filter((l) => l.startsWith('A ')).map((l) => l.split(' ')[1]) }
+    // The job says that it belongs to a mechanic before anything else speaks of one.
+    expect(things('A job has a note.\nA part has a name.\nA mechanic has a name.\nA job belongs to a mechanic.')).toEqual(['job', 'mechanic', 'part'])
+    expect(things('A job has a note.\nA part has a name.\nA shop has a name.\nA mechanic has a name.\nA mechanic belongs to a shop.\nA job belongs to a mechanic.')).toEqual(['job', 'mechanic', 'shop', 'part'])
+    // This was found among the texts that are nearly right, with two words of statement 31 the other way round.
+    const year = `${root}/examples/workshop.given`, swapped = all[year]!.replace('Show ready jobs as a list with note.', 'Show ready as jobs a list with note.')
+    expect(swapped).not.toBe(all[year])
+    expect(things(sentences(swapped).join('\n'))).not.toContain('ready') // as statement 83 took it back
+  })
+  test('without a thing that only a sentence out of force spoke of', () => {
+    const things = (text: string) => { expect(comesBack(text)).toBe(true); return read(text).program.things.map((t) => t.name) }
+    const odd = 'A job has a note.\nShow ready as jobs a list with note.'
+    expect(things(odd)).toEqual(['job', 'ready'])
+    expect(things(`${odd}\nInstead of statement 2, show jobs as a list with note.`)).toEqual(['job'])
+    expect(things(`${odd}\nForget statement 2.`)).toEqual(['job'])
+    // Not when a sentence said that there is one, when another still speaks of it, or when something belongs to it.
+    expect(things('A job has a note.\nA part has a name.\nForget statement 2.')).toEqual(['job', 'part'])
+    for (const still of ['Show a form to add a ready with note.', 'Get readies with note equals "x" as good ones.', 'Whenever a job is added, add a ready with note equals "x".', 'Only remove a ready when its note is "x".', 'A job belongs to a ready.', 'Whenever a job is removed, remove readies with note equals "x".', 'Show the number of readies.'])
+      expect([still, things(`${odd}\n${still}\nForget statement 2.`)]).toEqual([still, ['job', 'ready']])
+    expect(things('A job has a note.\nWhenever a job is added, add a ready with note equals "x".\nGet readies with note equals "x" as good ones.\nForget statement 3.\nForget statement 2.')).toEqual(['job'])
+  })
+  test('and nothing is called by a word that a sentence needs for itself', () => {
+    for (const x of ['An order has a status of open, paid or\na and a parcel.', 'An order has a status of open, paid or or lost.', 'An order has a width number An and a height number.', 'Show its as a list.'])
+      expect(() => read(x)).toThrow('is a word that holds a sentence together')
+    expect(comesBack('An order has a grade of grade-a or grade-b.\nGet orders with grade equals grade-a as best.')).toBe(true)
+    // But "A" is said, where "a" is only on the way to what comes after it.
+    const group = 'A user has a team number.\nGet users with team equals 1 as group A.\nGet the number of group A as size of plan A.\nShow group A as a list with team.\nShow the size of plan A.\nEach user in group A has a "Leave" button to remove that user.'
+    expect(comesBack(group)).toBe(true)
+    expect(now(read(group))).toContain('as group A.')
+  })
+  test('and "per" is only for what somebody said there is', () => {
+    expect(() => read('Given links from @db.links.\nRefuse anything that leaves more than 1 link per slug.')).toThrow("I don't know what a slug is")
+  })
   test('for texts that are nearly right', () => {
     let count = 0
-    for (const lines of scrambled(texts, 7, 5000)) if (comesBack(lines.join('\n'))) count++
+    for (const lines of each(texts, 7, 150)) if (comesBack(lines.join('\n'))) count++
     expect(count).toBeGreaterThan(500)
   }, 200_000)
 })
