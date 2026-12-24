@@ -36,7 +36,7 @@ for (const [what, text] of Object.entries(OTHERS)) test(`${what}: is made into a
   write(read(text), 'svelte', at)
   for (const f of readdirSync(at).filter((f) => f.endsWith('.svelte'))) expect([f, compile(readFileSync(join(at, f), 'utf8'), { filename: f, generate: 'client' }).warnings.map((w) => w.message)]).toEqual([f, []])
   const html = await pageOf(at)
-  const tab = await open?.newPage()
+  const tab = await open?.newPage({ viewport: { width: 1000, height: 800 } })
   if (!tab) return
   const site = Bun.serve({ port: 0, fetch: () => new Response(html, { headers: { 'content-type': 'text/html' } }) })
   const wrong: string[] = []
@@ -44,7 +44,7 @@ for (const [what, text] of Object.entries(OTHERS)) test(`${what}: is made into a
   try {
     await tab.goto(site.url.href)
     await seed(tab)
-    if (text.includes('example.com')) expect(await tab.locator('link[rel=canonical]').getAttribute('href')).toBe('https://example.com/')
+    if (text.includes('example.com')) expect(await tab.evaluate(() => document.querySelector('link[rel=canonical]')?.getAttribute('href'))).toBe('https://example.com/')
     if (process.env.SHOW) console.log(what, await tab.evaluate(() => `${document.title} | ${document.body.innerText.replace(/\s+/g, ' ')}`))
     expect(await tab.locator('main li').count()).toBeGreaterThan(1)
     const links = await tab.evaluate(() => [...document.querySelectorAll('a')].map((a) => a.getAttribute('href')!).filter((x) => x.startsWith('/')))
@@ -220,6 +220,7 @@ describe.skipIf(!open)('in a browser', () => {
     expect(await form.getByRole('alert').textContent()).toMatch(/person/)
     expect(await tab.locator('[role=alert]:visible').count()).toBe(1)
     await tab.keyboard.press('Escape')
+    await tab.evaluate(async () => { for (let i = 0; i < 100 && document.querySelector('dialog'); i++) await new Promise((r) => setTimeout(r, 10)) }) // it goes a moment after it closed
     expect((await tab.locator('[role=alert]').allTextContents()).join('')).toBe('')
   }), 30_000)
   test('trying what would be removed changes nothing, whoever listens', () => at('/', async (tab) => {
@@ -231,7 +232,7 @@ describe.skipIf(!open)('in a browser', () => {
   }), 30_000)
   // The browser says that a dialog closed a moment after it did, when the next one may be open.
   for (const [name, role] of [['Remove', 'alertdialog'], ['New issue', 'dialog']] as const) test(`"${name}" opens again at once after Escape, every time`, () => at('/', async (tab) => {
-    await button(tab, name).first().focus()
+    await button(tab, name).nth(0).focus()
     await tab.keyboard.press('Enter')
     for (let i = 0; i < 20; i++) {
       await Promise.all([tab.keyboard.press('Escape'), tab.keyboard.press('Enter')])

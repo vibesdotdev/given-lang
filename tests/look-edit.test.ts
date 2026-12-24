@@ -1,6 +1,6 @@
 // Looking at a page with a form to change something: it is opened, filled in and saved as a person would, and a form that does it wrong is
 // caught. What can't be looked at yet is said, and not left out.
-import { afterAll, describe, expect, test } from 'bun:test'
+import { afterAll, expect, test } from 'bun:test'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { compile } from 'svelte/compiler'
