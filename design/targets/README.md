@@ -18,7 +18,7 @@ everything else, for every target alike, and none is part of the program.
 | Looking at data | inside, for SQLite | 461 |
 
 That is about a quarter of the 24,400 lines in `blood/`. `blood/files` has about 1,500 more, in the languages themselves. What a target would need is there already in one case:
-[examples/targets/python](../../examples/targets/python) is a target from outside, in 191 lines, and agrees with the checker on every sample.
+[examples/targets/python](https://github.com/vibesdotdev/given-lang/tree/main/examples/targets/python) is a target from outside, in 191 lines, and agrees with the checker on every sample.
 
 ## Who does what
 
@@ -32,6 +32,8 @@ That is about a quarter of the 24,400 lines in `blood/`. `blood/files` has about
 | holds the result to the sentences | how to start it |
 
 ## What a target can do
+
+[folder.md](folder.md) has what is in its folder, how it gets to an app, and what someone could do with one that means harm.
 
 A target does any of these, and says which. It can build on another: Svelte brings pages, and needs TypeScript for the logic.
 
@@ -95,6 +97,9 @@ Keep everything in Postgres.
 - **The smaller part wins.** The section "Prices" is on the page, and in Blood all the same. Whatever isn't mentioned goes with what it is in.
 - **A part that isn't there is refused,** and so is one its target can't do, before anything is written.
 - **With one target there is nothing to say.** `given add svelte` is enough.
+
+`given build` and `given run` read this file and refuse what is wrong in it, and `given read app.build.given` and `given fmt app.build.given` work as for any other. Several
+targets in one app are only read and refused so far: that they can't be put together yet is said before anything is written.
 
 **The glue comes from the sentences.** They say what goes from one part to another: which lists it reads, which changes it may ask for, with which fields, and the reasons it can be
 refused for. Given works out that seam, and both sides are written from it, so neither has to know what the other is written in. Between a page and a server it is JSON over
