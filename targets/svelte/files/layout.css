@@ -10,7 +10,7 @@
 
   /* A header goes from side to side, with nothing above it. */
   body { margin: 0; }
-  body > header { display: flow-root; }
+  header:has(~ main) { display: flow-root; }
   .stays { position: sticky; top: 0; z-index: 1; }
   :where(.stays) { background: Canvas; }
   /* On a phone on its side it would leave too little room to read. */

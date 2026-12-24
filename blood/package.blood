@@ -1,6 +1,6 @@
 Package {
     name: "given"
-    version: "0.0.2"
+    version: "0.0.3"
     entry: "given.main"
     deps: [Dep { name: "runes.diagnostics", source: .Git { url: "https://github.com/aewing/blood-runes.git", rev: "f448eebe75ffa1a97525d6a34b485eaa34d2c281", path: "pkg/diagnostics" } }, Dep { name: "runes.css", source: .Git { url: "https://github.com/aewing/blood-runes.git", rev: "f448eebe75ffa1a97525d6a34b485eaa34d2c281", path: "pkg/css" } }, Dep { name: "runes.js", source: .Git { url: "https://github.com/aewing/blood-runes.git", rev: "f448eebe75ffa1a97525d6a34b485eaa34d2c281", path: "pkg/js" } }, Dep { name: "runes.template", source: .Git { url: "https://github.com/aewing/blood-runes.git", rev: "f448eebe75ffa1a97525d6a34b485eaa34d2c281", path: "pkg/template" } }]
 }

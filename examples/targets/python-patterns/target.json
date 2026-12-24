@@ -1,0 +1,12 @@
+{
+  "name": "python-patterns",
+  "version": "0.1.0",
+  "form": 3,
+  "can": ["rules"],
+  "patterns": "patterns",
+  "files": [
+    { "write": "given.py", "copy": "files/given.py" },
+    { "write": "app.py", "by": "app" }
+  ],
+  "program": ["python3", "./try.py"]
+}

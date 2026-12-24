@@ -34,7 +34,7 @@ Object.assign(window, { logic, again: () => { unmount(app); app = mount(App, { t
           b.onLoad({ filter: /.*/, namespace: 'entry' }, () => ({ loader: 'ts', contents: entry }))
           // Generated code has no node_modules of its own, so Svelte comes from here.
           b.onResolve({ filter: /^svelte($|\/)/ }, (a) => ({ path: Bun.resolveSync(a.path, import.meta.dir).replace('index-server.js', 'index-client.js') }))
-          b.onLoad({ filter: /\.svelte$/ }, async (a) => ({ loader: 'js', contents: compile((await Bun.file(a.path).text()).replace(HEAD, ''), { filename: a.path, generate: 'client' }).js.code }))
+          b.onLoad({ filter: /\.svelte$/ }, async (a) => ({ loader: 'js', contents: compile((await Bun.file(a.path).text()).replace(HEAD, ''), { filename: a.path, generate: 'client', css: 'injected' }).js.code }))
           b.onLoad({ filter: /\.css$/ }, async (a) => { styles.push([a.path, await Bun.file(a.path).text()]); return { loader: 'js', contents: '' } })
         },
       },

@@ -1,10 +1,10 @@
 // What every page does, whatever it is about.
 
-import { refusal } from './given'
+import { refusal } from './logic/given'
 
 /** Says why a change was refused. It is put in anew each time, or nobody would hear the same reason twice. */
 export function why(place: HTMLElement) {
-  return { destroy: refusal.subscribe((text) => place.replaceChildren(...(text ? [text] : []))) }
+  return refusal.subscribe((text) => place.replaceChildren(...(text ? [text] : [])))
 }
 
 const CONTROLS = 'button, input, select'
@@ -36,7 +36,7 @@ export function keepPlace(page: HTMLElement) {
   page.addEventListener('focusin', note)
   addEventListener('pointerdown', leave)
   watch.observe(page, { childList: true, subtree: true })
-  return { destroy: () => { page.removeEventListener('focusin', note); removeEventListener('pointerdown', leave); watch.disconnect() } }
+  return () => { page.removeEventListener('focusin', note); removeEventListener('pointerdown', leave); watch.disconnect() }
 }
 
 /**
@@ -49,5 +49,5 @@ export function keepClear(header: HTMLElement) {
   const watch = new ResizeObserver(tell)
   watch.observe(header)
   addEventListener('resize', tell)
-  return { destroy: () => { watch.disconnect(); removeEventListener('resize', tell); page.style.scrollPaddingTop = '' } }
+  return () => { watch.disconnect(); removeEventListener('resize', tell); page.style.scrollPaddingTop = '' }
 }
