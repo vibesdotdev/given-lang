@@ -1,0 +1,25 @@
+{
+  "name": "typescript",
+  "version": "0.1.0",
+  "form": 3,
+  "can": ["rules", "keeping"],
+  "patterns": "patterns",
+  "files": [
+    { "write": "given.ts", "copy": "files/given.ts" },
+    { "write": "things/«file name».ts", "by": "thing-file", "each": "t in logic.things" },
+    { "write": "me.ts", "by": "me-file", "if": "logic.me" },
+    { "write": "store.ts", "copy": "files/store.ts", "if": "logic.places" },
+    { "write": "places.ts", "by": "places-file", "if": "logic.places" },
+    { "write": "names/«file name».ts", "by": "name-file", "each": "o in logic.names" },
+    { "write": "sets/«file name».ts", "by": "set-file", "each": "s in logic.sets" },
+    { "write": "numbers/«file name».ts", "by": "number-file", "each": "n in logic.numbers" },
+    { "write": "rules/«file name».ts", "by": "rule-file", "each": "r in logic.rules" },
+    { "write": "rules/links.ts", "by": "links-file", "if": "logic.links" },
+    { "write": "outside/«file name».ts", "by": "question-file", "each": "q in logic.questions" },
+    { "write": "buttons/«file button.name».ts", "by": "button-file", "each": "b in logic.buttons" },
+    { "write": "index.ts", "by": "index-file" },
+    { "write": "main.ts", "by": "main-file", "if": "logic.texts", "alone": true },
+    { "write": "source.ts", "copy": "files/source.ts", "if": "logic.places", "alone": true },
+    { "write": "sources.ts", "by": "sources-file", "if": "logic.places", "alone": true }
+  ]
+}
