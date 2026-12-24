@@ -1,7 +1,7 @@
 // examples/tracker, a whole app that keeps its things in the browser: used as somebody would, over midnight, without a connection, and with its rules taken out.
 import { afterAll, describe, expect, test } from 'bun:test'
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 import { given, program, TARGETS } from './given'
 import { dir } from './helpers'
 import { browser, type Tab } from './tab'
