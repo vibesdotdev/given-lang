@@ -77,7 +77,16 @@ A list with "… at a time" is then looked through by [the server](../targets/se
 
 An issue has a title, a note, a person and two comments. In Chromium beside a server on the same busy computer, the middle of three:
 
-MEASURED
+| issues | | sent when opened | until the first is there | sent for a letter | a letter |
+|---|---|---|---|---|---|
+| 10 | whole list | 11 kB | 334 ms | nothing | 23 ms |
+| | on the screen | 11 kB | 362 ms | 5 kB | 39 ms |
+| 10,000 | whole list | 4.8 MB | 1268 ms | nothing | 135 ms |
+| | on the screen | 13 kB | 348 ms | 7 kB | 144 ms |
+| 100,000 | whole list | 49 MB | 7587 ms | nothing | 2022 ms |
+| | on the screen | 14 kB | 348 ms | 7 kB | 883 ms |
+
+The server has since come to remember how each text is looked in. After that a letter with 100,000 took 414 to 608 ms in another run, on its own and not beside the others. All of this is to be measured again when the computer has less to do.
 
 **SQLite isn't asked.** Its `LIKE` takes é and É for two letters, and all there is is in the server's memory anyway. A folded copy of 100,000 texts in SQLite was looked through in 35 to 200 ms, and in memory in 140 to 200 ms. Its index for parts of words (FTS5, trigram) took 59 ms for a word that is in
 many and 0.1 ms for one in two of them, but knows nothing shorter than three letters, took four seconds to fill, and counts before anyone can say who may see what. So nothing is won by it yet. For Postgres and MySQL nothing was tried.
