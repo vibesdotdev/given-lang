@@ -698,14 +698,16 @@ export async function main() {
 /// What tries Postgres.
 pub const TRY_POSTGRES: str = r#"-- Tries what was generated for Postgres on one change after another. `names` is what the database calls everything.
 
--- New things get the lowest id that is free, as they do for the checker, but for the one that is being tried.
+-- New things get the lowest id that nobody has, or had since the change began, as they do for the checker, but for the one that is being tried.
+CREATE TABLE given_try_gone (kind text, id integer);
+CREATE FUNCTION given_try_goes() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN INSERT INTO given_try_gone VALUES (TG_TABLE_NAME, OLD.id); RETURN OLD; END $$;
 CREATE FUNCTION given_try_id() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF current_setting('given.trying', TRUE) = TG_TABLE_NAME THEN
     PERFORM set_config('given.trying', '', TRUE);
     RETURN NEW;
   END IF;
-  EXECUTE format('SELECT min(n) FROM (SELECT 1 AS n UNION SELECT id + 1 FROM %1$I) AS x WHERE n NOT IN (SELECT id FROM %1$I)', TG_TABLE_NAME) INTO NEW.id;
+  EXECUTE format('SELECT min(n) FROM (SELECT 1 AS n UNION SELECT id + 1 FROM (SELECT id FROM %1$I UNION ALL SELECT id FROM given_try_gone WHERE kind = $1) AS y) AS x WHERE n NOT IN (SELECT id FROM %1$I UNION ALL SELECT id FROM given_try_gone WHERE kind = $1)', TG_TABLE_NAME) INTO NEW.id USING TG_TABLE_NAME;
   RETURN NEW;
 END $$;
 
@@ -776,6 +778,7 @@ DECLARE t record;
 BEGIN
   FOR t IN SELECT tablename AS name FROM pg_tables WHERE schemaname = 'public' AND tablename NOT LIKE 'given\_%' LOOP
     EXECUTE format('CREATE TRIGGER a_given_try BEFORE INSERT ON %I FOR EACH ROW EXECUTE FUNCTION given_try_id()', t.name);
+    EXECUTE format('CREATE TRIGGER a_given_try_gone BEFORE DELETE ON %I FOR EACH ROW EXECUTE FUNCTION given_try_goes()', t.name);
   END LOOP;
 END $$;
 "#
@@ -817,6 +820,7 @@ BEGIN
   WHILE i < JSON_LENGTH(names->'$.fill') DO CALL given_try_run(JSON_UNQUOTE(JSON_EXTRACT(names, CONCAT('$.fill[', i, ']')))); SET i = i + 1; END WHILE;
   IF names->'$.learns' = TRUE THEN CALL given_try_run('CALL given_learn()'); END IF;
   SET foreign_key_checks = 1, @given_trying = NULL, @given_adding = IF(a->'$.do' = CAST('"add"' AS JSON), a->>'$.set', '');
+  DELETE FROM given_try_gone; -- what a change before this one removed is not gone since this one began
   CALL given_try_change(names, me, a, run);
   -- What "mine" is depends on who is looking.
   IF CHAR_LENGTH(names->>'$.start') > 0 THEN CALL given_try_run(REPLACE(names->>'$.start', '?', IF(me = 0, 'NULL', me))); END IF;
@@ -832,7 +836,7 @@ DELIMITER ;
 pub struct Released { name: str, version: str, can: str, on: str, sha256: str }
 pub fn released() -> Vec<Released> {
     [
-        Released { name: "svelte", version: "0.2.0", can: "rules pages finding running hiding", on: "typescript", sha256: "a3b5836025244ac770feb14d3f5761dec391d907c5df0217e4991876153f2f23" },
-        Released { name: "typescript", version: "0.1.0", can: "rules keeping hiding serving asking", on: "", sha256: "0b8eee70c63cdfb7eef374d49c816c07af08e886f0d629785f0ca0d9b041ad3f" }
+        Released { name: "svelte", version: "0.2.0", can: "rules pages finding running hiding", on: "typescript", sha256: "9fcc3857de6b26e65437751f018e341be7809411206b909102d7a2266d5d62f9" },
+        Released { name: "typescript", version: "0.1.0", can: "rules keeping hiding serving asking", on: "", sha256: "072a5bde7cadf5ad5bce93e5fa89a2df37cecf93eb152ac31fa434cc23440790" }
     ]
 }

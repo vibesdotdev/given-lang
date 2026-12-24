@@ -79,6 +79,20 @@ test "what is not there, or is another thing, is not looked for in silence" {
     assert refused("${shop}Whenever an order is added, decrease stock of products with id equals that order's product by that order's quantity.\n").is_empty()
     assert refused("${shop}Whenever a product is removed, remove orders with product equals that product.\n").is_empty()
 }
+priv fn on_removing(shop: str, s: str) -> str { refused("${shop}Whenever an order is added, remove $s.\n") }
+test "an id is only compared with one of the same kind, or with a number that is typed" {
+    let shop = "A user has a name.\nA product has a name.\nAn order belongs to a user and belongs to a product and has a count number.\n"
+    assert on_removing(shop, "users with id equals that order's product") == "id is a user, and this is a product"
+    assert on_removing(shop, "products with id equals that order's id") == "id is a product, and this is an order"
+    assert on_removing(shop, "products with id equals that order") == "id is a product, and this is an order"
+    assert on_removing(shop, "products with id equals that order's count") == "id is a product, and this is a number"
+    assert on_removing(shop, "products with id equals that order's count plus 1") == "id is a product, and this is a number"
+    assert on_removing("${shop}Given the user with id equals 1 as Root.\n", "products with id equals Root") == "id is a product, and Root is a user"
+    assert on_removing(shop, "products with id equals that order's product").is_empty()
+    assert on_removing(shop, "products with id equals 1").is_empty()
+    assert on_removing("${shop}Given the user with id equals 1 as Root.\n", "orders with user equals Root").is_empty()
+    assert refused("${shop}Get users where the number of orders with user equals their id is at least 2 as regulars.\n").is_empty()
+}
 test "only whoever is signed in is called me" {
     assert refused("A line has a price number.\nGet lines with price more than 1 as me.\n") == "\"me\" is whoever is signed in"
     assert refused("A line has a price number.\nGet the number of lines as me.\n") == "\"me\" is whoever is signed in"
@@ -104,4 +118,91 @@ test "any jumble of words is read or refused in words" (seed: u64) {
         for _ in 0..t.uint_span(0, 14) { text.push(words[t.pick(words.len())]); text.push(" ") }
         try { let _ = read([File { path: "/app.given", text: text.clone() }], "/app.given", [])?; true } catch { Trouble { message, .. } => !message.is_empty() }
     }
+}
+
+// ---- when there is too much to try
+
+/// Things that each belong to the one before. With `rules`, each is removed with that one.
+priv fn chain(many: u64, rules: bool) -> str {
+    let names = ["bolt", "bord", "bosk", "bomp", "bond", "calt", "card", "cask", "camp", "cand", "dult", "durd", "dusk", "dump", "dund", "felt", "ferd", "fesk", "femp", "fend", "gilt", "gird", "gisk", "gimp", "gind", "holt", "hord", "hosk", "homp", "hond"]
+    let out = "A bolt has a note.\n"
+    for i in 1..many { out = "${out}A ${names[i]} belongs to a ${names[i - 1]}.\n" }
+    if rules { for i in 1..many { out = "${out}Whenever a ${names[i - 1]} is removed, remove ${names[i]}s with ${names[i - 1]} equals that ${names[i - 1]}.\n" } }
+    out
+}
+/// All that is asked of it, with this much to try with, and how much is left then.
+priv fn tried(text: str, left: u64) -> (Vec<given.Verdict>, u64) fails { Trouble, given.Odd } {
+    let m = given.Machine.new(lower(read([File { path: "/app.given", text: text.clone() }], "/app.given", [])?))?
+    let jobs: Vec<given.Job> = []
+    for i in 0..m.promises.len() { jobs.push(given.Job { m: m.clone(), promise: .Some(i) }) }
+    jobs.push(given.Job { m: m.clone(), promise: .None })
+    let purse = given.Purse { left }
+    let all = given.check_together(jobs, 2, mut purse)
+    (move all, purse.left)
+}
+test "with too much to try, each promise has its share, and none is said to hold that isn't finished" {
+    let all = tried(chain(20, true), 4000000)?.0
+    assert all.len() == 20
+    assert all[0].holds && all[1].holds
+    assert !all[18].holds
+    assert all[19].proven // that they finish takes no trying
+    for v in all {
+        if v.holds { continue }
+        assert v.gave_up.len() == 2 && v.situations > 0
+        assert v.gave_up[1].starts_with("With no more than one of each thing")
+    }
+}
+test "the same is found each time" {
+    let a = tried(chain(12, true), 1000000)?
+    let b = tried(chain(12, true), 1000000)?
+    assert a.1 == b.1
+    for i in 0..a.0.len() { assert a.0[i].status() == b.0[i].status() && a.0[i].changes == b.0[i].changes && a.0[i].needs == b.0[i].needs }
+}
+test "a short way to break it is found however much else there is" {
+    // Only the last one is not removed with the one before.
+    let all = tried("${chain(14, true)}A hond belongs to a dump.\n", 600000)?.0
+    let v = all[13].clone()
+    assert v.status() == "broken" && v.story.len() > 2
+    assert all.any { x => x.status() == "gave up" }
+}
+test "with enough to try with, what one doesn't use is for the others" {
+    let few = tried(chain(5, true), 250000)?.0
+    let many = tried(chain(5, true), 5000000)?.0
+    assert few[0].holds && !(few.all { v => v.holds })
+    assert many.all { v => v.holds && !v.more }
+    assert many[3].needs == ["9"]
+}
+test "what gave up is only tried again when that can help" {
+    let v = given.Verdict { title: "", holds: false, gave_up: ["${given.TOO_MUCH} I stopped."], among: "a" }
+    assert !v.stale("a") && v.stale("b") && v.short_looked() // something else is checked with it now, or it may take longer
+    let long = given.Verdict { among: "a+", ..v.clone() }
+    assert !long.stale("a") && long.stale("b") && !long.short_looked()
+    let never = given.Verdict { title: "", holds: false, gave_up: ["There can never be a first member."] }
+    assert !never.stale("b") && !never.short_looked()
+}
+test "taking longer finishes what gave up" {
+    let m = given.Machine.new(lower(read([File { path: "/app.given", text: chain(5, true) }], "/app.given", [])?))?
+    let purse = given.Purse { left: 60000 }
+    let long = given.Purse { left: 600000, longer: true }
+    let job: Vec<given.Job> = [given.Job { m: m.clone(), promise: .Some(3) }]
+    assert given.check_together(job, 2, mut purse)[0].ran_out()
+    assert given.check_together(job, 2, mut long)[0].holds
+}
+test "one that is much larger than the others gets all that they leave" {
+    let m = given.Machine.new(lower(read([File { path: "/app.given", text: "${chain(5, true)}Whenever a bond is removed, if the number of all bonds is more than 0, remove all bonds.\n" }], "/app.given", [])?))?
+    assert !m.surely_settles() // or it would take nothing
+    let large = given.Job { m: m.clone(), promise: .None }
+    let alone = given.Purse { left: 50000000 }
+    assert given.check_together([large.clone()], 2, mut alone)[0].holds
+    // A third of this is too little for it, and what is left after that is enough, though not twice as much.
+    let purse = given.Purse { left: (50000000 - alone.left) * 8 / 5 }
+    let all = given.check_together([given.Job { m: m.clone(), promise: .Some(0) }, given.Job { m: m.clone(), promise: .Some(1) }, large.clone()], 2, mut purse)
+    assert all.all { v => v.holds }
+}
+test "a proof that ran out is only looked for again when there can be more to do it with" {
+    let k = Kept { by: "z3", proved: false, among: "a" }
+    assert !k.again("a", false) && k.again("b", false) && k.again("a", true)
+    let long = Kept { by: "z3", proved: false, among: "a+" }
+    assert !long.again("a", false) && !long.again("a", true) && long.again("b", false)
+    assert !Kept { by: "z3", proved: false }.again("b", true) // it did all it could
 }

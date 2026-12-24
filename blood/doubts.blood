@@ -85,7 +85,7 @@ fn Doubted.only_promised(l: Doubted) -> Option<Doubt> fails { given.Odd } {
             choices.push(Choice { by: "It is only promised", ..l.keep.clone() })
             return .Some(Doubt { key, why: "is only promised, and the check gave up before it could tell whether anything keeps it", choices })
         }
-        let fix = l.spec.suggest(p, UPTO)?
+        let fix = l.spec.suggest(p, UPTO, mut given.Purse.new(UPTO))?
         if fix.len() > 0 && !fix[0].starts_with("Refuse") { let x = l.says.clone(); for f in fix { x.push(bare(f)) }; choices.push(Choice { says: x, by: "It is put right" }) }
         if l.w.adding { return .Some(Doubt { key, why: "is a promise that nothing keeps, so it can't be added like that", choices }) }
         choices.push(Choice { by: "It is only promised, and checking says that it breaks", ..l.keep.clone() })
@@ -305,7 +305,7 @@ fn Doubted.breaks(l: Doubted) -> Option<Doubt> fails { given.Odd } {
         if l.decided.contains(key) || !given.breaks(l.m, l.m.promises[p], UPTO) { continue }
         let before = base.promises.find_index { x => l.spec.say(.Promise { what: x.m.clone() }) == l.spec.say(.Promise { what: l.spec.promises[p].m.clone() }) } ?? { continue }
         if given.breaks(was, was.promises[before], UPTO) { continue }
-        let v = check_one(l.spec, l.m, p, UPTO)?
+        let v = advised(l.spec, l.m, p, given.check_promise(l.m, p, UPTO), UPTO, false, mut given.Purse.new(UPTO))?
         let choices: Vec<Choice> = []
         if !v.suggest.is_empty() { let x = l.says.clone(); for f in v.suggest { x.push(bare(f)) }; if l.w.reads(l.i, x) is .Some(_) { choices.push(Choice { says: x, by: "This keeps the promise" }) } }
         choices.push(Choice { by: "Leave it, and checking says that the promise breaks", ..l.keep.clone() })
