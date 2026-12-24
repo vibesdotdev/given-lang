@@ -97,6 +97,7 @@ test('a target from before there were days goes on as it was, and says which sta
     let s: Spec
     try { s = readIn(samples, path) } catch (e) { if (e instanceof ReadError) continue; throw e }
     if (path === 'samples/tracker.given') { expect(() => from(s, 'python-patterns', before)).toThrow("can't count days yet"); continue }
+    if (s.program.sees) { for (const t of [before, python]) expect(() => from(s, 'python-patterns', t)).toThrow("can't keep anything from anyone yet"); continue }
     const old = from(s, 'python-patterns', before)
     expect([path, old]).toEqual([path, from(s, 'python-patterns', python)])
     without++
