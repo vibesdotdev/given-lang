@@ -796,6 +796,29 @@ describe('people sign in with a password', () => {
     expect((await back(ada, 'ada@x.org', TEAPOTS)).done).toBe(true)
     expect((await back(client(it.url), 'ada@x.org', TEAPOTS)).done).toBe(true) // and then they start anew
   }, 600_000)
+  test('a link that "given run" makes asks for nothing, and one of someone who has none does', async () => {
+    const p = Bun.spawnSync(['node', '--import', resolve('tests/clock.mjs'), resolve('targets/typescript/anyone.mjs'), join(x.at, 'kept.sqlite'), `${it.url}/`, 'people', 'name', 'email'], { env: { ...process.env, GIVEN_CLOCK: join(x.at, 'clock') } })
+    const link = /Ada: \S+#(\S+)/.exec(p.stdout.toString())![1]!, tab = client(it.url)
+    expect(await tab.post('/given/enter', { link, look: true })).toEqual({ name: 'Ada' })
+    expect((await tab.post('/given/enter', { link })).done).toBe(true)
+    // Someone an admin added has no password, so theirs lets nobody in, whatever is typed.
+    await later()
+    expect((await ada.ask({ do: 'add', set: 'people', with: { name: 'Cy', email: 'cy@x.org' } })).done).toBeDefined()
+    for (const password of ['', TEAPOTS]) expect(await back(client(it.url), 'cy@x.org', password)).toEqual(NOT)
+  }, 60_000)
+  test('signing out everywhere ends what this browser is known by', async () => {
+    const eve = client(it.url)
+    await later()
+    expect((await back(eve, 'eve@x.org', 'seven otters at breakfast')).done).toBe(true)
+    const knows = eve.cookie.split('; ').find((c) => c.includes('-knows='))!
+    const db = new Database(join(x.at, 'kept.sqlite'), { readonly: true }), marks = () => (db.query("SELECT count(*) AS n FROM given_marks WHERE person = (SELECT id FROM people WHERE email = 'eve@x.org')").get() as { n: number }).n
+    expect(knows).toBeTruthy()
+    expect(marks()).toBeGreaterThan(0)
+    await eve.post('/given/leave', { everywhere: true })
+    expect(marks()).toBe(0)
+    db.close()
+    expect((await eve.view()).signing.in).toBe(false)
+  }, 60_000)
   test('nothing that was typed is in what is kept', () => {
     const db = new Database(join(x.at, 'kept.sqlite'), { readonly: true })
     const proofs = db.query('SELECT person, way, kept FROM given_proofs').all() as { kept: string }[]
