@@ -10,7 +10,6 @@ export const sources = (path: string): (() => void) => «bring "follow" from "so
   { source: «quoted p.source», name: «quoted p.table», set: «quoted p.thing.list.name», table: «show p.thing.list as list»«if p.thing.single», single: true«end», fields: [«each f in p.thing.fields»«show f as source-field»«between», «end»] },
 «end»
 ], () => {«if logic.promises»
-
 «each p in logic.promises»
   // «p.said»
   «show p.what as limit»

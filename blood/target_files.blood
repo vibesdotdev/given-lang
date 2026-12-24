@@ -15,13 +15,14 @@ namespace given.english
 fn odd_target(name: str, why: str) -> Stopped { Stopped { why: "targets/$name/target.json $why" } }
 /// `targets`: the one that was asked for, with all there is in its folder, and after it what it is on. `own`: patterns that go before theirs.
 pub fn made_from(targets: Vec<(str, Vec<File>)>, own: Vec<File>, facts: given.patterns.Fact) -> Vec<File> fails { Stopped } {
-    let out: Vec<File> = []
     let known: Vec<(str, given.patterns.Fact)> = if facts is .Of(all) { all.clone() } else { [] }
     let ats: Vec<(str, str)> = []
+    let theirs: Vec<Vec<File>> = []
     let first = given.patterns.patterns_in(own)?
     for i in 0..targets.len() {
         let name = targets[i].0.clone()
         let files = targets[i].1.clone()
+        let out: Vec<File> = []
         let at = ""
         for a in ats { if a.0 == name { at = a.1.clone() } }
         let patterns = first.clone()
@@ -59,13 +60,16 @@ pub fn made_from(targets: Vec<(str, Vec<File>)>, own: Vec<File>, facts: given.pa
                 }
             }
         } catch { given.Odd { what } => fail odd_target(name, "is not as it should be: $what."), _ => ? }
+        theirs.push(out)
     }
-    out
+    let all: Vec<File> = [] // what something builds on comes before it
+    for i in 0..theirs.len() { all.append_move(theirs[theirs.len() - 1 - i].clone()) }
+    all
 }
 fn within(files: Vec<File>, folder: str) -> Vec<File> {
     let out: Vec<File> = []
     for f in files { if f.path.starts_with(folder) { out.push(File { path: cut(f.path, folder.len, f.path.len), text: f.text.clone() }) } }
     out
 }
-/// A program as the files of these targets, for one that is still inside.
-pub fn Spec.made_by(s: Spec, names: Vec<str>, facts: given.patterns.Fact) -> Vec<File> fails { Stopped } { made_from(names.map { n => (n.clone(), target_files(n)) }, [], facts)? }
+/// A program as the files of these targets, for the ones that are still inside.
+pub fn Spec.made_by(s: Spec, names: Vec<str>) -> Vec<File> fails { Stopped } { made_from(names.map { n => (n.clone(), target_files(n)) }, [], .Of([("logic", s.logic_fact()), ("page", s.page_facts())]))? }

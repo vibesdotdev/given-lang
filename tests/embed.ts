@@ -3,7 +3,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 
 const file = (name: string) => readFileSync(new URL(`../blood/files/${name}`, import.meta.url), 'utf8')
-const raw = (name: string, says: string, text: string) => { if (text.includes('"#')) throw new Error(`${name} has "# in it`); return `/// ${says}\npub const ${name}: str = r#"${text}"#\n` }
+const raw = (name: string, says: string, text: string) => { let end = '#'; while (text.includes(`"${end}`)) end += '#'; return `/// ${says}\npub const ${name}: str = r${end}"${text}"${end}\n` }
 /** Each target's own files, from targets/. For now they are in the program: a later step takes them out. */
 const targets = new URL('../targets/', import.meta.url)
 const held = (readdirSync(targets, { recursive: true, withFileTypes: true })).filter((f) => f.isFile()).map((f) => `${f.parentPath}/${f.name}`.replaceAll('\\', '/').split('/targets/').at(-1)!).sort()

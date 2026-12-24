@@ -36,3 +36,18 @@ pub fn Spec.field_fact(s: Spec, f: Field) -> given.patterns.Fact {
 }
 /// The sentences that something was written from.
 pub fn Spec.says_fact(s: Spec, ms: Vec<Meaning>) -> given.patterns.Fact { .Many(ms.map { m => fact(s.say(m)) }) }
+
+// ---- forms that patterns ask for
+
+fn js(s: str) -> str { std.json.encode<str>(s) }
+fn upper_ascii(b: u8) -> bool { b >= 'A' && b <= 'Z' }
+/// What the file for this is called: plus1User is in plus1-user.
+fn file_name(name: str) -> str {
+    let b: [u8] = name
+    let out = std.bytes.Bytes.new()
+    for i in 0..b.len {
+        if i > 0 && upper_ascii(b[i]) && alnum(b[i - 1]) && !upper_ascii(b[i - 1]) { out.push_byte('-') }
+        out.push_byte(b[i])
+    }
+    std.text.lower(plainly(std.text.from_utf8_lossy(out), true, "-"))
+}

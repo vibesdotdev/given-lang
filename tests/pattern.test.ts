@@ -40,7 +40,7 @@ test('show takes the pattern for its kind, or the one for any kind', () => {
 test('what a file needs is noted where it is used, and written where it says so', () => {
   const small = 'bring = import { «each n in names»«n»«between», «end» } from \'./«place»\';'
   expect(says('«brought»\n«bring camel a from "sets/" file a» «bring "view" from "given"» «bring "count" from "given"» «bring "view" from "given"»', { a: 'late ones' }, small))
-    .toBe("import { count, view } from './given';import { lateOnes } from './sets/late-ones';\nlateOnes view count view")
+    .toBe("import { count, view } from './given';\nimport { lateOnes } from './sets/late-ones';\nlateOnes view count view")
 })
 test('show picks by a text too, and what is shown can be shown on', () => {
   const small = 'sign.more = >\nsign = ?\npart.sum = («show this as expr»)\npart = «show this as expr»\nexpr.sum = «a»+1\nexpr = «a»'

@@ -15,7 +15,8 @@ namespace given.patterns
 //   «bring NAME from PLACE» NAME, and notes that this file needs it. «brought» is where the notes go: the pattern "bring", for each place
 //   «need NAME from PLACE»  only the note
 //
-// What is shown or brought alone on a line is moved in as far as the gap is, and takes the whole line: when nothing comes, neither does the line.
+// What is shown or brought alone on a line is moved in as far as the gap is, and takes the whole line: when nothing comes, neither
+// does the line, and each place that something is brought from has a line of its own.
 // A line with nothing on it but each, between, if, else and end isn't there. A name that nothing has is a mistake in the pattern, and never empty.
 
 /// What Given knows about a part of an app, for whoever writes it.
@@ -163,10 +164,10 @@ fn PatternReader.until(mut r: PatternReader, ends: str) -> Vec<Stroke> fails { g
 }
 fn PatternReader.shown(r: PatternReader, ws: Vec<Word>) -> Stroke fails { given.english.Stopped } {
     if first_word(ws) == "brought" { return .Brought }
+    if ws.len() == 2 { return .Show { of: "", by: r.named(ws[1])?, beside: "", after: false } }
     let side = if ws.len() == 6 { first_word(ws.slice(4, 6)) } else { "" }
-    if ws.len() == 2 { .Show { of: "", by: r.named(ws[1])?, beside: "", after: false } }
-        else if ws.len() == 4 || side == "before" || side == "after" { .Show { of: r.named(ws[1])?, by: r.named(ws[3])?, beside: if side.is_empty() { "" } else { r.named(ws[5])? }, after: side == "after" } }
-        else { fail r.wrong("has a show that isn't «show x as y»") }
+    if ws.len() != 4 && side != "before" && side != "after" { fail r.wrong("has a show that isn't «show x as y»") }
+    .Show { of: r.named(ws[1])?, by: r.named(ws[3])?, beside: if side.is_empty() { "" } else { r.named(ws[5])? }, after: side == "after" }
 }
 fn PatternReader.gap(r: PatternReader) -> Vec<Word> fails { given.english.Stopped } { if r.at < r.bits.len() { if r.bits[r.at] is .Gap(ws) { return ws.clone() } }; fail r.wrong("has something that doesn't end") }
 fn PatternReader.named(r: PatternReader, w: Word) -> str fails { given.english.Stopped } { if w is .Name(x) { x.clone() } else { fail r.wrong("has a text where a name belongs") } }
@@ -339,9 +340,10 @@ pub fn written_with(patterns: Vec<Pattern>, name: str, x: Fact, known: Vec<(str,
     for p in places {
         let names = p.1.clone()
         names.sort_by { (a: str, b: str) -> Ordering => a.cmp(b) }
-        all.push(w.show("bring", .Of([("place", .Text(p.0.clone())), ("names", .Many(names.map { n => Fact.Text(n.clone()) }))]))?)
+        let one = w.show("bring", .Of([("place", .Text(p.0.clone())), ("names", .Many(names.map { n => Fact.Text(n.clone()) }))]))?
+        all.push(if w.far is .Some(far) { moved(one, far) } else { one })
     }
-    out.replace(HERE, if w.far is .Some(far) { moved(all, far) } else { all })
+    out.replace(HERE, all)
 }
 
 /// Facts as a message has them. Numbers and nothing are texts, as a pattern can only write them.

@@ -172,6 +172,18 @@ fn Spec.effects_fact(s: Spec, es: Vec<Effect>, it: str) -> given.patterns.Fact {
 
 // ---- what a program is made of
 
+/// "@db.users" is the table "users" of the store called "db".
+fn place_of(from: str, t: Thing) -> (str, str) {
+    let at = std.text.rfind(from, ".") ?? { return (cut(from, 1, from.len), t.plural.clone()) }
+    (cut(from, 1, at), cut(from, at + 1, from.len))
+}
+/// Where each thing that is kept is kept: the thing, its store and its table.
+fn Spec.places(s: Spec) -> Vec<(Thing, str, str)> {
+    let out: Vec<(Thing, str, str)> = []
+    for t in s.things { for x in s.sources { if x.m.thing == t.name { let p = place_of(x.m.from, t); out.push((t.clone(), p.0.clone(), p.1.clone())); break } } }
+    out
+}
+
 fn values_fact(all: Vec<(str, Lit)>) -> given.patterns.Fact { .Many(all.map { x => known([("name", fact(x.0)), ("value", lit_fact(x.1))]) }) }
 /// `blank`: what each field is until someone says. `start`: how the only one there is starts.
 fn Spec.thing_fact(s: Spec, t: Thing) -> given.patterns.Fact {
