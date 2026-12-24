@@ -1,0 +1,65 @@
+#!/usr/bin/env bun
+// A target for `given build … --to`, so that Given holds the whole to its sentences: every change that the checker tried is asked for with
+// the page's own code, over HTTP, from a server that keeps things in a file, and what the page then sees is what is compared. See hold.ts.
+
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { start } from './start'
+import { ask, take, seen, type View } from './targets/svelte/given'
+
+type Case = { world: Record<string, unknown[]>; me: number; change: any }
+type Result = { world: unknown; sets: unknown; numbers: unknown; refused?: string }
+const out = process.env.GIVEN_MIX_OUT!
+/** A change of the checker's, as it is asked for over the seam. */
+const asked = ({ do: does, set, id, row, with: values, button, every }: any) =>
+  does === 'add' ? { do: 'add', set, id: row.id, with: Object.fromEntries(Object.entries(row).filter(([k]) => k !== 'id')) }
+    : does === 'remove' ? { do: 'remove', set, id }
+    : does === 'press' ? { do: 'press', button, ...(id === undefined ? {} : { id }) }
+    : does === 'tick' ? { do: 'tick', every } : { do: 'set', set, id, with: values }
+const result = ({ things, sets, numbers }: View, refused?: string): Result => ({ world: things, sets, numbers, ...(refused ? { refused } : {}) })
+
+const freePort = () => { const s = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => new Response() }); const { port } = s; s.stop(true); return port! }
+async function overHttp(cases: Case[]): Promise<Result[]> {
+  const kept = mkdtempSync(join(tmpdir(), 'given-mix-'))
+  const { url, stop } = await start(out, freePort(), ['--pretend', `--db=${join(kept, 'app.db')}`])
+  try {
+    const results: Result[] = []
+    for (const { world, me, change } of cases) {
+      const put = await fetch(`${url}/given/situation`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(world) })
+      if (!put.ok) throw new Error(`${await put.text()} ${JSON.stringify(world)}`)
+      take({ run: '', turn: 0 })
+      const answer = await ask(asked(change), url, 1, { 'given-me': String(me) })
+      if (answer.failed || answer.cannot) throw new Error(`${answer.failed ?? answer.cannot} ${JSON.stringify(change)}`)
+      results.push(result(seen.value, answer.refused))
+    }
+    return results
+  } finally { await stop(); rmSync(kept, { recursive: true }) }
+}
+
+/** The logic itself, in Blood, in Chromium: one call for each change, from JSON to JSON. */
+async function inBrowser(cases: Case[]): Promise<Result[]> {
+  const { chromium } = createRequire(`${Bun.spawnSync(['npm', 'root', '-g']).stdout.toString().trim()}/x.js`)('playwright')
+  const code = await Bun.build({ entrypoints: [join(import.meta.dir, 'targets/svelte/part.ts')], plugins: [{ name: 'given', setup: (b) => void b.onResolve({ filter: /logic\/given$/ }, () => ({ path: join(import.meta.dir, 'targets/svelte/given.ts') })) }] })
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage()
+    await page.addScriptTag({ type: 'module', content: `${(await code.outputs[0]!.text()).replace(/export \{([^]*?)\};?\s*$/, '')}\nwindow.draw = draw; window.loaded = loaded` })
+    await page.waitForFunction('window.loaded')
+    const said: string[] = await page.evaluate(async ([wasm, all]: [string, string[]]) => {
+      const w = window as any
+      const m = await w.loaded(Uint8Array.from(atob(wasm), (c) => c.charCodeAt(0)))
+      const began = performance.now()
+      const results = all.map((x) => w.draw(m, 0, new TextEncoder().encode(x)))
+      return [String((performance.now() - began) / all.length), ...results]
+    }, [readFileSync(join(out, 'part.wasm')).toString('base64'), cases.map(({ world, me, change }) => JSON.stringify({ world, me, ask: asked(change) }))])
+    await Bun.write(join(out, 'time.txt'), `${said[0]} ms for one change, over ${cases.length}\n`)
+    return said.slice(1).map((s) => { const a = JSON.parse(s); if (!a.view) throw new Error(s); return result(a.view, a.refused) })
+  } finally { await browser.close() }
+}
+
+const message = await Bun.stdin.json()
+if (message.program.given !== 3) throw new Error('This knows version 3 of the published form.')
+if (message.ask === 'generate') console.log(JSON.stringify({ files: [{ path: 'README.txt', text: 'What is held is not here: see design/mix/hold.ts.\n' }] }))
+else console.log(JSON.stringify({ results: await (process.env.GIVEN_MIX_HOW === 'in a browser' ? inBrowser : overHttp)(message.cases) }))
