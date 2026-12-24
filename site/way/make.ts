@@ -50,7 +50,8 @@ function told(shows: Shows) {
   const mine = /<del>[^]*?<\/ins>/.exec(shows.runs.edited!.files['out/desk/svelte/RepairsToCollect.svelte']!)![0]
   const refusal = /&quot;(There can.*?)&quot;|"(There can.*?)"/.exec(shows.files['out/desk/typescript/rules/shop-s007.ts']!.replace(/<[^>]*>/g, ''))!
   return {
-    thing: { html: line('shop.given', 'A repair has'), code: code('things/repair.ts').split('\n')[0]! }, start: { html: line('desk.given', 'Each repair in waiting'), code: code('buttons/start-repair.ts') }, limit: { html: line('shop.given', 'Refuse anything'), code: code('rules/shop-s007.ts') },
+    thing: { html: line('shop.given', 'A repair has'), code: code('things/repair.ts').split('\n')[0]! }, start: { html: line('desk.given', 'Each repair in waiting'), code: code('buttons/start-repair.ts') }, limit: { html: line('shop.given', 'Never allow'), code: code('rules/shop-s007.ts').split('\n').slice(1).join('\n') },
+    belongs: line('shop.given', 'A repair has'), follows: line('shop.given', 'Whenever a customer'), all: [...shows.lines['shop.given']!, ...shows.lines['desk.given']!].filter((x) => x.statement).length, tried: Number(/in all (\d+) changes/.exec(shows.runs.first!.out)![1]),
     mine, count: shows.count, refusal: (refusal[1] ?? refusal[2])!.replace('&#39;', "'").replace("'", '’'), board: shows.runs.ai!.lines['desk.given']!.at(-1)!.html, green: shows.runs.asked!.lines['desk.given']!.at(-1)!.html,
   }
 }

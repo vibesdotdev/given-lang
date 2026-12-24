@@ -7,7 +7,7 @@ Given repairs from @db.repairs.
 Get repairs with stage equals started as repairs in progress.
 Get repairs with stage equals ready as repairs to collect.
 
-Refuse anything that leaves more than 2 repairs in progress.
+Never allow more than 2 repairs in progress.
 Only remove a repair when its stage equals ready.
 Whenever a customer is removed, remove that customer's repairs.
 There are never more than 2 repairs in progress.

@@ -18,7 +18,7 @@ const CAUSES: [start: string, kind: string, does: string][] = [
   ['Get repairs with stage equals started', 'A group', 'A list that keeps itself up to date. A repair is in it for as long as its stage is “started”.'],
   ['Get repairs with stage equals ready', 'A group', 'A list that keeps itself up to date. A repair is in it for as long as its stage is “ready”.'],
   ['Get repairs with stage equals waiting', 'A group', 'Only the desk needs this list, so it’s said here and not in shop.given.'],
-  ['Refuse anything', 'A rule', 'Whatever would make a third is undone as a whole, whichever button, form or app it came from. Whoever did it is told why.'],
+  ['Never allow', 'A rule', 'Whatever would make a third is undone as a whole, whichever button, form or app it came from. Whoever did it is told why.'],
   ['Only remove a repair', 'A rule', 'A repair that isn’t ready can’t be removed, by anybody or anything.'],
   ['Whenever a customer', 'What follows', 'Removing a customer removes their repairs in the same step, or nothing at all.'],
   ['There are never', 'A promise', 'This makes no code. Given has to show that it’s always true, and stops the build if it isn’t.'],
@@ -107,11 +107,11 @@ export async function shop(at: string) {
   const cut = (start: RegExp) => (to: string) => swap(to, 'shop.given', start, '')
   const build = ['build', 'desk.given'], heading = 'out/desk/svelte/RepairsToCollect.svelte', button = 'out/desk/typescript/buttons/start-repair.ts'
   const runs = Object.fromEntries(await Promise.all([
-    after('no-limit', cut(/^Refuse anything.*\n/m), ['check', 'shop.given'], 1),
+    after('no-limit', cut(/^Never allow.*\n/m), ['check', 'shop.given'], 1),
     after('no-follow', cut(/^Whenever a customer.*\n/m), ['check', 'shop.given'], 1),
     after('again', () => {}, build),
     after('reworded', (to) => swap(to, 'shop.given', 'remove that customer\'s repairs', 'remove repairs with customer equals that customer'), build),
-    after('three', (to) => { swap(to, 'shop.given', 'Refuse anything that leaves more than 2', 'Refuse anything that leaves more than 3'); swap(to, 'shop.given', 'never more than 2', 'never more than 3') }, build),
+    after('three', (to) => { swap(to, 'shop.given', 'Never allow more than 2', 'Never allow more than 3'); swap(to, 'shop.given', 'never more than 2', 'never more than 3') }, build),
     after('edited', (to) => swap(to, heading, '>Repairs to collect</h2>', '>Ready for you</h2>'), build),
     after('broken', (to) => swap(to, button, 'stage: "started"', 'stage: "ready"'), build, 1),
   ])) as Record<string, Run>
@@ -126,7 +126,7 @@ export async function shop(at: string) {
 }
 export type Shows = Awaited<ReturnType<typeof shop>>['shows']
 
-const BOARD = `<!-- Show repairs on a board that I can drag between stages. -->
+const BOARD = `<!-- Show repairs on a board, and let me drag them from stage to stage. -->
 <script lang="ts">
   import { change } from './logic/given'
   import { repairs } from './logic/things/repair'
@@ -170,7 +170,7 @@ function sketches(lines: Record<string, Line[]>): Record<string, Run> {
     const was = lines[file] ?? [], from = was.length
     return { [file]: [...was, ...added.map((a, i) => ({ n: from + i + 1, html: (a.deep ? '  ' : '') + ink(a.text, known), statement: from + i + 1, kind: a.kind, does: a.does, files: a.files ?? [], holds: [] }))] }
   }
-  const board = 'out/desk/svelte/RepairBoard.svelte', css = 'out/desk/svelte/look/start-button.css', says = { text: 'Show repairs on a board that I can drag between stages.', kind: 'Your AI writes this', files: [board], does: 'Given has no pattern for a board you can drag. It works out what must be true: each repair is on it once, under its stage; dropping one changes its stage and nothing else; a refused move goes back, and says why. Then your AI writes it.' }
+  const board = 'out/desk/svelte/RepairBoard.svelte', css = 'out/desk/svelte/look/start-button.css', says = { text: 'Show repairs on a board, and let me drag them from stage to stage.', kind: 'Your AI writes this', files: [board], does: 'Given has no pattern for a board you can drag. It works out what must be true: each repair is on it once, under its stage; dropping one changes its stage and nothing else; a refused move goes back, and says why. Then your AI writes it.' }
   const tried = 'try 1  refused\n       Two repairs are started. A third is dropped on "started".\n       The rule in shop.given refuses it, but the board shows it there.\n       Sent back with these steps.'
   const sketch = (command: string, out: string, rest: Omit<Run, 'command' | 'out' | 'sketch'>): Run => ({ command, out: answer(out), sketch: true, ...rest })
   return {

@@ -175,7 +175,7 @@ pub fn move_all(mut all: [Moves], dt: f32) -> bool {
     let busy = false
     for i in 0..all.len() {
         let x = motion.Value { x: all[i].x, v: all[i].v, to: all[i].to }
-        if motion.advance(mut x, motion.Spring { duration: 0.6, bounce: 0.1 }, dt, 0.004) { busy = true }
+        if motion.advance(mut x, motion.Spring { duration: 0.9, bounce: 0.06 }, dt, 0.004) { busy = true }
         all[i] = Moves { x: x.x, v: x.v, to: x.to }
     }
     busy
