@@ -6,11 +6,13 @@ import { basename, delimiter, join } from 'node:path'
 export type Place = {
   getByRole(role: string, how?: { name?: string | RegExp; exact?: boolean }): Place
   locator(what: string): Place
+  getByLabel(text: string): Place
   filter(how: { hasText: string | RegExp }): Place
   nth(n: number): Place
   count(): Promise<number>
   click(): Promise<void>
   focus(): Promise<void>
+  press(key: string): Promise<void>
   check(): Promise<void>
   fill(text: string): Promise<void>
   pressSequentially(text: string): Promise<void>
@@ -18,6 +20,7 @@ export type Place = {
   inputValue(): Promise<string>
   isChecked(): Promise<boolean>
   isVisible(): Promise<boolean>
+  innerText(): Promise<string>
   textContent(): Promise<string | null>
   allTextContents(): Promise<string[]>
   evaluate<R>(run: (e: HTMLElement) => R): Promise<R>

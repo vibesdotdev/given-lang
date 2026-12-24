@@ -191,6 +191,7 @@ pub struct Spec {
     page: Vec<Own<Meaning>> = [],
     buttons: Vec<Own<Button>> = [],
     examples: Vec<Own<Example>> = [],
+    elsewhere: Vec<(str, str)> = [], // sections of the page that another target writes, and which
     place: Option<(str, str)> = .None, // where it is today, and the statement that says so
 }
 

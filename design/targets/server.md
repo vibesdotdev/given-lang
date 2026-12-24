@@ -121,6 +121,21 @@ After `given add svelte`, `given add typescript` and `given add blood` this work
 - **What day it is** comes from the zone files of the computer it runs on. When those don't have the place in the sentence, it says so and doesn't start.
 - **It can't do these yet:** keep something from someone, and ask a service. An app with a sentence about either of them is refused, with that sentence, before anything is written.
 
+## A section in Blood
+
+```
+Build the page with Svelte.
+Build the section "People" with Blood.
+Build the server with TypeScript.
+```
+
+The section looks and works like the others, and is a program in the browser, made of the Blood in `sections/blood/`. The server can be the one in Blood as well.
+
+- **Making it needs Clang 19 or later, and its lld,** which nothing else here does. Without them `given build` says so, with the line that asked for it, and writes nothing. Whoever gets the app when it was built needs neither.
+- **It is about 140 KB on the page,** or 104 KB before it is text. In a list of 1,000, what somebody adds is there after about 75 ms, and after about 50 when all of the page is in Svelte.
+- **It can't have these yet:** cards or a table, a form to change something, a list to look in, and a form that a button opens. Each is refused with its sentence.
+- **It takes a server.** A page that keeps things by itself is in one language.
+
 ## What isn't there
 
 - **It only answers this computer, for nobody can sign in.** `who.ts` says that everybody is nobody. Under `given run` a page can say who it is, to try things. Signing in is being designed, and until it is there the server listens to 127.0.0.1 alone and there is no setting for more.
@@ -130,4 +145,4 @@ After `given add svelte`, `given add typescript` and `given add blood` this work
 - **Only a list with "… at a time" is long.** Any other is sent whole, each time something in it changes, and so are the people that a form or a filter has to choose from. Ten thousand of those is about where that stops being pleasant.
 - **It is for one server.** All there is is in its memory, and with 100,000 issues a change takes about a second, as every rule looks through all of them.
 - **What it answered is remembered until it stops,** the last thousand times. A page that asks again after the server was started anew can have its change made twice.
-- **A section or a button in another language** is read, and refused as something that isn't there yet.
+- **A button in another language** is read, and refused as something that isn't there yet.

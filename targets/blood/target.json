@@ -2,7 +2,7 @@
   "name": "blood",
   "version": "0.1.0",
   "form": 4,
-  "can": ["rules", "serving"],
+  "can": ["rules", "serving", "sections"],
   "keeps": ["sqlite"],
   "inside": true,
   "patterns": "patterns",
@@ -24,5 +24,18 @@
     "makes": ["blood", "build", "--dev", "app.server.main", "-o=«made»"],
     "tries": ["«made»", "«port»", "--try"],
     "run": { "start": ["«made»", "«port»", "«mode»", "--data", "«data»", "--name", "«app»"], "reloads": false }
+  },
+  "sections": {
+    "files": [
+      { "write": "package.blood", "by": "section-package" },
+      { "write": "view.blood", "copy": "files/view.blood" },
+      { "write": "section.blood", "by": "section-file" },
+      { "write": "section.js", "copy": "files/section.js" }
+    ],
+    "makes": ["sh", "./section.sh", "«made»"],
+    "needs": [
+      { "program": "clang", "or": ["clang-22", "clang-21", "clang-20", "clang-19"], "name": "Clang", "least": "19", "from": "https://clang.llvm.org" },
+      { "program": "wasm-ld", "or": ["wasm-ld-22", "wasm-ld-21", "wasm-ld-20", "wasm-ld-19"], "name": "lld, the linker that goes with Clang", "from": "https://lld.llvm.org" }
+    ]
   }
 }

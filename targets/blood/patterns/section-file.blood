@@ -3,9 +3,12 @@ namespace section
 // Parts of a page that is written in something else. Each is a function from what there is to see to HTML, and what someone can do is
 // in that HTML too: section.js asks for it. Nothing is decided here. The rules are the server's.
 
+/// In place of what whoever is looking may not see.
+const HIDDEN: str = «dollars quoted html page.words.hidden»
+
 «each s in sections»
 «show s.says as about»
-fn section_«s.at»(v: std.json.Value, mut out: std.bytes.Bytes) needs { Browser } {
+fn section_«s.at»(v: std.json.Value, mut out: std.bytes.Bytes) needs { Browser } fails { Odd } {
     out.push_str(r#"<h2 id="«s.id»">«html s.title»</h2>"#)
     «each p in s.parts»
     «show p as part»
@@ -18,7 +21,7 @@ fn section_«s.at»(v: std.json.Value, mut out: std.bytes.Bytes) needs { Browser
     let out = std.bytes.Bytes.new()
     let v = std.json.decode_value_bytes(seen, 16) ?? { return 0 }
     «each s in sections»
-    if at == «s.at» { section_«s.at»(v, mut out) }
+    if at == «s.at» { try { section_«s.at»(v, mut out)? } catch { Odd { .. } => out.clear() } }
     «end»
     let all = out.view_of()
     if all.len() <= into.len() { for i in 0..all.len() { into[i] = all[i] } }

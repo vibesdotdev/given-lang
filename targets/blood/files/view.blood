@@ -9,16 +9,16 @@ fn member(v: std.json.Value, key: str) -> Option<view std.json.Value> {
     if v is .Object { keys, values } { for i in 0..keys.len() { if keys[i] == key { return .Some(values[i]) } } }
     .None
 }
-fn rows_in(v: std.json.Value, a: str, b: str) -> [std.json.Value] {
-    let all = member(v, a) ?? { return [] }
-    match member(all, b) ?? { return [] } { .List { items } => std.buf.view_of(items), _ => [] }
-}
+/// The page didn't say what it always says, so nobody can show anything of it.
+pub struct Odd { pub what: str }
+fn need(v: std.json.Value, key: str) -> view std.json.Value fails { Odd } { let .Some(x) = member(v, key) else { fail Odd { what: key.clone() } }; x }
+fn items(v: std.json.Value) -> [std.json.Value] fails { Odd } { match v { .List { items } => std.buf.view_of(items), _ => fail Odd { what: "a list" } } }
 /// Everything there is of one thing, as far as whoever is looking may see it.
-fn all_of(v: std.json.Value, set: str) -> [std.json.Value] { rows_in(v, "world", set) }
+fn all_of(v: std.json.Value, set: str) -> [std.json.Value] fails { Odd } { items(need(need(v, "world")?, set)?)? }
 fn whole(v: std.json.Value) -> i64 { match v { .Number { value } => std.num.parse_i64(value.text) ?? 0, _ => 0 } }
 fn id_in(x: std.json.Value) -> i64 { match member(x, "id") { .Some(y) => whole(y), _ => 0 } }
 /// The ones that are in a list which a sentence made.
-fn ids_in(v: std.json.Value, set: str) -> Vec<i64> { let out: Vec<i64> = []; for x in rows_in(v, "sets", set) { out.push(whole(x)) }; out }
+fn ids_in(v: std.json.Value, set: str) -> Vec<i64> fails { Odd } { let out: Vec<i64> = []; for x in items(need(need(v, "sets")?, set)?)? { out.push(whole(x)) }; out }
 /// What is in a field, and nothing when whoever is looking may not see that.
 fn said_in(x: std.json.Value, name: str) -> Option<str> { match member(x, name) ?? { return .None } { .Str { value } => .Some(value.clone()), .Number { value } => .Some(value.text.clone()), _ => .None } }
 fn number_in(x: std.json.Value, name: str) -> Option<i64> { match member(x, name) { .Some(y) => .Some(whole(y)), _ => .None } }

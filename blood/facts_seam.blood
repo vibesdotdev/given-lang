@@ -26,13 +26,13 @@ namespace given.english
 //
 // How they talk to each other is in design/targets/server.md. This is `false` when an app is written as a whole.
 
-/// Which side of it is being written, or all of it at once.
+/// Which side of it is being written, or all of it at once, or sections of a page that is somebody else's.
 @derive(Copy, Eq)
-pub enum Side { Whole, Page { finds: bool }, Server { finds: bool } }
+pub enum Side { Whole, Sections, Page { finds: bool }, Server { finds: bool } }
 fn Side.of_page(x: Side) -> bool { x is .Page { .. } }
 fn Side.of_server(x: Side) -> bool { x is .Server { .. } }
 /// Does the server look for things, for the page?
-fn Side.finds(x: Side) -> bool { match x { .Whole => false, .Page { finds } => finds, .Server { finds } => finds } }
+fn Side.finds(x: Side) -> bool { match x { .Whole | .Sections => false, .Page { finds } => finds, .Server { finds } => finds } }
 
 struct SeamList { thing: str, shown: Vec<str> = [], whole: Vec<str> = [], reads: Vec<str> = [], says: Vec<str> = [] }
 struct Seam { s: Spec, finds: bool, parts: Vec<given.patterns.Fact> = [], ones: Vec<given.patterns.Fact> = [], near: Vec<given.patterns.Fact> = [], counts: Vec<given.patterns.Fact> = [], lists: Vec<SeamList> = [], numbers: Vec<str> = [], adds: Vec<given.patterns.Fact> = [], changes: Vec<given.patterns.Fact> = [], boxes: Vec<str> = [], presses: Vec<u64> = [] }

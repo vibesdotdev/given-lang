@@ -6,9 +6,12 @@ namespace given
 // what everyone would see after it has to be what the sentences say.
 
 /// `page_in` and `server_in`: the folders in out/NAME that they are written in.
-pub struct Together { page: given.english.Kit, server: given.english.Kit, serve: given.english.Serving, page_in: str, server_in: str }
+/// `parts`: those that write sections of the page, and `sections` which these are, by their titles.
+pub struct Together { page: given.english.Kit, server: given.english.Kit, serve: given.english.Serving, page_in: str, server_in: str, parts: Vec<PartOf> = [], sections: Vec<(str, str)> = [] }
+/// `at`: where it was asked for.
+struct PartOf { kit: given.english.Kit, how: given.english.InSections, at: str }
 fn Together.said(t: Together) -> str { "${t.page.name} and ${t.server.name}" }
-fn Together.same(t: Together, o: Together) -> bool { t.page.said() == o.page.said() && t.server.said() == o.server.said() }
+fn Together.same(t: Together, o: Together) -> bool { t.page.said() == o.page.said() && t.server.said() == o.server.said() && t.sections == o.sections && std.text.join(t.parts.map { p => p.kit.said() }, " ") == std.text.join(o.parts.map { p => p.kit.said() }, " ") }
 
 /// Something is written for a page beside a server, by it or by what it builds on.
 priv fn writes_asking(k: given.english.Kit) -> bool { !k.asking.is_empty() || (k.under.any { u => writes_asking(u) }) }
@@ -25,12 +28,21 @@ fn together(app: str, spec: given.english.Spec) -> Option<Together> needs { std.
     if server.is_empty() { return .None }
     let page = who_makes(parts, .Page)
     let line: u64 = 0
+    let others: Vec<PartOf> = []
+    let sections: Vec<(str, str)> = []
     let page_line: u64 = 0
     for p in parts {
         match p.what {
             .Server => line = p.line
             .Page => page_line = p.line
-            .Section { .. } | .Button { .. } => { let whole = if p.what is .Section { .. } { page } else { server }; if p.with != whole { fail Halt { why: "$at:${p.line} I can't put a part in ${shown_as(p.with)} into what ${shown_as(whole)} makes yet, so nothing was written. Without this line the app can be built." } } }
+            .Section { title } => if p.with != page {
+                sections.push((title.clone(), p.with.clone()))
+                if (others.any { o => o.kit.name == p.with }) { continue }
+                let k = added_kit(p.with, app, at, p.line)?
+                let .Some(how) = k.sections else { fail Halt { why: "$at:${p.line} ${shown_as(p.with)} can have sections of another target on its pages, and can't write one for somebody else's." } }
+                others.push(PartOf { kit: k.clone(), how: how.clone(), at: "$at:${p.line}" })
+            }
+            .Button { .. } => { let whole = server; if p.with != whole { fail Halt { why: "$at:${p.line} I can't put a part in ${shown_as(p.with)} into what ${shown_as(whole)} makes yet, so nothing was written. Without this line the app can be built." } } }
             _ => {}
         }
     }
@@ -39,7 +51,7 @@ fn together(app: str, spec: given.english.Spec) -> Option<Together> needs { std.
     let s = added_kit(server, app, at, line)?
     let .Some(serve) = s.serve else { fail Halt { why: "$at:$line ${shown_as(server)} can't be a server." } }
     if !p.does("asking") || !writes_asking(p) { fail Halt { why: "$at:$page_line ${shown_as(page)} can't ask a server for changes, so its page can't have one." } }
-    .Some(Together { page: p, serve: serve.clone(), page_in: page.clone(), server_in: if server == page { "$server-server" } else { server }, server: s })
+    .Some(Together { page: p, serve: serve.clone(), page_in: page.clone(), server_in: if server == page { "$server-server" } else { server }, server: s, parts: others, sections })
 }
 
 /// How building went, for each of them. How it was tried is in that of the page.
@@ -63,6 +75,8 @@ fn BothBuilt.all(b: BothBuilt) -> given.english.Built {
 /// Writes both aside, holds them to the sentences together, and puts them in `dir` only when they do what those say.
 fn Together.build(t: Together, path: str, spec: given.english.Spec, dir: str, mut lock: given.english.Lock, upto: u64) -> BothBuilt needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Net } fails { Halt, Odd, given.english.Stopped, std.sys.IoError } {
     if spec.bare_header() is .Some(n) { fail Halt { why: "Statement $n asks for a header, and nothing says what is in it. Say what the page is called: \"The page is called \"…\".\"" } }
+    let spec = given.english.Spec { elsewhere: t.sections.clone(), ..spec.clone() }
+    let used: Vec<str> = []
     let built: Vec<given.english.Built> = []
     let puts: Vec<given.english.Placing> = []
     let now: Vec<(str, str)> = []
@@ -71,6 +85,7 @@ fn Together.build(t: Together, path: str, spec: given.english.Spec, dir: str, mu
     let all: Vec<(str, Vec<given.english.File>)> = []
     for x in [(t.page.clone(), t.page_in.clone(), given.english.Side.Page { finds: t.finds() }), (t.server.clone(), t.server_in.clone(), given.english.Side.Server { finds: t.finds() })] {
         let units = x.0.units(spec, given.english.own_patterns(folder_of(path), x.0.name)?, [], x.2)?
+        if x.2.of_page() { for p in t.parts { for f in t.section_files(p, spec, path, dir, lock, mut used)? { units.push(f.clone()) } } }
         units.sort_by { (a: given.english.File, b: given.english.File) -> Ordering => a.path.cmp(b.path) }
         all.push((x.1.clone(), move units))
     }
@@ -102,7 +117,7 @@ fn Together.build(t: Together, path: str, spec: given.english.Spec, dir: str, mu
     if !out.page.wrong.is_empty() || !out.page.broken.is_empty() { return out }
     puts[0].done("$dir/${t.page_in}")?
     puts[1].done("$dir/${t.server_in}")?
-    t.only_made("$dir/${t.server_in}", dir)?
+    t.only_made("$dir/${t.server_in}", dir, used)?
     lock.now_built(given.english.Output { target: t.page_in.clone(), files: puts[0].now.clone(), agrees })
     lock.now_built(given.english.Output { target: t.server_in.clone(), files: puts[1].now.clone(), agrees: .None })
     out
@@ -116,18 +131,56 @@ fn Together.build_now(t: Together, path: str, spec: given.english.Spec, dir: str
     out
 }
 
-/// What the program that this server is made into is called: by all it is made of, so that the one that was tried is the one that is started.
-priv fn Together.made_name(t: Together, server: str) -> str needs { std.sys.Fs } fails { given.english.Stopped, std.sys.IoError } {
-    let all: Vec<given.english.File> = [given.english.File { path: "", text: std.text.join(t.serve.makes, " ") }]
-    all.append_move(given.english.folder_files(server)?)
+/// All that a target writes for its sections of the page. What it makes of that is there as a text too, so that nothing has to be made again
+/// where the page is put together.
+priv fn Together.section_files(t: Together, p: PartOf, spec: given.english.Spec, path: str, dir: str, lock: given.english.Lock, mut used: Vec<str>) -> Vec<given.english.File> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Halt, given.english.Stopped, std.sys.IoError } {
+    let folder = given.english.sections_in(p.kit.name)
+    let files = p.kit.sections_of(shown_as(p.kit.name), spec, given.english.own_patterns(folder_of(path), p.kit.name)?)?.map { f => given.english.File { path: "$folder/${f.path}", text: f.text.clone() } }
+    if p.how.makes.is_empty() { return files }
+    // One that was edited by hand is what counts.
+    let edited = given.english.placing(files, "$dir/${t.page_in}", lock.built_for(t.page_in).files, false)?.edited
+    let from = files.map { f => given.english.File { path: f.path.clone(), text: if edited.contains(f.path) { std.sys.Fs.read_text("$dir/${t.page_in}/${f.path}") ?? f.text.clone() } else { f.text.clone() } } }
+    let name = "${name_of(p.how.makes, from)}.section"
+    used.push(name.clone())
+    let made = "$dir/.given/made/$name"
+    if !std.sys.Fs.exists(made)? {
+        let needs = p.kit.needs.clone()
+        needs.append_move(p.how.needs.clone())
+        let gone = given.english.missing(needs, true)
+        if !gone.is_empty() { fail Halt { why: "${p.at} Nothing was written, because a section in ${shown_as(p.kit.name)} needs ${std.text.join(gone, "\n  and ")}" } }
+        let aside = "$dir/.given/making"
+        given.english.stays_in(".given/making", dir)? // as all that is in it is removed
+        if std.sys.Fs.exists(aside)? { std.sys.Fs.remove_tree(aside)? }
+        for f in from { given.english.write("$aside/${f.path}", f.text)? }
+        let at = "$aside/$folder"
+        made_into(p.kit, p.how.makes, needs, at, "$made", "a section of the page")?
+        std.sys.Fs.remove_tree(aside)?
+    }
+    files.push(given.english.File { path: "$folder/made.js", text: "// What is beside this, made into a program for the browser by \"given build\".\nexport default '${given.english.as_base64(std.sys.Fs.read(made)?)}'\n" })
+    files
+}
+/// What something is called that is made: by all it is made of, so that the one that was tried is the one that is started.
+priv fn name_of(makes: Vec<str>, files: Vec<given.english.File>) -> str {
+    let all: Vec<given.english.File> = [given.english.File { path: "", text: std.text.join(makes, " ") }]
+    all.append_move(files.clone())
     given.english.cut(given.english.files_hash(all), 0, 16)
+}
+priv fn Together.made_name(t: Together, server: str) -> str needs { std.sys.Fs } fails { given.english.Stopped, std.sys.IoError } { name_of(t.serve.makes, given.english.folder_files(server)?) }
+/// Has a target make one program of what is in a folder.
+priv fn made_into(k: given.english.Kit, makes: Vec<str>, needs: Vec<given.english.NeededProgram>, dir: str, made: str, what: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Halt, given.english.Stopped, std.sys.IoError } {
+    std.sys.Fs.make_dir_all(given.english.folder(made))?
+    let words = in_words(k.from_there(makes), [("dir", .Text(dir.clone())), ("made", .Text("$made.new"))])?
+    std.sys.Stdio.eprintln("${k.name} makes a program of $what, which can take some minutes …")
+    let child = started(words, needs, k.name, dir, true)? // what goes wrong is said where everybody sees it, and it may take as long as it takes
+    let ok = std.sys.IoChild.wait(move child)? == std.sys.Exit.Code { code: 0 }
+    if !ok || !std.sys.Fs.exists("$made.new")? { fail Halt { why: "${std.text.upper(given.english.cut(what, 0, 1))}${given.english.cut(what, 1, what.len)} can't be made into a program: ${std.text.join(words, " ")}\nWhat went wrong is above." } }
+    std.sys.Fs.rename("$made.new", made)?
 }
 /// Where that program is, and makes it when it isn't there. A target that needs none has nowhere.
 fn Together.made(t: Together, server: str, dir: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Halt, given.english.Stopped, std.sys.IoError } {
     if t.serve.makes.is_empty() { return "" }
     let made = "$dir/.given/made/${t.made_name(server)?}"
     if std.sys.Fs.exists(made)? { return made }
-    std.sys.Fs.make_dir_all("$dir/.given/made")?
     // Packages first: whoever cleaned up after another app may have taken them away.
     if !t.serve.gets.is_empty() {
         let words = in_words(t.server.from_there(t.serve.gets), [("dir", .Text(server.clone()))])?
@@ -135,20 +188,15 @@ fn Together.made(t: Together, server: str, dir: str) -> str needs { std.sys.Env,
         let there = std.sys.IoChild.wait(move child)? == std.sys.Exit.Code { code: 0 }
         if !there { fail Halt { why: "What the server needs can't be had: ${std.text.join(words, " ")}\nWhat went wrong is above." } }
     }
-    let words = in_words(t.server.from_there(t.serve.makes), [("dir", .Text(server.clone())), ("made", .Text("$made.new"))])?
-    std.sys.Stdio.eprintln("${t.server.name} makes a program of the server, which can take some minutes …")
-    let child = started(words, t.server.needs, t.server.name, server, true)? // what goes wrong is said where everybody sees it, and it may take as long as it takes
-    let ok = std.sys.IoChild.wait(move child)? == std.sys.Exit.Code { code: 0 }
-    if !ok || !std.sys.Fs.exists("$made.new")? { fail Halt { why: "The server can't be made into a program: ${std.text.join(words, " ")}\nWhat went wrong is above." } }
-    std.sys.Fs.rename("$made.new", made)?
+    made_into(t.server, t.serve.makes, t.server.needs, server, made, "the server")?
     made
 }
 /// Removes those that were made of something else, which nothing starts any more.
-priv fn Together.only_made(t: Together, server: str, dir: str) needs { std.sys.Fs } fails { given.english.Stopped, std.sys.IoError } {
+priv fn Together.only_made(t: Together, server: str, dir: str, used: Vec<str>) needs { std.sys.Fs } fails { given.english.Stopped, std.sys.IoError } {
     let at = "$dir/.given/made"
-    if t.serve.makes.is_empty() || !std.sys.Fs.exists(at)? { return }
-    let name = t.made_name(server)?
-    for e in std.sys.Fs.list(at)? { if e.name != name { std.sys.Fs.remove_tree("$at/${e.name}") ?? () } }
+    if !std.sys.Fs.exists(at)? { return }
+    let name = if t.serve.makes.is_empty() { "" } else { t.made_name(server)? }
+    for e in std.sys.Fs.list(at)? { if e.name != name && !used.contains(e.name) { std.sys.Fs.remove_tree("$at/${e.name}") ?? () } }
 }
 /// Until the server answers. Otherwise, why it won't.
 priv fn Together.waits(t: Together, mut child: std.sys.IoChild, port: u16) -> str needs { std.sys.Net, std.sys.Clock, std.sys.Process } {

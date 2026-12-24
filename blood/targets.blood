@@ -27,13 +27,16 @@ pub struct Running { files: Vec<Wrote> = [], install: Vec<str> = [], installs: s
 /// `gets`: what gets the packages that needs.
 /// `makes`: what makes one program of all that, which is «made» in the others. It is made once, for as long as what it is made of stays the same.
 pub struct Serving { files: Vec<Wrote>, gets: Vec<str> = [], makes: Vec<str> = [], tries: Vec<str>, run: Running }
+/// How it writes sections for a page that is another target's: design/targets/folder.md. `makes` makes one program of `files`, which is then
+/// beside them as made.js, and `needs` is what only that takes.
+pub struct InSections { files: Vec<Wrote>, makes: Vec<str> = [], needs: Vec<NeededProgram> = [] }
 /// How a page is put in a situation, to be looked at. Without anything to start, Given hands out the files itself.
 pub struct Looking { start: Vec<str> = [], address: str = "", as_run: bool = false }
 pub struct Kit {
     name: str, version: str, can: Vec<str>, form: i64 = 0, keeps: Vec<str> = [], on: Vec<BuiltOn> = [], patterns: str = "", files: Vec<Wrote> = [], program: Vec<str> = [], tell: str = ""
     inside: bool = false, // what writes it is still part of Given
     needs: Vec<NeededProgram> = [], run: Option<Running> = .None, look: Option<Looking> = .None
-    asking: Vec<Wrote> = [], serve: Option<Serving> = .None // what is written in place of `files` when a server has the rules, and how it is one
+    asking: Vec<Wrote> = [], serve: Option<Serving> = .None, sections: Option<InSections> = .None // what is written in place of `files` when a server has the rules, and how it is one
     at: str = "", all: Vec<File> = [], // the folder it is in, and everything there
     under: Vec<Kit> = [] // those it builds on, in the order of `on`
 }
@@ -56,6 +59,7 @@ pub fn Kit.runs(k: Kit) -> Vec<(str, str)> {
         if !s.run.install.is_empty() { out.push(("given run, as a server", std.text.join(s.run.install, " "))) }
         out.push(("given run, as a server", std.text.join(s.run.start, " ")))
     }
+    if k.sections is .Some(s) { if !s.makes.is_empty() { out.push(("given build and run, for a section on another's page", std.text.join(s.makes, " "))) } }
     if k.run is .Some(r) {
         if !r.install.is_empty() { out.push(("given run", std.text.join(r.install, " "))) }
         if !r.compiles.is_empty() { out.push(("given build and run", std.text.join(r.compiles, " "))) }
@@ -201,6 +205,23 @@ fn Kit.has_pattern(k: Kit, name: str) -> bool {
     false
 }
 
+/// What has to be on the computer for it.
+fn Manifest.needed(p: Manifest, v: std.json.Value, of: str) -> Vec<NeededProgram> fails { Stopped } {
+    let out: Vec<NeededProgram> = []
+    for x in p.list(v, "needs", of)? {
+        let what = "something in \"needs\""
+        p.only(x, "program or least name from", what)?
+        let programs: Vec<str> = [p.text(x, "program", what)?]
+        for o in p.texts(x, "or", what)? { programs.push(o.clone()) }
+        let n = NeededProgram { programs, least: p.text(x, "least", what)?, name: p.text(x, "name", what)?, from: p.text(x, "from", what)? }
+        for w in n.programs { if !is_program(w) { fail p.wrong("$what has to be the name of a program: {\"program\": \"node\", \"name\": \"Node\", \"least\": \"22.18\"}.") } }
+        if !n.least.is_empty() && numbers_of(n.least).is_empty() { fail p.wrong("it needs ${n.programs[0]} from \"${n.least}\", which is not a version, such as \"22.18\".") }
+        if n.name.is_empty() { n.name = n.programs[0].clone() }
+        if !n.from.is_empty() && !n.from.starts_with("https://") { fail p.wrong("where to get ${n.name} should start with https://.") }
+        out.push(n)
+    }
+    out
+}
 fn Manifest.running(p: Manifest, r: std.json.Value, k: Kit, what: str) -> Running fails { Stopped } {
     p.only(r, "files install installs compiles start address reloads", what)?
     let run = Running { files: p.wrote(r, k, "files", what)?, install: p.words(r, "install", what)?, installs: p.text(r, "installs", what)?, compiles: p.words(r, "compiles", what)?, start: p.words(r, "start", what)?, address: p.text(r, "address", what)?, reloads: p.yes(r, "reloads", what)? }
@@ -211,6 +232,8 @@ fn Manifest.running(p: Manifest, r: std.json.Value, k: Kit, what: str) -> Runnin
     for w in run.start { try { given.patterns.read_pattern("start", w)? } catch { Stopped { why } => fail p.wrong(why) } }
     run
 }
+/// What a page asks for a section that another target writes.
+const ENTRY: str = "section.js"
 const LOCAL: str = "the \"address\" should be on this computer, at the port that Given picks: \"http://localhost:«port»/\"."
 fn local(address: str) -> bool { address.starts_with("http://localhost:«port»/") || address.starts_with("http://127.0.0.1:«port»/") }
 /// What the files of a target say it is, or what is wrong with it. `called` is what to call it until its name is known.
@@ -221,7 +244,7 @@ pub fn read_kit(all: Vec<File>, at: str, called: str) -> Kit fails { Stopped } {
     if std.text.trim(text).is_empty() { fail p.wrong("there is no $MANIFEST in it, or it is empty. That says what a target is.") }
     let v = std.json.decode_value_bytes(text, 32) ?? { fail p.wrong("its $MANIFEST is not JSON.") }
     let me = MANIFEST
-    p.only(v, "name version form can keeps ways on patterns files program tell inside needs run look asking serve says", me)?
+    p.only(v, "name version form can keeps ways on patterns files program tell inside needs run look asking serve sections says", me)?
     let k = Kit { name: p.text(v, "name", me)?, version: p.text(v, "version", me)?, can: p.texts(v, "can", me)?, keeps: p.texts(v, "keeps", me)?, at: at.clone(), all: all.clone() }
     if !is_target_name(k.name) { fail p.wrong("its \"name\" is \"${k.name}\". It should be small letters, numbers and -, such as \"my-target\".") }
     p.name = k.name.clone()
@@ -268,19 +291,8 @@ pub fn read_kit(all: Vec<File>, at: str, called: str) -> Kit fails { Stopped } {
     if !k.tell.is_empty() && !k.has_pattern(k.tell) { fail p.wrong("it wants to \"tell\" its program what ${k.tell} writes, and there is no such pattern.") }
     k.inside = p.yes(v, "inside", me)?
     for w in k.program { if w.starts_with("./") { if !k.has(cut(w, 2, w.len)) { fail p.wrong("its program is ${cut(w, 2, w.len)}, and there is no such file.") } } }
-    if k.files.is_empty() && k.program.is_empty() && !k.inside && k.on.is_empty() { fail p.wrong("it says no way to write anything: \"patterns\" and \"files\", or a \"program\".") }
-    for x in p.list(v, "needs", me)? {
-        let what = "something in \"needs\""
-        p.only(x, "program or least name from", what)?
-        let programs: Vec<str> = [p.text(x, "program", what)?]
-        for o in p.texts(x, "or", what)? { programs.push(o.clone()) }
-        let n = NeededProgram { programs, least: p.text(x, "least", what)?, name: p.text(x, "name", what)?, from: p.text(x, "from", what)? }
-        for w in n.programs { if !is_program(w) { fail p.wrong("$what has to be the name of a program: {\"program\": \"node\", \"name\": \"Node\", \"least\": \"22.18\"}.") } }
-        if !n.least.is_empty() && numbers_of(n.least).is_empty() { fail p.wrong("it needs ${n.programs[0]} from \"${n.least}\", which is not a version, such as \"22.18\".") }
-        if n.name.is_empty() { n.name = n.programs[0].clone() }
-        if !n.from.is_empty() && !n.from.starts_with("https://") { fail p.wrong("where to get ${n.name} should start with https://.") }
-        k.needs.push(n)
-    }
+    if k.files.is_empty() && k.program.is_empty() && !k.inside && k.on.is_empty() && given.member(v, "sections").is_none() { fail p.wrong("it says no way to write anything: \"patterns\" and \"files\", or a \"program\".") }
+    k.needs = p.needed(v, me)?
     if given.member(v, "run") is .Some(r) {
         let what = "\"run\""
         k.run = .Some(p.running(r, k, what)?)
@@ -296,6 +308,16 @@ pub fn read_kit(all: Vec<File>, at: str, called: str) -> Kit fails { Stopped } {
         if !serve.gets.is_empty() && serve.makes.is_empty() { fail p.wrong("\"serve\" says what it \"gets\", and not what it \"makes\" with that.") }
         if !serve.makes.is_empty() && !(serve.makes.any { w => std.text.contains(w, "«made»") }) { fail p.wrong("\"makes\" of \"serve\" doesn't say where the program goes, which is «made».") }
         k.serve = .Some(serve)
+    }
+    if given.member(v, "sections") is .Some(r) {
+        let what = "\"sections\""
+        p.only(r, "files makes needs", what)?
+        let all = InSections { files: p.wrote(r, k, "files", what)?, makes: p.words(r, "makes", what)?, needs: p.needed(r, what)? }
+        if !(all.files.any { f => f.path == ENTRY }) { fail p.wrong("$what doesn't write $ENTRY, which is what the page asks for it.") }
+        for w in all.makes { try { given.patterns.read_pattern("makes", w)? } catch { Stopped { why } => fail p.wrong(why) } }
+        if !all.makes.is_empty() && !(all.makes.any { w => std.text.contains(w, "«made»") }) { fail p.wrong("\"makes\" of $what doesn't say where the program goes, which is «made».") }
+        if !k.can.contains("sections") { fail p.wrong("it says how it writes \"sections\", and not that it can do that.") }
+        k.sections = .Some(all)
     }
     if given.member(v, "look") is .Some(l) {
         let what = "\"look\""

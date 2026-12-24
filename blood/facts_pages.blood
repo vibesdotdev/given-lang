@@ -76,7 +76,7 @@ fn Telling.pages(mut d: Telling, all: Vec<Address>, start: u64) -> Vec<given.pat
     let out: Vec<given.patterns.Fact> = []
     for i in 0..all.len() {
         let a = all[i].clone()
-        let seen = Telling { here: names[i].clone(), thing: a.thing.clone(), lists: [], forms: [], pieces: [], reads: Reads {}, ..d.clone() }
+        let seen = Telling { here: names[i].clone(), thing: a.thing.clone(), lists: [], forms: [], pieces: [], reads: Reads {}, others: [], ..d.clone() }
         let said: Vec<Meaning> = []
         for p in s.page { if p.n == a.n && (p.m is .Page { .. } | .PageOf { .. }) { said.push(p.m.clone()) } }
         for p in s.page { if p.m is .Put { spot, .. } { if (match spot { .On { page } => a.thing.is_empty() && page == a.name, .Of { thing } => thing == a.thing, _ => false }) { said.push(p.m.clone()) } } }
@@ -115,6 +115,7 @@ fn Telling.pages(mut d: Telling, all: Vec<Address>, start: u64) -> Vec<given.pat
         d.used = seen.used.clone()
         d.pieces.append_move(seen.pieces.clone())
         d.lists.append_move(seen.lists.clone())
+        d.others.append_move(seen.others.clone())
         d.forms.append_move(seen.forms.clone())
     }
     out

@@ -201,7 +201,7 @@ function follows(to: ServerResponse, id: number, look: Look) {
 }
 const KINDS: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' }
 /** No other site can put it in a frame, where somebody could be made to press a button that they don't see. */
-const PAGE = { 'x-frame-options': 'DENY', 'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'" }
+const PAGE = { 'x-frame-options': 'DENY', 'content-security-policy': "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'" }
 /** `asks`: whoever asks wants a page, and not a picture or a script that is missing. */
 function file(folder: string, path: string, asks: boolean, to: ServerResponse) {
   const top = resolve(folder)

@@ -1,0 +1,67 @@
+namespace given.english
+
+// Sections of a page that another target writes: "Build the section "People" with Blood." The page says where each goes, and nothing else about it.
+// What is between them is as little as there can be, so that neither has to know in which language the other is. The section gets a place on the
+// page, all there is to see, and a way to ask for a change: as JSON, by the names that the sentences have, just as a page and its server say it to each
+// other. See design/targets/folder.md.
+
+/// Where a page has the sections of another target.
+pub fn sections_in(name: str) -> str { "sections/$name" }
+
+priv fn fact_at(x: given.patterns.Fact, name: str) -> given.patterns.Fact { if x is .Of(all) { for a in all { if a.0 == name { return a.1.clone() } } }; NO }
+priv fn many_at(x: given.patterns.Fact, name: str) -> Vec<given.patterns.Fact> { match fact_at(x, name) { .Many(all) => all, _ => [] } }
+priv fn is_so(x: given.patterns.Fact) -> bool { match x { .Yes(b) => b, .Text(s) => !s.is_empty(), .Many(all) => !all.is_empty(), .Of(all) => !all.is_empty() } }
+
+/// What this part of a section has that this target doesn't write yet, or nothing.
+fn Kit.not_in_section(k: Kit, part: given.patterns.Fact) -> str {
+    let kind = text_at(part, "kind")
+    if kind.starts_with("list.") && !k.has_pattern("part.$kind") { return "a list as ${given.english.way_said(cut(kind, 5, kind.len).replace("-", " "))}" }
+    if is_so(fact_at(part, "find")) && !k.can.contains("finding") { return "a list in which someone can look for something" }
+    if is_so(fact_at(part, "behind")) && !k.has_pattern("part.form.behind") { return "a form that a button opens" }
+    if !k.has_pattern("part.$kind") { return if kind == "links" { "links to the sections" } else if kind == "pages" { "links to the pages" } else { "this" } }
+    for c in many_at(part, "controls") { if !k.has_pattern("control.${text_at(c, "kind")}") { return "a list with a form to change what is in it" } }
+    ""
+}
+fn Kit.all_not_in(k: Kit, parts: Vec<given.patterns.Fact>, title: str, mut out: Vec<str>) {
+    for p in parts {
+        let kind = text_at(p, "kind")
+        if kind == "row" { k.all_not_in(many_at(p, "parts"), title, mut out); continue }
+        let why = k.not_in_section(p)
+        if why.is_empty() { continue }
+        let says = many_at(p, "says")
+        out.push("In \"$title\", $why${if says.is_empty() { "" } else if says[0] is .Text(s) { ": $s" } else { "" }}")
+    }
+}
+/// The sections that this target, which people know as `called`, writes for somebody else's page, as files that go in a folder of that page.
+pub fn Kit.sections_of(k: Kit, called: str, spec: Spec, own: Vec<File>) -> Vec<File> fails { Stopped } {
+    let .Of(facts) = spec.all_facts([], .Sections) else { return [] }
+    let known = facts.clone()
+    let mine: Vec<given.patterns.Fact> = []
+    for f in facts { if f.0 == "page" { for x in many_at(f.1, "elsewhere") { if text_at(x, "with") == k.name { mine = many_at(x, "sections") } } } }
+    let cant: Vec<str> = []
+    for x in mine { k.all_not_in(many_at(x, "parts"), text_at(x, "title"), mut cant) }
+    if !cant.is_empty() { fail Stopped { why: "Nothing is written, because a section in $called can't have these yet:\n  ${std.text.join(cant, "\n  ")}" } }
+    known.push(("sections", .Many(mine)))
+    held_inside(made_from([(k.name.clone(), k.all.clone())], own, .Of(known), .Sections)?, k.name)?
+}
+
+/// Any bytes as text, which is how a page can have a program among its own files, whatever puts those together.
+pub fn as_base64(b: [u8]) -> str {
+    let letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+    let out = std.bytes.Bytes.new()
+    let i: u64 = 0
+    while i < b.len {
+        let left = b.len - i
+        let n = b[i].to_u64() * 65536 + (if left > 1 { b[i + 1].to_u64() * 256 } else { 0 }) + (if left > 2 { b[i + 2].to_u64() } else { 0 })
+        out.push_byte(letters.byte(n / 262144))
+        out.push_byte(letters.byte(n / 4096 % 64))
+        out.push_byte(if left > 1 { letters.byte(n / 64 % 64) } else { '=' })
+        out.push_byte(if left > 2 { letters.byte(n % 64) } else { '=' })
+        i += 3
+    }
+    std.text.from_utf8_lossy(out)
+}
+test "bytes as text" {
+    for x in [("", ""), ("a", "YQ=="), ("ab", "YWI="), ("abc", "YWJj"), ("abcd", "YWJjZA==")] { assert as_base64(std.bytes.of_str(x.0)) == x.1 }
+    assert as_base64([255, 254, 253, 0]) == "//79AA=="
+}

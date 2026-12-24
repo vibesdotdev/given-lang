@@ -116,7 +116,7 @@ export async function would(work: () => unknown): Promise<Gone | undefined> {
   const all = (list: There<any>) => (answer.removed ?? []).filter((r) => r.set === list.name)
   return Object.assign((list: There<any>, id: number) => all(list).some((r) => r.id === id), { all: (list: There<any>) => all(list).map((r): Row => list.get(r.id) ?? { id: r.id }) })
 }
-type What = { do: string; [key: string]: unknown }
+export type What = { do: string; [key: string]: unknown }
 /** Asks for a change, and says whether it was made. */
 async function ask(what: What): Promise<boolean> {
   if (looking) { looking.answer = send(what, true); return true }
@@ -222,6 +222,10 @@ class Me extends Live<number> {
   /** While you try it, this one is asking. A server that people use doesn't listen to that. */
   signIn(id: number): void { if (id === as) return; as = id; last = { run: '', turn: 0 }; before.clear(); follow(); void look() }
 }
+class Seen extends Live<Said> { protected now() { return view } }
+/** All there is to see, and a way to ask for a change: that is all a section of the page needs that is written in another language. */
+export const seen = new Seen()
+export const request = (what: What): Promise<boolean> => (what.do === 'add' ? add(what as Parameters<typeof add>[0]) : ask(what))
 class Known extends Live<boolean> { protected now() { return isNow() } }
 /** Did the server say what is on the screen now? Until it did, nobody knows what isn't there. */
 export const known = new Known()

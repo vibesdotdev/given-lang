@@ -42,7 +42,7 @@ pub fn made_from(targets: Vec<(str, Vec<File>)>, own: Vec<File>, facts: given.pa
         let all = std.json.decode_value_bytes(files[says].text, 16) ?? { fail odd_target(name, "can't be read as JSON.") }
         try {
             // One that hides nothing would show everything, so it has to say that it can.
-            if hidden.len() > 0 {
+            if hidden.len() > 0 && side != .Sections { // which only shows what a server sends, and that is what keeps it
                 let can = false
                 if given.member(all, "can") is .Some(list) { for x in given.items(list)? { if given.text(x)? == "hiding" { can = true } } }
                 if !can { fail Stopped { why: "Nothing is written, because $name can't keep anything from anyone yet, and would show what these hide:\n  ${std.text.join(hidden, "\n  ")}\nA target that can has \"hiding\" under \"can\" in its target.json." } }
@@ -54,8 +54,9 @@ pub fn made_from(targets: Vec<(str, Vec<File>)>, own: Vec<File>, facts: given.pa
             let wrote: Vec<std.json.Value> = []
             let instead = side.of_page() && given.has(all, "asking")
             let which = if instead { "asking" } else { "files" }
-            if given.has(all, which) || !(given.has(all, "inside") && side.of_server()) { for f in given.items(given.need(all, which)?)? { wrote.push(f.clone()) } }
+            if side != .Sections && (given.has(all, which) || !(given.has(all, "inside") && side.of_server())) { for f in given.items(given.need(all, which)?)? { wrote.push(f.clone()) } }
             if side.of_server() && i == 0 { for f in given.items(given.need(given.need(all, "serve")?, "files")?)? { wrote.push(f.clone()) } }
+            if side == .Sections { if i > 0 { continue }; wrote = []; for f in given.items(given.need(given.need(all, "sections")?, "files")?)? { wrote.push(f.clone()) } }
             for f in wrote {
                 if (i > 0 || side.of_server()) && given.has(f, "alone") { continue }
                 let path = given.text_of(f, "write")?

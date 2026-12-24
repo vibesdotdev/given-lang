@@ -1,8 +1,8 @@
-«show says as about»
+«show says as noted»
 {
-    let rows = all_of(v, «dollars quoted all.name»)
+    let rows = all_of(v, «dollars quoted all.name»)?
     «if list.made»
-    let shown = ids_in(v, «dollars quoted list.name»)
+    let shown = ids_in(v, «dollars quoted list.name»)?
     «end»
     let those: Vec<u64> = []
     for i in 0..rows.len() { «if list.made»if shown.contains(id_in(rows[i])) { those.push(i) }«else»those.push(i)«end» }
@@ -11,7 +11,7 @@
     «end»
     «each c in controls»
     «if c.only»
-    let only_«snake c.only.name» = ids_in(v, «dollars quoted c.only.name»)
+    let only_«snake c.only.name» = ids_in(v, «dollars quoted c.only.name»)?
     «end»
     «end»
     «if order»

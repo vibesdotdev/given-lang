@@ -39,10 +39,11 @@ A key that means nothing is refused too, as a misspelt one would otherwise do no
 | `run` | how to start what it wrote, below |
 | `asking` | what it writes in place of `files` when a server has the rules. Only with `asking` in `can`. What builds on it gets this too |
 | `serve` | how it is a server, below. Has to be there with `serving` |
+| `sections` | what it writes for a section on somebody else's page, below |
 | `look` | how a page is opened to be looked at. `true`: as it is run. `{"start", "address"}`: another way. `{}`: Given hands out the files itself. `given build --look` uses the last two. The first can't be used yet |
 | `inside` | Given's own writer still does the rules, and as a server the patterns do what goes around them. Only for names that Given knows |
 
-It `can` do any of: `rules` (apply them), `keeping` (keep things), `pages`, `finding` (search, filter and sort a list, and show some of it at a time; a server that says it does that for the page, see [long lists](server.md#long-lists)), `hiding` (keep from someone what they may not see), `sections` (share a page with another target), `serving` (be a server), `services` (as a server, wait for what a service such as `@bank.charge` answers), `asking` (have a button on somebody
+It `can` do any of: `rules` (apply them), `keeping` (keep things), `pages`, `finding` (search, filter and sort a list, and show some of it at a time; a server that says it does that for the page, see [long lists](server.md#long-lists)), `hiding` (keep from someone what they may not see), `sections` (have a section of another target on its pages, and with `sections` below write one for somebody else's), `serving` (be a server), `services` (as a server, wait for what a service such as `@bank.charge` answers), `asking` (have a button on somebody
 else's server, by asking that for changes), `running`, and `reading` (read code back). What the targets it builds on can do, it can too.
 
 ## How it is run
@@ -66,6 +67,23 @@ else's server, by asking that for changes), `running`, and `reading` (read code 
 - In `look`, `«told»` is a file with what `tell` wrote, and `«from»` the folder that Given was asked from.
 - `«port»` is one that was free, `«app»` the name of the app and `«built»` the folder. The address is always on this computer. It is said once a page that is asked for there is answered with less than 500.
 - `reloads`: it notices new files by itself. Otherwise it is stopped and started again.
+
+## How it writes a section of somebody else's page
+
+```json
+"sections": {
+  "files": [{ "write": "section.blood", "by": "section-file" }, { "write": "section.js", "copy": "files/section.js" }],
+  "makes": ["sh", "./section.sh", "«made»"],
+  "needs": [{ "program": "clang", "or": ["clang-19"], "least": "19", "from": "https://clang.llvm.org" }]
+}
+```
+
+- `files` go in `sections/NAME/` of what the page's target writes. Their patterns know what those of a page know, and `sections`: the ones that are asked of this target, each with its `at`, `title` and `parts`.
+- One of them has to be `section.js`, which exports `section(at, place, ask)`. It puts section `at` in the element `place`, with its heading, and gives back `seen(view)`, which is told all there is to see each time that is something else, and `end()`. `ask` takes a change, `{ do: 'press', button, id }`, `{ do: 'add', set, with }` or `{ do: 'set', set, id, with }`, and says whether it was made. It decides nothing: the server asks every rule.
+- `makes`, if something has to be made of those files, is run in their folder and writes the file `«made»`. The page gets that as `made.js`, whose default export is all of it in base64. It is made again only when a file it is made of changes, so whoever has it needs nothing of `needs`.
+- What a part or a box of a section has no pattern for, `part.…` or `control.…`, is refused with its sentence before anything is written. So is a list to look in, unless `finding` is in `can`.
+
+The page's target has `sections` in `can`, and gets such a section as the part `section.elsewhere`, with the target it is `with` and its `at`. `page.elsewhere` has all of them, for each target.
 
 ## How it is a server
 

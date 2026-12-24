@@ -19,7 +19,7 @@ fn Spec.reads_fact(s: Spec, r: Reads) -> given.patterns.Fact {
 /// A page that is being told, from top to bottom. Its lists and forms are also told by themselves, for a target with a file for each.
 /// `owners`: which page each section is on, `here`: the page being told, or nothing for the header and an app of one page, and `thing` is what that page is for each of.
 /// `ways`: how a list is shown, where a look says otherwise than its sentence: "cards" is of the kind list.cards, which has a pattern of its own.
-struct Telling { s: Spec, sent: bool = false, titles: Vec<str>, ids: Vec<str>, used: Vec<str> = [], lists: Vec<given.patterns.Fact> = [], forms: Vec<given.patterns.Fact> = [], pieces: Vec<given.patterns.Fact> = [], ways: Vec<(str, str)> = [], reads: Reads = Reads {}, owners: Vec<str> = [], here: str = "", thing: str = "" }
+struct Telling { s: Spec, sent: bool = false, titles: Vec<str>, ids: Vec<str>, used: Vec<str> = [], lists: Vec<given.patterns.Fact> = [], forms: Vec<given.patterns.Fact> = [], pieces: Vec<given.patterns.Fact> = [], ways: Vec<(str, str)> = [], reads: Reads = Reads {}, owners: Vec<str> = [], here: str = "", thing: str = "", others: Vec<given.patterns.Fact> = [] }
 
 fn id_for(title: str) -> str {
     let out = ""
@@ -70,12 +70,39 @@ fn Telling.parts(mut d: Telling, of: Vec<Unit>, level: u64) -> Vec<given.pattern
                 for x in parts { each.append_move(d.parts([x.clone()], level)) }
                 out.push(.Of([("kind", fact("row")), ("below", .Yes(below)), ("parts", .Many(each))]))
             }
-            .Section { title, of: parts, below } => out.push(.Of([("kind", fact("section")), ("below", .Yes(below)), ("title", fact(title)), ("id", fact(d.id_of(title))), ("parts", .Many(d.parts(parts, 3)))]))
+            .Section { title, of: parts, below } => if d.s.section_with(title) is .Some(x) { out.push(d.elsewhere(title, parts, below, x.0, x.1)) } else { out.push(.Of([("kind", fact("section")), ("below", .Yes(below)), ("title", fact(title)), ("id", fact(d.id_of(title))), ("parts", .Many(d.parts(parts, 3)))])) }
         }
     }
     lined(mut out, mut line, lower)
     out
 }
+/// A section that another target writes. The page only knows where it goes. All that is in it is told apart, for that one.
+fn Telling.elsewhere(mut d: Telling, title: str, of: Vec<Unit>, below: bool, with: str, at: u64) -> given.patterns.Fact {
+    let its = Telling { lists: [], forms: [], pieces: [], reads: Reads {}, others: [], ..d.clone() }
+    let said: Vec<Meaning> = []
+    for p in d.s.page { if p.m is .Put { spot, .. } { if spot is .Section { title: t } { if t == title { said.push(p.m.clone()) } } } }
+    let parts = its.parts(of, 3)
+    d.used = its.used.clone()
+    let one: Vec<(str, given.patterns.Fact)> = [("kind", fact("section.elsewhere")), ("with", fact(with)), ("at", fact("$at")), ("below", .Yes(below)), ("title", fact(title)), ("id", fact(d.id_of(title))), ("says", d.s.says_fact(said))]
+    let whole = one.clone()
+    whole.push(("parts", .Many(parts)))
+    d.others.push(.Of(whole))
+    .Of(one)
+}
+/// Which target writes this section, when that isn't the one of the page, and which of its sections it is.
+fn Spec.section_with(s: Spec, title: str) -> Option<(str, u64)> {
+    let i = s.elsewhere.find_index({ e => e.0 == title }) ?? { return .None }
+    let with = s.elsewhere[i].1.clone()
+    let before = s.elsewhere.slice(0, i).count { e => e.1 == with }
+    .Some((with, before))
+}
+/// Each target that writes sections of this page, by its name.
+fn Telling.other_targets(d: Telling) -> given.patterns.Fact {
+    let names: Vec<str> = []
+    for e in d.s.elsewhere { if !names.contains(e.1) { names.push(e.1.clone()) } }
+    .Many(names.map { n => .Of([("with", fact(n)), ("sections", .Many(d.others.filter { x => text_at(x, "with") == n }))]) })
+}
+fn text_at(x: given.patterns.Fact, name: str) -> str { if x is .Of(all) { for a in all { if a.0 == name { if a.1 is .Text(s) { return s.clone() } } } }; "" }
 fn lined(mut out: Vec<given.patterns.Fact>, mut line: Vec<given.patterns.Fact>, below: bool) {
     if line.is_empty() { return }
     out.push(.Of([("kind", fact("line")), ("below", .Yes(below)), ("parts", .Many(line.clone()))]))
@@ -260,7 +287,7 @@ pub fn Spec.page_facts(s: Spec, ways: Vec<(str, str)> = [], side: Side = .Whole)
     let places: Vec<str> = []
     let alone = !side.of_page()
     if alone { for p in s.places() { if !places.contains(p.1) { places.push(p.1.clone()) } } }
-    .Of([("title", fact(s.title())), ("head", s.head_fact()), ("says", s.says_fact(laid)), ("header", header), ("parts", .Many(parts)), ("reads", s.reads_fact(d.reads)), ("words", page_words()),
+    .Of([("title", fact(s.title())), ("head", s.head_fact()), ("says", s.says_fact(laid)), ("elsewhere", d.other_targets()), ("header", header), ("parts", .Many(parts)), ("reads", s.reads_fact(d.reads)), ("words", page_words()),
         ("lists", .Many(d.lists.clone())), ("forms", .Many(d.forms.clone())), ("pieces", .Many(d.pieces.clone())), ("edits", s.edit_facts()), ("finds", .Yes(!s.all_seeks().is_empty())), ("pages", .Many(told)), ("start", start), ("unnamed", .Yes(pages.all.len() > 0 && pages.all[pages.start].name.is_empty())), ("confirms", s.asked_first()), ("keeps", .Yes(keeps)), ("inlists", .Yes(s.edits().any { e => if e.0 is .Edit { set, .. } { !s.page_of(s.table(set).name) } else { false } })), ("shows", .Yes(keeps || asks_first)), ("home", fact(if pages.all.is_empty() { "" } else { s.page_label(pages.all[pages.start]) })), ("opens", .Yes(s.has_edits() || keeps || asks_first)),
         ("refuses", .Yes(!alone || !s.said_guards().is_empty() || !s.refuses.is_empty())), ("clock", .Yes(alone && (!s.everys.is_empty() || s.knows_today()))), ("places", .Many(places.map { x => fact(x) })),
         ("asks", .Many(if alone { s.outsides.map { o => given.patterns.Fact.Of([("by", fact(o.m.by)), ("thing", fact(o.m.thing))]) } } else { [] }))])

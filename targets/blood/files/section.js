@@ -42,6 +42,7 @@ function become(now, next) {
     if (x === at) at = at.nextSibling
     else now.insertBefore(x, at)
     if (x.nodeType !== 1) { if (x.data !== y.data) x.data = y.data; continue }
+    if (x.isEqualNode(y)) continue // which the browser sees much sooner than we do, and most of a long list is as it was
     let other = false
     for (const { name } of [...x.attributes]) if (!y.hasAttribute(name)) { x.removeAttribute(name); other = true }
     for (const { name, value } of [...y.attributes]) if (x.getAttribute(name) !== value) { x.setAttribute(name, value); other = true }
