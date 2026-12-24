@@ -36,6 +36,12 @@ function made(text: string): string {
   expect(Bun.spawnSync([process.execPath, 'x', '--package', 'typescript@6.0.3', 'tsc', '-p', at]).stdout.toString()).toBe('')
   return at
 }
+test('every name that a page brings in from our own files is known to be ours', () => {
+  const ours = named('svelte', 'ours')
+  const brought = [...small('svelte').matchAll(/«bring "(\w+)" from "\w+"»/g)].map((m) => m[1]!)
+  expect(brought).toContain('inWords')
+  expect(brought.filter((x) => !ours.includes(x))).toEqual([])
+})
 describe('what is called the same as something of ours, or as a word of JavaScript', () => {
   for (const [what, between, app, before = ''] of APPS) test(`can be ${what}`, () => {
     // Those that a sentence can name something with at all, in apps of so many. One that is too like another, as "show" and "shows", goes in the next.
