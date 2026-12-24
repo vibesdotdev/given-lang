@@ -389,7 +389,7 @@ function looking() {
         if (what === 'see') saw.push(await see(...with_))
         else if (what === 'held') saw.push(held())
         else if (what === 'said') saw.push(await told(...with_))
-        else if (what === 'afresh') { history.replaceState(history.state, '', new URL(first).pathname === location.pathname ? first : location.pathname); // of another page, its own address if (window.given.again) await asked('again'); else return { saw, reload: i } }
+        else if (what === 'afresh') { history.replaceState(history.state, '', new URL(first).pathname === location.pathname ? first : location.pathname); if (window.given.again) await asked('again'); else return { saw, reload: i } }
         else if (what !== 'again') await asked(what, ...with_)
         else if (window.given.again) await asked('again')
         else return { saw, reload: i }
@@ -660,7 +660,9 @@ function looking() {
     return all
   }
   /** Puts whoever uses the keyboard just before everything, or just after it. Gives how many stops there are. */
+  let held_ // where the keyboard was in what is open, and is again after this
   function edge(back) {
+    held_ = front() ? active() : undefined
     document.getElementById('look-edge')?.remove()
     const e = Object.assign(document.createElement('button'), { id: 'look-edge' })
     e.style.cssText = 'position: fixed; opacity: 0; width: 1px; height: 1px; min-height: 0; padding: 0; border: 0; pointer-events: none'
@@ -685,7 +687,7 @@ function looking() {
     const shown_ = ring(e)
     return { at, says: says(e), seen: clear, ...(shown_ ? { ring: shown_ } : {}) }
   }
-  const leave = () => { document.getElementById('look-edge')?.remove(); scrollTo({ top: 0, behavior: 'instant' }) }
+  const leave = () => { document.getElementById('look-edge')?.remove(); scrollTo({ top: 0, behavior: 'instant' }); held_?.focus?.({ preventScroll: true }) }
 
   /** Once a link has been followed: where that went, and whether it can be seen. */
   async function landed(title) {
@@ -835,6 +837,7 @@ async function walk(tab, steps, trouble) {
     // Another address of the same app, as if someone typed it.
     go: async ([path]) => { await tab.goto(marked(new URL(path, tab.url()))); await offered(tab) },
     reload: () => reopened(tab),
+    rest: () => tab.waitForTimeout(500),
     visit: async ([place, keys]) => { const e = await hand(place); await e.scrollIntoViewIfNeeded(); await tab.evaluate(() => look.leaving()); await press(e, keys); await offered(tab); return tab.evaluate(() => look.arrived()) },
     home: async () => { await tab.goBack(); await offered(tab); return tab.evaluate(() => look.returned()) },
     follow: async ([place]) => { await (await hand(place)).click(); return tab.evaluate(() => look.landed()) },

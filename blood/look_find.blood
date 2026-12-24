@@ -135,7 +135,9 @@ fn Screen.look_for(mut x: Screen, start: Vec<given.World>, typed: Typed, mut k: 
                 k.put(x, other, p)
                 x.sees(other, typed, p, i, a, "$told while somebody changes things", mut k, mut out)
                 k.put(x, w, p)
+                k.does("rest") // what is typed goes in the address once nobody types for a moment
                 k.does("again")
+                k.put(x, w, p) // where opening it again is loading it, nothing is there yet
                 x.sees(w, typed, p, i, a, "$told and the page opened again", mut k, mut out)
             }
             k.press(here.pressed("Clear"), true)
