@@ -74,12 +74,12 @@ pub fn asked(v: std.json.Value) -> std.bytes.Bytes needs { std.sys.Env, std.sys.
                 j.number(b.kept.to_i64())
                 j.texts("removed", b.removed)
                 j.texts("edited", b.edited)
-                held_told(mut j, b.cases, b.wrong, b.untried)
+                held_told(mut j, b.cases, b.wrong, b.untried, b.missed)
                 j.key("unchanged")
                 j.flag(b.unchanged)
                 j.says("lock", lock.text()?)
             }
-            "hold" => { let h = given.english.hold(spec_in(v)?, target_in(v)?, whole_path(text_of(v, "out")?)?, upto_in(v)?, if member(v, "most") is .Some(x) { number(x)?.to_u64() } else { 4000 })?; held_told(mut j, h.cases, h.wrong, h.untried) }
+            "hold" => { let h = given.english.hold(spec_in(v)?, target_in(v)?, whole_path(text_of(v, "out")?)?, upto_in(v)?, if member(v, "most") is .Some(x) { number(x)?.to_u64() } else { 4000 })?; held_told(mut j, h.cases, h.wrong, h.untried, h.missed) }
             "compare" => {
                 let other = try { given.english.read(files_in(v)?, text_of(v, "other")?, [])? } catch { given.english.Trouble { line, message, hint, .. } => fail Odd { what: "line $line: $message. $hint" }, _ => ? }
                 let c = given.english.compare([spec_in(v)?, other], upto_in(v)?, 4)?
@@ -123,11 +123,12 @@ priv fn files_told(mut j: given.english.Json, files: Vec<given.english.File>) {
     for f in files { j.open('{'); j.says("path", f.path); j.says("text", f.text); j.close('}') }
     j.close(']')
 }
-priv fn held_told(mut j: given.english.Json, cases: u64, wrong: str, untried: str) {
+priv fn held_told(mut j: given.english.Json, cases: u64, wrong: str, untried: str, missed: Vec<str>) {
     j.key("cases")
     j.number(cases.to_i64())
     if !wrong.is_empty() { j.says("wrong", wrong) }
     if !untried.is_empty() { j.says("untried", untried) }
+    if !missed.is_empty() { j.texts("missed", missed) }
 }
 
 /// What each sentence of a file means, or why one can't be read.

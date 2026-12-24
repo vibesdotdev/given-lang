@@ -1,0 +1,707 @@
+namespace given
+
+// Aims at the edge of every rule. Code is held to the sentences by trying changes, and going through the smallest situations first
+// never gets to the fourth of anything. So for each "Only" and "Never allow" this asks which code would be wrong and get away with it:
+// code without the rule, code that never lets anything through, and code that is one off in one of its comparisons. What was tried
+// already tells most of those from the real one. For the rest it goes looking for a change that does: a situation is built up
+// step by step, each time by the change that comes closest. What it can't find is said.
+
+/// Code that is wrong in one way: without the rule, with one that always says no, or with a comparison that is one off.
+@derive(Copy, Eq)
+priv enum Off { Gone, Shut, By { spot: i64, by: i64 } }
+/// `at`: which guard, or which refusal. `c` is what the rule asks, and `other` what it asks in the wrong code.
+priv struct Edge { guard: bool, at: u64, n: u64, off: Off, c: Calc, other: Calc, wrong: Machine, open: bool = true }
+/// A rule that was not tried on both sides of its edge.
+pub struct Unreached { n: str, why: str }
+
+priv const NEVER: i64 = 1000000000000000 // no change makes it so
+priv const NONE: i64 = 1000000000000 // there is nothing yet that it could be about
+priv const MISSING: i64 = 1000 // for each kind of thing that has to be there first
+priv const NEW: i64 = 10 // what it takes to have one more of something
+priv const CLOSE: u64 = 3 // situations to start from
+priv const LOOKED_AT: u64 = 240 // changes that are looked at in one situation
+priv const LINK: u64 = 1000000000 // no statement, but that what something belongs to has to be there
+priv const LEVELS: u64 = 60
+priv const COPIES: i64 = 2000
+priv const ENOUGH: u64 = 60000 // for all rules together, in changes of a small situation
+
+priv struct Aim { s: Search, m: Machine, free: Machine, edges: Vec<Edge>, found: Vec<Case> = [], left: u64 = ENOUGH, also: Vec<(u64, i64, Vec<u64>)> = [], much: Vec<u64> = [], skips: bool = false }
+
+// ---- the wrong code
+
+priv fn yes(b: bool) -> Calc { .Lit { value: .Flag { value: b } } }
+priv fn compares(op: Op) -> bool { op != .Plus && op != .Minus && op != .Times }
+/// Whether this is a number or a day, which can be one more or less.
+priv fn Machine.scale(m: Machine, c: Calc) -> Option<Type> {
+    match c {
+        .Lit { value } => if value is .Number(_) { .Some(.Number) } else { .None }
+        .Count { .. } | .Days { .. } => .Some(.Number)
+        .Two { op, .. } => if compares(op) { .None } else { .Some(.Number) }
+        .Later { .. } | .First { .. } => .Some(.Date)
+        .Get { table, field, .. } => { let k = m.things[table].kinds[field]; if k == .Number || k == .Date { .Some(k) } else { .None } }
+        .Else { a, .. } => m.scale(a)
+        _ => .None
+    }
+}
+priv fn Machine.scale_of(m: Machine, a: Calc, b: Calc) -> Option<Type> { let x = m.scale(a); if x.is_some() { x } else { m.scale(b) } }
+priv fn nothing(c: Calc) -> bool { if c is .Lit { value } { value == .Text { at: 0 } } else { false } }
+/// The same, with the comparison that `left` counts down to one off.
+priv fn Machine.nudged(m: Machine, c: Calc, mut left: i64, by: i64) -> Calc {
+    match c {
+        .Two { op, a, b } => {
+            if compares(op) && !nothing(a) && !nothing(b) { if m.scale_of(a, b) is .Some(kind) {
+                left -= 1
+                if left == 0 { return .Two { op, a: a.clone(), b: if kind == .Date { Calc.Later { unit: .Day, by, of: b.clone() } } else { Calc.Two { op: .Plus, a: b.clone(), b: .Lit { value: .Number { value: by } } } } } }
+            } }
+            let x = m.nudged(a, mut left, by)
+            .Two { op, a: move x, b: m.nudged(b, mut left, by) }
+        }
+        .And { of } => { let all: Vec<Calc> = []; for x in of { all.push(m.nudged(x, mut left, by)) }; .And { of: move all } }
+        .Or { of } => { let all: Vec<Calc> = []; for x in of { all.push(m.nudged(x, mut left, by)) }; .Or { of: move all } }
+        .Not { of } => .Not { of: m.nudged(of, mut left, by) }
+        .Some { set, slot, so } => .Some { set, slot, so: m.nudged(so, mut left, by) }
+        .Count { set, slot, so } => .Count { set, slot, so: m.nudged(so, mut left, by) }
+        _ => c.clone()
+    }
+}
+priv fn Machine.edge(m: Machine, guard: bool, at: u64, off: Off) -> Edge {
+    let (n, c): (u64, Calc) = if guard { (m.guards[at].n, m.guards[at].when.clone()) } else { (m.refuses[at].n, m.refuses[at].which.so.clone()) }
+    let other = match off { .Gone => yes(guard), .Shut => yes(!guard), .By { spot, by } => { let left = spot; m.nudged(c, mut left, by) } }
+    let wrong = m.clone()
+    if guard { wrong.guards[at].when = other.clone() } else { wrong.refuses[at].which.so = other.clone() }
+    Edge { guard, at, n, off, c: move c, other: move other, wrong: move wrong }
+}
+priv fn Machine.edges(m: Machine) -> Vec<Edge> {
+    let out: Vec<Edge> = []
+    for guard in [true, false] { for at in 0..(if guard { m.guards.len() } else { m.refuses.len() }) {
+        if guard { if m.guards[at].settled() { continue } } else { if m.refuses[at].implied { continue } }
+        out.push(m.edge(guard, at, .Gone))
+        if guard { out.push(m.edge(guard, at, .Shut)) }
+        let left: i64 = 1000
+        let _same = m.nudged(if guard { m.guards[at].when.clone() } else { m.refuses[at].which.so.clone() }, mut left, 0)
+        for spot in 1..1001 - left { for by in [1i64, -1] { out.push(m.edge(guard, at, .By { spot, by })) } }
+    } }
+    out
+}
+priv fn Outcome.no(end: Outcome) -> bool { end is .Refused { .. } }
+/// Is this the kind of change that the guard is asked about?
+priv fn Machine.asks(m: Machine, g: Guard, a: Change) -> bool {
+    match a {
+        .Add { set, .. } => g.act == .Add && g.set == set
+        .Remove { set, .. } => g.act == .Remove && g.set == set
+        .Set { set, with, .. } | .Answer { set, with, .. } => { if g.act != .Change || g.set != set { return false }; if g.field is .Some(f) { with.any { x => x.0 == f } } else { true } }
+        _ => false
+    }
+}
+/// Would the wrong code be found out by this one?
+priv fn Edge.told(e: Edge, m: Machine, order: Vec<u64>, x: Case) -> bool {
+    if x.result.is_none() {
+        if x.no != e.n + 1 { return false } // another sentence says no to it as well
+        return !e.wrong.step(x.world, x.by, order, false).no()
+    }
+    if e.off == .Gone { return false }
+    if e.guard { return m.asks(m.guards[e.at], x.by) && e.wrong.step(x.world, x.by, order, false).no() }
+    let r: view Wrong = e.wrong.refuses[e.at]
+    let now = m.member_ids(x.after, r.which, .Nothing)
+    if now.is_empty() { return false }
+    let was = m.member_ids(x.world, r.which, .Nothing)
+    now.any { id => !was.contains(id) }
+}
+/// Which of the wrong ones are found out by what was tried already.
+fn Cases.tell(c: Cases, order: Vec<u64>, mut edges: Vec<Edge>) {
+    let own = c.m.edges()
+    for i in 0..edges.len() {
+        if !edges[i].open || i >= own.len() { continue }
+        for x in c.all { if own[i].told(c.m, order, x) { edges[i].open = false; break } }
+    }
+}
+
+// ---- how far it is to go
+
+priv fn far_apart(op: Op, want: bool, d: i64) -> i64 { // how much the first has to go up, if it isn't so. Down is below zero.
+    match (op, want) {
+        (.Gt, true) | (.Le, false) => if d > 0 { 0 } else { 1 - d }
+        (.Ge, true) | (.Lt, false) => if d >= 0 { 0 } else { -d }
+        (.Lt, true) | (.Ge, false) => if d < 0 { 0 } else { -d - 1 }
+        (.Le, true) | (.Gt, false) => if d <= 0 { 0 } else { -d }
+        (.Eq, true) | (.Ne, false) => -d
+        _ => if d == 0 { 1 } else { 0 }
+    }
+}
+priv fn turned(op: Op) -> Op { match op { .Gt => .Lt, .Lt => .Gt, .Ge => .Le, .Le => .Ge, _ => op } }
+priv fn at_least(x: i64) -> i64 { if x > NEVER { NEVER } else { x } }
+/// How many more of these there have to be, where one that is nearly in the set counts for less than one that isn't there at all.
+priv fn Machine.more(m: Machine, w: World, c: Calc, by: i64, mut env: Vec<Lit>) -> i64 {
+    if by <= 0 { return -by * NEW }
+    let .Count { set, slot, so } = c else { return by * NEW }
+    let table = m.base(set)
+    let near: Vec<i64> = []
+    for at in 0..w.size(m, table) {
+        env[slot] = .One { set: table, at }
+        let d = m.far_in(w, set, at, true, mut env) + m.far(w, so, true, mut env)
+        if d > 0 && d < NEW { near.push(d) }
+    }
+    near.sort_by { (a: i64, b: i64) -> Ordering => a.cmp(b) }
+    let sum: i64 = 0
+    for i in 0..near.len() { if i.to_i64() < by { sum += near[i] } }
+    let rest = by - near.len().to_i64()
+    if rest > 0 { sum + rest * NEW } else { sum }
+}
+priv fn Machine.far_in(m: Machine, w: World, set: u64, at: u64, want: bool, mut env: Vec<Lit>) -> i64 {
+    if set < m.things.len() { return if want { 0 } else { NEVER } }
+    let s: view Named = m.named[set - m.things.len()]
+    let before = m.far_in(w, s.of, at, want, mut env)
+    let row = env[0]
+    env[0] = .One { set: m.base(set), at }
+    let own = m.far(w, s.so, want, mut env)
+    env[0] = row
+    if want { at_least(before + own) } else { std.num.min(before, own) }
+}
+/// How far this is from being so, or from not being so. Nothing when it is.
+priv fn Machine.far(m: Machine, w: World, c: Calc, want: bool, mut env: Vec<Lit>) -> i64 {
+    match c {
+        .Lit { value } => if (value == .Flag { value: true }) == want { 0 } else { NEVER }
+        .Not { of } => m.far(w, of, !want, mut env)
+        .And { of } | .Or { of } => {
+            let all = (c is .And { .. }) == want
+            let out: i64 = if all { 0 } else { NEVER }
+            for x in of { let d = m.far(w, x, want, mut env); out = if all { at_least(out + d) } else { std.num.min(out, d) } }
+            out
+        }
+        .Some { set, slot, so } => {
+            let table = m.base(set)
+            let out: i64 = if want { NONE } else { 0 }
+            for at in 0..w.size(m, table) {
+                env[slot] = .One { set: table, at }
+                if want { out = std.num.min(out, m.far_in(w, set, at, true, mut env) + m.far(w, so, true, mut env)) }
+                else { out = at_least(out + std.num.min(m.far_in(w, set, at, false, mut env), m.far(w, so, false, mut env))) }
+                if want && out == 0 { return 0 }
+            }
+            out
+        }
+        .Two { op, a, b } => {
+            if !compares(op) { return NEVER }
+            let x = m.work(w, a, mut env)
+            let y = m.work(w, b, mut env)
+            if x == .Nothing || y == .Nothing { return if want { NEW } else { 0 } }
+            if m.so(w, c, mut env) == want { return 0 }
+            let d: Option<i64> = if x is .Number(p) { if y is .Number(q) { .Some(p - q) } else { .None } } else if m.day(x) is .Some(p) { if m.day(y) is .Some(q) { .Some(p - q) } else { .None } } else { .None }
+            let .Some(by) = d else { return 2 }
+            if m.scale_of(a, b).is_none() { return 2 }
+            let up = far_apart(op, want, by)
+            if a is .Count { .. } { return m.more(w, a, up, mut env) }
+            if b is .Count { .. } { return m.more(w, b, far_apart(turned(op), want, -by), mut env) }
+            at_least(abs(up))
+        }
+        _ => if m.so(w, c, mut env) == want { 0 } else { 2 }
+    }
+}
+/// How far the rule and the wrong one are from giving different answers about this row.
+priv fn Edge.apart(e: Edge, m: Machine, w: World, row: Lit) -> i64 {
+    let env = m.env()
+    env[0] = row
+    if e.off is .Gone | .Shut { return m.far(w, e.c, (e.off == .Gone) != e.guard, mut env) }
+    let one = m.far(w, e.c, true, mut env) + m.far(w, e.other, false, mut env)
+    let two = m.far(w, e.c, false, mut env) + m.far(w, e.other, true, mut env)
+    at_least(std.num.min(one, two))
+}
+/// The same for whatever there is now, when it is about how things are left: the closest of all, and the closest of what is new or came to be another distance away.
+priv fn Edge.left_apart(e: Edge, m: Machine, w: World, was: Option<World>) -> (i64, i64) {
+    let which: view Which = m.refuses[e.at].which
+    let table = m.base(which.set)
+    let out: i64 = NONE + m.lacks(w, table) * MISSING
+    let moved = out
+    for at in 0..w.size(m, table) {
+        let d = e.row_apart(m, w, which.set, table, at)
+        if d < out { out = d }
+        if d >= moved { continue }
+        if was is .Some(b) { if b.find(m, table, w.id(m, table, at)) is .Some(old) { if e.row_apart(m, b, which.set, table, old) == d { continue } } }
+        moved = d
+    }
+    (out, moved)
+}
+priv fn Edge.row_apart(e: Edge, m: Machine, w: World, set: u64, table: u64, at: u64) -> i64 {
+    let env = m.env()
+    m.far_in(w, set, at, true, mut env) + e.apart(m, w, .One { set: table, at })
+}
+/// And for one change that a guard is asked about.
+priv fn Edge.asked_apart(e: Edge, m: Machine, w: World, a: Change) -> i64 {
+    match a {
+        .Add { set, row } => { let x = w.clone(); x.fresh = row.clone(); e.apart(m, x, .One { set, at: FRESH }) }
+        .Remove { set, id } | .Set { set, id, .. } | .Answer { set, id, .. } => if w.find(m, set, id) is .Some(at) { e.apart(m, w, .One { set, at }) } else { NEVER }
+        _ => NEVER
+    }
+}
+
+// ---- getting there
+
+/// What else says no to a change, and by how much. `w` is how things are and `after` how they would be.
+priv fn Machine.held_back(m: Machine, but: u64, w: World, after: World, by: Change, mut who: Vec<u64>) -> i64 {
+    let out: i64 = 0
+    for g in m.guards {
+        if g.n == but || !m.asks(g, by) { continue }
+        let env = m.env()
+        let x = w.clone()
+        match by {
+            .Add { set, row } => { x.fresh = row.clone(); env[0] = .One { set, at: FRESH } }
+            .Remove { set, id } | .Set { set, id, .. } | .Answer { set, id, .. } => if w.find(m, set, id) is .Some(at) { env[0] = .One { set, at } }
+            _ => {}
+        }
+        let d = m.far(x, g.when, true, mut env)
+        if d > 0 && !who.contains(g.n) { who.push(g.n) }
+        out = at_least(out + d)
+    }
+    for r in m.refuses {
+        if r.n == but { continue }
+        let was = m.member_ids(w, r.which, .Nothing)
+        let table = m.base(r.which.set)
+        for at in m.members(after, r.which, .Nothing) {
+            if was.contains(after.id(m, table, at)) { continue }
+            let env = m.env()
+            env[0] = .One { set: table, at }
+            if !who.contains(r.n) { who.push(r.n) }
+            out = at_least(out + std.num.min(m.far(after, r.which.so, false, mut env), m.far_in(after, r.which.set, at, false, mut env)))
+        }
+    }
+    out
+}
+/// How many kinds of things have to be there first, before there can be one of these.
+priv fn Machine.lacks(m: Machine, w: World, t: u64) -> i64 {
+    let need: Vec<u64> = [t]
+    let i: u64 = 0
+    let out: i64 = 0
+    while i < need.len() {
+        let at = need[i]
+        i += 1
+        if w.size(m, at) == 0 { out += 1 }
+        for f in 0..m.things[at].fields.len() { if m.things[at].kinds[f] == .Ref && !need.contains(m.things[at].to[f]) { need.push(m.things[at].to[f]) } }
+    }
+    out
+}
+
+/// One change that was looked at: how far it is from what is looked for, and, if nobody says no, what there is after it and how far that is.
+priv struct Look { d: i64, by: Change, next: Option<World>, left: i64 = NEVER }
+priv fn Look.before(a: Look, b: Look) -> bool { if a.left == b.left { a.d < b.d } else { a.left < b.left } }
+
+priv fn Aim.costs(mut a: Aim, w: World) { let n: u64 = 1; for t in w.tables { n += t.len() / 24 }; a.left -= std.num.min(a.left, n) }
+/// Keeps this one, if it tells any of the wrong ones of this rule from the real one. `there`: it is what was looked for, so if it doesn't, something else is in the way.
+priv fn Aim.keep(mut a: Aim, e: u64, w: World, by: Change, there: bool) -> bool {
+    a.costs(w)
+    let (end, so) = a.m.step_and_ids(w, by, a.s.order, false)
+    let x: Case = match end {
+        .Ok { .. } => Case { world: w.clone(), by: by.clone(), result: .Some(so.clone()), after: so.clone(), link: false, no: 0 }
+        .Refused { n, link, .. } => Case { world: w.clone(), by: by.clone(), result: .None, after: w.clone(), link, no: n + 1 }
+        _ => return false
+    }
+    let any = false
+    for i in 0..a.edges.len() {
+        if a.edges[i].n != a.edges[e].n || !a.edges[i].open { continue }
+        a.costs(w)
+        if a.edges[i].told(a.m, a.s.order, x) { a.edges[i].open = false; any = true }
+    }
+    if any { a.found.push(x) }
+    else if there && x.no != 0 {
+        if x.no != a.edges[e].n + 1 { a.in_the_way(e, 0, [if x.link { LINK } else { x.no - 1 }]) }
+        else if a.edges[e].wrong.step(w, by, a.s.order, false) is .Refused { n, link, .. } { a.in_the_way(e, 0, [if link { LINK } else { n }]) }
+    }
+    any
+}
+/// Which statements refused the closest that this came. Only those that did every time are why it could not be tried.
+priv fn Aim.in_the_way(mut a: Aim, e: u64, d: i64, who: Vec<u64>) {
+    for i in 0..a.also.len() { if a.also[i].0 == e {
+        if d > a.also[i].1 { return }
+        a.also[i].2 = if d < a.also[i].1 { who.clone() } else { a.also[i].2.filter { n => who.contains(n) } }
+        a.also[i].1 = d
+        return
+    } }
+    a.also.push((e, d, who.clone()))
+}
+priv fn Aim.look(mut a: Aim, e: u64, w: World, of: Change) -> Look {
+    let by = a.m.with_new_id(w, of)
+    a.costs(w)
+    let (end, so) = a.m.step_and_ids(w, by, a.s.order, false)
+    let next: Option<World> = if end is .Ok { .. } { .Some(so.clone()) } else { .None }
+    let guard = a.edges[e].guard
+    if guard { if !a.m.asks(a.m.guards[a.edges[e].at], by) {
+        // Before anything can be asked of one of these, there has to be one, and other rules may be in the way of that.
+        let first = if by is .Add { set, .. } { end.no() && set == a.m.guards[a.edges[e].at].set && w.size(a.m, set) == 0 } else { false }
+        if !first { return Look { d: NEVER, by: by.clone(), next: move next } }
+        a.costs(w)
+        let (freed, after) = a.free.step_and_ids(w, by, a.s.order, false)
+        return Look { d: if freed is .Ok { .. } { at_least(NONE + a.m.held_back(a.edges[e].n, w, after, by, mut [])) } else { NEVER }, by: by.clone(), next: move next }
+    } }
+    let own = if guard { a.edges[e].asked_apart(a.m, w, by) } else { 0 }
+    if next is .Some(x) {
+        if guard { if own > 0 { a.in_the_way(e, own, []) }; return Look { d: own, by: by.clone(), next: .Some(x.clone()) } }
+        let (left, d) = a.edges[e].left_apart(a.m, x, .Some(w.clone()))
+        if d > 0 { a.in_the_way(e, d, []) }
+        return Look { d, by: by.clone(), next: .Some(x.clone()), left }
+    }
+    if !end.no() { return Look { d: NEVER, by: by.clone(), next: .None } }
+    a.costs(w)
+    let (freed, after) = a.free.step_and_ids(w, by, a.s.order, false) // how it would be if nobody said no
+    if !(freed is .Ok { .. }) { return Look { d: NEVER, by: by.clone(), next: .None } }
+    let short = if guard { own } else { a.edges[e].left_apart(a.m, after, .Some(w.clone())).1 }
+    let who: Vec<u64> = []
+    let held = a.m.held_back(a.edges[e].n, w, after, by, mut who)
+    a.in_the_way(e, short, who)
+    Look { d: at_least(short + held), by: by.clone(), next: .None }
+}
+/// What was thought of in another situation, where nothing had this id yet.
+priv fn Machine.with_new_id(m: Machine, w: World, a: Change) -> Change {
+    let .Add { set, row } = a else { return a.clone() }
+    if m.things[set].start.is_some() || w.find(m, set, number_in(row[0]).to_u64()).is_none() { return a.clone() }
+    let next = row.clone()
+    next[0] = .Number { value: m.top_id(w, set).to_i64() + 1 }
+    .Add { set, row: move next }
+}
+priv fn Machine.top_id(m: Machine, w: World, set: u64) -> u64 { let top: u64 = 0; for at in 0..w.size(m, set) { top = std.num.max(top, w.id(m, set, at)) }; top }
+priv fn Change.with_value(a: Change, f: u64, v: Lit) -> Change {
+    match a {
+        .Add { set, row } => { let r = row.clone(); r[f + 1] = v; .Add { set, row: move r } }
+        .Set { set, id, with } => { let x: Vec<(u64, Lit)> = []; for y in with { x.push(if y.0 == f { (f, v) } else { y }) }; .Set { set, id, with: move x } }
+        .Answer { set, id, with } => { let x: Vec<(u64, Lit)> = []; for y in with { x.push(if y.0 == f { (f, v) } else { y }) }; .Answer { set, id, with: move x } }
+        _ => a.clone()
+    }
+}
+/// The numbers and days in a change.
+priv fn Machine.values(m: Machine, a: Change) -> Vec<(u64, i64, bool)> {
+    let out: Vec<(u64, i64, bool)> = []
+    let all: Vec<(u64, u64, Lit)> = []
+    match a {
+        .Add { set, row } => for f in 0..row.len() - 1 { all.push((set, f, row[f + 1])) }
+        .Set { set, with, .. } | .Answer { set, with, .. } => for x in with { all.push((set, x.0, x.1)) }
+        _ => {}
+    }
+    for x in all {
+        let kind = m.things[x.0].kinds[x.1]
+        if kind == .Number { if x.2 is .Number(n) { out.push((x.1, n, false)) } }
+        if kind == .Date { if m.day(x.2) is .Some(n) { out.push((x.1, n, true)) } }
+    }
+    out
+}
+/// Goes along one number at a time to where it comes closest. Between two of these the distance goes up and down evenly, so where it is going can be worked out.
+priv fn Aim.along(mut a: Aim, e: u64, w: World, from: Look) -> Look {
+    let best = Look { d: from.d, by: from.by.clone(), next: from.next.clone(), left: from.left }
+    // Where there were too many changes to look at each, not everything that a field can be was seen with everything else.
+    if a.skips { for x in a.others(from.by) {
+        if best.d == 0 || a.left == 0 { return best }
+        let one = a.look(e, w, best.by.with_value(x.0, x.1))
+        if one.d < best.d { best = one }
+    } }
+    for f in a.m.values(from.by) {
+        let v = f.1
+        for _again in 0..6u64 {
+            if best.d == 0 || a.left == 0 { return best }
+            let turn = best.d
+            for by in [1i64, -1] {
+                let one = a.look(e, w, best.by.with_value(f.0, a.valued(v + by, f.2)))
+                if one.d >= turn { continue }
+                let slope = turn - one.d
+                let far = turn / slope
+                let there = v + by
+                best = one
+                for k in [far, far - 1, far + 1] {
+                    if k < 2 || k > BIGGEST / 2 { continue }
+                    let two = a.look(e, w, best.by.with_value(f.0, a.valued(v + by * k, f.2)))
+                    if two.d < best.d { best = two; there = v + by * k }
+                }
+                v = there
+                break
+            }
+            if best.d == turn { break }
+        }
+    }
+    best
+}
+/// What else the fields of a change can be that are no number, day or link.
+priv fn Aim.others(a: Aim, by: Change) -> Vec<(u64, Lit)> {
+    let out: Vec<(u64, Lit)> = []
+    let (set, fields): (u64, Vec<u64>) = match by {
+        .Add { set, row } => { let all: Vec<u64> = []; for f in 0..row.len() - 1 { all.push(f) }; (set, move all) }
+        .Set { set, with, .. } => (set, with.map { x => x.0 })
+        _ => (0, [])
+    }
+    for f in fields {
+        let kind = a.m.things[set].kinds[f]
+        if kind == .Number || kind == .Date || kind == .Ref { continue }
+        for v in a.s.domains[set][f] { out.push((f, v)) }
+    }
+    out
+}
+priv fn Aim.valued(a: Aim, n: i64, day: bool) -> Lit { if day { a.m.dated(.Some(n)) } else { .Number { value: n } } }
+
+/// What there is to do for a guard in this situation: the closest it can be asked, by these changes.
+priv fn Aim.waits(a: Aim, e: u64, w: World, adds: Vec<Change>) -> i64 {
+    let g: view Guard = a.m.guards[a.edges[e].at]
+    let out: i64 = NONE + a.m.lacks(w, g.set) * MISSING
+    if g.act == .Add { for x in adds { out = std.num.min(out, a.edges[e].asked_apart(a.m, w, x)) }; return out }
+    for at in 0..w.size(a.m, g.set) { out = std.num.min(out, a.edges[e].apart(a.m, w, .One { set: g.set, at })) }
+    out
+}
+priv fn Aim.changes(mut a: Aim, w: World) -> Vec<Change> {
+    for t in 0..a.m.things.len() {
+        let ids: Vec<u64> = []
+        for at in 0..w.size(a.m, t) { ids.push(w.id(a.m, t, at)) }
+        if a.m.things[t].start.is_none() { let k: u64 = 1; while ids.contains(k) { k += 1 }; ids.push(k); ids.sort_u64() }
+        a.s.m.things[t].ids = move ids
+    }
+    let all = a.s.changes(w)
+    let every = all.len() / LOOKED_AT + 1
+    a.skips = every > 1
+    let out: Vec<Change> = []
+    for i in 0..all.len() { if (i % every == 0 || all[i].small()) && !(all[i] is .Restart) { out.push(all[i].clone()) } }
+    // What is answered from outside starts out waiting, and one that comes with its answer has to be refused.
+    for o in a.m.outsides { let one: Option<Change> = .None; for x in out { if one.is_none() { if x is .Add { set, .. } { if set == o.set { one = .Some(x.clone()) } } } }; if one is .Some(x) { for v in o.answers { out.push(x.with_value(o.answer, v)) } } }
+    out
+}
+/// One of the few that are always looked at.
+priv fn Change.small(a: Change) -> bool { match a { .Set { with, .. } => with.len() == 1, .Press { .. } | .Sign { .. } | .Tick { .. } => true, _ => false } }
+/// From here, always by what comes closest, until the wrong one is found out.
+/// `ahead`: goes by what the best changes would come to afterwards, for when something else has to be got ready first.
+priv fn Aim.climb(mut a: Aim, e: u64, start: World, ahead: bool) {
+    let w = start.clone()
+    let been: Vec<World> = [w.clone()]
+    let now: i64 = NEVER
+    let level: u64 = 0
+    let still: u64 = 0
+    while level < LEVELS && a.left > 0 {
+        level += 1
+        let all = a.changes(w)
+        let adds: Vec<Change> = []
+        if a.edges[e].guard { for x in all { if a.m.asks(a.m.guards[a.edges[e].at], x) && adds.len() < 40 { adds.push(x.clone()) } } }
+        let looks: Vec<Look> = []
+        for x in all {
+            let k = a.look(e, w, x)
+            if k.d == 0 { if a.keep(e, w, x, true) { if !a.edges[e].open { return } } }
+            if a.edges[e].guard && !ahead { if k.next is .Some(to) { k.left = a.waits(e, to, adds) } }
+            looks.push(k)
+            if a.left == 0 { return }
+        }
+        let near: Vec<Look> = [] // the closest ones, whether they are let through or not
+        for k in looks { if k.d < NEVER { near.push(k.clone()) } }
+        near.sort_by { (x: Look, y: Look) -> Ordering => x.d.cmp(y.d) }
+        for i in 0..std.num.min(near.len(), 4u64) {
+            if near[i].d == 0 || !a.skips && a.m.values(near[i].by).is_empty() { continue }
+            let k = a.along(e, w, near[i])
+            if k.d == 0 { if a.keep(e, w, k.by, true) { if !a.edges[e].open { return } } }
+            near[i] = k.clone()
+            if !a.edges[e].guard { looks.push(k) }
+        }
+        // Two numbers may have to go up together, and then one more of the first is no closer by itself.
+        let beside: Vec<Look> = []
+        if ahead { for i in 0..std.num.min(near.len(), 2u64) { for f in a.m.values(near[i].by) { for by in [1i64, -1] {
+            let k = a.look(e, w, near[i].by.with_value(f.0, a.valued(f.1 + by, f.2)))
+            if k.d <= near[i].d + 3 { beside.push(k) }
+        } } } }
+        for i in 0..std.num.min(near.len(), 6u64) { beside.push(near[i].clone()) }
+        beside.sort_by { (x: Look, y: Look) -> Ordering => x.d.cmp(y.d) }
+        let go: Option<Look> = .None
+        if ahead { go = a.ahead(e, w, looks, beside, been) } else {
+            for k in looks {
+                let .Some(to) = k.next else { continue }
+                if go is .Some(g) { if !k.before(g) { continue } }
+                if (been.any { y => y == to }) { continue }
+                go = .Some(k.clone())
+            }
+        }
+        let .Some(g) = go else { return }
+        if g.left > now { return }
+        let .Some(to) = g.next else { return }
+        let fell = now - g.left
+        a.keep(e, w, g.by, false)
+        if !a.edges[e].open { return }
+        let was = w
+        w = to.clone()
+        now = g.left
+        been.push(w.clone())
+        if fell == 0 { still += 1; if still > 4 { return } } else { still = 0 }
+        w = a.again(e, was, w, g.by, mut now)
+        if !a.edges[e].open { return }
+    }
+}
+/// Which of these gets the closest ones closer, when they are done after it.
+priv fn Aim.ahead(mut a: Aim, e: u64, w: World, looks: Vec<Look>, near: Vec<Look>, been: Vec<World>) -> Option<Look> {
+    let go: Option<Look> = .None
+    for k in looks {
+        let .Some(to) = k.next else { continue }
+        if (been.any { y => y == to }) { continue }
+        let (left, d) = a.after(e, to, near)
+        let one = Look { d, by: k.by.clone(), next: .Some(to.clone()), left }
+        if go is .Some(g) { if !one.before(g) { continue } }
+        go = .Some(move one)
+        if a.left == 0 { return .None }
+    }
+    // The numbers in the best one, as with the closest ones.
+    let .Some(g) = go else { return .None }
+    let out = g.clone()
+    for f in a.m.values(g.by) { for k in 0..12u64 {
+        let v = (if k % 2 == 0 { 1 } else { -1 }) * [1i64, 2, 4, 16, 128, 1024][k / 2]
+        let by = g.by.with_value(f.0, a.valued(f.1 + v, f.2))
+        a.costs(w)
+        let (end, to) = a.m.step_and_ids(w, by, a.s.order, false)
+        if !(end is .Ok { .. }) { continue }
+        let (left, d) = a.after(e, to, near)
+        let one = Look { d, by: move by, next: .Some(move to), left }
+        if one.before(out) { out = move one }
+    } }
+    .Some(out)
+}
+/// How close the closest ones come when they are done here, and how far this is by itself. What makes no difference to any of them comes last.
+priv fn Aim.after(mut a: Aim, e: u64, w: World, near: Vec<Look>) -> (i64, i64) {
+    let own = if a.edges[e].guard { a.waits(e, w, []) } else { a.edges[e].left_apart(a.m, w, .None).0 }
+    let out = NEVER
+    let same = true
+    for i in 0..std.num.min(near.len(), 10u64) {
+        let d = a.look(e, w, near[i].by).d
+        if d != near[i].d { same = false }
+        out = std.num.min(out, d)
+    }
+    (if out < NONE { out } else { std.num.min(out, std.num.max(own, NONE)) }, if same { at_least(own + NONE) } else { own })
+}
+/// The same thing added again and again, for as long as that helps: "more than 50 of these" is not looked for one by one.
+priv fn Aim.again(mut a: Aim, e: u64, was: World, move w: World, by: Change, mut now: i64) -> World {
+    let .Add { set, row } = by else { return w }
+    if a.m.things[set].start.is_some() { return w }
+    let steps: u64 = 0
+    let jumped = false
+    let last: i64 = 0
+    while now > 0 && a.left > 0 && steps < 80 {
+        steps += 1
+        let top = a.m.top_id(w, set)
+        if top != w.size(a.m, set) { return w } // there is a gap, and what is new goes there first
+        let next = row.clone()
+        next[0] = .Number { value: top.to_i64() + 1 }
+        let one: Change = .Add { set, row: next.clone() }
+        let k = a.look(e, w, one)
+        let to = k.next.clone() ?? { a.keep(e, w, one, false); return w }
+        let d = if a.edges[e].guard { a.waits(e, to, a.asking(e, to)) } else { k.left }
+        if d >= now { return w }
+        let fell = now - d
+        if d <= fell * 2 || !a.edges[e].guard && d == 0 { a.keep(e, w, one, false); if !a.edges[e].open { return to } }
+        let alone = to.tables[set].len() == w.tables[set].len() + row.len()
+        for t in 0..to.tables.len() { if t != set && to.tables[t] != w.tables[t] { alone = false } }
+        w = to
+        now = d
+        let copies = d / fell - 3
+        if !jumped && alone && fell == last && copies > 8 {
+            jumped = true
+            if copies > COPIES { a.much.push(a.edges[e].n); a.left = std.num.min(a.left, ENOUGH / 4); return w }
+            let more = w.clone()
+            for c in 0..copies { next[0] = .Number { value: top.to_i64() + 2 + c }; for x in next { more.tables[set].push(x) } }
+            let fine = true
+            for r in a.m.refuses { if !a.m.member_ids(more, r.which, .Nothing).is_empty() { fine = false } }
+            if fine { w = move more; now = d - copies * fell }
+        }
+        last = fell
+    }
+    w
+}
+/// What the guard could be asked here.
+priv fn Aim.asking(mut a: Aim, e: u64, w: World) -> Vec<Change> {
+    let g = a.m.guards[a.edges[e].at].act
+    let out: Vec<Change> = []
+    if g != .Add { return out }
+    for x in a.changes(w) { if a.m.asks(a.m.guards[a.edges[e].at], x) && out.len() < 40 { out.push(x.clone()) } }
+    out
+}
+/// Where to start: the situations that were tried already and come closest, and the empty one.
+priv fn Aim.starts(mut a: Aim, e: u64, all: Vec<Case>) -> Vec<World> {
+    let some: Vec<(i64, u64)> = []
+    let every = all.len() / 400 + 1
+    for i in 0..all.len() {
+        if a.edges[e].guard { if !a.m.asks(a.m.guards[a.edges[e].at], all[i].by) { continue } } else if i % every != 0 { continue }
+        if some.len() >= 800 { break }
+        some.push((if a.edges[e].guard { a.edges[e].asked_apart(a.m, all[i].world, all[i].by) } else { a.edges[e].left_apart(a.m, all[i].world, .None).0 }, i))
+    }
+    some.sort_by { (x: (i64, u64), y: (i64, u64)) -> Ordering => if x.0 == y.0 { x.1.cmp(y.1) } else { x.0.cmp(y.0) } }
+    let out: Vec<World> = []
+    for x in some { if out.len() < CLOSE && !(out.any { w => w == all[x.1].world }) { out.push(all[x.1].world.clone()) } }
+    let none = a.m.empty()
+    if !(out.any { w => w == none }) { out.push(move none) }
+    out
+}
+/// Does a link refuse all that this does? "Only remove a book when it has no loans" is one of those: what a loan belongs to has to stay for as long as the loan does,
+/// whatever else is said. Not when a sentence could do away with the loans in the same change.
+priv fn Machine.linked_too(m: Machine, at: u64) -> bool {
+    let g: view Guard = m.guards[at]
+    if g.act != .Remove || !m.when_linked(g.when, g.set) { return false }
+    let from: Vec<u64> = []
+    for t in 0..m.things.len() { for f in 0..m.things[t].fields.len() { if m.things[t].kinds[f] == .Ref && m.things[t].to[f] == g.set && !from.contains(t) { from.push(t) } } }
+    let also = false // does a rule remove one of these?
+    for r in m.rules { for d in r.does { if m.unties(d, from, g.set) { return false }; if m.removes(d, [g.set]) { also = true } } }
+    let all: Vec<Vec<Does>> = []
+    for b in m.buttons { all.push(b.does.clone()) }
+    for e in m.everys { all.push(e.does.clone()) }
+    for does in all { if (does.any { d => m.unties(d, from, g.set) }) && (also || (does.any { d => m.removes(d, [g.set]) })) { return false } }
+    true
+}
+priv fn Machine.unties(m: Machine, d: Does, from: Vec<u64>, to: u64) -> bool { m.removes(d, from) || m.sets_link(d, from, to) }
+priv fn Machine.removes(m: Machine, d: Does, sets: Vec<u64>) -> bool { if d is .Remove { which } { sets.contains(m.base(which.set)) } else { false } }
+priv fn Machine.sets_link(m: Machine, d: Does, sets: Vec<u64>, to: u64) -> bool {
+    if d is .Set { which, field, .. } { let t = m.base(which.set); sets.contains(t) && m.things[t].kinds[field] == .Ref && m.things[t].to[field] == to } else { false }
+}
+priv fn Machine.when_linked(m: Machine, when: Calc, to: u64) -> bool {
+    let none: Calc = .Lit { value: .Number { value: 0 } }
+    match when {
+        .And { of } => !of.is_empty() && of.all { x => m.when_linked(x, to) }
+        .Not { of } => if of is .Some { set, so, .. } { set < m.things.len() && m.all_links(so, to) } else { false }
+        .Two { op, a, b } => if a is .Count { set, so, .. } { op == .Eq && b == none && set < m.things.len() && m.all_links(so, to) } else { false }
+        _ => false
+    }
+}
+priv fn Machine.all_links(m: Machine, so: Calc, to: u64) -> bool {
+    if so is .Or { of } { return !of.is_empty() && of.all { x => m.all_links(x, to) } }
+    let .Two { a, b, op } = so else { return false }
+    op == .Eq && (m.is_link(a, b, to) || m.is_link(b, a, to))
+}
+priv fn Machine.is_link(m: Machine, x: Calc, y: Calc, to: u64) -> bool {
+    let .Get { table, field, of } = x else { return false }
+    let .Id { of: it } = y else { return false }
+    m.things[table].kinds[field] == .Ref && m.things[table].to[field] == to && of is .Var { .. } && it == .Var { slot: 0 }
+}
+
+/// Adds to what is tried whatever is still needed to tell each rule from one that is nearly the same. Says which it can't.
+pub fn Machine.aim(all: Machine, scope: u64, one: bool, mut near: Cases, far: Option<Cases>) -> Vec<Unreached> {
+    let s = Search.new(all, Reach.wide(all, true), scope, Tries { all: true, one }, Room { things: [] })
+    let m = s.m.clone()
+    m.most = ANY
+    let edges = m.edges()
+    near.tell(s.order, mut edges)
+    if far is .Some(f) { f.tell(s.order, mut edges) }
+    if !(edges.any { e => e.open }) { return [] }
+    let free = m.clone()
+    free.refuses = []
+    free.guards = []
+    let a = Aim { s: move s, m: move m, free: move free, edges: move edges }
+    for e in 0..a.edges.len() {
+        if !a.edges[e].open { continue }
+        if a.edges[e].off == .Gone && a.edges[e].guard { if a.m.linked_too(a.edges[e].at) { continue } }
+        let from = a.starts(e, near.all)
+        for w in from { if a.edges[e].open { a.climb(e, w, false) } }
+        for w in from { if a.edges[e].open { a.climb(e, w, true) } }
+    }
+    for x in a.found { near.all.push(x.clone()) }
+    let out: Vec<Unreached> = []
+    let told: Vec<u64> = []
+    for i in 0..a.edges.len() {
+        let e: view Edge = a.edges[i]
+        if !e.open || told.contains(e.n) { continue }
+        let refused = near.all.any { x => x.no == e.n + 1 }
+        if !refused { if far is .Some(f) { refused = f.all.any { x => x.no == e.n + 1 } } }
+        if e.off == .Gone && e.guard && refused { if a.m.linked_too(e.at) { continue } }
+        told.push(e.n)
+        let too: Vec<str> = []
+        let there = false
+        for x in a.also { if x.0 == i { there = x.1 == 0; for n in x.2 { too.push(if n == LINK { "what it belongs to has to be there" } else { "statement ${a.m.ns[n]}" }) } } }
+        out.push(Unreached { n: a.m.ns[e.n].clone(), why:
+            if a.much.contains(e.n) { "it takes more things at once than I try" }
+            else if e.off == .Gone && refused { "everything it refused is refused by something else as well${if too.is_empty() { "" } else { ": ${std.text.join(too, ", ")}" }}" }
+            else if e.off == .Gone && !too.is_empty() { "I found nothing that it refuses, and the closest I came was refused by something else: ${std.text.join(too, ", ")}" }
+            else if e.off == .Gone { "I found nothing that it refuses" }
+            else if e.off == .Shut { "I found nothing that it lets through" }
+            else if there && !too.is_empty() { "right where it begins to refuse, something else refused every time as well: ${std.text.join(too, ", ")}" }
+            else { "I didn't get to right where it begins to refuse" } })
+    }
+    out
+}

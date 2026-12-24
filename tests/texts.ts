@@ -26,7 +26,7 @@ Whenever a team is removed, remove people with team equals that team.
 Whenever a person is removed, remove badges with person equals that person.
 Only change role of a person when its last-name is not empty.
 Only add a person when its age is less than 100.
-Refuse anything that leaves more than 1 admins.
+Never allow more than 1 admins.
 The page is called "All & <sundry>".
 Show "Everything <there> is & {more}".
 Show a "Tidy" button to remove admins.
@@ -171,7 +171,7 @@ Get dishes with title equals "Crème brûlée <b>&amp; \${1} {x} 寿司" as swee
 Only add a dish when its title is not "Straße 'ß' \\ \`Ωμέγα\`".
 Only remove a dish when it has no notes.
 When statement 7 refuses, say "Größe ändern: 👩‍👩‍👧 “שלום” <i> & {this} $1 $$ \${it} \`x\` \\ 'ok'."
-Refuse anything that leaves more than 3 dishes.
+Never allow more than 3 dishes.
 When statement 10 refuses, say "Zu viel: ναι & <b> {x} 日本 \\ $1."
 The page is called "Café Größe — 日本 & <Ωμέγα> {x}".
 The page is about "Ψωμί, 寿司 & <שלום> {x} \${y}".

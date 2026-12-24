@@ -111,7 +111,7 @@ describe('what is kept', () => {
   for (const [what, more] of [
     ['a sentence it was proved against', 'Instead of statement 4, only add a loan when its reader has no loans.\n'],
     ['something new that can happen', 'Whenever a reader is added, add a loan with reader equals that reader.\n'],
-    ['another thing that is refused', "Refuse anything that leaves loans whose book's title is \"x\".\n"],
+    ['another thing that is refused', "Never allow loans whose book's title is \"x\".\n"],
     ['another promise that could be leant on', "There are never more than 2 loans per book.\n"],
     ['what can be changed', 'Only change book of a loan when its reader has no loans.\n'],
   ] as const) test(`it is void with ${what}`, () => {
@@ -201,7 +201,7 @@ There are never rooms whose size is more than 5.
   }, 60_000)
   test('counts that follow what is added and removed', () => {
     for (const text of [
-      `A room has a size number.\nA booking belongs to a room.\nOnly add a booking when the number of bookings with room equals its room is less than its room's size.\nOnly change size of a room when it has no bookings.\nWhenever a room is removed, remove that room's bookings.\nRefuse anything that leaves rooms where their size is less than 0.\nThere are never rooms where the number of bookings with room equals their id is more than their size.`,
+      `A room has a size number.\nA booking belongs to a room.\nOnly add a booking when the number of bookings with room equals its room is less than its room's size.\nOnly change size of a room when it has no bookings.\nWhenever a room is removed, remove that room's bookings.\nNever allow rooms where their size is less than 0.\nThere are never rooms where the number of bookings with room equals their id is more than their size.`,
       `A room has a name and a taken number.\nA booking belongs to a room.\nOnly add a room when its taken is 0.\nOnly change taken of a room when the number of bookings with room equals its id is not its taken.\nWhenever a booking is added, increase taken of that booking's room by 1.\nWhenever a booking is removed, decrease taken of that booking's room by 1.\nWhenever a room is removed, remove that room's bookings.\nThere are never rooms where their taken is not the number of bookings with room equals their id.`,
     ]) for (const x of ask({ ask: 'prove', program: coreOf(text) }).results) expect(x).toMatchObject({ proved: true })
   }, 60_000)

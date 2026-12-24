@@ -95,7 +95,7 @@ A mark has a name.
 Whenever a user is removed, remove rooms with user equals that user.
 Whenever a room is removed, if the number of rooms is at least 2, add a mark.
 Only add a mark when the number of rooms is at least 2 and the number of users is 0.
-Refuse anything that leaves more than 1 user.
+Never allow more than 1 user.
 Only remove a room when the number of users is 0.
 There are never more than 0 marks.`
   const open = (path: string) => { const db = new Database(path); db.exec('PRAGMA recursive_triggers = ON; PRAGMA foreign_keys = ON'); return db }

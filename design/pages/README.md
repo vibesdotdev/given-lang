@@ -68,7 +68,7 @@ These go without saying, because a page without them would be broken:
 ## Addresses
 
 - **An address stays the same,** so it is what someone wrote and never made from a name. "/issues" and "/issues/" are the same one. Capitals count.
-- **Instead of its id, any field that no two share:** `followed by its slug`. That needs a sentence that keeps it so, `Refuse anything that leaves more than 1 product per slug.`
+- **Instead of its id, any field that no two share:** `followed by its slug`. That needs a sentence that keeps it so, `Never allow more than 1 product per slug.`
   Without it, the page is refused and that is the hint. When the slug changes, the old address is that of something gone. A product without a slug has no page, and no link to one.
 - **Two things with the same address are refused when they are read:** two pages at "/issues", two kinds of thing after "/issues/", and "/issues/7" beside each issue's own. After a text
   no other address may follow, as someone could call a product "new".

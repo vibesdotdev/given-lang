@@ -5,7 +5,7 @@ A line has a quantity number and a price number and belongs to a product.
 Given products from @db.products.
 Given lines from @db.lines.
 Get the total price times quantity of lines as total to pay.
-Refuse anything that leaves more than 1 line per product.
+Never allow more than 1 line per product.
 Whenever a product is removed, remove that product's lines.
 
 Show products as a list with name and price.

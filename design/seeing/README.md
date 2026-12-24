@@ -35,7 +35,7 @@ Everyone may know when statement 5 refuses.
 Whatever leaves the place where it is kept: a page, any answer of a server, what is sent to an outside service, a message about something that went wrong, and a log.
 A page that hides something it was sent has shown it.
 
-**What a program does is not changed by who looks.** "Whenever", "Refuse anything …" and the conditions of "Only …" go by all there is. So a rule can't be got round by hiding, and hiding
+**What a program does is not changed by who looks.** "Whenever", "Never allow …" and the conditions of "Only …" go by all there is. So a rule can't be got round by hiding, and hiding
 can't break a promise.
 
 ## What gets out, and what we do about it

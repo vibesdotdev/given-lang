@@ -206,3 +206,14 @@ test "a proof that ran out is only looked for again when there can be more to do
     assert !long.again("a", false) && !long.again("a", true) && long.again("b", false)
     assert !Kept { by: "z3", proved: false }.again("b", true) // it did all it could
 }
+
+test "a limit is said as people say it, and has the hash of the words of before" {
+    for x in ["more than 4 guests", "guests with age less than 18", "more than 2 guests per host"] {
+        let base = "A host has a name.\nA guest has an age number and belongs to a host.\n"
+        let now = read([File { path: "/app.given", text: "${base}Never allow $x." }], "/app.given", [])?
+        let before = read([File { path: "/app.given", text: "${base}Refuse anything that leaves $x." }], "/app.given", [])?
+        assert meanings_of(now)? == meanings_of(before)?
+        assert now.say(before.statements[2].meanings[0]).starts_with("Never allow ")
+    }
+    assert at_first("// Never allow more than 4 guests.\nlet a = \"Never allow this\"\n") == "// Refuse anything that leaves more than 4 guests.\nlet a = \"Never allow this\"\n"
+}

@@ -1,7 +1,8 @@
 // `given fmt`, with a model that gives fixed answers: what someone wrote becomes clear, stays marked, or leads to a question.
 import { describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { canonical, FORMS, program, read } from './given'
+import { join } from 'node:path'
+import { canonical, FORMS, given, program, read, says } from './given'
 import { dir } from './helpers'
 import { program as made, reaching, WHOSE, worked } from './random'
 import { ask, lines } from './ways/score'
@@ -242,14 +243,14 @@ describe('what the checker asks by itself', () => {
     }
   }
   test('a promise that nothing keeps', () => asks('Five notes is plenty for anyone', ['There are never more than 5 notes per author.'], 'is a promise that nothing keeps',
-    [['a', 'Refuse anything that leaves more than 5 notes per author.'], ['b', 'There are never more than 5 notes per author.']]), 30_000)
+    [['a', 'Never allow more than 5 notes per author.'], ['b', 'There are never more than 5 notes per author.']]), 30_000)
   test('a right that people can give themselves', () => asks('Only active people add notes', ['Only add a note when I am active.'], 'anyone can make that so',
     [['a', 'Only add a note when I am active.\nOnly add a user when its active equals false or I am active or there is no user with active equals true.\nOnly change active of a user when I am active or there is no user with active equals true.'], ['b', 'Only add a note when I am active.']]))
   test('a limit that only holds at the start', () => asks("An untitled note is no good", ['Only add a note when its title is not empty.'], 'is only looked at when a note is added',
-    [['a', 'Refuse anything that leaves notes with title equals empty.'], ['b', 'Only add a note when its title is not empty.']]))
+    [['a', 'Never allow notes with title equals empty.'], ['b', 'Only add a note when its title is not empty.']]))
   const LANE = 'Only add a booking when the number of bookings with lane equals its lane and day equals its day is less than'
   const POOL = 'A booking has a lane number, a day date and a paid flag.\n'
-  const twice = (n: number) => `Refuse anything that leaves bookings where the number of bookings with lane equals their lane and day equals their day is more than ${n}.`
+  const twice = (n: number) => `Never allow bookings where the number of bookings with lane equals their lane and day equals their day is more than ${n}.`
   test('a limit that moving one gets round', () => {
     asks('no two on one lane and day', [`${LANE} 1.`], 'changing it later gets round that', [['a', twice(1)], ['b', `${LANE} 1.`]], POOL)
     asks('nobody else there', ['Only add a booking when there is no booking with lane equals its lane and day equals its day.'], "booking 1's day becomes", [['a', twice(1)]], POOL)
@@ -262,7 +263,7 @@ describe('what the checker asks by itself', () => {
     const d = new Desk(`${BASE}${POOL}lanes.`, { lanes: one(`${LANE} 1.`) })
     expect(d.fmt('--answer', '7=a').code).toBe(2) // nothing was asked yet
     expect(d.fmt('--answer', '7=a').code).toBe(0)
-    d.source += `\n${twice(1).replace('Refuse anything that leaves', 'There are never')}`
+    d.source += `\n${twice(1).replace('Never allow', 'There are never')}`
     expect(d.run('check', 'app.given').out).toMatch(/(holds|always) +There are never bookings where/)
   })
   test('a rule that never lets anything through', () => asks('Notes only when there are notes', ['Only add a note when there are notes.'], 'never lets anything through',
@@ -334,14 +335,14 @@ test('--add does not write what breaks a promise, unless the file broke it alrea
   expect([d.fmt('--add', 'There are never more than 2 notes per author.').code, d.source.includes('are never')]).toEqual([1, false])
   const e = new Desk(`${BASE}${DELETED}\n`, { few: one('There are never more than 2 notes per author.') })
   const asked = e.fmt('--add', 'few')
-  expect([asked.code, asked.out.includes('only promised'), asked.out]).toEqual([2, false, expect.stringContaining('Refuse anything that leaves more than 2 notes per author.')])
+  expect([asked.code, asked.out.includes('only promised'), asked.out]).toEqual([2, false, expect.stringContaining('Never allow more than 2 notes per author.')])
   // Notes of users who are gone were there before.
   const f = new Desk(BASE)
   expect([f.fmt('--add', 'Show users as a list with name.').code, f.added]).toEqual([0, 'Show users as a list with name.'])
   // It is found again when what holds is known already, and after what only says no.
   const g = new Desk(`${BASE}${DELETED}\n`)
   expect(g.run('check', 'app.given').code).toBe(0)
-  expect([g.fmt('--add', 'Refuse anything that leaves more than 3 notes.').code, g.fmt('--add', 'Forget statement 6.').code, g.run('check', 'app.given').code]).toEqual([0, 1, 0])
+  expect([g.fmt('--add', 'Never allow more than 3 notes.').code, g.fmt('--add', 'Forget statement 6.').code, g.run('check', 'app.given').code]).toEqual([0, 1, 0])
 }, 30_000)
 test('says how it is used, and what is wrong with a file', () => {
   const d = new Desk('Use users from ./nowhere.\n')
@@ -419,5 +420,55 @@ describe('ordinary sentences', () => {
     expect(d.added).toContain('There is never more than 1 user per email.')
     const e = new Desk(`${BASE}There must not be more than 9 notes per user, or so\nEach user has at most 9 notes\n`, {}, false)
     expect(e.fmt()).toEqual({ code: 2, out: expect.stringContaining('"Each user has at most 9 notes" could mean two things') })
+  })
+})
+
+describe('"Never allow …"', () => {
+  // How it was written first, and how it is written now. Both are read, and mean the same.
+  const LIMITS = ['more than 1 kept repair', 'more than 2 repairs per bike', 'repairs with cost more than 100', 'more than 3 repairs with kept equals true per bike', 'repairs that have no parts', 'repairs whose bike is not in bikes',
+    'repairs where their end is before their start', 'repairs with more parts than their places', 'two repairs with the same bike that overlap', 'two repairs with the same bike and cost']
+  const base = 'A bike has a name.\nA repair belongs to a bike and has a cost number, a places number, a kept flag, a start date and an end date.\nA part belongs to a repair.\nGet repairs with kept equals true as kept repairs.\n'
+  const old = (x: string) => x.replaceAll('Never allow', 'Refuse anything that leaves')
+  test('is how a limit is said back, and the words of before are read as the same', () => {
+    for (const x of LIMITS) {
+      const [now, before] = [read(`${base}Never allow ${x}.`), read(`${base}Refuse anything that leaves ${x}.`)]
+      expect([x, now.statements.at(-1)!.meanings]).toEqual([x, before.statements.at(-1)!.meanings])
+      expect(before.statements.at(-1)!.says[0]).toStartWith('Never allow ')
+      expect(before.statements.at(-1)!.says).toEqual(now.statements.at(-1)!.says)
+      expect(now.program).toEqual(before.program)
+    }
+  })
+  test('is read however it goes on', () => {
+    const spec = read(`${base}Never allow more than 4 repairs.\nInstead of statement 5, never allow more than 6 repairs.\nWhen statement 6 refuses, say "Full."`)
+    expect(says(spec).slice(4)).toEqual(['Never allow more than 6 repairs.', 'When statement 6 refuses, say "Full.".'])
+  })
+  test('changes nothing for what was accepted, built or edited before it', () => {
+    const SMALL = 'A repair has a mechanic and a cost number.\nA note has a text.\n'
+    const at = join(dir(), 'x')
+    mkdirSync(at, { recursive: true })
+    const run = (...words: string[]) => given(words, at, { GIVEN_SOLVER: 'none' })
+    const [app, lock, made] = [join(at, 'app.given'), join(at, 'app.given.lock'), join(at, 'made/rules/s003.sql')]
+    const mark = (x: string) => new Bun.CryptoHasher('sha256').update(JSON.stringify(x)).digest('hex').slice(0, 16)
+    writeFileSync(app, old(`${SMALL}Never allow more than 2 repairs per mechanic.\n`))
+    const build = () => run('build', 'app.given', '--to', 'sqlite', '--out', 'made', '--upto', '1')
+    expect(build().code).toBe(0)
+    const accepted = JSON.parse(readFileSync(lock, 'utf8')).statements
+    // What a Given that wrote the words of before left behind.
+    const [now, before] = [readFileSync(made, 'utf8'), old(readFileSync(made, 'utf8'))]
+    expect(now).toStartWith('-- Never allow more than 2 repairs per mechanic.')
+    writeFileSync(made, before)
+    writeFileSync(lock, readFileSync(lock, 'utf8').replace(mark(now), mark(before)))
+    const again = build()
+    expect([again.code, again.out]).toEqual([0, expect.stringContaining('sqlite: 0 written')])
+    expect(again.out).not.toContain('edited by hand')
+    expect(readFileSync(made, 'utf8')).toBe(before)
+    // Somebody's own edit is still theirs.
+    writeFileSync(made, `${before}-- mine\n`)
+    expect(build().out).toContain('left alone rules/s003.sql: it was edited by hand')
+    // And making the sentences clear is not a change of what was accepted.
+    expect(run('fmt', 'app.given').code).toBe(0)
+    expect(readFileSync(app, 'utf8')).toBe(`${SMALL}Never allow more than 2 repairs per mechanic.\n`)
+    expect(build().out).toContain('sqlite: 0 written')
+    expect(JSON.parse(readFileSync(lock, 'utf8')).statements).toEqual(accepted)
   })
 })

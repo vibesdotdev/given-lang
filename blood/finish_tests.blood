@@ -31,7 +31,7 @@ test "removing what belongs to something, and setting what nothing looks at, is 
     assert sure("Whenever a session is removed, mark that session's user as late.\nWhenever a session becomes old, mark that session's user as late.\n")?
     // So can setting, when each is only ever set to one thing.
     assert sure("Whenever a user becomes active, mark all users as late.\nWhenever a user becomes late, mark all users as active.\n")?
-    assert sure("Whenever a team is removed, remove users with team equals that team.\nRefuse anything that leaves more than 1 user per team.\n")?
+    assert sure("Whenever a team is removed, remove users with team equals that team.\nNever allow more than 1 user per team.\n")?
 }
 test "however long a chain of things is, removing one with the one before it takes nothing to settle" {
     for many in [8u64, 9, 30] {
@@ -55,7 +55,7 @@ test "what only looks harmless is tried" {
 
 test "nobody can say no to midnight" {
     let cards = "Today is the day in \"Europe/Amsterdam\".\nA card has a day date.\nGet cards whose day is before today as late cards.\n"
-    let asked = [("Refuse anything that leaves more than 1 late cards.\n", false, false), ("Whenever a card is added to late cards, remove that card.\n", false, true), ("Refuse anything that leaves more than 1 cards.\n", true, true), ("Only add a card when its day is today.\nRefuse anything that leaves more than 1 cards.\n", true, true)]
+    let asked = [("Never allow more than 1 late cards.\n", false, false), ("Whenever a card is added to late cards, remove that card.\n", false, true), ("Never allow more than 1 cards.\n", true, true), ("Only add a card when its day is today.\nNever allow more than 1 cards.\n", true, true)]
     for x in asked {
         let v = given.check_settles(machine("$cards${x.0}")?, 2, [], mut given.Purse.new(2))
         assert v.proven == x.1
@@ -69,7 +69,7 @@ priv const TO_TEAM: str = "remove users with team equals that team|mark users wi
 priv const TO_SESSION: str = "mark that session's user as active|mark that session's user as late|mark that session as old|remove that session's user"
 priv const TO_ANY: str = "remove all late users|mark all sessions as not old|remove all old sessions|mark all idle users as late|remove all active users|mark all users as active|mark all active users as not late|remove all empty teams|add a session with user equals 1"
 priv const IF_SO: str = "||, if the number of all old sessions is more than 0|, if the number of all users is less than 2"
-priv const SAYS_NO: str = "Only remove a user when it is not late.|Only remove a user when it has no sessions.|Only remove a session when it is old.|Only remove a session when its user is in active users.|Only change late of a user when it is active.|Only change old of a session when the number of all sessions is less than 2.|Only change active of a user when it has no sessions.|Refuse anything that leaves more than 1 active users.|Refuse anything that leaves users with late equals true and active equals true."
+priv const SAYS_NO: str = "Only remove a user when it is not late.|Only remove a user when it has no sessions.|Only remove a session when it is old.|Only remove a session when its user is in active users.|Only change late of a user when it is active.|Only change old of a session when the number of all sessions is less than 2.|Only change active of a user when it has no sessions.|Never allow more than 1 active users.|Never allow users with late equals true and active equals true."
 /// The same with days: what is so at midnight, with nothing that anybody did.
 priv const DAYS: str = "Today is the day in \"Europe/Amsterdam\".
 A loan belongs to a user and has a due date and a kept flag.
@@ -78,7 +78,7 @@ Get loans with kept equals true as kept loans.
 "
 priv const DAY_HAPPENS: str = "a loan is added to late loans|a loan is removed from late loans|a loan becomes kept|a loan is removed|a user is removed"
 priv const DAY_TO_ANY: str = "remove all late loans|mark all late loans as kept|mark all kept loans as not kept|remove all kept loans|mark all loans as kept|remove loans whose due is today|mark all late users as active"
-priv const DAY_SAYS_NO: str = "Only add a loan when its due is on or after today.|Only remove a loan when it is in late loans.|Only change kept of a loan when its due is today.|Refuse anything that leaves more than 1 late loan.|Refuse anything that leaves more than 1 kept loan.|Refuse anything that leaves loans with kept equals true and due equals today."
+priv const DAY_SAYS_NO: str = "Only add a loan when its due is on or after today.|Only remove a loan when it is in late loans.|Only change kept of a loan when its due is today.|Never allow more than 1 late loan.|Never allow more than 1 kept loan.|Never allow loans with kept equals true and due equals today."
 /// Sentences that set each other off, in every way that could make a difference to this. Most only remove and set, so that something can be seen.
 priv fn some_that_react(mut t: std.Tape, days: bool) -> str {
     let out = ""
