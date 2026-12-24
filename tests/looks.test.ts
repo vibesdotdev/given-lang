@@ -23,7 +23,7 @@ test('a pattern of the project goes before the one of the target, and what it ne
   expect(mine['App.svelte']).toContain('<a class="button" href="https://example.com/hours">Opening hours</a>')
 })
 test('a way that nobody has a pattern for is said', () => {
-  expect(() => write(REPAIRS, { ways: { customers: 'tiles' } })).toThrow('component.list.tiles')
+  expect(() => write(REPAIRS, { ways: { customers: 'tiles' } })).toThrow('shows customers as tiles, and nothing here can')
 })
 test('the same facts are enough for React', () => {
   const made = (text: string) => write(text, { ask: 'made', name: 'react', folder: folder('design/targets/looks/react'), on: ['typescript'] })

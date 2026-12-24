@@ -122,8 +122,8 @@ Show waiting repairs as cards.
 ```
 
 Given knows that this is a list, shown in a way called "cards". What cards look like is a pattern, from the target or from you. So your own component
-is held to the sentences like any other: it can look like anything, as long as what should be there is there and works. Colours and spacing stay in a stylesheet.
-[A first try](looks/README.md) has the list as cards, the same page in React, and what the sentence needs.
+is held to the sentences like any other: it can look like anything, as long as what should be there is there and works.
+[What an app looks like](../looks/README.md) has the sentences. [A first try](looks/README.md) has a list as cards that aren't the target's, and the same page in React.
 
 ## In which order
 

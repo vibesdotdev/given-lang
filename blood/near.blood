@@ -84,7 +84,7 @@ fn Reader.nearest(r: Reader, toks: Vec<Token>) -> Vec<str> {
             for f in fields { if f.0 == t { cs.push(.Field { name: f.1.name.clone() }) } }
             if cs.is_empty() { for f in w.columns(t) { cs.push(.Field { name: f.name.clone() }) } }
             for u in things { if u != t { if w.links(u, t).len() == 1 { cs.push(.Count { set: w.many(u), by: w.links(u, t)[0].name.clone() }) } } }
-            out.push(Guess { says: w.spec.say(.Show { set: many.clone(), fields: cs, order: .None }), near: 4 })
+            out.push(Guess { says: w.spec.say(.Show { set: many.clone(), way: "list", fields: cs, title: "", order: .None }), near: 4 })
         }
         if (toks.any { x => x.t == "button" }) { out.push(Guess { says: w.spec.say(.Button { m: Button { label: "Delete", set: .Some(many.clone()), does: [.Remove { which: Some { from: many.clone(), so: [it.clone()] } }] } }), near: 5 }) }
     }
