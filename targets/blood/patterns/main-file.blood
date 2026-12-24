@@ -163,12 +163,14 @@ fn has_ended() -> bool needs { std.sys.Poll, std.sys.Stdio } {
 
 // ---- over HTTP
 
-/// Only this computer, and only a page that came from here: another site that is open in the same browser can send requests too.
-fn stranger(req: http.Request) -> str {
+/// Only this computer, and only a page that came from here: another site that is open in the same browser can send requests too. It may have a
+/// link to a page of this, though. `opens`: this asks for no more than that, which is the same for everybody and changes nothing.
+fn stranger(req: http.Request, opens: bool) -> str {
     let host = req.header("host") ?? ""
     let name = if host.ends_with("]") { host.clone() } else { host[0..(std.text.rfind(host, ":") ?? host.len)].clone() }
     if name != "127.0.0.1" && name != "localhost" && name != "[::1]" { return "This only answers this computer." }
     if req.header("origin") is .Some(from) { if from != "http://$host" { return "This was asked by another site." } }
+    if opens && (req.header("sec-fetch-mode") ?? "") == "navigate" && (req.header("sec-fetch-dest") ?? "") == "document" { return "" }
     let from = req.header("sec-fetch-site") ?? "none"
     if from == "same-origin" || from == "none" { "" } else { "This was asked by another site." }
 }
@@ -195,7 +197,9 @@ layer Web(page: Vec<Served>, trying: bool, making: bool): http.Exchange needs { 
         if trying { b.add(.Post, "/given/situation", 4)?; b.add(.Post, "/given/do", 5)?; b.add(.Post, "/given/all", 6)? }
     }
     fn handle(meta: http.RequestMeta, mut req: http.Request, _body: http.CompletedBody) -> http.Outcome {
-        let no = stranger(req)
+        let path = std.text.from_utf8_lossy(req.path())
+        let opens = !page.is_empty() && req.method() == .Get && !path.starts_with("/given/")
+        let no = stranger(req, opens)
         if !no.is_empty() { return .Reply(json(403, "{\"cannot\":${as_json(no)}}")) }
         let id = who(req, making || trying)
         match req.route_id() {
@@ -219,8 +223,7 @@ layer Web(page: Vec<Served>, trying: bool, making: bool): http.Exchange needs { 
                 .Reply(json(a.status, a.body))
             }
             _ => {
-                let path = std.text.from_utf8_lossy(req.path())
-                if req.method() == .Get && !path.starts_with("/given/") {
+                if opens {
                     for f in page { if f.path == path { return .Reply(http.Response.bytes(200, f.body.clone()).with_content_type(f.kind)) } }
                     // Each address of the app is the same page, which knows what is there. A picture that is missing is missing.
                     if path == "/" || std.text.contains(req.header("accept") ?? "", "text/html") { for f in page { if f.path == "/index.html" { return .Reply(http.Response.bytes(200, f.body.clone()).with_content_type(f.kind)) } } }
@@ -230,7 +233,7 @@ layer Web(page: Vec<Served>, trying: bool, making: bool): http.Exchange needs { 
         }
     }
     fn on_send(_meta: http.RequestMeta, mut head: http.ResponseHead) {
-        for h in [("Cache-Control", "no-store"), ("X-Content-Type-Options", "nosniff"), ("Referrer-Policy", "no-referrer"), ("Content-Security-Policy", "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")] { head.headers.set(h.0, h.1) ?? () }
+        for h in [("Cache-Control", "no-store"), ("X-Content-Type-Options", "nosniff"), ("Referrer-Policy", "no-referrer"), ("X-Frame-Options", "DENY"), ("Content-Security-Policy", "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")] { head.headers.set(h.0, h.1) ?? () }
     }
 }
 

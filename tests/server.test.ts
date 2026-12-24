@@ -222,6 +222,53 @@ for (const [name, made] of Object.entries(SERVERS)) describe.skipIf(name === 'bl
   }, 120_000)
 })
 
+describe('a server in Blood instead', () => {
+  const made = MADE.replace('TypeScript', 'Blood')
+  afterEach(end)
+  test('says what it can\'t do yet, sentence by sentence, and writes nothing', () => {
+    const hides = place('A person has a name, a salary number and an admin flag.\nGiven the signed-in person as me.\nOnly show the salary of a person when it is me.\nShow people as a list with name and salary.\n', made.replace('Small', 'Svelte'))
+    expect(hides.says('build', 'app.given').err).toMatch(/blood can't keep anything from anyone yet[^]*Statement 3: Only show the salary/)
+    const days = place('A task has a title and a due date.\nToday is the day in "Europe/Amsterdam".\nGet tasks whose due is before today as late tasks.\nShow late tasks as a list with title.\n', made.replace('Small', 'Svelte'))
+    expect(days.says('build', 'app.given').err).toMatch(/blood can't count days yet[^]*Statement 3: Get tasks whose due is before today/)
+    const pays = place('A charge has an amount number.\nEach charge is answered by @bank.charge with paid or failed after 30 seconds.\nShow charges as a list with amount.\nShow a form to add a charge with amount.\n', made)
+    expect(pays.says('build', 'app.given').err).toMatch(/a server in blood can't ask other services yet[^]*Statement 2: Each charge is answered by @bank.charge/)
+    for (const x of [hides, days, pays]) expect(existsSync(join(x.at, 'out'))).toBe(false)
+  }, 60_000)
+  test('says where Blood is to be had when it isn\'t here', () => {
+    const x = place(LITTLE, made)
+    const r = given(['build', 'app.given'], x.at, { ...x.env, HOME: x.at, PATH: `${dirname(Bun.which('node')!)}:/usr/bin:/bin` })
+    expect(r.err).toMatch(/Written, but not tried\. blood needs Blood 0\.0\.19 or later, which is not here: https:\/\/blood-lang\.org/)
+    expect(r.code).toBe(2)
+  }, 60_000)
+  test.skipIf(!blood)('goes on with what the one in TypeScript kept, and the other way round', async () => {
+    const x = place(`${SHOP}Each person in people has a "Forget" button to remove that person.\n`)
+    const swap = async (to: string) => {
+      await end()
+      for (const f of [to, `${to}.wrong`]) rmSync(join(x.at, f), { force: true }) // which has an address from before
+      put(x.at, { 'app.build.given': MADE.replace('TypeScript', SERVERS[to]!.called) })
+      const p = Bun.spawn([program, 'run', 'app.given'], { cwd: x.at, env: { ...process.env, ...x.env }, stdin: 'ignore', stdout: Bun.file(join(x.at, to)), stderr: Bun.file(join(x.at, `${to}.wrong`)) })
+      running.push(p)
+      const said = () => readFileSync(join(x.at, to), 'utf8') + readFileSync(join(x.at, `${to}.wrong`), 'utf8')
+      await until('an address', () => { if (p.exitCode !== null) throw new Error(said()); return /is at http/.test(said()) }, 600_000)
+      return talk(/is at (http\S+)\//.exec(said())![1]!)
+    }
+    const one = await swap('typescript')
+    for (const name of ['Ada', "O'Hara \u{1F98A}", 'Bob']) await one.add('people', { name })
+    await one.add('repairs', { bike: 'Red', price: 5, person: 1 })
+    expect((await one.press('forget person', 3)).done).toBe(true)
+    const before = await one.view()
+    const two = await swap('blood')
+    expect(await two.view()).toEqual(before)
+    await two.add('people', { name: 'Cy' })
+    const after = await two.view()
+    expect(after.world.people!.map((p) => p.id)).toEqual([1, 2, 4]) // 3 was somebody else
+    const three = await swap('typescript')
+    expect(await three.view()).toEqual(after)
+    await three.add('people', { name: 'Di' })
+    expect((await three.view()).world.people!.at(-1)!.id).toBe(5)
+  }, 900_000)
+})
+
 describe('what is not held to the sentences', () => {
   const lies: [string, string, string, string, RegExp][] = [
     ['a server that forgets to refuse', 'files/serve.ts', '{ refused: refusal.value, statement: refusal.statement }', '{ done: true }', /repair \d is added .* expected it to be refused/],

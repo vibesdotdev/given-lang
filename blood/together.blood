@@ -65,17 +65,22 @@ fn Together.build(t: Together, path: str, spec: given.english.Spec, dir: str, mu
     let puts: Vec<given.english.Placing> = []
     let now: Vec<(str, str)> = []
     let edited: Vec<str> = []
-    let aside = "$dir/.given/trying"
-    given.english.stays_in(".given/trying", dir)? // as all that is in it is removed
-    if std.sys.Fs.exists(aside)? { std.sys.Fs.remove_tree(aside)? }
+    // Either of them can refuse a sentence, and then nothing at all was written.
+    let all: Vec<(str, Vec<given.english.File>)> = []
     for x in [(t.page.clone(), t.page_in.clone(), given.english.Side.Page), (t.server.clone(), t.server_in.clone(), given.english.Side.Server)] {
         let units = x.0.units(spec, given.english.own_patterns(folder_of(path), x.0.name)?, [], x.2)?
         units.sort_by { (a: given.english.File, b: given.english.File) -> Ordering => a.path.cmp(b.path) }
-        given.english.stays_in(x.1, dir)?
-        let put = given.english.placing(units, "$dir/${x.1}", lock.built_for(x.1).files, false)?
-        for u in units { given.english.write("$aside/${x.1}/${u.path}", if put.edited.contains(u.path) { std.sys.Fs.read_text("$dir/${x.1}/${u.path}") ?? u.text.clone() } else { u.text.clone() })? }
-        for f in put.now { now.push(("${x.1}/${f.0}", f.1.clone())) }
-        for f in put.edited { edited.push("${x.1}/$f") }
+        all.push((x.1.clone(), move units))
+    }
+    let aside = "$dir/.given/trying"
+    given.english.stays_in(".given/trying", dir)? // as all that is in it is removed
+    if std.sys.Fs.exists(aside)? { std.sys.Fs.remove_tree(aside)? }
+    for x in all {
+        given.english.stays_in(x.0, dir)?
+        let put = given.english.placing(x.1, "$dir/${x.0}", lock.built_for(x.0).files, false)?
+        for u in x.1 { given.english.write("$aside/${x.0}/${u.path}", if put.edited.contains(u.path) { std.sys.Fs.read_text("$dir/${x.0}/${u.path}") ?? u.text.clone() } else { u.text.clone() })? }
+        for f in put.now { now.push(("${x.0}/${f.0}", f.1.clone())) }
+        for f in put.edited { edited.push("${x.0}/$f") }
         built.push(given.english.Built { written: put.write.map { f => f.path.clone() }, kept: put.kept, removed: put.drop.clone(), edited: put.edited.clone() })
         puts.push(put)
     }

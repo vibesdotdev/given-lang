@@ -32,6 +32,7 @@ fn number(v: std.json.Value) -> i64 fails { Odd } {
 }
 fn id_of(v: std.json.Value) -> u64 fails { Odd } { let n = number(v) ?? { fail odd(v) }; if n < 0 { fail odd(v) }; n.to_u64() }
 fn flag(v: std.json.Value) -> bool fails { Odd } { match v { .Bool { value } => value, _ => fail odd(v) } }
+fn digits(b: [u8], from: u64, to: u64) -> u64 { let n: u64 = 0; for i in from..to { n = n * 10 + (b[i] - '0').to_u64() }; n }
 /// A day that there is, as 2026-12-23, or nothing.
 fn day(v: std.json.Value) -> str fails { Odd } {
     let s = text(v)?
@@ -40,10 +41,9 @@ fn day(v: std.json.Value) -> str fails { Odd } {
     let ok = b.len == 10
     if ok { for i in 0..10 { if !(if i == 4 || i == 7 { b[i] == '-' } else { b[i] >= '0' && b[i] <= '9' }) { ok = false } } }
     if !ok { fail odd(v) }
-    let part = |from: u64, to: u64| -> u64 { let n: u64 = 0; for i in from..to { n = n * 10 + (b[i] - '0').to_u64() }; n }
-    let year = part(0, 4)
-    let month = part(5, 7)
-    let of_month = part(8, 10)
+    let year = digits(b, 0, 4)
+    let month = digits(b, 5, 7)
+    let of_month = digits(b, 8, 10)
     let long = if month == 2 { if year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) { 29 } else { 28 } } else if month == 4 || month == 6 || month == 9 || month == 11 { 30 } else { 31 }
     if month < 1 || month > 12 || of_month < 1 || of_month > long { fail odd(v) }
     s
