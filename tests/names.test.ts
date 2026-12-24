@@ -50,5 +50,5 @@ describe('what is called the same as something of ours, or as a word of JavaScri
       left = later
       made(text)
     }
-  }, 120_000)
+  }, 900_000) // it takes as long as the computer needs: 20 seconds alone. This only ends what would never end
 })
