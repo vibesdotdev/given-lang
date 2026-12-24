@@ -9,7 +9,7 @@ namespace given.english
 //   {"ask":"try","program":…,"dir":"…","cases":[…]}   {"results":[…]}, one for each case, and "says" if running it prints something
 //
 // The program is in the published form: see core.blood. A case is a situation, who is asking (0 is nobody), and what changes. New
-// things get the lowest id that is free.
+// things get the lowest id that nobody has, or had since the change began: what takes the place of something is not the same thing.
 //
 //   {"world":{"users":[{"id":1,"name":"a"}]},"me":0,"change":{"do":"remove","set":"users","id":1}}
 //
