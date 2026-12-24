@@ -1,4 +1,4 @@
-// Pages that somebody wrote by hand, in shapes that have nothing to do with what Given writes: tests/pages has one app in five ways. Each does what
+// Pages that somebody wrote by hand, in shapes that have nothing to do with what Given writes: tests/pages has one app in five ways, and a page with a form that opens. Each does what
 // the sentences say, so each has to pass. Then they are broken, and every time that has to be noticed, in words that say what is wrong.
 import { describe, expect, test } from 'bun:test'
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -40,9 +40,9 @@ async function page(name: string, ...changes: Change[]): Promise<string> {
 /** Looks at as many pages at a time as there is room for, whichever test asks. */
 let room = Math.min(3, Math.max(2, availableParallelism()))
 const waiting: (() => void)[] = []
-async function look(at: string) {
+async function look(at: string, app = 'club') {
   if (room > 0) room--; else await new Promise<void>((go) => waiting.push(go))
-  try { return await givenToo(['look', join(PAGES, 'club.given'), at], PAGES) } finally { const next = waiting.shift(); if (next) next(); else room++ }
+  try { return await givenToo(['look', join(PAGES, `${app}.given`), at], PAGES) } finally { const next = waiting.shift(); if (next) next(); else room++ }
 }
 
 describe.skipIf(!here)('a page written by hand', () => {
@@ -113,6 +113,38 @@ describe.skipIf(!here)('a page written by hand', () => {
     const r = await look(await page('cards', styled('.intro { background: linear-gradient(#fff, #000) }')))
     expect(r).toMatchObject({ code: 0, err: '' })
     expect(r.out).toContain('careful There is a picture or a gradient behind "Everybody plays on Sunday.". I can\'t tell')
+  }, 900_000)
+
+  // A form that opens over the page to change one of a list, and is no <dialog>.
+  test.concurrent('a form may open in any way that says so', async () => {
+    for (const changes of [[], [
+      ['index.html', ' aria-modal="true"', ''],
+      ['index.html', '>Save note<', '>Update<'],
+      ['index.html', '<h2 id="what">Edit note</h2>', '<p id="what">What should it be?</p>'],
+      ['index.html', '<button type="button" id="x" aria-label="Close">×</button>', '<i id="x"></i>'],
+      ['index.html', '<button type="button" id="cancel">Cancel</button>', '<i id="cancel"></i>'], // only Escape closes it
+    ]] as Change[][]) expect(await look(await page('opens', ...changes), 'notes')).toMatchObject({ code: 0, err: '' })
+  }, 900_000)
+  const opening: [string, string, string, RegExp][] = [
+    ['leaves the keyboard behind', "    $('title').focus()\n", '', /the keyboard isn't in it/],
+    ['doesn\'t say that it has opened', 'role="dialog" aria-modal="true"', '', /no form is open/],
+    ['has no name', ' aria-labelledby="what"', '', /the form that opens has no name/],
+    ['saves on Cancel', "$('cancel').onclick = $('x').onclick = close", "$('cancel').onclick = $('x').onclick = save", /and they cancel: /],
+    ['closes though it was refused', 'if (!no) close()', 'close()', /no form is open|nobody is told why/],
+    ['is too wide for a phone', 'width: min(100%, 24rem)', 'width: 30rem', /with the form "Change" open: ".*" is cut off/],
+    ['always opens the first', 'on = notes.find((n) => n.id === +target.dataset.id)', 'on = target.dataset.id && notes[0]', /the box ".*" should/],
+    ['forgets which was chosen', '    document.querySelector(`[value=${on.kind}]`).checked = true\n', '', /the box "Kind" should/],
+    ['drops whoever used the keyboard', "; document.querySelector(`[data-id=\"${id}\"]`)?.focus()", '', /keyboard has to start again/],
+    ['says why behind it', "$('why').textContent = on ? no : ''; $('told').textContent = on ? '' : no", "$('told').textContent = no", /nobody is told why/],
+  ]
+  test.concurrent('a form that opens is caught when it is wrong', async () => {
+    const missed: string[] = []
+    await Promise.all(opening.map(async ([what, from, to, says]) => {
+      const r = await look(await page('opens', ['index.html', from, to]), 'notes')
+      if (r.code === 0 || !says.test(r.err)) missed.push(`${what}: ${r.out}${r.err}`)
+      else if (process.env.SHOW) console.log(`${what}: ${r.err.trim().split('\n').at(-1)!.slice(-260)}`)
+    }))
+    expect(missed).toEqual([])
   }, 900_000)
 
   // What is wrong, in which page, where, and what has to be said about it.

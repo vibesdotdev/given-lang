@@ -26,10 +26,10 @@ function installed(name, dir) {
  *   heading   with its `level`
  *   list      with the `names` it can be found by: its own, its caption, and the heading before it, which is `by`
  *   row       a line of a list or a table, or an <article>
- *   form      what is filled in and sent together, or an open dialog
+ *   form      what is filled in and sent together. `open`: a dialog that is open, which comes last wherever it is on the page
  *   part      a named part of the page. header, main and nav are the parts that have a name of their own
  *   tick, choose, type   a box, by what one does with it, with its label in `names`
- *   press     a button. `off`: it can't be pressed now
+ *   press     a button. `off`: it can't be pressed now. `sends`: Enter in the form it is in presses it
  *   link      with where it goes in `to`
  *   alert     what is said to whoever is there. With `polite` it can wait, and may be a part of the page as well
  */
@@ -103,6 +103,8 @@ function looking() {
     const all = []
     const elements = []
     const radios = new Set()
+    const opened = new Set()
+    const modal = over()
     const add = (what, e) => { elements.push(e); return all.push(what) - 1 }
     let title // the heading that is above what comes next
     let words_ // what is being read, until a block ends
@@ -145,6 +147,7 @@ function looking() {
       if (how.display === 'none' || how.opacity === '0' && !e.matches('input')) return
       const what = role(e)
       const { up } = at
+      if ((what === 'dialog' || what === 'alertdialog') && !opened.has(e)) { if (shown(e)) opened.add(e); return }
       if (what === 'none' && e.tagName === 'INPUT') return
       // ---- boxes, buttons and what is said
       if (e.matches('input, select, textarea') || ['button', 'checkbox', 'switch', 'textbox', 'searchbox', 'spinbutton', 'radio', 'combobox', 'listbox'].includes(what)) {
@@ -152,7 +155,7 @@ function looking() {
         flush()
         if (what === 'button') {
           const text = one(e.tagName === 'INPUT' ? e.value : words(e, true))
-          return void add({ k: 'press', up, text, names: [one(e.getAttribute('aria-label') || byId(e, 'aria-labelledby').length ? named(e) : words(e)) || named(e)], ...(e.disabled || e.getAttribute('aria-disabled') === 'true' ? { off: true } : {}) }, e)
+          return void add({ k: 'press', up, text, names: [one(e.getAttribute('aria-label') || byId(e, 'aria-labelledby').length ? named(e) : words(e)) || named(e)], ...(e.disabled || e.getAttribute('aria-disabled') === 'true' ? { off: true } : {}), ...(e.form && e.type === 'submit' ? { sends: true } : {}) }, e)
         }
         if (what === 'checkbox' || what === 'switch') return void box('tick', e, up, { on: e.tagName === 'INPUT' ? e.checked : e.getAttribute('aria-checked') === 'true' })
         if (what === 'radio') {
@@ -173,7 +176,8 @@ function looking() {
       if (what === 'alert' || live === 'assertive') {
         flush()
         const text = one(words(e, true))
-        if (text && (seen(e) || every(e, '*').some(seen))) add({ k: 'alert', up, text }, e)
+        // What is said behind something that has to be closed first reaches nobody.
+        if (text && (!modal || holds(modal, e)) && (seen(e) || every(e, '*').some(seen))) add({ k: 'alert', up, text }, e)
         return
       }
       if (what === 'img' || e.tagName === 'svg' || what === 'meter') {
@@ -242,14 +246,16 @@ function looking() {
         next.row = true
         return apart()
       }
-      if (what === 'dialog' || what === 'alertdialog' || ((what === 'form' || what === 'search') && every(e, 'input:not([type=hidden]), select, textarea, [role=textbox], [role=checkbox], [role=switch], [role=radio], [role=combobox], [role=spinbutton]').length) || together.has(e)) {
+      if (what === 'dialog' || what === 'alertdialog' || ((what === 'form' || what === 'search') && !at.opened && every(e, 'input:not([type=hidden]), select, textarea, [role=textbox], [role=checkbox], [role=switch], [role=radio], [role=combobox], [role=spinbutton]').length) || together.has(e)) {
         const { names: called } = names()
-        into('form', {})
+        into('form', opened.has(e) ? { open: true } : {})
+        next.opened = opened.has(e) // a <form> in it is the same one
         const at_ = next.up
         const was = title
         title = undefined
         inner()
-        const first = all.find((x, i) => i > at_ && x.k === 'heading' && x.up === at_)
+        // What opens is only told by a name of its own, and a heading in it isn't one.
+        const first = opened.has(e) ? undefined : all.find((x, i) => i > at_ && x.k === 'heading' && x.up === at_)
         all[at_].names = [...new Set([...called, first?.text].filter((x) => x))]
         title = was
         return
@@ -266,6 +272,7 @@ function looking() {
       return inner()
     }
     go(document.body, { up: -1, heard: false, cards: [] })
+    for (const e of opened) { flush(); title = undefined; go(e, { up: -1, heard: false, cards: [] }) }
     flush()
     return { all, elements }
   }
@@ -279,7 +286,14 @@ function looking() {
     return exact.length ? exact : some.filter((i) => (all[i].names ?? []).some((n) => n.toLowerCase().startsWith(`${label.toLowerCase()} `)))
   }
   const BOXES = ['tick', 'choose', 'type']
-  function find({ list, form, line, press, box, link, nth = 0 }) {
+  const CLOSES = /^(cancel|close|back|discard|dismiss|×)$/i
+  /** The button that saves what is open: called that, or the one that sends it, or the only one that doesn't just close it. */
+  function saves(all, press, inIt) {
+    const of = [...all.keys()].filter((at) => all[at].k === 'press' && inIt(at))
+    const rest = of.filter((at) => !all[at].names.some((n) => CLOSES.test(n)))
+    return calls(all, 'press', press, inIt)[0] ?? of.find((at) => all[at].sends) ?? (rest.length === 1 ? rest[0] : undefined)
+  }
+  function find({ list, form, line, press, box, link, opened, nth = 0 }) {
     const { all, elements } = read()
     const within = (i, k) => { for (let at = all[i].up; at >= 0; at = all[at].up) if (k.includes(all[at].k)) return at; return -1 }
     const boxes = (among) => BOXES.flatMap((k) => calls(all, k, box, among)).sort((a, b) => a - b)
@@ -290,13 +304,18 @@ function looking() {
       const row = all.map((x, at) => at).filter((at) => all[at].k === 'row' && all[at].up === of)[line]
       const inRow = (at) => { for (let u = all[at].up; u >= 0; u = all[u].up) if (u === row) return true; return false }
       i = row === undefined ? undefined : (press !== undefined ? calls(all, 'press', press, inRow) : boxes(inRow))[0]
+    } else if (opened) {
+      const of = all.findLastIndex((x) => x.k === 'form' && x.open)
+      const inIt = (at) => within(at, ['form']) === of
+      i = of < 0 ? undefined : press === undefined ? boxes(inIt)[0] : saves(all, press, inIt)
+      if (i < 0) i = undefined
     } else if (form !== undefined) {
       const buttons = (f) => all.map((x, at) => at).filter((at) => all[at].k === 'press' && within(at, ['form']) === f)
       const is = (f) => all[f].names.some((n) => same(n, form)) || buttons(f).some((b) => [all[b].text, ...all[b].names].some((n) => same(n, form)))
       const of = all.map((x, at) => at).filter((at) => all[at].k === 'form' && is(at))[nth]
       if (of !== undefined) i = press !== undefined ? calls(all, 'press', press, (at) => within(at, ['form']) === of)[0] ?? buttons(of).at(-1) : boxes((at) => within(at, ['form']) === of)[0]
     } else i = calls(all, link !== undefined ? 'link' : 'press', link ?? press, (at) => within(at, ['row', 'form']) < 0 || link !== undefined)[nth]
-    if (i === undefined) throw new Error(`I can't find ${press !== undefined ? `the button "${press}"` : link !== undefined ? `the link "${link}"` : `the box "${box}"`}${list !== undefined ? ` in line ${line + 1} of "${list}"` : form !== undefined ? ` in the form "${form}"` : ''}.`)
+    if (i === undefined) throw new Error(`I can't find ${press !== undefined ? `the button "${press}"` : link !== undefined ? `the link "${link}"` : `the box "${box}"`}${list !== undefined ? ` in line ${line + 1} of "${list}"` : form !== undefined ? ` in the form "${form}"` : opened ? ' in the form that opened' : ''}.`)
     return elements[i]
   }
   /** The same, if it can be pressed now. */
@@ -373,11 +392,23 @@ function looking() {
     return [Math.min(...rects.map((r) => r.left)), Math.min(...rects.map((r) => r.top)) + scrollY, Math.max(...rects.map((r) => r.right)), Math.max(...rects.map((r) => r.bottom)) + scrollY].map(Math.round)
   }
   const top = (x, y) => { let hit = document.elementFromPoint(x, y); while (hit?.shadowRoot) { const in_ = hit.shadowRoot.elementFromPoint(x, y); if (!in_ || in_ === hit) break; hit = in_ } return hit }
+  /** What is over all the rest, which can't be used until it is gone. */
+  const over = () => every(document.body, 'dialog, [aria-modal=true]').findLast((e) => shown(e) && (e.matches(':modal') || e.getAttribute('aria-modal') === 'true'))
+  /** What has opened, also when the rest can still be used. */
+  const front = () => every(document.body, 'dialog, [role=dialog], [role=alertdialog]').findLast(shown)
+  const inside = () => { const e = active(); return !!e && !!(e.matches('dialog, [role=dialog], [role=alertdialog]') || outer(e, 'dialog, [role=dialog], [role=alertdialog]')) }
+  /** The button that closes what is open without saving, if it has one. */
+  function out() {
+    const { all, elements } = read()
+    const of = all.findLastIndex((x) => x.k === 'form' && x.open)
+    return elements[all.findIndex((x) => x.k === 'press' && x.up >= of && of >= 0 && !x.sends && x.names.some((n) => CLOSES.test(n)))]
+  }
   const paints = (e) => { const { backgroundColor: c, backgroundImage } = getComputedStyle(e); return backgroundImage !== 'none' || !/^rgba|\//.test(c) || +/([\d.]+)\)$/.exec(c)[1] > 0.4 }
   const holds = (e, x) => { for (let at = x; at; at = parent(at)) if (at === e) return true; return false }
   const says = (e) => (one(e.matches('input, select, textarea') ? named(e) : words(e)) || named(e) || e.tagName.toLowerCase()).slice(0, 40)
   /** Where each thing is, as [left, top, right, bottom], and the first that is cut off or has something else on top of it. */
-  function measure() {
+  function measure(opened) {
+    if (opened && !front()) return { closed: true }
     const { innerHeight: high } = window
     const wide = document.documentElement.clientWidth
     scrollTo(0, 0)
@@ -396,7 +427,7 @@ function looking() {
     // What can be read or used has to be whole, and has to be what is there at its spot.
     let cut, covered
     const across = document.documentElement.scrollWidth
-    for (const e of every(document.body, '*')) {
+    for (const e of every((opened ? front() : over()) ?? document.body, '*')) {
       const control = e.matches(CONTROL)
       const texts = [...e.childNodes].filter((n) => n.nodeType === 3 && n.data.trim())
       if ((!control && !texts.length) || SKIPPED.has(e.tagName) || !seen(e)) continue
@@ -527,7 +558,7 @@ function looking() {
   function settled() { for (const a of document.getAnimations()) if (a.effect?.getComputedTiming().endTime !== Infinity) try { a.finish() } catch { /* it has no end */ } }
   const TYPED = 'input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=image], [type=button], [type=submit], [type=reset], [type=file]), textarea'
   /** The colours of everything that has to be read or found, and what is behind it. What is the same twice is said once. */
-  function colours() {
+  function colours(opened) {
     settled()
     const through = document.createElement('style') // what lets a finger through is there for the eye
     through.textContent = '* { pointer-events: auto !important }'
@@ -536,7 +567,7 @@ function looking() {
     const add = (kind, e, large, found) => { const key = JSON.stringify([kind, large, found]); if (!out.has(key)) out.set(key, { kind, says: says(e), ...(large ? { large } : {}), ...found }) }
     // What can't be used now may be hard to read.
     const off = (e) => { const x = e.closest('button, input, select, textarea, label, [aria-disabled]'); return [x, x?.control].some((c) => c?.disabled || c?.getAttribute?.('aria-disabled') === 'true') }
-    for (const e of every(document.body, '*')) {
+    for (const e of every((opened ? front() : over()) ?? document.body, '*')) {
       if (SKIPPED.has(e.tagName) || !seen(e) || off(e)) continue
       const texts = [...e.childNodes].filter((n) => n.nodeType === 3 && n.data.trim())
       const typed = e.matches(`${TYPED}, select`)
@@ -654,7 +685,7 @@ function looking() {
     return { to: all[at].text, seen: r.top >= 0 && r.bottom <= innerHeight && holds(wanted, top(r.left + 2, r.top + r.height / 2)) }
   }
   const held = () => { const e = active(); return !!e && e !== document.body }
-  return { read, says, steps, ready, hand, choice, on, see, measure, colours, edge, onto, leave, landed, held }
+  return { read, says, steps, ready, hand, choice, on, see, measure, colours, inside, out, edge, onto, leave, landed, held }
 }
 
 // ---- starting a page
@@ -753,13 +784,15 @@ async function walk(tab, steps, trouble) {
     },
     key: ([key]) => tab.keyboard.press(key),
     size: ([width, height]) => tab.setViewportSize({ width, height }),
-    measure: async () => { await tab.evaluate(() => look.see()); return tab.evaluate(() => look.measure()) },
+    measure: async ([opened]) => { await tab.evaluate(() => look.see()); return tab.evaluate((o) => look.measure(o), opened) },
+    inside: () => tab.evaluate(() => look.inside()),
+    cancel: async ([keys]) => { const e = keys ? undefined : (await tab.evaluateHandle(() => look.out())).asElement(); await (e ? press(e) : tab.keyboard.press('Escape')) },
     scheme: ([colorScheme]) => tab.emulateMedia({ colorScheme }),
-    colours: () => tab.evaluate(() => look.colours()),
+    colours: ([opened]) => tab.evaluate((o) => look.colours(o), opened),
     tabs: ([back]) => tabs(tab, back),
     follow: async ([place]) => { await (await hand(place)).click(); return tab.evaluate(() => look.landed()) },
   }
-  const looks = ['measure', 'colours', 'tabs', 'follow']
+  const looks = ['measure', 'colours', 'tabs', 'follow', 'inside']
   const inside = ['be', 'change', 'again', 'see', 'held']
   const plain = (why) => why.split('\n')[0].replace(/^[\w.]+: (Error: )?/, '')
   for (let i = 0; i < steps.length; i++) {

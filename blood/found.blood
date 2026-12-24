@@ -12,7 +12,7 @@ namespace given.english
 
 @derive(Copy, Eq)
 enum Kind { Text, Heading, List, Row, Form, Part, Header, Main, Nav, Tick, Choose, Type, Press, Link, Alert }
-/// `on`: a box that is ticked, or something said that can wait.
+/// `on`: a box that is ticked, something said that can wait, a form that opened over the page, or a button that sends one.
 struct Found { kind: Kind, up: i64, text: str, names: Vec<str>, by: i64, level: i64, value: str, options: Vec<str>, on: bool, off: bool, bad: bool, heard: bool, box: Rect }
 /// Left, top, right and bottom.
 @derive(Copy)
@@ -27,6 +27,7 @@ enum Wanted {
     Fact { label: str, value: Vec<str> },
     Links { titles: Vec<str> },
     Form { title: str, boxes: Vec<WantedBox> },
+    Opened { boxes: Vec<WantedBox> }, // a form that someone has opened over the page
     List { title: str, lines: Vec<WantedLine> },
     Button { label: str },
     Link { label: str, to: str },
@@ -72,7 +73,7 @@ priv fn found_in(v: std.json.Value) -> Found fails { given.Odd } {
     let to = given.maybe_text(v, "to")?
     Found {
         kind, up: maybe_number(v, "up", -1)?, text: given.maybe_text(v, "text")? ?? "", names: maybe_texts(v, "names")?, by: maybe_number(v, "by", -1)?, level: maybe_number(v, "level", 0)?,
-        value: to ?? (given.maybe_text(v, "value")? ?? ""), options: maybe_texts(v, "options")?, on: maybe_truth(v, "on")? || maybe_truth(v, "polite")?, off: maybe_truth(v, "off")?, bad: maybe_truth(v, "bad")?, heard: maybe_truth(v, "heard")?
+        value: to ?? (given.maybe_text(v, "value")? ?? ""), options: maybe_texts(v, "options")?, on: maybe_truth(v, "on")? || maybe_truth(v, "polite")? || maybe_truth(v, "open")? || maybe_truth(v, "sends")?, off: maybe_truth(v, "off")?, bad: maybe_truth(v, "bad")?, heard: maybe_truth(v, "heard")?
         box: if given.member(v, "box") is .Some(x) { rect_in(x)? } else { Rect {} }
     }
 }
@@ -268,7 +269,7 @@ priv fn Found.shown(f: Found) -> str { if !f.text.is_empty() { "\"${f.text}\"" }
 priv fn Wanted.called(m: Wanted) -> str {
     match m {
         .Header { .. } => "the header", .Title { text } => "\"$text\"", .Section { title, .. } => "the section \"$title\"", .Words { text } => "\"$text\"", .Fact { label, .. } => "\"$label\""
-        .Links { .. } => "the links to the sections", .Form { title, .. } => "the form \"$title\"", .List { title, .. } => "the list \"$title\"", .Button { label } => "the button \"$label\"", .Link { label, .. } => "the link \"$label\""
+        .Links { .. } => "the links to the sections", .Form { title, .. } => "the form \"$title\"", .Opened { .. } => "the form that opens", .List { title, .. } => "the list \"$title\"", .Button { label } => "the button \"$label\"", .Link { label, .. } => "the link \"$label\""
     }
 }
 priv fn OnPage.parts(mut x: OnPage, parts: Vec<Wanted>, mut s: Scope, facts: Vec<str>) -> Option<str> {
@@ -383,10 +384,30 @@ priv fn OnPage.part(mut x: OnPage, m: Wanted, mut s: Scope, facts: Vec<str>) -> 
             x.boxes.push(x.all[f].box)
             s.from = x.stop[f]
         }
+        .Opened { boxes } => {
+            let .Some(f) = span(0, x.all.len()).find({ i => x.all[i].kind == .Form && x.all[i].on }) else { return .Some(NOT_OPEN) }
+            x.used[f] = true
+            let called = if x.all[f].names.is_empty() { "" } else { x.all[f].names[0].clone() }
+            if called.is_empty() { return .Some("the form that opens has no name, so nobody who can't see it knows what it is for") }
+            if x.find(x.at[f], x.at[x.stop[f]], called, false) is .Some(t) { x.wipe(t) }
+            for b in boxes { if x.box(f, b) is .Some(why) { return .Some("in the form \"$called\", $why") } }
+            // One button to save it, and any that only close it.
+            let buttons = span(f, x.stop[f]).filter { k => x.all[k].kind == .Press && x.under(k, f) }
+            let found = x.named(buttons, "Save")
+            if found.is_none() { found = buttons.find { k => x.all[k].on } }
+            let rest = buttons.filter { k => !closes(x.all[k].names) }
+            if found.is_none() && rest.len() == 1 { found = .Some(rest[0]) }
+            let .Some(save) = found else { return .Some("the form \"$called\" has no button to save it") }
+            x.used[save] = true
+            for k in buttons { if closes(x.all[k].names) { x.used[k] = true } }
+        }
         .List { title, lines } => return x.list(title, lines, mut s, facts)
     }
     .None
 }
+const NOT_OPEN: str = "no form is open: what opens over a page has to be a <dialog>, or have role=\"dialog\""
+/// Whether a button is for leaving something as it was.
+priv fn closes(names: Vec<str>) -> bool { names.any { n => ["Cancel", "Close", "Back", "Discard", "Dismiss", "\u{d7}"].any { w => same_name(w, n) } } }
 fn Rect.with(a: Rect, b: Rect) -> Rect { Rect { l: std.num.min(a.l, b.l), t: std.num.min(a.t, b.t), r: std.num.max(a.r, b.r), b: std.num.max(a.b, b.b) } }
 
 priv fn OnPage.list(mut x: OnPage, title: str, lines: Vec<WantedLine>, mut s: Scope, facts: Vec<str>) -> Option<str> {

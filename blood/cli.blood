@@ -226,7 +226,6 @@ fn slashed(path: str) -> str { if std.path.host_flavor() is .Windows { path.repl
 priv fn build_file(path: str, spec: given.english.Spec, mut lock: given.english.Lock, upto: u64, to: str, dir: str, looking: bool, p: Paint, mut out: Printed) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Odd, Halt, given.english.Stopped, std.sys.IoError } {
     let target = target_of(to)?
     if looking && !(target is .Svelte) { fail Halt { why: "Only a page can be looked at: --to svelte --look" } }
-    if looking && spec.has_edits() { fail Halt { why: "A form to change something can't be looked at yet, so --look would claim more than it tried. Without it, everything is written and tried but the page." } }
     let name = given.english.base_name(path)
     let at = whole_path(if dir.is_empty() { "out/${if name.ends_with(".given") { given.english.cut(name, 0, name.len - 6) } else { name }}/${target.name()}" } else { dir })?
     let b = given.english.build(spec, target, at, mut lock, upto)?
