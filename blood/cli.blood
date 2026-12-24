@@ -297,7 +297,7 @@ priv fn build_file(path: str, spec: given.english.Spec, mut lock: given.english.
     let c = given.english.compiled(target, at, folder_of(at))?
     if !c.wrong.is_empty() { fail Halt { why: "${p.with(31, "The rules do what the sentences say, but this can't be made into an app:")}\n  ${c.wrong}" } }
     out.line("  behaves as the sentences say in all ${b.cases} changes tried${if b.unchanged { p.dim(" (unchanged)") } else { "" }}")
-    let browser = match target.writer() { .Kit { kit } => kit.does("pages") && !kit.does("serving"), _ => false }
+    let browser = match target.writer() { .Kit { kit } => kit.does("pages") && !kit.can.contains("serving"), _ => false }
     if browser { if !spec.sees.is_empty() { out.line("  ${p.with(1, "careful")} It shows only what whoever is signed in may see, and that protects nothing: all of it is in the browser. Only a server can keep it from them.") } }
     if target is .Kit { kit } { if kit.run is .Some(r) { if !r.compiles.is_empty() { out.line(if c.asked { "  can be made into an app" } else { p.dim("  whether it can be made into an app was not tried, as what that takes is not here: given run gets it") }) } } }
     if !looking { return }
@@ -386,9 +386,10 @@ pub fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.P
         else if verb == "core" { let j = given.english.Json.new(); j.core(given.english.lower(spec)); out.line(std.text.from_utf8_lossy(given.english.spaced(j.out))) }
         else {
             // What it is made of is held to the app first, so that nothing is written when a part of it can't be.
+            let beside: Option<Together> = .None
             if verb == "build" {
-                if to.is_empty() { to = made_with(path, spec)? } else { let _ = made_of(path, spec)? }
-                if !is_here(to, path)? { to = offered(path, spec, to, false, p)? }
+                if to.is_empty() { beside = together(path, spec)?; if beside.is_none() { to = made_with(path, spec)? } } else { let _ = made_of(path, spec)? }
+                if beside.is_none() && !is_here(to, path)? { to = offered(path, spec, to, false, p)? }
             }
             let lock = lock_of(path)?
             let known = check_file(path, spec, mut lock, upto, proved, p, mut out)?
@@ -397,7 +398,7 @@ pub fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.P
             if ok { lock.statements = given.english.meanings_of(spec)? }
             save(path, lock)?
             if ok && verb == "build" && !unsettled { settled(spec, lock, p)? }
-            if ok && verb == "build" { build_file(path, spec, mut lock, upto, to, dir, looking, p, mut out)? }
+            if ok && verb == "build" { if beside is .Some(t) { t.build_command(path, spec, mut lock, upto, dir, looking, p, mut out)? } else { build_file(path, spec, mut lock, upto, to, dir, looking, p, mut out)? } }
         }
         ""
     } catch {

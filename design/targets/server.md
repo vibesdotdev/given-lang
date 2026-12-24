@@ -1,0 +1,86 @@
+# A page and its server
+
+```
+Build the page with Svelte.
+Build the server with TypeScript.
+Keep everything in SQLite.
+```
+
+With these in `app.build.given`, `given run` starts a page and a server, and everyone who opens the page sees the same things. Neither target knows the other. What they say to each other is worked out from the sentences and is the same for every target, so a page in one language can have a server in any other that can `serving`.
+
+## Who does what
+
+**The server decides everything.** It has the rules, and keeps things. The page shows what the server says and asks it for changes. It has none of the rules, so nothing about them can go wrong there or be read there.
+
+**What isn't on the page never leaves the server.** From the forms, lists, boxes and buttons on the page Given works out what is between the two. Patterns get it as `seam`, and what is in it stands at the top of [facts_seam.blood](https://github.com/vibesdotdev/given-lang/blob/main/blood/facts_seam.blood). A field that no list shows, and nobody can search, filter or sort by, isn't sent, and a field that no form or box has can't be asked for.
+
+**They are tried together.** `given build` starts the server with nothing in it, and has the page's own code ask it for every change the checker tried, over HTTP and with the real database. What the page then has is compared with what the sentences say. When anything differs, neither of them is written.
+
+## What goes between them
+
+JSON over HTTP, under `/given/`. Names are Given's own, with their spaces: `"open repairs"`.
+
+| | |
+|---|---|
+| `GET /given/view` | all that this person's page shows |
+| `GET /given/changes` | the same, and again each time it changes, as server-sent events. An event `still` comes every 15 seconds, so that a page knows the server is there |
+| `POST /given/ask` | asks for one change, and answers with what there is after it |
+
+```json
+{ "ask": { "do": "add", "set": "repairs", "with": { "bike": "Red", "price": 5, "person": 1 } }, "once": "7f0c…" }
+{ "ask": { "do": "set", "set": "repairs", "id": 1, "with": { "price": 6 } }, "once": "…" }
+{ "ask": { "do": "press", "button": "finish repair", "id": 1 }, "once": "…" }
+```
+
+`once` is made up by the page for each change. When no answer comes, it asks again with the same one, and gets the answer it missed. So nothing is done twice.
+
+With `"dry": true` nothing is changed, and the answer is what would come of it. That is how a page asks before it removes something.
+
+The answer has one of these, and always `run`, `turn` and `view`:
+
+| | | |
+|---|---|---|
+| `done` | 200 | and `removed` when anything went away that this person could see: `[{"set": "issues", "id": 7}]` |
+| `refused`, `statement` | 409 | the reason in the words of the sentences, and which one it was |
+| `gone` | 409 | what it is about was removed, or was never there for this person. These are the same words, so nobody learns that something hidden is there |
+| `over` | 409 | it is there, and not in the list that has this button or box any more: "This is not one of the waiting repairs any more. Somebody else may have been first." |
+| `cannot` | 400 | the page has nothing that asks for this. Only somebody else's program sees it |
+| `failed` | 500 | something is wrong with the server. What it is stands in the server's own output, and not in the answer |
+
+`view` has `me`, `world` (the things, by what all of them are called, with the fields that are read), `sets` (who is in each list that a sentence makes) and `numbers`. All of it is as [this person may see it](../seeing/README.md): what is hidden from them isn't in it, and a hidden field isn't in its row. Where a sentence says that everyone may know how many issues there are, `counts` has that for each thing they belong to: `{"issues": {"author": {"1": 3}}}`. `run` is made up each time the server starts, and `turn` goes up when what this person sees changes, so a page can tell which of two views is the later one.
+
+**A page knows what its own person removed.** The answer says so. News of it can overtake the answer, so a page with an answer on its way waits with news in which something is missing.
+
+**No page waits for ever.** After ten seconds without an answer it asks again, three times, and then says that the server can't be reached and that it can't tell whether it was done. When nothing at all is heard for 40 seconds it says that what is there may be old, and connects again.
+
+## What a target has to do
+
+For a page, `asking` in `target.json` says what is written in place of `files`: something with the same shape as the rules, that asks the server. A target that builds on `typescript` gets that from it. A form then has to wait for its answer, which is the only thing that had to change in the Svelte ones: `«if seam»await «end»`.
+
+For a server, `serve` has `files` (written besides `files`), `run` (how it is started, as for a page) and `tries` (the command that starts it to be tried). [folder.md](folder.md) has the keys. While it is tried, it also answers three things that a server people use must not have:
+
+| | |
+|---|---|
+| `POST /given/situation` | `{"world", "next"}`: this is all there is now, and the ids go on from `next` |
+| `POST /given/do` | `{"change", "me"}`: makes a change that no button asks for, such as a day that goes by |
+| `POST /given/all` | everything there is, shown or not |
+
+## The one in TypeScript
+
+`given run` keeps everything in `APP.data/APP.sqlite`, beside the sentences, and says so. `out/` can go at any time and be made again. To start the server by yourself after that: `node server.mjs 8080 --data ../../APP.data` in `out/APP`, and `--page FOLDER` to have it hand out a built page too. It needs Node 22.18 or Bun, and nothing else is installed.
+
+- An id is never used again, also after everything was removed and the server was started anew.
+- A new field gets its first value in what was there already. When a sentence makes another kind of something that was kept, the server says which one it is about, and doesn't start.
+- A change that makes a number too big to be right is refused. Numbers are right up to 9,007,199,254,740,991.
+- What someone may not see never leaves it, and is no news to them when it changes.
+- `who.ts` is the only place that says who is asking and what they are sent.
+
+## What isn't there
+
+- **It only answers this computer, for nobody can sign in.** `who.ts` says that everybody is nobody. Under `given run` a page can say who it is, to try things. Signing in is being designed, and until it is there the server listens to 127.0.0.1 alone and there is no setting for more.
+- **Things a sentence gets from somewhere else stay in that SQLite file.** `Given users from @db.users` isn't connected to anything in a server.
+- **Ids tell how many there are.** They go up by one, so someone who gets number 40 knows about 39 others.
+- **Searching is done on the page.** "Show 20 issues at a time" draws 20, and all of them were sent. What it takes to ask the server for those 20 is in [what someone looks for in a list](../find/README.md#when-a-server-keeps-the-data).
+- **It is for one server.** All there is is in its memory, and every page gets all it shows each time. Ten thousand of something is about where that stops being pleasant.
+- **What it answered is remembered until it stops,** the last thousand times. A page that asks again after the server was started anew can have its change made twice.
+- **A section or a button in another language** is read, and refused as something that isn't there yet.

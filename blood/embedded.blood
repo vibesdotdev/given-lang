@@ -821,7 +821,7 @@ DELIMITER ;
 pub struct Released { name: str, version: str, can: str, on: str, sha256: str }
 pub fn released() -> Vec<Released> {
     [
-        Released { name: "svelte", version: "0.2.0", can: "rules pages finding running hiding", on: "typescript", sha256: "bca1cc50f11e30e40062ecfb12804b21b8944aaaab184a05fbfabaaeb8282928" },
-        Released { name: "typescript", version: "0.1.0", can: "rules keeping hiding", on: "", sha256: "05af01346074c5c7b5760afa0e062e68100ccfacf947eec78fd398133ded0776" }
+        Released { name: "svelte", version: "0.2.0", can: "rules pages finding running hiding", on: "typescript", sha256: "22ca267671fc727b5718f5808abdd5671d1ed06c5bf0c69de25f3eab124aab75" },
+        Released { name: "typescript", version: "0.1.0", can: "rules keeping hiding serving asking", on: "", sha256: "daa8f80d5a3e6de9b15fbd9d9a4858742c7d03c26bc32438bac8c9d2fdc3fdfc" }
     ]
 }

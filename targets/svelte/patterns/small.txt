@@ -34,7 +34,8 @@ unseen = «if hidden» ?? '«page.words.hidden»'«end»
 # In a line of a list. "row" is what the first column is called, so that a button can say which one it is about.
 row = «id»_{«safe camel thing».id}
 cell.id = «thing» {«safe camel thing».id}
-cell.count = {$«if everyone»«show list as whole»«else»«show list as list»«end».filter((x) => x.«camel by» === «safe camel thing».id).length}
+cell.count = {«if everyone»«if seam»$«bring "counts" from "given"»(«quoted name», «quoted by», «safe camel thing».id)«else»$«show list as whole»«show this as those»«end»«else»$«show list as list»«show this as those»«end»}
+those = .filter((x) => x.«camel by» === «safe camel thing».id).length
 cell.flag = {«if hidden»«safe camel thing».«camel name» === undefined ? '«page.words.hidden»' : «end»«safe camel thing».«camel name» ? '«page.words.yes»' : '«page.words.no»'}
 cell.ref = «if to.shown»{$«show to as list».find((x) => x.id === «safe camel thing».«camel name»)?.«camel to.shown»«show unseen»}«else if hidden»{«safe camel thing».«camel name» === undefined ? '«page.words.hidden»' : '«to.thing» ' + «safe camel thing».«camel name»}«else»«to.thing» {«safe camel thing».«camel name»}«end»
 cell = {«safe camel thing».«camel name»«show unseen»}
@@ -59,7 +60,7 @@ control.change = «show field as change»
 change.flag = <label><input type="checkbox" checked={«safe camel thing».«camel name»} «show save» /> «html label»</label>
 change.choice = <label>«html label» <select value={«safe camel thing».«camel name»} «show save»>«show choices»</select></label>
 change = <label>«html label» <input«show typed» value={«safe camel thing».«camel name»} «show save» /></label>
-save = aria-describedby="«show row»" onchange={({ currentTarget: box }) => { «if kind is "number"»if (box.reportValidity()) «end»«show all as whole».set((other) => other.id === «safe camel thing».id, { «camel name»: «show this as taken» }); «show this as again» }}
+save = aria-describedby="«show row»" onchange={«if seam»async «end»({ currentTarget: box }) => { «if kind is "number"»if (box.reportValidity()) «end»«if seam»await «end»«show all as whole».set((other) => other.id === «safe camel thing».id, { «camel name»: «show this as taken» }); «show this as again» }}
 taken.flag = box.checked
 taken.choice = box.value as «show type»
 taken.number = Number(box.value)

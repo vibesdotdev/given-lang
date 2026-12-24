@@ -938,7 +938,7 @@ priv fn Kit.starts(k: Kit, spec: Spec, dir: str, at: str) -> Start needs { std.s
     let .Some(l) = k.look else { fail Stopped { why: "${k.said()} doesn't say how its page can be looked at." } }
     if l.as_run { fail Stopped { why: "${k.said()} says that its page is looked at as it is run, which --look can't do yet." } }
     let told = "$at/told.json"
-    if k.tries(dir) is .Some(x) { write(told, x.0.told(spec)?)? }
+    if k.tries(dir) is .Some(x) { write(told, x.0.told(spec, .Whole)?)? }
     let from = std.sys.Fs.resolve(".")?
     Start { command: l.start.map { w => if w.starts_with("./") { "${k.at}/${cut(w, 2, w.len)}" } else { w.replace("«told»", told).replace("«from»", from) } }, address: l.address.clone() }
 }

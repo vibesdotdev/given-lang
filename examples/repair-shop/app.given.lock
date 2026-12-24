@@ -1,0 +1,208 @@
+{
+ "statements": [
+  "64851935cba113e4",
+  "16c874e304d3844f",
+  "a0be895b3e2c1cd2",
+  "2cbebc74b85cea4c",
+  "3a9b6951cf0d61fe",
+  "4221b5fc99078129",
+  "c1197fd76f04e56b",
+  "e380cf70546ae50b",
+  "af9a0f22349f739b",
+  "2ec155e389f7cecc",
+  "95ddcc839b4ad2c8",
+  "569dae3ded6d1d2b",
+  "818802da83c89b8b",
+  "d0478fff91278ee8",
+  "fd51fbe1c0e8cf6f",
+  "f21b2b9fceb7c5dd",
+  "6113885ea73f7362",
+  "14f9ae32f52caaa3",
+  "1a79b5d2b2449f02",
+  "9ccd889d72710e73",
+  "9471beaacece1c29",
+  "f985e85a158fb292",
+  "d81ad82b209c4c1d",
+  "04a69497898d5166",
+  "32be72d8d176404d",
+  "a3cf7d6e6996b6c1",
+  "36d752617523f5e3",
+  "31836cdb1ab7bac0",
+  "a91bb87f5e5a11e2",
+  "2f9ce6d98a8865f4"
+ ],
+ "checks": {
+  "7844585132e7f2f0": {
+   "status": "holds",
+   "situations": 123,
+   "changes": 1934,
+   "upto": {
+    "things": {
+     "customers": 2,
+     "repairs": 3
+    },
+    "values": {}
+   },
+   "needs": [
+    11
+   ]
+  },
+  "4e164b2629894081": {
+   "status": "holds",
+   "situations": 123,
+   "changes": 1934,
+   "upto": {
+    "things": {
+     "customers": 2,
+     "repairs": 3
+    },
+    "values": {}
+   },
+   "needs": [],
+   "idle": []
+  }
+ },
+ "built": {
+  "svelte": {
+   "files": {
+    "AddCustomer.svelte": {
+     "text": "e9627a3b3fbe5d73"
+    },
+    "AddRepair.svelte": {
+     "text": "ee7bb74d7316fc35"
+    },
+    "App.svelte": {
+     "text": "f7ec222bfeef992e"
+    },
+    "Customers.svelte": {
+     "text": "89ff770a0938068b"
+    },
+    "RepairsInProgress.svelte": {
+     "text": "a21b32a1602293e7"
+    },
+    "RepairsToCollect.svelte": {
+     "text": "0a8c38ec14356a4e"
+    },
+    "WaitingRepairs.svelte": {
+     "text": "408de149ba475041"
+    },
+    "layout.css": {
+     "text": "c1d88814c856fa23"
+    },
+    "logic/buttons/collected-repair.ts": {
+     "text": "2862d4bfe7370747"
+    },
+    "logic/buttons/finish-repair.ts": {
+     "text": "afbcb53ab0148a69"
+    },
+    "logic/buttons/remove-customer.ts": {
+     "text": "6489399a33b640c0"
+    },
+    "logic/buttons/start-repair.ts": {
+     "text": "5e8442896c418a72"
+    },
+    "logic/given.ts": {
+     "text": "567e9ea93bfecf76"
+    },
+    "logic/index.ts": {
+     "text": "b8c79305c0776a7b"
+    },
+    "logic/numbers/ready-to-collect.ts": {
+     "text": "9063c2f572efeaaf"
+    },
+    "logic/sets/repairs-in-progress.ts": {
+     "text": "32f454474a37bcf6"
+    },
+    "logic/sets/repairs-to-collect.ts": {
+     "text": "790df380b67598b8"
+    },
+    "logic/sets/waiting-repairs.ts": {
+     "text": "5a10a5637b6c69f0"
+    },
+    "logic/things/customer.ts": {
+     "text": "09984d5ba6767b74"
+    },
+    "logic/things/repair.ts": {
+     "text": "5b6daf81b7a825e8"
+    },
+    "page.css": {
+     "text": "3ff4d107666450cd"
+    },
+    "page.ts": {
+     "text": "1cfd2a81af505cf9"
+    }
+   },
+   "agrees": {
+    "key": "0de33fefc2f0d45a",
+    "cases": 2847
+   }
+  },
+  "typescript": {
+   "files": {
+    "buttons/collected-repair.ts": {
+     "text": "cf44fb4299e960bc"
+    },
+    "buttons/finish-repair.ts": {
+     "text": "d098e64ad6c1e061"
+    },
+    "buttons/remove-customer.ts": {
+     "text": "46788f28e1972ea3"
+    },
+    "buttons/start-repair.ts": {
+     "text": "9b30f76fa3ffa911"
+    },
+    "given.ts": {
+     "text": "930712cdc7e1bbb7"
+    },
+    "index.ts": {
+     "text": "121e0969f2e15c02"
+    },
+    "numbers/ready-to-collect.ts": {
+     "text": "ec4f8aa91b1655c3"
+    },
+    "rules/links.ts": {
+     "text": "e4ad97faf1c2d312"
+    },
+    "rules/s004.ts": {
+     "text": "7030253094759adb"
+    },
+    "rules/s009.ts": {
+     "text": "8a7326d4e8692f21"
+    },
+    "rules/s010.ts": {
+     "text": "9885da6950cf3fe6"
+    },
+    "rules/s011.ts": {
+     "text": "e21b155e085260bd"
+    },
+    "seam.ts": {
+     "text": "2bc76bbc65a9e10b"
+    },
+    "serve.ts": {
+     "text": "fdf18906d5953214"
+    },
+    "sets/repairs-in-progress.ts": {
+     "text": "ee3fa08210a4d1f6"
+    },
+    "sets/repairs-to-collect.ts": {
+     "text": "4032691fb7ecec20"
+    },
+    "sets/waiting-repairs.ts": {
+     "text": "f26c6a98eeddeb84"
+    },
+    "store.ts": {
+     "text": "1fcd30659b582f14"
+    },
+    "things/customer.ts": {
+     "text": "fe4a7fb409a60ef7"
+    },
+    "things/repair.ts": {
+     "text": "0a257129d3931569"
+    },
+    "who.ts": {
+     "text": "cef9126cf1fd325b"
+    }
+   }
+  }
+ }
+}

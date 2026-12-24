@@ -98,6 +98,7 @@ Also without trying anything:
 
 - `Show users as a list with password.` and `Never show the password of a user.` can't both be so, and are refused when read.
 - A field called password, passcode, pin, token or secret that nothing is said about: "Nothing says who may see the password of a user."
+- Something that people can search, filter or sort by, and that nothing on the page shows. The page is sent it, to go by it, so whoever may see the thing can read it. Someone who may not see that field isn't sent it.
 - A password that is kept at all, see [signing in](../signing-in/README.md).
 
 ## Who has to do it
@@ -108,8 +109,12 @@ that was made for 3 stops there. One that doesn't look at the number is caught a
 | Target | |
 |---|---|
 | **A page in the browser alone** | Shows only what it should. **That protects nothing:** all of it is in that browser, and whoever sits there can look. The files say so, and so does `given build`. |
-| **A server** | Is where this counts. It sends each person what is there for them and nothing else, and the page works the rest out from that. |
+| **A server** | Is where this counts. It sends each person what is there for them and nothing else, and the page works the rest out from that. A page or a server that doesn't say `hiding` is refused. |
 | **SQLite, Postgres, MySQL, Blood** | Refuse for now, and name the sentences. Postgres could do it with row security, and hidden fields with columns that can't be read. |
+
+**On the server in TypeScript** this is so for the first answer, for each later change and for what is answered to a button or a form. Something that changes and is hidden from someone isn't even news
+to them, as each person has a count of changes of their own. `given build` holds it to this in every change it tries, and tests/seeing-server.test.ts reads what goes over the connection. Until people
+can sign in, it takes everyone for nobody.
 
 `given build --look` opens the page as each person, and with nobody signed in, and holds it to what is there for them. A text that is hidden from them and on the page anyway is a mistake. A page from
 elsewhere, with `given look`, may keep everything, or only what they may see. The form to change something is opened and filled in as well. Several pages can't be looked at yet: tests/seeing-pages.test.ts opens those.

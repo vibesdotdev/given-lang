@@ -253,7 +253,8 @@ fn Spec.known_fact(s: Spec, x: given.MayKnow) -> given.patterns.Fact {
 }
 
 /// Everything there is to write the logic from.
-pub fn Spec.logic_fact(s: Spec) -> given.patterns.Fact {
+/// A page beside a server has only what whoever looks at it may see, so there nothing says who may see what, only that something may be hidden.
+pub fn Spec.logic_fact(s: Spec, side: Side = .Whole) -> given.patterns.Fact {
     let links: Vec<given.patterns.Fact> = []
     for t in s.things { for f in t.fields { if f.kind == .Ref { links.push(known([("set", s.list_fact(t.plural)), ("field", fact(f.name)), ("to", s.list_fact(plural(f.to))), ("told", fact(s.tells_link(t, f))), ("n", fact(said_at(t, f)))])) } } }
     let buttons: Vec<given.patterns.Fact> = []
@@ -273,7 +274,8 @@ pub fn Spec.logic_fact(s: Spec) -> given.patterns.Fact {
         ("buttons", .Many(buttons)),
         ("promises", .Many(s.promises.map { p => known([("said", fact(s.say(.Promise { what: p.m.clone() }))), ("what", s.limit_fact(p.m, s.tells(p.n, .Promise { what: p.m.clone() }), p.n))]) })),
         ("texts", .Many(texts)),
-        ("sees", .Many(s.sees.map { x => s.sight_fact(x.m) })),
-        ("known", .Many(s.known.map { x => s.known_fact(x.m) })),
+        ("hides", .Many(s.sees.map { x => fact(s.say(.See { m: x.m.clone() })) })),
+        ("sees", .Many(if side == .Page { [] } else { s.sees.map { x => s.sight_fact(x.m) } })),
+        ("known", .Many(if side == .Page { [] } else { s.known.map { x => s.known_fact(x.m) } })),
     ])
 }

@@ -24,9 +24,9 @@
   // The browser says that a dialog closed a moment after it did. By then it may be open again, as a new one.
   const end = () => { if (dialog?.open) return; nothing(); open = 0 }
   «end»
-  function add(event: SubmitEvent) {
+  «if seam»async «end»function add(event: SubmitEvent) {
     event.preventDefault()
-    if (!«bring "change" from "given"»(() => «show all as whole».add({ ...values«if of», «camel of.by»: of«end» }))) return
+    if (!«if seam»(await «end»«bring "change" from "given"»(() => «show all as whole».add({ ...values«if of», «camel of.by»: of«end» }))«if seam»)«end») return
     values = blank()
     «if behind»
     dialog?.close()

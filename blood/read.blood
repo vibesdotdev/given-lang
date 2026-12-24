@@ -1308,6 +1308,7 @@ fn Reader.may_know(mut r: Reader) -> Meaning fails { Trouble } {
         if !r.spec.can_refuse(of) { fail r.not("${statement_said(of)} doesn't refuse anything", "") }
         return .Known { what: .Refusal { n: of } }
     }
+    if r.eat("how many") { let set = r.set_name()?; r.expect("there")?; r.expect("are")?; return .Known { what: .Count { set } } }
     if r.eat("number of") { r.eat("all"); return .Known { what: .Count { set: r.set_name()? } } }
     let names: Vec<str> = []
     for v in r.spec.numbers { names.push(v.m.name.clone()) }
