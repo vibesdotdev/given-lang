@@ -1216,6 +1216,20 @@ fn Way.set_for(mut w: Way, g: Group) -> str fails { Trouble } {
 /// Everything one of these has that isn't another thing, when nobody said what to show.
 fn Way.columns(w: Way, t: u64) -> Vec<Field> { w.spec.things[t].fields.filter { f => f.kind != .Ref } }
 
+/// "as cards", "in a table", "as a card each", "on cards": how they are to be shown, if that comes next.
+fn Way.way(mut w: Way) -> Option<str> {
+    let k: u64 = if w.sees(0, ",") { 1 } else { 0 }
+    if !w.sees(k, "as in on") { return .None }
+    let words: Vec<str> = []
+    let i = w.i + k + 1
+    while i < w.end { if w.toks[i].quoted || among(w.toks[i].t, "with , each and") { break }; words.push(w.toks[i].t.clone()); i += 1 }
+    if words.len() > 2 { if among(words[0], "grid set stack row") && words[1] == "of" { words = words.slice(2, words.len()) } }
+    let way = way_called(words)?
+    if !w.sees(k, "as") && !among(way, "list cards table") { return .None } // "in May" says when
+    w.i = i
+    w.eat("each")
+    .Some(way)
+}
 /// "Show all notes, newest first", "I want to see a list of users with their names", "Show how many loans there are"
 fn Way.show(mut w: Way) fails { Trouble } {
     if w.eat("i want to") || w.eat("we want to") || w.eat("i want you to") || w.eat("you should") || w.eat("it should") {}
@@ -1241,7 +1255,8 @@ fn Way.show(mut w: Way) fails { Trouble } {
         w.must(!all.is_empty())?
         return w.tell("total ${all[0].name}", [all[0].name.clone()], g)
     }
-    w.eat("list of")
+    let way0 = "list"
+    for x in [("list of", "list"), ("table of", "table"), ("card of", "cards"), ("cards of", "cards")] { if w.eat(x.0) { way0 = x.1.clone(); break } }
     let cs: Vec<Column> = []
     let at = w.i
     let first: Option<Group> = try { // "the title and body of every note"
@@ -1259,7 +1274,8 @@ fn Way.show(mut w: Way) fails { Trouble } {
     let g = first ?? w.group(false)?
     w.near = [w.row(g.t)]
     w.must(g.many || g.all || first.is_some())?
-    w.eat("as list")
+    let way = w.way() ?? way0.clone()
+    let title = ""
     if w.eat("with") {
         w.must(cs.is_empty())?
         loop {
@@ -1269,14 +1285,19 @@ fn Way.show(mut w: Way) fails { Trouble } {
                 w.must(n.so.is_empty())?
                 if w.any("it they") { w.must(w.any("has have"))? }
                 cs.push(.Count { set: n.from.clone(), by: w.link(n.t, g.t)?.name })
-            } else { cs.push(.Field { name: w.field(g.t)?.name }) }
+            } else {
+                let f = w.field(g.t)?.name
+                if w.eat("as title") || w.eat("as their title") || w.eat("as its title") || w.eat("as name") || w.eat("as heading") || w.eat("on top") || w.eat("at top") { w.must(title.is_empty() && names_it(w.spec.things[g.t], .Field { name: f.clone() }))?; title = f.clone() }
+                cs.push(.Field { name: f })
+            }
             let at = w.i
             if !w.any(", and") { break }
             w.eat("and")
-            if w.order_next() { w.i = at; break }
+            if w.order_next() || w.sees(0, "as in on") { w.i = at; break }
         }
     }
     let order: Option<Order> = .None
+    if way0 == way && way == "list" { if w.way() is .Some(x) { way = x } } // "with their names, as cards"
     w.eat(",")
     if most is .Some(m) {
         w.must(w.eat("first") && w.done())?
@@ -1288,7 +1309,7 @@ fn Way.show(mut w: Way) fails { Trouble } {
     let set = w.set_for(g)?
     // How a list is put in order is said by what kind of field it is, and the set may only just have been named.
     let how = if order is .Some(o) { ", ${w.spec.order_said(w.many(g.t), o)}" } else { "" }
-    let text = w.spec.say(.Show { set, fields: cs, order: .None })
+    let text = w.spec.say(.Show { set, way, fields: cs, title, order: .None })
     w.out.push("${cut(text, 0, text.len - 1)}$how.")
 }
 /// A number, called what it was called here.

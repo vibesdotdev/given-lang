@@ -17,7 +17,7 @@ fn as_shown(s: str) -> str { std.text.join(s.replace("\n", " ").replace("\t", " 
 
 /// Knows what should be on the page. `ranks`: where each text comes when a list is in order.
 struct Screen { spec: Spec, placed: Placed, m: given.Machine, shows: Vec<Listed>, titles: Vec<str>, forms: Vec<Filling>, says: bool, ranks: Vec<i64> = [] }
-struct Listed { set: u64, table: u64, fields: Vec<Column>, order: Option<(u64, bool)>, seeks: Seeking = Seeking {}, asked: LookedFor = LookedFor {} } // in order of field 0, its id, or a field after it
+struct Listed { set: u64, table: u64, fields: Vec<Column>, titled: bool, order: Option<(u64, bool)>, seeks: Seeking = Seeking {}, asked: LookedFor = LookedFor {} } // in order of field 0, its id, or a field after it
 struct Filling { table: u64, fields: Vec<u64> }
 /// A box in a line of a list, a button, or the button that opens a form to change it.
 @derive(Copy, Eq)
@@ -164,7 +164,7 @@ fn Screen.ways(x: Screen, w: given.World, t: u64, at: u64, c: Column) -> Vec<str
     if number { ways_of_number(std.num.parse_i64(said) ?? 0) } else { [said] }
 }
 fn Screen.lines(x: Screen, w: given.World, l: Listed) -> Vec<WantedLine> {
-    let named = l.fields.is_empty() || names_it(x.thing(l.table), l.fields[0])
+    let named = l.fields.is_empty() || l.titled
     let columns = columns_of(l)
     let out: Vec<WantedLine> = []
     for at in x.rows(w, l) {
@@ -914,7 +914,7 @@ pub fn look(spec: Spec, dir: str, start_by: Start, upto: u64) -> Looked needs { 
     let x = Screen { spec: spec.clone(), placed: placed.clone(), m, shows: [], titles: [], forms: [], says: !spec.said_guards().is_empty() || !spec.refuses.is_empty() }
     let sorted = false
     for u in placed.flat() { if u is .One { at, .. } { match spec.page[at].m {
-        .Show { set, fields, order } => {
+        .Show { set, fields, title, order, .. } => {
             let of = x.m.set_of(set)?
             let table = x.m.base(of)
             let by: Option<(u64, bool)> = .None
@@ -922,7 +922,7 @@ pub fn look(spec: Spec, dir: str, start_by: Start, upto: u64) -> Looked needs { 
             x.titles.push(heading(set))
             let seeks = x.seeking(set, table, order)?
             for o in seeks.orders { if o.by != "id" { let k = x.m.things[table].kinds[x.m.field_of(table, o.by)?]; if k == .Text || k == .Ref { sorted = true } } }
-            x.shows.push(Listed { set: of, table, fields: fields.clone(), order: by, asked: LookedFor { by: seeks.filters.map { _ => 0u64 }, shown: seeks.step }, seeks: move seeks })
+            x.shows.push(Listed { set: of, table, fields: title_first(spec.table(set), fields, title), titled: title_at(spec.table(set), fields, title).is_some(), order: by, asked: LookedFor { by: seeks.filters.map { _ => 0u64 }, shown: seeks.step }, seeks: move seeks })
         }
         .Form { thing, fields } => { let t = spec.thing(thing) ?? 0; let all: Vec<u64> = []; for f in fields { all.push(x.m.field_of(t, f)?) }; x.forms.push(Filling { table: t, fields: all }) }
         _ => {}

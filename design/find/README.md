@@ -25,7 +25,7 @@ People also say "Let people search issues by title", "Issues can be filtered by 
 | **Nothing there** | "Nothing here." is for a list that is empty. When something was asked, it is "Nothing matches." with a "Clear" button, as then there may be something. |
 | **What was typed stays** | Nobody else's change touches it, whatever it does to the list. |
 
-A search box is part of its list, and goes where the list is put.
+All of it is the same for cards and tables. A search box is part of its list, and goes where the list is put.
 ## Which letters are the same
 
 Capitals and accents don't count, on either side. "cafe" finds "Café", "CAFÉ" finds "cafe", "strasse" finds "Straße", "lodz" finds "Łódź". In full: both are taken apart as Unicode's NFKD does, the marks from U+0300 to U+036F

@@ -10,6 +10,8 @@
     --quiet: light-dark(#5b5e63, #a9acb1);
     --line: light-dark(#dcdde0, #35373b);
     --edge: light-dark(#80848a, #7d8187);
+    --card: light-dark(#ffffff, #1f2123);
+    --corner: .375rem;
     --button: light-dark(#f3f4f5, #26282b);
     --strong: light-dark(#1f5aa8, #9cc3f5);
     --on-strong: light-dark(#ffffff, #10233a);
@@ -65,7 +67,7 @@
   form label { flex: 1 1 12rem; max-width: 26rem; display: grid; gap: .25rem; }
   li label { display: inline-flex; align-items: center; gap: .5rem; }
   label:has([type='checkbox']) { flex: none; display: inline-flex; align-items: center; gap: .5rem; min-height: 2.5rem; }
-  button, input, select { box-sizing: border-box; min-height: 2.5rem; min-width: 0; max-width: 100%; border: 1px solid var(--edge); border-radius: .375rem; padding: .375rem .75rem; background: var(--paper); color: inherit; font: inherit; }
+  button, input, select { box-sizing: border-box; min-height: 2.5rem; min-width: 0; max-width: 100%; border: 1px solid var(--edge); border-radius: var(--corner); padding: .375rem .75rem; background: var(--paper); color: inherit; font: inherit; }
   button { background: var(--button); cursor: pointer; }
   button:hover { border-color: currentColor; }
   form button { background: var(--strong); border-color: var(--strong); color: var(--on-strong); font-weight: 600; }
@@ -78,5 +80,5 @@
   @media (pointer: coarse) { button, input, select, label:has([type='checkbox']), nav a, p > a { min-height: 2.75rem; } }
 
   /* Why something was refused stays in view, wherever on the page it was asked for. */
-  [role='alert']:not(:empty) { position: sticky; bottom: 1rem; padding: .75rem 1rem; border: 1px solid var(--wrong); border-radius: .375rem; background: var(--on-wrong); color: var(--wrong); }
+  [role='alert']:not(:empty) { position: sticky; bottom: 1rem; padding: .75rem 1rem; border: 1px solid var(--wrong); border-radius: var(--corner); background: var(--on-wrong); color: var(--wrong); }
 }

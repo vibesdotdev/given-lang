@@ -39,6 +39,7 @@ struct Coded { path: str, js: runes.js.Tree, tops: Vec<Top> }
 
 struct Lifter {
     scripts: Vec<Coded> = [],
+    way: str = "list", // how the list that is being read is shown
     at: u64 = 0, // the one that is being read
     shapes: Vec<Shaped> = [],
     tables: Vec<(str, u64)> = [], // by the name the code has for them
