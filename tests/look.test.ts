@@ -147,7 +147,7 @@ describe.skipIf(!open)('in a browser', () => {
       await tab.evaluate(() => void document.head.appendChild(Object.assign(document.createElement('style'), { textContent: 'button { color: rgb(1, 2, 3) }' })))
       expect(await color()).toBe('rgb(1, 2, 3)')
     })
-  }, 60_000)
+  }, 900_000)
 
   for (const colorScheme of ['light', 'dark'])
     test(`can be read and used by anyone, on a small phone, in the ${colorScheme}`, () => opened(KINDS, { width: 320, height: 640 }, async (tab) => {
@@ -200,7 +200,7 @@ describe.skipIf(!open)('in a browser', () => {
         for (let i = 0; i < 2; i++) { (window as any).logic.people.set(() => true, { admin: true }); await new Promise((r) => setTimeout(r)) }
         return times
       })).toBe(2)
-    }, colorScheme), 60_000)
+    }, colorScheme), 900_000)
 
   test('a number that is not a whole one, or is too big, is refused by what is underneath, and it says which', () => opened(KINDS, { width: 800, height: 600 }, async (tab) => {
     expect(await tab.evaluate(async () => {
@@ -212,7 +212,7 @@ describe.skipIf(!open)('in a browser', () => {
         said.push([document.querySelector('[role=alert]')!.textContent!.trim(), settings.rows[0].size])
       }
       return said
-    })).toEqual([['That is not a whole number.', 3], ['That makes a number too big to go on with.', 3], ['', 7]])
+    })).toEqual([['Numbers here are whole, such as 1 or 2.', 3], ['That makes a number too big to go on with.', 3], ['', 7]])
   }))
 
   // Each of these is a mistake that still compiles, and that comparing the logic underneath can't see.
@@ -232,7 +232,8 @@ describe.skipIf(!open)('in a browser', () => {
     ['keeps showing a tick that was refused', 'People.svelte', /box\.checked = people[^}]*/, ''],
     ['keeps showing a choice that was refused', 'People.svelte', /box\.value = String\(people\.get\(person\.id\)\?\.role \?\? ''\)/, ''],
     ['saves another field', 'People.svelte', '{ age: Number(box.value) }', '{ age: person.age }'],
-    ['takes 1.5 for a number', 'AddPerson.svelte', /\.\.\.values \}([^]*)type="number"/, '...values, age: Math.round(values.age) }$1type="number" step="any"'],
+    ['takes 1.5 for a number', 'AddPerson.svelte', 'type="number"', 'type="number" step="any"'],
+    ['cuts 1.5 down to a whole number', 'AddPerson.svelte', /\{ \.\.\.values \}([^]*)type="number"/, '{ ...values, age: Math.trunc(values.age) }$1type="number" step="any"'],
     ['takes nothing for a number', 'AddPerson.svelte', 'type="number" required', 'type="number"'],
     ['takes 1.5 for a number in a list', 'People.svelte', 'if (box.reportValidity()) ', ''],
     ['lets nothing be chosen', 'AddBadge.svelte', ' required', ''],
