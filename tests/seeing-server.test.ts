@@ -186,6 +186,41 @@ Show people as a list with name.
 Show notes as a list with text and person.
 Show a form to add a note with text and person.
 `
+  const ASKED = `A person has a name.
+A note has a text and belongs to a person.
+A comment has a text and belongs to a note.
+Whenever a person is removed, remove that person's notes.
+Whenever a note is removed, remove that note's comments.
+Given the signed-in person as me.
+Only show a note when its person is me.
+Only remove a note when its person is me.
+Show people as a list with name.
+Show notes as a list with text and person.
+Show comments as a list with text.
+Show a form to add a comment with text and note.
+Each note has an input for text.
+Each note has a "Remove" button to remove that note.
+`
+  // By what it answers when somebody asks for a hidden one by its id, which no page would do.
+  const GONE = 'if (b.set && !reaches(by, b.list, id as number)) return { gone: words.gone }', NOT = 'if (!reaches(by, set as string, id as number)) return { gone: words.gone }'
+  for (const [what, file, from, to, says] of [
+    ['answers otherwise about a hidden one', 'who.ts', 'rows(l).some(', 'l.table.rows.some(', 'gives away'],
+    ['lets a hidden one be linked to', 'serve.ts', '!reaches(by, f.to, x as number) ? 0 : x', 'false ? 0 : x', 'gives away'],
+    ['has a rule refuse what is hidden', 'serve.ts', GONE, 'if (b.set && !b.set.has(id as number)) return { gone: words.gone }\n  if (b.set) return went(by, dry, () => void b.press(id as number))', 'gives away'],
+    ['answers otherwise when only asked what would come of it', 'serve.ts', GONE, `if (dry && b.set) return went(by, dry, () => void b.press(id as number))\n  ${GONE}`, 'gives away'],
+    ['changes it, and says that it is gone', 'serve.ts', NOT, `if (!dry && !reaches(by, set as string, id as number)) change(() => boxes[0]!.table.set((r) => r.id === id, all as any))\n    ${NOT}`, 'changes something that is hidden'],
+  ] as const) test(`a server that ${what} is found out`, () => {
+    const x = place(ASKED)
+    const path = join(x.at, 'shelf/typescript/files', file)
+    const text = readFileSync(path, 'utf8')
+    expect(text.split(from).length).toBe(2)
+    writeFileSync(path, text.replace(from, () => to))
+    x.add()
+    const r = x.says('build', 'app.given', '--even-if-unsure')
+    expect(r).toMatchObject({ code: 1, err: expect.stringContaining(`The server ${says}`) })
+    expect(existsSync(join(x.at, 'out/app/typescript'))).toBe(false)
+  }, 120_000)
+
   test('a server that sends it is found out, and nothing is written', () => {
     const x = place(FEW), who = join(x.at, 'shelf/typescript/files/who.ts'), text = readFileSync(who, 'utf8')
     expect(text).toContain('return seen(l.table).rows')
