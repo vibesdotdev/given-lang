@@ -17,12 +17,12 @@
   $effect(() => kept.note(0, $state.snapshot(values)))
   «end»
   «if behind»
-  let open = $state(false)
+  let open = $state(0) // which time it is, or 0 when it is closed
   let dialog: HTMLDialogElement | undefined = $state()
   const nothing = () => «bring "change" from "given"»(() => {}) // so that what was refused is no longer said
-  // The browser says that it closed a moment later, when it may be open again.
-  const start = () => { nothing(); if (dialog && !dialog.open) dialog.showModal(); open = true }
-  const end = () => { if (!dialog?.open) { nothing(); open = false } }
+  const start = () => { nothing(); open++ }
+  // The browser says that a dialog closed a moment after it did. By then it may be open again, as a new one.
+  const end = () => { if (dialog?.open) return; nothing(); open = 0 }
   «end»
   function add(event: SubmitEvent) {
     event.preventDefault()
@@ -36,7 +36,7 @@
 
 «if behind»
 <p«show below»><button aria-haspopup="dialog" onclick={start}>«html behind»</button></p>
-{#if open}
+{#key open}{#if open}
   <dialog bind:this={dialog} aria-labelledby="«id»_form" onclose={end} {@attach «bring "shows" from "kept"»}>
     <p id="«id»_form">«html behind»</p>
     <form onsubmit={add}>
@@ -50,7 +50,7 @@
       <button type="button" onclick={() => { values = blank(); dialog?.close() }}>Cancel</button>
     </form>
   </dialog>
-{/if}
+{/if}{/key}
 «else»
 <form«show below» aria-label="«attr label»" onsubmit={add}>
   «each f in fields»

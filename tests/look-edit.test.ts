@@ -28,7 +28,7 @@ afterAll(async () => void (await open?.close()), 60_000)
 
 test('what can\'t be looked at yet is said before anything is written', () => {
   for (const [more, why] of [
-    ['Show a page called "People" at "/people".\nPut people on the page "People".', 'Several pages'], ['Put the form to add an issue behind a "New issue" button.', 'A form that opens with a button'], ['Ask before removing an issue.', 'Asking before something is removed'],
+    ['Show a page called "People" at "/people".\nPut people on the page "People".', 'Several pages'], ['Put the form to add an issue behind a "New issue" button.', 'A form that opens with a button'], ['Each issue has a "Remove" button to remove that issue.\nAsk before removing an issue.', 'Asking before something is removed'],
   ]) {
     const at = dir()
     mkdirSync(at, { recursive: true })

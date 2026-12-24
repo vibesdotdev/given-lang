@@ -206,7 +206,7 @@ fn Spec.head_fact(s: Spec) -> given.patterns.Fact {
     for p in s.page { if p.m is .Head { what, text, about } {
         any = true
         let i: u64 = if what == "called" { 0 } else if what == "about" { 1 } else if what == "at" { 2 } else { 3 }
-        out[i].1 = fact(text)
+        out[i].1 = fact(if i == 2 && s.has_pages() && text.ends_with("/") { cut(text, 0, text.len - 1) } else { text.clone() }) // the address of each page follows
         if i == 3 { out[4].1 = fact(about ?? "") }
     } }
     if any { .Of(out) } else { NO }

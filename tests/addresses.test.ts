@@ -22,6 +22,37 @@ test('compiles without a warning', () => {
   for (const f of readdirSync(AT).filter((f) => f.endsWith('.svelte'))) for (const generate of ['client', 'server'] as const) expect([f, compile(readFileSync(join(AT, f), 'utf8'), { filename: f, generate }).warnings.map((w) => w.message)]).toEqual([f, []])
 })
 
+// Other ways to put an app together. Each has to be made into a page, and without a warning.
+const THINGS = SAID.split('\n').filter((l) => /^(A |An |Whenever|Only|Get)/.test(l)).join('\n')
+const LISTS = 'Show issues as a list with title and person.\nShow a form to add an issue with title and person.\nShow people as a list with name.\nShow a form to add a person with name.\nEach issue has a "Remove" button to remove that issue.\n'
+const OTHERS: Record<string, string> = {
+  'one page, with a form behind a button and asking first': `${THINGS}\n${LISTS}Put the form to add an issue behind a "New issue" button.\nAsk before removing an issue.\n`,
+  'pages without a title, a header or links': `${THINGS}\n${LISTS}Show a page called "People" at "/people".\nPut people on the page "People".\n`,
+  'a first page with a name, and sections on both': `${THINGS}\nThe page is called "Tracker".\nThe page is at "https://example.com/".\n${LISTS}Show a page called "Issues" at "/".\nShow a page called "People" at "/people".\nPut issues in a section called "All of them".\nPut people in a section called "Everyone".\nPut the section "Everyone" on the page "People".\nShow links to the sections.\nShow links to the pages.\nShow a header that stays at the top.\nPut the links to the pages and the links to the sections in the header.\n`,
+  'a form to change only some, on their page': `${THINGS}\n${LISTS}Each issue has a page at "/issues/" followed by its id.\nEach person has a page at "/people/" followed by its id.\nShow the person of each issue on its page.\nShow a form to change an open issue with title and person.\n`,
+}
+for (const [what, text] of Object.entries(OTHERS)) test(`${what}: is made into a page, without a warning`, async () => {
+  const at = dir()
+  write(read(text), 'svelte', at)
+  for (const f of readdirSync(at).filter((f) => f.endsWith('.svelte'))) expect([f, compile(readFileSync(join(at, f), 'utf8'), { filename: f, generate: 'client' }).warnings.map((w) => w.message)]).toEqual([f, []])
+  const html = await pageOf(at)
+  const tab = await open?.newPage()
+  if (!tab) return
+  const site = Bun.serve({ port: 0, fetch: () => new Response(html, { headers: { 'content-type': 'text/html' } }) })
+  const wrong: string[] = []
+  tab.on('pageerror', (e) => wrong.push(e.message))
+  try {
+    await tab.goto(site.url.href)
+    await seed(tab)
+    if (text.includes('example.com')) expect(await tab.locator('link[rel=canonical]').getAttribute('href')).toBe('https://example.com/')
+    if (process.env.SHOW) console.log(what, await tab.evaluate(() => `${document.title} | ${document.body.innerText.replace(/\s+/g, ' ')}`))
+    expect(await tab.locator('main li').count()).toBeGreaterThan(1)
+    const links = await tab.evaluate(() => [...document.querySelectorAll('a')].map((a) => a.getAttribute('href')!).filter((x) => x.startsWith('/')))
+    for (const x of links) { await tab.goto(new URL(x, site.url).href); await seed(tab); expect([x, (await h1(tab)).filter((t) => /^There is no/.test(t)), await tab.locator('main').count()]).toEqual([x, [], 1]); if (process.env.SHOW) console.log(x, await tab.evaluate(() => `${document.title} | ${document.body.innerText.replace(/\s+/g, ' ')}`)) }
+    expect(wrong).toEqual([])
+  } finally { await tab.close(); await site.stop(true) }
+}, 60_000)
+
 const open = await browser()
 let page = ''
 let kept = ''
@@ -198,15 +229,18 @@ describe.skipIf(!open)('in a browser', () => {
     await tab.getByRole('alertdialog').getByRole('button', { name: 'Remove' }).click()
     expect(await logic(tab, '[logic.issues.rows.length, logic.comments.rows.length]')).toEqual([1, 1])
   }), 30_000)
-  test('closed and opened again at once, it is open', () => at('/', async (tab) => {
-    const quick = (name: string) => tab.evaluate((name: string) => {
-      const press = () => [...document.querySelectorAll<HTMLElement>('main button')].find((b) => b.textContent === name)!.click()
-      press()
-      return new Promise<boolean>((done) => setTimeout(() => { document.querySelector('dialog')!.close(); press(); setTimeout(() => done(!!document.querySelector('dialog[open]')), 200) }, 100))
-    }, name)
-    expect(await quick('Remove')).toBe(true)
+  // The browser says that a dialog closed a moment after it did, when the next one may be open.
+  for (const [name, role] of [['Remove', 'alertdialog'], ['New issue', 'dialog']] as const) test(`"${name}" opens again at once after Escape, every time`, () => at('/', async (tab) => {
+    await button(tab, name).first().focus()
+    await tab.keyboard.press('Enter')
+    for (let i = 0; i < 20; i++) {
+      await Promise.all([tab.keyboard.press('Escape'), tab.keyboard.press('Enter')])
+      await tab.evaluate(() => new Promise((r) => setTimeout(r, 30)))
+      expect([i, await tab.getByRole(role).count(), await tab.locator('dialog[open]').count()]).toEqual([i, 1, 1])
+    }
     await tab.keyboard.press('Escape')
-    expect(await quick('New issue')).toBe(true)
+    await tab.evaluate(() => new Promise((r) => setTimeout(r, 30)))
+    expect(await tab.locator('dialog').count()).toBe(0)
   }), 30_000)
   test('with what is kept in the browser, a reload shows the same thing', () => at(`http://localhost:${server!.port}/issues/2`, async (tab) => {
     await button(tab, 'Remove').click()
