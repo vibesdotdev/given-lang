@@ -283,12 +283,23 @@ priv fn OnPage.parts(mut x: OnPage, parts: Vec<Wanted>, mut s: Scope, facts: Vec
             let anywhere = before.whole()
             let a = before.clone()
             if a.part(m, mut earlier, facts).is_none() { return .Some("${m.called()} should come ${if last.is_empty() { "first" } else { "after $last" }}") }
-            if before.part(m, mut anywhere, facts).is_none() { return .Some("${m.called()} should be ${if s.called.is_empty() { "after $last" } else { "in ${s.called}" }}") }
+            let b = before.clone()
+            if b.part(m, mut anywhere, facts).is_none() {
+                if s.called.is_empty() { return .Some("${m.called()} should be after $last") }
+                let now = span(0, b.all.len()).find { i => b.used[i] && !before.used[i] } ?? 0
+                return .Some("${m.called()} should be in ${s.called}${b.inside(now)}")
+            }
             return .Some(why)
         }
         last = m.called()
     }
     .None
+}
+/// Which part of the page this one is in, for who looks for it elsewhere.
+priv fn OnPage.inside(x: OnPage, at: u64) -> str {
+    let out = ""
+    for i in 0..at { if x.stop[i] > at && x.all[i].kind == .Part && !x.all[i].names.is_empty() { out = ", and is in \"${x.all[i].names[0]}\"" } }
+    out
 }
 /// The first of a kind that is called this, after what was found last.
 priv fn OnPage.next(x: OnPage, s: Scope, k: Kind, name: str) -> Option<u64> { for i in s.from..s.to { if x.all[i].kind == k && !x.used[i] && x.all[i].called(name) { return .Some(i) } }; .None }

@@ -15,11 +15,12 @@ target the same goes under `look` in its manifest:
 
 - `start` is run in that folder, without a shell. `«port»` is a port that is free, and the program may be in any language.
 - The page is ready as soon as something answers at `address`. It is opened there with `?given-look` after it, so that a page can leave out the next part for everybody else.
+- That program can do anything you can, so read `look.json` before looking at somebody else's page.
 - When Given is done it stops the program, whose input ends then too.
 
 ## How a page is put in a situation
 
-The page sets `window.given`, with three functions, or four. Each may give a promise.
+The page sets `window.given`, with three functions, or four. Each may give a promise, and has 10 seconds.
 
 | | |
 |---|---|

@@ -1395,6 +1395,11 @@ function looking() {
     if (i === undefined) throw new Error(`I can't find ${press !== undefined ? `the button "${press}"` : link !== undefined ? `the link "${link}"` : `the box "${box}"`}${list !== undefined ? ` in line ${line + 1} of "${list}"` : form !== undefined ? ` in the form "${form}"` : ''}.`)
     return elements[i]
   }
+  /** The same, if it can be pressed now. */
+  function ready(place) {
+    const e = hand(place)
+    return e.matches(':disabled') || e.getAttribute('aria-disabled') === 'true' ? undefined : e
+  }
   /** What to press for it, or for one of what can be chosen. */
   function hand(place, option, nth) {
     let e = find(place)
@@ -1422,11 +1427,35 @@ function looking() {
       await new Promise((r) => requestAnimationFrame(() => setTimeout(r)))
     }
   }
+  /** What the page itself has to do. One that never answers is told so, or nobody would know what this waits for. */
+  const later = window.setTimeout.bind(window)
+  function asked(name, ...what) {
+    let over
+    const late = new Promise((_, no) => { over = later(() => no(new Error(`window.given.${name} did not answer in 10 seconds.`)), 10_000) })
+    return Promise.race([Promise.resolve(window.given[name](...what)), late]).finally(() => clearTimeout(over))
+  }
+  const trouble = [] // what went wrong in the page's own code. Without an `error` it is a warning, or of another site
+  addEventListener('error', (e) => { if (e.error) trouble.push(e.error.message ?? String(e.error)) })
+  addEventListener('unhandledrejection', (e) => trouble.push(e.reason?.message ?? String(e.reason)))
   async function see(so) {
-    const now = await window.given.now()
+    const now = await asked('now')
     await new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0) })
     await still()
-    return { page: read().all, ...(so ? { so: now.world } : {}) }
+    return { page: read().all, ...(so ? { so: now.world } : {}), ...(trouble.length ? { trouble: trouble[0].split('\n')[0] } : {}) }
+  }
+  /** Steps that need no mouse or keyboard, all at once, as asking a browser anything takes longer than doing it. Stops where the page has to be loaded again. */
+  async function steps(all) {
+    const saw = []
+    for (const [i, [what, ...with_]] of all.entries()) {
+      try {
+        if (what === 'see') saw.push(await see(...with_))
+        else if (what === 'held') saw.push(held())
+        else if (what !== 'again') await asked(what, ...with_)
+        else if (window.given.again) await asked('again')
+        else return { saw, reload: i }
+      } catch (e) { return { saw, failed: { at: i, why: trouble[0] ?? e?.message ?? String(e) } } }
+    }
+    return { saw }
   }
 
   // ---- where things are
@@ -1568,7 +1597,7 @@ function looking() {
     return { to: all[at].text, seen: r.top >= 0 && r.bottom <= innerHeight && holds(wanted, top(r.left + 2, r.top + r.height / 2)) }
   }
   const held = () => { const e = active(); return !!e && e !== document.body }
-  return { read, says, hand, choice, on, see, measure, edge, onto, leave, landed, held }
+  return { read, says, steps, ready, hand, choice, on, see, measure, edge, onto, leave, landed, held }
 }
 
 // ---- starting a page
@@ -1645,18 +1674,14 @@ async function walk(tab, steps, trouble) {
     return e
   }
   const press = async (e, keys, key = 'Enter') => {
-    if (!(await e.isEnabled())) throw new Error(`"${await tab.evaluate((x) => look.says(x), e)}" can't be pressed.`)
     if (keys) { await e.focus(); return tab.keyboard.press(key) }
     try { await e.click() } catch (why) { throw /intercepts pointer events/.test(why.message) ? new Error(`Something is on top of "${await tab.evaluate((x) => look.says(x), e)}".`) : why }
   }
+  const ready = async (place) => (await tab.evaluateHandle((p) => look.ready(p), place)).asElement()
   const does = {
-    be: ([world, me]) => tab.evaluate(([w, m]) => window.given.be(w, m), [world, me]),
-    change: ([what]) => tab.evaluate((c) => window.given.change(c), what),
-    again: async () => { if (await tab.evaluate(async () => { if (!window.given.again) return false; await window.given.again(); return true })) return; await tab.reload(); await offered(tab) },
-    see: async ([so]) => ({ ...(await tab.evaluate((s) => look.see(s), so)), ...(trouble.length ? { trouble: trouble[0] } : {}) }),
-    press: async ([place, keys]) => press(await hand(place), keys),
+    press: async ([place, keys]) => { const e = await ready(place); if (!e) throw new Error(`"${place.press}" can't be pressed.`); await press(e, keys) },
     // A button that can't be pressed is one way to not send something.
-    try: async ([place]) => { const e = await hand(place); if (await e.isEnabled()) await press(e) },
+    try: async ([place]) => { const e = await ready(place); if (e) await press(e) },
     tick: async ([place, on, keys]) => { const e = await hand(place); if ((await tab.evaluate((p) => look.on(p), place)) !== on) await press(e, keys, 'Space') },
     type: async ([place, text]) => { const e = await hand(place); await e.focus(); await e.fill(text) },
     choose: async ([place, option, nth]) => {
@@ -1671,14 +1696,21 @@ async function walk(tab, steps, trouble) {
     measure: async () => { await tab.evaluate(() => look.see()); return tab.evaluate(() => look.measure()) },
     tabs: ([back]) => tabs(tab, back),
     follow: async ([place]) => { await (await hand(place)).click(); return tab.evaluate(() => look.landed()) },
-    held: () => tab.evaluate(() => look.held()),
   }
-  const looks = ['see', 'measure', 'tabs', 'follow', 'held']
-  for (const [i, [what, ...with_]] of steps.entries()) {
+  const looks = ['measure', 'tabs', 'follow']
+  const inside = ['be', 'change', 'again', 'see', 'held']
+  const plain = (why) => why.split('\n')[0].replace(/^[\w.]+: (Error: )?/, '')
+  for (let i = 0; i < steps.length; i++) {
+    const [what, ...with_] = steps[i]
     try {
-      const said = await does[what](with_)
-      if (looks.includes(what)) saw.push(said)
-    } catch (e) { return { saw, stopped: { at: i, why: trouble[0] ?? e.message.split('\n')[0].replace(/^[\w.]+: (Error: )?/, '') } } }
+      if (!inside.includes(what)) { const said = await does[what](with_); if (looks.includes(what)) saw.push(said); continue }
+      let to = i
+      while (to < steps.length && inside.includes(steps[to][0])) to++
+      const done = await tab.evaluate((all) => look.steps(all), steps.slice(i, to))
+      saw.push(...done.saw)
+      if (done.failed) return { saw, stopped: { at: i + done.failed.at, why: done.failed.why.split('\n')[0] } }
+      if (done.reload !== undefined) { i += done.reload; await tab.reload(); await offered(tab) } else i = to - 1
+    } catch (e) { return { saw, stopped: { at: i, why: trouble[0] ?? plain(e.message) } } }
   }
   return { saw }
 }

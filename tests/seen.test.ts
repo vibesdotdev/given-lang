@@ -122,6 +122,7 @@ describe.skipIf(!here)('a page written by hand', () => {
     ['doesn\'t wait for the answer', 'served', ['club.html', 'if (!refused) form.reset()', 'form.reset()'], /should have ".*", and has/],
     ['shows something else than was sent', 'served', ['serve.mjs', 'add: (x) => add(x)', 'add: (x) => add({ ...x, score: x.score + 1 })'], /[Ss]core/],
     ['can\'t be started', 'served', ['serve.mjs', 'const page =', 'const page = nothing.at.all +'], /could not be started.*nothing is not defined/],
+    ['never says that it is done', 'served', ['club.html', '</script>', 'window.given.now = () => new Promise(() => {})\n</script>'], /window\.given\.now did not answer/],
     ['offers no way in', 'served', ['club.html', 'window.given =', 'const mine ='], /window\.given/],
   ]
   for (const name of ['cards', 'table', 'aria', 'svelte', 'served']) test(`${name} is caught when it is wrong`, async () => {

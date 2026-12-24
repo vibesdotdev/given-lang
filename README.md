@@ -173,7 +173,7 @@ given data app.given --try    # does the source do what it says? For one that is
 ```
 
 **`given data` runs the programs that `app.sources.json` names, so read that file before using it on somebody else's folder.** It
-says which ones before it runs them, and no other command does.
+says which ones before it runs them, and no other command does, but for `given look` with the one that a `look.json` names.
 
 Generated TypeScript can use the same sources, with `sources('app.sources.json')`. Changes go out, changes from elsewhere come in,
 and a change that would break a promise isn't taken. A Svelte page can't use sources yet.
