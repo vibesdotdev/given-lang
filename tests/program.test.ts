@@ -313,7 +313,7 @@ Show users as a list with last-name, sorted by last-name.` }, TO_BLOOD)
     expect(r.err).toContain('people.given: ')
   }, 60_000)
   test('any program as a target, and what is wrong with one that lies', () => {
-    const python = readFileSync('examples/targets/python', 'utf8')
+    const python = readFileSync('examples/targets/python/python.py', 'utf8')
     const wrong: [string, string, string, string][] = [
       ['lax', 'if a == act and s == set', 'if a == act and s == set and a != "add"', 'expected it to be refused'],
       ['mute', 'raise Refused(tells, n)', 'raise Refused("no")', 'refused, but by no sentence: no'],

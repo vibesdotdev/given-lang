@@ -25,8 +25,12 @@ pub struct Stopped { why: str }
 struct Untried { why: str }
 
 /// A target that is kept here, or any program that reads a message and answers it.
-pub enum Target { Blood, TypeScript, Svelte, Sqlite, Postgres, Mysql, Program { path: str, name: str } }
-pub fn Target.name(t: Target) -> str { match t { .Blood => "blood", .TypeScript => "typescript", .Svelte => "svelte", .Sqlite => "sqlite", .Postgres => "postgres", .Mysql => "mysql", .Program { name, .. } => name.clone() } }
+pub enum Target { Blood, TypeScript, Svelte, Sqlite, Postgres, Mysql, Program { path: str, name: str }, Kit { kit: Kit } }
+pub fn Target.name(t: Target) -> str { match t { .Blood => "blood", .TypeScript => "typescript", .Svelte => "svelte", .Sqlite => "sqlite", .Postgres => "postgres", .Mysql => "mysql", .Program { name, .. } => name.clone(), .Kit { kit } => kit.name.clone() } }
+/// One that is still written in here, by its name.
+pub fn built_in(name: str) -> Option<Target> { match name { "blood" => .Some(.Blood), "typescript" => .Some(.TypeScript), "svelte" => .Some(.Svelte), "sqlite" => .Some(.Sqlite), "postgres" => .Some(.Postgres), "mysql" => .Some(.Mysql), _ => .None } }
+/// Who does the writing: Given itself, when the target says that this is still so.
+fn Target.writer(t: Target) -> Target { if t is .Kit { kit } { if kit.inside { if built_in(kit.name) is .Some(b) { return b.clone() } } }; t.clone() }
 
 pub struct Built { written: Vec<str> = [], kept: u64 = 0, removed: Vec<str> = [], edited: Vec<str> = [], cases: u64 = 0, unchanged: bool = false, wrong: str = "", untried: str = "" }
 struct Held { cases: u64, wrong: str }
@@ -42,12 +46,14 @@ fn write(path: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
 }
 
 /// Every file of a program in what this target makes.
-pub fn units(spec: Spec, target: Target) -> Vec<File> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd } {
+pub fn units(spec: Spec, asked: Target) -> Vec<File> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd } {
+    let target = asked.writer()
     if target is .Svelte { if spec.bare_header() is .Some(n) { fail Stopped { why: "Statement $n asks for a header, and nothing says what is in it. Say what the page is called: \"The page is called \"…\".\" Or put something in it: \"Put … in the header.\"" } } }
-    match target { .Blood => spec.in_blood(), .TypeScript => spec.in_typescript(), .Svelte => spec.in_svelte(), .Sqlite => spec.in_sqlite(), .Postgres => spec.in_postgres(), .Mysql => spec.in_mysql(), .Program { path, name } => generated(spec, path, name)? }
+    match target { .Blood => spec.in_blood(), .TypeScript => spec.in_typescript(), .Svelte => spec.in_svelte(), .Sqlite => spec.in_sqlite(), .Postgres => spec.in_postgres(), .Mysql => spec.in_mysql(), .Program { path, name } => generated(spec, .Itself { path: path.clone() }, name)?, .Kit { kit } => kit.units(spec)? }
 }
 /// Holds what is in a folder to the sentences, whoever wrote it, with at most so many changes.
-pub fn hold(spec: Spec, target: Target, dir: str, upto: u64, most: u64 = 4000) -> Built needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd, std.sys.IoError } {
+pub fn hold(spec: Spec, asked: Target, dir: str, upto: u64, most: u64 = 4000) -> Built needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd, std.sys.IoError } {
+    let target = asked.writer()
     let out = Built {}
     let held = try { match target { .Blood => spec.held_in_blood(dir, upto)?, .Svelte => spec.held(target, "$dir/logic", upto, most)?, _ => spec.held(target, dir, upto, most)? } } catch { Untried { why } => { out.untried = why; Held { cases: 0, wrong: "" } }, _ => ? }
     out.cases = held.cases
@@ -137,8 +143,17 @@ fn said_in(path: str) -> str needs { std.sys.Fs } { try { std.text.from_utf8_los
 
 // ---- a target that is a program
 
-fn ask(path: str, name: str, what: str, message: std.bytes.Bytes) -> std.json.Value needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
-    let ran = try { run(path, [], "", message)? } catch { std.sys.IoError { .. } => fail Stopped { why: "$name can't be run." } }
+fn ask(who: Who, name: str, what: str, message: std.bytes.Bytes) -> std.json.Value needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, Untried } {
+    let ran = try {
+        match who {
+            .Itself { path } => run(path, [], "", message)?
+            .Words { words, needs } => {
+                let (program, gone) = found_program(words[0], needs, true)
+                if !gone.is_empty() { fail Untried { why: "$name needs $gone." } }
+                run(program, words.slice(1, words.len()), "", message)?
+            }
+        }
+    } catch { std.sys.IoError { .. } => fail Stopped { why: "$name can't be run." }, _ => ? }
     answer(ran, name, what)?
 }
 fn answer(ran: Ran, name: str, what: str) -> std.json.Value fails { Stopped } {
@@ -148,14 +163,14 @@ fn answer(ran: Ran, name: str, what: str) -> std.json.Value fails { Stopped } {
 fn first(s: str, most: u64) -> str { if s.len <= most { s.clone() } else { let b: [u8] = s; std.text.from_utf8_lossy(b[0..most]) } }
 fn last(s: str, most: u64) -> str { if s.len <= most { s.clone() } else { let b: [u8] = s; std.text.from_utf8_lossy(b[b.len - most..b.len]) } }
 
-fn generated(spec: Spec, path: str, name: str) -> Vec<File> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd } {
+fn generated(spec: Spec, who: Who, name: str) -> Vec<File> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd } {
     let j = Json.new()
     j.open('{')
     j.says("ask", "generate")
     j.key("program")
     j.core(lower(spec))
     j.close('}')
-    let said = ask(path, name, "generate", j.out)?
+    let said = try { ask(who, name, "generate", j.out)? } catch { Untried { why } => fail Stopped { why }, _ => ? }
     if given.member(said, "cannot") is .Some(all) {
         let why = ""
         for c in given.items(all)? { why.push("\n  Statement ${given.text_of(c, "n")?}: ${given.text_of(c, "why")?}") }
@@ -164,12 +179,9 @@ fn generated(spec: Spec, path: str, name: str) -> Vec<File> needs { std.sys.Env,
     let .Some(files) = given.member(said, "files") else { fail Stopped { why: "$name answered without any files" } }
     let out: Vec<File> = []
     for f in given.items(files)? {
-        let said_at = given.text_of(f, "path")?
-        let at = std.path.normalize(said_at)
-        if at.starts_with("/") || at.starts_with("..") { fail Stopped { why: "$name wants to write outside its folder: $said_at" } }
-        out.push(File { path: at, text: given.text_of(f, "text")? })
+        out.push(File { path: given.text_of(f, "path")?, text: given.text_of(f, "text")? })
     }
-    out
+    held_inside(out, name)?
 }
 
 /// The checker leaves out what can't matter. A target is told everything.
@@ -261,10 +273,13 @@ fn Spec.held(s: Spec, target: Target, dir: str, upto: u64, most: u64) -> Held ne
     if target is .Sqlite { return s.compared(name, all, s.tried_in_sqlite(dir, all)?)? }
     if target is .Postgres { return s.compared(name, all, s.tried_in_postgres(dir, all)?)? }
     if target is .Mysql { return s.compared(name, all, s.tried_in_mysql(dir, all)?)? }
+    // Whoever wrote it tries it: nobody else knows how it is started.
+    let who: Option<(Who, str, str)> = match target { .Program { path, .. } => .Some((Who.Itself { path: path.clone() }, dir.clone(), "")), .Kit { kit } => if kit.tries(dir) is .Some(x) { .Some((x.0.asked(), x.1.clone(), x.0.told(s)?)) } else { .None }, _ => .None }
+    if target is .Kit { .. } { if who.is_none() { fail Untried { why: "$name has no \"program\" that tries what it wrote." } } }
     let j = Json.new()
     j.open('{')
-    if target is .Program { .. } { j.says("ask", "try"); j.key("program"); j.core(c) } else { j.called(s) }
-    j.says("dir", dir)
+    if who.is_some() { j.says("ask", "try"); j.key("program"); j.core(c); if who is .Some(w) { if !w.2.is_empty() { j.says("told", w.2) } } } else { j.called(s) }
+    j.says("dir", if who is .Some(w) { w.1.clone() } else { dir.clone() })
     j.key("cases")
     j.open('[')
     for x in all.all {
@@ -280,7 +295,7 @@ fn Spec.held(s: Spec, target: Target, dir: str, upto: u64, most: u64) -> Held ne
     }
     j.close(']')
     j.close('}')
-    let said = if target is .Program { path, .. } { ask(path, name, "try", j.out)? } else { run_script(name, RUN, j.out, ["node", "bun", "deno"], "Trying what was generated needs Node 22.18 or later, Bun or Deno")? }
+    let said = if who is .Some(w) { ask(w.0, name, "try", j.out)? } else { run_script(name, RUN, j.out, ["node", "bun", "deno"], "Trying what was generated needs Node 22.18 or later, Bun or Deno")? }
     s.compared(name, all, said)?
 }
 fn Spec.compared(s: Spec, name: str, all: given.Cases, said: std.json.Value) -> Held fails { given.Odd } {
