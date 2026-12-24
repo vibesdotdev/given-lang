@@ -2,5 +2,9 @@
   "name": "given-site",
   "private": true,
   "type": "module",
-  "devDependencies": { "shiki": "4.6.0" }
+  "devDependencies": {
+    "blood-runes": "0.2.1",
+    "shiki": "4.6.0",
+    "svelte": "5.63.0"
+  }
 }

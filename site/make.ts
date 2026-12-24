@@ -8,6 +8,8 @@ import { pageOf } from '../tests/page'
 import { answer, code, curly, ink, names, safe, sentencesOf, type Names } from './ink'
 import { screen, SEED } from './screen'
 import { story } from './story'
+import { wasm, way } from './way/make'
+import { SCENES } from './way/scenes'
 
 const root = resolve(import.meta.dir, '..')
 const read = (file: string) => readFileSync(join(root, file), 'utf8')
@@ -32,6 +34,10 @@ const EXAMPLES: { name: string; title: string; about: string; card: string; quot
 const WORKSHOPS: Seed = {
   workshops: [{ title: 'Bread for beginners', places: 3 }, { title: 'Bike repair', places: 4 }, { title: 'Linocut', places: 2 }],
   signups: [{ name: 'Ines', workshop: 1 }, { name: 'Tomasz', workshop: 1 }, { name: 'Wren', workshop: 1 }, { name: 'Bo', workshop: 2 }],
+}
+const BIKES: Seed = {
+  customers: [{ name: 'Noor', phone: '555 0142' }, { name: 'Pim', phone: '555 0117' }, { name: 'Aiko', phone: '555 0163' }],
+  repairs: [{ bike: 'Red city bike', problem: 'Flat tyre', stage: 'waiting', customer: 1 }, { bike: 'Cargo bike', problem: 'Slipping chain', stage: 'started', customer: 2 }, { bike: 'Blue racer', problem: 'New brakes', stage: 'started', customer: 3 }, { bike: 'Folding bike', problem: 'Loose saddle', stage: 'ready', customer: 2 }],
 }
 const TOOLS: Seed = { tools: [{ name: 'Ladder' }, { name: 'Drill' }, { name: 'Wheelbarrow' }], neighbours: [{ name: 'Mai' }, { name: 'Lou' }], loans: [{ tool: 1, neighbour: 1 }] }
 
@@ -135,6 +141,15 @@ export async function make(): Promise<Record<string, string>> {
     })
     made['site/apps/shop-parts.html'] = app(shop.apps.plain, 'shop-parts', SEED, { fresh: true })
     for (const look of ['plain', 'css', 'board'] as const) made[`site/apps/shop-${look}.html`] = app(shop.apps[look], 'shop', SEED, { bare: true })
+
+    // How the sausage is made: a project of two apps to walk through, with what is made of each sentence.
+    const walk = await way(at)
+    page('how.html', { film: walk.film.body, says: walk.film.says, told: SCENES.map((x) => `<li>${x.say} <span>${x.more ?? ''} ${x.show.flatMap((y) => [y.says]).map((y) => y.replace(/\.?$/, '.')).join(' ')}${x.soon ? ` ${x.soon}.` : ''}</span></li>`).join('') })
+    made['site/how.js'] = walk.film.js
+    page('inside.html', { way: walk.inside.body, says: walk.inside.says })
+    made['site/inside.js'] = walk.inside.js
+    made['site/inside.json'] = walk.files
+    for (const a of ['desk', 'window'] as const) made[`site/apps/bike-${a}.html`] = app(walk.apps[a], 'bike-shop', BIKES)
 
     // The tour, in which one program grows, and is asked about as it stands there.
     let grown = ''
@@ -293,12 +308,12 @@ function whole(name: string, body: string): string {
 </head>
 <body>
 <header class="top night"><a class="name" href="./">${LOGO}Given</a>
-<nav aria-label="Site"><a href="tour.html"${here('tour.html')}>Tour</a><a href="screen.html"${here('screen.html')}>Sentence to screen</a><a href="examples.html"${here('examples.html')}>Examples</a><a href="README.html">Guide</a><a class="away" href="https://github.com/vibesdotdev/given-lang">GitHub</a></nav></header>
+<nav aria-label="Site"><a href="tour.html"${here('tour.html')}>Tour</a><a href="how.html"${here('how.html')}>How it works</a><a href="examples.html"${here('examples.html')}>Examples</a><a href="README.html">Guide</a><a class="away" href="https://github.com/vibesdotdev/given-lang">GitHub</a></nav></header>
 <main>
 ${body.replace(/^(<!--.*-->\n){2}/, '')}
 </main>
 <footer class="band night foot"><p class="name">${LOGO}Given</p><p>Given is open source under the MIT license. The checks, the code and the apps on this page all come from running it.</p>
-<nav aria-label="More"><a href="tour.html">Tour</a><a href="screen.html">From sentence to screen</a><a href="examples.html">Examples</a><a href="README.html">Guide</a><a href="DESIGN.html">How it works</a><a href="PRIOR-ART.html">Compared with others</a><a href="https://github.com/vibesdotdev/given-lang">GitHub</a></nav></footer>
+<nav aria-label="More"><a href="tour.html">Tour</a><a href="how.html">How it works</a><a href="inside.html">Inside a project</a><a href="screen.html">From sentence to screen</a><a href="examples.html">Examples</a><a href="README.html">Guide</a><a href="DESIGN.html">The design</a><a href="PRIOR-ART.html">Compared with others</a><a href="https://github.com/vibesdotdev/given-lang">GitHub</a></nav></footer>
 <script src="site/contents.js"></script><script src="site/copy.js"></script>
 </body>
 </html>
@@ -306,6 +321,7 @@ ${body.replace(/^(<!--.*-->\n){2}/, '')}
 }
 
 if (import.meta.main) {
+  writeFileSync(join(root, 'site/how.wasm'), wasm())
   for (const [file, text] of Object.entries(await make())) {
     mkdirSync(dirname(join(root, file)), { recursive: true })
     writeFileSync(join(root, file), text)
