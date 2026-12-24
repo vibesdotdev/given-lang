@@ -4,7 +4,9 @@ namespace given.english
 // Whoever wrote one may have made a mistake or mean harm, so everything it says is held to its shape here, before anything is done with it.
 
 pub const MANIFEST: str = "target.json"
-const MADE_FOR: i64 = 3 // of a published program: see core.blood
+// The forms of a published program that there can be targets for: see core.blood. 4 is one with several pages or a form to change something.
+const OLDEST: i64 = 3
+const NEWEST: i64 = 4
 pub const ABLE: str = "rules keeping pages sections serving asking running reading"
 /// What it can do, as it is told.
 fn able(what: str) -> str {
@@ -24,7 +26,7 @@ pub struct Running { files: Vec<Wrote> = [], install: Vec<str> = [], installs: s
 /// How a page is put in a situation, to be looked at. Without anything to start, Given hands out the files itself.
 pub struct Looking { start: Vec<str> = [], address: str = "" }
 pub struct Kit {
-    name: str, version: str, can: Vec<str>, keeps: Vec<str> = [], on: Vec<BuiltOn> = [], patterns: str = "", files: Vec<Wrote> = [], program: Vec<str> = [], tell: str = ""
+    name: str, version: str, can: Vec<str>, form: i64 = 0, keeps: Vec<str> = [], on: Vec<BuiltOn> = [], patterns: str = "", files: Vec<Wrote> = [], program: Vec<str> = [], tell: str = ""
     inside: bool = false, // what writes it is still part of Given
     needs: Vec<Wanted> = [], run: Option<Running> = .None, look: Option<Looking> = .None
     at: str = "", all: Vec<File> = [], // the folder it is in, and everything there
@@ -202,10 +204,11 @@ pub fn read_kit(all: Vec<File>, at: str, called: str) -> Kit fails { Stopped } {
     if !is_target_name(k.name) { fail p.wrong("its \"name\" is \"${k.name}\". It should be small letters, numbers and -, such as \"my-target\".") }
     p.name = k.name.clone()
     if numbers_of(k.version).len() != 3 { fail p.wrong("its \"version\" is \"${k.version}\". It should be three numbers, such as \"0.1.0\".") }
-    let .Some(made_for) = given.member(v, "form") else { fail p.wrong("it doesn't say which \"form\" of a program it was made for. This given has form $MADE_FOR.") }
+    let .Some(made_for) = given.member(v, "form") else { fail p.wrong("it doesn't say which \"form\" of a program it was made for. This given has forms $OLDEST and $NEWEST.") }
     let form = given.number(made_for) ?? { fail p.wrong("\"form\" should be a number.") }
-    if form > MADE_FOR { fail p.wrong("${k.version} was made for form $form of a program, and this given has form $MADE_FOR. A newer given may know it.") }
-    if form < MADE_FOR { fail p.wrong("${k.version} was made for form $form of a program, and this given has form $MADE_FOR. It takes a newer version of ${k.name}.") }
+    if form > NEWEST { fail p.wrong("${k.version} was made for form $form of a program, and this given has forms $OLDEST and $NEWEST. A newer given may know it.") }
+    if form < OLDEST { fail p.wrong("${k.version} was made for form $form of a program, and this given has forms $OLDEST and $NEWEST. It takes a newer version of ${k.name}.") }
+    k.form = form
     for c in k.can { if !among(c, ABLE) { fail p.wrong("it says it can do \"$c\". What a target can do is: ${ABLE.replace(" ", ", ")}.") } }
     if k.can.is_empty() { fail p.wrong("it doesn't say what it \"can\" do: ${ABLE.replace(" ", ", ")}.") }
     if k.can.contains("serving") && k.keeps.is_empty() { fail p.wrong("it can be a server, and doesn't say what it \"keeps\" things in, such as [\"sqlite\"].") }
@@ -366,13 +369,13 @@ fn Kit.every(k: Kit, mut out: Vec<(str, Vec<File>)>) {
 fn Kit.written(k: Kit, spec: Spec, own: Vec<File>, ways: Vec<(str, str)>) -> Vec<File> fails { Stopped } {
     let all: Vec<(str, Vec<File>)> = []
     k.every(mut all)
-    made_from(all, own, spec.all_facts(ways))?
+    spec.made_with(all, own, ways)?
 }
 fn Kit.units(k: Kit, spec: Spec, own: Vec<File>, ways: Vec<(str, str)>) -> Vec<File> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd } {
     if !k.files.is_empty() { return held_inside(k.written(spec, own, ways)?, k.name)? }
     let out: Vec<File> = []
     for i in 0..k.under.len() { for f in k.under[i].units(spec, own, ways)? { out.push(File { path: if k.on[i].at.is_empty() { f.path.clone() } else { "${k.on[i].at}/${f.path}" }, text: f.text.clone() }) } }
-    if !k.program.is_empty() { for f in generated(spec, k.asked(), k.name)? { out.push(f.clone()) } }
+    if !k.program.is_empty() { spec.held_to_form(k.name, k.form >= 4 || !k.can.contains("pages"))?; for f in generated(spec, k.asked(), k.name)? { out.push(f.clone()) } }
     held_inside(out, k.name)?
 }
 /// Who tries what was written, and where that is: the target itself, or else the one it builds on.

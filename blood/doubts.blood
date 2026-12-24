@@ -277,6 +277,7 @@ fn Doubted.anyone(l: Doubted) -> Option<Doubt> fails { given.Odd } {
             _ => {}
         } } }
         if x is .Input { set, field } { does.push(Guard { act: .Change, thing: l.spec.thing_said(set), field: .Some(field.clone()), when: [] }) }
+        if x is .Edit { set, fields } { for f in fields { does.push(Guard { act: .Change, thing: l.spec.thing_said(set), field: .Some(f.clone()), when: [] }) } }
     } }
     for d in does {
         if (said.any { g => l.spec.limits(g.m, d) && g.m.act == d.act && (g.m.field.is_none() || g.m.field == d.field) }) { continue }

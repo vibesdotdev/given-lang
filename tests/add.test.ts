@@ -27,8 +27,8 @@ describe('what a target says it is', () => {
     ['a name with a path', mine({ name: '../x' }), /its "name" is "\.\.\/x"/],
     ['a version', mine({ version: 'new' }), /its "version" is "new"\. It should be three numbers/],
     ['no form', { 'mine/target.json': '{"name":"mine","version":"0.1.0","can":["rules"]}' }, /which "form" of a program/],
-    ['an older form', mine({ form: 2 }), /made for form 2 .* this given has form 3\. It takes a newer version of mine/],
-    ['a newer form', mine({ form: 4 }), /A newer given may know it/],
+    ['an older form', mine({ form: 2 }), /made for form 2 .* this given has forms 3 and 4\. It takes a newer version of mine/],
+    ['a newer form', mine({ form: 5 }), /A newer given may know it/],
     ['something nobody can do', mine({ can: ['fly'] }), /it says it can do "fly"/],
     ['a program that is a file', mine({ program: ['./mine.py'] }), /"program" of target\.json starts with "\.\/mine\.py"\. Say which installed program/],
     ['a program that is not there', mine({ program: ['python3', './gone.py'] }), /its program is gone\.py, and there is no such file/],
@@ -55,7 +55,7 @@ describe('what a target says it is', () => {
     expect([r.code, r.out, existsSync(join(x.at, 'app.build.lock')), existsSync(join(x.at, 'home'))]).toEqual([1, '', false, false])
   })
   test('building with it from its folder holds it to the same', () => {
-    expect(place(mine({ form: 4 })).says('build', 'app.given', '--to', './mine').err).toMatch(/A newer given may know it/)
+    expect(place(mine({ form: 5 })).says('build', 'app.given', '--to', './mine').err).toMatch(/A newer given may know it/)
   })
   test('a link in it is refused, as it can lead anywhere', () => {
     const x = place(mine())
@@ -166,6 +166,18 @@ test('a target for React, made of patterns alone, is added and built with', () =
   const r = x.says('build', 'app.given')
   expect(r.err).toBe('')
   expect(r.out).toMatch(/wrote App\.tsx[^]*behaves as the sentences say in all \d+ changes tried/)
+})
+
+test('an added target made for form 3 is refused where sentences are about more than one page, and leaves nothing out', () => {
+  const x = place({ 'app.given': `${TODO}\nShow todos as a list with title.\nShow a page called "About" at "/about".\nPut todos on the page "About".\n`, ...mine({ can: ['rules', 'pages'], program: ['node', './it.mjs'] }), 'mine/it.mjs': "console.log(JSON.stringify({ files: [{ path: 'a.txt', text: 'x' }] }))" })
+  copied(resolve('design/targets/looks/react'), join(x.at, 'shelf/react'))
+  copied(resolve('targets/typescript'), join(x.at, 'shelf/typescript'))
+  for (const [what, from] of [['react', 'react'], ['mine', './mine']] as const) {
+    expect(x.says('add', from).err).toBe('')
+    const r = x.says('build', 'app.given', '--to', what)
+    expect(r.err).toMatch(new RegExp(`Pages by the target ${what} can't have these yet, so nothing was written:\\n  Statement \\d`))
+    expect([r.code, existsSync(join(x.at, 'out'))]).toEqual([1, false])
+  }
 })
 
 describe('nothing is written outside the folder, whatever a gap is filled with', () => {

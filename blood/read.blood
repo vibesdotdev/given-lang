@@ -329,7 +329,7 @@ fn Reader.known(r: Reader, t: u64, name: str) -> Option<Field> fails { Trouble }
     if x.field(name) is .Some(f) { return .Some(f) }
     if !x.inferred {
         let has = if x.fields.is_empty() { "nothing yet" } else { names_of(x.fields) }
-        fail r.not("a ${x.name} has no \"$name\"", "It has: $has. To add one, append \"A ${x.name} has a $name.\"")
+        fail r.not("${an(x.name)} has no \"$name\"", "It has: $has. To add one, append \"A ${x.name} has a $name.\"")
     }
     .None
 }
@@ -419,7 +419,7 @@ fn Reader.type_of(r: Reader, name: str, v: Value, who: Option<u64>) -> Field fai
             let t = who ?? 0
             if field == "id" { f.kind = .Ref; f.to = r.name(t) }
             else if r.spec.things[t].field(field) is .Some(x) { f = x }
-            else { fail r.not("a ${r.name(t)} has no \"$field\"", "") }
+            else { fail r.not("${an(r.name(t))} has no \"$field\"", "") }
         }
         .Calc { of } => { if r.kind(of, who) is .Some(k) { f = k } else { f.kind = .Number } }
         .Lit { value } => { f.kind = match value { .Flag { .. } => .Flag, .Number { .. } => .Number, .Text { value: t } => if is_date(t) { .Date } else { .Text } } }
@@ -889,7 +889,7 @@ fn Reader.some(mut r: Reader, who: Option<u64>) -> Some fails { Trouble } {
         let one = singular(field)
         let owned = r.thing(field)? // "that user's sessions"
         if owned is .None && one != field { owned = .Some(r.new_thing(one, field)?) }
-        let .Some(o) = owned else { fail r.not("I don't know how a ${r.name(t)} has \"$field\"", "Say who they belong to: \"A $one belongs to a ${r.name(t)}.\"") }
+        let .Some(o) = owned else { fail r.not("I don't know how ${an(r.name(t))} has \"$field\"", "Say who they belong to: \"A $one belongs to a ${r.name(t)}.\"") }
         return Some { from: r.many(o), so: just(r.back(o, t)?, its("id")) }
     }
     let from = r.set_name()?
@@ -1253,7 +1253,7 @@ fn Reader.twice(mut r: Reader) -> Limit fails { Trouble } {
     if r.eat("that overlap") {
         let ok = false
         if r.spec.things[t].field("start") is .Some(a) { if r.spec.things[t].field("end") is .Some(b) { ok = a.kind == b.kind && (a.kind == .Date || a.kind == .Number) } }
-        if !ok { fail r.not("I don't know when a ${r.name(t)} starts and ends", "Say so first: \"A ${r.name(t)} has a start date and an end date.\"") }
+        if !ok { fail r.not("I don't know when ${an(r.name(t))} starts and ends", "Say so first: \"A ${r.name(t)} has a start date and an end date.\"") }
         conds.push(.Two { op: .Lt, a: get("start", var("a")), b: get("end", var("row")) })
         conds.push(.Two { op: .Gt, a: get("end", var("a")), b: get("start", var("row")) })
     }
@@ -1426,8 +1426,12 @@ fn Reader.show(mut r: Reader) -> Vec<Meaning> fails { Trouble } {
     }
     if r.sees(0, "header") && r.sees(1, "at that") { return [r.header()?] }
     if r.eat("links to sections") { return [.Links] }
+    if r.eat("links to pages") { return [.Pages] }
+    if r.peek(0) == "page" && r.peek(1) == "called" { return [r.page()?] }
+    if r.starts_facts() { return [r.facts()?] }
     if r.eat("form") {
         r.expect("to")?
+        if r.eat("change") { return [r.edit()?] }
         r.expect("add")?
         let t = r.thing_named("a thing")?
         let fields: Vec<str> = []
@@ -1474,6 +1478,22 @@ fn Reader.show(mut r: Reader) -> Vec<Meaning> fails { Trouble } {
     }
     let order: Option<Order> = if r.starts_order() { .Some(r.order(t)?) } else { .None }
     [.Show { set, fields, order }]
+}
+/// "user with name and age", "active user with age"
+fn Reader.edit(mut r: Reader) -> Meaning fails { Trouble } {
+    let set = r.one_of()?
+    let t = r.of(set)
+    let fields: Vec<str> = []
+    if !r.eat("with") { fail r.not("I expected what can be changed in it ${r.at()}", "Such as: a form to change ${an(r.name(t))} with ${if r.spec.things[t].fields.is_empty() { "name" } else { listed(r.spec.things[t].fields.map { f => f.name.clone() }, "and") }}.") }
+    loop {
+        let f = r.word("a field")?
+        if f == "id" { fail r.not("an id never changes", "") }
+        r.field(t, f, .Text)?
+        if fields.contains(f) { fail r.not("$f is in this form twice", "") }
+        fields.push(f)
+        if !r.also() { break }
+    }
+    .Edit { set, fields }
 }
 fn Reader.starts_order(r: Reader) -> bool {
     let k: u64 = if r.peek(0) == "," { 1 } else { 0 }
@@ -1594,6 +1614,7 @@ fn Reader.sentence(mut r: Reader) -> Vec<Meaning> fails { Trouble } {
         return [.Guard { m: Guard { act: if verb == .Add { .Add } else { .Remove }, thing: r.name(t), field: .None, when: r.about(t)? } }]
     }
     if r.eat("show") { return r.show()? }
+    if r.peek(0) == "ask" && r.peek(1) == "before" { return [r.ask_first()?] }
     if r.eat("put") { return [r.put_on_page()?] }
     if r.peek(0) == "page" && r.i + 3 < r.toks.len() && r.toks[r.i + 3].quoted { return [r.head()?] }
     if r.sees(0, "each every") {
@@ -1604,6 +1625,7 @@ fn Reader.sentence(mut r: Reader) -> Vec<Meaning> fails { Trouble } {
             if k > 0 && among(r.toks[k].t, "checkbox input") && k + 1 < r.toks.len() && r.toks[k + 1].t == "for" { input = true }
         }
         r.i += 1
+        if quoted && r.peek(1) == "has" && r.peek(2) == "page" && r.peek(3) == "at" { return [r.page_of()?] }
         if input || quoted { return [r.each_has(input)?] }
     }
     if r.peek(1) == "is" && r.peek(2) == "answered" { return [r.outside()?] }
