@@ -70,6 +70,15 @@ pub fn units(spec: Spec, asked: Target, own: Vec<File> = [], ways: Vec<(str, str
     if is_store && !hides { if !spec.sees.is_empty() { fail Stopped { why: "Nothing is written, because ${target.name()} can't keep anything from anyone yet, and would show what these hide:${spec.hiding()}" } } }
     match target { .Blood => spec.in_blood(), .Mysql => spec.in_mysql(), .Program { path, name } => generated(spec, .Itself { path: path.clone() }, name)?, .Kit { kit } => kit.units(spec, own, ways)? }
 }
+/// What the target that writes SQLite makes, for a database that is there already. That only takes its rules, which show nobody anything, so
+/// neither who may see what nor whose today it is makes any difference to it.
+pub fn rule_units(spec: Spec, asked: Target) -> Vec<File> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd } {
+    let all = spec.clone()
+    all.sees = []
+    all.known = []
+    if all.place.is_none() { all.place = .Some(("UTC", "")) }
+    units(all, asked)?
+}
 /// Holds what is in a folder to the sentences, whoever wrote it, with at most so many changes.
 pub fn hold(spec: Spec, asked: Target, dir: str, upto: u64, most: u64 = 4000) -> Built needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd, std.sys.IoError } {
     let target = asked.writer()
