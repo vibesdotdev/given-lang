@@ -9,6 +9,7 @@ given check FILE.given     find sentences that break, fight or loop
 given fmt FILE.given       make what you wrote clear, and ask only what has to be asked
 given build FILE.given --to TARGET   check, then generate: typescript, svelte, sqlite, postgres, mysql or blood, or a target of your own: --to ./my-target
 given add TARGET           get a target for the app in this folder: a name, a folder or an address. Only \"given add\" gets all it had
+given run FILE.given       the app as people will see it, and again whenever a sentence changes
 given pack ./my-target     check a target of your own, and make one file of it for others to add
 given core FILE.given      the published form, which such a program is given
 given data FILE.given --db FILE.db   what a SQLite database needs, and what in it breaks a promise
@@ -208,9 +209,13 @@ priv fn settled(spec: given.english.Spec, lock: given.english.Lock, p: Paint) fa
 /// A target by its name, or anything by its path. What was added for this app goes before what is in here.
 fn target_of(to: str, app: str) -> given.english.Target needs { std.sys.Env, std.sys.Fs } fails { Halt, given.english.Stopped, std.sys.IoError } {
     let added = if app.is_empty() { [] } else { build_lock(app)? }
+    let dir = folder_of(app)
     if !to.contains("/") {
-        for l in added { if l.name == to { return .Kit { kit: kept_target(l, added, app, 0)? } } }
-        if given.english.built_in(to) is .Some(t) { return t }
+        for l in added { if l.name == to { let k = kept_target(l, added, app, 0)?; k.own = given.english.own_patterns(dir, k.name)?; return .Kit { kit: k } } }
+        if given.english.built_in(to) is .Some(t) {
+            if !app.is_empty() { if !given.english.own_patterns(dir, to)?.is_empty() && !given.english.target_files(to).is_empty() { fail Halt { why: "There are patterns of your own in $dir/patterns. To have $to use them, add it to your app: given add $to" } } }
+            return t
+        }
         fail Halt { why: "Say what to build with --to: typescript, svelte, sqlite, postgres, mysql, blood, the name of a target you added with \"given add\", or the path of one, such as ./my-target." }
     }
     if !std.sys.Fs.exists(to)? { fail Halt { why: "There is no target $to." } }
@@ -218,7 +223,9 @@ fn target_of(to: str, app: str) -> given.english.Target needs { std.sys.Env, std
     if !(std.sys.Fs.stat(at)?.kind is .Dir) { return .Program { path: at, name: given.english.base_name(to) } }
     // One that is being worked on is used where it is, and what it builds on may be beside it.
     let k = given.english.read_kit(given.english.folder_files(at)?, at, given.english.base_name(at))?
-    .Kit { kit: beside(k, added, app, 0)? }
+    let whole = beside(k, added, app, 0)?
+    if !app.is_empty() { whole.own = given.english.own_patterns(dir, k.name)? }
+    .Kit { kit: whole }
 }
 fn beside(k: given.english.Kit, added: Vec<Locked>, app: str, depth: u64) -> given.english.Kit needs { std.sys.Env, std.sys.Fs } fails { Halt, given.english.Stopped, std.sys.IoError } {
     let found = k.on.map { b => "${folder_of(k.at)}/${b.name}" }
@@ -260,8 +267,8 @@ priv fn build_file(path: str, spec: given.english.Spec, mut lock: given.english.
 }
 
 /// Do what these words ask. How it went, as a program says it: 0 is well.
-pub fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
-    if !words.is_empty() { if words[0] == "fmt" { return format_command(words)? }; if words[0] == "add" { return add_command(words)? }; if words[0] == "pack" { return pack_command(words)? } }
+pub fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Net } fails { std.sys.IoError } {
+    if !words.is_empty() { if words[0] == "fmt" { return format_command(words)? }; if words[0] == "add" { return add_command(words)? }; if words[0] == "run" { return run_command(words)? }; if words[0] == "pack" { return pack_command(words)? } }
     let out = Printed {}
     let p = Paint { on: std.sys.Stdio.is_tty(1) }
     let upto: u64 = 2

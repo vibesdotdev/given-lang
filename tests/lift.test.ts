@@ -111,5 +111,5 @@ test('a type that only helps the code is not a thing', () => {
   expect(lift([{ path: 'x.ts', text: `${TYPES}${helper}let all: Different[] = []` }]).meanings).toContainEqual({ kind: 'thing', name: 'different', fields: [] })
   expect(lift([{ path: 'x.ts', text: `${TYPES}type Empty = { id: number }` }]).meanings).toContainEqual({ kind: 'thing', name: 'empty', fields: [] })
   // What reaches a source has nothing that looks like one either.
-  for (const f of ['store', 'source']) expect(lift([{ path: `${f}.ts`, text: readFileSync(`blood/files/${f}.ts`, 'utf8') }]).meanings).toEqual([])
+  for (const f of ['store', 'source']) expect(lift([{ path: `${f}.ts`, text: readFileSync(`targets/typescript/files/${f}.ts`, 'utf8') }]).meanings).toEqual([])
 })

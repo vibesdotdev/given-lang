@@ -1,0 +1,50 @@
+<script lang="ts">
+  «brought»
+  import './logic/index'
+  import './layout.css'
+  import './page.css'
+  import { «if page.header»«if page.header.stays»keepClear, «end»«end»keepPlace«if page.refuses», why«end» } from './page'
+  «each x in page.both»
+  import «pascal x.called» from './«pascal x.called».svelte'
+  «end»
+  «if page.places»
+
+  // On a page, things are kept in the browser. Connect something else here to keep them elsewhere.
+  «each p in page.places»
+  «bring "connect" from "given"»('«p»', «bring "browser" from "store"»('«p»'))
+  «end»
+  «end»
+  «if page.asks»
+
+  // Say here what answers each of these, or nothing will:
+  «each a in page.asks»
+  //   answers('«a.by»', async («camel a.thing») => …)
+  «end»
+  «end»
+  «if page.clock»
+
+  $effect(«bring "startClock" from "given"»)
+  «end»
+</script>
+
+«if page.head»
+«show page.head as head»
+
+«end»
+«if page.says»
+«show page.says as about»
+«end»
+«if page.header»
+«show page.header as header»
+«end»
+<main use:keepPlace>
+  «if not page.header»
+  «show title»
+  «end»
+  «each p in page.parts»
+  «show p as part»
+  «end»
+  «if page.refuses»
+  <p role="alert" use:why></p>
+  «end»
+</main>

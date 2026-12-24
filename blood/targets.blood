@@ -28,6 +28,7 @@ pub struct Kit {
     inside: bool = false, // what writes it is still part of Given
     needs: Vec<Wanted> = [], run: Option<Running> = .None, look: Option<Looking> = .None
     at: str = "", all: Vec<File> = [], // the folder it is in, and everything there
+    own: Vec<File> = [], // patterns of whoever makes the app, which go before those of any target
     under: Vec<Kit> = [] // those it builds on, in the order of `on`
 }
 pub fn Kit.does(k: Kit, what: str) -> bool { k.can.contains(what) || (k.under.any { u => u.does(what) }) }
@@ -221,7 +222,7 @@ pub fn read_kit(all: Vec<File>, at: str, called: str) -> Kit fails { Stopped } {
         }
     }
     k.patterns = p.text(v, "patterns", me)?
-    if k.patterns.ends_with("/") { k.patterns = cut(k.patterns, 0, k.patterns.len - 1) }
+    if !k.patterns.is_empty() && k.patterns != "patterns" { fail p.wrong("its \"patterns\" are in ${k.patterns}. They should be in a folder called patterns.") }
     if !k.patterns.is_empty() && !(k.all.any { f => f.path.starts_with("${k.patterns}/") }) { fail p.wrong("its patterns should be in ${k.patterns}, and there is nothing there.") }
     for f in k.all { if k.pattern_in(f.path) is .Some(x) {
         try { let _ = if x == "small" { given.patterns.read_small(f.text)?.len() } else { given.patterns.read_pattern(x, f.text)?.parts.len() }; } catch { Stopped { why } => fail p.wrong(why) }
@@ -252,6 +253,7 @@ pub fn read_kit(all: Vec<File>, at: str, called: str) -> Kit fails { Stopped } {
         if run.start.is_empty() { fail p.wrong("\"run\" doesn't say how to \"start\" it, such as [\"node\", \"./server.mjs\"].") }
         if !run.installs.is_empty() { if unsafe_path(run.installs) is .Some(why) { fail p.wrong("installing makes ${run.installs}, and $why.") } }
         if !run.address.is_empty() && !local(run.address) { fail p.wrong(LOCAL) }
+        for f in run.files { if !f.each.is_empty() || f.alone { fail p.wrong("${f.path} is in \"run\", where there is only one of each.") } }
         for w in run.start { try { given.patterns.read_pattern("start", w)? } catch { Stopped { why } => fail p.wrong(why) } }
         k.run = .Some(run)
     }
@@ -297,6 +299,15 @@ fn collect(top: str, within: str, mut size: u64, mut out: Vec<File>, name: str) 
         // Git may write lines another way on Windows, and it is the same target all the same.
         out.push(File { path, text: text.replace("\r\n", "\n") })
     }
+}
+/// What somebody made themselves: patterns/ beside the app, for every target, and before those patterns/svelte/ for that one alone.
+pub fn own_patterns(beside: str, name: str) -> Vec<File> needs { std.sys.Fs } fails { Stopped, std.sys.IoError } {
+    let top = "$beside/patterns"
+    if !std.sys.Fs.exists(top)? { return [] }
+    let all = folder_files(top)?
+    let out = within(all, "$name/")
+    for f in all { if !f.path.contains("/") && !(out.any { x => x.path == f.path }) { out.push(f.clone()) } }
+    out
 }
 /// Everything in a target's folder.
 pub fn folder_files(at: str) -> Vec<File> needs { std.sys.Fs } fails { Stopped, std.sys.IoError } {
@@ -355,10 +366,10 @@ fn Kit.every(k: Kit, mut out: Vec<(str, Vec<File>)>) {
 fn Kit.written(k: Kit, spec: Spec) -> Vec<File> fails { Stopped } {
     let all: Vec<(str, Vec<File>)> = []
     k.every(mut all)
-    made_from(all, [], spec.facts())?
+    made_from(all, k.own, spec.all_facts())?
 }
 /// What a target knows of a program, in Given's own words.
-fn Spec.facts(s: Spec) -> given.patterns.Fact { .Of([("logic", s.logic_fact()), ("page", s.page_facts())]) }
+fn Spec.all_facts(s: Spec) -> given.patterns.Fact { .Of([("logic", s.logic_fact()), ("page", s.page_facts())]) }
 fn Kit.units(k: Kit, spec: Spec) -> Vec<File> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd } {
     if !k.files.is_empty() { return held_inside(k.written(spec)?, k.name)? }
     let out: Vec<File> = []
@@ -381,7 +392,24 @@ fn Kit.told(k: Kit, spec: Spec) -> str fails { Stopped } {
     k.every(mut all)
     let patterns: Vec<given.patterns.Pattern> = []
     for t in all { patterns.append_move(given.patterns.patterns_in(within(t.1, "patterns/"))?) }
-    given.patterns.written_with(patterns, k.tell, .Of([]), if spec.facts() is .Of(known) { known.clone() } else { [] })?
+    given.patterns.written_with(patterns, k.tell, .Of([]), if spec.all_facts() is .Of(known) { known.clone() } else { [] })?
+}
+
+/// The files that go around what was written, so that it runs. `known` is what they can say: the app's name, and the folder it was written in.
+pub fn Kit.around(k: Kit, known: Vec<(str, given.patterns.Fact)>) -> Vec<File> fails { Stopped } {
+    let .Some(r) = k.run else { return [] }
+    let all: Vec<(str, Vec<File>)> = []
+    k.every(mut all)
+    let patterns: Vec<given.patterns.Pattern> = []
+    for t in all { patterns.append_move(given.patterns.patterns_in(within(t.1, "patterns/"))?) }
+    let out: Vec<File> = []
+    for w in r.files {
+        if !w.so.is_empty() { if given.patterns.filled(patterns, "«if ${w.so}»yes«end»", known)?.is_empty() { continue } }
+        let text = ""
+        if w.copy.is_empty() { text = given.patterns.written_with(patterns, w.by, .Of([]), known)? } else { for f in k.all { if f.path == w.copy { text = f.text.clone() } } }
+        out.push(File { path: given.patterns.filled(patterns, w.path, known)?, text })
+    }
+    held_inside(out, k.name)?
 }
 
 /// How something is asked: a file that is run as it is, or an installed program with words after it.

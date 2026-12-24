@@ -35,8 +35,8 @@ describe('what a target says it is', () => {
     ['no way to write', mine({ program: [] }), /it says no way to write anything/],
     ['a file nobody writes', mine({ files: [{ write: 'a.ts' }] }), /a\.ts has to say either "by"/],
     ['a copy of nothing', mine({ files: [{ write: 'a.ts', copy: 'gone.ts' }] }), /a\.ts is a copy of gone\.ts, and there is no such file/],
-    ['a pattern that is not there', { ...mine({ patterns: 'p', files: [{ write: 'a.ts', by: 'gone' }] }), 'mine/p/it.ts': '' }, /a\.ts is written by gone, and there is no such pattern in p/],
-    ['a broken pattern', { ...mine({ patterns: 'p', files: [{ write: 'a.ts', by: 'it' }] }), 'mine/p/it.ts': '«each x in y»' }, /mine: The pattern it has something that doesn't end/],
+    ['a pattern that is not there', { ...mine({ patterns: 'patterns', files: [{ write: 'a.ts', by: 'gone' }] }), 'mine/patterns/it.ts': '' }, /a\.ts is written by gone, and there is no such pattern in patterns/],
+    ['a broken pattern', { ...mine({ patterns: 'patterns', files: [{ write: 'a.ts', by: 'it' }] }), 'mine/patterns/it.ts': '«each x in y»' }, /mine: The pattern it has something that doesn't end/],
     ['a file outside', mine({ files: [{ write: '../a.ts', copy: 'mine.py' }] }), /it wants to write \.\.\/a\.ts, and it is outside the folder/],
     ['a file for Git', mine({ files: [{ write: 'x/.GIT/hooks/post-commit', copy: 'mine.py' }] }), /what is in \.git can make Git run things/],
     ['a file Windows has a use for', mine({ files: [{ write: 'aux.ts', copy: 'mine.py' }] }), /Windows has another use/],
@@ -74,7 +74,7 @@ describe('adding one', () => {
     copied(python, join(x.at, 'python'))
     const r = x.says('add', './python')
     expect(r.err).toBe('')
-    expect(r.out).toMatch(/^python 0\.1\.0 can apply rules\.\n  Nothing of it was run\. What will be, .*\n    given build: python3 \.\/python\.py  \(new\)?/)
+    expect(r.out).toMatch(/^python 0\.1\.0 can apply rules\.\n  Nothing of it was run\. What will be, .*\n    given build: python3 \.\/python\.py\n/)
     expect(x.lock()).toMatchObject([{ name: 'python', version: '0.1.0', from: './python', runs: ['given build: python3 ./python.py'] }])
     rmSync(join(x.at, 'python'), { recursive: true }) // it has one of its own
     const b = x.says('build', 'app.given', '--to', 'python')

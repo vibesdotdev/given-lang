@@ -122,6 +122,8 @@ priv fn gotten(from: str, dir: str) -> (Vec<given.english.File>, str) needs { st
     if is_address(from) { return (given.english.unpacked(fetched(from)?, from)?, "") }
     if given.english.is_target_name(from) {
         let at = shelf()
+        // These are still part of the program, so they needn't be fetched.
+        if std.sys.Env.var_non_empty("GIVEN_TARGETS").is_none() { let here = given.english.target_files(from); if !here.is_empty() { return (here, "") } }
         if is_address(at) {
             let there = try { fetched("$at/$from.target.json")? } catch { Halt { why, .. } => fail Halt { why: "I found no target called $from.\n$why\nOne of your own is added by its folder: given add ./$from" }, _ => ? }
             return (given.english.unpacked(there, "$at/$from.target.json")?, "")
@@ -138,7 +140,6 @@ priv fn gotten(from: str, dir: str) -> (Vec<given.english.File>, str) needs { st
 
 /// How it goes in the lock: a folder as seen from the app, so that it is the same for everyone who has both.
 priv fn seen_from(app: str, from: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
-    if is_address(from) || given.english.is_target_name(from) { return from.clone() }
     let r = std.path.relative(folder_of(whole_path(app)?), whole_path(from)?)
     if r.starts_with("../") || std.path.is_abs_in(std.path.host_flavor(), r) { r } else { "./$r" }
 }
@@ -162,14 +163,14 @@ priv fn Adding.add(mut a: Adding, from: str, dir: str, sha256: str, must: str) n
     for b in k.on {
         if a.done.contains(b.name) { continue }
         if (a.all.any { l => l.name == b.name && fits(l.version, b.version) }) { continue }
-        let beside = if at.is_empty() { "" } else { "${folder_of(at)}/${b.name}" }
+        let beside = if at.is_empty() || given.english.is_target_name(from) { "" } else { "${folder_of(at)}/${b.name}" }
         a.add(if !beside.is_empty() && std.sys.Fs.exists("$beside/${given.english.MANIFEST}")? { beside } else { b.name.clone() }, ".", "", b.name)?
         for l in a.all { if l.name == b.name && !fits(l.version, b.version) { fail Halt { why: "${k.said()} builds on ${b.name} ${b.version}, and what there is is ${l.version}." } } }
     }
     let runs: Vec<str> = k.runs().map { r => "${r.0}: ${r.1}" }
-    let next = Locked { name: k.name.clone(), version: k.version.clone(), from: if at.is_empty() { from.clone() } else { seen_from(a.app, at)? }, sha256: hash.clone(), runs: runs.clone() }
+    let next = Locked { name: k.name.clone(), version: k.version.clone(), from: if given.english.is_target_name(from) { from.clone() } else { seen_from(a.app, at)? }, sha256: hash.clone(), runs: runs.clone() }
     keep_target(k, hash)?
-    a.out.line("${a.p.with(32, k.said())}${if was is .Some(w) { if w.version != k.version { ", which was ${w.version}" } else { "" } } else { "" }} can ${k.abilities()}.${if k.on.is_empty() { "" } else { " It builds on ${given.english.listed(k.on.map { b => b.name.clone() }, "and")}." }}")
+    a.out.line("${a.p.with(32, k.said())}${if was is .Some(w) { if w.version != k.version { ", which was ${w.version}," } else { "" } } else { "" }} can ${k.abilities()}.${if k.on.is_empty() { "" } else { " It builds on ${given.english.listed(k.on.map { b => b.name.clone() }, "and")}." }}")
     if runs.is_empty() { a.out.line("  Nothing of it is ever run: Given fills it in.") }
     else {
         a.out.line("  Nothing of it was run. What will be, as you and with all you may do:")
