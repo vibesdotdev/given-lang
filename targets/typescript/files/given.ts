@@ -185,13 +185,24 @@ export const button = <T extends Row>(label: string, set: Rows<T>, run: (it: T) 
   Object.assign((id: number): boolean => { const it = set.get(id); return !!it && change(() => run(it)) }, { label })
 export const alone = (label: string, run: () => void) => Object.assign((): boolean => change(run), { label })
 
+/** No timer in JavaScript waits longer than this, which is almost 25 days. One that is asked to doesn't wait at all. */
+const LONGEST = 2 ** 31 - 1
+/** Does something every so often, however long that is: a long wait is so many short ones. Returns what stops it. */
+function often(seconds: number, run: () => void): () => void {
+  const ms = seconds * 1000
+  let parts = Math.ceil(ms / LONGEST)
+  while (ms % parts) parts++ // whole milliseconds, or it would come too early
+  let gone = 0
+  const timer = setInterval(() => { if (++gone % parts === 0) run() }, ms / parts)
+  return () => clearInterval(timer)
+}
+
 /** What happens as time goes by. `startClock` makes it happen; anything else can call `run` itself. */
 export const clock: { seconds: number; run: () => boolean }[] = []
 export const every = (seconds: number, run: () => void) => void clock.push({ seconds, run: () => changed(run, undefined, false) })
 export function startClock(): () => void {
-  const timers = clock.map((c) => setInterval(c.run, c.seconds * 1000))
-  const stops = keepsUp.map((k) => k.start())
-  return () => { timers.forEach(clearInterval); stops.forEach((stop) => stop()) }
+  const stops = [...clock.map((c) => often(c.seconds, c.run)), ...keepsUp.map((k) => k.start())]
+  return () => stops.forEach((stop) => stop())
 }
 /** What goes on by itself, and has to be up to date before anything changes: what day it is. `start` keeps it so from then on. */
 export const keepsUp: { table: Table<any>; now: () => void; start: () => () => void }[] = []
@@ -241,8 +252,8 @@ function ask() {
         if (waiting() && o.answers.includes('failed')) o.reply(q.id, 'failed')
         else console.error(`${o.by}, question ${q.id}:`, why)
       }
-      const late = o.after === undefined ? undefined : setTimeout(() => waiting() && failed('no answer in time'), o.after * 1000)
-      Promise.resolve().then(() => handle(inside.sent(o.by, o.table, q))).then((said) => { if (waiting()) o.reply(q.id, said) }).catch(failed).finally(() => clearTimeout(late))
+      const late = o.after === undefined ? undefined : often(o.after, () => { late?.(); if (waiting()) failed('no answer in time') })
+      Promise.resolve().then(() => handle(inside.sent(o.by, o.table, q))).then((said) => { if (waiting()) o.reply(q.id, said) }).catch(failed).finally(() => late?.())
     }
   }
 }
