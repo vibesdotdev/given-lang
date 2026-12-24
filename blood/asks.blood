@@ -15,6 +15,7 @@ namespace given
 //   pattern   what the pattern called "name" writes for the "facts": "files" are patterns, each with its path as its name, and "small" is the text with small ones
 //   facts     all there is for a pattern to ask for
 //   made      the "files" of a target that isn't in here: "folder" has its files, "name" is its name and "on" the ones it is on
+//   contrast  how well one of two colours can be read on the other: "of" is [[0,0,0],[255,255,255]], and it needs no "files"
 //
 // "write", "facts" and "made" take "own", patterns of the project itself, and "ways", how a list is shown: {"waiting repairs": "cards"}.
 // That is until there is a sentence for it.
@@ -45,7 +46,9 @@ fn trouble_told(mut j: given.english.Json, t: given.english.Trouble) {
 }
 /// Any trouble with a file ends the answer to a question that needs all of it.
 priv fn spec_in(v: std.json.Value) -> given.english.Spec fails { Odd } {
-    try { given.english.read(files_in(v)?, text_of(v, "path")?, [])? } catch { given.english.Trouble { line, message, hint, .. } => fail Odd { what: "line $line: $message. $hint" }, _ => ? }
+    let s = try { given.english.read(files_in(v)?, text_of(v, "path")?, [])? } catch { given.english.Trouble { line, message, hint, .. } => fail Odd { what: "line $line: $message. $hint" }, _ => ? }
+    if maybe_text(v, "look")? is .Some(x) { s.style = try { beside_in(x, "look")?.style } catch { Halt { why, .. } => fail Odd { what: why } } }
+    s
 }
 priv fn upto_in(v: std.json.Value) -> u64 fails { Odd } { if member(v, "upto") is .Some(x) { number(x)?.to_u64() } else { 2 } }
 
@@ -105,6 +108,12 @@ pub fn asked(v: std.json.Value) -> std.bytes.Bytes needs { std.sys.Env, std.sys.
                 let all = given.patterns.read_small(maybe_text(v, "small")? ?? "")?
                 for f in files_in(v)? { all.push(given.patterns.read_pattern(f.path, f.text)?) }
                 j.says("text", given.patterns.written_by(given.patterns.Patterns.of(all)?, text_of(v, "name")?, given.patterns.facts_in(need(v, "facts")?)?)?)
+            }
+            "contrast" => {
+                let of: Vec<given.english.Colour> = []
+                for c in items(need(v, "of")?)? { of.push(given.english.colour_in(c)?) }
+                if of.len() != 2 { fail Odd { what: "Contrast is between two colours." } }
+                j.count("contrast", given.english.contrast(of[0], of[1]))
             }
             _ => fail Odd { what: "I don't know how to answer \"$ask\"." }
         }

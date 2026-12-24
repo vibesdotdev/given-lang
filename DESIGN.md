@@ -411,6 +411,8 @@ has to be shown, in the right words.
   what the page is made of doesn't matter. `given look app.given DIR` holds a page you wrote yourself to the sentences. [design/targets/looking.md](design/targets/looking.md)
   says how a page is started and put in a situation, what is looked for, and what is not seen. The page made here in Svelte is started like any other. The tests do it for one
   app written by hand in five ways, from tables to `<div>`s with roles, and break those too.
+- **What nobody can read isn't shown.** The contrast of words, boxes and the ring of the keyboard is measured against what is really behind them, in the light and in the dark, and
+  refused below what WCAG AA asks for. Where a picture is behind them it says "careful", as no number would be true.
 - **What the page keeps has to be right too,** and not only what it shows, after everything that is done by hand.
 
 The markup is plain HTML: a `section` with a heading for each list, a `ul` of what is in it, a `dl` for its columns, and a
@@ -419,6 +421,11 @@ Everything in it is in a layer, so any style of your own wins. Once you have cha
 can be emptied, because `layout.css` keeps what the sentences and the next part promise. `page.ts` does three things that markup can't: it says a refusal
 again when it is the same one, keeps the place of whoever uses a keyboard when the thing they were on goes away, and keeps what a link or
 the Tab key goes to out from under a header that stays.
+
+### Finding things
+
+`Show a search box for issues by title and author.`, `Show a filter for issues by stage.`, `Show a way to sort issues by due.` and `Show 20 issues at a time.` say how one person looks at a list that is on the page.
+They change nothing that is kept, so nothing else that is checked depends on them. [Their design](https://github.com/vibesdotdev/given-lang/blob/main/design/find/README.md) says what each promises.
 
 ### A form to change something
 
@@ -630,7 +637,7 @@ all of it is the same. The sentence has to stop exactly what the code stops: `te
   nothing about whether a page is pleasant to use.
 - **The Blood target reuses the lowest free id,** which a real system should not do.
 - **Written by the Svelte target only:** pages with addresses of their own, a form behind a button, and asking before something is removed. `given lift` doesn't bring these back from code yet, nor a form to change something.
-- **Not sayable yet:** menus and tabs, keeping a field secret, times of day, searching, grids and turns, and numbered lists. `samples/` has one app for each,
+- **Not sayable yet:** menus and tabs, keeping a field secret, times of day, grids and turns, and numbered lists. `samples/` has one app for each,
   and `tests/samples.test.ts` lists which are waiting.
 - **Lifting knows a handful of common patterns** and reads only TypeScript and Svelte.
 

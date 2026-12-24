@@ -6,6 +6,8 @@ import { compile } from 'svelte/compiler'
 // What App.svelte says about the page goes in the file as it is, for those who read it without running it.
 const HEAD = /<svelte:head>\n([^]*?)<\/svelte:head>\n/
 
+/** As App.svelte has them. */
+const ORDER = ['layout.css', 'page.css', 'look.css', 'edit.css', 'pages.css', 'find.css']
 export async function pageOf(dir: string): Promise<string> {
   // Svelte sets itself up in a file imported only for its side effects, which Bun leaves out, so the
   // page does that step itself.
@@ -42,7 +44,7 @@ Object.assign(window, { logic, again: () => { unmount(app); app = mount(App, { t
       },
     ],
   })
-  const style = styles.sort(([a], [b]) => (a < b ? -1 : 1)).map(([, x]) => x).join('') // as App.svelte has them: layout.css, then page.css
+  const style = styles.sort(([a], [b]) => ORDER.indexOf(basename(a)) - ORDER.indexOf(basename(b))).map(([, x]) => x).join('')
   const js = (await built.outputs[0]!.text()).replaceAll('</script', '<\\/script')
   const head = (fixed && HEAD.exec(await Bun.file(join(dir, 'App.svelte')).text())?.[1]) || ''
   const title = head.includes('<title>') ? '' : `<title>${basename(dir)}</title>`

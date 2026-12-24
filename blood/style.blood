@@ -1,0 +1,208 @@
+namespace given.english
+
+// What a page looks like, in the words people use for it: "The page is dark green on cream, with round corners." Read here, held to what can be
+// read by anyone, and worked out to a colour for every part. No word of CSS: a target says what "round" comes to.
+
+/// One thing that was asked for. `of`: "page", "night", "buttons", "header", "headings" or "links".
+pub enum Wish {
+    Colours { of: str, ink: Option<Tint>, paper: Option<Tint> },
+    Always { how: str },
+    Corners { how: str },
+    Space { how: str },
+    Type { how: str, of: str }, // of "headings", or of "" for all of it
+    Size { how: str },
+    Shadows { how: str },
+    Lines { how: str }
+}
+/// A sentence that was started as one about looks, and can't be read to its end.
+/// `of`: which colours it is about.
+pub struct NoLook { why: str, hint: str = "", of: str = "" }
+
+priv const CAN_SAY: str = "What can be said of a look:
+  The page is dark green on cream, with round corners.
+  The page has serif headings, large type, a lot of space and shadows.
+  The page is always light.
+  At night, the page is cream on very dark green.
+  Buttons are orange.
+  The header is white on dark green.
+  Headings are rust."
+
+/// The words of a sentence, in small letters, without those that say nothing, and with a comma as a word of its own.
+priv fn look_words(s: str) -> Vec<str> { std.text.lower(s).replace(",", " , ").replace("  ", " ").split(" ").filter { w => !w.is_empty() && !among(w, "a an the my our its your") }.map { w => w.clone() } }
+
+/// What the sentence is about, and how many words that takes.
+priv fn subject(words: Vec<str>, at: u64) -> (str, u64) {
+    if at >= words.len() { return ("", 0) }
+    match words[at] {
+        "page" | "pages" | "app" | "website" | "site" | "everything" | "look" => ("page", 1)
+        "background" | "paper" => ("paper", 1)
+        "text" | "words" | "letters" | "writing" | "type" | "font" => ("ink", 1)
+        "buttons" | "button" => ("buttons", 1)
+        "header" => ("header", 1)
+        "headings" | "heading" | "titles" => ("headings", 1)
+        "links" => ("links", 1)
+        "corners" => ("corners", 1)
+        _ => ("", 0)
+    }
+}
+priv struct LookReader { words: Vec<str>, i: u64 = 0, about: str = "page", night: bool = false, out: Vec<Wish> = [] }
+priv fn LookReader.at(r: LookReader, by: u64) -> str { if r.i + by < r.words.len() { r.words[r.i + by].clone() } else { "" } }
+priv fn LookReader.skip(mut r: LookReader, all: str) { while among(r.at(0), all) { r.i += 1 } }
+priv const NOUNS_OF_TYPE: str = "type font fonts letters lettering text writing words"
+
+/// The look that a sentence asks for, or nothing when it is about something else.
+pub fn wishes_in(sentence: str) -> Option<Vec<Wish>> fails { NoLook } {
+    let r = LookReader { words: look_words(sentence) }
+    let n = r.words.len()
+    if n >= 2 { if r.at(0) == "at" && r.at(1) == "night" { r.night = true; r.i = 2; r.skip(",") } }
+    if n >= 4 && !r.night { if r.words[n - 2] == "at" && r.words[n - 1] == "night" { r.night = true; r.words.truncate(n - 2) } }
+    let told = among(r.at(0), "make use give")
+    if told { r.i += 1 }
+    let (about, long) = subject(r.words, r.i)
+    if about.is_empty() {
+        // "Use dark green on cream." and "Dark green on cream, with round corners."
+        if !told { let peek = LookReader { words: r.words.clone(), i: r.i }; if !peek.phrase() { return .None } }
+    } else {
+        r.about = about
+        r.i += long
+        let was = r.i
+        r.skip("is are has have should be looks look uses")
+        if r.i == was && !told { return .None }
+    }
+    while r.i < r.words.len() {
+        r.skip(", and with in but also has have is are uses using")
+        if r.i >= r.words.len() { break }
+        if !r.phrase() { fail r.lost() }
+    }
+    if r.out.is_empty() { fail NoLook { why: "this doesn't say what it should look like", hint: CAN_SAY } }
+    if r.night { for w in r.out { if !(w is .Colours { of: "night", .. }) { fail NoLook { why: "only the colours of the page can be other ones at night", hint: "Such as: At night, the page is cream on very dark green." } } } }
+    .Some(r.out.clone())
+}
+/// Is there nothing more to come of it?
+priv fn ends_there(word: str) -> bool { word.is_empty() || among(word, ", and with") }
+/// Reads one of what was asked for, if that is what comes now.
+priv fn LookReader.phrase(mut r: LookReader) -> bool {
+    let a = r.at(0)
+    let b = r.at(1)
+    if a == "always" && among(b, "light dark") { r.out.push(.Always { how: b.clone() }); r.i += 2; return true }
+    if r.about == "page" && among(a, "light dark bright") && ends_there(b) { r.out.push(.Always { how: if a == "dark" { "dark" } else { "light" } }); r.i += 1; return true }
+    if tint_at(r.words, r.i) is .Some((first, long)) { r.colours(first, long); return true }
+    // Corners
+    let how = ""
+    let k: u64 = 0
+    if among(a, "very slightly quite bit little") { how = if a == "very" { "very " } else if a == "quite" { "" } else { "slightly " }; k = 1 }
+    if among(r.at(k), "round rounded soft curved square sharp straight") && (among(r.at(k + 1), "corners edges") || r.about == "corners") {
+        r.out.push(.Corners { how: if among(r.at(k), "square sharp straight") { "square" } else { "${how}round" } })
+        r.i += k + (if r.about == "corners" && !among(r.at(k + 1), "corners edges") || r.at(k + 1).is_empty() { 1 } else { 2 })
+        return true
+    }
+    // Space
+    let much = match a { "lot" | "lots" | "plenty" => if b == "of" { "a lot of" } else { "" }, "much" | "more" => "a lot of", "little" | "less" => "little", "normal" => "normal", _ => "" }
+    let past: u64 = if b == "of" { 2 } else { 1 }
+    if !much.is_empty() && among(r.at(past), "space room") {
+        r.i += past + 1
+        if among(r.at(0), "around between") && among(r.at(1), "things everything lines") { r.i += 2 }
+        r.out.push(.Space { how: much })
+        return true
+    }
+    if among(a, "roomy airy spacious compact tight dense") { r.out.push(.Space { how: if among(a, "roomy airy spacious") { "a lot of" } else { "little" } }); r.i += 1; return true }
+    // Type
+    let kind = match a { "serif" => "serif", "plain" | "sans-serif" | "sans" => "plain", "typewriter" | "monospace" | "monospaced" => "typewriter", "rounded" | "round" | "friendly" => "rounded", _ => "" }
+    if !kind.is_empty() {
+        let k: u64 = if a == "sans" && b == "serif" { 2 } else { 1 }
+        let noun = r.at(k)
+        if among(noun, "headings titles") { r.out.push(.Type { how: kind, of: "headings" }); r.i += k + 1; return true }
+        if among(noun, NOUNS_OF_TYPE) { r.out.push(.Type { how: kind, of: if r.about == "headings" { "headings" } else { "" } }); r.i += k + 1; return true }
+        if ends_there(noun) && (among(r.about, "ink headings") || kind == "serif" || kind == "typewriter") { r.out.push(.Type { how: kind, of: if r.about == "headings" { "headings" } else { "" } }); r.i += k; return true }
+    }
+    if among(a, "small smaller large larger big bigger") {
+        let noun = among(b, NOUNS_OF_TYPE)
+        if noun || (r.about == "ink" && ends_there(b)) { r.out.push(.Size { how: if a.starts_with("small") { "small" } else { "large" } }); r.i += if noun { 2 } else { 1 }; return true }
+    }
+    // Shadows and lines
+    let no = among(a, "no without")
+    let soft = among(a, "soft thin fine")
+    let what = if no || soft { b.clone() } else { a.clone() }
+    if among(what, "shadow shadows") { r.out.push(.Shadows { how: if no { "no shadows" } else { "shadows" } }); r.i += if no || soft { 2 } else { 1 }; return true }
+    if among(what, "lines line borders outlines") { r.out.push(.Lines { how: if no { "no lines" } else { "lines" } }); r.i += if no || soft { 2 } else { 1 }; return true }
+    false
+}
+/// "dark green on cream", or one colour: what that is for goes by what the sentence is about, or by the word after it.
+priv fn LookReader.colours(mut r: LookReader, first: Tint, long: u64) {
+    r.i += long
+    let of = if among(r.about, "paper ink corners") { "page" } else { r.about.clone() }
+    let as_ink = among(r.about, "ink headings links")
+    let word = r.at(0)
+    if among(word, "text words letters writing type") { as_ink = true; r.i += 1 }
+    else if among(word, "background paper") { as_ink = false; r.i += 1 }
+    else if among(word, "buttons header headings titles links") && r.about == "page" { of = if word == "titles" { "headings" } else { word.clone() }; as_ink = among(of, "headings links"); r.i += 1 }
+    if of == "page" && r.night { of = "night" }
+    if r.at(0) == "on" {
+        let k = r.i + 1
+        if tint_at(r.words, k) is .Some((second, more)) {
+            r.i = k + more
+            if among(r.at(0), "background paper") { r.i += 1 }
+            r.out.push(.Colours { of, ink: .Some(first.clone()), paper: .Some(second) })
+            return
+        }
+    }
+    r.out.push(if as_ink { .Colours { of, ink: .Some(first.clone()), paper: .None } } else { .Colours { of, ink: .None, paper: .Some(first.clone()) } })
+}
+priv fn LookReader.lost(r: LookReader) -> NoLook {
+    let end = r.i
+    while end < r.words.len() { if among(r.words[end], ", and with") { break }; end += 1 }
+    let said = std.text.join(r.words.slice(r.i, if end > r.i { end } else { r.words.len() }), " ")
+    if said.starts_with("#") { return NoLook { why: "\"$said\" is not a colour. One in numbers and letters has six of them", hint: "Such as \"#1f3a2d\"." } }
+    if said.starts_with("on ") || among(r.about, "paper buttons header headings links") {
+        let name = if said.starts_with("on ") { cut(said, 3, said.len) } else { said.clone() }
+        return NoLook { why: "I don't know the colour \"$name\"", hint: "There are ${colour_names()}. Each can be very dark, dark, light or pale. Any other one can be said as \"#1f3a2d\"." }
+    }
+    NoLook { why: "I don't know the look \"$said\"", hint: "$CAN_SAY\nThe colours are ${colour_names()}, each of which can be very dark, dark, light or pale. Any other one can be said as \"#1f3a2d\"." }
+}
+
+// ---- said back
+
+priv fn pair(ink: Option<Tint>, paper: Option<Tint>) -> str {
+    let a = if ink is .Some(x) { x.said.clone() } else { "" }
+    let b = if paper is .Some(x) { x.said.clone() } else { "" }
+    if a.is_empty() { b } else if b.is_empty() { a } else { "$a on $b" }
+}
+priv fn Wish.short(w: Wish) -> str {
+    match w {
+        .Colours { ink, paper, .. } => pair(ink, paper)
+        .Always { how } => "always $how"
+        .Corners { how } => "$how corners"
+        .Space { how } => "$how space"
+        .Type { how, of } => if of.is_empty() { "$how type" } else { "$how headings" }
+        .Size { how } => "$how type"
+        .Shadows { how } | .Lines { how } => how.clone()
+    }
+}
+/// The same in clear sentences, without the full stop of each.
+pub fn say_wishes(all: Vec<Wish>) -> Vec<str> {
+    let is_: Vec<str> = []
+    let has: Vec<str> = []
+    let others: Vec<str> = []
+    for w in all {
+        match w {
+            .Colours { of, ink, paper } => {
+                let c = w.short()
+                let one = ink.is_none() || paper.is_none()
+                match of {
+                    "page" => if one { others.push(if ink.is_none() { "The background is $c" } else { "The text is $c" }) } else { is_.push(c) }
+                    "night" => others.push("At night, ${if !one { "the page" } else if ink.is_none() { "the background" } else { "the text" }} is $c")
+                    "header" => others.push("The header is ${if paper.is_none() { "$c text" } else { c }}")
+                    "buttons" => others.push("Buttons are ${if paper.is_none() { "$c text" } else { c }}")
+                    _ => others.push("${capital(of)} are $c")
+                }
+            }
+            .Always { .. } => is_.push(w.short())
+            _ => has.push(w.short())
+        }
+    }
+    let out: Vec<str> = []
+    if !is_.is_empty() { out.push("The page is ${listed(is_, "and")}${if has.is_empty() { "" } else { ", with ${listed(has, "and")}" }}") }
+    else if !has.is_empty() { out.push("The page has ${listed(has, "and")}") }
+    out.append_move(others)
+    out
+}

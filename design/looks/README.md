@@ -16,7 +16,7 @@ be read, and each target writes it in its own way.
 | Such as | `Show waiting repairs as cards with bike and problem.` | `The page is dark green on cream, with round corners.` |
 | | `Overdue repairs are red.` | `Show waiting repairs as a table.` |
 | | | `Build the section "Bench" with Bench.svelte.` |
-| When it changes | it is checked again | nothing is checked again, only written and looked at |
+| When it changes | what the app does may change | only what it looks like does |
 
 - **A colour that means something is in the app,** because it tells people something. So it is never only a colour: every line that is red also says "Overdue", for who can't tell red
   from green or has it read aloud. `--look` holds the page to that word like to any other.
@@ -78,18 +78,23 @@ The page has serif headings, large type and a lot of space.
 | corners | `square`, `slightly round`, `round`, `very round` | slightly round |
 | space | `little`, `a lot of` | normal |
 | type | `serif`, `plain`, `typewriter`, `rounded`; `small`, `large`; all of it or `headings` | plain, normal |
-| edges | `shadows`, `lines`, `no lines` | lines |
+| edges | `shadows` or `no shadows`, `lines` or `no lines` | lines, and no shadows |
 
 **What it takes to be read.** Words need a contrast of 4.5 to 1 with what is behind them, and the edge of a box 3 to 1 (WCAG AA).
 
-- **What someone said is never quietly changed.** `The page is yellow on white` is refused: *Yellow on white can't be read: the contrast is 1.4 to 1, and words need 4.5. Very dark yellow
-  would do (7.2).* The colour it offers was tried first.
+- **What someone said is never quietly changed.** `The page is yellow on white` is refused: *Yellow can't be read on white: the contrast is 1.6 to 1, and words need 4.5. Very dark yellow on white can.* The colour it offers was tried first.
 - **What nobody said is made to fit.** Given works out the rest from it: quiet words, lines, edges, what is written on a button, a link, and the whole of the night. Each of them is moved until it
   can be read, and that is tested for every pair of colours that can be said.
+- **What can't be undone looks like it,** without a sentence: a button that removes has a picture of a bin, and where the page asks first, Remove is filled, red and bold and Cancel is an outline.
 - **A colour that means something has a meaning and no shade.** "Red" is the red that can be read on this paper, by day and by night. So it is never refused.
 
 **What a target gets** is what a look is, in no words of CSS: which colour each part has by day and by night, and `round`, `serif` or `large` as they are. A target says what `round`
 comes to. In Svelte that is one more file, `look.css`, which only says what `--paper`, `--ink` and `--corner` are. It comes after `page.css` and is in the same layer, so a stylesheet of your own still wins.
+
+## One app in three looks
+
+The [repair shop](https://github.com/vibesdotdev/given-lang/blob/main/samples/repairs.given) in three looks, each made only of the sentences beside it:
+[workshop](workshop/repairs.build.given), [night](night/repairs.build.given) and [ledger](ledger/repairs.build.given). To see one, put it beside a copy of repairs.given and say `given run`.
 
 ## What was decided against
 
@@ -100,8 +105,10 @@ comes to. In Svelte that is one more file, `look.css`, which only says what `--p
 
 ## What it can't do yet
 
-Only part 1, and a way of your own from part 2, are built. The rest above is what is meant to come.
+Parts 1 and 3 and a way of your own from part 2 are built. The rest above is what is meant to come.
 
 - A component of your own can't be named in a sentence.
-- Nothing can be said about colours, type, space or corners. That is still `page.css`.
+- A colour can't mean something yet: `Overdue repairs are red.` isn't understood.
+- Only the Svelte target has looks. A target without them refuses a sentence about them.
+- The type is one that the reader's device has, so serif is not the same serif everywhere.
 - There are no pictures, so a card has none.

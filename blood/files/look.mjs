@@ -117,7 +117,7 @@ function looking() {
 
     // What isn't in a form is one all the same, if it is boxes and a button that are kept together.
     const together = new Set()
-    const inside = 'form, dialog, li, tr, article, [role=form], [role=dialog], [role=listitem], [role=row], [role=article]'
+    const inside = 'form, search, dialog, li, tr, article, [role=form], [role=search], [role=dialog], [role=listitem], [role=row], [role=article]'
     const loose = every(document.body, 'button, input, select, textarea, [role=button], [role=textbox], [role=checkbox], [role=switch]').filter((e) => !outer(e, inside) && pressed(e))
     const push = loose.filter((e) => role(e) === 'button')
     for (const box of loose) {
@@ -347,6 +347,15 @@ function looking() {
     await still()
     return { page: read().all, ...(so ? { so: JSON.parse(kept) } : {}), ...(trouble.length ? { trouble: trouble[0].split('\n')[0] } : {}) }
   }
+  /** Whether this is told to somebody who doesn't see the page. That may wait until nothing has changed for a moment. */
+  async function told(text) {
+    for (let i = 0; i < 40; i++) {
+      if (read().all.some((x) => x.k === 'alert' && x.text === text)) return true
+      await new Promise((r) => later(r, 50))
+    }
+    return false
+  }
+  const first = sessionStorage.givenLook ??= location.href // before anybody looked for anything
   /** Steps that need no mouse or keyboard, all at once, as asking a browser anything takes longer than doing it. Stops where the page has to be loaded again. */
   async function steps(all) {
     const saw = []
@@ -354,6 +363,8 @@ function looking() {
       try {
         if (what === 'see') saw.push(await see(...with_))
         else if (what === 'held') saw.push(held())
+        else if (what === 'said') saw.push(await told(...with_))
+        else if (what === 'afresh') { history.replaceState(null, '', first); if (window.given.again) await asked('again'); else return { saw, reload: i } }
         else if (what !== 'again') await asked(what, ...with_)
         else if (window.given.again) await asked('again')
         else return { saw, reload: i }
@@ -449,6 +460,123 @@ function looking() {
     return { page: all, wide, high, across, headers: headers.length, mains: mains.length, ...(end ? { end } : {}), ...(cut ? { cut } : {}), ...(covered ? { covered } : {}) }
   }
 
+  // ---- colours
+  const brush = document.createElement('canvas').getContext('2d', { willReadFrequently: true })
+  const mixed = new Map()
+  /** Any colour a stylesheet can say, as red, green and blue up to 255, and how much of it there is up to 1. */
+  function rgba(colour) {
+    if (!mixed.has(colour)) {
+      brush.clearRect(0, 0, 1, 1)
+      brush.fillStyle = '#0000'
+      brush.fillStyle = colour
+      brush.fillRect(0, 0, 1, 1)
+      const [r, g, b, a] = brush.getImageData(0, 0, 1, 1).data
+      mixed.set(colour, [r, g, b, a / 255])
+    }
+    return mixed.get(colour)
+  }
+  const faint = (e, within) => { let out; for (let at = e; at && at !== within; at = parent(at)) if (+getComputedStyle(at).opacity < 1) out = at; return out }
+  /** What is seen of these, the lowest first, each {e, c}: whose colour it is, and the colour. What holds them may be see-through as a whole. */
+  function blend(layers, within) {
+    let out = [0, 0, 0, 0] // each part times how much there is of it
+    for (let i = 0; i < layers.length;) {
+      const whole = faint(layers[i].e, within)
+      let to = i + 1
+      let c
+      if (whole) {
+        while (to < layers.length && layers[to].e && holds(whole, layers[to].e)) to++
+        c = blend(layers.slice(i, to), whole).map((v) => v * getComputedStyle(whole).opacity)
+      } else { const [r, g, b, a] = layers[i].c; c = [r * a, g * a, b * a, a] }
+      out = out.map((v, k) => c[k] + v * (1 - c[3]))
+      i = to
+    }
+    return out
+  }
+  /** What the browser itself has behind a page, which is dark for one that says it can be. */
+  function canvas() {
+    const probe = document.createElement('i')
+    probe.style.cssText = 'position: fixed; width: 0; height: 0; background: Canvas'
+    document.documentElement.append(probe)
+    const c = rgba(getComputedStyle(probe).backgroundColor)
+    probe.remove()
+    return c
+  }
+  const PICTURES = 'img, svg, video, canvas, picture, iframe, object'
+  /** What is behind something at this spot, the lowest first. `own`: with its own colour. `unsure`: a picture or a gradient is there, and those have no one colour. */
+  function under(e, x, y, own) {
+    const stack = e.getRootNode() === document ? document.elementsFromPoint(x, y) : []
+    let below = stack.includes(e) ? stack.slice(stack.indexOf(e)) : []
+    if (!below.length) for (let at = e; at; at = parent(at)) below.push(at)
+    if (!own) below = below.slice(1)
+    const layers = []
+    let unsure = false
+    let solid = false
+    for (const at of below) {
+      const how = getComputedStyle(at)
+      if ((at.matches(PICTURES) && !holds(at, e)) || (how.backgroundImage !== 'none' && !at.matches('select, input')) || how.mixBlendMode !== 'normal' || how.filter !== 'none' || how.backgroundClip === 'text') unsure = true
+      for (const part of ['::before', '::after']) { const p = getComputedStyle(at, part); if (p.content !== 'none' && /absolute|fixed/.test(p.position) && (p.backgroundImage !== 'none' || rgba(p.backgroundColor)[3] > 0)) unsure = true }
+      const c = rgba(how.backgroundColor)
+      layers.unshift({ e: at, c })
+      if (c[3] === 1 && !faint(at)) { solid = true; break }
+    }
+    if (!solid) {
+      // The colour of the whole screen is that of <html> or else of <body>, wherever those end.
+      const root = getComputedStyle(document.documentElement)
+      const from = rgba(root.backgroundColor)[3] || root.backgroundImage !== 'none' ? root : getComputedStyle(document.body)
+      if (from.backgroundImage !== 'none') unsure = true
+      layers.unshift({ c: canvas() }, { c: rgba(from.backgroundColor) })
+    }
+    return { layers, unsure }
+  }
+  const flat = (c) => c.slice(0, 3).map((v) => Math.min(255, Math.round(v)))
+  /** Each of these colours as it is seen over what is below, and that. */
+  const against = ({ layers, unsure }, e, some) => ({ on: flat(blend(layers)), inks: some.map((c) => flat(blend([...layers, { e, c }]))), ...(unsure ? { unsure: true } : {}) })
+  const shadows = (how) => (how.boxShadow === 'none' ? [] : how.boxShadow.match(/[a-z-]+\([^)]*\)/g) ?? []).map(rgba)
+  const SIDES = ['Top', 'Right', 'Bottom', 'Left']
+  const borders = (how) => SIDES.filter((s) => parseFloat(how[`border${s}Width`]) > 0 && how[`border${s}Style`] !== 'none').map((s) => rgba(how[`border${s}Color`]))
+  /** Nothing is on its way to another colour any more. */
+  function settled() { for (const a of document.getAnimations()) if (a.effect?.getComputedTiming().endTime !== Infinity) try { a.finish() } catch { /* it has no end */ } }
+  const TYPED = 'input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=image], [type=button], [type=submit], [type=reset], [type=file]), textarea'
+  /** The colours of everything that has to be read or found, and what is behind it. What is the same twice is said once. */
+  function colours() {
+    settled()
+    const through = document.createElement('style') // what lets a finger through is there for the eye
+    through.textContent = '* { pointer-events: auto !important }'
+    document.head.append(through)
+    const out = new Map()
+    const add = (kind, e, large, found) => { const key = JSON.stringify([kind, large, found]); if (!out.has(key)) out.set(key, { kind, says: says(e), ...(large ? { large } : {}), ...found }) }
+    // What can't be used now may be hard to read.
+    const off = (e) => { const x = e.closest('button, input, select, textarea, label, [aria-disabled]'); return [x, x?.control].some((c) => c?.disabled || c?.getAttribute?.('aria-disabled') === 'true') }
+    for (const e of every(document.body, '*')) {
+      if (SKIPPED.has(e.tagName) || !seen(e) || off(e)) continue
+      const texts = [...e.childNodes].filter((n) => n.nodeType === 3 && n.data.trim())
+      const typed = e.matches(`${TYPED}, select`)
+      const bare = e.matches('button, a[href], [role=button]') && !one(words(e, true))
+      const how = getComputedStyle(e)
+      const drawn = e.matches('input[type=checkbox], input[type=radio]') && how.appearance === 'none'
+      if (!texts.length && !typed && !bare && !drawn && !e.matches('input[type=button], input[type=submit], input[type=reset]')) continue
+      const place = () => { if (!texts.length) return e.getBoundingClientRect(); const r = document.createRange(); r.selectNodeContents(texts[0]); return [...r.getClientRects()].find((x) => x.width && x.height) }
+      let r = place()
+      if (r && (r.top < 0 || r.bottom > innerHeight)) { e.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' }); r = place() }
+      if (!r) continue
+      const y = r.top + r.height / 2
+      const from = r.left + Math.min(2, r.width / 2)
+      const size = parseFloat(how.fontSize)
+      const large = size >= 24 || (size >= 18.66 && +how.fontWeight >= 700)
+      // Words can begin on one colour and end on another.
+      if (!bare && !drawn && (texts.length || e.value || e.tagName === 'SELECT')) for (const x of [from, r.right - Math.min(2, r.width / 2)]) add('words', e, large, against(under(e, x, y, true), e, [rgba(how.webkitTextFillColor)]))
+      if (typed || drawn) add('edge', e, false, against(under(e, from, y, false), e, [...borders(how), ...shadows(how), rgba(how.backgroundColor)]))
+      if (bare) {
+        const shapes = every(e, 'path, circle, rect, line, polyline, polygon, ellipse, text, use').filter((s) => { const b = s.getBoundingClientRect(); return b.width || b.height })
+        const all = shapes.flatMap((s) => { const { fill, stroke } = getComputedStyle(s); return [fill, stroke] }).filter((c) => c !== 'none' && !c.startsWith('url')).map(rgba)
+        if (all.length) add('picture', e, false, against(under(e, from, y, true), e, all))
+      }
+    }
+    through.remove()
+    scrollTo({ top: 0, behavior: 'instant' })
+    return [...out.values()]
+  }
+
   // ---- the keyboard
   /** Everything the Tab key has to reach, in the order it is read. One of what belongs together is enough: the arrow keys do the rest. */
   function stops() {
@@ -461,6 +589,39 @@ function looking() {
   }
   const group = (e) => (e.matches('input[type=radio]') && e.name ? stops().find((x) => x.name === e.name && x.form === e.form) : e.matches('[role=radio]') ? stops().find((x) => outer(x, '[role=radiogroup]') === outer(e, '[role=radiogroup]')) : e)
   const active = () => { let e = document.activeElement; while (e?.shadowRoot?.activeElement) e = e.shadowRoot.activeElement; return e }
+  // What could show where the keyboard is. Of these the browser says a colour, and of the rest that something is different is enough.
+  const RINGS = ['outlineStyle', 'outlineWidth', 'outlineColor', 'boxShadow', 'backgroundColor', ...SIDES.map((s) => `border${s}Color`)]
+  const OTHERS = ['backgroundImage', 'color', 'textDecorationLine', 'textDecorationThickness', 'opacity', 'transform', 'filter', 'fontWeight', ...SIDES.map((s) => `border${s}Width`)]
+  /** How it looks, and its label, what holds it and what is beside it, as each of those may show it. */
+  function looks(e) {
+    const of = (x, keys, part) => { const how = getComputedStyle(x, part); return part && how.content === 'none' ? '' : keys.map((k) => how[k]).join('|') }
+    const near = [e, ...[...(e.labels ?? [])].flatMap((l) => [l, ...every(l, '*')]), ...(parent(e) ? [parent(e), ...parent(e).children] : [])]
+    return new Map([...new Set(near)].map((x) => [x, { ring: RINGS.map((k) => getComputedStyle(x)[k]), other: `${of(x, OTHERS)} ${['::before', '::after'].map((p) => of(x, [...RINGS, ...OTHERS], p))} ${seen(x)}` }]))
+  }
+  let before = new Map()
+  /** What shows that the keyboard is here, when that is only a colour: each as `against` says it. None at all if nothing does. */
+  function ring(e) {
+    settled()
+    const was = before.get(e)
+    // Where something is typed there is a caret, and the browser marks the part of a date that it is in.
+    if (!was || e.matches(TYPED)) return undefined
+    const all = []
+    for (const [x, { ring: now, other }] of looks(e)) {
+      const old = was.get(x)
+      if (!old || (old.ring.join() === now.join() && old.other === other)) continue
+      const how = getComputedStyle(x)
+      const lined = how.outlineStyle !== 'none' && parseFloat(how.outlineWidth) > 0
+      if (old.other !== other || (lined && how.outlineStyle === 'auto')) return undefined
+      const differs = (k) => old.ring[RINGS.indexOf(k)] !== now[RINGS.indexOf(k)]
+      const r = x.getBoundingClientRect()
+      const at = [r.left + Math.min(4, r.width / 2), r.top + r.height / 2]
+      const inside = lined && parseFloat(how.outlineOffset) < 0
+      if (inside) all.push(against(under(x, ...at, true), x, [rgba(how.outlineColor)]))
+      const colour = [...(lined && !inside ? [rgba(how.outlineColor)] : []), ...(differs('boxShadow') ? shadows(how) : []), ...(SIDES.some((s) => differs(`border${s}Color`)) ? borders(how) : []), ...(differs('backgroundColor') ? [rgba(how.backgroundColor)] : [])]
+      if (colour.length) all.push(against(under(x, ...at, false), x, colour))
+    }
+    return all
+  }
   /** Puts whoever uses the keyboard just before everything, or just after it. Gives how many stops there are. */
   function edge(back) {
     document.getElementById('look-edge')?.remove()
@@ -470,6 +631,8 @@ function looking() {
     else document.body.prepend(e)
     scrollTo({ top: back ? document.documentElement.scrollHeight : 0, behavior: 'instant' })
     e.focus({ preventScroll: true })
+    settled()
+    before = new Map(every(document.body, `${CONTROL}, summary`).filter((x) => x !== e).map((x) => [x, looks(x)]))
     return stops().length
   }
   /** Which of all that can be used the keyboard is on, and whether that can be seen. */
@@ -481,7 +644,8 @@ function looking() {
     const r = it.getBoundingClientRect()
     // Of a box that is only drawn, the browser brings the real one into view, which is a corner of what there is to see.
     const clear = [[0.5, 0.5], [0.2, 0.3], [0.8, 0.7], ...(it === e ? [] : [[0.1, 0.1]])][it === e ? 'every' : 'some'](([x, y]) => { const hit = top(r.left + r.width * x, r.top + r.height * y); return !!hit && (holds(it, hit) || holds(hit.closest('label') ?? it, it)) })
-    return { at, says: says(e), seen: clear }
+    const shown_ = ring(e)
+    return { at, says: says(e), seen: clear, ...(shown_ ? { ring: shown_ } : {}) }
   }
   const leave = () => { document.getElementById('look-edge')?.remove(); scrollTo({ top: 0, behavior: 'instant' }) }
 
@@ -501,7 +665,7 @@ function looking() {
     return { to: all[at].text, seen: r.top >= 0 && r.bottom <= innerHeight && holds(wanted, top(r.left + 2, r.top + r.height / 2)) }
   }
   const held = () => { const e = active(); return !!e && e !== document.body }
-  return { read, says, steps, ready, hand, choice, on, see, measure, edge, onto, leave, landed, held }
+  return { read, says, steps, ready, hand, choice, on, see, measure, colours, edge, onto, leave, landed, held }
 }
 
 // ---- starting a page
@@ -545,6 +709,8 @@ async function started(dir, command, address) {
 
 /** Goes through the whole page with Tab, or back with Shift and Tab. What went wrong first, or nothing. */
 async function tabs(tab, back) {
+  const rings = []
+  const why = (text) => ({ why: text, rings })
   const count = await tab.evaluate((b) => look.edge(b), back)
   let next = back ? count - 1 : 0
   let last = -1
@@ -554,12 +720,13 @@ async function tabs(tab, back) {
       const now = await tab.evaluate(() => look.onto())
       if (!now) break
       if (now.at < 0 || now.at === last) continue // something that scrolls is a stop as well, and that is fine
-      if (now.at !== next) return `goes to "${now.says}" out of turn`
-      if (!now.seen) return `goes to "${now.says}", which can't be seen then`
+      if (now.at !== next) return why(`goes to "${now.says}" out of turn`)
+      if (!now.seen) return why(`goes to "${now.says}", which can't be seen then`)
+      if (now.ring) rings.push({ says: now.says, all: now.ring })
       last = now.at
       next += back ? -1 : 1
     }
-    return next === (back ? -1 : count) ? '' : `reaches ${back ? count - 1 - next : next} of the ${count} things that can be used`
+    return why(next === (back ? -1 : count) ? '' : `reaches ${back ? count - 1 - next : next} of the ${count} things that can be used`)
   } finally { await tab.evaluate(() => look.leave()) }
 }
 
@@ -595,14 +762,17 @@ async function walk(tab, steps, trouble) {
       await e.focus()
       await e.selectOption({ index: at })
     },
+    back: () => tab.goBack(),
     key: ([key]) => tab.keyboard.press(key),
     size: ([width, height]) => tab.setViewportSize({ width, height }),
     measure: async () => { await tab.evaluate(() => look.see()); return tab.evaluate(() => look.measure()) },
+    scheme: ([colorScheme]) => tab.emulateMedia({ colorScheme }),
+    colours: () => tab.evaluate(() => look.colours()),
     tabs: ([back]) => tabs(tab, back),
     follow: async ([place]) => { await (await hand(place)).click(); return tab.evaluate(() => look.landed()) },
   }
-  const looks = ['measure', 'tabs', 'follow']
-  const inside = ['be', 'change', 'again', 'see', 'held']
+  const looks = ['measure', 'colours', 'tabs', 'follow']
+  const inside = ['be', 'change', 'again', 'afresh', 'see', 'said', 'held']
   const plain = (why) => why.split('\n')[0].replace(/^[\w.]+: (Error: )?/, '')
   for (let i = 0; i < steps.length; i++) {
     const [what, ...with_] = steps[i]

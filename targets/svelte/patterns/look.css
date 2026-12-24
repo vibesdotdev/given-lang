@@ -1,0 +1,37 @@
+/*
+«each s in page.look.says»
+ * «comment s»
+«end»
+ * This is made from those sentences, so change them and not this. What they can't say goes in page.css, or in a stylesheet of your own.
+ */
+@layer given {
+  :root {
+    «if page.look.scheme»
+    color-scheme: «page.look.scheme.kind»;
+    «end»
+    «each c in page.look.colours»
+    --«c.name»: light-dark(«c.day», «c.night»);
+    «end»
+    «if page.look.corners»
+    --corner: «show page.look.corners as corner»;
+    «end»
+    «if page.look.space»
+    --space: «show page.look.space as space»;
+    «end»
+    «if page.look.type»
+    --type: «show page.look.type as type-of»;
+    «end»
+    «if page.look.headings»
+    --heading-type: «show page.look.headings as type-of»;
+    «end»
+    «if page.look.size»
+    --size: «show page.look.size as size»;
+    «end»
+    «if page.look.shadows»
+    «show page.look.shadows as shadow»
+    «end»
+    «if page.look.lines»
+    «show page.look.lines as line»
+    «end»
+  }
+}

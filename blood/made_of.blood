@@ -8,7 +8,10 @@ priv const MADE_FORMS: str = "  Build the page with Svelte.
   Build the server with Blood.
   Build the section \"Prices\" with Blood.
   Build the \"Send invoice\" button on the server with TypeScript.
-  Keep everything in Postgres."
+  Keep everything in Postgres.
+Or what it looks like, such as:
+  The page is dark green on cream, with round corners.
+  Show waiting repairs as a table."
 
 pub enum Place { Page, Server, Section { title: str }, Button { label: str }, Keeping }
 /// One sentence. `with`: the target as it is called with "given add".
@@ -65,14 +68,63 @@ priv fn one_part(s: given.english.Sentence) -> Option<MadeOf> {
     .Some(MadeOf { what, with: name, line: s.line })
 }
 priv fn its_text(at: str) -> str needs { std.sys.Fs } fails { Halt } { try { std.sys.Fs.read_text(at)? } catch { _ => fail Halt { why: "$at can't be read as text." } } }
-/// Only read, and not yet held to anything.
-fn made_in(text: str, at: str) -> Vec<MadeOf> fails { Halt } {
+/// What the file says: what makes which part, how the page looks, and which lists are shown in another way. `said`: all of it in clear sentences, and on
+/// which line each was.
+struct Beside { parts: Vec<MadeOf> = [], style: Option<given.english.Style> = .None, ways: Vec<(str, str, u64)> = [], said: Vec<(u64, str)> = [] }
+/// "Show waiting repairs as a table."
+priv fn one_way(s: given.english.Sentence) -> Option<(str, str, u64)> {
+    let .Some(rest) = past(one_space(without_stop(s.words)), "show ") else { return .None }
+    let how = ""
+    for w in [" as ", " in a ", " on "] { if rest.contains(w) { how = w.clone(); break } }
+    if how.is_empty() { return .None }
+    let at = std.text.rfind(rest, how) ?? { return .None }
+    let set = std.text.lower(given.english.cut(rest, 0, at))
+    if past(set, "the ") is .Some(x) { set = x.clone() }
+    let words = std.text.lower(given.english.cut(rest, at + how.len, rest.len)).split(" ").filter { w => !given.english.among(w, "a an") }.map { w => w.clone() }
+    if given.english.way_called(words) is .Some(way) { .Some((set, way, s.line)) } else { .None }
+}
+/// Only read, and not yet held to the app.
+fn beside_in(text: str, at: str) -> Beside fails { Halt } {
     let all = try { given.english.sentences(text)? } catch { given.english.Trouble { line, message, hint, .. } => fail Halt { why: "$at:$line $message.${if hint.is_empty() { "" } else { "\n$hint" }}" } }
-    let out: Vec<MadeOf> = []
+    let b = Beside {}
+    let style = given.english.Style {}
+    let about: Vec<(str, u64)> = [] // the last line that says something of these colours
     for s in all {
-        let .Some(p) = one_part(s) else { fail Halt { why: "$at:${s.line} I don't know this kind of sentence here: \"${without_stop(s.words)}\".\nThis file only says what the app is made of, such as:\n$MADE_FORMS" } }
-        for q in out { if same_place(q.what, p.what) { fail Halt { why: "$at:${p.line} Line ${q.line} already says what ${if p.what is .Keeping { "everything is kept in" } else { "${p.what.said()} is built with" }}. Keep one of them." } } }
-        out.push(p)
+        if one_part(s) is .Some(p) {
+            for q in b.parts { if same_place(q.what, p.what) { fail Halt { why: "$at:${p.line} Line ${q.line} already says what ${if p.what is .Keeping { "everything is kept in" } else { "${p.what.said()} is built with" }}. Keep one of the two." } } }
+            b.said.push((s.line, p.say()))
+            b.parts.push(p)
+            continue
+        }
+        if one_way(s) is .Some(w) {
+            for q in b.ways { if q.0 == w.0 { fail Halt { why: "$at:${w.2} Line ${q.2} already says how ${w.0} are shown. Keep one of the two." } } }
+            b.said.push((s.line, "Show ${w.0} as ${given.english.way_said(w.1)}."))
+            b.ways.push(w)
+            continue
+        }
+        let wishes = try { given.english.wishes_in(one_space(without_stop(s.words)))? } catch { given.english.NoLook { why, hint, .. } => fail Halt { why: "$at:${s.line} ${given.english.capital(why)}.${if hint.is_empty() { "" } else { "\n$hint" }}" } }
+        let .Some(all) = wishes else { fail Halt { why: "$at:${s.line} I don't know this kind of sentence here: \"${without_stop(s.words)}\".\nThis file only says what the app is made of, such as:\n$MADE_FORMS" } }
+        try { style.takes(all)? } catch { given.english.NoLook { why, hint, .. } => fail Halt { why: "$at:${s.line} ${given.english.capital(why)}.\n$hint" } }
+        for w in all { if w is .Colours { of, .. } { about.push((of.clone(), s.line)) } }
+        for x in given.english.say_wishes(all) { b.said.push((s.line, "$x.")) }
+    }
+    try { style.held()? } catch { given.english.NoLook { why, hint, of } => { let line: u64 = 1; for a in about { if a.0 == of { line = a.1 } }; fail Halt { why: "$at:$line ${given.english.capital(why)}.\n$hint" } } }
+    if !style.says.is_empty() { b.style = .Some(style) }
+    b
+}
+fn made_in(text: str, at: str) -> Vec<MadeOf> fails { Halt } { beside_in(text, at)?.parts }
+/// The app with the look that the file beside it says.
+fn dressed(app: str, spec: given.english.Spec) -> given.english.Spec needs { std.sys.Fs } fails { Halt, std.sys.IoError } {
+    let at = made_of_at(app)
+    if !std.sys.Fs.exists(at)? { return spec.clone() }
+    let b = beside_in(its_text(at)?, at)?
+    let out = spec.clone()
+    out.style = b.style.clone()
+    let shown: Vec<str> = []
+    for p in spec.page { if p.m is .Show { set, .. } { if !shown.contains(set) { shown.push(set.clone()) } } }
+    for w in b.ways {
+        let i = shown.find_index { x => x.replace("-", " ") == w.0.replace("-", " ") } ?? { fail Halt { why: "$at:${w.2} The page doesn't show ${w.0}. ${if shown.is_empty() { "It shows no lists." } else { "It shows ${given.english.listed(shown.map { x => x.replace("-", " ") }, "and")}." }}" } }
+        out.ways.push((shown[i].clone(), w.1.clone()))
     }
     out
 }
@@ -103,8 +155,9 @@ priv fn Able.must(a: Able, what: str, at: str, line: u64) fails { Halt } {
 fn made_of(app: str, spec: given.english.Spec) -> Vec<MadeOf> needs { std.sys.Env, std.sys.Fs } fails { Halt, given.english.Stopped, std.sys.IoError } {
     let at = made_of_at(app)
     if !std.sys.Fs.exists(at)? { return [] }
-    let parts = made_in(its_text(at)?, at)?
-    if parts.is_empty() { fail Halt { why: "$at doesn't say yet what the app is made of. Such as:\n$MADE_FORMS" } }
+    let file = beside_in(its_text(at)?, at)?
+    let parts = file.parts.clone()
+    if file.said.is_empty() { fail Halt { why: "$at doesn't say yet what the app is made of. Such as:\n$MADE_FORMS" } }
     let able: Vec<Able> = []
     for p in parts { if !(able.any { a => a.name == p.with }) {
         if !is_here(p.with, app)? { fail Halt { why: "$at:${p.line} ${shown_as(p.with)} ${if released_as(p.with).is_some() { "isn't added to this app yet" } else { "was not added to this app. If there is such a target" }}: ${how_to_add(p.with, app)}" } }
@@ -162,7 +215,7 @@ fn made_with(app: str, spec: given.english.Spec) -> str needs { std.sys.Env, std
 
 /// The same sentences as they are said back, one on a line. Notes and empty lines stay where they are.
 fn parts_tidied(text: str, at: str) -> str fails { Halt } {
-    let parts = made_in(text, at)?
+    let parts = beside_in(text, at)?.said
     let out: Vec<str> = []
     let i: u64 = 0
     let line: u64 = 0
@@ -171,7 +224,7 @@ fn parts_tidied(text: str, at: str) -> str fails { Halt } {
         let bare = std.text.trim(l)
         if bare.is_empty() || bare.starts_with("#") { out.push(bare.clone()); continue }
         let was = out.len()
-        while i < parts.len() { if parts[i].line != line { break }; out.push(parts[i].say()); i += 1 }
+        while i < parts.len() { if parts[i].0 != line { break }; out.push(parts[i].1.clone()); i += 1 }
         let said = given.english.without_note(l)
         let note = std.text.trim(given.english.cut(l, said.len, l.len))
         if !note.is_empty() { if out.len() > was { out[out.len() - 1] = "${out[out.len() - 1]} $note" } else { out.push(note.clone()) } }
@@ -191,8 +244,9 @@ fn made_of_command(words: Vec<str>) -> Option<u8> needs { std.sys.Env, std.sys.F
         if words[0] == "read" && words.len() == 2 {
             let n: u64 = 0
             let p = Paint { on: std.sys.Stdio.is_tty(1) }
-            let parts = if std.sys.Fs.exists(app)? { let _ = made_in(text, path)?; made_of(app, load(app, p)?)? } else { made_in(text, path)? }
-            for x in parts { n += 1; std.sys.Stdio.write_out("$n  ${x.say()}\n")? }
+            let file = beside_in(text, path)?
+            if std.sys.Fs.exists(app)? { let spec = load(app, p)?; let _ = made_of(app, spec)?; let _ = dressed(app, spec)? }
+            for x in file.said { n += 1; std.sys.Stdio.write_out("$n  ${x.1}\n")? }
         }
         else if words[0] == "fmt" && (words.len() == 2 || (words.len() == 3 && (words.contains("--check") || words.contains("--show")))) {
             let now = parts_tidied(text, path)?

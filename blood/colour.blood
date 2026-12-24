@@ -1,0 +1,39 @@
+namespace given.english
+
+// How well one colour can be read on another: what the sentences about colours are held to, and what a page is held to in a browser.
+// The numbers are those of WCAG 2, level AA.
+
+/// 0 to 255 of each. Nothing shows through it.
+@derive(Copy, Eq)
+pub struct Colour { r: u64, g: u64, b: u64 }
+
+/// What `contrast` has to be for words.
+pub const FOR_WORDS: u64 = 450
+/// And for large words, the edge of a box, a picture on a button, and what shows where the keyboard is.
+pub const FOR_EDGES: u64 = 300
+
+/// How much light there is in it, from 0 to 1, as an eye sees it.
+priv fn Colour.light(c: Colour) -> f64 { 0.2126 * linear(c.r) + 0.7152 * linear(c.g) + 0.0722 * linear(c.b) }
+fn linear(part: u64) -> f64 {
+    let x = part.to_f64() / 255.0
+    if x <= 0.04045 { x / 12.92 } else { std.f64.pow((x + 0.055) / 1.055, 2.4) }
+}
+/// In hundredths: 100 is no difference, and 2100 is black on white. Rounded down, so what is nearly enough isn't enough.
+pub fn contrast(a: Colour, b: Colour) -> u64 {
+    let x = a.light() + 0.05
+    let y = b.light() + 0.05
+    // Black on white has to be 21, and is a hair less in a computer's numbers.
+    std.f64.floor((if x > y { x / y } else { y / x }) * 100.0 + 0.000001).to_u64()
+}
+/// "4.4" for 449: rounded down as well.
+pub fn as_ratio(hundredths: u64) -> str { "${hundredths / 100}.${hundredths / 10 % 10}" }
+/// "#1f3a2d"
+pub fn Colour.as_hex(c: Colour) -> str { "#${hex(c.r)}${hex(c.g)}${hex(c.b)}" }
+priv fn hex(part: u64) -> str { let all = "0123456789abcdef"; "${cut(all, part / 16 % 16, part / 16 % 16 + 1)}${cut(all, part % 16, part % 16 + 1)}" }
+/// As [31, 58, 45].
+pub fn colour_in(v: std.json.Value) -> Colour fails { given.Odd } {
+    let xs: Vec<u64> = []
+    for x in given.items(v)? { let n = given.number(x)?; if n < 0 || n > 255 { fail given.Odd { what: "A part of a colour goes from 0 to 255." } }; xs.push(n.to_u64()) }
+    if xs.len() != 3 { fail given.Odd { what: "A colour has three parts." } }
+    Colour { r: xs[0], g: xs[1], b: xs[2] }
+}

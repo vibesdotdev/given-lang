@@ -85,19 +85,24 @@ pub fn Spec.made_with(s: Spec, targets: Vec<(str, Vec<File>)>, own: Vec<File> = 
             let all = std.json.decode_value_bytes(f.text, 16) ?? { fail odd_target(name, "can't be read as JSON.") }
             let knows = false
             let shows = false
+            let looks = false
+            let finds = false // what can be looked for in a list came with the same version, and a target can know only that
             try {
                 if given.member(all, "form") is .Some(x) { knows = given.number(x)? >= 4 }
-                if given.member(all, "can") is .Some(can) { for x in given.items(can)? { if given.text(x)? == "pages" { shows = true } } }
+                if given.member(all, "can") is .Some(can) { for x in given.items(can)? { if given.text(x)? == "pages" { shows = true }; if given.text(x)? == "finding" { finds = true }; if given.text(x)? == "looks" { looks = true } } }
             } catch { given.Odd { what } => fail odd_target(name, "is not as it should be: $what.") }
-            s.held_to_form(name, knows || !shows)?
-            if shows { mine = s.with_ways(targets, own, ways)? }
+            s.held_to_form(name, knows || !shows, finds || !shows)?
+            if shows { s.held_to_looks(name, looks)?; mine = s.with_ways(targets, own, ways)? }
         } }
     }
     made_from(targets, mine, s.all_facts(ways))?
 }
-fn Spec.held_to_form(s: Spec, name: str, knows: bool) fails { Stopped } {
-    let beyond = s.beyond_one_page()
-    if knows || beyond.is_empty() { return }
+/// What a page looks like would be left out by a target that knows nothing of that.
+fn Spec.held_to_looks(s: Spec, name: str, can: bool) fails { Stopped } { if s.style.is_some() && !can { fail Stopped { why: "Pages by the target $name can't have a look of your own yet, so nothing was written." } } }
+fn Spec.held_to_form(s: Spec, name: str, knows: bool, finds: bool) fails { Stopped } {
+    let beyond = if knows { [] } else { s.beyond_one_page() }
+    if !finds { beyond.append_move(s.sought_after()) }
+    if beyond.is_empty() { return }
     let why = ""
     for x in beyond { why.push("\n  Statement ${x.n}: ${x.why}") }
     fail Stopped { why: "Pages by the target $name can't have these yet, so nothing was written:$why" }
