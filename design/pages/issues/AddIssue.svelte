@@ -12,7 +12,7 @@
   import { why } from './page'
   import { shows } from './ask'
 
-  let open = $state(false)
+  let open = $state(0) // how often it was, and 0 while it is closed
   let dialog: HTMLDialogElement | undefined = $state()
   const nothing = () => change(() => {})
   function add(event: SubmitEvent) {
@@ -21,9 +21,9 @@
   }
 </script>
 
-<p><button aria-haspopup="dialog" onclick={() => { nothing(); open = true }}>New issue</button></p>
-{#if open}
-  <dialog bind:this={dialog} aria-labelledby="add-issue" onclose={() => { nothing(); open = false }} {@attach shows}>
+<p><button aria-haspopup="dialog" onclick={() => { nothing(); open++ }}>New issue</button></p>
+{#key open}{#if open}
+  <dialog bind:this={dialog} aria-labelledby="add-issue" onclose={() => { if (dialog?.open) return; nothing(); open = 0 }} {@attach shows}>
     <p id="add-issue">New issue</p>
     <form onsubmit={add}>
       <label>Title <input bind:value={values.title} /></label>
@@ -33,4 +33,4 @@
       <button type="button" onclick={() => { values = blank(); dialog?.close() }}>Cancel</button>
     </form>
   </dialog>
-{/if}
+{/if}{/key}
