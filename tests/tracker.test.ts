@@ -66,7 +66,7 @@ describe.skipIf(!open)('in a browser, as it is built', () => {
       await until(name, async () => (await tab.getByRole('link', { name, exact: true }).count()) === 1)
     }
     await tab.getByRole('link', { name: 'Walk', exact: true }).click()
-    expect(await tab.url()).toBe(`${url}/habits/1`)
+    expect(await tab.evaluate(() => location.href)).toBe(`${url}/habits/1`)
     const add = async (day: string) => { await tab.locator('input[type=date]').fill(day); await button('Add check').click() }
     await add('2028-02-27')
     await add('2028-02-27')
