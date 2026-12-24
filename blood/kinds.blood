@@ -8,7 +8,7 @@ fn Way.say(mut w: Way, m: Meaning) { w.out.push(w.spec.say(m)) }
 /// Take the sentence as one of the kinds there are.
 fn Way.sentence(mut w: Way) fails { Trouble } {
     w.asks = false
-    match w.pick(20) {
+    match w.pick(22) {
         0 => w.when()?
         1 => w.every()?
         2 => w.who_may()?
@@ -28,9 +28,27 @@ fn Way.sentence(mut w: Way) fails { Trouble } {
         16 => w.look_for()?
         17 => w.streak()?
         18 => w.coloured()?
+        19 => w.let_be()?
+        20 => w.number_at_most()?
         _ => w.offer()?
     }
     w.must(w.done() && !w.out.is_empty())?
+}
+
+/// "Never let the stock of a part be less than 0" says the same as "the stock of a part can never be less than 0".
+fn Way.let_be(mut w: Way) fails { Trouble } {
+    w.must((w.eat("do not") || w.eat("never")) && w.any("let allow"))?
+    let toks: Vec<Token> = []
+    let at = w.i
+    while w.i < w.end && !w.sees(0, "be have become") { w.i += 1 }
+    w.must(w.i > at && w.i + 1 < w.end)?
+    for k in at..w.i { if !(w.toks[k].t == "to" && k + 1 == w.i) { toks.push(w.toks[k].clone()) } } // "never allow it to be"
+    for x in ["can", "never", if w.sees(0, "have") { "have" } else { "be" }] { toks.push(word_as(x)) }
+    for k in w.i + 1..w.end { toks.push(w.toks[k].clone()) }
+    w.end = toks.len()
+    w.toks = move toks
+    w.i = 0
+    w.sentence()?
 }
 
 /// "If a note is done, it can't be edited" says the same as "a note can't be edited if it is done".
@@ -304,10 +322,12 @@ fn Way.done_to(mut w: Way, said: str, on: Option<Event>) -> Vec<Effect> fails { 
     while w.sees(0, "and") && on.is_some() {
         let at = w.i
         w.i += 1
-        let g: Option<Group> = try { .Some(w.described()?) } catch { _ => .None }
+        let g: Option<Group> = try { .Some(w.group(true)?) } catch { _ => .None }
         let .Some(more) = g else { w.i = at; break }
         if !more.many || w.sees(0, "is are should must becomes 's") { w.i = at; break }
-        if on is .Some(e) { more.so.push(two(.Eq, get(w.link(more.t, e.x.t)?.name, var("row")), e.x.id.clone())) }
+        let refs = Mentions {}
+        for p in more.so { refs.pred(p) }
+        if !refs.it { if on is .Some(e) { if more.so.is_empty() || !w.links(more.t, e.x.t).is_empty() { more.so.push(two(.Eq, get(w.link(more.t, e.x.t)?.name, var("row")), e.x.id.clone())) } } } // unless it says so itself
         out.push(.Remove { which: Some { from: more.from.clone(), so: more.so.clone() } })
     }
     out
@@ -1009,6 +1029,18 @@ fn Way.none_like(mut w: Way) fails { Trouble } {
     w.must(w.done() && !g.so.is_empty())?
     let l = Limit.Never { which: Some { from: g.from.clone(), so: g.so.clone() } }
     if promise { w.say(.Promise { what: l }) } else { w.never(l, stops)? }
+}
+/// "The number of parts can never be more than 5", "The number of loans per reader must be at most 3"
+fn Way.number_at_most(mut w: Way) fails { Trouble } {
+    w.must(w.eat("number of"))?
+    let g = w.group(true)?
+    let per: Option<str> = .None
+    if w.eat("per") || w.eat("for each") || w.eat("for every") { per = .Some(w.field(g.t)?.name.clone()) }
+    let m = w.modal() ?? { fail w.lost() }
+    w.must(m.stops && !m.only && w.eat("be"))?
+    let max = w.at_most(m.not)?
+    w.must(max > 0 && w.done())?
+    w.never(.AtMost { max, of: Some { from: g.from.clone(), so: g.so.clone() }, per }, true)?
 }
 /// "There can be at most 3 admins", "At most 3 tasks may be doing", "Only one loan per book"
 fn Way.no_more(mut w: Way) fails { Trouble } {

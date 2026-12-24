@@ -684,6 +684,9 @@ fn Way.having(mut w: Way, x: Ref) -> Vec<Pred> fails { Trouble } {
         let i = w.i
         if !w.any("and or") { return out }
         let or = w.toks[i].t == "or"
+        // "Remove notes with that author and comments with that writer": two things to remove, or notes that have such comments?
+        let bare = !or && w.spec.thing(singular(w.peek(0))).is_some() && singular(w.peek(0)) != w.peek(0) && w.spec.things[at.t].field(w.peek(0)).is_none()
+        if bare { if w.pick(2) == 0 { w.i = i; w.because("It is about those ${w.peek(1)} as well"); return out } else { w.because("It is only about what has such ${w.peek(0)}") } }
         let more = try { if w.sees(0, "is are has have") { fail w.lost() }; w.having_one(at)? } catch { _ => { w.i = i; return out } }
         if or { out = w.either(out, more)? } else { out.append_move(more) }
     }

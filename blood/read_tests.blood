@@ -206,3 +206,25 @@ test "a proof that ran out is only looked for again when there can be more to do
     assert !long.again("a", false) && !long.again("a", true) && long.again("b", false)
     assert !Kept { by: "z3", proved: false }.again("b", true) // it did all it could
 }
+
+priv const STOCK: str = "A user has a name.\nA part has a name, an old flag and a stock number and belongs to a user.\nA note has a text and belongs to a user as author.\nA comment has a text and belongs to a note and belongs to a user as writer.\n"
+priv fn last_of(more: str) -> str {
+    try { let s = as_read("$STOCK$more\n")?; let all = s.statements[4].meanings; std.text.join(all.map { m => s.say(m) }, " ") } catch { Trouble { message, hint, .. } => "$message: $hint" }
+}
+test "never let something be so" {
+    let less = "Refuse anything that leaves parts whose stock is less than 0."
+    for x in ["Never let the stock of a part be less than 0.", "Never let the stock of a part go below 0.", "Don't let a part's stock be less than 0.", "Never let the stock drop below 0.", "Never allow the stock of a part to be less than 0.", "Never let a part have a stock below 0.", "Never let the stock of a part become negative.", "Never let there be parts with stock less than 0."] { assert last_of(x) == less }
+    for x in ["Never let the number of parts be more than 5.", "The number of parts can never be more than 5.", "Never let there be more than 5 parts."] { assert last_of(x) == "Refuse anything that leaves more than 5 parts." }
+    assert last_of("The number of parts per user must be at most 3.") == "Refuse anything that leaves more than 3 parts per user."
+    assert last_of("Don't let old parts be removed.") == "Only remove a part when its old equals false."
+    assert last_of("Never let the number of parts be less than 2.").starts_with("I understood the start") // there is no way to say that there are always enough
+}
+test "two things to remove, or one that has the other" {
+    let start = "Whenever a user is removed, remove notes with author equals that user"
+    let asked = last_of("$start and comments with writer equals that user.")
+    assert asked.starts_with("this could mean two things")
+    assert asked.contains("and remove comments with writer equals that user.") && asked.contains("and that have any comments with writer equals that user.")
+    assert last_of("$start and users with name equals \"x\".").starts_with("this could mean two things")
+    for x in ["$start and remove comments with writer equals that user.", "Whenever a user is removed, remove notes whose author is that user and comments whose writer is that user.", "When a user is removed, remove their notes and comments."] { assert last_of(x).ends_with("remove notes with author equals that user and remove comments with writer equals that user.") }
+    assert last_of("Whenever a user is removed, remove notes that have comments with writer equals that user.").contains("that have any comments")
+}
