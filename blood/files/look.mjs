@@ -350,7 +350,7 @@ function looking() {
   /** Whether this is told to somebody who doesn't see the page. That may wait until nothing has changed for a moment. */
   async function told(text) {
     for (let i = 0; i < 40; i++) {
-      if (read().all.some((x) => x.k === 'alert' && x.text.includes(text))) return true
+      if (read().all.some((x) => x.k === 'alert' && x.text === text)) return true
       await new Promise((r) => later(r, 50))
     }
     return false

@@ -113,6 +113,7 @@ fn Screen.look_for(mut x: Screen, start: Vec<given.World>, typed: Vec<Vec<given.
         let other = start[start.len() - 1].clone()
         k.put(x, w)
         x.sees(w, typed, i, nothing, "", mut k, mut out)
+        k.told("many ${l.seeks.set}", x.how_many(w, x.shows[i]))
         if !l.seeks.search.is_empty() {
             let box = here.boxed(l.seeks.label)
             let words: Vec<str> = []

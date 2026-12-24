@@ -4,7 +4,8 @@
  */
 @layer given {
   .find { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; margin: 0 0 .75rem; }
-  .find label { flex: 1 1 10rem; min-width: 0; display: grid; gap: .25rem; }
+  .find label { flex: 1 1 8rem; min-width: 0; display: grid; gap: .25rem; }
+  .find label:last-of-type { flex-basis: 10rem; }
   .find label:has([type='search']) { flex-basis: 100%; }
   .find :is(input, select) { width: 100%; }
   .found { margin: 0 0 .5rem; color: var(--quiet, GrayText); font-variant-numeric: tabular-nums; }

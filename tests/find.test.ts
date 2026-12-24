@@ -1,8 +1,10 @@
 // What someone can look for in a list: what the sentences mean, what is refused, and what a person can do with it in a real browser.
 // design/find/README.md says what each part of it promises.
 import { afterAll, describe, expect, test } from 'bun:test'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { compile } from 'svelte/compiler'
-import { ask, build, lift, now, own, read, ReadError, says, units, write } from './given'
+import { ask, build, copied, given, givenToo, lift, now, own, read, ReadError, says, units, write } from './given'
 import { dir, lock } from './helpers'
 import { pageOf } from './page'
 import { browser, type Tab } from './tab'
@@ -240,4 +242,49 @@ describe('given lift', () => {
     expect(back.unknown.some((x) => x.includes('const theFound'))).toBe(true)
     expect(back.sentences.some((x) => x.startsWith('Show a search box'))).toBe(false)
   })
+})
+
+const LOOK = ['build', 'app.given', '--to', 'svelte', '--out', 'out', '--upto', '1', '--look']
+describe.skipIf(!open)('given build --look', () => {
+  // What is broken in each: a file of the page, what is in it, and what is there instead.
+  const mistakes: [string, string, string, string][] = [
+    ['takes any word for enough', 'find.ts', 'words.every', 'words.some'],
+    ['looks at capitals', 'find.ts', '? text.toUpperCase()', '? text'],
+    ['looks at accents', 'find.ts', ".replace(/[\\u0300-\\u036f]/g, '')", ''],
+    ['finds only whole texts', 'find.ts', 'x.includes(w)', 'x === w'],
+    ['filters the wrong way around', 'find.ts', '!chosen || chosen ===', '!chosen || chosen !=='],
+    ['has an order that is another', 'Issues.svelte', "sort === \"-points\" ? b.points - a.points", "sort === \"-points\" ? a.points - b.points"],
+    ['puts what has no date first', 'find.ts', '!a ? 1 : !b ? -1', '!a ? -1 : !b ? 1'],
+    ['shows one too many', 'Issues.svelte', '.slice(0, $theSearch.shown)', '.slice(0, $theSearch.shown + 1)'],
+    ['shows one more each time', 'find.ts', 'now.shown + step', 'now.shown + 1'],
+    ['says that there is nothing when nothing matches', 'Issues.svelte', "{narrows($theSearch) ? 'Nothing matches.' : 'Nothing here.'}", 'Nothing here.'],
+    ['does nothing on Back', 'find.ts', "addEventListener('popstate', back)", 'void back'],
+    ['leaves it out of the address', 'find.ts', "put('search', now.search.trim() && now.search)", ''],
+    ['tells a screen reader nothing', 'find.ts', 'place.textContent = text }, 500)', "place.textContent = '' }, 500)"],
+    ['counts wrong', 'find.ts', 'if (found > asked.shown)', 'if (false)'],
+    ['clears only some of it', 'find.ts', "asks({ search: '', by", "asks({ search: 'x', by"],
+    ['calls the box something else', 'Issues.svelte', '<label>Search issues by title and author', '<label>Search'],
+  ]
+  test('passes a page that is right, and catches every one that is wrong', async () => {
+    const at = dir()
+    mkdirSync(at, { recursive: true })
+    writeFileSync(join(at, 'app.given'), `${ISSUES}${ALL.join('\n').replace('5 issues', '3 issues')}`)
+    expect(given(LOOK, at)).toMatchObject({ code: 0, err: '' })
+    const missed: string[] = []
+    const left = [...mistakes]
+    const next = async () => {
+      for (let m = left.shift(); m; m = left.shift()) {
+        const [what, file, from, to] = m
+        const d = copied(at, dir())
+        const path = join(d, 'out', file)
+        const was = readFileSync(path, 'utf8')
+        if (!was.includes(from)) { missed.push(`${what}: nothing in ${file} to change`); continue }
+        writeFileSync(path, was.replace(from, () => to))
+        const r = await givenToo(LOOK, d)
+        if (!r.err.startsWith('The page does not show or do what the sentences say:\n')) missed.push(`${what}: ${r.out.slice(-200)}${r.err}`)
+      }
+    }
+    await Promise.all([next(), next(), next()])
+    expect(missed).toEqual([])
+  }, 900_000)
 })

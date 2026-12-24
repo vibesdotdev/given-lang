@@ -82,7 +82,7 @@ fn found_in(v: std.json.Value) -> Found fails { given.Odd } {
 
 /// A page as it was found, and what of it has been accounted for. `said` has all the words on it one after the other, and `at` where those of
 /// each part begin. What is accounted for is wiped out there. `stop`: where the next part begins that isn't inside this one.
-struct OnPage { all: Vec<Found>, used: Vec<bool>, said: Vec<u8>, at: Vec<u64>, stop: Vec<u64>, heard: Vec<(u64, u64)>, boxes: Vec<Rect> = [], extra: Vec<(str, str)> = [], keys: Vec<str> = [], undone: bool = false, careful: bool = false }
+struct OnPage { all: Vec<Found>, used: Vec<bool>, said: Vec<u8>, at: Vec<u64>, stop: Vec<u64>, heard: Vec<(u64, u64)>, boxes: Vec<Rect> = [], extra: Vec<(str, str)> = [], none: Vec<(str, bool, str)> = [], keys: Vec<str> = [], undone: bool = false, careful: bool = false }
 const WIPED: u8 = 1
 
 fn OnPage.of(page: std.json.Value) -> OnPage fails { given.Odd } {
@@ -219,10 +219,12 @@ fn OnPage.leave(mut x: OnPage, key: str, from: u64, to: u64, facts: Vec<str>) {
     x.wipe((from, to))
 }
 /// How often each was there, of all the times it could have been. Told is what had happened when it was first seen.
-struct Extras { times: Map<str, u64>, all: Vec<Extra> = [] }
+/// `none`: what an empty list says, and whether that is because of what someone looked for.
+struct Extras { times: Map<str, u64>, all: Vec<Extra> = [], none: Vec<(str, bool, str)> = [] }
 struct Extra { key: str, text: str, times: u64, told: str }
 fn Extras.new() -> Extras { Extras { times: Map.new<str, u64>() } }
 fn Extras.add(mut e: Extras, x: OnPage, told: str) {
+    for y in x.none { if !e.none.contains(y) { e.none.push(y.clone()) } }
     for k in x.keys { let n = e.times.get(k) ?? 0; e.times.insert(k.clone(), n + 1) }
     for y in x.extra {
         if (e.all.find_index({ z => z.key == y.0 && z.text == y.1 })) is .Some(at) { e.all[at].times += 1 } else { e.all.push(Extra { key: y.0.clone(), text: y.1.clone(), times: 1, told: told.clone() }) }
@@ -230,6 +232,7 @@ fn Extras.add(mut e: Extras, x: OnPage, told: str) {
 }
 /// The first that comes and goes with what the page is about.
 fn Extras.wrong(e: Extras) -> Option<str> {
+    for y in e.none { if y.1 { for z in e.none { if !z.1 && z.0 == y.0 && z.2 == y.2 { return .Some("when nothing in ${y.0} is what someone looks for, it says \"${y.2}\", the same as when there is nothing at all") } } } }
     for y in e.all { if y.times < (e.times.get(y.key) ?? 0) { return .Some("${y.told}: ${y.key} says \"${y.text}\", and no sentence says to show that") } }
     .None
 }
@@ -388,7 +391,7 @@ fn OnPage.part(mut x: OnPage, m: Wanted, mut s: Scope, facts: Vec<str>) -> Optio
         }
         .List { title, lines, asks } => {
             if x.asked(asks, mut s) is .Some(why) { return .Some(why) }
-            if x.list(title, lines, mut s, facts) is .Some(why) { return .Some(why) }
+            if x.list(title, lines, asks.clear, mut s, facts) is .Some(why) { return .Some(why) }
             if !asks.more.is_empty() {
                 let .Some(i) = x.named(span(s.from, s.to).filter { i => x.all[i].kind == .Press && !x.used[i] && !x.within(i, .Row) && !x.within(i, .Form) }, asks.more) else { return .Some("there is no button \"${asks.more}\" after $title") }
                 x.used[i] = true
@@ -412,7 +415,7 @@ fn OnPage.asked(mut x: OnPage, want: Asks, mut s: Scope) -> Option<str> {
 }
 fn Rect.with(a: Rect, b: Rect) -> Rect { Rect { l: std.num.min(a.l, b.l), t: std.num.min(a.t, b.t), r: std.num.max(a.r, b.r), b: std.num.max(a.b, b.b) } }
 
-fn OnPage.list(mut x: OnPage, title: str, lines: Vec<WantedLine>, mut s: Scope, facts: Vec<str>) -> Option<str> {
+fn OnPage.list(mut x: OnPage, title: str, lines: Vec<WantedLine>, narrowed: bool, mut s: Scope, facts: Vec<str>) -> Option<str> {
     let head = x.next(s, .Heading, title)
     let .Some(l) = x.next(s, .List, title) else {
         if head is .Some(h) { if lines.is_empty() {
@@ -430,6 +433,7 @@ fn OnPage.list(mut x: OnPage, title: str, lines: Vec<WantedLine>, mut s: Scope, 
     let bare = lines.is_empty() && !rows.any { r => span(r, x.stop[r]).any { i => x.under(i, r) && (x.all[i].kind == .Press || is_box(x.all[i].kind)) } }
     if bare { // something may be said in place of the lines, but not of anything that is there
         for f in facts { if x.find(x.at[l], x.at[x.stop[l]], f, false).is_some() { return .Some("$title should be empty, and says \"${x.words(x.at[l], x.at[x.stop[l]])}\"") } }
+        x.none.push((title.clone(), narrowed, x.words(x.at[l], x.at[x.stop[l]])))
         x.leave("the empty list \"$title\"", x.at[l], x.at[x.stop[l]], facts)
     } else {
         for i in 0..lines.len() {

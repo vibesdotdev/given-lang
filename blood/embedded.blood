@@ -412,7 +412,7 @@ function looking() {
   /** Whether this is told to somebody who doesn't see the page. That may wait until nothing has changed for a moment. */
   async function told(text) {
     for (let i = 0; i < 40; i++) {
-      if (read().all.some((x) => x.k === 'alert' && x.text.includes(text))) return true
+      if (read().all.some((x) => x.k === 'alert' && x.text === text)) return true
       await new Promise((r) => later(r, 50))
     }
     return false
@@ -1033,7 +1033,8 @@ pub const TARGET_2: str = r#"/*
  */
 @layer given {
   .find { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; margin: 0 0 .75rem; }
-  .find label { flex: 1 1 10rem; min-width: 0; display: grid; gap: .25rem; }
+  .find label { flex: 1 1 8rem; min-width: 0; display: grid; gap: .25rem; }
+  .find label:last-of-type { flex-basis: 10rem; }
   .find label:has([type='search']) { flex-basis: 100%; }
   .find :is(input, select) { width: 100%; }
   .found { margin: 0 0 .5rem; color: var(--quiet, GrayText); font-variant-numeric: tabular-nums; }
