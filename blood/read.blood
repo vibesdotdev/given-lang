@@ -1197,7 +1197,7 @@ fn Reader.free(r: Reader, name: str) fails { Trouble } {
 fn Reader.unsaid(r: Reader, name: str) fails { Trouble } {
     if name == "me" { fail r.not("\"me\" is whoever is signed in", "Choose another name here.") }
     let old = if r.spec.view_at(name) is .Some(v) { r.spec.views[v].n.clone() } else if r.spec.number_at(name) is .Some(v) { r.spec.numbers[v].n.clone() } else { return }
-    fail r.not("\"$name\" already means something (statement $old)", if old.contains(" ") { "Choose another name here." } else { "To change it, append \"Instead of statement $old, …\"." })
+    fail r.not("\"$name\" already means something (statement $old)", if old.contains(" ") { "Choose another name here." } else { "Change that one, or append \"Instead of statement $old, …\"." })
 }
 fn Reader.starts_number(r: Reader) -> bool { (r.peek(0) == "number" && r.peek(1) == "of") || r.peek(0) == "total" }
 
@@ -1418,7 +1418,7 @@ fn Reader.told(mut r: Reader) -> Meaning fails { Trouble } {
         for s in r.spec.statements { if "${s.n}" == of { fail r.not(if s.forgotten_by > 0 { "statement $of was replaced by statement ${s.forgotten_by}" } else { "statement $of never refuses anything" }, if s.forgotten_by > 0 { "" } else { "What refuses is \"Only … when …\", \"Never allow …\", or what something belongs to." }) } }
         fail r.not("there is no earlier ${statement_said(of)}", "")
     }
-    for t in r.spec.tells { if t.m.of == of && !t.n.contains(" ") { fail r.not("statement ${t.n} already says what to say then", "To change it, append \"Instead of statement ${t.n}, …\".") } }
+    for t in r.spec.tells { if t.m.of == of && !t.n.contains(" ") { fail r.not("statement ${t.n} already says what to say then", "Change that one, or append \"Instead of statement ${t.n}, …\".") } }
     .Told { m: OwnWords { of, text } }
 }
 /// Can this statement say no? What something belongs to does so by itself.
@@ -1546,7 +1546,7 @@ fn Reader.example(mut r: Reader) -> Meaning fails { Trouble } {
 fn Reader.head(mut r: Reader) -> Meaning fails { Trouble } {
     let what = if r.eat("page is called") { "called" } else if r.eat("page is about") { "about" } else if r.eat("page is at") { "at" } else if r.eat("page has picture") { "picture" } else { "" }
     if what.is_empty() { fail r.not("I can't say that about a page ${r.at()}", "A page is called, is about and is at something, and has a picture.") }
-    for p in r.spec.page { if p.m is .Head { what: old, .. } { if old == what { fail r.not("statement ${p.n} already says that about the page", "To change it, append \"Instead of statement ${p.n}, …\".") } } }
+    for p in r.spec.page { if p.m is .Head { what: old, .. } { if old == what { fail r.not("statement ${p.n} already says that about the page", "Change that one, or append \"Instead of statement ${p.n}, …\".") } } }
     let text = r.toks[r.i].raw.clone()
     r.i += 1
     if text.is_empty() { fail r.not("there is nothing between the quotes", "") }

@@ -127,7 +127,7 @@ fn Moving.into(mut m: Moving, n: str, what: Vec<Shown>, title: Option<str>) fail
 }
 /// Nothing goes in two places.
 fn Moving.only_there(m: Moving, n: str, what: Vec<Shown>, ids: Vec<u64>) fails { Misplaced } {
-    for i in 0..ids.len() { for b in m.by { if b.0 == ids[i] { fail m.not(n, "statement ${b.1} already says where ${m.s.shown_said(what[i])} ${if what[i] is .List { .. } | .Its { .. } { "go" } else { "goes" }}", "To change it, append \"Instead of statement ${b.1}, …\".") } } }
+    for i in 0..ids.len() { for b in m.by { if b.0 == ids[i] { fail m.not(n, "statement ${b.1} already says where ${m.s.shown_said(what[i])} ${if what[i] is .List { .. } | .Its { .. } { "go" } else { "goes" }}", "Change that one, or append \"Instead of statement ${b.1}, …\".") } } }
 }
 /// On a page of its own address: `page` is what that is called, or else it is the page of each `thing`.
 fn Moving.onto(mut m: Moving, n: str, what: Vec<Shown>, page: str, thing: str) fails { Misplaced } {
@@ -258,7 +258,7 @@ fn Reader.header(mut r: Reader) -> Meaning fails { Trouble } {
     r.expect("at")?
     r.expect("top")?
     if r.eat("of") { r.expect("page")? }
-    if r.spec.header() is .Some(x) { fail r.not("statement ${x.n} already says that there is a header", "To change it, append \"Instead of statement ${x.n}, …\".") }
+    if r.spec.header() is .Some(x) { fail r.not("statement ${x.n} already says that there is a header", "Change that one, or append \"Instead of statement ${x.n}, …\".") }
     .Header { stays }
 }
 /// `link to "https://…"`: a whole address, or a place on the same site, such as "/help".

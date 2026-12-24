@@ -64,6 +64,30 @@ describe('running an app', () => {
     await until('the end of the server', async () => (await page(at)) === '')
   }, 60000)
 
+  test('a line put above others says what is new, and nobody writes a number in the file but a person', async () => {
+    const x = app({ ...tiny(), 'app.given': 'A todo has a title.\nNever allow more than 3 todos.\nWhen statement 2 refuses, say "Enough."\n' })
+    const p = x.start()
+    const at = await x.address()
+    const now = `A note has a title.\n${readFileSync(join(x.at, 'app.given'), 'utf8')}`
+    writeFileSync(join(x.at, 'app.given'), now)
+    await until('the number', () => /^Line 1 is new: A note has a title\.$[^]*Line 4 said statement 2, which is statement 3 now\.[^]*given fmt app\.given[^]*The app stays as it was/m.test(x.said()))
+    expect([await page(at), readFileSync(join(x.at, 'app.given'), 'utf8')]).toEqual(['app: todos\n', now])
+    given(['fmt', 'app.given'], x.at, x.env)
+    await until('notes', async () => (await page(at)).includes('notes'))
+    p.kill(9)
+  }, 60000)
+  test('at a terminal it puts the number right itself, and builds once', async () => {
+    const x = app({ ...tiny(), 'app.given': 'A todo has a title.\nNever allow more than 3 todos.\nWhen statement 2 refuses, say "Enough."\n' })
+    const p = Bun.spawn(['python3', '-c', 'import pty,sys\npty.spawn(sys.argv[1:])', program, 'run', 'app.given'], { cwd: x.at, env: { ...process.env, ...x.env }, stdin: 'pipe', stdout: Bun.file(join(x.at, 'said')), stderr: 'ignore' })
+    running.push(p)
+    await x.address()
+    writeFileSync(join(x.at, 'app.given'), `A note has a title.\n${readFileSync(join(x.at, 'app.given'), 'utf8')}`)
+    await until('the page', () => /built again/.test(x.said()))
+    expect(readFileSync(join(x.at, 'app.given'), 'utf8')).toContain('When statement 3 refuses')
+    await Bun.sleep(1500)
+    expect(x.said().match(/built again/g)).toHaveLength(1)
+  }, 60000)
+
   test('what nobody could settle is said first, and the app starts; what breaks stops it', async () => {
     const flags = [...'abcdefghijklmnopqrs'].map((x) => `s${x}`)
     const BOXES = `A box has ${flags.map((x) => `a ${x} flag`).join(' and ')}.\nThere are never boxes with ${flags.map((x) => `${x} equals true`).join(' and ')}.\nRefuse anything that would break statement 2.\n`

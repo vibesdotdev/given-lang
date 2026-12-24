@@ -132,10 +132,11 @@ priv fn Together.held(t: Together, spec: given.english.Spec, page: str, server: 
 fn Together.build_command(t: Together, path: str, spec: given.english.Spec, mut lock: given.english.Lock, upto: u64, dir: str, looking: bool, p: Paint, mut out: Printed) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Net, std.sys.Stdio } fails { Odd, Halt, given.english.Stopped, std.sys.IoError } {
     if looking { fail Halt { why: "A page beside a server can't be looked at yet. Without the server it can: --to ${t.page.name} --look" } }
     let at = whole_path(if dir.is_empty() { "out/${given.english.base_name(app_name(path))}" } else { dir })?
-    let both = t.build(path, spec, at, mut lock, upto)?
+    let both = try { t.build(path, spec.by_name(), at, mut lock, upto)? } catch { Halt { why, code } => fail Halt { why: spec.in_numbers(why), code }, given.english.Stopped { why } => fail Halt { why: spec.in_numbers(why) }, _ => ? }
     let b = both.all()
-    if !b.wrong.is_empty() { fail Halt { why: "${p.with(31, "Nothing was written: together, ${t.said()} don't do what the sentences say.")}\n${b.wrong}" } }
+    if !b.wrong.is_empty() { fail Halt { why: "${p.with(31, "Nothing was written: together, ${t.said()} don't do what the sentences say.")}\n${spec.in_numbers(b.wrong)}" } }
     if !b.broken.is_empty() { fail Halt { why: "${p.with(31, "Nothing was written, because this can't be made into an app:")}\n  ${b.broken}" } }
+    lock.remember(lock.latest(), true)
     save(path, lock)?
     out.line("\n${t.said()}: ${b.written.len()} written, ${b.kept} unchanged${if b.removed.is_empty() { "" } else { ", ${b.removed.len()} removed" }}  ${p.dim(at)}")
     for f in b.written { out.line("  wrote $f") }

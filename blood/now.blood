@@ -1,6 +1,6 @@
 namespace given.english
 
-// A file only grows, so after a while most of it is history. This is the other way to look at it: the program as it is
+// A file can keep its history, with "Instead of statement 4, …", and after a while most of it is that. This is the other way to look at it: the program as it is
 // now, in the clear form, put in the order a person would read it in.
 
 /// One thing that is so, and the statements that say it.
@@ -219,7 +219,7 @@ pub fn Spec.why(s: Spec, n: u64, known: Vec<Remembered>, words: Lock, look: Look
     if told.is_empty() { if s.own_words("${last.n}") is .Some(x) { told.push(x) } }
     under(look, "Whoever is refused by it is told:", once(told), mut out)
     let own: Vec<str> = []
-    for k in all { if words.said(s.statements[k - 1]) is .Some(w) { own.push(w.words.clone()); if !w.missing.is_empty() { own.push("What is missing: ${w.missing}") } } }
+    for k in all { if words.said(s.statements[k - 1], s.names) is .Some(w) { own.push(w.words.clone()); if !w.missing.is_empty() { own.push("What is missing: ${w.missing}") } } }
     under(look, "As you wrote it:", own, mut out)
     let was: Vec<str> = []
     for k in all {

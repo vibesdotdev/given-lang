@@ -168,7 +168,7 @@ A Given sentence has one meaning and no code behind it. Gherkin gives examples; 
 also rules, tried on every small case.
 
 *Warning:* In [a survey of 75 people who use such files](https://lepebina.github.io/maintaining.pdf), size and repetition were what hurt.
-Given's files only grow, so it is more exposed to this, and has no view yet of only what is in force.
+A Given file can be edited like any other. One that keeps its history, with "Instead of statement 4, …", is more exposed to this, and `given now` shows only what is in force.
 
 ### Datalog, Prolog and Eve
 

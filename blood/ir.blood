@@ -156,7 +156,7 @@ pub enum Meaning {
     Unsettled { text: str }, // what someone asked for in words that nothing here can say exactly yet
 }
 
-/// `n` is its place in the file, which never changes because the file only grows.
+/// `n` is its place in the file as it is now. What it is called however the file changes is in `Spec.names`: edits.blood.
 /// `counts`: the numbers in it that count nobody's own, and whether it said "all".
 pub struct Statement { n: u64, line: u64, words: str, meanings: Vec<Meaning>, forgotten_by: u64 = 0, counts: Vec<(Expr, bool)> = [] }
 
@@ -194,6 +194,8 @@ pub struct Spec {
     buttons: Vec<Own<Button>> = [],
     examples: Vec<Own<Example>> = [],
     place: Option<(str, str)> = .None, // where it is today, and the statement that says so
+    names: Vec<(str, str)> = [], // the names of statements that aren't called after their place, as "5" and "4", or "accounts 5" and "accounts 4"
+    since: Since = Since {}, // what is different since it was last built
 }
 
 /// Has this a place of its own on the page? A button that each of a set has is wherever they are.

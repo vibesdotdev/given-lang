@@ -2,8 +2,9 @@ namespace given.english
 
 // Remembers what has been accepted, proved and generated, so only what a change affects is redone. The record is
 // beside the file, as `name.given.lock`:
-//   statements  the meaning of each accepted statement; these can be reworded but not changed
-//   checks      results, by everything that could affect them
+//   statements  what each statement meant when it was last built, and beside that its words, and its name where that isn't its place: edits.blood
+//   seen        the same as it was last looked at, if that is different
+//   checks      results, by everything that could affect them. What they say of statements goes by their names, so they stay right when those move
 //   built       for each target, what was written in each file, and whether it was held to the checker
 //   words       what someone wrote before "given fmt" made it clear
 
@@ -12,7 +13,7 @@ const CHECKER: u64 = 11 // goes up when what a check means changes, so that old 
 
 pub struct Agreed { key: str, cases: u64, missed: Vec<str> = [] }
 pub struct Output { target: str, files: Vec<(str, str)>, agrees: Option<Agreed> } // each file, and the hash of what was written in it
-pub struct Lock { statements: Vec<str> = [], checks: Vec<(str, given.Verdict)> = [], built: Vec<Output> = [], proofs: Vec<(str, Kept)> = [], words: Vec<Said> = [] } // proofs.blood says what is in "proofs"
+pub struct Lock { was: Ledger = Ledger {}, seen: Option<Ledger> = .None, checks: Vec<(str, given.Verdict)> = [], built: Vec<Output> = [], proofs: Vec<(str, Kept)> = [], words: Vec<Said> = [] } // proofs.blood says what is in "proofs"
 /// What someone wrote before "given fmt" made it clear, and the statement that is there now. `means` tells that statement from
 /// any other, wherever it is. `missing` is what kept it from being settled. `left`
 /// is why it is not asked about again: "asked" if a model could not settle it, and "told" if someone said to leave it.
@@ -189,6 +190,7 @@ pub struct Remembered { n: str, implied: bool, title: str, key: str, from: str =
 /// Every promise, and what is already known about it. Works nothing out, so it is quick.
 pub fn remembered(spec: Spec, lock: Lock, upto: u64, locks: Vec<(str, Lock)>) -> Vec<Remembered> fails { given.Odd } {
     let c = lower(spec)
+    let called = lower(spec.by_name()) // for the keys, which are the same wherever a statement is
     let m = given.Machine.new(c)?
     let out: Vec<Remembered> = []
     for i in 0..m.promises.len() {
@@ -200,17 +202,17 @@ pub fn remembered(spec: Spec, lock: Lock, upto: u64, locks: Vec<(str, Lock)>) ->
         for k in 0..c.everys.len() { if r.everys[k] { ns.push(c.everys[k].n.clone()) } }
         for k in 0..c.buttons.len() { if r.buttons[k] { ns.push(c.buttons[k].n.clone()) } }
         let home = home_of(ns)
-        let x = Remembered { n: c.promises[i].n.clone(), implied: i >= spec.promises.len(), title: given.titled(m.promises[i]), key: slice_key(c, r, "", i, upto, "")?, old: .None }
+        let x = Remembered { n: c.promises[i].n.clone(), implied: i >= spec.promises.len(), title: given.titled(m.promises[i]), key: slice_key(called, r, "", i, upto, "")?, old: .None }
         if !home.is_empty() {
-            let there = slice_key(c, r, "", i, upto, home)?
+            let there = slice_key(called, r, "", i, upto, home)?
             for l in locks { if l.0 == home { if l.1.kept(there) is .Some(v) { if v.holds {
                 let settled = v.clone()
-                settled.needs = v.needs.map { n => "$home $n" }
+                settled.needs = v.needs.map { n => spec.number_of("$home $n") }
                 x.from = home.clone()
                 x.old = .Some(settled)
             } } } }
         }
-        if x.from.is_empty() { x.old = lock.kept(x.key) }
+        if x.from.is_empty() { x.old = lock.told(spec, x.key) }
         out.push(x)
     }
     // What gave up because of all there was to do may be found now that there is less.
@@ -237,6 +239,7 @@ pub fn check_all(spec: Spec, mut lock: Lock, upto: u64, locks: Vec<(str, Lock)>,
     let known = remembered(spec, lock, upto, locks)?
     if longer { for i in 0..known.len() { if known[i].old is .Some(v) { if v.short_looked() { known[i].old = .None } } } }
     let c = lower(spec)
+    let called = lower(spec.by_name())
     let m = given.Machine.new(c)?
     let among = among_all(known)?
     let used: Vec<(str, given.Verdict)> = []
@@ -246,8 +249,8 @@ pub fn check_all(spec: Spec, mut lock: Lock, upto: u64, locks: Vec<(str, Lock)>,
     let of: Vec<Option<u64>> = [] // which promise each is about
     for i in 0..known.len() { if !skip.contains(known[i].title) && known[i].old.is_none() { jobs.push(given.Job { m: m.clone(), promise: .Some(i) }); of.push(.Some(i)) } }
     let settles = (!spec.rules.is_empty() || (spec.guards.any { g => !g.m.settled }) || !spec.refuses.is_empty() || !spec.everys.is_empty()) && !skip.contains(FINISH)
-    let key = if settles { slice_key(c, given.Reach.everything(m), "\"settles\"", 0, upto, "")? } else { "" }
-    let old = lock.kept(key)
+    let key = if settles { slice_key(called, given.Reach.everything(m), "\"settles\"", 0, upto, "")? } else { "" }
+    let old = lock.told(spec, key)
     if old is .Some(v) { if v.stale(among) || (longer && (v.short_looked() || stopped_looking(v))) { old = .None } }
     if settles && old.is_none() { jobs.push(spec.settling()?); of.push(.None) }
     let purse = given.Purse.new(upto, longer)
@@ -283,11 +286,11 @@ pub fn check_all(spec: Spec, mut lock: Lock, upto: u64, locks: Vec<(str, Lock)>,
     if !spec.sees.is_empty() && !skip.contains(FINDS_OUT) {
         let j = Json.new()
         j.open('[')
-        j.core(c.as_first_said())
+        j.core(called.as_first_said())
         j.number(upto.to_i64())
         j.close(']')
         let key = hash(j.out, false)?
-        let old = lock.kept(key)
+        let old = lock.told(spec, key)
         if longer { if old is .Some(v) { if stopped_looking(v) { old = .None } } }
         let v = if old is .Some(v) { v.clone() } else { spec.finds_out(upto, longer)? }
         v.title = FINDS_OUT
@@ -300,15 +303,15 @@ pub fn check_all(spec: Spec, mut lock: Lock, upto: u64, locks: Vec<(str, Lock)>,
         j.key("example")
         j.example(x)
         j.close('}')
-        let key = slice_key(c, given.Reach.whole(m), std.text.from_utf8_lossy(j.out), 0, 0, "")?
-        let old = lock.kept(key)
+        let key = slice_key(called, given.Reach.whole(m), std.text.from_utf8_lossy(j.out), 0, 0, "")?
+        let old = lock.told(spec, key)
         let v = if old is .Some(v) { v.clone() } else { spec.follow(x.n, x.m)? }
         v.title = "Example ${x.n}"
         used.push((key, v.clone()))
         out.push(Checked { v, kept: old.is_some() })
     }
     if skip.is_empty() { lock.checks = [] }
-    for u in used { if (lock.checks.find_index { x => x.0 == u.0 }).is_none() { lock.checks.push(u.clone()) } }
+    for u in used { if (lock.checks.find_index { x => x.0 == u.0 }).is_none() { lock.checks.push((u.0.clone(), spec.kept_as(u.1))) } }
     out
 }
 const FINISH: str = "The sentences finish, and never disagree with each other"
@@ -342,38 +345,21 @@ fn Spec.shape(s: Spec) -> str fails { given.Odd } {
     j.close(']')
     std.text.from_utf8_lossy(j.out)
 }
+/// What is known about this, with the numbers that statements have now.
+fn Lock.told(l: Lock, s: Spec, key: str) -> Option<given.Verdict> { if l.kept(key) is .Some(v) { .Some(s.told_now(v)) } else { .None } }
 fn Lock.kept(l: Lock, key: str) -> Option<given.Verdict> { for x in l.checks { if x.0 == key { return .Some(x.1.clone()) } }; .None }
 
-/// Accepted statements may be reworded, never changed or taken away: later ones refer to them.
-pub fn changed_history(spec: Spec, lock: Lock) -> Vec<str> fails { given.Odd } {
-    let now = meanings_of(spec)?
-    let out: Vec<str> = []
-    for i in 0..lock.statements.len() {
-        let n = i + 1
-        if i >= now.len() { out.push("Statement $n is gone. To drop it, put it back and append \"Forget statement $n.\"") }
-        else if now[i] != lock.statements[i] && lock.statements[i] != unsettled_meaning(spec.statements[i])? { out.push("Statement $n no longer means what it did. Put it back and append \"Instead of statement $n, …\"") }
-    }
-    out
-}
+/// What each statement means. One that points at another says the name of that, so it means the same when only numbers change.
 pub fn meanings_of(spec: Spec) -> Vec<str> fails { given.Odd } {
     let out: Vec<str> = []
     for s in spec.statements {
         let j = Json.new()
         j.open('[')
-        for m in s.meanings { if m is .Unsettled { .. } { j.meaning(.Unsettled { text: "" }) } else { j.meaning(m) } }
+        for m in s.named(spec.names).meanings { if m is .Unsettled { .. } { j.meaning(.Unsettled { text: "" }) } else { j.meaning(m) } }
         j.close(']')
         out.push(hash(j.out, false)?)
     }
     out
-}
-/// What this statement would have been while nothing was settled about it. Nothing can rest on that, so it may still become anything.
-fn unsettled_meaning(s: Statement) -> str fails { given.Odd } {
-    let j = Json.new()
-    j.open('[')
-    if !s.meanings.is_empty() { if s.meanings[0] is .Forget { .. } { j.meaning(s.meanings[0]) } }
-    j.meaning(.Unsettled { text: "" })
-    j.close(']')
-    hash(j.out, false)?
 }
 /// Tells a statement from every other, also from others that are not settled.
 pub fn mark_of(s: Statement) -> str {
@@ -384,9 +370,10 @@ pub fn mark_of(s: Statement) -> str {
     hash_text(j.out)
 }
 /// What was written before this statement was made clear, if that is known.
-pub fn Lock.said(l: Lock, s: Statement) -> Option<Said> {
-    let mark = mark_of(s)
-    for w in l.words { if w.n == s.n && w.means == mark { return .Some(w.clone()) } }
+pub fn Lock.said(l: Lock, s: Statement, names: Vec<(str, str)>) -> Option<Said> {
+    let own = s.named(names)
+    let mark = mark_of(own)
+    for w in l.words { if w.n == own.n && w.means == mark { return .Some(w.clone()) } }
     for w in l.words { if w.means == mark { return .Some(w.clone()) } } // it was written further up or down
     .None
 }
@@ -419,7 +406,8 @@ fn Json.verdict(mut j: Json, v: given.Verdict) {
 pub fn Lock.text(l: Lock) -> str fails { given.Odd } {
     let j = Json.new()
     j.open('{')
-    j.texts("statements", l.statements)
+    j.ledger(l.was)
+    if l.seen is .Some(s) { j.key("seen"); j.open('{'); j.ledger(s); j.close('}') }
     j.key("checks")
     j.open('{')
     for c in l.checks { j.key(c.0); j.verdict(c.1) }
@@ -495,7 +483,7 @@ fn upto_of(v: std.json.Value) -> given.Upto fails { given.Odd } {
 }
 pub fn Lock.read(text: str) -> Lock fails { given.Odd } {
     let v = std.json.decode_value_bytes(text, 64) ?? { fail given.Odd { what: "The lock file is not JSON. Put it back as it was, or delete it to accept everything as it is now." } }
-    let l = Lock { statements: strs(v, "statements")? }
+    let l = Lock { was: read_ledger(v)?, seen: if given.member(v, "seen") is .Some(s) { .Some(read_ledger(s)?) } else { .None } }
     if given.need(v, "checks")? is .Object { keys, values } { for i in 0..keys.len() {
         let x: view std.json.Value = values[i]
         let status = given.text_of(x, "status")?
