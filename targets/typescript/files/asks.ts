@@ -4,7 +4,7 @@
 type Row = { id: number }
 type Said = { me: number; world: Record<string, Record<string, unknown>[]>; sets: Record<string, number[]>; numbers: Record<string, number> }
 type News = { run?: string; turn?: number; view?: Said }
-type Answer = News & { done?: true; refused?: string; statement?: string; gone?: string; cannot?: string; failed?: string }
+type Answer = News & { done?: true; removed?: { set: string; id: number }[]; refused?: string; statement?: string; gone?: string; cannot?: string; failed?: string }
 /** A day, written 2026-12-23, or '' for none. In this form the order of the text is the order of the days. */
 export type Day = string
 
@@ -30,8 +30,15 @@ let words = { away: '', late: '' }
 const to = (path: string) => `${where}/given/${path}${as ? `?as=${as}` : ''}`
 
 const lists: There<any>[] = []
+const older = (x: News, than: { run?: string; turn?: number }) => x.run === than.run && x.turn! <= than.turn!
+/** How many answers are on their way. Until the last of them is there nobody knows who removed what is missing in the news, so that waits. */
+let pending = 0
+let held: News | undefined
+const lacks = (next: Said) => Object.entries(view.world).some(([name, all]) => { const now = new Set(next.world[name]?.map((r) => r.id)); return all.some((r) => !now.has(r.id)) })
 function take(said: News, by: number) {
-  if (!said.view || by !== as || (said.run === last.run && said.turn! <= last.turn)) return
+  if (!said.view || by !== as || older(said, last)) return
+  if (pending && lacks(said.view)) { if (!held || !older(said, held)) held = said; return }
+  if (held && !older(held, said)) held = undefined // which is from before this
   last = { run: said.run!, turn: said.turn! }
   view = said.view
   for (const l of lists) l.read()
@@ -50,10 +57,28 @@ function why(value: string, statement = '') { refusal.value = value; refusal.sta
 /** How long to wait for an answer, how often to ask again, and how long the server may say nothing at all before it counts as gone. */
 const WAIT = 10_000, TRIES = 3, SILENCE = 40_000
 const adding = new Map<string, Promise<boolean>>()
-/** Asks for a change, and says whether it was made. Asking again has the same `once`, so that nothing is ever done twice. */
-async function ask(what: { do: string; [key: string]: unknown }): Promise<boolean> {
-  const by = as, body = JSON.stringify({ ask: what, once: crypto.randomUUID() })
-  let answer: Answer = { failed: words.away }
+const gone = new Map<string, Set<number>>()
+/** Did something that was asked for here remove this one, by itself or by a "whenever"? */
+export const removedHere = (list: There<any>, id: number): boolean => !!gone.get(list.name)?.has(id)
+let looking: { answer?: Promise<Answer> } | undefined
+/** What a change would remove, after every sentence had its say. Nothing is changed. When it would be refused that is said, and there is no answer. */
+export async function would(work: () => unknown): Promise<((list: There<any>, id: number) => boolean) | undefined> {
+  const mine: { answer?: Promise<Answer> } = (looking = {})
+  try { work() } finally { looking = undefined }
+  const answer = await mine.answer
+  return answer?.done && ((list, id) => !!answer.removed?.some((r) => r.set === list.name && r.id === id))
+}
+type What = { do: string; [key: string]: unknown }
+/** Asks for a change, and says whether it was made. */
+async function ask(what: What): Promise<boolean> {
+  if (looking) { looking.answer = send(what, true); return true }
+  return !!(await send(what)).done
+}
+/** Asking again has the same `once`, so that nothing is ever done twice. */
+async function send(what: What, dry = false): Promise<Answer> {
+  const by = as, body = JSON.stringify({ ask: what, once: crypto.randomUUID(), ...(dry && { dry }) })
+  let answer: Answer = { failed: dry ? words.late : words.away }
+  pending++
   for (let i = 0; i < TRIES; i++) {
     if (i) await new Promise((r) => setTimeout(r, 300 * i))
     try {
@@ -61,9 +86,12 @@ async function ask(what: { do: string; [key: string]: unknown }): Promise<boolea
       break
     } catch { /* It may have been done all the same. Asking again then says so. */ }
   }
+  pending--
+  if (!dry) for (const { set, id } of answer.removed ?? []) gone.set(set, (gone.get(set) ?? new Set()).add(id))
   take(answer, by)
+  if (held && !pending) { const h = held; held = undefined; take(h, by) }
   why(answer.refused ?? answer.gone ?? answer.cannot ?? answer.failed ?? '', answer.statement)
-  return !!answer.done
+  return answer
 }
 /** Adding the same again while it is still being added is one press too many. */
 function add(what: { do: string; set: string; with: object }): Promise<boolean> {
@@ -109,6 +137,9 @@ class Me extends Live<number> {
   /** While you try it, this one is asking. A server that people use doesn't listen to that. */
   signIn(id: number): void { if (id === as) return; as = id; last = { run: '', turn: 0 }; follow(); void look() }
 }
+class Known extends Live<boolean> { protected now() { return !!last.run } }
+/** Did the server say anything yet? Until it did, nobody knows what isn't there. */
+export const known = new Known()
 export const there = <T extends Row>(name: string, names: Record<string, string>) => new There<T>(name, names)
 export const some = <T extends Row>(name: string, of: There<T>) => new Some<T>(name, of)
 export const total = (name: string) => new Total(name)

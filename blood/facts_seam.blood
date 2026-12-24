@@ -84,6 +84,7 @@ fn Seam.part(mut x: Seam, m: Meaning, n: str) {
             x.beside(t, set)
         }
         .Facts { thing, fields } => { let t = s.named(thing); x.list(t.plural); for f in fields { x.read(t.plural, f) }; x.beside(t, t.plural) }
+        .Ask { thing } => { let t = s.named(thing); if name_field(t) is .Some(called) { x.read(t.plural, called.name) } else { x.list(t.plural) } }
         .PageOf { thing, by, .. } => { let t = s.named(thing); x.list(t.plural); x.read(t.plural, by) }
         _ => {}
     }

@@ -1,11 +1,14 @@
 // Which page an address is, and what going from one to another has to do. It knows nothing about the app, and nothing about Svelte.
 
+import { removedHere } from './logic/given'
+
 /** `by`: there is one for each thing, and this field of it is the last part of its address. */
 export type Page = { at: string; by?: string }
 /** `page` is missing when nothing is at that address. `which` is the last part, for a page there is one of for each. */
 export type Place = { path: string; page?: Page; which?: string }
 
 let pages: Page[] = []
+let first: Page | undefined // the one that "/" shows when none is there
 let place: Place = { path: '/' }
 let moved = false // has someone gone anywhere yet? The browser takes care of the first page itself
 let used = false // has anything on the page had the keyboard?
@@ -13,6 +16,9 @@ let from = '' // where they were before
 let back = false
 let entry = 0
 const heights = new Map<number, number>()
+let going = false // on the way from a page that is gone
+let done = '' // what to say once they are there
+const removed = new Set<string>() // the addresses of what they removed
 const heard = new Set<(p: Place) => void>()
 
 const plain = (path: string) => (path.length > 1 && path.endsWith('/') ? path.slice(0, -1) : path)
@@ -21,29 +27,37 @@ const decoded = (x: string) => { try { return decodeURIComponent(x) } catch { re
 
 export function placeOf(address: string): Place {
   const path = plain(address)
-  const one = pages.find((p) => !p.by && p.at === path)
+  const one = pages.find((p) => !p.by && p.at === path) ?? (path === '/' ? first : undefined)
   if (one) return { path, page: one }
   const each = pages.find((p) => p.by && path.startsWith(start(p)) && path.length > start(p).length && !path.slice(start(p).length).includes('/'))
   return each ? { path, page: each, which: decoded(path.slice(start(each).length)) } : { path }
 }
 /** The address of one of these. Without that field it has none. */
-export const addressOf = (p: Page, one: object) => { const x = p.by && (one as Record<string, unknown>)[p.by]; return x === undefined || x === null || x === '' || x === false ? undefined : start(p) + encodeURIComponent(String(x)) }
+export const addressOf = (p: Page, one: object | undefined) => { const x = p.by && (one as Record<string, unknown> | undefined)?.[p.by]; return x === undefined || x === null || x === '' || x === false ? undefined : start(p) + encodeURIComponent(String(x)) }
 /** Is this the one? As words, so that "/issues/07" is not issue 7. */
-export const isAt = (p: Place, one: object) => String((one as Record<string, unknown>)[p.page?.by ?? '']) === p.which
+export const isAt = (p: Page, one: object, which: string) => String((one as Record<string, unknown>)[p.by ?? '']) === which
 
 export const here = { subscribe(run: (p: Place) => void) { heard.add(run); run(place); return () => void heard.delete(run) } }
+let says = ''
+const listening = new Set<(text: string) => void>()
+/** What they have just done, when the page it was done on is gone. */
+export const told = { subscribe(run: (text: string) => void) { listening.add(run); run(says); return () => void listening.delete(run) } }
+function tell(text: string) { says = text; for (const run of listening) run(text) }
 function show(address: string) {
   const next = placeOf(address)
   if (next.path === place.path) return
   from = place.path
   place = next
+  tell('')
   moved = true
   for (const run of heard) run(place)
 }
 
+const DOES = ['click', 'change', 'submit']
 /** Follows the links to pages of the app, and leaves every other to the browser. */
-export function starts(all: Page[]) {
+export function starts(all: Page[], start: Page) {
   pages = all
+  first = start
   place = placeOf(location.pathname)
   for (const run of heard) run(place)
   entry = history.state?.entry ?? 0
@@ -64,17 +78,20 @@ export function starts(all: Page[]) {
   const pop = (e: PopStateEvent) => {
     back = true
     entry = e.state?.entry ?? entry
+    going = false
     show(location.pathname)
   }
   const touched = () => { used = true }
+  const does = () => tell('')
   const scrolled = () => void heights.set(entry, scrollY)
   const leave = () => { history.scrollRestoration = 'auto' } // a reload stays where it was
   document.addEventListener('click', click)
+  for (const what of DOES) document.addEventListener(what, does, true)
   document.addEventListener('focusin', touched)
   addEventListener('popstate', pop)
   addEventListener('scroll', scrolled, { passive: true })
   addEventListener('pagehide', leave)
-  return () => { document.removeEventListener('click', click); document.removeEventListener('focusin', touched); removeEventListener('popstate', pop); removeEventListener('scroll', scrolled); removeEventListener('pagehide', leave) }
+  return () => { document.removeEventListener('click', click); for (const what of DOES) document.removeEventListener(what, does, true); document.removeEventListener('focusin', touched); removeEventListener('popstate', pop); removeEventListener('scroll', scrolled); removeEventListener('pagehide', leave) }
 }
 
 /**
@@ -82,11 +99,28 @@ export function starts(all: Page[]) {
  * link they had followed.
  */
 export function arrived() {
-  if (!moved) return
+  if (!moved || going) return
+  if (done) { tell(done); done = '' }
   const link = back && [...document.querySelectorAll<HTMLAnchorElement>('main a')].find((a) => plain(a.pathname) === from)
   scrollTo(0, back ? heights.get(entry) ?? 0 : 0)
   if (link) link.focus({ preventScroll: true })
   else heading(document.querySelector('h1'))
+}
+/**
+ * Whoever removes what a page is about is done there. They go back to where they came from, or to `to` when they came straight to it,
+ * and hear that it was removed. `id` and `name` are of what was there until now, if anything was. Says whether they go: anyone else stays, and sees that it is gone.
+ */
+export function leaves(list: Parameters<typeof removedHere>[0], id: number | undefined, name: string, to: string): boolean {
+  if (id !== undefined && removedHere(list, id)) { removed.add(place.path); done = `“${name}” was removed.` }
+  else if (id !== undefined || !back || !removed.has(place.path)) return false // Back never leads to it either
+  going = true
+  queueMicrotask(() => {
+    if (entry > 0) return history.back()
+    going = back = false
+    history.replaceState({ entry }, '', to)
+    show(to)
+  })
+  return true
 }
 export function heading(h: HTMLElement | null) {
   if (!h) return
@@ -95,10 +129,3 @@ export function heading(h: HTMLElement | null) {
 }
 /** The keyboard goes on from here when what it was on is gone. A page that was only just opened has nothing to lose. */
 export function whenLost(h: HTMLElement) { if (used) queueMicrotask(() => { if (document.activeElement === document.body) heading(h) }) }
-
-const typed = new Set<() => boolean>()
-/** Before the app is closed, the browser asks if any of these has something typed that isn't saved. */
-export function unsaved(is: () => boolean) {
-  if (!typed.size) addEventListener('beforeunload', (e) => { if ([...typed].some((x) => x())) e.preventDefault() })
-  typed.add(is)
-}

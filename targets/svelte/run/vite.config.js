@@ -1,5 +1,6 @@
 // How the app is run and built. This file is yours: once you change it, "given run" leaves it alone.
 
+import { existsSync, readdirSync } from 'node:fs'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
 import { defineConfig } from 'vite'
 
@@ -13,4 +14,7 @@ const again = {
   },
 }
 
-export default defineConfig({ base: './', clearScreen: false, plugins: [svelte(), again] })
+// An address such as /issues/7 needs the app to be at the start of its site. An app of one page can be anywhere on one.
+const base = readdirSync('.').some((d) => existsSync(`${d}/addresses.ts`)) ? '/' : './'
+
+export default defineConfig({ base, clearScreen: false, plugins: [svelte(), again] })

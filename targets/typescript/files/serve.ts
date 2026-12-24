@@ -1,14 +1,14 @@
 // The server. It has the rules, keeps everything in one SQLite file, tells each page what it shows, and makes the changes that pages ask for.
 // How they talk is in design/targets/server.md of Given. It only answers this computer until people can sign in: see who.ts.
 
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { extname, join, resolve, sep } from 'node:path'
 import './index'
-import { broken, change, connect, keep, refusal, startClock, type Row, type Store } from './given'
+import { broken, change, connect, keep, refusal, removedHere, startClock, would, type Row, type Store } from './given'
 import { adds, as, changes, kept, presses, words, type Field } from './seam'
 import { sqlite } from './store'
-import { pretend, reaches, there, who } from './who'
+import { pretend, reaches, sees, there, who } from './who'
 
 // ---- keeping things
 
@@ -56,7 +56,7 @@ async function keeping(file: string): Promise<Store> {
 
 type Values = Record<string, unknown>
 type Asked = { do?: unknown; set?: unknown; id?: unknown; with?: unknown; button?: unknown }
-type Answer = { done: true } | { refused: string; statement: string } | { gone: string } | { cannot: string } | { failed: string }
+type Answer = { done: true; removed?: { set: string; id: number }[] } | { refused: string; statement: string } | { gone: string } | { cannot: string } | { failed: string }
 const isDay = (x: string) => x === '' || (/^\d{4}-\d\d-\d\d$/.test(x) && !Number.isNaN(Date.parse(x)) && new Date(x).toISOString().startsWith(x))
 const fits = (f: Field, x: unknown) =>
   typeof x === OURS[f.type] && (f.type === 'number' ? Number.isSafeInteger(x) : f.type === 'ref' ? Number.isSafeInteger(x) && (x as number) >= 0 : f.type === 'date' ? isDay(x as string) : f.type === 'choice' ? f.options!.includes(x as string) : true)
@@ -74,15 +74,22 @@ function values(by: number, said: unknown, fields: Field[]): Values | string {
   }
   return out
 }
-const went = (ok: boolean): Answer => (ok ? { done: true } : { refused: refusal.value, statement: refusal.statement })
+/** Does it, or with `dry` only finds out what would come of it. Of what goes away, only what they could see is said. */
+function went(by: number, dry: boolean, work: () => void): Answer {
+  const before = sees(by)
+  const gone = as(by, () => (dry ? would(work) : change(work) && removedHere))
+  if (!gone) return { refused: refusal.value, statement: refusal.statement }
+  const removed = before.flatMap(({ list, ids }) => ids.filter((id) => gone(list.table, id)).map((id) => ({ set: list.name, id })))
+  return { done: true, ...(removed.length && { removed }) }
+}
 /** Only what the page has a form, a box or a button for can be asked for, by whoever can see what it is about. */
-function answered(by: number, ask: unknown): Answer {
+function answered(by: number, ask: unknown, dry: boolean): Answer {
   if (!isObject(ask)) return { cannot: 'Nothing was asked.' }
   const { do: what, set, id, with: said, button } = ask as Asked
   const forms = adds.filter((a) => a.name === set)
   if (what === 'add' && forms.length) {
     const all = values(by, said, forms.flatMap((f) => f.fields))
-    return typeof all === 'string' ? { cannot: all } : went(as(by, () => change(() => forms[0]!.table.add(all as any))))
+    return typeof all === 'string' ? { cannot: all } : went(by, dry, () => forms[0]!.table.add(all as any))
   }
   const boxes = changes.filter((c) => c.name === set)
   if (what === 'set' && boxes.length) {
@@ -90,12 +97,12 @@ function answered(by: number, ask: unknown): Answer {
     if (typeof all === 'string') return { cannot: all }
     const has = (field: string) => boxes.some((b) => b.field.as === field && (!b.only || b.only.has(id as number)))
     if (!reaches(by, set as string, id as number) || !Object.keys(all).every(has)) return { gone: words.gone }
-    return went(as(by, () => change(() => boxes[0]!.table.set((r) => r.id === id, all as any))))
+    return went(by, dry, () => boxes[0]!.table.set((r) => r.id === id, all as any))
   }
   const b = what === 'press' ? presses.find((p) => p.name === button) : undefined
   if (!b) return { cannot: 'The page has nothing that asks for this.' }
   if (b.set && !(reaches(by, b.list, id as number) && b.set.has(id as number))) return { gone: words.gone }
-  return went(as(by, () => b.press(id as number)))
+  return went(by, dry, () => void b.press(id as number))
 }
 
 // ---- telling pages
@@ -158,10 +165,11 @@ async function asked(request: IncomingMessage, to: ServerResponse, by: number) {
   if (!/^application\/json\b/.test(request.headers['content-type'] ?? '')) return say(to, 415, '{"cannot":"Send JSON."}')
   let said: any
   try { said = await body(request) } catch (e) { return say(to, e instanceof TooBig ? 413 : 400, `{"cannot":"${e instanceof TooBig ? 'That is too much at once.' : 'That is not JSON.'}"}`, { connection: 'close' }) }
-  const once = typeof said?.once === 'string' && said.once.length <= 100 ? `${by} ${said.once}` : ''
+  const dry = said?.dry === true
+  const once = !dry && typeof said?.once === 'string' && said.once.length <= 100 ? `${by} ${said.once}` : ''
   let answer = once ? before.get(once) : undefined
   if (!answer) {
-    try { answer = answered(by, said?.ask) } catch (e) { console.error(e); answer = { failed: words.failed } } // what went wrong is for whoever runs this
+    try { answer = answered(by, said?.ask, dry) } catch (e) { console.error(e); answer = { failed: words.failed } } // what went wrong is for whoever runs this
     if (once && !('failed' in answer)) { before.set(once, answer); if (before.size > 1000) before.delete(before.keys().next().value!) }
   }
   say(to, 'done' in answer ? 200 : 'cannot' in answer ? 400 : 'failed' in answer ? 500 : 409, `{${JSON.stringify(answer).slice(1, -1)},${inside(by)}}`)
@@ -176,11 +184,13 @@ function follows(to: ServerResponse, id: number) {
 }
 const KINDS: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' }
 const PAGE = { 'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'" }
-function file(folder: string, path: string, to: ServerResponse) {
+/** `asks`: whoever asks wants a page, and not a picture or a script that is missing. */
+function file(folder: string, path: string, asks: boolean, to: ServerResponse) {
   const top = resolve(folder)
   try {
-    const at = join(top, decodeURIComponent(path === '/' ? '/index.html' : path))
-    if (!at.startsWith(top + sep)) throw new Error()
+    let at = join(top, decodeURIComponent(path))
+    if (!(at + sep).startsWith(top + sep)) throw new Error()
+    if (!existsSync(at) || statSync(at).isDirectory()) { if (path !== '/' && !asks) throw new Error(); at = join(top, 'index.html') } // each address of the app is the same page, which knows what is there
     to.writeHead(200, { ...HEADERS, ...PAGE, 'content-type': KINDS[extname(at)] ?? 'application/octet-stream' }).end(readFileSync(at))
   } catch { say(to, 404, '{"cannot":"There is nothing here."}') }
 }
@@ -211,7 +221,7 @@ export async function serve({ port, file: keeps, page, pretend: may, more }: Set
       if (how === 'POST /given/ask') return asked(request, to, by)
       if (how === 'GET /given/view') return say(to, 200, `{${inside(by)}}`)
       if (how === 'GET /given/changes') return follows(to, by)
-      if (page && request.method === 'GET' && !path.startsWith('/given/')) return file(page, path, to)
+      if (page && request.method === 'GET' && !path.startsWith('/given/')) return file(page, path, (request.headers.accept ?? '').includes('text/html'), to)
       say(to, 404, '{"cannot":"There is nothing here."}')
     })().catch((e) => { console.error(e); if (!to.headersSent) say(to, 500, JSON.stringify({ failed: words.failed })); else to.destroy() })
   })

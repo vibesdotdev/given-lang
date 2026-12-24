@@ -1,19 +1,28 @@
 {
   "name": "svelte",
   "version": "0.1.0",
-  "form": 3,
+  "form": 4,
   "can": ["rules", "pages", "running"],
   "on": { "typescript": { "version": "0.1", "at": "logic" } },
   "patterns": "patterns",
   "files": [
     { "write": "«pascal x.called».svelte", "by": "component", "each": "x in page.pieces" },
     { "write": "«pascal e.called».svelte", "by": "component", "each": "e in page.edits" },
-    { "write": "edit.css", "copy": "files/edit.css", "if": "page.edits" },
-    { "write": "edit.ts", "copy": "files/edit.ts", "if": "page.edits" },
+    { "write": "edit.css", "copy": "files/edit.css", "if": "page.opens" },
+    { "write": "edit.ts", "copy": "files/edit.ts", "if": "page.inlists" },
+    { "write": "«pascal p.called».svelte", "by": "component", "each": "p in page.pages" },
+    { "write": "addresses.ts", "by": "addresses", "if": "page.pages" },
+    { "write": "pages.ts", "copy": "files/pages.ts", "if": "page.pages" },
+    { "write": "pages.css", "copy": "files/pages.css", "if": "page.pages" },
+    { "write": "Nowhere.svelte", "copy": "files/Nowhere.svelte", "if": "page.pages" },
+    { "write": "kept.ts", "copy": "files/kept.ts", "if": "page.shows" },
+    { "write": "ask.ts", "by": "ask", "if": "page.confirms" },
+    { "write": "Ask.svelte", "copy": "files/Ask.svelte", "if": "page.confirms" },
     { "write": "layout.css", "copy": "files/layout.css" },
     { "write": "page.css", "copy": "files/page.css" },
     { "write": "page.ts", "copy": "files/page.ts" },
-    { "write": "App.svelte", "by": "app" }
+    { "write": "App.svelte", "by": "app", "if": "not page.pages" },
+    { "write": "App.svelte", "by": "app-pages", "if": "page.pages" }
   ],
   "needs": [
     { "program": "node", "name": "Node", "least": "22.18", "from": "https://nodejs.org" },

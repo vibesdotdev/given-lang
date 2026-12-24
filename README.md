@@ -165,11 +165,15 @@ Put people on the page "People".
 Show the status and due of each issue on its page.
 Put its comments and the form to add a comment on the page of each issue.
 Show links to the pages.
+Put the form to add an issue behind a "New issue" button.
+Ask before removing an issue.
 ```
 
-These are read, and `given check` says if no link leads to a page, or a link goes nowhere. **No target can write them yet:** `given build --to svelte`
-says so and writes nothing. [The design](https://github.com/vibesdotdev/given-lang/blob/main/design/pages/README.md) says what each promises, and [a sample made by hand](https://github.com/vibesdotdev/given-lang/tree/main/design/pages/issues) shows it.
-So far only `Show a form to change an issue with title and due.` works in the browser. It opens from a "Change" button on each issue in a list.
+`given check` says if no link leads to a page, or a link goes nowhere. `given run` and `given build --to svelte` write an app where every page has its
+address, Back and reload work, and an issue that is gone says so. Whoever puts the app on a server has to have it answer every address with the app.
+[The design](https://github.com/vibesdotdev/given-lang/blob/main/design/pages/README.md) says what each sentence promises, and
+[issues.given](https://github.com/vibesdotdev/given-lang/tree/main/design/pages/issues) has all of them. `--look` can't try several pages yet, and says so.
+`Show a form to change an issue with title and due.` opens from a "Change" button on each issue in a list, or is on the issue's own page if it has one.
 
 ## Use data from somewhere else
 

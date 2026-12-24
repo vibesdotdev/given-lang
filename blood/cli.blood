@@ -273,7 +273,7 @@ fn slashed(path: str) -> str { if std.path.host_flavor() is .Windows { path.repl
 priv fn build_file(path: str, spec: given.english.Spec, mut lock: given.english.Lock, upto: u64, to: str, dir: str, looking: bool, p: Paint, mut out: Printed) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Odd, Halt, given.english.Stopped, std.sys.IoError } {
     let target = target_of(to, path)?
     if looking && !(target.name() == "svelte") { fail Halt { why: "Only a page can be looked at: --to svelte --look" } }
-    if looking && spec.has_edits() { fail Halt { why: "A form to change something can't be looked at yet, so --look would claim more than it tried. Without it, everything is written and tried but the page." } }
+    if looking && !spec.unseen().is_empty() { fail Halt { why: spec.unseen() } }
     let name = given.english.base_name(path)
     let at = whole_path(if dir.is_empty() { "out/${if name.ends_with(".given") { given.english.cut(name, 0, name.len - 6) } else { name }}/${target.name()}" } else { dir })?
     let b = given.english.build(spec, target, at, mut lock, upto, "", given.english.own_patterns(folder_of(path), target.name())?)?
@@ -295,6 +295,7 @@ priv fn build_file(path: str, spec: given.english.Spec, mut lock: given.english.
 /// A page that somebody wrote, in this folder. Its look.json says how to start it: {"start":["node","serve.mjs","«port»"],"address":"http://localhost:«port»/"}.
 /// Without one, the page is the files that are there.
 priv fn look_file(spec: given.english.Spec, dir: str, upto: u64, p: Paint, mut out: Printed) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Odd, Halt, given.english.Stopped, std.sys.IoError } {
+    if !spec.unseen().is_empty() { fail Halt { why: spec.unseen() } }
     let at = whole_path(dir)?
     let start = given.english.Start {}
     if std.sys.Fs.exists("$at/look.json")? {

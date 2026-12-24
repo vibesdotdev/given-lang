@@ -180,10 +180,9 @@ describe('without a browser it is known', () => {
 })
 
 test('a target that can\'t write them says which sentences those are, and writes nothing', () => {
-  expect(() => units(read(`${BASE}${PAGES}`), 'svelte')).toThrow(/Pages by the target svelte can't have these yet[^]*Statement 13: [^]*Statement 14: [^]*Statement 19: something that opens[^]*Statement 20: asking/)
-  // The same for one that isn't part of Given, and is only a folder.
+  // One that isn't part of Given, and is only a folder.
   const react = (text: string) => ask({ ask: 'made', files: [{ path: '/x/a.given', text }], path: '/x/a.given', name: 'react', folder: folder('design/targets/looks/react'), on: ['typescript'] })
-  expect(() => react(`${BASE}${PAGES}`)).toThrow(/Pages by the target react can't have these yet[^]*Statement 13: /)
+  expect(() => react(`${BASE}${PAGES}`)).toThrow(/Pages by the target react can't have these yet[^]*Statement 13: [^]*Statement 14: [^]*Statement 19: something that opens[^]*Statement 20: asking/)
   expect(() => react(`${BASE}Show a form to change an issue with title.`)).toThrow(/control\.edit, and there is no such pattern/)
   expect(units(read(`${BASE}${PAGES}`), 'typescript').length).toBeGreaterThan(5)
 })
