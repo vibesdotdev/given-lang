@@ -301,5 +301,31 @@ describe.skipIf(!open)('on a page', () => {
     expect(wrong).toEqual([])
     await tab.close()
   }, 60_000)
+  test('midnight changes a list that someone is looking through, and not what they look for', async () => {
+    const d = dir()
+    const app = `${ISSUES}${PLACE}Get issues whose due is before today as late issues.\nShow late issues as a list with title and due.\nShow a search box for late issues by title and due.\nShow a way to sort late issues by due.\n`
+    expect(refused(`${app}Show a filter for late issues by due.`)).toContain('due is a date')
+    write(read(app), 'svelte', d)
+    const html = await pageOf(d)
+    const tab = (await open!.newPage({ timezoneId: 'Asia/Tokyo' })) as Tab & { clock: { install(o: object): Promise<void>; runFor(ms: number): Promise<void> } }
+    const wrong: string[] = []
+    tab.on('pageerror', (e) => wrong.push(e.message))
+    try {
+      await tab.clock.install({ time: new Date('2026-12-31T22:59:30Z') })
+      await tab.route('**/*', (r) => r.fulfill({ contentType: 'text/html', body: html }))
+      await tab.goto('http://app.test/')
+      await tab.evaluate(`logic.change(() => { for (const [title, due] of [['Broken link', '2026-12-30'], ['Dead link', '2026-12-31'], ['Slow page', '2026-12-31'], ['Old link', '2026-12-01'], ['No link', '']]) logic.issues.add({ title, due }) })` as never)
+      const list = async () => (await tab.locator('section ul > li').allTextContents()).map((x) => /^\s*(\w+ \w+)/.exec(x)?.[1])
+      const box = tab.getByRole('searchbox')
+      await box.fill('link')
+      expect(await list()).toEqual(['Broken link', 'Old link'])
+      await tab.getByRole('combobox', { name: 'Sort by' }).selectOption({ label: 'Earliest due first' })
+      expect(await list()).toEqual(['Old link', 'Broken link'])
+      await tab.clock.runFor(31_000) // a new year in Amsterdam, and long since in Tokyo
+      expect([await box.inputValue(), await list()]).toEqual(['link', ['Old link', 'Broken link', 'Dead link']])
+      await box.fill('2026-12-31')
+      expect((await list()).sort()).toEqual(['Dead link', 'Slow page'])
+      expect(wrong).toEqual([])
+    } finally { await tab.close() }
+  }, 60_000)
 })
-

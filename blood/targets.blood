@@ -7,11 +7,11 @@ pub const MANIFEST: str = "target.json"
 // The forms of a published program that there can be targets for: see core.blood. 4 is one with several pages, a form behind a button, asking first, or days.
 const OLDEST: i64 = 3
 const NEWEST: i64 = 4
-pub const ABLE: str = "rules keeping pages sections serving asking running reading"
+pub const ABLE: str = "rules keeping pages finding sections serving asking running reading"
 /// What it can do, as it is told.
 fn able(what: str) -> str {
     match what {
-        "rules" => "apply rules", "keeping" => "keep things", "pages" => "show pages", "sections" => "share a page with another target", "serving" => "be a server"
+        "rules" => "apply rules", "keeping" => "keep things", "pages" => "show pages", "finding" => "find something in a list", "sections" => "share a page with another target", "serving" => "be a server"
         "asking" => "ask a server for changes", "running" => "run", _ => "read code back"
     }
 }
@@ -23,12 +23,15 @@ pub struct NeededProgram { programs: Vec<str>, least: str = "", name: str, from:
 pub struct BuiltOn { name: str, version: str, at: str = "" }
 /// How to see what it wrote.
 pub struct Running { files: Vec<Wrote> = [], install: Vec<str> = [], installs: str = "", compiles: Vec<str> = [], start: Vec<str>, address: str = "", reloads: bool = false }
+/// How it is a server. `files` are written beside its own, `run` says how it is started, and `tries` how it is started to be tried.
+pub struct Serving { files: Vec<Wrote>, tries: Vec<str>, run: Running }
 /// How a page is put in a situation, to be looked at. Without anything to start, Given hands out the files itself.
 pub struct Looking { start: Vec<str> = [], address: str = "", as_run: bool = false }
 pub struct Kit {
     name: str, version: str, can: Vec<str>, form: i64 = 0, keeps: Vec<str> = [], on: Vec<BuiltOn> = [], patterns: str = "", files: Vec<Wrote> = [], program: Vec<str> = [], tell: str = ""
     inside: bool = false, // what writes it is still part of Given
     needs: Vec<NeededProgram> = [], run: Option<Running> = .None, look: Option<Looking> = .None
+    asking: Vec<Wrote> = [], serve: Option<Serving> = .None // what is written in place of `files` when a server has the rules, and how it is one
     at: str = "", all: Vec<File> = [], // the folder it is in, and everything there
     under: Vec<Kit> = [] // those it builds on, in the order of `on`
 }
@@ -44,6 +47,11 @@ pub fn Kit.abilities(k: Kit) -> str {
 pub fn Kit.runs(k: Kit) -> Vec<(str, str)> {
     let out: Vec<(str, str)> = []
     if !k.program.is_empty() { out.push(("given build", std.text.join(k.program, " "))) }
+    if k.serve is .Some(s) {
+        out.push(("given build and run, as a server", std.text.join(s.tries, " ")))
+        if !s.run.install.is_empty() { out.push(("given run, as a server", std.text.join(s.run.install, " "))) }
+        out.push(("given run, as a server", std.text.join(s.run.start, " ")))
+    }
     if k.run is .Some(r) {
         if !r.install.is_empty() { out.push(("given run", std.text.join(r.install, " "))) }
         if !r.compiles.is_empty() { out.push(("given build and run", std.text.join(r.compiles, " "))) }
@@ -189,6 +197,16 @@ fn Kit.has_pattern(k: Kit, name: str) -> bool {
     false
 }
 
+fn Manifest.running(p: Manifest, r: std.json.Value, k: Kit, what: str) -> Running fails { Stopped } {
+    p.only(r, "files install installs compiles start address reloads", what)?
+    let run = Running { files: p.wrote(r, k, "files", what)?, install: p.words(r, "install", what)?, installs: p.text(r, "installs", what)?, compiles: p.words(r, "compiles", what)?, start: p.words(r, "start", what)?, address: p.text(r, "address", what)?, reloads: p.yes(r, "reloads", what)? }
+    if run.start.is_empty() { fail p.wrong("\"run\" doesn't say how to \"start\" it, such as [\"node\", \"./server.mjs\"].") }
+    if !run.installs.is_empty() { if unsafe_path(run.installs) is .Some(why) { fail p.wrong("installing makes ${run.installs}, and $why.") } }
+    if !run.address.is_empty() && !local(run.address) { fail p.wrong(LOCAL) }
+    for f in run.files { if !f.each.is_empty() || f.alone { fail p.wrong("${f.path} is in \"run\", where there is only one of each.") } }
+    for w in run.start { try { given.patterns.read_pattern("start", w)? } catch { Stopped { why } => fail p.wrong(why) } }
+    run
+}
 const LOCAL: str = "the \"address\" should be on this computer, at the port that Given picks: \"http://localhost:«port»/\"."
 fn local(address: str) -> bool { address.starts_with("http://localhost:«port»/") || address.starts_with("http://127.0.0.1:«port»/") }
 /// What the files of a target say it is, or what is wrong with it. `called` is what to call it until its name is known.
@@ -199,7 +217,7 @@ pub fn read_kit(all: Vec<File>, at: str, called: str) -> Kit fails { Stopped } {
     if std.text.trim(text).is_empty() { fail p.wrong("there is no $MANIFEST in it, or it is empty. That says what a target is.") }
     let v = std.json.decode_value_bytes(text, 32) ?? { fail p.wrong("its $MANIFEST is not JSON.") }
     let me = MANIFEST
-    p.only(v, "name version form can keeps ways on patterns files program tell inside needs run look says", me)?
+    p.only(v, "name version form can keeps ways on patterns files program tell inside needs run look asking serve says", me)?
     let k = Kit { name: p.text(v, "name", me)?, version: p.text(v, "version", me)?, can: p.texts(v, "can", me)?, keeps: p.texts(v, "keeps", me)?, at: at.clone(), all: all.clone() }
     if !is_target_name(k.name) { fail p.wrong("its \"name\" is \"${k.name}\". It should be small letters, numbers and -, such as \"my-target\".") }
     p.name = k.name.clone()
@@ -239,6 +257,8 @@ pub fn read_kit(all: Vec<File>, at: str, called: str) -> Kit fails { Stopped } {
         } }
     }
     k.files = p.wrote(v, k, "files", me)?
+    k.asking = p.wrote(v, k, "asking", me)?
+    if !k.asking.is_empty() && !k.can.contains("asking") { fail p.wrong("it says what it writes for \"asking\", and not that it can do that.") }
     k.program = p.words(v, "program", me)?
     k.tell = p.text(v, "tell", me)?
     if !k.tell.is_empty() && !k.has_pattern(k.tell) { fail p.wrong("it wants to \"tell\" its program what ${k.tell} writes, and there is no such pattern.") }
@@ -259,14 +279,17 @@ pub fn read_kit(all: Vec<File>, at: str, called: str) -> Kit fails { Stopped } {
     }
     if given.member(v, "run") is .Some(r) {
         let what = "\"run\""
-        p.only(r, "files install installs compiles start address reloads", what)?
-        let run = Running { files: p.wrote(r, k, "files", what)?, install: p.words(r, "install", what)?, installs: p.text(r, "installs", what)?, compiles: p.words(r, "compiles", what)?, start: p.words(r, "start", what)?, address: p.text(r, "address", what)?, reloads: p.yes(r, "reloads", what)? }
-        if run.start.is_empty() { fail p.wrong("\"run\" doesn't say how to \"start\" it, such as [\"node\", \"./server.mjs\"].") }
-        if !run.installs.is_empty() { if unsafe_path(run.installs) is .Some(why) { fail p.wrong("installing makes ${run.installs}, and $why.") } }
-        if !run.address.is_empty() && !local(run.address) { fail p.wrong(LOCAL) }
-        for f in run.files { if !f.each.is_empty() || f.alone { fail p.wrong("${f.path} is in \"run\", where there is only one of each.") } }
-        for w in run.start { try { given.patterns.read_pattern("start", w)? } catch { Stopped { why } => fail p.wrong(why) } }
-        k.run = .Some(run)
+        k.run = .Some(p.running(r, k, what)?)
+    }
+    if given.member(v, "serve") is .Some(r) {
+        let what = "\"serve\""
+        p.only(r, "files tries run", what)?
+        let .Some(how) = given.member(r, "run") else { fail p.wrong("\"serve\" doesn't say how to \"run\" it.") }
+        let serve = Serving { files: p.wrote(r, k, "files", what)?, tries: p.words(r, "tries", what)?, run: p.running(how, k, "\"run\" of \"serve\"")? }
+        if serve.tries.is_empty() { fail p.wrong("\"serve\" doesn't say how it is started to be tried: \"tries\", such as [\"node\", \"./try.mjs\", \"«dir»\", \"«port»\"].") }
+        if !serve.run.address.is_empty() { fail p.wrong("\"serve\" has an \"address\", which Given knows: it is this computer, at the port it picks.") }
+        for w in serve.tries { try { given.patterns.read_pattern("tries", w)? } catch { Stopped { why } => fail p.wrong(why) } }
+        k.serve = .Some(serve)
     }
     if given.member(v, "look") is .Some(l) {
         let what = "\"look\""
@@ -285,6 +308,7 @@ pub fn read_kit(all: Vec<File>, at: str, called: str) -> Kit fails { Stopped } {
             k.look = .Some(look)
         }
     }
+    if k.can.contains("serving") != k.serve.is_some() { fail p.wrong(if k.serve.is_some() { "it says how to \"serve\", and not that it can do \"serving\"." } else { "it says that it can do \"serving\", and not how to \"serve\"." }) }
     if k.can.contains("running") != k.run.is_some() { fail p.wrong(if k.run.is_some() { "it says how to \"run\", and not that it can do \"running\"." } else { "it says that it can do \"running\", and not how to \"run\"." }) }
     k
 }
@@ -374,16 +398,16 @@ fn Kit.every(k: Kit, mut out: Vec<(str, Vec<File>)>) {
     out.push((k.name.clone(), k.all.clone()))
     for u in k.under { u.every(mut out) }
 }
-fn Kit.written(k: Kit, spec: Spec, own: Vec<File>, ways: Vec<(str, str)>) -> Vec<File> fails { Stopped } {
+fn Kit.written(k: Kit, spec: Spec, own: Vec<File>, ways: Vec<(str, str)>, side: Side) -> Vec<File> fails { Stopped } {
     let all: Vec<(str, Vec<File>)> = []
     k.every(mut all)
-    spec.made_with(all, own, ways)?
+    spec.made_with(all, own, ways, side)?
 }
-fn Kit.units(k: Kit, spec: Spec, own: Vec<File>, ways: Vec<(str, str)>) -> Vec<File> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd } {
-    if !k.files.is_empty() { return held_inside(k.written(spec, own, ways)?, k.name)? }
+fn Kit.units(k: Kit, spec: Spec, own: Vec<File>, ways: Vec<(str, str)>, side: Side = .Whole) -> Vec<File> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd } {
+    if !k.files.is_empty() { return held_inside(k.written(spec, own, ways, side)?, k.name)? }
     let out: Vec<File> = []
-    for i in 0..k.under.len() { for f in k.under[i].units(spec, own, ways)? { out.push(File { path: if k.on[i].at.is_empty() { f.path.clone() } else { "${k.on[i].at}/${f.path}" }, text: f.text.clone() }) } }
-    if !k.program.is_empty() { spec.held_to_form(k.name, k.form >= 4 || !k.can.contains("pages"))?; spec.held_to_days(k.name, k.form >= 4 || !k.can.contains("rules"))?; if k.can.contains("pages") { let _ = spec.with_ways([(k.name.clone(), k.all.clone())], [], ways)? }; for f in generated(spec, k.asked(), k.name)? { out.push(f.clone()) } }
+    for i in 0..k.under.len() { for f in k.under[i].units(spec, own, ways, side)? { out.push(File { path: if k.on[i].at.is_empty() { f.path.clone() } else { "${k.on[i].at}/${f.path}" }, text: f.text.clone() }) } }
+    if !k.program.is_empty() { spec.held_to_form(k.name, k.form >= 4 || !k.can.contains("pages"), k.can.contains("finding") || !k.can.contains("pages"))?; spec.held_to_days(k.name, k.form >= 4 || !k.can.contains("rules"))?; if k.can.contains("pages") { let _ = spec.with_ways([(k.name.clone(), k.all.clone())], [], ways)? }; for f in generated(spec, k.asked(), k.name)? { out.push(f.clone()) } }
     held_inside(out, k.name)?
 }
 /// Who tries what was written, and where that is: the target itself, or else the one it builds on.
@@ -392,7 +416,9 @@ fn Kit.tries(k: Kit, dir: str) -> Option<(Kit, str)> {
     for i in 0..k.under.len() { if k.under[i].tries(if k.on[i].at.is_empty() { dir.clone() } else { "$dir/${k.on[i].at}" }) is .Some(x) { return .Some(x) } }
     .None
 }
-fn Kit.asked(k: Kit) -> Who { .Words { words: k.program.map { w => if w.starts_with("./") { "${k.at}/${cut(w, 2, w.len)}" } else { w.clone() } }, needs: k.to_build() } }
+/// Its own files, wherever it is run.
+fn Kit.from_there(k: Kit, words: Vec<str>) -> Vec<str> { words.map { w => if w.starts_with("./") { "${k.at}/${cut(w, 2, w.len)}" } else { w.clone() } } }
+fn Kit.asked(k: Kit) -> Who { .Words { words: k.from_there(k.program), needs: k.to_build() } }
 
 /// Its patterns, and after those the ones of what it builds on.
 fn Kit.its_patterns(k: Kit) -> given.patterns.Patterns fails { Stopped } {
@@ -406,15 +432,14 @@ fn Kit.its_patterns(k: Kit) -> given.patterns.Patterns fails { Stopped } {
 pub fn gaps_filled(text: str, known: Vec<(str, given.patterns.Fact)>) -> str fails { Stopped } { given.patterns.filled(given.patterns.Patterns.of([])?, text, known)? }
 
 /// What its program is told besides the program: how it calls things, say, which only its patterns know.
-fn Kit.told(k: Kit, spec: Spec) -> str fails { Stopped } {
+fn Kit.told(k: Kit, spec: Spec, side: Side) -> str fails { Stopped } {
     if k.tell.is_empty() { return "" }
     let patterns = k.its_patterns()?
-    given.patterns.written_by(patterns, k.tell, .Of([]), if spec.all_facts() is .Of(known) { known.clone() } else { [] })?
+    given.patterns.written_by(patterns, k.tell, .Of([]), if spec.all_facts([], side) is .Of(known) { known.clone() } else { [] })?
 }
 
 /// The files that go around what was written, so that it runs. `known` is what they can say: the app's name, and the folder it was written in.
-pub fn Kit.around(k: Kit, known: Vec<(str, given.patterns.Fact)>) -> Vec<File> fails { Stopped } {
-    let .Some(r) = k.run else { return [] }
+pub fn Kit.around(k: Kit, r: Running, known: Vec<(str, given.patterns.Fact)>) -> Vec<File> fails { Stopped } {
     let patterns = k.its_patterns()?
     let out: Vec<File> = []
     for w in r.files {

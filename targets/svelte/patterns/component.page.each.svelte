@@ -15,7 +15,7 @@
   let going = $state(false) // whoever removed it is on the way to another page
   $effect.pre(() => {
     if («safe camel thing») was = { id: «safe camel thing».id, name: «show calling» }
-    else going = «bring "leaves" from "pages"»(was && !$«show all as list».some((x) => x.id === was!.id) ? was.name : '', '«attr back.at»')
+    else going = «bring "leaves" from "pages"»(«show all as list», was && !$«show all as list».some((x) => x.id === was!.id) ? was.id : undefined, was?.name ?? '', '«attr back.at»')
   })
 </script>
 
@@ -44,6 +44,6 @@
 «each p in parts»
 «show p as part»
 «end»
-{:else if !going}
+{:else if !going«if seam» && $«bring "known" from "given"»«end»}
 <Nowhere title="There is no «html thing» {which}." to="«attr back.at»" name="«attr back.name»" app="«attr page.title»" />
 {/if}
