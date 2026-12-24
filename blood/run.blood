@@ -83,7 +83,7 @@ priv fn rebuilt(k: given.english.Kit, beside: Option<Together>, path: str, dir: 
             if !same { fail Halt { why: "The app is now made of something else. To see that, stop this and run it again." } }
         }
         let lock = lock_of(path)?
-        let known = check_file(path, spec, mut lock, upto, false, p, mut out)?
+        let known = check_file(path, spec, mut lock, upto, false, false, p, mut out)?
         if known == .Holds { lock.statements = given.english.meanings_of(spec)? }
         save(path, lock)?
         if known == .Holds {
