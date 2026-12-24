@@ -75,7 +75,7 @@ describe('generated code', () => {
   })
   for (const [target, file, from, to] of [
     ['typescript', 'rules/s007.ts', 'my.admin === true', 'true'],
-    ['sqlite', 'rules/s007.sql', '"my"."admin" = 1', '1'],
+    ['sqlite', 'rules/s007.sql', 'given_my."admin" = 1', '1'],
   ] as const)
     test(`${target}: letting everyone in is caught`, async () => {
       const d = dir()
