@@ -20,6 +20,10 @@ fn odd_target(name: str, why: str) -> Stopped { Stopped { why: "targets/$name/ta
 pub fn made_from(targets: Vec<(str, Vec<File>)>, own: Vec<File>, facts: given.patterns.Fact, side: Side = .Whole) -> Vec<File> fails { Stopped } {
     let w = given.patterns.Filler { known: if facts is .Of(all) { all.clone() } else { [] } }
     let everywhere = w.known.len()
+    if facts is .Of(_) { if w.knows("logic.things")? is .Many(things) {
+        for t in things { if t is .Of(all) { for x in all { if x.0 == "name" { if x.1 is .Text(name) { w.rows.push(camel(name)) } } } } }
+        for x in SECOND { w.rows.push(x.clone()) }
+    } }
     let ats: Vec<(str, str)> = []
     let hidden: Vec<str> = []
     if facts is .Of(_) { if w.knows("logic.hides")? is .Many(hides) { for x in hides { if x is .Text(said) { hidden.push(said.clone()) } } } }

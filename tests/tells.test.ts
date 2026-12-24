@@ -175,7 +175,7 @@ describe('every target tells it, and which statement it is from', () => {
     const db = new Database(':memory:')
     db.exec(`PRAGMA recursive_triggers = ON; PRAGMA foreign_keys = ON; ${readFileSync(join(d, 'schema.sql'), 'utf8')}`)
     db.exec(`INSERT INTO rooms (id, name) VALUES (1, 'O''Brien'); INSERT INTO lanes (room, day) VALUES (1, '2026-01-01')`)
-    const refused = (sql: string) => { expect(() => db.exec(`BEGIN; ${sql}; COMMIT`)).toThrow(/FOREIGN KEY/); const r = db.query('SELECT why, statement FROM given_refused').values(); db.exec('ROLLBACK'); return r }
+    const refused = (sql: string) => { let why = ''; try { db.exec(sql) } catch (e) { why = (e as Error).message }; return db.query('SELECT why, statement FROM given_tells WHERE why = ?').values(why) }
     expect(refused(`INSERT INTO lanes (room, day) VALUES (1, '2026-01-01')`)).toEqual([[HARD, '4']])
     expect(refused(`INSERT INTO lanes (room, day) VALUES (7, '2026-01-01')`)).toEqual([["There can't be a lane without its room.", '2']])
     expect(() => db.exec('DELETE FROM rooms')).toThrow(guard)

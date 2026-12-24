@@ -337,12 +337,31 @@ fn Spec.shown(s: Spec) -> str { let out = ""; for p in s.page { if p.m is .Text(
 
 /// `server`: where the server is that a page asks, which is then held to them together with it.
 fn Spec.held(s: Spec, target: Target, dir: str, upto: u64, most: u64, server: str = "", side: Side = .Whole) -> Held needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, Untried, given.Odd, std.sys.IoError } {
-    let name = target.name()
     let c = lower(s)
-    let all = given.Machine.new(c)?.cases(upto, if target is .Mysql && most > 1000 { 1000 } else { most }, false)
+    let enough = if target is .Mysql && most > 1000 { 1000 } else { most }
+    let near = given.Machine.new(c)?.cases(upto, enough, false)
+    if near.all.is_empty() && s.does_something() { return Held { cases: 0, wrong: NOTHING } }
+    let near_many = near.all.len()
+    let held = s.held_in(c, target, dir, near, server, side)?
+    if !held.wrong.is_empty() || !server.is_empty() || upto < 2 { return held } // whoever asks for one of each wants it quick
+    // What removes several at once can go wrong at the third and not at the second. There are too many situations with that much in them to try
+    // them all, so this goes from one to the next at random, always the same way.
+    let far = given.Machine.new(c)?.wander(upto + 1)
+    let some = std.num.min(enough / 4, std.num.max(near_many, 250)) // no more work than the first, unless that was nothing much
+    if far.all.len() > some { // from all along the way, as there is little at the start
+        let spread: Vec<given.Case> = []
+        for i in 0..some { spread.push(far.all[i * far.all.len() / some].clone()) }
+        far.all = move spread
+    }
+    if far.all.is_empty() { return held }
+    let further = s.held_in(c, target, dir, far, server, side)?
+    Held { cases: held.cases + further.cases, wrong: further.wrong.clone() }
+}
+/// These changes and no others.
+fn Spec.held_in(s: Spec, c: given.Core, target: Target, dir: str, all: given.Cases, server: str, side: Side) -> Held needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, Untried, given.Odd, std.sys.IoError } {
+    let name = target.name()
     let m: view given.Machine = all.m
     let many = all.all.len()
-    if many == 0 && s.does_something() { return Held { cases: 0, wrong: NOTHING } }
     if target is .Sqlite { return s.compared(name, all, s.tried_in_sqlite(dir, all)?)? }
     if target is .Postgres { return s.compared(name, all, s.tried_in_postgres(dir, all)?)? }
     if target is .Mysql { return s.compared(name, all, s.tried_in_mysql(dir, all)?)? }
