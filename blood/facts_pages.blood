@@ -86,7 +86,7 @@ fn Telling.pages(mut d: Telling, all: Vec<Address>, start: u64) -> Vec<given.pat
             let cells: Vec<given.patterns.Fact> = []
             for p in s.page { if p.m is .Facts { thing, fields } { if thing == a.thing {
                 said.push(p.m.clone())
-                for f in fields { let c = Column.Field { name: f.clone() }; cells.push(s.column_fact(t, c)); if f != "id" { seen.reads.field(s, field_in(t, f)) } }
+                for c in fields { cells.push(s.column_fact(t, c)); match c { .Count { set, .. } => seen.reads.list(set), .Field { name: f } => if f != "id" { seen.reads.field(s, field_in(t, f)) } } }
             } } }
             seen.reads.list(t.plural)
             let onlys: Vec<str> = []

@@ -98,6 +98,7 @@ have come out as it did.
 - When none of them adds anything, what is removed runs out. When a field is only ever set to one thing, it changes at most once. So then they finish.
 - What a change sets off goes in rounds. If nothing that is due in a round changes what something else due looks at, any order gives the same.
   What a guard asks counts as looked at, and so does how many there are.
+- No sentence may refuse midnight, so nothing that refuses, and no "whenever", may look at what day it is.
 
 Where one of these isn't so, situations are tried as before. If there are too many, they are tried again with only the fields that matter to this and without what only makes
 fewer of them possible. If that holds, all of it does. If that finds something, it may not be possible, so then it still gives up. Even what is proved is tried a little, as that finds
@@ -387,7 +388,9 @@ form, `Expr`, so a new way to say something seldom needs a new kind of meaning.
 - **Amounts are worked out before anything changes,** so the order rows are changed in makes no difference.
 - **There are no brackets.** Times comes before plus. A sum that would need brackets needs a field of its own.
 - **There is no division**, because it would need an answer for zero. "Is divisible by 3" can be said.
-- **Dates are days**, written 2026-12-23. There is no "today" yet.
+- **Dates are days**, written 2026-12-23. An empty one comes before nothing, and so does a day that can't be worked out.
+- **There is one today**, that of the place in `Today is the day in "Europe/Amsterdam".` Midnight is a change like any other: a set gains and loses members, "whenever" acts on it, and nobody can stop it, so a sentence
+  that would have to is one that breaks. The checker goes from one day on which something turns to the next. [design/days](https://github.com/vibesdotdev/given-lang/blob/main/design/days/README.md) has what was decided, and why.
 
 ## Things outside
 
@@ -540,8 +543,8 @@ those about a program. The tests here use nothing else. They may still change; t
 change has `with`, any number of fields that change at once, and what is settled is a guard like any other. In version 3, every guard, every limit in `refuses` and every `implied`
 promise has `tells`, beside `says`, and `refused` in an answer has to be one of those: `says` is for a comment, and `tells` for whoever is refused. `n` is the statement.
 A page has `header`, `link`, `links` and `put` too, which a target that makes no page needs nothing of.
-In version 4, `page` has pages with addresses of their own, what goes on them, what opens with a button and what is asked first. A program
-without any of those is still published as version 3, so a target that knows only that can go on using it.
+In version 4, `page` has pages with addresses of their own, what goes on them, what opens with a button and what is asked first. It also has days: `today` is a thing there is one of, with one
+field, `day`, and beside the things it says `"today": {"in": "Europe/Amsterdam"}`. An amount can be `later`, `first` or `days`. What a thing's own page shows (`facts`) can be how many of something it has, as in a list. A program without any of those is still published as version 3, so a target that knows only that can go on using it.
 A target for version 2 answers with `says`, so it is no longer accepted, and has to use `tells` there and nothing else.
 
 In version 4, a program can have `sees`, where `when` says who a thing or a `field` of it is shown to, and `known`, with what may be known all the same. Without
@@ -675,7 +678,7 @@ all of it is the same. The sentence has to stop exactly what the code stops: `te
   nothing about whether a page is pleasant to use.
 - **The Blood target reuses the lowest free id,** though never in the change that freed it. A real system should not do that at all.
 - **Written by the Svelte target only:** pages with addresses of their own, a form behind a button, and asking before something is removed. `given lift` doesn't bring these back from code yet, nor a form to change something.
-- **Not sayable yet:** menus and tabs, today's date and times of day, grids and turns, and numbered lists. `samples/` has one app for each,
+- **Not sayable yet:** menus and tabs, times of day, grids and turns, and numbered lists. `samples/` has one app for each,
   and `tests/samples.test.ts` lists which are waiting.
 - **Lifting knows a handful of common patterns** and reads only TypeScript and Svelte.
 

@@ -52,6 +52,16 @@ test "what only looks harmless is tried" {
     assert !sure("Only change late of a user when it is active.\nWhenever a team is added, remove all users.\nWhenever a team is added, mark all users as late.\n")?
 }
 
+test "nobody can say no to midnight" {
+    let cards = "Today is the day in \"Europe/Amsterdam\".\nA card has a day date.\nGet cards whose day is before today as late cards.\n"
+    let asked = [("Refuse anything that leaves more than 1 late cards.\n", false, false), ("Whenever a card is added to late cards, remove that card.\n", false, true), ("Refuse anything that leaves more than 1 cards.\n", true, true), ("Only add a card when its day is today.\nRefuse anything that leaves more than 1 cards.\n", true, true)]
+    for x in asked {
+        let v = given.check_settles(machine("$cards${x.0}")?, 2, [], mut given.Purse.new(2))
+        assert v.proven == x.1
+        assert v.holds == x.2
+    }
+}
+
 priv const HAPPENS: str = "a user is removed|a user becomes active|a user becomes not late|a user is removed from active users|a team is removed|a team is added to busy teams|a team is removed from busy teams|a session is removed|a session is added|a session becomes old"
 priv const TO_USER: str = "remove sessions with user equals that user|mark sessions with user equals that user as old|mark that user as late|remove users with team equals that user's team"
 priv const TO_TEAM: str = "remove users with team equals that team|mark users with team equals that team as late|mark users with team equals that team as not active"

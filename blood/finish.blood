@@ -32,9 +32,9 @@ fn Looks.calc(mut l: Looks, m: Machine, c: Calc) {
             l.field(table, field)
             l.calc(m, of)
         }
-        .Id { of } | .Not { of } | .Divides { of, .. } => l.calc(m, of)
+        .Id { of } | .Not { of } | .Divides { of, .. } | .Later { of, .. } | .First { of, .. } => l.calc(m, of)
         .Find { set, id } => { l.rows[m.base(set)] = true; l.set(m, set); l.calc(m, id) }
-        .Two { a, b, .. } | .Else { a, b } => { l.calc(m, a); l.calc(m, b) }
+        .Two { a, b, .. } | .Else { a, b } | .Days { from: a, to: b } => { l.calc(m, a); l.calc(m, b) }
         .And { of } | .Or { of } => for x in of { l.calc(m, x) }
         .Some { set, so, .. } | .Count { set, so, .. } => { l.rows[m.base(set)] = true; l.set(m, set); l.calc(m, so) }
     }
@@ -76,8 +76,18 @@ fn Machine.minds(m: Machine, a: Rule, b: Rule, seen: Looks) -> bool {
     } }
     false
 }
+/// Can nothing say no to midnight, and does no "whenever" wait for it?
+pub fn Machine.midnight_is_quiet(m: Machine) -> bool {
+    let .Some(today) = m.today else { return true }
+    let l = Looks.new(m)
+    for r in m.rules { l.which(m, r.which) }
+    for w in m.refuses { l.which(m, w.which) }
+    !l.rows[today] && !(l.fields.any { f => f.0 == today }) && !(m.guards.any { g => g.set == today }) && !(m.rules.any { r => m.base(r.which.set) == today }) && !(m.refuses.any { w => m.base(w.which.set) == today })
+}
+
 /// Do they finish, and agree, for any number of things? No means that this can't tell.
 pub fn Machine.surely_settles(m: Machine) -> bool {
+    if !m.midnight_is_quiet() { return false }
     let looks: Vec<Looks> = []
     for r in m.rules { looks.push(m.work_looks(r)) }
     for a in m.rules { for j in 0..m.rules.len() { if m.minds(a, m.rules[j], looks[j]) { return false } } } // also with itself, about another one
