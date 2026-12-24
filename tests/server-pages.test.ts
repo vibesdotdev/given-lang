@@ -191,3 +191,29 @@ it('nothing is said to be missing before the server has said anything', async ()
     await shows(tab!, 'Late news')
   }, '/people')
 }, 60_000)
+
+it('a link on another site opens a page, and nothing else from there gets in', async () => {
+  const { path } = await issue('Linked to')
+  const other = Bun.serve({ port: 0, hostname: 'localhost', fetch: () => new Response(`<a href="${url}${path}">the issue</a><iframe src="${url}${path}"></iframe>`, { headers: { 'content-type': 'text/html' } }) })
+  try {
+    await pages(async (tab) => {
+      await tab!.goto(`http://localhost:${other.port}/`)
+      const frame = (tab as any).frames()[1]
+      expect(await frame.evaluate(() => document.body?.innerText ?? '').catch(() => '')).not.toContain('Linked to')
+      await tab!.locator('a').click()
+      await shows(tab!, 'Linked to')
+      expect(tab!.url()).toBe(url + path)
+    }, '/')
+  } finally { void other.stop(true) }
+}, 60_000)
+it('only opening a page is let in from elsewhere: no data, no change, no frame', async () => {
+  const link = { accept: 'text/html', 'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' }
+  const got = async (path: string, headers: Record<string, string>, method = 'GET') => (await fetch(url + path, { method, headers })).status
+  for (const path of ['/', '/people', '/app.js']) expect([path, await got(path, link)]).toEqual([path, 200])
+  for (const path of ['/given/view', '/given/changes', '/given/ask', '/given/', '/given/nothing']) expect([path, await got(path, link)]).toEqual([path, 403])
+  for (const method of ['POST', 'PUT', 'DELETE', 'HEAD']) expect([method, await got('/', link, method)]).toEqual([method, 403])
+  for (const more of <Record<string, string>[]>[{ 'sec-fetch-dest': 'iframe' }, { 'sec-fetch-dest': 'object' }, { 'sec-fetch-mode': 'no-cors' }, { 'sec-fetch-mode': 'cors', 'sec-fetch-dest': 'empty' }, { host: 'example.com' }, { origin: 'https://example.com' }]) expect([more, await got('/', { ...link, ...more })]).toEqual([more, 403])
+  expect(await got('/people', { accept: 'text/html' })).toBe(200) // a browser that says nothing about it
+  const { headers } = await fetch(url)
+  expect([headers.get('x-frame-options'), headers.get('content-security-policy')]).toEqual(['DENY', expect.stringContaining("frame-ancestors 'none'")])
+})
