@@ -6,8 +6,8 @@ put in a situation**.
 
 ## How a page is started
 
-If the folder has an `index.html` and no `look.json`, nothing has to be started: Given hands out the files. Otherwise `look.json` says how, and in a
-target the same goes under `look` in its manifest:
+If the folder has an `index.html` and no `look.json`, nothing has to be started: Given hands out the files. Otherwise `look.json` says how. A
+target is to say the same under `look` in its manifest, which isn't connected yet:
 
 ```json
 { "start": ["node", "serve.mjs", "«port»"], "address": "http://127.0.0.1:«port»/" }

@@ -342,10 +342,10 @@ function looking() {
   addEventListener('error', (e) => { if (e.error) trouble.push(e.error.message ?? String(e.error)) })
   addEventListener('unhandledrejection', (e) => trouble.push(e.reason?.message ?? String(e.reason)))
   async function see(so) {
-    const now = await asked('now')
+    const kept = JSON.stringify((await asked('now'))?.world ?? {}) // as it is now: it may be what the page goes on to change
     await new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0) })
     await still()
-    return { page: read().all, ...(so ? { so: now.world } : {}), ...(trouble.length ? { trouble: trouble[0].split('\n')[0] } : {}) }
+    return { page: read().all, ...(so ? { so: JSON.parse(kept) } : {}), ...(trouble.length ? { trouble: trouble[0].split('\n')[0] } : {}) }
   }
   /** Steps that need no mouse or keyboard, all at once, as asking a browser anything takes longer than doing it. Stops where the page has to be loaded again. */
   async function steps(all) {
