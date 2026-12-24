@@ -11,7 +11,7 @@ A key that means nothing is refused too, as a misspelt one would otherwise do no
   "name": "svelte",
   "version": "0.1.0",
   "form": 3,
-  "can": ["rules", "pages", "running"],
+  "can": ["rules", "pages", "looks", "running"],
   "on": { "typescript": { "version": "0.1", "at": "logic" } },
   "patterns": "patterns",
   "files": [

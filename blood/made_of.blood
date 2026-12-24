@@ -75,7 +75,7 @@ struct Beside { parts: Vec<MadeOf> = [], style: Option<given.english.Style> = .N
 priv fn one_way(s: given.english.Sentence) -> Option<(str, str, u64)> {
     let .Some(rest) = past(one_space(without_stop(s.words)), "show ") else { return .None }
     let how = ""
-    for w in [" as ", " in a ", " on "] { if std.text.rfind(rest, w).is_some() { how = w.clone(); break } }
+    for w in [" as ", " in a ", " on "] { if rest.contains(w) { how = w.clone(); break } }
     if how.is_empty() { return .None }
     let at = std.text.rfind(rest, how) ?? { return .None }
     let set = std.text.lower(given.english.cut(rest, 0, at))

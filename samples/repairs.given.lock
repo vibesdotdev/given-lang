@@ -1,0 +1,164 @@
+{
+ "statements": [
+  "64851935cba113e4",
+  "16c874e304d3844f",
+  "a0be895b3e2c1cd2",
+  "2cbebc74b85cea4c",
+  "63195ee965933891",
+  "0c71922bfbd15236",
+  "3a9b6951cf0d61fe",
+  "4221b5fc99078129",
+  "c1197fd76f04e56b",
+  "e380cf70546ae50b",
+  "af9a0f22349f739b",
+  "2ec155e389f7cecc",
+  "95ddcc839b4ad2c8",
+  "569dae3ded6d1d2b",
+  "818802da83c89b8b",
+  "d0478fff91278ee8",
+  "fd51fbe1c0e8cf6f",
+  "f21b2b9fceb7c5dd",
+  "6113885ea73f7362",
+  "14f9ae32f52caaa3",
+  "1a79b5d2b2449f02",
+  "9ccd889d72710e73",
+  "9471beaacece1c29",
+  "f985e85a158fb292",
+  "d81ad82b209c4c1d",
+  "04a69497898d5166",
+  "32be72d8d176404d",
+  "a3cf7d6e6996b6c1",
+  "36d752617523f5e3",
+  "31836cdb1ab7bac0",
+  "a91bb87f5e5a11e2",
+  "2f9ce6d98a8865f4"
+ ],
+ "checks": {
+  "88da9a95ba576bbf": {
+   "status": "holds",
+   "situations": 20,
+   "changes": 237,
+   "upto": {
+    "things": {
+     "customers": 1,
+     "repairs": 3
+    },
+    "values": {}
+   },
+   "needs": [
+    13
+   ]
+  },
+  "e8a8421d23e29a11": {
+   "status": "holds",
+   "situations": 20,
+   "changes": 237,
+   "upto": {
+    "things": {
+     "customers": 1,
+     "repairs": 3
+    },
+    "values": {}
+   },
+   "needs": [],
+   "idle": []
+  }
+ },
+ "built": {
+  "svelte": {
+   "files": {
+    "AddCustomer.svelte": {
+     "text": "ec4e4d49248f29a9"
+    },
+    "AddRepair.svelte": {
+     "text": "d54e16cc5e480c36"
+    },
+    "App.svelte": {
+     "text": "41997db016f99bf3"
+    },
+    "Customers.svelte": {
+     "text": "9b702fc447b3c460"
+    },
+    "RepairsInProgress.svelte": {
+     "text": "9ecdf36d321dd1b7"
+    },
+    "RepairsToCollect.svelte": {
+     "text": "bcd821e7fdcdd63c"
+    },
+    "WaitingRepairs.svelte": {
+     "text": "63b53e1a6b1e2e3b"
+    },
+    "layout.css": {
+     "text": "7ef397406c0244d5"
+    },
+    "logic/buttons/collected-repair.ts": {
+     "text": "cf44fb4299e960bc"
+    },
+    "logic/buttons/finish-repair.ts": {
+     "text": "d098e64ad6c1e061"
+    },
+    "logic/buttons/remove-customer.ts": {
+     "text": "46788f28e1972ea3"
+    },
+    "logic/buttons/start-repair.ts": {
+     "text": "9b30f76fa3ffa911"
+    },
+    "logic/given.ts": {
+     "text": "cf0441ef2a098691"
+    },
+    "logic/index.ts": {
+     "text": "7c6bbc4f951291e4"
+    },
+    "logic/numbers/ready-to-collect.ts": {
+     "text": "ec4f8aa91b1655c3"
+    },
+    "logic/places.ts": {
+     "text": "15c74f5a2e56a0e0"
+    },
+    "logic/rules/links.ts": {
+     "text": "e4ad97faf1c2d312"
+    },
+    "logic/rules/s004.ts": {
+     "text": "7030253094759adb"
+    },
+    "logic/rules/s011.ts": {
+     "text": "dc80f313e2ed6925"
+    },
+    "logic/rules/s012.ts": {
+     "text": "1040a471f18fe5ff"
+    },
+    "logic/rules/s013.ts": {
+     "text": "a7a582e27eb24392"
+    },
+    "logic/sets/repairs-in-progress.ts": {
+     "text": "ee3fa08210a4d1f6"
+    },
+    "logic/sets/repairs-to-collect.ts": {
+     "text": "4032691fb7ecec20"
+    },
+    "logic/sets/waiting-repairs.ts": {
+     "text": "f26c6a98eeddeb84"
+    },
+    "logic/store.ts": {
+     "text": "1fcd30659b582f14"
+    },
+    "logic/things/customer.ts": {
+     "text": "fe4a7fb409a60ef7"
+    },
+    "logic/things/repair.ts": {
+     "text": "0a257129d3931569"
+    },
+    "page.css": {
+     "text": "9cd8465755c197a8"
+    },
+    "page.ts": {
+     "text": "e49987c0fb4b8ab5"
+    }
+   },
+   "agrees": {
+    "key": "4d0bfd1fca1c8bb4",
+    "cases": 1014
+   }
+  }
+ }
+}
