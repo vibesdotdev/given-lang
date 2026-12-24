@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Club</title>
+<style>
+  body { font: 16px/1.5 sans-serif; margin: 1rem; overflow-wrap: anywhere }
+  [role=listitem] { display: flex; flex-wrap: wrap; gap: .5rem 1rem; padding: .5rem 0; overflow-wrap: anywhere }
+  [role=listitem] > * { min-width: 0 }
+  [role=button] { display: inline-block; border: 1px solid; padding: 0 .5rem; cursor: pointer }
+  [role=checkbox]::before { content: "☐ " } [role=checkbox][aria-checked=true]::before { content: "☑ " }
+  [role=radio]::before { content: "○ " } [role=radio][aria-checked=true]::before { content: "● " }
+  [role=form] > div { margin: .3rem 0 }
+  .name { font-weight: bold }
+</style>
+<div role="main">
+  <div role="heading" aria-level="1">Club</div>
+  <div>Everybody plays on Sunday.</div>
+  <div><span id="label">Playing now</span>: <span id="many">0</span></div>
+  <div role="button" tabindex="0" id="again">Start again</div>
+  <div role="form" aria-label="Add player">
+    <div><span id="l1">Name</span> <input aria-labelledby="l1" id="name"></div>
+    <div><span id="l2">Joined</span> <input aria-labelledby="l2" id="joined" type="date"></div>
+    <div><span id="l3">Score</span> <input aria-labelledby="l3" id="score" value="0"></div>
+    <div role="radiogroup" aria-label="Role" id="role"><span role="radio" aria-checked="true" tabindex="0">guest</span> <span role="radio" aria-checked="false" tabindex="-1">member</span> <span role="radio" aria-checked="false" tabindex="-1">captain</span></div>
+    <div><span role="checkbox" aria-checked="false" tabindex="0" id="playing">Playing</span></div>
+    <div role="radiogroup" aria-label="Team" id="team"></div>
+    <div role="button" tabindex="0" id="add">Add player</div>
+  </div>
+  <div role="heading" aria-level="2" id="h1">Players</div>
+  <div role="list" id="players"></div>
+  <div role="region" aria-label="Active players"><div role="list" id="active"></div></div>
+  <div role="alert" id="why"></div>
+</div>
+<script type="module">
+  import { add, again, byName, given, listen, playing, refused, remove, set, team, world } from './store.js'
+  import { draw, safe } from './draw.js'
+  const $ = (id) => document.getElementById(id)
+  const hands = (p) => `<span role="checkbox" tabindex="0" aria-checked="${p.playing}" data-key="playing ${p.id}">Playing</span>
+    <span>Score <input size="6" aria-label="Score" data-key="score ${p.id}" value="${p.score}"></span>
+    ${p.playing ? `<span role="button" tabindex="0" data-key="rest ${p.id}">Rest</span>` : ''} <span role="button" tabindex="0" data-key="remove ${p.id}">Remove</span>`
+  const line = (p, more) => `<div role="listitem"><span class="name">${safe(p.name)}</span>${more}${hands(p)}</div>`
+  const chosen = (id) => $(id).querySelector('[aria-checked=true]')
+  const choose = (e) => { for (const x of e.parentElement.children) { x.setAttribute('aria-checked', x === e); x.tabIndex = x === e ? 0 : -1 } }
+  const teams = () => { $('team').innerHTML = world.teams.map((t, i) => `<span role="radio" aria-checked="false" tabindex="${i ? -1 : 0}" data-team="${t.id}">${safe(t.name)}</span>`).join(' ') }
+  let known = ''
+  listen(() => {
+    $('many').textContent = playing().length
+    draw($('players'), byName(world.players).map((p) => line(p, `<span>Role: ${p.role}</span><span>Joined: ${p.joined}</span><span>Team: ${safe(team(p))}</span><span>Score: ${p.score}</span>`)).join(''), $('h1'))
+    draw($('active'), playing().map((p) => line(p, '')).join(''), $('h1'))
+    if (known !== JSON.stringify(world.teams)) teams()
+    known = JSON.stringify(world.teams)
+    $('why').textContent = refused
+  })
+  const whole = (text) => /^-?\d+$/.test(text)
+  const press = (e) => {
+    if (e.role === 'radio') return choose(e)
+    if (e.id === 'playing') return e.setAttribute('aria-checked', e.ariaChecked !== 'true')
+    if (e.id === 'again') return again()
+    if (e.id === 'add') {
+      if (!whole($('score').value) || !chosen('team')) return void ($('why').textContent = 'Fill in a whole number for the score, and choose a team.')
+      if (!add({ name: $('name').value, joined: $('joined').value, score: +$('score').value, role: chosen('role').textContent, playing: $('playing').ariaChecked === 'true', team: +chosen('team').dataset.team })) return
+      $('name').value = $('joined').value = ''
+      $('score').value = '0'
+      choose($('role').firstElementChild)
+      $('playing').ariaChecked = 'false'
+      return teams()
+    }
+    const [what, id] = e.dataset.key.split(' ')
+    if (what === 'playing') set(+id, { playing: e.ariaChecked !== 'true' })
+    if (what === 'rest') set(+id, { playing: false })
+    if (what === 'remove') remove(+id)
+  }
+  const at = (e) => e.target.closest('[role=button], [role=checkbox], [role=radio]')
+  document.addEventListener('click', (e) => at(e) && press(at(e)))
+  document.addEventListener('keydown', (e) => {
+    const on = at(e)
+    if (on && (e.key === ' ' || (e.key === 'Enter' && on.role === 'button'))) { e.preventDefault(); press(on) }
+    if (on?.role === 'radio' && e.key.startsWith('Arrow')) { const to = /Down|Right/.test(e.key) ? on.nextElementSibling : on.previousElementSibling; if (to) { choose(to); to.focus() } }
+  })
+  document.addEventListener('change', ({ target }) => {
+    const [what, id] = target.dataset.key?.split(' ') ?? []
+    if (what === 'score') { if (whole(target.value)) set(+id, { score: +target.value }); else target.value = world.players.find((p) => p.id === +id).score }
+  })
+  window.given = given
+</script>
+</html>

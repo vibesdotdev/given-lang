@@ -28,7 +28,7 @@ priv fn to_run(path: str, to: str) -> given.english.Kit needs { std.sys.Env, std
 }
 
 /// Starts a program where people see what it says. It gets the same Ctrl-C, and what it reads ends when this one does.
-priv fn started(words: Vec<str>, needs: Vec<given.english.Wanted>, name: str, dir: str) -> std.sys.IoChild needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Halt } {
+priv fn started(words: Vec<str>, needs: Vec<given.english.Wants>, name: str, dir: str) -> std.sys.IoChild needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Halt } {
     let (program, gone) = given.english.found_program(words[0], needs, true)
     if !gone.is_empty() { fail Halt { why: "$name needs $gone." } }
     let c = std.sys.command(program)
