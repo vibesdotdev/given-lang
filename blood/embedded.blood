@@ -672,91 +672,6 @@ export async function main() {
 }
 "#
 
-/// What tries Postgres.
-pub const TRY_POSTGRES: str = r#"-- Tries what was generated for Postgres on one change after another. `names` is what the database calls everything.
-
--- New things get the lowest id that is free, as they do for the checker, but for the one that is being tried.
-CREATE FUNCTION given_try_id() RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN
-  IF current_setting('given.trying', TRUE) = TG_TABLE_NAME THEN
-    PERFORM set_config('given.trying', '', TRUE);
-    RETURN NEW;
-  END IF;
-  EXECUTE format('SELECT min(n) FROM (SELECT 1 AS n UNION SELECT id + 1 FROM %1$I) AS x WHERE n NOT IN (SELECT id FROM %1$I)', TG_TABLE_NAME) INTO NEW.id;
-  RETURN NEW;
-END $$;
-
-SET jit = off; -- compiling a question about three rows takes longer than answering it
-CREATE FUNCTION given_try_world(names jsonb, world jsonb) RETURNS void LANGUAGE plpgsql AS $$
-DECLARE t record;
-BEGIN
-  FOR t IN SELECT key AS many, value AS name FROM jsonb_each_text(names->'tables') LOOP
-    EXECUTE format('ALTER TABLE %I DISABLE TRIGGER USER', t.name);
-    EXECUTE format('DELETE FROM %I', t.name);
-  END LOOP;
-  FOR t IN SELECT key AS many, value AS name FROM jsonb_each_text(names->'tables') LOOP
-    EXECUTE format('INSERT INTO %1$I SELECT * FROM jsonb_populate_recordset(NULL::%1$I, $1)', t.name) USING world->t.many;
-  END LOOP;
-  SET CONSTRAINTS ALL IMMEDIATE;
-  FOR t IN SELECT key AS many, value AS name FROM jsonb_each_text(names->'tables') LOOP
-    EXECUTE format('ALTER TABLE %I ENABLE TRIGGER USER', t.name);
-  END LOOP;
-  IF to_regproc('given_learn') IS NOT NULL THEN PERFORM given_learn(); END IF;
-END $$;
-
-CREATE FUNCTION given_try(names jsonb, me integer, a jsonb) RETURNS jsonb LANGUAGE plpgsql AS $$
-DECLARE
-  name text := names->'tables'->>(a->>'set');
-  refused text;
-  out jsonb;
-  x record;
-  got jsonb;
-BEGIN
-  BEGIN
-    PERFORM set_config('given.me', me::text, TRUE);
-    BEGIN
-      CASE a->>'do'
-        WHEN 'add' THEN PERFORM set_config('given.trying', name, TRUE); EXECUTE format('INSERT INTO %1$I SELECT * FROM jsonb_populate_record(NULL::%1$I, $1)', name) USING a->'row';
-        WHEN 'remove' THEN EXECUTE format('DELETE FROM %I WHERE id = $1', name) USING (a->>'id')::integer;
-        WHEN 'set' THEN EXECUTE format('UPDATE %I SET %s WHERE id = $2', name, (SELECT string_agg(format('%2$I = (jsonb_populate_record(NULL::%1$I, $1)).%2$I', name, key), ', ') FROM jsonb_object_keys(a->'with') AS key)) USING a->'with', (a->>'id')::integer;
-        WHEN 'answer' THEN EXECUTE format('SELECT %I(%s)', names->'answers'->>(a->>'set'), (SELECT string_agg(format('%I => %L', 'given_' || replace(key, '-', '_'), value), ', ') FROM jsonb_each_text((names->'blanks'->(a->>'set')) || (a->'with') || jsonb_build_object('id', a->'id'))));
-        WHEN 'tick' THEN EXECUTE format('SELECT %I()', names->'everys'->>(a->>'every')::integer);
-        ELSE EXECUTE format('SELECT %I(%s)', names->'buttons'->>(a->>'button')::integer, a->>'id');
-      END CASE;
-      SET CONSTRAINTS ALL IMMEDIATE;
-      SET CONSTRAINTS ALL IMMEDIATE; -- once for the sentences, and once for what things point at
-    EXCEPTION WHEN OTHERS THEN refused := SQLERRM;
-    END;
-    out := jsonb_build_object('world', '{}'::jsonb, 'sets', '{}'::jsonb, 'numbers', '{}'::jsonb);
-    IF refused IS NOT NULL THEN out := out || jsonb_build_object('refused', refused); END IF;
-    FOR x IN SELECT key, value FROM jsonb_each_text(names->'tables') LOOP
-      EXECUTE format('SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY id), ''[]'') FROM %I AS t', x.value) INTO got;
-      out := jsonb_set(out, ARRAY['world', x.key], got);
-    END LOOP;
-    FOR x IN SELECT key, value FROM jsonb_each_text(names->'sets') LOOP
-      EXECUTE format('SELECT coalesce(jsonb_agg(id ORDER BY id), ''[]'') FROM %I', x.value) INTO got;
-      out := jsonb_set(out, ARRAY['sets', x.key], got);
-    END LOOP;
-    FOR x IN SELECT key, value FROM jsonb_each_text(names->'numbers') LOOP
-      EXECUTE format('SELECT to_jsonb(value) FROM %I', x.value) INTO got;
-      out := jsonb_set(out, ARRAY['numbers', x.key], got);
-    END LOOP;
-    RAISE EXCEPTION 'given_try: put it all back';
-  EXCEPTION WHEN raise_exception THEN
-    IF SQLERRM <> 'given_try: put it all back' THEN RAISE; END IF;
-  END;
-  RETURN out;
-END $$;
-
-DO $$
-DECLARE t record;
-BEGIN
-  FOR t IN SELECT tablename AS name FROM pg_tables WHERE schemaname = 'public' AND tablename NOT LIKE 'given\_%' LOOP
-    EXECUTE format('CREATE TRIGGER a_given_try BEFORE INSERT ON %I FOR EACH ROW EXECUTE FUNCTION given_try_id()', t.name);
-  END LOOP;
-END $$;
-"#
-
 /// What tries MySQL.
 pub const TRY_MYSQL: str = r#"-- Tries what was generated for MySQL on one change after another. `names` has what the database calls
 -- everything, and how to put each table's rows in and get them out again.
@@ -809,6 +724,7 @@ DELIMITER ;
 pub struct Released { name: str, version: str, can: str, on: str, sha256: str }
 pub fn released() -> Vec<Released> {
     [
+        Released { name: "postgres", version: "0.1.0", can: "rules keeping", on: "", sha256: "acdf41704b491c3ddfb3ff3a285f8bf3e241cd79e196b394c357de1409fb7675" },
         Released { name: "sqlite", version: "0.1.0", can: "rules keeping", on: "", sha256: "434ace66f9d9d113fee5895fbe9bbcf5b4fa10541ec9c54cb992ddb41b8bab1a" },
         Released { name: "svelte", version: "0.2.0", can: "rules pages running", on: "typescript", sha256: "f76998b87988a2347f25cfc981d99ac0ee3cf1278ba6fe77c121b12ba9816660" },
         Released { name: "typescript", version: "0.1.0", can: "rules keeping", on: "", sha256: "aa1544775d889e7fa38ee9612e0a39ea29eacada0bb2efafbbba3b8d75c317fb" }

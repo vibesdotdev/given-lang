@@ -1,0 +1,185 @@
+# What is short enough for one line: name = text. What each name is given is in blood/facts.blood, blood/facts_logic.blood and blood/facts_turns.blood.
+#
+# Whoever shows a condition or a value says with «know …» how a field is written:
+#   it, at       the one that the sentence is about, and what goes before a field of it: it. or NEW.
+#   noted, row   or it was written down as it was or is in `at`, such as e.was of the row e, and these are its columns. Otherwise `noted` is ""
+#   self, place  each row of the statement, and the table or set that it is in
+
+form.q = {"\"":"\"\""}
+form.t = {"'":"''"}
+
+# What a list is called: as someone said, or after its name.
+table = «if table»«table»«else»«snake name»«end»
+set = "«if table»«q table»«else»«q snake name»«end»"
+event.add = INSERT
+event.change = UPDATE
+event.remove = DELETE
+
+# Loosest first. What isn't here never needs brackets, and "or" and sums have their own.
+binds = and | not
+brackets = («it»)
+
+sign.equals = =
+sign.differs = <>
+sign.more = >
+sign.less = <
+sign.at-least = >=
+sign.at-most = <=
+
+# NULL is nothing, but comparing with it gives NULL again, so a comparison that could says no instead.
+expr.flag = «if value»TRUE«else»FALSE«end»
+expr.number = «value»
+expr.text = '«t value»'
+expr.who = «show who»
+expr.named = «id»
+expr.field = «if of.kind is "me"»(SELECT given_my."«q name»" FROM «show logic.me.set as set» AS given_my WHERE given_my.id = given_me())«else if of.kind is "find"»(SELECT given_of."«q name»" FROM «show of.set as set» AS given_of WHERE given_of.id = «show of.id as expr»)«else if of.name is it»«show this as own»«else if of.name is self»«show place as set»."«q name»"«else»given_«of.name»."«q name»"«end»
+expr.compare = «if not sure»coalesce(«end»«show a as expr» «show how as sign» «show b as expr»«if not sure», FALSE)«end»
+expr.plus = («show a as expr» + «show b as expr»)
+expr.minus = («show a as expr» - «show b as expr»)
+expr.times = («show a as expr» * «show b as expr»)
+expr.divides = «if of.gone»coalesce(«end»mod(«show of as expr», «by») = 0«if of.gone», FALSE)«end»
+expr.and = «each x in of»«show x as expr before and»«between» AND «end»
+expr.or = («each x in of»«show x as expr»«between» OR «end»)
+expr.not = NOT «show of as expr after not»
+expr.some = EXISTS (SELECT 1 «show this as others»)
+expr.count = (SELECT count(*) «show this as others»)
+expr.empty = NOT EXISTS (SELECT 1 FROM «show set as set»)
+# Asked of the one row there may be, where IN would have the whole set worked out.
+expr.in = EXISTS (SELECT 1 FROM «show set as set» AS given_in WHERE given_in."«if by»«q by»«else»id«end»" = «show value as expr»)
+expr.am = «if value»(«show value as expr» «show so.how as sign» «show who» AND «show who» <> 0)«else»EXISTS (SELECT 1 FROM «show logic.me.set as set» AS given_my WHERE given_my.id = given_me()«if so» AND «show so as expr before and»«end»)«end»
+others = FROM «show set as set» AS given_«one»«if so» WHERE «show so as expr»«end»
+who = coalesce((SELECT id FROM «show logic.me.set as set» WHERE id = given_me()), 0)
+
+# A field of the one that the sentence is about, or as it was written down.
+own = «if not noted»«at»"«q name»"«else if name is "id"»CASE WHEN «at» IS NOT NULL THEN «row».id END«else»«each f in noted»«if f.name is name»«show f as past»«end»«end»«end»
+past.flag = («at»->>'«t name»')::boolean
+past.number = («at»->>'«t name»')::numeric
+past.ref = («at»->>'«t name»')::integer
+past.date = («at»->>'«t name»' COLLATE "C")
+past = («at»->>'«t name»')
+
+# Rows of a list for which something is so.
+rows = «know it ""»«know noted ""»«know self which.one»«know place from»FROM «show from as set»«show which as where»
+where = «if so» WHERE «show so as expr»«end»
+some = «know self which.one»«know place list»FROM «show list as set»«show which as where»
+
+# What is done. Straight to the rows when that is all it takes, so that one that someone else just changed is looked at as it is now.
+# Otherwise every one of them is found with what it gets, before any of them changes.
+effect.add = INSERT INTO «show set as set» («if with»«each x in with»"«q x.name»"«between», «end»«else»id«end») «if each»«know self one»«know place each»SELECT «if with»«each x in with»«show x as added»«between», «end»«else»nextval(pg_get_serial_sequence('«show set as set»', 'id'))«end» FROM «show each as set» ORDER BY «show each as set».id;«else»VALUES («if with»«each x in with»«show x as added»«between», «end»«else»DEFAULT«end»);«end»
+effect.remove = «know self which.one»«know place set»DELETE FROM «show set as set»«if itself»«show itself as where»«else» WHERE id IN (SELECT id «show from as some»)«end»;
+effect.set = «know sign ""»«show this as change»
+effect.up = «know sign "+"»«show this as change»
+effect.down = «know sign "-"»«show this as change»
+change = «know self which.one»«know column field»UPDATE «show set as set» SET "«q column»" = «if itself»«if far»«show this as change-found»«else»«show this as change-each»«end»«else»«show this as change-found»«end»
+change-each = «know place set»«if sign»«show set as set»."«q column»" «sign» «end»«show value as expr»«show itself as where»;
+change-found = «if sign»«show set as set»."«q column»" «sign» «end»given_new.value FROM (SELECT «know place from.list»«show place as set».id, «show value as expr» AS value «show from as some») AS given_new WHERE given_new.id = «show set as set».id AND given_new.value IS NOT NULL;
+added = «if value.gone»coalesce(«show value as expr», «show blank as expr»)«else»«show value as expr»«end»
+
+# What a column holds, and how it starts out.
+type.flag = boolean
+type.number = numeric
+type.date = text COLLATE "C"
+type.ref = integer
+type = text
+column = "«q name»" «show this as type» NOT NULL DEFAULT «show this as start»«show this as holds»
+start.flag = «if blank»TRUE«else»FALSE«end»
+start.number = «blank»
+start.ref = «blank»
+start = '«t blank»'
+holds = «if kind is "choice"» CHECK ("«q name»" IN («each o in options»'«t o»'«between», «end»))«end»«if kind is "date"» CHECK ("«q name»" ~ '^([0-9]{4}-[0-9]{2}-[0-9]{2})?$')«end»
+
+# Something refuses. A program finds the number of the sentence where it finds the name of any constraint.
+no = RAISE EXCEPTION USING ERRCODE = 'check_violation', MESSAGE = '«t r.told»', CONSTRAINT = 'statement «t r.n»';
+no-link = RAISE EXCEPTION USING ERRCODE = 'foreign_key_violation', MESSAGE = '«t told»', CONSTRAINT = 'statement «t n»';
+again = RAISE EXCEPTION USING ERRCODE = 'serialization_failure', MESSAGE = 'Something else was changed since this transaction began, so try it again.';
+
+# Whose change it is, so that several can be written down side by side. Then whether there is a change that is still to be acted on, and whether several things are being done as one.
+whose = nullif(current_setting('given.changed', TRUE), '')::bigint
+has-changed = coalesce(current_setting('given.changed', TRUE), '') <> ''
+alone = coalesce(current_setting('given.within', TRUE), '') = ''
+
+# What this change has changed, `since`: only in this round. The first of those for each row says how it was before.
+touched = given_kinds && ARRAY[«each s in sets»'«show s as table»'«between», «end»]
+changes = FROM given_changed AS e WHERE e.whose = «show whose» AND e.kind = '«show set as table»'«if since» AND e.n > given_since«end»
+first-changes = «show changes» AND e.n IN (SELECT min(b.n) FROM given_changed AS b WHERE b.whose = «show whose» AND b.kind = '«show set as table»'«if since» AND b.n > given_since«end» GROUP BY b.id)
+moved = e.was->'«t f»' IS DISTINCT FROM e.now->'«t f»'
+about = «if not all» AND (e.was IS NULL OR e.now IS NULL«each f in fields» OR «show moved»«end»)«end»
+
+# Is this what it was, as written down in `at`? And one of the rows there are now, `x`.
+was-in = «know it watch.itself.one»«know noted watch.columns»«at» IS NOT NULL«if watch.itself.so» AND «show watch.itself.so as expr before and»«end»
+is-in = «know it watch.itself.one»«know noted ""»«if watch.itself.so»«show watch.itself.so as expr»«else»TRUE«end»
+
+# Every row that what was changed can have moved in or out.
+near = SELECT e.id «show watch as changes»«show watch as about»«each n in watch.near» UNION ALL «know from-here n»«show n.path as path»«end»
+path.from = SELECT "«q gives»" FROM «show set as set» WHERE "«q by»" = ANY (ARRAY(«show of as path»))
+path.these = «show from-here as values-moved»
+values-moved = «know noted columns»«know row "e"»SELECT «know at "e.was"»«show by as own» AS id «show changes»«show about» UNION ALL SELECT «know at "e.now"»«show by as own» AS id «show changes»«show about»
+
+# Is anything about the row different now?
+changed = «each t in logic.things»«if t.name is set.thing»«if t.fields»«each f in t.fields»OLD."«q f.name»" IS DISTINCT FROM NEW."«q f.name»"«between» OR «end»«else»FALSE«end»«end»«end»
+
+# Too many of a list, `per` each value of a field or of all together. `narrow`: only those that share it with one that was changed, if that can be told.
+too-many = SELECT id FROM (SELECT id, count(*) OVER («if per»PARTITION BY "«q per»"«end») AS many FROM (SELECT * «show which as rows») AS given_all«if narrow»«if per»«if watch.near» WHERE "«q per»" = ANY (ARRAY(«show shared»))«end»«end»«end») AS given_many WHERE many > «max»
+shared = SELECT "«q per»" FROM «show watch.set as set» WHERE "id" = ANY (ARRAY(«show near»)) UNION ALL SELECT «know at "e.was"»«show per-then» «show watch as changes» UNION ALL SELECT «know at "e.now"»«show per-then» «show watch as changes»
+per-then = «each f in watch.columns»«if f.name is per»«show f as past»«end»«end»
+# When only the rows themselves decide it: the values that there are too many of now.
+over = SELECT g.per FROM («if per»SELECT DISTINCT x."«q per»" AS per FROM (SELECT e.id «show watch as changes») AS e JOIN «show watch.set as set» AS x ON x.id = e.id«if watch.itself.so» WHERE «know at "x."»«show is-in»«end»«else»SELECT 1 AS per «show watch as changes» LIMIT 1«end») AS g WHERE (SELECT count(*) FROM (SELECT 1 FROM «show watch.set as set» AS x WHERE «know at "x."»«show is-in»«if per» AND x."«q per»" = g.per«end» LIMIT «max» + 1) AS some_of_them) > «max»
+# How many share it with this one before the change: those there now, without who came and with who left.
+shared-before = (SELECT count(*) FROM «show watch.set as set» AS x «show kin») - (SELECT count(*) FROM (SELECT e.id «show watch as first-changes») AS e JOIN «show watch.set as set» AS x ON x.id = e.id «show kin») + (SELECT count(*) «show watch as first-changes» AND «know at "e.was"»«know row "e"»«show was-in»«if per» AND «show per-then» = «show per-here»«end»)
+kin = WHERE «know at "x."»«show is-in»«if per» AND x."«q per»" = «show per-here»«end»
+per-here = «if theirs»«know at "o.was"»«show per-then»«else»y."«q per»"«end»
+
+# What a sentence is to act on, and who is no longer in its list.
+due = INSERT INTO given_due (whose, rule, id, was) SELECT «show whose», 'given_«snake r.name»',
+gone = «if watch.near»"given_«snake r.name»".id = ANY (ARRAY(«show near»)) AND «end»NOT EXISTS (SELECT 1 FROM (SELECT * «show which as rows») AS x WHERE x.id = "given_«snake r.name»".id)
+given-type = «each t in logic.things»«if t.name is set.thing»«each f in t.fields»«if f.name is g»«if f.kind is "date"»text«else»«show f as type»«end»«end»«end»«end»«end»
+
+# What is waited for. The rows as one kind of change has them, and the last of those.
+gate = given_00_gate_«order»_«if shut»a«else»b«end»
+small.add = insert
+small.change = update
+small.remove = delete
+grip.keep = KEY SHARE
+grip.change = NO KEY UPDATE
+grip.remove = UPDATE
+last-row = «if act is "remove"»OLD«else»NEW«end»
+of-fields = «if f.act is "change"» OF «each x in fields»"«q x»"«between», «end»«end»
+fields-differ = «each x in fields»OLD."«q x»" IS DISTINCT FROM NEW."«q x»"«between» OR «end»
+known.fixed = «show value as expr»
+known.asker = given_me()
+hold-values = «if value.kind is "its"»«if f.act is "change"»«if own»= NEW."«q value.name»"«show in-order»«else»IN (OLD."«q value.name»", NEW."«q value.name»") ORDER BY id«end»«else»= «show f as last-row»."«q value.name»"«show in-order»«end»«else»= «show value as known»«show in-order»«end»
+in-order = «if not by is "id"» ORDER BY id«end»
+
+# The number of a value, and nothing when this change has no need for it. One that is about a field of the row takes both what it was and what it is.
+numbers = «if value»«if value.kind is "its"»«if f.act is "change"»«number», «end»«end»«end»«number»
+slots = «if value»«if value.kind is "its"»«if f.act is "change"»«know v "OLD."»«show this as slot», «end»«end»«end»«if f.act is "remove"»«know v "OLD."»«else»«know v "NEW."»«end»«show this as slot»
+shuts = «if value»«if value.kind is "its"»«if f.act is "change"»«if shut»TRUE«else»FALSE«end», «end»«end»«end»«if shut»TRUE«else»FALSE«end»
+hashed = «if value»given_slot(«if kind is "number"»trim_scale(«show value as valued»)«else»(«show value as valued»)«end»::text)«else»0«end»
+valued.its = «if noted»«show this as own»«else»«v»"«q name»"«end»
+valued = «show this as known»
+slot = «if f.several»CASE WHEN («show when as fields-differ»)«if only» AND «show this as only-some»«end» THEN «show this as hashed» END«else if only»CASE WHEN «show this as only-some» THEN «show this as hashed» END«else»«show this as hashed»«end»
+only-some = («each o in only»«if f.act is "change"»(«know at "OLD."»«show o as is-one») OR («know at "NEW."»«show o as is-one»)«else»(«if f.act is "remove"»«know at "OLD."»«else»«know at "NEW."»«end»«show o as is-one»)«end»«between» OR «end»)
+is-one = «know it one»«if so»«show so as expr»«else»TRUE«end»
+
+# The same once all of a change is known, of what was written down as `e`.
+when-so = («each c in of»«show c as then»«between» OR «end»)
+then.add = e.was IS NULL
+then.remove = e.now IS NULL
+then.change = (e.was IS NOT NULL AND e.now IS NOT NULL AND («each f in fields»«show moved»«between» OR «end»))
+held-values = «if own»SELECT «know at "e.now"»«show value as own» «show w as changes»«else»SELECT v.value FROM given_changed AS e, LATERAL (VALUES «if value.kind is "its"»(«know at "e.was"»«show value as own»), («know at "e.now"»«show value as own»)«else»(«show value as known»)«end») AS v (value) WHERE e.whose = «show whose» AND e.kind = '«show w.set as table»' AND e.n > given_since«end»«if when.of» AND «show when as when-so»«end»
+held-missing = SELECT «know at "e.now"»«show value as own» «show w as changes»«if when.of» AND «show when as when-so»«end» AND «show value as own» IS NOT NULL
+row-slot = («number», «if when.of»CASE WHEN «show when as when-so»«if only» AND «show this as only-noted»«end» THEN «show this as hashed» END«else if only»CASE WHEN «show this as only-noted» THEN «show this as hashed» END«else»«show this as hashed»«end», «if shut»TRUE«else»FALSE«end»)
+only-noted = («each o in only»(«know at "e.was"»«show o as was-one») OR («know at "e.now"»«show o as was-one»)«between» OR «end»)
+was-one = «know it one»«at» IS NOT NULL«if so» AND «show so as expr before and»«end»
+learned = «if this»«end»
+holds-still.never = PERFORM "given_«snake r.name»_holds"(given_since, given_kinds);
+holds-still.at-most = PERFORM "given_«snake r.name»_holds"(given_since, given_kinds);
+holds-still = «if this»«end»
+held = FROM «show one.set as set» WHERE "«q one.by»" = ANY (ARRAY(«each x in of»«show x as held-values»«between» UNION ALL «end»)) ORDER BY id FOR «show one.grip as grip»
+
+# For try-names.json, which try.sh gets with what is to be tried.
+quoted-table = "«show this as table»"
+json-blank.flag = «if blank»true«else»false«end»
+json-blank.number = «blank»
+json-blank.ref = «blank»
+json-blank = «quoted blank»

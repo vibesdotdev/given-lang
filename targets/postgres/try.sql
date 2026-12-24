@@ -1,4 +1,12 @@
--- Tries what was generated for Postgres on one change after another. `names` is what the database calls everything.
+-- Tries what was written on one change after another, as try.sh asks for it in given_asked. `names` is what the database calls everything: see
+-- patterns/try-names.json.
+
+-- First everything that was written, from the files as they are now.
+SELECT '\i ''' || replace(replace((m->>'dir') || '/' || f, '\', '\\'), '''', '''''') || '''' FROM given_asked, jsonb_array_elements_text((m->>'told')::jsonb->'files') WITH ORDINALITY AS x (f, n) WHERE f IS NOT NULL ORDER BY n
+\g :folder/files
+\o :folder/said
+\i :folder/files
+\o
 
 -- New things get the lowest id that is free, as they do for the checker, but for the one that is being tried.
 CREATE FUNCTION given_try_id() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -80,3 +88,12 @@ BEGIN
     EXECUTE format('CREATE TRIGGER a_given_try BEFORE INSERT ON %I FOR EACH ROW EXECUTE FUNCTION given_try_id()', t.name);
   END LOOP;
 END $$;
+
+CREATE TABLE given_names AS SELECT (m->>'told')::jsonb AS names FROM given_asked;
+CREATE TABLE given_cases AS SELECT n, x->'world' AS world, (x->>'me')::integer AS me, x->'change' AS change FROM given_asked, jsonb_array_elements(m->'cases') WITH ORDINALITY AS y (x, n);
+CREATE UNIQUE INDEX ON given_cases (n);
+-- Each is a transaction of its own. A situation is only put there when it isn't the one of the case before.
+SELECT s FROM (
+  SELECT n, 1 AS k, format('DO $$ BEGIN PERFORM given_try_world((SELECT names FROM given_names), (SELECT world FROM given_cases WHERE n = %s)); END $$', n) AS s FROM (SELECT n, world, lag(world) OVER (ORDER BY n) AS was FROM given_cases) AS x WHERE world IS DISTINCT FROM was
+  UNION ALL SELECT n, 2, format('SELECT given_try(names, me, change) FROM given_names, given_cases WHERE n = %s', n) FROM given_cases
+) AS x ORDER BY n, k \gexec

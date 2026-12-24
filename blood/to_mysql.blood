@@ -23,7 +23,6 @@ fn Sql.index_of(w: Sql, t: Thing, col: str) -> str { if col == "id" { "PRIMARY" 
 /// In a small table MySQL would sooner look at every row, and lock what others are changing as it goes.
 fn Sql.by_index(mut w: Sql, e: Effect, it: RowAt) -> str {
     let sql = w.server_effect(e, it)
-    if w.is_postgres() { return sql }
     let which = match e { .Add { .. } => return sql, .Remove { which } => which.clone(), .Set { which, .. } => which.clone() }
     let t: Thing = w.spec.named(w.spec.table(which.from).name).clone()
     let by = ""
@@ -255,6 +254,30 @@ fn Sql.mysql_past(w: Sql, rec: str, f: Field) -> str {
     }
 }
 fn mysql_slot(v: str, f: Field) -> str { "CRC32(${match f.kind { .Number => "CAST($v AS DECIMAL(38, 10))", .Flag => "IF($v, 1, 0)", _ => v.clone() }}) MOD 256" }
+
+fn said_of(cols: Vec<str>, w: Sql) -> str { std.text.join(cols.map { f => w.changes_it(f) }, " OR ") }
+/// Who can have this value: the row as it was and as it is, or anyone.
+fn Sql.known_values(w: Sql, v: Known, rows: Vec<str>) -> Vec<str> {
+    match v {
+        .Its { field } => rows.map { r => "$r.${w.q(field)}" }
+        .Fixed { value } => [w.lit(value)]
+        _ => ["given_me()"]
+    }
+}
+/// One of these, each of which is about the row as it was or as it is.
+fn either_of(tests: Vec<str>) -> str { "(${std.text.join(tests.map { x => "(${or_true(x)})" }, " OR ")})" }
+const ACTS: [given.Act; 3] = [.Add, .Change, .Remove]
+fn act_word(a: given.Act) -> str { match a { .Add => "INSERT", .Change => "UPDATE", .Remove => "DELETE" } }
+fn rows_of(a: given.Act) -> Vec<str> { match a { .Add => ["NEW"], .Change => ["OLD", "NEW"], .Remove => ["OLD"] } }
+/// Was this one of the changes that something is waited for with? Nothing if they all are.
+fn Sql.was_when(w: Sql, x: When, t: Thing) -> str {
+    if x.add && x.remove && x.fields.len() == t.fields.len() { return "" }
+    let all: Vec<str> = []
+    if x.add { all.push("e.was IS NULL") }
+    if x.remove { all.push("e.now IS NULL") }
+    if !x.fields.is_empty() { all.push("(e.was IS NOT NULL AND e.now IS NOT NULL AND (${std.text.join(x.fields.map { f => w.moved("e", f) }, " OR ")}))") }
+    "(${std.text.join(all, " OR ")})"
+}
 
 /// What has to be waited for. given_start can't know what is coming, so it waits for nothing: what decides whether a row may be changed
 /// is waited for as that happens, and the rest by given_finish, which knows everything. MySQL has no way to have one kind of change

@@ -4,7 +4,7 @@ namespace given.english
 // asked of `db`.
 
 @derive(Copy, Eq)
-pub enum Db { Sqlite, Postgres, Mysql }
+pub enum Db { Sqlite, Mysql }
 
 /// `words`: what ids are called elsewhere is in given_words. `away`: things that are not in this database. See sources.blood.
 struct Sql { spec: Spec, db: Db = .Sqlite, deep: u64 = 1, words: bool = false, away: Vec<str> = [] }

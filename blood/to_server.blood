@@ -1,10 +1,10 @@
 namespace given.english
 
-// What Postgres and MySQL share. One transaction is one change, as it is to the checker: first everything that was
+// Most of what is written for MySQL. One transaction is one change, as it is to the checker: first everything that was
 // asked for, then every "whenever" it sets off, in rounds, and only then is it seen whether anything refuses it. What
 // was changed is noted down, as it was and as it is, so that the sentences only look at what that can matter to and not
 // at every row. Two changes wait for each other only when one could look at what the other does: see reach.blood.
-// What each one says its own way is in to_postgres.blood and to_mysql.blood.
+// The rest is in to_mysql.blood.
 
 /// The files, by what they are for.
 struct Parts { tables: Vec<File> = [], sets: Vec<File> = [], rules: Vec<File> = [], changes: Vec<File> = [] }
@@ -13,7 +13,6 @@ struct Watched { name: str, is_rule: bool, learns: str = "" }
 /// What a routine is given, and whose row "it" is. `settles`: a part of acting on what was changed, which is told since when.
 struct Given { with: Vec<Field> = [], about: Option<Thing> = .None, settles: bool = false }
 
-fn Sql.is_postgres(w: Sql) -> bool { w.db == .Postgres }
 fn sql_file(path: str, text: str) -> File { File { path: "$path.sql", text: text.clone() } }
 fn id_field() -> Field { Field { name: "id", kind: .Ref } }
 fn given_arg(f: str) -> str { "given_${snake_as_is(f)}" }
@@ -35,81 +34,72 @@ fn deeper(body: str) -> str { std.text.join(body.split("\n").map { l => if l.sta
 
 // ---- what each says its own way
 
-fn Sql.its_own(w: Sql) -> RowAt { if w.is_postgres() { .Of { before: "it." } } else { .Variable } }
+fn Sql.its_own(w: Sql) -> RowAt { .Variable }
 fn Sql.kind(w: Sql, f: Field) -> str {
-    if w.is_postgres() { match f.kind { .Flag => "boolean", .Number => "numeric", .Date => "text COLLATE \"C\"", .Ref => "integer", _ => "text" } }
-    else { match f.kind { .Flag => "BOOLEAN", .Number => "DECIMAL(38, 10)", .Choice => "VARCHAR(255)", .Date => "VARCHAR(10)", .Ref => "INTEGER", _ => "TEXT" } }
+    match f.kind { .Flag => "BOOLEAN", .Number => "DECIMAL(38, 10)", .Choice => "VARCHAR(255)", .Date => "VARCHAR(10)", .Ref => "INTEGER", _ => "TEXT" }
 }
 /// What has to be so for the values of a column.
 fn Sql.holds(w: Sql, f: Field) -> str {
     let name = w.q(f.name)
     match f.kind {
         .Choice => " CHECK ($name IN (${w.options(f)}))"
-        .Date => if w.is_postgres() { " CHECK ($name ~ '^([0-9]{4}-[0-9]{2}-[0-9]{2})?$$')" } else { " CHECK (REGEXP_LIKE($name, '^([0-9]{4}-[0-9]{2}-[0-9]{2})?$$'))" }
+        .Date => " CHECK (REGEXP_LIKE($name, '^([0-9]{4}-[0-9]{2}-[0-9]{2})?$$'))"
         _ => ""
     }
 }
-fn Sql.made(w: Sql, t: Thing) -> str { if w.is_postgres() { w.postgres_table(t) } else { w.mysql_table(t) } }
-fn Sql.routine(w: Sql, name: str, body: str, on: Given) -> str { if w.is_postgres() { w.postgres_routine(name, body, on) } else { w.mysql_routine(name, body, on) } }
-fn Sql.call(w: Sql, name: str) -> str { "${if w.is_postgres() { "PERFORM" } else { "CALL" }} ${w.q(name)}();" }
-fn Sql.call_part(w: Sql, name: str) -> str { if w.is_postgres() { "PERFORM ${w.q(name)}(given_since, given_kinds);" } else { "CALL ${w.q(name)}(given_since);" } }
+fn Sql.made(w: Sql, t: Thing) -> str { w.mysql_table(t) }
+fn Sql.routine(w: Sql, name: str, body: str, on: Given) -> str { w.mysql_routine(name, body, on) }
+fn Sql.call(w: Sql, name: str) -> str { "CALL ${w.q(name)}();" }
+fn Sql.call_part(w: Sql, name: str) -> str { "CALL ${w.q(name)}(given_since);" }
 /// Whose change it is, so that several can be noted down side by side.
-fn Sql.whose(w: Sql) -> str { if w.is_postgres() { "nullif(current_setting('given.changed', TRUE), '')::bigint" } else { "CONNECTION_ID()" } }
+fn Sql.whose(w: Sql) -> str { "CONNECTION_ID()" }
 /// A field as it was noted down in `rec`.
 fn Sql.past(w: Sql, rec: str, f: Field) -> str {
-    if !w.is_postgres() { return w.mysql_past(rec, f) }
-    let is = "$rec->>${w.text(f.name)}"
-    match f.kind { .Text | .Choice => "($is)", .Date => "($is COLLATE \"C\")", _ => "($is)::${w.kind(f)}" }
+    w.mysql_past(rec, f)
 }
 fn Sql.moved(w: Sql, e: str, f: str) -> str {
-    if w.is_postgres() { let at = w.text(f); return "$e.was->$at IS DISTINCT FROM $e.now->$at" }
     let at = w.text("$$.\"$f\"")
     "NOT ($e.was->$at <=> $e.now->$at)"
 }
 fn Sql.one_of(w: Sql, value: str, queries: Vec<str>) -> str {
     let all = std.text.join(queries, " UNION ALL ")
     // Found first and then looked up one by one, however many there turn out to be. In MySQL, worked out once and set aside.
-    if w.is_postgres() { "$value = ANY (ARRAY($all))" } else { "$value IN (SELECT given_one.id FROM ($all) AS given_one (id))" }
+    "$value IN (SELECT given_one.id FROM ($all) AS given_one (id))"
 }
 /// Is there anything new of one of these?
 fn Sql.touched(w: Sql, ts: Vec<u64>) -> str {
     let names = ts.map { t => w.table(w.spec.things[t]) }
-    if w.is_postgres() { "given_kinds && ARRAY[${std.text.join(names.map { n => w.text(n) }, ", ")}]" }
-    else { "JSON_CONTAINS_PATH(@given_kinds, 'one', ${std.text.join(names.map { n => w.text("$$.\"$n\"") }, ", ")})" }
+    "JSON_CONTAINS_PATH(@given_kinds, 'one', ${std.text.join(names.map { n => w.text("$$.\"$n\"") }, ", ")})"
 }
 fn Sql.index(w: Sql, t: Thing, f: Field) -> str {
-    if w.is_postgres() { "CREATE INDEX ON ${w.q(w.table(t))}${if f.kind == .Text { " USING hash" } else { "" }} (${w.q(f.name)});\n" }
-    else { "CREATE INDEX ${w.q("given_by_${f.name}")} ON ${w.q(w.table(t))} (${w.q(f.name)}${if f.kind == .Text { "(100)" } else { "" }});\n" }
+    "CREATE INDEX ${w.q("given_by_${f.name}")} ON ${w.q(w.table(t))} (${w.q(f.name)}${if f.kind == .Text { "(100)" } else { "" }});\n"
 }
-/// `n`: the statement that refuses. In Postgres a program finds it where it finds the name of any constraint.
+/// `n`: the statement that refuses.
 fn Sql.refuse(w: Sql, why: str, n: str, code: str = "check_violation") -> str {
-    if w.is_postgres() { "RAISE EXCEPTION USING ERRCODE = '$code', MESSAGE = ${w.text(why)}${if n.is_empty() { "" } else { ", CONSTRAINT = ${w.text("statement $n")}" }};" }
-    else { "CALL given_refuse(${w.text(why)}, ${if n.is_empty() { "NULL" } else { w.text(n) }});" }
+    "CALL given_refuse(${w.text(why)}, ${if n.is_empty() { "NULL" } else { w.text(n) }});"
 }
 /// Refused, because this would be a link to what isn't there.
 fn Sql.refuse_link(w: Sql, t: Thing, f: Field) -> str { w.refuse(w.spec.tells_link(t, f), said_at(t, f), "foreign_key_violation") }
 /// For each row that this rule is due for, with that row as "it".
-fn Sql.each(w: Sql, rule: str, t: Thing, body: str) -> str { if w.is_postgres() { w.postgres_each(rule, t, body) } else { w.mysql_each(rule, t, body) } }
+fn Sql.each(w: Sql, rule: str, t: Thing, body: str) -> str { w.mysql_each(rule, t, body) }
 /// With the row it was given the id of as "it", if that is in the set.
-fn Sql.with_one(mut w: Sql, set: str, t: Thing, body: str) -> str { if w.is_postgres() { w.postgres_one(set, t, body) } else { w.mysql_one(set, t, body) } }
+fn Sql.with_one(mut w: Sql, set: str, t: Thing, body: str) -> str { w.mysql_one(set, t, body) }
 /// A whole row, to be remembered.
 fn Sql.whole(w: Sql, t: Thing) -> str { w.whole_of(t, "x") }
 fn Sql.whole_of(w: Sql, t: Thing, x: str) -> str {
-    if w.is_postgres() { return "to_jsonb($x)" }
     "JSON_OBJECT(${std.text.join(t.fields.map { f => "${w.text(f.name)}, $x.${w.q(f.name)}" }, ", ")})"
 }
 /// Puts a row in a list, or takes the place of the one there.
 fn Sql.remember(w: Sql, list: str, select: str) -> str {
-    if w.is_postgres() { "INSERT INTO $list (id, was) $select ON CONFLICT (id) DO UPDATE SET was = excluded.was WHERE $list.was <> excluded.was;" }
-    else { "REPLACE INTO $list (id, was) $select;" }
+    "REPLACE INTO $list (id, was) $select;"
 }
-fn Sql.before(w: Sql, name: str, on: str, t: Thing, body: str) -> str { if w.is_postgres() { w.postgres_trigger(name, on, t, body) } else { w.mysql_trigger(name, on, t, body, "BEFORE") } }
-fn Sql.changes_it(w: Sql, f: str) -> str { let a = "OLD.${w.q(f)}"; let b = "NEW.${w.q(f)}"; if w.is_postgres() { "$a IS DISTINCT FROM $b" } else { "NOT ($a <=> $b)" } }
+fn Sql.before(w: Sql, name: str, on: str, t: Thing, body: str) -> str { w.mysql_trigger(name, on, t, body, "BEFORE") }
+fn Sql.changes_it(w: Sql, f: str) -> str { let a = "OLD.${w.q(f)}"; let b = "NEW.${w.q(f)}"; "NOT ($a <=> $b)" }
 
 /// What tables point at, said once every table is there, as two can point at each other.
 fn Sql.points(w: Sql, t: Thing) -> str {
     let out = ""
-    for f in t.fields { if f.kind == .Ref { out.push("ALTER TABLE ${w.q(w.table(t))} ADD FOREIGN KEY (${w.q(f.name)}) REFERENCES ${w.q(w.table(w.spec.named(f.to)))} (id)${if w.is_postgres() { " DEFERRABLE INITIALLY DEFERRED" } else { "" }};\n") } }
+    for f in t.fields { if f.kind == .Ref { out.push("ALTER TABLE ${w.q(w.table(t))} ADD FOREIGN KEY (${w.q(f.name)}) REFERENCES ${w.q(w.table(w.spec.named(f.to)))} (id);\n") } }
     out
 }
 
@@ -129,7 +119,7 @@ fn Sql.server_effect(mut w: Sql, e: Effect, it: RowAt) -> str {
             let into = "INSERT INTO $table (${if names.is_empty() { "id" } else { w.names(names) }})"
             let all = std.text.join(values, ", ")
             if !from.is_empty() {
-                if all.is_empty() { all = if w.is_postgres() { "nextval(pg_get_serial_sequence(${w.text(table)}, 'id'))" } else { "NULL" } }
+                if all.is_empty() { all = "NULL" }
                 return "$into SELECT $all FROM $from ORDER BY $from.id;"
             }
             "$into VALUES (${if all.is_empty() { "DEFAULT" } else { all }});"
@@ -138,7 +128,7 @@ fn Sql.server_effect(mut w: Sql, e: Effect, it: RowAt) -> str {
             let t = w.q(w.table(w.spec.table(which.from)))
             if w.direct(which, it) is .Some(x) { return "DELETE FROM $t${if x.is_empty() { "" } else { " WHERE $x" }};" }
             let from = w.some(which, "id", .Some(it.clone()))
-            if w.is_postgres() { "DELETE FROM $t WHERE id IN ($from);" } else { mysql_gone(t, "SELECT id FROM ($from) AS given_old") }
+            mysql_gone(t, "SELECT id FROM ($from) AS given_old")
         }
         .Set { which, field, value, how } => {
             let t = w.q(w.table(w.spec.table(which.from)))
@@ -152,9 +142,8 @@ fn Sql.server_effect(mut w: Sql, e: Effect, it: RowAt) -> str {
             let v = if value is .Calc { of } { w.expr(of, as_both(it, .Of { before: "$set." })) } else { w.value(value, it) }
             let from = w.some(which, "$set.id, $v AS value", .Some(it.clone()))
             let next = if how == .To { "given_new.value" } else { "$t.$f ${if how == .Up { "+" } else { "-" }} given_new.value" }
-            if w.is_postgres() { "UPDATE $t SET $f = $next FROM ($from) AS given_new WHERE given_new.id = $t.id AND given_new.value IS NOT NULL;" }
             // MySQL won't read from the table it is changing, unless that is worked out and set aside first.
-            else { "UPDATE /*+ NO_MERGE(given_new) */ $t JOIN ($from) AS given_new ON given_new.id = $t.id SET $t.$f = $next WHERE given_new.value IS NOT NULL;" }
+            "UPDATE /*+ NO_MERGE(given_new) */ $t JOIN ($from) AS given_new ON given_new.id = $t.id SET $t.$f = $next WHERE given_new.value IS NOT NULL;"
         }
     }
 }
@@ -167,14 +156,6 @@ fn Sql.direct(mut w: Sql, which: Some, it: RowAt) -> Option<str> {
     if w.spec.view_at(which.from) is .Some(v) { let x = w.inside(w.spec.views[v].m.of, row); if !x.is_empty() { all.push(x) } }
     for p in which.so { all.push(w.pred(p, row, it)) }
     .Some(std.text.join(all, " AND "))
-}
-/// Does working this value out take more than the row itself?
-fn looks_up(v: Value) -> bool {
-    let j = Json.new()
-    j.value(v)
-    let text = std.text.from_utf8_lossy(j.out)
-    for word in ["some", "count", "find", "named", "me"] { if std.text.contains(text, "\"$word\"") { return true } }
-    false
 }
 /// Is this row in the set? Only for one that a row is in or out of by itself.
 fn Sql.inside(mut w: Sql, s: Some, row: RowAt) -> str {
@@ -341,7 +322,7 @@ fn Sql.server_rule(mut w: Sql, r: Ruled, m: Rule, x: Minded, mut kept: Vec<Watch
     let does = ""
     for e in m.does { does.push("${if so.is_empty() { "    " } else { "      " }}${w.by_index(e, it)}\n") }
     let body = if so.is_empty() { does } else { "    IF ${std.text.join(so, " AND ")} THEN\n$does    END IF;\n" }
-    let was = if m.added { "" } else { ", was ${if w.is_postgres() { "jsonb" } else { "JSON" }} NOT NULL" }
+    let was = if m.added { "" } else { ", was JSON NOT NULL" }
     let keeps = if x.alone { "" } else { "-- Who is in it, as of the last time this was looked at.\nCREATE TABLE $list (id INTEGER PRIMARY KEY$was);\n" }
     "$keeps${w.routine("${name}_notes", w.when_touched(x, notes), Given { settles: true })}${w.routine("${name}_happens", w.each(name, t, body), Given { about: .Some(t.clone()) })}"
 }
@@ -406,25 +387,25 @@ fn Sql.parts(mut w: Sql, reach: Reach, own: str, first: str, locks: str, lost: V
     let indexes = ""
     for x in reach.sought() { let t: Thing = s.things[x.0].clone(); if x.1 != "id" { let f = field_in(t, x.1); if f.kind != .Ref { indexes.push(w.index(t, f)) } } }
     if !indexes.is_empty() { out.rules.push(sql_file("rules/_indexes", indexes)) }
-    let last = if w.is_postgres() { w.postgres_settles(reach, first, acts, checks, locks) } else { w.mysql_settles(reach, acts, checks, locks, lost) }
+    let last = w.mysql_settles(reach, acts, checks, locks, lost)
     if !last.is_empty() {
-        if !learns.is_empty() { last.push("\n-- Run this after putting rows in some other way: nothing reacts to what is there already.\n${w.routine("given_learn", learns, Given {})}${if w.is_postgres() { "SELECT ${w.q("given_learn")}();" } else { w.call("given_learn") }}\n") }
+        if !learns.is_empty() { last.push("\n-- Run this after putting rows in some other way: nothing reacts to what is there already.\n${w.routine("given_learn", learns, Given {})}${w.call("given_learn")}\n") }
         out.rules.push(sql_file("rules/zz_settle", last))
     }
 
-    let needs = if w.is_postgres() { "" } else { NEEDS_MYSQL.clone() }
-    let begins = if w.is_postgres() { w.postgres_begins() } else { "$needs${w.mysql_within()}" }
-    let ends = if !w.is_postgres() { "  CALL given_settle();\n" } else if s.takes_turns() { "  PERFORM given_settle();\n" } else { "" }
+    let needs = NEEDS_MYSQL.clone()
+    let begins = "$needs${w.mysql_within()}"
+    let ends = "  CALL given_settle();\n"
     for i in 0..s.buttons.len() {
         let b: Button = s.buttons[i].m.clone()
         let name = s.button_routine(i)
         let run = "$name(${if b.set.is_some() { "id" } else { "" }})"
-        let note = if w.is_postgres() { "SELECT $run;" } else { "CALL given_start(${if s.me.is_some() { "who" } else { "" }}); CALL $run; CALL given_finish();" }
+        let note = "CALL given_start(${if s.me.is_some() { "who" } else { "" }}); CALL $run; CALL given_finish();"
         out.changes.push(w.server_change(name, .Button { m: b.clone() }, b.set, note, begins, ends))
     }
     for r in s.on_time() {
         let name = every_routine(r)
-        let note = if w.is_postgres() { "Postgres has no clock of its own, so something else, such as pg_cron, has to run this on time: SELECT $name();" } else { "clock/$name.sql has this run on time." }
+        let note = "clock/$name.sql has this run on time."
         out.changes.push(w.server_change(name, r.m, .None, note, begins, ends))
     }
     for o in s.outsides {

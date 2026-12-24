@@ -283,11 +283,11 @@ describe.skipIf(process.platform === 'win32')('one that is released with Given',
       [['build', 'app.given'], /^This page needs a target\. To get svelte, from https:\/\/github\.com\/\S*\/svelte\.target\.json: given add svelte\n$/],
       [['run', 'app.given'], /^This page needs a target\. To get svelte, from .*: given add svelte\n$/],
       [['build', 'app.given', '--to', 'typescript'], /^typescript isn't added to app\.given yet\. To get typescript, from .*: given add typescript\n$/],
-      [['build', 'app.given', '--to', 'cobol'], /^There is no target called cobol\. Given has sqlite, svelte and typescript/],
+      [['build', 'app.given', '--to', 'cobol'], /^There is no target called cobol\. Given has postgres, sqlite, svelte and typescript/],
       [['add', 'mysql'], /mysql is still part of Given, so there is nothing to add/],
     ] as const) { const r = x.says(...words); expect(r.err).toMatch(why); expect([r.code, r.out]).toEqual([1, '']) }
     writeFileSync(join(x.at, 'rules.given'), TODO)
-    expect(x.says('build', 'rules.given').err).toBe('This app needs a target, and there are sqlite and typescript. Get the one you want: given add NAME rules.given\n')
+    expect(x.says('build', 'rules.given').err).toBe('This app needs a target, and there are postgres, sqlite and typescript. Get the one you want: given add NAME rules.given\n')
     writeFileSync(join(x.at, 'app.build.given'), 'Build the page with Svelte.\n')
     expect(x.says('build', 'app.given').err).toBe('app.build.given:1 Svelte isn\'t added to this app yet: given add svelte app.given\n')
     expect(x.asked()).toEqual([])

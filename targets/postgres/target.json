@@ -1,0 +1,27 @@
+{
+  "name": "postgres",
+  "version": "0.1.0",
+  "form": 4,
+  "can": ["rules", "keeping"],
+  "patterns": "patterns",
+  "program": ["sh", "./try.sh"],
+  "tell": "try-names",
+  "needs": [{ "program": "psql", "name": "Postgres", "from": "https://www.postgresql.org/download/" }],
+  "files": [
+    { "write": "tables/_given.sql", "by": "own-file", "if": "logic.turns.any" },
+    { "write": "tables/«show t.list as table».sql", "by": "table-file", "each": "t in logic.things" },
+    { "write": "tables/_refs.sql", "by": "refs-file", "if": "logic.links" },
+    { "write": "tables/_me.sql", "by": "me-file", "if": "logic.me" },
+    { "write": "sets/«snake name».sql", "by": "set-file", "each": "s in logic.sets" },
+    { "write": "sets/«snake name».sql", "by": "number-file", "each": "n in logic.numbers" },
+    { "write": "rules/_«show t.list as table».sql", "by": "single-file", "each": "t in logic.things", "if": "t.single" },
+    { "write": "rules/_waits.sql", "by": "waits-file", "if": "logic.turns.firsts" },
+    { "write": "rules/«file name».sql", "by": "rule-file", "each": "r in logic.rules", "if": "not r.what.kind is \"every\"" },
+    { "write": "rules/_indexes.sql", "by": "indexes-file", "if": "logic.turns.sought" },
+    { "write": "rules/zz_settle.sql", "by": "settle-file", "if": "logic.turns.takes" },
+    { "write": "changes/«snake b.button.name».sql", "by": "button-file", "each": "b in logic.buttons" },
+    { "write": "changes/every_«snake name».sql", "by": "every-file", "each": "r in logic.rules", "if": "r.what.kind is \"every\"" },
+    { "write": "changes/answer_«show q.set as table».sql", "by": "answer-file", "each": "q in logic.questions" },
+    { "write": "schema.sql", "by": "schema-file" }
+  ]
+}
