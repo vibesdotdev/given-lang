@@ -1584,7 +1584,7 @@ fn Reader.show(mut r: Reader) -> Vec<Meaning> fails { Trouble } {
         let t = r.thing_named("a thing")?
         let fields: Vec<str> = []
         if r.eat("with") { loop { let f = r.word("a field")?; r.field(t, f, .Text)?; fields.push(f); if !r.also() { break } } }
-        else { for f in r.spec.things[t].fields { fields.push(f.name.clone()) } } // or there would be nothing to fill in
+        else { fields = r.spec.to_fill_in(t) }
         return [.Form { thing: r.name(t), fields }]
     }
     let numbers: Vec<str> = []
@@ -1634,6 +1634,20 @@ fn Reader.show(mut r: Reader) -> Vec<Meaning> fails { Trouble } {
     }
     let order: Option<Order> = if r.starts_order() { .Some(r.order(t)?) } else { .None }
     [.Show { set, way, fields, title, order }]
+}
+/// What there is to fill in for a new one, when nobody says which: everything but what is answered elsewhere, and what a rule always sets.
+fn Spec.to_fill_in(s: Spec, t: u64) -> Vec<str> {
+    let of: view Thing = s.things[t]
+    let that: Pred = .Two { field: "id", op: .Eq, value: .Its { field: "id" } }
+    let out: Vec<str> = []
+    for f in of.fields {
+        let set = s.asked(of.name, f.name).is_some()
+        for r in s.rules { if r.m.added && r.m.set.from == of.plural && r.m.set.so.is_empty() && r.m.so.is_empty() { for d in r.m.does {
+            if d is .Set { which, field, how, .. } { if field == f.name && how == .To && which.from == of.plural && which.so.len() == 1 && which.so[0] == that { set = true } }
+        } } }
+        if !set { out.push(f.name.clone()) }
+    }
+    out
 }
 /// "user with name and age", "active user with age"
 fn Reader.edit(mut r: Reader) -> Meaning fails { Trouble } {

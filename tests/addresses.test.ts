@@ -108,7 +108,7 @@ describe.skipIf(!open)('in a browser', () => {
     await link(tab, 'Tracker').click()
     await link(tab, 'Broken link').click()
     expect([await path(tab), await h1(tab), await tab.title()]).toEqual(['/issues/1', ['Broken link'], 'Broken link – Tracker'])
-    expect(await tab.locator('main dl').nth(0).textContent()).toMatch(/Status open\s*Due 2026-05-01\s*Person Ana/)
+    expect(await tab.locator('main dl').nth(0).textContent()).toMatch(/Status open\s*Due May 1, 2026\s*Person Ana/)
     expect(await lines(tab)).toEqual(['Seen it too', 'On the first page']) // only its own, newest first
   }), 30_000)
   test('an address can be opened by itself, with "/" at its end too, and reloaded', () => at('/issues/2/', async (tab) => {
@@ -131,28 +131,28 @@ describe.skipIf(!open)('in a browser', () => {
     expect([await h1(tab), await on(tab)]).toEqual([['Issue 20'], 'H1 Issue 20'])
   }), 30_000)
   test('Back never undoes a change', () => at('/people', async (tab) => {
-    await box(tab, 'Add person', 'Name').fill('Cy')
+    await box(tab, 'Add a person', 'Name').fill('Cy')
     await button(tab, 'Add person').click()
     await link(tab, 'Tracker').click()
     await tab.goBack()
     expect(await lines(tab)).toEqual(['Ana', 'Bo', 'Cy'])
   }), 30_000)
   test('what is added on the page of an issue belongs to it, and the form doesn\'t ask', () => at('/issues/2', async (tab) => {
-    expect(await tab.getByRole('form', { name: 'Add comment' }).locator('select').count()).toBe(0)
-    await box(tab, 'Add comment', 'Text').fill('Still slow')
+    expect(await tab.getByRole('form', { name: 'Add a comment' }).locator('select').count()).toBe(0)
+    await box(tab, 'Add a comment', 'Text').fill('Still slow')
     await button(tab, 'Add comment').click()
     expect(await lines(tab)).toEqual(['Still slow', 'Since Monday'])
     expect(await logic<number>(tab, 'logic.comments.get(4).issue')).toBe(2)
   }), 30_000)
   test('what was typed and not saved is still there on the way back, for that issue only', () => at('/issues/1', async (tab) => {
     await box(tab, 'Change issue', 'Title').fill('Broken links')
-    await box(tab, 'Add comment', 'Text').fill('Not yet')
+    await box(tab, 'Add a comment', 'Text').fill('Not yet')
     await link(tab, 'Tracker').click()
     await link(tab, 'Slow page').click()
-    expect([await box(tab, 'Change issue', 'Title').inputValue(), await box(tab, 'Add comment', 'Text').inputValue()]).toEqual(['Slow page', ''])
+    expect([await box(tab, 'Change issue', 'Title').inputValue(), await box(tab, 'Add a comment', 'Text').inputValue()]).toEqual(['Slow page', ''])
     await tab.goBack()
     await link(tab, 'Broken link').click()
-    expect([await box(tab, 'Change issue', 'Title').inputValue(), await box(tab, 'Add comment', 'Text').inputValue()]).toEqual(['Broken links', 'Not yet'])
+    expect([await box(tab, 'Change issue', 'Title').inputValue(), await box(tab, 'Add a comment', 'Text').inputValue()]).toEqual(['Broken links', 'Not yet'])
     let asked = 0
     tab.on('dialog', (d) => { asked++; void d.dismiss() })
     await tab.goto(new URL('/help', server!.url).href).catch(() => {}) // dismissed, so it stays

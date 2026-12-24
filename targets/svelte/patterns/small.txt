@@ -25,6 +25,7 @@ pressed.link = <a href="«attr to»">«html label»</a>
 
 # What the only one there is says to a person
 valued.ref = «if to.page»<a href={«bring "addressOf" from "pages"»(«bring camel to.page.called from "addresses"», $«show to as list».find((x) => x.id === $«show list as list»[0]?.«camel name»))}>{«show this as value»}</a>«else»{«show this as value»}«end»
+valued.date = «if hidden»{#if $«show list as list»[0]?.«camel name» === undefined}«page.words.hidden»{:else if $«show list as list»[0]?.«camel name»}«else»{#if $«show list as list»[0]?.«camel name»}«end»<time datetime={$«show list as list»[0]?.«camel name»}>{«bring "inWords" from "page"»($«show list as list»[0]?.«camel name»)}</time>{/if}
 valued = {«show this as value»}
 value.flag = «if hidden»$«show list as list»[0]?.«camel name» === undefined ? '«page.words.hidden»' : «end»$«show list as list»[0]?.«camel name» ? '«page.words.yes»' : '«page.words.no»'
 value.ref = «if to.shown»$«show to as list».find((x) => x.id === $«show list as list»[0]?.«camel name»)?.«camel to.shown»«else»$«show list as list»[0]?.«camel name»«end»«show unseen»
@@ -41,6 +42,8 @@ cell.count = {«if everyone»«if seam»$«bring "counts" from "given"»(«quote
 those = .filter((x) => x.«camel by» === «safe camel thing».id).length
 cell.flag = {«if hidden»«safe camel thing».«camel name» === undefined ? '«page.words.hidden»' : «end»«safe camel thing».«camel name» ? '«page.words.yes»' : '«page.words.no»'}
 cell.ref = «if to.shown»{$«show to as list».find((x) => x.id === «safe camel thing».«camel name»)?.«camel to.shown»«show unseen»}«else if hidden»{«safe camel thing».«camel name» === undefined ? '«page.words.hidden»' : '«to.thing» ' + «safe camel thing».«camel name»}«else»«to.thing» {«safe camel thing».«camel name»}«end»
+# A day is said as whoever reads the page writes one.
+cell.date = «if hidden»{#if «safe camel thing».«camel name» === undefined}«page.words.hidden»{:else if «safe camel thing».«camel name»}«else»{#if «safe camel thing».«camel name»}«end»<time datetime={«safe camel thing».«camel name»}>{«bring "inWords" from "page"»(«safe camel thing».«camel name»)}</time>{/if}
 cell = {«safe camel thing».«camel name»«show unseen»}
 # The same, and a link to the page of what it belongs to.
 linked.ref = «if to.page»<a href={«bring "addressOf" from "pages"»(«bring camel to.page.called from "addresses"», $«show to as list».find((x) => x.id === «safe camel thing».«camel name»))}>«show this as cell»</a>«else»«show this as cell»«end»

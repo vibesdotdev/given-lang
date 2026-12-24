@@ -292,7 +292,7 @@ fn Reader.bring(mut r: Reader, m: Module) fails { Trouble } {
 }
 
 /// What answers this field of a thing, if something outside does.
-priv fn Spec.asked(s: Spec, thing: str, field: str) -> Option<Outside> {
+fn Spec.asked(s: Spec, thing: str, field: str) -> Option<Outside> {
     let o = s.outside_of(thing) ?? { return .None }
     for f in s.outsides[o].m.fields() { if f.name == field { return .Some(s.outsides[o].m.clone()) } }
     .None

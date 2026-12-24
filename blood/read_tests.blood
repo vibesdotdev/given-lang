@@ -239,3 +239,16 @@ test "a form that names no fields has them all" {
     assert last_of("Show a form to add a part.") == "Show a form to add a part with name, old, stock and user."
     assert last_of("Show a form to add a lamp.") == "Show a form to add a lamp." // nobody said yet what one has
 }
+priv fn form_said(app: str) -> str { try { let s = as_read("$app\n")?; let all = s.statements[s.statements.len() - 1].meanings; s.say(all[all.len() - 1]) } catch { Trouble { message, .. } => message } }
+test "what a rule always sets, and what something else answers, isn't there to fill in" {
+    let note = "A user has a name and a pin.\nA note has a text, a place and a day date and belongs to a user as author.\nGiven the signed-in user as me.\nToday is the day in \"Europe/Amsterdam\".\n"
+    let form = "Show a form to add a note."
+    assert form_said("${note}Whenever a note is added, set day of that note to today and set author of that note to me.\n$form") == "Show a form to add a note with text and place."
+    // Only sometimes, for others too, or by adding to it: someone may still have something to say about it.
+    assert form_said("${note}Whenever a note is added, if its text is empty, set place of that note to \"here\".\n$form") == "Show a form to add a note with text, place, day and author."
+    assert form_said("${note}Whenever a note is removed, set place of notes to \"here\".\n$form") == "Show a form to add a note with text, place, day and author."
+    // Whoever adds it types it, whoever may see it after.
+    assert form_said("${note}Nobody can see the pin of a user.\nShow a form to add a user.") == "Show a form to add a user with name and pin."
+    assert form_said("A charge has an amount number.\nEach charge is answered by @bank.charge with paid, declined or failed after 30 seconds.\nShow a form to add a charge.") == "Show a form to add a charge with amount."
+    assert form_said("${note}Whenever a note is added, set day of that note to today.\nThere should be a form to add a note.") == "Show a form to add a note with text, place and author."
+}

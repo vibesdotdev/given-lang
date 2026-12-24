@@ -89,7 +89,7 @@ describe.skipIf(!open)('in a browser', () => {
     // Its own page, with a step, and changing it.
     await link(t, 'Domain').click()
     expect(await t.locator('h1').allTextContents()).toEqual(['Domain'])
-    await t.getByRole('form', { name: 'Add step' }).getByRole('textbox', { name: 'Name' }).fill('Ask Jonas')
+    await t.getByRole('form', { name: 'Add a step' }).getByRole('textbox', { name: 'Name' }).fill('Ask Jonas')
     await button(t, 'Add step').click()
     expect(await t.locator('main li').count()).toBe(1)
     await t.getByRole('textbox', { name: 'Title' }).fill('Domain name')

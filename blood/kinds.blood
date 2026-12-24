@@ -1546,7 +1546,7 @@ fn Way.form(mut w: Way) fails { Trouble } {
     w.must(g.so.is_empty())?
     let fields: Vec<str> = []
     if w.eat("with") { loop { w.any("their its"); fields.push(w.field(g.t)?.name.clone()); if !w.any(", and") { break }; if w.eat("and") {} } }
-    else { for f in w.spec.things[g.t].fields { fields.push(f.name.clone()) } }
+    else { fields = w.spec.to_fill_in(g.t) }
     w.say(.Form { thing: w.spec.things[g.t].name.clone(), fields })
 }
 /// "edit a task", "update an open issue's title and due", "change a user with their name and email"

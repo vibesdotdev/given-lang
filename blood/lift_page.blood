@@ -136,6 +136,19 @@ fn Lifter.walk(mut l: Lifter, p: u64, id: u32, row: Option<Row>, mut fields: Vec
             if row is .Some(r) {
                 if b.alternate == 0 { if l.is_in(b.condition, r.name) is .Some(s) { l.walk(p, b.consequent, .Some(Row { name: r.name.clone(), set: r.set.clone(), within: s.set.clone() }), mut fields, mut walked); return } }
             } else if l.words(b.condition) == "$$refusal" || (l.words(b.condition).starts_with("theFound.length > ") && l.sought(p).is_some()) { return }
+            // {#if person.birthday}<time …>{/if} shows a day, or nothing when there is none. In {#if person.birthday === undefined} it says that it is hidden.
+            let asked = l.words(b.condition)
+            let bare = if asked.ends_with(" === undefined") { cut(asked, 0, asked.len - 14) } else { asked.clone() }
+            if l.one_field(bare, row) {
+                if bare != asked { if b.alternate != 0 { l.walk(p, b.alternate, row, mut fields, mut walked); return } }
+                else if b.alternate == 0 {
+                    let was = (l.meanings.len(), l.unknown.len())
+                    let has = fields.clone()
+                    l.walk(p, b.consequent, row, mut has, mut walked)
+                    if has.len() + l.meanings.len() <= fields.len() + was.0 + 1 && l.unknown.len() == was.1 { fields = has; return }
+                    l.meanings.truncate(was.0)
+                }
+            }
             l.only(node.start, "if", b.condition)
         }
         .AwaitBlock(b) => l.only(node.start, "await", b.expression)
@@ -166,6 +179,11 @@ fn Lifter.in_value(mut l: Lifter, p: u64, v: runes.template.Value, row: Option<R
     match v { .True => {}, .Expression(id) => l.walk(p, id, row, mut fields, mut walked), .Parts(id) => l.walk_all(p, l.pages[p].c.siblings(id), row, mut fields, mut walked) }
 }
 
+/// Is this a field of the row, or of the only one of something, and no more?
+fn Lifter.one_field(l: Lifter, code: str, row: Option<Row>) -> bool {
+    let .Some(r) = row else { return if shown_live("{$code}") is .Some(x) { !x.1.is_empty() } else { false } }
+    l.shapes[r.set.shape].codes.any { c => code == "${r.name}.${c.0}" }
+}
 fn points_at_it(name: str) -> bool { among(name, "id class for") || name.starts_with("aria-") || name.starts_with("data-") }
 /// {$itemsLeft}, {$timers[0]?.minutes}, {$timers[0]?.running ? 'yes' : 'no'} or {$users.find((x) => x.id === $teams[0]?.leader)?.name}
 /// The name that matters there, and which field of it, if any.

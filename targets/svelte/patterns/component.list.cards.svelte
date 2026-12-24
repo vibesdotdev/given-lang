@@ -57,7 +57,7 @@
 
 <style>
   @layer given {
-    .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap: calc(1rem * var(--space, 1)); border: 0; }
+    .cards { margin-top: 1rem; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap: calc(1rem * var(--space, 1)); border: 0; }
     /* Not every card has all of these. */
     .cards :global {
       > li { display: flex; flex-direction: column; align-items: stretch; gap: .75rem; padding: calc(1.125rem * var(--space, 1)) calc(1.25rem * var(--space, 1)); border: 1px solid var(--card-line, var(--line)); box-shadow: var(--shadow, none); border-radius: calc(var(--corner) * 1.5); background: var(--card); }
@@ -67,6 +67,8 @@
       dt { font-size: .8125rem; line-height: 1.4; }
       .does { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: auto; padding-top: .25rem; }
       .does > button { flex: 1 1 auto; }
+      /* On a phone, what it is goes beside what it says. */
+      @container (max-width: 30rem) { > li { gap: .5rem; } dl { display: flex; gap: 0 1rem; } dl > div { display: flex; } dt { font-size: inherit; line-height: inherit; } }
       > .nothing { grid-column: 1 / -1; border-style: dashed; background: none; }
     }
   }

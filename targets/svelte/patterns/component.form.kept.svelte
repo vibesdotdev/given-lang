@@ -52,7 +52,10 @@
   </dialog>
 {/if}{/key}
 «else»
-<form«show below» aria-label="«attr label»" onsubmit={add}>
+<form«show below» «if titled»aria-labelledby="«id»"«else»aria-label="«attr label»"«end» onsubmit={add}>
+  «if titled»
+  <h«level» id="«id»">«html titled»</h«level»>
+  «end»
   «each f in fields»
   «show f as field»
   «end»

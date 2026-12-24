@@ -7,6 +7,12 @@ export function why(place: HTMLElement) {
   return refusal.subscribe((text) => place.replaceChildren(...(text ? [text] : [])))
 }
 
+// The page's language, and in it the way of whoever reads it: 2 Mar 2026 in Britain, Mar 2, 2026 in America.
+const spoken = document.documentElement.lang || 'en'
+const days = new Intl.DateTimeFormat(navigator.languages.find((x) => x.split('-')[0] === spoken) ?? spoken, { dateStyle: 'medium', timeZone: 'UTC' })
+/** A day as people write it: 2026-03-02 is 2 Mar 2026. */
+export const inWords = (day: string) => days.format(new Date(`${day}T00:00Z`))
+
 const CONTROLS = 'button, input, select'
 
 /**

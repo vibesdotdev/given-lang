@@ -123,7 +123,7 @@ fn Telling.one(mut d: Telling, at: u64, below: bool, level: u64) -> Option<given
             for i in 0..of.len() { if of[i].thing.is_empty() && !(of[i].name.is_empty() && d.s.names_itself()) { all.push(.Of([("label", fact(d.s.page_label(of[i]))), ("called", fact(names[i])), ("at", fact(of[i].path()))])) } }
             .Some(.Of([("kind", fact("pages")), ("below", .Yes(below)), ("links", .Many(all))]))
         }
-        .Form { thing, .. } => { let called = d.named("add $thing"); let x = d.s.form_fact(m, called, below, d.s.whose_part(at, d.thing), d.s.opener(at)); d.forms.push(x.clone()); d.pieces.push(x.clone()); .Some(x) }
+        .Form { thing, .. } => { let called = d.named("add $thing"); let x = d.s.form_fact(m, called, below, d.s.whose_part(at, d.thing), d.s.opener(at), level, d.s.heads_itself(at)); d.forms.push(x.clone()); d.pieces.push(x.clone()); .Some(x) }
         .Show { set, way, .. } => { let called = d.named(set); let x = d.s.show_fact(m, called, level, below, d.way(set, way), d.s.whose_part(at, d.thing)); d.lists.push(x.clone()); d.pieces.push(x.clone()); .Some(x) }
         _ => .None
     }
@@ -220,13 +220,24 @@ fn Spec.controls_fact(s: Spec, t: Thing, set: str, page: bool, mut said: Vec<Mea
     }
     controls
 }
-fn Spec.form_fact(s: Spec, m: Meaning, called: str, below: bool, of: given.patterns.Fact, behind: str) -> given.patterns.Fact {
+fn Spec.form_fact(s: Spec, m: Meaning, called: str, below: bool, of: given.patterns.Fact, behind: str, level: u64, headed: bool) -> given.patterns.Fact {
     let .Form { thing, fields } = m else { return NO }
     let t = s.named(thing)
     let reads = Reads {}
     for f in fields { reads.field(s, field_in(t, f)) }
     let kept = s.has_pages() || !behind.is_empty() // it can go away with something typed in it
-    .Of([("kind", fact(if kept { "form.kept" } else { "form" })), ("of", of.clone()), ("behind", fact(behind)), ("called", fact(called)), ("label", fact("Add $thing")), ("id", fact(file_name(pascal(called)))), ("below", .Yes(below)), ("says", s.says_fact([m.clone()])), ("all", s.list_fact(t.plural)), ("thing", fact(t.name)), ("fields", .Many(fields.map { f => s.field_fact(t, field_in(t, f)) })), ("reads", s.reads_fact(reads))])
+    .Of([("kind", fact(if kept { "form.kept" } else { "form" })), ("of", of.clone()), ("behind", fact(behind)), ("called", fact(called)), ("label", fact("Add $thing")), ("titled", fact(if behind.is_empty() && headed { "Add ${an(thing)}" } else { "" })), ("level", fact("$level")), ("id", fact(file_name(pascal(called)))), ("below", .Yes(below)), ("says", s.says_fact([m.clone()])), ("all", s.list_fact(t.plural)), ("thing", fact(t.name)), ("fields", .Many(fields.map { f => s.field_fact(t, field_in(t, f)) })), ("reads", s.reads_fact(reads))])
+}
+
+/// Does a form need a heading of its own to know what it is for? Not when it has one box and no other form is there, or a section has nothing else in it.
+fn Spec.heads_itself(s: Spec, me: u64) -> bool {
+    let forms = s.page.filter { p => p.m is .Form { .. } }
+    let many = if s.page[me].m is .Form { fields, .. } { fields.len() > 1 } else { false }
+    let placed = s.placed()
+    let parts = placed.parts.clone()
+    for p in placed.pages { parts.append_move(p.parts.clone()) }
+    for u in parts { if u is .Section { of, .. } { if of.len() == 1 { if of[0] is .One { at, .. } { if at == me { return false } } } } }
+    many || forms.len() > 1
 }
 
 /// What the page says about itself, to those who don't open it.
