@@ -74,3 +74,11 @@ test "one that is remembered goes over, one that is refused goes under, and both
     assert low < -0.9 && parts[0].y == 0.0
     assert parts[0].doing == DONE
 }
+
+test "a card gets where it's going, and then nothing moves any more" {
+    let all = [Moves { x: 300.0, v: 0.0, to: 0.0 }, Moves { x: 0.0, v: 0.0, to: 1.0 }]
+    let steps: u64 = 0
+    while move_all(mut all, 1.0 / 60.0) && steps < 600 { steps += 1 }
+    assert steps > 10 && steps < 300
+    assert all[0].x == 0.0 && all[1].x == 1.0
+}

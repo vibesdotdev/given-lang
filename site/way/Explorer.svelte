@@ -49,7 +49,7 @@
   function lists(e: Event) { const w = (e.currentTarget as HTMLIFrameElement).contentWindow; w?.scrollTo(0, (w.document.querySelector('main section')?.getBoundingClientRect().top ?? 12) - 12) }
   const MARK = { new: 'new', changed: 'changed', yours: 'yours' }
 
-  onMount(() => { fetch('site/how.json').then((r) => { if (!r.ok) throw r; return r.json() }).then((x) => { more = x }, () => { failed = true }) })
+  onMount(() => { fetch('site/inside.json').then((r) => { if (!r.ok) throw r; return r.json() }).then((x) => { more = x }, () => { failed = true }) })
 </script>
 
 {#snippet branch(nodes: Node[])}

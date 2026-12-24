@@ -8,6 +8,7 @@ import { ink, names } from '../site/ink'
 import { make, RULES } from '../site/make'
 import { paint } from '../site/paint'
 import { piece } from '../site/screen'
+import { SCENES } from '../site/way/scenes'
 import { STEPS } from '../site/way/steps'
 import { copied, given } from './given'
 
@@ -15,7 +16,7 @@ let pages: Record<string, string> = {}
 beforeAll(async () => { pages = await make() }, 240_000)
 
 test('the pages, and an app for each program on them', () => {
-  expect(Object.keys(pages).filter((x) => !x.includes('/')).sort()).toEqual(['examples.html', 'how.html', 'index.html', 'screen.html', 'tour.html'])
+  expect(Object.keys(pages).filter((x) => !x.includes('/')).sort()).toEqual(['examples.html', 'how.html', 'index.html', 'inside.html', 'screen.html', 'tour.html'])
   const apps = [...`${pages['index.html']}${pages['tour.html']}${pages['examples.html']}${pages['screen.html']}`.matchAll(/<iframe[^>]* src="([^"]+)"/g)].map((x) => x[1]!)
   expect(apps.length).toBe(20) // six of them small, on the front page, and six of the repair shop
   for (const app of apps) expect(Object.keys(pages)).toContain(app)
@@ -97,9 +98,9 @@ describe('from sentence to screen', () => {
 })
 
 describe('the walk through the bike shop', () => {
-  const page = () => pages['how.html']!
+  const page = () => pages['inside.html']!
   type Shown = { files: Record<string, string>; runs: Record<string, { out: string; sketch?: true; marks: Record<string, string>; lines: Record<string, unknown>; files: Record<string, string> }> }
-  const shown = () => JSON.parse(pages['site/how.json']!) as Shown
+  const shown = () => JSON.parse(pages['site/inside.json']!) as Shown
   test('can be read before any script has run', () => {
     expect(page()).toContain('This is your project')
     expect(page()).toContain('Refuse anything that leaves')
@@ -128,5 +129,20 @@ describe('the walk through the bike shop', () => {
   test('what can\'t be done yet says so', () => {
     const { runs } = shown()
     expect(Object.keys(runs).filter((x) => runs[x]!.sketch).sort()).toEqual(['ai', 'asked', 'back', 'how', 'mine', 'online', 'refer'])
+  })
+})
+
+describe('the film about how it works', () => {
+  test('says one thing at a time, and compares with something else once', () => {
+    for (const x of SCENES) { expect(x.say.length).toBeLessThan(50); expect(x.more.length).toBeLessThan(100); expect(x.show.length).toBeLessThan(4) }
+    expect(JSON.stringify(SCENES).match(/Cucumber/g)).toHaveLength(1)
+  })
+  test('has the code that was made of the sentences, and is there without a script too', () => {
+    const { told } = JSON.parse(/id="film-says">([^]*?)<\/script>/.exec(pages['how.html']!)![1]!)
+    expect(told.limit.code).toContain('atMost')
+    expect(told.start.code).toContain('startRepair')
+    expect(told.mine).toContain('Ready for you')
+    expect(`The other ${told.count - 1} stay as they are.`).toBe(SCENES[7]!.more.split(' And')[0]!)
+    for (const x of SCENES) expect(pages['how.html']!).toContain(x.say)
   })
 })

@@ -34,3 +34,19 @@ export async function open(url: string | URL, meanings: string[]) {
     }),
   }
 }
+
+/** Things that move by themselves to where they should be: the other thing way.blood does. */
+export async function mover(url: string, n: number) {
+  const { instance } = await WebAssembly.instantiate(await (await fetch(url)).arrayBuffer())
+  const way = instance.exports as unknown as Way & { way_move(all: number, n: number, seconds: number): number }
+  way.__wasm_call_ctors?.()
+  const at = way.blood_alloc(12 * n, 16) >>> 0
+  if (!at) throw new Error('no memory')
+  const all = () => new Float32Array(way.memory.buffer, at, 3 * n) // x, v, to
+  all().fill(0)
+  return {
+    from: (i: number, x: number, to: number) => { all().set([x, 0, to], 3 * i) },
+    at: (i: number) => all()[3 * i]!,
+    step: (seconds: number) => way.way_move(at, n, seconds) === 1,
+  }
+}

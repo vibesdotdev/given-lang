@@ -1,4 +1,4 @@
-// What how.html shows: a project of two apps, site/programs/bike-shop, as somebody would see it in an editor. Every file and every answer here is what `given` made of it
+// What inside.html shows: a project of two apps, site/programs/bike-shop, as somebody would see it in an editor. Every file and every answer here is what `given` made of it
 // while the site was made, but for those in SKETCHES, which say on the page that they can't be done yet.
 import { cpSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -63,7 +63,7 @@ function linesOf(dir: string, file: string, made: Map<string, string>): Line[] {
     const html = raw ? ink(raw, known) : ''
     if (!raw || raw.startsWith('#')) return { n: i + 1, html, files: [], holds: [] }
     const cause = CAUSES.find(([start]) => raw.startsWith(start)), as = read[n++] ?? raw
-    if (!cause) throw new Error(`how.html has nothing to say about: ${raw}`)
+    if (!cause) throw new Error(`inside.html has nothing to say about: ${raw}`)
     const extra = MAKES.filter(([start]) => raw.startsWith(start)).flatMap(([, x]) => x), app = file.startsWith('window') ? ['window'] : file.startsWith('desk') ? ['desk'] : ['desk', 'window']
     const files = [...made].filter(([at, x]) => app.some((a) => at.startsWith(`out/${a}/`)) && (extra.some((e) => at.endsWith(e)) || x.includes(as) || x.includes(`"${base} ${n}"`) && !at.includes('/svelte/'))).map(([at]) => at)
     return { n: i + 1, html, statement: n, ...(as !== raw && { read: ink(as, known) }), kind: cause[1], does: cause[2], files, holds: [] }

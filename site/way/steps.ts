@@ -1,10 +1,10 @@
-// The walk through the bike shop on how.html: what is said at each step, and what is open in the editor then.
+// The walk through the bike shop on inside.html: what is said at each step, and what is open in the editor then.
 import type { Asks } from './way'
 export type View = { name: string; run?: string; file: string; line?: number; app?: 'desk' | 'window'; trip?: { name: string; asks?: Asks; known?: boolean }; note?: string }
 export type Step = { title: string; text: string[]; views: View[] }
 const no = { tries: 0, asks: false, stops: false }
 export const STEPS: Step[] = [
-  { title: 'This is your project', text: ['If you know Cucumber, you know the idea: plain sentences that say what software does. With Cucumber, a programmer still writes the app, and more code to test it. Here the sentences make the app, and test it.', 'shop.given is what’s true for the whole business. The desk and the window are two apps that use it. Open anything in the list of files.'],
+  { title: 'This is your project', text: ['These sentences say what the shop’s software does. They make the app, and they test it.', 'shop.given is what’s true for the whole business. The desk and the window are two apps that use it. Open anything in the list of files.'],
     views: [{ name: 'The shop', file: 'shop.given' }, { name: 'The desk', file: 'desk.given' }, { name: 'The window', file: 'window.given' }] },
   { title: 'Every line causes something', text: ['Click a line. Beside it you see what it means, which files it made, and what depends on it.', 'You can write loosely, or in another language. Then Given asks your AI what you mean, and shows you the exact sentence before it counts.'],
     views: [{ name: 'A rule', file: 'shop.given', line: 10 }, { name: 'A thing', file: 'shop.given', line: 4 }, { name: 'A button', file: 'desk.given', line: 11 }, { name: 'A promise', file: 'shop.given', line: 13 }] },

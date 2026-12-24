@@ -1,33 +1,7 @@
-<!-- title: How a sentence becomes an app: Given from the inside | Given -->
-<!-- about: Open a real project of two apps. Click a line of English to see what it means, which code it made and what depends on it, then change it, break it, or put your own code in its place. -->
+<!-- title: How Given works: you say it, and it becomes your app | Given -->
+<!-- about: A minute that shows how plain sentences become a working app, how your AI fills in the rest, and how you change any piece of it. -->
 <link rel="stylesheet" href="site/how.css">
-<section class="band night hero short from-inside" id="walk"><header><h1>Write what it does. Get the app.</h1>
-<div><p>Given is like Cucumber, but the sentences don’t only test the app. They make it. Your AI is the programmer, and you can be one too, for any piece you like.</p></div></header>
-<div id="way">{{way}}</div></section>
-
-<section class="band" id="control" aria-labelledby="c-h"><header><h2 id="c-h">What usually goes wrong, and what stops it</h2>
-<p>Anybody who has built something with an AI knows these. Each has an answer in how Given works, or will work.</p></header>
-<div class="worries">
-<div><h3>“I changed one thing, and it reinvented the rest”</h3><p>Each sentence has its own small files. A part is only made again when the meaning of its sentence changes, or something it depends on.</p><p class="when">Works today for code from patterns. Not yet for code from an AI.</p></div>
-<div><h3>“I liked the old one better”</h3><p>Every version you approved is kept with its sentence, so going back needs no AI and changes nothing else.</p><p class="when">Not yet. Today you’d go back with Git.</p></div>
-<div><h3>“It looks right, and it’s wrong”</h3><p>Whoever wrote the code, it’s run through thousands of changes and compared with your sentences. If it breaks one, it doesn’t get in.</p><p class="when">Works today, with a gap: a limit of 3 or more isn’t always reached. That’s being mended first.</p></div>
-<div><h3>“It added something I never asked for”</h3><p>Your data only changes through your rules, whichever code asks for it. Anything it does that no sentence mentions should be listed before you approve it.</p><p class="when">The first half works today. The list isn’t there yet.</p></div>
-<div><h3>“It isn’t what I had in mind”</h3><p>Point to a picture, a page you like or a toy version. Say what’s off, as often as you need. You approve each part by looking at it, one at a time.</p><p class="when">Not yet.</p></div>
-<div><h3>“It understood something else”</h3><p>You see the exact sentence before it counts. If yours could mean two things, you’re asked which.</p><p class="when">Works today, with <code>given fmt</code>.</p></div>
-<div><h3>“A new AI model came out, and everything changed”</h3><p>What you approved isn’t made again because the AI changed. You can ask another AI for one part, and compare.</p><p class="when">Not yet.</p></div>
-<div><h3>“I can’t get at the code”</h3><p>It’s ordinary TypeScript and Svelte in your own folder. Edit it, replace it, or leave Given and take it with you.</p><p class="when">Works today.</p></div>
-<div><h3>“Nobody knows why it does that any more”</h3><p>Every file says which sentence it came from, and <code>given why</code> says how that sentence came to be. A fix ends up in a sentence, so it isn’t lost.</p><p class="when">Works today.</p></div>
-</div></section>
-
-<section class="band tint" id="today" aria-labelledby="t-h"><header><h2 id="t-h">One language for all of it</h2>
-<p>What you’d otherwise write in several languages, and keep the same by hand.</p></header>
-<dl class="jobs">
-<div><dt>What it should do</dt><dd class="other">Cucumber</dd><dd>Your sentences.</dd><dd class="now">Works today</dd></div>
-<div><dt>The code</dt><dd class="other">TypeScript, Svelte, SQL</dd><dd>From patterns, by your AI, or by you.</dd><dd class="now part-of">Patterns work today. Your AI doesn’t write code yet</dd></div>
-<div><dt>Tests</dt><dd class="other">Jest, Playwright</dd><dd>Made from the sentences, and run on every build.</dd><dd class="now">Works today</dd></div>
-<div><dt>Verification</dt><dd class="other">TLA+, Alloy</dd><dd>Promises are proved, or you get the steps that break them.</dd><dd class="now">Works today. For any number of things it takes a solver, such as z3</dd></div>
-<div><dt>Linting</dt><dd class="other">Oxlint, ESLint</dd><dd>Sentences that fight, loop or do nothing are pointed out. Your own code should be linted too.</dd><dd class="now part-of">Sentences today, code not yet</dd></div>
-<div><dt>Servers and databases</dt><dd class="other">Terraform</dd><dd>Which apps there are, what each is made of, and where it runs.</dd><dd class="now part-of">What each is made of works today. Where it runs doesn’t yet</dd></div>
-</dl></section>
-<script type="application/json" id="way-says">{{says}}</script>
+<section class="night" id="film">{{film}}</section>
+<noscript><style>.film{display:none}</style><ol class="told night">{{told}}</ol></noscript>
+<script type="application/json" id="film-says">{{says}}</script>
 <script type="module" src="site/how.js"></script>

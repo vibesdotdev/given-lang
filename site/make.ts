@@ -9,6 +9,7 @@ import { answer, code, curly, ink, names, safe, sentencesOf, type Names } from '
 import { screen, SEED } from './screen'
 import { story } from './story'
 import { wasm, way } from './way/make'
+import { SCENES } from './way/scenes'
 
 const root = resolve(import.meta.dir, '..')
 const read = (file: string) => readFileSync(join(root, file), 'utf8')
@@ -143,9 +144,11 @@ export async function make(): Promise<Record<string, string>> {
 
     // How the sausage is made: a project of two apps to walk through, with what is made of each sentence.
     const walk = await way(at)
-    page('how.html', { way: walk.body, says: walk.says })
-    made['site/how.js'] = walk.js
-    made['site/how.json'] = walk.files
+    page('how.html', { film: walk.film.body, says: walk.film.says, told: SCENES.map((x) => `<li>${x.say} <span>${x.more}${x.soon ? ` ${x.soon}.` : ''}</span></li>`).join('') })
+    made['site/how.js'] = walk.film.js
+    page('inside.html', { way: walk.inside.body, says: walk.inside.says })
+    made['site/inside.js'] = walk.inside.js
+    made['site/inside.json'] = walk.files
     for (const a of ['desk', 'window'] as const) made[`site/apps/bike-${a}.html`] = app(walk.apps[a], 'bike-shop', BIKES)
 
     // The tour, in which one program grows, and is asked about as it stands there.
@@ -305,12 +308,12 @@ function whole(name: string, body: string): string {
 </head>
 <body>
 <header class="top night"><a class="name" href="./">${LOGO}Given</a>
-<nav aria-label="Site"><a href="tour.html"${here('tour.html')}>Tour</a><a href="how.html"${here('how.html')}>How it’s made</a><a href="examples.html"${here('examples.html')}>Examples</a><a href="README.html">Guide</a><a class="away" href="https://github.com/vibesdotdev/given-lang">GitHub</a></nav></header>
+<nav aria-label="Site"><a href="tour.html"${here('tour.html')}>Tour</a><a href="how.html"${here('how.html')}>How it works</a><a href="examples.html"${here('examples.html')}>Examples</a><a href="README.html">Guide</a><a class="away" href="https://github.com/vibesdotdev/given-lang">GitHub</a></nav></header>
 <main>
 ${body.replace(/^(<!--.*-->\n){2}/, '')}
 </main>
 <footer class="band night foot"><p class="name">${LOGO}Given</p><p>Given is open source under the MIT license. The checks, the code and the apps on this page all come from running it.</p>
-<nav aria-label="More"><a href="tour.html">Tour</a><a href="how.html">From your words to an app</a><a href="screen.html">From sentence to screen</a><a href="examples.html">Examples</a><a href="README.html">Guide</a><a href="DESIGN.html">How it works</a><a href="PRIOR-ART.html">Compared with others</a><a href="https://github.com/vibesdotdev/given-lang">GitHub</a></nav></footer>
+<nav aria-label="More"><a href="tour.html">Tour</a><a href="how.html">How it works</a><a href="inside.html">Inside a project</a><a href="screen.html">From sentence to screen</a><a href="examples.html">Examples</a><a href="README.html">Guide</a><a href="DESIGN.html">The design</a><a href="PRIOR-ART.html">Compared with others</a><a href="https://github.com/vibesdotdev/given-lang">GitHub</a></nav></footer>
 <script src="site/contents.js"></script><script src="site/copy.js"></script>
 </body>
 </html>
