@@ -1,0 +1,30 @@
+namespace given.english
+
+// Days in code: what day it is, and what day.ts works out from one.
+
+/// `export const today = calendar("Europe/Amsterdam")`. What it keeps the day in is no thing that anyone has.
+fn Lifter.calendar_in(mut l: Lifter, name: str, init: u32) -> bool {
+    if name != TODAY { return false }
+    let .Some(args) = l.calls(init, "calendar") else { return false }
+    if !args.is_empty() { if l.quoted(l.bare(args[0])) is .Some(place) { l.meanings.push(.Today { place }) } else { return false } }
+    l.calendar = true
+    l.meanings.retain { m => if m is .Thing { name, .. } { name != TODAY } else { true } }
+    true
+}
+/// `today.rows[0].day`, and `daysAfter(…, 3)`, `monthsAfter`, `firstOfWeek` and `daysBetween`.
+fn Lifter.day_worked(l: Lifter, id: u32, env: Vec<Var>) -> Option<Expr> {
+    if l.calendar && among(l.words(id), "today.rows[0].day today.rows[0]!.day") { return .Some(today_expr()) }
+    let c = l.call(id)?
+    let args = c.1
+    if !among(l.name(c.0), "daysAfter monthsAfter firstOfWeek firstOfMonth firstOfYear daysBetween") { return .None }
+    let of = l.expr(arg(args, 0), env)?.e
+    match l.name(c.0) {
+        "daysAfter" => .Some(.Later { unit: .Day, by: l.whole(l.bare(arg(args, 1)))?, of })
+        "monthsAfter" => .Some(.Later { unit: .Month, by: l.whole(l.bare(arg(args, 1)))?, of })
+        "firstOfWeek" => .Some(.First { unit: .Week, of })
+        "firstOfMonth" => .Some(.First { unit: .Month, of })
+        "firstOfYear" => .Some(.First { unit: .Year, of })
+        "daysBetween" => .Some(.Days { from: of, to: l.expr(arg(args, 1), env)?.e })
+        _ => .None
+    }
+}

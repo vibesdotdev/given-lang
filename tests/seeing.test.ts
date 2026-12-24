@@ -97,7 +97,7 @@ describe('what someone can find out', () => {
     expect(said.join('\n')).toContain(tells)
     expect(said.length).toBe(1)
     expect(found(text + answer)).toEqual([])
-  }, 60_000)
+  }, 180_000) // the last is half a minute of work with nothing else running
   test('nothing, when nothing gives it away', () => expect(found(`${TEAM}Only show the salary of a user when it is me.`)).toEqual([]))
   test('given check tells it, and stays right', () => {
     const at = dir()

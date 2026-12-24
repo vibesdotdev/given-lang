@@ -63,10 +63,10 @@ export const presses: { name: string; press: (id: number) => boolean; list: stri
 ]
 «if logic.signing»
 /** Who signs in, by what, and what is so for the first of them. `asked`: the flag that says that somebody asked for a link for them.
- * `only`: nobody else is told anything. */
-export const signing: { name: string; table: Table<any>; by: Field; called: Field; asked: string; first: Record<string, unknown>; fields: Field[]; days: number; only: boolean; twice: string; statement: string } = {
+ * `only`: nobody else is told anything, or may ask for anything. */
+export const signing: { name: string; table: Table<any>; by: Field; called: Field; asked: string; first: Record<string, unknown>; fields: Field[]; days: number; only?: { why: string; statement: string }; twice: string; statement: string } = {
   name: «quoted logic.signing.set.name», table: «show logic.signing.set as list», by: «show logic.signing.by as source-field», called: «show logic.signing.called as source-field», asked: «if logic.signing.asked»«quoted camel logic.signing.asked»«else»''«end»,
-  first: «show logic.signing.first as row», fields: [«each f in logic.signing.fields»«show f as source-field»«between», «end»], days: «logic.signing.days», only: «if logic.signing.only»true«else»false«end», twice: «quoted logic.signing.twice», statement: «quoted logic.signing.n»,
+  first: «show logic.signing.first as row», fields: [«each f in logic.signing.fields»«show f as source-field»«between», «end»], days: «logic.signing.days», «if logic.signing.only»only: { why: «quoted logic.signing.only.tells», statement: «quoted logic.signing.only.n» }, «end» twice: «quoted logic.signing.twice», statement: «quoted logic.signing.n»,
 }
 «end»
 /** What a server has to say besides the sentences. */

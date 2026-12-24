@@ -106,6 +106,7 @@ fn within(files: Vec<File>, folder: str) -> Vec<File> {
 /// out what it doesn't know. So nothing is written.
 pub fn Spec.made_with(s: Spec, targets: Vec<(str, Vec<File>)>, own: Vec<File> = [], ways: Vec<(str, str)> = [], side: Side = .Whole) -> Vec<File> fails { Stopped } {
     let mine = own.clone()
+    for t in targets { s.held_to_days(t.0, knows_days(t.1))? }
     if targets.len() > 0 {
         let name = targets[0].0.clone()
         for f in targets[0].1 { if f.path == "target.json" {

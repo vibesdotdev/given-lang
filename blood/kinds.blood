@@ -8,7 +8,7 @@ fn Way.say(mut w: Way, m: Meaning) { w.out.push(w.spec.say(m)) }
 /// Take the sentence as one of the kinds there are.
 fn Way.sentence(mut w: Way) fails { Trouble } {
     w.asks = false
-    match w.pick(19) {
+    match w.pick(20) {
         0 => w.when()?
         1 => w.every()?
         2 => w.who_may()?
@@ -27,6 +27,7 @@ fn Way.sentence(mut w: Way) fails { Trouble } {
         15 => w.hidden()?
         16 => w.look_for()?
         17 => w.signing()?
+        18 => w.streak()?
         _ => w.offer()?
     }
     w.must(w.done() && !w.out.is_empty())?
@@ -664,7 +665,7 @@ fn Way.whose(mut w: Way, a: Act, who: Vec<Pred>) -> Vec<Pred> fails { Trouble } 
 /// Is this about whoever is asking and nothing else?
 fn mine_only(p: Pred) -> bool { if p is .Test(e) { !has_row(e) } else { true } }
 fn has_row(e: Expr) -> bool {
-    match e { .Var { name } => name == "row", .Get { of, .. } | .Divides { of, .. } | .Not { of } => has_row(of), .Find { id, .. } => has_row(id), .Two { a, b, .. } => has_row(a) || has_row(b), .And { of } => of.any { x => has_row(x) }, .Some { so, .. } | .Count { so, .. } => has_row(so), _ => false }
+    match e { .Var { name } => name == "row", .Get { of, .. } | .Divides { of, .. } | .Not { of } | .Later { of, .. } | .First { of, .. } => has_row(of), .Find { id, .. } => has_row(id), .Two { a, b, .. } | .Days { from: a, to: b } => has_row(a) || has_row(b), .And { of } => of.any { x => has_row(x) }, .Some { so, .. } | .Count { so, .. } => has_row(so), _ => false }
 }
 /// What is said of whoever is asking, said of another.
 fn mine_to(w: Way, e: Expr, to: At) -> Expr {
@@ -1380,7 +1381,7 @@ fn Way.show(mut w: Way) fails { Trouble } {
                 w.must(n.so.is_empty())?
                 if w.any("it they") { w.must(w.any("has have"))? }
                 cs.push(.Count { set: n.from.clone(), by: w.link(n.t, g.t)?.name })
-            } else {
+            } else if w.spec.streak(w.spec.things[g.t].name, w.peek(0)) is .Some(k) { w.i += 1; cs.push(k.column()) } else {
                 let f = w.field(g.t)?.name
                 if w.eat("as title") || w.eat("as their title") || w.eat("as its title") || w.eat("as name") || w.eat("as heading") || w.eat("on top") || w.eat("at top") { w.must(title.is_empty() && names_it(w.spec.things[g.t], .Field { name: f.clone() }))?; title = f.clone() }
                 cs.push(.Field { name: f })
@@ -1615,12 +1616,12 @@ fn Way.own_page(mut w: Way) fails { Trouble } {
         let t = w.whose_page()?
         w.any("should must will")
         w.must(w.any("show shows have has list lists display displays contain contains"))?
-        let fields: Vec<str> = []
+        let fields: Vec<Column> = []
         let what: Vec<Shown> = []
         let its: Vec<bool> = []
         loop {
             let own = w.any("its their")
-            if w.sees_field(0, t) { fields.push(w.field(t)?.name.clone()) } else { what.push(w.on_page()?); its.push(own) }
+            if w.spec.streak(w.spec.things[t].name, w.peek(0)) is .Some(k) { w.i += 1; fields.push(k.column()) } else if w.sees_field(0, t) { fields.push(.Field { name: w.field(t)?.name.clone() }) } else { what.push(w.on_page()?); its.push(own) }
             if !w.any(", and") { break }
             let _ = w.eat("and")
         }

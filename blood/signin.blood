@@ -23,6 +23,8 @@ const LASTS: i64 = 30
 pub fn Spec.signs_by(s: Spec) -> Option<(str, str, str)> { for x in s.signs { if x.m is .By { thing, field } { return .Some((thing.clone(), field.clone(), x.n.clone())) } }; .None }
 pub fn Spec.first_one(s: Spec) -> Option<Vec<(str, Lit)>> { for x in s.signs { if x.m is .First { with, .. } { return .Some(with.clone()) } }; .None }
 pub fn Spec.signed_for(s: Spec) -> i64 { let days = LASTS; for x in s.signs { if x.m is .Lasts { days: d } { days = d } }; days }
+/// What anyone else is told.
+pub fn Spec.shut_out(s: Spec, n: str) -> str { s.own_words(n) ?? "You have to be signed in for that." }
 /// The statement that keeps everything for those who are signed in, if there is one.
 pub fn Spec.signs_only(s: Spec) -> Option<str> { for x in s.signs { if x.m is .Needed { .. } { return .Some(x.n.clone()) } }; .None }
 /// Is this flag ours, of who can be let in?
@@ -81,7 +83,7 @@ fn Reader.signing(mut r: Reader) -> Option<Meaning> fails { Trouble } {
         if r.spec.me.is_none() { r.spec.me = .Some((thing.clone(), "${r.s.n}")) }
         return .Some(.Signing { what: .Needed { thing } })
     }
-    if r.peek(1) != "sign" || r.peek(2) != "in" { return .None }
+    if among(r.peek(0), "each every") || r.peek(1) != "sign" || r.peek(2) != "in" { return .None }
     let t = r.thing_named("who can sign in")?
     r.eat("sign in")
     if !r.any("with by using") { fail r.not("I expected what ${r.many(t)} sign in with ${r.at()}", HOW) }
@@ -122,6 +124,7 @@ fn Reader.can_invite(r: Reader, t: u64) fails { Trouble } {
     if by.0 != name { fail r.not("only ${an(by.0)} can be invited, as that is who signs in", "") }
     fail r.not("${an(name)} already has \"$INVITED\", which is what I call it when a link is made for them", "Give theirs another name.")
 }
+fn shown_fields(cells: Vec<Column>) -> Vec<str> { let out: Vec<str> = []; for c in cells { if c is .Field { name } { out.push(name.clone()) } }; out }
 /// What only the whole file can show to be wrong.
 fn Reader.signs_right(r: Reader, m: Meaning) fails { Trouble } {
     let s: view Spec = r.spec
@@ -135,8 +138,8 @@ fn Reader.signs_right(r: Reader, m: Meaning) fails { Trouble } {
         .Input { set, field } => (s.thing_said(set), [field.clone()])
         .Edit { set, fields } => (s.thing_said(set), fields.clone())
         .Form { thing, fields } => (thing.clone(), fields.clone())
-        .Facts { thing, fields } => (thing.clone(), fields.clone())
-        .Show { set, fields, .. } => { let out: Vec<str> = []; for c in fields { if c is .Field { name } { out.push(name.clone()) } }; (s.thing_said(set), out) }
+        .Facts { thing, fields } => (thing.clone(), shown_fields(fields))
+        .Show { set, fields, .. } => (s.thing_said(set), shown_fields(fields))
         _ => return
     }
     if (fields.any { f => s.ours(set, f) }) { fail r.not("\"$INVITED\" is what I call it for the moment that a link is made for ${an(set)}, so there is never anything to see or to fill in", "Give it another name.") }
@@ -247,17 +250,13 @@ fn Spec.invites_known(s: Spec) -> Vec<Own<Guard>> {
     if (s.guards.any { g => g.n == by.2 && g.m.field == Option.Some(INVITED) }) { return [] } // another file has it already
     [Own { n: by.2.clone(), m: Guard { act: .Change, thing: by.0.clone(), field: .Some(INVITED), when: [filled(by.1)] } }]
 }
-/// "Only people who are signed in may use this." is who may see and who may change each thing there is, so that nothing else has to know of it: the
-/// checker, a page and a server go by it as if every one of these had been said.
+/// "Only people who are signed in may use this." is who may see each thing there is, as if that had been said of every one. Who may ask for something
+/// is no rule about a thing: it is asked once, of whoever asks, as what follows from that and what the clock does is asked for by nobody.
 pub fn Spec.keeps_for_signed_in(mut s: Spec) {
     let .Some(n) = s.signs_only() else { return }
     let me: Vec<Pred> = [.Me { is_so: .None }]
-    for t in s.things {
+    for t in s.said_things() { // what day it is, is no secret, and nobody changes it
         if !(s.sees.any { x => x.n == n && x.m.thing == t.name && x.m.field.is_none() }) { s.sees.push(Own { n: n.clone(), m: WhoSees { thing: t.name.clone(), field: .None, when: me.clone() } }) }
-        for act in [given.Act.Add, given.Act.Change, given.Act.Remove] {
-            if (s.guards.any { g => g.n == n && g.m.thing == t.name && g.m.act == act }) { continue }
-            s.guards.push(Own { n: n.clone(), m: Guard { act, thing: t.name.clone(), field: .None, when: me.clone() } })
-        }
     }
 }
 /// The guards as they are asked. Someone has to be the first, whoever may add people after that. And a server turns off what it has seen to.
@@ -288,7 +287,8 @@ pub fn Spec.asked_guards(s: Spec) -> Vec<Own<Guard>> {
 fn flag(name: str) -> Pred { .Two { field: name.clone(), op: .Eq, value: .Lit { value: .Flag { value: true } } } }
 
 /// In the published form: {"set": "people", "by": "email", "days": 30, "first": {"admin": true}, "asked": "invited"}. `asked` is the flag that is set when
-/// somebody asks for a link that lets this one in, and that a server turns off once it made it. With "only": true nobody else is told anything at all.
+/// somebody asks for a link that lets this one in, and that a server turns off once it made it. With "only": {"n": "5", "tells": "…"}
+/// nobody else is told anything at all, and whatever they ask for is refused by that statement.
 fn Spec.signing_lowered(s: Spec) -> Option<std.json.Value> {
     let .Some(by) = s.signs_by() else { return .None }
     let j = Json.new()
@@ -299,7 +299,7 @@ fn Spec.signing_lowered(s: Spec) -> Option<std.json.Value> {
     j.number(s.signed_for())
     if s.first_one() is .Some(with) { j.lits("first", with) }
     if s.ours(by.0, INVITED) { j.says("asked", INVITED) }
-    if s.signs_only().is_some() { j.key("only"); j.raw("true") }
+    if s.signs_only() is .Some(n) { j.key("only"); j.open('{'); j.says("n", n); j.says("tells", s.shut_out(n)); j.close('}') }
     j.close('}')
     .Some(std.json.decode_value_bytes(j.out, 8) ?? .Null)
 }
@@ -363,6 +363,7 @@ fn Spec.only_signed_in(s: Spec, act: given.Act, thing: str, field: Option<str>) 
 /// Everything on the page that someone who isn't signed in can use, and the sentence that would end that.
 fn Spec.open_to_strangers(s: Spec) -> Vec<(str, str)> {
     let out: Vec<(str, str)> = []
+    if s.signs_only().is_some() { return out }
     for x in s.statements { if x.forgotten_by == 0 { for m in x.meanings { match m {
         .Form { thing, .. } => if !s.stops_strangers(.Add, thing, .None) { out.push(("adding ${an(thing)}", s.only_signed_in(.Add, thing, .None))) }
         .Input { set, field } => { let t = s.thing_said(set); if !s.hidden_without_me(t) && !s.only_mine(set) && !s.stops_strangers(.Change, t, .Some(field.clone())) { out.push(("changing the $field of ${an(t)}", s.only_signed_in(.Change, t, .Some(field.clone())))) } }

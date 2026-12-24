@@ -47,6 +47,21 @@ Show a form to add a person with name and email.
 Each person has an "Invite" button to invite that person.
 Each task has a "Done" button to remove that task.
 `
+// What is done here by nobody: what follows from something else, and what the clock does.
+const LATE = `${WHO}Only people who are signed in may use this.
+A task has a title and a due date.
+A task belongs to a person as owner.
+Today is the day in "Europe/Amsterdam".
+Get tasks whose due is before today as late tasks.
+Whenever a task is added to late tasks, remove that task.
+Whenever a person is removed, remove tasks with owner equals that person.
+Show people as a list with name.
+Show tasks as a list with title and due.
+Show a form to add a task with title, due and owner.
+Show a form to add a person with name and email.
+Each person has a "Forget" button to remove that person.
+Each task has a "Done" button to remove that task.
+`
 const SMALL = {
   'shelf/small/target.json': JSON.stringify({ name: 'small', version: '0.1.0', form: 4, can: ['rules', 'pages', 'finding', 'hiding', 'signing'], on: { typescript: { version: '0.1', at: 'logic' } }, patterns: 'patterns', files: [{ write: 'page.txt', by: 'page' }] }),
   'shelf/small/patterns/page.txt': '«each p in page.pieces»«p.label»\n«end»',
@@ -61,7 +76,7 @@ function place(text: string, page = 'Small') {
   return { at, says, add: () => { for (const t of ['typescript', page.toLowerCase()]) expect(says('add', t).err).toBe('') } }
 }
 const free = () => new Promise<number>((r) => { const s = createServer().listen(0, '127.0.0.1', () => { const { port } = s.address() as { port: number }; s.close(() => r(port)) }) })
-const until = async (what: string, done: () => unknown) => { for (const stop = Date.now() + 20_000; Date.now() < stop; await Bun.sleep(20)) if (await done()) return; throw new Error(`never: ${what}`) }
+const until = async (what: string, done: () => unknown, within = 20_000) => { for (const stop = Date.now() + within; Date.now() < stop; await Bun.sleep(20)) if (await done()) return; throw new Error(`never: ${what}`) }
 /** What a program says for a file with this in it. */
 const reads = (text: string, ...words: string[]) => { const at = dir(); put(at, { 'app.given': text }); return given([...(words.length ? words : ['now']), 'app.given'], at) }
 
@@ -172,7 +187,8 @@ const { signs } = await import('./out/app/typescript/sign.ts')
 const { signs: s } = await serve({ port: ${port}, file: ${JSON.stringify(join(data, 'app.sqlite'))}, signs: signs(${JSON.stringify(name)}) })
 console.log('first:' + s.first() + ':')
 ` })
-    const p = Bun.spawn(['node', `${name}.mjs`, ...more], { cwd: x.at, stdout: 'pipe', stderr: Bun.file(join(x.at, `${name}.wrong`)) })
+    const late = join(x.at, `${name}.clock`), clock = existsSync(late) ? ['--import', resolve('tests/clock.mjs')] : []
+    const p = Bun.spawn(['node', ...clock, `${name}.mjs`, ...more], { cwd: x.at, env: { ...process.env, GIVEN_CLOCK: late }, stdout: 'pipe', stderr: Bun.file(join(x.at, `${name}.wrong`)) })
     running.push(p)
     let said = ''
     void (async () => { for await (const part of p.stdout) said += new TextDecoder().decode(part) })()
@@ -419,6 +435,73 @@ describe('what belongs to nobody', () => {
     for (const id of [1, 2]) expect(as(null, `DELETE FROM tasks WHERE id = ${id}`)).toMatch(/signed in/)
     expect(as(1, 'DELETE FROM tasks WHERE id = 1')).toBe('')
     expect(db.query('SELECT id FROM tasks').all()).toEqual([{ id: 2 }])
+  })
+})
+
+describe('what nobody asks for, where only people who are signed in may ask', () => {
+  const x = place(LATE), { start, running } = starter(x)
+  let built = ''
+  beforeAll(() => { x.add(); const r = x.says('build', 'app.given'); built = r.out + r.err; if (r.code) throw new Error(built) }, 900_000)
+  afterAll(async () => { for (const p of running) { p.kill(9); await p.exited } })
+  test('midnight, and what goes with whoever goes, are refused by nothing', () => {
+    expect(built).toMatch(/holds {2}The sentences finish/)
+    expect(built).toMatch(/holds {2}Nobody finds out what they may not see/)
+    expect(built).not.toMatch(/BREAKS|careful Statement 8/)
+    expect(built).toMatch(/together they behave as the sentences say in all \d+ changes tried/)
+  })
+  test('nor is what happens every day', () => {
+    const y = place(LATE.replace('Get tasks whose due is before today as late tasks.\nWhenever a task is added to late tasks, remove that task.\n', 'Every day, remove tasks with title equals "for today".\n'))
+    y.add()
+    const { code, out, err } = y.says('build', 'app.given')
+    expect([code, err]).toEqual([0, ''])
+    expect(out).toMatch(/together they behave as the sentences say in all \d+ changes tried/)
+  }, 900_000)
+  test('a server does so with nobody signed in, and whose time is up is told of it', async () => {
+    const clock = (at: string) => writeFileSync(join(x.at, 'late.clock'), at)
+    clock('2027-03-01T12:00:00Z')
+    const it = await start('late'), ada = client(it.url), nobody = client(it.url), db = new Database(it.file, { readonly: true })
+    const left = () => db.query<{ title: string }, []>('SELECT title FROM tasks ORDER BY id').all().map((r) => r.title)
+    await ada.enter(it.first, { name: 'Ada', email: 'ada@x.org' })
+    for (const [title, due] of [['soon', '2027-03-02'], ['later', '2027-05-02']]) expect((await ada.ask({ do: 'add', set: 'tasks', with: { title, due, owner: 1 } })).done).toBe(true)
+    const heard: string[] = [], open = await ada.get('/given/changes')
+    void (async () => { for await (const part of open.body!) heard.push(new TextDecoder().decode(part as Uint8Array)) })()
+    await until('what there is', () => heard.join('').includes('later'))
+    clock('2027-03-03T12:00:00Z')
+    await until('a midnight', () => left().join() === 'later')
+    expect((await nobody.ask({ do: 'press', button: 'done task', id: 2 })).refused).toBe('You have to be signed in for that.')
+    expect(heard.join('')).not.toContain('event: over')
+    clock('2027-04-15T12:00:00Z') // signing in lasts 30 days
+    await until('that she is signed out', () => heard.join('').includes('event: over'), 40_000)
+    expect(await ada.view()).toMatchObject({ me: 0, world: {} })
+    expect((await ada.ask({ do: 'press', button: 'done task', id: 2 })).refused).toBe('You have to be signed in for that.')
+    expect(left()).toEqual(['later'])
+    db.close()
+  }, 120_000)
+  test('whoever removes themselves takes along what goes with them', async () => {
+    const it = await start('gone'), ada = client(it.url), db = new Database(it.file, { readonly: true })
+    await ada.enter(it.first, { name: 'Ada', email: 'ada@x.org' })
+    expect((await ada.ask({ do: 'add', set: 'tasks', with: { title: 'hers', due: '', owner: 1 } })).done).toBe(true)
+    expect((await ada.ask({ do: 'press', button: 'forget person', id: 1 })).done).toBe(true)
+    expect(db.query('SELECT * FROM tasks').all()).toEqual([])
+    expect(await ada.view()).toMatchObject({ me: 0, signing: { anyone: false } })
+    db.close()
+  }, 60_000)
+  test('so does a database that keeps to the sentences itself', () => {
+    const file = join(x.at, 'rules.sqlite'), db = new Database(file, { create: true })
+    const { code, err } = x.says('data', 'app.given', '--db', file, '--rules', '--apply')
+    expect([code, err]).toEqual([0, ''])
+    db.run('PRAGMA recursive_triggers = ON'); db.run('PRAGMA foreign_keys = ON')
+    const as = (who: number | null, sql: string) => { try { db.run(`BEGIN; UPDATE given_me SET who = ${who}; ${sql}; UPDATE given_me SET who = NULL; COMMIT`); return '' } catch (e) { if (db.inTransaction) db.run('ROLLBACK'); return (e as Error).message } }
+    const left = () => db.query<{ title: string }, []>('SELECT title FROM tasks ORDER BY id').all().map((r) => r.title)
+    db.run("UPDATE today SET day = '2027-03-01'")
+    db.run("INSERT INTO people (name, email, admin) VALUES ('Ada', 'ada@x.org', 1)")
+    for (const [title, due] of [['soon', '2027-03-01'], ['later', '2027-05-02']]) expect(as(1, `INSERT INTO tasks (title, due, owner) VALUES ('${title}', '${due}', 1)`)).toBe('')
+    for (const sql of ["INSERT INTO tasks (title, due, owner) VALUES ('x', '', 1)", "UPDATE tasks SET title = 'x'", 'DELETE FROM tasks', 'DELETE FROM people']) expect(as(null, sql)).toMatch(/signed in/)
+    db.run("UPDATE today SET day = '2027-03-02'")
+    expect(left()).toEqual(['later'])
+    expect(as(1, 'DELETE FROM people WHERE id = 1')).toBe('')
+    expect(left()).toEqual([])
+    expect(db.query('SELECT * FROM given_follows').all()).toEqual([])
   })
 })
 

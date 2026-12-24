@@ -1,7 +1,7 @@
 {
   "name": "typescript",
   "version": "0.1.0",
-  "form": 3,
+  "form": 4,
   "can": ["rules", "keeping", "hiding", "serving", "asking", "signing"],
   "keeps": ["sqlite"],
   "patterns": "patterns",
@@ -10,6 +10,7 @@
   "needs": [{ "program": "node", "or": ["bun"], "name": "Node", "least": "22.18", "from": "https://nodejs.org" }],
   "files": [
     { "write": "given.ts", "copy": "files/given.ts" },
+    { "write": "day.ts", "copy": "files/day.ts", "if": "logic.days" },
     { "write": "things/«file name».ts", "by": "thing-file", "each": "t in logic.things" },
     { "write": "me.ts", "by": "me-file", "if": "logic.me" },
     { "write": "store.ts", "copy": "files/store.ts", "if": "logic.places" },

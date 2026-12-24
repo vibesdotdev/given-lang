@@ -8,6 +8,15 @@ import * as module from 'node:module'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
+/** Why this isn't for whoever asks, where only people who are signed in may ask for anything. In a server that is asked of what comes in from
+ * outside, and here something is done straight away, also what no page asks for. The clock and what answers aren't anybody. */
+function shutOut({ only }, things, who, a) {
+  if (!only || a.do === 'tick' || a.do === 'answer' || a.set === 'today') return
+  const people = things.find((t) => t.set === only.set).table.rows
+  if (people.some((r) => r.id === who)) return
+  if (a.do === 'add' && a.set === only.set && !people.length && Object.entries(only.first).every(([f, v]) => a.row[f] === v)) return
+  return only.why
+}
 /** Does this to the code itself. Says whether it was done. */
 function done(code, names, things, a) {
   const t = things.find((x) => x.set === a.set)
@@ -31,13 +40,15 @@ const back = (names) => Object.fromEntries(Object.entries(names).map(([k, v]) =>
 export async function tryAll(dir, { names, me, cases }) {
   const code = await import(pathToFileURL(join(dir, 'index.ts')).href)
   code.ids.next = (rows) => { for (let i = 1; ; i++) if (!rows.some((r) => r.id === i)) return i }
+  if (code.time) code.time.now = () => -6e13 // no midnight passes here but the ones that are tried
   const things = Object.entries(names.things).map(([set, t]) => ({ ...t, set, table: code[t.as], back: back(t.fields) }))
   const results = cases.map(({ world, me: who, change: a }) => {
     for (const t of things) t.table.rows = world[t.set].map((r) => renamed(r, t.fields))
     if (me) code.me.signIn(who)
-    const ok = done(code, names, things, a)
+    const shut = shutOut(names, things, who, a)
+    const ok = !shut && done(code, names, things, a)
     return {
-      ...(ok ? {} : { refused: code.refusal.value }),
+      ...(ok ? {} : { refused: shut ?? code.refusal.value }),
       world: Object.fromEntries(things.map((x) => [x.set, x.table.rows.map((r) => renamed(r, x.back))])),
       sets: Object.fromEntries(Object.entries(names.sets).map(([s, c]) => [s, code[c].rows.map((r) => r.id)])),
       numbers: Object.fromEntries(Object.entries(names.numbers).map(([n, c]) => [n, code[c].value])),
@@ -70,6 +81,8 @@ async function serveAll(dir, port, told) {
       return {}
     },
     '/given/do': ({ change: a, me: who }) => {
+      const shut = shutOut(names, things, who, a)
+      if (shut) return { refused: shut }
       if (code.me) code.me.signIn(who)
       const ok = done(code, names, things, a)
       if (code.me) code.me.signIn(0)

@@ -42,10 +42,10 @@ pub fn Reach.calc(mut r: Reach, m: Machine, c: Calc) {
     match c {
         .Lit { .. } | .Var { .. } => {}
         .Me => { if !r.me { r.me = true; r.size += 1 }; if m.me is .Some(t) { r.set(m, t) } }
-        .Id { of } | .Not { of } | .Divides { of, .. } => r.calc(m, of)
+        .Id { of } | .Not { of } | .Divides { of, .. } | .Later { of, .. } | .First { of, .. } => r.calc(m, of)
         .Get { table, field, of } => { r.field(m, table, field); r.calc(m, of) }
         .Find { set, id } => { r.set(m, set); r.calc(m, id) }
-        .Two { a, b, .. } | .Else { a, b } => { r.calc(m, a); r.calc(m, b) }
+        .Two { a, b, .. } | .Else { a, b } | .Days { from: a, to: b } => { r.calc(m, a); r.calc(m, b) }
         .And { of } | .Or { of } => for x in of { r.calc(m, x) }
         .Some { set, so, .. } | .Count { set, so, .. } => { r.set(m, set); r.calc(m, so) }
     }
@@ -178,7 +178,7 @@ priv fn Reach.wide(m: Machine, written: bool) -> Reach {
 // ---- the situations to try
 
 /// What some sentences compare, which says what is worth trying. Fields go by name alone.
-priv struct Compared {
+struct Compared {
     names: Vec<str> = [],
     lits: Vec<Vec<Lit>> = [], // what each is compared with as it stands, or set to
     worked: Vec<bool> = [], // is something worked out from it? Then one value more than usual is needed
@@ -189,8 +189,13 @@ priv struct Compared {
     seen: Vec<bool>, // the named sets looked into
     asked: bool = true,
     links: Vec<str>,
+    counted: bool = false, // is a day worked out from another, or what day it is looked at?
+    turns: Vec<Calc> = [], // what is compared with what today is, or is worked out from that
+    writes: Vec<Calc> = [], // days that are worked out from today and written down
+    apart: Vec<i64> = [], // how far from each other it makes sense for two days to be
+    spans: Vec<Span> = [], // the weeks, months and years that are looked at as one
 }
-priv struct Test { op: Op, a: Calc, b: Calc, asked: bool } // asked: it is in what is being looked for
+struct Test { op: Op, a: Calc, b: Calc, asked: bool } // asked: it is in what is being looked for
 
 priv fn Compared.at(mut c: Compared, name: str) -> u64 {
     if (c.names.find_index { x => x == name }) is .Some(i) { return i }
@@ -229,10 +234,11 @@ priv fn around(op: Op, top: i64, under: i64) -> [i64; 2] {
     if op == .Lt || op == .Ge { let ceil = if p % q == 0 { floor } else { floor + 1 }; [ceil - 1, ceil] } else { [floor, floor + 1] }
 }
 priv fn Compared.see(mut c: Compared, m: Machine, e: Calc) {
+    c.days(m, e)
     match e {
         .Lit { .. } | .Var { .. } | .Me => {}
         .Get { of, .. } | .Id { of } => { if got(m, e) is .Some(x) { let i = c.at(x.0); c.worked[i] = true }; c.see(m, of) }
-        .Not { of } => c.see(m, of)
+        .Not { of } | .Later { of, .. } | .First { of, .. } => c.see(m, of)
         .Divides { by, of } => { if got(m, of) is .Some(x) { c.put(x.0, [.Number { value: by }]) }; c.see(m, of) }
         .Find { set, id } => { c.set(m, set); c.see(m, id) }
         .And { of } | .Or { of } => for x in of { c.see(m, x) }
@@ -242,7 +248,7 @@ priv fn Compared.see(mut c: Compared, m: Machine, e: Calc) {
             if just { c.set(m, set) } else { c.group(m, set) }
             c.see(m, so)
         }
-        .Else { a, b } => { c.see(m, a); c.see(m, b) }
+        .Else { a, b } | .Days { from: a, to: b } => { c.see(m, a); c.see(m, b) }
         .Two { op, a, b } => {
             if op != .Eq && op != .Ne && (c.is_id(m, a) || c.is_id(m, b)) { c.ids = true }
             if op != .Plus && op != .Minus && op != .Times {
@@ -258,7 +264,7 @@ priv fn Compared.see(mut c: Compared, m: Machine, e: Calc) {
         }
     }
 }
-priv fn Compared.value(mut c: Compared, m: Machine, name: str, x: Calc) { if x is .Lit { value } { c.put(name, [value]) } else { c.see(m, x) } }
+priv fn Compared.value(mut c: Compared, m: Machine, name: str, x: Calc) { if on_today(m, x) { c.writes.push(x.clone()) }; if x is .Lit { value } { c.put(name, [value]) } else { c.see(m, x) } }
 priv fn Compared.does(mut c: Compared, m: Machine, all: Vec<Does>) {
     for d in all { match d {
         .Remove { which } => c.which(m, which)
@@ -392,32 +398,6 @@ priv fn filled(some: Vec<i64>, many: u64) -> Vec<i64> {
     out
 }
 
-/// "2026-12-23" as days since 1970, and back.
-priv fn day_of(s: str) -> i64 {
-    let p = s.split("-")
-    if p.len() != 3 { return 0 }
-    let y: i64 = std.num.parse_i64(p[0]) ?? 1970
-    let mo: i64 = std.num.parse_i64(p[1]) ?? 1
-    let d: i64 = std.num.parse_i64(p[2]) ?? 1
-    let y2 = if mo <= 2 { y - 1 } else { y }
-    let era = y2 / 400
-    let yoe = y2 - era * 400
-    let doy = (153 * (if mo > 2 { mo - 3 } else { mo + 9 }) + 2) / 5 + d - 1
-    era * 146097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719468
-}
-priv fn date_of(n: i64) -> str {
-    let z = n + 719468
-    let era = z / 146097
-    let doe = z - era * 146097
-    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
-    let mp = (5 * doy + 2) / 153
-    let d = doy - (153 * mp + 2) / 5 + 1
-    let mo = if mp < 10 { mp + 3 } else { mp - 9 }
-    let y = yoe + era * 400 + (if mo <= 2 { 1 } else { 0 })
-    "$y-${if mo < 10 { "0" } else { "" }}$mo-${if d < 10 { "0" } else { "" }}$d"
-}
-
 pub struct Tries {
     about: Option<Which> = .None, // what is looked for, which says what is worth trying as much as any sentence does
     all: bool = false, // for comparing with something else that should do the same: never one at a time, and also what is always refused
@@ -433,7 +413,7 @@ pub struct Upto { things: Vec<(str, u64)> = [], values: Vec<(str, Vec<i64>)> = [
 priv struct Plan { own: Vec<u64>, free: Vec<u64>, fixed: Vec<u64>, together: bool, vast: bool, alike: bool, plain: Vec<u64>, links: Vec<u64> }
 
 /// A program cut down to one check, with what there is to try.
-pub struct Search { m: Machine, domains: Vec<Vec<Vec<Lit>>>, plans: Vec<Plan>, order: Vec<u64>, buttons: Vec<u64>, everys: Vec<u64>, me: bool, forgets: bool, outside: Vec<Option<u64>>, upto: Upto, tries: Tries, alike: bool, vast: bool }
+pub struct Search { m: Machine, domains: Vec<Vec<Vec<Lit>>>, plans: Vec<Plan>, order: Vec<u64>, buttons: Vec<u64>, everys: Vec<u64>, me: bool, forgets: bool, outside: Vec<Option<u64>>, upto: Upto, tries: Tries, alike: bool, vast: bool, days: Days }
 
 priv fn once(mut xs: Vec<Lit>, x: Lit) { if !xs.contains(x) { xs.push(x) } }
 
@@ -470,6 +450,7 @@ pub fn Search.new(all: Machine, r: Reach, scope: u64, tries: Tries, room: Room) 
     let m = all.clone()
     m.looked = r.looked.clone()
     m.used = r.used.clone()
+    if !r.me { m.door = .None } // where nobody signs in while it is tried, all is asked by someone who may
     m.guards = []
     for i in 0..all.guards.len() { if r.guards[i] { m.guards.push(all.guards[i].clone()) } }
     m.refuses = []
@@ -513,6 +494,7 @@ pub fn Search.new(all: Machine, r: Reach, scope: u64, tries: Tries, room: Room) 
             let texts = m.texts.clone()
             lits.sort_by { (a: Lit, b: Lit) -> Ordering => in_order(texts, a, b) }
             let vs: Vec<Lit> = []
+            if m.today == Option.Some(t) { fields.push([.Text { at: 0 }]); continue } // see `stops`
             match m.things[t].kinds[f] {
                 .Flag => { vs.push(.Flag { value: false }); vs.push(.Flag { value: true }) }
                 .Choice => vs = m.things[t].options[f].clone()
@@ -526,7 +508,8 @@ pub fn Search.new(all: Machine, r: Reach, scope: u64, tries: Tries, room: Room) 
                         for k in [day - 1, day, day + 1] { let y: Lit = .Text { at: place(mut m.texts, date_of(k)) }; once(mut vs, y) }
                     } } }
                     if vs.len() == 1 {
-                        if dates { for d in ["2026-01-01", "2026-01-02", "2026-01-03"] { let y: Lit = .Text { at: place(mut m.texts, d) }; vs.push(y) } }
+                        if dates && known.counted { for d in known.near_days(m) { let y: Lit = .Text { at: place(mut m.texts, date_of(d)) }; vs.push(y) } }
+                        else if dates { for d in ["2026-01-01", "2026-01-02", "2026-01-03"] { let y: Lit = .Text { at: place(mut m.texts, d) }; vs.push(y) } }
                         else { let y: Lit = .Text { at: place(mut m.texts, "x") }; vs.push(y) }
                     }
                 }
@@ -558,13 +541,18 @@ pub fn Search.new(all: Machine, r: Reach, scope: u64, tries: Tries, room: Room) 
         }
     }
     m.most = most + scope.to_i64() + 1
+    let days: Days = Days.new(m, known, domains)
+    if m.today is .Some(t) { if !days.stops.is_empty() {
+        domains[t][0] = days.stops.map { d => Lit.Text { at: place(mut m.texts, date_of(d)) } }
+        m.things[t].start = .Some([.Number { value: 1 }, domains[t][0][0]])
+    } }
 
     let keeps = false
     let loses = false
     let outside: Vec<Option<u64>> = []
     let plans: Vec<Plan> = []
     for t in 0..m.things.len() {
-        if m.used[t] { if m.things[t].kept { keeps = true } else { loses = true } }
+        if m.used[t] && m.today != Option.Some(t) { if m.things[t].kept { keeps = true } else { loses = true } }
         outside.push(m.outsides.find_index { o => o.set == t })
         let own: Vec<u64> = []
         let free: Vec<u64> = []
@@ -592,7 +580,7 @@ pub fn Search.new(all: Machine, r: Reach, scope: u64, tries: Tries, room: Room) 
     }
     let alike = plans.any { p => p.alike }
     let vast = plans.any { p => p.vast }
-    Search { m: move m, domains: move domains, plans: move plans, order: move order, buttons: move buttons, everys: move everys, me: r.me, forgets: keeps && loses, outside: move outside, upto: move upto, tries: tries.clone(), alike, vast }
+    Search { m: move m, domains: move domains, plans: move plans, order: move order, buttons: move buttons, everys: move everys, me: r.me, forgets: keeps && loses, outside: move outside, upto: move upto, tries: tries.clone(), alike, vast, days: move days }
 }
 /// Which link the promises that nobody made are about, in the order of the things and their fields.
 priv fn Machine.implied_used(m: Machine, i: u64, r: Reach) -> bool {
@@ -611,6 +599,9 @@ priv fn in_order(texts: Vec<str>, a: Lit, b: Lit) -> Ordering {
         (.Number(x), .Number(y)) => x.cmp(y)
         (.Text(x), .Text(y)) => texts[x].cmp(texts[y])
         (.Flag(x), .Flag(y)) => x.cmp(y)
+        (.Day(x), .Day(y)) => x.cmp(y)
+        (.Day(x), .Text(y)) => date_of(x).cmp(texts[y])
+        (.Text(x), .Day(y)) => texts[x].cmp(date_of(y))
         _ => .Equal
     }
 }
@@ -733,7 +724,7 @@ pub fn Search.changes(s: Search, w: World) -> Vec<Change> {
     let out: Vec<Change> = []
     let any = s.alike && !s.astray(w) // the next one can have any id, so one will do
     for t in 0..m.things.len() {
-        if !m.used[t] { continue }
+        if !m.used[t] || m.today == Option.Some(t) { continue }
         let p: view Plan = s.plans[t]
         let single = m.things[t].start.is_some()
         let blank: Vec<Lit> = [.Nothing]
@@ -793,6 +784,7 @@ pub fn Search.changes(s: Search, w: World) -> Vec<Change> {
         for at in 0..w.size(m, users) { let id = w.id(m, users, at); if id != w.me { out.push(.Sign { id }) } }
     } }
     if s.forgets { out.push(.Restart) }
+    if m.today is .Some(t) { if m.used[t] { if m.day(w.get(m, t, 0, 0)) is .Some(now) { if s.days.after(m, w, now) is .Some(next) { out.push(.Set { set: t, id: 1, with: [(0, m.dated(.Some(next)))] }) } } } }
     out
 }
 /// Every answer there could be. What comes with one only comes when there is an answer.

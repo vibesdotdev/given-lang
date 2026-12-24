@@ -59,6 +59,7 @@ function given(logic, names, again) {
   const renamed = (row, to) => Object.fromEntries(Object.entries(row).map(([k, v]) => [to[k] ?? k, v]))
   const thing = (set) => things.find((t) => t.set === set)
   logic.ids.next = (rows) => { for (let i = 1; ; i++) if (!rows.some((r) => r.id === i)) return i }
+  if (logic.time) logic.time.now = () => -6e13 // no midnight passes here but the ones that are tried
   return {
     be(world, me) {
       for (const t of things) t.table.rows = world[t.set].map((r) => renamed(r, t.fields))

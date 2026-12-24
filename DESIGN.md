@@ -370,7 +370,9 @@ form, `Expr`, so a new way to say something seldom needs a new kind of meaning.
 - **Amounts are worked out before anything changes,** so the order rows are changed in makes no difference.
 - **There are no brackets.** Times comes before plus. A sum that would need brackets needs a field of its own.
 - **There is no division**, because it would need an answer for zero. "Is divisible by 3" can be said.
-- **Dates are days**, written 2026-12-23. There is no "today" yet.
+- **Dates are days**, written 2026-12-23. An empty one comes before nothing, and so does a day that can't be worked out.
+- **There is one today**, that of the place in `Today is the day in "Europe/Amsterdam".` Midnight is a change like any other: a set gains and loses members, "whenever" acts on it, and nobody can stop it, so a sentence
+  that would have to is one that breaks. The checker goes from one day on which something turns to the next. [design/days](https://github.com/vibesdotdev/given-lang/blob/main/design/days/README.md) has what was decided, and why.
 
 ## Things outside
 
@@ -523,14 +525,14 @@ those about a program. The tests here use nothing else. They may still change; t
 change has `with`, any number of fields that change at once, and what is settled is a guard like any other. In version 3, every guard, every limit in `refuses` and every `implied`
 promise has `tells`, beside `says`, and `refused` in an answer has to be one of those: `says` is for a comment, and `tells` for whoever is refused. `n` is the statement.
 A page has `header`, `link`, `links` and `put` too, which a target that makes no page needs nothing of.
-In version 4, `page` has pages with addresses of their own, what goes on them, what opens with a button and what is asked first. A program
-without any of those is still published as version 3, so a target that knows only that can go on using it.
+In version 4, `page` has pages with addresses of their own, what goes on them, what opens with a button and what is asked first. It also has days: `today` is a thing there is one of, with one
+field, `day`, and beside the things it says `"today": {"in": "Europe/Amsterdam"}`. An amount can be `later`, `first` or `days`. What a thing's own page shows (`facts`) can be how many of something it has, as in a list. A program without any of those is still published as version 3, so a target that knows only that can go on using it.
 A target for version 2 answers with `says`, so it is no longer accepted, and has to use `tells` there and nothing else.
 
 In version 4, a program can have `sees`, where `when` says who a thing or a `field` of it is shown to, and `known`, with what may be known all the same. Without
 those it is still version 3. A target has to answer `"knows": 4` with its files, or nothing is written, and a result has `seen` too: `world`, `sets` and `numbers` as they are for `me`. A target made of patterns needs `"hiding"` under `"can"` in its `target.json`, and finds them in `logic.sees` and `logic.known`.
 
-In version 5, people sign in, and `signing` says who, by which field, for how many days, and what is so for the first of them: `{"set": "people", "by": "email", "days": 30, "first": {"admin": true}, "asked": "invited"}`. What this asks of the rules is among the rules already: no two have the same, and the first can be added while there is nobody. `asked`, when it is there, is a flag that is set when someone asks for a link that lets this one in. Whatever makes the link turns it off again at once. Who signs in, and how, can't be seen from the rules, so a target that doesn't know this must not write anything. With `"only": true` nobody else is told anything: not what everyone may know either. [Signing in](design/signing-in/README.md) says what it has to do.
+In version 5, people sign in, and `signing` says who, by which field, for how many days, and what is so for the first of them: `{"set": "people", "by": "email", "days": 30, "first": {"admin": true}, "asked": "invited"}`. What this asks of the rules is among the rules already: no two have the same, and the first can be added while there is nobody. `asked`, when it is there, is a flag that is set when someone asks for a link that lets this one in. Whatever makes the link turns it off again at once. Who signs in, and how, can't be seen from the rules, so a target that doesn't know this must not write anything. With `"only": {"n": "8", "tells": "…"}` nobody else is told anything, not what everyone may know either, and whatever they ask for is refused with those words, but to be the first. That is asked once, of whoever asks for a change, and not of what it sets off, of midnight, of `everys` or of an answer from outside: nobody asks for those. [Signing in](design/signing-in/README.md) says what it has to do.
 
 - The middle form has a short way to say each common thing. This has one way for everything, so there is less to
   support: every condition is one expression, and every limit is a set of things that are `wrong`.
@@ -657,7 +659,7 @@ all of it is the same. The sentence has to stop exactly what the code stops: `te
   nothing about whether a page is pleasant to use.
 - **The Blood target reuses the lowest free id,** which a real system should not do.
 - **Written by the Svelte target only:** pages with addresses of their own, a form behind a button, and asking before something is removed. `given lift` doesn't bring these back from code yet, nor a form to change something.
-- **Not sayable yet:** menus and tabs, today's date and times of day, grids and turns, and numbered lists. `samples/` has one app for each,
+- **Not sayable yet:** menus and tabs, times of day, grids and turns, and numbered lists. `samples/` has one app for each,
   and `tests/samples.test.ts` lists which are waiting.
 - **Lifting knows a handful of common patterns** and reads only TypeScript and Svelte.
 
