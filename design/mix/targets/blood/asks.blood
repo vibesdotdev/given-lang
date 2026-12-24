@@ -1,0 +1,185 @@
+namespace app
+
+// Written from the sentences: what may be seen, and what may be asked for. Whoever asks can be written in anything, and can be wrong.
+// `decide` is the only way that anything changes.
+
+«each t in things»
+«each f in t.fields»
+«if f.kind is "choice"»
+pub fn «snake t.name»_«snake f.name»_text(x: «pascal t.name»«pascal f.name») -> str { match x { «each o in f.options».«pascal o» => "«o»"«between», «end» } }
+pub fn «snake t.name»_«snake f.name»_of(s: str) -> «pascal t.name»«pascal f.name» fails { Odd } {
+    match s { «each o in f.options»"«o»" => .«pascal o»«between», «end», _ => fail Odd { what: "\"$s\" is no «f.name»." } }
+}
+«end»
+«end»
+/// Of what is not said, it has what the sentences say it starts with.
+pub fn read_«snake t.name»(v: std.json.Value, id: u64) -> «pascal t.name» fails { Odd } {
+    let x = «pascal t.name» { id }
+    «each f in t.fields»
+    if member(v, "«f.name»") is .Some(y) { x.«snake f.name» = «show f as read» }
+    «end»
+    x
+}
+«end»
+
+/// What one person may see. Everybody sees everything for now: «if me»who is asking is known, but «end»nothing in the sentences says who may see what.
+/// THIS IS WHERE THAT GOES. All that leaves the server for the page goes through here, and so do the sets and numbers below.
+pub fn seen(w: World) -> World { w.clone() }
+
+«each v in views»
+/// The things that the «v.name» reads, with only the fields it needs.
+fn things_of_«snake v.name»(w: World, mut out: std.bytes.Bytes) {
+    «each t in v.reads»
+    out.push_str("\"«t.set»\":[")
+    for i in 0..w.«snake t.set».len() {
+        if i > 0 { out.push_byte(',') }
+        let x: view «pascal t.name» = w.«snake t.set»[i]
+        out.push_str("{\"id\":")
+        out.push_u64(x.id)
+        «each f in t.fields»
+        out.push_str(",\"«f.name»\":")
+        «show f as write»
+        «end»
+        out.push_byte('}')
+    }
+    out.push_byte(']')
+    «between»
+    out.push_byte(',')
+    «end»
+}
+«end»
+/// All that the page is sent. Sets are ids, worked out from what may be seen.
+pub fn view(all: World) -> std.bytes.Bytes {
+    let w = seen(all)
+    let out = std.bytes.Bytes.new()
+    out.push_str("{\"things\":{")
+    things_of_page(w, mut out)
+    out.push_str("},\"sets\":{")
+    «each s in sets»
+    out.push_str("\"«s.name»\":[")
+    ids_in(mut out, w.«snake s.set».filter { x => in_«snake s.name»(w, x) }.map { x => x.id })
+    out.push_byte(']')
+    «between»
+    out.push_byte(',')
+    «end»
+    out.push_str("},\"numbers\":{")
+    «each n in numbers»
+    out.push_str("\"«n»\":")
+    out.push_i64(«snake n»(w))
+    «between»
+    out.push_byte(',')
+    «end»
+    out.push_str("}")
+    «if me»
+    out.push_str(",\"me\":")
+    out.push_u64(who(w))
+    «end»
+    out.push_str("}")
+    out
+}
+fn ids_in(mut out: std.bytes.Bytes, ids: Vec<u64>) { for i in 0..ids.len() { if i > 0 { out.push_byte(',') }; out.push_u64(ids[i]) } }
+
+/// All that what does this button in another language is sent, about what whoever pressed it may see.
+pub fn view_for(all: World, button: i64) -> std.bytes.Bytes {
+    let w = seen(all)
+    let out = std.bytes.Bytes.new()
+    out.push_byte('{')
+    «each e in errands»
+    if button == «e.at» { things_of_errand_«e.at»(w, mut out) }
+    «end»
+    out.push_byte('}')
+    out
+}
+
+/// Everything there is, with every field: what is kept, and what is put back when a situation is tried.
+pub fn read_world(v: std.json.Value) -> World fails { Odd } {
+    let w = World {}
+    «each t in things»
+    w.«snake t.set» = []
+    for x in items(need(v, "«t.set»")?)? { w.«snake t.set».push(read_«snake t.name»(x, id_of(need(x, "id")?)?)?) }
+    «end»
+    w
+}
+
+/// Who may ask for what. The page can ask for what is on it. Anything of ours that is asked to do something in another language can
+/// ask only for what its sentence does, and only while it was asked to: see `errand` in server.blood.
+pub fn page_asks(ask: std.json.Value) fails { Odd } {
+    let does = text_in(ask, "do")?
+    «each a in page.asks»
+    «if a.kind is "press"»
+    if does == "press" && number(need(ask, "button")?)? == «a.at» { only_has(ask, ["do", "button"«if a.set», "id"«end»])?; return }
+    «else»
+    if does == "«a.kind»" && text_in(ask, "set")? == "«a.set»" { only_has(ask, ["do", "set"«if a.kind is "add"»«else», "id"«end»«if a.kind is "remove"»«else», "with"«end»])?«if a.kind is "remove"»«else»; only_has(need(ask, "with")?, [«each f in a.fields»"«f»"«between», «end»])?«end»; return }
+    «end»
+    «end»
+    fail Odd { what: "Nothing on the page asks for that." }
+}
+
+/// One part of a change, with the rules about who may do it. What follows from it, and what may never be, comes after all of the parts.
+fn does(mut now: World, ask: std.json.Value) fails { Refused, Odd } {
+    let act = text_in(ask, "do")?
+    let set = text_in(ask, "set")?
+    «each t in things»
+    if set == "«t.set»" {
+        if act == "add" { let new = if member(ask, "id") is .Some(y) { id_of(y)? } else { next_«snake t.name»(now) }; put_«snake t.name»(mut now, read_«snake t.name»(need(ask, "with")?, new)?)?; return }
+        let which = id_of(need(ask, "id")?)?
+        if act == "remove" { drop_«snake t.name»(mut now, which)?; return }
+        if act == "set" {
+            let with = need(ask, "with")?
+            for i in 0..now.«snake t.set».len() {
+                if now.«snake t.set»[i].id != which { continue }
+                let old = now.«snake t.set»[i].clone()
+                let new = old.clone()
+                if member(with, "id") is .Some(y) { if id_of(y)? != old.id { fail Refused { why: "An id never changes.", statement: "" } } }
+                «each f in t.fields»
+                if member(with, "«f.name»") is .Some(y) { new.«snake f.name» = «show f as read» }
+                «end»
+                «each f in t.fields»
+                «each g in f.settled»
+                if old.«snake f.name» != new.«snake f.name» { fail Refused { why: r#"«g.words»"#, statement: "«g.statement»" } }
+                «end»
+                «if f.limited»
+                if old.«snake f.name» != new.«snake f.name» { may_change_«snake t.name»(now, old, "«f.name»")? }
+                «end»
+                «end»
+                now.«snake t.set»[i] = new
+            }
+            return
+        }
+    }
+    «end»
+    fail Odd { what: "Nobody knows how to $act $set." }
+}
+
+/// Makes a change and all that follows from it, or nothing of it. This is where every rule is asked, whoever wants the change.
+pub fn decide(mut w: World, ask: std.json.Value) fails { Refused, Odd } {
+    let act = text_in(ask, "do")?
+    if act == "press" {
+        let at = number(need(ask, "button")?)?
+        «each b in buttons»
+        if at == «b.at» { w.«b.called»(«if b.set»id_of(need(ask, "id")?)?«end»)?; return }
+        «end»
+        fail Odd { what: "There is no such button." }
+    }
+    if act == "tick" {
+        let at = number(need(ask, "every")?)?
+        «each e in everys»
+        if at == «e.at» { w.«e.called»()?; return }
+        «end»
+        fail Odd { what: "Nothing happens every so often." }
+    }
+    let now = w.clone()
+    if act == "all" { for one in items(need(ask, "of")?)? { does(mut now, one)? } } else { does(mut now, ask)? }
+    settle(w.clone(), mut now)?
+    w = move now
+}
+
+/// Is there still such a one beside which this button is? What someone can't see is, to them, not there.
+pub fn beside(w: World, button: i64, which: u64) -> bool {
+    «each b in buttons»
+    «if b.set»
+    if button == «b.at» { return has_«snake b.set»(seen(w), which) }
+    «end»
+    «end»
+    false
+}

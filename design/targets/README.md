@@ -106,7 +106,7 @@ can't get around a rule, whatever is wrong with it.
 **What is tried is the app as it was put together.** Each target is held to the seam by itself, so not every pair has to be tried, and then the parts someone chose are started
 together and go through the same changes as always.
 
-Two things here don't exist yet in any form: a server that Given writes, and Blood on a page. The second should be tried early, as nobody has shown that it works here.
+A server written from the sentences and Blood on a page have both been tried, in [a repair shop](../mix/README.md) with all of the above in it. They work, and aren't in Given yet.
 
 ## Looks are the same thing
 
