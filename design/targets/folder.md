@@ -26,11 +26,12 @@ A key that means nothing is refused too, as a misspelt one would otherwise do no
 |---|---|
 | `name` | small letters, numbers and `-` |
 | `version` | three numbers |
-| `form` | which form of a published program it was made for. This is `"given"` in what `given core` prints: 3, or 4 when it has several pages or a form to change something. A target with pages that was made for 3 is refused for a program that is 4, so nothing is left out without a word |
+| `form` | which form of a published program it was made for. This is `"given"` in what `given core` prints: 4 for an app with several pages, a form behind a button, asking first or days, and otherwise 3. One made for 3 is told of no such app, and one made for 4 can write both |
 | `can` | what it can do, below |
 | `keeps` | what a server can keep things in: `["sqlite"]`. Has to be there with `serving` |
 | `on` | what it builds on, from which version, and in which folder that is written |
 | `patterns` | `"patterns"`: the folder its patterns are in |
+| `ways` | how it can show a list besides as a list: `{ "component.list": ["cards", "table"] }`, which the patterns component.list.cards and component.list.table then write. A sentence that asks for another is refused, unless whoever makes the app has a pattern for it: see [looks](../looks/README.md) |
 | `files` | what it writes. `write` is the name, which can have gaps. `by` is the pattern that writes it, or `copy` the file that it is. `each`: one for each of a list. `if`: only when there is such a thing |
 | `program` | what is asked `"generate"` when there are no patterns, and `"try"` always, as [DESIGN.md](../../DESIGN.md#targets-from-anywhere) says. It starts with something installed: `["node", "./try.mjs"]` |
 | `tell` | a pattern whose text goes to the program as `"told"` with every `"try"`, such as what the written code calls things |

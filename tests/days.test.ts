@@ -70,6 +70,14 @@ describe('days are counted the same', () => {
     const t = await import(join(d, 'day.ts'))
     agrees(days.map((x) => [...BY.map((n) => t.daysAfter(x, n)), ...MONTHS.map((n) => t.monthsAfter(x, n)), t.firstOfWeek(x), t.firstOfMonth(x), t.firstOfYear(x), ...others.map((o) => t.daysBetween(x, o))].map((v) => v ?? null)))
   })
+  test('in Python, from patterns', () => {
+    const asked = `import json, sys, days as t
+q = json.load(sys.stdin)
+print(json.dumps([[*(t.days_after(x, n) for n in q["by"]), *(t.months_after(x, n) for n in q["months"]), *(t.first_of(u, x) for u in ["week", "month", "year"]), *(t.days_between(x, o) for o in q["others"])] for x in q["days"]]))`
+    const r = spawnSync(['python3', '-B', '-c', asked], { cwd: 'examples/targets/python-patterns/files', stdin: Buffer.from(JSON.stringify({ days, by: BY, months: MONTHS, others })), stderr: 'pipe' })
+    expect(r.stderr.toString()).toBe('')
+    agrees(JSON.parse(r.stdout.toString()))
+  })
   test('in Blood', () => {
     const d = dir()
     write(spec, 'blood', d)

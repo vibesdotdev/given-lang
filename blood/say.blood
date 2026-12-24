@@ -365,10 +365,10 @@ fn Spec.sentence(s: Spec, as_meant: Meaning) -> str {
         .Guard { m } => if m.settled { "${an(m.thing)}'s ${m.field ?? ""} is settled when it is made" } else { "only ${act_name(m.act)} ${if m.field is .Some(f) { "$f of " } else { "" }}${an(m.thing)} when ${s.preds_said(m.when, m.thing, true)}" }
         .Refuse { what } => "refuse anything that leaves ${s.limit_said(what)}"
         .Promise { what } => "there ${if s.is_one(what) { "is" } else { "are" }} never ${s.limit_said(what)}"
-        .Show { set, fields, order } => {
+        .Show { set, way, fields, title, order } => {
             let cs: Vec<str> = []
-            for c in fields { cs.push(match c { .Field { name } => name.clone(), .Count { set: n, by } => "the number of $n${if s.ways(n, by).len() > 1 { " as $by" } else { "" }}" }) }
-            "show $set as a list${if cs.is_empty() { "" } else { " with ${listed(cs, "and")}" }}${if order is .Some(o) { ", ${s.order_said(set, o)}" } else { "" }}"
+            for c in fields { cs.push(match c { .Field { name } => if name == title { "$name as the title" } else { name.clone() }, .Count { set: n, by } => "the number of $n${if s.ways(n, by).len() > 1 { " as $by" } else { "" }}" }) }
+            "show $set as ${way_said(way)}${if cs.is_empty() { "" } else { " with ${listed(cs, "and")}" }}${if order is .Some(o) { ", ${s.order_said(set, o)}" } else { "" }}"
         }
         .Text { text } => "show \"$text\""
         .Head { what, text, about } => if what == "picture" { "the page has the picture \"$text\"${if about is .Some(x) { " of \"$x\"" } else { "" }}" } else { "the page is $what \"$text\"" }

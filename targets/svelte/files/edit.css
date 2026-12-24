@@ -2,7 +2,7 @@
  * How a form that opens looks until you say otherwise. It is yours to change or to empty, as page.css is.
  */
 @layer given {
-  dialog { box-sizing: border-box; width: min(32rem, 100% - 2rem); max-height: calc(100dvh - 2rem); overflow: auto; padding: 1.25rem; border: 1px solid var(--edge, GrayText); border-radius: .5rem; background: var(--paper, Canvas); color: var(--ink, CanvasText); overflow-wrap: anywhere; }
+  dialog { box-sizing: border-box; width: min(32rem, 100% - 2rem); max-height: calc(100dvh - 2rem); overflow: auto; padding: 1.25rem; border: 1px solid var(--edge, GrayText); border-radius: .5rem; background: var(--paper, Canvas); color: var(--ink, CanvasText); overflow-wrap: anywhere; text-align: start; }
   dialog::backdrop { background: rgb(0 0 0 / .45); }
   dialog p { margin: 0 0 1rem; }
   dialog p:first-child { font-size: 1.125rem; font-weight: 600; }
@@ -11,3 +11,5 @@
   dialog form button[type='button'] { background: var(--button, ButtonFace); border-color: var(--edge, GrayText); color: inherit; font-weight: inherit; }
   dialog [role='alert'] { position: static; flex: 1 1 100%; margin: 0; }
 }
+/* Why something was refused is said once, where it was typed. */
+main:has(dialog[open]) > [role='alert'] { display: none; }

@@ -35,6 +35,8 @@ describe('what a target says it is', () => {
     ['no way to write', mine({ program: [] }), /it says no way to write anything/],
     ['a file nobody writes', mine({ files: [{ write: 'a.ts' }] }), /a\.ts has to say either "by"/],
     ['a copy of nothing', mine({ files: [{ write: 'a.ts', copy: 'gone.ts' }] }), /a\.ts is a copy of gone\.ts, and there is no such file/],
+    ['a way to show a list without its pattern', { ...mine({ program: undefined, patterns: 'patterns', ways: { 'component.list': ['tiles'] }, files: [{ write: 'a.ts', by: 'it' }] }), 'mine/patterns/it.ts': '' }, /it says it can show a list as tiles, and there is no pattern component\.list\.tiles/],
+    ['a way that no sentence can say', mine({ ways: { 'component.list': ['big, bright'] } }), /"big, bright" can't be a way to show a list/],
     ['a pattern that is not there', { ...mine({ patterns: 'patterns', files: [{ write: 'a.ts', by: 'gone' }] }), 'mine/patterns/it.ts': '' }, /a\.ts is written by gone, and there is no such pattern in patterns/],
     ['a broken pattern', { ...mine({ patterns: 'patterns', files: [{ write: 'a.ts', by: 'it' }] }), 'mine/patterns/it.ts': '«each x in y»' }, /mine: The pattern it has something that doesn't end/],
     ['a file outside', mine({ files: [{ write: '../a.ts', copy: 'mine.py' }] }), /it wants to write \.\.\/a\.ts, and it is outside the folder/],
@@ -178,6 +180,14 @@ test('an added target made for form 3 is refused where sentences are about more 
     expect(r.err).toMatch(new RegExp(`Pages by the target ${what} can't have these yet, so nothing was written:\\n  Statement \\d`))
     expect([r.code, existsSync(join(x.at, 'out'))]).toEqual([1, false])
   }
+})
+
+test('an added target made for form 3 is refused where days are counted, and no other app of its is', () => {
+  const x = place({ 'app.given': `${TODO}\nA bill has a due date.\nGet bills whose due is before 2027-01-01 as early bills.\n`, ...mine({ program: ['node', './it.mjs'] }), 'mine/it.mjs': "console.log(JSON.stringify({ files: [{ path: 'a.txt', text: 'x' }] }))" })
+  expect(x.says('add', './mine').err).toBe('')
+  expect(x.says('build', 'app.given', '--to', 'mine').err).not.toContain('days')
+  put(x.at, { 'app.given': `${TODO}\nA bill has a due date.\nGet bills whose due is before 2027-01-01 as early bills.\nToday is the day in "UTC".\nGet bills whose due is before today as late bills.\n` })
+  expect(x.says('build', 'app.given', '--to', 'mine').err).toMatch(/The target mine can't count days yet, so nothing was written:\n {2}Statement \d+: Today is the day in "UTC"\n {2}Statement \d+: Get bills whose due is before today as late bills/)
 })
 
 describe('nothing is written outside the folder, whatever a gap is filled with', () => {
