@@ -111,7 +111,7 @@ The [repair shop](https://github.com/vibesdotdev/given-lang/blob/main/samples/re
 Parts 1 and 3 and a way of your own from part 2 are built. The rest above is what is meant to come.
 
 - A component of your own can't be named in a sentence.
-- A colour that means something is on the lines of a list, and not yet on the page of each.
+- A colour that means something is on the lines of a list and in the heading on the page of each, and not on an item that a form or a sentence names.
 - Only the Svelte target has looks. A target without them refuses a sentence about them.
 - The type is one that the reader's device has, so serif is not the same serif everywhere.
 - There are no pictures, so a card has none.

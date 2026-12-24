@@ -68,6 +68,9 @@ describe.skipIf(!open)('in a browser', () => {
     // Yesterday is overdue, and today and no date at all are not.
     expect(await t.locator('.mark').allTextContents()).toEqual(['Overdue'])
     expect(await t.locator('header output').textContent()).toBe('1')
+    await link(t, 'Text').click()
+    expect(await t.locator('h1 .mark').allTextContents()).toEqual(['Overdue'])
+    await t.goBack()
     // Three at a time.
     for (let i = 0; i < 4; i++) await button(t, 'Start').nth(0).click()
     expect([await cards(t, 'Cards to do'), await cards(t, 'Cards in progress')]).toEqual([1, 3])
