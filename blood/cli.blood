@@ -107,7 +107,7 @@ priv fn pad(s: str, width: u64) -> str { let out = ""; while out.len + s.len < w
 fn read_back(spec: given.english.Spec, from: u64, p: Paint, mut out: Printed) {
     for s in spec.statements { if s.n < from { continue }; for i in 0..s.meanings.len() {
         let name = spec.name_of("${s.n}")
-        let line = "${pad(if i > 0 { "" } else { "${s.n}" }, 3)}  ${spec.say(s.meanings[i])}${if i == 0 && name != "${s.n}" { "  ${p.dim("[${given.english.slug(name)}]")}" } else { "" }}"
+        let line = "${pad(if i > 0 { "" } else { "${s.n}" }, 3)}  ${given.english.one_stop(spec.say(s.meanings[i]))}${if i == 0 && name != "${s.n}" { "  ${p.dim("[${given.english.slug(name)}]")}" } else { "" }}"
         out.line(if s.forgotten_by > 0 { p.dim("$line  [replaced by ${s.forgotten_by}]") } else { line })
     } }
     if from > 1 { return }
@@ -226,14 +226,14 @@ priv fn check_file(path: str, spec: given.english.Spec, mut lock: given.english.
         if proof.proved { out.line("${p.with(32, "always")} ${v.title}. ${p.dim("proved for any number of things by ${proof.by}$rests$known")}"); continue }
         if !longer && given.english.stopped_looking(v) { shortly = true }
         if v.holds && proof.tried {
-            out.line("${p.with(33, "so far")} ${v.title}. ${p.dim("${v.situations} situations$rests${said_upto(v.upto)}$known")}")
+            out.line("${p.with(33, "so far")} ${v.title}. ${p.dim("${v.situations} situations$rests${spec.spoken(said_upto(v.upto))}$known")}")
             out.line(p.dim("       Not proved for more than that: ${proof.why}."))
             continue
         }
-        if v.found_out() { for x in v.careful { out.line("${p.with(1, "careful")} ${x.replace("\n", "\n       ")}") }; out.line(p.dim("       Looked for in ${v.situations} situations${said_upto(v.upto)}.")); continue }
+        if v.found_out() { for x in v.careful { out.line("${p.with(1, "careful")} ${x.replace("\n", "\n       ")}") }; out.line(p.dim("       Looked for in ${v.situations} situations${spec.spoken(said_upto(v.upto))}.")); continue }
         if v.holds {
             let how: Vec<str> = []
-            if v.proven { how.push("proved for any number of things by what they look at and change") } else if !v.title.starts_with("Example") { how.push("${v.situations} situations$rests${said_upto(v.upto)}") }
+            if v.proven { how.push("proved for any number of things by what they look at and change") } else if !v.title.starts_with("Example") { how.push("${v.situations} situations$rests${spec.spoken(said_upto(v.upto))}") }
             if !c.from.is_empty() { how.push("settled in ${c.from}.given") } else if c.kept { how.push("unchanged") }
             out.line("${p.with(32, if v.proven { "always" } else { "holds" })}${if v.proven { "" } else { " " }} ${v.title}. ${p.dim(std.text.join(how, ", "))}")
             // What a proof rests on does do something, even if it takes more than was tried to see it.
@@ -248,7 +248,7 @@ priv fn check_file(path: str, spec: given.english.Spec, mut lock: given.english.
             out.unsure.push(said.clone())
             out.line(said)
             for x in v.gave_up { out.line("       $x") }
-            out.line(p.dim("       What I tried: ${covered(v.upto)}."))
+            out.line(p.dim("       What I tried: ${spec.spoken(covered(v.upto))}."))
             if proof.tried { out.line(p.dim("       Not proved either: ${proof.why}.")) }
             continue
         }

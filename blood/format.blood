@@ -311,7 +311,7 @@ fn without_stay(s: Spec) -> Vec<str> {
     s.statements.map { x => mark_of(Statement { meanings: x.meanings.map { m => if m is .Header { .. } { Meaning.Header { stays: false } } else { m.clone() } }, ..x.clone() }) }
 }
 fn counted(n: u64) -> str { if n == 2 { "two" } else if n == 3 { "three" } else { "four" } }
-fn ended_words(says: Vec<str>) -> str { "${std.text.join(says, ". ")}." }
+fn ended_words(says: Vec<str>) -> str { one_stop("${std.text.join(says, ". ")}.") }
 fn Work.done(mut w: Work, i: u64, filled: Vec<str>) { w.lines[i].touched = true; w.lines[i].settled = true; w.lines[i].filled = filled.clone(); w.lines[i].left = ""; w.lines[i].missing = "" }
 /// The files, with this one as far as this line.
 fn Work.above(w: Work, i: u64) -> Vec<File> {
@@ -412,11 +412,18 @@ fn Work.written(w: Work, source: str, lock: Lock) -> str {
         for x in all { if x.0 == i { mine.push("${x.1}.") } }
         let p = l.piece.clone()
         if !l.touched && mine.len() == 1 && mine[0] == "${p.words}." { continue }
-        if w.fixed { for k in 1..mine.len() { after.push(mine[k].clone()) }; mine.truncate(1) }
+        if w.fixed { for k in 1..mine.len() { after.push(one_stop(mine[k])) }; mine.truncate(1) }
         let start = p.from
         while start > 0 && source.byte(start - 1) != '\n' { start -= 1 }
         let first = std.text.trim(cut(source, start, p.from)).is_empty()
         out.push(cut(source, at, p.from))
+        // One that ends in a quoted sentence needs no full stop after that at the end of a line.
+        let last = mine.len() - 1
+        if first { for k in 0..last { mine[k] = one_stop(mine[k]) } }
+        let rest = cut(source, p.to, source.len).split("\n")
+        let line_ends = std.text.trim(rest[0]).is_empty() || std.text.trim(rest[0]).starts_with("#")
+        let words = cut(mine[last], 0, mine[last].len - 1)
+        if line_ends && ((i + 1 < w.lines.len() && w.lines[i + 1].touched) || ends_itself(words, rest, 1)) { mine[last] = one_stop(mine[last]) }
         if first { for n in p.notes { out.push("$n\n${cut(source, start, p.from)}") } }
         out.push(std.text.join(mine, if first { "\n${cut(source, start, p.from)}" } else { " " }))
         at = p.to

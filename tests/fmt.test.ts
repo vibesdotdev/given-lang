@@ -441,7 +441,7 @@ describe('"Never allow …"', () => {
   })
   test('is read however it goes on', () => {
     const spec = read(`${base}Never allow more than 4 repairs.\nInstead of statement 5, never allow more than 6 repairs.\nWhen statement 6 refuses, say "Full."`)
-    expect(says(spec).slice(4)).toEqual(['Never allow more than 6 repairs.', 'When statement 6 refuses, say "Full.".'])
+    expect(says(spec).slice(4)).toEqual(['Never allow more than 6 repairs.', 'When statement 6 refuses, say "Full."'])
   })
   test('changes nothing for what was accepted, built or edited before it', () => {
     const SMALL = 'A repair has a mechanic and a cost number.\nA note has a text.\n'

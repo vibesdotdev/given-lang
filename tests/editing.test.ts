@@ -144,7 +144,7 @@ describe('a sentence that points at another', () => {
     expect(p.run('fmt', 'app.given', '--check')).toEqual({ code: 1, out: expect.stringContaining(said) })
     expect(p.text).toBe(was)
     expect(p.run('fmt', 'app.given').code).toBe(0)
-    expect(p.lines[5]).toBe('When statement 5 refuses, say "The house is full.".')
+    expect(p.lines[5]).toBe('When statement 5 refuses, say "The house is full."')
     // And another above it before anything is built.
     p.lines = ['A shed has a door.', ...p.lines]
     const yes = p.person('build', 'app.given', '--to', 'typescript', '--out', 'typescript', '--upto', '1')
@@ -159,7 +159,7 @@ describe('a sentence that points at another', () => {
     expect([told(p.built()), p.made()['rules/s004.ts']]).toEqual([[`Line 1 is new: ${TOP}`], expect.stringContaining('The house is full.')])
     const l = p.lines
     p.lines = [...l.slice(0, 5), l[6]!, l[5]!.replace('statement 5', 'statement 6'), l[7]!]
-    expect(told(p.built())).toContainEqual(expect.stringContaining('It was: When statement 5 refuses, say "The house is full.". Now: When statement 6 refuses'))
+    expect(told(p.built())).toContainEqual(expect.stringContaining('It was: When statement 5 refuses, say "The house is full." Now: When statement 6 refuses'))
     expect(p.made()['rules/s006.ts']).toContain('The house is full.')
   })
   test('two alike keep their own', () => {

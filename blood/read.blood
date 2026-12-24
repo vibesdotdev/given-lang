@@ -7,8 +7,9 @@ namespace given.english
 /// Why a sentence can't be read. `file` is set when the trouble is in a file this one uses.
 pub struct Trouble { n: u64, line: u64, message: str, hint: str, file: str }
 
-/// `the`: it had "the" before it, which only matters where "the author" and "an author" differ.
-pub struct Token { raw: str, t: str, quoted: bool = false, the: bool = false }
+/// `the`: it had "the" before it, which only matters where "the author" and "an author" differ. `an`: it
+/// had "a" or "an", so something else begins here. `of`: how many words it is, when it is what a field is called.
+pub struct Token { raw: str, t: str, quoted: bool = false, the: bool = false, an: bool = false, of: u64 = 1 }
 pub struct Sentence { n: u64, line: u64, words: str }
 
 // ---- cutting a file into sentences, and a sentence into words
@@ -24,7 +25,8 @@ pub fn sentences(source: str) -> Vec<Sentence> fails { Trouble } {
     let words = ""
     let line: u64 = 0
     let at: u64 = 0
-    for text in source.split("\n") {
+    let lines = source.split("\n")
+    for text in lines {
         at += 1
         let bare = std.text.trim(text)
         if bare.is_empty() || bare.starts_with("#") { continue }
@@ -36,16 +38,24 @@ pub fn sentences(source: str) -> Vec<Sentence> fails { Trouble } {
                 words = ""
             }
         }
-        if all_told(words) { out.push(Sentence { n: out.len() + 1, line, words: words.clone() }); words = "" }
+        if ends_itself(words, lines, at) { out.push(Sentence { n: out.len() + 1, line, words: words.clone() }); words = "" }
     }
     if !words.is_empty() { fail Trouble { n: out.len() + 1, line, message: "this sentence never ends", hint: "End it with a full stop.", file: "" } }
     out
 }
-/// What someone is told is a sentence that has a full stop of its own, so with that at the end of a line there needn't be another one.
-fn all_told(words: str) -> bool {
+/// Do these words end in a whole sentence between quotes, as what someone is told is? That has a full stop of its own.
+fn has_stop(words: str) -> bool { (words.ends_with(".\"") || words.ends_with("!\"") || words.ends_with("?\"")) && words.count("\"") % 2 == 0 }
+/// Then there needn't be another one at the end of a line, if what comes after it is a new sentence. `from`: the first of the lines after it.
+fn ends_itself(words: str, lines: Vec<str>, from: u64) -> bool {
+    if !has_stop(words) { return false }
     let low = std.text.lower(words)
-    (low.starts_with("when statement ") || low.starts_with("instead of statement ")) && (low.contains(" say \"") && (low.ends_with(".\"") || low.ends_with("!\"") || low.ends_with("?\"")))
+    if (low.starts_with("when statement ") || low.starts_with("instead of statement ")) && low.contains(" say \"") { return true }
+    for k in from..lines.len() { let next = std.text.trim(lines[k]); if !next.is_empty() && !next.starts_with("#") { return next.byte(0) >= 'A' && next.byte(0) <= 'Z' } }
+    true
 }
+/// A sentence as people write it at the end of a line: "say "The house is full."", without another full stop after it.
+pub fn one_stop(said: str) -> str { if said.ends_with(".") && has_stop(cut(said, 0, said.len - 1)) { cut(said, 0, said.len - 1) } else { said.clone() } }
+priv fn has_mark(b: u8) -> bool { b == '.' || b == '!' || b == '?' }
 fn without_note(text: str) -> str {
     let quotes = text.count("\"")
     let end: u64 = 0 // just after the last full stop, if there have only been spaces since
@@ -53,7 +63,7 @@ fn without_note(text: str) -> str {
         let b = text.byte(i)
         if b == '#' && end > 0 && i > end && quotes % 2 == 0 { return cut(text, 0, end) }
         if b == '"' { quotes -= 1 }
-        if b == '.' { end = i + 1 } else if !blank(b) { end = 0 }
+        if b == '.' || (b == '"' && quotes % 2 == 0 && i > 0 && has_mark(text.byte(i - 1))) { end = i + 1 } else if !blank(b) { end = 0 }
     }
     text.clone()
 }
@@ -129,15 +139,17 @@ pub fn tokenize(s: str) -> Vec<Token> {
     let out: Vec<Token> = []
     let i: u64 = 0
     let the = false
+    let one = false
     while i < s.len {
         if blank(s.byte(i)) { i += 1; continue }
         let end = token_end(s, i)
         let raw: str = cut(s, i, end)
         i = end
         if raw.len > 1 && raw.starts_with("\"") { out.push(Token { raw: cut(raw, 1, raw.len - 1), t: raw, quoted: true }); continue }
-        if among(raw, "a an the") || (out.is_empty() && among(raw, "A An The")) { the = raw.ends_with("he"); continue }
-        out.push(Token { t: std.text.lower(raw).replace("’", "'"), raw, the })
+        if among(raw, "a an the") || (out.is_empty() && among(raw, "A An The")) { the = raw.ends_with("he"); one = !the; continue }
+        out.push(Token { t: std.text.lower(raw).replace("’", "'"), raw, the, an: one })
         the = false
+        one = false
     }
     for k in 1..out.len() { if out[k].t == "because" { out.truncate(k); break } } // reasons are for people
     while !out.is_empty() && out[out.len() - 1].t == "," { out.pop() ?? break }
@@ -371,7 +383,8 @@ fn Reader.known(r: Reader, t: u64, name: str) -> Option<Field> fails { Trouble }
     if x.field(name) is .Some(f) { return .Some(f) }
     if !x.inferred {
         let has = if x.fields.is_empty() { "nothing yet" } else { names_of(x.fields) }
-        fail r.not("${an(x.name)} has no \"$name\"", "It has: $has. To add one, append \"${capital(an(x.name))} has ${an(name)}.\"")
+        let said = r.with_the_rest(name).replace("-", " ")
+        fail r.not("${an(x.name)} has no \"${if said.contains(" ") && !name.contains("-") { said } else { name }}\"", "It has: $has. To add one, append \"${capital(an(x.name))} has ${an(if said.contains(" ") && !name.contains("-") { said } else { name })}.\"")
     }
     .None
 }
@@ -1252,6 +1265,9 @@ fn Reader.puts(mut r: Reader, t: u64, mut fields: Vec<Field>, move f: Field) fai
     fields.push(f)
 }
 fn Reader.shape(mut r: Reader) -> Meaning fails { Trouble } {
+    let rest = unjoined(r.toks.slice(r.i, r.toks.len()))
+    r.toks.truncate(r.i)
+    r.toks.append_move(move rest)
     let name = singular(r.word("a thing")?)
     let t = r.thing(name)? ?? r.new_thing(name, plural(name))?
     r.spec.things[t].inferred = false
@@ -1263,26 +1279,27 @@ fn Reader.shape(mut r: Reader) -> Meaning fails { Trouble } {
         if r.eat("belongs to") {
             let u = r.thing_named("who it belongs to")?
             let to = r.name(u)
-            let as_name = if r.eat("as") { r.word("a name")? } else { to.clone() }
+            let as_name = if r.eat("as") { r.called(t, SHAPES)? } else { to.clone() }
             r.puts(t, mut fields, Field { name: as_name, kind: .Ref, to })?
         } else if r.eat("is") {
-            let f = r.word("a flag")?
+            let f = r.called(t, SHAPES)?
             r.expect("or")?
             r.expect("not")?
             r.puts(t, mut fields, Field { name: f, kind: .Flag })?
         } else {
             r.eat("has")
-            let f = r.word("a field")?
+            let f = r.called(t, SHAPES)?
             if f == "secret" && !r.done() && !r.sees(0, "and , belongs also number flag date of") { fail r.not("\"secret\" is about who may see it", "Say that in a sentence of its own: \"Never show the ${r.peek(0)} of a $name.\"") }
             if r.eat("flag") { r.puts(t, mut fields, Field { name: f, kind: .Flag })? }
             else if r.eat("number") { r.puts(t, mut fields, Field { name: f, kind: .Number })? }
-            else if r.eat("date") || f == "date" { r.puts(t, mut fields, Field { name: f, kind: .Date })? }
+            else if r.eat("date") || f == "date" { if r.peek(0) == "of" { fail r.lost_after(f, name) }; r.puts(t, mut fields, Field { name: f, kind: .Date })? }
             else if r.eat("of") {
                 let options: Vec<str> = [r.choice()?]
                 while r.eat(", or") || (r.peek(1) != "and" && r.eat(",")) || r.eat("or") { options.push(r.choice()?) }
                 r.puts(t, mut fields, Field { name: f, kind: .Choice, options })?
             } else {
-                if !r.done() && !r.sees(0, "and , belongs also") { fail r.not("I read \"$f\" as one thing a $name has, and then got lost ${r.at()}", "Name one thing at a time: \"has a title and a body and belongs to a user as author and belongs to a user as editor\".") }
+                r.eat("text")
+                if !r.done() && !r.sees(0, "and , belongs also") { fail r.lost_after(f, name) }
                 r.puts(t, mut fields, Field { name: f, kind: .Text })?
             }
         }
@@ -1290,6 +1307,21 @@ fn Reader.shape(mut r: Reader) -> Meaning fails { Trouble } {
     .Thing { name, fields }
 }
 
+/// Where what a field of a thing is called ends.
+priv const SHAPES: str = "and or has is belongs also exists as"
+/// What a field is called where a sentence says that there is one.
+fn Reader.called(mut r: Reader, t: u64, ends: str) -> str fails { Trouble } {
+    let ws = r.field_words("$ends of")
+    let whole = std.text.join(ws, "-")
+    if ws.len() > 1 && r.spec.things[t].field(whole).is_some() && r.peek(ws.len()) != "of" { r.i += ws.len(); return whole } // it was said before
+    if ws.len() > 1 && among(ws[0], "secret private hidden") { return r.word("a field")? }
+    if r.long_name(r.name(t), "$ends of")? is .Some(name) { return name }
+    r.word("a field")?
+}
+fn Reader.lost_after(r: Reader, f: str, name: str) -> Trouble {
+    if r.peek(0) == "of" { return r.not("a name can't have \"of\" in it", "Say it without, such as \"${an("${r.peek(1)} $f")}\".") }
+    r.not("I read \"${f.replace("-", " ")}\" as one thing ${an(name)} has, and then got lost ${r.at()}", "Put \"and\" or a comma between one thing and the next: \"${capital(an(name))} has a full name, an age number and an active flag.\"")
+}
 fn Reader.choice(mut r: Reader) -> str fails { Trouble } {
     let o = r.word("a choice")?
     r.can_be_said(o)?
@@ -1440,11 +1472,14 @@ fn Reader.outside(mut r: Reader) -> Meaning fails { Trouble } {
     r.expect("with")?
     let options: Vec<str> = []
     let gives: Vec<Field> = []
+    let rest = unjoined(r.toks.slice(r.i, r.toks.len()))
+    r.toks.truncate(r.i)
+    r.toks.append_move(move rest)
     loop {
-        let what = r.word("an answer")?
-        let kind: Option<given.Type> = if r.eat("number") { .Some(.Number) } else if r.eat("flag") { .Some(.Flag) } else if r.eat("date") { .Some(.Date) } else { .None }
-        let words = std.text.lower(r.s.words)
-        if kind.is_some() || find_word(words, "a $what").is_some() || find_word(words, "an $what").is_some() { gives.push(Field { name: what, kind: kind ?? .Text }) } else { options.push(what) }
+        let an = r.i < r.toks.len() && r.toks[r.i].an
+        let what = if an { r.called(t, "and or after")? } else { r.word("an answer")? }
+        let kind: Option<given.Type> = if r.eat("number") { .Some(.Number) } else if r.eat("flag") { .Some(.Flag) } else if r.eat("date") { .Some(.Date) } else if an && r.eat("text") { .Some(.Text) } else { .None }
+        if kind.is_some() || an { gives.push(Field { name: what, kind: kind ?? .Text }) } else { options.push(what) }
         if !r.eat(", and") && !r.eat(", or") && !r.any(", and or") { break }
     }
     let after: Option<i64> = .None
@@ -1673,7 +1708,7 @@ fn Reader.order(mut r: Reader, t: u64) -> Order fails { Trouble } {
 /// What some words mean, if they are in the clear form.
 fn Reader.clear(mut r: Reader, words: str) -> Vec<Meaning> fails { Trouble } {
     r.s.words = words.clone()
-    r.toks = tokenize(words)
+    r.toks = r.spec.joined(tokenize(words))
     r.i = 0
     r.row = .None
     r.same = false
@@ -1890,9 +1925,10 @@ fn Reader.take(mut r: Reader, s: Sentence) fails { Trouble } {
     let was: Option<Spec> = if r.files.clear_only { .None } else { Option.Some(r.spec.clone()) }
     let meanings = try { r.clear(s.words)? } catch { Trouble { n: a, line, message, hint, file } => {
         let why = Trouble { n: a, line, message, hint, file }
-        let .Some(old) = was else { fail why }
+        if why.message.starts_with("I understood the start") && why.hint.is_empty() { if r.say_first() is .Some(first) { why.hint = first } }
+        let .Some(old) = was else { fail r.spec.trouble_said(why) }
         r.spec = old
-        r.understood(s, why)?
+        try { r.understood(s, why)? } catch { Trouble { n: b, line: l, message: m, hint: h, file: f } => fail r.spec.trouble_said(Trouble { n: b, line: l, message: m, hint: h, file: f }) }
     } }
     let n = "${s.n}"
     if (meanings.any { m => if m is .Thing { fields, .. } { fields.any { f => f.kind == .Ref } } else { false } }) { r.still_sure()? }

@@ -34,7 +34,7 @@ const HOW_IT_WORKS: str = r#"How it works:
 - A limit that always has to hold is "Never allow …". "There are never …" stops nobody, and "Only add … when …" says nothing about changing it afterwards.
 - "Never allow …" can limit how many there are, or a field: "Never allow guests with age less than 18."
 - "Only add … when …" says nothing about changing it later. When no two may be alike in several ways, use "Never allow bookings where the number of bookings with lane equals their lane and day equals their day is more than 1."
-- One word for each thing and field, in the singular: "belongs to a user" makes a field called user. Things have an id already.
+- One word for each thing, in the singular: "belongs to a user" makes a field called user. A field can have more: "a full name", "a birth date". What is only written down and may begin with a 0 is text: "a phone number text". Things have an id already.
 - Reuse the names the file already has. Add nothing that was not asked for.
 - "Given the signed-in user as me." comes before any sentence with "I", "my" or "me", unless the file has it already. Then "Only add …", "Only change …" and "Only remove … when …" can say who may: "when I am an admin", "when its owner is me", "when I am an admin or it is me".
 - Use "me" only when the request is about who is asking. A limit that holds for everyone doesn't need it.

@@ -179,7 +179,8 @@ fn Spec.having(s: Spec, p: Pred, me: str) -> str {
     let .In { field, not, set, by } = p else { return "" }
     "there is ${if not { "no ${s.one_said(set)}" } else { an(s.one_said(set)) }} with ${by ?? ""} equals ${if me == "me" { "me" } else { "$me $field" }}"
 }
-fn Spec.preds_said(s: Spec, as_read: Vec<Pred>, who: str, it: bool) -> str {
+fn Spec.preds_said(s: Spec, as_read: Vec<Pred>, who: str, it: bool) -> str { s.spoken(s.dashed_preds(as_read, who, it)) }
+priv fn Spec.dashed_preds(s: Spec, as_read: Vec<Pred>, who: str, it: bool) -> str {
     let ps = preds_unfilled(as_read)
     let me = if it { "its" } else { "their" }
     if ps.len() == 1 { if ps[0] is .Any(of) { let out: Vec<str> = []; for p in of { out.push(s.preds_said([p.clone()], who, it)) }; return std.text.join(out, " or ") } }
@@ -223,7 +224,8 @@ fn Spec.has_said(s: Spec, e: Expr, who: str, me: str) -> Option<str> {
 }
 priv fn lead(i: u64, it: bool, worked: bool, equals: bool) -> str { if it { "its " } else if i > 0 { if worked { "their " } else { "" } } else if equals { "with " } else { "whose " } }
 
-fn Spec.among_said(s: Spec, as_meant: Some, who: str) -> str {
+fn Spec.among_said(s: Spec, as_meant: Some, who: str) -> str { s.spoken(s.dashed_among(as_meant, who)) }
+priv fn Spec.dashed_among(s: Spec, as_meant: Some, who: str) -> str {
     let x = s.some_with_all(as_meant)
     if !x.so.is_empty() { return "${x.from} ${s.preds_said(x.so, who, false)}" }
     for t in s.things { if t.plural == x.from && t.single.is_some() { return "the ${t.name}" } }
@@ -272,22 +274,23 @@ fn Spec.limit_said(s: Spec, l: Limit) -> str {
     }
 }
 
-priv fn kind_said(f: Field) -> str {
+priv fn Spec.kind_said(s: Spec, f: Field) -> str {
     match f.kind {
         .Flag | .Number => an("${f.name} ${kind_name(f.kind)}")
         .Date => if f.name == "date" { "a date" } else { an("${f.name} date") }
         .Choice => "${an(f.name)} of ${listed(f.options, "or")}"
-        _ => an(f.name)
+        // "a phone number" would be a phone that is a number.
+        _ => if s.spaced.contains(f.name) && (KINDS.split(" ").any { k => f.name.ends_with("-$k") }) { an("${f.name} text") } else { an(f.name) }
     }
 }
 /// Fields next to each other are said together, in the order given.
-priv fn fields_said(name: str, fields: Vec<Field>) -> str {
+priv fn Spec.fields_said(s: Spec, name: str, fields: Vec<Field>) -> str {
     let parts: Vec<str> = []
     let owned: Vec<str> = []
     for i in 0..fields.len() {
         let f = fields[i].clone()
         if f.kind != .Ref {
-            owned.push(kind_said(f))
+            owned.push(s.kind_said(f))
             let more = i + 2 < fields.len() && fields[i + 1].kind != .Ref && fields[i + 2].kind != .Ref
             if f.kind == .Choice && more { parts.push("has ${listed(owned, "and")}"); owned = [] } // a comma here would go on with the choices
             continue
@@ -337,11 +340,12 @@ pub fn Spec.say(s: Spec, m: Meaning) -> str {
     let x = s.sentence(m)
     "${std.text.upper(cut(x, 0, 1))}${cut(x, 1, x.len)}."
 }
-fn Spec.sentence(s: Spec, as_meant: Meaning) -> str {
+fn Spec.sentence(s: Spec, as_meant: Meaning) -> str { s.spoken(s.dashed_sentence(as_meant)) }
+priv fn Spec.dashed_sentence(s: Spec, as_meant: Meaning) -> str {
     let x = s.with_all(as_meant)
     match x {
         .Use { names, from } => "use ${listed(names, "and")} from $from"
-        .Thing { name, fields } => fields_said(name, fields)
+        .Thing { name, fields } => s.fields_said(name, fields)
         .Single { thing, with } => "there is one $thing${lits_said(with)}"
         .One { m } => "given ${m.thing} with id equals ${m.id} as ${m.name}"
         .Today { place } => "today is the day in \"$place\""
@@ -355,7 +359,7 @@ fn Spec.sentence(s: Spec, as_meant: Meaning) -> str {
             let all: Vec<str> = []
             if !m.gives.is_empty() {
                 let gives: Vec<str> = []
-                for f in m.gives { gives.push(an(if f.kind == .Text { f.name.clone() } else { "${f.name} ${kind_name(f.kind)}" })) }
+                for f in m.gives { gives.push(if f.kind == .Text { s.kind_said(f) } else { an("${f.name} ${kind_name(f.kind)}") }) }
                 all.push(std.text.join(gives, " and "))
             }
             let first: u64 = if m.gives.is_empty() { 0 } else { 1 }

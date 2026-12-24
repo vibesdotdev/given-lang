@@ -131,14 +131,14 @@ describe("the author's own words", () => {
     const files = { '/x/app.given': `Use rooms and lanes from ./lanes.\nWhen statement 4 of lanes refuses, say "Taken.".\nA key belongs to a room.\nWhenever a room is removed, remove keys with room equals that room.`, '/x/lanes.given': LANES }
     const s = readIn(files, '/x/app.given', { clear: true })
     expect(refusals(s).find((x) => x.n === 'lanes 4')!.tells).toBe('Taken.')
-    expect(now(s)).toContain('When statement 4 of lanes refuses, say "Taken.".')
+    expect(now(s)).toContain('When statement 4 of lanes refuses, say "Taken."')
   })
   test('"given why" and "given fmt" know them', () => {
     const d = dir()
     mkdirSync(d, { recursive: true })
     writeFileSync(join(d, 'app.given'), `${LANES.replace('Whenever a room is removed, remove lanes with room equals that room.', "Deleting a room deletes its lanes.")}\nwhen statement 4 refuses say "Taken."\n`)
     expect(given(['fmt', 'app.given'], d).code).toBe(0)
-    expect(readFileSync(join(d, 'app.given'), 'utf8')).toContain('\nWhen statement 4 refuses, say "Taken.".\n')
+    expect(readFileSync(join(d, 'app.given'), 'utf8')).toContain('\nWhen statement 4 refuses, say "Taken."\n')
     expect(given(['fmt', 'app.given', '--check'], d).code).toBe(0)
     expect(given(['why', 'app.given', '4'], d).out).toContain('Whoever is refused by it is told:\n  Taken.')
   })

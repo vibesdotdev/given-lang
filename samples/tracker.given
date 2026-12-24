@@ -11,7 +11,7 @@ Whenever a habit is removed from habits, remove checks with habit equals that ha
 
 Never allow checks whose day is after today.
 Never allow checks where the number of checks with habit equals their habit and day equals their day is more than 1.
-When statement 8 refuses, say "You have done that one today.".
+When statement 8 refuses, say "You have done that one today."
 
 Get checks with day equals today as checks today.
 The streak of a habit is the number of days in a row with a check, up to today or yesterday.

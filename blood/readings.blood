@@ -45,7 +45,7 @@ fn Reader.every_way(r: Reader, words: str, why: Trouble) -> Readings {
         return Readings { clear: false, all: [], near: near.clone(), trouble: .Some(Trouble { n: why.n, line: why.line, message: why.message.clone(), hint: if near.is_empty() { why.hint.clone() } else { "${why.hint}\n  ${std.text.join(near, " ")}" }, file: why.file.clone() }) }
     }
     if !r.asks.is_empty() { return Readings { clear: false, all: r.asks.clone(), near: [], trouble: .None } }
-    let toks = loose_words(words)
+    let toks = loose_words(r.spec.joined(tokenize(words)))
     let instead = ""
     // "Instead of statement 4, …" is about the rest.
     if toks.len() > 5 && toks[0].t == "instead" && toks[2].t == "statement" && toks[4].t == "," {
@@ -76,7 +76,7 @@ fn Reader.every_way(r: Reader, words: str, why: Trouble) -> Readings {
     let trouble = Trouble { n: why.n, line: why.line, message: why.message.clone(), hint: why.hint.clone(), file: why.file.clone() }
     if all.len() == 1 && !whole {
         trouble.message = "this could be read in too many ways to be sure of it"
-        trouble.hint = "One of them is:\n  ${std.text.join(all[0].says, " ")}"
+        trouble.hint = "One of them is:\n  ${one_stop(std.text.join(all[0].says, " "))}"
         return Readings { clear: false, all: [], near: all[0].says.clone(), trouble: .Some(trouble) }
     }
     if all.len() == 1 { all[0].by = "" }

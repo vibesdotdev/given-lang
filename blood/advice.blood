@@ -161,6 +161,7 @@ pub fn Spec.unsaid(s: Spec) -> Vec<str> {
         }
         if among(last, "password passcode passphrase") { out.push("The ${f.name} of ${an(t.name)} is kept as it was typed, so whoever gets at what is kept has it, and most people use theirs elsewhere too. It is safer to keep none, and to have\n       people sign in with something made for it: a passkey, a link by mail, or an account they have.") }
     } }
+    out.append_move(s.maybe_not_meant())
     out.append_move(s.read_unshown())
     out
 }

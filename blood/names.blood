@@ -1,0 +1,201 @@
+namespace given.english
+
+// A field can be called by more than one word: "A guest has a full name." It is kept as "full-name", which is also a way to write it, and
+// said back with a space. What it is called is known from the sentence that says what a thing has. From there on the words are taken
+// together wherever they come. See decision 2 in DESIGN.md.
+
+priv const KINDS: str = "flag number date text"
+/// Words that say something about a field, or that something is left out, and are no part of what it is called.
+priv const ABOUT_IT: str = "unique optional required mandatory secret private hidden no"
+
+/// Can these words be what one field is called? Why not, and what helps. A date and then something else was always two fields.
+fn not_one_name(ws: Vec<str>, name: str) -> Option<(str, str)> {
+    let words = std.text.join(ws, " ")
+    let of = capital(an(name))
+    for w in ws {
+        if among(w, "unique") { return .Some(("\"unique\" is a rule about it, and not part of what it is called", "Say that ${an(name)} has ${an(ws[ws.len() - 1])}, and then the rule: \"Never allow more than 1 $name per ${ws[ws.len() - 1]}.\"")) }
+        if among(w, "required mandatory") { return .Some(("\"$w\" is a rule about it, and not part of what it is called", "Say that ${an(name)} has ${an(ws[ws.len() - 1])}, and then the rule: \"Never allow ${plural(name)} whose ${ws[ws.len() - 1]} is empty.\"")) }
+        if w == "optional" { return .Some(("everything that is typed in may be left empty", "Say it without \"optional\".")) }
+        if among(w, "secret private hidden") { return .Some(("\"$w\" is about who may see it", "Say that in a sentence of its own: \"Never show the ${ws[ws.len() - 1]} of ${an(name)}.\"")) }
+        if among(w, BUILT_WITH) || w == "no" { return .Some(("\"$words\" can't be what one thing is called, as \"$w\" is a word that holds a sentence together", "Say what it has in fewer words, such as: \"$of has a full name, an age number and an active flag.\"")) }
+        if !letter(w.byte(0)) { return .Some(("\"$words\" can't be what one thing is called, as each word of it has to begin with a letter", "Say \"${std.text.join(ws, "-")}\".")) }
+    }
+    .None
+}
+/// The words that a field is called, without the kind at the end: "phone number" is a phone that is a number.
+fn Reader.field_words(r: Reader, ends: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let k: u64 = 0
+    while r.i + k < r.toks.len() {
+        let x: view Token = r.toks[r.i + k]
+        if x.quoted || among(x.t, ends) || !(letter(x.t.byte(0)) || digit(x.t.byte(0))) || (k > 0 && (x.the || x.an)) { break }
+        out.push(x.t.clone())
+        k += 1
+    }
+    out
+}
+/// What a field is called here, when that takes more than one word: "full name", and "phone number" in "a phone number text". The kind after
+/// it isn't taken. Nothing if it is one word, which is for whoever asks to read.
+fn Reader.long_name(mut r: Reader, thing: str, ends: str) -> Option<str> fails { Trouble } {
+    let ws = r.field_words(ends)
+    if ws.len() < 2 { return .None }
+    let last = ws[ws.len() - 1].clone()
+    let kind = among(last, KINDS) && r.peek(ws.len()) != "of"
+    let name = if kind { ws.slice(0, ws.len() - 1) } else { ws.clone() }
+    if name.len() < 2 && last != "text" { r.i += 1; return .Some(name[0].clone()) } // as it always was
+    if not_one_name(ws, thing) is .Some(why) { fail r.not(why.0, why.1) }
+    for k in 0..name.len() - 1 { if (k > 0 && among(name[k], "flag number date")) || name[k] == "date" {
+        let one = std.text.join(ws, "-")
+        fail r.not("\"${std.text.join(ws, " ")}\" can be one thing that ${an(thing)} has, or two", "Say \"${an(one)}\" for one, or \"${an(std.text.join(ws.slice(0, k + 1), " "))} and ${an(std.text.join(ws.slice(k + 1, ws.len()), " "))}\" for two.")
+    } }
+    r.i += name.len()
+    if name.len() < 2 { return .Some(name[0].clone()) }
+    let joined = std.text.join(name, "-")
+    if !r.spec.spaced.contains(joined) { r.spec.spaced.push(joined.clone()) }
+    .Some(joined)
+}
+/// Would this name be read again with spaces in it?
+fn can_have_spaces(name: str) -> bool {
+    let ws = name.split("-")
+    if ws.len() < 2 || (ws.any { w => w.is_empty() || !letter(w.byte(0)) }) || not_one_name(ws, "thing").is_some() { return false }
+    for k in 0..ws.len() - 1 { if (k > 0 && among(ws[k], "flag number date")) || ws[k] == "date" { return false } }
+    true
+}
+
+/// The words of what a field is called, taken together. "active user names" is a set when there is one that is called so.
+fn Spec.joined(s: Spec, toks: Vec<Token>) -> Vec<Token> {
+    let names: Vec<Vec<str>> = []
+    for t in s.things { for f in t.fields { if f.name.contains("-") { let ws = f.name.split("-"); if !names.contains(ws) { names.push(ws.clone()); ws[ws.len() - 1] = plural(ws[ws.len() - 1]); names.push(ws) } } } }
+    if names.is_empty() { return toks.clone() }
+    let sets: Vec<Vec<str>> = []
+    for v in s.views { for x in spellings(v.m.name) { if x.contains(" ") { sets.push(x.split(" ")) } } }
+    for v in s.numbers { if v.m.name.contains(" ") { sets.push(std.text.lower(v.m.name).split(" ")) } }
+    for v in s.ones { if v.m.name.contains(" ") { sets.push(std.text.lower(v.m.name).split(" ")) } }
+    let out: Vec<Token> = []
+    let i: u64 = 0
+    while i < toks.len() {
+        let long = longest_at(toks, i, names)
+        let set = longest_at(toks, i, sets)
+        if long == 0 || set > long || (set == long && !s.spaced.contains(std.text.join(toks.slice(i, i + long).map { x => x.t.clone() }, "-"))) {
+            let n = if set == 0 { 1 } else { set }
+            for k in i..i + n { out.push(toks[k].clone()) }
+            i += n
+            continue
+        }
+        let these = toks.slice(i, i + long)
+        out.push(Token { t: std.text.join(these.map { x => x.t.clone() }, "-"), raw: std.text.join(these.map { x => x.raw.clone() }, " "), the: these[0].the, an: these[0].an, of: long })
+        i += long
+    }
+    out
+}
+priv fn longest_at(toks: Vec<Token>, at: u64, all: Vec<Vec<str>>) -> u64 {
+    let best: u64 = 0
+    for ws in all {
+        if ws.len() <= best || at + ws.len() > toks.len() { continue }
+        let same = true
+        for k in 0..ws.len() { let x: view Token = toks[at + k]; if x.quoted || x.t != ws[k] || (k > 0 && (x.an || x.the)) { same = false; break } }
+        if same { best = ws.len() }
+    }
+    best
+}
+/// The words apart again, for a sentence that says what a thing has: "a due date" is a date there, also when something else has a "due date".
+fn unjoined(toks: Vec<Token>) -> Vec<Token> {
+    let out: Vec<Token> = []
+    for x in toks {
+        if x.of < 2 { out.push(x.clone()); continue }
+        let ws = x.raw.split(" ")
+        for k in 0..ws.len() { out.push(Token { raw: ws[k].clone(), t: std.text.lower(ws[k]), the: k == 0 && x.the, an: k == 0 && x.an }) }
+    }
+    out
+}
+
+/// With the names that were said with spaces said so again. What is between quotes is somebody's own.
+pub fn Spec.spoken(s: Spec, text: str) -> str {
+    if s.spaced.is_empty() || !text.contains("-") { return text.clone() }
+    let out = text.clone()
+    for name in s.spaced { if out.contains(name) && !s.means_more(name) { out = with_spaces(out, name) } }
+    out
+}
+/// Is something else called this too, that can't have spaces?
+priv fn Spec.means_more(s: Spec, name: str) -> bool {
+    (s.things.any { t => t.name == name || t.plural == name || (t.fields.any { f => f.options.contains(name) }) }) || (s.views.any { v => find_word(v.m.name, name).is_some() }) || (s.numbers.any { v => find_word(v.m.name, name).is_some() }) || (s.ones.any { v => find_word(v.m.name, name).is_some() })
+}
+priv fn with_spaces(text: str, name: str, quotes: bool = true) -> str { // quotes: leave what is between them
+    let out = ""
+    let from: u64 = 0
+    let i: u64 = 0
+    let quoted = false
+    while i < text.len {
+        if quotes && text.byte(i) == '"' { quoted = !quoted }
+        let end = i + name.len
+        if quoted || !std.text.matches_at(text, i, name) || (i > 0 && part_of(text.byte(i - 1))) || (end < text.len && part_of(text.byte(end))) { i += 1; continue }
+        out.push(cut(text, from, i))
+        out.push(name.replace("-", " "))
+        from = end
+        i = end
+    }
+    out.push(cut(text, from, text.len))
+    out
+}
+priv fn part_of(b: u8) -> bool { std.text.is_ascii_alnum(b) || b == '_' || b == '-' }
+
+/// A number has no 0 in front, so what is typed as 0612345678 would be kept as 612345678. That matters for what is only written down.
+priv const WRITTEN_DOWN: str = "phone telephone tel mobile cell cellphone fax whatsapp zip zipcode postal postcode passport iban bsn ssn account card licence license"
+/// What was read in a way that somebody may not have meant.
+fn Spec.maybe_not_meant(s: Spec) -> Vec<str> {
+    let out: Vec<str> = []
+    for t in s.things { for f in t.fields {
+        let ws = f.name.split("-")
+        let said = f.name.replace("-", " ")
+        if f.kind == .Number && among(ws[ws.len() - 1], WRITTEN_DOWN) { out.push("The $said of ${an(t.name)} is a number here, and a number loses a 0 in front: 0612 is kept as 612. To keep it as it is typed, say \"${an(said)} number text\" instead of \"${an(said)} number\".") }
+        if f.kind == .Choice && f.options.len() == 1 { out.push("The $said of ${an(t.name)} can only be \"${f.options[0]}\", as \"of\" comes before what can be chosen, and there is one thing after it. If all of it is what it is called, say it without \"of\", such as \"${an("${f.options[0]} $said")}\".") }
+    } }
+    out
+}
+
+/// What was found out, said with names as somebody said them.
+fn Spec.spoken_in(s: Spec, v: given.Verdict) -> given.Verdict {
+    let out = v.clone()
+    out.story = v.story.map { x => s.spoken(x) }
+    out.careful = v.careful.map { x => s.spoken(x) }
+    out.suggest = v.suggest.map { x => s.spoken(x) }
+    out.gave_up = v.gave_up.map { x => s.spoken(x) }
+    out.why = s.spoken(v.why)
+    out
+}
+
+// ---- when it can't be read
+
+/// Everything that is said about a sentence that can't be read, with names as they were said, also between quotes.
+fn Spec.trouble_said(s: Spec, x: Trouble) -> Trouble {
+    let of: Vec<str> = s.spaced.filter { n => !s.means_more(n) }
+    let out = Trouble { n: x.n, line: x.line, message: x.message.clone(), hint: x.hint.clone(), file: x.file.clone() }
+    for n in of { out.message = with_spaces(out.message, n, false); out.hint = with_spaces(out.hint, n, false) }
+    out
+}
+priv const AFTER_A_NAME: str = "equals sorted newest oldest highest lowest first title text number flag date"
+priv fn Reader.plain_at(r: Reader, k: u64) -> bool { k < r.toks.len() && !r.toks[k].quoted && letter(r.toks[k].t.byte(0)) && !among(r.toks[k].t, BUILT_WITH) && !among(r.toks[k].t, AFTER_A_NAME) }
+/// The word that was just read, and the ones after it that would go with it: "last name".
+fn Reader.with_the_rest(r: Reader, name: str) -> str {
+    let out = name.clone()
+    let k: u64 = if r.i < r.toks.len() { r.i } else { r.toks.len() }
+    while k > 0 { if r.toks[k - 1].t == name { break }; k -= 1 }
+    if k == 0 { return out }
+    while r.plain_at(k) && !r.toks[k].an && !r.toks[k].the { out.push("-${r.toks[k].t}"); k += 1 }
+    out
+}
+/// "Show guests as a list with full name", when nobody said what a guest has: that has to come first.
+fn Reader.say_first(r: Reader) -> Option<str> {
+    let name = ""
+    for x in r.toks { if name.is_empty() && !x.quoted { if r.spec.thing(singular(x.t)) is .Some(t) { if r.spec.things[t].inferred { name = r.name(t) } } } }
+    if name.is_empty() { return .None }
+    for k in 1..r.toks.len() {
+        if !r.sees_at(k - 1, "with whose by per same and ,") || !r.plain_at(k) || !(r.plain_at(k + 1) || r.sees_at(k + 1, KINDS)) || r.toks[k + 1].an || r.toks[k + 1].the { continue }
+        let said = r.toks[k].t.clone()
+        let i = k + 1
+        while r.plain_at(i) || (i == k + 1 && r.sees_at(i, KINDS)) { said.push(" ${r.toks[i].t}"); i += 1 }
+        return .Some("If \"$said\" is what ${an(name)} has, say so in a sentence before this one: \"${capital(an(name))} has ${an(said)}.\"")
+    }
+    .None
+}
+priv fn Reader.sees_at(r: Reader, k: u64, words: str) -> bool { k < r.toks.len() && !r.toks[k].quoted && among(r.toks[k].t, words) }

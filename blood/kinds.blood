@@ -1254,9 +1254,9 @@ fn Way.shape(mut w: Way) fails { Trouble } {
         let fields: Vec<Field> = []
         let secret: Vec<str> = []
         loop {
-            let f = w.word()?
+            let f = w.field_called(name)?
             w.must(!among(f, BUILT_WITH))?
-            if among(f, "secret private hidden") && !w.done() && !w.sees(0, ", and or flag number date of") { f = singular(w.word()?); secret.push(f.clone()) } // "a secret password"
+            if among(f, "secret private hidden") && !w.done() && !w.sees(0, ", and or flag number date of") { f = singular(w.field_called(name)?); secret.push(f.clone()) } // "a secret password"
             f = singular(f)
             let old: Option<Field> = if w.spec.thing(name) is .Some(t) { w.spec.things[t].field(f) } else { .None }
             if old is .Some(x) { w.any(kind_name(x.kind)); w.must(x.kind != .Choice || !w.sees(0, "of"))?; fields.push(x) }
@@ -1266,7 +1266,7 @@ fn Way.shape(mut w: Way) fails { Trouble } {
                 w.must(options.len() > 1)?
                 fields.push(Field { name: f.clone(), kind: .Choice, options })
             }
-            else { fields.push(Field { name: f.clone(), kind: if w.eat("flag") { .Flag } else if w.eat("number") { .Number } else if w.eat("date") || f == "date" { .Date } else { .Text } }) }
+            else { fields.push(Field { name: f.clone(), kind: if w.eat("flag") { .Flag } else if w.eat("number") { .Number } else if w.eat("date") || f == "date" { .Date } else { w.eat("text"); .Text } }) }
             if w.done() { break }
             w.must(w.any(", and"))?
             if w.eat("and") {}
@@ -1290,6 +1290,15 @@ fn Way.shape(mut w: Way) fails { Trouble } {
         if w.eat("to") {}
     }
     w.say(.Thing { name, fields })
+}
+/// What a field is called, in one word or in more.
+fn Way.field_called(mut w: Way, thing: str) -> str fails { Trouble } {
+    if among(w.peek(0), "secret private hidden") { return w.word()? }
+    let r = Reader { spec: w.spec.clone(), files: Files { all: [], key: "", above: [] }, s: Sentence { n: 0, line: 0, words: "" }, i: w.i, toks: w.toks.slice(0, w.end) }
+    let name = r.long_name(thing, "and or has have is are belongs also exists as of")? ?? { return w.word()? }
+    w.i = r.i
+    w.spec.spaced = r.spec.spaced.clone()
+    name
 }
 /// Each of `t` belongs to one of these. If that was said before, with or without another name, this says the same.
 fn Way.belonging_to(w: Way, t: u64, to: str) -> Vec<Field> {

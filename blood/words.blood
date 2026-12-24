@@ -31,7 +31,7 @@ priv const SAME: [(str, str); 187] = [
 priv const COUNTED: [str; 21] = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty"]
 
 /// Words that are about how a sentence is built, and so are never the name of something it is about.
-priv const BUILT_WITH: str = "a an the and or not no of to in on at by for from with without who that which whose when if once after before unless until is are be was were been am has have had having do does did can may must should will never only all every each any some many much several few more less most least than own other another my your their its his her it they them me you i we us our someone anyone everyone nobody there as so then too also up down out over under one two three because"
+const BUILT_WITH: str = "a an the and or not no of to in on at by for from with without who that which whose when if once after before unless until is are be was were been am has have had having do does did can may must should will never only all every each any some many much several few more less most least than own other another my your their its his her it they them me you i we us our someone anyone everyone nobody there as so then too also up down out over under one two three because"
 
 /// Is this a word for doing something, in any of its forms? "deleted", "deletes" and "deleting" are all "delete".
 fn is_form(said: str, verb: str) -> bool {
@@ -142,8 +142,7 @@ fn in_place(move all: Vec<Token>) -> Vec<Token> {
 }
 
 /// The words of a sentence as ordinary English has them, without what adds nothing.
-fn loose_words(s: str) -> Vec<Token> {
-    let toks = tokenize(s)
+fn loose_words(toks: Vec<Token>) -> Vec<Token> {
     let out: Vec<Token> = []
     let i: u64 = 0
     while i < toks.len() {

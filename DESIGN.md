@@ -17,6 +17,16 @@ What this owes to Alloy, TLA+, Ivy, Inform, Datalog, SQL and others, and where t
 2. **A fixed grammar reads the English.** The same sentence always means the same thing. A sentence
    outside the grammar is refused with a hint, never guessed at. Everything understood is said back in
    the same grammar, and reading that back must give the same meaning.
+
+   What a thing has can be called by as many words as people use: "A guest has a full name and a street address."
+   The sentence that says so makes it a name, and from there on the words are read together wherever they
+   come. In code it is `fullName`, and "full-name" is another way to write it. The last word is the kind if it is
+   one: "a birth date" is a birth that is a date, "a limit number" a limit that is a number, as they always were,
+   and they can be called "birth date" and "limit number" too. So "a phone number" is a number, and that loses
+   the 0 in front. It isn't read otherwise, as that would change programs that are there, but `given check` and
+   `given build` say so where a number is most likely only written down, and that "a phone number text" keeps it
+   as it is typed. A name has no "of", "for" or other word that holds a sentence together, and where the words
+   could be one name or two ("a bike number plate"), nothing is guessed: it is refused, with how to say each.
 3. **Named sets are live.** "Get users with active equals true as active users" names a set that is
    always up to date. It is not a query that runs once.
 4. **Every event is a set gaining or losing a member.** "Removed from active users" covers being

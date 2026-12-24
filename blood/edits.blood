@@ -521,15 +521,15 @@ priv fn changes(was: Ledger, now: Ledger, p: Paper, spec: Spec) -> Vec<str> {
     for i in 0..now.lines.len() {
         let l: view Was = now.lines[i]
         let line = "Line ${p.pieces[i].line}"
-        if old_at[i] > was.lines.len() { out.push("$line is new: ${l.words}."); continue }
+        if old_at[i] > was.lines.len() { out.push("$line is new: ${one_stop("${l.words}.")}"); continue }
         let o: view Was = was.lines[old_at[i] - 1]
         let k = known.find_index { x => x == i } ?? 0
         let there = k < first || still.contains(i)
-        if o.words != l.words && o.means != l.means { out.push(if o.words.is_empty() { "$line changed. Now: ${l.words}. What it was isn't known, as the lock file is from an older Given." } else { "$line changed. It was: ${o.words}. Now: ${l.words}." }) }
+        if o.words != l.words && o.means != l.means { out.push(if o.words.is_empty() { "$line changed. Now: ${one_stop("${l.words}.")} What it was isn't known, as the lock file is from an older Given." } else { "$line changed. It was: ${one_stop("${o.words}.")} Now: ${one_stop("${l.words}.")}" }) }
         else if o.means != l.means && !o.means.is_empty() { out.push("$line is as it was, and means something else because of what changed: ${std.text.join(spec.all_said(spec.statements[i].meanings), " ")}") }
-        if !there { out.push("$line ${if old_at[i] > i + 1 { "was further down" } else { "was further up" }}: ${l.words}.") }
+        if !there { out.push("$line ${if old_at[i] > i + 1 { "was further down" } else { "was further up" }}: ${one_stop("${l.words}.")}") }
     }
-    for k in 0..was.lines.len() { if !old_at.contains(k + 1) { out.push(if was.lines[k].words.is_empty() { "Statement ${k + 1} is gone. What it was isn't known, as the lock file is from an older Given." } else { "Gone, it was statement ${k + 1}: ${was.lines[k].words}." }) } }
+    for k in 0..was.lines.len() { if !old_at.contains(k + 1) { out.push(if was.lines[k].words.is_empty() { "Statement ${k + 1} is gone. What it was isn't known, as the lock file is from an older Given." } else { "Gone, it was statement ${k + 1}: ${one_stop("${was.lines[k].words}.")}" }) } }
     out
 }
 
@@ -560,7 +560,7 @@ priv fn other_fields(was: Vec<str>, now: Vec<str>) -> Vec<str> {
         }
         out.append_move(other)
     }
-    out
+    out.map { x => x.replace("-", " ") } // "full-name" can also be said as "full name"
 }
 
 // ---- in the lock file

@@ -1406,11 +1406,12 @@ pub fn lift_code(all: Vec<Code>) -> Lifted fails { Stopped } {
     let s = l.spec()
     for m in kept { if m is .Me { thing } { s.me = .Some((thing.clone(), "1")) } }
     kept = s.streaks_in(kept)
+    for t in s.things { for f in t.fields { if can_have_spaces(f.name) && !s.spaced.contains(f.name) { s.spaced.push(f.name.clone()) } } }
     let sentences: Vec<str> = kept.map { m => s.say(m) }
     // A draft that can't be read back would be useless, so what can't be is only told.
     let back = s.clone()
     loop {
-        try { back = read([File { path: "draft", text: std.text.join(sentences, "\n") }], "draft", [])?; break } catch {
+        try { back = read([File { path: "draft", text: std.text.join(sentences.map { x => one_stop(x) }, "\n") }], "draft", [])?; break } catch {
             Trouble { n, message, .. } => { if n == 0 || n > sentences.len() { fail Stopped { why: "What this code does can't be said: $message." } }; l.unknown.push("${sentences[n - 1]}  ($message)"); let _ = sentences.remove(n - 1) ?? ""; let _ = kept.remove(n - 1) ?? .Unsettled { text: "" } }
         }
     }
@@ -1430,7 +1431,7 @@ pub fn lift_code(all: Vec<Code>) -> Lifted fails { Stopped } {
     for x in l.links { if back.thing(x.0) is .Some(t) { if back.things[t].field(x.1) is .Some(f) { if back.tells_link(back.things[t], f) != x.2 { l.unknown.push("What is said when ${an(x.0)} has no ${x.1.replace("-", " ")}: \"${x.2}\"") } } } }
     if signs_in(all) is .Some(at) { l.unknown.push("$at  how people sign in, who may let somebody in, and what the server does with that. If they do, say it: \"People sign in with their email.\"") }
     let paths: Vec<str> = all.map { c => c.path.clone() }
-    let text = "# Drafted from ${std.text.join(paths, ", ")}. This is what the code does, which may not be what was meant.\n\n${std.text.join(sentences, "\n")}\n${noted("The code disagrees with itself:", l.unsure)}${noted("Not understood, so not included:", l.unknown)}"
+    let text = "# Drafted from ${std.text.join(paths, ", ")}. This is what the code does, which may not be what was meant.\n\n${std.text.join(sentences.map { x => one_stop(x) }, "\n")}\n${noted("The code disagrees with itself:", l.unsure)}${noted("Not understood, so not included:", l.unknown)}"
     Lifted { text, sentences, meanings: kept, unsure: l.unsure.clone(), unknown: l.unknown.clone() }
 }
 /// Where this code first has to do with signing in, which no draft says. By what only that has, as there are apps about cookies and about sessions,

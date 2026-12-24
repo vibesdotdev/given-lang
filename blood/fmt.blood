@@ -41,7 +41,7 @@ priv fn ask_about(q: given.english.Question, p: Paint, mut out: Printed) {
     for c in 0..q.choices.len() {
         let x = q.choices[c].clone()
         let end = if q.stories.len() == 1 && x.ends.len() == 1 { "${if x.by.is_empty() { "" } else { ": " }}${x.ends[0]}" } else { "" }
-        out.line("  ${p.with(36, given.english.cut(LETTERS, c, c + 1))}. ${x.by}$end${if x.by.is_empty() && end.is_empty() { "" } else { "\n     " }}${p.dim("${std.text.join(x.says, ". ")}.")}")
+        out.line("  ${p.with(36, given.english.cut(LETTERS, c, c + 1))}. ${x.by}$end${if x.by.is_empty() && end.is_empty() { "" } else { "\n     " }}${p.dim(given.english.one_stop("${std.text.join(x.says, ". ")}."))}")
     }
 }
 /// The same words again as a shell reads them.
@@ -65,11 +65,11 @@ priv fn show_changes(f: given.english.Formatted, no_model: bool, p: Paint, mut o
         let l: view given.english.Entry = f.lines[i]
         if !l.touched { continue }
         out.line("${pad("${i + 1}", 4)}  ${p.dim(l.piece.words)}")
-        let says = l.says.map { s => "$s." }
+        let says = l.says.map { s => given.english.one_stop("$s.") }
         out.line("   ${if l.settled || l.missing.is_empty() && l.left.is_empty() && !says[0].starts_with("Not settled") { p.with(32, "→") } else { p.with(33, "?") }}  ${std.text.join(says, "\n      ")}")
         if !l.settled && !l.missing.is_empty() { out.line("      Missing: ${l.missing}.") }
         if !l.settled && l.missing.is_empty() && l.left.is_empty() && no_model && says[0].starts_with("Not settled") && given.english.unsettled_text(l.piece.words).is_none() { out.line("      It can't be read as it is, and no model was asked what it could mean.") }
-        if !l.settled && !l.part.is_empty() { out.line("      This much can be said, with --answer ${i + 1}=a: ${std.text.join(l.part, ". ")}.") }
+        if !l.settled && !l.part.is_empty() { out.line("      This much can be said, with --answer ${i + 1}=a: ${given.english.one_stop("${std.text.join(l.part, ". ")}.")}") }
         if !l.filled.is_empty() { out.line("      Filled in: ${std.text.join(l.filled, "; ")}.") }
         for o in l.thrown { out.line(p.dim("      Not used: $o")) }
         for o in l.others { out.line("      It could also be this, and nobody would see it behave differently: $o") }

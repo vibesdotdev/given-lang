@@ -183,7 +183,7 @@ pub fn Spec.written(s: Spec, parts: Vec<Part>, look: Look) -> str {
     let out: Vec<str> = []
     for p in parts {
         let text = "${look.titled("# ${p.title}")}\n"
-        for l in p.lines { text.push("\n${s.say(l.m)}${if l.ns.is_empty() { "" } else { look.noted("  # ${std.text.join(l.ns, ", ")}") }}") }
+        for l in p.lines { text.push("\n${one_stop(s.say(l.m))}${if l.ns.is_empty() { "" } else { look.noted("  # ${std.text.join(l.ns, ", ")}") }}") }
         out.push(text)
     }
     std.text.join(out, "\n\n")
@@ -209,7 +209,7 @@ pub fn Spec.why(s: Spec, n: u64, known: Vec<Remembered>, words: Lock, look: Look
     let last = s.statements[all[all.len() - 1] - 1].clone()
     let out: Vec<str> = []
     let says: Vec<str> = []
-    for m in last.meanings { if !(m is .Forget { .. }) { says.push(s.say(m)) } }
+    for m in last.meanings { if !(m is .Forget { .. }) { says.push(one_stop(s.say(m))) } }
     if says.is_empty() { out.push(look.titled("Nothing of statement $n is in force. Statement ${last.n} took it out, and nothing replaced it.")) }
     under(look, if last.n == n { "Statement $n is in force. It says:" } else { "Statement $n is no longer in force. Statement ${last.n} is there instead, and says:" }, says, mut out)
     let told: Vec<str> = []
@@ -226,7 +226,7 @@ pub fn Spec.why(s: Spec, n: u64, known: Vec<Remembered>, words: Lock, look: Look
         let x = s.statements[k - 1].clone()
         let no = "$k"
         while no.len < 3 { no = " $no" }
-        was.push("$no  ${x.words}.  ${look.noted("(line ${x.line})")}")
+        was.push("$no  ${one_stop("${x.words}.")}  ${look.noted("(line ${x.line})")}")
     }
     under(look, "How it came to be:", was, mut out)
     let stays: Vec<str> = []

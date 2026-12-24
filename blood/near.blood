@@ -92,7 +92,7 @@ fn Reader.nearest(r: Reader, toks: Vec<Token>) -> Vec<str> {
     let says: Vec<str> = []
     for g in out {
         if says.len() == 2 { break }
-        let said = try { std.text.join(r.said_clearly([g.says.clone()])?, " ") } catch { Trouble { .. } => "" }
+        let said = try { one_stop(std.text.join(r.said_clearly([g.says.clone()])?, " ")) } catch { Trouble { .. } => "" }
         if !said.is_empty() && !says.contains(said) { says.push(said) }
     }
     says

@@ -374,7 +374,7 @@ priv fn same_words(a: str, b: str) -> bool { std.text.join(std.text.lower(a).spl
 /// The question, as a refusal says it.
 fn Reader.which(r: Reader, all: Vec<Reading>) -> Trouble {
     let hint: Vec<str> = []
-    for x in all { hint.push("  ${std.text.join(x.says, " ")}${if x.by.is_empty() { "" } else { "  # ${x.by}." }}") }
+    for x in all { hint.push("  ${one_stop(std.text.join(x.says, " "))}${if x.by.is_empty() { "" } else { "  # ${x.by}." }}") }
     r.not("this could mean ${if all.len() == 2 { "two" } else { "${all.len()}" }} things", "Say which:\n${std.text.join(hint, "\n")}")
 }
 fn instead_of(n: str, says: str) -> str { "Instead of statement $n, ${std.text.lower(cut(says, 0, 1))}${cut(says, 1, says.len)}" }

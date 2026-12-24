@@ -7,9 +7,10 @@ pub struct File { path: str, text: str }
 pub struct Files { all: Vec<File>, key: str, above: Vec<str>, clear_only: bool = false }
 
 /// One of each kind of sentence. tests/program.test.ts checks that they can be read.
-pub const FORMS: [str; 108] = [
+pub const FORMS: [str; 109] = [
     "A user has a name, an active flag and an age number.",
     "An order has a status of open, paid or shipped.",
+    "A guest has a full name and a phone number text.",
     "A session belongs to a user.",
     "A charge belongs to a user and has an amount number.",
     "Each charge is answered by @bank.charge with paid, declined or failed after 30 seconds.",
@@ -155,7 +156,7 @@ pub fn read(files: Vec<File>, key: str, above: Vec<str>) -> Spec fails { Trouble
 }
 pub fn read_files(files: Files) -> Spec fails { Trouble } {
     let r = read_so_far(files)?
-    r.whole_file()?
+    try { r.whole_file()? } catch { Trouble { n, line, message, hint, file } => fail r.spec.trouble_said(Trouble { n, line, message, hint, file }) }
     r.spec.settle_today()
     r.spec.guards.append_move(r.spec.settled())
     r.spec.guards.append_move(r.spec.invites_known())
@@ -245,6 +246,7 @@ fn Reader.bring(mut r: Reader, m: Module) fails { Trouble } {
         else { r.spec.place = .Some((p.0.clone(), label(m, p.1))) }
     }
     if m.spec.knows_today() { r.today() }
+    for x in m.spec.spaced { if !r.spec.spaced.contains(x) { r.spec.spaced.push(x.clone()) } }
     for t in m.spec.said_things() {
         let mine = r.spec.thing(t.name)
         r.owns(m, t.plural, mine.is_some() || r.spec.view_at(t.plural).is_some() || r.spec.number_at(t.plural).is_some())?

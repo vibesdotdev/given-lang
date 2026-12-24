@@ -119,5 +119,5 @@ export const attempt = (program: Program, cases: { world?: World; me?: number; c
 /** The same text for the same meaning, whatever order it was written in. */
 export const canonical = (x: unknown): string => JSON.stringify(x, (_, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v))
 /** The sentences of a text, for tests that take them apart. */
-export const sentences = (text: string): string[] => text.split('\n').filter((l) => !/^\s*(#|$)/.test(l)).map((l) => l.replace(/(?<=\.)\s+#(?=(?:[^"]*"[^"]*")*[^"]*$).*$/, '')).join(' ')
-  .split(/(?<=\.)\s+(?=(?:[^"]*"[^"]*")*[^"]*$)/).map((x) => x.trim()).filter((x) => x)
+export const sentences = (text: string): string[] => text.split('\n').filter((l) => !/^\s*(#|$)/.test(l)).map((l) => l.replace(/(?<=\.|[.!?]")\s+#(?=(?:[^"]*"[^"]*")*[^"]*$).*$/, '')).join(' ')
+  .split(/(?:(?<=\.)\s+|(?<=[.!?]")\s+(?=[A-Z]))(?=(?:[^"]*"[^"]*")*[^"]*$)/).map((x) => x.trim()).filter((x) => x)

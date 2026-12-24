@@ -170,7 +170,7 @@ pub fn lower(spec: Spec) -> given.Core {
         let n = "0"
         for a in t.at { if a.0 == f.name { n = a.1.clone() } }
         let gone = Some { from: t.plural.clone(), so: [.In { field: f.name.clone(), not: true, set: plural(f.to), by: .None }] }
-        c.promises.push(given.CoreLimit { n, says: lasting(t, f), tells: spec.tells_link(t, f), wrong: l.some(gone, row), implied: true })
+        c.promises.push(given.CoreLimit { n, says: spec.spoken(lasting(t, f)), tells: spec.tells_link(t, f), wrong: l.some(gone, row), implied: true })
     } } }
     for p in spec.page {
         let j = Json.new()

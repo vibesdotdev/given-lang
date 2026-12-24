@@ -38,7 +38,8 @@ pub fn cut_up(source: str, loose: bool) -> Vec<Piece> {
     let between: Vec<str> = []
     let start: u64 = 0
     let n: u64 = 0
-    for text in source.split("\n") {
+    let lines = source.split("\n")
+    for text in lines {
         let base = start
         start += text.len + 1
         n += 1
@@ -82,7 +83,7 @@ pub fn cut_up(source: str, loose: bool) -> Vec<Piece> {
                 if !p.words.ends_with(".") || p.words.ends_with("..") { p.exact = false }
                 out.push(p)
                 open = .None
-            } else if all_told(p.words) { p.exact = false; out.push(p); open = .None } else { open = .Some(p) }
+            } else if ends_itself(p.words, lines, n) { out.push(p); open = .None } else { open = .Some(p) }
             mark = false
             i = k
             while i < line.len && blank(line.byte(i)) { i += 1 }
@@ -93,7 +94,7 @@ pub fn cut_up(source: str, loose: bool) -> Vec<Piece> {
     let whole: Vec<Piece> = []
     for p in out {
         let x = p.clone()
-        if !x.words.ends_with(".") { x.exact = false }
+        if !x.words.ends_with(".") && !has_stop(x.words) { x.exact = false }
         while x.words.ends_with(".") || (loose && (x.words.ends_with("!") || x.words.ends_with("?"))) { x.words = std.text.trim(cut(x.words, 0, x.words.len - 1)); if !loose { break } }
         if !x.words.is_empty() { whole.push(x) }
     }

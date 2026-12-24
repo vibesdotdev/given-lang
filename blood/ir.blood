@@ -195,6 +195,7 @@ pub struct Spec {
     examples: Vec<Own<Example>> = [],
     place: Option<(str, str)> = .None, // where it is today, and the statement that says so
     names: Vec<(str, str)> = [], // the names of statements that aren't called after their place, as "5" and "4", or "accounts 5" and "accounts 4"
+    spaced: Vec<str> = [], // the fields that were said with spaces in what they are called, as "full-name"
     since: Since = Since {}, // what is different since it was last built
 }
 

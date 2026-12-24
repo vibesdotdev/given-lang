@@ -309,6 +309,7 @@ pub fn check_all(spec: Spec, mut lock: Lock, upto: u64, locks: Vec<(str, Lock)>,
     }
     if skip.is_empty() { lock.checks = [] }
     for u in used { if (lock.checks.find_index { x => x.0 == u.0 }).is_none() { lock.checks.push((u.0.clone(), spec.kept_as(u.1))) } }
+    if !spec.spaced.is_empty() { for x in mut out { x.v = spec.spoken_in(x.v) } }
     out
 }
 const FINISH: str = "The sentences finish, and never disagree with each other"
