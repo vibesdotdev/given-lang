@@ -375,8 +375,13 @@ fn Spec.sentence(s: Spec, as_meant: Meaning) -> str {
         }
         .Link { label, to } => "show a \"$label\" link to \"$to\""
         .Links => "show links to the sections"
+        .Page { name, at } => "show a page called \"$name\" at \"$at\""
+        .PageOf { thing, at, by } => "each $thing has a page at \"${if at == "/" { "" } else { at }}/\" followed by its $by"
+        .Pages => "show links to the pages"
+        .Facts { thing, fields } => "show the ${listed(fields, "and")} of each $thing on its page"
+        .Ask { thing } => "ask before removing ${an(thing)}"
         .Header { stays } => "show a header ${if stays { "that stays " } else { "" }}at the top"
-        .Put { what, spot } => "put ${listed(what.map { x => s.shown_said(x) }, "and")} ${match spot { .Header => "in the header", .Section { title } => "in a section called \"$title\"", .Beside => "beside each other", .Below { what: x } => "below ${s.shown_said(x)}" }}"
+        .Put { what, spot } => "put ${listed(what.map { x => s.shown_said(x) }, "and")} ${match spot { .Header => "in the header", .Section { title } => "in a section called \"$title\"", .Beside => "beside each other", .Below { what: x } => "below ${s.shown_said(x)}", .On { page } => "on the page \"$page\"", .Of { thing } => "on the page of each $thing", .Behind { label } => "behind a \"$label\" button" }}"
         .Example { m } => {
             let steps: Vec<str> = []
             for x in m.does { steps.push(s.step_said(x)) }

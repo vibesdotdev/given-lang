@@ -63,8 +63,9 @@ priv fn page_lines(lines: Vec<Line>) -> Vec<Line> {
     let listed: Vec<str> = []
     for l in lines { if l.m is .Head { .. } { out.push(l.clone()) } }
     for l in lines { if l.m is .Header { .. } { out.push(l.clone()) } }
+    for l in lines { if l.m is .Page { .. } | .PageOf { .. } { out.push(l.clone()) } }
     for l in lines {
-        if l.m is .Head { .. } | .Header { .. } | .Put { .. } { continue }
+        if l.m is .Head { .. } | .Header { .. } | .Put { .. } | .Page { .. } | .PageOf { .. } { continue }
         if !beside(l.m).is_empty() { continue }
         out.push(l.clone())
         if l.m is .Show { set, .. } { if !listed.contains(set) {

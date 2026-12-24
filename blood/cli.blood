@@ -178,6 +178,7 @@ priv fn check_file(path: str, spec: given.english.Spec, mut lock: given.english.
         }
     }
     for x in unsettled_in(spec, lock) { out.line("${p.with(33, "open")}   Statement $x") }
+    for x in spec.astray() { out.line("${p.with(1, "careful")} $x") }
     for x in proofs.never { out.line("${p.with(1, "careful")} $x") }
     if !open.is_empty() && solver.is_none() && proofs_wanted() { out.line(p.dim("       What holds was tried with what is listed there, and no more. With z3 or cvc5 here, or named by GIVEN_SOLVER, I can prove it for any number.")) }
     if !broken && proved && !open.is_empty() {

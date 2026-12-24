@@ -73,6 +73,7 @@ pub struct Core {
     outsides: Vec<CoreOutside>,
     promises: Vec<CoreLimit>,
     page: Vec<str> = [], // JSON, because nothing here looks inside
+    newer: bool = false, // is there something on the page that version 3 had no word for?
 }
 
 pub fn Work.read(v: std.json.Value) -> Work fails { Odd } {
@@ -127,7 +128,8 @@ priv fn limits(v: std.json.Value) -> Vec<CoreLimit> fails { Odd } {
 }
 
 pub fn Core.read(v: std.json.Value) -> Core fails { Odd } {
-    if number(need(v, "given")?)? != 3 { fail Odd { what: "this knows version 3 of the published form" } }
+    let version = number(need(v, "given")?)?
+    if version != 3 && version != 4 { fail Odd { what: "this knows versions 3 and 4 of the published form" } }
     let c = Core { things: [], me: maybe_text(v, "me")?, ones: [], sets: [], numbers: [], guards: [], refuses: limits(need(v, "refuses")?)?, rules: [], everys: [], buttons: [], outsides: [], promises: limits(need(v, "promises")?)? }
     for t in items(need(v, "things")?)? {
         let fields: Vec<CoreField> = []
