@@ -24,7 +24,7 @@ priv const LEVELS: u64 = 60
 priv const COPIES: i64 = 2000
 priv const ENOUGH: u64 = 60000 // for all rules together, in changes of a small situation
 
-priv struct Aim { s: Search, m: Machine, free: Machine, edges: Vec<Edge>, found: Vec<Case> = [], left: u64 = ENOUGH, also: Vec<(u64, i64, Vec<u64>)> = [], much: Vec<u64> = [] }
+priv struct Aim { s: Search, m: Machine, free: Machine, edges: Vec<Edge>, found: Vec<Case> = [], left: u64 = ENOUGH, also: Vec<(u64, i64, Vec<u64>)> = [], much: Vec<u64> = [], skips: bool = false }
 
 // ---- the wrong code
 
@@ -375,6 +375,12 @@ priv fn Machine.values(m: Machine, a: Change) -> Vec<(u64, i64, bool)> {
 /// Goes along one number at a time to where it comes closest. Between two of these the distance goes up and down evenly, so where it is going can be worked out.
 priv fn Aim.along(mut a: Aim, e: u64, w: World, from: Look) -> Look {
     let best = Look { d: from.d, by: from.by.clone(), next: from.next.clone(), left: from.left }
+    // Where there were too many changes to look at each, not everything that a field can be was seen with everything else.
+    if a.skips { for x in a.others(from.by) {
+        if best.d == 0 || a.left == 0 { return best }
+        let one = a.look(e, w, best.by.with_value(x.0, x.1))
+        if one.d < best.d { best = one }
+    } }
     for f in a.m.values(from.by) {
         let v = f.1
         for _again in 0..6u64 {
@@ -400,6 +406,21 @@ priv fn Aim.along(mut a: Aim, e: u64, w: World, from: Look) -> Look {
     }
     best
 }
+/// What else the fields of a change can be that are no number, day or link.
+priv fn Aim.others(a: Aim, by: Change) -> Vec<(u64, Lit)> {
+    let out: Vec<(u64, Lit)> = []
+    let (set, fields): (u64, Vec<u64>) = match by {
+        .Add { set, row } => { let all: Vec<u64> = []; for f in 0..row.len() - 1 { all.push(f) }; (set, move all) }
+        .Set { set, with, .. } => (set, with.map { x => x.0 })
+        _ => (0, [])
+    }
+    for f in fields {
+        let kind = a.m.things[set].kinds[f]
+        if kind == .Number || kind == .Date || kind == .Ref { continue }
+        for v in a.s.domains[set][f] { out.push((f, v)) }
+    }
+    out
+}
 priv fn Aim.valued(a: Aim, n: i64, day: bool) -> Lit { if day { a.m.dated(.Some(n)) } else { .Number { value: n } } }
 
 /// What there is to do for a guard in this situation: the closest it can be asked, by these changes.
@@ -419,12 +440,15 @@ priv fn Aim.changes(mut a: Aim, w: World) -> Vec<Change> {
     }
     let all = a.s.changes(w)
     let every = all.len() / LOOKED_AT + 1
+    a.skips = every > 1
     let out: Vec<Change> = []
-    for i in 0..all.len() { if (i % every == 0 || all[i] is .Press { .. } | .Sign { .. } | .Tick { .. }) && !(all[i] is .Restart) { out.push(all[i].clone()) } }
+    for i in 0..all.len() { if (i % every == 0 || all[i].small()) && !(all[i] is .Restart) { out.push(all[i].clone()) } }
     // What is answered from outside starts out waiting, and one that comes with its answer has to be refused.
     for o in a.m.outsides { let one: Option<Change> = .None; for x in out { if one.is_none() { if x is .Add { set, .. } { if set == o.set { one = .Some(x.clone()) } } } }; if one is .Some(x) { for v in o.answers { out.push(x.with_value(o.answer, v)) } } }
     out
 }
+/// One of the few that are always looked at.
+priv fn Change.small(a: Change) -> bool { match a { .Set { with, .. } => with.len() == 1, .Press { .. } | .Sign { .. } | .Tick { .. } => true, _ => false } }
 /// From here, always by what comes closest, until the wrong one is found out.
 /// `ahead`: goes by what the best changes would come to afterwards, for when something else has to be got ready first.
 priv fn Aim.climb(mut a: Aim, e: u64, start: World, ahead: bool) {
@@ -450,7 +474,7 @@ priv fn Aim.climb(mut a: Aim, e: u64, start: World, ahead: bool) {
         for k in looks { if k.d < NEVER { near.push(k.clone()) } }
         near.sort_by { (x: Look, y: Look) -> Ordering => x.d.cmp(y.d) }
         for i in 0..std.num.min(near.len(), 4u64) {
-            if a.m.values(near[i].by).is_empty() || near[i].d == 0 { continue }
+            if near[i].d == 0 || !a.skips && a.m.values(near[i].by).is_empty() { continue }
             let k = a.along(e, w, near[i])
             if k.d == 0 { if a.keep(e, w, k.by, true) { if !a.edges[e].open { return } } }
             near[i] = k.clone()
