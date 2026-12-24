@@ -72,6 +72,7 @@ export function starts(all: Page[], start: Page) {
     back = false
     heights.set(entry, scrollY) // a page that has just moved says so only with the next picture
     history.pushState({ entry: ++entry }, '', a.href)
+    if (plain(a.pathname) === place.path) dispatchEvent(new PopStateEvent('popstate', { state: history.state })) // only what is looked for there is another
     show(a.pathname)
   }
   const pop = (e: PopStateEvent) => {

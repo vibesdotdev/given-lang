@@ -10,10 +10,16 @@
 
   let { of }: { of: number } = $props()
   «end»
+  «if find»
+  «show find as finding»
+  «end»
 </script>
 
 <section class="wide«if below» below«end»" aria-labelledby="«id»">
   <h«level» id="«id»">«html label»</h«level»>
+  «if find»
+  «show find as finder»
+  «end»
   <!-- Where it is narrow, these are not drawn as a table, and then only their roles still say that it is one. -->
   <!-- svelte-ignore a11y_no_redundant_roles -->
   <table role="table" aria-labelledby="«id»">
@@ -31,7 +37,7 @@
       </tr>
     </thead>
     <tbody role="rowgroup">
-      {#each $«show list as list»«if of».filter((x) => x.«camel of.by» === of)«end»«if order»«show order as sorted»«end» as «safe camel thing» («safe camel thing».id)}
+      {#each «if find»«show find as found»«else»$«show list as list»«if of».filter((x) => x.«camel of.by» === of)«end»«if order»«show order as sorted»«end»«end» as «safe camel thing» («safe camel thing».id)}
       <tr role="row"«if not first» id="«show row»"«end»>
         «if first»
         <th role="rowheader" scope="row" id="«show row»">«if to»<a href={«bring "addressOf" from "pages"»(«bring camel to.called from "addresses"», «safe camel thing»)}>«show first as naming»</a>«else»«show first as cell»«end»</th>
@@ -48,10 +54,13 @@
         «end»
       </tr>
       {:else}
-      <tr role="row"><td role="cell" class="nothing" colspan="99">«html page.words.nothing»</td></tr>
+      <tr role="row"><td role="cell" class="nothing" colspan="99">«if find»«show find as nothing»«else»«html page.words.nothing»«end»</td></tr>
       {/each}
     </tbody>
   </table>
+  «if find»
+  «show find as further»
+  «end»
 </section>
 
 <style>

@@ -117,7 +117,7 @@ function looking() {
 
     // What isn't in a form is one all the same, if it is boxes and a button that are kept together.
     const together = new Set()
-    const inside = 'form, dialog, li, tr, article, [role=form], [role=dialog], [role=listitem], [role=row], [role=article]'
+    const inside = 'form, search, dialog, li, tr, article, [role=form], [role=search], [role=dialog], [role=listitem], [role=row], [role=article]'
     const loose = every(document.body, 'button, input, select, textarea, [role=button], [role=textbox], [role=checkbox], [role=switch]').filter((e) => !outer(e, inside) && pressed(e))
     const push = loose.filter((e) => role(e) === 'button')
     for (const box of loose) {
@@ -347,6 +347,15 @@ function looking() {
     await still()
     return { page: read().all, ...(so ? { so: JSON.parse(kept) } : {}), ...(trouble.length ? { trouble: trouble[0].split('\n')[0] } : {}) }
   }
+  /** Whether this is told to somebody who doesn't see the page. That may wait until nothing has changed for a moment. */
+  async function told(text) {
+    for (let i = 0; i < 40; i++) {
+      if (read().all.some((x) => x.k === 'alert' && x.text === text)) return true
+      await new Promise((r) => later(r, 50))
+    }
+    return false
+  }
+  const first = sessionStorage.givenLook ??= location.href // before anybody looked for anything
   /** Steps that need no mouse or keyboard, all at once, as asking a browser anything takes longer than doing it. Stops where the page has to be loaded again. */
   async function steps(all) {
     const saw = []
@@ -354,6 +363,8 @@ function looking() {
       try {
         if (what === 'see') saw.push(await see(...with_))
         else if (what === 'held') saw.push(held())
+        else if (what === 'said') saw.push(await told(...with_))
+        else if (what === 'afresh') { history.replaceState(null, '', first); if (window.given.again) await asked('again'); else return { saw, reload: i } }
         else if (what !== 'again') await asked(what, ...with_)
         else if (window.given.again) await asked('again')
         else return { saw, reload: i }
@@ -751,6 +762,7 @@ async function walk(tab, steps, trouble) {
       await e.focus()
       await e.selectOption({ index: at })
     },
+    back: () => tab.goBack(),
     key: ([key]) => tab.keyboard.press(key),
     size: ([width, height]) => tab.setViewportSize({ width, height }),
     measure: async () => { await tab.evaluate(() => look.see()); return tab.evaluate(() => look.measure()) },
@@ -760,7 +772,7 @@ async function walk(tab, steps, trouble) {
     follow: async ([place]) => { await (await hand(place)).click(); return tab.evaluate(() => look.landed()) },
   }
   const looks = ['measure', 'colours', 'tabs', 'follow']
-  const inside = ['be', 'change', 'again', 'see', 'held']
+  const inside = ['be', 'change', 'again', 'afresh', 'see', 'said', 'held']
   const plain = (why) => why.split('\n')[0].replace(/^[\w.]+: (Error: )?/, '')
   for (let i = 0; i < steps.length; i++) {
     const [what, ...with_] = steps[i]

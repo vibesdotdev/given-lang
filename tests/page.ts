@@ -7,7 +7,7 @@ import { compile } from 'svelte/compiler'
 const HEAD = /<svelte:head>\n([^]*?)<\/svelte:head>\n/
 
 /** As App.svelte has them. */
-const ORDER = ['layout.css', 'page.css', 'look.css', 'edit.css', 'pages.css']
+const ORDER = ['layout.css', 'page.css', 'look.css', 'edit.css', 'pages.css', 'find.css']
 export async function pageOf(dir: string): Promise<string> {
   // Svelte sets itself up in a file imported only for its side effects, which Bun leaves out, so the
   // page does that step itself.

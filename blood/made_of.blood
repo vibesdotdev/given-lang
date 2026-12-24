@@ -137,14 +137,12 @@ pub fn who_makes(parts: Vec<MadeOf>, what: Place) -> str {
 
 // ---- held to the app, and to what each target can do
 
-/// What a target can do. One that is still written in here says so in its folder, if it has one.
+/// What a target can do. Of those that are still written in here it is known here too.
 priv struct Able { name: str, can: Vec<str>, keeps: Vec<str> = [] }
 priv fn able_to(name: str, app: str) -> Able needs { std.sys.Env, std.sys.Fs } fails { Halt, given.english.Stopped, std.sys.IoError } {
     let all: Vec<str> = given.english.ABLE.split(" ").map { w => w.clone() }
     let t = target_of(name, app)?
     if t is .Kit { kit } { return Able { name: name.clone(), can: all.filter { w => kit.does(w) }, keeps: kit.keeps.clone() } }
-    let files = given.english.target_files(name)
-    if !files.is_empty() { let k = given.english.read_kit(files, "", name)?; return Able { name: name.clone(), can: k.can.clone(), keeps: k.keeps.clone() } }
     Able { name: name.clone(), can: if given.english.among(name, "sqlite postgres mysql") { ["rules", "keeping"] } else { ["rules"] } }
 }
 priv fn of(able: Vec<Able>, name: str) -> Able { for a in able { if a.name == name { return a.clone() } }; Able { name: name.clone(), can: [] } }
@@ -160,10 +158,9 @@ fn made_of(app: str, spec: given.english.Spec) -> Vec<MadeOf> needs { std.sys.En
     let file = beside_in(its_text(at)?, at)?
     let parts = file.parts.clone()
     if file.said.is_empty() { fail Halt { why: "$at doesn't say yet what the app is made of. Such as:\n$MADE_FORMS" } }
-    let added = build_lock(app)?
     let able: Vec<Able> = []
     for p in parts { if !(able.any { a => a.name == p.with }) {
-        if !(added.any { l => l.name == p.with }) && given.english.built_in(p.with).is_none() { fail Halt { why: "$at:${p.line} ${shown_as(p.with)} was not added to this app. If there is such a target: given add ${p.with}" } }
+        if !is_here(p.with, app)? { fail Halt { why: "$at:${p.line} ${shown_as(p.with)} ${if released_as(p.with).is_some() { "isn't added to this app yet" } else { "was not added to this app. If there is such a target" }}: ${how_to_add(p.with, app)}" } }
         able.push(able_to(p.with, app)?)
     } }
     let page = who_makes(parts, .Page)

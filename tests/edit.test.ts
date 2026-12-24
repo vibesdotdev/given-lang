@@ -153,7 +153,10 @@ describe.skipIf(!open)('in a browser', () => {
       await leave(tab)
       expect(await form(tab).count()).toBe(0)
       expect(await issue(tab)).toMatchObject({ title: 'Broken link', urgent: false })
-      expect((await tab.locator('[role=alert]').allTextContents()).join('')).toBe('')
+      // A browser says that it closed a moment after it did, and the reason goes with that.
+      const said = async () => (await tab.locator('[role=alert]').allTextContents()).join('')
+      for (let i = 0; i < 50 && await said(); i++) await Bun.sleep(20)
+      expect(await said()).toBe('')
       await button(tab).click()
       expect([await box(tab, 'Title').inputValue(), await box(tab, 'Urgent').isChecked()]).toEqual(['Broken link', false])
     }), 30_000)

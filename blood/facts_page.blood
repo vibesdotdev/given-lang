@@ -186,10 +186,12 @@ fn Spec.show_fact(s: Spec, m: Meaning, called: str, level: u64, below: bool, way
     reads.list(set)
     for c in fields { match c { .Count { set: of, .. } => reads.list(of), .Field { name } => reads.field(s, field_in(t, name)) } }
     for x in onlys { reads.list(x) }
+    let find = s.find_fact(t, set, file_name(pascal(called)), order, of, mut reads)
+    for x in s.seeks(set) { said.push(x.m.clone()) }
     let sorted = NO
     if order is .Some(o) { sorted = .Of([("by", fact(o.by)), ("kind", fact(if o.by == "id" { "number" } else { kind_name(field_in(t, o.by).kind) })), ("down", .Yes(o.down))]) }
     .Of([("kind", fact(way)), ("called", fact(called)), ("label", fact(heading(set))), ("id", fact(file_name(pascal(called)))), ("level", fact("$level")), ("below", .Yes(below)), ("says", s.says_fact(said)), ("list", s.list_fact(set)), ("all", s.list_fact(t.plural)),
-        ("thing", fact(t.name)), ("room", fact("${s.room(t, set, fields, named)}")), ("first", first), ("rest", .Many(rest)), ("controls", .Many(controls)), ("of", of.clone()), ("to", s.own_page(t.name)), ("order", sorted), ("reads", s.reads_fact(reads))])
+        ("thing", fact(t.name)), ("room", fact("${s.room(t, set, fields, named)}")), ("first", first), ("rest", .Many(rest)), ("controls", .Many(controls)), ("of", of.clone()), ("to", s.own_page(t.name)), ("order", sorted), ("find", find), ("reads", s.reads_fact(reads))])
 }
 /// What each line of the list `set` has to press and to fill in, and the page of each as well. `onlys`: the lists that say which lines.
 fn Spec.controls_fact(s: Spec, t: Thing, set: str, mut said: Vec<Meaning>, mut onlys: Vec<str>) -> Vec<given.patterns.Fact> {
@@ -234,7 +236,7 @@ fn Spec.head_fact(s: Spec) -> given.patterns.Fact {
     if any { .Of(out) } else { NO }
 }
 /// What a page says that no sentence is about. Given looks for these too.
-fn page_words() -> given.patterns.Fact { .Of([("yes", fact("yes")), ("no", fact("no")), ("nothing", fact("Nothing here.")), ("choose", fact("Choose one")), ("sections", fact("Sections")), ("actions", fact("Actions"))]) }
+fn page_words() -> given.patterns.Fact { .Of([("yes", fact("yes")), ("no", fact("no")), ("nothing", fact("Nothing here.")), ("unmatched", fact("Nothing matches.")), ("any", fact("Any")), ("sort", fact("Sort by")), ("clear", fact("Clear")), ("choose", fact("Choose one")), ("sections", fact("Sections")), ("actions", fact("Actions"))]) }
 /// `refuses`: there is something it may say no to. `clock`: things happen by themselves as time passes. `places`: where things are
 /// kept, and `asks` is what something else has to answer.
 pub fn Spec.page_facts(s: Spec, ways: Vec<(str, str)> = []) -> given.patterns.Fact {
@@ -259,7 +261,7 @@ pub fn Spec.page_facts(s: Spec, ways: Vec<(str, str)> = []) -> given.patterns.Fa
     let places: Vec<str> = []
     for p in s.places() { if !places.contains(p.1) { places.push(p.1.clone()) } }
     .Of([("title", fact(s.title())), ("look", if s.style is .Some(x) { x.look_fact() } else { NO }), ("head", s.head_fact()), ("says", s.says_fact(laid)), ("header", header), ("parts", .Many(parts)), ("reads", s.reads_fact(d.reads)), ("words", page_words()),
-        ("lists", .Many(d.lists.clone())), ("forms", .Many(d.forms.clone())), ("pieces", .Many(d.pieces.clone())), ("edits", s.edit_facts()), ("pages", .Many(told)), ("start", start), ("unnamed", .Yes(pages.all.len() > 0 && pages.all[pages.start].name.is_empty())), ("confirms", s.asked_first()), ("keeps", .Yes(keeps)), ("inlists", .Yes(s.edits().any { e => if e.0 is .Edit { set, .. } { !s.page_of(s.table(set).name) } else { false } })), ("shows", .Yes(keeps || asks_first)), ("home", fact(if pages.all.is_empty() { "" } else { s.page_label(pages.all[pages.start]) })), ("opens", .Yes(s.has_edits() || keeps || asks_first)),
+        ("lists", .Many(d.lists.clone())), ("forms", .Many(d.forms.clone())), ("pieces", .Many(d.pieces.clone())), ("edits", s.edit_facts()), ("finds", .Yes(!s.all_seeks().is_empty())), ("pages", .Many(told)), ("start", start), ("unnamed", .Yes(pages.all.len() > 0 && pages.all[pages.start].name.is_empty())), ("confirms", s.asked_first()), ("keeps", .Yes(keeps)), ("inlists", .Yes(s.edits().any { e => if e.0 is .Edit { set, .. } { !s.page_of(s.table(set).name) } else { false } })), ("shows", .Yes(keeps || asks_first)), ("home", fact(if pages.all.is_empty() { "" } else { s.page_label(pages.all[pages.start]) })), ("opens", .Yes(s.has_edits() || keeps || asks_first)),
         ("refuses", .Yes(!s.said_guards().is_empty() || !s.refuses.is_empty())), ("clock", .Yes(!s.everys.is_empty())), ("places", .Many(places.map { x => fact(x) })),
         ("asks", .Many(s.outsides.map { o => given.patterns.Fact.Of([("by", fact(o.m.by)), ("thing", fact(o.m.thing))]) }))])
 }
