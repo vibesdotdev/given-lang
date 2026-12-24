@@ -229,7 +229,7 @@ fn Way.target(mut w: Way, on: Option<Event>) -> (Some, u64) fails { Trouble } {
         if !g.many && !g.all && !refs.it && !refs.me { // "the member" is the one that belongs with it, as in the clear form
             let its: Vec<Expr> = if g.t == e.x.t { [e.x.id.clone()] } else { w.links(e.x.t, g.t).map { f => w.member(e.x, f).e } }
             if !its.is_empty() { let k = w.pick(its.len()); g.so = w.first(two(.Eq, row_id(), its[k].clone()), g.so); return (Some { from: g.from.clone(), so: g.so.clone() }, g.t) }
-            if w.links(g.t, e.x.t).is_empty() { fail w.no("a ${w.spec.things[e.x.t].name} has no ${w.spec.things[g.t].name}, so I don't know which one that is. To mean all of them, say \"all ${g.from}\"") }
+            if w.links(g.t, e.x.t).is_empty() { fail w.no("${an(w.spec.things[e.x.t].name)} has no ${w.spec.things[g.t].name}, so I don't know which one that is. To mean all of them, say \"all ${g.from}\"") }
             // Which of them, if it doesn't say, is asked in whose.blood.
             if e.owned { g.so.push(two(.Eq, get(w.link(g.t, e.x.t)?.name, var("row")), e.x.id.clone())) }
             return (Some { from: g.from.clone(), so: g.so.clone() }, g.t)
@@ -996,7 +996,7 @@ fn Way.unique(mut w: Way) fails { Trouble } {
     if w.any("overlap overlaps") {
         w.must(!same.is_empty())?
         let t: view Thing = w.spec.things[g.t]
-        if t.field("start").is_none() || t.field("end").is_none() { fail w.no("I don't know when a ${t.name} starts and ends") }
+        if t.field("start").is_none() || t.field("end").is_none() { fail w.no("I don't know when ${an(t.name)} starts and ends") }
         let conds: Vec<Expr> = [.Two { op: .Ne, a: get("id", var("a")), b: row_id() }]
         for f in same { conds.push(.Two { op: .Eq, a: get(f, var("a")), b: get(f, var("row")) }) }
         conds.push(.Two { op: .Lt, a: get("start", var("a")), b: get("end", var("row")) })
@@ -1280,7 +1280,7 @@ fn Way.show(mut w: Way) fails { Trouble } {
     w.eat(",")
     if most is .Some(m) {
         w.must(w.eat("first") && w.done())?
-        let f = w.measure(g.t, m.0) ?? { fail w.no("a ${w.spec.things[g.t].name} has no number that says how ${measured_word(m.0)} it is") }
+        let f = w.measure(g.t, m.0) ?? { fail w.no("${an(w.spec.things[g.t].name)} has no number that says how ${measured_word(m.0)} it is") }
         order = .Some(Order { by: f.name, down: m.1 })
     }
     if !w.done() { order = .Some(w.order(g.t)?) }
@@ -1306,7 +1306,7 @@ fn Way.order(mut w: Way, t: u64) -> Order fails { Trouble } {
     let aged = w.sees(0, "oldest") && w.spec.things[t].field("age").is_some()
     if amount is .Some(m) { if !w.sees(0, "newest") && (!w.sees(0, "oldest") || aged) && !(w.sees(0, "highest largest biggest lowest smallest") && w.sees_field(1, t)) && (!aged || w.pick(2) == 0) { // "most expensive first", "from cheapest to most expensive"
         w.i += if w.sees(0, "most least") { 2 } else { 1 }
-        let f = w.measure(t, m.0) ?? { fail w.no("a ${w.spec.things[t].name} has no number that says how ${measured_word(m.0)} it is") }
+        let f = w.measure(t, m.0) ?? { fail w.no("${an(w.spec.things[t].name)} has no number that says how ${measured_word(m.0)} it is") }
         if !w.eat("first") { fail w.lost() }
         if aged { w.because("By age") }
         return Order { by: f.name, down: m.1 }

@@ -7,10 +7,11 @@ import { build, given, read } from './given'
 import { dir } from './helpers'
 
 const python = resolve('examples/targets/python')
+const code = join(python, 'python.py')
 const sample = (name: string) => read(readFileSync(`samples/${name}.given`, 'utf8'))
 /** The Python target, with something changed about it. */
 const like = (from: string, to: string) => {
-  const was = readFileSync(python, 'utf8')
+  const was = readFileSync(code, 'utf8')
   expect(was).toContain(from)
   const d = dir()
   mkdirSync(d, { recursive: true })

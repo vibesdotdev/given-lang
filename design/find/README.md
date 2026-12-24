@@ -3,7 +3,6 @@
 **The criticism.** An app made by Given shows all there is, in the order its sentence says. With thirty issues that is a list. With three thousand nobody finds anything in it, and the page is slow.
 
 **The idea.** Four sentences, each about a list that is on the page. They change nothing for anyone else and nothing that is kept: only what one person is looking at.
-
 ```
 Show a search box for issues by title and author.
 Show a filter for issues by stage, urgent and author.
@@ -27,7 +26,6 @@ People also say "Let people search issues by title", "Issues can be filtered by 
 | **What was typed stays** | Nobody else's change touches it, whatever it does to the list. |
 
 A search box is part of its list, and goes where the list is put.
-
 ## Which letters are the same
 
 Capitals and accents don't count, on either side. "cafe" finds "Café", "CAFÉ" finds "cafe", "strasse" finds "Straße", "lodz" finds "Łódź". In full: both are taken apart as Unicode's NFKD does, the marks from U+0300 to U+036F
@@ -47,7 +45,12 @@ are left out, ø ł đ ħ ŧ æ œ are o l d h t ae oe, and then all are capital
   only what was asked is there. The path is [what the sentence about the page says](../pages/README.md#addresses), and nothing here changes it.
 - **Back undoes one step of looking.** A choice is a step. Typing in the box is one step, however long it took. "Show 20 more" is none, but it is kept.
 - What isn't so in an address is as if it weren't there: a stage that doesn't exist, or an order nobody said. A person who is gone stays chosen, as "person 7", and nothing matches. A field that is itself called search, sort or shown is `by.sort` there.
-- What is typed is in the address, so it is in the browser's history and in what a server writes down. For a search that nobody may see there, this isn't the sentence.
+- So what is typed is in the browser's history, and in what a server writes down.
+
+## What someone may not see
+
+A search never finds by something that is hidden from whoever searches. All of it is worked out from what they may see: the lines, how many, and the people a filter offers. A field hidden from them is as if it were empty: no word finds
+it, only "Any" has it, and in an order it comes last, both ways. Somebody hidden in an address looks the same as somebody who is gone. A field that nobody may see can't be searched, filtered or sorted by at all.
 
 ## What is refused
 
@@ -61,9 +64,7 @@ In Chromium, with 10,000 issues and 100 people, from what is done until the page
 |---|---|---|---|
 | add all of them, and show them | 2689 | 2547 | 1233 |
 | somebody changes one | 170 | 141 | 13 |
-| type a letter | | 188 | 28 |
-| type more of the word | | 32 to 98 | 18 to 26 |
-| empty the box | | 1406 | 21 |
+| type a letter, more of the word, and empty the box | | 188, 32 to 98, 1406 | 28, 18 to 26, 21 |
 | filter by stage, and by none again | | 211, 734 | 21, 20 |
 | another order | | 1266 to 1489 | 29 to 39 |
 
@@ -79,7 +80,7 @@ Then the same four sentences are one question, and the page doesn't need the res
 
 What that needs, for it to be the same sentence:
 
-1. **Who may see something is asked first,** also for the name of what it belongs to. Otherwise a search for "salary" says that there is one, by how many it finds.
+1. **Who may see something is asked first,** see above, and also for the name of what it belongs to.
 2. **The same letters.** What Postgres and MySQL take for equal differs from the above and from each other. So the server keeps each searched field a second time, folded, and looks in that with `LIKE`, with `%`, `_` and `\` taken as they
    are. Without an index made for that, a database reads all of them each time. Which index, on Postgres and on MySQL, hasn't been tried.
 3. **One order,** ending with the id, so that equal ones don't move about between "20" and "40". For a text the server needs the order of one language that is said once, as a browser sorts by whose it is.
@@ -95,7 +96,5 @@ are called, and `at`, which is what its parts of an address start with. How an a
 
 ## What stays not settled
 
-- **Several options at once** ("open or waiting"), from one date to another, and more than so much. A filter by a date or a number is refused until there is a sentence for it.
-- **Order by how many** comments something has.
-- **The best match first,** and words that are nearly right. What is found is in the order of the list, as the sentences say.
-- **One search box for several lists.**
+Several options at once ("open or waiting"), from one date to another, and more than so much (a filter by a date or a number is refused until there is a sentence for it). An order by how many comments something has. The best match first,
+and words that are nearly right. One search box for several lists.

@@ -1,0 +1,456 @@
+namespace given.english
+
+// A target from outside: a folder with a target.json that says what it is, and its files. design/targets/folder.md has all of it.
+// Whoever wrote one may have made a mistake or mean harm, so everything it says is held to its shape here, before anything is done with it.
+
+pub const MANIFEST: str = "target.json"
+// The forms of a published program that there can be targets for: see core.blood. 4 is one with several pages or a form to change something.
+const OLDEST: i64 = 3
+const NEWEST: i64 = 4
+pub const ABLE: str = "rules keeping pages sections serving asking running reading"
+/// What it can do, as it is told.
+fn able(what: str) -> str {
+    match what {
+        "rules" => "apply rules", "keeping" => "keep things", "pages" => "show pages", "sections" => "share a page with another target", "serving" => "be a server"
+        "asking" => "ask a server for changes", "running" => "run", _ => "read code back"
+    }
+}
+
+/// One file that it writes, or one for "each" of a list. `by` is a pattern, and `copy` a file that is written as it is.
+pub struct Wrote { path: str, by: str = "", copy: str = "", each: str = "", so: str = "", alone: bool = false }
+/// Something that has to be on the computer: one of these programs, and at least this version of the first.
+pub struct NeededProgram { programs: Vec<str>, least: str = "", name: str, from: str = "" }
+pub struct BuiltOn { name: str, version: str, at: str = "" }
+/// How to see what it wrote.
+pub struct Running { files: Vec<Wrote> = [], install: Vec<str> = [], installs: str = "", compiles: Vec<str> = [], start: Vec<str>, address: str = "", reloads: bool = false }
+/// How a page is put in a situation, to be looked at. Without anything to start, Given hands out the files itself.
+pub struct Looking { start: Vec<str> = [], address: str = "" }
+pub struct Kit {
+    name: str, version: str, can: Vec<str>, form: i64 = 0, keeps: Vec<str> = [], on: Vec<BuiltOn> = [], patterns: str = "", files: Vec<Wrote> = [], program: Vec<str> = [], tell: str = ""
+    inside: bool = false, // what writes it is still part of Given
+    needs: Vec<NeededProgram> = [], run: Option<Running> = .None, look: Option<Looking> = .None
+    at: str = "", all: Vec<File> = [], // the folder it is in, and everything there
+    under: Vec<Kit> = [] // those it builds on, in the order of `on`
+}
+pub fn Kit.does(k: Kit, what: str) -> bool { k.can.contains(what) || (k.under.any { u => u.does(what) }) }
+pub fn Kit.said(k: Kit) -> str { "${k.name} ${k.version}" }
+/// What it can do, in words.
+pub fn Kit.abilities(k: Kit) -> str {
+    let all: Vec<str> = []
+    for w in ABLE.split(" ") { if k.does(w) { all.push(able(w)) } }
+    listed(all, "and")
+}
+/// Every program that is ever run because of it, and by what.
+pub fn Kit.runs(k: Kit) -> Vec<(str, str)> {
+    let out: Vec<(str, str)> = []
+    if !k.program.is_empty() { out.push(("given build", std.text.join(k.program, " "))) }
+    if k.run is .Some(r) {
+        if !r.install.is_empty() { out.push(("given run", std.text.join(r.install, " "))) }
+        if !r.compiles.is_empty() { out.push(("given build and run", std.text.join(r.compiles, " "))) }
+        out.push(("given run", std.text.join(r.start, " ")))
+    }
+    out
+}
+
+// ---- names of files
+
+/// Why a file can't be called this, wherever it is written. What is fine on one computer may lead out of the folder on another.
+pub fn unsafe_path(path: str) -> Option<str> {
+    if path.is_empty() || path.len > 400 { return .Some("it has no name, or a very long one") }
+    if path.starts_with("/") { return .Some("it is outside the folder") }
+    for part in path.split("/") { if part == ".." { return .Some("it is outside the folder") } }
+    for i in 0..path.len { let b = path.byte(i); if b < 32 || b == 127 || b == '\\' || b == ':' || b == '*' || b == '?' || b == '"' || b == '<' || b == '>' || b == '|' { return .Some("it has a character in it that a file can't have everywhere") } }
+    for part in path.split("/") {
+        if part.is_empty() || part == "." || part.ends_with(".") || part.ends_with(" ") || part.starts_with(" ") { return .Some("a part of it is not a name") }
+        let low = std.text.lower(part)
+        let stem = low.split(".")[0].clone()
+        if among(stem, "con prn aux nul") || (stem.len == 4 && (stem.starts_with("com") || stem.starts_with("lpt")) && digit(stem.byte(3))) { return .Some("Windows has another use for that name") }
+        // What Git does by itself is said there, so writing it is as good as running something.
+        if low == ".git" || low.starts_with("git~") { return .Some("what is in .git can make Git run things") }
+    }
+    .None
+}
+/// Nothing that a target says can steer the terminal it is shown in, or look as if Given had said it on a line of its own.
+pub fn plain(s: str) -> str {
+    let out = std.bytes.Bytes.new()
+    for i in 0..s.len { let b = s.byte(i); out.push_byte(if b < 32 || b == 127 { ' ' } else { b }) }
+    let t = std.text.from_utf8_lossy(out)
+    // The rest of the characters that steer, and those that turn text around.
+    for x in ["\u{85}", "\u{90}", "\u{9b}", "\u{9d}", "\u{200e}", "\u{200f}", "\u{202a}", "\u{202b}", "\u{202c}", "\u{202d}", "\u{202e}", "\u{2066}", "\u{2067}", "\u{2068}", "\u{2069}"] { t = t.replace(x, " ") }
+    t
+}
+/// Everything a target wants to write, held to the folder it is written in.
+fn held_inside(files: Vec<File>, name: str) -> Vec<File> fails { Stopped } {
+    let seen: Vec<str> = []
+    let out: Vec<File> = []
+    for f in files {
+        let at = if f.path.starts_with("./") { cut(f.path, 2, f.path.len) } else { f.path.clone() }
+        if unsafe_path(at) is .Some(why) { fail Stopped { why: if why == "it is outside the folder" { "$name wants to write outside its folder: ${plain(f.path)}" } else { "$name wants to write ${plain(f.path)}, and $why." } } }
+        let low = std.text.lower(at)
+        if seen.contains(low) { fail Stopped { why: "$name wants to write $at twice. On some computers big and small letters are the same." } }
+        seen.push(low)
+        out.push(File { path: at, text: f.text.clone() })
+    }
+    out
+}
+
+// ---- the manifest
+
+struct Manifest { name: str }
+fn Manifest.wrong(p: Manifest, why: str) -> Stopped { Stopped { why: "${p.name}: ${plain(why)}" } }
+/// Only these keys. A misspelt one would otherwise do nothing, without a word.
+fn Manifest.only(p: Manifest, v: std.json.Value, keys: str, what: str) fails { Stopped } {
+    let .Object { keys: all, .. } = v else { fail p.wrong("$what should be a { … }.") }
+    for i in 0..all.len() { if !among(all[i], keys) { fail p.wrong("$what has \"${all[i]}\", which means nothing there. It can have: ${keys.replace(" ", ", ")}.") } }
+}
+fn Manifest.text(p: Manifest, v: std.json.Value, key: str, what: str) -> str fails { Stopped } {
+    let .Some(x) = given.member(v, key) else { return "" }
+    let .Str { value } = x else { fail p.wrong("\"$key\" of $what should be a text.") }
+    if plain(value) != value { fail p.wrong("\"$key\" of $what has characters in it that can't be shown.") }
+    value.clone()
+}
+fn Manifest.yes(p: Manifest, v: std.json.Value, key: str, what: str) -> bool fails { Stopped } {
+    let .Some(x) = given.member(v, key) else { return false }
+    given.truth(x) ?? { fail p.wrong("\"$key\" of $what should be true or false.") }
+}
+fn Manifest.list(p: Manifest, v: std.json.Value, key: str, what: str) -> Vec<std.json.Value> fails { Stopped } {
+    let .Some(x) = given.member(v, key) else { return [] }
+    let .List { items } = x else { fail p.wrong("\"$key\" of $what should be a list.") }
+    let out: Vec<std.json.Value> = []
+    for i in 0..items.len() { out.push(items[i].clone()) }
+    out
+}
+fn Manifest.texts(p: Manifest, v: std.json.Value, key: str, what: str) -> Vec<str> fails { Stopped } {
+    let out: Vec<str> = []
+    for x in p.list(v, key, what)? {
+        let .Str { value } = x else { fail p.wrong("\"$key\" of $what should be a list of texts.") }
+        if plain(value) != value { fail p.wrong("\"$key\" of $what has characters in it that can't be shown.") }
+        out.push(value.clone())
+    }
+    out
+}
+/// The name of something installed, and not of a file that came with a target or an app.
+fn is_program(s: str) -> bool { !s.is_empty() && !s.contains("/") && !s.contains("\\") && !s.contains(":") && !s.starts_with("-") && !s.starts_with(".") }
+fn Manifest.words(p: Manifest, v: std.json.Value, key: str, what: str) -> Vec<str> fails { Stopped } {
+    let ws = p.texts(v, key, what)?
+    if !ws.is_empty() { if !is_program(ws[0]) { fail p.wrong("\"$key\" of $what starts with \"${ws[0]}\". Say which installed program runs it, and then your file: [\"node\", \"./try.mjs\"].") } }
+    ws
+}
+/// "0.1", "0.1.0": numbers with dots between them.
+fn numbers_of(version: str) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for x in version.split(".") { if x.is_empty() || x.len > 9 { return [] }; for i in 0..x.len { if !digit(x.byte(i)) { return [] } }; out.push(std.num.parse_u64(x) ?? 0) }
+    out
+}
+/// Is this version that one, or later?
+pub fn at_least(version: str, least: str) -> bool {
+    let a = numbers_of(version)
+    let b = numbers_of(least)
+    for i in 0..b.len() { let x: u64 = if i < a.len() { a[i] } else { 0 }; if x != b[i] { return x > b[i] } }
+    !a.is_empty()
+}
+pub fn is_target_name(s: str) -> bool {
+    if s.is_empty() || s.len > 60 || !std.text.is_ascii_lower(s.byte(0)) || s.ends_with("-") { return false }
+    for i in 0..s.len { let b = s.byte(i); if !std.text.is_ascii_lower(b) && !digit(b) && b != '-' { return false } }
+    unsafe_path(s).is_none()
+}
+
+fn Manifest.wrote(p: Manifest, v: std.json.Value, k: Kit, key: str, what: str) -> Vec<Wrote> fails { Stopped } {
+    let out: Vec<Wrote> = []
+    for f in p.list(v, key, what)? {
+        let where_ = "a file in \"$key\""
+        p.only(f, "write by copy each if alone", where_)?
+        let w = Wrote { path: p.text(f, "write", where_)?, by: p.text(f, "by", where_)?, copy: p.text(f, "copy", where_)?, each: p.text(f, "each", where_)?, so: p.text(f, "if", where_)?, alone: p.yes(f, "alone", where_)? }
+        if w.path.is_empty() { fail p.wrong("$where_ doesn't say what it is called: \"write\": \"index.ts\".") }
+        if w.by.is_empty() == w.copy.is_empty() { fail p.wrong("${w.path} has to say either \"by\", which pattern writes it, or \"copy\", which file it is.") }
+        if !w.copy.is_empty() && !k.has(w.copy) { fail p.wrong("${w.path} is a copy of ${w.copy}, and there is no such file.") }
+        // One that builds on another can use its patterns, which are not known here.
+        if !w.by.is_empty() && !k.has_pattern(w.by) && k.on.is_empty() { fail p.wrong("${w.path} is written by ${w.by}, and there is no such pattern${if k.patterns.is_empty() { ", as it doesn't say in which folder its \"patterns\" are" } else { " in ${k.patterns}" }}.") }
+        if !w.each.is_empty() { let e = w.each.split(" "); if e.len() != 3 || e[1] != "in" || e[0].is_empty() || e[2].is_empty() { fail p.wrong("${w.path} is for each \"${w.each}\", which should be such as \"s in sets\".") } }
+        // The parts of a name that a pattern fills in are held to the folder when it is written.
+        if !w.path.contains("«") { if unsafe_path(w.path) is .Some(why) { fail p.wrong("it wants to write ${w.path}, and $why.") } }
+        try { given.patterns.read_pattern(w.path, w.path)? } catch { Stopped { why } => fail p.wrong(why) }
+        out.push(w)
+    }
+    out
+}
+fn Kit.has(k: Kit, path: str) -> bool { (k.all.any { f => f.path == path }) }
+/// The name of the pattern in this file, if it is one: patterns/cell.flag.svelte is cell.flag.
+fn Kit.pattern_in(k: Kit, path: str) -> Option<str> {
+    if k.patterns.is_empty() || !path.starts_with("${k.patterns}/") { return .None }
+    let name = cut(path, k.patterns.len + 1, path.len)
+    .Some(cut(name, 0, std.text.rfind(name, ".") ?? name.len))
+}
+fn Kit.has_pattern(k: Kit, name: str) -> bool {
+    for f in k.all { if k.pattern_in(f.path) is .Some(x) {
+        if x == name { return true }
+        if x == "small" { for l in f.text.split("\n") { if l.starts_with("$name = ") { return true } } }
+    } }
+    false
+}
+
+const LOCAL: str = "the \"address\" should be on this computer, at the port that Given picks: \"http://localhost:«port»/\"."
+fn local(address: str) -> bool { address.starts_with("http://localhost:«port»/") || address.starts_with("http://127.0.0.1:«port»/") }
+/// What the files of a target say it is, or what is wrong with it. `called` is what to call it until its name is known.
+pub fn read_kit(all: Vec<File>, at: str, called: str) -> Kit fails { Stopped } {
+    let p = Manifest { name: plain(called) }
+    let text = ""
+    for f in all { if f.path == MANIFEST { text = f.text.clone() } }
+    if std.text.trim(text).is_empty() { fail p.wrong("there is no $MANIFEST in it, or it is empty. That says what a target is.") }
+    let v = std.json.decode_value_bytes(text, 32) ?? { fail p.wrong("its $MANIFEST is not JSON.") }
+    let me = MANIFEST
+    p.only(v, "name version form can keeps on patterns files program tell inside needs run look says", me)?
+    let k = Kit { name: p.text(v, "name", me)?, version: p.text(v, "version", me)?, can: p.texts(v, "can", me)?, keeps: p.texts(v, "keeps", me)?, at: at.clone(), all: all.clone() }
+    if !is_target_name(k.name) { fail p.wrong("its \"name\" is \"${k.name}\". It should be small letters, numbers and -, such as \"my-target\".") }
+    p.name = k.name.clone()
+    if numbers_of(k.version).len() != 3 { fail p.wrong("its \"version\" is \"${k.version}\". It should be three numbers, such as \"0.1.0\".") }
+    let .Some(made_for) = given.member(v, "form") else { fail p.wrong("it doesn't say which \"form\" of a program it was made for. This given has forms $OLDEST and $NEWEST.") }
+    let form = given.number(made_for) ?? { fail p.wrong("\"form\" should be a number.") }
+    if form > NEWEST { fail p.wrong("${k.version} was made for form $form of a program, and this given has forms $OLDEST and $NEWEST. A newer given may know it.") }
+    if form < OLDEST { fail p.wrong("${k.version} was made for form $form of a program, and this given has forms $OLDEST and $NEWEST. It takes a newer version of ${k.name}.") }
+    k.form = form
+    for c in k.can { if !among(c, ABLE) { fail p.wrong("it says it can do \"$c\". What a target can do is: ${ABLE.replace(" ", ", ")}.") } }
+    if k.can.is_empty() { fail p.wrong("it doesn't say what it \"can\" do: ${ABLE.replace(" ", ", ")}.") }
+    if k.can.contains("serving") && k.keeps.is_empty() { fail p.wrong("it can be a server, and doesn't say what it \"keeps\" things in, such as [\"sqlite\"].") }
+    if given.member(v, "on") is .Some(on) {
+        let .Object { keys, values } = on else { fail p.wrong("\"on\" should name what it builds on: {\"typescript\": {\"version\": \"0.1\"}}.") }
+        for i in 0..keys.len() {
+            let what = "\"on\" ${keys[i]}"
+            p.only(values[i], "version at", what)?
+            let b = BuiltOn { name: keys[i].clone(), version: p.text(values[i], "version", what)?, at: p.text(values[i], "at", what)? }
+            if !is_target_name(b.name) || b.name == k.name { fail p.wrong("it can't build on \"${b.name}\".") }
+            if numbers_of(b.version).is_empty() { fail p.wrong("it builds on ${b.name}, and should say from which \"version\", such as \"0.1\".") }
+            if !b.at.is_empty() { if unsafe_path(b.at) is .Some(why) { fail p.wrong("it puts what ${b.name} writes in ${b.at}, and $why.") } }
+            k.on.push(b)
+        }
+    }
+    k.patterns = p.text(v, "patterns", me)?
+    if !k.patterns.is_empty() && k.patterns != "patterns" { fail p.wrong("its \"patterns\" are in ${k.patterns}. They should be in a folder called patterns.") }
+    if !k.patterns.is_empty() && !(k.all.any { f => f.path.starts_with("${k.patterns}/") }) { fail p.wrong("its patterns should be in ${k.patterns}, and there is nothing there.") }
+    for f in k.all { if k.pattern_in(f.path) is .Some(x) {
+        try { let _ = if x == "small" { given.patterns.read_small(f.text)?.len() } else { given.patterns.read_pattern(x, f.text)?.parts.len() }; } catch { Stopped { why } => fail p.wrong(why) }
+    } }
+    k.files = p.wrote(v, k, "files", me)?
+    k.program = p.words(v, "program", me)?
+    k.tell = p.text(v, "tell", me)?
+    if !k.tell.is_empty() && !k.has_pattern(k.tell) { fail p.wrong("it wants to \"tell\" its program what ${k.tell} writes, and there is no such pattern.") }
+    k.inside = p.yes(v, "inside", me)?
+    for w in k.program { if w.starts_with("./") { if !k.has(cut(w, 2, w.len)) { fail p.wrong("its program is ${cut(w, 2, w.len)}, and there is no such file.") } } }
+    if k.files.is_empty() && k.program.is_empty() && !k.inside && k.on.is_empty() { fail p.wrong("it says no way to write anything: \"patterns\" and \"files\", or a \"program\".") }
+    for x in p.list(v, "needs", me)? {
+        let what = "something in \"needs\""
+        p.only(x, "program or least name from", what)?
+        let programs: Vec<str> = [p.text(x, "program", what)?]
+        for o in p.texts(x, "or", what)? { programs.push(o.clone()) }
+        let n = NeededProgram { programs, least: p.text(x, "least", what)?, name: p.text(x, "name", what)?, from: p.text(x, "from", what)? }
+        for w in n.programs { if !is_program(w) { fail p.wrong("$what has to be the name of a program: {\"program\": \"node\", \"name\": \"Node\", \"least\": \"22.18\"}.") } }
+        if !n.least.is_empty() && numbers_of(n.least).is_empty() { fail p.wrong("it needs ${n.programs[0]} from \"${n.least}\", which is not a version, such as \"22.18\".") }
+        if n.name.is_empty() { n.name = n.programs[0].clone() }
+        if !n.from.is_empty() && !n.from.starts_with("https://") { fail p.wrong("where to get ${n.name} should start with https://.") }
+        k.needs.push(n)
+    }
+    if given.member(v, "run") is .Some(r) {
+        let what = "\"run\""
+        p.only(r, "files install installs compiles start address reloads", what)?
+        let run = Running { files: p.wrote(r, k, "files", what)?, install: p.words(r, "install", what)?, installs: p.text(r, "installs", what)?, compiles: p.words(r, "compiles", what)?, start: p.words(r, "start", what)?, address: p.text(r, "address", what)?, reloads: p.yes(r, "reloads", what)? }
+        if run.start.is_empty() { fail p.wrong("\"run\" doesn't say how to \"start\" it, such as [\"node\", \"./server.mjs\"].") }
+        if !run.installs.is_empty() { if unsafe_path(run.installs) is .Some(why) { fail p.wrong("installing makes ${run.installs}, and $why.") } }
+        if !run.address.is_empty() && !local(run.address) { fail p.wrong(LOCAL) }
+        for f in run.files { if !f.each.is_empty() || f.alone { fail p.wrong("${f.path} is in \"run\", where there is only one of each.") } }
+        for w in run.start { try { given.patterns.read_pattern("start", w)? } catch { Stopped { why } => fail p.wrong(why) } }
+        k.run = .Some(run)
+    }
+    if given.member(v, "look") is .Some(l) {
+        let what = "\"look\""
+        if l is .Bool { value } {
+            // At the address where it runs, which has to be one.
+            if value {
+                let .Some(r) = k.run else { fail p.wrong("\"look\" is true, and it doesn't say how to \"run\".") }
+                if r.address.is_empty() { fail p.wrong("\"look\" is true, and \"run\" has no \"address\".") }
+                k.look = .Some(Looking { start: r.start.clone(), address: r.address.clone() })
+            }
+        } else {
+            p.only(l, "start address", what)?
+            let look = Looking { start: p.words(l, "start", what)?, address: p.text(l, "address", what)? }
+            if look.start.is_empty() != look.address.is_empty() { fail p.wrong("\"look\" should have both \"start\" and \"address\", or neither.") }
+            if !look.address.is_empty() && !local(look.address) { fail p.wrong(LOCAL) }
+            k.look = .Some(look)
+        }
+    }
+    if k.can.contains("running") != k.run.is_some() { fail p.wrong(if k.run.is_some() { "it says how to \"run\", and not that it can do \"running\"." } else { "it says that it can do \"running\", and not how to \"run\"." }) }
+    k
+}
+
+// ---- a target in a folder, in one file, and its hash
+
+const MOST_FILES: u64 = 2000
+const MOST_BYTES: u64 = 20000000
+/// What is not part of a target, whatever folder it is in.
+fn left_out(name: str) -> bool { name.starts_with(".") || name == "node_modules" || name == "__pycache__" }
+fn collect(top: str, within: str, mut size: u64, mut out: Vec<File>, name: str) needs { std.sys.Fs } fails { Stopped, std.sys.IoError } {
+    for e in std.sys.Fs.list(if within.is_empty() { top.clone() } else { "$top/$within" })? {
+        if left_out(e.name) { continue }
+        let path = if within.is_empty() { e.name.clone() } else { "$within/${e.name}" }
+        if unsafe_path(path) is .Some(why) { fail Stopped { why: "$name has ${plain(path)}, and $why." } }
+        let s = std.sys.Fs.lstat("$top/$path")?
+        if s.kind is .Dir { collect(top, path, mut size, mut out, name)?; continue }
+        // What a link leads to can be anything on this computer, and can change after it was looked at.
+        if !(s.kind is .File) { fail Stopped { why: "$name has $path, which is a link or something else that isn't a file. A target has only files." } }
+        size += s.len
+        if out.len() >= MOST_FILES || size > MOST_BYTES { fail Stopped { why: "$name has more than $MOST_FILES files or ${MOST_BYTES / 1000000} MB in it. That is no target." } }
+        let text = try { std.sys.Fs.read_text("$top/$path")? } catch { std.Malformed { .. } => fail Stopped { why: "$name has $path, which is not a text. A target has only texts." }, _ => ? }
+        // Git may write lines another way on Windows, and it is the same target all the same.
+        out.push(File { path, text: text.replace("\r\n", "\n") })
+    }
+}
+/// What somebody made themselves: patterns/ beside the app, for every target, and before those patterns/svelte/ for that one alone.
+pub fn own_patterns(beside: str, name: str) -> Vec<File> needs { std.sys.Fs } fails { Stopped, std.sys.IoError } {
+    let top = "$beside/patterns"
+    if !std.sys.Fs.exists(top)? { return [] }
+    let all = folder_files(top)?
+    let out = within(all, "$name/")
+    for f in all { if !f.path.contains("/") && !(out.any { x => x.path == f.path }) { out.push(f.clone()) } }
+    out
+}
+/// Everything in a target's folder.
+pub fn folder_files(at: str) -> Vec<File> needs { std.sys.Fs } fails { Stopped, std.sys.IoError } {
+    let out: Vec<File> = []
+    let size: u64 = 0
+    collect(at, "", mut size, mut out, base_name(at))?
+    out.sort_by { (a: File, b: File) -> Ordering => a.path.cmp(b.path) }
+    out
+}
+/// The same for the same files, wherever they are and however they came.
+pub fn files_hash(files: Vec<File>) -> str {
+    let b = std.bytes.Bytes.new()
+    b.push_str("given target 1\n")
+    let all = files.clone()
+    all.sort_by { (a: File, b: File) -> Ordering => a.path.cmp(b.path) }
+    for f in all { b.push_str("${f.path.len} ${f.path}\n${f.text.len} "); b.push_str(f.text); b.push_str("\n") } // with how long each is, so that nothing can pass for something else
+    std.enc.hex_32(std.crypto.sha256(b))
+}
+/// A target as one file. It is JSON and not an archive: there are no links, owners or places in it to be fooled by.
+pub fn packed(files: Vec<File>) -> str {
+    let j = Json.new()
+    j.open('{')
+    j.key("given target")
+    j.number(1)
+    j.key("files")
+    j.open('[')
+    for f in files { j.open('{'); j.says("path", f.path); j.says("text", f.text); j.close('}') }
+    j.close(']')
+    j.close('}')
+    "${std.text.from_utf8_lossy(spaced(j.out))}\n"
+}
+pub fn unpacked(text: [u8], name: str) -> Vec<File> fails { Stopped } {
+    if text.len > MOST_BYTES { fail Stopped { why: "$name is bigger than ${MOST_BYTES / 1000000} MB. That is no target." } }
+    let v = std.json.decode_value_bytes(text, 32) ?? { fail Stopped { why: "What is at $name is not a target." } }
+    let one: i64 = if given.member(v, "given target") is .Some(x) { given.number(x) ?? 0 } else { 0 }
+    if one > 1 { fail Stopped { why: "$name was packed by a newer given." } }
+    if one != 1 { fail Stopped { why: "What is at $name is not a target." } }
+    let out: Vec<File> = []
+    try { for f in given.items(given.need(v, "files")?)? { out.push(File { path: given.text_of(f, "path")?, text: given.text_of(f, "text")? }) } } catch { given.Odd { what } => fail Stopped { why: "What is at $name is not a target: $what." } }
+    if out.len() > MOST_FILES { fail Stopped { why: "$name has more than $MOST_FILES files in it. That is no target." } }
+    let same = held_inside(out, name)?
+    same.sort_by { (a: File, b: File) -> Ordering => a.path.cmp(b.path) }
+    same
+}
+
+// ---- what it writes, and who tries it
+
+/// Of what it needs, only what `given build` runs: getting and starting an app takes more.
+fn Kit.to_build(k: Kit) -> Vec<NeededProgram> { k.needs.filter { n => !k.program.is_empty() && n.programs.contains(k.program[0]) } }
+/// It and all it builds on, as made_from takes them.
+fn Kit.every(k: Kit, mut out: Vec<(str, Vec<File>)>) {
+    if (out.any { x => x.0 == k.name }) { return }
+    out.push((k.name.clone(), k.all.clone()))
+    for u in k.under { u.every(mut out) }
+}
+fn Kit.written(k: Kit, spec: Spec, own: Vec<File>, ways: Vec<(str, str)>) -> Vec<File> fails { Stopped } {
+    let all: Vec<(str, Vec<File>)> = []
+    k.every(mut all)
+    spec.made_with(all, own, ways)?
+}
+fn Kit.units(k: Kit, spec: Spec, own: Vec<File>, ways: Vec<(str, str)>) -> Vec<File> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd } {
+    if !k.files.is_empty() { return held_inside(k.written(spec, own, ways)?, k.name)? }
+    let out: Vec<File> = []
+    for i in 0..k.under.len() { for f in k.under[i].units(spec, own, ways)? { out.push(File { path: if k.on[i].at.is_empty() { f.path.clone() } else { "${k.on[i].at}/${f.path}" }, text: f.text.clone() }) } }
+    if !k.program.is_empty() { spec.held_to_form(k.name, k.form >= 4 || !k.can.contains("pages"), k.can.contains("finding"))?; for f in generated(spec, k.asked(), k.name)? { out.push(f.clone()) } }
+    held_inside(out, k.name)?
+}
+/// Who tries what was written, and where that is: the target itself, or else the one it builds on.
+fn Kit.tries(k: Kit, dir: str) -> Option<(Kit, str)> {
+    if !k.program.is_empty() { return .Some((k.clone(), dir.clone())) }
+    for i in 0..k.under.len() { if k.under[i].tries(if k.on[i].at.is_empty() { dir.clone() } else { "$dir/${k.on[i].at}" }) is .Some(x) { return .Some(x) } }
+    .None
+}
+fn Kit.asked(k: Kit) -> Who { .Words { words: k.program.map { w => if w.starts_with("./") { "${k.at}/${cut(w, 2, w.len)}" } else { w.clone() } }, needs: k.to_build() } }
+
+/// Its patterns, and after those the ones of what it builds on.
+fn Kit.its_patterns(k: Kit) -> given.patterns.Patterns fails { Stopped } {
+    let all: Vec<(str, Vec<File>)> = []
+    k.every(mut all)
+    let out: Vec<given.patterns.Pattern> = []
+    for t in all { out.append_move(given.patterns.patterns_in(within(t.1, "patterns/"))?) }
+    given.patterns.Patterns.of(out)?
+}
+/// Text with nothing in it but the gaps that a target.json can have.
+pub fn gaps_filled(text: str, known: Vec<(str, given.patterns.Fact)>) -> str fails { Stopped } { given.patterns.filled(given.patterns.Patterns.of([])?, text, known)? }
+
+/// What its program is told besides the program: how it calls things, say, which only its patterns know.
+fn Kit.told(k: Kit, spec: Spec) -> str fails { Stopped } {
+    if k.tell.is_empty() { return "" }
+    let patterns = k.its_patterns()?
+    given.patterns.written_by(patterns, k.tell, .Of([]), if spec.all_facts() is .Of(known) { known.clone() } else { [] })?
+}
+
+/// The files that go around what was written, so that it runs. `known` is what they can say: the app's name, and the folder it was written in.
+pub fn Kit.around(k: Kit, known: Vec<(str, given.patterns.Fact)>) -> Vec<File> fails { Stopped } {
+    let .Some(r) = k.run else { return [] }
+    let patterns = k.its_patterns()?
+    let out: Vec<File> = []
+    for w in r.files {
+        if !w.so.is_empty() { if given.patterns.filled(patterns, "«if ${w.so}»yes«end»", known)?.is_empty() { continue } }
+        let text = ""
+        if w.copy.is_empty() { text = given.patterns.written_by(patterns, w.by, .Of([]), known)? } else { for f in k.all { if f.path == w.copy { text = f.text.clone() } } }
+        out.push(File { path: given.patterns.filled(patterns, w.path, known)?, text })
+    }
+    held_inside(out, k.name)?
+}
+
+/// How something is asked: a file that is run as it is, or an installed program with words after it.
+pub enum Who { Itself { path: str }, Words { words: Vec<str>, needs: Vec<NeededProgram> } }
+
+/// Where the program by this name is, or another that does as well, or what is missing. Only `asking` runs anything: the program, to say its version.
+fn found_program(program: str, needs: Vec<NeededProgram>, asking: bool) -> (str, str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let first = std.sys.which(program, .AllowScripts) ?? ""
+    let i = needs.find_index({ n => n.programs.contains(program) }) ?? { return (first.clone(), if first.is_empty() { "$program, which is not here" } else { "" }) }
+    let n = needs[i].clone()
+    let old = ""
+    if !first.is_empty() && asking && !n.least.is_empty() {
+        let has = version_said(try { run(first, ["--version"], "", std.bytes.Bytes.new())?.out } catch { std.sys.IoError { .. } => "" })
+        if !has.is_empty() && !at_least(has, n.least) { old = has; first = "" }
+    }
+    if !first.is_empty() { return (first, "") }
+    for x in n.programs { if x != program { if std.sys.which(x, .AllowScripts) is .Some(at) { return (at.clone(), "") } } }
+    ("", "${n.name}${if n.least.is_empty() { "" } else { " ${n.least} or later" }}, ${if old.is_empty() { "which is not here" } else { "and what is here is $old" }}${if n.from.is_empty() { "" } else { ": ${n.from}" }}")
+}
+/// Everything that is not on this computer.
+pub fn missing(needs: Vec<NeededProgram>, asking: bool) -> Vec<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let out: Vec<str> = []
+    for n in needs { let gone = found_program(n.programs[0], needs, asking).1.clone(); if !gone.is_empty() { out.push(gone) } }
+    out
+}
+/// The first thing in a text that looks like a version.
+fn version_said(s: str) -> str {
+    let i: u64 = 0
+    while i < s.len {
+        if !digit(s.byte(i)) { i += 1; continue }
+        let end = i
+        while end < s.len && (digit(s.byte(end)) || (s.byte(end) == '.' && end + 1 < s.len && digit(s.byte(end + 1)))) { end += 1 }
+        let x = cut(s, i, end)
+        if x.contains(".") { return x }
+        i = end
+    }
+    ""
+}

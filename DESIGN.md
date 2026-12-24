@@ -405,7 +405,11 @@ has to be shown, in the right words.
 - **It is an option, not a part of every build,** because a build can't need a browser. Playwright is used if it is
   there. The tests do this for every sample, and break pages in 67 ways to see that each is noticed: 32 in what they show and do, and
   35 in where things are.
-- **It is for the Svelte made here.** It knows how these pages are laid out, so it can't be pointed at just any page.
+- **It is for any page.** It looks for what a person or a screen reader finds: headings, lists, labels, buttons, links. So a list may be a table or a row of cards, and
+  what the page is made of doesn't matter. `given look app.given DIR` holds a page you wrote yourself to the sentences. [design/targets/looking.md](design/targets/looking.md)
+  says how a page is started and put in a situation, what is looked for, and what is not seen. The page made here in Svelte is started like any other. The tests do it for one
+  app written by hand in five ways, from tables to `<div>`s with roles, and break those too.
+- **What the page keeps has to be right too,** and not only what it shows, after everything that is done by hand.
 
 The markup is plain HTML: a `section` with a heading for each list, a `ul` of what is in it, a `dl` for its columns, and a
 label for every box. `page.css` is how that looks until you say otherwise: light and dark, on a phone or a wide screen.
@@ -413,6 +417,11 @@ Everything in it is in a layer, so any style of your own wins. Once you have cha
 can be emptied, because `layout.css` keeps what the sentences and the next part promise. `page.ts` does three things that markup can't: it says a refusal
 again when it is the same one, keeps the place of whoever uses a keyboard when the thing they were on goes away, and keeps what a link or
 the Tab key goes to out from under a header that stays.
+
+### Finding things
+
+`Show a search box for issues by title and author.`, `Show a filter for issues by stage.`, `Show a way to sort issues by due.` and `Show 20 issues at a time.` say how one person looks at a list that is on the page.
+They change nothing that is kept, so nothing else that is checked depends on them. [Their design](https://github.com/vibesdotdev/given-lang/blob/main/design/find/README.md) says what each promises.
 
 ### A form to change something
 
@@ -458,7 +467,8 @@ the most the checker had, and with names of 62 letters without a space:
 
 ## Targets from anywhere
 
-Six targets live here: Blood, TypeScript, Svelte, SQLite, Postgres and MySQL. Any other is a program: `given build app.given --to ./my-target`. It reads one JSON
+Six targets live here: Blood, TypeScript, Svelte, SQLite, Postgres and MySQL. Any other is a program, or
+[a folder that says what it is](design/targets/folder.md) and can come from elsewhere with `given add`: `given build app.given --to ./my-target`. The program reads one JSON
 message from its input, writes one answer and stops, so it can be written in anything.
 
 | Sent | Answered with |
@@ -469,7 +479,7 @@ message from its input, writes one answer and stops, so it can be written in any
 - **A target is not trusted.** It is accepted when it agrees with the checker on every change tried: the same
   things afterwards, the same numbers and sets, and a sentence that says no where one should. So a person or a model
   can write one. This is testing, as bounded as the rest, and says nothing about what a page looks like.
-- **[examples/targets/python](examples/targets/python) is one,** in about 200 lines, and agrees on every sample. It is
+- **[examples/targets/python](https://github.com/vibesdotdev/given-lang/tree/main/examples/targets/python) is one,** in about 200 lines, and agrees on every sample. It is
   written against nothing but the message, which is how we know that the message says enough.
 - The ones that live here go through the same comparison, but are given the middle form instead of the published one.
   Their code has to stay close to the wording, so that it reads well and can be lifted back into sentences.
@@ -615,7 +625,7 @@ all of it is the same. The sentence has to stop exactly what the code stops: `te
   nothing about whether a page is pleasant to use.
 - **The Blood target reuses the lowest free id,** which a real system should not do.
 - **Sayable, and written by no target yet:** pages with addresses of their own, a form behind a button, and asking before something is removed.
-- **Not sayable yet:** menus and tabs, keeping a field secret, today's date and times of day, searching, grids and turns, and numbered lists. `samples/` has one app for each,
+- **Not sayable yet:** menus and tabs, keeping a field secret, today's date and times of day, grids and turns, and numbered lists. `samples/` has one app for each,
   and `tests/samples.test.ts` lists which are waiting.
 - **Lifting knows a handful of common patterns** and reads only TypeScript and Svelte.
 
@@ -650,7 +660,7 @@ after what it is made from, which nothing ever finished reading. With one progra
 | Building for SQLite, Postgres and MySQL | done, and tried on the real database with whatever is there to reach it |
 | Looking at data files | done |
 | Lifting | done. TypeScript and Svelte are read by the parsers of [blood-runes](https://github.com/aewing/blood-runes), which are built in |
-| Trying a page in a real browser, with `--look` | done. What should be there is worked out in Blood. A script with Playwright, run by Node or Bun, does what it is told and says what it sees |
+| Trying a page in a real browser, with `--look` | done. What should be there is worked out in Blood. A script with Playwright, run by Node or Bun, does what it is told and says what it finds, on any page |
 | Making loose English clear | done: `given fmt` |
 
 ## Open questions

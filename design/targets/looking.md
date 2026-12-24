@@ -1,0 +1,86 @@
+# Looking at a page
+
+`given look app.given DIR` opens any page in a browser and holds it to the sentences. `given build … --look` does the same with what was just written. It
+doesn't matter who made the page or in what: Given looks for what a person or a screen reader finds. So a page has two things to do: **be started**, and **let itself be
+put in a situation**.
+
+## How a page is started
+
+If the folder has an `index.html` and no `look.json`, nothing has to be started: Given hands out the files. Otherwise `look.json` says how. A
+target is to say the same under `look` in its manifest, which isn't connected yet:
+
+```json
+{ "start": ["node", "serve.mjs", "«port»"], "address": "http://127.0.0.1:«port»/" }
+```
+
+- `start` is run in that folder, without a shell. `«port»` is a port that is free, and the program may be in any language.
+- The page is ready as soon as something answers at `address`. It is opened there with `?given-look` after it, so that a page can leave out the next part for everybody else.
+- That program can do anything you can, so read `look.json` before looking at somebody else's page.
+- When Given is done it stops the program, whose input ends then too.
+
+## How a page is put in a situation
+
+The page sets `window.given`, with three functions, or four. Each may give a promise, and has 10 seconds.
+
+| | |
+|---|---|
+| `be(world, me)` | This is everything there is, and this is who is asking (0 is nobody). Nothing was refused yet. |
+| `now()` | Gives `{ world }`: everything there is, as the page or its server keeps it. It answers **after** the page has done and drawn whatever was asked before. |
+| `change(what)` | Makes a change that nobody can make by hand on this page: a row that comes from elsewhere, or time going by. The page has to follow. |
+| `again()` | Every form is as if the page was just opened. Without it the page is loaded again, which takes longer. |
+
+`world` and `what` are in Given's own words, the ones in the sentences, and are the same as for any [target](https://github.com/vibesdotdev/given-lang/blob/main/blood/build.blood):
+
+```js
+be({ users: [{ id: 1, 'last-name': 'Lovelace', admin: false }] }, 1)
+change({ do: 'set', set: 'users', id: 1, with: { admin: true } }) // or add, remove, answer, press, tick
+```
+
+What is added next gets the lowest `id` that is free. Time stands still but for a `tick`.
+
+That is all of it. The page Given writes in Svelte is started and asked like this too, by [svelte.mjs](https://github.com/vibesdotdev/given-lang/blob/main/blood/files/svelte.mjs), and has no other way in.
+[tests/pages](https://github.com/vibesdotdev/given-lang/tree/main/tests/pages) has five more, written by hand, and `tests/seen.test.ts` breaks those in more than 40 ways.
+
+Two pages that the patterns in [looks](looks) make were tried once, and are not in the tests: the cards for `samples/repairs.given`, which passed as they are, and the same page in
+React. That one was refused for what its patterns leave out (a header that doesn't stay, and hides what a link goes to), and
+passed with that and the keeping of one's place for the keyboard added. For React, `now()` has to wait until it has drawn.
+
+## What is looked for
+
+| A sentence has | A page has | Also fine |
+|---|---|---|
+| what the page is called | a heading of level 1 | `role="heading"` with `aria-level` |
+| a list | `<ul>`, `<ol>` with its `<li>`, a heading before it or a name of its own | a `<table>` with a caption, an `<article>` for each, `role="list"`, `feed` or `grid` |
+| a field of a line, or a number | its label and its value, next to each other | the value first, the head of a table's column, a label only a screen reader finds |
+| a box | a box with a label: around it, beside it with `for`, or `aria-label` | `role="checkbox"` or `"switch"`, radio buttons for a choice, a box that is only drawn |
+| something to look for in a list | `<div role="search" aria-label="Find issues">` with the boxes, before the list, and how many were found in `role="status"` | a `<search>` or a `<form>` of that name |
+| a form | a `<form>` with that name, or with a button of that name | boxes and a button that are kept together, `role="form"`, an open dialog |
+| a button | a `<button>` that says so | `role="button"`, a picture with a name, "Remove Ada" for "Remove" |
+| a section | a `<section>` named by its heading | any region or group with that name |
+| the header, the main part | `<header>`, `<main>` | `role="banner"`, `role="main"` |
+| a refusal | `role="alert"`, with the words of the sentence somewhere in it | any live region |
+
+- **What is not there for the eye is not there:** hidden, without a size, cut to nothing or off the page. A label may be there for screen readers only. A value may too, if something is drawn in its place.
+- **In order:** the parts of the page, and the lines of a list. Within a line or a form the order is free.
+- **Everything that can be used has to come from a sentence.** One button or box more is wrong, as nobody knows what it may do. A link more is fine.
+- **Other words are fine as long as they stay the same.** "Nobody here yet" is. "3 people", where no sentence says to show that, is not: nothing holds it to anything. The same goes for words from a row.
+- **Numbers and dates as people write them.** 1234 may be 1,234, 1.234 or 1 234. A date is as it is kept, or in a `<time datetime="2026-02-27">27 February 2026</time>`, and anything else in `<data value="…">`. That is only believed if the text has the same day or the same digits.
+- **After each thing done by hand, `now()` has to agree as well.** So a field that is saved wrong is noticed even where nothing shows it.
+
+## What is taken for granted
+
+- **Everything is on one page, and there from the start.** What opens after a click isn't found: a menu, a tab, a dialog with the form in it.
+- **A list shows all its lines,** or as many as "Show 20 issues at a time." says, with a button "Show 20 more". Pages of ten that no sentence asked for, or lines that are only made when they are scrolled to, count as missing.
+- **A line is found by its place,** once all lines were compared, so two can have the same name. They are the list's own: a form for a new one that is itself a line of the list counts as one line too many.
+- **A box in a list counts as soon as it is left, or on Enter.** One with a "Save" beside it has a button that no sentence knows.
+- **A list and its heading, or a value and its label, are neighbours.** A label that is a picture without a name is none, and neither is a placeholder.
+- **yes and no are said as "yes" and "no",** to the eye or to a screen reader, or with a box that can't be changed.
+- **`window.given` tells the truth.** If `now()` answers before the page has drawn, the page looks wrong. If `be` does more than it is asked, what is seen isn't what people get.
+
+## What it can't see
+
+- Whether a page is pleasant, or clear to someone who doesn't know it. Colours that are hard to read, and boxes that are too small to press, aren't measured.
+- What is drawn: on a `<canvas>`, in a picture, or by a stylesheet (`content: "…"`). Inside an `<iframe>` or a closed shadow root there is nothing to find.
+- A list that opens on a click and is made of something else than `<select>` or radio buttons. It is found as a box to choose from without anything in it, and so refused.
+- Other browsers. It is Chromium, at 360 by 640 and at 1280 by 800, for someone who asked for less movement.
+- Changes it didn't try. It is about 150 of them, some of every kind in every place.

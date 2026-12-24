@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Club</title>
+<style>
+  body { font: 16px/1.5 system-ui; margin: 0; overflow-wrap: anywhere }
+  main { max-width: 60rem; margin: auto; padding: 1rem }
+  .big strong { display: block; font-size: 3rem; line-height: 1 }
+  .cards { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)) }
+  article { border: 1px solid; border-radius: 1rem; padding: 1rem; min-width: 0 }
+  article h3 { margin: 0; text-transform: uppercase }
+  .badge { background: #ddd; border-radius: 1rem; padding: 0 .5rem }
+  .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+  form { display: grid; gap: .5rem; max-width: 24rem }
+  form > * { min-width: 0 }
+  input:not([type=radio], [type=checkbox]), select { max-width: 100%; box-sizing: border-box }
+</style>
+<main>
+  <h1>Club</h1>
+  <p class="intro">Everybody plays <em>on Sunday</em>.</p>
+  <p class="big"><strong id="many">0</strong> playing now</p>
+  <button type="button" id="again">Start again</button>
+
+  <form aria-labelledby="new">
+    <h2 id="new">Add player</h2>
+    <label>Name <span aria-hidden="true">*</span> <input name="name" autocomplete="off"></label>
+    <label>Joined <input name="joined" type="date"></label>
+    <label>Score <input name="score" type="number" step="1" required></label>
+    <fieldset>
+      <legend>Role</legend>
+      <label><input type="radio" name="role" value="guest" checked> guest</label>
+      <label><input type="radio" name="role" value="member"> member</label>
+      <label><input type="radio" name="role" value="captain"> captain</label>
+    </fieldset>
+    <label><input name="playing" type="checkbox"> Playing</label>
+    <label>Team <select name="team" required></select></label>
+    <button>Join the club</button>
+  </form>
+
+  <h2 id="players">Players</h2>
+  <div class="cards" id="cards"></div>
+  <h2 id="active">Active players</h2>
+  <div class="cards" id="on"></div>
+  <p role="alert" id="why"></p>
+</main>
+<script type="module">
+  import { add, again, byName, given, listen, playing, refused, remove, set, team, world } from './store.js'
+  import { draw, safe } from './draw.js'
+  const $ = (id) => document.getElementById(id)
+  const day = (d) => (d ? `<time datetime="${d}">${new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}</time>` : 'some day')
+  const hands = (p) => `
+    <p><label><input type="checkbox" data-key="playing ${p.id}" ${p.playing ? 'checked' : ''}> Playing</label></p>
+    <p><label>Score <input type="number" required step="1" data-key="score ${p.id}" value="${p.score}"></label></p>
+    ${p.playing ? `<button data-key="rest ${p.id}">Rest</button>` : ''}
+    <button data-key="remove ${p.id}" aria-label="Remove ${safe(p.name)}">✕</button>`
+  const card = (p) => `<article aria-label="${safe(p.name)}">
+    <p><span class="badge">${p.role}</span> <span class="hidden">role</span></p>
+    <h3>${safe(p.name)}</h3>
+    <p>Joined ${day(p.joined)}</p>
+    <p><b>${p.score.toLocaleString('en-US')}</b> <small>score</small></p>
+    <p><svg width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="8" /></svg><span class="hidden">Team</span> ${safe(team(p))}</p>${hands(p)}
+  </article>`
+  listen(() => {
+    $('many').textContent = playing().length
+    draw($('cards'), byName(world.players).map(card).join('') || '<p>Nobody has joined yet.</p>', $('players'))
+    draw($('on'), playing().map((p) => `<article><h3>${safe(p.name)}</h3>${hands(p)}</article>`).join(''), $('active'))
+    const choice = document.forms[0].team
+    const was = choice.value
+    choice.innerHTML = `<option value="">Pick a team…</option>${world.teams.map((t) => `<option value="${t.id}">${safe(t.name)}</option>`).join('')}`
+    if (world.teams.some((t) => String(t.id) === was)) choice.value = was
+    $('why').replaceChildren(refused)
+  })
+  document.querySelector('main').addEventListener('click', ({ target }) => {
+    const [what, id] = target.closest('button')?.dataset.key?.split(' ') ?? []
+    if (what === 'rest') set(+id, { playing: false })
+    if (what === 'remove') remove(+id)
+  })
+  document.querySelector('main').addEventListener('change', ({ target }) => {
+    const [what, id] = target.dataset.key?.split(' ') ?? []
+    if (what === 'playing') set(+id, { playing: target.checked })
+    if (what === 'score' && target.reportValidity()) set(+id, { score: target.valueAsNumber })
+  })
+  $('again').onclick = again
+  document.forms[0].onsubmit = (e) => {
+    e.preventDefault()
+    const f = e.target.elements
+    if (add({ name: f.name.value, joined: f.joined.value, score: f.score.valueAsNumber, role: f.role.value, playing: f.playing.checked, team: +f.team.value })) e.target.reset()
+  }
+  window.given = given
+</script>
+</html>

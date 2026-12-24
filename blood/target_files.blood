@@ -65,7 +65,8 @@ pub fn made_from(targets: Vec<(str, Vec<File>)>, own: Vec<File>, facts: given.pa
     }
     let all: Vec<File> = [] // what something builds on comes before it
     for i in 0..theirs.len() { all.append_move(theirs[theirs.len() - 1 - i].clone()) }
-    all
+    // Only now is every gap filled in, and what was put there may lead out of the folder.
+    held_inside(all, if targets.is_empty() { "It" } else { targets[0].0 })?
 }
 fn within(files: Vec<File>, folder: str) -> Vec<File> {
     let out: Vec<File> = []
@@ -78,9 +79,7 @@ pub fn Spec.made_by(s: Spec, names: Vec<str>, own: Vec<File> = [], ways: Vec<(st
 /// The same for targets that are anywhere. One that shows pages, and knows only a form from before there could be several, would leave
 /// out what it doesn't know. So nothing is written.
 pub fn Spec.made_with(s: Spec, targets: Vec<(str, Vec<File>)>, own: Vec<File> = [], ways: Vec<(str, str)> = []) -> Vec<File> fails { Stopped } {
-    let beyond = s.beyond_one_page()
-    let sought = s.sought_after()
-    if (!beyond.is_empty() || !sought.is_empty()) && targets.len() > 0 {
+    if !(s.beyond_one_page().is_empty() && s.sought_after().is_empty()) && targets.len() > 0 {
         let name = targets[0].0.clone()
         for f in targets[0].1 { if f.path == "target.json" {
             let all = std.json.decode_value_bytes(f.text, 16) ?? { fail odd_target(name, "can't be read as JSON.") }
@@ -91,15 +90,19 @@ pub fn Spec.made_with(s: Spec, targets: Vec<(str, Vec<File>)>, own: Vec<File> = 
                 if given.member(all, "form") is .Some(x) { knows = given.number(x)? >= 4 }
                 if given.member(all, "can") is .Some(can) { for x in given.items(can)? { if given.text(x)? == "pages" { shows = true }; if given.text(x)? == "finding" { finds = true } } }
             } catch { given.Odd { what } => fail odd_target(name, "is not as it should be: $what.") }
-            if !finds { beyond.append_move(sought.clone()) } else if beyond.is_empty() { knows = true }
-            if shows && !knows {
-                let why = ""
-                for x in beyond { why.push("\n  Statement ${x.n}: ${x.why}") }
-                fail Stopped { why: "Pages by the target $name can't have these yet, so nothing was written:$why" }
-            }
+            s.held_to_form(name, knows || !shows, finds)?
         } }
     }
     made_from(targets, own, s.all_facts(ways))?
+}
+fn Spec.held_to_form(s: Spec, name: str, knows: bool, finds: bool) fails { Stopped } {
+    if knows { return }
+    let beyond = s.beyond_one_page()
+    if !finds { beyond.append_move(s.sought_after()) }
+    if beyond.is_empty() { return }
+    let why = ""
+    for x in beyond { why.push("\n  Statement ${x.n}: ${x.why}") }
+    fail Stopped { why: "Pages by the target $name can't have these yet, so nothing was written:$why" }
 }
 /// All there is to ask for in a pattern.
 pub fn Spec.all_facts(s: Spec, ways: Vec<(str, str)> = []) -> given.patterns.Fact { .Of([("logic", s.logic_fact()), ("page", s.page_facts(ways))]) }

@@ -161,7 +161,7 @@ What the sample doesn't show: an app that is not at the start of its site, and w
 
 - **Going somewhere after a change,** such as to an issue that was just added.
 - **An address inside another:** "/teams/3/issues/7", and what is there when issue 7 is of another team.
-- **What someone looked for in the address,** so that a search can be sent to somebody. It comes with search.
+- **What someone looked for in the address,** so that a search can be sent to somebody. It is there, as `?issues.search=…`: see [finding things](../find/README.md#in-the-address).
 - **What else goes along** when something is removed. "Remove "Broken link" and its 4 comments?" can be worked out from the rules, and would be better.
 - **One thing on two pages.** It can be shown twice, but then `Put` doesn't know which.
 - **Telling two people that they typed in the same box.** The last to save wins, and the first isn't told.
