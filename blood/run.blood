@@ -79,7 +79,7 @@ priv fn rebuilt(k: given.english.Kit, path: str, dir: str, upto: u64, first: boo
         if known == .Holds { lock.statements = given.english.meanings_of(spec)? }
         save(path, lock)?
         if known == .Holds {
-            let b = given.english.build(spec, .Kit { kit: k.clone() }, "$dir/${k.name}", mut lock, upto, "$dir/.given/${k.name}", given.english.own_patterns(folder_of(path), k.name)?)?
+            let b = given.english.build(dressed(path, spec)?, .Kit { kit: k.clone() }, "$dir/${k.name}", mut lock, upto, "$dir/.given/${k.name}", given.english.own_patterns(folder_of(path), k.name)?)?
             if !b.wrong.is_empty() { fail Halt { why: "${p.with(31, "What ${k.name} wrote does not do what the sentences say:")}\n${b.wrong}" } }
             if !b.broken.is_empty() { fail Halt { why: "${p.with(31, "What ${k.name} would write can't be made into an app:")}\n  ${b.broken}" } }
             save(path, lock)?

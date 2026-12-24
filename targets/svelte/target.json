@@ -2,7 +2,7 @@
   "name": "svelte",
   "version": "0.2.0",
   "form": 4,
-  "can": ["rules", "pages", "running"],
+  "can": ["rules", "pages", "looks", "running"],
   "on": { "typescript": { "version": "0.1", "at": "logic" } },
   "patterns": "patterns",
   "ways": { "component.list": ["cards", "table"] },
@@ -21,6 +21,7 @@
     { "write": "Ask.svelte", "copy": "files/Ask.svelte", "if": "page.confirms" },
     { "write": "layout.css", "copy": "files/layout.css" },
     { "write": "page.css", "copy": "files/page.css" },
+    { "write": "look.css", "by": "look", "if": "page.look" },
     { "write": "page.ts", "copy": "files/page.ts" },
     { "write": "App.svelte", "by": "app", "if": "not page.pages" },
     { "write": "App.svelte", "by": "app-pages", "if": "page.pages" }

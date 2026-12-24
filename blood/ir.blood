@@ -178,6 +178,9 @@ pub struct Spec {
     page: Vec<Own<Meaning>> = [],
     buttons: Vec<Own<Button>> = [],
     examples: Vec<Own<Example>> = [],
+    // From the file beside it, as none of this changes what the app does: how the page looks, and lists that it shows in another way.
+    style: Option<Style> = .None,
+    ways: Vec<(str, str)> = [],
 }
 
 /// Has this a place of its own on the page? A button that each of a set has is wherever they are.

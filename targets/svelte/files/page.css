@@ -11,18 +11,35 @@
     --line: light-dark(#dcdde0, #35373b);
     --edge: light-dark(#80848a, #7d8187);
     --card: light-dark(#ffffff, #1f2123);
-    --corner: .375rem;
+    --card-line: var(--line);
     --button: light-dark(#f3f4f5, #26282b);
     --strong: light-dark(#1f5aa8, #9cc3f5);
     --on-strong: light-dark(#ffffff, #10233a);
     --wrong: light-dark(#8c1d18, #ffb4ab);
     --on-wrong: light-dark(#fdeceb, #3b1512);
+    --danger: light-dark(#a8201a, #ffa99f);
+    --on-danger: light-dark(#ffffff, #3b0f0b);
+    --strong-edge: var(--strong);
+    --focus: var(--strong-edge);
+    --link: var(--strong);
+    --heading: var(--ink);
+    --header: var(--paper);
+    --on-header: var(--ink);
+    --header-link: var(--link);
+    --header-line: var(--line);
+    --corner: .375rem;
+    --shadow: none;
+    --space: 1;
+    --type: system-ui, sans-serif;
+    --heading-type: var(--type);
+    --size: 100%;
   }
-  body { margin: 0; background: var(--paper); color: var(--ink); font: 1rem/1.5 system-ui, sans-serif; overflow-wrap: anywhere; }
+  html { font-size: var(--size); }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 1rem/1.5 var(--type); overflow-wrap: anywhere; }
 
   /* One column, and lists beside each other where there is room for them. A section is laid out as a page is. */
-  main, .group { display: grid; grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); gap: 1.75rem 2.5rem; align-items: start; --columns: 1; }
-  main { box-sizing: border-box; max-width: 42rem; margin: 0 auto; padding: clamp(1.25rem, 5vw, 3rem) clamp(1rem, 5vw, 2rem); }
+  main, .group { display: grid; grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); gap: calc(1.75rem * var(--space)) calc(2.5rem * var(--space)); align-items: start; --columns: 1; }
+  main { box-sizing: border-box; max-width: 42rem; margin: 0 auto; padding: calc(clamp(1.25rem, 5vw, 3rem) * var(--space)) clamp(1rem, 5vw, 2rem); }
   main > *, .group > * { margin: 0; }
   main > :not(section), .group > :not(section), .group { grid-column: 1 / -1; }
   section:not(.group) { width: 100%; max-width: 42rem; }
@@ -32,16 +49,17 @@
   }
   @media (min-width: 64rem) { :is(main, :not(.beside) > .group):has(> section:not(.group) ~ section:not(.group) ~ section:not(.group)) { --columns: 3; } }
 
+  h1, h2, h3 { font-family: var(--heading-type); color: var(--heading); }
   h1 { font-size: 1.75rem; line-height: 1.2; }
   h2, h3 { margin: 0 0 .5rem; font-size: 1.125rem; line-height: 1.3; }
   .group > h2 { margin: 0; font-size: 1.5rem; }
   main > .group ~ .group { margin-top: 1.25rem; }
   h3 { font-size: 1rem; }
-  a { color: var(--strong); text-underline-offset: .2em; }
+  a { color: var(--link); text-underline-offset: .2em; }
   a:hover { text-decoration-thickness: 2px; }
 
   /* A bar, wherever the app is put on a page: what the page is called, ways to go, and then the rest at the other end while it fits. */
-  header:has(~ main) { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem 1.5rem; padding: .5rem max(clamp(1rem, 5vw, 2rem), 50vw - 36rem); background: var(--paper); border-bottom: 1px solid var(--line); }
+  header:has(~ main) { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem 1.5rem; padding: .5rem max(clamp(1rem, 5vw, 2rem), 50vw - 36rem); background: var(--header); color: var(--on-header); border-bottom: 1px solid var(--header-line); --link: var(--header-link); --heading: var(--on-header); --quiet: var(--on-header); --focus: var(--on-header); }
   header:has(~ main) > * { margin: 0; }
   header:has(~ main) h1 { margin-right: auto; font-size: 1.125rem; }
   nav ul { display: flex; flex-wrap: wrap; gap: 0 1.25rem; border: 0; }
@@ -53,9 +71,9 @@
   output { font-weight: 600; font-variant-numeric: tabular-nums; }
 
   ul { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
-  li { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; padding: .625rem 0; border-bottom: 1px solid var(--line); }
+  li { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; padding: calc(.625rem * var(--space)) 0; border-bottom: 1px solid var(--line); }
   li > span { flex: 1 1 8rem; }
-  li > span:has(+ dl) { flex-basis: 100%; margin-bottom: -.375rem; font-weight: 600; }
+  li > span:has(+ dl) { flex-basis: 100%; margin-bottom: -.375rem; font-family: var(--heading-type); font-weight: 600; }
   li > span:empty::before, dd:empty::before { content: '—'; color: var(--quiet); }
   li:not(:has(*)) { color: var(--quiet); }
   dl { flex: 2 1 12rem; display: flex; flex-wrap: wrap; gap: 0 1rem; margin: 0; }
@@ -67,15 +85,18 @@
   form label { flex: 1 1 12rem; max-width: 26rem; display: grid; gap: .25rem; }
   li label { display: inline-flex; align-items: center; gap: .5rem; }
   label:has([type='checkbox']) { flex: none; display: inline-flex; align-items: center; gap: .5rem; min-height: 2.5rem; }
-  button, input, select { box-sizing: border-box; min-height: 2.5rem; min-width: 0; max-width: 100%; border: 1px solid var(--edge); border-radius: var(--corner); padding: .375rem .75rem; background: var(--paper); color: inherit; font: inherit; }
+  button, input, select { box-sizing: border-box; min-height: 2.5rem; min-width: 0; max-width: 100%; border: 1px solid var(--edge); border-radius: var(--corner); padding: .375rem .75rem; background: var(--paper); color: var(--ink); font: inherit; }
   button { background: var(--button); cursor: pointer; }
   button:hover { border-color: currentColor; }
-  form button { background: var(--strong); border-color: var(--strong); color: var(--on-strong); font-weight: 600; }
+  form button { background: var(--strong); border-color: var(--strong-edge); color: var(--on-strong); font-weight: 600; }
+  /* What can't be undone has a mark, and where it is asked about, it is red as well. */
+  .removes::before { content: ''; display: inline-block; width: .875em; height: .875em; margin-right: .375rem; vertical-align: -.0625em; background: currentColor; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round' d='M2.5 4h11M6 4V2h4v2M4 4l.7 10h6.6L12 4M6.6 7v4M9.4 7v4'/%3E%3C/svg%3E") center / contain no-repeat; }
+  [role='alertdialog'] .removes { background: var(--danger); border-color: var(--danger); color: var(--on-danger); font-weight: 600; }
   form :is(input, select) { width: 100%; }
   li :is(input, select) { max-width: 10rem; }
   li input[type='number'] { max-width: 6rem; }
-  input[type='checkbox'] { flex: none; width: 1.25rem; min-height: 0; height: 1.25rem; margin: 0; accent-color: var(--strong); }
-  :focus-visible, [type='date']:focus-within { outline: 3px solid var(--strong); outline-offset: 2px; }
+  input[type='checkbox'] { flex: none; width: 1.25rem; min-height: 0; height: 1.25rem; margin: 0; accent-color: var(--strong-edge); }
+  :focus-visible, [type='date']:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; }
   :is(h2, h3):focus { outline: none; }
   @media (pointer: coarse) { button, input, select, label:has([type='checkbox']), nav a, p > a { min-height: 2.75rem; } }
 

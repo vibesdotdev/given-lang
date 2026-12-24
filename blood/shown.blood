@@ -65,6 +65,7 @@ fn Spec.ways_said(s: Spec, ways: Vec<(str, str)>) -> Vec<(str, str, str)> {
 /// The patterns of whoever makes the app, with those that are only called what a way is, such as tickets.svelte, in the place where the target looks
 /// for it. Fails when the page shows something in a way that nobody has.
 fn Spec.with_ways(s: Spec, targets: Vec<(str, Vec<File>)>, own: Vec<File>, ways: Vec<(str, str)>) -> Vec<File> fails { Stopped } {
+    let ways = if ways.is_empty() { s.ways.clone() } else { ways.clone() }
     let of = ""
     let has: Vec<str> = ["list"]
     for t in targets { for w in ways_in(t.1) { if of.is_empty() { of = w.of.clone() }; if w.of == of { for x in w.has { if !has.contains(x) { has.push(x.clone()) } } } } }

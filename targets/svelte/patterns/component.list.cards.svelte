@@ -43,11 +43,11 @@
 
 <style>
   @layer given {
-    .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap: 1rem; border: 0; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap: calc(1rem * var(--space, 1)); border: 0; }
     /* Not every card has all of these. */
     .cards :global {
-      > li { display: flex; flex-direction: column; align-items: stretch; gap: .75rem; padding: 1.125rem 1.25rem; border: 1px solid var(--line); border-radius: calc(var(--corner) * 1.5); background: var(--card); }
-      > li > strong { font-size: 1.125rem; line-height: 1.3; }
+      > li { display: flex; flex-direction: column; align-items: stretch; gap: .75rem; padding: calc(1.125rem * var(--space, 1)) calc(1.25rem * var(--space, 1)); border: 1px solid var(--card-line, var(--line)); box-shadow: var(--shadow, none); border-radius: calc(var(--corner) * 1.5); background: var(--card); }
+      > li > strong { font-family: var(--heading-type, inherit); font-size: 1.125rem; line-height: 1.3; }
       dl { flex: 1; display: grid; align-content: start; gap: .5rem; }
       dl > div { display: block; }
       dt { font-size: .8125rem; line-height: 1.4; }

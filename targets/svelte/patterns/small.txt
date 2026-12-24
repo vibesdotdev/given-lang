@@ -20,7 +20,7 @@ part.words = <p«show below»>«html text»</p>
 part.number = <p«show below»>«html number.label»: <output>{$«show number as number»}</output></p>
 part.value = <p«show below»>«html field.label»: <output>«show field as valued»</output></p>
 part.line = <p«show below»>«each p in parts»«show p as pressed»«between» «end»</p>
-pressed.press = <button onclick={() => «if page.confirms»«bring "asks" from "ask"»(() => «show button as button»())«else»«show button as button»()«end»}>«html label»</button>
+pressed.press = <button«show marked» onclick={() => «if page.confirms»«bring "asks" from "ask"»(() => «show button as button»())«else»«show button as button»()«end»}>«html label»</button>
 pressed.link = <a href="«attr to»">«html label»</a>
 
 # What the only one there is says to a person
@@ -29,6 +29,7 @@ valued = {«show this as value»}
 value.flag = $«show list as list»[0]?.«camel name» ? '«page.words.yes»' : '«page.words.no»'
 value.ref = «if to.shown»$«show to as list».find((x) => x.id === $«show list as list»[0]?.«camel name»)?.«camel to.shown»«else»$«show list as list»[0]?.«camel name»«end»
 value = $«show list as list»[0]?.«camel name»
+marked = «if removes» class="removes"«end»
 
 # In a line of a list. "row" is what the first column is called, so that a button can say which one it is about.
 row = «id»_{«safe camel thing».id}
@@ -50,7 +51,7 @@ sorted = .toSorted((a, b) => «if down»b.«camel by» - a.«camel by»«else»a
 side.number =  class="amount"
 side.count =  class="amount"
 side = «""»
-control.press = <button aria-describedby="«show row»" onclick={() => «if page.confirms»«bring "asks" from "ask"»(() => «show button as button»(«safe camel thing».id))«else»«show button as button»(«safe camel thing».id)«end»}>«html label»</button>
+control.press = <button«show marked» aria-describedby="«show row»" onclick={() => «if page.confirms»«bring "asks" from "ask"»(() => «show button as button»(«safe camel thing».id))«else»«show button as button»(«safe camel thing».id)«end»}>«html label»</button>
 control.change = «show field as change»
 
 # Boxes in a line. A refused change must not stay on the screen as if it had happened, so the box is set to what is so now.
@@ -96,3 +97,21 @@ choices = «each o in options»<option>«o»</option>«end»
 typed = «if kind is "number"» type="number" required«else if kind is "date"» type="date"«end»
 
 # What the logic calls these
+
+# What the words for a look come to. The rest of look.css is colours.
+corner.square = 0rem
+corner.slightly-round = .375rem
+corner.round = .75rem
+corner.very-round = 1.25rem
+space.little = .7
+space.much = 1.45
+type-of.plain = system-ui, sans-serif
+type-of.serif = 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, 'Noto Serif', serif
+type-of.typewriter = ui-monospace, 'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', monospace
+type-of.rounded = ui-rounded, 'SF Pro Rounded', 'Hiragino Maru Gothic ProN', 'Arial Rounded MT Bold', Nunito, Quicksand, system-ui, sans-serif
+size.small = 93.75%
+size.large = 112.5%
+shadow.shadows = --card-line: transparent; --shadow: 0 1px 2px rgb(0 0 0 / .1), 0 6px 20px rgb(0 0 0 / .1);
+shadow.no-shadows = --shadow: none;
+line.no-lines = --line: transparent; --card-line: transparent; --header-line: transparent;
+line.lines = --card-line: var(--line);

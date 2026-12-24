@@ -1,0 +1,148 @@
+namespace given.english
+
+// What was asked for, put together, and from that a colour for every part of a page, by day and by night. What someone said stays as they said
+// it, or is refused when it can't be read. What nobody said is moved until it can be.
+
+/// All that was said about how the page looks. What is empty was not said.
+pub struct Style {
+    says: Vec<str> = [], ink: Option<Tint> = .None, paper: Option<Tint> = .None, night_ink: Option<Tint> = .None, night_paper: Option<Tint> = .None
+    buttons: Option<Tint> = .None, on_buttons: Option<Tint> = .None, header: Option<Tint> = .None, on_header: Option<Tint> = .None, headings: Option<Tint> = .None, links: Option<Tint> = .None
+    always: str = "", corners: str = "", space: str = "", type: str = "", headings_type: str = "", size: str = "", shadows: str = "", lines: str = ""
+}
+priv fn first_of(mut was: str, how: str, what: str) fails { NoLook } { if !was.is_empty() { fail NoLook { why: "$what was said before", hint: "Keep one of the two." } }; was = how.clone() }
+priv fn first_tint(mut was: Option<Tint>, now: Option<Tint>, what: str) fails { NoLook } {
+    if now is .Some(t) { if was is .Some(x) { fail NoLook { why: "the colour of $what was said before: ${x.said}", hint: "Keep one of the two." } }; was = .Some(t.clone()) }
+}
+/// Adds what one sentence asks for.
+pub fn Style.takes(mut s: Style, all: Vec<Wish>) fails { NoLook } {
+    for w in all { match w {
+        .Colours { of, ink, paper } => match of {
+            "night" => { first_tint(mut s.night_ink, ink, "the text at night")?; first_tint(mut s.night_paper, paper, "the background at night")? }
+            "buttons" => { first_tint(mut s.on_buttons, ink, "the text on buttons")?; first_tint(mut s.buttons, paper, "buttons")? }
+            "header" => { first_tint(mut s.on_header, ink, "the text in the header")?; first_tint(mut s.header, paper, "the header")? }
+            "headings" => { first_tint(mut s.headings, ink, "headings")?; if paper.is_some() { fail NoLook { why: "headings are on the page, so they can't have a background of their own", hint: "Such as: Headings are rust." } } }
+            "links" => { first_tint(mut s.links, ink, "links")?; if paper.is_some() { fail NoLook { why: "links are on the page, so they can't have a background of their own", hint: "Such as: Links are blue." } } }
+            _ => { first_tint(mut s.ink, ink, "the text")?; first_tint(mut s.paper, paper, "the background")? }
+        }
+        .Always { how } => first_of(mut s.always, how, "light or dark")?
+        .Corners { how } => first_of(mut s.corners, how, "what corners are like")?
+        .Space { how } => first_of(mut s.space, how, "how much space there is")?
+        .Type { how, of } => if of.is_empty() { first_of(mut s.type, how, "what the type is like")? } else { first_of(mut s.headings_type, how, "what the type of headings is like")? }
+        .Size { how } => first_of(mut s.size, how, "how large the type is")?
+        .Shadows { how } => first_of(mut s.shadows, how, "whether there are shadows")?
+        .Lines { how } => first_of(mut s.lines, how, "whether there are lines")?
+    } }
+    for x in say_wishes(all) { s.says.push(x.clone()) }
+}
+
+// ---- what can't be read is refused
+
+/// The same colour, darker or lighter, as somebody could have said it, or else black or white. Each was tried.
+priv fn better(ink: Tint, on: Colour) -> Tint {
+    let base = ink.said.clone()
+    for s in ["very dark ", "very light ", "dark ", "light ", "pale "] { if base.starts_with(s) { base = cut(base, s.len, base.len); break } }
+    if !base.starts_with("#") {
+        for shade in if on.is_dark() { ["light", "pale"] } else { ["dark", "very dark"] } {
+            if tint_at("$shade $base".split(" ").map { w => w.clone() }, 0) is .Some((t, long)) { if contrast(t.colour, on) >= FOR_WORDS { return t } }
+        }
+    }
+    if contrast(BLACK, on) > contrast(WHITE, on) { Tint { said: "black", colour: Colour { r: 17, g: 17, b: 17 } } } else { Tint { said: "white", colour: WHITE } }
+}
+priv fn can_be_read(ink: Tint, on: Tint, known: bool, of: str) fails { NoLook } {
+    let n = contrast(ink.colour, on.colour)
+    if n >= FOR_WORDS { return }
+    let try_ = better(ink, on.colour)
+    fail NoLook { of: of.clone(), why: "${ink.said} can't be read on ${on.said}${if known { "" } else { ", which is what is behind it" }}: the contrast is ${as_ratio(n)} to 1, and words need 4.5",
+        hint: "${capital(try_.said)} on ${on.said} can: ${as_ratio(contrast(try_.colour, on.colour))} to 1." }
+}
+priv const PLAIN_PAPER: Colour = WHITE
+priv const PLAIN_INK: Colour = Colour { r: 29, g: 30, b: 32 }
+priv const PLAIN_STRONG: Colour = Colour { r: 31, g: 90, b: 168 }
+priv const RED: Colour = Colour { r: 176, g: 32, b: 26 }
+
+pub fn Style.held(s: Style) fails { NoLook } {
+    let paper = s.paper ?? Tint { said: "white", colour: PLAIN_PAPER }
+    let known = s.paper.is_some()
+    if s.ink is .Some(x) { can_be_read(x, paper, known, "page")? }
+    if s.headings is .Some(x) { can_be_read(x, paper, known, "headings")? }
+    if s.links is .Some(x) { can_be_read(x, paper, known, "links")? }
+    if s.on_header is .Some(x) { can_be_read(x, s.header ?? paper, s.header.is_some() || known, "header")? }
+    if s.on_buttons is .Some(x) { if s.buttons is .Some(b) { can_be_read(x, b, true, "buttons")? } else { fail NoLook { of: "buttons", why: "it doesn't say which colour is behind the text on buttons", hint: "Such as: Buttons are ${x.said} on blue." } } }
+    if s.night_ink is .Some(x) { if s.night_paper is .Some(b) { can_be_read(x, b, true, "night")? } else { fail NoLook { of: "night", why: "it doesn't say which colour is behind the text at night", hint: "Such as: At night, the page is ${x.said} on black." } } }
+    if s.night_paper.is_some() && !s.always.is_empty() { fail NoLook { of: "night", why: "the page is always ${s.always}, so it has no other colours at night", hint: "Leave one of the two out." } }
+}
+pub fn Style.has_colours(s: Style) -> bool { s.ink.is_some() || s.paper.is_some() || s.night_paper.is_some() || s.buttons.is_some() || s.header.is_some() || s.headings.is_some() || s.links.is_some() }
+
+// ---- a colour for every part
+
+/// What a page is made of, once. `strong`: what the button of a form is filled with. `wrong`: why something was refused. `danger`: what removes.
+pub struct Shades { all: Vec<(str, Colour)> = [] }
+pub fn Shades.of(s: Shades, name: str) -> Colour { for x in s.all { if x.0 == name { return x.1 } }; BLACK }
+priv fn colour_of(t: Option<Tint>) -> Option<Colour> { if t is .Some(x) { .Some(x.colour) } else { .None } }
+priv fn colour_or(t: Option<Tint>, or_: Colour) -> Colour { if t is .Some(x) { x.colour } else { or_ } }
+
+/// What is written on something that is filled with a colour.
+priv fn words_on(fill: Colour, paper: Colour) -> Colour {
+    let white = if paper.is_dark() { paper.as_light(0.97) } else { WHITE }
+    if contrast(white, fill) >= FOR_WORDS { white } else { fill.as_light(0.2, 0.5).read_on([fill], FOR_WORDS) }
+}
+priv fn shades(paper: Colour, ink: Colour, strong: Colour, on_strong: Option<Colour>, header: Option<Colour>, on_header: Option<Colour>, heading: Option<Colour>, link: Option<Colour>) -> Shades {
+    let dark = paper.is_dark()
+    let light = paper.looks().light
+    // A card is a little lighter than what it lies on, unless there is nothing lighter.
+    let card = paper.as_light(light + (if dark { 0.035 } else { (1.0 - light) * 0.6 }))
+    if contrast(ink, card) < FOR_WORDS { card = paper }
+    let button = paper.mixed(ink, 0.06)
+    if contrast(ink, button) < FOR_WORDS { button = paper }
+    let on: Vec<Colour> = [paper, card]
+    let everywhere: Vec<Colour> = [paper, card, button]
+    let edge = ink.mixed(paper, 0.45).read_on(everywhere, FOR_EDGES)
+    let head = header ?? paper
+    let on_head = on_header ?? { if header.is_none() { ink } else if contrast(paper, head) >= FOR_WORDS { paper } else if contrast(ink, head) >= FOR_WORDS { ink } else { paper.read_on([head], FOR_WORDS) } }
+    let on_wrong = RED.as_light(if dark { 0.26 } else { 0.95 }, 1.0, if dark { 0.06 } else { 0.02 })
+    let danger = RED.read_on(everywhere, FOR_WORDS)
+    Shades { all: [
+        ("paper", paper), ("ink", ink), ("quiet", ink.mixed(paper, 0.3).read_on(everywhere, FOR_WORDS)), ("line", paper.mixed(ink, 0.16)), ("edge", edge), ("card", card), ("button", button)
+        ("strong", strong), ("on-strong", on_strong ?? words_on(strong, paper)), ("strong-edge", strong.read_on(on, FOR_EDGES))
+        ("link", (link ?? strong).read_on(on, FOR_WORDS)), ("heading", (heading ?? ink).read_on(on, FOR_WORDS))
+        ("header", head), ("on-header", on_head), ("header-link", if header.is_none() { (link ?? strong).read_on([head], FOR_WORDS) } else { on_head }), ("header-line", if header.is_none() { paper.mixed(ink, 0.16) } else { head })
+        ("wrong", RED.read_on([paper, on_wrong], FOR_WORDS)), ("on-wrong", on_wrong), ("danger", danger), ("on-danger", words_on(danger, paper))
+    ] }
+}
+pub fn Style.by_day(s: Style) -> Shades {
+    let paper = colour_or(s.paper, PLAIN_PAPER)
+    let ink = if s.ink is .Some(x) { x.colour } else if s.paper.is_none() { PLAIN_INK } else { paper.as_light(if paper.is_dark() { 0.95 } else { 0.24 }, 1.0, 0.03).read_on([paper], 700) }
+    s.shaded(paper, ink, false)
+}
+/// The colour of what is pressed is the one of the text when nobody said another, if that is one, or blue.
+priv fn Style.shaded(s: Style, paper: Colour, ink: Colour, night: bool) -> Shades {
+    let day_ink = colour_or(s.ink, PLAIN_INK)
+    let own = if day_ink.strength() >= 0.05 { day_ink } else { PLAIN_STRONG }
+    let strong = colour_or(s.buttons, own)
+    let on: Option<Colour> = if s.on_buttons is .Some(x) { .Some(x.colour) } else { .None }
+    if s.buttons.is_none() && paper.is_dark() { strong = (if own.strength() >= 0.05 { own } else { ink }).as_light(0.8, 1.0, 0.13) }
+    if s.buttons.is_some() && night && contrast(strong, paper) < FOR_EDGES { strong = strong.read_on([paper], FOR_EDGES); if on is .Some(x) { on = .Some(x.read_on([strong], FOR_WORDS)) } }
+    let header: Option<Colour> = if s.header is .Some(x) { .Some(if night && !x.colour.is_dark() { x.colour.as_light(0.32) } else { x.colour }) } else { .None }
+    let on_header: Option<Colour> = if s.on_header is .Some(x) { .Some(if header is .Some(h) { x.colour.read_on([h], FOR_WORDS) } else { x.colour.read_on([paper], FOR_WORDS) }) } else { .None }
+    shades(paper, ink, strong, on, header, on_header, colour_of(s.headings), colour_of(s.links))
+}
+/// Said, or else made from the day: its text gives the colour of the dark, and its background that of the words. A page that is dark by day stays so.
+pub fn Style.by_night(s: Style) -> Shades {
+    if s.night_paper is .Some(p) { return s.shaded(p.colour, if s.night_ink is .Some(x) { x.colour } else { p.colour.as_light(if p.colour.is_dark() { 0.95 } else { 0.24 }, 1.0, 0.03).read_on([p.colour], 700) }, true) }
+    let day = colour_or(s.paper, PLAIN_PAPER)
+    if day.is_dark() { return s.by_day() }
+    let ink = colour_or(s.ink, PLAIN_INK)
+    let from = if ink.strength() >= 0.03 { ink } else { day }
+    let paper = from.as_light(0.215, 1.0, 0.035)
+    s.shaded(paper, day.as_light(0.94, 1.0, 0.03).read_on([paper], 700), true)
+}
+
+priv fn word(how: str) -> given.patterns.Fact { if how.is_empty() || how == "normal" { NO } else { .Of([("kind", fact(how.replace("a lot of", "much").replace(" ", "-")))]) } }
+/// What a target gets of it: every colour by day and by night, and the rest in the words it was said in.
+fn Style.look_fact(s: Style) -> given.patterns.Fact {
+    let colours: Vec<given.patterns.Fact> = []
+    if s.has_colours() { let day = s.by_day(); let night = s.by_night(); for c in day.all { colours.push(.Of([("name", fact(c.0)), ("day", fact(c.1.as_hex())), ("night", fact(night.of(c.0).as_hex()))])) } }
+    let dark = s.has_colours() && colour_or(s.paper, PLAIN_PAPER).is_dark() && s.night_paper.is_none()
+    .Of([("says", .Many(s.says.map { x => fact("$x.") })), ("scheme", word(if !s.always.is_empty() { s.always } else if dark { "dark" } else { "" })), ("colours", .Many(colours)),
+        ("corners", word(s.corners)), ("space", word(s.space)), ("type", word(s.type)), ("headings", word(s.headings_type)), ("size", word(s.size)), ("shadows", word(s.shadows)), ("lines", word(s.lines))])
+}

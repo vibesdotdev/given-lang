@@ -59,12 +59,12 @@
     table { width: 100%; border-collapse: collapse; }
     /* Not every table has all of these. */
     table :global {
-      th, td { padding: .625rem .75rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
+      th, td { padding: calc(.625rem * var(--space, 1)) .75rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
       :is(th, td):first-child { padding-left: 0; }
       :is(th, td):last-child { padding-right: 0; }
       thead th { padding-block: .375rem; color: var(--quiet); font-size: .8125rem; font-weight: 600; vertical-align: bottom; }
       thead th { overflow-wrap: break-word; }
-      tbody th { font-weight: 600; }
+      tbody th { font-family: var(--heading-type, inherit); font-weight: 600; }
       .amount { text-align: right; font-variant-numeric: tabular-nums; }
       .does { text-align: right; }
       .does button { white-space: nowrap; }
@@ -82,9 +82,9 @@
       table, tbody { display: block; }
       tbody { border-top: 1px solid var(--line); }
       table :global {
-        tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(45%); gap: 0 1rem; padding: .75rem 0; border-bottom: 1px solid var(--line); }
+        tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(45%); gap: 0 1rem; padding: calc(.625rem * var(--space, 1)) 0; border-bottom: 1px solid var(--line); }
         tbody :is(th, td, .amount) { display: block; grid-column: 1; padding: 0; border: 0; text-align: left; }
-        .label { display: inline; margin-right: .375rem; color: var(--quiet); }
+        .label { display: inline; margin-right: .125rem; color: var(--quiet); }
         /* Beside the rest while there is room, as in a list. */
         tbody .does { grid-column: 2; grid-row: 1 / span 20; align-self: center; display: flex; flex-direction: column; align-items: stretch; gap: .5rem; }
         tbody .does:has(> label) { grid-column: 1 / -1; grid-row: auto; flex-flow: row wrap; align-items: center; padding-top: .375rem; }

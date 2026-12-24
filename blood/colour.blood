@@ -14,7 +14,7 @@ pub const FOR_EDGES: u64 = 300
 
 /// How much light there is in it, from 0 to 1, as an eye sees it.
 priv fn Colour.light(c: Colour) -> f64 { 0.2126 * linear(c.r) + 0.7152 * linear(c.g) + 0.0722 * linear(c.b) }
-priv fn linear(part: u64) -> f64 {
+fn linear(part: u64) -> f64 {
     let x = part.to_f64() / 255.0
     if x <= 0.04045 { x / 12.92 } else { std.f64.pow((x + 0.055) / 1.055, 2.4) }
 }

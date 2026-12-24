@@ -83,12 +83,14 @@ fn lined(mut out: Vec<given.patterns.Fact>, mut line: Vec<given.patterns.Fact>, 
 }
 fn Telling.way(d: Telling, set: str, said: str) -> str { let way = said.clone(); for w in d.ways { if w.0 == set { way = w.1.clone() } }; if way == "list" { way } else { "list.${way.replace(" ", "-")}" } }
 fn Telling.id_of(d: Telling, title: str) -> str { d.ids[d.titles.find_index({ t => t == title }) ?? 0].clone() }
+/// What it does can't be undone.
+fn Button.only_removes(b: Button) -> bool { !b.does.is_empty() && !(b.does.any { e => !(e is .Remove { .. }) }) }
 /// A button or a link, and nothing for the rest.
 fn Telling.pressed(d: Telling, at: u64) -> Option<given.patterns.Fact> {
     let n = d.s.page[at].n.clone()
     match d.s.page[at].m.clone() {
         .Button { m } => {
-            for i in 0..d.s.buttons.len() { if d.s.buttons[i].n == n && d.s.buttons[i].m.label == m.label && d.s.buttons[i].m.set.is_none() { return .Some(.Of([("kind", fact("press")), ("label", fact(m.label)), ("button", d.s.button_fact(i))])) } }
+            for i in 0..d.s.buttons.len() { if d.s.buttons[i].n == n && d.s.buttons[i].m.label == m.label && d.s.buttons[i].m.set.is_none() { return .Some(.Of([("kind", fact("press")), ("label", fact(m.label)), ("button", d.s.button_fact(i)), ("removes", .Yes(d.s.buttons[i].m.only_removes()))])) } }
             .None
         }
         .Link { label, to } => .Some(.Of([("kind", fact("link")), ("label", fact(label)), ("to", fact(to))]))
@@ -159,7 +161,7 @@ fn Spec.room(s: Spec, t: Thing, set: str, fields: Vec<Column>, named: bool) -> u
     for i in 0..fields.len() { room += s.letters_in(t, fields[i], named && i == 0) }
     let does: Vec<(str, u64)> = []
     for x in s.statements { if x.forgotten_by == 0 { for y in x.meanings { if y is .Input { set: of, field } { does.push((of.clone(), field.len + A_BOX + BETWEEN)) } } } }
-    for b in s.buttons { if b.m.set is .Some(of) { does.push((of.clone(), b.m.label.len + AROUND)) } }
+    for b in s.buttons { if b.m.set is .Some(of) { does.push((of.clone(), b.m.label.len + AROUND + (if b.m.only_removes() { 3 } else { 0 }))) } }
     if !s.page_of(t.name) { for e in s.edits() { if e.0 is .Edit { set: of, .. } { does.push((of.clone(), "Change ".len + t.name.len + AROUND)) } } }
     let some: u64 = 0 // the widest of what only some of them have, as they seldom have all of those
     for d in does { if s.table(d.0).name == t.name { if d.0 == set || d.0 == t.plural { room += d.1 } else if d.1 > some { some = d.1 } } }
@@ -206,7 +208,7 @@ fn Spec.controls_fact(s: Spec, t: Thing, set: str, mut said: Vec<Meaning>, mut o
         if s.table(of).name != t.name { continue }
         said.push(.Button { m: b.clone() })
         if of != set && of != t.plural { onlys.push(of.clone()) }
-        controls.push(.Of([("kind", fact("press")), ("label", fact(b.label)), ("button", s.button_fact(i)), ("only", s.only_fact(of, set, t))]))
+        controls.push(.Of([("kind", fact("press")), ("label", fact(b.label)), ("button", s.button_fact(i)), ("removes", .Yes(b.only_removes())), ("only", s.only_fact(of, set, t))]))
     }
     controls
 }
@@ -236,6 +238,7 @@ fn page_words() -> given.patterns.Fact { .Of([("yes", fact("yes")), ("no", fact(
 /// `refuses`: there is something it may say no to. `clock`: things happen by themselves as time passes. `places`: where things are
 /// kept, and `asks` is what something else has to answer.
 pub fn Spec.page_facts(s: Spec, ways: Vec<(str, str)> = []) -> given.patterns.Fact {
+    let ways = if ways.is_empty() { s.ways.clone() } else { ways.clone() }
     let placed = s.placed()
     let sections = s.sections_on()
     let titles = sections.map { x => x.0.clone() }
@@ -255,7 +258,7 @@ pub fn Spec.page_facts(s: Spec, ways: Vec<(str, str)> = []) -> given.patterns.Fa
     for p in s.page { if p.m is .Header { .. } | .Put { .. } { laid.push(p.m.clone()) } }
     let places: Vec<str> = []
     for p in s.places() { if !places.contains(p.1) { places.push(p.1.clone()) } }
-    .Of([("title", fact(s.title())), ("head", s.head_fact()), ("says", s.says_fact(laid)), ("header", header), ("parts", .Many(parts)), ("reads", s.reads_fact(d.reads)), ("words", page_words()),
+    .Of([("title", fact(s.title())), ("look", if s.style is .Some(x) { x.look_fact() } else { NO }), ("head", s.head_fact()), ("says", s.says_fact(laid)), ("header", header), ("parts", .Many(parts)), ("reads", s.reads_fact(d.reads)), ("words", page_words()),
         ("lists", .Many(d.lists.clone())), ("forms", .Many(d.forms.clone())), ("pieces", .Many(d.pieces.clone())), ("edits", s.edit_facts()), ("pages", .Many(told)), ("start", start), ("unnamed", .Yes(pages.all.len() > 0 && pages.all[pages.start].name.is_empty())), ("confirms", s.asked_first()), ("keeps", .Yes(keeps)), ("inlists", .Yes(s.edits().any { e => if e.0 is .Edit { set, .. } { !s.page_of(s.table(set).name) } else { false } })), ("shows", .Yes(keeps || asks_first)), ("home", fact(if pages.all.is_empty() { "" } else { s.page_label(pages.all[pages.start]) })), ("opens", .Yes(s.has_edits() || keeps || asks_first)),
         ("refuses", .Yes(!s.said_guards().is_empty() || !s.refuses.is_empty())), ("clock", .Yes(!s.everys.is_empty())), ("places", .Many(places.map { x => fact(x) })),
         ("asks", .Many(s.outsides.map { o => given.patterns.Fact.Of([("by", fact(o.m.by)), ("thing", fact(o.m.thing))]) }))])

@@ -16,6 +16,6 @@
   <dialog bind:this={dialog} role="alertdialog" aria-labelledby="ask" onclose={() => { if (!dialog?.open) asked = undefined }} {@attach shows}>
     <p id="ask">{asked.text}</p>
     <button onclick={() => dialog!.close()}>Cancel</button>
-    <button onclick={yes}>Remove</button>
+    <button class="removes" onclick={yes}>Remove</button>
   </dialog>
 {/if}{/key}

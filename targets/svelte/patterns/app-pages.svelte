@@ -3,6 +3,9 @@
   import './logic/index'
   import './layout.css'
   import './page.css'
+  «if page.look»
+  import './look.css'
+  «end»
   import './edit.css'
   import './pages.css'
   import { «if page.header»«if page.header.stays»keepClear, «end»«end»keepPlace«if page.refuses», why«end» } from './page'

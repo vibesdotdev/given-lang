@@ -46,7 +46,9 @@ fn trouble_told(mut j: given.english.Json, t: given.english.Trouble) {
 }
 /// Any trouble with a file ends the answer to a question that needs all of it.
 priv fn spec_in(v: std.json.Value) -> given.english.Spec fails { Odd } {
-    try { given.english.read(files_in(v)?, text_of(v, "path")?, [])? } catch { given.english.Trouble { line, message, hint, .. } => fail Odd { what: "line $line: $message. $hint" }, _ => ? }
+    let s = try { given.english.read(files_in(v)?, text_of(v, "path")?, [])? } catch { given.english.Trouble { line, message, hint, .. } => fail Odd { what: "line $line: $message. $hint" }, _ => ? }
+    if maybe_text(v, "look")? is .Some(x) { s.style = try { beside_in(x, "look")?.style } catch { Halt { why, .. } => fail Odd { what: why } } }
+    s
 }
 priv fn upto_in(v: std.json.Value) -> u64 fails { Odd } { if member(v, "upto") is .Some(x) { number(x)?.to_u64() } else { 2 } }
 

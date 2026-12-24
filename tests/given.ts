@@ -74,7 +74,7 @@ export const inForce = (s: Spec) => s.statements.filter((x) => !x.forgottenBy).f
 /** How it says those back. */
 export const says = (s: Spec) => s.statements.filter((x) => !x.forgottenBy).flatMap((x) => x.meanings.map((m, i) => [m.kind, x.says[i]!] as const)).filter(([kind]) => kind !== 'forget').map(([, x]) => x)
 
-const about_ = (s: Spec) => ({ files: told(s.files), path: s.path })
+export const about_ = (s: Spec) => ({ files: told(s.files), path: s.path })
 export type Verdict = { title: string; status: 'holds' | 'broken' | 'gave up'; why: string | string[]; situations: number; changes: number; upto: { things: Record<string, number>; values: Record<string, number[]>; most?: number }; needs: string[]; idle: string[]; story: string[]; blame: string[]; suggest: string[]; careful: string[] }
 /** Everything there is to check, or only what has a title that starts like this. */
 export const check = (s: Spec, upto = 2, about = '') => ask<{ results: Verdict[] }>({ ask: 'check', ...about_(s), upto, about }).results

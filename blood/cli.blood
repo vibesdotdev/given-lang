@@ -274,6 +274,7 @@ priv fn build_file(path: str, spec: given.english.Spec, mut lock: given.english.
     let target = target_of(to, path)?
     if looking && !(target.name() == "svelte") { fail Halt { why: "Only a page can be looked at: --to svelte --look" } }
     if looking && !spec.unseen().is_empty() { fail Halt { why: spec.unseen() } }
+    let spec = dressed(path, spec)?
     let name = given.english.base_name(path)
     let at = whole_path(if dir.is_empty() { "out/${if name.ends_with(".given") { given.english.cut(name, 0, name.len - 6) } else { name }}/${target.name()}" } else { dir })?
     let b = given.english.build(spec, target, at, mut lock, upto, "", given.english.own_patterns(folder_of(path), target.name())?)?
