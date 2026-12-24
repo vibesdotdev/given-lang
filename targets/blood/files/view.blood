@@ -1,0 +1,64 @@
+namespace section
+
+// Reading what there is to see, which the page gives as JSON, and writing HTML. Nothing here is about one app.
+
+/// How two texts come after each other for whoever is reading is something only their browser knows.
+pub extern service Browser { fn compare(a: [u8], b: [u8]) -> i32 = "given_compare"; }
+
+fn member(v: std.json.Value, key: str) -> Option<view std.json.Value> {
+    if v is .Object { keys, values } { for i in 0..keys.len() { if keys[i] == key { return .Some(values[i]) } } }
+    .None
+}
+fn rows_in(v: std.json.Value, a: str, b: str) -> [std.json.Value] {
+    let all = member(v, a) ?? { return [] }
+    match member(all, b) ?? { return [] } { .List { items } => std.buf.view_of(items), _ => [] }
+}
+/// Everything there is of one thing, as far as whoever is looking may see it.
+fn all_of(v: std.json.Value, set: str) -> [std.json.Value] { rows_in(v, "world", set) }
+fn whole(v: std.json.Value) -> i64 { match v { .Number { value } => std.num.parse_i64(value.text) ?? 0, _ => 0 } }
+fn id_in(x: std.json.Value) -> i64 { match member(x, "id") { .Some(y) => whole(y), _ => 0 } }
+/// The ones that are in a list which a sentence made.
+fn ids_in(v: std.json.Value, set: str) -> Vec<i64> { let out: Vec<i64> = []; for x in rows_in(v, "sets", set) { out.push(whole(x)) }; out }
+/// What is in a field, and nothing when whoever is looking may not see that.
+fn said_in(x: std.json.Value, name: str) -> Option<str> { match member(x, name) ?? { return .None } { .Str { value } => .Some(value.clone()), .Number { value } => .Some(value.text.clone()), _ => .None } }
+fn number_in(x: std.json.Value, name: str) -> Option<i64> { match member(x, name) { .Some(y) => .Some(whole(y)), _ => .None } }
+fn flag_in(x: std.json.Value, name: str) -> Option<bool> { match member(x, name) ?? { return .None } { .Bool { value } => .Some(value), _ => .Some(false) } }
+fn one_in(rows: [std.json.Value], id: i64) -> Option<view std.json.Value> { for i in 0..rows.len() { if id_in(rows[i]) == id { return .Some(rows[i]) } }; .None }
+/// What each of these belongs to.
+fn owners(rows: [std.json.Value], by: str) -> Vec<i64> { let out: Vec<i64> = []; for x in rows { out.push(number_in(x, by) ?? 0) }; out }
+fn owners_among(rows: [std.json.Value], by: str, ids: Vec<i64>) -> Vec<i64> { let out: Vec<i64> = []; for x in rows { if ids.contains(id_in(x)) { out.push(number_in(x, by) ?? 0) } }; out }
+fn many(owners: Vec<i64>, id: i64) -> i64 { let n: i64 = 0; for x in owners { if x == id { n += 1 } }; n }
+/// How many the server says there are, also of those that whoever is looking may not see.
+fn counted(v: std.json.Value, set: str, by: str, id: i64) -> i64 {
+    let all = member(v, "counts") ?? { return 0 }
+    let of = member(all, set) ?? { return 0 }
+    let each = member(of, by) ?? { return 0 }
+    number_in(each, "$id") ?? 0
+}
+fn total(v: std.json.Value, name: str) -> i64 { match member(v, "numbers") { .Some(all) => number_in(all, name) ?? 0, _ => 0 } }
+
+/// Text that somebody typed, in HTML or in an attribute, where it can't be anything but text.
+fn html(mut out: std.bytes.Bytes, s: str) {
+    for i in 0..s.len { let b = s.byte(i); match b { '&' => out.push_str("&#38;"), '<' => out.push_str("&#60;"), '>' => out.push_str("&#62;"), '"' => out.push_str("&#34;"), _ => out.push_byte(b) } }
+}
+/// The address of the page of one of these. Without that field it has none.
+fn address(mut out: std.bytes.Bytes, at: str, last: Option<str>) {
+    let .Some(s) = last else { return }
+    if s.is_empty() || s == "false" { return }
+    out.push_str(" href=\"")
+    html(mut out, at)
+    if !at.ends_with("/") { out.push_byte('/') }
+    let hex = "0123456789ABCDEF"
+    for i in 0..s.len {
+        let b = s.byte(i)
+        if std.text.is_ascii_alnum(b) || b == '-' || b == '_' || b == '.' || b == '!' || b == '~' || b == '*' || b == '(' || b == ')' { out.push_byte(b) }
+        else { out.push_byte('%'); out.push_byte(hex.byte((b / 16).to_u64())); out.push_byte(hex.byte((b % 16).to_u64())) }
+    }
+    out.push_byte('"')
+}
+/// One that can be chosen.
+fn chosen(mut out: std.bytes.Bytes, s: str, is: bool) { out.push_str(if is { "<option selected>" } else { "<option>" }); html(mut out, s); out.push_str("</option>") }
+/// What isn't shown comes last whichever way the order goes, or its place would tell what it is.
+fn lower(a: Option<i64>, b: Option<i64>) -> Ordering { let .Some(x) = a else { return if b.is_none() { .Equal } else { .Greater } }; let .Some(y) = b else { return .Less }; x.cmp(y) }
+fn higher(a: Option<i64>, b: Option<i64>) -> Ordering { if a.is_none() || b.is_none() { lower(a, b) } else { lower(b, a) } }
+fn compared(a: Option<str>, b: Option<str>) -> Ordering needs { Browser } { let .Some(x) = a else { return if b.is_none() { .Equal } else { .Greater } }; let .Some(y) = b else { return .Less }; Browser.compare(x, y).cmp(0) }

@@ -1,0 +1,5 @@
+out.push_str(r#"<div class="beside«if below» below«end»">"#)
+«each p in parts»
+«show p as part»
+«end»
+out.push_str("</div>")

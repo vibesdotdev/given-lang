@@ -1,0 +1,26 @@
+namespace section
+
+// Parts of a page that is written in something else. Each is a function from what there is to see to HTML, and what someone can do is
+// in that HTML too: section.js asks for it. Nothing is decided here. The rules are the server's.
+
+«each s in sections»
+«show s.says as about»
+fn section_«s.at»(v: std.json.Value, mut out: std.bytes.Bytes) needs { Browser } {
+    out.push_str(r#"<h2 id="«s.id»">«html s.title»</h2>"#)
+    «each p in s.parts»
+    «show p as part»
+    «end»
+}
+
+«end»
+/// Writes what a section has in it, and says how long that is. When there is no room for all of it nobody should read it, and it is asked again with enough.
+@export("section") pub fn section(at: u32, seen: [u8], mut into: [u8]) -> u32 needs { Browser } {
+    let out = std.bytes.Bytes.new()
+    let v = std.json.decode_value_bytes(seen, 16) ?? { return 0 }
+    «each s in sections»
+    if at == «s.at» { section_«s.at»(v, mut out) }
+    «end»
+    let all = out.view_of()
+    if all.len() <= into.len() { for i in 0..all.len() { into[i] = all[i] } }
+    all.len().to_u32()
+}

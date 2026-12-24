@@ -39,3 +39,48 @@ from = words_in(r, «dollars quoted snake name», «dollars quoted t.list.name»
 
 # Is x one of this list?
 inside = «if made»app.in_«snake name»(w, x)«else»true«end»
+
+# A section of a page, as HTML. Each of these writes some of that. See section-file.
+form.html = {"&":"&#38;","<":"&#60;",">":"&#62;","\"":"&#34;"}
+about = /// «each s in this»«s»«between» «end»
+below = «if below» class="below"«end»
+part.words = out.push_str(r#"<p«show below»>«html text»</p>"#)
+part.number = out.push_str(r#"<p«show below»>«html number.label»: <output>"#); out.push_i64(total(v, «dollars quoted number.name»)); out.push_str("</output></p>")
+part.value = out.push_str(r#"<p«show below»>«html field.label»: <output>"#); if (all_of(v, «dollars quoted list.name»)).len() > 0 { let x: view std.json.Value = all_of(v, «dollars quoted list.name»)[0]; «show field as linked» }; out.push_str("</output></p>")
+pressed.press = out.push_str(r#"<button data-press="«html button.name»">«html label»</button>"#)
+pressed.link = out.push_str(r#"<a href="«html to»">«html label»</a>"#)
+
+# In a line of a list, about x.
+nothing-seen = out.push_str(r#"«html page.words.hidden»"#)
+cell.id = out.push_str(r#"«html thing» "#); out.push_i64(id)
+cell.count = out.push_i64(«if everyone»counted(v, «dollars quoted name», «dollars quoted by», id)«else»many(many_«snake name»_«snake by», id)«end»)
+cell.flag = match flag_in(x, «dollars quoted name») { .Some(y) => out.push_str(if y { r#"«html page.words.yes»"# } else { r#"«html page.words.no»"# }), _ => «show nothing-seen» }
+cell.ref = match number_in(x, «dollars quoted name») { .Some(to) => «show to as whose», _ => «show nothing-seen» }
+cell = match said_in(x, «dollars quoted name») { .Some(y) => html(mut out, y), _ => «show nothing-seen» }
+whose = «if shown»{ if one_in(all_of(v, «dollars quoted name»), to) is .Some(z) { if said_in(z, «dollars quoted shown») is .Some(y) { html(mut out, y) } else { «show nothing-seen» } } }«else»{ out.push_str(r#"«html thing» "#); out.push_i64(to) }«end»
+linked.ref = «if to.page»out.push_str("<a"); if number_in(x, «dollars quoted name») is .Some(to) { if one_in(all_of(v, «dollars quoted to.name»), to) is .Some(z) { address(mut out, «dollars quoted to.page.at», said_in(z, «dollars quoted to.page.by»)) } }; out.push_byte('>'); «show this as cell»; out.push_str("</a>")«else»«show this as cell»«end»
+linked = «show this as cell»
+naming.text = { let y = said_in(x, «dollars quoted name») ?? ""; if y.is_empty() { out.push_str(r#"«html thing» "#); out.push_i64(id) } else { html(mut out, y) } }
+naming = «show this as cell»
+looked-up.count = «if not everyone»let many_«snake name»_«snake by» = «if list.made»owners_among(all_of(v, «dollars quoted all.name»), «dollars quoted by», ids_in(v, «dollars quoted name»))«else»owners(all_of(v, «dollars quoted name»), «dollars quoted by»)«end»«end»
+looked-up = 
+# What isn't shown comes last, in no order of its own.
+sorted.text = those.sort_by { (a: u64, b: u64) -> Ordering => compared(said_in(rows[a], «dollars quoted by»), said_in(rows[b], «dollars quoted by»)) }
+sorted = those.sort_by { (a: u64, b: u64) -> Ordering => «if down»higher«else»lower«end»(number_in(rows[a], «dollars quoted by»), number_in(rows[b], «dollars quoted by»)) }
+
+# What someone can do in a line. section.js asks for it, by what stands in data-.
+control.press = out.push_str(r#"<button aria-describedby="«id»_"#); out.push_i64(id); out.push_str(r#"" data-press="«html button.name»" data-id=""#); out.push_i64(id); out.push_str(r#"">«html label»</button>"#)
+control.change = out.push_str("<label>"); «show field as change»; out.push_str("</label>")
+asks-for = aria-describedby="«id»_"#); out.push_i64(id); out.push_str(r#"" data-set="«html all.name»" data-field="«html name»" data-kind="«kind»" data-id=""#); out.push_i64(id); out.push_byte('"')
+change.flag = out.push_str(r#"<input type="checkbox" «show asks-for»; if flag_in(x, «dollars quoted name») ?? false { out.push_str(" checked") }; out.push_str(r#"> «html label»"#)
+change.choice = out.push_str(r#"«html label» <select «show asks-for»; out.push_byte('>'); { let is = said_in(x, «dollars quoted name») ?? ""; «each o in options»chosen(mut out, «dollars quoted o», is == «dollars quoted o»); «end»}; out.push_str("</select>")
+change = out.push_str(r#"«html label» <input«show typed» «show asks-for»; out.push_str(" value=\""); html(mut out, said_in(x, «dollars quoted name») ?? ""); out.push_str("\">")
+
+# Boxes in a form
+field.flag = out.push_str(r#"<input type="checkbox" «show fills» /> «html label»"#)
+field.choice = out.push_str(r#"«html label» <select «show fills»>«each o in options»<option«if o is blank» selected«end»>«html o»</option>«end»</select>"#)
+field.ref = out.push_str(r#"«html label» <select «show fills» required><option value="">«html page.words.choose»</option>"#); for z in all_of(v, «dollars quoted to.name») { out.push_str("<option value=\""); out.push_i64(id_in(z)); out.push_str("\">"); «show to as called»; out.push_str("</option>") }; out.push_str("</select>")
+field = out.push_str(r#"«html label» <input«show typed» «show fills»«if kind is "number"» value="0"«end»>"#)
+fills = data-field="«html name»" data-kind="«kind»"
+typed = «if kind is "number"» type="number" required«else if kind is "date"» type="date"«end»
+called = «if shown»if said_in(z, «dollars quoted shown») is .Some(y) { html(mut out, y) } else { out.push_str(r#"«html thing» "#); out.push_i64(id_in(z)) }«else»out.push_str(r#"«html thing» "#); out.push_i64(id_in(z))«end»

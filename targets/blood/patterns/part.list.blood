@@ -1,0 +1,58 @@
+«show says as about»
+{
+    let rows = all_of(v, «dollars quoted all.name»)
+    «if list.made»
+    let shown = ids_in(v, «dollars quoted list.name»)
+    «end»
+    let those: Vec<u64> = []
+    for i in 0..rows.len() { «if list.made»if shown.contains(id_in(rows[i])) { those.push(i) }«else»those.push(i)«end» }
+    «each c in rest»
+    «show c as looked-up»
+    «end»
+    «each c in controls»
+    «if c.only»
+    let only_«snake c.only.name» = ids_in(v, «dollars quoted c.only.name»)
+    «end»
+    «end»
+    «if order»
+    «show order as sorted»
+    «end»
+    out.push_str(r#"<section«show below» aria-labelledby="«id»"><h«level» id="«id»">«html label»</h«level»><ul role="list">"#)
+    for i in those {
+        let x: view std.json.Value = rows[i]
+        let id = id_in(x)
+        out.push_str(r#"<li data-key=""#); out.push_i64(id); out.push_str(r#"">"#)
+        «if first»
+        out.push_str(r#"<span id="«id»_"#); out.push_i64(id); out.push_str(r#"">"#)
+        «if to»
+        out.push_str("<a"); address(mut out, «dollars quoted to.at», said_in(x, «dollars quoted to.by»)); out.push_byte('>')
+        «show first as naming»
+        out.push_str("</a>")
+        «else»
+        «show first as cell»
+        «end»
+        out.push_str("</span>")
+        «end»
+        «if rest»
+        out.push_str("<dl")
+        «if not first»
+        out.push_str(r#" id="«id»_"#); out.push_i64(id); out.push_byte('"')
+        «end»
+        out.push_byte('>')
+        «each c in rest»
+        out.push_str(r#"<div><dt>«html c.label»</dt> <dd>"#)
+        «show c as linked»
+        out.push_str("</dd></div>")
+        «end»
+        out.push_str("</dl>")
+        «end»
+        «each c in controls»
+        «if c.only»if only_«snake c.only.name».contains(id) «end»{
+            «show c as control»
+        }
+        «end»
+        out.push_str("</li>")
+    }
+    if those.is_empty() { out.push_str(r#"<li>«html page.words.nothing»</li>"#) }
+    out.push_str("</ul></section>")
+}

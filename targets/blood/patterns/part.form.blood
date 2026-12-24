@@ -1,0 +1,10 @@
+«show says as about»
+{
+    out.push_str(r#"<form«show below» aria-label="«html label»" data-add="«html all.name»">"#)
+    «each f in fields»
+    out.push_str("<label>")
+    «show f as field»
+    out.push_str("</label>")
+    «end»
+    out.push_str(r#"<button>«html label»</button></form>"#)
+}

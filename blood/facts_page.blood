@@ -139,7 +139,7 @@ fn names_it(t: Thing, c: Column) -> bool { match c { .Count { .. } => false, .Fi
 /// "id" is which one it is: "user 4", or only the number under a heading of its own.
 fn Spec.column_fact(s: Spec, t: Thing, c: Column) -> given.patterns.Fact {
     match c {
-        .Count { set, by } => .Of([("kind", fact("count")), ("name", fact(set)), ("label", fact(heading(s.counted(set)))), ("list", s.list_fact(set)), ("by", fact(by)), ("everyone", .Yes(s.known.any { k => k.m == given.MayKnow.Count { set: set.clone() } }))])
+        .Count { set, by } => .Of([("kind", fact("count")), ("name", fact(set)), ("label", fact(heading(s.counted(set)))), ("list", s.list_fact(set)), ("all", s.list_fact(s.table(set).plural)), ("by", fact(by)), ("everyone", .Yes(s.known.any { k => k.m == given.MayKnow.Count { set: set.clone() } }))])
         .Field { name } => if name == "id" { .Of([("kind", fact("id")), ("name", fact("id")), ("label", fact("Id"))]) } else { s.field_fact(t, field_in(t, name)) }
     }
 }
