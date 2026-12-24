@@ -24,7 +24,7 @@ pub struct BuiltOn { name: str, version: str, at: str = "" }
 /// How to see what it wrote.
 pub struct Running { files: Vec<Wrote> = [], install: Vec<str> = [], installs: str = "", compiles: Vec<str> = [], start: Vec<str>, address: str = "", reloads: bool = false }
 /// How a page is put in a situation, to be looked at. Without anything to start, Given hands out the files itself.
-pub struct Looking { start: Vec<str> = [], address: str = "" }
+pub struct Looking { start: Vec<str> = [], address: str = "", as_run: bool = false }
 pub struct Kit {
     name: str, version: str, can: Vec<str>, form: i64 = 0, keeps: Vec<str> = [], on: Vec<BuiltOn> = [], patterns: str = "", files: Vec<Wrote> = [], program: Vec<str> = [], tell: str = ""
     inside: bool = false, // what writes it is still part of Given
@@ -275,7 +275,7 @@ pub fn read_kit(all: Vec<File>, at: str, called: str) -> Kit fails { Stopped } {
             if value {
                 let .Some(r) = k.run else { fail p.wrong("\"look\" is true, and it doesn't say how to \"run\".") }
                 if r.address.is_empty() { fail p.wrong("\"look\" is true, and \"run\" has no \"address\".") }
-                k.look = .Some(Looking { start: r.start.clone(), address: r.address.clone() })
+                k.look = .Some(Looking { start: r.start.clone(), address: r.address.clone(), as_run: true })
             }
         } else {
             p.only(l, "start address", what)?

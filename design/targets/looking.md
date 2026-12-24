@@ -7,7 +7,7 @@ put in a situation**.
 ## How a page is started
 
 If the folder has an `index.html` and no `look.json`, nothing has to be started: Given hands out the files. Otherwise `look.json` says how. A
-target is to say the same under `look` in its manifest, which isn't connected yet:
+target says the same under `look` in its [target.json](folder.md):
 
 ```json
 { "start": ["node", "serve.mjs", "«port»"], "address": "http://127.0.0.1:«port»/" }
@@ -38,7 +38,7 @@ change({ do: 'set', set: 'users', id: 1, with: { admin: true } }) // or add, rem
 
 A row that comes from elsewhere may bring its own `id`. Any other gets the lowest that is free. Time stands still but for a `tick`.
 
-That is all of it. The page Given writes in Svelte is started and asked like this too, by [svelte.mjs](https://github.com/vibesdotdev/given-lang/blob/main/blood/files/svelte.mjs), and has no other way in.
+That is all of it. The page Given writes in Svelte is started and asked like this too, by [look.mjs](https://github.com/vibesdotdev/given-lang/blob/main/targets/svelte/look.mjs) in its target, and has no other way in.
 [tests/pages](https://github.com/vibesdotdev/given-lang/tree/main/tests/pages) has five more, written by hand, and `tests/seen.test.ts` breaks those in more than 40 ways.
 
 Two pages that the patterns in [looks](looks) make were tried once, and are not in the tests: the cards for `samples/repairs.given`, which passed as they are, and the same page in
