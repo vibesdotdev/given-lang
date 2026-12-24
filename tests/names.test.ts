@@ -52,4 +52,6 @@ describe('what is called the same as something of ours, or as a word of JavaScri
       made(text)
     }
   }, 120_000)
+  // Pressed for one of two, it removed both.
+  test('an other is told from another', () => { made('An other has a note.\nAn another has a note.\nShow others as a list with note.\nEach other in others has a "Drop" button to remove that other.\nEach another in anothers has a "Leave" button to remove that another.\nShow anothers as a list with note.') }, 60_000)
 })
