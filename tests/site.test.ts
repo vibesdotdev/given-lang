@@ -117,9 +117,11 @@ describe('the walk through the bike shop', () => {
   })
   test('what it says about changing things is what happened', () => {
     const { runs } = shown()
-    expect(runs.again!.out).toContain('0 written, 40 unchanged')
-    expect(runs.reworded!.out).toContain('0 written, 40 unchanged')
-    expect(runs.three!.out).toContain('1 written, 39 unchanged')
+    const many = JSON.parse(/id="way-says">([^]*?)<\/script>/.exec(page())![1]!).count
+    expect(JSON.stringify([STEPS, SCENES])).not.toMatch(/\d+ (small )?files/) // {count} gets the number that it is
+    expect(runs.again!.out).toContain(`0 written, ${many} unchanged`)
+    expect(runs.reworded!.out).toContain(`0 written, ${many} unchanged`)
+    expect(runs.three!.out).toContain(`1 written, ${many - 1} unchanged`)
     expect(runs.three!.marks).toEqual({ 'shop.given': 'changed', 'out/desk/typescript/rules/shop-s007.ts': 'changed' })
     expect(runs.edited!.marks).toEqual({ 'out/desk/svelte/RepairsToCollect.svelte': 'yours' })
     expect(runs.edited!.out).toContain('it was edited by hand')
@@ -150,7 +152,7 @@ describe('the film about how it works', () => {
     expect(told.forgot).toBe(true)
     expect(told.instead).toContain('statement')
     expect(told.mine).toContain('Who’s coming')
-    expect(SCENES.find((x) => x.id === 'piece')!.show[0]!.says).toBe(`Only ${told.changed} of the app’s ${told.count} files changed`)
+    expect(pages['how.html']!).toContain(`Only ${told.changed} of the app’s ${told.count} files changed`); expect(told.changed).toBeLessThan(4)
     for (const x of SCENES) expect(pages['how.html']!).toContain(x.say)
   })
 })
