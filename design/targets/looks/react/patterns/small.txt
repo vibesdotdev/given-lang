@@ -22,22 +22,22 @@ value.flag = «show list as now»[0]?.«camel name» ? '«page.words.yes»' : '�
 value.ref = «if to.shown»«show to as now».find((x) => x.id === «show list as now»[0]?.«camel name»)?.«camel to.shown»«else»«show list as now»[0]?.«camel name»«end»
 value = «show list as now»[0]?.«camel name»
 
-row = `«id»_${«camel thing».id}`
-cell.id = «thing» {«camel thing».id}
-cell.count = {«show list as now».filter((x) => x.«camel by» === «camel thing».id).length}
-cell.flag = {«camel thing».«camel name» ? '«page.words.yes»' : '«page.words.no»'}
-cell.ref = «if to.shown»{«show to as now».find((x) => x.id === «camel thing».«camel name»)?.«camel to.shown»}«else»«to.thing» {«camel thing».«camel name»}«end»
-cell = {«camel thing».«camel name»}
+row = `«id»_${«safe camel thing».id}`
+cell.id = «thing» {«safe camel thing».id}
+cell.count = {«show list as now».filter((x) => x.«camel by» === «safe camel thing».id).length}
+cell.flag = {«safe camel thing».«camel name» ? '«page.words.yes»' : '«page.words.no»'}
+cell.ref = «if to.shown»{«show to as now».find((x) => x.id === «safe camel thing».«camel name»)?.«camel to.shown»}«else»«to.thing» {«safe camel thing».«camel name»}«end»
+cell = {«safe camel thing».«camel name»}
 sorted.text = .toSorted((a, b) => a.«camel by».localeCompare(b.«camel by»))
 sorted = .toSorted((a, b) => «if down»b.«camel by» - a.«camel by»«else»a.«camel by» - b.«camel by»«end»)
-control.press = <button aria-describedby={«show row»} onClick={() => «show button as button»(«camel thing».id)}>«html label»</button>
+control.press = <button aria-describedby={«show row»} onClick={() => «show button as button»(«safe camel thing».id)}>«html label»</button>
 control.change = «show field as change»
 
 # React puts back what the box had when nothing changed, so a refusal needs nothing here. A number and a text are kept when their box is left, as in Svelte.
-change.flag = <label><input type="checkbox" checked={«camel thing».«camel name»} aria-describedby={«show row»} onChange={(e) => «show save»} /> «html label»</label>
-change.choice = <label>«html label» <select value={«camel thing».«camel name»} aria-describedby={«show row»} onChange={(e) => «show save»}>«show choices»</select></label>
-change = <label>«html label» <input key={String(«camel thing».«camel name»)}«show typed» defaultValue={«camel thing».«camel name»} aria-describedby={«show row»} onBlur={(e) => { «if kind is "number"»if (e.target.reportValidity()) «end»«show save»; e.target.value = String(«show all as list».get(«camel thing».id)?.«camel name» ?? '') }} /></label>
-save = «show all as list».set((other) => other.id === «camel thing».id, { «camel name»: «show this as taken» })
+change.flag = <label><input type="checkbox" checked={«safe camel thing».«camel name»} aria-describedby={«show row»} onChange={(e) => «show save»} /> «html label»</label>
+change.choice = <label>«html label» <select value={«safe camel thing».«camel name»} aria-describedby={«show row»} onChange={(e) => «show save»}>«show choices»</select></label>
+change = <label>«html label» <input key={String(«safe camel thing».«camel name»)}«show typed» defaultValue={«safe camel thing».«camel name»} aria-describedby={«show row»} onBlur={(e) => { «if kind is "number"»if (e.target.reportValidity()) «end»«show save»; e.target.value = String(«show all as list».get(«safe camel thing».id)?.«camel name» ?? '') }} /></label>
+save = «show all as list».set((other) => other.id === «safe camel thing».id, { «camel name»: «show this as taken» })
 taken.flag = e.target.checked
 taken.choice = e.target.value as «show type»
 taken.number = Number(e.target.value)

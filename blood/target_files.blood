@@ -27,6 +27,7 @@ pub fn made_from(targets: Vec<(str, Vec<File>)>, own: Vec<File>, facts: given.pa
         for a in ats { if a.0 == name { at = a.1.clone() } }
         let patterns = first.clone()
         for t in targets.slice(i, targets.len()) { patterns.append_move(given.patterns.patterns_in(within(t.1, "patterns/"))?) }
+        let by = given.patterns.Patterns.of(patterns)?
         let says = files.find_index({ f => f.path == "target.json" }) ?? { fail odd_target(name, "isn't there.") }
         let all = std.json.decode_value_bytes(files[says].text, 16) ?? { fail odd_target(name, "can't be read as JSON.") }
         try {
@@ -46,8 +47,8 @@ pub fn made_from(targets: Vec<(str, Vec<File>)>, own: Vec<File>, facts: given.pa
                 } else { of.push((.Of([]), known.clone())) }
                 for one in of {
                     let told = one.1.clone()
-                    if given.maybe_text(f, "if")? is .Some(so) { if given.patterns.filled(patterns, "«if $so»yes«end»", told)?.is_empty() { continue } }
-                    let to = given.patterns.filled(patterns, path, told)?
+                    if given.maybe_text(f, "if")? is .Some(so) { if given.patterns.filled(by, "«if $so»yes«end»", told)?.is_empty() { continue } }
+                    let to = given.patterns.filled(by, path, told)?
                     if given.maybe_text(f, "copy")? is .Some(copy) {
                         let k = files.find_index({ x => x.path == copy }) ?? { fail odd_target(name, "copies $copy, which isn't there.") }
                         out.push(File { path: "$at$to", text: files[k].text.clone() })
@@ -56,7 +57,7 @@ pub fn made_from(targets: Vec<(str, Vec<File>)>, own: Vec<File>, facts: given.pa
                     let up = ""
                     for _ in 1..to.split("/").len() { up.push("../") }
                     told.push(("up", .Text(up)))
-                    out.push(File { path: "$at$to", text: given.patterns.written_with(patterns, given.text_of(f, "by")?, one.0, told)? })
+                    out.push(File { path: "$at$to", text: given.patterns.written_by(by, given.text_of(f, "by")?, one.0, told)? })
                 }
             }
         } catch { given.Odd { what } => fail odd_target(name, "is not as it should be: $what."), _ => ? }

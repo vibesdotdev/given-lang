@@ -603,8 +603,8 @@ all of it is the same. The sentence has to stop exactly what the code stops: `te
 ### Not tied to Bun
 
 Bun is where this was quickest to try out, not a decision. `given` is one program written in Blood, all of it in
-[blood/](https://github.com/vibesdotdev/given-lang/tree/main/blood). What is in `blood/files` is what other programs run: what generated TypeScript and Svelte
-need beside them, and the scripts that try code, pages and databases. It is part of the program, and Bun only runs the tests.
+[blood/](https://github.com/vibesdotdev/given-lang/tree/main/blood). How TypeScript and Svelte are written
+is in `targets/`, and `blood/files` has the scripts that try code, pages and databases. It is part of the program, and Bun only runs the tests.
 
 The first `given` was written in TypeScript, and both were kept until they said and wrote the same. That was worth a lot: it showed that the
 TypeScript checker took one situation for several, and missed one way of saying a limit, and that a set could be named

@@ -8,8 +8,8 @@ export function «pascal called»() {
     <section aria-labelledby="«id»">
       <h«level» id="«id»">«html label»</h«level»>
       <ul role="list">
-        {«show list as now»«if order»«show order as sorted»«end».map((«camel thing») => (
-          <li key={«camel thing».id}>
+        {«show list as now»«if order»«show order as sorted»«end».map((«safe camel thing») => (
+          <li key={«safe camel thing».id}>
             «if first»
             <span id={«show row»}>«show first as cell»</span>
             «end»
@@ -21,7 +21,7 @@ export function «pascal called»() {
             </dl>
             «end»
             «each c in controls»
-            «if c.only»{«show c.only as now».some((x) => x.id === «camel thing».id) && («end»«show c as control»«if c.only»)}«end»
+            «if c.only»{«show c.only as now».some((x) => x.id === «safe camel thing».id) && («end»«show c as control»«if c.only»)}«end»
             «end»
           </li>
         ))}
