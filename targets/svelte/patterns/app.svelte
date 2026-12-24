@@ -4,7 +4,7 @@
   import './layout.css'
   import './page.css'
   import { «if page.header»«if page.header.stays»keepClear, «end»«end»keepPlace«if page.refuses», why«end» } from './page'
-  «each x in page.both»
+  «each x in page.pieces»
   import «pascal x.called» from './«pascal x.called».svelte'
   «end»
   «if page.places»

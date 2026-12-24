@@ -12,16 +12,23 @@ namespace given
 //   hold      holds what is in "out" already to the sentences, with at most "most" changes
 //   compare   the shortest situations in which the file at "path" and the one at "other" do different things, up to "upto" of each thing
 //   lift      sentences for the code in "files"
-//   facts     what patterns are given to write a program from, "logic" and "page"
-//   made      the files that "targets" write for the "facts", the first one asked for and then what it is on, each with its name and the "files" in its
-//             folder: blood/target_files.blood. "files" beside them are patterns of someone's own
 //   pattern   what the pattern called "name" writes for the "facts": "files" are patterns, each with its path as its name, and "small" is the text with small ones
+//   facts     all there is for a pattern to ask for
+//   made      the "files" of a target that isn't in here: "folder" has its files, "name" is its name and "on" the ones it is on
+//
+// "write", "facts" and "made" take "own", patterns of the project itself, and "ways", how a list is shown: {"waiting repairs": "cards"}.
+// That is until there is a sentence for it.
 //
 // The other messages are about a program in its published form: those in main.blood.
 
-fn files_in(v: std.json.Value) -> Vec<given.english.File> fails { Odd } {
+fn files_in(v: std.json.Value, key: str = "files") -> Vec<given.english.File> fails { Odd } {
     let out: Vec<given.english.File> = []
-    for f in items(need(v, "files")?)? { out.push(given.english.File { path: text_of(f, "path")?, text: text_of(f, "text")? }) }
+    for f in items(need(v, key)?)? { out.push(given.english.File { path: text_of(f, "path")?, text: text_of(f, "text")? }) }
+    out
+}
+fn ways_in(v: std.json.Value) -> Vec<(str, str)> fails { Odd } {
+    let out: Vec<(str, str)> = []
+    if member(v, "ways") is .Some(x) { if x is .Object { keys, values } { for i in 0..keys.len() { out.push((keys[i].clone(), text(values[i])?.to_owned())) } } }
     out
 }
 fn trouble_told(mut j: given.english.Json, t: given.english.Trouble) {
@@ -52,13 +59,13 @@ pub fn asked(v: std.json.Value) -> std.bytes.Bytes needs { std.sys.Env, std.sys.
     try {
         match ask {
             "now" => { let spec = spec_in(v)?; j.says("text", spec.written(spec.now(), given.english.Look {})) }
-            "facts" => { let s = spec_in(v)?; j.key("logic"); j.fact(s.logic_fact()); j.key("page"); j.fact(s.page_facts()) }
+            "write" => files_told(mut j, given.english.units(spec_in(v)?, target_in(v)?, if has(v, "own") { files_in(v, "own")? } else { [] }, ways_in(v)?)?)
+            "facts" => { j.key("facts"); j.fact(spec_in(v)?.all_facts(ways_in(v)?)) }
             "made" => {
-                let targets: Vec<(str, Vec<given.english.File>)> = []
-                for t in items(need(v, "targets")?)? { targets.push((text_of(t, "name")?, files_in(t)?)) }
-                files_told(mut j, given.english.made_from(targets, files_in(v)?, given.patterns.facts_in(need(v, "facts")?)?)?)
+                let all: Vec<(str, Vec<given.english.File>)> = [(text_of(v, "name")?, files_in(v, "folder")?)]
+                for x in items(need(v, "on")?)? { all.push((text(x)?.to_owned(), given.english.target_files(text(x)?))) }
+                files_told(mut j, given.english.made_from(all, if has(v, "own") { files_in(v, "own")? } else { [] }, spec_in(v)?.all_facts(ways_in(v)?))?)
             }
-            "write" => files_told(mut j, given.english.units(spec_in(v)?, target_in(v)?)?)
             "build" => {
                 let lock = if maybe_text(v, "lock")? is .Some(x) { if x.is_empty() { given.english.Lock {} } else { given.english.Lock.read(x)? } } else { given.english.Lock {} }
                 let b = given.english.build(spec_in(v)?, target_in(v)?, whole_path(text_of(v, "out")?)?, mut lock, upto_in(v)?)?
