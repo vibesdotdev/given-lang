@@ -234,10 +234,14 @@ fn only_app() -> str needs { std.sys.Fs } fails { Halt, std.sys.IoError } {
 
 /// How to add this one to this app.
 fn how_to_add(name: str, app: str) -> str needs { std.sys.Fs } { "given add $name${if (try { only_app()? } catch { _ => "" }) == app { "" } else { " $app" }}" }
-/// One of those released with Given that would do. One that shows pages is more than an app without them asks for, and is taken if nothing else can run.
+/// One of those released with Given that would do. One that shows pages is more than an app without them asks for, and is taken if nothing else can run. When several
+/// would do, it is the one that can do most, so that the next sentence isn't refused.
 fn fitting(page: bool, runs: bool) -> str {
     let all = given.english.released()
-    for r in all { if given.english.among("pages", r.can) == page && (!runs || given.english.among("running", r.can)) { return r.name.clone() } }
+    let best = ""
+    let most: u64 = 0
+    for r in all { if given.english.among("pages", r.can) == page && (!runs || given.english.among("running", r.can)) && r.can.split(" ").len() > most { best = r.name.clone(); most = r.can.split(" ").len() } }
+    if !best.is_empty() { return best }
     for r in all { if !runs || given.english.among("running", r.can) { return r.name.clone() } }
     all[0].name.clone()
 }

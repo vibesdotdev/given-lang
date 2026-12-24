@@ -278,7 +278,7 @@ describe.skipIf(process.platform === 'win32')('one that is released with Given',
     const x = place({ 'app.given': PAGE })
     const released = join(x.at, 'released'), asked = join(x.at, 'asked')
     mkdirSync(released)
-    for (const name of ['svelte', 'typescript']) { given(['pack', resolve('targets', name)], released); const other = packed(name); if (other !== undefined) writeFileSync(join(released, `${name}.target.json`), other) }
+    for (const name of ['blood', 'svelte', 'typescript']) { given(['pack', resolve('targets', name)], released); const other = packed(name); if (other !== undefined) writeFileSync(join(released, `${name}.target.json`), other) }
     put(x.at, { 'bin/curl': `#!/bin/sh\nfor x; do case "$was" in -o) to=$x;; --url) url=$x;; esac; was=$x; done\necho "$url" >> '${asked}'\n[ -e '${released}' ] || { echo 'Could not resolve host' >&2; exit 6; }\ncat '${released}'/"\${url##*/}" > "$to"\n` })
     chmodSync(join(x.at, 'bin/curl'), 0o755)
     const env = { GIVEN_HOME: join(x.at, 'home'), GIVEN_TARGETS: '', PATH: `${join(x.at, 'bin')}:${process.env.PATH}` }
@@ -290,7 +290,7 @@ describe.skipIf(process.platform === 'win32')('one that is released with Given',
       [['build', 'app.given'], /^This page needs a target\. To get svelte, from https:\/\/github\.com\/\S*\/svelte\.target\.json: given add svelte\n$/],
       [['run', 'app.given'], /^This page needs a target\. To get svelte, from .*: given add svelte\n$/],
       [['build', 'app.given', '--to', 'typescript'], /^typescript isn't added to app\.given yet\. To get typescript, from .*: given add typescript\n$/],
-      [['build', 'app.given', '--to', 'cobol'], /^There is no target called cobol\. Given has svelte and typescript/],
+      [['build', 'app.given', '--to', 'cobol'], /^There is no target called cobol\. Given has blood, svelte and typescript/],
       [['add', 'sqlite'], /sqlite is still part of Given, so there is nothing to add/],
     ] as const) { const r = x.says(...words); expect(r.err).toMatch(why); expect([r.code, r.out]).toEqual([1, '']) }
     writeFileSync(join(x.at, 'rules.given'), TODO)

@@ -45,9 +45,8 @@ describe.skipIf(!process.env.GIVEN_DATABASES)('databases', () => {
     const made = (text: string, d: string, path?: string, upto = 1) => { const r = build(read(text, path), target, d, undefined, upto); return r.wrong ?? r.untried }
     const wrong = (text: string, path?: string) => made(text, dir(), path)
     for (const n of names) test(`${target} does what ${n} says`, async () => expect(wrong(readFileSync(`${root}/${n}.given`, 'utf8'), `${root}/${n}.given`)).toBeUndefined(), 60_000)
-    test(`${target} does what programs made at random say`, async () => {
-      for (let i = 300; i < 321; i++) expect([i, wrong(worked(i))]).toEqual([i, undefined])
-    }, 120_000)
+    // Each has a time of its own: on a busy machine all of them together can take minutes, and none of them may.
+    for (let i = 300; i < 321; i++) test(`${target} does what program ${i} made at random says`, () => expect(wrong(worked(i))).toBeUndefined(), 60_000)
     test(`${target}: letters from everywhere`, async () => expect(wrong(LETTERS)).toBeUndefined(), 60_000)
     test(`${target}: what is made and gone again in one change`, async () => {
       // There when the first round is over, and so removed in the next.

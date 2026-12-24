@@ -51,7 +51,7 @@ describe('a target is not trusted', () => {
     mkdirSync(at, { recursive: true })
     writeFileSync(join(at, 'app.given'), 'Show "Hello".')
     const to = (name: string) => given(['build', 'app.given', '--to', name], at).err
-    for (const name of ['python', 'toString']) expect(to(name)).toContain(`There is no target called ${name}. Given has svelte and typescript`)
+    for (const name of ['python', 'toString']) expect(to(name)).toContain(`There is no target called ${name}. Given has blood, svelte and typescript`)
     expect(to('./nowhere')).toBe('There is no target ./nowhere.\n')
   })
 })
