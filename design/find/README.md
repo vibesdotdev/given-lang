@@ -29,8 +29,7 @@ All of it is the same for cards and tables. A search box is part of its list, an
 
 ## Which letters are the same
 
-Capitals and accents don't count, on either side. "cafe" finds "Café", "CAFÉ" finds "cafe", "strasse" finds "Straße", "lodz" finds "Łódź". In full: both are taken apart as Unicode's NFKD does, the marks from U+0300 to U+036F
-are left out, ø ł đ ħ ŧ æ œ are o l d h t ae oe, and then all are capitals. Everything else counts, so marks that make another letter in Hindi, Thai or Japanese do. Spaces only part the words.
+Capitals and accents don't count, on either side. "cafe" finds "Café", "CAFÉ" finds "cafe", "strasse" finds "Straße", "lodz" finds "Łódź". In full: both are taken apart as Unicode's NFKD does, the marks from U+0300 to U+036F are left out, ø ł đ ħ ŧ æ œ are o l d h t ae oe, and then all are capitals. Everything else counts, so marks that make another letter in Hindi, Thai or Japanese do. Spaces only part the words.
 
 ## For everyone
 
@@ -68,7 +67,7 @@ In Chromium, with 10,000 issues and 100 people, from what is done until the page
 | filter by stage, and by none again | | 211, 734 | 21, 20 |
 | another order | | 1266 to 1489 | 29 to 39 |
 
-So looking through 10,000 is quick, and drawing them is what takes time. A list that can get long needs "Show 20 issues at a time."
+Looking through 10,000 is quick, and drawing them is what takes time. A list that can get long needs "Show 20 issues at a time."
 
 ## When a server keeps the data
 
@@ -76,28 +75,23 @@ A list with "… at a time" is then looked through by [the server](../targets/se
 
 **It is the same sentence either way.** Both use one file, `match.ts`. 500 questions made at random, about texts with é in one and in two parts, ß, İ, ı, ligatures, capitals, `%`, `_` and quotes, gave the same ones in the same order in Chromium and on the server. The page says which language it sorts texts by.
 
-An issue has a title, a note, a person and two comments. In Chromium beside a server on the same busy computer, the middle of three:
+An issue has a title, a note, a person and two comments. In Chromium beside a server on the same busy computer, the middle of three. With 10 issues both ways send 11 kB and take about as long:
 
-| issues | | sent when opened | until the first is there | sent for a letter | a letter |
-|---|---|---|---|---|---|
-| 10 | whole list | 11 kB | 334 ms | nothing | 23 ms |
-| | on the screen | 11 kB | 362 ms | 5 kB | 39 ms |
-| 10,000 | whole list | 4.8 MB | 1268 ms | nothing | 135 ms |
-| | on the screen | 13 kB | 348 ms | 7 kB | 144 ms |
-| 100,000 | whole list | 49 MB | 7587 ms | nothing | 2022 ms |
-| | on the screen | 14 kB | 348 ms | 7 kB | 883 ms |
+| issues | | sent when opened | until the first is there | sent for a letter | a letter | a change by someone |
+|---|---|---|---|---|---|---|
+| 10,000 | whole list | 4.8 MB | 636 ms | nothing | 81 ms | 109 ms |
+| | on the screen | 13 kB | 140 ms | 7 kB | 35 ms | 36 ms |
+| 100,000 | whole list | 50 MB | 2397 ms | nothing | 562 ms | 1288 ms |
+| | on the screen | 14 kB | 155 ms | 7 kB | 208 ms | 418 ms |
 
-The server has since come to remember how each text is looked in. After that a letter with 100,000 took 414 to 608 ms in another run, on its own and not beside the others. All of this is to be measured again when the computer has less to do.
+Where not everyone may see everything, the server first works out what this person may. Of 100,000 it then took 130 ms for the first 20, and about 400 ms for a word, without the way there and back.
 
-**SQLite isn't asked.** Its `LIKE` takes é and É for two letters, and all there is is in the server's memory anyway. A folded copy of 100,000 texts in SQLite was looked through in 35 to 200 ms, and in memory in 140 to 200 ms. Its index for parts of words (FTS5, trigram) took 59 ms for a word that is in
-many and 0.1 ms for one in two of them, but knows nothing shorter than three letters, took four seconds to fill, and counts before anyone can say who may see what. So nothing is won by it yet. For Postgres and MySQL nothing was tried.
+**SQLite isn't asked.** Its `LIKE` takes é and É for two letters, and everything is in the server's memory anyway, where 100,000 texts are looked through as quickly. Its index for parts of words (FTS5, trigram) takes 0.1 to 59 ms, but knows nothing shorter than three letters, took four seconds to fill, and counts before anyone can say who may see what. For Postgres and MySQL nothing was tried.
 
 ## The facts for patterns
 
-A list has `find`, or nothing. In it: `search` (its label and the fields), `filters` (fields, with the options there are), `sorts` (each with its label, its field, and whether it goes down), `own` (what the list's own order is called), `step`, what one and several
-are called, and `at`, which is what its parts of an address start with. How an app that isn't in a browser keeps them is its own matter.
+A list has `find`, or nothing. In it: `search` (its label and the fields), `filters` (fields, with the options there are), `sorts` (each with its label, its field, and whether it goes down), `own` (what the list's own order is called), `step`, what one and several are called, and `at`, which is what its parts of an address start with. How an app that isn't in a browser keeps them is its own matter.
 
 ## What stays not settled
 
-Several options at once ("open or waiting"), from one date to another, and more than so much (a filter by a date or a number is refused until there is a sentence for it). An order by how many comments something has. The best match first,
-and words that are nearly right. One search box for several lists.
+Several options at once ("open or waiting"), from one date to another, and more than so much (a filter by a date or a number is refused until there is a sentence for it). An order by how many comments something has. The best match first, and words that are nearly right. One search box for several lists.
