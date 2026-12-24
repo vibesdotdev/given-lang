@@ -18,7 +18,7 @@ an app that counts by day couldn't be written. Two of [the five apps](../apps/RE
 ## What was decided
 
 1. **There is one today in a program, and it belongs to a place.** Things are shared, so whether an issue is overdue can't depend on who looks, for the same reason that "never" can't mention
-   "me". The place is said by its name in the time zone database, never as "+01:00", which is wrong for half of the year.
+   "me". The place is said by its name in the time zone database, never as "+01:00", which is wrong for half of the year. Given has the list, so a misspelt one is refused with the one that was meant.
 2. **Without that sentence it is the day where the page is open.** That is right for a page that keeps its own things, and only there. Anything that keeps
    things for more than one page (a source, Blood, a database) isn't built until a sentence says where. It is never the clock of whichever machine it happens to run on.
 3. **A day going by is a change, like any other.** `today` is kept, and midnight sets it to the next day. So a named set gains and loses members at midnight, "whenever" acts on it, and it
@@ -74,7 +74,7 @@ sentence that says so. A shorter way to say it (`a streak of checks by day`) is 
 
 | Target | Who knows what day it is | At midnight |
 |---|---|---|
-| TypeScript, Svelte | the clock, asked for the date in that place | `startClock`, coming back to a page that was asleep, and before any change. What is kept in the browser has its day beside it, so a week away is seven midnights, once for all tabs. A SQLite file or a source doesn't: there, it starts at the day it is |
+| TypeScript, Svelte | the clock, asked for the date in that place | `startClock`, coming back to a page that was asleep, and before any change. What is kept in the browser or in a SQLite file has its day beside it, so a week away is seven midnights, once for everyone who uses it. `given data` makes the table for that. A source doesn't: there, it starts at the day it is |
 | Blood | whoever calls it: `world.day_is("2026-12-24")` | the same call, which goes through the days between |
 | Postgres | itself: `SELECT given_new_day();` | something with a clock runs that, such as pg_cron |
 | MySQL | itself, once its time zones are loaded, and it says so if they aren't | `CALL given_new_day();`, which the event in `clock/given_new_day.sql` runs |

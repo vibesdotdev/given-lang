@@ -6,7 +6,7 @@ import { spawnSync } from 'bun'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { build, check, inForce, lift, now, own, read, ReadError, says, units, write } from './given'
-import { dir } from './helpers'
+import { dir, prepared } from './helpers'
 import { pageOf } from './page'
 import { browser, type Tab } from './tab'
 
@@ -195,6 +195,26 @@ describe('what day it is', () => {
     for (const t of [two, three, one]) { t.time.now = () => Date.parse('2028-03-05T12:00:00'); t.change(() => {}) }
     for (const t of [one, two, three]) expect([t.today.rows[0].day, t.notes.rows.map((r: { day: string }) => r.day)]).toEqual(['2028-03-05', ['2028-02-29']])
   })
+  test('is kept in a SQLite file, so that a program that was off goes through the days that went by, once', async () => {
+    const text = `${ISSUES}A note has a day date.\n${PLACE}Given issues from @db.issues.\nGiven notes from @db.notes.\nGet issues whose due is before today as late issues.\nWhenever an issue is added to late issues, add a note with day equals today.`
+    const path = join(dir(), 'app.db')
+    prepared(text, path).close()
+    const started = async (day: string) => {
+      const at = dir()
+      write(read(text), 'typescript', at)
+      const t = await import(join(at, 'index.ts'))
+      t.time.now = () => Date.parse(`${day}T12:00:00Z`)
+      t.today.rows = [{ id: 1, day }]
+      t.connect('db', t.sqlite(new Database(path)))
+      return t
+    }
+    const one = await started('2028-02-27')
+    one.change(() => one.issues.add({ due: '2028-02-28' }))
+    for (const t of [await started('2028-03-05'), await started('2028-03-05')]) expect([t.today.rows[0].day, t.notes.rows.map((r: { day: string }) => r.day)]).toEqual(['2028-03-05', ['2028-02-29']])
+    // One from before this has no table for it, and is told so.
+    new Database(path).exec('DROP TABLE today')
+    await expect(started('2028-03-06')).rejects.toThrow('There is no table "today". "given data" can make it.')
+  })
 })
 
 describe('the checker', () => {
@@ -241,6 +261,10 @@ describe('the sentences', () => {
     expect(says(read(says(s).join('\n')))).toEqual(says(s))
     expect(now(s)).toContain('Today is the day in "Europe/Amsterdam".')
   })
+  test('know every place there is', () => {
+    const lost = [...Intl.supportedValuesOf('timeZone'), 'UTC', 'Asia/Calcutta', 'Europe/Kyiv'].filter((p) => p.includes('/')).filter((p) => { try { read(`Today is the day in "${p}".`); return false } catch { return true } })
+    expect(lost).toEqual([]) // add them to blood/places.blood
+  }, 60_000)
   test('come back from the code that was made of them', () => {
     const kinds = (ms: unknown[]) => ms.map((m) => JSON.stringify(m)).filter((m) => !/"kind":"(told|page)"/.test(m)).sort()
     const back = lift(own(ALL, 'typescript'))
@@ -250,6 +274,9 @@ describe('the sentences', () => {
   })
   test('are refused kindly when they are nearly right', () => {
     expect(refused(`${ISSUES}Today is the day in "+01:00".`)).toContain('wrong for half of the year')
+    for (const [said_, meant] of [['Amsterdam', 'Europe/Amsterdam'], ['europe/amsterdam', 'Europe/Amsterdam'], ['Europe/Amsterdm', 'Europe/Amsterdam'], ['New York', 'America/New_York'], ['Asia/Calcuta', 'Asia/Calcutta'], ['Europe/London ', 'Europe/London'], ['America/Buenos Aires', 'America/Buenos_Aires']])
+      expect([said_, refused(`${ISSUES}Today is the day in "${said_}".`)]).toEqual([said_, `I don't know a place called "${said_}". Did you mean "${meant}"? Today is the day in "${meant}".`])
+    for (const x of ['Mars/Olympus', 'the Netherlands', 'EST', '/', '']) expect(refused(`${ISSUES}Today is the day in "${x}".`)).toContain('large city nearest')
     expect(refused(`${ISSUES}Today is the day where each person is.`)).toContain("can't depend on who looks")
     expect(refused(`${ISSUES}${PLACE}Today is the day in "Asia/Tokyo".`)).toContain('Instead of statement 2')
     expect(refused('A today has a name.')).toContain('today is a day')
