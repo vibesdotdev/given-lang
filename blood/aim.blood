@@ -16,6 +16,7 @@ pub struct Unreached { n: str, why: str }
 
 priv const NEVER: i64 = 1000000000000000 // no change makes it so
 priv const NONE: i64 = 1000000000000 // there is nothing yet that it could be about
+priv const MISSING: i64 = 1000 // for each kind of thing that has to be there first
 priv const NEW: i64 = 10 // what it takes to have one more of something
 priv const CLOSE: u64 = 3 // situations to start from
 priv const LOOKED_AT: u64 = 240 // changes that are looked at in one situation
@@ -208,7 +209,7 @@ priv fn Edge.apart(e: Edge, m: Machine, w: World, row: Lit) -> i64 {
 priv fn Edge.left_apart(e: Edge, m: Machine, w: World, was: Option<World>) -> (i64, i64) {
     let which: view Which = m.refuses[e.at].which
     let table = m.base(which.set)
-    let out: i64 = NONE + m.lacks(w, table) * NEW
+    let out: i64 = NONE + m.lacks(w, table) * MISSING
     let moved = out
     for at in 0..w.size(m, table) {
         let d = e.row_apart(m, w, which.set, table, at)
@@ -321,7 +322,14 @@ priv fn Aim.look(mut a: Aim, e: u64, w: World, of: Change) -> Look {
     let (end, so) = a.m.step_and_ids(w, by, a.s.order, false)
     let next: Option<World> = if end is .Ok { .. } { .Some(so.clone()) } else { .None }
     let guard = a.edges[e].guard
-    if guard { if !a.m.asks(a.m.guards[a.edges[e].at], by) { return Look { d: NEVER, by: by.clone(), next: move next } } }
+    if guard { if !a.m.asks(a.m.guards[a.edges[e].at], by) {
+        // Before anything can be asked of one of these, there has to be one, and other rules may be in the way of that.
+        let first = if by is .Add { set, .. } { end.no() && set == a.m.guards[a.edges[e].at].set && w.size(a.m, set) == 0 } else { false }
+        if !first { return Look { d: NEVER, by: by.clone(), next: move next } }
+        a.costs(w)
+        let (freed, after) = a.free.step_and_ids(w, by, a.s.order, false)
+        return Look { d: if freed is .Ok { .. } { at_least(NONE + a.m.held_back(a.edges[e].n, w, after, by, mut [])) } else { NEVER }, by: by.clone(), next: move next }
+    } }
     let own = if guard { a.edges[e].asked_apart(a.m, w, by) } else { 0 }
     if next is .Some(x) {
         if guard { if own > 0 { a.in_the_way(e, own, []) }; return Look { d: own, by: by.clone(), next: .Some(x.clone()) } }
@@ -426,7 +434,7 @@ priv fn Aim.valued(a: Aim, n: i64, day: bool) -> Lit { if day { a.m.dated(.Some(
 /// What there is to do for a guard in this situation: the closest it can be asked, by these changes.
 priv fn Aim.waits(a: Aim, e: u64, w: World, adds: Vec<Change>) -> i64 {
     let g: view Guard = a.m.guards[a.edges[e].at]
-    let out: i64 = NONE + a.m.lacks(w, g.set) * NEW
+    let out: i64 = NONE + a.m.lacks(w, g.set) * MISSING
     if g.act == .Add { for x in adds { out = std.num.min(out, a.edges[e].asked_apart(a.m, w, x)) }; return out }
     for at in 0..w.size(a.m, g.set) { out = std.num.min(out, a.edges[e].apart(a.m, w, .One { set: g.set, at })) }
     out
@@ -549,7 +557,7 @@ priv fn Aim.after(mut a: Aim, e: u64, w: World, near: Vec<Look>) -> (i64, i64) {
         if d != near[i].d { same = false }
         out = std.num.min(out, d)
     }
-    (if out < NONE { out } else { std.num.max(own, NONE) }, if same { at_least(own + NONE) } else { own })
+    (if out < NONE { out } else { std.num.min(out, std.num.max(own, NONE)) }, if same { at_least(own + NONE) } else { own })
 }
 /// The same thing added again and again, for as long as that helps: "more than 50 of these" is not looked for one by one.
 priv fn Aim.again(mut a: Aim, e: u64, was: World, move w: World, by: Change, mut now: i64) -> World {

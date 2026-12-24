@@ -702,6 +702,10 @@ after what it is made from, which nothing ever finished reading. With one progra
 - **A second one that shares nothing with it.** `tests/second.py` works out what a program does from [the published form](#the-published-form) alone.
   It wanders through situations, and every change has to come to the same. What is said to hold may never break on the way.
 - **What is generated is run,** in TypeScript, Blood, Python, SQLite, Postgres and MySQL, and has to agree on every change that is tried.
+- **Every rule is tried on both sides of where it begins to refuse,** however far that is: "more than 50 repairs" with 50 and with 51 of them, "at most 100" with 100
+  and with 101. For each "Only" and "Refuse" it looks for a change that tells the right code from code without that rule, and from code that is one off. A rule for which
+  it finds none is named with the reason, and the build then doesn't say "all". Only a rule that says no more than a link does ("Only remove a book when it has no loans")
+  is left out of that: code without it refuses the same, in the words of the link.
 
 | Part | In Blood |
 |---|---|
