@@ -4,7 +4,7 @@ namespace given.english
 // Whoever wrote one may have made a mistake or mean harm, so everything it says is held to its shape here, before anything is done with it.
 
 pub const MANIFEST: str = "target.json"
-// The forms of a published program that there can be targets for: see core.blood. 4 is one with several pages, a form behind a button or asking first.
+// The forms of a published program that there can be targets for: see core.blood. 4 is one with several pages, a form behind a button, asking first, or days.
 const OLDEST: i64 = 3
 const NEWEST: i64 = 4
 pub const ABLE: str = "rules keeping pages finding sections serving asking running reading looks"
@@ -383,7 +383,7 @@ fn Kit.units(k: Kit, spec: Spec, own: Vec<File>, ways: Vec<(str, str)>) -> Vec<F
     if !k.files.is_empty() { return held_inside(k.written(spec, own, ways)?, k.name)? }
     let out: Vec<File> = []
     for i in 0..k.under.len() { for f in k.under[i].units(spec, own, ways)? { out.push(File { path: if k.on[i].at.is_empty() { f.path.clone() } else { "${k.on[i].at}/${f.path}" }, text: f.text.clone() }) } }
-    if !k.program.is_empty() { spec.held_to_form(k.name, k.form >= 4 || !k.can.contains("pages"), k.can.contains("finding") || !k.can.contains("pages"))?; if k.can.contains("pages") { let _ = spec.with_ways([(k.name.clone(), k.all.clone())], [], ways)?; spec.held_to_looks(k.name, k.can.contains("looks"))? }; for f in generated(spec, k.asked(), k.name)? { out.push(f.clone()) } }
+    if !k.program.is_empty() { spec.held_to_form(k.name, k.form >= 4 || !k.can.contains("pages"), k.can.contains("finding") || !k.can.contains("pages"))?; spec.held_to_days(k.name, k.form >= 4 || !k.can.contains("rules"))?; if k.can.contains("pages") { let _ = spec.with_ways([(k.name.clone(), k.all.clone())], [], ways)?; spec.held_to_looks(k.name, k.can.contains("looks"))? }; for f in generated(spec, k.asked(), k.name)? { out.push(f.clone()) } }
     held_inside(out, k.name)?
 }
 /// Who tries what was written, and where that is: the target itself, or else the one it builds on.

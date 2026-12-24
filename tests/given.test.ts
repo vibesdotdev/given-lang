@@ -58,7 +58,7 @@ describe('checking', () => {
 })
 
 describe('lifting', () => {
-  const source = (d: string, only = /./) => Object.entries(files(d)).filter(([f]) => !/(^|\/)(given|store|page)\.ts$/.test(f) && only.test(f)).map(([path, text]) => ({ path, text }))
+  const source = (d: string, only = /./) => Object.entries(files(d)).filter(([f]) => !/(^|\/)(given|day|store|page)\.ts$/.test(f) && only.test(f)).map(([path, text]) => ({ path, text }))
   test('sentences to Svelte and back give the same sentences', async () => {
     const d = dir()
     const spec = read(FULL)

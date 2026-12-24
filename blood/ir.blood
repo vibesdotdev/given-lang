@@ -358,15 +358,17 @@ pub fn Spec.said_guards(s: Spec) -> Vec<Own<Guard>> { s.guards.filter { g => !g.
 // ---- what a meaning mentions
 
 /// Every set a meaning names and whether it asks who is asking, in the order it says so.
-pub struct Mentions { sets: Vec<str> = [], ones: Vec<str> = [], me: bool = false, it: bool = false, counts: bool = false }
+pub struct Mentions { sets: Vec<str> = [], ones: Vec<str> = [], me: bool = false, it: bool = false, counts: bool = false, days: bool = false }
 priv fn Mentions.set(mut m: Mentions, name: str) { if !m.sets.contains(name) { m.sets.push(name.clone()) } }
 pub fn Mentions.expr(mut m: Mentions, e: Expr) {
     match e {
         .Lit { .. } => {}
         .Var { name } => { if name == "me" { m.me = true } else if name == "it" { m.it = true } }
-        .Get { of, .. } | .Divides { of, .. } | .Not { of } | .Later { of, .. } | .First { of, .. } => m.expr(of)
+        .Get { of, .. } | .Divides { of, .. } | .Not { of } => m.expr(of)
+        .Later { of, .. } | .First { of, .. } => { m.days = true; m.expr(of) }
         .Find { set, id } => { m.set(set); m.expr(id) }
-        .Two { a, b, .. } | .Days { from: a, to: b } => { m.expr(a); m.expr(b) }
+        .Two { a, b, .. } => { m.expr(a); m.expr(b) }
+        .Days { from, to } => { m.days = true; m.expr(from); m.expr(to) }
         .And { of } => for x in of { m.expr(x) }
         .Some { set, so, .. } => { m.counts = true; m.set(set); m.expr(so) }
         .Count { set, so, .. } => { m.counts = true; m.set(set); m.expr(so) }

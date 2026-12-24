@@ -39,6 +39,11 @@ expr.or = «each x in of»«show x as expr before or»«between» or «end»
 expr.not = not «show of as expr before not»
 expr.some = «if so»any(«show so as expr» for «safe snake one» in «show set as list»)«else»bool(«show set as list»)«end»
 expr.count = «if so»sum(1 for «safe snake one» in «show set as list» if «show so as expr»)«else»len(«show set as list»)«end»
+# What day it is, and days counted from another. Each is None where there is no such day.
+expr.today = now.find("today", 1)["day"]
+expr.later = «if unit is "month"»«bring "months_after" from "days"»«else»«bring "days_after" from "days"»«end»(«show of as expr», «by»)
+expr.first = «bring "first_of" from "days"»(«quoted unit», «show of as expr»)
+expr.days = «bring "days_between" from "days"»(«show from as expr», «show to as expr»)
 expr.empty = not «show set as list»
 expr.in = now.has(«quoted set.name», «show value as expr»«if by», «quoted by»«end»)
 expr.am = «if so»((«safe snake one» := now.me) is not None and «show so as expr before and»)«else»now.me is not None«end»

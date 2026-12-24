@@ -5,7 +5,7 @@ import { Database } from 'bun:sqlite'
 import { spawnSync } from 'bun'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { build, check, now, read, ReadError, says, units, write } from './given'
+import { build, check, inForce, lift, now, own, read, ReadError, says, units, write } from './given'
 import { dir } from './helpers'
 import { pageOf } from './page'
 import { browser, type Tab } from './tab'
@@ -69,6 +69,14 @@ describe('days are counted the same', () => {
     write(spec, 'typescript', d)
     const t = await import(join(d, 'day.ts'))
     agrees(days.map((x) => [...BY.map((n) => t.daysAfter(x, n)), ...MONTHS.map((n) => t.monthsAfter(x, n)), t.firstOfWeek(x), t.firstOfMonth(x), t.firstOfYear(x), ...others.map((o) => t.daysBetween(x, o))].map((v) => v ?? null)))
+  })
+  test('in Python, from patterns', () => {
+    const asked = `import json, sys, days as t
+q = json.load(sys.stdin)
+print(json.dumps([[*(t.days_after(x, n) for n in q["by"]), *(t.months_after(x, n) for n in q["months"]), *(t.first_of(u, x) for u in ["week", "month", "year"]), *(t.days_between(x, o) for o in q["others"])] for x in q["days"]]))`
+    const r = spawnSync(['python3', '-B', '-c', asked], { cwd: 'examples/targets/python-patterns/files', stdin: Buffer.from(JSON.stringify({ days, by: BY, months: MONTHS, others })), stderr: 'pipe' })
+    expect(r.stderr.toString()).toBe('')
+    agrees(JSON.parse(r.stdout.toString()))
   })
   test('in Blood', () => {
     const d = dir()
@@ -232,6 +240,13 @@ describe('the sentences', () => {
     const s = read(ALL)
     expect(says(read(says(s).join('\n')))).toEqual(says(s))
     expect(now(s)).toContain('Today is the day in "Europe/Amsterdam".')
+  })
+  test('come back from the code that was made of them', () => {
+    const kinds = (ms: unknown[]) => ms.map((m) => JSON.stringify(m)).filter((m) => !/"kind":"(told|page)"/.test(m)).sort()
+    const back = lift(own(ALL, 'typescript'))
+    expect(back.unknown).toEqual([])
+    expect(says(read(back.sentences.join('\n'))).sort()).toEqual(says(read(ALL)).sort())
+    expect(kinds(back.meanings).length).toBe(kinds(inForce(read(ALL))).length)
   })
   test('are refused kindly when they are nearly right', () => {
     expect(refused(`${ISSUES}Today is the day in "+01:00".`)).toContain('wrong for half of the year')

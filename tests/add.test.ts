@@ -182,6 +182,14 @@ test('an added target made for form 3 is refused where sentences are about more 
   }
 })
 
+test('an added target made for form 3 is refused where days are counted, and no other app of its is', () => {
+  const x = place({ 'app.given': `${TODO}\nA bill has a due date.\nGet bills whose due is before 2027-01-01 as early bills.\n`, ...mine({ program: ['node', './it.mjs'] }), 'mine/it.mjs': "console.log(JSON.stringify({ files: [{ path: 'a.txt', text: 'x' }] }))" })
+  expect(x.says('add', './mine').err).toBe('')
+  expect(x.says('build', 'app.given', '--to', 'mine').err).not.toContain('days')
+  put(x.at, { 'app.given': `${TODO}\nA bill has a due date.\nGet bills whose due is before 2027-01-01 as early bills.\nToday is the day in "UTC".\nGet bills whose due is before today as late bills.\n` })
+  expect(x.says('build', 'app.given', '--to', 'mine').err).toMatch(/The target mine can't count days yet, so nothing was written:\n {2}Statement \d+: Today is the day in "UTC"\n {2}Statement \d+: Get bills whose due is before today as late bills/)
+})
+
 describe('nothing is written outside the folder, whatever a gap is filled with', () => {
   const made = (more: object, own: { path: string; text: string }[] = [], name = 'todo') => {
     const text = TODO.replaceAll('todo', name)

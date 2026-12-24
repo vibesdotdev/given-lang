@@ -319,3 +319,39 @@ fn Way.on_days(mut w: Way, of: Expr) -> Option<Vec<Expr>> {
     let end = step_of(x.1, which * x.0)
     .Some(if which < 0 { [.Two { op: .Ge, a: of.clone(), b: end }, .Two { op: .Le, a: of.clone(), b: today_expr() }] } else { [.Two { op: .Ge, a: of.clone(), b: today_expr() }, .Two { op: .Le, a: of.clone(), b: end }] })
 }
+
+// ---- targets that were made before there were days
+
+/// The statements that need whoever writes the code to know what day it is, or to count in days: the number, and the words.
+fn Spec.about_days(s: Spec) -> Vec<(str, str)> {
+    let out: Vec<(str, str)> = []
+    for m in s.modules { for x in m.spec.about_days() { out.push(("${m.name} ${x.0}", x.1.clone())) } }
+    for x in s.statements { if x.forgotten_by == 0 {
+        // An example is for the checker, and no target is told of it.
+        let ms = x.meanings.filter { m => if m is .Example(_) { false } else { true } }
+        if mentions_today(ms) || (ms.any { m => m.mentions().days || (if m is .Today { .. } { true } else { false }) }) { out.push(("${x.n}", x.words.clone())) }
+    } }
+    out
+}
+/// Does this target apply rules in a way that was made for days too? One that only shows pages leaves that to the target under it.
+fn knows_days(files: Vec<File>) -> bool {
+    for f in files { if f.path == MANIFEST {
+        let v = std.json.decode_value_bytes(f.text, 32) ?? { return false }
+        let form: i64 = 0
+        if given.member(v, "form") is .Some(x) { form = given.number(x) ?? 0 }
+        if form >= 4 { return true }
+        let .Some(can) = given.member(v, "can") else { return false }
+        for x in given.items(can) ?? { return false } { if (given.text(x) ?? "") == "rules" { return false } }
+        return true
+    } }
+    false
+}
+/// Whoever doesn't know days would write something else than was said. So nothing is written, and it says for which statements.
+fn Spec.held_to_days(s: Spec, name: str, knows: bool) fails { Stopped } {
+    if knows { return }
+    let all = s.about_days()
+    if all.is_empty() { return }
+    let why = ""
+    for x in all { why.push("\n  Statement ${x.0}: ${x.1}") }
+    fail Stopped { why: "The target $name can't count days yet, so nothing was written:$why" }
+}
