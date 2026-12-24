@@ -14,7 +14,7 @@ A check belongs to a habit and has a day date and a done flag.
 Today is the day in "Europe/Amsterdam".
 Whenever a habit is removed, remove that habit's checks.
 `
-const ONCE = 'Refuse anything that leaves two checks with the same habit and day.\n'
+const ONCE = 'Never allow two checks with the same habit and day.\n'
 const STREAK = 'The streak of a habit is the number of days in a row with a check, up to today or yesterday.'
 const LONG = `Get checks whose day is before today as past checks.
 Get checks where the number of past checks with habit equals their habit and day is on or after their day equals the number of days from their day to today as long checks.`
@@ -169,9 +169,9 @@ describe('the sentence', () => {
     expect(said(`${HABITS}${ONCE}A check has a due date.\n${plain}, by its day date.`)).toBe('The streak of a habit is the number of days in a row with a check by its day, up to today or yesterday.')
     expect(no(`A check has a due date.\n${plain} by its due.`)).toContain('two checks with the same habit and the same due')
     expect(no(`A visit belongs to a habit.\n${plain.replace('check', 'visit')}.`)).toContain('a visit has no date')
-    expect(no(`${plain}.`, '')).toBe('nothing says that a habit has at most one check a day, and with two on one day the days can\'t be counted. Append: Refuse anything that leaves two checks with the same habit and the same day.')
+    expect(no(`${plain}.`, '')).toBe('nothing says that a habit has at most one check a day, and with two on one day the days can\'t be counted. Append: Never allow two checks with the same habit and the same day.')
     expect(no(`${plain}.\nForget statement 5.`)).toContain('at most one check a day')
-    expect(no(`${plain}.`, 'Refuse anything that leaves two checks with the same day and done.\n')).toContain('at most one check a day')
+    expect(no(`${plain}.`, 'Never allow two checks with the same day and done.\n')).toContain('at most one check a day')
     expect(no(`${plain.replace('a check', 'a done check')}.`)).toContain('Get checks … as done checks')
     expect(no(`${plain} that is done.`)).toContain('Name them first')
     expect(no(`${plain}, up to today.`)).toContain("a day isn't missed until it is over")
@@ -182,7 +182,7 @@ describe('the sentence', () => {
   })
   test('takes any rule that comes to one a day', () => {
     const plain = STREAK.replace(', up to today or yesterday', '')
-    for (const rule of ['Refuse anything that leaves checks where the number of checks with habit equals their habit and day equals their day is more than 1.', 'Refuse anything that leaves more than 1 check per habit.', ONCE.trim()]) {
+    for (const rule of ['Never allow checks where the number of checks with habit equals their habit and day equals their day is more than 1.', 'Never allow more than 1 check per habit.', ONCE.trim()]) {
       const s = says(read(`${HABITS}${plain}\n${rule}`)) // also when it comes later
       expect(s).toContain(STREAK)
     }

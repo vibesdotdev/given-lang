@@ -1415,7 +1415,7 @@ fn Reader.told(mut r: Reader) -> Meaning fails { Trouble } {
     if text.is_empty() { fail r.not("there is nothing between the quotes", "Whoever is refused has to be told something.") }
     if !r.spec.can_refuse(of) {
         if r.spec.promises.any({ p => p.n == of }) { fail r.not("statement $of is a promise, which is checked and refuses nothing", "Append \"Refuse anything that would break statement $of.\" and give that its words.") }
-        for s in r.spec.statements { if "${s.n}" == of { fail r.not(if s.forgotten_by > 0 { "statement $of was replaced by statement ${s.forgotten_by}" } else { "statement $of never refuses anything" }, if s.forgotten_by > 0 { "" } else { "What refuses is \"Only … when …\", \"Refuse anything that leaves …\", or what something belongs to." }) } }
+        for s in r.spec.statements { if "${s.n}" == of { fail r.not(if s.forgotten_by > 0 { "statement $of was replaced by statement ${s.forgotten_by}" } else { "statement $of never refuses anything" }, if s.forgotten_by > 0 { "" } else { "What refuses is \"Only … when …\", \"Never allow …\", or what something belongs to." }) } }
         fail r.not("there is no earlier ${statement_said(of)}", "")
     }
     for t in r.spec.tells { if t.m.of == of && !t.n.contains(" ") { fail r.not("statement ${t.n} already says what to say then", "To change it, append \"Instead of statement ${t.n}, …\".") } }
@@ -1752,6 +1752,7 @@ fn Reader.sentence(mut r: Reader) -> Vec<Meaning> fails { Trouble } {
     if r.sees(0, "only never") && r.peek(1) == "show" { return [r.seen()?] }
     if r.signing()? is .Some(m) { return [m.clone()] }
     if r.sees(1, "may") && r.peek(2) == "know" { return [r.may_know()?] }
+    if r.eat("never allow") { return [.Refuse { what: r.limit()? }] }
     if r.eat("there are never") || r.eat("there is never") || r.eat("never") { return [r.never()?] }
     if r.eat("there is one") {
         let t = r.thing_named("a thing")?

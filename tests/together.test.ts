@@ -11,7 +11,7 @@ const how = (seed: number, more: Partial<Fight> = {}): Fight => ({ clients: 12, 
 // Rules that set each other off, links, sets that look through other sets, counts for each and for all, and who is asking.
 const SAMPLES = ['library', 'chat', 'stock', 'team', 'booking', 'poll', 'kanban', 'payment', 'bank', 'blog', 'links', 'orders']
 
-const LANES = 'A booking has a lane number, a day number and a name.\nRefuse anything that leaves bookings where the number of bookings with lane equals their lane and day equals their day is more than 1.'
+const LANES = 'A booking has a lane number, a day number and a name.\nNever allow bookings where the number of bookings with lane equals their lane and day equals their day is more than 1.'
 
 describe.skipIf(!process.env.GIVEN_DATABASES)('side by side is the same as one at a time', () => {
   for (const kind of ['postgres', 'mysql'] as Kind[]) {
@@ -32,7 +32,7 @@ describe.skipIf(!process.env.GIVEN_DATABASES)('side by side is the same as one a
       test(`${kind}: random program that is worked out ${seed}`, async () => { await same(read(worked(seed)), how(seed)) }, 60000)
     }
     test(`${kind}: what has nothing to do with each other never gets in the way`, async () => {
-      const seats = read('A user has a name.\nA session belongs to a user.\nWhenever a user is removed, remove sessions with user equals that user.\nRefuse anything that leaves more than 2 sessions per user.')
+      const seats = read('A user has a name.\nA session belongs to a user.\nWhenever a user is removed, remove sessions with user equals that user.\nNever allow more than 2 sessions per user.')
       await within(kind, seats, async (db) => {
         const pg = kind === 'postgres'
         const user = pg ? '"user"' : '`user`'

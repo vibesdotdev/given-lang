@@ -15,7 +15,7 @@ A mark has a name.
 Whenever a user is removed, remove rooms with user equals that user.
 Whenever a room is removed, if the number of rooms is at least ${left}, add a mark.
 Only add a mark when the number of rooms is at least ${left} and the number of users is 0.
-Refuse anything that leaves more than 1 user.
+Never allow more than 1 user.
 Only remove a room when the number of users is 0.
 There are never more than 0 marks.`
 
@@ -25,12 +25,12 @@ A room belongs to a user.
 A mark has a name.
 Whenever a user is removed, remove rooms with user equals that user.
 Whenever a room is removed, if there are no rooms, add a mark.
-Refuse anything that leaves more than 1 mark.`
+Never allow more than 1 mark.`
 
 /** The same for all of 0.0.3, with nothing but a transaction that goes through what is refused. */
 const THROUGH = `A room has a name.
 A mark has a name.
-Refuse anything that leaves more than 1 room.
+Never allow more than 1 room.
 Only add a mark when the number of rooms is at least 2.
 There are never more than 0 marks.`
 

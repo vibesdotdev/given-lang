@@ -8,7 +8,7 @@ Given voters from @db.voters.
 Given votes from @db.votes.
 Whenever a choice is removed, remove that choice's votes.
 Whenever a voter is removed, remove that voter's votes.
-Refuse anything that leaves more than 1 vote per voter.
+Never allow more than 1 vote per voter.
 
 Show choices as a list with name and the number of votes.
 Show a form to add a vote with voter and choice.

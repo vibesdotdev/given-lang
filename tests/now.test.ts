@@ -149,7 +149,7 @@ Instead of statement 2, get forget statement 2 with active equals false as inste
     expect(now(read(group))).toContain('as group A.')
   })
   test('and "per" is only for what somebody said there is', () => {
-    expect(() => read('Given links from @db.links.\nRefuse anything that leaves more than 1 link per slug.')).toThrow("I don't know what a slug is")
+    expect(() => read('Given links from @db.links.\nNever allow more than 1 link per slug.')).toThrow("I don't know what a slug is")
   })
   test('for texts that are nearly right', () => {
     let count = 0

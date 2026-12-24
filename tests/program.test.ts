@@ -237,7 +237,7 @@ describe('building', () => {
     expect(mine.files[page]).toBe('main { color: green }')
   }, 60_000)
   test('SQLite edited into something else is caught', () => {
-    const app = `A user has a name and a last-name.\nOnly add a user when the number of users is less than 1.\nRefuse anything that leaves users with name equals "x".\nEach user has a "Copy" button to set name of that user to that user's last-name.`
+    const app = `A user has a name and a last-name.\nOnly add a user when the number of users is less than 1.\nNever allow users with name equals "x".\nEach user has a "Copy" button to set name of that user to that user's last-name.`
     const go = steps()
     expect(go({ 'app.given': app }, TO_SQLITE).out).toContain('behaves as the sentences say')
     const edits = [['rules/s002.sql', '< 1', '< 2'], ['rules/s002.sql', "ABORT, 'A user", "ABORT, 'Any user"], ['rules/_rounds.sql', 'can\'\'t be', 'can\'\'t ever be'], ['changes/copyUser.sql', '= :last_name', '= :name'], ['tables/users.sql', 'CREATE', 'CRATE']] as const

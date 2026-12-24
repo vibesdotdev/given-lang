@@ -74,7 +74,7 @@ There are never crates with wide equals true and tall equals true.`
 
 test('numbers are tried on both sides of every sum', () => {
   const guard = 'when its price is at most 100 and its tax is at most 50 and its fee is at most 50.'
-  const s = (max: number) => `A line has a price number and a tax number and a fee number.\nOnly add a line ${guard}\nRefuse anything that leaves lines where their price is more than 100.\nRefuse anything that leaves lines where their tax is more than 50.\nRefuse anything that leaves lines where their fee is more than 50.\nThere are never lines where their price plus their tax plus their fee is more than ${max}.`
+  const s = (max: number) => `A line has a price number and a tax number and a fee number.\nOnly add a line ${guard}\nNever allow lines where their price is more than 100.\nNever allow lines where their tax is more than 50.\nNever allow lines where their fee is more than 50.\nThere are never lines where their price plus their tax plus their fee is more than ${max}.`
   expect(one(s(199), 'There are never')).toMatchObject({ status: 'broken', story: expect.stringContaining('price 100, tax 50, fee 50') })
   expect(one(s(200), 'There are never')).toMatchObject({ status: 'holds', story: expect.stringContaining('price 0, 98, 99, 100, 101, 200 or 201') })
   expect(one('A line has a price number and a tax number.\nThere are never lines where their price times 3 plus their tax is more than 500.', 'There are never').status).toBe('broken')
