@@ -44,11 +44,11 @@ test('what the clear form reads is read as it was', () => {
   }
   const samples = [...new Bun.Glob('samples/*.given').scanSync('.'), ...new Bun.Glob('examples/*.given').scanSync('.')].sort()
   for (const f of samples) same({ [`/x/${f}`]: readFileSync(f, 'utf8') })
-  expect(read_).toBe(samples.length - 3) // three samples are there to be refused
+  expect(read_).toBe(samples.length - 2) // two samples are there to be refused
   same({ '/x/forms.given': FORMS.slice(0, -3).join('\n') })
   same(joined(inFiles))
   for (let i = 0; i < 100; i++) { same({ '/x/a.given': program(i) }); same({ '/x/a.given': worked(i) }) }
-  expect(read_).toBe(samples.length - 3 + 202)
+  expect(read_).toBe(samples.length - 2 + 202)
   const texts = samples.map((f) => sentences(readFileSync(f, 'utf8'))).concat([FORMS.slice(0, -3)])
   for (const lines of scrambled(texts, 23, 1000)) same({ '/x/a.given': lines.join('\n') })
 }, 100_000)
