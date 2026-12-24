@@ -16,9 +16,9 @@ namespace given
 //
 // The other messages are about a program in its published form: those in main.blood.
 
-fn files_in(v: std.json.Value) -> Vec<given.english.File> fails { Odd } {
+fn files_in(v: std.json.Value, key: str = "files") -> Vec<given.english.File> fails { Odd } {
     let out: Vec<given.english.File> = []
-    for f in items(need(v, "files")?)? { out.push(given.english.File { path: text_of(f, "path")?, text: text_of(f, "text")? }) }
+    for f in items(need(v, key)?)? { out.push(given.english.File { path: text_of(f, "path")?, text: text_of(f, "text")? }) }
     out
 }
 fn trouble_told(mut j: given.english.Json, t: given.english.Trouble) {
@@ -49,7 +49,12 @@ pub fn asked(v: std.json.Value) -> std.bytes.Bytes needs { std.sys.Env, std.sys.
     try {
         match ask {
             "now" => { let spec = spec_in(v)?; j.says("text", spec.written(spec.now(), given.english.Look {})) }
-            "write" => files_told(mut j, given.english.units(spec_in(v)?, target_in(v)?)?)
+            "write" => { // own: patterns of the project itself. ways: {"waiting repairs": "cards"}, until there is a sentence for it
+                let ways: Vec<(str, str)> = []
+                if member(v, "ways") is .Some(x) { if x is .Object { keys, values } { for i in 0..keys.len() { ways.push((keys[i].clone(), text(values[i])?.to_owned())) } } }
+                files_told(mut j, given.english.units(spec_in(v)?, target_in(v)?, if has(v, "own") { files_in(v, "own")? } else { [] }, ways)?)
+            }
+            "facts" => { j.key("page"); j.fact(spec_in(v)?.page_facts()) } // for whoever writes patterns: all there is to ask for
             "build" => {
                 let lock = if maybe_text(v, "lock")? is .Some(x) { if x.is_empty() { given.english.Lock {} } else { given.english.Lock.read(x)? } } else { given.english.Lock {} }
                 let b = given.english.build(spec_in(v)?, target_in(v)?, whole_path(text_of(v, "out")?)?, mut lock, upto_in(v)?)?

@@ -314,8 +314,9 @@ fn Filler.show(mut w: Filler, by: str, x: Fact) -> str fails { given.english.Sto
     out
 }
 /// A whole file by the pattern of this name.
-pub fn written_by(patterns: Vec<Pattern>, name: str, x: Fact) -> str fails { given.english.Stopped } {
-    let w = Filler { patterns: patterns.clone(), inside: name.clone(), forms: forms_in(patterns)? }
+/// `known`: what it can ask for besides.
+pub fn written_by(patterns: Vec<Pattern>, name: str, x: Fact, known: Vec<(str, Fact)> = []) -> str fails { given.english.Stopped } {
+    let w = Filler { patterns: patterns.clone(), known: known.clone(), inside: name.clone(), forms: forms_in(patterns)? }
     let out = w.show(name, x)?
     if !std.text.contains(out, HERE) { return out }
     let places = w.brought.clone()

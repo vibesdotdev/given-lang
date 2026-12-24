@@ -4,7 +4,7 @@
 </script>
 
 <section«show below» aria-labelledby="«id»">
-  <h«level» id="«id»">«heading list.name»</h«level»>
+  <h«level» id="«id»">«html label»</h«level»>
   <ul role="list">
     {#each $«show list as list»«if order»«show order as sorted»«end» as «camel thing» («camel thing».id)}
     <li>
@@ -14,7 +14,7 @@
       «if rest»
       <dl«if not first» id="«show row»"«end»>
         «each c in rest»
-        <div><dt>«heading c.name»</dt> <dd>«show c as cell»</dd></div>
+        <div><dt>«html c.label»</dt> <dd>«show c as cell»</dd></div>
         «end»
       </dl>
       «end»
@@ -23,7 +23,7 @@
       «end»
     </li>
     {:else}
-    <li>Nothing here.</li>
+    <li>«html page.words.nothing»</li>
     {/each}
   </ul>
 </section>

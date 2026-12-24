@@ -5,20 +5,26 @@ namespace given.english
 /// The statement that asks for a header, when nothing says what is in it.
 pub fn Spec.bare_header(s: Spec) -> Option<str> { if s.header() is .Some(x) { if s.title().is_empty() && s.placed().header.is_empty() { return .Some(x.n.clone()) } }; .None }
 
-pub fn Spec.in_svelte(s: Spec) -> Vec<File> fails { Stopped } {
+/// `own`: patterns of the project itself, which go before those of the target. `ways`: how a list is shown, where it isn't as a list.
+pub fn Spec.in_svelte(s: Spec, own: Vec<File> = [], ways: Vec<(str, str)> = []) -> Vec<File> fails { Stopped } {
     let out: Vec<File> = []
     for f in s.logic() { out.push(File { path: "logic/${f.path}", text: f.text.clone() }) }
     let files = target_files("svelte")
     let patterns: Vec<given.patterns.Pattern> = []
+    for f in own { patterns.append_move(patterns_of(f.path, f.text)?) }
     for f in files {
-        if f.path == "patterns/small.txt" { patterns.append_move(given.patterns.read_small(f.text)?) }
-        else if f.path.starts_with("patterns/") { patterns.push(given.patterns.read_pattern(cut(f.path, 9, std.text.rfind(f.path, ".") ?? f.path.len), f.text)?) }
+        if f.path.starts_with("patterns/") { patterns.append_move(patterns_of(cut(f.path, 9, f.path.len), f.text)?) }
         else if f.path.starts_with("files/") { out.push(File { path: cut(f.path, 6, f.path.len), text: f.text.clone() }) }
     }
-    let page = s.page_facts()
-    if page is .Of(all) { for x in all { if x.0 == "both" { if x.1 is .Many(both) { for one in both { if one is .Of(of) { if of[1].1 is .Text(called) {
-        out.push(File { path: "${pascal(called)}.svelte", text: given.patterns.written_by(patterns, "component", one)? })
+    let page = s.page_facts(ways)
+    if page is .Of(all) { for x in all { if x.0 == "pieces" { if x.1 is .Many(both) { for one in both { if one is .Of(of) { if of[1].1 is .Text(called) {
+        out.push(File { path: "${pascal(called)}.svelte", text: given.patterns.written_by(patterns, "component", one, [("page", page.clone())])? })
     } } } } } } }
     out.push(File { path: "App.svelte", text: given.patterns.written_by(patterns, "app", .Of([("page", page.clone())]))? })
     out
+}
+/// A file of patterns: small.txt has the small ones, and any other is the pattern it is called after.
+fn patterns_of(path: str, text: str) -> Vec<given.patterns.Pattern> fails { Stopped } {
+    if path == "small.txt" { return given.patterns.read_small(text)? }
+    [given.patterns.read_pattern(cut(path, 0, std.text.rfind(path, ".") ?? path.len), text)?]
 }
