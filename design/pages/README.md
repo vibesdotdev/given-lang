@@ -55,7 +55,7 @@ What something belongs to is settled when it is made. A form to change it says t
 | **Put … on the page "…"** | It is there and nowhere else. A section goes with all that is in it. |
 | **Put its comments on the page of each issue** | Only those of that issue. "Its" has to be said, and there has to be one way that a comment belongs to an issue. |
 | **Put the form to add a comment on the page of each issue** | What is added belongs to that issue, and the form doesn't ask which. |
-| **Show links to the pages** | One for each page with one address, in their order. The one someone is on is marked, for a screen reader too. |
+| **Show links to the pages** | One for each page with one address, in their order. The one someone is on is marked, for a screen reader too. A first page without a name is only linked by what the app is called, or it would be there twice. |
 
 These go without saying, because a page without them would be broken:
 
@@ -124,6 +124,28 @@ A link pasted somewhere shows what the page says without being run. For the page
 `behind`. Leaving `put` out used to show everything, only not in its place. Now it would show one issue's comments on another's page. So the version goes up to 4.
 
 **A target that can't write these says so,** naming each sentence, and nothing is written. None is left out quietly.
+
+## In the browser
+
+[issues](issues) is one sample, held in a browser by tests/addresses.test.ts: `issues.given`, and what a target would write for its pages, by hand. The logic, the list of people and the styles are what Given
+writes for the same sentences without those about pages, so what is in the folder is what is still to be written.
+
+`pages.ts` knows nothing about the app, and `ask.ts` hardly anything. They can be files of the target as they are. The rest needs these facts, in Given's words:
+
+| Fact | What it has |
+|---|---|
+| **each page** | what it is called, if anything; the start of its address and, for a page of each, the thing and the field that follows; its parts, as the one page has them now |
+| **the first page** | which one "/" shows |
+| **facts of a thing** | the thing, and its fields as a list has its columns |
+| **a list on the page of each** | also the field by which it belongs to that thing |
+| **a form there** | also the field that is filled in, which is not among those it asks |
+| **what names one of a thing** | also the page to link to. Not the address: how that is made is up to the target |
+| **a form behind a button** | also what the button says |
+| **a button that removes** | also whether to ask, and of which thing |
+
+An app for a phone can do the same with these, where "/issues/7" is a link that opens the app.
+
+What the sample doesn't show: an app that is not at the start of its site, and what is seen while things are still on their way from a server, when "There is no issue 7." would be said too soon.
 
 ## In which order
 

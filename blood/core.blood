@@ -127,6 +127,8 @@ priv fn limits(v: std.json.Value) -> Vec<CoreLimit> fails { Odd } {
     out
 }
 
+/// A program that needs nothing of a newer version stays in the one before, so that whatever knows only that can still use it.
+pub fn Core.version(c: Core) -> i64 { if c.newer { 4 } else { 3 } }
 pub fn Core.read(v: std.json.Value) -> Core fails { Odd } {
     let version = number(need(v, "given")?)?
     if version != 3 && version != 4 { fail Odd { what: "this knows versions 3 and 4 of the published form" } }

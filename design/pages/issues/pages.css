@@ -1,0 +1,9 @@
+/* What several pages need beside page.css, and like that it is yours to change. */
+@layer given {
+  body > header > p:first-child { margin-right: auto; font-size: 1.125rem; font-weight: 600; }
+  body > header :is(h1, p:first-child) a { color: inherit; text-decoration: none; }
+  body > header :is(h1, p:first-child) a:hover { text-decoration: underline; }
+  nav a[aria-current] { text-decoration: underline; }
+  h1:focus { outline: none; }
+  form button[type='button'] { background: var(--button); border-color: var(--edge); color: inherit; font-weight: inherit; }
+}

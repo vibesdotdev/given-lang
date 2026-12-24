@@ -254,8 +254,6 @@ fn Json.field(mut j: Json, f: given.CoreField) {
     j.close('}')
 }
 pub fn Json.core(mut j: Json, c: given.Core) { j.core_part(c, true) }
-/// A program that needs nothing of a newer version stays in the one before, so that whatever knows only that can still use it.
-fn given.Core.version(c: given.Core) -> i64 { if c.newer { 4 } else { 3 } }
 /// `all`: with the promises and the page.
 pub fn Json.core_part(mut j: Json, c: given.Core, all: bool) {
     j.open('{')

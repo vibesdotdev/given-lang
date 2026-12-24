@@ -155,6 +155,21 @@ that nothing is cut off or covered, and that the Tab key reaches everything. Col
 yours, in `page.css`. [samples/repairs.given](samples/repairs.given) uses all of this, and
 [the design](DESIGN.md#where-things-go) says what each one promises.
 
+### Several pages
+
+```
+Show a page called "People" at "/people".
+Each issue has a page at "/issues/" followed by its id.
+Put people on the page "People".
+Show the status and due of each issue on its page.
+Put its comments and the form to add a comment on the page of each issue.
+Show links to the pages.
+```
+
+These are read, and `given check` says if no link leads to a page, or a link goes nowhere. **No target can write them yet:** `given build --to svelte`
+says so and writes nothing. [The design](design/pages/README.md) says what each promises, and [a sample made by hand](design/pages/issues) shows it.
+So far only `Show a form to change an issue with title and due.` works in the browser. It opens from a "Change" button on each issue in a list.
+
 ## Use data from somewhere else
 
 `Given users from @crm.users.` says that users come from outside. How to get there is in `app.sources.json`, beside `app.given`:
