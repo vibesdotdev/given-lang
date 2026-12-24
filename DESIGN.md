@@ -95,7 +95,7 @@ have come out as it did.
 
 **That the sentences finish, and never disagree,** takes no solver. [blood/finish.blood](https://github.com/vibesdotdev/given-lang/tree/main/blood/finish.blood) sees it from what each "whenever" looks at and changes:
 
-- When none of them adds anything, what is removed runs out. After that only setting a field can set something off. If that never goes in a circle, they finish.
+- When none of them adds anything, what is removed runs out. When a field is only ever set to one thing, it changes at most once. So then they finish.
 - What a change sets off goes in rounds. If nothing that is due in a round changes what something else due looks at, any order gives the same.
   What a guard asks counts as looked at, and so does how many there are.
 

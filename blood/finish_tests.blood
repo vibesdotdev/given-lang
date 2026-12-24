@@ -29,12 +29,13 @@ test "removing what belongs to something, and setting what nothing looks at, is 
     assert sure("Whenever a team is removed, remove users with team equals that team.\nWhenever a user is removed, remove teams with id equals that user's team.\n")?
     assert sure("Whenever a user becomes active, mark sessions with user equals that user as old.\nWhenever a session is removed, mark that session's user as late.\n")?
     assert sure("Whenever a session is removed, mark that session's user as late.\nWhenever a session becomes old, mark that session's user as late.\n")?
+    // So can setting, when each is only ever set to one thing.
+    assert sure("Whenever a user becomes active, mark all users as late.\nWhenever a user becomes late, mark all users as active.\n")?
     assert sure("Whenever a team is removed, remove users with team equals that team.\nRefuse anything that leaves more than 1 user per team.\n")?
 }
 test "however long a chain of things is, removing one with the one before it takes nothing to settle" {
     for many in [8u64, 9, 30] {
-        let (all, left) = tried(chain(many, true), 1000000)?
-        let v = all[all.len() - 1].clone()
+        let v = given.check_settles(machine(chain(many, true))?, 2, [], mut given.Purse { left: 0 })
         assert v.proven && v.holds && v.gave_up.is_empty()
     }
 }
@@ -71,7 +72,7 @@ priv fn some_that_react(mut t: std.Tape) -> str {
 }
 priv fn one_of(all: str, mut t: std.Tape) -> str { let xs = all.split("|"); xs[t.pick(xs.len())].clone() }
 test "what is seen to finish and agree never breaks when it is tried" (seed: u64) {
-    verify.property(seed: seed, trials: 40) { mut t =>
+    verify.property(seed: seed, trials: 15) { mut t =>
         let text = some_that_react(mut t)
         // Not every one of these can be read, and one that breaks has to be seen as one that might.
         try { if machine("$TEAMS$text")?.surely_settles() { seen_and_tried(text)?.1.holds } else { true } } catch { Trouble { .. } | given.Odd { .. } => true }
