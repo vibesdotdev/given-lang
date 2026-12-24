@@ -76,9 +76,7 @@ And for every page, whether or not it has any of these:
 ## What stays not settled
 
 - **Taste.** "Make it feel friendly", "a nice blue header", "more space here". Colours, sizes and distances have no sentence. They are in `page.css`, which is yours.
-- **Pages with addresses of their own.** That needs what an address means, what is shown when it names something that is gone, what the Back button undoes, and who may open it. Those are
-  sentences about more than layout, and half of them would be worse than none. Sections with links to them cover a way around one page.
-- **Things that open and close:** menus, dialogs and tabs. What is hidden can't be read, so each needs a promise about how it is found again.
+- **Menus and tabs.** What is hidden can't be read, so each needs a promise about how it is found again. Pages with addresses, and forms that open, are in [design/pages](../pages/README.md).
 - **A footer, a sidebar, a grid of cards.** Each could be another place for `Put`, when it is clear what it promises.
 
 ## In the published form

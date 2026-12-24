@@ -226,3 +226,9 @@ test('a target of patterns that hides nothing is not asked to, and one that can 
   expect(() => made(['rules'])).toThrow(/x can't keep anything from anyone yet, and would show what these hide:\n  Only show the email of a user when it is me\./)
   expect(made(['rules', 'hiding'])).toEqual([{ path: 'a.txt', text: 'users email am\n' }])
 })
+
+test('a hidden field can\'t be in an address', () => {
+  const page = (by: string) => `A user has an email.\nRefuse anything that leaves more than 1 user per email.\nGiven the signed-in user as me.\nShow users as a list with email.\nEach user has a page at "/users/" followed by its ${by}.\nOnly show the email of a user when it is me.`
+  expect(trouble(page('email'))).toBe('not everyone may see the email of a user, and this puts it in an address (statement 6)')
+  expect(trouble(page('id'))).toBe('')
+})

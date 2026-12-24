@@ -84,6 +84,7 @@ pub struct Core {
     sees: Vec<CoreSight> = [],
     known: Vec<CoreKnown> = [],
     page: Vec<str> = [], // JSON, because nothing here looks inside
+    newer: bool = false, // is there something on the page that version 3 had no word for?
 }
 
 pub fn Work.read(v: std.json.Value) -> Work fails { Odd } {
@@ -137,6 +138,8 @@ priv fn limits(v: std.json.Value) -> Vec<CoreLimit> fails { Odd } {
     out
 }
 
+/// A program that needs nothing of a newer version stays in the one before, so that whatever knows only that can still use it.
+pub fn Core.version(c: Core) -> i64 { if c.newer || !c.sees.is_empty() || !c.known.is_empty() { 4 } else { 3 } }
 pub fn Core.read(v: std.json.Value) -> Core fails { Odd } {
     let version = number(need(v, "given")?)?
     if version != 3 && version != 4 { fail Odd { what: "this knows versions 3 and 4 of the published form" } }
@@ -165,8 +168,6 @@ pub fn Core.read(v: std.json.Value) -> Core fails { Odd } {
     if member(v, "known") is .Some(all) { for x in items(all)? { c.known.push(CoreKnown { n: text_of(x, "n")?, says: text_of(x, "says")?, what: MayKnow.read(x)? }) } }
     c
 }
-/// The version that a program needs: one that says nothing new can be read by whatever knew the last one.
-pub fn Core.version(c: Core) -> i64 { if c.sees.is_empty() && c.known.is_empty() { 3 } else { 4 } }
 priv fn MayKnow.read(v: std.json.Value) -> MayKnow fails { Odd } {
     let what = text_of(v, "what")?
     if what == "named" { return .Named { name: text_of(v, "name")? } }

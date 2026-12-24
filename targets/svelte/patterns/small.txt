@@ -52,6 +52,23 @@ now = «show all as list».get(«safe camel thing».id)?.«camel name»
 again.flag = box.checked = «show now» ?? false
 again = box.value = String(«show now» ?? '')
 
+# Boxes in a form to change something. A number stays as it was typed until it is saved, or "-" on the way to "-5" would be wiped.
+control.edit = <«pascal called» id={«safe camel thing».id} by="«show row»" />
+kept.flag = boolean
+kept.ref = number
+kept.choice = «show type»
+kept = string
+counted.number = , «camel name»: typed.«camel name» === undefined ? undefined : Number(typed.«camel name»)
+counted = 
+untold = «if hidden»{#if «show was» === undefined}<option value={undefined} selected disabled>«html page.words.hidden»</option>{/if}«end»
+was = typed.«camel name» ?? now.«camel name»
+# What someone may not see is not in its box, which says so. It stays as it is until they put something there: who may do that is for the rules.
+box.flag = <label><input type="checkbox" checked={«show was»} «if hidden»indeterminate={«show was» === undefined} «end»onchange={({ currentTarget: box }) => { typed.«camel name» = box.checked }} /> «html label»</label>
+box.choice = <label>«html label» <select value={«show was»} onchange={({ currentTarget: box }) => { typed.«camel name» = box.value as «show type» }}>«show untold»«show choices»</select></label>
+box.ref = <label>«html label» <select value={«show was»} onchange={({ currentTarget: box }) => { typed.«camel name» = Number(box.value) }}«if not hidden» required«end»>«show untold»{#each $«show to as list» as x (x.id)}<option value={x.id}>«if to.shown»{x.«camel to.shown»}«else»«to.thing» {x.id}«end»</option>{/each}</select></label>
+box.number = <label>«html label» <input type="number"«if hidden» required={«show was» !== undefined} placeholder={«show was» === undefined ? '«page.words.hidden»' : undefined}«else» required«end» value={«show was»} oninput={({ currentTarget: box }) => { typed.«camel name» = «if hidden»box.value === '' && !box.validity.badInput && now.«camel name» === undefined ? undefined : «end»box.value }} /></label>
+box = <label>«html label» <input«show typed»«if hidden» placeholder={«show was» === undefined ? '«page.words.hidden»' : undefined}«end» value={«show was»} oninput={({ currentTarget: box }) => { typed.«camel name» = «if hidden»box.value === '' && now.«camel name» === undefined ? undefined : «end»box.value }} /></label>
+
 # Boxes in a form
 field.flag = <label><input type="checkbox" bind:checked={values.«camel name»} /> «html label»</label>
 field.choice = <label>«html label» <select bind:value={values.«camel name»}>«show choices»</select></label>

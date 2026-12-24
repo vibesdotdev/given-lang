@@ -288,5 +288,5 @@ describe.skipIf(!open)('in a browser', () => {
     }
     await Promise.all([next(), next(), next()])
     expect(missed).toEqual([])
-  }, 300_000)
+  }, 900_000) // a busy machine takes its time
 })

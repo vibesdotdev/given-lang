@@ -11,6 +11,7 @@ const held = (readdirSync(targets, { recursive: true, withFileTypes: true })).fi
 const all = held.map(({ name, path, text }, i) => raw(`TARGET_${i}`, `targets/${name}/${path}`, text)).join('\n')
 const given = `/// What is in the folder of this target.\npub fn target_files(name: str) -> Vec<File> {\n    match name {\n${[...new Set(held.map((f) => f.name))].map((name) => `        "${name}" => [${held.flatMap((f, i) => (f.name === name ? [`File { path: "${f.path}", text: TARGET_${i} }`] : [])).join(', ')}]\n`).join('')}        _ => []\n    }\n}\n`
 export const EMBEDDED = `namespace given.english\n\n// Made by tests/embed.ts from blood/files and targets/, so change it there.\n\n${[
-  raw('RUN', 'What tries them.', file('run.mjs')), raw('LOOK', 'What opens a page in a browser.', file('look.mjs')),
+  raw('RUN', 'What tries TypeScript.', file('../../targets/typescript/try.mjs')), raw('LOOK', 'What opens a page in a browser.', file('look.mjs')),
+  raw('START_SVELTE', 'What starts a page in Svelte, for that.', file('svelte.mjs')),
   raw('TRY_POSTGRES', 'What tries Postgres.', file('try.postgres.sql')), raw('TRY_MYSQL', 'What tries MySQL.', file('try.mysql.sql')), all, given].join('\n')}`
 if (import.meta.main) await Bun.write(new URL('../blood/embedded.blood', import.meta.url), EMBEDDED)

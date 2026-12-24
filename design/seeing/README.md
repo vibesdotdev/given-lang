@@ -54,6 +54,9 @@ can't break a promise.
 | **"Whenever" that writes something hidden where it can be seen** | The same: found by the checker, and allowed only when said. |
 | **An outside service** | Is not a person, so it gets no field that not everyone may see, unless a sentence says that it may know it. A sentence about whole things, such as `Only show a charge when its user is me.`, is about people: the service is asked about that charge, so it gets the rest of it. Where things are kept (`from @db.users`) is not outside: it has to have everything. |
 | **What a page says about why there is nothing** | "Not shown", rather than an empty box that looks like there is no email. That someone may not see an email is no secret, as the sentence is the same for all. |
+| **A form to change something** | A box for what someone may not see is empty and says "Not shown", and what is in there stays as it is until they put something in the box. So a password that nobody sees can still be changed. Whether they may is for "Only change …". |
+| **The page of one thing** | "There is no issue 7.", with the same words for one that is hidden as for one that is gone. The same goes for its title in the tab. |
+| **An address made from a field**, as in `/people/` followed by its email | Refused when that field has a sentence hiding it: an address is in every link, and in whatever someone sends on. |
 | **An id** | See "Not covered". |
 
 **Why refusals are not made vague.** Nobody can have the same email twice, so whoever tries has to be stopped, and being stopped tells them. "That can't be done" would tell as much, and leave an
@@ -102,6 +105,9 @@ that was made for 3 stops there. One that doesn't look at the number is caught a
 | **A page in the browser alone** | Shows only what it should. **That protects nothing:** all of it is in that browser, and whoever sits there can look. The files say so, and so does `given build`. |
 | **A server** | Is where this counts. It sends each person what is there for them and nothing else, and the page works the rest out from that. |
 | **SQLite, Postgres, MySQL, Blood** | Refuse for now, and name the sentences. Postgres could do it with row security, and hidden fields with columns that can't be read. |
+
+`given build --look` opens the page as each person, and with nobody signed in, and holds it to what is there for them. A text that is hidden from them and on the page anyway is a mistake. A page from
+elsewhere, with `given look`, may keep everything, or only what they may see. It doesn't open the form to change something yet: tests/edit.test.ts does, and pages with addresses are written by no target so far.
 
 ## Not covered
 

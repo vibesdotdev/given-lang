@@ -171,9 +171,15 @@ pub fn Json.meaning(mut j: Json, x: Meaning) {
         .Value { field, set } => { j.says("kind", "value"); j.says("field", field); j.says("set", set) }
         .Form { thing, fields } => { j.says("kind", "form"); j.says("thing", thing); j.texts("fields", fields) }
         .Input { set, field } => { j.says("kind", "input"); j.says("set", set); j.says("field", field) }
+        .Edit { set, fields } => { j.says("kind", "change"); j.says("set", set); j.texts("fields", fields) }
         .Button { m } => { j.says("kind", "button"); j.says("label", m.label); if m.set is .Some(s) { j.says("set", s) }; j.effects(m.does) }
         .Link { label, to } => { j.says("kind", "link"); j.says("label", label); j.says("to", to) }
         .Links => j.says("kind", "links")
+        .Page { name, at } => { j.says("kind", "page"); j.says("name", name); j.says("at", at) }
+        .PageOf { thing, at, by } => { j.says("kind", "page of"); j.says("thing", thing); j.says("at", at); j.says("by", by) }
+        .Pages => j.says("kind", "pages")
+        .Facts { thing, fields } => { j.says("kind", "facts"); j.says("thing", thing); j.texts("fields", fields) }
+        .Ask { thing } => { j.says("kind", "ask"); j.says("before", "remove"); j.says("thing", thing) }
         .Header { stays } => { j.says("kind", "header"); j.key("stays"); j.flag(stays) }
         .Put { what, spot } => {
             j.says("kind", "put")
@@ -181,7 +187,7 @@ pub fn Json.meaning(mut j: Json, x: Meaning) {
             j.open('[')
             for x in what { j.shown(x) }
             j.close(']')
-            match spot { .Header => j.says("in", "header"), .Section { title } => j.says("section", title), .Beside => { j.key("beside"); j.flag(true) }, .Below { what: x } => { j.key("below"); j.shown(x) } }
+            match spot { .Header => j.says("in", "header"), .Section { title } => j.says("section", title), .Beside => { j.key("beside"); j.flag(true) }, .Below { what: x } => { j.key("below"); j.shown(x) }, .On { page } => j.says("page", page), .Of { thing } => j.says("of", thing), .Behind { label } => j.says("behind", label) }
         }
         .Example { m } => j.example_part(m)
         .Told { m } => { j.says("kind", "told"); j.says("of", m.of); j.says("text", m.text) }
@@ -203,6 +209,9 @@ fn Json.shown(mut j: Json, x: Shown) {
         .Form { thing } => j.says("form", thing)
         .Links => { j.key("links"); j.flag(true) }
         .Section { title } => j.says("section", title)
+        .Pages => { j.key("pages"); j.flag(true) }
+        .Its { set, by } => { j.says("list", set); j.says("by", by) }
+        .FormFor { thing, by } => { j.says("form", thing); j.says("by", by) }
     }
     j.close('}')
 }

@@ -1,0 +1,46 @@
+namespace given.english
+
+// The form to change something, as facts: what it is called, which boxes it has, and for which of the ones in a list it is. What it
+// promises is in design/pages.
+
+/// Every form to change something, and what to call each: "change issue", and then "change issue 2". Nothing else on the page may be called that.
+fn Spec.edits(s: Spec) -> Vec<(Meaning, str)> {
+    let out: Vec<(Meaning, str)> = []
+    for x in s.statements { if x.forgotten_by == 0 { for m in x.meanings { if m is .Edit { set, .. } {
+        let name = "change ${s.thing_said(set)}"
+        let i: u64 = 1
+        let called = name.clone()
+        while (out.any { e => e.1 == called }) { i += 1; called = "$name $i" }
+        out.push((m.clone(), called))
+    } } } }
+    out
+}
+pub fn Spec.has_edits(s: Spec) -> bool { !s.edits().is_empty() }
+/// `label` is what the button says, `named` the field that says which one it is, if there is one, and `list` those that it is for.
+fn Spec.edit_fact(s: Spec, m: Meaning, called: str, all: Vec<(Meaning, str)>) -> Vec<(str, given.patterns.Fact)> {
+    let .Edit { set, fields } = m else { return [] }
+    let t = s.table(set)
+    // With more than one form for the same thing, each button says what it is for.
+    let same: u64 = 0
+    for e in all { if e.0 is .Edit { set: other, .. } { if s.table(other).name == t.name { same += 1 } } }
+    let label = if same > 1 { "Change ${listed(fields.map { f => f.replace("-", " ") }, "and")}" } else { "Change" }
+    let reads = Reads {}
+    reads.list(t.plural)
+    for f in fields { reads.field(s, field_in(t, f)) }
+    [("kind", fact("edit")), ("called", fact(called)), ("label", fact(label)), ("says", s.says_fact([m.clone()])), ("list", s.list_fact(set)), ("all", s.list_fact(t.plural)), ("thing", fact(t.name)),
+        ("named", if name_field(t) is .Some(f) { fact(f.name) } else { NO }), ("fields", .Many(fields.map { f => s.field_fact(t, field_in(t, f)) })), ("reads", s.reads_fact(reads))]
+}
+fn Spec.edit_facts(s: Spec) -> given.patterns.Fact { let all = s.edits(); .Many(all.map { e => given.patterns.Fact.Of(s.edit_fact(e.0, e.1, all)) }) }
+/// What a line of the list `shown` gets for these, and `onlys` are the lists that say which lines.
+fn Spec.edit_controls(s: Spec, t: Thing, shown: str, mut said: Vec<Meaning>, mut onlys: Vec<str>) -> Vec<given.patterns.Fact> {
+    let out: Vec<given.patterns.Fact> = []
+    let all = s.edits()
+    for e in all { if e.0 is .Edit { set: of, .. } { if s.table(of).name == t.name {
+        said.push(e.0.clone())
+        if of != shown && of != t.plural { onlys.push(of.clone()) }
+        let one = s.edit_fact(e.0, e.1, all)
+        one.push(("only", s.only_fact(of, shown, t)))
+        out.push(.Of(one))
+    } } }
+    out
+}

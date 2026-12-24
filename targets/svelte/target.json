@@ -8,9 +8,33 @@
   "files": [
     { "write": "«pascal x.called».svelte", "by": "component", "each": "x in page.pieces" },
     { "write": "logic/shown.ts", "by": "shown-file", "if": "logic.sees" },
+    { "write": "«pascal e.called».svelte", "by": "component", "each": "e in page.edits" },
+    { "write": "edit.css", "copy": "files/edit.css", "if": "page.edits" },
+    { "write": "edit.ts", "copy": "files/edit.ts", "if": "page.edits" },
     { "write": "layout.css", "copy": "files/layout.css" },
     { "write": "page.css", "copy": "files/page.css" },
     { "write": "page.ts", "copy": "files/page.ts" },
     { "write": "App.svelte", "by": "app" }
-  ]
+  ],
+  "needs": [
+    { "program": "node", "name": "Node", "least": "22.18", "from": "https://nodejs.org" },
+    { "program": "npm", "or": ["bun"], "from": "https://nodejs.org" }
+  ],
+  "run": {
+    "files": [
+      { "write": "package.json", "copy": "run/package.json" },
+      { "write": "package-lock.json", "copy": "run/package-lock.json" },
+      { "write": "start.mjs", "copy": "run/start.mjs" },
+      { "write": "compiles.mjs", "copy": "run/compiles.mjs" },
+      { "write": "vite.config.js", "copy": "run/vite.config.js" },
+      { "write": "index.html", "by": "run-index" },
+      { "write": "main.ts", "by": "run-main" }
+    ],
+    "install": ["npm", "install", "--ignore-scripts", "--no-fund", "--no-audit", "--loglevel=error"],
+    "installs": "node_modules",
+    "compiles": ["node", "./compiles.mjs", "«built»"],
+    "start": ["node", "./start.mjs", "«port»"],
+    "address": "http://127.0.0.1:«port»/",
+    "reloads": true
+  }
 }

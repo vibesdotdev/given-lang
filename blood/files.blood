@@ -7,7 +7,7 @@ pub struct File { path: str, text: str }
 pub struct Files { all: Vec<File>, key: str, above: Vec<str>, clear_only: bool = false }
 
 /// One of each kind of sentence. tests/program.test.ts checks that they can be read.
-pub const FORMS: [str; 83] = [
+pub const FORMS: [str; 93] = [
     "A user has a name, an active flag and an age number.",
     "An order has a status of open, paid or shipped.",
     "A session belongs to a user.",
@@ -83,6 +83,16 @@ pub const FORMS: [str; 83] = [
     "Put the section \"Who is here\" and the links to the sections beside each other.",
     "Each user has a checkbox for active.",
     "Each user has an input for name.",
+    "Show a form to change a user with name and age.",
+    "Show a page called \"People\" at \"/people\".",
+    "Each user has a page at \"/people/\" followed by its id.",
+    "Show the name and age of each user on its page.",
+    "Show trips as a list with start and cost.",
+    "Put its trips on the page of each user.",
+    "Put \"Welcome\" on the page \"People\".",
+    "Show links to the pages.",
+    "Put the form to add a user behind a \"New user\" button.",
+    "Ask before removing a session.",
     "Each user in active users has a \"Sign out\" button to remove that user's sessions.",
     "Each user in active users has a \"Rest\" button to mark that user as not active and set age of that user to 0.",
     "For example, add a user with active equals true and press \"Sign out\" for user 1, then there are no sessions.",
@@ -276,7 +286,9 @@ fn Reader.whole_file(mut r: Reader) fails { Trouble } {
         } }
         for m in s.meanings { r.still(m)? }
     }
-    if r.spec.placed().wrong is .Some(x) { for s in r.spec.statements { if "${s.n}" == x.n { r.s = Sentence { n: s.n, line: s.line, words: s.words.clone() }; fail r.not(x.why, x.hint) } } }
+    let wrong = r.spec.misaddressed()
+    if wrong.is_none() { wrong = r.spec.placed().wrong }
+    if wrong is .Some(x) { for s in r.spec.statements { if "${s.n}" == x.n { r.s = Sentence { n: s.n, line: s.line, words: s.words.clone() }; fail r.not(x.why, x.hint) } } }
 }
 fn Reader.still(r: Reader, m: Meaning) fails { Trouble } {
     if r.spec.asks(m.mentions()) {
@@ -325,6 +337,11 @@ fn Reader.still(r: Reader, m: Meaning) fails { Trouble } {
     }
     let shown: Option<Outside> = .None
     if m is .Input { set, .. } { if r.spec.outside_of(r.name(r.of(set))) is .Some(o) { shown = .Some(r.spec.outsides[o].m.clone()) } }
+    if m is .Edit { set, .. } {
+        let t = r.of(set)
+        if r.spec.outside_of(r.name(t)) is .Some(o) { shown = .Some(r.spec.outsides[o].m.clone()) }
+        if !r.spec.page_of(r.name(t)) && !(r.spec.page.any { p => if p.m is .Show { set: list, .. } { r.of(list) == t } else { false } }) { fail r.not("the page has no list of ${r.many(t)}, so there is nowhere to change one", "Say \"Show ${r.many(t)} as a list …\" too. Each one in it then has a button that opens this form.") }
+    }
     if m is .Form { thing, fields } { changed.push(r.spec.thing(thing) ?? 0); for f in fields { if shown is .None { shown = r.spec.asked(thing, f) } } }
     if shown is .Some(o) { fail r.not("only ${o.by} can say what the answer is, and what was asked can't be changed", "Show it in a list instead.") }
     for t in changed { if r.spec.things[t].single.is_some() { fail r.not("there is always exactly one ${r.name(t)}, so none can be added or removed", "It can be changed: \"set … of the ${r.name(t)} to …\".") } }

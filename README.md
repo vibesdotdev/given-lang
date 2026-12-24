@@ -171,6 +171,21 @@ yours, in `page.css`. [samples/repairs.given](samples/repairs.given) uses all of
 [From sentence to screen](https://given.vibes.dev/screen.html) shows what each part of it becomes, in three looks.
 [The design](DESIGN.md#where-things-go) says what each one promises.
 
+### Several pages
+
+```
+Show a page called "People" at "/people".
+Each issue has a page at "/issues/" followed by its id.
+Put people on the page "People".
+Show the status and due of each issue on its page.
+Put its comments and the form to add a comment on the page of each issue.
+Show links to the pages.
+```
+
+These are read, and `given check` says if no link leads to a page, or a link goes nowhere. **No target can write them yet:** `given build --to svelte`
+says so and writes nothing. [The design](https://github.com/vibesdotdev/given-lang/blob/main/design/pages/README.md) says what each promises, and [a sample made by hand](https://github.com/vibesdotdev/given-lang/tree/main/design/pages/issues) shows it.
+So far only `Show a form to change an issue with title and due.` works in the browser. It opens from a "Change" button on each issue in a list.
+
 ## Use data from somewhere else
 
 `Given users from @crm.users.` says that users come from outside. How to get there is in `app.sources.json`, beside `app.given`:
@@ -188,7 +203,7 @@ given data app.given --try    # does the source do what it says? For one that is
 ```
 
 **`given data` runs the programs that `app.sources.json` names, so read that file before using it on somebody else's folder.** It
-says which ones before it runs them, and no other command does.
+says which ones before it runs them, and no other command does, but for `given look` with the one that a `look.json` names.
 
 Generated TypeScript can use the same sources, with `sources('app.sources.json')`. Changes go out, changes from elsewhere come in,
 and a change that would break a promise isn't taken. A Svelte page can't use sources yet.
@@ -197,8 +212,11 @@ and a change that would break a promise isn't taken. A Svelte page can't use sou
 ## More commands
 
 ```sh
+given add svelte                                 # a target for the app in this folder. What it will run is listed, and nothing is run
+given run app.given                              # the app in your browser, and again whenever a sentence changes
 given build samples/todo.given --to examples/targets/python    # a target of your own
 given build samples/todo.given --to svelte --look    # and tries the page in a browser, with Playwright
+given look app.given ./my-page                   # the same for a page you wrote yourself, in anything: design/targets/looking.md
 given now examples/workshop.given                # a long file as it is now, without what was replaced
 given why examples/workshop.given 101            # how a sentence came to be, and what rests on it
 given data samples/todo.given --db todo.db       # what a database needs, and what in it breaks a promise
@@ -218,7 +236,7 @@ given fmt samples/todo.given --show --add "never more than two things on the go"
   out from other things: prices, stock, spending limits, and bookings that must not overlap.
 - [samples/payment.given](samples/payment.given) asks a bank for money. Checking it showed that an order could be
   paid for twice. [samples/weather.given](samples/weather.given) asks for a number every hour.
-- [examples/targets/python](examples/targets/python) is a target from outside: 190 lines of Python that turn any
+- [examples/targets/python](https://github.com/vibesdotdev/given-lang/tree/main/examples/targets/python) is a target from outside, in [a folder that says what it is](design/targets/folder.md): 190 lines of Python that turn any
   of these into Python, and are accepted because what they make agrees with the checker.
 - [examples/sources](https://github.com/vibesdotdev/given-lang/tree/main/examples/sources) has two sources from outside, for files and for a service. `given` knows neither of them.
 - [examples/users.given](examples/users.given) grows the way a real file would: a rule, a promise that

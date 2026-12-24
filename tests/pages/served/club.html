@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Club</title>
+<style>body { font-family: system-ui; overflow-wrap: anywhere } input, select { max-width: 90% }</style>
+<body></body>
+<script type="module">
+  // Everything is made with createElement, and changed in place, as many libraries do.
+  const make = (tag, more = {}, ...in_) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(more)) k.startsWith('on') ? e.addEventListener(k.slice(2), v) : e.setAttribute(k, v); e.append(...in_); return e }
+  let last = {}
+  let busy = Promise.resolve()
+  const ask = (what, with_ = {}) => { const all = busy.then(async () => { last = await (await fetch(`/${what}`, { method: 'POST', body: JSON.stringify(with_) })).json(); draw(); return last }); busy = all.catch(() => {}); return all }
+
+  const many = make('td')
+  const why = make('p', { role: 'alert' })
+  const box = (label, more) => { const input = make('input', more); return [make('p', {}, make('label', {}, make('span', {}, label), input)), input] }
+  const [p1, name] = box('Name', {})
+  const [p2, joined] = box('Joined', { type: 'date' })
+  const [p3, score] = box('Score', { type: 'number', required: '', value: '0' })
+  const [p5, playing] = box('Playing', { type: 'checkbox' })
+  const role = make('select', { 'aria-label': 'Role' }, ...['guest', 'member', 'captain'].map((r) => make('option', {}, r)))
+  const team = make('select', { 'aria-label': 'Team', required: '' })
+  const form = make('form', { onsubmit: async (e) => {
+    e.preventDefault()
+    const { refused } = await ask('add', { name: name.value, joined: joined.value, score: +score.value, role: role.value, playing: playing.checked, team: +team.value })
+    if (!refused) form.reset()
+  } }, p1, p2, p3, role, p5, team, make('button', {}, 'Add player'))
+  const lists = {}
+  const list = (key, title) => { const h = make('h2', { tabindex: '-1' }, title); const ul = make('ul'); lists[key] = { h, ul, rows: new Map() }; return make('div', {}, h, ul) }
+  document.body.append(make('main', {}, make('h1', {}, 'Club'), make('p', {}, 'Everybody plays on Sunday.'),
+    make('table', { role: 'presentation' }, make('tr', {}, make('td', {}, 'Playing now'), many)),
+    make('button', { onclick: () => ask('again') }, 'Start again'), form, list('players', 'Players'), list('playing', 'Active players'), why))
+
+  function row(id, full) {
+    const text = make('p')
+    const title = make('strong')
+    const plays = make('input', { type: 'checkbox', onchange: async () => { await ask('set', { id, playing: plays.checked }) } })
+    const points = make('input', { type: 'number', required: '', onchange: () => { if (points.reportValidity()) ask('set', { id, score: +points.value }) } })
+    const rest = make('button', { onclick: () => ask('set', { id, playing: false }) }, 'Rest')
+    const li = make('li', {}, title, ...(full ? [text] : []), make('label', {}, plays, 'Playing'), make('label', {}, 'Score', points), rest, make('button', { onclick: () => ask('remove', { id }) }, 'Remove'))
+    return { li, fill(p) {
+      title.textContent = p.name
+      text.replaceChildren(...[['Joined', p.joined], ['Score', p.score], ['Role', p.role], ['Team', p.in]].flatMap(([k, v]) => [make('b', {}, k), ` ${v}`, make('br')]))
+      plays.checked = p.playing
+      points.value = p.score
+      if (p.playing) rest.hidden = false
+      else { if (document.activeElement === rest) plays.focus(); rest.hidden = true }
+    } }
+  }
+  function draw() {
+    many.textContent = last.playing.length
+    why.textContent = last.refused
+    if (team.dataset.known !== JSON.stringify(last.teams)) { team.replaceChildren(make('option', { value: '' }, '–'), ...last.teams.map((t) => make('option', { value: t.id }, t.name))); team.dataset.known = JSON.stringify(last.teams) }
+    for (const [key, { h, ul, rows }] of Object.entries(lists)) {
+      for (const [id, r] of rows) if (!last[key].some((p) => p.id === id)) { if (r.li.contains(document.activeElement)) h.focus(); r.li.remove(); rows.delete(id) }
+      last[key].forEach((p, i) => { if (!rows.has(p.id)) rows.set(p.id, row(p.id, key === 'players')); const r = rows.get(p.id); r.fill(p); if (ul.children[i] !== r.li) { const on = r.li.contains(document.activeElement) && document.activeElement; ul.insertBefore(r.li, ul.children[i] ?? null); if (on) on.focus() } })
+    }
+  }
+  ask('all')
+  window.given = { be: (world) => ask('be', { world }), now: () => ask('all'), change: (what) => ask('change', what), again: () => form.reset() }
+</script>
+</html>
