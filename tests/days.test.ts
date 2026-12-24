@@ -315,16 +315,16 @@ describe.skipIf(!open)('on a page', () => {
     await tab.locator('main form input').fill('Walk')
     await tab.keyboard.press('Enter')
     await done.click()
-    expect([await left(), await done.count(), await row()]).toEqual(['0', 0, expect.stringMatching(/Streak checks ?1.*week ?1/)])
+    expect([await left(), await done.count(), await row()]).toEqual(['0', 0, expect.stringMatching(/Streak ?1.*week ?1/)])
     await tab.clock.runFor(31_000) // it is Sunday, and nobody touched anything
-    expect([await left(), await done.count(), await row()]).toEqual(['1', 1, expect.stringMatching(/Streak checks ?1/)])
+    expect([await left(), await done.count(), await row()]).toEqual(['1', 1, expect.stringMatching(/Streak ?1/)])
     await done.click()
     await tab.clock.runFor(22.9 * 3_600_000) // this one has 23 hours
-    expect([await left(), await row()]).toEqual(['0', expect.stringMatching(/Streak checks ?2.*week ?2/)])
+    expect([await left(), await row()]).toEqual(['0', expect.stringMatching(/Streak ?2.*week ?2/)])
     await tab.clock.runFor(0.2 * 3_600_000)
-    expect([await left(), await row()]).toEqual(['1', expect.stringMatching(/Streak checks ?2.*week ?0/)]) // a new week
+    expect([await left(), await row()]).toEqual(['1', expect.stringMatching(/Streak ?2.*week ?0/)]) // a new week
     await tab.clock.runFor(24 * 3_600_000)
-    expect([await left(), await row()]).toEqual(['1', expect.stringMatching(/Streak checks ?0/)])
+    expect([await left(), await row()]).toEqual(['1', expect.stringMatching(/Streak ?0/)])
     expect(wrong).toEqual([])
     await tab.close()
   }, 60_000)

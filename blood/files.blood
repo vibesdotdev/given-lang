@@ -7,7 +7,7 @@ pub struct File { path: str, text: str }
 pub struct Files { all: Vec<File>, key: str, above: Vec<str>, clear_only: bool = false }
 
 /// One of each kind of sentence. tests/program.test.ts checks that they can be read.
-pub const FORMS: [str; 95] = [
+pub const FORMS: [str; 97] = [
     "A user has a name, an active flag and an age number.",
     "An order has a status of open, paid or shipped.",
     "A session belongs to a user.",
@@ -99,6 +99,8 @@ pub const FORMS: [str; 95] = [
     "Get trips whose start is within the next 7 days as coming trips.",
     "Get trips where the number of days from their start to their end is more than 3 as long trips.",
     "Get trips whose end is on or after 2 months after their start as very long trips.",
+    "Refuse anything that leaves trips where there is another trip with user equals their user and start equals their start.",
+    "The streak of a user is the number of days in a row with a trip by its start, up to today or yesterday.",
     "For example, today is 2026-12-24 and add a user and wait 3 days, then there are no past trips.",
     "Forget statement 4.",
     "Instead of statement 4, …",
@@ -290,7 +292,7 @@ fn Reader.whole_file(mut r: Reader) fails { Trouble } {
         for m in s.meanings { for name in m.mentions().ones {
             if r.spec.one(name) is .None { fail r.not("this uses \"$name\", which no longer means anything", "Replace this statement too, or give that name a new meaning.") }
         } }
-        for m in s.meanings { r.still(m)? }
+        for m in s.meanings { r.still(m)?; if m is .Streak { m: k } { r.still_a_streak(k)? } }
     }
     let wrong = r.spec.misaddressed()
     if wrong.is_none() { wrong = r.spec.placed().wrong }

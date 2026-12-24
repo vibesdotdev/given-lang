@@ -134,6 +134,12 @@ fn Json.step(mut j: Json, s: Step) {
 }
 pub fn act_name(a: given.Act) -> str { match a { .Add => "add", .Remove => "remove", .Change => "change" } }
 
+priv fn Json.columns(mut j: Json, fields: Vec<Column>) {
+    j.key("fields")
+    j.open('[')
+    for c in fields { match c { .Field { name } => j.text(name), .Count { set: s, by } => { j.open('{'); j.says("count", s); j.says("by", by); j.close('}') } } }
+    j.close(']')
+}
 pub fn Json.meaning(mut j: Json, x: Meaning) {
     j.open('{')
     match x {
@@ -145,6 +151,7 @@ pub fn Json.meaning(mut j: Json, x: Meaning) {
         .Me { thing } => { j.says("kind", "me"); j.says("thing", thing) }
         .Source { m } => { j.says("kind", "source"); j.says("thing", m.thing); j.says("name", m.name); j.says("from", m.from) }
         .View { m } => { j.says("kind", "view"); j.says("name", m.name); j.some("of", m.of) }
+        .Streak { m } => { j.says("kind", "view"); j.says("name", m.view.name); j.some("of", m.view.of) } // whoever reads this needs to know nothing new
         .Number { m } => { j.says("kind", "number"); j.says("name", m.name); j.some("of", m.of); if !m.sum.is_empty() { j.texts("sum", m.sum) } }
         .Outside { m } => {
             j.says("kind", "outside")
@@ -164,10 +171,7 @@ pub fn Json.meaning(mut j: Json, x: Meaning) {
             j.says("set", set)
             if way != "list" { j.says("way", way) }
             if !title.is_empty() { j.says("title", title) }
-            j.key("fields")
-            j.open('[')
-            for c in fields { match c { .Field { name } => j.text(name), .Count { set: s, by } => { j.open('{'); j.says("count", s); j.says("by", by); j.close('}') } } }
-            j.close(']')
+            j.columns(fields)
             if order is .Some(o) { j.key("order"); j.open('{'); j.says("by", o.by); if o.down { j.key("down"); j.flag(true) }; j.close('}') }
         }
         .Text { text } => { j.says("kind", "text"); j.says("text", text) }
@@ -183,7 +187,7 @@ pub fn Json.meaning(mut j: Json, x: Meaning) {
         .Page { name, at } => { j.says("kind", "page"); j.says("name", name); j.says("at", at) }
         .PageOf { thing, at, by } => { j.says("kind", "page of"); j.says("thing", thing); j.says("at", at); j.says("by", by) }
         .Pages => j.says("kind", "pages")
-        .Facts { thing, fields } => { j.says("kind", "facts"); j.says("thing", thing); j.texts("fields", fields) }
+        .Facts { thing, fields } => { j.says("kind", "facts"); j.says("thing", thing); j.columns(fields) }
         .Ask { thing } => { j.says("kind", "ask"); j.says("before", "remove"); j.says("thing", thing) }
         .Header { stays } => { j.says("kind", "header"); j.key("stays"); j.flag(stays) }
         .Put { what, spot } => {

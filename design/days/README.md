@@ -59,16 +59,17 @@ Midnight is one more thing that can happen between any two others. There is no e
 
 ## Streaks
 
-A streak needs no kind of sentence of its own. A check is in it if no day is missing between its own and today, which is so if there are as many checks from its day on as there are days:
-
 ```
-Get checks whose day is before today as past checks.
-Get checks where the number of past checks with habit equals their habit and day on or after their day equals the number of days from their day to today as streak checks.
-Show habits as a list with name and the number of streak checks.
+The streak of a habit is the number of days in a row with a check, up to today or yesterday.
+Show habits as a list with name and streak.
 ```
 
-Today not being done yet doesn't end it, as it only looks at what is past. "Whenever" can act on it, and every target knows how to look at it. It needs at most one check per habit and day, and a
-sentence that says so. A shorter way to say it (`a streak of checks by day`) is a next step: it would mean exactly this.
+**A day isn't missed until it is over,** so a streak that ends yesterday still counts, and one that is done today counts today too. The sentence says so when it is said back, also to whoever left it out.
+
+- **It is a set like any other,** "streak checks": a check is in it if there are as many checks from its day up to today, without today, as there are days. No target, database or checker knows what a streak is.
+- **Nothing is guessed.** With two dates it has to say which (`by its due`). A rule has to say that there is at most one a day, or it is refused with that rule as the hint.
+- **What counts can be a named set:** `Get checks that are done as done checks.` and then `with a done check`. More words than that name are refused.
+- **The number can be shown and compared** (`habits whose streak is at least 7`), and not changed. A list can't be put in its order yet. It is about one thing's days: weeks in a row can't be said.
 
 ## Each target
 

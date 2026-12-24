@@ -328,6 +328,7 @@ fn Reader.fresh_name(mut r: Reader) -> str fails { Trouble } {
 }
 /// The field with this name, or nothing if this sentence may be the one that says there is one.
 fn Reader.known(r: Reader, t: u64, name: str) -> Option<Field> fails { Trouble } {
+    if r.spec.streak(r.name(t), name).is_some() { fail r.not("the $name of ${an(r.name(t))} is counted, so it can't be used here", "It can be shown in a list and on a page, and compared with a number.") }
     let x: view Thing = r.spec.things[t]
     if x.field(name) is .Some(f) { return .Some(f) }
     if !x.inferred {
@@ -725,6 +726,7 @@ fn Reader.one_back(mut r: Reader, u: u64, id: Expr, who: Option<u64>, how: str) 
 fn Reader.path(mut r: Reader, move e: Expr, who: Option<u64>) -> Expr fails { Trouble } {
     let .Get { field, of } = e else { return e }
     let .Some(t) = r.spec.whose(of, r.env(who)) else { fail r.not("I don't know whose $field this is", "") }
+    if r.spec.streak(r.name(t), field) is .Some(k) { return k.of(r.nested(), of) }
     let next = if r.eat("'s") { r.word("a field")? } else { "" }
     let f: Option<Field> = .None
     if field != "id" {
@@ -816,6 +818,7 @@ fn Reader.compare(mut r: Reader, t: u64, who: Option<u64>) -> Vec<Pred> fails { 
         return [.Test { of: r.measure(move left, who)? }]
     }
     let name = r.word("a field")?
+    if r.spec.streak(r.name(t), name) is .Some(k) { return [.Test { of: r.measure(k.of(r.nested(), var("row")), who)? }] }
     if !r.any("equals =") { r.any("is are") }
     if name != "id" { if r.during(get(name, var("row")), who)? is .Some(days) {
         if r.field(t, name, .Date)?.kind != .Date { fail r.not("a ${r.name(t)}'s $name is not a date", "") }
@@ -1258,7 +1261,7 @@ fn Reader.twice(mut r: Reader) -> Limit fails { Trouble } {
     r.expect("of with")?
     let conds: Vec<Expr> = [.Two { op: .Ne, a: get("id", var("a")), b: get("id", var("row")) }]
     loop {
-        r.expect("same")?
+        if conds.len() == 1 { r.expect("same")? } else { r.eat("same") } // "with the same user and day"
         let f = r.word("a field")?
         r.field(t, f, .Text)?
         conds.push(.Two { op: .Eq, a: get(f, var("a")), b: get(f, var("row")) })
@@ -1492,6 +1495,7 @@ fn Reader.show(mut r: Reader) -> Vec<Meaning> fails { Trouble } {
                 fields.push(.Count { set: count, by })
             } else {
                 let f = r.word("a field")?
+                if r.spec.streak(r.name(t), f) is .Some(k) { fields.push(k.column()); if r.starts_order() || !r.also() { break }; continue }
                 if f != "id" { r.field(t, f, .Text)? }
                 if r.eat("as title") {
                     if !title.is_empty() { fail r.not("$title is the title already", "Only one of them can be.") }
@@ -1578,6 +1582,7 @@ fn Reader.not_settled(mut r: Reader) -> Meaning fails { Trouble } {
 fn Reader.sentence(mut r: Reader) -> Vec<Meaning> fails { Trouble } {
     if r.unsettled(r.i) { return [r.not_settled()?] }
     if r.starts_place() { return [r.place()?] }
+    if r.starts_streak() { return [r.streak()?] }
     // "A show has a title" says what a show is, though "show" starts sentences of its own.
     if r.sees(1, "has belongs also exists") && !r.sees(0, "page each every") { return [r.shape()?] }
     let instead = r.eat("instead of statement")
