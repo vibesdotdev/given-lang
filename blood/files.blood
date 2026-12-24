@@ -7,7 +7,7 @@ pub struct File { path: str, text: str }
 pub struct Files { all: Vec<File>, key: str, above: Vec<str>, clear_only: bool = false }
 
 /// One of each kind of sentence. tests/program.test.ts checks that they can be read.
-pub const FORMS: [str; 97] = [
+pub const FORMS: [str; 99] = [
     "A user has a name, an active flag and an age number.",
     "An order has a status of open, paid or shipped.",
     "A session belongs to a user.",
@@ -72,6 +72,8 @@ pub const FORMS: [str; 97] = [
     "Show users as a list with name, newest first.",
     "Show users as a list with name, highest age first.",
     "Show users as a list with name, sorted by name.",
+    "Show users as cards with age, name as the title and the number of sessions.",
+    "Show users as a table with name and age, newest first.",
     "Show a form to add a user with name and age.",
     "Show a \"Sign everyone out\" button to remove sessions.",
     "Show a \"Help\" link to \"https://example.com/help\".",
@@ -315,7 +317,7 @@ fn Reader.still(r: Reader, m: Meaning) fails { Trouble } {
     if m is .Tell(number) { if r.spec.number_at(number) is .None { fail r.not("this uses \"$number\", which no longer means anything", "Replace this statement too, or give that name a new meaning.") } }
     // What nobody may see can't be on a page either, in whichever order the two were said.
     let on_page: Vec<(str, str)> = match m {
-        .Show { set, fields, order } => { let out: Vec<(str, str)> = [(set.clone(), "")]; for c in fields { if c is .Field { name } { out.push((set.clone(), name.clone())) } }; if order is .Some(o) { out.push((set.clone(), o.by.clone())) }; out }
+        .Show { set, fields, order, .. } => { let out: Vec<(str, str)> = [(set.clone(), "")]; for c in fields { if c is .Field { name } { out.push((set.clone(), name.clone())) } }; if order is .Some(o) { out.push((set.clone(), o.by.clone())) }; out }
         .Seek { set, by, .. } => by.map { f => (set.clone(), f.clone()) }
         .Facts { thing, fields } => fields.map { f => (plural(thing), f.clone()) }
         .PageOf { thing, .. } => [(plural(thing), "")]

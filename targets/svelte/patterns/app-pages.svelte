@@ -46,6 +46,7 @@
 «if page.header»
 «show page.header as header»
 «end»
+<p role="status">{$«bring "told" from "pages"»}</p>
 {#key $here.path}
 <main {@attach keepPlace}>
   {#if !$here.page}

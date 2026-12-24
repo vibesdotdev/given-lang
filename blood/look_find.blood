@@ -73,7 +73,12 @@ fn Screen.put_in_order(x: Screen, w: given.World, l: Listed, rows: Vec<u64>, o: 
 fn Screen.asks_of(x: Screen, w: given.World, l: Listed) -> Asks {
     let out = Asks { at: "Find ${l.seeks.set}", clear: l.asked.narrows() }
     if !l.seeks.search.is_empty() { out.boxes.push(WantedBox { kind: .Type, label: l.seeks.label.clone(), value: l.asked.words.clone(), options: [] }) }
-    for i in 0..l.seeks.filters.len() { out.boxes.push(chooser(x.label(l.table, l.seeks.filters[i]), x.options(w, l, i), l.asked.by[i])) }
+    for i in 0..l.seeks.filters.len() { 
+        let f = l.seeks.filters[i]
+        let b = chooser(x.label(l.table, f), x.options(w, l, i), l.asked.by[i])
+        if x.m.things[l.table].kinds[f] == .Ref { b.never = x.kept_back(w, x.m.things[l.table].to[f], b.options) }
+        out.boxes.push(b)
+    }
     if !l.seeks.orders.is_empty() { out.boxes.push(chooser("Sort by", x.order_labels(l), l.asked.order)) }
     let left = x.sought(w, l).len() - x.rows(w, l).len()
     if left > 0 { out.more = "Show ${if left < l.seeks.step { left } else { l.seeks.step }} more" }

@@ -48,6 +48,10 @@ naming = «show this as cell»
 # What isn't shown comes last, in no order of its own.
 sorted.text = .toSorted((a, b) => «if hidden»(a.«camel by» ?? '\uffff').localeCompare(b.«camel by» ?? '\uffff')«else»a.«camel by».localeCompare(b.«camel by»)«end»)
 sorted = .toSorted((a, b) => «if hidden»«if down»(b.«camel by» ?? -Infinity) - (a.«camel by» ?? -Infinity)«else»(a.«camel by» ?? Infinity) - (b.«camel by» ?? Infinity)«end»«else if down»b.«camel by» - a.«camel by»«else»a.«camel by» - b.«camel by»«end»)
+# Amounts are under each other in a table, to be compared.
+side.number =  class="amount"
+side.count =  class="amount"
+side = «""»
 control.press = <button aria-describedby="«show row»" onclick={() => «if page.confirms»«bring "asks" from "ask"»(() => «show button as button»(«safe camel thing».id))«else»«show button as button»(«safe camel thing».id)«end»}>«html label»</button>
 control.change = «show field as change»
 

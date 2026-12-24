@@ -125,7 +125,7 @@ pub enum Meaning {
     Refuse { what: Limit },
     Promise { what: Limit },
     Told { m: OwnWords }, // what someone is told when a statement refuses: tells.blood
-    Show { set: str, fields: Vec<Column>, order: Option<Order> },
+    Show { set: str, way: str, fields: Vec<Column>, title: str, order: Option<Order> }, // title: the column that says what a line is about, if a sentence says so
     Head { what: str, text: str, about: Option<str> }, // what the page says about itself, and what a picture is of
     Text { text: str },
     Tell { number: str },

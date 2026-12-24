@@ -21,6 +21,7 @@ const FILTER = 'Show a filter for issues by stage, urgent and author.'
 const SORT = 'Show a way to sort issues by title, due, stage, author, points and id.'
 const PART = 'Show 5 issues at a time.'
 const ALL = [SEARCH, FILTER, SORT, PART]
+const LOOK = ['build', 'app.given', '--to', 'svelte', '--out', 'out', '--upto', '1', '--look']
 const refused = (more: string) => { try { read(`${ISSUES}${more}`) } catch (e) { const { message, hint } = e as ReadError; return `${message}. ${hint}` } throw new Error(`${more} was read`) }
 const loose = (more: string) => { const r = ask<{ statements: { says: string[] }[]; trouble?: { message: string } }>({ ask: 'read', path: '/x/a.given', files: [{ path: '/x/a.given', text: `${ISSUES}${more}` }] }); return r.trouble?.message ?? r.statements.at(-1)!.says.join(' ') }
 
@@ -78,9 +79,9 @@ test('Svelte compiles each of them, alone and together, without a warning', () =
 const open = await browser()
 afterAll(async () => void (await open?.close()), 60_000)
 /** The page in a browser, at this address, with three people and twelve issues. */
-async function opened(more: string, use: (tab: Tab) => Promise<void>, query = '') {
+async function opened(more: string, use: (tab: Tab) => Promise<void>, query = '', way = 'a list') {
   const at = dir()
-  write(read(`${ISSUES}${more}`), 'svelte', at)
+  write(read(`${ISSUES.replace('as a list', `as ${way}`)}${more}`), 'svelte', at)
   const html = await pageOf(at)
   const tab = await open!.newPage({ viewport: { width: 360, height: 640 } })
   const wrong: string[] = []
@@ -286,6 +287,50 @@ describe.skipIf(!open)('with several pages', () => {
   }), 30_000)
 })
 
+for (const [way, line, name] of [['cards', 'ul.cards > li:not(.nothing)', 'strong'], ['a table', 'tbody tr:has(th)', 'th']] as const) describe.skipIf(!open)(`shown as ${way}`, () => {
+  const lines = (tab: Tab) => tab.evaluate(([line, name]) => [...document.querySelectorAll(line!)].map((x) => Number(/ (\d+)$/.exec(x.querySelector(name!)?.textContent?.trim() ?? '')?.[1])), [line, name])
+  test('search, filters, order and parts do the same', () => opened(ALL.join('\n'), async (tab) => {
+    expect([await lines(tab), await text(tab, '.found')]).toEqual([[12, 11, 10, 9, 8], ['Showing 5 of 12 issues']])
+    await tab.getByRole('button', { name: 'Show 5 more' }).click()
+    expect(await lines(tab)).toEqual([12, 11, 10, 9, 8, 7, 6, 5, 4, 3])
+    expect(await tab.evaluate(([line]) => [...document.querySelectorAll(line!)].indexOf(document.activeElement!), [line])).toBe(5) // the first new one
+    await box(tab).fill('cafe')
+    expect([await lines(tab), await text(tab, '.found')]).toEqual([[10, 9, 4, 3], ['4 issues found']])
+    await choice(tab, 'Sort by').selectOption({ label: 'Title, A to Z' })
+    const sorted = await lines(tab)
+    expect([sorted.length, new Set(sorted).size, sorted.toSorted((a, b) => a - b)]).toEqual([4, 4, [3, 4, 9, 10]])
+    await choice(tab, 'Stage').selectOption({ label: 'closed' })
+    expect((await lines(tab)).toSorted((a, b) => a - b)).toEqual([3, 9])
+    await box(tab).fill('nothing like this')
+    expect([await lines(tab), await text(tab, '.nothing')]).toEqual([[], ['Nothing matches.']])
+    await tab.getByRole('button', { name: 'Clear' }).click()
+    expect((await lines(tab)).length).toBe(5)
+    expect(await tab.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0) // on a phone
+  }, '', way), 30_000)
+  test('what is looked for is still there after the page of one, and Back', () => opened(`${ALL.join('\n')}\n${PAGES}`, async (tab) => {
+    await box(tab).fill('cafe')
+    await tab.locator(`${line} a`).nth(1).click()
+    expect(new URL(tab.url()).pathname).toBe('/issues/9')
+    await tab.goBack()
+    expect([await lines(tab), await box(tab).inputValue()]).toEqual([[10, 9, 4, 3], 'cafe'])
+  }, '', way), 30_000)
+  test('given build --look passes it, and given lift reads it back', () => {
+    const at = dir()
+    mkdirSync(at, { recursive: true })
+    const said = `${ISSUES.replace('as a list', `as ${way}`)}${ALL.join('\n').replace('5 issues', '3 issues')}`
+    writeFileSync(join(at, 'app.given'), said)
+    expect(given(LOOK, at)).toMatchObject({ code: 0, err: '' })
+    const back = lift(own(said, 'svelte'))
+    expect(back.sentences.filter((x) => said.includes(x)).slice(-4)).toEqual(said.split('\n').slice(-4))
+    expect(back.unknown.filter((x) => x.includes('Issues.svelte'))).toEqual([])
+  }, 120_000)
+})
+test('a pattern of your own that shows nothing to look for is refused, and not left at that', () => {
+  const files = [{ path: '/x/a.given', text: `${ISSUES.replace('as a list', 'as cards')}${SEARCH}` }]
+  const cards = [{ path: 'component.list.cards.svelte', text: '<ul></ul>' }]
+  expect(() => ask({ ask: 'write', path: '/x/a.given', files, to: 'svelte', own: cards })).toThrow(/Statement 7 says what can be looked for in issues, and your own pattern component\.list\.cards\.svelte/)
+})
+
 describe('given lift', () => {
   const code = (more: string) => own(`${ISSUES}${more}`, 'svelte')
   for (const some of [...ALL, ALL.join('\n')]) test(`reads them back from the page: ${some.split('\n').length > 1 ? 'all of them' : some}`, () => {
@@ -302,7 +347,6 @@ describe('given lift', () => {
   })
 })
 
-const LOOK = ['build', 'app.given', '--to', 'svelte', '--out', 'out', '--upto', '1', '--look']
 describe.skipIf(!open)('given build --look', () => {
   // What is broken in each: a file of the page, what is in it, and what is there instead.
   const mistakes: [string, string, string, string][] = [

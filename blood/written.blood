@@ -156,9 +156,11 @@ pub fn Json.meaning(mut j: Json, x: Meaning) {
         .Known { what } => { j.says("kind", "known"); j.may_know(what) }
         .Refuse { what } => { j.says("kind", "refuse"); j.key("what"); j.open('{'); j.limit(what); j.close('}') }
         .Promise { what } => j.limit(what)
-        .Show { set, fields, order } => {
+        .Show { set, way, fields, title, order } => {
             j.says("kind", "show")
             j.says("set", set)
+            if way != "list" { j.says("way", way) }
+            if !title.is_empty() { j.says("title", title) }
             j.key("fields")
             j.open('[')
             for c in fields { match c { .Field { name } => j.text(name), .Count { set: s, by } => { j.open('{'); j.says("count", s); j.says("by", by); j.close('}') } } }
