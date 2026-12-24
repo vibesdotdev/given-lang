@@ -14,9 +14,9 @@ pub struct Pointer { n: u64, file: str, from: u64, to: u64, reason: bool } // re
 
 /// A sentence that says a number that isn't right any more. `now` is what it has to be.
 pub struct Fix { path: str, line: u64, was: u64, now: u64 }
-/// What is different since the last build, for the people who read it. `texts`: the files that say another number now, as they should be, and `before`: as
-/// they were read.
-pub struct Since { changes: Vec<str> = [], fixes: Vec<Fix> = [], texts: Vec<File> = [], before: Vec<str> = [], now: Ledger = Ledger {}, right: Ledger = Ledger {}, others: Vec<(str, Ledger)> = [] } // right, others: with `texts` written
+/// What is different since the last build, for the people who read it. `texts`: the files that say another number now, as they should be, and
+/// `before`: as they were read. `right` and `others`: what is kept once `texts` are written.
+pub struct Since { changes: Vec<str> = [], fixes: Vec<Fix> = [], texts: Vec<File> = [], before: Vec<str> = [], now: Ledger = Ledger {}, right: Ledger = Ledger {}, others: Vec<(str, Ledger)> = [] }
 
 // ---- where a sentence points
 
