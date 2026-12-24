@@ -10,7 +10,7 @@ while IFS= read -r file; do
     # The two that try the programs people download.
     tests/binary.sh | tests/install.sh) what=programs; break ;;
     site/* | design/* | .gitignore | _layouts/* | _config.yml | README.md | DESIGN.md | PRIOR-ART.md | LICENSE | .github/workflows/site.yml | tests/site.test.ts) what=${what:-site} ;;
-    tests/* | .github/workflows/ci.yml | .github/changed.sh) what=tests ;;
+    tests/* | bunfig.toml | .github/workflows/ci.yml | .github/changed.sh) what=tests ;;
     *) what=programs; break ;;
   esac
 done

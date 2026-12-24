@@ -10,6 +10,7 @@ test('the website needs no Mac, and nothing that is about Given', () => {
 test('neither do tests, which are all run', () => {
   expect(what('site/site.css', 'tests/together.test.ts')).toBe('tests')
   expect(what('.github/workflows/ci.yml', 'site/site.css')).toBe('tests')
+  expect(what('bunfig.toml', 'tests/limit.ts')).toBe('tests')
 })
 test('everything is tried for whatever is in the programs, or not known, or can not be told', () => {
   for (const x of ['blood/cli.blood', 'package.json', 'install.sh', 'tests/install.sh', '.github/workflows/binaries.yml', 'samples/bank.given', 'new.txt']) for (const files of [[x], ['site/site.css', x], [x, 'tests/site.test.ts']]) expect(what(...files)).toBe('programs')
