@@ -429,7 +429,7 @@ the Tab key goes to out from under a header that stays.
 - **Only what someone typed in is changed.** The other boxes follow what is so, also while the form is open. For one box that two people typed in, the last to save wins, and nobody is told.
 - **Cancel and Escape change nothing.** Before the page is left with something typed and not saved, the browser asks.
 - **What something belongs to can be changed there** if the form names it, as with an input. Otherwise it stays settled.
-- **`--look` can't try this form yet,** and says so instead of passing. The logic under it is compared as always.
+- **`--look` tries this form too:** it opens it from a line, sees that the boxes have what is so, saves one change and several at once, and cancels after a refusal.
 
 ### Where things go
 
