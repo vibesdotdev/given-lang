@@ -6,7 +6,7 @@ would have to write that part, which is the part where mistakes cost the most.
 **The idea.** The sentences say *that* people sign in, by what, and who may come in. How they prove who they are is a plugin, like a target. Everything around it, where most mistakes are
 made, is in the server and is the same for every way: nobody has to know it, and no sentence and no plugin can leave it out.
 
-**Nothing of this works yet.** The first step below is written on this branch, and was neither compiled nor tried.
+**The first step below works,** with TypeScript as the server. These are written here and aren't there yet: `Only people who are signed in may use this.`, `Anyone may sign up.`, `Show a form to sign in.`, a password or any other plugin, and being reached from other computers.
 
 ## What a person writes
 
@@ -93,7 +93,7 @@ that has to be installed. It comes second, and then an app can ask for it instea
 **A session** is 32 random bytes in a cookie, and only the SHA-256 of it is kept, with who, since when and until when.
 
 - The cookie is `HttpOnly`, `SameSite=Strict`, `Path=/`, and has no `Domain`. It is `Secure`, with `__Host-` before its name, everywhere but on this computer, where there is no HTTPS.
-- With `Strict`, a link from an email or a chat to a page of the app comes without the cookie. That is all right, as what comes is only the app itself, the same for everyone, and that asks the server once it is there, with the cookie. A test follows such a link from another site.
+- With `Strict`, a link from an email or a chat to a page of the app comes without the cookie. That is all right, as what comes is only the app itself, the same for everyone, and that asks the server once it is there, with the cookie. A test follows such a link from another site. So the server lets a page be opened from anywhere, and nothing be asked for from elsewhere.
 - **Its name has something of the app's own,** as in `given-repairs-3f9a1c`: the app's name, and a few signs that are made up once and kept with its data. Cookies of `localhost` go to every port, so with one name for all, signing in to one app would sign you out of another.
   An app on this computer still gets to see the cookies of the others, as no name prevents that. So each looks only at its own, and never writes down any. What it is worth ends with the app that made it.
 - There is a new one at every sign-in. Signing out removes it at the server and ends what that page follows. So does being removed. "Sign out everywhere" and a new password do it for all of that person's.

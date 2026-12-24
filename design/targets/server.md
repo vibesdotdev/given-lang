@@ -25,7 +25,7 @@ JSON over HTTP, under `/given/`. Names are Given's own, with their spaces: `"ope
 | | |
 |---|---|
 | `GET /given/view` | all that this person's page shows |
-| `GET /given/changes` | the same, and again each time it changes, as server-sent events. An event `still` comes every 15 seconds, so that a page knows the server is there |
+| `GET /given/changes` | the same, and again each time it changes, as server-sent events. An event `still` comes every 15 seconds, so that a page knows the server is there. `over` comes last, when this person was signed out or removed: the page then asks again, as whoever it is now |
 | `POST /given/ask` | asks for one change, and answers with what there is after it |
 
 ```json
@@ -49,7 +49,7 @@ The answer has one of these, and always `run`, `turn` and `view`:
 | `cannot` | 400 | the page has nothing that asks for this. Only somebody else's program sees it |
 | `failed` | 500 | something is wrong with the server. What it is stands in the server's own output, and not in the answer |
 
-`view` has `me`, `world` (the things, by what all of them are called, with the fields that are read), `sets` (who is in each list that a sentence makes) and `numbers`. All of it is as [this person may see it](../seeing/README.md): what is hidden from them isn't in it, and a hidden field isn't in its row. Where a sentence says that everyone may know how many issues there are, `counts` has that for each thing they belong to: `{"issues": {"author": {"1": 3}}}`. `run` is made up each time the server starts, and `turn` goes up when what this person sees changes, so a page can tell which of two views is the later one.
+`view` has `me`, `world` (the things, by what all of them are called, with the fields that are read), `sets` (who is in each list that a sentence makes) and `numbers`. All of it is as [this person may see it](../seeing/README.md): what is hidden from them isn't in it, and a hidden field isn't in its row. Where a sentence says that everyone may know how many issues there are, `counts` has that for each thing they belong to: `{"issues": {"author": {"1": 3}}}`. `run` is made up for each person each time the server starts, and `turn` goes up when what this person sees changes. So a page can tell which of two views is the later one: with the same `run` the one with the higher `turn`, and otherwise the one it asked for last. Without that, the page of someone who was removed would take the answer for nobody for old news, and go on showing what they saw.
 
 **A page knows what its own person removed.** The answer says so. News of it can overtake the answer, so a page with an answer on its way waits with news in which something is missing.
 
