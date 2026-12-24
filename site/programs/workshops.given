@@ -1,18 +1,21 @@
-The page is called "Spring workshops".
-The page is about "Which workshops still have room".
+# What there is
 A workshop has a title and a places number.
 A signup has a name and belongs to a workshop.
+Get workshops with fewer signups than places as open workshops.
+
+# What must never happen
+There are never workshops with more signups than places.
+
+# The rules
+Only add a signup when its workshop is in open workshops.
+Whenever a workshop is removed, remove that workshop's signups.
+Refuse anything that leaves workshops with more signups than places.
+
+# The page
+The page is called "Spring workshops".
 Given workshops from @db.workshops.
 Given signups from @db.signups.
-Get workshops where the number of signups with workshop equals their id is less than their places as workshops with room.
-
-There are never workshops where the number of signups with workshop equals their id is more than their places.
-
-Only add a signup when its workshop is in workshops with room.
-Whenever a workshop is removed, remove that workshop's signups.
-Refuse anything that leaves workshops where the number of signups with workshop equals their id is more than their places.
-
-When statement 9 refuses, say "This workshop is full."
+When statement 5 refuses, say "This workshop is full."
 
 Show workshops as a list with title and the number of signups.
 Each workshop has an input for places.

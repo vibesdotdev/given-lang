@@ -1,44 +1,42 @@
 <!-- title: Given: write the rules in English, find the one you forgot -->
 <!-- about: A programming language made of English sentences. Given looks for ways around your rules, shows you the gap, and then writes the app in TypeScript, Svelte, Blood, SQLite, Postgres or MySQL. -->
-<section class="band hero" aria-labelledby="h">
+<section class="band night hero" aria-labelledby="h">
 <header><h1 id="h">Write the rules in English. Find the one you forgot.</h1>
 <div><p>Given is a programming language made of sentences. It looks for ways around your rules, shows you the gap, and then writes the app.</p>
 <p class="go"><a class="button" href="#install">Install Given</a><a class="button plain" href="tour.html">Take the tour</a></p></div></header>
-<div class="sheet">
-<div class="program"><h2>A sign-up sheet for workshops</h2>
-<ol class="lines">{{program}}</ol></div>
-<div class="verdict" id="verdict" aria-live="polite">{{verdict}}</div>
-</div>
+<div class="window"><div class="bar"><b>workshops.given</b><span>Switch rules off and on</span></div>
+<div class="sheet"><div class="program">{{program}}</div>
+<div class="verdict" id="verdict" aria-live="polite">{{verdict}}</div></div></div>
 </section>
 
 <section class="band" id="app-section" aria-labelledby="app-h">
-<header><h2 id="app-h">This is the app it writes</h2>
-<p>With all three rules in place, Given turns the sheet into a working page. It’s running below, so try to get around the rules. Given worded one of the refusals by itself. “This workshop is full.” is a line in the program.</p></header>
+<header><h2 id="app-h">Then it writes the app</h2>
+<p>This page was made from the program above, and it’s running. Try to get around the rules. “This workshop is full” is a line in the program, and Given worded the other refusal itself.</p></header>
 <div class="app-side">
 <ol class="tries">
-<li><button type="button" data-try="full">Join a full workshop</button><p data-for="full">Only add a signup when its workshop is in workshops with room.</p></li>
-<li><button type="button" data-try="cut">Cut Bike repair to 0 places</button><p data-for="cut">{{refuse}}</p></li>
-<li><button type="button" data-try="cancel">Cancel Bread for beginners</button><p data-for="cancel">Whenever a workshop is removed, remove that workshop’s signups.</p></li>
+<li><button type="button" data-try="full">Join a full workshop<small>{{full}}</small></button></li>
+<li><button type="button" data-try="cut">Cut Bike repair to 0 places<small>{{cut}}</small></button></li>
+<li><button type="button" data-try="cancel">Cancel Bread for beginners<small>{{cancel}}</small></button></li>
 <li class="reset"><button type="button" class="plain" data-try="again">Start over</button></li>
 </ol>
-<div class="window"><iframe id="app" src="site/apps/workshops.html" title="The workshops app that Given wrote"></iframe></div>
+<div class="window"><div class="bar"><b>Spring workshops</b><span>Running</span></div><iframe id="app" src="site/apps/workshops.html" title="The workshops app that Given wrote"></iframe></div>
 </div></section>
 
-<section class="band why" aria-labelledby="y-h"><div class="two">
+<section class="band tint" aria-labelledby="y-h"><div class="two">
 <h2 id="y-h">The people who know the rules should be able to read them</h2>
 <div><p>Someone knows how sign-ups should work. They explain it, and a developer or an AI model turns that into code they can’t read. What got lost on the way stays hidden until it goes wrong.</p>
 <p>In Given, the explanation is the program. Whoever knows the rules can read every one of them, and so can the next developer.</p></div></div>
 <dl class="versus">
 <div><dt>A spec goes stale.</dt><dd>These sentences are what runs.</dd></div>
 <div><dt>Tests cover the cases you thought of.</dt><dd>Given looks for the ones you didn’t.</dd></div>
-<div><dt>Ask a model twice and you get two programs.</dt><dd>The same sentences always mean the same thing.</dd></div>
+<div><dt>Ask a model twice, get two programs.</dt><dd>The same sentences always mean the same thing.</dd></div>
 </dl></section>
 
-<section class="band ink" id="targets" aria-labelledby="t-h">
+<section class="band night" id="targets" aria-labelledby="t-h">
 <div class="code-side"><div><h2 id="t-h">You keep your stack</h2>
-<p>One rule from the sheet, in seven places. Given writes six of them itself. Python comes from a 190-line add-on, and you can write one for whatever you use.</p>
+<p>One rule from the program, in seven places. Given writes six of them itself. Python comes from a 190-line add-on, and you can write one for whatever you use.</p>
 <p>Afterwards Given puts the new code through the same changes it used to check your sentences, and compares the results. For this app that was {{changes}} changes in TypeScript, and they all agreed.</p></div>
-<div><p class="said">Only add a signup when its workshop is in workshops with room.</p>
+<div class="window"><ol class="given" style="counter-reset: line 4"><li>{{full}}</li></ol>
 <div role="tablist" aria-label="The rule in">{{tabs}}</div>
 {{panels}}</div></div>
 </section>
@@ -52,8 +50,8 @@
 <section class="band tint" aria-labelledby="b-h">
 <header><h2 id="b-h">Start from code you already have</h2>
 <p>Given can read simple TypeScript, Svelte and SQLite back into sentences. This component signs people out when they’re removed, but not when they’re deactivated. In the code that’s easy to miss. In the sentences, only one of the two says anything about sessions.</p></header>
-<div class="back"><div><h3>Members.svelte</h3><pre tabindex="0"><code>{{members}}</code></pre></div>
-<div><h3>What Given reads in it</h3><ol class="lines">{{lifted}}</ol></div></div>
+<div class="back"><div class="window"><div class="bar"><b>Members.svelte</b></div><pre tabindex="0"><code>{{members}}</code></pre></div>
+<div class="window"><div class="bar"><b>What Given reads in it</b></div><ol class="given">{{lifted}}</ol></div></div>
 </section>
 
 <section class="band" aria-labelledby="e-h">
@@ -90,12 +88,12 @@ const tries = {
   cut() { const box = line('Bike repair')?.querySelector('input'); if (box) change(box, '0', 'change') },
   cancel() { line('Bread for beginners')?.querySelector('button').click() },
 }
-const mark = (name) => document.querySelectorAll('[data-for]').forEach((x) => x.classList.toggle('on', x.dataset.for === name))
+const mark = (name) => document.querySelectorAll('[data-try]').forEach((x) => x.classList.toggle('on', x.dataset.try === name && name !== 'again'))
 document.querySelectorAll('[data-try]').forEach((b) => b.addEventListener('click', () => {
   const name = b.dataset.try
   mark(name)
   if (name === 'again') { app.contentWindow.startOver(); return }
-  // Each try starts from the same sheet, whatever was done to it before.
+  // Each try starts from the same page, whatever was done to it before.
   app.addEventListener('load', () => tries[name](app.contentDocument), { once: true })
   app.contentWindow.startOver()
 }))

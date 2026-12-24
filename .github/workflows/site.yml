@@ -22,10 +22,11 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.4.5 }
       - run: .github/install-blood.sh
-      - run: bun install --frozen-lockfile
+      - run: bun install --frozen-lockfile && bun install --frozen-lockfile --cwd site
       - name: Make the pages that show Given at work
         run: bun site/make.ts
-      - run: sh site/prepare.sh .
+      - name: Colour the programs in the documents
+        run: bun site/paint.ts .
       - uses: actions/jekyll-build-pages@44a6e6beabd48582f863aeeb6cb2151cc1716697 # v1
       - name: Check the title, description and share image
         run: sh site/check.sh _site
