@@ -982,6 +982,25 @@ describe('a part of a long list', () => {
     await has('Signed in as Bob')
     expect(wrong).toEqual([])
   }, 150_000)
+  test('someone who signs out while they follow parts of it hears nothing more, and what they had is worth nothing', async () => {
+    const late = client(it.url), part = { search: '', by: {}, sort: '', shown: 3 }
+    expect((await late.enter(await link(1))).done).toBe(true)
+    const old = client(it.url, late.cookie) // which someone may have kept
+    const as = (look: object, path = 'view') => old.get(`/given/${path}?look=${encodeURIComponent(JSON.stringify(look))}`)
+    const looks = [part, { ...part, search: 'secret', shown: 6 }, { ...part, search: 'none of them' }].map((tasks) => ({ parts: { tasks } }))
+    const heard = looks.map(() => ''), ended = looks.map(() => false)
+    looks.forEach(async (look, i) => { for await (const x of (await as(look, 'changes')).body!) heard[i] += new TextDecoder().decode(x); ended[i] = true })
+    await until('what there is', async () => heard.every((x) => x.includes('"view"')))
+    expect(heard[1]).toContain('secret')
+    await late.post('/given/leave', {})
+    await until('the end of each', async () => ended.every((x) => x))
+    const had = [...heard]
+    for (const x of had) expect(x).toEndWith('event: over\ndata: \n\n')
+    expect((await add(ada, 1, 'secret 99')).done).toBe(true)
+    const nobody = client(it.url)
+    for (const look of looks) expect(((await (await as(look)).json()) as any).view).toEqual(await nobody.view())
+    expect(heard).toEqual(had)
+  }, 60_000)
 })
 
 describe('in a browser', () => {

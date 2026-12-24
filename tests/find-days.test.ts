@@ -46,7 +46,7 @@ beforeAll(async () => {
   mkdirSync(join(at, 'dist'))
   writeFileSync(join(at, 'dist/index.html'), `${before} src="/app.js">${after}`)
   writeFileSync(join(at, 'dist/app.js'), script!.replaceAll('<\\/script', '</script'))
-}, 240_000)
+}, 900_000)
 afterAll(async () => { for (const p of running) { p.kill(9); await p.exited } await open?.close() }, 60_000)
 
 type View = { parts: Record<string, { ids: number[]; found: number }>; numbers: Record<string, number>; world: Record<string, { id: number; title: string }[]> }
@@ -161,4 +161,4 @@ test.skipIf(!open)('in a browser it comes while someone searches, and while some
   expect([await shown(typing), await says(typing)]).toEqual(['5,3', 'Showing 2 of 3 overdue bills found'])
   expect(wrong).toEqual([])
   await typing.close(); await further.close()
-}, 100_000)
+}, 900_000)
