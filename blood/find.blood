@@ -221,7 +221,7 @@ fn Spec.other_orders(s: Spec, set: str, own: Order) -> Vec<Order> {
 }
 /// What can be looked for in this list, or nothing. `id` is what the list is called where it has to have a name of its own, `names`
 /// what has to be looked up to say what something belongs to, and `narrows` is whether anything can be left out by it.
-fn Spec.find_fact(s: Spec, t: Thing, set: str, id: str, order: Option<Order>, mut reads: Reads) -> given.patterns.Fact {
+fn Spec.find_fact(s: Spec, t: Thing, set: str, id: str, order: Option<Order>, of: given.patterns.Fact, mut reads: Reads) -> given.patterns.Fact {
     let all = s.seeks(set)
     if all.is_empty() { return NO }
     let search = NO
@@ -240,6 +240,6 @@ fn Spec.find_fact(s: Spec, t: Thing, set: str, id: str, order: Option<Order>, mu
     let narrows = !filters.is_empty() || search is .Of(_)
     let by_day = sorts.any { x => given.patterns.kind_of(x) == "date" }
     let asks = narrows || !sorts.is_empty()
-    .Of([("at", fact(id)), ("label", fact("Find $set")), ("one", fact(s.one_said(set))), ("many", fact(set)), ("search", search), ("filters", .Many(filters)), ("sorts", .Many(sorts)), ("own", s.sort_fact(t, own.by, own.down)),
+    .Of([("at", fact(id)), ("of", of.clone()), ("label", fact("Find $set")), ("one", fact(s.one_said(set))), ("many", fact(set)), ("search", search), ("filters", .Many(filters)), ("sorts", .Many(sorts)), ("own", s.sort_fact(t, own.by, own.down)),
         ("step", step), ("names", .Many(looked)), ("by-day", .Yes(by_day)), ("narrows", .Yes(narrows)), ("asks", .Yes(asks))])
 }

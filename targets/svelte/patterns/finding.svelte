@@ -16,7 +16,7 @@ const theFound = $derived.by(() => {
   «if sorts»
   const { sort } = $theSearch
   «end»
-  return $«show list as list»
+  return $«show list as list»«if of».filter((x) => x.«camel of.by» === of)«end»
     «if search»
     .filter((x) => has(typed«each f in search.fields», «show f as searched»«end»))
     «end»

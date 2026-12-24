@@ -78,7 +78,7 @@ export function looking<K extends string>(list: string, by: Record<K, string[] |
     },
     /** The keyboard goes on from the first of the new ones. */
     async more(button: HTMLElement) {
-      const list = button.parentElement!.querySelector('ul')!
+      const list = button.parentElement!.querySelector('ul, tbody')!
       const from = list.children.length
       asks({ shown: now.shown + step }, false)
       await tick()

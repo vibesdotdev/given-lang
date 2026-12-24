@@ -228,6 +228,64 @@ describe.skipIf(!open)('in a browser', () => {
   }), 30_000)
 })
 
+const PAGES = `A comment has a text.
+A comment belongs to an issue.
+Whenever an issue is removed, remove that issue's comments.
+Show comments as a list with text.
+Each issue has a page at "/issues/" followed by its id.
+Put its comments on the page of each issue.
+Show a page called "Everyone" at "/people".
+Show people as a list with name.
+Put people on the page "Everyone".
+Show links to the pages.
+Show a search box for comments by text.
+Show 2 comments at a time.
+`
+describe.skipIf(!open)('with several pages', () => {
+  test('what is looked for and how much is shown are still there after the page of one, and Back', () => opened(`${ALL.join('\n')}\n${PAGES}`, async (tab) => {
+    await box(tab).fill('a')
+    await choice(tab, 'Sort by').selectOption({ label: 'Title, A to Z' })
+    await tab.getByRole('button', { name: /^Show \d more$/ }).click()
+    const [before, asked] = [await shown(tab), query(tab)]
+    expect([before.length, asked]).toEqual([10, '?issues.search=a&issues.sort=title&issues.shown=10'])
+    await tab.locator('section li a').nth(7).click()
+    expect([new URL(tab.url()).pathname, query(tab), await tab.locator('h1').count()]).toEqual([`/issues/${before[7]}`, '', 1])
+    await tab.goBack()
+    expect([await shown(tab), query(tab), await box(tab).inputValue(), await choice(tab, 'Sort by').inputValue()]).toEqual([before, asked, 'a', 'title'])
+    expect(await tab.evaluate(() => document.activeElement?.getAttribute('href'))).toBe(`/issues/${before[7]}`) // where the keyboard was
+    await tab.goForward()
+    await tab.goBack()
+    expect(await shown(tab)).toEqual(before)
+  }), 30_000)
+  test('a letter that was only just typed is kept too', () => opened(`${ALL.join('\n')}\n${PAGES}`, async (tab) => {
+    await box(tab).pressSequentially('login 6')
+    await tab.locator('section li a').nth(0).click()
+    expect(new URL(tab.url()).pathname).toBe('/issues/6')
+    await tab.goBack()
+    expect([await shown(tab), await box(tab).inputValue()]).toEqual([[6], 'login 6'])
+  }), 30_000)
+  test('the link to the page someone is on shows all of it again', () => opened(`${ALL.join('\n')}\n${PAGES}`, async (tab) => {
+    await box(tab).fill('slow')
+    await tab.keyboard.press('Tab')
+    expect(query(tab)).toBe('?issues.search=slow')
+    await tab.locator('nav a').nth(0).click()
+    expect([query(tab), await box(tab).inputValue(), (await shown(tab)).length]).toEqual(['', '', 5])
+    await tab.goBack()
+    expect([await box(tab).inputValue(), (await shown(tab)).length]).toEqual(['slow', 2])
+  }), 30_000)
+  test('a list on the page of one looks only through what belongs to that', () => opened(`${ALL.join('\n')}\n${PAGES}`, async (tab) => {
+    await tab.goto('http://app.test/issues/1')
+    await filled(tab)
+    await tab.evaluate(() => { (window as any).logic.comments.add(...Array.from({ length: 8 }, (_, i) => ({ text: `Note ${i + 1}`, issue: (i % 2) + 1 }))) })
+    expect([await shown(tab), await text(tab, '.found')]).toEqual([[1, 3], ['Showing 2 of 4 comments']])
+    const search = tab.getByRole('searchbox', { name: 'Search comments by text' })
+    await search.fill('note 5')
+    expect([await shown(tab), await text(tab, '.found')]).toEqual([[5], ['1 comment found']])
+    await search.fill('note 6') // of issue 2
+    expect(await text(tab, 'section li')).toEqual(['Nothing matches.'])
+  }), 30_000)
+})
+
 describe('given lift', () => {
   const code = (more: string) => own(`${ISSUES}${more}`, 'svelte')
   for (const some of [...ALL, ALL.join('\n')]) test(`reads them back from the page: ${some.split('\n').length > 1 ? 'all of them' : some}`, () => {

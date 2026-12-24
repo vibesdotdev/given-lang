@@ -90,14 +90,13 @@ pub fn Spec.made_with(s: Spec, targets: Vec<(str, Vec<File>)>, own: Vec<File> = 
                 if given.member(all, "form") is .Some(x) { knows = given.number(x)? >= 4 }
                 if given.member(all, "can") is .Some(can) { for x in given.items(can)? { if given.text(x)? == "pages" { shows = true }; if given.text(x)? == "finding" { finds = true } } }
             } catch { given.Odd { what } => fail odd_target(name, "is not as it should be: $what.") }
-            s.held_to_form(name, knows || !shows, finds)?
+            s.held_to_form(name, knows || !shows, finds || !shows)?
         } }
     }
     made_from(targets, own, s.all_facts(ways))?
 }
 fn Spec.held_to_form(s: Spec, name: str, knows: bool, finds: bool) fails { Stopped } {
-    if knows { return }
-    let beyond = s.beyond_one_page()
+    let beyond = if knows { [] } else { s.beyond_one_page() }
     if !finds { beyond.append_move(s.sought_after()) }
     if beyond.is_empty() { return }
     let why = ""

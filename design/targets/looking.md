@@ -70,6 +70,7 @@ passed with that and the keeping of one's place for the keyboard added. For Reac
 ## What is taken for granted
 
 - **Everything is on one page, and there from the start.** What opens after a click isn't found: a menu, a tab, a dialog with the form in it.
+  A form to change something is the exception. In the line there is a button "Change", or "Change title and due" when there are several, and what it opens has the boxes and a "Save".
 - **A list shows all its lines,** or as many as "Show 20 issues at a time." says, with a button "Show 20 more". Pages of ten that no sentence asked for, or lines that are only made when they are scrolled to, count as missing.
 - **A line is found by its place,** once all lines were compared, so two can have the same name. They are the list's own: a form for a new one that is itself a line of the list counts as one line too many.
 - **A box in a list counts as soon as it is left, or on Enter.** One with a "Save" beside it has a button that no sentence knows.

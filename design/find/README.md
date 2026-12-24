@@ -42,7 +42,7 @@ are left out, ø ł đ ħ ŧ æ œ are o l d h t ae oe, and then all are capital
 `/issues?issues.search=broken&issues.stage=open&issues.sort=-due&issues.shown=40`
 
 - **What someone looks for is in the address of the page they are on,** so it can be sent to somebody, kept as a bookmark, and is there after a reload. The names are the list and the field, as the sentences call them, and
-  only what was asked is there. The path is [what the sentence about the page says](../pages/README.md#addresses), and nothing here changes it.
+  only what was asked is there. The path is [what the sentence about the page says](../pages/README.md#addresses), and nothing here changes it. After the page of one issue, Back brings back what was looked for, as many as were shown, and where the keyboard was.
 - **Back undoes one step of looking.** A choice is a step. Typing in the box is one step, however long it took. "Show 20 more" is none, but it is kept.
 - What isn't so in an address is as if it weren't there: a stage that doesn't exist, or an order nobody said. A person who is gone stays chosen, as "person 7", and nothing matches. A field that is itself called search, sort or shown is `by.sort` there.
 - So what is typed is in the browser's history, and in what a server writes down.

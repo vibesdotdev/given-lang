@@ -270,6 +270,13 @@ fn OnPage.holds(mut x: OnPage, parts: Vec<Wanted>, facts: Vec<str>) -> Option<st
     x.leave("the page", 0, x.said.len(), facts)
     .None
 }
+/// Whether the form with this button is there with these boxes in it, and no others.
+fn OnPage.opened(mut x: OnPage, boxes: Vec<WantedBox>, button: str) -> Option<str> {
+    let .Some(f) = span(0, x.all.len()).find({ i => x.all[i].kind == .Form && (span(i, x.stop[i]).any { k => x.all[k].kind == .Press && x.under(k, i) && x.all[k].called(button) }) }) else { return .Some("no form with a \"$button\" button is open") }
+    for b in boxes { if x.box(f, b) is .Some(why) { return .Some("in the form that opens, $why") } }
+    for i in f..x.stop[f] { if is_box(x.all[i].kind) && !x.used[i] && !x.all[i].off { return .Some("in the form that opens, there is a box ${x.all[i].shown()}, and no sentence says so") } }
+    .None
+}
 fn Found.shown(f: Found) -> str { if !f.text.is_empty() { "\"${f.text}\"" } else if !f.names.is_empty() && !f.names[0].is_empty() { "\"${f.names[0]}\"" } else { "without a name" } }
 fn Wanted.called(m: Wanted) -> str {
     match m {

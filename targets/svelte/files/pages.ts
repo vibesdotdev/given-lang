@@ -6,6 +6,7 @@ export type Page = { at: string; by?: string }
 export type Place = { path: string; page?: Page; which?: string }
 
 let pages: Page[] = []
+let first: Page | undefined // the one that "/" shows when none is there
 let place: Place = { path: '/' }
 let moved = false // has someone gone anywhere yet? The browser takes care of the first page itself
 let used = false // has anything on the page had the keyboard?
@@ -21,15 +22,15 @@ const decoded = (x: string) => { try { return decodeURIComponent(x) } catch { re
 
 export function placeOf(address: string): Place {
   const path = plain(address)
-  const one = pages.find((p) => !p.by && p.at === path)
+  const one = pages.find((p) => !p.by && p.at === path) ?? (path === '/' ? first : undefined)
   if (one) return { path, page: one }
   const each = pages.find((p) => p.by && path.startsWith(start(p)) && path.length > start(p).length && !path.slice(start(p).length).includes('/'))
   return each ? { path, page: each, which: decoded(path.slice(start(each).length)) } : { path }
 }
 /** The address of one of these. Without that field it has none. */
-export const addressOf = (p: Page, one: object) => { const x = p.by && (one as Record<string, unknown>)[p.by]; return x === undefined || x === null || x === '' || x === false ? undefined : start(p) + encodeURIComponent(String(x)) }
+export const addressOf = (p: Page, one: object | undefined) => { const x = p.by && (one as Record<string, unknown> | undefined)?.[p.by]; return x === undefined || x === null || x === '' || x === false ? undefined : start(p) + encodeURIComponent(String(x)) }
 /** Is this the one? As words, so that "/issues/07" is not issue 7. */
-export const isAt = (p: Place, one: object) => String((one as Record<string, unknown>)[p.page?.by ?? '']) === p.which
+export const isAt = (p: Page, one: object, which: string) => String((one as Record<string, unknown>)[p.by ?? '']) === which
 
 export const here = { subscribe(run: (p: Place) => void) { heard.add(run); run(place); return () => void heard.delete(run) } }
 function show(address: string) {
@@ -42,8 +43,9 @@ function show(address: string) {
 }
 
 /** Follows the links to pages of the app, and leaves every other to the browser. */
-export function starts(all: Page[]) {
+export function starts(all: Page[], start: Page) {
   pages = all
+  first = start
   place = placeOf(location.pathname)
   for (const run of heard) run(place)
   entry = history.state?.entry ?? 0
@@ -59,6 +61,7 @@ export function starts(all: Page[]) {
     back = false
     heights.set(entry, scrollY) // a page that has just moved says so only with the next picture
     history.pushState({ entry: ++entry }, '', a.href)
+    if (plain(a.pathname) === place.path) dispatchEvent(new PopStateEvent('popstate', { state: history.state })) // only what is looked for there is another
     show(a.pathname)
   }
   const pop = (e: PopStateEvent) => {
@@ -95,10 +98,3 @@ export function heading(h: HTMLElement | null) {
 }
 /** The keyboard goes on from here when what it was on is gone. A page that was only just opened has nothing to lose. */
 export function whenLost(h: HTMLElement) { if (used) queueMicrotask(() => { if (document.activeElement === document.body) heading(h) }) }
-
-const typed = new Set<() => boolean>()
-/** Before the app is closed, the browser asks if any of these has something typed that isn't saved. */
-export function unsaved(is: () => boolean) {
-  if (!typed.size) addEventListener('beforeunload', (e) => { if ([...typed].some((x) => x())) e.preventDefault() })
-  typed.add(is)
-}
