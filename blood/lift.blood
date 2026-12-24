@@ -1428,10 +1428,24 @@ pub fn lift_code(all: Vec<Code>) -> Lifted fails { Stopped } {
         } }
     }
     for x in l.links { if back.thing(x.0) is .Some(t) { if back.things[t].field(x.1) is .Some(f) { if back.tells_link(back.things[t], f) != x.2 { l.unknown.push("What is said when ${an(x.0)} has no ${x.1.replace("-", " ")}: \"${x.2}\"") } } } }
+    if signs_in(all) is .Some(at) { l.unknown.push("$at  how people sign in, who may let somebody in, and what the server does with that. If they do, say it: \"People sign in with their email.\"") }
     let paths: Vec<str> = all.map { c => c.path.clone() }
     let text = "# Drafted from ${std.text.join(paths, ", ")}. This is what the code does, which may not be what was meant.\n\n${std.text.join(sentences, "\n")}\n${noted("The code disagrees with itself:", l.unsure)}${noted("Not understood, so not included:", l.unknown)}"
     Lifted { text, sentences, meanings: kept, unsure: l.unsure.clone(), unknown: l.unknown.clone() }
 }
+/// Where this code first has to do with signing in, which no draft says. By what only that has, as there are apps about cookies and about sessions,
+/// and as a page where someone picks who they are says no more than "Given the signed-in person as me."
+fn signs_in(all: Vec<Code>) -> Option<str> {
+    for c in all {
+        let line: u64 = 0
+        for x in c.text.split("\n") {
+            line += 1
+            if (SIGNS_IN.any { w => x.contains(w) }) { return .Some("${c.path}:$line") }
+        }
+    }
+    .None
+}
+const SIGNS_IN: Vec<str> = ["set-cookie", "Set-Cookie", "headers.cookie", "document.cookie", "cookies.get(", "cookies.set(", "cookies()", "setCookie(", "scrypt", "bcrypt", "argon2", "signInWith", "getSession(", "getServerSession", "next-auth", "better-auth", "passport.authenticate", "type=\"password\"", "signing.leave("]
 fn not_code(c: Code, at: u64, message: str) -> str {
     let line: u64 = 1
     for i in 0..at { if i < c.text.len && c.text.byte(i) == '\n' { line += 1 } }

@@ -67,6 +67,10 @@ pub struct Machine {
     sees: Vec<MaySee> = [], // who_sees.blood
     open: OpenTo = OpenTo {},
     me: Option<u64>,
+    asked: Option<(u64, u64)> = .None, // the flag that is only there for the moment that a link is made for someone: signin.blood
+    signs: bool = false, // do people sign in? Then everybody is told whether there is anyone yet
+    shut: bool = false, // is nobody told anything who isn't signed in?
+    door: Option<Door> = .None, // and may they ask for nothing?
     today: Option<u64> = .None, // the one thing that says what day it is
     most: i64 = ANY, // the furthest a number may go from zero by counting
     rounds: u64 = ROUNDS, // once something has been seen to go on and on, the next time takes less to believe
@@ -108,6 +112,17 @@ pub struct Room { things: Vec<u64>, most: i64 = 0 }
 const ROUNDS: u64 = 100
 priv const THINGS: u64 = 300
 
+/// Nobody comes in here who isn't signed in, but the first of all: with whom something is so from the start. It is asked once, of whoever asks for
+/// something, and never of what follows from that or of the clock, which nobody asks for.
+/// `someone`: nothing else asks who it is while this is tried, so it is enough that there is somebody who could sign in.
+pub struct Door { n: u64, tells: str, first: Vec<(u64, Lit)>, someone: bool = false }
+/// The same, for as much of the program as `r` looks at.
+pub fn Machine.at_the_door(m: Machine, r: Reach) -> Option<Door> {
+    let d = m.door.clone() ?? { return .None }
+    let people = m.me ?? { return .None }
+    if !r.me && !r.used[people] { return .None } // whoever there is makes no difference to any of it
+    .Some(Door { someone: !r.me, ..d })
+}
 priv enum Stop { Refused { n: u64, tells: str, link: bool }, Huge }
 
 // ---- looking names up
@@ -268,6 +283,22 @@ pub fn Machine.new_with(c: Core, texts: Vec<str>) -> Machine fails { Odd } {
     }
     if c.today.is_some() { m.today = m.things.find_index { t => t.set == TODAY } }
     if c.me is .Some(x) { m.me = .Some(m.set_of(x)?) }
+    if c.signing is .Some(x) {
+        m.signs = true
+        if member(x, "only") is .Some(only) {
+            let n = text(need(only, "n")?)?.to_owned()
+            let tells = text(need(only, "tells")?)?.to_owned()
+            m.shut = true
+            let first: Vec<(u64, Lit)> = []
+            if m.me is .Some(t) { if member(x, "first") is .Some(with) { for f in 0..m.things[t].fields.len() { if member(with, m.things[t].fields[f]) is .Some(v) { first.push((f, m.lit(v)?)) } } } }
+            m.door = .Some(Door { n: place(mut m.ns, n), tells: move tells, first: move first })
+        }
+    }
+    if c.signing is .Some(x) { if member(x, "asked") is .Some(flag) {
+        let named = text(flag)?
+        let t = m.set_of(text(need(x, "set")?)?)?
+        m.asked = .Some((t, m.things[t].fields.find_index({ f => f == named }) ?? { fail Odd { what: "\"asked\" is no field of those who sign in" } }))
+    } }
     for o in c.ones { m.ones.push(One { name: o.name.clone(), set: m.set_of(o.set)?, id: o.id }) }
     for o in c.outsides {
         let set = m.set_of(o.set)?
@@ -726,6 +757,7 @@ priv fn Machine.really(m: Machine, before: World, a: Change, order: Vec<u64>, ba
         }
         _ => {}
     }
+    if m.shuts_out(before, a) is .Some(no) { return no }
     let fired: Vec<u64> = []
     try { m.run(before, a, order, backwards, mut fired)? } catch {
         Stop.Refused { n, tells, link } => .Refused { n, tells, link }
@@ -733,6 +765,13 @@ priv fn Machine.really(m: Machine, before: World, a: Change, order: Vec<u64>, ba
     }
 }
 
+priv fn Machine.shuts_out(m: Machine, w: World, a: Change) -> Option<Outcome> {
+    let d = m.door.clone() ?? { return .None }
+    let asked = match a { .Set { set, .. } => m.today != .Some(set), .Add { .. } | .Remove { .. } | .Press { .. } => true, _ => false }
+    if !asked || (if d.someone { if m.me is .Some(t) { w.size(m, t) > 0 } else { false } } else { w.asker(m) != .Nothing }) { return .None }
+    if a is .Add { set, row } { if m.me == .Some(set) && w.size(m, set) == 0 && !(d.first.any { x => m.looked[set][x.0] && row[x.0 + 1] != x.1 }) { return .None } }
+    .Some(.Refused { n: d.n, tells: d.tells.clone(), link: false })
+}
 priv fn Machine.run(m: Machine, before: World, a: Change, order: Vec<u64>, backwards: bool, mut fired: Vec<u64>) -> Outcome fails { Stop } {
     let now = before.clone()
     match a {

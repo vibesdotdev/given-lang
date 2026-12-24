@@ -15,7 +15,7 @@ priv fn place(m: Meaning) -> (u64, u64) {
         .Use { .. } => (0, 0)
         .Thing { .. } => (1, 0)
         .Single { .. } => (1, 1)
-        .Me { .. } | .Today { .. } => (1, 2)
+        .Me { .. } | .Signing { .. } | .Today { .. } => (1, 2)
         .One { .. } => (1, 3)
         .Source { .. } | .Outside { .. } => (2, 0)
         .View { .. } | .Streak { .. } | .Number { .. } => (3, 0)
@@ -106,7 +106,7 @@ pub fn Spec.now(s: Spec) -> Vec<Part> {
             for a in t.at { if a.0 == f.name { at = a.1.clone() } }
             let here = !at.is_empty() && !at.contains(" ")
             // What a statement said a thing has stays when the statement is replaced, so it is still said here.
-            if !(here && !answered.contains(f.name)) && !named.contains(f.name) { continue }
+            if (!(here && !answered.contains(f.name)) && !named.contains(f.name)) || s.ours(t.name, f.name) { continue }
             fields.push(f.clone())
             if here && !ns.contains(at) { ns.push(at) }
         }

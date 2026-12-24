@@ -117,6 +117,15 @@ pub const FORMS: [str; 108] = [
     "Instead of statement 4, …",
     "Use users and active users from ./accounts.",
 ]
+/// And these where people sign in, which only what is made with a server can do. So they are beside the others and not among them.
+pub const SIGNING_FORMS: [str; 6] = [
+    "Users sign in with their email.",
+    "The first user to sign in is admin.",
+    "Only invite a user when I am admin.",
+    "Each user in users has a \"Invite\" button to invite that user.",
+    "Only users who are signed in may use this.",
+    "Signing in lasts 30 days.",
+]
 
 /// Where a path said in a file leads.
 pub fn found_at(path: str, from: str) -> str {
@@ -149,6 +158,8 @@ pub fn read_files(files: Files) -> Spec fails { Trouble } {
     r.whole_file()?
     r.spec.settle_today()
     r.spec.guards.append_move(r.spec.settled())
+    r.spec.guards.append_move(r.spec.invites_known())
+    r.spec.keeps_for_signed_in()
     r.spec.clone()
 }
 /// Every sentence, before looking at whether they are right together.
@@ -282,6 +293,7 @@ fn Reader.bring(mut r: Reader, m: Module) fails { Trouble } {
     r.spec.promises = before_mine(fresh(m, have, m.spec.promises), r.spec.promises)
     r.spec.tells = before_mine(fresh(m, have, m.spec.tells).map { x => Own { n: x.n.clone(), m: OwnWords { of: label(m, x.m.of), text: x.m.text.clone() } } }, r.spec.tells)
     r.spec.sees = before_mine(fresh(m, have, m.spec.sees), r.spec.sees)
+    r.spec.signs = before_mine(fresh(m, have, m.spec.signs), r.spec.signs)
     r.spec.known = before_mine(fresh(m, have, m.spec.known).map { x => Own { n: x.n.clone(), m: if x.m is .Refusal { n } { given.MayKnow.Refusal { n: label(m, n) } } else { x.m.clone() } } }, r.spec.known)
     for x in m.spec.modules { if !have.contains(x.name) { r.spec.modules.push(x.clone()) } }
     r.spec.modules.push(m.clone())
@@ -305,7 +317,7 @@ fn Reader.whole_file(mut r: Reader) fails { Trouble } {
         for m in s.meanings { for name in m.mentions().ones {
             if r.spec.one(name) is .None { fail r.not("this uses \"$name\", which no longer means anything", "Replace this statement too, or give that name a new meaning.") }
         } }
-        for m in s.meanings { r.still(m)?; if m is .Streak { m: k } { r.still_a_streak(k)? } }
+        for m in s.meanings { r.still(m)?; r.signs_right(m)?; if m is .Streak { m: k } { r.still_a_streak(k)? } }
     }
     let wrong = r.spec.misaddressed()
     if wrong.is_none() { wrong = r.spec.placed().wrong }

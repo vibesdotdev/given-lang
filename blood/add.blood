@@ -122,7 +122,7 @@ fn no_such(name: str) -> str {
 }
 /// Only what nobody on the way can change. On this computer itself there is no way.
 fn is_address(s: str) -> bool { s.contains("://") }
-priv fn fetched(address: str) -> std.bytes.Bytes needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Halt, std.sys.IoError } {
+priv fn fetched(address: str) -> std.bytes.Bytes needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Halt, std.sys.IoError } {
     let here = address.starts_with("http://localhost:") || address.starts_with("http://127.0.0.1:")
     if !address.starts_with("https://") && !here { fail Halt { why: "I only get targets from an address that starts with https://, and not from ${given.english.plain(address)}" } }
     let curl = std.sys.which("curl", .BinaryOnly) ?? { fail Halt { why: "Getting a target from an address needs curl, which is not here." } }
@@ -140,7 +140,7 @@ priv fn fetched(address: str) -> std.bytes.Bytes needs { std.sys.Env, std.sys.Fs
 /// The files of a target, and where they are if that is a folder. `from`: where to get exactly these again.
 priv struct Got { files: Vec<given.english.File>, at: str = "", from: str }
 /// `from`: a name, a folder as it is seen from `dir`, one that was packed, or an address.
-priv fn gotten(from: str, dir: str) -> Got needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Halt, given.english.Stopped, std.sys.IoError } {
+priv fn gotten(from: str, dir: str) -> Got needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Halt, given.english.Stopped, std.sys.IoError } {
     if is_address(from) { return Got { files: given.english.unpacked(fetched(from)?, from)?, from: from.clone() } }
     if given.english.is_target_name(from) {
         let at = own_shelf()
@@ -177,7 +177,7 @@ priv fn seen_from(app: str, from: str) -> str needs { std.sys.Fs } fails { std.s
 priv struct Adding { app: str, all: Vec<Locked>, changed: bool, out: Printed = Printed {}, p: Paint, done: Vec<str> = [] }
 
 /// Everything about one target is looked at and said before anything of it is kept. Nothing of it is run.
-priv fn Adding.add(mut a: Adding, from: str, dir: str, sha256: str, must: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Halt, given.english.Stopped, std.sys.IoError } {
+priv fn Adding.add(mut a: Adding, from: str, dir: str, sha256: str, must: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Halt, given.english.Stopped, std.sys.IoError } {
     let named = given.english.is_target_name(from)
     let got: Option<Got> = .None
     // Exactly the one of the lock, when it was got before.

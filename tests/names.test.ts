@@ -52,9 +52,9 @@ describe('what is called the same as something of ours, or as a word of JavaScri
       left = later
       made(text)
     }
-  }, 120_000)
+  }, 900_000) // it takes as long as the computer needs: 20 seconds alone. This only ends what would never end
   // Pressed for one of two, it removed both.
-  test('an other is told from another', () => { made('An other has a note.\nAn another has a note.\nShow others as a list with note.\nEach other in others has a "Drop" button to remove that other.\nEach another in anothers has a "Leave" button to remove that another.\nShow anothers as a list with note.') }, 60_000)
+  test('an other is told from another', () => { made('An other has a note.\nAn another has a note.\nShow others as a list with note.\nEach other in others has a "Drop" button to remove that other.\nEach another in anothers has a "Leave" button to remove that another.\nShow anothers as a list with note.') }, 900_000)
 })
 
 /** Every word that is code in a pattern, and all that a file of a target gives to others. Taken from what is there, so a new one is in it by itself. */
@@ -106,5 +106,5 @@ describe('no name hides another of the same name', () => {
       for (const f of own(text, 'svelte')) if (/\.(ts|svelte)$/.test(f.path) && !files.has(f.path.split('/').at(-1)!)) { wrong.push(...hidden(f.path, f.text)); if (f.path.endsWith('.svelte')) compile(f.text, { filename: f.path }) }
     }
     expect(wrong).toEqual([])
-  }, 120_000)
+  }, 900_000)
 })
