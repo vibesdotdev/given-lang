@@ -137,6 +137,18 @@ Instead of statement 2, get forget statement 2 with active equals false as inste
       expect([still, things(`${odd}\n${still}\nForget statement 2.`)]).toEqual([still, ['job', 'ready']])
     expect(things('A job has a note.\nWhenever a job is added, add a ready with note equals "x".\nGet readies with note equals "x" as good ones.\nForget statement 3.\nForget statement 2.')).toEqual(['job'])
   })
+  test('and nothing is called by a word that a sentence needs for itself', () => {
+    for (const x of ['An order has a status of open, paid or\na and a parcel.', 'An order has a status of open, paid or or lost.', 'An order has a width number An and a height number.', 'A user has a name.\nA session belongs to a user.\nThere are never sessions whose user\'s is not in users.', 'Show its as a list.'])
+      expect(() => read(x)).toThrow('is a word that holds a sentence together')
+    expect(comesBack('An order has a grade of grade-a or grade-b.\nGet orders with grade equals grade-a as best.')).toBe(true)
+    // But "A" is said, where "a" is only on the way to what comes after it.
+    const group = 'A user has a team number.\nGet users with team equals 1 as group A.\nGet the number of group A as size of plan A.\nShow group A as a list with team.\nShow the size of plan A.\nEach user in group A has a "Leave" button to remove that user.'
+    expect(comesBack(group)).toBe(true)
+    expect(now(read(group))).toContain('as group A.')
+  })
+  test('and "per" is only for what somebody said there is', () => {
+    expect(() => read('Given links from @db.links.\nRefuse anything that leaves more than 1 link per slug.')).toThrow("I don't know what a slug is")
+  })
   test('for texts that are nearly right', () => {
     let count = 0
     for (const lines of each(texts, 7, 150)) if (comesBack(lines.join('\n'))) count++
