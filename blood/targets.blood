@@ -7,11 +7,11 @@ pub const MANIFEST: str = "target.json"
 // The forms of a published program that there can be targets for: see core.blood. 4 is one with several pages, a form behind a button or asking first.
 const OLDEST: i64 = 3
 const NEWEST: i64 = 4
-pub const ABLE: str = "rules keeping pages sections serving asking running reading"
+pub const ABLE: str = "rules keeping pages finding sections serving asking running reading"
 /// What it can do, as it is told.
 fn able(what: str) -> str {
     match what {
-        "rules" => "apply rules", "keeping" => "keep things", "pages" => "show pages", "sections" => "share a page with another target", "serving" => "be a server"
+        "rules" => "apply rules", "keeping" => "keep things", "pages" => "show pages", "finding" => "find something in a list", "sections" => "share a page with another target", "serving" => "be a server"
         "asking" => "ask a server for changes", "running" => "run", _ => "read code back"
     }
 }
@@ -383,7 +383,7 @@ fn Kit.units(k: Kit, spec: Spec, own: Vec<File>, ways: Vec<(str, str)>) -> Vec<F
     if !k.files.is_empty() { return held_inside(k.written(spec, own, ways)?, k.name)? }
     let out: Vec<File> = []
     for i in 0..k.under.len() { for f in k.under[i].units(spec, own, ways)? { out.push(File { path: if k.on[i].at.is_empty() { f.path.clone() } else { "${k.on[i].at}/${f.path}" }, text: f.text.clone() }) } }
-    if !k.program.is_empty() { spec.held_to_form(k.name, k.form >= 4 || !k.can.contains("pages"))?; if k.can.contains("pages") { let _ = spec.with_ways([(k.name.clone(), k.all.clone())], [], ways)? }; for f in generated(spec, k.asked(), k.name)? { out.push(f.clone()) } }
+    if !k.program.is_empty() { spec.held_to_form(k.name, k.form >= 4 || !k.can.contains("pages"), k.can.contains("finding") || !k.can.contains("pages"))?; if k.can.contains("pages") { let _ = spec.with_ways([(k.name.clone(), k.all.clone())], [], ways)? }; for f in generated(spec, k.asked(), k.name)? { out.push(f.clone()) } }
     held_inside(out, k.name)?
 }
 /// Who tries what was written, and where that is: the target itself, or else the one it builds on.

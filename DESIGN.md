@@ -420,6 +420,11 @@ can be emptied, because `layout.css` keeps what the sentences and the next part 
 again when it is the same one, keeps the place of whoever uses a keyboard when the thing they were on goes away, and keeps what a link or
 the Tab key goes to out from under a header that stays.
 
+### Finding things
+
+`Show a search box for issues by title and author.`, `Show a filter for issues by stage.`, `Show a way to sort issues by due.` and `Show 20 issues at a time.` say how one person looks at a list that is on the page.
+They change nothing that is kept, so nothing else that is checked depends on them. [Their design](https://github.com/vibesdotdev/given-lang/blob/main/design/find/README.md) says what each promises.
+
 ### A form to change something
 
 `Show a form to change an issue with title and due.` puts a "Change" button beside each issue in a list, which opens the form. "An open issue" is for those in open issues only.
@@ -630,7 +635,7 @@ all of it is the same. The sentence has to stop exactly what the code stops: `te
   nothing about whether a page is pleasant to use.
 - **The Blood target reuses the lowest free id,** which a real system should not do.
 - **Written by the Svelte target only:** pages with addresses of their own, a form behind a button, and asking before something is removed. `given lift` doesn't bring these back from code yet, nor a form to change something.
-- **Not sayable yet:** menus and tabs, keeping a field secret, today's date and times of day, searching, grids and turns, and numbered lists. `samples/` has one app for each,
+- **Not sayable yet:** menus and tabs, keeping a field secret, today's date and times of day, grids and turns, and numbered lists. `samples/` has one app for each,
   and `tests/samples.test.ts` lists which are waiting.
 - **Lifting knows a handful of common patterns** and reads only TypeScript and Svelte.
 
