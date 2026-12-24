@@ -208,6 +208,7 @@ pub struct FoundOut { key: str, says: str }
 pub struct Leaked { all: Vec<FoundOut> = [], situations: u64 = 0, changes: u64 = 0, out: bool = false, upto: Upto = Upto {} }
 const LOOKS: u64 = 12000 // situations: each is looked at by everyone, so this takes longer than the other checks
 const TURNS: u64 = 250000
+const SLOWER: u64 = 4 // how much longer a change takes here than in the other checks
 
 /// Does this look at anything that not everyone may see?
 fn Reach.at_hidden(r: Reach, m: Machine) -> bool { m.sees.any { s => if s.field is .Some(f) { r.looked[s.set][f] } else { r.used[s.set] } } }
@@ -243,12 +244,17 @@ fn Machine.looks(m: Machine, shown: Vec<u64>) -> Vec<Reach> {
 fn Reach.does_all(mut r: Reach, m: Machine, all: Vec<Does>) -> bool { for d in all { if d is .Add { set, with, .. } { for f in 0..with.len() { if with[f].is_some() { r.field(m, set, f) } } }; r.does(m, d) }; r.at_hidden(m) }
 
 /// What anyone can find out that they may not see, each with the shortest way there is to it. `shown`: the named sets on the page.
-pub fn check_seeing(m: Machine, scope: u64, shown: Vec<u64>) -> Leaked {
+/// Each part of the program has an equal share of what there is to try with, and what one doesn't use is for those after it.
+pub fn check_seeing(m: Machine, scope: u64, shown: Vec<u64>, mut all: Purse) -> Leaked {
     let out = Leaked {}
-    for r in m.looks(shown) {
-        let one = m.looked_at(r, scope, shown, false)
-        if one.all.any({ x => !(out.all.any { y => y.key == x.key }) }) { let told = m.looked_at(r, scope, shown, true); if !told.all.is_empty() { one = told } } // it will be told, so everything has to keep its name
+    let parts = m.looks(shown)
+    for i in 0..parts.len() {
+        let r: view Reach = parts[i]
+        let purse = all.lend(all.left / (parts.len() - i))
+        let one = m.looked_at(r, scope, shown, false, mut purse)
+        if one.all.any({ x => !(out.all.any { y => y.key == x.key }) }) { let told = m.looked_at(r, scope, shown, true, mut purse); if !told.all.is_empty() { one = told } } // it will be told, so everything has to keep its name
         for x in one.all { if !(out.all.any { y => y.key == x.key }) { out.all.push(x.clone()) } }
+        all.back(purse)
         out.situations += one.situations
         out.changes += one.changes
         if one.out { out.out = true }
@@ -257,7 +263,7 @@ pub fn check_seeing(m: Machine, scope: u64, shown: Vec<u64>) -> Leaked {
     }
     out
 }
-fn Machine.looked_at(all: Machine, r: Reach, scope: u64, shown: Vec<u64>, exact: bool) -> Leaked {
+fn Machine.looked_at(all: Machine, r: Reach, scope: u64, shown: Vec<u64>, exact: bool, mut purse: Purse) -> Leaked {
     let s = Search.new(all, r, scope, Tries { exact, seeing: true }, Room { things: [] })
     let m: view Machine = s.m
     let bare = s.m.clone() // what someone does, before anything reacts to it or stops it
@@ -265,9 +271,12 @@ fn Machine.looked_at(all: Machine, r: Reach, scope: u64, shown: Vec<u64>, exact:
     bare.guards = []
     let out = Leaked {}
     let seen = s.begin()
+    let each = seen.within(m, purse) * SLOWER
+    seen.much /= SLOWER
+    let many = if purse.longer { 10 } else { 1 }
     let first: Map<World, u64> = Map.new<World, u64>() // the first situation that looks like this to someone
     let i: u64 = 0
-    while seen.more(i) && i < LOOKS && seen.changes < TURNS {
+    while seen.more(i) && i < LOOKS * many && seen.changes < TURNS * many {
         let w = seen.visits[i].world.clone()
         let mine = m.seen_by(w, w.me)
         let known: Vec<Vec<u64>> = []
@@ -295,6 +304,7 @@ fn Machine.looked_at(all: Machine, r: Reach, scope: u64, shown: Vec<u64>, exact:
     out.situations = seen.known.len()
     out.changes = seen.changes
     out.out = i < seen.visits.len()
+    purse.pay(seen, each)
     out.upto = s.covered(seen)
     out
 }

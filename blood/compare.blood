@@ -328,7 +328,7 @@ pub fn compare(specs: Vec<Spec>, upto: u64, most: u64) -> Compared fails { given
             seen.changes += 1
             let ends: Vec<given.Outcome> = []
             for k in 0..many {
-                if a is .Tick { every } { if !t.everys[k][every] { ends.push(.Ok { world: w.clone(), fired: [] }); continue } }
+                if a is .Tick { every } { if !t.everys[k][every] { ends.push(.Ok { world: w.clone(), fired: [], together: (0, 0) }); continue } }
                 ends.push(ms[k].step(w, a, orders[k], false))
             }
             if (ends.any { e => e is .Full { .. } }) { continue }
