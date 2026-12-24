@@ -49,16 +49,15 @@ fn column_for(all: Vec<Col>, field: str) -> Option<Col> {
     .None
 }
 
-/// `made`: what the target SQLite writes, to have the database apply the sentences itself, instead of the programs that use it.
-fn Spec.plan(s: Spec, db: Shape, path: str, made: Vec<File> = []) -> Plan needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd, std.sys.IoError } {
+/// `rules`: have the database apply the sentences itself, instead of the programs that use it. `made`: what the target SQLite writes for that, if it is known.
+fn Spec.plan(s: Spec, db: Shape, path: str, rules: bool = false, made: Vec<File> = []) -> Plan needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd, std.sys.IoError } {
     let out = Plan {}
-    let rules = !made.is_empty()
     let kept: Vec<bool> = s.things.map { t => rules || (t.name == TODAY && !s.sources.is_empty()) || s.sources.any { x => x.m.thing == t.name } } // what day it was last is kept beside the rest
     let w = Sql { spec: s.clone(), words: db.parts.any { p => p.name == "given_words" } }
     for i in 0..kept.len() { if !kept[i] { w.away.push(s.things[i].name.clone()) } }
     let derived = db.parts.filter { p => among(p.kind, "trigger table view") && low(p.name).starts_with("given_") && !low(p.name).starts_with("given_next_") }
     let anew = rules_of(made)
-    let before = (derived.any { d => d.kind == "trigger" }) && !db.has_just(anew, derived)
+    let before = (derived.any { d => d.kind == "trigger" }) && !made.is_empty() && !db.has_just(anew, derived)
     if (derived.any { d => d.kind == "trigger" }) && !rules { out.problems.push("This database applies the sentences itself. Say --rules to keep it that way.${if before { " The rules in it are older than these sentences, or from another version of Given: --rules --apply makes them anew." } else { "" }}") }
 
     // Each thing as the sentences call it, whatever the database does.
