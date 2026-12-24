@@ -6,6 +6,8 @@ import { createServer } from 'node:net'
 import { dirname, join, resolve } from 'node:path'
 import { copied, given } from './given'
 import { dir } from './helpers'
+import { pageOf } from './page'
+import { browser, type Tab } from './tab'
 
 const WHAT = `A person has a name and a phone.
 A team has a name and a secret flag.
@@ -202,16 +204,6 @@ Show a form to add a note with text and person.
       expect(existsSync(join(x.at, 'out'))).toBe(false)
     }
   }, 60_000)
-  test('a page in Svelte asks the server, and has none of what decides who may see what', () => {
-    const x = place(WHAT + HIDES + PAGE, 'Svelte')
-    x.add()
-    const r = x.says('build', 'app.given')
-    expect(r.err).toBe('')
-    const all = [...new Bun.Glob('**/*').scanSync(join(x.at, 'out/app/svelte'))]
-    expect(all.filter((f) => /seen|who-sees|shown|rules/.test(f))).toEqual([])
-    expect(readFileSync(join(x.at, 'out/app/svelte/People.svelte'), 'utf8')).toMatch(/\$counts\(["']issues["'], ["']author["'], \w+\.id\)/)
-    expect(all.map((f) => readFileSync(join(x.at, 'out/app/svelte', f), 'utf8')).join('')).not.toContain('protects nothing')
-  }, 200_000)
   test('"given check" says that what can be looked for can be read, shown or not', () => {
     const x = place(WHAT + HIDES.replace(/Everyone.*\n/, '') + PAGE)
     const { out } = x.says('check', 'app.given')
@@ -219,4 +211,78 @@ Show a form to add a note with text and person.
     expect(out).toContain('The issues can be sorted by points, and nothing on the page shows the points of an issue.')
     expect(out).toContain('The people can be searched by phone, and nothing on the page shows the phone of a person. It can be read all the same')
   }, 60_000)
+})
+
+// Nobody can sign in yet. So only here, whoever has the cookie as=2 is person 2.
+describe('a page in Svelte, for two people', () => {
+  const { at, says, add } = place(WHAT + HIDES + PAGE, 'Svelte')
+  let p: Bun.Subprocess | undefined, open: Awaited<ReturnType<typeof browser>>, url = ''
+  beforeAll(async () => {
+    add()
+    const r = says('build', 'app.given')
+    if (r.code) throw new Error(r.out + r.err)
+    open = await browser()
+    if (!open) return
+    const [, before, script, after] = /^([^]*<script type="module")>([^]*)(<\/script>[^]*)$/.exec(await pageOf(join(at, 'out/app/svelte')))!
+    put(at, { 'dist/index.html': `${before} src="/app.js">${after}`, 'dist/app.js': script!.replaceAll('<\\/script', '</script'), 'start.mjs': `import * as module from 'node:module'
+module.registerHooks({ resolve: (path, from, next) => { try { return next(path, from) } catch (e) { return next(path + '.ts', from) } } })
+const { serve } = await import('./out/app/typescript/serve.ts')
+await serve({ port: Number(process.argv[2]), file: ':memory:', page: 'dist', pretend: true, more: async (request) => { const as = /as=(\\d+)/.exec(request.headers.cookie ?? ''); if (as) request.url += '?as=' + as[1]; return false } })
+const { change, people, teams, issues } = await import('./out/app/typescript/index.ts')
+if (!change(() => {
+  for (const name of ['Ada', 'Bob']) people.add({ name, phone: 'phone-of-' + name })
+  for (const name of ['Open', 'Moles']) teams.add({ name, secret: name === 'Moles' })
+  for (const [k, author, team, hidden, points] of [[1, 1, 1, false, 4711], [2, 1, 1, true, 1], [3, 2, 1, false, 7], [4, 1, 2, false, 1]]) issues.add({ title: 'title-' + k, note: 'note-' + k, points, private: hidden, author, team })
+})) throw new Error('nothing is there')
+` })
+    const port = await free()
+    url = `http://127.0.0.1:${port}`
+    p = Bun.spawn(['node', 'start.mjs', String(port)], { cwd: at, stdout: 'ignore', stderr: 'inherit' })
+    await until('a server', () => fetch(url).then((r) => r.ok, () => false))
+  }, 200_000)
+  afterAll(async () => { p?.kill(9); await open?.close() }, 60_000)
+
+  test('has none of what decides who may see what', () => {
+    const all = [...new Bun.Glob('**/*.{ts,svelte}').scanSync(join(at, 'out/app/svelte'))]
+    expect(all.filter((f) => /seen|who-sees|shown|rules/.test(f))).toEqual([])
+    expect(all.map((f) => readFileSync(join(at, 'out/app/svelte', f), 'utf8')).join('')).not.toContain('protects nothing')
+  })
+  test.skipIf(!process.env.NODE_PATH && !existsSync('/opt/pw-browsers'))('shows each of them what is theirs to see', async () => {
+    if (!open) return
+    const wrong: string[] = [], came: string[] = []
+    const as = async (id: number) => { const tab = await open!.newPage({ extraHTTPHeaders: { cookie: `as=${id}` } } as object); tab.on('pageerror', (e) => wrong.push(e.message)); if (id === BOB) tab.on('response' as never, ((r: any) => { if (!/changes/.test(r.url())) void r.text().then((t: string) => came.push(t), () => {}) }) as never); await tab.goto(url); return tab }
+    const ada = await as(ADA), bob = await as(BOB)
+    const text = (tab: Tab) => tab.evaluate(() => document.body.innerText)
+    const has = (tab: Tab, what: string) => until(what, async () => (await text(tab)).includes(what))
+    await has(ada, 'title-2'); await has(bob, 'title-3')
+    expect(await text(bob)).not.toMatch(/title-2|Moles|phone-of-Ada|4711/)
+    expect(await text(bob)).toContain('Not shown') // the team of issue 4
+    expect(await text(bob)).toMatch(/Ada\s+Issues\s+3/) // which everyone may know
+    const issues = async (tab: Tab) => (await text(tab)).match(/title-\d(?=\nAuthor)/g) ?? []
+    const search = async (tab: Tab, what: string) => { await tab.getByRole('searchbox').nth(1).fill(what); await Bun.sleep(500); return issues(tab) }
+    expect([await search(bob, 'note-1'), await search(bob, 'note-3'), await search(ada, 'note-1')]).toEqual([[], ['title-3'], ['title-1']])
+    await search(bob, ''); await search(ada, '')
+    await bob.getByRole('combobox').nth(0).selectOption({ label: 'Highest points first' })
+    await until('the order', async () => String(await issues(bob)) === 'title-3,title-1,title-4') // his own, and then the ones that he can't see the points of, as they were added
+
+    // Something that is hidden from him changes, and nothing on his page does, nor is anything sent.
+    await bob.evaluate(() => { const w = window as any; w.changes = 0; new MutationObserver((all) => { w.changes += all.length }).observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true }) })
+    const change = async (tab: Tab, title: string) => { await tab.locator('li, article, tr').filter({ hasText: title }).getByRole('button', { name: 'Change' }).nth(0).click(); return tab.getByRole('dialog') }
+    const hers = await change(ada, 'title-1')
+    await hers.locator('input').nth(1).fill('only-hers')
+    await hers.getByRole('button', { name: 'Save' }).click()
+    await until('it is kept', async () => (await search(ada, 'only-hers')).length === 1)
+    await Bun.sleep(300)
+    expect(await bob.evaluate(() => (window as any).changes)).toBe(0)
+
+    // He gives it another title. What he wasn't shown stays as it is.
+    const his = await change(bob, 'title-1')
+    expect(await his.locator('input').nth(1).inputValue()).toBe('')
+    await his.locator('input').nth(0).fill('title-9')
+    await his.getByRole('button', { name: 'Save' }).click()
+    await has(ada, 'title-9') // while she still looks for "only-hers"
+    expect(await issues(ada)).toEqual(['title-9'])
+    expect(wrong).toEqual([])
+    expect(came.join('')).not.toMatch(/title-2|note-[124]|only-hers|Moles|phone-of-Ada|4711/)
+  }, 90_000)
 })

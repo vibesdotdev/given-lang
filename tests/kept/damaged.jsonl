@@ -878,7 +878,7 @@
 {"of":"","words":"charges world!\".","code":1,"says":":1 1: a quote mark is open and never closed. Put one on each side of the words: \"Remove\"."}
 {"of":"","words":"afb7da74","code":1,"says":":12 12: I expected \"added\" or \"removed\" where it says \"to removed ,\". "}
 {"of":"","words":"e1330faf","code":1,"says":":7 7: this can't be \"orders\". It is a number."}
-{"of":"","words":"48cc58fb","code":1,"says":":2 2: I expected a field where it says \"é to post\". "}
+{"of":"","words":"48cc58fb","code":1,"says":":2 2: the word \"é\" has a letter that a name can't have. Outside quotes, words are made of the letters a to z and digits. Between quotes any letter is fine, as in: The page is called \"é\"."}
 {"of":"","words":"22042748","code":1,"says":":9 9: I expected \"as\" where it says \"added , Show\". "}
 {"of":"","words":"40a0a3d1","code":1,"says":":6 6: total can't be \"parcels\". It is a number."}
 {"of":"","words":"3a8987ab","code":1,"says":":5 5: a reading has no \"cities\". It has: city, answer, temperature. To add one, append \"A reading has a cities.\""}
@@ -1441,7 +1441,7 @@
 {"of":"","words":"eeca2fef","code":0,"says":"f25ee4b3"}
 {"of":"","words":"4ef75329","code":1,"says":":5 5: I expected a value at the end. "}
 {"of":"","words":"A square has a row number, a column number and a mark of empty, cross or nought.\nThere are 9 list\nPlayers take turns, starting with cross.\nWhenever 3 squares with the same mark are in a line, that player wins.","code":1,"says":":2 2: I don't know this kind of sentence: \"There are 9 list Players take turns, starting with cross\". I know sentences like:\n  A user has a name, an a… 9b70c6f4"}
-{"of":"","words":"d1fc0317","code":1,"says":":13 13: I expected \"has\" where it says \"é finished cards\". "}
+{"of":"","words":"d1fc0317","code":1,"says":":13 13: the word \"é\" has a letter that a name can't have. Outside quotes, words are made of the letters a to z and digits. Between quotes any letter is fine, as in: The page is called \"é\"."}
 {"of":"","words":"7be3706a","code":1,"says":":8 8: I expected \"added\" or \"removed\" where it says \"remove that order\". "}
 {"of":"","words":"59eaaa8f","code":1,"says":":5 5: I expected \"add\" where it says \"cards add link\". "}
 {"of":"","words":"77ab40b1","code":1,"says":":1 1: I read \"level\" as one thing a card has, and then got lost where it says \"left number\". Name one thing at a time: \"has a title and a body and belongs to a user as author and belongs to a user as editor\"."}
@@ -1590,7 +1590,7 @@
 {"of":"","words":"d6d8ef50","code":1,"says":":8 8: I expected \"is\" where it says \"0 that order\". "}
 {"of":"","words":"a0ca656b","code":1,"says":":2 2: I don't know this kind of sentence: \"user\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  An order has a statu… 205d04b1"}
 {"of":"","words":"6bcd11ee","code":1,"says":":1 1: people.given has nothing called this, where it says \"button from ./lib/people\". It has: users, active users, people here, Root."}
-{"of":"","words":"f04cd365","code":1,"says":":2 2: shop.given has nothing called this, where it says \"big é from\". It has: users, orders, tills, active users, big orders, people here, Root."}
+{"of":"","words":"f04cd365","code":1,"says":":2 2: the word \"é\" has a letter that a name can't have. Outside quotes, words are made of the letters a to z and digits. Between quotes any letter is fine, as in: The page is called \"é\"."}
 {"of":"","words":"a4a75fd5","code":1,"says":":1 1: I don't know this kind of sentence: \"everything from ./lib/people\". I know sentences like:\n  A user has a name, an active flag and an age number… afcaac7e"}
 {"of":"","words":"bd065578","code":1,"says":":6 6: I don't know this kind of sentence: \"people here\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  An order has … dbbe4a25"}
 {"of":"","words":"03b50bd9","code":1,"says":":6 6: I don't know this kind of sentence: \"order Show people here\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  An… d958090e"}
@@ -1639,7 +1639,7 @@
 {"of":"","words":"2acb86b5","code":1,"says":":3 3: I don't know this kind of sentence: \"A visit button belongs to a user\". I know sentences like:\n  A user has a name, an active flag and an age nu… befb1f69"}
 {"of":"","words":"a0eb44e5","code":1,"says":":2 2: shop.given has nothing called this, where it says \"big Refuse orders\". It has: users, orders, tills, active users, big orders, people here, Root."}
 {"of":"","words":"36c66cdf","code":1,"says":":6 6: I expected the name of a set where it says \"./lib/people\". "}
-{"of":"","words":"2e662305","code":1,"says":":8 8: I expected a field where it says \"é Each user\". "}
+{"of":"","words":"2e662305","code":1,"says":":8 8: the word \"é\" has a letter that a name can't have. Outside quotes, words are made of the letters a to z and digits. Between quotes any letter is fine, as in: The page is called \"é\"."}
 {"of":"","words":"7e735bb6","code":0,"says":"83fe8017"}
 {"of":"","words":"63c85bec","code":1,"says":":1 1: I don't know this kind of sentence: \"user\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  An order has a statu… c0c4146b"}
 {"of":"","words":"4f913c39","code":0,"says":"18d8bf1e"}
@@ -1909,7 +1909,7 @@
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:3 3: I don't know this kind of sentence: \"user Given with id equals 4 as Root\". I know sentences like:\n  A user has a name, an act… 412a1bed"}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:4 4: I expected \"as\" where it says \"users active equals\". "}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:6 6: I don't know this kind of sentence: \"remove Never Root\". I know sentences like:\n  A user has a name, an active flag and an ag… 66f5c4cd"}
-{"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:2 2: I expected who can sign in where it says \"é user as\". "}
+{"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:2 2: the word \"é\" has a letter that a name can't have. Outside quotes, words are made of the letters a to z and digits. Between quotes any letter is fine, as in: The page is called \"é\"."}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:8 8: I understood the start, but not \"users\". "}
 {"of":"","words":"90d04786","code":0,"says":"0e88cf6b"}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:1 1: I don't know this kind of sentence: \"A user Never has a name and an active flag and an age number\". I know sentences like:\n  … e20c467e"}
@@ -2196,7 +2196,7 @@
 {"of":"","words":"90d04786","code":0,"says":"0e88cf6b"}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:6 7: I don't know this kind of sentence: \"active There is one till with total equals 3\". I know sentences like:\n  A user has a name,… b0e552b5"}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:5 5: I don't know how a user has orders. Say who they belong to: \"A order belongs to a user.\""}
-{"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:6 6: I expected a thing where it says \"é when its\". "}
+{"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:6 6: the word \"é\" has a letter that a name can't have. Outside quotes, words are made of the letters a to z and digits. Between quotes any letter is fine, as in: The page is called \"é\"."}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:2 2: I expected \"from\" where it says \"./people\". "}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:1 1: I expected \"from\" where it says \"./people\". "}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:4 4: I expected \"as\" where it says \"by 3 orders\". "}
@@ -2332,7 +2332,7 @@
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:2 2: I don't know this kind of sentence: \"active Use users from ./people\". I know sentences like:\n  A user has a name, an active fla… 69fe8faa"}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:2 2: I don't know this kind of sentence: \"./people\". I know sentences like:\n  A user has a name, an active flag and an age number.\n … f780fd16"}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:4 4: I don't know this kind of sentence: \"plus orders with total more than 5 as big orders\". I know sentences like:\n  A user has a n… e24bc766"}
-{"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:4 4: I expected a field where it says \"é more than\". "}
+{"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:4 4: the word \"é\" has a letter that a name can't have. Outside quotes, words are made of the letters a to z and digits. Between quotes any letter is fine, as in: The page is called \"é\"."}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:4 4: I don't know this kind of sentence: \"99999999999999999999 Get orders with total more than 5 as big orders\". I know sentences li… 2be92fca"}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:6 6: I expected \"when\" where it says \"order when its\". "}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:7 8: this sentence never ends. End it with a full stop."}
@@ -2354,7 +2354,7 @@
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:2 2: people.given has nothing called this, where it says \"active from ./people\". It has: users, active users, people here, Root."}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:7 7: I expected \"is\" where it says \"3\". "}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:1 1: I understood the start, but not \"active users from\". "}
-{"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:2 2: people.given has nothing called this, where it says \"active é from\". It has: users, active users, people here, Root."}
+{"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:2 2: the word \"é\" has a letter that a name can't have. Outside quotes, words are made of the letters a to z and digits. Between quotes any letter is fine, as in: The page is called \"é\"."}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:2 2: I expected \"from\" where it says \"active from ./people\". "}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:7 7: I expected \"as\" where it says \"till with total\". "}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:4 4: total can't be \"more\". It is a number."}
