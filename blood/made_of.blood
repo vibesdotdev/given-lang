@@ -70,7 +70,7 @@ priv fn one_part(s: given.english.Sentence) -> Option<MadeOf> {
 priv fn its_text(at: str) -> str needs { std.sys.Fs } fails { Halt } { try { std.sys.Fs.read_text(at)? } catch { _ => fail Halt { why: "$at can't be read as text." } } }
 /// What the file says: what makes which part, how the page looks, and which lists are shown in another way. `said`: all of it in clear sentences, and on
 /// which line each was.
-struct Beside { parts: Vec<MadeOf> = [], style: Option<given.english.Style> = .None, ways: Vec<(str, str, u64)> = [], said: Vec<(u64, str)> = [] }
+struct Beside { parts: Vec<MadeOf> = [], style: Option<given.english.Style> = .None, ways: Vec<(str, str, u64)> = [], said: Vec<(u64, str)> = [], header: u64 = 0 } // header: the line that gives it colours
 /// "Show waiting repairs as a table."
 priv fn one_way(s: given.english.Sentence) -> Option<(str, str, u64)> {
     let .Some(rest) = past(one_space(without_stop(s.words)), "show ") else { return .None }
@@ -105,7 +105,7 @@ fn beside_in(text: str, at: str) -> Beside fails { Halt } {
         let wishes = try { given.english.wishes_in(one_space(without_stop(s.words)))? } catch { given.english.NoLook { why, hint, .. } => fail Halt { why: "$at:${s.line} ${given.english.capital(why)}.${if hint.is_empty() { "" } else { "\n$hint" }}" } }
         let .Some(all) = wishes else { fail Halt { why: "$at:${s.line} I don't know this kind of sentence here: \"${without_stop(s.words)}\".\nThis file only says what the app is made of, such as:\n$MADE_FORMS" } }
         try { style.takes(all)? } catch { given.english.NoLook { why, hint, .. } => fail Halt { why: "$at:${s.line} ${given.english.capital(why)}.\n$hint" } }
-        for w in all { if w is .Colours { of, .. } { about.push((of.clone(), s.line)) } }
+        for w in all { if w is .Colours { of, .. } { about.push((of.clone(), s.line)); if of == "header" { b.header = s.line } } }
         for x in given.english.say_wishes(all) { b.said.push((s.line, "$x.")) }
     }
     try { style.held()? } catch { given.english.NoLook { why, hint, of } => { let line: u64 = 1; for a in about { if a.0 == of { line = a.1 } }; fail Halt { why: "$at:$line ${given.english.capital(why)}.\n$hint" } } }
@@ -120,6 +120,7 @@ fn dressed(app: str, spec: given.english.Spec) -> given.english.Spec needs { std
     let b = beside_in(its_text(at)?, at)?
     let out = spec.clone()
     out.style = b.style.clone()
+    if b.header > 0 && !(spec.page.any { p => p.m is .Header { .. } }) { fail Halt { why: "$at:${b.header} The page has no header to give a colour. In ${given.english.base_name(app)}, say \"Show a header at the top.\"" } }
     let shown: Vec<str> = []
     for p in spec.page { if p.m is .Show { set, .. } { if !shown.contains(set) { shown.push(set.clone()) } } }
     for w in b.ways {

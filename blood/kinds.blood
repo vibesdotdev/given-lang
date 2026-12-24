@@ -203,7 +203,8 @@ fn Way.effects(mut w: Way, on: Option<Event>) -> Vec<Effect> fails { Trouble } {
     loop {
         w.any("then")
         let at = w.i
-        let said = w.peek(0)
+        // "Change its stage to sent" sets it.
+        let said = if doing(w.peek(0)) == .Change && (w.toks[w.i..w.end].any { x => x.t == "to" }) { "set" } else { w.peek(0) }
         if on is .Some(e) { if w.eat("so are") || w.eat("so is") || w.eat("so do") || w.eat("so does") { // "so are their bookings"
             w.must(doing(e.did) == .Remove)?
             out.append_move(w.done_to("remove", on)?)
@@ -1505,8 +1506,9 @@ fn Way.offer(mut w: Way) fails { Trouble } {
             w.must(what == .Add || w.toks[w.i - 1].t == "new")?
             return w.form()?
         }
+        let label = if w.i < w.end && w.toks[w.i].quoted { w.i += 1; w.toks[w.i - 1].raw.clone() } else { "" }
         w.must(w.eat("button") && w.any("to for that which"))?
-        return w.button("", .None)?
+        return w.button(label, .None)?
     }
     let at = w.i
     if w.any("all every each") || w.pick(2) == 1 { // "Every note should have a delete button"
@@ -1557,8 +1559,20 @@ fn Way.edit(mut w: Way) fails { Trouble } {
     let set = w.set_for(g)?
     w.say(.Edit { set, fields })
 }
+/// What a button that has a name does to the one beside it, or by itself: anything a "whenever" can do, in the same words.
+fn Way.presses(mut w: Way, label: str, beside: Option<Group>) fails { Trouble } {
+    let set: Option<str> = .None
+    let does: Vec<Effect> = []
+    if beside is .Some(g) {
+        set = .Some(w.set_for(g)?)
+        does = w.effects(.Some(w.event_of(Group { t: g.t, from: w.many(g.t), so: [] }, true, [], false, "pressed")?))?
+    } else { does = w.effects(.None)? }
+    w.must(w.done())?
+    w.say(.Button { m: Button { label: label.clone(), set, does } })
+}
 /// What a button does, once "to" has been taken. One for adding something is a form, because there is something to fill in.
 fn Way.button(mut w: Way, label: str, beside: Option<Group>) fails { Trouble } {
+    if !label.is_empty() && (beside.is_none() || w.pick(2) == 1) { return w.presses(label, beside)? }
     let start = w.i
     let said = w.word()?
     let what = doing(said)

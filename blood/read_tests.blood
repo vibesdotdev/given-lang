@@ -228,3 +228,14 @@ test "two things to remove, or one that has the other" {
     for x in ["$start and remove comments with writer equals that user.", "Whenever a user is removed, remove notes whose author is that user and comments whose writer is that user.", "When a user is removed, remove their notes and comments."] { assert last_of(x).ends_with("remove notes with author equals that user and remove comments with writer equals that user.") }
     assert last_of("Whenever a user is removed, remove notes that have comments with writer equals that user.").contains("that have any comments")
 }
+test "a button does what a whenever can, in the same words" {
+    let start = "Each part in parts has a \"Go\" button to"
+    for x in ["set its stock to 5", "change its stock to 5", "set the stock to 5"] { assert last_of("Each part has a \"Go\" button to $x.") == "$start set stock of that part to 5." }
+    for x in ["to raise its stock by 1", "to add 1 to its stock", "that adds 1 to its stock"] { assert last_of("Each part should have a \"Go\" button $x.") == "$start increase stock of that part by 1." }
+    assert last_of("Each part has a \"Go\" button that marks it as old and lowers its stock by 1.") == "$start set old of that part to true and decrease stock of that part by 1."
+    assert last_of("There should be a \"Clear\" button to remove all parts.") == "Show a \"Clear\" button to remove parts."
+}
+test "a form that names no fields has them all" {
+    assert last_of("Show a form to add a part.") == "Show a form to add a part with name, old, stock and user."
+    assert last_of("Show a form to add a lamp.") == "Show a form to add a lamp." // nobody said yet what one has
+}

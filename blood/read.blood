@@ -1584,6 +1584,7 @@ fn Reader.show(mut r: Reader) -> Vec<Meaning> fails { Trouble } {
         let t = r.thing_named("a thing")?
         let fields: Vec<str> = []
         if r.eat("with") { loop { let f = r.word("a field")?; r.field(t, f, .Text)?; fields.push(f); if !r.also() { break } } }
+        else { for f in r.spec.things[t].fields { fields.push(f.name.clone()) } } // or there would be nothing to fill in
         return [.Form { thing: r.name(t), fields }]
     }
     let numbers: Vec<str> = []

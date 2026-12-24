@@ -55,6 +55,7 @@ describe('it is refused, with what would do', () => {
     ['corners twice', 'The page has round corners.\nThe page has square corners.', /:2 What corners are like was said before/],
     ['a night that never comes', 'The page is always light.\nAt night, the page is white on black.', /:2 The page is always light, so it has no other colours at night/],
     ['a list that isn\'t there', 'Show customers as cards.', /:1 The page doesn't show customers\. It shows repairs/],
+    ['a header that isn\'t there', 'The header is white on dark green.', /:1 The page has no header to give a colour\. In app\.given, say "Show a header at the top\."/],
     ['a way that nobody has', 'Show repairs as tickets.', /The look of the app shows repairs as tickets, and nothing here can/],
   ]
   for (const [what, look, why] of cases) test(what, () => expect(refused(look)).toMatch(why))
