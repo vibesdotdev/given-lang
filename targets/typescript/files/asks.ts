@@ -115,8 +115,12 @@ export const total = (name: string) => new Total(name)
 export const press = (button: string, label: string) => Object.assign((id?: number) => ask({ do: 'press', button, id }), { label })
 export const signedIn = () => new Me()
 
-/** Do some work as one change, and wait for the answer. */
-export const change = async (work: () => unknown): Promise<boolean> => (await work()) !== false
+/** Do some work as one change, and wait for the answer. Doing nothing is a change that goes well, so what was refused before is no longer said. */
+export async function change(work: () => unknown): Promise<boolean> {
+  const done = work()
+  if (done === undefined && refusal.value !== words.late) why('')
+  return (await done) !== false
+}
 
 /** Gets what there is now. */
 export async function look(): Promise<void> {
