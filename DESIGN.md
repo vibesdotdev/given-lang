@@ -40,6 +40,11 @@ only the first is good news:
 - **gave up**, with why: there was too much to try, or the sentences go on adding for ever. That is not a yes. `given build`
   builds nothing then, unless told `--even-if-unsure`, and never builds what is broken.
 
+How much a whole check may try is fixed, and counted in changes, not in seconds, so every computer finds the same. Every
+promise has an equal share. One that had too little is tried with one of each thing, which finds the short ways to break it,
+and then gets what others left over, if that is a lot more. What a promise rests on comes last, and says "and maybe more" when
+it isn't finished. With `--upto 3` or higher there is more to try with, and it takes longer.
+
 What it looks for:
 
 - **Broken promises:** the shortest story that breaks one, and sentences that would fix it. Suggested
@@ -351,9 +356,7 @@ tell what a list left out. What a program *does* goes by all there is, whoever l
 
 - **`given check` looks for what gets out all the same.** Two situations that are the same to someone have to stay the same, whatever that person does. If they don't, it shows both: a refusal that
   goes by something hidden, a change that lets someone see more, a "whenever" that writes something hidden where it can be seen, a set that comes out wrong. Each has a sentence that allows
-  or stops it. This tries a few of each thing, and is not a proof. There is so much to
-  try with for a whole check, counted in changes and not in seconds, so every computer finds the same. Each promise has an equal
-  share, and what one doesn't use is for the others. One that isn't finished then says that it gave up, and how far it got.
+  or stops it. This tries a few of each thing, and is not a proof. When there is too much to try, it says so.
 - **In a browser alone it protects nothing,** because all of it is there. The TypeScript target has what a server needs: `me.as(id, shown)` is all there is for that person, and
   `me.as(id, () => sees(issues, 7))` whether 7 is there for them. Nothing here writes that server.
 - **SQLite, Postgres, MySQL and Blood refuse** a program with these sentences, and name them.
