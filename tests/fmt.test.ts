@@ -355,7 +355,7 @@ describe('what it is made of', () => {
     mkdirSync(at, { recursive: true })
     const text = 'Get fines with paid equals false as unpaid fines.\nOnly add a booking when the number of unpaid fines with member equals its member is less than 1.\nA booking has a day date.\n'
     writeFileSync(`${at}/a.given`, text)
-    expect(run('check', `${at}/a.given`)).toContain('always The sentences finish')
+    expect(run('check', `${at}/a.given`)).toMatch(/^always The sentences finish/m)
     expect(read(text).program.things.find((t) => t.name === 'booking')!.fields.map((f) => [f.name, f.type])).toEqual([['member', 'number'], ['day', 'date']])
   })
   test('every lock file here is of the file beside it', () => {

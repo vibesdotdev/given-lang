@@ -60,7 +60,7 @@ describe('without a solver', () => {
     expect(r.code).toBe(0)
     expect(r.said).toContain('holds  There is never more than 1 loan per book.')
     expect(r.said).toContain('With z3 or cvc5 here')
-    expect(r.said).not.toMatch(/always (There|Every)/)
+    expect(r.said).not.toMatch(/^always (?!The sentences finish)/m) // which takes no solver
     expect(lockOf(f).proofs).toBeUndefined()
     expect(run('none', 'check', f).said).not.toContain('z3')
   })
@@ -86,7 +86,7 @@ describe('a solver that does not say no', () => {
     const f = file(LIBRARY)
     const r = run(fake(body), 'check', f)
     expect(r.code).toBe(0)
-    expect(r.said).not.toMatch(/always (There|Every)/)
+    expect(r.said).not.toMatch(/^always (?!The sentences finish)/m) // which takes no solver
     expect(r.said).not.toContain('Nobody can ever')
     expect(r.said).toMatch(/so far There is never more than 1 loan per book\. .*up to 2 books.*\n +Not proved for more than that: /)
     expect(run(fake(body), 'check', f, '--proved').code).not.toBe(0)

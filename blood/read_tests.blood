@@ -141,11 +141,11 @@ priv fn tried(text: str, left: u64) -> (Vec<given.Verdict>, u64) fails { Trouble
     (move all, purse.left)
 }
 test "with too much to try, each promise has its share, and none is said to hold that isn't finished" {
-    let all = tried(chain(30, true), 9000000)?.0
-    assert all.len() == 30
+    let all = tried(chain(20, true), 4000000)?.0
+    assert all.len() == 20
     assert all[0].holds && all[1].holds
-    assert !all[28].holds
-    assert all[29].proven // that they finish takes no trying
+    assert !all[18].holds
+    assert all[19].proven // that they finish takes no trying
     for v in all {
         if v.holds { continue }
         assert v.gave_up.len() == 2 && v.situations > 0
