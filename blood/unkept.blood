@@ -1,0 +1,40 @@
+namespace given.english
+
+// What is gone when a page is loaded again. An app that people put something in is meant to keep it, so when no sentence says where, that is told.
+
+/// What somebody can put in or change, and that nothing says where to keep. The day it is comes from the clock.
+fn Spec.unkept(s: Spec) -> Vec<str> {
+    let on: Vec<u64> = []
+    let deeds: Vec<Effect> = []
+    for p in s.page {
+        match p.m {
+            .Form { thing, .. } => if s.thing(thing) is .Some(t) { on.push(t) }
+            .Input { set, .. } | .Edit { set, .. } => if s.of(set) is .Some(t) { on.push(t) }
+            _ => {}
+        }
+    }
+    for b in s.buttons { for e in b.m.does { deeds.push(e.clone()) } }
+    if on.is_empty() && deeds.is_empty() { return [] } // nobody puts anything in
+    for r in s.rules { for e in r.m.does { deeds.push(e.clone()) } }
+    for x in s.everys { for e in x.m.does { deeds.push(e.clone()) } }
+    for e in deeds {
+        match e {
+            .Add { thing, .. } => if s.thing(thing) is .Some(t) { on.push(t) }
+            .Set { which, .. } => if s.of(which.from) is .Some(t) { on.push(t) }
+            .Remove { .. } => {}
+        }
+    }
+    let out: Vec<str> = []
+    for i in 0..s.things.len() {
+        let t: view Thing = s.things[i]
+        if on.contains(i) && t.name != TODAY && !(s.sources.any { x => x.m.thing == t.name }) { out.push(t.plural.clone()) }
+    }
+    out
+}
+/// The same for people, with the sentences that keep it. `app`: the file they go in. Empty when nothing is lost.
+pub fn Spec.unkept_told(s: Spec, app: str) -> str {
+    let lost = s.unkept()
+    if lost.is_empty() { return "" }
+    let all = s.sources.is_empty()
+    "${if all { "Nothing is kept" } else { "Not everything is kept" }}: ${if all { "a reload starts afresh" } else { "after a reload the ${listed(lost, "and")} are gone" }}. To keep ${if all || lost.len() > 1 { "it" } else { "them" }} in the browser, add to $app:\n${std.text.join(lost.map { x => "  Given $x from @browser.${x.replace(" ", "-")}." }, "\n")}"
+}

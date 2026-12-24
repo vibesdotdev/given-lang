@@ -505,6 +505,10 @@ fn Reader.check_value(mut r: Reader, f: Field, v: Value, who: Option<u64>) fails
         .Text => value is .Text(_)
         .Date => if value is .Text(t) { t.is_empty() || real_day(t) } else { false }
     }
+    if !ok && f.kind == .Date {
+        if value is .Text(t) { if better_day(t) is .Some(x) { fail r.not(x.message, x.hint) } }
+        if value is .Number(y) { if y > 999 && y < 10000 { fail r.not("${f.name} can't be $y", "It is a date. The first day of $y is $y-01-01.") } }
+    }
     if !ok { fail r.not("${f.name} can't be ${show_lit(value)}", if f.kind == .Choice { "It can be ${std.text.join(f.options, ", ")}." } else { "It is a ${kind_name(f.kind)}." }) }
 }
 /// Is this written as a day, and one that there is?
@@ -1318,12 +1322,10 @@ fn Reader.limit(mut r: Reader) -> Limit fails { Trouble } {
     if r.eat("two") { return r.twice()? }
     if !r.eat("more than") { return .Never { which: r.some(.None)? } }
     let max = r.whole() ?? { fail r.not("I expected a whole number after \"more than\"", "") }
+    if r.the_same(max)? is .Some(l) { return l }
     let of = r.some(.None)?
     if !r.eat("per") { return .AtMost { max, of, per: .None } }
-    let per = r.word("who each one belongs to")?
-    let t = r.of(of.from)
-    if r.known(t, per)? is .None { r.gains(t, Field { name: per.clone(), kind: .Ref, to: r.linked(per)? })? }
-    .AtMost { max, of, per: .Some(per) }
+    r.per(max, move of)?
 }
 /// "two bookings of the same room that overlap"
 fn Reader.twice(mut r: Reader) -> Limit fails { Trouble } {

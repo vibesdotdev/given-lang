@@ -19,3 +19,5 @@ Each user in active users has a "Remove" button to remove that user.
 There are never sessions whose user is not in active users.
 Whenever a user is removed from active users, remove sessions with user equals that user.
 Show sessions as a list with user.
+Given users from @browser.users.
+Given sessions from @browser.sessions.

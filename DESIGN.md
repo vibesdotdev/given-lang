@@ -143,6 +143,7 @@ No model is part of it.
 | Only change a note when its author equals me. | You can only change your own notes. |
 | Only remove a user when I am admin. | You have to be an admin to remove a user. |
 | Refuse anything that leaves more than 1 user per email. | There can't be two users with the same email. |
+| Refuse anything that leaves more than 2 readings per book and day. | There can't be more than 2 readings with the same book and day. |
 | Refuse anything that leaves products whose stock is less than 0. | A product's stock can't be less than 0. |
 | Refuse anything that leaves workshops with more signups than their places. | A workshop can't have more signups than its places. |
 | Refuse anything that leaves two bookings with the same room that overlap. | There can't be two bookings with the same room that overlap. |

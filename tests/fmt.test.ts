@@ -249,7 +249,7 @@ describe('what the checker asks by itself', () => {
     [['a', 'Refuse anything that leaves notes with title equals empty.'], ['b', 'Only add a note when its title is not empty.']]))
   const LANE = 'Only add a booking when the number of bookings with lane equals its lane and day equals its day is less than'
   const POOL = 'A booking has a lane number, a day date and a paid flag.\n'
-  const twice = (n: number) => `Refuse anything that leaves bookings where the number of bookings with lane equals their lane and day equals their day is more than ${n}.`
+  const twice = (n: number) => `Refuse anything that leaves more than ${n} booking${n === 1 ? '' : 's'} per lane and day.`
   test('a limit that moving one gets round', () => {
     asks('no two on one lane and day', [`${LANE} 1.`], 'changing it later gets round that', [['a', twice(1)], ['b', `${LANE} 1.`]], POOL)
     asks('nobody else there', ['Only add a booking when there is no booking with lane equals its lane and day equals its day.'], "booking 1's day becomes", [['a', twice(1)]], POOL)
@@ -263,7 +263,7 @@ describe('what the checker asks by itself', () => {
     expect(d.fmt('--answer', '7=a').code).toBe(2) // nothing was asked yet
     expect(d.fmt('--answer', '7=a').code).toBe(0)
     d.source += `\n${twice(1).replace('Refuse anything that leaves', 'There are never')}`
-    expect(d.run('check', 'app.given').out).toMatch(/(holds|always) +There are never bookings where/)
+    expect(d.run('check', 'app.given').out).toMatch(/(holds|always) +There is never more than 1 booking per lane and day/)
   })
   test('a rule that never lets anything through', () => asks('Notes only when there are notes', ['Only add a note when there are notes.'], 'never lets anything through',
     [['a', 'Only add a note when there is a note or there are no notes.'], ['b', 'Only add a note when there is a note.']]))

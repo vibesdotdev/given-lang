@@ -65,7 +65,7 @@ const { serve } = await import('./typescript/serve.ts')
 await serve({ port: Number(process.argv[2]), file: process.argv[3], pretend: true })
 `)
   }
-}, 180_000)
+}, 600_000) // 57 s of processor time, and room for a machine that is busy
 test('a page and its server behave as the sentences say, also when some may not see all', () => {
   for (const app of ['app', 'ours']) expect(built[app]).toMatch(/together they behave as the sentences say in all \d+ changes tried/)
 })

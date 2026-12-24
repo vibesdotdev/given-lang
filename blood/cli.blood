@@ -309,6 +309,7 @@ priv fn build_file(path: str, spec: given.english.Spec, mut lock: given.english.
     if !c.wrong.is_empty() { fail Halt { why: "${p.with(31, "The rules do what the sentences say, but this can't be made into an app:")}\n  ${c.wrong}" } }
     out.line("  behaves as the sentences say in all ${b.cases} changes tried${if b.unchanged { p.dim(" (unchanged)") } else { "" }}")
     let browser = match target.writer() { .Kit { kit } => kit.does("pages") && !kit.can.contains("serving"), _ => false }
+    if browser { let lost = spec.unkept_told(name); if !lost.is_empty() { out.line("  ${p.with(1, "careful")} ${lost.replace("\n", "\n  ")}") } }
     if browser { if !spec.sees.is_empty() { out.line("  ${p.with(1, "careful")} It shows only what whoever is signed in may see, and that protects nothing: all of it is in the browser. Only a server can keep it from them.") } }
     if target is .Kit { kit } { if kit.run is .Some(r) { if !r.compiles.is_empty() { out.line(if c.asked { "  can be made into an app" } else { p.dim("  whether it can be made into an app was not tried, as what that takes is not here: given run gets it") }) } } }
     if !looking { return }

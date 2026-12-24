@@ -43,6 +43,16 @@ fn Reader.nearest(r: Reader, toks: Vec<Token>) -> Vec<str> {
         let has = w.member(w.at_of(w.member(w.row(u), f)) ?? w.row(u), x.1)
         out.push(Guess { says: w.spec.say(.Guard { m: Guard { act: .Add, thing: w.spec.things[u].name.clone(), field: .None, when: [two(.Ne, has.e, .Lit { value: .Text { value: "" } })] } }), near: 9 })
     } } } } }
+    // "Can only be reviewed twice a day", when nothing here comes of reviewing: what there is of each can be counted.
+    if made.is_empty() && count > 0 && things.len() == 1 && (toks.any { x => x.t == "times" }) { for u in 0..w.spec.things.len() { for f in w.links(u, things[0]) {
+        let dates = w.spec.things[u].fields.filter { d => d.kind == .Date }
+        let by_day = (toks.any { x => x.t == "day" }) && dates.len() == 1
+        let of = Some { from: w.many(u), so: [] }
+        let most = if (toks.any { x => x.t == "not" }) && !(toks.any { x => x.t == "more" }) { count - 1 } else { count }
+        if most < 1 { continue }
+        if by_day { if per_all(most, of, [f.name.clone(), dates[0].name.clone()], "a") is .Some(l) { out.push(Guess { says: w.spec.say(.Refuse { what: l }), near: 7 }) } }
+        else if !(toks.any { x => span_of(x.t).is_some() }) { out.push(Guess { says: w.spec.say(.Refuse { what: .AtMost { max: most, of, per: .Some(f.name.clone()) } }), near: 7 }) }
+    } } }
     for t in things {
         let name = w.spec.things[t].name.clone()
         let many = w.many(t)

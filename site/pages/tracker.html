@@ -1,0 +1,13 @@
+<!-- title: Tracker: a habit tracker written in English | Given -->
+<!-- about: A whole app made of sentences: habits by day, days in a row, a page for each habit, and no connection needed. Use it here, and see what goes wrong without two of its rules. -->
+<section class="band night hero short"><header><h1>A habit tracker, in sentences</h1>
+<div><p>Habits by day, and how many days in a row. Three kinds of pages, kept in your browser. Everything it does is in the sentences beside it.</p></div></header></section>
+<section class="band example" id="use-it" aria-labelledby="use-h"><header><h2 id="use-h">Use it</h2><p>What’s left today is on the first page, and at midnight in Amsterdam all of it is to do again, even if nobody touches the page.</p><p class="try"><strong>Try it:</strong> press “Done” for the walk, and its streak goes from 6 to 7. Then open the walk and add the same day again.</p></header>
+<div class="beside"><div><div class="window"><div class="bar"><b>Day by day</b><span>Running</span></div><iframe src="site/apps/tracker.html" title="Tracker, running" loading="lazy"></iframe></div></div>
+<div class="window source"><div class="bar"><b>tracker.given</b><a href="https://github.com/vibesdotdev/given-lang/blob/main/examples/tracker/tracker.given">On GitHub</a></div>{{program}}</div></div></section>
+<section class="band tint" id="without" aria-labelledby="without-h"><header><h2 id="without-h">Take a rule out</h2><p>Given looks for a way to break what you said, before anybody can. This is what it answers when a sentence is missing.</p></header>
+<div class="two"><div><h3>Without “remove its checks”</h3><p>{{cascade}}</p><p>A habit that’s removed would leave its days behind, with no habit they belong to.</p></div>{{broken}}</div>
+<div class="two next"><div><h3>Without “one a day”</h3><p>{{once}}</p><p>If a day can be there twice, nobody can say how many days in a row there are. So Given won’t count them until you’ve said it.</p></div>{{refused}}</div></section>
+<section class="band" id="yours" aria-labelledby="yours-h"><header><h2 id="yours-h">Make it yours</h2><p>This makes the same app on your own computer. It needs a Given that’s newer than 0.0.3. Leave it running and add a sentence at the end, such as <code>Show "One day at a time".</code>, and the open page changes with it. Once it’s built, it also opens without a connection.</p><p><a href="https://github.com/vibesdotdev/given-lang/tree/main/examples/tracker">Its page in the repository</a> also lists what we wanted to say and can’t yet, such as the longest streak first.</p></header>
+<div class="window"><div class="bar"><b>Terminal</b></div><pre tabindex="0"><code>{{run}}</code></pre></div></section>
+{{install}}

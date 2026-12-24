@@ -261,10 +261,10 @@ fn Spec.count_said(s: Spec, n: i64, x: Some) -> str {
     if n == 1 && these.starts_with(x.from) { return "1 ${s.one_said(x.from)}${cut(these, x.from.len, these.len)}" }
     "$n $these"
 }
-fn Spec.is_one(s: Spec, l: Limit) -> bool { if l is .AtMost { max, .. } { max == 1 } else { false } }
+fn Spec.is_one(s: Spec, l: Limit) -> bool { match l { .AtMost { max, .. } => max == 1, .Never { which } => if shared_in(which) is .Some(x) { x.max == 1 } else { false } } }
 fn Spec.limit_said(s: Spec, l: Limit) -> str {
     match l {
-        .Never { which } => s.among_said(which, "")
+        .Never { which } => if shared_in(which) is .Some(x) { s.shared_said(x) } else { s.among_said(which, "") }
         .AtMost { max, of, per } => {
             "more than ${s.count_said(max, of)}${if per is .Some(p) { " per $p" } else { "" }}"
         }

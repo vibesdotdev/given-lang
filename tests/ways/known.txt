@@ -254,7 +254,7 @@ A review has a stars number and belongs to a room.
 > A room may have no more than 20 bookings.
 = Refuse anything that leaves more than 20 bookings per room.
 > A person can't have two bookings for the same room.
-= Refuse anything that leaves bookings where there is another booking with room equals their room and person equals their person.
+= Refuse anything that leaves more than 1 booking per person and room.
 > A review must have between 1 and 5 stars.
 = Refuse anything that leaves reviews with stars less than 1 or stars more than 5.
 > Stars can't be more than 5.

@@ -200,7 +200,7 @@ fn Spec.always(s: Spec, g: Guard) -> Option<Limit> {
     let wrong: Vec<Pred> = []
     for p in g.when { wrong.push(s.wrong_of(p, g.thing)?) }
     if wrong.is_empty() { return .None }
-    .Some(.Never { which: Some { from: plural(g.thing), so: if wrong.len() == 1 { wrong } else { [.Any { of: wrong }] } } })
+    .Some(as_another(.Never { which: Some { from: plural(g.thing), so: if wrong.len() == 1 { wrong } else { [.Any { of: wrong }] } } }))
 }
 
 /// A rule that never lets anything through: no different from one that always says no.

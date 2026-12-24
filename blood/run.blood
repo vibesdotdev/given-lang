@@ -231,6 +231,11 @@ priv fn say_now(s: str) needs { std.sys.Stdio } { try { std.sys.Stdio.write_out(
 @derive(Copy, Eq)
 priv enum After { Page, Server, Ended, ServerEnded }
 priv struct Going { k: given.english.Kit, r: given.english.Running, beside: Option<Together>, path: str, at: str, upto: u64, named: bool, name: str, address: str, port: u16, asked: u16, told: bool, was: str, kept: str }
+/// What a reload loses when there is no server that keeps it, on lines of its own.
+priv fn Going.lost(g: Going, p: Paint) -> str needs { std.sys.Fs } {
+    let told = try { load(g.path, p)?.unkept_told(given.english.base_name(g.path)) } catch { _ => "" }
+    if told.is_empty() || !g.k.can.contains("pages") { "" } else { "${p.with(33, told)}\n" }
+}
 /// The same, with the server that belongs to it. When only that is new, the page stays and finds it again by itself.
 priv fn Going.with_server(mut g: Going, mut child: std.sys.IoChild, serving: Vec<str>, p: Paint) -> After needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Net } {
     let end = After.Server
@@ -254,7 +259,7 @@ priv fn Going.watched(mut g: Going, mut child: std.sys.IoChild, mut server: Vec<
             let status = answer_at(g.address, g.port)
             // A server has no page of its own, so any answer will do.
             let there = g.beside.is_none() || answer_at("http://127.0.0.1:${g.asked}/", g.asked) > 0
-            if status > 0 && status < 500 && there { g.told = true; say_now("${p.with(1, "${g.name} is at ${g.address}")}\n${if g.kept.is_empty() { "" } else { "What people put in it is kept in ${g.kept}, and never in out/.\n" }}${p.dim("Change ${g.path}, and it changes with it. Ctrl-C stops it.")}") }
+            if status > 0 && status < 500 && there { g.told = true; say_now("${p.with(1, "${g.name} is at ${g.address}")}\n${if g.kept.is_empty() { g.lost(p) } else { "What people put in it is kept in ${g.kept}, and never in out/.\n" }}${p.dim("Change ${g.path}, and it changes with it. Ctrl-C stops it.")}") }
             else if !late && std.sys.Clock.now() - since > 20000000000 { late = true; say_now("${p.with(33, "There is no page at ${g.address} yet,")} which is where ${g.k.name} said the app would be: ${if status > 0 && !there { "its server doesn't answer" } else if status > 0 { "it answers with $status" } else { "nothing answers" }}. I keep trying.") }
         }
         let now = as_is(g.path)

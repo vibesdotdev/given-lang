@@ -141,6 +141,24 @@ fn in_place(move all: Vec<Token>) -> Vec<Token> {
     all
 }
 
+/// "Can only be read twice a day" is 2 times. Without a limit in it "once a day" is every day, and says when something happens.
+priv fn how_often_said(move all: Vec<Token>) -> Vec<Token> {
+    let limits = false
+    for k in 0..all.len() {
+        if among(word_at(all, k), "can may must should never only most limit") { limits = true }
+        if !limits || !among(word_at(all, k), "once twice") { continue }
+        let i = k + 1
+        while among(word_at(all, i), "a an per each every in on the same") { i += 1 }
+        if !among(word_at(all, i), "day week month year hour minute") { continue }
+        let out = all.slice(0, k)
+        out.push(word_as(if word_at(all, k) == "once" { "1" } else { "2" }))
+        out.push(word_as("times"))
+        out.append_move(all.slice(k + 1, all.len()))
+        return out
+    }
+    all
+}
+
 /// The words of a sentence as ordinary English has them, without what adds nothing.
 fn loose_words(s: str) -> Vec<Token> {
     let toks = tokenize(s)
@@ -164,6 +182,7 @@ fn loose_words(s: str) -> Vec<Token> {
         out.push(x.clone())
         i += 1
     }
+    out = how_often_said(out)
     for x in SAME { out = said_as(out, x.0, x.1) }
     for x in mut out { if !x.quoted { if (COUNTED.find_index { c => c == x.t }) is .Some(n) { x.t = "$n"; x.raw = "$n" } } }
     in_place(out)

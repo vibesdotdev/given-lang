@@ -13,7 +13,7 @@ const FORMS = every.slice(0, -1) // without the one that is not settled
 
 describe('the lists of ordinary sentences', () => {
   // How many of each have to be read, or asked about, as they should be. No other may be read as something else.
-  for (const [list, enough] of [['known', 120], ['aside', 53], ['clarify', 24], ['fresh', 33]] as const)
+  for (const [list, enough] of [['known', 120], ['aside', 53], ['clarify', 24], ['fresh', 33], ['shared', 7]] as const)
     test(list, () => {
       const tally: Record<How, number> = { right: 0, asked: 0, refused: 0, fairly: 0, WRONG: 0 }
       const wrong: string[] = []
@@ -51,7 +51,7 @@ test('what the clear form reads is read as it was', () => {
   expect(read_).toBe(samples.length - 2 + 202)
   const texts = samples.map((f) => sentences(readFileSync(f, 'utf8'))).concat([FORMS.slice(0, -3)])
   for (const lines of scrambled(texts, 23, 1000)) same({ '/x/a.given': lines.join('\n') })
-}, 100_000)
+}, 600_000) // 4 s of processor time. The limits here have room for a machine that is busy
 
 describe('a sentence that could mean two things', () => {
   test('is not read, and both are given', () => {
@@ -139,7 +139,7 @@ describe('what is done to others', () => {
     }
     expect(silent).toEqual([])
     expect(asked).toBeGreaterThan(4600)
-  }, 120_000)
+  }, 600_000) // 26 s of processor time
   test('is all of them when it says so', () => {
     const odd: string[] = []
     let read_ = 0, k = 0
@@ -151,7 +151,7 @@ describe('what is done to others', () => {
     }
     expect(odd).toEqual([])
     expect(read_).toBeGreaterThan(600)
-  }, 120_000)
+  }, 600_000)
   test('is what the clear form says it is', () => {
     for (const x of ['remove bookings', 'remove open bookings', 'set paid of bookings to false', 'remove bookings with paid equals true', 'remove bookings with member equals that member']) {
       const words = `Whenever a member is removed from members, ${x}`

@@ -14,7 +14,7 @@ Given the signed-in student as me.
 > Nobody can enrol in a course that is full.
 = Only add an enrolment when its course's full equals false.
 > Students can only enrol in the same course once.
-= Refuse anything that leaves enrolments where there is another enrolment with student equals their student and course equals their course.
+= Refuse anything that leaves more than 1 enrolment per student and course.
 > A student may take no more than six courses.
 = Refuse anything that leaves more than 6 enrolments per student.
 > Every lesson needs a teacher.
@@ -116,7 +116,7 @@ An interview has a day date and belongs to an application and belongs to a recru
 Given the signed-in recruiter as me.
 --
 > Candidates can apply to a job only once.
-? Refuse anything that leaves applications where there is another application with candidate equals their candidate and job equals their job.
+? Refuse anything that leaves more than 1 application per candidate and job.
 ? Refuse anything that leaves more than 1 application per candidate.
 > Applications for closed jobs are not accepted.
 = Only add an application when its job's status is not closed.
