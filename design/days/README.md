@@ -32,7 +32,12 @@ an app that counts by day couldn't be written. Two of [the five apps](../apps/RE
 8. **What can't be worked out is nothing,** and comparing with nothing is never true: 3 days after an empty date, or a day outside the years 1 to 9999.
 9. **A month after 31 January is the last day of February,** in every target, and a year after 29 February is the 28th. **A week starts on Monday.** Another first day isn't sayable yet.
 
-**How it is held to that.** `tests/days.test.ts` counts more than 2000 dates in every target, among them all of 1900, 2000, 2026, 2027, 2028 and 2100, both ends of the calendar and what is no date, and compares each with a calendar that is
+10. **With a server there is one clock, the server's.** Midnight reaches every open page without asking, a page has no clock of its own, and a server that was off goes through the days it missed before it
+    answers anyone, once. A clock that was put back brings nothing back.
+11. **What someone may not see is not late for them, and is in no streak of theirs.** Both are named sets, and those are worked out from what each may see. Whoever sees nothing change by midnight isn't told
+    anything. "Whenever" goes by all there is, as always. See [who may see what](../seeing/README.md).
+
+**How it is held to that.** `blood test` asks the calendar itself, on random days, and `tests/days.test.ts` counts more than 2000 dates in every target, among them all of 1900, 2000, 2026, 2027, 2028 and 2100, both ends of the calendar and what is no date, and compares each with a calendar that is
 walked one day at a time.
 
 **Summer time** changes nothing about a day but how long it is. No target ever adds 24 hours: each asks for the date in that place, and days are counted on the calendar.
