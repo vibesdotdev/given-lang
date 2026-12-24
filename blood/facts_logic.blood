@@ -10,7 +10,7 @@ namespace given.english
 //   one                   {name}              the one that is called so here
 //   me                    {}                  whoever is asking, or nobody
 //   who                   {}                  the id of whoever is asking
-//   named                 {name}              the id of the one that a sentence calls so
+//   named                 {name, id}          the id of the one that a sentence calls so
 //   field                 {name, of}
 //   find                  {set, id}           the one in there with this id
 //   compare               {how, a, b, sure}   how: equals differs more less at-least at-most
@@ -110,7 +110,7 @@ fn Spec.value_fact(s: Spec, v: Value, it: str, row: str) -> given.patterns.Fact 
         .Lit { value } => lit_fact(value)
         .Its { field } => its_fact(field, it)
         .Calc { of } => s.expr_fact(of, Naming { it: it.clone(), row: row.clone() })
-        .Named { name } => if name == "me" { certain("who", []) } else { certain("named", [("name", fact(name))]) }
+        .Named { name } => if name == "me" { certain("who", []) } else { certain("named", [("name", fact(name)), ("id", fact("${s.ones[s.one(name) ?? 0].m.id}"))]) }
     }
 }
 fn Spec.pred_fact(s: Spec, p: Pred, row: str, it: str) -> given.patterns.Fact {
@@ -154,12 +154,13 @@ fn Spec.those(s: Spec, which: Some) -> Vec<Pred> {
     out
 }
 
-/// Each is done to a thing's own table, `set`. A change says with `sees` that what it becomes depends on the one that changes.
+/// Each is done to a thing's own table, `set`. What is added has what each field is without this, `blank`, for a value that comes to nothing. A change says with `sees` that what it becomes depends on the one that changes.
 fn Spec.effect_fact(s: Spec, e: Effect, it: str) -> given.patterns.Fact {
     match e {
         .Add { thing, with, each } => {
             let row = if each is .Some(u) { row_called(s.table(u), it) } else { it.clone() }
-            let of = with.map { x => known([("name", fact(x.0)), ("value", s.value_fact(x.1, it, row))]) }
+            let t = s.named(thing)
+            let of = with.map { x => known([("name", fact(x.0)), ("value", s.value_fact(x.1, it, row)), ("blank", lit_fact(field_in(t, x.0).blank()))]) }
             kinded("add", [("set", s.list_fact(plural(thing))), ("with", .Many(of)), ("each", if each is .Some(u) { s.list_fact(u) } else { NONE_SAID }), ("one", fact(row))])
         }
         .Remove { which } => { let t = s.table(which.from); kinded("remove", [("set", s.list_fact(t.plural)), ("which", s.test_fact(s.those(which), t, it))]) }
@@ -188,15 +189,34 @@ fn Spec.places(s: Spec) -> Vec<(Thing, str, str)> {
 }
 
 fn values_fact(all: Vec<(str, Lit)>) -> given.patterns.Fact { .Many(all.map { x => known([("name", fact(x.0)), ("value", lit_fact(x.1))]) }) }
-/// `blank`: what each field is until someone says. `start`: how the only one there is starts.
+/// `blank`: what each field is until someone says. `start`: how the only one there is starts. `decides`: can a change to one make a rule about it,
+/// or about anything else, act or refuse? `each`: is one of these added for each of something else?
 fn Spec.thing_fact(s: Spec, t: Thing) -> given.patterns.Fact {
     known([("name", fact(t.name)), ("list", s.list_fact(t.plural)), ("fields", .Many(t.fields.map { f => s.field_fact(f) })),
-        ("blank", values_fact(t.fields.map { f => (f.name.clone(), f.blank()) })), ("single", .Yes(t.single.is_some())), ("start", if t.single is .Some(with) { values_fact(with) } else { NONE_SAID })])
+        ("blank", values_fact(t.fields.map { f => (f.name.clone(), f.blank()) })), ("single", .Yes(t.single.is_some())), ("start", if t.single is .Some(with) { values_fact(with) } else { NONE_SAID }),
+        ("decides", .Yes(s.watched().any { x => x == t.name })), ("each", .Yes(s.added_for_each(t.name)))])
 }
+fn Spec.added_for_each(s: Spec, thing: str) -> bool {
+    let all: Vec<Effect> = []
+    for r in s.rules { all.append_move(r.m.does.clone()) }
+    for r in s.everys { all.append_move(r.m.does.clone()) }
+    for r in s.buttons { all.append_move(r.m.does.clone()) }
+    all.any { e => if e is .Add { thing: x, each, .. } { x == thing && each.is_some() } else { false } }
+}
+/// What decides who is in this set, as places in `things`.
+fn Spec.looked_at(s: Spec, set: Some) -> Vec<u64> { let out: Vec<u64> = []; Sql { spec: s.clone() }.tables(set, mut out); out }
+fn Spec.looks_fact(s: Spec, set: Some) -> given.patterns.Fact { .Many(s.looked_at(set).map { t => s.list_fact(s.things[t].plural) }) }
+fn Spec.watched(s: Spec) -> Vec<str> {
+    let out: Vec<str> = []
+    for r in s.refuses { for t in s.looked_at(limited_to(r.m)) { out.push(s.things[t].name.clone()) } }
+    for r in s.rules { for t in s.looked_at(r.m.set) { out.push(s.things[t].name.clone()) } }
+    out
+}
+/// `looks`: the lists that decide which these are, so that nothing else has to be watched. `alone`: a change to one of them never moves another.
 fn Spec.limit_fact(s: Spec, l: Limit, told: str, n: str) -> given.patterns.Fact {
     match l {
-        .Never { which } => kinded("never", [("which", s.some_fact(which)), ("told", fact(told)), ("n", fact(n))])
-        .AtMost { max, of, per } => kinded("at-most", [("max", fact("$max")), ("which", s.some_fact(of)), ("per", maybe(per)), ("told", fact(told)), ("n", fact(n))])
+        .Never { which } => kinded("never", [("which", s.some_fact(which)), ("looks", s.looks_fact(which)), ("told", fact(told)), ("n", fact(n))])
+        .AtMost { max, of, per } => kinded("at-most", [("max", fact("$max")), ("which", s.some_fact(of)), ("looks", s.looks_fact(of)), ("per", maybe(per)), ("told", fact(told)), ("n", fact(n))])
     }
 }
 /// `name`: what a file for it is called, "s006", or "s006 2" for the second thing that a sentence means.
@@ -209,7 +229,7 @@ fn Spec.rule_fact(s: Spec, r: Ruled) -> given.patterns.Fact {
             let t = s.named(m.thing)
             kinded(if m.settled { "settled" } else { "only" }, [("act", fact(act_name(m.act))), ("set", s.list_fact(t.plural)), ("field", maybe(m.field)), ("which", s.test_fact(m.when, t, ""))])
         }
-        .Rule { m } => { let it = s.table(m.set.from).name; kinded("when", [("added", .Yes(m.added)), ("which", s.some_fact(m.set)), ("one", fact(it)), ("so", s.all_fact(m.so, it, it)), ("does", s.effects_fact(m.does, it))]) }
+        .Rule { m } => { let it = s.table(m.set.from).name; kinded("when", [("added", .Yes(m.added)), ("which", s.some_fact(m.set)), ("looks", s.looks_fact(m.set)), ("alone", .Yes(Sql { spec: s.clone() }.alone(m.set))), ("one", fact(it)), ("so", s.all_fact(m.so, it, it)), ("does", s.effects_fact(m.does, it))]) }
         _ => NONE_SAID
     }
     known([("name", fact("${slug(r.n)}${if r.k > 1 { " ${r.k}" } else { "" }}")), ("n", fact(r.n)), ("said", fact(s.say(r.m))), ("told", fact(told)), ("what", what)])
@@ -248,6 +268,7 @@ pub fn Spec.logic_fact(s: Spec) -> given.patterns.Fact {
         ("names", .Many(s.ones.map { o => known([("name", fact(o.m.name)), ("id", fact("${o.m.id}")), ("said", fact(s.say(.One { m: o.m.clone() })))]) })),
         ("sets", .Many(s.views.map { v => known([("name", fact(v.m.name)), ("said", fact(s.say(.View { m: v.m.clone() }))), ("of", s.some_fact(v.m.of))]) })),
         ("numbers", .Many(s.numbers.map { v => s.total_fact(v.m) })),
+        ("reacts", .Yes(s.reacts())),
         ("rules", .Many(s.ruled(true).map { r => s.rule_fact(r) })),
         ("links", .Many(links)),
         ("questions", .Many(s.outsides.map { o => s.question_fact(o.m) })),

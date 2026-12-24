@@ -1,0 +1,1 @@
+0«each t in logic.things»«if t.name is set.thing»«each f in t.fields» OR OLD."«q f.name»" IS NOT NEW."«q f.name»"«end»«end»«end»

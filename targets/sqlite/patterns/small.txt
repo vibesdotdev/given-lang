@@ -1,0 +1,89 @@
+# What is short enough for one line: name = text. What each name is given is in blood/facts.blood and blood/facts_logic.blood.
+#
+# Whoever shows a condition or a value says with «know …» how a field is written:
+#   it, at       the one that the sentence is about, and what goes before a field of it: OLD. in a trigger, or nothing where :name is filled in later
+#   self, place  each row of the statement, and the table or set that it is in
+
+form.q = {"\"":"\"\""}
+form.t = {"'":"''"}
+
+# What a list is called: as someone said, or after its name.
+table = «if table»«table»«else»«snake name»«end»
+set = "«if table»«q table»«else»«q snake name»«end»"
+column-name = "«q name»"
+
+# Loosest first. What isn't here never needs brackets, and "or" has its own.
+binds = and | not | compare divides in | plus minus | times
+brackets = («it»)
+
+sign.equals = =
+sign.differs = <>
+sign.more = >
+sign.less = <
+sign.at-least = >=
+sign.at-most = <=
+
+# NULL is nothing, but comparing with it gives NULL again, so a comparison that could says no instead.
+expr.flag = «if value»1«else»0«end»
+expr.number = «value»
+expr.text = '«t value»'
+expr.who = coalesce((SELECT id FROM «show logic.me.set as set» WHERE id = «show who»), 0)
+expr.named = «id»
+expr.field = «if of.kind is "me"»(SELECT given_my."«q name»" FROM «show logic.me.set as set» AS given_my WHERE given_my.id = «show who»)«else if of.kind is "find"»(SELECT given_found."«q name»" FROM «show of.set as set» AS given_found WHERE given_found.id = «show of.id as expr»)«else if of.name is it»«if at»«at»"«q name»"«else»:«snake name»«end»«else if of.name is self»«show place as set»."«q name»"«else»"«q of.name»"."«q name»"«end»
+expr.compare = «if not sure»coalesce(«end»«show a as expr before plus» «show how as sign» «show b as expr before plus»«if not sure», 0)«end»
+expr.plus = «show a as expr before plus» + «show b as expr after plus»
+expr.minus = «show a as expr before minus» - «show b as expr after minus»
+expr.times = «show a as expr before times» * «show b as expr after times»
+# Without a remainder. SQLite's % would first drop the part after the point.
+expr.divides = «if of.gone»coalesce(«end»«show of as expr before plus» = «by» * CAST((«show of as expr») / «by» AS INTEGER)«if of.gone», 0)«end»
+expr.and = «each x in of»«show x as expr before and»«between» AND «end»
+expr.or = («each x in of»«show x as expr»«between» OR «end»)
+expr.not = NOT «show of as expr after not»
+expr.some = EXISTS (SELECT 1 «show this as others»)
+expr.count = (SELECT count(*) «show this as others»)
+expr.empty = NOT EXISTS (SELECT 1 FROM «show set as set»)
+expr.in = «show value as expr before plus» IN (SELECT «if by»"«q by»"«else»id«end» FROM «show set as set»)
+expr.am = EXISTS (SELECT 1 FROM «show logic.me.set as set» AS "«q one»" WHERE "«q one»".id = «show who»«if so» AND «show so as expr before and»«end»)
+others = FROM «show set as set» AS "«q one»"«if so» WHERE «show so as expr»«end»
+who = (SELECT who FROM given_me)
+
+# Rows of a list for which something is so.
+from = «know self which.one»«know place from»FROM «show from as set»«if which.so» WHERE «show which.so as expr»«end»
+offenders.never = SELECT id «show which as from»
+offenders.at-most = SELECT id FROM (SELECT * «show which as from»)«if per» AS x«end» WHERE (SELECT count(*) FROM (SELECT * «show which as from»)«if per» AS y WHERE y."«q per»" = x."«q per»"«end») > «max»
+offenders.when = SELECT * «show which as from»
+
+# What is done. What a row becomes is worked out for every row before any of them changes, unless it is the same for all.
+effect.remove = «know self which.one»«know place set»DELETE FROM «show set as set»«show which as where»;
+effect.set = «know sign ""»«show this as change»
+effect.up = «know sign "+"»«show this as change»
+effect.down = «know sign "-"»«show this as change»
+change = «know self which.one»«know place set»«know column field»UPDATE «show set as set» SET "«q column»" = «show value as becomes»
+where = «if so» WHERE «show so as expr»«end»
+becomes.flag = «show this as same»
+becomes.number = «show this as same»
+becomes.text = «show this as same»
+becomes.who = «show this as same»
+becomes.named = «show this as same»
+becomes.field = «if of.kind is "one"»«if of.name is it»«show this as same»«else»«show this as worked-out»«end»«else»«show this as worked-out»«end»
+becomes = «show this as worked-out»
+worked-out = «if sign»«show place as set»."«q column»" «sign» «end»given_new.value FROM (SELECT «show place as set».id, «show this as expr» AS value FROM «show place as set»«show which as where») AS given_new WHERE given_new.id = «show place as set».id AND given_new.value IS NOT NULL;
+same = «if sign»"«q column»" «sign» «end»«show this as expr»«show which as where»;
+added = «if value.gone»coalesce(«show value as expr», «show blank as expr»)«else»«show value as expr»«end»
+
+# The columns of a table. How it starts out is said by its kind.
+column.flag = "«q name»" BOOLEAN NOT NULL DEFAULT «if blank»1«else»0«end» CHECK ("«q name»" IN (0, 1))
+column.choice = "«q name»" TEXT NOT NULL DEFAULT '«t blank»' CHECK ("«q name»" IN («each o in options»'«t o»'«between», «end»))
+column.ref = "«q name»" INTEGER NOT NULL DEFAULT 0 REFERENCES «show to as set» (id) DEFERRABLE INITIALLY DEFERRED
+column.number = "«q name»" NUMERIC NOT NULL DEFAULT «blank»
+column = "«q name»" TEXT NOT NULL DEFAULT '«t blank»'
+
+# A column of each field that the things in this list have, with `before` before it.
+copies = «each t in logic.things»«if t.name is of.thing»«each f in t.fields», «before»"«q f.name»"«end»«end»«end»
+
+why.never = UNION SELECT why, '«t n»' FROM "given_«snake r.name»" WHERE never IS NOT NULL
+why.at-most = UNION SELECT why, '«t n»' FROM "given_«snake r.name»" WHERE never IS NOT NULL
+why = «if this»«end»
+tells = «if this»«end»
+acted = «if this»«end»
+listed = «if this»«end»

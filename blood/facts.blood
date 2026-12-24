@@ -7,8 +7,15 @@ namespace given.english
 fn fact(s: str) -> given.patterns.Fact { .Text(s.clone()) }
 const NO: given.patterns.Fact = .Yes(false)
 
-/// A list, wherever it is mentioned. `made`: a sentence made it, and otherwise it is everything there is of a thing.
-pub fn Spec.list_fact(s: Spec, set: str) -> given.patterns.Fact { .Of([("name", fact(set)), ("made", .Yes(s.view_at(set).is_some())), ("thing", fact(s.table(set).name))]) }
+/// A list, wherever it is mentioned. `made`: a sentence made it, and otherwise it is everything there is of a thing. `table`: the one it is kept
+/// in, when a sentence says so.
+pub fn Spec.list_fact(s: Spec, set: str) -> given.patterns.Fact { .Of([("name", fact(set)), ("made", .Yes(s.view_at(set).is_some())), ("thing", fact(s.table(set).name)), ("table", fact(s.said_table(set)))]) }
+fn Spec.said_table(s: Spec, set: str) -> str {
+    if s.view_at(set).is_some() { return "" }
+    let t = s.table(set)
+    for x in s.sources { if x.m.thing == t.name { return place_of(x.m.from, t).1.clone() } }
+    ""
+}
 pub fn Spec.number_fact(s: Spec, name: str) -> given.patterns.Fact { .Of([("name", fact(name)), ("label", fact(heading(name)))]) }
 /// `name` is one that no other button has: "sign out user".
 pub fn Spec.button_fact(s: Spec, at: u64) -> given.patterns.Fact { .Of([("name", fact(apart(s.button_name(at)))), ("label", fact(s.buttons[at].m.label))]) }

@@ -15,10 +15,12 @@ namespace given.patterns
 //                           target's: the pattern "binds" has the kinds, loosest first, as "and | plus minus | times", and "brackets" is what goes round «it»
 //   «bring NAME from PLACE» NAME, and notes that this file needs it. «brought» is where the notes go: the pattern "bring", for each place
 //   «need NAME from PLACE»  only the note
+//   «know at "OLD."»        what «at» is from here on, also in what is shown from here, up to the end of this pattern or this each. With only the
+//                           name of something after it, it is all there is in that: «know place set»
 //
 // What is shown or brought alone on a line is moved in as far as the gap is, and takes the whole line: when nothing comes, neither
 // does the line, and each place that something is brought from has a line of its own.
-// A line with nothing on it but each, between, if, else and end isn't there. A name that nothing has is a mistake in the pattern, and never empty.
+// A line with nothing on it but each, between, if, else, end and know isn't there. A name that nothing has is a mistake in the pattern, and never empty.
 
 /// What Given knows about a part of an app, for whoever writes it.
 pub enum Fact { Text(str), Yes(bool), Many(Vec<Fact>), Of(Vec<(str, Fact)>) }
@@ -27,7 +29,7 @@ enum Word { Name(str), Quoted(str) }
 enum Stroke {
     Plain(str), Put(Vec<Word>), Each { name: str, of: str, body: Vec<Stroke>, between: Vec<Stroke> }, If { arms: Vec<(Vec<Word>, Vec<Stroke>)>, other: Vec<Stroke> }
     Show { of: str, by: str, beside: str, after: bool }, Bring { name: Vec<Word>, from: Vec<Word>, said: bool }, Brought
-    Alone { far: str, of: Vec<Stroke> }
+    Know { name: str, of: Vec<Word> }, Alone { far: str, of: Vec<Stroke> }
 }
 const FORMS_OF: str = "camel pascal snake file heading lower quoted safe"
 /// The ways to write a name or a text that Given knows.
@@ -95,7 +97,7 @@ fn bits_of(text: str, name: str) -> Vec<Mark> fails { given.english.Stopped } {
             let end = std.text.find(rest, "»") ?? { fail given.english.Stopped { why: "The pattern $name has a « without its » on line ${i + 1}." } }
             if end < at { fail given.english.Stopped { why: "The pattern $name has a » without its « on line ${i + 1}." } }
             let ws = gap_words(given.english.cut(rest, at + 2, end), name)?
-            if given.english.among(first_word(ws), "each between if else end") { steers = true } else { bare = false }
+            if given.english.among(first_word(ws), "each between if else end know") { steers = true } else { bare = false }
             line.push(.Gap(ws))
             rest = given.english.cut(rest, end + 2, rest.len)
         }
@@ -155,6 +157,7 @@ fn PatternReader.until(mut r: PatternReader, ends: str) -> Vec<Stroke> fails { g
                         if i + 1 >= ws.len() { fail r.wrong("has a $w without from") }
                         out.push(.Bring { name: ws.slice(1, i), from: ws.slice(i + 1, ws.len()), said: w == "bring" })
                     }
+                    "know" => { if ws.len() < 3 { fail r.wrong("has a know that isn't «know name what»") }; out.push(.Know { name: r.named(ws[1])?, of: ws.slice(2, ws.len()) }) }
                     "end" | "else" | "between" => fail r.wrong("has $w where nothing began")
                     _ => out.push(.Put(ws))
                 }
@@ -217,7 +220,6 @@ fn moved(s: str, far: str) -> str {
 }
 priv const HERE: str = "\u{0}brought\u{0}"
 fn Filler.wrong(w: Filler, why: str) -> given.english.Stopped { given.english.Stopped { why: "The pattern ${w.inside} $why" } }
-fn Filler.forget(mut w: Filler) { if !w.known.is_empty() { w.known.truncate(w.known.len() - 1) } }
 /// What is in this by the names from here on. Only what is asked for is copied, as a fact can be a whole page.
 fn found(x: Fact, names: Vec<str>, from: u64, mut missing: u64) -> Option<Fact> {
     if from == names.len() { return .Some(x.clone()) }
@@ -279,11 +281,12 @@ fn Filler.parts(mut w: Filler, all: Patterns, ps: Vec<Stroke>) -> str fails { gi
             .Put(ws) => out.push(w.text(all, ws)?)
             .Each { name, of, body, between } => {
                 let .Many(those) = w.known_as(of)? else { fail w.wrong("goes through $of, which is not a list") }
+                let before = w.known.len()
                 for i in 0..those.len() {
                     if i > 0 { out.push(w.parts(all, between)?) }
                     w.known.push((name.clone(), those[i].clone()))
                     out.push(w.parts(all, body)?)
-                    w.forget()
+                    w.known.truncate(before)
                 }
             }
             .If { arms, other } => {
@@ -305,6 +308,10 @@ fn Filler.parts(mut w: Filler, all: Patterns, ps: Vec<Stroke>) -> str fails { gi
                 for i in 0..w.brought.len() { if w.brought[i].0 == place { there = true; if !w.brought[i].1.contains(what) { w.brought[i].1.push(what.clone()) } } }
                 if !there { w.brought.push((place, [what.clone()])) }
                 if said { out.push(what) }
+            }
+            .Know { name, of } => {
+                let x = if of.len() == 1 && of[0] is .Name(path) { w.known_as(path)? } else { Fact.Text(w.text(all, of)?) }
+                w.known.push((name.clone(), x))
             }
             .Brought => out.push(HERE)
             .Alone { far, of } => if of[0] is .Brought { w.far = .Some(far.clone()); out.push(HERE) } else { out.push(moved(w.parts(all, of)?, far)) }
