@@ -68,13 +68,14 @@ const SMALL = {
   'shelf/small/patterns/page.txt': '«each p in page.pieces»«p.label»\n«end»',
 }
 const put = (at: string, files: Record<string, string>) => { for (const [f, text] of Object.entries(files)) { mkdirSync(dirname(join(at, f)), { recursive: true }); writeFileSync(join(at, f), text) } }
-function place(text: string, page = 'Small') {
+function place(text: string, page = 'Small', password = false) {
   const at = dir()
   copied(resolve('targets/typescript'), join(at, 'shelf/typescript'))
   copied(resolve('targets/svelte'), join(at, 'shelf/svelte'))
-  put(at, { 'app.given': text, 'app.build.given': `Build the page with ${page}.\nBuild the server with TypeScript.\nKeep everything in SQLite.\n`, ...SMALL })
+  if (password) copied(resolve('targets/password'), join(at, 'shelf/password'))
+  put(at, { 'app.given': text, 'app.build.given': `Build the page with ${page}.\nBuild the server with TypeScript.\nKeep everything in SQLite.\n${password ? 'People sign in with a password.\n' : ''}`, ...SMALL })
   const says = (...words: string[]) => given(words, at, { GIVEN_HOME: join(at, 'home'), GIVEN_TARGETS: join(at, 'shelf') })
-  return { at, says, add: () => { for (const t of ['typescript', page.toLowerCase()]) expect(says('add', t).err).toBe('') } }
+  return { at, says, add: () => { for (const t of ['typescript', page.toLowerCase(), ...(password ? ['password'] : [])]) expect(says('add', t).err).toBe('') } }
 }
 const free = () => new Promise<number>((r) => { const s = createServer().listen(0, '127.0.0.1', () => { const { port } = s.address() as { port: number }; s.close(() => r(port)) }) })
 const until = async (what: string, done: () => unknown, within = 20_000) => { for (const stop = Date.now() + within; Date.now() < stop; await Bun.sleep(20)) if (await done()) return; throw new Error(`never: ${what}`) }
@@ -168,8 +169,9 @@ function client(url: string, cookie = ''): Client {
     get: (path) => fetch(url + path, { headers: { cookie: c.cookie } }),
     async post(path, what = {}) {
       const r = await fetch(url + path, { method: 'POST', headers: { 'content-type': 'application/json', cookie: c.cookie }, body: JSON.stringify(what) })
-      const set = r.headers.get('set-cookie')
-      if (set) c.cookie = /Max-Age=0/.test(set) ? '' : set.split(';')[0]!
+      const jar = new Map(c.cookie.split('; ').filter((x) => x).map((x) => [x.split('=')[0]!, x]))
+      for (const set of r.headers.getSetCookie()) { const said = set.split(';')[0]!, name = said.split('=')[0]!; if (/Max-Age=0/.test(set)) jar.delete(name); else jar.set(name, said) }
+      c.cookie = [...jar.values()].join('; ')
       return r.json()
     },
     ask: (what) => c.post('/given/ask', { ask: what, once: crypto.randomUUID() }),
@@ -528,7 +530,7 @@ function shown(x: ReturnType<typeof place>) {
 module.registerHooks({ resolve: (path, from, next) => { try { return next(path, from) } catch (e) { return next(path + '.ts', from) } } })
 const { serve } = await import('./out/app/typescript/serve.ts')
 const { signs } = await import('./out/app/typescript/sign.ts')
-const { signs: s } = await serve({ port: ${port}, file: ':memory:', page: 'dist', signs: signs('app') })
+const { signs: s } = await serve({ port: ${port}, file: 'kept.sqlite', page: 'dist', signs: signs('app') })
 console.log('first:' + s.first() + ':')
 ` })
     it.url = `http://127.0.0.1:${port}`
@@ -674,6 +676,206 @@ describe('anyone may sign up', () => {
     await tab.getByRole('button', { name: 'Sign out' }).nth(0).click()
     await has('You aren’t signed in')
     expect(wrong).toEqual([])
+  }, 60_000)
+})
+
+/** Two that will do. */
+const TEAPOTS = 'four teapots on Tuesday', FERRY = 'the ferry left without its band'
+const typed = (password: string) => ({ way: 'password', password })
+describe('people sign in with a password', () => {
+  const x = place(OPEN, 'Svelte', true), it = shown(x)
+  const NOT = { refused: 'That isn’t right.' }
+  let ada: Client
+  const raw = (path: string, what: object, cookie = '') => fetch(it.url + path, { method: 'POST', headers: { 'content-type': 'application/json', cookie }, body: JSON.stringify(what) })
+  const back = (c: Client, who: string, password: string) => c.post('/given/enter', { who, proof: typed(password) })
+  let hours = 0
+  /** Counts of wrong ones are forgotten after an hour. The server has to have seen that it is later, as what is asked before then is counted with what was. */
+  const later = async (by = 2) => {
+    it.later((hours += by) / 24)
+    const to = Date.parse(readFileSync(join(x.at, 'clock'), 'utf8'))
+    await until('a later clock', () => { try { return Number(readFileSync(join(x.at, 'clock.seen'), 'utf8')) >= to } catch { return false } })
+  }
+
+  test('it is built, and no longer says that nobody has a way back', () => {
+    expect(it.built).toMatch(/and one that ended or was made up was worth nothing/)
+    expect(it.built).not.toMatch(/nothing lets them in again/)
+  })
+  test('the first one chooses one, and it has to be one that nobody guesses', async () => {
+    ada = client(it.url)
+    const start = { name: 'Ada', email: 'ada@x.org' }, tries = (password?: string) => ada.post('/given/enter', { link: it.first, with: start, ...(password !== undefined && { proof: typed(password) }) })
+    expect(await ada.post('/given/enter', { link: it.first, look: true })).toMatchObject({ must: true, chooses: [{ way: 'password' }] })
+    expect((await tries()).done).toBeUndefined()
+    for (const [password, why] of [['short', /15 letters or more, and this has 5/], ['ada@x.org ada@x.org', /easy to guess/], ['correct horse battery staple', /easy to guess/], ['aaaaaaaaaaaaaaaaaaaa', /easy to guess/], ['y'.repeat(257), /256 letters at most/]] as const) expect((await tries(password)).refused).toMatch(why)
+    expect(ada.cookie).toBe('')
+    expect((await ada.view()).signing).toMatchObject({ in: false, anyone: false }) // and nobody was added by any of these
+    expect((await tries(TEAPOTS)).done).toBe(true)
+    expect((await ada.view()).signing).toMatchObject({ in: true, name: 'Ada', proves: true, has: true })
+  }, 60_000)
+  test('she comes back with it, from another browser too, and with nothing else', async () => {
+    await ada.post('/given/leave')
+    expect((await ada.view()).signing.in).toBe(false)
+    for (const password of ['four teapots on tuesday', '', `${TEAPOTS} `, TEAPOTS + TEAPOTS]) expect(await back(ada, 'ada@x.org', password)).toEqual(NOT)
+    expect((await ada.view()).signing.in).toBe(false)
+    expect((await back(ada, ' ADA@x.org', TEAPOTS)).done).toBe(true)
+    const phone = client(it.url)
+    expect((await back(phone, 'ada@x.org', TEAPOTS)).done).toBe(true)
+    expect((await phone.view()).signing.name).toBe('Ada')
+    for (const what of [{ who: 'ada@x.org' }, { who: 'ada@x.org', proof: { way: 'made-up', password: TEAPOTS } }, { who: ['ada@x.org'], proof: typed(TEAPOTS) }, { who: 'ada@x.org', proof: { way: 'password', password: [TEAPOTS] } }, { proof: typed(TEAPOTS) }]) {
+      const eve = client(it.url)
+      expect((await eve.post('/given/enter', what)).done).toBeUndefined()
+      expect((await eve.view()).signing.in).toBe(false)
+    }
+  }, 60_000)
+  test('whether somebody is here is not said, by the answer or by how long it takes', async () => {
+    await later()
+    const took: Record<string, number[]> = { 'ada@x.org': [], 'nobody@x.org': [] }, answers = new Set<string>()
+    for (let i = 0; i < 4; i++) for (const who in took) {
+      const at = performance.now(), r = await raw('/given/enter', { who, proof: typed(FERRY) })
+      took[who]!.push(performance.now() - at)
+      answers.add(`${r.status} ${[...r.headers.keys()].sort()} ${await r.text()}`)
+    }
+    expect([...answers].length).toBe(1)
+    const [known, not] = Object.values(took).map((all) => Math.min(...all)) as [number, number]
+    expect(not).toBeGreaterThan(known / 4) // without the work it would be about a hundredth
+  }, 60_000)
+  test('whoever signs up chooses one too, and an address that is taken gives nobody a new password', async () => {
+    const eve = client(it.url), up = (email: string, password?: string) => eve.post('/given/enter', { link: '', with: { name: 'Eve', email }, ...(password && { proof: typed(password) }) })
+    expect((await up('eve@x.org')).done).toBeUndefined()
+    expect((await up('ada@x.org', FERRY)).refused).toMatch(/email/)
+    await later()
+    expect(await back(client(it.url), 'ada@x.org', FERRY)).toEqual(NOT)
+    expect((await up('eve@x.org', FERRY)).done).toBe(true)
+    await eve.post('/given/leave')
+    expect((await back(eve, 'eve@x.org', FERRY)).done).toBe(true)
+    expect((await ada.view()).world.people.map((p: any) => p.name)).toEqual(['Ada', 'Eve'])
+  }, 60_000)
+  test('another one asks for the one there was, and ends what the old one opened', async () => {
+    const eve = client(it.url), too = client(it.url)
+    for (const c of [eve, too]) expect((await back(c, 'eve@x.org', FERRY)).done).toBe(true)
+    const change = (c: Client, old: string | undefined, now: string) => c.post('/given/another', { ...(old && { old: typed(old) }), proof: typed(now) })
+    expect((await change(client(it.url), FERRY, 'seven otters at breakfast')).refused).toMatch(/signed in/)
+    expect((await change(eve, undefined, 'seven otters at breakfast')).done).toBeUndefined()
+    expect(await change(eve, TEAPOTS, 'seven otters at breakfast')).toEqual(NOT)
+    expect((await change(eve, FERRY, 'eve eve eve eve eve')).refused).toMatch(/easy to guess/)
+    expect((await too.view()).signing.in).toBe(true)
+    expect((await change(eve, FERRY, 'seven otters at breakfast')).done).toBe(true)
+    expect([(await eve.view()).signing.in, (await too.view()).signing.in]).toEqual([true, false])
+    await later()
+    expect(await back(client(it.url), 'eve@x.org', FERRY)).toEqual(NOT)
+    expect((await back(client(it.url), 'eve@x.org', 'seven otters at breakfast')).done).toBe(true)
+  }, 60_000)
+  test('many at once are not more tries than one after another, and a stranger who guesses keeps only strangers out', async () => {
+    await later()
+    const all = await Promise.all(Array.from({ length: 30 }, () => raw('/given/enter', { who: 'ada@x.org', proof: typed(FERRY) })))
+    expect(all.filter((r) => r.status === 409).length).toBe(5)
+    const [late] = all.filter((r) => r.status === 429)
+    expect(Number(late!.headers.get('retry-after'))).toBeGreaterThan(0)
+    expect((await late!.json() as any).cannot).toMatch(/tried too often\. Try again in/)
+    for (let i = 0; i < 4; i++) { await later(1 / 60); expect(await back(client(it.url), 'ada@x.org', FERRY)).toEqual(NOT) } // each makes the wait twice as long
+    expect((await raw('/given/enter', { who: 'ada@x.org', proof: typed(TEAPOTS) })).status).toBe(429) // the right one waits as well
+    await ada.post('/given/leave')
+    expect((await back(ada, 'ada@x.org', TEAPOTS)).done).toBe(true) // she was here before, in this browser
+    await later()
+    expect((await back(client(it.url), 'ada@x.org', TEAPOTS)).done).toBe(true)
+  }, 60_000)
+  test('going through everybody from one place is slowed down as well', async () => {
+    await later()
+    const all = await Promise.all(Array.from({ length: 40 }, (_, i) => raw('/given/enter', { who: `p${i}@x.org`, proof: typed(FERRY) })))
+    expect(all.filter((r) => r.status === 409).length).toBe(20)
+    expect(all.filter((r) => r.status === 429).length).toBe(20)
+  }, 60_000)
+  test('after a hundred wrong ones the right one is enough only where she was before', async () => {
+    for (let i = 0; i < 20; i++) {
+      await later()
+      const all = await Promise.all(Array.from({ length: 5 }, () => raw('/given/enter', { who: 'ada@x.org', proof: typed(FERRY) })))
+      expect(all.map((r) => r.status)).toEqual([409, 409, 409, 409, 409])
+    }
+    await later()
+    expect(await back(client(it.url), 'ada@x.org', TEAPOTS)).toEqual(NOT)
+    await ada.post('/given/leave')
+    expect((await back(ada, 'ada@x.org', TEAPOTS)).done).toBe(true)
+    expect((await back(client(it.url), 'ada@x.org', TEAPOTS)).done).toBe(true) // and then they start anew
+  }, 600_000)
+  test('nothing that was typed is in what is kept', () => {
+    const db = new Database(join(x.at, 'kept.sqlite'), { readonly: true })
+    const proofs = db.query('SELECT person, way, kept FROM given_proofs').all() as { kept: string }[]
+    expect(proofs.length).toBe(2)
+    for (const { kept } of proofs) expect(kept).toMatch(/^scrypt 17 8 1 [\w-]{22} [\w-]{43}$/)
+    db.close()
+    for (const f of ['kept.sqlite', 'kept.sqlite-wal']) if (existsSync(join(x.at, f))) { const all = readFileSync(join(x.at, f), 'latin1'); for (const t of [TEAPOTS, FERRY, 'seven otters']) expect(all).not.toContain(t) }
+  })
+  test.skipIf(!process.env.NODE_PATH && !existsSync('/opt/pw-browsers'))('in a browser: signing up, coming back, and choosing another', async () => {
+    if (!it.open) return
+    await later()
+    const tab = await it.open.newPage({}), wrong: string[] = []
+    tab.on('pageerror', (e) => wrong.push(e.message))
+    const has = (what: string) => until(what, async () => (await tab.evaluate(() => document.body.innerText).catch(() => '')).includes(what))
+    const press = (name: string) => tab.getByRole('button', { name }).nth(0).click(), box = (n: number) => tab.locator('input:not([type=checkbox])').nth(n)
+    await tab.goto(it.url)
+    await tab.getByRole('link', { name: 'sign up' }).nth(0).click()
+    await has('Sign in instead')
+    await box(0).fill('Bob')
+    await box(1).fill('bob@x.org')
+    await box(2).fill('too short')
+    await press('Sign up')
+    await has('this has 9')
+    await box(2).fill(TEAPOTS)
+    await press('Sign up')
+    await has('Signed in as Bob')
+    await press('Sign out')
+    await has('You aren’t signed in')
+    await tab.getByRole('link', { name: 'Sign in' }).nth(0).click()
+    await has('Sign up instead')
+    await box(0).fill('bob@x.org')
+    await box(1).fill(FERRY)
+    await press('Sign in')
+    await has('That isn’t right.')
+    await box(1).fill(TEAPOTS)
+    await press('Sign in')
+    await has('Signed in as Bob')
+    await tab.getByRole('link', { name: 'Change how you come in' }).nth(0).click()
+    await has('Choose another way in, Bob')
+    await box(0).fill(TEAPOTS)
+    await box(1).fill(FERRY)
+    await press('Save')
+    await has('Signed in as Bob')
+    expect((await back(client(it.url), 'bob@x.org', FERRY)).done).toBe(true)
+    expect(wrong).toEqual([])
+  }, 120_000)
+})
+
+describe('a way to sign in that is wrong', () => {
+  test.each([
+    ['takes anything', 'if (!right) return false', 'if (!right) return !!its', /it takes another one/],
+    ['takes anything for someone who has none', 'if (!right) return false', 'if (!its) return true\n    if (!right) return false', /someone who chose none/],
+    ['keeps what was typed', 'return written(COST, salt, await worked(password, salt, COST))', "return written(COST, salt, await worked(password, salt, COST)) + ' ' + password", /can be read in what it keeps/],
+    ['has no salt', 'const salt = randomBytes(16)', 'const salt = Buffer.alloc(16)', /two people who chose the same/],
+    ['doesn’t mind what follows', "const letters = (x: string) => x.normalize('NFC')", "const letters = (x: string) => x.normalize('NFC').slice(0, 23)", /it takes/],
+    ['never takes what was chosen', 'if (!right) return false', 'return false', /doesn't take what was chosen/],
+  ])('that %s is found when it is built, and nothing is written', (_, from, to, why) => {
+    const x = place(OPEN, 'Small', true), f = join(x.at, 'shelf/password/typescript/password.ts'), text = readFileSync(f, 'utf8')
+    expect(text.split(from).length).toBe(2)
+    writeFileSync(f, text.replace(from, () => to))
+    x.add()
+    const { code, err } = x.says('build', 'app.given')
+    expect(err).toMatch(why)
+    expect(code).not.toBe(0)
+    expect(existsSync(join(x.at, 'out/app/typescript'))).toBe(false)
+  }, 900_000)
+  test.each([
+    ['Users sign in with a password.', /In the app, people sign in, and not users\. Say "People sign in with a password\."/],
+    ['People sign in with a fingerprint.', /fingerprint/],
+    ['People sign in with a password or a password.', /already says that/],
+  ])('%s', (line, why) => {
+    const x = place(OPEN, 'Small', true)
+    x.add()
+    put(x.at, { 'app.build.given': `Build the page with Small.\nBuild the server with TypeScript.\n${line}\n` })
+    expect(x.says('build', 'app.given').err).toMatch(why)
+  }, 60_000)
+  test('an app that nobody signs in to has no use for one', () => {
+    const x = place('A note has a text.\nShow notes as a list with text.\n', 'Small', true)
+    x.add()
+    expect(x.says('build', 'app.given').err).toMatch(/The app doesn't say that anyone signs in/)
   }, 60_000)
 })
 
