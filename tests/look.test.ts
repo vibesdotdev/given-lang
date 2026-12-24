@@ -164,6 +164,7 @@ describe.skipIf(!open)('in a browser', () => {
     ['keeps showing a choice that was refused', 'People.svelte', /box\.value = String\(people\.get\(person\.id\)\?\.role \?\? ''\)/, ''],
     ['saves another field', 'People.svelte', '{ age: Number(box.value) }', '{ age: person.age }'],
     ['takes 1.5 for a number', 'AddPerson.svelte', 'type="number"', 'type="number" step="any"'],
+    ['cuts 1.5 down to a whole number', 'AddPerson.svelte', /type="number"([^]*)\{ \.\.\.values \}/, 'type="number" step="any"$1{ ...values, age: Math.trunc(values.age!) }'],
     ['takes nothing for a number', 'AddPerson.svelte', 'type="number" required', 'type="number"'],
     ['takes 1.5 for a number in a list', 'People.svelte', 'if (box.reportValidity()) ', ''],
     ['lets nothing be chosen', 'AddBadge.svelte', ' required', ''],

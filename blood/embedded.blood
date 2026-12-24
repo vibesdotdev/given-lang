@@ -822,6 +822,6 @@ pub struct Released { name: str, version: str, can: str, on: str, sha256: str }
 pub fn released() -> Vec<Released> {
     [
         Released { name: "svelte", version: "0.2.0", can: "rules pages finding running", on: "typescript", sha256: "949f140a4cad315d044aa7042dc697b6030d9e416df22891f58d027649842563" },
-        Released { name: "typescript", version: "0.1.0", can: "rules keeping serving asking", on: "", sha256: "46646312087db61c68196c386ed53bf8745d50322a5470da0c974867b9c7768d" }
+        Released { name: "typescript", version: "0.1.0", can: "rules keeping serving asking", on: "", sha256: "ab6234028fed3169e6bcd2c67944aa8ab4a730d8d5db8c423fd6dc42e08063f0" }
     ]
 }
