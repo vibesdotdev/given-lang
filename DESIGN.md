@@ -507,7 +507,7 @@ change has `with`, any number of fields that change at once, and what is settled
 promise has `tells`, beside `says`, and `refused` in an answer has to be one of those: `says` is for a comment, and `tells` for whoever is refused. `n` is the statement.
 A page has `header`, `link`, `links` and `put` too, which a target that makes no page needs nothing of.
 In version 4, `page` has pages with addresses of their own, what goes on them, what opens with a button and what is asked first. It also has days: `today` is a thing there is one of, with one
-field, `day`, and beside the things it says `"today": {"in": "Europe/Amsterdam"}`. An amount can be `later`, `first` or `days`. A program without any of those is still published as version 3, so a target that knows only that can go on using it.
+field, `day`, and beside the things it says `"today": {"in": "Europe/Amsterdam"}`. An amount can be `later`, `first` or `days`. What a thing's own page shows (`facts`) can be how many of something it has, as in a list. A program without any of those is still published as version 3, so a target that knows only that can go on using it.
 A target for version 2 answers with `says`, so it is no longer accepted, and has to use `tells` there and nothing else.
 
 - The middle form has a short way to say each common thing. This has one way for everything, so there is less to

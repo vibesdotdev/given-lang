@@ -118,6 +118,7 @@ pub enum Meaning {
     Me { thing: str }, // whoever is asking for a change is one of these, or nobody
     Source { m: Source },
     View { m: View },
+    Streak { m: Streak }, // how many days in a row: streaks.blood
     Number { m: Number },
     Outside { m: Outside },
     Rule { m: Rule },
@@ -142,7 +143,7 @@ pub enum Meaning {
     Page { name: str, at: str },
     PageOf { thing: str, at: str, by: str }, // one for each, at this address and then its id or another field
     Pages, // links to those that are there once
-    Facts { thing: str, fields: Vec<str> }, // on the page of each
+    Facts { thing: str, fields: Vec<Column> }, // on the page of each
     Ask { thing: str }, // before a button removes one
     Put { what: Vec<Shown>, spot: Spot },
     Example { m: Example },
@@ -401,6 +402,7 @@ pub fn Meaning.mentions(x: Meaning) -> Mentions {
     let m = Mentions {}
     match x {
         .View { m: v } => m.some(v.of)
+        .Streak { m: k } => m.some(k.view.of)
         .Number { m: v } => m.some(v.of)
         .Rule { m: r } => { m.some(r.set); for p in r.so { m.pred(p) }; for e in r.does { m.effect(e) } }
         .Every { m: r } => for e in r.does { m.effect(e) }
