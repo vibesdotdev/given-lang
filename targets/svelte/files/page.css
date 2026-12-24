@@ -38,10 +38,10 @@
   a { color: var(--strong); text-underline-offset: .2em; }
   a:hover { text-decoration-thickness: 2px; }
 
-  /* A bar: what the page is called, ways to go, and then the rest at the other end while it fits. */
-  body > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem 1.5rem; padding: .5rem max(clamp(1rem, 5vw, 2rem), 50vw - 36rem); background: var(--paper); border-bottom: 1px solid var(--line); }
-  body > header > * { margin: 0; }
-  body > header h1 { margin-right: auto; font-size: 1.125rem; }
+  /* A bar, wherever the app is put on a page: what the page is called, ways to go, and then the rest at the other end while it fits. */
+  header:has(~ main) { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem 1.5rem; padding: .5rem max(clamp(1rem, 5vw, 2rem), 50vw - 36rem); background: var(--paper); border-bottom: 1px solid var(--line); }
+  header:has(~ main) > * { margin: 0; }
+  header:has(~ main) h1 { margin-right: auto; font-size: 1.125rem; }
   nav ul { display: flex; flex-wrap: wrap; gap: 0 1.25rem; border: 0; }
   nav li { padding: 0; border: 0; }
   nav a, p > a { display: inline-flex; align-items: center; min-height: 2.5rem; }

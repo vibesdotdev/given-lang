@@ -37,7 +37,7 @@
 «if page.header»
 «show page.header as header»
 «end»
-<main use:keepPlace>
+<main {@attach keepPlace}>
   «if not page.header»
   «show title»
   «end»
@@ -45,6 +45,6 @@
   «show p as part»
   «end»
   «if page.refuses»
-  <p role="alert" use:why></p>
+  <p role="alert" {@attach why}></p>
   «end»
 </main>
