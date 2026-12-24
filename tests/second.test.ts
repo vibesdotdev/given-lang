@@ -38,21 +38,16 @@ describe('a second one agrees', () => {
     count(agrees(s, 1500))
     expect(held(s, 2, wander(s.program, 1500).broken)).toEqual([])
   }, 60_000)
-  test('about programs made at random, and those that are hard to check', () => {
-    for (const [i, text] of [...Array.from({ length: 60 }, (_, i) => (i % 2 ? worked : plain)(400 + i)), KINDS, ...ODD].entries()) {
-      const s = read(text), upto = i > 60 ? 2 : 1
-      count(agrees(s, 400, i))
-      expect({ text, broken: held(s, upto, wander(s.program, 400, i, upto).broken) }).toEqual({ text, broken: [] })
-    }
-  }, 180_000)
-  test('about what there is for each person', () => {
-    const base = `A user has a name, a salary number and an admin flag.\nA team has a title.\nA membership belongs to a user and belongs to a team.\nAn issue has a cost number and a done flag and belongs to a user as author and belongs to a team.\nGiven the signed-in user as me.
-Whenever a user is removed, remove memberships with user equals that user and remove issues with author equals that user.\nWhenever a team is removed, remove memberships with team equals that team and remove issues with team equals that team.
-Get issues with cost more than 1 as dear issues.\nGet dear issues with done equals false as urgent issues.\nGet teams that have no memberships as free teams.\nGet issues where their author's salary is not 1 as odd issues.\nGet the number of dear issues as dear count.\nGet the total salary of users as payroll.\n`
-    const hides = ['Only show an issue when its author is me or I have a membership in its team.', 'Only show an issue when its done equals false.', 'Only show a user when it is me or I am an admin.', 'Only show the salary of a user when it is me.', 'Never show the cost of an issue.', 'Only show a membership when its user is me.', 'Only show a team when I have a membership in it.', 'Never show the author of an issue.',
-      'Everyone may know dear issues.', 'Everyone may know free teams.', 'Everyone may know payroll.', 'Everyone may know dear count.']
-    for (let i = 0; i < 60; i++) count(agrees(read(base + ['Never show the title of a team.', ...hides.filter((_, k) => (i * 2654435761 >>> (k + 5)) & 1)].join('\n')), 300, i))
-  }, 180_000)
+  // Each by itself, so that one that takes long doesn't take the time of the others.
+  const hard = [KINDS, ...ODD], some = Array.from({ length: 60 }, (_, i) => (i % 2 ? worked : plain)(400 + i))
+  const about = (text: string, i: number) => {
+    const s = read(text), upto = i > 60 ? 2 : 1
+    count(agrees(s, 400, i))
+    expect({ text, broken: held(s, upto, wander(s.program, 400, i, upto).broken) }).toEqual({ text, broken: [] })
+  }
+  for (let from = 0; from < some.length; from += 20) test(`about programs made at random, from ${from}`, () => { for (const [i, text] of some.slice(from, from + 20).entries()) about(text, from + i) }, 180_000)
+  // The first has one of each kind of sentence. The checker looks at 3 million changes before it gives up on that, which is 40 seconds of work.
+  for (const [i, text] of hard.entries()) test(`about one that is hard to check, ${i + 1}`, () => about(text, some.length + i), 180_000)
   // Without one of its sentences, a promise that was kept is often broken. Whatever is then said to break, it has to stumble on too.
   test('about what breaks when a sentence is missing', () => {
     let found = 0

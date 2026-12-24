@@ -6,7 +6,7 @@ namespace given
 
 /// Something known. A text is its place in the program's list of texts, so that a world is only numbers.
 @derive(Copy, Eq, Hash)
-pub enum Lit { Nothing, Flag { value: bool }, Number { value: i64 }, Text { at: u64 }, One { set: u64, at: u64 } }
+pub enum Lit { Nothing, Flag { value: bool }, Number { value: i64 }, Text { at: u64 }, One { set: u64, at: u64 }, Day { n: i64 } } // Day: one that no text here is, counted as in calendar.blood
 
 /// Work with every name looked up. A set below `things.len()` is a table, and the rest are the named ones.
 @derive(Eq)
@@ -25,6 +25,9 @@ pub enum Calc {
     Some { set: u64, slot: u64, so: Calc },
     Count { set: u64, slot: u64, so: Calc },
     Else { a: Calc, b: Calc },
+    Later { unit: Span, by: i64, of: Calc },
+    First { unit: Span, of: Calc },
+    Days { from: Calc, to: Calc },
 }
 pub struct Which { set: u64, so: Calc }
 pub enum Does {
@@ -64,6 +67,7 @@ pub struct Machine {
     sees: Vec<MaySee> = [], // who_sees.blood
     open: OpenTo = OpenTo {},
     me: Option<u64>,
+    today: Option<u64> = .None, // the one thing that says what day it is
     most: i64 = ANY, // the furthest a number may go from zero by counting
     rounds: u64 = ROUNDS, // once something has been seen to go on and on, the next time takes less to believe
 }
@@ -180,6 +184,9 @@ priv fn Machine.calc(mut m: Machine, w: Work, mut known: Vec<Known>) -> Calc fai
             .Count { set: s, slot, so: m.calc(so, mut known)? }
         }
         .Else { a, b } => { let x = m.calc(a, mut known)?; .Else { a: move x, b: m.calc(b, mut known)? } }
+        .Later { unit, by, of } => .Later { unit, by, of: m.calc(of, mut known)? }
+        .First { unit, of } => .First { unit, of: m.calc(of, mut known)? }
+        .Days { from, to } => { let x = m.calc(from, mut known)?; .Days { from: move x, to: m.calc(to, mut known)? } }
     }
 }
 priv fn Machine.about(mut m: Machine, w: Work, row: Option<u64>, it: Option<u64>) -> Calc fails { Odd } {
@@ -255,6 +262,7 @@ pub fn Machine.new_with(c: Core, texts: Vec<str>) -> Machine fails { Odd } {
         m.looked.push(move looked)
         m.used.push(true)
     }
+    if c.today.is_some() { m.today = m.things.find_index { t => t.set == TODAY } }
     if c.me is .Some(x) { m.me = .Some(m.set_of(x)?) }
     for o in c.ones { m.ones.push(One { name: o.name.clone(), set: m.set_of(o.set)?, id: o.id }) }
     for o in c.outsides {
@@ -340,6 +348,11 @@ pub fn Machine.env(m: Machine) -> Vec<Lit> { Vec.filled<Lit>(m.slots.len(), .Not
 priv fn Machine.compare(m: Machine, op: Op, a: Lit, b: Lit) -> bool {
     if op == .Eq { return a == b }
     if op == .Ne { return a != b }
+    if a is .Day(_) || b is .Day(_) { // a day that is written and one that is worked out
+        let x = m.day(a) ?? { return b != .Text { at: 0 } && op is .Lt | .Le } // no day at all comes before every day, as its text does
+        let y = m.day(b) ?? { return op is .Gt | .Ge }
+        return match op { .Gt => x > y, .Lt => x < y, .Ge => x >= y, _ => x <= y }
+    }
     let how: Ordering = match (a, b) {
         (.Number(x), .Number(y)) => x.cmp(y)
         (.Text(x), .Text(y)) => m.texts[x].cmp(m.texts[y])
@@ -400,6 +413,14 @@ pub fn Machine.work(m: Machine, w: World, c: Calc, mut env: Vec<Lit>) -> Lit {
             .Number { value: n }
         }
         .Else { a, b } => { let x = m.work(w, a, mut env); if x == .Nothing { m.work(w, b, mut env) } else { x } }
+        .Later { unit, by, of } => if m.day(m.work(w, of, mut env)) is .Some(n) { m.dated(later(n, unit, by)) } else { .Nothing }
+        .First { unit, of } => if m.day(m.work(w, of, mut env)) is .Some(n) { m.dated(first_of(n, unit)) } else { .Nothing }
+        .Days { from, to } => {
+            let x = m.day(m.work(w, from, mut env))
+            let y = m.day(m.work(w, to, mut env))
+            if x is .Some(a) { if y is .Some(b) { return .Number { value: b - a } } }
+            .Nothing
+        }
     }
 }
 pub fn Machine.so(m: Machine, w: World, c: Calc, mut env: Vec<Lit>) -> bool { m.work(w, c, mut env) == .Flag { value: true } }

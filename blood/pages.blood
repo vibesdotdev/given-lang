@@ -79,13 +79,19 @@ fn Reader.starts_facts(r: Reader) -> bool {
     n > r.i + 6 && r.toks[n - 1].t == "page" && r.toks[n - 2].t == "its" && r.toks[n - 3].t == "on" && among(r.toks[n - 5].t, "each every") && r.toks[n - 6].t == "of"
 }
 fn Reader.facts(mut r: Reader) -> Meaning fails { Trouble } {
-    let fields: Vec<str> = []
-    loop { fields.push(r.word("a field")?); if !r.also() { break } }
+    let said: Vec<(str, bool)> = [] // how many of these, or a field
+    loop { if r.eat("number of") { r.any("their its"); said.push((r.set_name()?, true)) } else { said.push((r.word("a field")?, false)) }; if !r.also() { break } }
     r.expect("of")?
     r.i += 1
     let t = r.thing_named("a thing")?
-    for f in fields { if f != "id" { r.field(t, f, .Text)? } }
-    for i in 0..fields.len() { if fields.slice(0, i).contains(fields[i]) { fail r.not("${fields[i]} is there twice", "") } }
+    let fields: Vec<Column> = []
+    for x in said {
+        let f = x.0.clone()
+        if x.1 { fields.push(.Count { set: f, by: r.back(r.of(f), t)? }) }
+        else if r.spec.streak(r.name(t), f) is .Some(k) { fields.push(k.column()) }
+        else { if f != "id" { r.field(t, f, .Text)? }; fields.push(.Field { name: f }) }
+    }
+    for i in 0..said.len() { if said.slice(0, i).contains(said[i]) { fail r.not("${said[i].0} is there twice", "") } }
     r.eat("on its page")
     .Facts { thing: r.name(t), fields }
 }
@@ -222,7 +228,7 @@ pub fn Spec.astray(s: Spec) -> Vec<str> {
         let on = header.clone()
         on.append_cloned(all[seen[next]].parts)
         let to = s.goes_to(all, on)
-        for p in s.page { if p.m is .Facts { thing, fields } { if thing == all[seen[next]].thing { let t = s.thing(thing) ?? 0; for f in fields { if s.things[t].field(f) is .Some(x) { pages_for(all, x.to, mut to) } } } } }
+        for p in s.page { if p.m is .Facts { thing, fields } { if thing == all[seen[next]].thing { let t = s.thing(thing) ?? 0; for c in fields { if c is .Field { name: f } { if s.things[t].field(f) is .Some(x) { pages_for(all, x.to, mut to) } } } } } }
         for i in to { if !seen.contains(i) { seen.push(i) } }
         next += 1
     }
