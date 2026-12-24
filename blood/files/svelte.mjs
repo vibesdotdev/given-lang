@@ -53,7 +53,7 @@ function found(name, path, svelte) {
 
 const strip = (text) => (globalThis.Bun ? new Bun.Transpiler({ loader: 'ts', target: 'browser' }).transformSync(text) : module.stripTypeScriptTypes(text))
 
-/** Runs in the browser. `window.given`, on top of the generated code. `names` is what the code calls everything: see run.mjs. */
+/** Runs in the browser. `window.given`, on top of the generated code. `names` is what the code calls everything: see try.mjs. */
 function given(logic, names, again) {
   const things = Object.entries(names.things).map(([set, t]) => ({ ...t, set, table: logic[t.as], back: Object.fromEntries(Object.entries(t.fields).map(([f, c]) => [c, f])) }))
   const renamed = (row, to) => Object.fromEntries(Object.entries(row).map(([k, v]) => [to[k] ?? k, v]))

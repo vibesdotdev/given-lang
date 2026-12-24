@@ -4,7 +4,9 @@ namespace given.english
 // Whoever wrote one may have made a mistake or mean harm, so everything it says is held to its shape here, before anything is done with it.
 
 pub const MANIFEST: str = "target.json"
-const MADE_FOR: i64 = 3 // of a published program: see core.blood
+// The forms of a published program that there can be targets for: see core.blood. 4 is one with several pages or a form to change something.
+const OLDEST: i64 = 3
+const NEWEST: i64 = 4
 pub const ABLE: str = "rules keeping pages sections serving asking running reading"
 /// What it can do, as it is told.
 fn able(what: str) -> str {
@@ -17,16 +19,16 @@ fn able(what: str) -> str {
 /// One file that it writes, or one for "each" of a list. `by` is a pattern, and `copy` a file that is written as it is.
 pub struct Wrote { path: str, by: str = "", copy: str = "", each: str = "", so: str = "", alone: bool = false }
 /// Something that has to be on the computer: one of these programs, and at least this version of the first.
-pub struct Wants { programs: Vec<str>, least: str = "", name: str, from: str = "" }
+pub struct NeededProgram { programs: Vec<str>, least: str = "", name: str, from: str = "" }
 pub struct BuiltOn { name: str, version: str, at: str = "" }
 /// How to see what it wrote.
 pub struct Running { files: Vec<Wrote> = [], install: Vec<str> = [], installs: str = "", compiles: Vec<str> = [], start: Vec<str>, address: str = "", reloads: bool = false }
 /// How a page is put in a situation, to be looked at. Without anything to start, Given hands out the files itself.
 pub struct Looking { start: Vec<str> = [], address: str = "" }
 pub struct Kit {
-    name: str, version: str, can: Vec<str>, keeps: Vec<str> = [], on: Vec<BuiltOn> = [], patterns: str = "", files: Vec<Wrote> = [], program: Vec<str> = [], tell: str = ""
+    name: str, version: str, can: Vec<str>, form: i64 = 0, keeps: Vec<str> = [], on: Vec<BuiltOn> = [], patterns: str = "", files: Vec<Wrote> = [], program: Vec<str> = [], tell: str = ""
     inside: bool = false, // what writes it is still part of Given
-    needs: Vec<Wants> = [], run: Option<Running> = .None, look: Option<Looking> = .None
+    needs: Vec<NeededProgram> = [], run: Option<Running> = .None, look: Option<Looking> = .None
     at: str = "", all: Vec<File> = [], // the folder it is in, and everything there
     under: Vec<Kit> = [] // those it builds on, in the order of `on`
 }
@@ -202,10 +204,11 @@ pub fn read_kit(all: Vec<File>, at: str, called: str) -> Kit fails { Stopped } {
     if !is_target_name(k.name) { fail p.wrong("its \"name\" is \"${k.name}\". It should be small letters, numbers and -, such as \"my-target\".") }
     p.name = k.name.clone()
     if numbers_of(k.version).len() != 3 { fail p.wrong("its \"version\" is \"${k.version}\". It should be three numbers, such as \"0.1.0\".") }
-    let .Some(made_for) = given.member(v, "form") else { fail p.wrong("it doesn't say which \"form\" of a program it was made for. This given has form $MADE_FOR.") }
+    let .Some(made_for) = given.member(v, "form") else { fail p.wrong("it doesn't say which \"form\" of a program it was made for. This given has forms $OLDEST and $NEWEST.") }
     let form = given.number(made_for) ?? { fail p.wrong("\"form\" should be a number.") }
-    if form > MADE_FOR { fail p.wrong("${k.version} was made for form $form of a program, and this given has form $MADE_FOR. A newer given may know it.") }
-    if form < MADE_FOR { fail p.wrong("${k.version} was made for form $form of a program, and this given has form $MADE_FOR. It takes a newer version of ${k.name}.") }
+    if form > NEWEST { fail p.wrong("${k.version} was made for form $form of a program, and this given has forms $OLDEST and $NEWEST. A newer given may know it.") }
+    if form < OLDEST { fail p.wrong("${k.version} was made for form $form of a program, and this given has forms $OLDEST and $NEWEST. It takes a newer version of ${k.name}.") }
+    k.form = form
     for c in k.can { if !among(c, ABLE) { fail p.wrong("it says it can do \"$c\". What a target can do is: ${ABLE.replace(" ", ", ")}.") } }
     if k.can.is_empty() { fail p.wrong("it doesn't say what it \"can\" do: ${ABLE.replace(" ", ", ")}.") }
     if k.can.contains("serving") && k.keeps.is_empty() { fail p.wrong("it can be a server, and doesn't say what it \"keeps\" things in, such as [\"sqlite\"].") }
@@ -231,7 +234,8 @@ pub fn read_kit(all: Vec<File>, at: str, called: str) -> Kit fails { Stopped } {
         let .Object { keys, values } = w else { fail p.wrong("\"ways\" should say which there are of what: {\"component.list\": [\"cards\", \"table\"]}.") }
         for i in 0..keys.len() { for x in p.texts(w, keys[i], "\"ways\"")? {
             if way_called(x.split(" ")) != .Some(x.clone()) { fail p.wrong("\"$x\" can't be a way to show a list, as no sentence can say it.") }
-            if !k.has_pattern("${keys[i]}.${x.replace(" ", "-")}") { fail p.wrong("it says it can show a list as ${way_said(x)}, and there is no pattern ${keys[i]}.${x.replace(" ", "-")}.") }
+            // A program of its own shows it in its own way.
+            if given.member(v, "program").is_none() && !k.has_pattern("${keys[i]}.${x.replace(" ", "-")}") { fail p.wrong("it says it can show a list as ${way_said(x)}, and there is no pattern ${keys[i]}.${x.replace(" ", "-")}.") }
         } }
     }
     k.files = p.wrote(v, k, "files", me)?
@@ -246,7 +250,7 @@ pub fn read_kit(all: Vec<File>, at: str, called: str) -> Kit fails { Stopped } {
         p.only(x, "program or least name from", what)?
         let programs: Vec<str> = [p.text(x, "program", what)?]
         for o in p.texts(x, "or", what)? { programs.push(o.clone()) }
-        let n = Wants { programs, least: p.text(x, "least", what)?, name: p.text(x, "name", what)?, from: p.text(x, "from", what)? }
+        let n = NeededProgram { programs, least: p.text(x, "least", what)?, name: p.text(x, "name", what)?, from: p.text(x, "from", what)? }
         for w in n.programs { if !is_program(w) { fail p.wrong("$what has to be the name of a program: {\"program\": \"node\", \"name\": \"Node\", \"least\": \"22.18\"}.") } }
         if !n.least.is_empty() && numbers_of(n.least).is_empty() { fail p.wrong("it needs ${n.programs[0]} from \"${n.least}\", which is not a version, such as \"22.18\".") }
         if n.name.is_empty() { n.name = n.programs[0].clone() }
@@ -363,8 +367,8 @@ pub fn unpacked(text: [u8], name: str) -> Vec<File> fails { Stopped } {
 // ---- what it writes, and who tries it
 
 /// Of what it needs, only what `given build` runs: getting and starting an app takes more.
-fn Kit.to_build(k: Kit) -> Vec<Wants> { k.needs.filter { n => !k.program.is_empty() && n.programs.contains(k.program[0]) } }
-/// It and all it builds on, as made_with takes them.
+fn Kit.to_build(k: Kit) -> Vec<NeededProgram> { k.needs.filter { n => !k.program.is_empty() && n.programs.contains(k.program[0]) } }
+/// It and all it builds on, as made_from takes them.
 fn Kit.every(k: Kit, mut out: Vec<(str, Vec<File>)>) {
     if (out.any { x => x.0 == k.name }) { return }
     out.push((k.name.clone(), k.all.clone()))
@@ -379,7 +383,7 @@ fn Kit.units(k: Kit, spec: Spec, own: Vec<File>, ways: Vec<(str, str)>) -> Vec<F
     if !k.files.is_empty() { return held_inside(k.written(spec, own, ways)?, k.name)? }
     let out: Vec<File> = []
     for i in 0..k.under.len() { for f in k.under[i].units(spec, own, ways)? { out.push(File { path: if k.on[i].at.is_empty() { f.path.clone() } else { "${k.on[i].at}/${f.path}" }, text: f.text.clone() }) } }
-    if !k.program.is_empty() { for f in generated(spec, k.asked(), k.name)? { out.push(f.clone()) } }
+    if !k.program.is_empty() { spec.held_to_form(k.name, k.form >= 4 || !k.can.contains("pages"))?; if k.can.contains("pages") { let _ = spec.with_ways([(k.name.clone(), k.all.clone())], [], ways)? }; for f in generated(spec, k.asked(), k.name)? { out.push(f.clone()) } }
     held_inside(out, k.name)?
 }
 /// Who tries what was written, and where that is: the target itself, or else the one it builds on.
@@ -423,10 +427,10 @@ pub fn Kit.around(k: Kit, known: Vec<(str, given.patterns.Fact)>) -> Vec<File> f
 }
 
 /// How something is asked: a file that is run as it is, or an installed program with words after it.
-pub enum Who { Itself { path: str }, Words { words: Vec<str>, needs: Vec<Wants> } }
+pub enum Who { Itself { path: str }, Words { words: Vec<str>, needs: Vec<NeededProgram> } }
 
 /// Where the program by this name is, or another that does as well, or what is missing. Only `asking` runs anything: the program, to say its version.
-fn found_program(program: str, needs: Vec<Wants>, asking: bool) -> (str, str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+fn found_program(program: str, needs: Vec<NeededProgram>, asking: bool) -> (str, str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
     let first = std.sys.which(program, .AllowScripts) ?? ""
     let i = needs.find_index({ n => n.programs.contains(program) }) ?? { return (first.clone(), if first.is_empty() { "$program, which is not here" } else { "" }) }
     let n = needs[i].clone()
@@ -440,7 +444,7 @@ fn found_program(program: str, needs: Vec<Wants>, asking: bool) -> (str, str) ne
     ("", "${n.name}${if n.least.is_empty() { "" } else { " ${n.least} or later" }}, ${if old.is_empty() { "which is not here" } else { "and what is here is $old" }}${if n.from.is_empty() { "" } else { ": ${n.from}" }}")
 }
 /// Everything that is not on this computer.
-pub fn missing(needs: Vec<Wants>, asking: bool) -> Vec<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+pub fn missing(needs: Vec<NeededProgram>, asking: bool) -> Vec<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
     let out: Vec<str> = []
     for n in needs { let gone = found_program(n.programs[0], needs, asking).1.clone(); if !gone.is_empty() { out.push(gone) } }
     out

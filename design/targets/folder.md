@@ -26,7 +26,7 @@ A key that means nothing is refused too, as a misspelt one would otherwise do no
 |---|---|
 | `name` | small letters, numbers and `-` |
 | `version` | three numbers |
-| `form` | which form of a published program it was made for. This is `"given"` in what `given core` prints, now 3 |
+| `form` | which form of a published program it was made for. This is `"given"` in what `given core` prints: 3, or 4 when it has several pages or a form to change something. A target with pages that was made for 3 is refused for a program that is 4, so nothing is left out without a word |
 | `can` | what it can do, below |
 | `keeps` | what a server can keep things in: `["sqlite"]`. Has to be there with `serving` |
 | `on` | what it builds on, from which version, and in which folder that is written |
@@ -61,7 +61,7 @@ else's server, by asking that for changes), `running`, and `reading` (read code 
 - `install` runs when it never did, when one of those files changed, or when the folder `installs` is gone.
 - `compiles` says whether what is in a folder can be made into an app: it ends with 0, or says why not. A page that somebody edited can do what the sentences say and still have a bracket too few.
 - `start` keeps running. Its input ends when `given run` does, however that ended, and then it **has to stop by itself**.
-- `«port»` is one that was free, `«app»` the name of the app and `«built»` the folder. The address is always on this computer.
+- `«port»` is one that was free, `«app»` the name of the app and `«built»` the folder. The address is always on this computer. It is said once a page that is asked for there is answered with less than 500.
 - `reloads`: it notices new files by itself. Otherwise it is stopped and started again.
 
 A change to a sentence is checked, written to a folder aside, tried and compiled there, and only then goes where the app is read from. When something is wrong the app stays as it was.

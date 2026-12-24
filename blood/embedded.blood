@@ -785,7 +785,7 @@ function found(name, path, svelte) {
 
 const strip = (text) => (globalThis.Bun ? new Bun.Transpiler({ loader: 'ts', target: 'browser' }).transformSync(text) : module.stripTypeScriptTypes(text))
 
-/** Runs in the browser. `window.given`, on top of the generated code. `names` is what the code calls everything: see run.mjs. */
+/** Runs in the browser. `window.given`, on top of the generated code. `names` is what the code calls everything: see try.mjs. */
 function given(logic, names, again) {
   const things = Object.entries(names.things).map(([set, t]) => ({ ...t, set, table: logic[t.as], back: Object.fromEntries(Object.entries(t.fields).map(([f, c]) => [c, f])) }))
   const renamed = (row, to) => Object.fromEntries(Object.entries(row).map(([k, v]) => [to[k] ?? k, v]))
@@ -1250,14 +1250,15 @@ pub const TARGET_6: str = r#"«show says as about»
   import { why } from './page'
 
   let { id, by }: { id: number; by: string } = $props()
-  let open = $state(false)
+  let open = $state(0) // how often it was, and 0 while it is closed
   /** Only what someone typed. The other boxes follow what is so, and saving leaves them alone. */
   let typed: { «each f in fields»«camel f.name»?: «show f as kept»«between»; «end» } = $state({})
   let dialog: HTMLDialogElement | undefined = $state()
   const now = $derived($«show all as list».find((x) => x.id === id))
   const nothing = () => «bring "change" from "given"»(() => {}) // so that what was refused is no longer said
-  const start = () => { nothing(); typed = {}; open = true }
-  const end = () => { nothing(); typed = {}; open = false }
+  const start = () => { nothing(); typed = {}; open++ }
+  /** A browser says that it closed a moment after it did. Someone quick has it open again by then. */
+  const end = () => { if (dialog?.open) return; nothing(); typed = {}; open = 0 }
   function save(event: SubmitEvent) {
     event.preventDefault()
     if («bring "change" from "given"»(() => «show all as list».set((x) => x.id === id, { ...typed«each f in fields»«show f as counted»«end» }))) dialog?.close()
@@ -1265,7 +1266,7 @@ pub const TARGET_6: str = r#"«show says as about»
 </script>
 
 <button aria-haspopup="dialog" aria-describedby={by} onclick={start}>«html label»</button>
-{#if open && now}
+{#key open}{#if open && now}
   <dialog bind:this={dialog} aria-labelledby="{by}_form" onclose={end} {@attach opens(() => Object.keys(typed).length > 0)}>
     <p id="{by}_form">Change «if named»{now.«camel named» || '«thing» ' + id}«else»«thing» {id}«end»</p>
     <form onsubmit={save}>
@@ -1277,7 +1278,7 @@ pub const TARGET_6: str = r#"«show says as about»
       <button type="button" onclick={() => dialog?.close()}>Cancel</button>
     </form>
   </dialog>
-{/if}
+{/if}{/key}
 "#
 
 /// targets/svelte/patterns/component.form.svelte
@@ -1432,7 +1433,7 @@ pub const TARGET_10: str = r#"«show says as about»
         <th role="rowheader" scope="row" id="«show row»">«show first as cell»</th>
         «end»
         «each c in rest»
-        <td role="cell"«show c as side»><span class="label">«html c.label»</span> «show c as cell»</td>
+        <td role="cell"«show c as side»><span class="label">«html c.label»</span> <span>«show c as cell»</span></td>
         «end»
         «if controls»
         <td role="cell" class="does">
@@ -1464,6 +1465,7 @@ pub const TARGET_10: str = r#"«show says as about»
       .does { text-align: right; }
       .does button { white-space: nowrap; }
       .does > :not(dialog) { margin: .125rem 0 .125rem .5rem; }
+      td > span:empty::before { content: '—'; color: var(--quiet); }
       .label { display: none; }
       .nothing { border-top: 1px solid var(--line); color: var(--quiet); }
       .heard { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
