@@ -602,7 +602,14 @@ async function walk(tab, steps, trouble) {
     press: async ([place, keys]) => { const e = await ready(place); if (!e) throw new Error(`"${place.press}" can't be pressed.`); await press(e, keys) },
     // A button that can't be pressed is one way to not send something.
     try: async ([place]) => { const e = await ready(place); if (e) await press(e) },
-    tick: async ([place, on, keys]) => { const e = await hand(place); for (let i = 0; i < 2 && (await tab.evaluate((p) => look.on(p), place)) !== on; i++) await press(e, keys, 'Space') }, // twice for one that is neither yet
+    tick: async ([place, on, keys]) => {
+      const e = await hand(place)
+      const is = () => tab.evaluate((p) => look.on(p), place)
+      const was = await is()
+      if (was !== on) await press(e, keys, 'Space')
+      // One that was neither may need another press. Any other isn't looked for again: its line may be gone now, and rightly.
+      if (was === undefined && (await is()) !== on) await press(e, keys, 'Space')
+    },
     type: async ([place, text]) => { const e = await hand(place); await e.focus(); await e.fill(text) },
     choose: async ([place, option, nth]) => {
       const at = await tab.evaluate((x) => look.choice(...x), [place, option, nth])
@@ -822,6 +829,6 @@ pub struct Released { name: str, version: str, can: str, on: str, sha256: str }
 pub fn released() -> Vec<Released> {
     [
         Released { name: "svelte", version: "0.2.0", can: "rules pages finding running hiding", on: "typescript", sha256: "22ca267671fc727b5718f5808abdd5671d1ed06c5bf0c69de25f3eab124aab75" },
-        Released { name: "typescript", version: "0.1.0", can: "rules keeping hiding serving asking", on: "", sha256: "daa8f80d5a3e6de9b15fbd9d9a4858742c7d03c26bc32438bac8c9d2fdc3fdfc" }
+        Released { name: "typescript", version: "0.1.0", can: "rules keeping hiding serving asking", on: "", sha256: "20025b64d957cffcf43bbd949c73531a884b88cb1e4b98d8cc45e453c61e1671" }
     ]
 }

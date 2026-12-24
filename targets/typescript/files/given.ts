@@ -12,6 +12,8 @@ export class Refused extends Error {
 const LIMIT = 1000
 /** From here on numbers are no longer exact, so nothing that gets there can be kept. */
 const TOO_BIG = 'That makes a number too big to go on with.'
+/** Every number here is a whole one. A form asks for one by itself, and something else that adds or changes may not. */
+const NOT_WHOLE = 'That is not a whole number.'
 
 const tables: Table<any>[] = []
 const reactions: { set: Rows<any>; on: 'gains' | 'loses'; run: (it: any) => void }[] = []
@@ -431,9 +433,9 @@ function once(work: () => void, arriving?: Arriving, here = false, dry?: (start:
       const old = during(start, wrong)
       if (wrong().some((x) => !old.some((y) => y.id === x.id))) throw new Refused(why, statement)
     }
-    const exact = (x: unknown) => typeof x !== 'number' || Number.isSafeInteger(x)
     const old = new Set([...start.values()].flat())
-    if (tables.some((t) => t.rows.some((r) => !old.has(r) && !Object.values(r).every(exact))) || !totals.every((t) => exact(t.value))) throw new Refused(TOO_BIG)
+    const wrong = [...tables.flatMap((t) => t.rows.filter((r) => !old.has(r)).flatMap((r) => Object.values(r))), ...totals.map((t) => t.value)].filter((x) => typeof x === 'number' && !Number.isSafeInteger(x))
+    if (wrong.length) throw new Refused(wrong.some((x) => Number(x) % 1 !== 0) ? NOT_WHOLE : TOO_BIG)
     if (dry) { dry(start); throw DRY }
     store(came)
     if (here) for (const [t, all] of missing(start)) gone.set(t, new Set([...(gone.get(t) ?? []), ...all]))
