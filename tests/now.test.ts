@@ -20,7 +20,7 @@ export const does = (spec: Spec): unknown => {
   // The names that are made up along the way depend on how many came before.
   const named = (x: unknown): unknown => { const seen: string[] = []; return JSON.parse(canonical(x).replace(/"x\d+"/g, (v: string) => { if (!seen.includes(v)) seen.push(v); return `"v${seen.indexOf(v)}"` })) }
   const bare = <T extends object>(xs: T[]) => xs.map((x) => canonical(named(plain({ ...x, n: 0 }))))
-  const first = (kind: string) => ({ head: 0, header: 1, put: 3 })[kind] ?? 2 // these say the same wherever they are among the rest
+  const first = (kind: string) => ({ head: 0, header: 1, page: 1.5, 'page of': 1.5, put: 3 })[kind] ?? 2 // these say the same wherever they are among the rest
   return {
     ...rest, rules: bare(rest.rules), everys: bare(rest.everys), refuses: bare(rest.refuses),
     things: things.map((t) => canonical({ ...t, fields: t.fields.map(canonical).sort() })).sort(),
