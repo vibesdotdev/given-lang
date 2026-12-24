@@ -235,10 +235,11 @@ fn Spec.find_fact(s: Spec, t: Thing, set: str, id: str, order: Option<Order>, of
         if how == "search" { search = .Of([("label", fact("Search $set by ${listed(by.map { f => unhyphened(f) }, "and")}")), ("fields", .Many(by.map { f => s.field_fact(field_in(t, f)) }))]) }
         if how == "filter" { for f in by { filters.push(s.field_fact(field_in(t, f))) } }
     } }
+    if own.by != "id" { let g = field_in(t, own.by); if g.kind == .Ref && !names.contains(g.to) { names.push(g.to.clone()) } }
     let sorts = s.other_orders(set, own).map { o => s.sort_fact(t, o.by, o.down) }
     let looked = names.map { n => { let of: Vec<(str, given.patterns.Fact)> = []; if s.list_fact(s.named(n).plural) is .Of(l) { of = l }; of.push(("shown", if name_field(s.named(n)) is .Some(f) { fact(f.name) } else { NO })); given.patterns.Fact.Of(of) } }
     let narrows = !filters.is_empty() || search is .Of(_)
-    let by_day = sorts.any { x => given.patterns.kind_of(x) == "date" }
+    let by_day = (!sorts.is_empty() && own.by != "id" && field_in(t, own.by).kind == .Date) || (sorts.any { x => given.patterns.kind_of(x) == "date" })
     let asks = narrows || !sorts.is_empty()
     .Of([("at", fact(id)), ("of", of.clone()), ("label", fact("Find $set")), ("one", fact(s.one_said(set))), ("many", fact(set)), ("search", search), ("filters", .Many(filters)), ("sorts", .Many(sorts)), ("own", s.sort_fact(t, own.by, own.down)),
         ("step", step), ("names", .Many(looked)), ("by-day", .Yes(by_day)), ("narrows", .Yes(narrows)), ("asks", .Yes(asks))])

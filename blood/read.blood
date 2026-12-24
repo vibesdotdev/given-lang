@@ -1525,7 +1525,7 @@ fn Reader.edit(mut r: Reader) -> Meaning fails { Trouble } {
 }
 fn Reader.starts_order(r: Reader) -> bool {
     let k: u64 = if r.peek(0) == "," { 1 } else { 0 }
-    (r.sees(k, "newest oldest") && r.peek(k + 1) == "first") || (r.sees(k, "highest lowest") && r.peek(k + 2) == "first") || (r.peek(k) == "sorted" && r.peek(k + 1) == "by")
+    (r.sees(k, "newest oldest") && r.peek(k + 1) == "first") || (r.sees(k, "highest lowest earliest latest") && r.peek(k + 2) == "first") || (r.peek(k) == "sorted" && r.peek(k + 1) == "by")
 }
 /// ", newest first", ", highest price first" or ", sorted by title"
 fn Reader.order(mut r: Reader, t: u64) -> Order fails { Trouble } {
@@ -1535,11 +1535,15 @@ fn Reader.order(mut r: Reader, t: u64) -> Order fails { Trouble } {
     let text = way == "sorted"
     if text { r.expect("by")? }
     let by = r.word("a field")?
-    let want: given.Type = if text { .Text } else { .Number }
+    let want: given.Type = if text { .Text } else if among(way, "earliest latest") { .Date } else { .Number }
     let f = r.field(t, by, want)?
-    if f.kind != want { fail r.not("$by is not a ${kind_name(want)}, so it can't be put in order this way", if f.kind == .Number { "Say \"highest $by first\" or \"lowest $by first\"." } else if f.kind == .Text { "Say \"sorted by $by\"." } else { "Only text and numbers have an order." }) }
+    let fits = if text { f.kind == .Text || f.kind == .Choice || f.kind == .Ref } else { f.kind == want }
+    if !fits {
+        let how = match f.kind { .Number => "Say \"highest $by first\" or \"lowest $by first\".", .Date => "Say \"earliest $by first\" or \"latest $by first\".", .Flag => "What is only on or off has no order. Show two lists: those that are $by, and the rest.", _ => "Say \"sorted by $by\"." }
+        fail r.not("$by is ${if f.kind == .Ref { "what it belongs to" } else { an(kind_name(f.kind)) }}, so it can't be put in order this way", how)
+    }
     if !text { r.expect("first")? }
-    Order { by, down: way == "highest" }
+    Order { by, down: way == "highest" || way == "latest" }
 }
 
 /// What some words mean, if they are in the clear form.

@@ -17,20 +17,27 @@ fn Spec.edits(s: Spec) -> Vec<(Meaning, str)> {
 }
 pub fn Spec.has_edits(s: Spec) -> bool { !s.edits().is_empty() }
 /// What the button says. With more than one form for the same thing, each says what it is for.
-fn Spec.edit_label(s: Spec, t: Thing, fields: Vec<str>, all: Vec<(Meaning, str)>) -> str {
+fn Spec.edit_label(s: Spec, t: Thing, set: str, fields: Vec<str>, all: Vec<(Meaning, str)>) -> str {
+    if s.opened_by(set) is .Some(said) { return said }
     let same: u64 = 0
     for e in all { if e.0 is .Edit { set: other, .. } { if s.table(other).name == t.name { same += 1 } } }
     if same > 1 { "Change ${listed(fields.map { f => f.replace("-", " ") }, "and")}" } else { "Change" }
+}
+/// What the button says that opens the form to change one of these, when a sentence says so.
+fn Spec.opened_by(s: Spec, set: str) -> Option<str> {
+    if !(s.page.any { p => if p.m is .Put { spot, .. } { spot is .Behind { .. } } else { false } }) { return .None } // which is quick to see
+    for o in s.placed().opens { if o.0 == set { return .Some(o.1.clone()) } }
+    .None
 }
 /// `label` is what the button says, `named` the field that says which one it is, if there is one, and `list` those that it is for.
 fn Spec.edit_fact(s: Spec, m: Meaning, called: str, all: Vec<(Meaning, str)>) -> Vec<(str, given.patterns.Fact)> {
     let .Edit { set, fields } = m else { return [] }
     let t = s.table(set)
-    let label = s.edit_label(t, fields, all)
+    let label = s.edit_label(t, set, fields, all)
     let reads = Reads {}
     reads.list(t.plural)
     for f in fields { reads.field(s, field_in(t, f)) }
-    [("kind", fact(if s.page_of(t.name) { "edit.page" } else { "edit" })), ("called", fact(called)), ("label", fact(label)), ("says", s.says_fact([m.clone()])), ("list", s.list_fact(set)), ("all", s.list_fact(t.plural)), ("thing", fact(t.name)),
+    [("kind", fact(if s.page_of(t.name) && s.opened_by(set).is_none() { "edit.page" } else { "edit" })), ("called", fact(called)), ("label", fact(label)), ("says", s.says_fact([m.clone()])), ("list", s.list_fact(set)), ("all", s.list_fact(t.plural)), ("thing", fact(t.name)),
         ("named", if name_field(t) is .Some(f) { fact(f.name) } else { NO }), ("fields", .Many(fields.map { f => s.field_fact(field_in(t, f)) })), ("reads", s.reads_fact(reads))]
 }
 fn Spec.edit_facts(s: Spec) -> given.patterns.Fact { let all = s.edits(); .Many(all.map { e => given.patterns.Fact.Of(s.edit_fact(e.0, e.1, all)) }) }

@@ -48,6 +48,9 @@ calling = «if named»«safe camel thing».«camel named» || «end»`«thing» 
 naming.text = {«safe camel thing».«camel name» || `«thing» ${«safe camel thing».id}`}
 naming = «show this as cell»
 sorted.text = .toSorted((a, b) => a.«camel by».localeCompare(b.«camel by»))
+sorted.date = .toSorted((a, b) => «if down»b.«camel by».localeCompare(a.«camel by»)«else»(a.«camel by» || '9').localeCompare(b.«camel by» || '9')«end»)
+sorted.choice = .toSorted((a, b) => «show this as offered».indexOf(a.«camel by») - «show this as offered».indexOf(b.«camel by»))
+sorted.ref = .toSorted((a, b) => «if to.shown»($«show to as list».find((x) => x.id === a.«camel by»)?.«camel to.shown» ?? '').localeCompare($«show to as list».find((x) => x.id === b.«camel by»)?.«camel to.shown» ?? '')«else»a.«camel by» - b.«camel by»«end»)
 sorted = .toSorted((a, b) => «if down»b.«camel by» - a.«camel by»«else»a.«camel by» - b.«camel by»«end»)
 # Amounts are under each other in a table, to be compared.
 side.number =  class="amount"

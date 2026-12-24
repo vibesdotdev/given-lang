@@ -219,6 +219,7 @@ fn Json.shown(mut j: Json, x: Shown) {
         .Pages => { j.key("pages"); j.flag(true) }
         .Its { set, by } => { j.says("list", set); j.says("by", by) }
         .FormFor { thing, by } => { j.says("form", thing); j.says("by", by) }
+        .Change { set } => j.says("change", set)
     }
     j.close('}')
 }

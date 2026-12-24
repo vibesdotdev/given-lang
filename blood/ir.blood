@@ -92,6 +92,7 @@ pub enum Shown {
     Pages, // the links to them
     Its { set: str, by: str }, // on the page of each of something: only those that belong to it, by this field
     FormFor { thing: str, by: str }, // the same for what is added there
+    Change { set: str }, // the form to change one of these
 }
 /// Where it goes: layout.blood says what that comes to.
 @derive(Eq)

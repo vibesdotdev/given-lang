@@ -14,8 +14,9 @@ pub enum Unit {
 /// Two that can't both be so, or something that isn't there.
 pub struct Misplaced { n: str, why: str, hint: str }
 /// `parts`: of the first page, which is all of it when there are no others. `pages`: all of them, when sentences make some. `behind`: what
-/// opens with a button, and what that says.
-pub struct Placed { header: Vec<u64>, parts: Vec<Unit>, wrong: Option<Misplaced>, pages: Vec<Address> = [], behind: Vec<(u64, str)> = [] }
+/// opens with a button, and what that says. `opens`: the same for a form to change one of a set. `alone`: the thing and the label of buttons that
+/// are on the page of each, and not in every list.
+pub struct Placed { header: Vec<u64>, parts: Vec<Unit>, wrong: Option<Misplaced>, pages: Vec<Address> = [], behind: Vec<(u64, str)> = [], opens: Vec<(str, str)> = [], alone: Vec<(str, str)> = [] }
 
 /// More than this don't fit on a desktop.
 const BESIDE: u64 = 4
@@ -49,6 +50,7 @@ fn Spec.shown_said(s: Spec, x: Shown) -> str {
         .Pages => "the links to the pages"
         .Its { set, .. } => "its $set"
         .FormFor { thing, .. } => "the form to add ${an(thing)}"
+        .Change { set } => "the form to change ${an(s.one_said(set))}"
     }
 }
 /// The same without whose it is, as the sentence that shows it has it.
@@ -59,7 +61,7 @@ fn Spec.title(s: Spec) -> str { for p in s.page { if p.m is .Head { what, text, 
 
 /// The page while it is being put together. Everything has a number: first what there is in `Spec.page`, then the sections, and
 /// then each row of things beside each other. `held` has what is in each of them, and the last is the page itself.
-struct Moving { s: Spec, titles: Vec<str> = [], top: Vec<u64> = [], header: Vec<u64> = [], sections: Vec<Vec<u64>> = [], rows: Vec<Vec<u64>> = [], by: Vec<(u64, str)> = [], below: Vec<u64> = [], addresses: Vec<Address> = [], pages: Vec<Vec<u64>> = [], behind: Vec<(u64, str)> = [] }
+struct Moving { s: Spec, titles: Vec<str> = [], top: Vec<u64> = [], header: Vec<u64> = [], sections: Vec<Vec<u64>> = [], rows: Vec<Vec<u64>> = [], by: Vec<(u64, str)> = [], below: Vec<u64> = [], addresses: Vec<Address> = [], pages: Vec<Vec<u64>> = [], behind: Vec<(u64, str)> = [], opens: Vec<(str, str)> = [], alone: Vec<(str, str)> = [] }
 const SECTIONS: u64 = 100000
 const ROWS: u64 = 200000
 /// Which list a page is, after the page itself, the header and the sections.
@@ -73,6 +75,7 @@ fn Moving.find(m: Moving, n: str, x: Shown) -> u64 fails { Misplaced } {
         let i = m.titles.find_index({ t => t == title }) ?? { fail m.not(n, "there is no section called \"$title\"", "Say what is in it first: \"Put … in a section called \"$title\".\"") }
         return SECTIONS + i
     }
+    if x is .Change { .. } { fail m.not(n, "$said is where the one that it changes is, so it can't be put somewhere else", "It can go behind a button: \"Put $said behind a \"Change\" button.\"") }
     let found: Vec<u64> = []
     for i in 0..m.s.page.len() { if m.s.page[i].m.as_shown() == .Some(x.plain()) { found.push(i) } }
     if found.is_empty() { fail m.not(n, "the page doesn't show $said", "Say \"Show …\" first. Then it can be put somewhere.") }
@@ -140,6 +143,27 @@ fn Moving.onto(mut m: Moving, n: str, what: Vec<Shown>, page: str, thing: str) f
         m.by.push((id, n.clone()))
     }
 }
+/// Is this a button that each `thing` has? Then it is on the page of each now, and only there.
+fn Moving.each_ones(mut m: Moving, n: str, x: Shown, thing: str) -> bool fails { Misplaced } {
+    let .Button { label } = x else { return false }
+    if !(m.s.buttons.any { b => b.m.label == label && b.m.set.is_some() && m.s.table(b.m.set.clone() ?? "").name == thing }) { return false }
+    if (m.s.page.any { p => p.m.as_shown() == .Some(x.clone()) }) { fail m.not(n, "each $thing has a \"$label\" button and the page has one too, so I don't know which to put there", "Call one of them something else.") }
+    if m.alone.contains((thing.clone(), label.clone())) { fail m.not(n, "the \"$label\" button is there already", "") }
+    m.alone.push((thing.clone(), label.clone()))
+    true
+}
+/// The form to change one of a set opens with a button that says this.
+fn Moving.opened_by(mut m: Moving, n: str, x: Shown, set: str, label: str) fails { Misplaced } {
+    let said = m.s.shown_said(x)
+    let t = m.s.table(set)
+    let many: u64 = 0
+    for e in m.s.edits() { if e.0 is .Edit { set: of, .. } { if of == set { many += 1 } } }
+    if many > 1 { fail m.not(n, "there is more than one form to change ${an(m.s.one_said(set))}, so I don't know which one is behind it", "") }
+    for o in m.opens { if o.0 == set { fail m.not(n, "$said is behind the \"${o.1}\" button already", "") } }
+    let taken = (m.s.buttons.any { b => b.m.label == label && (if b.m.set is .Some(of) { m.s.table(of).name == t.name } else { false }) }) || (m.opens.any { o => o.1 == label && m.s.table(o.0).name == t.name })
+    if taken { fail m.not(n, "each ${t.name} has a \"$label\" button already", "Call this one something else, or nobody could tell them apart.") }
+    m.opens.push((set.clone(), label.clone()))
+}
 /// The section, header or page that all of these are in.
 fn Moving.together(m: Moving, n: str, ids: Vec<u64>, how: str) -> u64 fails { Misplaced } {
     let at = m.within(ids[0])
@@ -190,10 +214,11 @@ fn Moving.follow(mut m: Moving) fails { Misplaced } {
     for p in m.s.page.clone() { if p.m is .Put { what, spot } { match spot { .Header => m.into(p.n, what, .None)?, .Section { title } => m.into(p.n, what, .Some(title.clone()))?, _ => {} } } }
     for p in m.s.page.clone() { if p.m is .Put { what, spot } { match spot {
         .On { page } => m.onto(p.n, what, page, "")?
-        .Of { thing } => m.onto(p.n, what, "", thing)?
+        .Of { thing } => { let rest: Vec<Shown> = []; for x in what { if !m.each_ones(p.n, x, thing)? { rest.push(x.clone()) } }; m.onto(p.n, rest, "", thing)? }
         .Behind { label } => {
-            for x in what { if !(x is .Form { .. }) { fail m.not(p.n, "only a form can be behind a button", "It is \"the form to add …\" that opens.") } }
-            for id in m.ids(p.n, what)? {
+            for x in what { if !(x is .Form { .. } | .Change { .. }) { fail m.not(p.n, "only a form can be behind a button", "It is \"the form to add …\" or \"the form to change …\" that opens.") } }
+            for x in what { if x is .Change { set } { m.opened_by(p.n, x, set, label)? } }
+            for id in m.ids(p.n, what.filter { x => !(x is .Change { .. }) })? {
                 for b in m.behind { if b.0 == id { fail m.not(p.n, "this form is behind the \"${b.1}\" button already", "") } }
                 if (m.s.page.any { q => q.m.as_shown() == .Some(.Button { label: label.clone() }) }) || (m.behind.any { b => b.1 == label }) { fail m.not(p.n, "there is a \"$label\" button already", "Call this one something else, or nobody could tell them apart.") }
                 m.behind.push((id, label.clone()))
@@ -232,7 +257,7 @@ pub fn Spec.placed(s: Spec) -> Placed {
         if first.is_none() && (!parts.is_empty() || (m.addresses.all { a => !a.thing.is_empty() })) { pages.push(Address { n: "", name: "", at: "/", parts: parts.clone() }) }
         for i in 0..m.addresses.len() { pages.push(Address { parts: if first == Option.Some(i) { parts.clone() } else { m.units(m.pages[i]) }, ..m.addresses[i].clone() }) }
     }
-    Placed { header: m.header.clone(), parts, wrong, pages, behind: m.behind.clone() }
+    Placed { header: m.header.clone(), parts, wrong, pages, behind: m.behind.clone(), opens: m.opens.clone(), alone: m.alone.clone() }
 }
 /// The same parts without what holds them, in the order they are read, and with the sections among them, which have no place in `Spec.page`.
 fn Placed.flat(p: Placed) -> Vec<Unit> {
@@ -313,6 +338,7 @@ fn Reader.on_page(mut r: Reader) -> Shown fails { Trouble } {
         .Form { thing } => { names.push("form to add $thing"); all.push(x.clone()) }
         _ => {}
     } } }
+    for e in r.spec.edits() { if e.0 is .Edit { set, .. } { let x = Shown.Change { set: set.clone() }; if !all.contains(x) { names.push("form to change ${r.spec.one_said(set)}"); all.push(x) } } }
     let i = r.named(names, true) ?? { fail r.not("the page doesn't show what comes ${r.at()}", if names.is_empty() { "Say \"Show …\" first. Then it can be put somewhere." } else { "It shows ${listed(all.map { x => r.spec.shown_said(x) }, "and")}, and more in quotes, as in: the \"Remove\" button." }) }
     all[i].clone()
 }

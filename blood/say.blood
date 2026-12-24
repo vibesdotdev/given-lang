@@ -10,6 +10,8 @@ pub fn an(word: str) -> str {
     let not = starts_as(w, "eu one- once use usa usi usu uta ute uti uto uni ura uri url ure") && !starts_as(w, "unin unim unid") || w == "one"
     if vowel && !not { "an $word" } else { "a $word" }
 }
+/// `a "Return"`, `an "Undo"`
+fn a_quoted(label: str) -> str { "${if an(label).starts_with("an ") { "an" } else { "a" }} \"$label\"" }
 priv fn starts_as(word: str, ways: str) -> bool { for x in ways.split(" ") { if word.starts_with(x) { return true } }; false }
 fn listed(xs: Vec<str>, last: str) -> str {
     if xs.len() < 2 { return std.text.join(xs, "") }
@@ -379,11 +381,11 @@ fn Spec.sentence(s: Spec, as_meant: Meaning) -> str {
         .Edit { set, fields } => "show a form to change ${an(s.one_said(set))} with ${listed(fields, "and")}"
         .Seek { set, how, by, step } => s.seek_said(set, how, by, step)
         .Button { m } => {
-            let .Some(set) = m.set else { return "show a \"${m.label}\" button to ${s.effects_said(m.does, "")}" }
+            let .Some(set) = m.set else { return "show ${a_quoted(m.label)} button to ${s.effects_said(m.does, "")}" }
             let who = s.thing_said(set)
-            "each $who in $set has a \"${m.label}\" button to ${s.effects_said(m.does, who)}"
+            "each $who in $set has ${a_quoted(m.label)} button to ${s.effects_said(m.does, who)}"
         }
-        .Link { label, to } => "show a \"$label\" link to \"$to\""
+        .Link { label, to } => "show ${a_quoted(label)} link to \"$to\""
         .Links => "show links to the sections"
         .Page { name, at } => "show a page called \"$name\" at \"$at\""
         .PageOf { thing, at, by } => "each $thing has a page at \"${if at == "/" { "" } else { at }}/\" followed by its $by"
@@ -392,7 +394,7 @@ fn Spec.sentence(s: Spec, as_meant: Meaning) -> str {
         .Mark { set, colour } => "$set are $colour"
         .Ask { thing } => "ask before removing ${an(thing)}"
         .Header { stays } => "show a header ${if stays { "that stays " } else { "" }}at the top"
-        .Put { what, spot } => "put ${listed(what.map { x => s.shown_said(x) }, "and")} ${match spot { .Header => "in the header", .Section { title } => "in a section called \"$title\"", .Beside => "beside each other", .Below { what: x } => "below ${s.shown_said(x)}", .On { page } => "on the page \"$page\"", .Of { thing } => "on the page of each $thing", .Behind { label } => "behind a \"$label\" button" }}"
+        .Put { what, spot } => "put ${listed(what.map { x => s.shown_said(x) }, "and")} ${match spot { .Header => "in the header", .Section { title } => "in a section called \"$title\"", .Beside => "beside each other", .Below { what: x } => "below ${s.shown_said(x)}", .On { page } => "on the page \"$page\"", .Of { thing } => "on the page of each $thing", .Behind { label } => "behind ${a_quoted(label)} button" }}"
         .Example { m } => {
             let steps: Vec<str> = []
             for x in m.does { steps.push(s.step_said(x)) }
@@ -409,5 +411,9 @@ fn Spec.sentence(s: Spec, as_meant: Meaning) -> str {
 fn Spec.field_kind(s: Spec, set: str, field: str) -> given.Type { if s.of(set) is .Some(t) { if s.things[t].field(field) is .Some(f) { return f.kind } }; .Text }
 fn Spec.order_said(s: Spec, set: str, o: Order) -> str {
     if o.by == "id" { return if o.down { "newest first" } else { "oldest first" } }
-    if s.field_kind(set, o.by) == .Text { "sorted by ${o.by}" } else { "${if o.down { "highest" } else { "lowest" }} ${o.by} first" }
+    match s.field_kind(set, o.by) {
+        .Number => "${if o.down { "highest" } else { "lowest" }} ${o.by} first"
+        .Date => "${if o.down { "latest" } else { "earliest" }} ${o.by} first"
+        _ => "sorted by ${o.by}"
+    }
 }

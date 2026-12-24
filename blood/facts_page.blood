@@ -161,8 +161,8 @@ fn Spec.room(s: Spec, t: Thing, set: str, fields: Vec<Column>, named: bool) -> u
     for i in 0..fields.len() { room += s.letters_in(t, fields[i], named && i == 0) }
     let does: Vec<(str, u64)> = []
     for x in s.statements { if x.forgotten_by == 0 { for y in x.meanings { if y is .Input { set: of, field } { does.push((of.clone(), field.len + A_BOX + BETWEEN)) } } } }
-    for b in s.buttons { if b.m.set is .Some(of) { does.push((of.clone(), b.m.label.len + AROUND + (if b.m.only_removes() { 3 } else { 0 }))) } }
-    if !s.page_of(t.name) { for e in s.edits() { if e.0 is .Edit { set: of, .. } { does.push((of.clone(), "Change ".len + t.name.len + AROUND)) } } }
+    for b in s.buttons { if b.m.set is .Some(of) { if !s.is_alone(t, b.m) { does.push((of.clone(), b.m.label.len + AROUND + (if b.m.only_removes() { 3 } else { 0 }))) } } }
+    if !s.page_of(t.name) { for e in s.edits() { if e.0 is .Edit { set: of, .. } { does.push((of.clone(), (if s.opened_by(of) is .Some(x) { x.len } else { "Change ".len + t.name.len }) + AROUND)) } } }
     let some: u64 = 0 // the widest of what only some of them have, as they seldom have all of those
     for d in does { if s.table(d.0).name == t.name { if d.0 == set || d.0 == t.plural { room += d.1 } else if d.1 > some { some = d.1 } } }
     room + some
@@ -182,7 +182,7 @@ fn Spec.show_fact(s: Spec, m: Meaning, called: str, level: u64, below: bool, way
     // Where a mark goes when no name is first.
     for i in 0..rest.len() { if rest[i] is .Of(parts) { let own = parts.clone(); own.push(("starts", .Yes(!named && i == 0))); rest[i] = .Of(own) } }
     let onlys: Vec<str> = []
-    let controls = s.controls_fact(t, set, mut said, mut onlys)
+    let controls = s.controls_fact(t, set, false, mut said, mut onlys)
     if !s.page_of(t.name) { controls.append_move(s.edit_controls(t, set, mut said, mut onlys)) } // or it is on that page
     let marks = s.marks_fact(t, set, mut said, mut onlys)
     let reads = Reads {}
@@ -192,12 +192,14 @@ fn Spec.show_fact(s: Spec, m: Meaning, called: str, level: u64, below: bool, way
     let find = s.find_fact(t, set, file_name(pascal(called)), order, of, mut reads)
     for x in s.seeks(set) { said.push(x.m.clone()) }
     let sorted = NO
-    if order is .Some(o) { sorted = .Of([("by", fact(o.by)), ("kind", fact(if o.by == "id" { "number" } else { kind_name(field_in(t, o.by).kind) })), ("down", .Yes(o.down))]) }
+    if order is .Some(o) { sorted = s.sort_fact(t, o.by, o.down); if o.by != "id" { reads.field(s, field_in(t, o.by)) } }
     .Of([("kind", fact(way)), ("called", fact(called)), ("label", fact(heading(set))), ("id", fact(file_name(pascal(called)))), ("level", fact("$level")), ("below", .Yes(below)), ("says", s.says_fact(said)), ("list", s.list_fact(set)), ("all", s.list_fact(t.plural)),
         ("thing", fact(t.name)), ("room", fact("${s.room(t, set, fields, named)}")), ("first", first), ("rest", .Many(rest)), ("marks", marks), ("controls", .Many(controls)), ("of", of.clone()), ("to", s.own_page(t.name)), ("order", sorted), ("find", find), ("reads", s.reads_fact(reads))])
 }
+/// Is this button on the page of each, and nowhere else?
+fn Spec.is_alone(s: Spec, t: Thing, b: Button) -> bool { s.page_of(t.name) && s.placed().alone.contains((t.name.clone(), b.label.clone())) }
 /// What each line of the list `set` has to press and to fill in, and the page of each as well. `onlys`: the lists that say which lines.
-fn Spec.controls_fact(s: Spec, t: Thing, set: str, mut said: Vec<Meaning>, mut onlys: Vec<str>) -> Vec<given.patterns.Fact> {
+fn Spec.controls_fact(s: Spec, t: Thing, set: str, page: bool, mut said: Vec<Meaning>, mut onlys: Vec<str>) -> Vec<given.patterns.Fact> {
     let controls: Vec<given.patterns.Fact> = []
     for x in s.statements {
         if x.forgotten_by > 0 { continue }
@@ -210,7 +212,7 @@ fn Spec.controls_fact(s: Spec, t: Thing, set: str, mut said: Vec<Meaning>, mut o
     for i in 0..s.buttons.len() {
         let b = s.buttons[i].m.clone()
         let .Some(of) = b.set else { continue }
-        if s.table(of).name != t.name { continue }
+        if s.table(of).name != t.name || (!page && s.is_alone(t, b)) { continue }
         said.push(.Button { m: b.clone() })
         if of != set && of != t.plural { onlys.push(of.clone()) }
         controls.push(.Of([("kind", fact("press")), ("label", fact(b.label)), ("button", s.button_fact(i)), ("removes", .Yes(b.only_removes())), ("only", s.only_fact(of, set, t))]))
@@ -264,7 +266,7 @@ pub fn Spec.page_facts(s: Spec, ways: Vec<(str, str)> = []) -> given.patterns.Fa
     let places: Vec<str> = []
     for p in s.places() { if !places.contains(p.1) { places.push(p.1.clone()) } }
     .Of([("title", fact(s.title())), ("look", if s.style is .Some(x) { x.look_fact(s.mark_colours()) } else { NO }), ("head", s.head_fact()), ("says", s.says_fact(laid)), ("header", header), ("parts", .Many(parts)), ("reads", s.reads_fact(d.reads)), ("words", page_words()),
-        ("lists", .Many(d.lists.clone())), ("forms", .Many(d.forms.clone())), ("pieces", .Many(d.pieces.clone())), ("edits", s.edit_facts()), ("finds", .Yes(!s.all_seeks().is_empty())), ("pages", .Many(told)), ("start", start), ("unnamed", .Yes(pages.all.len() > 0 && pages.all[pages.start].name.is_empty())), ("confirms", s.asked_first()), ("keeps", .Yes(keeps)), ("inlists", .Yes(s.edits().any { e => if e.0 is .Edit { set, .. } { !s.page_of(s.table(set).name) } else { false } })), ("shows", .Yes(keeps || asks_first)), ("home", fact(if pages.all.is_empty() { "" } else { s.page_label(pages.all[pages.start]) })), ("opens", .Yes(s.has_edits() || keeps || asks_first)),
+        ("lists", .Many(d.lists.clone())), ("forms", .Many(d.forms.clone())), ("pieces", .Many(d.pieces.clone())), ("edits", s.edit_facts()), ("finds", .Yes(!s.all_seeks().is_empty())), ("pages", .Many(told)), ("start", start), ("unnamed", .Yes(pages.all.len() > 0 && pages.all[pages.start].name.is_empty())), ("confirms", s.asked_first()), ("keeps", .Yes(keeps)), ("inlists", .Yes(s.edits().any { e => if e.0 is .Edit { set, .. } { !s.page_of(s.table(set).name) || s.opened_by(set).is_some() } else { false } })), ("shows", .Yes(keeps || asks_first)), ("home", fact(if pages.all.is_empty() { "" } else { s.page_label(pages.all[pages.start]) })), ("opens", .Yes(s.has_edits() || keeps || asks_first)),
         ("refuses", .Yes(!s.said_guards().is_empty() || !s.refuses.is_empty())), ("clock", .Yes(!s.everys.is_empty() || s.knows_today())), ("places", .Many(places.map { x => fact(x) })),
         ("asks", .Many(s.outsides.map { o => given.patterns.Fact.Of([("by", fact(o.m.by)), ("thing", fact(o.m.thing))]) }))])
 }

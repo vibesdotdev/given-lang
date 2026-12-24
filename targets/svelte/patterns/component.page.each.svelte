@@ -4,6 +4,9 @@
   «each x in pieces»
   import «pascal x.called» from './«pascal x.called».svelte'
   «end»
+  «each e in opened»
+  import «pascal e.called» from './«pascal e.called».svelte'
+  «end»
   «each e in edits»
   import «pascal e.called» from './«pascal e.called».svelte'
   «end»

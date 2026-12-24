@@ -1320,7 +1320,7 @@ fn Way.tell(mut w: Way, what: str, sum: Vec<str>, g: Group) {
     if w.spec.number_at(name).is_none() { w.say(.Number { m: Number { name: name.clone(), of: Some { from: g.from.clone(), so: g.so.clone() }, sum: sum.clone() } }) }
     w.say(.Tell { number: name })
 }
-fn Way.order_next(w: Way) -> bool { w.sees(0, "newest oldest highest lowest sorted by from largest smallest most least") || measured(w.peek(0), "est").is_some() }
+fn Way.order_next(w: Way) -> bool { w.sees(0, "newest oldest highest lowest sorted by from largest smallest most least earliest latest soonest") || (w.sees(0, "in") && w.peek(1) == "order") || measured(w.peek(0), "est").is_some() }
 /// "newest first", "sorted by title", "by size, from largest to smallest", "highest price first"
 fn Way.order(mut w: Way, t: u64) -> Order fails { Trouble } {
     w.any("with")
@@ -1340,10 +1340,24 @@ fn Way.order(mut w: Way, t: u64) -> Order fails { Trouble } {
         w.must(f.kind == .Number && w.eat("first"))?
         return Order { by: f.name, down }
     }
-    w.any("sorted")
-    w.must(w.eat("by"))?
+    if w.any("earliest latest soonest") {
+        let down = w.toks[w.i - 1].t == "latest"
+        let days = w.spec.things[t].fields.filter { f => f.kind == .Date }
+        if w.eat("first") { w.must(days.len() == 1)?; w.because("By ${days[0].name}"); return Order { by: days[0].name.clone(), down } }
+        let f = w.field(t)?
+        w.must(f.kind == .Date && w.eat("first"))?
+        return Order { by: f.name, down }
+    }
+    if !w.eat("in order of") { w.any("sorted ordered"); w.must(w.eat("by"))? }
     let f = w.field(t)?
-    if f.kind == .Text { return Order { by: f.name, down: false } }
+    if f.kind == .Text || f.kind == .Choice || f.kind == .Ref { return Order { by: f.name, down: false } }
+    if f.kind == .Date {
+        w.eat(",")
+        w.eat("from")
+        if w.any("latest") { if w.eat("to") { w.must(w.any("earliest"))? } else { w.eat("first") }; return Order { by: f.name, down: true } }
+        if w.any("earliest soonest") { if w.eat("to") { w.must(w.any("latest"))? } else { w.eat("first") } }
+        return Order { by: f.name, down: false }
+    }
     w.must(f.kind == .Number)?
     w.eat(",")
     w.eat("from")
@@ -1452,6 +1466,8 @@ fn Way.placed(mut w: Way) fails { Trouble } {
     let at = w.i
     if w.pick(2) == 0 { return w.bar()? }
     w.i = at
+    if w.only_on_its_page()? { return }
+    w.i = at
     let what: Vec<Shown> = []
     let its: Vec<bool> = []
     loop { its.push(w.any("its their")); what.push(w.on_page()?); if !w.any(", and") { break }; let _ = w.eat("and") }
@@ -1499,6 +1515,27 @@ fn Way.on_which(mut w: Way, what: Vec<Shown>, its: Vec<bool>) fails { Trouble } 
     }
     let t = w.whose_page()?
     w.shows_of(t, what, its)?
+}
+/// `the "Remove" button of each card only on its page`, `the "Remove" button should only be on the page of each card`
+fn Way.only_on_its_page(mut w: Way) -> bool fails { Trouble } {
+    w.any("only")
+    if !(w.i + 1 < w.end && w.toks[w.i].quoted && w.toks[w.i + 1].t == "button") { return false }
+    let label = w.toks[w.i].raw.clone()
+    w.i += 2
+    let after = w.i
+    let whose: Option<u64> = .None
+    if w.any("of for on") && w.any("each every all") { let g = w.described()?; w.must(g.so.is_empty())?; whose = .Some(g.t) } else { w.i = after }
+    w.any("should must will")
+    w.any("only")
+    if w.any("go goes be is are sit sits stand stands appear appears shown show") { w.any("only"); w.any("shown placed put") }
+    w.any("only")
+    if !w.any("on") { return false }
+    if whose.is_some() { if !(w.eat("its page") || w.eat("their page") || w.eat("its own page") || w.eat("their own page")) { return false } }
+    else { if !(w.eat("page of") || w.sees(0, "each every all")) { return false }; w.i = if w.sees(0, "each every all") && w.i > 0 && w.toks[w.i - 1].t == "of" { w.i - 2 } else { w.i }; whose = .Some(w.whose_page()?) }
+    let t = whose ?? 0
+    if !w.done() || !(w.spec.buttons.any { b => b.m.label == label && b.m.set.is_some() && w.spec.table(b.m.set.clone() ?? "").name == w.spec.things[t].name }) { return false }
+    w.say(.Put { what: [.Button { label }], spot: .Of { thing: w.spec.things[t].name.clone() } })
+    true
 }
 /// "The page of each issue", "each issue's page"
 fn Way.whose_page(mut w: Way) -> u64 fails { Trouble } {
@@ -1679,6 +1716,10 @@ fn Way.on_page(mut w: Way) -> Shown fails { Trouble } {
             _ => []
         }
         for n in names { w.i = from; if w.eat(n) && w.i > far { far = w.i; best = .Some(x.clone()) } }
+    } }
+    for e in w.spec.edits() { if e.0 is .Edit { set, .. } {
+        let one = w.spec.one_said(set)
+        for n in ["form to change $one", "form to edit $one", "form for changing $one", "form for editing $one"] { w.i = from; if w.eat(n) && w.i > far { far = w.i; best = .Some(.Change { set: set.clone() }) } }
     } }
     w.i = far
     let .Some(x) = best else { w.i = from; fail w.lost() }
