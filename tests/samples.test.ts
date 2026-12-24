@@ -51,10 +51,10 @@ test('the generated TypeScript has no type errors', () => {
 
 /** Generated code, lifted, says the same as the sentences it came from. */
 function comesBack(spec: Spec, made: Record<string, string>, withPage: boolean) {
-  const back = lift(Object.entries(made).filter(([f]) => !/(^|\/)(given|seen|shown|store|sources?|page)\.ts$/.test(f)).map(([path, text]) => ({ path, text })))
+  const back = lift(Object.entries(made).filter(([f]) => !/(^|\/)(given|day|seen|shown|store|sources?|page)\.ts$/.test(f)).map(([path, text]) => ({ path, text })))
   const gone = ['never', 'atmost', 'example', ...(withPage ? [] : ['head', 'header', 'show', 'tell', 'value', 'form', 'input', 'link', 'links', 'put'])] // checked, but not in the code
   const want = inForce(spec).filter((m) => !gone.includes(m.kind)) as Meaning[]
-  const sorted = (ms: Meaning[]) => ms.map(canonical).sort()
+  const sorted = (ms: Meaning[]) => ms.map((m) => canonical(m.kind === 'told' ? { ...m, of: '' } : m)).sort() // statements have other numbers in a draft
   expect(sorted(back.meanings)).toEqual(sorted(want))
   expect(back.unknown).toEqual([])
 }

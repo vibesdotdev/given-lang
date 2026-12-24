@@ -5,7 +5,7 @@ It reads {"program", "seed", "steps", "most", "strict"} and answers {"cases": [{
 got there}}. A walk starts again now and then, and never goes on from more than `most` of anything. A program refuses what would leave
 something that belongs to nothing. If not `strict` it is let through, and the program may stop and start again: that is how a check
 finds out that nothing in the sentences sees to it."""
-import copy, datetime, itertools, json, random, sys
+import calendar, copy, datetime, itertools, json, random, sys
 
 class Refused(Exception): pass
 class Endless(Exception): pass
@@ -42,11 +42,25 @@ def work(e, world, names):
     if op == "divides":
         x = go(e["of"])
         return x is not None and x % e["by"] == 0
+    if op in ("later", "first"):
+        d = day(go(e["of"]))
+        return None if d is None else (later if op == "later" else first)(d, e["unit"], e.get("by"))
+    if op == "days":
+        a, b = day(go(e["from"])), day(go(e["to"]))
+        return None if a is None or b is None else (b - a).days
     a, b = go(e["a"]), go(e["b"])
     if op == "else": return b if a is None else a
     if a is None or b is None: return None if op in ("plus", "minus", "times") else False
     return {"eq": lambda: a == b, "ne": lambda: a != b, "gt": lambda: a > b, "lt": lambda: a < b, "ge": lambda: a >= b, "le": lambda: a <= b,
             "plus": lambda: a + b, "minus": lambda: a - b, "times": lambda: a * b}[op]()
+
+def later(d, unit, by):
+    try:
+        if unit == "day": return str(d + datetime.timedelta(by))
+        y, m = divmod(d.year * 12 + d.month - 1 + by, 12)
+        return str(datetime.date(y, m + 1, min(d.day, calendar.monthrange(y, m + 1)[1])))
+    except (ValueError, OverflowError, calendar.IllegalMonthError): return None
+def first(d, unit, _): return str(d - datetime.timedelta(d.weekday()) if unit == "week" else d.replace(day=1) if unit == "month" else d.replace(month=1, day=1))
 
 def members(name, world, names):
     if name in THINGS: return world[name]
@@ -152,7 +166,7 @@ def after(world, me, change):
 
 said = {"number": {0, 1, 2}, "text": {"", "a", "b"}, "date": {"2026-01-01", "2026-01-02"}}
 def day(x):
-    try: return datetime.date.fromisoformat(x)
+    try: return datetime.date.fromisoformat(x) if x and len(x) == 10 else None
     except ValueError: return None
 def look(x):
     """Every value the sentences say, and the ones just beside it, because that is where things turn."""
@@ -162,6 +176,7 @@ def look(x):
         elif x.get("op") == "text" and day(x["value"]): said["date"] |= {str(day(x["value"]) + datetime.timedelta(d)) for d in (-1, 0, 1)}
         elif x.get("op") == "text": said["text"].add(x["value"])
         for y in x.values(): look(y)
+if "today" in P: said["date"] = {"", "2028-02-27", "2028-02-28", "2028-02-29", "2028-03-01", "2028-03-07"}
 look([P[k] for k in ("sets", "numbers", "guards", "refuses", "rules", "everys", "buttons", "promises")] + [P.get("sees", [])])
 said = {k: sorted(v) for k, v in said.items()}
 
@@ -174,8 +189,11 @@ def value(f, world):
 
 def some_change(world):
     ones = {s for s, t in THINGS.items() if "start" in t}
+    if "today" in P and (dice.random() < .2 or not world["today"][0]["day"]): # days only ever go on
+        now = day(world["today"][0]["day"])
+        return {"do": "set", "set": "today", "id": 1, "with": {"day": str(now + datetime.timedelta(dice.choice([1, 1, 1, 7]))) if now else "2028-02-26"}}
     can = [("tick", i) for i in range(len(P["everys"]))] + [("press", i) for i in range(len(P["buttons"]))] * 2
-    for s in THINGS: can += ([("add", s)] * 3 if s not in ones and len(world[s]) < MOST else []) + ([("remove", s)] if s not in ones and world[s] else []) + ([("set", s)] * 3 if world[s] and THINGS[s]["fields"] else [])
+    for s in THINGS: can += ([("add", s)] * 3 if s not in ones and len(world[s]) < MOST else []) + ([("remove", s)] if s not in ones and world[s] else []) + ([("set", s)] * 3 if world[s] and THINGS[s]["fields"] and s != "today" else [])
     waiting = [(o, r) for o in P["outsides"] for r in world[o["set"]] if r["answer"] == "waiting"] if P["outsides"] and all("answer" in {f["name"] for f in THINGS[o["set"]]["fields"]} for o in P["outsides"]) else []
     can += [("answer", x) for x in waiting] * 3
     if not can: return None

@@ -28,6 +28,9 @@ pub enum Expr {
     Not { of: Expr },
     Some { set: str, name: str, so: Expr }, // is there one in this set, for which this is so?
     Count { set: str, name: str, so: Expr },
+    Later { unit: given.Span, by: i64, of: Expr }, // so many days or months after this day, or before it
+    First { unit: given.Span, of: Expr }, // of the week, month or year this day is in
+    Days { from: Expr, to: Expr }, // how many there are from one day to another
 }
 
 /// Comparing with whoever is asking is never true while that is nobody, so what they may do is never more by accident.
@@ -69,6 +72,7 @@ pub enum Step {
     Does { effect: Effect },
     Press { label: str, id: Option<i64> },
     Pass { seconds: i64 },
+    On { day: str }, // the days up to this one go by
     Sign { id: i64 }, // 0 signs out
     Answer { thing: str, id: i64, with: Vec<(str, Lit)> },
 }
@@ -112,9 +116,11 @@ pub enum Meaning {
     Thing { name: str, fields: Vec<Field> },
     Single { thing: str, with: Vec<(str, Lit)> },
     One { m: One },
+    Today { place: str }, // whose today it is: days.blood
     Me { thing: str }, // whoever is asking for a change is one of these, or nobody
     Source { m: Source },
     View { m: View },
+    Streak { m: Streak }, // how many days in a row: streaks.blood
     Number { m: Number },
     Outside { m: Outside },
     Rule { m: Rule },
@@ -141,7 +147,7 @@ pub enum Meaning {
     Page { name: str, at: str },
     PageOf { thing: str, at: str, by: str }, // one for each, at this address and then its id or another field
     Pages, // links to those that are there once
-    Facts { thing: str, fields: Vec<str> }, // on the page of each
+    Facts { thing: str, fields: Vec<Column> }, // on the page of each
     Ask { thing: str }, // before a button removes one
     Put { what: Vec<Shown>, spot: Spot },
     Example { m: Example },
@@ -185,6 +191,7 @@ pub struct Spec {
     page: Vec<Own<Meaning>> = [],
     buttons: Vec<Own<Button>> = [],
     examples: Vec<Own<Example>> = [],
+    place: Option<(str, str)> = .None, // where it is today, and the statement that says so
 }
 
 /// Has this a place of its own on the page? A button that each of a set has is wherever they are.
@@ -286,10 +293,12 @@ pub fn Spec.kind(s: Spec, e: Expr, env: Env) -> Option<Field> {
     match e {
         .Lit { value } => .Some(Field { name: "", kind: match value { .Flag { .. } => .Flag, .Number { .. } => .Number, .Text { .. } => .Text } })
         .Get { field, of } => {
+            if is_today(e) { return .Some(Field { name: "", kind: .Date }) }
             let .Some(t) = s.whose(of, env) else { return .None }
             if field == "id" { .Some(Field { name: "", kind: .Ref, to: s.things[t].name.clone() }) } else { s.things[t].field(field) }
         }
-        .Count { .. } => .Some(Field { name: "", kind: .Number })
+        .Count { .. } | .Days { .. } => .Some(Field { name: "", kind: .Number })
+        .Later { .. } | .First { .. } => .Some(Field { name: "", kind: .Date })
         .Two { op, .. } => .Some(Field { name: "", kind: if op is .Plus | .Minus | .Times { .Number } else { .Flag } })
         .Var { .. } | .Find { .. } => .None
         _ => .Some(Field { name: "", kind: .Flag })
@@ -352,15 +361,17 @@ pub fn Spec.said_guards(s: Spec) -> Vec<Own<Guard>> { s.guards.filter { g => !g.
 // ---- what a meaning mentions
 
 /// Every set a meaning names and whether it asks who is asking, in the order it says so.
-pub struct Mentions { sets: Vec<str> = [], ones: Vec<str> = [], me: bool = false, it: bool = false, counts: bool = false }
+pub struct Mentions { sets: Vec<str> = [], ones: Vec<str> = [], me: bool = false, it: bool = false, counts: bool = false, days: bool = false }
 priv fn Mentions.set(mut m: Mentions, name: str) { if !m.sets.contains(name) { m.sets.push(name.clone()) } }
 pub fn Mentions.expr(mut m: Mentions, e: Expr) {
     match e {
         .Lit { .. } => {}
         .Var { name } => { if name == "me" { m.me = true } else if name == "it" { m.it = true } }
         .Get { of, .. } | .Divides { of, .. } | .Not { of } => m.expr(of)
+        .Later { of, .. } | .First { of, .. } => { m.days = true; m.expr(of) }
         .Find { set, id } => { m.set(set); m.expr(id) }
         .Two { a, b, .. } => { m.expr(a); m.expr(b) }
+        .Days { from, to } => { m.days = true; m.expr(from); m.expr(to) }
         .And { of } => for x in of { m.expr(x) }
         .Some { set, so, .. } => { m.counts = true; m.set(set); m.expr(so) }
         .Count { set, so, .. } => { m.counts = true; m.set(set); m.expr(so) }
@@ -397,6 +408,7 @@ pub fn Meaning.mentions(x: Meaning) -> Mentions {
     let m = Mentions {}
     match x {
         .View { m: v } => m.some(v.of)
+        .Streak { m: k } => m.some(k.view.of)
         .Number { m: v } => m.some(v.of)
         .Rule { m: r } => { m.some(r.set); for p in r.so { m.pred(p) }; for e in r.does { m.effect(e) } }
         .Every { m: r } => for e in r.does { m.effect(e) }

@@ -1,0 +1,202 @@
+namespace given
+
+// Which days the checker lets go by. Trying every day of a year in every situation would never end, and nothing happens on most of
+// them. So it finds the days on which the answer of some comparison with today turns, for the dates there are to try, and goes from
+// one to the next. No day between two of those can make a difference, as every comparison gives the same on all of them.
+
+/// `stops`: those for the dates that are tried anywhere. `last`: no day after this one is tried.
+struct Days { turns: Vec<Turn>, stops: Vec<i64>, last: i64, tried: Vec<i64> = [] }
+/// A comparison with today, and what else is in it, with every value each of those is tried with.
+struct Turn { op: Op, a: Calc, b: Calc, of: Vec<Calc>, values: Vec<Vec<i64>> }
+
+const NO_DAY: i64 = -1000000000 // the empty date: it comes before every day, and nothing can be counted from it
+priv const USUAL: i64 = 21242 // 2028-02-28, a Monday, with a leap day after it
+priv const LONGEST: i64 = 1500 // days that are looked at for one that matters
+priv const WAYS: u64 = 400
+
+fn on_today(m: Machine, e: Calc) -> bool {
+    match e {
+        .Get { table, of, .. } => m.today == Option.Some(table) || on_today(m, of)
+        .Id { of } | .Not { of } | .Divides { of, .. } | .Later { of, .. } | .First { of, .. } => on_today(m, of)
+        .Two { a, b, .. } | .Else { a, b } | .Days { from: a, to: b } => on_today(m, a) || on_today(m, b)
+        _ => false // what is inside of a set is gone through by itself
+    }
+}
+/// How far today can be from a date for this to turn, at the very most.
+priv fn reaches(e: Calc) -> i64 {
+    match e {
+        .Later { unit, by, of } => abs(by) * (if unit == .Day { 1 } else if unit == .Week { 7 } else if unit == .Month { 31 } else { 366 }) + reaches(of)
+        .First { unit, of } => (if unit == .Day { 0 } else if unit == .Week { 7 } else if unit == .Month { 31 } else { 366 }) + reaches(of)
+        .Two { a, b, .. } | .Else { a, b } | .Days { from: a, to: b } => reaches(a) + reaches(b)
+        .Lit { value } => if value is .Number(n) { abs(n) } else { 0 }
+        _ => 0
+    }
+}
+/// What a comparison says about days.
+fn Compared.days(mut c: Compared, m: Machine, e: Calc) {
+    match e {
+        .Get { table, .. } => if m.today == Option.Some(table) { c.counted = true }
+        .Later { .. } | .Days { .. } => c.counted = true
+        .First { unit, .. } => { c.counted = true; if !c.spans.contains(unit) { c.spans.push(unit) } }
+        .Two { op, a, b } => {
+            if op == .Plus || op == .Minus || op == .Times { return }
+            if on_today(m, a) || on_today(m, b) { c.turns.push(e.clone()); return }
+            let far = counts(a) || counts(b)
+            if !far { return }
+            let n = reaches(a) + reaches(b)
+            for k in [n - 1, n, n + 1] { if k > 2 && k < LONGEST && !c.apart.contains(k) { c.apart.push(k) } }
+        }
+        _ => {}
+    }
+}
+priv fn counts(e: Calc) -> bool { match e { .Later { .. } | .Days { .. } => true, .First { of, .. } => counts(of), .Two { a, b, .. } | .Else { a, b } => counts(a) || counts(b), _ => false } }
+/// The days to try where nothing says which: next to a day that is spoken of, or else around the end of a month in a leap year.
+fn Compared.near_days(c: Compared, m: Machine) -> Vec<i64> {
+    let base = USUAL
+    let said = false
+    for xs in c.lits { for x in xs { if x is .Text(at) { if day_number(m.texts[at]) is .Some(n) { if !said || n - 1 < base { base = n - 1; said = true } } } } }
+    let out: Vec<i64> = [base, base + 1, base + 2]
+    for k in c.apart { if !out.contains(base + k) { out.push(base + k) } }
+    for u in c.spans { if first_of(base, u) is .Some(n) { if !out.contains(n - 1) { out.push(n - 1) } } }
+    out
+}
+
+fn Days.new(m: Machine, c: Compared, domains: Vec<Vec<Vec<Lit>>>) -> Days {
+    let out = Days { turns: [], stops: [], last: 0 }
+    let .Some(t) = m.today else { return out }
+    if !m.used[t] { return out }
+    let reach: i64 = 1
+    let dates: Vec<i64> = []
+    for x in c.turns { if x is .Two { op, a, b } {
+        if (out.turns.any { y => y.op == op && y.a == a && y.b == b }) { continue }
+        let turn = Turn { op, a: a.clone(), b: b.clone(), of: [], values: [] }
+        turn.takes(m, a, domains)
+        turn.takes(m, b, domains)
+        let r = reaches(a) + reaches(b)
+        if r > reach { reach = r }
+        for k in 0..turn.of.len() {
+            let number = !is_date_of(m, turn.of[k])
+            for v in turn.values[k] { if number { if abs(v) > reach { reach = abs(v) } } else if v != NO_DAY && !dates.contains(v) { dates.push(v) } }
+        }
+        said_days(m, a, mut dates)
+        said_days(m, b, mut dates)
+        out.turns.push(move turn)
+    } }
+    if dates.is_empty() { dates = c.near_days(m) }
+    dates.sort_by { (a: i64, b: i64) -> Ordering => a.cmp(b) }
+    out.tried = dates.clone()
+    if reach > LONGEST { reach = LONGEST }
+    let from = dates[0] - reach - 1
+    let to = dates[dates.len() - 1] + reach + 1
+    let d = from
+    while d <= to { if out.turned(m, d, []) { out.stops.push(d) }; d += 1 }
+    // It is some day before any of that at first. There is always one midnight, at least.
+    let first = if out.stops.is_empty() { dates[0] } else { out.stops[0] - 1 }
+    if out.stops.is_empty() { out.stops.push(first + 1) }
+    let stops: Vec<i64> = [first]
+    stops.append_move(out.stops.clone())
+    out.stops = move stops
+    out.last = out.stops[out.stops.len() - 1]
+    // What is written down on the last of them still gets its turn.
+    let end = out.last
+    for e in c.writes { if worth(m, e, end, [], []) is .Some(v) { if v != NO_DAY {
+        let k = end + 1
+        let far = v + reach + 1
+        while k <= far && k <= end + LONGEST { if out.turned(m, k, [v]) && k > out.last { out.last = k }; k += 1 }
+    } } }
+    out
+}
+priv fn is_date_of(m: Machine, e: Calc) -> bool { if e is .Get { table, field, .. } { m.things[table].kinds[field] == .Date } else { false } }
+/// The days that are written in it.
+priv fn said_days(m: Machine, e: Calc, mut out: Vec<i64>) {
+    match e {
+        .Lit { value } => if m.day(value) is .Some(n) { if !out.contains(n) { out.push(n) } }
+        .Later { of, .. } | .First { of, .. } => said_days(m, of, mut out)
+        .Two { a, b, .. } | .Else { a, b } | .Days { from: a, to: b } => { said_days(m, a, mut out); said_days(m, b, mut out) }
+        _ => {}
+    }
+}
+/// Everything in there that is neither today nor written out.
+priv fn Turn.takes(mut t: Turn, m: Machine, e: Calc, domains: Vec<Vec<Vec<Lit>>>) {
+    match e {
+        .Later { of, .. } | .First { of, .. } => { t.takes(m, of, domains); return }
+        .Two { a, b, .. } | .Else { a, b } | .Days { from: a, to: b } => { t.takes(m, a, domains); t.takes(m, b, domains); return }
+        .Lit { .. } => return
+        _ => {}
+    }
+    if t.of.contains(e) { return }
+    let vs: Vec<i64> = []
+    if e is .Get { table, field, .. } {
+        if m.today == Option.Some(table) { return }
+        for x in domains[table][field] { match x { .Number { value } => vs.push(value), .Text { at } => vs.push(if at == 0 { NO_DAY } else { m.day(x) ?? NO_DAY }), .Day { n } => vs.push(n), _ => {} } }
+    } else { vs = [0, 1, 2, 3] }
+    t.of.push(e.clone())
+    t.values.push(move vs)
+}
+/// Days and numbers alike, on that day. Nothing if there is nothing to work from.
+priv fn worth(m: Machine, e: Calc, day: i64, of: Vec<Calc>, now: Vec<i64>) -> Option<i64> {
+    if of.find_index({ x => x == e }) is .Some(i) { return .Some(now[i]) }
+    match e {
+        .Lit { value } => match value { .Number { value: n } => .Some(n), .Text { at } => if at == 0 { .Some(NO_DAY) } else { m.day(value) }, .Day { n } => .Some(n), _ => .None }
+        .Get { table, .. } => if m.today == Option.Some(table) { .Some(day) } else { .None }
+        .Later { unit, by, of: x } => { let n = worth(m, x, day, of, now)?; if n == NO_DAY { .None } else { later(n, unit, by) } }
+        .First { unit, of: x } => { let n = worth(m, x, day, of, now)?; if n == NO_DAY { .None } else { first_of(n, unit) } }
+        .Days { from, to } => { let a = worth(m, from, day, of, now)?; let b = worth(m, to, day, of, now)?; if a == NO_DAY || b == NO_DAY { .None } else { .Some(b - a) } }
+        .Two { op, a, b } => { let x = worth(m, a, day, of, now)?; let y = worth(m, b, day, of, now)?; match op { .Plus => .Some(x + y), .Minus => .Some(x - y), .Times => .Some(times(x, y)), _ => .None } }
+        .Else { a, b } => if worth(m, a, day, of, now) is .Some(x) { .Some(x) } else { worth(m, b, day, of, now) }
+        _ => .None
+    }
+}
+
+priv fn Turn.so(t: Turn, m: Machine, day: i64, now: Vec<i64>) -> Option<bool> {
+    let x = worth(m, t.a, day, t.of, now)?
+    let y = worth(m, t.b, day, t.of, now)?
+    .Some(match t.op { .Eq => x == y, .Ne => x != y, .Lt => x < y, .Le => x <= y, .Gt => x > y, _ => x >= y })
+}
+/// Does midnight before this day make a difference to any of these? `more`: days to try besides those that always are.
+priv fn Days.turned(d: Days, m: Machine, day: i64, more: Vec<i64>) -> bool {
+    for t in d.turns {
+        let values = t.values.clone()
+        let ways: u64 = 1
+        for k in 0..values.len() {
+            if is_date_of(m, t.of[k]) { for x in more { if !values[k].contains(x) { values[k].push(x) } } }
+            ways = ways * values[k].len()
+            if ways > WAYS { return true } // too many to go through, so then every day counts
+        }
+        for i in 0..ways {
+            let now: Vec<i64> = []
+            let rest = i
+            for vs in values { now.push(vs[rest % vs.len()]); rest = rest / vs.len() }
+            if t.so(m, day, now) != t.so(m, day - 1, now) { return true }
+        }
+    }
+    false
+}
+/// The next day on which something can be different in this situation, if there is one that is tried.
+fn Days.after(d: Days, m: Machine, w: World, now: i64) -> Option<i64> {
+    let next: Option<i64> = .None
+    for x in d.stops { if x > now { next = .Some(x); break } }
+    // Days that were worked out from an earlier today are not among those tried everywhere.
+    let more: Vec<i64> = []
+    for t in 0..m.things.len() { if m.used[t] && m.today != Option.Some(t) { for f in 0..m.things[t].fields.len() { if m.looked[t][f] && m.things[t].kinds[f] == .Date {
+        for at in 0..w.size(m, t) { if m.day(w.get(m, t, at, f)) is .Some(n) { if !d.tried.contains(n) && !more.contains(n) { more.push(n) } } }
+    } } } }
+    if more.is_empty() { return next }
+    let end = if next is .Some(n) { n } else { d.last + 1 }
+    let k = now + 1
+    while k < end { if d.turned(m, k, more) { return .Some(k) }; k += 1 }
+    next
+}
+
+/// Every midnight on the way to that day, or nothing if it has been. The first day anyone is told of can be any.
+pub fn Machine.up_to(m: Machine, w: World, to: i64) -> Option<Vec<Change>> {
+    let .Some(t) = m.today else { return .Some([]) }
+    let now = m.day(w.get(m, t, 0, 0)) ?? to - 1
+    if now > to { return .None }
+    let out: Vec<Change> = []
+    for n in now + 1..to + 1 { out.push(m.midnight(n)) }
+    .Some(out)
+}
+pub fn Machine.midnight(m: Machine, day: i64) -> Change { .Set { set: m.today ?? 0, id: 1, with: [(0, m.dated(.Some(day)))] } }
+/// Is this the clock's doing, so that nobody can be told no?
+pub fn Machine.is_midnight(m: Machine, a: Change) -> bool { if a is .Set { set, .. } { m.today == Option.Some(set) } else { false } }
