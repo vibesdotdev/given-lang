@@ -1128,7 +1128,7 @@ fn Way.together(mut w: Way, g: Group, fields: Vec<str>, stops: bool) fails { Tro
 
 /// "Each email can only be used once", "A room can't be booked twice", "Members can only review a room once"
 fn Way.how_often(mut w: Way) fails { Trouble } {
-    w.must(w.toks[w.end - 1].t == "times")?
+    w.must(w.end > 0 && w.toks[w.end - 1].t == "times")?
     let no = w.any("no nobody")
     let nobody = no && w.toks[w.i - 1].t == "nobody"
     let anyone = nobody || w.spec.thing(singular(w.peek(0))).is_none() && w.any("people everyone you users") && !w.sees(0, "who with")
@@ -1363,7 +1363,7 @@ fn Way.show(mut w: Way) fails { Trouble } {
     } catch { _ => { cs = []; w.i = at; .None } }
     // "the biggest rooms first"
     let before = w.i
-    let most: Option<(str, bool)> = if first.is_some() { .None } else if w.sees(0, "most least") { w.i += 2; if measured(w.toks[w.i - 1].t, "") is .Some(m) { .Some((m.0, m.1 == (w.toks[w.i - 2].t == "most"))) } else { .None } } else { w.i += 1; measured(w.toks[w.i - 1].t, "est") }
+    let most: Option<(str, bool)> = if first.is_some() { .None } else if w.sees(0, "most least") && w.i + 1 < w.end { w.i += 2; if measured(w.toks[w.i - 1].t, "") is .Some(m) { .Some((m.0, m.1 == (w.toks[w.i - 2].t == "most"))) } else { .None } } else { w.i += 1; measured(w.toks[w.i - 1].t, "est") }
     if most.is_none() { w.i = before }
     let g = first ?? w.group(false)?
     w.near = [w.row(g.t)]

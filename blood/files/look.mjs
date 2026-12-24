@@ -639,6 +639,8 @@ async function walk(tab, steps, trouble) {
 }
 
 /** One message in, one answer out: {dir, start, address, steps}, or {texts} to have these put in the order a browser gives them. */
+const LATE = 'The browser had not opened the page after 30 seconds, so the page was not looked at, and nothing is known to be wrong with it. Try again when this computer has less to do. If it is the same then, something that the page starts with never ends.'
+
 export async function main() {
   let text = ''
   for await (const part of process.stdin.setEncoding('utf8')) text += part
@@ -659,6 +661,7 @@ export async function main() {
     if (why) return say({ needs: why })
     const tab = await (await browser.newContext({ locale: 'en-US', reducedMotion: 'reduce' })).newPage()
     const trouble = []
+    let late = false
     const broken = [] // the first file that can't be made says more than all that goes wrong without it
     const home = new URL(at).origin
     tab.on('pageerror', (e) => trouble.push(e.message.split('\n')[0]))
@@ -674,7 +677,8 @@ export async function main() {
       broken.push(r.status() < 500 ? `${pathname} is not there` : undefined)
       if (r.status() >= 500) broken[broken.length - 1] = (await r.text().catch(() => '')).split('\n')[0] || `${pathname} can't be given`
     })
-    await tab.goto(`${at}${at.includes('?') ? '&' : '?'}given-look`, { waitUntil: 'load', timeout: 30000 })
+    await tab.goto(`${at}${at.includes('?') ? '&' : '?'}given-look`, { waitUntil: 'load', timeout: 30000 }).catch((e) => { if (e.name !== 'TimeoutError') throw e; late = true })
+    if (late && !broken.length && !trouble.length) return say({ needs: LATE }) // which says nothing about what the page shows
     let not
     if (!broken.length && !trouble.length) await offered(tab).catch((e) => { not = e.message })
     not = broken.find((x) => x) ?? trouble[0] ?? not

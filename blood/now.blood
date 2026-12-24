@@ -85,7 +85,15 @@ pub fn Spec.now(s: Spec) -> Vec<Part> {
     let all = s.used()
     let said: Vec<Line> = []
     for x in s.statements { if x.forgotten_by == 0 { for m in x.meanings { said.push(Line { m: m.clone(), ns: ["${x.n}"] }) } } }
-    for t in s.things {
+    // In the order in which they are first spoken of when this is read again: what another file brings, and what a thing belongs to right after it.
+    let order: Vec<u64> = []
+    for i in 0..s.things.len() { if (s.owner.any { o => o.0 == s.things[i].plural }) { order.push(i) } }
+    let next: u64 = 0
+    loop {
+        if next == order.len() { for i in 0..s.things.len() { if !order.contains(i) { order.push(i); break } } }
+        if next == order.len() { break }
+        let t = s.things[order[next]].clone()
+        next += 1
         let answered = if s.outside_of(t.name) is .Some(o) { s.outsides[o].m.fields().map { f => f.name.clone() } } else { [] }
         let named: Vec<str> = []
         let ns: Vec<str> = []
@@ -102,6 +110,7 @@ pub fn Spec.now(s: Spec) -> Vec<Part> {
             if here && !ns.contains(at) { ns.push(at) }
         }
         if fields.is_empty() && !mine && (s.owner.any { o => o.0 == t.plural }) { continue }
+        for f in fields { if f.kind == .Ref { if s.thing(f.to) is .Some(to) { if !order.contains(to) { order.push(to) } } } }
         ns.sort_by { (a: str, b: str) -> Ordering => given.by_n(a, b) }
         // What a statement with words of its own says is said by itself, or the words would be for the rest as well.
         let alone: Vec<str> = []

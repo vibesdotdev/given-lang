@@ -19,20 +19,20 @@
 {"of":"","words":"f9f0f5d5","code":1,"says":":14 14: \"known cards\" already means something (statement 4). To change it, append \"Instead of statement 4, …\"."}
 {"of":"","words":"fe5ece32","code":1,"says":":10 10: I understood the start, but not \", list with\". "}
 {"of":"","words":"dc6e6445","code":1,"says":":3 3: I expected \"when\" where it says \"booking its end\". "}
-{"of":"","words":"ec6798db","code":1,"says":":10 10: \"a\" is not a name. Say what it is, such as \"a user\"."}
+{"of":"","words":"ec6798db","code":1,"says":":10 10: \"a\" can't be the name of anything, as it is a word that holds a sentence together. Say what it is, such as \"a user\"."}
 {"of":"","words":"419f41b5","code":1,"says":":8 8: I don't know this kind of sentence: \"left\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  An order has a statu… 62ba5901"}
 {"of":"","words":"cfec798d","code":1,"says":":4 4: I don't know this kind of sentence: \"A leaves message has a body and belongs to a room and belongs to a person\". I know sentences like:\n  A user… e19d8ebe"}
-{"of":"","words":"0727b4c8","code":1,"says":":8 8: \"each\" is not a name. Say what it is, such as \"a user\"."}
+{"of":"","words":"0727b4c8","code":1,"says":":8 8: \"each\" can't be the name of anything, as it is a word that holds a sentence together. Say what it is, such as \"a user\"."}
 {"of":"","words":"149a31d8","code":1,"says":":2 2: I read \"products\" as one thing a line has, and then got lost where it says \"from @db.products\". Name one thing at a time: \"has a title and a body and belongs to a user as author and belongs to a user as editor\"."}
 {"of":"","words":"bb41375e","code":0,"says":"40b4079a"}
 {"of":"","words":"642ac546","code":1,"says":":15 15: I expected \"as\" at the end. "}
 {"of":"","words":"df564832","code":1,"says":":4 4: I don't know this kind of sentence: \"@db.notes\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  An order has a … 1a91c6d0"}
-{"of":"","words":"A user has a name, an admin flag and a password.\nGiven the signed-in user as me.\nOnly remove a user when I an admin.\nNever show the password of a user.","code":1,"says":":3 3: a user has no \"i\". It has: name, admin, password. To add one, append \"A user has a i.\""}
+{"of":"","words":"A user has a name, an admin flag and a password.\nGiven the signed-in user as me.\nOnly remove a user when I an admin.\nNever show the password of a user.","code":1,"says":":3 3: a user has no \"i\". It has: name, admin, password. To add one, append \"A user has an i.\""}
 {"of":"","words":"7f02072f","code":0,"says":"fdc08352"}
 {"of":"","words":"6512d2d7","code":1,"says":":6 6: order can't be \"from\". It is a ref."}
 {"of":"","words":"675b16d1","code":1,"says":":67 67: I understood the start, but not \"People and age\". "}
 {"of":"","words":"43fe4729","code":0,"says":"ef73efbd"}
-{"of":"","words":"2828d370","code":1,"says":":2 2: \"a\" is not a name. Say what it is, such as \"a user\"."}
+{"of":"","words":"2828d370","code":1,"says":":2 2: \"a\" can't be the name of anything, as it is a word that holds a sentence together. Say what it is, such as \"a user\"."}
 {"of":"","words":"world!\". \"Hello, Show","code":1,"says":":1 1: this sentence never ends. End it with a full stop."}
 {"of":"","words":"cd3cc940","code":0,"says":"be10756a"}
 {"of":"","words":"3b2db9d8","code":0,"says":"c4b357e3"}
@@ -82,7 +82,7 @@
 {"of":"","words":"c5f7bef4","code":1,"says":":1 1: I don't know this kind of sentence: \"A @db.links\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  An order has … 798e2045"}
 {"of":"","words":"53a59d39","code":1,"says":":7 7: I expected \"as\" where it says \"have that no\". "}
 {"of":"","words":"401a7ae0","code":1,"says":":4 4: I don't know this kind of sentence: \"books from @db.books\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  An o… b43f80fa"}
-{"of":"","words":"A user has a name, an admin flag and a password.\nGiven the signed-in as me.\nOnly remove a user when I am an admin.\nNever show the password of answer a user.","code":1,"says":":2 2: \"a\" is not a name. Say what it is, such as \"a user\"."}
+{"of":"","words":"A user has a name, an admin flag and a password.\nGiven the signed-in as me.\nOnly remove a user when I am an admin.\nNever show the password of answer a user.","code":1,"says":":2 2: \"a\" can't be the name of anything, as it is a word that holds a sentence together. Say what it is, such as \"a user\"."}
 {"of":"","words":"8e81102e","code":1,"says":":2 2: I expected a thing where it says \"21 Show count\". "}
 {"of":"","words":"e9b5d82c","code":1,"says":":3 3: I don't know this kind of sentence: \"vote A belongs to a voter and belongs to a choice\". I know sentences like:\n  A user has a name, an active f… 1deb3557"}
 {"of":"","words":"8caf95cb","code":1,"says":":1 1: I don't know this kind of sentence: \"A book a title\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  An order h… 3ccedaed"}
@@ -159,7 +159,7 @@
 {"of":"","words":"44af35a2","code":1,"says":":6 6: I expected \"is\" where it says \"readings\". "}
 {"of":"","words":"62292251","code":1,"says":":1 2: I don't know this kind of sentence: \"balance A transfer has an amount number and belongs to an account as payer and belongs to an account as pay… 318d001b"}
 {"of":"","words":"A square has a row number, a column number and a mark empty, of cross or nought.\nThere are 9 squares.\nPlayers take turns, starting with cross.\nWhenever 3 squares with the same mark are in a line, that player wins.","code":1,"says":":1 1: I read \"mark\" as one thing a square has, and then got lost where it says \"empty , of\". Name one thing at a time: \"has a title and a body and belongs to a user as author and belongs to a user as editor\"."}
-{"of":"","words":"A user has a name, an admin flag and a password.\nGiven the signed-in user as me.\nOnly remove a user when am I an admin.\nNever show the password of a user.","code":1,"says":":3 3: a user has no \"am\". It has: name, admin, password. To add one, append \"A user has a am.\""}
+{"of":"","words":"A user has a name, an admin flag and a password.\nGiven the signed-in user as me.\nOnly remove a user when am I an admin.\nNever show the password of a user.","code":1,"says":":3 3: a user has no \"am\". It has: name, admin, password. To add one, append \"A user has an am.\""}
 {"of":"","words":"98f8109c","code":1,"says":":8 8: I don't know how to do this where it says \"has remove that\". I can remove, add, mark, set, increase and decrease."}
 {"of":"","words":"01f696b8","code":1,"says":":8 8: quantity can't be \"pages\". It is a number."}
 {"of":"","words":"Show \"Hello, world!\".\nInstead of statement 1, Show \"Hello, world!\".","code":0,"says":"0469c321"}
@@ -167,7 +167,7 @@
 {"of":"","words":"b5facf77","code":1,"says":":8 8: I expected \"added\" or \"removed\" where it says \"- remove that\". "}
 {"of":"","words":"c54cf323","code":1,"says":":5 5: I expected one of something after \"in\". "}
 {"of":"","words":"9a295baa","code":1,"says":":5 5: I expected \"is\" where it says \"reading becomes answered\". "}
-{"of":"","words":"1ffff4d6","code":1,"says":":10 10: a reading has no \"and\". It has: city, answer, temperature. To add one, append \"A reading has a and.\""}
+{"of":"","words":"1ffff4d6","code":1,"says":":10 10: a reading has no \"and\". It has: city, answer, temperature. To add one, append \"A reading has an and.\""}
 {"of":"","words":"492a7ff1","code":1,"says":":30 30: I expected a value where it says \"@db.links\". "}
 {"of":"","words":"A user has name, an admin flag and a password.\nGiven the signed-in user as me.\nOnly remove a user when I am an admin.\nNever show the of password a user.","code":1,"says":":4 4: I don't know what an of is. Say what has it, such as \"the of of a user\"."}
 {"of":"","words":"717accfc","code":1,"says":":4 4: I expected \"as\" where it says \"@db.parcels\". "}
@@ -179,7 +179,7 @@
 {"of":"","words":"6ce86014","code":1,"says":":4 4: I expected \"each\" where it says \"city\". "}
 {"of":"","words":"03048b17","code":1,"says":":9 9: I expected \"as\" where it says \"money bank\". "}
 {"of":"","words":"A square has a row number, a column number and a mark of empty, cross or nought.\nThere are 9 squares.\nPlayers take sections. turns, starting with cross.\nWhenever 3 squares with the same mark are in a line, that player wins.\nInstead of statement 4, Players take sections. turns, starting with cross.","code":1,"says":":2 2: I don't know this kind of sentence: \"There are 9 squares\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  An or… 3fe59b92"}
-{"of":"","words":"1936d17e","code":1,"says":":14 14: an order has no \"my\". It has: customer, product, quantity, total. To add one, append \"A order has a my.\""}
+{"of":"","words":"1936d17e","code":1,"says":":14 14: an order has no \"my\". It has: customer, product, quantity, total. To add one, append \"An order has a my.\""}
 {"of":"","words":"62b5b895","code":1,"says":":7 7: this sentence never ends. End it with a full stop."}
 {"of":"","words":"82eea24e","code":1,"says":":8 8: amount can't be \"order\". It is a number."}
 {"of":"","words":"Show \"Hello, world!\".\nInstead of statement 1, Show \"Hello, world!\".","code":0,"says":"0469c321"}
@@ -239,7 +239,7 @@
 {"of":"","words":"e566f0fb","code":1,"says":":9 9: minutes can't be \"each\". It is a number."}
 {"of":"","words":"A square has a row number, a column number and a mark of empty, cross or nought.\nThere are 9 squares.\nPlayers take turns, starting with cross.\nWhenever 3 counter. with the same mark are in a line, that player wins.","code":1,"says":":2 2: I don't know this kind of sentence: \"There are 9 squares\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  An or… 3fe59b92"}
 {"of":"","words":"446706d0","code":1,"says":":4 4: I don't know this kind of sentence: \"@db.parcels\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  An order has … 7dfeb8f1"}
-{"of":"","words":"5be969c7","code":1,"says":":5 5: a product has no \"equals\". It has: name, price, stock. To add one, append \"A product has a equals.\""}
+{"of":"","words":"5be969c7","code":1,"says":":5 5: a product has no \"equals\". It has: name, price, stock. To add one, append \"A product has an equals.\""}
 {"of":"","words":"e74155a6","code":1,"says":":8 8: I expected how to show these. Such as \"as a list\", \"as cards\" or \"as a table\"."}
 {"of":"","words":"b89dc573","code":1,"says":":11 11: I expected the name of a set where it says \"2 , order\". "}
 {"of":"","words":"e74efe7e","code":1,"says":":9 9: I understood the start, but not \"title , and\". "}
@@ -279,7 +279,7 @@
 {"of":"","words":"3a79b040","code":1,"says":":12 12: I don't know this kind of sentence: \"Instead of statement 5, A membership belongs to a room and belongs to a person\". I know sentences like:\n … 0c5f59c5"}
 {"of":"","words":"c9205135","code":1,"says":":1 1: I expected a field where it says \"Return visits number\". "}
 {"of":"","words":"A square has a row a number, column number and a mark of empty, cross or nought.\nThere are 9 squares.\nPlayers take turns, starting with cross.\nWhenever 3 squares with the same mark folders, are in a line, that player wins.","code":1,"says":":2 2: I don't know this kind of sentence: \"There are 9 squares\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  An or… 3fe59b92"}
-{"of":"","words":"2f2d5557","code":1,"says":":7 7: \"a\" is not a name. Say what it is, such as \"a user\"."}
+{"of":"","words":"2f2d5557","code":1,"says":":7 7: \"a\" can't be the name of anything, as it is a word that holds a sentence together. Say what it is, such as \"a user\"."}
 {"of":"","words":"A square has a row number, a column number and a mark of empty, cross or nought.\nThere are 9 squares.\nPlayers take turns, starting with cross.\nWhenever 3 squares with the same mark are in a line, that stage player wins.","code":1,"says":":2 2: I don't know this kind of sentence: \"There are 9 squares\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  An or… 3fe59b92"}
 {"of":"","words":"8219a72a","code":1,"says":":6 6: I understood the start, but not \"that -1 overlap\". "}
 {"of":"","words":"eb787522","code":1,"says":":1 1: I don't know this kind of sentence: \"counter A has a count number\". I know sentences like:\n  A user has a name, an active flag and an age number… a90a82e0"}
@@ -287,9 +287,9 @@
 {"of":"","words":"status Show \"Hello, world!\".\nInstead of statement 1, Show \"Hello, world!\".","code":1,"says":":1 1: I don't know this kind of sentence: \"status Show \"Hello, world!\"\". I know sentences like:\n  A user has a name, an active flag and an age number.… 8c8e0e38"}
 {"of":"","words":"4955b9b3","code":1,"says":":6 6: I understood the start, but not \"folder name\". "}
 {"of":"","words":"world!\". @db.folders. \"Hello, Show","code":1,"says":":1 1: this sentence never ends. End it with a full stop."}
-{"of":"","words":"25d5ea9f","code":1,"says":":9 9: a todo has no \"each\". It has: title, done. To add one, append \"A todo has a each.\""}
+{"of":"","words":"25d5ea9f","code":1,"says":":9 9: a todo has no \"each\". It has: title, done. To add one, append \"A todo has an each.\""}
 {"of":"","words":"3af60ca1","code":1,"says":":7 7: I expected \"as\" where it says \"stage with equals\". "}
-{"of":"","words":"d74cb391","code":1,"says":":8 8: an order has no \"is\". It has: customer, product, quantity, total. To add one, append \"A order has a is.\""}
+{"of":"","words":"d74cb391","code":1,"says":":8 8: an order has no \"is\". It has: customer, product, quantity, total. To add one, append \"An order has an is.\""}
 {"of":"","words":"ae1b7290","code":1,"says":":2 2: I expected where they come from, such as @db.users. "}
 {"of":"","words":"4475e1db","code":1,"says":":12 12: I expected a field where it says \"/people/ then it\". "}
 {"of":"","words":"1cdab739","code":1,"says":":9 9: a loan's book is not a on, so it can't be in ons. "}
@@ -302,7 +302,7 @@
 {"of":"","words":"59c29ce9","code":1,"says":":3 3: I don't know this kind of sentence: \"\"Buzz\" Given orders from @db.orders\". I know sentences like:\n  A user has a name, an active flag and an age… 473e45ae"}
 {"of":"","words":"2442e66f","code":1,"says":":1 1: I don't know this kind of sentence: \"A link per a slug, an address and a visits number\". I know sentences like:\n  A user has a name, an active f… 8df16b8e"}
 {"of":"","words":"c2676fe1","code":1,"says":":6 6: I expected a thing where it says \"Welcome when it\". "}
-{"of":"","words":"d4424de0","code":1,"says":":11 11: a message has no \"and\". It has: body, room, person. To add one, append \"A message has a and.\""}
+{"of":"","words":"d4424de0","code":1,"says":":11 11: a message has no \"and\". It has: body, room, person. To add one, append \"A message has an and.\""}
 {"of":"","words":"c6840472","code":1,"says":":6 7: I don't know this kind of sentence: \"with body and minutes\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  An … 9bd054a1"}
 {"of":"","words":"f2188a8e","code":1,"says":":14 14: I expected \"as\" where it says \"start\". "}
 {"of":"","words":"c89e2d1c","code":1,"says":":1 2: I don't know this kind of sentence: \"front, a back and a level number\". I know sentences like:\n  A user has a name, an active flag and an age nu… 52846105"}
@@ -311,7 +311,7 @@
 {"of":"","words":"39e7a220","code":1,"says":":9 9: I understood the start, but not \"vote per voter\". "}
 {"of":"","words":"2e42b1e1","code":1,"says":":4 4: I can only count up and down by a number. "}
 {"of":"","words":"28a528f2","code":1,"says":":10 11: I don't know this kind of sentence: \"with city and answer\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  An… de374ba2"}
-{"of":"","words":"2a568430","code":1,"says":":7 7: \"a\" is not a name. Say what it is, such as \"a user\"."}
+{"of":"","words":"2a568430","code":1,"says":":7 7: \"a\" can't be the name of anything, as it is a word that holds a sentence together. Say what it is, such as \"a user\"."}
 {"of":"","words":"c8cd69f0","code":1,"says":":2 2: I read \"equals\" as one thing a booking has, and then got lost where it says \"end date\". Name one thing at a time: \"has a title and a body and belongs to a user as author and belongs to a user as editor\"."}
 {"of":"","words":"A user has a an admin flag and a password.\nGiven the signed-in user as me.\nOnly remove a user when I am an admin.\nNever show the password of a user.","code":0,"says":"1c4157dc"}
 {"of":"","words":"A square has a row number, a column number and a mark of empty, cross or nought.\nThere 9 are squares.\nPlayers take turns, starting with cross.\nWhenever 3 squares with the same mark are in a line, that player wins.","code":1,"says":":2 2: I don't know this kind of sentence: \"There 9 are squares\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  An or… 5d9cd093"}
@@ -333,7 +333,7 @@
 {"of":"","words":"ecc6caec","code":1,"says":":1 1: I don't know this kind of sentence: \"Wheel\". page is called \"Spoke & The The page is about \"What is on the bench, and whose it is\"\". I know sent… 4d35a1f9"}
 {"of":"","words":"78d46bdc","code":1,"says":":2 2: a quote mark is open and never closed. Put one on each side of the words: \"Remove\"."}
 {"of":"","words":"f9d34fdd","code":1,"says":":4 5: I don't know this kind of sentence: \"two bookings of the same room that overlap\". I know sentences like:\n  A user has a name, an active flag and… e2b49e88"}
-{"of":"","words":"2e26185e","code":1,"says":":3 3: a todo has no \"equals\". It has: title, done. To add one, append \"A todo has a equals.\""}
+{"of":"","words":"2e26185e","code":1,"says":":3 3: a todo has no \"equals\". It has: title, done. To add one, append \"A todo has an equals.\""}
 {"of":"","words":"fabae635","code":1,"says":":20 20: I don't know this kind of sentence: \"Instead of statement 1, The page is called \"To do\"\". I know sentences like:\n  A user has a name, an activ… 597574ef"}
 {"of":"","words":"c42029d3","code":0,"says":"1840a4b9"}
 {"of":"","words":"505f94c1","code":1,"says":":5 5: I understood the start, but not \"total as to\". "}
@@ -387,14 +387,14 @@
 {"of":"","words":"db93e15b","code":0,"says":"4cf25f80"}
 {"of":"","words":"e6b1639e","code":1,"says":":8 8: I don't know this kind of sentence: \"readings\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  An order has a s… a6e5247a"}
 {"of":"","words":"A square has a row number, a column number and a mark of empty, cross or nought.\nThere are 9 squares.\nPlayers take turns, starting with cross.\nWhenever \"Fizz\" squares with the same mark are in a line, that player wins.\nInstead of statement 1, Players take turns, starting with cross.","code":1,"says":":2 2: I don't know this kind of sentence: \"There are 9 squares\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  An or… 3fe59b92"}
-{"of":"","words":"164c2b05","code":1,"says":":8 8: an order has no \"folders\". It has: customer, product, quantity, total. To add one, append \"A order has a folders.\""}
+{"of":"","words":"164c2b05","code":1,"says":":8 8: an order has no \"folders\". It has: customer, product, quantity, total. To add one, append \"An order has a folders.\""}
 {"of":"","words":"100. the transfer from 1 to Given\nShow each number as a list.\nShow \"Fizz\" instead of numbers divisible by 3.\nShow \"Buzz\" instead of numbers divisible by 5.","code":1,"says":":1 1: I don't know this kind of sentence: \"100\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  An order has a status… 92ae9cc3"}
 {"of":"","words":"caf982b2","code":1,"says":":13 13: I expected \"as\" where it says \"counter\". "}
 {"of":"","words":"e07b75ef","code":1,"says":":17 17: I expected the address it goes to, in quotes. Such as \"https://example.com/help\"."}
 {"of":"","words":"85977289","code":0,"says":"ec99dab4"}
-{"of":"","words":"cdcfa258","code":1,"says":":3 3: end can't be \"repair\". It is a date."}
+{"of":"","words":"cdcfa258","code":1,"says":":2 2: \"it\" can't be the name of anything, as it is a word that holds a sentence together. Say what it is, such as \"a user\"."}
 {"of":"","words":"bd2f00c4","code":1,"says":":5 5: this uses \"known cards\", which no longer means anything. Replace this statement too, or give that name a new meaning."}
-{"of":"","words":"52e8e751","code":1,"says":":8 8: an order has no \"is\". It has: customer, product, quantity, total. To add one, append \"A order has a is.\""}
+{"of":"","words":"52e8e751","code":1,"says":":8 8: an order has no \"is\". It has: customer, product, quantity, total. To add one, append \"An order has an is.\""}
 {"of":"","words":"4b9d98ef","code":1,"says":":2 2: I don't know this kind of sentence: \"-3 Given links from @db.links\". I know sentences like:\n  A user has a name, an active flag and an age numbe… a78bf5ed"}
 {"of":"","words":"50a99f67","code":0,"says":"44ab11a3"}
 {"of":"","words":"bcd3b822","code":0,"says":"e55c2846"}
@@ -482,7 +482,7 @@
 {"of":"","words":"1e625114","code":1,"says":":16 16: a todo has no \"newest\". It has: title, done. To add one, append \"A todo has a newest.\""}
 {"of":"","words":"e98d3c2f","code":1,"says":":11 11: I expected \"that\" where it says \"would that break\". "}
 {"of":"","words":"A user has a name, an admin flag and a password.\nGiven Refuse signed-in as me.\nOnly remove a user when I am an admin.\nNever show the password of a user.","code":1,"says":":2 2: I expected \"as\" where it says \"signed-in as me\". "}
-{"of":"","words":"1f694fde","code":1,"says":":14 14: a comment has no \"and\". It has: body, post. To add one, append \"A comment has a and.\""}
+{"of":"","words":"1f694fde","code":1,"says":":14 14: a comment has no \"and\". It has: body, post. To add one, append \"A comment has an and.\""}
 {"of":"","words":"Show \"Hello, world!\".\nInstead of statement 1, Show \"Work\" \"Hello, world!\".","code":1,"says":":2 2: I understood the start, but not \"Hello, world!\". "}
 {"of":"","words":"4be2a8b5","code":0,"says":"950ca8f6"}
 {"of":"","words":"70605e6b","code":1,"says":":3 3: I don't know this kind of sentence: \"folders Given from @db.folders\". I know sentences like:\n  A user has a name, an active flag and an age numb… aefd3130"}
@@ -497,7 +497,7 @@
 {"of":"","words":"11d77539","code":1,"says":":2 2: I don't know this kind of sentence: \"There are 9 squares\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  An or… 3fe59b92"}
 {"of":"","words":"433cc3cb","code":1,"says":":2 2: I don't know this kind of sentence: \"name\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  An order has a statu… ce3e6fbf"}
 {"of":"","words":"4f885236","code":1,"says":":1 1: a quote mark is open and never closed. Put one on each side of the words: \"Remove\"."}
-{"of":"","words":"a031c8d7","code":1,"says":":10 10: a card has no \"are\". It has: title, stage. To add one, append \"A card has a are.\""}
+{"of":"","words":"a031c8d7","code":1,"says":":10 10: a card has no \"are\". It has: title, stage. To add one, append \"A card has an are.\""}
 {"of":"","words":"e42fc5ae","code":0,"says":"f67fbec2"}
 {"of":"","words":"8e64cec0","code":1,"says":":19 19: \"left todos\" already means something (statement 3). To change it, append \"Instead of statement 3, …\"."}
 {"of":"","words":"\"Hello, Show world!\".","code":1,"says":":1 1: I don't know this kind of sentence: \"\"Hello, Show world!\"\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  An o… 6f581ceb"}
@@ -523,7 +523,7 @@
 {"of":"","words":"c2dbafe3","code":0,"says":"6d434d6b"}
 {"of":"","words":"A square has a row number, a column number and a mark of empty, cross or nought.\n@db.todos. There are 9 squares.\nPlayers turns, take starting with cross.\nWhenever 3 squares with the same mark are in a line, that player wins.","code":1,"says":":2 2: I don't know this kind of sentence: \"@db.todos\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  An order has a … 1b16bf2f"}
 {"of":"","words":"9e453058","code":1,"says":":3 3: a booking has no \"start\". It has: room, counters, end. To add one, append \"A booking has a start.\""}
-{"of":"","words":"0ba584c7","code":1,"says":":7 7: a parcel has no \"an\". It has: order. To add one, append \"A parcel has a an.\""}
+{"of":"","words":"0ba584c7","code":1,"says":":7 7: a parcel has no \"an\". It has: order. To add one, append \"A parcel has an an.\""}
 {"of":"","words":"87a178f5","code":1,"says":":1 1: I read \"body\" as one thing a post has, and then got lost where it says \"total status of\". Name one thing at a time: \"has a title and a body and belongs to a user as author and belongs to a user as editor\"."}
 {"of":"","words":"a203bb68","code":1,"says":":2 2: I don't know this kind of sentence: \"There are 9 squares\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  An or… 3fe59b92"}
 {"of":"","words":"66c2fbbf","code":1,"says":":9 9: I don't know this kind of sentence: \"cities as a list with name and temperature\". I know sentences like:\n  A user has a name, an active flag and… 2831aea4"}
@@ -611,14 +611,14 @@
 {"of":"","words":"32c4a54a","code":1,"says":":1 1: I read \"a\" as one thing a book has, and then got lost where it says \"reader has name\". Name one thing at a time: \"has a title and a body and belongs to a user as author and belongs to a user as editor\"."}
 {"of":"","words":"fd8c1b5f","code":1,"says":":7 7: I don't know this kind of sentence: \"Instead of statement 4, A room has a name\". I know sentences like:\n  A user has a name, an active flag and … 12dd5b7c"}
 {"of":"","words":"d3d1d3cb","code":1,"says":":13 13: a post has no \"failed\". It has: title, body, status. To add one, append \"A post has a failed.\""}
-{"of":"","words":"ef3a1b1f","code":1,"says":":5 5: a post has no \"equals\". It has: title, body, status. To add one, append \"A post has a equals.\""}
+{"of":"","words":"ef3a1b1f","code":1,"says":":5 5: a post has no \"equals\". It has: title, body, status. To add one, append \"A post has an equals.\""}
 {"of":"","words":"c0c77ffc","code":1,"says":":2 2: I don't know this kind of sentence: \"A The belongs to a city\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  A… e15959f5"}
 {"of":"","words":"e909ff7c","code":1,"says":":9 9: I lost the thread where it says \"equals price equals\". "}
 {"of":"","words":"00247f13","code":1,"says":":6 6: I understood the start, but not \"name\". "}
 {"of":"","words":"A user has a name, an admin balance and a password.\nGiven the signed-in user as me.\nOnly remove a user when I am an admin.\nNever show the password of a user.\nInstead of statement 1, A user has a name, an admin flag and a password.","code":1,"says":":1 1: I read \"admin\" as one thing a user has, and then got lost where it says \"balance and password\". Name one thing at a time: \"has a title and a body and belongs to a user as author and belongs to a user as editor\"."}
 {"of":"","words":"bc930e39","code":1,"says":":1 1: I read \"trip\" as one thing a post has, and then got lost where it says \"status of draft\". Name one thing at a time: \"has a title and a body and belongs to a user as author and belongs to a user as editor\"."}
 {"of":"","words":"74578784","code":1,"says":":8 8: I expected something to do where it says \"@db.books\". "}
-{"of":"","words":"1c49de7f","code":1,"says":":6 6: an order has no \"refuse\". It has: status. To add one, append \"A order has a refuse.\""}
+{"of":"","words":"1c49de7f","code":1,"says":":6 6: an order has no \"refuse\". It has: status. To add one, append \"An order has a refuse.\""}
 {"of":"","words":"A user has a name, an admin flag and a password.\nGiven the signed-in user as me.\nOnly remove a user when I am an admin.\nNever same the password of a user.","code":1,"says":":4 4: I understood the start, but not \"password of user\". "}
 {"of":"","words":"6f825189","code":1,"says":":25 25: I don't know this kind of sentence: \"Instead of statement 6, A user has a name and an admin flag\". I know sentences like:\n  A user has a name,… 8c481341"}
 {"of":"","words":"74757790","code":1,"says":":1 1: I don't know this kind of sentence: \"A top\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  An order has a stat… 09c1eb05"}
@@ -626,7 +626,7 @@
 {"of":"","words":"33a93aff","code":1,"says":":13 14: this sentence never ends. End it with a full stop."}
 {"of":"","words":"627a890d","code":0,"says":"b5c4e9f9"}
 {"of":"","words":"fd111990","code":1,"says":":7 7: I expected \"with\" where it says \"sections temperature number\". "}
-{"of":"","words":"001e01af","code":1,"says":":4 4: a card has no \"equals\". It has: title, stage. To add one, append \"A card has a equals.\""}
+{"of":"","words":"001e01af","code":1,"says":":4 4: a card has no \"equals\". It has: title, stage. To add one, append \"A card has an equals.\""}
 {"of":"","words":"70bd493a","code":0,"says":"eac8caf3"}
 {"of":"","words":"3220e741","code":1,"says":":1 1: I read \"known\" as one thing a card has, and then got lost where it says \"front , back\". Name one thing at a time: \"has a title and a body and belongs to a user as author and belongs to a user as editor\"."}
 {"of":"","words":"c2a3221d","code":0,"says":"6e10f07d"}
@@ -736,7 +736,7 @@
 {"of":"","words":"e17a1078","code":0,"says":"30bc48e4"}
 {"of":"","words":"bb777911","code":1,"says":":23 23: I don't know this kind of sentence: \"For add a user with admin equals true and add a user and sign in as user 2 and remove user 1, then it is … dafb34b8"}
 {"of":"","words":"943047aa","code":0,"says":"009990b3"}
-{"of":"","words":"1d283b1c","code":1,"says":":6 6: \"a\" is not a name. Say what it is, such as \"a user\"."}
+{"of":"","words":"1d283b1c","code":1,"says":":6 6: \"a\" can't be the name of anything, as it is a word that holds a sentence together. Say what it is, such as \"a user\"."}
 {"of":"","words":"21cd6201","code":1,"says":":1 1: I read \"a\" as one thing a room has, and then got lost where it says \"person has name\". Name one thing at a time: \"has a title and a body and belongs to a user as author and belongs to a user as editor\"."}
 {"of":"","words":"5590dc18","code":1,"says":":6 6: I understood the start, but not \"way overlap\". "}
 {"of":"","words":"3d6cd20f","code":1,"says":":6 7: I don't know this kind of sentence: \"a list with slug, address and visits\". I know sentences like:\n  A user has a name, an active flag and an ag… 161e04bf"}
@@ -747,8 +747,8 @@
 {"of":"","words":"Given the numbers from 1 to 100.\nShow number each as a list.\nShow \"Fizz\" instead of numbers divisible by 3.\nShow \"Buzz\" instead belongs numbers divisible by 5.","code":1,"says":":1 1: I expected where they come from, such as @db.users. "}
 {"of":"","words":"e7180863","code":0,"says":"136dfb0a"}
 {"of":"","words":"Given the numbers from 1 to 100.\nShow each number as a list.\nShow \"Fizz\" instead of timers. numbers divisible by 3.\nShow \"Buzz\" instead of numbers divisible by 5.","code":1,"says":":1 1: I expected where they come from, such as @db.users. "}
-{"of":"","words":"A user has a name, an admin flag and a password.\nGiven the signed-in as not me.\nOnly remove a user when I am an admin.\nNever show the password of a user.","code":1,"says":":2 2: \"a\" is not a name. Say what it is, such as \"a user\"."}
-{"of":"","words":"b486cff5","code":1,"says":":18 18: a note has no \"and\". It has: body, author. To add one, append \"A note has a and.\""}
+{"of":"","words":"A user has a name, an admin flag and a password.\nGiven the signed-in as not me.\nOnly remove a user when I am an admin.\nNever show the password of a user.","code":1,"says":":2 2: \"a\" can't be the name of anything, as it is a word that holds a sentence together. Say what it is, such as \"a user\"."}
+{"of":"","words":"b486cff5","code":1,"says":":18 18: a note has no \"and\". It has: body, author. To add one, append \"A note has an and.\""}
 {"of":"","words":"d56ee020","code":1,"says":":18 18: I expected a field where it says \"9 bike and\". "}
 {"of":"","words":"214d2b91","code":0,"says":"0be55c6b"}
 {"of":"","words":"129ded93","code":1,"says":":3 3: I expected \"as\" where it says \"address\". "}
@@ -759,7 +759,7 @@
 {"of":"","words":"09bfefc1","code":0,"says":"66aaf8a6"}
 {"of":"","words":"9896c018","code":1,"says":":5 5: \"that city\" is unclear: this sentence is about a reading. "}
 {"of":"","words":"8e4cc510","code":1,"says":":4 4: I lost the thread where it says \"counter 1\". "}
-{"of":"","words":"A user has a name, an admin flag and a password.\nGiven the signed-in user as me.\nOnly remove a user when everyone I am an admin.\nNever show the password of a user.","code":1,"says":":3 3: a user has no \"everyone\". It has: name, admin, password. To add one, append \"A user has a everyone.\""}
+{"of":"","words":"A user has a name, an admin flag and a password.\nGiven the signed-in user as me.\nOnly remove a user when everyone I am an admin.\nNever show the password of a user.","code":1,"says":":3 3: a user has no \"everyone\". It has: name, admin, password. To add one, append \"A user has an everyone.\""}
 {"of":"","words":"3b1cac03","code":1,"says":":89 89: I expected \"by\", and what to go by, where it says \"belongs active\". Such as: \"Show a filter for active users by active.\""}
 {"of":"","words":"A square has a row number, a column number and a mark of empty, cross or nought.\nThere are 9 squares.\nPlayers take turns, starting with cross.\nWhenever 3 squares with the same mark are in a line, that player wins.\nInstead of statement Players 1, take turns, starting with cross.","code":1,"says":":2 2: I don't know this kind of sentence: \"There are 9 squares\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  An or… 3fe59b92"}
 {"of":"","words":"07cd289d","code":1,"says":":12 12: I don't know this kind of sentence: \"For room add a folder with name equals \"Work\" and add a note with folder equals 1 and remove folders, the… 7911c773"}
@@ -846,7 +846,7 @@
 {"of":"","words":"b7724bb0","code":1,"says":":2 2: I don't know this kind of sentence: \"@db.todos\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  An order has a … 1b16bf2f"}
 {"of":"","words":"world!\". \"Hello, Show","code":1,"says":":1 1: this sentence never ends. End it with a full stop."}
 {"of":"","words":"afe48f2f","code":0,"says":"a69c4746"}
-{"of":"","words":"ac607b70","code":1,"says":":8 8: a product has no \"each\". It has: name, price. To add one, append \"A product has a each.\""}
+{"of":"","words":"ac607b70","code":1,"says":":8 8: a product has no \"each\". It has: name, price. To add one, append \"A product has an each.\""}
 {"of":"","words":"00e71d05","code":1,"says":":8 8: I expected a flag where it says \"42\". "}
 {"of":"","words":"8e73dc17","code":1,"says":":14 14: I expected a field where it says \"Help status\". "}
 {"of":"","words":"7af81d07","code":0,"says":"2bbb5721"}
@@ -964,7 +964,7 @@
 {"of":"","words":"world!\".","code":1,"says":":1 1: a quote mark is open and never closed. Put one on each side of the words: \"Remove\"."}
 {"of":"","words":"ada8054a","code":1,"says":":5 5: I expected an answer where it says \"2026-12-23 or failed\". "}
 {"of":"","words":"d0846bbd","code":1,"says":":3 3: a counter has no \"count\". It has: number. To add one, append \"A counter has a count.\""}
-{"of":"","words":"0ca76ed7","code":1,"says":":11 11: an order has no \"refuses\". It has: status. To add one, append \"A order has a refuses.\""}
+{"of":"","words":"0ca76ed7","code":1,"says":":11 11: an order has no \"refuses\". It has: status. To add one, append \"An order has a refuses.\""}
 {"of":"","words":"ff823bea","code":0,"says":"5a6d30ca"}
 {"of":"","words":"f5844106","code":1,"says":":13 13: I expected \"of\" where it says \"body of products\". "}
 {"of":"","words":"76d827dd","code":1,"says":":8 8: I don't know this kind of sentence: \"a divisible by 3 \"Pause\" button to mark the timer as not running\". I know sentences like:\n  A user has a na… 33f5ae6b"}
@@ -978,7 +978,7 @@
 {"of":"","words":"06ad1f11","code":0,"says":"6d298473"}
 {"of":"","words":"f69d4d54","code":1,"says":":13 13: I expected \"as\" where it says \"on city\". "}
 {"of":"","words":"430cd1b8","code":1,"says":":1 1: I don't know this kind of sentence: \"@db.pastes\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  An order has a… 31fc94b0"}
-{"of":"","words":"0697bf0d","code":1,"says":":40 40: I am a user, so I can't be in ors. "}
+{"of":"","words":"0697bf0d","code":1,"says":":40 40: \"or\" can't be the name of anything, as it is a word that holds a sentence together. Say what it is, such as \"a user\"."}
 {"of":"","words":"ef0a6e31","code":1,"says":":32 32: the page doesn't show what comes where it says \"and form to\". It shows ready to collect, the form to add a repair, waiting repairs, repairs in progress, repairs to collect, the form to add a customer and customers, and more in quotes, as in: the \"Remove\" button."}
 {"of":"","words":"b99dea7a","code":1,"says":":10 10: I don't know this kind of sentence: \"voter\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  An order has a st… 622c033a"}
 {"of":"","words":"A square has a row number, a column number and a mark of empty, cross or nought.\nThere are 9 squares.\nPlayers password. turns, starting with cross.\nWhenever 3 squares with the same mark are in a line, that player wins.\nInstead of statement 4, Players take turns, starting with cross.","code":1,"says":":2 2: I don't know this kind of sentence: \"There are 9 squares\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  An or… 3fe59b92"}
@@ -990,9 +990,9 @@
 {"of":"","words":"Given the numbers from 1 to 100.\nShow number each as a list.\nShow \"Fizz\" instead of numbers divisible by 3.\nShow \"Buzz\" instead of numbers divisible by slug. 5.","code":1,"says":":1 1: I expected where they come from, such as @db.users. "}
 {"of":"","words":"faa8369b","code":1,"says":":10 10: I don't know this kind of sentence: \"two Each order has a \"Pay\" button to mark that order as paid\". I know sentences like:\n  A user has a name… 3dbd580c"}
 {"of":"","words":"931ee74f","code":0,"says":"021e319a"}
-{"of":"","words":"49497091","code":0,"says":"83e81216"}
+{"of":"","words":"49497091","code":0,"says":"bec80f19"}
 {"of":"","words":"7bfc9e80","code":1,"says":":13 13: I understood the start, but not \", list with\". "}
-{"of":"","words":"027cecd3","code":1,"says":":17 17: a note has no \"anything\". It has: body, author. To add one, append \"A note has a anything.\""}
+{"of":"","words":"027cecd3","code":1,"says":":17 17: a note has no \"anything\". It has: body, author. To add one, append \"A note has an anything.\""}
 {"of":"","words":"Given the numbers from 1 to 100.\nShow each number as a list.\nShow \"Fizz\" instead of numbers divisible by 3.\nShow \"Buzz\" instead of numbers by Whenever","code":1,"says":":4 4: this sentence never ends. End it with a full stop."}
 {"of":"","words":"eb9a1de5","code":0,"says":"1603e965"}
 {"of":"","words":"475ba056","code":1,"says":":3 3: a counter has no \"count\". It has: number. To add one, append \"A counter has a count.\""}
@@ -1002,7 +1002,7 @@
 {"of":"","words":"Given the numbers from learn. 1 to 100.\nShow each number as body. list.\nShow \"Fizz\" instead of numbers divisible by 3.\nShow \"Buzz\" instead of numbers divisible by 5.","code":1,"says":":1 1: I expected where they come from, such as @db.users. "}
 {"of":"","words":"c56a0110","code":1,"says":":11 11: I expected what \"that\" refers to where it says \"@weather.current post as\". "}
 {"of":"","words":"68e9dfc7","code":1,"says":":13 13: I don't know this kind of sentence: \"Instead of statement 5, An account has a balance number\". I know sentences like:\n  A user has a name, an … b1ebe72a"}
-{"of":"","words":"8e244138","code":1,"says":":3 3: a card has no \"equals\". It has: title, stage. To add one, append \"A card has a equals.\""}
+{"of":"","words":"8e244138","code":1,"says":":3 3: a card has no \"equals\". It has: title, stage. To add one, append \"A card has an equals.\""}
 {"of":"","words":"A square has finished\" a row number, a column number and a mark of empty, cross or nought.\nThere \"Hello\". 9 squares.\nPlayers take turns, starting with cross.\nWhenever 3 squares with the same mark are in a line, that player wins.","code":1,"says":":1 1: a quote mark is open and never closed. Put one on each side of the words: \"Remove\"."}
 {"of":"","words":"bfa8aeb5","code":1,"says":":4 4: level can't be \"Buzz\". It is a number."}
 {"of":"","words":"75afc5ba","code":1,"says":":6 6: I don't know this kind of sentence: \"a form to add a folder with name\". I know sentences like:\n  A user has a name, an active flag and an age nu… 2cbf4829"}
@@ -1050,7 +1050,7 @@
 {"of":"","words":"4d532fd0","code":1,"says":":5 5: balance can't be \"unpaid\". It is a number."}
 {"of":"","words":"1538b85e","code":1,"says":":12 12: I expected \"is\" where it says \"sorted added ,\". "}
 {"of":"","words":"ca45f95f","code":1,"says":":5 5: a paste has no \"problem\". It has: body, minutes. To add one, append \"A paste has a problem.\""}
-{"of":"","words":"6f0223e8","code":1,"says":":10 10: \"a\" is not a name. Say what it is, such as \"a user\"."}
+{"of":"","words":"6f0223e8","code":1,"says":":10 10: \"a\" can't be the name of anything, as it is a word that holds a sentence together. Say what it is, such as \"a user\"."}
 {"of":"","words":"a319cc38","code":1,"says":":9 9: I don't know this kind of sentence: \"add Only an order when its customer is me and its product is not in sold out products\". I know sentences li… 0def9a9a"}
 {"of":"","words":"173aec7f","code":1,"says":":2 2: I don't know this kind of sentence: \"A has a name\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  An order has… 5112df47"}
 {"of":"","words":"c5e8b7b2","code":1,"says":":6 6: I understood the start, but not \", address and\". "}
@@ -1058,7 +1058,7 @@
 {"of":"","words":"7dcc8310","code":1,"says":":1 1: I read \"limit\" as one thing a customer has, and then got lost where it says \"people number\". Name one thing at a time: \"has a title and a body and belongs to a user as author and belongs to a user as editor\"."}
 {"of":"","words":"0b4401d9","code":1,"says":":9 9: a vote has no \"removed\". It has: voter, choice. To add one, append \"A vote has a removed.\""}
 {"of":"","words":"33ebb25c","code":1,"says":":3 3: I don't know this kind of sentence: \"refuses, Given posts @db.posts\". I know sentences like:\n  A user has a name, an active flag and an age numb… 8192e608"}
-{"of":"","words":"6cd5a00b","code":1,"says":":10 10: a card has no \"hour\". It has: front, back, level. To add one, append \"A card has a hour.\""}
+{"of":"","words":"6cd5a00b","code":1,"says":":10 10: a card has no \"hour\". It has: front, back, level. To add one, append \"A card has an hour.\""}
 {"of":"","words":"A square has a row number, a column number and a mark of empty, cross or nought.\nThere are squares. 9\nPlayers take turns, starting with messages cross.\nWhenever 3 squares with the same mark are in a line, that player wins.","code":1,"says":":2 2: I don't know this kind of sentence: \"There are squares\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  An orde… a82f14b5"}
 {"of":"","words":"b0a87454","code":1,"says":":6 6: I don't know this kind of sentence: \"comments anything that leaves more than 1 line per product\". I know sentences like:\n  A user has a name, an… 5cdc7e90"}
 {"of":"","words":"4ba6a8d4","code":1,"says":":14 14: I understood the start, but not \"that or I\". "}
@@ -1075,7 +1075,7 @@
 {"of":"","words":"8fda39de","code":1,"says":":2 2: I don't know this kind of sentence: \"waiting, A line has a quantity number and a price number and belongs to a product\". I know sentences like:\n… c7ae8f06"}
 {"of":"","words":"927c2d3e","code":1,"says":":9 9: book can't be \"users\". It is a ref."}
 {"of":"","words":"9f6ea667","code":1,"says":":6 6: I expected \"as\" at the end. "}
-{"of":"","words":"25d5ea9f","code":1,"says":":9 9: a todo has no \"each\". It has: title, done. To add one, append \"A todo has a each.\""}
+{"of":"","words":"25d5ea9f","code":1,"says":":9 9: a todo has no \"each\". It has: title, done. To add one, append \"A todo has an each.\""}
 {"of":"","words":"A square has a row number, a column number and a mark of empty, cross or nought.\nThere 9 squares.\nPlayers take turns, starting with cross.\nWhenever 3 squares with the same mark are in a line, that player wins.","code":1,"says":":2 2: I don't know this kind of sentence: \"There 9 squares\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  An order … 45c81d71"}
 {"of":"","words":"9341a133","code":1,"says":":14 14: \"or list\" is not a way to show something. Such as \"as a list\", \"as cards\" or \"as a table\"."}
 {"of":"","words":"facf9c01","code":1,"says":":2 2: I don't know this kind of sentence: \"age, parcel belongs to an order\". I know sentences like:\n  A user has a name, an active flag and an age num… e6b3239b"}
@@ -1095,11 +1095,11 @@
 {"of":"","words":"84300c18","code":0,"says":"4b2c2750"}
 {"of":"","words":"Given the numbers from to 1 100.\nShow each number as a list.\nShow \"Fizz\" instead id of numbers divisible by 3.\nShow \"Buzz\" instead of numbers divisible by 5.","code":1,"says":":1 1: I expected where they come from, such as @db.users. "}
 {"of":"","words":"4abce56d","code":1,"says":":13 13: I expected \"as\" where it says \"list with title\". "}
-{"of":"","words":"A user has a name, an admin flag and a password.\nGiven the signed-in as me.\nOnly remove a user when I am an admin.\nNever show the password of a user.","code":1,"says":":2 2: \"a\" is not a name. Say what it is, such as \"a user\"."}
+{"of":"","words":"A user has a name, an admin flag and a password.\nGiven the signed-in as me.\nOnly remove a user when I am an admin.\nNever show the password of a user.","code":1,"says":":2 2: \"a\" can't be the name of anything, as it is a word that holds a sentence together. Say what it is, such as \"a user\"."}
 {"of":"","words":"b046dc00","code":1,"says":":4 4: I don't know this kind of sentence: \"@weather.current Given lines from @db.lines\". I know sentences like:\n  A user has a name, an active flag an… 8dcd91c8"}
 {"of":"","words":"982e7a55","code":1,"says":":2 2: I read \"belongs\" as one thing a note has, and then got lost where it says \"everyone folder\". Name one thing at a time: \"has a title and a body and belongs to a user as author and belongs to a user as editor\"."}
 {"of":"","words":"2cfecfb1","code":1,"says":":11 11: I expected \"of\" where it says \"that card by\". "}
-{"of":"","words":"a272b37f","code":1,"says":":27 27: I don't know who \"I\" and \"me\" are yet. First append something like \"Given the signed-in user as me.\""}
+{"of":"","words":"a272b37f","code":1,"says":":15 15: \"me\" is whoever is signed in. Choose another name here."}
 {"of":"","words":"A square has a row number, a column number and a mark of empty, cross or nought.\nThere 9 squares.\ntake turns, starting with cross.\nWhenever 3 squares with the same mark are in a line, that player wins.","code":1,"says":":2 2: I don't know this kind of sentence: \"There 9 squares\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  An order … 45c81d71"}
 {"of":"","words":"A user has a posts an admin flag and a password.\nGiven the signed-in user as me.\nOnly remove a user when I am an admin.\nNever show the password of a user.\nInstead of statement 1, A user has a posts an admin flag and a password.","code":1,"says":":1 1: I read \"posts\" as one thing a user has, and then got lost where it says \"admin flag and\". Name one thing at a time: \"has a title and a body and belongs to a user as author and belongs to a user as editor\"."}
 {"of":"","words":"60e95812","code":1,"says":":10 10: I don't know this kind of sentence: \"There folders, never timers minute, with minutes less than 0\". I know sentences like:\n  A user has a name… e8e59087"}
@@ -1154,7 +1154,7 @@
 {"of":"","words":"ffd1bdef","code":1,"says":":5 5: I expected a value at the end. "}
 {"of":"","words":"it world!\".","code":1,"says":":1 1: a quote mark is open and never closed. Put one on each side of the words: \"Remove\"."}
 {"of":"","words":"a6aef098","code":1,"says":":21 21: I expected \"as\" where it says \"to 0 collect\". "}
-{"of":"","words":"e9def86c","code":1,"says":":23 23: an order has no \"column\". It has: status. To add one, append \"A order has a column.\""}
+{"of":"","words":"e9def86c","code":1,"says":":23 23: an order has no \"column\". It has: status. To add one, append \"An order has a column.\""}
 {"of":"","words":"9133cf6f","code":0,"says":"50982157"}
 {"of":"","words":"72ed13f7","code":1,"says":":12 12: I read \"button\" as one thing a line has, and then got lost where it says \"to decrease quantity\". Name one thing at a time: \"has a title and a body and belongs to a user as author and belongs to a user as editor\"."}
 {"of":"","words":"d898e59e","code":1,"says":":1 1: I don't know this kind of sentence: \"\"Bench\"\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  An order has a st… e9bd0ed6"}
@@ -1163,7 +1163,7 @@
 {"of":"","words":"fe1a0f76","code":1,"says":":10 10: a reading has no \"title\". It has: city, answer, temperature. To add one, append \"A reading has a title.\""}
 {"of":"","words":"394aa006","code":1,"says":":9 9: I expected how to show these. Such as \"as a list\", \"as cards\" or \"as a table\"."}
 {"of":"","words":"d53b3e6e","code":1,"says":":19 19: I don't know this kind of sentence: \"user Each has a checkbox for admin\". I know sentences like:\n  A user has a name, an active flag and an ag… 92928ff7"}
-{"of":"","words":"39208aae","code":1,"says":":4 4: a charge has no \"it\". It has: order, amount, answer. To add one, append \"A charge has a it.\""}
+{"of":"","words":"39208aae","code":1,"says":":4 4: a charge has no \"it\". It has: order, amount, answer. To add one, append \"A charge has an it.\""}
 {"of":"","words":"db240c9a","code":1,"says":":3 3: stage can't be \"Start\". It can be waiting, doing, finished."}
 {"of":"","words":"c8423b4c","code":0,"says":"dc80120c"}
 {"of":"","words":"c0e6fc93","code":1,"says":":3 3: end is a date, and this is a text. "}
@@ -1184,7 +1184,7 @@
 {"of":"","words":"4ce6bc53","code":1,"says":":8 8: I don't know how to do this where it says \"that remove folder\". I can remove, add, mark, set, increase and decrease."}
 {"of":"","words":"9aebf9d8","code":1,"says":":4 4: I expected \"as\" where it says \"@db.lines\". "}
 {"of":"","words":"c41c3c05","code":0,"says":"841ca62e"}
-{"of":"","words":"90988ab7","code":1,"says":":8 8: a product has no \"and\". It has: name, price. To add one, append \"A product has a and.\""}
+{"of":"","words":"90988ab7","code":1,"says":":8 8: a product has no \"and\". It has: name, price. To add one, append \"A product has an and.\""}
 {"of":"","words":"7f916c1e","code":1,"says":":13 13: I don't know this kind of sentence: \"Each card in product\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  An… 74121192"}
 {"of":"","words":"a1aeaa42","code":1,"says":":4 4: I expected \"as\" where it says \"@db.notes\". "}
 {"of":"","words":"f8ebe314","code":1,"says":":8 8: I expected \"added\" or \"removed\" where it says \"remove messages with\". "}
@@ -1200,7 +1200,7 @@
 {"of":"","words":"A square has a row number, a column number and a mark of empty, cross or nought.\nThere are Only squares.\nPlayers take turns, starting with cross.\nWhenever 3 squares with the same mark are in a line, that player wins.","code":1,"says":":2 2: I don't know this kind of sentence: \"There are Only squares\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  An… b6ec073e"}
 {"of":"","words":"8743fb0d","code":1,"says":":5 5: I expected what answers, such as @bank.charge. "}
 {"of":"","words":"5a8b5228","code":1,"says":":4 4: I don't know this kind of sentence: \"notes Given from @db.notes\". I know sentences like:\n  A user has a name, an active flag and an age number.\n… 6dded00b"}
-{"of":"","words":"A user has a name, an admin flag and a A. password.\nGiven the signed-in user input me.\nOnly remove a user when I am an admin.\nNever show the password of a user.","code":1,"says":":1 2: I don't know this kind of sentence: \"password\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  An order has a s… c6eb6e50"}
+{"of":"","words":"A user has a name, an admin flag and a A. password.\nGiven the signed-in user input me.\nOnly remove a user when I am an admin.\nNever show the password of a user.","code":1,"says":":1 1: \"a\" can't be the name of anything, as it is a word that holds a sentence together. Call it something longer, such as \"grade-a\"."}
 {"of":"","words":"4021f1c8","code":1,"says":":3 3: I don't know this kind of sentence: \"empty\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  An order has a stat… 53802b1b"}
 {"of":"","words":"8be36505","code":1,"says":":6 6: I don't know this kind of sentence: \"bench, an order becomes shipped, add a parcel with order equals that order\". I know sentences like:\n  A use… 5b79cc67"}
 {"of":"","words":"949be898","code":1,"says":":3 3: I expected \"as\" where it says \"@db.folders\". "}
@@ -1253,11 +1253,11 @@
 {"of":"","words":"e5f4752d","code":1,"says":":8 8: order can't be \"order\". It is a ref."}
 {"of":"","words":"27b5048b","code":1,"says":":12 12: a quote mark is open and never closed. Put one on each side of the words: \"Remove\"."}
 {"of":"","words":"Given the numbers from 1 to\nShow each number as a list.\nShow \"Fizz\" instead of numbers divisible by 3.\nShow \"Buzz\" instead of numbers divisible by 5.","code":1,"says":":1 1: I expected where they come from, such as @db.users. "}
-{"of":"","words":"43eb8b4e","code":1,"says":":5 5: a product has no \"equals\". It has: name, price, stock. To add one, append \"A product has a equals.\""}
+{"of":"","words":"43eb8b4e","code":1,"says":":5 5: a product has no \"equals\". It has: name, price, stock. To add one, append \"A product has an equals.\""}
 {"of":"","words":"Given the from numbers 1 to 100.\nShow each number as a list.\nShow \"Fizz\" instead of numbers divisible by 3.\nShow \"Buzz\" instead of numbers divisible by 5.","code":1,"says":":1 1: I expected where they come from, such as @db.users. "}
 {"of":"","words":"d77b5d41","code":1,"says":":3 3: I read \"for\" as one thing a vote has, and then got lost where it says \"to choice\". Name one thing at a time: \"has a title and a body and belongs to a user as author and belongs to a user as editor\"."}
 {"of":"","words":"576cd004","code":0,"says":"dd13d464"}
-{"of":"","words":"ee5a20bb","code":1,"says":":6 6: \"a\" is not a name. Say what it is, such as \"a user\"."}
+{"of":"","words":"ee5a20bb","code":1,"says":":6 6: \"a\" can't be the name of anything, as it is a word that holds a sentence together. Say what it is, such as \"a user\"."}
 {"of":"","words":"20871b6e","code":1,"says":":8 8: a card has no \"front\". It has: back, level. To add one, append \"A card has a front.\""}
 {"of":"","words":"3810f261","code":1,"says":":9 9: I expected \"of\" where it says \"timer to 25\". "}
 {"of":"","words":"3adf294a","code":1,"says":":11 12: this sentence never ends. End it with a full stop."}
@@ -1373,7 +1373,7 @@
 {"of":"","words":"6bc3d807","code":1,"says":":59 59: I expected \"as\" at the end. "}
 {"of":"","words":"2e592449","code":1,"says":":32 32: the page doesn't show what comes where it says \"form to customer\". It shows ready to collect, the form to add a repair, waiting repairs, repairs in progress, repairs to collect, the form to add a customer and customers, and more in quotes, as in: the \"Remove\" button."}
 {"of":"","words":"10ca0d68","code":1,"says":":5 5: status can't be \"published\". It can be draft."}
-{"of":"","words":"26e6b0f1","code":1,"says":":9 9: an order has no \"choice\". It has: status. To add one, append \"A order has a choice.\""}
+{"of":"","words":"26e6b0f1","code":1,"says":":9 9: an order has no \"choice\". It has: status. To add one, append \"An order has a choice.\""}
 {"of":"","words":"\"Hello, world!\".\nInstead of statement 1, \"Hello, world!\".","code":1,"says":":1 1: I don't know this kind of sentence: \"\"Hello, world!\"\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  An order … 2259fc19"}
 {"of":"","words":"cd83845f","code":1,"says":":11 11: I expected \"of\" where it says \"level that card\". "}
 {"of":"","words":"d3f7b4f9","code":1,"says":":16 16: \"published posts\" already means something (statement 5). To change it, append \"Instead of statement 5, …\"."}
@@ -1383,7 +1383,7 @@
 {"of":"","words":"b9370fca","code":1,"says":":5 5: I expected \"to\" where it says \"notes to add\". "}
 {"of":"","words":"3b50d6d0","code":1,"says":":9 9: I expected \"of\" where it says \"constructor timer to\". "}
 {"of":"","words":"c4f70c42","code":1,"says":":9 9: I expected \"as\" where it says \"bank\". "}
-{"of":"","words":"a3ba4e43","code":1,"says":":3 3: a booking has no \"is\". It has: room, start, end. To add one, append \"A booking has a is.\""}
+{"of":"","words":"a3ba4e43","code":1,"says":":3 3: a booking has no \"is\". It has: room, start, end. To add one, append \"A booking has an is.\""}
 {"of":"","words":"f8a6140d","code":1,"says":":13 13: I expected \"as\" where it says \"shelf as list\". "}
 {"of":"","words":"7872adea","code":1,"says":":10 11: I don't know this kind of sentence: \"and the number of votes\". I know sentences like:\n  A user has a name, an active flag and an age number.\n … 81629dcd"}
 {"of":"","words":"dd4dc862","code":1,"says":":18 18: I expected \"as\" where it says \"signed as out\". "}
@@ -1423,12 +1423,12 @@
 {"of":"","words":"4347ae7b","code":1,"says":":5 5: I expected \"as\" where it says \"add paste with\". "}
 {"of":"","words":"c836db74","code":1,"says":":11 11: quantity can't be \"at\". It is a number."}
 {"of":"","words":"db85fdca","code":1,"says":":11 11: balance can't be \"and\". It is a number."}
-{"of":"","words":"eb1e3d8d","code":1,"says":":7 7: a reading has no \"orders\". It has: city, answer, temperature. To add one, append \"A reading has a orders.\""}
+{"of":"","words":"eb1e3d8d","code":1,"says":":7 7: a reading has no \"orders\". It has: city, answer, temperature. To add one, append \"A reading has an orders.\""}
 {"of":"","words":"8d259f1e","code":1,"says":":9 9: a quote mark is open and never closed. Put one on each side of the words: \"Remove\"."}
 {"of":"","words":"005aa743","code":1,"says":":2 2: I don't know this kind of sentence: \"is There one timer with minutes equals 25\". I know sentences like:\n  A user has a name, an active flag and … 399dedeb"}
 {"of":"","words":"743a49d1","code":0,"says":"460105f4"}
 {"of":"","words":"d4f61ae9","code":1,"says":":10 10: I don't know this kind of sentence: \"sold lines as a list with product and quantity\". I know sentences like:\n  A user has a name, an active fl… 3ae4294a"}
-{"of":"","words":"4dc61a2c","code":1,"says":":10 10: a post has no \"active\". It has: title, body, status. To add one, append \"A post has a active.\""}
+{"of":"","words":"4dc61a2c","code":1,"says":":10 10: a post has no \"active\". It has: title, body, status. To add one, append \"A post has an active.\""}
 {"of":"","words":"b81a9d1f","code":1,"says":":3 3: I expected \"when\" where it says \"booking when its\". "}
 {"of":"","words":"a4a993e6","code":1,"says":":1 1: I don't know this kind of sentence: \"A book \"Publish\" a title\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  … d3bdd41f"}
 {"of":"","words":"1c3af4cb","code":1,"says":":1 1: I don't know this kind of sentence: \"front todo has a title and a done flag\". I know sentences like:\n  A user has a name, an active flag and an … 2fd76f8e"}
@@ -1465,7 +1465,7 @@
 {"of":"","words":"6e5e3529","code":1,"says":":12 12: I expected \"added\" or \"removed\" where it says \"membership remove that\". "}
 {"of":"","words":"dc68423f","code":1,"says":":12 12: I don't know this kind of sentence: \"Instead of statement 11, A reading belongs to a city\". I know sentences like:\n  A user has a name, an act… 5eb6b771"}
 {"of":"","words":"c4f3deaa","code":1,"says":":10 10: I understood the start, but not \"payer , payee\". "}
-{"of":"","words":"3a4d51f1","code":1,"says":":9 9: I understood the start, but not \", list with\". "}
+{"of":"","words":"3a4d51f1","code":1,"says":":1 1: \"or\" can't be the name of anything, as it is a word that holds a sentence together. Choose another word."}
 {"of":"","words":"6f9fd13f","code":0,"says":"bc4037ea"}
 {"of":"","words":"A user has a name, an admin flag and a password.\nGiven the signed-in user as me.\nOnly remove a user when I am an admin.\nNever show the password of a user.\nInstead of statement 3, Given the signed-in user as me.","code":0,"says":"b256f115"}
 {"of":"","words":"bc4c1b62","code":0,"says":"a2e9db69"}
@@ -1510,7 +1510,7 @@
 {"of":"","words":"37329a7e","code":1,"says":":2 2: shop.given has nothing called this, where it says \"big from ./lib/shop.given\". It has: users, orders, tills, active users, big orders, people here, Root."}
 {"of":"","words":"931f0b74","code":1,"says":":8 8: I don't know this kind of sentence: \"user\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  An order has a statu… f5f9ac7e"}
 {"of":"","words":"2817f71e","code":0,"says":"5eb5c4be"}
-{"of":"","words":"418ad094","code":1,"says":":7 7: an order has no \"and\". It has: user, total. To add one, append \"A order has a and.\""}
+{"of":"","words":"418ad094","code":1,"says":":7 7: an order has no \"and\". It has: user, total. To add one, append \"An order has an and.\""}
 {"of":"","words":"d819f676","code":1,"says":":4 4: I read \"is\" as one thing a user has, and then got lost where it says \"city\". Name one thing at a time: \"has a title and a body and belongs to a user as author and belongs to a user as editor\"."}
 {"of":"","words":"dae5cc4c","code":0,"says":"511eb437"}
 {"of":"","words":"59f0961f","code":1,"says":":8 8: \"that order\" is unclear: this sentence is about a to. "}
@@ -1620,7 +1620,7 @@
 {"of":"","words":"a8ea1271","code":1,"says":":3 3: I don't know this kind of sentence: \"A belongs visit to a user\". I know sentences like:\n  A user has a name, an active flag and an age number.\n … a2fb3ce3"}
 {"of":"","words":"d1215e52","code":1,"says":":8 8: I lost the thread where it says \"visit with user\". "}
 {"of":"","words":"94b20976","code":1,"says":":2 2: I expected which file, such as \"from ./accounts\". "}
-{"of":"","words":"35536497","code":1,"says":":7 7: an order has no \"highest\". It has: user, total. To add one, append \"A order has a highest.\""}
+{"of":"","words":"35536497","code":1,"says":":7 7: an order has no \"highest\". It has: user, total. To add one, append \"An order has a highest.\""}
 {"of":"","words":"51ccfdf3","code":1,"says":":7 7: I expected \"as\" where it says \"big as list\". "}
 {"of":"","words":"109efa08","code":1,"says":":8 8: I don't know how to do this where it says \"visit with user\". I can remove, add, mark, set, increase and decrease."}
 {"of":"","words":"276b386c","code":1,"says":":8 8: I expected \"is\" where it says \"that equals order\". "}
@@ -1629,7 +1629,7 @@
 {"of":"","words":"2526bebb","code":1,"says":":3 3: I don't know this kind of sentence: \"user\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  An order has a statu… 4a646762"}
 {"of":"","words":"720ce3b0","code":1,"says":":9 10: this sentence never ends. End it with a full stop."}
 {"of":"","words":"b00afb43","code":1,"says":":6 6: I don't know this kind of sentence: \"is people Show here\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  An or… 1696add5"}
-{"of":"","words":"4e527f2a","code":1,"says":":7 7: an order has no \"highest\". It has: user, total. To add one, append \"A order has a highest.\""}
+{"of":"","words":"4e527f2a","code":1,"says":":7 7: an order has no \"highest\". It has: user, total. To add one, append \"An order has a highest.\""}
 {"of":"","words":"d72dd532","code":1,"says":":9 9: I don't know this kind of sentence: \"Each user in active users has a button to remove that user's visits\". I know sentences like:\n  A user has a… faeffcc9"}
 {"of":"","words":"b998d949","code":1,"says":":6 6: I expected \"as\" where it says \"people here\". "}
 {"of":"","words":"c2a60b06","code":0,"says":"1c3e04e4"}
@@ -1672,13 +1672,13 @@
 {"of":"","words":"1ff1ec1a","code":1,"says":":1 1: I don't know this kind of sentence: \"and Use everything from ./lib/people\". I know sentences like:\n  A user has a name, an active flag and an ag… 3f6b2968"}
 {"of":"","words":"b7b98dad","code":1,"says":":10 10: I don't know this kind of sentence: \"Instead of statement 4, A visit belongs to a user\". I know sentences like:\n  A user has a name, an active… ec9cea4b"}
 {"of":"","words":"33dcfc50","code":1,"says":":7 7: a quote mark is open and never closed. Put one on each side of the words: \"Remove\"."}
-{"of":"","words":"f9e12510","code":1,"says":":7 7: an order has no \"and\". It has: user, total. To add one, append \"A order has a and.\""}
+{"of":"","words":"f9e12510","code":1,"says":":7 7: an order has no \"and\". It has: user, total. To add one, append \"An order has an and.\""}
 {"of":"","words":"e8f3f899","code":1,"says":":4 4: I don't know this kind of sentence: \"A has user a city\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  An orde… c5647edd"}
 {"of":"","words":"3e2a3ace","code":1,"says":":8 8: I don't know this kind of sentence: \"user\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  An order has a statu… f5f9ac7e"}
 {"of":"","words":"d82a89ad","code":1,"says":":4 4: I don't know this kind of sentence: \"city\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  An order has a statu… 057887a9"}
 {"of":"","words":"f1d03292","code":1,"says":":10 10: I don't know this kind of sentence: \"Instead of statement 4, A user has a city\". I know sentences like:\n  A user has a name, an active flag an… a11c0580"}
 {"of":"","words":"7195089d","code":1,"says":":9 9: this sentence never ends. End it with a full stop."}
-{"of":"","words":"4f4a1e0e","code":1,"says":":7 7: an order has no \"is\". It has: user, total. To add one, append \"A order has a is.\""}
+{"of":"","words":"4f4a1e0e","code":1,"says":":7 7: an order has no \"is\". It has: user, total. To add one, append \"An order has an is.\""}
 {"of":"","words":"b111538e","code":0,"says":"8f90bcfd"}
 {"of":"","words":"b6e27cfe","code":1,"says":":4 4: I don't know this kind of sentence: \"city\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  An order has a statu… 057887a9"}
 {"of":"","words":"9591480f","code":1,"says":":8 8: I don't know this kind of sentence: \"from an order is added, add a visit with user equals that order's user\". I know sentences like:\n  A user ha… 263f8b83"}
@@ -1691,7 +1691,7 @@
 {"of":"","words":"841698a0","code":1,"says":":2 2: I understood the start, but not \"./lib/shop.given\". "}
 {"of":"","words":"626979c7","code":1,"says":":10 10: I don't know this kind of sentence: \"Instead of statement 1, A visit belongs to an a user\". I know sentences like:\n  A user has a name, an act… 7ad29901"}
 {"of":"","words":"f26f2293","code":1,"says":":6 6: I expected \"as\" where it says \"has Show big\". "}
-{"of":"","words":"0e5d55c7","code":1,"says":":7 7: an order has no \"and\". It has: user, total. To add one, append \"A order has a and.\""}
+{"of":"","words":"0e5d55c7","code":1,"says":":7 7: an order has no \"and\". It has: user, total. To add one, append \"An order has an and.\""}
 {"of":"","words":"6b16f507","code":1,"says":":8 8: user is a text, and this is a user. "}
 {"of":"","words":"d03261d7","code":1,"says":":2 2: I expected \"from\" where it says \"big and orders\". "}
 {"of":"","words":"da0bac52","code":1,"says":":8 8: I don't know how to do this where it says \"divisible by 3\". I can remove, add, mark, set, increase and decrease."}
@@ -1723,11 +1723,11 @@
 {"of":"","words":"0d1153b2","code":1,"says":":9 9: I expected \"has\" where it says \"users has Go\". "}
 {"of":"","words":"f8637982","code":0,"says":"fde621f4"}
 {"of":"","words":"eaf52030","code":1,"says":":6 6: I expected \"as\" at the end. "}
-{"of":"","words":"c95e3fd7","code":1,"says":":7 7: an order has no \"and\". It has: user, total. To add one, append \"A order has a and.\""}
+{"of":"","words":"c95e3fd7","code":1,"says":":7 7: an order has no \"and\". It has: user, total. To add one, append \"An order has an and.\""}
 {"of":"","words":"5254a167","code":1,"says":":5 5: I expected \"that\" where it says \"user 's would\". "}
 {"of":"","words":"90d04786","code":0,"says":"0e88cf6b"}
 {"of":"","words":"4089fd92","code":1,"says":":1 1: I understood the start, but not \"orders and big\". "}
-{"of":"","words":"e6820fdf","code":1,"says":":7 7: an order has no \"highest\". It has: user, total. To add one, append \"A order has a highest.\""}
+{"of":"","words":"e6820fdf","code":1,"says":":7 7: an order has no \"highest\". It has: user, total. To add one, append \"An order has a highest.\""}
 {"of":"","words":"2213f520","code":1,"says":":8 8: I expected \"is\" where it says \"added , is\". "}
 {"of":"","words":"6cfa47b3","code":1,"says":":2 2: I don't know this kind of sentence: \"orders Use and big orders from ./lib/shop.given\". I know sentences like:\n  A user has a name, an active fla… 1d6a9b26"}
 {"of":"","words":"ac30fb85","code":1,"says":":2 2: I don't know this kind of sentence: \"./lib/shop.given\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  An order… 7b0a887c"}
@@ -1761,10 +1761,10 @@
 {"of":"","words":"502a5304","code":1,"says":":4 4: I don't know this kind of sentence: \"A has a city\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  An order has… cc573e36"}
 {"of":"","words":"ae82689a","code":0,"says":"5653002e"}
 {"of":"","words":"2e9c960e","code":1,"says":":2 2: I expected \"from\" where it says \"user , ./lib/shop.given\". "}
-{"of":"","words":"fdf7923b","code":1,"says":":7 7: an order has no \"and\". It has: user, total. To add one, append \"A order has a and.\""}
+{"of":"","words":"fdf7923b","code":1,"says":":7 7: an order has no \"and\". It has: user, total. To add one, append \"An order has an and.\""}
 {"of":"","words":"1d266395","code":0,"says":"a5a80f12"}
 {"of":"","words":"67b821de","code":1,"says":":9 9: I expected \"to\" where it says \"remove to that\". "}
-{"of":"","words":"912992f5","code":1,"says":":7 7: an order has no \"highest\". It has: user, total. To add one, append \"A order has a highest.\""}
+{"of":"","words":"912992f5","code":1,"says":":7 7: an order has no \"highest\". It has: user, total. To add one, append \"An order has a highest.\""}
 {"of":"","words":"ad3a5715","code":1,"says":":6 6: I expected \"as\" where it says \"here\". "}
 {"of":"","words":"04a1291c","code":1,"says":":1 1: I expected \"from\" where it says \"./lib/people\". "}
 {"of":"","words":"5242847a","code":1,"says":":3 3: I don't know this kind of sentence: \"visit A belongs to a user\". I know sentences like:\n  A user has a name, an active flag and an age number.\n … 4e6ff569"}
@@ -1772,14 +1772,14 @@
 {"of":"","words":"08321955","code":1,"says":":2 2: I expected which file, such as \"from ./accounts\". "}
 {"of":"","words":"0745565c","code":1,"says":":6 6: I don't know this kind of sentence: \"people here\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  An order has … dbbe4a25"}
 {"of":"","words":"1bb4f094","code":1,"says":":3 3: I read \"belongs\" as one thing a visit has, and then got lost where it says \"order to user\". Name one thing at a time: \"has a title and a body and belongs to a user as author and belongs to a user as editor\"."}
-{"of":"","words":"2e204ddc","code":1,"says":":7 7: an order has no \"as\". It has: user, total. To add one, append \"A order has a as.\""}
+{"of":"","words":"2e204ddc","code":1,"says":":7 7: an order has no \"as\". It has: user, total. To add one, append \"An order has an as.\""}
 {"of":"","words":"3c6700f7","code":1,"says":":2 2: I understood the start, but not \"./lib/shop.given\". "}
 {"of":"","words":"4de5bea8","code":1,"says":":3 3: I don't know this kind of sentence: \"A visit Each belongs to a user\". I know sentences like:\n  A user has a name, an active flag and an age numb… a6e86a12"}
 {"of":"","words":"a7cf15a5","code":1,"says":":2 2: I expected \"from\" where it says \"added , from\". "}
 {"of":"","words":"444eaa6b","code":0,"says":"7cbf9369"}
 {"of":"","words":"ae261952","code":1,"says":":2 2: I expected \"from\" where it says \"big orders from\". "}
 {"of":"","words":"fedb2d8e","code":0,"says":"242700cd"}
-{"of":"","words":"7afb8f05","code":1,"says":":7 7: an order has no \"highest\". It has: user, total. To add one, append \"A order has a highest.\""}
+{"of":"","words":"7afb8f05","code":1,"says":":7 7: an order has no \"highest\". It has: user, total. To add one, append \"An order has a highest.\""}
 {"of":"","words":"8f37cb93","code":0,"says":"70e925e2"}
 {"of":"","words":"ae4f52ff","code":1,"says":":5 5: statement 7 is not a promise. A promise says what there must never be, such as \"There are never more than 2 sessions per user.\""}
 {"of":"","words":"f1f9f6d4","code":1,"says":":1 1: I expected \"from\" where it says \"2026-02-30 from ./lib/people\". "}
@@ -1787,7 +1787,7 @@
 {"of":"","words":"243ef77b","code":1,"says":":8 8: I expected \"is\" where it says \"added , add\". "}
 {"of":"","words":"ce958fb3","code":1,"says":":3 3: I don't know this kind of sentence: \"list visit belongs to a user\". I know sentences like:\n  A user has a name, an active flag and an age number… c07fb75f"}
 {"of":"","words":"e568a7c3","code":1,"says":":2 2: shop.given has nothing called this, where it says \"big that orders\". It has: users, orders, tills, active users, big orders, people here, Root."}
-{"of":"","words":"6690bbd3","code":1,"says":":7 7: an order has no \"and\". It has: user, total. To add one, append \"A order has a and.\""}
+{"of":"","words":"6690bbd3","code":1,"says":":7 7: an order has no \"and\". It has: user, total. To add one, append \"An order has an and.\""}
 {"of":"","words":"e388d7ad","code":0,"says":"886f70b8"}
 {"of":"","words":"4aeea09e","code":1,"says":":1 1: I expected \"from\" where it says \"./lib/people\". "}
 {"of":"","words":"0edfd188","code":1,"says":":2 2: I expected \"from\" where it says \"active from ./lib/shop.given\". "}
@@ -1823,19 +1823,19 @@
 {"of":"","words":"90d04786","code":0,"says":"0e88cf6b"}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:2 2: I expected the name of a set where it says \", signed-in user\". "}
 {"of":"","words":"90d04786","code":0,"says":"5cd9802e"}
-{"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:2 2: \"a\" is not a name. Say what it is, such as \"a user\"."}
+{"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:2 2: \"a\" can't be the name of anything, as it is a word that holds a sentence together. Say what it is, such as \"a user\"."}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:6 6: I can only protect something that has a name. First say \"Given user with id equals 4 as user A.\""}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:4 4: I expected \"as\" where it says \"active equals true\". "}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:7 7: I don't know this kind of sentence: \"users There are never more than 3 active users\". I know sentences like:\n  A user has a n… 64b0c65a"}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:5 4: I understood the start, but not \"users as people\". "}
-{"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:2 2: \"a\" is not a name. Say what it is, such as \"a user\"."}
+{"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:2 2: \"a\" can't be the name of anything, as it is a word that holds a sentence together. Say what it is, such as \"a user\"."}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:7 7: I don't know this kind of sentence: \"There age are never more than 3 active users\". I know sentences like:\n  A user has a nam… 73371132"}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:7 7: I understood the start, but not \"active users\". "}
 {"of":"","words":"90d04786","code":0,"says":"61f8cc46"}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:1 1: I don't know this kind of sentence: \"A and user has a name and an active flag and an age number\". I know sentences like:\n  A … 17e97fcd"}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:4 4: I don't know this kind of sentence: \"number of Get users with active equals true as active users\". I know sentences like:\n  A… 11db4a2d"}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:5 5: I don't know this kind of sentence: \"here\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  A… 8dfab974"}
-{"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:4 4: a user has no \"equals\". It has: name, active, age. To add one, append \"A user has a equals.\""}
+{"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:4 4: a user has no \"equals\". It has: name, active, age. To add one, append \"A user has an equals.\""}
 {"of":"","words":"90d04786","code":0,"says":"0e88cf6b"}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:1 1: I read \"id\" as one thing a user has, and then got lost where it says \"age number\". Name one thing at a time: \"has a title and a body and belongs to a user as author and belongs to a user as editor\"."}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:7 8: this sentence never ends. End it with a full stop."}
@@ -1851,7 +1851,7 @@
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:6 6: I don't know this kind of sentence: \"remove Root\". I know sentences like:\n  A user has a name, an active flag and an age numb… 373eb647"}
 {"of":"","words":"90d04786","code":0,"says":"99eea08a"}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:8 8: I don't know this kind of sentence: \"Instead of statement 5, A user has a name and an active flag and an age number\". I know … e42c8fc8"}
-{"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:6 6: I understood the start, but not \"Root\". "}
+{"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:6 6: \"their\" can't be the name of anything, as it is a word that holds a sentence together. Say what it is, such as \"a user\"."}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:8 8: I don't know this kind of sentence: \"Instead of statement 3, A user has a name and an active flag and an has age number\". I k… ea748699"}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:1 1: I expected a field where it says \"0 name and\". "}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:5 5: I expected \"as\" where it says \"active users as\". "}
@@ -1859,7 +1859,7 @@
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:6 6: I don't know this kind of sentence: \"remove Never Root\". I know sentences like:\n  A user has a name, an active flag and an ag… 66f5c4cd"}
 {"of":"","words":"90d04786","code":0,"says":"0e88cf6b"}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:5 5: I understood the start, but not \"users as people\". "}
-{"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:4 4: a user has no \"equals\". It has: name, active, age. To add one, append \"A user has a equals.\""}
+{"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:4 4: a user has no \"equals\". It has: name, active, age. To add one, append \"A user has an equals.\""}
 {"of":"","words":"90d04786","code":0,"says":"38df1de5"}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:1 1: I read \"and\" as one thing a user has, and then got lost where it says \"active flag and\". Name one thing at a time: \"has a title and a body and belongs to a user as author and belongs to a user as editor\"."}
 {"of":"","words":"90d04786","code":1,"says":":6 6: I expected \"as\" where it says \"here\". "}
@@ -1869,7 +1869,7 @@
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:2 2: I expected the name of a set where it says \"1.5 signed-in user\". "}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:3 3: I expected \"as\" where it says \"that with id\". "}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:8 8: I don't know this kind of sentence: \"Instead of statement 5, A user has a name and an active flag and an age number\". I know … e42c8fc8"}
-{"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:2 2: \"a\" is not a name. Say what it is, such as \"a user\"."}
+{"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:2 2: \"a\" can't be the name of anything, as it is a word that holds a sentence together. Say what it is, such as \"a user\"."}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:1 1: I read \"true\" as one thing a user has, and then got lost where it says \"name and active\". Name one thing at a time: \"has a title and a body and belongs to a user as author and belongs to a user as editor\"."}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:3 3: I expected \"as\" where it says \"has id equals\". "}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:4 4: a quote mark is open and never closed. Put one on each side of the words: \"Remove\"."}
@@ -1886,25 +1886,25 @@
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:8 8: \"people here\" already means something (statement 5). To change it, append \"Instead of statement 5, …\"."}
 {"of":"","words":"90d04786","code":0,"says":"0e88cf6b"}
 {"of":"","words":"90d04786","code":0,"says":"5cd9802e"}
-{"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:4 4: a user has no \"active\". It has: name, flag, age. To add one, append \"A user has a active.\""}
+{"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:4 4: a user has no \"active\". It has: name, flag, age. To add one, append \"A user has an active.\""}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:7 7: I expected a whole number after \"more than\". "}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:2 2: I don't know this kind of sentence: \"number\". I know sentences like:\n  A user has a name, an active flag and an age number.\n … 90d1e1fb"}
-{"of":"","words":"90d04786","code":0,"says":"65669d0b"}
+{"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:1 1: \"their\" can't be the name of anything, as it is a word that holds a sentence together. Choose another word."}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:1 1: I read \"active\" as one thing a user has, and then got lost where it says \"constructor and age\". Name one thing at a time: \"has a title and a body and belongs to a user as author and belongs to a user as editor\"."}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:1 1: I don't know this kind of sentence: \"A user a name and an active flag and an age number\". I know sentences like:\n  A user has… 56cddbde"}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:5 5: I expected \"as\" where it says \"active users as\". "}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:5 5: I don't know this kind of sentence: \"remove Get the number of active users as people here\". I know sentences like:\n  A user h… 2d6bedf0"}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:6 6: I don't know this kind of sentence: \"Root\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  A… 3491710d"}
-{"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:3 3: a user has no \"equals\". It has: name, active, age. To add one, append \"A user has a equals.\""}
+{"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:3 3: a user has no \"equals\". It has: name, active, age. To add one, append \"A user has an equals.\""}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:6 6: I don't know this kind of sentence: \"’s remove Root\". I know sentences like:\n  A user has a name, an active flag and an age n… ce27ee90"}
-{"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:2 2: \"a\" is not a name. Say what it is, such as \"a user\"."}
+{"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:2 2: \"a\" can't be the name of anything, as it is a word that holds a sentence together. Say what it is, such as \"a user\"."}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:6 7: I don't know this kind of sentence: \"remove There are never more than 3 active users\". I know sentences like:\n  A user has a … 36f92df1"}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:4 4: I don't know this kind of sentence: \"divisible by 3 Get users with active equals true as active users\". I know sentences like… 39ac5a3b"}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:5 5: I don't know this kind of sentence: \"here\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  A… 8dfab974"}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:1 1: I read \"name\" as one thing a user has, and then got lost where it says \"active flag and\". Name one thing at a time: \"has a title and a body and belongs to a user as author and belongs to a user as editor\"."}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:5 5: I expected the name of a set at the end. "}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:3 3: I expected \"as\" where it says \"user id equals\". "}
-{"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:3 3: a user has no \"equals\". It has: name, active, age. To add one, append \"A user has a equals.\""}
+{"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:3 3: a user has no \"equals\". It has: name, active, age. To add one, append \"A user has an equals.\""}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:6 6: I don't know this kind of sentence: \"Root\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  A… 3491710d"}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:3 3: I don't know this kind of sentence: \"user Given with id equals 4 as Root\". I know sentences like:\n  A user has a name, an act… 412a1bed"}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:4 4: I expected \"as\" where it says \"users active equals\". "}
@@ -1935,8 +1935,8 @@
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:8 8: \"active users\" already means something (statement 4). To change it, append \"Instead of statement 4, …\"."}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:4 4: I expected \"as\" where it says \"active as users\". "}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:6 6: a user has no \"root\". It has: name, active, age. To add one, append \"A user has a root.\""}
-{"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:3 3: a user has no \"equals\". It has: name, active, age. To add one, append \"A user has a equals.\""}
-{"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:2 2: I expected \"as\" where it says \"signed-in user as\". "}
+{"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:3 3: a user has no \"equals\". It has: name, active, age. To add one, append \"A user has an equals.\""}
+{"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:2 2: \"not\" can't be the name of anything, as it is a word that holds a sentence together. Say what it is, such as \"a user\"."}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:1 1: I read \"active\" as one thing a user has, and then got lost where it says \"as flag and\". Name one thing at a time: \"has a title and a body and belongs to a user as author and belongs to a user as editor\"."}
 {"of":"","words":"90d04786","code":0,"says":"99eea08a"}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:6 6: I can only protect something that has a name. First say \"Given user with id equals 4 as user A.\""}
@@ -1962,7 +1962,7 @@
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:3 3: I don't know this kind of sentence: \"Root\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  A… 0f711176"}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:1 1: I expected a field where it says \"3 age number\". "}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:3 3: I don't know this kind of sentence: \"Root\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  A… 0f711176"}
-{"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:6 6: 99999999999999999999 is too big a number. "}
+{"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:6 6: \"and\" can't be the name of anything, as it is a word that holds a sentence together. Say what it is, such as \"a user\"."}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:4 4: I expected \"as\" where it says \"active as users\". "}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:1 1: I read \"flag\" as one thing a user has, and then got lost where it says \"active and age\". Name one thing at a time: \"has a title and a body and belongs to a user as author and belongs to a user as editor\"."}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:7 7: I understood the start, but not \"active users\". "}
@@ -1983,7 +1983,7 @@
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:3 3: I don't know this kind of sentence: \"Root\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  A… 0f711176"}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:6 6: I don't know this kind of sentence: \"has remove Root\". I know sentences like:\n  A user has a name, an active flag and an age … 0b918dc9"}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:6 6: I don't know this kind of sentence: \"Root\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  A… 3491710d"}
-{"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:5 5: \"a\" is not a name. Say what it is, such as \"a user\"."}
+{"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:5 5: \"a\" can't be the name of anything, as it is a word that holds a sentence together. Say what it is, such as \"a user\"."}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:6 6: I don't know this kind of sentence: \"my Never remove Root\". I know sentences like:\n  A user has a name, an active flag and an… 00246133"}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:2 2: I expected \"as\" where it says \"signed-in user as\". "}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:2 2: I expected \"as\" where it says \"signed-in as me\". "}
@@ -2003,7 +2003,7 @@
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:3 3: I don't know this kind of sentence: \"user with id equals 4 as Root\". I know sentences like:\n  A user has a name, an active fl… 1a1e6920"}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:3 3: I expected \"as\" where it says \"id equals 4\". "}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:3 3: I don't know this kind of sentence: \"and Given user with id equals 4 as Root\". I know sentences like:\n  A user has a name, an… 9e210cdd"}
-{"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:2 2: \"a\" is not a name. Say what it is, such as \"a user\"."}
+{"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:2 2: \"a\" can't be the name of anything, as it is a word that holds a sentence together. Say what it is, such as \"a user\"."}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:3 3: I expected \"as\" where it says \"Root\". "}
 {"of":"","words":"90d04786","code":1,"says":":6 6: I expected \"as\" where it says \"here\". "}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:1 1: I don't know this kind of sentence: \"A user remove has a name and an active flag and an age number\". I know sentences like:\n … 20d53129"}
@@ -2018,7 +2018,7 @@
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:1 1: I don't know this kind of sentence: \"A Root\". I know sentences like:\n  A user has a name, an active flag and an age number.\n … c33ff939"}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:4 4: I expected \"as\" where it says \"active as users\". "}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:7 7: I don't know this kind of sentence: \"There are an more than 3 active users\". I know sentences like:\n  A user has a name, an a… 2ced2410"}
-{"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:7 7: I understood the start, but not \"active users\". "}
+{"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:7 7: \"or\" can't be the name of anything, as it is a word that holds a sentence together. Say what it is, such as \"a user\"."}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:7 7: I don't know this kind of sentence: \"There are a more than 3 active users\". I know sentences like:\n  A user has a name, an ac… a8e0b11e"}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:7 7: I don't know this kind of sentence: \"There are Given never more than 3 active users\". I know sentences like:\n  A user has a n… 55cdb711"}
 {"of":"","words":"90d04786","code":0,"says":"1c12f27c"}
@@ -2049,9 +2049,9 @@
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:1 1: I read \"and\" as one thing a user has, and then got lost where it says \"name active flag\". Name one thing at a time: \"has a title and a body and belongs to a user as author and belongs to a user as editor\"."}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:3 3: I expected \"as\" where it says \"id equals 4\". "}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:8 8: \"active users\" already means something (statement 4). To change it, append \"Instead of statement 4, …\"."}
-{"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:2 2: \"a\" is not a name. Say what it is, such as \"a user\"."}
+{"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:2 2: \"a\" can't be the name of anything, as it is a word that holds a sentence together. Say what it is, such as \"a user\"."}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:2 2: I expected \"as\" where it says \"signed-in user as\". "}
-{"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:2 2: \"a\" is not a name. Say what it is, such as \"a user\"."}
+{"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:2 2: \"a\" can't be the name of anything, as it is a word that holds a sentence together. Say what it is, such as \"a user\"."}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:7 7: I expected a whole number after \"more than\". "}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:5 5: I expected \"as\" where it says \"number active users\". "}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:2 2: I expected who can sign in where it says \"’s as me\". "}
@@ -2069,7 +2069,7 @@
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:1 1: I read \"flag\" as one thing a user has, and then got lost where it says \"age number\". Name one thing at a time: \"has a title and a body and belongs to a user as author and belongs to a user as editor\"."}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:3 3: I expected \"as\" where it says \"id with equals\". "}
 {"of":"","words":"90d04786","code":0,"says":"0e88cf6b"}
-{"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:2 2: \"a\" is not a name. Say what it is, such as \"a user\"."}
+{"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:2 2: \"a\" can't be the name of anything, as it is a word that holds a sentence together. Say what it is, such as \"a user\"."}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:5 5: I expected \"as\" where it says \"active users as\". "}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:3 3: id can't be \"remove\". It is a number."}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:5 5: \"users\" already means every user. Choose another name here."}
@@ -2077,7 +2077,7 @@
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:3 3: a user has no \"than\". It has: name, active, age. To add one, append \"A user has a than.\""}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:2 2: I expected \"as\" where it says \"are as me\". "}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:6 7: I don't know this kind of sentence: \"remove There are never more than 3 active users\". I know sentences like:\n  A user has a … 36f92df1"}
-{"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:3 3: I expected \"as\" where it says \"equals as Root\". "}
+{"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:2 2: \"me\" is whoever is signed in. Choose another name here."}
 {"of":"","words":"90d04786","code":1,"says":":5 5: statement people 7 is not a promise. A promise says what there must never be, such as \"There are never more than 2 sessions per user.\""}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:5 5: I understood the start, but not \"people here\". "}
 {"of":"","words":"90d04786","code":1,"says":":6 6: I expected \"as\" where it says \"here\". "}
@@ -2095,28 +2095,28 @@
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:7 7: I understood the start, but not \"active users\". "}
 {"of":"","words":"90d04786","code":1,"says":":6 6: I expected \"as\" where it says \"here\". "}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:7 8: I don't know this kind of sentence: \"than 3 active users\". I know sentences like:\n  A user has a name, an active flag and an … 343be1ed"}
-{"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:3 3: a user has no \"equals\". It has: name, active, age. To add one, append \"A user has a equals.\""}
+{"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:3 3: a user has no \"equals\". It has: name, active, age. To add one, append \"A user has an equals.\""}
 {"of":"","words":"90d04786","code":0,"says":"0e88cf6b"}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/people.given:3 3: I expected \"as\" where it says \"user id equals\". "}
-{"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:6 6: I expected \"when\" where it says \"order when its\". "}
+{"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:6 6: \"that\" can't be the name of anything, as it is a word that holds a sentence together. Say what it is, such as \"a user\"."}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:1 1: I expected \"from\" where it says \"./people\". "}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:4 4: I don't know this kind of sentence: \"orders\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  A… 04b23df7"}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:3 3: I don't know this kind of sentence: \"An order to belongs a user and has a total number\". I know sentences like:\n  A user has a … 1949a22a"}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:1 1: I expected \"from\" where it says \"more ./people\". "}
-{"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:4 4: an order has no \"more\". It has: user, total. To add one, append \"A order has a more.\""}
+{"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:4 4: an order has no \"more\". It has: user, total. To add one, append \"An order has a more.\""}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:7 7: this sentence never ends. End it with a full stop."}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:1 1: I don't know this kind of sentence: \"order Use users and Root from ./people\". I know sentences like:\n  A user has a name, an ac… 5f118d3f"}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:4 4: total can't be \"use\". It is a number."}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:1 1: I expected \"from\" where it says \"./people\". "}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:6 6: I don't know this kind of sentence: \"users\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  An… d41cfb37"}
 {"of":"","words":"90d04786","code":0,"says":"95c67f32"}
-{"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:6 6: an order has no \"is\". It has: user, total. To add one, append \"A order has a is.\""}
+{"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:6 6: an order has no \"is\". It has: user, total. To add one, append \"An order has an is.\""}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:3 3: I read \"when\" as one thing a order has, and then got lost where it says \"total number\". Name one thing at a time: \"has a title and a body and belongs to a user as author and belongs to a user as editor\"."}
 {"of":"","words":"90d04786","code":0,"says":"c8575fe7"}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:2 2: I expected which file, such as \"from ./accounts\". "}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:1 1: people.given has nothing called this, where it says \"remove from ./people\". It has: users, active users, people here, Root."}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:2 2: I expected which file, such as \"from ./accounts\". "}
-{"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:6 6: an order has no \"is\". It has: user, total. To add one, append \"A order has a is.\""}
+{"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:6 6: an order has no \"is\". It has: user, total. To add one, append \"An order has an is.\""}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:3 3: I read \"not\" as one thing a order has, and then got lost where it says \"total number\". Name one thing at a time: \"has a title and a body and belongs to a user as author and belongs to a user as editor\"."}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:4 4: I expected \"as\" where it says \"id total more\". "}
 {"of":"","words":"90d04786","code":0,"says":"5b359793"}
@@ -2139,7 +2139,7 @@
 {"of":"","words":"90d04786","code":0,"says":"0e88cf6b"}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:1 1: I expected \"from\" where it says \"id ./people\". "}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:7 9: this sentence never ends. End it with a full stop."}
-{"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:7 7: I expected \"or\" where it says \"till with total\". "}
+{"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:7 7: \"their\" can't be the name of anything, as it is a word that holds a sentence together. Say what it is, such as \"a user\"."}
 {"of":"","words":"90d04786","code":0,"says":"0e88cf6b"}
 {"of":"","words":"90d04786","code":0,"says":"f63db18d"}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:5 5: I lost the thread where it says \"that user 's\". "}
@@ -2151,7 +2151,7 @@
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:6 6: I expected \"when\" where it says \"its user is\". "}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:1 1: people.given has nothing called this, where it says \"and Root from\". It has: users, active users, people here, Root."}
 {"of":"","words":"90d04786","code":0,"says":"2ff3fac0"}
-{"of":"","words":"90d04786","code":0,"says":"ef5aad42"}
+{"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:6 6: \"or\" can't be the name of anything, as it is a word that holds a sentence together. Say what it is, such as \"a user\"."}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:1 1: I understood the start, but not \"./people\". "}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:1 1: people.given has nothing called this, where it says \"is users and\". It has: users, active users, people here, Root."}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:5 5: I expected \"is\" where it says \"removed , remove\". "}
@@ -2159,12 +2159,12 @@
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:6 6: I expected \"when\" where it says \"order its user\". "}
 {"of":"","words":"90d04786","code":0,"says":"0e88cf6b"}
 {"of":"","words":"90d04786","code":1,"says":":2 2: shop.given has nothing called this, where it says \"big orders from\". It has: users, orders, tills, active users, one orders, people here, Root."}
-{"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:4 4: an order has no \"more\". It has: user, total. To add one, append \"A order has a more.\""}
+{"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:4 4: an order has no \"more\". It has: user, total. To add one, append \"An order has a more.\""}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:1 1: people.given has nothing called this, where it says \"and users Root\". It has: users, active users, people here, Root."}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:1 1: I expected \"from\" where it says \"Root from ./people\". "}
 {"of":"","words":"90d04786","code":0,"says":"2ff3fac0"}
-{"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:3 3: \"a\" is not a name. Say what it is, such as \"a user\"."}
-{"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:6 6: an order has no \"is\". It has: user, total. To add one, append \"A order has a is.\""}
+{"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:3 3: \"a\" can't be the name of anything, as it is a word that holds a sentence together. Say what it is, such as \"a user\"."}
+{"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:6 6: an order has no \"is\". It has: user, total. To add one, append \"An order has an is.\""}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:2 2: people.given has nothing called this, where it says \"divisible by 3\". It has: users, active users, people here, Root."}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:2 2: I don't know this kind of sentence: \"my active users from ./people\". I know sentences like:\n  A user has a name, an active flag… 2bde65ba"}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:3 3: I read \"belongs\" as one thing a order has, and then got lost where it says \"their to user\". Name one thing at a time: \"has a title and a body and belongs to a user as author and belongs to a user as editor\"."}
@@ -2176,7 +2176,7 @@
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:2 2: I expected which file, such as \"from ./accounts\". "}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:5 5: I expected \"is\" where it says \"removed , remove\". "}
 {"of":"","words":"90d04786","code":0,"says":"0e88cf6b"}
-{"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:4 4: an order has no \"total\". It has: user, get. To add one, append \"A order has a total.\""}
+{"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:4 4: an order has no \"total\". It has: user, get. To add one, append \"An order has a total.\""}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:4 4: total can't be \"more\". It is a number."}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:8 8: \"big orders\" already means something (statement 4). To change it, append \"Instead of statement 4, …\"."}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:6 6: I expected \"when\" where it says \"order its user\". "}
@@ -2195,7 +2195,7 @@
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:5 5: I expected \"is\" where it says \"removed , remove\". "}
 {"of":"","words":"90d04786","code":0,"says":"0e88cf6b"}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:6 7: I don't know this kind of sentence: \"active There is one till with total equals 3\". I know sentences like:\n  A user has a name,… b0e552b5"}
-{"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:5 5: I don't know how a user has orders. Say who they belong to: \"A order belongs to a user.\""}
+{"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:3 3: \"and\" can't be the name of anything, as it is a word that holds a sentence together. Say what it is, such as \"a user\"."}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:6 6: the word \"é\" has a letter that a name can't have. Outside quotes, words are made of the letters a to z and digits. Between quotes any letter is fine, as in: The page is called \"é\"."}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:2 2: I expected \"from\" where it says \"./people\". "}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:1 1: I expected \"from\" where it says \"./people\". "}
@@ -2204,7 +2204,7 @@
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:1 1: I expected \"from\" where it says \"Root from ./people\". "}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:5 5: I expected the name of a set where it says \", user is\". "}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:3 3: I don't know this kind of sentence: \"An order to belongs a user and has a total number\". I know sentences like:\n  A user has a … 1949a22a"}
-{"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:3 3: I read \"user\" as one thing a order has, and then got lost where it says \"has total number\". Name one thing at a time: \"has a title and a body and belongs to a user as author and belongs to a user as editor\"."}
+{"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:3 3: \"and\" can't be the name of anything, as it is a word that holds a sentence together. Say what it is, such as \"a user\"."}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:6 6: user can't be \"active\". It is a ref."}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:3 3: I don't know this kind of sentence: \"order An belongs to a user and has a total number\". I know sentences like:\n  A user has a … 1ce0ae4d"}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:4 4: I expected \"as\" where it says \"total with more\". "}
@@ -2234,7 +2234,7 @@
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:5 5: I expected \"added\" or \"removed\" where it says \"user removed ,\". "}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:8 8: \"big orders\" already means something (statement 4). To change it, append \"Instead of statement 4, …\"."}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:4 4: I expected \"as\" where it says \"big as orders\". "}
-{"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:6 6: a order's user is not a that, so it can't be in thats. "}
+{"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:6 6: \"that\" can't be the name of anything, as it is a word that holds a sentence together. Say what it is, such as \"a user\"."}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:5 5: I expected \"is\" where it says \"orders\". "}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:2 2: people.given has nothing called this, where it says \"active and users\". It has: users, active users, people here, Root."}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:1 1: I expected which file, such as \"from ./accounts\". "}
@@ -2272,7 +2272,7 @@
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:1 1: people.given has nothing called this, where it says \"their users and\". It has: users, active users, people here, Root."}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:8 8: I don't know this kind of sentence: \"Instead of statement 3, An order belongs to a user and has a total number\". I know sentenc… 5877a87b"}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:5 5: I expected the name of a set where it says \", is removed\". "}
-{"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:6 6: an order has no \"is\". It has: user, total. To add one, append \"A order has a is.\""}
+{"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:6 6: an order has no \"is\". It has: user, total. To add one, append \"An order has an is.\""}
 {"of":"","words":"90d04786","code":0,"says":"c463221c"}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:6 6: I don't know this kind of sentence: \"users\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  An… d41cfb37"}
 {"of":"","words":"90d04786","code":0,"says":"0e88cf6b"}
@@ -2284,14 +2284,14 @@
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:6 6: I don't know this kind of sentence: \"and add an order when its user is in active users\". I know sentences like:\n  A user has a … e93e828f"}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:6 6: I don't know this kind of sentence: \"users\". I know sentences like:\n  A user has a name, an active flag and an age number.\n  An… d41cfb37"}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:2 2: I expected which file, such as \"from ./accounts\". "}
-{"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:6 6: I expected \"when\" where it says \"order when its\". "}
+{"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:6 6: \"that\" can't be the name of anything, as it is a word that holds a sentence together. Say what it is, such as \"a user\"."}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:2 2: people.given has nothing called this, where it says \"with users from\". It has: users, active users, people here, Root."}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:2 2: people.given has nothing called this, where it says \"active from users\". It has: users, active users, people here, Root."}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:2 2: people.given has nothing called this, where it says \"that users from\". It has: users, active users, people here, Root."}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:2 2: I understood the start, but not \"./people\". "}
 {"of":"","words":"90d04786","code":0,"says":"0e88cf6b"}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:4 4: I expected \"as\" where it says \"that user 's\". "}
-{"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:6 6: an order has no \"is\". It has: user, total. To add one, append \"A order has a is.\""}
+{"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:6 6: an order has no \"is\". It has: user, total. To add one, append \"An order has an is.\""}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:3 3: I read \"their\" as one thing a order has, and then got lost where it says \"total number\". Name one thing at a time: \"has a title and a body and belongs to a user as author and belongs to a user as editor\"."}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:2 2: people.given has nothing called this, where it says \"active from users\". It has: users, active users, people here, Root."}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:6 6: I expected \"when\" where it says \"by 3 order\". "}
@@ -2317,14 +2317,14 @@
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:5 5: I expected \"is\" where it says \"user is removed\". "}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:1 1: I don't know this kind of sentence: \"as Use users and Root from ./people\". I know sentences like:\n  A user has a name, an activ… 9f16088d"}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:4 4: I expected \"as\" where it says \"big as orders\". "}
-{"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:7 7: \"an\" is not a name. Say what it is, such as \"a user\"."}
+{"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:7 7: \"an\" can't be the name of anything, as it is a word that holds a sentence together. Say what it is, such as \"a user\"."}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:7 7: I expected \"is\" where it says \"3\". "}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:7 7: I expected \"as\" where it says \"till with total\". "}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:7 7: I expected \"as\" where it says \"one till with\". "}
 {"of":"","words":"90d04786","code":0,"says":"cc280a68"}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:4 4: total can't be \"more\". It is a number."}
-{"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:6 6: an order has no \"is\". It has: user, total. To add one, append \"A order has a is.\""}
-{"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:4 4: an order has no \"not\". It has: user, total. To add one, append \"A order has a not.\""}
+{"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:6 6: an order has no \"is\". It has: user, total. To add one, append \"An order has an is.\""}
+{"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:4 4: an order has no \"not\". It has: user, total. To add one, append \"An order has a not.\""}
 {"of":"","words":"90d04786","code":0,"says":"8b331b61"}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:1 1: I understood the start, but not \"active users from\". "}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:6 6: I understood the start, but not \"'s There or\". "}
@@ -2343,7 +2343,7 @@
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:4 4: total can't be \"more\". It is a number."}
 {"of":"","words":"90d04786","code":0,"says":"0e88cf6b"}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:3 3: I expected \"is\" where it says \"belongs to user\". "}
-{"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:6 6: an order has no \"is\". It has: user, total. To add one, append \"A order has a is.\""}
+{"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:6 6: an order has no \"is\". It has: user, total. To add one, append \"An order has an is.\""}
 {"of":"","words":"90d04786","code":0,"says":"cc280a68"}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:1 1: I expected \"from\" where it says \"than ./people\". "}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:1 1: I expected \"from\" where it says \"Root and from\". "}
@@ -2387,7 +2387,7 @@
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:6 6: I can only limit adding, changing, removing and showing. "}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:2 2: I don't know this kind of sentence: \"removed, active users from ./people\". I know sentences like:\n  A user has a name, an activ… abf72d75"}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:2 2: I expected \"from\" where it says \"0 from ./people\". "}
-{"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:6 6: an order has no \"is\". It has: user, total. To add one, append \"A order has a is.\""}
+{"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:6 6: an order has no \"is\". It has: user, total. To add one, append \"An order has an is.\""}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:8 8: \"big orders\" already means something (statement 4). To change it, append \"Instead of statement 4, …\"."}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:1 1: I expected \"from\" where it says \"./people\". "}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:1 1: I expected \"from\" where it says \"till from ./people\". "}
@@ -2396,7 +2396,7 @@
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:5 5: I don't know how a user has \"only\". Say who they belong to: \"A only belongs to a user.\""}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:7 7: I expected a thing where it says \"5 with total\". "}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:7 7: I don't know this kind of sentence: \"There one is till with total equals 3\". I know sentences like:\n  A user has a name, an act… 34e4c39f"}
-{"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:4 4: an order has no \"order\". It has: user, total. To add one, append \"A order has a order.\""}
+{"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:4 4: an order has no \"order\". It has: user, total. To add one, append \"An order has an order.\""}
 {"of":"","words":"90d04786","code":1,"says":"/x/lib/shop.given:3 3: I don't know this kind of sentence: \"An belongs order to a user and has a total number\". I know sentences like:\n  A user has a … ce53f1d4"}
 {"of":"","words":"When a member is removed, remove bookings","code":1,"says":":7 7: this could mean two things. Say which:\n  Whenever a member is removed from members, remove bookings with member equals that member.  # Only bookings whose member is that member.\n  Whenever a member is removed from members, remove bookings.  # All of them."}
 {"of":"","words":"Bookings are marked as not paid when a member is removed","code":1,"says":":7 7: I don't know this kind of sentence: \"Bookings are marked as not paid when a member is removed\". I know sentences like:\n  A user has a name, an a… de672e13"}
