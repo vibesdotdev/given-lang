@@ -393,6 +393,6 @@ CREATE FUNCTION given_me() RETURNS integer LANGUAGE sql STABLE AS $$given$$ SELE
 }
 pub fn Spec.in_postgres(s: Spec) -> Vec<File> {
     let all = s.postgres_parts().all()
-    all.push(File { path: "schema.sql", text: "-- Everything at once: psql -d app -f schema.sql\n\nBEGIN;\n\n${texts_of(all)}\nCOMMIT;\n" })
+    all.push(File { path: "schema.sql", text: "-- Everything at once: psql -d app -f schema.sql\n\nBEGIN;\n\n${texts_of(all)}\nCOMMIT;\n${if s.knows_today() { "SELECT given_new_day();\n" } else { "" }}" })
     all
 }

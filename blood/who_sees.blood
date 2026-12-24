@@ -389,10 +389,10 @@ fn Machine.trusted(m: Machine, a: Change) -> bool {
 fn by_right(c: Calc) -> bool {
     match c {
         .Get { of, .. } => of is .Me || by_right(of)
-        .Id { of } | .Divides { of, .. } | .Not { of } => by_right(of)
+        .Id { of } | .Divides { of, .. } | .Not { of } | .Later { of, .. } | .First { of, .. } => by_right(of)
         .And { of } => of.any { x => by_right(x) }
         .Or { of } => of.all { x => by_right(x) }
-        .Two { a, b, .. } | .Else { a, b } => by_right(a) || by_right(b)
+        .Two { a, b, .. } | .Else { a, b } | .Days { from: a, to: b } => by_right(a) || by_right(b)
         _ => false
     }
 }
@@ -400,9 +400,9 @@ fn own_row(c: Calc) -> bool {
     match c {
         .Var { .. } | .Some { .. } | .Count { .. } | .Find { .. } => true
         .Lit { .. } | .Me => false
-        .Id { of } | .Get { of, .. } | .Divides { of, .. } | .Not { of } => own_row(of)
+        .Id { of } | .Get { of, .. } | .Divides { of, .. } | .Not { of } | .Later { of, .. } | .First { of, .. } => own_row(of)
         .And { of } | .Or { of } => of.any { x => own_row(x) }
-        .Two { a, b, .. } | .Else { a, b } => own_row(a) || own_row(b)
+        .Two { a, b, .. } | .Else { a, b } | .Days { from: a, to: b } => own_row(a) || own_row(b)
     }
 }
 fn Machine.guarded(m: Machine, t: u64, field: Option<u64>) -> bool { m.sees.any { s => s.set == t && s.field == field } }

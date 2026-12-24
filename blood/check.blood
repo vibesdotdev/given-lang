@@ -49,6 +49,7 @@ pub fn Machine.plain(m: Machine, x: Lit) -> str {
         .Flag { value } => if value { "true" } else { "false" }
         .Number { value } => "$value"
         .Text { at } => quoted(m.texts[at])
+        .Day { n } => quoted(date_of(n))
         _ => "nothing"
     }
 }
@@ -61,7 +62,7 @@ priv fn Machine.with(m: Machine, t: u64, row: Vec<Lit>) -> str {
         parts.push(match m.things[t].kinds[f] {
             .Flag => if (x == .Flag { value: true }) { name.to_owned() } else { "not $name" }
             .Ref => "belongs to ${m.one(m.things[t].to[f], if x is .Number(n) { n.to_u64() } else { 0 })}"
-            .Date => "$name ${if x is .Text(at) { if at == 0 { "empty" } else { m.texts[at].clone() } } else { "empty" }}"
+            .Date => "$name ${if x is .Text(at) { if at == 0 { "empty" } else { m.texts[at].clone() } } else if x is .Day(n) { date_of(n) } else { "empty" }}"
             _ => "$name ${m.plain(x)}"
         })
     }
@@ -79,6 +80,7 @@ pub fn Machine.tell(m: Machine, a: Change) -> str {
         .Add { set, row } => "${m.one(set, if row[0] is .Number(n) { n.to_u64() } else { 0 })} is added${m.with(set, row)}"
         .Remove { set, id } => "${m.one(set, id)} is removed"
         .Set { set, id, with } => {
+            if m.today == Option.Some(set) { return "it becomes ${if m.day(with[0].1) is .Some(n) { date_of(n) } else { "no day" }}" }
             let all: Vec<str> = []
             for x in with { all.push(m.becomes(set, id, x.0, x.1)) }
             "${std.text.join(all, " and ")}${if all.len() > 1 { ", at once" } else { "" }}"
@@ -116,7 +118,7 @@ priv fn Machine.rows(m: Machine, w: World, t: u64, which: Vec<u64>) -> str {
 }
 pub fn Machine.told(m: Machine, w: World) -> str {
     let order: Vec<u64> = []
-    for t in 0..m.things.len() { if m.used[t] { order.push(t) } }
+    for t in 0..m.things.len() { if m.used[t] && m.today != Option.Some(t) { order.push(t) } }
     order.sort_by { (a: u64, b: u64) -> Ordering => m.things[a].set.cmp(m.things[b].set) }
     let parts: Vec<str> = []
     for t in order {
@@ -124,6 +126,7 @@ pub fn Machine.told(m: Machine, w: World) -> str {
         for at in 0..w.size(m, t) { all.push(at) }
         parts.push(if all.is_empty() { "no ${m.things[t].set}" } else { m.rows(w, t, all) })
     }
+    if m.today is .Some(t) { if m.used[t] { if m.day(w.get(m, t, 0, 0)) is .Some(n) { parts.push("it is ${date_of(n)}") } } }
     if w.me != 0 { parts.push("${m.one(m.me ?? 0, w.me)} is signed in") }
     std.text.join(parts, "; ")
 }
@@ -327,7 +330,15 @@ priv fn Machine.settling(all: Machine, scope: u64, rights: Vec<u64>, exact: bool
             seen.note(a, end)
             match end {
                 .Full { .. } => {}
-                .Refused { n, .. } => if !used.contains(n) { used.push(n) }
+                .Refused { n, .. } => {
+                    if !used.contains(n) { used.push(n) }
+                    if m.is_midnight(a) {
+                        let story = m.path(seen, i)
+                        story.push(m.tell(a))
+                        story.push("Statement ${m.ns[n]} refuses that, but nobody can stop midnight. Say what people may not do in its place, with \"Only add … when …\" or \"Only change … when …\".")
+                        return Verdict { title, holds: false, why: "midnight", story: move story, blame: [m.ns[n].clone()] }
+                    }
+                }
                 .Loop { fired, grows } => {
                     let who: Vec<str> = []
                     for n in fired { who.push(m.ns[n].clone()) }
@@ -347,7 +358,7 @@ priv fn Machine.settling(all: Machine, scope: u64, rights: Vec<u64>, exact: bool
                             let order = first.clone()
                             for r in rest { order.push(r) }
                             let how: str = match m.step(w, a, order, backwards) {
-                                .Ok { world: x, .. } => if x == world { continue } else { m.told(x) }
+                                .Ok { world: x, .. } => if x == world || (m.today.is_some() && all.alike(scope, room, x, world)) { continue } else { m.told(x) }
                                 .Full { world: x, .. } => if x is .Some(y) { if y == world { continue } else { m.told(y) } } else { continue } // too big to say
                                 .Loop { .. } => "they never finish"
                                 .Refused { .. } => "the change is refused"
@@ -425,4 +436,11 @@ pub fn write_all(all: Vec<Verdict>, mut out: std.bytes.Bytes) {
         out.push_str("}")
     }
     out.push_str("]}")
+}
+
+/// At midnight one sentence can make something for each of several at once. Which of them gets the first new id is then all that
+/// goes one way or the other, and that is no disagreement.
+priv fn Machine.alike(all: Machine, scope: u64, room: Room, a: World, b: World) -> bool {
+    let s = Search.new(all, Reach.everything(all), scope, Tries {}, room)
+    s.renamed(a.clone()) == s.renamed(b.clone())
 }

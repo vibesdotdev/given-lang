@@ -36,6 +36,8 @@ JSON over HTTP, under `/given/`. Names are Given's own, with their spaces: `"ope
 
 `once` is made up by the page for each change. When no answer comes, it asks again with the same one, and gets the answer it missed. So nothing is done twice.
 
+A link on another site, or in a mail, may lead to any page of the app. That is all that is let in from elsewhere: a `GET` of the page or its files that a browser makes to open them (`Sec-Fetch-Mode: navigate`, `Sec-Fetch-Dest: document`). It changes nothing and is the same for everybody. Everything under `/given/` is refused, and so is the page in a frame of another site.
+
 With `"dry": true` nothing is changed, and the answer is what would come of it. That is how a page asks before it removes something.
 
 The answer has one of these, and always `run`, `turn` and `view`:

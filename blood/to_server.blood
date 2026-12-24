@@ -364,6 +364,7 @@ fn Sql.parts(mut w: Sql, reach: Reach, own: str, first: str, locks: str, lost: V
     let s = w.spec.clone()
     let out = Parts {}
     if !own.is_empty() { out.tables.push(sql_file("tables/_given", own)) }
+    if s.counts_days() { out.tables.push(sql_file("tables/_days", w.day_functions())) }
     let turns: Vec<u64> = []
     for t in 0..s.things.len() { s.in_turn(t, [], mut turns) }
     for t in turns { let x: Thing = s.things[t].clone(); out.tables.push(sql_file("tables/${w.table(x)}", "${w.made(x)}${w.before("given_id_${w.table(x)}", "UPDATE", x, "  IF NEW.id <> OLD.id THEN\n    ${w.refuse(SAME_ID, "")}\n  END IF;\n")}${w.first(x)}")) }
@@ -427,6 +428,7 @@ fn Sql.parts(mut w: Sql, reach: Reach, own: str, first: str, locks: str, lost: V
         let note = if w.is_postgres() { "Postgres has no clock of its own, so something else, such as pg_cron, has to run this on time: SELECT $name();" } else { "clock/$name.sql has this run on time." }
         out.changes.push(w.server_change(name, r.m, .None, note, begins, ends))
     }
+    if w.new_day() is .Some(f) { out.changes.push(f) }
     for o in s.outsides {
         let t = s.named(o.m.thing)
         let table = w.table(t)

@@ -150,7 +150,7 @@ fn Spec.read_unshown(s: Spec) -> Vec<str> {
     let used: Vec<(str, str, str)> = [] // the list, the field, and what is done with it
     for p in s.page { match p.m {
         .Show { set, fields, .. } => for c in fields { if c is .Field { name } { shown.push((s.table(set).name, name.clone())) } }
-        .Facts { thing, fields } => for f in fields { shown.push((thing.clone(), f.clone())) }
+        .Facts { thing, fields } => for c in fields { if c is .Field { name } { shown.push((thing.clone(), name.clone())) } }
         .Input { set, field } | .Value { set, field } => shown.push((s.table(set).name, field.clone()))
         .PageOf { thing, by, .. } => { shown.push((thing.clone(), by.clone())); if name_field(s.named(thing)) is .Some(f) { shown.push((thing.clone(), f.name.clone())) } }
         _ => {}
@@ -201,14 +201,25 @@ fn Spec.follow(s: Spec, n: str, x: Example) -> given.Verdict fails { given.Odd }
                 let .Some(button) = found else { v.story.push("There is no \"$label\" button to press for ${if id is .Some(k) { "$k" } else { "undefined" }} then."); return v }
                 changes.push(.Press { button, id: (id ?? 0).to_u64() })
             }
+            .On { day } => {
+                let to = given.day_number(day) ?? 0
+                if m.today is .Some(t) { if m.day(w.get(m, t, 0, 0)) is .Some(now) { if to - now > 4000 { v.story.push("That is too long to follow."); return v } } }
+                let .Some(all) = m.up_to(w, to) else { v.story.push("It is later than $day then, and days never go back."); return v }
+                changes = all.clone()
+            }
             .Pass { seconds } => {
                 let due: Vec<(i64, u64)> = []
                 let many: i64 = 0
                 for e in s.everys { many += seconds / e.m.seconds }
                 if many > 10000 { v.story.push("That is too long to follow."); return v }
                 for e in 0..s.everys.len() { for k in 1..=seconds / s.everys[e].m.seconds { due.push((k * s.everys[e].m.seconds, e)) } }
+                let today: Option<i64> = if m.today is .Some(t) { m.day(w.get(m, t, 0, 0)) } else { .None }
+                if today.is_some() {
+                    if seconds / 86400 > 4000 { v.story.push("That is too long to follow."); return v }
+                    for k in 1..=seconds / 86400 { due.push((k * 86400, s.everys.len())) } // midnight comes after what every day does
+                }
                 due.sort_by { (a: (i64, u64), b: (i64, u64)) -> Ordering => if a.0 == b.0 { a.1.cmp(b.1) } else { a.0.cmp(b.0) } }
-                for d in due { changes.push(.Tick { every: d.1 }) }
+                for d in due { changes.push(if d.1 < s.everys.len() { .Tick { every: d.1 } } else { m.midnight((today ?? 0) + d.0 / 86400) }) }
             }
             .Sign { id } => {
                 if id != 0 && w.find(m, m.me ?? 0, id.to_u64()).is_none() { v.story.push("There is no ${m.things[m.me ?? 0].name} $id to sign in then."); return v }
@@ -224,7 +235,7 @@ fn Spec.follow(s: Spec, n: str, x: Example) -> given.Verdict fails { given.Odd }
         }
         for a in changes {
             let end = m.step(w, a, order, false)
-            if !(a is .Tick { .. }) { v.story.push(if told.is_empty() { m.tell(a) } else { told.clone() }) }
+            if !(a is .Tick { .. }) && !(m.is_midnight(a) && x.does[i] is .Pass { .. }) { v.story.push(if told.is_empty() { m.tell(a) } else { told.clone() }) }
             match end {
                 .Ok { world, .. } => w = world.clone()
                 .Refused { n: by, .. } => {

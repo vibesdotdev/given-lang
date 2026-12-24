@@ -404,3 +404,31 @@ for (const [what, file, from, to] of FAULTS) test(`a server that tells by ${what
   expect(built.err).toMatch(/gives away that something hidden is there|the server found/)
   expect(existsSync(join(at, 'out/app/svelte'))).toBe(false)
 }, 200_000)
+
+test('a count on the page of one is of what belongs to it, and of all there is where everyone may know that', () => {
+  const its = (more: string) => {
+    const at = dir()
+    const text = LOGIC + more + `Show a page called "People" at "/people".
+Each issue has a page at "/issues/" followed by its id.
+Show issues as a list with title.
+Show 2 issues at a time.
+Show people as a list with name.
+Put people on the page "People".
+Show the number of comments of each issue on its page.
+`
+    expect(made(at, text, MADE, undefined, '--even-if-unsure').err).toBe('')
+    const d = join(at, 'out/app/typescript')
+    writeFileSync(join(d, 'try.mjs'), `import * as module from 'node:module'
+module.registerHooks({ resolve: (path, from, next) => { try { return next(path, from) } catch (e) { return next(path + '.ts', from) } } })
+const { issues, comments } = await import('./index.ts'), { there, looks } = await import('./who.ts')
+issues.rows = [1, 2, 3].map((id) => ({ ...issues.blank, id, title: 'x' })); comments.rows = [1, 1, 2, 3].map((issue, i) => ({ id: i + 1, text: 'y', issue }))
+console.log(JSON.stringify(there(0, looks({ ones: { issues: '1' } }))))
+`)
+    const p = Bun.spawnSync(['node', 'try.mjs'], { cwd: d })
+    return JSON.parse(p.stdout.toString()) as View & { counts?: object }
+  }
+  expect(its('')).toMatchObject({ world: { issues: [{ id: 1 }], comments: [{ id: 1, issue: 1 }, { id: 2, issue: 1 }] } })
+  const known = its('Everyone may know how many comments there are.\nOnly show a comment when its text is empty.\n')
+  expect(known.counts).toEqual({ comments: { issue: { 1: 2 } } })
+  expect(JSON.stringify(known.world)).not.toContain('"y"')
+}, 200_000)

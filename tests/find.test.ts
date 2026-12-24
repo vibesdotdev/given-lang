@@ -123,7 +123,8 @@ const text = async (tab: Tab, where: string) => (await tab.locator(where).allTex
 const box = (tab: Tab) => tab.getByRole('searchbox', { name: 'Search issues by title and author' })
 const choice = (tab: Tab, name: string) => tab.getByRole('search').getByRole('combobox', { name, exact: true })
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms))
-const query = (tab: Tab) => new URL(tab.url()).search
+// Asked of the page: what Playwright keeps of the address is a moment late now and then.
+const query = (tab: Tab) => tab.evaluate(() => location.search)
 
 describe.skipIf(!open)('in a browser', () => {
   test('search shows exactly what has every word, whatever its capitals and accents', () => opened(SEARCH, async (tab) => {
@@ -169,13 +170,13 @@ describe.skipIf(!open)('in a browser', () => {
     await sleep(400)
     await box(tab).pressSequentially(' ana')
     await sleep(400)
-    expect(query(tab)).toBe('?issues.search=caf%C3%A9+ana')
+    expect(await query(tab)).toBe('?issues.search=caf%C3%A9+ana')
     await tab.reload()
     await filled(tab)
     expect([await box(tab).inputValue(), await shown(tab)]).toEqual(['café ana', [10, 4]])
     await tab.goBack()
     await filled(tab)
-    expect([query(tab), await box(tab).inputValue()]).toEqual(['', ''])
+    expect([await query(tab), await box(tab).inputValue()]).toEqual(['', ''])
   }), 30_000)
   test('filters show exactly what was chosen, together with the search', () => opened(`${SEARCH}\n${FILTER}`, async (tab) => {
     await choice(tab, 'Stage').selectOption('doing')
@@ -186,7 +187,7 @@ describe.skipIf(!open)('in a browser', () => {
     expect(await shown(tab)).toEqual([11])
     await choice(tab, 'Author').selectOption({ label: 'Ana Núñez' })
     expect(await text(tab, 'section ul')).toEqual(['Nothing matches.'])
-    expect(query(tab)).toBe('?issues.search=11&issues.stage=doing&issues.urgent=yes&issues.author=1')
+    expect(await query(tab)).toBe('?issues.search=11&issues.stage=doing&issues.urgent=yes&issues.author=1')
     await tab.goBack()
     expect([await shown(tab), await choice(tab, 'Author').inputValue()]).toEqual([[11], ''])
     await tab.goBack() // the search
@@ -218,7 +219,7 @@ describe.skipIf(!open)('in a browser', () => {
     expect(await more.textContent()).toBe('Show 5 more')
     await more.focus()
     await tab.keyboard.press('Enter')
-    expect([(await shown(tab)).length, await more.textContent(), query(tab)]).toEqual([10, 'Show 2 more', '?issues.shown=10'])
+    expect([(await shown(tab)).length, await more.textContent(), await query(tab)]).toEqual([10, 'Show 2 more', '?issues.shown=10'])
     expect(await tab.evaluate(() => document.activeElement?.textContent)).toContain('Broken link 7') // the sixth
     await more.click()
     expect([(await shown(tab)).length, await more.count(), await text(tab, '.found')]).toEqual([12, 0, ['12 issues']])
@@ -231,9 +232,9 @@ describe.skipIf(!open)('in a browser', () => {
     await filled(tab)
     expect([(await shown(tab)).length, await choice(tab, 'Stage').inputValue(), await choice(tab, 'Urgent').inputValue(), await choice(tab, 'Sort by').inputValue()]).toEqual([5, '', '', ''])
     await choice(tab, 'Stage').selectOption('open')
-    expect(tab.url()).toContain('other=1')
-    expect(tab.url()).toContain('issues.stage=open')
-    expect(tab.url()).toEndWith('#top')
+    expect(await tab.evaluate(() => location.href)).toContain('other=1')
+    expect(await tab.evaluate(() => location.href)).toContain('issues.stage=open')
+    expect(await tab.evaluate(() => location.href)).toEndWith('#top')
     await tab.goto('http://app.test/?issues.author=77') // somebody who isn't there
     await filled(tab)
     expect([await text(tab, 'section ul'), await choice(tab, 'Author').inputValue()]).toEqual([['Nothing matches.'], '77'])
@@ -265,12 +266,12 @@ describe.skipIf(!open)('with several pages', () => {
     await box(tab).fill('a')
     await choice(tab, 'Sort by').selectOption({ label: 'Title, A to Z' })
     await tab.getByRole('button', { name: /^Show \d more$/ }).click()
-    const [before, asked] = [await shown(tab), query(tab)]
+    const [before, asked] = [await shown(tab), await query(tab)]
     expect([before.length, asked]).toEqual([10, '?issues.search=a&issues.sort=title&issues.shown=10'])
     await tab.locator('section li a').nth(7).click()
-    expect([new URL(tab.url()).pathname, query(tab), await tab.locator('h1').count()]).toEqual([`/issues/${before[7]}`, '', 1])
+    expect([await tab.evaluate(() => location.pathname), await query(tab), await tab.locator('h1').count()]).toEqual([`/issues/${before[7]}`, '', 1])
     await tab.goBack()
-    expect([await shown(tab), query(tab), await box(tab).inputValue(), await choice(tab, 'Sort by').inputValue()]).toEqual([before, asked, 'a', 'title'])
+    expect([await shown(tab), await query(tab), await box(tab).inputValue(), await choice(tab, 'Sort by').inputValue()]).toEqual([before, asked, 'a', 'title'])
     expect(await tab.evaluate(() => document.activeElement?.getAttribute('href'))).toBe(`/issues/${before[7]}`) // where the keyboard was
     await tab.goForward()
     await tab.goBack()
@@ -279,16 +280,16 @@ describe.skipIf(!open)('with several pages', () => {
   test('a letter that was only just typed is kept too', () => opened(`${ALL.join('\n')}\n${PAGES}`, async (tab) => {
     await box(tab).pressSequentially('login 6')
     await tab.locator('section li a').nth(0).click()
-    expect(new URL(tab.url()).pathname).toBe('/issues/6')
+    expect(await tab.evaluate(() => location.pathname)).toBe('/issues/6')
     await tab.goBack()
     expect([await shown(tab), await box(tab).inputValue()]).toEqual([[6], 'login 6'])
   }), 30_000)
   test('the link to the page someone is on shows all of it again', () => opened(`${ALL.join('\n')}\n${PAGES}`, async (tab) => {
     await box(tab).fill('slow')
     await tab.keyboard.press('Tab')
-    expect(query(tab)).toBe('?issues.search=slow')
+    expect(await query(tab)).toBe('?issues.search=slow')
     await tab.locator('nav a').nth(0).click()
-    expect([query(tab), await box(tab).inputValue(), (await shown(tab)).length]).toEqual(['', '', 5])
+    expect([await query(tab), await box(tab).inputValue(), (await shown(tab)).length]).toEqual(['', '', 5])
     await tab.goBack()
     expect([await box(tab).inputValue(), (await shown(tab)).length]).toEqual(['slow', 2])
   }), 30_000)
@@ -328,7 +329,7 @@ for (const [way, line, name] of [['cards', 'ul.cards > li:not(.nothing)', 'stron
   test('what is looked for is still there after the page of one, and Back', () => opened(`${ALL.join('\n')}\n${PAGES}`, async (tab) => {
     await box(tab).fill('cafe')
     await tab.locator(`${line} a`).nth(1).click()
-    expect(new URL(tab.url()).pathname).toBe('/issues/9')
+    expect(await tab.evaluate(() => location.pathname)).toBe('/issues/9')
     await tab.goBack()
     expect([await lines(tab), await box(tab).inputValue()]).toEqual([[10, 9, 4, 3], 'cafe'])
   }, '', way), 30_000)

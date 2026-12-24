@@ -190,7 +190,16 @@ export const clock: { seconds: number; run: () => boolean }[] = []
 export const every = (seconds: number, run: () => void) => void clock.push({ seconds, run: () => changed(run, undefined, false) })
 export function startClock(): () => void {
   const timers = clock.map((c) => setInterval(c.run, c.seconds * 1000))
-  return () => timers.forEach(clearInterval)
+  const stops = keepsUp.map((k) => k.start())
+  return () => { timers.forEach(clearInterval); stops.forEach((stop) => stop()) }
+}
+/** What goes on by itself, and has to be up to date before anything changes: what day it is. `start` keeps it so from then on. */
+export const keepsUp: { table: Table<any>; now: () => void; start: () => () => void }[] = []
+let catching = false
+export function keepUp(): void {
+  if (catching || busy) return
+  catching = true
+  try { keepsUp.forEach((k) => k.now()) } finally { catching = false }
 }
 
 type Question = Row & { answer: string }
@@ -272,6 +281,8 @@ export type Store = {
   stale(): boolean
   /** Only for a place that says itself what the id of a new row is: `save` gives those ids. This looks again, and has what is different arrive. */
   again?(): void
+  /** Can it keep the day it is there too? Then days that went by while nobody looked still go by, one at a time, and only once for everyone. */
+  days?: true
 }
 /** The ids that new rows got, by the ones they had until then. */
 export type Named = Map<number, number>
@@ -285,14 +296,17 @@ export const keep = (store: string, table: Table<any>, name: string) => void kep
 export function connect(name: string, store: Store): void {
   stores.set(name, store)
   for (const k of kept) if (k.store === name) k.table.named = !!store.again
+  const days = store.days && !kept.some((k) => keepsUp.some((x) => x.table === k.table)) ? keepsUp : []
+  for (const { table } of days) keep(name, table, table.name)
   reload([name])
+  if (days.length) change(() => days.forEach(({ table }) => { table.rows = table.rows.map((r) => ({ ...r })) })) // so that it is there from now on
   listeners.forEach((l) => l())
 }
 function reload(names: string[]) {
   for (const { store, table, name } of kept) {
     if (!names.includes(store)) continue
     const { rows, last } = stores.get(store)!.load(name, table.blank)
-    table.rows = rows.sort((a, b) => a.id - b.id)
+    if (rows.length || !keepsUp.some((x) => x.table === table)) table.rows = rows.sort((a, b) => a.id - b.id)
     table.last = last
   }
 }
@@ -387,6 +401,7 @@ export function arrive(work: () => void, acts = true): string {
 /** `here`: somebody asked for it on this page. `dry`: only looks at what would come of it. */
 function changed(work: () => void, arriving?: Arriving, here = !arriving, dry?: (start: Snapshot) => void): boolean {
   if (busy) return work(), true
+  if (!arriving) keepUp()
   for (let tries = 0; ; tries++)
     try {
       for (const [name, s] of stores) {

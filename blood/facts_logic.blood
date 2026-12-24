@@ -22,6 +22,10 @@ namespace given.english
 //   some count            {set, one, so}      is there one for which this is so, and how many. No `so`: any of them
 //   empty                 {set}
 //   in                    {value, set, by}    is this the id of one in there, or with `by`, that field of one?
+//   today                 {}                  what day it is now
+//   later                 {unit, by, of}     so many of these after that day, or before it: unit is day or month
+//   first                 {unit, of}         the first day of the week, month or year that day is in
+//   days                  {from, to}         how many days there are from one to the other
 //   am                    {one, so}           is anyone asking, for whom this is so?
 //
 // A test is {one, so}: is this so of the one with that name? No `so`: it is so of all of them. "Some" is {from, which}: a list and a test.
@@ -42,7 +46,9 @@ fn certain(kind: str, more: Vec<(str, given.patterns.Fact)>) -> given.patterns.F
 
 /// Might this come to nothing, because it follows a link to something that may be gone?
 fn may_be_nothing(e: Expr) -> bool {
+    if is_today(e) { return false }
     match e {
+        .Later { .. } | .First { .. } | .Days { .. } => true // as there may be no day to count from
         .Find { .. } => true
         .Var { name } => name == "me"
         .Get { of, .. } => may_be_nothing(of)
@@ -56,9 +62,9 @@ fn sees_row(e: Expr) -> bool {
     match e {
         .Lit { .. } => false
         .Var { name } => name == "row"
-        .Get { of, .. } | .Divides { of, .. } | .Not { of } => sees_row(of)
+        .Get { of, .. } | .Divides { of, .. } | .Not { of } | .Later { of, .. } | .First { of, .. } => sees_row(of)
         .Find { id, .. } => sees_row(id)
-        .Two { a, b, .. } => sees_row(a) || sees_row(b)
+        .Two { a, b, .. } | .Days { from: a, to: b } => sees_row(a) || sees_row(b)
         .And { of } => { for x in of { if sees_row(x) { return true } }; false }
         .Some { so, .. } | .Count { so, .. } => sees_row(so)
     }
@@ -82,6 +88,7 @@ fn compare_fact(op: given.Op, a: given.patterns.Fact, b: given.patterns.Fact, su
 
 fn Spec.sure_of(s: Spec, op: given.Op) -> bool { op != .Ne || s.sees.is_empty() }
 fn Spec.expr_fact(s: Spec, e: Expr, c: Naming) -> given.patterns.Fact {
+    if is_today(e) { return certain("today", []) }
     let gone: (str, given.patterns.Fact) = ("gone", .Yes(may_be_nothing(e)))
     match e {
         .Lit { value } => lit_fact(value)
@@ -92,6 +99,9 @@ fn Spec.expr_fact(s: Spec, e: Expr, c: Naming) -> given.patterns.Fact {
         .Count { set, name, so } => s.each_fact("count", set, name, so, c)
         .And { of } => certain("and", [("of", .Many(of.map { x => s.expr_fact(x, c) }))])
         .Not { of } => certain("not", [("of", s.expr_fact(of, c))])
+        .Later { unit, by, of } => kinded("later", [("unit", fact(unit.name())), ("by", fact("$by")), ("of", s.expr_fact(of, c)), gone])
+        .First { unit, of } => kinded("first", [("unit", fact(unit.name())), ("of", s.expr_fact(of, c)), gone])
+        .Days { from, to } => kinded("days", [("from", s.expr_fact(from, c)), ("to", s.expr_fact(to, c)), gone])
         .Divides { by, of } => certain("divides", [("by", fact("$by")), ("of", s.expr_fact(of, c))])
         .Two { op, a, b } => {
             if is_sum(op) { return kinded(op_called(op), [("a", s.expr_fact(a, c)), ("b", s.expr_fact(b, c)), gone]) }
@@ -191,8 +201,9 @@ fn Spec.places(s: Spec) -> Vec<(Thing, str, str)> {
 
 fn values_fact(all: Vec<(str, Lit)>) -> given.patterns.Fact { .Many(all.map { x => known([("name", fact(x.0)), ("value", lit_fact(x.1))]) }) }
 /// `blank`: what each field is until someone says. `start`: how the only one there is starts.
+/// `today`: this is what says what day it is, and only the clock changes it.
 fn Spec.thing_fact(s: Spec, t: Thing) -> given.patterns.Fact {
-    known([("name", fact(t.name)), ("list", s.list_fact(t.plural)), ("fields", .Many(t.fields.map { f => s.field_fact(t, f) })),
+    known([("today", .Yes(t.name == TODAY)), ("where", fact(if s.place is .Some(p) { p.0.clone() } else { "" })), ("name", fact(t.name)), ("list", s.list_fact(t.plural)), ("fields", .Many(t.fields.map { f => s.field_fact(t, f) })),
         ("blank", values_fact(t.fields.map { f => (f.name.clone(), f.blank()) })), ("single", .Yes(t.single.is_some())), ("start", if t.single is .Some(with) { values_fact(with) } else { NONE_SAID })])
 }
 fn Spec.limit_fact(s: Spec, l: Limit, told: str, n: str) -> given.patterns.Fact {
@@ -264,10 +275,12 @@ pub fn Spec.logic_fact(s: Spec, side: Side = .Whole) -> given.patterns.Fact {
     known([
         ("things", .Many(s.things.map { t => s.thing_fact(t) })),
         ("me", if s.me is .Some(me) { known([("set", s.list_fact(s.named(me.0).plural)), ("said", fact(s.say(.Me { thing: me.0.clone() })))]) } else { NONE_SAID }),
+        ("today", .Yes(s.knows_today())),
         ("places", .Many(s.places().map { p => known([("thing", s.thing_fact(p.0)), ("source", fact(p.1)), ("table", fact(p.2))]) })),
         ("names", .Many(s.ones.map { o => known([("name", fact(o.m.name)), ("id", fact("${o.m.id}")), ("said", fact(s.say(.One { m: o.m.clone() })))]) })),
         ("sets", .Many(s.views.map { v => known([("name", fact(v.m.name)), ("said", fact(s.say(.View { m: v.m.clone() }))), ("of", s.some_fact(v.m.of))]) })),
         ("numbers", .Many(s.numbers.map { v => s.total_fact(v.m) })),
+        ("days", .Yes(s.knows_today() || s.counts_days())),
         ("rules", .Many(s.ruled(true).map { r => s.rule_fact(r) })),
         ("links", .Many(links)),
         ("questions", .Many(s.outsides.map { o => s.question_fact(o.m) })),

@@ -65,7 +65,7 @@ describe.skipIf(!process.env.GIVEN_DATABASES)('side by side is the same as one a
         await Promise.all(Array.from({ length: 8 }, (_, c) => ask(Array.from({ length: 40 }, (_, i) => keep(c % 2 ? `UPDATE bookings SET lane = 1, day = ${i} WHERE id = ${c * 40 + i + 1}` : `INSERT INTO bookings (lane, day) VALUES (1, ${i})`)).join(''))))
         expect((await ask('SELECT count(*), count(DISTINCT day) FROM bookings WHERE lane = 1;')).match(/\d+/g)).toEqual(['40', '40'])
       })
-    }, 60000)
+    }, 180_000) // up to ten fights, as many as it takes until some was left done and some undone
     // A plain COMMIT, or DDL, where given_finish should have been. Whoever comes next acts on what it left, or takes it back.
     if (kind === 'mysql') for (const name of SAMPLES) test(`${kind}: ${name}, and some forget to finish`, async () => {
       for (const more of [1, 3]) await same(sample(name), how(4 + more, { more, forgets: true }))

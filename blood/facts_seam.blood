@@ -137,7 +137,7 @@ fn Seam.part(mut x: Seam, m: Meaning, n: str, at: u64) {
             for y in s.statements { if y.forgotten_by == 0 { for z in y.meanings { if z is .Seek { set: of, by, .. } { if of == set { for f in by { x.read(set, f) } } } } } }
             x.beside(t, set)
         }
-        .Facts { thing, fields } => { let t = s.named(thing); x.list(t.plural); for f in fields { x.read(t.plural, f) }; x.beside(t, t.plural) }
+        .Facts { thing, fields } => { let t = s.named(thing); x.list(t.plural); for c in fields { match c { .Count { set: of, by } => { x.read(of, by); if s.all_may_count(of) { continue }; if x.finds { x.counts.push(x.close(of, by, t.name, true)) } else { x.whole(of) } }, .Field { name } => x.read(t.plural, name) } }; x.beside(t, t.plural) }
         .Put { what, .. } => for y in what { if y is .Its { set, by } { x.read(set, by) } }
         .Ask { thing } => { let t = s.named(thing); if name_field(t) is .Some(called) { x.read(t.plural, called.name) } else { x.list(t.plural) } }
         .PageOf { thing, by, .. } => { let t = s.named(thing); x.list(t.plural); x.read(t.plural, by); if name_field(t) is .Some(called) { x.read(t.plural, called.name) }; if x.finds { x.ones.push(.Of([("list", s.list_fact(t.plural)), ("by", fact(by))])) } }
@@ -171,7 +171,14 @@ pub fn Spec.seam_fact(s: Spec, finds: bool) -> given.patterns.Fact {
     near.append_move(x.counts.clone())
     let presses = x.presses.map { i => given.patterns.Fact.Of([("button", s.button_fact(i)), ("set", if s.buttons[i].m.set is .Some(of) { s.with_whole(of) } else { NO }), ("over", fact(if s.buttons[i].m.set is .Some(of) { over(of, s.table(of)) } else { "" }))]) }
     let counts: Vec<given.patterns.Fact> = []
-    for p in s.page { if p.m is .Show { fields, .. } { for c in fields { if c is .Count { set, by } { if s.all_may_count(set) { counts.push(.Of([("set", s.list_fact(set)), ("by", s.field_fact(s.table(set), field_in(s.table(set), by)))])) } } } } }
+    let told: Vec<(str, str)> = []
+    for p in s.page {
+        let fields: Vec<Column> = match p.m { .Show { fields, .. } | .Facts { fields, .. } => fields.clone(), _ => [] }
+        for c in fields { if c is .Count { set, by } { if s.all_may_count(set) && !told.contains((set.clone(), by.clone())) {
+            told.push((set.clone(), by.clone()))
+            counts.push(.Of([("set", s.list_fact(set)), ("by", s.field_fact(s.table(set), field_in(s.table(set), by)))]))
+        } } }
+    }
     .Of([("lists", .Many(lists)), ("counts", .Many(counts)), ("sets", .Many(sets)), ("numbers", .Many(x.numbers.map { n => s.number_fact(n) })), ("adds", .Many(x.adds.clone())), ("changes", .Many(x.changes.clone())), ("presses", .Many(presses)),
         ("parts", .Many(x.parts.clone())), ("ones", .Many(x.ones.clone())), ("near", .Many(near)), ("finds", .Yes(x.finds)),
         ("words", .Of([("gone", fact("That is no longer there.")), ("failed", fact("Something went wrong on the server, so nothing was changed.")), ("away", fact("The server can't be reached, so I can't tell whether that was done.")), ("late", fact("The server can't be reached. What is here may be old."))]))])
