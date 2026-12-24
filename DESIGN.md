@@ -405,7 +405,11 @@ has to be shown, in the right words.
 - **It is an option, not a part of every build,** because a build can't need a browser. Playwright is used if it is
   there. The tests do this for every sample, and break pages in 67 ways to see that each is noticed: 32 in what they show and do, and
   35 in where things are.
-- **It is for the Svelte made here.** It knows how these pages are laid out, so it can't be pointed at just any page.
+- **It is for any page.** It looks for what a person or a screen reader finds: headings, lists, labels, buttons, links. So a list may be a table or a row of cards, and
+  what the page is made of doesn't matter. `given look app.given DIR` holds a page you wrote yourself to the sentences. [design/targets/looking.md](design/targets/looking.md)
+  says how a page is started and put in a situation, what is looked for, and what is not seen. The page made here in Svelte is started like any other. The tests do it for one
+  app written by hand in five ways, from tables to `<div>`s with roles, and break those too.
+- **What the page keeps has to be right too,** and not only what it shows, after everything that is done by hand.
 
 The markup is plain HTML: a `section` with a heading for each list, a `ul` of what is in it, a `dl` for its columns, and a
 label for every box. `page.css` is how that looks until you say otherwise: light and dark, on a phone or a wide screen.
@@ -650,7 +654,7 @@ after what it is made from, which nothing ever finished reading. With one progra
 | Building for SQLite, Postgres and MySQL | done, and tried on the real database with whatever is there to reach it |
 | Looking at data files | done |
 | Lifting | done. TypeScript and Svelte are read by the parsers of [blood-runes](https://github.com/aewing/blood-runes), which are built in |
-| Trying a page in a real browser, with `--look` | done. What should be there is worked out in Blood. A script with Playwright, run by Node or Bun, does what it is told and says what it sees |
+| Trying a page in a real browser, with `--look` | done. What should be there is worked out in Blood. A script with Playwright, run by Node or Bun, does what it is told and says what it finds, on any page |
 | Making loose English clear | done: `given fmt` |
 
 ## Open questions
