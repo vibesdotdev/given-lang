@@ -203,11 +203,11 @@ Each habit has a "Done" button to add a check with habit equals that habit and d
 Each habit has a "Before" button to add a check with habit equals that habit and day equals yesterday.`), 'svelte', d)
     const html = await pageOf(d)
     const site = Bun.serve({ port: 0, fetch: () => new Response(html, { headers: { 'content-type': 'text/html' } }) })
-    const tab = await open!.newPage()
+    const tab = await open!.newPage({})
     try {
       await tab.goto(`http://127.0.0.1:${site.port}/`)
       await tab.evaluate(`logic.change(() => { logic.habits.add({ name: 'Walk' }); logic.habits.add({ name: 'Read' }); logic.checks.add({ habit: 2, day: '2020-01-01' }) })` as never)
-      await tab.getByRole('link', { name: 'Walk', exact: true }).first().click()
+      await tab.getByRole('link', { name: 'Walk', exact: true }).nth(0).click()
       const facts = async () => (await tab.locator('dl div').allTextContents()).map((x) => x.replace(/\s+/g, ' ').trim())
       expect(await facts()).toEqual(['Streak 0', 'Checks 0'])
       await tab.getByRole('button', { name: 'Done', exact: true }).click()
