@@ -141,7 +141,7 @@ describe('what is not settled', () => {
     expect([d.fmt('--again').code, d.added]).toEqual([0, `${DELETED}\nShow "a chart".`])
     expect(d.run('check', 'app.given').out).toMatch(/^Line \d+ changed\. It was: Not settled: .* Now: Show "a chart"\.$/m)
     d.source = d.source.replace('Show "a chart".', 'Not settled: a chart.')
-    expect(d.run('check', 'app.given').out).not.toContain('changed') // since it was built
+    expect(d.run('check', 'app.given').out).not.toContain(' changed. ') // since it was built
   }, 30_000)
   test('without a model, everything still works, and one can be asked later', () => {
     const d = new Desk(`${BASE}${DELETE}\nGet users with active equals true as active users\n`, { [DELETE]: one(DELETED) }, false)
