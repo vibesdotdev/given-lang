@@ -196,8 +196,19 @@ pub fn patterns_in(files: Vec<given.english.File>) -> Vec<Pattern> fails { given
 
 // ---- writing
 
-/// One file being written.
-pub struct Filler { patterns: Vec<Pattern>, known: Vec<(str, Fact)> = [], brought: Vec<(str, Vec<str>)> = [], far: Option<str> = .None, forms: Vec<Form> = [], inside: str = "" }
+/// All that a file is written by. The first of a name is the one that counts.
+pub struct Patterns { all: Vec<Pattern>, forms: Vec<Form> }
+pub fn Patterns.of(all: Vec<Pattern>) -> Patterns fails { given.english.Stopped } { Patterns { all: all.clone(), forms: forms_in(all)? } }
+fn Patterns.at(p: Patterns, name: str) -> Option<u64> { p.all.find_index({ x => x.name == name }) }
+fn Patterns.in_form(p: Patterns, how: str, s: str) -> str {
+    for f in p.forms { if f.name == how { return f.of(s) } }
+    if how != "safe" { return formed(how, s) }
+    if p.at("reserved") is .Some(i) { for x in p.all[i].parts { if x is .Plain(all) { if given.english.among(s, all) { return "${s}_" } } } }
+    s.clone()
+}
+
+/// One file being written. What is known under no name is something that was shown, so that all there is in it is known by its own.
+struct Filler { known: Vec<(str, Fact)> = [], brought: Vec<(str, Vec<str>)> = [], far: Option<str> = .None, inside: str = "" }
 /// These lines moved in by so much. Nothing is no line at all.
 fn moved(s: str, far: str) -> str {
     let text = if s.ends_with("\n") { given.english.cut(s, 0, s.len - 1) } else { s.clone() }
@@ -219,35 +230,36 @@ fn Filler.known_as(w: Filler, path: str) -> Fact fails { given.english.Stopped }
     let i = w.known.len()
     while i > 0 {
         i -= 1
+        if w.known[i].0.is_empty() { // something shown
+            if names[0] == "this" { let missing: u64 = 0; return found(w.known[i].1, names, 1, mut missing) ?? { fail w.wrong("asks for $path, and there is no ${names[missing]} in it") } }
+            if w.known[i].1 is .Of(all) { if all.find_index({ a => a.0 == names[0] }).is_none() { continue } } else { continue }
+            let missing: u64 = 0
+            return found(w.known[i].1, names, 0, mut missing) ?? { fail w.wrong("asks for $path, and there is no ${names[missing]} in it") }
+        }
         if w.known[i].0 != names[0] { continue }
         let missing: u64 = 0
         return found(w.known[i].1, names, 1, mut missing) ?? { fail w.wrong("asks for $path, and there is no ${names[missing]} in it") }
     }
     fail w.wrong("asks for $path, which nothing here is called")
 }
-fn Filler.in_form(w: Filler, how: str, s: str) -> str {
-    for f in w.forms { if f.name == how { return f.of(s) } }; if how != "safe" { return formed(how, s) }
-    for p in w.patterns { if p.name == "reserved" { for x in p.parts { if x is .Plain(all) { if given.english.among(s, all) { return "${s}_" } } } } }
-    s.clone()
-}
-fn Filler.text(w: Filler, ws: Vec<Word>) -> str fails { given.english.Stopped } {
+fn Filler.text(w: Filler, by: Patterns, ws: Vec<Word>) -> str fails { given.english.Stopped } {
     let out = ""
     let how: Vec<str> = []
     for x in ws {
         let s = match x {
             .Quoted(s) => s.clone()
             .Name(n) => {
-                if given.english.among(n, FORMS_OF) || w.forms.find_index({ f => f.name == n }).is_some() { how.push(n.clone()); continue }
+                if given.english.among(n, FORMS_OF) || by.forms.find_index({ f => f.name == n }).is_some() { how.push(n.clone()); continue }
                 match w.known_as(n)? { .Text(s) => s, _ => fail w.wrong("writes $n, which is not a text") }
             }
         }
-        for i in 0..how.len() { s = w.in_form(how[how.len() - 1 - i], s) } // the nearest one first
+        for i in 0..how.len() { s = by.in_form(how[how.len() - 1 - i], s) } // the nearest one first
         how = []
         out.push(s)
     }
     out
 }
-fn Filler.so(w: Filler, ws: Vec<Word>) -> bool fails { given.english.Stopped } {
+fn Filler.so(w: Filler, by: Patterns, ws: Vec<Word>) -> bool fails { given.english.Stopped } {
     let rest = ws.clone()
     let turned = first_word(rest) == "not"
     if turned { rest = rest.slice(1, rest.len()) }
@@ -255,100 +267,96 @@ fn Filler.so(w: Filler, ws: Vec<Word>) -> bool fails { given.english.Stopped } {
     let .Name(path) = rest[0] else { fail w.wrong("asks if a text is so") }
     let x = w.known_as(path)?
     let holds = if rest.len() == 1 { match x { .Text(s) => !s.is_empty(), .Yes(b) => b, .Many(all) => !all.is_empty(), .Of(all) => !all.is_empty() } }
-        else if rest.len() == 3 && first_word(rest.slice(1, 3)) == "is" { if x is .Text(s) { s == w.text([rest[2].clone()])? } else { fail w.wrong("compares $path, which is not a text") } }
+        else if rest.len() == 3 && first_word(rest.slice(1, 3)) == "is" { if x is .Text(s) { s == w.text(by, [rest[2].clone()])? } else { fail w.wrong("compares $path, which is not a text") } }
         else { fail w.wrong("has an if that isn't «if x» or «if x is y»") }
     holds != turned
 }
-fn Filler.find(w: Filler, name: str) -> Option<Pattern> { for p in w.patterns { if p.name == name { return .Some(p.clone()) } }; .None }
-fn Filler.parts(mut w: Filler, ps: Vec<Stroke>) -> str fails { given.english.Stopped } {
+fn Filler.parts(mut w: Filler, all: Patterns, ps: Vec<Stroke>) -> str fails { given.english.Stopped } {
     let out = ""
     for p in ps {
         match p {
             .Plain(s) => out.push(s)
-            .Put(ws) => out.push(w.text(ws)?)
+            .Put(ws) => out.push(w.text(all, ws)?)
             .Each { name, of, body, between } => {
-                let .Many(all) = w.known_as(of)? else { fail w.wrong("goes through $of, which is not a list") }
-                for i in 0..all.len() {
-                    if i > 0 { out.push(w.parts(between)?) }
-                    w.known.push((name.clone(), all[i].clone()))
-                    out.push(w.parts(body)?)
+                let .Many(those) = w.known_as(of)? else { fail w.wrong("goes through $of, which is not a list") }
+                for i in 0..those.len() {
+                    if i > 0 { out.push(w.parts(all, between)?) }
+                    w.known.push((name.clone(), those[i].clone()))
+                    out.push(w.parts(all, body)?)
                     w.forget()
                 }
             }
             .If { arms, other } => {
                 let done = false
-                for a in arms { if !done { if w.so(a.0)? { out.push(w.parts(a.1)?); done = true } } }
-                if !done { out.push(w.parts(other)?) }
+                for a in arms { if !done { if w.so(all, a.0)? { out.push(w.parts(all, a.1)?); done = true } } }
+                if !done { out.push(w.parts(all, other)?) }
             }
             .Show { of, by, beside, after } => {
-                if of.is_empty() { out.push(w.show(by, .Of([]))?); continue }
+                if of.is_empty() { out.push(w.show(all, by, .Of([]))?); continue }
                 let x = w.known_as(of)?
-                let shown = w.show(by, x)?
-                if !beside.is_empty() { if w.looser(kind_of(x), beside, after)? { shown = w.show("brackets", .Of([("it", .Text(shown.clone()))]))? } }
+                let shown = w.show(all, by, x)?
+                if !beside.is_empty() { if w.looser(all, kind_of(x), beside, after)? { shown = w.show(all, "brackets", .Of([("it", .Text(shown.clone()))]))? } }
                 out.push(shown)
             }
             .Bring { name, from, said } => {
-                let what = w.text(name)?
-                let place = w.text(from)?
+                let what = w.text(all, name)?
+                let place = w.text(all, from)?
                 let there = false
                 for i in 0..w.brought.len() { if w.brought[i].0 == place { there = true; if !w.brought[i].1.contains(what) { w.brought[i].1.push(what.clone()) } } }
                 if !there { w.brought.push((place, [what.clone()])) }
                 if said { out.push(what) }
             }
             .Brought => out.push(HERE)
-            .Alone { far, of } => if of[0] is .Brought { w.far = .Some(far.clone()); out.push(HERE) } else { out.push(moved(w.parts(of)?, far)) }
+            .Alone { far, of } => if of[0] is .Brought { w.far = .Some(far.clone()); out.push(HERE) } else { out.push(moved(w.parts(all, of)?, far)) }
         }
     }
     out
 }
 fn kind_of(x: Fact) -> str { match x { .Text(s) => s.clone(), .Of(all) => { for a in all { if a.0 == "kind" { if a.1 is .Text(s) { return s.clone() } } }; "" }, _ => "" } }
 /// Does something of this kind need brackets there? What isn't in the order never does.
-fn Filler.looser(mut w: Filler, kind: str, beside: str, after: bool) -> bool fails { given.english.Stopped } {
+fn Filler.looser(mut w: Filler, all: Patterns, kind: str, beside: str, after: bool) -> bool fails { given.english.Stopped } {
     let there: Option<u64> = .None
     let here: Option<u64> = .None
-    let order = w.show("binds", .Of([]))?.split("|")
+    let order = w.show(all, "binds", .Of([]))?.split("|")
     for i in 0..order.len() { if given.english.among(beside, order[i]) { there = .Some(i) }; if given.english.among(kind, order[i]) { here = .Some(i) } }
     let by = there ?? { fail w.wrong("asks what goes beside $beside, which the pattern binds doesn't have") }
     if here is .Some(at) { at < by || (after && at == by) } else { false }
 }
-fn Filler.show(mut w: Filler, by: str, x: Fact) -> str fails { given.english.Stopped } {
+fn Filler.show(mut w: Filler, all: Patterns, by: str, x: Fact) -> str fails { given.english.Stopped } {
     let kind = kind_of(x)
-    let p = w.find("$by.$kind") ?? { w.find(by) ?? { fail w.wrong("shows $by${if kind.is_empty() { "" } else { ".$kind" }}, and there is no such pattern") } }
+    let p = all.at("$by.$kind") ?? { all.at(by) ?? { fail w.wrong("shows $by${if kind.is_empty() { "" } else { ".$kind" }}, and there is no such pattern") } }
     let before = w.known.len()
-    let bare = if x is .Of(all) { all.is_empty() } else { false } // «show cell», where `this` stays what it was
-    if !bare { w.known.push(("this", x.clone())) }
-    if x is .Of(all) { for a in all { w.known.push(a.clone()) } }
+    let bare = if x is .Of(of) { of.is_empty() } else { false } // «show cell», where `this` stays what it was
+    if !bare { w.known.push(("", x.clone())) }
     let was = w.inside.clone()
-    w.inside = p.name.clone()
-    let out = w.parts(p.parts)?
+    w.inside = all.all[p].name.clone()
+    let out = w.parts(all, all.all[p].parts)?
     w.inside = was
     w.known.truncate(before)
     out
 }
 /// What is known by this name among these.
-pub fn known_in(known: Vec<(str, Fact)>, path: str) -> Fact fails { given.english.Stopped } { Filler { patterns: [], known: known.clone(), inside: path.clone() }.known_as(path)? }
+pub fn known_in(known: Vec<(str, Fact)>, path: str) -> Fact fails { given.english.Stopped } { Filler { known: known.clone(), inside: path.clone() }.known_as(path)? }
 /// A short text with gaps, such as where a file goes.
-pub fn filled(patterns: Vec<Pattern>, text: str, known: Vec<(str, Fact)>) -> str fails { given.english.Stopped } {
-    let w = Filler { patterns: patterns.clone(), known: known.clone(), inside: text.clone(), forms: forms_in(patterns)? }
-    w.parts(read_pattern(text, text)?.parts)?
+pub fn filled(all: Patterns, text: str, known: Vec<(str, Fact)>) -> str fails { given.english.Stopped } {
+    let w = Filler { known: known.clone(), inside: text.clone() }
+    w.parts(all, read_pattern(text, text)?.parts)?
 }
-/// A whole file by the pattern of this name.
-pub fn written_by(patterns: Vec<Pattern>, name: str, x: Fact) -> str fails { given.english.Stopped } { written_with(patterns, name, x, [])? }
-/// The same, where these are known.
-pub fn written_with(patterns: Vec<Pattern>, name: str, x: Fact, known: Vec<(str, Fact)>) -> str fails { given.english.Stopped } {
-    let w = Filler { patterns: patterns.clone(), known: known.clone(), inside: name.clone(), forms: forms_in(patterns)? }
-    let out = w.show(name, x)?
+/// A whole file by the pattern of this name, where these are known.
+pub fn written_by(all: Patterns, name: str, x: Fact, known: Vec<(str, Fact)> = []) -> str fails { given.english.Stopped } {
+    let w = Filler { known: known.clone(), inside: name.clone() }
+    let out = w.show(all, name, x)?
     if !std.text.contains(out, HERE) { return out }
     let places = w.brought.clone()
     places.sort_by { (a: (str, Vec<str>), b: (str, Vec<str>)) -> Ordering => a.0.cmp(b.0) }
-    let all = ""
+    let said = ""
     for p in places {
         let names = p.1.clone()
         names.sort_by { (a: str, b: str) -> Ordering => a.cmp(b) }
-        let one = w.show("bring", .Of([("place", .Text(p.0.clone())), ("names", .Many(names.map { n => Fact.Text(n.clone()) }))]))?
-        all.push(if w.far is .Some(far) { moved(one, far) } else { one })
+        let one = w.show(all, "bring", .Of([("place", .Text(p.0.clone())), ("names", .Many(names.map { n => Fact.Text(n.clone()) }))]))?
+        said.push(if w.far is .Some(far) { moved(one, far) } else { one })
     }
-    out.replace(HERE, all)
+    out.replace(HERE, said)
 }
 
 /// Facts as a message has them. Numbers and nothing are texts, as a pattern can only write them.
