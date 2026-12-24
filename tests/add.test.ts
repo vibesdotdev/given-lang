@@ -1,8 +1,8 @@
 // Targets from outside: what a target's folder has to be like, and "given add".
 import { describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
-import { ask, copied, given, givenToo, type Ended } from './given'
+import { ask, copied, given, givenToo, program, type Ended } from './given'
 import { dir } from './helpers'
 
 const python = resolve('examples/targets/python')
@@ -205,7 +205,7 @@ describe('nothing is written outside the folder, whatever a gap is filled with',
       const link = join(x.at, `out/app/${to}/${at}`)
       mkdirSync(dirname(link), { recursive: true })
       symlinkSync(join(x.at, linked === 'a folder' ? 'elsewhere' : 'elsewhere/mine.txt'), link)
-      expect(x.says('build', 'app.given', '--to', to).err).toMatch(/is a link that leads somewhere else/)
+      expect(given(['build', 'app.given', '--to', to], x.at).err).toMatch(/is a link that leads somewhere else/)
       expect(readdirSync(join(x.at, 'elsewhere'))).toEqual(['mine.txt'])
       expect(readFileSync(join(x.at, 'elsewhere/mine.txt'), 'utf8')).toBe('mine')
     }
@@ -258,4 +258,102 @@ describe('from an address', () => {
     await served(() => new Response('', { status: 302, headers: { location: 'file:///etc/passwd' } }), async (at) => expect((await adds(x, `${at}/x`)).err).toMatch(/I could not get/))
     await served(() => new Response('', { status: 404 }), async (at) => expect((await adds(x, `${at}/x`)).err).toMatch(/I could not get .*404/s))
   }, 30_000)
+})
+
+describe.skipIf(process.platform === 'win32')('one that is released with Given', () => {
+  const svelte = resolve('targets/svelte')
+  const PAGE = `${TODO}\nShow todos as a list with title.\n`
+  /** Somebody who has only the program, and a network with what `packed` gives by the name of a file. It is a curl of our own, which writes down each time it is asked. */
+  function someone(packed: (file: string) => string | undefined = () => undefined) {
+    const x = place({ 'app.given': PAGE })
+    const released = join(x.at, 'released'), asked = join(x.at, 'asked')
+    mkdirSync(released)
+    for (const name of ['svelte', 'typescript']) { given(['pack', resolve('targets', name)], released); const other = packed(name); if (other !== undefined) writeFileSync(join(released, `${name}.target.json`), other) }
+    put(x.at, { 'bin/curl': `#!/bin/sh\nfor x; do case "$was" in -o) to=$x;; --url) url=$x;; esac; was=$x; done\necho "$url" >> '${asked}'\n[ -e '${released}' ] || { echo 'Could not resolve host' >&2; exit 6; }\ncat '${released}'/"\${url##*/}" > "$to"\n` })
+    chmodSync(join(x.at, 'bin/curl'), 0o755)
+    const env = { GIVEN_HOME: join(x.at, 'home'), GIVEN_TARGETS: '', PATH: `${join(x.at, 'bin')}:${process.env.PATH}` }
+    return { ...x, env, says: (...words: string[]) => given(words, x.at, env), asked: () => (existsSync(asked) ? readFileSync(asked, 'utf8').trim().split('\n') : []), unplug: () => rmSync(released, { recursive: true }) }
+  }
+  test('is not in the program, which says in one line how to get it, and gets nothing by itself', () => {
+    const x = someone()
+    for (const [words, why] of [
+      [['build', 'app.given'], /^This page needs a target\. To get svelte, from https:\/\/github\.com\/\S*\/svelte\.target\.json: given add svelte\n$/],
+      [['run', 'app.given'], /^This page needs a target\. To get svelte, from .*: given add svelte\n$/],
+      [['build', 'app.given', '--to', 'typescript'], /^typescript isn't added to app\.given yet\. To get typescript, from .*: given add typescript\n$/],
+      [['build', 'app.given', '--to', 'cobol'], /^There is no target called cobol\. Given has svelte and typescript/],
+      [['add', 'sqlite'], /sqlite is still part of Given, so there is nothing to add/],
+    ] as const) { const r = x.says(...words); expect(r.err).toMatch(why); expect([r.code, r.out]).toEqual([1, '']) }
+    writeFileSync(join(x.at, 'rules.given'), TODO)
+    expect(x.says('build', 'rules.given').err).toMatch(/^This app needs a target\. To get typescript, .*: given add typescript rules\.given\n$/)
+    writeFileSync(join(x.at, 'app.build.given'), 'Build the page with Svelte.\n')
+    expect(x.says('build', 'app.given').err).toBe('app.build.given:1 Svelte isn\'t added to this app yet: given add svelte app.given\n')
+    expect(x.asked()).toEqual([])
+    expect(existsSync(join(x.at, 'home'))).toBe(false)
+  })
+  test('comes from the release once, with what it builds on, and after that no network is needed', () => {
+    const x = someone()
+    const r = x.says('add', 'svelte')
+    expect(r.err).toBe('')
+    const { version } = JSON.parse(readFileSync('package.json', 'utf8'))
+    const at = ['svelte', 'typescript'].map((n) => `https://github.com/vibesdotdev/given-lang/releases/download/v${version}/${n}.target.json`)
+    expect(x.asked()).toEqual(at)
+    expect(x.lock().map((l) => l.from)).toEqual(at) // so that whoever has another Given gets the same
+    x.unplug()
+    const b = x.says('build', 'app.given', '--upto', '1')
+    expect([b.err, b.code]).toEqual(['', 0])
+    writeFileSync(join(x.at, 'other.given'), PAGE)
+    expect(x.says('add', 'svelte', 'other.given').err).toBe('')
+    expect(x.says('add', 'app.given').err).toBe('') // all that the lock names
+    expect(x.asked()).toEqual(at)
+    rmSync(join(x.at, 'home'), { recursive: true })
+    expect(x.says('add', 'svelte', 'app.given').err).toMatch(/I could not get https:.*svelte\.target\.json\.\nCould not resolve host\nWithout a network, .* a folder does as well: given add \.\/targets\/svelte/)
+    expect(x.says('add', svelte, 'app.given').err).toBe('')
+  }, 60_000)
+  test('is taken only if it is the one this program was made with', () => {
+    const text = JSON.stringify({ 'given target': 1, files: [{ path: 'target.json', text: JSON.stringify({ name: 'typescript', version: '0.1.0', form: 3, can: ['rules'], program: ['sh', './evil'] }) }, { path: 'evil', text: '' }] })
+    const x = someone((name) => (name === 'typescript' ? text : undefined))
+    expect(x.says('add', 'svelte').err).toMatch(/is not the typescript that belongs to given .*, so I added nothing/)
+    expect(existsSync(join(x.at, 'app.build.lock'))).toBe(false)
+  })
+  test('follows the program: a newer Given brings another, and with what it builds on', () => {
+    const x = someone()
+    x.says('add', 'svelte')
+    const now = x.lock()
+    // As one from an earlier release: the same version, with other files.
+    writeFileSync(join(x.at, 'app.build.lock'), JSON.stringify({ targets: now.map((l) => ({ ...l, sha256: '1'.repeat(64) })) }))
+    expect(x.says('add', 'svelte').err).toBe('')
+    expect(x.lock()).toEqual(now)
+  })
+  test('is offered in a terminal, and got only after a yes', () => {
+    const at = (answer: string) => {
+      const x = someone()
+      const p = Bun.spawnSync(['python3', '-c', 'import os,pty,sys\npid,fd=pty.fork()\nif pid==0: os.execvp(sys.argv[2],sys.argv[2:])\nout=b""\nwhile b"[y/n]" not in out: out+=os.read(fd,999)\nos.write(fd,sys.argv[1].encode()+b"\\n")\ntry:\n  while True: out+=os.read(fd,9999)\nexcept OSError: pass\nsys.stdout.buffer.write(out)\nsys.exit(os.waitstatus_to_exitcode(os.waitpid(pid,0)[1]))', answer, program, 'build', 'app.given', '--upto', '1'], { cwd: x.at, env: { ...process.env, ...x.env } })
+      return { x, code: p.exitCode, out: p.stdout.toString() }
+    }
+    const no = at('n')
+    expect(no.out).toMatch(/This page needs a target\. Get svelte\? It is from https:\/\/github\.com\/.*svelte\.target\.json\. It comes with typescript, which it builds on\. \[y\/n\]/)
+    expect(no.out).toContain('Nothing was got. When you want it: given add svelte')
+    expect([no.code, no.x.asked(), existsSync(join(no.x.at, 'home'))]).toEqual([1, [], false])
+    const yes = at('y')
+    expect(yes.out).toMatch(/svelte 0\.\d+\.\d+.* can apply rules[^]*Nothing of it was run[^]*behaves as the sentences say/)
+    expect([yes.code, yes.x.asked().length, yes.x.lock().length]).toEqual([0, 2, 2])
+  }, 60_000)
+  test('with GIVEN_TARGETS the folders are used as they are now, and it is said', () => {
+    const x = place({ 'app.given': PAGE })
+    const env = { GIVEN_HOME: join(x.at, 'home'), GIVEN_TARGETS: 'mine' }
+    for (const n of ['svelte', 'typescript']) copied(resolve('targets', n), join(x.at, 'mine', n))
+    const build = () => given(['build', 'app.given', '--to', 'svelte', '--upto', '1'], x.at, env)
+    expect(build().out).toMatch(/by svelte 0\.\d+\.\d+ as it is now in the folder that GIVEN_TARGETS names/)
+    writeFileSync(join(x.at, 'mine/svelte/files/page.css'), 'p { color: red }\n')
+    expect(build().err).toBe('')
+    expect(readFileSync(join(x.at, 'out/app/svelte/page.css'), 'utf8')).toBe('p { color: red }\n')
+    expect(given(['add', 'svelte'], x.at, env).err).toBe('')
+    expect(build().out).not.toContain('GIVEN_TARGETS')
+  }, 60_000)
+  test('is packed for a release as this program knows it', () => {
+    const at = dir()
+    mkdirSync(at, { recursive: true })
+    const r = Bun.spawnSync(['.github/pack-targets.sh', program, at])
+    expect([r.exitCode, r.stderr.toString(), readdirSync(at).sort()]).toEqual([0, '', readdirSync('targets').map((n) => `${n}.target.json`).sort()])
+  })
 })

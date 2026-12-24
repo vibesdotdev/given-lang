@@ -20,6 +20,9 @@ function built(): string {
 }
 export const program = process.env.GIVEN_PROGRAM ? resolve(process.env.GIVEN_PROGRAM) : built()
 
+/** Given has no TypeScript or Svelte of its own. By this they are the folders in targets/, as they are now, for everything that is run from here: "--to svelte" in
+ * a test is targets/svelte, unless the test says otherwise. */
+export const TARGETS = process.env.GIVEN_TARGETS = resolve(import.meta.dir, '../targets')
 /** Svelte is installed here, and what is written in a test's own folder has to find it. */
 const about = { ...process.env, NODE_PATH: [resolve(import.meta.dir, '../node_modules'), process.env.NODE_PATH].filter((p) => p).join(delimiter) }
 export type Ended = { code: number; out: string; err: string }

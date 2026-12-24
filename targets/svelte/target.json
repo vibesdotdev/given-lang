@@ -35,5 +35,6 @@
     "start": ["node", "./start.mjs", "«port»"],
     "address": "http://127.0.0.1:«port»/",
     "reloads": true
-  }
+  },
+  "look": { "start": ["node", "./look.mjs", "«port»", "«told»", "«from»"], "address": "http://127.0.0.1:«port»/" }
 }
