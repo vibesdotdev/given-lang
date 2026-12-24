@@ -117,7 +117,7 @@ function looking() {
 
     // What isn't in a form is one all the same, if it is boxes and a button that are kept together.
     const together = new Set()
-    const inside = 'form, dialog, li, tr, article, [role=form], [role=dialog], [role=listitem], [role=row], [role=article]'
+    const inside = 'form, search, dialog, li, tr, article, [role=form], [role=search], [role=dialog], [role=listitem], [role=row], [role=article]'
     const loose = every(document.body, 'button, input, select, textarea, [role=button], [role=textbox], [role=checkbox], [role=switch]').filter((e) => !outer(e, inside) && pressed(e))
     const push = loose.filter((e) => role(e) === 'button')
     for (const box of loose) {
@@ -318,7 +318,7 @@ function looking() {
     return at
   }
 
-  const on = (place) => { const e = find(place); return e.tagName === 'INPUT' ? e.checked : e.getAttribute('aria-checked') === 'true' }
+  const on = (place) => { const e = find(place); return e.indeterminate ? undefined : e.tagName === 'INPUT' ? e.checked : e.getAttribute('aria-checked') === 'true' }
 
   // ---- once the page has done what it was asked to
   const known = new WeakSet() // one that is over may still have something to set off
@@ -347,6 +347,15 @@ function looking() {
     await still()
     return { page: read().all, ...(so ? { so: JSON.parse(kept) } : {}), ...(trouble.length ? { trouble: trouble[0].split('\n')[0] } : {}) }
   }
+  /** Whether this is told to somebody who doesn't see the page. That may wait until nothing has changed for a moment. */
+  async function told(text) {
+    for (let i = 0; i < 40; i++) {
+      if (read().all.some((x) => x.k === 'alert' && x.text === text)) return true
+      await new Promise((r) => later(r, 50))
+    }
+    return false
+  }
+  const first = sessionStorage.givenLook ??= location.href // before anybody looked for anything
   /** Steps that need no mouse or keyboard, all at once, as asking a browser anything takes longer than doing it. Stops where the page has to be loaded again. */
   async function steps(all) {
     const saw = []
@@ -354,6 +363,8 @@ function looking() {
       try {
         if (what === 'see') saw.push(await see(...with_))
         else if (what === 'held') saw.push(held())
+        else if (what === 'said') saw.push(await told(...with_))
+        else if (what === 'afresh') { history.replaceState(null, '', first); if (window.given.again) await asked('again'); else return { saw, reload: i } }
         else if (what !== 'again') await asked(what, ...with_)
         else if (window.given.again) await asked('again')
         else return { saw, reload: i }
@@ -586,7 +597,14 @@ async function walk(tab, steps, trouble) {
     press: async ([place, keys]) => { const e = await ready(place); if (!e) throw new Error(`"${place.press}" can't be pressed.`); await press(e, keys) },
     // A button that can't be pressed is one way to not send something.
     try: async ([place]) => { const e = await ready(place); if (e) await press(e) },
-    tick: async ([place, on, keys]) => { const e = await hand(place); if ((await tab.evaluate((p) => look.on(p), place)) !== on) await press(e, keys, 'Space') },
+    tick: async ([place, on, keys]) => {
+      const e = await hand(place)
+      const is = () => tab.evaluate((p) => look.on(p), place)
+      const was = await is()
+      if (was !== on) await press(e, keys, 'Space')
+      // One that was neither may need another press. Any other isn't looked for again: its line may be gone now, and rightly.
+      if (was === undefined && (await is()) !== on) await press(e, keys, 'Space')
+    },
     type: async ([place, text]) => { const e = await hand(place); await e.focus(); await e.fill(text) },
     choose: async ([place, option, nth]) => {
       const at = await tab.evaluate((x) => look.choice(...x), [place, option, nth])
@@ -595,6 +613,7 @@ async function walk(tab, steps, trouble) {
       await e.focus()
       await e.selectOption({ index: at })
     },
+    back: () => tab.goBack(),
     key: ([key]) => tab.keyboard.press(key),
     size: ([width, height]) => tab.setViewportSize({ width, height }),
     measure: async () => { await tab.evaluate(() => look.see()); return tab.evaluate(() => look.measure()) },
@@ -602,7 +621,7 @@ async function walk(tab, steps, trouble) {
     follow: async ([place]) => { await (await hand(place)).click(); return tab.evaluate(() => look.landed()) },
   }
   const looks = ['measure', 'tabs', 'follow']
-  const inside = ['be', 'change', 'again', 'see', 'held']
+  const inside = ['be', 'change', 'again', 'afresh', 'see', 'said', 'held']
   const plain = (why) => why.split('\n')[0].replace(/^[\w.]+: (Error: )?/, '')
   for (let i = 0; i < steps.length; i++) {
     const [what, ...with_] = steps[i]
@@ -620,6 +639,8 @@ async function walk(tab, steps, trouble) {
 }
 
 /** One message in, one answer out: {dir, start, address, steps}, or {texts} to have these put in the order a browser gives them. */
+const LATE = 'The browser had not opened the page after 30 seconds, so the page was not looked at, and nothing is known to be wrong with it. Try again when this computer has less to do. If it is the same then, something that the page starts with never ends.'
+
 export async function main() {
   let text = ''
   for await (const part of process.stdin.setEncoding('utf8')) text += part
@@ -640,6 +661,7 @@ export async function main() {
     if (why) return say({ needs: why })
     const tab = await (await browser.newContext({ locale: 'en-US', reducedMotion: 'reduce' })).newPage()
     const trouble = []
+    let late = false
     const broken = [] // the first file that can't be made says more than all that goes wrong without it
     const home = new URL(at).origin
     tab.on('pageerror', (e) => trouble.push(e.message.split('\n')[0]))
@@ -655,7 +677,8 @@ export async function main() {
       broken.push(r.status() < 500 ? `${pathname} is not there` : undefined)
       if (r.status() >= 500) broken[broken.length - 1] = (await r.text().catch(() => '')).split('\n')[0] || `${pathname} can't be given`
     })
-    await tab.goto(`${at}${at.includes('?') ? '&' : '?'}given-look`, { waitUntil: 'load', timeout: 30000 })
+    await tab.goto(`${at}${at.includes('?') ? '&' : '?'}given-look`, { waitUntil: 'load', timeout: 30000 }).catch((e) => { if (e.name !== 'TimeoutError') throw e; late = true })
+    if (late && !broken.length && !trouble.length) return say({ needs: LATE }) // which says nothing about what the page shows
     let not
     if (!broken.length && !trouble.length) await offered(tab).catch((e) => { not = e.message })
     not = broken.find((x) => x) ?? trouble[0] ?? not

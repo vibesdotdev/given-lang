@@ -54,10 +54,10 @@ fn is_ref(t: Thing, col: str) -> bool { t.fields.any { f => f.name == col && f.k
 fn names_one(e: Expr, name: str) -> bool {
     match e {
         .Var { name: n } => n == name
-        .Get { of, .. } | .Divides { of, .. } | .Not { of } => names_one(of, name)
+        .Get { of, .. } | .Divides { of, .. } | .Not { of } | .Later { of, .. } | .First { of, .. } => names_one(of, name)
         .Find { id, .. } => names_one(id, name)
         .Some { so, .. } | .Count { so, .. } => names_one(so, name)
-        .Two { a, b, .. } => names_one(a, name) || names_one(b, name)
+        .Two { a, b, .. } | .Days { from: a, to: b } => names_one(a, name) || names_one(b, name)
         .And { of } => of.any { x => names_one(x, name) }
         .Lit { .. } => false
     }
@@ -319,8 +319,8 @@ fn Sight.expr(mut v: Sight, w: Sql, e: Expr, env: Vec<(str, u64)>, mut out: Vec<
             let _ = v.expr(w, so, more, mut out)
             .None
         }
-        .Two { a, b, .. } => { let _ = v.expr(w, a, env, mut out); let _ = v.expr(w, b, env, mut out); .None }
-        .Divides { of, .. } | .Not { of } => { let _ = v.expr(w, of, env, mut out); .None }
+        .Two { a, b, .. } | .Days { from: a, to: b } => { let _ = v.expr(w, a, env, mut out); let _ = v.expr(w, b, env, mut out); .None }
+        .Divides { of, .. } | .Not { of } | .Later { of, .. } | .First { of, .. } => { let _ = v.expr(w, of, env, mut out); .None }
         .And { of } => { for x in of { let _ = v.expr(w, x, env, mut out) }; .None }
     }
 }

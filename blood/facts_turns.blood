@@ -28,7 +28,7 @@ namespace given.english
 // To need is to take a number for a value: {number, shut, set, by, kind, value, only: the tests of which one has to be so, when}.
 
 fn act_word_fact(a: given.Act) -> given.patterns.Fact { fact(act_name(a)) }
-fn Spec.known_fact(s: Spec, v: Known, t: u64) -> given.patterns.Fact {
+fn Spec.waited_fact(s: Spec, v: Known, t: u64) -> given.patterns.Fact {
     match v {
         .Its { field } => kinded("its", [("name", fact(field)), ("of", fact(if field == "id" { "ref" } else { kind_name(field_in(s.things[t], field).kind) }))])
         .Fixed { value } => kinded("fixed", [("value", lit_fact(value))])
@@ -59,13 +59,13 @@ fn Spec.need_fact(s: Spec, y: Waited, t: u64, number: u64) -> given.patterns.Fac
     let on: Thing = s.things[n.table].clone()
     let value = NONE_SAID
     let kind = ""
-    if n.col is .Some(c) { if n.val is .Some(v) { value = s.known_fact(v, t); kind = if c == "id" { "ref" } else { kind_name(field_in(on, c).kind) } } }
+    if n.col is .Some(c) { if n.val is .Some(v) { value = s.waited_fact(v, t); kind = if c == "id" { "ref" } else { kind_name(field_in(on, c).kind) } } }
     let only: Vec<given.patterns.Fact> = []
     if n.only is .Some(some) { for x in some { only.push(s.itself_fact(x)) } }
     known([("number", fact("$number")), ("shut", .Yes(y.shut)), ("set", s.list_fact(on.plural)), ("by", maybe(n.col)), ("kind", fact(kind)), ("value", value), ("only", .Many(only)), ("when", y.when.fact_of(s.things[t]))])
 }
 fn Spec.hold_fact(s: Spec, h: Holding, t: u64) -> given.patterns.Fact {
-    known([("set", s.list_fact(s.things[h.hold.table].plural)), ("by", fact(h.hold.col)), ("grip", fact(match h.hold.how { .Keep => "keep", .Change => "change", .Remove => "remove" })), ("value", s.known_fact(h.hold.val, t)),
+    known([("set", s.list_fact(s.things[h.hold.table].plural)), ("by", fact(h.hold.col)), ("grip", fact(match h.hold.how { .Keep => "keep", .Change => "change", .Remove => "remove" })), ("value", s.waited_fact(h.hold.val, t)),
         ("own", .Yes(s.points_at(t, h.hold))), ("misses", .Yes(s.misses(t, h.hold))), ("when", h.when.fact_of(s.things[t]))])
 }
 fn Spec.misses(s: Spec, t: u64, h: Hold) -> bool { is_its(h.val).is_some() && s.can_miss(t, h) }
@@ -108,10 +108,13 @@ fn Reach.first_fact(r: Reach, t: u64, act: given.Act, mut gone: Vec<u64>, mut sh
     holds.retain { h => !(asked_by(h.hold.val) && h.hold.table != t) }
     for h in holds { if s.misses(t, h.hold) && !gone.contains(h.hold.table) { gone.push(h.hold.table) } }
     let keys = r.w.keys_of(x, false)
-    let fields: Vec<str> = []
     let each: Vec<str> = []
-    for k in keys { each.push(std.text.join(k.x.when.fields, "\n")); for f in k.x.when.fields { fields.push(f.clone()) } }
-    for h in holds { each.push(std.text.join(h.when.fields, "\n")); for f in h.when.fields { fields.push(f.clone()) } }
+    for k in keys { each.push(std.text.join(k.x.when.fields, "\n")) }
+    for h in holds { each.push(std.text.join(h.when.fields, "\n")) }
+    each = once(each)
+    // A field that is in more than one of them is there more than once.
+    let fields: Vec<str> = []
+    for x in each { if !x.is_empty() { for f in x.split("\n") { fields.push(f.clone()) } } }
     let taken: Vec<u64> = []
     let names: Vec<(str, str)> = []
     let again = false
@@ -124,7 +127,7 @@ fn Reach.first_fact(r: Reach, t: u64, act: given.Act, mut gone: Vec<u64>, mut sh
     let some = !(gates.is_empty() && keys.is_empty() && x.holds.is_empty())
     (known([("act", fact(act_name(act))), ("gates", .Many(gates)), ("askers", .Many(askers.map { h => s.hold_fact(h, t) })), ("holds", .Many(holds.map { h => s.hold_fact(h, t) })),
         ("needs", .Many(keys.map { k => s.need_fact(k.x, t, k.at) })), ("any", .Yes(!(keys.is_empty() && holds.is_empty()))),
-        ("fields", texts_fact(once(fields))), ("several", .Yes(act == .Change && once(each).len() > 1)), ("again", .Yes(again)), ("looks", .Yes(x.looks)),
+        ("fields", texts_fact(fields)), ("several", .Yes(act == .Change && each.len() > 1)), ("again", .Yes(again)), ("looks", .Yes(x.looks)),
         ("names", .Many(names.map { n => known([("set", s.list_fact(n.0)), ("by", fact(n.1))]) }))]), some)
 }
 struct HeldAs { of: Vec<Holding> }
@@ -156,6 +159,8 @@ fn Reach.last_fact(r: Reach, t: u64, mut gone: Vec<u64>, mut asks: bool, mut loo
         } })),
         ("needs", .Many(needs.map { n => s.need_fact(n, t, r.w.family(n.need)) }))])
 }
+/// What there is to know of a row: its id, so that this is never nothing, and its fields.
+fn Spec.columns_fact(s: Spec, t: Thing) -> given.patterns.Fact { let all: Vec<given.patterns.Fact> = [known([("name", fact("id")), ("kind", fact("id"))])]; for f in t.fields { all.push(s.field_fact(t, f)) }; .Many(all) }
 const EVERY_ACT: [given.Act; 3] = [.Add, .Change, .Remove]
 fn Reach.turns_fact(r: Reach) -> given.patterns.Fact {
     let s: Spec = r.w.spec.clone()
@@ -193,7 +198,7 @@ fn Reach.turns_fact(r: Reach) -> given.patterns.Fact {
         for g in s.guards { if g.m.thing == t.name { judged.push(act_name(g.m.act)) } }
         let moved: Vec<str> = []
         for c in on { if c.field is .Some(f) { moved.push(f.clone()) } }
-        things.push(known([("set", s.list_fact(t.plural)), ("columns", .Many(t.fields.map { f => s.field_fact(f) })), ("noted", texts_fact(noted)), ("judged", texts_fact(once(judged))), ("moved", texts_fact(moved)), ("adds", .Yes(noted.contains("add"))), ("removes", .Yes(noted.contains("remove"))),
+        things.push(known([("set", s.list_fact(t.plural)), ("columns", s.columns_fact(t)), ("noted", texts_fact(noted)), ("judged", texts_fact(once(judged))), ("moved", texts_fact(moved)), ("adds", .Yes(noted.contains("add"))), ("removes", .Yes(noted.contains("remove"))),
             ("missed", .Yes(gone.contains(i))), ("links", .Many(links)), ("first", before[i].clone()), ("last", after[i].clone())]))
     }
     let sought: Vec<given.patterns.Fact> = []
@@ -205,13 +210,13 @@ fn Spec.takes_turns(s: Spec) -> bool { !s.rules.is_empty() || !s.refuses.is_empt
 
 // ---- what a sentence has to look at again
 
-/// The ones it started from, when these have one of some values in this column: {kind: from, set, by, gives, of}, down to {kind: these}, the values themselves.
-fn Spec.step(s: Spec, t: u64, by: str, gives: str, of: given.patterns.Fact) -> given.patterns.Fact { if by == gives { of.clone() } else { kinded("from", [("set", s.list_fact(s.things[t].plural)), ("by", fact(by)), ("gives", fact(gives)), ("of", of.clone())]) } }
+/// The ones it started from, when these have one of some values in this column: {kind: from, set, by, gives, of}, where it gives their ids without `gives`, down to {kind: these}, the values themselves.
+fn Spec.step(s: Spec, t: u64, by: str, gives: str, of: given.patterns.Fact) -> given.patterns.Fact { if by == (if gives.is_empty() { "id" } else { gives.clone() }) { of.clone() } else { kinded("from", [("set", s.list_fact(s.things[t].plural)), ("by", fact(by)), ("gives", if gives.is_empty() { NONE_SAID } else { fact(gives) }), ("of", of.clone())]) } }
 fn Sight.back_fact(v: Sight, s: Spec, row: u64, col: str, of: given.patterns.Fact) -> Option<given.patterns.Fact> {
     let r: Sighted = v.rows[row].clone()
     match r.back {
         .Never => .None
-        .Root => .Some(s.step(r.row.thing, col, "id", of))
+        .Root => .Some(s.step(r.row.thing, col, "", of))
         .Links => { for l in r.links { if v.invert_fact(s, l.of, l.env, s.step(r.row.thing, col, l.col, of)) is .Some(x) { return .Some(x) } }; .None }
     }
 }
@@ -220,7 +225,7 @@ fn Sight.invert_fact(v: Sight, s: Spec, e: Option<Expr>, env: Vec<(str, u64)>, o
     let .Get { field, of: whose } = x else { return .None }
     match whose {
         .Var { name } => if env_at(env, name) is .Some(row) { v.back_fact(s, row, field, of) } else { .None }
-        .Find { set, id } => v.invert_fact(s, .Some(id.clone()), env, if field == "id" { of.clone() } else { kinded("from", [("set", s.list_fact(set)), ("by", fact(field)), ("gives", fact("id")), ("of", of.clone())]) })
+        .Find { set, id } => v.invert_fact(s, .Some(id.clone()), env, if field == "id" { of.clone() } else { kinded("from", [("set", s.list_fact(set)), ("by", fact(field)), ("gives", NONE_SAID), ("of", of.clone())]) })
         _ => .None
     }
 }
@@ -241,12 +246,12 @@ fn Reach.watch_fact(r: Reach, x: Minded) -> given.patterns.Fact {
         let .Some(n) = l.near else { any = true; continue }
         let one = s.counts(l.thing, x.sight.rows[l.row].cols)
         one.push(("set", s.list_fact(s.things[l.thing].plural)))
-        one.push(("columns", .Many(s.things[l.thing].fields.map { f => s.field_fact(f) })))
-        one.push(("by", s.known_fact(.Its { field: n.col.clone() }, l.thing)))
+        one.push(("columns", s.columns_fact(s.things[l.thing])))
+        one.push(("by", s.waited_fact(.Its { field: n.col.clone() }, l.thing)))
         one.push(("path", x.sight.invert_fact(s, .Some(n.of.clone()), n.env, kinded("these", [])) ?? NONE_SAID))
         near.push(known(one))
     }
     let out = s.counts(x.base, x.cols)
-    for y in [("sets", given.patterns.Fact.Many(all.map { t => s.list_fact(s.things[t].plural) })), ("columns", .Many(s.things[x.base].fields.map { f => s.field_fact(f) })), ("set", s.list_fact(s.things[x.base].plural)), ("alone", .Yes(x.alone)), ("itself", s.itself_fact(x.set)), ("any", .Yes(any)), ("near", .Many(if any { [] } else { near }))] { out.push(y.clone()) }
+    for y in [("sets", given.patterns.Fact.Many(all.map { t => s.list_fact(s.things[t].plural) })), ("columns", s.columns_fact(s.things[x.base])), ("set", s.list_fact(s.things[x.base].plural)), ("alone", .Yes(x.alone)), ("itself", s.itself_fact(x.set)), ("any", .Yes(any)), ("near", .Many(if any { [] } else { near }))] { out.push(y.clone()) }
     known(out)
 }

@@ -5,7 +5,9 @@ namespace given.patterns
 //   «title»                 what is known by that name, and «one.label» is the label of one
 //   «camel set.name»        in another form: see `formed` for those that Given knows. "Text" in quotes is itself, and what follows is put after it
 //                           A target has forms of its own, such as how it writes a text with a < in it: form.html = {"&":"&#38;","<":"&#60;"}
-//                           «safe camel one» is class_ where the pattern "reserved" has class in it: a word that this language keeps for itself
+//                           «safe camel one» is class_ where the pattern "reserved" has class in it: a word that this language keeps for itself.
+//                           "ours" has the names that the patterns use themselves, and those are left to them the same way
+//   «if safe camel x is camel x»   two texts can be compared as well
 //   «each x in list» … «between» … «end»
 //   «if x» … «else if not y is "flag"» … «else» … «end»      no, nothing and an empty list are not so
 //   «show x as cell»        the pattern cell.KIND, by the kind of x, or cell, which then knows all there is in x
@@ -14,6 +16,7 @@ namespace given.patterns
 //   «show x as sum before plus»   in brackets if x binds looser than that, and with `after`, also if it binds the same. The order is the
 //                           target's: the pattern "binds" has the kinds, loosest first, as "and | plus minus | times", and "brackets" is what goes round «it»
 //   «bring NAME from PLACE» NAME, and notes that this file needs it. «brought» is where the notes go: the pattern "bring", for each place
+//                           A name that isn't in quotes is someone's own. Where it isn't safe here, "renamed" says how to take it by a «local» name
 //   «need NAME from PLACE»  only the note
 //   «know at "OLD."»        what «at» is from here on, also in what is shown from here, up to the end of this pattern or this each. With only the
 //                           name of something after it, it is all there is in that: «know place set»
@@ -206,12 +209,14 @@ fn Patterns.at(p: Patterns, name: str) -> Option<u64> { p.all.find_index({ x => 
 fn Patterns.in_form(p: Patterns, how: str, s: str) -> str {
     for f in p.forms { if f.name == how { return f.of(s) } }
     if how != "safe" { return formed(how, s) }
-    if p.at("reserved") is .Some(i) { for x in p.all[i].parts { if x is .Plain(all) { if given.english.among(s, all) { return "${s}_" } } } }
+    for of in ["reserved", "ours"] { if p.at(of) is .Some(i) { for x in p.all[i].parts { if x is .Plain(all) { if given.english.among(s, all) { return "${s}_" } } } } }
     s.clone()
 }
 
 /// One file being written. What is known under no name is something that was shown, so that all there is in it is known by its own.
-struct Filler { known: Vec<(str, Fact)> = [], brought: Vec<(str, Vec<str>)> = [], far: Option<str> = .None, inside: str = "" }
+/// What is known can be as large as the whole app, so there is one of these for all the files, and what only one of them knows is taken away again.
+/// `rows`: what one of something is called in this app. A list can be called the same, and then it is the list that gives way.
+pub struct Filler { known: Vec<(str, Fact)> = [], rows: Vec<str> = [], brought: Vec<(str, Vec<str>)> = [], far: Option<str> = .None, inside: str = "" }
 /// These lines moved in by so much. Nothing is no line at all.
 fn moved(s: str, far: str) -> str {
     let text = if s.ends_with("\n") { given.english.cut(s, 0, s.len - 1) } else { s.clone() }
@@ -266,6 +271,9 @@ fn Filler.so(w: Filler, by: Patterns, ws: Vec<Word>) -> bool fails { given.engli
     let turned = first_word(rest) == "not"
     if turned { rest = rest.slice(1, rest.len()) }
     if rest.is_empty() { fail w.wrong("has an if with nothing to ask") }
+    let at: u64 = 0
+    while at < rest.len() { if rest[at] is .Name(x) { if x == "is" { break } }; at += 1 }
+    if at > 1 && at + 1 < rest.len() { return (w.text(by, rest.slice(0, at))? == w.text(by, rest.slice(at + 1, rest.len()))?) != turned }
     let .Name(path) = rest[0] else { fail w.wrong("asks if a text is so") }
     let x = w.known_as(path)?
     let holds = if rest.len() == 1 { match x { .Text(s) => !s.is_empty(), .Yes(b) => b, .Many(all) => !all.is_empty(), .Of(all) => !all.is_empty() } }
@@ -303,11 +311,16 @@ fn Filler.parts(mut w: Filler, all: Patterns, ps: Vec<Stroke>) -> str fails { gi
             }
             .Bring { name, from, said } => {
                 let what = w.text(all, name)?
+                let own = false
+                for x in name { if x is .Name(_) { own = true } }
+                let here = if own && all.at("renamed").is_some() { all.in_form("safe", what) } else { what.clone() }
+                if own && all.at("renamed").is_some() && w.rows.contains(here) { here = "${here}_" }
+                if here != what { what = w.show(all, "renamed", .Of([("name", .Text(what.clone())), ("local", .Text(here.clone()))]))? }
                 let place = w.text(all, from)?
                 let there = false
                 for i in 0..w.brought.len() { if w.brought[i].0 == place { there = true; if !w.brought[i].1.contains(what) { w.brought[i].1.push(what.clone()) } } }
                 if !there { w.brought.push((place, [what.clone()])) }
-                if said { out.push(what) }
+                if said { out.push(here) }
             }
             .Know { name, of } => {
                 let x = if of.len() == 1 && of[0] is .Name(path) { w.known_as(path)? } else { Fact.Text(w.text(all, of)?) }
@@ -342,16 +355,20 @@ fn Filler.show(mut w: Filler, all: Patterns, by: str, x: Fact) -> str fails { gi
     w.known.truncate(before)
     out
 }
-/// What is known by this name among these.
-pub fn known_in(known: Vec<(str, Fact)>, path: str) -> Fact fails { given.english.Stopped } { Filler { known: known.clone(), inside: path.clone() }.known_as(path)? }
+/// What is known by this name.
+pub fn Filler.knows(mut w: Filler, path: str) -> Fact fails { given.english.Stopped } { w.inside = path.clone(); w.known_as(path)? }
 /// A short text with gaps, such as where a file goes.
-pub fn filled(all: Patterns, text: str, known: Vec<(str, Fact)>) -> str fails { given.english.Stopped } {
-    let w = Filler { known: known.clone(), inside: text.clone() }
+pub fn Filler.filled(mut w: Filler, all: Patterns, text: str) -> str fails { given.english.Stopped } {
+    w.inside = text.clone()
     w.parts(all, read_pattern(text, text)?.parts)?
 }
+pub fn filled(all: Patterns, text: str, known: Vec<(str, Fact)>) -> str fails { given.english.Stopped } { let w = Filler { known: known.clone() }; w.filled(all, text)? }
 /// A whole file by the pattern of this name, where these are known.
-pub fn written_by(all: Patterns, name: str, x: Fact, known: Vec<(str, Fact)> = []) -> str fails { given.english.Stopped } {
-    let w = Filler { known: known.clone(), inside: name.clone() }
+pub fn written_by(all: Patterns, name: str, x: Fact, known: Vec<(str, Fact)> = []) -> str fails { given.english.Stopped } { let w = Filler { known: known.clone() }; w.written_by(all, name, x)? }
+pub fn Filler.written_by(mut w: Filler, all: Patterns, name: str, x: Fact) -> str fails { given.english.Stopped } {
+    w.inside = name.clone()
+    w.brought = []
+    w.far = .None
     let out = w.show(all, name, x)?
     if !std.text.contains(out, HERE) { return out }
     let places = w.brought.clone()

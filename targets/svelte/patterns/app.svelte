@@ -5,7 +5,7 @@
   import './page.css'
   import { «if page.header»«if page.header.stays»keepClear, «end»«end»keepPlace«if page.refuses», why«end» } from './page'
   «each x in page.pieces»
-  import «pascal x.called» from './«pascal x.called».svelte'
+  import «safe pascal x.called» from './«safe pascal x.called».svelte'
   «end»
   «if page.confirms»
   import Ask from './Ask.svelte'
@@ -21,7 +21,7 @@
 
   // Say here what answers each of these, or nothing will:
   «each a in page.asks»
-  //   answers('«a.by»', async («camel a.thing») => …)
+  //   answers('«a.by»', async («safe camel a.thing») => …)
   «end»
   «end»
   «if page.clock»
@@ -33,6 +33,9 @@
 «if page.head»
 «show page.head as head»
 
+«end»
+«if logic.sees»
+<!-- This shows only what whoever is signed in may see, and protects nothing: all of it is in this browser, and whoever sits there can look. Only a server can keep it from them. -->
 «end»
 «if page.says»
 «show page.says as about»

@@ -29,6 +29,7 @@ fmt      --add \"…\"         add this too, in your own words, and show the dif
          --even-if-unsure  also when a check gave up, but never when something breaks
 check    --upto N          how many of each thing to try (default 2), and for \"why\", how many were tried
          --proved          stop unless every promise is proved for any number of things, which takes z3 or cvc5
+         --take-longer     try up to ten times as much before giving up
 run      --to TARGET       which target starts it, when several can
          --out DIR         where the app goes (default: out/NAME)
 add      --changed         take it although it has the same version as before and is not the same
@@ -67,7 +68,7 @@ priv fn asks_how(words: Vec<str>) -> bool {
 const VERSION: str = "0.0.3"
 
 /// What a command has to say, printed all at once.
-struct Printed { text: str = "" }
+struct Printed { text: str = "", unsure: Vec<str> = [] } // unsure: the lines about what nobody could settle
 fn Printed.line(mut o: Printed, s: str) { o.text.push(s); o.text.push("\n") }
 
 /// Colors, for a terminal and nothing else.
@@ -155,16 +156,18 @@ priv fn some_of(xs: Vec<str>, last: str) -> str { if xs.len() < 2 { std.text.joi
 @derive(Copy, Eq)
 priv enum Found { Holds, Unsure, Breaks, Unproved } // the last only when asked for proof
 /// Says what holds, what breaks and what it gave up on, and which of these there was.
-priv fn check_file(path: str, spec: given.english.Spec, mut lock: given.english.Lock, upto: u64, proved: bool, p: Paint, mut out: Printed) -> Found needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Odd, Halt } {
+priv fn check_file(path: str, spec: given.english.Spec, mut lock: given.english.Lock, upto: u64, proved: bool, longer: bool, p: Paint, mut out: Printed) -> Found needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Odd, Halt } {
     let locks = locks_of(spec)?
     let history = given.english.changed_history(spec, lock)?
     for i in 0..locks.len() { for h in given.english.changed_history(spec.modules[i].spec, locks[i].1)? { history.push("${locks[i].0}.given: $h") } }
     if !history.is_empty() { fail Halt { why: "${p.with(31, "These files only grow.")}\n${std.text.join(history.map { h => "  $h" }, "\n")}" } }
     let broken = false
     let unsure = false
-    let checked = given.english.check_all(spec, mut lock, upto, locks)?
+    let provable = false
+    let shortly = false
+    let checked = given.english.check_all(spec, mut lock, upto, locks, [], false, longer)?
     let solver = find_solver()
-    let proofs = given.english.prove_all(spec, checked, mut lock, locks, solver)?
+    let proofs = given.english.prove_all(spec, checked, mut lock, locks, solver, longer)?
     let leant: Vec<str> = []
     for j in 0..proofs.each.len() { if proofs.each[j].proved { for n in checked[j].v.needs { leant.push(n.clone()) } } }
     let open: Vec<str> = []
@@ -172,22 +175,25 @@ priv fn check_file(path: str, spec: given.english.Spec, mut lock: given.english.
     for c in checked {
         let v = c.v.clone()
         let proof = if i < proofs.each.len() { proofs.each[i].clone() } else { given.english.Proven {} }
-        if i < proofs.each.len() && !proof.proved { open.push(v.title.clone()) }
+        if !proof.proved && (i < proofs.each.len() || v.title == given.english.FINDS_OUT) { open.push(v.title.clone()) } // who can find out what is never proved, only looked for
         i += 1
-        let rests = if v.needs.is_empty() { "" } else { ", rests on ${given.english.numbered(v.needs)}" }
+        let rests = if v.needs.is_empty() { "" } else { ", rests on ${given.english.numbered(v.needs)}${if v.more { " and maybe more" } else { "" }}" }
         let known = if !proof.from.is_empty() { ", settled in ${proof.from}.given" } else if proof.kept { ", unchanged" } else { "" }
+        if proof.spent && !longer { shortly = true }
         // A proof is worth more than having tried a lot, and is as good when there was too much to try.
         if proof.proved { out.line("${p.with(32, "always")} ${v.title}. ${p.dim("proved for any number of things by ${proof.by}$rests$known")}"); continue }
+        if !longer && given.english.stopped_looking(v) { shortly = true }
         if v.holds && proof.tried {
             out.line("${p.with(33, "so far")} ${v.title}. ${p.dim("${v.situations} situations$rests${said_upto(v.upto)}$known")}")
             out.line(p.dim("       Not proved for more than that: ${proof.why}."))
             continue
         }
+        if v.found_out() { for x in v.careful { out.line("${p.with(1, "careful")} ${x.replace("\n", "\n       ")}") }; out.line(p.dim("       Looked for in ${v.situations} situations${said_upto(v.upto)}.")); continue }
         if v.holds {
             let how: Vec<str> = []
-            if !v.title.starts_with("Example") { how.push("${v.situations} situations$rests${said_upto(v.upto)}") }
+            if v.proven { how.push("proved for any number of things by what they look at and change") } else if !v.title.starts_with("Example") { how.push("${v.situations} situations$rests${said_upto(v.upto)}") }
             if !c.from.is_empty() { how.push("settled in ${c.from}.given") } else if c.kept { how.push("unchanged") }
-            out.line("${p.with(32, "holds")}  ${v.title}. ${p.dim(std.text.join(how, ", "))}")
+            out.line("${p.with(32, if v.proven { "always" } else { "holds" })}${if v.proven { "" } else { " " }} ${v.title}. ${p.dim(std.text.join(how, ", "))}")
             // What a proof rests on does do something, even if it takes more than was tried to see it.
             for n in v.idle { if !leant.contains(n) { out.line(p.dim("       Nothing I tried made statement $n do anything.")) } }
             for x in v.careful { out.line("${p.with(1, "careful")} ${x.replace("\n", "\n       ")}") }
@@ -195,7 +201,10 @@ priv fn check_file(path: str, spec: given.english.Spec, mut lock: given.english.
         }
         if !v.gave_up.is_empty() {
             unsure = true
-            out.line("${p.with(31, "GAVE UP")} ${v.title}. ${p.dim("It may hold or not.")}")
+            if v.ran_out() || proof.spent { if i <= proofs.each.len() && solver.is_none() { provable = true }; if !longer { shortly = true } }
+            let said = "${p.with(31, "GAVE UP")} ${v.title}. ${p.dim("It may hold or not.")}"
+            out.unsure.push(said.clone())
+            out.line(said)
             for x in v.gave_up { out.line("       $x") }
             out.line(p.dim("       What I tried: ${covered(v.upto)}."))
             if proof.tried { out.line(p.dim("       Not proved either: ${proof.why}.")) }
@@ -209,8 +218,12 @@ priv fn check_file(path: str, spec: given.english.Spec, mut lock: given.english.
             for s in v.suggest { out.line("         ${p.with(1, s)}") }
         }
     }
+    if provable && proofs_wanted() { out.line("       What gave up may still be proved, for any number of things: with z3 or cvc5 here, or named by GIVEN_SOLVER.") }
+    if shortly { out.line("       To try up to ten times as much: given check $path${if upto != 2 { " --upto $upto" } else { "" }} --take-longer") }
     for x in unsettled_in(spec, lock) { out.line("${p.with(33, "open")}   Statement $x") }
+    for x in spec.unsaid() { out.line("${p.with(1, "careful")} $x") }
     for x in spec.astray() { out.line("${p.with(1, "careful")} $x") }
+    if proofs.short { out.line(p.dim("       Whether there is something that nobody can ever do, I did not find out: there was more to ask than I have room for.")) }
     for x in proofs.never { out.line("${p.with(1, "careful")} $x") }
     if !open.is_empty() && solver.is_none() && proofs_wanted() { out.line(p.dim("       What holds was tried with what is listed there, and no more. With z3 or cvc5 here, or named by GIVEN_SOLVER, I can prove it for any number.")) }
     if !broken && proved && !open.is_empty() {
@@ -295,6 +308,8 @@ priv fn build_file(path: str, spec: given.english.Spec, mut lock: given.english.
     let c = given.english.compiled(target, at, folder_of(at))?
     if !c.wrong.is_empty() { fail Halt { why: "${p.with(31, "The rules do what the sentences say, but this can't be made into an app:")}\n  ${c.wrong}" } }
     out.line("  behaves as the sentences say in all ${b.cases} changes tried${if b.unchanged { p.dim(" (unchanged)") } else { "" }}")
+    let browser = match target.writer() { .Kit { kit } => kit.does("pages") && !kit.can.contains("serving"), _ => false }
+    if browser { if !spec.sees.is_empty() { out.line("  ${p.with(1, "careful")} It shows only what whoever is signed in may see, and that protects nothing: all of it is in the browser. Only a server can keep it from them.") } }
     if target is .Kit { kit } { if kit.run is .Some(r) { if !r.compiles.is_empty() { out.line(if c.asked { "  can be made into an app" } else { p.dim("  whether it can be made into an app was not tried, as what that takes is not here: given run gets it") }) } } }
     if !looking { return }
     let .Kit { kit } = target else { return }
@@ -340,6 +355,7 @@ pub fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.P
     let looking = false
     let proved = false
     let guessing = false
+    let longer = false
     let rest: Vec<str> = []
     let i: u64 = 0
     while i < words.len() {
@@ -349,7 +365,7 @@ pub fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.P
             i += 2
             continue
         }
-        match words[i] { "--even-if-unsure" => guessing = true, "--proved" => proved = true, "--apply" => applying = true, "--try" => trying = true, "--rules" => rules = true, "--unsettled" => unsettled = true, "--look" => looking = true, x => rest.push(x.clone()) }
+        match words[i] { "--even-if-unsure" => guessing = true, "--proved" => proved = true, "--take-longer" => longer = true, "--apply" => applying = true, "--try" => trying = true, "--rules" => rules = true, "--unsettled" => unsettled = true, "--look" => looking = true, x => rest.push(x.clone()) }
         i += 1
     }
     if rest.len() == 1 && rest[0] == "forms" { for f in given.english.FORMS { out.line(f) }; out.line("Not settled: it should feel friendly."); std.sys.Stdio.write_out(out.text)?; return 0 }
@@ -371,8 +387,12 @@ pub fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.P
                 // What comes from elsewhere is not in this database.
                 let (here, unknown) = spec.without(if std.sys.Fs.exists(file)? { given.english.sources_named(file)? } else { [] })
                 // How a database applies the sentences itself is for the target that writes SQLite to say.
-                if rules && !is_here("sqlite", path)? { let _ = offered(path, spec, "sqlite", false, p)? }
-                ok = data_for(here, db, applying, if rules { given.english.units(here, target_of("sqlite", path)?)? } else { [] }, p, mut out)?
+                let known = is_here("sqlite", path)?
+                if rules && !known { let _ = offered(path, spec, "sqlite", false, p)? }
+                let made = if rules { given.english.units(here, target_of("sqlite", path)?)? }
+                    else if known { try { given.english.units(here, target_of("sqlite", path)?)? } catch { given.english.Stopped { .. } => [], _ => ? } } // to see whether the rules that are in it are these
+                    else { [] }
+                ok = data_for(here, db, applying, rules, made, p, mut out)?
                 for x in unknown { out.line("${p.with(1, "careful")} Not looked at, as it is also about what is not in $db: $x") }
             }
             else if std.sys.Fs.exists(file)? { ok = sources_for(spec, path, file, trying, p, mut out)? }
@@ -384,18 +404,19 @@ pub fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.P
         else if verb == "core" { let j = given.english.Json.new(); j.core(given.english.lower(spec)); out.line(std.text.from_utf8_lossy(given.english.spaced(j.out))) }
         else {
             // What it is made of is held to the app first, so that nothing is written when a part of it can't be.
+            let beside: Option<Together> = .None
             if verb == "build" {
-                if to.is_empty() { to = made_with(path, spec)? } else { let _ = made_of(path, spec)? }
-                if !is_here(to, path)? { to = offered(path, spec, to, false, p)? }
+                if to.is_empty() { beside = together(path, spec)?; if beside.is_none() { to = made_with(path, spec)? } } else { let _ = made_of(path, spec)? }
+                if beside.is_none() && !is_here(to, path)? { to = offered(path, spec, to, false, p)? }
             }
             let lock = lock_of(path)?
-            let known = check_file(path, spec, mut lock, upto, proved, p, mut out)?
+            let known = check_file(path, spec, mut lock, upto, proved, longer, p, mut out)?
             ok = known == .Holds || (known == .Unsure && guessing)
             if known == .Unsure && !ok && verb == "build" { out.line("\nNothing was built, because a check gave up. To build it all the same, say --even-if-unsure.") }
             if ok { lock.statements = given.english.meanings_of(spec)? }
             save(path, lock)?
             if ok && verb == "build" && !unsettled { settled(spec, lock, p)? }
-            if ok && verb == "build" { build_file(path, spec, mut lock, upto, to, dir, looking, p, mut out)? }
+            if ok && verb == "build" { if beside is .Some(t) { t.build_command(path, spec, mut lock, upto, dir, looking, p, mut out)? } else { build_file(path, spec, mut lock, upto, to, dir, looking, p, mut out)? } }
         }
         ""
     } catch {

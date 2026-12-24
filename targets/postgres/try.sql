@@ -8,14 +8,16 @@ SELECT '\i ''' || replace(replace((m->>'dir') || '/' || f, '\', '\\'), '''', '''
 \i :folder/files
 \o
 
--- New things get the lowest id that is free, as they do for the checker, but for the one that is being tried.
+-- New things get the lowest id that nobody has, or had since the change began, as they do for the checker, but for the one that is being tried.
+CREATE TABLE given_try_gone (kind text, id integer);
+CREATE FUNCTION given_try_goes() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN INSERT INTO given_try_gone VALUES (TG_TABLE_NAME, OLD.id); RETURN OLD; END $$;
 CREATE FUNCTION given_try_id() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF current_setting('given.trying', TRUE) = TG_TABLE_NAME THEN
     PERFORM set_config('given.trying', '', TRUE);
     RETURN NEW;
   END IF;
-  EXECUTE format('SELECT min(n) FROM (SELECT 1 AS n UNION SELECT id + 1 FROM %1$I) AS x WHERE n NOT IN (SELECT id FROM %1$I)', TG_TABLE_NAME) INTO NEW.id;
+  EXECUTE format('SELECT min(n) FROM (SELECT 1 AS n UNION SELECT id + 1 FROM (SELECT id FROM %1$I UNION ALL SELECT id FROM given_try_gone WHERE kind = $1) AS y) AS x WHERE n NOT IN (SELECT id FROM %1$I UNION ALL SELECT id FROM given_try_gone WHERE kind = $1)', TG_TABLE_NAME) INTO NEW.id USING TG_TABLE_NAME;
   RETURN NEW;
 END $$;
 
@@ -86,6 +88,7 @@ DECLARE t record;
 BEGIN
   FOR t IN SELECT tablename AS name FROM pg_tables WHERE schemaname = 'public' AND tablename NOT LIKE 'given\_%' LOOP
     EXECUTE format('CREATE TRIGGER a_given_try BEFORE INSERT ON %I FOR EACH ROW EXECUTE FUNCTION given_try_id()', t.name);
+    EXECUTE format('CREATE TRIGGER a_given_try_gone BEFORE DELETE ON %I FOR EACH ROW EXECUTE FUNCTION given_try_goes()', t.name);
   END LOOP;
 END $$;
 

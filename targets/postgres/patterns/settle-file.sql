@@ -75,13 +75,13 @@ BEGIN
     PERFORM "given_locks"(given_since, given_kinds);
     «end»
     «if logic.turns.acts»
-    «each r in logic.rules»
+    «each r in logic.held»
     «if r.what.kind is "when"»
     PERFORM "given_«snake r.name»_notes"(given_since, given_kinds);
     «end»
     «end»
     IF EXISTS (SELECT 1 FROM given_due WHERE whose = «show whose») THEN
-      «each r in logic.rules»
+      «each r in logic.held»
       «if r.what.kind is "when"»
       PERFORM "given_«snake r.name»_happens"();
       «end»
@@ -92,7 +92,7 @@ BEGIN
   END LOOP;
   given_since := 0;
   given_kinds := all_kinds;
-  «each r in logic.rules»
+  «each r in logic.held»
   «show r.what as holds-still»
   «end»
   «each w in logic.turns.things»
@@ -147,7 +147,7 @@ END $given$;
 CREATE FUNCTION "given_learn"() RETURNS void LANGUAGE plpgsql AS $given$
 #variable_conflict use_column
 BEGIN
-  «each r in logic.rules»
+  «each r in logic.held»
   «show r.what as learned»
   «end»
 END $given$;

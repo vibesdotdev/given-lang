@@ -49,15 +49,16 @@ fn column_for(all: Vec<Col>, field: str) -> Option<Col> {
     .None
 }
 
-/// `made`: what the target SQLite writes, to have the database apply the sentences itself, instead of the programs that use it.
-fn Spec.plan(s: Spec, db: Shape, path: str, made: Vec<File> = []) -> Plan needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd, std.sys.IoError } {
+/// `rules`: have the database apply the sentences itself, instead of the programs that use it. `made`: what the target SQLite writes for that, if it is known.
+fn Spec.plan(s: Spec, db: Shape, path: str, rules: bool = false, made: Vec<File> = []) -> Plan needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd, std.sys.IoError } {
     let out = Plan {}
-    let rules = !made.is_empty()
-    let kept: Vec<bool> = s.things.map { t => rules || s.sources.any { x => x.m.thing == t.name } }
+    let kept: Vec<bool> = s.things.map { t => rules || (t.name == TODAY && !s.sources.is_empty()) || s.sources.any { x => x.m.thing == t.name } } // what day it was last is kept beside the rest
     let w = Sql { spec: s.clone(), words: db.parts.any { p => p.name == "given_words" } }
     for i in 0..kept.len() { if !kept[i] { w.away.push(s.things[i].name.clone()) } }
     let derived = db.parts.filter { p => among(p.kind, "trigger table view") && low(p.name).starts_with("given_") && !low(p.name).starts_with("given_next_") }
-    if (derived.any { d => d.kind == "trigger" }) && !rules { out.problems.push("This database applies the sentences itself. Say --rules to keep it that way.") }
+    let anew = rules_of(made)
+    let before = (derived.any { d => d.kind == "trigger" }) && !made.is_empty() && !db.has_just(anew, derived)
+    if (derived.any { d => d.kind == "trigger" }) && !rules { out.problems.push("This database applies the sentences itself. Say --rules to keep it that way.${if before { " The rules in it are older than these sentences, or from another version of Given: --rules --apply makes them anew." } else { "" }}") }
 
     // Each thing as the sentences call it, whatever the database does.
     let seen = "CREATE TEMP TABLE given_me (one INTEGER PRIMARY KEY, who INTEGER);\nINSERT INTO given_me (one) VALUES (1);\n"
@@ -69,7 +70,7 @@ fn Spec.plan(s: Spec, db: Shape, path: str, made: Vec<File> = []) -> Plan needs 
         let names: Vec<(str, str)> = []
         if !kept[i] {}
         else if has.is_empty() && !(db.parts.any { p => among(p.kind, "table view") && low(p.name) == low(table) }) {
-            out.needs.push(Needed { why: "${t.plural} have nowhere to go yet", run: std.text.trim(w.create(t)) })
+            out.needs.push(Needed { why: "${t.plural} ${if t.name == TODAY { "has" } else { "have" }} nowhere to go yet", run: std.text.trim(w.create(t)) })
             if t.single is .Some(with) {
                 let all: Vec<str> = ["id"]
                 let values: Vec<str> = ["1"]
@@ -140,15 +141,33 @@ fn Spec.plan(s: Spec, db: Shape, path: str, made: Vec<File> = []) -> Plan needs 
     sets.reverse()
     for x in sets { drop.push(x.clone()) }
     for v in views { if v.name.starts_with("given_next_") { drop.push("DROP VIEW ${w.q(v.name)};") } }
-    if !drop.is_empty() { out.needs.push(Needed { why: "the rules it had are about to be made again", run: std.text.join(drop, "\n") }) }
+    if !drop.is_empty() { out.needs.push(Needed { why: if before { "the rules it had are from before, and are about to be made again" } else { "the rules it had are about to be made again" }, run: std.text.join(drop, "\n") }) }
+    out.needs.push(Needed { why: "the database applies the sentences itself", run: move anew })
+    out
+}
+/// All that the sentences add to a database whose tables are there.
+fn rules_of(made: Vec<File>) -> str {
     let all: Vec<str> = []
     for p in made {
         if p.path.starts_with("changes/") || p.path == "schema.sql" { continue }
         if !p.path.starts_with("tables/") || p.path == "tables/_given.sql" || p.text.starts_with("-- Anything put in here") { all.push(p.text.clone()); continue }
-        for l in p.text.split("\n") { if l.starts_with("CREATE VIEW \"given_next_") { all.push(l.clone()) } } // the table itself is there
+        let on = false // the table itself is there, but not what holds its ids
+        for l in p.text.split("\n") {
+            if l.starts_with("CREATE TRIGGER ") { on = true }
+            if on || l.starts_with("CREATE VIEW \"given_next_") { all.push(l.clone()) }
+            if l == "END;" { on = false }
+        }
     }
-    out.needs.push(Needed { why: "the database applies the sentences itself", run: std.text.trim(std.text.join(all, "\n")) })
-    out
+    std.text.trim(std.text.join(all, "\n"))
+}
+/// Is this in it, word for word, and nothing of ours besides?
+fn Shape.has_just(db: Shape, made: str, ours: Vec<Lack>) -> bool {
+    if (ours.any { p => !made.contains(p.sql) }) { return false }
+    let many: u64 = 0
+    for l in made.split("\n") { if l.starts_with("CREATE TRIGGER ") || l.starts_with("CREATE VIEW ") || l.starts_with("CREATE TABLE ") { many += 1 } }
+    let there: u64 = 0
+    for p in db.parts { if among(p.kind, "trigger view table") && made.contains(p.sql) { there += 1 } }
+    there == many
 }
 fn Spec.away(s: Spec, l: Limit, kept: Vec<bool>) -> bool {
     if l is .Never { which } { for p in which.so { if p is .In { not, set, .. } { if not { if s.of(set) is .Some(t) { if !kept[t] { return true } } } } } }

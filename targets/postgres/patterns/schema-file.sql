@@ -6,16 +6,16 @@ BEGIN;
 «show own-file»
 
 «end»
-«each t in logic.things»
+«if logic.counts-days»
+«show days-file»
+
+«end»
+«each t in logic.tables»
 «show t as table-file»
 
 «end»
-«if logic.links»
+«if logic.points»
 «show refs-file»
-
-«end»
-«if logic.me»
-«show me-file»
 
 «end»
 «each s in logic.sets»
@@ -26,23 +26,19 @@ BEGIN;
 «show n as number-file»
 
 «end»
-«if logic.reacts»
 «each t in logic.things»
-«if t.single»
+«if t.guarded»
 «show t as single-file»
 
-«end»
 «end»
 «end»
 «if logic.turns.firsts»
 «show waits-file»
 
 «end»
-«each r in logic.rules»
-«if not r.what.kind is "every"»
+«each r in logic.held»
 «show r as rule-file»
 
-«end»
 «end»
 «if logic.turns.sought»
 «show indexes-file»
@@ -56,9 +52,13 @@ BEGIN;
 «show b as button-file»
 
 «end»
-«each r in logic.rules»
-«if r.what.kind is "every"»
+«each r in logic.timed»
 «show r as every-file»
+
+«end»
+«each t in logic.things»
+«if t.today»
+«show t as today-file»
 
 «end»
 «end»
@@ -67,3 +67,8 @@ BEGIN;
 
 «end»
 COMMIT;
+«each t in logic.things»
+«if t.today»
+SELECT given_new_day();
+«end»
+«end»

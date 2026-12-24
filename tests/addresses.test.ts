@@ -86,8 +86,9 @@ async function at(path: string, use: (tab: Tab) => Promise<void>) {
   } finally { await tab.close() }
 }
 /** Going back takes the browser a moment. */
-const until = async (tab: Tab, at: string) => { for (let i = 0; i < 100 && path(tab) !== at; i++) await Bun.sleep(20) }
-const path = (tab: Tab) => new URL(tab.url()).pathname
+const until = async (tab: Tab, at: string) => { for (let i = 0; i < 100 && await path(tab) !== at; i++) await Bun.sleep(20) }
+// Asked of the page: what Playwright keeps of the address is a moment late now and then.
+const path = (tab: Tab) => tab.evaluate(() => location.pathname)
 const h1 = (tab: Tab) => tab.locator('h1').allTextContents()
 const on = (tab: Tab) => tab.evaluate(() => { const e = document.activeElement!; return `${e.tagName} ${e.textContent}` })
 const link = (tab: Tab, name: string) => tab.getByRole('link', { name, exact: true })
@@ -102,11 +103,11 @@ describe.skipIf(!open)('in a browser', () => {
     expect(await tab.getByRole('heading', { name: 'People' }).count()).toBe(0)
     expect(await tab.locator('header a').allTextContents()).toEqual(['Tracker', 'People']) // one way to each
     await link(tab, 'People').click()
-    expect([path(tab), await h1(tab), await tab.title(), await lines(tab)]).toEqual(['/people', ['People'], 'People – Tracker', ['Ana', 'Bo']])
+    expect([await path(tab), await h1(tab), await tab.title(), await lines(tab)]).toEqual(['/people', ['People'], 'People – Tracker', ['Ana', 'Bo']])
     expect(await tab.locator('nav [aria-current="page"]').allTextContents()).toEqual(['People'])
     await link(tab, 'Tracker').click()
     await link(tab, 'Broken link').click()
-    expect([path(tab), await h1(tab), await tab.title()]).toEqual(['/issues/1', ['Broken link'], 'Broken link – Tracker'])
+    expect([await path(tab), await h1(tab), await tab.title()]).toEqual(['/issues/1', ['Broken link'], 'Broken link – Tracker'])
     expect(await tab.locator('main dl').nth(0).textContent()).toMatch(/Status open\s*Due 2026-05-01\s*Person Ana/)
     expect(await lines(tab)).toEqual(['Seen it too', 'On the first page']) // only its own, newest first
   }), 30_000)
@@ -125,7 +126,7 @@ describe.skipIf(!open)('in a browser', () => {
     await tab.keyboard.press('Enter')
     expect([await on(tab), await tab.evaluate(() => scrollY)]).toEqual(['H1 Issue 20', 0])
     await tab.goBack()
-    expect([path(tab), await on(tab), await tab.evaluate(() => scrollY)]).toEqual(['/', 'A Issue 20', was])
+    expect([await path(tab), await on(tab), await tab.evaluate(() => scrollY)]).toEqual(['/', 'A Issue 20', was])
     await tab.goForward()
     expect([await h1(tab), await on(tab)]).toEqual([['Issue 20'], 'H1 Issue 20'])
   }), 30_000)
@@ -155,18 +156,18 @@ describe.skipIf(!open)('in a browser', () => {
     let asked = 0
     tab.on('dialog', (d) => { asked++; void d.dismiss() })
     await tab.goto(new URL('/help', server!.url).href).catch(() => {}) // dismissed, so it stays
-    expect([asked, path(tab)]).toEqual([1, '/issues/1'])
+    expect([asked, await path(tab)]).toEqual([1, '/issues/1'])
     await button(tab, 'Save').click()
     expect([await h1(tab), await tab.title()]).toEqual([['Broken links'], 'Broken links – Tracker'])
   }), 30_000)
   test('something that is gone, or never was, says so where it was', () => at('/issues/7', async (tab) => {
-    expect([await h1(tab), path(tab)]).toEqual([['There is no issue 7.'], '/issues/7'])
+    expect([await h1(tab), await path(tab)]).toEqual([['There is no issue 7.'], '/issues/7'])
     for (const x of ['/issues/01', '/issues/x', '/issues/%']) { await tab.goto(new URL(x, server!.url).href); await seed(tab); expect((await h1(tab))[0]).toMatch(/^There is no issue /) }
     await tab.goto(new URL('/issues/1', server!.url).href)
     await seed(tab)
-    await logic(tab, 'logic.issues.remove((x) => x.id === 1)') // by someone else
+    await tab.evaluate(() => { const { change, issues } = (window as any).logic; issues.rows = issues.rows.filter((x: any) => x.id !== 1); change(() => {}) }) // by someone else: it is gone from where it is kept
     await Bun.sleep(50)
-    expect([await h1(tab), path(tab), await tab.getByRole('status').textContent()]).toEqual([['There is no issue 1.'], '/issues/1', ''])
+    expect([await h1(tab), await path(tab), await tab.getByRole('status').textContent()]).toEqual([['There is no issue 1.'], '/issues/1', ''])
     await link(tab, 'Go to Tracker').click()
     expect(await h1(tab)).toEqual(['Tracker'])
   }), 30_000)
@@ -215,7 +216,7 @@ describe.skipIf(!open)('in a browser', () => {
       await tab.keyboard.press('Enter')
       expect([await ask.count(), await on(tab), await link(tab, 'Broken link').count()]).toEqual([0, 'BUTTON Remove', 1])
       await link(tab, 'Broken link').click()
-      expect([path(tab), await h1(tab), (await tab.locator('main').textContent())!.match(/Seen it too|Since Monday/g)]).toEqual(['/issues/1', ['Broken link'], ['Seen it too']])
+      expect([await path(tab), await h1(tab), (await tab.locator('main').textContent())!.match(/Seen it too|Since Monday/g)]).toEqual(['/issues/1', ['Broken link'], ['Seen it too']])
       await tab.goBack()
       await button(tab, 'Remove').nth(0).click()
       await ask.getByRole('button', { name: 'Remove' }).click()
@@ -233,7 +234,7 @@ describe.skipIf(!open)('in a browser', () => {
     expect([await h1(tab), await status(tab), await link(tab, 'Slow page').count(), await tab.evaluate(() => document.activeElement!.tagName)]).toEqual([['Tracker'], '“Broken link” was removed.', 1, 'H1'])
     expect(await tab.evaluate(() => (window as any).seen)).not.toContain('There is no issue') // not even for a moment
     await tab.goBack() // not to what is gone
-    expect([path(tab), await h1(tab), await status(tab)]).toEqual(['/people', ['People'], ''])
+    expect([await path(tab), await h1(tab), await status(tab)]).toEqual(['/people', ['People'], ''])
   }), 30_000)
   test('whoever came straight to its address is on the page that lists it, and Back doesn\'t lead to it', () => at('/issues/1', async (tab) => {
     const many = await tab.evaluate(() => history.length)
@@ -247,7 +248,7 @@ describe.skipIf(!open)('in a browser', () => {
     for (const x of ['Broken link', 'Tracker', 'People', 'Tracker', 'Broken link']) await link(tab, x).click()
     await removes(tab)
     const seen: string[] = []
-    for (const back of [false, true, true, true, true]) { if (back) await tab.goBack().catch(() => {}); await Bun.sleep(100); seen.push(`${path(tab)} ${await h1(tab)}`) }
+    for (const back of [false, true, true, true, true]) { if (back) await tab.goBack().catch(() => {}); await Bun.sleep(100); seen.push(`${await path(tab)} ${await h1(tab)}`) }
     expect(seen.slice(0, 4)).toEqual(['/ Tracker', '/people People', '/ Tracker', '/ Tracker'])
   }), 30_000)
   test('a form behind a button opens with it, keeps what a rule refused, and closes once it is added', () => at('/', async (tab) => {

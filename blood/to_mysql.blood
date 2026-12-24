@@ -732,6 +732,7 @@ pub fn Spec.in_mysql(s: Spec) -> Vec<File> {
         let quoted = "`$name`"
         all.push(sql_file("clock/$name", "-- Has MySQL itself keep the time. It needs event_scheduler to be on, which it is unless someone turned it off.\nDELIMITER //\nCREATE EVENT $quoted ON SCHEDULE EVERY ${m.seconds} SECOND DO\nBEGIN\n  CALL given_start(${if s.me.is_some() { "NULL" } else { "" }});\n  CALL $quoted();\n  CALL given_finish();\nEND //\nDELIMITER ;\n"))
     }
+    if s.knows_today() { all.push(midnight_event()) }
     all.push(File { path: "schema.sql", text: "-- Everything at once: mysql app < schema.sql\n\n${texts_of(all)}" })
     all
 }

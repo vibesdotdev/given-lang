@@ -18,7 +18,7 @@ CREATE TABLE cases AS SELECT key AS c, json_extract(value, '$.world') AS world, 
 CREATE TABLE situations AS SELECT c, world FROM (SELECT c, world, lag(world) OVER (ORDER BY c) AS was FROM cases) WHERE was IS NULL OR was <> world;
 -- One that is gone is a mistake in the script, where it would have been.
 CREATE TABLE files AS SELECT name, coalesce(CAST(readfile(dir || name || '.sql') AS TEXT), 'SELECT * FROM "' || name || '.sql, which is gone";') AS text
-  FROM told, (SELECT value AS name FROM told, json_each(names, '$.files') UNION SELECT value FROM told, json_each(names, '$.rules') UNION SELECT 'sets/' || value FROM told, json_each(names, '$.sets')
+  FROM told, (SELECT value AS name FROM told, json_each(names, '$.files') UNION SELECT value FROM told, json_each(names, '$.rules') WHERE value IS NOT NULL UNION SELECT 'sets/' || value FROM told, json_each(names, '$.sets')
     UNION SELECT 'sets/' || value FROM told, json_each(names, '$.numbers') UNION SELECT 'changes/' || value FROM told, json_each(names, '$.everys') WHERE value IS NOT NULL
     UNION SELECT 'changes/' || json_extract(value, '$.file') FROM told, json_each(names, '$.buttons')
     UNION SELECT DISTINCT 'changes/answer-' || bare FROM cases JOIN things ON list = json_extract(a, '$.set') WHERE does = 'answer' UNION SELECT 'schema');
@@ -46,8 +46,11 @@ CREATE TABLE asking AS SELECT c, me, CASE WHEN me THEN 'UPDATE given_me SET who 
 -- The script: `step` is the order within a case, and 6 is the change itself.
 CREATE TABLE parts (c INTEGER, step INTEGER, nth INTEGER, text TEXT);
 INSERT INTO parts SELECT -1, 0, key, text FROM told, json_each(names, '$.files') JOIN files ON files.name = value;
--- New things get the lowest id that is free, as they do for Given.
-INSERT INTO parts SELECT -1, 1, k, 'DELETE FROM ' || name || printf('; DROP VIEW "given_next_%w"; CREATE VIEW "given_next_%w" AS SELECT min(n) AS id FROM (SELECT 1 AS n UNION SELECT id + 1 FROM ', bare, bare) || name || ') WHERE n NOT IN (SELECT id FROM ' || name || ');' FROM things;
+-- New things get the lowest id that nobody has, or had since the change began, as they do for Given.
+INSERT INTO parts VALUES (-1, 1, -1, 'CREATE TABLE given_try_gone (kind TEXT, id INTEGER);');
+INSERT INTO parts SELECT -1, 1, k, 'DELETE FROM ' || name || printf('; DROP VIEW "given_next_%w"; CREATE VIEW "given_next_%w" AS SELECT min(n) AS id FROM (SELECT 1 AS n UNION SELECT id + 1 FROM ', bare, bare) || name
+    || ' UNION SELECT id + 1 FROM given_try_gone WHERE kind = ' || quote(list) || ') WHERE n NOT IN (SELECT id FROM ' || name || ' UNION ALL SELECT id FROM given_try_gone WHERE kind = ' || quote(list) || ');'
+    || printf(' CREATE TRIGGER "given_try_gone_%w" BEFORE DELETE ON ', bare) || name || ' BEGIN INSERT INTO given_try_gone VALUES (' || quote(list) || ', OLD.id); END;' FROM things;
 INSERT INTO parts SELECT -1, 2, x.id, text FROM told, json_each(names, '$.sets') AS x JOIN files ON files.name = 'sets/' || value;
 INSERT INTO parts SELECT -1, 3, x.id, text FROM told, json_each(names, '$.numbers') AS x JOIN files ON files.name = 'sets/' || value;
 INSERT INTO parts VALUES (-1, 4, 0, '.save bare.db');
@@ -60,7 +63,7 @@ INSERT INTO parts SELECT c, 4, 0, '.open :memory:' || char(10) || '.restore star
 INSERT INTO parts SELECT c, 4, 1, 'INSERT OR REPLACE INTO temp.sqlite_parameters VALUES (' || quote(':' || replace(replace(lower(name), '-', '_'), ' ', '_')) || ', ' || CASE type WHEN 'null' THEN '''''' ELSE quote(atom) END || ');' FROM given;
 -- What was refused left everything as it was, so that is asked before. What "my notes" are depends on who is looking.
 INSERT INTO parts SELECT c, 5, 0, CASE WHEN me THEN 'BEGIN; ' ELSE '' END || asking.text || ' SELECT json_object(''c'', ' || c || ', ''when'', ''before''' || sees.text || CASE WHEN me THEN ' ROLLBACK;' ELSE '' END FROM asking, sees;
-INSERT INTO parts SELECT c, 6, 0, 'BEGIN; ' || text FROM asking;
+INSERT INTO parts SELECT c, 6, 0, 'BEGIN; DELETE FROM given_try_gone; ' || text FROM asking;
 INSERT INTO parts SELECT c, 6, 1, text FROM puts WHERE at = 1;
 INSERT INTO parts SELECT c, 6, 1, 'DELETE FROM ' || name || ' WHERE id = ' || json_extract(a, '$.id') || ';' FROM cases JOIN things ON list = json_extract(a, '$.set') WHERE does = 'remove';
 INSERT INTO parts SELECT c, 6, 1, 'UPDATE ' || name || ' SET ' || (SELECT group_concat(printf('"%w" = ', key) || CASE type WHEN 'null' THEN '''''' ELSE quote(atom) END, ', ') FROM json_each(a, '$.with')) || ' WHERE id = ' || json_extract(a, '$.id') || ';'
@@ -68,7 +71,7 @@ INSERT INTO parts SELECT c, 6, 1, 'UPDATE ' || name || ' SET ' || (SELECT group_
 INSERT INTO parts SELECT c, 6, 1, text FROM cases, told JOIN files ON files.name = 'changes/' || CASE does WHEN 'press' THEN json_extract(names, '$.buttons[' || json_extract(a, '$.button') || '].file')
   WHEN 'tick' THEN json_extract(names, '$.everys[' || json_extract(a, '$.every') || ']') WHEN 'answer' THEN 'answer-' || (SELECT bare FROM things WHERE list = json_extract(a, '$.set')) END;
 INSERT INTO parts SELECT c, 6, 2, CASE WHEN me THEN 'UPDATE given_me SET who = NULL; ' ELSE '' END || 'COMMIT;' FROM asking;
-INSERT INTO parts SELECT c, 7, 0, 'SELECT json_object(''c'', ' || c || ', ''when'', ''why'', ''why'', (SELECT why FROM given_refused LIMIT 1));' || char(10) || 'ROLLBACK;' FROM cases;
+INSERT INTO parts SELECT c, 7, 0, 'SELECT json_object(''c'', ' || c || ', ''when'', ''why'', ''why'', ' || CASE WHEN EXISTS (SELECT 1 FROM files WHERE name = 'rules/zz_refused') THEN '(SELECT why FROM given_refused LIMIT 1)' ELSE 'NULL' END || ');' || char(10) || 'ROLLBACK;' FROM cases;
 INSERT INTO parts SELECT c, 8, 0, CASE WHEN me THEN 'BEGIN; ' ELSE '' END || asking.text || ' SELECT json_object(''c'', ' || c || ', ''when'', ''after''' || sees.text FROM asking, sees;
 CREATE TABLE script AS SELECT row_number() OVER (ORDER BY c, step, nth, rowid) AS n, c, step, text FROM parts;
 CREATE TABLE lines (line INTEGER PRIMARY KEY, c INTEGER, step INTEGER);

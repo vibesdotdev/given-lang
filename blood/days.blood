@@ -1,0 +1,359 @@
+namespace given.english
+
+// Sentences about days: how they are read, and how they are said back. calendar.blood has the counting.
+//
+// What day it is, is kept like anything else: there is one "today", and it has a day. So a set that depends on it gains and
+// loses members as days go by, and nothing that looks at a set has to know that one of them moves by itself. No sentence can name
+// that thing, show it or change it. Only the clock does.
+
+pub const TODAY: str = given.TODAY
+priv const NOT_A_THING: str = "today is a day, and not something there are several of"
+
+fn today_expr() -> Expr { get("day", .Find { set: TODAY.clone(), id: .Lit { value: .Number { value: 1 } } }) }
+pub fn is_today(e: Expr) -> bool { if e is .Get { of, .. } { if of is .Find { set, .. } { return set == TODAY } }; false }
+fn today_thing() -> Thing { Thing { name: TODAY.clone(), plural: TODAY.clone(), fields: [Field { name: "day", kind: .Date }], inferred: false, single: .Some([("day", Lit.Text { value: "" })]) } }
+/// Does anything here depend on what day it is?
+pub fn Spec.knows_today(s: Spec) -> bool { s.thing(TODAY).is_some() }
+/// The things that sentences speak of.
+pub fn Spec.said_things(s: Spec) -> Vec<Thing> { s.things.filter { t => t.name != TODAY } }
+fn mentions_today(ms: Vec<Meaning>) -> bool {
+    for m in ms {
+        if m.mentions().sets.contains(TODAY) { return true }
+        if m is .Example(x) { for step in x.does { if step is .On { .. } { return true } } }
+    }
+    false
+}
+/// What day it is matters only while a sentence that is in force says so, and comes after everything else there is.
+fn Spec.settle_today(mut s: Spec) {
+    let used = false
+    for x in s.statements { if x.forgotten_by == 0 && mentions_today(x.meanings) { used = true } }
+    for m in s.modules { if m.spec.knows_today() { used = true } }
+    s.things.retain { t => t.name != TODAY }
+    if used { s.things.push(today_thing()) }
+}
+fn Reader.today(mut r: Reader) -> Expr { if !r.spec.knows_today() { r.spec.things.push(today_thing()) }; today_expr() }
+
+// ---- where it is today
+
+/// `today is day in "Europe/Amsterdam"`
+fn Reader.starts_place(r: Reader) -> bool { r.peek(0) == "today" && r.peek(1) == "is" && r.sees(2, "day date") && r.sees(3, "in where at of for") }
+fn Reader.place(mut r: Reader) -> Meaning fails { Trouble } {
+    r.i += 3
+    let hint = "Say the place by its name in the time zone database: Today is the day in \"Europe/Amsterdam\"."
+    if r.peek(0) == "where" || r.sees(1, "user person member my their") { fail r.not("today has to be the same day for everyone, as whether something is overdue can't depend on who looks", hint) }
+    r.i += 1
+    if r.done() || !r.toks[r.i].quoted { fail r.not("I expected a place in quotes ${r.at()}", hint) }
+    let place = r.toks[r.i].raw.clone()
+    r.i += 1
+    if !is_place(place) {
+        let hours = place.contains(":") || ((place.starts_with("GMT") || place.starts_with("UTC")) && place.len > 3)
+        if hours { fail r.not("\"$place\" doesn't say which place", "So many hours from UTC is wrong for half of the year where the clock changes. $hint") }
+        if place_meant(place) is .Some(near) { fail r.not("I don't know a place called \"$place\"", "Did you mean \"$near\"? Today is the day in \"$near\".") }
+        fail r.not("I don't know a place called \"$place\"", "Take the large city nearest to it that is in the time zone database. $hint")
+    }
+    if r.spec.place is .Some(p) { if p.0 != place { fail r.not("it is already the day in \"${p.0}\" (statement ${p.1})", "There is one today in a program. To change it: Instead of statement ${p.1}, today is the day in \"$place\".") } }
+    else { r.spec.place = .Some((place.clone(), "${r.s.n}")) }
+    .Today { place }
+}
+/// An earlier sentence that says the same is in force again.
+fn Spec.drop_place(mut s: Spec, n: str) {
+    if s.place is .Some(p) { if p.1 != n { return } } else { return }
+    s.place = .None
+    for x in s.statements { if x.forgotten_by == 0 { for m in x.meanings { if m is .Today { place } { s.place = .Some((place.clone(), "${x.n}")) } } } }
+}
+/// Why this can't be built for a place where things are kept for more than one page, or nothing if it can.
+pub fn Spec.no_place(s: Spec) -> str {
+    if !s.knows_today() || s.place.is_some() { return "" }
+    "No sentence says whose today it is, and it would be that of whichever machine this happens to run on. Append something like: Today is the day in \"Europe/Amsterdam\"."
+}
+
+// ---- reading days
+
+fn span_of(word: str) -> Option<given.Span> {
+    let w = singular(word)
+    if w == "day" { .Some(.Day) } else if w == "week" { .Some(.Week) } else if w == "month" { .Some(.Month) } else if w == "year" { .Some(.Year) } else { .None }
+}
+/// Weeks are days, and years are months, so that there is one way to have each.
+fn later_by(unit: given.Span, by: i64, of: Expr) -> Expr {
+    match unit {
+        .Day => .Later { unit: .Day, by, of: of.clone() }
+        .Week => .Later { unit: .Day, by: by * 7, of: of.clone() }
+        .Month => .Later { unit: .Month, by, of: of.clone() }
+        .Year => .Later { unit: .Month, by: by * 12, of: of.clone() }
+    }
+}
+priv const FARTHEST: i64 = 100000
+/// "3 days", "week": how many of what, if that is next.
+fn Reader.span(mut r: Reader) -> Option<(i64, given.Span)> {
+    let at = r.i
+    let many: i64 = 1
+    if r.numeric_next() { if is_date(r.peek(0)) { return .None }; many = r.whole() ?? { r.i = at; return .None } }
+    let unit = span_of(r.peek(0)) ?? { r.i = at; return .None }
+    if many < 0 || many > FARTHEST { r.i = at; return .None }
+    r.i += 1
+    .Some((many, unit))
+}
+/// A day that is said by how far it is from another, or from now. Nothing if it is something else that is next.
+fn Reader.day(mut r: Reader, who: Option<u64>) -> Option<Expr> fails { Trouble } {
+    let at = r.i
+    if !r.done() { if r.toks[r.i].quoted { return .None } }
+    if r.sees(1, "'s") { return .None }
+    if r.eat("today") { return .Some(r.today()) }
+    if r.eat("tomorrow") { return .Some(later_by(.Day, 1, r.today())) }
+    if r.eat("yesterday") { return .Some(later_by(.Day, -1, r.today())) }
+    if r.eat("first day of") {
+        let this = r.eat("this")
+        let unit = span_of(r.word("\"week\", \"month\" or \"year\"")?) ?? .Day
+        if unit == .Day { fail r.not("I know the first day of a week, a month or a year", "") }
+        let of = if !this && r.eat("of") { r.day_after(who)? } else { r.today() }
+        return .Some(.First { unit, of })
+    }
+    let from_now = r.eat("in")
+    let .Some(x) = r.span() else { r.i = at; return .None }
+    if from_now { r.eat("time"); return .Some(later_by(x.1, x.0, r.today())) }
+    if r.eat("ago") { return .Some(later_by(x.1, -x.0, r.today())) }
+    if r.eat("from today") || r.eat("from now") { return .Some(later_by(x.1, x.0, r.today())) }
+    let sign: i64 = if r.eat("after") { 1 } else if r.eat("before") { -1 } else { r.i = at; return .None }
+    if r.eat("now") { return .Some(later_by(x.1, sign * x.0, r.today())) }
+    .Some(later_by(x.1, sign * x.0, r.day_after(who)?))
+}
+/// The day that another is counted from.
+fn Reader.day_after(mut r: Reader, who: Option<u64>) -> Expr fails { Trouble } {
+    let e: Expr = .Lit { value: .Flag { value: false } }
+    if r.day(who)? is .Some(d) { e = d.clone() }
+    else if !r.names.is_empty() && !r.sees(0, "its their my that") && !is_date(r.peek(0)) { e = r.path(get(r.word("a day")?, var(r.names[r.names.len() - 1].0)), who)? }
+    else { let v = r.value(who, .Some(Field { name: "", kind: .Date }))?; e = r.expr_of(v) }
+    if e is .Lit(x) { if x is .Text(t) { if real_day(t) { return e } } }
+    else if r.kind(e, who) is .Some(k) { if k.kind == .Date { return e } }
+    fail r.not("I expected a day after that, such as \"today\" or \"its start\"", "")
+}
+/// "number of" is taken: "days from its start to its end", "days between today and its due".
+fn Reader.days_apart(mut r: Reader, who: Option<u64>) -> Option<Expr> fails { Trouble } {
+    if !(r.sees(0, "days") && r.sees(1, "from between")) { return .None }
+    let between = r.peek(1) == "between"
+    r.i += 2
+    let from = r.day_after(who)?
+    if !r.eat(if between { "and" } else { "to" }) { fail r.not("I expected \"${if between { "and" } else { "to" }}\" and another day ${r.at()}", "Say \"the number of days from its start to its end\".") }
+    .Some(.Days { from, to: r.day_after(who)? })
+}
+
+priv fn step_of(unit: given.Span, by: i64) -> Expr { if by == 0 { today_expr() } else { later_by(unit, by, today_expr()) } }
+/// What comes after "is", when that is some days and not one: "in this week", "in the same month as its start", "within the last 30 days".
+fn Reader.during(mut r: Reader, left: Expr, who: Option<u64>) -> Option<Vec<Expr>> fails { Trouble } {
+    let at = r.i
+    let not = r.eat("not")
+    if r.eat("within") {
+        let last = r.any("last past")
+        if !last && !r.any("next") { fail r.not("I expected \"last\" or \"next\" ${r.at()}", "Say \"within the last 30 days\" or \"within the next 7 days\".") }
+        let .Some(x) = r.span() else { fail r.not("I expected how long, such as \"30 days\", ${r.at()}", "") }
+        if not { fail r.not("\"not within\" can be before it, after it, or never", "Say which, such as \"before 30 days before today\".") }
+        r.today()
+        let a: Expr = .Two { op: .Ge, a: left.clone(), b: if last { step_of(x.1, -x.0) } else { today_expr() } }
+        let b: Expr = .Two { op: .Le, a: left.clone(), b: if last { today_expr() } else { step_of(x.1, x.0) } }
+        return .Some([a, b])
+    }
+    r.any("in during")
+    let which: i64 = if r.peek(0) == "same" { 9 } else if r.sees(0, "this current") { 0 } else if r.sees(0, "last previous") { -1 } else if r.sees(0, "next") { 1 } else { r.i = at; return .None }
+    let unit = span_of(r.peek(1)) ?? { r.i = at; return .None }
+    if unit == .Day || singular(r.peek(1)) != r.peek(1) { r.i = at; return .None }
+    r.i += 2
+    let other = if which == 9 { r.expect("as")?; r.day_after(who)? } else { r.today(); step_of(unit, which) }
+    .Some([.Two { op: if not { .Ne } else { .Eq }, a: .First { unit, of: left.clone() }, b: .First { unit, of: other } }])
+}
+
+// ---- a date that isn't filled in comes before no day
+
+/// Is this a day in particular, and not a field that may be empty?
+fn dayish(e: Expr) -> bool { match e { .Lit { value } => if value is .Text(t) { is_date(t) } else { false }, .Later { .. } | .First { .. } => true, _ => is_today(e) } }
+priv fn no_day() -> Expr { .Lit { value: .Text { value: "" } } }
+/// The field that has to be filled in for this to say anything.
+priv fn early(e: Expr) -> Option<Expr> {
+    let .Two { op, a, b } = e else { return .None }
+    let (x, y): (Expr, Expr) = if op is .Lt | .Le { (a.clone(), b.clone()) } else if op is .Gt | .Ge { (b.clone(), a.clone()) } else { return .None }
+    if x is .Get { .. } && !is_today(x) && dayish(y) { .Some(x) } else { .None }
+}
+priv fn filled_in(x: Expr) -> Expr { .Two { op: .Ne, a: x.clone(), b: no_day() } }
+/// "Before today" says that there is a day, too. It is said to everything that reads this, so that no target has to know it.
+fn all_filled(es: Vec<Expr>) -> Vec<Expr> { let out: Vec<Expr> = []; for e in es { if early(e) is .Some(x) { out.push(filled_in(x)) }; out.push(e.clone()) }; out }
+/// The same without what goes without saying.
+fn unfilled(es: Vec<Expr>) -> Vec<Expr> {
+    let out: Vec<Expr> = []
+    for i in 0..es.len() {
+        if i + 1 < es.len() { if early(es[i + 1]) is .Some(x) { if es[i] == filled_in(x) { continue } } }
+        out.push(es[i].clone())
+    }
+    out
+}
+fn as_pred(e: Expr) -> Pred {
+    if e is .Two { op, a, b } { if a is .Get { field, of } { if of == var("row") && !is_sum(op) { return .Two { field: field.clone(), op, value: if b is .Lit(x) { Value.Lit { value: x.clone() } } else { Value.Calc { of: b.clone() } } } } } }
+    .Test { of: e.clone() }
+}
+priv fn as_expr(p: Pred) -> Option<Expr> {
+    match p {
+        .Test { of } => .Some(of.clone())
+        .Two { field, op, value } => match value { .Lit { value: x } => .Some(.Two { op, a: get(field, var("row")), b: .Lit { value: x.clone() } }), .Calc { of } => .Some(.Two { op, a: get(field, var("row")), b: of.clone() }), _ => .None }
+        _ => .None
+    }
+}
+fn preds_filled(ps: Vec<Pred>) -> Vec<Pred> {
+    let out: Vec<Pred> = []
+    for p in ps { if as_expr(p) is .Some(e) { if early(e) is .Some(x) { out.push(as_pred(filled_in(x))) } }; out.push(p.clone()) }
+    out
+}
+fn preds_unfilled(ps: Vec<Pred>) -> Vec<Pred> {
+    let out: Vec<Pred> = []
+    for i in 0..ps.len() {
+        if i + 1 < ps.len() { if as_expr(ps[i + 1]) is .Some(e) { if early(e) is .Some(x) { if ps[i] == as_pred(filled_in(x)) { continue } } } }
+        out.push(ps[i].clone())
+    }
+    out
+}
+/// As one condition, for after "or", if that is what these are.
+fn as_one(ps: Vec<Pred>) -> Option<Pred> {
+    if ps.len() == 1 { return .Some(ps[0].clone()) }
+    let all: Vec<Expr> = []
+    let days = false
+    for p in ps { let e = as_expr(p) ?? { return .None }; if early(e).is_some() { days = true }; all.push(e) }
+    if days { .Some(.Test { of: .And { of: all } }) } else { .None }
+}
+
+// ---- saying days
+
+priv fn span_said(unit: given.Span, by: i64) -> str {
+    let n = if by < 0 { -by } else { by }
+    let u = if unit == .Month && n % 12 == 0 && n > 0 { given.Span.Year } else { unit }
+    if u == .Year { n = n / 12 }
+    "$n ${u.name()}${if n == 1 { "" } else { "s" }}"
+}
+fn Spec.later_said(s: Spec, unit: given.Span, by: i64, of: Expr, who: str, me: str) -> str {
+    if is_today(of) && unit == .Day { if by == 1 { return "tomorrow" }; if by == -1 { return "yesterday" } }
+    "${span_said(unit, by)} ${if by < 0 { "before" } else { "after" }} ${s.expr_said(of, who, me)}"
+}
+/// "in this week", for two days that have the same first day of the week, and what that is said of.
+fn Spec.same_span(s: Spec, op: given.Op, a: Expr, b: Expr, who: str, me: str) -> Option<(Expr, str)> {
+    if op != .Eq && op != .Ne { return .None }
+    let .First { unit, of: x } = a else { return .None }
+    let .First { unit: u, of: y } = b else { return .None }
+    if unit != u { return .None }
+    let said = "in the same ${unit.name()} as ${s.expr_said(y, who, me)}"
+    for k in [(0i64, "this"), (-1i64, "last"), (1i64, "next")] { if y == step_of(unit, k.0) { said = "in ${k.1} ${unit.name()}" } }
+    .Some((x.clone(), said))
+}
+/// "within the last 30 days", for these two together.
+fn Spec.within_said(s: Spec, a: Expr, b: Expr) -> Option<(Expr, str)> {
+    let .Two { op: o, a: x, b: from } = a else { return .None }
+    let .Two { op: p, a: y, b: to } = b else { return .None }
+    if o != .Ge || p != .Le || x != y { return .None }
+    if is_today(to) { if from is .Later { unit, by, of } { if by < 0 && is_today(of) { return .Some((x.clone(), "within the last ${span_said(unit, by)}")) } } }
+    if is_today(from) { if to is .Later { unit, by, of } { if by > 0 && is_today(of) { return .Some((x.clone(), "within the next ${span_said(unit, by)}")) } } }
+    .None
+}
+fn Spec.preds_within(s: Spec, a: Pred, b: Pred) -> Option<str> {
+    let x = as_expr(a) ?? { return .None }
+    let y = as_expr(b) ?? { return .None }
+    if a is .Two { .. } { if s.within_said(x, y) is .Some(w) { return .Some(w.1) } }
+    .None
+}
+/// Each of these conditions as it is said, without what goes without saying.
+fn Spec.conds_said(s: Spec, conds: Vec<Expr>, who: str, me: str) -> Vec<str> {
+    let es = unfilled(conds)
+    let out: Vec<str> = []
+    let i: u64 = 0
+    while i < es.len() {
+        if i + 1 < es.len() { if s.within_said(es[i], es[i + 1]) is .Some(w) { out.push("${s.expr_said(w.0, who, me)} is ${w.1}"); i += 2; continue } }
+        out.push(s.expr_said(es[i], who, me))
+        i += 1
+    }
+    out
+}
+
+/// "My due is in this week": what was read of the row is said of whoever is asking.
+fn my_days(ps: Vec<Pred>) -> Vec<Pred> {
+    preds_filled(ps).map { p => if as_expr(p) is .Some(e) { if e is .Two { op, a, b } { .Test { of: .Two { op, a: of_me(a), b: b.clone() } } } else { .Test { of: e.clone() } } } else { p.clone() } }
+}
+priv fn of_me(e: Expr) -> Expr {
+    match e { .Get { field, of } => if of == var("row") { get(field, var("me")) } else { e.clone() }, .First { unit, of } => .First { unit, of: of_me(of) }, _ => e.clone() }
+}
+/// Is anything counted in days here, so that a target needs to know how?
+fn Spec.counts_days(s: Spec) -> bool { lower(s).counts_days }
+
+// ---- days in looser English
+
+fn Way.span(mut w: Way) -> Option<(i64, given.Span)> {
+    let at = w.i
+    let n: i64 = 1
+    if w.number() is .Some(k) { n = k } else { w.any("one") }
+    let unit = span_of(w.peek(0)) ?? { w.i = at; return .None }
+    if n < 0 || n > FARTHEST { w.i = at; return .None }
+    w.i += 1
+    .Some((n, unit))
+}
+/// "tomorrow", "3 days ago", "in 2 weeks", "a week from now", "30 days before its start"
+fn Way.day(mut w: Way, f: Option<Field>) -> Option<Expr> fails { Trouble } {
+    if w.sees(1, "'s") { return .None }
+    if w.any("today now") { return .Some(today_expr()) }
+    if w.eat("tomorrow") { return .Some(later_by(.Day, 1, today_expr())) }
+    if w.eat("yesterday") { return .Some(later_by(.Day, -1, today_expr())) }
+    let at = w.i
+    let from_now = w.eat("in")
+    let .Some(x) = w.span() else { w.i = at; return .None }
+    if w.eat("ago") { return .Some(later_by(x.1, -x.0, today_expr())) }
+    if from_now || w.eat("from now") || w.eat("from today") { if w.eat("from now") || w.eat("time") {}; return .Some(later_by(x.1, x.0, today_expr())) }
+    let sign: i64 = if w.eat("after") || w.eat("later than") { 1 } else if w.eat("before") || w.eat("earlier than") { -1 } else { w.i = at; return .None }
+    .Some(later_by(x.1, sign * x.0, w.simple_value(f)?))
+}
+/// "this week", "in the past 30 days", "in the past", "today", "more than 30 days old"
+fn Way.on_days(mut w: Way, of: Expr) -> Option<Vec<Expr>> {
+    let at = w.i
+    if w.eat("in past") && !w.sees(0, "0 1 2 3 4 5 6 7 8 9") && w.number().is_none() && span_of(w.peek(0)).is_none() { return .Some([.Two { op: .Lt, a: of.clone(), b: today_expr() }]) }
+    w.i = at
+    if w.eat("in future") { return .Some([.Two { op: .Gt, a: of.clone(), b: today_expr() }]) }
+    let older = w.any("more over")
+    if older { w.eat("than") }
+    if w.span() is .Some(x) { if older && w.any("old ago") { return .Some([.Two { op: .Lt, a: of.clone(), b: later_by(x.1, -x.0, today_expr()) }]) } }
+    w.i = at
+    w.any("within in during")
+    let which: i64 = if w.any("this current") { 0 } else if w.any("last past previous") { -1 } else if w.any("next coming") { 1 } else { w.i = at; return .None }
+    let one = span_of(w.peek(0)).is_some() && singular(w.peek(0)) == w.peek(0)
+    let .Some(x) = w.span() else { w.i = at; return .None }
+    if one && x.1 != .Day { return .Some([.Two { op: .Eq, a: .First { unit: x.1, of: of.clone() }, b: .First { unit: x.1, of: step_of(x.1, which) } }]) }
+    if which == 0 { w.i = at; return .None }
+    let end = step_of(x.1, which * x.0)
+    .Some(if which < 0 { [.Two { op: .Ge, a: of.clone(), b: end }, .Two { op: .Le, a: of.clone(), b: today_expr() }] } else { [.Two { op: .Ge, a: of.clone(), b: today_expr() }, .Two { op: .Le, a: of.clone(), b: end }] })
+}
+
+// ---- targets that were made before there were days
+
+/// The statements that need whoever writes the code to know what day it is, or to count in days: the number, and the words.
+fn Spec.about_days(s: Spec) -> Vec<(str, str)> {
+    let out: Vec<(str, str)> = []
+    for m in s.modules { for x in m.spec.about_days() { out.push(("${m.name} ${x.0}", x.1.clone())) } }
+    for x in s.statements { if x.forgotten_by == 0 {
+        // An example is for the checker, and no target is told of it.
+        let ms = x.meanings.filter { m => if m is .Example(_) { false } else { true } }
+        if mentions_today(ms) || (ms.any { m => m.mentions().days || (if m is .Today { .. } { true } else { false }) }) { out.push(("${x.n}", x.words.clone())) }
+    } }
+    out
+}
+/// Does this target apply rules in a way that was made for days too? One that only shows pages leaves that to the target under it.
+fn knows_days(files: Vec<File>) -> bool {
+    for f in files { if f.path == MANIFEST {
+        let v = std.json.decode_value_bytes(f.text, 32) ?? { return false }
+        let form: i64 = 0
+        if given.member(v, "form") is .Some(x) { form = given.number(x) ?? 0 }
+        if form >= 4 { return true }
+        let .Some(can) = given.member(v, "can") else { return false }
+        for x in given.items(can) ?? { return false } { if (given.text(x) ?? "") == "rules" { return false } }
+        return true
+    } }
+    false
+}
+/// Whoever doesn't know days would write something else than was said. So nothing is written, and it says for which statements.
+fn Spec.held_to_days(s: Spec, name: str, knows: bool) fails { Stopped } {
+    if knows { return }
+    let all = s.about_days()
+    if all.is_empty() { return }
+    let why = ""
+    for x in all { why.push("\n  Statement ${x.0}: ${x.1}") }
+    fail Stopped { why: "The target $name can't count days yet, so nothing was written:$why" }
+}

@@ -1,11 +1,12 @@
-«show ready-insert»
-«show ready-update»
-«show ready-delete»
+«know on "INSERT"»
+«show ready»
+«know on "UPDATE"»
+«show ready»
+«know on "DELETE"»
+«show ready»
 «if single»
-CREATE TRIGGER "given_one_«show list as table»_insert" BEFORE INSERT ON «show list as set» BEGIN
-  SELECT RAISE(ABORT, 'There is always exactly one «t name».');
-END;
-CREATE TRIGGER "given_one_«show list as table»_delete" BEFORE DELETE ON «show list as set» BEGIN
-  SELECT RAISE(ABORT, 'There is always exactly one «t name».');
-END;
+«know on "INSERT"»
+«show one»
+«know on "DELETE"»
+«show one»
 «end»

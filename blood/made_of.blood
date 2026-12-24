@@ -90,7 +90,7 @@ priv struct Able { name: str, can: Vec<str>, keeps: Vec<str> = [] }
 priv fn able_to(name: str, app: str) -> Able needs { std.sys.Env, std.sys.Fs } fails { Halt, given.english.Stopped, std.sys.IoError } {
     let all: Vec<str> = given.english.ABLE.split(" ").map { w => w.clone() }
     let t = target_of(name, app)?
-    if t is .Kit { kit } { return Able { name: name.clone(), can: all.filter { w => kit.does(w) }, keeps: kit.keeps.clone() } }
+    if t is .Kit { kit } { return Able { name: name.clone(), can: all.filter { w => if w == "serving" { kit.can.contains(w) } else { kit.does(w) } }, keeps: kit.keeps.clone() } }
     Able { name: name.clone(), can: if name == "mysql" { ["rules", "keeping"] } else { ["rules"] } }
 }
 priv fn of(able: Vec<Able>, name: str) -> Able { for a in able { if a.name == name { return a.clone() } }; Able { name: name.clone(), can: [] } }
@@ -119,7 +119,7 @@ fn made_of(app: str, spec: given.english.Spec) -> Vec<MadeOf> needs { std.sys.En
         let a = of(able, p.with)
         match p.what {
             .Page => a.must("pages", at, p.line)?
-            .Server => a.must("serving", at, p.line)?
+            .Server => a.must("serving", at, p.line)? // itself: what it builds on can be one without it
             .Section { title } => {
                 if !titles.contains(title) { fail Halt { why: "$at:${p.line} The page has no section \"$title\". ${if titles.is_empty() { "It has no sections: put something in one first, such as \"Put … in a section called \"$title\".\"" } else { "It has ${given.english.listed(titles.map { t => "\"$t\"" }, "and")}." }}" } }
                 if page.is_empty() { fail Halt { why: "$at:${p.line} The section is on the page, and nothing says what that is built with. Say \"Build the page with ….\" too." } }
@@ -144,8 +144,8 @@ fn made_of(app: str, spec: given.english.Spec) -> Vec<MadeOf> needs { std.sys.En
 fn made_with(app: str, spec: given.english.Spec) -> str needs { std.sys.Env, std.sys.Fs } fails { Halt, given.english.Stopped, std.sys.IoError } {
     let names: Vec<str> = []
     for p in made_of(app, spec)? { if !names.contains(p.with) { names.push(p.with.clone()) } }
-    // This is the one place that says so. Whoever puts several together starts here, with `made_of` and `who_makes`.
-    if names.len() > 1 { fail Halt { why: "${made_of_at(app)} is right, but I can't put ${given.english.listed(names.map { n => shown_as(n) }, "and")} together in one app yet, so nothing was written. Each can be built by itself: given build $app --to ${names[0]}" } }
+    // With a server there are two to build, which together.blood does.
+    if names.len() > 1 { fail Halt { why: "${made_of_at(app)}: ${given.english.listed(names.map { n => shown_as(n) }, "and")} are only put together around a server, and nothing says what that is built with. Say \"Build the server with ….\" too." } }
     if names.len() == 1 { return names[0].clone() }
     // What another one builds on came along with it, and nobody asked for that by itself.
     let added = build_lock(app)?

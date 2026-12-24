@@ -18,6 +18,15 @@ CREATE TRIGGER given_ready_tries AFTER INSERT ON given_ready BEGIN
   DELETE FROM given_count;
   DELETE FROM given_ready;
 END;
+«if logic.reacts»
+
+-- The change that is going on, if any. A row that is changed when there is none is a change of its own. What is in changes/ does several things as
+-- one change, between a row put in here and that row taken out again. Don't do that with anything else: it is only for what a sentence says.
+-- It points into the table that is always empty, so a transaction that leaves a change half done cannot be kept.
+CREATE TABLE given_change (one INTEGER PRIMARY KEY CHECK (one = 1), never INTEGER DEFAULT 1 REFERENCES given_never (id) DEFERRABLE INITIALLY DEFERRED);
+CREATE TABLE given_touched (kind TEXT NOT NULL, id INTEGER NOT NULL, did TEXT NOT NULL, round INTEGER NOT NULL);
+CREATE TABLE given_round (n INTEGER PRIMARY KEY);
+«end»
 «if logic.me»
 
 -- Whoever is asking for a change, or NULL for nobody:

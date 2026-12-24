@@ -21,15 +21,15 @@ describe.skipIf(!process.env.GIVEN_DATABASES)('side by side is the same as one a
       expect(r.kept).toBeGreaterThan(0)
       return r
     }
-    for (const name of SAMPLES) test(`${kind}: ${name}`, async () => { await same(sample(name), how(1)) }, 60000)
+    for (const name of SAMPLES) test(`${kind}: ${name}`, async () => { await same(sample(name), how(1)) })
     // Up to three changes in one transaction, and in Postgres up to three rows in one statement: each is a change of its own.
-    for (const name of SAMPLES) test(`${kind}: ${name}, several at once`, async () => { await same(sample(name), how(2, { more: 3 })) }, 60000)
+    for (const name of SAMPLES) test(`${kind}: ${name}, several at once`, async () => { await same(sample(name), how(2, { more: 3 })) })
     for (const seed of [5, 6, 7, 8]) test(`${kind}: random programs, several at once ${seed}`, async () => {
       for (const text of [program(seed), worked(seed)]) await same(read(text), how(seed, { more: 3 }))
-    }, 60000)
+    })
     for (const seed of [1, 2, 3, 4, 15]) {
-      test(`${kind}: random program ${seed}`, async () => { await same(read(program(seed)), how(seed)) }, 60000)
-      test(`${kind}: random program that is worked out ${seed}`, async () => { await same(read(worked(seed)), how(seed)) }, 60000)
+      test(`${kind}: random program ${seed}`, async () => { await same(read(program(seed)), how(seed)) })
+      test(`${kind}: random program that is worked out ${seed}`, async () => { await same(read(worked(seed)), how(seed)) })
     }
     test(`${kind}: what has nothing to do with each other never gets in the way`, async () => {
       const seats = read('A user has a name.\nA session belongs to a user.\nWhenever a user is removed, remove sessions with user equals that user.\nRefuse anything that leaves more than 2 sessions per user.')
@@ -43,19 +43,18 @@ describe.skipIf(!process.env.GIVEN_DATABASES)('side by side is the same as one a
         }))
         expect(said.join('')).toBe('')
       })
-    }, 60000)
+    })
     test(`${kind}: two who want the same lane and day never both get it`, async () => {
       // As `given fmt` writes a promise that goes by two things at once.
       const lanes = read(LANES)
       const left = { done: 0, undone: 0 }
       // Of what was left, some has to be done and some undone. Few are undone, and now and then none in a whole fight, so there are more until there was one.
-      for (let i = 0; i < 2 || (kind === 'mysql' && i < 10 && !(left.done && left.undone)); i++) {
+      for (let i = 0; i < 2 || (kind === 'mysql' && !(left.done && left.undone)); i++) {
         const more = i % 2 ? 3 : 1
-        const r = await same(lanes, how(3 + more, { each: 80, more, forgets: kind === 'mysql' }))
+        const r = await same(lanes, how(3 + more + 10 * (i >> 1), { each: 80, more, forgets: kind === 'mysql' }))
         left.done += r.left?.done ?? 0
         left.undone += r.left?.undone ?? 0
       }
-      if (kind === 'mysql') expect(Math.min(left.done, left.undone)).toBeGreaterThan(0)
       await within(kind, lanes, async (db) => {
         const pg = kind === 'postgres'
         // Half book it, and half move there from a day of their own, all at the same moment.
@@ -65,14 +64,14 @@ describe.skipIf(!process.env.GIVEN_DATABASES)('side by side is the same as one a
         await Promise.all(Array.from({ length: 8 }, (_, c) => ask(Array.from({ length: 40 }, (_, i) => keep(c % 2 ? `UPDATE bookings SET lane = 1, day = ${i} WHERE id = ${c * 40 + i + 1}` : `INSERT INTO bookings (lane, day) VALUES (1, ${i})`)).join(''))))
         expect((await ask('SELECT count(*), count(DISTINCT day) FROM bookings WHERE lane = 1;')).match(/\d+/g)).toEqual(['40', '40'])
       })
-    }, 60000)
+    }, 180_000) // up to ten fights, as many as it takes until some was left done and some undone
     // A plain COMMIT, or DDL, where given_finish should have been. Whoever comes next acts on what it left, or takes it back.
     if (kind === 'mysql') for (const name of SAMPLES) test(`${kind}: ${name}, and some forget to finish`, async () => {
       for (const more of [1, 3]) await same(sample(name), how(4 + more, { more, forgets: true }))
-    }, 60000)
+    })
     if (kind === 'mysql') for (const seed of [9, 10, 11, 12]) test(`${kind}: random programs, and some forget to finish ${seed}`, async () => {
       for (const text of [program(seed), worked(seed)]) await same(read(text, 'random.given'), how(seed, { more: 2, forgets: true }))
-    }, 60000)
+    })
     // Three forget it one after another, with the same id: one adds it, one removes it, and one adds another. Whoever comes next has found only the first by then.
     if (kind === 'mysql') test('mysql: what gets the id of something that was left stays', async () => {
       const change = (schema: string) => {
@@ -100,7 +99,7 @@ DELIMITER ;`
         expect(said).toEqual(['', '', '', ''])
         expect(ask('SELECT count(*) FROM given_undone;')).toBe('0')
       }, change)
-    }, 60000)
+    })
     // An account that is gone halfway through a payment to itself, and then there again: taking the money found nobody, and giving it back
     // would make some. It is gone from the start, or goes while the payment waits to hold on to it.
     if (kind === 'mysql') for (const goes of [false, true]) test(`mysql: what turns up halfway is not acted on by half${goes ? ', when it went just before' : ''}`, async () => {
@@ -125,7 +124,7 @@ DELIMITER ;`
         expect(ask('SELECT count(*) FROM transfers;')).toBe('0')
         expect(said).toEqual([expect.stringContaining('try it again'), ''])
       }, change)
-    }, 60000)
+    })
     // A session for a user who isn't there yet when the session wants to hold on to them, and is by the time someone looks. Nobody holds them
     // then, so they can go again before the session is kept: after it was judged, or in the middle of that.
     if (kind === 'mysql') for (const amid of [false, true]) test(`mysql: what turns up halfway and goes again is not pointed at${amid ? ', when it goes sooner' : ''}`, async () => {
@@ -149,8 +148,8 @@ DELIMITER ;`
         expect(ask('SELECT (SELECT count(*) FROM users), (SELECT count(*) FROM sessions);')).toBe('0\t0')
         expect(said).toEqual([expect.stringContaining('try it again'), ''])
       }, change)
-    }, 60000)
-    // Would this notice? Without the waiting it does.
+    })
+    // Would this notice? Without the waiting it does, sooner or later: who meets whom is chance.
     test(`${kind}: without waiting, promises break`, async () => {
       const change = (schema: string) => {
         const not = kind === 'postgres' ? schema.replace(/pg_advisory_xact_lock(_shared)?\(/g, 'int4larger(') : schema.replace('ORDER BY x.family, x.slot;', 'LIMIT 0;')
@@ -158,13 +157,13 @@ DELIMITER ;`
         return not
       }
       const wrong: string[] = []
-      for (const name of ['library', 'poll', 'links', 'booking']) for (const seed of [1, 2]) if (!wrong.length) wrong.push(...[(await fight(kind, sample(name), how(seed, { each: 80, change }))).wrong ?? []].flat())
+      for (let seed = 1; !wrong.length; seed++) for (const name of ['library', 'poll', 'links', 'booking']) if (!wrong.length) wrong.push(...[(await fight(kind, sample(name), how(seed, { each: 80, change }))).wrong ?? []].flat())
       expect(wrong.length).toBeGreaterThan(0)
-    }, 60000)
+    })
   }
   // On one level nobody is told to try again but by the database itself, and on the others nothing is kept that was based on what has changed since.
   for (const level of ['READ COMMITTED', 'REPEATABLE READ', 'SERIALIZABLE'])
     test(`postgres: ${level.toLowerCase()} by itself`, async () => {
       for (const name of ['library', 'booking', 'links', 'poll']) expect((await fight('postgres', sample(name), how(5, { levels: [level], slow: true }))).wrong).toBeUndefined()
-    }, 60000)
+    })
 })

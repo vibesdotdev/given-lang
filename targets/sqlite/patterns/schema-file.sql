@@ -27,11 +27,13 @@ BEGIN;
 «show t as ready-file»
 «end»
 «end»
-«each r in logic.rules»
-«if not r.what.kind is "every"»
+«each r in logic.held»
 
 «show r as rule-file»
 «end»
+«if logic.reacts»
+
+«show rounds-file»
 «end»
 «each t in logic.things»
 «if t.decides»
@@ -39,7 +41,9 @@ BEGIN;
 «show t as after-file»
 «end»
 «end»
+«if logic.refuses»
 
 «show refused-file»
+«end»
 
 COMMIT;

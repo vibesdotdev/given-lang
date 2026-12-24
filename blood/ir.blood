@@ -28,6 +28,9 @@ pub enum Expr {
     Not { of: Expr },
     Some { set: str, name: str, so: Expr }, // is there one in this set, for which this is so?
     Count { set: str, name: str, so: Expr },
+    Later { unit: given.Span, by: i64, of: Expr }, // so many days or months after this day, or before it
+    First { unit: given.Span, of: Expr }, // of the week, month or year this day is in
+    Days { from: Expr, to: Expr }, // how many there are from one day to another
 }
 
 /// Comparing with whoever is asking is never true while that is nobody, so what they may do is never more by accident.
@@ -69,6 +72,7 @@ pub enum Step {
     Does { effect: Effect },
     Press { label: str, id: Option<i64> },
     Pass { seconds: i64 },
+    On { day: str }, // the days up to this one go by
     Sign { id: i64 }, // 0 signs out
     Answer { thing: str, id: i64, with: Vec<(str, Lit)> },
 }
@@ -102,6 +106,8 @@ pub struct Outside { thing: str, by: str, answers: Vec<str>, gives: Vec<Field>, 
 pub struct Rule { added: bool, set: Some, so: Vec<Pred>, does: Vec<Effect> }
 pub struct Every { seconds: i64, does: Vec<Effect> }
 pub struct Guard { act: given.Act, thing: str, field: Option<str>, when: Vec<Pred>, settled: bool = false } // settled: nobody said it
+/// Who may see one of these, or what is in a field of it. `never`: nobody, and then there is no `when`.
+pub struct WhoSees { thing: str, field: Option<str>, when: Vec<Pred>, never: bool = false }
 pub struct Button { label: str, set: Option<str>, does: Vec<Effect> }
 pub struct Example { does: Vec<Step>, then: Option<(i64, Some)> } // how many there are, or it is refused
 
@@ -110,14 +116,18 @@ pub enum Meaning {
     Thing { name: str, fields: Vec<Field> },
     Single { thing: str, with: Vec<(str, Lit)> },
     One { m: One },
+    Today { place: str }, // whose today it is: days.blood
     Me { thing: str }, // whoever is asking for a change is one of these, or nobody
     Source { m: Source },
     View { m: View },
+    Streak { m: Streak }, // how many days in a row: streaks.blood
     Number { m: Number },
     Outside { m: Outside },
     Rule { m: Rule },
     Every { m: Every },
     Guard { m: Guard },
+    See { m: WhoSees },
+    Known { what: given.MayKnow }, // may be known, although it comes from what someone may not see
     Refuse { what: Limit },
     Promise { what: Limit },
     Told { m: OwnWords }, // what someone is told when a statement refuses: tells.blood
@@ -129,6 +139,7 @@ pub enum Meaning {
     Form { thing: str, fields: Vec<str> },
     Input { set: str, field: str },
     Edit { set: str, fields: Vec<str> }, // a form to change one of these, all of it at once
+    Seek { set: str, how: str, by: Vec<str>, step: i64 }, // what someone can look for in a list: find.blood. how: search, filter, sort, or part for so many at a time
     Button { m: Button },
     Link { label: str, to: str },
     Links, // to each section of the page
@@ -136,7 +147,7 @@ pub enum Meaning {
     Page { name: str, at: str },
     PageOf { thing: str, at: str, by: str }, // one for each, at this address and then its id or another field
     Pages, // links to those that are there once
-    Facts { thing: str, fields: Vec<str> }, // on the page of each
+    Facts { thing: str, fields: Vec<Column> }, // on the page of each
     Ask { thing: str }, // before a button removes one
     Put { what: Vec<Shown>, spot: Spot },
     Example { m: Example },
@@ -175,9 +186,12 @@ pub struct Spec {
     refuses: Vec<Own<Limit>> = [],
     promises: Vec<Own<Limit>> = [],
     tells: Vec<Own<OwnWords>> = [],
+    sees: Vec<Own<WhoSees>> = [],
+    known: Vec<Own<given.MayKnow>> = [],
     page: Vec<Own<Meaning>> = [],
     buttons: Vec<Own<Button>> = [],
     examples: Vec<Own<Example>> = [],
+    place: Option<(str, str)> = .None, // where it is today, and the statement that says so
 }
 
 /// Has this a place of its own on the page? A button that each of a set has is wherever they are.
@@ -279,10 +293,12 @@ pub fn Spec.kind(s: Spec, e: Expr, env: Env) -> Option<Field> {
     match e {
         .Lit { value } => .Some(Field { name: "", kind: match value { .Flag { .. } => .Flag, .Number { .. } => .Number, .Text { .. } => .Text } })
         .Get { field, of } => {
+            if is_today(e) { return .Some(Field { name: "", kind: .Date }) }
             let .Some(t) = s.whose(of, env) else { return .None }
             if field == "id" { .Some(Field { name: "", kind: .Ref, to: s.things[t].name.clone() }) } else { s.things[t].field(field) }
         }
-        .Count { .. } => .Some(Field { name: "", kind: .Number })
+        .Count { .. } | .Days { .. } => .Some(Field { name: "", kind: .Number })
+        .Later { .. } | .First { .. } => .Some(Field { name: "", kind: .Date })
         .Two { op, .. } => .Some(Field { name: "", kind: if op is .Plus | .Minus | .Times { .Number } else { .Flag } })
         .Var { .. } | .Find { .. } => .None
         _ => .Some(Field { name: "", kind: .Flag })
@@ -345,15 +361,17 @@ pub fn Spec.said_guards(s: Spec) -> Vec<Own<Guard>> { s.guards.filter { g => !g.
 // ---- what a meaning mentions
 
 /// Every set a meaning names and whether it asks who is asking, in the order it says so.
-pub struct Mentions { sets: Vec<str> = [], ones: Vec<str> = [], me: bool = false, it: bool = false, counts: bool = false }
+pub struct Mentions { sets: Vec<str> = [], ones: Vec<str> = [], me: bool = false, it: bool = false, counts: bool = false, days: bool = false }
 priv fn Mentions.set(mut m: Mentions, name: str) { if !m.sets.contains(name) { m.sets.push(name.clone()) } }
 pub fn Mentions.expr(mut m: Mentions, e: Expr) {
     match e {
         .Lit { .. } => {}
         .Var { name } => { if name == "me" { m.me = true } else if name == "it" { m.it = true } }
         .Get { of, .. } | .Divides { of, .. } | .Not { of } => m.expr(of)
+        .Later { of, .. } | .First { of, .. } => { m.days = true; m.expr(of) }
         .Find { set, id } => { m.set(set); m.expr(id) }
         .Two { a, b, .. } => { m.expr(a); m.expr(b) }
+        .Days { from, to } => { m.days = true; m.expr(from); m.expr(to) }
         .And { of } => for x in of { m.expr(x) }
         .Some { set, so, .. } => { m.counts = true; m.set(set); m.expr(so) }
         .Count { set, so, .. } => { m.counts = true; m.set(set); m.expr(so) }
@@ -390,13 +408,16 @@ pub fn Meaning.mentions(x: Meaning) -> Mentions {
     let m = Mentions {}
     match x {
         .View { m: v } => m.some(v.of)
+        .Streak { m: k } => m.some(k.view.of)
         .Number { m: v } => m.some(v.of)
         .Rule { m: r } => { m.some(r.set); for p in r.so { m.pred(p) }; for e in r.does { m.effect(e) } }
         .Every { m: r } => for e in r.does { m.effect(e) }
         .Guard { m: g } => for p in g.when { m.pred(p) }
+        .See { m: g } => for p in g.when { m.pred(p) }
+        .Known { what } => match what { .Count { set } => m.set(set), _ => {} }
         .Refuse { what } | .Promise { what } => m.limit(what)
         .Show { set, fields, .. } => { m.set(set); for c in fields { if c is .Count { set: s, .. } { m.set(s) } } }
-        .Value { set, .. } | .Input { set, .. } | .Edit { set, .. } => m.set(set)
+        .Value { set, .. } | .Input { set, .. } | .Edit { set, .. } | .Seek { set, .. } => m.set(set)
         .Button { m: b } => { if b.set is .Some(s) { m.set(s) }; for e in b.does { m.effect(e) } }
         .Example { m: e } => { for s in e.does { if s is .Does(x) { m.effect(x) } }; if e.then is .Some(t) { m.some(t.1) } }
         _ => {}

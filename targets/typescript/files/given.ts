@@ -2,7 +2,7 @@
 // until nothing more happens. If anything refuses, the whole change is undone.
 
 export type Row = { id: number }
-type Snapshot = Map<Table<any>, Row[]>
+export type Snapshot = Map<Table<any>, Row[]>
 
 /** A sentence said no. The message is for whoever asked, and `statement` is the number of the sentence, as "7" or "accounts 7". */
 export class Refused extends Error {
@@ -10,15 +10,21 @@ export class Refused extends Error {
   constructor(message: string, statement = '') { super(message); this.statement = statement }
 }
 const LIMIT = 1000
+/** From here on numbers are no longer exact, so nothing that gets there can be kept. */
+const TOO_BIG = 'That makes a number too big to go on with.'
+const NOT_WHOLE = 'Numbers here are whole, such as 1 or 2.'
+/** Why this can't be kept as a number, or nothing if it can. */
+export const unkept = (x: unknown): string => (Number.isSafeInteger(x) ? '' : typeof x === 'number' && Math.abs(x) > Number.MAX_SAFE_INTEGER ? TOO_BIG : NOT_WHOLE)
 
 const tables: Table<any>[] = []
 const reactions: { set: Rows<any>; on: 'gains' | 'loses'; run: (it: any) => void }[] = []
 const limits: { table: Table<any>; act: 'add' | 'remove' | 'change'; ok: (it: any) => boolean; why: string; statement: string; field?: string }[] = []
 const refusals: { wrong: () => Row[]; why: string; statement: string }[] = []
 const listeners = new Set<() => void>()
+const totals: { value: number }[] = []
 
 /** How new rows get an id. */
-export const ids = { next: (rows: readonly Row[], last: number): number => Math.max(last, ...rows.map((r) => r.id)) + 1 }
+export const ids = { next: (rows: readonly Row[], last: number): number => rows.reduce((most, r) => Math.max(most, r.id), last) + 1 }
 
 /** What is new, and gets its id from the place where it is kept, has one below 0 until then. */
 let unnamed = -(2 ** 52)
@@ -38,6 +44,8 @@ export abstract class Live<V> {
 
 export abstract class Rows<T extends Row> extends Live<T[]> {
   abstract get rows(): T[]
+  /** What these are some of. */
+  abstract get table(): Table<T>
   protected now() { return this.rows }
   /** Is this one of them? With a field: does any of them belong to it? */
   has(id: number, field: string = 'id'): boolean { return this.rows.some((r) => (r as Record<string, unknown>)[field] === id) }
@@ -52,6 +60,7 @@ export class Table<T extends Row> extends Rows<T> {
   readonly name: string
   readonly blank: Omit<T, 'id'>
   readonly start: T[]
+  get table() { return this }
   constructor(name: string, blank: Omit<T, 'id'>, start: T[]) { super(); this.name = name; this.blank = blank; this.rows = this.start = start; tables.push(this) }
   add(...all: Partial<T>[]): void {
     change(() => {
@@ -90,13 +99,14 @@ class View<T extends Row> extends Rows<T> {
   private of: Rows<T>
   private where: (row: T) => boolean
   constructor(of: Rows<T>, where: (row: T) => boolean) { super(); this.of = of; this.where = where }
-  get rows(): T[] { return this.of.rows.filter(this.where) }
+  get table() { return this.of.table }
+  get rows(): T[] { const so = inside.known?.get(this); return so ? this.table.rows.filter((r) => so.has(r.id)) : this.of.rows.filter(this.where) }
 }
 class Total<T extends Row> extends Live<number> {
   private of: Rows<T>
   private each: (row: T) => number
-  constructor(of: Rows<T>, each: (row: T) => number) { super(); this.of = of; this.each = each }
-  get value(): number { return this.of.rows.reduce((sum, r) => sum + this.each(r), 0) }
+  constructor(of: Rows<T>, each: (row: T) => number) { super(); this.of = of; this.each = each; totals.push(this) }
+  get value(): number { return this.of.rows.reduce((sum, r) => sum + (this.each(r) || 0), 0) }
   protected now() { return this.value }
 }
 class Why extends Live<string> {
@@ -119,8 +129,8 @@ const known = <T extends object>(values: T): T => Object.fromEntries(Object.entr
 /** Whoever is asking for a change. Until someone is signed in, and once they no longer exist, that is nobody. */
 class Me<T extends Row> extends Live<T | undefined> {
   private who = 0
-  private of: Table<T>
-  constructor(of: Table<T>) { super(); this.of = of }
+  readonly of: Table<T>
+  constructor(of: Table<T>) { super(); this.of = of; inside.asking = this }
   protected now() { return this.of.get(this.who) }
   /** Whoever it is, or undefined for nobody. */
   get one(): T | undefined { return this.now() }
@@ -177,10 +187,19 @@ export const alone = (label: string, run: () => void) => Object.assign((): boole
 
 /** What happens as time goes by. `startClock` makes it happen; anything else can call `run` itself. */
 export const clock: { seconds: number; run: () => boolean }[] = []
-export const every = (seconds: number, run: () => void) => void clock.push({ seconds, run: () => change(run) })
+export const every = (seconds: number, run: () => void) => void clock.push({ seconds, run: () => changed(run, undefined, false) })
 export function startClock(): () => void {
   const timers = clock.map((c) => setInterval(c.run, c.seconds * 1000))
-  return () => timers.forEach(clearInterval)
+  const stops = keepsUp.map((k) => k.start())
+  return () => { timers.forEach(clearInterval); stops.forEach((stop) => stop()) }
+}
+/** What goes on by itself, and has to be up to date before anything changes: what day it is. `start` keeps it so from then on. */
+export const keepsUp: { table: Table<any>; now: () => void; start: () => () => void }[] = []
+let catching = false
+export function keepUp(): void {
+  if (catching || busy) return
+  catching = true
+  try { keepsUp.forEach((k) => k.now()) } finally { catching = false }
 }
 
 type Question = Row & { answer: string }
@@ -196,7 +215,7 @@ export function outside<T extends Question>(by: string, table: Table<T>, answers
     const right = (f: keyof T & string) => { const v = (given as Partial<T>)[f]; return typeof v === typeof (table.blank as T)[f] && !Number.isNaN(v) }
     if (!answers.includes(answer) || !Object.keys(given).every((f) => gives.includes(f as never)) || (answer === 'answered' ? !gives.every(right) : Object.keys(given).length))
       throw new Error(`${by} can't answer ${JSON.stringify(said)}`)
-    return change(() => table.set((q) => q.id === id, { ...given, answer } as Partial<T>))
+    return changed(() => table.set((q) => q.id === id, { ...given, answer } as Partial<T>), undefined, false)
   }
   outsides.push({ by, table, answers, after, asked: new Set(), reply })
   return reply
@@ -223,7 +242,7 @@ function ask() {
         else console.error(`${o.by}, question ${q.id}:`, why)
       }
       const late = o.after === undefined ? undefined : setTimeout(() => waiting() && failed('no answer in time'), o.after * 1000)
-      Promise.resolve().then(() => handle(q)).then((said) => { if (waiting()) o.reply(q.id, said) }).catch(failed).finally(() => clearTimeout(late))
+      Promise.resolve().then(() => handle(inside.sent(o.by, o.table, q))).then((said) => { if (waiting()) o.reply(q.id, said) }).catch(failed).finally(() => clearTimeout(late))
     }
   }
 }
@@ -245,6 +264,10 @@ function during<R>(s: Snapshot, look: () => R): R {
   try { return look() } finally { restore(now) }
 }
 
+/** For seen.ts, which works out what there is for one person. `known`: what is in a set that everyone may know. */
+export const inside: { tables: Table<any>[]; links: typeof links; asking?: { id: number; of: Table<any> }; known?: Map<Rows<any>, Set<number>>; during: typeof during; sent: <T extends Row>(by: string, table: Table<any>, row: T) => T } =
+  { tables, links, during, sent: (_by, _table, row) => row }
+
 // ---- keeping things somewhere
 
 /** One row to write, or the id of one to delete. `was`: how it was, unless it is new. */
@@ -258,6 +281,8 @@ export type Store = {
   stale(): boolean
   /** Only for a place that says itself what the id of a new row is: `save` gives those ids. This looks again, and has what is different arrive. */
   again?(): void
+  /** Can it keep the day it is there too? Then days that went by while nobody looked still go by, one at a time, and only once for everyone. */
+  days?: true
 }
 /** The ids that new rows got, by the ones they had until then. */
 export type Named = Map<number, number>
@@ -271,19 +296,23 @@ export const keep = (store: string, table: Table<any>, name: string) => void kep
 export function connect(name: string, store: Store): void {
   stores.set(name, store)
   for (const k of kept) if (k.store === name) k.table.named = !!store.again
+  const days = store.days && !kept.some((k) => keepsUp.some((x) => x.table === k.table)) ? keepsUp : []
+  for (const { table } of days) keep(name, table, table.name)
   reload([name])
+  if (days.length) change(() => days.forEach(({ table }) => { table.rows = table.rows.map((r) => ({ ...r })) })) // so that it is there from now on
   listeners.forEach((l) => l())
 }
 function reload(names: string[]) {
   for (const { store, table, name } of kept) {
     if (!names.includes(store)) continue
     const { rows, last } = stores.get(store)!.load(name, table.blank)
-    table.rows = rows.sort((a, b) => a.id - b.id)
+    if (rows.length || !keepsUp.some((x) => x.table === table)) table.rows = rows.sort((a, b) => a.id - b.id)
     table.last = last
   }
 }
 function writes(start: Snapshot, store: string): Write[] {
   return kept.filter((k) => k.store === store).flatMap(({ table, name }): Write[] => {
+    if (start.get(table) === table.rows) return []
     const before = new Map((start.get(table) ?? []).map((r) => [r.id, r]))
     const after = new Set(table.rows.map((r: Row) => r.id))
     return [
@@ -348,6 +377,20 @@ type Arriving = { acts: boolean }
 
 /** Do some work as one change. Returns false, with nothing changed, when a sentence refuses it. */
 export const change = (work: () => void): boolean => changed(work)
+
+/** What was there at the start and isn't now. */
+const missing = (start: Snapshot): Map<object, Set<number>> => new Map([...start].filter(([t, rows]) => t.rows !== rows).map(([t, rows]) => { const now = new Set(t.rows.map((r: Row) => r.id)); return [t, new Set(rows.map((r) => r.id).filter((id) => !now.has(id)))] }))
+const gone = new Map<object, Set<number>>()
+/** Did something that was asked for here remove this one, by itself or by a "whenever"? Not the clock, nor anyone elsewhere. */
+export const removedHere = (list: Rows<any>, id: number): boolean => !!gone.get(list)?.has(id)
+const DRY = {}
+/** What a change would remove, after every sentence had its say. Nothing is changed. When it would be refused that is said, and there is no answer. */
+export function would(work: () => void): ((list: Rows<any>, id: number) => boolean) | undefined {
+  const last = tables.map((t) => t.last)
+  let all: Map<object, Set<number>> | undefined
+  try { changed(work, undefined, false, (start) => { all = missing(start) }) } catch (e) { if (e !== DRY) throw e } finally { tables.forEach((t, i) => { t.last = last[i]! }) }
+  return all && ((list, id) => !!all!.get(list)?.has(id))
+}
 /**
  * Take in what happened elsewhere, which `work` puts in the tables as it is. Nobody here did it, so no "only" is asked. The
  * rest holds: "whenever" acts on it, and if it breaks a promise nothing of it is taken. Returns why, or nothing if it is.
@@ -355,8 +398,10 @@ export const change = (work: () => void): boolean => changed(work)
 export function arrive(work: () => void, acts = true): string {
   try { return changed(work, { acts }), '' } catch (e) { return (e as Error).message || 'something else changed all the time' }
 }
-function changed(work: () => void, arriving?: Arriving): boolean {
+/** `here`: somebody asked for it on this page. `dry`: only looks at what would come of it. */
+function changed(work: () => void, arriving?: Arriving, here = !arriving, dry?: (start: Snapshot) => void): boolean {
   if (busy) return work(), true
+  if (!arriving) keepUp()
   for (let tries = 0; ; tries++)
     try {
       for (const [name, s] of stores) {
@@ -365,7 +410,7 @@ function changed(work: () => void, arriving?: Arriving): boolean {
         if (s.again) s.again()
         else reload([name])
       }
-      return once(work, arriving)
+      return once(work, arriving, here, dry)
     } catch (e) {
       if (e instanceof Refused && !arriving) return refuse(e)
       if (!(e instanceof Stale) || tries > 20) throw e // someone else wrote in between: look again, and redo it
@@ -382,7 +427,7 @@ export const tell = () => listeners.forEach((l) => l())
 /** The sentences that something breaks as it is now. */
 export const broken = () => refusals.flatMap(({ wrong, why, statement }) => { const n = wrong().length; return n ? [{ why, statement, n }] : [] })
 
-function once(work: () => void, arriving?: Arriving): boolean {
+function once(work: () => void, arriving?: Arriving, here = false, dry?: (start: Snapshot) => void): boolean {
   const start = snapshot()
   busy = true
   try {
@@ -395,7 +440,8 @@ function once(work: () => void, arriving?: Arriving): boolean {
       const due = reactions.flatMap(({ set, on, run }) => {
         const [before, after] = [during(was, () => set.rows), set.rows]
         const [from, to] = on === 'gains' ? [after, before] : [before, after]
-        return from.filter((r) => !to.some((x) => x.id === r.id)).map((it) => () => run(it))
+        const those = new Set(to.map((r) => r.id)) // looking through all of them for each one takes 15 seconds with 100,000
+        return from.filter((r) => !those.has(r.id)).map((it) => () => run(it))
       })
       if (!due.length) break
       due.forEach((run) => run())
@@ -405,7 +451,13 @@ function once(work: () => void, arriving?: Arriving): boolean {
       const old = during(start, wrong)
       if (wrong().some((x) => !old.some((y) => y.id === x.id))) throw new Refused(why, statement)
     }
+    const old = new Set([...start.values()].flat())
+    // Also what isn't a number where one belongs, as code that isn't TypeScript can say.
+    const made = tables.flatMap((t) => t.rows.filter((r) => !old.has(r)).flatMap((r) => Object.entries(r).filter(([k, x]) => typeof x === 'number' || typeof t.blank[k as never] === 'number').map(([, x]) => x)))
+    for (const x of [...made, ...totals.map((t) => t.value)]) if (unkept(x)) throw new Refused(unkept(x))
+    if (dry) { dry(start); throw DRY }
     store(came)
+    if (here) for (const [t, all] of missing(start)) gone.set(t, new Set([...(gone.get(t) ?? []), ...all]))
     if (!arriving) refusal.value = refusal.statement = ''
   } catch (e) {
     restore(start)

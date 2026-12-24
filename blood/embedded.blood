@@ -122,7 +122,7 @@ function looking() {
 
     // What isn't in a form is one all the same, if it is boxes and a button that are kept together.
     const together = new Set()
-    const inside = 'form, dialog, li, tr, article, [role=form], [role=dialog], [role=listitem], [role=row], [role=article]'
+    const inside = 'form, search, dialog, li, tr, article, [role=form], [role=search], [role=dialog], [role=listitem], [role=row], [role=article]'
     const loose = every(document.body, 'button, input, select, textarea, [role=button], [role=textbox], [role=checkbox], [role=switch]').filter((e) => !outer(e, inside) && pressed(e))
     const push = loose.filter((e) => role(e) === 'button')
     for (const box of loose) {
@@ -323,7 +323,7 @@ function looking() {
     return at
   }
 
-  const on = (place) => { const e = find(place); return e.tagName === 'INPUT' ? e.checked : e.getAttribute('aria-checked') === 'true' }
+  const on = (place) => { const e = find(place); return e.indeterminate ? undefined : e.tagName === 'INPUT' ? e.checked : e.getAttribute('aria-checked') === 'true' }
 
   // ---- once the page has done what it was asked to
   const known = new WeakSet() // one that is over may still have something to set off
@@ -352,6 +352,15 @@ function looking() {
     await still()
     return { page: read().all, ...(so ? { so: JSON.parse(kept) } : {}), ...(trouble.length ? { trouble: trouble[0].split('\n')[0] } : {}) }
   }
+  /** Whether this is told to somebody who doesn't see the page. That may wait until nothing has changed for a moment. */
+  async function told(text) {
+    for (let i = 0; i < 40; i++) {
+      if (read().all.some((x) => x.k === 'alert' && x.text === text)) return true
+      await new Promise((r) => later(r, 50))
+    }
+    return false
+  }
+  const first = sessionStorage.givenLook ??= location.href // before anybody looked for anything
   /** Steps that need no mouse or keyboard, all at once, as asking a browser anything takes longer than doing it. Stops where the page has to be loaded again. */
   async function steps(all) {
     const saw = []
@@ -359,6 +368,8 @@ function looking() {
       try {
         if (what === 'see') saw.push(await see(...with_))
         else if (what === 'held') saw.push(held())
+        else if (what === 'said') saw.push(await told(...with_))
+        else if (what === 'afresh') { history.replaceState(null, '', first); if (window.given.again) await asked('again'); else return { saw, reload: i } }
         else if (what !== 'again') await asked(what, ...with_)
         else if (window.given.again) await asked('again')
         else return { saw, reload: i }
@@ -591,7 +602,14 @@ async function walk(tab, steps, trouble) {
     press: async ([place, keys]) => { const e = await ready(place); if (!e) throw new Error(`"${place.press}" can't be pressed.`); await press(e, keys) },
     // A button that can't be pressed is one way to not send something.
     try: async ([place]) => { const e = await ready(place); if (e) await press(e) },
-    tick: async ([place, on, keys]) => { const e = await hand(place); if ((await tab.evaluate((p) => look.on(p), place)) !== on) await press(e, keys, 'Space') },
+    tick: async ([place, on, keys]) => {
+      const e = await hand(place)
+      const is = () => tab.evaluate((p) => look.on(p), place)
+      const was = await is()
+      if (was !== on) await press(e, keys, 'Space')
+      // One that was neither may need another press. Any other isn't looked for again: its line may be gone now, and rightly.
+      if (was === undefined && (await is()) !== on) await press(e, keys, 'Space')
+    },
     type: async ([place, text]) => { const e = await hand(place); await e.focus(); await e.fill(text) },
     choose: async ([place, option, nth]) => {
       const at = await tab.evaluate((x) => look.choice(...x), [place, option, nth])
@@ -600,6 +618,7 @@ async function walk(tab, steps, trouble) {
       await e.focus()
       await e.selectOption({ index: at })
     },
+    back: () => tab.goBack(),
     key: ([key]) => tab.keyboard.press(key),
     size: ([width, height]) => tab.setViewportSize({ width, height }),
     measure: async () => { await tab.evaluate(() => look.see()); return tab.evaluate(() => look.measure()) },
@@ -607,7 +626,7 @@ async function walk(tab, steps, trouble) {
     follow: async ([place]) => { await (await hand(place)).click(); return tab.evaluate(() => look.landed()) },
   }
   const looks = ['measure', 'tabs', 'follow']
-  const inside = ['be', 'change', 'again', 'see', 'held']
+  const inside = ['be', 'change', 'again', 'afresh', 'see', 'said', 'held']
   const plain = (why) => why.split('\n')[0].replace(/^[\w.]+: (Error: )?/, '')
   for (let i = 0; i < steps.length; i++) {
     const [what, ...with_] = steps[i]
@@ -625,6 +644,8 @@ async function walk(tab, steps, trouble) {
 }
 
 /** One message in, one answer out: {dir, start, address, steps}, or {texts} to have these put in the order a browser gives them. */
+const LATE = 'The browser had not opened the page after 30 seconds, so the page was not looked at, and nothing is known to be wrong with it. Try again when this computer has less to do. If it is the same then, something that the page starts with never ends.'
+
 export async function main() {
   let text = ''
   for await (const part of process.stdin.setEncoding('utf8')) text += part
@@ -645,6 +666,7 @@ export async function main() {
     if (why) return say({ needs: why })
     const tab = await (await browser.newContext({ locale: 'en-US', reducedMotion: 'reduce' })).newPage()
     const trouble = []
+    let late = false
     const broken = [] // the first file that can't be made says more than all that goes wrong without it
     const home = new URL(at).origin
     tab.on('pageerror', (e) => trouble.push(e.message.split('\n')[0]))
@@ -660,7 +682,8 @@ export async function main() {
       broken.push(r.status() < 500 ? `${pathname} is not there` : undefined)
       if (r.status() >= 500) broken[broken.length - 1] = (await r.text().catch(() => '')).split('\n')[0] || `${pathname} can't be given`
     })
-    await tab.goto(`${at}${at.includes('?') ? '&' : '?'}given-look`, { waitUntil: 'load', timeout: 30000 })
+    await tab.goto(`${at}${at.includes('?') ? '&' : '?'}given-look`, { waitUntil: 'load', timeout: 30000 }).catch((e) => { if (e.name !== 'TimeoutError') throw e; late = true })
+    if (late && !broken.length && !trouble.length) return say({ needs: LATE }) // which says nothing about what the page shows
     let not
     if (!broken.length && !trouble.length) await offered(tab).catch((e) => { not = e.message })
     not = broken.find((x) => x) ?? trouble[0] ?? not
@@ -709,6 +732,7 @@ BEGIN
   WHILE i < JSON_LENGTH(names->'$.fill') DO CALL given_try_run(JSON_UNQUOTE(JSON_EXTRACT(names, CONCAT('$.fill[', i, ']')))); SET i = i + 1; END WHILE;
   IF names->'$.learns' = TRUE THEN CALL given_try_run('CALL given_learn()'); END IF;
   SET foreign_key_checks = 1, @given_trying = NULL, @given_adding = IF(a->'$.do' = CAST('"add"' AS JSON), a->>'$.set', '');
+  DELETE FROM given_try_gone; -- what a change before this one removed is not gone since this one began
   CALL given_try_change(names, me, a, run);
   -- What "mine" is depends on who is looking.
   IF CHAR_LENGTH(names->>'$.start') > 0 THEN CALL given_try_run(REPLACE(names->>'$.start', '?', IF(me = 0, 'NULL', me))); END IF;
@@ -724,9 +748,9 @@ DELIMITER ;
 pub struct Released { name: str, version: str, can: str, on: str, sha256: str }
 pub fn released() -> Vec<Released> {
     [
-        Released { name: "postgres", version: "0.1.0", can: "rules keeping", on: "", sha256: "acdf41704b491c3ddfb3ff3a285f8bf3e241cd79e196b394c357de1409fb7675" },
-        Released { name: "sqlite", version: "0.1.0", can: "rules keeping", on: "", sha256: "434ace66f9d9d113fee5895fbe9bbcf5b4fa10541ec9c54cb992ddb41b8bab1a" },
-        Released { name: "svelte", version: "0.2.0", can: "rules pages running", on: "typescript", sha256: "f76998b87988a2347f25cfc981d99ac0ee3cf1278ba6fe77c121b12ba9816660" },
-        Released { name: "typescript", version: "0.1.0", can: "rules keeping", on: "", sha256: "aa1544775d889e7fa38ee9612e0a39ea29eacada0bb2efafbbba3b8d75c317fb" }
+        Released { name: "postgres", version: "0.1.0", can: "rules keeping", on: "", sha256: "a3b14cdbf5a67b80bdbafadec9d3a5293f76e2e9b30b1cd674fdb4794471f399" },
+        Released { name: "sqlite", version: "0.1.0", can: "rules keeping", on: "", sha256: "897c21054c0ccb5999c7b06d0648b7ea49b2b31bbc445f92f0b5eb80b394d83a" },
+        Released { name: "svelte", version: "0.2.0", can: "rules pages finding running hiding", on: "typescript", sha256: "b179f78bac4a1d316ca7ce4dee6450b9f6aa883b44a3b80b53f77ac634069c74" },
+        Released { name: "typescript", version: "0.1.0", can: "rules finding keeping hiding serving asking", on: "", sha256: "d92a2130db7877588aa51e1b3d0d3057f43f2929e2d006aa950e238439fff18c" }
     ]
 }

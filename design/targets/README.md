@@ -64,6 +64,8 @@ A target does any of these, and says which. It can build on another: Svelte brin
 
 - **Patterns decide little.** They can repeat, leave out, and choose by kind. Anything more is worked out by Given, once, for everyone.
 - **They are text, not a program.** They need nothing installed, and getting one from somebody else doesn't run their code when files are written.
+- **People choose the names, and a target's own give way.** Somebody may call a sum "total", and so may a file that the target copies. A target says which names are its own,
+  in `ours`, and which words its language keeps, in `reserved`. `«safe camel name»` is then `total_`, only where the two would meet, and everybody else still finds it as `total`.
 - **Files that never change** go beside them, such as what generated TypeScript needs to run.
 
 **Or as a program,** for what isn't a matter of wording, by the message there is today. Taking turns in MySQL is probably one. A target can use patterns for most parts and a program for one.
@@ -98,8 +100,8 @@ Keep everything in Postgres.
 - **A part that isn't there is refused,** and so is one its target can't do, before anything is written.
 - **With one target there is nothing to say.** `given add svelte` is enough.
 
-`given build` and `given run` read this file and refuse what is wrong in it, and `given read app.build.given` and `given fmt app.build.given` work as for any other. Several
-targets in one app are only read and refused so far: that they can't be put together yet is said before anything is written.
+`given build` and `given run` read this file and refuse what is wrong in it, and `given read app.build.given` and `given fmt app.build.given` work as for any other. A page
+in one target with a server in another works: [server.md](server.md). A section, or a button of the server, in a target of its own is only read and refused so far, before anything is written.
 
 **The glue comes from the sentences.** They say what goes from one part to another: which lists it reads, which changes it may ask for, with which fields, and the reasons it can be
 refused for. Given works out that seam, and both sides are written from it, so neither has to know what the other is written in. Between a page and a server it is JSON over
@@ -111,7 +113,7 @@ can't get around a rule, whatever is wrong with it.
 **What is tried is the app as it was put together.** Each target is held to the seam by itself, so not every pair has to be tried, and then the parts someone chose are started
 together and go through the same changes as always.
 
-A server written from the sentences and Blood on a page have both been tried, in [a repair shop](../mix/README.md) with all of the above in it. They work, and aren't in Given yet.
+A server written from the sentences and Blood on a page have both been tried, in [a repair shop](../mix/README.md) with all of the above in it. They work. Of those, Given has the page beside a server, and TypeScript is the only server.
 
 ## Looks are the same thing
 
@@ -164,16 +166,19 @@ What isn't as good as it should be:
 
 ## What SQLite showed
 
-SQLite is written from [targets/sqlite](https://github.com/vibesdotdev/given-lang/tree/main/targets/sqlite): 334 lines of patterns, 83 of JavaScript that try the result in a real SQLite, and 108 of SQL that do the same where there is only `sqlite3`. That took the place of
-398 lines of Blood that wrote and tried it, and of 97 in the part that finds a SQLite for `given data`.
+SQLite is written from [targets/sqlite](https://github.com/vibesdotdev/given-lang/tree/main/targets/sqlite): 362 lines of patterns, 90 of JavaScript that try the result in a real SQLite, and 111 of SQL that do the same where there is only `sqlite3`. That took the place of
+445 lines of Blood that wrote and tried it, and of 97 in the part that finds a SQLite for `given data`.
 
 **A language of rules, and not of steps, needs no program either.** SQLite has no variables, so a rule is one condition inside a trigger. Patterns do that. What was missing:
 
 - **`«know at "OLD."»`,** a name for something from here on. In a trigger the same row is `OLD` before the change and `NEW` after it, and every pattern for a condition has to know which.
 - **Facts that code never asked for.** The table a list comes from, what a thing decides on, what a new row has where nobody said, whether a rule looks at anything
-  but the row itself, and whether anything happens by itself at all.
+  but the row itself, whether anything happens by itself at all, and whether a value has to be worked out or is simply there.
+- **The rules in the order of a database.** Code asks the rules one after another. In a database they are there already, so what refuses comes first (`logic.held`), and what
+  happens at a time is apart (`logic.timed`), as something else has to run that.
 
-**What is written isn't the same to the letter.** It means the same: every sample that can be read does what its sentences say. Some helpers have other names, and the views `given_refused` and `given_tells` are always there.
+**What is written stayed the same to the letter,** for every sample and example, and for more than a thousand other programs, most of them made at random. A round, in which every list is brought
+up to date before anything acts, is one trigger with a line or two from each rule: `joined`, `acted`, `broken` and `refused` say what each kind of rule puts there, and most put nothing.
 
 **Two programs for one thing are two to keep the same.** Node, Bun and Deno run `try.mjs`, and `try.sh` is for a computer with only `sqlite3`, which takes about half as long again. A target can say
 that with [`otherwise`](folder.md). Both were asked the same for every sample, and answered the same.

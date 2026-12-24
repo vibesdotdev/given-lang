@@ -81,6 +81,19 @@ test('numbers are tried on both sides of every sum', () => {
   expect(one('A line has a price number and a tax number.\nThere are never lines where their price plus their tax is less than their price.', 'There are never').status).toBe('broken')
 })
 
+test('a number that can\'t be kept is refused, and it says what is wrong with it', async () => {
+  const at = dir()
+  expect(build(read('A line has a price number.\nGet the total price of lines as takings.'), 'typescript', at).wrong).toBeUndefined()
+  const app = await import(join(at, 'index.ts'))
+  const said = (price: unknown) => { app.lines.add({ price }); return [price, app.lines.rows.length, app.refusal.value] }
+  for (const x of [1.5, '3', null]) expect(said(x)).toEqual([x, 0, 'Numbers here are whole, such as 1 or 2.'])
+  for (const x of [1e21, Infinity, -(2 ** 53)]) expect(said(x)).toEqual([x, 0, 'That makes a number too big to go on with.'])
+  expect(said(NaN)).toEqual([NaN, 1, '']) // what could not be worked out is left out
+  expect(app.lines.rows[0].price).toBe(0)
+  expect(said(2 ** 53 - 1)).toEqual([2 ** 53 - 1, 2, ''])
+  expect(said(1)).toEqual([1, 2, 'That makes a number too big to go on with.']) // the total
+})
+
 test('numbers that get too big to count in', () => {
   const s = 'A cell has a size number and a big flag.\nGet cells with big equals true as big cells.\nWhenever a cell is added to big cells, set size of that cell to its size times 4000000000 and set size of that cell to its size times 4000000000.\nOnly add a cell when its size is more than 1000000.'
   expect(one(s, 'The sentences')).toMatchObject({ status: 'holds', story: expect.stringContaining('counting no further than') })
@@ -96,6 +109,7 @@ test('running out of room is an answer of its own, and nothing is built on it', 
   const cli = run()
   expect(cli.code).toBe(1)
   expect(cli.out).toContain('GAVE UP')
+  expect(cli.out).toContain(`To try up to ten times as much: given check ${file} --take-longer`)
   expect(cli.out).not.toContain('written')
   const asked = run('--even-if-unsure')
   expect(asked.out).toMatch(/GAVE UP[^]*behaves as the sentences say in all [1-9]/)
