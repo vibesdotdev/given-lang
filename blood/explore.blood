@@ -11,7 +11,7 @@ const VAST_CHANGES: u64 = 300000
 /// What there is to try with, for one whole check: counted and not timed, so that every computer finds the same. A change takes longer to
 /// try the more there is in a program, so it counts for more there.
 pub struct Purse { left: u64, longer: bool = false }
-pub const PURSE: u64 = 40000000 // some 10 seconds, on a slow computer
+const PURSE: u64 = 40000000 // some 10 seconds, on a slow computer
 /// Whoever asks for more of each thing has more time. And whoever says that it may take longer has ten times as much of all of it.
 pub fn Purse.new(scope: u64, longer: bool = false) -> Purse { Purse { left: PURSE * (if scope > 2 { scope } else { 1 }) * (if longer { 10 } else { 1 }), longer } }
 /// Hands out part of it. What is not used comes back with `back`.
