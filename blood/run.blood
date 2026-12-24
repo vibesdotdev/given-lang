@@ -84,9 +84,11 @@ priv fn rebuilt(k: given.english.Kit, beside: Option<Together>, path: str, dir: 
         }
         let lock = lock_of(path)?
         let known = check_file(path, spec, mut lock, upto, false, false, p, mut out)?
-        if known == .Holds { lock.statements = given.english.meanings_of(spec)? }
+        // Running it is how someone tries what they said. What nobody could settle is said first, and isn't in the way. What breaks is.
+        let fine = known == .Holds || known == .Unsure
+        if fine { lock.statements = given.english.meanings_of(spec)? }
         save(path, lock)?
-        if known == .Holds {
+        if fine {
             let new = New { right: true }
             let b = if beside is .Some(t) { let x = t.build(path, spec, dir, mut lock, upto)?; new.page = x.page.any_new(); new.server = x.server.any_new(); x.all() }
                 else { given.english.build(spec, .Kit { kit: k.clone() }, "$dir/${k.name}", mut lock, upto, "$dir/.given/${k.name}", given.english.own_patterns(folder_of(path), k.name)?)? }
@@ -94,7 +96,9 @@ priv fn rebuilt(k: given.english.Kit, beside: Option<Together>, path: str, dir: 
             if !b.wrong.is_empty() { fail Halt { why: "${p.with(31, "What ${if beside is .Some(t) { t.said() } else { k.name }} wrote does not do what the sentences say:")}\n${b.wrong}" } }
             if !b.broken.is_empty() { fail Halt { why: "${p.with(31, "What ${k.name} would write can't be made into an app:")}\n  ${b.broken}" } }
             save(path, lock)?
+            let unsure = out.unsure.clone()
             out = Printed {}
+            for x in unsure { out.line(x) }
             for x in unsettled_in(spec, lock) { out.line("${p.with(33, "not in the app yet")}  Statement $x") }
             for f in b.edited { out.line("${p.with(33, "left alone")}  $f: it was edited by hand") }
             if !b.untried.is_empty() { out.line("${p.with(33, "not tried")}  ${b.untried}") }

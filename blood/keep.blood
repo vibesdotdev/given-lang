@@ -233,7 +233,7 @@ pub fn check_all(spec: Spec, mut lock: Lock, upto: u64, locks: Vec<(str, Lock)>,
     let settles = (!spec.rules.is_empty() || (spec.guards.any { g => !g.m.settled }) || !spec.refuses.is_empty() || !spec.everys.is_empty()) && !skip.contains(FINISH)
     let key = if settles { slice_key(c, given.Reach.everything(m), "\"settles\"", 0, upto, "")? } else { "" }
     let old = lock.kept(key)
-    if old is .Some(v) { if v.stale(among) || (longer && v.short_looked()) { old = .None } }
+    if old is .Some(v) { if v.stale(among) || (longer && (v.short_looked() || stopped_looking(v))) { old = .None } }
     if settles && old.is_none() { jobs.push(spec.settling()?); of.push(.None) }
     let purse = given.Purse.new(upto, longer)
     let found = given.check_together(jobs, upto, mut purse)
@@ -388,6 +388,7 @@ fn Json.verdict(mut j: Json, v: given.Verdict) {
         j.count("changes", v.changes)
         if !v.title.starts_with("Example") { j.key("upto"); let u = std.bytes.Bytes.new(); v.upto.show(mut u); j.raw(std.text.from_utf8_lossy(u)) }
         if !v.gave_up.is_empty() { j.texts("why", v.gave_up); if !v.among.is_empty() { j.says("among", v.among) }; j.close('}'); return }
+        if v.proven { j.key("proven"); j.flag(true) }
         j.numbers("needs", v.needs)
         if v.more { j.key("more"); j.raw("true") }
         if v.title.starts_with("The sentences finish") { j.numbers("idle", v.idle) }
@@ -489,7 +490,7 @@ pub fn Lock.read(text: str) -> Lock fails { given.Odd } {
             title: "", holds, gave_up: if status == "gave up" { strs(x, "why")? } else { [] }, why: if status == "careful" { "seeing" } else if tried { "" } else { given.text_of(x, "why")? },
             situations: if tried { given.number(given.need(x, "situations")?)?.to_u64() } else { 0 }, changes: if tried { given.number(given.need(x, "changes")?)?.to_u64() } else { 0 },
             upto: if given.member(x, "upto") is .Some(u) { upto_of(u)? } else { given.Upto {} },
-            more: given.member(x, "more").is_some(), among: if given.member(x, "among").is_some() { given.text_of(x, "among")? } else { "" }, needs: strs(x, "needs")?, idle: strs(x, "idle")?, story: strs(x, "story")?, blame: strs(x, "blame")?, suggest: strs(x, "suggest")?, careful: strs(x, "careful")?,
+            more: given.member(x, "more").is_some(), among: if given.member(x, "among").is_some() { given.text_of(x, "among")? } else { "" }, needs: strs(x, "needs")?, idle: strs(x, "idle")?, story: strs(x, "story")?, blame: strs(x, "blame")?, suggest: strs(x, "suggest")?, careful: strs(x, "careful")?, proven: given.member(x, "proven").is_some(),
         }))
     } }
     if given.need(v, "built")? is .Object { keys, values } { for i in 0..keys.len() {

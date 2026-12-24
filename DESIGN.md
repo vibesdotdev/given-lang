@@ -38,7 +38,8 @@ only the first is good news:
   They are chosen from what the sentences compare and add up, so that both sides of every limit are reached.
 - **broken**, with the shortest story that breaks it.
 - **gave up**, with why: there was too much to try, or the sentences go on adding for ever. That is not a yes. `given build`
-  builds nothing then, unless told `--even-if-unsure`, and never builds what is broken.
+  builds nothing then, unless told `--even-if-unsure`, and never builds what is broken. `given run` goes on, as that is how
+  someone tries an app, and says first which sentence nobody could settle.
 
 How much a whole check may try is fixed, and counted in changes, not in seconds, so every computer finds the same. Every
 promise has an equal share. One that had too little is tried with one of each thing, which finds the short ways to break it,
@@ -93,6 +94,16 @@ A mistake in the logic could prove anything, so `tests/prove.test.ts` attacks it
 random, and sees whether the checker can break what was proved. And it takes changes the machine made and asks the solver whether each could
 have come out as it did.
 
+**That the sentences finish, and never disagree,** takes no solver. [blood/finish.blood](https://github.com/vibesdotdev/given-lang/tree/main/blood/finish.blood) sees it from what each "whenever" looks at and changes:
+
+- When none of them adds anything, what is removed runs out. When a field is only ever set to one thing, it changes at most once. So then they finish.
+- What a change sets off goes in rounds. If nothing that is due in a round changes what something else due looks at, any order gives the same.
+  What a guard asks counts as looked at, and so does how many there are.
+
+Where one of these isn't so, situations are tried as before. If there are too many, they are tried again with only the fields that matter to this and without what only makes
+fewer of them possible. If that holds, all of it does. If that finds something, it may not be possible, so then it still gives up. Even what is proved is tried a little, as that finds
+sentences that never do anything. `blood/finish_tests.blood` tries them on programs made at random, and what is proved may never break.
+
 What a proof does not cover:
 
 - **The code that is made.** That is tried with every change up to a small number, as before, and not proved.
@@ -100,7 +111,6 @@ What a proof does not cover:
   and MySQL take whatever is in one transaction. What can still get past that is under [one change at a time](#one-change-at-a-time).
 - **What was there already.** It starts from nothing. `given data` looks for what breaks a promise in a database that you have.
 - **Numbers past 9007199254740991.** To the solver whole numbers have no end. Generated code refuses larger ones.
-- **That the sentences finish,** and don't depend on their order. That is still tried with a few of each.
 - **Totals.** A promise can compare how many there are with any amount. It can't yet say anything about the total of a field.
 
 ## The program as it is now

@@ -144,7 +144,8 @@ test "with too much to try, each promise has its share, and none is said to hold
     let all = tried(chain(30, true), 9000000)?.0
     assert all.len() == 30
     assert all[0].holds && all[1].holds
-    assert !all[29].holds
+    assert !all[28].holds
+    assert all[29].proven // that they finish takes no trying
     for v in all {
         if v.holds { continue }
         assert v.gave_up.len() == 2 && v.situations > 0
@@ -188,7 +189,8 @@ test "taking longer finishes what gave up" {
     assert given.check_together(job, 2, mut long)[0].holds
 }
 test "one that is much larger than the others gets all that they leave" {
-    let m = given.Machine.new(lower(read([File { path: "/app.given", text: chain(5, true) }], "/app.given", [])?))?
+    let m = given.Machine.new(lower(read([File { path: "/app.given", text: "${chain(5, true)}Whenever a bond is removed, if the number of all bonds is more than 0, remove all bonds.\n" }], "/app.given", [])?))?
+    assert !m.surely_settles() // or it would take nothing
     let large = given.Job { m: m.clone(), promise: .None }
     let alone = given.Purse { left: 50000000 }
     assert given.check_together([large.clone()], 2, mut alone)[0].holds

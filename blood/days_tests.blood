@@ -49,10 +49,16 @@ test "what midnight replaces, with what belongs to it, is the same whichever goe
     for v in all { assert v.holds }
 }
 test "what midnight adds without taking anything away is found" {
-    let all = found("${SHIFTS}Whenever a shift is added to past shifts, add a note with shift equals that shift and text equals \"late\".\nThere are never notes with text equals \"late\".\n")?
+    let all = found("${SHIFTS}Only add a shift when its day is today.\nWhenever a shift is added to past shifts, add a note with shift equals that shift and text equals \"late\".\nThere are never notes with text equals \"late\".\n")?
     assert all.any { v => v.status() == "broken" && v.story.any { x => x.starts_with("it becomes") } }
 }
 test "two sentences that disagree at midnight are still found" {
     let all = found("${SHIFTS}Whenever a shift is added to past shifts, set text of notes to \"a\".\nWhenever a shift is added to past shifts, set text of notes to \"b\".\n")?
     assert all.any { v => v.why == "order" }
+}
+test "what is refused at midnight is found by trying, also where it can be seen that the rest finishes" {
+    let all = found("Today is the day in \"Europe/Amsterdam\".\nA shift has a day date and a done flag.\nGet shifts whose day is before today as past shifts.\nWhenever a shift is added to past shifts, mark that shift as done.\nOnly change done of a shift when its day is today.\n")?
+    assert all.any { v => v.why == "midnight" && !v.proven }
+    let fine = found("Today is the day in \"Europe/Amsterdam\".\nA shift has a day date and a done flag.\nGet shifts whose day is before today as past shifts.\nWhenever a shift is added to past shifts, mark that shift as done.\n")?
+    assert fine.any { v => v.proven && v.holds }
 }
