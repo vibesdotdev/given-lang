@@ -41,7 +41,8 @@ function app(files: Record<string, string>, target = 'tiny') {
   const address = async (ms?: number) => { await until(`an address in ${said()}`, () => /is at http/.test(said()), ms); return /is at (http\S+)/.exec(said())![1]! }
   return { at, env, add, start, said, address, wrong: () => readFileSync(join(at, 'wrong'), 'utf8'), says: (text: string) => appendFileSync(join(at, 'app.given'), `${text}\n`), run: (...more: string[]) => given(['run', 'app.given', ...more], at, env) }
 }
-const page = async (at: string) => { try { return await (await fetch(at)).text() } catch { return '' } }
+/** What is there, or nothing when nothing answers any more. */
+const page = async (at: string) => { try { return await (await fetch(at)).text() } catch (e) { if (/ECONNRE|ConnectionRe|Unable to connect|socket/.test(`${(e as { code?: string }).code} ${e}`)) return ''; throw e } }
 
 describe('running an app', () => {
   test('it is built, started and shown, changes with the sentences, and stays as it was when one is wrong', async () => {
@@ -85,6 +86,35 @@ describe('running an app', () => {
     const x = app(tiny({ install: ['node', '-e', "require('fs').appendFileSync('got', 'x')"], installs: 'got' }))
     for (const _ of [1, 2]) { writeFileSync(join(x.at, 'said'), ''); const p = x.start(); const at = await x.address(); p.kill(9); await until('its end', async () => (await page(at)) === '') }
     expect(readFileSync(join(x.at, 'out/app/got'), 'utf8')).toBe('x')
+  }, 60000)
+
+  // Vite does the first of these, to see whether the port is free. It was once taken for the app.
+  test('its address is said once there is a page, and not when something only opens the port', async () => {
+    const x = app(tiny({}, `import { createServer } from 'node:http'
+import net from 'node:net'
+process.stdin.on('end', () => process.exit()).resume()
+const port = Number(process.argv[2])
+const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+const opened = net.createServer((c) => c.destroy())
+await new Promise((r) => opened.listen(port, '0.0.0.0', r))
+await wait(300)
+await new Promise((r) => opened.close(r))
+await wait(500)
+const from = Date.now()
+createServer((_, r) => { r.statusCode = Date.now() - from < 500 ? 503 : 200; r.end(r.statusCode === 200 ? 'here' : 'not yet') }).listen(port, '127.0.0.1')
+`))
+    x.start()
+    expect(await page(await x.address())).toBe('here')
+  }, 60000)
+  test('when no page comes, that is said, and it is still there when one does', async () => {
+    const x = app(tiny({}, `import { createServer } from 'node:http'
+process.stdin.on('end', () => process.exit()).resume()
+const from = Date.now()
+createServer((_, r) => { r.statusCode = Date.now() - from < 24000 ? 500 : 404; r.end('x') }).listen(Number(process.argv[2]), '127.0.0.1')
+`))
+    x.start()
+    await x.address(50000)
+    expect(x.said()).toMatch(/There is no page at http:\S+ yet, which is where tiny said the app would be: it answers with 500\. I keep trying\.\napp is at/)
   }, 60000)
 
   test('what goes wrong is said', () => {
