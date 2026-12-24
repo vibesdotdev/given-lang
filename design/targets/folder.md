@@ -36,6 +36,7 @@ A key that means nothing is refused too, as a misspelt one would otherwise do no
 | `program` | what is asked `"generate"` when there are no patterns, and `"try"` always, as [DESIGN.md](../../DESIGN.md#targets-from-anywhere) says. It starts with something installed: `["node", "./try.mjs"]` |
 | `otherwise` | other ways to run the `program`, for when what it needs isn't there: `[{ "needs": ["deno"], "program": ["deno", "run", "./try.mjs"] }]`. The first whose `needs` are all installed is used |
 | `tell` | a pattern whose text goes to the program as `"told"` with every `"try"`, such as what the written code calls things |
+| `most` | how many changes it is tried with at most, for a program that is slow at it, such as `1000`. Without it that is 4,000, and with either a quarter more from further away |
 | `needs` | what has to be installed: a `program`, others that do as well (`or`), the `least` version, its `name` for people, and where it is `from` |
 | `run` | how to start what it wrote, below |
 | `asking` | what it writes in place of `files` when a server has the rules. Only with `asking` in `can`. What builds on it gets this too |

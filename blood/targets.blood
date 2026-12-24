@@ -31,6 +31,7 @@ pub struct Serving { files: Vec<Wrote>, tries: Vec<str>, run: Running }
 pub struct Looking { start: Vec<str> = [], address: str = "", as_run: bool = false }
 pub struct Kit {
     name: str, version: str, can: Vec<str>, form: i64 = 0, keeps: Vec<str> = [], on: Vec<BuiltOn> = [], patterns: str = "", files: Vec<Wrote> = [], program: Vec<str> = [], otherwise: Vec<Instead> = [], tell: str = ""
+    most: Option<u64> = .None, // how many changes it is tried with, for one that is slow at it
     inside: bool = false, // what writes it is still part of Given
     needs: Vec<NeededProgram> = [], run: Option<Running> = .None, look: Option<Looking> = .None
     asking: Vec<Wrote> = [], serve: Option<Serving> = .None // what is written in place of `files` when a server has the rules, and how it is one
@@ -220,7 +221,7 @@ pub fn read_kit(all: Vec<File>, at: str, called: str) -> Kit fails { Stopped } {
     if std.text.trim(text).is_empty() { fail p.wrong("there is no $MANIFEST in it, or it is empty. That says what a target is.") }
     let v = std.json.decode_value_bytes(text, 32) ?? { fail p.wrong("its $MANIFEST is not JSON.") }
     let me = MANIFEST
-    p.only(v, "name version form can keeps ways on patterns files program otherwise tell inside needs run look asking serve says", me)?
+    p.only(v, "name version form can keeps ways on patterns files program otherwise tell most inside needs run look asking serve says", me)?
     let k = Kit { name: p.text(v, "name", me)?, version: p.text(v, "version", me)?, can: p.texts(v, "can", me)?, keeps: p.texts(v, "keeps", me)?, at: at.clone(), all: all.clone() }
     if !is_target_name(k.name) { fail p.wrong("its \"name\" is \"${k.name}\". It should be small letters, numbers and -, such as \"my-target\".") }
     p.name = k.name.clone()
@@ -273,6 +274,11 @@ pub fn read_kit(all: Vec<File>, at: str, called: str) -> Kit fails { Stopped } {
     }
     k.tell = p.text(v, "tell", me)?
     if !k.tell.is_empty() && !k.has_pattern(k.tell) { fail p.wrong("it wants to \"tell\" its program what ${k.tell} writes, and there is no such pattern.") }
+    if given.member(v, "most") is .Some(x) {
+        let n = given.number(x) ?? 0
+        if n < 1 { fail p.wrong("\"most\" should be how many changes it is tried with at most, such as 1000.") }
+        k.most = .Some(n.to_u64())
+    }
     k.inside = p.yes(v, "inside", me)?
     let words = k.program.clone()
     for o in k.otherwise { words.append_move(o.program.clone()) }

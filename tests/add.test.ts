@@ -40,6 +40,7 @@ describe('what a target says it is', () => {
     ['a way that no sentence can say', mine({ ways: { 'component.list': ['big, bright'] } }), /"big, bright" can't be a way to show a list/],
     ['a pattern that is not there', { ...mine({ patterns: 'patterns', files: [{ write: 'a.ts', by: 'gone' }] }), 'mine/patterns/it.ts': '' }, /a\.ts is written by gone, and there is no such pattern in patterns/],
     ['a broken pattern', { ...mine({ patterns: 'patterns', files: [{ write: 'a.ts', by: 'it' }] }), 'mine/patterns/it.ts': '«each x in y»' }, /mine: The pattern it has something that doesn't end/],
+    ['how many changes it is tried with', mine({ most: 0 }), /"most" should be how many changes it is tried with at most, such as 1000/],
     ['a file outside', mine({ files: [{ write: '../a.ts', copy: 'mine.py' }] }), /it wants to write \.\.\/a\.ts, and it is outside the folder/],
     ['a file for Git', mine({ files: [{ write: 'x/.GIT/hooks/post-commit', copy: 'mine.py' }] }), /what is in \.git can make Git run things/],
     ['a file Windows has a use for', mine({ files: [{ write: 'aux.ts', copy: 'mine.py' }] }), /Windows has another use/],

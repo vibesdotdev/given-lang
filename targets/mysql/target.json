@@ -6,6 +6,7 @@
   "patterns": "patterns",
   "program": ["sh", "./try.sh"],
   "tell": "try-names",
+  "most": 1000,
   "needs": [{ "program": "mysql", "name": "MySQL", "from": "https://dev.mysql.com/downloads/mysql/" }],
   "files": [
     { "write": "tables/_given.sql", "by": "own-file" },

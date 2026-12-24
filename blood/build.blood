@@ -358,7 +358,8 @@ fn Spec.shown(s: Spec) -> str { let out = ""; for p in s.page { if p.m is .Text(
 /// `server`: where the server is that a page asks, which is then held to them together with it.
 fn Spec.held(s: Spec, target: Target, dir: str, upto: u64, most: u64, server: str = "", side: Side = .Whole) -> Held needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, Untried, given.Odd, std.sys.IoError } {
     let c = lower(s)
-    let near = given.Machine.new(c)?.cases(upto, most, false)
+    let enough = if target is .Kit { kit } { std.num.min(most, kit.most ?? most) } else { most }
+    let near = given.Machine.new(c)?.cases(upto, enough, false)
     if near.all.is_empty() && s.does_something() { return Held { cases: 0, wrong: NOTHING } }
     let near_many = near.all.len()
     let held = s.held_in(c, target, dir, near, server, side)?
@@ -366,7 +367,7 @@ fn Spec.held(s: Spec, target: Target, dir: str, upto: u64, most: u64, server: st
     // What removes several at once can go wrong at the third and not at the second. There are too many situations with that much in them to try
     // them all, so this goes from one to the next at random, always the same way.
     let far = given.Machine.new(c)?.wander(upto + 1)
-    let some = std.num.min(most / 4, std.num.max(near_many, 250)) // no more work than the first, unless that was nothing much
+    let some = std.num.min(enough / 4, std.num.max(near_many, 250)) // no more work than the first, unless that was nothing much
     if far.all.len() > some { // from all along the way, as there is little at the start
         let spread: Vec<given.Case> = []
         for i in 0..some { spread.push(far.all[i * far.all.len() / some].clone()) }
