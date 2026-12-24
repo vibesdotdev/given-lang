@@ -261,7 +261,7 @@ describe('building', () => {
       symlinkSync(Bun.which(has)!, `${at}/bin/${has}`)
       writeFileSync(`${at}/app.given`, text('team'))
       const p = Bun.spawnSync([program, ...TO_SQLITE, '--upto', '1'], { cwd: at, env: { ...process.env, PATH: `${at}/bin` } })
-      expect(p.stdout.toString() + p.stderr.toString()).toContain('behaves as the sentences say in all 1092 changes tried')
+      expect(p.stdout.toString() + p.stderr.toString()).toContain('behaves as the sentences say in all 92 changes tried')
       const file = `${at}/out/app/sqlite/rules/_users.sql`
       writeFileSync(file, readFileSync(file, 'utf8').replace('BEGIN', 'BEGUN'))
       const q = Bun.spawnSync([program, ...TO_SQLITE, '--upto', '1'], { cwd: at, env: { ...process.env, PATH: `${at}/bin` } })

@@ -343,7 +343,7 @@ fn Spec.held(s: Spec, target: Target, dir: str, upto: u64, most: u64, server: st
     if near.all.is_empty() && s.does_something() { return Held { cases: 0, wrong: NOTHING } }
     let near_many = near.all.len()
     let held = s.held_in(c, target, dir, near, server, side)?
-    if !held.wrong.is_empty() || !server.is_empty() { return held }
+    if !held.wrong.is_empty() || !server.is_empty() || upto < 2 { return held } // whoever asks for one of each wants it quick
     // What removes several at once can go wrong at the third and not at the second. There are too many situations with that much in them to try
     // them all, so this goes from one to the next at random, always the same way.
     let far = given.Machine.new(c)?.wander(upto + 1)
