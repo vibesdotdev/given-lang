@@ -470,11 +470,13 @@ priv fn Machine.settling(all: Machine, reach: Reach, scope: u64, rights: Vec<u64
                         let rest: Vec<u64> = []
                         for r in s.order { if fired.contains(m.rules[r].n) { did.push(r) } else { rest.push(r) } }
                         let ways: Vec<Vec<u64>> = if together.0 > 1 { orders(did) } else { [did.clone()] }
+                        // One whose "if" was not so, because of what another did first, would have done something if it had gone first.
+                        if together.0 > 1 { for r in rest { if (m.rules[r].so != Calc.And { of: [] }) { let one: Vec<u64> = [r]; for x in did { one.push(x) }; ways.push(move one) } } }
                         for first in ways { for backwards in [false, true] {
                             if together.0 < 2 && (!backwards || together.1 < 2) { continue }
                             seen.steps += 1
                             let order = first.clone()
-                            for r in rest { order.push(r) }
+                            for r in rest { if !first.contains(r) { order.push(r) } }
                             let how: str = match m.step(w, a, order, backwards) {
                                 .Ok { world: x, .. } => if x == world { continue } else { m.told(x) }
                                 .Full { world: x, .. } => if x is .Some(y) { if y == world { continue } else { m.told(y) } } else { continue } // too big to say
