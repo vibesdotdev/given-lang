@@ -57,10 +57,10 @@ function again(typing = false) {
     if (next === asked) return
     turnTo(next)
     follow()
-  }, typing ? Math.max(0, sent + PAUSE - Date.now()) : 0)
+  }, typing ? Math.max(0, sent + PAUSE - performance.now()) : 0)
 }
 function turnTo(next: string) {
-  sent = Date.now()
+  sent = performance.now()
   if (next === asked) return
   asked = next
   last = { ...last, turn: 0 } // each question has numbers of its own
