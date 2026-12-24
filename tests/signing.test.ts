@@ -507,7 +507,8 @@ describe('what nobody asks for, where only people who are signed in may ask', ()
 
 /** Builds it with Svelte, and starts it with the page as it is handed out. */
 function shown(x: ReturnType<typeof place>) {
-  const it = { url: '', first: '', built: '', open: undefined as Awaited<ReturnType<typeof browser>> }
+  const clock = join(x.at, 'clock')
+  const it = { later: (days: number) => writeFileSync(clock, new Date(Date.now() + days * 86_400_000).toISOString()), url: '', first: '', built: '', open: undefined as Awaited<ReturnType<typeof browser>> }
   let p: Bun.Subprocess | undefined, said = ''
   beforeAll(async () => {
     x.add()
@@ -525,7 +526,8 @@ const { signs: s } = await serve({ port: ${port}, file: ':memory:', page: 'dist'
 console.log('first:' + s.first() + ':')
 ` })
     it.url = `http://127.0.0.1:${port}`
-    p = Bun.spawn(['node', 'start.mjs'], { cwd: x.at, stdout: 'pipe', stderr: 'inherit' })
+    it.later(0)
+    p = Bun.spawn(['node', '--import', resolve('tests/clock.mjs'), 'start.mjs'], { cwd: x.at, env: { ...process.env, GIVEN_CLOCK: clock }, stdout: 'pipe', stderr: 'inherit' })
     void (async () => { for await (const part of p!.stdout as ReadableStream<Uint8Array>) said += new TextDecoder().decode(part) })()
     await until('a server', () => /first:.*:/.test(said))
     it.first = /first:(.*):/.exec(said)![1]!
@@ -579,8 +581,18 @@ describe('only people who are signed in', () => {
     await tab.getByRole('button', { name: 'Sign out' }).nth(0).click()
     await has(tab, 'You aren’t signed in')
     expect(await things(tab)).toBe(0)
+    // A page that nobody touches, until signing in has lasted its 30 days.
+    await tab.goto(`${url}/given/enter#${(await ada.ask({ do: 'press', button: 'invite person', id: bob })).links[0].link}`)
+    await tab.getByRole('button', { name: 'Come in as Bob' }).click()
+    await has(tab, 'Signed in as Bob')
+    it.later(29)
+    await Bun.sleep(16_000) // it looks every 15 seconds whose time is up
+    await has(tab, 'Signed in as Bob')
+    it.later(31)
+    await until('that his time is up', async () => (await tab.evaluate(() => document.body.innerText)).includes('You aren’t signed in'), 40_000)
+    expect(await things(tab)).toBe(0)
     expect(wrong).toEqual([])
-  }, 60_000)
+  }, 150_000)
 })
 
 describe('in a browser', () => {
