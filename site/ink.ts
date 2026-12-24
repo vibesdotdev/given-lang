@@ -51,7 +51,7 @@ export function ink(sentence: string, n: Names): string {
 export const sentencesOf = (text: string) => text.split('\n').map((x) => x.trim()).filter((x) => x && !x.startsWith('#'))
 
 const theme = createCssVariablesTheme({ name: 'given', variablePrefix: '--c-', fontStyle: false })
-const shiki = await createHighlighter({ themes: [theme], langs: ['typescript', 'svelte', 'sql', 'python', 'rust', 'bash', 'json'] })
+const shiki = await createHighlighter({ themes: [theme], langs: ['typescript', 'svelte', 'css', 'sql', 'python', 'rust', 'bash', 'json'] })
 /** Blood isn't known to Shiki. It is written so much like Rust that this colours it well. */
 export const LANGS: Record<string, string> = { sh: 'bash', blood: 'rust', ts: 'typescript' }
 export const code = (text: string, lang: string) => /<code>([^]*)<\/code>/.exec(shiki.codeToHtml(text.trimEnd(), { lang: LANGS[lang] ?? lang, theme: 'given' }))![1]!

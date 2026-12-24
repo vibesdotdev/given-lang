@@ -1,7 +1,7 @@
 // Pages that somebody wrote by hand, in shapes that have nothing to do with what Given writes: tests/pages has one app in five ways. Each does what
 // the sentences say, so each has to pass. Then they are broken, and every time that has to be noticed, in words that say what is wrong.
 import { describe, expect, test } from 'bun:test'
-import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { delimiter, join, resolve } from 'node:path'
 import { compile } from 'svelte/compiler'
 import { givenToo } from './given'
@@ -53,6 +53,7 @@ describe.skipIf(!here)('a page written by hand', () => {
       ['index.html', '  form > *', '  article { position: relative } .all::after { content: ""; position: absolute; inset: 0 } article button, article label { position: relative; z-index: 1 }\n  form > *'],
       ['index.html', "${p.playing ? `<button data-key=\"rest ${p.id}\">Rest</button>` : ''}", '<button data-key="rest ${p.id}" ${p.playing ? \'\' : \'disabled\'}>Rest</button>'], // it is there, and can't be pressed
       ['index.html', "<b>${p.score.toLocaleString('en-US')}</b>", '<data value="${p.score}">${p.score.toLocaleString(\'de-DE\')}</data>'],
+      ['index.html', 'name="team" required', 'name="team"'], // then it is sent, refused, and said why
       ['index.html', '<strong id="many">0</strong>', '<strong><big-number id="many">0</big-number></strong>'], // a component of the web's own kind
       ['index.html', "  const $ =", "  customElements.define('big-number', class extends HTMLElement { connectedCallback() { this.attachShadow({ mode: 'open' }).innerHTML = '<span><slot></slot></span>' } })\n  const $ ="],
       ['index.html', '<h2 id="players">', '<details><summary>What is this?</summary><p>A club of 12 since 1899</p></details>\n  <p>Step 2 of 3</p>\n  <h2 id="players">'],
@@ -87,7 +88,7 @@ describe.skipIf(!here)('a page written by hand', () => {
     ['calls a choice something else', 'cards', ['index.html', '> member</label>', '> regular</label>'], /"Role" should let someone choose/],
     ['doesn\'t say why not', 'cards', ['index.html', 'role="alert"', ''], /nobody is told/],
     ['removes the first', 'cards', ['index.html', "'remove') remove(+id)", "'remove') remove(byName(world.players)[0].id)"], /[Pp]layers/],
-    ['lets a team be left open', 'cards', ['index.html', 'name="team" required', 'name="team"'], /sent with no team chosen/],
+    ['takes a team nobody chose', 'cards', ['index.html', '<option value="">Pick a team…', '<option value="${world.teams[0]?.id ?? \'\'}">Pick a team…'], /"Team"|no team chosen/],
     ['is too wide for a phone', 'cards', ['index.html', '  form > * { min-width: 0 }\n', ''], /cut off|wider/],
     ['keeps a refused tick', 'cards', ['index.html', '    listen(() => {'.trim(), 'listen(() => { if (refused) return $(\'why\').replaceChildren(refused)'], /should (not )?be ticked/],
 

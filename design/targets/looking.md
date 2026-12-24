@@ -38,7 +38,11 @@ change({ do: 'set', set: 'users', id: 1, with: { admin: true } }) // or add, rem
 What is added next gets the lowest `id` that is free. Time stands still but for a `tick`.
 
 That is all of it. The page Given writes in Svelte is started and asked like this too, by [svelte.mjs](../../blood/files/svelte.mjs), and has no other way in.
-[tests/pages](../../tests/pages) has five more, written by hand.
+[tests/pages](../../tests/pages) has five more, written by hand, and `tests/seen.test.ts` breaks those in more than 40 ways.
+
+Two pages that the patterns on `claude/svelte-patterns` make were tried once, and are not in the tests: the cards for `samples/repairs.given`, which passed as they are, and the same page in
+React. That one was refused for what its patterns leave out (a header that doesn't stay, and hides what a link goes to), and
+passed with that and the keeping of one's place for the keyboard added. For React, `now()` has to wait until it has drawn.
 
 ## What is looked for
 
