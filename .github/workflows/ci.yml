@@ -1,5 +1,5 @@
 # Every push is tested: the types, each test file on a machine of its own, the Blood program, real databases, and the
-# programs people would download.
+# programs people would download. What a change can't have broken is left out, so the website never waits for a Mac: .github/changed.sh.
 name: CI
 on:
   push:
@@ -8,7 +8,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ci-${{ github.event_name }}-${{ github.ref }}
+  # On main each has its own turn, or a later change to the website could end the tests of an earlier one to Given.
+  group: ci-${{ github.event_name }}-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -17,15 +18,25 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       tests: ${{ steps.list.outputs.tests }}
+      what: ${{ steps.what.outputs.what }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with: { fetch-depth: 0 }
+      # On main since what was there before, and elsewhere since it left main. Asked for by hand, or without that, everything.
+      - id: what
+        env: { BEFORE: '${{ github.event.before }}' }
+        run: |
+          if [ "$GITHUB_REF" = refs/heads/main ]; then from=$BEFORE; else from=$(git merge-base origin/main HEAD || true); fi
+          if [ "$GITHUB_EVENT_NAME" != workflow_dispatch ] && [ -n "$from" ] && git diff --no-renames --name-only "$from" HEAD > "$RUNNER_TEMP/changed"; then what=$(.github/changed.sh < "$RUNNER_TEMP/changed"); else what=programs; fi
+          echo "what=$what" | tee -a "$GITHUB_OUTPUT"
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.4.5 }
-      - run: bun install --frozen-lockfile
+      - run: bun install --frozen-lockfile && bun install --frozen-lockfile --cwd site
       - run: bun x --package typescript@6.0.3 tsc --noEmit --noUnusedLocals
       # A new test file is run without anyone having to add it here. The databases have a job of their own.
       - id: list
-        run: echo "tests=$(ls tests/*.test.ts | grep -v databases | sed 's|tests/||; s|\.test\.ts||' | jq -Rsc 'split("\n") - [""]')" >> "$GITHUB_OUTPUT"
+        env: { WHAT: '${{ steps.what.outputs.what }}' }
+        run: echo "tests=$(ls tests/*.test.ts | grep -v databases | if [ "$WHAT" = site ]; then grep -x tests/site.test.ts; else cat; fi | sed 's|tests/||; s|\.test\.ts||' | jq -Rsc 'split("\n") - [""]')" >> "$GITHUB_OUTPUT"
 
   test:
     needs: types
@@ -42,6 +53,8 @@ jobs:
         with: { bun-version: 1.4.5 }
       - run: .github/install-blood.sh
       - run: bun install --frozen-lockfile
+      - if: matrix.name == 'site'
+        run: bun install --frozen-lockfile --cwd site
       - if: matrix.name == 'prove' # a solver, which is all that makes proofs possible
         run: python3 -m venv /tmp/z3 && /tmp/z3/bin/pip install -q z3-solver==5.5.0.0 && echo "GIVEN_SOLVER=/tmp/z3/bin/z3" >> "$GITHUB_ENV"
       - if: matrix.name == 'look'
@@ -52,7 +65,8 @@ jobs:
       - run: bun test tests/${{ matrix.name }}.test.ts
 
   blood:
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork
+    needs: types # which is left out for what was tested when it was pushed, and so is this
+    if: needs.types.outputs.what != 'site'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -62,7 +76,8 @@ jobs:
       - run: ./given check samples/todo.given
 
   databases:
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork
+    needs: types # which is left out for what was tested when it was pushed, and so is this
+    if: needs.types.outputs.what != 'site'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -77,5 +92,6 @@ jobs:
       - run: tests/databases.sh bun test tests/together.test.ts # many clients at once
 
   binaries:
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork
+    needs: types # which is left out for what was tested when it was pushed, and so is this
+    if: needs.types.outputs.what == 'programs'
     uses: ./.github/workflows/binaries.yml
