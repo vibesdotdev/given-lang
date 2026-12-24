@@ -12,7 +12,7 @@ describe('building', () => {
 
   /** The program in a folder of its own, where it keeps its record of what was checked. */
   const kept = () => { const at = dir(); mkdirSync(at, { recursive: true }); return (text: string, ...words: string[]) => { writeFileSync(join(at, 'app.given'), text); return given([words[0] ?? 'check', 'app.given', ...words.slice(1)], at, { GIVEN_SOLVER: 'none' }) } }
-  const checked = (out: string) => out.split('\n').filter((l) => /^(holds|BREAKS|GAVE UP)/.test(l))
+  const checked = (out: string) => out.split('\n').filter((l) => /^(holds|always|BREAKS|GAVE UP)/.test(l))
   test('a rewording with the same meaning rebuilds and rechecks nothing', () => {
     const run = kept()
     expect(run(FULL, 'build', '--to', 'typescript').code).toBe(0)

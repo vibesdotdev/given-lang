@@ -109,6 +109,7 @@ test('running out of room is an answer of its own, and nothing is built on it', 
   const cli = run()
   expect(cli.code).toBe(1)
   expect(cli.out).toContain('GAVE UP')
+  expect(cli.out).toContain(`To try up to ten times as much: given check ${file} --take-longer`)
   expect(cli.out).not.toContain('written')
   const asked = run('--even-if-unsure')
   expect(asked.out).toMatch(/GAVE UP[^]*behaves as the sentences say in all [1-9]/)

@@ -36,7 +36,7 @@ be({ users: [{ id: 1, 'last-name': 'Lovelace', admin: false }] }, 1)
 change({ do: 'set', set: 'users', id: 1, with: { admin: true } }) // or add, remove, answer, press, tick
 ```
 
-What is added next gets the lowest `id` that is free. Time stands still but for a `tick`. If the sentences know what day it is, that is in there too:
+What is added next gets the lowest `id` that nobody has, or had since the change began. Time stands still but for a `tick`. If the sentences know what day it is, that is in there too:
 `today: [{ id: 1, day: '2028-02-28' }]`. Midnight is a `set` on it, and the page's own clock may not get in between.
 
 That is all of it. The page Given writes in Svelte is started and asked like this too, by [look.mjs](https://github.com/vibesdotdev/given-lang/blob/main/targets/svelte/look.mjs) in its target, and has no other way in.

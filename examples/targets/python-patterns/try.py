@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Goes through what Given wants tried with the Python that the patterns made: blood/build.blood says what the message is."""
-import importlib.util, json, os, sys
+import importlib.util, itertools, json, os, sys
 
 message = json.load(sys.stdin)
 sys.path.insert(0, message["dir"])
@@ -10,7 +10,7 @@ module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 from given import Refused
 app = module.Program()
-app.next_id = lambda rows: next(i for i in range(1, len(rows) + 2) if all(r["id"] != i for r in rows)) # as the message says
+app.next_id = lambda set, now: next(i for i in itertools.count(1) if i not in now.gone[set] and all(r["id"] != i for r in now.rows[set])) # as the message says
 
 def done(c):
     if c["do"] == "tick": return app.EVERY[c["every"]][1]
