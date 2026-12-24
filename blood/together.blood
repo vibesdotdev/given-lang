@@ -85,13 +85,14 @@ fn Together.build(t: Together, path: str, spec: given.english.Spec, dir: str, mu
     let key = given.english.told_key(spec, upto, now, edited)?
     let agrees: Option<given.english.Agreed> = .None
     let was = lock.built_for(t.page_in)
-    if was.agrees is .Some(a) { if a.key == key && !out.page.any_new() && !out.server.any_new() { agrees = .Some(a.clone()); out.page.cases = a.cases; out.page.unchanged = true } }
+    if was.agrees is .Some(a) { if a.key == key && !out.page.any_new() && !out.server.any_new() { agrees = .Some(a.clone()); out.page.cases = a.cases; out.page.missed = a.missed.clone(); out.page.unchanged = true } }
     if agrees.is_none() {
         let h = try { t.held(spec, "$aside/${t.page_in}", "$aside/${t.server_in}", upto)? } catch { given.english.Untried { why } => { out.page.untried = why; given.english.Held { cases: 0, wrong: "" } }, _ => ? }
         out.page.cases = h.cases
         out.page.wrong = h.wrong.clone()
+        out.page.missed = h.missed.clone()
         if h.wrong.is_empty() { out.page.broken = given.english.compiled(.Kit { kit: t.page.clone() }, "$aside/${t.page_in}", dir)?.wrong }
-        if h.wrong.is_empty() && out.page.untried.is_empty() && out.page.broken.is_empty() { agrees = .Some(given.english.Agreed { key: key.clone(), cases: h.cases }) }
+        if h.wrong.is_empty() && out.page.untried.is_empty() && out.page.broken.is_empty() { agrees = .Some(given.english.Agreed { key: key.clone(), cases: h.cases, missed: h.missed.clone() }) }
     }
     std.sys.Fs.remove_tree(aside)?
     if !out.page.wrong.is_empty() || !out.page.broken.is_empty() { return out }
@@ -140,7 +141,8 @@ fn Together.build_command(t: Together, path: str, spec: given.english.Spec, mut 
     for f in b.removed { out.line("  removed $f") }
     for f in b.edited { out.line("  ${p.with(31, "left alone")} $f: it was edited by hand.") }
     if !b.untried.is_empty() { fail Halt { why: "${p.with(1, "Written, but not tried.")} ${b.untried} With that in place, build again.", code: 2 } }
-    out.line("  together they behave as the sentences say in all ${b.cases} changes tried${if b.unchanged { p.dim(" (unchanged)") } else { "" }}")
+    out.line("  together they behave as the sentences say ${given.english.tried_said(b.cases, b.missed)}${if b.unchanged { p.dim(" (unchanged)") } else { "" }}")
+    for x in given.english.missed_said(b.missed) { out.line(x) }
     if !spec.sees.is_empty() { out.line("  ${p.with(1, "careful")} What someone may not see never leaves the server. But nobody can sign in yet, so it takes everyone for nobody, and under given run it believes whoever says who they are.") }
     out.line(p.dim("  given run starts them"))
 }

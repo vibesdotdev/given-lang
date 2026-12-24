@@ -104,7 +104,7 @@ pub enum Outcome { Ok { world: World, fired: Vec<u64>, together: (u64, u64) }, R
 pub fn Outcome.came(end: Outcome) -> Option<(World, Vec<u64>)> { match end { .Ok { world, fired, .. } => .Some((world.clone(), fired.clone())), .Full { world: .Some(world), fired, .. } => .Some((world.clone(), fired.clone())), _ => .None } }
 /// How many of each thing there may be, in the order of the things, and how far a number may get from zero by counting.
 pub struct Room { things: Vec<u64>, most: i64 = 0 }
-/// When sentences have not finished by now, they never will. Finishing takes a few rounds, and never this many things.
+/// When sentences have not finished by now, they never will. Finishing takes a few rounds, and never this many things more.
 const ROUNDS: u64 = 100
 priv const THINGS: u64 = 300
 
@@ -784,7 +784,7 @@ priv fn Machine.run(m: Machine, before: World, a: Change, order: Vec<u64>, backw
         seen.push(move at)
         if round == m.rounds / 2 { late = [] }
         let many = false
-        for t in 0..m.things.len() { if now.size(m, t) > THINGS { many = true } }
+        for t in 0..m.things.len() { if now.size(m, t) > before.size(m, t) + THINGS { many = true } }
         if round > m.rounds || many { return .Loop { fired: if late.is_empty() { fired.clone() } else { late.clone() }, grows: true } }
         round += 1
         prev = now.clone()

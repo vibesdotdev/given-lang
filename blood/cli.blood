@@ -307,7 +307,8 @@ priv fn build_file(path: str, spec: given.english.Spec, mut lock: given.english.
     if !b.untried.is_empty() { fail Halt { why: "${p.with(1, "Written, but not tried.")} ${b.untried} With that in place, build again.", code: 2 } }
     let c = given.english.compiled(target, at, folder_of(at))?
     if !c.wrong.is_empty() { fail Halt { why: "${p.with(31, "The rules do what the sentences say, but this can't be made into an app:")}\n  ${c.wrong}" } }
-    out.line("  behaves as the sentences say in all ${b.cases} changes tried${if b.unchanged { p.dim(" (unchanged)") } else { "" }}")
+    out.line("  behaves as the sentences say ${given.english.tried_said(b.cases, b.missed)}${if b.unchanged { p.dim(" (unchanged)") } else { "" }}")
+    for x in given.english.missed_said(b.missed) { out.line(x) }
     let browser = match target.writer() { .Kit { kit } => kit.does("pages") && !kit.can.contains("serving"), _ => false }
     if browser { if !spec.sees.is_empty() { out.line("  ${p.with(1, "careful")} It shows only what whoever is signed in may see, and that protects nothing: all of it is in the browser. Only a server can keep it from them.") } }
     if target is .Kit { kit } { if kit.run is .Some(r) { if !r.compiles.is_empty() { out.line(if c.asked { "  can be made into an app" } else { p.dim("  whether it can be made into an app was not tried, as what that takes is not here: given run gets it") }) } } }
@@ -334,7 +335,7 @@ priv fn look_file(spec: given.english.Spec, dir: str, upto: u64, p: Paint, mut o
 }
 priv fn looked_at(r: given.english.Looked, p: Paint, mut out: Printed) fails { Halt } {
     if !r.wrong.is_empty() { fail Halt { why: "${p.with(31, "The page does not show or do what the sentences say:")}\n${r.wrong}" } }
-    out.line("  shows what the sentences say in a browser, after all ${r.cases} changes tried, ${r.by_hand} of them by hand")
+    out.line("  shows what the sentences say in a browser, after ${r.cases} changes tried, ${r.by_hand} of them by hand")
 }
 
 /// Do what these words ask. How it went, as a program says it: 0 is well.

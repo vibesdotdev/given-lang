@@ -38,9 +38,13 @@ pub fn built_in(name: str) -> Option<Target> { match name { "blood" => .Some(.Bl
 /// Who does the writing: Given itself, when the target says that this is still so.
 fn Target.writer(t: Target) -> Target { if t is .Kit { kit } { if kit.inside { if built_in(kit.name) is .Some(b) { return b.clone() } } }; t.clone() }
 
-pub struct Built { written: Vec<str> = [], kept: u64 = 0, removed: Vec<str> = [], edited: Vec<str> = [], cases: u64 = 0, unchanged: bool = false, wrong: str = "", untried: str = "", broken: str = "" }
+/// What is said of the changes that were tried. "All" is only for when they came to both sides of every rule.
+pub fn tried_said(cases: u64, missed: Vec<str>) -> str { if missed.is_empty() { "in all $cases changes tried" } else { "in the $cases changes tried" } }
+/// And of the rules those did not settle.
+pub fn missed_said(missed: Vec<str>) -> Vec<str> { if missed.is_empty() { [] } else { let out = ["  Code that gets this wrong could go unnoticed here:"]; for x in missed { out.push("    $x") }; out } }
+pub struct Built { written: Vec<str> = [], kept: u64 = 0, removed: Vec<str> = [], edited: Vec<str> = [], cases: u64 = 0, unchanged: bool = false, wrong: str = "", untried: str = "", broken: str = "", missed: Vec<str> = [] }
 pub fn Built.any_new(b: Built) -> bool { !b.written.is_empty() || !b.removed.is_empty() }
-struct Held { cases: u64, wrong: str }
+struct Held { cases: u64, wrong: str, missed: Vec<str> = [] } // missed: the rules that were not tried on both sides of their edge, and why
 
 const NOTHING: str = "nothing could be tried, because no change in this program ever comes to an end"
 fn Spec.does_something(s: Spec) -> bool { !s.things.is_empty() || !s.buttons.is_empty() || !s.everys.is_empty() }
@@ -74,6 +78,7 @@ pub fn hold(spec: Spec, asked: Target, dir: str, upto: u64, most: u64 = 4000) ->
     let held = try { match target { .Blood => spec.held_in_blood(dir, upto)?, _ => spec.held(target, dir, upto, most)? } } catch { Untried { why } => { out.untried = why; Held { cases: 0, wrong: "" } }, _ => ? }
     out.cases = held.cases
     out.wrong = held.wrong.clone()
+    out.missed = held.missed.clone()
     out
 }
 
@@ -165,13 +170,14 @@ pub fn build(spec: Spec, target: Target, dir: str, mut lock: Lock, upto: u64, as
     let key = told_key(spec, upto, put.now, out.edited)?
     let agrees: Option<Agreed> = .None
     if was.agrees is .Some(a) { if a.key == key && out.written.is_empty() { agrees = .Some(a.clone()) } }
-    if agrees is .Some(a) { out.cases = a.cases; out.unchanged = true }
+    if agrees is .Some(a) { out.cases = a.cases; out.missed = a.missed.clone(); out.unchanged = true }
     else {
         let h = if held is .Some(x) { x.clone() } else { hold(spec, target, dir, upto)? }
         out.cases = h.cases
         out.wrong = h.wrong.clone()
+        out.missed = h.missed.clone()
         out.untried = h.untried.clone()
-        if h.wrong.is_empty() && h.untried.is_empty() { agrees = .Some(Agreed { key: key.clone(), cases: h.cases }) }
+        if h.wrong.is_empty() && h.untried.is_empty() { agrees = .Some(Agreed { key: key.clone(), cases: h.cases, missed: h.missed.clone() }) }
     }
     lock.now_built(Output { target: name.clone(), files: put.now.clone(), agrees })
     out
@@ -342,20 +348,30 @@ fn Spec.held(s: Spec, target: Target, dir: str, upto: u64, most: u64, server: st
     let near = given.Machine.new(c)?.cases(upto, enough, false)
     if near.all.is_empty() && s.does_something() { return Held { cases: 0, wrong: NOTHING } }
     let near_many = near.all.len()
-    let held = s.held_in(c, target, dir, near, server, side)?
-    if !held.wrong.is_empty() || !server.is_empty() || upto < 2 { return held } // whoever asks for one of each wants it quick
     // What removes several at once can go wrong at the third and not at the second. There are too many situations with that much in them to try
-    // them all, so this goes from one to the next at random, always the same way.
-    let far = given.Machine.new(c)?.wander(upto + 1)
-    let some = std.num.min(enough / 4, std.num.max(near_many, 250)) // no more work than the first, unless that was nothing much
-    if far.all.len() > some { // from all along the way, as there is little at the start
-        let spread: Vec<given.Case> = []
-        for i in 0..some { spread.push(far.all[i * far.all.len() / some].clone()) }
-        far.all = move spread
+    // them all, so this goes from one to the next at random, always the same way. Whoever asks for one of each wants it quick.
+    let far: Option<given.Cases> = .None
+    if server.is_empty() && upto > 1 {
+        let all = given.Machine.new(lower(s))?.wander(upto + 1)
+        let some = std.num.min(enough / 4, std.num.max(near_many, 250)) // no more work than the first, unless that was nothing much
+        if all.all.len() > some { // from all along the way, as there is little at the start
+            let spread: Vec<given.Case> = []
+            for i in 0..some { spread.push(all.all[i * all.all.len() / some].clone()) }
+            all.all = move spread
+        }
+        if !all.all.is_empty() { far = .Some(move all) }
     }
-    if far.all.is_empty() { return held }
-    let further = s.held_in(c, target, dir, far, server, side)?
-    Held { cases: held.cases + further.cases, wrong: further.wrong.clone() }
+    let missed = s.aimed(upto, false, mut near, far)?
+    let held = s.held_in(c, target, dir, near, server, side)?
+    held.missed = missed.clone()
+    if !held.wrong.is_empty() { return held }
+    let .Some(more) = far else { return held }
+    let further = s.held_in(c, target, dir, more, server, side)?
+    Held { cases: held.cases + further.cases, wrong: further.wrong.clone(), missed: move missed }
+}
+/// Has every rule tried on both sides of its edge, and says which can't be.
+fn Spec.aimed(s: Spec, upto: u64, one: bool, mut near: given.Cases, far: Option<given.Cases>) -> Vec<str> fails { given.Odd } {
+    given.Machine.new(lower(s))?.aim(upto, one, mut near, far).map { x => "statement ${x.n}: ${x.why}" }
 }
 /// These changes and no others.
 fn Spec.held_in(s: Spec, c: given.Core, target: Target, dir: str, all: given.Cases, server: str, side: Side) -> Held needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, Untried, given.Odd, std.sys.IoError } {
@@ -483,6 +499,7 @@ fn Spec.differs(s: Spec, m: given.Machine, x: given.Case, got: std.json.Value) -
 
 fn Spec.held_in_blood(s: Spec, dir: str, upto: u64) -> Held needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Untried, given.Odd, std.sys.IoError } {
     let all = given.Machine.new(lower(s))?.cases(upto, 1500, true)
+    let missed = s.aimed(upto, true, mut all, .None)?
     let many = all.all.len()
     if many == 0 && s.does_something() { return Held { cases: 0, wrong: NOTHING } }
     write("$dir/conform_tests.blood", s.blood_tests(all)?)?
@@ -493,7 +510,7 @@ fn Spec.held_in_blood(s: Spec, dir: str, upto: u64) -> Held needs { std.sys.Env,
         let ran = in_blood(["run", "main.blood"], dir)?
         if !ran.ok || ran.out != shown { return Held { cases: many, wrong: "running it says ${std.json.encode<str>(first(std.text.trim("${ran.out}${ran.err}"), 1000))}, not ${std.json.encode<str>(shown)}" } }
     }
-    Held { cases: many, wrong: "" }
+    Held { cases: many, wrong: "", missed: move missed }
 }
 fn in_blood(args: Vec<str>, dir: str) -> Ran needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Untried } {
     let home = "${std.sys.Env.var("HOME") ?? ""}/.blood/bin/blood"

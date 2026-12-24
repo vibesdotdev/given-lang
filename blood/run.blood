@@ -102,7 +102,8 @@ priv fn rebuilt(k: given.english.Kit, beside: Option<Together>, path: str, dir: 
             for x in unsettled_in(spec, lock) { out.line("${p.with(33, "not in the app yet")}  Statement $x") }
             for f in b.edited { out.line("${p.with(33, "left alone")}  $f: it was edited by hand") }
             if !b.untried.is_empty() { out.line("${p.with(33, "not tried")}  ${b.untried}") }
-            out.line("${p.with(32, if first { "built" } else { "built again" })}  $path${if b.untried.is_empty() { ", which does what it says in all ${b.cases} changes tried" } else { "" }}")
+            out.line("${p.with(32, if first { "built" } else { "built again" })}  $path${if b.untried.is_empty() { ", which does what it says ${given.english.tried_said(b.cases, b.missed)}" } else { "" }}")
+            for x in given.english.missed_said(b.missed) { out.line(x) }
             std.sys.Stdio.write_out(out.text)?
             return new
         }

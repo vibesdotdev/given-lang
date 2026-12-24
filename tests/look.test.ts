@@ -44,7 +44,7 @@ function looked(text: string): { at: string; cases: number; byHand: number } {
   writeFileSync(join(at, 'app.given'), text)
   const r = given(['build', 'app.given', ...LOOK, '--even-if-unsure'], at)
   expect(r).toMatchObject({ code: 0, err: '' })
-  const [, cases, byHand] = /shows what the sentences say in a browser, after all (\d+) changes tried, (\d+) of them by hand/.exec(r.out)!.map(Number)
+  const [, cases, byHand] = /shows what the sentences say in a browser, after (\d+) changes tried, (\d+) of them by hand/.exec(r.out)!.map(Number)
   before.set(text, { at: copied(at, dir()), cases: cases!, byHand: byHand! })
   return { at, cases: cases!, byHand: byHand! }
 }

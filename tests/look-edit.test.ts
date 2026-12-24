@@ -58,7 +58,7 @@ test.skipIf(!open)('a form that changes something wrong is caught', async () => 
   mkdirSync(at, { recursive: true })
   writeFileSync(join(at, 'app.given'), SAID)
   const r = given(['build', 'app.given', ...LOOK], at)
-  expect([r.code, r.err, r.out]).toEqual([0, '', expect.stringMatching(/shows what the sentences say in a browser, after all \d+ changes tried/)])
+  expect([r.code, r.err, r.out]).toEqual([0, '', expect.stringMatching(/shows what the sentences say in a browser, after \d+ changes tried/)])
   const missed: string[] = []
   const left = [...MISTAKES]
   const next = async () => {
@@ -98,7 +98,7 @@ test.skipIf(!open)('a form to change what someone doesn\'t see is looked at as t
   mkdirSync(at, { recursive: true })
   writeFileSync(join(at, 'app.given'), HIDING)
   const r = given(['build', 'app.given', ...LOOK], at)
-  expect([r.code, r.err, r.out]).toEqual([0, '', expect.stringMatching(/shows what the sentences say in a browser, after all \d+ changes tried/)])
+  expect([r.code, r.err, r.out]).toEqual([0, '', expect.stringMatching(/shows what the sentences say in a browser, after \d+ changes tried/)])
   const path = join(at, 'out', FORM)
   const was = readFileSync(path, 'utf8')
   const wrong = was.replace('$issues.find', '$all_issues.find')

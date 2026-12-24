@@ -83,7 +83,7 @@ export type Verdict = { title: string; status: 'holds' | 'careful' | 'broken' | 
 export const check = (s: Spec, upto = 2, about = '') => ask<{ results: Verdict[] }>({ ask: 'check', ...about_(s), upto, about }).results
 
 export type Lock = { text: string }
-export type Held = { cases: number; wrong?: string; untried?: string }
+export type Held = { cases: number; wrong?: string; untried?: string; missed?: string[] }
 export type Built = Held & { written: string[]; kept: number; removed: string[]; edited: string[]; unchanged: boolean }
 /** Writes what a target makes, whatever the checks would say of the program, and holds it to the sentences. Remembers in `lock` what it did. */
 export function build(s: Spec, to: string, out: string, lock: Lock = { text: '' }, upto = 2): Built {
