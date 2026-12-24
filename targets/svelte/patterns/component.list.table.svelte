@@ -1,0 +1,78 @@
+«show says as about»
+<script lang="ts">
+  «brought»
+</script>
+
+<section class="wide«if below» below«end»" aria-labelledby="«id»">
+  <h«level» id="«id»">«html label»</h«level»>
+  <!-- Where it is narrow, these are not drawn as a table, and then only their roles still say that it is one. -->
+  <!-- svelte-ignore a11y_no_redundant_roles -->
+  <table role="table" aria-labelledby="«id»">
+    <thead role="rowgroup">
+      <tr role="row">
+        «if first»
+        <th role="columnheader">«html first.label»</th>
+        «end»
+        «each c in rest»
+        <th role="columnheader"«show c as side»>«html c.label»</th>
+        «end»
+        «if controls»
+        <th role="columnheader"><span class="heard">«html page.words.actions»</span></th>
+        «end»
+      </tr>
+    </thead>
+    <tbody role="rowgroup">
+      {#each $«show list as list»«if order»«show order as sorted»«end» as «camel thing» («camel thing».id)}
+      <tr role="row"«if not first» id="«show row»"«end»>
+        «if first»
+        <th role="rowheader" scope="row" id="«show row»">«show first as cell»</th>
+        «end»
+        «each c in rest»
+        <td role="cell"«show c as side»><span class="label">«html c.label»</span> «show c as cell»</td>
+        «end»
+        «if controls»
+        <td role="cell" class="does">
+          «each c in controls»
+          «if c.only»{#if $«show c.only as list».some((x) => x.id === «camel thing».id)}«end»«show c as control»«if c.only»{/if}«end»
+          «end»
+        </td>
+        «end»
+      </tr>
+      {:else}
+      <tr role="row"><td role="cell" class="nothing" colspan="99">«html page.words.nothing»</td></tr>
+      {/each}
+    </tbody>
+  </table>
+</section>
+
+<style>
+  @layer given {
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: .625rem .75rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
+    :is(th, td):first-child { padding-left: 0; }
+    :is(th, td):last-child { padding-right: 0; }
+    thead th { padding-block: .375rem; color: var(--quiet); font-size: .8125rem; font-weight: 600; vertical-align: bottom; }
+    tbody th { font-weight: 600; }
+    .amount { text-align: right; font-variant-numeric: tabular-nums; }
+    .does { text-align: right; }
+    .does > :global(*) { margin: .125rem 0 .125rem .5rem; }
+    .label { display: none; }
+    table:has(.nothing) thead { display: none; }
+    .nothing { border-top: 1px solid var(--line); color: var(--quiet); }
+    .heard { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+    /* Too narrow for columns: each line is by itself, and says what its values are. */
+    @container (max-width: 34rem) {
+      thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+      table, tbody { display: block; }
+      tbody { border-top: 1px solid var(--line); }
+      tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(45%); gap: .125rem 1rem; padding: .75rem 0; border-bottom: 1px solid var(--line); }
+      tbody :is(th, td, .amount) { display: block; grid-column: 1; padding: 0; border: 0; text-align: left; }
+      .label { display: inline; margin-right: .375rem; color: var(--quiet); }
+      /* Beside the rest while there is room, as in a list. */
+      tbody .does { grid-column: 2; grid-row: 1 / span 20; align-self: center; display: flex; flex-direction: column; align-items: stretch; gap: .5rem; }
+      tbody .does:has(:global(label)) { grid-column: 1 / -1; grid-row: auto; flex-flow: row wrap; align-items: center; padding-top: .375rem; }
+      .does > :global(*) { margin: 0; }
+    }
+  }
+</style>

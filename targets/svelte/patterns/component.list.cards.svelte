@@ -1,0 +1,47 @@
+«show says as about»
+<script lang="ts">
+  «brought»
+</script>
+
+<section class="wide«if below» below«end»" aria-labelledby="«id»">
+  <h«level» id="«id»">«html label»</h«level»>
+  <ul role="list" class="cards">
+    {#each $«show list as list»«if order»«show order as sorted»«end» as «camel thing» («camel thing».id)}
+    <li>
+      «if first»
+      <strong id="«show row»">«show first as cell»</strong>
+      «end»
+      «if rest»
+      <dl«if not first» id="«show row»"«end»>
+        «each c in rest»
+        <div><dt>«html c.label»</dt> <dd>«show c as cell»</dd></div>
+        «end»
+      </dl>
+      «end»
+      «if controls»
+      <div class="does">
+        «each c in controls»
+        «if c.only»{#if $«show c.only as list».some((x) => x.id === «camel thing».id)}«end»«show c as control»«if c.only»{/if}«end»
+        «end»
+      </div>
+      «end»
+    </li>
+    {:else}
+    <li class="nothing">«html page.words.nothing»</li>
+    {/each}
+  </ul>
+</section>
+
+<style>
+  @layer given {
+    .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap: 1rem; border: 0; }
+    li { display: flex; flex-direction: column; align-items: stretch; gap: .75rem; padding: 1.125rem 1.25rem; border: 1px solid var(--line); border-radius: calc(var(--corner) * 1.5); background: var(--card); }
+    strong { font-size: 1.125rem; line-height: 1.3; }
+    dl { flex: 1; display: grid; align-content: start; gap: .5rem; }
+    dl > div { display: block; }
+    dt { font-size: .8125rem; line-height: 1.4; }
+    .does { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: auto; padding-top: .25rem; }
+    .does :global(button) { flex: 1 1 auto; }
+    .nothing { grid-column: 1 / -1; border-style: dashed; background: none; }
+  }
+</style>

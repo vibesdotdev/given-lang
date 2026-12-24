@@ -34,6 +34,10 @@ cell.ref = «if to.shown»{$«show to as list».find((x) => x.id === «safe came
 cell = {«safe camel thing».«camel name»}
 sorted.text = .toSorted((a, b) => a.«camel by».localeCompare(b.«camel by»))
 sorted = .toSorted((a, b) => «if down»b.«camel by» - a.«camel by»«else»a.«camel by» - b.«camel by»«end»)
+# Amounts are under each other in a table, to be compared.
+side.number =  class="amount"
+side.count =  class="amount"
+side = «""»
 control.press = <button aria-describedby="«show row»" onclick={() => «show button as button»(«safe camel thing».id)}>«html label»</button>
 control.change = «show field as change»
 

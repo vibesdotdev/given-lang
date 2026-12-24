@@ -1,10 +1,11 @@
 {
   "name": "svelte",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "form": 3,
   "can": ["rules", "pages", "running"],
   "on": { "typescript": { "version": "0.1", "at": "logic" } },
   "patterns": "patterns",
+  "ways": { "component.list": ["cards", "table"] },
   "files": [
     { "write": "«pascal x.called».svelte", "by": "component", "each": "x in page.pieces" },
     { "write": "layout.css", "copy": "files/layout.css" },

@@ -17,7 +17,7 @@ fn Spec.reads_fact(s: Spec, r: Reads) -> given.patterns.Fact {
 }
 
 /// A page that is being told, from top to bottom. Its lists and forms are also told by themselves, for a target with a file for each.
-/// `ways`: how a list is shown, where somebody said: "cards" is of the kind list.cards, which has to have a pattern of its own.
+/// `ways`: how a list is shown, where a look says otherwise than its sentence: "cards" is of the kind list.cards, which has a pattern of its own.
 struct Telling { s: Spec, titles: Vec<str>, ids: Vec<str>, used: Vec<str> = [], lists: Vec<given.patterns.Fact> = [], forms: Vec<given.patterns.Fact> = [], pieces: Vec<given.patterns.Fact> = [], ways: Vec<(str, str)> = [], reads: Reads = Reads {} }
 
 fn id_for(title: str) -> str {
@@ -80,7 +80,7 @@ fn lined(mut out: Vec<given.patterns.Fact>, mut line: Vec<given.patterns.Fact>, 
     out.push(.Of([("kind", fact("line")), ("below", .Yes(below)), ("parts", .Many(line.clone()))]))
     line.clear()
 }
-fn Telling.way(d: Telling, set: str) -> str { for w in d.ways { if w.0 == set { return "list.${w.1}" } }; "list" }
+fn Telling.way(d: Telling, set: str, said: str) -> str { let way = said.clone(); for w in d.ways { if w.0 == set { way = w.1.clone() } }; if way == "list" { way } else { "list.${way.replace(" ", "-")}" } }
 fn Telling.id_of(d: Telling, title: str) -> str { d.ids[d.titles.find_index({ t => t == title }) ?? 0].clone() }
 /// A button or a link, and nothing for the rest.
 fn Telling.pressed(d: Telling, at: u64) -> Option<given.patterns.Fact> {
@@ -102,7 +102,7 @@ fn Telling.one(mut d: Telling, at: u64, below: bool, level: u64) -> Option<given
         .Value { field, set } => { let f = field_in(d.s.table(set), field); d.reads.list(set); d.reads.field(d.s, f); .Some(.Of([("kind", fact("value")), ("below", .Yes(below)), ("field", d.s.field_fact(f)), ("list", d.s.list_fact(set))])) }
         .Links => .Some(.Of([("kind", fact("links")), ("below", .Yes(below)), ("sections", .Many(d.titles.map { t => given.patterns.Fact.Of([("title", fact(t)), ("id", fact(d.id_of(t)))]) }))]))
         .Form { thing, .. } => { let called = d.named("add $thing"); let x = d.s.form_fact(m, called, below); d.forms.push(x.clone()); d.pieces.push(x.clone()); .Some(x) }
-        .Show { set, .. } => { let called = d.named(set); let x = d.s.show_fact(m, called, level, below, d.way(set)); d.lists.push(x.clone()); d.pieces.push(x.clone()); .Some(x) }
+        .Show { set, way, .. } => { let called = d.named(set); let x = d.s.show_fact(m, called, level, below, d.way(set, way)); d.lists.push(x.clone()); d.pieces.push(x.clone()); .Some(x) }
         _ => .None
     }
 }
@@ -127,10 +127,11 @@ fn Spec.only_fact(s: Spec, of: str, shown: str, t: Thing) -> given.patterns.Fact
 /// `all`: everything there is of the same thing. `first`: what says which one a line is about, or nothing when the first column can't,
 /// and `rest` are the other columns.
 fn Spec.show_fact(s: Spec, m: Meaning, called: str, level: u64, below: bool, way: str) -> given.patterns.Fact {
-    let .Show { set, fields, order } = m else { return NO }
+    let .Show { set, fields: as_said, title, order, .. } = m else { return NO }
     let t = s.table(set)
     let said: Vec<Meaning> = [m.clone()]
-    let named = fields.is_empty() || names_it(t, fields[0])
+    let fields = title_first(t, as_said, title)
+    let named = fields.is_empty() || title_at(t, as_said, title).is_some()
     let first = if named { s.column_fact(t, if fields.is_empty() { .Field { name: "id" } } else { fields[0].clone() }) } else { NO }
     let rest = fields.slice(if named && !fields.is_empty() { 1 } else { 0 }, fields.len()).map { c => s.column_fact(t, c) }
     let controls: Vec<given.patterns.Fact> = []
@@ -181,7 +182,7 @@ fn Spec.head_fact(s: Spec) -> given.patterns.Fact {
     if any { .Of(out) } else { NO }
 }
 /// What a page says that no sentence is about. Given looks for these too.
-fn page_words() -> given.patterns.Fact { .Of([("yes", fact("yes")), ("no", fact("no")), ("nothing", fact("Nothing here.")), ("choose", fact("Choose one")), ("sections", fact("Sections"))]) }
+fn page_words() -> given.patterns.Fact { .Of([("yes", fact("yes")), ("no", fact("no")), ("nothing", fact("Nothing here.")), ("choose", fact("Choose one")), ("sections", fact("Sections")), ("actions", fact("Actions"))]) }
 /// `refuses`: there is something it may say no to. `clock`: things happen by themselves as time passes. `places`: where things are
 /// kept, and `asks` is what something else has to answer.
 pub fn Spec.page_facts(s: Spec, ways: Vec<(str, str)> = []) -> given.patterns.Fact {

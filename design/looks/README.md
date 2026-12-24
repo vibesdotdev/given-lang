@@ -31,7 +31,7 @@ Show customers as a table with name, phone and the number of repairs, sorted by 
 ```
 
 - **"As" and a word.** "As a list" was always one way of many. Which others there are depends on the target, so reading keeps the word, and building refuses one that nobody has,
-  before anything is written: *Statement 26 shows customers as tiles, and nothing here can. There are list, cards and table.*
+  before anything is written: *Statement 26 shows customers as tiles, and nothing here can. What there is: a list, cards and a table.*
 - **The title** says which one a line or a card is about. It is the first thing after "with", if that can tell one from another, unless a sentence says `as the title`.
   A picture is to be said in the same way, once there are pictures: `with photo as the picture`.
 - **A target says which ways it has** in target.json, and has a pattern for each: `"ways": { "component.list": ["cards", "table"] }`, for component.list.cards.svelte. That is held to be so when
@@ -100,4 +100,8 @@ comes to. In Svelte that is one more file, `look.css`, which only says what `--p
 
 ## What it can't do yet
 
-See the end, which is kept up to date with what is built.
+Only part 1, and a way of your own from part 2, are built. The rest above is what is meant to come.
+
+- A component of your own can't be named in a sentence.
+- Nothing can be said about colours, type, space or corners. That is still `page.css`.
+- There are no pictures, so a card has none.

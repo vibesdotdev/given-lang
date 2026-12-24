@@ -197,7 +197,7 @@ pub fn read_kit(all: Vec<File>, at: str, called: str) -> Kit fails { Stopped } {
     if std.text.trim(text).is_empty() { fail p.wrong("there is no $MANIFEST in it, or it is empty. That says what a target is.") }
     let v = std.json.decode_value_bytes(text, 32) ?? { fail p.wrong("its $MANIFEST is not JSON.") }
     let me = MANIFEST
-    p.only(v, "name version form can keeps on patterns files program tell inside needs run look says", me)?
+    p.only(v, "name version form can keeps ways on patterns files program tell inside needs run look says", me)?
     let k = Kit { name: p.text(v, "name", me)?, version: p.text(v, "version", me)?, can: p.texts(v, "can", me)?, keeps: p.texts(v, "keeps", me)?, at: at.clone(), all: all.clone() }
     if !is_target_name(k.name) { fail p.wrong("its \"name\" is \"${k.name}\". It should be small letters, numbers and -, such as \"my-target\".") }
     p.name = k.name.clone()
@@ -227,6 +227,13 @@ pub fn read_kit(all: Vec<File>, at: str, called: str) -> Kit fails { Stopped } {
     for f in k.all { if k.pattern_in(f.path) is .Some(x) {
         try { let _ = if x == "small" { given.patterns.read_small(f.text)?.len() } else { given.patterns.read_pattern(x, f.text)?.parts.len() }; } catch { Stopped { why } => fail p.wrong(why) }
     } }
+    if given.member(v, "ways") is .Some(w) {
+        let .Object { keys, values } = w else { fail p.wrong("\"ways\" should say which there are of what: {\"component.list\": [\"cards\", \"table\"]}.") }
+        for i in 0..keys.len() { for x in p.texts(w, keys[i], "\"ways\"")? {
+            if way_called(x.split(" ")) != .Some(x.clone()) { fail p.wrong("\"$x\" can't be a way to show a list, as no sentence can say it.") }
+            if !k.has_pattern("${keys[i]}.${x.replace(" ", "-")}") { fail p.wrong("it says it can show a list as ${way_said(x)}, and there is no pattern ${keys[i]}.${x.replace(" ", "-")}.") }
+        } }
+    }
     k.files = p.wrote(v, k, "files", me)?
     k.program = p.words(v, "program", me)?
     k.tell = p.text(v, "tell", me)?
@@ -366,7 +373,7 @@ fn Kit.every(k: Kit, mut out: Vec<(str, Vec<File>)>) {
 fn Kit.written(k: Kit, spec: Spec, own: Vec<File>, ways: Vec<(str, str)>) -> Vec<File> fails { Stopped } {
     let all: Vec<(str, Vec<File>)> = []
     k.every(mut all)
-    made_from(all, own, spec.all_facts(ways))?
+    made_from(all, if k.does("pages") { spec.with_ways(all, own, ways)? } else { own.clone() }, spec.all_facts(ways))?
 }
 fn Kit.units(k: Kit, spec: Spec, own: Vec<File>, ways: Vec<(str, str)>) -> Vec<File> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd } {
     if !k.files.is_empty() { return held_inside(k.written(spec, own, ways)?, k.name)? }

@@ -120,7 +120,7 @@ fn Lifter.walk(mut l: Lifter, p: u64, id: u32, row: Option<Row>, mut fields: Vec
             let shown: Vec<Column> = []
             l.walk(p, b.body, .Some(Row { name, set: s.clone(), within: s.set.clone() }), mut shown, mut walked)
             if shown.len() == 1 { if shown[0] is .Field { name: only } { if only == "id" { shown.clear() } } } // how a list says who is in it, when no sentence does
-            l.meanings.insert(at, .Show { set: s.set.clone(), fields: shown, order }) ?? {}
+            l.meanings.insert(at, .Show { set: s.set.clone(), way: l.way.clone(), fields: shown, title: "", order }) ?? {}
         }
         .IfBlock(b) => { // {#if $activeUsers.some((x) => x.id === user.id)}
             if row is .Some(r) {
@@ -139,11 +139,14 @@ fn Lifter.walk(mut l: Lifter, p: u64, id: u32, row: Option<Row>, mut fields: Vec
             if e.kind == .SvelteHead { l.head(p, e.fragment); return }
             let name = l.said(e.name)
             let from = l.meanings.len()
+            let way = l.way.clone()
+            if name == "table" { l.way = "table" } else if among(name, "ul ol") { l.way = if among("cards", l.attribute_text(p, e.attributes, "class") ?? "") { "cards" } else { "list" } }
             if e.kind == .Component { for i in 0..l.pages.len() { if l.pages[i].name == name { l.component(i, mut walked); return } } }
             if !(e.kind == .Regular && l.element(p, id, name, e, row)) {
                 l.walk_all(p, l.pages[p].c.siblings(e.attributes), row, mut fields, mut walked)
                 l.walk(p, e.fragment, row, mut fields, mut walked)
             }
+            l.way = way
             if row.is_none() && e.kind == .Regular { l.place(p, id, name, e, from) }
         }
         _ => {}
