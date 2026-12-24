@@ -60,7 +60,7 @@ test "what is refused at midnight is found by trying, also where it can be seen 
     let all = found("Today is the day in \"Europe/Amsterdam\".\nA shift has a day date and a done flag.\nGet shifts whose day is before today as past shifts.\nWhenever a shift is added to past shifts, mark that shift as done.\nOnly change done of a shift when its day is today.\n")?
     assert all.any { v => v.why == "midnight" && !v.proven }
     let fine = found("Today is the day in \"Europe/Amsterdam\".\nA shift has a day date and a done flag.\nGet shifts whose day is before today as past shifts.\nWhenever a shift is added to past shifts, mark that shift as done.\n")?
-    assert fine.any { v => v.proven && v.holds }
+    assert fine.all { v => v.holds && !v.proven } // something waits for midnight, so this is tried as well
 }
 test "what is only so after midnight is not said to be mended by refusing it" {
     let start = "Today is the day in \"Europe/Amsterdam\".\nA shift has a day date.\nOnly add a shift when its day is today.\nOnly change day of a shift when its day is today.\n"

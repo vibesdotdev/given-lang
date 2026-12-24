@@ -53,6 +53,16 @@ test "what only looks harmless is tried" {
     assert !sure("Only change late of a user when it is active.\nWhenever a team is added, remove all users.\nWhenever a team is added, mark all users as late.\n")?
 }
 
+test "nobody can say no to midnight" {
+    let cards = "Today is the day in \"Europe/Amsterdam\".\nA card has a day date.\nGet cards whose day is before today as late cards.\n"
+    let asked = [("Refuse anything that leaves more than 1 late cards.\n", false, false), ("Whenever a card is added to late cards, remove that card.\n", false, true), ("Refuse anything that leaves more than 1 cards.\n", true, true), ("Only add a card when its day is today.\nRefuse anything that leaves more than 1 cards.\n", true, true)]
+    for x in asked {
+        let v = given.check_settles(machine("$cards${x.0}")?, 2, [], mut given.Purse.new(2))
+        assert v.proven == x.1
+        assert v.holds == x.2
+    }
+}
+
 priv const HAPPENS: str = "a user is removed|a user becomes active|a user becomes not late|a user is removed from active users|a team is removed|a team is added to busy teams|a team is removed from busy teams|a session is removed|a session is added|a session becomes old"
 priv const TO_USER: str = "remove sessions with user equals that user|mark sessions with user equals that user as old|mark that user as late|remove users with team equals that user's team"
 priv const TO_TEAM: str = "remove users with team equals that team|mark users with team equals that team as late|mark users with team equals that team as not active"
@@ -60,21 +70,33 @@ priv const TO_SESSION: str = "mark that session's user as active|mark that sessi
 priv const TO_ANY: str = "remove all late users|mark all sessions as not old|remove all old sessions|mark all idle users as late|remove all active users|mark all users as active|mark all active users as not late|remove all empty teams|add a session with user equals 1"
 priv const IF_SO: str = "||, if the number of all old sessions is more than 0|, if the number of all users is less than 2"
 priv const SAYS_NO: str = "Only remove a user when it is not late.|Only remove a user when it has no sessions.|Only remove a session when it is old.|Only remove a session when its user is in active users.|Only change late of a user when it is active.|Only change old of a session when the number of all sessions is less than 2.|Only change active of a user when it has no sessions.|Refuse anything that leaves more than 1 active users.|Refuse anything that leaves users with late equals true and active equals true."
+/// The same with days: what is so at midnight, with nothing that anybody did.
+priv const DAYS: str = "Today is the day in \"Europe/Amsterdam\".
+A loan belongs to a user and has a due date and a kept flag.
+Get loans whose due is before today as late loans.
+Get loans with kept equals true as kept loans.
+"
+priv const DAY_HAPPENS: str = "a loan is added to late loans|a loan is removed from late loans|a loan becomes kept|a loan is removed|a user is removed"
+priv const DAY_TO_ANY: str = "remove all late loans|mark all late loans as kept|mark all kept loans as not kept|remove all kept loans|mark all loans as kept|remove loans whose due is today|mark all late users as active"
+priv const DAY_SAYS_NO: str = "Only add a loan when its due is on or after today.|Only remove a loan when it is in late loans.|Only change kept of a loan when its due is today.|Refuse anything that leaves more than 1 late loan.|Refuse anything that leaves more than 1 kept loan.|Refuse anything that leaves loans with kept equals true and due equals today."
 /// Sentences that set each other off, in every way that could make a difference to this. Most only remove and set, so that something can be seen.
-priv fn some_that_react(mut t: std.Tape) -> str {
+priv fn some_that_react(mut t: std.Tape, days: bool) -> str {
     let out = ""
     for _ in 0..t.uint_span(1, 3) {
-        let when = one_of(HAPPENS, mut t)
-        let does = "${if when.starts_with("a user") { TO_USER } else if when.starts_with("a team") { TO_TEAM } else { TO_SESSION }}|$TO_ANY"
+        let dated = days && t.pick(2) == 0
+        let when = one_of(if dated { DAY_HAPPENS } else { HAPPENS }, mut t)
+        let any = if days { "$TO_ANY|$DAY_TO_ANY" } else { TO_ANY.clone() }
+        let does = if when.starts_with("a loan") { "mark that loan as kept|remove that loan|mark that loan's user as late|$any" } else { "${if when.starts_with("a user") { TO_USER } else if when.starts_with("a team") { TO_TEAM } else { TO_SESSION }}|$any" }
         out = "${out}Whenever $when${one_of(IF_SO, mut t)}, ${one_of(does, mut t)}${if t.pick(3) == 0 { " and ${one_of(does, mut t)}" } else { "" }}.\n"
     }
-    for _ in 0..t.uint_span(0, 3) { out = "$out${one_of(SAYS_NO, mut t)}\n" }
+    for _ in 0..t.uint_span(0, 3) { out = "$out${one_of(if days { "$SAYS_NO|$DAY_SAYS_NO" } else { SAYS_NO.clone() }, mut t)}\n" }
     out
 }
 priv fn one_of(all: str, mut t: std.Tape) -> str { let xs = all.split("|"); xs[t.pick(xs.len())].clone() }
 test "what is seen to finish and agree never breaks when it is tried" (seed: u64) {
     verify.property(seed: seed, trials: 15) { mut t =>
-        let text = some_that_react(mut t)
+        let days = t.pick(3) == 0
+        let text = "${if days { DAYS } else { "" }}${some_that_react(mut t, days)}"
         // Not every one of these can be read, and one that breaks has to be seen as one that might.
         try { if machine("$TEAMS$text")?.surely_settles() { seen_and_tried(text)?.1.holds } else { true } } catch { Trouble { .. } | given.Odd { .. } => true }
     }
