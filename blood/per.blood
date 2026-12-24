@@ -45,13 +45,26 @@ fn shared_in(which: Some) -> Option<Shared> {
     let conds: Vec<Expr> = []
     if e is .Some { name: n, so, .. } { if so is .And(of) { name = n.clone(); conds = of.clone() } }
     else if e is .Two { op, a, b } { if op == .Gt { if a is .Count { name: n, so, .. } { if so is .And(of) { if b is .Lit(x) { if x is .Number(many) { max = many; name = n.clone(); conds = of.clone(); if max < 2 { return .None } } } } } } }
-    let fields: Vec<str> = []
-    for c in conds { if c is .Two { op, a, .. } { if op == .Eq { if a is .Get { field, of } { if of == var(name) && c == (Expr.Two { op: .Eq, a: a.clone(), b: get(field, var("row")) }) && field != "id" && !fields.contains(field) { fields.push(field.clone()) } } } } }
+    let fields = same_in(conds, name)
     if fields.len() < 2 { return .None }
     let these = Some { from: which.from.clone(), so: which.so.slice(0, last) }
     let again = per_all(max, these, fields, name) ?? { return .None }
     if again is .Never { which: same } { if same == which { return .Some(Shared { max, these, fields }) } }
     .None
+}
+/// The fields in which the one called `name` has to have the same as the row.
+priv fn same_in(conds: Vec<Expr>, name: str) -> Vec<str> {
+    let fields: Vec<str> = []
+    for c in conds { if c is .Two { op, a, .. } { if op == .Eq { if a is .Get { field, of } { if of == var(name) && c == (Expr.Two { op: .Eq, a: a.clone(), b: get(field, var("row")) }) && field != "id" && !fields.contains(field) { fields.push(field.clone()) } } } } }
+    fields
+}
+/// "More than one of these with the same", counted, is "another with the same", which is how it is said for one.
+fn as_another(l: Limit) -> Limit {
+    if l is .Never { which } { if which.so.len() == 1 { if which.so[0] is .Test(e) { if e is .Two { op, a, b } { if op == .Gt && b == number_of(1) { if a is .Count { set, name, so } { if so is .And(of) {
+        let fields = same_in(of, name)
+        if set == which.from && fields.len() > 1 && fields.len() == of.len() { if per_all(1, Some { from: set.clone(), so: [] }, fields, name) is .Some(x) { return x } }
+    } } } } } } }
+    l.clone()
 }
 fn Spec.shared_said(s: Spec, x: Shared) -> str { "more than ${s.count_said(x.max, x.these)} per ${listed(x.fields, "and")}" }
 
