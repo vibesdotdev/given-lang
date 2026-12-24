@@ -72,4 +72,7 @@ fn within(files: Vec<File>, folder: str) -> Vec<File> {
     out
 }
 /// A program as the files of these targets, for the ones that are still inside.
-pub fn Spec.made_by(s: Spec, names: Vec<str>) -> Vec<File> fails { Stopped } { made_from(names.map { n => (n.clone(), target_files(n)) }, [], .Of([("logic", s.logic_fact()), ("page", s.page_facts())]))? }
+/// `own`: patterns of the project itself. `ways`: how a list is shown, where it isn't as a list, until there is a sentence for it.
+pub fn Spec.made_by(s: Spec, names: Vec<str>, own: Vec<File> = [], ways: Vec<(str, str)> = []) -> Vec<File> fails { Stopped } { made_from(names.map { n => (n.clone(), target_files(n)) }, own, s.all_facts(ways))? }
+/// All there is to ask for in a pattern.
+pub fn Spec.all_facts(s: Spec, ways: Vec<(str, str)> = []) -> given.patterns.Fact { .Of([("logic", s.logic_fact()), ("page", s.page_facts(ways))]) }

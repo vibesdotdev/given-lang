@@ -209,13 +209,9 @@ priv fn settled(spec: given.english.Spec, lock: given.english.Lock, p: Paint) fa
 /// A target by its name, or anything by its path. What was added for this app goes before what is in here.
 fn target_of(to: str, app: str) -> given.english.Target needs { std.sys.Env, std.sys.Fs } fails { Halt, given.english.Stopped, std.sys.IoError } {
     let added = if app.is_empty() { [] } else { build_lock(app)? }
-    let dir = folder_of(app)
     if !to.contains("/") {
-        for l in added { if l.name == to { let k = kept_target(l, added, app, 0)?; k.own = given.english.own_patterns(dir, k.name)?; return .Kit { kit: k } } }
-        if given.english.built_in(to) is .Some(t) {
-            if !app.is_empty() { if !given.english.own_patterns(dir, to)?.is_empty() && !given.english.target_files(to).is_empty() { fail Halt { why: "There are patterns of your own in $dir/patterns. To have $to use them, add it to your app: given add $to" } } }
-            return t
-        }
+        for l in added { if l.name == to { return .Kit { kit: kept_target(l, added, app, 0)? } } }
+        if given.english.built_in(to) is .Some(t) { return t }
         fail Halt { why: "Say what to build with --to: typescript, svelte, sqlite, postgres, mysql, blood, the name of a target you added with \"given add\", or the path of one, such as ./my-target." }
     }
     if !std.sys.Fs.exists(to)? { fail Halt { why: "There is no target $to." } }
@@ -223,9 +219,7 @@ fn target_of(to: str, app: str) -> given.english.Target needs { std.sys.Env, std
     if !(std.sys.Fs.stat(at)?.kind is .Dir) { return .Program { path: at, name: given.english.base_name(to) } }
     // One that is being worked on is used where it is, and what it builds on may be beside it.
     let k = given.english.read_kit(given.english.folder_files(at)?, at, given.english.base_name(at))?
-    let whole = beside(k, added, app, 0)?
-    if !app.is_empty() { whole.own = given.english.own_patterns(dir, k.name)? }
-    .Kit { kit: whole }
+    .Kit { kit: beside(k, added, app, 0)? }
 }
 fn beside(k: given.english.Kit, added: Vec<Locked>, app: str, depth: u64) -> given.english.Kit needs { std.sys.Env, std.sys.Fs } fails { Halt, given.english.Stopped, std.sys.IoError } {
     let found = k.on.map { b => "${folder_of(k.at)}/${b.name}" }
@@ -251,7 +245,7 @@ priv fn build_file(path: str, spec: given.english.Spec, mut lock: given.english.
     if looking && !(target.name() == "svelte") { fail Halt { why: "Only a page can be looked at: --to svelte --look" } }
     let name = given.english.base_name(path)
     let at = whole_path(if dir.is_empty() { "out/${if name.ends_with(".given") { given.english.cut(name, 0, name.len - 6) } else { name }}/${target.name()}" } else { dir })?
-    let b = given.english.build(spec, target, at, mut lock, upto)?
+    let b = given.english.build(spec, target, at, mut lock, upto, "", given.english.own_patterns(folder_of(path), target.name())?)?
     save(path, lock)?
     out.line("\n${target.name()}: ${b.written.len()} written, ${b.kept} unchanged${if b.removed.is_empty() { "" } else { ", ${b.removed.len()} removed" }}  ${p.dim(at)}")
     for f in b.written { out.line("  wrote $f") }

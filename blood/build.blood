@@ -48,10 +48,11 @@ fn write(path: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
 /// What an answer to one of these is given by.
 fn answer_name(t: Thing) -> str { camel("answer ${t.name}") }
 /// Every file of a program in what this target makes.
-pub fn units(spec: Spec, asked: Target) -> Vec<File> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd } {
+pub fn units(spec: Spec, asked: Target, own: Vec<File> = [], ways: Vec<(str, str)> = []) -> Vec<File> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd } {
     let target = asked.writer()
-    if target is .Svelte { if spec.bare_header() is .Some(n) { fail Stopped { why: "Statement $n asks for a header, and nothing says what is in it. Say what the page is called: \"The page is called \"…\".\" Or put something in it: \"Put … in the header.\"" } } }
-    match target { .Blood => spec.in_blood(), .TypeScript => spec.made_by(["typescript"])?, .Svelte => spec.made_by(["svelte", "typescript"])?, .Sqlite => spec.in_sqlite(), .Postgres => spec.in_postgres(), .Mysql => spec.in_mysql(), .Program { path, name } => generated(spec, .Itself { path: path.clone() }, name)?, .Kit { kit } => kit.units(spec)? }
+    let pages = match target { .Svelte => true, .Kit { kit } => kit.does("pages"), _ => false }
+    if pages { if spec.bare_header() is .Some(n) { fail Stopped { why: "Statement $n asks for a header, and nothing says what is in it. Say what the page is called: \"The page is called \"…\".\" Or put something in it: \"Put … in the header.\"" } } }
+    match target { .Blood => spec.in_blood(), .TypeScript => spec.made_by(["typescript"], own, ways)?, .Svelte => spec.made_by(["svelte", "typescript"], own, ways)?, .Sqlite => spec.in_sqlite(), .Postgres => spec.in_postgres(), .Mysql => spec.in_mysql(), .Program { path, name } => generated(spec, .Itself { path: path.clone() }, name)?, .Kit { kit } => kit.units(spec, own, ways)? }
 }
 /// Holds what is in a folder to the sentences, whoever wrote it, with at most so many changes.
 pub fn hold(spec: Spec, asked: Target, dir: str, upto: u64, most: u64 = 4000) -> Built needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd, std.sys.IoError } {
@@ -96,9 +97,9 @@ pub fn Placing.done(p: Placing, dir: str) needs { std.sys.Fs } fails { std.sys.I
 fn Lock.built_for(l: Lock, name: str) -> Output { for b in l.built { if b.target == name { return b.clone() } }; Output { target: name.clone(), files: [], agrees: .None } }
 fn Lock.now_built(mut l: Lock, next: Output) { if (l.built.find_index { b => b.target == next.target }) is .Some(i) { l.built[i] = next.clone() } else { l.built.push(next.clone()) } }
 
-/// With `aside`, it is tried in that folder first, and `dir` stays as it was unless it does what the sentences say.
-pub fn build(spec: Spec, target: Target, dir: str, mut lock: Lock, upto: u64, aside: str = "") -> Built needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd, std.sys.IoError } {
-    let units = units(spec, target)?
+/// `own`: patterns of whoever makes the app. With `aside`, it is tried in that folder first, and `dir` stays as it was unless it does what the sentences say.
+pub fn build(spec: Spec, target: Target, dir: str, mut lock: Lock, upto: u64, aside: str = "", own: Vec<File> = []) -> Built needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd, std.sys.IoError } {
+    let units = units(spec, target, own)?
     units.sort_by { (a: File, b: File) -> Ordering => a.path.cmp(b.path) }
     let name = target.name()
     let was = lock.built_for(name)

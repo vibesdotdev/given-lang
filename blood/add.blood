@@ -168,7 +168,7 @@ priv fn Adding.add(mut a: Adding, from: str, dir: str, sha256: str, must: str) n
         for l in a.all { if l.name == b.name && !fits(l.version, b.version) { fail Halt { why: "${k.said()} builds on ${b.name} ${b.version}, and what there is is ${l.version}." } } }
     }
     let runs: Vec<str> = k.runs().map { r => "${r.0}: ${r.1}" }
-    let next = Locked { name: k.name.clone(), version: k.version.clone(), from: if given.english.is_target_name(from) { from.clone() } else { seen_from(a.app, at)? }, sha256: hash.clone(), runs: runs.clone() }
+    let next = Locked { name: k.name.clone(), version: k.version.clone(), from: if is_address(from) || given.english.is_target_name(from) { from.clone() } else { seen_from(a.app, if at.is_empty() { from.clone() } else { at.clone() })? }, sha256: hash.clone(), runs: runs.clone() }
     keep_target(k, hash)?
     a.out.line("${a.p.with(32, k.said())}${if was is .Some(w) { if w.version != k.version { ", which was ${w.version}," } else { "" } } else { "" }} can ${k.abilities()}.${if k.on.is_empty() { "" } else { " It builds on ${given.english.listed(k.on.map { b => b.name.clone() }, "and")}." }}")
     if runs.is_empty() { a.out.line("  Nothing of it is ever run: Given fills it in.") }

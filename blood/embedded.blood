@@ -690,7 +690,7 @@ pub const TARGET_3: str = r#"<script lang="ts">
   import './layout.css'
   import './page.css'
   import { «if page.header»«if page.header.stays»keepClear, «end»«end»keepPlace«if page.refuses», why«end» } from './page'
-  «each x in page.both»
+  «each x in page.pieces»
   import «pascal x.called» from './«pascal x.called».svelte'
   «end»
   «if page.places»
@@ -749,11 +749,11 @@ pub const TARGET_4: str = r#"«show says as about»
   }
 </script>
 
-<form«show below» aria-label="Add «thing»" onsubmit={add}>
+<form«show below» aria-label="«attr label»" onsubmit={add}>
   «each f in fields»
   «show f as field»
   «end»
-  <button>Add «thing»</button>
+  <button>«html label»</button>
 </form>
 "#
 
@@ -764,7 +764,7 @@ pub const TARGET_5: str = r#"«show says as about»
 </script>
 
 <section«show below» aria-labelledby="«id»">
-  <h«level» id="«id»">«heading list.name»</h«level»>
+  <h«level» id="«id»">«html label»</h«level»>
   <ul role="list">
     {#each $«show list as list»«if order»«show order as sorted»«end» as «camel thing» («camel thing».id)}
     <li>
@@ -774,7 +774,7 @@ pub const TARGET_5: str = r#"«show says as about»
       «if rest»
       <dl«if not first» id="«show row»"«end»>
         «each c in rest»
-        <div><dt>«heading c.name»</dt> <dd>«show c as cell»</dd></div>
+        <div><dt>«html c.label»</dt> <dd>«show c as cell»</dd></div>
         «end»
       </dl>
       «end»
@@ -783,7 +783,7 @@ pub const TARGET_5: str = r#"«show says as about»
       «end»
     </li>
     {:else}
-    <li>Nothing here.</li>
+    <li>«html page.words.nothing»</li>
     {/each}
   </ul>
 </section>
@@ -830,7 +830,7 @@ pub const TARGET_7: str = r#"<header«if stays» class="stays" use:keepClear«en
 "#
 
 /// targets/svelte/patterns/part.links.svelte
-pub const TARGET_8: str = r##"<nav«show below» aria-label="Sections">
+pub const TARGET_8: str = r##"<nav«show below» aria-label="«attr page.words.sections»">
   <ul role="list">
     «each s in sections»
     <li><a href="#«s.id»">«html s.title»</a></li>
@@ -902,14 +902,14 @@ below = «if below» class="below"«end»
 # On the page. A list or a form is a file of its own.
 part = <«pascal called» />
 part.words = <p«show below»>«html text»</p>
-part.number = <p«show below»>«heading number.name»: <output>{$«show number as number»}</output></p>
-part.value = <p«show below»>«heading field.name»: <output>{«show field as value»}</output></p>
+part.number = <p«show below»>«html number.label»: <output>{$«show number as number»}</output></p>
+part.value = <p«show below»>«html field.label»: <output>{«show field as value»}</output></p>
 part.line = <p«show below»>«each p in parts»«show p as pressed»«between» «end»</p>
 pressed.press = <button onclick={() => «show button as button»()}>«html label»</button>
 pressed.link = <a href="«attr to»">«html label»</a>
 
 # What the only one there is says to a person
-value.flag = $«show list as list»[0]?.«camel name» ? 'yes' : 'no'
+value.flag = $«show list as list»[0]?.«camel name» ? '«page.words.yes»' : '«page.words.no»'
 value.ref = «if to.shown»$«show to as list».find((x) => x.id === $«show list as list»[0]?.«camel name»)?.«camel to.shown»«else»$«show list as list»[0]?.«camel name»«end»
 value = $«show list as list»[0]?.«camel name»
 
@@ -917,7 +917,7 @@ value = $«show list as list»[0]?.«camel name»
 row = «id»_{«camel thing».id}
 cell.id = «thing» {«camel thing».id}
 cell.count = {$«show list as list».filter((x) => x.«camel by» === «camel thing».id).length}
-cell.flag = {«camel thing».«camel name» ? 'yes' : 'no'}
+cell.flag = {«camel thing».«camel name» ? '«page.words.yes»' : '«page.words.no»'}
 cell.ref = «if to.shown»{$«show to as list».find((x) => x.id === «camel thing».«camel name»)?.«camel to.shown»}«else»«to.thing» {«camel thing».«camel name»}«end»
 cell = {«camel thing».«camel name»}
 sorted.text = .toSorted((a, b) => a.«camel by».localeCompare(b.«camel by»))
@@ -926,9 +926,9 @@ control.press = <button aria-describedby="«show row»" onclick={() => «show bu
 control.change = «show field as change»
 
 # Boxes in a line. A refused change must not stay on the screen as if it had happened, so the box is set to what is so now.
-change.flag = <label><input type="checkbox" checked={«camel thing».«camel name»} «show save» /> «heading name»</label>
-change.choice = <label>«heading name» <select value={«camel thing».«camel name»} «show save»>«show choices»</select></label>
-change = <label>«heading name» <input«show typed» value={«camel thing».«camel name»} «show save» /></label>
+change.flag = <label><input type="checkbox" checked={«camel thing».«camel name»} «show save» /> «html label»</label>
+change.choice = <label>«html label» <select value={«camel thing».«camel name»} «show save»>«show choices»</select></label>
+change = <label>«html label» <input«show typed» value={«camel thing».«camel name»} «show save» /></label>
 save = aria-describedby="«show row»" onchange={({ currentTarget: box }) => { «if kind is "number"»if (box.reportValidity()) «end»«show all as list».set((other) => other.id === «camel thing».id, { «camel name»: «show this as taken» }); «show this as again» }}
 taken.flag = box.checked
 taken.choice = box.value as «show type»
@@ -939,10 +939,10 @@ again.flag = box.checked = «show now» ?? false
 again = box.value = String(«show now» ?? '')
 
 # Boxes in a form
-field.flag = <label><input type="checkbox" bind:checked={values.«camel name»} /> «heading name»</label>
-field.choice = <label>«heading name» <select bind:value={values.«camel name»}>«show choices»</select></label>
-field.ref = <label>«heading name» <select bind:value={values.«camel name»} required><option value={undefined}>Choose one</option>{#each $«show to as list» as x (x.id)}<option value={x.id}>«if to.shown»{x.«camel to.shown»}«else»«to.thing» {x.id}«end»</option>{/each}</select></label>
-field = <label>«heading name» <input«show typed» bind:value={values.«camel name»} /></label>
+field.flag = <label><input type="checkbox" bind:checked={values.«camel name»} /> «html label»</label>
+field.choice = <label>«html label» <select bind:value={values.«camel name»}>«show choices»</select></label>
+field.ref = <label>«html label» <select bind:value={values.«camel name»} required><option value={undefined}>«html page.words.choose»</option>{#each $«show to as list» as x (x.id)}<option value={x.id}>«if to.shown»{x.«camel to.shown»}«else»«to.thing» {x.id}«end»</option>{/each}</select></label>
+field = <label>«html label» <input«show typed» bind:value={values.«camel name»} /></label>
 blank.flag = false
 blank.number = 0
 blank.ref = undefined as number | undefined
@@ -2098,7 +2098,7 @@ pub const TARGET_17: str = r#"{
   "on": { "typescript": { "version": "0.1", "at": "logic" } },
   "patterns": "patterns",
   "files": [
-    { "write": "«pascal x.called».svelte", "by": "component", "each": "x in page.both" },
+    { "write": "«pascal x.called».svelte", "by": "component", "each": "x in page.pieces" },
     { "write": "layout.css", "copy": "files/layout.css" },
     { "write": "page.css", "copy": "files/page.css" },
     { "write": "page.ts", "copy": "files/page.ts" },

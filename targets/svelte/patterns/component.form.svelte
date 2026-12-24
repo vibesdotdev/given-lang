@@ -10,9 +10,9 @@
   }
 </script>
 
-<form«show below» aria-label="Add «thing»" onsubmit={add}>
+<form«show below» aria-label="«attr label»" onsubmit={add}>
   «each f in fields»
   «show f as field»
   «end»
-  <button>Add «thing»</button>
+  <button>«html label»</button>
 </form>

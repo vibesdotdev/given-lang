@@ -75,7 +75,7 @@ priv fn rebuilt(k: given.english.Kit, path: str, dir: str, upto: u64, first: boo
         if known == .Holds { lock.statements = given.english.meanings_of(spec)? }
         save(path, lock)?
         if known == .Holds {
-            let b = given.english.build(spec, .Kit { kit: k.clone() }, "$dir/${k.name}", mut lock, upto, "$dir/.given/${k.name}")?
+            let b = given.english.build(spec, .Kit { kit: k.clone() }, "$dir/${k.name}", mut lock, upto, "$dir/.given/${k.name}", given.english.own_patterns(folder_of(path), k.name)?)?
             if !b.wrong.is_empty() { fail Halt { why: "${p.with(31, "What ${k.name} wrote does not do what the sentences say:")}\n${b.wrong}" } }
             save(path, lock)?
             out = Printed {}
@@ -97,10 +97,12 @@ priv fn rebuilt(k: given.english.Kit, path: str, dir: str, upto: u64, first: boo
     (false, false)
 }
 
-/// Every file the program is made of, as it is now.
+/// Every file the app is made of, as it is now.
 priv fn as_is(path: str) -> str needs { std.sys.Fs } {
     let files: Vec<given.english.File> = []
     gather(path, mut files)
+    let own = try { given.english.folder_files("${folder_of(path)}/patterns")? } catch { _ => [] }
+    files.append_move(own)
     std.text.join(files.map { f => "${f.path}\n${f.text}" }, "\u{0}")
 }
 priv fn changed_from(was: str, path: str) -> str needs { std.sys.Fs, std.sys.Clock } {
@@ -142,12 +144,13 @@ fn run_app(path: str, to: str, dir: str, upto: u64, p: Paint) needs { std.sys.En
     let words = in_words(r.start, known)?
     let address = if r.address.is_empty() { "" } else { given.patterns.filled([], r.address, known)? }
     let told = address.is_empty()
-    loop {
+    let again = true
+    while again {
         let child = started(words, k.needs, k.name, at)?
-        let again = watched(k, r, path, at, upto, name, address, port, mut told, mut was, mut child, p)
+        again = watched(k, r, path, at, upto, name, address, port, mut told, mut was, mut child, p)
         std.sys.IoChild.abort(move child)
-        if !again { fail Halt { why: "What showed the app has stopped by itself: ${std.text.join(words, " ")}" } }
     }
+    fail Halt { why: "What showed the app has stopped by itself: ${std.text.join(words, " ")}" }
 }
 priv fn say_now(s: str) needs { std.sys.Stdio } { try { std.sys.Stdio.write_out("$s\n")? } catch { std.sys.IoError { .. } => {} } }
 /// Until what shows the app ends, or has to be started again.
