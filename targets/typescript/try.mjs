@@ -85,6 +85,75 @@ async function serveAll(dir, port, told) {
   process.stdin.on('end', () => process.exit()).resume()
 }
 
+/** Whether the server gives away that something hidden is there. As each person, everything that a page can ask with an id is asked about one that is hidden
+ * from them, and about one that never was there. Only the two ids differ, so the answers have to be the same to the letter, and so has all there is after it.
+ * Each way to ask is tried in up to `MOST_OFTEN` situations, taken from all over. Says what went wrong first, or nothing. */
+const MOST_OFTEN = 40
+const NEVER = 987654321
+async function givesAway(server, ask, { names, cases }) {
+  const { there } = names
+  const post = async (me, what, dry) => { const r = await fetch(`${server}/given/ask?as=${me}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ask: what, dry }) }); return { code: r.status, text: await r.text() } }
+  const plain = ({ code, text }) => `${code} ${text.replace(/"turn":\d+/, '"turn":0')}` // which time something is sent goes by what came before
+  // Something else than what is there, as sending the same again would change nothing even where it is let through.
+  const values = {}
+  for (const { world } of cases) for (const [set, rows] of Object.entries(world)) for (const r of rows) for (const [f, x] of Object.entries(r)) (values[`${set} ${f}`] ??= new Set()).add(x)
+  const other = (set, f, x) => [...values[`${set} ${f}`]].find((y) => y !== x) ?? (typeof x === 'boolean' ? !x : typeof x === 'number' ? x + 1 : `${x}x`)
+  const often = {}
+  const seen = new Set()
+  let tried = 0
+  let idle = 0
+  const step = cases.length % 7919 ? 7919 : 1 // a prime, so that each has its turn, and those that are alike don't come together
+  for (let i = 0; i < cases.length && idle < 400; i++) {
+    const { world, me } = cases[(i * step) % cases.length]
+    const key = JSON.stringify([world, me])
+    if (seen.has(key)) continue
+    seen.add(key)
+    idle++
+    const put = () => ask('situation', { world })
+    await put()
+    const all = await ask('all', { me })
+    if (!all.seen) return { tried }
+    const shown = (set) => all.seen.world[set] ?? []
+    const hidden = (set) => (all.world[set] ?? []).find((r) => !shown(set).some((x) => x.id === r.id))
+    const links = (t) => Object.entries(t.links ?? {}).filter(([f, to]) => f && hidden(to))
+    /** What is asked, for this id. `about`: it is about that one itself, so nothing at all may come of it. */
+    const ways = []
+    for (const [button, set] of Object.entries(there.of)) { const h = button && hidden(set); if (h) ways.push({ way: `the button "${button}"`, set, id: h.id, about: true, what: (id) => ({ do: 'press', button, id }) }) }
+    for (const [set, t] of Object.entries(there.things)) {
+      const can = Object.keys(t.changes).filter((f) => t.changes[f].some((only) => only !== null))
+      const h = hidden(set)
+      if (h) for (const f of can) { const value = other(set, f, h[f]); ways.push({ way: `changing "${f}" of ${set}`, set, id: h.id, about: true, what: (id) => ({ do: 'set', set, id, with: { [f]: value } }) }) }
+      for (const [f, to] of links(t)) {
+        if (can.includes(f) && shown(set)[0]) ways.push({ way: `linking ${set} by "${f}"`, set: to, id: hidden(to).id, what: (id) => ({ do: 'set', set, id: shown(set)[0].id, with: { [f]: id } }) })
+        t.adds.forEach((form, n) => {
+          if (!form?.includes(f)) return
+          const rest = Object.fromEntries(form.map((k) => [k, t.links[k] ? shown(t.links[k])[0]?.id ?? 0 : names.things[set].blank[k]]))
+          ways.push({ way: `adding to ${set} with "${f}", form ${n + 1}`, set: to, id: hidden(to).id, what: (id) => ({ do: 'add', set, with: { ...rest, [f]: id } }) })
+        })
+      }
+    }
+    for (const { way, set, id, about, what } of ways) {
+      if ((often[way] ?? 0) >= MOST_OFTEN) continue
+      often[way] = (often[way] ?? 0) + 1
+      idle = 0
+      for (const dry of [true, false]) {
+        const came = []
+        for (const one of [id, NEVER]) {
+          await put()
+          const said = plain(await post(me, what(one), dry))
+          came.push({ said, now: JSON.stringify(await ask('all', { me })) })
+        }
+        tried++
+        const by = me ? `person ${me}` : 'somebody who isn\'t signed in'
+        const where = `${JSON.stringify(world)}, for ${by}: ${way}${dry ? ', only to find out what would come of it,' : ''} with ${id} of ${set}, which is hidden from them`
+        if (came[0].said !== came[1].said) return { tried, wrong: `The server gives away that something hidden is there.\n${where}, is answered\n  ${came[0].said.slice(0, 400)}\nand with one that never was there\n  ${came[1].said.slice(0, 400)}` }
+        if (came[0].now !== came[1].now || ((about || dry) && came[0].now !== JSON.stringify(all))) return { tried, wrong: `The server changes something that is hidden from whoever asks.\n${where}, leaves\n  ${JSON.stringify(JSON.parse(came[0].now).world).slice(0, 400)}` }
+      }
+    }
+  }
+  return { tried }
+}
+
 /** Tries each change with the page's own code, where it has a form, a box or a button for it, and otherwise at the server. The page has to show what comes of it either way. */
 async function tryWith(server, dir, { names, cases }) {
   const page = await import(pathToFileURL(join(dir, 'index.ts')).href)
@@ -123,7 +192,8 @@ async function tryWith(server, dir, { names, cases }) {
     for (const [n, as] of Object.entries(there.numbers)) now.numbers[n] = page[as].value
     results.push({ ...(refused === undefined ? {} : { refused }), ...all })
   }
-  return { results, asked }
+  const { wrong, tried } = await givesAway(server, ask, { names, cases })
+  return { results, asked, hidden: tried, ...(wrong && { wrong }) }
 }
 
 /** Node wants to be told which file './given' is. */

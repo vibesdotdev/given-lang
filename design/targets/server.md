@@ -16,6 +16,8 @@ With these in `app.build.given`, `given run` starts a page and a server, and eve
 
 **They are tried together.** `given build` starts the server with nothing in it, and has the page's own code ask it for every change the checker tried, over HTTP and with the real database. What the page then has is compared with what the sentences say. When anything differs, neither of them is written.
 
+**The server is also asked what no page would ask.** Where somebody may not see everything, each button, box and form is asked for with the id of something that is hidden from them, and again with an id that never was there, both to do it and with `dry`. The two answers have to be the same to the letter, but for `turn`, and nothing hidden may have changed. So an answer never says an id back.
+
 ## What goes between them
 
 JSON over HTTP, under `/given/`. Names are Given's own, with their spaces: `"open repairs"`.
@@ -64,6 +66,8 @@ For a server, `serve` has `files` (written besides `files`), `run` (how it is st
 | `POST /given/situation` | `{"world", "next"}`: this is all there is now, and the ids go on from `next` |
 | `POST /given/do` | `{"change", "me"}`: makes a change that no button asks for, such as a day that goes by |
 | `POST /given/all` | everything there is, shown or not |
+
+And it believes who is asking: `?as=2` is the one with id 2, and `?as=0` is nobody.
 
 ## The one in TypeScript
 
