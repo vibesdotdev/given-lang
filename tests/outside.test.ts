@@ -13,7 +13,7 @@ Each charge is answered by @bank.charge with paid, declined or failed after 1 se
 Whenever an order is added, add a charge with order equals that order and amount equals that order's total.
 Whenever a charge becomes paid, mark that charge's order as paid.
 Whenever an order is removed, remove that order's charges.
-Refuse anything that leaves orders with total less than 0.`
+Never allow orders with total less than 0.`
 const READ = `A city has a temperature number.
 A reading belongs to a city.
 Each reading is answered by @weather.now with a temperature number.

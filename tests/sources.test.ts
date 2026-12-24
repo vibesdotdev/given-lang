@@ -14,7 +14,7 @@ Given sessions from @db.sessions.
 Get users with active equals true as active users.
 Whenever a user is removed from active users, remove that user's sessions.
 Only add a session when its user is in active users.
-Refuse anything that leaves more than 2 sessions per user.
+Never allow more than 2 sessions per user.
 There are never sessions whose user is not in active users.`
 /** The same, with everything in one place. */
 const ALL = APP.replace('@db.', '@crm.')

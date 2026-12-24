@@ -220,7 +220,7 @@ describe('what day it is', () => {
 describe('the checker', () => {
   const story = (text: string) => check(read(text)).filter((c) => c.status !== 'holds').map((c) => c.story.join(' '))
   test('says that nobody can stop midnight', () => {
-    expect(story(`${ISSUES}${PLACE}Refuse anything that leaves issues whose due is before today.`)[0]).toContain('nobody can stop midnight')
+    expect(story(`${ISSUES}${PLACE}Never allow issues whose due is before today.`)[0]).toContain('nobody can stop midnight')
     expect(story(`${ISSUES}${PLACE}Only add an issue when its due is on or after today.`)).toEqual([])
   })
   test('finds what only goes wrong on a day some way off, and stays small', () => {

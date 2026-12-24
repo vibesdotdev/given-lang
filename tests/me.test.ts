@@ -34,7 +34,7 @@ describe('rights', () => {
     expect(kept).toEqual([[1, 1], [2, 2]])
   })
   test('what is so cannot depend on who is asking', () => {
-    for (const bad of ['There are never notes with author equals me.', 'Refuse anything that leaves notes with author equals me.', 'Every 5 minutes, remove notes with author equals me.', 'Get notes with author equals me as mine.\nWhenever a note is added to mine, remove that note.'])
+    for (const bad of ['There are never notes with author equals me.', 'Never allow notes with author equals me.', 'Every 5 minutes, remove notes with author equals me.', 'Get notes with author equals me as mine.\nWhenever a note is added to mine, remove that note.'])
       expect(() => read(`${BASE}\n${bad}`)).toThrow(/depend on who is asking|nobody is asking/)
     expect(() => read('A user has an admin flag.\nOnly remove a user when I am an admin.')).toThrow(/who "I" and "me" are/)
     expect(() => read(`${BASE}\nOnly remove a user when I am an admin or it is me and its name is "x".`)).toThrow(/two ways/)

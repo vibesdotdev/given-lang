@@ -12,7 +12,7 @@ const SAID = `A person has a name.
 An issue has a title, a size number, a due date and a status of open or closed and belongs to a person.
 Whenever a person is removed from people, remove issues with person equals that person.
 Only change size of an issue when its size is less than 3.
-Refuse anything that leaves more than 1 issue per person.
+Never allow more than 1 issue per person.
 Get issues with status equals open as open issues.
 The page is called "Tracker".
 Show issues as a list with title, size, due, status and person.
@@ -58,7 +58,7 @@ test.skipIf(!open)('a form that changes something wrong is caught', async () => 
   mkdirSync(at, { recursive: true })
   writeFileSync(join(at, 'app.given'), SAID)
   const r = given(['build', 'app.given', ...LOOK], at)
-  expect([r.code, r.err, r.out]).toEqual([0, '', expect.stringMatching(/shows what the sentences say in a browser, after all \d+ changes tried/)])
+  expect([r.code, r.err, r.out]).toEqual([0, '', expect.stringMatching(/shows what the sentences say in a browser, after \d+ changes tried/)])
   const missed: string[] = []
   const left = [...MISTAKES]
   const next = async () => {
@@ -98,7 +98,7 @@ test.skipIf(!open)('a form to change what someone doesn\'t see is looked at as t
   mkdirSync(at, { recursive: true })
   writeFileSync(join(at, 'app.given'), HIDING)
   const r = given(['build', 'app.given', ...LOOK], at)
-  expect([r.code, r.err, r.out]).toEqual([0, '', expect.stringMatching(/shows what the sentences say in a browser, after all \d+ changes tried/)])
+  expect([r.code, r.err, r.out]).toEqual([0, '', expect.stringMatching(/shows what the sentences say in a browser, after \d+ changes tried/)])
   const path = join(at, 'out', FORM)
   const was = readFileSync(path, 'utf8')
   const wrong = was.replace('$issues.find', '$all_issues.find')

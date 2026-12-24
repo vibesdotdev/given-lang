@@ -1,5 +1,5 @@
 ---- MODULE booking ----
-\* samples/booking.given in TLA+. "Ok'" in Next is the "Refuse anything that leaves" sentence.
+\* samples/booking.given in TLA+. "Ok'" in Next is the "Never allow" sentence.
 EXTENDS Naturals
 CONSTANTS RoomIds, BookingIds, Days, None
 VARIABLES rooms, bookings  \* bookings[b] is None, or [room, start, end]

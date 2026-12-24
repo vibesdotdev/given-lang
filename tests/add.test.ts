@@ -6,7 +6,7 @@ import { ask, copied, given, givenToo, program, type Ended } from './given'
 import { dir } from './helpers'
 
 const python = resolve('examples/targets/python')
-const TODO = 'A todo has a title and a done flag.\nWhenever a todo is added, mark that todo as not done.\nRefuse anything that leaves todos with title equals "".'
+const TODO = 'A todo has a title and a done flag.\nWhenever a todo is added, mark that todo as not done.\nNever allow todos with title equals "".'
 type Files = Record<string, string>
 const put = (at: string, files: Files) => { for (const [f, text] of Object.entries(files)) { mkdirSync(dirname(join(at, f)), { recursive: true }); writeFileSync(join(at, f), text) } }
 /** A folder with an app in it, and somebody to have it. */

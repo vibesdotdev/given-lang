@@ -27,16 +27,16 @@ Given the signed-in user as me.
 ? Only add a note when I am active.
 ? Only add a note when its author's active equals true.
 > A user can have at most 5 notes.
-= Refuse anything that leaves more than 5 notes per author.
+= Never allow more than 5 notes per author.
 > There can be at most three admins.
-= Refuse anything that leaves more than 3 users with admin equals true.
+= Never allow more than 3 users with admin equals true.
 > Every comment needs a body.
-= Refuse anything that leaves comments with body equals empty.
+= Never allow comments with body equals empty.
 > Emails are unique.
-? Refuse anything that leaves more than 1 user per email.
+? Never allow more than 1 user per email.
 ? There are never more than 1 user per email.
 > Each user must have a unique email.
-= Refuse anything that leaves more than 1 user per email.
+= Never allow more than 1 user per email.
 > List the users by name.
 = Show users as a list with name, email, active and admin, sorted by name.
 > There should be a button to delete a note.
@@ -62,18 +62,18 @@ Given readers from @db.readers.
 > When a reader gets blocked, cancel their reservations.
 = Whenever a reader becomes blocked, remove that reader's reservations.
 > A book can have only one loan.
-= Refuse anything that leaves more than 1 loan per book.
+= Never allow more than 1 loan per book.
 > A reader may have up to 3 loans at once.
-= Refuse anything that leaves more than 3 loans per reader.
+= Never allow more than 3 loans per reader.
 > A reader can't be removed while they have loans.
 = Only remove a reader when it has no loans.
 > Blocked readers can't have loans.
-= Refuse anything that leaves readers with blocked equals true and that have any loans.
+= Never allow readers with blocked equals true and that have any loans.
 > No two books have the same isbn.
-? Refuse anything that leaves more than 1 book per isbn.
+? Never allow more than 1 book per isbn.
 ? There are never more than 1 book per isbn.
 > A book's title can't be left empty.
-= Refuse anything that leaves books with title equals empty.
+= Never allow books with title equals empty.
 > Busy readers are readers with more than 2 loans.
 = Get readers where the number of loans with reader equals their id is more than 2 as busy readers.
 > Display loans, earliest due date first.
@@ -100,9 +100,9 @@ Given the signed-in customer as me.
 > Delete cancelled orders every day.
 = Every day, remove orders with status equals cancelled.
 > A product's stock can't be negative.
-= Refuse anything that leaves products with stock less than 0.
+= Never allow products with stock less than 0.
 > The quantity of a line must be between 1 and 10.
-= Refuse anything that leaves lines with quantity less than 1 or quantity more than 10.
+= Never allow lines with quantity less than 1 or quantity more than 10.
 > Only open orders can be deleted.
 = Only remove an order when its status equals open.
 > Only add a parcel if the order is paid.
@@ -110,7 +110,7 @@ Given the signed-in customer as me.
 > Only VIPs may order more than 10 items.
 !
 > No customer can have more than 2 open orders at the same time.
-= Refuse anything that leaves more than 2 orders with status equals open per customer.
+= Never allow more than 2 orders with status equals open per customer.
 > Cheap products are products with a price under 10.
 = Get products with price less than 10 as cheap products.
 > Show products by price.
@@ -132,16 +132,16 @@ A review has a stars number and belongs to a room.
 > When a room is no longer open, its bookings are deleted.
 = Whenever a room becomes not open, remove that room's bookings.
 > Two bookings of the same room can't overlap.
-= Refuse anything that leaves two bookings of the same room that overlap.
+= Never allow two bookings of the same room that overlap.
 > A booking has to end after it starts.
-= Refuse anything that leaves bookings where their end is on or before their start.
+= Never allow bookings where their end is on or before their start.
 > You can only book a room that is open.
 = Only add a booking when its room's open equals true.
 > People under 18 can't make bookings.
 ? Given the signed-in person as me. Only add a booking when my age is at least 18.
 ? Only add a booking when its person's age is at least 18.
 > A person's age must be at least 16.
-= Refuse anything that leaves people with age less than 16.
+= Never allow people with age less than 16.
 > There must always be at least one open room.
 !
 > Rooms with bookings can't be removed.
@@ -171,7 +171,7 @@ Given the signed-in member as me.
 > There can't be more than 3 tasks in progress.
 !
 > Points have to be positive.
-= Refuse anything that leaves tasks with points at most 0.
+= Never allow tasks with points at most 0.
 > Unfinished tasks are tasks that aren't finished.
 = Get tasks with status is not finished as unfinished tasks.
 > Show the total points of finished tasks.

@@ -7,9 +7,10 @@ namespace given.english
 //   built       for each target, what was written in each file, and whether it was held to the checker
 //   words       what someone wrote before "given fmt" made it clear
 
+const TRIED: i64 = 2 // goes up when more is tried of what was built, so that what passed before is tried again
 const CHECKER: u64 = 11 // goes up when what a check means changes, so that old results are not used again
 
-pub struct Agreed { key: str, cases: u64 }
+pub struct Agreed { key: str, cases: u64, missed: Vec<str> = [] }
 pub struct Output { target: str, files: Vec<(str, str)>, agrees: Option<Agreed> } // each file, and the hash of what was written in it
 pub struct Lock { statements: Vec<str> = [], checks: Vec<(str, given.Verdict)> = [], built: Vec<Output> = [], proofs: Vec<(str, Kept)> = [], words: Vec<Said> = [] } // proofs.blood says what is in "proofs"
 /// What someone wrote before "given fmt" made it clear, and the statement that is there now. `means` tells that statement from
@@ -62,6 +63,18 @@ pub fn hash(json: std.bytes.Bytes, names: bool) -> str fails { given.Odd } {
 }
 /// What is written in a file is kept as the hash of its JSON too.
 pub fn hash_file(text: str) -> str { hash_text(std.json.encode<str>(text)) }
+
+/// "Never allow …" was "Refuse anything that leaves …" at first. What was accepted and written then has the hash of those words, and saying the same
+/// in other words is no reason to work it out again. A generated file says it in a remark of its own, which is all that is looked at.
+pub fn at_first(text: str) -> str {
+    let lines: Vec<str> = []
+    for l in text.split("\n") {
+        let at: u64 = if l.starts_with("Never allow ") { 0 } else if l.starts_with("// Never allow ") || l.starts_with("-- Never allow ") { 3 } else if l.starts_with("/// Never allow ") { 4 } else { lines.push(l.clone()); continue }
+        lines.push("${cut(l, 0, at)}Refuse anything that leaves ${cut(l, at + 12, l.len)}")
+    }
+    std.text.join(lines, "\n")
+}
+fn given.Core.as_first_said(c: given.Core) -> given.Core { let out = c.clone(); for r in mut out.refuses { r.says = at_first(r.says) }; out }
 
 // ---- the part of a program that a check covers
 
@@ -140,11 +153,12 @@ fn slice_key(c: given.Core, r: given.Reach, what: str, promise: u64, scope: u64,
 
 /// Everything a target is told, but for what it has no part in: a promise is the checker's, and a page is only looked at.
 pub fn told_key(spec: Spec, scope: u64, files: Vec<(str, str)>, edited: Vec<str>) -> str fails { given.Odd } {
-    let c = lower(spec)
+    let c = lower(spec).as_first_said()
     c.promises = []
     c.page = []
     let j = Json.new()
     j.open('[')
+    j.number(TRIED)
     j.number(scope.to_i64())
     j.core_part(c, false)
     j.open('{')
@@ -159,6 +173,7 @@ pub fn told_key(spec: Spec, scope: u64, files: Vec<(str, str)>, edited: Vec<str>
 
 // ---- checking, or remembering
 
+priv fn texts_in(v: std.json.Value) -> Vec<str> fails { given.Odd } { let out: Vec<str> = []; for x in given.items(v)? { out.push(given.text(x)?.to_owned()) }; out }
 pub struct Checked { v: given.Verdict, kept: bool, from: str = "" }
 
 /// The file these statements are all from, if that is another one.
@@ -268,7 +283,7 @@ pub fn check_all(spec: Spec, mut lock: Lock, upto: u64, locks: Vec<(str, Lock)>,
     if !spec.sees.is_empty() && !skip.contains(FINDS_OUT) {
         let j = Json.new()
         j.open('[')
-        j.core(c)
+        j.core(c.as_first_said())
         j.number(upto.to_i64())
         j.close(']')
         let key = hash(j.out, false)?
@@ -418,7 +433,7 @@ pub fn Lock.text(l: Lock) -> str fails { given.Odd } {
         j.open('{')
         for f in b.files { j.key(f.0); j.open('{'); j.says("text", f.1); j.close('}') }
         j.close('}')
-        if b.agrees is .Some(a) { j.key("agrees"); j.open('{'); j.says("key", a.key); j.count("cases", a.cases); j.close('}') }
+        if b.agrees is .Some(a) { j.key("agrees"); j.open('{'); j.says("key", a.key); j.count("cases", a.cases); if !a.missed.is_empty() { j.texts("missed", a.missed) }; j.close('}') }
         j.close('}')
     }
     j.close('}')
@@ -497,7 +512,7 @@ pub fn Lock.read(text: str) -> Lock fails { given.Odd } {
         let files: Vec<(str, str)> = []
         if given.need(values[i], "files")? is .Object { keys: names, values: files_of } { for k in 0..names.len() { files.push((names[k].clone(), given.text_of(files_of[k], "text")?)) } }
         let agrees: Option<Agreed> = .None
-        if given.member(values[i], "agrees") is .Some(a) { agrees = .Some(Agreed { key: given.text_of(a, "key")?, cases: given.number(given.need(a, "cases")?)?.to_u64() }) }
+        if given.member(values[i], "agrees") is .Some(a) { agrees = .Some(Agreed { key: given.text_of(a, "key")?, cases: given.number(given.need(a, "cases")?)?.to_u64(), missed: if given.member(a, "missed") is .Some(xs) { texts_in(xs)? } else { [] } }) }
         l.built.push(Output { target: keys[i].clone(), files: move files, agrees })
     } }
     l.read_proofs(v)?

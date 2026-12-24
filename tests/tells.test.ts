@@ -44,23 +44,23 @@ const TOLD: [string, string][] = [
   ["Only add a booking when the number of bookings with room equals its room is less than 3.", 'A booking can only be added when its room has fewer than 3 bookings.'],
   ['Only add a booking when the number of bookings with owner equals me is less than 5.', 'You have to have fewer than 5 bookings to add a booking.'],
   ['Only remove a task when its done equals true and its urgent equals false.', 'A task can only be removed when it is done and it is not urgent.'],
-  ['Refuse anything that leaves more than 2 unpaid bookings.', "There can't be more than 2 unpaid bookings."],
-  ['Refuse anything that leaves more than 1 admins.', "There can't be more than 1 admin."],
-  ['Refuse anything that leaves more than 5 bookings per owner.', "A user can't have more than 5 bookings."],
-  ['Refuse anything that leaves more than 1 user per name.', "There can't be two users with the same name."],
-  ['Refuse anything that leaves more than 3 tasks with done equals false and urgent equals true.', "There can't be more than 3 tasks that are urgent and not done."],
-  ['Refuse anything that leaves rooms with size less than 0.', "A room's size can't be less than 0."],
-  ['Refuse anything that leaves users with age at least 100.', "A user's age has to be less than 100."],
-  ['Refuse anything that leaves users with name equals empty.', "A user's name can't be empty."],
-  ['Refuse anything that leaves bookings whose room is not in open rooms.', "A booking's room has to be an open room."],
-  ['Refuse anything that leaves rooms that have no tasks.', 'A room has to have a task.'],
-  ['Refuse anything that leaves tasks with done equals true and points equals 0.', "There can't be a task that is done and whose points are 0."],
-  ['Refuse anything that leaves two bookings of the same room that overlap.', "There can't be two bookings with the same room that overlap."],
-  ['Refuse anything that leaves two bookings with the same room and the same day.', "There can't be two bookings with the same room and day."],
-  ['Refuse anything that leaves rooms where the number of bookings with room equals their id is more than their size.', "A room can't have more bookings than its size."],
-  ['Refuse anything that leaves rooms where the number of their bookings is at least their size.', 'A room has to have fewer bookings than its size.'],
+  ['Never allow more than 2 unpaid bookings.', "There can't be more than 2 unpaid bookings."],
+  ['Never allow more than 1 admins.', "There can't be more than 1 admin."],
+  ['Never allow more than 5 bookings per owner.', "A user can't have more than 5 bookings."],
+  ['Never allow more than 1 user per name.', "There can't be two users with the same name."],
+  ['Never allow more than 3 tasks with done equals false and urgent equals true.', "There can't be more than 3 tasks that are urgent and not done."],
+  ['Never allow rooms with size less than 0.', "A room's size can't be less than 0."],
+  ['Never allow users with age at least 100.', "A user's age has to be less than 100."],
+  ['Never allow users with name equals empty.', "A user's name can't be empty."],
+  ['Never allow bookings whose room is not in open rooms.', "A booking's room has to be an open room."],
+  ['Never allow rooms that have no tasks.', 'A room has to have a task.'],
+  ['Never allow tasks with done equals true and points equals 0.', "There can't be a task that is done and whose points are 0."],
+  ['Never allow two bookings of the same room that overlap.', "There can't be two bookings with the same room that overlap."],
+  ['Never allow two bookings with the same room and the same day.', "There can't be two bookings with the same room and day."],
+  ['Never allow rooms where the number of bookings with room equals their id is more than their size.', "A room can't have more bookings than its size."],
+  ['Never allow rooms where the number of their bookings is at least their size.', 'A room has to have fewer bookings than its size.'],
   ["Only add a booking when the number of its room's bookings is less than its room's size.", "A booking can only be added when its room has fewer bookings than its room's size."],
-  ['Refuse anything that leaves bookings whose hours times 2 is more than 10.', "A booking's hours times 2 can't be more than 10."],
+  ['Never allow bookings whose hours times 2 is more than 10.', "A booking's hours times 2 can't be more than 10."],
 ]
 
 describe('what a refusal says', () => {
@@ -71,7 +71,7 @@ describe('what a refusal says', () => {
     expect(all).toContain("There can't be a booking without its owner.")
   })
   test('is for a person, and the checker tells its stories in the sentences as written', () => {
-    const text = `${BASE}\nRefuse anything that leaves more than 1 admin.`
+    const text = `${BASE}\nNever allow more than 1 admin.`
     const spec = read(text)
     for (const x of refusals(spec)) expect(x.tells).not.toMatch(/^(Only|Refuse|Every)|\bequals\b|undefined/)
     const ann = { name: 'Ann', admin: true, active: false, age: 0 }
@@ -85,7 +85,7 @@ describe('what a refusal says', () => {
 const LANES = `A room has a name.
 A lane belongs to a room and has a day date.
 Whenever a room is removed, remove lanes with room equals that room.
-Refuse anything that leaves two lanes with the same room and the same day.`
+Never allow two lanes with the same room and the same day.`
 /** Quotes, markup, what starts something in a string of each language, a backslash, and letters of other languages, some outside the first 65536. */
 const HARD = `O'Brien's <b>lane</b> & $x \${1} $$ \\ \\n %s \`q\` – zu spät 日本 𠮷 שלום`
 
@@ -107,8 +107,8 @@ describe("the author's own words", () => {
     const all = now(read(text))
     const lines = all.split('\n').filter((l) => l && !l.startsWith('#')).map((l) => l.replace(/  # .*/, ''))
     const at = (x: string) => lines.findIndex((l) => l.includes(x))
-    expect(lines[at('Taken.') - 1]).toStartWith('Refuse anything')
-    expect(lines[at('Taken.')]).toBe(says_('Taken.', at('Refuse anything') + 1))
+    expect(lines[at('Taken.') - 1]).toStartWith('Never allow')
+    expect(lines[at('Taken.')]).toBe(says_('Taken.', at('Never allow') + 1))
     expect(lines[at('Which room?')]).toBe(says_('Which room?', at('A lane belongs') + 1))
     const again = read(all)
     const slim = (s: Spec) => refusals(s).map((x) => [x.says, x.tells]).sort()
@@ -119,7 +119,7 @@ describe("the author's own words", () => {
     const own_ = read(`${LANES}\n${says_('Taken.')}\nInstead of statement 5, ${says_('Taken already.').replace('W', 'w')}`)
     expect(refusals(own_).find((x) => x.n === '4')!.tells).toBe('Taken already.')
     // They may be wrong for what comes instead, so they go with what they were for.
-    const gone = read(`${LANES}\n${says_('Taken.')}\nInstead of statement 4, refuse anything that leaves more than 3 lanes.`)
+    const gone = read(`${LANES}\n${says_('Taken.')}\nInstead of statement 4, never allow more than 3 lanes.`)
     expect(refusals(gone).find((x) => x.n === '6')!.tells).toBe("There can't be more than 3 lanes.")
     expect(says(gone).join()).not.toContain('Taken.')
   })
@@ -144,7 +144,7 @@ describe("the author's own words", () => {
   })
   test('come back from code, and only they do', () => {
     const drafted = lift(own(`${LANES}\n${says_(HARD)}`, 'typescript')).sentences
-    const at = drafted.findIndex((x) => x.startsWith('Refuse'))
+    const at = drafted.findIndex((x) => x.startsWith('Never allow'))
     expect(drafted[at + 1]).toBe(says_(HARD, at + 1))
     expect(lift(own(LANES, 'typescript')).sentences.join()).not.toContain('When statement')
   })
@@ -192,7 +192,7 @@ describe('every target tells it, and which statement it is from', () => {
 })
 
 test('one of something is not many', () => {
-  const s = says(read(`A user has a name and an hours number.\nThere are never more than 1 users.\nRefuse anything that leaves users with hours more than 9.\nGet users with hours more than 3 as busy users.\nFor example, add a user, then there is 1 users.`)).join('\n')
+  const s = says(read(`A user has a name and an hours number.\nThere are never more than 1 users.\nNever allow users with hours more than 9.\nGet users with hours more than 3 as busy users.\nFor example, add a user, then there is 1 users.`)).join('\n')
   expect(s).toContain('an hours number')
   expect(s).toContain('There is never more than 1 user.')
   expect(s).not.toMatch(/\b1 users|a hours/)

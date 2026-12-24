@@ -17,7 +17,7 @@ A session belongs to a user.
 Given users from @db.users.
 Given sessions from @db.sessions.
 Whenever a user is removed, remove sessions with user equals that user.
-Refuse anything that leaves more than 2 sessions per user.
+Never allow more than 2 sessions per user.
 Each user has a "+1" button to set name of that user to "a".
 Each user has a "+1" button to set name of that user to "it's \\ b".`
 
@@ -117,7 +117,7 @@ describe.skipIf(!process.env.GIVEN_DATABASES)('databases', () => {
       })
     }, 900_000)
     if (target === 'mysql') test('mysql: a change that was never finished stops nobody, and is not kept if a sentence refuses it', async () => {
-      const text = 'A book has a title.\nA loan belongs to a book and has a lane number and a note.\nA mark has a name.\nWhenever a loan is added, add a mark.\nRefuse anything that leaves more than 1 loan per lane.\nThere are never more than 3 marks.'
+      const text = 'A book has a title.\nA loan belongs to a book and has a lane number and a note.\nA mark has a name.\nWhenever a loan is added, add a mark.\nNever allow more than 1 loan per lane.\nThere are never more than 3 marks.'
       await within('mysql', read(text), async (db) => {
         const ask = (sql: string) => { const p = spawnSync(client('mysql', db), { stdin: Buffer.from(sql) }); return (p.stdout.toString() + p.stderr.toString()).trim() }
         const keep = (sql: string) => `CALL given_start(); ${sql}; CALL given_finish();`
@@ -186,7 +186,7 @@ describe.skipIf(!process.env.GIVEN_DATABASES)('databases', () => {
       }, (schema) => `CREATE TABLE step (is_done BOOLEAN);\n${schema}\nDELIMITER //\nCREATE PROCEDURE after_step() BEGIN WHILE NOT EXISTS (SELECT 1 FROM step) DO DO SLEEP(0.01); END WHILE; END //\nDELIMITER ;`)
     }, 900_000)
     if (target === 'postgres') test('postgres: every row of a statement is a change of its own', async () => {
-      const text = 'A book has a title.\nA loan belongs to a book.\nA mark has a name.\nGiven books from @db.books.\nRefuse anything that leaves more than 1 loan per book.\nWhenever a loan is removed, add a mark.'
+      const text = 'A book has a title.\nA loan belongs to a book.\nA mark has a name.\nGiven books from @db.books.\nNever allow more than 1 loan per book.\nWhenever a loan is removed, add a mark.'
       await within('postgres', read(text), async (db) => {
         const ask = (sql: string) => { const p = spawnSync(client('postgres', db), { stdin: Buffer.from(sql) }); return (p.stdout.toString() + p.stderr.toString()).trim() }
         expect(ask('INSERT INTO books (id) SELECT generate_series(1, 5); INSERT INTO loans (book) SELECT id FROM books; DELETE FROM loans; SELECT count(*) FROM marks;')).toBe('5')
@@ -207,7 +207,7 @@ describe.skipIf(!process.env.GIVEN_DATABASES)('databases', () => {
     test(`${target}: whoever is refused is told all of it, and a program finds the statement`, async () => {
       // Quotes, markup, what starts something in a string, letters of other languages, and more than the 128 characters MySQL lets an error have.
       const hard = `O'Brien's <b>lane</b> & $x \${1} $$ \\ \\n %s \`q\` – zu spät 日本 𠮷 שלום${', and so on'.repeat(12)}!`
-      const text = `A room has a name.\nA lane belongs to a room and has a day date.\nWhenever a room is removed, remove lanes with room equals that room.\nRefuse anything that leaves two lanes with the same room and the same day.\nWhen statement 4 refuses, say "${hard}".\nOnly remove a room when its name is not "O'Brien".`
+      const text = `A room has a name.\nA lane belongs to a room and has a day date.\nWhenever a room is removed, remove lanes with room equals that room.\nNever allow two lanes with the same room and the same day.\nWhen statement 4 refuses, say "${hard}".\nOnly remove a room when its name is not "O'Brien".`
       expect(wrong(text)).toBeUndefined()
       await within(target, read(text), async (db) => {
         const pg = target === 'postgres'
