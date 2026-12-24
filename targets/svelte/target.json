@@ -1,0 +1,15 @@
+{
+  "name": "svelte",
+  "version": "0.1.0",
+  "form": 3,
+  "can": ["rules", "pages", "running"],
+  "on": { "typescript": { "version": "0.1", "at": "logic" } },
+  "patterns": "patterns",
+  "files": [
+    { "write": "«pascal x.called».svelte", "by": "component", "each": "x in page.both" },
+    { "write": "layout.css", "copy": "files/layout.css" },
+    { "write": "page.css", "copy": "files/page.css" },
+    { "write": "page.ts", "copy": "files/page.ts" },
+    { "write": "App.svelte", "by": "app" }
+  ]
+}

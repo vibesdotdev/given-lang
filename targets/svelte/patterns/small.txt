@@ -1,0 +1,71 @@
+# How Svelte writes a text that has something in it that it would read as its own.
+form.html = {"&":"&#38;","<":"&#60;",">":"&#62;","{":"&#123;","}":"&#125;"}
+form.attr = {"&":"&#38;","<":"&#60;",">":"&#62;","{":"&#123;","}":"&#125;","\"":"&#34;"}
+form.comment = {"--":"- -"}
+
+# What a file needs from the logic, which is TypeScript in a folder of its own.
+bring = import { «each n in names»«n»«between», «end» } from './logic/«place»'
+
+# Around everything
+about = <!-- «each s in this»«comment s»«between» «end» -->
+title = «if page.title»<h1>«html page.title»</h1>«end»
+below = «if below» class="below"«end»
+
+# On the page. A list or a form is a file of its own.
+part = <«pascal called» />
+part.words = <p«show below»>«html text»</p>
+part.number = <p«show below»>«heading number.name»: <output>{$«show number as number»}</output></p>
+part.value = <p«show below»>«heading field.name»: <output>{«show field as value»}</output></p>
+part.line = <p«show below»>«each p in parts»«show p as pressed»«between» «end»</p>
+pressed.press = <button onclick={() => «show button as button»()}>«html label»</button>
+pressed.link = <a href="«attr to»">«html label»</a>
+
+# What the only one there is says to a person
+value.flag = $«show list as list»[0]?.«camel name» ? 'yes' : 'no'
+value.ref = «if to.shown»$«show to as list».find((x) => x.id === $«show list as list»[0]?.«camel name»)?.«camel to.shown»«else»$«show list as list»[0]?.«camel name»«end»
+value = $«show list as list»[0]?.«camel name»
+
+# In a line of a list. "row" is what the first column is called, so that a button can say which one it is about.
+row = «id»_{«camel thing».id}
+cell.id = «thing» {«camel thing».id}
+cell.count = {$«show list as list».filter((x) => x.«camel by» === «camel thing».id).length}
+cell.flag = {«camel thing».«camel name» ? 'yes' : 'no'}
+cell.ref = «if to.shown»{$«show to as list».find((x) => x.id === «camel thing».«camel name»)?.«camel to.shown»}«else»«to.thing» {«camel thing».«camel name»}«end»
+cell = {«camel thing».«camel name»}
+sorted.text = .toSorted((a, b) => a.«camel by».localeCompare(b.«camel by»))
+sorted = .toSorted((a, b) => «if down»b.«camel by» - a.«camel by»«else»a.«camel by» - b.«camel by»«end»)
+control.press = <button aria-describedby="«show row»" onclick={() => «show button as button»(«camel thing».id)}>«html label»</button>
+control.change = «show field as change»
+
+# Boxes in a line. A refused change must not stay on the screen as if it had happened, so the box is set to what is so now.
+change.flag = <label><input type="checkbox" checked={«camel thing».«camel name»} «show save» /> «heading name»</label>
+change.choice = <label>«heading name» <select value={«camel thing».«camel name»} «show save»>«show choices»</select></label>
+change = <label>«heading name» <input«show typed» value={«camel thing».«camel name»} «show save» /></label>
+save = aria-describedby="«show row»" onchange={({ currentTarget: box }) => { «if kind is "number"»if (box.reportValidity()) «end»«show all as list».set((other) => other.id === «camel thing».id, { «camel name»: «show this as taken» }); «show this as again» }}
+taken.flag = box.checked
+taken.choice = box.value as «show type»
+taken.number = Number(box.value)
+taken = box.value
+now = «show all as list».get(«camel thing».id)?.«camel name»
+again.flag = box.checked = «show now» ?? false
+again = box.value = String(«show now» ?? '')
+
+# Boxes in a form
+field.flag = <label><input type="checkbox" bind:checked={values.«camel name»} /> «heading name»</label>
+field.choice = <label>«heading name» <select bind:value={values.«camel name»}>«show choices»</select></label>
+field.ref = <label>«heading name» <select bind:value={values.«camel name»} required><option value={undefined}>Choose one</option>{#each $«show to as list» as x (x.id)}<option value={x.id}>«if to.shown»{x.«camel to.shown»}«else»«to.thing» {x.id}«end»</option>{/each}</select></label>
+field = <label>«heading name» <input«show typed» bind:value={values.«camel name»} /></label>
+blank.flag = false
+blank.number = 0
+blank.ref = undefined as number | undefined
+blank.choice = '«blank»' as «show type»
+blank = ''
+type = «each o in options»'«o»'«between» | «end»
+choices = «each o in options»<option>«o»</option>«end»
+# An empty box is not a number, and 1.5 is not a whole one: the browser says so.
+typed = «if kind is "number"» type="number" required«else if kind is "date"» type="date"«end»
+
+# What the logic calls these
+list = «if made»«bring camel name from "sets/" file name»«else»«bring camel name from "things/" file thing»«end»
+number = «bring camel name from "numbers/" file name»
+button = «bring camel name from "buttons/" file name»

@@ -8,10 +8,15 @@ namespace given.patterns
 //   «each x in list» … «between» … «end»
 //   «if x» … «else if not y is "flag"» … «else» … «end»      no, nothing and an empty list are not so
 //   «show x as cell»        the pattern cell.KIND, by the kind of x, or cell, which then knows all there is in x
+//                           A text is its own kind. `this` is x there, so that another pattern can show it as well
 //   «show cell»             that pattern, with what is known here
+//   «show x as sum before plus»   in brackets if x binds looser than that, and with `after`, also if it binds the same. The order is the
+//                           target's: the pattern "binds" has the kinds, loosest first, as "and | plus minus | times", and "brackets" is what goes round «it»
 //   «bring NAME from PLACE» NAME, and notes that this file needs it. «brought» is where the notes go: the pattern "bring", for each place
+//   «need NAME from PLACE»  only the note
 //
-// What is shown or brought alone on a line is moved in as far as the gap is, and takes the whole line: when nothing comes, neither does the line.
+// What is shown or brought alone on a line is moved in as far as the gap is, and takes the whole line: when nothing comes, neither
+// does the line, and each place that something is brought from has a line of its own.
 // A line with nothing on it but each, between, if, else and end isn't there. A name that nothing has is a mistake in the pattern, and never empty.
 
 /// What Given knows about a part of an app, for whoever writes it.
@@ -20,7 +25,7 @@ pub struct Pattern { name: str, parts: Vec<Stroke> }
 enum Word { Name(str), Quoted(str) }
 enum Stroke {
     Plain(str), Put(Vec<Word>), Each { name: str, of: str, body: Vec<Stroke>, between: Vec<Stroke> }, If { arms: Vec<(Vec<Word>, Vec<Stroke>)>, other: Vec<Stroke> }
-    Show { of: str, by: str }, Bring { name: Vec<Word>, from: Vec<Word> }, Brought
+    Show { of: str, by: str, beside: str, after: bool }, Bring { name: Vec<Word>, from: Vec<Word>, said: bool }, Brought
     Alone { far: str, of: Vec<Stroke> }
 }
 const FORMS_OF: str = "camel pascal file heading lower quoted"
@@ -143,11 +148,11 @@ fn PatternReader.until(mut r: PatternReader, ends: str) -> Vec<Stroke> fails { g
                         out.push(.If { arms, other })
                     }
                     "show" | "brought" => out.push(r.shown(ws)?)
-                    "bring" => {
+                    "bring" | "need" => {
                         let i: u64 = 1
                         while i < ws.len() { if ws[i] is .Name(x) { if x == "from" { break } }; i += 1 }
-                        if i + 1 >= ws.len() { fail r.wrong("has a bring without from") }
-                        out.push(.Bring { name: ws.slice(1, i), from: ws.slice(i + 1, ws.len()) })
+                        if i + 1 >= ws.len() { fail r.wrong("has a $w without from") }
+                        out.push(.Bring { name: ws.slice(1, i), from: ws.slice(i + 1, ws.len()), said: w == "bring" })
                     }
                     "end" | "else" | "between" => fail r.wrong("has $w where nothing began")
                     _ => out.push(.Put(ws))
@@ -159,7 +164,10 @@ fn PatternReader.until(mut r: PatternReader, ends: str) -> Vec<Stroke> fails { g
 }
 fn PatternReader.shown(r: PatternReader, ws: Vec<Word>) -> Stroke fails { given.english.Stopped } {
     if first_word(ws) == "brought" { return .Brought }
-    if ws.len() == 2 { .Show { of: "", by: r.named(ws[1])? } } else if ws.len() == 4 { .Show { of: r.named(ws[1])?, by: r.named(ws[3])? } } else { fail r.wrong("has a show that isn't «show x as y»") }
+    if ws.len() == 2 { return .Show { of: "", by: r.named(ws[1])?, beside: "", after: false } }
+    let side = if ws.len() == 6 { first_word(ws.slice(4, 6)) } else { "" }
+    if ws.len() != 4 && side != "before" && side != "after" { fail r.wrong("has a show that isn't «show x as y»") }
+    .Show { of: r.named(ws[1])?, by: r.named(ws[3])?, beside: if side.is_empty() { "" } else { r.named(ws[5])? }, after: side == "after" }
 }
 fn PatternReader.gap(r: PatternReader) -> Vec<Word> fails { given.english.Stopped } { if r.at < r.bits.len() { if r.bits[r.at] is .Gap(ws) { return ws.clone() } }; fail r.wrong("has something that doesn't end") }
 fn PatternReader.named(r: PatternReader, w: Word) -> str fails { given.english.Stopped } { if w is .Name(x) { x.clone() } else { fail r.wrong("has a text where a name belongs") } }
@@ -260,14 +268,20 @@ fn Filler.parts(mut w: Filler, ps: Vec<Stroke>) -> str fails { given.english.Sto
                 for a in arms { if !done { if w.so(a.0)? { out.push(w.parts(a.1)?); done = true } } }
                 if !done { out.push(w.parts(other)?) }
             }
-            .Show { of, by } => out.push(if of.is_empty() { w.show(by, .Of([]))? } else { let x = w.known_as(of)?; w.show(by, x)? })
-            .Bring { name, from } => {
+            .Show { of, by, beside, after } => {
+                if of.is_empty() { out.push(w.show(by, .Of([]))?); continue }
+                let x = w.known_as(of)?
+                let shown = w.show(by, x)?
+                if !beside.is_empty() { if w.looser(kind_of(x), beside, after)? { shown = w.show("brackets", .Of([("it", .Text(shown.clone()))]))? } }
+                out.push(shown)
+            }
+            .Bring { name, from, said } => {
                 let what = w.text(name)?
                 let place = w.text(from)?
                 let there = false
                 for i in 0..w.brought.len() { if w.brought[i].0 == place { there = true; if !w.brought[i].1.contains(what) { w.brought[i].1.push(what.clone()) } } }
                 if !there { w.brought.push((place, [what.clone()])) }
-                out.push(what)
+                if said { out.push(what) }
             }
             .Brought => out.push(HERE)
             .Alone { far, of } => if of[0] is .Brought { w.far = .Some(far.clone()); out.push(HERE) } else { out.push(moved(w.parts(of)?, far)) }
@@ -275,17 +289,28 @@ fn Filler.parts(mut w: Filler, ps: Vec<Stroke>) -> str fails { given.english.Sto
     }
     out
 }
+fn kind_of(x: Fact) -> str { match x { .Text(s) => s.clone(), .Of(all) => { for a in all { if a.0 == "kind" { if a.1 is .Text(s) { return s.clone() } } }; "" }, _ => "" } }
+/// Does something of this kind need brackets there? What isn't in the order never does.
+fn Filler.looser(mut w: Filler, kind: str, beside: str, after: bool) -> bool fails { given.english.Stopped } {
+    let there: Option<u64> = .None
+    let here: Option<u64> = .None
+    let order = w.show("binds", .Of([]))?.split("|")
+    for i in 0..order.len() { if given.english.among(beside, order[i]) { there = .Some(i) }; if given.english.among(kind, order[i]) { here = .Some(i) } }
+    let by = there ?? { fail w.wrong("asks what goes beside $beside, which the pattern binds doesn't have") }
+    if here is .Some(at) { at < by || (after && at == by) } else { false }
+}
 fn Filler.show(mut w: Filler, by: str, x: Fact) -> str fails { given.english.Stopped } {
-    let kind = ""
-    let more: u64 = 0
-    if x is .Of(all) { for a in all { if a.0 == "kind" { if a.1 is .Text(s) { kind = s.clone() } } } }
+    let kind = kind_of(x)
     let p = w.find("$by.$kind") ?? { w.find(by) ?? { fail w.wrong("shows $by${if kind.is_empty() { "" } else { ".$kind" }}, and there is no such pattern") } }
-    if x is .Of(all) { for a in all { w.known.push(a.clone()); more += 1 } }
+    let before = w.known.len()
+    let bare = if x is .Of(all) { all.is_empty() } else { false } // «show cell», where `this` stays what it was
+    if !bare { w.known.push(("this", x.clone())) }
+    if x is .Of(all) { for a in all { w.known.push(a.clone()) } }
     let was = w.inside.clone()
     w.inside = p.name.clone()
     let out = w.parts(p.parts)?
     w.inside = was
-    for _ in 0..more { w.forget() }
+    w.known.truncate(before)
     out
 }
 /// A whole file by the pattern of this name.
@@ -299,9 +324,10 @@ pub fn written_by(patterns: Vec<Pattern>, name: str, x: Fact) -> str fails { giv
     for p in places {
         let names = p.1.clone()
         names.sort_by { (a: str, b: str) -> Ordering => a.cmp(b) }
-        all.push(w.show("bring", .Of([("place", .Text(p.0.clone())), ("names", .Many(names.map { n => Fact.Text(n.clone()) }))]))?)
+        let one = w.show("bring", .Of([("place", .Text(p.0.clone())), ("names", .Many(names.map { n => Fact.Text(n.clone()) }))]))?
+        all.push(if w.far is .Some(far) { moved(one, far) } else { one })
     }
-    out.replace(HERE, if w.far is .Some(far) { moved(all, far) } else { all })
+    out.replace(HERE, all)
 }
 
 /// Facts as a message has them. Numbers and nothing are texts, as a pattern can only write them.
