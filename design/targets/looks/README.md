@@ -1,6 +1,6 @@
 # Design: looks of your own
 
-Pages in Svelte are written by the patterns in [targets/svelte](../../../targets/svelte). A pattern in your own project goes before the
+Pages in Svelte are written by the patterns in [targets/svelte](https://github.com/vibesdotdev/given-lang/tree/main/targets/svelte). A pattern in your own project goes before the
 target's. This folder has two things that try how far that goes. `tests/looks.test.ts` keeps both working.
 
 **There is no sentence for it yet.** For now the lists to show another way are said in the message that asks for the files:
@@ -11,7 +11,7 @@ target's. This folder has two things that try how far that goes. `tests/looks.te
 
 ## The same list as cards
 
-[cards/component.list.cards.svelte](cards/component.list.cards.svelte) writes the list "waiting repairs" of `samples/repairs.given`:
+[cards/component.list.cards.svelte](https://github.com/vibesdotdev/given-lang/blob/main/design/targets/looks/cards/component.list.cards.svelte) writes the list "waiting repairs" of `samples/repairs.given`:
 
 ![Waiting repairs as cards, beside two lists as they were](cards.png)
 
@@ -41,7 +41,7 @@ Forms can have ways too ("as a dialog"). A way is part of the kind, `list.cards`
 
 ## The same page in React
 
-[react](react) has patterns for the same facts, written to find out which of them were made for Svelte. It makes an app that compiles with strict types,
+[react](https://github.com/vibesdotdev/given-lang/tree/main/design/targets/looks/react) has patterns for the same facts, written to find out which of them were made for Svelte. It makes an app that compiles with strict types,
 opens, adds a repair by the form, moves it along, and says why a third repair is refused. That was tried by hand in a browser with `samples/repairs.given`; the page
 with everything on it was only compiled. Positions (`below`, a header that stays) and keeping one's place with the keyboard are left out, so it is not a target yet.
 
