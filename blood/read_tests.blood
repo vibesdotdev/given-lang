@@ -40,7 +40,7 @@ test "two fields changed at once get past two guards" {
 priv fn refused(text: str) -> str { try { let _ = read([File { path: "/app.given", text: text.clone() }], "/app.given", [])?; "" } catch { Trouble { message, .. } => message } }
 
 test "a sentence that says nothing yet is refused in words" {
-    for s in [".", ". .", "the.", "A.", "please.", ", .", "Show the most."] { assert !refused("A note has a title.\n$s\n").is_empty() }
+    for s in [".", ". .", "the.", "A.", "please.", ", .", "Show the most.", "Show.", "Get.", "Only.", "Whenever.", "Refuse.", "Each."] { assert !refused("A note has a title.\n$s\n").is_empty() }
 }
 
 test "a full stop with nothing before it is said to be that" {

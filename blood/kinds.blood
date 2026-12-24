@@ -1365,7 +1365,7 @@ fn Way.show(mut w: Way) fails { Trouble } {
     } catch { _ => { cs = []; w.i = at; .None } }
     // "the biggest rooms first"
     let before = w.i
-    let most: Option<(str, bool)> = if first.is_some() { .None } else if w.sees(0, "most least") && w.i + 1 < w.end { w.i += 2; if measured(w.toks[w.i - 1].t, "") is .Some(m) { .Some((m.0, m.1 == (w.toks[w.i - 2].t == "most"))) } else { .None } } else { w.i += 1; measured(w.toks[w.i - 1].t, "est") }
+    let most: Option<(str, bool)> = if first.is_some() { .None } else if w.sees(0, "most least") && w.i + 1 < w.end { w.i += 2; if measured(w.toks[w.i - 1].t, "") is .Some(m) { .Some((m.0, m.1 == (w.toks[w.i - 2].t == "most"))) } else { .None } } else if w.i < w.end { w.i += 1; measured(w.toks[w.i - 1].t, "est") } else { .None }
     if most.is_none() { w.i = before }
     let g = first ?? w.group(false)?
     w.near = [w.row(g.t)]

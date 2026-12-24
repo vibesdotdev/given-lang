@@ -103,7 +103,7 @@ fn Spec.tried_in_sqlite(s: Spec, dir: str, all: given.Cases) -> std.json.Value n
         a.before.push("DELETE FROM $table;\nDROP VIEW $next;\nCREATE VIEW $next AS SELECT min(n) AS id FROM (SELECT 1 AS n UNION SELECT id + 1 FROM $table UNION SELECT id + 1 FROM given_try_gone WHERE kind = ${w.text(t.plural)}) WHERE n NOT IN (SELECT id FROM $table UNION ALL SELECT id FROM given_try_gone WHERE kind = ${w.text(t.plural)});\nCREATE TRIGGER ${w.q("given_try_gone_${w.table(t)}")} BEFORE DELETE ON $table BEGIN INSERT INTO given_try_gone VALUES (${w.text(t.plural)}, OLD.id); END;\n")
     }
     a.before.push(sets)
-    if !s.refuses.is_empty() || s.me.is_some() || s.has_links() { a.why = "SELECT why FROM given_refused" }
+    if s.reacts() || s.me.is_some() || s.has_links() { a.why = "SELECT why FROM given_refused" }
     for i in 0..all.all.len() {
         let x: view given.Case = all.all[i]
         if i == 0 || x.world.tables != all.all[i - 1].world.tables {
