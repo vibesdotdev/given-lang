@@ -23,7 +23,7 @@
   {#if «safe camel thing»}<title>{«show calling»}«if page.title» – «html page.title»«end»</title>{/if}
 </svelte:head>
 {#if «safe camel thing»}
-<h1 id="«show row»" {@attach «bring "whenLost" from "pages"»}>{«show calling»}</h1>
+<h1 id="«show row»" {@attach «bring "whenLost" from "pages"»}>{«show calling»}«each m in marks»«show m as mark»«end»</h1>
 «if facts»
 <dl>
   «each c in facts»

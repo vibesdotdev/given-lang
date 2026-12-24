@@ -31,6 +31,7 @@ describe('it is refused, with what would do', () => {
   const cases: [string, string, RegExp][] = [
     ['all of them', 'Repairs are red.', /all repairs would be the same colour[^]*Overdue repairs are red/],
     ['a shade that has no meaning', 'Overdue repairs are teal.', /teal can't mean something[^]*red, orange, yellow, green, blue, purple and grey/],
+    ['ones without a name', 'Repairs in the yard are red.', /I don't know which repairs these are[^]*Late repairs are red/],
     ['twice', 'Overdue repairs are red.\nOverdue repairs are blue.', /statement 5 already says what colour overdue repairs are[^]*Instead of statement 5, overdue repairs are blue/],
     ['what no list shows', 'A van has a plate and a broken flag.\nGiven vans whose broken equals true as broken vans.\nBroken vans are red.', /no list on the page shows vans[^]*Show vans as a list/],
   ]
@@ -43,6 +44,11 @@ describe('what is written', () => {
     expect(svelte(`${SAID.replace('a list with bike and problem', `${way} with ${first}`)}Overdue repairs are red.`, 'Repairs.svelte').match(MARKS)).toHaveLength(1)
   })
   test('in a list of only those, every line has it', () => expect(svelte(`${SAID}Show overdue repairs as a list with bike.\nOverdue repairs are red.`, 'OverdueRepairs.svelte')).toMatch(/\{repair\.bike\}\{' '\}<span class="mark red">Overdue<\/span><\/span>/))
+  test('on the page of each it is said beside the name', () => {
+    const paged = `${SAID}Each repair has a page at "/repairs/" followed by its id.\n`
+    expect(svelte(`${paged}Overdue repairs are red.`, 'PageRepair.svelte')).toMatch(/<h1[^>]*>.*\{#if \$overdueRepairs\.some\(\(x\) => x\.id === repair\.id\)\}\{' '\}<span class="mark red">Overdue<\/span>\{\/if\}<\/h1>/)
+    expect(svelte(paged, 'PageRepair.svelte')).not.toContain('mark')
+  })
   test('a page without one is as it was', () => expect(svelte(SAID, 'Repairs.svelte')).not.toContain('mark'))
 })
 

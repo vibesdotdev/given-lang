@@ -80,7 +80,7 @@ fn Telling.pages(mut d: Telling, all: Vec<Address>, start: u64) -> Vec<given.pat
         let said: Vec<Meaning> = []
         for p in s.page { if p.n == a.n && (p.m is .Page { .. } | .PageOf { .. }) { said.push(p.m.clone()) } }
         for p in s.page { if p.m is .Put { spot, .. } { if (match spot { .On { page } => a.thing.is_empty() && page == a.name, .Of { thing } => thing == a.thing, _ => false }) { said.push(p.m.clone()) } } }
-        let own: Vec<(str, given.patterns.Fact)> = [("facts", .Many([])), ("controls", .Many([])), ("edits", .Many([])), ("named", NO), ("all", NO), ("id", fact("")), ("back", NO)]
+        let own: Vec<(str, given.patterns.Fact)> = [("facts", .Many([])), ("controls", .Many([])), ("edits", .Many([])), ("marks", .Many([])), ("named", NO), ("all", NO), ("id", fact("")), ("back", NO)]
         if !a.thing.is_empty() {
             let t = s.named(a.thing)
             let cells: Vec<given.patterns.Fact> = []
@@ -91,6 +91,7 @@ fn Telling.pages(mut d: Telling, all: Vec<Address>, start: u64) -> Vec<given.pat
             seen.reads.list(t.plural)
             let onlys: Vec<str> = []
             let controls = s.controls_fact(t, t.plural, mut said, mut onlys)
+            let marks = s.marks_fact(t, t.plural, mut said, mut onlys)
             let edits: Vec<given.patterns.Fact> = []
             let forms = s.edits()
             for e in forms { if e.0 is .Edit { set, .. } { if s.table(set).name == t.name {
@@ -102,7 +103,7 @@ fn Telling.pages(mut d: Telling, all: Vec<Address>, start: u64) -> Vec<given.pat
             for x in onlys { seen.reads.list(x) }
             let back = start
             for k in 0..all.len() { if back == start && all[k].thing.is_empty() { let us: Vec<Unit> = []; flatten(all[k].parts, mut us); if (us.any { u => if u is .One { at, .. } { if s.page[at].m is .Show { set, .. } { s.table(set).name == t.name } else { false } } else { false } }) { back = k; break } } }
-            own = [("facts", .Many(cells)), ("controls", .Many(controls)), ("edits", .Many(edits)), ("named", if name_field(t) is .Some(f) { fact(f.name) } else { NO }), ("all", s.list_fact(t.plural)), ("id", fact(file_name(t.name))),
+            own = [("facts", .Many(cells)), ("controls", .Many(controls)), ("edits", .Many(edits)), ("marks", marks), ("named", if name_field(t) is .Some(f) { fact(f.name) } else { NO }), ("all", s.list_fact(t.plural)), ("id", fact(file_name(t.name))),
                 ("back", .Of([("name", fact(s.page_label(all[back]))), ("at", fact(all[back].path()))]))]
         }
         let parts = seen.parts(a.parts, 2)
