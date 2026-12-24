@@ -1,8 +1,7 @@
-// The prototype in design/pages/issues: what someone sees at each address, and what happens as they go from one to another, in a real
-// browser. Given writes its logic, its lists of people and its styles. The rest is by hand, and is what a target has to write from the
-// sentences about pages.
+// Several pages, as Given writes them for Svelte from design/pages/issues: what someone sees at each address, and what happens as they
+// go from one to another, in a real browser.
 import { afterAll, describe, expect, test } from 'bun:test'
-import { cpSync, readdirSync, readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { compile } from 'svelte/compiler'
 import { now, read, says, write } from './given'
@@ -12,24 +11,22 @@ import { browser, type Tab } from './tab'
 
 const HERE = join(import.meta.dir, '../design/pages/issues')
 const SAID = readFileSync(join(HERE, 'issues.given'), 'utf8')
-const ONE_PAGE = SAID.split('\n').filter((l) => !/^(Put|Ask|Show a page|Show links to the pages|Show the status|Each issue has a page)/.test(l)).join('\n')
+const AT = dir()
+write(read(SAID), 'svelte', AT)
 
 test('the sample is read, and is said back the same', () => {
   const s = read(SAID)
   expect(says(read(now(s))).sort()).toEqual(says(s).sort())
 })
 test('compiles without a warning', () => {
-  for (const f of readdirSync(HERE).filter((f) => f.endsWith('.svelte'))) for (const generate of ['client', 'server'] as const) expect([f, compile(readFileSync(join(HERE, f), 'utf8'), { filename: f, generate }).warnings.map((w) => w.message)]).toEqual([f, []])
+  for (const f of readdirSync(AT).filter((f) => f.endsWith('.svelte'))) for (const generate of ['client', 'server'] as const) expect([f, compile(readFileSync(join(AT, f), 'utf8'), { filename: f, generate }).warnings.map((w) => w.message)]).toEqual([f, []])
 })
 
 const open = await browser()
 let page = ''
 let server: ReturnType<typeof Bun.serve> | undefined
 if (open) {
-  const at = dir()
-  write(read(ONE_PAGE), 'svelte', at)
-  cpSync(HERE, at, { recursive: true })
-  page = await pageOf(at)
+  page = await pageOf(AT)
   // Every address of the app is answered with the app. "/help" is something else on the same site.
   server = Bun.serve({ port: 0, fetch: (r) => new Response(new URL(r.url).pathname === '/help' ? '<title>Help</title><h1>Help</h1>' : page, { headers: { 'content-type': 'text/html' } }) })
 }
@@ -179,5 +176,32 @@ describe.skipIf(!open)('in a browser', () => {
     await form.locator('select').selectOption('1')
     await form.getByRole('button', { name: 'Add issue' }).click()
     expect([await form.count(), await on(tab), await link(tab, 'No sound').count()]).toEqual([0, 'BUTTON New issue', 1])
+  }), 30_000)
+  test('why a form was refused is said in the form, and only there', () => at('/', async (tab) => {
+    await button(tab, 'New issue').click()
+    const form = tab.getByRole('dialog', { name: 'New issue' })
+    await form.locator('form').evaluate((f) => { (f as HTMLFormElement).noValidate = true }) // the browser would ask for the person itself
+    await form.getByRole('button', { name: 'Add issue' }).click()
+    expect(await form.getByRole('alert').textContent()).toMatch(/person/)
+    expect(await tab.locator('[role=alert]:visible').count()).toBe(1)
+    await tab.keyboard.press('Escape')
+    expect((await tab.locator('[role=alert]').allTextContents()).join('')).toBe('')
+  }), 30_000)
+  test('trying what would be removed changes nothing, whoever listens', () => at('/', async (tab) => {
+    await tab.evaluate(() => { const w = window as any; w.heard = 0; w.was = w.logic.issues.rows; w.logic.issues.subscribe(() => { w.heard++ }); w.heard = 0 })
+    await button(tab, 'Remove').nth(0).click()
+    expect(await tab.evaluate(() => { const w = window as any; return [w.heard, w.logic.issues.rows.length, w.logic.comments.rows.length] })).toEqual([0, 2, 3])
+    await tab.getByRole('alertdialog').getByRole('button', { name: 'Remove' }).click()
+    expect(await logic(tab, '[logic.issues.rows.length, logic.comments.rows.length]')).toEqual([1, 1])
+  }), 30_000)
+  test('closed and opened again at once, it is open', () => at('/', async (tab) => {
+    const quick = (name: string) => tab.evaluate((name: string) => {
+      const press = () => [...document.querySelectorAll<HTMLElement>('main button')].find((b) => b.textContent === name)!.click()
+      press()
+      return new Promise<boolean>((done) => setTimeout(() => { document.querySelector('dialog')!.close(); press(); setTimeout(() => done(!!document.querySelector('dialog[open]')), 200) }, 100))
+    }, name)
+    expect(await quick('Remove')).toBe(true)
+    await tab.keyboard.press('Escape')
+    expect(await quick('New issue')).toBe(true)
   }), 30_000)
 })

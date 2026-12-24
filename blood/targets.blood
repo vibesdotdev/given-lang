@@ -4,7 +4,8 @@ namespace given.english
 // Whoever wrote one may have made a mistake or mean harm, so everything it says is held to its shape here, before anything is done with it.
 
 pub const MANIFEST: str = "target.json"
-const MADE_FOR: i64 = 3 // of a published program: see core.blood
+const MADE_FOR: i64 = 4 // of a published program: see core.blood
+const LEAST_FORM: i64 = 3 // only what a program with several pages has is newer, and made_with says so then
 pub const ABLE: str = "rules keeping pages sections serving asking running reading"
 /// What it can do, as it is told.
 fn able(what: str) -> str {
@@ -205,7 +206,7 @@ pub fn read_kit(all: Vec<File>, at: str, called: str) -> Kit fails { Stopped } {
     let .Some(made_for) = given.member(v, "form") else { fail p.wrong("it doesn't say which \"form\" of a program it was made for. This given has form $MADE_FOR.") }
     let form = given.number(made_for) ?? { fail p.wrong("\"form\" should be a number.") }
     if form > MADE_FOR { fail p.wrong("${k.version} was made for form $form of a program, and this given has form $MADE_FOR. A newer given may know it.") }
-    if form < MADE_FOR { fail p.wrong("${k.version} was made for form $form of a program, and this given has form $MADE_FOR. It takes a newer version of ${k.name}.") }
+    if form < LEAST_FORM { fail p.wrong("${k.version} was made for form $form of a program, and this given has form $MADE_FOR. It takes a newer version of ${k.name}.") }
     for c in k.can { if !among(c, ABLE) { fail p.wrong("it says it can do \"$c\". What a target can do is: ${ABLE.replace(" ", ", ")}.") } }
     if k.can.is_empty() { fail p.wrong("it doesn't say what it \"can\" do: ${ABLE.replace(" ", ", ")}.") }
     if k.can.contains("serving") && k.keeps.is_empty() { fail p.wrong("it can be a server, and doesn't say what it \"keeps\" things in, such as [\"sqlite\"].") }
@@ -366,7 +367,7 @@ fn Kit.every(k: Kit, mut out: Vec<(str, Vec<File>)>) {
 fn Kit.written(k: Kit, spec: Spec, own: Vec<File>, ways: Vec<(str, str)>) -> Vec<File> fails { Stopped } {
     let all: Vec<(str, Vec<File>)> = []
     k.every(mut all)
-    made_from(all, own, spec.all_facts(ways))?
+    spec.made_with(all, own, ways)?
 }
 fn Kit.units(k: Kit, spec: Spec, own: Vec<File>, ways: Vec<(str, str)>) -> Vec<File> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd } {
     if !k.files.is_empty() { return held_inside(k.written(spec, own, ways)?, k.name)? }

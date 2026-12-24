@@ -27,8 +27,8 @@ describe('what a target says it is', () => {
     ['a name with a path', mine({ name: '../x' }), /its "name" is "\.\.\/x"/],
     ['a version', mine({ version: 'new' }), /its "version" is "new"\. It should be three numbers/],
     ['no form', { 'mine/target.json': '{"name":"mine","version":"0.1.0","can":["rules"]}' }, /which "form" of a program/],
-    ['an older form', mine({ form: 2 }), /made for form 2 .* this given has form 3\. It takes a newer version of mine/],
-    ['a newer form', mine({ form: 4 }), /A newer given may know it/],
+    ['an older form', mine({ form: 2 }), /made for form 2 .* this given has form 4\. It takes a newer version of mine/],
+    ['a newer form', mine({ form: 5 }), /A newer given may know it/],
     ['something nobody can do', mine({ can: ['fly'] }), /it says it can do "fly"/],
     ['a program that is a file', mine({ program: ['./mine.py'] }), /"program" of target\.json starts with "\.\/mine\.py"\. Say which installed program/],
     ['a program that is not there', mine({ program: ['python3', './gone.py'] }), /its program is gone\.py, and there is no such file/],
@@ -55,7 +55,7 @@ describe('what a target says it is', () => {
     expect([r.code, r.out, existsSync(join(x.at, 'app.build.lock')), existsSync(join(x.at, 'home'))]).toEqual([1, '', false, false])
   })
   test('building with it from its folder holds it to the same', () => {
-    expect(place(mine({ form: 4 })).says('build', 'app.given', '--to', './mine').err).toMatch(/A newer given may know it/)
+    expect(place(mine({ form: 5 })).says('build', 'app.given', '--to', './mine').err).toMatch(/A newer given may know it/)
   })
   test('a link in it is refused, as it can lead anywhere', () => {
     const x = place(mine())

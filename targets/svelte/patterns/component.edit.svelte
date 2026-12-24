@@ -12,8 +12,9 @@
   let dialog: HTMLDialogElement | undefined = $state()
   const now = $derived($«show all as list».find((x) => x.id === id))
   const nothing = () => «bring "change" from "given"»(() => {}) // so that what was refused is no longer said
-  const start = () => { nothing(); typed = {}; open = true }
-  const end = () => { nothing(); typed = {}; open = false }
+  // The browser says that it closed a moment later, when it may be open again.
+  const start = () => { nothing(); typed = {}; if (dialog && !dialog.open) dialog.showModal(); open = true }
+  const end = () => { if (!dialog?.open) { nothing(); typed = {}; open = false } }
   function save(event: SubmitEvent) {
     event.preventDefault()
     if («bring "change" from "given"»(() => «show all as list».set((x) => x.id === id, { ...typed«each f in fields»«show f as counted»«end» }))) dialog?.close()
