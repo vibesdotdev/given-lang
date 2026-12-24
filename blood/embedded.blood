@@ -991,7 +991,7 @@ pub const TARGET_0: str = r#"/*
  * How a form that opens looks until you say otherwise. It is yours to change or to empty, as page.css is.
  */
 @layer given {
-  dialog { box-sizing: border-box; width: min(32rem, 100% - 2rem); max-height: calc(100dvh - 2rem); overflow: auto; padding: 1.25rem; border: 1px solid var(--edge, GrayText); border-radius: .5rem; background: var(--paper, Canvas); color: var(--ink, CanvasText); overflow-wrap: anywhere; }
+  dialog { box-sizing: border-box; width: min(32rem, 100% - 2rem); max-height: calc(100dvh - 2rem); overflow: auto; padding: 1.25rem; border: 1px solid var(--edge, GrayText); border-radius: .5rem; background: var(--paper, Canvas); color: var(--ink, CanvasText); overflow-wrap: anywhere; text-align: start; }
   dialog::backdrop { background: rgb(0 0 0 / .45); }
   dialog p { margin: 0 0 1rem; }
   dialog p:first-child { font-size: 1.125rem; font-weight: 600; }
@@ -1344,14 +1344,17 @@ pub const TARGET_8: str = r#"«show says as about»
 <style>
   @layer given {
     .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap: 1rem; border: 0; }
-    li { display: flex; flex-direction: column; align-items: stretch; gap: .75rem; padding: 1.125rem 1.25rem; border: 1px solid var(--line); border-radius: calc(var(--corner) * 1.5); background: var(--card); }
-    strong { font-size: 1.125rem; line-height: 1.3; }
-    dl { flex: 1; display: grid; align-content: start; gap: .5rem; }
-    dl > div { display: block; }
-    dt { font-size: .8125rem; line-height: 1.4; }
-    .does { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: auto; padding-top: .25rem; }
-    .does :global(button) { flex: 1 1 auto; }
-    .nothing { grid-column: 1 / -1; border-style: dashed; background: none; }
+    /* Not every card has all of these. */
+    .cards :global {
+      > li { display: flex; flex-direction: column; align-items: stretch; gap: .75rem; padding: 1.125rem 1.25rem; border: 1px solid var(--line); border-radius: calc(var(--corner) * 1.5); background: var(--card); }
+      > li > strong { font-size: 1.125rem; line-height: 1.3; }
+      dl { flex: 1; display: grid; align-content: start; gap: .5rem; }
+      dl > div { display: block; }
+      dt { font-size: .8125rem; line-height: 1.4; }
+      .does { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: auto; padding-top: .25rem; }
+      .does > button { flex: 1 1 auto; }
+      > .nothing { grid-column: 1 / -1; border-style: dashed; background: none; }
+    }
   }
 </style>
 "#
@@ -1449,31 +1452,39 @@ pub const TARGET_10: str = r#"«show says as about»
 <style>
   @layer given {
     table { width: 100%; border-collapse: collapse; }
-    th, td { padding: .625rem .75rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
-    :is(th, td):first-child { padding-left: 0; }
-    :is(th, td):last-child { padding-right: 0; }
-    thead th { padding-block: .375rem; color: var(--quiet); font-size: .8125rem; font-weight: 600; vertical-align: bottom; }
-    tbody th { font-weight: 600; }
-    .amount { text-align: right; font-variant-numeric: tabular-nums; }
-    .does { text-align: right; }
-    .does > :global(*) { margin: .125rem 0 .125rem .5rem; }
-    .label { display: none; }
-    table:has(.nothing) thead { display: none; }
-    .nothing { border-top: 1px solid var(--line); color: var(--quiet); }
-    .heard { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    /* Not every table has all of these. */
+    table :global {
+      th, td { padding: .625rem .75rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
+      :is(th, td):first-child { padding-left: 0; }
+      :is(th, td):last-child { padding-right: 0; }
+      thead th { padding-block: .375rem; color: var(--quiet); font-size: .8125rem; font-weight: 600; vertical-align: bottom; }
+      thead th { overflow-wrap: break-word; }
+      tbody th { font-weight: 600; }
+      .amount { text-align: right; font-variant-numeric: tabular-nums; }
+      .does { text-align: right; }
+      .does button { white-space: nowrap; }
+      .does > :not(dialog) { margin: .125rem 0 .125rem .5rem; }
+      .label { display: none; }
+      .nothing { border-top: 1px solid var(--line); color: var(--quiet); }
+      .heard { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    }
+    table:has(:global(.nothing)) thead { display: none; }
 
-    /* Too narrow for columns: each line is by itself, and says what its values are. */
-    @container (max-width: 34rem) {
+    /* Too narrow for its columns: each line is by itself, and says what its values are. */
+    @container (max-width: calc(«room» * .55em)) {
       thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
       table, tbody { display: block; }
       tbody { border-top: 1px solid var(--line); }
-      tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(45%); gap: 0 1rem; padding: .75rem 0; border-bottom: 1px solid var(--line); }
-      tbody :is(th, td, .amount) { display: block; grid-column: 1; padding: 0; border: 0; text-align: left; }
-      .label { display: inline; margin-right: .375rem; color: var(--quiet); }
-      /* Beside the rest while there is room, as in a list. */
-      tbody .does { grid-column: 2; grid-row: 1 / span 20; align-self: center; display: flex; flex-direction: column; align-items: stretch; gap: .5rem; }
-      tbody .does:has(:global(label)) { grid-column: 1 / -1; grid-row: auto; flex-flow: row wrap; align-items: center; padding-top: .375rem; }
-      .does > :global(*) { margin: 0; }
+      table :global {
+        tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(45%); gap: 0 1rem; padding: .75rem 0; border-bottom: 1px solid var(--line); }
+        tbody :is(th, td, .amount) { display: block; grid-column: 1; padding: 0; border: 0; text-align: left; }
+        .label { display: inline; margin-right: .375rem; color: var(--quiet); }
+        /* Beside the rest while there is room, as in a list. */
+        tbody .does { grid-column: 2; grid-row: 1 / span 20; align-self: center; display: flex; flex-direction: column; align-items: stretch; gap: .5rem; }
+        tbody .does:has(> label) { grid-column: 1 / -1; grid-row: auto; flex-flow: row wrap; align-items: center; padding-top: .375rem; }
+        .does > :not(dialog) { margin: 0; }
+        .does button { white-space: normal; }
+      }
     }
   }
 </style>

@@ -63,12 +63,18 @@ describe('the page', () => {
       expect(edit).toContain(`import ${used} from './${used}.svelte'`)
       const state = page(`A state has a name.\nShow states as ${way} with name.`, 'States.svelte')
       expect(compile(state, { filename: 'States.svelte' }).warnings).toEqual([])
-      expect(state).not.toMatch(/ as state \(/)
+      expect(page(`An if has a name.\nShow ifs as ${way} with name.`, 'Ifs.svelte')).toContain(' as if_ (if_.id)')
     }
   })
   test('the title comes first, wherever it was said', () => {
     expect(page(show('Show repairs as cards with bike and problem as the title.'), 'Repairs.svelte')).toMatch(/<strong[^>]*>\{repair\.problem\}<\/strong>[^]*<dt>Bike<\/dt>/)
     expect(page(show('Show repairs as a list with price, bike as the title and problem.'), 'Repairs.svelte')).toMatch(/<span[^>]*>\{repair\.bike\}<\/span>[^]*Price[^]*Problem/)
+  })
+  test('a table is lines only where its columns don\'t fit', () => {
+    const room = (s: string) => Number(/max-width: calc\((\d+) /.exec(page(show(s), 'Repairs.svelte'))![1])
+    expect(room('Show repairs as a table with bike and price.')).toBeLessThan(30)
+    expect(room('Show repairs as a table with bike, problem, price, urgent and customer.')).toBeGreaterThan(50)
+    expect(room('Show repairs as a table with bike.\nEach repair has a "Tell the customer" button to remove that repair.')).toBeGreaterThan(room('Show repairs as a table with bike.\nEach repair has an "OK" button to remove that repair.'))
   })
   test('amounts are under each other in a table', () => {
     expect(page(show('Show repairs as a table with bike and price.'), 'Repairs.svelte')).toContain('<td role="cell" class="amount">')
@@ -88,6 +94,13 @@ describe('a way of your own', () => {
     const x = place({ 'app.given': app, [at]: `<script lang="ts">\n  «brought»\n</script>\n${mine}` })
     expect(x.build()).toMatchObject({ code: 0, err: '' })
     expect(x.out('Repairs.svelte')).toContain('<ul class="tickets">')
+  })
+  test('what is lifted from it says that it is another way, and not that it is a list', () => {
+    const x = place({ 'app.given': app, 'patterns/tickets.svelte': `<script lang="ts">\n  «brought»\n</script>\n${mine}` })
+    x.build()
+    const r = given(['lift', 'out/Repairs.svelte', 'out/logic/things/repair.ts'], x.at)
+    expect(r.out).toContain('Show repairs as a list')
+    expect(r.out).toMatch(/# Not understood[^]*how a list with the style "tickets" is shown\. Below it is a plain list\. If that is a way of your own, say it/)
   })
   test('one that a target has too goes before it', () => {
     const x = place({ 'app.given': app.replace('tickets', 'cards'), 'patterns/cards.svelte': `<script lang="ts">\n  «brought»\n</script>\n${mine}` })

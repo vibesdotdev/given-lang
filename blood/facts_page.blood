@@ -124,8 +124,19 @@ fn Spec.column_fact(s: Spec, t: Thing, c: Column) -> given.patterns.Fact {
 }
 /// `only`: the list of those it is for, when that isn't all of the ones shown.
 fn Spec.only_fact(s: Spec, of: str, shown: str, t: Thing) -> given.patterns.Fact { if of == shown || of == t.plural { NO } else { s.list_fact(of) } }
+/// How many letters wide a column has to be to look like one: its heading, and as much as is usual in it. What is longer goes on below.
+fn Spec.letters_in(s: Spec, t: Thing, c: Column, first: bool) -> u64 {
+    let label = match c { .Count { set, .. } => heading(set), .Field { name } => name.clone() }
+    let usual: u64 = match c { .Count { .. } => 4, .Field { name } => match field_in(t, name).kind { .Text | .Ref | .Choice => if first { 12 } else { 10 }, .Date => 10, _ => 4 } }
+    BETWEEN + (if label.len > usual { label.len } else { usual })
+}
+/// Between two columns, and what a button and a box have around their words.
+priv const BETWEEN: u64 = 3
+priv const AROUND: u64 = 4
+priv const A_BOX: u64 = 14
+fn takes(all: bool, letters: u64, mut room: u64, mut some: u64) { if all { room += letters } else if letters > some { some = letters } }
 /// `all`: everything there is of the same thing. `first`: what says which one a line is about, or nothing when the first column can't,
-/// and `rest` are the other columns.
+/// and `rest` are the other columns. `room`: how many letters fit in a line that has all of it beside each other.
 fn Spec.show_fact(s: Spec, m: Meaning, called: str, level: u64, below: bool, way: str) -> given.patterns.Fact {
     let .Show { set, fields: as_said, title, order, .. } = m else { return NO }
     let t = s.table(set)
@@ -136,11 +147,16 @@ fn Spec.show_fact(s: Spec, m: Meaning, called: str, level: u64, below: bool, way
     let rest = fields.slice(if named && !fields.is_empty() { 1 } else { 0 }, fields.len()).map { c => s.column_fact(t, c) }
     let controls: Vec<given.patterns.Fact> = []
     let onlys: Vec<str> = []
+    let room: u64 = 0
+    for i in 0..fields.len() { room += s.letters_in(t, fields[i], named && i == 0) }
+    if fields.is_empty() { room += 12 + BETWEEN }
+    let some: u64 = 0 // the widest of what only some of them have, as they seldom have all of those
     for x in s.statements {
         if x.forgotten_by > 0 { continue }
         for y in x.meanings { if y is .Input { set: of, field } { if s.table(of).name == t.name {
             said.push(y.clone())
             if of != set && of != t.plural { onlys.push(of.clone()) }
+            takes(of == set || of == t.plural, field.len + A_BOX + BETWEEN, mut room, mut some)
             controls.push(.Of([("kind", fact("change")), ("field", s.field_fact(field_in(t, field))), ("only", s.only_fact(of, set, t))]))
         } } }
     }
@@ -150,8 +166,10 @@ fn Spec.show_fact(s: Spec, m: Meaning, called: str, level: u64, below: bool, way
         if s.table(of).name != t.name { continue }
         said.push(.Button { m: b.clone() })
         if of != set && of != t.plural { onlys.push(of.clone()) }
+        takes(of == set || of == t.plural, b.label.len + AROUND, mut room, mut some)
         controls.push(.Of([("kind", fact("press")), ("label", fact(b.label)), ("button", s.button_fact(i)), ("only", s.only_fact(of, set, t))]))
     }
+    for e in s.edits() { if e.0 is .Edit { set: of, .. } { if s.table(of).name == t.name { takes(of == set || of == t.plural, "Change ".len + t.name.len + AROUND, mut room, mut some) } } }
     controls.append_move(s.edit_controls(t, set, mut said, mut onlys))
     let reads = Reads {}
     reads.list(set)
@@ -160,7 +178,7 @@ fn Spec.show_fact(s: Spec, m: Meaning, called: str, level: u64, below: bool, way
     let sorted = NO
     if order is .Some(o) { sorted = .Of([("by", fact(o.by)), ("kind", fact(if o.by == "id" { "number" } else { kind_name(field_in(t, o.by).kind) })), ("down", .Yes(o.down))]) }
     .Of([("kind", fact(way)), ("called", fact(called)), ("label", fact(heading(set))), ("id", fact(file_name(pascal(called)))), ("level", fact("$level")), ("below", .Yes(below)), ("says", s.says_fact(said)), ("list", s.list_fact(set)), ("all", s.list_fact(t.plural)),
-        ("thing", fact(t.name)), ("first", first), ("rest", .Many(rest)), ("controls", .Many(controls)), ("order", sorted), ("reads", s.reads_fact(reads))])
+        ("thing", fact(t.name)), ("room", fact("${room + some}")), ("first", first), ("rest", .Many(rest)), ("controls", .Many(controls)), ("order", sorted), ("reads", s.reads_fact(reads))])
 }
 fn Spec.form_fact(s: Spec, m: Meaning, called: str, below: bool) -> given.patterns.Fact {
     let .Form { thing, fields } = m else { return NO }

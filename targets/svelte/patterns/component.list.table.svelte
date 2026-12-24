@@ -33,7 +33,7 @@
         <th role="rowheader" scope="row" id="«show row»">«show first as cell»</th>
         «end»
         «each c in rest»
-        <td role="cell"«show c as side»><span class="label">«html c.label»</span> «show c as cell»</td>
+        <td role="cell"«show c as side»><span class="label">«html c.label»</span> <span>«show c as cell»</span></td>
         «end»
         «if controls»
         <td role="cell" class="does">
@@ -53,31 +53,40 @@
 <style>
   @layer given {
     table { width: 100%; border-collapse: collapse; }
-    th, td { padding: .625rem .75rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
-    :is(th, td):first-child { padding-left: 0; }
-    :is(th, td):last-child { padding-right: 0; }
-    thead th { padding-block: .375rem; color: var(--quiet); font-size: .8125rem; font-weight: 600; vertical-align: bottom; }
-    tbody th { font-weight: 600; }
-    .amount { text-align: right; font-variant-numeric: tabular-nums; }
-    .does { text-align: right; }
-    .does > :global(*) { margin: .125rem 0 .125rem .5rem; }
-    .label { display: none; }
-    table:has(.nothing) thead { display: none; }
-    .nothing { border-top: 1px solid var(--line); color: var(--quiet); }
-    .heard { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    /* Not every table has all of these. */
+    table :global {
+      th, td { padding: .625rem .75rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
+      :is(th, td):first-child { padding-left: 0; }
+      :is(th, td):last-child { padding-right: 0; }
+      thead th { padding-block: .375rem; color: var(--quiet); font-size: .8125rem; font-weight: 600; vertical-align: bottom; }
+      thead th { overflow-wrap: break-word; }
+      tbody th { font-weight: 600; }
+      .amount { text-align: right; font-variant-numeric: tabular-nums; }
+      .does { text-align: right; }
+      .does button { white-space: nowrap; }
+      .does > :not(dialog) { margin: .125rem 0 .125rem .5rem; }
+      td > span:empty::before { content: '—'; color: var(--quiet); }
+      .label { display: none; }
+      .nothing { border-top: 1px solid var(--line); color: var(--quiet); }
+      .heard { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    }
+    table:has(:global(.nothing)) thead { display: none; }
 
-    /* Too narrow for columns: each line is by itself, and says what its values are. */
-    @container (max-width: 34rem) {
+    /* Too narrow for its columns: each line is by itself, and says what its values are. */
+    @container (max-width: calc(«room» * .55em)) {
       thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
       table, tbody { display: block; }
       tbody { border-top: 1px solid var(--line); }
-      tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(45%); gap: 0 1rem; padding: .75rem 0; border-bottom: 1px solid var(--line); }
-      tbody :is(th, td, .amount) { display: block; grid-column: 1; padding: 0; border: 0; text-align: left; }
-      .label { display: inline; margin-right: .375rem; color: var(--quiet); }
-      /* Beside the rest while there is room, as in a list. */
-      tbody .does { grid-column: 2; grid-row: 1 / span 20; align-self: center; display: flex; flex-direction: column; align-items: stretch; gap: .5rem; }
-      tbody .does:has(:global(label)) { grid-column: 1 / -1; grid-row: auto; flex-flow: row wrap; align-items: center; padding-top: .375rem; }
-      .does > :global(*) { margin: 0; }
+      table :global {
+        tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(45%); gap: 0 1rem; padding: .75rem 0; border-bottom: 1px solid var(--line); }
+        tbody :is(th, td, .amount) { display: block; grid-column: 1; padding: 0; border: 0; text-align: left; }
+        .label { display: inline; margin-right: .375rem; color: var(--quiet); }
+        /* Beside the rest while there is room, as in a list. */
+        tbody .does { grid-column: 2; grid-row: 1 / span 20; align-self: center; display: flex; flex-direction: column; align-items: stretch; gap: .5rem; }
+        tbody .does:has(> label) { grid-column: 1 / -1; grid-row: auto; flex-flow: row wrap; align-items: center; padding-top: .375rem; }
+        .does > :not(dialog) { margin: 0; }
+        .does button { white-space: normal; }
+      }
     }
   }
 </style>
