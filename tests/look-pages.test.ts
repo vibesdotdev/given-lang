@@ -28,6 +28,8 @@ const OTHERS: Record<string, string> = {
 }
 for (const [what, text] of Object.entries(OTHERS)) test.skipIf(!open)(`${what}: does what it says`, async () => expect(await made(text)).toMatchObject(RIGHT), 600_000)
 
+/** Where what is typed can be refused: in a form of a page, in one behind a button, and in one on the page of each. */
+const REFUSED = `${THINGS}Refuse anything that leaves more than 1 person per name.\nThe page is called "Tracker".\nShow a page called "People" at "/people".\nEach issue has a page at "/issues/" followed by its code.\nShow issues as a list with title and code.\nShow a form to add an issue with title, code and person.\nPut the form to add an issue behind a "New issue" button.\nShow a form to change an issue with title and code.\nShow people as a list with name.\nShow a form to add a person with name.\nPut people and the form to add a person on the page "People".\nShow a header at the top.\nShow links to the pages.\nPut the links to the pages in the header.\n`
 const [APP, EACH, FORM, LIST, ASK, PAGES] = ['App.svelte', 'PageIssue.svelte', 'AddIssue.svelte', 'OpenIssues.svelte', 'Ask.svelte', 'pages.ts']
 const MISTAKES: [string, string, string | RegExp, string, RegExp][] = [
   // what is where
@@ -53,12 +55,10 @@ const MISTAKES: [string, string, string | RegExp, string, RegExp][] = [
   ['Back changes the address only', PAGES, /    going = false\n    show\(location\.pathname\)/, '    going = false', /heading|address|link/],
   ['a link changes the page and not the address', PAGES, "history.pushState({ entry: ++entry }, '', a.href)", 'entry++', /address should be/],
   ['forgets what was typed on leaving', 'AddPerson.svelte', /  \$effect\(\(\) => kept\.note.*\n/, '', /Back: .*should have|the form "Add person"/],
-  ['still says what was refused on the page before', APP, '{#key $here.path}', "<p role=\"alert\" {@attach (e) => { const w = new MutationObserver(() => { const t = document.querySelector('main [role=alert]')?.textContent; if (t) e.textContent = t }); w.observe(document.body, { subtree: true, childList: true, characterData: true }) }}></p>\n{#key $here.path}", /nothing was refused/],
   // a form behind a button
   ['has the form there from the start', FORM, 'let open = $state(0)', 'let open = $state(1)', /box|button|on top of/],
   ['doesn\'t open it', FORM, 'open++ }', '}', /no form is open/],
   ['keeps it open once it is added', FORM, '    values = blank()\n    dialog?.close()\n', '    values = blank()\n', /no sentence|button/],
-  ['closes it when it is refused', FORM, 'issues.add({ ...values }))) return', 'issues.add({ ...values }))) return dialog?.close()', /no form is open|told why/],
   ['forgets what was typed on Escape', FORM, 'nothing(); open = 0 }', 'nothing(); open = 0; values = blank() }', /opened again: .*should have/],
   ['keeps what was typed on Cancel', FORM, 'onclick={() => { values = blank(); dialog?.close() }}', 'onclick={() => dialog?.close()}', /open it again: .*should have/],
   ['lets the keyboard out of it', 'kept.ts', 'dialog.showModal()', 'dialog.show()', /Tab key|keyboard|on top of/],
@@ -76,12 +76,21 @@ const MISTAKES: [string, string, string | RegExp, string, RegExp][] = [
   ['stays where it was removed', EACH, /else going = leaves\(.*\)/, 'else going = false', /address should be \/, and is|first heading/],
   ['doesn\'t say that it was removed', PAGES, 'if (done) { tell(done);', 'if (done) {', /nobody is told that/],
 ]
-test.skipIf(!open)('the sample does what it says, and one that is wrong is caught', async () => {
-  const { at, ...said } = await made(SAID)
+const MISTAKES_REFUSED: typeof MISTAKES = [
+  ['still says what was refused on the page before', APP, '{#key $here.path}', "<p role=\"alert\" {@attach (e) => { const w = new MutationObserver(() => { const t = document.querySelector('main [role=alert]')?.textContent; if (t) e.textContent = t }); w.observe(document.body, { subtree: true, childList: true, characterData: true }) }}></p>\n{#key $here.path}", /nothing was refused/],
+  ['closes it when it is refused', FORM, 'issues.add({ ...values }))) return', 'issues.add({ ...values }))) return dialog?.close()', /no form is open|told why/],
+  ['forgets what was typed when it is refused', FORM, 'issues.add({ ...values }))) return', 'issues.add({ ...values }))) return void (values = blank())', /should have/],
+  ['forgets it on the page of each', 'ChangeIssue.svelte', '{ ...typed }))) end()', '{ ...typed })) || true) typed = {}', /should have/],
+  ['keeps what was typed on Cancel there', 'ChangeIssue.svelte', 'change(() => {}); typed = {}; kept.note(about, {}) }', 'change(() => {}) }', /should have/],
+  ['has it typed again after another address came of it', 'ChangeIssue.svelte', 'typed = {}; kept.note(about, {}) }', 'typed = {} }', /should have/],
+  ['doesn\'t say why', 'page.ts', '...(text ? [text] : [])', "''", /told why/],
+]
+for (const [name, text, mistakes] of [['the sample', SAID, MISTAKES], ['one that refuses', REFUSED, MISTAKES_REFUSED]] as const) test.skipIf(!open)(`${name}: does what it says, and one that is wrong is caught`, async () => {
+  const { at, ...said } = await made(text)
   if (process.env.SHOW) console.log(said.out.trim().split('\n').at(-1))
   expect(said).toMatchObject(RIGHT)
   const missed: string[] = []
-  const left = MISTAKES.filter(([what]) => !process.env.ONLY || what.includes(process.env.ONLY))
+  const left = mistakes.filter(([what]) => !process.env.ONLY || what.includes(process.env.ONLY))
   const next = async () => {
     for (let m = left.shift(); m; m = left.shift()) {
       const [what, file, from, to, why] = m

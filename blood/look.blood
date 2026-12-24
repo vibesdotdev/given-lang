@@ -1183,6 +1183,7 @@ priv fn Screen.everywhere(mut x: Screen, start: Vec<given.World>, plan: Vec<Trie
             let story = "$on_it, after ${x.m.told(d.world)}${x.at_told(d.at)}, then ${x.m.tell(d.action)}"
             k.put(x, d.world, d.at)
             k.hand(x, d)
+            k.see(story, x.page(d.world, blank, d.at, [], true, [.Question { says: x.asked(d) }]))
             k.in_front(story)
         }
     }
@@ -1435,6 +1436,7 @@ priv fn Due.wrong(d: Due, x: Screen, saw: std.json.Value, mut extras: Extras, mu
             let facts = x.facts(world)
             let on = OnPage.of(page)?
             on.undone = d.undone
+            for y in parts { if y is .Question { says } { if on.asks(says) is .Some(what) { return .Some(what) } } } // or it says what else is wrong by then
             if on.tells(why, x.could()) is .Some(what) {
                 if so && !why.is_empty() { if x.kept(world, given.need(saw, "so")?)? is .Some(done) { return .Some("this should be refused, as \"${why[0]}\", and isn't: $done") } }
                 return .Some(what)

@@ -458,9 +458,10 @@ priv fn OnPage.part(mut x: OnPage, m: Wanted, mut s: Scope, facts: Vec<str>) -> 
             for k in buttons { if closes(x.all[k].names) { x.used[k] = true } }
         }
         .Question { says } => {
-            let .Some(f) = x.open() else { return .Some("nobody is asked before ${std.text.join(says, " and ")} is removed: role=\"alertdialog\"") }
+            if x.asks(says) is .Some(why) { return .Some(why) }
+            let f = x.open() ?? 0
             x.used[f] = true
-            let told = "${std.text.join(x.all[f].names, " ")} ${x.words(x.at[f], x.at[x.stop[f]])}"
+            let told = x.words(x.at[f], x.at[x.stop[f]])
             for w in says { if !std.text.contains(told, w) { return .Some("the question should say that $w would be removed, and says \"${as_shown(told)}\"") } }
             let buttons = span(f, x.stop[f]).filter { k => x.all[k].kind == .Press }
             let .Some(no) = buttons.find({ k => closes(x.all[k].names) }) else { return .Some("the question has no button to leave it as it is, such as \"Cancel\"") }
@@ -473,6 +474,8 @@ priv fn OnPage.part(mut x: OnPage, m: Wanted, mut s: Scope, facts: Vec<str>) -> 
     }
     .None
 }
+/// Is anything asked before these are removed?
+fn OnPage.asks(x: OnPage, says: Vec<str>) -> Option<str> { if x.open().is_some() { .None } else { .Some("nobody is asked before ${std.text.join(says, " and ")} is removed: that should be a <dialog>, or have role=\"alertdialog\"") } }
 /// What says yes to removing something.
 const REMOVE: str = "Remove"
 /// What is open over the page.
