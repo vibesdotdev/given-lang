@@ -117,8 +117,8 @@ struct Numbers { spec: Spec, read: Option<Vec<(Expr, bool)>>, pick: Vec<u64> = [
 fn goes_by(e: Expr, name: str, field: str) -> bool {
     match e {
         .Get { field: f, of } => (f == field && of == var(name)) || goes_by(of, name, field)
-        .Find { id: of, .. } | .Divides { of, .. } | .Not { of } | .Some { so: of, .. } | .Count { so: of, .. } => goes_by(of, name, field)
-        .Two { a, b, .. } => goes_by(a, name, field) || goes_by(b, name, field)
+        .Find { id: of, .. } | .Divides { of, .. } | .Not { of } | .Later { of, .. } | .First { of, .. } | .Some { so: of, .. } | .Count { so: of, .. } => goes_by(of, name, field)
+        .Two { a, b, .. } | .Days { from: a, to: b } => goes_by(a, name, field) || goes_by(b, name, field)
         .And { of } => of.any { x => goes_by(x, name, field) }
         _ => false
     }
@@ -156,6 +156,9 @@ fn Numbers.expr(mut n: Numbers, e: Expr, near: Vec<Spoken>) -> Expr {
         .Get { field, of } => .Get { field: field.clone(), of: n.expr(of, near) }
         .Find { set, id } => .Find { set: set.clone(), id: n.expr(id, near) }
         .Divides { by, of } => .Divides { by, of: n.expr(of, near) }
+        .Later { unit, by, of } => .Later { unit, by, of: n.expr(of, near) }
+        .First { unit, of } => .First { unit, of: n.expr(of, near) }
+        .Days { from, to } => { let x = n.expr(from, near); .Days { from: x, to: n.expr(to, near) } }
         .Not { of } => .Not { of: n.expr(of, near) }
         .And { of } => { let all: Vec<Expr> = []; for x in of { all.push(n.expr(x, near)) }; .And { of: all } }
         .Two { op, a, b } => {

@@ -125,6 +125,7 @@ pub fn read(files: Vec<File>, key: str, above: Vec<str>) -> Spec fails { Trouble
 pub fn read_files(files: Files) -> Spec fails { Trouble } {
     let r = read_so_far(files)?
     r.whole_file()?
+    r.spec.settle_today()
     r.spec.guards.append_move(r.spec.settled())
     r.spec.clone()
 }
@@ -150,7 +151,7 @@ fn Reader.uses(mut r: Reader) -> Meaning fails { Trouble } {
     let m = Module { name: cut(name, 0, name.len - 6), key, spec }
     r.bring(m)?
     let all: Vec<str> = []
-    for t in m.spec.things { all.push(t.plural.clone()) }
+    for t in m.spec.said_things() { all.push(t.plural.clone()) }
     for v in m.spec.views { all.push(v.m.name.clone()) }
     for v in m.spec.numbers { all.push(v.m.name.clone()) }
     for o in m.spec.ones { all.push(o.m.name.clone()) }
@@ -206,7 +207,12 @@ fn Reader.bring(mut r: Reader, m: Module) fails { Trouble } {
         have.push(x.name.clone())
     }
     if have.contains(m.name) { fail r.not("two files are called ${m.name}.given", "Rename one, so sentences can say which they mean.") }
-    for t in m.spec.things {
+    if m.spec.place is .Some(p) {
+        if r.spec.place is .Some(mine) { if mine.0 != p.0 { fail r.not("it is the day in \"${p.0}\" in ${m.name}.given, and in \"${mine.0}\" here", "There is one today in a program.") } }
+        else { r.spec.place = .Some((p.0.clone(), label(m, p.1))) }
+    }
+    if m.spec.knows_today() { r.today() }
+    for t in m.spec.said_things() {
         let mine = r.spec.thing(t.name)
         r.owns(m, t.plural, mine.is_some() || r.spec.view_at(t.plural).is_some() || r.spec.number_at(t.plural).is_some())?
         let at: Vec<(str, str)> = []

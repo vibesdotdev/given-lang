@@ -199,7 +199,7 @@ pub fn Spec.page_facts(s: Spec, ways: Vec<(str, str)> = []) -> given.patterns.Fa
     for p in s.places() { if !places.contains(p.1) { places.push(p.1.clone()) } }
     .Of([("title", fact(s.title())), ("head", s.head_fact()), ("says", s.says_fact(laid)), ("header", header), ("parts", .Many(parts)), ("reads", s.reads_fact(d.reads)), ("words", page_words()),
         ("lists", .Many(d.lists.clone())), ("forms", .Many(d.forms.clone())), ("pieces", .Many(d.pieces.clone())), ("edits", s.edit_facts()),
-        ("refuses", .Yes(!s.said_guards().is_empty() || !s.refuses.is_empty())), ("clock", .Yes(!s.everys.is_empty())), ("places", .Many(places.map { x => fact(x) })),
+        ("refuses", .Yes(!s.said_guards().is_empty() || !s.refuses.is_empty())), ("clock", .Yes(!s.everys.is_empty() || s.knows_today())), ("places", .Many(places.map { x => fact(x) })),
         ("asks", .Many(s.outsides.map { o => given.patterns.Fact.Of([("by", fact(o.m.by)), ("thing", fact(o.m.thing))]) }))])
 }
 /// The statement that asks for a header, when nothing says what is in it.

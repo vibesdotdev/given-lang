@@ -35,6 +35,9 @@ fn renamed(w: given.Work, names: Vec<(str, str)>) -> given.Work {
         .Some { set, name, so } => .Some { set: known_as(names, set), name: name.clone(), so: renamed(so, names) }
         .Count { set, name, so } => .Count { set: known_as(names, set), name: name.clone(), so: renamed(so, names) }
         .Else { a, b } => .Else { a: renamed(a, names), b: renamed(b, names) }
+        .Later { unit, by, of } => .Later { unit, by, of: renamed(of, names) }
+        .First { unit, of } => .First { unit, of: renamed(of, names) }
+        .Days { from, to } => .Days { from: renamed(from, names), to: renamed(to, names) }
         _ => w.clone()
     }
 }

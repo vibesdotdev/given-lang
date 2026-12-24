@@ -18,6 +18,7 @@ import { pathToFileURL } from 'node:url'
 export async function tryAll(dir, { names, me, cases }) {
   const code = await import(pathToFileURL(join(dir, 'index.ts')).href)
   code.ids.next = (rows) => { for (let i = 1; ; i++) if (!rows.some((r) => r.id === i)) return i }
+  if (code.time) code.time.now = () => -6e13 // no midnight passes here but the ones that are tried
   const things = Object.entries(names.things).map(([set, t]) => ({ ...t, set, table: code[t.as], back: Object.fromEntries(Object.entries(t.fields).map(([f, c]) => [c, f])) }))
   const renamed = (row, to) => Object.fromEntries(Object.entries(row).map(([k, v]) => [to[k] ?? k, v]))
   const results = cases.map(({ world, me: who, change: a }) => {
@@ -1033,8 +1034,83 @@ pub const TARGET_15: str = r#"{
 }
 "#
 
+/// targets/typescript/files/day.ts
+pub const TARGET_16: str = r#"// What day it is, and counting in days. A day is a text, 2026-12-23. What is no day at all, such as the empty one, gives
+// undefined, and so does what would be before the year 1 or after 9999. Nothing here uses hours, so no clock that changes for summer
+// can make a day longer or shorter.
+
+import { change, keepUp, keepsUp, single, type Day, type Row, type Table } from './given'
+
+/** The time it is now. A test can put something else here. */
+export const time = { now: (): number => Date.now() }
+
+const DAY = 86_400_000
+const written = (n: number): Day | undefined => (n >= -719_162 && n <= 2_932_896 ? new Date(n * DAY).toISOString().slice(0, 10) : undefined)
+/** Days since 1 January 1970. */
+function counted(day: Day | undefined): number | undefined {
+  if (!day || !/^\d{4}-\d\d-\d\d$/.test(day)) return undefined
+  const n = Date.parse(`${day}T00:00:00Z`) / DAY
+  return written(n) === day ? n : undefined
+}
+export function daysAfter(day: Day | undefined, many: number): Day | undefined {
+  const n = counted(day)
+  return n === undefined ? undefined : written(n + many)
+}
+/** A month after 31 January is the last day of February, as there is no 31st. */
+export function monthsAfter(day: Day | undefined, many: number): Day | undefined {
+  if (counted(day) === undefined) return undefined
+  const [y, m, d] = day!.split('-').map(Number)
+  const months = y * 12 + m - 1 + many
+  if (months < 12 || months >= 120_000) return undefined
+  const first = `${String(Math.floor(months / 12)).padStart(4, '0')}-${String((months % 12) + 1).padStart(2, '0')}`
+  for (let last = d; ; last--) if (counted(`${first}-${String(last).padStart(2, '0')}`) !== undefined) return `${first}-${String(last).padStart(2, '0')}`
+}
+/** A week starts on Monday. */
+export function firstOfWeek(day: Day | undefined): Day | undefined {
+  const n = counted(day)
+  return n === undefined ? undefined : written(n - ((n + 719_162) % 7))
+}
+export const firstOfMonth = (day: Day | undefined): Day | undefined => (counted(day) === undefined ? undefined : `${day!.slice(0, 7)}-01`)
+export const firstOfYear = (day: Day | undefined): Day | undefined => (counted(day) === undefined ? undefined : `${day!.slice(0, 4)}-01-01`)
+export function daysBetween(from: Day | undefined, to: Day | undefined): number | undefined {
+  const [a, b] = [counted(from), counted(to)]
+  return a === undefined || b === undefined ? undefined : b - a
+}
+
+/** The day it is somewhere at that time. Without a place: where this runs, wherever that is by then. */
+export function dayIn(place: string | undefined, at: number): Day {
+  const parts = new Intl.DateTimeFormat('en-u-ca-gregory-nu-latn', { timeZone: place, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(at)
+  const part = (type: string) => parts.find((p) => p.type === type)!.value
+  return `${part('year').padStart(4, '0')}-${part('month')}-${part('day')}`
+}
+
+/**
+ * The one thing that has the day it is. Midnight is a change like any other: "whenever" acts on it, and whoever follows a set sees
+ * it change. It passes when the clock says so, and before any change at the latest. Days go by one at a time, also when many went by
+ * unseen, and never back, not even for whoever travels.
+ */
+export function calendar(place?: string): Table<Row & { day: Day }> {
+  const today = single<Row & { day: Day }>('today', { day: '' }, { day: dayIn(place, time.now()) })
+  const now = () => {
+    for (const to = dayIn(place, time.now()); today.rows[0].day < to; )
+      if (!change(() => today.set(() => true, { day: daysAfter(today.rows[0].day, 1) ?? to }))) return // a sentence refuses it
+  }
+  const start = () => {
+    let timer: ReturnType<typeof setTimeout>
+    const wait = () => { timer = setTimeout(() => { wait(); keepUp() }, 60_000 - (time.now() % 60_000)) } // midnight is at a whole minute everywhere
+    const looks = ['visibilitychange', 'focus', 'pageshow'] // a computer that slept has missed it
+    wait()
+    keepUp()
+    looks.forEach((on) => globalThis.addEventListener?.(on, keepUp))
+    return () => { clearTimeout(timer); looks.forEach((on) => globalThis.removeEventListener?.(on, keepUp)) }
+  }
+  keepsUp.push({ now, start })
+  return today
+}
+"#
+
 /// targets/typescript/files/given.ts
-pub const TARGET_16: str = r#"// The small runtime under generated TypeScript. One change from outside sets off every "whenever"
+pub const TARGET_17: str = r#"// The small runtime under generated TypeScript. One change from outside sets off every "whenever"
 // until nothing more happens. If anything refuses, the whole change is undone.
 
 export type Row = { id: number }
@@ -1216,7 +1292,16 @@ export const clock: { seconds: number; run: () => boolean }[] = []
 export const every = (seconds: number, run: () => void) => void clock.push({ seconds, run: () => change(run) })
 export function startClock(): () => void {
   const timers = clock.map((c) => setInterval(c.run, c.seconds * 1000))
-  return () => timers.forEach(clearInterval)
+  const stops = keepsUp.map((k) => k.start())
+  return () => { timers.forEach(clearInterval); stops.forEach((stop) => stop()) }
+}
+/** What goes on by itself, and has to be up to date before anything changes: what day it is. `start` keeps it so from then on. */
+export const keepsUp: { now: () => void; start: () => () => void }[] = []
+let catching = false
+export function keepUp(): void {
+  if (catching || busy) return
+  catching = true
+  try { keepsUp.forEach((k) => k.now()) } finally { catching = false }
 }
 
 type Question = Row & { answer: string }
@@ -1393,6 +1478,7 @@ export function arrive(work: () => void, acts = true): string {
 }
 function changed(work: () => void, arriving?: Arriving): boolean {
   if (busy) return work(), true
+  if (!arriving) keepUp()
   for (let tries = 0; ; tries++)
     try {
       for (const [name, s] of stores) {
@@ -1455,7 +1541,7 @@ function once(work: () => void, arriving?: Arriving): boolean {
 "#
 
 /// targets/typescript/files/source.ts
-pub const TARGET_17: str = r#"// Things that are kept elsewhere, reached through a program of anyone's own: see "Sources" in DESIGN.md. It is sent one JSON
+pub const TARGET_18: str = r#"// Things that are kept elsewhere, reached through a program of anyone's own: see "Sources" in DESIGN.md. It is sent one JSON
 // message and answers it. What it says is not trusted: all of it is looked at before any of it is taken.
 
 import { spawn, spawnSync } from 'node:child_process'
@@ -1806,7 +1892,7 @@ export function follow(path: string, shapes: Shape[], promises: () => void): () 
 "#
 
 /// targets/typescript/files/store.ts
-pub const TARGET_18: str = r#"// Places to keep things. Each one is a Store: read a table, and write a whole change or none of it.
+pub const TARGET_19: str = r#"// Places to keep things. Each one is a Store: read a table, and write a whole change or none of it.
 
 import { Stale, type Row, type Store } from './given'
 
@@ -1902,11 +1988,11 @@ export function browser(name: string, storage: Pick<Storage, 'getItem' | 'setIte
 "#
 
 /// targets/typescript/patterns/bring.ts
-pub const TARGET_19: str = r#"import { «each n in names»«n»«between», «end» } from '«if up»«up»«else»./«end»«place»'
+pub const TARGET_20: str = r#"import { «each n in names»«n»«between», «end» } from '«if up»«up»«else»./«end»«place»'
 "#
 
 /// targets/typescript/patterns/button-file.ts
-pub const TARGET_20: str = r#"«brought»
+pub const TARGET_21: str = r#"«brought»
 
 // «said»
 export const «camel button.name» = «if set»«bring "button" from "given"»(«quoted button.label», «show set as list», («safe camel one») => {«else»«bring "alone" from "given"»(«quoted button.label», () => {«end»
@@ -1917,7 +2003,10 @@ export const «camel button.name» = «if set»«bring "button" from "given"»(�
 "#
 
 /// targets/typescript/patterns/index-file.ts
-pub const TARGET_21: str = r#"export { answers, change, clock, connect, ids, refusal, startClock } from './given'
+pub const TARGET_22: str = r#"export { answers, change, clock, connect, ids, refusal, startClock } from './given'
+«if logic.today»
+export { time } from './day'
+«end»
 «each t in logic.things»
 export * from './things/«file t.name»'
 «end»
@@ -1952,7 +2041,7 @@ export * from './buttons/«file b.button.name»'
 "#
 
 /// targets/typescript/patterns/links-file.ts
-pub const TARGET_22: str = r#"«brought»
+pub const TARGET_23: str = r#"«brought»
 
 // What nobody has to say: a link is always to something.
 «each l in logic.links»
@@ -1961,32 +2050,32 @@ pub const TARGET_22: str = r#"«brought»
 "#
 
 /// targets/typescript/patterns/main-file.ts
-pub const TARGET_23: str = r#"«each t in logic.texts»
+pub const TARGET_24: str = r#"«each t in logic.texts»
 console.log(«quoted t»)
 «end»
 "#
 
 /// targets/typescript/patterns/me-file.ts
-pub const TARGET_24: str = r#"// «logic.me.said»
+pub const TARGET_25: str = r#"// «logic.me.said»
 «brought»
 
 export const me = «bring "signedIn" from "given"»(«show logic.me.set as list»)
 "#
 
 /// targets/typescript/patterns/name-file.ts
-pub const TARGET_25: str = r#"// «said»
+pub const TARGET_26: str = r#"// «said»
 export const «safe camel lower name» = «id»
 "#
 
 /// targets/typescript/patterns/number-file.ts
-pub const TARGET_26: str = r#"«brought»
+pub const TARGET_27: str = r#"«brought»
 
 // «said»
 export const «camel name» = «if sum»«bring "total" from "given"»(«show which as some», («safe camel one») => «show sum as expr»)«else»«bring "count" from "given"»(«show which as some»)«end»
 "#
 
 /// targets/typescript/patterns/places-file.ts
-pub const TARGET_27: str = r#"// Where things are kept. Until "connect" says where each of these is, they are only remembered.
+pub const TARGET_28: str = r#"// Where things are kept. Until "connect" says where each of these is, they are only remembered.
 
 import { keep } from './given'
 «each p in logic.places»
@@ -1999,7 +2088,7 @@ keep('«p.source»', «camel p.thing.list.name», '«p.table»')
 "#
 
 /// targets/typescript/patterns/question-file.ts
-pub const TARGET_28: str = r#"«brought»
+pub const TARGET_29: str = r#"«brought»
 
 // «said»
 // Say what answers it: answers('«by»', async («safe camel name») => …)
@@ -2007,14 +2096,14 @@ export const «camel "answer " pascal name» = «bring "outside" from "given"»(
 "#
 
 /// targets/typescript/patterns/rule-file.ts
-pub const TARGET_29: str = r#"«brought»
+pub const TARGET_30: str = r#"«brought»
 
 // «said»
 «show what as rule»
 "#
 
 /// targets/typescript/patterns/rule.every.ts
-pub const TARGET_30: str = r#"«bring "every" from "given"»(«seconds», () => {
+pub const TARGET_31: str = r#"«bring "every" from "given"»(«seconds», () => {
   «each e in does»
   «show e as effect»
   «end»
@@ -2022,7 +2111,7 @@ pub const TARGET_30: str = r#"«bring "every" from "given"»(«seconds», () => 
 "#
 
 /// targets/typescript/patterns/rule.when.ts
-pub const TARGET_31: str = r#"«bring "whenever" from "given"»(«show which as some»).«if added»gains«else»loses«end»((«safe camel one») => {
+pub const TARGET_32: str = r#"«bring "whenever" from "given"»(«show which as some»).«if added»gains«else»loses«end»((«safe camel one») => {
   «if so»
   if (!(«show so as expr»)) return
   «end»
@@ -2033,14 +2122,14 @@ pub const TARGET_31: str = r#"«bring "whenever" from "given"»(«show which as 
 "#
 
 /// targets/typescript/patterns/set-file.ts
-pub const TARGET_32: str = r#"«brought»
+pub const TARGET_33: str = r#"«brought»
 
 // «said»
 export const «camel name» = «show of as view»
 "#
 
 /// targets/typescript/patterns/small.txt
-pub const TARGET_33: str = r#"# What is short enough for one line: name = text. What each name is given is in blood/facts.blood and blood/facts_logic.blood.
+pub const TARGET_34: str = r#"# What is short enough for one line: name = text. What each name is given is in blood/facts.blood and blood/facts_logic.blood.
 
 # What another file has, wherever it is mentioned.
 list = «if made»«bring camel name from "sets/" file name»«else»«bring camel name from "things/" file thing»«end»
@@ -2077,6 +2166,11 @@ expr.or = («each x in of»«show x as expr»«between» || «end»)
 expr.not = !«show of as expr before not»
 expr.some = «show set as list».rows.some(«show this as test»)
 expr.count = «show set as list».rows«if so».filter(«show this as test»)«end».length
+# What day it is, and days counted from another.
+expr.today = «bring "today" from "things/today"».rows[0].day
+expr.later = «if unit is "month"»«bring "monthsAfter" from "day"»«else»«bring "daysAfter" from "day"»«end»(«show of as expr», «by»)
+expr.first = «if unit is "week"»«bring "firstOfWeek" from "day"»«else if unit is "month"»«bring "firstOfMonth" from "day"»«else»«bring "firstOfYear" from "day"»«end»(«show of as expr»)
+expr.days = «bring "daysBetween" from "day"»(«show from as expr», «show to as expr»)
 expr.empty = !«show set as list».rows.length
 expr.in = «show set as list».has(«show value as expr»«if by», '«camel by»'«end»)
 expr.am = «bring "me" from "me"».is(«if so»«show this as test»«end»)
@@ -2084,6 +2178,7 @@ expr.am = «bring "me" from "me"».is(«if so»«show this as test»«end»)
 # Part of a sum. With nothing, a sum is NaN, and no comparison with that is true.
 amount.field = «show this as amount-of-one»
 amount.find = «show this as amount-of-one»
+amount.days = «show this as amount-of-one»
 amount = «show this as expr»
 amount-of-one = «if gone»(«show this as expr» ?? NaN)«else»«show this as expr»«end»
 
@@ -2121,7 +2216,7 @@ reserved = arguments await break case catch class const continue debugger defaul
 "#
 
 /// targets/typescript/patterns/sources-file.ts
-pub const TARGET_34: str = r#"// Things that come from a source, and what has to stay true of them: sources('app.sources.json') connects them.
+pub const TARGET_35: str = r#"// Things that come from a source, and what has to stay true of them: sources('app.sources.json') connects them.
 
 import './index'
 «brought»
@@ -2141,14 +2236,21 @@ export const sources = (path: string): (() => void) => «bring "follow" from "so
 "#
 
 /// targets/typescript/patterns/thing-file.ts
-pub const TARGET_35: str = r#"«brought»
+pub const TARGET_36: str = r#"«brought»
 
 export type «pascal name» = { id: number«each f in fields»; «camel f.name»: «show f as type»«end» }
+«if today»
+«if where»
+// Today is the day in «where».
+«end»
+export const «camel list.name» = «bring "calendar" from "day"»(«if where»«quoted where»«end»)
+«else»
 export const «camel list.name» = «if single»«bring "single" from "given"»«else»«bring "table" from "given"»«end»<«pascal name»>('«list.name»', «show blank as row»«if start», «show start as row»«end»)
+«end»
 "#
 
 /// targets/typescript/target.json
-pub const TARGET_36: str = r#"{
+pub const TARGET_37: str = r#"{
   "name": "typescript",
   "version": "0.1.0",
   "form": 3,
@@ -2156,6 +2258,7 @@ pub const TARGET_36: str = r#"{
   "patterns": "patterns",
   "files": [
     { "write": "given.ts", "copy": "files/given.ts" },
+    { "write": "day.ts", "copy": "files/day.ts", "if": "logic.days" },
     { "write": "things/«file name».ts", "by": "thing-file", "each": "t in logic.things" },
     { "write": "me.ts", "by": "me-file", "if": "logic.me" },
     { "write": "store.ts", "copy": "files/store.ts", "if": "logic.places" },
@@ -2179,7 +2282,7 @@ pub const TARGET_36: str = r#"{
 pub fn target_files(name: str) -> Vec<File> {
     match name {
         "svelte" => [File { path: "files/edit.css", text: TARGET_0 }, File { path: "files/edit.ts", text: TARGET_1 }, File { path: "files/layout.css", text: TARGET_2 }, File { path: "files/page.css", text: TARGET_3 }, File { path: "files/page.ts", text: TARGET_4 }, File { path: "patterns/app.svelte", text: TARGET_5 }, File { path: "patterns/component.edit.svelte", text: TARGET_6 }, File { path: "patterns/component.form.svelte", text: TARGET_7 }, File { path: "patterns/component.list.svelte", text: TARGET_8 }, File { path: "patterns/head.svelte", text: TARGET_9 }, File { path: "patterns/header.svelte", text: TARGET_10 }, File { path: "patterns/part.links.svelte", text: TARGET_11 }, File { path: "patterns/part.row.svelte", text: TARGET_12 }, File { path: "patterns/part.section.svelte", text: TARGET_13 }, File { path: "patterns/small.txt", text: TARGET_14 }, File { path: "target.json", text: TARGET_15 }]
-        "typescript" => [File { path: "files/given.ts", text: TARGET_16 }, File { path: "files/source.ts", text: TARGET_17 }, File { path: "files/store.ts", text: TARGET_18 }, File { path: "patterns/bring.ts", text: TARGET_19 }, File { path: "patterns/button-file.ts", text: TARGET_20 }, File { path: "patterns/index-file.ts", text: TARGET_21 }, File { path: "patterns/links-file.ts", text: TARGET_22 }, File { path: "patterns/main-file.ts", text: TARGET_23 }, File { path: "patterns/me-file.ts", text: TARGET_24 }, File { path: "patterns/name-file.ts", text: TARGET_25 }, File { path: "patterns/number-file.ts", text: TARGET_26 }, File { path: "patterns/places-file.ts", text: TARGET_27 }, File { path: "patterns/question-file.ts", text: TARGET_28 }, File { path: "patterns/rule-file.ts", text: TARGET_29 }, File { path: "patterns/rule.every.ts", text: TARGET_30 }, File { path: "patterns/rule.when.ts", text: TARGET_31 }, File { path: "patterns/set-file.ts", text: TARGET_32 }, File { path: "patterns/small.txt", text: TARGET_33 }, File { path: "patterns/sources-file.ts", text: TARGET_34 }, File { path: "patterns/thing-file.ts", text: TARGET_35 }, File { path: "target.json", text: TARGET_36 }]
+        "typescript" => [File { path: "files/day.ts", text: TARGET_16 }, File { path: "files/given.ts", text: TARGET_17 }, File { path: "files/source.ts", text: TARGET_18 }, File { path: "files/store.ts", text: TARGET_19 }, File { path: "patterns/bring.ts", text: TARGET_20 }, File { path: "patterns/button-file.ts", text: TARGET_21 }, File { path: "patterns/index-file.ts", text: TARGET_22 }, File { path: "patterns/links-file.ts", text: TARGET_23 }, File { path: "patterns/main-file.ts", text: TARGET_24 }, File { path: "patterns/me-file.ts", text: TARGET_25 }, File { path: "patterns/name-file.ts", text: TARGET_26 }, File { path: "patterns/number-file.ts", text: TARGET_27 }, File { path: "patterns/places-file.ts", text: TARGET_28 }, File { path: "patterns/question-file.ts", text: TARGET_29 }, File { path: "patterns/rule-file.ts", text: TARGET_30 }, File { path: "patterns/rule.every.ts", text: TARGET_31 }, File { path: "patterns/rule.when.ts", text: TARGET_32 }, File { path: "patterns/set-file.ts", text: TARGET_33 }, File { path: "patterns/small.txt", text: TARGET_34 }, File { path: "patterns/sources-file.ts", text: TARGET_35 }, File { path: "patterns/thing-file.ts", text: TARGET_36 }, File { path: "target.json", text: TARGET_37 }]
         _ => []
     }
 }

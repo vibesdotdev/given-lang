@@ -23,7 +23,7 @@ priv struct Filling { table: u64, fields: Vec<u64> }
 priv enum Control { Box { field: u64 }, Button { button: u64 } }
 
 priv fn Screen.thing(x: Screen, t: u64) -> view Thing { x.spec.things[t] }
-priv fn Screen.text_of(x: Screen, v: given.Lit) -> str { match v { .Text { at } => x.m.texts[at].clone(), .Number { value } => "$value", .Flag { value } => if value { "yes" } else { "no" }, _ => "" } }
+priv fn Screen.text_of(x: Screen, v: given.Lit) -> str { match v { .Text { at } => x.m.texts[at].clone(), .Day { n } => given.date_of(n), .Number { value } => "$value", .Flag { value } => if value { "yes" } else { "no" }, _ => "" } }
 /// What each of these is called where one can be chosen.
 priv fn Screen.called(x: Screen, w: given.World, t: u64, id: u64) -> str {
     let .Some(shown) = name_field(x.thing(t)) else { return "${x.thing(t).name} $id" }

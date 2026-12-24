@@ -180,7 +180,16 @@ export const clock: { seconds: number; run: () => boolean }[] = []
 export const every = (seconds: number, run: () => void) => void clock.push({ seconds, run: () => change(run) })
 export function startClock(): () => void {
   const timers = clock.map((c) => setInterval(c.run, c.seconds * 1000))
-  return () => timers.forEach(clearInterval)
+  const stops = keepsUp.map((k) => k.start())
+  return () => { timers.forEach(clearInterval); stops.forEach((stop) => stop()) }
+}
+/** What goes on by itself, and has to be up to date before anything changes: what day it is. `start` keeps it so from then on. */
+export const keepsUp: { now: () => void; start: () => () => void }[] = []
+let catching = false
+export function keepUp(): void {
+  if (catching || busy) return
+  catching = true
+  try { keepsUp.forEach((k) => k.now()) } finally { catching = false }
 }
 
 type Question = Row & { answer: string }
@@ -357,6 +366,7 @@ export function arrive(work: () => void, acts = true): string {
 }
 function changed(work: () => void, arriving?: Arriving): boolean {
   if (busy) return work(), true
+  if (!arriving) keepUp()
   for (let tries = 0; ; tries++)
     try {
       for (const [name, s] of stores) {

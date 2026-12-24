@@ -8,6 +8,7 @@ priv fn Machine.show(m: Machine, x: Lit, mut out: std.bytes.Bytes) {
         .Flag { value } => out.push_str(if value { "true" } else { "false" })
         .Number { value } => out.push_i64(value)
         .Text { at } => std.json.push_str(mut out, m.texts[at])
+        .Day { n } => std.json.push_str(mut out, date_of(n))
         _ => out.push_str("null")
     }
 }
