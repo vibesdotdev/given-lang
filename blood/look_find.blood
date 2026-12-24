@@ -137,7 +137,7 @@ fn Screen.look_for(mut x: Screen, start: Vec<given.World>, typed: Typed, mut k: 
                 k.put(x, w, p)
                 k.does("rest") // what is typed goes in the address once nobody types for a moment
                 k.does("again")
-                k.put(x, w, p) // where opening it again is loading it, nothing is there yet
+                k.put(x, w, p) // where opening it again is loading it, nothing is there yet, or what a store has
                 x.sees(w, typed, p, i, a, "$told and the page opened again", mut k, mut out)
             }
             k.press(here.pressed("Clear"), true)
@@ -177,6 +177,7 @@ fn Screen.look_for(mut x: Screen, start: Vec<given.World>, typed: Typed, mut k: 
         // All of it at once, and then Back.
         x.shows[i].asked = nothing.clone()
         k.does("afresh")
+        k.put(x, w, p)
         if l.seeks.filters.len() > 0 && !l.seeks.search.is_empty() {
             let a = nothing.clone()
             a.words = "a"

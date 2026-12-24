@@ -160,3 +160,42 @@ Put loans and the form to add a loan beside each other.
 Put the form to add a member below members.
 Put "Bring it back in three weeks." below the section "Members".
 `
+
+/** Letters from everywhere, and the signs that some language reads as its own, in every place where someone can write them. */
+export const LETTERS = `A dish has a title, a hot flag, a count number and a course of soup, main or dessert.
+A note belongs to a dish and has a text.
+Given dishes from @db.dishes.
+Given notes from @db.notes.
+Get dishes with hot equals true as hot dishes.
+Get dishes with title equals "Crème brûlée <b>&amp; \${1} {x} 寿司" as sweet dishes.
+Only add a dish when its title is not "Straße 'ß' \\ \`Ωμέγα\`".
+Only remove a dish when it has no notes.
+When statement 7 refuses, say "Größe ändern: 👩‍👩‍👧 “שלום” <i> & {this} $1 $$ \${it} \`x\` \\ 'ok'."
+Refuse anything that leaves more than 3 dishes.
+When statement 10 refuses, say "Zu viel: ναι & <b> {x} 日本 \\ $1."
+The page is called "Café Größe — 日本 & <Ωμέγα> {x}".
+The page is about "Ψωμί, 寿司 & <שלום> {x} \${y}".
+Show "Ça va? שלום עולם 👩‍👩‍👧 <b>fett</b> & {nicht} \${so} $x \`ah\` \\ 'ja'".
+Show the number of hot dishes.
+Show dishes as a list with title, course and the number of notes.
+Show notes as cards with text.
+Show a form to add a dish with title and course.
+Show a "Größe ändern 👩‍👩‍👧" button to add a dish with title equals "Ελιά ñ ß {x} <b> $1".
+Show a "→ 🧹" button to remove notes.
+Show a "עזרה & {x}" link to "https://example.com/caf%C3%A9".
+Show "→".
+Show links to the sections.
+Put the form to add a dish in a section called "Neues für heute: Süßes & <寿司>".
+Put "→" in a section called "日本語".
+Show a page called "Über uns & {日本}" at "/about".
+Put notes on the page "Über uns & {日本}".
+Show links to the pages.
+Put the form to add a dish behind a "Neu ✎ {ß}" button.
+Each dish has an input for title.
+Ask before removing a note.
+Each note has a "Weg ✗" button to remove that note.
+Each dish has a "寿司" button to set title of that dish to "寿司".
+Each dish has a "日本" button to set title of that dish to "日本 <{ß}>".
+Each dish has a "Heiß {🔥}" button to mark that dish as hot.
+For example, press "Größe ändern 👩‍👩‍👧", then there is 1 dish.
+For example, add a dish with title equals "Straße 'ß' \\ \`Ωμέγα\`", then it is refused.`

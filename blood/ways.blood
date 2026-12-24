@@ -183,7 +183,7 @@ fn Way.noun_of(w: Way, said: str) -> Option<u64> {
 fn base_of(said: str) -> str {
     for e in ["ing", "ed", "s"] { if said.len > e.len + 2 && said.ends_with(e) {
         let b = cut(said, 0, said.len - e.len)
-        if b.len > 3 && b.byte(b.len - 1) == b.byte(b.len - 2) && !b.ends_with("ss") { return cut(b, 0, b.len - 1) }
+        if b.len > 3 && letter(b.byte(b.len - 1)) && b.byte(b.len - 1) == b.byte(b.len - 2) && !b.ends_with("ss") { return cut(b, 0, b.len - 1) }
         return b
     } }
     said.clone()

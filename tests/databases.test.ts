@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path'
 import { build, hold, read, units, write } from './given'
 import { dir } from './helpers'
 import { worked } from './random'
+import { LETTERS } from './texts'
 import { client, within } from './together'
 
 const root = resolve(import.meta.dir, '../samples')
@@ -47,6 +48,7 @@ describe.skipIf(!process.env.GIVEN_DATABASES)('databases', () => {
     test(`${target} does what programs made at random say`, async () => {
       for (let i = 300; i < 321; i++) expect([i, wrong(worked(i))]).toEqual([i, undefined])
     }, 120_000)
+    test(`${target}: letters from everywhere`, async () => expect(wrong(LETTERS)).toBeUndefined(), 60_000)
     test(`${target}: what is made and gone again in one change`, async () => {
       // There when the first round is over, and so removed in the next.
       expect(wrong(MADE)).toBeUndefined()
