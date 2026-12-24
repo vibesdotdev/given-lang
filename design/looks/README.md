@@ -31,6 +31,7 @@ repairs, "To collect" for repairs to collect. With several on one line all the w
 - A day is written as whoever reads the page writes one, in the page's language: 2 Mar 2026 in Britain, and Mar 2, 2026 in America.
 - A button that would change nothing for this one is off: "Packed" on an order that is packed. It stays where it was, so that nothing moves under a finger, and it keeps the keyboard.
   Only where all it does is set a flag or a choice of that one. "Missed" sets the level of a card to 0, and who misses one at 0 still wants to press it. What the button means is as it was.
+  And only where the page shows that flag or choice anyway. A server sends what the sentences show, and nothing else, so where it isn't sent the button stays on.
 
 **And what has a sentence:** `The list of boards is called "My boards".` and `The notes of a card can be several lines.`
 

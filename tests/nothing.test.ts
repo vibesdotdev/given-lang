@@ -11,7 +11,7 @@ import { browser, type Tab } from './tab'
 const THINGS = `A plant has a name.
 An order has a customer, a due date, an amount number, a note, a paid flag and a stage of new, packed or sent and belongs to a plant.
 `
-const SHOWN = 'Show orders as a list with customer.\n'
+const SHOWN = 'Show orders as a list with customer, stage and paid.\n'
 const button = (does: string) => `Each order has a "Press" button to ${does}.`
 /** Where the button is off, as the page says it. */
 const off = (more: string, file = 'Orders.svelte') => /aria-disabled=\{(.*?)\} onclick=\{(.*?) \? undefined : \(\) =>/.exec(units(read(THINGS + more), 'svelte').find((f) => f.path === file)!.text)?.slice(1)
@@ -32,6 +32,9 @@ describe('off where it would change nothing', () => {
   test('also for one that asks first', () => expect(off(`${SHOWN}${button('set stage of that order to "sent"')}\nEach order has a "Remove" button to remove that order.\nAsk before removing an order.`)).toEqual(twice('order.stage === "sent"')))
 })
 describe('never off', () => {
+  // A server sends what the sentences show, and nothing more for the shade of a button.
+  for (const [shown, does] of [['customer', 'set stage of that order to "sent"'], ['customer and stage', 'set stage of that order to "sent" and set paid of that order to true'], ['customer and stage', 'set paid of that order to false']])
+    test(`${does}, where only ${shown} is shown`, () => expect(off(`Show orders as a list with ${shown}.\n${button(does!)}`)).toBeUndefined())
   for (const does of [
     'set amount of that order to 0', 'set note of that order to "none"', 'increase amount of that order by 1', 'remove that order',
     'set stage of that order to "sent" and increase amount of that order by 1', 'set stage of that order to "sent" and add an order with customer equals "Mo"',

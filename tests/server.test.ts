@@ -130,6 +130,36 @@ describe('a server in TypeScript', () => {
     })) expect([what, (await s.ask(ask as object)).status]).toEqual([what, 400])
   }, 60_000)
 
+  // A page can have a button off that would change nothing for this one. It only does where the page shows that anyway: nobody would guess that
+  // a "Packed" button makes the stage of an order known. The page made with Svelte is the one that has them off, and it lets the server look for things.
+  describe('sends the same with a button that sets something as without', () => {
+    const ORDERS = 'An order has a customer, a paid flag and a stage of new, packed or sent.\nShow orders as a list with customer.\nShow a form to add an order with customer.\n'
+    const BUTTONS = 'Each order has a "Packed" button to set stage of that order to "packed".\nEach order has an "Unpaid" button to set paid of that order to false.\n'
+    const sent = async (text: string, page: string, look = '') => {
+      const { at, says } = place(text, MADE.replace('Small', page))
+      const r = says('build', 'app.given')
+      expect(r.err).toBe('')
+      writeFileSync(join(at, 'out/app/alone.mjs'), `import * as module from 'node:module'
+module.registerHooks({ resolve: (path, from, next) => { try { return next(path, from) } catch { return next(path + '.ts', from) } } })
+const { serve } = await import('./typescript/serve.ts')
+await serve({ port: Number(process.argv[2]), file: ':memory:', page: '.' })
+`)
+      const s = await started(at, ['node', 'alone.mjs'])
+      expect((await s.add('orders', { customer: 'Mo' })).done).toBe(true)
+      return { at, s, view: async () => ((await (await fetch(`${s.url}/given/view${look}`)).json()) as Said).view }
+    }
+    for (const [how, page, more, look] of [['a whole list', 'Small', '', ''], ['a whole list, for a page that has buttons off', 'Svelte', '', ''], ['what is on the screen', 'Svelte', 'Show 3 orders at a time.\n', `?look=${encodeURIComponent('{"parts":{"orders":{"search":"","by":{},"sort":"","shown":3}}}')}`]] as const) test(how, async () => {
+      const without = await sent(ORDERS + more, page, look)
+      const shown = await without.view()
+      expect(shown.world.orders).toEqual([{ id: 1, customer: 'Mo' }])
+      const { at, s, view } = await sent(ORDERS + more + BUTTONS, page, look)
+      expect(await view()).toEqual(shown)
+      expect((await s.press('packed order', 1)).done).toBe(true)
+      expect(await view()).toEqual(shown)
+      if (page === 'Svelte') expect(readFileSync(join(at, 'out/app/svelte/Orders.svelte'), 'utf8')).not.toContain('aria-disabled')
+    }, 240_000)
+  })
+
   test('answers no other site, and no other name for this computer', async () => {
     const s = await started(shop.at)
     const add = { do: 'add', set: 'people', with: { name: 'Mallory' } }

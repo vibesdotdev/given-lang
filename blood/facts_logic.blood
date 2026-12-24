@@ -288,7 +288,7 @@ pub fn Spec.logic_fact(s: Spec, side: Side = .Whole) -> given.patterns.Fact {
         ("promises", .Many(s.promises.map { p => known([("said", fact(s.say(.Promise { what: p.m.clone() }))), ("what", s.limit_fact(p.m, s.tells(p.n, .Promise { what: p.m.clone() }), p.n))]) })),
         ("texts", .Many(texts)),
         ("hides", .Many(s.sees.map { x => fact(s.say(.See { m: x.m.clone() })) })),
-        ("sees", .Many(if side == .Page { [] } else { s.sees.map { x => s.sight_fact(x.m) } })),
-        ("known", .Many(if side == .Page { [] } else { s.known.map { x => s.known_fact(x.m) } })),
+        ("sees", .Many(if side.of_page() { [] } else { s.sees.map { x => s.sight_fact(x.m) } })),
+        ("known", .Many(if side.of_page() { [] } else { s.known.map { x => s.known_fact(x.m) } })),
     ])
 }

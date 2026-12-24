@@ -48,11 +48,11 @@ pub fn made_from(targets: Vec<(str, Vec<File>)>, own: Vec<File>, facts: given.pa
                 ats.push((keys[k].clone(), "$at$folder${if folder.is_empty() { "" } else { "/" }}"))
             } } }
             let wrote: Vec<std.json.Value> = []
-            let instead = side == .Page && given.has(all, "asking")
+            let instead = side.of_page() && given.has(all, "asking")
             for f in given.items(given.need(all, if instead { "asking" } else { "files" })?)? { wrote.push(f.clone()) }
-            if side == .Server && i == 0 { for f in given.items(given.need(given.need(all, "serve")?, "files")?)? { wrote.push(f.clone()) } }
+            if side.of_server() && i == 0 { for f in given.items(given.need(given.need(all, "serve")?, "files")?)? { wrote.push(f.clone()) } }
             for f in wrote {
-                if (i > 0 || side == .Server) && given.has(f, "alone") { continue }
+                if (i > 0 || side.of_server()) && given.has(f, "alone") { continue }
                 let path = given.text_of(f, "write")?
                 let each = given.maybe_text(f, "each")? ?? ""
                 let ws = each.split(" ")
@@ -128,10 +128,10 @@ fn Spec.held_to_form(s: Spec, name: str, knows: bool, finds: bool) fails { Stopp
     fail Stopped { why: "Pages by the target $name can't have these yet, so nothing was written:$why" }
 }
 /// All there is to ask for in a pattern.
-pub fn Spec.all_facts(s: Spec, ways: Vec<(str, str)> = [], side: Side = .Whole) -> given.patterns.Fact { .Of([("logic", s.logic_fact(side)), ("page", s.page_facts(ways, side)), ("seam", if side == .Whole { NO } else { s.seam_fact() })]) }
+pub fn Spec.all_facts(s: Spec, ways: Vec<(str, str)> = [], side: Side = .Whole) -> given.patterns.Fact { .Of([("logic", s.logic_fact(side)), ("page", s.page_facts(ways, side)), ("seam", if side == .Whole { NO } else { s.seam_fact(side.finds()) })]) }
 /// The same for a server, and this besides.
 pub fn Spec.known_of(s: Spec, more: Vec<(str, given.patterns.Fact)>) -> Vec<(str, given.patterns.Fact)> {
     let out = more.clone()
-    if s.all_facts([], .Server) is .Of(all) { for x in all { out.push(x.clone()) } }
+    if s.all_facts([], .Server { finds: false }) is .Of(all) { for x in all { out.push(x.clone()) } }
     out
 }
