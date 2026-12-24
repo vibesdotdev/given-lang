@@ -46,6 +46,7 @@ test "what only looks harmless is tried" {
         "Whenever a session is removed, mark that session's user as late.\nWhenever a session is removed, mark that session's user as not late.\n",
         "Whenever a session is added, add a session with user equals that session's user.\n",
         "Whenever a team is added, remove all sessions.\nWhenever a team is added, mark all idle users as late.\n",
+        "Whenever a team is added, remove all sessions.\nWhenever a team is added, if the number of all sessions is more than 0, mark all users as late.\n",
     ] { assert !sure(x)?; let (_, v) = seen_and_tried(x)?; assert !v.holds; assert v.gave_up.is_empty() }
     // What says no may look at what another one changes, or at something that another one removed before.
     assert !sure("Only remove a user when it has no sessions.\nWhenever a team is removed, remove users with team equals that team.\nWhenever a team is removed, remove all sessions.\n")?
