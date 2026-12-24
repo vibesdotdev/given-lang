@@ -1,0 +1,8 @@
+# PATCH /api/todos/:id
+
+Takes a new title, or done or not done, or both.
+Changes only what was sent, and gives the to-do back.
+A new title follows the same rules as in ./add-todo.given.
+
+For example, when Ana marks "Buy milk" as done, it is done and is still called "Buy milk".
+For example, when Ben tries to change Ana's "Buy milk", it is refused and hers stays the same.

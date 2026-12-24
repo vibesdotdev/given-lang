@@ -1,0 +1,10 @@
+# POST /api/sign-up
+
+Takes an email address and a password.
+Adds a person, and signs them in.
+When the email address isn't one, say "Please enter an email address."
+When the password is too short, say "Use at least 12 characters."
+When somebody already has that email address, say "There's already an account for this email address."
+
+For example, when Ana signs up with ana@example.com, she is signed in and has no to-dos.
+For example, when somebody signs up with ANA@example.com after that, it is refused and there is still one person.

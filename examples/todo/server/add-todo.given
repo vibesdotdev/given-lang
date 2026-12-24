@@ -1,0 +1,9 @@
+# POST /api/todos
+
+Takes a title.
+Adds a to-do for the person who asks, and gives it back.
+When the title is empty, say "Write what you want to do."
+When the title is too long, say "Use at most 200 characters."
+
+For example, when Ana adds "  Buy milk ", she has a to-do called "Buy milk" that is not done.
+For example, when Ana adds "   ", it is refused and she has no to-dos.

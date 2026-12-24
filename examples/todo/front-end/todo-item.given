@@ -1,0 +1,7 @@
+# One to-do in the list
+
+A checkbox, the title and a "Remove" button.
+The checkbox marks it as done or not done. A done one is crossed out and grey, and still easy to read.
+Clicking the title lets you change it: Enter saves, Escape goes back to what it was.
+"Remove" takes it away at once, and shows "Removed. Undo" for 5 seconds. It is only really removed after that.
+The checkbox and the title use ../server/change-todo.given, and "Remove" uses ../server/remove-todo.given.

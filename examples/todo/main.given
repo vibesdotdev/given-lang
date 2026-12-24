@@ -1,0 +1,22 @@
+# To-do: a private to-do list for everyone who signs up.
+
+This app is called "To-do".
+It has two pieces:
+- The server is in ./server/server.given.
+- The front end is in ./front-end/front-end.given.
+Both use the people, sessions and to-dos from ./data.given.
+
+# What it runs on
+
+The data is kept in Postgres 17.
+
+In development:
+- Postgres runs in a Docker container, made from the image postgres:17.
+- The container is started by `given run`, and what was saved is still there the next time.
+- The server is on port 3000 and the front end is on port 5173.
+
+In production:
+- The address and password of Postgres come from the secret DATABASE_URL.
+- The connection to Postgres is always encrypted.
+- The server and the front end are built into one Docker image, and are at the same web address.
+- When a secret is missing, the app doesn't start, and says which one it needs.

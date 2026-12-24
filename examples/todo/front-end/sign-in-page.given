@@ -1,0 +1,7 @@
+# The sign-in page
+
+Shows the name of the app, and a form with an email address, a password and a "Sign in" button.
+Under it is a link, "New here? Make an account". It turns the same form into one for signing up, with a "Sign up" button.
+"Sign in" uses ../server/sign-in.given and "Sign up" uses ../server/sign-up.given.
+After either one, the to-do page opens.
+Password managers can fill in the form.

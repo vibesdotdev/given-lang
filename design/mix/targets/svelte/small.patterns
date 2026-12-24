@@ -1,5 +1,0 @@
-type.flag = boolean
-type.number = number
-type.ref = number
-type.choice = «each o in f.options»'«o»'«between» | «end»
-type = string

@@ -1,0 +1,5 @@
+# POST /api/sign-out
+
+Ends the session of the person who asks. Their sessions on other devices go on.
+
+For example, after Ana signs out, asking for her to-dos with the same cookie is refused.
