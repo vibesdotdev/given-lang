@@ -117,9 +117,9 @@ describe('the walk through the bike shop', () => {
   })
   test('what it says about changing things is what happened', () => {
     const { runs } = shown()
-    expect(runs.again!.out).toContain('0 written, 40 unchanged')
-    expect(runs.reworded!.out).toContain('0 written, 40 unchanged')
-    expect(runs.three!.out).toContain('1 written, 39 unchanged')
+    expect(runs.again!.out).toContain('0 written, 41 unchanged')
+    expect(runs.reworded!.out).toContain('0 written, 41 unchanged')
+    expect(runs.three!.out).toContain('1 written, 40 unchanged')
     expect(runs.three!.marks).toEqual({ 'shop.given': 'changed', 'out/desk/typescript/rules/shop-s007.ts': 'changed' })
     expect(runs.edited!.marks).toEqual({ 'out/desk/svelte/RepairsToCollect.svelte': 'yours' })
     expect(runs.edited!.out).toContain('it was edited by hand')

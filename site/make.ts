@@ -108,7 +108,7 @@ export async function make(): Promise<Record<string, string>> {
       pairs: loose.map((x, i) => `<div><dt>${safe(x)}</dt><dd>${ink(understood[i]!, names([...start, ...understood].join('\n')))}</dd></div>`).join('\n'),
       members: code(members, 'typescript'),
       lifted: sentencesOf(lifted.out).filter((x) => !x.startsWith('Show')).map((x, _, all) => `<li${/removed from|"Deactivate"/.test(x) ? ' class="on"' : ''}>${ink(x, names(all.join('\n')))}</li>`).join('\n'),
-      changes: Number(/all (\d+) changes/.exec(typescript.out)![1]).toLocaleString('en-US'),
+      changes: Number(/in (?:all|the) (\d+) changes/.exec(typescript.out)![1]).toLocaleString('en-US'),
       cards: EXAMPLES.map((x) => `<li><a href="examples.html#${x.name}"><div class="small" aria-hidden="true"><iframe src="site/apps/${x.name}.html" title="" tabindex="-1" loading="lazy" inert></iframe></div><h3>${x.card}</h3><p>${curly(x.about.split('. ')[0]!.replace(/\.$/, ''))}.</p></a></li>`).join('\n'),
     })
     made['site/apps/workshops.html'] = await appOf(sheet, 'workshops', WORKSHOPS)

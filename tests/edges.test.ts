@@ -67,3 +67,8 @@ test('a rule that says no more than a link does is not in the way of "all"', () 
   const text = `${SHOP.replace(/Whenever .*\n/, '')}\nOnly remove a customer when it has no repairs.`
   expect(build(read(text), 'typescript', dir(), lock()).missed).toBeUndefined()
 }, 60_000)
+
+test('a rule that another one always refuses for as well is named with that one', () => {
+  const text = `A workshop has a places number.\nA signup belongs to a workshop.\nGet workshops with fewer signups than places as open workshops.\nOnly add a signup when its workshop is in open workshops.\nWhenever a workshop is removed, remove that workshop's signups.\nNever allow workshops with more signups than places.`
+  expect(build(read(text), 'typescript', dir(), lock()).missed).toEqual(['statement 4: everything it refused is refused by something else as well: statement 6'])
+}, 60_000)
