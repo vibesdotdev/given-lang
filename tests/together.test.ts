@@ -126,6 +126,30 @@ DELIMITER ;`
         expect(said).toEqual([expect.stringContaining('try it again'), ''])
       }, change)
     }, 60000)
+    // A session for a user who isn't there yet when the session wants to hold on to them, and is by the time someone looks. Nobody holds them
+    // then, so they can go again before the session is kept: after it was judged, or in the middle of that.
+    if (kind === 'mysql') for (const amid of [false, true]) test(`mysql: what turns up halfway and goes again is not pointed at${amid ? ', when it goes sooner' : ''}`, async () => {
+      const change = (schema: string) => {
+        const at = (s: string, here: string, more: string) => { expect(s.split(here).length).toBe(2); return s.replace(here, () => `${more}${here}`) }
+        const waits = (says: string, of: string) => `  IF @adds THEN DO GET_LOCK('${says}', 0); WHILE NOT EXISTS (SELECT 1 FROM step WHERE is_done = '${of}') DO DO SLEEP(0.01); END WHILE; END IF;\n`
+        const held = '    CALL `given_s003_notes`(given_since);\n'
+        const judged = amid ? /    SELECT \(JSON_CONTAINS_PATH\(@given_kinds, 'one', '\$\."users"'\).*\n/.exec(schema)![0] : '  DELETE given_turn FROM given_turn FORCE INDEX (PRIMARY) WHERE started = CONNECTION_ID();\n  COMMIT;\nEND //\nDELIMITER ;'
+        return `CREATE TABLE step (is_done VARCHAR(20));\n${at(at(schema, held, waits('looked', 'added')), judged, waits('judged', 'removed'))}
+DELIMITER //
+CREATE PROCEDURE after_lock(which VARCHAR(20)) BEGIN WHILE IS_USED_LOCK(which) IS NULL DO DO SLEEP(0.01); END WHILE; END //
+CREATE PROCEDURE after_step(which VARCHAR(20)) BEGIN WHILE NOT EXISTS (SELECT 1 FROM step WHERE is_done = which) DO DO SLEEP(0.01); END WHILE; END //
+DELIMITER ;`
+      }
+      await within(kind, read("A user has a late flag.\nA session belongs to a user.\nWhenever a session is removed, mark that session's user as late."), async (db, ask) => {
+        const by = async (sql: string) => { const p = spawn(client(kind, db), { stdin: Buffer.from(sql), stdout: 'ignore', stderr: 'pipe' }); return (await new Response(p.stderr).text()).trim() }
+        const said = await Promise.all([
+          by("SET @adds = TRUE; CALL given_start(); INSERT INTO sessions (id, user) VALUES (1, 1);\nCALL given_finish();\nDO GET_LOCK('judged', 0); CALL after_step('removed');"),
+          by("CALL after_lock('looked'); CALL given_start(); INSERT INTO users (id) VALUES (1); CALL given_finish(); INSERT INTO step VALUES ('added'); CALL after_lock('judged'); CALL given_start(); DELETE FROM users WHERE id = 1; CALL given_finish(); INSERT INTO step VALUES ('removed');"),
+        ])
+        expect(ask('SELECT (SELECT count(*) FROM users), (SELECT count(*) FROM sessions);')).toBe('0\t0')
+        expect(said).toEqual([expect.stringContaining('try it again'), ''])
+      }, change)
+    }, 60000)
     // Would this notice? Without the waiting it does.
     test(`${kind}: without waiting, promises break`, async () => {
       const change = (schema: string) => {
