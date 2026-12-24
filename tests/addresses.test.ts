@@ -164,7 +164,7 @@ describe.skipIf(!open)('in a browser', () => {
     for (const x of ['/issues/01', '/issues/x', '/issues/%']) { await tab.goto(new URL(x, server!.url).href); await seed(tab); expect((await h1(tab))[0]).toMatch(/^There is no issue /) }
     await tab.goto(new URL('/issues/1', server!.url).href)
     await seed(tab)
-    await logic(tab, 'logic.issues.remove((x) => x.id === 1)') // by someone else
+    await tab.evaluate(() => { const { change, issues } = (window as any).logic; issues.rows = issues.rows.filter((x: any) => x.id !== 1); change(() => {}) }) // by someone else: it is gone from where it is kept
     await Bun.sleep(50)
     expect([await h1(tab), path(tab), await tab.getByRole('status').textContent()]).toEqual([['There is no issue 1.'], '/issues/1', ''])
     await link(tab, 'Go to Tracker').click()

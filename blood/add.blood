@@ -4,7 +4,7 @@ namespace given
 // folder and never beside the app. So an app that came from somebody else can't bring a target along that then runs: whoever
 // wants to build it says "given add" once, and is told what will run.
 
-priv const HOW_ADD: str = "given add NAME            one of the targets that Given has, such as svelte
+priv const HOW_ADD: str = "given add NAME            one of the targets released with Given, such as svelte
 given add ./my-target     a folder with a target.json
 given add https://…       one that \"given pack\" made
 given add                 all that app.build.lock names, exactly as they were
@@ -98,8 +98,28 @@ fn fits(version: str, asked: str) -> bool {
 // ---- getting them
 
 const RELEASES: str = "https://github.com/vibesdotdev/given-lang/releases/download"
-/// Where names are looked up: the release of this very version of Given, or a folder or address of your own.
-fn shelf() -> str needs { std.sys.Env } { slashed(std.sys.Env.var_non_empty("GIVEN_TARGETS") ?? "$RELEASES/v$VERSION") }
+/// Where one that is released with this very version of Given is.
+fn released_at(name: str) -> str { "$RELEASES/v$VERSION/$name.target.json" }
+fn released_as(name: str) -> Option<given.english.Released> { for r in given.english.released() { if r.name == name { return .Some(r.clone()) } }; .None }
+/// A folder or an address of your own to look names up in, and nowhere else. The tests of Given, its website and whoever works on a target use the
+/// folders in targets/ by this: they are used as they are now, and needn't be added.
+fn own_shelf() -> str needs { std.sys.Env } { slashed(std.sys.Env.var_non_empty("GIVEN_TARGETS") ?? "") }
+/// The folder of this target in there.
+fn on_shelf(name: str) -> Option<str> needs { std.sys.Env, std.sys.Fs } fails { std.sys.IoError } {
+    let at = own_shelf()
+    if at.is_empty() || is_address(at) || !given.english.is_target_name(name) { return .None }
+    if std.sys.Fs.exists("$at/$name/${given.english.MANIFEST}")? { .Some("$at/$name") } else { .None }
+}
+/// What was got before, if it is still what it was. So nothing is fetched twice, and a network is only needed once.
+fn in_store(name: str, version: str, sha256: str) -> Option<Vec<given.english.File>> needs { std.sys.Env, std.sys.Fs } fails { Halt } {
+    let at = kept_at(name, version, sha256)?
+    try { let files = given.english.folder_files(at)?; if given.english.files_hash(files) == sha256 { .Some(files) } else { .None } } catch { _ => .None }
+}
+/// Why there is nothing by this name.
+fn no_such(name: str) -> str {
+    if given.english.built_in(name).is_some() { return "$name is still part of Given, so there is nothing to add: given build app.given --to $name" }
+    "There is no target called ${given.english.plain(name)}. Given has ${given.english.listed(given.english.released().map { r => r.name.clone() }, "and")}, and one of your own is added by its folder: given add ./my-target"
+}
 /// Only what nobody on the way can change. On this computer itself there is no way.
 fn is_address(s: str) -> bool { s.contains("://") }
 priv fn fetched(address: str) -> std.bytes.Bytes needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Halt, std.sys.IoError } {
@@ -117,25 +137,36 @@ priv fn fetched(address: str) -> std.bytes.Bytes needs { std.sys.Env, std.sys.Fs
     if !why.is_empty() { fail Halt { why } }
     out
 }
-/// The files of a target, and where they are if that is a folder. `from`: a name, a folder as it is seen from `dir`, one that was packed, or an address.
-priv fn gotten(from: str, dir: str) -> (Vec<given.english.File>, str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Halt, given.english.Stopped, std.sys.IoError } {
-    if is_address(from) { return (given.english.unpacked(fetched(from)?, from)?, "") }
+/// The files of a target, and where they are if that is a folder. `from`: where to get exactly these again.
+priv struct Got { files: Vec<given.english.File>, at: str = "", from: str }
+/// `from`: a name, a folder as it is seen from `dir`, one that was packed, or an address.
+priv fn gotten(from: str, dir: str) -> Got needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Halt, given.english.Stopped, std.sys.IoError } {
+    if is_address(from) { return Got { files: given.english.unpacked(fetched(from)?, from)?, from: from.clone() } }
     if given.english.is_target_name(from) {
-        let at = shelf()
-        // These are still part of the program, so they needn't be fetched.
-        if std.sys.Env.var_non_empty("GIVEN_TARGETS").is_none() { let here = given.english.target_files(from); if !here.is_empty() { return (here, "") } }
+        let at = own_shelf()
+        if at.is_empty() {
+            let .Some(r) = released_as(from) else { fail Halt { why: no_such(from) } }
+            let there = released_at(from)
+            if in_store(r.name, r.version, r.sha256)? is .Some(files) { return Got { files: files.clone(), from: there } }
+            let got = try { fetched(there)? } catch { Halt { why, .. } => fail Halt { why: "$why\nWithout a network, or with a Given that isn't released, a folder does as well: given add ./targets/$from" }, _ => ? }
+            let files = given.english.unpacked(got, there)?
+            // The program knows what was released with it, so nobody can put something else there.
+            let hash = given.english.files_hash(files)
+            if hash != r.sha256 { fail Halt { why: "What is at $there is not the $from that belongs to given $VERSION, so I added nothing.\n  It should be sha256 ${r.sha256}\n  and it is        $hash" } }
+            return Got { files, from: there }
+        }
         if is_address(at) {
             let there = try { fetched("$at/$from.target.json")? } catch { Halt { why, .. } => fail Halt { why: "I found no target called $from.\n$why\nOne of your own is added by its folder: given add ./$from" }, _ => ? }
-            return (given.english.unpacked(there, "$at/$from.target.json")?, "")
+            return Got { files: given.english.unpacked(there, "$at/$from.target.json")?, from: from.clone() }
         }
-        for x in ["$at/$from", "$at/$from.target.json"] { if std.sys.Fs.exists(x)? { return gotten(x, ".")? } }
+        for x in ["$at/$from", "$at/$from.target.json"] { if std.sys.Fs.exists(x)? { let g = gotten(whole_path(x)?, ".")?; g.from = from.clone(); return g } }
         fail Halt { why: "There is no target called $from in $at, which is where GIVEN_TARGETS says they are." }
     }
     let at = if std.path.is_abs_in(std.path.host_flavor(), from) { from.clone() } else { std.path.normalize("$dir/$from") }
     if !std.sys.Fs.exists(at)? { fail Halt { why: if from.contains("/") { "There is nothing at $from." } else { "\"$from\" is not the name of a target, which has only small letters, numbers and -. A folder is given as a path: ./$from" } } }
-    if std.sys.Fs.stat(at)?.kind is .Dir { return (given.english.folder_files(at)?, at) }
+    if std.sys.Fs.stat(at)?.kind is .Dir { return Got { files: given.english.folder_files(at)?, at: at.clone(), from: from.clone() } }
     if !at.ends_with(".json") { fail Halt { why: "$from is a file by itself. A target is a folder with a ${given.english.MANIFEST} in it. To only build with a program: given build app.given --to $from" } }
-    (given.english.unpacked(std.sys.Fs.read(at)?, from)?, "")
+    Got { files: given.english.unpacked(std.sys.Fs.read(at)?, from)?, from: from.clone() }
 }
 
 /// How it goes in the lock: a folder as seen from the app, so that it is the same for everyone who has both.
@@ -147,7 +178,13 @@ priv struct Adding { app: str, all: Vec<Locked>, changed: bool, out: Printed = P
 
 /// Everything about one target is looked at and said before anything of it is kept. Nothing of it is run.
 priv fn Adding.add(mut a: Adding, from: str, dir: str, sha256: str, must: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Halt, given.english.Stopped, std.sys.IoError } {
-    let (files, at) = gotten(from, dir)?
+    let named = given.english.is_target_name(from)
+    let got: Option<Got> = .None
+    // Exactly the one of the lock, when it was got before.
+    if !sha256.is_empty() && (named || is_address(from)) { for l in a.all { if l.name == must && l.sha256 == sha256 { if in_store(l.name, l.version, sha256)? is .Some(files) { got = .Some(Got { files: files.clone(), from: from.clone() }) } } } }
+    let g = if got is .Some(x) { x.clone() } else { gotten(from, dir)? }
+    let (files, at) = (g.files.clone(), g.at.clone())
+    let released = named && sha256.is_empty() && own_shelf().is_empty() // held to what this program knows, so it can be another than before
     let hash = given.english.files_hash(files)
     if !sha256.is_empty() && hash != sha256 { fail Halt { why: "${a.p.with(31, "What is at ${given.english.plain(from)} is not what it should be,")} so I added nothing.\n  It should be sha256 $sha256\n  and it is        $hash" } }
     let k = given.english.read_kit(files, at, if at.is_empty() { from.clone() } else { given.english.base_name(at) })?
@@ -155,20 +192,21 @@ priv fn Adding.add(mut a: Adding, from: str, dir: str, sha256: str, must: str) n
     if !must.is_empty() && k.name != must { fail Halt { why: "What is at ${given.english.plain(from)} is called ${k.name}, and not $must." } }
     let was: Option<Locked> = .None
     for l in a.all { if l.name == k.name { was = .Some(l.clone()) } }
-    if was is .Some(w) { if w.version == k.version && w.sha256 != hash && !a.changed {
+    if was is .Some(w) { if w.version == k.version && w.sha256 != hash && !a.changed && !released {
         fail Halt { why: "${a.p.with(31, "${k.said()} is not what it was when it was added,")} and has the same version, so I added nothing.\n  It was    sha256 ${w.sha256}\n  and is now     $hash\nIf it is yours and you changed it, give it another version, or say --changed. If not, ask whoever made it." }
     } }
     a.done.push(k.name.clone())
     // What it builds on is looked for beside it first, and otherwise by its name. It is never found where an address came from.
     for b in k.on {
         if a.done.contains(b.name) { continue }
-        if (a.all.any { l => l.name == b.name && fits(l.version, b.version) }) { continue }
-        let beside = if at.is_empty() || given.english.is_target_name(from) { "" } else { "${folder_of(at)}/${b.name}" }
+        let best = if released { if released_as(b.name) is .Some(r) { r.sha256 } else { "" } } else { "" }
+        if (a.all.any { l => l.name == b.name && fits(l.version, b.version) && (best.is_empty() || l.sha256 == best) }) { continue }
+        let beside = if at.is_empty() || named { "" } else { "${folder_of(at)}/${b.name}" }
         a.add(if !beside.is_empty() && std.sys.Fs.exists("$beside/${given.english.MANIFEST}")? { beside } else { b.name.clone() }, ".", "", b.name)?
         for l in a.all { if l.name == b.name && !fits(l.version, b.version) { fail Halt { why: "${k.said()} builds on ${b.name} ${b.version}, and what there is is ${l.version}." } } }
     }
     let runs: Vec<str> = k.runs().map { r => "${r.0}: ${r.1}" }
-    let next = Locked { name: k.name.clone(), version: k.version.clone(), from: if is_address(from) || given.english.is_target_name(from) { from.clone() } else { seen_from(a.app, if at.is_empty() { from.clone() } else { at.clone() })? }, sha256: hash.clone(), runs: runs.clone() }
+    let next = Locked { name: k.name.clone(), version: k.version.clone(), from: if named || is_address(g.from) { g.from.clone() } else { seen_from(a.app, if at.is_empty() { from.clone() } else { at.clone() })? }, sha256: hash.clone(), runs: runs.clone() }
     keep_target(k, hash)?
     a.out.line("${a.p.with(32, k.said())}${if was is .Some(w) { if w.version != k.version { ", which was ${w.version}," } else { "" } } else { "" }} can ${k.abilities()}.${if k.on.is_empty() { "" } else { " It builds on ${given.english.listed(k.on.map { b => b.name.clone() }, "and")}." }}")
     if runs.is_empty() { a.out.line("  Nothing of it is ever run: Given fills it in.") }
@@ -192,6 +230,38 @@ fn only_app() -> str needs { std.sys.Fs } fails { Halt, std.sys.IoError } {
     if all.is_empty() { fail Halt { why: "There is no .given file in this folder to add a target to." } }
     if all.len() > 1 { fail Halt { why: "There are several .given files here: ${std.text.join(all, ", ")}. Say which one it is for, at the end." } }
     all[0].clone()
+}
+
+/// How to add this one to this app.
+fn how_to_add(name: str, app: str) -> str needs { std.sys.Fs } { "given add $name${if (try { only_app()? } catch { _ => "" }) == app { "" } else { " $app" }}" }
+/// One of those released with Given that would do. One that shows pages is more than an app without them asks for, and is taken if nothing else can run.
+fn fitting(page: bool, runs: bool) -> str {
+    let all = given.english.released()
+    for r in all { if given.english.among("pages", r.can) == page && (!runs || given.english.among("running", r.can)) { return r.name.clone() } }
+    for r in all { if !runs || given.english.among("running", r.can) { return r.name.clone() } }
+    all[0].name.clone()
+}
+/// The app can't be built yet, as nothing makes it, or nothing by this `name`. In a terminal the one it takes can be got at once, if whoever is there says
+/// so. Nothing is ever fetched without that.
+fn offered(app: str, spec: given.english.Spec, name: str, runs: bool, p: Paint) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Halt, given.english.Stopped, std.sys.IoError } {
+    let page = (spec.page.any { x => !(x.m is .Text(_)) })
+    let which = if name.is_empty() { fitting(page, runs) } else { name.clone() }
+    let own = own_shelf()
+    let from = if own.is_empty() { let .Some(_) = released_as(which) else { fail Halt { why: no_such(which) } }; released_at(which) } else { if !is_address(own) && on_shelf(which)?.is_none() { fail Halt { why: no_such(which) } }; own }
+    let why = if !name.is_empty() { "$name isn't added to $app yet." } else if page { "This page needs a target." } else { "This app needs a target." }
+    let hint = "$why To get $which, from $from: ${how_to_add(which, app)}"
+    if !std.sys.Stdio.is_tty(0) || !std.sys.Stdio.is_tty(1) { fail Halt { why: hint } }
+    let on = if released_as(which) is .Some(r) { if r.on.is_empty() { "" } else { " It comes with ${given.english.listed(r.on.split(" ").map { x => x.clone() }, "and")}, which it builds on." } } else { "" }
+    std.sys.Stdio.write_out("$why Get $which? It is from $from.$on [y/n] ")?
+    let said = std.bytes.Bytes.new()
+    let _ = std.sys.Stdio.read_in_max(mut said, 100)?
+    if !given.english.among(std.text.lower(std.text.trim(std.text.from_utf8_lossy(said))), "y yes") { fail Halt { why: "Nothing was got. When you want it: ${how_to_add(which, app)}" } }
+    let a = Adding { app: app.clone(), all: build_lock(app)?, changed: false, p: p.clone() }
+    a.add(which, ".", "", which)?
+    write_build_lock(app, a.all)?
+    a.out.line("This is in ${build_lock_at(app)}, which belongs with your app.")
+    std.sys.Stdio.write_out(a.out.text)?
+    which
 }
 fn add_command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     let p = Paint { on: std.sys.Stdio.is_tty(1) }
@@ -231,8 +301,9 @@ fn pack_command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.
     let why = try {
         if words.len() != 2 || words[1].starts_with("-") { fail Halt { why: "given pack ./my-target     checks a target, and makes my-target.target.json of it, for others to add" } }
         let from = slashed(words[1])
-        let (files, at) = gotten(if from.contains("/") { from } else { "./$from" }, ".")?
-        let k = given.english.read_kit(files, at, given.english.base_name(from))?
+        let g = gotten(if from.contains("/") { from } else { "./$from" }, ".")?
+        let files = g.files.clone()
+        let k = given.english.read_kit(files, g.at, given.english.base_name(from))?
         std.sys.Fs.write("${k.name}.target.json", std.bytes.of_str(given.english.packed(files)))?
         std.sys.Stdio.write_out("${k.said()} is in ${k.name}.target.json. Whoever adds it from an address can make sure that it is this one:\n  given add https://…/${k.name}.target.json#sha256-${given.english.files_hash(files)}\n")?
         ""

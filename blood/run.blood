@@ -9,23 +9,23 @@ namespace given
 //   out/NAME/.given   where a change is tried first, so that the app stays as it was when something is wrong with it
 
 priv const HOW_RUN: str = "given run app.given [--to TARGET] [--out DIR] [--upto N]"
-priv const GETS: str = "given add svelte"
 
 /// The one target that can be started: the one that was named, the one of the page, or the only one that was added.
-priv fn to_run(path: str, to: str) -> given.english.Kit needs { std.sys.Env, std.sys.Fs } fails { Halt, given.english.Stopped, std.sys.IoError } {
+priv fn to_run(path: str, to: str, p: Paint) -> given.english.Kit needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Halt, given.english.Stopped, std.sys.IoError } {
     let name = to.clone()
-    if name.is_empty() && std.sys.Fs.exists(made_of_at(path))? { name = made_with(path, load(path, Paint { on: false })?)? }
+    if name.is_empty() && std.sys.Fs.exists(made_of_at(path))? { name = made_with(path, load(path, p)?)? }
     if name.is_empty() {
         let can: Vec<str> = []
         let added = build_lock(path)?
         for l in added { if kept_target(l, added, path, 0)?.run.is_some() { can.push(l.name.clone()) } }
-        if can.is_empty() { fail Halt { why: if added.is_empty() { "Something has to show the app, and nothing was added for it yet. Such as: $GETS" } else { "${given.english.listed(added.map { l => l.name.clone() }, "and")} can't be started. Add something that can, such as: $GETS" } } }
+        if can.is_empty() && !added.is_empty() { fail Halt { why: "${given.english.listed(added.map { l => l.name.clone() }, "and")} can't be started. Add something that can, such as: ${how_to_add(fitting(true, true), path)}" } }
         if can.len() > 1 { fail Halt { why: "${given.english.listed(can, "and")} can all be started. Say which one: --to ${can[0]}" } }
-        name = can[0].clone()
+        if !can.is_empty() { name = can[0].clone() }
     }
+    if !is_here(name, path)? { name = offered(path, load(path, p)?, name, true, p)? }
     let t = target_of(name, path)?
     if t is .Kit { kit } { if kit.run.is_some() { return kit.clone() } }
-    fail Halt { why: if given.english.built_in(name).is_some() && !(t is .Kit { .. }) { "To run it, add it first: given add $name" } else { "$name doesn't say how to run what it writes, so there is nothing to start." } }
+    fail Halt { why: "$name doesn't say how to run what it writes, so there is nothing to start." }
 }
 
 /// Starts a program where people see what it says. It gets the same Ctrl-C, and what it reads ends when this one does.
@@ -182,7 +182,7 @@ priv fn data_folder(path: str, at: str) -> str needs { std.sys.Fs } fails { std.
 fn run_app(path: str, to: str, dir: str, upto: u64, p: Paint) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Net } fails { Halt, Odd, given.english.Stopped, std.sys.IoError } {
     if !std.sys.Fs.exists(path)? { fail Halt { why: "There is no file $path." } }
     let beside: Option<Together> = if to.is_empty() && std.sys.Fs.exists(made_of_at(path))? { together(path, load(path, Paint { on: false })?)? } else { .None }
-    let k = if beside is .Some(t) { t.page.clone() } else { to_run(path, to)? }
+    let k = if beside is .Some(t) { t.page.clone() } else { to_run(path, to, p)? }
     let r = k.run ?? { fail Halt { why: "${k.name} doesn't say how to run what it writes, so there is nothing to start." } }
     let gone = given.english.missing(k.needs, true)
     if beside is .Some(t) { for x in given.english.missing(t.server.needs, true) { if !gone.contains(x) { gone.push(x.clone()) } } }
