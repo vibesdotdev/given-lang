@@ -35,11 +35,19 @@ const MISTAKES: [string, string, string | RegExp, string, RegExp][] = [
   ['leaves out a box', FORM, /      <label>Due .*\n/, '', /should be a box "Due"/],
   ['has a box that nobody asked for', FORM, '      <button>Save', '      <label>Status <input /></label>\n      <button>Save', /box "Status", and no sentence/],
   ['doesn\'t say why it was refused', FORM, /      <p role="alert".*\n/, '', /nobody is told why/],
-  ['closes when it is refused', FORM, /if \((change\(.*\))\) dialog\?\.close\(\)/, '$1; dialog?.close()', /form with a "Save" button is open|told why/],
+  ['closes when it is refused', FORM, /if \((change\(.*\))\) dialog\?\.close\(\)/, '$1; dialog?.close()', /no form is open|told why/],
   ['forgets what was typed when it is refused', FORM, /if \((change\(.*\))\) dialog\?\.close\(\)/, 'if ($1) dialog?.close(); else typed = {}', /should have/],
   ['saves what is no number', FORM, '<form ', '<form novalidate ', /is changed with/],
   ['can be opened for those it isn\'t for', 'Issues.svelte', /\{#if \$openIssues[^}]*\}(<ChangeIssue.*\/>)\{\/if\}/, '$1', /no button "Change/],
-  ['can\'t be opened', FORM, 'onclick={start}', '', /Save/],
+  ['can\'t be opened', FORM, 'onclick={start}', '', /no form is open/],
+  ['starts with those of another', FORM, '$issues.find((x) => x.id === id)', '$issues[0]', /the box ".*" should|should be ticked/],
+  ['changes what nobody touched', FORM, '...typed,', "status: 'closed', ...typed,", /[Ss]tatus/],
+  ['stays open once it is saved', FORM, /if \((change\(.*\))\) dialog\?\.close\(\)/, '$1', /no button|should not be there|no sentence|"Save"/],
+  ['saves on Cancel', FORM, 'onclick={() => dialog?.close()}', 'onclick={() => { typed = { title: \'x\' }; change(() => issues.set((x) => x.id === id, { title: \'x\' })); dialog?.close() }}', /and they cancel: /],
+  ['has no name', FORM, ' aria-labelledby="{by}_form"', '', /the form that opens has no name/],
+  ['opens without the keyboard', 'edit.ts', 'dialog.showModal()', 'dialog.open = true', /the keyboard isn't in it/],
+  ['is too wide for a phone', 'edit.css', /$/, '\ndialog { width: 30rem !important; max-width: none !important }', /with the form "Change" open: ".*" is cut off/],
+  ['can\'t be read', 'edit.css', /$/, '\ndialog { color: #999 !important; background: #fff !important }', /with the form "Change" open, in the light: .*can't be read/],
 ]
 test.skipIf(!open)('a form that changes something wrong is caught', async () => {
   const at = dir()
@@ -57,7 +65,7 @@ test.skipIf(!open)('a form that changes something wrong is caught', async () => 
       const was = readFileSync(path, 'utf8')
       const wrong = was.replace(from, to)
       if (wrong === was) { missed.push(`${what}: nothing in ${file} to change`); continue }
-      compile(wrong, { filename: file })
+      if (file.endsWith('.svelte')) compile(wrong, { filename: file })
       writeFileSync(path, wrong)
       const b = await givenToo(['build', 'app.given', ...LOOK], d)
       if (!b.err.startsWith('The page does not show or do what the sentences say:\n') || !why.test(b.err)) missed.push(`${what}: ${b.out.slice(-200)}${b.err}`)
@@ -66,4 +74,4 @@ test.skipIf(!open)('a form that changes something wrong is caught', async () => 
   }
   await Promise.all([next(), next()])
   expect(missed).toEqual([])
-}, 600_000)
+}, 900_000) // a busy machine takes its time

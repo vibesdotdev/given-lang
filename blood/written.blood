@@ -154,9 +154,11 @@ pub fn Json.meaning(mut j: Json, x: Meaning) {
         .Guard { m } => { j.says("kind", "guard"); j.says("act", act_name(m.act)); j.says("thing", m.thing); if m.field is .Some(f) { j.says("field", f) }; j.preds("when", m.when) }
         .Refuse { what } => { j.says("kind", "refuse"); j.key("what"); j.open('{'); j.limit(what); j.close('}') }
         .Promise { what } => j.limit(what)
-        .Show { set, fields, order } => {
+        .Show { set, way, fields, title, order } => {
             j.says("kind", "show")
             j.says("set", set)
+            if way != "list" { j.says("way", way) }
+            if !title.is_empty() { j.says("title", title) }
             j.key("fields")
             j.open('[')
             for c in fields { match c { .Field { name } => j.text(name), .Count { set: s, by } => { j.open('{'); j.says("count", s); j.says("by", by); j.close('}') } } }
@@ -170,6 +172,7 @@ pub fn Json.meaning(mut j: Json, x: Meaning) {
         .Form { thing, fields } => { j.says("kind", "form"); j.says("thing", thing); j.texts("fields", fields) }
         .Input { set, field } => { j.says("kind", "input"); j.says("set", set); j.says("field", field) }
         .Edit { set, fields } => { j.says("kind", "change"); j.says("set", set); j.texts("fields", fields) }
+        .Seek { set, how, by, step } => { j.says("kind", if how == "part" { "at a time" } else { how.clone() }); j.says("set", set); if how == "part" { j.key("most"); j.number(step) } else { j.texts("fields", by) } }
         .Button { m } => { j.says("kind", "button"); j.says("label", m.label); if m.set is .Some(s) { j.says("set", s) }; j.effects(m.does) }
         .Link { label, to } => { j.says("kind", "link"); j.says("label", label); j.says("to", to) }
         .Links => j.says("kind", "links")

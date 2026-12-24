@@ -64,7 +64,7 @@ pub fn asked(v: std.json.Value) -> std.bytes.Bytes needs { std.sys.Env, std.sys.
             "facts" => { j.key("facts"); j.fact(spec_in(v)?.all_facts(ways_in(v)?)) }
             "made" => {
                 let all: Vec<(str, Vec<given.english.File>)> = [(text_of(v, "name")?, files_in(v, "folder")?)]
-                for x in items(need(v, "on")?)? { all.push((text(x)?.to_owned(), given.english.target_files(text(x)?))) }
+                for x in items(need(v, "on")?)? { let .Kit { kit } = target_of(text(x)?.to_owned(), "")? else { fail Odd { what: "${text(x)?} has no folder." } }; all.push((kit.name.clone(), kit.all.clone())) }
                 files_told(mut j, spec_in(v)?.made_with(all, if has(v, "own") { files_in(v, "own")? } else { [] }, ways_in(v)?)?)
             }
             "build" => {

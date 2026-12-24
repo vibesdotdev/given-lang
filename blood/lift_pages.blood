@@ -6,11 +6,6 @@ namespace given.english
 /// A page has this name in the code, and is there. `by`: there is one for each, and this field of it is the last part of the address.
 struct PagePlace { code: str, at: str, by: str }
 
-/// Files that Given puts beside an app as they are. There is nothing in them that a sentence of the app says.
-fn put_beside(c: Code) -> bool {
-    for name in ["svelte", "typescript"] { for f in target_files(name) { if f.path.starts_with("files/") && base_name(f.path) == base_name(c.path) && std.text.trim(f.text) == std.text.trim(c.text) { return true } } }
-    false
-}
 /// Everything between this and the next quote after it, for each time it is there.
 fn quoted_after(s: str, x: str) -> Vec<str> { places_of(s, x).map { at => let from = at + x.len; cut(s, from, std.text.find_from(s, "\"", from) ?? from) } }
 /// `export const pageIssue: Page = { at: "/issues", by: "id" }`
@@ -46,7 +41,8 @@ fn keeps_a_form(said: str) -> bool {
         "const start = () => { nothing(); typed = {}; open++ }"
         "const end = () => { if (dialog?.open) return; nothing(); open = 0 }"
         "const end = () => { if (dialog?.open) return; nothing(); typed = {}; open = 0 }"
-        "const end = () => { change(() => {}); typed = {} }"
+        "const end = () => { change(() => {}); typed = {}; kept.note(about, {}) }"
+        "const about = untrack(() => id)"
     ] { if x == said { return true } }
     false
 }

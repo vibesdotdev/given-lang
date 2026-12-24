@@ -39,6 +39,7 @@ struct Coded { path: str, js: runes.js.Tree, tops: Vec<Top> }
 
 struct Lifter {
     scripts: Vec<Coded> = [],
+    way: str = "list", // how the list that is being read is shown
     at: u64 = 0, // the one that is being read
     shapes: Vec<Shaped> = [],
     tables: Vec<(str, u64)> = [], // by the name the code has for them
@@ -986,6 +987,7 @@ fn Lifter.rest(mut l: Lifter, s: u32, whole: runes.js.Span) {
         }
     }
     if page && (said.starts_with("let values") || said.starts_with("function add(event")) { return }
+    if page && said.starts_with("const the") { for i in 0..l.pages.len() { if l.pages[i].script == l.at && l.sought(i).is_some() { return } } } // read with the list it is for
     l.missed(whole.start, said)
 }
 
@@ -1314,7 +1316,7 @@ fn rank_of(m: Meaning) -> u64 {
     match m {
         .Thing { .. } => 0, .Outside { .. } => 1, .Single { .. } => 2, .Source { .. } => 3, .One { .. } => 4, .Me { .. } => 5, .View { .. } => 6, .Number { .. } => 7
         .Rule { .. } => 8, .Every { .. } => 9, .Guard { .. } => 10, .Refuse { .. } => 11
-        .Input { .. } | .Edit { .. } => 13
+        .Input { .. } | .Edit { .. } | .Seek { .. } => 13
         .Button { m } => if m.set.is_some() { 14 } else { 12 }
         .Put { .. } => 15 // once everything it is about has been shown
         _ => 12
@@ -1331,7 +1333,6 @@ pub fn lift_code(all: Vec<Code>) -> Lifted fails { Stopped } {
     let pages: Vec<Page> = []
     let asked: Vec<str> = []
     for c in all {
-        if put_beside(c) { continue }
         for x in placed_in(c.text) { l.placed.push(x.clone()) }
         let these = asks_about(c.text)
         if !these.is_empty() { asked.append_move(these); continue }

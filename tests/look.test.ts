@@ -69,6 +69,11 @@ describe.skipIf(!open)('in a browser', () => {
     expect(byHand).toBeGreaterThan(90)
   }, 240_000)
 
+  for (const way of ['cards', 'a table']) test(`and one with every list as ${way}`, () => {
+    expect(looked(KINDS.replaceAll('as a list', `as ${way}`)).byHand).toBeGreaterThan(90)
+    expect(looked(LAID.replaceAll('as a list', `as ${way}`)).byHand).toBeGreaterThan(30)
+  }, 100_000)
+
   test('and one with everything in its place, with and without its style', () => {
     const { at, byHand } = looked(LAID)
     expect(byHand).toBeGreaterThan(30)
@@ -214,35 +219,7 @@ describe.skipIf(!open)('in a browser', () => {
     ['goes through the page in another order', 'AddMember.svelte', '<input ', '<input tabindex="1" ', /out of turn/],
     ['keeps the keyboard in one place', 'AddLoan.svelte', '<input ', '<input onkeydown={(e) => e.key === \'Tab\' && e.preventDefault()} ', /Tab key/],
   ]
-  // The form to change something, which opens from a button in each line.
-  const EDITS = `A person has a name.
-An issue has a title, a due date, an hours number, a status of open or closed and an urgent flag.
-An issue belongs to a person as owner.
-Only add an issue when its owner is in people.
-Whenever a person is removed, remove issues with owner equals that person.
-Refuse anything that leaves issues with hours equals 1 and urgent equals true.
-Show issues as a list with title, due, hours, status, urgent and owner.
-Show a form to change an issue with title, due, hours, status, urgent and owner.`
-  const EDIT = 'ChangeIssue.svelte'
-  const SAVES = /if \((change\(.*\))\) dialog\?\.close\(\)/
-  const changing: [string, string, string | RegExp, string, RegExp][] = [
-    ['starts a box with nothing', EDIT, 'typed.title ?? now.title', "typed.title ?? ''", /in the form "Change .*", the box "Title" should have/],
-    ['starts with those of another', EDIT, '$issues.find((x) => x.id === id)', '$issues[0]', /the box ".*" should|should be ticked/],
-    ['leaves a box out', EDIT, /<label>Due .*\n/, '\n', /there should be a box "Due"/],
-    ['saves only some of it', EDIT, '...typed,', '...typed, due: now.due,', /[Dd]ue/],
-    ['changes what nobody touched', EDIT, '...typed,', "status: 'closed', ...typed,", /[Ss]tatus/],
-    ['closes though it was refused', EDIT, SAVES, '$1; dialog?.close()', /no form is open|nobody is told why/],
-    ['forgets what was typed when it is refused', EDIT, SAVES, 'if ($1) dialog?.close(); else typed = {}', /the box ".*" should/],
-    ['stays open once it is saved', EDIT, SAVES, '$1', /no button|should not be there|no sentence|"Save"/],
-    ['says why behind it', EDIT, '<p role="alert" {@attach why}></p>', '', /nobody is told why/],
-    ['saves on Cancel', EDIT, 'onclick={() => dialog?.close()}', 'onclick={() => { typed = { title: \'x\' }; change(() => issues.set((x) => x.id === id, { title: \'x\' })); dialog?.close() }}', /and they cancel: /],
-    ['has no name', EDIT, ' aria-labelledby="{by}_form"', '', /the form that opens has no name/],
-    ['opens without the keyboard', 'edit.ts', 'dialog.showModal()', 'dialog.open = true', /the keyboard isn't in it/],
-    ['is too wide for a phone', 'edit.css', /$/, '\ndialog { width: 30rem !important; max-width: none !important }', /with the form "Change" open: ".*" is cut off/],
-    ['can\'t be read', 'edit.css', /$/, '\ndialog { color: #999 !important; background: #fff !important }', /with the form "Change" open, in the light: .*can't be read/],
-    ['does nothing', EDIT, 'open = true }', '}', /no form is open/],
-  ]
-  for (const [name, text, wrong] of [['a form to change something that is wrong', EDITS, changing], ['a page that is wrong', `${KINDS}\nEvery 5 minutes, increase the size of the setting by 1.`, mistakes], ['a page with things in the wrong place', LAID, misplaced]] as const) test(`${name} is caught`, async () => {
+  for (const [name, text, wrong] of [['a page that is wrong', `${KINDS}\nEvery 5 minutes, increase the size of the setting by 1.`, mistakes], ['a page with things in the wrong place', LAID, misplaced]] as const) test(`${name} is caught`, async () => {
     const missed: string[] = []
     const { at } = looked(text)
     const left: [string, string, string | RegExp, string, RegExp?][] = [...wrong]

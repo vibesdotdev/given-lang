@@ -10,14 +10,16 @@
   import { untrack } from 'svelte'
 
   let { id }: { id: number } = $props()
-  let typed = $state(untrack(() => kept.at(id)))
-  $effect(() => kept.note(id, $state.snapshot(typed)))
+  const about = untrack(() => id) // it is about the same one for as long as it is there
+  let typed = $state(kept.at(about))
+  $effect(() => kept.note(about, $state.snapshot(typed)))
   const now = $derived($«show all as list».find((x) => x.id === id))
   function save(event: SubmitEvent) {
     event.preventDefault()
-    if («bring "change" from "given"»(() => «show all as list».set((x) => x.id === id, { ...typed«each f in fields»«show f as counted»«end» }))) typed = {}
+    if («bring "change" from "given"»(() => «show all as list».set((x) => x.id === id, { ...typed«each f in fields»«show f as counted»«end» }))) end()
   }
-  const end = () => { «bring "change" from "given"»(() => {}); typed = {} } // so that what was refused is no longer said
+  // What was refused is no longer said. And when another address came of it, this is gone before it could note that nothing is typed.
+  const end = () => { «bring "change" from "given"»(() => {}); typed = {}; kept.note(about, {}) }
 </script>
 
 {#if now}

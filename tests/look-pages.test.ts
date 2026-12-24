@@ -22,12 +22,15 @@ const made = async (text: string) => {
 const RIGHT = { code: 0, err: '', out: expect.stringMatching(/shows what the sentences say in a browser, after all \d+ changes tried/) }
 const THINGS = 'A person has a name.\nAn issue has a title, a code, a size number, a done flag and belongs to a person.\nWhenever a person is removed from people, remove issues with person equals that person.\nRefuse anything that leaves more than 1 issue per code.\n'
 const OTHERS: Record<string, string> = {
+  'looking for something, on a page and on the page of each': `${THINGS}The page is called "Tracker".\nShow a page called "All issues" at "/all".\nEach person has a page at "/people/" followed by its id.\nShow issues as a table with size and title.\nShow people as a list with name.\nLet people search issues by title.\nLet people filter issues by done.\nShow 5 issues at a time.\nPut issues on the page "All issues".\nShow links to the pages.\nEach issue has a "Remove" button to remove that issue.\nAsk before removing an issue.\n`,
   'one page, with a form behind a button and a question': `${THINGS}Show issues as a list with title, code and size.\nShow a form to add an issue with title, code, size and person.\nPut the form to add an issue behind a "New issue" button.\nShow people as a list with name.\nEach person has a "Remove" button to remove that person.\nEach issue has a "Remove" button to remove that issue.\nAsk before removing an issue.\nAsk before removing a person.\n`,
   'pages without a title or a header, and an address made from a text': `${THINGS}Each issue has a page at "/issues/" followed by its code.\nEach person has a page at "/people/" followed by its id.\nShow issues as a list with size and person.\nShow the size and person of each issue on its page.\nEach issue has an input for size.\nEach issue has a checkbox for done.\nShow a form to change an issue with title and size.\nPut its issues on the page of each person.\n`,
   'a first page with a name, and sections on two': `${THINGS}The page is called "Tracker".\nShow a page called "Issues" at "/".\nShow a page called "People" at "/people".\nShow issues as a list with title and code.\nShow a form to add an issue with title, code and person.\nShow people as a list with name.\nShow a form to add a person with name.\nPut issues in a section called "All of them".\nPut the form to add an issue in a section called "One more".\nPut people and the form to add a person on the page "People".\nShow a header that stays at the top.\nShow links to the pages.\nShow links to the sections.\nPut the links to the pages in the header.\n`,
 }
 for (const [what, text] of Object.entries(OTHERS)) test.skipIf(!open)(`${what}: does what it says`, async () => expect(await made(text)).toMatchObject(RIGHT), 600_000)
 
+/** Where what is typed can be refused: in a form of a page, in one behind a button, and in one on the page of each. */
+const REFUSED = `${THINGS}Refuse anything that leaves more than 1 person per name.\nThe page is called "Tracker".\nShow a page called "People" at "/people".\nEach issue has a page at "/issues/" followed by its code.\nShow issues as a list with title and code.\nShow a form to add an issue with title, code and person.\nPut the form to add an issue behind a "New issue" button.\nShow a form to change an issue with title and code.\nShow people as a list with name.\nShow a form to add a person with name.\nPut people and the form to add a person on the page "People".\nShow a header at the top.\nShow links to the pages.\nPut the links to the pages in the header.\n`
 const [APP, EACH, FORM, LIST, ASK, PAGES] = ['App.svelte', 'PageIssue.svelte', 'AddIssue.svelte', 'OpenIssues.svelte', 'Ask.svelte', 'pages.ts']
 const MISTAKES: [string, string, string | RegExp, string, RegExp][] = [
   // what is where
@@ -53,12 +56,10 @@ const MISTAKES: [string, string, string | RegExp, string, RegExp][] = [
   ['Back changes the address only', PAGES, /    going = false\n    show\(location\.pathname\)/, '    going = false', /heading|address|link/],
   ['a link changes the page and not the address', PAGES, "history.pushState({ entry: ++entry }, '', a.href)", 'entry++', /address should be/],
   ['forgets what was typed on leaving', 'AddPerson.svelte', /  \$effect\(\(\) => kept\.note.*\n/, '', /Back: .*should have|the form "Add person"/],
-  ['still says what was refused on the page before', APP, '{#key $here.path}', "<p role=\"alert\" {@attach (e) => { const w = new MutationObserver(() => { const t = document.querySelector('main [role=alert]')?.textContent; if (t) e.textContent = t }); w.observe(document.body, { subtree: true, childList: true, characterData: true }) }}></p>\n{#key $here.path}", /nothing was refused/],
   // a form behind a button
   ['has the form there from the start', FORM, 'let open = $state(0)', 'let open = $state(1)', /box|button|on top of/],
   ['doesn\'t open it', FORM, 'open++ }', '}', /no form is open/],
   ['keeps it open once it is added', FORM, '    values = blank()\n    dialog?.close()\n', '    values = blank()\n', /no sentence|button/],
-  ['closes it when it is refused', FORM, 'issues.add({ ...values }))) return', 'issues.add({ ...values }))) return dialog?.close()', /no form is open|told why/],
   ['forgets what was typed on Escape', FORM, 'nothing(); open = 0 }', 'nothing(); open = 0; values = blank() }', /opened again: .*should have/],
   ['keeps what was typed on Cancel', FORM, 'onclick={() => { values = blank(); dialog?.close() }}', 'onclick={() => dialog?.close()}', /open it again: .*should have/],
   ['lets the keyboard out of it', 'kept.ts', 'dialog.showModal()', 'dialog.show()', /Tab key|keyboard|on top of/],
@@ -76,12 +77,22 @@ const MISTAKES: [string, string, string | RegExp, string, RegExp][] = [
   ['stays where it was removed', EACH, /else going = leaves\(.*\)/, 'else going = false', /address should be \/, and is|first heading/],
   ['doesn\'t say that it was removed', PAGES, 'if (done) { tell(done);', 'if (done) {', /nobody is told that/],
 ]
-test.skipIf(!open)('the sample does what it says, and one that is wrong is caught', async () => {
-  const { at, ...said } = await made(SAID)
+const MISTAKES_REFUSED: typeof MISTAKES = [
+  ['still says what was refused on the page before', APP, 'void $here; change(() => {}); arrived()', 'void $here; arrived()', /nothing was refused|is told|says/],
+  ['hangs once something was refused', 'page.ts', '  return refusal', '  refusal.subscribe((text) => { while (text); })\n  return refusal', /never ends/],
+  ['closes it when it is refused', FORM, 'issues.add({ ...values }))) return', 'issues.add({ ...values }))) return dialog?.close()', /no form is open|told why/],
+  ['forgets what was typed when it is refused', FORM, 'issues.add({ ...values }))) return', 'issues.add({ ...values }))) return void (values = blank())', /should have/],
+  ['forgets it on the page of each', 'ChangeIssue.svelte', '{ ...typed }))) end()', '{ ...typed })) || true) typed = {}', /should have/],
+  ['keeps what was typed on Cancel there', 'ChangeIssue.svelte', 'change(() => {}); typed = {}; kept.note(about, {}) }', 'change(() => {}) }', /should have/],
+  ['has it typed again after another address came of it', 'ChangeIssue.svelte', 'typed = {}; kept.note(about, {}) }', 'typed = {} }', /should have/],
+  ['doesn\'t say why', 'page.ts', '...(text ? [text] : [])', "''", /told why/],
+]
+for (const [name, text, mistakes] of [['the sample', SAID, MISTAKES], ['one that refuses', REFUSED, MISTAKES_REFUSED]] as const) test.skipIf(!open)(`${name}: does what it says, and one that is wrong is caught`, async () => {
+  const { at, ...said } = await made(text)
   if (process.env.SHOW) console.log(said.out.trim().split('\n').at(-1))
   expect(said).toMatchObject(RIGHT)
   const missed: string[] = []
-  const left = MISTAKES.filter(([what]) => !process.env.ONLY || what.includes(process.env.ONLY))
+  const left = mistakes.filter(([what]) => !process.env.ONLY || what.includes(process.env.ONLY))
   const next = async () => {
     for (let m = left.shift(); m; m = left.shift()) {
       const [what, file, from, to, why] = m

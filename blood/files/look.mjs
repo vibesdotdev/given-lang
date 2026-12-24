@@ -119,7 +119,7 @@ function looking() {
 
     // What isn't in a form is one all the same, if it is boxes and a button that are kept together.
     const together = new Set()
-    const inside = 'form, dialog, li, tr, article, [role=form], [role=dialog], [role=listitem], [role=row], [role=article]'
+    const inside = 'form, search, dialog, li, tr, article, [role=form], [role=search], [role=dialog], [role=listitem], [role=row], [role=article]'
     const loose = every(document.body, 'button, input, select, textarea, [role=button], [role=textbox], [role=checkbox], [role=switch]').filter((e) => !outer(e, inside) && pressed(e))
     const push = loose.filter((e) => role(e) === 'button')
     for (const box of loose) {
@@ -372,6 +372,15 @@ function looking() {
     await still()
     return { page: read().all, path: location.pathname, title: one(document.title), ...(so ? { so: JSON.parse(kept) } : {}), ...(trouble.length ? { trouble: trouble[0].split('\n')[0] } : {}) }
   }
+  /** Whether this is told to somebody who doesn't see the page. That may wait until nothing has changed for a moment. */
+  async function told(text) {
+    for (let i = 0; i < 40; i++) {
+      if (read().all.some((x) => x.k === 'alert' && x.text === text)) return true
+      await new Promise((r) => later(r, 50))
+    }
+    return false
+  }
+  const first = sessionStorage.givenLook ??= location.href // before anybody looked for anything
   /** Steps that need no mouse or keyboard, all at once, as asking a browser anything takes longer than doing it. Stops where the page has to be loaded again. */
   async function steps(all) {
     const saw = []
@@ -379,6 +388,8 @@ function looking() {
       try {
         if (what === 'see') saw.push(await see(...with_))
         else if (what === 'held') saw.push(held())
+        else if (what === 'said') saw.push(await told(...with_))
+        else if (what === 'afresh') { history.replaceState(history.state, '', new URL(first).pathname === location.pathname ? first : location.pathname); if (window.given.again) await asked('again'); else return { saw, reload: i } }
         else if (what !== 'again') await asked(what, ...with_)
         else if (window.given.again) await asked('again')
         else return { saw, reload: i }
@@ -649,7 +660,9 @@ function looking() {
     return all
   }
   /** Puts whoever uses the keyboard just before everything, or just after it. Gives how many stops there are. */
+  let held_ // where the keyboard was in what is open, and is again after this
   function edge(back) {
+    held_ = front() ? active() : undefined
     document.getElementById('look-edge')?.remove()
     const e = Object.assign(document.createElement('button'), { id: 'look-edge' })
     e.style.cssText = 'position: fixed; opacity: 0; width: 1px; height: 1px; min-height: 0; padding: 0; border: 0; pointer-events: none'
@@ -674,7 +687,7 @@ function looking() {
     const shown_ = ring(e)
     return { at, says: says(e), seen: clear, ...(shown_ ? { ring: shown_ } : {}) }
   }
-  const leave = () => { document.getElementById('look-edge')?.remove(); scrollTo({ top: 0, behavior: 'instant' }) }
+  const leave = () => { document.getElementById('look-edge')?.remove(); scrollTo({ top: 0, behavior: 'instant' }); held_?.focus?.({ preventScroll: true }) }
 
   /** Once a link has been followed: where that went, and whether it can be seen. */
   async function landed(title) {
@@ -780,6 +793,12 @@ async function reopened(tab) {
   await offered(tab)
 }
 
+/** A page that is busy forever answers nothing, not even that it is. */
+function soon(answer, many = 1) {
+  let over
+  return Promise.race([answer, new Promise((_, no) => { over = setTimeout(() => no(new Error('The page is busy with something that never ends, and does not answer any more.')), 60_000 + 200 * many) })]).finally(() => clearTimeout(over))
+}
+
 /** Each step is a list: what to do, and with what. Gives what was seen by each step that looks at something, and stops when one can't be done. */
 async function walk(tab, steps, trouble) {
   const saw = []
@@ -806,6 +825,7 @@ async function walk(tab, steps, trouble) {
       await e.focus()
       await e.selectOption({ index: at })
     },
+    back: () => tab.goBack(),
     key: ([key]) => tab.keyboard.press(key),
     size: ([width, height]) => tab.setViewportSize({ width, height }),
     measure: async ([opened]) => { await tab.evaluate(() => look.see()); return tab.evaluate((o) => look.measure(o), opened) },
@@ -817,20 +837,21 @@ async function walk(tab, steps, trouble) {
     // Another address of the same app, as if someone typed it.
     go: async ([path]) => { await tab.goto(marked(new URL(path, tab.url()))); await offered(tab) },
     reload: () => reopened(tab),
+    rest: () => tab.waitForTimeout(500),
     visit: async ([place, keys]) => { const e = await hand(place); await e.scrollIntoViewIfNeeded(); await tab.evaluate(() => look.leaving()); await press(e, keys); await offered(tab); return tab.evaluate(() => look.arrived()) },
-    back: async () => { await tab.goBack(); await offered(tab); return tab.evaluate(() => look.returned()) },
+    home: async () => { await tab.goBack(); await offered(tab); return tab.evaluate(() => look.returned()) },
     follow: async ([place]) => { await (await hand(place)).click(); return tab.evaluate(() => look.landed()) },
   }
-  const looks = ['measure', 'colours', 'tabs', 'follow', 'inside', 'visit', 'back']
-  const inside = ['be', 'change', 'again', 'see', 'held']
+  const looks = ['measure', 'colours', 'tabs', 'follow', 'inside', 'visit', 'home']
+  const inside = ['be', 'change', 'again', 'afresh', 'see', 'said', 'held']
   const plain = (why) => why.split('\n')[0].replace(/^[\w.]+: (Error: )?/, '')
   for (let i = 0; i < steps.length; i++) {
     const [what, ...with_] = steps[i]
     try {
-      if (!inside.includes(what)) { const said = await does[what](with_); if (looks.includes(what)) saw.push(said); continue }
+      if (!inside.includes(what)) { const said = await soon(does[what](with_)); if (looks.includes(what)) saw.push(said); continue }
       let to = i
       while (to < steps.length && inside.includes(steps[to][0])) to++
-      const done = await tab.evaluate((all) => look.steps(all), steps.slice(i, to))
+      const done = await soon(tab.evaluate((all) => look.steps(all), steps.slice(i, to)), to - i)
       saw.push(...done.saw)
       if (done.failed) return { saw, stopped: { at: i + done.failed.at, why: done.failed.why.split('\n')[0] } }
       if (done.reload !== undefined) { i += done.reload; await reopened(tab) } else i = to - 1

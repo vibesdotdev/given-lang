@@ -1,0 +1,213 @@
+namespace given.english
+
+// What someone looks for in a list, tried in a real browser. look.blood does the rest of the page. What should be found is worked out
+// here, from the sentences and what is in the list, and never from what the page does.
+
+/// What can be looked for in a list. `orders` are those besides its own.
+struct Seeking { search: Vec<Field> = [], label: str = "", filters: Vec<u64> = [], orders: Vec<Order> = [], step: u64 = 0, own: str = "", one: str = "", set: str = "" }
+fn Seeking.any(f: Seeking) -> bool { !f.search.is_empty() || !f.filters.is_empty() || !f.orders.is_empty() || f.step > 0 }
+/// What is asked of it now. `by` and `order` are the place in what can be chosen, and the first of those is nothing.
+struct LookedFor { words: str = "", by: Vec<u64> = [], order: u64 = 0, shown: u64 = 0 }
+fn LookedFor.narrows(a: LookedFor) -> bool { !(split_words(a.words)).is_empty() || a.by.any { x => x > 0 } }
+fn split_words(s: str) -> Vec<str> { s.split(" ").filter { x => !x.is_empty() } }
+
+fn Screen.seeking(x: Screen, set: str, table: u64, order: Option<Order>) -> Seeking fails { given.Odd } {
+    let out = Seeking { one: x.spec.one_said(set), set: set.clone() }
+    let t = x.thing(table).clone()
+    let own = if order is .Some(o) { Order { by: o.by.clone(), down: o.down } } else { Order { by: "id", down: false } }
+    for y in x.spec.seeks(set) { if y.m is .Seek { how, by, step, .. } {
+        if how == "part" { out.step = step.to_u64() }
+        if how == "search" { out.search = by.map { f => field_in(t, f) }; out.label = "Search $set by ${listed(by.map { f => unhyphened(f) }, "and")}" }
+        if how == "filter" { for f in by { out.filters.push(x.m.field_of(table, f)?) } }
+    } }
+    out.orders = x.spec.other_orders(set, own)
+    out.own = x.spec.order_label(t, own.by, own.down)
+    out
+}
+/// The same without capitals and accents. The only accents there are here are those that `accented` puts on.
+fn unmarked(s: str) -> str { let out = std.text.upper(s); for p in ACCENTS { out = out.replace(p.1, p.0) }; out }
+const ACCENTS: [(str, str); 4] = [("A", "À"), ("E", "É"), ("O", "Ö"), ("U", "Ů")]
+fn accented(s: str) -> str { let out = std.text.upper(s); for p in ACCENTS { out = out.replace(p.0, p.1) }; out }
+fn plain_text(s: str) -> bool { for i in 0..s.len { if s.byte(i) >= 128 { return false } }; true }
+
+/// Is all that is asked so for this one?
+fn Screen.fits(x: Screen, w: given.World, l: Listed, at: u64) -> bool {
+    let all = l.seeks.search.map { f => unmarked(x.cell(w, l.table, at, .Field { name: f.name.clone() })) }
+    for y in split_words(unmarked(l.asked.words)) { if !(all.any { s => std.text.contains(s, y) }) { return false } }
+    for i in 0..l.asked.by.len() { if l.asked.by[i] > 0 {
+        let f = l.seeks.filters[i]
+        if x.text_of(w.get(x.m, l.table, at, f)) != x.choices(w, l.table, f)[l.asked.by[i] - 1].0 { return false }
+    } }
+    true
+}
+/// What there is to choose for a field: what it is kept as, and what it is called.
+fn Screen.choices(x: Screen, w: given.World, t: u64, f: u64) -> Vec<(str, str)> {
+    match x.m.things[t].kinds[f] {
+        .Flag => [("yes", "yes"), ("no", "no")]
+        .Ref => { let to = x.m.things[t].to[f]; let out: Vec<(str, str)> = []; for at in 0..w.size(x.m, to) { let id = w.id(x.m, to, at); out.push(("$id", x.called(w, to, id))) }; out }
+        _ => x.thing(t).fields[f].options.map { o => (o.clone(), o.clone()) }
+    }
+}
+/// Where one comes in this order. What is equal stays as it was, which is the oldest first.
+fn Screen.place_by(x: Screen, w: given.World, t: u64, at: u64, o: Order) -> i64 {
+    if o.by == "id" { return w.id(x.m, t, at).to_i64() }
+    let f = x.at_field(t, o.by)
+    let v = w.get(x.m, t, at, f)
+    match x.m.things[t].kinds[f] {
+        .Number => if v is .Number(n) { n } else { 0 }
+        .Choice => (x.thing(t).fields[f].options.find_index({ y => y == x.text_of(v) }) ?? 0).to_i64()
+        .Date => { let day = std.num.parse_i64(x.text_of(v).replace("-", "")) ?? 0; if day == 0 && !o.down { 99999999 } else { day } } // without one is last both ways
+        .Ref => x.rank(x.called(w, x.m.things[t].to[f], whole(v)))
+        _ => x.rank(x.text_of(v))
+    }
+}
+fn Screen.rank(x: Screen, s: str) -> i64 { let at = x.m.texts.find_index({ y => y == s }) ?? { return 0 }; if at < x.ranks.len() { x.ranks[at] } else { 0 } }
+fn Screen.put_in_order(x: Screen, w: given.World, l: Listed, rows: Vec<u64>, o: Order) -> Vec<u64> {
+    let keyed = rows.map { at => (x.place_by(w, l.table, at, o), at) }
+    let down = o.down
+    keyed.sort_by { (a: (i64, u64), b: (i64, u64)) -> Ordering => if a.0 == b.0 { a.1.cmp(b.1) } else if down { b.0.cmp(a.0) } else { a.0.cmp(b.0) } }
+    keyed.map { k => k.1 }
+}
+/// The boxes above a list, and what comes under it.
+fn Screen.asks_of(x: Screen, w: given.World, l: Listed, p: Whereabouts) -> Asks {
+    let out = Asks { at: "Find ${l.seeks.set}", clear: l.asked.narrows() }
+    if !l.seeks.search.is_empty() { out.boxes.push(WantedBox { kind: .Type, label: l.seeks.label.clone(), value: l.asked.words.clone(), options: [] }) }
+    for i in 0..l.seeks.filters.len() { out.boxes.push(chooser(x.label(l.table, l.seeks.filters[i]), x.options(w, l, i), l.asked.by[i])) }
+    if !l.seeks.orders.is_empty() { out.boxes.push(chooser("Sort by", x.order_labels(l), l.asked.order)) }
+    let left = x.sought(w, l, p).len() - x.rows(w, l, p).len()
+    if left > 0 { out.more = "Show ${if left < l.seeks.step { left } else { l.seeks.step }} more" }
+    out
+}
+fn chooser(label: str, all: Vec<str>, at: u64) -> WantedBox { WantedBox { kind: .Choose, label: label.clone(), value: all[at].clone(), options: all.clone() } }
+fn Screen.options(x: Screen, w: given.World, l: Listed, i: u64) -> Vec<str> { let all: Vec<str> = ["Any"]; for c in x.choices(w, l.table, l.seeks.filters[i]) { all.push(as_shown(c.1)) }; all }
+fn Screen.order_labels(x: Screen, l: Listed) -> Vec<str> { let all: Vec<str> = [l.seeks.own.clone()]; for o in l.seeks.orders { all.push(x.spec.order_label(x.thing(l.table).clone(), o.by, o.down)) }; all }
+fn Screen.how_many(x: Screen, w: given.World, l: Listed, p: Whereabouts) -> str {
+    let many = l.seeks.set.clone()
+    let n = x.sought(w, l, p).len()
+    let end = if l.asked.narrows() { " found" } else { "" }
+    if l.asked.shown > 0 && n > l.asked.shown { return "Showing ${l.asked.shown} of $n $many$end" }
+    if n == 0 { return if end.is_empty() { "" } else { "No $many$end" } }
+    "$n ${if n == 1 { l.seeks.one.clone() } else { many.clone() }}$end"
+}
+
+/// Enough for a list to have more than two parts, with something in everything.
+fn Screen.many_of(mut x: Screen, l: Listed) -> given.World {
+    let most: u64 = if l.seeks.step == 0 { 7 } else if 2 * l.seeks.step + 1 < IDS { 2 * l.seeks.step + 1 } else { IDS }
+    let w = given.World { tables: [], me: 0 }
+    for t in 0..x.m.things.len() { w.tables.push(blank_rows(x.m, t, if t == l.table { most } else if x.m.things[t].start.is_some() { 1 } else { 3 })) }
+    let full = x.dressed(w, true)
+    // And one that has no date yet, not the first or the last of them.
+    let wide = x.m.things[l.table].fields.len() + 1
+    for f in 0..wide - 1 { if x.m.things[l.table].kinds[f] == .Date { full.tables[l.table][wide * 2 + f + 1] = .Text { at: given.place(mut x.m.texts, "") } } }
+    full
+}
+/// Looks for what is there and what isn't, by every filter, in every order and to the end of the list, and each time holds all of the
+/// page to it. In between, somebody else changes something.
+fn Screen.look_for(mut x: Screen, start: Vec<given.World>, typed: Typed, mut k: Walk, mut out: Looked) {
+    for i in 0..x.shows.len() {
+        if !x.shows[i].seeks.any() { continue }
+        let l = x.shows[i].clone()
+        let nothing = l.asked.clone()
+        let here = Handle { form: "Find ${l.seeks.set}" }
+        let w = x.many_of(l)
+        let other = start[start.len() - 1].clone()
+        let p = x.best(w, l.page)
+        if x.lost(w, p) { continue }
+        k.put(x, w, p)
+        x.sees(w, typed, p, i, nothing, "", mut k, mut out)
+        k.told("many ${l.seeks.set}", x.how_many(w, x.shows[i], p))
+        if !l.seeks.search.is_empty() {
+            let box = here.boxed(l.seeks.label)
+            let words: Vec<str> = []
+            let rows = x.sought(w, l, p)
+            for n in 0..l.seeks.search.len() { if !rows.is_empty() {
+                let said = split_words(x.cell(w, l.table, rows[(n + 1) % rows.len()], .Field { name: l.seeks.search[n].name.clone() }))
+                if !said.is_empty() { if plain_text(std.text.join(said, "")) { words.push(accented(said[said.len() - 1])); words.push("${accented(said[said.len() - 1])}  ${accented(said[0])}") } }
+            } }
+            words.push("nothing is like this")
+            for y in words {
+                let a = nothing.clone()
+                a.words = y.clone()
+                let told = "with \"$y\" looked for"
+                k.kind(box, y)
+                x.sees(w, typed, p, i, a, told, mut k, mut out)
+                k.told(told, x.how_many(w, x.shows[i], p))
+                k.put(x, other, p)
+                x.sees(other, typed, p, i, a, "$told while somebody changes things", mut k, mut out)
+                k.put(x, w, p)
+                k.does("rest") // what is typed goes in the address once nobody types for a moment
+                k.does("again")
+                k.put(x, w, p) // where opening it again is loading it, nothing is there yet
+                x.sees(w, typed, p, i, a, "$told and the page opened again", mut k, mut out)
+            }
+            k.press(here.pressed("Clear"), true)
+            x.sees(w, typed, p, i, nothing, "after Clear", mut k, mut out)
+            k.held("after Clear", "")
+        }
+        for n in 0..l.seeks.filters.len() {
+            let all = x.options(w, l, n)
+            let label = x.label(l.table, l.seeks.filters[n])
+            for c in 1..=all.len() {
+                let a = nothing.clone()
+                a.by[n] = c % all.len()
+                k.pick(here.boxed(label), all, a.by[n])
+                x.sees(w, typed, p, i, a, "with \"${all[a.by[n]]}\" chosen for $label", mut k, mut out)
+            }
+        }
+        if !l.seeks.orders.is_empty() {
+            let all = x.order_labels(l)
+            for c in 1..=all.len() {
+                let a = nothing.clone()
+                a.order = c % all.len()
+                k.pick(here.boxed("Sort by"), all, a.order)
+                x.sees(w, typed, p, i, a, "with \"${all[a.order]}\" chosen", mut k, mut out)
+            }
+        }
+        if l.seeks.step > 0 {
+            let a = nothing.clone()
+            loop {
+                let more = x.asks_of(w, x.shows[i], p).more
+                if more.is_empty() { break }
+                a.shown += l.seeks.step
+                k.press(Handle { press: more.clone() }, a.shown % (2 * l.seeks.step) == 0)
+                x.sees(w, typed, p, i, a, "after \"$more\"", mut k, mut out)
+                k.held("after \"$more\"", "")
+            }
+        }
+        // All of it at once, and then Back.
+        x.shows[i].asked = nothing.clone()
+        k.does("afresh")
+        if l.seeks.filters.len() > 0 && !l.seeks.search.is_empty() {
+            let a = nothing.clone()
+            a.words = "a"
+            k.kind(here.boxed(l.seeks.label), "a")
+            a.by[0] = 1
+            k.pick(here.boxed(x.label(l.table, l.seeks.filters[0])), x.options(w, l, 0), 1)
+            x.sees(w, typed, p, i, a, "with \"a\" looked for and a filter", mut k, mut out)
+            a.by[0] = 0
+            k.does("back")
+            x.sees(w, typed, p, i, a, "after Back", mut k, mut out)
+            x.shows[i].asked = nothing.clone()
+            k.does("afresh")
+        }
+    }
+}
+/// Two that can be chosen may be called the same, so it is said which of those.
+fn Walk.pick(mut k: Walk, p: Handle, all: Vec<str>, at: u64) {
+    let before: u64 = 0
+    for i in 0..at { if all[i] == all[at] { before += 1 } }
+    k.start("choose")
+    k.at(p)
+    k.j.text(all[at])
+    k.j.number(before.to_i64())
+    k.end()
+}
+/// A screen reader is told how many there are.
+fn Walk.told(mut k: Walk, when: str, text: str) { k.due(when, .Said { text: text.clone() }); k.start("said"); k.j.text(text); k.end() }
+/// The whole page has to be as it is when just this is asked of this list.
+fn Screen.sees(mut x: Screen, w: given.World, typed: Typed, p: Whereabouts, i: u64, a: LookedFor, told: str, mut k: Walk, mut out: Looked) {
+    x.shows[i].asked = a.clone()
+    k.see("${if told.is_empty() { "many" } else { "$told, of" }} ${x.shows[i].seeks.set}${x.at_told(p)}", x.page(w, typed, p, [], false))
+    out.cases += 1
+    if !told.is_empty() { out.by_hand += 1 }
+}
