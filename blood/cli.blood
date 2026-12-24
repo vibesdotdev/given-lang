@@ -28,13 +28,39 @@ fmt      --add \"…\"         add this too, in your own words, and show the dif
          --even-if-unsure  also when a check gave up, but never when something breaks
 check    --upto N          how many of each thing to try (default 2), and for \"why\", how many were tried
          --proved          stop unless every promise is proved for any number of things, which takes z3 or cvc5
+run      --to TARGET       which target starts it, when several can
+         --out DIR         where the app goes (default: out/NAME)
+add      --changed         take it although it has the same version as before and is not the same
 data     --apply           make the changes; without it, they are only shown
          --try             hold a source to what it says, by changing things in one that is empty
          --rules           have the database apply the sentences itself, whatever program uses it
 
+given COMMAND --help       how to use that one
 given --version            which one this is
 
 With nothing after it, given answers one message about a program, as any target does."
+/// The options that each command has, by who they are listed under: building checks first.
+priv fn listed_under(verb: str) -> str { match verb { "build" => "build check", _ => verb.clone() } }
+/// How to use one command: what USAGE says of it. Empty if there is no such command.
+fn help_for(verb: str) -> str {
+    let how: Vec<str> = []
+    let options: Vec<str> = []
+    let under = ""
+    for l in USAGE.split("\n") {
+        if l.starts_with("given ") { if l.starts_with("given $verb ") { how.push(l.clone()) }; under = ""; continue }
+        if l.is_empty() || l.starts_with("With nothing") { under = ""; continue }
+        if !l.starts_with(" ") { under = l.split(" ")[0].clone() }
+        let own = given.english.among(under, listed_under(verb))
+        if own || (under == "check" && l.contains("--upto") && given.english.among(verb, "why run")) { options.push("  ${std.text.trim(given.english.cut(l, 9, l.len))}") }
+    }
+    if how.is_empty() { return "" }
+    std.text.join(how, "\n") + (if options.is_empty() { "" } else { "\n\n${std.text.join(options, "\n")}" })
+}
+/// Did they ask how to use this command? What comes after --add and --answer is somebody's own words.
+priv fn asks_how(words: Vec<str>) -> bool {
+    for i in 1..words.len() { if given.english.among(words[i], "--help -h") && !given.english.among(words[i - 1], "--add --answer") { return true } }
+    false
+}
 /// The same as in package.blood and package.json. A test holds them together.
 const VERSION: str = "0.0.2"
 
@@ -266,6 +292,7 @@ priv fn build_file(path: str, spec: given.english.Spec, mut lock: given.english.
 
 /// Do what these words ask. How it went, as a program says it: 0 is well.
 pub fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Net } fails { std.sys.IoError } {
+    if words.len() > 1 { if asks_how(words) { let how = help_for(words[0]); if !how.is_empty() { std.sys.Stdio.write_out("$how\n")?; return 0 } } }
     if words.len() > 1 { if words[0] != "add" && words[0] != "run" { if made_of_command(words)? is .Some(code) { return code } } }
     if !words.is_empty() { if words[0] == "fmt" { return format_command(words)? }; if words[0] == "add" { return add_command(words)? }; if words[0] == "run" { return run_command(words)? }; if words[0] == "pack" { return pack_command(words)? } }
     let out = Printed {}

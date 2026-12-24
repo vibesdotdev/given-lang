@@ -4,7 +4,7 @@ import { describe, expect, test } from 'bun:test'
 import { appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { EMBEDDED } from './embed'
-import { ask, build, check, own, program, read, ReadError, readIn, type Code, type Files, type Spec, type Verdict } from './given'
+import { ask, build, check, given, own, program, read, ReadError, readIn, type Code, type Files, type Spec, type Verdict } from './given'
 import { dir, FULL, grow, KINDS, lock, ODD, ORDINARY } from './helpers'
 import { inFiles, joined, worked } from './random'
 
@@ -472,4 +472,19 @@ test('whether two programs do anything different, and how it shows', () => {
   const { apart } = compare('Only add a session when its user is in active users.', '')
   expect(apart.length).toBeGreaterThan(0)
   expect(apart[0]!.steps.join()).toContain('session')
+})
+
+test('every command says how to use it, whatever else was typed, and does nothing', () => {
+  const at = dir()
+  mkdirSync(at, { recursive: true })
+  for (const verb of ['read', 'now', 'why', 'check', 'fmt', 'build', 'add', 'run', 'pack', 'core', 'data', 'lift', 'forms']) for (const words of [[verb, '--help'], [verb, '-h'], [verb, 'gone.given', '--help']]) {
+    const r = given(words, at)
+    expect([r.code, r.err]).toEqual([0, ''])
+    expect(r.out).toStartWith(`given ${verb} `)
+    expect(r.out.split('\n').filter((l) => l.startsWith('given ') && !l.startsWith(`given ${verb} `))).toEqual([])
+  }
+  const build = given(['build', '--help'], at).out
+  for (const o of ['--to', '--out', '--look', '--unsettled', '--upto']) expect(build).toContain(o)
+  expect(build).not.toContain('--answer')
+  expect(readdirSync(at)).toEqual([])
 })
