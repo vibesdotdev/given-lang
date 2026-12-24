@@ -3,8 +3,9 @@
 type Row = Record<string, unknown> & { id: string }
 const tables: Record<string, Row[]> = {}
 const answered = new Map<string, { status: number; body: string }>()
-let how: { key?: string; status?: number; slow?: number; lose?: boolean; odd?: Row[]; to?: string; elsewhere?: string; empty?: boolean; loose?: boolean } = {}
+let how: { key?: string; status?: number; slow?: boolean; lose?: boolean; odd?: Row[]; to?: string; elsewhere?: string; empty?: boolean; loose?: boolean } = {}
 const seen: string[] = []
+let told = Promise.withResolvers<void>()
 const tag = (x: unknown) => `"${Bun.hash(JSON.stringify(x)).toString(36)}"`
 
 const server = Bun.serve({
@@ -15,13 +16,15 @@ const server = Bun.serve({
     if (name === '_') {
       const { set, ...next } = (await req.json()) as typeof how & { set?: Record<string, Row[]> }
       how = next
+      told.resolve()
+      told = Promise.withResolvers()
       Object.assign(tables, set)
       return Response.json({ tables, seen: seen.splice(0) })
     }
     const said = req.headers.get('authorization')
     seen.push(`${req.method} ${url.pathname} ${said ?? 'no key'}`)
     if (name === 'elsewhere') return Response.json(tables.users ?? [])
-    if (how.slow) await Bun.sleep(how.slow)
+    if (how.slow) await told.promise // until it is told something else
     if (how.status) return new Response(`I was told ${said}`, { status: how.status })
     if (how.key && said !== `Bearer ${how.key}`) return new Response(`No: ${said}`, { status: 401 })
     if (how.elsewhere) return Response.redirect(how.elsewhere, 302)
@@ -50,7 +53,7 @@ const server = Bun.serve({
     else [now] = rows.splice(at, 1) as [Row]
     const reply = { status: req.method === 'POST' ? 201 : 200, body: JSON.stringify(now) }
     answered.set(key, reply)
-    if (how.lose) { how.lose = false; await Bun.sleep(3000) } // it is kept, and whoever asked has given up by now
+    if (how.lose) { how.lose = false; return new Response('Nothing came back in time', { status: 504 }) } // it is kept, and what stands between them doesn't know
     return new Response(reply.body, { status: reply.status })
   },
 })

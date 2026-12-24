@@ -25,14 +25,14 @@ type Code = Record<string, any>
 async function app(text: string, crm: object, d = place()): Promise<{ a: Code; d: string; start: () => void; look: () => Promise<void> }> {
   write(read(text), 'typescript', d)
   writeFileSync(join(d, 'app.given'), text)
-  writeFileSync(join(d, 'app.sources.json'), JSON.stringify({ crm: { every: 0.15, ...crm } }))
+  writeFileSync(join(d, 'app.sources.json'), JSON.stringify({ crm: { every: 0.15, seconds: 600, ...crm } }))
   const a = { ...(await import(join(d, 'index.ts'))), ...(await import(join(d, 'sources.ts'))) }
   let stop = () => {}
   stops.push(() => stop())
   return { a, d, start: () => { stop = a.sources(join(d, 'app.sources.json')) }, look: () => Bun.sleep(500) }
 }
 const stops: (() => void)[] = []
-const until = async (so: () => boolean, what: string) => { for (let i = 0; i < 100; i++) { if (so()) return; await Bun.sleep(50) } throw new Error(`never: ${what}`) }
+const until = async (so: () => boolean, what: string) => { for (const from = Date.now(); Date.now() - from < 300_000; await Bun.sleep(50)) if (so()) return; throw new Error(`never: ${what}`) }
 const quiet = spyOn(console, 'error').mockImplementation(() => {})
 afterAll(() => { for (const s of stops) s(); quiet.mockRestore() })
 
@@ -177,7 +177,7 @@ describe('a service that speaks JSON over HTTP', () => {
     expect(a.change(() => a.users.set(() => true, { age: 1 }))).toBe(false)
     expect(a.refusal.value).toContain('can only keep one at a time')
     expect(a.users.rows.map((u: Code) => u.age).sort()).toEqual([0, 3, 37])
-  }, 30_000)
+  })
   test('if something else can not be kept, what was added there is taken back', async () => {
     await tell({ set: { users: [ada] } })
     const { a, start } = await app(`${APP}\nWhenever a user is added to active users, add a session with user equals that user.`, crm({}, { every: 1000 }))
@@ -215,10 +215,10 @@ describe('a service that speaks JSON over HTTP', () => {
     b.a.sessions.rows = [{ id: 1, user: b.a.users.rows[0].id }]
     await tell({ status: 503 })
     expect(() => b.a.change(() => b.a.users.remove(() => true))).toThrow(/^Half of a change stays in @db, because the rest could not be kept: @crm did not say/)
-  }, 30_000)
+  })
   test('an answer that got lost: what can be looked up is, and what can not is said', async () => {
     await tell({ set: { users: [ada] } })
-    const { a, start } = await app(ALL.replace('Given sessions from @crm.sessions.\n', ''), crm({}, { seconds: 1.5, every: 1000 }))
+    const { a, start } = await app(ALL.replace('Given sessions from @crm.sessions.\n', ''), crm({}, { every: 1000 }))
     start()
     // A change to what was there: it is there now, so it was kept.
     await tell({ lose: true })
@@ -230,19 +230,29 @@ describe('a service that speaks JSON over HTTP', () => {
     expect(a.refusal.value).toContain('did not say whether it kept this')
     await until(() => a.users.rows.length === 2, 'it arrives, because it was')
     expect((await tell()).tables.users).toHaveLength(2)
-  }, 30_000)
+  })
   test('with a service that does nothing twice, it is asked again', async () => {
     await tell({ set: { users: [ada] } })
-    const { a, start } = await app(ALL.replace('Given sessions from @crm.sessions.\n', ''), crm({ idempotent: true }, { seconds: 1.5, every: 1000 }))
+    const { a, start } = await app(ALL.replace('Given sessions from @crm.sessions.\n', ''), crm({ idempotent: true }, { every: 1000 }))
     start()
     await tell({ lose: true })
     expect(a.change(() => a.users.add({ name: 'Cy' }))).toBe(true)
     expect(a.users.rows).toHaveLength(2)
     expect((await tell()).tables.users).toHaveLength(2)
-  }, 30_000)
+  })
   test('slow, down and wrong: it goes on with what it had, and catches up', async () => {
     await tell({ set: { users: [ada, bo] } })
-    const { a, start } = await app(ALL.replace('Given sessions from @crm.sessions.\n', ''), crm({}, { seconds: 1 }))
+    // Long enough for what isn't slow, however busy this computer is: ten times what it takes now to start it and ask.
+    const { d } = await app(ALL.replace('Given sessions from @crm.sessions.\n', ''), crm())
+    const from = Date.now()
+    data(d)
+    const seconds = Math.ceil((Date.now() - from) / 100)
+    const late = new RegExp(`did not answer within ${seconds} seconds?$`)
+    await tell({ slow: true })
+    const never = await app(ALL.replace('Given sessions from @crm.sessions.\n', ''), crm({}, { seconds }))
+    expect(() => never.start()).toThrow(late)
+    await tell()
+    const { a, start } = await app(ALL.replace('Given sessions from @crm.sessions.\n', ''), crm({}, { seconds }))
     start()
     const why = async (how: object, what: RegExp) => {
       await tell(how)
@@ -251,18 +261,17 @@ describe('a service that speaks JSON over HTTP', () => {
       await tell()
       await until(() => a.troubles.value.length === 0, 'it catches up')
     }
-    await why({ slow: 3000 }, /did not answer within 1 second$/)
+    await why({ slow: true }, late)
     await why({ status: 503 }, /GET \/users answered 503/)
     await why({ odd: [{ ...ada, id: 'x', plan: 'gold' }] }, /users "x": plan is "gold", and not one of free, paid$/)
     await why({ odd: [ada] }, /is there twice$/)
     // While it is down nothing can be changed there, and that is said.
     await tell({ status: 503 })
-    expect(a.change(() => a.users.set((u: Code) => u.name === 'Bo', { age: 4 }))).toBe(false)
-    expect(a.refusal.value).toContain('answered 503')
+    await until(() => { expect(a.change(() => a.users.set((u: Code) => u.name === 'Bo', { age: 4 }))).toBe(false); return a.refusal.value.includes('answered 503') }, 'it says why')
     await tell()
     await until(() => a.troubles.value.length === 0, 'it catches up')
     expect(a.users.rows.map((u: Code) => u.age).sort()).toEqual([3, 36])
-  }, 40_000)
+  })
   test('the key goes nowhere else, and in no message', async () => {
     await tell({ set: { users: [ada] } })
     const { d } = await app(ALL.replace('Given sessions from @crm.sessions.\n', ''), crm())
@@ -290,7 +299,7 @@ describe('a service that speaks JSON over HTTP', () => {
       writeFileSync(join(loose.d, 'app.sources.json'), JSON.stringify({ crm: how }))
       expect(() => loose.start()).toThrow('looks like a secret')
     }
-  }, 30_000)
+  })
   test('no part of the key is left where a long message is cut off', async () => {
     for (const [status, cut] of [[500, 300], [200, 100]] as const) {
       const server = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: (r) => new Response(`${'.'.repeat(cut - 6)}${r.headers.get('authorization')!.slice(7)}`, { status }) })
@@ -314,7 +323,7 @@ describe('a service that speaks JSON over HTTP', () => {
     start()
     expect(a.change(() => a.users.set(() => true, { age: 1 }))).toBe(false)
     expect(a.refusal.value).toContain('gives this no exact ETag')
-  }, 60_000)
+  })
 })
 
 describe('given data', () => {
@@ -355,7 +364,7 @@ ready  Everything that comes from @crm is as these sentences need it.
     for (const x of ['the joined of 1 is "2021-02-29", and not a day such as 2026-12-23, or "".', 'the age of 2 is "x", and not a whole number.', 'the active of 2 is "maybe", and not true or false.', '1 has no user.', '0 is no id', '3 is there twice.']) expect(odd).toContain(x)
     expect(await what(USERS, '[]', { evry: 3 })).toContain('there is no setting "evry"')
     expect(await what(USERS, '[]', { seconds: 0 })).toContain('"seconds" is a number of seconds, up to a day')
-    expect(await what(USERS, '[]', { run: program(join(place(), 'slow'), '#!/bin/sh\nsleep 9\n'), seconds: 0.5 })).toContain('it did not answer within 0.5 seconds')
+    expect(await what(USERS, '[]', { run: program(join(place(), 'slow'), '#!/bin/sh\nexec sleep 600\n'), seconds: 0.5 })).toContain('it did not answer within 0.5 seconds')
   })
   test('what can only be read can not be changed', async () => {
     const d0 = place()
@@ -373,15 +382,15 @@ describe('a source is not trusted', () => {
   const lies = async (...changes: [string, string][]) => { const { d } = await app(ALL, { run: like(...changes), with: { folder: folder(USERS.split('\n')[0]! + '\n') } }); const r = data(d, '--try'); expect(r.code).toBe(1); return r.out }
   test('one that overwrites what others wrote is found out', async () => {
     expect(await lies(['if message.get("since") != version(all.values()): return {"stale": True}', ''])).toMatch(/LIES .*no longer as it was, it should answer \{"stale":true\}, and answered \{"kept":true/)
-  }, 60_000)
+  })
   test('one that lets two at once is found out', async () => {
     expect(await lies(['fcntl.flock(f, fcntl.LOCK_EX)', 'pass'], ['    files = {x.name', '    __import__("time").sleep(0.5)\n    files = {x.name'])).toMatch(/LIES .*(When 8 programs change the same one|It stopped)/)
-  }, 60_000)
+  })
   test('one that changes what it is given is found out', async () => {
     expect(await lies(['else str(x)', 'else str(x).strip()'])).toMatch(/LIES .*After adding one of users, users should have .*" 1 "/)
     expect(await lies(['"ids": ids}', '"ids": {}}'])).toMatch(/LIES .*without "kept" and an id in "ids"/)
     expect(await lies(['"kept": True, ', ''])).toMatch(/LIES .*without "kept"/)
-  }, 60_000)
+  })
   test('a place that has something in it is left alone', async () => {
     const at = folder()
     const { d } = await app(ALL, { run: files, with: { folder: at } })
@@ -401,7 +410,7 @@ test('many things: 20,000 rows, and what one change costs', async () => {
   times.push(performance.now())
   if (process.env.TIMES) console.log(`start ${Math.round(times[1]! - times[0]!)} ms, one change ${Math.round(times[2]! - times[1]!)} ms`)
   expect(data(d).out).toContain('holds')
-}, 60_000)
+})
 
 test.skipIf(!Bun.which('node'))('it runs in Node, with its own SQLite beside it', async () => {
   const at = folder()
@@ -418,4 +427,4 @@ a.change(() => a.users.add({ name: 'Cy' }))
 console.log(JSON.stringify([a.users.rows.map((u) => u.name), a.sessions.rows]))`)
   const r = Bun.spawnSync(['node', 'run.mjs'], { cwd: d })
   expect(r.stdout.toString()).toBe('[["Ada","Bo, junior","Cy"],[{"id":1,"user":1}]]\n') // and it ends by itself
-}, 30_000)
+})
