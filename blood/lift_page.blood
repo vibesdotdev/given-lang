@@ -110,6 +110,8 @@ fn Lifter.walk(mut l: Lifter, p: u64, id: u32, row: Option<Row>, mut fields: Vec
         .Fragment(_) => l.walk_all(p, l.children(p, id), row, mut fields, mut walked)
         .EachBlock(b) => {
             let list = l.sorted_by(b.expression)
+            let its = l.those_of(list.0)
+            if its is .Some(x) { list.0 = x.0 }
             let name = l.name(b.pattern)
             let set = l.set(list.0)
             let .Some(s) = set else { l.only(node.start, "each", b.expression); return }
@@ -121,11 +123,17 @@ fn Lifter.walk(mut l: Lifter, p: u64, id: u32, row: Option<Row>, mut fields: Vec
             l.walk(p, b.body, .Some(Row { name, set: s.clone(), within: s.set.clone() }), mut shown, mut walked)
             if shown.len() == 1 { if shown[0] is .Field { name: only } { if only == "id" { shown.clear() } } } // how a list says who is in it, when no sentence does
             l.meanings.insert(at, .Show { set: s.set.clone(), fields: shown, order }) ?? {}
+            if its is .Some(x) { l.belongs.push((.List { set: s.set.clone() }, .Its { set: s.set.clone(), by: l.code_name(s.shape, x.1) ?? x.1.clone() })) }
         }
         .IfBlock(b) => { // {#if $activeUsers.some((x) => x.id === user.id)}
             if row is .Some(r) {
                 if b.alternate == 0 { if l.is_in(b.condition, r.name) is .Some(s) { l.walk(p, b.consequent, .Some(Row { name: r.name.clone(), set: r.set.clone(), within: s.set.clone() }), mut fields, mut walked); return } }
-            } else if l.words(b.condition) == "$$refusal" { return }
+            } else {
+                let code = l.words(b.condition)
+                if code == "$$refusal" { return }
+                if code.contains("$$here.page") { l.whole_pages(p, id, mut walked); return }
+                if among(code.replace(" ", ""), "open open&&now now") && b.alternate == 0 { l.walk(p, b.consequent, row, mut fields, mut walked); return }
+            }
             l.only(node.start, "if", b.condition)
         }
         .AwaitBlock(b) => l.only(node.start, "await", b.expression)
@@ -139,7 +147,7 @@ fn Lifter.walk(mut l: Lifter, p: u64, id: u32, row: Option<Row>, mut fields: Vec
             if e.kind == .SvelteHead { l.head(p, e.fragment); return }
             let name = l.said(e.name)
             let from = l.meanings.len()
-            if e.kind == .Component { for i in 0..l.pages.len() { if l.pages[i].name == name { l.component(i, mut walked); return } } }
+            if e.kind == .Component { for i in 0..l.pages.len() { if l.pages[i].name == name { let outer = l.about.clone(); l.about = row.clone(); l.component(i, mut walked); l.about = outer; return } } }
             if !(e.kind == .Regular && l.element(p, id, name, e, row)) {
                 l.walk_all(p, l.pages[p].c.siblings(e.attributes), row, mut fields, mut walked)
                 l.walk(p, e.fragment, row, mut fields, mut walked)
@@ -236,13 +244,9 @@ fn Lifter.place(mut l: Lifter, p: u64, id: u32, name: str, e: runes.template.Ele
 fn Lifter.element(mut l: Lifter, p: u64, id: u32, name: str, e: runes.template.Element, row: Option<Row>) -> bool {
     let start = l.pages[p].c.node(id).start
     if name == "form" {
-        let added: Option<u64> = .None
-        for at in places_of(l.pages[p].text, ".add({ ...values })") {
-            let from = at
-            while from > 0 && is_wordy(l.pages[p].text.byte(from - 1)) { from -= 1 }
-            if from < at { added = l.table(cut(l.pages[p].text, from, at)); break }
-        }
-        let .Some(t) = added else { l.missed(start, "a form"); return true }
+        if l.edits(p, id) { return true }
+        let .Some(added) = l.adds(p) else { l.missed(start, "a form"); return true }
+        let t = added.0
         let code = l.words_in(p, id)
         let all: Vec<str> = []
         for at in places_of(code, "bind:") {
@@ -251,9 +255,12 @@ fn Lifter.element(mut l: Lifter, p: u64, id: u32, name: str, e: runes.template.E
             let w = x.word()
             if !w.is_empty() && x.eat("}") { all.push(l.code_name(t, w) ?? w.clone()) }
         }
-        l.meanings.push(.Form { thing: l.shapes[t].name.clone(), fields: all })
+        let thing = l.shapes[t].name.clone()
+        l.meanings.push(.Form { thing: thing.clone(), fields: all })
+        if !added.1.is_empty() { l.belongs.push((.Form { thing: thing.clone() }, .FormFor { thing, by: l.code_name(t, added.1) ?? added.1.clone() })) }
         return true
     }
+    if name == "dialog" { l.opened(p, e.fragment); return true }
     let inside = l.children(p, e.fragment)
     if name == "p" && !inside.is_empty() { if l.text_only(p, inside) is .Some(text) { l.meanings.push(.Text { text: text.clone() }); return true } }
     if row is .Some(r) { if name == "input" || name == "select" {
@@ -268,6 +275,10 @@ fn Lifter.element(mut l: Lifter, p: u64, id: u32, name: str, e: runes.template.E
     if name == "a" && row.is_none() {
         let to = l.attribute_text(p, e.attributes, "href") ?? { return false }
         let text = l.text_only(p, inside) ?? { return false }
+        // The name of the app leads to its first page, on every page. That is the header's own, and only the first is.
+        if to == "/" && !l.home && !l.placed.is_empty() && (l.meanings.any { m => if m is .Head { what, text: name, .. } { what == "called" && name == text } else { false } }) { l.home = true; return true }
+        // Links to its pages are one sentence as well.
+        if to.starts_with("/") && l.attribute(p, e.attributes, "aria-current").is_some() { if !(l.meanings.any { m => m is .Pages }) { l.meanings.push(.Pages) }; return true }
         // Links to parts of the page are one sentence, wherever they go.
         if to.starts_with("#") { if !(l.meanings.any { m => m is .Links }) { l.meanings.push(.Links) }; return true }
         if text.is_empty() || text.contains("\"") || to.contains("\"") || to.contains(" ") || !(whole_address(to) || (to.starts_with("/") && !to.starts_with("//"))) { l.missed(start, in_short(l.words_in(p, id), 80)); return true }
@@ -278,7 +289,8 @@ fn Lifter.element(mut l: Lifter, p: u64, id: u32, name: str, e: runes.template.E
     let label = ""
     for x in inside { if l.pages[p].c.node(x).data is .Text(_) { label.push(std.text.from_utf8_lossy(l.pages[p].c.data(x))) } }
     label = std.text.trim(label)
-    let does = l.handler(p, e.attributes, "onclick")
+    if l.attribute_text(p, e.attributes, "aria-haspopup") == Option.Some("dialog") { l.behind = label; return true }
+    let does = l.once_asked(l.handler(p, e.attributes, "onclick"))
     if l.short(does) is .Some(a) { if l.call(l.bare(a.body)) is .Some(c) {
         let called = l.name(c.0)
         for b in l.buttons { if b.0 == called && !called.is_empty() { if b.1.set.is_none() { l.meanings.push(.Button { m: b.1.clone() }) }; return true } }

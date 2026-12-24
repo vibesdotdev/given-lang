@@ -56,6 +56,11 @@ struct Lifter {
     unsure: Vec<str> = [],
     page: Vec<Meaning> = [], // what the scripts say the page shows
     pages: Vec<Page> = [],
+    placed: Vec<PagePlace> = [], // which page has which address
+    home: bool = false, // was the link to the first page in the header seen?
+    about: Option<Row> = .None, // the one that a component is about, when it is used for each
+    belongs: Vec<(Shown, Shown)> = [], // what is shown, as it is on the page of what it belongs to
+    behind: str = "", // the button that opens what comes next
 }
 
 // ---- names
@@ -957,11 +962,12 @@ fn Lifter.rest(mut l: Lifter, s: u32, whole: runes.js.Span) {
     let page = l.scripts[l.at].path.ends_with(".svelte")
     if n.kind is .Import | .ExportNamed | .ExportAll { return }
     // The handler generated forms have: function add(event) { … change(() => todos.add({ ...values })) … }
-    if n.kind == .FunctionDeclaration && n.c != 0 && !(l.names(n.a, "add") && l.said(whole).contains(".add({ ...values })")) {
+    if n.kind == .FunctionDeclaration && n.c != 0 && !(l.names(n.a, "add") && l.said(whole).contains(".add({ ...values")) && !(page && l.names(n.a, "save") && l.said(whole).contains(".set((x) => x.id === id, { ...typed")) {
         let d = l.body(if n.a == 0 { "function" } else { l.name(n.a) }, l.line(whole.start), l.list(n.b), n.c, [])
         l.doings.push(d)
         return
     }
+    if says_a_page(l.said(whole)) || (page && keeps_a_form(l.said(whole))) { return }
     if n.kind == .VariableDeclaration {
         let v = l.node(l.list(n.a)[0])
         if v.b != 0 { if l.arrow(v.b) is .Some(a) {
@@ -1323,7 +1329,12 @@ pub fn lift_code(all: Vec<Code>) -> Lifted fails { Stopped } {
     let l = Lifter {}
     let scripts: Vec<Coded> = []
     let pages: Vec<Page> = []
+    let asked: Vec<str> = []
     for c in all {
+        if put_beside(c) { continue }
+        for x in placed_in(c.text) { l.placed.push(x.clone()) }
+        let these = asks_about(c.text)
+        if !these.is_empty() { asked.append_move(these); continue }
         if c.path.ends_with(".svelte") {
             let page = try { runes.template.parse(c.text, runes.template.ParseOptions { keep_types: true })? } catch { runes.diagnostics.Diagnostic { message, start, .. } => fail Stopped { why: not_code(c, start.to_u64(), message) } }
             let tops: Vec<Top> = if page.node(page.instance).data is .Script(s) { tops_of(page.js, s.program) } else { [] }
@@ -1343,12 +1354,14 @@ pub fn lift_code(all: Vec<Code>) -> Lifted fails { Stopped } {
         for i in 0..l.scripts.len() { if l.scripts[i].path == p.path { p.script = i } }
         let again: Option<u64> = .None
         for i in 0..l.pages.len() { if l.pages[i].name == p.name { again = .Some(i) } }
-        if p.c.module != 0 { l.at = p.script; l.missed(p.c.node(p.c.module).start, "<script module>") }
+        if p.c.module != 0 && !p.text.contains(" = keeps(") { // what was typed and not sent outlives its page there
+            l.at = p.script; l.missed(p.c.node(p.c.module).start, "<script module>") }
         if again is .Some(i) { l.pages[i] = p.clone() } else { l.pages.push(p.clone()) }
     }
     for pass in 0..7u64 { l.pass(pass) }
     l.conclude()
     l.markup()
+    for x in asked { l.meanings.push(.Ask { thing: x.clone() }) }
 
     // Being answered from outside brings fields and limits of its own, which that one sentence says.
     // A type that has an id, and nothing else that a thing could have, only helps the code. Unless there are some of it, or something belongs to it.

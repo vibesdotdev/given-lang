@@ -1,0 +1,215 @@
+namespace given.english
+
+// What Given writes for several pages, back to sentences: which page is where and what is on it, the page of each of something, a form to change one, a
+// form behind a button, and what is asked before something is removed. All of it is found by the shape it is written in, also when someone changed the rest.
+
+/// A page has this name in the code, and is there. `by`: there is one for each, and this field of it is the last part of the address.
+struct PagePlace { code: str, at: str, by: str }
+
+/// Files that Given puts beside an app as they are. There is nothing in them that a sentence of the app says.
+fn put_beside(c: Code) -> bool {
+    for name in ["svelte", "typescript"] { for f in target_files(name) { if f.path.starts_with("files/") && base_name(f.path) == base_name(c.path) && std.text.trim(f.text) == std.text.trim(c.text) { return true } } }
+    false
+}
+/// Everything between this and the next quote after it, for each time it is there.
+fn quoted_after(s: str, x: str) -> Vec<str> { places_of(s, x).map { at => let from = at + x.len; cut(s, from, std.text.find_from(s, "\"", from) ?? from) } }
+/// `export const pageIssue: Page = { at: "/issues", by: "id" }`
+fn placed_in(text: str) -> Vec<PagePlace> {
+    let out: Vec<PagePlace> = []
+    for line in text.split("\n") {
+        let e = Eater { text: line.clone() }
+        if !e.eat("export const ") { continue }
+        let code = e.word()
+        if !e.eat(": Page = { at: ") { continue }
+        let at = quoted_after(line.clone(), "at: \"")
+        let by = quoted_after(line.clone(), "by: \"")
+        if !at.is_empty() { out.push(PagePlace { code, at: at[0].clone(), by: if by.is_empty() { "" } else { by[0].clone() } }) }
+    }
+    out
+}
+/// What is asked about in ask.ts, by the names of the things. Nothing: it is another file.
+fn asks_about(text: str) -> Vec<str> {
+    if !text.contains("const ASKED: Asked[] = [") { return [] }
+    let out: Vec<str> = []
+    for at in places_of(text, ", one: '") { let from = at + 8; out.push(cut(text, from, std.text.find_from(text, "'", from) ?? from)) }
+    for x in quoted_after(text, ", one: \"") { out.push(x.clone()) }
+    out
+}
+
+/// What a page keeps while someone types in a form, opens it or closes it. Which form that is, the form itself says.
+fn keeps_a_form(said: str) -> bool {
+    if said.starts_with("const now = $$derived($$") && said.ends_with(".find((x) => x.id === id))") { return true }
+    for x in ["let { of }", "let { id }", "let { id, by }", "let { which }", "let open = $$state(0)", "let dialog: HTMLDialogElement", "let typed", "let was: { id", "let going = $$state(", "function save(event"] { if said.starts_with(x) { return true } }
+    for x in [
+        "const nothing = () => change(() => {})"
+        "const start = () => { nothing(); open++ }"
+        "const start = () => { nothing(); typed = {}; open++ }"
+        "const end = () => { if (dialog?.open) return; nothing(); open = 0 }"
+        "const end = () => { if (dialog?.open) return; nothing(); typed = {}; open = 0 }"
+        "const end = () => { change(() => {}); typed = {} }"
+    ] { if x == said { return true } }
+    false
+}
+/// Where a page is, which is read from the text, and whose page it is, which is read with the page.
+fn says_a_page(said: str) -> bool {
+    let e = Eater { text: said.clone() }
+    let _ = e.eat("export ")
+    if !e.eat("const ") { return said.starts_with("$$effect.pre(") && said.contains(" = leaves(") }
+    let name = e.word()
+    e.eat(": Page = { at: ") || (name == "PAGES" && e.eat(" = [")) || (e.eat(" = $$derived($$") && !e.word().is_empty() && e.eat(".find((x) => isAt("))
+}
+/// What a press does once it was asked about: `asks(() => removeIssue(issue.id))`.
+fn Lifter.once_asked(l: Lifter, does: u32) -> u32 {
+    if l.short(does) is .Some(a) { if l.calls(l.bare(a.body), "asks") is .Some(args) { return arg(args, 0) } }
+    does
+}
+
+/// `{#if !$here.page} … {:else if $here.page === pagePeople} <PagePeople />`: every page of the app.
+fn Lifter.whole_pages(mut l: Lifter, p: u64, id: u32, mut walked: Vec<bool>) {
+    let .IfBlock(b) = l.pages[p].c.node(id).data else { return }
+    let e = Eater { text: l.words(b.condition) }
+    if e.eat("$$here.page === ") {
+        let code = e.word()
+        for x in l.children(p, b.consequent) { if l.pages[p].c.node(x).data is .Element(c) { if c.kind == .Component {
+            let name = l.said(c.name)
+            let i = l.pages.find_index({ y => y.name == name })
+            let place = l.placed.find({ y => y.code == code })
+            if i is .Some(i) { if place is .Some(place) { if !walked[i] { l.whole_page(i, place.clone(), mut walked) }; continue } }
+            l.missed(l.pages[p].c.node(x).start, "<$name />, which is a page")
+        } } }
+    }
+    for x in l.children(p, b.alternate) { l.whole_pages(p, x, mut walked) }
+}
+fn Lifter.whole_page(mut l: Lifter, p: u64, place: PagePlace, mut walked: Vec<bool>) {
+    walked[p] = true
+    let outer = l.at
+    l.at = l.pages[p].script
+    if place.by.is_empty() { l.once_page(p, place, mut walked) } else { l.each_page(p, place, mut walked) }
+    l.at = outer
+}
+fn Lifter.once_page(mut l: Lifter, p: u64, place: PagePlace, mut walked: Vec<bool>) {
+    let title = ""
+    let name = ""
+    let rest: Vec<u32> = []
+    for x in l.children(p, l.pages[p].c.fragment) {
+        if l.pages[p].c.node(x).data is .Element(e) {
+            if e.kind == .SvelteHead { for y in l.children(p, e.fragment) { if l.pages[p].c.node(y).data is .Element(t) { if l.said(t.name) == "title" { title = l.text_only(p, l.children(p, t.fragment)) ?? "" } } }; continue }
+            if name.is_empty() && l.said(e.name) == "h1" { name = l.text_only(p, l.children(p, e.fragment)) ?? ""; continue }
+        }
+        rest.push(x)
+    }
+    let first_page = place.at == "/"
+    if first_page && place.code == "pageFirst" && name != "First" { name = "" } // it says what the app is called, or "Start"
+    if name.is_empty() && !first_page { name = cut(title, 0, title.find(" – ") ?? title.len) }
+    if name.is_empty() && !first_page { l.missed(0, "the page at ${place.at}, which has no name"); return }
+    let from = l.meanings.len()
+    if !name.is_empty() { l.meanings.push(.Page { name: name.clone(), at: place.at.clone() }) }
+    let none: Vec<Column> = []
+    l.walk_all(p, rest, .None, mut none, mut walked)
+    let within = l.shown_since(from)
+    // Whatever is on no other page is on the first.
+    if !first_page && !within.is_empty() { l.meanings.push(.Put { what: within, spot: .On { page: name } }) }
+}
+/// The page of each of something, which is found with `$issues.find((x) => isAt(pageIssue, x, which))`.
+fn Lifter.each_page(mut l: Lifter, p: u64, place: PagePlace, mut walked: Vec<bool>) {
+    let text = l.pages[p].text.clone()
+    let name = ""
+    let table: Option<u64> = .None
+    for at in places_of(text, " = $$derived($$") {
+        let e = Eater { text: text.clone(), at: at + 13 }
+        let set = e.word()
+        if !e.eat(".find((x) => isAt(") { continue }
+        table = l.table(set)
+        let from = at
+        while from > 0 && is_wordy(text.byte(from - 1)) { from -= 1 }
+        name = cut(text, from, at)
+        break
+    }
+    let .Some(t) = table else { l.missed(0, "whose page this is"); return }
+    let thing = l.shapes[t].name.clone()
+    let every = l.plural(t)
+    l.meanings.push(.PageOf { thing: thing.clone(), at: place.at.clone(), by: if place.by == "id" { "id" } else { l.code_name(t, place.by) ?? place.by.clone() } })
+    let row = Option.Some(Row { name: name.clone(), set: SetOf { set: every.clone(), shape: t }, within: every })
+    for x in l.children(p, l.pages[p].c.fragment) {
+        let .IfBlock(b) = l.pages[p].c.node(x).data else { continue }
+        if l.words(b.condition) != name { l.only(l.pages[p].c.node(x).start, "if", b.condition); continue }
+        let from = l.meanings.len()
+        for y in l.children(p, b.consequent) {
+            let none: Vec<Column> = []
+            match l.pages[p].c.node(y).data {
+                .IfBlock(_) => l.walk(p, y, row, mut none, mut walked)
+                .Element(e) => {
+                    let tag = l.said(e.name)
+                    if tag == "h1" { continue }
+                    if tag == "dl" {
+                        l.walk(p, y, row, mut none, mut walked)
+                        let fields: Vec<str> = []
+                        for c in none { match c { .Field { name } => fields.push(name.clone()), .Count { .. } => l.missed(l.pages[p].c.node(y).start, "a number of things on the page of each $thing") } }
+                        if !fields.is_empty() { l.meanings.push(.Facts { thing: thing.clone(), fields }) }
+                        continue
+                    }
+                    let its = tag == "p" || (e.kind == .Component && l.attribute(p, e.attributes, "id").is_some())
+                    l.walk(p, y, if its { row } else { .None }, mut none, mut walked)
+                }
+                _ => {}
+            }
+        }
+        let what: Vec<Shown> = l.shown_since(from).map { s => for y in l.belongs { if y.0 == s { return y.1.clone() } }; s.clone() }
+        if !what.is_empty() { l.meanings.push(.Put { what, spot: .Of { thing: thing.clone() } }) }
+    }
+}
+
+/// `$comments.filter((x) => x.issue === of)`: only those that belong to what the page is about. The list, and the field it is by.
+fn Lifter.those_of(l: Lifter, e: u32) -> Option<(u32, str)> {
+    let m = l.method(e)?
+    if m.name != "filter" || m.args.len() != 1 { return .None }
+    let x = Eater { text: l.words(m.args[0]) }
+    if !x.eat("(x) => x.") { return .None }
+    let by = x.word()
+    if x.eat(" === of") && x.at == x.text.len { .Some((l.bare(m.of), by)) } else { .None }
+}
+/// The form that adds one, by `issues.add({ ...values })` or `comments.add({ ...values, issue: of })`: what is added, and the field it belongs by.
+fn Lifter.adds(l: Lifter, p: u64) -> Option<(u64, str)> {
+    let text: view str = l.pages[p].text
+    for at in places_of(text, ".add({ ...values") {
+        let from = at
+        while from > 0 && is_wordy(text.byte(from - 1)) { from -= 1 }
+        let e = Eater { text: text.to_owned(), at: at + 16 }
+        let by = ""
+        if e.eat(", ") { by = e.word(); if !e.eat(": of") { continue } }
+        if from == at || !e.eat(" })") { continue }
+        return .Some((l.table(cut(text, from, at))?, by))
+    }
+    .None
+}
+/// A form that changes one, by `issues.set((x) => x.id === id, { ...typed })`. False: it isn't one.
+fn Lifter.edits(mut l: Lifter, p: u64, id: u32) -> bool {
+    let text = l.pages[p].text.clone()
+    let found: Option<u64> = .None
+    for at in places_of(text, ".set((x) => x.id === id, { ...typed") {
+        let from = at
+        while from > 0 && is_wordy(text.byte(from - 1)) { from -= 1 }
+        found = l.table(cut(text, from, at))
+    }
+    let .Some(t) = found else { return false }
+    let code = l.words_in(p, id)
+    let fields: Vec<str> = []
+    for at in places_of(code, "{typed.") {
+        let e = Eater { text: code.clone(), at: at + 7 }
+        let w = e.word()
+        if !e.eat(" ?? now.") { continue }
+        let name = l.code_name(t, w) ?? w
+        if !fields.contains(name) { fields.push(name) }
+    }
+    if fields.is_empty() { return false }
+    l.meanings.push(.Edit { set: if l.about is .Some(r) { r.within.clone() } else { l.plural(t) }, fields })
+    true
+}
+/// What opens over the page: only the form in it says something. `behind`: the button that was before it.
+fn Lifter.opened(mut l: Lifter, p: u64, first: u32) {
+    let from = l.meanings.len()
+    for x in l.children(p, first) { if l.pages[p].c.node(x).data is .Element(e) { if l.said(e.name) == "form" { let _ = l.element(p, x, "form", e, .None) } } }
+    let label = l.behind.clone()
+    l.behind = ""
+    for i in from..l.meanings.len() { if l.meanings[i] is .Form { thing, .. } { if !label.is_empty() { l.meanings.push(.Put { what: [.Form { thing: thing.clone() }], spot: .Behind { label } }); return } } }
+}
