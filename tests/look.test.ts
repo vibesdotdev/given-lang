@@ -219,7 +219,7 @@ describe.skipIf(!open)('in a browser', () => {
     ['empties a form that was refused', 'AddPerson.svelte', /if \((change.*)\) values = blank\(\)/, '$1; values = blank()'],
     ['leaves a choice out', 'AddPerson.svelte', '<option>member</option>', ''],
     ['forgets a field that was filled in', 'AddPerson.svelte', '{ ...values }', "{ ...values, birthday: '' }"],
-    ['says nothing when it refuses', 'App.svelte', '<p role="alert" use:why></p>', ''],
+    ['says nothing when it refuses', 'App.svelte', '<p role="alert" {@attach why}></p>', ''],
     ['has a label for nothing', 'AddTeam.svelte', /<label>Name (<input.*?\/>)<\/label>/, '<label>Name</label> $1'],
     ['hides a list', 'page.css', /$/, '\nsection:nth-of-type(2) { visibility: hidden }'],
     ['covers a button', 'page.css', /$/, '\nmain::after { content: ""; position: fixed; inset: 0 }'],
@@ -227,7 +227,7 @@ describe.skipIf(!open)('in a browser', () => {
     ['does not follow what changes', 'Admins.svelte', '$admins as', 'admins.rows as'],
     ['does not save what matters to no sentence', 'People.svelte', '{ birthday: box.value }', '{}'],
     ['is stuck when time goes by', 'App.svelte', '$effect(startClock)', ''],
-    ['loses the place of whoever uses a keyboard', 'App.svelte', ' use:keepPlace', ''],
+    ['loses the place of whoever uses a keyboard', 'App.svelte', ' {@attach keepPlace}', ''],
   ]
   // And these are about where things are, whether they can be read, and whether the keyboard gets there.
   const misplaced: [string, string, string | RegExp, string, RegExp][] = [
@@ -241,7 +241,7 @@ describe.skipIf(!open)('in a browser', () => {
     ['lets things scroll over the header', 'page.css', /$/, '\nmain { position: relative; z-index: 2; background: Canvas }', /doesn't stay/],
     ['shows what is under the header through it', 'page.css', /$/, '\nbody > header { background: transparent }', /shows through/],
     ['fills a phone with the header', 'page.css', /$/, '\nbody > header { padding-block: 6rem }', /takes \d+ of the/],
-    ['hides what the keyboard is on under the header', 'App.svelte', ' use:keepClear', '', /can't be seen/],
+    ['hides what the keyboard is on under the header', 'App.svelte', ' {@attach keepClear}', '', /can't be seen/],
     ['leaves something out of the header', 'App.svelte', /  <p>Books out.*\n/, '', /Books out/],
     ['puts what is in the header somewhere else', 'App.svelte', /(  <p>Books out.*\n)([^]*<main.*\n)/, '$2$1', /Books out/],
     ['has the header the other way around', 'page.css', /$/, '\nbody > header { flex-direction: row-reverse; flex-wrap: nowrap }', /should come after|out of turn/],

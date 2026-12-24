@@ -530,7 +530,7 @@ pub const TARGET_0: str = r#"/*
 
   /* A header goes from side to side, with nothing above it. */
   body { margin: 0; }
-  body > header { display: flow-root; }
+  header:has(~ main) { display: flow-root; }
   .stays { position: sticky; top: 0; z-index: 1; }
   :where(.stays) { background: Canvas; }
   /* On a phone on its side it would leave too little room to read. */
@@ -584,10 +584,10 @@ pub const TARGET_1: str = r#"/*
   a { color: var(--strong); text-underline-offset: .2em; }
   a:hover { text-decoration-thickness: 2px; }
 
-  /* A bar: what the page is called, ways to go, and then the rest at the other end while it fits. */
-  body > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem 1.5rem; padding: .5rem max(clamp(1rem, 5vw, 2rem), 50vw - 36rem); background: var(--paper); border-bottom: 1px solid var(--line); }
-  body > header > * { margin: 0; }
-  body > header h1 { margin-right: auto; font-size: 1.125rem; }
+  /* A bar, wherever the app is put on a page: what the page is called, ways to go, and then the rest at the other end while it fits. */
+  header:has(~ main) { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem 1.5rem; padding: .5rem max(clamp(1rem, 5vw, 2rem), 50vw - 36rem); background: var(--paper); border-bottom: 1px solid var(--line); }
+  header:has(~ main) > * { margin: 0; }
+  header:has(~ main) h1 { margin-right: auto; font-size: 1.125rem; }
   nav ul { display: flex; flex-wrap: wrap; gap: 0 1.25rem; border: 0; }
   nav li { padding: 0; border: 0; }
   nav a, p > a { display: inline-flex; align-items: center; min-height: 2.5rem; }
@@ -635,7 +635,7 @@ import { refusal } from './logic/given'
 
 /** Says why a change was refused. It is put in anew each time, or nobody would hear the same reason twice. */
 export function why(place: HTMLElement) {
-  return { destroy: refusal.subscribe((text) => place.replaceChildren(...(text ? [text] : []))) }
+  return refusal.subscribe((text) => place.replaceChildren(...(text ? [text] : [])))
 }
 
 const CONTROLS = 'button, input, select'
@@ -667,7 +667,7 @@ export function keepPlace(page: HTMLElement) {
   page.addEventListener('focusin', note)
   addEventListener('pointerdown', leave)
   watch.observe(page, { childList: true, subtree: true })
-  return { destroy: () => { page.removeEventListener('focusin', note); removeEventListener('pointerdown', leave); watch.disconnect() } }
+  return () => { page.removeEventListener('focusin', note); removeEventListener('pointerdown', leave); watch.disconnect() }
 }
 
 /**
@@ -680,7 +680,7 @@ export function keepClear(header: HTMLElement) {
   const watch = new ResizeObserver(tell)
   watch.observe(header)
   addEventListener('resize', tell)
-  return { destroy: () => { watch.disconnect(); removeEventListener('resize', tell); page.style.scrollPaddingTop = '' } }
+  return () => { watch.disconnect(); removeEventListener('resize', tell); page.style.scrollPaddingTop = '' }
 }
 "#
 
@@ -727,7 +727,7 @@ pub const TARGET_3: str = r#"<script lang="ts">
 «if page.header»
 «show page.header as header»
 «end»
-<main use:keepPlace>
+<main {@attach keepPlace}>
   «if not page.header»
   «show title»
   «end»
@@ -735,7 +735,7 @@ pub const TARGET_3: str = r#"<script lang="ts">
   «show p as part»
   «end»
   «if page.refuses»
-  <p role="alert" use:why></p>
+  <p role="alert" {@attach why}></p>
   «end»
 </main>
 "#
@@ -825,7 +825,7 @@ pub const TARGET_6: str = r#"<svelte:head>
 "#
 
 /// targets/svelte/patterns/header.svelte
-pub const TARGET_7: str = r#"<header«if stays» class="stays" use:keepClear«end»>
+pub const TARGET_7: str = r#"<header«if stays» class="stays" {@attach keepClear}«end»>
   «show title»
   «each p in parts»
   «show p as part»

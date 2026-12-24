@@ -134,9 +134,9 @@ Each step leaves everything working, and from step 3 on ends with [an app](../ap
 
 ## What the first step showed, for logic
 
-TypeScript is written from [targets/typescript](../../targets/typescript): `target.json` says which files there are, and `patterns/` what is in them. 379 lines of Blood
+TypeScript is written from [targets/typescript](https://github.com/vibesdotdev/given-lang/tree/main/targets/typescript): `target.json` says which files there are, and `patterns/` what is in them. 379 lines of Blood
 that knew TypeScript became about 200 lines of patterns, and 260 lines that know what a condition, a change or a rule is and no language
-([facts_logic.blood](../../blood/facts_logic.blood)). What is written stayed the same to the letter.
+([facts_logic.blood](https://github.com/vibesdotdev/given-lang/blob/main/blood/facts_logic.blood)). What is written stayed the same to the letter.
 
 **It was enough for everything that is written.** No part of the logic needs a program. Four things were missing in patterns, and are in now:
 
@@ -145,7 +145,7 @@ that knew TypeScript became about 200 lines of patterns, and 260 lines that know
 - **Showing something in a second way,** so that a part of a sum can be what it always is, with something around it.
 - **Noting what a file needs** without writing it there.
 
-**A second language needs no change to the facts.** [python-patterns](../../examples/targets/python-patterns) is 176 lines of patterns, beside 86 of Python that never change. It does
+**A second language needs no change to the facts.** [python-patterns](https://github.com/vibesdotdev/given-lang/tree/main/examples/targets/python-patterns) is 176 lines of patterns, beside 86 of Python that never change. It does
 what the sentences say for every sample that can be read, by the same changes that TypeScript is tried with. Python has `None` where TypeScript has `NaN`
 and `?.`, other brackets, and no way to say `me.is(…)`. The facts say `gone` and `sure` for the first, and Python writes them its own way.
 
