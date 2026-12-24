@@ -41,7 +41,7 @@ export function wasm(): Uint8Array<ArrayBuffer> {
 /** The walk through the bike shop, the files in it, and its two apps. */
 export async function way(at: string) {
   const [{ shows, apps }, told] = await Promise.all([shop(at), dinner(at)]), says = { lines: shows.lines, paths: Object.keys(shows.files).filter((x) => x.startsWith('out/')), count: shows.count }
-  const inside = await page(at, 'Explorer', 'way', says), film = await page(at, 'Film', 'film', { told })
+  const inside = await page(at, 'Explorer', 'way', says), film = { ...await page(at, 'Film', 'film', { told }), told }
   return { inside, film, files: JSON.stringify({ files: shows.files, runs: shows.runs }), shows, apps }
 }
 /** A component as it is before any script has run, the script that goes on from there, and what both are given. */
