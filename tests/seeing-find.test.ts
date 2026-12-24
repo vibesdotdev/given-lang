@@ -98,7 +98,7 @@ describe.skipIf(!open)('in a browser, nothing hidden is told by', () => {
   test('a search', () => opened(async (tab) => {
     for (const [typed, are] of [['Bo', []], ['zebra', []], ['Merger', []], ['Salaries', []], ['Not shown', []], ['undefined', []], ['ana', ['Login', 'Broken link']], ['mine', ['Login', 'Broken link']], ['web', ['Slow page', 'Broken link']]] as const) {
       await box(tab).fill(typed)
-      expect([typed, await shown(tab), await count(tab)]).toEqual([typed, [...are], are.length ? `${are.length} ${are.length === 1 ? 'issue' : 'issues'} found` : 'No issues found'])
+      expect([typed, await shown(tab), await count(tab)]).toEqual([typed, [...are], (are as readonly string[]).length ? `${are.length} ${(are as readonly string[]).length === 1 ? 'issue' : 'issues'} found` : 'No issues found'])
     }
   }), 30_000)
   test('a filter, and the choices it offers', () => opened(async (tab) => {

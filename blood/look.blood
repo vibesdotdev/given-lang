@@ -932,20 +932,21 @@ const MOST: u64 = 150
 /// How a page is started, in the folder it is in: a program with what goes after it, and where it can be found then. In both, «port» is one
 /// that is free. Without a program, the files in the folder are the page. See design/targets/looking.md.
 pub struct Start { command: Vec<str> = [], address: str = "" }
-/// The page that Svelte makes says it like any other.
-pub fn started_svelte(spec: Spec, at: str) -> Start needs { std.sys.Env, std.sys.Fs } fails { std.sys.IoError } {
-    let j = Json.new()
-    j.open('{')
-    j.called(spec)
-    j.close('}')
-    write("$at/start.mjs", "$START_SVELTE\nmain(${std.text.from_utf8_lossy(j.out)}.names, process.argv[2], ${std.json.encode<str>(std.sys.Fs.resolve(".")?)})\n")?
-    Start { command: ["node", "$at/start.mjs", "«port»"], address: "http://127.0.0.1:«port»/" }
+/// How the page of this target is started, as its "look" says. A target's own file may be told what the code calls everything, in a file by the
+/// name of «told», and where someone asked for this, as what it needs may be installed there: «from».
+priv fn Kit.starts(k: Kit, spec: Spec, dir: str, at: str) -> Start needs { std.sys.Fs } fails { Stopped, std.sys.IoError } {
+    let .Some(l) = k.look else { fail Stopped { why: "${k.said()} doesn't say how its page can be looked at." } }
+    if l.as_run { fail Stopped { why: "${k.said()} says that its page is looked at as it is run, which --look can't do yet." } }
+    let told = "$at/told.json"
+    if k.tries(dir) is .Some(x) { write(told, x.0.told(spec)?)? }
+    let from = std.sys.Fs.resolve(".")?
+    Start { command: l.start.map { w => if w.starts_with("./") { "${k.at}/${cut(w, 2, w.len)}" } else { w.replace("«told»", told).replace("«from»", from) } }, address: l.address.clone() }
 }
-/// The page in this folder that Svelte made, looked at.
-pub fn look_at_svelte(spec: Spec, dir: str, upto: u64) -> Looked needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd, std.sys.IoError } {
+/// The page in this folder that this target made, looked at.
+pub fn look_at_made(k: Kit, spec: Spec, dir: str, upto: u64) -> Looked needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd, std.sys.IoError } {
     let at = own_folder()?
     defer { try { std.sys.Fs.remove_tree(at)? } catch { _ => {} } }
-    look(spec, dir, started_svelte(spec, at)?, upto)?
+    look(spec, dir, k.starts(spec, dir, at)?, upto)?
 }
 /// What can't be looked at yet, or nothing. To say that a page was tried when only some of it was would be worse than not trying.
 pub fn Spec.unseen(s: Spec) -> str {

@@ -238,13 +238,15 @@ priv fn settled(spec: given.english.Spec, lock: given.english.Lock, p: Paint) fa
     fail Halt { why: "${p.with(31, "Nothing is built while something is not settled.")}\n${std.text.join(all.map { x => "  Statement $x" }, "\n")}\nSay it another way and run \"given fmt\", or build without it: --unsettled" }
 }
 
-/// A target by its name, or anything by its path. What was added for this app goes before what is in here.
+/// A target by its name, or anything by its path. What was added for this app goes first, then what is in the folder that
+/// GIVEN_TARGETS names, and then what is still in here.
 fn target_of(to: str, app: str) -> given.english.Target needs { std.sys.Env, std.sys.Fs } fails { Halt, given.english.Stopped, std.sys.IoError } {
     let added = if app.is_empty() { [] } else { build_lock(app)? }
     if !to.contains("/") {
         for l in added { if l.name == to { return .Kit { kit: kept_target(l, added, app, 0)? } } }
+        if on_shelf(to)? is .Some(at) { return target_of(whole_path(at)?, app)? }
         if given.english.built_in(to) is .Some(t) { return t }
-        fail Halt { why: "Say what to build with --to: typescript, svelte, sqlite, postgres, mysql, blood, the name of a target you added with \"given add\", or the path of one, such as ./my-target." }
+        fail Halt { why: if to.is_empty() { "Say what to build with --to: the name of a target, or the path of one, such as ./my-target." } else if released_as(to).is_some() { "$to isn't added yet: given add $to" } else { no_such(to) } }
     }
     if !std.sys.Fs.exists(to)? { fail Halt { why: "There is no target $to." } }
     let at = whole_path(to)?
@@ -252,6 +254,10 @@ fn target_of(to: str, app: str) -> given.english.Target needs { std.sys.Env, std
     // One that is being worked on is used where it is, and what it builds on may be beside it.
     let k = given.english.read_kit(given.english.folder_files(at)?, at, given.english.base_name(at))?
     .Kit { kit: beside(k, added, app, 0)? }
+}
+/// Whether there is anything by this name to build with, or it is a path.
+fn is_here(to: str, app: str) -> bool needs { std.sys.Env, std.sys.Fs } fails { Halt, std.sys.IoError } {
+    to.contains("/") || given.english.built_in(to).is_some() || on_shelf(to)?.is_some() || (build_lock(app)?.any { l => l.name == to })
 }
 fn beside(k: given.english.Kit, added: Vec<Locked>, app: str, depth: u64) -> given.english.Kit needs { std.sys.Env, std.sys.Fs } fails { Halt, given.english.Stopped, std.sys.IoError } {
     let found = k.on.map { b => "${folder_of(k.at)}/${b.name}" }
@@ -274,13 +280,15 @@ fn slashed(path: str) -> str { if std.path.host_flavor() is .Windows { path.repl
 
 priv fn build_file(path: str, spec: given.english.Spec, mut lock: given.english.Lock, upto: u64, to: str, dir: str, looking: bool, p: Paint, mut out: Printed) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Odd, Halt, given.english.Stopped, std.sys.IoError } {
     let target = target_of(to, path)?
-    if looking && !(target.name() == "svelte") { fail Halt { why: "Only a page can be looked at: --to svelte --look" } }
+    if looking { if !(if target is .Kit { kit } { kit.look.is_some() } else { false }) { fail Halt { why: "${target.name()} doesn't say how to look at a page, so --look can't be used with it." } } }
     if looking && !spec.unseen().is_empty() { fail Halt { why: spec.unseen() } }
     let name = given.english.base_name(path)
     let at = whole_path(if dir.is_empty() { "out/${if name.ends_with(".given") { given.english.cut(name, 0, name.len - 6) } else { name }}/${target.name()}" } else { dir })?
     let b = given.english.build(spec, target, at, mut lock, upto, "", given.english.own_patterns(folder_of(path), target.name())?)?
     save(path, lock)?
     out.line("\n${target.name()}: ${b.written.len()} written, ${b.kept} unchanged${if b.removed.is_empty() { "" } else { ", ${b.removed.len()} removed" }}  ${p.dim(at)}")
+    // Said, so that nobody takes what is on this computer only for what everyone has.
+    if target is .Kit { kit } { if on_shelf(to)? is .Some(shelf) { if whole_path(shelf)? == kit.at { out.line(p.dim("  by ${kit.said()} as it is now in the folder that GIVEN_TARGETS names")) } } }
     for f in b.written { out.line("  wrote $f") }
     for f in b.removed { out.line("  removed $f") }
     for f in b.edited { out.line("  ${p.with(31, "left alone")} $f: it was edited by hand.${if f.ends_with(".css") { "" } else { " \"given lift\" can turn the edit into a sentence." }}") }
@@ -289,10 +297,12 @@ priv fn build_file(path: str, spec: given.english.Spec, mut lock: given.english.
     let c = given.english.compiled(target, at, folder_of(at))?
     if !c.wrong.is_empty() { fail Halt { why: "${p.with(31, "The rules do what the sentences say, but this can't be made into an app:")}\n  ${c.wrong}" } }
     out.line("  behaves as the sentences say in all ${b.cases} changes tried${if b.unchanged { p.dim(" (unchanged)") } else { "" }}")
-    if target.writer() is .Svelte { if !spec.sees.is_empty() { out.line("  ${p.with(1, "careful")} It shows only what whoever is signed in may see, and that protects nothing: all of it is in the browser. Only a server can keep it from them.") } }
+    let browser = match target.writer() { .Kit { kit } => kit.does("pages") && !kit.does("serving"), _ => false }
+    if browser { if !spec.sees.is_empty() { out.line("  ${p.with(1, "careful")} It shows only what whoever is signed in may see, and that protects nothing: all of it is in the browser. Only a server can keep it from them.") } }
     if target is .Kit { kit } { if kit.run is .Some(r) { if !r.compiles.is_empty() { out.line(if c.asked { "  can be made into an app" } else { p.dim("  whether it can be made into an app was not tried, as what that takes is not here: given run gets it") }) } } }
     if !looking { return }
-    looked_at(given.english.look_at_svelte(spec, at, upto)?, p, mut out)?
+    let .Kit { kit } = target else { return }
+    looked_at(given.english.look_at_made(kit, spec, at, upto)?, p, mut out)?
 }
 
 /// A page that somebody wrote, in this folder. Its look.json says how to start it: {"start":["node","serve.mjs","«port»"],"address":"http://localhost:«port»/"}.
@@ -376,7 +386,10 @@ pub fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.P
         else if verb == "core" { let j = given.english.Json.new(); j.core(given.english.lower(spec)); out.line(std.text.from_utf8_lossy(given.english.spaced(j.out))) }
         else {
             // What it is made of is held to the app first, so that nothing is written when a part of it can't be.
-            if verb == "build" { if to.is_empty() { to = made_with(path, spec)? } else { let _ = made_of(path, spec)? } }
+            if verb == "build" {
+                if to.is_empty() { to = made_with(path, spec)? } else { let _ = made_of(path, spec)? }
+                if !is_here(to, path)? { to = offered(path, spec, to, false, p)? }
+            }
             let lock = lock_of(path)?
             let known = check_file(path, spec, mut lock, upto, proved, p, mut out)?
             ok = known == .Holds || (known == .Unsure && guessing)

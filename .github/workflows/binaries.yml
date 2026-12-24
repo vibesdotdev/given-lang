@@ -60,4 +60,5 @@ jobs:
       - run: tests/install.sh dist
       - run: .github/install-blood.sh
       - run: bun install --frozen-lockfile
-      - run: tar xzf dist/given-linux-x64.tar.gz given && GIVEN_PROGRAM=$PWD/given bun test tests/program.test.ts tests/kept.test.ts
+      - run: tar xzf dist/given-linux-x64.tar.gz given && .github/pack-targets.sh ./given dist # as a release does
+      - run: GIVEN_PROGRAM=$PWD/given bun test tests/program.test.ts tests/kept.test.ts

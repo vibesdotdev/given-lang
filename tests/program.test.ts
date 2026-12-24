@@ -4,7 +4,7 @@ import { describe, expect, test } from 'bun:test'
 import { appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { EMBEDDED } from './embed'
-import { ask, build, check, given, own, program, read, ReadError, readIn, type Code, type Files, type Spec, type Verdict } from './given'
+import { ask, build, check, given, own, program, read, ReadError, readIn, TARGETS, type Code, type Files, type Spec, type Verdict } from './given'
 import { dir, FULL, grow, KINDS, lock, ODD, ORDINARY } from './helpers'
 import { inFiles, joined, worked } from './random'
 
@@ -336,13 +336,13 @@ Show users as a list with last-name, sorted by last-name.` }, TO_BLOOD)
   test('writes the files where nothing can try them, says so, and does not call it done', () => {
     const at = dir()
     const alone = (words: string[], PATH = '/nowhere') => {
-      const p = Bun.spawnSync([program, ...words], { cwd: at, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe', env: { PATH, HOME: at, TMPDIR: `${at}/tmp` } })
+      const p = Bun.spawnSync([program, ...words], { cwd: at, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe', env: { PATH, HOME: at, TMPDIR: `${at}/tmp`, GIVEN_TARGETS: TARGETS } })
       return { out: p.stdout.toString(), err: p.stderr.toString(), code: p.exitCode }
     }
     mkdirSync(`${at}/old`, { recursive: true })
     writeFileSync(`${at}/app.given`, text('todo'))
     for (const verb of ['read', 'check']) expect(alone([verb, 'app.given']).code).toBe(0)
-    for (const [to, needs] of [['svelte', 'Bun or Deno, and none of them is here'], ['blood', 'Blood, and it is not here'], ['sqlite', 'Node 22.13 or later, Bun, Deno or sqlite3']] as const) {
+    for (const [to, needs] of [['svelte', 'svelte needs Node 22.18 or later, which is not here: https://nodejs.org'], ['blood', 'Blood, and it is not here'], ['sqlite', 'Node 22.13 or later, Bun, Deno or sqlite3']] as const) {
       const r = alone(['build', 'app.given', '--to', to])
       expect([r.code, r.err.startsWith('Written, but not tried. ')]).toEqual([2, true])
       expect(r.err).toContain(needs)
@@ -350,8 +350,8 @@ Show users as a list with last-name, sorted by last-name.` }, TO_BLOOD)
       expect(r.out).not.toContain('behaves')
       expect(alone(['build', 'app.given', '--to', to]).code).toBe(2) // and it is not taken for done the next time
     }
-    writeFileSync(`${at}/old/node`, '#!/bin/sh\necho "Error: Node 18.0.0 is too old to run TypeScript" >&2\nexit 1\n', { mode: 0o755 })
-    expect(alone(['build', 'app.given', '--to', 'svelte'], `${at}/old:/bin:/usr/bin`).err).toContain('the Node here is older')
+    writeFileSync(`${at}/old/node`, '#!/bin/sh\necho v18.0.0\n', { mode: 0o755 })
+    expect(alone(['build', 'app.given', '--to', 'svelte'], `${at}/old:/bin:/usr/bin`).err).toContain('Node 22.18 or later, and what is here is 18.0.0')
     expect(readdirSync(`${at}/tmp`)).toEqual([]) // nothing is left lying about
     const r = alone(['build', 'app.given', '--to', 'svelte'], dirname(process.execPath))
     expect(r.out).toContain('behaves as the sentences say')

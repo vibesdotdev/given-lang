@@ -28,11 +28,11 @@ pub struct Stopped { why: str }
 /// Why what was written could not be tried: what runs it is not here. The files are fine to have, and say so.
 struct Untried { why: str }
 
-/// A target that is kept here, or any program that reads a message and answers it.
-pub enum Target { Blood, TypeScript, Svelte, Sqlite, Postgres, Mysql, Program { path: str, name: str }, Kit { kit: Kit } }
-pub fn Target.name(t: Target) -> str { match t { .Blood => "blood", .TypeScript => "typescript", .Svelte => "svelte", .Sqlite => "sqlite", .Postgres => "postgres", .Mysql => "mysql", .Program { name, .. } => name.clone(), .Kit { kit } => kit.name.clone() } }
+/// A target that is still written in here, one in a folder, or any program that reads a message and answers it.
+pub enum Target { Blood, Sqlite, Postgres, Mysql, Program { path: str, name: str }, Kit { kit: Kit } }
+pub fn Target.name(t: Target) -> str { match t { .Blood => "blood", .Sqlite => "sqlite", .Postgres => "postgres", .Mysql => "mysql", .Program { name, .. } => name.clone(), .Kit { kit } => kit.name.clone() } }
 /// One that is still written in here, by its name.
-pub fn built_in(name: str) -> Option<Target> { match name { "blood" => .Some(.Blood), "typescript" => .Some(.TypeScript), "svelte" => .Some(.Svelte), "sqlite" => .Some(.Sqlite), "postgres" => .Some(.Postgres), "mysql" => .Some(.Mysql), _ => .None } }
+pub fn built_in(name: str) -> Option<Target> { match name { "blood" => .Some(.Blood), "sqlite" => .Some(.Sqlite), "postgres" => .Some(.Postgres), "mysql" => .Some(.Mysql), _ => .None } }
 /// Who does the writing: Given itself, when the target says that this is still so.
 fn Target.writer(t: Target) -> Target { if t is .Kit { kit } { if kit.inside { if built_in(kit.name) is .Some(b) { return b.clone() } } }; t.clone() }
 
@@ -55,21 +55,19 @@ fn Spec.hiding(s: Spec) -> str {
     for x in s.sees { out.push("\n  Statement ${x.n}: ${s.say(.See { m: x.m.clone() })}") }
     out
 }
-/// What an answer to one of these is given by.
-fn answer_name(t: Thing) -> str { camel("answer ${t.name}") }
 /// Every file of a program in what this target makes.
 pub fn units(spec: Spec, asked: Target, own: Vec<File> = [], ways: Vec<(str, str)> = []) -> Vec<File> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd } {
     let target = asked.writer()
-    let pages = match target { .Svelte => true, .Kit { kit } => kit.does("pages"), _ => false }
+    let pages = match target { .Kit { kit } => kit.does("pages"), _ => false }
     if pages { if spec.bare_header() is .Some(n) { fail Stopped { why: "Statement $n asks for a header, and nothing says what is in it. Say what the page is called: \"The page is called \"…\".\" Or put something in it: \"Put … in the header.\"" } } }
     if target is .Blood | .Sqlite | .Postgres | .Mysql { if !spec.sees.is_empty() { fail Stopped { why: "Nothing is written, because ${target.name()} can't keep anything from anyone yet, and would show what these hide:${spec.hiding()}" } } }
-    match target { .Blood => spec.in_blood(), .TypeScript => spec.made_by(["typescript"], own, ways)?, .Svelte => spec.made_by(["svelte", "typescript"], own, ways)?, .Sqlite => spec.in_sqlite(), .Postgres => spec.in_postgres(), .Mysql => spec.in_mysql(), .Program { path, name } => generated(spec, .Itself { path: path.clone() }, name)?, .Kit { kit } => kit.units(spec, own, ways)? }
+    match target { .Blood => spec.in_blood(), .Sqlite => spec.in_sqlite(), .Postgres => spec.in_postgres(), .Mysql => spec.in_mysql(), .Program { path, name } => generated(spec, .Itself { path: path.clone() }, name)?, .Kit { kit } => kit.units(spec, own, ways)? }
 }
 /// Holds what is in a folder to the sentences, whoever wrote it, with at most so many changes.
 pub fn hold(spec: Spec, asked: Target, dir: str, upto: u64, most: u64 = 4000) -> Built needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd, std.sys.IoError } {
     let target = asked.writer()
     let out = Built {}
-    let held = try { match target { .Blood => spec.held_in_blood(dir, upto)?, .Svelte => spec.held(target, "$dir/logic", upto, most)?, _ => spec.held(target, dir, upto, most)? } } catch { Untried { why } => { out.untried = why; Held { cases: 0, wrong: "" } }, _ => ? }
+    let held = try { match target { .Blood => spec.held_in_blood(dir, upto)?, _ => spec.held(target, dir, upto, most)? } } catch { Untried { why } => { out.untried = why; Held { cases: 0, wrong: "" } }, _ => ? }
     out.cases = held.cases
     out.wrong = held.wrong.clone()
     out
@@ -344,12 +342,18 @@ fn Spec.held(s: Spec, target: Target, dir: str, upto: u64, most: u64) -> Held ne
     if target is .Postgres { return s.compared(name, all, s.tried_in_postgres(dir, all)?)? }
     if target is .Mysql { return s.compared(name, all, s.tried_in_mysql(dir, all)?)? }
     // Whoever wrote it tries it: nobody else knows how it is started.
-    let who: Option<(Who, str, str)> = match target { .Program { path, .. } => .Some((Who.Itself { path: path.clone() }, dir.clone(), "")), .Kit { kit } => if kit.tries(dir) is .Some(x) { .Some((x.0.asked(), x.1.clone(), x.0.told(s)?)) } else { .None }, _ => .None }
-    if target is .Kit { .. } { if who.is_none() { fail Untried { why: "$name has no \"program\" that tries what it wrote." } } }
+    let who: (Who, str, str) = match target {
+        .Program { path, .. } => (Who.Itself { path: path.clone() }, dir.clone(), "")
+        .Kit { kit } => if kit.tries(dir) is .Some(x) { (x.0.asked(), x.1.clone(), x.0.told(s)?) } else { fail Untried { why: "$name has no \"program\" that tries what it wrote." } }
+        _ => fail Untried { why: "Given knows no way to try what $name wrote." }
+    }
     let j = Json.new()
     j.open('{')
-    if who.is_some() { j.says("ask", "try"); j.key("program"); j.core(c); if who is .Some(w) { if !w.2.is_empty() { j.says("told", w.2) } } } else { j.called(s) }
-    j.says("dir", if who is .Some(w) { w.1.clone() } else { dir.clone() })
+    j.says("ask", "try")
+    j.key("program")
+    j.core(c)
+    if !who.2.is_empty() { j.says("told", who.2) }
+    j.says("dir", who.1)
     j.key("cases")
     j.open('[')
     for x in all.all {
@@ -365,7 +369,7 @@ fn Spec.held(s: Spec, target: Target, dir: str, upto: u64, most: u64) -> Held ne
     }
     j.close(']')
     j.close('}')
-    let said = if who is .Some(w) { ask(w.0, name, "try", j.out)? } else { run_script(name, RUN, j.out, ["node", "bun", "deno"], "Trying what was generated needs Node 22.18 or later, Bun or Deno")? }
+    let said = ask(who.0, name, "try", j.out)?
     s.compared(name, all, said)?
 }
 fn Spec.compared(s: Spec, name: str, all: given.Cases, said: std.json.Value) -> Held fails { given.Odd } {
@@ -378,39 +382,6 @@ fn Spec.compared(s: Spec, name: str, all: given.Cases, said: std.json.Value) -> 
     let shown = s.shown()
     if given.maybe_text(said, "says")? is .Some(x) { if x != shown { return Held { cases: many, wrong: "running it says ${std.json.encode<str>(x)}, not ${std.json.encode<str>(shown)}" } } }
     Held { cases: many, wrong: "" }
-}
-/// What generated TypeScript calls everything, for embedded.blood's RUN.
-fn Json.called(mut j: Json, s: Spec) {
-    j.key("me")
-    j.flag(s.me.is_some())
-    j.key("names")
-    j.open('{')
-    j.key("things")
-    j.open('{')
-    for t in s.things {
-        j.key(t.plural)
-        j.open('{')
-        j.says("as", camel(t.plural))
-        j.key("fields")
-        j.open('{')
-        for f in t.fields { j.says(f.name, camel(f.name)) }
-        j.close('}')
-        j.says("answer", answer_name(t))
-        j.close('}')
-    }
-    j.close('}')
-    j.key("sets")
-    j.open('{')
-    for v in s.views { j.says(v.m.name, camel(v.m.name)) }
-    j.close('}')
-    j.key("numbers")
-    j.open('{')
-    for n in s.numbers { j.says(n.m.name, camel(n.m.name)) }
-    j.close('}')
-    let buttons: Vec<str> = []
-    for i in 0..s.buttons.len() { buttons.push(s.button_name(i)) }
-    j.texts("buttons", buttons)
-    j.close('}')
 }
 priv const OLD: str = "is too old to run TypeScript" // try.mjs says so
 /// Runs one of the scripts kept here with whatever there is to run it.
