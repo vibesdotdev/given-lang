@@ -114,24 +114,25 @@ function answered(by: number, ask: unknown, dry: boolean): Answer {
 
 // ---- telling pages
 
-const RUN = crypto.randomUUID()
-/** What each person was last sent. It has a number of its own for each of them, as one for everybody would tell that something hidden has changed. */
-const seen = new Map<number, { text: string; turn: number }>()
-function news(id: number): { text: string; turn: number } {
+type News = { text: string; run: string; turn: number }
+/** What each person was last sent. It has a name and a number of its own for each of them: one number for everybody would tell that something hidden has
+ * changed, and a page has to know that somebody else's news isn't older because its number is lower. */
+const seen = new Map<number, News>()
+function news(id: number): News {
   const text = JSON.stringify({ ...there(id), ...(signs && { signing: signs.news(id) }) })
   const was = seen.get(id)
   if (was?.text === text) return was
-  const now = { text, turn: (was?.turn ?? 0) + 1 }
+  const now = { text, run: was?.run ?? crypto.randomUUID(), turn: (was?.turn ?? 0) + 1 }
   seen.set(id, now)
   return now
 }
-const latest = (id: number) => { const n = news(id); return `"run":"${RUN}","turn":${n.turn},"view":${n.text}` }
+const latest = (id: number) => { const n = news(id); return `"run":"${n.run}","turn":${n.turn},"view":${n.text}` }
 
 type Follower = { id: number; from: IncomingMessage; to: ServerResponse; turn: number }
 const followers = new Set<Follower>()
 const MOST = 1000
 function told(f: Follower) {
-  if (who(f.from) !== f.id) return void f.to.end() // who signed out, or was removed. The page asks again, as nobody
+  if (who(f.from) !== f.id) return void f.to.end('event: over\ndata: \n\n') // who signed out, or was removed. The page asks again, as nobody
   if (f.to.writableNeedDrain) return // it reads slower than things change, so it only gets the last of them, from "drain"
   const n = news(f.id)
   if (n.turn === f.turn) return
@@ -149,11 +150,13 @@ let who: (request: IncomingMessage) => number = () => 0
 
 // ---- over HTTP
 
-/** Only this computer, and only a page that came from here: another site that is open in the same browser can send requests too. */
-function stranger(request: IncomingMessage): string {
+/** Only this computer, and only a page that came from here: another site that is open in the same browser can send requests too. It may have a link to a
+ * page of this, though. `opens`: this only opens one, and that is the same for everybody. */
+function stranger(request: IncomingMessage, opens: boolean): string {
   const { host = '', origin } = request.headers
   if (!/^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(host)) return 'This only answers this computer.'
   if (origin !== undefined && origin !== `http://${host}`) return 'This was asked by another site.'
+  if (opens && request.headers['sec-fetch-mode'] === 'navigate' && request.headers['sec-fetch-dest'] === 'document') return ''
   const from = request.headers['sec-fetch-site']
   return from && from !== 'same-origin' && from !== 'none' ? 'This was asked by another site.' : ''
 }
@@ -185,7 +188,7 @@ async function asked(request: IncomingMessage, to: ServerResponse, by: number) {
     } catch (e) { console.error(e); answer = { failed: words.failed } } // what went wrong is for whoever runs this
     if (once && !('failed' in answer)) { before.set(once, answer); if (before.size > 1000) before.delete(before.keys().next().value!) }
   }
-  say(to, 'done' in answer ? 200 : 'cannot' in answer ? 400 : 'failed' in answer ? 500 : 409, `{${JSON.stringify(answer).slice(1, -1)},${latest(by)}}`)
+  say(to, 'done' in answer ? 200 : 'cannot' in answer ? 400 : 'failed' in answer ? 500 : 409, `{${JSON.stringify(answer).slice(1, -1)},${latest(who(request))}}`) // who may have removed themselves by it
 }
 function follows(from: IncomingMessage, to: ServerResponse, id: number) {
   if (followers.size >= MOST) return say(to, 503, '{"cannot":"Too many pages are open."}')
@@ -229,9 +232,9 @@ export async function serve({ port, file: keeps, page, signs: signing, who: says
   who = says ?? signs?.who ?? who
   const server = createServer((request, to) => {
     void (async () => {
-      const no = stranger(request)
-      if (no) return say(to, 403, JSON.stringify({ cannot: no }))
       const path = new URL(request.url ?? '/', 'http://x').pathname
+      const no = stranger(request, request.method === 'GET' && (!path.startsWith('/given/') || path === '/given/enter'))
+      if (no) return say(to, 403, JSON.stringify({ cannot: no }))
       if (more && (await more(request, to, path))) return
       if (signs && (await signs.answers(request, to, path))) return
       const how = `${request.method} ${path}`

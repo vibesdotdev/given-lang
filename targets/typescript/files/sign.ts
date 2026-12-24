@@ -51,6 +51,7 @@ export function signs(app: string) {
     const done = () => { if (asked().length && !as(0, () => change(() => table.set((r: any) => r[signing.asked], { [signing.asked]: false } as any)))) throw new Error(refusal.value) }
     if (signing.asked) done() // which were asked for when this stopped, and nobody is waiting for those now
 
+    const tidy = (values: Record<string, unknown>) => { if (typeof values[by.as] === 'string') values[by.as] = (values[by.as] as string).trim() }
     const token = (request: IncomingMessage) => {
       for (const part of (request.headers.cookie ?? '').split(';')) { const at = part.indexOf('='); if (part.slice(0, at).trim() === cookie) return part.slice(at + 1).trim() }
       return ''
@@ -94,6 +95,7 @@ export function signs(app: string) {
       if (!id) {
         const all = values(said.with ?? {}, signing.fields)
         if (typeof all === 'string') return say(to, 400, JSON.stringify({ cannot: all }))
+        tidy(all)
         if (!all[by.as]) return say(to, 409, JSON.stringify({ refused: `Say the ${by.name}, as that is what you sign in with.` }))
         start = { ...all, ...signing.first }
       }
@@ -145,7 +147,7 @@ export function signs(app: string) {
         return out
       },
       early: (ask: any) => (ask?.do === 'add' && ask.set === signing.name && !table.rows.length ? 'Nobody is here yet. The first one comes in by the link that the server says in its own window.' : ''),
-      tidy(set, values) { if (set === signing.name && typeof values[by.as] === 'string') values[by.as] = (values[by.as] as string).trim() },
+      tidy(set, values) { if (set === signing.name) tidy(values) },
       first: () => (table.rows.length ? '' : link(0, '', true, HOUR)),
     }
   }

@@ -58,6 +58,7 @@ priv fn Machine.with(m: Machine, t: u64, row: Vec<Lit>) -> str {
         if !m.looked[t][f] { continue }
         let name: view str = m.things[t].fields[f]
         let x = row[f + 1]
+        if m.asked == .Some((t, f)) && !(x == .Flag { value: true }) { continue } // which nobody ever said a word about
         parts.push(match m.things[t].kinds[f] {
             .Flag => if (x == .Flag { value: true }) { name.to_owned() } else { "not $name" }
             .Ref => "belongs to ${m.one(m.things[t].to[f], if x is .Number(n) { n.to_u64() } else { 0 })}"
@@ -70,7 +71,7 @@ priv fn Machine.with(m: Machine, t: u64, row: Vec<Lit>) -> str {
 /// Who something belongs to is said by name.
 priv fn Machine.becomes(m: Machine, set: u64, id: u64, field: u64, value: Lit) -> str {
     let name: view str = m.things[set].fields[field]
-    if value is .Flag(on) { return "${m.one(set, id)} becomes ${if on { "" } else { "not " }}$name" }
+    if value is .Flag(on) { if on && m.asked == .Some((set, field)) { return "${m.one(set, id)} is invited" }; return "${m.one(set, id)} becomes ${if on { "" } else { "not " }}$name" }
     let to = if m.things[set].kinds[field] == .Ref { m.one(m.things[set].to[field], if value is .Number(n) { n.to_u64() } else { 0 }) } else { m.plain(value) }
     "${m.one(set, id)}'s $name becomes $to"
 }

@@ -297,25 +297,25 @@ fn Spec.only_mine(s: Spec, set: str) -> bool { if s.view_at(set) is .Some(v) { (
 fn Spec.stops_strangers(s: Spec, act: given.Act, thing: str, field: Option<str>) -> bool {
     s.guards.any { g => g.m.act == act && g.m.thing == thing && (g.m.field.is_none() || g.m.field == field) && (g.m.when.any { p => s.needs_me(p) }) }
 }
+/// What they can't see, they can't change.
+fn Spec.hidden_without_me(s: Spec, thing: str) -> bool { s.sees.any { x => x.m.thing == thing && x.m.field.is_none() && (x.m.never || (x.m.when.any { p => s.needs_me(p) })) } }
+/// The sentence that keeps this for those who are signed in.
+fn Spec.only_signed_in(s: Spec, act: given.Act, thing: str, field: Option<str>) -> str { s.say(.Guard { m: Guard { act, thing: thing.clone(), field: field.clone(), when: [.Me { is_so: .None }] } }) }
 /// Everything on the page that someone who isn't signed in can use, and the sentence that would end that.
 fn Spec.open_to_strangers(s: Spec) -> Vec<(str, str)> {
     let out: Vec<(str, str)> = []
-    let me: Pred = .Me { is_so: .None }
-    // What they can't see, they can't change.
-    let hidden = (thing: str) -> bool => s.sees.any { x => x.m.thing == thing && x.m.field.is_none() && (x.m.never || (x.m.when.any { p => s.needs_me(p) })) }
-    let says = (act: given.Act, thing: str, field: Option<str>) -> str => s.say(.Guard { m: Guard { act, thing: thing.clone(), field: field.clone(), when: [me.clone()] } })
     for x in s.statements { if x.forgotten_by == 0 { for m in x.meanings { match m {
-        .Form { thing, .. } => if !s.stops_strangers(.Add, thing, .None) { out.push(("adding ${an(thing)}", says(.Add, thing, .None))) }
-        .Input { set, field } => { let t = s.thing_said(set); if !hidden(t) && !s.only_mine(set) && !s.stops_strangers(.Change, t, .Some(field.clone())) { out.push(("changing the $field of ${an(t)}", says(.Change, t, .Some(field.clone())))) } }
-        .Edit { set, fields } => { let t = s.thing_said(set); for f in fields { if !hidden(t) && !s.only_mine(set) && !s.stops_strangers(.Change, t, .Some(f.clone())) { out.push(("changing the $f of ${an(t)}", says(.Change, t, .Some(f.clone())))) } } }
+        .Form { thing, .. } => if !s.stops_strangers(.Add, thing, .None) { out.push(("adding ${an(thing)}", s.only_signed_in(.Add, thing, .None))) }
+        .Input { set, field } => { let t = s.thing_said(set); if !s.hidden_without_me(t) && !s.only_mine(set) && !s.stops_strangers(.Change, t, .Some(field.clone())) { out.push(("changing the $field of ${an(t)}", s.only_signed_in(.Change, t, .Some(field.clone())))) } }
+        .Edit { set, fields } => { let t = s.thing_said(set); for f in fields { if !s.hidden_without_me(t) && !s.only_mine(set) && !s.stops_strangers(.Change, t, .Some(f.clone())) { out.push(("changing the $f of ${an(t)}", s.only_signed_in(.Change, t, .Some(f.clone())))) } } }
         .Button { m: b } => {
-            if b.set is .Some(set) { if hidden(s.thing_said(set)) || s.only_mine(set) { continue } }
+            if b.set is .Some(set) { if s.hidden_without_me(s.thing_said(set)) || s.only_mine(set) { continue } }
             let first = ""
             let stopped = false
             for e in b.does {
                 let (act, thing, field): (given.Act, str, Option<str>) = match e { .Add { thing, .. } => (.Add, thing.clone(), .None), .Remove { which } => (.Remove, s.thing_said(which.from), .None), .Set { which, field, .. } => (.Change, s.thing_said(which.from), .Some(field.clone())) }
                 if s.stops_strangers(act, thing, field) { stopped = true }
-                if first.is_empty() { first = says(act, thing, field) }
+                if first.is_empty() { first = s.only_signed_in(act, thing, field) }
             }
             if !stopped && !first.is_empty() { out.push(("pressing \"${b.label}\"", first)) }
         }

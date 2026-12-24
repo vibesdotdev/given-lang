@@ -179,16 +179,18 @@ async function tryWith(server, dir, { names, cases }) {
   // Where people sign in, a page is only believed by its cookie. One that ended, or that somebody made up, has to be worth what none is worth.
   const cookies = new Map()
   let mine, without
+  let links = [] // that were made since the last situation
   if (there.signing) {
     const send = globalThis.fetch
     const bare = async (what, cookie) => { const { run, turn, ...said } = await (await send(`${server}/given/ask`, { ...what, headers: { ...what.headers, ...(cookie && { cookie }) }, signal: undefined })).json(); return JSON.stringify(said) }
     globalThis.fetch = async (to, what = {}) => {
-      if (String(to).includes('/given/ask') && mine) {
-        const dry = { ...what, body: JSON.stringify({ ...JSON.parse(what.body), dry: true }) }
-        const none = await bare(dry)
-        for (const kind of ['ended', 'made up']) if ((await bare(dry, mine[kind])) !== none) without ??= `The server believes a cookie that ${kind === 'ended' ? 'ended' : 'it never gave to anyone'}.`
-      }
-      return send(to, mine?.mine ? { ...what, headers: { ...what.headers, cookie: mine.mine } } : what)
+      const r = await send(to, mine?.mine ? { ...what, headers: { ...what.headers, cookie: mine.mine } } : what)
+      if (!String(to).includes('/given/ask') || !mine) return r
+      links.push(...((await r.clone().json()).links ?? []))
+      const dry = { ...what, body: JSON.stringify({ ...JSON.parse(what.body), dry: true }) } // after it, as the first one gets the id that the case says
+      const none = await bare(dry)
+      for (const kind of ['ended', 'made up']) if ((await bare(dry, mine[kind])) !== none) without ??= `The server believes a cookie that ${kind === 'ended' ? 'ended' : 'it never gave to anyone'}.`
+      return r
     }
   }
   const ask = async (what, message = {}) => { const r = await fetch(`${server}/given/${what}`, { method: 'POST', body: JSON.stringify(message) }); if (!r.ok) throw new Error(`${what}: ${await r.text()}`); return r.json() }
@@ -212,10 +214,13 @@ async function tryWith(server, dir, { names, cases }) {
     page.me?.signIn(me)
     await page.look()
     if (page.refusal.value === 'The server did not answer.') throw new Error(page.refusal.value)
+    links = []
     const its = byPage(change, world)
     let refused
     if (its) { asked++; if (!(await page.change(its))) refused = page.refusal.value } else { refused = (await ask('do', { change, me })).refused; await page.look() }
     const all = await ask('all', { me })
+    // Who a link was made for has the flag that asked for it no more, as that was seen to. Up to there it has to be as the sentences say.
+    if (there.asked) for (const w of [all.world, all.seen?.world]) for (const { id } of links) { const r = w?.[there.signing].find((x) => x.id === id); if (r?.[there.asked]) without ??= 'A link was made, and the server still keeps that somebody asked for it.'; if (r) r[there.asked] = true }
     const now = all.seen ?? all // where somebody may not see everything, the page shows what they may
     // What the page shows has to be so as well, so it takes the place of what the server says about that. What it leaves out of what it reads is left out.
     for (const [set, t] of Object.entries(there.things)) {
