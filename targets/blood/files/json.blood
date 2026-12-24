@@ -1,0 +1,55 @@
+namespace app.server
+
+// Reading and writing what a page and this server say to each other, which is JSON. Nothing here is about one app.
+
+/// What was asked makes no sense, or nothing on the page asks for it. No person did this by using the page.
+@derive(Show)
+pub struct Odd { pub what: str }
+
+/// The largest whole number that every language here can hold.
+const MOST: i64 = 9007199254740991
+
+fn json_of(text: [u8]) -> std.json.Value fails { Odd } { std.json.decode_value_bytes(text, 16) ?? { fail Odd { what: "That is not JSON." } } }
+fn member(v: std.json.Value, key: str) -> Option<view std.json.Value> {
+    if v is .Object { keys, values } { for i in 0..keys.len() { if keys[i] == key { return .Some(values[i]) } } }
+    .None
+}
+fn need(v: std.json.Value, key: str) -> view std.json.Value fails { Odd } {
+    let .Some(x) = member(v, key) else { fail Odd { what: "There is no \"$key\"." } }
+    x
+}
+fn items(v: std.json.Value) -> [std.json.Value] fails { Odd } { match v { .List { items } => std.buf.view_of(items), _ => fail Odd { what: "A list was expected." } } }
+/// A value that can't be what a field is.
+fn odd(v: std.json.Value) -> Odd { let s: str = std.json.encode<std.json.Value>(v); Odd { what: "This can't be said here: ${if s.len > 60 { std.text.from_utf8_lossy(std.bytes.of_str(s).slice(0, 60)) } else { s }}" } }
+fn text(v: std.json.Value) -> str fails { Odd } { match v { .Str { value } => value.clone(), _ => fail odd(v) } }
+fn number(v: std.json.Value) -> i64 fails { Odd } {
+    let n = if v is .Number { .. } { std.num.parse_i64(std.json.encode<std.json.Value>(v)) ?? { fail odd(v) } } else { fail odd(v) }
+    if n > MOST || n < -MOST { fail odd(v) }
+    n
+}
+fn id_of(v: std.json.Value) -> u64 fails { Odd } { let n = number(v)?; if n < 0 { fail odd(v) }; n.to_u64() }
+fn flag(v: std.json.Value) -> bool fails { Odd } { match v { .Bool { value } => value, _ => fail odd(v) } }
+/// A day that there is, as 2026-12-23, or nothing.
+fn day(v: std.json.Value) -> str fails { Odd } {
+    let s = text(v)?
+    if s.is_empty() { return s }
+    let b: [u8] = s
+    let ok = b.len == 10
+    if ok { for i in 0..10 { if !(if i == 4 || i == 7 { b[i] == '-' } else { b[i] >= '0' && b[i] <= '9' }) { ok = false } } }
+    if !ok { fail odd(v) }
+    let part = |from: u64, to: u64| -> u64 { let n: u64 = 0; for i in from..to { n = n * 10 + (b[i] - '0').to_u64() }; n }
+    let year = part(0, 4)
+    let month = part(5, 7)
+    let of_month = part(8, 10)
+    let long = if month == 2 { if year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) { 29 } else { 28 } } else if month == 4 || month == 6 || month == 9 || month == 11 { 30 } else { 31 }
+    if month < 1 || month > 12 || of_month < 1 || of_month > long { fail odd(v) }
+    s
+}
+
+// ---- writing it
+
+fn as_json(s: str) -> str { std.json.encode<str>(s) }
+/// `"name":`, after a comma unless it is the first.
+fn key(mut out: std.bytes.Bytes, first: bool, name: str) { if !first { out.push_byte(',') }; std.json.push_str(mut out, name); out.push_byte(':') }
+fn put_ids(mut out: std.bytes.Bytes, ids: Vec<u64>) { out.push_byte('['); for i in 0..ids.len() { if i > 0 { out.push_byte(',') }; out.push_u64(ids[i]) }; out.push_byte(']') }
+fn told(b: std.bytes.Bytes) -> str { std.text.from_utf8_lossy(b) }

@@ -1,0 +1,43 @@
+namespace app.server
+
+// Each thing in JSON, by the names that the sentences have for it.
+
+«each t in logic.things»
+«each f in t.fields»
+«if f.kind is "choice"»
+fn «snake t.name»_«snake f.name»_text(x: app.«pascal t.name»«pascal f.name») -> str { match x { «each o in f.options».«pascal o» => «dollars quoted o»«between», «end» } }
+fn «snake t.name»_«snake f.name»_of(y: std.json.Value) -> app.«pascal t.name»«pascal f.name» fails { Odd } { match text(y)? { «each o in f.options»«dollars quoted o» => .«pascal o», «end»_ => fail odd(y) } }
+«end»
+«end»
+/// Puts what was said in it. What wasn't said stays as it is.
+fn fill_«snake t.name»(mut x: app.«pascal t.name», said_of: std.json.Value) fails { Odd } {
+    «each f in t.fields»
+    if member(said_of, «dollars quoted f.name») is .Some(y) { x.«snake f.name» = «show f as read» }
+    «end»
+}
+fn «snake t.name»_whole(mut out: std.bytes.Bytes, x: app.«pascal t.name») {
+    out.push_str("{\"id\":")
+    out.push_u64(x.id)
+    «each f in t.fields»
+    key(mut out, false, «dollars quoted f.name»)
+    «show f as write»
+    «end»
+    out.push_byte('}')
+}
+
+«end»
+/// Every one of everything, with all there is of it.
+fn whole_world(w: app.World) -> str {
+    let out = std.bytes.Bytes.new()
+    out.push_byte('{')
+    let first = true
+    «each t in logic.things»
+    key(mut out, first, «dollars quoted t.list.name»)
+    first = false
+    out.push_byte('[')
+    for i in 0..w.«snake t.list.name».len() { if i > 0 { out.push_byte(',') }; «snake t.name»_whole(mut out, w.«snake t.list.name»[i]) }
+    out.push_byte(']')
+    «end»
+    out.push_byte('}')
+    told(out)
+}

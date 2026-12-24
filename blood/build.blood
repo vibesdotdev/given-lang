@@ -544,6 +544,7 @@ fn Spec.blood_tests(s: Spec, all: given.Cases) -> str fails { given.Odd } {
     let tick: u64 = 0
     for r in s.ruled(false) { if r.m is .Every(_) { arms.push("    if verb == \"tick $tick\" { w.every_${r.fn_name}()?; return }\n"); tick += 1 } }
     if s.me.is_some() { world.push("    w.me = num(sets[${things.len()}])\n") }
+    let lasts = std.text.join(things.map { t => "    out.last_${snake(t.name)} = 0\n" }, "")
     let sets = ""
     for v in s.views { let name = snake(v.m.name); sets.push("    let ${name}_ids: Vec<str> = []\n    for x in w.${snake(s.table(v.m.name).plural)} { if in_$name(w, x) { ${name}_ids.push(\"$${x.id}\") } }\n    sets.push(std.text.join(${name}_ids, \" \"))\n") }
     let numbers: Vec<str> = []
@@ -554,13 +555,19 @@ priv fn num(s: str) -> u64 { std.num.parse_u64(s) ?? 0 }
 priv fn text(s: str) -> str { TEXTS[num(s)].clone() }
 $of
 priv fn world_of(s: str) -> World {
-    let w = World { ${std.text.join(empty, ", ")} }
+    let w = World { lowest: true, ${std.text.join(empty, ", ")} }
     let sets = s.split(\";\")
 $world    w
 }
 
 priv fn act(mut w: World, verb: str, id: u64, arg: str) fails { Refused } {
 $arms}
+
+/// All there is, whatever ids there were before.
+priv fn shown(w: World) -> World {
+    let out = w.clone()
+$lasts    out
+}
 
 priv fn facts(w: World) -> str {
     let numbers: Vec<str> = [${std.text.join(numbers, ", ")}]
@@ -578,7 +585,7 @@ test \"behaves as the sentences say\" {
         let how = part[1].split(\"/\")
         let w = world_of(part[0])
         let refused = try { act(mut w, how[0], num(how[1]), how[2])?; false } catch { Refused { .. } => true }
-        let ok = if part[2] == \"refused\" { refused } else { !refused && w == world_of(part[2]) && facts(w) == part[3] }
+        let ok = if part[2] == \"refused\" { refused } else { !refused && shown(w) == shown(world_of(part[2])) && facts(w) == part[3] }
         if !ok { wrong.push(line.clone()) }
     }
     if !wrong.is_empty() { std.test.fail_msg(wrong[0]) }

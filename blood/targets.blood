@@ -24,7 +24,8 @@ pub struct BuiltOn { name: str, version: str, at: str = "" }
 /// How to see what it wrote.
 pub struct Running { files: Vec<Wrote> = [], install: Vec<str> = [], installs: str = "", compiles: Vec<str> = [], start: Vec<str>, address: str = "", reloads: bool = false }
 /// How it is a server. `files` are written beside its own, `run` says how it is started, and `tries` how it is started to be tried.
-pub struct Serving { files: Vec<Wrote>, tries: Vec<str>, run: Running }
+/// `makes`: what makes one program of all that, which is «made» in the others. It is made once, for as long as what it is made of stays the same.
+pub struct Serving { files: Vec<Wrote>, makes: Vec<str> = [], tries: Vec<str>, run: Running }
 /// How a page is put in a situation, to be looked at. Without anything to start, Given hands out the files itself.
 pub struct Looking { start: Vec<str> = [], address: str = "", as_run: bool = false }
 pub struct Kit {
@@ -48,6 +49,7 @@ pub fn Kit.runs(k: Kit) -> Vec<(str, str)> {
     let out: Vec<(str, str)> = []
     if !k.program.is_empty() { out.push(("given build", std.text.join(k.program, " "))) }
     if k.serve is .Some(s) {
+        if !s.makes.is_empty() { out.push(("given build and run, as a server", std.text.join(s.makes, " "))) }
         out.push(("given build and run, as a server", std.text.join(s.tries, " ")))
         if !s.run.install.is_empty() { out.push(("given run, as a server", std.text.join(s.run.install, " "))) }
         out.push(("given run, as a server", std.text.join(s.run.start, " ")))
@@ -283,12 +285,13 @@ pub fn read_kit(all: Vec<File>, at: str, called: str) -> Kit fails { Stopped } {
     }
     if given.member(v, "serve") is .Some(r) {
         let what = "\"serve\""
-        p.only(r, "files tries run", what)?
+        p.only(r, "files makes tries run", what)?
         let .Some(how) = given.member(r, "run") else { fail p.wrong("\"serve\" doesn't say how to \"run\" it.") }
-        let serve = Serving { files: p.wrote(r, k, "files", what)?, tries: p.words(r, "tries", what)?, run: p.running(how, k, "\"run\" of \"serve\"")? }
+        let serve = Serving { files: p.wrote(r, k, "files", what)?, makes: p.words(r, "makes", what)?, tries: p.words(r, "tries", what)?, run: p.running(how, k, "\"run\" of \"serve\"")? }
         if serve.tries.is_empty() { fail p.wrong("\"serve\" doesn't say how it is started to be tried: \"tries\", such as [\"node\", \"./try.mjs\", \"«dir»\", \"«port»\"].") }
         if !serve.run.address.is_empty() { fail p.wrong("\"serve\" has an \"address\", which Given knows: it is this computer, at the port it picks.") }
-        for w in serve.tries { try { given.patterns.read_pattern("tries", w)? } catch { Stopped { why } => fail p.wrong(why) } }
+        for all in [serve.tries.clone(), serve.makes.clone()] { for w in all { try { given.patterns.read_pattern("tries", w)? } catch { Stopped { why } => fail p.wrong(why) } } }
+        if !serve.makes.is_empty() && !(serve.makes.any { w => std.text.contains(w, "«made»") }) { fail p.wrong("\"makes\" of \"serve\" doesn't say where the program goes, which is «made».") }
         k.serve = .Some(serve)
     }
     if given.member(v, "look") is .Some(l) {
@@ -406,6 +409,12 @@ fn Kit.written(k: Kit, spec: Spec, own: Vec<File>, ways: Vec<(str, str)>, side: 
 fn Kit.units(k: Kit, spec: Spec, own: Vec<File>, ways: Vec<(str, str)>, side: Side = .Whole) -> Vec<File> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, given.Odd } {
     if !k.files.is_empty() { return held_inside(k.written(spec, own, ways, side)?, k.name)? }
     let out: Vec<File> = []
+    if k.inside { if built_in(k.name) is .Some(b) {
+        // As a server it has a way to start of its own, and says itself what it builds on.
+        for f in given.english.units(spec, b, own, ways)? { if side != .Server || (f.path != "main.blood" && f.path != "package.blood") { out.push(f.clone()) } }
+        if side == .Server { out.append_move(k.written(spec, own, ways, side)?) }
+        return held_inside(out, k.name)?
+    } }
     for i in 0..k.under.len() { for f in k.under[i].units(spec, own, ways, side)? { out.push(File { path: if k.on[i].at.is_empty() { f.path.clone() } else { "${k.on[i].at}/${f.path}" }, text: f.text.clone() }) } }
     if !k.program.is_empty() { spec.held_to_form(k.name, k.form >= 4 || !k.can.contains("pages"), k.can.contains("finding") || !k.can.contains("pages"))?; if k.can.contains("pages") { let _ = spec.with_ways([(k.name.clone(), k.all.clone())], [], ways)? }; for f in generated(spec, k.asked(), k.name)? { out.push(f.clone()) } }
     held_inside(out, k.name)?

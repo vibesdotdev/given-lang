@@ -209,7 +209,7 @@ fn run_app(path: str, to: str, dir: str, upto: u64, p: Paint) needs { std.sys.En
         let kept_at = whole_path("${folder_of(path)}/$name.data")?
         kept = data_folder(path, kept_at)?
         // What is around a server can go by the sentences too, such as what it has to ask elsewhere.
-        let its = load(path, p)?.known_of([("app", .Text(name.clone())), ("built", .Text(t.server_in.clone())), ("port", .Text("$asked")), ("mode", .Text("making")), ("data", .Text(kept_at))])
+        let its = load(path, p)?.known_of([("app", .Text(name.clone())), ("built", .Text(t.server_in.clone())), ("port", .Text("$asked")), ("mode", .Text("making")), ("data", .Text(kept_at)), ("made", .Text("«made»"))])
         made_ready(t.server, "${t.server_in} server", t.serve.run, path, at, its, p)?
         serving = in_words(t.serve.run.start, its)?
     }
@@ -232,7 +232,11 @@ priv fn Going.with_server(mut g: Going, mut child: std.sys.IoChild, serving: Vec
     let end = After.Server
     while end == .Server {
         let server: Vec<std.sys.IoChild> = [] // or none
-        if g.beside is .Some(t) { try { server.push(started(serving, t.server.needs, t.server.name, g.at)?) } catch { Halt { why, .. } => say_now(why) } }
+        if g.beside is .Some(t) { try {
+            // What it is made into is another one each time the server changes.
+            let made = t.made("${g.at}/${t.server_in}", g.at)?
+            server.push(started(serving.map { w => w.replace("«made»", made) }, t.server.needs, t.server.name, g.at)?)
+        } catch { Halt { why, .. } | given.english.Stopped { why } => say_now(why), std.sys.IoError { path, .. } => say_now("$path can't be read or written.") } }
         end = if g.beside.is_some() && server.is_empty() { .ServerEnded } else { g.watched(mut child, mut server, p) }
         for s in move server { std.sys.IoChild.abort(move s) }
     }

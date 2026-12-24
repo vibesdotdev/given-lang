@@ -1,0 +1,84 @@
+namespace app.server
+
+// Where everything is kept: one SQLite file, which only this server has open. A change is in the file, all of it, before anyone is told that
+// it is made. The file is the same as the one that Given's server in TypeScript keeps, so one can take over from the other.
+
+const NO_CLOCK: str = "PRAGMA locking_mode = EXCLUSIVE; PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL"
+
+fn cell(r: bsqlite.OutRow, names: Vec<str>, name: str) -> Option<bsqlite.OwnedVal> { if names.find_index({ n => n == name }) is .Some(i) { if i < r.vals.len() { return .Some(r.vals[i].clone()) } }; .None }
+/// A line of a table, with what its columns are called.
+struct Line { names: Vec<str>, of: bsqlite.OutRow }
+fn whole_in(r: Line, name: str, list: str) -> i64 fails { Odd } { match cell(r.of, r.names, name) ?? .Null { .Int(n) => n, .Null => 0, _ => fail odd_in(r, name, list) } }
+fn words_in(r: Line, name: str, list: str) -> str fails { Odd } { match cell(r.of, r.names, name) ?? .Null { .Text(b) => std.text.from_utf8_slice(b) ?? { fail odd_in(r, name, list) }, .Null => "", _ => fail odd_in(r, name, list) } }
+/// What was kept under other sentences can be of another kind by now, and nothing here could go by that.
+fn odd_in(r: Line, name: str, list: str) -> Odd { Odd { what: "It has a \"$name\" of ${whole_in(r, "id", list) ?? 0} in $list that is not what the sentences say now. Change it there, or start with another file" } }
+
+fn lines(mut db: bsqlite.Database, table: str) -> Vec<Line> needs { std.sys.Fs } fails { bsqlite.Error } {
+    let names = columns(mut db, table)?
+    let out: Vec<Line> = []
+    for r in db.query("SELECT ${std.text.join(names.map { n => as_name(n) }, ", ")} FROM ${as_name(table)} ORDER BY id")?.rows { out.push(Line { names: names.clone(), of: r.clone() }) }
+    out
+}
+fn as_name(s: str) -> str { "\"${s.replace("\"", "\"\"")}\"" }
+/// What the columns of a table are called, and none when it isn't there.
+fn columns(mut db: bsqlite.Database, table: str) -> Vec<str> needs { std.sys.Fs } fails { bsqlite.Error } {
+    if db.query_params("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", [bsqlite.OwnedVal.text(table)])?.rows.is_empty() { return [] }
+    db.query("SELECT * FROM ${as_name(table)} LIMIT 0")?.columns.map { c => c.name.clone() }
+}
+/// Makes the tables that aren't there, and the columns that a new sentence asks for. AUTOINCREMENT is what keeps an id from being used twice.
+fn ready(mut db: bsqlite.Database) needs { std.sys.Fs } fails { bsqlite.Error } {
+    let _ = db.exec(NO_CLOCK)?
+    let start = app.World {}
+    «each t in logic.things»
+    let has = columns(mut db, «dollars quoted t.list.name»)?
+    if has.is_empty() {
+        let _ = db.exec(r#"CREATE TABLE "«t.list.name»" (id INTEGER PRIMARY KEY AUTOINCREMENT«each f in t.fields», "«snake f.name»" «show f as column» NOT NULL DEFAULT «show f as blank»«end»)"#)?
+        keep_«snake t.name»(mut db, [], start.«snake t.list.name»)?
+    }
+    «if t.fields»
+    else {
+        «each f in t.fields»
+        if !has.contains(«dollars quoted snake f.name») { let _ = db.exec(r#"ALTER TABLE "«t.list.name»" ADD COLUMN "«snake f.name»" «show f as column» NOT NULL DEFAULT «show f as blank»"#)? }
+        «end»
+    }
+    «end»
+    «end»
+}
+/// Everything that is kept, with the highest id that there ever was of each.
+fn load(mut db: bsqlite.Database, lowest: bool) -> app.World needs { std.sys.Fs } fails { bsqlite.Error, Odd } {
+    let w = app.World { lowest }
+    «each t in logic.things»
+    w.«snake t.list.name» = []
+    for r in lines(mut db, «dollars quoted t.list.name»)? {
+        let x = app.«pascal t.name» { id: whole_in(r, "id", «dollars quoted t.list.name»)?.to_u64() }
+        «each f in t.fields»
+        x.«snake f.name» = «show f as from»
+        «end»
+        w.«snake t.list.name».push(move x)
+    }
+    w.last_«snake t.name» = highest(mut db, «dollars quoted t.list.name»)?
+    «end»
+    w
+}
+fn highest(mut db: bsqlite.Database, table: str) -> u64 needs { std.sys.Fs } fails { bsqlite.Error } {
+    let r = db.query_params("SELECT seq FROM sqlite_sequence WHERE name = ?", [bsqlite.OwnedVal.text(table)])?
+    if r.cell(0, 0) is .Some(v) { if v is .Int(n) { return n.to_u64() } }
+    0
+}
+/// Writes what is different, all of it or nothing.
+fn keep(mut db: bsqlite.Database, was: app.World, now: app.World) needs { std.sys.Fs } fails { bsqlite.Error } {
+    db.transaction_immediate(|mut db: bsqlite.Database| {
+        «each t in logic.things»
+        keep_«snake t.name»(mut db, was.«snake t.list.name», now.«snake t.list.name»)?
+        «end»
+    })?
+}
+«each t in logic.things»
+fn keep_«snake t.name»(mut db: bsqlite.Database, was: Vec<app.«pascal t.name»>, now: Vec<app.«pascal t.name»>) needs { std.sys.Fs } fails { bsqlite.Error } {
+    for x in was { if !(now.any { y => y.id == x.id }) { let _ = db.exec_params(r#"DELETE FROM "«t.list.name»" WHERE id = ?"#, [.Int(x.id.to_i64())])? } }
+    for x in now {
+        if was.find_index({ y => y.id == x.id }) is .Some(at) { if was[at] == x { continue } }
+        let _ = db.exec_params(r#"INSERT INTO "«t.list.name»" (id«each f in t.fields», "«snake f.name»"«end») VALUES (?«each f in t.fields», ?«end») ON CONFLICT (id) DO «if t.fields»UPDATE SET «each f in t.fields»"«snake f.name»" = excluded."«snake f.name»"«between», «end»«else»NOTHING«end»"#, [.Int(x.id.to_i64())«each f in t.fields», «show f as into»«end»])?
+    }
+}
+«end»

@@ -1,0 +1,41 @@
+# What is around the rules when Blood is a server. The rules themselves are still written by Given: see "inside" in target.json.
+
+# In a text of Blood's, $ starts a name.
+form.dollars = {"$": "$$"}
+
+# A field read from what was said, y, and written to JSON from x.
+read.flag = flag(y)?
+read.number = number(y)?
+read.ref = id_of(y)?
+read.date = day(y)?
+read.choice = «snake t.name»_«snake name»_of(y)?
+read = text(y)?
+write.flag = out.push_str(if x.«snake name» { "true" } else { "false" })
+write.number = out.push_i64(x.«snake name»)
+write.ref = out.push_u64(x.«snake name»)
+write.choice = std.json.push_str(mut out, «snake t.name»_«snake name»_text(x.«snake name»))
+write = std.json.push_str(mut out, x.«snake name»)
+
+# And as SQLite has it, r being a line that was read.
+column.text = TEXT
+column.date = TEXT
+column.choice = TEXT
+column = INTEGER
+blank.flag = «if blank»1«else»0«end»
+blank.number = «blank»
+blank.ref = 0
+blank = '«sql blank»'
+form.sql = {"'": "''"}
+into.flag = .Int(if x.«snake name» { 1 } else { 0 })
+into.number = .Int(x.«snake name»)
+into.ref = .Int(x.«snake name».to_i64())
+into.choice = bsqlite.OwnedVal.text(«snake t.name»_«snake name»_text(x.«snake name»))
+into = bsqlite.OwnedVal.text(x.«snake name»)
+from.flag = whole_in(r, «dollars quoted snake name», «dollars quoted t.list.name»)? != 0
+from.number = whole_in(r, «dollars quoted snake name», «dollars quoted t.list.name»)?
+from.ref = whole_in(r, «dollars quoted snake name», «dollars quoted t.list.name»)?.to_u64()
+from.choice = «snake t.name»_«snake f.name»_of(.Str { value: words_in(r, «dollars quoted snake name», «dollars quoted t.list.name»)? }) ?? { fail odd_in(r, «dollars quoted snake name», «dollars quoted t.list.name») }
+from = words_in(r, «dollars quoted snake name», «dollars quoted t.list.name»)?
+
+# Is x one of this list?
+inside = «if made»app.in_«snake name»(w, x)«else»true«end»

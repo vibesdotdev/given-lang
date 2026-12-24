@@ -1,0 +1,59 @@
+namespace app.server
+
+// Only for holding this server to the sentences: "given build" starts it with --try, and then it takes any situation, and any change that
+// no button asks for. A server that people use has none of it, as main.blood doesn't come here without that word.
+
+/// Everything there is, from what the checker says it should be.
+fn world_said(v: std.json.Value) -> app.World fails { Odd } {
+    let w = app.World { lowest: true }
+    «each t in logic.things»
+    w.«snake t.list.name» = []
+    for y in items(need(v, «dollars quoted t.list.name»)?)? {
+        let x = app.«pascal t.name» { id: id_of(need(y, "id")?)? }
+        fill_«snake t.name»(mut x, y)?
+        w.«snake t.list.name».push(move x)
+    }
+    «end»
+    w
+}
+/// All of it, shown or not.
+fn all_there_is(w: app.World) -> str {
+    let out = std.bytes.Bytes.new()
+    out.push_str("{\"world\":")
+    out.push_str(whole_world(w))
+    out.push_str(",\"sets\":{")
+    let first = true
+    «each s in logic.sets»
+    key(mut out, first, «dollars quoted s.name»)
+    first = false
+    put_ids(mut out, ids_in(w, «dollars quoted s.name»))
+    «end»
+    out.push_str("},\"numbers\":{")
+    first = true
+    «each n in logic.numbers»
+    key(mut out, first, «dollars quoted n.name»)
+    first = false
+    out.push_i64(app.«snake n.name»(w))
+    «end»
+    out.push_str("}}")
+    let _ = first
+    told(out)
+}
+/// A change as the checker says it.
+fn tried(mut w: app.World, a: std.json.Value) fails { app.Refused, Odd } {
+    match text(need(a, "do")?)? {
+        "add" => { let row = need(a, "row")?; does(mut w, "add", text(need(a, "set")?)?, id_of(need(row, "id")?)?, row)? }
+        "remove" => does(mut w, "remove", text(need(a, "set")?)?, id_of(need(a, "id")?)?, a)?
+        "set" => does(mut w, "set", text(need(a, "set")?)?, id_of(need(a, "id")?)?, need(a, "with")?)?
+        "press" => {
+            let nth: i64 = 0
+            «each b in logic.buttons»
+            if nth == number(need(a, "button")?)? { does(mut w, "press", «dollars quoted b.button.name», if member(a, "id") is .Some(id) { id_of(id) ?? 0 } else { 0 }, a)? }
+            nth += 1
+            «end»
+            let _ = nth
+        }
+        "tick" => on_time(mut w, id_of(need(a, "every")?)?)?
+        x => fail Odd { what: "Nothing here does \"$x\"." }
+    }
+}

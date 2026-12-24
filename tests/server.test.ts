@@ -1,7 +1,8 @@
 // A page made with one target, and a server made with another: what is built, what the server keeps, refuses and tells, and what goes wrong.
 import { afterEach, beforeAll, describe, expect, test } from 'bun:test'
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
+import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { copied, given, program } from './given'
 import { dir } from './helpers'
@@ -46,11 +47,11 @@ function place(text = SHOP, made = MADE, more: Record<string, string> = {}) {
   const at = dir()
   put(at, { 'app.given': text, 'app.build.given': made, ...SMALL })
   copied(resolve('targets/typescript'), join(at, 'shelf/typescript'))
-  copied(resolve('targets/svelte'), join(at, 'shelf/svelte'))
+  for (const t of ['svelte', 'blood']) copied(resolve('targets', t), join(at, 'shelf', t))
   put(at, more)
   const env = { GIVEN_HOME: join(at, 'home'), GIVEN_TARGETS: join(at, 'shelf') }
   const says = (...words: string[]) => given(words, at, env)
-  for (const t of ['typescript', 'small', 'svelte']) expect(says('add', t).err).toBe('')
+  for (const t of ['typescript', 'small', 'svelte', 'blood']) expect(says('add', t).err).toBe('')
   return { at, env, says }
 }
 const running: { kill(signal?: number): void; exited: Promise<number> }[] = []
@@ -63,8 +64,14 @@ const talk = (at: string) => {
   const ask = async (what: object, once: string = crypto.randomUUID(), headers: Record<string, string> = {}) => { const r = await fetch(`${at}/given/ask`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify({ ask: what, once }) }); return { status: r.status, ...((await r.json()) as Said) } }
   return { ask, add: (set: string, what: object) => ask({ do: 'add', set, with: what }), press: (button: string, id?: number) => ask({ do: 'press', button, id }), view: async () => ((await (await fetch(`${at}/given/view`)).json()) as Said).view }
 }
+type Server = { called: string; file: string; ways: string[]; how: (at: string, way?: string) => string[]; long: number }
+/** What each server is started by, when nothing else does it. One in Blood is a program, which takes minutes to make on a busy machine. */
+const SERVERS: Record<string, Server> = {
+  typescript: { called: 'TypeScript', file: 'serve.ts', ways: ['node', 'bun'], how: (_, way = 'node') => [way, 'server.mjs'], long: 1 },
+  blood: { called: 'Blood', file: 'server/main.blood', ways: ['itself'], how: (at) => [join(at, 'out/app/.given/made', readdirSync(join(at, 'out/app/.given/made')).find((f) => !f.includes('.'))!)], long: 10 },
+}
 /** The server alone, as it is started from its folder. */
-async function started(at: string, how: string[] = ['node', 'server.mjs']) {
+async function started(at: string, how: string[]) {
   const port = await free()
   const p = Bun.spawn([...how, String(port), '--data', '../../app.data'], { cwd: join(at, 'out/app'), stdout: 'ignore', stderr: 'pipe' })
   running.push(p)
@@ -73,38 +80,42 @@ async function started(at: string, how: string[] = ['node', 'server.mjs']) {
   return { url, ...talk(url) }
 }
 
-describe('a server in TypeScript', () => {
+const blood = Bun.which('blood') ?? (existsSync(join(homedir(), '.blood/bin/blood')) ? join(homedir(), '.blood/bin/blood') : undefined)
+if (blood) process.env.PATH = `${dirname(blood)}:${process.env.PATH}`
+else console.log('  A server in Blood is not tried, as Blood is not here.')
+for (const [name, made] of Object.entries(SERVERS)) describe.skipIf(name === 'blood' && !blood)(`a server in ${made.called}`, () => {
+  const start = (way?: string) => started(shop.at, made.how(shop.at, way))
   let shop: ReturnType<typeof place>
   let built: ReturnType<ReturnType<typeof place>['says']>
-  beforeAll(() => { shop = place(); built = shop.says('build', 'app.given') }, 120_000)
+  beforeAll(() => { shop = place(SHOP, MADE.replace('TypeScript', made.called)); built = shop.says('build', 'app.given') }, 120_000 * made.long)
   afterEach(end)
 
   test('is built beside a page, and together they are held to the sentences', () => {
     expect(built.out + built.err).toMatch(/together/)
     expect(built.out).toMatch(/together they behave as the sentences say in all \d+ changes tried/)
-    for (const f of ['small/page.txt', 'small/logic/given.ts', 'typescript/serve.ts', 'typescript/who.ts']) expect([f, existsSync(join(shop.at, 'out/app', f))]).toEqual([f, true])
+    for (const f of ['small/page.txt', 'small/logic/given.ts', `${name}/${made.file}`]) expect([f, existsSync(join(shop.at, 'out/app', f))]).toEqual([f, true])
     expect(existsSync(join(shop.at, 'out/app/small/logic/rules'))).toBe(false) // the page decides nothing
     const again = shop.says('build', 'app.given')
     expect(again.out).toMatch(/0 written/)
-  }, 120_000)
+  }, 120_000 * made.long)
 
   test('and its page are started by "given run", and a new sentence keeps what there is', async () => {
     const p = Bun.spawn([program, 'run', 'app.given'], { cwd: shop.at, env: { ...process.env, ...shop.env }, stdin: 'ignore', stdout: Bun.file(join(shop.at, 'said')), stderr: Bun.file(join(shop.at, 'wrong')) })
     running.push(p)
     const said = () => readFileSync(join(shop.at, 'said'), 'utf8') + readFileSync(join(shop.at, 'wrong'), 'utf8')
-    await until('an address', () => { if (p.exitCode !== null) throw new Error(said()); return /is at http/.test(said()) }, 60_000)
+    await until('an address', () => { if (p.exitCode !== null) throw new Error(said()); return /is at http/.test(said()) }, 60_000 * made.long)
     const at = /is at (http\S+)\//.exec(said())![1]!
     const s = talk(at)
     expect(await (await fetch(at)).text()).toContain('Add person')
     expect((await s.ask({ do: 'add', set: 'people', with: { name: 'Eve' } }, 'a', { origin: at })).done).toBe(true) // as a browser does, by way of the page's address
     expect((await s.add('people', { name: 'Ada' })).view.world.people).toHaveLength(2)
     appendFileSync(join(shop.at, 'app.given'), 'Each person in people has a "Forget" button to remove that person.\n')
-    await until('a server that knows the button', async () => { await Bun.sleep(500); return (await s.press('forget person', 1).catch(() => undefined))?.done }, 150_000)
+    await until('a server that knows the button', async () => { await Bun.sleep(500); return (await s.press('forget person', 1).catch(() => undefined))?.done }, 150_000 * made.long)
     expect((await s.view()).world.people!.map((r) => r.name)).toEqual(['Ada'])
-  }, 240_000)
+  }, 240_000 * made.long)
 
   test('adds, refuses in the words of the sentences, and does nothing twice', async () => {
-    const s = await started(shop.at)
+    const s = await start()
     const [ada] = (await s.view()).world.people!
     const one = { do: 'add', set: 'repairs', with: { bike: 'Red', price: 5, person: ada!.id } }
     expect((await s.ask(one, 'x')).done).toBe(true)
@@ -119,7 +130,7 @@ describe('a server in TypeScript', () => {
   }, 60_000)
 
   test('only sends what the page shows, and only does what the page has something for', async () => {
-    const s = await started(shop.at)
+    const s = await start()
     const view = await s.view()
     expect(JSON.stringify(view)).not.toMatch(/damage|done/)
     expect(view.world.repairs!.map((r) => r.id).sort()).toEqual([...view.sets['open repairs']!].sort()) // and not the finished one
@@ -131,7 +142,7 @@ describe('a server in TypeScript', () => {
   }, 60_000)
 
   test('answers no other site, and no other name for this computer', async () => {
-    const s = await started(shop.at)
+    const s = await start()
     const add = { do: 'add', set: 'people', with: { name: 'Mallory' } }
     expect(await s.ask(add, 'a', { origin: 'https://example.com' })).toMatchObject({ status: 403 })
     expect(await s.ask(add, 'b', { 'sec-fetch-site': 'cross-site' })).toMatchObject({ status: 403 })
@@ -143,7 +154,7 @@ describe('a server in TypeScript', () => {
   }, 60_000)
 
   test('tells every open page', async () => {
-    const s = await started(shop.at)
+    const s = await start()
     const stop = new AbortController()
     let heard = ''
     void (async () => { for await (const part of (await fetch(`${s.url}/given/changes`, { signal: stop.signal })).body!.pipeThrough(new TextDecoderStream() as never) as unknown as AsyncIterable<string>) heard += part })().catch(() => {})
@@ -160,28 +171,29 @@ describe('a server in TypeScript', () => {
   test('what people put in it is not in "out", and stays when that goes away', async () => {
     expect(readFileSync(join(shop.at, 'said'), 'utf8')).toContain('What people put in it is kept in app.data/, and never in out/.')
     expect([existsSync(join(shop.at, 'app.data/app.sqlite')), existsSync(join(shop.at, 'out/app/app.sqlite')), readFileSync(join(shop.at, 'app.data/.gitignore'), 'utf8')]).toEqual([true, false, expect.stringMatching(/kept in this folder[^]*\n\*\n/)])
-    const before = await (await started(shop.at)).view()
+    const before = await (await start()).view()
     await end()
-    const server = readFileSync(join(shop.at, 'out/app/server.mjs'), 'utf8')
+    const server = name === 'typescript' && readFileSync(join(shop.at, 'out/app/server.mjs'), 'utf8')
     rmSync(join(shop.at, 'out'), { recursive: true })
     expect(shop.says('build', 'app.given').err).toBe('')
-    writeFileSync(join(shop.at, 'out/app/server.mjs'), server) // which "given run" makes again
-    expect(await (await started(shop.at)).view()).toEqual(before)
+    if (server) writeFileSync(join(shop.at, 'out/app/server.mjs'), server) // which "given run" makes again
+    expect(await (await start()).view()).toEqual(before)
     await end()
+    if (!server) return
     // It was kept in out/ once. That is found, also what was only in the journal.
     for (const f of ['app.sqlite', 'app.sqlite-wal']) if (existsSync(join(shop.at, 'app.data', f))) renameSync(join(shop.at, 'app.data', f), join(shop.at, 'out/app', f))
     rmSync(join(shop.at, 'app.data/app.sqlite-shm'), { force: true })
-    expect(await (await started(shop.at)).view()).toEqual(before)
-  }, 150_000)
+    expect(await (await start()).view()).toEqual(before)
+  }, 150_000 * made.long)
 
-  for (const how of [['node'], ['bun']]) test(`keeps everything, and never uses an id again, with ${how}`, async () => {
-    const x = await started(shop.at, [...how, 'server.mjs'])
+  for (const way of made.ways) test(`keeps everything, and never uses an id again, by ${way}`, async () => {
+    const x = await start(way)
     const before = await x.view()
     await x.add('repairs', { bike: 'Last', price: 2, person: 2 })
     const last = Math.max(...(await x.view()).sets['open repairs']!)
     expect((await x.press('scrap repair', last)).done).toBe(true)
     await end() // killed, and not asked to stop
-    const y = await started(shop.at, [...how, 'server.mjs'])
+    const y = await start(way)
     expect(await y.view()).toEqual(before)
     await y.add('repairs', { bike: 'Next', price: 2, person: 2 })
     const next = Math.max(...(await y.view()).sets['open repairs']!)
@@ -190,12 +202,12 @@ describe('a server in TypeScript', () => {
   }, 60_000)
 
   test('refuses a sum that is too big to be right', async () => {
-    const s = await started(shop.at)
+    const s = await start()
     for (const id of (await s.view()).sets['open repairs']!) await s.press('scrap repair', id)
     expect((await s.add('repairs', { bike: 'Gold', price: Number.MAX_SAFE_INTEGER, person: 2 }))).toMatchObject({ refused: 'That makes a number too big to go on with.' }) // with the finished one
   }, 60_000)
 
-  test('and its page are TypeScript without a mistake', () => {
+  test.skipIf(name !== 'typescript')('and its page are TypeScript without a mistake', () => {
     put(shop.at, { 'tsconfig.json': JSON.stringify({ compilerOptions: { target: 'esnext', module: 'preserve', strict: true, noUncheckedIndexedAccess: true, noUnusedLocals: true, lib: ['esnext', 'dom', 'dom.iterable'], types: ['node'], typeRoots: [resolve('node_modules/@types')], noEmit: true }, include: ['out/app/typescript/**/*.ts', 'out/app/small/logic/**/*.ts'] }) })
     const p = Bun.spawnSync([process.execPath, 'x', '--package', 'typescript@6.0.3', 'tsc', '-p', shop.at])
     expect(p.stdout.toString()).toBe('')

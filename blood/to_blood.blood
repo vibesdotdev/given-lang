@@ -60,15 +60,7 @@ fn Spec.button_name(s: Spec, at: u64) -> str {
     "$name${std.text.upper(plainly(slug(s.buttons[at].n), true, ""))}${if nth > 0 { "$nth" } else { "" }}"
 }
 fn Spec.press_name(s: Spec, at: u64) -> str {
-    let name = s.button_name(at)
-    if name.starts_with("press") { name = cut(name, 5, name.len) }
-    let b: [u8] = name
-    let out = std.bytes.Bytes.new()
-    for i in 0..b.len {
-        if i > 0 && b[i] >= 'A' && b[i] <= 'Z' && alnum(b[i - 1]) && !(b[i - 1] >= 'A' && b[i - 1] <= 'Z') { out.push_byte('_') }
-        out.push_byte(b[i])
-    }
-    "press_${std.text.lower(std.text.from_utf8_lossy(out))}"
+    "press_${snake(apart(s.button_name(at)))}" // the name that patterns have for it
 }
 /// "I am admin" is i_am_admin.
 fn Spec.my_name(s: Spec, p: Pred) -> str {
@@ -97,6 +89,8 @@ fn lit_of(v: Lit, choice: bool) -> str {
         .Text { value } => if choice { ".${pascal(value)}" } else { quoted(value) }
     }
 }
+/// Adding and the like is asked of sums.blood, which never lets a number get so big that Blood stops the whole program.
+fn worked(op: given.Op, a: str, b: str) -> str { "${match op { .Plus => "plus", .Minus => "minus", _ => "times" }}($a, $b)" }
 fn sign_of(op: given.Op) -> str { match op { .Eq => "==", .Ne => "!=", .Gt => ">", .Lt => "<", .Ge => ">=", .Le => "<=", .Plus => "+", .Minus => "-", .Times => "*" } }
 fn indent(s: str, by: str) -> str { "$by${s.replace("\n", "\n$by")}" }
 fn Spec.doc(s: Spec, m: Meaning) -> str { "/// ${s.say(m)}\n" }
@@ -167,7 +161,7 @@ fn Writer.expr(mut w: Writer, e: Expr, world: str, names: Vec<CodeName>, mut fin
         .Not { of } => "!(${w.is_so(of, world, names)})"
         .Divides { by, of } => "(${w.expr(of, world, names, mut finds, false)}) % $by == 0"
         .Two { op, a, b } => {
-            if op == .Plus || op == .Minus || op == .Times { let x = w.expr(a, world, names, mut finds, false); return "($x ${sign_of(op)} ${w.expr(b, world, names, mut finds, false)})" }
+            if op == .Plus || op == .Minus || op == .Times { let x = w.expr(a, world, names, mut finds, false); return worked(op, x, w.expr(b, world, names, mut finds, false)) }
             let ka = chosen(w.kind(a, names))
             let kb = chosen(w.kind(b, names))
             let x = w.expr(a, world, names, mut finds, kb && !ka)
@@ -247,9 +241,9 @@ fn Writer.wrong(mut w: Writer, l: Limit) -> str {
 }
 fn Writer.put(w: Writer, how: How, t: Thing, f: Field, at: str, value: str) -> str {
     let name = snake(f.name)
-    if !w.spec.limited(t, f) { return "$at.$name ${match how { .Up => "+=", .Down => "-=", .To => "=" }} $value" }
-    let from = match how { .Up => "$at.$name + ", .Down => "$at.$name - ", .To => "" }
-    "let next = $from$value\n${changing(t, f, at, "next")}\n$at.$name = move next"
+    let becomes = match how { .Up => worked(.Plus, "$at.$name", value), .Down => worked(.Minus, "$at.$name", value), .To => value.clone() }
+    if !w.spec.limited(t, f) { return "$at.$name = $becomes" }
+    "let next = $becomes\n${changing(t, f, at, "next")}\n$at.$name = move next"
 }
 fn Writer.effect(mut w: Writer, e: Effect, it: str, i: u64, about: Option<Thing>) -> str {
     let names: Vec<CodeName> = if about is .Some(a) { both(it, a, it, a) } else { [] }
@@ -354,6 +348,33 @@ fn each_named(all: Vec<Own<Meaning>>) -> Vec<Ruled> {
     out
 }
 
+fn has_number(t: Thing) -> bool { t.fields.any { f => f.kind == .Number } }
+/// Are there numbers that could get too big?
+fn Spec.has_sums(s: Spec) -> bool { s.numbers.any { n => !n.m.sum.is_empty() } || (s.things.any { t => has_number(t) }) }
+const SUMS: str = "// Whole numbers are exact up to 9007199254740991 in every language here. A sum that goes beyond that becomes one that is too big, whatever is
+// done with it after that, and whoever asked for the change hears that. Blood itself would stop the whole program.
+
+const MOST: i64 = 9007199254740991
+/// Two of these can still be added up.
+const FAR: i64 = 4611686018427387903
+
+pub fn too_big(n: i64) -> bool { n > MOST || n < -MOST }
+fn within(n: i64) -> i64 { if n > FAR { FAR } else if n < -FAR { -FAR } else { n } }
+pub fn plus(a: i64, b: i64) -> i64 {
+    if a <= -FAR || a >= FAR { return within(a) }
+    if b <= -FAR || b >= FAR { return within(b) }
+    let n = a + b
+    if too_big(a) || too_big(b) || too_big(n) { if n < 0 { -FAR } else { FAR } } else { n }
+}
+pub fn minus(a: i64, b: i64) -> i64 { plus(a, -within(b)) }
+pub fn times(a: i64, b: i64) -> i64 {
+    if a == 0 || b == 0 { return 0 }
+    let over = if a < 0 { -within(a) } else { within(a) }
+    let by = if b < 0 { -within(b) } else { within(b) }
+    let n = if over > MOST / by { FAR } else { over * by }
+    if (a < 0) != (b < 0) { -n } else { n }
+}
+"
 fn trimmed(text: str) -> str { "${std.text.trim_end(text)}\n" }
 pub fn Spec.in_blood(s: Spec) -> Vec<File> {
     let out: Vec<File> = []
@@ -375,15 +396,16 @@ pub fn Spec.in_blood(s: Spec) -> Vec<File> {
     for v in s.numbers {
         let t = s.table(v.m.of.from)
         let w = Writer { spec: s.clone() }
-        let of: Vec<str> = []
-        for f in v.m.sum { of.push("x.${snake(f)}") }
-        out.push(File { path: "numbers/${snake(v.m.name)}.blood", text: "$NS${s.doc(.Number { m: v.m.clone() })}pub fn ${snake(v.m.name)}(w: World) -> i64 {\n    let sum: i64 = 0\n    for x in w.${snake(t.plural)} { if ${w.some(v.m.of, "w", "x", "x", .None)} { sum += ${if of.is_empty() { "1" } else { std.text.join(of, " * ") }} } }\n    sum\n}\n" })
+        let of = ""
+        for f in v.m.sum { of = if of.is_empty() { "x.${snake(f)}" } else { worked(.Times, of, "x.${snake(f)}") } }
+        out.push(File { path: "numbers/${snake(v.m.name)}.blood", text: "$NS${s.doc(.Number { m: v.m.clone() })}pub fn ${snake(v.m.name)}(w: World) -> i64 {\n    let sum: i64 = 0\n    for x in w.${snake(t.plural)} { if ${w.some(v.m.of, "w", "x", "x", .None)} { ${if of.is_empty() { "sum += 1" } else { "sum = ${worked(.Plus, "sum", of)}" }} } }\n    sum\n}\n" })
     }
     if s.me is .Some(me) {
         out.push(File { path: "me.blood", text: "$NS${s.doc(.Me { thing: me.0.clone() })}/// The id of whoever is asking, or 0 for nobody.\npub fn who(w: World) -> u64 { if has_${snake(s.users().plural)}(w, w.me) { w.me } else { 0 } }\n" })
     }
     s.shared_files(mut out)
     for r in s.ruled(false) { out.push(File { path: "rules/${r.fn_name}.blood", text: s.rule_file(r) }) }
+    if s.has_sums() { out.push(File { path: "sums.blood", text: "$NS$SUMS" }) }
     out.push(File { path: "settle.blood", text: s.settle_file(things) })
     out.push(File { path: "changes.blood", text: s.changes_file(things) })
     let shown: Vec<str> = []
@@ -408,6 +430,8 @@ fn Spec.world_file(s: Spec, things: Vec<Thing>) -> str {
         }
         fields.push("    pub ${snake(t.plural)}: Vec<${pascal(t.name)}> = $start,\n")
     }
+    for t in things { fields.push("    pub last_${snake(t.name)}: u64 = 0, // the highest id that one of the ${t.plural} ever had, as no id is given twice\n") }
+    fields.push("    pub lowest: bool = false, // gives the lowest id that is free, which only holding this to the checker needs\n")
     if s.me.is_some() { fields.push("    pub me: u64 = 0, // whoever is asking for a change, or 0 for nobody\n") }
     "$NS/// Everything the program remembers.\n@derive(Eq, Hash, Show)\npub struct World {\n$fields}\n\n/// A sentence said no, so nothing was changed. `why` is for whoever asked, and `statement` is the number of the sentence.\n@derive(Eq, Show)\npub struct Refused { pub why: str, pub statement: str }\n"
 }
@@ -429,21 +453,23 @@ pub fn has_$many(w: World, id: u64) -> bool {
     false
 }
 
-/// The lowest id that is not taken.
+/// The id that the next one gets.
 pub fn next_$one(w: World) -> u64 {
-    let id: u64 = 1
-    while has_$many(w, id) { id += 1 }
+    let id = if w.lowest { 1 } else { w.last_$one + 1 }
+    if w.lowest { while has_$many(w, id) { id += 1 } } else { for x in w.$many { if x.id >= id { id = x.id + 1 } } }
     id
 }
 
 priv fn put_$one(mut w: World, move x: $T) fails { Refused } {
     may_add_$one(w, x)?
+    if x.id > w.last_$one { w.last_$one = x.id }
     w.$many.push(move x)
     w.$many.sort_by { (a: $T, b: $T) -> Ordering => a.id.cmp(b.id) }
 }
 
 priv fn drop_$one(mut w: World, id: u64) fails { Refused } {
     for x in w.$many { if x.id == id { may_remove_$one(w, x)? } }
+    if id > w.last_$one && has_$many(w, id) { w.last_$one = id }
     w.$many.retain { x => x.id != id }
 }
 "
@@ -538,6 +564,10 @@ fn Spec.settle_file(s: Spec, things: Vec<Thing>) -> str {
         if r.m is .Rule(_) { rules.push("        ${r.fn_name}(was, base, mut now)?\n") }
         if r.m is .Refuse(_) { allow.push("    let old_${r.fn_name} = ${r.fn_name}(first)\n    for id in ${r.fn_name}(now) { if !old_${r.fn_name}.contains(id) { fail Refused { why: ${quoted(s.tells_of(r))}, statement: ${quoted(r.n)} } } }\n") }
     }
+    let big = ""
+    for t in things { if has_number(t) { big.push("    for x in now.${snake(t.plural)} { if ${std.text.join((t.fields.filter { f => f.kind == .Number }).map { f => "too_big(x.${snake(f.name)})" }, " || ")} { fail Refused { why: TOO_BIG, statement: \"\" } } }\n") } }
+    for n in s.numbers { if !n.m.sum.is_empty() { big.push("    if too_big(${snake(n.m.name)}(now)) { fail Refused { why: TOO_BIG, statement: \"\" } }\n") } }
+    if !big.is_empty() { may.push("const TOO_BIG: str = \"That makes a number too big to go on with.\"\n") }
     let lost: Vec<str> = []
     let w = Writer { spec: s.clone() }
     for t in things { for f in t.fields { if f.kind == .Ref {
@@ -556,7 +586,7 @@ $first    let was = move start
 $rules        if now == base { break }
         was = move base
     }
-$allow${if s.me.is_some() { "    if who(now) == 0 { now.me = 0 }\n" } else { "" }}}
+$big$allow${if s.me.is_some() { "    if who(now) == 0 { now.me = 0 }\n" } else { "" }}}
 
 ${std.text.join(lost, "\n")}"
 }
@@ -581,6 +611,21 @@ fn Spec.changes_file(s: Spec, things: Vec<Thing>) -> str {
                 "    for i in 0..now.$many.len() {\n        if now.$many[i].id != id { continue }\n${indent(changing(t, f, "now.$many[i]", "value"), "        ")}\n        now.$many[i].$name = value${copied(f)}\n    }\n"
             } else { "    for i in 0..now.$many.len() { if now.$many[i].id == id { now.$many[i].$name = value${copied(f)} } }\n" }))
         }
+    }
+    for t in things {
+        if t.fields.is_empty() { continue }
+        let many = snake(t.plural)
+        let body = ""
+        for f in t.fields {
+            let name = snake(f.name)
+            if s.is_settled(t.name, f.name) {
+                for r in s.ruled(true) { if r.m is .Guard(m) { if m.settled && m.thing == t.name && m.field == .Some(f.name.clone()) { body.push("        if old.$name != to.$name { fail Refused { why: ${quoted(s.tells_of(r))}, statement: ${quoted(r.n)} } }\n") } } }
+                continue
+            }
+            if s.limited(t, f) { body.push("        if old.$name != to.$name { may_change_${snake(t.name)}(now, old, \"${f.name}\")? }\n") }
+            body.push("        now.$many[i].$name = to.$name${copied(f)}\n")
+        }
+        all.push("/// Several fields at once.\n${a_change("pub fn World.change_${snake(t.name)}(mut w: World, id: u64, move to: ${pascal(t.name)}) fails { Refused }", "    for i in 0..now.$many.len() {\n        if now.$many[i].id != id { continue }\n        let old = now.$many[i].clone()\n$body    }\n")}")
     }
     for o in s.outsides {
         let t = s.named(o.m.thing)

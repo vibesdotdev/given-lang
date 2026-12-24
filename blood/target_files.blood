@@ -38,7 +38,8 @@ pub fn made_from(targets: Vec<(str, Vec<File>)>, own: Vec<File>, facts: given.pa
             } } }
             let wrote: Vec<std.json.Value> = []
             let instead = side == .Page && given.has(all, "asking")
-            for f in given.items(given.need(all, if instead { "asking" } else { "files" })?)? { wrote.push(f.clone()) }
+            let which = if instead { "asking" } else { "files" }
+            if given.has(all, which) || !(given.has(all, "inside") && side == .Server) { for f in given.items(given.need(all, which)?)? { wrote.push(f.clone()) } }
             if side == .Server && i == 0 { for f in given.items(given.need(given.need(all, "serve")?, "files")?)? { wrote.push(f.clone()) } }
             for f in wrote {
                 if (i > 0 || side == .Server) && given.has(f, "alone") { continue }

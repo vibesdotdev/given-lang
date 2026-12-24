@@ -1,0 +1,146 @@
+namespace app.server
+
+// What a page may ask for, which is what it has forms, boxes and buttons for, and what becomes of it. How it is asked is in design/targets/server.md of Given.
+
+/// The answer, as far as it isn't the view that goes with each of them. `now`: everything there is after it, if anything changed.
+struct Answer { status: u16, says: str, now: Option<app.World> = .None }
+fn cannot(why: str) -> Answer { Answer { status: 400, says: "\"cannot\":${as_json(why)}" } }
+fn gone() -> Answer { Answer { status: 409, says: "\"gone\":${as_json(«dollars quoted seam.words.gone»)}" } }
+fn over(why: str) -> Answer { Answer { status: 409, says: "\"over\":${as_json(why)}" } }
+fn refused(r: app.Refused) -> Answer { Answer { status: 409, says: "\"refused\":${as_json(r.why)},\"statement\":${as_json(r.statement)}" } }
+
+/// Forms: only these fields can be said of something new.
+struct Form { list: str, fields: Vec<str> }
+fn forms() -> Vec<Form> { [«each a in seam.adds»Form { list: «dollars quoted a.set.name», fields: [«each f in a.fields»«dollars quoted f.name»«between», «end»] }«between», «end»] }
+/// Boxes beside each of a list. `only`: the ones that have it, when that isn't all of them, and `over` what to say of one that hasn't any more.
+struct Box { list: str, field: str, only: str, over: str }
+fn boxes() -> Vec<Box> { [«each c in seam.changes»Box { list: «dollars quoted c.set.name», field: «dollars quoted c.field.name», only: «if c.only»«dollars quoted c.only.name»«else»""«end», over: «dollars quoted c.over» }«between», «end»] }
+/// Buttons. `beside`: the ones that have it, and `list` all of their kind.
+struct Press { name: str, list: str, beside: str, over: str }
+fn presses() -> Vec<Press> { [«each p in seam.presses»Press { name: «dollars quoted p.button.name», «if p.set»list: «dollars quoted p.set.of.name», beside: «dollars quoted p.set.name»«else»list: "", beside: ""«end», over: «dollars quoted p.over» }«between», «end»] }
+
+«each t in logic.things»
+«if t.single»
+«else»
+fn add_«snake t.name»(mut w: app.World, with: std.json.Value, id: u64) fails { app.Refused, Odd } {
+    let x = app.«pascal t.name» { id: if id == 0 { app.next_«snake t.name»(w) } else { id } }
+    fill_«snake t.name»(mut x, with)?
+    w.add_«snake t.name»(move x)?
+}
+«end»
+fn change_«snake t.name»(mut w: app.World, id: u64, with: std.json.Value) fails { app.Refused, Odd } {
+    let .Some(at) = w.«snake t.list.name».find_index({ x => x.id == id }) else { return }
+    let x = w.«snake t.list.name»[at].clone()
+    fill_«snake t.name»(mut x, with)?
+    w.change_«snake t.name»(id, move x)?
+}
+«end»
+/// Makes a change by the names that the sentences have, whoever is asking for it. `id` of something new: 0 for the next one there is.
+fn does(mut w: app.World, what: str, set: str, id: u64, with: std.json.Value) fails { app.Refused, Odd } {
+    «each t in logic.things»
+    if set == «dollars quoted t.list.name» {
+        «if t.single»
+        «else»
+        if what == "add" { return add_«snake t.name»(mut w, with, id)? }
+        if what == "remove" { return w.remove_«snake t.name»(id)? }
+        «end»
+        if what == "set" { return change_«snake t.name»(mut w, id, with)? }
+    }
+    «end»
+    «each b in logic.buttons»
+    if what == "press" && set == «dollars quoted b.button.name» { return w.press_«snake b.button.name»(«if b.set»id«end»)? }
+    «end»
+    fail Odd { what: "Nothing here does $what $set." }
+}
+
+/// What was said, held to the fields that can be said here. What they can't see is a link to nothing, as it is after that was removed.
+fn values(all: app.World, by: u64, set: str, with: std.json.Value, fields: Vec<str>) -> std.json.Value fails { Odd } {
+    let .Object { keys, values } = with else { fail Odd { what: "\"with\" has to say what each field is." } }
+    let out = std.buf.new<std.json.Value>()
+    for i in 0..keys.len() {
+        if !fields.contains(keys[i]) { fail Odd { what: "${as_json(keys[i])} can't be said here." } }
+        let to = ""
+        «each t in logic.things»
+        «each f in t.fields»
+        «if f.to»
+        if set == «dollars quoted t.list.name» && keys[i] == «dollars quoted f.name» { to = «dollars quoted f.to.name» }
+        «end»
+        «end»
+        «end»
+        let one = values[i].clone()
+        if !to.is_empty() { if !reaches(all, by, to, id_of(one) ?? 0) { let _ = id_of(one)?; one = json_of(std.bytes.of_str("0"))? } }
+        std.buf.push(mut out, move one)
+    }
+    .Object { keys: keys.clone(), values: move out }
+}
+/// Only what the page has a form, a box or a button for can be asked for, by whoever can see what it is about. `next`: the id of what is new, or 0.
+fn answered(all: app.World, by: u64, ask: std.json.Value, next: u64) -> Answer {
+    let as_them = as_person(all, by)
+    let now = as_them.clone()
+    try {
+        let what = text(need(ask, "do")?)?
+        if what == "add" {
+            let set = text(need(ask, "set")?)?
+            let fields: Vec<str> = []
+            let any = false
+            for f in forms() { if f.list == set { any = true; for x in f.fields { fields.push(x.clone()) } } }
+            if any {
+                let with = values(all, by, set, need(ask, "with")?, fields)?
+                does(mut now, what, set, next, with)?
+                return done(all, now, by)
+            }
+        }
+        if what == "set" {
+            let set = text(need(ask, "set")?)?
+            let its = boxes().filter { b => b.list == set }
+            if !its.is_empty() {
+                let with = values(all, by, set, need(ask, "with")?, its.map { b => b.field.clone() })?
+                let id = id_of(need(ask, "id")?)?
+                if !reaches(all, by, set, id) { return gone() }
+                if with is .Object { keys, .. } { for i in 0..keys.len() {
+                    let mine = its.filter { b => b.field == keys[i] }
+                    if !(mine.any { b => b.only.is_empty() || ids_in(as_them, b.only).contains(id) }) { return over(mine[0].over) }
+                } }
+                does(mut now, what, set, id, with)?
+                return done(all, now, by)
+            }
+        }
+        if what == "press" {
+            let name = text(need(ask, "button")?)?
+            for p in presses() {
+                if p.name != name { continue }
+                let id: u64 = 0
+                if !p.list.is_empty() {
+                    id = id_of(need(ask, "id")?)?
+                    if !reaches(all, by, p.list, id) { return gone() }
+                    if !ids_in(as_them, p.beside).contains(id) { return if p.over.is_empty() { gone() } else { over(p.over) } }
+                }
+                does(mut now, what, name, id, ask)?
+                return done(all, now, by)
+            }
+        }
+        cannot("The page has nothing that asks for this.")
+    } catch {
+        app.Refused { why, statement } => refused(app.Refused { why, statement })
+        Odd { what } => cannot(what)
+    }
+}
+/// Of what went away, only what they could see is said.
+fn done(was: app.World, now: app.World, by: u64) -> Answer {
+    let gone = ""
+    for l in sees(was, by) { let left = ids_in(now, l.list); for id in l.ids { if !left.contains(id) { gone.push("${if gone.is_empty() { "" } else { "," }}{\"set\":${as_json(l.list)},\"id\":$id}") } } }
+    let kept = as_person(now, 0)
+    Answer { status: 200, says: "\"done\":true${if gone.is_empty() { "" } else { ",\"removed\":[$gone]" }}", now: .Some(move kept) }
+}
+/// What happens by itself, and how often.
+fn often() -> Vec<u64> { [«each r in logic.rules»«if r.what.kind is "every"»«r.what.seconds», «end»«end»] }
+fn on_time(mut w: app.World, at: u64) fails { app.Refused } {
+    let nth: u64 = 0
+    «each r in logic.rules»
+    «if r.what.kind is "every"»
+    if nth == at { w.every_«snake r.name»()? }
+    nth += 1
+    «end»
+    «end»
+    let _ = (nth, at)
+}

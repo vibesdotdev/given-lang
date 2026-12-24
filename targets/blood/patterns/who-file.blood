@@ -1,0 +1,105 @@
+namespace app.server
+
+// Who is asking, and what they are sent. Nothing else in the server decides either, so whoever adds signing in, or a limit to who sees
+// what, does it here.
+
+/// The id of who is asking, or 0 for nobody. It never goes by an id that a browser sent, except while things are only tried on this computer.
+fn who(req: http.Request, pretending: bool) -> u64 {
+    if !pretending { return 0 }
+    for part in std.text.from_utf8_lossy(req.query()).split("&") { if part.starts_with("as=") { return std.num.parse_u64(part[3..part.len()]) ?? 0 } }
+    0
+}
+/// Everything as this person has it, as some lists are about whoever asks.
+fn as_person(w: app.World, id: u64) -> app.World { let out = w.clone(); «if logic.me»out.me = id; «else»let _ = id; «end»out }
+
+/// All that this person is ever sent: what the page shows, and nothing else that there is.
+fn there(all: app.World, id: u64) -> str {
+    let w = as_person(all, id)
+    let out = std.bytes.Bytes.new()
+    out.push_str("{\"me\":")
+    out.push_u64(«if logic.me»app.who(w)«else»0«end»)
+    out.push_str(",\"world\":{")
+    let first = true
+    «each l in seam.lists»
+    «if l.shown»
+    key(mut out, first, «dollars quoted l.list.name»)
+    first = false
+    «snake l.name»_seen(mut out, w)
+    «end»
+    «end»
+    out.push_str("},\"sets\":{")
+    first = true
+    «each s in seam.sets»
+    key(mut out, first, «dollars quoted s.name»)
+    first = false
+    put_ids(mut out, ids_in(w, «dollars quoted s.name»))
+    «end»
+    out.push_str("},\"numbers\":{")
+    first = true
+    «each n in seam.numbers»
+    key(mut out, first, «dollars quoted n.name»)
+    first = false
+    out.push_i64(app.«snake n.name»(w))
+    «end»
+    out.push_str("}}")
+    let _ = first
+    told(out)
+}
+«each l in seam.lists»
+«if l.shown»
+/// Is this one in a list that the page shows?
+fn «snake l.name»_shown(w: app.World, x: app.«pascal l.name») -> bool { «each s in l.shown»«show s as inside»«between» || «end» }
+fn «snake l.name»_seen(mut out: std.bytes.Bytes, w: app.World) {
+    let first = true
+    out.push_byte('[')
+    for x in w.«snake l.list.name» {
+        if !«snake l.name»_shown(w, x) { continue }
+        if !first { out.push_byte(',') }
+        first = false
+        out.push_str("{\"id\":")
+        out.push_u64(x.id)
+        «each t in logic.things»
+        «if t.name is l.name»
+        «each f in l.fields»
+        «if f.read»
+        key(mut out, false, «dollars quoted f.name»)
+        «show f as write»
+        «end»
+        «end»
+        «end»
+        «end»
+        out.push_byte('}')
+    }
+    out.push_byte(']')
+}
+«end»
+«end»
+
+struct Sees { list: str, ids: Vec<u64> }
+/// The ids of all that this person is sent something of.
+fn sees(all: app.World, id: u64) -> Vec<Sees> {
+    let w = as_person(all, id)
+    let out: Vec<Sees> = []
+    «each l in seam.lists»
+    «if l.shown»
+    out.push(Sees { list: «dollars quoted l.list.name», ids: (w.«snake l.list.name».filter { x => «snake l.name»_shown(w, x) }).map { x => x.id } })
+    «end»
+    «end»
+    let _ = w
+    out
+}
+/// Is this one there, for this person? One that is hidden from them has to be answered as one that was removed.
+fn reaches(all: app.World, id: u64, list: str, one: u64) -> bool { sees(all, id).any { l => l.list == list && l.ids.contains(one) } }
+
+/// Who is in a list, whether a sentence made it or it is all there is of a thing.
+fn ids_in(w: app.World, list: str) -> Vec<u64> {
+    match list {
+        «each t in logic.things»
+        «dollars quoted t.list.name» => w.«snake t.list.name».map { x => x.id }
+        «end»
+        «each s in logic.sets»
+        «dollars quoted s.name» => (w.«each t in logic.things»«if t.name is s.of.from.thing»«snake t.list.name»«end»«end».filter { x => app.in_«snake s.name»(w, x) }).map { x => x.id }
+        «end»
+        _ => []
+    }
+}
