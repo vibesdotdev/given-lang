@@ -49,6 +49,9 @@ With nothing after it, given answers one message about a program, as any target 
 priv fn listed_under(verb: str) -> str { match verb { "build" => "build check", _ => verb.clone() } }
 /// How to use one command: what USAGE says of it. Empty if there is no such command.
 fn help_for(verb: str) -> str {
+    if verb == "make" { return HOW_MAKE.clone() }
+    if verb == "versions" { return "$HOW_VERSIONS\nTo have one of them again: ${given.english.cut(HOW_BACK, 8, HOW_BACK.len)}" }
+    if verb == "back" { return HOW_BACK.clone() }
     let how: Vec<str> = []
     let options: Vec<str> = []
     let under = ""

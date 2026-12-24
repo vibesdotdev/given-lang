@@ -51,6 +51,8 @@ fn which_part(all: Vec<given.english.PartHere>, path: str, which: str, spec: giv
     fail Halt { why: "${if which.is_empty() { "Which one?" } else { "Statement $which shows nothing in a way of its own. These do:" }}\n$list" }
 }
 
+/// Where its file is, as someone would write that.
+fn file_said(path: str, part: given.english.PartHere) -> str { let at = "${given.english.parts_at(path)}/${part.file}"; if at.starts_with("./") { given.english.cut(at, 2, at.len) } else { at } }
 /// The page's target, its parts, and which of them is meant.
 priv struct AtPart { path: str, spec: given.english.Spec, kit: given.english.Kit, i: u64, part: given.english.PartHere }
 priv fn at_part(named: str, which: str, target: str, p: Paint) -> AtPart needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Halt, given.english.Stopped, Odd, std.sys.IoError } {
@@ -75,7 +77,7 @@ fn make_command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.
         m.path = a.path.clone()
         let (spec, kit, part) = (a.spec.clone(), a.kit.clone(), a.part.clone())
         out.line("${p.with(1, part_said(part))}")
-        let at = "${given.english.parts_at(m.path)}/${part.file}"
+        let at = file_said(m.path, part)
         let known = part.version()
         let changed = if known is .Some(v) { part.from.changed(v.from) } else { "" }
         let mine = part.text.is_some() && m.but.is_empty() && !m.ask // nobody is asked about a part that is there and still fits
@@ -133,8 +135,8 @@ fn AtPart.drawn_by_ai(a: AtPart, m: Making, changed: str, p: Paint, mut out: Pri
         let said = one_line("Ask ${given.english.who_is_asked()}? [y/n] ")? ?? "n"
         if !given.english.among(std.text.lower(said), "y yes") { fail Halt { why: "Nobody was asked. ${if part.text.is_some() { "To keep it as it is: given make $here --as-it-is" } else { "To write it yourself: given make $here --by-hand" }}" } }
     }
-    given.english.can_try()? // before anybody is asked for something that then can't be tried
     let own = given.english.own_patterns(folder_of(a.path), a.kit.name)?
+    given.english.can_try(a.spec, a.kit, own, a.i, part.begun(a.spec, a.kit)?)?
     let base = part.text.clone() ?? ""
     let wanted = m.but.clone()
     let asked: Vec<str> = if wanted.is_empty() { [] } else { [wanted.clone()] }
@@ -169,7 +171,7 @@ fn AtPart.drawn_by_ai(a: AtPart, m: Making, changed: str, p: Paint, mut out: Pri
         base = good.clone()
     }
     let n = given.english.keep_part(a.path, part, good, "AI", std.text.join(asked, " "))?
-    out.line("${p.with(32, "kept")}  ${given.english.parts_at(a.path)}/${part.file}, as version $n. It is a file of yours now.")
+    out.line("${p.with(32, "kept")}  ${file_said(a.path, part)}, as version $n. It is a file of yours now.")
 }
 /// Asks at most so many times, each time with what was wrong before. Gives the last answer and what is wrong with it, or nothing is.
 fn AtPart.asked_until_right(a: AtPart, own: Vec<given.english.File>, likes: given.english.Likes, base: str, wanted: str, p: Paint, mut out: Printed) -> (str, given.english.PartTried) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { given.english.Stopped, Odd, std.sys.IoError } {
@@ -236,7 +238,7 @@ fn AtPart.kept_later(a: AtPart, p: Paint, mut out: Printed) needs { std.sys.Env,
     if !r.wrong.is_empty() { fail Halt { why: "${p.with(31, "It isn't kept, as it doesn't do what the sentence says any more:")}\n${wrong_said(r)}\nTo have it changed: given make $here --ask" } }
     told_tried(r, p, mut out)
     let n = given.english.keep_part(a.path, a.part, text, "AI", v.asked)?
-    out.line("${p.with(32, "kept")}  ${given.english.parts_at(a.path)}/${a.part.file}, as version $n. It is a file of yours now.")
+    out.line("${p.with(32, "kept")}  ${file_said(a.path, a.part)}, as version $n. It is a file of yours now.")
 }
 
 // ---- versions
@@ -348,10 +350,19 @@ fn tried_part(spec: given.english.Spec, kit: given.english.Kit, path: str, which
     if r.wrong.is_empty() { told_tried(r, p, mut out) }
     r
 }
+/// The longest first, as those say most.
+fn some_said(all: Vec<str>) -> str {
+    let x = all.clone()
+    x.sort_by { (a: str, b: str) -> Ordering => b.len.cmp(a.len) }
+    let few = x.slice(0, if x.len() > 6 { 5 } else { x.len() }).map { y => "\"${given.english.plain(y)}\"" }
+    if x.len() > 6 { "${std.text.join(few, ", ")} and ${x.len() - 5} other things" } else { given.english.listed(few, "and") }
+}
 fn told_tried(r: given.english.PartTried, p: Paint, mut out: Printed) {
     out.line(if r.moves > 0 { "Everything is there and can be read, on a phone and on a desktop, also with very long names." } else { "It says what it should, on a phone and on a desktop, however long that is." })
     if r.moves > 0 { out.line("${r.moves} moves tried, by mouse and by keyboard: each does what the sentences say.") }
-    if r.fixed.len() > 8 { out.line("It also always says ${r.fixed.len()} other things, such as \"${r.fixed[0]}\".") } else if !r.fixed.is_empty() { out.line("It also always says: ${std.text.join(r.fixed.map { x => "\"$x\"" }, ", ")}.") }
+    // Nobody can check whether these are true but whoever reads them.
+    if !r.fixed.is_empty() { out.line("It also always says ${some_said(r.fixed)}") }
+    if !r.some.is_empty() { out.line("Sometimes it says ${some_said(r.some)}. Is that true when it does?") }
     for x in r.notes { out.line(p.dim(x)) }
 }
 /// Before a build: parts that were changed by hand since they were kept, or never kept. Whoever wrote one may do what they like in it, and it still has to

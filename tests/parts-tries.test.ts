@@ -123,3 +123,10 @@ for (const app of Object.keys(APPS) as App[]) describe(app, () => {
     expect(readFileSync(r.part, 'utf8')).toBe(text)
   }, 30_000)
 })
+
+test('a guest who lies right over their chair can be dragged back to it, which is no fault', () => {
+  // This was said to be wrong once: without any way to go, the mouse only pressed it.
+  const r = made('table', drawn('round'))
+  expect(r.err).toBe('')
+  expect(r.out).toContain('as version 1.')
+}, 30_000)

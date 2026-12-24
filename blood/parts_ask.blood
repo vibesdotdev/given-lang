@@ -101,10 +101,10 @@ pub fn PartHere.faults(p: PartHere, spec: Spec, k: Kit, own: Vec<File>, which: u
     let out = PartTried {}
     if std.text.trim(text).is_empty() { out.wrong.push(("reader", "there is nothing in the answer")); return out }
     if text.len > MOST_TEXT { out.wrong.push(("reader", "the answer is far too long for one part of a page")); return out }
-    for x in k.not_allowed(text)? { out.wrong.push(("reader", "line ${x.0}: ${x.1}")) }
+    for x in k.not_allowed(text)? { out.wrong.push(("reader", plain("line ${x.0}: ${x.1}"))) }
     if !out.wrong.is_empty() { return out }
     out = try_part(spec, k, own, which, text)?
-    for x in out.asks { out.wrong.push(("alone", "it asks $x for something, and a part gets nothing from elsewhere")) }
+    for x in out.asks { out.wrong.push(("alone", "it asks ${plain(x)} for something, and a part gets nothing from elsewhere")) }
     out
 }
 

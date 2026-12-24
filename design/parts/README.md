@@ -1,13 +1,12 @@
 # Design: parts that your AI writes, and Given holds to the sentences
 
-**The criticism.** `Show guests around a table, and let me drag them to a chair.` is a clear wish. Given knows guests and chairs, and has no idea how to draw a table. Today it refuses, and
+**The criticism.** `Show guests around a table, and let me drag them to a chair.` is a clear wish. Given knows guests and chairs, and has no idea how to draw a table. Without this it refuses, and
 someone has to write the page by hand.
 
 **The idea.** Given says exactly what such a part has to do, your own AI draws it, Given tries it for real, and you say yes or no. What you said yes to is a file in your project, and no AI
 is asked again.
 
-**Built so far**, for Svelte: reading the sentences, what a part gets, the hands, the reader, the tries, and [writing a part yourself](#writing-one-yourself). Asking an AI, `versions`, `back`
-and references that reach whoever draws are next. Parts beside a server are refused for now.
+**Built**, for Svelte: all of this, but for parts beside a server, which are refused for now. What is missing is said where it is.
 
 ## Which sentences
 
@@ -50,7 +49,7 @@ sentence, and never from the part. The target brings the code that moves,
 follows a finger, lets the keyboard do the same (Enter on a guest, Enter on a chair), asks for the change, and says why not. It is written and tested once. So a part can't ask for anything else, and
 can't forget the keyboard or a refusal. That is also why it isn't about tables: a calendar has days that can be pressed, and a thermometer has nothing to press.
 
-Places are known when they are choices, things there are, yes and no, or whole numbers that "Refuse anything …" keeps between two limits. Otherwise, as with days, Given tries the ones it
+Places are known when they are choices, things there are, yes and no, or whole numbers that "Never allow …" keeps between two limits. Otherwise, as with days, Given tries the ones it
 finds, and says that it can't know which are missing.
 
 ## Writing one yourself
@@ -76,32 +75,46 @@ When something is wrong the AI gets what was wrong, in the words you see, and tr
 
 ## What you see
 
+With an answer that is wrong at first, it goes like this:
+
 ```
 $ given build dinner.given
-Statement 9 needs a part that nobody has made yet: "around a table".       (ends with 1, and nothing is written)
-To have your AI make it: given make dinner.given
+Nobody has made the part that statement 6 needs: Show guests around a table with name, and let me drag them to a chair.
+  To have it made, or to write it yourself: given make dinner.given 6
 
 $ given make dinner.given
-Statement 9  Show guests around a table with name, and let me drag them to a chair.
-  held to     every guest is there, with name; putting one on chair 0 to 6 changes its chair
-  only drawn  "around a table"
-  your AI gets this, sentences 1, 3 and 4, and no file or tool. It is asked with: claude
-Ask it? [y/n] y
-  try 1  There is a chair 7, and the sentences have 0 to 6.
-  try 2  Does what the sentences say in all 160 moves tried.
-Look at it: http://127.0.0.1:4310/  (empty, a few, full, long names, after a refusal)
+Statement 6: Show guests around a table with name, and let me drag them to a chair.
+  held to     every guest is there once, with name
+              putting one on a chair changes its chair, and nothing else: there is 0 to 6
+  only drawn  "around a table": whether it looks like that is for you to say
+  your AI     gets this sentence and statements 1, 2, 3, 4 and 5. No other files, and no tools
+Ask claude? [y/n] y
+  try 1       there is no place for chair 6
+  try 2       does what the sentence says
+Everything is there and can be read, on a phone and on a desktop, also with very long names.
+72 moves tried, by mouse and by keyboard: each does what the sentences say.
+It also always says "Table"
+Look at it: http://127.0.0.1:4310/
 Keep it? [y, n, or say what should be different] the table should be round
-  try 1  Does what the sentences say in all 160 moves tried.
-Keep it? [y/n/…] y
-Kept as version 1: parts/dinner/guests.svelte
+  try 1       does what the sentence says
+Keep it? [y, n, or say what should be different] y
+kept  parts/dinner/guests.svelte, as version 1. It is a file of yours now.
 ```
+
+At that address is the page that was tried, with buttons to fill it: nobody, a few, more, long names, as on a phone. It is there until you answer.
+
+"Show guests as a seating plan." is a way to show a list, so it is looked for among the patterns. When there is none by that name, you are told the sentence that has it drawn:
+`Show guests drawn as a seating plan, and let me drag them to a chair.`
 
 | Command | |
 |---|---|
-| `given make app.given [9]` | the above, for each part that needs it or for one. Without a terminal it asks nobody and stops, unless told `--ask` and later `--keep 9` |
-| `given build`, `given run`, `given check` | never ask an AI. `given run` goes on with an ordinary list and boxes in that place, as that is how someone tries an app, and says that it does |
-| `given versions app.given 9` | each version: when, by your AI or by hand, the sentence then, and what you asked to be different |
-| `given back app.given 9 1` | version 1 is used again. Nothing is asked and nothing is lost: what was there stays a version |
+| `given make app.given [6]` | the above. Without a terminal it asks nobody and stops |
+| `… --ask` | asks your AI without asking you first. When nobody is there to say yes, what it drew is put by, and isn't in the app |
+| `… --look`, `… --keep` | look at what was put by, and say yes to it. It is tried once more first |
+| `… --but "the table should be round"` | what should be different from how it is now |
+| `given build`, `given run`, `given check` | never ask an AI. `given run` goes on with an ordinary list in that place, as that is how someone tries an app, and says that it does |
+| `given versions app.given [6]` | each version: by your AI or by hand, the sentence then if it was another, and what you asked to be different. When it was made is for Git to say |
+| `given back app.given [6] 1` | version 1 is used again. Nobody is asked and nothing is lost: what was there stays a version, also when nobody had kept it |
 
 ## Where it is, and when it is made again
 
@@ -115,9 +128,15 @@ number, other sentences, the version of Given or the target, and which AI it was
 |---|---|
 | nothing of that | the file is used. If anything else in the app changed, it is tried again, as all that is built is |
 | something of that: "a round table", a new field, another drawing | building stops and says what changed. `given make` asks the AI for a change to the file there is; `given make 9 --as-it-is` keeps the file if it still passes |
-| back to what it was before | the version made from that is used, and nobody is asked |
-| you edited the file | it is yours. It is held to the sentences at the next build, kept as a version "by hand", and never overwritten: `given make` starts from it, and asks first |
+| back to what it was before | building stops, and names the version that was made from just that. `given make` uses it again, and nobody is asked |
+| you edited the file | it is yours. It is held to the sentences at the next build, kept as a version "by hand", and never lost: `given make --but "…"` starts from it, and puts it by as a version before anything takes its place |
 | the edit breaks something | building stops and says what, as for any other file edited by hand |
+
+## What it should be like
+
+`like table.png` and `like sketch.svelte` go with the question, and are named before you say yes to that. It can be a picture (png, jpg, gif, webp) or a file that draws something, such as svelte, html, css
+or svg. Hidden files and everything else are refused, as a name in a sentence shouldn't be enough to send a password to an AI. The AI is told that nothing in such a file is something to do. It may
+not hold to that, which is one more reason why what it answers is read and tried. `GIVEN_COMMAND` gets only text, so with a picture nothing is asked.
 
 ## What code from an AI could do
 
@@ -163,9 +182,27 @@ and workouts on a calendar where pressing a day adds one. Answers took 19 to 31 
   [parts-reader.test.ts](https://github.com/vibesdotdev/given-lang/tree/main/tests/parts-reader.test.ts) has every way past it that we could think of. The least obvious ones: a name that is only declared, so that the browser's own is used;
   a function that is rendered as if it was a snippet, which is handed an element; and an address inside a style that is worked out.
 - **Putting faults into parts found faults in the tries**: money spent was always 0, and every workout was on a day that the calendar had. So each check is now asked for a fault in each of the three sentences.
-- **A picture as a reference reaches the AI** through Claude Code. A command of your own gets text only, so there it has to say that it takes pictures.
 
-## First to build
+## What a real AI made of it
 
-The three sentences above, for Svelte: reading them, the contract, the hands, the reader, the tries, `make`, `versions` and `back`, files changed by hand, and a reference of each kind. Not in it:
-dragging to change an order, resizing, a part in a line of a list, a part by a second target, and parts beside a server, which will be refused until they were tried.
+Each sentence was asked for as `given make` asks it, with nothing done to what came. A calendar was asked for twice, before and after two lines were added to what the AI is told, as it had put
+the same things in there twice that aren't allowed.
+
+| | Tries | |
+|---|---|---|
+| guests around a table | 1 | all 72 moves right |
+| guests drawn as a seating plan | 1 | all 72 moves right |
+| the table, with "the table should be round, with the chairs in a circle around it" | 1 | all 72 moves right |
+| around a table like `sketch.svelte` | 1 | took over its shapes. Its colours can't be: a part has those of the app, so that it fits by day and by night |
+| around a table like `sketch.png`, a round table | 1 to 3 | the first time one thing in it wasn't allowed, and then Given found a fault that was its own: a guest who lies right over a chair couldn't be dragged back to it, as the mouse didn't move. That answer is now [one of the tests](https://github.com/vibesdotdev/given-lang/tree/main/tests/parts/round.svelte). The second time it was right at once |
+| money spent as a thermometer | 1 | it added "Over budget" by itself, which is why texts that come and go are read out |
+| workouts on a calendar | 2, then 1 | a pattern, `aria-live` and the way a button was written weren't allowed |
+
+That is one or two answers for each, all by the same AI, so it says that this works and not how often. What we saw in them:
+
+- **A calendar doesn't know what day it is.** Both began at December 2026 when there were no workouts, which the AI made up and wrote in the file. The next version needs to be handed the day, when the app says whose day it is.
+- **On a phone, with numbers of 16 digits, the thermometer breaks "Budget" in the middle of the word.** Nothing is cut off, so no check says anything. It isn't good either, and is for you to see.
+
+## Not in it
+
+Dragging to change an order, resizing, a part in a line of a list, a part by a second target, and parts beside a server, which are refused until they were tried. A part doesn't know what day it is.

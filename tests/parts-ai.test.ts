@@ -2,7 +2,7 @@
 // tried is what Given does with an answer, and not how well any AI draws.
 import { expect, test as every } from 'bun:test'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 import { app, asking, drawn, NO_BROWSER, TABLE, typing } from './parts'
 
 const test = every.skipIf(NO_BROWSER)
@@ -82,6 +82,13 @@ test('no AI, or one that says nothing: told as it is', () => {
   expect(x.run('make', '--ask').err).toContain('GIVEN_COMMAND is empty, so no model was asked.')
   nothing(x.at)
 }, 40_000)
+
+test('what trying a part needs is missing: nobody is asked for one', () => {
+  const x = asking(TABLE, 'guests.svelte', [table])
+  x.env = { ...x.env, NODE_PATH: (process.env.NODE_PATH ?? '').split(delimiter).filter((p) => !existsSync(join(p, 'svelte'))).join(delimiter) }
+  expect(x.run('make', '--ask').err).toContain('needs Svelte: npm install svelte')
+  expect(x.asked()).toEqual([])
+}, 30_000)
 
 test('in a terminal: asked first, and then yes, no, or what should be different', () => {
   const no = asking(TABLE, 'guests.svelte', [table])
@@ -210,6 +217,18 @@ test.each(['secret/.env.txt', 'keys.json', 'notes.pdf'])('%s is not sent to an A
   expect(x.run('make', '--ask').err).toMatch(/isn't sent to an AI|can't be an example of how something looks/)
   expect(x.asked()).toEqual([])
 })
+
+test('what it says that nobody asked for is read out to whoever says yes, also what is there only at times', () => {
+  const x = app(`An expense has a cost number.
+There is one trip. A trip has a budget number.
+Get the total cost of expenses as money spent.
+Show money spent as a thermometer that fills up to the budget.
+`, 'money-spent.svelte', drawn('thermometer').replace('</dl>', '</dl>\n  <h4>Well\x1b[8m done</h4>\n  {#if budget && moneySpent > budget}<p>Over the budget</p>{/if}'))
+  const r = x.run('make')
+  expect(r.err).toBe('')
+  expect(r.out).toContain('It also always says "Well [8m done", "Money spent" and "Budget"') // and nothing in it can steer the terminal
+  expect(r.out).toContain('Sometimes it says "Over the budget". Is that true when it does?')
+}, 30_000)
 
 // ---- where it leads there
 

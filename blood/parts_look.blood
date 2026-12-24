@@ -15,8 +15,8 @@ namespace given.english
 //
 // Whether it looks good, or like a table at all, is for a person to say.
 
-/// `wrong`: what isn't as it should be, each with the name of its check. `fixed`: words in it that come from nobody's data. `notes`: what is no fault, and good to know.
-pub struct PartTried { moves: u64 = 0, wrong: Vec<(str, str)> = [], fixed: Vec<str> = [], notes: Vec<str> = [], asks: Vec<str> = [] } // asks: what it asked for elsewhere, and didn't get
+/// `wrong`: what isn't as it should be, each with the name of its check. `fixed`: words in it that come from nobody's data. `some`: those that are there only at times. `notes`: what is no fault, and good to know.
+pub struct PartTried { moves: u64 = 0, wrong: Vec<(str, str)> = [], fixed: Vec<str> = [], some: Vec<str> = [], notes: Vec<str> = [], asks: Vec<str> = [] } // asks: what it asked for elsewhere, and didn't get
 
 enum PartWant {
     Drawn { world: given.World, why: Vec<str> }, // all of it is there, and this is said, or nothing is
@@ -425,11 +425,16 @@ let had: Vec<str> = []
     }
     out.moves += k.moves
     if shapes.len() == 1 { out.notes.push("Nothing in the drawing changes with the number, but the number itself.") }
-    if !moving && bits.len() > 1 { for b in bits[0] { if (bits.all { x => x.contains(b) }) && !(values.any { v => says_it(b, v) }) && !out.fixed.contains(b) { out.fixed.push(b.clone()) } } }
+    if !moving && bits.len() > 1 { for x in bits { for b in x {
+        // A number by itself says nothing that could be untrue.
+        if !has_words(b) || b == heading(d.p.list()) || (values.any { v => says_it(b, v) }) { continue }
+        if (bits.all { y => y.contains(b) }) { if !out.fixed.contains(b) { out.fixed.push(b.clone()) } } else if !out.some.contains(b) { out.some.push(b.clone()) }
+    } } }
     days
 }
+fn has_words(s: str) -> bool { let n: u64 = 0; for i in 0..s.len { let b = s.byte(i); if std.text.is_ascii_lower(b) || b > 127 { n += 1 } }; n > 1 && !among(s, "← → ‹ › « » × ✓ …") }
 /// The same fault in twenty situations is one fault.
-fn PartTried.found(mut t: PartTried, check: str, what: str) { let n: u64 = 0; for x in t.wrong { if x.0 == check { n += 1; if x.1 == what { return } } }; if n < 2 { t.wrong.push((check.clone(), what.clone())) } }
+fn PartTried.found(mut t: PartTried, check: str, what: str) { let n: u64 = 0; for x in t.wrong { if x.0 == check { n += 1; if x.1 == plain(what) { return } } }; if n < 2 { t.wrong.push((check.clone(), plain(what))) } }
 /// All that is written from what there is.
 fn Drawer.said_of(d: Drawer, w: given.World) -> Vec<str> {
     let out: Vec<str> = []
@@ -464,8 +469,8 @@ pub fn part_shown(spec: Spec, k: Kit, own: Vec<File>, which: u64, text: str, at:
     let (d, start) = drawer(spec, k, own, which, text, at)?
     let list = !d.p.list().is_empty()
     let none = d.signed(d.singles(d.rest(d.x.m.empty(), if list { 2 } else { 0 }), 40))
-    let some = if list { d.signed(d.filled(none, d.t, 3, 0)) } else { d.signed(d.singles(d.rest(d.x.m.empty(), 3), 7)) }
-    let full = if list { d.signed(d.filled(none, d.t, SOME, 0)) } else { d.signed(d.singles(d.rest(d.x.m.empty(), SOME), 400)) }
+    let some = if list { d.signed(d.filled(none, d.t, 3, 0)) } else { d.signed(d.singles(d.rest(d.x.m.empty(), 3), 40)) }
+    let full = if list { d.signed(d.filled(none, d.t, SOME, 0)) } else { d.signed(d.singles(d.rest(d.x.m.empty(), SOME), 40)) }
     let j = Json.new()
     j.open('{')
     j.says("dir", "$at/page")
@@ -481,21 +486,22 @@ pub fn part_shown(spec: Spec, k: Kit, own: Vec<File>, which: u64, text: str, at:
     write("$at/show.json", std.text.from_utf8_lossy(j.out))?
     write("$at/show.mjs", "$LOOK\n$LOOK_SHOW\nawait show()\n")?
 }
-/// Whether a part can be tried here at all, before anybody is asked to draw one.
-pub fn can_try() needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+/// Whether a part can be tried here at all, with the plain one that anybody can start from: fails with what is missing, before anybody is asked to draw one.
+pub fn can_try(spec: Spec, k: Kit, own: Vec<File>, which: u64, plainly: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, given.Odd, std.sys.IoError } {
     let at = own_folder()?
     defer { try { std.sys.Fs.remove_tree(at)? } catch { _ => {} } }
-    write("$at/index.html", "<!doctype html><title>page</title>")?
+    let (_, start) = drawer(spec, k, own, which, plainly, at)?
     let j = Json.new()
     j.open('{')
-    j.says("dir", at)
-    j.texts("start", [])
-    j.says("address", "")
+    j.says("dir", "$at/page")
+    j.texts("start", start.command)
+    j.says("address", start.address)
     j.key("steps")
     j.open('[')
     j.close(']')
     j.close('}')
-    let _ = browse(j.out)?
+    let said = browse(j.out)?
+    if given.member(said, "stopped") is .Some(s) { fail Stopped { why: "A part can't be tried here, so nobody was asked: ${given.text_of(s, "why")?}" } }
 }
 /// Tries this text as the part that is number `which` on the page.
 pub fn try_part(spec: Spec, k: Kit, own: Vec<File>, which: u64, text: str) -> PartTried needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, given.Odd, std.sys.IoError } {

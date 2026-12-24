@@ -28,6 +28,7 @@ describe('the sentence', () => {
     ['Show guests around a table with name, let everyone put them on a chair.', 'Show guests around a table with name, and let me drag them to a chair.'],
     ['Show workouts on a calendar with kind, and let me tap a day to add a workout.', 'Show workouts on a calendar with kind, and let me press a day to add one.'],
     ['Show workouts as three columns by kind, and let me drag them between kinds.', 'Show workouts as three columns by kind with kind, and let me drag them to a kind.'],
+    ['Show the guests drawn as a seating plan, and let us drag them to a chair.', 'Show guests drawn as a seating plan with name, and let me drag them to a chair.'],
     ['Show the money spent as a thermometer.', 'Show money spent as a thermometer.'],
   ]
   for (const [s, clear] of loose) test(s, () => expect(last(s)).toBe(clear))

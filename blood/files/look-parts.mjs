@@ -3,7 +3,7 @@
 // a thing in it has data-given-thing with its id, and a place has data-given-place with what being there means.
 
 MORE.looking.push(() => {
-  const { words, one, named, seen, every, holds, top, whole, still, asked, trouble } = window.look.inner
+  const { words, one, named, seen, shown, every, holds, top, whole, still, asked, trouble } = window.look.inner
   const boxOf = (name) => every(document.body, '[data-given-part]').find((e) => e.dataset.givenPart === name)
   const inBox = (name, css) => every(boxOf(name) ?? document.createElement('i'), css)
   const things = (name, id) => inBox(name, '[data-given-thing]').filter((e) => id === undefined || e.dataset.givenThing === String(id))
@@ -50,7 +50,7 @@ MORE.looking.push(() => {
       const box = boxOf(name)
       const alert = every(document.body, '[role=alert]').map((e) => one(words(e, true))).join(' ')
       return {
-        there: !!box, so: JSON.parse(so), alert, text: box ? one(words(box, true)) : '', bits: box ? every(box, '*').filter((e) => !e.matches('h1, h2, h3, h4') && seen(e)).map((e) => one([...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data).join(' '))).filter((x) => x) : [], days: box ? days(box) : [],
+        there: !!box, so: JSON.parse(so), alert, text: box ? one(words(box, true)) : '', bits: box ? every(box, '*').filter(shown).map((e) => one([...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data).join(' '))).filter((x) => x) : [], days: box ? days(box) : [],
         things: things(name).map((e) => ({ id: +e.dataset.givenThing, ...told(e), held: e.getAttribute('aria-pressed') === 'true' })),
         places: places(name).map((e) => ({ to: JSON.parse(e.dataset.givenPlace), ...told(e) })),
         within: [...things(name), ...places(name)].filter((e) => [...things(name), ...places(name)].some((x) => x !== e && holds(x, e))).map((e) => told(e).heard),
@@ -126,7 +126,9 @@ MORE.does.put = async (tab, name, id, to, how) => {
     // Both have to be on the screen, so what comes last is where the page is scrolled to, and the mouse goes there bit by bit.
     const [x, y] = await tab.evaluate((e) => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2] }, place)
     const [a, b] = await tab.evaluate((e) => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2] }, thing)
-    await mouse.move((a + x) / 2, (b + y) / 2, { steps: 2 })
+    // Back to the place it lies on is a way too: out and in again, as without any way it was only pressed.
+    const near = Math.hypot(a - x, b - y) < 30
+    await mouse.move((a + x) / 2 + (near ? 30 : 0), (b + y) / 2, { steps: 2 })
     await mouse.move(x, y, { steps: 2 })
     await mouse.up()
   }
