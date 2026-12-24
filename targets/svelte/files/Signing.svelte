@@ -24,6 +24,9 @@
   {#each $signing.notices as { id, by, made, used } (id)}
   <p role="status">{by} made a link on {day(made)} that lets someone in as you. {used ? 'It was used. If that wasn’t you, sign out everywhere.' : 'It wasn’t used.'} <button type="button" onclick={() => signing.knows(id)}>I know</button></p>
   {/each}
+  {#each $signing.came as { id, name, at } (id)}
+  <p role="status">{name} came in on {day(at)}, by the link that you made. If that wasn’t {name}, make a new link for {name}, who can sign out everywhere with it. <button type="button" onclick={() => signing.knows(id)}>I know</button></p>
+  {/each}
 </section>
 {/if}
 

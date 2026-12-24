@@ -4,7 +4,7 @@
 type Row = { id: number }
 type Said = { me: number; world: Record<string, Record<string, unknown>[]>; sets: Record<string, number[]>; numbers: Record<string, number>; counts?: Record<string, Record<string, Record<number, number>>>; signing?: Signing }
 /** Who is signed in, and what they should know: that somebody made a link that lets someone in as them, and whether it was used. */
-type Signing = { in: boolean; name: string; anyone: boolean; notices: { id: number; by: string; made: string; used: boolean }[] }
+type Signing = { in: boolean; name: string; anyone: boolean; notices: { id: number; by: string; made: string; used: boolean }[]; came: { id: number; name: string; at: string }[] }
 type Link = { id: number; name: string; link: string }
 type News = { run?: string; turn?: number; view?: Said; at?: number }
 type Answer = News & { done?: true; removed?: { set: string; id: number }[]; links?: Link[]; refused?: string; statement?: string; gone?: string; over?: string; cannot?: string; failed?: string }

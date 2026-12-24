@@ -15,8 +15,10 @@ export type Around = {
   changed: () => void
 }
 type Notice = { id: number; by: string; made: string; used: boolean }
+/** Somebody came in by a link that this one made. */
+type Came = { id: number; name: string; at: string }
 /** What a page is told of this, besides what the sentences show. `anyone`: is there anybody at all? */
-export type News = { in: boolean; name: string; anyone: boolean; notices: Notice[] }
+export type News = { in: boolean; name: string; anyone: boolean; notices: Notice[]; came: Came[] }
 export type Link = { id: number; name: string; link: string }
 export type Signs = {
   who: (request: IncomingMessage) => number

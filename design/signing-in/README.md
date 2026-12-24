@@ -8,6 +8,11 @@ made, is in the server and is the same for every way: nobody has to know it, and
 
 **The first step below works,** with TypeScript as the server. And so does `Only people who are signed in may use this.` These are written here and aren't there yet: `Anyone may sign up.`, `Show a form to sign in.`, a password or any other plugin, and being reached from other computers.
 
+**Not true yet: whoever removes themselves is nobody from then on.** So what that sets off is judged as if nobody asked. An admin removes herself, `Whenever a person is removed, remove
+tasks with owner equals that person.` wants to take her tasks along, and `Only remove a task when I am an admin.` refuses all of it: nothing is removed, and she is told that she has to be an
+admin. That lets nobody do more than they may, but it is wrong. Until who asks is settled when they ask, write `Only remove a task when I am an admin or its owner is not in people.` Nobody
+finds a task like that to begin with, as an owner is always there, so it only lets through what goes along. `Only people who are signed in may use this.` does this by itself.
+
 ## What a person writes
 
 In the app:
@@ -134,6 +139,11 @@ email tells it anyway. `given check` finds that already, and says so.
 
 **Trying it as somebody.** `given run` offers to be each person there is, without proof. The server knows nothing of that: `anyone.mjs`, which only `given run` starts and which is never in `out/`, puts a link for each of them in the file that everything is kept in, as whoever has that file can. So what is built has no way to be anyone, and no setting that turns one on.
 A test looks through every file that was built for it, and starts the server from them, with every word that `given run` uses, and is taken for nobody.
+
+## Who hears of a link
+
+Whoever it is about hears that one was made, by whom, and whether it was used. Whoever made it hears that somebody came in by it, and when, as they know best whether that was the one they gave
+it to. Each of them hears it until they say that they know, and neither can put it away for the other. The first link was made by nobody, and so nobody hears that it was used.
 
 ## What we don't promise
 

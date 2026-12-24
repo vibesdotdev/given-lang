@@ -170,19 +170,25 @@ function stranger(request: IncomingMessage, opens: boolean): string {
 const HEADERS = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' }
 const say = (to: ServerResponse, code: number, text: string, more: Record<string, string> = {}) => { to.writeHead(code, { ...HEADERS, 'content-type': 'application/json; charset=utf-8', ...more }).end(text) }
 const BIGGEST = 1 << 20
+/** What was sent, when it is JSON and not too much. What is too much is still taken in, and forgotten, up to a point: whoever sends it wouldn't hear why
+ * if this hung up first. */
 export async function body(request: IncomingMessage): Promise<any> {
   let text = '', size = 0
   request.setEncoding('utf8')
-  for await (const part of request) { size += (part as string).length; if (size > BIGGEST) throw new TooBig(); text += part }
-  return JSON.parse(text)
+  for await (const part of request) { size += (part as string).length; if (size > 16 * BIGGEST) break; if (size > BIGGEST) text = ''; else text += part }
+  if (size > BIGGEST) throw new Unread(413, 'That is too much at once.')
+  try { return JSON.parse(text) } catch { throw new Unread(400, 'That is not JSON.') }
 }
-class TooBig extends Error {}
+/** Something that nobody's page sends, which is no fault of this server. */
+class Unread extends Error {
+  code: number
+  constructor(code: number, why: string) { super(why); this.code = code }
+}
 /** What was answered to what was asked with the same `once`, for whoever asks again because the answer never came. */
 const before = new Map<string, Answer>()
 async function asked(request: IncomingMessage, to: ServerResponse, by: number) {
   if (!/^application\/json\b/.test(request.headers['content-type'] ?? '')) return say(to, 415, '{"cannot":"Send JSON."}')
-  let said: any
-  try { said = await body(request) } catch (e) { return say(to, e instanceof TooBig ? 413 : 400, `{"cannot":"${e instanceof TooBig ? 'That is too much at once.' : 'That is not JSON.'}"}`, { connection: 'close' }) }
+  const said = await body(request)
   const dry = said?.dry === true
   const once = !dry && typeof said?.once === 'string' && said.once.length <= 100 ? `${by} ${said.once}` : ''
   let answer = once ? before.get(once) : undefined
@@ -190,10 +196,10 @@ async function asked(request: IncomingMessage, to: ServerResponse, by: number) {
     try {
       const early = signs?.early(said?.ask)
       answer = early ? { over: early } : answered(by, said?.ask, dry)
+      if (once) { before.set(once, answer); if (before.size > 1000) before.delete(before.keys().next().value!) } // without the links, which nothing keeps
       const links = !dry && 'done' in answer ? signs?.made(by) : undefined
       if (links?.length) answer = { ...(answer as { done: true }), links }
-    } catch (e) { console.error(e); answer = { failed: words.failed } } // what went wrong is for whoever runs this
-    if (once && !('failed' in answer)) { before.set(once, answer); if (before.size > 1000) before.delete(before.keys().next().value!) }
+    } catch (e) { before.delete(once); console.error(e); answer = { failed: words.failed } } // what went wrong is for whoever runs this
   }
   say(to, 'done' in answer ? 200 : 'cannot' in answer ? 400 : 'failed' in answer ? 500 : 409, `{${JSON.stringify(answer).slice(1, -1)},${latest(who(request))}}`) // who may have removed themselves by it
 }
@@ -254,7 +260,7 @@ export async function serve({ port, file: keeps, page, signs: signing, who: says
       if (how === 'GET /given/changes') return follows(request, to, by)
       if (page && request.method === 'GET' && !mine) return file(page, path, (request.headers.accept ?? '').includes('text/html'), to)
       say(to, 404, '{"cannot":"There is nothing here."}')
-    })().catch((e) => { console.error(e); if (!to.headersSent) say(to, 500, JSON.stringify({ failed: words.failed })); else to.destroy() })
+    })().catch((e) => { if (e instanceof Unread && !to.headersSent) return say(to, e.code, JSON.stringify({ cannot: e.message }), { connection: 'close' }); if (request.readableAborted) return; console.error(e); if (!to.headersSent) say(to, 500, JSON.stringify({ failed: words.failed })); else to.destroy() })
   })
   server.headersTimeout = 10_000
   server.requestTimeout = 30_000 // nobody holds a place by never finishing what they ask

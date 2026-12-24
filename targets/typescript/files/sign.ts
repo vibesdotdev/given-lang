@@ -6,7 +6,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { LOOKS, PAGE } from './enter'
 import { change, never, refusal, view, type Row } from './given'
-import { as, signing } from './seam'
+import { as, seen, signing } from './seam'
 import type { Around, Signs } from './sign-in'
 
 
@@ -33,12 +33,14 @@ never(view(table, (r: any) => doubled().has(r.id)), signing.twice, signing.state
 
 const name = (r: any): string => (r && (r[called.as] || r[by.as])) || ''
 const person = (id: number) => table.get(id) as any
+/** What `by` may call them: what is hidden from one person isn't told by way of a link either. */
+const called_by = (by: number, id: number): string => as(by, () => name(seen(table).get(id)))
 
 export function signs(app: string) {
   return ({ db, say, body, values, changed }: Around): Signs => {
     db.exec(`CREATE TABLE IF NOT EXISTS given_app (name TEXT PRIMARY KEY, value TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS given_sessions (hash TEXT PRIMARY KEY, person INTEGER NOT NULL, since INTEGER NOT NULL, until INTEGER NOT NULL);
-      CREATE TABLE IF NOT EXISTS given_links (id INTEGER PRIMARY KEY AUTOINCREMENT, hash TEXT NOT NULL UNIQUE, person INTEGER NOT NULL, by_whom TEXT NOT NULL, made INTEGER NOT NULL, until INTEGER NOT NULL, used INTEGER NOT NULL DEFAULT 0, known INTEGER NOT NULL DEFAULT 0)`)
+      CREATE TABLE IF NOT EXISTS given_links (id INTEGER PRIMARY KEY AUTOINCREMENT, hash TEXT NOT NULL UNIQUE, person INTEGER NOT NULL, by_whom TEXT NOT NULL, made INTEGER NOT NULL, until INTEGER NOT NULL, used INTEGER NOT NULL DEFAULT 0, known INTEGER NOT NULL DEFAULT 0, maker INTEGER NOT NULL DEFAULT 0)`)
     const all = <T>(sql: string, ...x: unknown[]) => db.prepare(sql).all(...x) as T[]
     const run = (sql: string, ...x: unknown[]) => Number((db.prepare(sql).run(...x) as { changes: number | bigint }).changes)
     const mine = (key: string, make: () => string) => { run('INSERT OR IGNORE INTO given_app VALUES (?, ?)', key, make()); return all<{ value: string }>('SELECT value FROM given_app WHERE name = ?', key)[0]!.value }
@@ -71,12 +73,13 @@ export function signs(app: string) {
       run('DELETE FROM given_sessions WHERE person = ? AND hash NOT IN (SELECT hash FROM given_sessions WHERE person = ? ORDER BY since DESC, rowid DESC LIMIT ?)', id, id, SESSIONS)
       return set(said, days * DAY / 1000)
     }
-    /** One for each at most: a new one ends the last. What was made and used stays until whoever it was for knows of it. */
-    function link(id: number, byWhom: string, known: boolean, lasts: number): string {
+    /** One for each at most: a new one ends the last. What was made and used stays until whoever it was for knows of it. `maker`: who hears that it was
+     * used, until they know that, and 0 when that is nobody. */
+    function link(id: number, byWhom: string, known: boolean, lasts: number, maker = 0): string {
       const now = Date.now(), said = secret()
       run('UPDATE given_links SET until = 0 WHERE person = ?', id)
-      run('INSERT INTO given_links (hash, person, by_whom, made, until, known) VALUES (?, ?, ?, ?, ?, ?)', hashed(said), id, byWhom, now, now + lasts, Number(known))
-      run('DELETE FROM given_links WHERE known = 1 AND (until <= ? OR used > 0)', now)
+      run('INSERT INTO given_links (hash, person, by_whom, made, until, known, maker) VALUES (?, ?, ?, ?, ?, ?, ?)', hashed(said), id, byWhom, now, now + lasts, Number(known), maker)
+      run('DELETE FROM given_links WHERE known = 1 AND (used = 0 AND until <= ? OR used > 0 AND maker = 0)', now)
       run('DELETE FROM given_links WHERE person = ? AND id NOT IN (SELECT id FROM given_links WHERE person = ? ORDER BY id DESC LIMIT ?)', id, id, NOTICES)
       return said
     }
@@ -117,7 +120,7 @@ export function signs(app: string) {
     }
     async function knows(request: IncomingMessage, to: ServerResponse) {
       const id = who(request), said = await body(request)
-      if (id && Number.isSafeInteger(said?.id)) run('UPDATE given_links SET known = 1 WHERE id = ? AND person = ?', said.id, id)
+      if (id && Number.isSafeInteger(said?.id)) { run('UPDATE given_links SET known = 1 WHERE id = ? AND person = ?', said.id, id); run('UPDATE given_links SET maker = 0 WHERE id = ? AND maker = ? AND used > 0', said.id, id) }
       changed()
       say(to, 200, '{"done":true}')
     }
@@ -139,11 +142,12 @@ export function signs(app: string) {
       news: (id) => ({
         in: id > 0, name: name(id && person(id)), anyone: table.rows.length > 0,
         notices: id ? all<{ id: number; by_whom: string; made: number; used: number }>('SELECT id, by_whom, made, used FROM given_links WHERE person = ? AND known = 0 ORDER BY id', id).map((x) => ({ id: x.id, by: x.by_whom, made: new Date(x.made).toISOString(), used: x.used > 0 })) : [],
+        came: id ? all<{ id: number; person: number; used: number }>('SELECT id, person, used FROM given_links WHERE maker = ? AND used > 0 ORDER BY id', id).filter((x) => person(x.person)).map((x) => ({ id: x.id, name: called_by(id, x.person) || 'Somebody', at: new Date(x.used).toISOString() })) : [],
       }),
       shut: (id) => signing.only && !id,
       made(id) {
         if (!signing.asked) return []
-        const out = asked().map((r) => ({ id: r.id, name: name(r), link: link(r.id, name(person(id)) || 'someone who is not signed in', r.id === id, 7 * DAY) }))
+        const out = asked().map((r) => ({ id: r.id, name: called_by(id, r.id) || 'them', link: link(r.id, called_by(r.id, id) || 'Somebody who may invite', r.id === id, 7 * DAY, r.id === id ? 0 : id) }))
         if (out.length) { done(); changed() }
         return out
       },

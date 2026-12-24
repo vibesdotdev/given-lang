@@ -157,13 +157,13 @@ const { signs } = await import('./out/app/typescript/sign.ts')
 const { signs: s } = await serve({ port: ${port}, file: ${JSON.stringify(join(data, 'app.sqlite'))}, signs: signs(${JSON.stringify(name)}) })
 console.log('first:' + s.first() + ':')
 ` })
-    const p = Bun.spawn(['node', `${name}.mjs`, ...more], { cwd: x.at, stdout: 'pipe', stderr: 'inherit' })
+    const p = Bun.spawn(['node', `${name}.mjs`, ...more], { cwd: x.at, stdout: 'pipe', stderr: Bun.file(join(x.at, `${name}.wrong`)) })
     running.push(p)
     let said = ''
     void (async () => { for await (const part of p.stdout) said += new TextDecoder().decode(part) })()
     const url = `http://127.0.0.1:${port}`
     await until('a server', () => /first:.*:/.test(said))
-    return { url, first: /first:(.*):/.exec(said)![1]!, stop: async () => { p.kill(9); await p.exited }, file: join(data, 'app.sqlite') }
+    return { url, wrong: () => readFileSync(join(x.at, `${name}.wrong`), 'utf8'), first: /first:(.*):/.exec(said)![1]!, stop: async () => { p.kill(9); await p.exited }, file: join(data, 'app.sqlite') }
   }
   let built: ReturnType<typeof x.says>
   let one: Awaited<ReturnType<typeof start>>
@@ -198,7 +198,7 @@ console.log('first:' + s.first() + ':')
     const [a, b] = await Promise.all([ada.enter(one.first, { name: 'Ada', email: ' Ada@x.org ' }), stranger.enter(one.first, { name: 'Eve', email: 'eve@x.org' })])
     expect([a.done, b.cannot]).toEqual([true, expect.stringMatching(/of no use/)])
     const view = await ada.view()
-    expect(view.signing).toEqual({ in: true, name: 'Ada', anyone: true, notices: [] })
+    expect(view.signing).toEqual({ in: true, name: 'Ada', anyone: true, notices: [], came: [] })
     expect(view.world.people.length).toBe(1)
     expect((await stranger.view()).signing.in).toBe(false)
     expect(new Database(one.file, { readonly: true }).query('SELECT email, admin FROM people').all()).toEqual([{ email: 'Ada@x.org', admin: 1 }])
@@ -224,10 +224,20 @@ console.log('first:' + s.first() + ':')
     const { signing } = await bob.view()
     expect(signing.notices.map((n: any) => [n.by, n.used])).toEqual([['Ada', true], ['Ada', false], ['Ada', true]])
     expect((await ada.view()).signing.notices).toEqual([])
-    for (const n of signing.notices) await ada.post('/given/known', { id: n.id }) // which are not hers
+    // She made them, so she hears which were used. What one of them has read stays for the other, though it is about the same link.
+    const came = async () => (await ada.view()).signing.came
+    const both = await came()
+    expect(both.map((c: any) => c.name)).toEqual(['Bob', 'Bob'])
+    await stranger.post('/given/known', { id: both[0].id })
+    expect((await came()).length).toBe(2)
+    await ada.post('/given/known', { id: both[0].id })
+    expect((await came()).map((c: any) => c.id)).toEqual([both[1].id])
     expect((await bob.view()).signing.notices.length).toBe(3)
     for (const n of signing.notices) await bob.post('/given/known', { id: n.id })
     expect((await bob.view()).signing.notices).toEqual([])
+    expect((await came()).map((c: any) => c.id)).toEqual([both[1].id])
+    await ada.post('/given/known', { id: both[1].id })
+    expect(await came()).toEqual([])
   })
   test('two who are signed in each get what is theirs, and one is never taken for the other', async () => {
     const bob = client(one.url)
@@ -276,6 +286,14 @@ console.log('first:' + s.first() + ':')
     expect((await ask({ origin: 'http://evil.example' })).status).toBe(403)
     expect((await ask({ 'sec-fetch-site': 'cross-site' })).status).toBe(403)
     expect((await ask({ 'content-type': 'text/plain' })).status).toBe(415)
+    for (const path of ['ask', 'enter', 'leave', 'known']) {
+      const send = async (body: string) => { const r = await fetch(`${one.url}/given/${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body }); return [path, r.status, await r.json()] }
+      expect(await send('{"ask":')).toEqual([path, 400, { cannot: 'That is not JSON.' }])
+      expect(await send('')).toEqual([path, 400, { cannot: 'That is not JSON.' }])
+      expect(await send(`"${'x'.repeat(5 << 20)}"`)).toEqual([path, 413, { cannot: 'That is too much at once.' }])
+      expect((await fetch(`${one.url}/given/view`)).status).toBe(200)
+    }
+    expect(one.wrong()).toBe('') // nothing of that is for whoever runs this
     const opens = { cookie: ada.cookie, 'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' }
     expect((await fetch(`${one.url}/given/enter`, { headers: opens })).status).toBe(200) // a link may lead here
     // Sent as it stands here, as "fetch" would tidy it up first.
@@ -373,12 +391,15 @@ console.log('first:' + s.first() + ':')
 // Without "Only people who are signed in may use this." the first two would be there for everyone, and the last is said to be.
 const SHUT = `${WHO}Only people who are signed in may use this.
 A task has a title.
+A task belongs to a person as owner.
+Whenever a person is removed, remove tasks with owner equals that person.
+For example, add a person with admin equals true and sign in as person 1 and add a task with owner equals 1 and remove person 1, then there are 0 tasks.
 Get the number of tasks as work.
 Everyone may know the work.
 Show the work.
 Show people as a list with name.
 Show tasks as a list with title.
-Show a form to add a task with title.
+Show a form to add a task with title and owner.
 Show a form to add a person with name and email.
 Each person has an "Invite" button to invite that person.
 Each task has a "Done" button to remove that task.
@@ -388,24 +409,25 @@ describe('only people who are signed in', () => {
   test('it is checked, and there is nothing left to be careful about for someone who is not signed in', () => {
     expect(it.built).toMatch(/holds {2}Nobody finds out what they may not see/)
     expect(it.built).not.toMatch(/isn't signed in from/)
+    expect(it.built).toMatch(/holds {2}Example/) // whoever removes themselves takes what is theirs along
   })
   let ada: Client
   test('nobody else is told anything, and nothing can be asked for', async () => {
     const nobody = client(it.url)
     ada = client(it.url)
     const none = { me: 0, world: {}, sets: {}, numbers: {} }
-    expect(await nobody.view()).toEqual({ ...none, signing: { in: false, name: '', anyone: false, notices: [] } })
+    expect(await nobody.view()).toEqual({ ...none, signing: { in: false, name: '', anyone: false, notices: [], came: [] } })
     expect((await ada.enter(it.first, { name: 'Ada', email: 'ada@x.org' })).done).toBe(true)
-    expect((await ada.ask({ do: 'add', set: 'tasks', with: { title: 'Secret plan' } })).done).toBe(true)
+    expect((await ada.ask({ do: 'add', set: 'tasks', with: { title: 'Secret plan', owner: 1 } })).done).toBe(true)
     expect((await ada.view()).numbers).toEqual({ work: 1 })
     expect({ ...(await nobody.view()), signing: 0 }).toEqual({ ...none, signing: 0 }) // not even how many there are, which everyone may know
-    for (const what of [{ do: 'add', set: 'tasks', with: { title: 'x' } }, { do: 'add', set: 'people', with: { name: 'Eve', email: 'eve@x.org' } }, { do: 'press', button: 'remove task', id: 1 }, { do: 'press', button: 'remove task', id: 99 }]) {
+    for (const what of [{ do: 'add', set: 'tasks', with: { title: 'x', owner: 1 } }, { do: 'add', set: 'people', with: { name: 'Eve', email: 'eve@x.org' } }, { do: 'press', button: 'remove task', id: 1 }, { do: 'press', button: 'remove task', id: 99 }]) {
       const said = await nobody.ask(what)
       expect([what, said.done, JSON.stringify(said).includes('Secret')]).toEqual([what, undefined, false])
     }
     const same = async (id: number) => { const { run, turn, view, ...rest } = await nobody.ask({ do: 'press', button: 'remove task', id }); return rest }
     expect(await same(1)).toEqual(await same(99))
-    expect((await nobody.ask({ do: 'add', set: 'tasks', with: { title: 'x' } })).refused).toBe('You have to be signed in for that.')
+    expect((await nobody.ask({ do: 'add', set: 'tasks', with: { title: 'x', owner: 1 } })).refused).toBe('You have to be signed in for that.')
     expect((await ada.view()).numbers).toEqual({ work: 1 })
   })
   test.skipIf(!process.env.NODE_PATH && !existsSync('/opt/pw-browsers'))('the page has only the way in, until they come in and after they go', async () => {

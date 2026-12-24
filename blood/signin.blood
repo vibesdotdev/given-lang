@@ -255,10 +255,17 @@ pub fn Spec.keeps_for_signed_in(mut s: Spec) {
     for t in s.things {
         if !(s.sees.any { x => x.n == n && x.m.thing == t.name && x.m.field.is_none() }) { s.sees.push(Own { n: n.clone(), m: WhoSees { thing: t.name.clone(), field: .None, when: me.clone() } }) }
         for act in [given.Act.Add, given.Act.Change, given.Act.Remove] {
-            if !(s.guards.any { g => g.n == n && g.m.thing == t.name && g.m.act == act }) { s.guards.push(Own { n: n.clone(), m: Guard { act, thing: t.name.clone(), field: .None, when: me.clone() } }) }
+            if (s.guards.any { g => g.n == n && g.m.thing == t.name && g.m.act == act }) { continue }
+            let when = me.clone()
+            // Whoever removes themselves is nobody from there on, and what belonged to them goes after them. Nobody can start with one of those:
+            // it is only there for the moment before it goes.
+            if act == .Remove { let or: Vec<Pred> = me.clone(); for f in t.fields { if f.kind == .Ref { or.push(gone_from(f)) } }; if or.len() > 1 { when = [.Any { of: or }] } }
+            s.guards.push(Own { n: n.clone(), m: Guard { act, thing: t.name.clone(), field: .None, when } })
         }
     }
 }
+/// "its owner is not in people"
+fn gone_from(f: Field) -> Pred { .In { field: f.name.clone(), not: true, set: plural(f.to), by: .None } }
 /// The guards as they are asked. Someone has to be the first, whoever may add people after that. And a server turns off what it has seen to.
 pub fn Spec.asked_guards(s: Spec) -> Vec<Own<Guard>> {
     let .Some(by) = s.signs_by() else { return s.guards.clone() }
@@ -333,7 +340,7 @@ fn Spec.needs_me(s: Spec, p: Pred) -> bool {
     match p {
         .Me { .. } => true
         .Two { value, .. } => match value { .Named { name } => name == "me", .Calc { of } => s.is_about_me(of), _ => false }
-        .In { not, set, .. } => !not && s.only_mine(set)
+        .In { not, set, .. } => if not { s.thing(singular(set)) is .Some(t) && s.things[t].plural == set } else { s.only_mine(set) } // what it belongs to is always there when somebody asks
         .Any { of } => !of.is_empty() && !(of.any { x => !s.needs_me(x) })
         .Test { of } => s.false_without_me(of)
         .None { .. } => false
