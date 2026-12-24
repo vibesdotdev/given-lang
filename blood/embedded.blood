@@ -765,7 +765,7 @@ pub const TARGET_5: str = r#"«show says as about»
 <section«show below» aria-labelledby="«id»">
   <h«level» id="«id»">«html label»</h«level»>
   <ul role="list">
-    {#each $«show list as list»«if order»«show order as sorted»«end» as «camel thing» («camel thing».id)}
+    {#each $«show list as list»«if order»«show order as sorted»«end» as «safe camel thing» («safe camel thing».id)}
     <li>
       «if first»
       <span id="«show row»">«show first as cell»</span>
@@ -778,7 +778,7 @@ pub const TARGET_5: str = r#"«show says as about»
       </dl>
       «end»
       «each c in controls»
-      «if c.only»{#if $«show c.only as list».some((x) => x.id === «camel thing».id)}«end»«show c as control»«if c.only»{/if}«end»
+      «if c.only»{#if $«show c.only as list».some((x) => x.id === «safe camel thing».id)}«end»«show c as control»«if c.only»{/if}«end»
       «end»
     </li>
     {:else}
@@ -884,27 +884,27 @@ value.ref = «if to.shown»$«show to as list».find((x) => x.id === $«show lis
 value = $«show list as list»[0]?.«camel name»
 
 # In a line of a list. "row" is what the first column is called, so that a button can say which one it is about.
-row = «id»_{«camel thing».id}
-cell.id = «thing» {«camel thing».id}
-cell.count = {$«show list as list».filter((x) => x.«camel by» === «camel thing».id).length}
-cell.flag = {«camel thing».«camel name» ? '«page.words.yes»' : '«page.words.no»'}
-cell.ref = «if to.shown»{$«show to as list».find((x) => x.id === «camel thing».«camel name»)?.«camel to.shown»}«else»«to.thing» {«camel thing».«camel name»}«end»
-cell = {«camel thing».«camel name»}
+row = «id»_{«safe camel thing».id}
+cell.id = «thing» {«safe camel thing».id}
+cell.count = {$«show list as list».filter((x) => x.«camel by» === «safe camel thing».id).length}
+cell.flag = {«safe camel thing».«camel name» ? '«page.words.yes»' : '«page.words.no»'}
+cell.ref = «if to.shown»{$«show to as list».find((x) => x.id === «safe camel thing».«camel name»)?.«camel to.shown»}«else»«to.thing» {«safe camel thing».«camel name»}«end»
+cell = {«safe camel thing».«camel name»}
 sorted.text = .toSorted((a, b) => a.«camel by».localeCompare(b.«camel by»))
 sorted = .toSorted((a, b) => «if down»b.«camel by» - a.«camel by»«else»a.«camel by» - b.«camel by»«end»)
-control.press = <button aria-describedby="«show row»" onclick={() => «show button as button»(«camel thing».id)}>«html label»</button>
+control.press = <button aria-describedby="«show row»" onclick={() => «show button as button»(«safe camel thing».id)}>«html label»</button>
 control.change = «show field as change»
 
 # Boxes in a line. A refused change must not stay on the screen as if it had happened, so the box is set to what is so now.
-change.flag = <label><input type="checkbox" checked={«camel thing».«camel name»} «show save» /> «html label»</label>
-change.choice = <label>«html label» <select value={«camel thing».«camel name»} «show save»>«show choices»</select></label>
-change = <label>«html label» <input«show typed» value={«camel thing».«camel name»} «show save» /></label>
-save = aria-describedby="«show row»" onchange={({ currentTarget: box }) => { «if kind is "number"»if (box.reportValidity()) «end»«show all as list».set((other) => other.id === «camel thing».id, { «camel name»: «show this as taken» }); «show this as again» }}
+change.flag = <label><input type="checkbox" checked={«safe camel thing».«camel name»} «show save» /> «html label»</label>
+change.choice = <label>«html label» <select value={«safe camel thing».«camel name»} «show save»>«show choices»</select></label>
+change = <label>«html label» <input«show typed» value={«safe camel thing».«camel name»} «show save» /></label>
+save = aria-describedby="«show row»" onchange={({ currentTarget: box }) => { «if kind is "number"»if (box.reportValidity()) «end»«show all as list».set((other) => other.id === «safe camel thing».id, { «camel name»: «show this as taken» }); «show this as again» }}
 taken.flag = box.checked
 taken.choice = box.value as «show type»
 taken.number = Number(box.value)
 taken = box.value
-now = «show all as list».get(«camel thing».id)?.«camel name»
+now = «show all as list».get(«safe camel thing».id)?.«camel name»
 again.flag = box.checked = «show now» ?? false
 again = box.value = String(«show now» ?? '')
 

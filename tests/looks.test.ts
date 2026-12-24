@@ -33,3 +33,8 @@ test('the same facts are enough for React', () => {
   expect(list).toContain('const customersNow = follow(customers)') // read in the middle of a line, and followed at the top
   expect(list).toContain('onClick={() => startRepair(repair.id)}>Start</button>')
 })
+test('a thing may be called what a language keeps for itself', () => {
+  const page = write('A class has a name.\nShow classes as a list with name.\nEach class has a "Close" button to remove that class.\nShow a form to add a class with name.', {})
+  for (const [filename, text] of Object.entries(page)) if (filename.endsWith('.svelte')) for (const generate of ['client', 'server'] as const) expect(compile(text, { filename, generate }).warnings).toEqual([])
+  expect(page['Classes.svelte']).toContain('{#each $classes as class_ (class_.id)}')
+})
