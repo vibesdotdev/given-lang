@@ -1,11 +1,12 @@
 // Makes the pages of given.vibes.dev that show Given at work, and the apps on them, from site/pages/ and what `given` itself
 // answers about site/programs/ and samples/: bun site/make.ts. Nothing that Given is said to answer is written by hand.
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { given } from '../tests/given'
 import { pageOf } from '../tests/page'
 import { answer, code, curly, ink, names, safe, sentencesOf, type Names } from './ink'
+import { screen, SEED } from './screen'
 import { story } from './story'
 
 const root = resolve(import.meta.dir, '..')
@@ -46,7 +47,7 @@ export async function make(): Promise<Record<string, string>> {
     if (!ends.includes(r.code)) throw new Error(`given ${words.join(' ')} ended with ${r.code}: ${r.out}${r.err}`)
     return { out: r.out, dir }
   }
-  const appOf = async (text: string, name: string, seed: Seed, as?: number) => app(await pageOf(join(ask(text, ['build', '--to', 'svelte', '--out', 'svelte']).dir, 'svelte')), name, seed, as)
+  const appOf = async (text: string, name: string, seed: Seed, as?: number) => app(await pageOf(join(ask(text, ['build', '--to', 'svelte', '--out', 'svelte']).dir, 'svelte')), name, seed, { as })
   try {
     const made: Record<string, string> = {}
     const page = (name: string, parts: Record<string, string>) => { made[name] = whole(name, read(`site/pages/${name}`).replace(/\{\{(\w+)\}\}/g, (_, x: string) => parts[x] ?? (x === 'install' ? INSTALL : (() => { throw new Error(`nothing is made for ${x}`) })()))) }
@@ -117,6 +118,23 @@ export async function make(): Promise<Record<string, string>> {
 <div class="window source"><div class="bar"><b>${x.name}.given</b><a href="https://github.com/vibesdotdev/given-lang/blob/main/samples/${x.name}.given">On GitHub</a></div>${program(text, x.quote)}</div></div></section>`)
     }
     page('examples.html', { links: EXAMPLES.map((x) => `<a href="#${x.name}">${x.card}</a>`).join(''), examples: shown.join('\n') })
+
+    // From sentence to screen: the repair shop in parts, and in three looks that keep their repairs in one place.
+    const shop = await screen(at), shop_names = names(read('samples/repairs.given')), said_there = (x: string) => ink(x, shop_names)
+    const lines = (text: string) => String(text.trim().split('\n').length)
+    page('screen.html', {
+      says: `<div class="bar" role="presentation"><b>repairs.given</b></div>${shop.parts.map((x, i) => `<button type="button" role="tab" id="say-${i}" aria-controls="piece-${i}" aria-selected="${!i}" tabindex="${i ? -1 : 0}" style="order: ${2 * i}" data-place="${safe(x.place).replaceAll('"', '&quot;')}" data-where="${x.where}"${x.press ? ` data-press="${safe(x.press)}"` : ''}><small aria-hidden="true">${x.n}</small><span>${said_there(x.says)}</span></button>`).join('')}`,
+      pieces: shop.parts.map((x, i) => `<div role="tabpanel" id="piece-${i}" aria-labelledby="say-${i}"${i ? ' hidden' : ''}>${x.pieces.map((p) => `<div class="bar"><b>${p.file}</b><span>${p.from === p.to ? `line ${p.from}` : `lines ${p.from} to ${p.to}`}</span></div><pre tabindex="0"><code>${code(p.text, p.lang)}</code></pre>`).join('')}</div>`).join('\n'),
+      where: shop.parts[0]!.where, shown: ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'][shop.parts.length]!, count: String(shop.count),
+      puts: shop.puts.map((x) => `<li style="counter-set: line ${x.n}">${said_there(x.says)}</li>`).join(''),
+      css: code(shop.mine.css.trim(), 'css'), css_lines: lines(shop.mine.css), svelte: code(shop.mine.svelte, 'svelte'), svelte_lines: lines(shop.mine.svelte),
+      again: said_there(shop.again), rebuilt: terminal('given build repairs.given --to svelte --out app', shop.answer),
+      run: code(RUN, 'sh'),
+      // It is linked to from the moment it is there.
+      going: existsSync(join(root, 'design/targets/README.md')) ? '<a href="https://github.com/vibesdotdev/given-lang/tree/main/design/targets">The design is written down</a>, and none of it works yet.' : 'None of this works yet.',
+    })
+    made['site/apps/shop-parts.html'] = app(shop.apps.plain, 'shop-parts', SEED, { fresh: true })
+    for (const look of ['plain', 'css', 'board'] as const) made[`site/apps/shop-${look}.html`] = app(shop.apps[look], 'shop', SEED, { bare: true })
 
     // The tour, in which one program grows, and is asked about as it stands there.
     let grown = ''
@@ -190,21 +208,39 @@ function verdict(text: string, place: (fix: string) => number): string {
   return `<p class="state good">No way around your rules</p><h2>Nobody loses their place</h2>${story(['workshop 1 is added (places 1)', 'signup 1 is added (belongs to workshop 1)', "workshop 1's places stays"]).frames}<div class="fix"><p>Given tried every change in ${tried} situations, with up to 2 workshops and 2 signups. Switch a rule off to see what it’s there for.</p><a class="button" href="#app-section">See the app it writes</a></div>`
 }
 
-/** The app as it was made, with something in it to start with, storage of its own, and the fonts and colours of the site. */
-function app(html: string, name: string, seed: Seed, as?: number): string {
+/** The app as it was made, with something in it to start with, storage of its own, and the fonts and colours of the site unless it's `bare`. */
+function app(html: string, name: string, seed: Seed, { as, bare, fresh }: { as?: number; bare?: true; fresh?: true } = {}): string {
   const rows = Object.fromEntries(Object.entries(seed).map(([set, list]) => [set, { rows: list.map((x, i) => ({ id: i + 1, ...x })), last: list.length }]))
   const key = `given:${name}:db`
   const mine = html.replaceAll('`given:${', `\`given:${name}:\${`)
   if (mine === html) throw new Error('an app was expected to keep its things under given:')
-  const start = `<link rel="stylesheet" href="../app.css"><meta name="robots" content="noindex"><script>
+  const start = `${bare ? '' : '<link rel="stylesheet" href="../app.css">'}<meta name="robots" content="noindex"><script>
 const fresh = () => localStorage.setItem('${key}', ${JSON.stringify(JSON.stringify(rows)).replaceAll('<', '\\u003c')})
-localStorage.getItem('${key}') ?? fresh()
+${fresh ? 'fresh()' : `localStorage.getItem('${key}') ?? fresh()`}
 function startOver() { fresh(); location.reload() }${as ? `\nif (!location.search) history.replaceState(null, '', '?as=${as}')` : ''}
 // The page around it gives it the height it needs.
-addEventListener('load', () => new ResizeObserver(() => { if (frameElement) frameElement.style.height = document.body.scrollHeight + 'px' }).observe(document.body))
+addEventListener('load', () => new ResizeObserver(() => { if (frameElement && !frameElement.classList.contains('still')) frameElement.style.height = document.body.scrollHeight + 'px' }).observe(document.body))
 </script>`
   return mine.replace('<body>', () => `${start}<body>`)
 }
+
+/** How to get from sentences to a page in a browser, as it was tried. */
+const RUN = `# A Svelte project, without its example page
+npm create vite@latest shop -- --template svelte-ts --no-interactive
+cd shop && npm install && rm src/App.svelte
+
+# The program, and the app
+curl -fsSO https://given.vibes.dev/samples/repairs.given
+given build repairs.given --to svelte --out src
+
+# What starts it
+cat > src/main.ts <<'END'
+import { mount } from 'svelte'
+import App from './App.svelte'
+mount(App, { target: document.body })
+END
+
+npm run dev`
 
 const INSTALL = `<section class="band night get" id="install" aria-labelledby="g-h"><div class="two">
 <div><h2 id="g-h">Install Given</h2>
@@ -257,12 +293,12 @@ function whole(name: string, body: string): string {
 </head>
 <body>
 <header class="top night"><a class="name" href="./">${LOGO}Given</a>
-<nav aria-label="Site"><a href="tour.html"${here('tour.html')}>Tour</a><a href="examples.html"${here('examples.html')}>Examples</a><a href="README.html">Guide</a><a href="https://github.com/vibesdotdev/given-lang">GitHub</a></nav></header>
+<nav aria-label="Site"><a href="tour.html"${here('tour.html')}>Tour</a><a href="screen.html"${here('screen.html')}>Sentence to screen</a><a href="examples.html"${here('examples.html')}>Examples</a><a href="README.html">Guide</a><a class="away" href="https://github.com/vibesdotdev/given-lang">GitHub</a></nav></header>
 <main>
 ${body.replace(/^(<!--.*-->\n){2}/, '')}
 </main>
 <footer class="band night foot"><p class="name">${LOGO}Given</p><p>Given is open source under the MIT license. The checks, the code and the apps on this page all come from running it.</p>
-<nav aria-label="More"><a href="tour.html">Tour</a><a href="examples.html">Examples</a><a href="README.html">Guide</a><a href="DESIGN.html">How it works</a><a href="PRIOR-ART.html">Compared with others</a><a href="https://github.com/vibesdotdev/given-lang">GitHub</a></nav></footer>
+<nav aria-label="More"><a href="tour.html">Tour</a><a href="screen.html">From sentence to screen</a><a href="examples.html">Examples</a><a href="README.html">Guide</a><a href="DESIGN.html">How it works</a><a href="PRIOR-ART.html">Compared with others</a><a href="https://github.com/vibesdotdev/given-lang">GitHub</a></nav></footer>
 <script src="site/contents.js"></script><script src="site/copy.js"></script>
 </body>
 </html>
