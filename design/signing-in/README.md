@@ -155,7 +155,7 @@ A test looks through every file that was built for it, and starts the server fro
 |---|---|
 | scrypt with N = 2¹⁷, r = 8, p = 1 as the least | OWASP, [Password Storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html#scrypt). It puts Argon2id first, and scrypt where there is none. The oldest Node that a server here runs on has none, so that can come later: what was used is kept beside each. |
 | 15 letters for a password that stands alone, at least 64 allowed, no rules about kinds of letters, a list of common ones, NFC | NIST, [SP 800-63B-4](https://pages.nist.gov/800-63-4/sp800-63b.html#passwordver) |
-| No more than a hundred wrong tries in a row, and waits that grow | The same, on [limiting tries](https://pages.nist.gov/800-63-4/sp800-63b.html#throttling). It says to turn the password off then. Here it stays on in browsers that the person used before, as a stranger could turn it off for anyone otherwise. That is a choice of ours. |
+| No more than a hundred wrong tries in a row, and waits that grow | The same, on [limiting tries](https://pages.nist.gov/800-63-4/sp800-63b.html#throttle). It says to turn the password off then. Here it stays on in browsers that the person used before, as a stranger could turn it off for anyone otherwise. That is a choice of ours. |
 | At least 128 random bits for a session, only a hash of it kept, `__Host-`, `SameSite=Strict` | OWASP, [Session Management](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html) |
 | Counting by person and not only by place, a wait that doubles, and no way for a stranger to lock someone out | OWASP, [Authentication](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html#account-lockout) |
 
