@@ -57,7 +57,7 @@ describe('in Svelte', () => {
     const two = `${ISSUES}${FORM}\nShow a form to change an open issue with title.`
     const files = units(read(two), 'svelte')
     for (const u of files.filter((u) => u.path.endsWith('.svelte'))) for (const generate of ['client', 'server'] as const) expect([u.path, compile(u.text, { filename: u.path, generate }).warnings]).toEqual([u.path, []])
-    expect(files.map((u) => u.path).filter((x) => /^(Change|edit)/.test(x))).toEqual(['edit.css', 'edit.ts', 'ChangeIssue.svelte', 'ChangeIssue2.svelte'])
+    expect(files.map((u) => u.path).filter((x) => /^(Change|edit)/.test(x)).sort()).toEqual(['ChangeIssue.svelte', 'ChangeIssue2.svelte', 'edit.css', 'edit.ts'])
     const b = build(read(`${ISSUES}${FORM}`), 'svelte', dir(), lock(), 1)
     expect(b.wrong ?? b.untried).toBeUndefined()
   }, 60_000)

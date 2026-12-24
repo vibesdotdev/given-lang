@@ -3,5 +3,5 @@
   let { title }: { title: string } = $props()
 </script>
 
-<h1 use:whenLost>{title}</h1>
+<h1 {@attach whenLost}>{title}</h1>
 <p><a href="/">Go to Tracker</a></p>

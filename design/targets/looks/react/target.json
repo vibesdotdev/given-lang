@@ -1,0 +1,13 @@
+{
+  "name": "react",
+  "version": "0.0.1",
+  "form": 3,
+  "can": ["rules", "pages"],
+  "on": { "typescript": { "version": "0.1", "at": "logic" } },
+  "patterns": "patterns",
+  "files": [
+    { "write": "«pascal x.called».tsx", "by": "component", "each": "x in page.pieces" },
+    { "write": "follow.ts", "copy": "files/follow.ts" },
+    { "write": "App.tsx", "by": "app" }
+  ]
+}

@@ -10,7 +10,7 @@
 </script>
 
 {#if asked}
-  <dialog bind:this={dialog} role="alertdialog" aria-labelledby="ask" onclose={() => { asked = undefined }} use:shows>
+  <dialog bind:this={dialog} role="alertdialog" aria-labelledby="ask" onclose={() => { asked = undefined }} {@attach shows}>
     <p id="ask">{asked.text}</p>
     <button onclick={() => dialog!.close()}>Cancel</button>
     <button onclick={yes}>{asked.yes}</button>

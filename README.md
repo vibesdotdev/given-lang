@@ -153,7 +153,8 @@ Put members below loans.
 `given build --look` opens the page in a browser, at the size of a phone and of a desktop, and checks that it does what these say,
 that nothing is cut off or covered, and that the Tab key reaches everything. Colours, sizes and taste have no sentences. They're
 yours, in `page.css`. [samples/repairs.given](samples/repairs.given) uses all of this, and
-[the design](DESIGN.md#where-things-go) says what each one promises.
+[From sentence to screen](https://given.vibes.dev/screen.html) shows what each part of it becomes, in three looks.
+[The design](DESIGN.md#where-things-go) says what each one promises.
 
 ### Several pages
 

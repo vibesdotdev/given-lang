@@ -5,6 +5,7 @@ import { spawnSync } from 'bun'
 const what = (...files: string[]) => spawnSync(['bash', '.github/changed.sh'], { stdin: Buffer.from(files.map((x) => `${x}\n`).join('')) }).stdout.toString().trim()
 test('the website needs no Mac, and nothing that is about Given', () => {
   expect(what('site/site.css', 'README.md', 'design/targets/README.md', '_layouts/default.html', 'tests/site.test.ts')).toBe('site')
+  expect(what('.gitignore', 'site/apps.ts')).toBe('site')
 })
 test('neither do tests, which are all run', () => {
   expect(what('site/site.css', 'tests/together.test.ts')).toBe('tests')

@@ -33,7 +33,7 @@
   </nav>
 </header>
 {#key $here.path}
-<main use:keepPlace>
+<main {@attach keepPlace}>
   {#if !$here.page}
     <None title="There is nothing at this address." />
   {:else if $here.page === ISSUE}
@@ -46,7 +46,7 @@
     <OpenIssues />
     <AddIssue />
   {/if}
-  <p role="alert" use:why></p>
+  <p role="alert" {@attach why}></p>
 </main>
 {/key}
 <Ask />

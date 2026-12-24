@@ -123,7 +123,7 @@ A link pasted somewhere shows what the page says without being run. For the page
 `page` has more kinds: `page` with a name and an address, `page of` with a thing, the start of its address and the field that follows, `change` for the form, `facts`, `ask`, and links to `pages`. `put` has `page`, `of` and
 `behind`. Leaving `put` out used to show everything, only not in its place. Now it would show one issue's comments on another's page. So the version goes up to 4.
 
-**A target that can't write these says so,** naming each sentence, and nothing is written. None is left out quietly.
+**A target that can't write these says so,** naming each sentence, and nothing is written. None is left out quietly. The `form` in its `target.json` says which version it knows: with less than 4, it is stopped before it starts.
 
 ## In the browser
 

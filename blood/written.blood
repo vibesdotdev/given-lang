@@ -13,6 +13,14 @@ pub fn Json.text(mut j: Json, x: str) { j.next(); std.json.push_str(mut j.out, x
 pub fn Json.number(mut j: Json, x: i64) { j.next(); j.out.push_i64(x) }
 pub fn Json.raw(mut j: Json, x: str) { j.next(); j.out.push_str(x) }
 pub fn Json.flag(mut j: Json, x: bool) { j.raw(if x { "true" } else { "false" }) }
+pub fn Json.fact(mut j: Json, x: given.patterns.Fact) {
+    match x {
+        .Text(s) => j.text(s)
+        .Yes(b) => j.flag(b)
+        .Many(all) => { j.open('['); for y in all { j.fact(y) }; j.close(']') }
+        .Of(all) => { j.open('{'); for y in all { j.key(y.0); j.fact(y.1) }; j.close('}') }
+    }
+}
 /// The common case: a key and a text.
 pub fn Json.says(mut j: Json, k: str, x: str) { j.key(k); j.text(x) }
 pub fn Json.texts(mut j: Json, k: str, xs: Vec<str>) { j.key(k); j.open('['); for x in xs { j.text(x) }; j.close(']') }

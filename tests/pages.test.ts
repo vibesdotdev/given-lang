@@ -1,7 +1,7 @@
 // Several pages, each with an address: what the sentences mean, how people say them, what can't be so, and what is only worth a warning.
 // design/pages/README.md says what each promises.
 import { describe, expect, test } from 'bun:test'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ask, given, now, read, ReadError, says, units } from './given'
 import { dir } from './helpers'
@@ -28,6 +28,7 @@ Put its comments and the form to add a comment on the page of each issue.
 Put the form to add an issue behind a "New issue" button.
 Ask before removing an issue.`
 const refused = (text: string) => { try { read(`${BASE}${text}`) } catch (e) { const { n, message, hint } = e as ReadError; return `${n}: ${message}. ${hint}` } throw new Error(`${text} was read`) }
+const folder = (at: string) => readdirSync(at, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => { const path = `${f.parentPath}/${f.name}`.replaceAll('\\', '/'); return { path: path.slice(path.indexOf(at) + at.length + 1), text: readFileSync(path, 'utf8') } })
 /** What some words are read as after these sentences, said back. */
 const loose = (more: string, base = `${BASE}${PAGES}`) => {
   const n = base.trim().split('\n').length
@@ -179,6 +180,10 @@ describe('without a browser it is known', () => {
 })
 
 test('a target that can\'t write them says which sentences those are, and writes nothing', () => {
-  expect(() => units(read(`${BASE}${PAGES}`), 'svelte')).toThrow(/Pages in Svelte can't have these yet[^]*Statement 13: [^]*Statement 14: [^]*Statement 19: something that opens[^]*Statement 20: asking/)
+  expect(() => units(read(`${BASE}${PAGES}`), 'svelte')).toThrow(/Pages by the target svelte can't have these yet[^]*Statement 13: [^]*Statement 14: [^]*Statement 19: something that opens[^]*Statement 20: asking/)
+  // The same for one that isn't part of Given, and is only a folder.
+  const react = (text: string) => ask({ ask: 'made', files: [{ path: '/x/a.given', text }], path: '/x/a.given', name: 'react', folder: folder('design/targets/looks/react'), on: ['typescript'] })
+  expect(() => react(`${BASE}${PAGES}`)).toThrow(/Pages by the target react can't have these yet[^]*Statement 13: /)
+  expect(() => react(`${BASE}Show a form to change an issue with title.`)).toThrow(/control\.edit, and there is no such pattern/)
   expect(units(read(`${BASE}${PAGES}`), 'typescript').length).toBeGreaterThan(5)
 })

@@ -23,12 +23,12 @@
 
 <p><button aria-haspopup="dialog" onclick={() => { nothing(); open = true }}>New issue</button></p>
 {#if open}
-  <dialog bind:this={dialog} aria-labelledby="add-issue" onclose={() => { nothing(); open = false }} use:shows>
+  <dialog bind:this={dialog} aria-labelledby="add-issue" onclose={() => { nothing(); open = false }} {@attach shows}>
     <p id="add-issue">New issue</p>
     <form onsubmit={add}>
       <label>Title <input bind:value={values.title} /></label>
       <label>Person <select bind:value={values.person} required><option value={undefined}>Choose one</option>{#each $people as x (x.id)}<option value={x.id}>{x.name}</option>{/each}</select></label>
-      <p role="alert" use:why></p>
+      <p role="alert" {@attach why}></p>
       <button>Add issue</button>
       <button type="button" onclick={() => { values = blank(); dialog?.close() }}>Cancel</button>
     </form>

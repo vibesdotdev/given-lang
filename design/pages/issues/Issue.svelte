@@ -15,7 +15,7 @@
 </script>
 
 {#if issue}
-<h1 id="issue" use:whenLost>{issue.title || `Issue ${id}`}</h1>
+<h1 id="issue" {@attach whenLost}>{issue.title || `Issue ${id}`}</h1>
 <dl>
   <div><dt>Status</dt> <dd>{issue.status}</dd></div>
   <div><dt>Due</dt> <dd>{issue.due}</dd></div>
