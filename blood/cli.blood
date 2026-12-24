@@ -167,7 +167,7 @@ priv fn check_file(path: str, spec: given.english.Spec, mut lock: given.english.
     let shortly = false
     let checked = given.english.check_all(spec, mut lock, upto, locks, [], false, longer)?
     let solver = find_solver()
-    let proofs = given.english.prove_all(spec, checked, mut lock, locks, solver)?
+    let proofs = given.english.prove_all(spec, checked, mut lock, locks, solver, longer)?
     let leant: Vec<str> = []
     for j in 0..proofs.each.len() { if proofs.each[j].proved { for n in checked[j].v.needs { leant.push(n.clone()) } } }
     let open: Vec<str> = []
@@ -179,6 +179,7 @@ priv fn check_file(path: str, spec: given.english.Spec, mut lock: given.english.
         i += 1
         let rests = if v.needs.is_empty() { "" } else { ", rests on ${given.english.numbered(v.needs)}${if v.more { " and maybe more" } else { "" }}" }
         let known = if !proof.from.is_empty() { ", settled in ${proof.from}.given" } else if proof.kept { ", unchanged" } else { "" }
+        if proof.spent && !longer { shortly = true }
         // A proof is worth more than having tried a lot, and is as good when there was too much to try.
         if proof.proved { out.line("${p.with(32, "always")} ${v.title}. ${p.dim("proved for any number of things by ${proof.by}$rests$known")}"); continue }
         if !longer && given.english.stopped_looking(v) { shortly = true }
@@ -200,7 +201,7 @@ priv fn check_file(path: str, spec: given.english.Spec, mut lock: given.english.
         }
         if !v.gave_up.is_empty() {
             unsure = true
-            if v.ran_out() { if i <= proofs.each.len() && solver.is_none() { provable = true }; if !longer { shortly = true } }
+            if v.ran_out() || proof.spent { if i <= proofs.each.len() && solver.is_none() { provable = true }; if !longer { shortly = true } }
             out.line("${p.with(31, "GAVE UP")} ${v.title}. ${p.dim("It may hold or not.")}")
             for x in v.gave_up { out.line("       $x") }
             out.line(p.dim("       What I tried: ${covered(v.upto)}."))
@@ -220,6 +221,7 @@ priv fn check_file(path: str, spec: given.english.Spec, mut lock: given.english.
     for x in unsettled_in(spec, lock) { out.line("${p.with(33, "open")}   Statement $x") }
     for x in spec.unsaid() { out.line("${p.with(1, "careful")} $x") }
     for x in spec.astray() { out.line("${p.with(1, "careful")} $x") }
+    if proofs.short { out.line(p.dim("       Whether there is something that nobody can ever do, I did not find out: there was more to ask than I have room for.")) }
     for x in proofs.never { out.line("${p.with(1, "careful")} $x") }
     if !open.is_empty() && solver.is_none() && proofs_wanted() { out.line(p.dim("       What holds was tried with what is listed there, and no more. With z3 or cvc5 here, or named by GIVEN_SOLVER, I can prove it for any number.")) }
     if !broken && proved && !open.is_empty() {

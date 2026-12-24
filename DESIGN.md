@@ -45,7 +45,8 @@ promise has an equal share. One that had too little is tried with one of each th
 and then gets what others left over, if that is more than it had. What a promise rests on comes last, and says "and maybe more" when
 it isn't finished. With `--upto 3` or higher there is more to try with, and it takes longer. So it does with `--take-longer`,
 which tries up to ten times as much, and is said where something gave up for that reason. What it finds is kept in the record,
-so building afterwards doesn't need it. "Nobody finds out what they may not see" has as much again, shared in the same way.
+so building afterwards doesn't need it. "Nobody finds out what they may not see" has as much again, shared in the same way. A solver
+has one limit for a whole program too, counted in its own steps, and says so of each promise that it didn't get to.
 
 What it looks for:
 
