@@ -87,7 +87,7 @@ describe('what someone can find out', () => {
   // Each of these is found with the sentences before it, and gone with the one after.
   const HIDES = 'Only show a user when it is me or I am an admin.\n'
   for (const [what, text, tells, answer] of [
-    ['a refusal that goes by something hidden', `${TEAM}${HIDES}Refuse anything that leaves two users with the same email.\n`, "It refuses this, and says \"There can't be two users with the same email.\"", 'Everyone may know when statement 11 refuses.'],
+    ['a refusal that goes by something hidden', `${TEAM}${HIDES}Never allow two users with the same email.\n`, "It refuses this, and says \"There can't be two users with the same email.\"", 'Everyone may know when statement 11 refuses.'],
     ['someone who can let themselves in', `${TEAM}Only show an issue when its author is me or I have a membership in its team.\n`, 'Someone can let themselves see what they may not, by adding a membership:', 'Only add a membership when I am an admin.'],
     ['a rule that writes it where it can be seen', `${TEAM.replace('A team has a title', 'A team has a title and a size number')}Only show a membership when its user is me.\nWhenever a membership is added, increase size of that membership's team by 1.\n`, 'about something they may not see:', 'Everyone may know the size of a team.'],
     ['a set that comes out wrong', `${TEAM}Only show a membership when its user is me.\nGet teams that have no memberships as free teams.\nShow free teams as a list with title.\n`, 'is in "free teams", which isn\'t so', 'Everyone may know free teams.'],
@@ -102,7 +102,7 @@ describe('what someone can find out', () => {
   test('given check tells it, and stays right', () => {
     const at = dir()
     mkdirSync(at, { recursive: true })
-    writeFileSync(join(at, 'app.given'), 'A user has an email.\nGiven the signed-in user as me.\nOnly show a user when it is me.\nRefuse anything that leaves two users with the same email.\n')
+    writeFileSync(join(at, 'app.given'), 'A user has an email.\nGiven the signed-in user as me.\nOnly show a user when it is me.\nNever allow two users with the same email.\n')
     const r = given(['check', 'app.given'], at)
     expect(r.code).toBe(0)
     expect(r.out).toContain('careful Statement 4 lets')
@@ -228,7 +228,7 @@ test('a target of patterns that hides nothing is not asked to, and one that can 
 })
 
 test('a hidden field can\'t be in an address', () => {
-  const page = (by: string) => `A user has an email.\nRefuse anything that leaves more than 1 user per email.\nGiven the signed-in user as me.\nShow users as a list with email.\nEach user has a page at "/users/" followed by its ${by}.\nOnly show the email of a user when it is me.`
+  const page = (by: string) => `A user has an email.\nNever allow more than 1 user per email.\nGiven the signed-in user as me.\nShow users as a list with email.\nEach user has a page at "/users/" followed by its ${by}.\nOnly show the email of a user when it is me.`
   expect(trouble(page('email'))).toBe('not everyone may see the email of a user, and this puts it in an address (statement 6)')
   expect(trouble(page('id'))).toBe('')
 })

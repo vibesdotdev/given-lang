@@ -21,7 +21,7 @@ source could not be opened, [it says so](#what-could-not-be-checked).
 
 [samples/booking.given](samples/booking.given), no two bookings of a room at the same time, was written again in four
 tools. The files are in [examples/rivals](https://github.com/vibesdotdev/given-lang/tree/main/examples/rivals). All four agree
-with Given that the promise holds. With the "Refuse" sentence taken out, all five say it no longer does.
+with Given that the promise holds. With the "Never allow" sentence taken out, all five say it no longer does.
 
 | | Lines | Words | Time | What "holds" covers |
 |---|---|---|---|---|

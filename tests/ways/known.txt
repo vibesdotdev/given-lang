@@ -47,24 +47,24 @@ Given the signed-in user as me.
 ? Only add a comment when I am active.
 ? Only add a comment when its user's active equals true.
 > Nobody may have more than five notes.
-= Refuse anything that leaves more than 5 notes per author.
+= Never allow more than 5 notes per author.
 > Each user can write up to five notes.
-= Refuse anything that leaves more than 5 notes per author.
+= Never allow more than 5 notes per author.
 > Users have no more than 10 notes.
-? Refuse anything that leaves more than 10 notes per author.
+? Never allow more than 10 notes per author.
 ? There are never more than 10 notes per author.
 > Titles can't be empty.
-= Refuse anything that leaves notes with title equals empty.
+= Never allow notes with title equals empty.
 > A note must have a title.
-= Refuse anything that leaves notes with title equals empty.
+= Never allow notes with title equals empty.
 > The title of a note is required.
-= Refuse anything that leaves notes with title equals empty.
+= Never allow notes with title equals empty.
 > Two users can't have the same email.
-= Refuse anything that leaves more than 1 user per email.
+= Never allow more than 1 user per email.
 > Email addresses must be unique.
 !
 > No two users may share an email.
-= Refuse anything that leaves more than 1 user per email.
+= Never allow more than 1 user per email.
 > Show all notes, newest first.
 = Show notes as a list with title, body and done, newest first.
 > Show my notes sorted by title.
@@ -111,11 +111,11 @@ Given readers from @db.readers.
 > A book can only be lent to one reader at a time.
 !
 > There may be at most one loan for each book.
-= Refuse anything that leaves more than 1 loan per book.
+= Never allow more than 1 loan per book.
 > No reader can have more than 3 loans.
-= Refuse anything that leaves more than 3 loans per reader.
+= Never allow more than 3 loans per reader.
 > Readers never have more than two reservations.
-? Refuse anything that leaves more than 2 reservations per reader.
+? Never allow more than 2 reservations per reader.
 ? There are never more than 2 reservations per reader.
 > Books with loans cannot be deleted.
 = Only remove a book when it has no loans.
@@ -124,13 +124,13 @@ Given readers from @db.readers.
 > A loan can't be made for a blocked reader.
 = Only add a loan when its reader's blocked equals false.
 > A loan must have a due date.
-= Refuse anything that leaves loans with due equals empty.
+= Never allow loans with due equals empty.
 > ISBNs must be unique.
-= Refuse anything that leaves more than 1 book per isbn.
+= Never allow more than 1 book per isbn.
 > The same isbn can't be used for two books.
-= Refuse anything that leaves more than 1 book per isbn.
+= Never allow more than 1 book per isbn.
 > The name of a reader must not be blank.
-= Refuse anything that leaves readers with name equals empty.
+= Never allow readers with name equals empty.
 > Blocked readers are the readers that are blocked.
 = Get readers with blocked equals true as blocked readers.
 > Available books are books without loans.
@@ -175,11 +175,11 @@ Given the signed-in customer as me.
 > Once a day, cancelled orders are removed.
 = Every day, remove orders with status equals cancelled.
 > Stock can never go below zero.
-= Refuse anything that leaves products with stock less than 0.
+= Never allow products with stock less than 0.
 > Prices must be greater than 0.
-= Refuse anything that leaves products with price at most 0.
+= Never allow products with price at most 0.
 > The price of a product is always at least 1.
-? Refuse anything that leaves products with price less than 1.
+? Never allow products with price less than 1.
 ? There are never products with price less than 1.
 > An order can't be changed once it's shipped.
 = Only change an order when its status is not shipped.
@@ -194,9 +194,9 @@ Given the signed-in customer as me.
 > Nobody can change the total of an order after it is paid.
 = Only change total of an order when its status is not paid.
 > An order can have at most one parcel.
-= Refuse anything that leaves more than 1 parcel per order.
+= Never allow more than 1 parcel per order.
 > Customers can't have more than two open orders.
-= Refuse anything that leaves more than 2 orders with status equals open per customer.
+= Never allow more than 2 orders with status equals open per customer.
 > Regulars are customers with at least 3 orders.
 = Get customers where the number of orders with customer equals their id is at least 3 as regulars.
 > Cheap products are products that cost less than 10.
@@ -210,9 +210,9 @@ Given the signed-in customer as me.
 > Add a button to mark an order as shipped.
 = Each order has a "Mark as shipped" button to mark that order as shipped.
 > Two products may not have the same name.
-= Refuse anything that leaves more than 1 product per name.
+= Never allow more than 1 product per name.
 > Product names are unique.
-? Refuse anything that leaves more than 1 product per name.
+? Never allow more than 1 product per name.
 ? There are never more than 1 product per name.
 > You can only change your own email.
 = Only change email of a customer when it is me.
@@ -235,13 +235,13 @@ A review has a stars number and belongs to a room.
 > A booking disappears when its room is deleted.
 !
 > Bookings for the same room must not overlap.
-= Refuse anything that leaves two bookings of the same room that overlap.
+= Never allow two bookings of the same room that overlap.
 > A room can't be double booked.
 !
 > The end of a booking can't be before its start.
-= Refuse anything that leaves bookings where their end is before their start.
+= Never allow bookings where their end is before their start.
 > A booking can't have more seats than its room's size.
-= Refuse anything that leaves bookings where their seats is more than their room's size.
+= Never allow bookings where their seats is more than their room's size.
 > Bookings can only be made for open rooms.
 = Only add a booking when its room's open equals true.
 > Only people over 18 can make bookings.
@@ -252,13 +252,13 @@ A review has a stars number and belongs to a room.
 > Everyone must be at least 16 years old.
 !
 > A room may have no more than 20 bookings.
-= Refuse anything that leaves more than 20 bookings per room.
+= Never allow more than 20 bookings per room.
 > A person can't have two bookings for the same room.
-= Refuse anything that leaves bookings where there is another booking with room equals their room and person equals their person.
+= Never allow bookings where there is another booking with room equals their room and person equals their person.
 > A review must have between 1 and 5 stars.
-= Refuse anything that leaves reviews with stars less than 1 or stars more than 5.
+= Never allow reviews with stars less than 1 or stars more than 5.
 > Stars can't be more than 5.
-= Refuse anything that leaves reviews with stars more than 5.
+= Never allow reviews with stars more than 5.
 > Open rooms are rooms which are open.
 = Get rooms with open equals true as open rooms.
 > A big room is a room with a size of at least 50.
@@ -270,7 +270,7 @@ A review has a stars number and belongs to a room.
 > Let people close a room.
 = Each room has a "Close" button to set open of that room to false.
 > A room has at most one review.
-? Refuse anything that leaves more than 1 review per room.
+? Never allow more than 1 review per room.
 ? There are never more than 1 review per room.
 
 == tasks
@@ -289,7 +289,7 @@ Given the signed-in member as me.
 > Finished tasks can't be changed.
 = Only change a task when its status is not finished.
 > The reviewer of a task can't be its owner.
-= Refuse anything that leaves tasks where their reviewer equals their owner.
+= Never allow tasks where their reviewer equals their owner.
 > Only managers can archive projects.
 = Only change archived of a project when I am manager.
 > Only the owner or a manager can delete a task.
@@ -301,17 +301,17 @@ Given the signed-in member as me.
 > Tasks can't be added to archived projects.
 = Only add a task when its project's archived equals false.
 > At most 3 tasks may be doing.
-= Refuse anything that leaves more than 3 tasks with status equals doing.
+= Never allow more than 3 tasks with status equals doing.
 > An owner can't have more than 5 tasks.
-= Refuse anything that leaves more than 5 tasks per owner.
+= Never allow more than 5 tasks per owner.
 > A task's points can't be more than 13.
-= Refuse anything that leaves tasks with points more than 13.
+= Never allow tasks with points more than 13.
 > My tasks are the tasks I own.
 = Get tasks with owner equals me as my tasks.
 > Quiet projects are projects with no tasks.
 = Get projects that have no tasks as quiet projects.
 > Archived projects should not have tasks.
-? Refuse anything that leaves projects with archived equals true and that have any tasks.
+? Never allow projects with archived equals true and that have any tasks.
 ? There are never projects with archived equals true and that have any tasks.
 > Show unfinished tasks with title and points, highest points first.
 = Get tasks with status is not finished as unfinished tasks. Show unfinished tasks as a list with title and points, highest points first.

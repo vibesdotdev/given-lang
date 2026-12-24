@@ -64,6 +64,18 @@ pub fn hash(json: std.bytes.Bytes, names: bool) -> str fails { given.Odd } {
 /// What is written in a file is kept as the hash of its JSON too.
 pub fn hash_file(text: str) -> str { hash_text(std.json.encode<str>(text)) }
 
+/// "Never allow …" was "Refuse anything that leaves …" at first. What was accepted and written then has the hash of those words, and saying the same
+/// in other words is no reason to work it out again. A generated file says it in a remark of its own, which is all that is looked at.
+pub fn at_first(text: str) -> str {
+    let lines: Vec<str> = []
+    for l in text.split("\n") {
+        let at: u64 = if l.starts_with("Never allow ") { 0 } else if l.starts_with("// Never allow ") || l.starts_with("-- Never allow ") { 3 } else if l.starts_with("/// Never allow ") { 4 } else { lines.push(l.clone()); continue }
+        lines.push("${cut(l, 0, at)}Refuse anything that leaves ${cut(l, at + 12, l.len)}")
+    }
+    std.text.join(lines, "\n")
+}
+fn given.Core.as_first_said(c: given.Core) -> given.Core { let out = c.clone(); for r in mut out.refuses { r.says = at_first(r.says) }; out }
+
 // ---- the part of a program that a check covers
 
 /// Statements from `home` are numbered as they are there.
@@ -141,7 +153,7 @@ fn slice_key(c: given.Core, r: given.Reach, what: str, promise: u64, scope: u64,
 
 /// Everything a target is told, but for what it has no part in: a promise is the checker's, and a page is only looked at.
 pub fn told_key(spec: Spec, scope: u64, files: Vec<(str, str)>, edited: Vec<str>) -> str fails { given.Odd } {
-    let c = lower(spec)
+    let c = lower(spec).as_first_said()
     c.promises = []
     c.page = []
     let j = Json.new()
@@ -271,7 +283,7 @@ pub fn check_all(spec: Spec, mut lock: Lock, upto: u64, locks: Vec<(str, Lock)>,
     if !spec.sees.is_empty() && !skip.contains(FINDS_OUT) {
         let j = Json.new()
         j.open('[')
-        j.core(c)
+        j.core(c.as_first_said())
         j.number(upto.to_i64())
         j.close(']')
         let key = hash(j.out, false)?

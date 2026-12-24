@@ -12,7 +12,7 @@ const SAID = `A person has a name.
 An issue has a title, a size number, a due date and a status of open or closed and belongs to a person.
 Whenever a person is removed from people, remove issues with person equals that person.
 Only change size of an issue when its size is less than 3.
-Refuse anything that leaves more than 1 issue per person.
+Never allow more than 1 issue per person.
 Get issues with status equals open as open issues.
 The page is called "Tracker".
 Show issues as a list with title, size, due, status and person.

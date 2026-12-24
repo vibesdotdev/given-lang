@@ -25,7 +25,7 @@ an app that counts by day couldn't be written. Two of [the five apps](../apps/RE
    all happens or none of it. Everything looks at the day that is kept, so nothing is ever half in the new day.
 4. **Days go by one at a time.** An app that was closed for a week goes through seven midnights when it opens, so what happens doesn't depend on
    whether anyone was looking. Between two midnights at which nothing turns, there is nothing to do.
-5. **Nobody can stop midnight.** `Refuse anything that leaves issues with due before today.` would have to refuse a day, so the check says it breaks, with the story, and says to use
+5. **Nobody can stop midnight.** `Never allow issues with due before today.` would have to refuse a day, so the check says it breaks, with the story, and says to use
    `Only add an issue when its due is on or after today.` in its place.
 6. **Today never goes back,** as what was done can't be undone. Whoever flies west with the page open has the same day for longer. A clock that was wrong and is put right is for a person to repair, in the one row that says what day it is.
 7. **An empty date comes before nothing.** An issue without a due date isn't overdue. Until now it was, for `before 2027-01-01` too, so a set, a rule or a list that compares dates that way now leaves empty ones out. It is still equal or not equal to empty.

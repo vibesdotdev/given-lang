@@ -9,8 +9,8 @@ Whenever a habit is removed from habits, remove checks with habit equals that ha
 
 # One for each day, and none ahead of time.
 
-Refuse anything that leaves checks whose day is after today.
-Refuse anything that leaves checks where the number of checks with habit equals their habit and day equals their day is more than 1.
+Never allow checks whose day is after today.
+Never allow checks where the number of checks with habit equals their habit and day equals their day is more than 1.
 When statement 8 refuses, say "You have done that one today.".
 
 Get checks with day equals today as checks today.

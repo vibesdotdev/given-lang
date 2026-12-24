@@ -28,7 +28,7 @@ Today is the day in "Europe/Amsterdam".
 Given the signed-in user as me.
 Only show a check when its writer is me.
 Only show an issue when its owner is me.
-Refuse anything that leaves two checks with the same habit and day.
+Never allow two checks with the same habit and day.
 Everyone may know when statement 9 refuses.
 Whenever a habit is removed, remove that habit's checks.
 Whenever a user is removed, remove checks with writer equals that user and remove issues with owner equals that user.

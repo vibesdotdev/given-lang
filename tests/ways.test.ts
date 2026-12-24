@@ -67,7 +67,7 @@ describe('a sentence that could mean two things', () => {
   })
   test('a rule and a promise', () => {
     const says = (words: string) => ask(PEOPLE, words).all.map((a) => a.says.join(' '))
-    const [rule, promise] = ['Refuse anything that leaves more than 1 user per email.', 'There is never more than 1 user per email.']
+    const [rule, promise] = ['Never allow more than 1 user per email.', 'There is never more than 1 user per email.']
     expect(says('Emails are unique')).toEqual([rule!, promise!])
     expect(says('Emails must be unique')).toEqual([rule!])
     expect(says('There is never more than one user per email')).toEqual([promise!])
@@ -103,7 +103,7 @@ test('where things go can be said in many ways', () => {
 
 test('conditions follow a link', () => {
   const base = `${PEOPLE}A session belongs to a user.\n`
-  for (const start of ['There are never', 'Refuse anything that leaves'])
+  for (const start of ['There are never', 'Never allow'])
     expect(ask(base, `${start} sessions whose user is not active`).all.map((a) => a.says)).toEqual([[`${start} sessions where their user's active equals false.`]])
 })
 
@@ -114,9 +114,9 @@ test('a word that is known in one place is known in the others', () => {
     ["Only add a booking when its room's open equals true.", ["You can't book a closed room", "A room can't be booked if it is closed", 'Rooms can only be booked when they are open']],
     ["Whenever a booking is added to bookings, set open of that booking's room to false.", ['When a member books a room, close it', 'When a room is booked, close it', 'Booking a room closes it', 'Rooms close when they are booked']],
     ['Whenever a member is removed from members, remove bookings with member equals that member.', ['When a member leaves, their bookings go too', 'When a member goes, so do their bookings', 'Deleting a member cancels all of their bookings']],
-    ['Refuse anything that leaves more than 3 bookings per member.', ['Members are limited to 3 bookings each', 'Members can have 3 bookings at most', "A member can't book more than 3 rooms"]],
-    ['Refuse anything that leaves more than 1 booking per room.', ['A room can only be booked once', "A room can't be booked twice"]],
-    ['Refuse anything that leaves more than 1 member per email.', ['Each email can only be used once', "An email can't be used more than once", "Two members can't share an email"]],
+    ['Never allow more than 3 bookings per member.', ['Members are limited to 3 bookings each', 'Members can have 3 bookings at most', "A member can't book more than 3 rooms"]],
+    ['Never allow more than 1 booking per room.', ['A room can only be booked once', "A room can't be booked twice"]],
+    ['Never allow more than 1 member per email.', ['Each email can only be used once', "An email can't be used more than once", "Two members can't share an email"]],
     ['Show bookings as a list with paid and price, highest price first.', ['Show the bookings, most expensive first', 'Show the most expensive bookings first']],
   ]
   for (const [is, said] of same) for (const x of said) expect([x, ...all(x)]).toEqual([x, is])
@@ -187,7 +187,7 @@ test('what looks like something it is not', () => {
   const all = (words: string) => ask(ME, words).all.map((a) => a.says.join(' '))
   for (const x of ['Some users are active', 'Delete a user when their notes are done', 'Users can have at most 5 notes and 10 notes', 'When every note is done, delete the user']) expect(all(x)).toEqual([])
   expect(all('Users can only delete notes they wrote')).toEqual(['Only remove a note when its author equals me.'])
-  expect(all('Admins must be active')).toEqual(['Refuse anything that leaves users with admin equals true and active equals false.'])
+  expect(all('Admins must be active')).toEqual(['Never allow users with admin equals true and active equals false.'])
 })
 
 test('numbers and nouns agree, however they were written', () => {

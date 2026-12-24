@@ -43,7 +43,7 @@ describe('their own', () => {
 describe('it is asked when nobody said whose', () => {
   for (const [words, own, all] of [
     ['There are never workshops where the number of signups is more than their places.', 'the number of their signups', 'the number of all signups'],
-    ['Refuse anything that leaves workshops where the number of paid signups is more than 3.', 'the number of their paid signups', 'the number of all paid signups'],
+    ['Never allow workshops where the number of paid signups is more than 3.', 'the number of their paid signups', 'the number of all paid signups'],
     ['Get workshops where the number of signups with paid equals true is 0 as unpaid.', 'the number of their signups with paid', 'the number of all signups with paid'],
     ['Only change places of a workshop when the number of signups is less than 3.', 'the number of its signups', 'the number of all signups'],
     ["Only add a signup when the number of signups is less than its workshop's places.", 'the number of signups with workshop equals its workshop', 'the number of all signups'],
@@ -123,7 +123,7 @@ describe('"there are no signups" is a number too', () => {
 
 describe('a signup elsewhere never counts', () => {
   const text = (rule: string) => `A workshop has a places number.\nA signup belongs to a workshop.\nWhenever a workshop is removed, remove that workshop's signups.\n${rule}\n`
-  const RULE = 'Refuse anything that leaves workshops with more signups than their places.'
+  const RULE = 'Never allow workshops with more signups than their places.'
   const world: World = { workshops: [{ id: 1, places: 0 }, { id: 2, places: 1 }], signups: [] }
   const add = (workshop: number): Change => ({ do: 'add', set: 'signups', row: { id: 1, workshop } })
   test('to what the program does', () => {
@@ -132,10 +132,10 @@ describe('a signup elsewhere never counts', () => {
     expect(there!.refused).toBeUndefined()
     expect(here!.refused).toBe("A workshop can't have more signups than its places.")
     // Everyone's is something else, and still can be said.
-    expect(attempt(read(text('Refuse anything that leaves workshops where the number of all signups is more than their places.')).program, [{ world, change: add(2) }])[0]!.refused).toBe("There can't be a workshop when the number of all signups is more than its places.")
+    expect(attempt(read(text('Never allow workshops where the number of all signups is more than their places.')).program, [{ world, change: add(2) }])[0]!.refused).toBe("There can't be a workshop when the number of all signups is more than its places.")
   })
   test('to the check', () => {
-    const guard = "Only add a signup when its workshop has fewer signups than its workshop's places.\nOnly change places of a workshop when it has no signups.\nRefuse anything that leaves workshops with places less than 0.\n"
+    const guard = "Only add a signup when its workshop has fewer signups than its workshop's places.\nOnly change places of a workshop when it has no signups.\nNever allow workshops with places less than 0.\n"
     expect(check(read(text(`${guard}There are never workshops whose number of signups is more than their places.`)), 2, 'There are never').map((x) => x.status)).toEqual(['holds'])
     expect(check(read(text(`${guard}There are never workshops where the number of all signups is more than their places.`)), 2, 'There are never').map((x) => x.status)).toEqual(['broken'])
   })

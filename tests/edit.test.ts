@@ -13,7 +13,7 @@ An issue belongs to a person as owner.
 Only add an issue when its owner is in people.
 Whenever a person is removed, remove issues with owner equals that person.
 Get issues with status equals open as open issues.
-Refuse anything that leaves issues with title equals "nothing" and urgent equals true.
+Never allow issues with title equals "nothing" and urgent equals true.
 Show issues as a list with title, due, hours and owner.
 `
 const FORM = 'Show a form to change an issue with title, due, hours, status, urgent and owner.'

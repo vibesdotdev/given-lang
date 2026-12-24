@@ -15,13 +15,13 @@ Get repairs whose due is before today as late repairs.`
 const shop = (rule: string) => read(`${SHOP}\n${rule}\nWhen statement 7 refuses, say "No".`)
 
 const RULES: [string, (n: number) => string, number[]][] = [
-  ['more than that many', (n) => `Refuse anything that leaves more than ${n} repairs in progress.`, [2, 4, 10, 50, 1000]],
-  ['that many of each', (n) => `Refuse anything that leaves more than ${n} repairs in progress per customer.`, [4]],
+  ['more than that many', (n) => `Never allow more than ${n} repairs in progress.`, [2, 4, 10, 50, 1000]],
+  ['that many of each', (n) => `Never allow more than ${n} repairs in progress per customer.`, [4]],
   ['fewer than that many', (n) => `Only add a repair when the number of repairs in progress is less than ${n}.`, [4, 20]],
   ['at least that many', (n) => `Only remove a customer when the number of its repairs in progress is at least ${n}.`, [4]],
-  ['an amount', (n) => `Refuse anything that leaves repairs with cost more than ${n}.`, [100, 5000000]],
-  ['an amount somewhere else', (n) => `Refuse anything that leaves repairs whose cost is more than their customer's limit plus ${n}.`, [7]],
-  ['days', (n) => `Refuse anything that leaves repairs whose due is after ${n} days after today.`, [30]],
+  ['an amount', (n) => `Never allow repairs with cost more than ${n}.`, [100, 5000000]],
+  ['an amount somewhere else', (n) => `Never allow repairs whose cost is more than their customer's limit plus ${n}.`, [7]],
+  ['days', (n) => `Never allow repairs whose due is after ${n} days after today.`, [30]],
 ]
 describe('every rule is tried on both sides of its edge', () => {
   for (const [name, rule, ns] of RULES) for (const n of ns)
@@ -47,7 +47,7 @@ describe('every rule is tried on both sides of its edge', () => {
 
 test('a rule that is never the one to refuse is named, and "all" is not said then, nor the next time', () => {
   const at = dir(), l = lock()
-  const text = `${SHOP}\nRefuse anything that leaves more than 2 repairs in progress.\nRefuse anything that leaves more than 5 repairs in progress.`
+  const text = `${SHOP}\nNever allow more than 2 repairs in progress.\nNever allow more than 5 repairs in progress.`
   const missed = ['statement 8: I found nothing that it refuses, and the closest I came was refused by something else: statement 7']
   const b = build(read(text), 'typescript', at, l)
   expect([b.wrong, b.missed]).toEqual([undefined, missed])

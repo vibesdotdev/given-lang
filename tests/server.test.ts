@@ -13,7 +13,7 @@ Whenever a repair is added, mark that repair as not done.
 Get repairs with done equals false as open repairs.
 Get the number of open repairs as waiting.
 Get the total price of repairs as takings.
-Refuse anything that leaves more than 3 open repairs.
+Never allow more than 3 open repairs.
 Whenever a person is removed, remove repairs with person equals that person.
 Show the waiting.
 Show the takings.

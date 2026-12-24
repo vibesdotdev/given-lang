@@ -133,7 +133,7 @@ under headings, in an order where nothing is used before it is said. `given why 
 
 ## What someone is told
 
-"Refuse anything that leaves more than 2 cards in progress." tells the program what to do. Whoever drags a third card there is told "There can't
+"Never allow more than 2 cards in progress." tells the program what to do. Whoever drags a third card there is told "There can't
 be more than 2 cards in progress." [blood/tells.blood](https://github.com/vibesdotdev/given-lang/blob/main/blood/tells.blood) makes that from what the sentence means, once, and every target and the published form have the same words.
 No model is part of it.
 
@@ -142,16 +142,16 @@ No model is part of it.
 | Only add a visit when its door is not in full doors. | A visit can only be added when its door is not a full door. |
 | Only change a note when its author equals me. | You can only change your own notes. |
 | Only remove a user when I am admin. | You have to be an admin to remove a user. |
-| Refuse anything that leaves more than 1 user per email. | There can't be two users with the same email. |
-| Refuse anything that leaves products whose stock is less than 0. | A product's stock can't be less than 0. |
-| Refuse anything that leaves workshops with more signups than their places. | A workshop can't have more signups than its places. |
-| Refuse anything that leaves two bookings with the same room that overlap. | There can't be two bookings with the same room that overlap. |
+| Never allow more than 1 user per email. | There can't be two users with the same email. |
+| Never allow products whose stock is less than 0. | A product's stock can't be less than 0. |
+| Never allow workshops with more signups than their places. | A workshop can't have more signups than its places. |
+| Never allow two bookings with the same room that overlap. | There can't be two bookings with the same room that overlap. |
 | A loan belongs to a book. | There can't be a loan without its book. |
 
 **Your own words** are a sentence too: `When statement 7 refuses, say "That lane is taken that day."` For a statement of another file it is
 `When statement 7 of lanes refuses, say "…"`.
 
-- They have to be about something that can refuse: "Only …", "Refuse anything …" or what something belongs to. Anything else is an error that says why, and so is saying it twice.
+- They have to be about something that can refuse: "Only …", "Never allow …" or what something belongs to. Anything else is an error that says why, and so is saying it twice.
 - `now` puts them right after what they are about, and `given why 7` shows what is told either way.
 - They change no meaning, so nothing is checked again. But nobody checks that they are true, either.
 - They go when that statement is replaced or forgotten, as they may be wrong for what comes instead.
@@ -347,7 +347,7 @@ guess of what comes next is too small, that can cost a deadlock but not a promis
 
 - **Nobody is a case of its own.** With nobody signed in, every comparison with "me" is false, including
   "is not me", so forgetting to sign someone in refuses rather than allows. Someone who is removed is nobody.
-- **Rights belong to changes, not to facts.** "Never" and "Refuse anything that…" can't mention "me",
+- **Rights belong to changes, not to facts.** "Never …" and "Never allow …" can't mention "me",
   because whether something is so can't depend on who looks. Follow-ups count as asked for by whoever set them
   off. Nobody is asking when time goes by.
 - **`given check` watches for rights that leak.** If someone without a right can hand it out, it shows how
@@ -631,7 +631,7 @@ be more than one sentence. Something that can be said but changes nothing, such 
 5. The checker looks at the result, whatever the model thought, and asks if something is only promised, only looked at when it is
    added, a right that people can give themselves, never lets anything through, breaks a promise, or can be done by
    anyone while another sentence limits the like. And if what "Only add …" keeps out can still be brought about by changing something
-   later: `slips.blood` looks for the shortest such change, and what is offered is "Refuse anything that leaves …", if that lets the same
+   later: `slips.blood` looks for the shortest such change, and what is offered is "Never allow …", if that lets the same
    things be added. If it doesn't, what is offered is that the field can't be changed.
 6. Every sentence is written in the clear form, which is what `read` says back, if the whole program still means the same.
    A reason, and which statement it replaces, stay.
@@ -705,7 +705,7 @@ after what it is made from, which nothing ever finished reading. With one progra
   It wanders through situations, and every change has to come to the same. What is said to hold may never break on the way.
 - **What is generated is run,** in TypeScript, Blood, Python, SQLite, Postgres and MySQL, and has to agree on every change that is tried.
 - **Every rule is tried on both sides of where it begins to refuse,** however far that is: "more than 50 repairs" with 50 and with 51 of them, "at most 100" with 100
-  and with 101. For each "Only" and "Refuse" it looks for a change that tells the right code from code without that rule, and from code that is one off. A rule for which
+  and with 101. For each "Only" and "Never allow" it looks for a change that tells the right code from code without that rule, and from code that is one off. A rule for which
   it finds none is named with the reason, and the build then doesn't say "all". Only a rule that says no more than a link does ("Only remove a book when it has no loans")
   is left out of that: code without it refuses the same, in the words of the link.
 

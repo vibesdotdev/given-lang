@@ -112,6 +112,7 @@ pub fn placing(units: Vec<File>, dir: str, was: Vec<(str, str)>, shy: bool) -> P
             continue
         } } }
         let hash = hash_file(u.text)
+        if disk is .Some(d) { if d != hash && old == disk && u.text.contains("Never allow ") { if hash_file(at_first(u.text)) == d { hash = d.clone() } } } // the same in the words of before
         if disk is .Some(d) { if d == hash { out.now.push((u.path.clone(), hash.clone())); out.kept += 1; continue }; if shy && old.is_none() { out.edited.push(u.path.clone()); continue } }
         out.now.push((u.path.clone(), hash.clone()))
         out.write.push(u.clone())

@@ -1,7 +1,7 @@
 namespace given
 
 // Aims at the edge of every rule. Code is held to the sentences by trying changes, and going through the smallest situations first
-// never gets to the fourth of anything. So for each "Only" and "Refuse" this asks which code would be wrong and get away with it:
+// never gets to the fourth of anything. So for each "Only" and "Never allow" this asks which code would be wrong and get away with it:
 // code without the rule, code that never lets anything through, and code that is one off in one of its comparisons. What was tried
 // already tells most of those from the real one. For the rest it goes looking for a change that does: a situation is built up
 // step by step, each time by the change that comes closest. What it can't find is said.

@@ -15,6 +15,6 @@ Whenever an order is added, set total of that order to that order's quantity tim
 Whenever an order is added, decrease stock of products with id equals that order's product by that order's quantity.
 Whenever a customer is removed, remove orders with customer equals that customer.
 Whenever a product is removed, remove orders with product equals that product.
-Refuse anything that leaves products whose stock is less than 0.
-Refuse anything that leaves orders whose quantity times 2 is more than their product's price plus their customer's limit plus 3.
+Never allow products whose stock is less than 0.
+Never allow orders whose quantity times 2 is more than their product's price plus their customer's limit plus 3.
 Show products as a list with name and price and stock.
