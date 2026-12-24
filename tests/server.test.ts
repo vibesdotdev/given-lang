@@ -228,6 +228,23 @@ test('two builds in one folder wait for each other', async () => {
   expect(both).toEqual([['', 0], ['', 0]])
 }, 120_000)
 
+test('and the one that waited knows what the other wrote from what somebody edited', async () => {
+  const x = place(LITTLE)
+  const build = async () => { const p = Bun.spawn([program, 'build', 'app.given'], { cwd: x.at, env: { ...process.env, ...x.env }, stdout: 'pipe', stderr: 'pipe' }); return (await new Response(p.stdout).text()) + (await new Response(p.stderr).text()) }
+  const add = (name: string) => appendFileSync(join(x.at, 'app.given'), `A ${name} has a title.\n`)
+  expect(await build()).toContain('together they behave')
+  add('leaflet')
+  const first = build()
+  for (let i = 0; i < 1000 && !existsSync(join(x.at, 'out/app/.given/trying')); i++) await Bun.sleep(5)
+  add('poster')
+  const second = build()
+  expect(await first).toContain('together they behave')
+  const said = await second
+  expect(said).toContain('together they behave')
+  expect(said).not.toContain('by hand')
+  expect(readdirSync(join(x.at, 'out/app/typescript/things')).join()).toContain('poster')
+}, 120_000)
+
 describe('a server in Blood instead', () => {
   const made = MADE.replace('TypeScript', 'Blood')
   afterEach(end)
