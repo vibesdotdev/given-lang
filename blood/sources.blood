@@ -306,12 +306,12 @@ pub fn Spec.broken_by(s: Spec, seen: Gathered) -> (Vec<str>, Vec<str>) needs { s
     let folder = own_folder()?
     let path = "$folder/all.db"
     let wrong = try {
-        apply(path, all.plan(Shape {}, "", false)?, true)?
-        let a = Asking { path: path.clone(), settings: "PRAGMA foreign_keys = OFF;", attempts: [Attempt { does: ["BEGIN", "CREATE TABLE given_words (thing TEXT, id INTEGER, word TEXT, PRIMARY KEY (thing, id))"] }] }
-        a.attempts[0].does.append_cloned(seen.sql)
-        a.attempts[0].does.push("COMMIT")
-        if a.ask()?[0].wrong is .Some(why) { fail Stopped { why: why.clone() } }
-        all.plan(Shape.read(path)?, path, false)?.wrong
+        apply(path, all.plan(Shape {}, "")?, true)?
+        let a = Asking { path: path.clone(), settings: "PRAGMA foreign_keys = OFF;", does: ["BEGIN", "CREATE TABLE given_words (thing TEXT, id INTEGER, word TEXT, PRIMARY KEY (thing, id))"] }
+        a.does.append_cloned(seen.sql)
+        a.does.push("COMMIT")
+        if a.ask()?.wrong is .Some(why) { fail Stopped { why: why.clone() } }
+        all.plan(Shape.read(path)?, path)?.wrong
     } catch { e => { try { std.sys.Fs.remove_tree(folder)? } catch { _ => {} }; fail e } }
     try { std.sys.Fs.remove_tree(folder)? } catch { _ => {} }
     (wrong, unknown)

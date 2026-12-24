@@ -17,7 +17,7 @@ priv fn to_run(path: str, to: str, p: Paint) -> given.english.Kit needs { std.sy
         let can: Vec<str> = []
         let added = build_lock(path)?
         for l in added { if kept_target(l, added, path, 0)?.run.is_some() { can.push(l.name.clone()) } }
-        if can.is_empty() && !added.is_empty() { fail Halt { why: "${given.english.listed(added.map { l => l.name.clone() }, "and")} can't be started. Add something that can, such as: ${how_to_add(fitting(true, true), path)}" } }
+        if can.is_empty() && !added.is_empty() { fail Halt { why: "${given.english.listed(added.map { l => l.name.clone() }, "and")} can't be started. Add something that can, such as: ${how_to_add(fitting(true, true)[0], path)}" } }
         if can.len() > 1 { fail Halt { why: "${given.english.listed(can, "and")} can all be started. Say which one: --to ${can[0]}" } }
         if !can.is_empty() { name = can[0].clone() }
     }

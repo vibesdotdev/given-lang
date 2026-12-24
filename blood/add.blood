@@ -234,21 +234,26 @@ fn only_app() -> str needs { std.sys.Fs } fails { Halt, std.sys.IoError } {
 
 /// How to add this one to this app.
 fn how_to_add(name: str, app: str) -> str needs { std.sys.Fs } { "given add $name${if (try { only_app()? } catch { _ => "" }) == app { "" } else { " $app" }}" }
-/// One of those released with Given that would do. One that shows pages is more than an app without them asks for, and is taken if nothing else can run.
-fn fitting(page: bool, runs: bool) -> str {
-    let all = given.english.released()
-    for r in all { if given.english.among("pages", r.can) == page && (!runs || given.english.among("running", r.can)) { return r.name.clone() } }
-    for r in all { if !runs || given.english.among("running", r.can) { return r.name.clone() } }
-    all[0].name.clone()
+/// Those released with Given that would do. One that shows pages is more than an app without them asks for, and is taken if nothing else can run.
+fn fitting(page: bool, runs: bool) -> Vec<str> {
+    let all = given.english.released().filter { r => !runs || given.english.among("running", r.can) }
+    let out: Vec<str> = []
+    for r in all { if given.english.among("pages", r.can) == page { out.push(r.name.clone()) } }
+    if out.is_empty() { for r in all { out.push(r.name.clone()) } }
+    out
 }
 /// The app can't be built yet, as nothing makes it, or nothing by this `name`. In a terminal the one it takes can be got at once, if whoever is there says
 /// so. Nothing is ever fetched without that.
 fn offered(app: str, spec: given.english.Spec, name: str, runs: bool, p: Paint) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Halt, given.english.Stopped, std.sys.IoError } {
     let page = (spec.page.any { x => !(x.m is .Text(_)) })
-    let which = if name.is_empty() { fitting(page, runs) } else { name.clone() }
+    let fit: Vec<str> = if name.is_empty() { fitting(page, runs) } else { let one: Vec<str> = [name.clone()]; one }
+    let needs = if page { "This page needs a target" } else { "This app needs a target" }
+    // Which it is to be written in is for whoever makes it to say.
+    if fit.len() > 1 { fail Halt { why: "$needs, and there are ${given.english.listed(fit, "and")}. Get the one you want: ${how_to_add("NAME", app)}" } }
+    let which = fit[0].clone()
     let own = own_shelf()
     let from = if own.is_empty() { let .Some(_) = released_as(which) else { fail Halt { why: no_such(which) } }; released_at(which) } else { if !is_address(own) && on_shelf(which)?.is_none() { fail Halt { why: no_such(which) } }; own }
-    let why = if !name.is_empty() { "$name isn't added to $app yet." } else if page { "This page needs a target." } else { "This app needs a target." }
+    let why = if !name.is_empty() { "$name isn't added to $app yet." } else { "$needs." }
     let hint = "$why To get $which, from $from: ${how_to_add(which, app)}"
     if !std.sys.Stdio.is_tty(0) || !std.sys.Stdio.is_tty(1) { fail Halt { why: hint } }
     let on = if released_as(which) is .Some(r) { if r.on.is_empty() { "" } else { " It comes with ${given.english.listed(r.on.split(" ").map { x => x.clone() }, "and")}, which it builds on." } } else { "" }

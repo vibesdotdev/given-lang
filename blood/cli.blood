@@ -370,7 +370,9 @@ pub fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.P
             if !db.is_empty() {
                 // What comes from elsewhere is not in this database.
                 let (here, unknown) = spec.without(if std.sys.Fs.exists(file)? { given.english.sources_named(file)? } else { [] })
-                ok = data_for(here, db, applying, rules, p, mut out)?
+                // How a database applies the sentences itself is for the target that writes SQLite to say.
+                if rules && !is_here("sqlite", path)? { let _ = offered(path, spec, "sqlite", false, p)? }
+                ok = data_for(here, db, applying, if rules { given.english.units(here, target_of("sqlite", path)?)? } else { [] }, p, mut out)?
                 for x in unknown { out.line("${p.with(1, "careful")} Not looked at, as it is also about what is not in $db: $x") }
             }
             else if std.sys.Fs.exists(file)? { ok = sources_for(spec, path, file, trying, p, mut out)? }

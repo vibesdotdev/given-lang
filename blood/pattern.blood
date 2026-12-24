@@ -43,7 +43,7 @@ fn Form.of(f: Form, s: str) -> str {
     let b: [u8] = s
     let i: u64 = 0
     while i < b.len {
-        let there = f.from.find_index({ x => i + x.len <= b.len && given.english.cut(s, i, i + x.len) == x })
+        let there = f.from.find_index({ x => std.text.matches_at(s, i, x) })
         if there is .Some(k) { out.push_str(f.to[k]); i += f.from[k].len } else { out.push_byte(b[i]); i += 1 }
     }
     std.text.from_utf8_lossy(out)

@@ -28,7 +28,7 @@ export function tryAll(Database, dir, folder, { names, me, cases }) {
   const lowest = names.things.map((t) => `DELETE FROM ${q(t.table)};\nDROP VIEW ${q(`given_next_${t.table}`)};\nCREATE VIEW ${q(`given_next_${t.table}`)} AS SELECT min(n) AS id FROM (SELECT 1 AS n UNION SELECT id + 1 FROM ${q(t.table)}) WHERE n NOT IN (SELECT id FROM ${q(t.table)});\n`)
   make(bare, [...names.files.map(made), ...lowest, ...Object.values(names.sets).map((s) => made(`sets/${s}`)), ...Object.values(names.numbers).map((s) => made(`sets/${s}`))].join('\n'))
   const rules = names.rules.map(made).join('\n') // after what is there already, as when an existing database gets them
-  if (!cases.length) make(start, `${made('schema')}`) // at least see that it is accepted
+  if (!cases.length) make(start, made('schema')) // at least see that it is accepted
   let db, was
   const results = cases.map(({ world, me: who, change: a }) => {
     const situation = names.things.flatMap((t) => world[t.list].map((row) => `${put(t, row)};\n`)).join('')
@@ -77,4 +77,7 @@ for await (const part of process.stdin.setEncoding('utf8')) text += part
 const { dir, told, program, cases } = JSON.parse(text)
 const Database = globalThis.Bun ? (await import('bun:sqlite')).Database : (await import('node:sqlite')).DatabaseSync
 const folder = mkdtempSync(join(tmpdir(), 'given-sqlite-'))
-try { process.stdout.write(JSON.stringify(tryAll(Database, dir, folder, { names: JSON.parse(told), me: 'me' in program, cases }))) } finally { rmSync(folder, { recursive: true, force: true }) }
+try { process.stdout.write(JSON.stringify(tryAll(Database, dir, folder, { names: JSON.parse(told), me: 'me' in program, cases }))) } catch (e) {
+  console.error(e.code === 'ERR_SQLITE_ERROR' || e.name === 'SQLiteError' ? `SQLite says: ${e.message}` : e) // such as what was changed by hand
+  process.exitCode = 1
+} finally { rmSync(folder, { recursive: true, force: true }) }

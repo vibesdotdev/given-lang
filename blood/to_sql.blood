@@ -9,9 +9,9 @@ pub enum Db { Sqlite, Postgres, Mysql }
 /// `words`: what ids are called elsewhere is in given_words. `away`: things that are not in this database. See sources.blood.
 struct Sql { spec: Spec, db: Db = .Sqlite, deep: u64 = 1, words: bool = false, away: Vec<str> = [] }
 
-/// How to write a field of something: NEW."name", :name to be filled in later, a variable of MySQL's, or what was
+/// How to write a field of something: NEW."name", a variable of MySQL's, or what was
 /// noted down of a row, which has no fields at all if there was no such row.
-enum RowAt { Of { before: str }, Asked, Variable, Noted { thing: u64, rec: str } }
+enum RowAt { Of { before: str }, Variable, Noted { thing: u64, rec: str } }
 struct Named { name: str, at: RowAt }
 fn as_both(it: RowAt, row: RowAt) -> Vec<Named> { [Named { name: "it", at: it.clone() }, Named { name: "row", at: row.clone() }] }
 
@@ -31,7 +31,6 @@ fn Sql.divides(w: Sql, a: str, by: i64) -> str { if w.db == .Sqlite { "($a) = $b
 fn Sql.field(w: Sql, at: RowAt, f: str) -> str {
     match at {
         .Of { before } => "$before${w.q(f)}"
-        .Asked => ":${snake_as_is(f)}"
         .Noted { thing, rec } => if f == "id" { "CASE WHEN $rec IS NOT NULL THEN ${cut(rec, 0, (std.text.rfind(rec, ".") ?? 0) + 1)}id END" } else { w.past(rec, field_in(w.spec.things[thing], f)) }
         .Variable => if f == "id" { "it_id" } else { w.q("it_$f") }
     }
@@ -163,47 +162,6 @@ fn Sql.filter(mut w: Sql, s: Some, it: Option<RowAt>) -> str {
 }
 fn Sql.some(mut w: Sql, s: Some, columns: str, it: Option<RowAt>) -> str { "SELECT $columns FROM ${w.set(s.from)}${w.filter(s, it)}" }
 
-fn Sql.effect(mut w: Sql, e: Effect, it: RowAt) -> str {
-    match e {
-        .Add { thing, with, each } => {
-            let t = w.spec.named(thing)
-            let names: Vec<str> = []
-            for x in with { names.push(x.0.clone()) }
-            if each is .Some(set) { // every row is worked out first, and then put in one at a time, so that each gets its own id
-                let from = w.set(set)
-                let row = RowAt.Of { before: "$from." }
-                let values: Vec<str> = []
-                for x in with { values.push(if x.1 is .Calc { of } { w.expr(of, as_both(it, row)) } else { w.value(x.1, it) }) }
-                return "INSERT INTO ${w.q("given_add_${w.table(t)}")} (${if names.is_empty() { "id" } else { w.names(names) }}) SELECT ${if values.is_empty() { "NULL" } else { std.text.join(values, ", ") }} FROM $from ORDER BY $from.${w.q("id")};"
-            }
-            let values: Vec<str> = ["(SELECT id FROM ${w.q("given_next_${w.table(t)}")})"]
-            let all: Vec<str> = ["id"]
-            for x in with {
-                all.push(x.0.clone())
-                let v = w.value(x.1, it)
-                values.push(if x.1 is .Calc { .. } { "coalesce($v, ${w.lit(field_in(t, x.0).blank())})" } else { v })
-            }
-            "INSERT INTO ${w.q(w.table(t))} (${w.names(all)}) VALUES (${std.text.join(values, ", ")});"
-        }
-        .Remove { which } => "DELETE FROM ${w.q(w.table(w.spec.table(which.from)))}${w.only(which, it)};"
-        .Set { which, field, value, how } => {
-            let t = w.q(w.table(w.spec.table(which.from)))
-            let f = w.q(field)
-            let sign = if how == .Up { "+" } else { "-" }
-            if value is .Calc { of } { // worked out for every row before any of them changes
-                let from = w.set(which.from)
-                let v = w.expr(of, as_both(it, .Of { before: "$from." }))
-                return "UPDATE $t SET $f = ${if how == .To { "" } else { "$t.$f $sign " }}given_new.value FROM (${w.some(which, "$from.id, $v AS value", .Some(it.clone()))}) AS given_new WHERE given_new.id = $t.id AND given_new.value IS NOT NULL;"
-            }
-            let v = w.value(value, it)
-            "UPDATE $t SET $f = ${if how == .To { v } else { "$f $sign $v" }}${w.only(which, it)};"
-        }
-    }
-}
-/// Which rows of a table these are, whether or not they are said to be in a named set.
-fn Sql.only(mut w: Sql, which: Some, it: RowAt) -> str {
-    if w.spec.view_at(which.from).is_some() { " WHERE id IN (${w.some(which, "id", .Some(it.clone()))})" } else { w.filter(which, .Some(it.clone())) }
-}
 
 fn Sql.offenders(mut w: Sql, l: Limit) -> str {
     match l {
@@ -265,4 +223,33 @@ fn Sql.expr_tables(w: Sql, e: Expr, mut out: Vec<u64>) {
         .And { of } => for x in of { w.expr_tables(x, mut out) }
         .Lit { .. } => {}
     }
+}
+
+// ---- what every database is written from
+
+const CHANGES: [str; 3] = ["INSERT", "UPDATE", "DELETE"]
+/// The file a statement is in: s006, or s006-2 for the second thing it means.
+fn Ruled.file(r: Ruled) -> str { "${slug(r.n)}${if r.k > 1 { "-${r.k}" } else { "" }}" }
+fn Spec.remark(s: Spec, m: Meaning) -> str { "-- ${s.say(m)}\n" }
+/// Does any sentence refuse or act on something? What goes without saying isn't one.
+fn Spec.reacts(s: Spec) -> bool { !(s.said_guards().is_empty() && s.refuses.is_empty() && s.rules.is_empty()) }
+/// Guards come first, so that nothing has reacted to a change that is about to be refused.
+fn Spec.held_to(s: Spec) -> Vec<Ruled> {
+    let all: Vec<Own<Meaning>> = []
+    for r in s.guards { all.push(Own { n: r.n.clone(), m: .Guard { m: r.m.clone() } }) }
+    for r in s.refuses { all.push(Own { n: r.n.clone(), m: .Refuse { what: r.m.clone() } }) }
+    for r in s.rules { all.push(Own { n: r.n.clone(), m: .Rule { m: r.m.clone() } }) }
+    each_named(all)
+}
+fn Spec.on_time(s: Spec) -> Vec<Ruled> {
+    let all: Vec<Own<Meaning>> = []
+    for r in s.everys { all.push(Own { n: r.n.clone(), m: .Every { m: r.m.clone() } }) }
+    each_named(all)
+}
+fn limited_to(l: Limit) -> Some { match l { .Never { which } => which.clone(), .AtMost { of, .. } => of.clone() } }
+fn field_names(t: Thing) -> Vec<str> { t.fields.map { f => f.name.clone() } }
+/// The columns of a named number, with what it is the total of.
+fn Sql.counted(mut w: Sql, v: Number) -> str {
+    let what = if v.sum.is_empty() { "count(*)" } else { "coalesce(sum(${std.text.join(v.sum.map { f => w.q(f) }, " * ")}), 0)" }
+    "SELECT $what AS value FROM ${w.set(v.of.from)}${w.filter(v.of, .None)}"
 }

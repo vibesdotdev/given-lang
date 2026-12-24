@@ -181,3 +181,24 @@ fn Spec.tried_in_mysql(s: Spec, dir: str, all: given.Cases) -> std.json.Value ne
     }
     results_of(Db.Mysql.in_one(script)?)?
 }
+
+// ---- rows as the database is given them
+
+/// What the checker calls it, as the sentences do. What it left out as it can't matter is as it starts out.
+fn plain_lit(m: given.Machine, f: Field, x: given.Lit) -> Lit {
+    match x { .Flag { value } => .Flag { value }, .Number { value } => .Number { value }, .Text { at } => .Text { value: m.texts[at].clone() }, _ => f.blank() }
+}
+fn full_row(m: given.Machine, t: Thing, row: Vec<given.Lit>) -> Vec<(str, Lit)> {
+    let out: Vec<(str, Lit)> = [("id", plain_lit(m, Field { name: "id", kind: .Ref }, row[0]))]
+    for f in 0..t.fields.len() { out.push((t.fields[f].name.clone(), plain_lit(m, t.fields[f], row[f + 1]))) }
+    out
+}
+fn Sql.insert(w: Sql, t: Thing, row: Vec<(str, Lit)>) -> str {
+    "INSERT INTO ${w.q(w.table(t))} (${w.names(row.map { x => x.0.clone() })}) VALUES (${std.text.join(row.map { x => w.lit(x.1) }, ", ")})"
+}
+fn Sql.sets(w: Sql, m: given.Machine, t: Thing, with: Vec<(u64, given.Lit)>) -> str {
+    let all: Vec<str> = []
+    for y in with { all.push("${w.q(t.fields[y.0].name)} = ${w.lit(plain_lit(m, t.fields[y.0], y.1))}") }
+    std.text.join(all, ", ")
+}
+fn read_made(path: str) -> str needs { std.sys.Fs } fails { Stopped } { try { std.sys.Fs.read_text(path)? } catch { _ => fail Stopped { why: "$path is gone, or can't be read." } } }
