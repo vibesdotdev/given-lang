@@ -29,7 +29,7 @@ let server: ReturnType<typeof Bun.serve> | undefined
 if (open) {
   page = await pageOf(AT)
   const at = dir()
-  write(read(`${SAID}Keep everything in the browser.\n`), 'svelte', at)
+  write(read(`${SAID}${['people', 'issues', 'comments'].map((x) => `Given ${x} from @db.${x}.\n`).join('')}`), 'svelte', at)
   kept = await pageOf(at)
   // Every address of the app is answered with the app. "/help" is something else on the same site.
   server = Bun.serve({ port: 0, fetch: (r) => new Response(new URL(r.url).pathname === '/help' ? '<title>Help</title><h1>Help</h1>' : new URL(r.url).hostname === 'localhost' ? kept : page, { headers: { 'content-type': 'text/html' } }) })

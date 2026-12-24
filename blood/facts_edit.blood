@@ -16,14 +16,17 @@ fn Spec.edits(s: Spec) -> Vec<(Meaning, str)> {
     out
 }
 pub fn Spec.has_edits(s: Spec) -> bool { !s.edits().is_empty() }
+/// What the button says. With more than one form for the same thing, each says what it is for.
+fn Spec.edit_label(s: Spec, t: Thing, fields: Vec<str>, all: Vec<(Meaning, str)>) -> str {
+    let same: u64 = 0
+    for e in all { if e.0 is .Edit { set: other, .. } { if s.table(other).name == t.name { same += 1 } } }
+    if same > 1 { "Change ${listed(fields.map { f => f.replace("-", " ") }, "and")}" } else { "Change" }
+}
 /// `label` is what the button says, `named` the field that says which one it is, if there is one, and `list` those that it is for.
 fn Spec.edit_fact(s: Spec, m: Meaning, called: str, all: Vec<(Meaning, str)>) -> Vec<(str, given.patterns.Fact)> {
     let .Edit { set, fields } = m else { return [] }
     let t = s.table(set)
-    // With more than one form for the same thing, each button says what it is for.
-    let same: u64 = 0
-    for e in all { if e.0 is .Edit { set: other, .. } { if s.table(other).name == t.name { same += 1 } } }
-    let label = if same > 1 { "Change ${listed(fields.map { f => f.replace("-", " ") }, "and")}" } else { "Change" }
+    let label = s.edit_label(t, fields, all)
     let reads = Reads {}
     reads.list(t.plural)
     for f in fields { reads.field(s, field_in(t, f)) }
