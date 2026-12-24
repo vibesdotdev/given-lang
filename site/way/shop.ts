@@ -43,9 +43,9 @@ const MAKES: [start: string, files: string[]][] = [
 
 const tight = (html: string) => html.replace(/<span class="line">([^]*?)<\/span>(?=\n<span class="line">|$)/g, '$1').replace(/<span style="color:var\(--c-([a-z-]+)\)">/g, (_, x: string) => (x === 'foreground' ? '<span>' : `<span class="c-${x.replace('token-', '')}">`)).replace(/<span>([^<]*)<\/span>/g, '$1')
 const LANG: Record<string, string> = { ts: 'typescript', svelte: 'svelte', css: 'css', lock: 'json', md: 'json' }
-const coloured = (file: string, text: string) => tight(code(text, LANG[file.split('.').pop()!] ?? 'typescript'))
+export const coloured = (file: string, text: string) => tight(code(text, LANG[file.split('.').pop()!] ?? 'typescript'))
 /** The lines that are different from what was there, with what each was before. */
-const beside = (file: string, now: string, was = now) => {
+export const beside = (file: string, now: string, was = now) => {
   const a = was.split('\n'), b = now.split('\n'), before = coloured(file, was).split('\n')
   return coloured(file, now).split('\n').map((x, i) => (a.length === b.length && a[i] !== b[i] ? `<del>${before[i]}</del><ins>${x}</ins>` : `${x}\n`)).join('')
 }

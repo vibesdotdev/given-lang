@@ -5,7 +5,8 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { BunPlugin } from 'bun'
-import { shop, type Shows } from './shop'
+import { dinner } from './dinner'
+import { shop } from './shop'
 
 const here = import.meta.dir
 const svelte = (generate: 'client' | 'server'): BunPlugin => ({
@@ -39,21 +40,9 @@ export function wasm(): Uint8Array<ArrayBuffer> {
 
 /** The walk through the bike shop, the files in it, and its two apps. */
 export async function way(at: string) {
-  const { shows, apps } = await shop(at), says = { lines: shows.lines, paths: Object.keys(shows.files).filter((x) => x.startsWith('out/')), count: shows.count }
-  const inside = await page(at, 'Explorer', 'way', says), film = await page(at, 'Film', 'film', { told: told(shows) })
+  const [{ shows, apps }, told] = await Promise.all([shop(at), dinner(at)]), says = { lines: shows.lines, paths: Object.keys(shows.files).filter((x) => x.startsWith('out/')), count: shows.count }
+  const inside = await page(at, 'Explorer', 'way', says), film = await page(at, 'Film', 'film', { told })
   return { inside, film, files: JSON.stringify({ files: shows.files, runs: shows.runs }), shows, apps }
-}
-/** What the film shows of the bike shop: three of its sentences with their code, and one piece that somebody changed. */
-function told(shows: Shows) {
-  const line = (file: string, start: string) => { const l = shows.lines[file]!.find((x) => x.html.replace(/<[^>]*>/g, '').startsWith(start)); if (!l) throw new Error(`the film has no sentence that starts with ${start}`); return l.html }
-  const code = (file: string) => { const text = shows.files[`out/desk/typescript/${file}`]; if (!text) throw new Error(`the film has no ${file}`); return text.slice(text.indexOf('\n\n') + 2).trim() } // without what it brings in
-  const mine = /<del>[^]*?<\/ins>/.exec(shows.runs.edited!.files['out/desk/svelte/RepairsToCollect.svelte']!)![0]
-  const refusal = /&quot;(There can.*?)&quot;|"(There can.*?)"/.exec(shows.files['out/desk/typescript/rules/shop-s007.ts']!.replace(/<[^>]*>/g, ''))!
-  return {
-    thing: { html: line('shop.given', 'A repair has'), code: code('things/repair.ts').split('\n')[0]! }, start: { html: line('desk.given', 'Each repair in waiting'), code: code('buttons/start-repair.ts') }, limit: { html: line('shop.given', 'Never allow'), code: code('rules/shop-s007.ts').split('\n').slice(1).join('\n') },
-    belongs: line('shop.given', 'A repair has'), follows: line('shop.given', 'Whenever a customer'), all: [...shows.lines['shop.given']!, ...shows.lines['desk.given']!].filter((x) => x.statement).length, tried: Number(/in all (\d+) changes/.exec(shows.runs.first!.out)![1]),
-    mine, count: shows.count, refusal: (refusal[1] ?? refusal[2])!.replace('&#39;', "'").replace("'", '’'), board: shows.runs.ai!.lines['desk.given']!.at(-1)!.html, green: shows.runs.asked!.lines['desk.given']!.at(-1)!.html,
-  }
 }
 /** A component as it is before any script has run, the script that goes on from there, and what both are given. */
 async function page(at: string, name: string, id: string, props: Record<string, unknown>) {

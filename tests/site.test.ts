@@ -136,19 +136,21 @@ describe('the film about how it works', () => {
   test('says one thing at a time, and compares with something else once', () => {
     for (const x of SCENES) {
       expect(x.say.length).toBeLessThan(65); expect(Boolean(x.more)).toBe(!x.show.length); expect(x.show.length).toBeLessThan(4)
-      for (const y of x.show) { expect(y.says.length).toBeLessThan(90); expect(y.at).toBeLessThan(x.lasts - 4); expect(y.then?.[0] ?? 0).toBeLessThan(x.lasts - 4) }
+      for (const y of x.show) { expect(y.says.length).toBeLessThan(70); expect(y.at).toBeLessThan(x.lasts - 6) }
+      // Long enough for somebody who reads a hundred words a minute, before it goes on by itself.
+      expect([x.say, x.more, x.soon, ...x.show.map((y) => y.says)].join(' ').split(' ').length * 0.6).toBeLessThan(x.lasts)
       expect(Math.max(0, ...x.beats)).toBeLessThan(x.lasts - 3)
     }
     expect(JSON.stringify(SCENES).match(/Cucumber/g)).toHaveLength(1)
   })
   test('has the code that was made of the sentences, and is there without a script too', () => {
     const { told } = JSON.parse(/id="film-says">([^]*?)<\/script>/.exec(pages['how.html']!)![1]!)
-    expect(told.limit.code).toContain('atMost')
-    expect(told.follows).toContain('Whenever')
-    expect(SCENES[1]!.show[0]!.says).toContain(`${told.all} sentences`)
-    expect(told.tried).toBeGreaterThan(2000)
-    expect(told.mine).toContain('Ready for you')
-    expect(SCENES.find((x) => x.id === 'piece')!.show[0]!.says).toBe(`This app is ${told.count} files. One of them changes, and the other ${told.count - 1} stay exactly as they are`)
+    expect(told.lines).toHaveLength(4) // the whole app is on the screen
+    expect(told.code).toContain('atMost'); expect(told.refusal).toBe('There can’t be more than 4 guests.')
+    expect(told.forgot).toBe(true)
+    expect(told.instead).toContain('statement')
+    expect(told.mine).toContain('Who’s coming')
+    expect(SCENES.find((x) => x.id === 'piece')!.show[0]!.says).toBe(`Only ${told.changed} of the app’s ${told.count} files changed`)
     for (const x of SCENES) expect(pages['how.html']!).toContain(x.say)
   })
 })

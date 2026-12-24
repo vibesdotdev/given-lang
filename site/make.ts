@@ -144,7 +144,7 @@ export async function make(): Promise<Record<string, string>> {
 
     // How the sausage is made: a project of two apps to walk through, with what is made of each sentence.
     const walk = await way(at)
-    page('how.html', { film: walk.film.body, says: walk.film.says, told: SCENES.map((x) => `<li>${x.say} <span>${x.more ?? ''} ${x.show.flatMap((y) => [y.says, ...(y.then ? [y.then[1]] : [])]).map((y) => y.replace(/\.?$/, '.')).join(' ')}${x.soon ? ` ${x.soon}.` : ''}</span></li>`).join('') })
+    page('how.html', { film: walk.film.body, says: walk.film.says, told: SCENES.map((x) => `<li>${x.say} <span>${x.more ?? ''} ${x.show.flatMap((y) => [y.says]).map((y) => y.replace(/\.?$/, '.')).join(' ')}${x.soon ? ` ${x.soon}.` : ''}</span></li>`).join('') })
     made['site/how.js'] = walk.film.js
     page('inside.html', { way: walk.inside.body, says: walk.inside.says })
     made['site/inside.js'] = walk.inside.js
