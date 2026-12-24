@@ -54,7 +54,8 @@ fn help_for(verb: str) -> str {
         if own || (under == "check" && l.contains("--upto") && given.english.among(verb, "why run")) { options.push("  ${std.text.trim(given.english.cut(l, 9, l.len))}") }
     }
     if how.is_empty() { return "" }
-    std.text.join(how, "\n") + (if options.is_empty() { "" } else { "\n\n${std.text.join(options, "\n")}" })
+    if !options.is_empty() { how.push(""); how.append_move(options) }
+    std.text.join(how, "\n")
 }
 /// Did they ask how to use this command? What comes after --add and --answer is somebody's own words.
 priv fn asks_how(words: Vec<str>) -> bool {
