@@ -205,7 +205,7 @@ given fmt samples/todo.given --show --add "never more than two things on the go"
   out from other things: prices, stock, spending limits, and bookings that must not overlap.
 - [samples/payment.given](samples/payment.given) asks a bank for money. Checking it showed that an order could be
   paid for twice. [samples/weather.given](samples/weather.given) asks for a number every hour.
-- [examples/targets/python](examples/targets/python) is a target from outside, in [a folder that says what it is](design/targets/folder.md): 190 lines of Python that turn any
+- [examples/targets/python](https://github.com/vibesdotdev/given-lang/tree/main/examples/targets/python) is a target from outside, in [a folder that says what it is](design/targets/folder.md): 190 lines of Python that turn any
   of these into Python, and are accepted because what they make agrees with the checker.
 - [examples/sources](https://github.com/vibesdotdev/given-lang/tree/main/examples/sources) has two sources from outside, for files and for a service. `given` knows neither of them.
 - [examples/users.given](examples/users.given) grows the way a real file would: a rule, a promise that

@@ -3,8 +3,8 @@
 A folder with a `target.json` that says what it is, and its files. Given reads it, holds it to what is below, and refuses the whole of it when something is wrong.
 A key that means nothing is refused too, as a misspelt one would otherwise do nothing without a word.
 
-[targets/svelte](../../targets/svelte), [targets/typescript](../../targets/typescript), [examples/targets/python](../../examples/targets/python) and
-[looks/react](looks/react) are four of them.
+[targets/svelte](https://github.com/vibesdotdev/given-lang/tree/main/targets/svelte), [targets/typescript](https://github.com/vibesdotdev/given-lang/tree/main/targets/typescript), [examples/targets/python](https://github.com/vibesdotdev/given-lang/tree/main/examples/targets/python) and
+[looks/react](https://github.com/vibesdotdev/given-lang/tree/main/design/targets/looks/react) are four of them.
 
 ```json
 {

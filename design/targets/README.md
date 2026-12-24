@@ -18,7 +18,7 @@ everything else, for every target alike, and none is part of the program.
 | Looking at data | inside, for SQLite | 461 |
 
 That is about a quarter of the 24,400 lines in `blood/`. `blood/files` has about 1,500 more, in the languages themselves. What a target would need is there already in one case:
-[examples/targets/python](../../examples/targets/python) is a target from outside, in 191 lines, and agrees with the checker on every sample.
+[examples/targets/python](https://github.com/vibesdotdev/given-lang/tree/main/examples/targets/python) is a target from outside, in 191 lines, and agrees with the checker on every sample.
 
 ## Who does what
 
