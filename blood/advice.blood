@@ -185,7 +185,7 @@ fn Spec.read_unshown(s: Spec) -> Vec<str> {
         let it = (t.name.clone(), u.1.clone())
         if u.1 == "id" || shown.contains(it) || told.contains(it) { continue }
         told.push(it)
-        out.push("The ${u.0} ${u.2} ${u.1}, and nothing on the page shows the ${u.1} of ${an(t.name)}. It can be read all the same: whoever may see ${an(t.name)} is\n       sent it, so that their browser can go by it. If they shouldn't know it, leave out going by it, or say who may see it.")
+        out.push("The ${u.0} ${u.2} ${u.1}, and nothing on the page shows the ${u.1} of ${an(t.name)}. ${if s.shows_some(u.0) { "It can be found out all the same: whoever isn't kept\n       from seeing it can look for it until they know, and where no server does the looking their browser is sent it." } else { "It can be read all the same: whoever may see ${an(t.name)} is\n       sent it, so that their browser can go by it." }} If they shouldn't know it, leave out going by it, or say who may see it.")
     }
     out
 }

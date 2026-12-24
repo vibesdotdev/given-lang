@@ -223,8 +223,8 @@ Each note has a "Remove" button to remove that note.
 
   test('a server that sends it is found out, and nothing is written', () => {
     const x = place(FEW), who = join(x.at, 'shelf/typescript/files/who.ts'), text = readFileSync(who, 'utf8')
-    expect(text).toContain('return seen(l.table).rows')
-    writeFileSync(who, text.replace('return seen(l.table).rows', 'return l.table.rows'))
+    expect(text).toContain('=> seen(set).rows')
+    writeFileSync(who, text.replace('=> seen(set).rows', '=> set.rows'))
     x.add()
     const r = x.says('build', 'app.given')
     expect(r.err).toMatch(/should see .* and is shown/)

@@ -12,7 +12,7 @@ With these in `app.build.given`, `given run` starts a page and a server, and eve
 
 **The server decides everything.** It has the rules, and keeps things. The page shows what the server says and asks it for changes. It has none of the rules, so nothing about them can go wrong there or be read there.
 
-**What isn't on the page never leaves the server.** From the forms, lists, boxes and buttons on the page Given works out what is between the two. Patterns get it as `seam`, and what is in it stands at the top of [facts_seam.blood](https://github.com/vibesdotdev/given-lang/blob/main/blood/facts_seam.blood). A field that no list shows, and nobody can search, filter or sort by, isn't sent, and a field that no form or box has can't be asked for.
+**What isn't on the page never leaves the server.** From the forms, lists, boxes and buttons on the page Given works out what is between the two. Patterns get it as `seam`, and what is in it stands at the top of [facts_seam.blood](https://github.com/vibesdotdev/given-lang/blob/main/blood/facts_seam.blood). A field that no list shows isn't sent, unless the page itself has to look for something in it (see [long lists](#long-lists)), and a field that no form or box has can't be asked for.
 
 **They are tried together.** `given build` starts the server with nothing in it, and has the page's own code ask it for every change the checker tried, over HTTP and with the real database. What the page then has is compared with what the sentences say. When anything differs, neither of them is written.
 
@@ -53,6 +53,29 @@ The answer has one of these, and always `run`, `turn` and `view`:
 
 `view` has `me`, `world` (the things, by what all of them are called, with the fields that are read), `sets` (who is in each list that a sentence makes) and `numbers`. All of it is as [this person may see it](../seeing/README.md): what is hidden from them isn't in it, and a hidden field isn't in its row. Where a sentence says that everyone may know how many issues there are, `counts` has that for each thing they belong to: `{"issues": {"author": {"1": 3}}}`. `run` is made up each time the server starts, and `turn` goes up when what this person sees changes, so a page can tell which of two views is the later one.
 
+### Long lists
+
+"Show 20 issues at a time." makes a list that is not sent whole. The page says what is on its screen, as `?look=` for `view` and `changes`, and as `"look"` beside `"ask"`:
+
+```json
+{ "parts": { "issues": { "search": "café", "by": { "stage": "open" }, "sort": "-due", "shown": 40, "of": 7 } }, "ones": { "issues": "12" }, "in": "sv" }
+```
+
+| | |
+|---|---|
+| `parts` | what someone looks for in each of these lists, by its name. `shown` is how many they see, from the first. `of` is whose page the list is on |
+| `ones` | the page of one that is open: what stands in its address |
+| `in` | the language that texts are put in order by, which is the browser's |
+
+`view` then has `parts` too: `{"issues": {"ids": [9, 4, …], "found": 63}}`, the ones on the screen, in order, and how many match. `world` has only those, what they belong to, what is counted beside them, and the lists that are shown whole or chosen from. A field that is only looked for isn't sent.
+
+- **Who may see something comes first,** then what is looked for, then the count, then the order, then the first 20. All of it reads what `rows` in `who.ts` gives, so what is hidden can't be found, counted, or felt as a gap. In an order it comes last, both ways, by age. `given build` changes something hidden and looks again, and what is shown has to be the same.
+- **Another question is another connection** to `changes`, and the old one is closed first. The server keeps nothing for a page that has gone. While someone types, the page asks at most once in 150 milliseconds. An answer to an older question is thrown away.
+- **Not on the screen is not gone.** What is asked for something further down is done, and `removed` names it. Only `removed` says that something was removed.
+- A question that no sentence has anything for is a 400.
+
+**This part is optional.** It is used when page and server both say `"finding"` in `can`. Otherwise `parts`, `ones` and `near` in `seam` are empty, the lists are sent whole, and the page looks in them. A server that wants it has to take the same letters for the same as [match.ts](https://github.com/vibesdotdev/given-lang/blob/main/targets/typescript/files/match.ts) does.
+
 **A page knows what its own person removed.** The answer says so. News of it can overtake the answer, so a page with an answer on its way waits with news in which something is missing.
 
 **No page waits for ever.** After ten seconds without an answer it asks again, three times, and then says that the server can't be reached and that it can't tell whether it was done. When nothing at all is heard for 40 seconds it says that what is there may be old, and connects again.
@@ -87,7 +110,7 @@ And it believes who is asking: `?as=2` is the one with id 2, and `?as=0` is nobo
 - **Only a page that builds on the one in TypeScript asks the server about what is hidden.** It is the page's target that tries both together. One with a try of its own can leave this out, and `given build` doesn't notice. Each way to ask is tried in up to 40 situations.
 - **Things a sentence gets from somewhere else stay in that SQLite file.** `Given users from @db.users` isn't connected to anything in a server.
 - **Ids tell how many there are.** They go up by one, so someone who gets number 40 knows about 39 others.
-- **Searching is done on the page.** "Show 20 issues at a time" draws 20, and all of them were sent. What it takes to ask the server for those 20 is in [what someone looks for in a list](../find/README.md#when-a-server-keeps-the-data).
-- **It is for one server.** All there is is in its memory, and every page gets all it shows each time. Ten thousand of something is about where that stops being pleasant.
+- **Only a list with "… at a time" is long.** Any other is sent whole, each time something in it changes, and so are the people that a form or a filter has to choose from. Ten thousand of those is about where that stops being pleasant.
+- **It is for one server.** All there is is in its memory, and with 100,000 issues a change takes about a second, as every rule looks through all of them.
 - **What it answered is remembered until it stops,** the last thousand times. A page that asks again after the server was started anew can have its change made twice.
 - **A section or a button in another language** is read, and refused as something that isn't there yet.
