@@ -49,6 +49,7 @@ struct Lifter {
     buttons: Vec<(str, Button)> = [],
     singles: Vec<str> = [],
     asker: Option<u64> = .None, // who "me" is one of
+    calendar: bool = false, // whether `today` is what day it is: lift_days.blood
     meanings: Vec<Meaning> = [],
     words: Vec<(str, str)> = [], // what someone is told by what refuses, and which that is
     links: Vec<(str, str, str)> = [], // the same for what a field of a thing belongs to
@@ -246,6 +247,7 @@ fn Lifter.expr(l: Lifter, id: u32, env: Vec<Var>) -> Option<WithShape> {
         return if l.one(name) is .Some(o) { .Some(WithShape { e: .Lit { value: .Number { value: o.id } }, shape: .None }) } else { .None }
     }
     if l.asker.is_some() { if l.part(at) is .Some(p) { if p.0 == "me" && p.1 == "one" { return .Some(WithShape { e: .Var { name: "me" }, shape: l.asker }) } } }
+    if l.day_worked(at, env) is .Some(e) { return .Some(WithShape { e: e.clone(), shape: .None }) }
     if l.member(at) is .Some(m) {
         if m.1 == "length" { // orders.rows.length, orders.rows.filter(…).length
             let rows = l.bare(m.0)
@@ -974,7 +976,7 @@ fn Lifter.pass(mut l: Lifter, pass: u64) {
                 let name = l.name(d.a)
                 if name.is_empty() || d.b == 0 { continue }
                 let init = l.bare(d.b)
-                if match pass { 2 => l.table_in(name, d.a, init), 3 => l.asker_in(name, init), 4 => l.view_in(name, init), _ => l.exported(name, init) } { l.scripts[f].tops[i].understood = true }
+                if match pass { 2 => l.calendar_in(name, init) || l.table_in(name, d.a, init), 3 => l.asker_in(name, init), 4 => l.view_in(name, init), _ => l.exported(name, init) } { l.scripts[f].tops[i].understood = true }
             }
         }
     }
@@ -1017,7 +1019,7 @@ fn Lifter.rest(mut l: Lifter, s: u32, whole: runes.js.Span) {
 /// These names, as sentences know them.
 fn Lifter.spec(l: Lifter) -> Spec {
     let s = Spec {}
-    for x in l.shapes { s.things.push(Thing { name: x.name.clone(), plural: x.plural.clone(), fields: x.fields.clone(), inferred: false, single: if l.singles.contains(x.plural) { .Some([]) } else { .None } }) }
+    for x in l.shapes { if l.calendar && x.name == TODAY { s.things.push(today_thing()); continue }; s.things.push(Thing { name: x.name.clone(), plural: x.plural.clone(), fields: x.fields.clone(), inferred: false, single: if l.singles.contains(x.plural) { .Some([]) } else { .None } }) }
     for v in l.views { s.views.push(Own { n: "1", m: View { name: v.name.clone(), of: v.of.clone() } }) }
     s
 }
@@ -1335,7 +1337,7 @@ fn tops_of(js: runes.js.Tree, program: u32) -> Vec<Top> {
 }
 fn rank_of(m: Meaning) -> u64 {
     match m {
-        .Thing { .. } => 0, .Outside { .. } => 1, .Single { .. } => 2, .Source { .. } => 3, .One { .. } => 4, .Me { .. } => 5, .View { .. } => 6, .Number { .. } => 7
+        .Thing { .. } => 0, .Outside { .. } => 1, .Single { .. } | .Today { .. } => 2, .Source { .. } => 3, .One { .. } => 4, .Me { .. } => 5, .View { .. } => 6, .Number { .. } => 7
         .Rule { .. } => 8, .Every { .. } => 9, .Guard { .. } => 10, .Refuse { .. } => 11
         .Input { .. } | .Edit { .. } | .Seek { .. } => 13
         .Button { m } => if m.set.is_some() { 14 } else { 12 }
@@ -1403,6 +1405,7 @@ pub fn lift_code(all: Vec<Code>) -> Lifted fails { Stopped } {
     } }
     let s = l.spec()
     for m in kept { if m is .Me { thing } { s.me = .Some((thing.clone(), "1")) } }
+    kept = s.streaks_in(kept)
     let sentences: Vec<str> = kept.map { m => s.say(m) }
     // A draft that can't be read back would be useless, so what can't be is only told.
     let back = s.clone()

@@ -262,7 +262,9 @@ fn Reader.about_me(mut r: Reader, who: Option<u64>) -> Vec<Pred> fails { Trouble
         if r.peek(1) == "number" && r.peek(2) == "of" { r.i += 3; let n = r.number_of(who, .Some(get("id", var("me"))))?; let left = r.sum(who, "", .Some(move n))?; return [.Test { of: r.measure(move left, who)? }] }
         if r.sees(2, "'s times plus minus") { let left = r.sum(who, "", .None)?; return [.Test { of: r.measure(move left, who)? }] }
         r.i += 1
-        let p = r.compare(t, who)?
+        let ps = r.compare(t, who)?
+        if ps.len() > 1 || (if ps[0] is .Test(_) { true } else if ps[0] is .Two { value, .. } { if value is .Calc { of } { dayish(of) } else { false } } else { false }) { return my_days(ps) }
+        let p = ps[0].clone()
         if p is .Two { field, op, value } {
             if value is .Lit(_) { return [.Me { is_so: .Some(p.clone()) }] }
             return [.Test { of: .Two { op, a: get(field, var("me")), b: r.expr_of(value) } }]
@@ -293,7 +295,7 @@ fn Reader.many(r: Reader, t: u64) -> str { r.spec.things[t].plural.clone() }
 fn Reader.thing(r: Reader, name: str) -> Option<u64> fails { Trouble } {
     let t = r.spec.thing(singular(name))
     if t is .None { t = r.spec.thing(name) }
-    if t is .Some(i) { r.may_use(r.many(i))? }
+    if t is .Some(i) { if name == TODAY { fail r.not("today is a day, and not something there are several of", "Compare a date with it, such as \"whose due is before today\".") }; r.may_use(r.many(i))? }
     t
 }
 /// A name from another file can be used once this file says so, so every borrowed name has a source.
@@ -307,6 +309,7 @@ fn Reader.can_be_said(r: Reader, name: str, hint: str = "") fails { Trouble } {
     if among(name, "a an the each every and or not is are it its they their them that") { fail r.not("\"$name\" can't be the name of anything, as it is a word that holds a sentence together", if !hint.is_empty() { hint.clone() } else if name == "a" { "Call it something longer, such as \"grade-a\"." } else { "Choose another word." }) }
 }
 fn Reader.new_thing(mut r: Reader, name: str, many: str) -> u64 fails { Trouble } {
+    if name == TODAY { fail r.not("today is a day, and not something there are several of", "Compare a date with it, such as \"whose due is before today\".") }
     r.can_be_said(name, "Say what it is, such as \"a user\".")?
     r.unsaid(many)?
     r.spec.things.push(Thing { name: name.clone(), plural: many.clone(), fields: [], inferred: true })
@@ -358,10 +361,12 @@ fn Reader.fresh_name(mut r: Reader) -> str fails { Trouble } {
     if words.is_empty() { fail r.not("I expected a name after \"as\"", "") }
     let name = std.text.join(words, " ")
     for i in 0..name.len { if name.byte(i) >= 128 { fail r.not("the name \"$name\" has a sign that a name can't have", "A name is made of the letters a to z and digits.") } }
+    if among(std.text.lower(name), "today tomorrow yesterday") { fail r.not("$name is a day, so nothing else can be called that", "Say what there is of it, such as \"checks $name\".") }
     name
 }
 /// The field with this name, or nothing if this sentence may be the one that says there is one.
 fn Reader.known(r: Reader, t: u64, name: str) -> Option<Field> fails { Trouble } {
+    if r.spec.streak(r.name(t), name).is_some() { fail r.not("the $name of ${an(r.name(t))} is counted, so it can't be used here", "It can be shown in a list and on a page, and compared with a number.") }
     let x: view Thing = r.spec.things[t]
     if x.field(name) is .Some(f) { return .Some(f) }
     if !x.inferred {
@@ -429,6 +434,7 @@ fn Reader.simple(mut r: Reader, who: Option<u64>, f: Option<Field>) -> Value fai
     if r.done() { fail r.not("I expected a value at the end", "") }
     let tok = r.toks[r.i].clone()
     if tok.t == "empty" && !(if f is .Some(x) { x.kind == .Choice } else { false }) { r.i += 1; return .Lit { value: .Text { value: "" } } }
+    if !(if f is .Some(x) { x.kind == .Choice && x.options.contains(tok.t) } else { false }) { if r.day(who)? is .Some(d) { return .Calc { of: d } } }
     if tok.quoted || is_date(tok.t) { r.i += 1; return .Lit { value: .Text { value: if tok.quoted { tok.raw } else { tok.t } } } }
     if r.numeric_next() { return .Lit { value: number_lit(r.amount_said()?) } }
     if r.eat("true") { return .Lit { value: .Flag { value: true } } }
@@ -478,12 +484,17 @@ fn Reader.check_value(mut r: Reader, f: Field, v: Value, who: Option<u64>) fails
     }
     let said = if f.kind == .Ref { f.to.clone() } else { kind_name(f.kind) }
     if kind is .Some(k) {
-        if k.kind != f.kind || (f.kind == .Ref && k.to != f.to) { fail r.not("${f.name} is a $said, and this is a ${if k.kind == .Ref { k.to.clone() } else { kind_name(k.kind) }}", "") }
+        if k.kind != f.kind || (f.kind == .Ref && k.to != f.to) { fail r.not("${f.name} is ${an(said)}, and this is ${an(if k.kind == .Ref { k.to.clone() } else { kind_name(k.kind) })}", "") }
     }
-    if v is .Named(name) { if name == "me" {
-        let me = r.name(r.asker()?)
-        if !(f.kind == .Ref && f.to == me) { fail r.not("${f.name} can't be me", "I am a $me.") }
-    } }
+    if v is .Named(name) {
+        if name == "me" {
+            let me = r.name(r.asker()?)
+            if !(f.kind == .Ref && f.to == me) { fail r.not("${f.name} can't be me", "I am a $me.") }
+        } else if r.spec.one(name) is .Some(i) {
+            let one = r.spec.ones[i].m.thing.clone()
+            if !(f.kind == .Ref && f.to == one) { fail r.not("${f.name} is ${an(said)}, and $name is ${an(one)}", "") }
+        }
+    }
     let .Lit { value } = v else { return }
     let ok = match f.kind {
         .Flag => value is .Flag(_)
@@ -641,6 +652,7 @@ fn Reader.measure(mut r: Reader, move left: Expr, who: Option<u64>) -> Expr fail
         if by < 1 { fail r.not("I expected a whole number after \"divisible by\"", "") }
         return .Divides { by, of: left }
     }
+    if r.during(left, who)? is .Some(days) { let of = all_filled(days); return if of.len() == 1 { of[0].clone() } else { .And { of } } }
     let not = r.peek(1) == "in" && r.eat("not")
     if r.eat("in") {
         let set = r.set_name()?
@@ -652,7 +664,8 @@ fn Reader.measure(mut r: Reader, move left: Expr, who: Option<u64>) -> Expr fail
     let v = r.value(who, kind)?
     r.ordered(op, kind)?
     if kind is .Some(k) { r.check_value(Field { name: if left is .Get { field, .. } { field.clone() } else { "this" }, ..k.clone() }, v, who)? }
-    .Two { op, a: left, b: r.expr_of(v) }
+    let of = all_filled([.Two { op, a: left, b: r.expr_of(v) }])
+    if of.len() == 1 { of[0].clone() } else { .And { of } }
 }
 fn Reader.ordered(r: Reader, op: given.Op, kind: Option<Field>) fails { Trouble } {
     if op == .Eq || op == .Ne { return }
@@ -692,6 +705,7 @@ fn Reader.numbers(r: Reader, op: given.Op, move a: Expr, move b: Expr, who: Opti
 }
 fn Reader.factor(mut r: Reader, who: Option<u64>, bare: str) -> Expr fails { Trouble } {
     if r.eat("number of") { return r.number_of(who, .None)? }
+    if r.day(who)? is .Some(d) { return d }
     if r.numeric_next() { return .Lit { value: number_lit(r.amount_said()?) } }
     let root = if r.eat("its") { r.self_name() } else if r.eat("their") { "row" } else if r.eat("my") { r.asker()?; "me" } else { "" }
     if !root.is_empty() { return r.path(get(r.word("a field")?, var(root)), who)? }
@@ -707,6 +721,7 @@ fn Reader.factor(mut r: Reader, who: Option<u64>, bare: str) -> Expr fails { Tro
 /// "signups", "their signups", "its workshop's paid signups" or "all signups", with what has to be so of them, and how many of those there
 /// are. `own`: whose they are, if that was said before: "whose number of signups".
 fn Reader.number_of(mut r: Reader, who: Option<u64>, own: Option<Expr>) -> Expr fails { Trouble } {
+    if own.is_none() { if r.days_apart(who)? is .Some(d) { return d } }
     let mine: Option<Expr> = if own is .Some(x) { .Some(x.clone()) } else { r.owner_next(who)? }
     let all = mine is .None && !r.names_a_set() && r.any("all every")
     let set = r.set_name()?
@@ -760,6 +775,7 @@ fn Reader.one_back(mut r: Reader, u: u64, id: Expr, who: Option<u64>, how: str) 
 fn Reader.path(mut r: Reader, move e: Expr, who: Option<u64>) -> Expr fails { Trouble } {
     let .Get { field, of } = e else { return e }
     let .Some(t) = r.spec.whose(of, r.env(who)) else { fail r.not("I don't know whose $field this is", "") }
+    if r.spec.streak(r.name(t), field) is .Some(k) { return k.of(r.nested(), of) }
     let next = if r.eat("'s") { r.word("a field")? } else { "" }
     let f: Option<Field> = .None
     if field != "id" {
@@ -822,15 +838,17 @@ fn Reader.pred(mut r: Reader, t: u64, who: Option<u64>) -> Vec<Pred> fails { Tro
         if f.kind != .Ref { fail r.not("a ${r.name(t)}'s $name is not another thing, so it can't have any", "") }
         return r.has(r.spec.thing(f.to) ?? 0, who, name, "row")?
     }
-    [r.compare(t, who)?]
+    let days = r.peek(0)
+    if among(days, "today tomorrow yesterday") && r.sees(1, "is equals =") { let left = r.factor(who, "")?; let e = r.measure(move left, who)?; return if e is .And(of) { of.map { x => as_pred(x) } } else { [.Test { of: e }] } }
+    preds_filled(r.compare(t, who)?)
 }
 
-fn Reader.compare(mut r: Reader, t: u64, who: Option<u64>) -> Pred fails { Trouble } {
+fn Reader.compare(mut r: Reader, t: u64, who: Option<u64>) -> Vec<Pred> fails { Trouble } {
     if r.any("that which who it") {
         r.expect("is are")?
         let not = r.peek(0) == "not" && r.peek(1) == "in" && r.eat("not")
-        if r.eat("in") { return .In { field: "id", not, set: r.set_name()?, by: .None } }
-        return r.state(t)?
+        if r.eat("in") { return [.In { field: "id", not, set: r.set_name()?, by: .None }] }
+        return [r.state(t)?]
     }
     let whose = r.peek(0) == "whose"
     r.any("with whose where")
@@ -840,16 +858,21 @@ fn Reader.compare(mut r: Reader, t: u64, who: Option<u64>) -> Pred fails { Troub
     if (whose || lead) && r.eat("number of") { // "whose number of signups"
         let n = r.number_of(who, .Some(get("id", var(if its { r.self_name() } else { "row" }))))?
         let left = r.sum(who, "row", .Some(move n))?
-        return .Test { of: r.measure(move left, who)? }
+        return [.Test { of: r.measure(move left, who)? }]
     }
     let long = r.sees(1, "'s times plus minus") || (r.peek(1) == "is" && r.peek(2) == "divisible")
     if long || (r.peek(0) == "number" && r.peek(1) == "of") {
         if lead { r.i = at }
         let left = r.sum(who, "row", .None)?
-        return .Test { of: r.measure(move left, who)? }
+        return [.Test { of: r.measure(move left, who)? }]
     }
     let name = r.word("a field")?
+    if r.spec.streak(r.name(t), name) is .Some(k) { return [.Test { of: r.measure(k.of(r.nested(), var("row")), who)? }] }
     if !r.any("equals =") { r.any("is are") }
+    if name != "id" { if r.during(get(name, var("row")), who)? is .Some(days) {
+        if r.field(t, name, .Date)?.kind != .Date { fail r.not("a ${r.name(t)}'s $name is not a date", "") }
+        return days.map { x => as_pred(x) }
+    } }
     let not = r.peek(1) == "in" && r.eat("not")
     if r.eat("in") {
         let set = r.set_name()?
@@ -858,16 +881,16 @@ fn Reader.compare(mut r: Reader, t: u64, who: Option<u64>) -> Pred fails { Troub
             let f = r.known(t, name)? ?? { let new = Field { name: name.clone(), kind: .Ref, to: of.clone() }; r.gains(t, new)?; new }
             if f.kind != .Ref || f.to != of { fail r.not("a ${r.name(t)}'s $name is not a $of, so it can't be in $set", "") }
         }
-        return .In { field: name, not, set, by: .None }
+        return [.In { field: name, not, set, by: .None }]
     }
     let op = r.how()?
     let value = r.value(who, r.spec.things[t].field(name))?
     r.ordered(op, if name == "id" { .Some(Field { name: "id", kind: .Ref, to: r.name(t) }) } else { r.spec.things[t].field(name) })?
     if name == "id" {
-        if value is .Its(field) { let i = if r.same { r.row } else { who }; if field != "id" && i is .Some(at) { if r.known(at, field)? is .None { r.gains(at, Field { name: field.clone(), kind: .Ref, to: r.name(t) })? } } } // or a slip in its name would find nothing, and say nothing
         if value is .Lit(x) { if !(x is .Number(_)) { fail r.not("id can't be ${show_lit(x)}", "It is a number.") } }
+        r.check_value(Field { name: "id", kind: .Ref, to: r.name(t) }, value, who)? // the number of something else, or a slip in its name, would find one that has nothing to do with it
     } else { r.fits(t, name, value, who)? }
-    .Two { field: name, op, value }
+    [.Two { field: name, op, value }]
 }
 /// Can this field hold this? If nobody said what the field is, this does.
 fn Reader.fits(mut r: Reader, t: u64, name: str, v: Value, who: Option<u64>) fails { Trouble } {
@@ -904,11 +927,11 @@ fn Reader.mixed(r: Reader) -> Trouble { r.not("\"and\" and \"or\" together can b
 fn Reader.conditions(mut r: Reader, t: u64, who: Option<u64>) -> Vec<Pred> fails { Trouble } {
     let out = r.pred(t, who)?
     if r.peek(0) == "or" {
+        if as_one(out) is .Some(p) { out = [p] }
         let several = out.len() > 1
         while r.eat("or") {
             let next = r.pred(t, who)?
-            if next.len() > 1 { fail r.mixed() }
-            out.append_move(move next)
+            out.push(as_one(next) ?? { fail r.mixed() })
         }
         if several || r.more() { fail r.mixed() }
         return [.Any { of: out }]
@@ -1129,7 +1152,10 @@ fn Reader.clauses(mut r: Reader) -> Vec<Meaning> fails { Trouble } {
             let t = r.thing_named("a thing")?
             r.i = at + long
             let name: Vec<str> = []
-            for k in at..r.i { name.push(r.toks[k].raw.clone()) }
+            for k in at..r.i {
+                if r.toks[k].quoted || !in_word(r.toks[k].t.byte(0)) { r.i = k; fail r.not("I expected a name in plain words, such as votes", "") }
+                name.push(r.toks[k].raw.clone())
+            }
             r.expect("from")?
             if !r.peek(0).starts_with("@") { fail r.not("I expected where they come from, such as @db.users", "") }
             let m = Source { thing: r.name(t), name: std.text.join(name, " "), from: r.toks[r.i].raw.clone() }
@@ -1296,7 +1322,7 @@ fn Reader.twice(mut r: Reader) -> Limit fails { Trouble } {
     r.expect("of with")?
     let conds: Vec<Expr> = [.Two { op: .Ne, a: get("id", var("a")), b: get("id", var("row")) }]
     loop {
-        r.expect("same")?
+        if conds.len() == 1 { r.expect("same")? } else { r.eat("same") } // "with the same user and day"
         let f = r.word("a field")?
         r.field(t, f, .Text)?
         conds.push(.Two { op: .Eq, a: get(f, var("a")), b: get(f, var("row")) })
@@ -1473,6 +1499,13 @@ fn Reader.step(mut r: Reader) -> Step fails { Trouble } {
         return .Sign { id: r.which_id(r.value(.None, .None)?) ?? { fail r.not("I expected who, such as \"${r.name(t)} 1\"", "") } }
     }
     if r.peek(0).starts_with("@") && r.peek(1) == "answers" { return r.answer()? } // "@bank.charge answers paid for charge 1"
+    if r.eat("today is") {
+        let day = r.peek(0)
+        if !real_day(day) { fail r.not("I expected a day, such as 2026-12-24, ${r.at()}", "") }
+        r.i += 1
+        r.today()
+        return .On { day }
+    }
     if r.eat("wait") { return .Pass { seconds: r.length() ?? { fail r.not("I expected how long, such as \"5 minutes\"", "") } } }
     .Does { effect: r.effect(.None)? }
 }
@@ -1586,6 +1619,7 @@ fn Reader.show(mut r: Reader) -> Vec<Meaning> fails { Trouble } {
                 fields.push(.Count { set: count, by })
             } else {
                 let f = r.word("a field")?
+                if r.spec.streak(r.name(t), f) is .Some(k) { fields.push(k.column()); if r.starts_order() || !r.also() { break }; continue }
                 if f != "id" { r.field(t, f, .Text)? }
                 if r.eat("as title") {
                     if !title.is_empty() { fail r.not("$title is the title already", "Only one of them can be.") }
@@ -1680,6 +1714,8 @@ fn Reader.not_settled(mut r: Reader) -> Meaning fails { Trouble } {
 }
 fn Reader.sentence(mut r: Reader) -> Vec<Meaning> fails { Trouble } {
     if r.unsettled(r.i) { return [r.not_settled()?] }
+    if r.starts_place() { return [r.place()?] }
+    if r.starts_streak() { return [r.streak()?] }
     // "A show has a title" says what a show is, though "show" starts sentences of its own.
     if r.sees(1, "has belongs also exists") && !r.sees(0, "page each every") { return [r.shape()?] }
     let instead = r.eat("instead of statement")
@@ -1809,6 +1845,7 @@ fn Spec.drop(mut s: Spec, n: str) {
     s.examples.retain { x => x.n != n }
     s.views.retain { x => x.n != n }
     s.numbers.retain { x => x.n != n }
+    s.drop_place(n)
     // An earlier one that says the same is in force again.
     let lost = if s.me is .Some(me) { me.1 == n } else { false }
     if lost {

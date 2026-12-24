@@ -212,6 +212,7 @@ fn Logic.work(mut l: Logic, st: u64, c: Calc, env: Vec<Option<Them>>, deep: u64)
             Worth { there: w.there.clone(), is: "(${l.states[w.seen].cells[table][field]} ${w.id})", sort: sort_for(l.m.things[table].kinds[field]) }
         }
         .Two { op, a, b } => l.two(st, op, a, b, env, deep)?
+        .Later { .. } | .First { .. } | .Days { .. } => fail Cant { why: "it counts days" }
         .Divides { by, of } => {
             let x = l.work(st, of, env, deep)?
             if by == 0 || x.sort != .Number { return Worth { there: "true", is: "false", sort: .Flag } }
@@ -452,18 +453,18 @@ fn own(c: Calc) -> bool {
     match c {
         .Some { .. } | .Count { .. } | .Find { .. } => false
         .Lit { .. } | .Var { .. } | .Me => true
-        .Id { of } | .Get { of, .. } | .Divides { of, .. } | .Not { of } => own(of)
+        .Id { of } | .Get { of, .. } | .Divides { of, .. } | .Not { of } | .Later { of, .. } | .First { of, .. } => own(of)
         .And { of } | .Or { of } => of.all { x => own(x) }
-        .Two { a, b, .. } | .Else { a, b } => own(a) && own(b)
+        .Two { a, b, .. } | .Else { a, b } | .Days { from: a, to: b } => own(a) && own(b)
     }
 }
 fn asks(c: Calc) -> bool {
     match c {
         .Me => true
         .Lit { .. } | .Var { .. } => false
-        .Id { of } | .Get { of, .. } | .Divides { of, .. } | .Not { of } => asks(of)
+        .Id { of } | .Get { of, .. } | .Divides { of, .. } | .Not { of } | .Later { of, .. } | .First { of, .. } => asks(of)
         .And { of } | .Or { of } => of.any { x => asks(x) }
-        .Two { a, b, .. } | .Else { a, b } => asks(a) || asks(b)
+        .Two { a, b, .. } | .Else { a, b } | .Days { from: a, to: b } => asks(a) || asks(b)
         .Find { id, .. } => asks(id)
         .Some { so, .. } | .Count { so, .. } => asks(so)
     }
@@ -480,9 +481,9 @@ fn Logic.steady(l: Logic, g: Guard, one: bool) -> bool {
 fn looks(c: Calc, field: u64) -> bool {
     match c {
         .Get { field: f, .. } => f == field
-        .Id { of } | .Divides { of, .. } | .Not { of } => looks(of, field)
+        .Id { of } | .Divides { of, .. } | .Not { of } | .Later { of, .. } | .First { of, .. } => looks(of, field)
         .And { of } | .Or { of } => of.any { x => looks(x, field) }
-        .Two { a, b, .. } | .Else { a, b } => looks(a, field) || looks(b, field)
+        .Two { a, b, .. } | .Else { a, b } | .Days { from: a, to: b } => looks(a, field) || looks(b, field)
         _ => false
     }
 }
@@ -581,9 +582,9 @@ fn mentions(c: Calc) -> bool {
     match c {
         .Var { slot } => slot == 0
         .Lit { .. } | .Me => false
-        .Id { of } | .Get { of, .. } | .Divides { of, .. } | .Not { of } => mentions(of)
+        .Id { of } | .Get { of, .. } | .Divides { of, .. } | .Not { of } | .Later { of, .. } | .First { of, .. } => mentions(of)
         .And { of } | .Or { of } => of.any { x => mentions(x) }
-        .Two { a, b, .. } | .Else { a, b } => mentions(a) || mentions(b)
+        .Two { a, b, .. } | .Else { a, b } | .Days { from: a, to: b } => mentions(a) || mentions(b)
         .Find { id, .. } => mentions(id)
         .Some { so, .. } | .Count { so, .. } => mentions(so)
     }
@@ -659,8 +660,8 @@ fn Logic.if_so(mut l: Logic, go: str, old: u64, new: u64) -> u64 {
 // ---- what is set off, for any number at once
 
 /// What has been asked of a solver and answered, by the question itself. What has not been answered yet is gathered up, so that
-/// all of it can be asked at once: then what needed it starts again from the top, and gets further.
-struct Asker { known: Map<str, Said>, wanted: Vec<str> = [], patience: u64 = PATIENCE }
+/// all of it can be asked at once: then what needed it starts again from the top, and gets further. `left`: how many steps it may still take.
+struct Asker { known: Map<str, Said>, wanted: Vec<str> = [], patience: u64 = PATIENCE, left: u64 = 1000000000000 }
 const PATIENCE: u64 = 24 // how many times it can say that it doesn't know, before nothing more is asked
 @derive(Copy, Eq)
 enum Said { Impossible, Possible, Unknown }

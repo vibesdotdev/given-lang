@@ -1,0 +1,40 @@
+namespace given
+
+// The days of the calendar, asked of the functions themselves. tests/days.test.ts holds what is written in other languages to the same days.
+
+
+test "the ends of the calendar, and what is no day" {
+    assert day_number("1970-01-01") == .Some(0)
+    assert day_number("0001-01-01") == .Some(FIRST_DAY)
+    assert day_number("9999-12-31") == .Some(LAST_DAY)
+    for s in ["", "0000-12-31", "2026-02-29", "2100-02-29", "2026-13-01", "2026-00-10", "2026-04-31", "2026-1-01", "2026-01-01 ", "-026-01-01", "é026-01-01"] { assert day_number(s).is_none() }
+    assert later(LAST_DAY, .Day, 1).is_none()
+    assert later(FIRST_DAY, .Day, -1).is_none()
+    assert later(LAST_DAY, .Month, 1).is_none()
+}
+test "a month after the last day of a month is the last of the next, when that is shorter" {
+    let there: Vec<(str, i64, str)> = [("2026-01-31", 1, "2026-02-28"), ("2028-01-31", 1, "2028-02-29"), ("2028-02-29", 12, "2029-02-28"), ("2026-03-31", -1, "2026-02-28"), ("2026-12-31", 2, "2027-02-28")]
+    for x in there {
+        assert later(day_number(x.0) ?? 0, .Month, x.1) == day_number(x.2)
+    }
+}
+test "every day is written as itself, and the next is the one after" {
+    verify.property(seed: 24, trials: 2000) { mut t =>
+        let n = FIRST_DAY + t.draw<u32>().to_i64() % (LAST_DAY - FIRST_DAY)
+        day_number(date_of(n)) == Option.Some(n) && date_of(n) < date_of(n + 1) && later(n, .Day, 1) == Option.Some(n + 1)
+    }
+}
+test "the first of a week, a month and a year is in it, and is its own first" {
+    verify.property(seed: 25, trials: 2000) { mut t =>
+        let n = FIRST_DAY + 400 + t.draw<u32>().to_i64() % (LAST_DAY - FIRST_DAY - 400)
+        let good = true
+        let spans: Vec<(Span, i64)> = [(.Week, 6), (.Month, 30), (.Year, 365)] // and the most days that come after its first
+        for x in spans {
+            let from = first_of(n, x.0) ?? { return false }
+            good = good && from <= n && n - from <= x.1 && first_of(from, x.0) == Option.Some(from)
+            // The day before it is in another one.
+            good = good && first_of(from - 1, x.0) != Option.Some(from)
+        }
+        good && date_of(first_of(n, .Month) ?? 0)[8..10] == "01" && date_of(first_of(n, .Year) ?? 0)[5..10] == "01-01"
+    }
+}

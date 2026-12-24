@@ -61,6 +61,7 @@ function given(logic, names, again) {
   // New things get the lowest id that nobody has, or had since the change began.
   let had = new Map()
   logic.ids.next = (rows) => { const all = had.get(things.find((t) => t.table.rows === rows)); let id = 1; while (all.has(id) || rows.some((r) => r.id === id)) id++; all.add(id); return id }
+  if (logic.time) logic.time.now = () => -6e13 // no midnight passes here but the ones that are tried
   return {
     be(world, me) {
       for (const t of things) t.table.rows = world[t.set].map((r) => renamed(r, t.fields))

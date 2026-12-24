@@ -275,6 +275,7 @@ pub fn Spec.in_sqlite(s: Spec) -> Vec<File> {
         out.push(File { path: "changes/${s.button_name(i)}.sql", text: w.change(.Button { m: b.clone() }, b.does, note) })
     }
     for r in s.on_time() { out.push(File { path: "changes/${r.file()}.sql", text: w.change(r.m, r.m.effects(), "SQLite has no clock, so something else has to run this on time, as one transaction.") }) }
+    if w.new_day() is .Some(f) { out.push(f) }
     for o in s.outsides {
         let table = w.table(s.named(o.m.thing))
         let names: Vec<str> = o.m.gives.map { f => f.name.clone() }

@@ -80,3 +80,36 @@ test('and a pattern that is wrong is found', () => {
   const spoiled = python.map((f) => ({ ...f, text: f.text.replace('sign.more = >', 'sign.more = >=') }))
   expect(inPython(read(SUMS), spoiled).wrong).toContain('big orders')
 }, 60_000)
+
+// Python as it was before there were days: a target that nobody changed since.
+const before = python.filter((f) => f.path !== 'files/days.py').map((f) => ({ ...f, text: f.path === 'target.json' ? JSON.stringify({ ...JSON.parse(f.text), form: 3, files: JSON.parse(f.text).files.filter((x: { write: string }) => x.write !== 'days.py') }) : f.text.replace(/^(# What day it is.*|expr\.(today|later|first|days) = .*)\n/gm, '') }))
+const DAYS = `A loan has a start date and an end date and a due date.
+Today is the day in "Europe/Amsterdam".
+Get loans whose due is before 2027-01-01 as early loans.
+Get loans whose end is after today as open loans.
+Get loans whose end is 1 month after their start as short loans.
+Get loans where their start is in this week as new loans.
+Get loans where the number of days from their start to their end is more than 30 as long loans.`
+test('a target from before there were days goes on as it was, and says which statements it can not do', () => {
+  expect(before.find((f) => f.path === 'patterns/small.txt')!.text).not.toContain('today')
+  let without = 0
+  for (const path of Object.keys(samples)) {
+    let s: Spec
+    try { s = readIn(samples, path) } catch (e) { if (e instanceof ReadError) continue; throw e }
+    if (path === 'samples/tracker.given') { expect(() => from(s, 'python-patterns', before)).toThrow("can't count days yet"); continue }
+    if (s.program.sees) { for (const t of [before, python]) expect(() => from(s, 'python-patterns', t)).toThrow("can't keep anything from anyone yet"); continue }
+    const old = from(s, 'python-patterns', before)
+    expect([path, old]).toEqual([path, from(s, 'python-patterns', python)])
+    without++
+  }
+  expect(without).toBeGreaterThan(20)
+  // A date that is written down was there all along.
+  expect(trouble(inPython(read(DAYS.split('\n').filter((_, i) => i === 0 || i === 2).join('\n')), before))).toBeUndefined()
+  expect(() => from(read(DAYS), 'old', before)).toThrow(`The target old can't count days yet, so nothing was written:
+  Statement 2: Today is the day in "Europe/Amsterdam"
+  Statement 4: Get loans whose end is after today as open loans
+  Statement 5: Get loans whose end is 1 month after their start as short loans
+  Statement 6: Get loans where their start is in this week as new loans
+  Statement 7: Get loans where the number of days from their start to their end is more than 30 as long loans`)
+  expect(trouble(inPython(read(DAYS)))).toBeUndefined()
+}, 60_000)

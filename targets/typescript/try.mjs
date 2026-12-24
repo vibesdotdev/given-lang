@@ -42,6 +42,7 @@ const back = (names) => Object.fromEntries(Object.entries(names).map(([k, v]) =>
  */
 export async function tryAll(dir, { names, me, cases }) {
   const code = await import(pathToFileURL(join(dir, 'index.ts')).href)
+  if (code.time) code.time.now = () => -6e13 // no midnight passes here but the ones that are tried
   const things = Object.entries(names.things).map(([set, t]) => ({ ...t, set, table: code[t.as], back: back(t.fields) }))
   const begins = numbered(code, things)
   const results = cases.map(({ world, me: who, change: a }) => {

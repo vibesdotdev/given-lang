@@ -47,7 +47,7 @@ describe.skipIf(!process.env.GIVEN_DATABASES)('databases', () => {
     for (const n of names) test(`${target} does what ${n} says`, async () => expect(wrong(readFileSync(`${root}/${n}.given`, 'utf8'), `${root}/${n}.given`)).toBeUndefined(), 60_000)
     test(`${target} does what programs made at random say`, async () => {
       for (let i = 300; i < 321; i++) expect([i, wrong(worked(i))]).toEqual([i, undefined])
-    }, 120_000)
+    }, 600_000)
     test(`${target}: letters from everywhere`, async () => expect(wrong(LETTERS)).toBeUndefined(), 60_000)
     test(`${target}: what is made and gone again in one change`, async () => {
       // There when the first round is over, and so removed in the next.

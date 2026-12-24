@@ -30,7 +30,7 @@
 | Something from outside that can fail, such as a payment | yes: `Each charge is answered by @bank.charge with paid or declined after 30 seconds.` | Shop |
 | Something every so often | yes: `Every minute, remove …` | Clinic |
 | A design of its own | only in a stylesheet, or by writing the page | Board |
-| Dates counted from today | no | Tracker, Clinic |
+| Dates counted from today | yes: `Get issues whose due is before today as late issues.` Times of day: no | Tracker, Clinic |
 | Several pages, one for each thing, with an address | yes, in Svelte: `Each issue has a page at "/issues/" followed by its id.` | Shop, Issues |
 | A form to change something | yes: `Show a form to change an issue with title and due.` | Shop, Clinic |
 | A form that opens with a button, asking first | yes, in Svelte: `Ask before removing an issue.` | Shop, Clinic |
