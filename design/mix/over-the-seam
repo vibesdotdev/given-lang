@@ -61,5 +61,5 @@ async function inBrowser(cases: Case[]): Promise<Result[]> {
 
 const message = await Bun.stdin.json()
 if (message.program.given !== 3) throw new Error('This knows version 3 of the published form.')
-if (message.ask === 'generate') console.log(JSON.stringify({ files: [{ path: 'README.txt', text: 'What is held is not here: see examples/mix/hold.ts.\n' }] }))
+if (message.ask === 'generate') console.log(JSON.stringify({ files: [{ path: 'README.txt', text: 'What is held is not here: see design/mix/hold.ts.\n' }] }))
 else console.log(JSON.stringify({ results: await (process.env.GIVEN_MIX_HOW === 'in a browser' ? inBrowser : overHttp)(message.cases) }))

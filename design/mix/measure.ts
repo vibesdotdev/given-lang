@@ -1,4 +1,4 @@
-// How big and how fast it is: bun examples/mix/measure.ts, after bun examples/mix/start.ts --only-build
+// How big and how fast it is: bun design/mix/measure.ts, after bun design/mix/start.ts --only-build
 // Only one thing at a time is measured, on this machine, with whoever asks on the same machine.
 
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'

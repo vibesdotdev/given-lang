@@ -1,4 +1,4 @@
-// The whole repair shop, in two browsers: bun test examples/mix/mix.test.ts, after bun examples/mix/start.ts --only-build
+// The whole repair shop, in two browsers: bun test design/mix/mix.test.ts, after bun design/mix/start.ts --only-build
 // What does a button in TypeScript is replaced by ones that do it wrong, to see that none of them can get around a sentence.
 
 import { afterAll, beforeAll, expect, test } from 'bun:test'

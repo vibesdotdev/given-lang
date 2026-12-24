@@ -1,4 +1,4 @@
-// Builds the repair shop from its sentences and starts it: bun examples/mix/start.ts [--port=4173] [--only-build] [--pretend]
+// Builds the repair shop from its sentences and starts it: bun design/mix/start.ts [--port=4173] [--only-build] [--pretend]
 // It needs Blood, and for the part of the page in Blood a Clang that knows WebAssembly well enough: 19 or later.
 
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'

@@ -1,4 +1,4 @@
-// Holds a whole app to its sentences, through the page's side of the seam: bun examples/mix/hold.ts [--in-browser] samples/repairs.given
+// Holds a whole app to its sentences, through the page's side of the seam: bun design/mix/hold.ts [--in-browser] samples/repairs.given
 // The server is the one that the app gets, except that everything may be asked for, as the checker does more than the page has buttons for.
 // With --in-browser it is the logic itself, in Blood, that runs in Chromium and is held.
 

@@ -1,17 +1,17 @@
 # Several languages in one app
 
-`examples/mix` is a repair shop with its page in Svelte, its server in Blood, the section "People" of the page in Blood too, and the "Collected" button of the server in
-TypeScript. All of it is written from [the sentences](../../examples/mix/desk.given) and [seven lines](../../examples/mix/app.build.given) that say which part is in what.
+`design/mix` is a repair shop with its page in Svelte, its server in Blood, the section "People" of the page in Blood too, and the "Collected" button of the server in
+TypeScript. All of it is written from [the sentences](desk.given) and [seven lines](app.build.given) that say which part is in what.
 
 ```
-bun examples/mix/start.ts                                  builds it and opens it on http://127.0.0.1:4173
-bun test examples/mix/mix.test.ts                          two people in two browsers, and TypeScript that cheats
-bun examples/mix/hold.ts samples/stock.given               every change the checker tried, by way of the page, HTTP and SQLite
-bun examples/mix/hold.ts --in-browser samples/stock.given  the same, decided by Blood in Chromium
-bun examples/mix/measure.ts                                the numbers below
+bun design/mix/start.ts                                  builds it and opens it on http://127.0.0.1:4173
+bun test design/mix/mix.test.ts                          two people in two browsers, and TypeScript that cheats
+bun design/mix/hold.ts samples/stock.given               every change the checker tried, by way of the page, HTTP and SQLite
+bun design/mix/hold.ts --in-browser samples/stock.given  the same, decided by Blood in Chromium
+bun design/mix/measure.ts                                the numbers below
 ```
 
-It is a prototype beside Given, and not a part of it: `write.ts` does what `given build` would. Given doesn't read `app.build.given` yet.
+None of this runs on GitHub with the other tests, as it takes Clang 19 and some minutes. It is a prototype beside Given, and not a part of it: `write.ts` does what `given build` would. Given doesn't read `app.build.given` yet.
 
 ## What doesn't work
 
@@ -26,7 +26,7 @@ It is a prototype beside Given, and not a part of it: `write.ts` does what `give
   that Blood does better, or to have the same logic in both places, and not for a list and a form.
 - **Blood 0.0.19 needs Clang 19 for this.** Its README says 16. With Clang 18 the build stops at `getelementptr nuw`. A server alone needs nothing more.
 - **Not tried:** Postgres, a phone, Safari and Firefox, a page that is written first on the server, a section in Blood with cards, tabs or a table in it, a file made by an older
-  version of the sentences (one with other fields is refused at the start, and not brought over), and what happens when the disk is full.
+  version of the sentences, and what happens when the disk is full.
 
 ## What works, and how that is known
 
@@ -36,12 +36,12 @@ It is a prototype beside Given, and not a part of it: `write.ts` does what `give
 | The same changes decided by Blood in Chromium, without a server | the same 2847, 4000 and 4000 |
 | The same with one sentence taken out of the generated Blood | found out, and it says which change is wrong |
 | Two people at two pages | each sees what the other does, keeps what they were typing, and is refused in the words of the sentences |
-| Another app, `todo.given`, with nothing said but the sentences: a form, boxes to tick, a number and a button | works in two browsers, with the page as Given writes it |
+| Another app, `todo.given`, with nothing said but the sentences: a form, boxes to tick, a number and a button | works in two browsers, with the page as Given writes it, but for one `await` |
 | Forty people who each start a repair at once, where two may be in progress | two are started and 38 are told why not |
 | The server killed in the middle of changes | all that anyone was told is done is in the file, and SQLite itself finds nothing wrong with it |
 | TypeScript that removes the wrong repair, adds something to what it was asked, asks for something else, asks twice, makes up a ticket, lies, stops, or never answers | no sentence is broken in any of the eleven, and nobody else waits |
 
-Asking for more changes than 4000 is up to the checker: it stops there for each target.
+The checker stops at 4000 changes for a target like this one.
 
 One mistake was only found by all of it together. What does "Collected" was sent what the page may see. The page never shows the stage of a repair, so that code found nothing
 to collect, and did nothing. Each part has a seam of its own.
@@ -74,7 +74,7 @@ so its files are read by SQLite in the test. `http` passes on at most 256 KB fro
 
 ## The seam
 
-Everything between the parts is worked out from the sentences, by `examples/mix/seam.ts`. It is in Given's own words and names no language:
+Everything between the parts is worked out from the sentences, by `design/mix/seam.ts`. It is in Given's own words and names no language:
 
 - **What is read:** which things, with which fields. A page is sent only what is on it. The stage of a repair isn't, so it never leaves the server.
 - **Sets and numbers,** worked out where everything is known, and sent as ids and numbers.
@@ -91,7 +91,7 @@ whether that button may do such a thing, whether it is still there to press, and
 TypeScript for the button is what Given writes today, to the letter. Only what it stands on is another, of 44 lines.
 
 What this can't stop is a part that does less, or picks another thing that it is allowed to do: a "Collected" that removes another repair that is ready breaks no sentence.
-The checker finds that, as such a part can be held to the sentences like the rest. That isn't built here.
+Such a part would have to be held to the sentences by itself, like any target. That isn't built here.
 
 **Who may see what** has one place, `seen` in `targets/blood/asks.blood`. Everything that leaves the server goes through it, also what is sent to a part in another language.
 For now it leaves nothing out. What lane `maysee` found fits in it: one view for one person, the same in every answer, and something that they can't see gets the very words of
@@ -107,10 +107,9 @@ published form. Until then a program that needs version 4 is refused here, and s
    press a button on something else. `write.ts` changes it in three places.
 4. **Forms wait for the answer.** `await` in the form that Svelte is given, and nothing else in its components. For a page that keeps
    things in the browser nothing should change, which isn't tried.
-5. **A form of names for patterns, `snake`,** as Blood and SQL need it. That is done here, in `blood/pattern.blood`.
-6. **What a target says it can do** needs three more words: a section in somebody else's page, a button on somebody else's server, and which places it can keep things in.
-7. **Words for what a server adds:** "That is no longer there.", and that it can't be reached. They are in English in the code now, and no sentence can change them.
+5. **What a target says it can do** needs three more words: a section in somebody else's page, a button on somebody else's server, and which places it can keep things in.
+6. **Words for what a server adds:** "That is no longer there.", and that it can't be reached. They are in English in the code now, and no sentence can change them.
 
-The rest is patterns: 822 lines for the Blood side, of which 313 are the server, and 190 for the page's.
+Patterns as they are in Given now are enough for the rest: 822 lines for the Blood side, of which 313 are the server, and 190 for the page's.
 
 With this, a server in another language is those same patterns once more, and no other language has to hear of it.
