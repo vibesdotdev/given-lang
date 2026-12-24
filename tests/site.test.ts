@@ -8,7 +8,7 @@ import { ink, names } from '../site/ink'
 import { make, RULES } from '../site/make'
 import { paint } from '../site/paint'
 import { piece } from '../site/screen'
-import { given } from './given'
+import { copied, given } from './given'
 
 let pages: Record<string, string> = {}
 beforeAll(async () => { pages = await make() }, 120_000)
@@ -70,7 +70,8 @@ describe('from sentence to screen', () => {
   test('all the code there is, line for line, in what given writes now', () => {
     const at = mkdtempSync(join(tmpdir(), 'given-screen-'))
     try {
-      expect(given(['build', resolve(import.meta.dir, '../samples/repairs.given'), '--to', 'svelte', '--out', at], at).code).toBe(0)
+      copied(resolve(import.meta.dir, '../samples/repairs.given'), join(at, 'repairs.given'))
+      expect(given(['build', 'repairs.given', '--to', 'svelte', '--out', '.'], at).code).toBe(0)
       const shown = [...pages['screen.html']!.matchAll(/<b>([^<]*)<\/b><span>lines? (\d+)(?: to (\d+))?<\/span><\/div><pre[^>]*><code>([^]*?)<\/code>/g)]
       expect(shown.length).toBe(10)
       for (const [, file, from, to = from, code] of shown) {

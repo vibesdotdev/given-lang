@@ -18,7 +18,7 @@ const PARTS: { says: string; code: [file: string, from: string, to: string][]; p
   { says: 'Refuse anything that leaves more than 2', code: [['logic/rules/s011.ts', '// Refuse', 'atMost'], ['App.svelte', '  <p role="alert"', '  <p role="alert"']], place: '[role=alert]', where: 'What somebody is told who starts a third one', press: 'section:has(> #waiting-repairs) li > button' },
   { says: 'Show a form to add a repair', code: [['AddRepair.svelte', '<form', '</form>']], place: 'form[aria-label="Add repair"]', where: 'A form that knows the customers' },
   { says: 'Show a header that stays', code: [['App.svelte', '<header', '</header>'], ['layout.css', '  .stays', '  .stays']], place: 'body > header', where: 'The bar at the top, which stays when you scroll' },
-  { says: 'Put waiting repairs, repairs in progress and repairs to collect beside', code: [['App.svelte', '    <div class="beside">', '    </div>'], ['layout.css', '  .beside {', '  .beside {']], place: '.beside', where: 'Three lists side by side, if there’s room' },
+  { says: 'Put waiting repairs, repairs in progress and repairs to collect beside', code: [['App.svelte', '    <div class="beside">', '    </div>'], ['layout.css', '  .beside {', '  .beside {']], place: '.beside:has(#waiting-repairs)', where: 'Three lists side by side, if there’s room' },
 ]
 export const SEED = {
   customers: [{ name: 'Noor', phone: '555 0142' }, { name: 'Pim', phone: '555 0117' }, { name: 'Aiko', phone: '555 0163' }],

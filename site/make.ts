@@ -218,7 +218,7 @@ function app(html: string, name: string, seed: Seed, { as, bare, fresh }: { as?:
 const fresh = () => localStorage.setItem('${key}', ${JSON.stringify(JSON.stringify(rows)).replaceAll('<', '\\u003c')})
 ${fresh ? 'fresh()' : `localStorage.getItem('${key}') ?? fresh()`}
 function startOver() { fresh(); location.reload() }${as ? `\nif (!location.search) history.replaceState(null, '', '?as=${as}')` : ''}
-// The page around it gives it the height it needs.
+// The page around it gives it the height it needs, unless it is one to scroll in, as a window is.
 addEventListener('load', () => new ResizeObserver(() => { if (frameElement && !frameElement.classList.contains('still')) frameElement.style.height = document.body.scrollHeight + 'px' }).observe(document.body))
 </script>`
   return mine.replace('<body>', () => `${start}<body>`)
