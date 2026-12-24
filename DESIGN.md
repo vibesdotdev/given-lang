@@ -85,6 +85,16 @@ A mistake in the logic could prove anything, so `tests/prove.test.ts` attacks it
 random, and sees whether the checker can break what was proved. And it takes changes the machine made and asks the solver whether each could
 have come out as it did.
 
+**That the sentences finish, and never disagree,** takes no solver. [blood/finish.blood](https://github.com/vibesdotdev/given-lang/tree/main/blood/finish.blood) sees it from what each "whenever" looks at and changes:
+
+- When none of them adds anything, what is removed runs out. After that only setting a field can set something off. If that never goes in a circle, they finish.
+- What a change sets off goes in rounds. If nothing that is due in a round changes what something else due looks at, any order gives the same.
+  What a guard asks counts as looked at, and so does how many there are.
+
+Where one of these isn't so, situations are tried as before. If there are too many, they are tried again with only the fields that matter to this and without what only makes
+fewer of them possible. If that holds, all of it does. If that finds something, it may not be possible, so then it still gives up. Even what is proved is tried a little, as that finds
+sentences that never do anything. `tests/finish.test.ts` tries thousands of changes on programs made at random, and what is proved may never break.
+
 What a proof does not cover:
 
 - **The code that is made.** That is tried with every change up to a small number, as before, and not proved.
@@ -92,7 +102,6 @@ What a proof does not cover:
   and MySQL take whatever is in one transaction. What can still get past that is under [one change at a time](#one-change-at-a-time).
 - **What was there already.** It starts from nothing. `given data` looks for what breaks a promise in a database that you have.
 - **Numbers past 9007199254740991.** To the solver whole numbers have no end. Generated code refuses larger ones.
-- **That the sentences finish,** and don't depend on their order. That is still tried with a few of each.
 - **Totals.** A promise can compare how many there are with any amount. It can't yet say anything about the total of a field.
 
 ## The program as it is now

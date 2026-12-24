@@ -21,6 +21,7 @@ pub struct Verdict {
     never: Vec<u64> = [], // the rights nobody ever had
     suggest: Vec<str> = [], // these need sentences: see advice.blood
     careful: Vec<str> = [],
+    proven: bool = false, // for any number of things, by finish.blood
 }
 
 /// Someone handing out a right they don't have: which of the rights, by what kind of change, and how it came to that.
@@ -300,24 +301,41 @@ fn Rights.watch(mut r: Rights, m: Machine, seen: Seen, at: u64, a: Change, after
 
 /// Do the "whenever" sentences always finish, and agree with each other whichever goes first?
 pub fn check_settles(all: Machine, scope: u64, rights: Vec<u64>) -> Verdict {
+    let sure = all.surely_settles()
+    let v = tried_settles(all, Reach.everything(all), scope, rights, sure)
+    if sure {
+        v.proven = true
+        if !v.gave_up.is_empty() { v.gave_up = []; v.holds = true }
+        return v // if it breaks after all, then that is so: what was seen to happen can happen
+    }
+    if v.gave_up.is_empty() { return v }
+    // Once more with only what matters to it. What that finds may be something that can't happen, so then nothing is known still.
+    let less = tried_settles(all, Reach.settling(all), scope, [], false)
+    if !less.holds { return v }
+    less.leaks = v.leaks.clone()
+    less.idle = []
+    less
+}
+priv fn tried_settles(all: Machine, reach: Reach, scope: u64, rights: Vec<u64>, brief: bool) -> Verdict {
     let room = Room { things: Vec.filled<u64>(all.things.len(), 0) }
     let round: u64 = 1
     let exact = false
     loop {
         let more = false
-        let v = all.settling(scope, rights, exact, mut room, mut more)
+        let v = all.settling(reach, scope, rights, exact, brief && rights.is_empty(), mut room, mut more)
         // What will be told is found again, with everything on the way keeping its name.
         if !exact && ((!v.holds && v.gave_up.is_empty()) || (!v.leaks.is_empty() && (!more || round > 3))) { exact = true; round = 1; room = Room { things: Vec.filled<u64>(all.things.len(), 0) }; continue }
         if !more || round > 3 { return v }
         round += 1
     }
 }
-priv fn Machine.settling(all: Machine, scope: u64, rights: Vec<u64>, exact: bool, mut room: Room, mut more: bool) -> Verdict {
+priv fn Machine.settling(all: Machine, reach: Reach, scope: u64, rights: Vec<u64>, exact: bool, brief: bool, mut room: Room, mut more: bool) -> Verdict {
     let r = Rights { sets: rights.clone(), had: Vec.filled<bool>(rights.len(), false), leaks: [] }
     let title = "The sentences finish, and never disagree with each other"
-    let s = Search.new(all, Reach.everything(all), scope, Tries { exact }, room)
+    let s = Search.new(all, reach, scope, Tries { exact }, room)
     let m: view Machine = s.m
     let seen = s.begin()
+    seen.brief = brief
     let used: Vec<u64> = []
     let i: u64 = 0
     while seen.more(i) {
@@ -412,7 +430,7 @@ pub fn write_all(all: Vec<Verdict>, mut out: std.bytes.Bytes) {
         let v: view Verdict = all[i]
         out.push_str(if i > 0 { ",{\"title\":" } else { "{\"title\":" })
         std.json.push_str(mut out, v.title)
-        out.push_str(",\"status\":\"${v.status()}\",\"why\":")
+        out.push_str(",\"status\":\"${v.status()}\"${if v.proven { ",\"proven\":true" } else { "" }},\"why\":")
         if v.gave_up.is_empty() { std.json.push_str(mut out, v.why) } else { listed_in(v.gave_up, mut out) }
         out.push_str(",\"situations\":${v.situations},\"changes\":${v.changes},\"upto\":")
         v.upto.show(mut out)

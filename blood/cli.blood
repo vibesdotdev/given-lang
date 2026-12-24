@@ -186,9 +186,9 @@ priv fn check_file(path: str, spec: given.english.Spec, mut lock: given.english.
         if v.found_out() { for x in v.careful { out.line("${p.with(1, "careful")} ${x.replace("\n", "\n       ")}") }; out.line(p.dim("       Looked for in ${v.situations} situations${said_upto(v.upto)}.")); continue }
         if v.holds {
             let how: Vec<str> = []
-            if !v.title.starts_with("Example") { how.push("${v.situations} situations$rests${said_upto(v.upto)}") }
+            if v.proven { how.push("proved for any number of things by what they look at and change") } else if !v.title.starts_with("Example") { how.push("${v.situations} situations$rests${said_upto(v.upto)}") }
             if !c.from.is_empty() { how.push("settled in ${c.from}.given") } else if c.kept { how.push("unchanged") }
-            out.line("${p.with(32, "holds")}  ${v.title}. ${p.dim(std.text.join(how, ", "))}")
+            out.line("${p.with(32, if v.proven { "always" } else { "holds" })}${if v.proven { "" } else { " " }} ${v.title}. ${p.dim(std.text.join(how, ", "))}")
             // What a proof rests on does do something, even if it takes more than was tried to see it.
             for n in v.idle { if !leant.contains(n) { out.line(p.dim("       Nothing I tried made statement $n do anything.")) } }
             for x in v.careful { out.line("${p.with(1, "careful")} ${x.replace("\n", "\n       ")}") }
