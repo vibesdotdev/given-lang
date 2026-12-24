@@ -4,13 +4,13 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { compile } from 'svelte/compiler'
-import { given, read, units, write } from './given'
+import { given, lift, read, units, write } from './given'
 import { dir } from './helpers'
 import { pageOf } from './page'
 import { browser } from './tab'
 
 const SAID = `A board has a name.
-A card has a title, a due date, a size number, a done flag and a stage of waiting, started or finished and belongs to a board.
+A card has a title, a notes, a due date, a size number, a done flag and a stage of waiting, started or finished and belongs to a board.
 Whenever a board is removed, remove cards with board equals that board.
 Get cards with stage equals started as started cards.
 Each board has a page at "/boards/" followed by its id.
@@ -33,6 +33,9 @@ describe('it is read', () => {
     'Show cards as a list with title, latest due first.': ['Show cards as a list with title, sorted by due, latest first.'],
     'Show cards as a list with title, sorted by stage.': ['Show cards as a list with title, ordered by stage.', 'Show cards as a list with title, in order of stage.'],
     'Show cards as a list with title, sorted by board.': ['Show cards as a list with title, by board.'],
+    'The list of boards is called "My boards".': ['Call the list of boards "My boards".', 'Call boards "My boards".', 'Boards are called "My boards".', 'The heading above boards should be "My boards".', 'The title of the list of boards is "My boards".', 'The list of boards should have the heading "My boards".'],
+    'The list of started cards is called "Doing now".': ['Name the list of cards that are started "Doing now".'],
+    'The notes of a card can be several lines.': ["A card's notes can have multiple lines.", 'The notes of a card can be more than one line.', 'The notes of a card should be multiline.', 'A card can have long notes.', 'A card has long notes.', 'Notes can be several lines.'],
   }
   for (const [clear, ways] of Object.entries(WAYS)) for (const way of [clear, ...ways]) test(way, () => expect(clearly(way)).toEqual(['', clear]))
 })
@@ -48,6 +51,12 @@ describe('what is nearly right is refused, with what to say', () => {
     'a flag': ['Show cards as a list with title, sorted by done.', /can't be put in order this way[^]*Show two lists/],
     'a number in words': ['Show cards as a list with title, earliest size first.', /size is a number[^]*lowest size first/],
     'a date by its size': ['Show cards as a list with title, highest due first.', /due is a date[^]*earliest due first/],
+    'a name for a list that is not there': ['The list of cards is called "Everything".', /no list on the page shows cards[^]*Show cards as a list/],
+    'two names for one list': ['The list of boards is called "One".\nThe list of boards is called "Two".', /already says what the list of boards is called[^]*Instead of statement 11/],
+    'a name without quotes': ['The list of boards is called My boards.', /in quotes, such as "My boards"/],
+    'no name at all': ['The list of boards is called "".', /in quotes, such as "My boards"/],
+    'a date of several lines': ['The due of a card can be several lines.', /due is a date, and that is one line/],
+    'a number of several lines': ["A card's size can have multiple lines.", /size is a number, and that is one line/],
   }
   for (const [what, [text, why]] of Object.entries(NOT)) test(what, () => { const r = given(['check', 'app.given'], place(SAID + text)); expect(r.code).toBe(1); expect(r.err).toMatch(why) })
 })
@@ -64,6 +73,26 @@ describe('what is written', () => {
     expect(svelte('', 'Boards.svelte')).toContain('>Remove</button>')
     expect(svelte('Put the "Remove" button on the page of each board.', 'Boards.svelte')).not.toContain('Remove</button>')
     expect(svelte('Put the "Remove" button on the page of each board.', 'PageBoard.svelte')).toContain('>Remove</button>')
+  })
+  const LINES = `The notes of a card can be several lines.
+Show a form to add a card with title, notes and board.
+Show a form to change a board with name.
+Show cards as a table with title and notes.
+Each card in started cards has an input for notes.
+Show a form to change a card with title and notes.
+The list of cards is called "Everything".
+`
+  test('a text of several lines has a box for it wherever it is typed, and keeps its lines where it is shown', () => {
+    for (const [file, where] of [['AddCard.svelte', 'bind:value={values.notes}'], ['ChangeCard.svelte', 'value={typed.notes ?? now.notes}'], ['Cards.svelte', 'value={card.notes}']]) expect([file, svelte(LINES, file!)]).toEqual([file, expect.stringContaining(`Notes <textarea rows="4" ${where}`)])
+    expect(svelte(LINES, 'Cards.svelte')).toContain('{#if card.notes}<span class="lines">{card.notes}</span>{/if}')
+    expect(svelte(LINES.replace(/^.*\n/, ''), 'AddCard.svelte')).not.toContain('textarea')
+  })
+  test('the page says what a list is called, and the code calls it what it did', () => expect(svelte(LINES, 'Cards.svelte')).toContain('<h2 id="cards">Everything</h2>'))
+  test('both are read back from the page', () => {
+    const files = units(read(SAID + LINES), 'svelte').filter((f) => /\.(ts|svelte)$/.test(f.path) && !/(page|pages|given|addresses|kept)\.ts$/.test(f.path)).map(({ path, text }) => ({ path, text }))
+    const back = lift(files).sentences
+    expect(back.filter((x) => /list of|lines/.test(x))).toEqual(['The notes of a card can be several lines.', 'The list of cards is called "Everything".'])
+    expect(() => read(back.join('\n'))).not.toThrow()
   })
   const ALL = ['earliest due first', 'latest due first', 'sorted by stage', 'sorted by board', 'sorted by title', 'lowest size first']
   for (const o of ALL) for (const find of ['', 'Show a search box for cards by title.\nShow a way to sort cards by size.\n']) test(`${o}${find ? ', with something to look for' : ''}: is made without a warning`, () => {
@@ -97,6 +126,18 @@ describe.skipIf(!open)('in a browser', () => {
   for (const [o, wanted] of Object.entries(ORDERS)) for (const find of ['', 'Show a way to sort cards by title.\n']) test(`${o}${find ? ', where another can be chosen' : ''}`, async () => {
     const { tab, end } = await at(`Show cards as a table with title, ${o}.\n${find}`)
     expect((await tab.locator('tbody th').allTextContents()).map((x) => x.trim()).join(' ')).toBe(wanted)
+    await end()
+  }, 60_000)
+  test('notes of several lines keep them, from the form to the page', async () => {
+    const { tab, end } = await at('Show a form to add a card with title, notes and board.\nShow cards as a list with title and notes.\nThe notes of a card can be several lines.\n')
+    const form = tab.getByRole('form', { name: 'Add a card' })
+    await form.getByRole('textbox', { name: 'Title' }).fill('Tea')
+    await form.getByRole('textbox', { name: 'Notes' }).focus()
+    for (const x of ['a', 'Enter', 'b', 'Enter', 'c']) await tab.keyboard.press(x) // Enter is a new line here, and sends nothing
+    await form.getByRole('combobox', { name: 'Board' }).selectOption('Website')
+    await form.getByRole('button').click()
+    expect(await tab.evaluate(() => (window as any).logic.cards.rows.at(-1).notes)).toBe('a\nb\nc')
+    expect(await tab.locator('.lines').evaluate((e) => [e.innerText, Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight))])).toEqual(['a\nb\nc', 3])
     await end()
   }, 60_000)
   test('somebody renames a board from its page', async () => {

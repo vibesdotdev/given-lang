@@ -182,7 +182,7 @@ fn Screen.units(x: Screen, w: given.World, typed: Vec<Vec<given.Lit>>, us: Vec<U
                 out.push(.Form { title: "Add $thing", boxes })
                 seen.forms += 1
             }
-            .Show { set, .. } => { out.push(.List { title: heading(set), lines: x.lines(w, x.shows[seen.shows]), asks: x.asks_of(w, x.shows[seen.shows]) }); seen.shows += 1 }
+            .Show { set, .. } => { out.push(.List { title: as_shown(x.spec.list_name(set)), lines: x.lines(w, x.shows[seen.shows]), asks: x.asks_of(w, x.shows[seen.shows]) }); seen.shows += 1 }
             _ => {}
         }
     } }
@@ -599,7 +599,7 @@ fn Walk.hand(mut k: Walk, x: Screen, d: Tried) {
             }
             let kind = x.m.things[set].kinds[with[0].0]
             k.fill(eyes, seen, p.boxed(x.label(set, with[0].0)), set, with[0].0, with[0].1, d.keys)
-            if kind != .Flag && kind != .Choice && kind != .Ref { k.key(if d.keys { "Enter" } else { "Tab" }) } // it counts once they are done typing
+            if kind != .Flag && kind != .Choice && kind != .Ref { k.key(if d.keys && !x.spec.has_lines(x.thing(set).name, x.thing(set).fields[with[0].0].name) { "Enter" } else { "Tab" }) } // it counts once they are done typing
         }
     }
 }
@@ -1053,7 +1053,7 @@ pub fn look(spec: Spec, dir: str, start_by: Start, upto: u64) -> Looked needs { 
             let of = x.m.set_of(set)?
             let table = x.m.base(of)
             if order is .Some(o) { if o.by != "id" { let k = x.m.things[table].kinds[x.m.field_of(table, o.by)?]; if k == .Text || k == .Ref { sorted = true } } }
-            x.titles.push(heading(set))
+            x.titles.push(as_shown(spec.list_name(set)))
             let seeks = x.seeking(set, table, order)?
             for o in seeks.orders { if o.by != "id" { let k = x.m.things[table].kinds[x.m.field_of(table, o.by)?]; if k == .Text || k == .Ref { sorted = true } } }
             x.shows.push(Listed { set: of, table, fields: title_first(spec.table(set), fields, title), titled: title_at(spec.table(set), fields, title).is_some(), order: order.clone(), asked: LookedFor { by: seeks.filters.map { _ => 0u64 }, shown: seeks.step }, seeks: move seeks })

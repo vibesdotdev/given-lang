@@ -410,6 +410,8 @@ fn Spec.sentence(s: Spec, as_meant: Meaning) -> str {
             "show ${if all.starts_with("the ") { "" } else { "the " }}$all of each $thing on its page"
         }
         .Mark { set, colour } => "$set are $colour"
+        .Called { set, text } => "the list of $set is called \"$text\""
+        .Lines { thing, field } => "the $field of ${an(thing)} can be several lines"
         .Ask { thing } => "ask before removing ${an(thing)}"
         .Header { stays } => "show a header ${if stays { "that stays " } else { "" }}at the top"
         .Put { what, spot } => "put ${listed(what.map { x => s.shown_said(x) }, "and")} ${match spot { .Header => "in the header", .Section { title } => "in a section called \"$title\"", .Beside => "beside each other", .Below { what: x } => "below ${s.shown_said(x)}", .On { page } => "on the page \"$page\"", .Of { thing } => "on the page of each $thing", .Behind { label } => "behind ${a_quoted(label)} button" }}"

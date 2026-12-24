@@ -215,7 +215,7 @@ fn Spec.show_fact(s: Spec, m: Meaning, called: str, level: u64, below: bool, way
     for x in s.seeks(set) { said.push(x.m.clone()) }
     let sorted = NO
     if order is .Some(o) { sorted = s.sort_fact(t, o.by, o.down); if o.by != "id" { reads.field(s, field_in(t, o.by)) } }
-    .Of([("kind", fact(way)), ("called", fact(called)), ("label", fact(heading(set))), ("id", fact(file_name(pascal(called)))), ("level", fact("$level")), ("below", .Yes(below)), ("says", s.says_fact(said)), ("list", s.list_fact(set)), ("all", s.list_fact(t.plural)),
+    .Of([("kind", fact(way)), ("called", fact(called)), ("label", fact(s.list_name(set))), ("id", fact(file_name(pascal(called)))), ("level", fact("$level")), ("below", .Yes(below)), ("says", s.says_fact(said)), ("list", s.list_fact(set)), ("all", s.list_fact(t.plural)),
         ("thing", fact(t.name)), ("room", fact("${s.room(t, set, fields, named)}")), ("first", first), ("rest", .Many(rest)), ("marks", marks), ("controls", .Many(controls)), ("of", of.clone()), ("to", s.own_page(t.name)), ("order", sorted), ("find", find), ("reads", s.reads_fact(reads))])
 }
 /// Is this button on the page of each, and nowhere else?

@@ -1818,6 +1818,8 @@ fn Reader.sentence(mut r: Reader) -> Vec<Meaning> fails { Trouble } {
     }
     if r.peek(1) == "is" && r.peek(2) == "answered" { return [r.outside()?] }
     if r.sees(1, "has is belongs also exists") { return [r.shape()?] }
+    if r.starts_called() { return [r.called()?] }
+    if r.starts_lines() { return [r.lines()?] }
     if r.starts_mark() { return [r.mark()?] }
     let forms: Vec<str> = []
     for f in FORMS { forms.push("  $f") }

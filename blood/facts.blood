@@ -36,7 +36,7 @@ pub fn Spec.field_fact(s: Spec, t: Thing, f: Field) -> given.patterns.Fact {
         to = .Of(all)
     }
     let blank = match f.blank() { .Flag { value } => given.patterns.Fact.Yes(value), .Number { value } => fact("$value"), .Text { value } => fact(value) }
-    .Of([("name", fact(f.name)), ("label", fact(heading(f.name))), ("kind", fact(kind_name(f.kind))), ("options", .Many(f.options.map { o => fact(o) })), ("blank", blank), ("to", to), ("hidden", .Yes(s.may_hide(t, f)))])
+    .Of([("name", fact(f.name)), ("label", fact(heading(f.name))), ("kind", fact(kind_name(f.kind))), ("options", .Many(f.options.map { o => fact(o) })), ("blank", blank), ("to", to), ("lines", .Yes(s.has_lines(t.name, f.name))), ("hidden", .Yes(s.may_hide(t, f)))])
 }
 /// Might someone who sees one of these not see this of it, or what it leads to?
 fn Spec.may_hide(s: Spec, t: Thing, f: Field) -> bool {

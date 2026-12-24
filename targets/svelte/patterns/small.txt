@@ -26,7 +26,7 @@ pressed.link = <a href="«attr to»">«html label»</a>
 # What the only one there is says to a person
 valued.ref = «if to.page»<a href={«bring "addressOf" from "pages"»(«bring camel to.page.called from "addresses"», $«show to as list».find((x) => x.id === $«show list as list»[0]?.«camel name»))}>{«show this as value»}</a>«else»{«show this as value»}«end»
 valued.date = «if hidden»{#if $«show list as list»[0]?.«camel name» === undefined}«page.words.hidden»{:else if $«show list as list»[0]?.«camel name»}«else»{#if $«show list as list»[0]?.«camel name»}«end»<time datetime={$«show list as list»[0]?.«camel name»}>{«bring "inWords" from "page"»($«show list as list»[0]?.«camel name»)}</time>{/if}
-valued = {«show this as value»}
+valued = «if lines»«if hidden»{#if $«show list as list»[0]?.«camel name» === undefined}«page.words.hidden»{:else if $«show list as list»[0]?.«camel name»}«else»{#if $«show list as list»[0]?.«camel name»}«end»<span class="lines">{$«show list as list»[0]?.«camel name»}</span>{/if}«else»{«show this as value»}«end»
 value.flag = «if hidden»$«show list as list»[0]?.«camel name» === undefined ? '«page.words.hidden»' : «end»$«show list as list»[0]?.«camel name» ? '«page.words.yes»' : '«page.words.no»'
 value.ref = «if to.shown»$«show to as list».find((x) => x.id === $«show list as list»[0]?.«camel name»)?.«camel to.shown»«else»$«show list as list»[0]?.«camel name»«end»«show unseen»
 value = $«show list as list»[0]?.«camel name»«show unseen»
@@ -44,7 +44,7 @@ cell.flag = {«if hidden»«safe camel thing».«camel name» === undefined ? '�
 cell.ref = «if to.shown»{$«show to as list».find((x) => x.id === «safe camel thing».«camel name»)?.«camel to.shown»«show unseen»}«else if hidden»{«safe camel thing».«camel name» === undefined ? '«page.words.hidden»' : '«to.thing» ' + «safe camel thing».«camel name»}«else»«to.thing» {«safe camel thing».«camel name»}«end»
 # A day is said as whoever reads the page writes one.
 cell.date = «if hidden»{#if «safe camel thing».«camel name» === undefined}«page.words.hidden»{:else if «safe camel thing».«camel name»}«else»{#if «safe camel thing».«camel name»}«end»<time datetime={«safe camel thing».«camel name»}>{«bring "inWords" from "page"»(«safe camel thing».«camel name»)}</time>{/if}
-cell = {«safe camel thing».«camel name»«show unseen»}
+cell = «if lines»«if hidden»{#if «safe camel thing».«camel name» === undefined}«page.words.hidden»{:else if «safe camel thing».«camel name»}«else»{#if «safe camel thing».«camel name»}«end»<span class="lines">{«safe camel thing».«camel name»}</span>{/if}«else»{«safe camel thing».«camel name»«show unseen»}«end»
 # The same, and a link to the page of what it belongs to.
 linked.ref = «if to.page»<a href={«bring "addressOf" from "pages"»(«bring camel to.page.called from "addresses"», $«show to as list».find((x) => x.id === «safe camel thing».«camel name»))}>«show this as cell»</a>«else»«show this as cell»«end»
 linked = «show this as cell»
@@ -75,7 +75,7 @@ control.change = «show field as change»
 # Boxes in a line. A refused change must not stay on the screen as if it had happened, so the box is set to what is so now.
 change.flag = <label><input type="checkbox" checked={«safe camel thing».«camel name»} «show save» /> «html label»</label>
 change.choice = <label>«html label» <select value={«safe camel thing».«camel name»} «show save»>«show choices»</select></label>
-change = <label>«html label» <input«show typed» value={«safe camel thing».«camel name»} «show save» /></label>
+change = <label>«html label» «if lines»<textarea rows="4" value={«safe camel thing».«camel name»} «show save»></textarea>«else»<input«show typed» value={«safe camel thing».«camel name»} «show save» />«end»</label>
 save = aria-describedby="«show row»" onchange={«if seam»async «end»({ currentTarget: box }) => { «if kind is "number"»if (box.reportValidity()) «end»«if seam»await «end»«show all as whole».set((other) => other.id === «safe camel thing».id, { «camel name»: «show this as taken» }); «show this as again» }}
 taken.flag = box.checked
 taken.choice = box.value as «show type»
@@ -100,7 +100,7 @@ box.flag = <label><input type="checkbox" checked={«show was»} «if hidden»ind
 box.choice = <label>«html label» <select value={«show was»} onchange={({ currentTarget: box }) => { typed.«camel name» = box.value as «show type» }}>«show untold»«show choices»</select></label>
 box.ref = <label>«html label» <select value={«show was»} onchange={({ currentTarget: box }) => { typed.«camel name» = Number(box.value) }}«if not hidden» required«end»>«show untold»{#each $«show to as list» as x (x.id)}<option value={x.id}>«show to as called»</option>{/each}</select></label>
 box.number = <label>«html label» <input type="number"«if hidden» required={(«show was») !== undefined} placeholder={(«show was») === undefined ? '«page.words.hidden»' : undefined}«else» required«end» value={«show was»} oninput={({ currentTarget: box }) => { typed.«camel name» = «if hidden»box.value === '' && !box.validity.badInput && now.«camel name» === undefined ? undefined : «end»box.value }} /></label>
-box = <label>«html label» <input«show typed»«if hidden» placeholder={(«show was») === undefined ? '«page.words.hidden»' : undefined}«end» value={«show was»} oninput={({ currentTarget: box }) => { typed.«camel name» = «if hidden»box.value === '' && now.«camel name» === undefined ? undefined : «end»box.value }} /></label>
+box = <label>«html label» <«if lines»textarea rows="4"«else»input«show typed»«end»«if hidden» placeholder={(«show was») === undefined ? '«page.words.hidden»' : undefined}«end» value={«show was»} oninput={({ currentTarget: box }) => { typed.«camel name» = «if hidden»box.value === '' && now.«camel name» === undefined ? undefined : «end»box.value }}«if lines»></textarea>«else» />«end»</label>
 
 # What one of these is called where it can be chosen.
 called = «if shown»{x.«camel shown»«if unsure» ?? `«thing» ${x.id}`«end»}«else»«thing» {x.id}«end»
@@ -109,7 +109,7 @@ called = «if shown»{x.«camel shown»«if unsure» ?? `«thing» ${x.id}`«end
 field.flag = <label><input type="checkbox" bind:checked={values.«camel name»} /> «html label»</label>
 field.choice = <label>«html label» <select bind:value={values.«camel name»}>«show choices»</select></label>
 field.ref = <label>«html label» <select bind:value={values.«camel name»} required><option value={undefined}>«html page.words.choose»</option>{#each $«show to as list» as x (x.id)}<option value={x.id}>«show to as called»</option>{/each}</select></label>
-field = <label>«html label» <input«show typed» bind:value={values.«camel name»} /></label>
+field = <label>«html label» «if lines»<textarea rows="4" bind:value={values.«camel name»}></textarea>«else»<input«show typed» bind:value={values.«camel name»} />«end»</label>
 blank.flag = false
 blank.number = 0
 blank.ref = undefined as number | undefined

@@ -7,7 +7,7 @@ pub struct File { path: str, text: str }
 pub struct Files { all: Vec<File>, key: str, above: Vec<str>, clear_only: bool = false }
 
 /// One of each kind of sentence. tests/program.test.ts checks that they can be read.
-pub const FORMS: [str; 112] = [
+pub const FORMS: [str; 114] = [
     "A user has a name, an active flag and an age number.",
     "An order has a status of open, paid or shipped.",
     "A session belongs to a user.",
@@ -97,6 +97,8 @@ pub const FORMS: [str; 112] = [
     "Ask before removing a session.",
     "Put the form to change a user behind an \"Edit\" button.",
     "Active users are green.",
+    "The list of active users is called \"Here now\".",
+    "The notes of a trip can be several lines.",
     "Show a search box for active users by name.",
     "Show a filter for active users by active.",
     "Show a way to sort active users by name and age.",

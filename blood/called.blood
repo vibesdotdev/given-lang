@@ -1,0 +1,108 @@
+namespace given.english
+
+// What a list is called on the page, and a text that can be several lines: "The list of boards is called "My boards".", "The notes of a card can be
+// several lines." Both are for whoever reads the page, and change nothing in what the app does.
+
+/// What is above this list, and what a list is called in a link and to who has the page read aloud.
+fn Spec.list_name(s: Spec, set: str) -> str { for p in s.page { if p.m is .Called { set: of, text } { if of == set { return text.clone() } } }; heading(set) }
+fn Spec.has_lines(s: Spec, thing: str, field: str) -> bool { s.page.any { p => if p.m is .Lines { thing: t, field: f } { t == thing && f == field } else { false } } }
+
+/// `list of boards is called "My boards"`
+fn Reader.starts_called(r: Reader) -> bool { r.peek(0) == "list" && r.peek(1) == "of" }
+fn Reader.called(mut r: Reader) -> Meaning fails { Trouble } {
+    r.i += 2
+    let set = r.set_name()?
+    if !r.eat("is called") { fail r.not("I expected \"is called\" ${r.at()}", "Such as \"The list of $set is called \"${heading(set)}\".\"") }
+    .Called { set, text: std.text.trim(r.quoted("what it is called, in quotes, such as \"My ${r.many(r.of(set))}\"")?) }
+}
+/// `notes of card can be several lines`
+fn Reader.starts_lines(r: Reader) -> bool { let n = r.toks.len(); n > r.i + 4 && r.toks[n - 1].t == "lines" && r.toks[n - 2].t == "several" && r.toks[n - 4].t == "can" }
+fn Reader.lines(mut r: Reader) -> Meaning fails { Trouble } {
+    let field = r.word("a field")?
+    r.expect("of")?
+    let t = r.thing_named("a thing")?
+    let f = r.field(t, field, .Text)?
+    if f.kind != .Text { fail r.not("$field is ${an(kind_shown(f.kind))}, and that is one line", "Only a text can be several lines.") }
+    if !r.eat("can be several lines") { fail r.not("I expected \"can be several lines\" ${r.at()}", "") }
+    .Lines { thing: r.name(t), field }
+}
+fn kind_shown(k: given.Type) -> str { match k { .Number => "number", .Date => "date", .Flag => "yes or no", .Choice => "choice", .Ref => "link", _ => "text" } }
+
+/// "Call the list of boards "My boards"", "the heading above boards should be "My boards"", "boards should have the title "My boards""
+fn Way.titled(mut w: Way) fails { Trouble } {
+    let told = !w.sees(1, "above over of for on") && w.any("call name title label rename")
+    let at = w.i
+    let above = !told && w.any("heading title name header") && w.any("above over of for on")
+    if !above { w.i = at }
+    let list = w.eat("list of") || w.eat("list with")
+    let g = w.group(false)?
+    if !told {
+        if w.any("should must will has") { w.any("be have") } else { w.must(w.any("is are reads says"))? }
+        let called = w.any("called named titled labelled labeled headed")
+        w.must(above || list || called)?
+        w.any("title name heading")
+    } else { w.any("to as") }
+    w.must(w.i + 1 == w.end && w.toks[w.i].quoted)?
+    let text = std.text.trim(w.toks[w.i].raw)
+    w.i += 1
+    w.must(!text.is_empty())?
+    let set = w.set_for(g)?
+    w.say(.Called { set, text })
+}
+/// "A card's notes can have multiple lines", "the notes of a card should be long", "let the notes of a card be more than one line"
+fn Way.many_lines(mut w: Way) fails { Trouble } {
+    let start = w.i
+    w.must(w.toks[w.end - 1].t == "lines" || w.toks[w.end - 1].t == "line" || w.toks[w.end - 1].t == "paragraphs" || (w.toks.any { x => !x.quoted && among(x.t, "long longer multiline multi-line") }))?
+    let way = w.pick(3)
+    let t: u64 = 0
+    let field = Field { name: "", kind: .Text }
+    if way == 0 { // "the notes of a card"
+        w.i += 1
+        w.must(w.any("of on for"))?
+        let g = w.group(false)?
+        w.must(g.so.is_empty())?
+        let end = w.i
+        w.i = start
+        t = g.t
+        field = w.field(t)?
+        w.i = end
+    } else if way == 1 { // "a card's notes", "a card has long notes"
+        let g = w.group(false)?
+        w.must(g.so.is_empty())?
+        t = g.t
+        w.eat("'s")
+        w.any("can may should must")
+        if w.any("has have") {
+            w.must(w.any("long multiline multi-line"))?
+            let f = w.field(t)?
+            w.must(w.done())?
+            return w.say_lines(t, f)?
+        }
+        field = w.field(t)?
+    } else { // "notes", when only one thing has them
+        let all: Vec<u64> = []
+        for k in 0..w.spec.things.len() { if w.sees_field(0, k) { all.push(k) } }
+        w.must(all.len() == 1)?
+        t = all[0]
+        field = w.field(t)?
+    }
+    w.any("can may should must will is are")
+    w.any("be have take span hold contain")
+    if !w.any("long longer multiline multi-line") { w.must((w.any("several multiple many some") || w.eat("more than 1") || w.eat("more than one")) && w.any("lines line paragraphs"))? }
+    w.any("text")
+    w.say_lines(t, field)?
+}
+fn Way.say_lines(mut w: Way, t: u64, f: Field) fails { Trouble } {
+    if f.kind != .Text { fail w.no("${f.name} is ${an(kind_shown(f.kind))}, and that is one line. Only a text can be several lines") }
+    w.say(.Lines { thing: w.spec.things[t].name.clone(), field: f.name.clone() })
+}
+
+/// Two names for one list, or a name for a list that isn't there.
+fn Spec.miscalled(s: Spec) fails { Misplaced } {
+    let seen: Vec<(str, str)> = []
+    for p in s.page { if p.m is .Called { set, text } {
+        for x in seen { if x.0 == set { fail wrong_in(p.n, "statement ${x.1} already says what the list of $set is called", "To change it, append \"Instead of statement ${x.1}, the list of $set is called \"$text\".\"") } }
+        seen.push((set.clone(), p.n.clone()))
+        if !(s.page.any { q => if q.m is .Show { set: of, .. } { of == set } else { false } }) { fail wrong_in(p.n, "no list on the page shows $set", "Show them first: \"Show $set as a list.\"") }
+    } }
+}

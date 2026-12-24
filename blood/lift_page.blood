@@ -262,6 +262,11 @@ fn Lifter.place(mut l: Lifter, p: u64, id: u32, name: str, e: runes.template.Ele
             break
         } } }
     }
+    // One list with a heading above it is called that.
+    if name == "section" && within.len() == 1 && !among("group", class) { if within[0] is .List { set } { for x in l.children(p, e.fragment) { if l.pages[p].c.node(x).data is .Element(h) { if among(l.said(h.name), "h1 h2 h3") {
+        if l.text_only(p, l.children(p, h.fragment)) is .Some(text) { if !text.is_empty() && !text.contains("\"") && text != heading(set) && !(l.meanings.any { m => if m is .Called { set: of, .. } { of == set } else { false } }) { l.meanings.push(.Called { set: set.clone(), text }) } }
+        break
+    } } } } }
     if among("beside", class) && within.len() > 1 { l.meanings.push(.Put { what: within.clone(), spot: .Beside }) }
     if among("below", class) && !within.is_empty() {
         let before: Vec<Shown> = []
@@ -271,6 +276,11 @@ fn Lifter.place(mut l: Lifter, p: u64, id: u32, name: str, e: runes.template.Ele
     }
 }
 
+fn Lifter.lines_of(mut l: Lifter, t: u64, code: str) {
+    let name = l.shapes[t].name.clone()
+    let its = l.code_name(t, code) ?? code.clone()
+    if !(l.meanings.any { x => if x is .Lines { thing, field } { thing == name && field == its } else { false } }) { l.meanings.push(.Lines { thing: name, field: its }) }
+}
 /// An element that says something by itself. False: what is in it may.
 fn Lifter.element(mut l: Lifter, p: u64, id: u32, name: str, e: runes.template.Element, row: Option<Row>) -> bool {
     let start = l.pages[p].c.node(id).start
@@ -288,7 +298,7 @@ fn Lifter.element(mut l: Lifter, p: u64, id: u32, name: str, e: runes.template.E
             let x = Eater { text: code.clone(), at: at + 5 }
             if !(x.eat("value") || x.eat("checked")) || !x.eat("={values.") { continue }
             let w = x.word()
-            if !w.is_empty() && x.eat("}") { all.push(l.code_name(t, w) ?? w.clone()) }
+            if !w.is_empty() && x.eat("}") { if cut(code, std.text.rfind(cut(code, 0, at), "<") ?? 0, at).starts_with("<textarea") { l.lines_of(t, w) }; all.push(l.code_name(t, w) ?? w.clone()) }
         }
         l.meanings.push(.Form { thing: l.shapes[t].name.clone(), fields: all })
         return true
@@ -296,9 +306,10 @@ fn Lifter.element(mut l: Lifter, p: u64, id: u32, name: str, e: runes.template.E
     if among(l.attribute_text(p, e.attributes, "class") ?? "", "find found heard") && l.sought(p).is_some() { return true } // read where its list is
     let inside = l.children(p, e.fragment)
     if name == "p" && !inside.is_empty() { if l.text_only(p, inside) is .Some(text) { l.meanings.push(.Text { text: text.clone() }); return true } }
-    if row is .Some(r) { if name == "input" || name == "select" {
+    if row is .Some(r) { if name == "input" || name == "select" || name == "textarea" {
         let change = l.handler(p, e.attributes, "onchange")
         if change != 0 { if changed_by(l.words(change)) is .Some(code) {
+            if name == "textarea" { l.lines_of(r.set.shape, code) }
             l.meanings.push(.Input { set: r.within.clone(), field: l.code_name(r.set.shape, code) ?? code.clone() })
             return true
         } }

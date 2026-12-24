@@ -140,6 +140,7 @@ pub fn Spec.misaddressed(s: Spec) -> Option<Misplaced> { try { s.addressed()?; .
 fn wrong_in(n: str, why: str, hint: str) -> Misplaced { Misplaced { n: n.clone(), why: why.clone(), hint: hint.clone() } }
 fn Spec.addressed(s: Spec) fails { Misplaced } {
     s.mismarked()?
+    s.miscalled()?
     let all = s.addresses()
     for i in 0..all.len() {
         let a = all[i].clone()
@@ -251,6 +252,8 @@ pub fn Spec.beyond_one_page(s: Spec) -> Vec<Misplaced> {
             .Facts { .. } => "a page for each of something"
             .Ask { .. } => "asking before something is removed"
             .Mark { .. } => "a colour that means something"
+            .Called { .. } => "what a list is called"
+            .Lines { .. } => "a text of several lines"
             .Put { spot, .. } => if spot is .Behind { .. } { "something that opens with a button" } else if spot is .On { .. } | .Of { .. } { "pages with an address of their own" } else { "" }
             _ => ""
         }
