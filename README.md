@@ -168,7 +168,7 @@ Show links to the pages.
 ```
 
 These are read, and `given check` says if no link leads to a page, or a link goes nowhere. **No target can write them yet:** `given build --to svelte`
-says so and writes nothing. [The design](design/pages/README.md) says what each promises, and [a sample made by hand](design/pages/issues) shows it.
+says so and writes nothing. [The design](https://github.com/vibesdotdev/given-lang/blob/main/design/pages/README.md) says what each promises, and [a sample made by hand](https://github.com/vibesdotdev/given-lang/tree/main/design/pages/issues) shows it.
 So far only `Show a form to change an issue with title and due.` works in the browser. It opens from a "Change" button on each issue in a list.
 
 ## Use data from somewhere else
