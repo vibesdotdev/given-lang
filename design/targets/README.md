@@ -164,7 +164,7 @@ What isn't as good as it should be:
 
 ## What SQLite showed
 
-SQLite is written from [targets/sqlite](https://github.com/vibesdotdev/given-lang/tree/main/targets/sqlite): 334 lines of patterns, and 83 of JavaScript that try the result in a real SQLite. That took the place of
+SQLite is written from [targets/sqlite](https://github.com/vibesdotdev/given-lang/tree/main/targets/sqlite): 334 lines of patterns, 83 of JavaScript that try the result in a real SQLite, and 108 of SQL that do the same where there is only `sqlite3`. That took the place of
 398 lines of Blood that wrote and tried it, and of 97 in the part that finds a SQLite for `given data`.
 
 **A language of rules, and not of steps, needs no program either.** SQLite has no variables, so a rule is one condition inside a trigger. Patterns do that. What was missing:
@@ -175,8 +175,10 @@ SQLite is written from [targets/sqlite](https://github.com/vibesdotdev/given-lan
 
 **What is written isn't the same to the letter.** It means the same: every sample that can be read does what its sentences say. Some helpers have other names, and the views `given_refused` and `given_tells` are always there.
 
-**What got worse:** trying it needs Node 22.13 or Bun. With only Deno or `sqlite3` it is written, and called untried. `given data` still takes any of the four. An app without a page
-now has two targets that fit, SQLite and TypeScript, so `given build` names both and picks neither.
+**Two programs for one thing are two to keep the same.** Node, Bun and Deno run `try.mjs`, and `try.sh` is for a computer with only `sqlite3`, which takes about half as long again. A target can say
+that with [`otherwise`](folder.md). Both were asked the same for every sample, and answered the same.
+
+**An app without a page now has two targets that fit,** SQLite and TypeScript. Before either is added, `given build` names both and picks neither. With one added it takes that one.
 
 ## What the others take
 

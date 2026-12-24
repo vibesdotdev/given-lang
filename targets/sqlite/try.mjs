@@ -1,5 +1,5 @@
 // Tries what was written for SQLite: a database is put in each situation, changed as any program would change it, and read back. It is plain
-// JavaScript for Node or Bun, which each have SQLite inside them. It answers "try", as build.blood says it.
+// JavaScript for Node, Bun or Deno, which each have SQLite inside them, and try.sh does the same with sqlite3. It answers "try", as build.blood says it.
 
 import { copyFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -78,6 +78,6 @@ const { dir, told, program, cases } = JSON.parse(text)
 const Database = globalThis.Bun ? (await import('bun:sqlite')).Database : (await import('node:sqlite')).DatabaseSync
 const folder = mkdtempSync(join(tmpdir(), 'given-sqlite-'))
 try { process.stdout.write(JSON.stringify(tryAll(Database, dir, folder, { names: JSON.parse(told), me: 'me' in program, cases }))) } catch (e) {
-  console.error(e.code === 'ERR_SQLITE_ERROR' || e.name === 'SQLiteError' ? `SQLite says: ${e.message}` : e) // such as what was changed by hand
+  console.error(e.code === 'ERR_SQLITE_ERROR' || e.name === 'SQLiteError' ? `SQLite says: ${e.message.split('\n')[0]}` : e) // such as what was changed by hand. Deno says all of it after that
   process.exitCode = 1
 } finally { rmSync(folder, { recursive: true, force: true }) }

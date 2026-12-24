@@ -34,6 +34,7 @@ A key that means nothing is refused too, as a misspelt one would otherwise do no
 | `ways` | how it can show a list besides as a list: `{ "component.list": ["cards", "table"] }`, which the patterns component.list.cards and component.list.table then write. A sentence that asks for another is refused, unless whoever makes the app has a pattern for it: see [looks](../looks/README.md) |
 | `files` | what it writes. `write` is the name, which can have gaps. `by` is the pattern that writes it, or `copy` the file that it is. `each`: one for each of a list. `if`: only when there is such a thing |
 | `program` | what is asked `"generate"` when there are no patterns, and `"try"` always, as [DESIGN.md](../../DESIGN.md#targets-from-anywhere) says. It starts with something installed: `["node", "./try.mjs"]` |
+| `otherwise` | other ways to run the `program`, for when what it needs isn't there: `[{ "needs": ["deno"], "program": ["deno", "run", "./try.mjs"] }]`. The first whose `needs` are all installed is used |
 | `tell` | a pattern whose text goes to the program as `"told"` with every `"try"`, such as what the written code calls things |
 | `needs` | what has to be installed: a `program`, others that do as well (`or`), the `least` version, its `name` for people, and where it is `from` |
 | `run` | how to start what it wrote, below |

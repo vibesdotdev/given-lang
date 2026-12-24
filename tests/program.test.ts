@@ -254,11 +254,11 @@ describe('building', () => {
     }
   }, 60_000)
   // Whichever of them is there, the answer is the same.
-  for (const has of ['node', 'bun'])
+  for (const has of ['node', 'bun', 'deno', 'sqlite3'])
     test.skipIf(!Bun.which(has))(`tries SQLite with ${has}`, () => {
       const at = dir()
       mkdirSync(`${at}/bin`, { recursive: true })
-      symlinkSync(Bun.which(has)!, `${at}/bin/${has}`)
+      for (const x of [has, ...(has === 'sqlite3' ? ['sh', 'mktemp', 'cat', 'rm'] : [])]) symlinkSync(Bun.which(x)!, `${at}/bin/${x}`)
       writeFileSync(`${at}/app.given`, text('team'))
       const p = Bun.spawnSync([program, ...TO_SQLITE, '--upto', '1'], { cwd: at, env: { ...process.env, PATH: `${at}/bin` } })
       expect(p.stdout.toString() + p.stderr.toString()).toContain('behaves as the sentences say in all 92 changes tried')
@@ -342,7 +342,7 @@ Show users as a list with last-name, sorted by last-name.` }, TO_BLOOD)
     mkdirSync(`${at}/old`, { recursive: true })
     writeFileSync(`${at}/app.given`, text('todo'))
     for (const verb of ['read', 'check']) expect(alone([verb, 'app.given']).code).toBe(0)
-    for (const [to, needs] of [['svelte', 'svelte needs Node 22.18 or later, which is not here: https://nodejs.org'], ['blood', 'Blood, and it is not here'], ['sqlite', 'sqlite needs Node 22.13 or later, which is not here: https://nodejs.org']] as const) {
+    for (const [to, needs] of [['svelte', 'svelte needs Node 22.18 or later, which is not here: https://nodejs.org'], ['blood', 'Blood, and it is not here'], ['sqlite', 'sqlite needs Node 22.13 or later, which is not here: https://nodejs.org. Deno or sqlite3 with sh will do as well.']] as const) {
       const r = alone(['build', 'app.given', '--to', to])
       expect([r.code, r.err.startsWith('Written, but not tried. ')]).toEqual([2, true])
       expect(r.err).toContain(needs)

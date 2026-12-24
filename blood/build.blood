@@ -200,10 +200,18 @@ fn ask(who: Who, name: str, what: str, message: std.bytes.Bytes) -> std.json.Val
     let ran = try {
         match who {
             .Itself { path } => run(path, [], "", message)?
-            .Words { words, needs } => {
+            .Words { words, needs, otherwise } => {
                 let (program, gone) = found_program(words[0], needs, true)
-                if !gone.is_empty() { fail Untried { why: "$name needs $gone." } }
-                run(program, words.slice(1, words.len()), "", message)?
+                let rest = words.slice(1, words.len())
+                if !gone.is_empty() {
+                    let i = otherwise.find_index({ o => o.needs.all({ n => std.sys.which(n, .AllowScripts).is_some() }) }) ?? {
+                        let also = if otherwise.is_empty() { "" } else { " ${capital(listed(otherwise.map { o => std.text.join(o.needs, " with ") }, "or"))} will do as well." }
+                        fail Untried { why: "$name needs $gone.$also" }
+                    }
+                    program = std.sys.which(otherwise[i].program[0], .AllowScripts) ?? ""
+                    rest = otherwise[i].program.slice(1, otherwise[i].program.len())
+                }
+                run(program, rest, "", message)?
             }
         }
     } catch { std.sys.IoError { .. } => fail Stopped { why: "$name can't be run." }, _ => ? }

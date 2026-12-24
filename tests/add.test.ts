@@ -31,6 +31,7 @@ describe('what a target says it is', () => {
     ['a newer form', mine({ form: 5 }), /A newer given may know it/],
     ['something nobody can do', mine({ can: ['fly'] }), /it says it can do "fly"/],
     ['a program that is a file', mine({ program: ['./mine.py'] }), /"program" of target\.json starts with "\.\/mine\.py"\. Say which installed program/],
+    ['another way to run nothing', mine({ otherwise: [{ needs: ['sh'], program: ['deno', 'run', './mine.py'] }] }), /"otherwise" is another way to run its "program"/],
     ['a program that is not there', mine({ program: ['python3', './gone.py'] }), /its program is gone\.py, and there is no such file/],
     ['no way to write', mine({ program: [] }), /it says no way to write anything/],
     ['a file nobody writes', mine({ files: [{ write: 'a.ts' }] }), /a\.ts has to say either "by"/],

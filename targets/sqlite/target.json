@@ -5,6 +5,7 @@
   "can": ["rules", "keeping"],
   "patterns": "patterns",
   "program": ["node", "./try.mjs"],
+  "otherwise": [{ "needs": ["deno"], "program": ["deno", "run", "-A", "./try.mjs"] }, { "needs": ["sqlite3", "sh"], "program": ["sh", "./try.sh"] }],
   "tell": "try-names",
   "needs": [{ "program": "node", "or": ["bun"], "name": "Node", "least": "22.13", "from": "https://nodejs.org" }],
   "files": [
