@@ -1732,6 +1732,8 @@ fn Reader.sentence(mut r: Reader) -> Vec<Meaning> fails { Trouble } {
         // Words for what is gone could be wrong for what is there instead, so they go with it.
         for t in r.spec.tells.clone() { if t.m.of == "$n" && !r.spec.can_refuse("$n") { let at = std.num.parse_u64(t.n) ?? 0; r.spec.statements[at - 1].forgotten_by = r.s.n; r.spec.drop(t.n) } }
         for k in r.spec.known.clone() { if k.m is .Refusal { n: of } { if of == "$n" && !r.spec.can_refuse(of) { let at = std.num.parse_u64(k.n) ?? 0; if at > 0 { r.spec.statements[at - 1].forgotten_by = r.s.n }; r.spec.drop(k.n) } } }
+        // Whoever answered may know something for as long as they answer.
+        for k in r.spec.known.clone() { if k.m is .To { by, set, .. } { if !(r.spec.outsides.any { o => o.m.by == by && plural(o.m.thing) == set }) { let at = std.num.parse_u64(k.n) ?? 0; if at > 0 { r.spec.statements[at - 1].forgotten_by = r.s.n }; r.spec.drop(k.n) } } }
         let out: Vec<Meaning> = [.Forget { n }]
         if instead { r.expect(",")?; out.append_move(r.sentence()?) }
         return out
