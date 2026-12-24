@@ -1,0 +1,99 @@
+namespace given.english
+
+// What is between a page and its server, as facts for whoever writes either of them: what the page reads, and what it may ask for. It is all
+// worked out from what is on the page, so what isn't shown never leaves the server, and what has no button or box can't be asked for.
+//
+//   lists     {list, shown, fields}    what is read or asked for of each thing. `shown`: the lists of it that are read, and none when it is only
+//                                      added to. A field also has `read`: false when it can only be filled in.
+//   sets      {name, made, thing, of}  the lists among those that a sentence made, so that the server says who is in them. `of`: all of that thing
+//   numbers   {name, label}
+//   adds      {set, thing, fields}     a form. Only these fields can be said
+//   changes   {set, field, only}       a box beside each. `only`: the list of those that have it, and otherwise all do
+//   presses   {button, set}            a button, by its name. `set`: the list whose every one has it
+//   words     {gone, away, late, failed} what a server adds to the sentences, for people to read
+//
+// How they talk to each other is in design/targets/server.md. This is `false` when an app is written as a whole.
+
+/// Which side of it is being written, or all of it at once.
+@derive(Copy, Eq)
+pub enum Side { Whole, Page, Server }
+
+struct SeamList { thing: str, shown: Vec<str> = [], reads: Vec<str> = [], says: Vec<str> = [] }
+struct Seam { s: Spec, lists: Vec<SeamList> = [], numbers: Vec<str> = [], adds: Vec<given.patterns.Fact> = [], changes: Vec<given.patterns.Fact> = [], boxes: Vec<str> = [], presses: Vec<u64> = [] }
+
+fn Seam.at(mut x: Seam, t: Thing) -> u64 {
+    if (x.lists.find_index { l => l.thing == t.name }) is .Some(i) { return i }
+    x.lists.push(SeamList { thing: t.name.clone() })
+    x.lists.len() - 1
+}
+fn Seam.list(mut x: Seam, set: str) { let i = x.at(x.s.table(set)); if !x.lists[i].shown.contains(set) { x.lists[i].shown.push(set.clone()) } }
+/// A list is read with this field. A link is shown by what it leads to is called.
+fn Seam.read(mut x: Seam, set: str, field: str) {
+    x.list(set)
+    let t = x.s.table(set)
+    let i = x.at(t)
+    if field == "id" || x.lists[i].reads.contains(field) { return }
+    x.lists[i].reads.push(field.clone())
+    x.leads(field_in(t, field))
+}
+fn Seam.leads(mut x: Seam, f: Field) {
+    if f.kind != .Ref { return }
+    let to = x.s.named(f.to)
+    if name_field(to) is .Some(called) { x.read(to.plural, called.name) } else { x.list(to.plural) }
+}
+fn Seam.says(mut x: Seam, t: Thing, field: str) { let i = x.at(t); if !x.lists[i].says.contains(field) { x.lists[i].says.push(field.clone()) } }
+fn Seam.press(mut x: Seam, at: u64) { if !x.presses.contains(at) { x.presses.push(at) } }
+
+/// One thing on the page, with the boxes and buttons that `show_fact` puts beside each of a list.
+fn Seam.part(mut x: Seam, m: Meaning, n: str) {
+    let s = x.s.clone()
+    match m {
+        .Tell { number } => if !x.numbers.contains(number) { x.numbers.push(number.clone()) }
+        .Value { field, set } => x.read(set, field)
+        .Button { m: b } => for i in 0..s.buttons.len() { if s.buttons[i].n == n && s.buttons[i].m.label == b.label && s.buttons[i].m.set.is_none() { x.press(i) } }
+        .Form { thing, fields } => {
+            let t = s.named(thing)
+            for f in fields { x.says(t, f); x.leads(field_in(t, f)) }
+            x.adds.push(.Of([("set", s.list_fact(t.plural)), ("thing", fact(t.name)), ("fields", .Many(fields.map { f => s.field_fact(field_in(t, f)) }))]))
+        }
+        .Show { set, fields, order } => {
+            let t = s.table(set)
+            x.list(set)
+            for c in fields { match c { .Count { set: of, by } => x.read(of, by), .Field { name } => x.read(set, name) } }
+            if order is .Some(o) { x.read(set, o.by) }
+            for y in s.statements { if y.forgotten_by == 0 { for z in y.meanings { if z is .Input { set: of, field } { if s.table(of).name == t.name {
+                x.read(set, field)
+                x.says(t, field)
+                if of != t.plural { x.list(of) }
+                let one: given.patterns.Fact = .Of([("set", s.list_fact(t.plural)), ("field", s.field_fact(field_in(t, field))), ("only", s.only_fact(of, t.plural, t))])
+                if !x.boxes.contains("$of, $field") { x.boxes.push("$of, $field"); x.changes.push(one) }
+            } } } } }
+            for i in 0..s.buttons.len() { if s.buttons[i].m.set is .Some(of) { if s.table(of).name == t.name { if of != t.plural { x.list(of) }; x.press(i) } } }
+        }
+        _ => {}
+    }
+}
+/// A list, and with `of` everything there is of the same thing.
+fn Spec.with_whole(s: Spec, set: str) -> given.patterns.Fact {
+    let .Of(of) = s.list_fact(set) else { return NO }
+    let all = of.clone()
+    all.push(("of", s.list_fact(s.table(set).plural)))
+    .Of(all)
+}
+/// Everything between the page of this and a server.
+pub fn Spec.seam_fact(s: Spec) -> given.patterns.Fact {
+    let x = Seam { s: s.clone() }
+    for p in s.page { x.part(p.m, p.n) }
+    let lists: Vec<given.patterns.Fact> = []
+    let sets: Vec<given.patterns.Fact> = []
+    for l in x.lists {
+        let t = s.named(l.thing)
+        let fields: Vec<given.patterns.Fact> = []
+        for f in t.fields { if l.reads.contains(f.name) || l.says.contains(f.name) { if s.field_fact(f) is .Of(of) { let all = of.clone(); all.push(("read", .Yes(l.reads.contains(f.name)))); fields.push(.Of(all)) } } }
+        lists.push(.Of([("name", fact(t.name)), ("list", s.list_fact(t.plural)), ("shown", .Many(l.shown.map { y => s.list_fact(y) })), ("fields", .Many(fields))]))
+        for y in l.shown { if s.view_at(y).is_some() { sets.push(s.with_whole(y)) } }
+    }
+    let presses = x.presses.map { i => given.patterns.Fact.Of([("button", s.button_fact(i)), ("set", if s.buttons[i].m.set is .Some(of) { s.with_whole(of) } else { NO })]) }
+    .Of([("lists", .Many(lists)), ("sets", .Many(sets)), ("numbers", .Many(x.numbers.map { n => s.number_fact(n) })), ("adds", .Many(x.adds.clone())), ("changes", .Many(x.changes.clone())), ("presses", .Many(presses)),
+        ("words", .Of([("gone", fact("That is no longer there.")), ("failed", fact("Something went wrong on the server, so nothing was changed.")), ("away", fact("The server can't be reached, so I can't tell whether that was done.")), ("late", fact("The server can't be reached. What is here may be old."))]))])
+}

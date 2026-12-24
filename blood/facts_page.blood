@@ -183,8 +183,9 @@ fn Spec.head_fact(s: Spec) -> given.patterns.Fact {
 /// What a page says that no sentence is about. Given looks for these too.
 fn page_words() -> given.patterns.Fact { .Of([("yes", fact("yes")), ("no", fact("no")), ("nothing", fact("Nothing here.")), ("choose", fact("Choose one")), ("sections", fact("Sections"))]) }
 /// `refuses`: there is something it may say no to. `clock`: things happen by themselves as time passes. `places`: where things are
-/// kept, and `asks` is what something else has to answer.
-pub fn Spec.page_facts(s: Spec, ways: Vec<(str, str)> = []) -> given.patterns.Fact {
+/// kept, and `asks` is what something else has to answer. A page beside a server has none of these: they are the server's, which can always
+/// be out of reach, so there is always something to say.
+pub fn Spec.page_facts(s: Spec, ways: Vec<(str, str)> = [], side: Side = .Whole) -> given.patterns.Fact {
     let placed = s.placed()
     let titles = placed.titles()
     let d = Telling { s: s.clone(), ids: s.section_ids(titles), titles, ways: ways.clone() }
@@ -194,11 +195,12 @@ pub fn Spec.page_facts(s: Spec, ways: Vec<(str, str)> = []) -> given.patterns.Fa
     let laid: Vec<Meaning> = []
     for p in s.page { if p.m is .Header { .. } | .Put { .. } { laid.push(p.m.clone()) } }
     let places: Vec<str> = []
-    for p in s.places() { if !places.contains(p.1) { places.push(p.1.clone()) } }
+    let alone = side != .Page
+    if alone { for p in s.places() { if !places.contains(p.1) { places.push(p.1.clone()) } } }
     .Of([("title", fact(s.title())), ("head", s.head_fact()), ("says", s.says_fact(laid)), ("header", header), ("parts", .Many(parts)), ("reads", s.reads_fact(d.reads)), ("words", page_words()),
         ("lists", .Many(d.lists.clone())), ("forms", .Many(d.forms.clone())), ("pieces", .Many(d.pieces.clone())),
-        ("refuses", .Yes(!s.said_guards().is_empty() || !s.refuses.is_empty())), ("clock", .Yes(!s.everys.is_empty())), ("places", .Many(places.map { x => fact(x) })),
-        ("asks", .Many(s.outsides.map { o => given.patterns.Fact.Of([("by", fact(o.m.by)), ("thing", fact(o.m.thing))]) }))])
+        ("refuses", .Yes(!alone || !s.said_guards().is_empty() || !s.refuses.is_empty())), ("clock", .Yes(alone && !s.everys.is_empty())), ("places", .Many(places.map { x => fact(x) })),
+        ("asks", .Many(if alone { s.outsides.map { o => given.patterns.Fact.Of([("by", fact(o.m.by)), ("thing", fact(o.m.thing))]) } } else { [] }))])
 }
 /// The statement that asks for a header, when nothing says what is in it.
 pub fn Spec.bare_header(s: Spec) -> Option<str> { if s.header() is .Some(x) { if s.title().is_empty() && s.placed().header.is_empty() { return .Some(x.n.clone()) } }; .None }

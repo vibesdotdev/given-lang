@@ -14,7 +14,8 @@ namespace given.english
 
 fn odd_target(name: str, why: str) -> Stopped { Stopped { why: "targets/$name/target.json $why" } }
 /// `targets`: the one that was asked for, with all there is in its folder, and after it what it is on. `own`: patterns that go before theirs.
-pub fn made_from(targets: Vec<(str, Vec<File>)>, own: Vec<File>, facts: given.patterns.Fact) -> Vec<File> fails { Stopped } {
+/// `side`: a page beside a server is written by what a target has under "asking", if anything, and a server gets the files of "serve" as well.
+pub fn made_from(targets: Vec<(str, Vec<File>)>, own: Vec<File>, facts: given.patterns.Fact, side: Side = .Whole) -> Vec<File> fails { Stopped } {
     let known: Vec<(str, given.patterns.Fact)> = if facts is .Of(all) { all.clone() } else { [] }
     let ats: Vec<(str, str)> = []
     let theirs: Vec<Vec<File>> = []
@@ -35,8 +36,12 @@ pub fn made_from(targets: Vec<(str, Vec<File>)>, own: Vec<File>, facts: given.pa
                 let folder = given.maybe_text(values[k], "at")? ?? ""
                 ats.push((keys[k].clone(), "$at$folder${if folder.is_empty() { "" } else { "/" }}"))
             } } }
-            for f in given.items(given.need(all, "files")?)? {
-                if i > 0 && given.has(f, "alone") { continue }
+            let wrote: Vec<std.json.Value> = []
+            let instead = side == .Page && given.has(all, "asking")
+            for f in given.items(given.need(all, if instead { "asking" } else { "files" })?)? { wrote.push(f.clone()) }
+            if side == .Server && i == 0 { for f in given.items(given.need(given.need(all, "serve")?, "files")?)? { wrote.push(f.clone()) } }
+            for f in wrote {
+                if (i > 0 || side == .Server) && given.has(f, "alone") { continue }
                 let path = given.text_of(f, "write")?
                 let of: Vec<(given.patterns.Fact, Vec<(str, given.patterns.Fact)>)> = [] // what each file is about, and what is known in it
                 if given.maybe_text(f, "each")? is .Some(each) {
@@ -77,4 +82,10 @@ fn within(files: Vec<File>, folder: str) -> Vec<File> {
 /// `own`: patterns of the project itself. `ways`: how a list is shown, where it isn't as a list, until there is a sentence for it.
 pub fn Spec.made_by(s: Spec, names: Vec<str>, own: Vec<File> = [], ways: Vec<(str, str)> = []) -> Vec<File> fails { Stopped } { made_from(names.map { n => (n.clone(), target_files(n)) }, own, s.all_facts(ways))? }
 /// All there is to ask for in a pattern.
-pub fn Spec.all_facts(s: Spec, ways: Vec<(str, str)> = []) -> given.patterns.Fact { .Of([("logic", s.logic_fact()), ("page", s.page_facts(ways))]) }
+pub fn Spec.all_facts(s: Spec, ways: Vec<(str, str)> = [], side: Side = .Whole) -> given.patterns.Fact { .Of([("logic", s.logic_fact()), ("page", s.page_facts(ways, side)), ("seam", if side == .Whole { NO } else { s.seam_fact() })]) }
+/// The same for a server, and this besides.
+pub fn Spec.known_of(s: Spec, more: Vec<(str, given.patterns.Fact)>) -> Vec<(str, given.patterns.Fact)> {
+    let out = more.clone()
+    if s.all_facts([], .Server) is .Of(all) { for x in all { out.push(x.clone()) } }
+    out
+}

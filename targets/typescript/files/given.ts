@@ -10,12 +10,15 @@ export class Refused extends Error {
   constructor(message: string, statement = '') { super(message); this.statement = statement }
 }
 const LIMIT = 1000
+/** From here on numbers are no longer exact, so nothing that gets there can be kept. */
+const TOO_BIG = 'That makes a number too big to go on with.'
 
 const tables: Table<any>[] = []
 const reactions: { set: Rows<any>; on: 'gains' | 'loses'; run: (it: any) => void }[] = []
 const limits: { table: Table<any>; act: 'add' | 'remove' | 'change'; ok: (it: any) => boolean; why: string; statement: string; field?: string }[] = []
 const refusals: { wrong: () => Row[]; why: string; statement: string }[] = []
 const listeners = new Set<() => void>()
+const totals: { value: number }[] = []
 
 /** How new rows get an id. */
 export const ids = { next: (rows: readonly Row[], last: number): number => Math.max(last, ...rows.map((r) => r.id)) + 1 }
@@ -95,7 +98,7 @@ class View<T extends Row> extends Rows<T> {
 class Total<T extends Row> extends Live<number> {
   private of: Rows<T>
   private each: (row: T) => number
-  constructor(of: Rows<T>, each: (row: T) => number) { super(); this.of = of; this.each = each }
+  constructor(of: Rows<T>, each: (row: T) => number) { super(); this.of = of; this.each = each; totals.push(this) }
   get value(): number { return this.of.rows.reduce((sum, r) => sum + this.each(r), 0) }
   protected now() { return this.value }
 }
@@ -405,6 +408,9 @@ function once(work: () => void, arriving?: Arriving): boolean {
       const old = during(start, wrong)
       if (wrong().some((x) => !old.some((y) => y.id === x.id))) throw new Refused(why, statement)
     }
+    const exact = (x: unknown) => typeof x !== 'number' || Number.isSafeInteger(x)
+    const old = new Set([...start.values()].flat())
+    if (tables.some((t) => t.rows.some((r) => !old.has(r) && !Object.values(r).every(exact))) || !totals.every((t) => exact(t.value))) throw new Refused(TOO_BIG)
     store(came)
     if (!arriving) refusal.value = refusal.statement = ''
   } catch (e) {

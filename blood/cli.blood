@@ -350,7 +350,8 @@ pub fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.P
         else if verb == "core" { let j = given.english.Json.new(); j.core(given.english.lower(spec)); out.line(std.text.from_utf8_lossy(given.english.spaced(j.out))) }
         else {
             // What it is made of is held to the app first, so that nothing is written when a part of it can't be.
-            if verb == "build" { if to.is_empty() { to = made_with(path, spec)? } else { let _ = made_of(path, spec)? } }
+            let beside: Option<Together> = .None
+            if verb == "build" { if to.is_empty() { beside = together(path, spec)?; if beside.is_none() { to = made_with(path, spec)? } } else { let _ = made_of(path, spec)? } }
             let lock = lock_of(path)?
             let known = check_file(path, spec, mut lock, upto, proved, p, mut out)?
             ok = known == .Holds || (known == .Unsure && guessing)
@@ -358,7 +359,7 @@ pub fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.P
             if ok { lock.statements = given.english.meanings_of(spec)? }
             save(path, lock)?
             if ok && verb == "build" && !unsettled { settled(spec, lock, p)? }
-            if ok && verb == "build" { build_file(path, spec, mut lock, upto, to, dir, looking, p, mut out)? }
+            if ok && verb == "build" { if beside is .Some(t) { t.build_command(path, spec, mut lock, upto, dir, looking, p, mut out)? } else { build_file(path, spec, mut lock, upto, to, dir, looking, p, mut out)? } }
         }
         ""
     } catch {
