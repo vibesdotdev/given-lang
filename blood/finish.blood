@@ -76,6 +76,15 @@ fn Machine.minds(m: Machine, a: Rule, b: Rule, seen: Looks) -> bool {
     } }
     false
 }
+/// Can nothing say no to midnight, and does no "whenever" wait for it?
+pub fn Machine.midnight_is_quiet(m: Machine) -> bool {
+    let .Some(today) = m.today else { return true }
+    let l = Looks.new(m)
+    for r in m.rules { l.which(m, r.which) }
+    for w in m.refuses { l.which(m, w.which) }
+    !l.rows[today] && !(l.fields.any { f => f.0 == today }) && !(m.guards.any { g => g.set == today }) && !(m.rules.any { r => m.base(r.which.set) == today }) && !(m.refuses.any { w => m.base(w.which.set) == today })
+}
+
 /// Do they finish, and agree, for any number of things? No means that this can't tell.
 pub fn Machine.surely_settles(m: Machine) -> bool {
     if m.midnight_may_fail() { return false }
@@ -86,7 +95,7 @@ pub fn Machine.surely_settles(m: Machine) -> bool {
 }
 
 /// Nobody can stop midnight, so what it sets off may not be refused. Whether it is takes trying.
-pub fn Machine.midnight_may_fail(m: Machine) -> bool { m.today.is_some() && (!m.refuses.is_empty() || (m.guards.any { g => !g.settled() })) }
+pub fn Machine.midnight_may_fail(m: Machine) -> bool { m.today.is_some() && (!m.refuses.is_empty() || (m.guards.any { g => !g.settled() })) && !m.midnight_is_quiet() }
 
 /// What matters to whether they do, when it takes too long to try everything: what a "whenever" looks at and does, and what may say no to that.
 /// Whatever else says no only means that there is less to try, so without it nothing is missed. It may find what can't happen.
