@@ -73,7 +73,7 @@ fn Spec.reacts(s: Spec) -> bool { !(s.said_guards().is_empty() && s.refuses.is_e
 /// Guards come first, so that nothing has reacted to a change that is about to be refused.
 fn Spec.held_to(s: Spec) -> Vec<Ruled> {
     let all: Vec<Own<Meaning>> = []
-    for r in s.guards { all.push(Own { n: r.n.clone(), m: .Guard { m: r.m.clone() } }) }
+    for r in s.asked_guards() { all.push(Own { n: r.n.clone(), m: .Guard { m: r.m.clone() } }) }
     for r in s.refuses { all.push(Own { n: r.n.clone(), m: .Refuse { what: r.m.clone() } }) }
     for r in s.rules { all.push(Own { n: r.n.clone(), m: .Rule { m: r.m.clone() } }) }
     each_named(all)

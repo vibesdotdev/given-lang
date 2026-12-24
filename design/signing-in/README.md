@@ -9,9 +9,9 @@ made, is in the server and is the same for every way: nobody has to know it, and
 **The first step below works,** with TypeScript as the server. And so does `Only people who are signed in may use this.` These are written here and aren't there yet: `Anyone may sign up.`, `Show a form to sign in.`, a password or any other plugin, and being reached from other computers.
 
 **Not true yet: whoever removes themselves is nobody from then on.** So what that sets off is judged as if nobody asked. An admin removes herself, `Whenever a person is removed, remove
-tasks with owner equals that person.` wants to take her tasks along, and `Only remove a task when I am an admin.` refuses all of it: nothing is removed, and she is told that she has to be an
-admin. That lets nobody do more than they may, but it is wrong. Until who asks is settled when they ask, write `Only remove a task when I am an admin or its owner is not in people.` Nobody
-finds a task like that to begin with, as an owner is always there, so it only lets through what goes along. `Only people who are signed in may use this.` does this by itself.
+tasks with owner equals that person.` wants to take her tasks along, and `Only remove a task when I am an admin.` refuses all of it, as does `Only people who are signed in may use this.`: nothing is
+removed, and she is told that she has to be an admin, or signed in. That lets nobody do more than they may, but it is wrong. Until who asks is settled when they ask, she removes her tasks first,
+or another admin removes her. A sentence that lets tasks go whose owner isn't there is no way out: a file from before tasks had owners has some like that, and then anyone could remove those.
 
 ## What a person writes
 
