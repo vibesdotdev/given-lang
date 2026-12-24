@@ -8,13 +8,15 @@ import { ink, names } from '../site/ink'
 import { make, RULES } from '../site/make'
 import { paint } from '../site/paint'
 import { piece } from '../site/screen'
+import { SCENES } from '../site/way/scenes'
+import { STEPS } from '../site/way/steps'
 import { copied, given } from './given'
 
 let pages: Record<string, string> = {}
-beforeAll(async () => { pages = await make() }, 120_000)
+beforeAll(async () => { pages = await make() }, 240_000)
 
 test('the pages, and an app for each program on them', () => {
-  expect(Object.keys(pages).filter((x) => !x.includes('/')).sort()).toEqual(['examples.html', 'index.html', 'screen.html', 'tour.html'])
+  expect(Object.keys(pages).filter((x) => !x.includes('/')).sort()).toEqual(['examples.html', 'how.html', 'index.html', 'inside.html', 'screen.html', 'tour.html'])
   const apps = [...`${pages['index.html']}${pages['tour.html']}${pages['examples.html']}${pages['screen.html']}`.matchAll(/<iframe[^>]* src="([^"]+)"/g)].map((x) => x[1]!)
   expect(apps.length).toBe(20) // six of them small, on the front page, and six of the repair shop
   for (const app of apps) expect(Object.keys(pages)).toContain(app)
@@ -92,5 +94,63 @@ describe('from sentence to screen', () => {
       expect(pages[`site/apps/shop-${look}.html`]).toContain("localStorage.getItem('given:shop:db')")
       expect(pages[`site/apps/shop-${look}.html`]).toContain("There can't be more than 2 repairs in progress.")
     }
+  })
+})
+
+describe('the walk through the bike shop', () => {
+  const page = () => pages['inside.html']!
+  type Shown = { files: Record<string, string>; runs: Record<string, { out: string; sketch?: true; marks: Record<string, string>; lines: Record<string, unknown>; files: Record<string, string> }> }
+  const shown = () => JSON.parse(pages['site/inside.json']!) as Shown
+  test('can be read before any script has run', () => {
+    expect(page()).toContain('This is your project')
+    expect(page()).toContain('Never allow')
+  })
+  test('everything that a step opens is there', () => {
+    const { files, runs } = shown(), lines = JSON.parse(/id="way-says">([^]*?)<\/script>/.exec(page())![1]!).lines
+    for (const v of STEPS.flatMap((x) => x.views)) {
+      if (v.app) { expect(Object.keys(pages)).toContain(`site/apps/bike-${v.app}.html`); continue }
+      if (v.run) expect(Object.keys(runs)).toContain(v.run)
+      const run = v.run ? runs[v.run]! : undefined, there = { ...lines, ...run?.lines }
+      if (v.line) expect(there[v.file].find((l: { n: number }) => l.n === v.line)?.kind).toBeTruthy()
+      else expect(Boolean(there[v.file] ?? run?.files[v.file] ?? files[v.file])).toBe(true)
+    }
+  })
+  test('what it says about changing things is what happened', () => {
+    const { runs } = shown()
+    expect(runs.again!.out).toContain('0 written, 40 unchanged')
+    expect(runs.reworded!.out).toContain('0 written, 40 unchanged')
+    expect(runs.three!.out).toContain('1 written, 39 unchanged')
+    expect(runs.three!.marks).toEqual({ 'shop.given': 'changed', 'out/desk/typescript/rules/shop-s007.ts': 'changed' })
+    expect(runs.edited!.marks).toEqual({ 'out/desk/svelte/RepairsToCollect.svelte': 'yours' })
+    expect(runs.edited!.out).toContain('it was edited by hand')
+    expect(runs.broken!.out).toContain("don't do what the sentences say")
+    for (const x of ['no-limit', 'no-follow']) expect(runs[x]!.out).toContain('BREAKS')
+  })
+  test('what can\'t be done yet says so', () => {
+    const { runs } = shown()
+    expect(Object.keys(runs).filter((x) => runs[x]!.sketch).sort()).toEqual(['ai', 'asked', 'back', 'how', 'mine', 'online', 'refer'])
+  })
+})
+
+describe('the film about how it works', () => {
+  test('says one thing at a time, and compares with something else once', () => {
+    for (const x of SCENES) {
+      expect(x.say.length).toBeLessThan(65); expect(Boolean(x.more)).toBe(!x.show.length); expect(x.show.length).toBeLessThan(4)
+      for (const y of x.show) { expect(y.says.length).toBeLessThan(70); expect(y.at).toBeLessThan(x.lasts - 6) }
+      // Long enough for somebody who reads a hundred words a minute, before it goes on by itself.
+      expect([x.say, x.more, x.soon, ...x.show.map((y) => y.says)].join(' ').split(' ').length * 0.6).toBeLessThan(x.lasts)
+      expect(Math.max(0, ...x.beats)).toBeLessThan(x.lasts - 3)
+    }
+    expect(JSON.stringify(SCENES).match(/Cucumber/g)).toHaveLength(1)
+  })
+  test('has the code that was made of the sentences, and is there without a script too', () => {
+    const { told } = JSON.parse(/id="film-says">([^]*?)<\/script>/.exec(pages['how.html']!)![1]!)
+    expect(told.lines).toHaveLength(4) // the whole app is on the screen
+    expect(told.code).toContain('atMost'); expect(told.refusal).toBe('There can’t be more than 4 guests.')
+    expect(told.forgot).toBe(true)
+    expect(told.instead).toContain('statement')
+    expect(told.mine).toContain('Who’s coming')
+    expect(SCENES.find((x) => x.id === 'piece')!.show[0]!.says).toBe(`Only ${told.changed} of the app’s ${told.count} files changed`)
+    for (const x of SCENES) expect(pages['how.html']!).toContain(x.say)
   })
 })
