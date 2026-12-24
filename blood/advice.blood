@@ -39,8 +39,8 @@ fn Spec.mend(s: Spec, i: u64, upto: u64, mut purse: given.Purse) -> Vec<str> fai
     let m = given.Machine.new(lower(s))?
     let x = Mentions {}
     match what { .Never { which } => x.some(which), .AtMost { of, .. } => x.some(of) }
-    // What is always refused is never so, unless signing in or a restart brings it about, which nothing refuses.
-    let plain = !s.asks(x) && ((m.things.all { t => t.kept }) || !(m.things.any { t => t.kept }))
+    // What is always refused is never so, unless signing in or a restart brings it about, which nothing refuses, or midnight, which nothing can.
+    let plain = !s.asks(x) && m.today.is_none() && ((m.things.all { t => t.kept }) || !(m.things.any { t => t.kept }))
     s.suggested(i, upto, true, plain, mut purse)?
 }
 /// Sentences that would make a broken promise hold. Each one offered has been checked.
@@ -64,7 +64,7 @@ fn Spec.suggested(s: Spec, i: u64, upto: u64, near: bool, plain: bool, mut purse
     let fixed = s.clone()
     fixed.refuses.push(Own { n: "-3", m: what.clone() })
     let m = given.Machine.new(lower(fixed))?
-    if given.holds(m, m.promises[i], upto, mut purse) { [s.say(.Refuse { what })] } else { [] }
+    if given.holds(m, m.promises[i], upto, mut purse) && (m.today.is_none() || s.goes_on(m, i, upto, near, mut purse)) { [s.say(.Refuse { what })] } else { [] }
 }
 /// Do the sentences still finish? With too much to try, what this promise can meet is looked at with one of each thing.
 fn Spec.goes_on(s: Spec, m: given.Machine, i: u64, upto: u64, near: bool, mut purse: given.Purse) -> bool {
