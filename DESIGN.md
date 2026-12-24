@@ -38,7 +38,16 @@ only the first is good news:
   They are chosen from what the sentences compare and add up, so that both sides of every limit are reached.
 - **broken**, with the shortest story that breaks it.
 - **gave up**, with why: there was too much to try, or the sentences go on adding for ever. That is not a yes. `given build`
-  builds nothing then, unless told `--even-if-unsure`, and never builds what is broken.
+  builds nothing then, unless told `--even-if-unsure`, and never builds what is broken. `given run` goes on, as that is how
+  someone tries an app, and says first which sentence nobody could settle.
+
+How much a whole check may try is fixed, and counted in changes, not in seconds, so every computer finds the same. Every
+promise has an equal share. One that had too little is tried with one of each thing, which finds the short ways to break it,
+and then gets what others left over, if that is more than it had. What a promise rests on comes last, and says "and maybe more" when
+it isn't finished. With `--upto 3` or higher there is more to try with, and it takes longer. So it does with `--take-longer`,
+which tries up to ten times as much, and is said where something gave up for that reason. What it finds is kept in the record,
+so building afterwards doesn't need it. "Nobody finds out what they may not see" has as much again, shared in the same way. A solver
+has one limit for a whole program too, counted in its own steps, and says so of each promise that it didn't get to.
 
 What it looks for:
 
@@ -85,6 +94,17 @@ A mistake in the logic could prove anything, so `tests/prove.test.ts` attacks it
 random, and sees whether the checker can break what was proved. And it takes changes the machine made and asks the solver whether each could
 have come out as it did.
 
+**That the sentences finish, and never disagree,** takes no solver. [blood/finish.blood](https://github.com/vibesdotdev/given-lang/tree/main/blood/finish.blood) sees it from what each "whenever" looks at and changes:
+
+- When none of them adds anything, what is removed runs out. When a field is only ever set to one thing, it changes at most once. So then they finish.
+- What a change sets off goes in rounds. If nothing that is due in a round changes what something else due looks at, any order gives the same.
+  What a guard asks counts as looked at, and so does how many there are.
+- No sentence may refuse midnight, so nothing that refuses, and no "whenever", may look at what day it is.
+
+Where one of these isn't so, situations are tried as before. If there are too many, they are tried again with only the fields that matter to this and without what only makes
+fewer of them possible. If that holds, all of it does. If that finds something, it may not be possible, so then it still gives up. Even what is proved is tried a little, as that finds
+sentences that never do anything. `blood/finish_tests.blood` tries them on programs made at random, and what is proved may never break.
+
 What a proof does not cover:
 
 - **The code that is made.** That is tried with every change up to a small number, as before, and not proved.
@@ -92,7 +112,6 @@ What a proof does not cover:
   and MySQL take whatever is in one transaction. What can still get past that is under [one change at a time](#one-change-at-a-time).
 - **What was there already.** It starts from nothing. `given data` looks for what breaks a promise in a database that you have.
 - **Numbers past 9007199254740991.** To the solver whole numbers have no end. Generated code refuses larger ones.
-- **That the sentences finish,** and don't depend on their order. That is still tried with a few of each.
 - **Totals.** A promise can compare how many there are with any amount. It can't yet say anything about the total of a field.
 
 ## The program as it is now
@@ -543,6 +562,9 @@ In version 5, people sign in, and `signing` says who, by which field, for how ma
   do what those rules say, in order. Stop when nobody did. A rule's `if` is read as things are when its turn comes.
 - `guards` are asked just before each single change, about the row as it is. Setting a field to what it is already changes nothing.
   When several change at once, every guard sees the row as it was before any of them. An id never changes.
+- What takes the place of something is not the same thing. In one change, with all that it sets off, an id that was there when it began,
+  or that came and went in it, is never given out again. So whoever removes a room and adds one has added a room and removed a room, and
+  what follows from either follows.
 - `refuses` are looked at once at the end. What was already wrong before the change doesn't count. A promise marked `implied` is
   one too: nothing may belong to something that isn't there.
 - Everything in an effect is worked out before any of it happens.
@@ -657,7 +679,7 @@ all of it is the same. The sentence has to stop exactly what the code stops: `te
 - **A page is only looked at when asked.** `given build` compares the logic under a page every time, and what is on the
   screen with `--look`, in Chromium and no other browser. That tries some of the changes, not all of them, and says
   nothing about whether a page is pleasant to use.
-- **The Blood target reuses the lowest free id,** which a real system should not do.
+- **The Blood target reuses the lowest free id,** though never in the change that freed it. A real system should not do that at all.
 - **Written by the Svelte target only:** pages with addresses of their own, a form behind a button, and asking before something is removed. `given lift` doesn't bring these back from code yet, nor a form to change something.
 - **Not sayable yet:** menus and tabs, times of day, grids and turns, and numbered lists. `samples/` has one app for each,
   and `tests/samples.test.ts` lists which are waiting.

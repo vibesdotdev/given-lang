@@ -28,6 +28,19 @@ function done(code, names, things, a) {
     : a.do === 'tick' ? code.clock[a.every].run()
     : code[names.buttons[a.button]](a.id)
 }
+/** New things get the lowest id that nobody has, or had since the change began. `next` is the id of what is added now, if someone said that. */
+function numbered(code, things) {
+  let had = new Map(), next
+  code.ids.next = (rows) => {
+    const all = had.get(things.find((t) => t.table.rows === rows))
+    let id = next
+    next = undefined
+    if (id === undefined) for (id = 1; all.has(id) || rows.some((r) => r.id === id); ) id++
+    all.add(id)
+    return id
+  }
+  return (world, first) => { had = new Map(things.map((t) => [t, new Set(world[t.set].map((r) => r.id))])); next = first }
+}
 const renamed = (row, to) => Object.fromEntries(Object.entries(row).map(([k, v]) => [to[k] ?? k, v]))
 /** What whoever is signed in may see, for a program that says so. */
 const mine = (code, things) => { const { world, sets, numbers } = code.shown(); return { world: Object.fromEntries(things.map((x) => [x.set, world[x.set].map((r) => renamed(r, x.back)).sort((a, b) => a.id - b.id)])), sets, numbers } }
@@ -39,11 +52,12 @@ const back = (names) => Object.fromEntries(Object.entries(names).map(([k, v]) =>
  */
 export async function tryAll(dir, { names, me, cases }) {
   const code = await import(pathToFileURL(join(dir, 'index.ts')).href)
-  code.ids.next = (rows) => { for (let i = 1; ; i++) if (!rows.some((r) => r.id === i)) return i }
   if (code.time) code.time.now = () => -6e13 // no midnight passes here but the ones that are tried
   const things = Object.entries(names.things).map(([set, t]) => ({ ...t, set, table: code[t.as], back: back(t.fields) }))
+  const begins = numbered(code, things)
   const results = cases.map(({ world, me: who, change: a }) => {
     for (const t of things) t.table.rows = world[t.set].map((r) => renamed(r, t.fields))
+    begins(world, a.do === 'add' ? a.row.id : undefined)
     if (me) code.me.signIn(who)
     const shut = shutOut(names, things, who, a)
     const ok = !shut && done(code, names, things, a)
@@ -69,13 +83,12 @@ async function serveAll(dir, port, told) {
   const code = await import(pathToFileURL(join(dir, 'index.ts')).href)
   const { serve, body } = await import(pathToFileURL(join(dir, 'serve.ts')).href)
   let started
-  let first // the id that a case gives to what it adds, which nobody can say to a server that people use
-  code.ids.next = (rows) => { if (first) { const id = first; first = undefined; return id } for (let i = 1; ; i++) if (!rows.some((r) => r.id === i)) return i }
   const things = Object.entries(names.things).map(([set, t]) => ({ ...t, set, table: code[t.as], back: back(t.fields) }))
+  const begins = numbered(code, things) // a case says the id of what it adds, which nobody can say to a server that people use
   const kept = (t) => started.store.load(t.set, t.table.blank).rows
   const answers = {
     '/given/situation': ({ world, next }) => {
-      first = next
+      begins(world, next)
       started.store.save(things.flatMap((t) => { const now = world[t.set].map((r) => renamed(r, t.fields)); return [...kept(t).filter((r) => !now.some((x) => x.id === r.id)).map((was) => ({ table: t.set, drop: was.id, was })), ...now.map((put) => ({ table: t.set, put }))] }))
       for (const t of things) t.table.rows = kept(t)
       return {}

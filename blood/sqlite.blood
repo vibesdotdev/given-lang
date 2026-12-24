@@ -177,7 +177,7 @@ fn Asking.ask_in(a: Asking, folder: str) -> Vec<Outcome> needs { std.sys.Env, st
         args.push("$folder/ask.mjs")
         args.push("$folder/ask.json")
         args.push(folder.clone())
-        let ran = try { run(x, args, "", std.bytes.Bytes.new())? } catch { std.sys.IoError { .. } => continue }
+        let ran = try { run(x, args, "", std.bytes.Bytes.new())? } catch { std.sys.IoError { kind, .. } => { if kind == .TimedOut { fail Stopped { why: too_long(x) } }; continue } }
         if !ran.ok { continue } // an older one, without SQLite in it
         let said = answer(ran, "SQLite", "try")?
         if given.maybe_text(said, "trouble")? is .Some(why) { fail Stopped { why } }

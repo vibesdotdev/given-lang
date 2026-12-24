@@ -5,7 +5,7 @@ It reads {"program", "seed", "steps", "most", "strict"} and answers {"cases": [{
 got there}}. A walk starts again now and then, and never goes on from more than `most` of anything. A program refuses what would leave
 something that belongs to nothing. If not `strict` it is let through, and the program may stop and start again: that is how a check
 finds out that nothing in the sentences sees to it."""
-import calendar, copy, datetime, json, random, sys
+import calendar, copy, datetime, itertools, json, random, sys
 
 class Refused(Exception): pass
 class Endless(Exception): pass
@@ -71,7 +71,7 @@ def among(which, world, names): return [r for r in members(which["set"], world, 
 
 class Moment:
     """A situation that is being changed, and who is asking."""
-    def __init__(self, world, me): self.world, self.who = copy.deepcopy(world), me
+    def __init__(self, world, me): self.world, self.who, self.gone = copy.deepcopy(world), me, {s: set() for s in world}
     def names(self, **more): return {"me": next((r for r in self.world[P["me"]] if r["id"] == self.who), None) if P.get("me") and self.who else None, **more}
     def guard(self, act, set, row, field=None):
         for g in P["guards"]:
@@ -79,12 +79,13 @@ class Moment:
     def add(self, set, row):
         self.guard("add", set, row)
         self.world[set] = sorted(self.world[set] + [row], key=lambda r: r["id"])
-    def free(self, set): return min(set_ for set_ in range(1, len(self.world[set]) + 2) if all(r["id"] != set_ for r in self.world[set]))
+    def free(self, set): return next(i for i in itertools.count(1) if i not in self.gone[set] and all(r["id"] != i for r in self.world[set]))
     def remove(self, set, id):
         for row in self.world[set]:
             if row["id"] == id:
                 self.guard("remove", set, row)
                 self.world[set] = [r for r in self.world[set] if r["id"] != id]
+                self.gone[set].add(id)
     def set(self, set, id, values):
         for row in self.world[set]:
             if row["id"] == id:
