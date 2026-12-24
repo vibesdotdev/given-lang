@@ -383,7 +383,9 @@ priv fn Machine.settling(all: Machine, scope: u64, rights: Vec<u64>, exact: bool
     done
 }
 
-pub fn Verdict.status(v: Verdict) -> str { if v.holds { "holds" } else if v.gave_up.is_empty() { "broken" } else { "gave up" } }
+/// Nothing breaks when someone can find something out: it is pointed out, and whether it is meant is for a sentence to say.
+pub fn Verdict.found_out(v: Verdict) -> bool { v.why == "seeing" && !v.careful.is_empty() }
+pub fn Verdict.status(v: Verdict) -> str { if v.found_out() { "careful" } else if v.holds { "holds" } else if v.gave_up.is_empty() { "broken" } else { "gave up" } }
 pub fn Upto.show(u: Upto, mut out: std.bytes.Bytes) {
     out.push_str("{\"things\":{")
     for i in 0..u.things.len() { if i > 0 { out.push_str(",") }; std.json.push_str(mut out, u.things[i].0); out.push_str(":${u.things[i].1}") }

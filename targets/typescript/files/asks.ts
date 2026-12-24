@@ -2,7 +2,7 @@
 // is decided here. It has what the page needs of the rules' own given.ts, so the page is the same either way.
 
 type Row = { id: number }
-type Said = { me: number; world: Record<string, Record<string, unknown>[]>; sets: Record<string, number[]>; numbers: Record<string, number> }
+type Said = { me: number; world: Record<string, Record<string, unknown>[]>; sets: Record<string, number[]>; numbers: Record<string, number>; counts?: Record<string, Record<string, Record<number, number>>> }
 type News = { run?: string; turn?: number; view?: Said }
 type Answer = News & { done?: true; removed?: { set: string; id: number }[]; refused?: string; statement?: string; gone?: string; over?: string; cannot?: string; failed?: string }
 /** A day, written 2026-12-23, or '' for none. In this form the order of the text is the order of the days. */
@@ -131,6 +131,9 @@ class Total extends Live<number> {
   get value(): number { return view.numbers[this.name] ?? 0 }
   protected now() { return this.value }
 }
+class Counts extends Live<(set: string, by: string, id: number) => number> { protected now() { return (set: string, by: string, id: number) => view.counts?.[set]?.[by]?.[id] ?? 0 } }
+/** How many there are, where everyone may know that, also of those that whoever looks at this may not see. */
+export const counts = new Counts()
 class Me extends Live<number> {
   get id(): number { return view.me }
   protected now() { return this.id }

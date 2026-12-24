@@ -9,6 +9,8 @@ namespace given.english
 // With `if`, only when «if …» would be so. `copy` in place of `by` is a file of the target's own, as it is. `alone`: not for a target that is built on
 // this one. In every file `up` is the way back to where the target's files begin: "../" for each folder.
 //
+// "can" has what this target can do. One without "hiding" is not asked to write a program that keeps something from someone.
+//
 // "on": {"typescript": {"at": "logic"}} says that another target's files go in that folder. A file is written by the patterns of its own target,
 // and those of what that one is on. What someone made themselves goes before all of them.
 
@@ -16,8 +18,11 @@ fn odd_target(name: str, why: str) -> Stopped { Stopped { why: "targets/$name/ta
 /// `targets`: the one that was asked for, with all there is in its folder, and after it what it is on. `own`: patterns that go before theirs.
 /// `side`: a page beside a server is written by what a target has under "asking", if anything, and a server gets the files of "serve" as well.
 pub fn made_from(targets: Vec<(str, Vec<File>)>, own: Vec<File>, facts: given.patterns.Fact, side: Side = .Whole) -> Vec<File> fails { Stopped } {
-    let known: Vec<(str, given.patterns.Fact)> = if facts is .Of(all) { all.clone() } else { [] }
+    let w = given.patterns.Filler { known: if facts is .Of(all) { all.clone() } else { [] } }
+    let everywhere = w.known.len()
     let ats: Vec<(str, str)> = []
+    let hidden: Vec<str> = []
+    if facts is .Of(_) { if w.knows("logic.hides")? is .Many(hides) { for x in hides { if x is .Text(said) { hidden.push(said.clone()) } } } }
     let theirs: Vec<Vec<File>> = []
     let first = given.patterns.patterns_in(own)?
     for i in 0..targets.len() {
@@ -32,6 +37,12 @@ pub fn made_from(targets: Vec<(str, Vec<File>)>, own: Vec<File>, facts: given.pa
         let says = files.find_index({ f => f.path == "target.json" }) ?? { fail odd_target(name, "isn't there.") }
         let all = std.json.decode_value_bytes(files[says].text, 16) ?? { fail odd_target(name, "can't be read as JSON.") }
         try {
+            // One that hides nothing would show everything, so it has to say that it can.
+            if hidden.len() > 0 {
+                let can = false
+                if given.member(all, "can") is .Some(list) { for x in given.items(list)? { if given.text(x)? == "hiding" { can = true } } }
+                if !can { fail Stopped { why: "Nothing is written, because $name can't keep anything from anyone yet, and would show what these hide:\n  ${std.text.join(hidden, "\n  ")}\nA target that can has \"hiding\" under \"can\" in its target.json." } }
+            }
             if given.member(all, "on") is .Some(on) { if on is .Object { keys, values } { for k in 0..keys.len() {
                 let folder = given.maybe_text(values[k], "at")? ?? ""
                 ats.push((keys[k].clone(), "$at$folder${if folder.is_empty() { "" } else { "/" }}"))
@@ -44,17 +55,20 @@ pub fn made_from(targets: Vec<(str, Vec<File>)>, own: Vec<File>, facts: given.pa
             for f in wrote {
                 if (i > 0 || side == .Server) && given.has(f, "alone") { continue }
                 let path = given.text_of(f, "write")?
-                let of: Vec<(given.patterns.Fact, Vec<(str, given.patterns.Fact)>)> = [] // what each file is about, and what is known in it
-                if given.maybe_text(f, "each")? is .Some(each) {
-                    let ws = each.split(" ")
+                let each = given.maybe_text(f, "each")? ?? ""
+                let ws = each.split(" ")
+                let of: Vec<given.patterns.Fact> = [.Of([])] // what each file is about
+                if !each.is_empty() {
                     if ws.len() != 3 || ws[1] != "in" { fail odd_target(name, "has an each that isn't \"x in list\": $each") }
-                    let .Many(those) = given.patterns.known_in(known, ws[2])? else { fail odd_target(name, "goes through ${ws[2]}, which is not a list.") }
-                    for x in those { let more = known.clone(); if x is .Of(all_of_it) { for a in all_of_it { more.push(a.clone()) } }; more.push((ws[0].clone(), x.clone())); of.push((x.clone(), more)) }
-                } else { of.push((.Of([]), known.clone())) }
+                    let .Many(those) = w.knows(ws[2])? else { fail odd_target(name, "goes through ${ws[2]}, which is not a list.") }
+                    of = those.clone()
+                }
                 for one in of {
-                    let told = one.1.clone()
-                    if given.maybe_text(f, "if")? is .Some(so) { if given.patterns.filled(by, "«if $so»yes«end»", told)?.is_empty() { continue } }
-                    let to = given.patterns.filled(by, path, told)?
+                    w.known.truncate(everywhere)
+                    if one is .Of(all_of_it) { for a in all_of_it { w.known.push(a.clone()) } }
+                    if !each.is_empty() { w.known.push((ws[0].clone(), one.clone())) }
+                    if given.maybe_text(f, "if")? is .Some(so) { if w.filled(by, "«if $so»yes«end»")?.is_empty() { continue } }
+                    let to = w.filled(by, path)?
                     if given.maybe_text(f, "copy")? is .Some(copy) {
                         let k = files.find_index({ x => x.path == copy }) ?? { fail odd_target(name, "copies $copy, which isn't there.") }
                         out.push(File { path: "$at$to", text: files[k].text.clone() })
@@ -62,9 +76,10 @@ pub fn made_from(targets: Vec<(str, Vec<File>)>, own: Vec<File>, facts: given.pa
                     }
                     let up = ""
                     for _ in 1..to.split("/").len() { up.push("../") }
-                    told.push(("up", .Text(up)))
-                    out.push(File { path: "$at$to", text: given.patterns.written_by(by, given.text_of(f, "by")?, one.0, told)? })
+                    w.known.push(("up", .Text(up)))
+                    out.push(File { path: "$at$to", text: w.written_by(by, given.text_of(f, "by")?, one)? })
                 }
+                w.known.truncate(everywhere)
             }
         } catch { given.Odd { what } => fail odd_target(name, "is not as it should be: $what."), _ => ? }
         theirs.push(out)
@@ -110,7 +125,7 @@ fn Spec.held_to_form(s: Spec, name: str, knows: bool, finds: bool) fails { Stopp
     fail Stopped { why: "Pages by the target $name can't have these yet, so nothing was written:$why" }
 }
 /// All there is to ask for in a pattern.
-pub fn Spec.all_facts(s: Spec, ways: Vec<(str, str)> = [], side: Side = .Whole) -> given.patterns.Fact { .Of([("logic", s.logic_fact()), ("page", s.page_facts(ways, side)), ("seam", if side == .Whole { NO } else { s.seam_fact() })]) }
+pub fn Spec.all_facts(s: Spec, ways: Vec<(str, str)> = [], side: Side = .Whole) -> given.patterns.Fact { .Of([("logic", s.logic_fact(side)), ("page", s.page_facts(ways, side)), ("seam", if side == .Whole { NO } else { s.seam_fact() })]) }
 /// The same for a server, and this besides.
 pub fn Spec.known_of(s: Spec, more: Vec<(str, given.patterns.Fact)>) -> Vec<(str, given.patterns.Fact)> {
     let out = more.clone()

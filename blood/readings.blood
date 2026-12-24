@@ -31,6 +31,7 @@ priv const TRIES: u64 = 20000
 
 /// Every meaning that words which aren't in the clear form could have. `why` is why the clear form doesn't have them.
 fn Reader.every_way(r: Reader, words: str, why: Trouble) -> Readings {
+    if r.has_beyond() is .Some(odd) { return Readings { clear: false, all: [], near: [], trouble: .Some(odd) } } // reading on would leave the word out
     if !r.open.is_empty() { // clear, but for which one "the member" is
         let all: Vec<Reading> = []
         for k in 0..r.open.len() {

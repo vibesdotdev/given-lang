@@ -65,23 +65,36 @@ export const spoiled = (code: string, seed: number): string => {
   }
   return parts.join('')
 }
-/** Texts with words taken out, put in, swapped and changed, the same ones every time. */
+type UpTo = (n: number) => number
+const drawn = (seed: number): UpTo => { let s = seed; return (n) => { s = (s * 1103515245 + 12345) % 2147483648; return Math.floor((s / 2147483648) * n) } }
+const ODD = ['and', 'or', 'not', 'their', 'its', 'that', 'is', 'my', '0', '1.5', '99999999999999999999', '2026-02-30', '2026-12-23', 'empty', '"', ',', '.', 'é', '’s', 'constructor', 'id', 'number of', 'because', '-3', 'another', 'plus', 'times', 'divisible by 3']
+/** One text with a word or two taken out, put in, swapped or changed, or a sentence said again instead of another. */
+function odd(text: string[], words: string[], upTo: UpTo): string[] {
+  const lines = [...text]
+  for (let j = 1 + upTo(2); j; j--) {
+    const at = upTo(lines.length), w = lines[at]!.split(' '), i = upTo(w.length), how = upTo(5)
+    if (how === 0) w.splice(i, 1)
+    else if (how === 1) w.splice(i, 0, words[upTo(words.length)]!)
+    else if (how === 2) w[i] = words[upTo(words.length)]!
+    else if (how === 3) [w[i], w[(i + 1) % w.length]] = [w[(i + 1) % w.length]!, w[i]!]
+    else lines.push(`Instead of statement ${1 + upTo(lines.length)}, ${lines[upTo(lines.length)]}`)
+    lines[at] = w.join(' ')
+  }
+  return lines
+}
+const wordsOf = (lines: string[]) => [...new Set(lines.flatMap((x) => x.split(' ')))].concat(ODD)
+/** Texts that are nearly right, the same ones every time, as long as nobody adds a text or changes one: then they are all others. tests/kept has these. */
 export function* scrambled(texts: string[][], seed: number, count: number): Generator<string[]> {
-  let s = seed
-  const upTo = (n: number) => { s = (s * 1103515245 + 12345) % 2147483648; return Math.floor((s / 2147483648) * n) }
-  const words = [...new Set(texts.flat().flatMap((x) => x.split(' ')))].concat(['and', 'or', 'not', 'their', 'its', 'that', 'is', 'my', '0', '1.5', '99999999999999999999', '2026-02-30', '2026-12-23', 'empty', '"', ',', '.', 'é', '’s', 'constructor', 'id', 'number of', 'because', '-3', 'another', 'plus', 'times', 'divisible by 3'])
-  for (let k = 0; k < count; k++) {
-    const lines = [...texts[upTo(texts.length)]!]
-    for (let j = 1 + upTo(2); j; j--) {
-      const at = upTo(lines.length), w = lines[at]!.split(' '), i = upTo(w.length), how = upTo(5)
-      if (how === 0) w.splice(i, 1)
-      else if (how === 1) w.splice(i, 0, words[upTo(words.length)]!)
-      else if (how === 2) w[i] = words[upTo(words.length)]!
-      else if (how === 3) [w[i], w[(i + 1) % w.length]] = [w[(i + 1) % w.length]!, w[i]!]
-      else lines.push(`Instead of statement ${1 + upTo(lines.length)}, ${lines[upTo(lines.length)]}`)
-      lines[at] = w.join(' ')
-    }
-    yield lines
+  const upTo = drawn(seed), words = wordsOf(texts.flat())
+  for (let k = 0; k < count; k++) yield odd(texts[upTo(texts.length)]!, words, upTo)
+}
+/** So many of each text, drawn from that text alone. A new sample adds its own, and those of the others stay what they were, so what was tried yesterday is tried today. */
+export function* each(texts: string[][], seed: number, many: number): Generator<string[]> {
+  for (const text of texts) {
+    let from = seed
+    for (const c of text.join('\n')) from = (Math.imul(from, 31) + c.codePointAt(0)!) >>> 0
+    const upTo = drawn(from % 2147483648), words = wordsOf(text)
+    for (let k = 0; k < many; k++) yield odd(text, words, upTo)
   }
 }
 

@@ -41,6 +41,23 @@ priv fn Machine.show_world(m: Machine, w: World, mut out: std.bytes.Bytes) {
     out.push_byte('}')
 }
 
+/// How things are, or what someone sees of it.
+priv fn Machine.show_all(m: Machine, all: World, seen: World, mut out: std.bytes.Bytes) {
+    let sees = if all == seen { m.clone() } else { m.for_seen(all) }
+    out.push_str("\"world\":")
+    m.show_world(seen, mut out)
+    out.push_str(",\"sets\":{")
+    let first = true
+    for s in 0..m.named.len() {
+        key(m.named[s].name, mut first, mut out)
+        ids(sees.member_ids(seen, Which { set: s + m.things.len(), so: .And { of: [] } }, .Nothing), mut out)
+    }
+    out.push_str("},\"numbers\":{")
+    first = true
+    for i in 0..m.numbers.len() { key(m.numbers[i].name, mut first, mut out); out.push_i64(if m.open.numbers.contains(i) { m.total(all, m.numbers[i]) } else { sees.total(seen, m.numbers[i]) }) }
+    out.push_byte('}')
+}
+
 pub fn Machine.world_of(mut m: Machine, v: std.json.Value, me: u64) -> World fails { Odd } {
     let w = World { tables: [], me }
     for t in 0..m.things.len() {
@@ -105,18 +122,10 @@ priv fn attempt(program: std.json.Value, cases: std.json.Value, first: u64, mut 
             .Full { .. } => fail Odd { what: "a number is too big" }
         }
         last = now.clone()
-        out.push_str("\"world\":")
-        m.show_world(now, mut out)
-        out.push_str(",\"sets\":{")
-        let first = true
-        for s in 0..m.named.len() {
-            key(m.named[s].name, mut first, mut out)
-            ids(m.member_ids(now, Which { set: s + m.things.len(), so: .And { of: [] } }, .Nothing), mut out)
-        }
-        out.push_str("},\"numbers\":{")
-        first = true
-        for t in m.numbers { key(t.name, mut first, mut out); out.push_i64(m.total(now, t)) }
-        out.push_str("}}")
+        m.show_all(now, now, mut out)
+        // And what there is of it for whoever asked.
+        if !m.sees.is_empty() { out.push_str(",\"seen\":{"); m.show_all(now, m.seen_by(now, me), mut out); out.push_byte('}') }
+        out.push_byte('}')
     }
     out.push_str("]}")
 }
