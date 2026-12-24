@@ -598,8 +598,10 @@ fn Screen.why(x: Screen, n: u64) -> Vec<str> {
     for r in x.m.refuses { if r.n == n { out.push(as_shown(r.tells)) } }
     out
 }
-/// Everything a sentence could say when it refuses.
-fn Screen.could(x: Screen) -> Vec<str> { let out: Vec<str> = []; for g in x.m.guards { out.push(as_shown(g.tells)) }; for r in x.m.refuses { out.push(as_shown(r.tells)) }; out }
+/// What the logic says of a number that it can't keep, whatever the sentences are (targets/typescript/files/given.ts). A page doesn't let anyone send one.
+const UNKEPT: [str; 2] = ["Numbers here are whole, such as 1 or 2.", "That makes a number too big to go on with."]
+/// Everything a sentence could say when it refuses, and what is said of a number.
+fn Screen.could(x: Screen) -> Vec<str> { let out: Vec<str> = []; for t in UNKEPT { out.push(t.clone()) }; for g in x.m.guards { out.push(as_shown(g.tells)) }; for r in x.m.refuses { out.push(as_shown(r.tells)) }; out }
 fn Screen.blank(x: Screen, f: Filling) -> Vec<given.Lit> { f.fields.map { i => if x.m.things[f.table].kinds[i] == .Ref { given.Lit.Nothing } else { x.m.things[f.table].blanks[i] } } }
 
 /// The whole of what is done to the page, in order, and what should be seen after each.

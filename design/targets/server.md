@@ -16,6 +16,8 @@ With these in `app.build.given`, `given run` starts a page and a server, and eve
 
 **They are tried together.** `given build` starts the server with nothing in it, and has the page's own code ask it for every change the checker tried, over HTTP and with the real database. What the page then has is compared with what the sentences say. When anything differs, neither of them is written.
 
+**The server is also asked what no page would ask.** Where somebody may not see everything, each button, box and form is asked for with the id of something that is hidden from them, and again with an id that never was there, both to do it and with `dry`. The two answers have to be the same to the letter, but for `turn`, and nothing hidden may have changed. So an answer never says an id back.
+
 ## What goes between them
 
 JSON over HTTP, under `/given/`. Names are Given's own, with their spaces: `"open repairs"`.
@@ -79,6 +81,8 @@ For a server, `serve` has `files` (written besides `files`), `run` (how it is st
 | `POST /given/all` | everything there is, shown or not |
 | `POST /given/cookies` | `{"me"}`: only when people sign in. Three cookies: `mine` for this person, one that `ended`, and one that was `made up`. Everything the page asks for is then asked with the first, and tried with the others, which have to be worth nothing |
 
+And where no sentence says how people sign in, it believes who is asking: `?as=2` is the one with id 2, and `?as=0` is nobody.
+
 ## The one in TypeScript
 
 `given run` keeps everything in `APP.data/APP.sqlite`, beside the sentences, and says so. `out/` can go at any time and be made again. To start the server by yourself after that: `node server.mjs 8080 --data ../../APP.data` in `out/APP`, and `--page FOLDER` to have it hand out a built page too. It needs Node 22.18 or Bun, and nothing else is installed.
@@ -93,6 +97,7 @@ For a server, `serve` has `files` (written besides `files`), `run` (how it is st
 
 - **It only answers this computer.** It listens to 127.0.0.1 alone. What it takes to be reached from elsewhere is a later step of [signing in](../signing-in/README.md#in-this-order).
 - **Without a sentence that says how people sign in, everybody is nobody.** Then only `given run` lets a page say who it is, to try things.
+- **Only a page that builds on the one in TypeScript asks the server about what is hidden.** It is the page's target that tries both together. One with a try of its own can leave this out, and `given build` doesn't notice. Each way to ask is tried in up to 40 situations.
 - **Things a sentence gets from somewhere else stay in that SQLite file.** `Given users from @db.users` isn't connected to anything in a server.
 - **Ids tell how many there are.** They go up by one, so someone who gets number 40 knows about 39 others.
 - **Searching is done on the page.** "Show 20 issues at a time" draws 20, and all of them were sent. What it takes to ask the server for those 20 is in [what someone looks for in a list](../find/README.md#when-a-server-keeps-the-data).

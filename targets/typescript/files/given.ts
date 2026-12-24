@@ -12,6 +12,9 @@ export class Refused extends Error {
 const LIMIT = 1000
 /** From here on numbers are no longer exact, so nothing that gets there can be kept. */
 const TOO_BIG = 'That makes a number too big to go on with.'
+const NOT_WHOLE = 'Numbers here are whole, such as 1 or 2.'
+/** Why this can't be kept as a number, or nothing if it can. */
+export const unkept = (x: unknown): string => (Number.isSafeInteger(x) ? '' : typeof x === 'number' && Math.abs(x) > Number.MAX_SAFE_INTEGER ? TOO_BIG : NOT_WHOLE)
 
 const tables: Table<any>[] = []
 const reactions: { set: Rows<any>; on: 'gains' | 'loses'; run: (it: any) => void }[] = []
@@ -431,9 +434,10 @@ function once(work: () => void, arriving?: Arriving, here = false, dry?: (start:
       const old = during(start, wrong)
       if (wrong().some((x) => !old.some((y) => y.id === x.id))) throw new Refused(why, statement)
     }
-    const exact = (x: unknown) => typeof x !== 'number' || Number.isSafeInteger(x)
     const old = new Set([...start.values()].flat())
-    if (tables.some((t) => t.rows.some((r) => !old.has(r) && !Object.values(r).every(exact))) || !totals.every((t) => exact(t.value))) throw new Refused(TOO_BIG)
+    // Also what isn't a number where one belongs, as code that isn't TypeScript can say.
+    const made = tables.flatMap((t) => t.rows.filter((r) => !old.has(r)).flatMap((r) => Object.entries(r).filter(([k, x]) => typeof x === 'number' || typeof t.blank[k as never] === 'number').map(([, x]) => x)))
+    for (const x of [...made, ...totals.map((t) => t.value)]) if (unkept(x)) throw new Refused(unkept(x))
     if (dry) { dry(start); throw DRY }
     store(came)
     if (here) for (const [t, all] of missing(start)) gone.set(t, new Set([...(gone.get(t) ?? []), ...all]))
