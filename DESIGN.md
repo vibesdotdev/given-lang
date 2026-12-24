@@ -414,6 +414,17 @@ can be emptied, because `layout.css` keeps what the sentences and the next part 
 again when it is the same one, keeps the place of whoever uses a keyboard when the thing they were on goes away, and keeps what a link or
 the Tab key goes to out from under a header that stays.
 
+### A form to change something
+
+`Show a form to change an issue with title and due.` puts a "Change" button beside each issue in a list, which opens the form. "An open issue" is for those in open issues only.
+[design/pages](design/pages/README.md) has the reasons, and `tests/edit.test.ts` tries each of these in a browser:
+
+- **Save is one change,** which happens or doesn't, so a rule sees everything that was typed together. A refusal is shown in the form, and keeps what was typed.
+- **Only what someone typed in is changed.** The other boxes follow what is so, also while the form is open. For one box that two people typed in, the last to save wins, and nobody is told.
+- **Cancel and Escape change nothing.** Before the page is left with something typed and not saved, the browser asks.
+- **What something belongs to can be changed there** if the form names it, as with an input. Otherwise it stays settled.
+- **`--look` can't try this form yet,** and says so instead of passing. The logic under it is compared as always.
+
 ### Where things go
 
 What is shown is in the order of the file, until "Put …" says otherwise. [design/layout](design/layout/README.md) has the reasons, and

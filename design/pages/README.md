@@ -36,7 +36,7 @@ Ask before removing an issue.
 | **Only what was typed is changed** | Someone who moves the date doesn't put back the title that somebody else has just improved. For one box that two people typed in, the last to save wins. |
 | **A refusal loses nothing** | It says why, in the words the sentence has, and what was typed stays, to be put right. |
 | **Cancel lets go** | The boxes have what is so again. A form that was opened closes. |
-| **It can be gone meanwhile** | If the issue is removed while its form is open, the form closes with it, and nothing brings it back. |
+| **It can be gone meanwhile** | If the issue is removed while its form is open, or is no longer one of those the form is for, the form closes with it. |
 
 `Each issue has an input for title.` stays, and is for changing one thing at once, as a tick in a box is.
 

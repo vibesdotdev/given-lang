@@ -176,7 +176,9 @@ fn Spec.facts(s: Spec, names: Vec<(str, str)>) -> Vec<Fact> {
     } }
     for x in s.statements { if x.forgotten_by == 0 { for m in x.meanings { if m is .Input { set, field } {
         out.push(beside_each("change the $field of ${an(s.thing_said(set))}", known_as(names, set)))
-    } } } }
+    } else if m is .Edit { set, fields } { for field in fields {
+        out.push(beside_each("change the $field of ${an(s.thing_said(set))}", known_as(names, set)))
+    } } } } }
     out
 }
 fn once_on_page(what: str) -> Fact { Fact { key: "once $what", yes: "the page has a way to $what", no: "the page has no way to $what", set: "" } }

@@ -125,6 +125,7 @@ pub enum Meaning {
     Value { field: str, set: str }, // a field of something there is only one of
     Form { thing: str, fields: Vec<str> },
     Input { set: str, field: str },
+    Edit { set: str, fields: Vec<str> }, // a form to change one of these, all of it at once
     Button { m: Button },
     Link { label: str, to: str },
     Links, // to each section of the page
@@ -325,6 +326,7 @@ priv fn Spec.moves(s: Spec, thing: str, field: str) -> bool {
     for r in s.buttons { if s.sets(r.m.does, thing, field) { return true } }
     for g in s.guards { if g.m.act == .Change && g.m.thing == thing && g.m.field == Option.Some(field.clone()) { return true } }
     for p in s.page { if p.m is .Input { set, field: f } { if f == field && s.is_of(set, thing) { return true } } }
+    for x in s.statements { if x.forgotten_by == 0 { for m in x.meanings { if m is .Edit { set, fields } { if fields.contains(field) && s.is_of(set, thing) { return true } } } } }
     false
 }
 /// Is this what goes without saying?
@@ -386,7 +388,7 @@ pub fn Meaning.mentions(x: Meaning) -> Mentions {
         .Guard { m: g } => for p in g.when { m.pred(p) }
         .Refuse { what } | .Promise { what } => m.limit(what)
         .Show { set, fields, .. } => { m.set(set); for c in fields { if c is .Count { set: s, .. } { m.set(s) } } }
-        .Value { set, .. } | .Input { set, .. } => m.set(set)
+        .Value { set, .. } | .Input { set, .. } | .Edit { set, .. } => m.set(set)
         .Button { m: b } => { if b.set is .Some(s) { m.set(s) }; for e in b.does { m.effect(e) } }
         .Example { m: e } => { for s in e.does { if s is .Does(x) { m.effect(x) } }; if e.then is .Some(t) { m.some(t.1) } }
         _ => {}

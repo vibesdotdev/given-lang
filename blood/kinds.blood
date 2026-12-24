@@ -1334,7 +1334,9 @@ fn Way.offer(mut w: Way) fails { Trouble } {
     if w.eat("there should be") || w.eat("there must be") || w.eat("there is") || w.any("add show") || w.eat("we need") || w.eat("i want") || w.eat("i need") {
         if w.eat("form") {
             w.must(w.any("to for"))?
-            w.must(doing(w.word()?) == .Add || w.toks[w.i - 1].t == "new")?
+            let what = doing(w.word()?)
+            if what == .Change { return w.edit()? }
+            w.must(what == .Add || w.toks[w.i - 1].t == "new")?
             return w.form()?
         }
         w.must(w.eat("button") && w.any("to for that which"))?
@@ -1379,12 +1381,23 @@ fn Way.form(mut w: Way) fails { Trouble } {
     else { for f in w.spec.things[g.t].fields { fields.push(f.name.clone()) } }
     w.say(.Form { thing: w.spec.things[g.t].name.clone(), fields })
 }
+/// "edit a task", "update an open issue's title and due", "change a user with their name and email"
+fn Way.edit(mut w: Way) fails { Trouble } {
+    let g = w.described()?
+    let fields: Vec<str> = []
+    if w.any("with") || w.eat("'s") { loop { w.any("its their"); fields.push(w.field(g.t)?.name.clone()); if !w.any(", and") { break }; if w.eat("and") {} } }
+    else { for f in w.columns(g.t) { fields.push(f.name.clone()) } } // what it belongs to is settled, unless it is named
+    w.must(!fields.is_empty())?
+    let set = w.set_for(g)?
+    w.say(.Edit { set, fields })
+}
 /// What a button does, once "to" has been taken. One for adding something is a form, because there is something to fill in.
 fn Way.button(mut w: Way, label: str, beside: Option<Group>) fails { Trouble } {
     let start = w.i
     let said = w.word()?
     let what = doing(said)
     if what == .Add && label.is_empty() && beside.is_none() { return w.form()? }
+    if what == .Change && label.is_empty() && beside.is_none() { return w.edit()? } // there is something to fill in here too
     let g: Group = if beside is .Some(b) && w.any("it them") { b } else { w.group(false)? }
     w.must(!g.all)? // for all of them at once, the clear form has a button of its own
     let which = Some { from: w.many(g.t), so: [two(.Eq, row_id(), get("id", var("it")))] }

@@ -1428,6 +1428,7 @@ fn Reader.show(mut r: Reader) -> Vec<Meaning> fails { Trouble } {
     if r.eat("links to sections") { return [.Links] }
     if r.eat("form") {
         r.expect("to")?
+        if r.eat("change") { return [r.edit()?] }
         r.expect("add")?
         let t = r.thing_named("a thing")?
         let fields: Vec<str> = []
@@ -1474,6 +1475,22 @@ fn Reader.show(mut r: Reader) -> Vec<Meaning> fails { Trouble } {
     }
     let order: Option<Order> = if r.starts_order() { .Some(r.order(t)?) } else { .None }
     [.Show { set, fields, order }]
+}
+/// "user with name and age", "active user with age"
+fn Reader.edit(mut r: Reader) -> Meaning fails { Trouble } {
+    let set = r.one_of()?
+    let t = r.of(set)
+    let fields: Vec<str> = []
+    if !r.eat("with") { fail r.not("I expected what can be changed in it ${r.at()}", "Such as: a form to change ${an(r.name(t))} with ${if r.spec.things[t].fields.is_empty() { "name" } else { listed(r.spec.things[t].fields.map { f => f.name.clone() }, "and") }}.") }
+    loop {
+        let f = r.word("a field")?
+        if f == "id" { fail r.not("an id never changes", "") }
+        r.field(t, f, .Text)?
+        if fields.contains(f) { fail r.not("$f is in this form twice", "") }
+        fields.push(f)
+        if !r.also() { break }
+    }
+    .Edit { set, fields }
 }
 fn Reader.starts_order(r: Reader) -> bool {
     let k: u64 = if r.peek(0) == "," { 1 } else { 0 }

@@ -367,6 +367,7 @@ fn Spec.sentence(s: Spec, as_meant: Meaning) -> str {
         .Value { field, set } => "show the $field of the ${s.thing_said(set)}"
         .Form { thing, fields } => "show a form to add ${an(thing)}${if fields.is_empty() { "" } else { " with ${listed(fields, "and")}" }}"
         .Input { set, field } => "each ${s.thing_said(set)} in $set has ${if s.field_kind(set, field) == .Flag { "a checkbox" } else { "an input" }} for $field"
+        .Edit { set, fields } => "show a form to change ${an(s.one_said(set))} with ${listed(fields, "and")}"
         .Button { m } => {
             let .Some(set) = m.set else { return "show a \"${m.label}\" button to ${s.effects_said(m.does, "")}" }
             let who = s.thing_said(set)

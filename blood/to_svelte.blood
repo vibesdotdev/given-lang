@@ -158,6 +158,7 @@ pub fn Spec.in_svelte(s: Spec) -> Vec<File> {
     let placed = s.placed()
     let titles = placed.titles()
     let d = Drawing { s: s.clone(), app: Ts { spec: s.clone(), up: "./logic/" }, ids: s.section_ids(titles), titles }
+    let _ = s.edits(mut d.used) // so that no list is called the same
     let title = if s.title().is_empty() { "" } else { "  <h1>${html(s.title())}</h1>\n" }
     let header = ""
     let laid: Vec<Meaning> = []
@@ -169,6 +170,7 @@ pub fn Spec.in_svelte(s: Spec) -> Vec<File> {
     }
     let parts = d.units(placed.parts, "  ", 2)
     out.append_move(d.files.clone())
+    out.append_move(s.edit_files())
     let app = d.app.clone()
     let brings = d.brings.clone()
     let above = if laid.is_empty() { "" } else { s.about(laid) }
@@ -254,12 +256,14 @@ fn Spec.list_svelte(s: Spec, m: Meaning, name: str, level: u64, class: str) -> s
         let press = "<button aria-describedby=\"$id\" onclick={() => ${w.button(i)}($it.id)}>${html(b.label)}</button>"
         controls.push("      ${w.only_for(of, set, t, press)}\n")
     }
+    let brings = ""
+    controls.push(w.edits(t, set, id, mut said, mut brings))
     if order is .Some(o) {
         let by = camel(o.by)
         let text = o.by != "id" && field_in(t, o.by).kind == .Text
         rows.push(".toSorted((a, b) => ${if text { "a.$by.localeCompare(b.$by)" } else if o.down { "b.$by - a.$by" } else { "a.$by - b.$by" }})")
     }
-    "${s.about(said)}${w.script("")}\n<section$class aria-labelledby=\"$called\">\n  <h$level id=\"$called\">${heading(set)}</h$level>\n  <ul role=\"list\">\n    {#each $rows as $it ($it.id)}\n    <li>\n$cells$controls    </li>\n    {:else}\n    <li>Nothing here.</li>\n    {/each}\n  </ul>\n</section>\n"
+    "${s.about(said)}${w.script(brings)}\n<section$class aria-labelledby=\"$called\">\n  <h$level id=\"$called\">${heading(set)}</h$level>\n  <ul role=\"list\">\n    {#each $rows as $it ($it.id)}\n    <li>\n$cells$controls    </li>\n    {:else}\n    <li>Nothing here.</li>\n    {/each}\n  </ul>\n</section>\n"
 }
 /// What a field of something says to a person.
 fn Ts.shown(mut w: Ts, f: Field, of: str) -> str {
