@@ -50,7 +50,7 @@ function comesBack(text: string, files: Files = {}, path = '/x/main.given'): boo
 }
 const FORMS = every.slice(0, -1) // without the one that is not settled
 const root = resolve(import.meta.dir, '..')
-const samples = (readdirSync(root, { recursive: true }) as string[]).filter((f) => /^(samples|examples)\/.*\.given$/.test(f)).sort().map((f) => `${root}/${f}`)
+const samples = (readdirSync(root, { recursive: true }) as string[]).filter((f) => /^(samples|examples)\/.*(?<!\.build)\.given$/.test(f)).sort().map((f) => `${root}/${f}`)
 const texts = samples.map((f) => sentences(readFileSync(f, 'utf8'))).concat([FORMS.slice(0, -3)])
 const all: Files = Object.fromEntries(samples.map((f) => [f, readFileSync(f, 'utf8')]))
 

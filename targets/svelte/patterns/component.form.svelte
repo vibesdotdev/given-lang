@@ -4,9 +4,9 @@
 
   const blank = () => ({ «each f in fields»«camel f.name»: «show f as blank»«between», «end» })
   let values = $state(blank())
-  function add(event: SubmitEvent) {
+  «if seam»async «end»function add(event: SubmitEvent) {
     event.preventDefault()
-    if («bring "change" from "given"»(() => «show all as list».add({ ...values }))) values = blank()
+    if («if seam»await «end»«bring "change" from "given"»(() => «show all as list».add({ ...values }))) values = blank()
   }
 </script>
 

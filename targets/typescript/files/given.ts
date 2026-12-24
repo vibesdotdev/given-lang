@@ -10,12 +10,18 @@ export class Refused extends Error {
   constructor(message: string, statement = '') { super(message); this.statement = statement }
 }
 const LIMIT = 1000
+/** From here on numbers are no longer exact, so nothing that gets there can be kept. */
+const TOO_BIG = 'That makes a number too big to go on with.'
+const NOT_WHOLE = 'Numbers here are whole, such as 1 or 2.'
+/** Why this can't be kept as a number, or nothing if it can. */
+export const unkept = (x: unknown): string => (Number.isSafeInteger(x) ? '' : typeof x === 'number' && Math.abs(x) > Number.MAX_SAFE_INTEGER ? TOO_BIG : NOT_WHOLE)
 
 const tables: Table<any>[] = []
 const reactions: { set: Rows<any>; on: 'gains' | 'loses'; run: (it: any) => void }[] = []
 const limits: { table: Table<any>; act: 'add' | 'remove' | 'change'; ok: (it: any) => boolean; why: string; statement: string; field?: string }[] = []
 const refusals: { wrong: () => Row[]; why: string; statement: string }[] = []
 const listeners = new Set<() => void>()
+const totals: { value: number }[] = []
 
 /** How new rows get an id. */
 export const ids = { next: (rows: readonly Row[], last: number): number => Math.max(last, ...rows.map((r) => r.id)) + 1 }
@@ -95,7 +101,7 @@ class View<T extends Row> extends Rows<T> {
 class Total<T extends Row> extends Live<number> {
   private of: Rows<T>
   private each: (row: T) => number
-  constructor(of: Rows<T>, each: (row: T) => number) { super(); this.of = of; this.each = each }
+  constructor(of: Rows<T>, each: (row: T) => number) { super(); this.of = of; this.each = each; totals.push(this) }
   get value(): number { return this.of.rows.reduce((sum, r) => sum + this.each(r), 0) }
   protected now() { return this.value }
 }
@@ -177,7 +183,7 @@ export const alone = (label: string, run: () => void) => Object.assign((): boole
 
 /** What happens as time goes by. `startClock` makes it happen; anything else can call `run` itself. */
 export const clock: { seconds: number; run: () => boolean }[] = []
-export const every = (seconds: number, run: () => void) => void clock.push({ seconds, run: () => change(run) })
+export const every = (seconds: number, run: () => void) => void clock.push({ seconds, run: () => changed(run, undefined, false) })
 export function startClock(): () => void {
   const timers = clock.map((c) => setInterval(c.run, c.seconds * 1000))
   return () => timers.forEach(clearInterval)
@@ -196,7 +202,7 @@ export function outside<T extends Question>(by: string, table: Table<T>, answers
     const right = (f: keyof T & string) => { const v = (given as Partial<T>)[f]; return typeof v === typeof (table.blank as T)[f] && !Number.isNaN(v) }
     if (!answers.includes(answer) || !Object.keys(given).every((f) => gives.includes(f as never)) || (answer === 'answered' ? !gives.every(right) : Object.keys(given).length))
       throw new Error(`${by} can't answer ${JSON.stringify(said)}`)
-    return change(() => table.set((q) => q.id === id, { ...given, answer } as Partial<T>))
+    return changed(() => table.set((q) => q.id === id, { ...given, answer } as Partial<T>), undefined, false)
   }
   outsides.push({ by, table, answers, after, asked: new Set(), reply })
   return reply
@@ -348,6 +354,20 @@ type Arriving = { acts: boolean }
 
 /** Do some work as one change. Returns false, with nothing changed, when a sentence refuses it. */
 export const change = (work: () => void): boolean => changed(work)
+
+/** What was there at the start and isn't now. */
+const missing = (start: Snapshot): Map<object, Set<number>> => new Map([...start].filter(([t, rows]) => t.rows !== rows).map(([t, rows]) => { const now = new Set(t.rows.map((r: Row) => r.id)); return [t, new Set(rows.map((r) => r.id).filter((id) => !now.has(id)))] }))
+const gone = new Map<object, Set<number>>()
+/** Did something that was asked for here remove this one, by itself or by a "whenever"? Not the clock, nor anyone elsewhere. */
+export const removedHere = (list: Rows<any>, id: number): boolean => !!gone.get(list)?.has(id)
+const DRY = {}
+/** What a change would remove, after every sentence had its say. Nothing is changed. When it would be refused that is said, and there is no answer. */
+export function would(work: () => void): ((list: Rows<any>, id: number) => boolean) | undefined {
+  const last = tables.map((t) => t.last)
+  let all: Map<object, Set<number>> | undefined
+  try { changed(work, undefined, false, (start) => { all = missing(start) }) } catch (e) { if (e !== DRY) throw e } finally { tables.forEach((t, i) => { t.last = last[i]! }) }
+  return all && ((list, id) => !!all!.get(list)?.has(id))
+}
 /**
  * Take in what happened elsewhere, which `work` puts in the tables as it is. Nobody here did it, so no "only" is asked. The
  * rest holds: "whenever" acts on it, and if it breaks a promise nothing of it is taken. Returns why, or nothing if it is.
@@ -355,7 +375,8 @@ export const change = (work: () => void): boolean => changed(work)
 export function arrive(work: () => void, acts = true): string {
   try { return changed(work, { acts }), '' } catch (e) { return (e as Error).message || 'something else changed all the time' }
 }
-function changed(work: () => void, arriving?: Arriving): boolean {
+/** `here`: somebody asked for it on this page. `dry`: only looks at what would come of it. */
+function changed(work: () => void, arriving?: Arriving, here = !arriving, dry?: (start: Snapshot) => void): boolean {
   if (busy) return work(), true
   for (let tries = 0; ; tries++)
     try {
@@ -365,7 +386,7 @@ function changed(work: () => void, arriving?: Arriving): boolean {
         if (s.again) s.again()
         else reload([name])
       }
-      return once(work, arriving)
+      return once(work, arriving, here, dry)
     } catch (e) {
       if (e instanceof Refused && !arriving) return refuse(e)
       if (!(e instanceof Stale) || tries > 20) throw e // someone else wrote in between: look again, and redo it
@@ -382,7 +403,7 @@ export const tell = () => listeners.forEach((l) => l())
 /** The sentences that something breaks as it is now. */
 export const broken = () => refusals.flatMap(({ wrong, why, statement }) => { const n = wrong().length; return n ? [{ why, statement, n }] : [] })
 
-function once(work: () => void, arriving?: Arriving): boolean {
+function once(work: () => void, arriving?: Arriving, here = false, dry?: (start: Snapshot) => void): boolean {
   const start = snapshot()
   busy = true
   try {
@@ -405,7 +426,13 @@ function once(work: () => void, arriving?: Arriving): boolean {
       const old = during(start, wrong)
       if (wrong().some((x) => !old.some((y) => y.id === x.id))) throw new Refused(why, statement)
     }
+    const old = new Set([...start.values()].flat())
+    // Also what isn't a number where one belongs, as code that isn't TypeScript can say.
+    const made = tables.flatMap((t) => t.rows.filter((r) => !old.has(r)).flatMap((r) => Object.entries(r).filter(([k, x]) => typeof x === 'number' || typeof t.blank[k as never] === 'number').map(([, x]) => x)))
+    for (const x of [...made, ...totals.map((t) => t.value)]) if (unkept(x)) throw new Refused(unkept(x))
+    if (dry) { dry(start); throw DRY }
     store(came)
+    if (here) for (const [t, all] of missing(start)) gone.set(t, new Set([...(gone.get(t) ?? []), ...all]))
     if (!arriving) refusal.value = refusal.statement = ''
   } catch (e) {
     restore(start)

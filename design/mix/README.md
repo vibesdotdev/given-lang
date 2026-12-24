@@ -11,7 +11,7 @@ bun design/mix/hold.ts --in-browser samples/stock.given  the same, decided by Bl
 bun design/mix/measure.ts                                the numbers below
 ```
 
-None of this runs on GitHub with the other tests, as it takes Clang 19 and some minutes. It is a prototype beside Given, and not a part of it: `write.ts` does what `given build` would. Given doesn't read `app.build.given` yet.
+None of this runs on GitHub with the other tests, as it takes Clang 19 and some minutes. It is a prototype beside Given, and not a part of it: `write.ts` does what `given build` would. `given build` and `given run` now do the first of it themselves, with a server in TypeScript: [server.md](../targets/server.md).
 
 ## What doesn't work
 
