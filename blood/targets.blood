@@ -19,7 +19,7 @@ fn able(what: str) -> str {
 /// One file that it writes, or one for "each" of a list. `by` is a pattern, and `copy` a file that is written as it is.
 pub struct Wrote { path: str, by: str = "", copy: str = "", each: str = "", so: str = "", alone: bool = false }
 /// Something that has to be on the computer: one of these programs, and at least this version of the first.
-pub struct Wanted { programs: Vec<str>, least: str = "", name: str, from: str = "" }
+pub struct NeededProgram { programs: Vec<str>, least: str = "", name: str, from: str = "" }
 pub struct BuiltOn { name: str, version: str, at: str = "" }
 /// How to see what it wrote.
 pub struct Running { files: Vec<Wrote> = [], install: Vec<str> = [], installs: str = "", compiles: Vec<str> = [], start: Vec<str>, address: str = "", reloads: bool = false }
@@ -28,7 +28,7 @@ pub struct Looking { start: Vec<str> = [], address: str = "" }
 pub struct Kit {
     name: str, version: str, can: Vec<str>, form: i64 = 0, keeps: Vec<str> = [], on: Vec<BuiltOn> = [], patterns: str = "", files: Vec<Wrote> = [], program: Vec<str> = [], tell: str = ""
     inside: bool = false, // what writes it is still part of Given
-    needs: Vec<Wanted> = [], run: Option<Running> = .None, look: Option<Looking> = .None
+    needs: Vec<NeededProgram> = [], run: Option<Running> = .None, look: Option<Looking> = .None
     at: str = "", all: Vec<File> = [], // the folder it is in, and everything there
     under: Vec<Kit> = [] // those it builds on, in the order of `on`
 }
@@ -242,7 +242,7 @@ pub fn read_kit(all: Vec<File>, at: str, called: str) -> Kit fails { Stopped } {
         p.only(x, "program or least name from", what)?
         let programs: Vec<str> = [p.text(x, "program", what)?]
         for o in p.texts(x, "or", what)? { programs.push(o.clone()) }
-        let n = Wanted { programs, least: p.text(x, "least", what)?, name: p.text(x, "name", what)?, from: p.text(x, "from", what)? }
+        let n = NeededProgram { programs, least: p.text(x, "least", what)?, name: p.text(x, "name", what)?, from: p.text(x, "from", what)? }
         for w in n.programs { if !is_program(w) { fail p.wrong("$what has to be the name of a program: {\"program\": \"node\", \"name\": \"Node\", \"least\": \"22.18\"}.") } }
         if !n.least.is_empty() && numbers_of(n.least).is_empty() { fail p.wrong("it needs ${n.programs[0]} from \"${n.least}\", which is not a version, such as \"22.18\".") }
         if n.name.is_empty() { n.name = n.programs[0].clone() }
@@ -359,7 +359,7 @@ pub fn unpacked(text: [u8], name: str) -> Vec<File> fails { Stopped } {
 // ---- what it writes, and who tries it
 
 /// Of what it needs, only what `given build` runs: getting and starting an app takes more.
-fn Kit.to_build(k: Kit) -> Vec<Wanted> { k.needs.filter { n => !k.program.is_empty() && n.programs.contains(k.program[0]) } }
+fn Kit.to_build(k: Kit) -> Vec<NeededProgram> { k.needs.filter { n => !k.program.is_empty() && n.programs.contains(k.program[0]) } }
 /// It and all it builds on, as made_from takes them.
 fn Kit.every(k: Kit, mut out: Vec<(str, Vec<File>)>) {
     if (out.any { x => x.0 == k.name }) { return }
@@ -419,10 +419,10 @@ pub fn Kit.around(k: Kit, known: Vec<(str, given.patterns.Fact)>) -> Vec<File> f
 }
 
 /// How something is asked: a file that is run as it is, or an installed program with words after it.
-pub enum Who { Itself { path: str }, Words { words: Vec<str>, needs: Vec<Wanted> } }
+pub enum Who { Itself { path: str }, Words { words: Vec<str>, needs: Vec<NeededProgram> } }
 
 /// Where the program by this name is, or another that does as well, or what is missing. Only `asking` runs anything: the program, to say its version.
-fn found_program(program: str, needs: Vec<Wanted>, asking: bool) -> (str, str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+fn found_program(program: str, needs: Vec<NeededProgram>, asking: bool) -> (str, str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
     let first = std.sys.which(program, .AllowScripts) ?? ""
     let i = needs.find_index({ n => n.programs.contains(program) }) ?? { return (first.clone(), if first.is_empty() { "$program, which is not here" } else { "" }) }
     let n = needs[i].clone()
@@ -436,7 +436,7 @@ fn found_program(program: str, needs: Vec<Wanted>, asking: bool) -> (str, str) n
     ("", "${n.name}${if n.least.is_empty() { "" } else { " ${n.least} or later" }}, ${if old.is_empty() { "which is not here" } else { "and what is here is $old" }}${if n.from.is_empty() { "" } else { ": ${n.from}" }}")
 }
 /// Everything that is not on this computer.
-pub fn missing(needs: Vec<Wanted>, asking: bool) -> Vec<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+pub fn missing(needs: Vec<NeededProgram>, asking: bool) -> Vec<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
     let out: Vec<str> = []
     for n in needs { let gone = found_program(n.programs[0], needs, asking).1.clone(); if !gone.is_empty() { out.push(gone) } }
     out
