@@ -1210,7 +1210,7 @@ priv fn Screen.doors(x: Screen, w: given.World, p: Whereabouts, on_it: str, all:
         some.push(x.in_list(i, line).pressed(x.edits[e].label))
         break
     } }
-    for h in some { k.press(h, false); k.in_front("$on_it, with the form \"${h.press}\" open", all) }
+    for h in some { k.press(h, false); k.due("$on_it, with the form \"${h.press}\" open", .Inside); k.does("inside"); k.in_front("$on_it, with the form \"${h.press}\" open", all) }
 }
 /// Which of these has the most in it.
 priv fn Screen.most(x: Screen, start: Vec<given.World>) -> u64 {

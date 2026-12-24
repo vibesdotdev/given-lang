@@ -11,7 +11,8 @@ let place: Place = { path: '/' }
 let moved = false // has someone gone anywhere yet? The browser takes care of the first page itself
 let used = false // has anything on the page had the keyboard?
 let from = '' // where they were before
-let back = false
+let back = false // or forward again: where they have been before
+let returns = false // only back, so to the link they followed
 let entry = 0
 const heights = new Map<number, number>()
 let doing: ReturnType<typeof setTimeout> | undefined // is somebody pressing or changing something at this moment?
@@ -76,6 +77,7 @@ export function starts(all: Page[], start: Page) {
   }
   const pop = (e: PopStateEvent) => {
     back = true
+    returns = (e.state?.entry ?? entry) < entry
     entry = e.state?.entry ?? entry
     going = false
     show(location.pathname)
@@ -102,7 +104,7 @@ export function arrived() {
   if (!moved || going) return
   if (done) { tell(done); done = '' }
   const leads = (where: string) => [...document.querySelectorAll<HTMLAnchorElement>(where)].find((a) => a.origin === location.origin && plain(a.pathname) === from)
-  const link = back && (leads('main a') ?? leads('a')) // one in the page itself before one in the header
+  const link = back && returns && (leads('main a') ?? leads('a')) // one in the page itself before one in the header
   scrollTo(0, back ? heights.get(entry) ?? 0 : 0)
   if (link) link.focus({ preventScroll: true })
   else heading(document.querySelector('h1'))
