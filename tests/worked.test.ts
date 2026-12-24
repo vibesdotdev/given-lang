@@ -32,7 +32,7 @@ describe('reading', () => {
       ["Only add a booking when its cost's size is 2.", /not another thing/],
       ["Only add a booking when its room's colour is 2.", /has no "colour"/],
       ['Only add a booking when its cost is 2026-01-01.', /can't be/],
-      ['Only add a booking when its start is 2026-13-45.', /can't be/],
+      ['Only add a booking when its start is 2026-13-45.', /there is no 2026-13-45/],
       ['Only add a booking when its room is after its room.', /before or after/],
       ["Only add a booking when its room's name plus 2 is 3.", /number/],
       ['Only add a room when there is no booking with room equals me.', /booking|room/],
