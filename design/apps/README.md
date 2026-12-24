@@ -47,7 +47,7 @@
 | Changing an app that has data already | SQLite only, with `given data` | Issues |
 | Putting it online | no | all |
 
-[Tracker](https://github.com/vibesdotdev/given-lang/tree/main/examples/tracker) is there, and its README says what it still lacks. Three of the others can't be made whole today. That is what this table is for.
+[Tracker](https://github.com/vibesdotdev/given-lang/tree/main/examples/tracker) is there, [on the site](https://given.vibes.dev/tracker.html) too, and its README says what it still lacks. Three of the others can't be made whole today. That is what this table is for.
 
 **Who may see something comes before signing in.** An app with a server that hides nothing would send everything to everyone, whatever the page shows. How is in [seeing](../seeing/README.md), and what comes next in [signing in](../signing-in/README.md).
 

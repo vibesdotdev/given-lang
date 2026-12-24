@@ -14,9 +14,9 @@ let pages: Record<string, string> = {}
 beforeAll(async () => { pages = await make() }, 120_000)
 
 test('the pages, and an app for each program on them', () => {
-  expect(Object.keys(pages).filter((x) => !x.includes('/')).sort()).toEqual(['examples.html', 'index.html', 'screen.html', 'tour.html'])
-  const apps = [...`${pages['index.html']}${pages['tour.html']}${pages['examples.html']}${pages['screen.html']}`.matchAll(/<iframe[^>]* src="([^"]+)"/g)].map((x) => x[1]!)
-  expect(apps.length).toBe(20) // six of them small, on the front page, and six of the repair shop
+  expect(Object.keys(pages).filter((x) => !x.includes('/')).sort()).toEqual(['examples.html', 'index.html', 'screen.html', 'tour.html', 'tracker.html'])
+  const apps = [...`${pages['index.html']}${pages['tour.html']}${pages['examples.html']}${pages['screen.html']}${pages['tracker.html']}`.matchAll(/<iframe[^>]* src="([^"]+)"/g)].map((x) => x[1]!)
+  expect(apps.length).toBe(21) // six of them small, on the front page, and six of the repair shop
   for (const app of apps) expect(Object.keys(pages)).toContain(app)
 })
 

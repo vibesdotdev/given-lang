@@ -11,7 +11,7 @@ Whenever a habit is removed from habits, remove checks with habit equals that ha
 
 Only add a habit when its name is not empty.
 When statement 7 refuses, say "Give it a name first.".
-Refuse anything that leaves checks where there is another check with habit equals their habit and day equals their day.
+Refuse anything that leaves more than 1 check per habit and day.
 When statement 9 refuses, say "That day is done already.".
 Only add a check when its day is on or before today.
 When statement 11 refuses, say "That day still has to come.".
@@ -41,13 +41,13 @@ Show links to the pages.
 Put the links to the pages in the header.
 
 Show left today.
-Show habits to do as a list with name and streak.
-Show habits done as a list with name and streak.
+Show habits to do as cards with name and streak.
+Show habits done as cards with name and streak.
 Each habit in habits to do has a "Done" button to add a check with habit equals that habit and day equals today.
 Each habit in habits done has a "Take back" button to remove checks today with habit equals that habit.
 Put left today, habits to do and habits done on the page "Today".
 
-Show current habits as a list with name, streak and the number of checks this week.
+Show current habits as a table with name, streak and the number of checks this week.
 Show paused habits as a list with name.
 Show a form to add a habit with name and reason.
 Put the form to add a habit behind a "New habit" button.

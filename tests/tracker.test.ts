@@ -26,7 +26,7 @@ test('without one of its rules it says what goes wrong, as the README does', () 
   const said = (text: string) => { writeFileSync(join(without, 'tracker.given'), text); const r = given(['check', 'tracker.given'], without); return [r.code, r.out + r.err] as const }
   const told = [...readme.matchAll(/^```\n((?:BREAKS|tracker\.given:)[^`]*?)\n```/gm)].map((x) => x[1]!)
   expect(told).toHaveLength(2)
-  const [cascade, once] = ["Whenever a habit is removed from habits, remove checks with habit equals that habit.\n", /Refuse anything that leaves checks .*\nWhen statement 9 .*\n/.exec(text)![0]]
+  const [cascade, once] = ["Whenever a habit is removed from habits, remove checks with habit equals that habit.\n", /Refuse anything that leaves more than 1 check .*\nWhen statement 9 .*\n/.exec(text)![0]]
   expect(text).toContain(cascade)
   const a = said(text.replace(cascade, 'Show "Without it".\n'))
   expect([a[0], a[1]]).toEqual([1, expect.stringContaining(told[0]!)])

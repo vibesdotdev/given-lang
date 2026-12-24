@@ -116,3 +116,4 @@
 }
 @media (max-width: 40rem) { .versus.four, .sizes { grid-template-columns: minmax(0, 1fr); } .sizes figure + figure { max-width: 18rem; } .seen .bar { flex-wrap: wrap; gap: 0 1rem; } .looks > [role=tablist] { gap: .375rem; } .looks [role=tab] { padding-inline: .625rem; font-size: .875rem; } }
 @media (prefers-reduced-motion: no-preference) { .lit { transition: left .3s, top .3s, width .3s, height .3s; } }
+.two.next { margin-top: clamp(2rem, 4vw, 3.25rem); }

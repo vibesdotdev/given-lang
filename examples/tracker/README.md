@@ -1,7 +1,7 @@
 # Tracker
 
-Habits by day, and how many days in a row. It is kept in the browser, and goes on without a connection. All of it is sentences: what it does is in [tracker.given](tracker.given), and what it looks like in
-[tracker.build.given](tracker.build.given). There is no stylesheet and no component beside them.
+Habits by day, and how many days in a row. It is kept in the browser, and goes on without a connection. All of it is sentences: [tracker.given](tracker.given). There is no stylesheet and no component beside it.
+[Use it here](https://given.vibes.dev/tracker.html), with its sentences beside it.
 
 ![Two habits to do today and one that is done, each with its streak](day.png)
 
@@ -11,6 +11,8 @@ Habits by day, and how many days in a row. It is kept in the browser, and goes o
 given add svelte
 given run tracker.given
 ```
+
+It needs a Given that is newer than 0.0.3.
 
 - What is left today is on the first page, and one press marks it as done. At midnight all of it is to do again, also on a page that is open.
 - A streak is the days in a row up to today or yesterday: a day isn't missed until it is over.
@@ -39,13 +41,14 @@ Without the rule that a habit has one check a day, there is no streak to count, 
 
 ```
 tracker.given:23 statement 15: nothing says that a habit has at most one check a day, and with two on one day the days can't be counted.
-Append: Refuse anything that leaves two checks with the same habit and the same day.
+Append: Refuse anything that leaves more than 1 check per habit and day.
 ```
 
 ## What should have been said, and can't be yet
 
 | Wanted | What happens now |
 |---|---|
+| What it looks like: colours, corners, large type | it looks as every app does until a sentence can say that |
 | `Show checks as a list with day, latest day first.` | the last one added is first, also when it is for a day long ago |
 | `Show current habits as a list with name and streak, longest streak first.` | they are in the order they were added |
 | Pause and remove a habit only on its own page | each habit in each list has those buttons, also on "Today" |

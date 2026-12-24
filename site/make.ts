@@ -35,6 +35,12 @@ const WORKSHOPS: Seed = {
 }
 const TOOLS: Seed = { tools: [{ name: 'Ladder' }, { name: 'Drill' }, { name: 'Wheelbarrow' }], neighbours: [{ name: 'Mai' }, { name: 'Lou' }], loans: [{ tool: 1, neighbour: 1 }] }
 
+/** A day is how many days ago it was, when somebody opens the page. */
+const TRACKED: Seed = {
+  habits: [{ name: 'Walk for half an hour', reason: 'It clears my head.', paused: false }, { name: 'Read before bed', reason: 'Better than a screen.', paused: false }, { name: 'Water the plants', reason: '', paused: false }, { name: 'Practise the piano', reason: 'For the concert in May.', paused: true }],
+  checks: [[1, 9, 8, 6, 5, 4, 3, 2, 1], [2, 2, 1, 0], [3, 5, 3], [4, 20]].flatMap(([habit, ...days]) => days.map((n) => ({ habit, day: `${n} days ago` }))),
+}
+
 export async function make(): Promise<Record<string, string>> {
   const at = mkdtempSync(join(tmpdir(), 'given-site-'))
   let files = 0
@@ -118,6 +124,20 @@ export async function make(): Promise<Record<string, string>> {
 <div class="window source"><div class="bar"><b>${x.name}.given</b><a href="https://github.com/vibesdotdev/given-lang/blob/main/samples/${x.name}.given">On GitHub</a></div>${program(text, x.quote)}</div></div></section>`)
     }
     page('examples.html', { links: EXAMPLES.map((x) => `<a href="#${x.name}">${x.card}</a>`).join(''), examples: shown.join('\n') })
+
+    // A whole app of several pages, and what is said when one of two of its rules isn't there.
+    const tracker = read('examples/tracker/tracker.given'), tracked = names(tracker)
+    const [cascade, once] = ['Whenever a habit is removed', 'Refuse anything that leaves more than 1 check'].map((x) => sentencesOf(tracker).find((s) => s.startsWith(x))!)
+    // What comes after it is still the statement it was.
+    const without = (sentence: string) => given(['check', 'app.given'], ask(tracker.replace(sentence, 'Show "It is not here".').replace(/^When statement 9 .*$/m, (x) => (sentence === once ? 'Show "Nor is what it says".' : x)), ['read'], [0, 1]).dir)
+    const broken = without(cascade!).out.split(/\n(?=\S)/).find((x) => x.startsWith('BREAKS')), refused = without(once!).err.trim()
+    if (!broken || !refused.includes(once!)) throw new Error(`the tracker was expected to break without these: ${broken} ${refused}`)
+    page('tracker.html', {
+      program: program(tracker, once!), cascade: ink(cascade!, tracked), once: ink(once!, tracked),
+      broken: terminal('given check tracker.given', broken), refused: terminal('given check tracker.given', refused.replaceAll('app.given', 'tracker.given')),
+      run: code(['tracker.given', 'tracker.build.given'].map((x) => `curl -fsSO https://raw.githubusercontent.com/vibesdotdev/given-lang/main/examples/tracker/${x}`).join('\n') + '\ngiven add svelte\ngiven run tracker.given', 'sh')
+    })
+    made['site/apps/tracker.html'] = app(await pageOf(join(ask(tracker, ['build', '--to', 'svelte', '--out', 'svelte']).dir, 'svelte')), 'tracker', TRACKED, { pages: true })
 
     // From sentence to screen: the repair shop in parts, and in three looks that keep their repairs in one place.
     const shop = await screen(at), shop_names = names(read('samples/repairs.given')), said_there = (x: string) => ink(x, shop_names)
@@ -209,15 +229,16 @@ function verdict(text: string, place: (fix: string) => number): string {
 }
 
 /** The app as it was made, with something in it to start with, storage of its own, and the fonts and colours of the site unless it's `bare`. */
-function app(html: string, name: string, seed: Seed, { as, bare, fresh }: { as?: number; bare?: true; fresh?: true } = {}): string {
+function app(html: string, name: string, seed: Seed, { as, bare, fresh, pages }: { as?: number; bare?: true; fresh?: true; pages?: true } = {}): string {
   const rows = Object.fromEntries(Object.entries(seed).map(([set, list]) => [set, { rows: list.map((x, i) => ({ id: i + 1, ...x })), last: list.length }]))
-  const key = `given:${name}:db`
+  const key = `given:${name}:${pages ? 'browser' : 'db'}`
   const mine = html.replaceAll('`given:${', `\`given:${name}:\${`)
   if (mine === html) throw new Error('an app was expected to keep its things under given:')
   const start = `${bare ? '' : '<link rel="stylesheet" href="../app.css">'}<meta name="robots" content="noindex"><script>
-const fresh = () => localStorage.setItem('${key}', ${JSON.stringify(JSON.stringify(rows)).replaceAll('<', '\\u003c')})
+const day = (_, n) => new Date(Date.now() - n * 864e5).toLocaleDateString('en-CA', { timeZone: 'Europe/Amsterdam' })
+const fresh = () => localStorage.setItem('${key}', ${JSON.stringify(JSON.stringify(rows)).replaceAll('<', '\\u003c')}.replace(/(\\d+) days ago/g, day))
 ${fresh ? 'fresh()' : `localStorage.getItem('${key}') ?? fresh()`}
-function startOver() { fresh(); location.reload() }${as ? `\nif (!location.search) history.replaceState(null, '', '?as=${as}')` : ''}
+${pages ? "// Its pages have addresses of their own, from \"/\" on.\nconst here = location.href\nhistory.replaceState(null, '', '/')\nfunction startOver() { fresh(); location.replace(here) }" : 'function startOver() { fresh(); location.reload() }'}${as ? `\nif (!location.search) history.replaceState(null, '', '?as=${as}')` : ''}
 // The page around it gives it the height it needs, unless it is one to scroll in, as a window is.
 addEventListener('load', () => new ResizeObserver(() => { if (frameElement && !frameElement.classList.contains('still')) frameElement.style.height = document.body.scrollHeight + 'px' }).observe(document.body))
 </script>`
@@ -298,7 +319,7 @@ function whole(name: string, body: string): string {
 ${body.replace(/^(<!--.*-->\n){2}/, '')}
 </main>
 <footer class="band night foot"><p class="name">${LOGO}Given</p><p>Given is open source under the MIT license. The checks, the code and the apps on this page all come from running it.</p>
-<nav aria-label="More"><a href="tour.html">Tour</a><a href="screen.html">From sentence to screen</a><a href="examples.html">Examples</a><a href="README.html">Guide</a><a href="DESIGN.html">How it works</a><a href="PRIOR-ART.html">Compared with others</a><a href="https://github.com/vibesdotdev/given-lang">GitHub</a></nav></footer>
+<nav aria-label="More"><a href="tour.html">Tour</a><a href="screen.html">From sentence to screen</a><a href="examples.html">Examples</a><a href="tracker.html">A habit tracker</a><a href="README.html">Guide</a><a href="DESIGN.html">How it works</a><a href="PRIOR-ART.html">Compared with others</a><a href="https://github.com/vibesdotdev/given-lang">GitHub</a></nav></footer>
 <script src="site/contents.js"></script><script src="site/copy.js"></script>
 </body>
 </html>
