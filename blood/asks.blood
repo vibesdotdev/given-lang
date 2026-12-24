@@ -123,7 +123,7 @@ pub fn asked(v: std.json.Value) -> std.bytes.Bytes needs { std.sys.Env, std.sys.
     j.close('}')
     j.out
 }
-priv fn target_in(v: std.json.Value) -> given.english.Target needs { std.sys.Fs } fails { Odd, Halt, std.sys.IoError } { target_of(text_of(v, "to")?)? }
+priv fn target_in(v: std.json.Value) -> given.english.Target needs { std.sys.Env, std.sys.Fs } fails { Odd, Halt, given.english.Stopped, std.sys.IoError } { target_of(text_of(v, "to")?, "")? }
 priv fn files_told(mut j: given.english.Json, files: Vec<given.english.File>) {
     j.key("files")
     j.open('[')

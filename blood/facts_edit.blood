@@ -15,7 +15,6 @@ fn Spec.edits(s: Spec) -> Vec<(Meaning, str)> {
     } } } }
     out
 }
-pub fn Spec.has_edits(s: Spec) -> bool { !s.edits().is_empty() }
 /// What the button says. With more than one form for the same thing, each says what it is for.
 fn Spec.edit_label(s: Spec, set: str, fields: Vec<str>) -> str {
     let same: u64 = 0

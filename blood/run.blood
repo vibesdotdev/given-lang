@@ -1,0 +1,240 @@
+namespace given
+
+// "given run app.given": the app as people will see it, and again after every change to a sentence. How it is started, and what has to be
+// installed and be around it, is all said by the target: see "run" in its target.json.
+//
+//   out/NAME          what is around the app, made once and then yours
+//   out/NAME/TARGET   what the sentences become
+//   out/NAME/.given   where a change is tried first, so that the app stays as it was when something is wrong with it
+
+priv const HOW_RUN: str = "given run app.given [--to TARGET] [--out DIR] [--upto N]"
+priv const GETS: str = "given add svelte"
+
+/// The one target that can be started: the one that was named, the one of the page, or the only one that was added.
+priv fn to_run(path: str, to: str) -> given.english.Kit needs { std.sys.Env, std.sys.Fs } fails { Halt, given.english.Stopped, std.sys.IoError } {
+    let name = to.clone()
+    if name.is_empty() && std.sys.Fs.exists(made_of_at(path))? { name = made_with(path, load(path, Paint { on: false })?)? }
+    if name.is_empty() {
+        let can: Vec<str> = []
+        let added = build_lock(path)?
+        for l in added { if kept_target(l, added, path, 0)?.run.is_some() { can.push(l.name.clone()) } }
+        if can.is_empty() { fail Halt { why: if added.is_empty() { "Something has to show the app, and nothing was added for it yet. Such as: $GETS" } else { "${given.english.listed(added.map { l => l.name.clone() }, "and")} can't be started. Add something that can, such as: $GETS" } } }
+        if can.len() > 1 { fail Halt { why: "${given.english.listed(can, "and")} can all be started. Say which one: --to ${can[0]}" } }
+        name = can[0].clone()
+    }
+    let t = target_of(name, path)?
+    if t is .Kit { kit } { if kit.run.is_some() { return kit.clone() } }
+    fail Halt { why: if given.english.built_in(name).is_some() && !(t is .Kit { .. }) { "To run it, add it first: given add $name" } else { "$name doesn't say how to run what it writes, so there is nothing to start." } }
+}
+
+/// Starts a program where people see what it says. It gets the same Ctrl-C, and what it reads ends when this one does.
+priv fn started(words: Vec<str>, needs: Vec<given.english.NeededProgram>, name: str, dir: str) -> std.sys.IoChild needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Halt } {
+    let (program, gone) = given.english.found_program(words[0], needs, true)
+    if !gone.is_empty() { fail Halt { why: "$name needs $gone." } }
+    let c = std.sys.command(program)
+    c.args = words.slice(1, words.len())
+    c.cwd = dir.clone()
+    try { std.sys.spawn_io(c, std.sys.SpawnOptions { stdin: .Pipe, stdout: .Inherit, stderr: .Inherit, own_group: false, reset_sigpipe: true })? } catch { std.sys.IoError { .. } => fail Halt { why: "${words[0]} can't be started." } }
+}
+/// What starts it, with what only Given knows filled in.
+priv fn in_words(words: Vec<str>, known: Vec<(str, given.patterns.Fact)>) -> Vec<str> fails { given.english.Stopped } {
+    let out: Vec<str> = []
+    for w in words { out.push(given.english.gaps_filled(w, known)?) }
+    out
+}
+
+/// Puts what the target says around the app, and gets what that needs, unless this was all done before.
+priv fn made_ready(k: given.english.Kit, r: given.english.Running, path: str, dir: str, known: Vec<(str, given.patterns.Fact)>, p: Paint) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Halt, Odd, given.english.Stopped, std.sys.IoError } {
+    let lock = lock_of(path)?
+    let name = "${k.name} run"
+    let files = k.around(known)?
+    let put = given.english.placing(files, dir, lock.built_for(name).files, true)?
+    put.done(dir)?
+    // What was there before Given, or was changed since, is run as it is. Nobody should have to guess that.
+    for f in put.edited { std.sys.Stdio.write_out("${p.with(33, "left alone")}  $f: it is not as ${k.name} would write it, and is used as it is\n")? }
+    lock.now_built(given.english.Output { target: name, files: put.now.clone(), agrees: .None })
+    save(path, lock)?
+    if r.install.is_empty() { return }
+    let all: Vec<given.english.File> = [given.english.File { path: "", text: std.text.join(r.install, " ") }]
+    for f in files { all.push(given.english.File { path: f.path.clone(), text: std.sys.Fs.read_text("$dir/${f.path}") ?? "" }) }
+    let want = given.english.files_hash(all)
+    let mark = "$dir/.given/installed"
+    let had = try { std.sys.Fs.read_text(mark)? } catch { _ => "" }
+    if had == want && (r.installs.is_empty() || std.sys.Fs.exists("$dir/${r.installs}")?) { return }
+    std.sys.Stdio.write_out("${p.dim("Getting what it needs, which is only done when that changes: ${std.text.join(r.install, " ")}")}\n")?
+    let child = started(r.install, k.needs, k.name, dir)?
+    let ok = std.sys.IoChild.wait(move child)? == std.sys.Exit.Code { code: 0 }
+    if !ok { fail Halt { why: "What ${k.name} needs could not be installed. What went wrong is above." } }
+    given.english.write(mark, want)?
+}
+
+/// Checks and builds once. Whether the app is now what the sentences say, and whether anything in it changed.
+priv fn rebuilt(k: given.english.Kit, path: str, dir: str, upto: u64, first: bool, named: bool, p: Paint) -> (bool, bool) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    let out = Printed {}
+    let why = try {
+        let spec = load(path, p)?
+        if std.sys.Fs.exists(made_of_at(path))? && !named { let with = made_with(path, spec)?; if with != k.name { fail Halt { why: "The app is now made with $with. To see that, stop this and run it again." } } }
+        let lock = lock_of(path)?
+        let known = check_file(path, spec, mut lock, upto, false, p, mut out)?
+        if known == .Holds { lock.statements = given.english.meanings_of(spec)? }
+        save(path, lock)?
+        if known == .Holds {
+            let b = given.english.build(spec, .Kit { kit: k.clone() }, "$dir/${k.name}", mut lock, upto, "$dir/.given/${k.name}", given.english.own_patterns(folder_of(path), k.name)?)?
+            if !b.wrong.is_empty() { fail Halt { why: "${p.with(31, "What ${k.name} wrote does not do what the sentences say:")}\n${b.wrong}" } }
+            if !b.broken.is_empty() { fail Halt { why: "${p.with(31, "What ${k.name} would write can't be made into an app:")}\n  ${b.broken}" } }
+            save(path, lock)?
+            out = Printed {}
+            for x in unsettled_in(spec, lock) { out.line("${p.with(33, "not in the app yet")}  Statement $x") }
+            for f in b.edited { out.line("${p.with(33, "left alone")}  $f: it was edited by hand") }
+            if !b.untried.is_empty() { out.line("${p.with(33, "not tried")}  ${b.untried}") }
+            out.line("${p.with(32, if first { "built" } else { "built again" })}  $path${if b.untried.is_empty() { ", which does what it says in all ${b.cases} changes tried" } else { "" }}")
+            std.sys.Stdio.write_out(out.text)?
+            return (true, !b.written.is_empty() || !b.removed.is_empty())
+        }
+        ""
+    } catch {
+        Halt { why, .. } | Odd { what: why } | given.english.Stopped { why } => why
+        std.sys.IoError { path: at, .. } => "$at can't be written."
+    }
+    if !why.is_empty() { out.line(why) }
+    out.line(p.with(1, if first { "There is nothing to show yet. Change $path, and I'll try again." } else { "The app stays as it was until this is right again." }))
+    std.sys.Stdio.write_out(out.text)?
+    (false, false)
+}
+
+/// Every file the app is made of, as it is now.
+priv fn as_is(path: str) -> str needs { std.sys.Fs } {
+    let files: Vec<given.english.File> = []
+    gather(path, mut files)
+    for f in [made_of_at(path), build_lock_at(path)] { files.push(given.english.File { path: f.clone(), text: std.sys.Fs.read_text(f) ?? "" }) }
+    let own = try { given.english.folder_files("${folder_of(path)}/patterns")? } catch { _ => [] }
+    files.append_move(own)
+    std.text.join(files.map { f => "${f.path}\n${f.text}" }, "\u{0}")
+}
+priv fn changed_from(was: str, path: str) -> str needs { std.sys.Fs, std.sys.Clock } {
+    let now = was.clone()
+    while now == was { std.sys.Clock.sleep(std.time.millis(300)); now = as_is(path) }
+    now
+}
+
+/// A port that nothing uses. Something else could take it before the app does, which then says so and stops.
+priv fn free_port() -> u16 needs { std.sys.Net } fails { std.sys.IoError } {
+    let fd = std.sys.Net.listen(std.sys.SocketAddr.localhost(0), std.sys.ListenOptions {})?
+    let port: u16 = std.sys.Net.local_port(fd) ?? 0
+    std.sys.Net.close_quiet(move fd)
+    if port == 0 { fail std.sys.IoError { kind: .NotFound, path: "a port" } }
+    port
+}
+/// What a page asked for here is answered with: 200, say, or 0 if there is no answer. That a port takes a connection says nothing: Vite opens its
+/// own for a moment to see if it is free, and closes it again. Some answer only on one of the two addresses of this computer.
+priv fn answer_at(address: str, port: u16) -> u64 needs { std.sys.Net, std.sys.Clock } {
+    let rest = given.english.cut(address, 7, address.len) // after http://
+    let at = std.text.find(rest, "/") ?? rest.len
+    let ask = "GET ${given.english.cut(rest, at, rest.len)} HTTP/1.1\r\nHost: ${given.english.cut(rest, 0, at)}\r\nAccept: text/html\r\nConnection: close\r\n\r\n"
+    for to in [std.sys.SocketAddr.localhost(port), std.sys.SocketAddr.localhost_v6(port)] {
+        let status = try {
+            let fd = std.sys.Net.connect(to, .Some(std.os.Timespec { sec: 1, nsec: 0 }))?
+            let x = try { answered(fd, ask)? } catch { std.sys.IoError { .. } => 0u64 }
+            std.sys.Net.close_quiet(move fd)
+            x
+        } catch { std.sys.IoError { .. } => 0u64 }
+        if status > 0 { return status }
+    }
+    0
+}
+/// The number in the first line of the answer, if that comes within five seconds.
+priv fn answered(fd: std.os.Fd, ask: str) -> u64 needs { std.sys.Net, std.sys.Clock } fails { std.sys.IoError } {
+    std.sys.Net.send(fd, std.bytes.of_str(ask))?
+    std.sys.Net.set_nonblocking(fd, true)?
+    let got = std.bytes.Bytes.new()
+    let since = std.sys.Clock.now()
+    let many: u64 = 0
+    while many < 12 && std.sys.Clock.now() - since < 5000000000 {
+        let n = try { std.sys.Net.recv_upto(fd, mut got, 12 - many)? } catch { std.sys.IoError { kind: .WouldBlock, .. } => { std.sys.Clock.sleep(std.time.millis(10)); continue }, _ => ? }
+        if n == 0 { break }
+        many += n
+    }
+    let first = std.text.from_utf8_lossy(got) // "HTTP/1.1 200"
+    if first.len < 12 || !first.starts_with("HTTP/1.") { return 0 }
+    std.num.parse_u64(given.english.cut(first, 9, 12)) ?? 0
+}
+
+/// Runs until someone stops it.
+fn run_app(path: str, to: str, dir: str, upto: u64, p: Paint) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Net } fails { Halt, Odd, given.english.Stopped, std.sys.IoError } {
+    if !std.sys.Fs.exists(path)? { fail Halt { why: "There is no file $path." } }
+    let k = to_run(path, to)?
+    let r = k.run ?? { fail Halt { why: HOW_RUN } }
+    let gone = given.english.missing(k.needs, true)
+    if !gone.is_empty() { fail Halt { why: "${k.name} needs ${std.text.join(gone, "\n  and ")}" } }
+    let name = given.english.base_name(app_name(path))
+    let at = whole_path(if dir.is_empty() { "out/$name" } else { dir })?
+    for f in [k.name.clone(), ".given/installed"] { given.english.stays_in(f, at)? }
+    let was = as_is(path)
+    while !rebuilt(k, path, at, upto, true, !to.is_empty(), p)?.0 { was = changed_from(was, path) }
+    let port = free_port()?
+    let known: Vec<(str, given.patterns.Fact)> = [("app", .Text(name.clone())), ("built", .Text(k.name.clone())), ("port", .Text("$port"))]
+    made_ready(k, r, path, at, known, p)?
+    let words = in_words(r.start, known)?
+    let address = if r.address.is_empty() { "" } else { given.english.gaps_filled(r.address, known)? }
+    // What was there before may have been edited by hand. It is started all the same, as what shows it can say more.
+    let c = given.english.compiled(.Kit { kit: k.clone() }, "$at/${k.name}", at)?
+    if !c.wrong.is_empty() { say_now("${p.with(31, "This can't be made into an app as it is:")}\n  ${c.wrong}") }
+    let told = address.is_empty()
+    let again = true
+    while again {
+        let child = started(words, k.needs, k.name, at)?
+        again = watched(k, r, path, at, upto, !to.is_empty(), name, address, port, mut told, mut was, mut child, p)
+        std.sys.IoChild.abort(move child)
+    }
+    fail Halt { why: "What showed the app has stopped by itself: ${std.text.join(words, " ")}" }
+}
+priv fn say_now(s: str) needs { std.sys.Stdio } { try { std.sys.Stdio.write_out("$s\n")? } catch { std.sys.IoError { .. } => {} } }
+/// Until what shows the app ends, or has to be started again.
+priv fn watched(k: given.english.Kit, r: given.english.Running, path: str, at: str, upto: u64, named: bool, name: str, address: str, port: u16, mut told: bool, mut was: str, mut child: std.sys.IoChild, p: Paint) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Net } {
+    let since = std.sys.Clock.now()
+    let late = false
+    loop {
+        let ended = try { child.wait_within(if told { 300000000 } else { 50000000 })?.is_some() } catch { std.sys.IoError { .. } => true }
+        if ended { return false }
+        if !told {
+            let status = answer_at(address, port)
+            if status > 0 && status < 500 { told = true; say_now("${p.with(1, "$name is at $address")}\n${p.dim("Change $path, and it changes with it. Ctrl-C stops it.")}") }
+            else if !late && std.sys.Clock.now() - since > 20000000000 { late = true; say_now("${p.with(33, "There is no page at $address yet,")} which is where ${k.name} said the app would be: ${if status > 0 { "it answers with $status" } else { "nothing answers" }}. I keep trying.") }
+        }
+        let now = as_is(path)
+        if now == was { continue }
+        was = now
+        let (_, new) = try { rebuilt(k, path, at, upto, false, named, p)? } catch { std.sys.IoError { path: where_, .. } => { say_now("$where_ can't be read or written."); (false, false) } }
+        if new && !r.reloads { return true }
+    }
+}
+fn run_command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Net } fails { std.sys.IoError } {
+    let why = try {
+        let to = ""
+        let dir = ""
+        let path = ""
+        let upto: u64 = 2
+        let i: u64 = 1
+        while i < words.len() {
+            let w = slashed(words[i])
+            if given.english.among(w, "--to --out --upto") && i + 1 < words.len() {
+                let x = slashed(words[i + 1])
+                if w == "--to" { to = x } else if w == "--out" { dir = x } else { upto = std.num.parse_u64(x) ?? 0 }
+                i += 2
+                continue
+            }
+            if w.starts_with("-") || !path.is_empty() { fail Halt { why: HOW_RUN } }
+            path = w
+            i += 1
+        }
+        if upto == 0 { fail Halt { why: HOW_RUN } }
+        if path.is_empty() { path = only_app()? }
+        run_app(path, to, dir, upto, Paint { on: std.sys.Stdio.is_tty(1) })?
+        ""
+    } catch {
+        Halt { why, .. } | given.english.Stopped { why } | Odd { what: why } => why
+        std.sys.IoError { path, .. } => "$path can't be read or written."
+    }
+    std.sys.Stdio.eprintln(why)
+    1
+}
