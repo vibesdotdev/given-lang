@@ -95,11 +95,12 @@ fn Spec.tried_in_sqlite(s: Spec, dir: str, all: given.Cases) -> std.json.Value n
         else if p.path.starts_with("sets/") { sets.push("${read_made("$dir/${p.path}")?}\n") }
         else if p.path.starts_with("rules/") { a.after.push("${read_made("$dir/${p.path}")?}\n") } // after what is there already, as when an existing database gets them
     }
-    // New things get the lowest id that is free, as they do for the checker.
+    // New things get the lowest id that nobody has, or had since the change began, as they do for the checker.
+    a.before.push("CREATE TABLE given_try_gone (kind TEXT, id INTEGER);\n")
     for t in s.things {
         let next = w.q("given_next_${w.table(t)}")
         let table = w.set(t.plural)
-        a.before.push("DELETE FROM $table;\nDROP VIEW $next;\nCREATE VIEW $next AS SELECT min(n) AS id FROM (SELECT 1 AS n UNION SELECT id + 1 FROM $table) WHERE n NOT IN (SELECT id FROM $table);\n")
+        a.before.push("DELETE FROM $table;\nDROP VIEW $next;\nCREATE VIEW $next AS SELECT min(n) AS id FROM (SELECT 1 AS n UNION SELECT id + 1 FROM $table UNION SELECT id + 1 FROM given_try_gone WHERE kind = ${w.text(t.plural)}) WHERE n NOT IN (SELECT id FROM $table UNION ALL SELECT id FROM given_try_gone WHERE kind = ${w.text(t.plural)});\nCREATE TRIGGER ${w.q("given_try_gone_${w.table(t)}")} BEFORE DELETE ON $table BEGIN INSERT INTO given_try_gone VALUES (${w.text(t.plural)}, OLD.id); END;\n")
     }
     a.before.push(sets)
     if !s.refuses.is_empty() || s.me.is_some() || s.has_links() { a.why = "SELECT why FROM given_refused" }
@@ -111,7 +112,7 @@ fn Spec.tried_in_sqlite(s: Spec, dir: str, all: given.Cases) -> std.json.Value n
             a.situations.push(rows)
         }
         let who = "UPDATE given_me SET who = ${x.world.me}"
-        let one = Attempt { at: a.situations.len() - 1, does: ["BEGIN"] }
+        let one = Attempt { at: a.situations.len() - 1, does: ["BEGIN", "DELETE FROM given_try_gone"] }
         if s.me.is_some() { one.does.push(who.clone()) }
         let y = w.asked(m, x)?
         if !y.sql.is_empty() { one.does.push(y.sql.clone()) }

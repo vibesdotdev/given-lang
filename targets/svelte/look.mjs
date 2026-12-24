@@ -58,10 +58,13 @@ function given(logic, names, again) {
   const things = Object.entries(names.things).map(([set, t]) => ({ ...t, set, table: logic[t.as], back: Object.fromEntries(Object.entries(t.fields).map(([f, c]) => [c, f])) }))
   const renamed = (row, to) => Object.fromEntries(Object.entries(row).map(([k, v]) => [to[k] ?? k, v]))
   const thing = (set) => things.find((t) => t.set === set)
-  logic.ids.next = (rows) => { for (let i = 1; ; i++) if (!rows.some((r) => r.id === i)) return i }
+  // New things get the lowest id that nobody has, or had since the change began.
+  let had = new Map()
+  logic.ids.next = (rows) => { const all = had.get(things.find((t) => t.table.rows === rows)); let id = 1; while (all.has(id) || rows.some((r) => r.id === id)) id++; all.add(id); return id }
   return {
     be(world, me) {
       for (const t of things) t.table.rows = world[t.set].map((r) => renamed(r, t.fields))
+      had = new Map(things.map((t) => [t, new Set(world[t.set].map((r) => r.id))]))
       logic.me?.signIn(me)
       logic.change(() => {}) // and says so to whoever follows it
     },

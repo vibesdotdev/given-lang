@@ -898,7 +898,7 @@ pub fn Machine.cases(all: Machine, scope: u64, most: u64, one: bool) -> Cases {
     while seen.more(i) {
         let w = seen.visits[i].world.clone()
         for a in s.changes(w) {
-            let end = s.m.step(w, a, s.order, false)
+            let (end, so) = s.m.step_and_ids(w, a, s.order, false)
             seen.note(a, end)
             s.tire(end)
             tried += 1
@@ -908,7 +908,7 @@ pub fn Machine.cases(all: Machine, scope: u64, most: u64, one: bool) -> Cases {
             let real = !(a is .Restart | .Sign { .. })
             match end {
                 .Ok { world, .. } => {
-                    if wanted && real { out.push(Case { world: w.clone(), by: a.clone(), result: .Some(world.clone()), after: world.clone(), link: false }) }
+                    if wanted && real { out.push(Case { world: w.clone(), by: a.clone(), result: .Some(so.clone()), after: so.clone(), link: false }) }
                     if !wanted || out.len() < most { seen.add(world.clone(), i, a) }
                 }
                 .Refused { link, .. } => if wanted && real { out.push(Case { world: w.clone(), by: a.clone(), result: .None, after: w.clone(), link }) }
@@ -953,9 +953,10 @@ pub fn Machine.wander(all: Machine, scope: u64) -> Cases {
                 seed = seed * 48271 % 2147483647
                 let a = some[seed % some.len()].clone()
                 if a is .Restart { continue }
-                match s.m.step(w, a, s.order, false) {
+                let (end, real) = s.m.step_and_ids(w, a, s.order, false)
+                match end {
                     .Ok { world, .. } => {
-                        if !(a is .Sign { .. }) { out.push(Case { world: w.clone(), by: a.clone(), result: .Some(world.clone()), after: world.clone(), link: false }) }
+                        if !(a is .Sign { .. }) { out.push(Case { world: w.clone(), by: a.clone(), result: .Some(real.clone()), after: real.clone(), link: false }) }
                         for _n in 0..(if a is .Add { .. } { 3u64 } else { 1u64 }) { next.push(world.clone()) } // more often than not, there is more
                     }
                     .Refused { link, .. } => if !(a is .Sign { .. }) { out.push(Case { world: w.clone(), by: a.clone(), result: .None, after: w.clone(), link }) }

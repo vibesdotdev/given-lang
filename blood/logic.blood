@@ -499,9 +499,17 @@ fn Logic.passes(mut l: Logic, st: u64, act: Act, them: Them, field: Option<u64>,
     all_of(all)
 }
 
+/// Nothing has this id now, and nothing had it since the change began: machine.blood gives out ids the same way.
+fn Logic.never_had(l: Logic, st: u64, t: u64, id: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for i in 0..=st { let had = isnt("(${l.states[i].alive[t]} $id)"); if !out.contains(had) { out.push(had) } }
+    out
+}
 /// One more, with these in its fields. A field without a value is one that nothing here looks at.
 fn Logic.add_one(mut l: Logic, st: u64, t: u64, id: str, values: Vec<str>) -> u64 fails { Cant } {
-    l.know(all_of([isnt("(${l.states[st].alive[t]} $id)"), "(> $id 0)"]))
+    let is_new = l.never_had(st, t, id)
+    is_new.push("(> $id 0)")
+    l.know(all_of(is_new))
     let now = st
     for f in 0..values.len() { if l.m.looked[t][f] {
         let old = l.states[st].cells[t][f].clone()
@@ -526,7 +534,9 @@ fn Logic.add_many(mut l: Logic, st: u64, t: u64, who: str, values: Vec<str>) -> 
     l.lines.push("(declare-fun $from (Int) Int)")
     l.lines.push("(declare-fun $new (Int) Bool)")
     l.know(every("d", then("($who d)", "(and ($new ($made d)) (= ($from ($made d)) d))")))
-    l.know(every("x", then("($new x)", "(and ($who ($from x)) (= ($made ($from x)) x) (not ($was x)) (> x 0))")))
+    let is_new: Vec<str> = ["($who ($from x))", "(= ($made ($from x)) x)", "(> x 0)"]
+    for had in l.never_had(st, t, "x") { is_new.push(had.clone()) }
+    l.know(every("x", then("($new x)", all_of(is_new))))
     let now = st
     for f in 0..values.len() { if l.m.looked[t][f] {
         let old = l.states[st].cells[t][f].clone()
@@ -898,7 +908,8 @@ fn Logic.loosely(mut l: Logic, st: u64, d: Due, r: Rule, how: Apart, it: Them) -
             let new = l.name("new")
             l.lines.push("(declare-fun $made (Int) Int)\n(declare-fun $from (Int) Int)\n(declare-fun $new (Int) Bool)")
             if all { l.know(every("d", then("($go d)", "(and ($new ($made d)) (= ($from ($made d)) d))"))) } // or it may be gone again
-            let rest: Vec<str> = ["($go ($from x))", "(= ($made ($from x)) x)", "(not ($kept x))", "(> x 0)"]
+            let rest: Vec<str> = ["($go ($from x))", "(= ($made ($from x)) x)", "(> x 0)"]
+            for had in l.never_had(st, t, "x") { rest.push(had.clone()) }
             for y in news { rest.push("(not ($y x))") }
             l.know(every("x", then("($new x)", all_of(rest))))
             news.push(new.clone())
