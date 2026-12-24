@@ -12,3 +12,5 @@
 | `served` | A server that keeps everything, and a page that asks it. Started by its `look.json` |
 
 `store.js` is the logic for all of them, also by hand. How a page can be looked at is in [design/targets/looking.md](../../design/targets/looking.md).
+
+`notes.given` is a smaller app with a form to change something, and `opens` is a page for it: that form is a `<div role="dialog">` which opens over the rest. It keeps its own notes, without `store.js`.

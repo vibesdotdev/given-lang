@@ -1,7 +1,8 @@
-// Pages that somebody wrote by hand, in shapes that have nothing to do with what Given writes: tests/pages has one app in five ways. Each does what
+// Pages that somebody wrote by hand, in shapes that have nothing to do with what Given writes: tests/pages has one app in five ways, and a page with a form that opens. Each does what
 // the sentences say, so each has to pass. Then they are broken, and every time that has to be noticed, in words that say what is wrong.
 import { describe, expect, test } from 'bun:test'
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { availableParallelism } from 'node:os'
 import { delimiter, join, resolve } from 'node:path'
 import { compile } from 'svelte/compiler'
 import { givenToo } from './given'
@@ -36,15 +37,21 @@ async function page(name: string, ...changes: Change[]): Promise<string> {
   writeFileSync(join(out, 'index.html'), `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Club</title><body></body><script type="module">${(await built.outputs[0]!.text()).replaceAll('</script', '<\\/script')}</script></html>`)
   return out
 }
-const look = async (at: string, text = 'club.given') => givenToo(['look', join(PAGES, text), at], PAGES)
+/** Looks at as many pages at a time as there is room for, whichever test asks. */
+let room = Math.min(3, Math.max(2, availableParallelism()))
+const waiting: (() => void)[] = []
+async function look(at: string, app = 'club') {
+  if (room > 0) room--; else await new Promise<void>((go) => waiting.push(go))
+  try { return await givenToo(['look', join(PAGES, `${app}.given`), at], PAGES) } finally { const next = waiting.shift(); if (next) next(); else room++ }
+}
 
 describe.skipIf(!here)('a page written by hand', () => {
   for (const name of ['cards', 'table', 'aria', 'svelte', 'served'])
-    test(`${name} shows and does what the sentences say`, async () => {
+    test.concurrent(`${name} shows and does what the sentences say`, async () => {
       const r = await look(await page(name))
       expect(r).toMatchObject({ code: 0, err: '' })
       expect(Number(/, (\d+) of them by hand/.exec(r.out)![1])).toBeGreaterThan(50)
-    }, 90_000)
+    }, 900_000)
 
   // None of these is a mistake, so none may be taken for one.
   const harmless: Record<string, Change[]> = {
@@ -69,9 +76,76 @@ describe.skipIf(!here)('a page written by hand', () => {
       ['index.html', "<td>${p.role}</td>", '<td><svg role="img" aria-label="${p.role}" width="20" height="20"><circle cx="10" cy="10" r="9" /></svg></td>'], // only a picture, with a name
     ],
   }
-  for (const [name, changes] of Object.entries(harmless)) test(`${name} may also be another way`, async () => {
+  for (const [name, changes] of Object.entries(harmless)) test.concurrent(`${name} may also be another way`, async () => {
     expect(await look(await page(name, ...changes))).toMatchObject({ code: 0, err: '' })
-  }, 90_000)
+  }, 900_000)
+
+  // Colours: each is a style for one page, and what has to be said, or nothing when it can be read.
+  const styled = (css: string): Change => ['index.html', '</style>', `${css}\n</style>`]
+  const colours: [string, string, RegExp?][] = [
+    ['just enough, in many ways', `p { color: #767676 } .badge { background: #fff } h1 { color: #949494; font: 400 24px system-ui } [name=name] { border: 0; border-bottom: 1px solid #666; background: #fff }
+      #again:focus { outline: none; box-shadow: 0 0 0 3px #06c } article button:focus { outline: none; text-decoration: underline } button:disabled { color: #ccc }`],
+    ['made for the dark as well', ':root { color-scheme: light dark } .badge { color: #000 }'],
+    ['white on white', 'article h3 { color: #fff; background: #fff }', /^on a phone, in the light: ".*" can't be read: its contrast with what is behind it is 1\.0 to 1 \(#ffffff on #ffffff\), and large words need 3/m],
+    ['a little too pale', '.intro { color: #777 }', /4\.4 to 1 \(#777777 on #ffffff\)/],
+    ['large, and still too pale', 'h1 { color: #999; font: 400 24px system-ui }', /"Club" can't be read.* 2\.8 to 1 .*large words need 3/],
+    ['see-through', '.intro { opacity: .4 }', /"Everybody plays on Sunday\." can't be read/],
+    ['see-through on something see-through', 'main { background: rgb(0 0 0 / .5) } .intro { color: rgb(0 0 0 / .6); font-size: 15px }', /can't be read/],
+    ['only bad in the dark', ':root { color-scheme: light dark } .intro { color: #222 } .badge { color: #000 }', /in the dark: "Everybody plays on Sunday\."/],
+    ['the dark forgotten for the words', '@media (prefers-color-scheme: dark) { body { background: #111 } .badge { color: #000 } }', /in the dark: ".*" can't be read.*#000000 on #111111/],
+    ['new kinds of colours', '.intro { color: oklch(0.9 0.02 100); background: color-mix(in srgb, white 90%, red) }', /can't be read/],
+    ['on its way to another colour', '.intro { transition: color 5s; color: #222 } @media (prefers-color-scheme: dark) { .intro { color: #fff } }', /in the dark: .*#ffffff on #ffffff/],
+    ['a box without an edge', '[name=name] { border: 0; background: #fff }', /nobody can see where the box "Name" is: .* 1\.0 to 1/],
+    ['a box with only a colour', 'body { background: #707070; color: #fff } [name=name] { border: 0; background: #fff } button, select, input, .badge { color: #000 }'],
+    ['the keyboard hidden', '#again:focus { outline: none }', /nothing shows that the keyboard is on "Start again"/],
+    ['the keyboard hardly to be seen', '#again:focus { outline: 2px solid #ddd }', /can't be seen that the keyboard is on "Start again": .* 1\.3 to 1 \(#dddddd on #ffffff\)/],
+  ]
+  test.concurrent('words, boxes and the keyboard can be seen, in the light and in the dark', async () => {
+    const missed: string[] = []
+    await Promise.all(colours.map(async ([what, css, says]) => {
+      const r = await look(await page('cards', styled(css)))
+      if (says ? r.code === 0 || !says.test(r.err) : r.code !== 0) missed.push(`${what}: ${r.out}${r.err}`)
+      else if (process.env.SHOW) console.log(`${what}: ${(r.err || r.out).trim().split('\n').at(-1)}`)
+    }))
+    expect(missed).toEqual([])
+  }, 900_000)
+  test.concurrent('nobody but a person can tell whether words on a picture can be read', async () => {
+    const r = await look(await page('cards', styled('.intro { background: linear-gradient(#fff, #000) }')))
+    expect(r).toMatchObject({ code: 0, err: '' })
+    expect(r.out).toContain('careful There is a picture or a gradient behind "Everybody plays on Sunday.". I can\'t tell')
+  }, 900_000)
+
+  // A form that opens over the page to change one of a list, and is no <dialog>.
+  test.concurrent('a form may open in any way that says so', async () => {
+    for (const changes of [[], [
+      ['index.html', ' aria-modal="true"', ''],
+      ['index.html', '>Save note<', '>Update<'],
+      ['index.html', '<h2 id="what">Edit note</h2>', '<p id="what">What should it be?</p>'],
+      ['index.html', '<button type="button" id="x" aria-label="Close">×</button>', '<i id="x"></i>'],
+      ['index.html', '<button type="button" id="cancel">Cancel</button>', '<i id="cancel"></i>'], // only Escape closes it
+    ]] as Change[][]) expect(await look(await page('opens', ...changes), 'notes')).toMatchObject({ code: 0, err: '' })
+  }, 900_000)
+  const opening: [string, string, string, RegExp][] = [
+    ['leaves the keyboard behind', "    $('title').focus()\n", '', /the keyboard isn't in it/],
+    ['doesn\'t say that it has opened', 'role="dialog" aria-modal="true"', '', /no form is open/],
+    ['has no name', ' aria-labelledby="what"', '', /the form that opens has no name/],
+    ['saves on Cancel', "$('cancel').onclick = $('x').onclick = close", "$('cancel').onclick = $('x').onclick = save", /and they cancel: /],
+    ['closes though it was refused', 'if (!no) close()', 'close()', /no form is open|nobody is told why/],
+    ['is too wide for a phone', 'width: min(100%, 24rem)', 'width: 30rem', /with the form "Change" open: ".*" is cut off/],
+    ['always opens the first', 'on = notes.find((n) => n.id === +target.dataset.id)', 'on = target.dataset.id && notes[0]', /the box ".*" should/],
+    ['forgets which was chosen', '    document.querySelector(`[value=${on.kind}]`).checked = true\n', '', /the box "Kind" should/],
+    ['drops whoever used the keyboard', "; document.querySelector(`[data-id=\"${id}\"]`)?.focus()", '', /keyboard has to start again/],
+    ['says why behind it', "$('why').textContent = on ? no : ''; $('told').textContent = on ? '' : no", "$('told').textContent = no", /nobody is told why/],
+  ]
+  test.concurrent('a form that opens is caught when it is wrong', async () => {
+    const missed: string[] = []
+    await Promise.all(opening.map(async ([what, from, to, says]) => {
+      const r = await look(await page('opens', ['index.html', from, to]), 'notes')
+      if (r.code === 0 || !says.test(r.err)) missed.push(`${what}: ${r.out}${r.err}`)
+      else if (process.env.SHOW) console.log(`${what}: ${r.err.trim().split('\n').at(-1)!.slice(-260)}`)
+    }))
+    expect(missed).toEqual([])
+  }, 900_000)
 
   // What is wrong, in which page, where, and what has to be said about it.
   const mistakes: [string, string, Change, RegExp][] = [
@@ -125,18 +199,13 @@ describe.skipIf(!here)('a page written by hand', () => {
     ['never says that it is done', 'served', ['club.html', '</script>', 'window.given.now = () => new Promise(() => {})\n</script>'], /window\.given\.now did not answer/],
     ['offers no way in', 'served', ['club.html', 'window.given =', 'const mine ='], /window\.given/],
   ]
-  for (const name of ['cards', 'table', 'aria', 'svelte', 'served']) test(`${name} is caught when it is wrong`, async () => {
+  for (const name of ['cards', 'table', 'aria', 'svelte', 'served']) test.concurrent(`${name} is caught when it is wrong`, async () => {
     const missed: string[] = []
-    const left = mistakes.filter((m) => m[1] === name)
-    const next = async () => {
-      for (let m = left.shift(); m; m = left.shift()) {
-        const [what, , change, says] = m
-        const r = await look(await page(name, change))
-        if (r.code === 0 || !says.test(r.err)) missed.push(`${what}: ${r.out}${r.err}`)
-        else if (process.env.SHOW) console.log(`${what}: ${r.err.trim().split('\n').at(-1)!.slice(-260)}`)
-      }
-    }
-    await Promise.all([next(), next(), next()])
+    await Promise.all(mistakes.filter((m) => m[1] === name).map(async ([what, , change, says]) => {
+      const r = await look(await page(name, change))
+      if (r.code === 0 || !says.test(r.err)) missed.push(`${what}: ${r.out}${r.err}`)
+      else if (process.env.SHOW) console.log(`${what}: ${r.err.trim().split('\n').at(-1)!.slice(-260)}`)
+    }))
     expect(missed).toEqual([])
   }, 900_000) // a busy machine takes its time
 })

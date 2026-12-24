@@ -12,8 +12,9 @@ namespace given.english
 
 @derive(Copy, Eq)
 enum Kind { Text, Heading, List, Row, Form, Part, Header, Main, Nav, Tick, Choose, Type, Press, Link, Alert }
-/// `on`: a box that is ticked, or something said that can wait.
-struct Found { kind: Kind, up: i64, text: str, names: Vec<str>, by: i64, level: i64, value: str, options: Vec<str>, on: bool, off: bool, bad: bool, heard: bool, box: Rect }
+/// `on`: a box that is ticked, something said that can wait, a form that opened over the page, a button that sends one, or the link to where
+/// someone is. `loose`: boxes and buttons that are only near each other, and in no form.
+struct Found { kind: Kind, up: i64, text: str, names: Vec<str>, by: i64, level: i64, value: str, options: Vec<str>, on: bool, off: bool, bad: bool, heard: bool, loose: bool, box: Rect }
 /// Left, top, right and bottom.
 @derive(Copy)
 struct Rect { l: i64 = 0, t: i64 = 0, r: i64 = 0, b: i64 = 0 }
@@ -24,16 +25,23 @@ enum Wanted {
     Title { text: str },
     Section { title: str, of: Vec<Wanted> },
     Words { text: str },
-    Fact { label: str, value: Vec<str> },
+    Fact { label: str, value: Vec<str>, to: str },
     Links { titles: Vec<str> },
-    Form { title: str, boxes: Vec<WantedBox> },
+    Pages { links: Vec<(str, str, bool)> }, // what each is called, where it goes, and whether someone is there
+    Home { label: str, to: str }, // a link to where someone can go on from, called anything if nothing is said
+    Own { of: Vec<Wanted> }, // what the page of a thing says about that, which no sentence puts anywhere
+    Controls { boxes: Vec<WantedBox>, buttons: Vec<str> }, // by themselves
+    Form { title: str, boxes: Vec<WantedBox>, button: str },
+    Opened { boxes: Vec<WantedBox>, button: str }, // a form that someone has opened over the page
+    Question { says: Vec<str> }, // whether to remove these, which is over the page
     List { title: str, lines: Vec<WantedLine> },
     Button { label: str },
     Link { label: str, to: str },
 }
 /// `blank`: nobody has been here yet, so it may be empty or say that something has to be chosen.
 struct WantedBox { kind: Kind, label: str, value: str, options: Vec<str>, blank: bool = false }
-struct WantedLine { name: str, columns: Vec<(str, Vec<str>)>, boxes: Vec<WantedBox>, buttons: Vec<str> }
+/// `links`: what leads to the page of something, and where that is.
+struct WantedLine { name: str, columns: Vec<(str, Vec<str>)>, boxes: Vec<WantedBox>, buttons: Vec<str>, links: Vec<(str, str)> = [] }
 
 /// 1234 is also 1,234 and 1 234, and a minus can be a real one. None at all is anything: more than a page can count to exactly.
 fn ways_of_number(n: i64) -> Vec<str> {
@@ -72,7 +80,7 @@ priv fn found_in(v: std.json.Value) -> Found fails { given.Odd } {
     let to = given.maybe_text(v, "to")?
     Found {
         kind, up: maybe_number(v, "up", -1)?, text: given.maybe_text(v, "text")? ?? "", names: maybe_texts(v, "names")?, by: maybe_number(v, "by", -1)?, level: maybe_number(v, "level", 0)?,
-        value: to ?? (given.maybe_text(v, "value")? ?? ""), options: maybe_texts(v, "options")?, on: maybe_truth(v, "on")? || maybe_truth(v, "polite")?, off: maybe_truth(v, "off")?, bad: maybe_truth(v, "bad")?, heard: maybe_truth(v, "heard")?
+        value: to ?? (given.maybe_text(v, "value")? ?? ""), options: maybe_texts(v, "options")?, on: maybe_truth(v, "on")? || maybe_truth(v, "polite")? || maybe_truth(v, "open")? || maybe_truth(v, "sends")? || maybe_truth(v, "here")?, off: maybe_truth(v, "off")?, bad: maybe_truth(v, "bad")?, heard: maybe_truth(v, "heard")?, loose: maybe_truth(v, "loose")?
         box: if given.member(v, "box") is .Some(x) { rect_in(x)? } else { Rect {} }
     }
 }
@@ -234,6 +242,14 @@ fn Extras.wrong(e: Extras) -> Option<str> {
 // ---- finding the parts
 
 priv fn OnPage.within(x: OnPage, i: u64, k: Kind) -> bool { let at = x.all[i].up; while at >= 0 { if x.all[at.to_u64()].kind == k { return true }; at = x.all[at.to_u64()].up }; false }
+/// In a form, and not only near other boxes and buttons.
+priv fn OnPage.in_form(x: OnPage, i: u64) -> bool { let at = x.all[i].up; while at >= 0 { let u = at.to_u64(); if x.all[u].kind == .Form && !x.all[u].loose { return true }; at = x.all[u].up }; false }
+/// Whether what is called this, from one part up to another, is a link to there.
+priv fn OnPage.leads(x: OnPage, from: u64, to: u64, name: str, address: str) -> Option<str> {
+    let some = span(from, to).filter { i => x.all[i].kind == .Link && same_name(x.all[i].text, name) }
+    if (some.any { i => x.all[i].value == address }) { return .None }
+    .Some(if some.is_empty() { "\"$name\" should be a link to $address" } else { "the link \"$name\" should go to $address, and goes to ${x.all[some[0]].value}" })
+}
 priv fn OnPage.under(x: OnPage, i: u64, of: u64) -> bool { let at = x.all[i].up; while at >= 0 { if at.to_u64() == of { return true }; at = x.all[at.to_u64()].up }; false }
 priv fn is_box(k: Kind) -> bool { k == .Tick || k == .Choose || k == .Type }
 priv fn Found.called(f: Found, name: str) -> bool { f.names.any { n => same_name(n, name) } || (!f.text.is_empty() && same_name(f.text, name)) }
@@ -275,7 +291,7 @@ priv fn Found.shown(f: Found) -> str { if !f.text.is_empty() { "\"${f.text}\"" }
 priv fn Wanted.called(m: Wanted) -> str {
     match m {
         .Header { .. } => "the header", .Title { text } => "\"$text\"", .Section { title, .. } => "the section \"$title\"", .Words { text } => "\"$text\"", .Fact { label, .. } => "\"$label\""
-        .Links { .. } => "the links to the sections", .Form { title, .. } => "the form \"$title\"", .List { title, .. } => "the list \"$title\"", .Button { label } => "the button \"$label\"", .Link { label, .. } => "the link \"$label\""
+        .Links { .. } => "the links to the sections", .Pages { .. } => "the links to the pages", .Home { to, .. } => "the link to $to", .Own { .. } | .Controls { .. } => "what can be done with it", .Question { .. } => "the question", .Form { title, .. } => "the form \"$title\"", .Opened { .. } => "the form that opens", .List { title, .. } => "the list \"$title\"", .Button { label } => "the button \"$label\"", .Link { label, .. } => "the link \"$label\""
     }
 }
 priv fn OnPage.parts(mut x: OnPage, parts: Vec<Wanted>, mut s: Scope, facts: Vec<str>) -> Option<str> {
@@ -347,8 +363,13 @@ priv fn OnPage.part(mut x: OnPage, m: Wanted, mut s: Scope, facts: Vec<str>) -> 
             x.boxes.push(x.all[x.part_at(p.0)].box)
             s.from = x.part_at(p.0)
         }
-        .Fact { label, value } => match x.pair(x.at[s.from], x.at[s.to], label, value) {
-            .At { from } => { let i = x.part_at(from); x.boxes.push(x.all[i].box); s.from = i }
+        .Fact { label, value, to } => match x.pair(x.at[s.from], x.at[s.to], label, value) {
+            .At { from } => {
+                if !to.is_empty() { if x.leads(s.from, s.to, value[0], to) is .Some(why) { return .Some(why) } }
+                let i = x.part_at(from)
+                x.boxes.push(x.all[i].box)
+                s.from = i
+            }
             .Wrong { why } => return .Some(why)
         }
         .Links { titles } => {
@@ -361,6 +382,41 @@ priv fn OnPage.part(mut x: OnPage, m: Wanted, mut s: Scope, facts: Vec<str>) -> 
                 s.from = i
             }
             x.boxes.push(box ?? Rect {})
+        }
+        .Pages { links } => {
+            let box: Option<Rect> = .None
+            for l in links {
+                let .Some(i) = x.next(s, .Link, l.0) else { return .Some("there should be a link to the page \"${l.0}\"") }
+                if x.all[i].value != l.1 { return .Some("the link to the page \"${l.0}\" should go to ${l.1}, and goes to ${x.all[i].value}") }
+                if x.all[i].on != l.2 { return .Some(if l.2 { "nothing tells a screen reader that someone is on the page \"${l.0}\": its link needs aria-current=\"page\"" } else { "the link to the page \"${l.0}\" says that someone is there, and they aren't" }) }
+                x.used[i] = true
+                x.wipe((x.at[i], x.at[x.stop[i]]))
+                box = .Some(if box is .Some(b) { b.with(x.all[i].box) } else { x.all[i].box })
+                s.from = i
+            }
+            x.boxes.push(box ?? Rect {})
+        }
+        .Home { label, to } => {
+            let .Some(i) = span(s.from, s.to).find({ i => x.all[i].kind == .Link && !x.used[i] && x.all[i].value == to && (label.is_empty() || same_name(x.all[i].text, label)) }) else { return .Some(if label.is_empty() { "there should be a link to $to, to go on from" } else { "\"$label\" should be a link to $to" }) }
+            x.used[i] = true
+            x.wipe((x.at[i], x.at[x.stop[i]]))
+            s.from = i
+        }
+        .Own { of } => {
+            let many = x.boxes.len()
+            let in_it = Scope { from: s.from, to: s.to, called: s.called.clone() }
+            if x.parts(of, mut in_it, facts) is .Some(why) { return .Some(why) }
+            x.boxes.truncate(many)
+            s.from = in_it.from
+        }
+        .Controls { boxes, buttons } => {
+            let alone = span(s.from, s.to).filter { i => !x.used[i] && !x.within(i, .Row) && !x.in_form(i) }
+            for b in boxes { if x.box_of(alone, b) is .Some(why) { return .Some(why) } }
+            for b in buttons {
+                let .Some(i) = x.named(alone.filter { i => x.all[i].kind == .Press && !x.used[i] }, b) else { return .Some("there should be a button \"$b\"") }
+                if x.all[i].off { return .Some("the button \"$b\" can't be pressed") }
+                x.used[i] = true
+            }
         }
         .Link { label, to } => {
             let .Some(i) = span(s.from, s.to).find({ i => x.all[i].kind == .Link && !x.used[i] && same_name(x.all[i].text, label) && x.all[i].value == to }) else {
@@ -379,21 +435,58 @@ priv fn OnPage.part(mut x: OnPage, m: Wanted, mut s: Scope, facts: Vec<str>) -> 
             x.boxes.push(x.all[i].box)
             s.from = i
         }
-        .Form { title, boxes } => {
+        .Form { title, boxes, button } => {
             let of = span(s.from, s.to).filter { i => x.all[i].kind == .Form && !x.used[i] }
-            let .Some(f) = of.find({ i => x.all[i].called(title) || span(i, x.stop[i]).any { k => x.all[k].kind == .Press && x.under(k, i) && x.all[k].called(title) } }) else { return .Some("there is no form \"$title\": what is filled in, with a button, has to be in a <form> or kept together, and either that or its button is called \"$title\"") }
+            let .Some(f) = of.find({ i => x.all[i].called(title) || span(i, x.stop[i]).any { k => x.all[k].kind == .Press && x.under(k, i) && x.all[k].called(button) } }) else { return .Some("there is no form \"$title\": what is filled in, with a button, has to be in a <form> or kept together, and either that or its button is called \"$title\"") }
             x.used[f] = true
             for b in boxes { if x.box(f, b) is .Some(why) { return .Some("in the form \"$title\", $why") } }
             let buttons = span(f, x.stop[f]).filter { k => x.all[k].kind == .Press && x.under(k, f) }
             if buttons.is_empty() { return .Some("the form \"$title\" has no button") }
-            x.used[x.named(buttons, title) ?? buttons[buttons.len() - 1]] = true
+            x.used[x.named(buttons, button) ?? buttons[buttons.len() - 1]] = true
+            for k in buttons { if closes(x.all[k].names) { x.used[k] = true } } // it lets go of what was typed
             x.boxes.push(x.all[f].box)
             s.from = x.stop[f]
+        }
+        .Opened { boxes, button } => {
+            let .Some(f) = x.open() else { return .Some(NOT_OPEN) }
+            x.used[f] = true
+            let called = if x.all[f].names.is_empty() { "" } else { x.all[f].names[0].clone() }
+            if called.is_empty() { return .Some("the form that opens has no name, so nobody who can't see it knows what it is for") }
+            if x.find(x.at[f], x.at[x.stop[f]], called, false) is .Some(t) { x.wipe(t) }
+            for b in boxes { if x.box(f, b) is .Some(why) { return .Some("in the form \"$called\", $why") } }
+            // One button to save it, and any that only close it.
+            let buttons = span(f, x.stop[f]).filter { k => x.all[k].kind == .Press && x.under(k, f) }
+            let found = x.named(buttons, button)
+            if found.is_none() { found = buttons.find { k => x.all[k].on } }
+            let rest = buttons.filter { k => !closes(x.all[k].names) }
+            if found.is_none() && rest.len() == 1 { found = .Some(rest[0]) }
+            let .Some(save) = found else { return .Some("the form \"$called\" has no button to ${if button == "Save" { "save" } else { "send" }} it") }
+            x.used[save] = true
+            for k in buttons { if closes(x.all[k].names) { x.used[k] = true } }
+        }
+        .Question { says } => {
+            let .Some(f) = x.open() else { return .Some("nobody is asked before ${std.text.join(says, " and ")} is removed: role=\"alertdialog\"") }
+            x.used[f] = true
+            let told = "${std.text.join(x.all[f].names, " ")} ${x.words(x.at[f], x.at[x.stop[f]])}"
+            for w in says { if !std.text.contains(told, w) { return .Some("the question should say that $w would be removed, and says \"${as_shown(told)}\"") } }
+            let buttons = span(f, x.stop[f]).filter { k => x.all[k].kind == .Press }
+            let .Some(no) = buttons.find({ k => closes(x.all[k].names) }) else { return .Some("the question has no button to leave it as it is, such as \"Cancel\"") }
+            let .Some(yes) = x.named(buttons, REMOVE) else { return .Some("the question has no button \"$REMOVE\"") }
+            if yes < no { return .Some("what does nothing has to come before \"$REMOVE\", so that pressing Enter twice removes nothing") }
+            for k in buttons { if k == yes || closes(x.all[k].names) { x.used[k] = true } }
+            x.wipe((x.at[f], x.at[x.stop[f]]))
         }
         .List { title, lines } => return x.list(title, lines, mut s, facts)
     }
     .None
 }
+/// What says yes to removing something.
+const REMOVE: str = "Remove"
+/// What is open over the page.
+priv fn OnPage.open(x: OnPage) -> Option<u64> { span(0, x.all.len()).find { i => x.all[i].kind == .Form && x.all[i].on } }
+const NOT_OPEN: str = "no form is open: what opens over a page has to be a <dialog>, or have role=\"dialog\""
+/// Whether a button is for leaving something as it was.
+priv fn closes(names: Vec<str>) -> bool { names.any { n => ["Cancel", "Close", "Back", "Discard", "Dismiss", "\u{d7}"].any { w => same_name(w, n) } } }
 fn Rect.with(a: Rect, b: Rect) -> Rect { Rect { l: std.num.min(a.l, b.l), t: std.num.min(a.t, b.t), r: std.num.max(a.r, b.r), b: std.num.max(a.b, b.b) } }
 
 priv fn OnPage.list(mut x: OnPage, title: str, lines: Vec<WantedLine>, mut s: Scope, facts: Vec<str>) -> Option<str> {
@@ -439,6 +532,7 @@ priv fn OnPage.line(mut x: OnPage, row: u64, want: WantedLine, title: str, facts
         let .Some(p) = x.find_seen(from, to, want.name) else { return .Some("it should say \"${want.name}\" by itself") }
         x.wipe(p)
     }
+    for l in want.links { if x.leads(row, x.stop[row], l.0, l.1) is .Some(why) { return .Some(why) }; while x.find(from, to, l.0, false) is .Some(p) { x.wipe(p) } }
     for b in want.boxes { if x.box(row, b) is .Some(why) { return .Some(why) } }
     for b in want.buttons {
         let .Some(i) = x.named(span(row, x.stop[row]).filter { i => x.all[i].kind == .Press && !x.used[i] && x.under(i, row) }, b) else { return .Some("there should be a button \"$b\"") }
@@ -458,8 +552,9 @@ priv fn OnPage.line(mut x: OnPage, row: u64, want: WantedLine, title: str, facts
 }
 
 priv fn does(k: Kind) -> str { match k { .Tick => "to tick", .Choose => "to choose from", _ => "to type in" } }
-priv fn OnPage.box(mut x: OnPage, of: u64, want: WantedBox) -> Option<str> {
-    let some = span(of, x.stop[of]).filter { i => is_box(x.all[i].kind) && !x.used[i] && x.under(i, of) }
+priv fn OnPage.box(mut x: OnPage, of: u64, want: WantedBox) -> Option<str> { x.box_of(span(of, x.stop[of]).filter { i => x.under(i, of) }, want) }
+priv fn OnPage.box_of(mut x: OnPage, among: Vec<u64>, want: WantedBox) -> Option<str> {
+    let some = among.filter { i => is_box(x.all[i].kind) && !x.used[i] }
     let .Some(i) = x.named(some, want.label) else {
         if (some.any { i => x.all[i].names.is_empty() || x.all[i].names[0].is_empty() }) { return .Some("there is a box without a label, and none called \"${want.label}\"") }
         return .Some("there should be a box \"${want.label}\"")

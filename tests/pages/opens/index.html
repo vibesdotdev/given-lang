@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Notes</title>
+<style>
+  body { font: 16px/1.5 system-ui; margin: 1rem; overflow-wrap: anywhere }
+  article { border-left: 4px solid; padding-left: 1rem; margin: 1rem 0 }
+  .behind { position: fixed; inset: 0; display: grid; place-items: center; background: rgb(0 0 0 / .6) }
+  .behind[hidden] { display: none }
+  .sheet { box-sizing: border-box; width: min(100%, 24rem); max-height: 100%; overflow: auto; padding: 1rem; background: #fff }
+  .sheet label { display: block; margin: .5rem 0 }
+  .sheet input:not([type=checkbox]) { display: block; box-sizing: border-box; width: 100% }
+</style>
+<main>
+  <h1>Notes</h1>
+  <h2>Notes</h2>
+  <p role="alert" id="told"></p>
+  <div id="notes"></div>
+</main>
+<div class="behind" id="behind" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="what">
+    <button type="button" id="x" aria-label="Close">×</button>
+    <h2 id="what">Edit note</h2>
+    <div role="alert" id="why"></div>
+    <label>Title <input id="title"></label>
+    <label>Pages <input id="pages" type="number" step="1" required></label>
+    <fieldset><legend>Kind</legend><label><input type="radio" name="kind" value="idea"> idea</label><label><input type="radio" name="kind" value="plan"> plan</label></fieldset>
+    <label><input type="checkbox" id="done"> Done</label>
+    <button type="button" id="save">Save note</button> <button type="button" id="cancel">Cancel</button>
+  </div>
+</div>
+<script type="module">
+  import { safe } from './draw.js'
+  const $ = (id) => document.getElementById(id)
+  let notes = []
+  let on // the one that is being changed
+  const kind = () => document.querySelector('[name=kind]:checked')?.value
+  const draw = () => {
+    $('notes').innerHTML = notes.map((n) => `<article><h3>${safe(n.title)}</h3><p>Pages: ${n.pages}</p><p>Kind: ${n.kind}</p><p>Done: ${n.done ? 'yes' : 'no'}</p><button data-id="${n.id}" aria-label="Change ${safe(n.title)}">Change</button></article>`).join('')
+  }
+  /** Says why not, where whoever is there can see it: in what is open, or on the page. */
+  const tell = (no) => { $('why').textContent = on ? no : ''; $('told').textContent = on ? '' : no }
+  const close = () => { const { id } = on; on = undefined; $('behind').hidden = true; tell(''); document.querySelector(`[data-id="${id}"]`)?.focus() }
+  $('notes').onclick = ({ target }) => {
+    on = notes.find((n) => n.id === +target.dataset.id)
+    if (!on) return
+    tell('')
+    $('title').value = on.title
+    $('pages').value = on.pages
+    $('done').checked = on.done
+    document.querySelector(`[value=${on.kind}]`).checked = true
+    $('behind').hidden = false
+    $('title').focus()
+  }
+  /** Keeps these instead, unless a rule says no, and then why. */
+  const keep = (next) => {
+    if (next.some((n) => n.done && n.pages === 0)) return "There can't be a note that is done and whose pages are 0."
+    notes = next
+    draw()
+    return ''
+  }
+  const set = (id, more) => keep(notes.map((n) => (n.id === id ? { ...n, ...more } : n)))
+  const save = () => {
+    if (!$('pages').reportValidity()) return
+    const no = set(on.id, { title: $('title').value, pages: $('pages').valueAsNumber, kind: kind(), done: $('done').checked })
+    tell(no)
+    if (!no) close()
+  }
+  $('save').onclick = save
+  $('cancel').onclick = $('x').onclick = close
+  $('behind').onkeydown = (e) => { if (e.key === 'Escape') close() }
+  window.given = {
+    be(world) { tell(''); notes = structuredClone(world.notes); draw() },
+    now: () => ({ world: { notes } }),
+    change(a) {
+      let id = 1
+      while (notes.some((n) => n.id === id)) id++
+      tell(a.do === 'set' ? set(a.id, a.with) : keep(a.do === 'remove' ? notes.filter((n) => n.id !== a.id) : [...notes, { id, ...a.row }]))
+    },
+  }
+</script>
+</html>

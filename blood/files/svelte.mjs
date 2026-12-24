@@ -77,7 +77,7 @@ function given(logic, names, again) {
       else if (window.clocks[a.every]) window.clocks[a.every]() // what the page itself started, so one that forgot to is noticed
       else throw new Error('Nothing on this page follows the time.')
     },
-    again,
+    ...(again ? { again } : {}),
   }
 }
 
@@ -86,17 +86,18 @@ function served(dir, names, svelte, compile) {
   const inside = (code, path) => code.replace(/(\bfrom\s*|\bimport\s*)(['"])([^'"./][^'"]*)\2/g, (all, before, q, name) => { const at = found(name, path, svelte); return at ? `${before}${q}${pathOf(at)}${q}` : all })
   const pathOf = (file) => `/${encodeURI(file.replaceAll('\\', '/').replace(/^\//, ''))}`
   const fileOf = (path) => (process.platform === 'win32' ? decodeURI(path).slice(1) : decodeURI(path))
+  // What someone typed outlives its page there, so only opening the app again lets go of it.
   const start = `
 import { mount, unmount } from 'svelte'
 import App from '${pathOf(join(dir, 'App.svelte'))}'
 import * as logic from '${pathOf(join(dir, 'logic/index'))}'
 const show = () => mount(App, { target: document.body })
 let app = show()
-window.given = (${given})(logic, ${JSON.stringify(names)}, () => { unmount(app); clocks.length = 0; app = show() })`
+window.given = (${given})(logic, ${JSON.stringify(names)}, ${existsSync(join(dir, 'kept.ts')) ? 'undefined' : '() => { unmount(app); clocks.length = 0; app = show() }'})`
   // Time goes by when it is told to.
   const page = () => `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>page</title><script>const clocks = []; window.clocks = clocks; window.setInterval = (run) => clocks.push(run)</script><body><script type="module">${inside(start, join(dir, 'App.svelte'))}</script></body>`
-  return (pathname) => {
-    if (pathname === '/') return ['text/html', page()]
+  return (pathname, whole) => {
+    if (pathname === '/' || whole) return ['text/html', page()]
     const asked = fileOf(pathname)
     const path = [asked, `${asked}.ts`, `${asked}.js`].find((p) => /\.\w+$/.test(p) && existsSync(p))
     if (!path) return undefined
@@ -116,6 +117,7 @@ export function main(names, port, from) {
   const give = served(dir, names, svelte, module.createRequire(join(dir, 'page.js'))(join(svelte, 'compiler/index.js')).compile)
   createServer((asked, answer) => {
     const say = (code, type, text) => { answer.writeHead(code, { 'content-type': `${type}; charset=utf-8` }); answer.end(text) }
-    try { const given = give(new URL(asked.url, 'http://x').pathname); if (given) say(200, ...given); else say(404, 'text/plain', '') } catch (e) { say(500, 'text/plain', e.message) }
+    // Every address of the app is the app.
+    try { const given = give(new URL(asked.url, 'http://x').pathname, asked.headers['sec-fetch-dest'] === 'document'); if (given) say(200, ...given); else say(404, 'text/plain', '') } catch (e) { say(500, 'text/plain', e.message) }
   }).listen(port, '127.0.0.1')
 }

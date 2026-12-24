@@ -94,7 +94,7 @@ fn Telling.pages(mut d: Telling, all: Vec<Address>, start: u64) -> Vec<given.pat
             let edits: Vec<given.patterns.Fact> = []
             let forms = s.edits()
             for e in forms { if e.0 is .Edit { set, .. } { if s.table(set).name == t.name {
-                let one = s.edit_fact(e.0, e.1, forms)
+                let one = s.edit_fact(e.0, e.1)
                 one.push(("only", s.only_fact(set, t.plural, t)))
                 if set != t.plural { onlys.push(set.clone()) }
                 edits.push(.Of(one))
