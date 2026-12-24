@@ -52,6 +52,7 @@ fn Way.titled(mut w: Way) fails { Trouble } {
 /// "A card's notes can have multiple lines", "the notes of a card should be long", "let the notes of a card be more than one line"
 fn Way.many_lines(mut w: Way) fails { Trouble } {
     let start = w.i
+    w.must(w.end > start)?
     w.must(w.toks[w.end - 1].t == "lines" || w.toks[w.end - 1].t == "line" || w.toks[w.end - 1].t == "paragraphs" || (w.toks.any { x => !x.quoted && among(x.t, "long longer multiline multi-line") }))?
     let way = w.pick(3)
     let t: u64 = 0

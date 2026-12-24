@@ -257,7 +257,7 @@ describe.skipIf(!open)('in a browser', () => {
 
   // Each of these is a mistake that still compiles, and that comparing the logic underneath can't see.
   const mistakes: [string, string, string | RegExp, string][] = [
-    ['shows another field', 'People.svelte', '{person.birthday}</dd>', '{person.role}</dd>'],
+    ['shows another field', 'People.svelte', '{inWords(person.birthday)}', '{person.role}'],
     ['calls a column something else', 'People.svelte', '<dt>Birthday</dt>', '<dt>Role</dt>'],
     ['leaves a column out', 'People.svelte', /<div><dt>Team.*\n/, ''],
     ['counts all of them', 'Teams.svelte', /\.filter\(\(x\) => x\.team === team\.id\)/, ''],
