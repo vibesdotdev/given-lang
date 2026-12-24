@@ -11,6 +11,12 @@
 
   let { which }: { which: string } = $props()
   const «safe camel thing» = $derived($«show all as list».find((x) => «bring "isAt" from "pages"»(«bring camel called from "addresses"», x, which)))
+  let was: { id: number; name: string } | undefined
+  let going = $state(false) // whoever removed it is on the way to another page
+  $effect.pre(() => {
+    if («safe camel thing») was = { id: «safe camel thing».id, name: «show calling» }
+    else going = «bring "leaves" from "pages"»(was && !$«show all as list».some((x) => x.id === was!.id) ? was.name : '', '«attr back.at»')
+  })
 </script>
 
 <svelte:head>
@@ -38,6 +44,6 @@
 «each p in parts»
 «show p as part»
 «end»
-{:else}
+{:else if !going}
 <Nowhere title="There is no «html thing» {which}." to="«attr back.at»" name="«attr back.name»" app="«attr page.title»" />
 {/if}

@@ -78,7 +78,8 @@ These go without saying, because a page without them would be broken:
 
 | | |
 |---|---|
-| **the thing is gone, or never was** | "There is no issue 7." The address stays as it was, and there is a link to the first page with a list of issues. That is also what is seen by whoever is looking when it is removed, and by whoever removed it. If it comes back, so does the page. |
+| **the thing is gone, or never was** | "There is no issue 7." The address stays as it was, and there is a link to the first page with a list of issues. That is also what is seen by whoever is looking when somebody else removes it. If it comes back, so does the page. |
+| **they removed it themselves, on its page** | Where they came from in the app, or that page with the list when they came straight to the address. "“Broken link” was removed." is said there once, for a screen reader too. Back doesn't lead to what is gone. |
 | **they may not see it** | The same words. A page that said "you may not see issue 7" would say that there is one. |
 | **nothing is at that address** | "There is nothing at this address." With a link to "/". |
 | **they follow a link** | The page starts at its top. The keyboard and a screen reader go on from its heading. What was refused before isn't shown any more. |

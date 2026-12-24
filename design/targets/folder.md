@@ -31,6 +31,7 @@ A key that means nothing is refused too, as a misspelt one would otherwise do no
 | `keeps` | what a server can keep things in: `["sqlite"]`. Has to be there with `serving` |
 | `on` | what it builds on, from which version, and in which folder that is written |
 | `patterns` | `"patterns"`: the folder its patterns are in |
+| `ways` | how it can show a list besides as a list: `{ "component.list": ["cards", "table"] }`, which the patterns component.list.cards and component.list.table then write. A sentence that asks for another is refused, unless whoever makes the app has a pattern for it: see [looks](../looks/README.md) |
 | `files` | what it writes. `write` is the name, which can have gaps. `by` is the pattern that writes it, or `copy` the file that it is. `each`: one for each of a list. `if`: only when there is such a thing |
 | `program` | what is asked `"generate"` when there are no patterns, and `"try"` always, as [DESIGN.md](../../DESIGN.md#targets-from-anywhere) says. It starts with something installed: `["node", "./try.mjs"]` |
 | `tell` | a pattern whose text goes to the program as `"told"` with every `"try"`, such as what the written code calls things |

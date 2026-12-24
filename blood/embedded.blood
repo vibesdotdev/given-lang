@@ -1221,7 +1221,7 @@ pub const TARGET_2: str = r#"/*
  * How a form that opens looks until you say otherwise. It is yours to change or to empty, as page.css is.
  */
 @layer given {
-  dialog { box-sizing: border-box; width: min(32rem, 100% - 2rem); max-height: calc(100dvh - 2rem); overflow: auto; padding: 1.25rem; border: 1px solid var(--edge, GrayText); border-radius: .5rem; background: var(--paper, Canvas); color: var(--ink, CanvasText); overflow-wrap: anywhere; }
+  dialog { box-sizing: border-box; width: min(32rem, 100% - 2rem); max-height: calc(100dvh - 2rem); overflow: auto; padding: 1.25rem; border: 1px solid var(--edge, GrayText); border-radius: .5rem; background: var(--paper, Canvas); color: var(--ink, CanvasText); overflow-wrap: anywhere; text-align: start; }
   dialog::backdrop { background: rgb(0 0 0 / .45); }
   dialog p { margin: 0 0 1rem; }
   dialog p:first-child { font-size: 1.125rem; font-weight: 600; }
@@ -1288,6 +1288,11 @@ pub const TARGET_5: str = r#"/*
   .beside { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: inherit; align-items: start; grid-column: 1 / -1; }
   .beside > * { margin: 0; min-width: 0; }
   .below { grid-column-start: 1; }
+
+  /* Cards and tables take the room there is, and their lines take each other's place on a phone. */
+  main:has(.wide.wide) { max-width: 76rem; }
+  .wide.wide { max-width: none; min-width: 0; container-type: inline-size; }
+  main > .wide.wide, .group > .wide.wide { grid-column: 1 / -1; }
 }
 "#
 
@@ -1304,6 +1309,8 @@ pub const TARGET_6: str = r#"/*
     --quiet: light-dark(#5b5e63, #a9acb1);
     --line: light-dark(#dcdde0, #35373b);
     --edge: light-dark(#80848a, #7d8187);
+    --card: light-dark(#ffffff, #1f2123);
+    --corner: .375rem;
     --button: light-dark(#f3f4f5, #26282b);
     --strong: light-dark(#1f5aa8, #9cc3f5);
     --on-strong: light-dark(#ffffff, #10233a);
@@ -1359,7 +1366,7 @@ pub const TARGET_6: str = r#"/*
   form label { flex: 1 1 12rem; max-width: 26rem; display: grid; gap: .25rem; }
   li label { display: inline-flex; align-items: center; gap: .5rem; }
   label:has([type='checkbox']) { flex: none; display: inline-flex; align-items: center; gap: .5rem; min-height: 2.5rem; }
-  button, input, select { box-sizing: border-box; min-height: 2.5rem; min-width: 0; max-width: 100%; border: 1px solid var(--edge); border-radius: .375rem; padding: .375rem .75rem; background: var(--paper); color: inherit; font: inherit; }
+  button, input, select { box-sizing: border-box; min-height: 2.5rem; min-width: 0; max-width: 100%; border: 1px solid var(--edge); border-radius: var(--corner); padding: .375rem .75rem; background: var(--paper); color: inherit; font: inherit; }
   button { background: var(--button); cursor: pointer; }
   button:hover { border-color: currentColor; }
   form button { background: var(--strong); border-color: var(--strong); color: var(--on-strong); font-weight: 600; }
@@ -1372,7 +1379,7 @@ pub const TARGET_6: str = r#"/*
   @media (pointer: coarse) { button, input, select, label:has([type='checkbox']), nav a, p > a { min-height: 2.75rem; } }
 
   /* Why something was refused stays in view, wherever on the page it was asked for. */
-  [role='alert']:not(:empty) { position: sticky; bottom: 1rem; padding: .75rem 1rem; border: 1px solid var(--wrong); border-radius: .375rem; background: var(--on-wrong); color: var(--wrong); }
+  [role='alert']:not(:empty) { position: sticky; bottom: 1rem; padding: .75rem 1rem; border: 1px solid var(--wrong); border-radius: var(--corner); background: var(--on-wrong); color: var(--wrong); }
 }
 "#
 
@@ -1397,7 +1404,7 @@ export function keepPlace(page: HTMLElement) {
   let was: { control: HTMLElement; item: Element; list: Element; at: number } | undefined
   const note = ({ target }: FocusEvent) => {
     const control = target as HTMLElement
-    const item = control.closest('li')
+    const item = control.closest('li, tr')
     const list = item?.parentElement
     was = item && list ? { control, item, list, at: [...list.children].indexOf(item) } : undefined
   }
@@ -1407,7 +1414,7 @@ export function keepPlace(page: HTMLElement) {
     if (control.isConnected) return control.focus()
     const next = item.isConnected ? item : list.children[Math.min(at, list.children.length - 1)]
     const all = [...(next?.querySelectorAll<HTMLElement>(CONTROLS) ?? [])]
-    const heading = list.parentElement?.querySelector<HTMLElement>('h2, h3')
+    const heading = list.closest('section')?.querySelector<HTMLElement>('h2, h3')
     if (heading) heading.tabIndex = -1
     ;(all.find((x) => x.textContent === control.textContent && x.tagName === control.tagName) ?? all[0] ?? heading)?.focus()
   })
@@ -1439,6 +1446,8 @@ pub const TARGET_8: str = r#"/* What several pages need beside page.css, and lik
   header:has(~ main) :is(h1, p:first-child) a { color: inherit; text-decoration: none; }
   header:has(~ main) :is(h1, p:first-child) a:hover { text-decoration: underline; }
   nav a[aria-current] { text-decoration: underline; }
+  body > [role='status'] { box-sizing: border-box; max-width: 42rem; margin: 0 auto; padding: 0 clamp(1rem, 5vw, 2rem); }
+  body > [role='status']:not(:empty) { padding-top: 1rem; }
   h1:focus { outline: none; }
   .controls { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; }
   .controls label { display: inline-flex; align-items: center; gap: .5rem; }
@@ -1464,6 +1473,10 @@ let from = '' // where they were before
 let back = false
 let entry = 0
 const heights = new Map<number, number>()
+let doing: ReturnType<typeof setTimeout> | undefined // is somebody pressing or changing something at this moment?
+let going = false // on the way from a page that is gone
+let done = '' // what to say once they are there
+const removed = new Set<string>() // the addresses of what they removed
 const heard = new Set<(p: Place) => void>()
 
 const plain = (path: string) => (path.length > 1 && path.endsWith('/') ? path.slice(0, -1) : path)
@@ -1483,15 +1496,22 @@ export const addressOf = (p: Page, one: object | undefined) => { const x = p.by 
 export const isAt = (p: Page, one: object, which: string) => String((one as Record<string, unknown>)[p.by ?? '']) === which
 
 export const here = { subscribe(run: (p: Place) => void) { heard.add(run); run(place); return () => void heard.delete(run) } }
+let says = ''
+const listening = new Set<(text: string) => void>()
+/** What they have just done, when the page it was done on is gone. */
+export const told = { subscribe(run: (text: string) => void) { listening.add(run); run(says); return () => void listening.delete(run) } }
+function tell(text: string) { says = text; for (const run of listening) run(text) }
 function show(address: string) {
   const next = placeOf(address)
   if (next.path === place.path) return
   from = place.path
   place = next
+  tell('')
   moved = true
   for (const run of heard) run(place)
 }
 
+const DOES = ['click', 'change', 'submit']
 /** Follows the links to pages of the app, and leaves every other to the browser. */
 export function starts(all: Page[], start: Page) {
   pages = all
@@ -1516,17 +1536,21 @@ export function starts(all: Page[], start: Page) {
   const pop = (e: PopStateEvent) => {
     back = true
     entry = e.state?.entry ?? entry
+    going = false
     show(location.pathname)
   }
   const touched = () => { used = true }
+  // What a press leads to has happened by the time the timer goes off. What anyone else does comes after that.
+  const does = () => { tell(''); clearTimeout(doing); doing = setTimeout(() => { doing = undefined }) }
   const scrolled = () => void heights.set(entry, scrollY)
   const leave = () => { history.scrollRestoration = 'auto' } // a reload stays where it was
   document.addEventListener('click', click)
+  for (const what of DOES) document.addEventListener(what, does, true)
   document.addEventListener('focusin', touched)
   addEventListener('popstate', pop)
   addEventListener('scroll', scrolled, { passive: true })
   addEventListener('pagehide', leave)
-  return () => { document.removeEventListener('click', click); document.removeEventListener('focusin', touched); removeEventListener('popstate', pop); removeEventListener('scroll', scrolled); removeEventListener('pagehide', leave) }
+  return () => { document.removeEventListener('click', click); for (const what of DOES) document.removeEventListener(what, does, true); document.removeEventListener('focusin', touched); removeEventListener('popstate', pop); removeEventListener('scroll', scrolled); removeEventListener('pagehide', leave) }
 }
 
 /**
@@ -1534,11 +1558,28 @@ export function starts(all: Page[], start: Page) {
  * link they had followed.
  */
 export function arrived() {
-  if (!moved) return
+  if (!moved || going) return
+  if (done) { tell(done); done = '' }
   const link = back && [...document.querySelectorAll<HTMLAnchorElement>('main a')].find((a) => plain(a.pathname) === from)
   scrollTo(0, back ? heights.get(entry) ?? 0 : 0)
   if (link) link.focus({ preventScroll: true })
   else heading(document.querySelector('h1'))
+}
+/**
+ * Whoever removes what a page is about is done there. They go back to where they came from, or to `to` when they came straight to it,
+ * and hear that it was removed. `name` is what was there until now, or nothing. Says whether they go: anyone else stays, and sees that it is gone.
+ */
+export function leaves(name: string, to: string): boolean {
+  if (name && doing) { removed.add(place.path); done = `“${name}” was removed.` }
+  else if (name || !back || !removed.has(place.path)) return false // Back never leads to it either
+  going = true
+  queueMicrotask(() => {
+    if (entry > 0) return history.back()
+    going = back = false
+    history.replaceState({ entry }, '', to)
+    show(to)
+  })
+  return true
 }
 export function heading(h: HTMLElement | null) {
   if (!h) return
@@ -1608,6 +1649,7 @@ pub const TARGET_11: str = r#"<script lang="ts">
 «if page.header»
 «show page.header as header»
 «end»
+<p role="status">{$«bring "told" from "pages"»}</p>
 {#key $here.path}
 <main {@attach keepPlace}>
   {#if !$here.page}
@@ -1891,8 +1933,70 @@ pub const TARGET_17: str = r#"«show says as about»
 </form>
 "#
 
-/// targets/svelte/patterns/component.list.svelte
+/// targets/svelte/patterns/component.list.cards.svelte
 pub const TARGET_18: str = r#"«show says as about»
+<script lang="ts">
+  «brought»
+  «each c in controls»
+  «if c.kind is "edit"»
+  import «pascal c.called» from './«pascal c.called».svelte'
+  «end»
+  «end»
+  «if of»
+
+  let { of }: { of: number } = $props()
+  «end»
+</script>
+
+<section class="wide«if below» below«end»" aria-labelledby="«id»">
+  <h«level» id="«id»">«html label»</h«level»>
+  <ul role="list" class="cards">
+    {#each $«show list as list»«if of».filter((x) => x.«camel of.by» === of)«end»«if order»«show order as sorted»«end» as «safe camel thing» («safe camel thing».id)}
+    <li>
+      «if first»
+      <strong id="«show row»">«if to»<a href={«bring "addressOf" from "pages"»(«bring camel to.called from "addresses"», «safe camel thing»)}>«show first as naming»</a>«else»«show first as cell»«end»</strong>
+      «end»
+      «if rest»
+      <dl«if not first» id="«show row»"«end»>
+        «each c in rest»
+        <div><dt>«html c.label»</dt> <dd>«show c as linked»</dd></div>
+        «end»
+      </dl>
+      «end»
+      «if controls»
+      <div class="does">
+        «each c in controls»
+        «if c.only»{#if $«show c.only as list».some((x) => x.id === «safe camel thing».id)}«end»«show c as control»«if c.only»{/if}«end»
+        «end»
+      </div>
+      «end»
+    </li>
+    {:else}
+    <li class="nothing">«html page.words.nothing»</li>
+    {/each}
+  </ul>
+</section>
+
+<style>
+  @layer given {
+    .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap: 1rem; border: 0; }
+    /* Not every card has all of these. */
+    .cards :global {
+      > li { display: flex; flex-direction: column; align-items: stretch; gap: .75rem; padding: 1.125rem 1.25rem; border: 1px solid var(--line); border-radius: calc(var(--corner) * 1.5); background: var(--card); }
+      > li > strong { font-size: 1.125rem; line-height: 1.3; }
+      dl { flex: 1; display: grid; align-content: start; gap: .5rem; }
+      dl > div { display: block; }
+      dt { font-size: .8125rem; line-height: 1.4; }
+      .does { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: auto; padding-top: .25rem; }
+      .does > button { flex: 1 1 auto; }
+      > .nothing { grid-column: 1 / -1; border-style: dashed; background: none; }
+    }
+  }
+</style>
+"#
+
+/// targets/svelte/patterns/component.list.svelte
+pub const TARGET_19: str = r#"«show says as about»
 <script lang="ts">
   «brought»
   «each c in controls»
@@ -1932,8 +2036,107 @@ pub const TARGET_18: str = r#"«show says as about»
 </section>
 "#
 
+/// targets/svelte/patterns/component.list.table.svelte
+pub const TARGET_20: str = r#"«show says as about»
+<script lang="ts">
+  «brought»
+  «each c in controls»
+  «if c.kind is "edit"»
+  import «pascal c.called» from './«pascal c.called».svelte'
+  «end»
+  «end»
+  «if of»
+
+  let { of }: { of: number } = $props()
+  «end»
+</script>
+
+<section class="wide«if below» below«end»" aria-labelledby="«id»">
+  <h«level» id="«id»">«html label»</h«level»>
+  <!-- Where it is narrow, these are not drawn as a table, and then only their roles still say that it is one. -->
+  <!-- svelte-ignore a11y_no_redundant_roles -->
+  <table role="table" aria-labelledby="«id»">
+    <thead role="rowgroup">
+      <tr role="row">
+        «if first»
+        <th role="columnheader">«html first.label»</th>
+        «end»
+        «each c in rest»
+        <th role="columnheader"«show c as side»>«html c.label»</th>
+        «end»
+        «if controls»
+        <th role="columnheader"><span class="heard">«html page.words.actions»</span></th>
+        «end»
+      </tr>
+    </thead>
+    <tbody role="rowgroup">
+      {#each $«show list as list»«if of».filter((x) => x.«camel of.by» === of)«end»«if order»«show order as sorted»«end» as «safe camel thing» («safe camel thing».id)}
+      <tr role="row"«if not first» id="«show row»"«end»>
+        «if first»
+        <th role="rowheader" scope="row" id="«show row»">«if to»<a href={«bring "addressOf" from "pages"»(«bring camel to.called from "addresses"», «safe camel thing»)}>«show first as naming»</a>«else»«show first as cell»«end»</th>
+        «end»
+        «each c in rest»
+        <td role="cell"«show c as side»><span class="label">«html c.label»</span> <span>«show c as linked»</span></td>
+        «end»
+        «if controls»
+        <td role="cell" class="does">
+          «each c in controls»
+          «if c.only»{#if $«show c.only as list».some((x) => x.id === «safe camel thing».id)}«end»«show c as control»«if c.only»{/if}«end»
+          «end»
+        </td>
+        «end»
+      </tr>
+      {:else}
+      <tr role="row"><td role="cell" class="nothing" colspan="99">«html page.words.nothing»</td></tr>
+      {/each}
+    </tbody>
+  </table>
+</section>
+
+<style>
+  @layer given {
+    table { width: 100%; border-collapse: collapse; }
+    /* Not every table has all of these. */
+    table :global {
+      th, td { padding: .625rem .75rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
+      :is(th, td):first-child { padding-left: 0; }
+      :is(th, td):last-child { padding-right: 0; }
+      thead th { padding-block: .375rem; color: var(--quiet); font-size: .8125rem; font-weight: 600; vertical-align: bottom; }
+      thead th { overflow-wrap: break-word; }
+      tbody th { font-weight: 600; }
+      .amount { text-align: right; font-variant-numeric: tabular-nums; }
+      .does { text-align: right; }
+      .does button { white-space: nowrap; }
+      .does > :not(dialog) { margin: .125rem 0 .125rem .5rem; }
+      td > span:empty::before { content: '—'; color: var(--quiet); }
+      .label { display: none; }
+      .nothing { border-top: 1px solid var(--line); color: var(--quiet); }
+      .heard { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    }
+    table:has(:global(.nothing)) thead { display: none; }
+
+    /* Too narrow for its columns: each line is by itself, and says what its values are. */
+    @container (max-width: calc(«room» * .55em)) {
+      thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+      table, tbody { display: block; }
+      tbody { border-top: 1px solid var(--line); }
+      table :global {
+        tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(45%); gap: 0 1rem; padding: .75rem 0; border-bottom: 1px solid var(--line); }
+        tbody :is(th, td, .amount) { display: block; grid-column: 1; padding: 0; border: 0; text-align: left; }
+        .label { display: inline; margin-right: .375rem; color: var(--quiet); }
+        /* Beside the rest while there is room, as in a list. */
+        tbody .does { grid-column: 2; grid-row: 1 / span 20; align-self: center; display: flex; flex-direction: column; align-items: stretch; gap: .5rem; }
+        tbody .does:has(> label) { grid-column: 1 / -1; grid-row: auto; flex-flow: row wrap; align-items: center; padding-top: .375rem; }
+        .does > :not(dialog) { margin: 0; }
+        .does button { white-space: normal; }
+      }
+    }
+  }
+</style>
+"#
+
 /// targets/svelte/patterns/component.page.each.svelte
-pub const TARGET_19: str = r#"«show says as about»
+pub const TARGET_21: str = r#"«show says as about»
 <script lang="ts">
   «brought»
   «each x in pieces»
@@ -1946,6 +2149,12 @@ pub const TARGET_19: str = r#"«show says as about»
 
   let { which }: { which: string } = $props()
   const «safe camel thing» = $derived($«show all as list».find((x) => «bring "isAt" from "pages"»(«bring camel called from "addresses"», x, which)))
+  let was: { id: number; name: string } | undefined
+  let going = $state(false) // whoever removed it is on the way to another page
+  $effect.pre(() => {
+    if («safe camel thing») was = { id: «safe camel thing».id, name: «show calling» }
+    else going = «bring "leaves" from "pages"»(was && !$«show all as list».some((x) => x.id === was!.id) ? was.name : '', '«attr back.at»')
+  })
 </script>
 
 <svelte:head>
@@ -1973,13 +2182,13 @@ pub const TARGET_19: str = r#"«show says as about»
 «each p in parts»
 «show p as part»
 «end»
-{:else}
+{:else if !going}
 <Nowhere title="There is no «html thing» {which}." to="«attr back.at»" name="«attr back.name»" app="«attr page.title»" />
 {/if}
 "#
 
 /// targets/svelte/patterns/component.page.svelte
-pub const TARGET_20: str = r#"«if says»
+pub const TARGET_22: str = r#"«if says»
 «show says as about»
 «end»
 <script lang="ts">
@@ -2002,7 +2211,7 @@ pub const TARGET_20: str = r#"«if says»
 "#
 
 /// targets/svelte/patterns/head.svelte
-pub const TARGET_21: str = r#"<svelte:head>
+pub const TARGET_23: str = r#"<svelte:head>
   «if title»
   <title>«html title»</title>
   «end»
@@ -2033,7 +2242,7 @@ pub const TARGET_21: str = r#"<svelte:head>
 "#
 
 /// targets/svelte/patterns/header.svelte
-pub const TARGET_22: str = r#"<header«if stays» class="stays" {@attach keepClear}«end»>
+pub const TARGET_24: str = r#"<header«if stays» class="stays" {@attach keepClear}«end»>
   «show title»
   «each p in parts»
   «show p as part»
@@ -2042,7 +2251,7 @@ pub const TARGET_22: str = r#"<header«if stays» class="stays" {@attach keepCle
 "#
 
 /// targets/svelte/patterns/heads.svelte
-pub const TARGET_23: str = r#"<svelte:head>
+pub const TARGET_25: str = r#"<svelte:head>
   «if about»
   <meta name="description" content="«attr about»" />
   «end»
@@ -2070,7 +2279,7 @@ pub const TARGET_23: str = r#"<svelte:head>
 "#
 
 /// targets/svelte/patterns/part.links.svelte
-pub const TARGET_24: str = r##"«if on»
+pub const TARGET_26: str = r##"«if on»
 {#if $«bring "here" from "pages"».page && [«each p in on»«bring camel p.called from "addresses"»«between», «end»].includes($here.page)}
 «end»
 <nav«show below» aria-label="«attr page.words.sections»">
@@ -2086,7 +2295,7 @@ pub const TARGET_24: str = r##"«if on»
 "##
 
 /// targets/svelte/patterns/part.pages.svelte
-pub const TARGET_25: str = r#"<nav«show below» aria-label="Pages">
+pub const TARGET_27: str = r#"<nav«show below» aria-label="Pages">
   <ul role="list">
     «each l in links»
     <li><a href="«attr l.at»" aria-current={$«bring "here" from "pages"».page === «bring camel l.called from "addresses"» ? 'page' : undefined}>«html l.label»</a></li>
@@ -2096,7 +2305,7 @@ pub const TARGET_25: str = r#"<nav«show below» aria-label="Pages">
 "#
 
 /// targets/svelte/patterns/part.row.svelte
-pub const TARGET_26: str = r#"<div class="beside«if below» below«end»">
+pub const TARGET_28: str = r#"<div class="beside«if below» below«end»">
   «each p in parts»
   «show p as part»
   «end»
@@ -2104,7 +2313,7 @@ pub const TARGET_26: str = r#"<div class="beside«if below» below«end»">
 "#
 
 /// targets/svelte/patterns/part.section.svelte
-pub const TARGET_27: str = r#"<section class="group«if below» below«end»" aria-labelledby="«id»">
+pub const TARGET_29: str = r#"<section class="group«if below» below«end»" aria-labelledby="«id»">
   <h2 id="«id»">«html title»</h2>
   «each p in parts»
   «show p as part»
@@ -2113,7 +2322,7 @@ pub const TARGET_27: str = r#"<section class="group«if below» below«end»" ar
 "#
 
 /// targets/svelte/patterns/run-index.html
-pub const TARGET_28: str = r#"<!doctype html>
+pub const TARGET_30: str = r#"<!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
@@ -2127,7 +2336,7 @@ pub const TARGET_28: str = r#"<!doctype html>
 "#
 
 /// targets/svelte/patterns/run-main.ts
-pub const TARGET_29: str = r#"// Puts the app on the page. This file is yours: once you change it, "given run" leaves it alone.
+pub const TARGET_31: str = r#"// Puts the app on the page. This file is yours: once you change it, "given run" leaves it alone.
 
 import { mount } from 'svelte'
 import App from './«built»/App.svelte'
@@ -2142,7 +2351,7 @@ mount(App, { target: document.body })
 "#
 
 /// targets/svelte/patterns/small.txt
-pub const TARGET_30: str = r#"# How Svelte writes a text that has something in it that it would read as its own.
+pub const TARGET_32: str = r#"# How Svelte writes a text that has something in it that it would read as its own.
 form.html = {"&":"&#38;","<":"&#60;",">":"&#62;","{":"&#123;","}":"&#125;"}
 form.attr = {"&":"&#38;","<":"&#60;",">":"&#62;","{":"&#123;","}":"&#125;","\"":"&#34;"}
 form.comment = {"--":"- -"}
@@ -2190,6 +2399,10 @@ naming.text = {«safe camel thing».«camel name» || `«thing» ${«safe camel 
 naming = «show this as cell»
 sorted.text = .toSorted((a, b) => a.«camel by».localeCompare(b.«camel by»))
 sorted = .toSorted((a, b) => «if down»b.«camel by» - a.«camel by»«else»a.«camel by» - b.«camel by»«end»)
+# Amounts are under each other in a table, to be compared.
+side.number =  class="amount"
+side.count =  class="amount"
+side = «""»
 control.press = <button aria-describedby="«show row»" onclick={() => «if page.confirms»«bring "asks" from "ask"»(() => «show button as button»(«safe camel thing».id))«else»«show button as button»(«safe camel thing».id)«end»}>«html label»</button>
 control.change = «show field as change»
 
@@ -2239,7 +2452,7 @@ typed = «if kind is "number"» type="number" required«else if kind is "date"»
 "#
 
 /// targets/svelte/run/compiles.mjs
-pub const TARGET_31: str = r#"// Can what was written be made into a page? node compiles.mjs svelte
+pub const TARGET_33: str = r#"// Can what was written be made into a page? node compiles.mjs svelte
 // Vite builds it as for publishing, and nothing is written. What is wrong is said, with the file and the line.
 
 import { build } from 'vite'
@@ -2260,7 +2473,7 @@ try {
 "#
 
 /// targets/svelte/run/package-lock.json
-pub const TARGET_32: str = r#"{
+pub const TARGET_34: str = r#"{
   "name": "app",
   "lockfileVersion": 3,
   "requires": true,
@@ -3356,7 +3569,7 @@ pub const TARGET_32: str = r#"{
 "#
 
 /// targets/svelte/run/package.json
-pub const TARGET_33: str = r#"{
+pub const TARGET_35: str = r#"{
   "name": "app",
   "private": true,
   "type": "module",
@@ -3374,7 +3587,7 @@ pub const TARGET_33: str = r#"{
 "#
 
 /// targets/svelte/run/start.mjs
-pub const TARGET_34: str = r#"// Shows the app while it is being made, at the port that "given run" gives it: node start.mjs 5173
+pub const TARGET_36: str = r#"// Shows the app while it is being made, at the port that "given run" gives it: node start.mjs 5173
 // Vite is started from here and not by its own command, because this has to end when "given run" does, however that ended.
 
 import { createServer } from 'vite'
@@ -3385,7 +3598,7 @@ await server.listen()
 "#
 
 /// targets/svelte/run/vite.config.js
-pub const TARGET_35: str = r#"// How the app is run and built. This file is yours: once you change it, "given run" leaves it alone.
+pub const TARGET_37: str = r#"// How the app is run and built. This file is yours: once you change it, "given run" leaves it alone.
 
 import { existsSync, readdirSync } from 'node:fs'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
@@ -3408,13 +3621,14 @@ export default defineConfig({ base, clearScreen: false, plugins: [svelte(), agai
 "#
 
 /// targets/svelte/target.json
-pub const TARGET_36: str = r#"{
+pub const TARGET_38: str = r#"{
   "name": "svelte",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "form": 4,
   "can": ["rules", "pages", "running"],
   "on": { "typescript": { "version": "0.1", "at": "logic" } },
   "patterns": "patterns",
+  "ways": { "component.list": ["cards", "table"] },
   "files": [
     { "write": "«pascal x.called».svelte", "by": "component", "each": "x in page.pieces" },
     { "write": "«pascal e.called».svelte", "by": "component", "each": "e in page.edits" },
@@ -3459,7 +3673,7 @@ pub const TARGET_36: str = r#"{
 "#
 
 /// targets/typescript/files/given.ts
-pub const TARGET_37: str = r#"// The small runtime under generated TypeScript. One change from outside sets off every "whenever"
+pub const TARGET_39: str = r#"// The small runtime under generated TypeScript. One change from outside sets off every "whenever"
 // until nothing more happens. If anything refuses, the whole change is undone.
 
 export type Row = { id: number }
@@ -3880,7 +4094,7 @@ function once(work: () => void, arriving?: Arriving): boolean {
 "#
 
 /// targets/typescript/files/source.ts
-pub const TARGET_38: str = r#"// Things that are kept elsewhere, reached through a program of anyone's own: see "Sources" in DESIGN.md. It is sent one JSON
+pub const TARGET_40: str = r#"// Things that are kept elsewhere, reached through a program of anyone's own: see "Sources" in DESIGN.md. It is sent one JSON
 // message and answers it. What it says is not trusted: all of it is looked at before any of it is taken.
 
 import { spawn, spawnSync } from 'node:child_process'
@@ -4231,7 +4445,7 @@ export function follow(path: string, shapes: Shape[], promises: () => void): () 
 "#
 
 /// targets/typescript/files/store.ts
-pub const TARGET_39: str = r#"// Places to keep things. Each one is a Store: read a table, and write a whole change or none of it.
+pub const TARGET_41: str = r#"// Places to keep things. Each one is a Store: read a table, and write a whole change or none of it.
 
 import { Stale, type Row, type Store } from './given'
 
@@ -4327,11 +4541,11 @@ export function browser(name: string, storage: Pick<Storage, 'getItem' | 'setIte
 "#
 
 /// targets/typescript/patterns/bring.ts
-pub const TARGET_40: str = r#"import { «each n in names»«n»«between», «end» } from '«if up»«up»«else»./«end»«place»'
+pub const TARGET_42: str = r#"import { «each n in names»«n»«between», «end» } from '«if up»«up»«else»./«end»«place»'
 "#
 
 /// targets/typescript/patterns/button-file.ts
-pub const TARGET_41: str = r#"«brought»
+pub const TARGET_43: str = r#"«brought»
 
 // «said»
 export const «camel button.name» = «if set»«bring "button" from "given"»(«quoted button.label», «show set as list», («safe camel one») => {«else»«bring "alone" from "given"»(«quoted button.label», () => {«end»
@@ -4342,7 +4556,7 @@ export const «camel button.name» = «if set»«bring "button" from "given"»(�
 "#
 
 /// targets/typescript/patterns/index-file.ts
-pub const TARGET_42: str = r#"export { answers, change, clock, connect, ids, refusal, startClock } from './given'
+pub const TARGET_44: str = r#"export { answers, change, clock, connect, ids, refusal, startClock } from './given'
 «each t in logic.things»
 export * from './things/«file t.name»'
 «end»
@@ -4377,7 +4591,7 @@ export * from './buttons/«file b.button.name»'
 "#
 
 /// targets/typescript/patterns/links-file.ts
-pub const TARGET_43: str = r#"«brought»
+pub const TARGET_45: str = r#"«brought»
 
 // What nobody has to say: a link is always to something.
 «each l in logic.links»
@@ -4386,32 +4600,32 @@ pub const TARGET_43: str = r#"«brought»
 "#
 
 /// targets/typescript/patterns/main-file.ts
-pub const TARGET_44: str = r#"«each t in logic.texts»
+pub const TARGET_46: str = r#"«each t in logic.texts»
 console.log(«quoted t»)
 «end»
 "#
 
 /// targets/typescript/patterns/me-file.ts
-pub const TARGET_45: str = r#"// «logic.me.said»
+pub const TARGET_47: str = r#"// «logic.me.said»
 «brought»
 
 export const me = «bring "signedIn" from "given"»(«show logic.me.set as list»)
 "#
 
 /// targets/typescript/patterns/name-file.ts
-pub const TARGET_46: str = r#"// «said»
+pub const TARGET_48: str = r#"// «said»
 export const «safe camel lower name» = «id»
 "#
 
 /// targets/typescript/patterns/number-file.ts
-pub const TARGET_47: str = r#"«brought»
+pub const TARGET_49: str = r#"«brought»
 
 // «said»
 export const «camel name» = «if sum»«bring "total" from "given"»(«show which as some», («safe camel one») => «show sum as expr»)«else»«bring "count" from "given"»(«show which as some»)«end»
 "#
 
 /// targets/typescript/patterns/places-file.ts
-pub const TARGET_48: str = r#"// Where things are kept. Until "connect" says where each of these is, they are only remembered.
+pub const TARGET_50: str = r#"// Where things are kept. Until "connect" says where each of these is, they are only remembered.
 
 import { keep } from './given'
 «each p in logic.places»
@@ -4424,7 +4638,7 @@ keep('«p.source»', «camel p.thing.list.name», '«p.table»')
 "#
 
 /// targets/typescript/patterns/question-file.ts
-pub const TARGET_49: str = r#"«brought»
+pub const TARGET_51: str = r#"«brought»
 
 // «said»
 // Say what answers it: answers('«by»', async («safe camel name») => …)
@@ -4432,14 +4646,14 @@ export const «camel "answer " pascal name» = «bring "outside" from "given"»(
 "#
 
 /// targets/typescript/patterns/rule-file.ts
-pub const TARGET_50: str = r#"«brought»
+pub const TARGET_52: str = r#"«brought»
 
 // «said»
 «show what as rule»
 "#
 
 /// targets/typescript/patterns/rule.every.ts
-pub const TARGET_51: str = r#"«bring "every" from "given"»(«seconds», () => {
+pub const TARGET_53: str = r#"«bring "every" from "given"»(«seconds», () => {
   «each e in does»
   «show e as effect»
   «end»
@@ -4447,7 +4661,7 @@ pub const TARGET_51: str = r#"«bring "every" from "given"»(«seconds», () => 
 "#
 
 /// targets/typescript/patterns/rule.when.ts
-pub const TARGET_52: str = r#"«bring "whenever" from "given"»(«show which as some»).«if added»gains«else»loses«end»((«safe camel one») => {
+pub const TARGET_54: str = r#"«bring "whenever" from "given"»(«show which as some»).«if added»gains«else»loses«end»((«safe camel one») => {
   «if so»
   if (!(«show so as expr»)) return
   «end»
@@ -4458,14 +4672,14 @@ pub const TARGET_52: str = r#"«bring "whenever" from "given"»(«show which as 
 "#
 
 /// targets/typescript/patterns/set-file.ts
-pub const TARGET_53: str = r#"«brought»
+pub const TARGET_55: str = r#"«brought»
 
 // «said»
 export const «camel name» = «show of as view»
 "#
 
 /// targets/typescript/patterns/small.txt
-pub const TARGET_54: str = r#"# What is short enough for one line: name = text. What each name is given is in blood/facts.blood and blood/facts_logic.blood.
+pub const TARGET_56: str = r#"# What is short enough for one line: name = text. What each name is given is in blood/facts.blood and blood/facts_logic.blood.
 
 # What another file has, wherever it is mentioned.
 list = «if made»«bring camel name from "sets/" file name»«else»«bring camel name from "things/" file thing»«end»
@@ -4546,7 +4760,7 @@ reserved = arguments await break case catch class const continue debugger defaul
 "#
 
 /// targets/typescript/patterns/sources-file.ts
-pub const TARGET_55: str = r#"// Things that come from a source, and what has to stay true of them: sources('app.sources.json') connects them.
+pub const TARGET_57: str = r#"// Things that come from a source, and what has to stay true of them: sources('app.sources.json') connects them.
 
 import './index'
 «brought»
@@ -4566,19 +4780,19 @@ export const sources = (path: string): (() => void) => «bring "follow" from "so
 "#
 
 /// targets/typescript/patterns/thing-file.ts
-pub const TARGET_56: str = r#"«brought»
+pub const TARGET_58: str = r#"«brought»
 
 export type «pascal name» = { id: number«each f in fields»; «camel f.name»: «show f as type»«end» }
 export const «camel list.name» = «if single»«bring "single" from "given"»«else»«bring "table" from "given"»«end»<«pascal name»>('«list.name»', «show blank as row»«if start», «show start as row»«end»)
 "#
 
 /// targets/typescript/patterns/try-names.json
-pub const TARGET_57: str = r#"{"things": {«each t in logic.things»"«t.list.name»": {"as": "«camel t.list.name»", "fields": {«each f in t.fields»"«f.name»": "«camel f.name»"«between», «end»}, "answer": "«camel "answer " pascal t.name»"}«between», «end»},
+pub const TARGET_59: str = r#"{"things": {«each t in logic.things»"«t.list.name»": {"as": "«camel t.list.name»", "fields": {«each f in t.fields»"«f.name»": "«camel f.name»"«between», «end»}, "answer": "«camel "answer " pascal t.name»"}«between», «end»},
 "sets": {«each s in logic.sets»"«s.name»": "«camel s.name»"«between», «end»}, "numbers": {«each n in logic.numbers»"«n.name»": "«camel n.name»"«between», «end»}, "buttons": [«each b in logic.buttons»"«camel b.button.name»"«between», «end»]}
 "#
 
 /// targets/typescript/target.json
-pub const TARGET_58: str = r#"{
+pub const TARGET_60: str = r#"{
   "name": "typescript",
   "version": "0.1.0",
   "form": 3,
@@ -4609,7 +4823,7 @@ pub const TARGET_58: str = r#"{
 "#
 
 /// targets/typescript/try.mjs
-pub const TARGET_59: str = r#"// Runs generated TypeScript on each change that was tried. It is plain JavaScript for whatever is there to run it: Bun, Node or
+pub const TARGET_61: str = r#"// Runs generated TypeScript on each change that was tried. It is plain JavaScript for whatever is there to run it: Bun, Node or
 // Deno. It answers "try", as build.blood says it.
 
 import { spawnSync } from 'node:child_process'
@@ -4668,8 +4882,8 @@ if (process.argv[2] === 'now') await main()
 /// What is in the folder of this target.
 pub fn target_files(name: str) -> Vec<File> {
     match name {
-        "svelte" => [File { path: "files/Ask.svelte", text: TARGET_0 }, File { path: "files/Nowhere.svelte", text: TARGET_1 }, File { path: "files/edit.css", text: TARGET_2 }, File { path: "files/edit.ts", text: TARGET_3 }, File { path: "files/kept.ts", text: TARGET_4 }, File { path: "files/layout.css", text: TARGET_5 }, File { path: "files/page.css", text: TARGET_6 }, File { path: "files/page.ts", text: TARGET_7 }, File { path: "files/pages.css", text: TARGET_8 }, File { path: "files/pages.ts", text: TARGET_9 }, File { path: "patterns/addresses.ts", text: TARGET_10 }, File { path: "patterns/app-pages.svelte", text: TARGET_11 }, File { path: "patterns/app.svelte", text: TARGET_12 }, File { path: "patterns/ask.ts", text: TARGET_13 }, File { path: "patterns/component.edit.page.svelte", text: TARGET_14 }, File { path: "patterns/component.edit.svelte", text: TARGET_15 }, File { path: "patterns/component.form.kept.svelte", text: TARGET_16 }, File { path: "patterns/component.form.svelte", text: TARGET_17 }, File { path: "patterns/component.list.svelte", text: TARGET_18 }, File { path: "patterns/component.page.each.svelte", text: TARGET_19 }, File { path: "patterns/component.page.svelte", text: TARGET_20 }, File { path: "patterns/head.svelte", text: TARGET_21 }, File { path: "patterns/header.svelte", text: TARGET_22 }, File { path: "patterns/heads.svelte", text: TARGET_23 }, File { path: "patterns/part.links.svelte", text: TARGET_24 }, File { path: "patterns/part.pages.svelte", text: TARGET_25 }, File { path: "patterns/part.row.svelte", text: TARGET_26 }, File { path: "patterns/part.section.svelte", text: TARGET_27 }, File { path: "patterns/run-index.html", text: TARGET_28 }, File { path: "patterns/run-main.ts", text: TARGET_29 }, File { path: "patterns/small.txt", text: TARGET_30 }, File { path: "run/compiles.mjs", text: TARGET_31 }, File { path: "run/package-lock.json", text: TARGET_32 }, File { path: "run/package.json", text: TARGET_33 }, File { path: "run/start.mjs", text: TARGET_34 }, File { path: "run/vite.config.js", text: TARGET_35 }, File { path: "target.json", text: TARGET_36 }]
-        "typescript" => [File { path: "files/given.ts", text: TARGET_37 }, File { path: "files/source.ts", text: TARGET_38 }, File { path: "files/store.ts", text: TARGET_39 }, File { path: "patterns/bring.ts", text: TARGET_40 }, File { path: "patterns/button-file.ts", text: TARGET_41 }, File { path: "patterns/index-file.ts", text: TARGET_42 }, File { path: "patterns/links-file.ts", text: TARGET_43 }, File { path: "patterns/main-file.ts", text: TARGET_44 }, File { path: "patterns/me-file.ts", text: TARGET_45 }, File { path: "patterns/name-file.ts", text: TARGET_46 }, File { path: "patterns/number-file.ts", text: TARGET_47 }, File { path: "patterns/places-file.ts", text: TARGET_48 }, File { path: "patterns/question-file.ts", text: TARGET_49 }, File { path: "patterns/rule-file.ts", text: TARGET_50 }, File { path: "patterns/rule.every.ts", text: TARGET_51 }, File { path: "patterns/rule.when.ts", text: TARGET_52 }, File { path: "patterns/set-file.ts", text: TARGET_53 }, File { path: "patterns/small.txt", text: TARGET_54 }, File { path: "patterns/sources-file.ts", text: TARGET_55 }, File { path: "patterns/thing-file.ts", text: TARGET_56 }, File { path: "patterns/try-names.json", text: TARGET_57 }, File { path: "target.json", text: TARGET_58 }, File { path: "try.mjs", text: TARGET_59 }]
+        "svelte" => [File { path: "files/Ask.svelte", text: TARGET_0 }, File { path: "files/Nowhere.svelte", text: TARGET_1 }, File { path: "files/edit.css", text: TARGET_2 }, File { path: "files/edit.ts", text: TARGET_3 }, File { path: "files/kept.ts", text: TARGET_4 }, File { path: "files/layout.css", text: TARGET_5 }, File { path: "files/page.css", text: TARGET_6 }, File { path: "files/page.ts", text: TARGET_7 }, File { path: "files/pages.css", text: TARGET_8 }, File { path: "files/pages.ts", text: TARGET_9 }, File { path: "patterns/addresses.ts", text: TARGET_10 }, File { path: "patterns/app-pages.svelte", text: TARGET_11 }, File { path: "patterns/app.svelte", text: TARGET_12 }, File { path: "patterns/ask.ts", text: TARGET_13 }, File { path: "patterns/component.edit.page.svelte", text: TARGET_14 }, File { path: "patterns/component.edit.svelte", text: TARGET_15 }, File { path: "patterns/component.form.kept.svelte", text: TARGET_16 }, File { path: "patterns/component.form.svelte", text: TARGET_17 }, File { path: "patterns/component.list.cards.svelte", text: TARGET_18 }, File { path: "patterns/component.list.svelte", text: TARGET_19 }, File { path: "patterns/component.list.table.svelte", text: TARGET_20 }, File { path: "patterns/component.page.each.svelte", text: TARGET_21 }, File { path: "patterns/component.page.svelte", text: TARGET_22 }, File { path: "patterns/head.svelte", text: TARGET_23 }, File { path: "patterns/header.svelte", text: TARGET_24 }, File { path: "patterns/heads.svelte", text: TARGET_25 }, File { path: "patterns/part.links.svelte", text: TARGET_26 }, File { path: "patterns/part.pages.svelte", text: TARGET_27 }, File { path: "patterns/part.row.svelte", text: TARGET_28 }, File { path: "patterns/part.section.svelte", text: TARGET_29 }, File { path: "patterns/run-index.html", text: TARGET_30 }, File { path: "patterns/run-main.ts", text: TARGET_31 }, File { path: "patterns/small.txt", text: TARGET_32 }, File { path: "run/compiles.mjs", text: TARGET_33 }, File { path: "run/package-lock.json", text: TARGET_34 }, File { path: "run/package.json", text: TARGET_35 }, File { path: "run/start.mjs", text: TARGET_36 }, File { path: "run/vite.config.js", text: TARGET_37 }, File { path: "target.json", text: TARGET_38 }]
+        "typescript" => [File { path: "files/given.ts", text: TARGET_39 }, File { path: "files/source.ts", text: TARGET_40 }, File { path: "files/store.ts", text: TARGET_41 }, File { path: "patterns/bring.ts", text: TARGET_42 }, File { path: "patterns/button-file.ts", text: TARGET_43 }, File { path: "patterns/index-file.ts", text: TARGET_44 }, File { path: "patterns/links-file.ts", text: TARGET_45 }, File { path: "patterns/main-file.ts", text: TARGET_46 }, File { path: "patterns/me-file.ts", text: TARGET_47 }, File { path: "patterns/name-file.ts", text: TARGET_48 }, File { path: "patterns/number-file.ts", text: TARGET_49 }, File { path: "patterns/places-file.ts", text: TARGET_50 }, File { path: "patterns/question-file.ts", text: TARGET_51 }, File { path: "patterns/rule-file.ts", text: TARGET_52 }, File { path: "patterns/rule.every.ts", text: TARGET_53 }, File { path: "patterns/rule.when.ts", text: TARGET_54 }, File { path: "patterns/set-file.ts", text: TARGET_55 }, File { path: "patterns/small.txt", text: TARGET_56 }, File { path: "patterns/sources-file.ts", text: TARGET_57 }, File { path: "patterns/thing-file.ts", text: TARGET_58 }, File { path: "patterns/try-names.json", text: TARGET_59 }, File { path: "target.json", text: TARGET_60 }, File { path: "try.mjs", text: TARGET_61 }]
         _ => []
     }
 }
