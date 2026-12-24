@@ -212,7 +212,7 @@ describe('a server in TypeScript', () => {
 
 describe('what is not held to the sentences', () => {
   const lies: [string, string, string, string, RegExp][] = [
-    ['a server that forgets to refuse', 'files/serve.ts', '{ refused: refusal.value, statement: refusal.statement }', '{ done: true }', /repair 1 is added .* expected it to be refused/],
+    ['a server that forgets to refuse', 'files/serve.ts', '{ refused: refusal.value, statement: refusal.statement }', '{ done: true }', /repair \d is added .* expected it to be refused/],
     ['a page that adds something else', 'files/asks.ts', "{ do: 'add', set: this.name, with: this.said(values) }", "{ do: 'add', set: this.name, with: {} }", /repair 1 is added .* but it is refused/],
     ['a server that sends too few', 'files/who.ts', 'all.some((s) => s.has(r.id))', 'r.id < 2', /expected open repairs to be 2, got/],
   ]

@@ -9,6 +9,8 @@ namespace given.english
 // With `if`, only when «if …» would be so. `copy` in place of `by` is a file of the target's own, as it is. `alone`: not for a target that is built on
 // this one. In every file `up` is the way back to where the target's files begin: "../" for each folder.
 //
+// "can" has what this target can do. One without "hiding" is not asked to write a program that keeps something from someone.
+//
 // "on": {"typescript": {"at": "logic"}} says that another target's files go in that folder. A file is written by the patterns of its own target,
 // and those of what that one is on. What someone made themselves goes before all of them.
 
@@ -18,6 +20,8 @@ fn odd_target(name: str, why: str) -> Stopped { Stopped { why: "targets/$name/ta
 pub fn made_from(targets: Vec<(str, Vec<File>)>, own: Vec<File>, facts: given.patterns.Fact, side: Side = .Whole) -> Vec<File> fails { Stopped } {
     let known: Vec<(str, given.patterns.Fact)> = if facts is .Of(all) { all.clone() } else { [] }
     let ats: Vec<(str, str)> = []
+    let hidden: Vec<str> = []
+    if facts is .Of(_) { if given.patterns.known_in(known, "logic.hides")? is .Many(hides) { for x in hides { if x is .Text(said) { hidden.push(said.clone()) } } } }
     let theirs: Vec<Vec<File>> = []
     let first = given.patterns.patterns_in(own)?
     for i in 0..targets.len() {
@@ -32,6 +36,12 @@ pub fn made_from(targets: Vec<(str, Vec<File>)>, own: Vec<File>, facts: given.pa
         let says = files.find_index({ f => f.path == "target.json" }) ?? { fail odd_target(name, "isn't there.") }
         let all = std.json.decode_value_bytes(files[says].text, 16) ?? { fail odd_target(name, "can't be read as JSON.") }
         try {
+            // One that hides nothing would show everything, so it has to say that it can.
+            if hidden.len() > 0 {
+                let can = false
+                if given.member(all, "can") is .Some(list) { for x in given.items(list)? { if given.text(x)? == "hiding" { can = true } } }
+                if !can { fail Stopped { why: "Nothing is written, because $name can't keep anything from anyone yet, and would show what these hide:\n  ${std.text.join(hidden, "\n  ")}\nA target that can has \"hiding\" under \"can\" in its target.json." } }
+            }
             if given.member(all, "on") is .Some(on) { if on is .Object { keys, values } { for k in 0..keys.len() {
                 let folder = given.maybe_text(values[k], "at")? ?? ""
                 ats.push((keys[k].clone(), "$at$folder${if folder.is_empty() { "" } else { "/" }}"))
@@ -109,7 +119,7 @@ fn Spec.held_to_form(s: Spec, name: str, knows: bool, finds: bool) fails { Stopp
     fail Stopped { why: "Pages by the target $name can't have these yet, so nothing was written:$why" }
 }
 /// All there is to ask for in a pattern.
-pub fn Spec.all_facts(s: Spec, ways: Vec<(str, str)> = [], side: Side = .Whole) -> given.patterns.Fact { .Of([("logic", s.logic_fact()), ("page", s.page_facts(ways, side)), ("seam", if side == .Whole { NO } else { s.seam_fact() })]) }
+pub fn Spec.all_facts(s: Spec, ways: Vec<(str, str)> = [], side: Side = .Whole) -> given.patterns.Fact { .Of([("logic", s.logic_fact(side)), ("page", s.page_facts(ways, side)), ("seam", if side == .Whole { NO } else { s.seam_fact() })]) }
 /// The same for a server, and this besides.
 pub fn Spec.known_of(s: Spec, more: Vec<(str, given.patterns.Fact)>) -> Vec<(str, given.patterns.Fact)> {
     let out = more.clone()
