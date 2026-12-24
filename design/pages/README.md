@@ -143,6 +143,9 @@ writes for the same sentences without those about pages, so what is in the folde
 | **a form behind a button** | also what the button says |
 | **a button that removes** | also whether to ask, and of which thing |
 
+How they go into the [patterns](../targets/README.md): each of `pages` has the shape that the one page has there now, and also `name`, `at`, `thing`, `by` and `first`, so an app with one page is the case of one.
+A list or a form for one thing has `of`, with `list`, `by` and `thing`. In a row, `to` says which page what names it links to.
+
 An app for a phone can do the same with these, where "/issues/7" is a link that opens the app.
 
 What the sample doesn't show: an app that is not at the start of its site, and what is seen while things are still on their way from a server, when "There is no issue 7." would be said too soon.

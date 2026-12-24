@@ -160,6 +160,22 @@ describe('without a browser it is known', () => {
       expect.stringMatching(/^Nothing is on the page "A" yet/), expect.stringMatching(/^The "Help" link goes to "\/help", which is no page of this app/), expect.stringMatching(/^The first page has no name/)])
     expect(careful('Show a "Help" link to "/help".')).toEqual([]) // with one page, as it was
   })
+  test('that everything was put on the pages of each, so the first has nothing', () => {
+    const tasks = 'A task has a title and belongs to a task as parent.\nShow tasks as a list with title.\nThe page is called "T".\nEach task has a page at "/tasks/" followed by its id.\nPut its tasks on the page of each task.'
+    const at = dir()
+    mkdirSync(at, { recursive: true })
+    writeFileSync(join(at, 'app.given'), tasks)
+    expect(given(['check', 'app.given', '--upto', '1'], at, { NO_COLOR: '1' }).out).toMatch(/careful No link leads to the page of each task[^]*careful Nothing is on the first page, as everything was put on others/)
+  })
+  test('that two programs differ in where a page is, or in whether it asks', () => {
+    const a = `${BASE}Show a page called "A" at "/a".\nAsk before removing an issue.`
+    const apart = (b: string) => ask<{ apart: { steps: string[]; ends: string[] }[] }>({ ask: 'compare', path: '/x/a.given', other: '/x/b.given', upto: 1, files: [{ path: '/x/a.given', text: a }, { path: '/x/b.given', text: b }] }).apart.map((x) => [...x.steps, ...x.ends].join(' '))
+    expect(apart(a)).toEqual([])
+    expect(apart(`${BASE}Show a page called "A" at "/a".`).join()).toContain('without asking')
+    expect(apart(a.replace('called "A"', 'called "B"')).join()).toContain('go to the page "A"')
+    expect(apart(a.replace('"/a"', '"/b"')).join()).toContain('at "/a"')
+    expect(apart(`${a}\nPut people on the page "A".`).join()).toContain('people is on the page "A"')
+  })
 })
 
 test('a target that can\'t write them says which sentences those are, and writes nothing', () => {

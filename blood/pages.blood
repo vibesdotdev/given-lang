@@ -225,7 +225,7 @@ pub fn Spec.astray(s: Spec) -> Vec<str> {
         next += 1
     }
     for i in 0..all.len() { if !seen.contains(i) { out.push("No link leads to ${all[i].said()}, so only someone who knows its address can open it.${if all[i].thing.is_empty() { " \"Show links to the pages.\" would link to it." } else { " A list of ${plural(all[i].thing)} on a page would link to each." }}") } }
-    for a in all { if a.thing.is_empty() && a.parts.is_empty() { out.push("Nothing is on ${a.said()} yet. Put something there: \"Put … on the page \"${a.name}\".\"") } }
+    for a in all { if a.thing.is_empty() && a.parts.is_empty() { out.push(if a.name.is_empty() { "Nothing is on the first page, as everything was put on others. Whatever isn't put on one is there." } else { "Nothing is on ${a.said()} yet. Put something there: \"Put … on the page \"${a.name}\".\"" }) } }
     for p in s.page { if p.m is .Link { label, to } { if to.starts_with("/") && !(all.any { a => s.leads(a, to) }) { out.push("The \"$label\" link goes to \"$to\", which is no page of this app. That is right only if something else is there.") } } }
     if s.nameless() { out.push("The first page has no name, and holds what isn't put on another. Say \"The page is called \"…\".\", or \"Show a page called \"…\" at \"/\".\"") }
     out

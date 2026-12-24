@@ -162,8 +162,13 @@ fn Spec.facts(s: Spec, names: Vec<(str, str)>) -> Vec<Fact> {
                 out.push(Fact { key: "counted $sum", yes: if sum.is_empty() { "is counted" } else { "is in the total" }, no: if sum.is_empty() { "is not counted" } else { "is not in the total" }, set: known_as(names, "counted $number?") })
             } }
             .Form { thing, .. } => out.push(once_on_page("add ${an(thing)}"))
-            .Page { name, .. } => out.push(once_on_page("go to the page \"$name\""))
-            .PageOf { thing, .. } => out.push(once_on_page("see ${an(thing)} by itself"))
+            .Page { name, at } => out.push(once_on_page("go to the page \"$name\" at \"$at\""))
+            .PageOf { thing, at, by } => out.push(once_on_page("see ${an(thing)} by itself at \"$at\" and its $by"))
+            .Facts { thing, fields } => for f in fields { out.push(once_on_page("see the $f of ${an(thing)} on its page")) }
+            .Put { what, spot } => {
+                let where = match spot { .On { page } => "on the page \"$page\"", .Of { thing } => "on the page of each $thing", .Behind { label } => "behind a \"$label\" button", _ => "" }
+                if !where.is_empty() { for x in what { let it = s.shown_said(x); out.push(Fact { key: "put $it $where", yes: "$it is $where", no: "$it is not $where", set: "" }) } }
+            }
             .Ask { thing } => out.push(Fact { key: "asks $thing", yes: "it asks before removing ${an(thing)}", no: "it removes ${an(thing)} without asking", set: "" })
             .Link { to, .. } => out.push(once_on_page("go to $to"))
             _ => {}
