@@ -54,9 +54,10 @@ function place(text: string, page = 'Small') {
   const at = dir()
   copied(resolve('targets/typescript'), join(at, 'shelf/typescript'))
   copied(resolve('targets/svelte'), join(at, 'shelf/svelte'))
+  copied(resolve('targets/sqlite'), join(at, 'shelf/sqlite'))
   put(at, { 'app.given': text, 'app.build.given': `Build the page with ${page}.\nBuild the server with TypeScript.\nKeep everything in SQLite.\n`, ...SMALL })
   const says = (...words: string[]) => given(words, at, { GIVEN_HOME: join(at, 'home'), GIVEN_TARGETS: join(at, 'shelf') })
-  return { at, says, add: () => { for (const t of ['typescript', page.toLowerCase()]) expect(says('add', t).err).toBe('') } }
+  return { at, says, add: () => { for (const t of ['typescript', 'sqlite', page.toLowerCase()]) expect(says('add', t).err).toBe('') } }
 }
 const free = () => new Promise<number>((r) => { const s = createServer().listen(0, '127.0.0.1', () => { const { port } = s.address() as { port: number }; s.close(() => r(port)) }) })
 const until = async (what: string, done: () => unknown) => { for (const stop = Date.now() + 20_000; Date.now() < stop; await Bun.sleep(20)) if (await done()) return; throw new Error(`never: ${what}`) }
