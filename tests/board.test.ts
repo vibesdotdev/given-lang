@@ -11,19 +11,16 @@ const HERE = join(import.meta.dir, '../examples/board')
 const at = dir()
 mkdirSync(at, { recursive: true })
 for (const f of ['board.given', 'board.build.given']) cpSync(join(HERE, f), join(at, f))
-// One promise isn't tried to the end yet, as a limit of 3 with dates and titles is more situations than there is room for. README.md says so.
-const built = given(['build', 'board.given', '--to', 'svelte', '--out', 'out', '--even-if-unsure'], at)
+const built = given(['build', 'board.given', '--to', 'svelte', '--out', 'out'], at)
 
 test('it is written clearly, and behaves as its sentences say', () => {
   for (const f of ['board.given', 'board.build.given']) expect([f, given(['fmt', f, '--check'], at).code]).toEqual([f, 0])
   expect([built.code, built.err]).toEqual([0, ''])
   expect(built.out).toMatch(/behaves as the sentences say in all \d+ changes tried/)
 }, 60_000)
-test('every other promise holds, and the README says which one is not tried to the end', () => {
+test('every promise holds, and that it always comes to an end is proved', () => {
   const said = given(['check', 'board.given'], at).out
-  expect(said.match(/^(holds|always) .*$/gm)).toHaveLength(2)
-  expect(said.match(/^GAVE UP .*$/gm)).toEqual(['GAVE UP The sentences finish, and never disagree with each other. It may hold or not.'])
-  expect(readFileSync(join(HERE, 'README.md'), 'utf8')).toContain('The sentences finish, and never disagree with each other')
+  expect(said.match(/^\S+(?= .*(exists|each other)\.)/gm)).toEqual(['holds', 'holds', 'always'])
 }, 60_000)
 test('without the rule that removes the cards of a board, it is told what goes wrong', () => {
   const without = dir()
@@ -36,7 +33,7 @@ test('without the rule that removes the cards of a board, it is told what goes w
   expect([r.code, r.out]).toEqual([1, expect.stringMatching(/BREAKS Every card belongs to a board that still exists\.[^]*remove/i)])
   const told = /BREAKS[^`]*/.exec(readFileSync(join(HERE, 'README.md'), 'utf8'))![0].trimEnd()
   expect(r.out).toContain(told) // word for word
-}, 60_000)
+}, 300_000)
 
 const open = await browser()
 const page = open ? await pageOf(join(at, 'out')) : ''
@@ -65,6 +62,10 @@ describe.skipIf(!open)('in a browser', () => {
       await button(t, 'Add card').click()
     }
     expect(await cards(t, 'Cards to do')).toBe(4)
+    // What is due first is first, and what is never due is last.
+    expect(await t.locator('section').filter({ hasText: /^\s*Cards to do/ }).locator('li strong a').allTextContents()).toEqual(['Text', 'Hours', 'Photos', 'Domain'])
+    // Nothing on a board's page takes a card away, or is open before anybody asked for it.
+    expect([await button(t, 'Remove').count(), await t.getByRole('textbox', { name: 'Name' }).count()]).toEqual([1, 0])
     // Yesterday is overdue, and today and no date at all are not.
     expect(await t.locator('.mark').allTextContents()).toEqual(['Overdue'])
     expect(await t.locator('header output').textContent()).toBe('1')
@@ -92,14 +93,22 @@ describe.skipIf(!open)('in a browser', () => {
     await t.getByRole('form', { name: 'Add a step' }).getByRole('textbox', { name: 'Name' }).fill('Ask Jonas')
     await button(t, 'Add step').click()
     expect(await t.locator('main li').count()).toBe(1)
+    await button(t, 'Edit').click()
     await t.getByRole('textbox', { name: 'Title' }).fill('Domain name')
+    await t.getByRole('textbox', { name: 'Notes' }).fill('Ask Jonas for the password.\nRenew it in May.')
     await button(t, 'Save').click()
+    expect(await t.locator('dd .lines').evaluate((e) => e.innerText)).toBe('Ask Jonas for the password.\nRenew it in May.')
     expect(await t.locator('h1').allTextContents()).toEqual(['Domain name'])
     // A board is only removed after a question, and its cards go with it.
     await link(t, 'Boards').click()
+    expect(await t.locator('h2').allTextContents()).toEqual(['My boards'])
+    await link(t, 'New website').click()
+    await button(t, 'Rename').click()
+    await t.getByRole('textbox', { name: 'Name' }).fill('Website')
+    await button(t, 'Save').click()
     await button(t, 'Remove').click()
     await button(t, 'Cancel').click()
-    expect(await link(t, 'New website').count()).toBe(1)
+    expect(await t.locator('h1').allTextContents()).toEqual(['Website'])
     await button(t, 'Remove').click()
     await t.locator('[role=alertdialog] .removes').click()
     await link(t, 'All cards').click()

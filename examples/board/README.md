@@ -5,18 +5,18 @@ There is no stylesheet and no component beside them.
 
 ![A board by day: three columns of cards, and two cards that say Overdue](day.png)
 
-[The same by night](night.png), and [on a phone](phone.png).
+[The same by night](night.png), and [on a phone](phone.png). A day is written as whoever reads the page writes one.
 
 ```
 given add svelte board.given
-given build board.given --even-if-unsure
+given run
 ```
 
-- Several boards, each with a page of its own and three columns. A card has a page too, with notes and steps.
+- Several boards, each with a page of its own and three columns, what is due first at the top. A card has a page too, with notes of several lines and steps.
 - No more than three cards of a board are in progress. The page says why it refuses a fourth.
 - A card that is late is red, and says "Overdue". Nothing sets that: it follows from its date and from today.
 - All cards can be searched, and filtered by board and stage. What was looked for is in the address.
-- Removing asks first. A board takes its cards with it, and a card its steps.
+- What changes or removes a board or a card is on its own page, behind a button. Removing asks first. A board takes its cards with it, and a card its steps.
 
 ## Take a rule out
 
@@ -32,8 +32,6 @@ BREAKS Every card belongs to a board that still exists.
 
 ## What isn't as it should be yet
 
-- **One promise is not tried to the end:** "The sentences finish, and never disagree with each other." With three cards in progress, dates and titles, there are more than the 60,000 situations there is room for.
-  So `given run` doesn't start it, and building takes `--even-if-unsure`.
 - **`given build --look` can't look at it,** as it has several pages. `tests/board.test.ts` uses it in a browser in its place, which tries one story and not every one.
 - **It asks where today is,** though it only keeps things in this browser. Change "Europe/Amsterdam" to where you are.
 
@@ -41,11 +39,5 @@ What should have been said, and can't be yet:
 
 | Wanted | What happens now |
 |---|---|
-| `Put the form to change a board behind a "Rename" button.` | the form is always open, above the columns |
-| Remove a card only on its own page | each card in each list has the button |
-| `Show cards to do as cards with title and due, earliest due first.` | they are in the order they were added |
 | Columns that people make themselves | the three are fixed in the sentences |
 | Dragging a card to another column | a button moves it |
-| A date as "19 December" | it is written 2026-12-19 |
-| What a list is called on the page | "Boards" is there twice, as the page and the list have the same name |
-| Notes of several lines | the box has one line |

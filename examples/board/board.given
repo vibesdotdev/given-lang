@@ -41,6 +41,7 @@ Put the links to the pages and overdue in the header.
 
 Show a page called "Boards" at "/".
 Show boards as cards with name and the number of cards.
+The list of boards is called "My boards".
 Show a form to add a board with name.
 Put boards and the form to add a board on the page "Boards".
 Put the form to add a board behind a "New board" button.
@@ -52,8 +53,8 @@ Show a filter for cards by board and stage.
 Put cards on the page "All cards".
 
 Each board has a page at "/boards/" followed by its id.
-Show cards to do as cards with title and due.
-Show cards in progress as cards with title and due.
+Show cards to do as cards with title and due, earliest due first.
+Show cards in progress as cards with title and due, earliest due first.
 Show finished cards as cards with title.
 Show a form to add a card with title and due.
 Put its cards to do, its cards in progress and its finished cards on the page of each board.
@@ -61,10 +62,13 @@ Put the form to add a card on the page of each board.
 Put cards to do, cards in progress and finished cards beside each other.
 Put the form to add a card behind a "New card" button.
 Show a form to change a board with name.
+Put the form to change a board behind a "Rename" button.
 
 Each card has a page at "/cards/" followed by its id.
+The notes of a card can be several lines.
 Show the stage, due and notes of each card on its page.
 Show a form to change a card with title, notes and due.
+Put the form to change a card behind an "Edit" button.
 Show steps as a list with name.
 Each step in steps has a checkbox for done.
 Each step in steps has a "Remove" button to remove that step.
@@ -74,5 +78,7 @@ Put its steps and the form to add a step on the page of each card.
 Overdue cards are red.
 Each card in cards has a "Remove" button to remove that card.
 Each board in boards has a "Remove" button to remove that board.
+Put the "Remove" button on the page of each card.
+Put the "Remove" button on the page of each board.
 Ask before removing a card.
 Ask before removing a board.

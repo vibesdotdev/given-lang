@@ -25,6 +25,15 @@ be read, and each target writes it in its own way.
 **What a colour means.** There are seven that everybody has a name for: red, orange, yellow, green, blue, purple and grey. The word comes from what these are called: "Overdue" for overdue
 repairs, "To collect" for repairs to collect. With several on one line all the words are there, and its name has the colour that was said first. `Repairs are red.` is refused, as a colour that all of them have says nothing.
 
+**What a page does by itself,** so that nobody has to say it:
+
+- A form says what it adds, "Add a repair", above its boxes and to who has the page read aloud. Not when it has one box and is the only form, or is all there is in a section.
+- A day is written as whoever reads the page writes one, in the page's language: 2 Mar 2026 in Britain, and Mar 2, 2026 in America.
+- A button that would change nothing for this one is off: "Packed" on an order that is packed. It stays where it was, so that nothing moves under a finger, and it keeps the keyboard.
+  Only where all it does is set a flag or a choice of that one. "Missed" sets the level of a card to 0, and who misses one at 0 still wants to press it. What the button means is as it was.
+
+**And what has a sentence:** `The list of boards is called "My boards".` and `The notes of a card can be several lines.`
+
 ## 1. Ways to show a list
 
 ```

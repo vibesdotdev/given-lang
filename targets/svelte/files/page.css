@@ -96,6 +96,7 @@
   button, input, select, textarea { box-sizing: border-box; min-height: 2.5rem; min-width: 0; max-width: 100%; border: 1px solid var(--edge); border-radius: var(--corner); padding: .375rem .75rem; background: var(--paper); color: var(--ink); font: inherit; }
   textarea { min-height: 6rem; line-height: 1.4; resize: vertical; field-sizing: content; }
   .lines { white-space: pre-line; }
+  dl > div:has(.lines) { flex: 1 0 100%; }
   button { background: var(--button); cursor: pointer; }
   button:hover { border-color: currentColor; }
   /* It would change nothing now. */
