@@ -6,5 +6,6 @@ import { createServer } from 'vite'
 
 process.stdin.on('end', () => process.exit()).resume()
 const [port = '5173', asked] = process.argv.slice(2)
-const server = await createServer({ logLevel: 'warn', server: { host: '127.0.0.1', port: Number(port), strictPort: true, proxy: asked ? { '/given/': asked } : undefined } })
+// The server is told where the page really is, as it refuses what another site asks.
+const server = await createServer({ logLevel: 'warn', server: { host: '127.0.0.1', port: Number(port), strictPort: true, proxy: asked ? { '/given/': { target: asked, changeOrigin: false } } : undefined } })
 await server.listen()

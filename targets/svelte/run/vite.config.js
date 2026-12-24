@@ -6,8 +6,8 @@ import { defineConfig } from 'vite'
 // The rules are set up once for each page, so new ones need the page to start again. What was filled in is kept, as it is in the browser.
 const again = {
   name: 'given',
-  hotUpdate({ file }) {
-    if (file.endsWith('.css')) return
+  hotUpdate({ file, modules }) {
+    if (file.endsWith('.css') || !modules.length) return // or not of the page, such as what a server keeps beside it
     this.environment.hot.send({ type: 'full-reload' })
     return []
   },
