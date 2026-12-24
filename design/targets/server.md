@@ -12,7 +12,7 @@ With these in `app.build.given`, `given run` starts a page and a server, and eve
 
 **The server decides everything.** It has the rules, and keeps things. The page shows what the server says and asks it for changes. It has none of the rules, so nothing about them can go wrong there or be read there.
 
-**What isn't on the page never leaves the server.** From the forms, lists, boxes and buttons on the page Given works out what is between the two. Patterns get it as `seam`, and what is in it stands at the top of [facts_seam.blood](https://github.com/vibesdotdev/given-lang/blob/main/blood/facts_seam.blood). A field that no list shows isn't sent, and a field that no form or box has can't be asked for.
+**What isn't on the page never leaves the server.** From the forms, lists, boxes and buttons on the page Given works out what is between the two. Patterns get it as `seam`, and what is in it stands at the top of [facts_seam.blood](https://github.com/vibesdotdev/given-lang/blob/main/blood/facts_seam.blood). A field that no list shows, and nobody can search, filter or sort by, isn't sent, and a field that no form or box has can't be asked for.
 
 **They are tried together.** `given build` starts the server with nothing in it, and has the page's own code ask it for every change the checker tried, over HTTP and with the real database. What the page then has is compared with what the sentences say. When anything differs, neither of them is written.
 
@@ -79,6 +79,7 @@ For a server, `serve` has `files` (written besides `files`), `run` (how it is st
 - **It only answers this computer, for nobody can sign in.** `who.ts` says that everybody is nobody. Under `given run` a page can say who it is, to try things. Signing in is being designed, and until it is there the server listens to 127.0.0.1 alone and there is no setting for more.
 - **Things a sentence gets from somewhere else stay in that SQLite file.** `Given users from @db.users` isn't connected to anything in a server.
 - **Ids tell how many there are.** They go up by one, so someone who gets number 40 knows about 39 others.
+- **Searching is done on the page.** "Show 20 issues at a time" draws 20, and all of them were sent. What it takes to ask the server for those 20 is in [what someone looks for in a list](../find/README.md#when-a-server-keeps-the-data).
 - **It is for one server.** All there is is in its memory, and every page gets all it shows each time. Ten thousand of something is about where that stops being pleasant.
 - **What it answered is remembered until it stops,** the last thousand times. A page that asks again after the server was started anew can have its change made twice.
 - **A section or a button in another language** is read, and refused as something that isn't there yet.

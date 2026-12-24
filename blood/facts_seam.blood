@@ -85,6 +85,8 @@ fn Seam.part(mut x: Seam, m: Meaning, n: str) {
             x.list(set)
             for c in fields { match c { .Count { set: of, by } => x.read(of, by), .Field { name } => x.read(set, name) } }
             if order is .Some(o) { x.read(set, o.by) }
+            // What someone can look for or sort by, whether the list shows it or not.
+            for y in s.statements { if y.forgotten_by == 0 { for z in y.meanings { if z is .Seek { set: of, by, .. } { if of == set { for f in by { x.read(set, f) } } } } } }
             x.beside(t, set)
         }
         .Facts { thing, fields } => { let t = s.named(thing); x.list(t.plural); for f in fields { x.read(t.plural, f) }; x.beside(t, t.plural) }

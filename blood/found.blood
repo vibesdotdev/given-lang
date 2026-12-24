@@ -27,12 +27,15 @@ enum Wanted {
     Fact { label: str, value: Vec<str> },
     Links { titles: Vec<str> },
     Form { title: str, boxes: Vec<WantedBox> },
-    List { title: str, lines: Vec<WantedLine> },
+    List { title: str, lines: Vec<WantedLine>, asks: Asks },
     Button { label: str },
     Link { label: str, to: str },
 }
 /// `blank`: nobody has been here yet, so it may be empty or say that something has to be chosen.
 struct WantedBox { kind: Kind, label: str, value: str, options: Vec<str>, blank: bool = false }
+/// What can be looked for in a list. `at` is what its boxes are called together, `clear` whether all of it can be let go of, and `more` the
+/// button for what isn't shown yet.
+struct Asks { at: str = "", boxes: Vec<WantedBox> = [], clear: bool = false, more: str = "" }
 struct WantedLine { name: str, columns: Vec<(str, Vec<str>)>, boxes: Vec<WantedBox>, buttons: Vec<str> }
 
 /// 1234 is also 1,234 and 1 234, and a minus can be a real one. None at all is anything: more than a page can count to exactly.
@@ -52,22 +55,22 @@ fn ways_of_number(n: i64) -> Vec<str> {
     if minus { let all = out.map { x => "-$x" }; for x in out { all.push("\u{2212}$x") }; all } else { out }
 }
 
-priv fn kind_of(k: str) -> Kind fails { given.Odd } {
+fn kind_of(k: str) -> Kind fails { given.Odd } {
     match k {
         "text" => .Text, "heading" => .Heading, "list" => .List, "row" => .Row, "form" => .Form, "part" => .Part, "header" => .Header, "main" => .Main, "nav" => .Nav
         "tick" => .Tick, "choose" => .Choose, "type" => .Type, "press" => .Press, "link" => .Link, "alert" => .Alert
         _ => fail given.Odd { what: "a page has no \"$k\"" }
     }
 }
-priv fn maybe_number(v: std.json.Value, key: str, or: i64) -> i64 fails { given.Odd } { if given.member(v, key) is .Some(x) { given.number(x)? } else { or } }
-priv fn maybe_truth(v: std.json.Value, key: str) -> bool fails { given.Odd } { if given.member(v, key) is .Some(x) { given.truth(x)? } else { false } }
-priv fn maybe_texts(v: std.json.Value, key: str) -> Vec<str> fails { given.Odd } { let out: Vec<str> = []; if given.member(v, key) is .Some(xs) { for x in given.items(xs)? { out.push(given.text(x)?.to_owned()) } }; out }
-priv fn rect_in(v: std.json.Value) -> Rect fails { given.Odd } {
+fn maybe_number(v: std.json.Value, key: str, or: i64) -> i64 fails { given.Odd } { if given.member(v, key) is .Some(x) { given.number(x)? } else { or } }
+fn maybe_truth(v: std.json.Value, key: str) -> bool fails { given.Odd } { if given.member(v, key) is .Some(x) { given.truth(x)? } else { false } }
+fn maybe_texts(v: std.json.Value, key: str) -> Vec<str> fails { given.Odd } { let out: Vec<str> = []; if given.member(v, key) is .Some(xs) { for x in given.items(xs)? { out.push(given.text(x)?.to_owned()) } }; out }
+fn rect_in(v: std.json.Value) -> Rect fails { given.Odd } {
     let xs = given.items(v)?
     if xs.len != 4 { fail given.Odd { what: "a box has four sides" } }
     Rect { l: given.number(xs[0])?, t: given.number(xs[1])?, r: given.number(xs[2])?, b: given.number(xs[3])? }
 }
-priv fn found_in(v: std.json.Value) -> Found fails { given.Odd } {
+fn found_in(v: std.json.Value) -> Found fails { given.Odd } {
     let kind = kind_of(given.text_of(v, "k")?)?
     let to = given.maybe_text(v, "to")?
     Found {
@@ -79,8 +82,8 @@ priv fn found_in(v: std.json.Value) -> Found fails { given.Odd } {
 
 /// A page as it was found, and what of it has been accounted for. `said` has all the words on it one after the other, and `at` where those of
 /// each part begin. What is accounted for is wiped out there. `stop`: where the next part begins that isn't inside this one.
-struct OnPage { all: Vec<Found>, used: Vec<bool>, said: Vec<u8>, at: Vec<u64>, stop: Vec<u64>, heard: Vec<(u64, u64)>, boxes: Vec<Rect> = [], extra: Vec<(str, str)> = [], keys: Vec<str> = [], undone: bool = false, careful: bool = false }
-priv const WIPED: u8 = 1
+struct OnPage { all: Vec<Found>, used: Vec<bool>, said: Vec<u8>, at: Vec<u64>, stop: Vec<u64>, heard: Vec<(u64, u64)>, boxes: Vec<Rect> = [], extra: Vec<(str, str)> = [], none: Vec<(str, bool, str)> = [], keys: Vec<str> = [], undone: bool = false, careful: bool = false }
+const WIPED: u8 = 1
 
 fn OnPage.of(page: std.json.Value) -> OnPage fails { given.Odd } {
     let x = OnPage { all: [], used: [], said: [], at: [], stop: [], heard: [] }
@@ -105,11 +108,11 @@ fn OnPage.of(page: std.json.Value) -> OnPage fails { given.Odd } {
 
 // ---- finding words
 
-priv fn small(c: u8) -> u8 { if c >= 'A' && c <= 'Z' { c + 32 } else { c } }
-priv fn wordlike(c: u8) -> bool { alnum(c) || c >= 128 }
-priv fn same_name(a: str, b: str) -> bool { a == b || std.text.lower(a) == std.text.lower(b) }
+fn small(c: u8) -> u8 { if c >= 'A' && c <= 'Z' { c + 32 } else { c } }
+fn wordlike(c: u8) -> bool { alnum(c) || c >= 128 }
+fn same_name(a: str, b: str) -> bool { a == b || std.text.lower(a) == std.text.lower(b) }
 /// Whether these words are at this place, and where they end. A tab is where an element ends, which is no space but does part two words.
-priv fn OnPage.here(x: OnPage, at: u64, to: u64, want: str, fold: bool) -> Option<u64> {
+fn OnPage.here(x: OnPage, at: u64, to: u64, want: str, fold: bool) -> Option<u64> {
     let w: [u8] = want
     if w.len == 0 || at >= to { return .None }
     let number = digit(w[w.len - 1]) && (digit(w[0]) || w[0] == '-' || w[0] >= 128)
@@ -136,31 +139,31 @@ priv fn OnPage.here(x: OnPage, at: u64, to: u64, want: str, fold: bool) -> Optio
     }
     .Some(i)
 }
-priv fn OnPage.find(x: OnPage, from: u64, to: u64, want: str, fold: bool) -> Option<(u64, u64)> {
+fn OnPage.find(x: OnPage, from: u64, to: u64, want: str, fold: bool) -> Option<(u64, u64)> {
     for i in from..to { if x.here(i, to, want, fold) is .Some(end) { return .Some((i, end)) } }
     .None
 }
 /// What a person can see of it, so not only what a screen reader says.
-priv fn OnPage.find_seen(x: OnPage, from: u64, to: u64, want: str) -> Option<(u64, u64)> {
+fn OnPage.find_seen(x: OnPage, from: u64, to: u64, want: str) -> Option<(u64, u64)> {
     let at = from
     while x.find(at, to, want, false) is .Some(p) { if !x.only_heard(p) { return .Some(p) }; at = p.0 + 1 }
     .None
 }
-priv fn OnPage.only_heard(x: OnPage, p: (u64, u64)) -> bool { x.heard.any { h => p.0 < h.1 && h.0 < p.1 } }
-priv fn OnPage.wipe(mut x: OnPage, p: (u64, u64)) { for i in p.0..p.1 { x.said[i] = WIPED } }
-priv fn OnPage.words(x: OnPage, from: u64, to: u64) -> str {
+fn OnPage.only_heard(x: OnPage, p: (u64, u64)) -> bool { x.heard.any { h => p.0 < h.1 && h.0 < p.1 } }
+fn OnPage.wipe(mut x: OnPage, p: (u64, u64)) { for i in p.0..p.1 { x.said[i] = WIPED } }
+fn OnPage.words(x: OnPage, from: u64, to: u64) -> str {
     let out = std.bytes.Bytes.new()
     for i in from..to { let c = x.said[i]; out.push_byte(if c == '\n' || c == '\t' || c == WIPED { ' ' } else { c }) }
     let all = as_shown(std.text.from_utf8_lossy(out))
     if all.len > 120 { "${first(all, 117)}..." } else { all }
 }
 /// Which part has the words that are at this place.
-priv fn OnPage.part_at(x: OnPage, at: u64) -> u64 { let out: u64 = 0; for i in 0..x.all.len() { if x.all[i].kind == .Text && x.at[i] <= at { out = i } }; out }
+fn OnPage.part_at(x: OnPage, at: u64) -> u64 { let out: u64 = 0; for i in 0..x.all.len() { if x.all[i].kind == .Text && x.at[i] <= at { out = i } }; out }
 
 /// A label and its value, next to each other, the label first or last. Where that is, or what is there instead.
-priv enum Pair { At { from: u64 }, Wrong { why: str } }
-priv fn OnPage.gap(x: OnPage, at: u64, to: u64) -> u64 { let i = at; while i < to && (x.said[i] == ' ' || x.said[i] == '\n' || x.said[i] == '\t' || x.said[i] == ':' || x.said[i] == '=') { i += 1 }; i }
-priv fn OnPage.pair(mut x: OnPage, from: u64, to: u64, label: str, value: Vec<str>) -> Pair {
+enum Pair { At { from: u64 }, Wrong { why: str } }
+fn OnPage.gap(x: OnPage, at: u64, to: u64) -> u64 { let i = at; while i < to && (x.said[i] == ' ' || x.said[i] == '\n' || x.said[i] == '\t' || x.said[i] == ':' || x.said[i] == '=') { i += 1 }; i }
+fn OnPage.pair(mut x: OnPage, from: u64, to: u64, label: str, value: Vec<str>) -> Pair {
     if value.is_empty() || value[0].is_empty() { // then there may be no word of it
         if x.find(from, to, label, true) is .Some(l) { x.wipe(l); return .At { from: l.0 } }
         return .At { from }
@@ -189,7 +192,7 @@ priv fn OnPage.pair(mut x: OnPage, from: u64, to: u64, label: str, value: Vec<st
 }
 
 /// What it says where a label is: before it, right after it, or in what comes next.
-priv fn OnPage.around(x: OnPage, l: (u64, u64), v: u64, to: u64, alone: bool, label: str) -> str {
+fn OnPage.around(x: OnPage, l: (u64, u64), v: u64, to: u64, alone: bool, label: str) -> str {
     let start = l.0
     let end = v
     while start > 0 && x.said[start - 1] != '\n' { start -= 1 }
@@ -203,7 +206,7 @@ priv fn OnPage.around(x: OnPage, l: (u64, u64), v: u64, to: u64, alone: bool, la
 // ---- what is left over
 
 /// Words that no sentence has. They are fine as long as they always say the same: see `Extras`.
-priv fn OnPage.leave(mut x: OnPage, key: str, from: u64, to: u64, facts: Vec<str>) {
+fn OnPage.leave(mut x: OnPage, key: str, from: u64, to: u64, facts: Vec<str>) {
     x.keys.push(key.clone())
     let start = from
     for i in from..=to { if i == to || x.said[i] == '\n' || x.said[i] == WIPED {
@@ -216,10 +219,12 @@ priv fn OnPage.leave(mut x: OnPage, key: str, from: u64, to: u64, facts: Vec<str
     x.wipe((from, to))
 }
 /// How often each was there, of all the times it could have been. Told is what had happened when it was first seen.
-struct Extras { times: Map<str, u64>, all: Vec<Extra> = [] }
-priv struct Extra { key: str, text: str, times: u64, told: str }
+/// `none`: what an empty list says, and whether that is because of what someone looked for.
+struct Extras { times: Map<str, u64>, all: Vec<Extra> = [], none: Vec<(str, bool, str)> = [] }
+struct Extra { key: str, text: str, times: u64, told: str }
 fn Extras.new() -> Extras { Extras { times: Map.new<str, u64>() } }
 fn Extras.add(mut e: Extras, x: OnPage, told: str) {
+    for y in x.none { if !e.none.contains(y) { e.none.push(y.clone()) } }
     for k in x.keys { let n = e.times.get(k) ?? 0; e.times.insert(k.clone(), n + 1) }
     for y in x.extra {
         if (e.all.find_index({ z => z.key == y.0 && z.text == y.1 })) is .Some(at) { e.all[at].times += 1 } else { e.all.push(Extra { key: y.0.clone(), text: y.1.clone(), times: 1, told: told.clone() }) }
@@ -227,27 +232,28 @@ fn Extras.add(mut e: Extras, x: OnPage, told: str) {
 }
 /// The first that comes and goes with what the page is about.
 fn Extras.wrong(e: Extras) -> Option<str> {
+    for y in e.none { if y.1 { for z in e.none { if !z.1 && z.0 == y.0 && z.2 == y.2 { return .Some("when nothing in ${y.0} is what someone looks for, it says \"${y.2}\", the same as when there is nothing at all") } } } }
     for y in e.all { if y.times < (e.times.get(y.key) ?? 0) { return .Some("${y.told}: ${y.key} says \"${y.text}\", and no sentence says to show that") } }
     .None
 }
 
 // ---- finding the parts
 
-priv fn OnPage.within(x: OnPage, i: u64, k: Kind) -> bool { let at = x.all[i].up; while at >= 0 { if x.all[at.to_u64()].kind == k { return true }; at = x.all[at.to_u64()].up }; false }
-priv fn OnPage.under(x: OnPage, i: u64, of: u64) -> bool { let at = x.all[i].up; while at >= 0 { if at.to_u64() == of { return true }; at = x.all[at.to_u64()].up }; false }
-priv fn is_box(k: Kind) -> bool { k == .Tick || k == .Choose || k == .Type }
-priv fn Found.called(f: Found, name: str) -> bool { f.names.any { n => same_name(n, name) } || (!f.text.is_empty() && same_name(f.text, name)) }
+fn OnPage.within(x: OnPage, i: u64, k: Kind) -> bool { let at = x.all[i].up; while at >= 0 { if x.all[at.to_u64()].kind == k { return true }; at = x.all[at.to_u64()].up }; false }
+fn OnPage.under(x: OnPage, i: u64, of: u64) -> bool { let at = x.all[i].up; while at >= 0 { if at.to_u64() == of { return true }; at = x.all[at.to_u64()].up }; false }
+fn is_box(k: Kind) -> bool { k == .Tick || k == .Choose || k == .Type }
+fn Found.called(f: Found, name: str) -> bool { f.names.any { n => same_name(n, name) } || (!f.text.is_empty() && same_name(f.text, name)) }
 /// "Remove Ada" is a good name for the "Remove" button in Ada's line, if nothing there is called just that.
-priv fn OnPage.named(x: OnPage, among: Vec<u64>, label: str) -> Option<u64> {
+fn OnPage.named(x: OnPage, among: Vec<u64>, label: str) -> Option<u64> {
     for i in among { if x.all[i].called(label) { return .Some(i) } }
     let start = "${std.text.lower(label)} "
     for i in among { if (x.all[i].names.any { n => std.text.lower(n).starts_with(start) }) { return .Some(i) } }
     .None
 }
 /// Where to look: from one part up to another, and after what was found last.
-priv struct Scope { from: u64, to: u64, called: str, start: u64 = 0 }
-priv fn span(from: u64, to: u64) -> Vec<u64> { let out: Vec<u64> = []; for i in from..to { out.push(i) }; out }
-priv fn OnPage.whole(x: OnPage) -> Scope { Scope { from: 0, to: x.all.len(), called: "" } }
+struct Scope { from: u64, to: u64, called: str, start: u64 = 0 }
+fn span(from: u64, to: u64) -> Vec<u64> { let out: Vec<u64> = []; for i in from..to { out.push(i) }; out }
+fn OnPage.whole(x: OnPage) -> Scope { Scope { from: 0, to: x.all.len(), called: "" } }
 
 /// The first thing that isn't as it should be. `facts`: every text there is to show now. With `careful`, what is somewhere else is said to be.
 fn OnPage.holds(mut x: OnPage, parts: Vec<Wanted>, facts: Vec<str>) -> Option<str> {
@@ -271,14 +277,14 @@ fn OnPage.opened(mut x: OnPage, boxes: Vec<WantedBox>, button: str) -> Option<st
     for i in f..x.stop[f] { if is_box(x.all[i].kind) && !x.used[i] && !x.all[i].off { return .Some("in the form that opens, there is a box ${x.all[i].shown()}, and no sentence says so") } }
     .None
 }
-priv fn Found.shown(f: Found) -> str { if !f.text.is_empty() { "\"${f.text}\"" } else if !f.names.is_empty() && !f.names[0].is_empty() { "\"${f.names[0]}\"" } else { "without a name" } }
-priv fn Wanted.called(m: Wanted) -> str {
+fn Found.shown(f: Found) -> str { if !f.text.is_empty() { "\"${f.text}\"" } else if !f.names.is_empty() && !f.names[0].is_empty() { "\"${f.names[0]}\"" } else { "without a name" } }
+fn Wanted.called(m: Wanted) -> str {
     match m {
         .Header { .. } => "the header", .Title { text } => "\"$text\"", .Section { title, .. } => "the section \"$title\"", .Words { text } => "\"$text\"", .Fact { label, .. } => "\"$label\""
         .Links { .. } => "the links to the sections", .Form { title, .. } => "the form \"$title\"", .List { title, .. } => "the list \"$title\"", .Button { label } => "the button \"$label\"", .Link { label, .. } => "the link \"$label\""
     }
 }
-priv fn OnPage.parts(mut x: OnPage, parts: Vec<Wanted>, mut s: Scope, facts: Vec<str>) -> Option<str> {
+fn OnPage.parts(mut x: OnPage, parts: Vec<Wanted>, mut s: Scope, facts: Vec<str>) -> Option<str> {
     let last = ""
     s.start = s.from
     for m in parts {
@@ -303,15 +309,15 @@ priv fn OnPage.parts(mut x: OnPage, parts: Vec<Wanted>, mut s: Scope, facts: Vec
     .None
 }
 /// Which part of the page this one is in, for who looks for it elsewhere.
-priv fn OnPage.inside(x: OnPage, at: u64) -> str {
+fn OnPage.inside(x: OnPage, at: u64) -> str {
     let out = ""
     for i in 0..at { if x.stop[i] > at && x.all[i].kind == .Part && !x.all[i].names.is_empty() { out = ", and is in \"${x.all[i].names[0]}\"" } }
     out
 }
 /// The first of a kind that is called this, after what was found last.
-priv fn OnPage.next(x: OnPage, s: Scope, k: Kind, name: str) -> Option<u64> { for i in s.from..s.to { if x.all[i].kind == k && !x.used[i] && x.all[i].called(name) { return .Some(i) } }; .None }
+fn OnPage.next(x: OnPage, s: Scope, k: Kind, name: str) -> Option<u64> { for i in s.from..s.to { if x.all[i].kind == k && !x.used[i] && x.all[i].called(name) { return .Some(i) } }; .None }
 
-priv fn OnPage.part(mut x: OnPage, m: Wanted, mut s: Scope, facts: Vec<str>) -> Option<str> {
+fn OnPage.part(mut x: OnPage, m: Wanted, mut s: Scope, facts: Vec<str>) -> Option<str> {
     match m {
         .Header { of } => {
             let .Some(h) = span(s.from, s.to).find({ i => x.all[i].kind == .Header }) else { return .Some("the page should have a header, and has none") }
@@ -390,13 +396,33 @@ priv fn OnPage.part(mut x: OnPage, m: Wanted, mut s: Scope, facts: Vec<str>) -> 
             x.boxes.push(x.all[f].box)
             s.from = x.stop[f]
         }
-        .List { title, lines } => return x.list(title, lines, mut s, facts)
+        .List { title, lines, asks } => {
+            if x.asked(asks, mut s) is .Some(why) { return .Some(why) }
+            if x.list(title, lines, asks.clear, mut s, facts) is .Some(why) { return .Some(why) }
+            if !asks.more.is_empty() {
+                let .Some(i) = x.named(span(s.from, s.to).filter { i => x.all[i].kind == .Press && !x.used[i] && !x.within(i, .Row) && !x.within(i, .Form) }, asks.more) else { return .Some("there is no button \"${asks.more}\" after $title") }
+                x.used[i] = true
+                s.from = i
+            }
+        }
+    }
+    .None
+}
+/// The boxes to look for something in a list, which come before it.
+fn OnPage.asked(mut x: OnPage, want: Asks, mut s: Scope) -> Option<str> {
+    if want.boxes.is_empty() { return .None }
+    let .Some(f) = span(s.from, s.to).find({ i => x.all[i].kind == .Form && !x.used[i] && x.all[i].called(want.at) }) else { return .Some("there is nothing called \"${want.at}\" with the boxes to look for something: <div role=\"search\" aria-label=\"${want.at}\">") }
+    x.used[f] = true
+    for b in want.boxes { if x.box(f, b) is .Some(why) { return .Some("in \"${want.at}\", $why") } }
+    if want.clear {
+        let .Some(i) = x.named(span(f, x.stop[f]).filter { k => x.all[k].kind == .Press && x.under(k, f) }, "Clear") else { return .Some("in \"${want.at}\", there is no button \"Clear\"") }
+        x.used[i] = true
     }
     .None
 }
 fn Rect.with(a: Rect, b: Rect) -> Rect { Rect { l: std.num.min(a.l, b.l), t: std.num.min(a.t, b.t), r: std.num.max(a.r, b.r), b: std.num.max(a.b, b.b) } }
 
-priv fn OnPage.list(mut x: OnPage, title: str, lines: Vec<WantedLine>, mut s: Scope, facts: Vec<str>) -> Option<str> {
+fn OnPage.list(mut x: OnPage, title: str, lines: Vec<WantedLine>, narrowed: bool, mut s: Scope, facts: Vec<str>) -> Option<str> {
     let head = x.next(s, .Heading, title)
     let .Some(l) = x.next(s, .List, title) else {
         if head is .Some(h) { if lines.is_empty() {
@@ -414,6 +440,7 @@ priv fn OnPage.list(mut x: OnPage, title: str, lines: Vec<WantedLine>, mut s: Sc
     let bare = lines.is_empty() && !rows.any { r => span(r, x.stop[r]).any { i => x.under(i, r) && (x.all[i].kind == .Press || is_box(x.all[i].kind)) } }
     if bare { // something may be said in place of the lines, but not of anything that is there
         for f in facts { if x.find(x.at[l], x.at[x.stop[l]], f, false).is_some() { return .Some("$title should be empty, and says \"${x.words(x.at[l], x.at[x.stop[l]])}\"") } }
+        x.none.push((title.clone(), narrowed, x.words(x.at[l], x.at[x.stop[l]])))
         x.leave("the empty list \"$title\"", x.at[l], x.at[x.stop[l]], facts)
     } else {
         for i in 0..lines.len() {
@@ -428,8 +455,8 @@ priv fn OnPage.list(mut x: OnPage, title: str, lines: Vec<WantedLine>, mut s: Sc
     s.from = x.stop[l]
     .None
 }
-priv fn many_lines(n: u64) -> str { if n == 1 { "1 line" } else { "$n lines" } }
-priv fn OnPage.line(mut x: OnPage, row: u64, want: WantedLine, title: str, facts: Vec<str>) -> Option<str> {
+fn many_lines(n: u64) -> str { if n == 1 { "1 line" } else { "$n lines" } }
+fn OnPage.line(mut x: OnPage, row: u64, want: WantedLine, title: str, facts: Vec<str>) -> Option<str> {
     let from = x.at[row]
     let to = x.at[x.stop[row]]
     // The name comes first, as nothing says more about which line this is. But another column can have the same words, and has its label with them.
@@ -457,8 +484,8 @@ priv fn OnPage.line(mut x: OnPage, row: u64, want: WantedLine, title: str, facts
     .None
 }
 
-priv fn does(k: Kind) -> str { match k { .Tick => "to tick", .Choose => "to choose from", _ => "to type in" } }
-priv fn OnPage.box(mut x: OnPage, of: u64, want: WantedBox) -> Option<str> {
+fn does(k: Kind) -> str { match k { .Tick => "to tick", .Choose => "to choose from", _ => "to type in" } }
+fn OnPage.box(mut x: OnPage, of: u64, want: WantedBox) -> Option<str> {
     let some = span(of, x.stop[of]).filter { i => is_box(x.all[i].kind) && !x.used[i] && x.under(i, of) }
     let .Some(i) = x.named(some, want.label) else {
         if (some.any { i => x.all[i].names.is_empty() || x.all[i].names[0].is_empty() }) { return .Some("there is a box without a label, and none called \"${want.label}\"") }
@@ -482,7 +509,7 @@ priv fn OnPage.box(mut x: OnPage, of: u64, want: WantedBox) -> Option<str> {
     if chosen == want.value || (chosen.is_empty() && want.blank) { return .None }
     .Some("the box \"${want.label}\" should have \"${want.value}\", and has \"${f.value}\"")
 }
-priv fn quoted_each(xs: Vec<str>) -> str { if xs.is_empty() { "nothing" } else { std.text.join(xs.map { o => "\"$o\"" }, ", ") } }
+fn quoted_each(xs: Vec<str>) -> str { if xs.is_empty() { "nothing" } else { std.text.join(xs.map { o => "\"$o\"" }, ", ") } }
 
 /// Whether the page tells whoever is there one of these, or of all it could, none.
 fn OnPage.tells(x: OnPage, why: Vec<str>, could: Vec<str>) -> Option<str> {

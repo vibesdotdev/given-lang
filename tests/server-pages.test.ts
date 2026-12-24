@@ -7,7 +7,13 @@ import { dir } from './helpers'
 import { pageOf } from './page'
 import { browser, type Tab } from './tab'
 
-const SAID = readFileSync(join(import.meta.dir, '../design/pages/issues/issues.given'), 'utf8') + 'Each issue in open issues has a "Close" button to mark that issue as closed.\n'
+// "note" is only there to be searched, and 3 at a time are the newest ones.
+const SAID = readFileSync(join(import.meta.dir, '../design/pages/issues/issues.given'), 'utf8').replace('An issue has a title,', 'An issue has a title, a note,').replace('the number of comments.', 'the number of comments, newest first.').replace('with title and person.', 'with title, person and note.') + `Each issue in open issues has a "Close" button to mark that issue as closed.
+Show a search box for open issues by title and note.
+Show a filter for open issues by person.
+Show a way to sort open issues by title.
+Show 3 open issues at a time.
+`
 const at = dir()
 const open = await browser()
 let server: ReturnType<typeof Bun.spawn> | undefined
@@ -139,6 +145,39 @@ it('whoever is slower with a button is told that somebody was first, as it is st
     await shows(mine!, 'closed')
   }, path)
 }, 60_000)
+
+it('a search, a filter, an order and so many at a time go on while others add things, and Back has them again', async () => {
+  const people = async (name: string) => (await ask({ do: 'add', set: 'people', with: { name } })).view.world.people!.at(-1)!.id
+  const [bo, di] = [await people('Bo'), await people('Di')]
+  const add = (title: string, note: string, person: number) => ask({ do: 'add', set: 'issues', with: { title, note, person } })
+  for (const [title, person] of [['Pump A', bo], ['Pump B', di], ['Pump C', bo], ['Pump D', bo], ['Pump E', bo]] as const) await add(title, 'zebra', person)
+  await add('Other', 'horse', bo)
+  await pages(async (tab) => {
+    const lines = () => tab!.evaluate(() => [...document.querySelectorAll('main section li')].map((x) => /Pump \w|Other/.exec(x.textContent!)?.[0]).filter((x) => x))
+    const has = (what: string, want: string[]) => until(`${what}: ${want}`, async () => JSON.stringify(await lines()) === JSON.stringify(want))
+    await has('the newest three', ['Other', 'Pump E', 'Pump D'])
+    await tab!.locator('input[type=search]').fill('zebra') // which the list doesn't show
+    await has('those with that note', ['Pump E', 'Pump D', 'Pump C'])
+    await tab!.locator('[role=search] select').nth(0).selectOption({ label: 'Bo' })
+    await has('those of Bo', ['Pump E', 'Pump D', 'Pump C'])
+    await shows(tab!, 'Showing 3 of 4 open issues found')
+    await tab!.getByRole('button', { name: /more/i }).click()
+    await has('all four', ['Pump E', 'Pump D', 'Pump C', 'Pump A'])
+    await add('Pump F', 'zebra', bo)
+    await add('Pump G', 'zebra', di)
+    await has('with the new one of Bo', ['Pump F', 'Pump E', 'Pump D', 'Pump C', 'Pump A'])
+    expect(await tab!.locator('input[type=search]').inputValue()).toBe('zebra')
+    await tab!.locator('main section a').filter({ hasText: 'Pump D' }).click()
+    await until('its page', async () => (await tab!.locator('h1').allTextContents())[0] === 'Pump D')
+    await add('Pump H', 'zebra', bo)
+    await tab!.goBack()
+    await has('the same after Back, with what came meanwhile', ['Pump H', 'Pump F', 'Pump E', 'Pump D', 'Pump C', 'Pump A'])
+    await tab!.reload()
+    await has('the same after a reload', ['Pump H', 'Pump F', 'Pump E', 'Pump D', 'Pump C', 'Pump A'])
+    await tab!.locator('[role=search] select').nth(1).selectOption({ label: 'Title' }).catch(() => tab!.locator('[role=search] select').nth(1).selectOption({ label: 'Title, A to Z' }))
+    await has('by title, from the start again', ['Pump A', 'Pump C', 'Pump D'])
+  }, '/')
+}, 90_000)
 
 it('nothing is said to be missing before the server has said anything', async () => {
   const { path } = await issue('Late news')

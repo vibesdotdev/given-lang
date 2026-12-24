@@ -129,6 +129,7 @@ pub enum Meaning {
     Form { thing: str, fields: Vec<str> },
     Input { set: str, field: str },
     Edit { set: str, fields: Vec<str> }, // a form to change one of these, all of it at once
+    Seek { set: str, how: str, by: Vec<str>, step: i64 }, // what someone can look for in a list: find.blood. how: search, filter, sort, or part for so many at a time
     Button { m: Button },
     Link { label: str, to: str },
     Links, // to each section of the page
@@ -396,7 +397,7 @@ pub fn Meaning.mentions(x: Meaning) -> Mentions {
         .Guard { m: g } => for p in g.when { m.pred(p) }
         .Refuse { what } | .Promise { what } => m.limit(what)
         .Show { set, fields, .. } => { m.set(set); for c in fields { if c is .Count { set: s, .. } { m.set(s) } } }
-        .Value { set, .. } | .Input { set, .. } | .Edit { set, .. } => m.set(set)
+        .Value { set, .. } | .Input { set, .. } | .Edit { set, .. } | .Seek { set, .. } => m.set(set)
         .Button { m: b } => { if b.set is .Some(s) { m.set(s) }; for e in b.does { m.effect(e) } }
         .Example { m: e } => { for s in e.does { if s is .Does(x) { m.effect(x) } }; if e.then is .Some(t) { m.some(t.1) } }
         _ => {}
