@@ -187,7 +187,7 @@ fn Spec.tried_in_mysql(s: Spec, dir: str, all: given.Cases) -> std.json.Value ne
 
 /// What the checker calls it, as the sentences do. What it left out as it can't matter is as it starts out.
 fn plain_lit(m: given.Machine, f: Field, x: given.Lit) -> Lit {
-    match x { .Flag { value } => .Flag { value }, .Number { value } => .Number { value }, .Text { at } => .Text { value: m.texts[at].clone() }, _ => f.blank() }
+    match x { .Flag { value } => .Flag { value }, .Number { value } => .Number { value }, .Text { at } => .Text { value: m.texts[at].clone() }, .Day { n } => .Text { value: given.date_of(n) }, _ => f.blank() }
 }
 fn full_row(m: given.Machine, t: Thing, row: Vec<given.Lit>) -> Vec<(str, Lit)> {
     let out: Vec<(str, Lit)> = [("id", plain_lit(m, Field { name: "id", kind: .Ref }, row[0]))]
