@@ -55,7 +55,7 @@ describe('it is refused before anything is written or run', () => {
     ['keeping where nothing is kept', 'Keep everything in front.', /:1 Front can't keep things/],
     ['a database the server doesn\'t know', 'Build the server with back.\nKeep everything in other.', /:2 A server in Back can't keep things in Other\. It can keep them in Store/],
     ['nothing in it', '# later\n', /doesn't say yet what the app is made of/],
-    ['a page that can\'t ask a server', 'Build the page with front.\nBuild the server with back.', /WHY/],
+    ['a page that can\'t ask a server', 'Build the page with front.\nBuild the server with back.', /:1 Front can't ask a server for changes, so its page can't have one/],
   ]
   for (const [what, sentences, why] of cases) test(what, () => {
     const x = place(sentences)
