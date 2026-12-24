@@ -53,6 +53,7 @@ describe('the sentences', () => {
   })
   test('are in the published form, which is version 4 only for those', () => {
     expect(read(BASE).program.given).toBe(3)
+    expect(read(`${BASE}Show a form to change an issue with title.`).program.given).toBe(3)
     const { given: version, page } = read(`${BASE}${PAGES}`).program
     expect(version).toBe(4)
     expect(page.filter((p: { kind: string }) => /page|facts|ask/.test(p.kind))).toEqual([
