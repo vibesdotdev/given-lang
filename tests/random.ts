@@ -54,6 +54,13 @@ Whenever a book is removed, remove readings with book equals that book.
 Refuse anything that leaves more than 2 readings per book and lane.
 Refuse anything that leaves more than 1 done reading per book and lane.`
 
+/** What "twice a week" can mean: each week by itself, and any 7 days in a row. */
+export const WEEKLY = ['day is in the same week as their day', 'day is on or before their day and day is after 7 days before their day'].map((week) => `Today is the day in "Europe/Amsterdam".
+A book has a title.
+A reading belongs to a book and has a day date.
+Whenever a book is removed, remove readings with book equals that book.
+Refuse anything that leaves readings where the number of readings with book equals their book and ${week} is more than 1.`)
+
 /** Code with a few words of it taken out, swapped or changed, as someone would leave it halfway. */
 export const spoiled = (code: string, seed: number): string => {
   let x = (seed * 2654435761 + 5) >>> 0

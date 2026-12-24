@@ -98,40 +98,79 @@ fn Reader.per(mut r: Reader, max: i64, move of: Some) -> Limit fails { Trouble }
 
 // ---- in looser English
 
-/// One of the fields these can share. "day" can also be the only date they have.
-priv fn Way.per_one(mut w: Way, t: u64) -> str fails { Trouble } {
-    if w.peek(0) == "day" && w.fields_called(t, "day").is_empty() {
+/// What some of these share: fields, and a week, month or year of a date that is one of theirs.
+struct Shares { fields: Vec<str> = [], within: Option<(given.Span, str)> = .None }
+
+/// What each of them is of, which comes before what else they share.
+fn Shares.also(mut x: Shares, field: str) { let all: Vec<str> = [field.clone()]; all.append_move(x.fields.clone()); x.fields = all }
+
+/// One thing these can share. "day" can also be a date they have, and with several of those it is asked which.
+priv fn Way.per_one(mut w: Way, t: u64, mut to: Shares) fails { Trouble } {
+    let unit = span_of(w.peek(0))
+    if unit is .Some(u) { if singular(w.peek(0)) == w.peek(0) && w.fields_called(t, w.peek(0)).is_empty() {
         let dates = w.spec.things[t].fields.filter { f => f.kind == .Date }
-        w.must(dates.len() == 1)?
+        let name = w.spec.things[t].name.clone()
+        if dates.is_empty() { fail w.no("nothing says when ${an(name)} was. Say that first, such as \"${first_upper(an(name))} has a day date\"") }
+        let by = dates[w.pick(dates.len())].name.clone()
+        if dates.len() > 1 { w.because("It goes by the $by of ${an(name)}") }
         w.i += 1
-        return dates[0].name.clone()
-    }
-    w.field(t)?.name.clone()
+        if u == .Day { to.fields.push(by) } else { w.must(to.within.is_none())?; to.within = .Some((u, by)) }
+        return
+    } }
+    to.fields.push(w.field(t)?.name.clone())
 }
-/// "per book and day", "per book per day", "for each book and each day", "of the same book on the same day". Empty if there is none of it.
-fn Way.per_fields(mut w: Way, t: u64) -> Vec<str> fails { Trouble } {
-    let out: Vec<str> = []
+/// "per book and day", "per book per day", "for each book and each day", "of the same book on the same day", "a week". Nothing if there is none of it.
+fn Way.per_fields(mut w: Way, t: u64) -> Shares fails { Trouble } {
+    let out = Shares {}
     if w.eat("per") || w.eat("for each") || w.eat("for every") {
         loop {
-            out.push(w.per_one(t)?)
+            w.per_one(t, mut out)?
             let on = w.eat("and") || w.eat(", and") || w.eat(",")
             if w.any("per each every") || w.eat("for each") || w.eat("for every") || w.eat("on each") || w.eat("on every") { on = true }
-            if !on && !(w.peek(0) == "day" && out.len() == 1) { break } // "per book a day"
+            if !on && !(span_of(w.peek(0)).is_some() && out.fields.len() == 1 && out.within.is_none()) { break } // "per book a day"
         }
     } else if w.sees(0, "of for in on with by have share") && w.sees(1, "same") {
         loop {
             w.any("of for in on with by have share")
             w.any("same")
-            out.push(w.per_one(t)?)
+            w.per_one(t, mut out)?
             if !(w.eat("and") || w.eat(", and") || w.eat(",") || (w.sees(0, "of for in on with by") && w.sees(1, "same"))) { break }
         }
+    } else {
+        let at = w.i
+        w.any("in on")
+        w.any("each every")
+        if w.sees(0, "hour minute") { fail w.no("there are no times of day yet, so I can't count by the ${w.peek(0)}. I can by the day, the week, the month and the year") }
+        if span_of(w.peek(0)).is_some() { w.per_one(t, mut out)? } else { w.i = at }
     }
     out
 }
 /// More than this many of a group, all in all or for each of these.
-fn Way.too_many(mut w: Way, max: i64, g: Group, fields: Vec<str>) -> Limit fails { Trouble } {
+fn Way.too_many(mut w: Way, max: i64, g: Group, shares: Shares) -> Limit fails { Trouble } {
     let of = Some { from: g.from.clone(), so: g.so.clone() }
-    if fields.len() < 2 { return .AtMost { max, of, per: if fields.is_empty() { .None } else { .Some(fields[0].clone()) } } }
+    let fields = shares.fields.clone()
     for i in 0..fields.len() { for k in 0..i { w.must(fields[i] != fields[k])? } }
+    if shares.within is .Some(x) { return w.too_many_within(max, of, fields, x.0, x.1)? }
+    if fields.len() < 2 { return .AtMost { max, of, per: if fields.is_empty() { .None } else { .Some(fields[0].clone()) } } }
     per_all(max, of, fields, "a") ?? { fail w.lost() }
+}
+/// "Twice a week" can be about each week from Monday, or about any 7 days in a row, and what is fine for one is too many for the other: a Sunday
+/// and the day after it. So whoever says it is asked. The same goes for a month and a year.
+priv fn Way.too_many_within(mut w: Way, max: i64, of: Some, fields: Vec<str>, unit: given.Span, by: str) -> Limit fails { Trouble } {
+    let conds: Vec<Expr> = []
+    for f in fields { conds.push(.Two { op: .Eq, a: get(f, var("x")), b: get(f, var("row")) }) }
+    for p in of.so { conds.push(of_row_as(as_expr(p) ?? { fail w.lost() }, "x")) }
+    let mine = get(by, var("x"))
+    let its = get(by, var("row"))
+    if w.pick(2) == 0 {
+        w.because("Each ${unit.name()} by itself${if unit == .Week { ", from Monday to Sunday" } else { "" }}")
+        conds.push(.Two { op: .Eq, a: .First { unit, of: mine }, b: .First { unit, of: its } })
+    } else {
+        w.because("Any ${if unit == .Week { "7 days in a row" } else { "${unit.name()}, whichever day it starts on" }}")
+        conds.push(.Two { op: .Le, a: mine.clone(), b: its.clone() })
+        conds.push(.Two { op: .Gt, a: mine, b: later_by(unit, -1, its) })
+    }
+    let so = of.so.clone()
+    so.push(two(.Gt, .Count { set: of.from.clone(), name: "x", so: .And { of: conds } }, number_of(max)))
+    .Never { which: Some { from: of.from.clone(), so } }
 }

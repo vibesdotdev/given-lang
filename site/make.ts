@@ -137,7 +137,7 @@ export async function make(): Promise<Record<string, string>> {
       broken: terminal('given check tracker.given', broken), refused: terminal('given check tracker.given', refused.replaceAll('app.given', 'tracker.given')),
       run: code(['tracker.given', 'tracker.build.given'].map((x) => `curl -fsSO https://raw.githubusercontent.com/vibesdotdev/given-lang/main/examples/tracker/${x}`).join('\n') + '\ngiven add svelte\ngiven run tracker.given', 'sh')
     })
-    made['site/apps/tracker.html'] = app(await pageOf(join(ask(tracker, ['build', '--to', 'svelte', '--out', 'svelte']).dir, 'svelte')), 'tracker', TRACKED, { pages: true })
+    made['site/apps/tracker.html'] = app(await pageOf(join(ask(tracker, ['build', '--to', 'svelte', '--out', 'svelte']).dir, 'svelte')), 'tracker', TRACKED, { pages: true, store: 'browser' })
 
     // From sentence to screen: the repair shop in parts, and in three looks that keep their repairs in one place.
     const shop = await screen(at), shop_names = names(read('samples/repairs.given')), said_there = (x: string) => ink(x, shop_names)
@@ -229,9 +229,9 @@ function verdict(text: string, place: (fix: string) => number): string {
 }
 
 /** The app as it was made, with something in it to start with, storage of its own, and the fonts and colours of the site unless it's `bare`. */
-function app(html: string, name: string, seed: Seed, { as, bare, fresh, pages }: { as?: number; bare?: true; fresh?: true; pages?: true } = {}): string {
+function app(html: string, name: string, seed: Seed, { as, bare, fresh, pages, store = 'db' }: { as?: number; bare?: true; fresh?: true; pages?: true; store?: string } = {}): string {
   const rows = Object.fromEntries(Object.entries(seed).map(([set, list]) => [set, { rows: list.map((x, i) => ({ id: i + 1, ...x })), last: list.length }]))
-  const key = `given:${name}:${pages ? 'browser' : 'db'}`
+  const key = `given:${name}:${store}`
   const mine = html.replaceAll('`given:${', `\`given:${name}:\${`)
   if (mine === html) throw new Error('an app was expected to keep its things under given:')
   const start = `${bare ? '' : '<link rel="stylesheet" href="../app.css">'}<meta name="robots" content="noindex"><script>

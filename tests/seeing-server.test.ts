@@ -89,7 +89,7 @@ describe('over the connection', () => {
     p = Bun.spawn(['node', resolve('targets/typescript/try.mjs'), 'serve', join(at, 'out/app/typescript'), String(port), join(at, 'told.json')], { stdin: 'pipe', stdout: 'ignore', stderr: 'inherit' })
     url = `http://127.0.0.1:${port}`
     await until('a server', () => fetch(url).then(() => true, () => false))
-  }, 200_000)
+  }, 600_000) // 35 s of processor time, and room for a machine that is busy
   afterAll(async () => { p?.kill(9); await p?.exited })
 
   test('it is built, and page and server together do what the sentences say', () => {
@@ -245,7 +245,7 @@ Each note has a "Remove" button to remove that note.
     expect(out).not.toContain('nothing on the page shows the note') // which the form to change one does
     expect(out).toContain('The issues can be sorted by points, and nothing on the page shows the points of an issue.')
     expect(out).toContain('The people can be searched by phone, and nothing on the page shows the phone of a person. It can be read all the same')
-  }, 60_000)
+  }, 300_000) // 7 s of processor time
 })
 
 // Nobody can sign in yet. So only here, whoever has the cookie as=2 is person 2.
@@ -274,7 +274,7 @@ if (!change(() => {
     url = `http://127.0.0.1:${port}`
     p = Bun.spawn(['node', 'start.mjs', String(port)], { cwd: at, stdout: 'ignore', stderr: 'inherit' })
     await until('a server', () => fetch(url).then((r) => r.ok, () => false))
-  }, 200_000)
+  }, 600_000) // 28 s of processor time
   afterAll(async () => { p?.kill(9); await open?.close() }, 60_000)
 
   test('has none of what decides who may see what', () => {

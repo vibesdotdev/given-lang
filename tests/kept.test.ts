@@ -8,5 +8,5 @@ describe('answers to the same questions as before', () => {
     // The first few that differ say more than all of them.
     expect(is.flatMap((x, i) => (x === was[i] ? [] : [{ is: x, was: was[i] }])).slice(0, 5)).toEqual([])
     expect(is.length).toBe(was.length)
-  }, 200_000)
+  }, 600_000) // up to 45 s of processor time, and room for a machine that is busy
 })

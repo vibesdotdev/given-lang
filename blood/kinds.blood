@@ -761,7 +761,7 @@ fn Way.may(mut w: Way, at: u64, only: bool, known: Option<Modal>) fails { Troubl
     let mine = w.whose(a, who)?
     w.i = after
     let not = m.not || none
-    if !only && !m.only && !not { w.must(w.toks[w.end - 1].t != "times")?; fail w.no(MAY) }
+    if !only && !m.only && !not { w.must(!(w.toks.any { x => !x.quoted && x.t == "times" }))?; fail w.no(MAY) }
     w.allowed(a, mine, only, m.only, not)?
 }
 /// "Notes can only be deleted by their author", "A book can't be removed while it has loans", "Tasks can't be added to archived projects"
@@ -913,8 +913,7 @@ fn Way.limit(mut w: Way) fails { Trouble } {
             except = w.clause()?
             if unless { except = w.opposites(except)? }
         }
-        let same: Vec<str> = []
-        if w.sees(0, "of for in on with per") { same = w.per_fields(g.t)?; w.must(!same.is_empty())? } // "two bookings for the same room", "3 readings per day"
+        let same = w.per_fields(g.t)? // "two bookings for the same room", "3 readings per day", "3 readings a week"
         w.must(w.done())?
         // Each of these has a sentence of its own about how many there are, unless it is only about some of them.
         if about is .Some(a) { if a.f is .None && a.by is .None && !(a.g.so.is_empty() && except.is_empty()) {
@@ -931,7 +930,7 @@ fn Way.limit(mut w: Way) fails { Trouble } {
         if about is .Some(a) { w.must(a.f.is_none())?; to = .Some(w.spec.things[a.g.t].name.clone()); if a.by is .Some(b) { refs.retain { f => f.name == b } } } else { to = .Some(w.spec.things[w.asker(.None)?.t].name.clone()) }
         if to is .Some(name) { refs.retain { f => f.to == name } }
         w.must(!refs.is_empty())?
-        if !same.is_empty() { let whose: Vec<str> = [refs[w.pick(refs.len())].name.clone()]; whose.append_move(same); return w.never(w.too_many(max, g, whose)?, stops)? }
+        if !same.fields.is_empty() || same.within.is_some() { same.also(refs[w.pick(refs.len())].name.clone()); return w.never(w.too_many(max, g, same)?, stops)? }
         return w.never(.AtMost { max, of: Some { from: g.from.clone(), so: g.so.clone() }, per: .Some(refs[w.pick(refs.len())].name.clone()) }, stops)?
     }
     // "Titles can't be empty", "Each note must have a title", "Blocked readers can't have loans"
@@ -951,7 +950,7 @@ fn Way.limit(mut w: Way) fails { Trouble } {
         w.must(!k.only && !(no && k.not))?
         if k.not { not = true }
         // "Admins can have more than 5 notes" stops nobody.
-        if k.may && !not && !w.sees(1, "at") { w.must(w.toks[w.end - 1].t != "times")?; fail w.no(MAY) }
+        if k.may && !not && !w.sees(1, "at") { w.must(!(w.toks.any { x => !x.quoted && x.t == "times" }))?; fail w.no(MAY) }
     }
     if w.eat("never") { not = !not }
     if m is .None { w.must(w.sees(0, "is are has have need needs"))? } // or it doesn't say anything
@@ -1127,7 +1126,7 @@ fn Way.together(mut w: Way, g: Group, fields: Vec<str>, stops: bool) fails { Tro
 
 /// "Each email can only be used once", "A room can't be booked twice", "Members can only review a room once"
 fn Way.how_often(mut w: Way) fails { Trouble } {
-    w.must(w.end > 0 && w.toks[w.end - 1].t == "times")?
+    w.must(w.toks.any { x => !x.quoted && x.t == "times" })?
     let no = w.any("no nobody")
     let nobody = no && w.toks[w.i - 1].t == "nobody"
     let anyone = nobody || w.spec.thing(singular(w.peek(0))).is_none() && w.any("people everyone you users") && !w.sees(0, "who with")
@@ -1174,13 +1173,17 @@ fn Way.how_often(mut w: Way) fails { Trouble } {
     if w.any("only") { m.only = true }
     let max: i64 = if w.eat("at most") { w.must(!not)?; w.number() ?? { fail w.lost() } } else if w.eat("more than") { w.must(not)?; w.number() ?? { fail w.lost() } }
         else { let n = w.number() ?? { fail w.lost() }; if !not && !m.only { fail w.no(MAY) }; if not { n - 1 } else { n } }
-    w.must(max > 0 && w.eat("times") && w.done())?
+    w.must(max > 0 && w.eat("times"))?
+    let each = w.per_fields(g.t)? // "twice a day"
+    w.must(w.done())?
+    let often = !each.fields.is_empty() || each.within.is_some()
     if !other.is_empty() {
         let name = w.spec.things[g.t].name.clone()
         let some = if max == 1 { "One $name" } else { "$max ${w.many(g.t)}" }
-        if both || w.pick(2) == 0 { w.because("$some for the same $field and $other"); return w.never(w.too_many(max, g, [field, other])?, m.stops)? }
+        if both || w.pick(2) == 0 { w.because("$some for the same $field and $other"); each.also(other); each.also(field); return w.never(w.too_many(max, g, each)?, m.stops)? }
         w.because("$some for each $field, whatever the $other")
     }
+    if often { each.also(field); return w.never(w.too_many(max, g, each)?, m.stops)? }
     w.never(.AtMost { max, of: Some { from: g.from.clone(), so: g.so.clone() }, per: .Some(field) }, m.stops)?
 }
 

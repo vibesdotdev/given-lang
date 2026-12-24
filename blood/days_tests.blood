@@ -7,6 +7,7 @@ priv const HABITS: str = "A habit has a name.\nA check belongs to a habit and ha
 priv const ONCE: str = "Refuse anything that leaves two checks with the same habit and day.\n"
 priv fn as_read(text: str) -> Spec fails { Trouble } { read([File { path: "/app.given", text: text.clone() }], "/app.given", [])? }
 priv fn why_not(text: str) -> str { try { let _ = as_read(text)?; "" } catch { Trouble { message, .. } => message } }
+priv fn hint_of(text: str) -> str { try { let _ = as_read(text)?; "" } catch { Trouble { hint, .. } => hint } }
 /// As `given now` writes all of it.
 priv fn written_back(text: str) -> str fails { Trouble } { let s = as_read(text)?; s.written(s.now(), Look {}) }
 
@@ -83,6 +84,22 @@ test "more than so many per one and another, for every number" {
     assert written_back("${base}Refuse anything that leaves readings where the number of readings with book equals their book is more than 2.\n")?.contains("the number of readings with book")
     assert why_not("${HABITS}Refuse anything that leaves more than 1 check per habit and day.\nThe streak of a habit is the number of days in a row with a check, up to today or yesterday.\n").is_empty()
     assert !why_not("${HABITS}Refuse anything that leaves more than 2 checks per habit and day.\nThe streak of a habit is the number of days in a row with a check, up to today or yesterday.\n").is_empty()
+}
+
+test "twice a day, and twice a week is asked about" {
+    let base = "A book has a title.\nA reading belongs to a book and has a day date.\n"
+    assert written_back("${base}Refuse anything that leaves more than 2 readings per book and day.\n")?.contains("more than 2 readings per book and day")
+    let dated = "A book has a title.\nA reading belongs to a book and has a start date and an end date.\n"
+    assert why_not("${dated}A book can only be read twice a day.\n").contains("this could mean")
+    assert why_not("A book has a title.\nA reading belongs to a book.\nA book can only be read twice a day.\n").contains("nothing says when a reading was")
+    assert why_not("${base}A book can only be read twice an hour.\n").contains("no times of day yet")
+    assert hint_of("${base}A book can only be reviewed twice a day.\n").contains("Refuse anything that leaves more than 2 readings per book and day.")
+    // A Sunday and the Monday after it: 2028-02-27 and 2028-02-28.
+    let too_many = "For example, add a book and add a reading with book equals 1 and day equals 2028-02-27 and add a reading with book equals 1 and day equals 2028-02-28, then"
+    let clean = "${base}Whenever a book is removed, remove readings with book equals that book.\nRefuse anything that leaves readings where the number of readings with book equals their book and "
+    assert found("${clean}day is in the same week as their day is more than 1.\n$too_many there are 2 readings.\n")?.all { v => v.holds }
+    assert found("${clean}day is on or before their day and day is after 7 days before their day is more than 1.\n$too_many it is refused.\n")?.all { v => v.holds }
+}
 
 // Midnight can take something away and make another of the same kind.
 priv const SHIFTS: str = "Today is the day in \"Europe/Amsterdam\".\nA shift has a day date.\nA note belongs to a shift and has a text.\nRefuse anything that leaves more than 2 shifts.\nGet shifts whose day is before today as past shifts.\nWhenever a shift is removed, remove notes with shift equals that shift.\n"

@@ -19,6 +19,10 @@ an app that counts by day couldn't be written. Two of [the five apps](../apps/RE
 `2026-02-30` it says that February 2026 has 28 days. "Overdue" is `whose due is before today`. For "next Tuesday" there is `within the next 7 days`, and for "at 5 pm" nothing yet. A word that
 the program uses itself, such as a set called "overdue loans", means that.
 
+**"A book can only be read twice a day"** is `Refuse anything that leaves more than 2 readings per book and day.` when there are readings with one date. With two dates it asks which.
+"Twice a week" is asked about: each week by itself, from Monday, or any 7 days in a row. A Sunday and the Monday after it are too much for one and not for the other. A month and a year are asked about in
+the same way, and an hour is refused, as there are no times of day yet.
+
 ## What was decided
 
 1. **There is one today in a program, and it belongs to a place.** Things are shared, so whether an issue is overdue can't depend on who looks, for the same reason that "never" can't mention

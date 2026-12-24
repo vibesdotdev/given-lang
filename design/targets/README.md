@@ -115,6 +115,15 @@ together and go through the same changes as always.
 
 A server written from the sentences and Blood on a page have both been tried, in [a repair shop](../mix/README.md) with all of the above in it. They work. Of those, Given has the page beside a server, and TypeScript is the only server.
 
+**What nobody keeps is told.** `Given issues from @browser.issues.` keeps them in the browser, and `Keep everything in SQLite.` keeps all of it with a server. An app in which somebody puts something
+in that no sentence keeps loses it when the page is loaded again, so `given run` says so beside the address and `given build` says it once, both with the sentence to add.
+
+Looked at and not chosen: a page without a server that keeps everything in the browser by itself.
+
+- What an app does is written in its sentences. This would keep something that no sentence speaks of, and nobody reading them would know.
+- Old data would meet changed sentences, also in an app whose owner never asked for anything to be kept. What happens then has to be decided by itself.
+- It would need another sentence to turn it off, and "kept in this browser only" would have to be told all the same.
+
 ## Looks are the same thing
 
 This is also how an app gets a design of its own. A pattern in your project goes before the one in the target:

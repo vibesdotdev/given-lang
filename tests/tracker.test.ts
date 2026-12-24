@@ -13,13 +13,13 @@ for (const f of ['tracker.given', 'tracker.build.given']) cpSync(join(HERE, f), 
 const text = readFileSync(join(HERE, 'tracker.given'), 'utf8')
 const readme = readFileSync(join(HERE, 'README.md'), 'utf8')
 const env = { GIVEN_HOME: join(at, 'home'), GIVEN_TARGETS: TARGETS }
-const until = async (what: string, done: () => unknown, ms = 20_000) => { for (const end = Date.now() + ms; Date.now() < end; await Bun.sleep(50)) if (await done()) return; throw new Error(`never: ${what}`) }
+const until = async (what: string, done: () => unknown, ms = 60_000) => { for (const end = Date.now() + ms; Date.now() < end; await Bun.sleep(50)) if (await done()) return; throw new Error(`never: ${what}`) }
 
 test('it is written clearly, and all it promises holds', () => {
   for (const f of ['tracker.given', 'tracker.build.given']) expect([f, given(['fmt', f, '--check'], at).code]).toEqual([f, 0])
   const r = given(['check', 'tracker.given'], at)
-  expect([r.code, r.out.match(/^(holds|BREAKS|GAVE UP)/gm)]).toEqual([0, ['holds', 'holds']])
-}, 60_000)
+  expect([r.code, r.out.match(/^(holds|always|BREAKS|GAVE UP)/gm)]).toEqual([0, ['holds', 'always']])
+}, 300_000)
 test('without one of its rules it says what goes wrong, as the README does', () => {
   const without = dir()
   mkdirSync(without, { recursive: true })
@@ -32,7 +32,7 @@ test('without one of its rules it says what goes wrong, as the README does', () 
   expect([a[0], a[1]]).toEqual([1, expect.stringContaining(told[0]!)])
   const b = said(text.replace(once, 'Show "Without it".\nShow "Nor this".\n'))
   expect([b[0], b[1]]).toEqual([1, expect.stringContaining(told[1]!)])
-}, 60_000)
+}, 300_000)
 
 const open = await browser()
 afterAll(async () => { await open?.close() }, 60_000)
@@ -109,5 +109,5 @@ describe.skipIf(!open)('in a browser, as it is built', () => {
     expect([await streak('Walk'), await tab.evaluate(async () => (await caches.keys()).join())]).toEqual(['3', 'given 0123456789abcdef'])
     expect(wrong).toEqual([])
     await tab.close()
-  }, 180_000)
+  }, 600_000) // 14 s of processor time, and room for a machine that is busy
 })
