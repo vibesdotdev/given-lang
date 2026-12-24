@@ -32,6 +32,7 @@ priv const TRIES: u64 = 20000
 /// Every meaning that words which aren't in the clear form could have. `why` is why the clear form doesn't have them.
 fn Reader.every_way(r: Reader, words: str, why: Trouble) -> Readings {
     if r.has_beyond() is .Some(odd) { return Readings { clear: false, all: [], near: [], trouble: .Some(odd) } } // reading on would leave the word out
+    if better_day(words) is .Some(x) { return r.better(x, why) }
     if !r.open.is_empty() { // clear, but for which one "the member" is
         let all: Vec<Reading> = []
         for k in 0..r.open.len() {
@@ -81,6 +82,7 @@ fn Reader.every_way(r: Reader, words: str, why: Trouble) -> Readings {
     }
     if all.len() == 1 { all[0].by = "" }
     if !all.is_empty() { return Readings { clear: false, all, near: [], trouble: .None } }
+    if r.spec.better_time(words) is .Some(x) { return r.better(x, why) }
     let trouble = Trouble { n: why.n, line: why.line, message: why.message.clone(), hint: why.hint.clone(), file: why.file.clone() }
     if !w.cannot.is_empty() { trouble.message = w.cannot.clone(); trouble.hint = "" }
     else if refused is .Some(x) { trouble.message = x.message.clone(); trouble.hint = x.hint.clone() }
@@ -91,6 +93,7 @@ fn Reader.every_way(r: Reader, words: str, why: Trouble) -> Readings {
     if near.is_empty() && trouble.hint.starts_with("I know sentences like") { trouble.hint = "Nothing I know is close to that. To see every kind of sentence I know, type: given forms" }
     Readings { clear: false, all: [], near, trouble: .Some(trouble) }
 }
+priv fn Reader.better(r: Reader, x: Better, why: Trouble) -> Readings { Readings { clear: false, all: [], near: [], trouble: .Some(Trouble { n: why.n, line: why.line, message: x.message.clone(), hint: x.hint.clone(), file: why.file.clone() }) } }
 /// These sentences as the clear form says them, once it has read them. It may not learn of anything new from them that nobody said.
 fn Reader.said_clearly(r: Reader, says: Vec<str>) -> Vec<str> fails { Trouble } {
     let x = r.clone()

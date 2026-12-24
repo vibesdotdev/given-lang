@@ -167,9 +167,9 @@ describe('the sentence', () => {
     const plain = 'The streak of a habit is the number of days in a row with a check'
     expect(no(`A check has a due date.\n${plain}.`)).toContain('more than one date: day and due')
     expect(said(`${HABITS}${ONCE}A check has a due date.\n${plain}, by its day date.`)).toBe('The streak of a habit is the number of days in a row with a check by its day, up to today or yesterday.')
-    expect(no(`A check has a due date.\n${plain} by its due.`)).toContain('two checks with the same habit and the same due')
+    expect(no(`A check has a due date.\n${plain} by its due.`)).toContain('more than 1 check per habit and due')
     expect(no(`A visit belongs to a habit.\n${plain.replace('check', 'visit')}.`)).toContain('a visit has no date')
-    expect(no(`${plain}.`, '')).toBe('nothing says that a habit has at most one check a day, and with two on one day the days can\'t be counted. Append: Refuse anything that leaves two checks with the same habit and the same day.')
+    expect(no(`${plain}.`, '')).toBe('nothing says that a habit has at most one check a day, and with two on one day the days can\'t be counted. Append: Refuse anything that leaves more than 1 check per habit and day.')
     expect(no(`${plain}.\nForget statement 5.`)).toContain('at most one check a day')
     expect(no(`${plain}.`, 'Refuse anything that leaves two checks with the same day and done.\n')).toContain('at most one check a day')
     expect(no(`${plain.replace('a check', 'a done check')}.`)).toContain('Get checks … as done checks')

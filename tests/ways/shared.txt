@@ -1,0 +1,24 @@
+# How many there may be that share more than one thing.
+== reading
+A book has a title.
+A reading belongs to a book and has a day date.
+--
+> A book can't have more than 3 readings on the same day.
+= Refuse anything that leaves more than 3 readings per book and day.
+> There can't be more than 2 readings of the same book on the same day.
+= Refuse anything that leaves more than 2 readings per book and day.
+> Only one reading per book a day.
+? Refuse anything that leaves more than 1 reading per book and day.
+? There is never more than 1 reading per book and day.
+> At most 2 readings per book per day.
+? Refuse anything that leaves more than 2 readings per book and day.
+? There are never more than 2 readings per book and day.
+> Limit readings to 2 per book and day.
+= Refuse anything that leaves more than 2 readings per book and day.
+> There can't be more than 2 readings for each book on each day.
+= Refuse anything that leaves more than 2 readings per book and day.
+> A book has at most 3 readings per day.
+? Refuse anything that leaves more than 3 readings per book and day.
+? There are never more than 3 readings per book and day.
+> Books can't be read twice a day.
+!

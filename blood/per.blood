@@ -1,0 +1,124 @@
+namespace given.english
+
+// "more than 2 readings per book and day": how many there may be that have the same in several fields. It means what the longer sentences
+// say, "readings where the number of readings with book equals their book and day equals their day is more than 2", and for one, "readings
+// where there is another reading with …", so there is nothing new to work out. What means that is said in this form.
+
+/// What is said of each row, said of the one called `name`.
+priv fn of_row_as(e: Expr, name: str) -> Expr {
+    match e {
+        .Var { name: v } => if v == "row" { var(name) } else { e.clone() }
+        .Get { field, of: x } => get(field, of_row_as(x, name))
+        .Find { set, id } => .Find { set: set.clone(), id: of_row_as(id, name) }
+        .Two { op, a, b } => .Two { op, a: of_row_as(a, name), b: of_row_as(b, name) }
+        .Divides { by, of: x } => .Divides { by, of: of_row_as(x, name) }
+        .Later { unit, by, of: x } => .Later { unit, by, of: of_row_as(x, name) }
+        .First { unit, of: x } => .First { unit, of: of_row_as(x, name) }
+        .Days { from, to } => .Days { from: of_row_as(from, name), to: of_row_as(to, name) }
+        .And { of: xs } => .And { of: xs.map { x => of_row_as(x, name) } }
+        .Not { of: x } => .Not { of: of_row_as(x, name) }
+        .Some { set, name: n, so } => .Some { set: set.clone(), name: n.clone(), so: of_row_as(so, name) }
+        .Count { set, name: n, so } => .Count { set: set.clone(), name: n.clone(), so: of_row_as(so, name) }
+        _ => e.clone()
+    }
+}
+/// More than `max` of these with the same in all of `fields`. Nothing if one of them has to be something that is only said of a whole row.
+fn per_all(max: i64, these: Some, fields: Vec<str>, name: str) -> Option<Limit> {
+    let conds: Vec<Expr> = if max == 1 { [.Two { op: .Ne, a: get("id", var(name)), b: get("id", var("row")) }] } else { [] }
+    for f in fields { conds.push(.Two { op: .Eq, a: get(f, var(name)), b: get(f, var("row")) }) }
+    for p in these.so { let e = as_expr(p) ?? { return .None }; conds.push(of_row_as(e, name)) }
+    let set = these.from.clone()
+    let so: Expr = .And { of: conds }
+    let too_many: Expr = if max == 1 { .Some { set: set.clone(), name: name.clone(), so } } else { .Two { op: .Gt, a: .Count { set: set.clone(), name: name.clone(), so }, b: number_of(max) } }
+    let all = these.so.clone()
+    all.push(.Test { of: too_many })
+    .Some(.Never { which: Some { from: set, so: all } })
+}
+struct Shared { max: i64, these: Some, fields: Vec<str> }
+/// Is it that? Then how many, of what, and what they share.
+fn shared_in(which: Some) -> Option<Shared> {
+    if which.so.is_empty() { return .None }
+    let last = which.so.len() - 1
+    let .Test { of: e } = which.so[last] else { return .None }
+    let max: i64 = 1
+    let name = ""
+    let conds: Vec<Expr> = []
+    if e is .Some { name: n, so, .. } { if so is .And(of) { name = n.clone(); conds = of.clone() } }
+    else if e is .Two { op, a, b } { if op == .Gt { if a is .Count { name: n, so, .. } { if so is .And(of) { if b is .Lit(x) { if x is .Number(many) { max = many; name = n.clone(); conds = of.clone(); if max < 2 { return .None } } } } } } }
+    let fields: Vec<str> = []
+    for c in conds { if c is .Two { op, a, .. } { if op == .Eq { if a is .Get { field, of } { if of == var(name) && c == (Expr.Two { op: .Eq, a: a.clone(), b: get(field, var("row")) }) && field != "id" && !fields.contains(field) { fields.push(field.clone()) } } } } }
+    if fields.len() < 2 { return .None }
+    let these = Some { from: which.from.clone(), so: which.so.slice(0, last) }
+    let again = per_all(max, these, fields, name) ?? { return .None }
+    if again is .Never { which: same } { if same == which { return .Some(Shared { max, these, fields }) } }
+    .None
+}
+fn Spec.shared_said(s: Spec, x: Shared) -> str { "more than ${s.count_said(x.max, x.these)} per ${listed(x.fields, "and")}" }
+
+/// "more than 2 readings with the same book and day", after the number.
+fn Reader.the_same(mut r: Reader, max: i64) -> Option<Limit> fails { Trouble } {
+    let k: u64 = 0
+    while k + 1 < r.toks.len() - r.i && !(r.sees(k, "with of for") && r.sees(k + 1, "same")) { k += 1; if k > 4 { return .None } }
+    if !(r.sees(k, "with of for") && r.sees(k + 1, "same")) { return .None }
+    let from = r.set_name()?
+    if !r.any("with of for") || !r.sees(0, "same") { fail r.not("I expected \"with the same\" ${r.at()}", "") }
+    .Some(r.per(max, Some { from, so: [] })?)
+}
+/// After "per": "book", "book and day", "book, day and room".
+fn Reader.per(mut r: Reader, max: i64, move of: Some) -> Limit fails { Trouble } {
+    let t = r.of(of.from)
+    let fields: Vec<str> = []
+    let same = r.sees(0, "same")
+    loop {
+        if same { r.eat("same") }
+        let per = r.word("who each one belongs to")?
+        if r.known(t, per)? is .None { r.gains(t, Field { name: per.clone(), kind: .Ref, to: r.linked(per)? })? }
+        if fields.contains(per) { fail r.not("$per is said twice", "") }
+        fields.push(per)
+        if !(r.eat(", and") || r.eat(",") || r.eat("and") || (!same && r.sees(0, "per"))) { break }
+        if !same { let _ = r.eat("per") }
+    }
+    if fields.len() == 1 { return .AtMost { max, of, per: .Some(fields[0].clone()) } }
+    if max < 1 { return .Never { which: of } } // none at all is none for each of them
+    per_all(max, of, fields, "a") ?? { fail r.not("I can't count these for ${listed(fields, "and")} together", "Give them a name first, such as \"Get ${of.from} with … as those ${of.from}.\", and count \"those ${of.from}\".") }
+}
+
+// ---- in looser English
+
+/// One of the fields these can share. "day" can also be the only date they have.
+priv fn Way.per_one(mut w: Way, t: u64) -> str fails { Trouble } {
+    if w.peek(0) == "day" && w.fields_called(t, "day").is_empty() {
+        let dates = w.spec.things[t].fields.filter { f => f.kind == .Date }
+        w.must(dates.len() == 1)?
+        w.i += 1
+        return dates[0].name.clone()
+    }
+    w.field(t)?.name.clone()
+}
+/// "per book and day", "per book per day", "for each book and each day", "of the same book on the same day". Empty if there is none of it.
+fn Way.per_fields(mut w: Way, t: u64) -> Vec<str> fails { Trouble } {
+    let out: Vec<str> = []
+    if w.eat("per") || w.eat("for each") || w.eat("for every") {
+        loop {
+            out.push(w.per_one(t)?)
+            let on = w.eat("and") || w.eat(", and") || w.eat(",")
+            if w.any("per each every") || w.eat("for each") || w.eat("for every") || w.eat("on each") || w.eat("on every") { on = true }
+            if !on && !(w.peek(0) == "day" && out.len() == 1) { break } // "per book a day"
+        }
+    } else if w.sees(0, "of for in on with by have share") && w.sees(1, "same") {
+        loop {
+            w.any("of for in on with by have share")
+            w.any("same")
+            out.push(w.per_one(t)?)
+            if !(w.eat("and") || w.eat(", and") || w.eat(",") || (w.sees(0, "of for in on with by") && w.sees(1, "same"))) { break }
+        }
+    }
+    out
+}
+/// More than this many of a group, all in all or for each of these.
+fn Way.too_many(mut w: Way, max: i64, g: Group, fields: Vec<str>) -> Limit fails { Trouble } {
+    let of = Some { from: g.from.clone(), so: g.so.clone() }
+    if fields.len() < 2 { return .AtMost { max, of, per: if fields.is_empty() { .None } else { .Some(fields[0].clone()) } } }
+    for i in 0..fields.len() { for k in 0..i { w.must(fields[i] != fields[k])? } }
+    per_all(max, of, fields, "a") ?? { fail w.lost() }
+}

@@ -15,6 +15,10 @@ an app that counts by day couldn't be written. Two of [the five apps](../apps/RE
 | `the number of days from its start to its end` | a number: 0 if they are the same day, and less than 0 if the end comes first |
 | `Today is the day in "Europe/Amsterdam".` | whose today it is |
 
+**What is said another way is refused with what to write.** `24/12/2026` and `24 December 2026` can only be `2026-12-24`; `03/04/2026` can be two days, so both are given to choose from; of
+`2026-02-30` it says that February 2026 has 28 days. "Overdue" is `whose due is before today`. For "next Tuesday" there is `within the next 7 days`, and for "at 5 pm" nothing yet. A word that
+the program uses itself, such as a set called "overdue loans", means that.
+
 ## What was decided
 
 1. **There is one today in a program, and it belongs to a place.** Things are shared, so whether an issue is overdue can't depend on who looks, for the same reason that "never" can't mention
@@ -72,7 +76,7 @@ Show habits as a list with name and streak.
 **A day isn't missed until it is over,** so a streak that ends yesterday still counts, and one that is done today counts today too. The sentence says so when it is said back, also to whoever left it out.
 
 - **It is a set like any other,** "streak checks": a check is in it if there are as many checks from its day up to today, without today, as there are days. No target, database or checker knows what a streak is.
-- **Nothing is guessed.** With two dates it has to say which (`by its due`). A rule has to say that there is at most one a day, or it is refused with that rule as the hint.
+- **Nothing is guessed.** With two dates it has to say which (`by its due`). A rule has to say that there is at most one a day (`Refuse anything that leaves more than 1 check per habit and day.`), or it is refused with that rule as the hint.
 - **What counts can be a named set:** `Get checks that are done as done checks.` and then `with a done check`. More words than that name are refused.
 - **The number can be shown and compared** (`habits whose streak is at least 7`), and not changed. A list can't be put in its order yet. It is about one thing's days: weeks in a row can't be said.
 

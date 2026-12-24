@@ -138,7 +138,7 @@ priv fn Spec.once_a_day(s: Spec, k: Streak) -> bool {
 fn Reader.still_a_streak(r: Reader, k: Streak) fails { Trouble } {
     let t = r.spec.thing(k.thing) ?? 0
     if r.spec.things[t].field(k.name).is_some() { fail r.not("${an(k.thing)} has a ${k.name} of its own too", "Give one of them another name.") }
-    if !r.spec.once_a_day(k) { fail r.not("nothing says that ${an(k.thing)} has at most one ${r.spec.one_said(k.set)} a day, and with two on one day the days can't be counted", "Append: Refuse anything that leaves two ${k.set} with the same ${k.by} and the same ${k.day}.") }
+    if !r.spec.once_a_day(k) { fail r.not("nothing says that ${an(k.thing)} has at most one ${r.spec.one_said(k.set)} a day, and with two on one day the days can't be counted", "Append: Refuse anything that leaves more than 1 ${r.spec.one_said(k.set)} per ${k.by} and ${k.day}.") }
 }
 
 // ---- in looser English

@@ -447,6 +447,7 @@ fn Spec.never_tells(s: Spec, x: Some) -> str {
     let t = s.of(x.from) ?? { return "there can't be any ${x.from}" }
     let v = Voice { spec: s.clone(), root: t, far: "the first one" }
     if x.so.is_empty() { return "there can't be any ${s.noun(x.from, false)}" }
+    if shared_in(x) is .Some(y) { return v.too_many(y.max, x.from, y.fields.map { f => said(f) }, v.all_bits(y.these.so)) }
     if x.so.len() == 1 { if x.so[0] is .Test(e) { if v.alike(x.from, e) is .Some(y) { return y } } }
     let bs = v.all_bits(x.so)
     if bs.len() == 1 && bs[0].any.is_empty() && bs[0].full.is_empty() && bs[0].mine.is_empty() { if path_from(bs[0].of, "row") is .Some(p) {

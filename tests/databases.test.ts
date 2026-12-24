@@ -5,7 +5,7 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { build, hold, read, units, write } from './given'
 import { dir } from './helpers'
-import { worked } from './random'
+import { SHARED, worked } from './random'
 import { LETTERS } from './texts'
 import { client, within } from './together'
 
@@ -46,6 +46,7 @@ describe.skipIf(!process.env.GIVEN_DATABASES)('databases', () => {
     const wrong = (text: string, path?: string) => made(text, dir(), path)
     for (const n of names) test(`${target} does what ${n} says`, async () => expect(wrong(readFileSync(`${root}/${n}.given`, 'utf8'), `${root}/${n}.given`)).toBeUndefined(), 60_000)
     test(`${target} does what programs made at random say`, async () => {
+      expect(wrong(SHARED)).toBeUndefined()
       for (let i = 300; i < 321; i++) expect([i, wrong(worked(i))]).toEqual([i, undefined])
     }, 120_000)
     test(`${target}: letters from everywhere`, async () => expect(wrong(LETTERS)).toBeUndefined(), 60_000)

@@ -1,0 +1,160 @@
+namespace given.english
+
+// Days written the way people write them, and what is said about time that can't be said here yet. None of it is read: what is meant is
+// told, so that it can be written so that everyone reads the same day in it.
+
+/// Something that was said another way: what is wrong with it, and what to say.
+struct Better { message: str, hint: str }
+
+priv const MONTHS: [str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+priv const WEEK_DAYS: str = "monday tuesday wednesday thursday friday saturday sunday mondays tuesdays wednesdays thursdays fridays saturdays sundays"
+priv const HOW_A_DAY: str = "A day is written as its year, month and day, such as 2026-12-24."
+
+/// "december", "dec", "sept": which month that is, from 1.
+priv fn month_said(s: str) -> i64 {
+    for i in 0..12u64 {
+        let m = std.text.lower(MONTHS[i])
+        if s == m || s == cut(m, 0, 3) || (i == 8 && s == "sept") { return i.to_i64() + 1 }
+    }
+    0
+}
+priv fn two_long(n: i64) -> str { if n < 10 { "0$n" } else { "$n" } }
+priv fn day_written(y: i64, m: i64, d: i64) -> str { "$y-${two_long(m)}-${two_long(d)}" }
+priv fn days_in(y: i64, m: i64) -> i64 { let d: i64 = 31; while d > 28 && !real_day(day_written(y, m, d)) { d -= 1 }; d }
+priv fn all_digits(s: str) -> bool { if s.is_empty() { return false }; for i in 0..s.len { if !digit(s.byte(i)) { return false } }; true }
+priv fn count_in(s: str) -> i64 { if all_digits(s) && s.len < 5 { std.num.parse_i64(s) ?? 0 } else { 0 } }
+/// "24", "24th", "1st": which day of a month, or 0.
+priv fn nth_said(s: str) -> i64 {
+    let n: u64 = 0
+    while n < s.len && digit(s.byte(n)) { n += 1 }
+    if n == 0 || n > 2 || !(n == s.len || among(cut(s, n, s.len), "st nd rd th")) { return 0 }
+    count_in(cut(s, 0, n))
+}
+
+/// The words outside quotes, small, without what stands around them. What is in quotes is left as nothing, so that nothing is next to it.
+priv fn bare_words(words: str) -> Vec<(str, str)> {
+    let out: Vec<(str, str)> = []
+    let parts = words.split("\"")
+    for i in 0..parts.len() {
+        if i % 2 == 1 { let none: (str, str) = ("", ""); out.push(none); continue }
+        for x in parts[i].split(" ") {
+            let to = x.len
+            while to > 0 && among(cut(x, to - 1, to), ", . ; : ) ?") { to -= 1 }
+            let from: u64 = 0
+            while from < to && x.byte(from) == '(' { from += 1 }
+            let w = cut(x, from, to)
+            let low = std.text.lower(w)
+            if !w.is_empty() && !among(low, "the of") { let one: (str, str) = (low, w); out.push(one) }
+        }
+    }
+    out
+}
+/// The parts of "24/12/2026", "24.12.2026", "24-12-2026" and "2026-1-5".
+priv fn in_three(s: str) -> Option<Vec<str>> {
+    for mark in ["/", "-", "."] {
+        let p = s.split(mark)
+        if p.len() != 3 || !all_digits(p[0]) || !all_digits(p[2]) { continue }
+        let year_first = p[0].len == 4
+        if !(all_digits(p[1]) || (!year_first && month_said(p[1]) > 0)) || p[1].len > 9 { continue }
+        if if year_first { p[1].len < 3 && p[2].len < 3 } else { p[0].len < 3 && (p[2].len == 2 || p[2].len == 4) } { return .Some(p) }
+    }
+    .None
+}
+/// What a day written as `said` can be, each as (year, month, day). Those that there are come out as days to choose from.
+priv fn told_of(said: str, all: Vec<(i64, i64, i64)>) -> Better {
+    let real: Vec<(i64, i64, i64)> = []
+    for x in all { if real_day(day_written(x.0, x.1, x.2)) && !real.contains(x) { real.push(x) } }
+    if real.len() == 1 { return Better { message: "a day is written as its year, month and day", hint: "$said is ${day_written(real[0].0, real[0].1, real[0].2)}." } }
+    if real.len() > 1 { return Better { message: "$said can be more than one day", hint: "Write ${std.text.join(real.map { x => "${day_written(x.0, x.1, x.2)} for ${x.2} ${MONTHS[x.1.to_u64() - 1]} ${x.0}" }, ", or ")}." } }
+    for x in all { if x.0 > 0 && x.1 >= 1 && x.1 <= 12 && x.2 >= 1 { return Better { message: "there is no $said", hint: "${MONTHS[x.1.to_u64() - 1]} ${x.0} has ${days_in(x.0, x.1)} days." } } }
+    for x in all { if x.1 > 12 { return Better { message: "there is no $said", hint: "A year has 12 months. $HOW_A_DAY" } } }
+    Better { message: "there is no $said", hint: HOW_A_DAY }
+}
+priv fn bare_at(ws: Vec<(str, str)>, k: u64) -> str { if k < ws.len() { ws[k].0.clone() } else { "" } }
+/// A day written another way than here, or one that there isn't. The first of them.
+fn better_day(words: str) -> Option<Better> {
+    let ws = bare_words(words)
+    for i in 0..ws.len() {
+        let w = ws[i].0.clone()
+        if is_date(w) { if !real_day(w) { let one: (i64, i64, i64) = (count_in(cut(w, 0, 4)), count_in(cut(w, 5, 7)), count_in(cut(w, 8, 10))); return .Some(told_of(w, [one])) }; continue }
+        if in_three(w) is .Some(p) {
+            let a = count_in(p[0])
+            let b = count_in(p[1])
+            let c = count_in(p[2])
+            let all: Vec<(i64, i64, i64)> = []
+            if p[0].len == 4 { all.push((a, b, c)) } else {
+                let y = if p[2].len == 2 { 2000 + c } else { c }
+                let named = month_said(p[1])
+                if named > 0 { all.push((y, named, a)) } else {
+                    all.push((y, b, a))
+                    all.push((y, a, b))
+                    if p[2].len == 2 && p[0].len == 2 { all.push((2000 + a, b, c)) }
+                }
+            }
+            return .Some(told_of(ws[i].1, all))
+        }
+        // "24 December 2026", "December 24, 2026", "24 December", "December 2026"
+        let m = month_said(w)
+        if m == 0 { continue }
+        let before = if i > 0 { nth_said(ws[i - 1].0) } else { 0 }
+        let after = nth_said(bare_at(ws, i + 1))
+        let year_at = if before > 0 { i + 1 } else if after > 0 { i + 2 } else { i + 1 }
+        let year = if bare_at(ws, year_at).len == 4 { count_in(bare_at(ws, year_at)) } else { 0 }
+        let d = if before > 0 { before } else { after }
+        let name = MONTHS[m.to_u64() - 1]
+        if d > 0 && year > 0 { let one: (i64, i64, i64) = (year, m, d); return .Some(told_of(if before > 0 { "$d $name $year" } else { "$name $d, $year" }, [one])) }
+        if w == "may" { continue } // "3 may be open"
+        if d > 0 { return .Some(Better { message: "${if before > 0 { "$d $name" } else { "$name $d" }} doesn't say which year", hint: "Write the whole day, with its year first: ${day_written(2026, m, d)} is the one in 2026." }) }
+        if year > 0 { return .Some(Better { message: "$name $year is a month, and not one day", hint: "Its first day is ${day_written(year, m, 1)}, and its last is ${day_written(year, m, days_in(year, m))}." }) }
+    }
+    .None
+}
+
+/// "17:00", "5pm"
+priv fn is_time(w: str) -> bool {
+    let p = w.split(":")
+    if p.len() == 2 { return all_digits(p[0]) && p[0].len < 3 && p[1].len >= 2 && all_digits(cut(p[1], 0, 2)) }
+    for end in ["am", "pm", "a.m", "p.m"] { if w.len > end.len && w.ends_with(end) && all_digits(cut(w, 0, w.len - end.len)) { return true } }
+    false
+}
+priv fn has_word(name: str, w: str) -> bool { name.split(" ").any { x => x == w || singular(x) == singular(w) } }
+/// Is this word part of what something here is called? Then it means that.
+priv fn Spec.calls_it(s: Spec, w: str) -> bool {
+    for v in s.views { if has_word(v.m.name, w) { return true } }
+    for t in s.things { if has_word(t.name, w) { return true }; for f in t.fields { if has_word(f.name, w) || (f.options.any { o => has_word(o, w) }) { return true } } }
+    false
+}
+/// What is said about time that there are other words for. Only for a sentence that couldn't be read, as "overdue" can be the name of something.
+fn Spec.better_time(s: Spec, words: str) -> Option<Better> {
+    let ws = bare_words(words)
+    for i in 0..ws.len() {
+        let w = ws[i].0.clone()
+        let next = if i + 1 < ws.len() { ws[i + 1].0.clone() } else { "" }
+        if s.calls_it(w) { continue }
+        if is_time(w) || (nth_said(w) > 0 && all_digits(w) && among(next, "am pm a.m p.m o'clock")) {
+            return .Some(Better { message: "there are no times of day yet, so I don't know ${ws[i].1}${if is_time(w) { "" } else { " ${ws[i + 1].1}" }}", hint: "There are days: \"today\", \"in 3 days\", or one such as 2026-12-24." })
+        }
+        if among(w, WEEK_DAYS) {
+            if i > 0 { if among(ws[i - 1].0, "every each") { return .Some(Better { message: "I don't know the days of the week yet", hint: "There is \"every day\" and \"every week\", such as \"Every week, …\"." }) } }
+            return .Some(Better { message: "I don't know the days of the week yet", hint: "There is \"within the next 7 days\", \"this week\", \"next week\", \"in 3 days\", or a day such as 2026-12-24." })
+        }
+        if among(w, "overdue late expired") || (w == "past" && next == "due") { return .Some(s.overdue(if w == "past" { "past due" } else { w }, ws)) }
+    }
+    .None
+}
+/// "overdue" is a day before today: whose, and which day, from what the sentence is about.
+priv fn Spec.overdue(s: Spec, said: str, ws: Vec<(str, str)>) -> Better {
+    let named: Vec<u64> = []
+    for x in ws { if s.thing(singular(x.0)) is .Some(t) { if !named.contains(t) { named.push(t) } } }
+    let dated: Vec<u64> = []
+    for t in 0..s.things.len() { if (named.is_empty() || named.contains(t)) && (s.things[t].fields.any { f => f.kind == .Date }) { dated.push(t) } }
+    let message = "nothing says what \"$said\" is"
+    if dated.is_empty() {
+        let name = if named.is_empty() { "loan" } else { s.things[named[0]].name.clone() }
+        return Better { message, hint: "Say when it is due first: \"${first_upper(an(name))} has a due date.\" Then \"${plural(name)} whose due is before today\" are those." }
+    }
+    let t: view Thing = s.things[dated[0]]
+    let dates = t.fields.filter { f => f.kind == .Date }
+    let i = dates.find_index { f => among(f.name, "due deadline end expires until") } ?? 0
+    Better { message, hint: "Say it with a day: \"${plural(t.name)} whose ${dates[i].name} is before today\"${if dates.len() > 1 { ", or another of its dates (${std.text.join(dates.map { f => f.name.clone() }, ", ")})" } else { "" }}." }
+}

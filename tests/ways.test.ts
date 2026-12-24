@@ -13,7 +13,7 @@ const FORMS = every.slice(0, -1) // without the one that is not settled
 
 describe('the lists of ordinary sentences', () => {
   // How many of each have to be read, or asked about, as they should be. No other may be read as something else.
-  for (const [list, enough] of [['known', 120], ['aside', 53], ['clarify', 24], ['fresh', 33]] as const)
+  for (const [list, enough] of [['known', 120], ['aside', 53], ['clarify', 24], ['fresh', 33], ['shared', 7]] as const)
     test(list, () => {
       const tally: Record<How, number> = { right: 0, asked: 0, refused: 0, fairly: 0, WRONG: 0 }
       const wrong: string[] = []

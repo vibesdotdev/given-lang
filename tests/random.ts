@@ -46,6 +46,14 @@ export const worked = (seed: number): string => {
   return ['A user has an age number.', 'A room has a size number and an open flag and belongs to a user as owner.', 'A booking belongs to a room and has a cost number.', 'Given the signed-in user as me.', 'Get rooms with open equals true as open rooms.', 'Whenever a user is removed, remove rooms with owner equals that user.', 'Whenever a room is removed, remove bookings with room equals that room.', ...lines].join('\n').replaceAll('  ', ' ')
 }
 
+/** How many there may be that share several fields, of all and of some. */
+export const SHARED = `A book has a title.
+A reading belongs to a book and has a lane number and a done flag.
+Get readings that are done as done readings.
+Whenever a book is removed, remove readings with book equals that book.
+Refuse anything that leaves more than 2 readings per book and lane.
+Refuse anything that leaves more than 1 done reading per book and lane.`
+
 /** Code with a few words of it taken out, swapped or changed, as someone would leave it halfway. */
 export const spoiled = (code: string, seed: number): string => {
   let x = (seed * 2654435761 + 5) >>> 0

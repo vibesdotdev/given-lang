@@ -188,7 +188,7 @@ fn as_pred(e: Expr) -> Pred {
     if e is .Two { op, a, b } { if a is .Get { field, of } { if of == var("row") && !is_sum(op) { return .Two { field: field.clone(), op, value: if b is .Lit(x) { Value.Lit { value: x.clone() } } else { Value.Calc { of: b.clone() } } } } } }
     .Test { of: e.clone() }
 }
-priv fn as_expr(p: Pred) -> Option<Expr> {
+fn as_expr(p: Pred) -> Option<Expr> {
     match p {
         .Test { of } => .Some(of.clone())
         .Two { field, op, value } => match value { .Lit { value: x } => .Some(.Two { op, a: get(field, var("row")), b: .Lit { value: x.clone() } }), .Calc { of } => .Some(.Two { op, a: get(field, var("row")), b: of.clone() }), _ => .None }
