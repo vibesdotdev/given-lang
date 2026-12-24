@@ -4,7 +4,7 @@ namespace given.english
 // Whoever wrote one may have made a mistake or mean harm, so everything it says is held to its shape here, before anything is done with it.
 
 pub const MANIFEST: str = "target.json"
-// The forms of a published program that there can be targets for: see core.blood. 4 is one with several pages or a form to change something.
+// The forms of a published program that there can be targets for: see core.blood. 4 is one with several pages, a form behind a button or asking first.
 const OLDEST: i64 = 3
 const NEWEST: i64 = 4
 pub const ABLE: str = "rules keeping pages sections serving asking running reading"
@@ -199,7 +199,7 @@ pub fn read_kit(all: Vec<File>, at: str, called: str) -> Kit fails { Stopped } {
     if std.text.trim(text).is_empty() { fail p.wrong("there is no $MANIFEST in it, or it is empty. That says what a target is.") }
     let v = std.json.decode_value_bytes(text, 32) ?? { fail p.wrong("its $MANIFEST is not JSON.") }
     let me = MANIFEST
-    p.only(v, "name version form can keeps on patterns files program tell inside needs run look says", me)?
+    p.only(v, "name version form can keeps ways on patterns files program tell inside needs run look says", me)?
     let k = Kit { name: p.text(v, "name", me)?, version: p.text(v, "version", me)?, can: p.texts(v, "can", me)?, keeps: p.texts(v, "keeps", me)?, at: at.clone(), all: all.clone() }
     if !is_target_name(k.name) { fail p.wrong("its \"name\" is \"${k.name}\". It should be small letters, numbers and -, such as \"my-target\".") }
     p.name = k.name.clone()
@@ -230,6 +230,14 @@ pub fn read_kit(all: Vec<File>, at: str, called: str) -> Kit fails { Stopped } {
     for f in k.all { if k.pattern_in(f.path) is .Some(x) {
         try { let _ = if x == "small" { given.patterns.read_small(f.text)?.len() } else { given.patterns.read_pattern(x, f.text)?.parts.len() }; } catch { Stopped { why } => fail p.wrong(why) }
     } }
+    if given.member(v, "ways") is .Some(w) {
+        let .Object { keys, values } = w else { fail p.wrong("\"ways\" should say which there are of what: {\"component.list\": [\"cards\", \"table\"]}.") }
+        for i in 0..keys.len() { for x in p.texts(w, keys[i], "\"ways\"")? {
+            if way_called(x.split(" ")) != .Some(x.clone()) { fail p.wrong("\"$x\" can't be a way to show a list, as no sentence can say it.") }
+            // A program of its own shows it in its own way.
+            if given.member(v, "program").is_none() && !k.has_pattern("${keys[i]}.${x.replace(" ", "-")}") { fail p.wrong("it says it can show a list as ${way_said(x)}, and there is no pattern ${keys[i]}.${x.replace(" ", "-")}.") }
+        } }
+    }
     k.files = p.wrote(v, k, "files", me)?
     k.program = p.words(v, "program", me)?
     k.tell = p.text(v, "tell", me)?
@@ -375,7 +383,7 @@ fn Kit.units(k: Kit, spec: Spec, own: Vec<File>, ways: Vec<(str, str)>) -> Vec<F
     if !k.files.is_empty() { return held_inside(k.written(spec, own, ways)?, k.name)? }
     let out: Vec<File> = []
     for i in 0..k.under.len() { for f in k.under[i].units(spec, own, ways)? { out.push(File { path: if k.on[i].at.is_empty() { f.path.clone() } else { "${k.on[i].at}/${f.path}" }, text: f.text.clone() }) } }
-    if !k.program.is_empty() { spec.held_to_form(k.name, k.form >= 4 || !k.can.contains("pages"))?; for f in generated(spec, k.asked(), k.name)? { out.push(f.clone()) } }
+    if !k.program.is_empty() { spec.held_to_form(k.name, k.form >= 4 || !k.can.contains("pages"))?; if k.can.contains("pages") { let _ = spec.with_ways([(k.name.clone(), k.all.clone())], [], ways)? }; for f in generated(spec, k.asked(), k.name)? { out.push(f.clone()) } }
     held_inside(out, k.name)?
 }
 /// Who tries what was written, and where that is: the target itself, or else the one it builds on.
