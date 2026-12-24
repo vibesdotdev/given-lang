@@ -260,6 +260,7 @@ priv fn look_file(spec: given.english.Spec, dir: str, upto: u64, p: Paint, mut o
 priv fn looked_at(r: given.english.Looked, p: Paint, mut out: Printed) fails { Halt } {
     if !r.wrong.is_empty() { fail Halt { why: "${p.with(31, "The page does not show or do what the sentences say:")}\n${r.wrong}" } }
     out.line("  shows what the sentences say in a browser, after all ${r.cases} changes tried, ${r.by_hand} of them by hand")
+    for x in r.careful { out.line("${p.with(1, "careful")} $x") }
 }
 
 /// Do what these words ask. How it went, as a program says it: 0 is well.

@@ -66,6 +66,23 @@ passed with that and the keeping of one's place for the keyboard added. For Reac
 - **Numbers and dates as people write them.** 1234 may be 1,234, 1.234 or 1 234. A date is as it is kept, or in a `<time datetime="2026-02-27">27 February 2026</time>`, and anything else in `<data value="…">`. That is only believed if the text has the same day or the same digits.
 - **After each thing done by hand, `now()` has to agree as well.** So a field that is saved wrong is noticed even where nothing shows it.
 
+## Whether it can be read
+
+What nobody can read isn't shown. So the colours on the screen are measured, in the light and in the dark, on a phone and on a desktop, and once while something is being refused.
+The numbers are those of WCAG 2, level AA, and [colour.blood](https://github.com/vibesdotdev/given-lang/blob/main/blood/colour.blood) works them out:
+
+| | Contrast it needs |
+|---|---|
+| Words, and what is typed or chosen in a box | 4.5 to 1 with what is behind them, or 3 for large ones: 24 pixels, or 18.66 in bold |
+| A box to type in or to choose from | 3 to 1, for its edge, its own colour or its shadow. One of those is enough |
+| A button that is only a picture | 3 to 1, for the picture |
+| What the keyboard is on | something that is different then, and 3 to 1 if that is a colour. A box to type in has a caret, which is enough |
+
+- **What is behind it is what is really there,** at that spot on the screen: everything below it, through what is see-through, down to the colour the browser itself has.
+- **A picture or a gradient has no one colour.** Words on one aren't refused. `given look` says "careful" and which words those are, for a person to look at.
+- **What can't be used now may be pale.**
+- Not measured: a box to tick that is drawn by hand, what a mouse on it changes, words in a picture, and shadows behind words.
+
 ## What is taken for granted
 
 - **Everything is on one page, and there from the start.** What opens after a click isn't found: a menu, a tab, a dialog with the form in it.
@@ -78,7 +95,7 @@ passed with that and the keeping of one's place for the keyboard added. For Reac
 
 ## What it can't see
 
-- Whether a page is pleasant, or clear to someone who doesn't know it. Colours that are hard to read, and boxes that are too small to press, aren't measured.
+- Whether a page is pleasant, or clear to someone who doesn't know it. Boxes that are too small to press aren't measured.
 - What is drawn: on a `<canvas>`, in a picture, or by a stylesheet (`content: "…"`). Inside an `<iframe>` or a closed shadow root there is nothing to find.
 - A list that opens on a click and is made of something else than `<select>` or radio buttons. It is found as a box to choose from without anything in it, and so refused.
 - Other browsers. It is Chromium, at 360 by 640 and at 1280 by 800, for someone who asked for less movement.
