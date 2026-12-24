@@ -9,10 +9,11 @@
   const yes = () => { const { run } = asked!; dialog!.close(); run() }
 </script>
 
-{#if asked}
-  <dialog bind:this={dialog} role="alertdialog" aria-labelledby="ask" onclose={() => { asked = undefined }} {@attach shows}>
+<!-- A browser says that a dialog closed a moment after it did. Someone quick has asked again by then, which is a question of its own. -->
+{#key asked}{#if asked}
+  <dialog bind:this={dialog} role="alertdialog" aria-labelledby="ask" onclose={() => { if (!dialog?.open) asked = undefined }} {@attach shows}>
     <p id="ask">{asked.text}</p>
     <button onclick={() => dialog!.close()}>Cancel</button>
     <button onclick={yes}>{asked.yes}</button>
   </dialog>
-{/if}
+{/if}{/key}
