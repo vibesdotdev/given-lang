@@ -336,13 +336,13 @@ fn Spec.set_ids(s: Spec, m: given.Machine, w: given.World, name: str) -> Vec<u64
 fn Spec.shown(s: Spec) -> str { let out = ""; for p in s.page { if p.m is .Text(text) { out.push(text); out.push("\n") } }; out }
 
 /// `server`: where the server is that a page asks, which is then held to them together with it.
-fn Spec.held(s: Spec, target: Target, dir: str, upto: u64, most: u64, server: str = "") -> Held needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, Untried, given.Odd, std.sys.IoError } {
+fn Spec.held(s: Spec, target: Target, dir: str, upto: u64, most: u64, server: str = "", side: Side = .Whole) -> Held needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, Untried, given.Odd, std.sys.IoError } {
     let c = lower(s)
     let enough = if target is .Mysql && most > 1000 { 1000 } else { most }
     let near = given.Machine.new(c)?.cases(upto, enough, false)
     if near.all.is_empty() && s.does_something() { return Held { cases: 0, wrong: NOTHING } }
     let near_many = near.all.len()
-    let held = s.held_in(c, target, dir, near, server)?
+    let held = s.held_in(c, target, dir, near, server, side)?
     if !held.wrong.is_empty() || !server.is_empty() { return held }
     // What removes several at once can go wrong at the third and not at the second. There are too many situations with that much in them to try
     // them all, so this goes from one to the next at random, always the same way.
@@ -354,11 +354,11 @@ fn Spec.held(s: Spec, target: Target, dir: str, upto: u64, most: u64, server: st
         far.all = move spread
     }
     if far.all.is_empty() { return held }
-    let further = s.held_in(c, target, dir, far, server)?
+    let further = s.held_in(c, target, dir, far, server, side)?
     Held { cases: held.cases + further.cases, wrong: further.wrong.clone() }
 }
 /// These changes and no others.
-fn Spec.held_in(s: Spec, c: given.Core, target: Target, dir: str, all: given.Cases, server: str) -> Held needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, Untried, given.Odd, std.sys.IoError } {
+fn Spec.held_in(s: Spec, c: given.Core, target: Target, dir: str, all: given.Cases, server: str, side: Side) -> Held needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, Untried, given.Odd, std.sys.IoError } {
     let name = target.name()
     let m: view given.Machine = all.m
     let many = all.all.len()
@@ -368,7 +368,7 @@ fn Spec.held_in(s: Spec, c: given.Core, target: Target, dir: str, all: given.Cas
     // Whoever wrote it tries it: nobody else knows how it is started.
     let who: (Who, str, str) = match target {
         .Program { path, .. } => (Who.Itself { path: path.clone() }, dir.clone(), "")
-        .Kit { kit } => if kit.tries(dir) is .Some(x) { (x.0.asked(), x.1.clone(), x.0.told(s, if server.is_empty() { .Whole } else { .Page })?) } else { fail Untried { why: "$name has no \"program\" that tries what it wrote." } }
+        .Kit { kit } => if kit.tries(dir) is .Some(x) { (x.0.asked(), x.1.clone(), x.0.told(s, side)?) } else { fail Untried { why: "$name has no \"program\" that tries what it wrote." } }
         _ => fail Untried { why: "Given knows no way to try what $name wrote." }
     }
     let j = Json.new()

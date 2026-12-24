@@ -108,20 +108,21 @@ typed = «if kind is "number"» type="number" required«else if kind is "date"»
 offered.choice = [«each o in options»«quoted o»«between», «end»]
 offered.flag = ['yes', 'no']
 offered.ref = undefined
-found = theFound«if step».slice(0, $theSearch.shown)«end»
-nothing = «if narrows»{narrows($theSearch) ? '«page.words.unmatched»' : '«page.words.nothing»'}«else»«html page.words.nothing»«end»
-further = «if step»{#if theFound.length > $theSearch.shown}<button type="button" class="more" onclick={({ currentTarget }) => theSearch.more(currentTarget)}>Show {Math.min(«step», theFound.length - $theSearch.shown)} more</button>{/if}«end»
+found = theFound«if step»«if not sent».slice(0, $theSearch.shown)«end»«end»
+nothing = «if sent»{#if $thePart.asked}«show this as nothing-there»{/if}«else»«show this as nothing-there»«end»
+nothing-there = «if narrows»{narrows($theSearch) ? '«page.words.unmatched»' : '«page.words.nothing»'}«else»«html page.words.nothing»«end»
+further = «if sent»{#if $thePart.found > theFound.length}<button type="button" class="more" onclick={({ currentTarget }) => theSearch.more(currentTarget, () => thePart.there())}>Show {Math.min(«step», $thePart.found - theFound.length)} more</button>{/if}«else if step»{#if theFound.length > $theSearch.shown}<button type="button" class="more" onclick={({ currentTarget }) => theSearch.more(currentTarget)}>Show {Math.min(«step», theFound.length - $theSearch.shown)} more</button>{/if}«end»
 options.choice = «show choices»
 options.flag = <option value="yes">«page.words.yes»</option><option value="no">«page.words.no»</option>
 options.ref = {#each $«show to as list» as x (x.id)}<option value={String(x.id)}>«show to as called»</option>{/each}{#if $theSearch.by[«quoted name»] && !$«show to as list».some((x) => String(x.id) === $theSearch.by[«quoted name»])}<option value={$theSearch.by[«quoted name»]}>«to.thing» {$theSearch.by[«quoted name»]}</option>{/if}
 searched.ref = the«pascal to.name»Names.get(x.«camel name»«if hidden»!«end»)
 searched = x.«camel name»
 # What isn't shown comes last whichever way the order goes, and in no order of its own, or its place would tell what it is.
-compared.ref = «if hidden»hiddenLast(the«pascal to.name»Names.get(a.«camel by»!), the«pascal to.name»Names.get(b.«camel by»!), (a, b) => «if down»b.localeCompare(a)«else»a.localeCompare(b)«end»)«else»(the«pascal to.name»Names.get(«if down»b«else»a«end».«camel by») ?? '').localeCompare(the«pascal to.name»Names.get(«if down»a«else»b«end».«camel by») ?? '')«end»
-compared = «if hidden»hiddenLast(a.«camel by», b.«camel by», (a, b) => «show this as differing»)«else»«show this as comparing»«end»
+compared.ref = «if hidden»«bring "hiddenLast" from "match"»(the«pascal to.name»Names.get(a.«camel by»!), the«pascal to.name»Names.get(b.«camel by»!), (a, b) => «if down»b.localeCompare(a)«else»a.localeCompare(b)«end»)«else»(the«pascal to.name»Names.get(«if down»b«else»a«end».«camel by») ?? '').localeCompare(the«pascal to.name»Names.get(«if down»a«else»b«end».«camel by») ?? '')«end»
+compared = «if hidden»«bring "hiddenLast" from "match"»(a.«camel by», b.«camel by», (a, b) => «show this as differing»)«else»«show this as comparing»«end»
 comparing.number = «if down»b.«camel by» - a.«camel by»«else»a.«camel by» - b.«camel by»«end»
-comparing.date = byDay(a.«camel by», b.«camel by», «if down»true«else»false«end»)
-differing.date = byDay(a, b, «if down»true«else»false«end»)
+comparing.date = «bring "byDay" from "match"»(a.«camel by», b.«camel by», «if down»true«else»false«end»)
+differing.date = «bring "byDay" from "match"»(a, b, «if down»true«else»false«end»)
 comparing.text = «if down»b.«camel by».localeCompare(a.«camel by»)«else»a.«camel by».localeCompare(b.«camel by»)«end»
 comparing.choice = «show this as offered».indexOf(«if down»b«else»a«end».«camel by») - «show this as offered».indexOf(«if down»a«else»b«end».«camel by»)
 differing.number = «if down»b - a«else»a - b«end»
