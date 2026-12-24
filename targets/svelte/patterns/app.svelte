@@ -5,7 +5,7 @@
   import './page.css'
   import { «if page.header»«if page.header.stays»keepClear, «end»«end»keepPlace«if page.refuses», why«end» } from './page'
   «each x in page.pieces»
-  import «pascal x.called» from './«pascal x.called».svelte'
+  import «safe pascal x.called» from './«safe pascal x.called».svelte'
   «end»
   «if page.confirms»
   import Ask from './Ask.svelte'
@@ -21,7 +21,7 @@
 
   // Say here what answers each of these, or nothing will:
   «each a in page.asks»
-  //   answers('«a.by»', async («camel a.thing») => …)
+  //   answers('«a.by»', async («safe camel a.thing») => …)
   «end»
   «end»
   «if page.clock»

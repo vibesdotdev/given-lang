@@ -1,2 +1,2 @@
-{"things": {«each t in logic.things»"«t.list.name»": {"as": "«camel t.list.name»", "fields": {«each f in t.fields»"«f.name»": "«camel f.name»"«between», «end»}, "answer": "«camel "answer " pascal t.name»"}«between», «end»},
-"sets": {«each s in logic.sets»"«s.name»": "«camel s.name»"«between», «end»}, "numbers": {«each n in logic.numbers»"«n.name»": "«camel n.name»"«between», «end»}, "buttons": [«each b in logic.buttons»"«camel b.button.name»"«between», «end»]}
+{"things": {«each t in logic.things»"«t.list.name»": {"as": "«safe camel t.list.name»", "fields": {«each f in t.fields»"«f.name»": "«camel f.name»"«between», «end»}, "answer": "«camel "answer " pascal t.name»"}«between», «end»},
+"sets": {«each s in logic.sets»"«s.name»": "«safe camel s.name»"«between», «end»}, "numbers": {«each n in logic.numbers»"«n.name»": "«safe camel n.name»"«between», «end»}, "buttons": [«each b in logic.buttons»"«safe camel b.button.name»"«between», «end»]}

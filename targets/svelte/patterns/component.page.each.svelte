@@ -2,10 +2,10 @@
 <script lang="ts">
   «brought»
   «each x in pieces»
-  import «pascal x.called» from './«pascal x.called».svelte'
+  import «safe pascal x.called» from './«safe pascal x.called».svelte'
   «end»
   «each e in edits»
-  import «pascal e.called» from './«pascal e.called».svelte'
+  import «safe pascal e.called» from './«safe pascal e.called».svelte'
   «end»
   import Nowhere from './Nowhere.svelte'
 
@@ -39,7 +39,7 @@
 </p>
 «end»
 «each e in edits»
-«if e.only»{#if $«show e.only as list».some((x) => x.id === «safe camel thing».id)}«end»<«pascal e.called» id={«safe camel thing».id} />«if e.only»{/if}«end»
+«if e.only»{#if $«show e.only as list».some((x) => x.id === «safe camel thing».id)}«end»<«safe pascal e.called» id={«safe camel thing».id} />«if e.only»{/if}«end»
 «end»
 «each p in parts»
 «show p as part»

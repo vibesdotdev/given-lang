@@ -22,7 +22,7 @@ expr.text = «quoted value»
 expr.one = «safe camel name»
 expr.me = «bring "me" from "me"».one
 expr.who = «bring "me" from "me"».id
-expr.named = «bring safe camel lower name from "names/" file name»
+expr.named = «bring camel lower name from "names/" file name»
 expr.field = «show of as expr»«if of.gone»?«end».«camel name»
 expr.find = «show set as list».get(«show id as expr»«if id.gone» ?? 0«end»)
 expr.compare = «if sure»«show a as expr before compare» «show how as sign» «show b as expr after compare»«else»«bring "holds" from "given"»(«show a as expr», '«show how as sign»', «show b as expr»)«end»
@@ -76,3 +76,6 @@ source-field = { name: «quoted name», as: «quoted camel name», type: «quote
 
 # Words that can't be the name of something.
 reserved = arguments await break case catch class const continue debugger default delete do else enum eval export extends false finally for function if implements import in instanceof interface let new null package private protected public return static super switch this throw true try typeof var void while with yield
+# Names that these files use for something of ours. A person can call something the same: it is total_ where ours is, and total for everybody else.
+ours = alone answers atMost belongs browser button change clock connect count every follow holds ids keep me never only outside refusal settled signedIn single sources startClock table total troubles undefined view whenever Array Date Day Map Number Object Partial Question Record Row Rows Set String Table
+renamed = «name» as «local»
