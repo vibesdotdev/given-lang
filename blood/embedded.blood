@@ -1584,14 +1584,14 @@ pub const TARGET_15: str = r#"«show says as about»
   import { why } from './page'
 
   let { id, by }: { id: number; by: string } = $props()
-  let open = $state(0) // which time it is, or 0 when it is closed
+  let open = $state(0) // how often it was, and 0 while it is closed
   /** Only what someone typed. The other boxes follow what is so, and saving leaves them alone. */
   let typed: { «each f in fields»«camel f.name»?: «show f as kept»«between»; «end» } = $state({})
   let dialog: HTMLDialogElement | undefined = $state()
   const now = $derived($«show all as list».find((x) => x.id === id))
   const nothing = () => «bring "change" from "given"»(() => {}) // so that what was refused is no longer said
   const start = () => { nothing(); typed = {}; open++ }
-  // The browser says that a dialog closed a moment after it did. By then it may be open again, as a new one.
+  /** A browser says that it closed a moment after it did. Someone quick has it open again by then. */
   const end = () => { if (dialog?.open) return; nothing(); typed = {}; open = 0 }
   function save(event: SubmitEvent) {
     event.preventDefault()
