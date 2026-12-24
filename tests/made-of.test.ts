@@ -13,7 +13,7 @@ Put prices in a section called "Prices".
 const target = (name: string, can: string[], more: object = {}) => ({ [`${name}/target.json`]: JSON.stringify({ name, version: '1.0.0', form: 3, can, program: ['node', './it.mjs'], ...more }), [`${name}/it.mjs`]: "import { writeFileSync } from 'node:fs'\nwriteFileSync('../ran', '')\n" })
 function place(sentences?: string) {
   const at = dir()
-  const files: Record<string, string> = { 'app.given': APP, ...target('front', ['rules', 'pages', 'sections']), ...target('plain', ['rules', 'pages']), ...target('back', ['rules', 'serving'], { keeps: ['store'] }), ...target('side', ['rules', 'asking']), ...target('store', ['keeping']), ...target('other', ['keeping']) }
+  const files: Record<string, string> = { 'app.given': APP, ...target('front', ['rules', 'pages', 'sections']), ...target('plain', ['rules', 'pages']), ...target('back', ['rules', 'serving'], { keeps: ['store'], serve: { tries: ['node', './it.mjs'], run: { start: ['node', './it.mjs', '«port»'] } } }), ...target('side', ['rules', 'asking']), ...target('store', ['keeping']), ...target('other', ['keeping']) }
   if (sentences !== undefined) files['app.build.given'] = sentences
   for (const [f, text] of Object.entries(files)) { mkdirSync(dirname(join(at, f)), { recursive: true }); writeFileSync(join(at, f), text) }
   const env = { GIVEN_HOME: join(at, 'home') }
@@ -55,7 +55,7 @@ describe('it is refused before anything is written or run', () => {
     ['keeping where nothing is kept', 'Keep everything in front.', /:1 Front can't keep things/],
     ['a database the server doesn\'t know', 'Build the server with back.\nKeep everything in other.', /:2 A server in Back can't keep things in Other\. It can keep them in Store/],
     ['nothing in it', '# later\n', /doesn't say yet what the app is made of/],
-    ['several that can\'t be put together yet', 'Build the page with front.\nBuild the server with back.', /is right, but I can't put Front and Back together in one app yet, so nothing was written/],
+    ['a page that can\'t ask a server', 'Build the page with front.\nBuild the server with back.', /WHY/],
   ]
   for (const [what, sentences, why] of cases) test(what, () => {
     const x = place(sentences)

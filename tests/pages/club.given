@@ -1,0 +1,19 @@
+A team has a name.
+A player has a name and a joined date and a score number and a role of guest, member or captain and a playing flag and belongs to a team.
+Get players with playing equals true as active players.
+Get the number of active players as playing now.
+Whenever a team is removed, remove players with team equals that team.
+Only add a player when its name is not empty.
+Only change playing of a player when its role is not guest.
+Refuse anything that leaves more than 2 active players.
+The page is called "Club".
+Show "Everybody plays on Sunday.".
+Show playing now.
+Show a "Start again" button to set the score of players to 0.
+Show a form to add a player with name, joined, score, role, playing and team.
+Show players as a list with name, joined, score, role and team, sorted by name.
+Show active players as a list with name.
+Each player has a checkbox for playing.
+Each player has an input for score.
+Each player in active players has a "Rest" button to set the playing of that player to false.
+Each player has a "Remove" button to remove that player.

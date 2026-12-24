@@ -29,7 +29,7 @@ priv fn to_run(path: str, to: str) -> given.english.Kit needs { std.sys.Env, std
 }
 
 /// Starts a program where people see what it says. It gets the same Ctrl-C, and what it reads ends when this one does.
-fn started(words: Vec<str>, needs: Vec<given.english.Wanted>, name: str, dir: str, quiet: bool = false) -> std.sys.IoChild needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Halt } {
+fn started(words: Vec<str>, needs: Vec<given.english.NeededProgram>, name: str, dir: str, quiet: bool = false) -> std.sys.IoChild needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Halt } {
     let (program, gone) = given.english.found_program(words[0], needs, true)
     if !gone.is_empty() { fail Halt { why: "$name needs $gone." } }
     let c = std.sys.command(program)
@@ -136,12 +136,38 @@ fn free_port() -> u16 needs { std.sys.Net } fails { std.sys.IoError } {
     if port == 0 { fail std.sys.IoError { kind: .NotFound, path: "a port" } }
     port
 }
-fn answers_at(port: u16) -> bool needs { std.sys.Net } {
-    for at in [std.sys.SocketAddr.localhost(port), std.sys.SocketAddr.localhost_v6(port)] {
-        let there = try { let fd = std.sys.Net.connect(at, .Some(std.os.Timespec { sec: 1, nsec: 0 }))?; std.sys.Net.close_quiet(move fd); true } catch { std.sys.IoError { .. } => false }
-        if there { return true }
+/// What a page asked for here is answered with: 200, say, or 0 if there is no answer. That a port takes a connection says nothing: Vite opens its
+/// own for a moment to see if it is free, and closes it again. Some answer only on one of the two addresses of this computer.
+fn answer_at(address: str, port: u16) -> u64 needs { std.sys.Net, std.sys.Clock } {
+    let rest = given.english.cut(address, 7, address.len) // after http://
+    let at = std.text.find(rest, "/") ?? rest.len
+    let ask = "GET ${given.english.cut(rest, at, rest.len)} HTTP/1.1\r\nHost: ${given.english.cut(rest, 0, at)}\r\nAccept: text/html\r\nConnection: close\r\n\r\n"
+    for to in [std.sys.SocketAddr.localhost(port), std.sys.SocketAddr.localhost_v6(port)] {
+        let status = try {
+            let fd = std.sys.Net.connect(to, .Some(std.os.Timespec { sec: 1, nsec: 0 }))?
+            let x = try { answered(fd, ask)? } catch { std.sys.IoError { .. } => 0u64 }
+            std.sys.Net.close_quiet(move fd)
+            x
+        } catch { std.sys.IoError { .. } => 0u64 }
+        if status > 0 { return status }
     }
-    false
+    0
+}
+/// The number in the first line of the answer, if that comes within five seconds.
+priv fn answered(fd: std.os.Fd, ask: str) -> u64 needs { std.sys.Net, std.sys.Clock } fails { std.sys.IoError } {
+    std.sys.Net.send(fd, std.bytes.of_str(ask))?
+    std.sys.Net.set_nonblocking(fd, true)?
+    let got = std.bytes.Bytes.new()
+    let since = std.sys.Clock.now()
+    let many: u64 = 0
+    while many < 12 && std.sys.Clock.now() - since < 5000000000 {
+        let n = try { std.sys.Net.recv_upto(fd, mut got, 12 - many)? } catch { std.sys.IoError { kind: .WouldBlock, .. } => { std.sys.Clock.sleep(std.time.millis(10)); continue }, _ => ? }
+        if n == 0 { break }
+        many += n
+    }
+    let first = std.text.from_utf8_lossy(got) // "HTTP/1.1 200"
+    if first.len < 12 || !first.starts_with("HTTP/1.") { return 0 }
+    std.num.parse_u64(given.english.cut(first, 9, 12)) ?? 0
 }
 
 /// Runs until someone stops it.
@@ -204,13 +230,17 @@ priv fn Going.with_server(mut g: Going, mut child: std.sys.IoChild, serving: Vec
 /// Until what shows the app ends, or has to be started again.
 priv fn Going.watched(mut g: Going, mut child: std.sys.IoChild, mut server: Vec<std.sys.IoChild>, p: Paint) -> After needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Net } {
     let since = std.sys.Clock.now()
+    let late = false
     loop {
         let ended = try { child.wait_within(if g.told { 300000000 } else { 50000000 })?.is_some() } catch { std.sys.IoError { .. } => true }
         if ended { return .Ended }
         for s in mut server { if (try { s.wait_within(1000000)?.is_some() } catch { std.sys.IoError { .. } => true }) { return .ServerEnded } }
         if !g.told {
-            if answers_at(g.port) && (g.beside.is_none() || answers_at(g.asked)) { g.told = true; say_now("${p.with(1, "${g.name} is at ${g.address}")}\n${p.dim("Change ${g.path}, and it changes with it. Ctrl-C stops it.")}") }
-            else if std.sys.Clock.now() - since > 60000000000 { g.told = true; say_now("${p.with(33, "Nothing answers at ${g.address} yet,")} which is where ${g.k.name} said the app would be.") }
+            let status = answer_at(g.address, g.port)
+            // A server has no page of its own, so any answer will do.
+            let there = g.beside.is_none() || answer_at("http://127.0.0.1:${g.asked}/", g.asked) > 0
+            if status > 0 && status < 500 && there { g.told = true; say_now("${p.with(1, "${g.name} is at ${g.address}")}\n${p.dim("Change ${g.path}, and it changes with it. Ctrl-C stops it.")}") }
+            else if !late && std.sys.Clock.now() - since > 20000000000 { late = true; say_now("${p.with(33, "There is no page at ${g.address} yet,")} which is where ${g.k.name} said the app would be: ${if status > 0 && !there { "its server doesn't answer" } else if status > 0 { "it answers with $status" } else { "nothing answers" }}. I keep trying.") }
         }
         let now = as_is(g.path)
         if now == g.was { continue }

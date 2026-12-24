@@ -405,7 +405,11 @@ has to be shown, in the right words.
 - **It is an option, not a part of every build,** because a build can't need a browser. Playwright is used if it is
   there. The tests do this for every sample, and break pages in 67 ways to see that each is noticed: 32 in what they show and do, and
   35 in where things are.
-- **It is for the Svelte made here.** It knows how these pages are laid out, so it can't be pointed at just any page.
+- **It is for any page.** It looks for what a person or a screen reader finds: headings, lists, labels, buttons, links. So a list may be a table or a row of cards, and
+  what the page is made of doesn't matter. `given look app.given DIR` holds a page you wrote yourself to the sentences. [design/targets/looking.md](design/targets/looking.md)
+  says how a page is started and put in a situation, what is looked for, and what is not seen. The page made here in Svelte is started like any other. The tests do it for one
+  app written by hand in five ways, from tables to `<div>`s with roles, and break those too.
+- **What the page keeps has to be right too,** and not only what it shows, after everything that is done by hand.
 
 The markup is plain HTML: a `section` with a heading for each list, a `ul` of what is in it, a `dl` for its columns, and a
 label for every box. `page.css` is how that looks until you say otherwise: light and dark, on a phone or a wide screen.
@@ -413,6 +417,17 @@ Everything in it is in a layer, so any style of your own wins. Once you have cha
 can be emptied, because `layout.css` keeps what the sentences and the next part promise. `page.ts` does three things that markup can't: it says a refusal
 again when it is the same one, keeps the place of whoever uses a keyboard when the thing they were on goes away, and keeps what a link or
 the Tab key goes to out from under a header that stays.
+
+### A form to change something
+
+`Show a form to change an issue with title and due.` puts a "Change" button beside each issue in a list, which opens the form. "An open issue" is for those in open issues only.
+[design/pages](design/pages/README.md) has the reasons, and `tests/edit.test.ts` tries each of these in a browser:
+
+- **Save is one change,** which happens or doesn't, so a rule sees everything that was typed together. A refusal is shown in the form, and keeps what was typed.
+- **Only what someone typed in is changed.** The other boxes follow what is so, also while the form is open. For one box that two people typed in, the last to save wins, and nobody is told.
+- **Cancel and Escape change nothing.** Before the page is left with something typed and not saved, the browser asks.
+- **What something belongs to can be changed there** if the form names it, as with an input. Otherwise it stays settled.
+- **`--look` can't try this form yet,** and says so instead of passing. The logic under it is compared as always.
 
 ### Where things go
 
@@ -434,8 +449,16 @@ the most the checker had, and with names of 62 letters without a space:
 - **What can't be put somewhere is refused when it is read:** what the page doesn't show, or shows twice, a list in the header, two places for one thing, and
   one below another that is below it. The order of these sentences makes no difference, so neither does which is said first.
 - **A header with nothing in it is not built.** It would be an empty bar, and Given makes up no words.
-- **What is left to taste is not sayable:** colours, sizes, "modern". Neither are several pages with addresses of their own, things that open and close, or
-  a footer.
+- **What is left to taste is not sayable:** colours, sizes, "modern". Neither is a footer.
+
+### Several pages
+
+[design/pages](https://github.com/vibesdotdev/given-lang/blob/main/design/pages/README.md) has the sentences and what they promise. They are read, said back, published and checked, in
+[blood/pages.blood](https://github.com/vibesdotdev/given-lang/blob/main/blood/pages.blood). No target writes them yet, and Svelte names the sentences it can't follow instead of leaving any out.
+
+- **Whatever is on no other page is on the first,** at "/", so a file without such a sentence means what it did.
+- **Two things that could have the same address are refused** when they are read, and so is a page by a field that two could share.
+- **What may be meant is only mentioned:** a page that no link leads to, a link inside the app to no page of it, and a page with nothing on it. `given check` says "careful".
 
 ## Targets from anywhere
 
@@ -468,6 +491,8 @@ those about a program. The tests here use nothing else. They may still change; t
 change has `with`, any number of fields that change at once, and what is settled is a guard like any other. In version 3, every guard, every limit in `refuses` and every `implied`
 promise has `tells`, beside `says`, and `refused` in an answer has to be one of those: `says` is for a comment, and `tells` for whoever is refused. `n` is the statement.
 A page has `header`, `link`, `links` and `put` too, which a target that makes no page needs nothing of.
+In version 4, `page` has pages with addresses of their own, what goes on them, what opens with a button and what is asked first. A program
+without any of those is still published as version 3, so a target that knows only that can go on using it.
 A target for version 2 answers with `says`, so it is no longer accepted, and has to use `tells` there and nothing else.
 
 - The middle form has a short way to say each common thing. This has one way for everything, so there is less to
@@ -594,7 +619,8 @@ all of it is the same. The sentence has to stop exactly what the code stops: `te
   screen with `--look`, in Chromium and no other browser. That tries some of the changes, not all of them, and says
   nothing about whether a page is pleasant to use.
 - **The Blood target reuses the lowest free id,** which a real system should not do.
-- **Not sayable yet:** pages with addresses of their own, and things that open and close, keeping a field secret, today's date and times of day, searching, grids and turns, and numbered lists. `samples/` has one app for each,
+- **Sayable, and written by no target yet:** pages with addresses of their own, a form behind a button, and asking before something is removed.
+- **Not sayable yet:** menus and tabs, keeping a field secret, today's date and times of day, searching, grids and turns, and numbered lists. `samples/` has one app for each,
   and `tests/samples.test.ts` lists which are waiting.
 - **Lifting knows a handful of common patterns** and reads only TypeScript and Svelte.
 
@@ -629,7 +655,7 @@ after what it is made from, which nothing ever finished reading. With one progra
 | Building for SQLite, Postgres and MySQL | done, and tried on the real database with whatever is there to reach it |
 | Looking at data files | done |
 | Lifting | done. TypeScript and Svelte are read by the parsers of [blood-runes](https://github.com/aewing/blood-runes), which are built in |
-| Trying a page in a real browser, with `--look` | done. What should be there is worked out in Blood. A script with Playwright, run by Node or Bun, does what it is told and says what it sees |
+| Trying a page in a real browser, with `--look` | done. What should be there is worked out in Blood. A script with Playwright, run by Node or Bun, does what it is told and says what it finds, on any page |
 | Making loose English clear | done: `given fmt` |
 
 ## Open questions

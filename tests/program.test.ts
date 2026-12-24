@@ -477,7 +477,7 @@ test('whether two programs do anything different, and how it shows', () => {
 test('every command says how to use it, whatever else was typed, and does nothing', () => {
   const at = dir()
   mkdirSync(at, { recursive: true })
-  for (const verb of ['read', 'now', 'why', 'check', 'fmt', 'build', 'add', 'run', 'pack', 'core', 'data', 'lift', 'forms']) for (const words of [[verb, '--help'], [verb, '-h'], [verb, 'gone.given', '--help']]) {
+  for (const verb of ['read', 'now', 'why', 'check', 'fmt', 'build', 'add', 'run', 'pack', 'look', 'core', 'data', 'lift', 'forms']) for (const words of [[verb, '--help'], [verb, '-h'], [verb, 'gone.given', '--help']]) {
     const r = given(words, at)
     expect([r.code, r.err]).toEqual([0, ''])
     expect(r.out).toStartWith(`given ${verb} `)

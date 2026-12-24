@@ -26,7 +26,7 @@ A key that means nothing is refused too, as a misspelt one would otherwise do no
 |---|---|
 | `name` | small letters, numbers and `-` |
 | `version` | three numbers |
-| `form` | which form of a published program it was made for. This is `"given"` in what `given core` prints, now 3 |
+| `form` | which form of a published program it was made for. This is `"given"` in what `given core` prints: 3, or 4 when it has several pages or a form to change something. A target with pages that was made for 3 is refused for a program that is 4, so nothing is left out without a word |
 | `can` | what it can do, below |
 | `keeps` | what a server can keep things in: `["sqlite"]`. Has to be there with `serving` |
 | `on` | what it builds on, from which version, and in which folder that is written |
@@ -36,6 +36,8 @@ A key that means nothing is refused too, as a misspelt one would otherwise do no
 | `tell` | a pattern whose text goes to the program as `"told"` with every `"try"`, such as what the written code calls things |
 | `needs` | what has to be installed: a `program`, others that do as well (`or`), the `least` version, its `name` for people, and where it is `from` |
 | `run` | how to start what it wrote, below |
+| `asking` | what it writes in place of `files` when a server has the rules. Only with `asking` in `can`. What builds on it gets this too |
+| `serve` | how it is a server, below. Has to be there with `serving` |
 | `look` | how a page is opened to be looked at. `true`: as it is run. `{"start", "address"}`: another way. `{}`: Given hands out the files itself. It is read and checked, and nothing uses it yet |
 | `inside` | Given's own writer still does it. Only for names that Given knows |
 
@@ -60,8 +62,25 @@ else's server, by asking that for changes), `running`, and `reading` (read code 
 - `install` runs when it never did, when one of those files changed, or when the folder `installs` is gone.
 - `compiles` says whether what is in a folder can be made into an app: it ends with 0, or says why not. A page that somebody edited can do what the sentences say and still have a bracket too few.
 - `start` keeps running. Its input ends when `given run` does, however that ended, and then it **has to stop by itself**.
-- `«port»` is one that was free, `«app»` the name of the app and `«built»` the folder. The address is always on this computer.
+- `«port»` is one that was free, `«app»` the name of the app and `«built»` the folder. The address is always on this computer. It is said once a page that is asked for there is answered with less than 500.
 - `reloads`: it notices new files by itself. Otherwise it is stopped and started again.
+
+## How it is a server
+
+```json
+"serve": {
+  "files": [{ "write": "serve.ts", "copy": "files/serve.ts" }],
+  "tries": ["node", "./try.mjs", "serve", "«dir»", "«port»", "«told»"],
+  "run": { "files": [{ "write": "server.mjs", "by": "run-server" }], "start": ["node", "./server.mjs", "«port»", "«mode»"] }
+}
+```
+
+- `files` are written besides those in `files` above, in the same folder.
+- `tries` starts what was written in `«dir»` so that it can be tried, with nothing kept. `«told»` is a file with what the pattern `tell` said.
+- `run` is as above, without an address, as nobody opens it. `«mode»` is `making`: `given run` started it, so it ends when its input does.
+- A page gets the server's address as `«server»` in its `start`, which is empty when there is none, and hands on what is asked under `/given/`.
+
+[server.md](server.md) says what a page and a server say to each other.
 
 A change to a sentence is checked, written to a folder aside, tried and compiled there, and only then goes where the app is read from. When something is wrong the app stays as it was.
 

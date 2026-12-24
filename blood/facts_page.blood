@@ -151,6 +151,7 @@ fn Spec.show_fact(s: Spec, m: Meaning, called: str, level: u64, below: bool, way
         if of != set && of != t.plural { onlys.push(of.clone()) }
         controls.push(.Of([("kind", fact("press")), ("label", fact(b.label)), ("button", s.button_fact(i)), ("only", s.only_fact(of, set, t))]))
     }
+    controls.append_move(s.edit_controls(t, set, mut said, mut onlys))
     let reads = Reads {}
     reads.list(set)
     for c in fields { match c { .Count { set: of, .. } => reads.list(of), .Field { name } => reads.field(s, field_in(t, name)) } }
@@ -189,6 +190,7 @@ pub fn Spec.page_facts(s: Spec, ways: Vec<(str, str)> = [], side: Side = .Whole)
     let placed = s.placed()
     let titles = placed.titles()
     let d = Telling { s: s.clone(), ids: s.section_ids(titles), titles, ways: ways.clone() }
+    for e in s.edits() { d.used.push(pascal(e.1)) } // so that no list is called the same
     let header = NO
     if s.header() is .Some(x) { header = .Of([("stays", .Yes(x.m)), ("parts", .Many(d.parts(placed.header.map { at => Unit.One { at, below: false } }, 2)))]) }
     let parts = d.parts(placed.parts, 2)
@@ -198,7 +200,7 @@ pub fn Spec.page_facts(s: Spec, ways: Vec<(str, str)> = [], side: Side = .Whole)
     let alone = side != .Page
     if alone { for p in s.places() { if !places.contains(p.1) { places.push(p.1.clone()) } } }
     .Of([("title", fact(s.title())), ("head", s.head_fact()), ("says", s.says_fact(laid)), ("header", header), ("parts", .Many(parts)), ("reads", s.reads_fact(d.reads)), ("words", page_words()),
-        ("lists", .Many(d.lists.clone())), ("forms", .Many(d.forms.clone())), ("pieces", .Many(d.pieces.clone())),
+        ("lists", .Many(d.lists.clone())), ("forms", .Many(d.forms.clone())), ("pieces", .Many(d.pieces.clone())), ("edits", s.edit_facts()),
         ("refuses", .Yes(!alone || !s.said_guards().is_empty() || !s.refuses.is_empty())), ("clock", .Yes(alone && !s.everys.is_empty())), ("places", .Many(places.map { x => fact(x) })),
         ("asks", .Many(if alone { s.outsides.map { o => given.patterns.Fact.Of([("by", fact(o.m.by)), ("thing", fact(o.m.thing))]) } } else { [] }))])
 }

@@ -12,6 +12,7 @@ given build FILE.given --to TARGET   check, then generate: typescript, svelte, s
 given add TARGET           get a target for the app in this folder: a name, a folder or an address. Only \"given add\" gets all it had
 given run FILE.given       the app as people will see it, and again whenever a sentence changes
 given pack ./my-target     check a target of your own, and make one file of it for others to add
+given look FILE.given DIR  hold a page of your own to the sentences, in a browser: DIR has index.html, or look.json to say how it is started
 given core FILE.given      the published form, which such a program is given
 given data FILE.given --db FILE.db   what a SQLite database needs, and what in it breaks a promise
 given data FILE.given      the same for what comes from elsewhere, by running what FILE.sources.json names
@@ -209,6 +210,7 @@ priv fn check_file(path: str, spec: given.english.Spec, mut lock: given.english.
         }
     }
     for x in unsettled_in(spec, lock) { out.line("${p.with(33, "open")}   Statement $x") }
+    for x in spec.astray() { out.line("${p.with(1, "careful")} $x") }
     for x in proofs.never { out.line("${p.with(1, "careful")} $x") }
     if !open.is_empty() && solver.is_none() && proofs_wanted() { out.line(p.dim("       What holds was tried with what is listed there, and no more. With z3 or cvc5 here, or named by GIVEN_SOLVER, I can prove it for any number.")) }
     if !broken && proved && !open.is_empty() {
@@ -271,6 +273,7 @@ fn slashed(path: str) -> str { if std.path.host_flavor() is .Windows { path.repl
 priv fn build_file(path: str, spec: given.english.Spec, mut lock: given.english.Lock, upto: u64, to: str, dir: str, looking: bool, p: Paint, mut out: Printed) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Odd, Halt, given.english.Stopped, std.sys.IoError } {
     let target = target_of(to, path)?
     if looking && !(target.name() == "svelte") { fail Halt { why: "Only a page can be looked at: --to svelte --look" } }
+    if looking && spec.has_edits() { fail Halt { why: "A form to change something can't be looked at yet, so --look would claim more than it tried. Without it, everything is written and tried but the page." } }
     let name = given.english.base_name(path)
     let at = whole_path(if dir.is_empty() { "out/${if name.ends_with(".given") { given.english.cut(name, 0, name.len - 6) } else { name }}/${target.name()}" } else { dir })?
     let b = given.english.build(spec, target, at, mut lock, upto, "", given.english.own_patterns(folder_of(path), target.name())?)?
@@ -286,7 +289,25 @@ priv fn build_file(path: str, spec: given.english.Spec, mut lock: given.english.
     out.line("  behaves as the sentences say in all ${b.cases} changes tried${if b.unchanged { p.dim(" (unchanged)") } else { "" }}")
     if target is .Kit { kit } { if kit.run is .Some(r) { if !r.compiles.is_empty() { out.line(if c.asked { "  can be made into an app" } else { p.dim("  whether it can be made into an app was not tried, as what that takes is not here: given run gets it") }) } } }
     if !looking { return }
-    let r = given.english.look(spec, at, upto)?
+    looked_at(given.english.look_at_svelte(spec, at, upto)?, p, mut out)?
+}
+
+/// A page that somebody wrote, in this folder. Its look.json says how to start it: {"start":["node","serve.mjs","«port»"],"address":"http://localhost:«port»/"}.
+/// Without one, the page is the files that are there.
+priv fn look_file(spec: given.english.Spec, dir: str, upto: u64, p: Paint, mut out: Printed) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Odd, Halt, given.english.Stopped, std.sys.IoError } {
+    let at = whole_path(dir)?
+    let start = given.english.Start {}
+    if std.sys.Fs.exists("$at/look.json")? {
+        let written = std.sys.Fs.read("$at/look.json")?
+        let said = std.json.decode_value_bytes(written, 16) ?? { fail Halt { why: "$dir/look.json is not JSON." } }
+        if has(said, "start") {
+            for w in items(need(said, "start")?)? { start.command.push(text(w)?.to_owned()) }
+            start.address = maybe_text(said, "address")? ?? { fail Halt { why: "$dir/look.json says how to start the page, and not at which address it is then." } }
+        }
+    } else if !std.sys.Fs.exists("$at/index.html")? { fail Halt { why: "There is no page in $dir: it has neither index.html nor a look.json that says how to start one." } }
+    looked_at(given.english.look(spec, at, start, upto)?, p, mut out)?
+}
+priv fn looked_at(r: given.english.Looked, p: Paint, mut out: Printed) fails { Halt } {
     if !r.wrong.is_empty() { fail Halt { why: "${p.with(31, "The page does not show or do what the sentences say:")}\n${r.wrong}" } }
     out.line("  shows what the sentences say in a browser, after all ${r.cases} changes tried, ${r.by_hand} of them by hand")
 }
@@ -325,7 +346,7 @@ pub fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.P
     if rest.len() == 1 && given.english.among(rest[0], "--help -h help") { std.sys.Stdio.write_out("$USAGE\n")?; return 0 }
     if rest.len() == 1 && rest[0] == "--version" { std.sys.Stdio.write_out("given $VERSION\n")?; return 0 }
     if !rest.is_empty() && rest[0] == "draft" { std.sys.Stdio.eprintln("That is said another way now: given fmt FILE.given --add \"what you want\", with --show to only look."); return 1 }
-    if rest.len() < 2 || !given.english.among(rest[0], "read now why check build core lift data") || (rest.len() > 2 && rest[0] != "lift" && !(rest.len() == 3 && rest[0] == "why")) || upto == 0 { std.sys.Stdio.eprintln(USAGE); return 1 }
+    if rest.len() < 2 || !given.english.among(rest[0], "read now why check build core lift data look") || (rest.len() > 2 && rest[0] != "lift" && !(rest.len() == 3 && given.english.among(rest[0], "why look"))) || (rest[0] == "look" && rest.len() != 3) || upto == 0 { std.sys.Stdio.eprintln(USAGE); return 1 }
     let ok = true
     let code: u8 = 1
     let why = try {
@@ -345,6 +366,7 @@ pub fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.P
             else if std.sys.Fs.exists(file)? { ok = sources_for(spec, path, file, trying, p, mut out)? }
             else { fail Halt { why: "Say which database with --db, such as --db app.db, or say in $file how to reach what comes from elsewhere." } }
         }
+        else if verb == "look" { look_file(spec, slashed(rest[2]), upto, p, mut out)? }
         else if verb == "now" { show_now(path, spec, p, mut out) }
         else if verb == "why" { show_why(path, spec, if rest.len() > 2 { rest[2].clone() } else { "" }, upto, p, mut out)? }
         else if verb == "core" { let j = given.english.Json.new(); j.core(given.english.lower(spec)); out.line(std.text.from_utf8_lossy(given.english.spaced(j.out))) }

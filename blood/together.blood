@@ -103,7 +103,7 @@ fn Together.build(t: Together, path: str, spec: given.english.Spec, dir: str, mu
 /// Until the server answers. Otherwise, why it won't.
 priv fn Together.waits(t: Together, mut child: std.sys.IoChild, port: u16) -> str needs { std.sys.Net, std.sys.Clock, std.sys.Process } {
     let since = std.sys.Clock.now()
-    while !answers_at(port) {
+    while answer_at("http://127.0.0.1:$port/", port) == 0 {
         if (try { child.wait_within(20000000)?.is_some() } catch { std.sys.IoError { .. } => true }) { return "the server of ${t.server.name} stopped as soon as it was started" }
         if std.sys.Clock.now() - since > 30000000000 { return "the server of ${t.server.name} did not answer within 30 seconds" }
     }

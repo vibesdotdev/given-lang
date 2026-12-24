@@ -1,6 +1,11 @@
 «show says as about»
 <script lang="ts">
   «brought»
+  «each c in controls»
+  «if c.kind is "edit"»
+  import «pascal c.called» from './«pascal c.called».svelte'
+  «end»
+  «end»
 </script>
 
 <section«show below» aria-labelledby="«id»">

@@ -13,7 +13,7 @@ everything else, for every target alike, and none is part of the program.
 |---|---|---|
 | Writing code | six writers inside, which read a form of the program that no outside target is given | 3,383 |
 | Trying it on databases | inside, for SQLite, Postgres and MySQL | 340 |
-| Looking at a page | inside, for pages laid out as our Svelte is | 873 |
+| Looking at a page | inside, for [any page that can be started](looking.md) | 1,300 |
 | Reading code back | inside, for TypeScript and Svelte | 1,769 |
 | Looking at data | inside, for SQLite | 461 |
 
@@ -98,8 +98,8 @@ Keep everything in Postgres.
 - **A part that isn't there is refused,** and so is one its target can't do, before anything is written.
 - **With one target there is nothing to say.** `given add svelte` is enough.
 
-`given build` and `given run` read this file and refuse what is wrong in it, and `given read app.build.given` and `given fmt app.build.given` work as for any other. Several
-targets in one app are only read and refused so far: that they can't be put together yet is said before anything is written.
+`given build` and `given run` read this file and refuse what is wrong in it, and `given read app.build.given` and `given fmt app.build.given` work as for any other. A page
+in one target with a server in another works: [server.md](server.md). A section, or a button of the server, in a target of its own is only read and refused so far, before anything is written.
 
 **The glue comes from the sentences.** They say what goes from one part to another: which lists it reads, which changes it may ask for, with which fields, and the reasons it can be
 refused for. Given works out that seam, and both sides are written from it, so neither has to know what the other is written in. Between a page and a server it is JSON over
@@ -111,7 +111,7 @@ can't get around a rule, whatever is wrong with it.
 **What is tried is the app as it was put together.** Each target is held to the seam by itself, so not every pair has to be tried, and then the parts someone chose are started
 together and go through the same changes as always.
 
-A server written from the sentences and Blood on a page have both been tried, in [a repair shop](../mix/README.md) with all of the above in it. They work, and aren't in Given yet.
+A server written from the sentences and Blood on a page have both been tried, in [a repair shop](../mix/README.md) with all of the above in it. They work. Of those, Given has the page beside a server, and TypeScript is the only server.
 
 ## Looks are the same thing
 
@@ -130,7 +130,7 @@ is held to the sentences like any other: it can look like anything, as long as w
 Each step leaves everything working, and from step 3 on ends with [an app](../apps/README.md) that couldn't be made before.
 
 1. **Patterns, with TypeScript and Svelte.** What they write has to stay the same to the letter, which `tests/kept` shows.
-2. **Pages are looked at by what a person finds,** and no longer by how our Svelte is laid out.
+2. **Pages are looked at by what a person finds,** and no longer by how our Svelte is laid out. Done: [looking.md](looking.md).
 3. **`given add` and `given run`.** TypeScript and Svelte leave the program.
 4. **A server, and different languages in one app:** a page in Svelte and a server in Blood first, then one endpoint in TypeScript, then a section in Blood.
 5. **Looks and your own components,** then several pages.
