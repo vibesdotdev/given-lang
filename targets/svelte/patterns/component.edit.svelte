@@ -15,9 +15,9 @@
   const start = () => { nothing(); typed = {}; open++ }
   /** A browser says that it closed a moment after it did. Someone quick has it open again by then. */
   const end = () => { if (dialog?.open) return; nothing(); typed = {}; open = 0 }
-  function save(event: SubmitEvent) {
+  «if seam»async «end»function save(event: SubmitEvent) {
     event.preventDefault()
-    if («bring "change" from "given"»(() => «show all as list».set((x) => x.id === id, { ...typed«each f in fields»«show f as counted»«end» }))) dialog?.close()
+    if («if seam»await «end»«bring "change" from "given"»(() => «show all as list».set((x) => x.id === id, { ...typed«each f in fields»«show f as counted»«end» }))) dialog?.close()
   }
 </script>
 

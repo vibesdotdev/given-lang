@@ -86,7 +86,7 @@ What that needs, for it to be the same sentence:
 4. **The first 40, and not "20 after the 20th".** Something may have been added at the top. It costs more the further someone goes, which is what search is for.
 5. **It is asked again** when anything it could be about changes, and an answer to an older question is thrown away.
 
-The facts that patterns get, and the published form, are already the question above, so a page only has to send it. That isn't built: `claude/server` sends every page all it shows.
+The facts that patterns get, and the published form, are already the question above, so a page only has to send it. That isn't built: [a server](../targets/server.md) sends every page all that its lists have, with the fields that are searched, filtered and sorted by, and the page finds in that. So it goes on while others change things, and nothing is asked for each letter typed.
 
 ## The facts for patterns
 

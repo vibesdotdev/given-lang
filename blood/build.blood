@@ -18,6 +18,8 @@ namespace given.english
 // is afterwards, who is in each named set, what each number comes to, and the sentence that refused it, if one did.
 //
 //   {"world":{"users":[]},"sets":{"active users":[]},"numbers":{},"refused":"…"}
+//
+// A page beside a server is asked the same with "server", the address of one that was started to be tried: see together.blood.
 
 /// Why a build stops, as it is told.
 pub struct Stopped { why: str }
@@ -33,6 +35,7 @@ pub fn built_in(name: str) -> Option<Target> { match name { "blood" => .Some(.Bl
 fn Target.writer(t: Target) -> Target { if t is .Kit { kit } { if kit.inside { if built_in(kit.name) is .Some(b) { return b.clone() } } }; t.clone() }
 
 pub struct Built { written: Vec<str> = [], kept: u64 = 0, removed: Vec<str> = [], edited: Vec<str> = [], cases: u64 = 0, unchanged: bool = false, wrong: str = "", untried: str = "", broken: str = "" }
+pub fn Built.any_new(b: Built) -> bool { !b.written.is_empty() || !b.removed.is_empty() }
 struct Held { cases: u64, wrong: str }
 
 const NOTHING: str = "nothing could be tried, because no change in this program ever comes to an end"
@@ -316,7 +319,8 @@ fn Spec.set_ids(s: Spec, m: given.Machine, w: given.World, name: str) -> Vec<u64
 /// What the program says when it is simply run.
 fn Spec.shown(s: Spec) -> str { let out = ""; for p in s.page { if p.m is .Text(text) { out.push(text); out.push("\n") } }; out }
 
-fn Spec.held(s: Spec, target: Target, dir: str, upto: u64, most: u64) -> Held needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, Untried, given.Odd, std.sys.IoError } {
+/// `server`: where the server is that a page asks, which is then held to them together with it.
+fn Spec.held(s: Spec, target: Target, dir: str, upto: u64, most: u64, server: str = "") -> Held needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, Untried, given.Odd, std.sys.IoError } {
     let name = target.name()
     let c = lower(s)
     let all = given.Machine.new(c)?.cases(upto, if target is .Mysql && most > 1000 { 1000 } else { most }, false)
@@ -329,7 +333,7 @@ fn Spec.held(s: Spec, target: Target, dir: str, upto: u64, most: u64) -> Held ne
     // Whoever wrote it tries it: nobody else knows how it is started.
     let who: (Who, str, str) = match target {
         .Program { path, .. } => (Who.Itself { path: path.clone() }, dir.clone(), "")
-        .Kit { kit } => if kit.tries(dir) is .Some(x) { (x.0.asked(), x.1.clone(), x.0.told(s)?) } else { fail Untried { why: "$name has no \"program\" that tries what it wrote." } }
+        .Kit { kit } => if kit.tries(dir) is .Some(x) { (x.0.asked(), x.1.clone(), x.0.told(s, if server.is_empty() { .Whole } else { .Page })?) } else { fail Untried { why: "$name has no \"program\" that tries what it wrote." } }
         _ => fail Untried { why: "Given knows no way to try what $name wrote." }
     }
     let j = Json.new()
@@ -338,6 +342,7 @@ fn Spec.held(s: Spec, target: Target, dir: str, upto: u64, most: u64) -> Held ne
     j.key("program")
     j.core(c)
     if !who.2.is_empty() { j.says("told", who.2) }
+    if !server.is_empty() { j.says("server", server) }
     j.says("dir", who.1)
     j.key("cases")
     j.open('[')

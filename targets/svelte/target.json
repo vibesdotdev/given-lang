@@ -44,7 +44,7 @@
     "install": ["npm", "install", "--ignore-scripts", "--no-fund", "--no-audit", "--loglevel=error"],
     "installs": "node_modules",
     "compiles": ["node", "./compiles.mjs", "«built»"],
-    "start": ["node", "./start.mjs", "«port»"],
+    "start": ["node", "./start.mjs", "«port»", "«server»"],
     "address": "http://127.0.0.1:«port»/",
     "reloads": true
   },

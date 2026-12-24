@@ -57,7 +57,7 @@ control.change = «show field as change»
 change.flag = <label><input type="checkbox" checked={«safe camel thing».«camel name»} «show save» /> «html label»</label>
 change.choice = <label>«html label» <select value={«safe camel thing».«camel name»} «show save»>«show choices»</select></label>
 change = <label>«html label» <input«show typed» value={«safe camel thing».«camel name»} «show save» /></label>
-save = aria-describedby="«show row»" onchange={({ currentTarget: box }) => { «if kind is "number"»if (box.reportValidity()) «end»«show all as list».set((other) => other.id === «safe camel thing».id, { «camel name»: «show this as taken» }); «show this as again» }}
+save = aria-describedby="«show row»" onchange={«if seam»async «end»({ currentTarget: box }) => { «if kind is "number"»if (box.reportValidity()) «end»«if seam»await «end»«show all as list».set((other) => other.id === «safe camel thing».id, { «camel name»: «show this as taken» }); «show this as again» }}
 taken.flag = box.checked
 taken.choice = box.value as «show type»
 taken.number = Number(box.value)

@@ -204,7 +204,7 @@ function steps() {
     return { out: r.out.replaceAll(at, 'HERE'), err: r.err.replaceAll(at, 'HERE'), code: r.code, files: everything(at) }
   }
 }
-const EVERY = [...new Bun.Glob('{samples,examples}/**/*.given').scanSync('.')].sort()
+const EVERY = [...new Bun.Glob('{samples,examples}/**/*.given').scanSync('.')].filter((f) => !f.endsWith('.build.given')).sort() // that one says how an app is made, and is no program
 /** What is there to show a refusal. */
 const ALONE = ['samples/fizzbuzz.given', 'samples/login.given', 'samples/tictactoe.given']
 const TO_SQLITE = ['build', 'app.given', '--to', 'sqlite']

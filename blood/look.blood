@@ -553,8 +553,10 @@ fn Screen.why(x: Screen, n: u64) -> Vec<str> {
     for r in x.m.refuses { if r.n == n { out.push(as_shown(r.tells)) } }
     out
 }
-/// Everything a sentence could say when it refuses.
-fn Screen.could(x: Screen) -> Vec<str> { let out: Vec<str> = []; for g in x.m.guards { out.push(as_shown(g.tells)) }; for r in x.m.refuses { out.push(as_shown(r.tells)) }; out }
+/// What the logic says of a number that it can't keep, whatever the sentences are (targets/typescript/files/given.ts). A page doesn't let anyone send one.
+const UNKEPT: [str; 2] = ["Numbers here are whole, such as 1 or 2.", "That makes a number too big to go on with."]
+/// Everything a sentence could say when it refuses, and what is said of a number.
+fn Screen.could(x: Screen) -> Vec<str> { let out: Vec<str> = []; for t in UNKEPT { out.push(t.clone()) }; for g in x.m.guards { out.push(as_shown(g.tells)) }; for r in x.m.refuses { out.push(as_shown(r.tells)) }; out }
 fn Screen.blank(x: Screen, f: Filling) -> Vec<given.Lit> { f.fields.map { i => if x.m.things[f.table].kinds[i] == .Ref { given.Lit.Nothing } else { x.m.things[f.table].blanks[i] } } }
 
 /// The whole of what is done to the page, in order, and what should be seen after each.
@@ -883,7 +885,7 @@ priv fn Kit.starts(k: Kit, spec: Spec, dir: str, at: str) -> Start needs { std.s
     let .Some(l) = k.look else { fail Stopped { why: "${k.said()} doesn't say how its page can be looked at." } }
     if l.as_run { fail Stopped { why: "${k.said()} says that its page is looked at as it is run, which --look can't do yet." } }
     let told = "$at/told.json"
-    if k.tries(dir) is .Some(x) { write(told, x.0.told(spec)?)? }
+    if k.tries(dir) is .Some(x) { write(told, x.0.told(spec, .Whole)?)? }
     let from = std.sys.Fs.resolve(".")?
     Start { command: l.start.map { w => if w.starts_with("./") { "${k.at}/${cut(w, 2, w.len)}" } else { w.replace("«told»", told).replace("«from»", from) } }, address: l.address.clone() }
 }
