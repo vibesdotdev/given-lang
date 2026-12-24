@@ -36,7 +36,8 @@ fn Spec.lets_in(s: Spec, e: Effect) -> bool { if e is .Set { which, field, value
 
 const HOW: str = "Say it like this: \"People sign in with their email.\""
 fn Reader.signing(mut r: Reader) -> Option<Meaning> fails { Trouble } {
-    if r.eat("first") {
+    if r.peek(0) == "first" && (r.toks.any { x => among(x.t, "sign") }) {
+        r.i += 1
         let t = r.thing_named("who signs in")?
         r.expect("to")?
         r.expect("sign")?
@@ -99,13 +100,13 @@ fn Reader.only_signs(r: Reader, thing: str) fails { Trouble } {
     if r.spec.me is .Some(me) { if me.0 != thing { fail r.not("whoever is signed in is ${an(me.0)} (statement ${me.1}), and not ${an(thing)}", "") } }
 }
 /// The flag that says that a link is asked for, once a sentence speaks of inviting.
-fn Reader.may_invite(mut r: Reader, words: str) {
+fn Reader.may_invite(mut r: Reader, words: str) fails { Trouble } {
     let .Some(by) = r.spec.signs_by() else { return }
     if r.spec.thing("invite").is_some() || r.spec.thing("invitation").is_some() || !(tokenize(words).any { x => !x.quoted && among(x.t, "invite invites invited inviting") }) { return }
     let t = r.spec.thing(by.0) ?? { return }
     if r.spec.things[t].lets_in() { return }
     if r.spec.things[t].field(INVITED).is_some() { return } // which is theirs, and means what they say
-    r.gains(t, Field { name: INVITED, kind: .Flag })
+    r.gains(t, Field { name: INVITED, kind: .Flag })?
     r.spec.things[t].at.push((OURS, "${r.s.n}"))
 }
 /// "invite that person"

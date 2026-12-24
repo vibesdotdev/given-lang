@@ -197,7 +197,7 @@ fn run_app(path: str, to: str, dir: str, upto: u64, p: Paint) needs { std.sys.En
     while !rebuilt(k, beside, path, at, upto, true, !to.is_empty(), p)?.right { was = changed_from(was, path) }
     let port = free_port()?
     let asked = free_port()?
-    let known: Vec<(str, given.patterns.Fact)> = [("app", .Text(name.clone())), ("built", .Text(k.name.clone())), ("port", .Text("$port")), ("server", .Text(if beside.is_some() { "http://127.0.0.1:$asked" } else { "" }))]
+    let known = load(path, p)?.known_of(if beside.is_some() { .Page } else { .Whole }, [("app", .Text(name.clone())), ("built", .Text(k.name.clone())), ("port", .Text("$port")), ("server", .Text(if beside.is_some() { "http://127.0.0.1:$asked" } else { "" }))])
     made_ready(k, k.name, r, path, at, known, p)?
     let words = in_words(r.start, known)?
     let address = if r.address.is_empty() { "" } else { given.english.gaps_filled(r.address, known)? }
@@ -211,7 +211,7 @@ fn run_app(path: str, to: str, dir: str, upto: u64, p: Paint) needs { std.sys.En
         let kept_at = whole_path("${folder_of(path)}/$name.data")?
         kept = data_folder(path, kept_at)?
         // What is around a server can go by the sentences too, such as what it has to ask elsewhere.
-        let its = load(path, p)?.known_of([("app", .Text(name.clone())), ("built", .Text(t.server_in.clone())), ("port", .Text("$asked")), ("mode", .Text("making")), ("data", .Text(kept_at))])
+        let its = load(path, p)?.known_of(.Server, [("app", .Text(name.clone())), ("built", .Text(t.server_in.clone())), ("port", .Text("$asked")), ("mode", .Text("making")), ("data", .Text(kept_at))])
         made_ready(t.server, "${t.server_in} server", t.serve.run, path, at, its, p)?
         serving = in_words(t.serve.run.start, its)?
         if !t.serve.anyone.is_empty() && !load(path, p)?.signs.is_empty() { its.push(("address", .Text(address.clone()))); lets = in_words(t.server.from_there(t.serve.anyone), its)? }

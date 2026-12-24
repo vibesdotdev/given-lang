@@ -41,7 +41,7 @@ export async function tryAll(dir, { names, me, cases }) {
       world: Object.fromEntries(things.map((x) => [x.set, x.table.rows.map((r) => renamed(r, x.back))])),
       sets: Object.fromEntries(Object.entries(names.sets).map(([s, c]) => [s, code[c].rows.map((r) => r.id)])),
       numbers: Object.fromEntries(Object.entries(names.numbers).map(([n, c]) => [n, code[c].value])),
-      ...(code.shown && { seen: mine(code, things) }),
+      ...(names.hides && { seen: mine(code, things) }),
     }
   })
   const main = join(dir, 'main.ts')
@@ -79,7 +79,7 @@ async function serveAll(dir, port, told) {
       world: Object.fromEntries(things.map((t) => [t.set, kept(t).sort((a, b) => a.id - b.id).map((r) => renamed(r, t.back))])),
       sets: Object.fromEntries(Object.entries(names.sets).map(([s, c]) => [s, code[c].rows.map((r) => r.id)])),
       numbers: Object.fromEntries(Object.entries(names.numbers).map(([n, c]) => [n, code[c].value])),
-      ...(code.shown && { seen: code.me ? code.me.as(who, () => mine(code, things)) : mine(code, things) }),
+      ...(names.hides && { seen: code.me ? code.me.as(who, () => mine(code, things)) : mine(code, things) }),
     }),
   }
   const more = async (request, to, path) => { const say = answers[path]; if (!say || request.method !== 'POST') return false; to.end(JSON.stringify(say(await body(request)))); return true }

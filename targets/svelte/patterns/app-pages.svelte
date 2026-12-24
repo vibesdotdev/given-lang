@@ -7,7 +7,7 @@
   import './pages.css'
   import { «if page.header»«if page.header.stays»keepClear, «end»«end»keepPlace«if page.refuses», why«end» } from './page'
   «each p in page.pages»
-  import «pascal p.called» from './«pascal p.called».svelte'
+  import «safe pascal p.called» from './«safe pascal p.called».svelte'
   «end»
   import Nowhere from './Nowhere.svelte'
   «if page.confirms»
@@ -30,7 +30,7 @@
 
   // Say here what answers each of these, or nothing will:
   «each a in page.asks»
-  //   answers('«a.by»', async («camel a.thing») => …)
+  //   answers('«a.by»', async («safe camel a.thing») => …)
   «end»
   «end»
   «if page.clock»
@@ -65,7 +65,7 @@
   <Nowhere title="There is nothing at this address." to="/" name="«attr page.home»" app="«attr page.title»" />
   «each p in page.pages»
   {:else if $here.page === «bring camel p.called from "addresses"»}
-  <«pascal p.called»«if p.by» which={$here.which ?? ''}«end» />
+  <«safe pascal p.called»«if p.by» which={$here.which ?? ''}«end» />
   «end»
   {/if}
   «if page.refuses»

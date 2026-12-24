@@ -2,7 +2,8 @@
 // Where there is no Playwright these are skipped, and the test run says so.
 import { afterAll, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { basename, delimiter, join } from 'node:path'
+import { basename, delimiter, join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { Glob } from 'bun'
 import { compile } from 'svelte/compiler'
 import { copied, given, givenToo } from './given'
@@ -58,6 +59,29 @@ async function opened(text: string, viewport: { width: number; height: number },
   await context.close()
 }
 
+/** What people call things, and the written code calls something of its own as well. */
+const CLASH = `A map has a name.
+An x has a price number, a values, a day date and an open flag.
+An x belongs to a map.
+Get the total price of xes as total.
+Get xes with price more than 1 as open.
+Get xes with price less than 1 as change.
+Get maps with name not empty as string.
+Get the number of open as count.
+Show the total.
+Show the count.
+Show open as a list with values, price and map, lowest price first.
+Show change as a list with price and open.
+Show string as a list with name and the number of xes.
+Show a form to add an x with values, price and map.
+Show a form to add a map with name.
+Each x in open has a "Remove" button to remove that x.
+Each x in change has a checkbox for open.
+Each map has a "Drop" button to remove that map.
+Whenever a map is removed, remove xes with map equals that map.
+Show a search box for open by values.
+Show a way to sort open by price and values.
+`
 const HIDING = `A user has a name, an admin flag and a salary number.
 A team has a title.
 An issue has a title and a cost number and a done flag and belongs to a user as author and belongs to a team.
@@ -113,6 +137,21 @@ describe.skipIf(!open)('in a browser', () => {
     expect(cases).toBeGreaterThan(150)
     expect(byHand).toBeGreaterThan(90)
   }, 60_000)
+
+  test('and one where everything is called the same as something of ours', () => {
+    expect(looked(CLASH).byHand).toBeGreaterThan(30)
+  }, 100_000)
+
+  test('a page that is not open in time was not looked at, which is not the same as wrong', async () => {
+    const serves = `const { createServer } = require('node:http')
+      createServer((q, r) => { if (q.url !== '/never.js') r.setHeader('content-type', 'text/html').end('<script src="/never.js"></script>') }).listen(+process.argv[1])`
+    const p = Bun.spawn([Bun.which('node') ?? process.execPath, '-e', `import(${JSON.stringify(pathToFileURL(resolve('blood/files/look.mjs')).href)}).then((x) => x.main())`], { stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' })
+    p.stdin.write(JSON.stringify({ dir: process.cwd(), start: ['node', '-e', serves, '«port»'], address: 'http://127.0.0.1:«port»/', steps: [] }))
+    p.stdin.end()
+    const [out, err] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text()])
+    expect(err).toBe('')
+    expect(JSON.parse(out).needs).toStartWith('The browser had not opened the page after 30 seconds, so the page was not looked at, and nothing is known to be wrong with it.')
+  }, 100_000)
 
   test('and one that hides things, for each person and with nobody signed in', () => {
     const { cases, byHand } = looked(HIDING)

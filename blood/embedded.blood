@@ -644,6 +644,8 @@ async function walk(tab, steps, trouble) {
 }
 
 /** One message in, one answer out: {dir, start, address, steps}, or {texts} to have these put in the order a browser gives them. */
+const LATE = 'The browser had not opened the page after 30 seconds, so the page was not looked at, and nothing is known to be wrong with it. Try again when this computer has less to do. If it is the same then, something that the page starts with never ends.'
+
 export async function main() {
   let text = ''
   for await (const part of process.stdin.setEncoding('utf8')) text += part
@@ -664,6 +666,7 @@ export async function main() {
     if (why) return say({ needs: why })
     const tab = await (await browser.newContext({ locale: 'en-US', reducedMotion: 'reduce' })).newPage()
     const trouble = []
+    let late = false
     const broken = [] // the first file that can't be made says more than all that goes wrong without it
     const home = new URL(at).origin
     tab.on('pageerror', (e) => trouble.push(e.message.split('\n')[0]))
@@ -679,7 +682,8 @@ export async function main() {
       broken.push(r.status() < 500 ? `${pathname} is not there` : undefined)
       if (r.status() >= 500) broken[broken.length - 1] = (await r.text().catch(() => '')).split('\n')[0] || `${pathname} can't be given`
     })
-    await tab.goto(`${at}${at.includes('?') ? '&' : '?'}given-look`, { waitUntil: 'load', timeout: 30000 })
+    await tab.goto(`${at}${at.includes('?') ? '&' : '?'}given-look`, { waitUntil: 'load', timeout: 30000 }).catch((e) => { if (e.name !== 'TimeoutError') throw e; late = true })
+    if (late && !broken.length && !trouble.length) return say({ needs: LATE }) // which says nothing about what the page shows
     let not
     if (!broken.length && !trouble.length) await offered(tab).catch((e) => { not = e.message })
     not = broken.find((x) => x) ?? trouble[0] ?? not
@@ -828,7 +832,7 @@ DELIMITER ;
 pub struct Released { name: str, version: str, can: str, on: str, sha256: str }
 pub fn released() -> Vec<Released> {
     [
-        Released { name: "svelte", version: "0.2.0", can: "rules pages finding running hiding signing", on: "typescript", sha256: "41ddaccde8402f82caeb3901a9a7309beaeb5d7fd6459ef085780cc6967f317f" },
-        Released { name: "typescript", version: "0.1.0", can: "rules keeping hiding serving asking signing", on: "", sha256: "f2dea497e709b8d035bf61a62a4fc1fab06c48610d6a74b9f00d29924b58e1e6" }
+        Released { name: "svelte", version: "0.2.0", can: "rules pages finding running hiding signing", on: "typescript", sha256: "e8788cf33e0c3a9e3f5aafa1110ae10a7ef3440ef52457db77d530ac1275e944" },
+        Released { name: "typescript", version: "0.1.0", can: "rules keeping hiding serving asking signing", on: "", sha256: "c1f0ed79e278244a1e8f57630869b59223a8472aac7a4eda2030cf152eecad08" }
     ]
 }
