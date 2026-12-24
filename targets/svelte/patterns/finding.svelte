@@ -1,5 +1,5 @@
 import './find.css'
-import { «if by-day»byDay, «end»counted, «if search»has, «end»heard, «if filters»is, «end»looking«if narrows», narrows«end»«if search», words«end» } from './find'
+import { «if by-day»byDay, «end»counted, «if search»has, «end»heard, «if hides»hiddenLast, «end»«if filters»is, «end»looking«if narrows», narrows«end»«if search», words«end» } from './find'
 
 // What someone looks for here. Nothing that a sentence names is called "the …", so these names are free.
 const theSearch = looking('«at»', {«each f in filters» «quoted f.name»: «show f as offered»«between»,«end»«if filters» «end»}, [«each s in sorts»«quoted s.at»«between», «end»], «if step»«step»«else»0«end»)

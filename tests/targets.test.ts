@@ -70,7 +70,10 @@ const samples = Object.fromEntries((readdirSync('samples', { recursive: true }) 
 test('Python from patterns does what the sentences say, for every sample', () => {
   const said = Object.keys(samples).flatMap((path) => { try { return [[path, readIn(samples, path)] as const] } catch (e) { if (e instanceof ReadError) return []; throw e } }) // some are there to be refused
   expect(said.length).toBeGreaterThan(20)
-  for (const [path, s] of said) expect([path, trouble(inPython(s))]).toEqual([path, undefined])
+  for (const [path, s] of said) {
+    if (s.program.sees) { expect(() => inPython(s)).toThrow("python-patterns can't keep anything from anyone yet"); continue } // and it doesn't show it either
+    expect([path, trouble(inPython(s))]).toEqual([path, undefined])
+  }
   expect(trouble(inPython(read(SUMS)))).toBeUndefined()
 }, 120_000)
 test('and a pattern that is wrong is found', () => {

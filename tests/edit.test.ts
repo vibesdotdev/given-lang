@@ -121,6 +121,30 @@ describe.skipIf(!open)('in a browser', () => {
     expect(await form(tab).count()).toBe(0)
     expect(await issue(tab, 2)).toMatchObject({ title: 'Slow page', hours: 5 })
   }), 30_000)
+  test('says of what someone may not see that it is not shown, and leaves it alone', () => opened(`${FORM}
+Given the signed-in person as me.
+Only show hours of an issue when its owner is me.
+Only show status of an issue when its owner is me.
+Only show urgent of an issue when its owner is me.
+Only show due of an issue when its owner is me.`, async (tab) => {
+    await button(tab).click()
+    const seen = () => Promise.all(['Title', 'Due', 'Hours'].map((x) => box(tab, x).inputValue()))
+    expect(await seen()).toEqual(['Broken link', '', ''])
+    expect(await box(tab, 'Hours').evaluate((e: any) => e.placeholder)).toBe('Not shown')
+    expect(await box(tab, 'Status').evaluate((e: any) => e.selectedOptions[0].label)).toBe('Not shown')
+    expect(await box(tab, 'Urgent').evaluate((e: any) => e.indeterminate)).toBe(true)
+    await box(tab, 'Urgent').check()
+    expect(await box(tab, 'Urgent').evaluate((e: any) => e.indeterminate)).toBe(false)
+    await box(tab, 'Hours').fill('7')
+    await box(tab, 'Hours').fill('')
+    await box(tab, 'Title').fill('Dead link')
+    await save(tab)
+    expect(await issue(tab)).toEqual({ id: 1, title: 'Dead link', due: '2026-05-01', hours: 2, status: 'open', urgent: true, owner: 1 }) // all but these two is as it was
+    await tab.evaluate(() => (window as any).logic.me.signIn(1))
+    await button(tab).click()
+    expect(await seen()).toEqual(['Dead link', '2026-05-01', '2'])
+    expect(await box(tab, 'Hours').evaluate((e: any) => e.placeholder)).toBe('')
+  }), 30_000)
   test('changes only what was typed, and follows the rest', () => opened(FORM, async (tab) => {
     await button(tab).click()
     await box(tab, 'Due').fill('2026-05-08')

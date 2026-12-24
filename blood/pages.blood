@@ -155,6 +155,8 @@ fn Spec.addressed(s: Spec) fails { Misplaced } {
         let t = s.thing(a.thing) ?? { continue }
         if s.things[t].single.is_some() { fail wrong_in(a.n, "there is always exactly one ${a.thing}, so it needs no address of its own", "Say \"Show a page called \"…\" at \"…\".\", and put it there.") }
         if a.by == "id" { continue }
+        // An address is in every link, in what the browser remembers, and in whatever someone sends to someone else.
+        for x in s.sees { if x.m.thing == a.thing && x.m.field == Option.Some(a.by.clone()) { fail wrong_in(a.n, "not everyone may see the ${a.by} of ${an(a.thing)}, and this puts it in an address (statement ${x.n})", "Go by its id.") } }
         let f = s.things[t].field(a.by) ?? { continue }
         if f.kind != .Text && f.kind != .Number { fail wrong_in(a.n, "${a.by} is a ${kind_name(f.kind)}, which can't be an address", "Go by its id, or by a text that no two share.") }
         if !s.keeps_apart(a.thing, a.by) { fail wrong_in(a.n, "two ${s.things[t].plural} can have the same ${a.by}, and then they would have the same address", "Append \"Refuse anything that leaves more than 1 ${a.thing} per ${a.by}.\" before this, or go by its id.") }

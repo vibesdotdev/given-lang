@@ -5,10 +5,10 @@ import { existsSync, readFileSync, statSync } from 'node:fs'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { extname, join, resolve, sep } from 'node:path'
 import './index'
-import { broken, change, connect, keep, refusal, removedHere, startClock, would, type Row, type Rows, type Store } from './given'
+import { broken, change, connect, keep, refusal, removedHere, startClock, unkept, would, type Row, type Store } from './given'
 import { adds, as, changes, kept, presses, words, type Field } from './seam'
 import { sqlite } from './store'
-import { pretend, reaches, sees, there, who } from './who'
+import { among, pretend, reaches, sees, there, who } from './who'
 
 // ---- keeping things
 
@@ -59,7 +59,7 @@ type Asked = { do?: unknown; set?: unknown; id?: unknown; with?: unknown; button
 type Answer = { done: true; removed?: { set: string; id: number }[] } | { refused: string; statement: string } | { gone: string } | { over: string } | { cannot: string } | { failed: string }
 const isDay = (x: string) => x === '' || (/^\d{4}-\d\d-\d\d$/.test(x) && !Number.isNaN(Date.parse(x)) && new Date(x).toISOString().startsWith(x))
 const fits = (f: Field, x: unknown) =>
-  typeof x === OURS[f.type] && (f.type === 'number' ? Number.isSafeInteger(x) : f.type === 'ref' ? Number.isSafeInteger(x) && (x as number) >= 0 : f.type === 'date' ? isDay(x as string) : f.type === 'choice' ? f.options!.includes(x as string) : true)
+  typeof x === OURS[f.type] && (f.type === 'ref' ? Number.isSafeInteger(x) && (x as number) >= 0 : f.type === 'date' ? isDay(x as string) : f.type === 'choice' ? f.options!.includes(x as string) : true)
 const isObject = (x: unknown): x is Values => typeof x === 'object' && x !== null && !Array.isArray(x)
 
 /** What was said, as the code here calls it, or what is wrong with it. What they can't see is a link to nothing, as it is after that was removed. */
@@ -69,6 +69,7 @@ function values(by: number, said: unknown, fields: Field[]): Values | string {
   for (const [name, x] of Object.entries(said)) {
     const f = fields.find((y) => y.name === name)
     if (!f) return `${JSON.stringify(name)} can't be said here.`
+    if (f.type === 'number' && unkept(x)) return unkept(x)
     if (!fits(f, x)) return `${JSON.stringify(name)} can't be ${JSON.stringify(x)?.slice(0, 60)}.`
     out[f.as] = f.to && !reaches(by, f.to, x as number) ? 0 : x
   }
@@ -82,7 +83,6 @@ function went(by: number, dry: boolean, work: () => void): Answer {
   const removed = before.flatMap(({ list, ids }) => ids.filter((id) => gone(list.table, id)).map((id) => ({ set: list.name, id })))
   return { done: true, ...(removed.length && { removed }) }
 }
-const inside = (by: number, set: Rows<any>, id: number) => as(by, () => set.has(id)) // some lists are about whoever asks
 /** Only what the page has a form, a box or a button for can be asked for, by whoever can see what it is about. */
 function answered(by: number, ask: unknown, dry: boolean): Answer {
   if (!isObject(ask)) return { cannot: 'Nothing was asked.' }
@@ -97,13 +97,13 @@ function answered(by: number, ask: unknown, dry: boolean): Answer {
     const all = values(by, said, boxes.map((b) => b.field))
     if (typeof all === 'string') return { cannot: all }
     if (!reaches(by, set as string, id as number)) return { gone: words.gone }
-    for (const field of Object.keys(all)) { const its = boxes.filter((b) => b.field.as === field); if (!its.some((b) => !b.only || inside(by, b.only, id as number))) return { over: its[0]!.over! } }
+    for (const field of Object.keys(all)) { const its = boxes.filter((b) => b.field.as === field); if (!its.some((b) => !b.only || among(by, b.only, id as number))) return { over: its[0]!.over! } }
     return went(by, dry, () => boxes[0]!.table.set((r) => r.id === id, all as any))
   }
   const b = what === 'press' ? presses.find((p) => p.name === button) : undefined
   if (!b) return { cannot: 'The page has nothing that asks for this.' }
   if (b.set && !reaches(by, b.list, id as number)) return { gone: words.gone }
-  if (b.set && !inside(by, b.set, id as number)) return { over: b.over ?? words.gone }
+  if (b.set && !among(by, b.set, id as number)) return { over: b.over ?? words.gone }
   return went(by, dry, () => void b.press(id as number))
 }
 

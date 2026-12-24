@@ -190,8 +190,10 @@ fn Lifter.not(l: Lifter, id: u32) -> Option<u32> { let n = l.node(id); if n.kind
 
 fn Lifter.code_name(l: Lifter, shape: u64, code: str) -> Option<str> { same_pair(l.shapes[shape].codes, code) }
 fn Lifter.field(l: Lifter, shape: u64, name: str) -> Option<Field> { for f in l.shapes[shape].fields { if f.name == name { return .Some(f.clone()) } }; .None }
-fn Lifter.table(l: Lifter, code: str) -> Option<u64> { for t in l.tables { if t.0 == code { return .Some(t.1) } }; .None }
-fn Lifter.view(l: Lifter, code: str) -> Option<SetOf> { for v in l.views { if v.code == code { return .Some(SetOf { set: v.name.clone(), shape: v.shape }) } }; .None }
+/// all_users is users as it is, beside the users that someone may see.
+fn without_all(code: str) -> str { if code.starts_with("all_") { cut(code, 4, code.len) } else { code.clone() } }
+fn Lifter.table(l: Lifter, code: str) -> Option<u64> { for name in [code.clone(), without_all(code)] { for t in l.tables { if t.0 == name { return .Some(t.1) } } }; .None }
+fn Lifter.view(l: Lifter, code: str) -> Option<SetOf> { for name in [code.clone(), without_all(code)] { for v in l.views { if v.code == name { return .Some(SetOf { set: v.name.clone(), shape: v.shape }) } } }; .None }
 fn Lifter.one(l: Lifter, code: str) -> Option<One> { for o in l.ones { if o.0 == code { return .Some(o.1.clone()) } }; .None }
 fn Lifter.plural(l: Lifter, shape: u64) -> str { l.shapes[shape].plural.clone() }
 
@@ -877,7 +879,32 @@ fn Lifter.declared(mut l: Lifter, e: u32) -> bool {
     if how == "belongs" && args.len() > 4 {
         if l.quoted(args[1]) is .Some(field) { if l.quoted(args[3]) is .Some(text) { if l.set(args[0]) is .Some(set) { l.links.push((l.shapes[set.shape].name.clone(), field, text)) } } }
     }
-    if how == "settled" || how == "belongs" { return true } // goes without saying
+    if how == "settled" || how == "belongs" || how == "called" { return true } // goes without saying
+    if how == "onlyShow" {
+        let .Some(set) = l.set(arg(args, 0)) else { return false }
+        let .Some(f) = l.short(arg(args, 1)) else { return false }
+        let never = l.is(f.body, .Boolean) && !l.is_true(f.body)
+        let when: Vec<Pred> = []
+        if !never { let .Some(so) = l.tests(args[1], set.shape, []) else { return false }; when = so }
+        let field: Option<str> = .None
+        if args.len() > 2 { let .Some(code) = l.quoted(args[2]) else { return false }; field = .Some(l.code_name(set.shape, code) ?? code) }
+        l.meanings.push(.See { m: WhoSees { thing: l.shapes[set.shape].name.clone(), field, when, never } })
+        return true
+    }
+    if how == "everyoneMayKnow" {
+        if same_pair(l.numbers, l.name(arg(args, 0))) is .Some(number) { l.meanings.push(.Known { what: .Named { name: number.clone() } }); return true }
+        let .Some(set) = l.set(arg(args, 0)) else { return false }
+        l.meanings.push(.Known { what: .Named { name: set.set.clone() } })
+        return true
+    }
+    if how == "everyoneMayCount" { let .Some(set) = l.set(arg(args, 1)) else { return false }; l.meanings.push(.Known { what: .Count { set: set.set.clone() } }); return true }
+    if how == "mayKnow" {
+        let .Some(by) = l.quoted(arg(args, 0)) else { return false }
+        let .Some(set) = l.set(arg(args, 1)) else { return false }
+        let .Some(code) = l.quoted(arg(args, 2)) else { return false }
+        l.meanings.push(.Known { what: .To { by, set: set.set.clone(), field: l.code_name(set.shape, code) ?? code } })
+        return true
+    }
     if how == "keep" && args.len() > 2 {
         let .Some(store) = l.quoted(args[0]) else { return false }
         let .Some(table) = l.quoted(args[2]) else { return false }

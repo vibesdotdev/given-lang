@@ -7,7 +7,7 @@ import { attempt, check, read, readIn, ReadError, type Change, type Program, typ
 import { KINDS, ODD } from './texts'
 import { program as plain, worked } from './random'
 
-type Walk = { cases: { world: World; me: number; change: Change; came: { refused?: string; world: World; sets?: Record<string, number[]>; numbers?: Record<string, number> } }[]; broken: Record<string, unknown[]> }
+type Walk = { cases: { world: World; me: number; change: Change; came: { refused?: string; world: World; sets?: Record<string, number[]>; numbers?: Record<string, number>; seen?: unknown } }[]; broken: Record<string, unknown[]> }
 const wander = (program: Program, steps: number, seed = 1, most = 2, strict = false): Walk => {
   const p = Bun.spawnSync(['python3', 'tests/second.py'], { stdin: Buffer.from(JSON.stringify({ program, seed, steps, most, strict })), stdout: 'pipe', stderr: 'pipe' })
   if (p.exitCode) throw new Error(p.stderr.toString())
@@ -19,7 +19,7 @@ const agrees = (s: Spec, steps: number, seed = 1) => {
   const said = attempt(s.program, cases.map(({ world, me, change }) => ({ world, me, change })))
   const differs = cases.flatMap(({ came, ...c }, i) => {
     const x = said[i]!
-    const same = came.refused !== undefined ? x.refused !== undefined && Bun.deepEquals(x.world, came.world) : x.refused === undefined && Bun.deepEquals(x.world, came.world) && Bun.deepEquals(x.sets, came.sets) && Bun.deepEquals(x.numbers, came.numbers)
+    const same = came.refused !== undefined ? x.refused !== undefined && Bun.deepEquals(x.world, came.world) : x.refused === undefined && Bun.deepEquals(x.world, came.world) && Bun.deepEquals(x.sets, came.sets) && Bun.deepEquals(x.numbers, came.numbers) && Bun.deepEquals(x.seen, came.seen)
     return same ? [] : [{ ...c, second: came, given: x }]
   })
   expect(differs.slice(0, 1)).toEqual([])
@@ -38,13 +38,16 @@ describe('a second one agrees', () => {
     count(agrees(s, 1500))
     expect(held(s, 2, wander(s.program, 1500).broken)).toEqual([])
   }, 60_000)
-  test('about programs made at random, and those that are hard to check', () => {
-    for (const [i, text] of [...Array.from({ length: 60 }, (_, i) => (i % 2 ? worked : plain)(400 + i)), KINDS, ...ODD].entries()) {
-      const s = read(text), upto = i > 60 ? 2 : 1
-      count(agrees(s, 400, i))
-      expect({ text, broken: held(s, upto, wander(s.program, 400, i, upto).broken) }).toEqual({ text, broken: [] })
-    }
-  }, 180_000)
+  // Each by itself, so that one that takes long doesn't take the time of the others.
+  const hard = [KINDS, ...ODD], some = Array.from({ length: 60 }, (_, i) => (i % 2 ? worked : plain)(400 + i))
+  const about = (text: string, i: number) => {
+    const s = read(text), upto = i > 60 ? 2 : 1
+    count(agrees(s, 400, i))
+    expect({ text, broken: held(s, upto, wander(s.program, 400, i, upto).broken) }).toEqual({ text, broken: [] })
+  }
+  for (let from = 0; from < some.length; from += 20) test(`about programs made at random, from ${from}`, () => { for (const [i, text] of some.slice(from, from + 20).entries()) about(text, from + i) }, 180_000)
+  // The first has one of each kind of sentence. The checker looks at 3 million changes before it gives up on that, which is 40 seconds of work.
+  for (const [i, text] of hard.entries()) test(`about one that is hard to check, ${i + 1}`, () => about(text, some.length + i), 180_000)
   // Without one of its sentences, a promise that was kept is often broken. Whatever is then said to break, it has to stumble on too.
   test('about what breaks when a sentence is missing', () => {
     let found = 0

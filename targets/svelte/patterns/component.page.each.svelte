@@ -14,8 +14,11 @@
   let was: { id: number; name: string } | undefined
   let going = $state(false) // whoever removed it is on the way to another page
   $effect.pre(() => {
+    «if logic.sees»
+    if (!«safe camel thing» && $«show all as whole».some((x) => x.id === was?.id)) was = undefined // it is there, and no longer for them: nothing more is said about it
+    «end»
     if («safe camel thing») was = { id: «safe camel thing».id, name: «show calling» }
-    else going = «bring "leaves" from "pages"»(«show all as list», was && !$«show all as list».some((x) => x.id === was!.id) ? was.id : undefined, was?.name ?? '', '«attr back.at»')
+    else going = «bring "leaves" from "pages"»(«show all as whole», was && !$«show all as whole».some((x) => x.id === was!.id) ? was.id : undefined, was?.name ?? '', '«attr back.at»')
   })
 </script>
 

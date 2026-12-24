@@ -48,7 +48,7 @@ are left out, ø ł đ ħ ŧ æ œ are o l d h t ae oe, and then all are capital
 
 ## What someone may not see
 
-This comes with the sentences about who may see what; until then nothing on a page is hidden from anybody. A search never finds by something that is hidden from whoever searches. All of it is worked out from what they may see: the lines, how many, and the people a filter offers. A field hidden from them is as if it were empty: no word finds
+A search never finds by something that is hidden from whoever searches. All of it is worked out from what they may see: the lines, how many, and the people a filter offers. A field hidden from them is as if it were empty: no word finds
 it, only "Any" has it, and in an order it comes last, both ways. Somebody hidden in an address looks the same as somebody who is gone. A field that nobody may see can't be searched, filtered or sorted by at all.
 
 ## What is refused

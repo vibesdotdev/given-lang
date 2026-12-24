@@ -8,7 +8,7 @@ fn Way.say(mut w: Way, m: Meaning) { w.out.push(w.spec.say(m)) }
 /// Take the sentence as one of the kinds there are.
 fn Way.sentence(mut w: Way) fails { Trouble } {
     w.asks = false
-    match w.pick(18) {
+    match w.pick(19) {
         0 => w.when()?
         1 => w.every()?
         2 => w.who_may()?
@@ -24,8 +24,9 @@ fn Way.sentence(mut w: Way) fails { Trouble } {
         12 => w.placed()?
         13 => w.own_page()?
         14 => w.ask_first()?
-        15 => w.look_for()?
-        16 => w.streak()?
+        15 => w.hidden()?
+        16 => w.look_for()?
+        17 => w.streak()?
         _ => w.offer()?
     }
     w.must(w.done() && !w.out.is_empty())?
@@ -400,7 +401,7 @@ priv const MAY: str = "everyone may do what no sentence stops, so this changes n
 
 /// What someone does: "delete a note", "edit the title of their own note", "add a task to an archived project". `of`: what it was said to be done
 /// to, when that is something else, as in "a room can't be booked if it is closed".
-struct Act { act: given.Act, field: Option<str>, g: Group, of: Option<At> = .None }
+struct Act { act: given.Act, field: Option<str>, g: Group, of: Option<At> = .None, sees: bool = false, also: Vec<str> = [] } // sees: it is only looked at, whatever `act` is, and so are these fields
 
 /// `said` is the word for what is done, which has been taken already.
 /// What it is done to: "a note", or "it" and "that note" when it was named before that.
@@ -414,7 +415,7 @@ fn Way.object(mut w: Way) -> Group fails { Trouble } {
     w.group(true)?
 }
 fn Way.act(mut w: Way, said: str) -> Act fails { Trouble } {
-    if among(said, "see view read show look") { fail w.no("sentences can limit who changes something, but not yet who sees it") }
+    if among(said, SEEING) { return w.seeing()? }
     if w.noun_of(said) is .Some(t) { return Act { act: .Add, field: .None, g: w.made_for(t)? } } // "book a room"
     let what = doing(said)
     let at = w.i
@@ -464,6 +465,86 @@ fn Way.act(mut w: Way, said: str) -> Act fails { Trouble } {
     if what == .Mark { fail w.no("sentences can limit who changes a field, but not who makes it one thing and not another") }
     w.must(what is .Add | .Remove)?
     Act { act: if what == .Add { .Add } else { .Remove }, field: .None, g }
+}
+
+priv const SEEING: str = "see view read show look"
+/// What someone sees: "a note", "someone else's email", "the email of a user", "salaries".
+fn Way.seeing(mut w: Way) -> Act fails { Trouble } {
+    if w.any("at") {}
+    let also: Vec<str> = []
+    while w.i + 2 < w.end && w.sees(1, ", and") { // "the email and the salary of a user"
+        also.push(w.word()?)
+        w.i += 1
+        w.eat("and")
+    }
+    if !also.is_empty() {
+        let a = w.act("change")?
+        w.must(a.field.is_some())?
+        for k in 0..also.len() { let all = w.fields_called(a.g.t, also[k]); w.must(!all.is_empty())?; also[k] = all[0].name.clone() }
+        return Act { sees: true, also, ..a }
+    }
+    if w.pick(2) == 0 { return Act { sees: true, ..w.act("change")? } }
+    w.any("any all")
+    let said = w.peek(0)
+    let has = w.with_field(said)
+    w.must(!has.is_empty() && w.spec.thing(singular(said)).is_none())?
+    w.i += 1
+    let t = has[w.pick(has.len())]
+    let all = w.fields_called(t, said)
+    let f = all[w.pick(all.len())].clone()
+    w.must(f.kind != .Flag)? // "drafts" are what is a draft
+    Act { act: .Change, field: .Some(f.name), g: Group { t, from: w.many(t), so: [] }, sees: true }
+}
+fn Way.see(mut w: Way, a: Act, when: Vec<Pred>, never: bool) {
+    let fields: Vec<Option<str>> = a.also.map { f => .Some(f.clone()) }
+    fields.push(a.field.clone())
+    for field in fields { w.say(.See { m: WhoSees { thing: w.spec.things[a.g.t].name.clone(), field: field.clone(), when: when.clone(), never } }) }
+}
+/// The things that have a field called this.
+fn Way.with_field(w: Way, said: str) -> Vec<u64> { let out: Vec<u64> = []; for t in 0..w.spec.things.len() { if !w.fields_called(t, said).is_empty() { out.push(t) } }; out }
+/// "Never show a password", "Hide salaries from everyone except admins", "Notes are only visible to their author", "Passwords are secret"
+fn Way.hidden(mut w: Way) fails { Trouble } {
+    w.asks = true
+    let hide = w.any("hide")
+    if hide || w.eat("never show") || w.eat("do not show") || w.eat("never display") || w.eat("do not display") || w.eat("never reveal") || w.eat("do not reveal") {
+        let at = w.i
+        if w.i + 1 == w.end && w.pick(2) == 0 { return w.never_seen()? } // of everything that has one
+        w.i = at
+        let a = w.seeing()?
+        if !w.any("from to") { w.must(!a.g.so.is_empty() || a.field.is_some() || !hide)?; return w.allowed(a, [], false, false, true)? }
+        let all = w.any("everyone everybody anyone others nobody")
+        if all && w.any("except but") { let who = w.agent(.Some(a.g.clone()))?; return w.allowed(a, who, true, false, false)? }
+        w.must(!all || w.done())?
+        return w.allowed(a, if all { [] } else { w.agent(.Some(a.g.clone()))? }, false, false, true)?
+    }
+    if w.pick(2) == 0 { // "Passwords are secret"
+        w.must(w.i + 3 == w.end && w.sees(1, "is are") && w.sees(2, "secret hidden confidential"))?
+        w.end -= 2
+        w.never_seen()?
+        w.end += 2
+        w.i = w.end
+        return
+    }
+    let only = w.eat("only")
+    let a = w.seeing()?
+    w.must(w.any("is are"))?
+    if w.any("only") { only = true }
+    if w.any("private") { // to whoever it belongs to
+        w.must(!only && w.done() && w.state(a.g.t, "private").is_none())?
+        let me = w.asker(.None)?
+        return w.allowed(a, [two(.Eq, get(w.link(a.g.t, me.t)?.name, var("row")), me.id)], true, false, false)?
+    }
+    let not = w.eat("not")
+    w.must(w.any("visible shown"))?
+    if w.any("only") { only = true }
+    w.must(w.eat("to") && (only != not))?
+    w.allowed(a, w.agent(.Some(a.g.clone()))?, only, false, not)?
+}
+fn Way.never_seen(mut w: Way) fails { Trouble } {
+    let said = w.word()?
+    let has = w.with_field(said)
+    w.must(!has.is_empty() && w.spec.thing(singular(said)).is_none())?
+    for t in has { for f in w.fields_called(t, said) { w.say(.See { m: WhoSees { thing: w.spec.things[t].name.clone(), field: .Some(f.name.clone()), when: [], never: true } }) } }
 }
 
 /// Whoever does it: everyone, or only those like this. `t` is what they are, and `row` in the conditions is them.
@@ -544,6 +625,7 @@ fn Way.allowed(mut w: Way, a: Act, who: Vec<Pred>, only_who: bool, only_what: bo
         let all = who.clone()
         all.append_move(what)
         all.append_move(when)
+        if all.is_empty() && a.sees { return w.see(a, [], true) }
         if all.is_empty() { fail w.no("sentences can say when something may be done, but not that it may never be") }
         so = w.opposites(all)?
     } else if only_who {
@@ -562,6 +644,7 @@ fn Way.allowed(mut w: Way, a: Act, who: Vec<Pred>, only_who: bool, only_what: bo
 fn Way.guard(mut w: Way, a: Act, when: Vec<Pred>) {
     let name = w.spec.things[a.g.t].name.clone()
     if w.spec.me is .None { let asks = Mentions {}; for p in when { asks.pred(p) }; if asks.me { if w.me is .Some(t) { let thing = w.spec.things[t].name.clone(); w.say(.Me { thing }) } } }
+    if a.sees { return w.see(a, when, false) }
     w.say(.Guard { m: Guard { act: a.act, thing: name, field: a.field.clone(), when: when.clone() } })
 }
 /// Something is added by whoever is asking, but also for whoever it will belong to, and Given tells those apart.
@@ -607,6 +690,12 @@ fn Way.who_may(mut w: Way) fails { Trouble } {
     }
     let only = w.eat("only")
     if only && w.any("let allow") { return w.may(w.i, true, .Some(Modal { stops: true, not: false, only: false }))? }
+    if only && w.any("show") { // "Only show drafts to their author"
+        let a = w.seeing()?
+        if !w.any("to") { return w.allowed(a, [], false, true, false)? }
+        w.any("people users") && w.any("who that")
+        return w.allowed(a, w.agent(.Some(a.g.clone()))?, true, false, false)?
+    }
     if only && (doing(w.peek(0)) is .Add | .Remove | .Change) { let a = w.act(w.word()?)?; return w.allowed(a, [], false, true, false)? }
     if w.eat("to") { // "To add a note, you must be active"
         let a = w.act(w.word()?)?
@@ -692,8 +781,9 @@ fn Way.object_may(mut w: Way) fails { Trouble } {
     let said = w.word()?
     let what = doing(said)
     let a = Act { act: if what == .Add { .Add } else if what == .Remove { .Remove } else { .Change }, field, g }
-    if among(said, "seen viewed read shown") { fail w.no("sentences can limit who changes something, but not yet who sees it") }
-    if a.field.is_none() && what != .None && w.state_verb(a.g.t, said) is .Some(s) { // "an order can't be cancelled", when that is something it can be
+    if among(said, "seen viewed read shown") { a.sees = true }
+    if a.sees {}
+    else if a.field.is_none() && what != .None && w.state_verb(a.g.t, said) is .Some(s) { // "an order can't be cancelled", when that is something it can be
         if s.0.kind != .Flag { fail w.no("sentences can limit who changes ${s.0.name}, but not who makes it one thing and not another") }
         a.act = .Change
         a.field = .Some(s.0.name.clone())
@@ -1161,9 +1251,11 @@ fn Way.shape(mut w: Way) fails { Trouble } {
             return w.belongs(t, name)?
         }
         let fields: Vec<Field> = []
+        let secret: Vec<str> = []
         loop {
             let f = w.word()?
             w.must(!among(f, BUILT_WITH))?
+            if among(f, "secret private hidden") && !w.done() && !w.sees(0, ", and or flag number date of") { f = singular(w.word()?); secret.push(f.clone()) } // "a secret password"
             f = singular(f)
             let old: Option<Field> = if w.spec.thing(name) is .Some(t) { w.spec.things[t].field(f) } else { .None }
             if old is .Some(x) { w.any(kind_name(x.kind)); w.must(x.kind != .Choice || !w.sees(0, "of"))?; fields.push(x) }
@@ -1178,7 +1270,9 @@ fn Way.shape(mut w: Way) fails { Trouble } {
             w.must(w.any(", and"))?
             if w.eat("and") {}
         }
-        return w.say(.Thing { name, fields })
+        w.say(.Thing { name: name.clone(), fields })
+        for f in secret { w.say(.See { m: WhoSees { thing: name.clone(), field: .Some(f.clone()), when: [], never: true } }) }
+        return
     }
     w.must(w.any("belongs belong") && w.eat("to"))?
     let t = w.spec.thing(name) ?? { fail w.lost() }

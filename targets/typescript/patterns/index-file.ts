@@ -33,3 +33,7 @@ export * from './outside/«file q.name»'
 «each b in logic.buttons»
 export * from './buttons/«file b.button.name»'
 «end»
+«if logic.sees»
+import './who-sees'
+export { seen, seenNumber, sees, shown } from './seen'
+«end»

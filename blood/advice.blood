@@ -114,6 +114,62 @@ fn Spec.stops(s: Spec, is_so: Pred, mine: Pred, me: str, by: given.Kind) -> Opti
     .Some(guard)
 }
 
+// ---- what someone may not see
+
+/// Can anyone find out what they may not see?
+fn Spec.finds_out(s: Spec, upto: u64) -> given.Verdict fails { given.Odd } {
+    let m = given.Machine.new(lower(s))?
+    let shown: Vec<u64> = []
+    for p in s.page { for set in p.m.mentions().sets { if s.view_at(set).is_some() { let k = m.set_of(set)?; if !shown.contains(k) { shown.push(k) } } } }
+    for b in s.buttons { if b.m.set is .Some(set) { if s.view_at(set).is_some() { let k = m.set_of(set)?; if !shown.contains(k) { shown.push(k) } } } }
+    let x = given.check_seeing(m, upto, shown)
+    let v = given.Verdict { title: "", holds: true, why: "seeing", situations: x.situations, changes: x.changes, upto: x.upto.clone() }
+    for f in x.all { v.careful.push(f.says.clone()) }
+    if x.out { v.careful.push("There is more to try about who can find out what than I have time for, so there may be more ways than ${if x.all.is_empty() { "none" } else { "these" }}.") }
+    v
+}
+
+/// What is most likely a secret, and nothing says so. And what is best not kept at all.
+pub fn Spec.unsaid(s: Spec) -> Vec<str> {
+    let out: Vec<str> = []
+    for t in s.things { for f in t.fields {
+        let words = f.name.split("-")
+        let last = words[words.len() - 1]
+        if f.kind != .Text || !among(last, "password passcode passphrase pin token secret") { continue }
+        if !(s.sees.any { x => x.m.thing == t.name && (x.m.field.is_none() || x.m.field == Option.Some(f.name.clone())) }) {
+            out.push("Nothing says who may see the ${f.name} of ${an(t.name)}. If nobody may, append:\n         ${s.say(.See { m: WhoSees { thing: t.name.clone(), field: .Some(f.name.clone()), when: [], never: true } })}")
+        }
+        if among(last, "password passcode passphrase") { out.push("The ${f.name} of ${an(t.name)} is kept as it was typed, so whoever gets at what is kept has it, and most people use theirs elsewhere too. It is safer to keep none, and to have\n       people sign in with something made for it: a passkey, a link by mail, or an account they have.") }
+    } }
+    out.append_move(s.read_unshown())
+    out
+}
+/// Whoever can look for something can find out what it is, and a page has all that it looks through. So what isn't shown and can be looked for is there to read.
+fn Spec.read_unshown(s: Spec) -> Vec<str> {
+    let shown: Vec<(str, str)> = []
+    let used: Vec<(str, str, str)> = [] // the list, the field, and what is done with it
+    for p in s.page { match p.m {
+        .Show { set, fields, .. } => for c in fields { if c is .Field { name } { shown.push((s.table(set).name, name.clone())) } }
+        .Facts { thing, fields } => for c in fields { if c is .Field { name } { shown.push((thing.clone(), name.clone())) } }
+        .Input { set, field } | .Value { set, field } => shown.push((s.table(set).name, field.clone()))
+        .PageOf { thing, by, .. } => { shown.push((thing.clone(), by.clone())); if name_field(s.named(thing)) is .Some(f) { shown.push((thing.clone(), f.name.clone())) } }
+        _ => {}
+    } }
+    for x in s.statements { if x.forgotten_by == 0 { for m in x.meanings { if m is .Edit { set, fields } { for f in fields { shown.push((s.table(set).name, f.clone())) } } } } }
+    for x in s.all_seeks() { if x.m is .Seek { set, how, by, .. } { for f in by { used.push((set.clone(), f.clone(), match how { "search" => "can be searched by", "filter" => "can be filtered by", _ => "can be sorted by" })) } } }
+    for p in s.page { if p.m is .Show { set, order, .. } { if order is .Some(o) { used.push((set.clone(), o.by.clone(), "are sorted by")) } } }
+    let out: Vec<str> = []
+    let told: Vec<(str, str)> = []
+    for u in used {
+        let t = s.table(u.0)
+        let it = (t.name.clone(), u.1.clone())
+        if u.1 == "id" || shown.contains(it) || told.contains(it) { continue }
+        told.push(it)
+        out.push("The ${u.0} ${u.2} ${u.1}, and nothing on the page shows the ${u.1} of ${an(t.name)}. It can be read all the same: whoever may see ${an(t.name)} is\n       sent it, so that their browser can go by it. If they shouldn't know it, leave out going by it, or say who may see it.")
+    }
+    out
+}
+
 // ---- examples
 
 /// Follow a "For example" sentence and see whether it ends the way it says.

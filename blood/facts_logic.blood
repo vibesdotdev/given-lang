@@ -5,6 +5,7 @@ namespace given.english
 //
 // An expression says with `gone` that it can come to nothing, because it follows a link to something that may not be there any more.
 // Counting with nothing gives nothing, and comparing with nothing is never true, so a comparison says with `sure` that neither side is ever nothing.
+// What someone may not see is nothing to them as well, and "differs" is the one that would come out wrong by itself.
 //
 //   flag number text      {value}
 //   one                   {name}              the one that is called so here
@@ -85,6 +86,7 @@ fn one_fact(name: str) -> given.patterns.Fact { certain("one", [("name", fact(na
 fn its_fact(name: str, of: str) -> given.patterns.Fact { certain("field", [("name", fact(name)), ("of", one_fact(of))]) }
 fn compare_fact(op: given.Op, a: given.patterns.Fact, b: given.patterns.Fact, sure: bool) -> given.patterns.Fact { certain("compare", [("how", fact(op_called(op))), ("a", a.clone()), ("b", b.clone()), ("sure", .Yes(sure))]) }
 
+fn Spec.sure_of(s: Spec, op: given.Op) -> bool { op != .Ne || s.sees.is_empty() }
 fn Spec.expr_fact(s: Spec, e: Expr, c: Naming) -> given.patterns.Fact {
     if is_today(e) { return certain("today", []) }
     let gone: (str, given.patterns.Fact) = ("gone", .Yes(may_be_nothing(e)))
@@ -103,7 +105,7 @@ fn Spec.expr_fact(s: Spec, e: Expr, c: Naming) -> given.patterns.Fact {
         .Divides { by, of } => certain("divides", [("by", fact("$by")), ("of", s.expr_fact(of, c))])
         .Two { op, a, b } => {
             if is_sum(op) { return kinded(op_called(op), [("a", s.expr_fact(a, c)), ("b", s.expr_fact(b, c)), gone]) }
-            compare_fact(op, s.expr_fact(a, c), s.expr_fact(b, c), !may_be_nothing(a) && !may_be_nothing(b))
+            compare_fact(op, s.expr_fact(a, c), s.expr_fact(b, c), !may_be_nothing(a) && !may_be_nothing(b) && s.sure_of(op))
         }
     }
 }
@@ -136,9 +138,9 @@ fn Spec.pred_fact(s: Spec, p: Pred, row: str, it: str) -> given.patterns.Fact {
         }
         .Two { field, op, value } => {
             let at = its_fact(field, row)
-            if is_me(value) { return certain("am", [("one", fact("my")), ("so", compare_fact(op, at, its_fact("id", "my"), true))]) }
+            if is_me(value) { return certain("am", [("one", fact("my")), ("so", compare_fact(op, at, its_fact("id", "my"), s.sure_of(op)))]) }
             let sure = if value is .Calc { of } { !may_be_nothing(of) } else { true }
-            compare_fact(op, at, s.value_fact(value, about, row), sure)
+            compare_fact(op, at, s.value_fact(value, about, row), sure && s.sure_of(op))
         }
     }
 }
@@ -201,7 +203,7 @@ fn values_fact(all: Vec<(str, Lit)>) -> given.patterns.Fact { .Many(all.map { x 
 /// `blank`: what each field is until someone says. `start`: how the only one there is starts.
 /// `today`: this is what says what day it is, and only the clock changes it.
 fn Spec.thing_fact(s: Spec, t: Thing) -> given.patterns.Fact {
-    known([("today", .Yes(t.name == TODAY)), ("where", fact(if s.place is .Some(p) { p.0.clone() } else { "" })), ("name", fact(t.name)), ("list", s.list_fact(t.plural)), ("fields", .Many(t.fields.map { f => s.field_fact(f) })),
+    known([("today", .Yes(t.name == TODAY)), ("where", fact(if s.place is .Some(p) { p.0.clone() } else { "" })), ("name", fact(t.name)), ("list", s.list_fact(t.plural)), ("fields", .Many(t.fields.map { f => s.field_fact(t, f) })),
         ("blank", values_fact(t.fields.map { f => (f.name.clone(), f.blank()) })), ("single", .Yes(t.single.is_some())), ("start", if t.single is .Some(with) { values_fact(with) } else { NONE_SAID })])
 }
 fn Spec.limit_fact(s: Spec, l: Limit, told: str, n: str) -> given.patterns.Fact {
@@ -244,8 +246,26 @@ fn Spec.question_fact(s: Spec, o: Outside) -> given.patterns.Fact {
         ("answers", .Many(o.answers.map { a => fact(a) })), ("gives", .Many(o.gives.map { f => fact(f.name) })), ("after", if o.after is .Some(a) { fact("$a") } else { NONE_SAID })])
 }
 
+/// Who may see something: those for whom this is so, or nobody. `field`: only that of it, and otherwise all of it.
+fn Spec.sight_fact(s: Spec, x: WhoSees) -> given.patterns.Fact {
+    let t = s.named(x.thing)
+    known([("set", s.list_fact(t.plural)), ("field", maybe(x.field)), ("never", .Yes(x.never)), ("which", s.test_fact(x.when, t, "")), ("said", fact(s.say(.See { m: x.clone() })))])
+}
+/// What may be known all the same: a list or a number that was worked out from what is hidden, how many there are of something, or a field, by
+/// whoever answers. The others are only for `given check`, and nothing has to be written for them.
+fn Spec.known_fact(s: Spec, x: given.MayKnow) -> given.patterns.Fact {
+    let said: (str, given.patterns.Fact) = ("said", fact(s.say(.Known { what: x.clone() })))
+    match x {
+        .Named { name } => if (s.numbers.any { n => n.m.name == name }) { kinded("number", [("number", s.number_fact(name)), said]) } else if (s.things.any { t => t.plural == name }) { kinded("noticed", [said]) } else { kinded("list", [("list", s.list_fact(name)), said]) }
+        .Count { set } => kinded("count", [("list", s.list_fact(set)), said])
+        .To { by, set, field } => kinded("told", [("by", fact(by)), ("list", s.list_fact(s.table(set).plural)), ("field", fact(field)), said])
+        _ => kinded("noticed", [said])
+    }
+}
+
 /// Everything there is to write the logic from.
-pub fn Spec.logic_fact(s: Spec) -> given.patterns.Fact {
+/// A page beside a server has only what whoever looks at it may see, so there nothing says who may see what, only that something may be hidden.
+pub fn Spec.logic_fact(s: Spec, side: Side = .Whole) -> given.patterns.Fact {
     let links: Vec<given.patterns.Fact> = []
     for t in s.things { for f in t.fields { if f.kind == .Ref { links.push(known([("set", s.list_fact(t.plural)), ("field", fact(f.name)), ("to", s.list_fact(plural(f.to))), ("told", fact(s.tells_link(t, f))), ("n", fact(said_at(t, f)))])) } } }
     let buttons: Vec<given.patterns.Fact> = []
@@ -267,5 +287,8 @@ pub fn Spec.logic_fact(s: Spec) -> given.patterns.Fact {
         ("buttons", .Many(buttons)),
         ("promises", .Many(s.promises.map { p => known([("said", fact(s.say(.Promise { what: p.m.clone() }))), ("what", s.limit_fact(p.m, s.tells(p.n, .Promise { what: p.m.clone() }), p.n))]) })),
         ("texts", .Many(texts)),
+        ("hides", .Many(s.sees.map { x => fact(s.say(.See { m: x.m.clone() })) })),
+        ("sees", .Many(if side == .Page { [] } else { s.sees.map { x => s.sight_fact(x.m) } })),
+        ("known", .Many(if side == .Page { [] } else { s.known.map { x => s.known_fact(x.m) } })),
     ])
 }
