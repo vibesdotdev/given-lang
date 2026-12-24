@@ -22,6 +22,11 @@ const told = (path: string, text = APP) => { const file = join(dirname(path), 'a
 const count = (db: Database, table: string) => (db.query(`SELECT count(*) AS n FROM ${table}`).get() as { n: number }).n
 
 describe('a program and its database', () => {
+  test('the rules go in without the sentence that says whose today it is, as they are the same everywhere', () => {
+    const db = ready(place(), 'An issue has a title and a due date.\nGet issues whose due is before today as late issues.\nRefuse anything that leaves more than 1 late issue.', '--rules')
+    db.exec("PRAGMA foreign_keys = 1; PRAGMA recursive_triggers = 1; UPDATE today SET day = '2026-01-02'; INSERT INTO issues (due) VALUES ('2026-01-01')")
+    expect(() => db.exec("INSERT INTO issues (due) VALUES ('2025-12-31')")).toThrow("There can't be more than 1 late issue.")
+  })
   test('changes are written, rules included, and still there for the next program', async () => {
     const [d, path] = [dir(), place()]
     build(read(APP), 'typescript', d, lock(), 1)
