@@ -39,7 +39,7 @@ priv fn started(words: Vec<str>, needs: Vec<given.english.Wanted>, name: str, di
 /// What starts it, with what only Given knows filled in.
 priv fn in_words(words: Vec<str>, known: Vec<(str, given.patterns.Fact)>) -> Vec<str> fails { given.english.Stopped } {
     let out: Vec<str> = []
-    for w in words { out.push(given.patterns.filled([], w, known)?) }
+    for w in words { out.push(given.english.gaps_filled(w, known)?) }
     out
 }
 
@@ -48,7 +48,7 @@ priv fn made_ready(k: given.english.Kit, r: given.english.Running, path: str, di
     let lock = lock_of(path)?
     let name = "${k.name} run"
     let files = k.around(known)?
-    let put = given.english.placing(files, dir, lock.built_for(name).files, true)
+    let put = given.english.placing(files, dir, lock.built_for(name).files, true)?
     put.done(dir)?
     // What was there before Given, or was changed since, is run as it is. Nobody should have to guess that.
     for f in put.edited { std.sys.Stdio.write_out("${p.with(33, "left alone")}  $f: it is not as ${k.name} would write it, and is used as it is\n")? }
@@ -142,13 +142,14 @@ fn run_app(path: str, to: str, dir: str, upto: u64, p: Paint) needs { std.sys.En
     if !gone.is_empty() { fail Halt { why: "${k.name} needs ${std.text.join(gone, "\n  and ")}" } }
     let name = given.english.base_name(app_name(path))
     let at = whole_path(if dir.is_empty() { "out/$name" } else { dir })?
+    for f in [k.name.clone(), ".given/installed"] { given.english.stays_in(f, at)? }
     let was = as_is(path)
     while !rebuilt(k, path, at, upto, true, !to.is_empty(), p)?.0 { was = changed_from(was, path) }
     let port = free_port()?
     let known: Vec<(str, given.patterns.Fact)> = [("app", .Text(name.clone())), ("built", .Text(k.name.clone())), ("port", .Text("$port"))]
     made_ready(k, r, path, at, known, p)?
     let words = in_words(r.start, known)?
-    let address = if r.address.is_empty() { "" } else { given.patterns.filled([], r.address, known)? }
+    let address = if r.address.is_empty() { "" } else { given.english.gaps_filled(r.address, known)? }
     // What was there before may have been edited by hand. It is started all the same, as what shows it can say more.
     let c = given.english.compiled(.Kit { kit: k.clone() }, "$at/${k.name}", at)?
     if !c.wrong.is_empty() { say_now("${p.with(31, "This can't be made into an app as it is:")}\n  ${c.wrong}") }

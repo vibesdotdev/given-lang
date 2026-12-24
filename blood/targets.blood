@@ -383,28 +383,33 @@ fn Kit.tries(k: Kit, dir: str) -> Option<(Kit, str)> {
 }
 fn Kit.asked(k: Kit) -> Who { .Words { words: k.program.map { w => if w.starts_with("./") { "${k.at}/${cut(w, 2, w.len)}" } else { w.clone() } }, needs: k.to_build() } }
 
+/// Its patterns, and after those the ones of what it builds on.
+fn Kit.its_patterns(k: Kit) -> given.patterns.Patterns fails { Stopped } {
+    let all: Vec<(str, Vec<File>)> = []
+    k.every(mut all)
+    let out: Vec<given.patterns.Pattern> = []
+    for t in all { out.append_move(given.patterns.patterns_in(within(t.1, "patterns/"))?) }
+    given.patterns.Patterns.of(out)?
+}
+/// Text with nothing in it but the gaps that a target.json can have.
+pub fn gaps_filled(text: str, known: Vec<(str, given.patterns.Fact)>) -> str fails { Stopped } { given.patterns.filled(given.patterns.Patterns.of([])?, text, known)? }
+
 /// What its program is told besides the program: how it calls things, say, which only its patterns know.
 fn Kit.told(k: Kit, spec: Spec) -> str fails { Stopped } {
     if k.tell.is_empty() { return "" }
-    let all: Vec<(str, Vec<File>)> = []
-    k.every(mut all)
-    let patterns: Vec<given.patterns.Pattern> = []
-    for t in all { patterns.append_move(given.patterns.patterns_in(within(t.1, "patterns/"))?) }
-    given.patterns.written_with(patterns, k.tell, .Of([]), if spec.all_facts() is .Of(known) { known.clone() } else { [] })?
+    let patterns = k.its_patterns()?
+    given.patterns.written_by(patterns, k.tell, .Of([]), if spec.all_facts() is .Of(known) { known.clone() } else { [] })?
 }
 
 /// The files that go around what was written, so that it runs. `known` is what they can say: the app's name, and the folder it was written in.
 pub fn Kit.around(k: Kit, known: Vec<(str, given.patterns.Fact)>) -> Vec<File> fails { Stopped } {
     let .Some(r) = k.run else { return [] }
-    let all: Vec<(str, Vec<File>)> = []
-    k.every(mut all)
-    let patterns: Vec<given.patterns.Pattern> = []
-    for t in all { patterns.append_move(given.patterns.patterns_in(within(t.1, "patterns/"))?) }
+    let patterns = k.its_patterns()?
     let out: Vec<File> = []
     for w in r.files {
         if !w.so.is_empty() { if given.patterns.filled(patterns, "«if ${w.so}»yes«end»", known)?.is_empty() { continue } }
         let text = ""
-        if w.copy.is_empty() { text = given.patterns.written_with(patterns, w.by, .Of([]), known)? } else { for f in k.all { if f.path == w.copy { text = f.text.clone() } } }
+        if w.copy.is_empty() { text = given.patterns.written_by(patterns, w.by, .Of([]), known)? } else { for f in k.all { if f.path == w.copy { text = f.text.clone() } } }
         out.push(File { path: given.patterns.filled(patterns, w.path, known)?, text })
     }
     held_inside(out, k.name)?

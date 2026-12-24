@@ -314,6 +314,14 @@ fn Sql.noted_values(w: Sql, t: u64, v: Known, when: When, now: bool) -> Vec<str>
 fn Sql.takes_hold(w: Sql, to: u64, col: str, of: Vec<str>, how: str) -> str {
     "  SELECT count(*) INTO @given_seen FROM (SELECT DISTINCT y.value FROM (${std.text.join(of, " UNION ALL ")}) AS y (value) WHERE y.value IS NOT NULL) AS v STRAIGHT_JOIN ${w.q(w.table(w.spec.things[to]))} AS x FORCE INDEX (${w.index_of(w.spec.things[to], col)}) ON x.${w.q(col)} = v.value FOR $how OF x;\n"
 }
+/// Has what these point at stay, and notes down which of it isn't there. That is what could not be held: looking for it before or after,
+/// one could go or turn up in between.
+fn Sql.holds_what_is(w: Sql, t: u64, field: str, when: When, table: u64) -> str {
+    let own = w.field(was_at(t, "e.now"), field)
+    let to = w.table(w.spec.things[table])
+    let these = "${w.noted(t, true)}${and_so(w.was_when(when, w.spec.things[t]))} AND e.now IS NOT NULL"
+    "  SELECT JSON_ARRAYAGG(x.id) INTO @given_held FROM (SELECT DISTINCT $own AS value $these) AS v STRAIGHT_JOIN ${w.q(to)} AS x FORCE INDEX (PRIMARY) ON x.id = v.value FOR SHARE OF x;\n  INSERT IGNORE INTO given_lost (whose, kind, id) SELECT ${w.whose()}, ${w.text(to)}, $own $these AND $own IS NOT NULL AND NOT coalesce($own MEMBER OF (@given_held), FALSE);\n"
+}
 /// Is anything asked for with given_wait?
 fn Waiting.late_for(mut x: Waiting, mut w: Sql, reach: Reach, t: u64) -> bool {
     let thing: Thing = w.spec.things[t].clone()
@@ -322,18 +330,13 @@ fn Waiting.late_for(mut x: Waiting, mut w: Sql, reach: Reach, t: u64) -> bool {
     let all = reach.waits(of)
     let holding = ""
     // What it points at has to stay, or two changes could each see that nothing is wrong.
-    for f in thing.fields { if f.kind == .Ref { holding.push(w.takes_hold(w.spec.thing(f.to) ?? 0, "id", w.noted_values(t, .Its { field: f.name.clone() }, When { add: true, fields: [f.name.clone()] }, true), "SHARE")) } }
+    for f in thing.fields { if f.kind == .Ref { let to = w.spec.thing(f.to) ?? 0; x.loses(to); holding.push(w.holds_what_is(t, f.name, When { add: true, fields: [f.name.clone()] }, to)) } }
     for y in all.holds {
         let h: Hold = y.hold.clone()
         if !w.spec.points_at(t, h) { holding.push(w.takes_hold(h.table, h.col, w.noted_values(t, h.val, y.when, false), if h.how == .Keep { "SHARE" } else { "UPDATE" })) }
         if !w.spec.can_miss(t, h) { continue }
         x.loses(h.table)
-        let own = w.field(was_at(t, "e.now"), is_its(h.val) ?? "")
-        let to = w.table(w.spec.things[h.table])
-        // What isn't there is what could not be held. Looking for it before or after that, one could go or turn up in between.
-        let these = "${w.noted(t, true)}${and_so(w.was_when(y.when, thing))} AND e.now IS NOT NULL"
-        let held = "  SELECT JSON_ARRAYAGG(x.id) INTO @given_held FROM (SELECT DISTINCT $own AS value $these) AS v STRAIGHT_JOIN ${w.q(to)} AS x FORCE INDEX (PRIMARY) ON x.id = v.value FOR SHARE OF x;\n"
-        holding = "$held  INSERT IGNORE INTO given_lost (whose, kind, id) SELECT ${w.whose()}, ${w.text(to)}, $own $these AND $own IS NOT NULL AND NOT coalesce($own MEMBER OF (@given_held), FALSE);\n$holding"
+        holding = "${w.holds_what_is(t, is_its(h.val) ?? "", y.when, h.table)}$holding"
     }
     let asked: Vec<str> = []
     for y in all.needs {
@@ -625,10 +628,13 @@ fn Sql.mysql_settles(w: Sql, reach: Reach, acts: str, checks: str, locks: str, l
         last.push(w.points_nowhere(t, f, i, "x.id", ""))
         last.push(w.points_nowhere(t, f, to, "x.${w.q(f.name)}", " AND e.now IS NULL"))
     } } }
-    // One that turns up after all, and not by this change, was added by someone else after it mattered.
+    // One that turns up after all, and not by this change, was added by someone else after it mattered. It wasn't held, so it can be gone
+    // again by now, or go while this is being kept. So what still points at it is enough: had it been gone just now, that was refused.
     for t in lost {
-        let table = w.table(w.spec.things[t])
-        last.push("  IF EXISTS (SELECT 1 FROM given_lost AS l JOIN ${w.q(table)} AS x ON x.id = l.id WHERE l.whose = ${w.whose()} AND l.kind = ${w.text(table)} AND NOT EXISTS (SELECT 1 ${w.noted(t, false)} AND e.was IS NULL AND e.id = l.id)) THEN\n    $AGAIN_MYSQL\n  END IF;\n")
+        let thing: Thing = w.spec.things[t].clone()
+        let by: Vec<str> = ["EXISTS (SELECT 1 FROM ${w.q(w.table(thing))} AS x WHERE x.id = l.id)"]
+        for y in w.spec.things { for f in y.fields { if f.kind == .Ref && f.to == thing.name { by.push("EXISTS (SELECT 1 FROM ${w.q(w.table(y))} AS x WHERE x.${w.q(f.name)} = l.id)") } } }
+        last.push("  IF EXISTS (SELECT 1 FROM given_lost AS l WHERE l.whose = ${w.whose()} AND l.kind = ${w.text(w.table(thing))} AND (${std.text.join(by, " OR ")}) AND NOT EXISTS (SELECT 1 ${w.noted(t, false)} AND e.was IS NULL AND e.id = l.id)) THEN\n    $AGAIN_MYSQL\n  END IF;\n")
     }
     let waits = if locks.is_empty() { "" } else { w.mysql_routine("given_locks", locks, Given { settles: true }) }
     "$waits-- Act on what was changed, and on what that changed, and then see that nothing refuses it.

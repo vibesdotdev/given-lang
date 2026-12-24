@@ -95,6 +95,7 @@ Someone who wants to harm you can write a target, change one that you use, or se
 | write outside its folder: `..`, `/etc`, `C:\`, `aux`, `.git/hooks` | every name is held to the folder, when the target is read and again when it writes, by the rules of every system at once |
 | have two names that are one file on a Mac or on Windows | refused |
 | put a link in its folder that leads somewhere else | refused |
+| send an app with a link in `out/NAME/TARGET`, so that building writes where it leads | refused, for every target. `out` itself may be a link, as people do that |
 | send an address elsewhere, or to a file on your computer | only `https://`, also after being sent on. `http://` only for this computer |
 | send something endless | at most 2000 files and 20 MB |
 | have its name or version steer your terminal, or look like something Given says | characters that do that are refused, or shown as spaces |

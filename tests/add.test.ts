@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
-import { copied, given, givenToo, type Ended } from './given'
+import { ask, copied, given, givenToo, type Ended } from './given'
 import { dir } from './helpers'
 
 const python = resolve('examples/targets/python')
@@ -166,6 +166,43 @@ test('a target for React, made of patterns alone, is added and built with', () =
   const r = x.says('build', 'app.given')
   expect(r.err).toBe('')
   expect(r.out).toMatch(/wrote App\.tsx[^]*behaves as the sentences say in all \d+ changes tried/)
+})
+
+describe('nothing is written outside the folder, whatever a gap is filled with', () => {
+  const made = (more: object, own: { path: string; text: string }[] = [], name = 'todo') => {
+    const text = TODO.replaceAll('todo', name)
+    try { return ask<{ files: { path: string }[] }>({ ask: 'made', files: [{ path: '/x/app.given', text }], path: '/x/app.given', name: 'mine', on: [], own, folder: [{ path: 'target.json', text: JSON.stringify(more) }, { path: 'patterns/a.txt', text: 'x' }, { path: 'patterns/small.txt', text: 'away = ../../.bashrc\nroot = /etc/x\nback = a\\b\nnone = \n' }] }).files.map((f) => f.path) } catch (e) { return String(e) }
+  }
+  for (const [what, write] of [['up', '../../.bashrc'], ['up, in the middle', 'a/../../b'], ['from the top', '/etc/x'], ['a part with nothing in it', 'a//b'], ['a backslash', '..\\\\b'], ['a drive', 'C:/x'], ['up, from a gap', '«show logic as away»'], ['from the top, from a gap', '«show logic as root»'], ['a backslash, from a gap', '«show logic as back»'], ['nothing, from a gap', 'a/«show logic as none»/b']] as const)
+    test(what, () => expect(made({ files: [{ write, by: 'a' }] })).toMatch(/wants to write/))
+  test('and what is inside is', () => expect(made({ files: [{ write: 'a/b.txt', by: 'a' }] })).toEqual(['a/b.txt']))
+  test('a file is only copied from the target itself', () => {
+    for (const copy of ['../../etc/passwd', '/etc/passwd', 'patterns/../../x']) expect(made({ files: [{ write: 'a.txt', copy }] })).toMatch(/copies .*, which isn't there/)
+  })
+  test('the folder of what it builds on', () => {
+    const x = place({ 'shelf/mine/target.json': JSON.stringify(manifest({ on: { typescript: { version: '0.1', at: '../../logic' } } })), 'shelf/mine/mine.py': '' })
+    expect(x.says('add', 'mine').err).toMatch(/puts what typescript writes in \.\.\/\.\.\/logic, and it is outside the folder/)
+    expect(String(made({ on: { mine: { at: '../..' } }, files: [{ write: 'a.txt', by: 'a' }] }))).toBe('a.txt') // what isn't there has no files
+  })
+  test('a pattern of the project itself is held to it too', () => {
+    expect(made({ files: [{ write: '«show logic as away»', by: 'a' }] }, [{ path: 'small.txt', text: 'away = ../mine\n' }])).toMatch(/wants to write outside its folder: \.\.\/mine/)
+  })
+  test.skipIf(process.platform === 'win32')('a link that came with an app is not followed, by any target', () => {
+    for (const [to, at, linked] of [['typescript', 'things', 'a folder'], ['typescript', 'index.ts', 'a file'], ['svelte', 'logic/things', 'a folder']] as const) {
+      const x = place({ 'elsewhere/mine.txt': 'mine' })
+      const link = join(x.at, `out/app/${to}/${at}`)
+      mkdirSync(dirname(link), { recursive: true })
+      symlinkSync(join(x.at, linked === 'a folder' ? 'elsewhere' : 'elsewhere/mine.txt'), link)
+      expect(x.says('build', 'app.given', '--to', to).err).toMatch(/is a link that leads somewhere else/)
+      expect(readdirSync(join(x.at, 'elsewhere'))).toEqual(['mine.txt'])
+      expect(readFileSync(join(x.at, 'elsewhere/mine.txt'), 'utf8')).toBe('mine')
+    }
+  })
+  test('a program that writes elsewhere is refused', () => {
+    const x = place({ 'mine/target.json': JSON.stringify(manifest({ program: ['node', './it.mjs'] })), 'mine/it.mjs': "console.log(JSON.stringify({ files: [{ path: 'a/../../../../gone.txt', text: 'x' }] }))" })
+    for (const to of ['./mine']) expect(x.says('build', 'app.given', '--to', to).err).toMatch(/mine wants to write outside its folder/)
+    expect(existsSync(join(x.at, 'gone.txt'))).toBe(false)
+  })
 })
 
 describe('from an address', () => {

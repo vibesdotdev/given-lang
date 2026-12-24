@@ -65,7 +65,8 @@ pub fn made_from(targets: Vec<(str, Vec<File>)>, own: Vec<File>, facts: given.pa
     }
     let all: Vec<File> = [] // what something builds on comes before it
     for i in 0..theirs.len() { all.append_move(theirs[theirs.len() - 1 - i].clone()) }
-    all
+    // Only now is every gap filled in, and what was put there may lead out of the folder.
+    held_inside(all, if targets.is_empty() { "It" } else { targets[0].0 })?
 }
 fn within(files: Vec<File>, folder: str) -> Vec<File> {
     let out: Vec<File> = []

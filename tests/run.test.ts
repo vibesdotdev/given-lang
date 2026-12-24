@@ -1,6 +1,6 @@
 // "given run": the app as people will see it, started as its target says.
 import { afterEach, describe, expect, test } from 'bun:test'
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { copied, given, program } from './given'
 import { dir } from './helpers'
@@ -96,6 +96,15 @@ describe('running an app', () => {
     expect(none()).toMatch(/nothing was added for it yet.*given add svelte/)
     expect(none('--to', 'svelte')).toMatch(/add it first: given add svelte/)
   }, 60000)
+
+  test.skipIf(process.platform === 'win32')('a link that came with an app is not followed', () => {
+    for (const at of ['.given', 'tiny', 'server.mjs']) {
+      const x = app({ ...tiny(), 'elsewhere/tiny/mine.txt': 'mine', 'out/app/a.txt': '' })
+      symlinkSync(join(x.at, 'elsewhere'), join(x.at, 'out/app', at))
+      expect(x.run().err).toMatch(/is a link that leads somewhere else/)
+      expect(readdirSync(join(x.at, 'elsewhere'), { recursive: true }).sort()).toEqual(['tiny', 'tiny/mine.txt'])
+    }
+  })
 
   test('a target that wants to write outside, or to be shown elsewhere, does neither', () => {
     const x = dir()

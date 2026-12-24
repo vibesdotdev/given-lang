@@ -64,12 +64,25 @@ pub fn hold(spec: Spec, asked: Target, dir: str, upto: u64, most: u64 = 4000) ->
     out
 }
 
+/// Whatever wrote these, nothing goes outside the folder: not by its name, and not through a link that somebody put there, say with an app that they
+/// sent. The folder itself may be a link, as that is for whoever builds to say.
+pub fn stays_in(path: str, dir: str) needs { std.sys.Fs } fails { Stopped } {
+    if unsafe_path(path) is .Some(why) { fail Stopped { why: "I don't write ${plain(path)}: $why." } }
+    let at = dir.clone()
+    for p in path.split("/") {
+        at = "$at/$p"
+        let link = try { std.sys.Fs.lstat(at)?.kind is .Symlink } catch { std.sys.IoError { .. } => false }
+        if link { fail Stopped { why: "I don't write $path in $dir, because $at is a link that leads somewhere else. Remove it if you want this written." } }
+    }
+}
+
 /// What has to happen in a folder so that these files are in it. `now` is what was meant to be in each, by its hash.
 pub struct Placing { write: Vec<File> = [], drop: Vec<str> = [], kept: u64 = 0, edited: Vec<str> = [], now: Vec<(str, str)> = [] }
 /// `shy`: a file that was there before Given ever wrote one is left alone too.
-pub fn placing(units: Vec<File>, dir: str, was: Vec<(str, str)>, shy: bool) -> Placing needs { std.sys.Fs } {
+pub fn placing(units: Vec<File>, dir: str, was: Vec<(str, str)>, shy: bool) -> Placing needs { std.sys.Fs } fails { Stopped } {
     let out = Placing {}
     for u in units {
+        stays_in(u.path, dir)?
         let disk = on_disk("$dir/${u.path}")
         let old: Option<str> = .None
         for f in was { if f.0 == u.path { old = .Some(f.1.clone()) } }
@@ -85,6 +98,7 @@ pub fn placing(units: Vec<File>, dir: str, was: Vec<(str, str)>, shy: bool) -> P
     }
     for f in was {
         if (out.now.find_index { x => x.0 == f.0 }).is_some() || unsafe_path(f.0).is_some() { continue }
+        stays_in(f.0, dir)?
         let .Some(disk) = on_disk("$dir/${f.0}") else { continue }
         if disk != f.1 { out.edited.push(f.0.clone()) } else { out.drop.push(f.0.clone()) }
     }
@@ -109,7 +123,7 @@ pub fn compiled(target: Target, dir: str, beside: str) -> Compiled needs { std.s
     let (program, gone) = found_program(r.compiles[0], kit.needs, false)
     if !gone.is_empty() { return Compiled { asked: false } }
     let words: Vec<str> = []
-    for w in r.compiles { words.push(given.patterns.filled([], w, [("built", .Text(std.path.relative(beside, dir)))])?) }
+    for w in r.compiles { words.push(gaps_filled(w, [("built", .Text(std.path.relative(beside, dir)))])?) }
     let ran = run(program, words.slice(1, words.len()), beside, std.bytes.Bytes.new())?
     let why = std.text.trim("${ran.err}\n${ran.out}")
     Compiled { asked: true, wrong: if ran.ok { "" } else if why.is_empty() { "${std.text.join(words, " ")} did not end well, and didn't say why." } else { why.clone() } }
@@ -121,10 +135,11 @@ pub fn build(spec: Spec, target: Target, dir: str, mut lock: Lock, upto: u64, as
     units.sort_by { (a: File, b: File) -> Ordering => a.path.cmp(b.path) }
     let name = target.name()
     let was = lock.built_for(name)
-    let put = placing(units, dir, was.files, false)
+    let put = placing(units, dir, was.files, false)?
     let out = Built { written: put.write.map { f => f.path.clone() }, kept: put.kept, removed: put.drop.clone(), edited: put.edited.clone() }
     let held: Option<Built> = .None
     if !aside.is_empty() && !out.written.is_empty() {
+        stays_in(std.path.relative(folder(dir), aside), folder(dir))? // as all that is in it is removed
         if std.sys.Fs.exists(aside)? { std.sys.Fs.remove_tree(aside)? }
         for u in units { write("$aside/${u.path}", if out.edited.contains(u.path) { std.sys.Fs.read_text("$dir/${u.path}") ?? u.text.clone() } else { u.text.clone() })? }
         let h = hold(spec, target, aside, upto)?
