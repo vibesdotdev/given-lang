@@ -185,7 +185,9 @@ pub fn read_small(text: str) -> Vec<Pattern> fails { given.english.Stopped } {
     for l in text.split("\n") {
         if std.text.trim(l).is_empty() || l.starts_with("#") { continue }
         let at = std.text.find(l, " = ") ?? { fail given.english.Stopped { why: "This is not \"name = text\": $l" } }
-        out.push(read_pattern(std.text.trim(given.english.cut(l, 0, at)), given.english.cut(l, at + 3, l.len))?)
+        let name = std.text.trim(given.english.cut(l, 0, at))
+        if (out.any { p => p.name == name }) { fail given.english.Stopped { why: "There are two patterns called $name, and only one of them would be used." } }
+        out.push(read_pattern(name, given.english.cut(l, at + 3, l.len))?)
     }
     out
 }

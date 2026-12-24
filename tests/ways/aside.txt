@@ -77,7 +77,7 @@ Given readers from @db.readers.
 > Busy readers are readers with more than 2 loans.
 = Get readers where the number of loans with reader equals their id is more than 2 as busy readers.
 > Display loans, earliest due date first.
-!
+= Show loans as a list with due, earliest due first.
 > People should be able to add books.
 = Show a form to add a book with title and isbn.
 > Send an email when a loan is due.

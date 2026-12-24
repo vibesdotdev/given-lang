@@ -24,6 +24,7 @@ test('what is shown alone on a line is moved in with all of its lines, and is no
   expect(of('bring = use «place»', 'x {\n  «brought»\n  «bring "a" from "b"»\n}\n')).toBe('x {\n  use b\n  a\n}\n')
   expect(of('', 'x {\n  «brought»\n}\n')).toBe('x {\n}\n')
 })
+test('two small ones with one name are refused, as one of them would be lost', () => expect(() => says('«a»', { a: 'x' }, 'row = 1\nlist = 2\nrow = 3')).toThrow('There are two patterns called row'))
 test('a line that only steers is not there, and one with anything else is', () => {
   const list = 'one\n  «each x in all»\n  - «x»\n  «end»\ntwo\n'
   expect(says(list, { all: ['a', 'b'] })).toBe('one\n  - a\n  - b\ntwo\n')

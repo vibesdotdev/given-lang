@@ -65,9 +65,9 @@ sorted = .toSorted((a, b) => «if hidden»«if down»(b.«camel by» ?? -Infinit
 side.number =  class="amount"
 side.count =  class="amount"
 side = «""»
-control.press = <button«show marked» aria-describedby="«show row»" «if idle»aria-disabled={«show nothing»} «end»onclick={«if idle»«show nothing» ? undefined : «end»() => «if page.confirms»«bring "asks" from "ask"»(() => «show button as button»(«safe camel thing».id))«else»«show button as button»(«safe camel thing».id)«end»}>«html label»</button>
+control.press = <button«show marked» aria-describedby="«show row»" «if idle»aria-disabled={«show already»} «end»onclick={«if idle»«show already» ? undefined : «end»() => «if page.confirms»«bring "asks" from "ask"»(() => «show button as button»(«safe camel thing».id))«else»«show button as button»(«safe camel thing».id)«end»}>«html label»</button>
 # Off when it would change nothing. It is still where it was, and has the keyboard if it had it.
-nothing = «each x in idle»«show x as so»«between» && «end»
+already = «each x in idle»«show x as so»«between» && «end»
 so.flag = «safe camel thing».«camel name»«if not value.value» === false«end»
 so.choice = «safe camel thing».«camel name» === «quoted value.value»
 control.change = «show field as change»
