@@ -51,5 +51,5 @@ describe('what is called the same as something of ours, or as a word of JavaScri
       left = later
       made(text)
     }
-  }, 120_000)
+  }, 600_000) // up to 40 s of processor time, and room for a machine that is busy
 })

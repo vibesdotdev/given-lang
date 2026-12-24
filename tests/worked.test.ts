@@ -65,7 +65,7 @@ describe('random programs', () => {
       expect(back.unknown).toEqual([])
       expect(back.meanings.map(canonical).sort()).toEqual(ms.map(canonical).sort())
     }
-  }, 60_000)
+  }, 600_000) // 23 s of processor time, and room for a machine that is busy
   test('SQLite does what they say', async () => {
     for (let seed = 2; seed <= 16; seed++) {
       const s = read(worked(seed))

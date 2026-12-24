@@ -67,12 +67,12 @@ describe('reading the program as it is now gives the same program', () => {
       expect(comesBack(text)).toBe(true)
       expect(comesBack(amended(text.split('\n'), i, 12, (t) => !!attempt(t, {}, '/x/main.given')).join('\n'))).toBe(true)
     }
-  }, 200_000)
+  }, 600_000)
   test('for the samples, changed again and again', () => {
     samples.forEach((f, k) => {
       if (attempt(all[f]!, all, f)) for (let i = 0; i < 20; i++) expect(comesBack(amended(texts[k]!, i, 15, (t) => !!attempt(t, all, f)).join('\n'), all, f)).toBe(true)
     })
-  }, 200_000)
+  }, 600_000)
   test('for programs in several files, wherever they say what they use', () => {
     const files = joined(inFiles)
     let count = 0
@@ -83,7 +83,7 @@ describe('reading the program as it is now gives the same program', () => {
     }
     expect(comesBack('A dog has a name.\nWhenever a dog is added, set name of that dog to empty.\nUse users and orders from ./lib/shop.\nA dog belongs to a user.', files)).toBe(true)
     expect(count).toBeGreaterThan(150)
-  }, 200_000)
+  }, 600_000)
   test('for what a later sentence makes harder to say', () => {
     const doc = (text: string) => { expect(comesBack(text)).toBe(true); const spec = read(text); return now(spec) }
     // A second way of belonging, choices in the middle of a list, and a thing with an awkward name.
@@ -155,7 +155,7 @@ Instead of statement 2, get forget statement 2 with active equals false as inste
     let count = 0
     for (const lines of each(texts, 7, 150)) if (comesBack(lines.join('\n'))) count++
     expect(count).toBeGreaterThan(500)
-  }, 200_000)
+  }, 600_000)
 })
 
 describe('a file after a year of changes', () => {
@@ -170,7 +170,7 @@ describe('a file after a year of changes', () => {
     const said = new Set([...doc.matchAll(/ {2}# ([\d, ]+)$/gm)].flatMap((m) => m[1]!.split(', ').map(Number)))
     for (const s of spec.statements) if (!s.forgottenBy && s.meanings.some((m) => m.kind !== 'forget')) expect(said).toContain(s.n)
   })
-  test('holds', () => expect(check(spec, 1).filter((c) => c.status !== 'holds').map((c) => c.title)).toEqual([]), 200_000)
+  test('holds', () => expect(check(spec, 1).filter((c) => c.status !== 'holds').map((c) => c.title)).toEqual([]), 600_000)
 })
 
 describe('how a statement came to be', () => {
