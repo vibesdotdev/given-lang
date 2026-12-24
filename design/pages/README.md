@@ -78,7 +78,8 @@ These go without saying, because a page without them would be broken:
 
 | | |
 |---|---|
-| **the thing is gone, or never was** | "There is no issue 7." The address stays as it was, and there is a link to the first page with a list of issues. That is also what is seen by whoever is looking when it is removed, and by whoever removed it. If it comes back, so does the page. |
+| **the thing is gone, or never was** | "There is no issue 7." The address stays as it was, and there is a link to the first page with a list of issues. That is also what is seen by whoever is looking when somebody else removes it. If it comes back, so does the page. |
+| **they removed it themselves, on its page** | Where they came from in the app, or that page with the list when they came straight to the address. "“Broken link” was removed." is said there once, for a screen reader too. Back doesn't lead to what is gone. |
 | **they may not see it** | The same words. A page that said "you may not see issue 7" would say that there is one. |
 | **nothing is at that address** | "There is nothing at this address." With a link to "/". |
 | **they follow a link** | The page starts at its top. The keyboard and a screen reader go on from its heading. What was refused before isn't shown any more. |
@@ -127,10 +128,9 @@ A link pasted somewhere shows what the page says without being run. For the page
 
 ## In the browser
 
-[issues](https://github.com/vibesdotdev/given-lang/tree/main/design/pages/issues) is one sample, held in a browser by tests/addresses.test.ts: `issues.given`, and what a target would write for its pages, by hand. The logic, the list of people and the styles are what Given
-writes for the same sentences without those about pages, so what is in the folder is what is still to be written.
+[issues.given](https://github.com/vibesdotdev/given-lang/tree/main/design/pages/issues) is one sample. The Svelte target writes it, and tests/addresses.test.ts holds what it writes in a browser.
 
-`pages.ts` knows nothing about the app, and `ask.ts` hardly anything. They can be files of the target as they are. The rest needs these facts, in Given's words:
+`pages.ts` knows nothing about the app, and is a file of the target as it is. The rest comes from patterns, with these facts, in Given's words:
 
 | Fact | What it has |
 |---|---|
@@ -148,12 +148,14 @@ A list or a form for one thing has `of`, with `list`, `by` and `thing`. In a row
 
 An app for a phone can do the same with these, where "/issues/7" is a link that opens the app.
 
-What the sample doesn't show: an app that is not at the start of its site, and what is seen while things are still on their way from a server, when "There is no issue 7." would be said too soon.
+What isn't done: an app that is not at the start of its site, and what is seen while things are still on their way from a server, when "There is no issue 7." would be said too soon.
 
 ## In which order
 
+All four are there, in Svelte.
+
 1. The form to change something, in lists.
-2. Pages: read, said back, checked. Targets here say that they can't yet.
+2. Pages: read, said back, checked. A target that can't write them says so.
 3. Pages in the browser, with a page for each thing.
 4. Things that open and close, and asking first.
 

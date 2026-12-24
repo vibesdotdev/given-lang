@@ -4,7 +4,7 @@ namespace given.english
 // Whoever wrote one may have made a mistake or mean harm, so everything it says is held to its shape here, before anything is done with it.
 
 pub const MANIFEST: str = "target.json"
-// The forms of a published program that there can be targets for: see core.blood. 4 is one with several pages or a form to change something.
+// The forms of a published program that there can be targets for: see core.blood. 4 is one with several pages, a form behind a button or asking first.
 const OLDEST: i64 = 3
 const NEWEST: i64 = 4
 pub const ABLE: str = "rules keeping pages sections serving asking running reading"
