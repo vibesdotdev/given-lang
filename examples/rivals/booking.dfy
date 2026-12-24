@@ -17,7 +17,7 @@ function Do(w: World, c: Change): World {
   case RemoveBooking(i) => w.(bookings := w.bookings - {i})
   case MoveBooking(i, s, e) => if i in w.bookings then w.(bookings := w.bookings[i := w.bookings[i].(start := s, end := e)]) else w
 }
-// "Refuse anything that leaves two bookings of the same room that overlap."
+// "Never allow two bookings of the same room that overlap."
 ghost function Step(w: World, c: Change): World { var next := Do(w, c); if Apart(next) then next else w }
 
 lemma FromNothing() ensures Good(World({}, map[])) {}

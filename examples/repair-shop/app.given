@@ -9,7 +9,7 @@ Get repairs with stage equals started as repairs in progress.
 Get repairs with stage equals ready as repairs to collect.
 Get the number of repairs to collect as ready to collect.
 
-Refuse anything that leaves more than 2 repairs in progress.
+Never allow more than 2 repairs in progress.
 Only remove a repair when its stage equals ready.
 Only remove a customer when it has no repairs.
 

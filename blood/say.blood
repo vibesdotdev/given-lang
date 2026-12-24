@@ -380,7 +380,7 @@ fn Spec.sentence(s: Spec, as_meant: Meaning) -> str {
             .Refusal { n } => "everyone may know when ${statement_said(n)} refuses"
             .To { by, set, field } => "$by may know the $field of ${an(s.thing_said(set))}"
         }
-        .Refuse { what } => "refuse anything that leaves ${s.limit_said(what)}"
+        .Refuse { what } => "never allow ${s.limit_said(what)}"
         .Promise { what } => "there ${if s.is_one(what) { "is" } else { "are" }} never ${s.limit_said(what)}"
         .Show { set, way, fields, title, order } => {
             let cs: Vec<str> = []

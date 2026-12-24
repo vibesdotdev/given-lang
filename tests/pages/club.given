@@ -5,7 +5,7 @@ Get the number of active players as playing now.
 Whenever a team is removed, remove players with team equals that team.
 Only add a player when its name is not empty.
 Only change playing of a player when its role is not guest.
-Refuse anything that leaves more than 2 active players.
+Never allow more than 2 active players.
 The page is called "Club".
 Show "Everybody plays on Sunday.".
 Show playing now.

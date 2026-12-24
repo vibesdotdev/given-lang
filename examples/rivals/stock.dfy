@@ -39,7 +39,7 @@ function Do(w: World, me: nat, c: Change): World {
   case SetQuantity(i, n) => if i in w.orders && w.orders[i].quantity >= 1 then w.(orders := w.orders[i := w.orders[i].(quantity := n)]) else w
   case SetTotal(i, n) => if i in w.orders && w.orders[i].quantity >= 1 then w.(orders := w.orders[i := w.orders[i].(total := n)]) else w
 }
-// The two "Refuse anything that leaves" sentences.
+// The two "Never allow" sentences.
 function Step(w: World, me: nat, c: Change): World { var next := Do(w, me, c); if InStock(next) && Affordable(next) then next else w }
 
 lemma FromNothing() ensures Good(World(map[], map[], map[])) {}

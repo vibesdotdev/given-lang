@@ -986,7 +986,7 @@ fn Way.none_like(mut w: Way) fails { Trouble } {
         w.must(w.done() && !g.so.is_empty())?
         return w.never(.Never { which: Some { from: g.from, so: g.so } }, false)?
     }
-    if w.eat("refuse anything that leaves") || w.eat("refuse") { // the clear form, with a group it doesn't know
+    if w.eat("never allow") || w.eat("refuse anything that leaves") || w.eat("refuse") { // the clear form, with a group it doesn't know
         let g = w.group(true)?
         w.must(w.done() && !g.so.is_empty())?
         return w.never(.Never { which: Some { from: g.from, so: g.so } }, true)?

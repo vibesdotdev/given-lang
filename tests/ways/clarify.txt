@@ -25,19 +25,19 @@ Given the signed-in user as me.
 > People can't edit someone else's notes.
 = Only change a note when its author is me.
 > Nobody may have more than five notes.
-= Refuse anything that leaves more than 5 notes per author.
+= Never allow more than 5 notes per author.
 > A user can have at most 5 notes.
-= Refuse anything that leaves more than 5 notes per author.
+= Never allow more than 5 notes per author.
 > Each user can write up to five notes.
-= Refuse anything that leaves more than 5 notes per author.
+= Never allow more than 5 notes per author.
 > Titles can't be empty.
-= Refuse anything that leaves notes with title equals empty.
+= Never allow notes with title equals empty.
 > A note must have a title.
-= Refuse anything that leaves notes with title equals empty.
+= Never allow notes with title equals empty.
 > Two users can't have the same email.
-= Refuse anything that leaves more than 1 user per email.
+= Never allow more than 1 user per email.
 > Emails are unique.
-? Refuse anything that leaves more than 1 user per email.
+? Never allow more than 1 user per email.
 ? There are never more than 1 user per email.
 > Inactive users can't add notes.
 ? Only add a note when I am active.

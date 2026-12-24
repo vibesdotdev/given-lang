@@ -31,7 +31,7 @@ export function names(text: string): Names {
   return n
 }
 
-const WORDS = ['Whenever', 'Every', 'Only', 'when', 'if', 'Refuse anything that leaves', 'Refuse anything that would break', 'There are never', 'There is never', 'Never allow', 'Never', 'Get', 'Given the signed-in', 'Given', 'from', 'Show', 'Put', 'Each', 'For example', 'then', 'Instead of',
+const WORDS = ['Whenever', 'Every', 'Only', 'when', 'if', 'Never allow', 'Refuse anything that leaves', 'Refuse anything that would break', 'There are never', 'There is never', 'Never', 'Get', 'Given the signed-in', 'Given', 'from', 'Show', 'Put', 'Each', 'For example', 'then', 'Instead of',
   'When', 'refuses', 'say', 'is added to', 'is added', 'is removed from', 'is removed', 'belongs to', 'has', 'add', 'remove', 'mark', 'set', 'change', 'as']
 /** One sentence, or what is part of one. */
 export function ink(sentence: string, n: Names): string {

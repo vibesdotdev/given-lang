@@ -69,7 +69,7 @@ It asks only when a choice changes what someone can do or see, not how it looks.
 4. **The checker compares the readings**, and asks with the shortest situation in which they differ.
 5. **The checker looks at the result**, whatever the model thought. Things worth asking must not depend on a model noticing them:
    - anyone may do this, while other sentences limit who may change the same thing;
-   - this is only promised, and nothing stops it ("never more than 5" against "refuse anything that leaves more than 5");
+   - this is only promised, and nothing stops it ("never more than 5" against "never allow more than 5");
    - this can never happen, or breaks a promise.
 6. **You see the difference** before the file changes, as with any formatter, and can take your own words back.
 

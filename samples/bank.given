@@ -4,7 +4,7 @@ An account has a balance number.
 A transfer has an amount number and belongs to an account as payer and belongs to an account as payee.
 Only add a transfer when its amount is more than 0.
 Whenever a transfer is added, decrease the balance of that transfer's payer by that transfer's amount and increase the balance of that transfer's payee by that transfer's amount.
-Refuse anything that leaves accounts with balance less than 0.
+Never allow accounts with balance less than 0.
 Only remove an account when it has no transfers.
 Get the total balance of accounts as money in the bank.
 

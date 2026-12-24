@@ -26,9 +26,9 @@ Whenever a paper is added, add a key.
 Whenever a key is added, remove papers.
 Whenever a room is removed, remove keys.
 Whenever a key is removed, if the number of rooms is at least 1, add an alarm.
-Refuse anything that leaves more than 1 room.
-Refuse anything that leaves more than 1 key.
-Refuse anything that leaves rooms where the number of all keys is less than 1.
+Never allow more than 1 room.
+Never allow more than 1 key.
+Never allow rooms where the number of all keys is less than 1.
 Only add an alarm when the number of papers is at least 1.
 There are never more than 0 alarms.`
 
@@ -40,8 +40,8 @@ Whenever a room is added, remove rooms and add a room.`
 const HOUSES = `A house has an opened number.
 A room has a name.
 Only add a house when its opened is 0.
-Refuse anything that leaves more than 1 room.
-Refuse anything that leaves houses where the number of all rooms is less than 1.
+Never allow more than 1 room.
+Never allow houses where the number of all rooms is less than 1.
 Only change opened of a house when its opened is more than 1.
 Whenever a room is added, increase opened of houses by 1.
 There are never houses with opened more than 1.

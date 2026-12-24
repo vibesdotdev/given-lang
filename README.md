@@ -87,7 +87,7 @@ For looser notes, or another language, there is `given fmt`. It rewrites them as
 
 ```
 - When a user is deleted, delete their notes          Whenever a user is removed from users, remove notes with author equals that user.
-- Nadie puede tener más de cinco notas                Refuse anything that leaves more than 5 notes per author.
+- Nadie puede tener más de cinco notas                Never allow more than 5 notes per author.
 - It should show a header bar at the top              Show a header at the top.
 - It should feel fast and friendly                    Not settled: it should feel fast and friendly. # Missing: what would make it so
 ```
@@ -132,7 +132,7 @@ The proof is about the sentences. The code made from them is tested against them
 
 ## Choose what people are told
 
-Someone who runs into "Refuse anything that leaves more than 2 cards in progress." is told "There can't be more than 2 cards in
+Someone who runs into "Never allow more than 2 cards in progress." is told "There can't be more than 2 cards in
 progress." To put it your own way, add `When statement 6 refuses, say "Finish something first."`
 [More about it](DESIGN.md#what-someone-is-told).
 

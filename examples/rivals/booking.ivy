@@ -28,7 +28,7 @@ action remove_room(r:room) = {
 action remove_booking(b:booking) = {
     is_booking(b) := false
 }
-# The last "require" in these two is the "Refuse anything that leaves" sentence.
+# The last "require" in these two is the "Never allow" sentence.
 action add_booking(b:booking, r:room, s:day, e:day) = {
     require ~is_booking(b) & is_room(r) & s < e;
     require is_booking(B) & room_of(B) = r -> ~(start(B) < e & s < end(B));

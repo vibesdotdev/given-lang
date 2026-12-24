@@ -86,7 +86,7 @@ fn Doubted.only_promised(l: Doubted) -> Option<Doubt> fails { given.Odd } {
             return .Some(Doubt { key, why: "is only promised, and the check gave up before it could tell whether anything keeps it", choices })
         }
         let fix = l.spec.suggest(p, UPTO, mut given.Purse.new(UPTO))?
-        if fix.len() > 0 && !fix[0].starts_with("Refuse") { let x = l.says.clone(); for f in fix { x.push(bare(f)) }; choices.push(Choice { says: x, by: "It is put right" }) }
+        if fix.len() > 0 && !fix[0].starts_with("Never allow") { let x = l.says.clone(); for f in fix { x.push(bare(f)) }; choices.push(Choice { says: x, by: "It is put right" }) }
         if l.w.adding { return .Some(Doubt { key, why: "is a promise that nothing keeps, so it can't be added like that", choices }) }
         choices.push(Choice { by: "It is only promised, and checking says that it breaks", ..l.keep.clone() })
         if l.w.offer(l.i, key, "is a promise that nothing keeps", choices, true)? is .Some(d) { return .Some(d.clone()) }
