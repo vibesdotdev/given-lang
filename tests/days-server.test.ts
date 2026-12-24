@@ -58,11 +58,11 @@ beforeAll(() => {
     for (const t of ['typescript', 'svelte']) expect(says('add', t, `${app}.given`).err).toBe('')
     const r = says('build', `${app}.given`)
     built[app] = r.out + r.err
-    // As server.mjs starts it, which "given run" writes. Nobody can sign in yet, so there whoever asks says who they are.
+    // As server.mjs starts it, which "given run" writes. Here whoever asks says who they are.
     writeFileSync(join(out(app), 'start.mjs'), `import * as module from 'node:module'
 module.registerHooks({ resolve: (path, from, next) => { try { return next(path, from) } catch (e) { if (!path.startsWith('.')) throw e; return next(path + '.ts', from) } } })
 const { serve } = await import('./typescript/serve.ts')
-await serve({ port: Number(process.argv[2]), file: process.argv[3], pretend: true })
+await serve({ port: Number(process.argv[2]), file: process.argv[3], who: (request) => Number(new URL(request.url, 'http://x').searchParams.get('as')) })
 `)
   }
 }, 180_000)

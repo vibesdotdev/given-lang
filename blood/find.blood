@@ -194,6 +194,9 @@ fn Way.fields_to_seek(mut w: Way, how: str, set: str) fails { Trouble } {
 
 // ---- for whoever writes it
 
+/// Is there a list of which only some are shown at a time?
+fn Spec.shows_some(s: Spec, set: str = "") -> bool { s.all_seeks().any { x => if x.m is .Seek { set: of, how, .. } { how == "part" && (set.is_empty() || of == set) } else { false } } }
+
 /// What an order is called where one can be chosen.
 fn Spec.order_label(s: Spec, t: Thing, by: str, down: bool) -> str {
     if by == "id" { return if down { "Newest first" } else { "Oldest first" } }
@@ -222,8 +225,9 @@ fn Spec.other_orders(s: Spec, set: str, own: Order) -> Vec<Order> {
     out
 }
 /// What can be looked for in this list, or nothing. `id` is what the list is called where it has to have a name of its own, `names`
-/// what has to be looked up to say what something belongs to, and `narrows` is whether anything can be left out by it.
-fn Spec.find_fact(s: Spec, t: Thing, set: str, id: str, order: Option<Order>, of: given.patterns.Fact, mut reads: Reads) -> given.patterns.Fact {
+/// what has to be looked up to say what something belongs to, and `narrows` is whether anything can be left out by it. `sent`: a server
+/// finds them, and sends only what is on the screen.
+fn Spec.find_fact(s: Spec, t: Thing, set: str, id: str, order: Option<Order>, of: given.patterns.Fact, mut reads: Reads, sent: bool = false) -> given.patterns.Fact {
     let all = s.seeks(set)
     if all.is_empty() { return NO }
     let search = NO
@@ -244,5 +248,5 @@ fn Spec.find_fact(s: Spec, t: Thing, set: str, id: str, order: Option<Order>, of
     let asks = narrows || !sorts.is_empty()
     let hides = !sorts.is_empty() && (s.hides_order(t, own.by) || (s.other_orders(set, own).any { o => s.hides_order(t, o.by) }))
     .Of([("at", fact(id)), ("of", of.clone()), ("label", fact("Find $set")), ("one", fact(s.one_said(set))), ("many", fact(set)), ("search", search), ("filters", .Many(filters)), ("sorts", .Many(sorts)), ("own", s.sort_fact(t, own.by, own.down)),
-        ("step", step), ("names", .Many(looked)), ("by-day", .Yes(by_day)), ("hides", .Yes(hides)), ("narrows", .Yes(narrows)), ("asks", .Yes(asks))])
+        ("step", step), ("sent", .Yes(sent && s.shows_some(set))), ("names", .Many(looked)), ("by-day", .Yes(by_day)), ("hides", .Yes(hides)), ("narrows", .Yes(narrows)), ("asks", .Yes(asks))])
 }

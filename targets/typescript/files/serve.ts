@@ -10,7 +10,7 @@ import { broken, change, connect, keep, refusal, removedHere, startClock, unkept
 import { adds, as, changes, kept, presses, words, type Field } from './seam'
 import { sqlite } from './store'
 import type { Around, Link, Signs } from './sign-in'
-import { among, reaches, sees, there } from './who'
+import { among, looks, NOTHING, reaches, sees, there, type Look } from './who'
 
 // ---- keeping things
 
@@ -114,38 +114,47 @@ function answered(by: number, ask: unknown, dry: boolean): Answer {
 
 // ---- telling pages
 
-type News = { text: string; run: string; turn: number }
-/** What each person was last sent. It has a name and a number of its own for each of them: one number for everybody would tell that something hidden has
- * changed, and a page has to know that somebody else's news isn't older because its number is lower. */
-const seen = new Map<number, News>()
-function news(id: number): News {
-  const text = JSON.stringify({ ...(signs?.shut(id) ? { me: 0, world: {}, sets: {}, numbers: {} } : there(id)), ...(signs && { signing: signs.news(id) }) })
-  const was = seen.get(id)
-  if (was?.text === text) return was
-  const now = { text, run: was?.run ?? crypto.randomUUID(), turn: (was?.turn ?? 0) + 1 }
-  seen.set(id, now)
+type News = { text: string; turn: number }
+/** What each person was last sent, for each thing they look at. It has a name and a number of its own for each of them: one number for everybody would tell that
+ * something hidden has changed, and a page has to know that somebody else's news isn't older because its number is lower. */
+const seen = new Map<number, { run: string; turn: number; of: Map<string, News> }>()
+const LOOKS = 20 // how many of those are remembered. One that isn't gets a later number, which does no harm
+function news(id: number, look: Look): News {
+  const shut = signs?.shut(id) // whatever they look for, they are told the same
+  const text = JSON.stringify({ ...(shut ? { me: 0, world: {}, sets: {}, numbers: {} } : there(id, look)), ...(signs && { signing: signs.news(id) }) }), key = shut ? '' : JSON.stringify(look)
+  const mine = seen.get(id) ?? { run: crypto.randomUUID(), turn: 0, of: new Map() }
+  seen.set(id, mine)
+  const was = mine.of.get(key)
+  const now = was?.text === text ? was : { text, turn: ++mine.turn }
+  mine.of.delete(key) // so that the ones asked for last are at the end
+  mine.of.set(key, now)
+  if (mine.of.size > LOOKS) mine.of.delete(mine.of.keys().next().value!)
   return now
 }
-const latest = (id: number) => { const n = news(id); return `"run":"${n.run}","turn":${n.turn},"view":${n.text}` }
+const said = (id: number, n: News) => `"run":"${seen.get(id)!.run}","turn":${n.turn},"view":${n.text}`
+const latest = (id: number, look: Look) => said(id, news(id, look))
 
-type Follower = { id: number; from: IncomingMessage; to: ServerResponse; turn: number }
+type Follower = { id: number; look: Look; from: IncomingMessage; to: ServerResponse; text: string }
 const followers = new Set<Follower>()
 const MOST = 1000
 /** Who signed out or was removed, or whose time is up, is told so. The page asks again, as nobody. */
 const left = (f: Follower) => who(f.from) !== f.id && !!f.to.end('event: over\ndata: \n\n')
-function told(f: Follower) {
+/** `had`: what was worked out for others who look at the same. */
+function told(f: Follower, had = new Map<string, News>()) {
   if (left(f)) return
   if (f.to.writableNeedDrain) return // it reads slower than things change, so it only gets the last of them, from "drain"
-  const n = news(f.id)
-  if (n.turn === f.turn) return
-  f.turn = n.turn
-  f.to.write(`data: {${latest(f.id)}}\n\n`)
+  const key = `${f.id} ${JSON.stringify(f.look)}`
+  const n = had.get(key) ?? news(f.id, f.look)
+  had.set(key, n)
+  if (n.text === f.text) return
+  f.text = n.text
+  f.to.write(`data: {${said(f.id, n)}}\n\n`)
 }
 let due = false
 function changed() {
   if (due) return
   due = true
-  setImmediate(() => { due = false; for (const f of followers) told(f) })
+  setImmediate(() => { due = false; const had = new Map<string, News>(); for (const f of followers) told(f, had) })
 }
 /** The id of who is asking, or 0 for nobody. It never goes by an id that a browser sent. */
 let who: (request: IncomingMessage) => number = () => 0
@@ -186,6 +195,8 @@ class Unread extends Error {
   code: number
   constructor(code: number, why: string) { super(why); this.code = code }
 }
+const lookSaid = (text: string | null) => { try { return text === null ? NOTHING : looks(JSON.parse(text)) } catch { return undefined } }
+const NO_LOOK = { cannot: 'The page has nothing to look for like this.' }
 /** What was answered to what was asked with the same `once`, for whoever asks again because the answer never came. */
 const before = new Map<string, Answer>()
 async function asked(request: IncomingMessage, to: ServerResponse, by: number) {
@@ -193,6 +204,8 @@ async function asked(request: IncomingMessage, to: ServerResponse, by: number) {
   const said = await body(request)
   const dry = said?.dry === true
   const once = !dry && typeof said?.once === 'string' && said.once.length <= 100 ? `${by} ${said.once}` : ''
+  const look = looks(said?.look)
+  if (!look) return say(to, 400, JSON.stringify(NO_LOOK))
   let answer = once ? before.get(once) : undefined
   if (!answer) {
     try {
@@ -204,12 +217,12 @@ async function asked(request: IncomingMessage, to: ServerResponse, by: number) {
       if (links?.length) answer = { ...(answer as { done: true }), links }
     } catch (e) { before.delete(once); console.error(e); answer = { failed: words.failed } } // what went wrong is for whoever runs this
   }
-  say(to, 'done' in answer ? 200 : 'cannot' in answer ? 400 : 'failed' in answer ? 500 : 409, `{${JSON.stringify(answer).slice(1, -1)},${latest(who(request))}}`) // who may have removed themselves by it
+  say(to, 'done' in answer ? 200 : 'cannot' in answer ? 400 : 'failed' in answer ? 500 : 409, `{${JSON.stringify(answer).slice(1, -1)},${latest(who(request), look)}}`) // who may have removed themselves by it
 }
-function follows(from: IncomingMessage, to: ServerResponse, id: number) {
+function follows(from: IncomingMessage, to: ServerResponse, id: number, look: Look) {
   if (followers.size >= MOST) return say(to, 503, '{"cannot":"Too many pages are open."}')
   to.writeHead(200, { ...HEADERS, 'content-type': 'text/event-stream', connection: 'keep-alive', 'x-accel-buffering': 'no' })
-  const f = { id, from, to, turn: 0 }
+  const f = { id, look, from, to, text: '' }
   followers.add(f)
   to.on('close', () => followers.delete(f)).on('drain', () => told(f)).on('error', () => followers.delete(f))
   told(f)
@@ -249,7 +262,7 @@ export async function serve({ port, file: keeps, page, signs: signing, who: says
   who = says ?? signs?.who ?? who
   const server = createServer((request, to) => {
     void (async () => {
-      const path = new URL((request.url ?? '/').replace(/^\/+/, '/'), 'http://x').pathname
+      const { pathname: path, searchParams } = new URL((request.url ?? '/').replace(/^\/+/, '/'), 'http://x')
       const mine = beside(path)
       const opens = request.method === 'GET' && (mine ? OPENS.includes(request.url!) : !!page)
       const no = stranger(request, opens)
@@ -259,8 +272,11 @@ export async function serve({ port, file: keeps, page, signs: signing, who: says
       const how = `${request.method} ${path}`
       const by = who(request)
       if (how === 'POST /given/ask') return asked(request, to, by)
-      if (how === 'GET /given/view') return say(to, 200, `{${latest(by)}}`)
-      if (how === 'GET /given/changes') return follows(request, to, by)
+      if (how === 'GET /given/view' || how === 'GET /given/changes') {
+        const look = lookSaid(searchParams.get('look'))
+        if (!look) return say(to, 400, JSON.stringify(NO_LOOK))
+        return how === 'GET /given/view' ? say(to, 200, `{${latest(by, look)}}`) : follows(request, to, by, look)
+      }
       if (page && request.method === 'GET' && !mine) return file(page, path, (request.headers.accept ?? '').includes('text/html'), to)
       say(to, 404, '{"cannot":"There is nothing here."}')
     })().catch((e) => { if (e instanceof Unread && !to.headersSent) return say(to, e.code, JSON.stringify({ cannot: e.message }), { connection: 'close' }); if (request.readableAborted) return; console.error(e); if (!to.headersSent) say(to, 500, JSON.stringify({ failed: words.failed })); else to.destroy() })

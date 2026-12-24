@@ -153,7 +153,7 @@ test.skipIf(!open)('given build --look finds nothing wrong with it, and catches 
   expect([r.code, r.err]).toEqual([0, ''])
   for (const [what, file, from, to] of [
     ['looks through all there is', 'Issues.svelte', 'return $issues', 'return $all_issues'],
-    ['puts what is hidden first', 'find.ts', 'b === undefined ? 0 : 1) : b === undefined ? -1', 'b === undefined ? 0 : -1) : b === undefined ? 1'],
+    ['puts what is hidden first', 'logic/match.ts', 'b === undefined ? 0 : 1) : b === undefined ? -1', 'b === undefined ? 0 : -1) : b === undefined ? 1'],
     ['offers all teams', 'Issues.svelte', '{#each $teams as x', '{#each $all_teams as x'],
   ] as const) {
     const d = copied(at, dir())

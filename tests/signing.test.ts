@@ -379,7 +379,7 @@ describe('the server', () => {
   test('what was built cannot be anyone, with every word that "given run" uses', async () => {
     const files = [...new Bun.Glob('**/*').scanSync(join(x.at, 'out'))]
     expect(files.filter((f) => /anyone/.test(f))).toEqual([])
-    for (const f of files) expect([f, readFileSync(join(x.at, 'out', f), 'utf8').match(/anyone\.|pretend|searchParams/g)]).toEqual([f, null])
+    for (const f of files) expect([f, readFileSync(join(x.at, 'out', f), 'utf8').match(/anyone\.|pretend|\bas=|get\('as'\)/g)]).toEqual([f, null])
     const four = await start('four', 'making', '--anyone', '--pretend', 'as=1')
     const c = client(four.url)
     await c.enter(four.first, { name: 'Uma', email: 'uma@x.org' })
@@ -591,6 +591,111 @@ describe('only people who are signed in', () => {
     it.later(31)
     await until('that his time is up', async () => (await tab.evaluate(() => document.body.innerText)).includes('You aren’t signed in'), 40_000)
     expect(await things(tab)).toBe(0)
+    expect(wrong).toEqual([])
+  }, 150_000)
+})
+
+// Of a long list a page has only a part, says which, and remembers the parts it had, so that Back shows them at once.
+const LONG = `${WHO}Only people who are signed in may use this.
+A task has a title and belongs to a person as owner.
+Whenever a person is removed, remove tasks with owner equals that person.
+Only show a task when its owner is me.
+Each task has a page at "/tasks/" followed by its id.
+Show the title of each task on its page.
+Show a search box for tasks by title.
+Show 3 tasks at a time.
+Show tasks as a list with title, newest first.
+Show people as a list with name.
+Show a form to add a task with title and owner.
+Show a form to add a person with name and email.
+Each person has an "Invite" button to invite that person.
+`
+describe('a part of a long list', () => {
+  const it = shown(place(LONG, 'Svelte'))
+  let ada: Client
+  const add = (who: Client, owner: number, title: string) => who.ask({ do: 'add', set: 'tasks', with: { title, owner } })
+  const link = async (id: number): Promise<string> => (await ada.ask({ do: 'press', button: 'invite person', id })).links[0].link
+  test('somebody who is not signed in is told the same whatever they look for, and however much there is', async () => {
+    const nobody = client(it.url)
+    const part = { search: '', by: {}, sort: '', shown: 3 }
+    const looks = [undefined, { parts: { tasks: part } }, { parts: { tasks: { ...part, search: 'secret', shown: 100 } } }, { parts: { tasks: part }, in: 'nl' }, { ones: { tasks: '1' } }, { parts: { tasks: part }, ones: { tasks: '99' } }]
+    const told = async (who: Client, dry = false) => {
+      const out: string[] = []
+      for (const look of looks) {
+        const { run, turn, ...view } = await (await who.get(`/given/view${look ? `?look=${encodeURIComponent(JSON.stringify(look))}` : ''}`)).json() as any
+        const { run: _, turn: __, ...answer } = await who.post('/given/ask', { ask: { do: 'add', set: 'tasks', with: { title: 'x', owner: 1 } }, ...(look && { look }), dry })
+        const open = await who.get(`/given/changes${look ? `?look=${encodeURIComponent(JSON.stringify(look))}` : ''}`), from = open.body!.getReader()
+        const first = JSON.parse(new TextDecoder().decode((await from.read()).value).replace(/^data: /, ''))
+        await from.cancel()
+        out.push(JSON.stringify([view, answer, first.view]))
+      }
+      return out
+    }
+    ada = client(it.url)
+    expect((await ada.enter(it.first, { name: 'Ada', email: 'ada@x.org' })).done).toBe(true)
+    const none = await told(nobody)
+    expect(none).toEqual(none.map(() => none[0]!))
+    for (let i = 1; i <= 40; i++) expect((await add(ada, 1, `secret ${i}`)).done).toBe(true)
+    expect(await told(nobody)).toEqual(none)
+    expect(none[0]).not.toMatch(/parts|found|secret/)
+    expect(new Set(await told(ada, true)).size).toBeGreaterThan(3) // and those are things that can be looked for
+    expect((await nobody.get('/given/view?look=%7B%22parts%22%3A%7B%22others%22%3A%7B%7D%7D%7D')).status).toBe(400)
+  }, 60_000)
+  test.skipIf(!process.env.NODE_PATH && !existsSync('/opt/pw-browsers'))('Back shows nothing of whoever was signed in before', async () => {
+    if (!it.open) return
+    expect((await ada.ask({ do: 'add', set: 'people', with: { name: 'Bob', email: 'bob@x.org' } })).done).toBe(true)
+    const wrong: string[] = []
+    const tab = await it.open.newPage({})
+    tab.on('pageerror', (e) => wrong.push(e.message))
+    const text = () => tab.evaluate(() => document.body.innerText)
+    const has = (what: string) => until(what, async () => (await text().catch(() => '')).includes(what)).catch(async (e) => { throw new Error(`${e.message}, but\n${await text()}`) })
+    /** From here on, whether anything of hers is there for as short as it may be. */
+    const watches = () => tab.evaluate(() => {
+      const seen = ((globalThis as any).seen = [] as string[]), look = () => { const now = document.body.innerText; if (now.includes('secret')) seen.push(now) }
+      new MutationObserver(look).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true })
+      look()
+    })
+    const seen = () => tab.evaluate(() => (globalThis as any).seen as string[])
+    /** Ada comes in, looks around, has the second part of a search, and opens one of those. */
+    const looksAround = async () => {
+      await tab.goto(`${it.url}/given/enter#${await link(1)}`)
+      await tab.getByRole('button', { name: 'Come in as Ada' }).click()
+      await has('secret 40')
+      await tab.getByRole('link', { name: 'secret 40' }).nth(0).click()
+      await until('its page', async () => tab.url().includes('/tasks/'))
+      await tab.goBack()
+      await has('secret 39')
+      await tab.locator('input[type=search]').nth(0).fill('cret 1')
+      await has('secret 19')
+      await tab.getByRole('button', { name: 'Show 3 more' }).nth(0).click()
+      await has('secret 16')
+      await tab.getByRole('link', { name: 'secret 31' }).nth(0).click()
+      await until('its page', async () => tab.url().includes('/tasks/'))
+    }
+    await looksAround()
+    await tab.getByRole('button', { name: 'Sign out' }).nth(0).click()
+    await has('You aren’t signed in')
+    await watches()
+    await add(ada, 1, 'secret 500') // which she would have been told of
+    await tab.goBack()
+    await until('the search', async () => tab.url().includes('cret'))
+    await Bun.sleep(700)
+    expect(await seen()).toEqual([])
+    // And when somebody else signs in while the page stays as it is, as from another tab.
+    await looksAround()
+    const his = await link((await ada.view()).world.people.find((x: any) => x.name === 'Bob').id)
+    await tab.evaluate(async (link) => { for (const [path, what] of [['leave', {}], ['enter', { link }]] as const) await fetch(`/given/${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(what) }) }, his)
+    await has('Signed in as Bob')
+    await until('nothing of hers', async () => !(await text()).includes('secret'))
+    await watches()
+    await add(ada, 1, 'secret 501')
+    await tab.goBack()
+    await until('the search', async () => tab.url().includes('cret'))
+    await Bun.sleep(700)
+    await tab.goForward()
+    await Bun.sleep(700)
+    expect(await seen()).toEqual([])
+    await has('Signed in as Bob')
     expect(wrong).toEqual([])
   }, 150_000)
 })
