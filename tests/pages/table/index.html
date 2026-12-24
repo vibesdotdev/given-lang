@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Club</title>
+<style>
+  body { font: 15px/1.4 Georgia, serif; margin: 1rem }
+  .wide { overflow-x: auto; max-width: 100% }
+  table { border-collapse: collapse }
+  th, td { border-bottom: 1px solid #999; padding: .4rem; text-align: left; max-width: 12rem; overflow-wrap: anywhere }
+  .fields { display: grid; grid-template-columns: max-content minmax(0, 20rem); gap: .4rem }
+  .toast:empty { display: none }
+  .number { width: 5rem }
+  .skip { position: absolute; left: -99rem }
+  .skip:focus { left: 1rem; top: 0; background: Canvas }
+</style>
+<a href="#main" class="skip">Skip to the players</a>
+<main id="main">
+  <h1>Club</h1>
+  <p>Everybody plays on Sunday.</p>
+  <dl><dt>Playing now</dt><dd id="many">0</dd></dl>
+  <p><button type="button" id="again">Start again</button></p>
+  <div aria-live="polite" class="toast" id="toast"></div>
+
+  <section>
+    <h2>New here?</h2>
+    <div class="fields">
+      <label for="name">Name:</label> <input id="name">
+      <label for="joined">Joined:</label> <input id="joined" type="date">
+      <label for="score">Score (required)</label> <input id="score" inputmode="numeric" value="0">
+      <label for="role">Role:</label> <select id="role"><option>guest<option>member<option>captain</select>
+      <label for="playing">Playing:</label> <input id="playing" type="checkbox">
+      <label for="team">Team:</label> <select id="team"></select>
+    </div>
+    <button type="button" id="add" disabled>Add player</button>
+  </section>
+
+  <div class="wide">
+    <table>
+      <caption>Players</caption>
+      <thead><tr><th>Name<th>Joined<th>Score<th>Role<th>Team<th>Playing<th></thead>
+      <tbody id="players"></tbody>
+    </table>
+  </div>
+  <div class="wide">
+    <table aria-label="Active players">
+      <thead><tr><th>Name<th>Score<th>Playing<th></thead>
+      <tbody id="active"></tbody>
+    </table>
+  </div>
+  <div role="alert" id="why"></div>
+</main>
+<script type="module">
+  import { add, again, byName, given, listen, playing, refused, remove, set, team, world } from './store.js'
+  import { draw, safe } from './draw.js'
+  const $ = (id) => document.getElementById(id)
+  const score = (p) => `<input class="number" type="text" aria-label="Score of ${safe(p.name)}" data-key="score ${p.id}" value="${p.score}">`
+  const hands = (p) => `<td><input type="checkbox" aria-label="Playing" data-key="playing ${p.id}" ${p.playing ? 'checked' : ''}></td>
+    <td>${p.playing ? `<button data-key="rest ${p.id}">Rest</button>` : ''} <button data-key="remove ${p.id}">Remove</button></td>`
+  const whole = (text) => /^-?\d+$/.test(text.trim())
+  const ready = () => { $('add').disabled = !whole($('score').value) || !$('team').value }
+  const blank = () => { for (const id of ['name', 'joined', 'team']) $(id).value = ''; $('score').value = '0'; $('role').selectedIndex = 0; $('playing').checked = false; ready() }
+  listen(() => {
+    $('many').textContent = playing().length
+    draw($('players'), byName(world.players).map((p) => `<tr><th scope="row">${safe(p.name)}</th><td>${p.joined}</td><td>${p.score} ${score(p)}</td><td>${p.role}</td><td>${safe(team(p))}</td>${hands(p)}</tr>`).join('') || '<tr><td colspan="7">No players yet</td></tr>', $('again'))
+    draw($('active'), playing().map((p) => `<tr><td>${safe(p.name)}</td><td>${score(p)}</td>${hands(p)}</tr>`).join(''), $('again'))
+    const was = $('team').value
+    $('team').innerHTML = `<option value=""></option>${world.teams.map((t) => `<option value="${t.id}">${safe(t.name)}</option>`).join('')}`
+    $('team').value = world.teams.some((t) => String(t.id) === was) ? was : ''
+    ready()
+    $('why').textContent = refused
+  })
+  const press = ({ target }) => {
+    const [what, id] = target.closest('button')?.dataset.key?.split(' ') ?? []
+    if (what === 'rest') set(+id, { playing: false })
+    if (what === 'remove') { remove(+id); $('toast').textContent = 'Removed. 1 player fewer.' }
+  }
+  const alter = ({ target }) => {
+    const [what, id] = target.dataset.key?.split(' ') ?? []
+    if (what === 'playing') set(+id, { playing: target.checked })
+    if (what === 'score') { const fine = whole(target.value); target.setAttribute('aria-invalid', !fine); if (fine) set(+id, { score: +target.value }) }
+  }
+  for (const id of ['players', 'active']) { $(id).onclick = press; $(id).onchange = alter }
+  $('again').onclick = again
+  for (const id of ['score', 'team']) $(id).addEventListener('input', ready)
+  $('add').onclick = () => {
+    if (add({ name: $('name').value, joined: $('joined').value, score: +$('score').value, role: $('role').value, playing: $('playing').checked, team: +$('team').value })) { blank(); $('name').focus() }
+  }
+  window.given = { ...given, again: blank }
+</script>
+</html>

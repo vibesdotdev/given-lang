@@ -13,7 +13,9 @@ pub enum Unit {
 }
 /// Two that can't both be so, or something that isn't there.
 pub struct Misplaced { n: str, why: str, hint: str }
-pub struct Placed { header: Vec<u64>, parts: Vec<Unit>, wrong: Option<Misplaced> }
+/// `parts`: of the first page, which is all of it when there are no others. `pages`: all of them, when sentences make some. `behind`: what
+/// opens with a button, and what that says.
+pub struct Placed { header: Vec<u64>, parts: Vec<Unit>, wrong: Option<Misplaced>, pages: Vec<Address> = [], behind: Vec<(u64, str)> = [] }
 
 /// More than this don't fit on a desktop.
 const BESIDE: u64 = 4
@@ -29,6 +31,7 @@ fn Meaning.as_shown(m: Meaning) -> Option<Shown> {
         .Link { label, .. } => .Some(.Link { label: label.clone() })
         .Form { thing, .. } => .Some(.Form { thing: thing.clone() })
         .Links => .Some(.Links)
+        .Pages => .Some(.Pages)
         _ => .None
     }
 }
@@ -43,17 +46,24 @@ fn Spec.shown_said(s: Spec, x: Shown) -> str {
         .Form { thing } => "the form to add ${an(thing)}"
         .Links => "the links to the sections"
         .Section { title } => "the section \"$title\""
+        .Pages => "the links to the pages"
+        .Its { set, .. } => "its $set"
+        .FormFor { thing, .. } => "the form to add ${an(thing)}"
     }
 }
+/// The same without whose it is, as the sentence that shows it has it.
+fn Shown.plain(x: Shown) -> Shown { match x { .Its { set, .. } => .List { set: set.clone() }, .FormFor { thing, .. } => .Form { thing: thing.clone() }, _ => x.clone() } }
 fn Spec.header(s: Spec) -> Option<Own<bool>> { for p in s.page { if p.m is .Header { stays } { return .Some(Own { n: p.n.clone(), m: stays }) } }; .None }
 /// What the page is called.
 fn Spec.title(s: Spec) -> str { for p in s.page { if p.m is .Head { what, text, .. } { if what == "called" { return text.clone() } } }; "" }
 
 /// The page while it is being put together. Everything has a number: first what there is in `Spec.page`, then the sections, and
 /// then each row of things beside each other. `held` has what is in each of them, and the last is the page itself.
-struct Moving { s: Spec, titles: Vec<str> = [], top: Vec<u64> = [], header: Vec<u64> = [], sections: Vec<Vec<u64>> = [], rows: Vec<Vec<u64>> = [], by: Vec<(u64, str)> = [], below: Vec<u64> = [] }
+struct Moving { s: Spec, titles: Vec<str> = [], top: Vec<u64> = [], header: Vec<u64> = [], sections: Vec<Vec<u64>> = [], rows: Vec<Vec<u64>> = [], by: Vec<(u64, str)> = [], below: Vec<u64> = [], addresses: Vec<Address> = [], pages: Vec<Vec<u64>> = [], behind: Vec<(u64, str)> = [] }
 const SECTIONS: u64 = 100000
 const ROWS: u64 = 200000
+/// Which list a page is, after the page itself, the header and the sections.
+const PAGES: u64 = 100000
 
 fn Moving.not(m: Moving, n: str, why: str, hint: str) -> Misplaced { Misplaced { n: n.clone(), why: why.clone(), hint: hint.clone() } }
 /// Which one this is.
@@ -64,7 +74,7 @@ fn Moving.find(m: Moving, n: str, x: Shown) -> u64 fails { Misplaced } {
         return SECTIONS + i
     }
     let found: Vec<u64> = []
-    for i in 0..m.s.page.len() { if m.s.page[i].m.as_shown() == .Some(x.clone()) { found.push(i) } }
+    for i in 0..m.s.page.len() { if m.s.page[i].m.as_shown() == .Some(x.plain()) { found.push(i) } }
     if found.is_empty() { fail m.not(n, "the page doesn't show $said", "Say \"Show …\" first. Then it can be put somewhere.") }
     if found.len() > 1 { fail m.not(n, "$said ${if x is .List { .. } { "are" } else { "is" }} on the page ${if found.len() == 2 { "twice" } else { "${found.len()} times" }}, so I don't know which to put there", "Only what is there once can be put somewhere.") }
     found[0]
@@ -74,12 +84,13 @@ fn Moving.within(m: Moving, id: u64) -> u64 {
     let x = m.unit(id)
     if m.header.contains(x) { return 1 }
     for i in 0..m.sections.len() { if m.sections[i].contains(x) { return i + 2 } }
+    for i in 0..m.pages.len() { if m.pages[i].contains(x) { return PAGES + i } }
     0
 }
 /// It, or the row it is in.
 fn Moving.unit(m: Moving, id: u64) -> u64 { for i in 0..m.rows.len() { if m.rows[i].contains(id) { return ROWS + i } }; id }
-fn Moving.list(m: Moving, at: u64) -> Vec<u64> { if at == 0 { m.top.clone() } else if at == 1 { m.header.clone() } else { m.sections[at - 2].clone() } }
-fn Moving.keep(mut m: Moving, at: u64, move xs: Vec<u64>) { if at == 0 { m.top = xs } else if at == 1 { m.header = xs } else { m.sections[at - 2] = xs } }
+fn Moving.list(m: Moving, at: u64) -> Vec<u64> { if at == 0 { m.top.clone() } else if at == 1 { m.header.clone() } else if at >= PAGES { m.pages[at - PAGES].clone() } else { m.sections[at - 2].clone() } }
+fn Moving.keep(mut m: Moving, at: u64, move xs: Vec<u64>) { if at == 0 { m.top = xs } else if at == 1 { m.header = xs } else if at >= PAGES { m.pages[at - PAGES] = xs } else { m.sections[at - 2] = xs } }
 fn index_in(xs: Vec<u64>, x: u64) -> u64 { xs.find_index({ y => y == x }) ?? 0 }
 fn put_at(xs: Vec<u64>, at: u64, x: u64) -> Vec<u64> { let out: Vec<u64> = xs.slice(0, at); out.push(x); out.append_move(xs.slice(at, xs.len())); out }
 fn all_but(xs: Vec<u64>, gone: Vec<u64>) -> Vec<u64> { xs.filter { x => !gone.contains(x) } }
@@ -96,7 +107,7 @@ fn Moving.into(mut m: Moving, n: str, what: Vec<Shown>, title: Option<str>) fail
         for x in what { if x is .List { .. } | .Form { .. } { fail m.not(n, "a header has no room for ${m.s.shown_said(x)}", "Words, numbers, links and buttons can go in it.") } }
     }
     let ids = m.ids(n, what)?
-    for i in 0..ids.len() { for b in m.by { if b.0 == ids[i] { fail m.not(n, "statement ${b.1} already says where ${m.s.shown_said(what[i])} ${if what[i] is .List { .. } { "go" } else { "goes" }}", "To change it, append \"Instead of statement ${b.1}, …\".") } } }
+    m.only_there(n, what, ids)?
     let at: u64 = 1
     if title is .Some(t) {
         if m.titles.find_index({ x => x == t }) is .Some(i) { at = i + 2 } else {
@@ -114,12 +125,27 @@ fn Moving.into(mut m: Moving, n: str, what: Vec<Shown>, title: Option<str>) fail
     for id in ids { there.push(id); m.by.push((id, n.clone())) }
     m.keep(at, there)
 }
+/// Nothing goes in two places.
+fn Moving.only_there(m: Moving, n: str, what: Vec<Shown>, ids: Vec<u64>) fails { Misplaced } {
+    for i in 0..ids.len() { for b in m.by { if b.0 == ids[i] { fail m.not(n, "statement ${b.1} already says where ${m.s.shown_said(what[i])} ${if what[i] is .List { .. } | .Its { .. } { "go" } else { "goes" }}", "To change it, append \"Instead of statement ${b.1}, …\".") } } }
+}
+/// On a page of its own address: `page` is what that is called, or else it is the page of each `thing`.
+fn Moving.onto(mut m: Moving, n: str, what: Vec<Shown>, page: str, thing: str) fails { Misplaced } {
+    let i = m.addresses.find_index({ a => a.thing == thing && a.name == page }) ?? { fail if thing.is_empty() { m.not(n, "there is no page called \"$page\"", "Say where it is: \"Show a page called \"$page\" at \"/${id_for(page)}\".\"") } else { m.not(n, "${an(thing)} has no page of its own", "Say where it is: \"Each $thing has a page at \"/${file_name(plural(thing))}/\" followed by its id.\"") } }
+    let ids = m.ids(n, what)?
+    m.only_there(n, what, ids)?
+    for id in ids {
+        m.top = all_but(m.top, [id])
+        m.pages[i].push(id)
+        m.by.push((id, n.clone()))
+    }
+}
 /// The section, header or page that all of these are in.
 fn Moving.together(m: Moving, n: str, ids: Vec<u64>, how: str) -> u64 fails { Misplaced } {
     let at = m.within(ids[0])
     for id in ids {
         if m.within(id) == 1 { fail m.not(n, "what is in the header can't be put $how anything", "Say in what order when putting things in it.") }
-        if m.within(id) != at { fail m.not(n, "these are not in the same section", "Put them in one first, or put the sections themselves $how each other.") }
+        if m.within(id) != at { fail m.not(n, if at >= PAGES || m.within(id) >= PAGES { "these are not on the same page" } else { "these are not in the same section" }, "Put them in one first, or put the sections themselves $how each other.") }
     }
     at
 }
@@ -162,6 +188,21 @@ fn Moving.units(m: Moving, ids: Vec<u64>) -> Vec<Unit> {
 fn Moving.follow(mut m: Moving) fails { Misplaced } {
     // Sections and the header first, then what is beside something, so that the order of these sentences makes no difference.
     for p in m.s.page.clone() { if p.m is .Put { what, spot } { match spot { .Header => m.into(p.n, what, .None)?, .Section { title } => m.into(p.n, what, .Some(title.clone()))?, _ => {} } } }
+    for p in m.s.page.clone() { if p.m is .Put { what, spot } { match spot {
+        .On { page } => m.onto(p.n, what, page, "")?
+        .Of { thing } => m.onto(p.n, what, "", thing)?
+        .Behind { label } => {
+            for x in what { if !(x is .Form { .. }) { fail m.not(p.n, "only a form can be behind a button", "It is \"the form to add …\" that opens.") } }
+            for id in m.ids(p.n, what)? {
+                for b in m.behind { if b.0 == id { fail m.not(p.n, "this form is behind the \"${b.1}\" button already", "") } }
+                if (m.s.page.any { q => q.m.as_shown() == .Some(.Button { label: label.clone() }) }) || (m.behind.any { b => b.1 == label }) { fail m.not(p.n, "there is a \"$label\" button already", "Call this one something else, or nobody could tell them apart.") }
+                m.behind.push((id, label.clone()))
+            }
+        }
+        _ => {}
+    } } }
+    // The first page has what is left. When a sentence says there is one at "/", that is this one.
+    for i in 0..m.addresses.len() { if m.addresses[i].at == "/" && m.addresses[i].thing.is_empty() { m.top.append_move(m.pages[i].clone()); m.pages[i] = [] } }
     for p in m.s.page.clone() { if p.m is .Put { what, spot } { if spot is .Beside { m.beside(p.n, what)? } } }
     for r in m.rows { for id in r { if id >= SECTIONS { for x in m.sections[id - SECTIONS] { if x >= ROWS {
         let title = m.titles[id - SECTIONS].clone()
@@ -178,11 +219,20 @@ fn Moving.follow(mut m: Moving) fails { Misplaced } {
 }
 /// Every part of the page in its place. Where a sentence can't be followed, `wrong` says why.
 pub fn Spec.placed(s: Spec) -> Placed {
-    let m = Moving { s: s.clone() }
+    let m = Moving { s: s.clone(), addresses: s.addresses() }
+    for _ in m.addresses { m.pages.push([]) }
     for i in 0..s.page.len() { if s.page[i].m.as_shown().is_some() { m.top.push(i) } }
     let wrong: Option<Misplaced> = .None
     try { m.follow()? } catch { Misplaced { n, why, hint } => { wrong = .Some(Misplaced { n, why, hint }) } }
-    Placed { header: m.header.clone(), parts: m.units(m.top), wrong }
+    let pages: Vec<Address> = []
+    let parts = m.units(m.top)
+    if !m.addresses.is_empty() {
+        let first = m.addresses.find_index({ a => a.at == "/" && a.thing.is_empty() })
+        // Without a sentence there is a first page all the same, if anything is left for it.
+        if first.is_none() && (!parts.is_empty() || (m.addresses.all { a => !a.thing.is_empty() })) { pages.push(Address { n: "", name: "", at: "/", parts: parts.clone() }) }
+        for i in 0..m.addresses.len() { pages.push(Address { parts: if first == Option.Some(i) { parts.clone() } else { m.units(m.pages[i]) }, ..m.addresses[i].clone() }) }
+    }
+    Placed { header: m.header.clone(), parts, wrong, pages, behind: m.behind.clone() }
 }
 /// The same parts without what holds them, in the order they are read, and with the sections among them, which have no place in `Spec.page`.
 fn Placed.flat(p: Placed) -> Vec<Unit> {
@@ -225,7 +275,8 @@ fn Reader.link(mut r: Reader, label: str) -> Meaning fails { Trouble } {
 /// "loans, the form to add a loan and the "Return" button in the header"
 fn Reader.put_on_page(mut r: Reader) -> Meaning fails { Trouble } {
     let what: Vec<Shown> = []
-    loop { what.push(r.on_page()?); if !r.also() { break } }
+    let its: Vec<bool> = []
+    loop { its.push(r.eat("its")); what.push(r.on_page()?); if !r.also() { break } }
     let spot: Spot = if r.eat("in header") { .Header }
         else if r.eat("in section") {
             r.eat("called")
@@ -236,7 +287,11 @@ fn Reader.put_on_page(mut r: Reader) -> Meaning fails { Trouble } {
         else if r.eat("beside each other") || r.eat("next to each other") { .Beside }
         else if r.eat("beside") || r.eat("next to") { let left: Vec<Shown> = [r.on_page()?]; left.append_move(what.clone()); what = left; .Beside }
         else if r.eat("below") || r.eat("under") { .Below { what: r.on_page()? } }
-        else { fail r.not("I can't put things there ${r.at()}", "They can go \"in the header\", \"in a section called \"…\"\", \"beside each other\" or \"below …\".") }
+        else if r.eat("on page") { r.which_page()? }
+        else if r.eat("behind") { let label = r.quoted("what the button says, in quotes")?; r.expect("button")?; .Behind { label } }
+        else { fail r.not("I can't put things there ${r.at()}", "They can go \"in the header\", \"in a section called \"…\"\", \"beside each other\", \"below …\", \"on the page \"…\"\" or \"behind a \"…\" button\".") }
+    if spot is .Of { thing } { for i in 0..what.len() { let x = r.on_page_of(what[i], its[i], thing)?; what[i] = x } }
+    else if its.contains(true) { fail r.not("I don't know whose this is", "\"Its\" is for the page of each of something: \"Put its comments on the page of each issue.\"") }
     .Put { what, spot }
 }
 /// Something the page shows, as the sentence that shows it calls it.
@@ -247,6 +302,7 @@ fn Reader.on_page(mut r: Reader) -> Shown fails { Trouble } {
         return if r.eat("button") { .Button { label: text } } else if r.eat("link") { .Link { label: text } } else { .Words { text } }
     }
     if r.eat("links to sections") { return .Links }
+    if r.eat("links to pages") { return .Pages }
     if r.peek(0) == "section" && r.i + 1 < r.toks.len() && r.toks[r.i + 1].quoted { r.i += 2; return .Section { title: r.toks[r.i - 1].raw.clone() } }
     let all: Vec<Shown> = []
     let names: Vec<str> = []
