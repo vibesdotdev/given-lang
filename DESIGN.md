@@ -164,7 +164,7 @@ at the number of the statement, which is "7", or "lanes 7" if it is from another
 |---|---|---|
 | TypeScript, Svelte | `refusal.value`, or the message of `Refused` | `refusal.statement`, or `statement` of `Refused` |
 | Blood | `why` of `Refused` | `statement` of `Refused` |
-| SQLite | the error. If that only says FOREIGN KEY, at the end of a transaction, `SELECT why, statement FROM given_refused` before `ROLLBACK` | the same, or `given_tells`, which has the statement for each `why` |
+| SQLite | the error. If that only says FOREIGN KEY, at the end of a transaction, someone was left signed in or a change half done: `SELECT why FROM given_refused` before `ROLLBACK` | `given_tells`, which has the statement for each `why` |
 | Postgres | the error | its constraint name: `statement 7` |
 | MySQL | the error, up to 128 characters and with a ? for characters of 4 bytes. All of it is in `@given_refused` | `@given_statement` |
 
@@ -277,6 +277,8 @@ the transaction.
 - What something points at has to be there first: a loan can't be added before its book in the same transaction.
 - If a row sets something off that changes a row the same statement was still to change, Postgres refuses the statement.
 - `TRUNCATE` tells nobody which rows go, so it is refused.
+- **SQLite** acts after each row and before the next, by triggers. What one sentence does to several rows, or a button, is one change: what is in `changes/`
+  puts a row in `given_change` and takes it out again. What something points at has to be there first here too.
 - **MySQL** doesn't let a trigger change the table it is on, so it can't act within a statement. It refuses the second row until
   `given_next()` or `given_finish()` has acted on the first, also when one statement changes both. Only that statement is refused: what was
   done before it stays until you finish or roll back. Rows that no sentence minds can be changed many at a time.
