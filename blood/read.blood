@@ -1479,9 +1479,10 @@ fn Reader.show(mut r: Reader) -> Vec<Meaning> fails { Trouble } {
     }
     let set = r.set_name()?
     r.expect("as")?
-    r.expect("list")?
+    let way = r.way()?
     let t = r.of(set)
     let fields: Vec<Column> = []
+    let title = ""
     if r.eat("with") {
         loop {
             r.any("their its")
@@ -1498,13 +1499,18 @@ fn Reader.show(mut r: Reader) -> Vec<Meaning> fails { Trouble } {
             } else {
                 let f = r.word("a field")?
                 if f != "id" { r.field(t, f, .Text)? }
-                fields.push(.Field { name: f })
+                if r.eat("as title") {
+                    if !title.is_empty() { fail r.not("$title is the title already", "Only one of them can be.") }
+                    if !names_it(r.spec.things[t], .Field { name: f.clone() }) { fail r.not("$f can't be the title, as it doesn't say which ${r.name(t)} it is", "A text, a choice or what it belongs to can.") }
+                    title = f.clone()
+                }
+                fields.push(.Field { name: f.clone() })
             }
             if r.starts_order() || !r.also() { break }
         }
     }
     let order: Option<Order> = if r.starts_order() { .Some(r.order(t)?) } else { .None }
-    [.Show { set, fields, order }]
+    [.Show { set, way, fields, title, order }]
 }
 /// "user with name and age", "active user with age"
 fn Reader.edit(mut r: Reader) -> Meaning fails { Trouble } {

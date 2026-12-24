@@ -106,8 +106,10 @@ window.given = (${given})(logic, ${JSON.stringify(names)}, () => { unmount(app);
   }
 }
 
-/** On this port, the page in the folder this was started in. `from`: where someone asked for it, as Svelte may be there. */
-export function main(names, port, from) {
+/** On this port, the page in the folder this was started in. `told`: a file with what the code calls everything. `from`: where someone asked for it, as
+ * Svelte may be there. */
+function main(port, told, from) {
+  const names = JSON.parse(read(told))
   const dir = process.cwd()
   process.stdin.on('end', () => process.exit()).resume() // whoever started this is gone
   const svelte = anywhere('svelte', dir, from)
@@ -119,3 +121,5 @@ export function main(names, port, from) {
     try { const given = give(new URL(asked.url, 'http://x').pathname); if (given) say(200, ...given); else say(404, 'text/plain', '') } catch (e) { say(500, 'text/plain', e.message) }
   }).listen(port, '127.0.0.1')
 }
+
+main(...process.argv.slice(2))

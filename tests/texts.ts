@@ -178,7 +178,7 @@ The page is about "Ψωμί, 寿司 & <שלום> {x} \${y}".
 Show "Ça va? שלום עולם 👩‍👩‍👧 <b>fett</b> & {nicht} \${so} $x \`ah\` \\ 'ja'".
 Show the number of hot dishes.
 Show dishes as a list with title, course and the number of notes.
-Show notes as a list with text.
+Show notes as cards with text.
 Show a form to add a dish with title and course.
 Show a "Größe ändern 👩‍👩‍👧" button to add a dish with title equals "Ελιά ñ ß {x} <b> $1".
 Show a "→ 🧹" button to remove notes.
