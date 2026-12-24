@@ -366,7 +366,7 @@ fn Reader.known(r: Reader, t: u64, name: str) -> Option<Field> fails { Trouble }
     if x.field(name) is .Some(f) { return .Some(f) }
     if !x.inferred {
         let has = if x.fields.is_empty() { "nothing yet" } else { names_of(x.fields) }
-        fail r.not("${an(x.name)} has no \"$name\"", "It has: $has. To add one, append \"A ${x.name} has a $name.\"")
+        fail r.not("${an(x.name)} has no \"$name\"", "It has: $has. To add one, append \"${capital(an(x.name))} has ${an(name)}.\"")
     }
     .None
 }
@@ -470,7 +470,10 @@ fn Reader.check_value(mut r: Reader, f: Field, v: Value, who: Option<u64>) fails
     if v is .Its(field) { let t = if r.same { r.row } else { who }; if field != "id" && t is .Some(i) { if r.known(i, field)? is .None { r.gains(i, Field { name: field.clone(), ..f.clone() })? } } } // it has one too, of the same kind
     let kind: Option<Field> = match v {
         .Calc { of } => r.kind(of, who)
-        .Its { field } => { let t = if r.same { r.row } else { who }; if field != "id" && t is .Some(i) { r.spec.things[i].field(field) } else { .None } }
+        .Its { field } => {
+            let t = if r.same { r.row } else { who }
+            if t is .Some(i) { if field != "id" { r.spec.things[i].field(field) } else if f.kind == .Ref { .Some(Field { name: "", kind: .Ref, to: r.name(i) }) } else { .None } } else { .None }
+        }
         _ => .None
     }
     let said = if f.kind == .Ref { f.to.clone() } else { kind_name(f.kind) }
@@ -858,8 +861,10 @@ fn Reader.compare(mut r: Reader, t: u64, who: Option<u64>) -> Pred fails { Troub
     let op = r.how()?
     let value = r.value(who, r.spec.things[t].field(name))?
     r.ordered(op, if name == "id" { .Some(Field { name: "id", kind: .Ref, to: r.name(t) }) } else { r.spec.things[t].field(name) })?
-    if name == "id" { if value is .Lit(x) { if !(x is .Number(_)) { fail r.not("id can't be ${show_lit(x)}", "It is a number.") } } }
-    else { r.fits(t, name, value, who)? }
+    if name == "id" {
+        if value is .Its(field) { let i = if r.same { r.row } else { who }; if field != "id" && i is .Some(at) { if r.known(at, field)? is .None { r.gains(at, Field { name: field.clone(), kind: .Ref, to: r.name(t) })? } } } // or a slip in its name would find nothing, and say nothing
+        if value is .Lit(x) { if !(x is .Number(_)) { fail r.not("id can't be ${show_lit(x)}", "It is a number.") } }
+    } else { r.fits(t, name, value, who)? }
     .Two { field: name, op, value }
 }
 /// Can this field hold this? If nobody said what the field is, this does.

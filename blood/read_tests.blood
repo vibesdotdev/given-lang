@@ -71,6 +71,14 @@ test "nothing is called by a word that a sentence needs for itself" {
     }
     assert refused("An order has a grade of grade-a or grade-b.\n").is_empty()
 }
+test "what is not there, or is another thing, is not looked for in silence" {
+    let shop = "A line has a name.\nA product has a stock number.\nAn order belongs to a product and has a quantity number.\n"
+    assert refused("${shop}Whenever an order is added, decrease stock of products with id equals that order's prodct by that order's quantity.\n") == "an order has no \"prodct\""
+    assert refused("${shop}Whenever a line is added, remove orders with product equals that line.\n") == "product is a product, and this is a line"
+    assert refused("${shop}Get lines where the number of orders with product equals their id is at least 2 as big lines.\n") == "product is a product, and this is a line"
+    assert refused("${shop}Whenever an order is added, decrease stock of products with id equals that order's product by that order's quantity.\n").is_empty()
+    assert refused("${shop}Whenever a product is removed, remove orders with product equals that product.\n").is_empty()
+}
 test "a set can be called group A" {
     let s = read([File { path: "/app.given", text: "A user has a team number.\nGet users with team equals 1 as group A.\nShow group A as a list with team.\n" }], "/app.given", [])?
     assert s.written(s.now(), Look {}).contains("as group A.")
