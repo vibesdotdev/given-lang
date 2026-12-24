@@ -85,6 +85,27 @@ fn Telling.way(d: Telling, set: str, said: str) -> str { let way = said.clone();
 fn Telling.id_of(d: Telling, title: str) -> str { d.ids[d.titles.find_index({ t => t == title }) ?? 0].clone() }
 /// What it does can't be undone.
 fn Button.only_removes(b: Button) -> bool { !b.does.is_empty() && !(b.does.any { e => !(e is .Remove { .. }) }) }
+/// What is so of one of these when its button would change nothing: all that the button does is set a flag or a choice of that one, to what
+/// it is already. Then a page can have it off. Not for a number: whoever misses a card at level 0 still wants to say so.
+fn Spec.idle_fact(s: Spec, b: Button) -> given.patterns.Fact {
+    let out: Vec<given.patterns.Fact> = []
+    for x in b.settles(s) { if s.field_fact(x.0, x.1) is .Of(of) { let all = of.clone(); all.push(("value", lit_fact(x.2))); out.push(.Of(all)) } }
+    if out.is_empty() { NO } else { .Many(out) }
+}
+fn Button.settles(b: Button, s: Spec) -> Vec<(Thing, Field, Lit)> {
+    let out: Vec<(Thing, Field, Lit)> = []
+    let .Some(set) = b.set else { return out }
+    let t = s.table(set)
+    let that: Vec<Pred> = [.Two { field: "id", op: .Eq, value: .Its { field: "id" } }]
+    for e in b.does {
+        let .Set { which, field, value, how } = e else { return [] }
+        let .Lit { value: to } = value else { return [] }
+        let f = field_in(t, field)
+        if how != .To || which.so != that || s.table(which.from).name != t.name || (f.kind != .Flag && f.kind != .Choice) || (out.any { x => x.1.name == field }) { return [] }
+        out.push((t.clone(), f, to.clone()))
+    }
+    out
+}
 /// A button or a link, and nothing for the rest.
 fn Telling.pressed(d: Telling, at: u64) -> Option<given.patterns.Fact> {
     let n = d.s.page[at].n.clone()
@@ -216,7 +237,7 @@ fn Spec.controls_fact(s: Spec, t: Thing, set: str, page: bool, mut said: Vec<Mea
         if s.table(of).name != t.name || (!page && s.is_alone(t, b)) { continue }
         said.push(.Button { m: b.clone() })
         if of != set && of != t.plural { onlys.push(of.clone()) }
-        controls.push(.Of([("kind", fact("press")), ("label", fact(b.label)), ("button", s.button_fact(i)), ("removes", .Yes(b.only_removes())), ("only", s.only_fact(of, set, t))]))
+        controls.push(.Of([("kind", fact("press")), ("label", fact(b.label)), ("button", s.button_fact(i)), ("removes", .Yes(b.only_removes())), ("idle", s.idle_fact(b)), ("only", s.only_fact(of, set, t))]))
     }
     controls
 }

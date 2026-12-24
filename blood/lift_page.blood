@@ -319,13 +319,30 @@ fn Lifter.element(mut l: Lifter, p: u64, id: u32, name: str, e: runes.template.E
     for x in inside { if l.pages[p].c.node(x).data is .Text(_) { label.push(std.text.from_utf8_lossy(l.pages[p].c.data(x))) } }
     label = std.text.trim(label)
     let does = l.handler(p, e.attributes, "onclick")
+    // onclick={x ? undefined : () => …} with aria-disabled={x} is a button that is off when it would change nothing.
+    let off = ""
+    if does != 0 {
+        let c = l.node(l.bare(does))
+        let told = l.handler(p, e.attributes, "aria-disabled")
+        if c.kind == .Conditional && told != 0 { if l.words(c.a) == l.words(told) && l.words(c.b) == "undefined" { does = c.c; off = l.words(told) } }
+    }
     if l.short(does) is .Some(a) { if l.call(l.bare(a.body)) is .Some(c) {
         let called = l.name(c.0)
-        for b in l.buttons { if b.0 == called && !called.is_empty() { if b.1.set.is_none() { l.meanings.push(.Button { m: b.1.clone() }) }; return true } }
+        for b in l.buttons { if b.0 == called && !called.is_empty() { l.off_when(start, label, b.1, off, row); if b.1.set.is_none() { l.meanings.push(.Button { m: b.1.clone() }) }; return true } }
     } }
-    if row is .Some(r) { if !label.is_empty() { if l.click(does, r) is .Some(all) { if !all.is_empty() { l.meanings.push(.Button { m: Button { label, set: .Some(r.within.clone()), does: all.clone() } }); return true } } } }
+    if row is .Some(r) { if !label.is_empty() { if l.click(does, r) is .Some(all) { if !all.is_empty() { let b = Button { label: label.clone(), set: .Some(r.within.clone()), does: all.clone() }; l.off_when(start, label, b, off, row); l.meanings.push(.Button { m: move b }); return true } } } }
     l.missed(start, "the \"$label\" button")
     true
+}
+/// A button that is off where it would change nothing is as any page has it. One that is off for another reason is more than its sentence says.
+fn Lifter.off_when(mut l: Lifter, at: u32, label: str, b: Button, off: str, row: Option<Row>) {
+    if off.is_empty() { return }
+    let so: Vec<str> = []
+    if row is .Some(r) { for e in b.does { if e is .Set { field, value, .. } { if value is .Lit { value: to } {
+        let its = "${r.name}.${(l.shapes[r.set.shape].codes.find { c => c.1 == field } ?? (field.clone(), field.clone())).0}"
+        so.push(match to { .Flag { value: yes } => if yes { its } else { "$its === false" }, .Number { value: n } => "$its === $n", .Text { value: text } => "$its === '$text'" })
+    } } } }
+    if so.len() != b.does.len() || std.text.join(so, " && ") != off.replace("\"", "'") { l.missed(at, "when the \"$label\" button is off: ${in_short(off, 80)}") }
 }
 /// The field in `users.set((other) => other.id === user.id, { name: …`
 fn changed_by(code: str) -> Option<str> {

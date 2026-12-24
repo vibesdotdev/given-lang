@@ -36,7 +36,7 @@ struct WantedBox { kind: Kind, label: str, value: str, options: Vec<str>, blank:
 /// What can be looked for in a list. `at` is what its boxes are called together, `clear` whether all of it can be let go of, and `more` the
 /// button for what isn't shown yet.
 struct Asks { at: str = "", boxes: Vec<WantedBox> = [], clear: bool = false, more: str = "" }
-struct WantedLine { name: str, columns: Vec<(str, Vec<str>)>, boxes: Vec<WantedBox>, buttons: Vec<str>, marks: Vec<(str, bool)> = [] } // marks: a word that some lines have, and whether this one does
+struct WantedLine { name: str, columns: Vec<(str, Vec<str>)>, boxes: Vec<WantedBox>, buttons: Vec<str>, marks: Vec<(str, bool)> = [], idle: Vec<str> = [] } // marks: a word that some lines have, and whether this one does. idle: the buttons that would change nothing here, which may be off
 
 /// 1234 is also 1,234 and 1 234, and a minus can be a real one. None at all is anything: more than a page can count to exactly.
 fn ways_of_number(n: i64) -> Vec<str> {
@@ -469,7 +469,7 @@ fn OnPage.line(mut x: OnPage, row: u64, want: WantedLine, title: str, facts: Vec
     for b in want.boxes { if x.box(row, b) is .Some(why) { return .Some(why) } }
     for b in want.buttons {
         let .Some(i) = x.named(span(row, x.stop[row]).filter { i => x.all[i].kind == .Press && !x.used[i] && x.under(i, row) }, b) else { return .Some("there should be a button \"$b\"") }
-        if x.all[i].off { return .Some("the button \"$b\" can't be pressed") }
+        if x.all[i].off && !want.idle.contains(b) { return .Some("the button \"$b\" can't be pressed") }
         x.used[i] = true
     }
     for i in row..x.stop[row] { if x.under(i, row) && !x.used[i] && !x.all[i].off {

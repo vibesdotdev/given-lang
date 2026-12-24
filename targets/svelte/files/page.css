@@ -96,6 +96,8 @@
   button, input, select { box-sizing: border-box; min-height: 2.5rem; min-width: 0; max-width: 100%; border: 1px solid var(--edge); border-radius: var(--corner); padding: .375rem .75rem; background: var(--paper); color: var(--ink); font: inherit; }
   button { background: var(--button); cursor: pointer; }
   button:hover { border-color: currentColor; }
+  /* It would change nothing now. */
+  button[aria-disabled='true'] { background: none; border-color: var(--line); color: var(--quiet); cursor: default; }
   form button { background: var(--strong); border-color: var(--strong-edge); color: var(--on-strong); font-weight: 600; }
   /* A colour that means something: in a word, and on what the line is about. With several, that has the first one's. */
   .mark { --is: var(--grey); display: inline-block; flex: none; padding: 0 .5em; border-radius: calc(var(--corner) * .75); background: var(--is); color: var(--paper); font: 600 .75rem/1.6 var(--type); vertical-align: .125em; white-space: nowrap; }

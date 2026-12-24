@@ -707,6 +707,25 @@ pub fn Machine.step_and_ids(m: Machine, before: World, a: Change, order: Vec<u64
     real.gone = []
     (m.over_with(before, a, world, fired, together), move real)
 }
+/// Would this button change nothing for this one, as all it does is set what is so already?
+pub fn Machine.idle(m: Machine, w: World, button: u64, id: u64) -> bool {
+    let b: view Button = m.buttons[button]
+    let .Some(set) = b.set else { return false }
+    let table = m.base(set)
+    let .Some(mine) = w.find(m, table, id) else { return false }
+    let it: Lit = .One { set: table, at: mine }
+    for d in b.does {
+        let .Set { which, field, value } = d else { return false }
+        let of = m.base(which.set)
+        let env = m.env()
+        for at in m.members(w, which, it) {
+            env[0] = .One { set: of, at }
+            env[1] = it
+            if w.get(m, of, at, field) != m.work(w, value, mut env) { return false }
+        }
+    }
+    !b.does.is_empty()
+}
 /// How things are once a change is over.
 priv fn Machine.over_with(m: Machine, before: World, a: Change, now: World, fired: Vec<u64>, together: (u64, u64)) -> Outcome {
     if m.most == ANY { let same = now.clone(); same.gone = []; return .Ok { world: move same, fired: fired.clone(), together } }

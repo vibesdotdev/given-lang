@@ -756,8 +756,8 @@ async function walk(tab, steps, trouble) {
   const ready = async (place) => (await tab.evaluateHandle((p) => look.ready(p), place)).asElement()
   const does = {
     press: async ([place, keys]) => { const e = await ready(place); if (!e) throw new Error(`"${place.press}" can't be pressed.`); await press(e, keys) },
-    // A button that can't be pressed is one way to not send something.
-    try: async ([place]) => { const e = await ready(place); if (e) await press(e) },
+    // A button that can't be pressed is one way to not send something, or to say that it would change nothing.
+    try: async ([place, keys]) => { const e = await ready(place); if (e) await press(e, keys) },
     tick: async ([place, on, keys]) => {
       const e = await hand(place)
       const is = () => tab.evaluate((p) => look.on(p), place)
@@ -994,7 +994,7 @@ DELIMITER ;
 pub struct Released { name: str, version: str, can: str, on: str, sha256: str }
 pub fn released() -> Vec<Released> {
     [
-        Released { name: "svelte", version: "0.2.0", can: "rules pages finding looks running hiding", on: "typescript", sha256: "bb974e10175d82d987f73e504988c926591a7f8d5e05d2f30f7d7396db0471d8" },
+        Released { name: "svelte", version: "0.2.0", can: "rules pages finding looks running hiding", on: "typescript", sha256: "41ff9d4e064d38a9afd08e132bd162cbb62d04b9f26d6168937002d7b6e2762c" },
         Released { name: "typescript", version: "0.1.0", can: "rules keeping hiding serving asking", on: "", sha256: "072a5bde7cadf5ad5bce93e5fa89a2df37cecf93eb152ac31fa434cc23440790" }
     ]
 }

@@ -203,7 +203,11 @@ fn Screen.lines(x: Screen, w: given.World, l: Listed) -> Vec<WantedLine> {
         for c in columns.slice(if named { 1 } else { 0 }, columns.len()) { line.columns.push((heading(match c { .Field { name } => name.clone(), .Count { set, .. } => x.spec.counted(set) }), x.ways(w, l.table, at, c))) }
         for c in x.controls(w, l.table, w.id(x.m, l.table, at)) { match c {
             .Box { field } => line.boxes.push(x.box(w, l.table, field, w.get(x.m, l.table, at, field), false))
-            .Button { button } => line.buttons.push(as_shown(x.m.buttons[button].label))
+            .Button { button } => {
+                let label = as_shown(x.m.buttons[button].label)
+                if x.m.idle(w, button, w.id(x.m, l.table, at)) { line.idle.push(label.clone()) }
+                line.buttons.push(move label)
+            }
             .Edit { edit } => line.buttons.push(x.edits()[edit].label.clone())
         } }
         for p in x.spec.page { if p.m is .Mark { set, .. } { if x.spec.of(set) == Option.Some(l.table) {
@@ -327,6 +331,8 @@ struct Tried { world: given.World, action: given.Change, by: By = .Under, apart:
 /// What it leads to, or the statement that refuses it.
 enum Ends { Ok { world: given.World }, Refused { n: u64 } }
 
+fn Tried.is_idle(d: Tried, m: given.Machine) -> bool { if d.action is .Press { button, id } { m.idle(d.world, button, id) } else { false } }
+
 /// Every way a person could do this on the page, such as in each list that has a button for it.
 fn Screen.by_hand(mut x: Screen, w: given.World, a: given.Change) -> Vec<Tried> {
     let (e, seen): (Screen, given.World) = x.eyes(w)
@@ -426,7 +432,7 @@ fn Screen.plan(mut x: Screen, cases: Vec<(given.World, given.Change)>, most: u64
         for d in doings {
             let place = match d.by { .List { list, control, .. } => if control is .Edit { edit } { "$list form $edit" } else { "$list" }, .Form { form, .. } => "$form", .Alone { .. } => "0", .Under => "" }
             match x.m.step(d.world, d.action, order, false) {
-                .Ok { world, .. } => { let y = d.clone(); y.ends = .Ok { world: world.clone() }; y.kind = "${d.action.kind()} $place"; all.push(move y) }
+                .Ok { world, .. } => { let y = d.clone(); y.ends = .Ok { world: world.clone() }; y.kind = "${d.action.kind()} $place${if d.is_idle(x.m) { " idle" } else { "" }}"; all.push(move y) }
                 .Refused { n, .. } => { let y = d.clone(); y.ends = .Refused { n }; y.kind = "${d.action.kind()} $place $n"; all.push(move y) }
                 _ => {}
             }
@@ -577,7 +583,11 @@ fn Walk.hand(mut k: Walk, x: Screen, d: Tried) {
         }
         .List { list, row, control } => {
             let p = x.in_list(list, row)
-            if control is .Button { button } { k.press(p.pressed(as_shown(x.m.buttons[button].label)), d.keys); return }
+            if control is .Button { button } {
+                let it = p.pressed(as_shown(x.m.buttons[button].label))
+                if d.is_idle(x.m) { k.start("try"); k.at(it); k.j.flag(d.keys); k.end() } else { k.press(it, d.keys) } // one that would change nothing may be off
+                return
+            }
             let .Set { set, id, with } = d.action else { return }
             if control is .Edit { edit } {
                 let e = x.edits()[edit].clone()

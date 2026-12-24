@@ -56,7 +56,11 @@ fn Seam.beside(mut x: Seam, t: Thing, shown: str) {
         .Edit { set, fields } => if s.table(set).name == t.name { for f in fields { x.box(t, shown, set, f) } }
         _ => {}
     } } } }
-    for i in 0..s.buttons.len() { if s.buttons[i].m.set is .Some(of) { if s.table(of).name == t.name { if of != t.plural { x.list(of) }; x.press(i) } } }
+    for i in 0..s.buttons.len() { if s.buttons[i].m.set is .Some(of) { if s.table(of).name == t.name { 
+        if of != t.plural { x.list(of) }
+        for y in s.buttons[i].m.settles(s) { x.read(shown, y.1.name) }
+        x.press(i)
+    } } }
 }
 fn Seam.box(mut x: Seam, t: Thing, shown: str, set: str, field: str) {
     x.read(shown, field) // and not of all there are, as only those shown may leave the server

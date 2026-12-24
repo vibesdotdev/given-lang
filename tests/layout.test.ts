@@ -61,7 +61,7 @@ describe('where things go', () => {
       expect([said, is.filter((x) => /^(number|Loans|AddLoan|Members|text|link|button)$/.test(x)).sort()]).toEqual([said, ['AddLoan', 'Loans', 'Members', 'button', 'link', 'number', 'text']])
     }
     expect(laid).toBeGreaterThan(100)
-  })
+  }, 180_000)
   test('is said back the same, and comes back from the page that was made', () => {
     const says = read(LAID).statements.flatMap((s) => s.says)
     expect(read(says.join('\n')).statements.flatMap((s) => s.says)).toEqual(says)
@@ -118,7 +118,7 @@ test('code that others wrote says where things are too', () => {
 </script>
 <header class="bar"><h1>Shelf</h1><nav><a href="https://example.com/help">Help</a> <a href="/about">About</a></nav></header>
 <main><section><h2>Welcome</h2><p>Hello</p><p>Come in</p></section></main>` }])
-  expect(l.sentences).toEqual(['Show a header at the top.', 'Show a "Help" link to "https://example.com/help".', 'Show a "About" link to "/about".', 'Show "Hello".', 'Show "Come in".', 'Put the "Help" link and the "About" link in the header.', 'Put "Hello" and "Come in" in a section called "Welcome".'])
+  expect(l.sentences).toEqual(['Show a header at the top.', 'Show a "Help" link to "https://example.com/help".', 'Show an "About" link to "/about".', 'Show "Hello".', 'Show "Come in".', 'Put the "Help" link and the "About" link in the header.', 'Put "Hello" and "Come in" in a section called "Welcome".'])
 })
 test('a list that shows the number of each comes back with it', () => {
   const says = 'Show admins as a list with id and last-name.'

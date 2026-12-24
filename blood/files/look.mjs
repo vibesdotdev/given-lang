@@ -751,8 +751,8 @@ async function walk(tab, steps, trouble) {
   const ready = async (place) => (await tab.evaluateHandle((p) => look.ready(p), place)).asElement()
   const does = {
     press: async ([place, keys]) => { const e = await ready(place); if (!e) throw new Error(`"${place.press}" can't be pressed.`); await press(e, keys) },
-    // A button that can't be pressed is one way to not send something.
-    try: async ([place]) => { const e = await ready(place); if (e) await press(e) },
+    // A button that can't be pressed is one way to not send something, or to say that it would change nothing.
+    try: async ([place, keys]) => { const e = await ready(place); if (e) await press(e, keys) },
     tick: async ([place, on, keys]) => {
       const e = await hand(place)
       const is = () => tab.evaluate((p) => look.on(p), place)

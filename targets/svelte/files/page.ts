@@ -7,11 +7,18 @@ export function why(place: HTMLElement) {
   return refusal.subscribe((text) => place.replaceChildren(...(text ? [text] : [])))
 }
 
-// The page's language, and in it the way of whoever reads it: 2 Mar 2026 in Britain, Mar 2, 2026 in America.
-const spoken = document.documentElement.lang || 'en'
-const days = new Intl.DateTimeFormat(navigator.languages.find((x) => x.split('-')[0] === spoken) ?? spoken, { dateStyle: 'medium', timeZone: 'UTC' })
-/** A day as people write it: 2026-03-02 is 2 Mar 2026. */
-export const inWords = (day: string) => days.format(new Date(`${day}T00:00Z`))
+let days: Intl.DateTimeFormat | undefined
+/**
+ * A day in the page's language, the way whoever reads it writes one there: 2026-03-02 is 2 Mar 2026 in Britain, and Mar 2, 2026 in America.
+ * A server can't know who reads it, so what it writes stays 2026-03-02.
+ */
+export function inWords(day: string) {
+  if (typeof document === 'undefined') return day
+  const spoken = document.documentElement.lang || 'en'
+  days ??= new Intl.DateTimeFormat(navigator.languages.find((x) => x.split('-')[0] === spoken.split('-')[0]) ?? spoken, { dateStyle: 'medium', timeZone: 'UTC' })
+  const at = new Date(`${day}T00:00Z`)
+  return Number.isNaN(at.getTime()) ? day : days.format(at)
+}
 
 const CONTROLS = 'button, input, select'
 
