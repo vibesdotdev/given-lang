@@ -21,11 +21,16 @@ export const does = (spec: Spec): unknown => {
   const named = (x: unknown): unknown => { const seen: string[] = []; return JSON.parse(canonical(x).replace(/"x\d+"/g, (v: string) => { if (!seen.includes(v)) seen.push(v); return `"v${seen.indexOf(v)}"` })) }
   const bare = <T extends object>(xs: T[]) => xs.map((x) => canonical(named(plain({ ...x, n: 0 }))))
   const first = (kind: string) => ({ head: 0, header: 1, page: 1.5, 'page of': 1.5, put: 3 })[kind] ?? 2 // these say the same wherever they are among the rest
+  // What is looked for in a list is part of that list, so it says the same wherever it is among the rest, and `now` puts it there. Among those
+  // of one list the order stays, as they are named in that order above it. tests/find.test.ts builds both orders and compares.
+  const isLooking = (p: { kind: string }) => ['search', 'filter', 'sort', 'at a time'].includes(p.kind)
+  const looking = page.filter(isLooking) as unknown as { set: string }[]
   return {
     ...rest, rules: bare(rest.rules), everys: bare(rest.everys), refuses: bare(rest.refuses),
     things: things.map((t) => canonical({ ...t, fields: t.fields.map(canonical).sort() })).sort(),
     ...Object.fromEntries(Object.entries({ sets, ones, numbers, guards, promises, buttons, outsides }).map(([k, xs]) => [k, bare(xs as object[]).sort()])),
-    page: [...page].sort((a, b) => first(a.kind) - first(b.kind)).map((p) => (p.kind === 'button' ? canonical({ ...buttons[p.button as number], n: 0 }) : canonical(p))),
+    looking: looking.toSorted((a, b) => (a.set < b.set ? -1 : a.set > b.set ? 1 : 0)).map(canonical),
+    page: [...page].filter((p) => !isLooking(p)).sort((a, b) => first(a.kind) - first(b.kind)).map((p) => (p.kind === 'button' ? canonical({ ...buttons[p.button as number], n: 0 }) : canonical(p))),
   }
 }
 const attempt = (text: string, files: Files, path: string) => { try { return readIn({ ...files, [path]: text }, path, { clear: true }) } catch (e) { if (e instanceof ReadError) return; throw e } }
