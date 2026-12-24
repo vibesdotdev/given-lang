@@ -18,6 +18,14 @@ export const as = <R>(_id: number, work: () => R): R => work()
 export const asking = (): number => 0
 «end»
 
+/** The same list or number, with only what whoever is asking may see. */
+«if logic.sees»
+export { seen, seenNumber } from './seen'
+«else»
+export const seen = (all: Rows<any>): Rows<any> => all
+export const seenNumber = (all: { value: number }): { value: number } => all
+«end»
+
 /** Everything there is, all of which is kept. */
 export const kept: { name: string; table: Table<any>; single?: true; fields: Field[] }[] = [
   «each t in logic.things»
@@ -33,10 +41,14 @@ export const lists: List[] = [
   «end»
 ]
 export const sets: [name: string, set: Rows<any>][] = [«each s in seam.sets»[«quoted s.name», «show s as list»]«between», «end»]
-export const numbers: [name: string, number: { value: number }][] = [«each n in seam.numbers»[«quoted n.name», «show n as number»]«between», «end»]
+export const numbers: [name: string, number: any][] = [«each n in seam.numbers»[«quoted n.name», «show n as number»]«between», «end»]
 
+/** How many there are for each thing that they belong to, where everyone may know that. */
+export const counts: { name: string; set: Rows<any>; by: Field }[] = [«each c in seam.counts»{ name: «quoted c.set.name», set: «show c.set as list», by: «show c.by as source-field» }«between», «end»]
+
+// Nothing that a sentence names is called "the …", so these names are free.
 /** Lists that are shown some at a time. Someone looks for something in them here, and is only sent what is on the screen. */
-export const parts: ({ name: string; list: string; set: Rows<any> } & Part)[] = [
+export const theParts: ({ name: string; list: string; set: Rows<any> } & Part)[] = [
   «each p in seam.parts»
   {
     name: «quoted p.at», list: «quoted p.all.name», set: «show p.list as list»,«if p.of» of: «quoted camel p.of.by»,«end»
@@ -47,9 +59,9 @@ export const parts: ({ name: string; list: string; set: Rows<any> } & Part)[] = 
   «end»
 ]
 /** Each of these has a page of its own, by what is in this field. */
-export const ones: { list: string; by: string }[] = [«each o in seam.ones»{ list: «quoted o.list.name», by: «quoted camel o.by» }«between», «end»]
+export const theOnes: { list: string; by: string }[] = [«each o in seam.ones»{ list: «quoted o.list.name», by: «quoted camel o.by» }«between», «end»]
 /** Of these, only what belongs to something that is sent goes with it. `own`: only what belongs to the one whose page is open. */
-export const near: { list: string; set: Rows<any>; by: string; to: string; own: boolean }[] = [
+export const theNear: { list: string; set: Rows<any>; by: string; to: string; own: boolean }[] = [
   «each n in seam.near»
   { list: «quoted n.all.name», set: «show n.list as list», by: «quoted camel n.by», to: «quoted n.to.name», own: «if n.own»true«else»false«end» },
   «end»

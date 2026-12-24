@@ -2,7 +2,7 @@
 // until nothing more happens. If anything refuses, the whole change is undone.
 
 export type Row = { id: number }
-type Snapshot = Map<Table<any>, Row[]>
+export type Snapshot = Map<Table<any>, Row[]>
 
 /** A sentence said no. The message is for whoever asked, and `statement` is the number of the sentence, as "7" or "accounts 7". */
 export class Refused extends Error {
@@ -12,6 +12,9 @@ export class Refused extends Error {
 const LIMIT = 1000
 /** From here on numbers are no longer exact, so nothing that gets there can be kept. */
 const TOO_BIG = 'That makes a number too big to go on with.'
+const NOT_WHOLE = 'Numbers here are whole, such as 1 or 2.'
+/** Why this can't be kept as a number, or nothing if it can. */
+export const unkept = (x: unknown): string => (Number.isSafeInteger(x) ? '' : typeof x === 'number' && Math.abs(x) > Number.MAX_SAFE_INTEGER ? TOO_BIG : NOT_WHOLE)
 
 const tables: Table<any>[] = []
 const reactions: { set: Rows<any>; on: 'gains' | 'loses'; run: (it: any) => void }[] = []
@@ -41,6 +44,8 @@ export abstract class Live<V> {
 
 export abstract class Rows<T extends Row> extends Live<T[]> {
   abstract get rows(): T[]
+  /** What these are some of. */
+  abstract get table(): Table<T>
   protected now() { return this.rows }
   /** Is this one of them? With a field: does any of them belong to it? */
   has(id: number, field: string = 'id'): boolean { return this.rows.some((r) => (r as Record<string, unknown>)[field] === id) }
@@ -55,6 +60,7 @@ export class Table<T extends Row> extends Rows<T> {
   readonly name: string
   readonly blank: Omit<T, 'id'>
   readonly start: T[]
+  get table() { return this }
   constructor(name: string, blank: Omit<T, 'id'>, start: T[]) { super(); this.name = name; this.blank = blank; this.rows = this.start = start; tables.push(this) }
   add(...all: Partial<T>[]): void {
     change(() => {
@@ -93,13 +99,14 @@ class View<T extends Row> extends Rows<T> {
   private of: Rows<T>
   private where: (row: T) => boolean
   constructor(of: Rows<T>, where: (row: T) => boolean) { super(); this.of = of; this.where = where }
-  get rows(): T[] { return this.of.rows.filter(this.where) }
+  get table() { return this.of.table }
+  get rows(): T[] { const so = inside.known?.get(this); return so ? this.table.rows.filter((r) => so.has(r.id)) : this.of.rows.filter(this.where) }
 }
 class Total<T extends Row> extends Live<number> {
   private of: Rows<T>
   private each: (row: T) => number
   constructor(of: Rows<T>, each: (row: T) => number) { super(); this.of = of; this.each = each; totals.push(this) }
-  get value(): number { return this.of.rows.reduce((sum, r) => sum + this.each(r), 0) }
+  get value(): number { return this.of.rows.reduce((sum, r) => sum + (this.each(r) || 0), 0) }
   protected now() { return this.value }
 }
 class Why extends Live<string> {
@@ -122,8 +129,8 @@ const known = <T extends object>(values: T): T => Object.fromEntries(Object.entr
 /** Whoever is asking for a change. Until someone is signed in, and once they no longer exist, that is nobody. */
 class Me<T extends Row> extends Live<T | undefined> {
   private who = 0
-  private of: Table<T>
-  constructor(of: Table<T>) { super(); this.of = of }
+  readonly of: Table<T>
+  constructor(of: Table<T>) { super(); this.of = of; inside.asking = this }
   protected now() { return this.of.get(this.who) }
   /** Whoever it is, or undefined for nobody. */
   get one(): T | undefined { return this.now() }
@@ -226,7 +233,7 @@ function ask() {
         else console.error(`${o.by}, question ${q.id}:`, why)
       }
       const late = o.after === undefined ? undefined : setTimeout(() => waiting() && failed('no answer in time'), o.after * 1000)
-      Promise.resolve().then(() => handle(q)).then((said) => { if (waiting()) o.reply(q.id, said) }).catch(failed).finally(() => clearTimeout(late))
+      Promise.resolve().then(() => handle(inside.sent(o.by, o.table, q))).then((said) => { if (waiting()) o.reply(q.id, said) }).catch(failed).finally(() => clearTimeout(late))
     }
   }
 }
@@ -247,6 +254,10 @@ function during<R>(s: Snapshot, look: () => R): R {
   restore(s)
   try { return look() } finally { restore(now) }
 }
+
+/** For seen.ts, which works out what there is for one person. `known`: what is in a set that everyone may know. */
+export const inside: { tables: Table<any>[]; links: typeof links; asking?: { id: number; of: Table<any> }; known?: Map<Rows<any>, Set<number>>; during: typeof during; sent: <T extends Row>(by: string, table: Table<any>, row: T) => T } =
+  { tables, links, during, sent: (_by, _table, row) => row }
 
 // ---- keeping things somewhere
 
@@ -425,9 +436,10 @@ function once(work: () => void, arriving?: Arriving, here = false, dry?: (start:
       const old = during(start, wrong)
       if (wrong().some((x) => !old.some((y) => y.id === x.id))) throw new Refused(why, statement)
     }
-    const exact = (x: unknown) => typeof x !== 'number' || Number.isSafeInteger(x)
     const old = new Set([...start.values()].flat())
-    if (tables.some((t) => t.rows.some((r) => !old.has(r) && !Object.values(r).every(exact))) || !totals.every((t) => exact(t.value))) throw new Refused(TOO_BIG)
+    // Also what isn't a number where one belongs, as code that isn't TypeScript can say.
+    const made = tables.flatMap((t) => t.rows.filter((r) => !old.has(r)).flatMap((r) => Object.entries(r).filter(([k, x]) => typeof x === 'number' || typeof t.blank[k as never] === 'number').map(([, x]) => x)))
+    for (const x of [...made, ...totals.map((t) => t.value)]) if (unkept(x)) throw new Refused(unkept(x))
     if (dry) { dry(start); throw DRY }
     store(came)
     if (here) for (const [t, all] of missing(start)) gone.set(t, new Set([...(gone.get(t) ?? []), ...all]))

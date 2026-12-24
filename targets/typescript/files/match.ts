@@ -12,14 +12,17 @@ export function has(words: string[], ...texts: (string | number | undefined)[]) 
   return words.every((w) => all.some((x) => x.includes(w)))
 }
 /** Is it what was chosen, if anything was? */
-export const is = (chosen: string, x: string | number | boolean) => !chosen || chosen === (typeof x === 'boolean' ? (x ? 'yes' : 'no') : String(x))
+export const is = (chosen: string, x: string | number | boolean | undefined) => !chosen || (x !== undefined && chosen === (typeof x === 'boolean' ? (x ? 'yes' : 'no') : String(x)))
 /** Earliest first, and whatever has no date after all that have. */
 export const byDay = (a: string, b: string, down: boolean) => (a === b ? 0 : !a ? 1 : !b ? -1 : a < b === down ? 1 : -1)
+/** What whoever looks may not see is not there, and comes after all that is, in no order of its own: its place would tell what it is. */
+export const hiddenLast = <T,>(a: T | undefined, b: T | undefined, order: (a: T, b: T) => number) => (a === undefined ? (b === undefined ? 0 : 1) : b === undefined ? -1 : order(a, b))
 
 // ---- all at once, for a server
 
 export type Field = { name: string; as: string; type: 'flag' | 'text' | 'number' | 'date' | 'choice' | 'ref'; options?: string[]; to?: string }
-export type Order = { at: string; as: string; type: Field['type']; options?: string[]; to?: string; down: boolean }
+/** `hides`: not everyone may see it, or what it leads to is called. */
+export type Order = { at: string; as: string; type: Field['type']; options?: string[]; to?: string; hides?: true; down: boolean }
 /** What someone looks for. `sort` is '' for the list's own order, `shown` how many they see, and `of` whose page it is on. */
 export type Question = { search: string; by: Record<string, string>; sort: string; shown: number; of?: number }
 /** `names`: which field says what something is called that these belong to. */
@@ -70,18 +73,13 @@ export function found(rows: Any[], p: Part, q: Question, called: (to: string, id
       return x.includes(w)
     }))
   }
-  // What this person may not see is not in the row at all, and then it is nothing that could be chosen either.
-  const all = !of && !typed.length && !chosen.length ? rows : rows.filter((r) => (!of || r[of] === q.of) && chosen.every((f) => r[f.as] !== undefined && is(q.by[f.name]!, r[f.as])) && (!typed.length || matches(r)))
+  const all = !of && !typed.length && !chosen.length ? rows : rows.filter((r) => (!of || r[of] === q.of) && chosen.every((f) => is(q.by[f.name]!, r[f.as])) && (!typed.length || matches(r)))
   const by = sorts.find((s) => s.at === q.sort) ?? p.own
   const alphabet = inLanguage(language)
   const way = by.down ? -1 : 1
-  const compare = (a: Any, b: Any): number => {
-    const x = a[by.as], y = b[by.as]
-    // Nothing comes after everything, whichever way it goes.
-    if (x === undefined || y === undefined) return x === y ? 0 : x === undefined ? 1 : -1
-    return by.type === 'date' ? byDay(x, y, by.down)
-      : way * (by.type === 'choice' ? by.options!.indexOf(x) - by.options!.indexOf(y) : by.type === 'text' ? alphabet(x, y) : by.to ? alphabet(called(by.to, x) ?? '', called(by.to, y) ?? '') : x - y)
-  }
+  const its = (r: Any) => { const x = r[by.as]; return by.to ? (called(by.to, x) ?? (by.hides ? undefined : '')) : x }
+  const compare = (a: Any, b: Any): number => hiddenLast<any>(its(a), its(b), (x, y) =>
+    by.type === 'date' ? byDay(x, y, by.down) : way * (by.type === 'choice' ? by.options!.indexOf(x) - by.options!.indexOf(y) : by.type === 'text' || by.to ? alphabet(x, y) : x - y))
   const those = by.as === 'id' && !by.down ? all.slice(0, q.shown) : first(all, compare, q.shown)
   return { ids: those.map((r) => r.id), found: all.length }
 }

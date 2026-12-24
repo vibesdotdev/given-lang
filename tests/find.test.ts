@@ -372,7 +372,7 @@ describe.skipIf(!open)('given build --look', () => {
     ['looks at capitals', 'logic/match.ts', '? text.toUpperCase()', '? text'],
     ['looks at accents', 'logic/match.ts', ".replace(/[\\u0300-\\u036f]/g, '')", ''],
     ['finds only whole texts', 'logic/match.ts', 'x.includes(w)', 'x === w'],
-    ['filters the wrong way around', 'logic/match.ts', '!chosen || chosen ===', '!chosen || chosen !=='],
+    ['filters the wrong way around', 'logic/match.ts', '&& chosen ===', '&& chosen !=='],
     ['has an order that is another', 'Issues.svelte', "sort === \"-points\" ? b.points - a.points", "sort === \"-points\" ? a.points - b.points"],
     ['puts what has no date first', 'logic/match.ts', '!a ? 1 : !b ? -1', '!a ? -1 : !b ? 1'],
     ['shows one too many', 'Issues.svelte', '.slice(0, $theSearch.shown)', '.slice(0, $theSearch.shown + 1)'],

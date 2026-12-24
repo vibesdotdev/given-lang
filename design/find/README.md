@@ -26,6 +26,7 @@ People also say "Let people search issues by title", "Issues can be filtered by 
 | **What was typed stays** | Nobody else's change touches it, whatever it does to the list. |
 
 All of it is the same for cards and tables. A search box is part of its list, and goes where the list is put.
+
 ## Which letters are the same
 
 Capitals and accents don't count, on either side. "cafe" finds "Café", "CAFÉ" finds "cafe", "strasse" finds "Straße", "lodz" finds "Łódź". In full: both are taken apart as Unicode's NFKD does, the marks from U+0300 to U+036F
@@ -48,8 +49,8 @@ are left out, ø ł đ ħ ŧ æ œ are o l d h t ae oe, and then all are capital
 
 ## What someone may not see
 
-This comes with the sentences about who may see what; until then nothing on a page is hidden from anybody. A search never finds by something that is hidden from whoever searches. All of it is worked out from what they may see: the lines, how many, and the people a filter offers. A field hidden from them is as if it were empty: no word finds
-it, only "Any" has it, and in an order it comes last, both ways. Somebody hidden in an address looks the same as somebody who is gone. A field that nobody may see can't be searched, filtered or sorted by at all.
+A search never finds by something that is hidden from whoever searches. All of it is worked out from what they may see: the lines, how many, and the people a filter offers. A field hidden from them is as if it were empty: no word finds
+it, only "Any" has it, and in an order it comes last, both ways. Somebody hidden in an address looks the same as somebody who is gone. A field that nobody may see can't be searched, filtered or sorted by at all. With a server the same goes for which part of a long list something is in: what is hidden takes no place there.
 
 ## What is refused
 

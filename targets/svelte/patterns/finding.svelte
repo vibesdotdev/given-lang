@@ -12,7 +12,7 @@ const theFound = $derived($thePart.rows)
 const theCount = $derived($thePart.asked ? counted($thePart.found, $thePart.asked, «quoted one», «quoted many») : '')
 «else»
 «each n in names»
-const the«pascal n.name» = $derived(new Map($«show n as list».map((x) => [x.id, x.«camel n.shown»])))
+const the«pascal n.name»Names = $derived(new Map($«show n as list».map((x) => [x.id, x.«camel n.shown»])))
 «end»
 const theFound = $derived.by(() => {
   «if search»

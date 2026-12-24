@@ -15,7 +15,7 @@ A key that means nothing is refused too, as a misspelt one would otherwise do no
   "on": { "typescript": { "version": "0.1", "at": "logic" } },
   "patterns": "patterns",
   "files": [
-    { "write": "«pascal x.called».svelte", "by": "component", "each": "x in page.pieces" },
+    { "write": "«safe pascal x.called».svelte", "by": "component", "each": "x in page.pieces" },
     { "write": "page.css", "copy": "files/page.css" }
   ],
   "needs": [{ "program": "node", "name": "Node", "least": "22.18", "from": "https://nodejs.org" }]
@@ -42,7 +42,7 @@ A key that means nothing is refused too, as a misspelt one would otherwise do no
 | `look` | how a page is opened to be looked at. `true`: as it is run. `{"start", "address"}`: another way. `{}`: Given hands out the files itself. `given build --look` uses the last two. The first can't be used yet |
 | `inside` | Given's own writer still does it. Only for names that Given knows |
 
-It `can` do any of: `rules` (apply them), `keeping` (keep things), `pages`, `finding` (search, filter and sort a list, and show some of it at a time; a server that says it does that for the page, see [long lists](server.md#long-lists)), `sections` (share a page with another target), `serving` (be a server), `asking` (have a button on somebody
+It `can` do any of: `rules` (apply them), `keeping` (keep things), `pages`, `finding` (search, filter and sort a list, and show some of it at a time; a server that says it does that for the page, see [long lists](server.md#long-lists)), `hiding` (keep from someone what they may not see), `sections` (share a page with another target), `serving` (be a server), `asking` (have a button on somebody
 else's server, by asking that for changes), `running`, and `reading` (read code back). What the targets it builds on can do, it can too.
 
 ## How it is run

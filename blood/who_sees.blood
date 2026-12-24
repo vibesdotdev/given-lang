@@ -1,0 +1,449 @@
+namespace given
+
+// What someone may see, and what they can find out all the same. What there is for one person is a world as any other, with what
+// they may not see left out of it, so everything they are shown can be worked out from that and from nothing else. The check
+// looks for two situations that are the same to someone and don't stay the same.
+
+/// `when` is about the row, and whoever is asking. All that are about the same have to be so.
+pub struct MaySee { n: u64, set: u64, field: Option<u64>, when: Calc }
+/// What may be known all the same: some sets, a table among them; numbers and what is counted; fields; and statements that refuse.
+pub struct OpenTo { sets: Vec<u64> = [], numbers: Vec<u64> = [], counts: Vec<u64> = [], fields: Vec<(u64, u64)> = [], refusals: Vec<str> = [] }
+
+pub fn Machine.open_to(m: Machine, all: Vec<CoreKnown>) -> OpenTo fails { Odd } {
+    let out = OpenTo {}
+    for k in all { match k.what {
+        .Named { name } => if (m.numbers.find_index { x => x.name == name }) is .Some(i) { out.numbers.push(i) } else { out.sets.push(m.set_of(name)?) }
+        .Count { set } => out.counts.push(m.set_of(set)?)
+        .Field { set, field } => { let t = m.set_of(set)?; out.fields.push((t, m.field_of(t, field)?)) }
+        .Refusal { n } => out.refusals.push(n.clone())
+        .To { .. } => {}
+    } }
+    out
+}
+
+// ---- what is there for someone
+
+/// Everything as it is for one person, or for nobody. A link to what they may not see gives nothing, as a link to what is gone does.
+/// Someone who may not see themselves is still signed in.
+pub fn Machine.seen_by(m: Machine, w: World, who: u64) -> World {
+    let all = w.clone()
+    all.me = who
+    let kept: Vec<Vec<u64>> = [] // where the ones they may see are
+    let env = m.env()
+    for t in 0..m.things.len() {
+        let mine: Vec<u64> = []
+        for at in 0..w.size(m, t) {
+            env[0] = .One { set: t, at }
+            if m.is_me(t, w.id(m, t, at), who) || m.may_see(all, t, .None, mut env) { mine.push(at) }
+        }
+        kept.push(move mine)
+    }
+    let out = World { tables: [], me: who }
+    for t in 0..m.things.len() {
+        let table: Vec<Lit> = []
+        for at in kept[t] {
+            env[0] = .One { set: t, at }
+            let whole = m.may_see(all, t, .None, mut env)
+            table.push(w.cell(m, t, at, 0))
+            for f in 0..m.things[t].fields.len() {
+                let x = w.get(m, t, at, f)
+                if x != .Nothing && !(whole && m.may_see(all, t, .Some(f), mut env)) { x = .Nothing }
+                if m.things[t].kinds[f] == .Ref { if x is .Number(n) {
+                    let to = m.things[t].to[f]
+                    if w.find(m, to, n.to_u64()) is .Some(there) { if !kept[to].contains(there) { x = .Nothing } }
+                } }
+                table.push(x)
+            }
+        }
+        out.tables.push(move table)
+    }
+    out
+}
+fn Machine.is_me(m: Machine, t: u64, id: u64, who: u64) -> bool { who != 0 && id == who && m.me == Option.Some(t) }
+fn Machine.may_see(m: Machine, w: World, t: u64, field: Option<u64>, mut env: Vec<Lit>) -> bool {
+    for s in m.sees { if s.set == t && s.field == field { if !m.so(w, s.when, mut env) { return false } } }
+    true
+}
+/// The same program, for working things out from what someone sees: a set that everyone may know has in it what it has in all.
+pub fn Machine.for_seen(m: Machine, all: World) -> Machine {
+    let x = m.clone()
+    for s in m.open.sets { if s >= m.things.len() {
+        let ids: Vec<Calc> = m.member_ids(all, Which { set: s, so: .And { of: [] } }, .Nothing).map { id => Calc.Two { op: .Eq, a: .Id { of: .Var { slot: 0 } }, b: .Lit { value: .Number { value: id.to_i64() } } } }
+        x.named[s - m.things.len()] = Named { name: m.named[s - m.things.len()].name.clone(), of: m.base(s), so: .Or { of: ids } }
+    } }
+    x
+}
+/// Who is in a named set and what a number comes to, for someone who sees `seen` of `all`.
+pub fn Machine.seen_set(m: Machine, all: World, seen: World, set: u64) -> Vec<u64> { m.for_seen(all).member_ids(seen, Which { set, so: .And { of: [] } }, .Nothing) }
+pub fn Machine.seen_number(m: Machine, all: World, seen: World, i: u64) -> i64 { if m.open.numbers.contains(i) { m.total(all, m.numbers[i]) } else { m.for_seen(all).total(seen, m.numbers[i]) } }
+
+fn who_sees(who: str, what: str, sees: Vec<bool>) -> Vec<str> { sees.map { yes => "$who ${if yes { "sees" } else { "doesn't see" }} $what" } }
+/// What someone sees by one of these programs and not by another, as each of them has it.
+pub fn seen_apart(ms: Vec<Machine>, w: World) -> Option<Vec<str>> {
+    let m = ms[0].clone()
+    let everyone: Vec<u64> = [0]
+    if m.me is .Some(t) { for at in 0..w.size(m, t) { everyone.push(w.id(m, t, at)) } }
+    for who in everyone {
+        let views = ms.map { x => x.seen_by(w, who) }
+        if (views.all { v => v == views[0] }) { continue }
+        for t in 0..m.things.len() { for at in 0..w.size(m, t) {
+            let id = w.id(m, t, at)
+            let there = views.map { v => v.find(m, t, id).is_some() }
+            if (there.any { x => x != there[0] }) { return .Some(who_sees(m.someone(who), m.one(t, id), there)) }
+            if !there[0] { continue }
+            for f in 0..m.things[t].fields.len() {
+                let shown = views.map { v => v.get(m, t, v.find(m, t, id) ?? 0, f) != .Nothing }
+                if (shown.any { x => x != shown[0] }) { return .Some(who_sees(m.someone(who), "the ${m.things[t].fields[f]} of ${m.one(t, id)}", shown)) }
+            }
+        } }
+    }
+    .None
+}
+
+// ---- are two situations the same to someone?
+
+fn place_in(known: Vec<Vec<u64>>, t: u64, x: Lit) -> Lit {
+    if x is .Number(n) { if (known[t].find_index { id => id == n.to_u64() }) is .Some(i) { return .Number { value: i.to_i64() + 1 } } }
+    x
+}
+fn Machine.left_out(m: Machine, loose: bool, t: u64) -> bool { loose && m.open.sets.contains(t) }
+/// What someone sees, with everything called by its place, as which number something has says nothing. `known`: the places that
+/// were given out before. After those come the tables of what everyone may know. `loose`: leave out what everyone may know, as it
+/// may change for any reason.
+fn Machine.placed(m: Machine, all: World, seen: World, mut known: Vec<Vec<u64>>, loose: bool) -> World {
+    let there: Vec<Vec<Option<u64>>> = []
+    for t in 0..m.things.len() {
+        if known.len() <= t { known.push([]) }
+        for at in 0..seen.size(m, t) { let id = seen.id(m, t, at); if !known[t].contains(id) { known[t].push(id) } }
+        there.push(known[t].map { id => seen.find(m, t, id) })
+    }
+    let out = World { tables: [], me: if m.me is .Some(t) { if place_in(known, t, .Number { value: seen.me.to_i64() }) is .Number(n) { n.to_u64() } else { 0 } } else { 0 } }
+    for t in 0..m.things.len() {
+        let table: Vec<Lit> = []
+        if !m.left_out(loose, t) { for i in 0..there[t].len() { if there[t][i] is .Some(at) {
+            table.push(.Number { value: i.to_i64() + 1 })
+            for f in 0..m.things[t].fields.len() {
+                let x = seen.get(m, t, at, f)
+                if loose && m.open.fields.contains((t, f)) { x = .Nothing }
+                if m.things[t].kinds[f] == .Ref { x = if m.left_out(loose, m.things[t].to[f]) { .Nothing } else { place_in(known, m.things[t].to[f], x) } }
+                table.push(x)
+            }
+        } } }
+        out.tables.push(move table)
+    }
+    let more: Vec<Lit> = [] // a name of its own is more than a number
+    for o in m.ones { if seen.find(m, o.set, o.id).is_some() { more.push(.Number { value: o.set.to_i64() }); more.push(place_in(known, o.set, .Number { value: o.id.to_i64() })); more.push(.Number { value: o.id.to_i64() }) } }
+    out.tables.push(move more)
+    if loose { return out }
+    for s in m.open.sets { if s >= m.things.len() && m.used[m.base(s)] {
+        let t = m.base(s)
+        let ids = m.member_ids(all, Which { set: s, so: .And { of: [] } }, .Nothing)
+        let row: Vec<Lit> = []
+        for id in ids { if seen.find(m, t, id).is_some() { row.push(place_in(known, t, .Number { value: id.to_i64() })) } }
+        out.tables.push(move row)
+    } }
+    for i in m.open.numbers { if m.used[m.base(m.numbers[i].set)] { out.tables.push([.Number { value: m.total(all, m.numbers[i]) }]) } }
+    for s in m.open.counts { if m.used[m.base(s)] { // how many each has, too
+        let t = m.base(s)
+        let ats = m.members(all, Which { set: s, so: .And { of: [] } }, .Nothing)
+        let row: Vec<Lit> = [.Number { value: ats.len().to_i64() }]
+        for f in 0..m.things[t].fields.len() { if m.looked[t][f] && m.things[t].kinds[f] == .Ref {
+            let to = m.things[t].to[f]
+            for id in known[to] { let n = ats.filter { at => all.get(m, t, at, f) == .Number { value: id.to_i64() } }.len(); row.push(.Number { value: n.to_i64() }) }
+        } }
+        out.tables.push(move row)
+    } }
+    out
+}
+
+fn there(one: Vec<Vec<u64>>, other: Vec<Vec<u64>>, t: u64, id: u64) -> Option<u64> {
+    let i = (one[t].find_index { x => x == id }) ?? { return .None }
+    if i < other[t].len() { .Some(other[t][i]) } else { .None }
+}
+/// What someone who sees `seen` of `w` can ask for. The same is asked for in another situation, where everything is called as
+/// it is there. Nothing, if it is about something they can't see, or sets a field that they can't see to what it is already.
+fn Machine.asked_in(m: Machine, a: Change, one: Vec<Vec<u64>>, other: Vec<Vec<u64>>, seen: World, now: World) -> Option<Change> {
+    match a {
+        .Add { set, row } => {
+            let id: u64 = 0
+            for x in m.things[set].ids { if id == 0 && now.find(m, set, x).is_none() { id = x } }
+            if id == 0 { return .None }
+            let out = row.clone()
+            out[0] = .Number { value: id.to_i64() }
+            for f in 0..m.things[set].fields.len() { if m.things[set].kinds[f] == .Ref { if row[f + 1] is .Number(n) { if n != 0 {
+                if m.things[set].to[f] == set && row[0] == row[f + 1] { out[f + 1] = out[0]; continue }
+                out[f + 1] = .Number { value: (there(one, other, m.things[set].to[f], n.to_u64()) ?? { return .None }).to_i64() }
+            } } } }
+            .Some(.Add { set, row: out })
+        }
+        .Remove { set, id } => .Some(.Remove { set, id: there(one, other, set, id) ?? { return .None } })
+        .Set { set, id, with } => {
+            let to = there(one, other, set, id) ?? { return .None }
+            let at = seen.find(m, set, id) ?? { return .None }
+            let out: Vec<(u64, Lit)> = []
+            for x in with {
+                let v = x.1
+                if m.things[set].kinds[x.0] == .Ref { if v is .Number(n) { if n != 0 { v = .Number { value: (there(one, other, m.things[set].to[x.0], n.to_u64()) ?? { return .None }).to_i64() } } } }
+                if seen.get(m, set, at, x.0) == .Nothing { if now.find(m, set, to) is .Some(k) { if now.get(m, set, k, x.0) == v { return .None } } }
+                out.push((x.0, v))
+            }
+            .Some(.Set { set, id: to, with: out })
+        }
+        .Press { button, id } => {
+            let .Some(set) = m.buttons[button].set else { return .Some(a.clone()) }
+            let table = m.base(set)
+            let at = seen.find(m, table, id) ?? { return .None }
+            let env = m.env()
+            if !m.within(seen, set, at, mut env) { return .None }
+            .Some(.Press { button, id: there(one, other, table, id) ?? { return .None } })
+        }
+        _ => .None
+    }
+}
+
+// ---- what someone can find out
+
+/// `key` is what it is about, so that each is told once.
+pub struct FoundOut { key: str, says: str }
+pub struct Leaked { all: Vec<FoundOut> = [], situations: u64 = 0, changes: u64 = 0, out: bool = false, upto: Upto = Upto {} }
+const LOOKS: u64 = 12000 // situations: each is looked at by everyone, so this takes longer than the other checks
+const TURNS: u64 = 250000
+
+/// Does this look at anything that not everyone may see?
+fn Reach.at_hidden(r: Reach, m: Machine) -> bool { m.sees.any { s => if s.field is .Some(f) { r.looked[s.set][f] } else { r.used[s.set] } } }
+/// Everything that can affect it, who may see that, and what everyone may know of it.
+fn Reach.with_seeing(mut r: Reach, m: Machine) {
+    loop {
+        let was = r.size
+        r.close(m)
+        for s in m.sees { if r.used[s.set] { if s.field is .Some(f) { if r.looked[s.set][f] { r.calc(m, s.when) } } else { r.calc(m, s.when) } } }
+        for s in m.open.sets { if r.used[m.base(s)] { r.set(m, s) } }
+        for s in m.open.counts { if r.used[m.base(s)] { r.set(m, s) } }
+        for i in m.open.numbers { if r.used[m.base(m.numbers[i].set)] { r.set(m, m.numbers[i].set); r.calc(m, m.numbers[i].so); if m.numbers[i].sum is .Some(x) { r.calc(m, x) } } }
+        if r.size == was { return }
+    }
+}
+/// What to look at, a part of the program at a time: every sentence that goes by something hidden, and who may see what.
+fn Machine.looks(m: Machine, shown: Vec<u64>) -> Vec<Reach> {
+    let from: Vec<Reach> = []
+    for s in m.sees { let r = Reach.new(m); r.set(m, s.set); if s.field is .Some(f) { r.field(m, s.set, f) }; r.calc(m, s.when); from.push(move r) }
+    for g in m.guards { if !g.settled() { let r = Reach.new(m); r.guard(m, g); if r.at_hidden(m) { from.push(move r) } } }
+    for x in m.refuses { let r = Reach.new(m); r.which(m, x.which); if r.at_hidden(m) { from.push(move r) } }
+    for x in m.rules { let r = Reach.new(m); r.which(m, x.which); r.calc(m, x.so); if r.does_all(m, x.does) { from.push(move r) } }
+    for x in m.everys { let r = Reach.new(m); if r.does_all(m, x.does) { from.push(move r) } }
+    for x in m.buttons { let r = Reach.new(m); if x.set is .Some(s) { r.set(m, s) }; if r.does_all(m, x.does) { from.push(move r) } }
+    for s in shown { let r = Reach.new(m); r.set(m, s); if r.at_hidden(m) { from.push(move r) } }
+    let out: Vec<Reach> = []
+    for r in mut from {
+        r.with_seeing(m)
+        if !(out.any { x => x.looked == r.looked && x.used == r.used && x.me == r.me }) { out.push(r.clone()) }
+    }
+    out
+}
+fn Reach.does_all(mut r: Reach, m: Machine, all: Vec<Does>) -> bool { for d in all { if d is .Add { set, with, .. } { for f in 0..with.len() { if with[f].is_some() { r.field(m, set, f) } } }; r.does(m, d) }; r.at_hidden(m) }
+
+/// What anyone can find out that they may not see, each with the shortest way there is to it. `shown`: the named sets on the page.
+pub fn check_seeing(m: Machine, scope: u64, shown: Vec<u64>) -> Leaked {
+    let out = Leaked {}
+    for r in m.looks(shown) {
+        let one = m.looked_at(r, scope, shown, false)
+        if one.all.any({ x => !(out.all.any { y => y.key == x.key }) }) { let told = m.looked_at(r, scope, shown, true); if !told.all.is_empty() { one = told } } // it will be told, so everything has to keep its name
+        for x in one.all { if !(out.all.any { y => y.key == x.key }) { out.all.push(x.clone()) } }
+        out.situations += one.situations
+        out.changes += one.changes
+        if one.out { out.out = true }
+        for t in one.upto.things { if !(out.upto.things.any { x => x.0 == t.0 }) { out.upto.things.push(t.clone()) } }
+        for t in one.upto.values { if !(out.upto.values.any { x => x.0 == t.0 }) { out.upto.values.push(t.clone()) } }
+    }
+    out
+}
+fn Machine.looked_at(all: Machine, r: Reach, scope: u64, shown: Vec<u64>, exact: bool) -> Leaked {
+    let s = Search.new(all, r, scope, Tries { exact, seeing: true }, Room { things: [] })
+    let m: view Machine = s.m
+    let bare = s.m.clone() // what someone does, before anything reacts to it or stops it
+    bare.refuses = []
+    bare.guards = []
+    let out = Leaked {}
+    let seen = s.begin()
+    let first: Map<World, u64> = Map.new<World, u64>() // the first situation that looks like this to someone
+    let i: u64 = 0
+    while seen.more(i) && i < LOOKS && seen.changes < TURNS {
+        let w = seen.visits[i].world.clone()
+        let mine = m.seen_by(w, w.me)
+        let known: Vec<Vec<u64>> = []
+        let looks = m.placed(w, mine, mut known, false)
+        let twin: Option<u64> = if first.contains(looks) { .Some(first.get(looks) ?? 0) } else { .None }
+        if twin.is_none() { first.insert(move looks, i) }
+        for set in shown { if m.used[m.base(set)] && !m.open.sets.contains(set) { m.wrongly_in(w, mine, set, mut out.all) } }
+        let other = if twin is .Some(k) { seen.visits[k].world.clone() } else { w.clone() }
+        let theirs: Vec<Vec<u64>> = []
+        if twin.is_some() { let _ = m.placed(other, m.seen_by(other, other.me), mut theirs, false) }
+        for a in s.changes(w) {
+            let end = m.step(w, a, s.order, false)
+            seen.note(a, end)
+            if twin.is_some() { if m.asked_in(a, known, known, mine, w).is_some() { if m.asked_in(a, known, theirs, mine, other) is .Some(b) { m.compare_ends(s.order, w, a, end, known, other, b, theirs, mut out.all) } } }
+            if end is .Ok { world, fired } {
+                if !(a is .Sign { .. } | .Restart) {
+                    if m.asked_in(a, known, known, mine, w).is_some() { let all = m.now_seen(w, mine, world); if !all.is_empty() { m.let_in(seen, i, a, w.me, all, mut out.all) } }
+                    if !fired.is_empty() { m.tells_others(bare, w, a, world, fired, mut out.all) }
+                }
+                seen.add(s.renamed(world.clone()), i, a)
+            }
+        }
+        i += 1
+    }
+    out.situations = seen.known.len()
+    out.changes = seen.changes
+    out.out = i < seen.visits.len()
+    out.upto = s.covered(seen)
+    out
+}
+fn found(all: Vec<FoundOut>, key: str) -> bool { all.any { x => x.key == key } }
+fn Machine.someone(m: Machine, id: u64) -> str { if id == 0 { "someone who isn't signed in" } else { m.one(m.me ?? 0, id) } }
+
+/// The same is asked for in two situations that are the same to whoever asks. Does it come out the same to them?
+fn Machine.compare_ends(m: Machine, order: Vec<u64>, w: World, a: Change, here_ends: Outcome, known: Vec<Vec<u64>>, other: World, b: Change, theirs: Vec<Vec<u64>>, mut out: Vec<FoundOut>) {
+    let end = m.step(other, b, order, false)
+    let who = m.someone(w.me)
+    let stopped: Option<(u64, str)> = if here_ends is .Refused { n, tells, .. } { .Some((n, tells.clone())) } else { .None }
+    let stopped_there: Option<(u64, str)> = if end is .Refused { n, tells, .. } { .Some((n, tells.clone())) } else { .None }
+    if !(here_ends is .Refused { .. } | .Ok { .. }) || !(end is .Refused { .. } | .Ok { .. }) { return }
+    if stopped.is_some() || stopped_there.is_some() {
+        if stopped == stopped_there { return }
+        // The one that is told is where it is refused, and by what may not be known.
+        for x in [stopped.clone(), stopped_there.clone()] { if x is .Some(y) { if m.open.refusals.contains(m.ns[y.0]) { return } } }
+        let here = stopped.is_some()
+        let .Some(by) = (if here { stopped } else { stopped_there }) else { return }
+        let key = "refuses ${m.ns[by.0]}"
+        if found(out, key) { return }
+        let said = if here { (m.told(w), m.tell(a), m.told(other), if stopped_there is .Some(x) { "is refused by statement ${m.ns[x.0]} instead" } else { "goes through" }) }
+            else { (m.told(other), m.tell(b), m.told(w), "goes through") }
+        out.push(FoundOut { key, says: "Statement ${m.ns[by.0]} lets $who find out what they may not see. It refuses this, and says \"${by.1}\":\n  ${said.0}; then ${said.1}\nTo them this looks the same as here, where that ${said.3}:\n  ${said.2}\nIf that may be known, say:\n  Everyone may know when statement ${m.ns[by.0]} refuses." })
+        return
+    }
+    let .Ok { world: x, .. } = here_ends else { return }
+    let .Ok { world: y, .. } = end else { return }
+    // What someone did that let them see more is told as that.
+    if !m.now_seen(w, m.seen_by(w, w.me), x).is_empty() || !m.now_seen(other, m.seen_by(other, other.me), y).is_empty() { return }
+    let known = known.clone()
+    let theirs = theirs.clone()
+    let p = m.placed(x, m.seen_by(x, x.me), mut known, true)
+    let q = m.placed(y, m.seen_by(y, y.me), mut theirs, true)
+    if p == q { return }
+    let what = m.differ(p, q) ?? { return }
+    let key = "comes out ${what.0}"
+    if found(out, key) || found(out, "tells ${what.0}") { return }
+    out.push(FoundOut { key, says: "What comes of a change lets $who find out what they may not see:\n  ${m.told(w)}; then ${m.tell(a)}\nTo them this looks the same as here, but ${what.1} comes out different:\n  ${m.told(other)}; then ${m.tell(b)}\nIf that may be known, say:\n  ${what.2}" })
+}
+/// The first thing that isn't the same: what it is, how it is called, and what lets it be known.
+fn Machine.differ(m: Machine, p: World, q: World) -> Option<(str, str, str)> {
+    for t in 0..m.things.len() {
+        if p.tables[t] == q.tables[t] { continue }
+        if p.tables[t].len() == q.tables[t].len() { for at in 0..p.size(m, t) { for f in 0..m.things[t].fields.len() { if p.get(m, t, at, f) != q.get(m, t, at, f) && p.id(m, t, at) == q.id(m, t, at) { return .Some(m.may_be_known(t, .Some(f))) } } } }
+        return .Some(m.may_be_known(t, .None))
+    }
+    .None
+}
+fn Machine.may_be_known(m: Machine, t: u64, field: Option<u64>) -> (str, str, str) {
+    let x: view Table = m.things[t]
+    if field is .Some(f) { ("${x.set} ${x.fields[f]}", "the ${x.fields[f]} of ${given.english.an(x.name)}", "Everyone may know the ${x.fields[f]} of ${given.english.an(x.name)}.") } else { (x.set.clone(), "which ${x.set} there are", "Everyone may know when ${x.set} come and go.") }
+}
+
+/// What someone could not see although it was there, and now can, because of what they did.
+fn Machine.now_seen(m: Machine, before: World, mine: World, after: World) -> Vec<(u64, str)> {
+    let now = m.seen_by(after, before.me)
+    let out: Vec<(u64, str)> = []
+    for t in 0..m.things.len() { for at in 0..now.size(m, t) {
+        let id = now.id(m, t, at)
+        let was = before.find(m, t, id) ?? { continue }
+        let k = mine.find(m, t, id) ?? { out.push((t, m.one(t, id))); continue }
+        for f in 0..m.things[t].fields.len() {
+            if mine.get(m, t, k, f) == .Nothing && now.get(m, t, at, f) != .Nothing && now.get(m, t, at, f) == before.get(m, t, was, f) && m.guarded(t, .Some(f)) { out.push((t, "the ${m.things[t].fields[f]} of ${m.one(t, id)}")); break }
+        }
+    } }
+    out
+}
+fn Machine.let_in(m: Machine, seen: Seen, i: u64, a: Change, me: u64, all: Vec<(u64, str)>, mut out: Vec<FoundOut>) {
+    if m.trusted(a) { return }
+    let how = match a { .Add { set, .. } => "adding ${given.english.an(m.things[set].name)}", .Remove { set, .. } => "removing ${given.english.an(m.things[set].name)}", .Set { set, with, .. } => "changing the ${m.things[set].fields[with[0].0]} of ${given.english.an(m.things[set].name)}", .Press { button, .. } => "pressing \"${m.buttons[button].label}\"", _ => return }
+    for x in all {
+        let key = "lets in ${m.things[x.0].set} $how"
+        if found(out, key) { continue }
+        let steps = m.path(seen, i)
+        steps.push(m.tell(a))
+        let told = ""
+        for k in 0..steps.len() { told.push("\n  ${k + 1}. ${steps[k]}") }
+        out.push(FoundOut { key, says: "Someone can let themselves see what they may not, by $how:$told\nNow ${m.someone(me)} sees ${x.1}. To stop that, say who may do it: \"Only … when …\"" })
+    }
+}
+/// Is this only for whoever has a right, whatever it is about? "Only add a membership when I am an admin." They were trusted with it.
+fn Machine.trusted(m: Machine, a: Change) -> bool {
+    m.guards.any { g => by_right(g.when) && !own_row(g.when) && (match a {
+        .Add { set, .. } => g.act == .Add && g.set == set
+        .Remove { set, .. } => g.act == .Remove && g.set == set
+        .Set { set, with, .. } => g.act == .Change && g.set == set && (g.field.is_none() || (with.any { x => Option.Some(x.0) == g.field }))
+        _ => false
+    }) }
+}
+/// Does it go by what is so of whoever asks, and not only by whether someone does?
+fn by_right(c: Calc) -> bool {
+    match c {
+        .Get { of, .. } => of is .Me || by_right(of)
+        .Id { of } | .Divides { of, .. } | .Not { of } => by_right(of)
+        .And { of } => of.any { x => by_right(x) }
+        .Or { of } => of.all { x => by_right(x) }
+        .Two { a, b, .. } | .Else { a, b } => by_right(a) || by_right(b)
+        _ => false
+    }
+}
+fn own_row(c: Calc) -> bool {
+    match c {
+        .Var { .. } | .Some { .. } | .Count { .. } | .Find { .. } => true
+        .Lit { .. } | .Me => false
+        .Id { of } | .Get { of, .. } | .Divides { of, .. } | .Not { of } => own_row(of)
+        .And { of } | .Or { of } => of.any { x => own_row(x) }
+        .Two { a, b, .. } | .Else { a, b } => own_row(a) || own_row(b)
+    }
+}
+fn Machine.guarded(m: Machine, t: u64, field: Option<u64>) -> bool { m.sees.any { s => s.set == t && s.field == field } }
+
+/// Someone else did something they can't see, and what reacted to it is something they can.
+fn Machine.tells_others(m: Machine, bare: Machine, before: World, a: Change, after: World, fired: Vec<u64>, mut out: Vec<FoundOut>) {
+    let .Ok { world: direct, .. } = bare.step(before, a, [], false) else { return }
+    let everyone: Vec<u64> = [0]
+    if m.me is .Some(t) { for at in 0..before.size(m, t) { everyone.push(before.id(m, t, at)) } }
+    for who in everyone {
+        if who == before.me && !(a is .Tick { .. } | .Answer { .. }) { continue }
+        let was = m.seen_by(before, who)
+        if m.seen_by(direct, who).tables != was.tables { continue }
+        let now = m.seen_by(after, who)
+        if now.tables == was.tables { continue }
+        for t in 0..m.things.len() {
+            if now.tables[t] == was.tables[t] || m.open.sets.contains(t) { continue }
+            let what: Option<(str, str, str)> = .None
+            for at in 0..now.size(m, t) {
+                let id = now.id(m, t, at)
+                if was.find(m, t, id) is .Some(k) { for f in 0..m.things[t].fields.len() { if what.is_none() && now.get(m, t, at, f) != was.get(m, t, k, f) && now.get(m, t, at, f) != .Nothing && !m.open.fields.contains((t, f)) { what = .Some(m.may_be_known(t, .Some(f))) } } }
+                else if before.find(m, t, id).is_none() && what.is_none() { what = .Some(m.may_be_known(t, .None)) }
+            }
+            if what.is_none() { for at in 0..was.size(m, t) { if after.find(m, t, was.id(m, t, at)).is_none() { what = .Some(m.may_be_known(t, .None)) } } }
+            let .Some(x) = what else { continue }
+            let key = "tells ${x.0}"
+            if found(out, key) { continue }
+            out.push(FoundOut { key, says: "${if fired.len() > 1 { "Statements" } else { "Statement" }} ${std.text.join(fired.map { n => m.ns[n].clone() }, " and ")} ${if fired.len() > 1 { "tell" } else { "tells" }} ${m.someone(who)} about something they may not see:\n  ${m.told(before)}; then ${m.tell(a)}\nThat they can't see, but they can see ${x.1} change.\nIf that may be known, say:\n  ${x.2}" })
+        }
+    }
+}
+
+/// A set worked out from what someone sees can have something in it that isn't in it at all: a full room among the free ones.
+fn Machine.wrongly_in(m: Machine, w: World, mine: World, set: u64, mut out: Vec<FoundOut>) {
+    let name = m.named[set - m.things.len()].name.clone()
+    let key = "wrong $name"
+    if found(out, key) { return }
+    let so = m.member_ids(w, Which { set, so: .And { of: [] } }, .Nothing)
+    for id in m.seen_set(w, mine, set) { if !so.contains(id) {
+        out.push(FoundOut { key, says: "${capital(m.someone(w.me))} is told that ${m.one(m.base(set), id)} is in \"$name\", which isn't so, as they can't see why:\n  ${m.told(w)}\nIf that may be known, say:\n  Everyone may know $name." })
+        return
+    } }
+}
+fn capital(s: str) -> str { if s.is_empty() { "" } else { "${std.text.upper(s[0..1])}${s[1..s.len]}" } }

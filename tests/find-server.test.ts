@@ -41,13 +41,13 @@ type View = { world: Record<string, { id: number; [f: string]: unknown }[]>; par
 type Look = { parts?: Record<string, object>; ones?: Record<string, string>; in?: string }
 const running: ReturnType<typeof Bun.spawn>[] = []
 
-const made = (at: string, text: string, made: string, shelf = resolve('targets')) => {
+const made = (at: string, text: string, made: string, shelf = resolve('targets'), ...more: string[]) => {
   mkdirSync(at, { recursive: true })
   writeFileSync(join(at, 'app.given'), text)
   writeFileSync(join(at, 'app.build.given'), made)
   const says = (...words: string[]) => given(words, at, { GIVEN_HOME: join(at, 'home'), GIVEN_TARGETS: shelf })
   for (const t of ['typescript', 'svelte']) expect(says('add', t).err).toBe('')
-  return says('build', 'app.given')
+  return says('build', 'app.given', ...more)
 }
 /** Text that is hard to compare: capitals that have none or two, letters made of two parts, and what means something to a database. */
 const PIECES = ['é', 'e\u0301', 'É', 'ß', 'ss', 'SS', 'ẞ', 'İ', 'i', 'I', 'ı', 'Æ', 'æ', 'ø', 'Ł', 'ﬁ', 'fi', 'Σ', 'ς', 'σ', 'ǅ', 'Å', 'ö', 'o', 'ñ', 'n', 'a', 'A', 'z', 'Z', '1', '2', '%', '_', '\\', "'", '"', '-', '日本', '👍']
@@ -292,5 +292,102 @@ test('a server that counts what is not there is found, and nothing is written', 
   const f = join(shelf, 'typescript/files/match.ts')
   writeFileSync(f, readFileSync(f, 'utf8').replace('found: all.length }', 'found: rows.length + 1 }'))
   expect(made(at, LITTLE, MADE, shelf).err).toMatch(/the server found \d+ open issues and sent \d+/)
+  expect(existsSync(join(at, 'out/app/svelte'))).toBe(false)
+}, 200_000)
+
+// ---- where not everyone may see everything
+
+const SHY = `A person has a name and a shy flag.
+A team has a name and a secret flag.
+An issue has a title, a note, a points number, a private flag and a stage of open or closed.
+An issue belongs to a person as author.
+An issue belongs to a team.
+Whenever a person is removed, remove issues with author equals that person.
+Whenever a team is removed, remove that team's issues.
+Given the signed-in person as me.
+Only show an issue when its private is false or its author is me.
+Only show a team when its secret is false.
+Only show the name of a person when its shy is false.
+Only show the note of an issue when its author is me.
+Only show the points of an issue when its author is me.
+Only show the stage of an issue when its author is me.
+Show issues as a list with title, author and team.
+Show a search box for issues by title, note, author and team.
+Show a filter for issues by stage and team.
+Show a way to sort issues by points, author, team and title.
+Show 2 issues at a time.
+Each issue has a "Close" button to mark that issue as closed.
+`
+/** Ana, who is 1, looks. She sees all of her own issues, 1 and 5. 3 is private and Bo's, team 2 is secret, and Bo is shy. `other`: all that she may not see is different. */
+const situation = (other: boolean) => {
+  const by = <T,>(a: T, b: T) => (other ? b : a)
+  const issue = (id: number, title: string, author: number, team: number, note: string, points: number, stage: string, hidden = false) => ({ id, title, author, team, note, points, stage, private: hidden })
+  return {
+    people: [{ id: 1, name: 'Mia', shy: false }, { id: 2, name: by('Abe', 'Zoe'), shy: true }, { id: 3, name: 'Oli', shy: false }, { id: 4, name: by('Yan', 'Bea'), shy: true }],
+    teams: [{ id: 1, name: 'Web', secret: false }, { id: 2, name: by('Acquire', 'Zap'), secret: true }],
+    issues: [issue(1, 'One', 1, 1, 'mine', 5, 'open'), issue(2, 'Two', 2, 1, by('zebra', 'yak'), by(9, 1), by('open', 'closed')), issue(3, by('Merger', 'Layoffs'), 2, 1, by('zebra', 'mine'), by(7, 3), 'open', true), issue(4, 'Four', 4, 2, by('yak', 'mine'), by(1, 9), by('closed', 'open')),
+      issue(5, 'Five', 1, 1, 'mine too', 3, 'closed'), issue(6, 'Six', 3, 1, '', by(2, 8), by('open', 'closed')), ...(other ? [] : [issue(7, 'Raise', 2, 1, 'zebra', 6, 'closed', true)])],
+  }
+}
+const ASKS = ['', 'mine', 'zebra', 'yak', 'abe', 'zoe', 'acquire', 'merger', 'raise', 'e'].flatMap((search) => [2, 9].map((n) => ({ search, shown: n })))
+const LOOKS: { search?: string; by?: Record<string, string>; sort?: string; shown: number }[] = [...ASKS, ...[['stage', 'open'], ['stage', 'closed'], ['team', '1'], ['team', '2']].map(([f, x]) => ({ by: { [f!]: x! }, shown: 9 })), ...['points', 'author', 'team', 'title'].flatMap((s) => [s, `-${s}`]).flatMap((sort) => [2, 3, 9].map((shown) => ({ sort, shown })))]
+/** What Ana is sent for each of these, in the one situation and in the other. */
+const told = (at: string, file = '', from = '', to = '') => {
+  const d = dir()
+  cpSync(join(at, 'out/app/typescript'), d, { recursive: true })
+  if (file) { const f = join(d, file), text = readFileSync(f, 'utf8'); expect(text.split(from)).toHaveLength(2); writeFileSync(f, text.replace(from, () => to)) }
+  writeFileSync(join(d, 'try.mjs'), `import * as module from 'node:module'
+module.registerHooks({ resolve: (path, from, next) => { try { return next(path, from) } catch (e) { return next(path + '.ts', from) } } })
+const code = await import('./index.ts'), { there, looks, reaches } = await import('./who.ts')
+console.log(JSON.stringify(${JSON.stringify([situation(false), situation(true)])}.map((world) => {
+  for (const [name, rows] of Object.entries(world)) code[name].rows = rows
+  return ${JSON.stringify(LOOKS)}.map((q) => there(1, looks({ parts: { issues: q } })))
+})))
+`)
+  const p = Bun.spawnSync(['node', 'try.mjs'], { cwd: d })
+  if (p.exitCode) throw new Error(p.stderr.toString())
+  return JSON.parse(p.stdout.toString()) as [View[], View[]]
+}
+/** The looks that show Ana something else when only what is hidden from her is something else. */
+const tells = ([one, two]: [View[], View[]]) => LOOKS.filter((_, i) => JSON.stringify(one[i]) !== JSON.stringify(two[i]))
+
+/** Each of these is a way to tell what is hidden, with nothing of it in any row that is sent. */
+const FAULTS = [
+  ['how many there are', 'who.ts', 'screen[p.name] = found(within(p.list, p.set), p, q, called, look.in)', 'screen[p.name] = { ...found(within(p.list, p.set), p, q, called, look.in), found: p.set.rows.length }'],
+  ['how many are found', 'who.ts', 'screen[p.name] = found(within(p.list, p.set), p, q, called, look.in)', 'screen[p.name] = { ...found(within(p.list, p.set), p, q, called, look.in), found: found(p.set.rows, p, q, called, look.in).found }'],
+  ['which part of the list something is in', 'who.ts', 'screen[p.name] = found(within(p.list, p.set), p, q, called, look.in)', 'screen[p.name] = ((all) => ({ found: within(p.list, p.set).length, ids: found(p.set.rows, p, q, called, look.in).ids.filter((id) => all.some((r) => r.id === id)) }))(within(p.list, p.set))'],
+  ['the order, and what a search or a filter finds', 'who.ts', 'found(within(p.list, p.set), p,', 'found(((all) => p.set.rows.filter((r) => all.some((x) => x.id === r.id)))(within(p.list, p.set)), p,'],
+  ['the order of hidden names, and what a search finds by them', 'who.ts', 'may(to).map((r) => [r.id, r[p.names[to]!]])', 'lists.find((l) => l.name === to)!.table.rows.map((r) => [r.id, r[p.names[to]!]])'],
+] as const
+
+test('what someone may not see is in no count, no order, no part and no search', () => {
+  const at = dir()
+  expect(made(at, SHY, MADE, undefined, '--even-if-unsure').err).toBe('') // there is more to try of this than there is room for
+  const both = told(at)
+  expect(tells(both)).toEqual([])
+  const its = (q: object) => { const i = LOOKS.findIndex((x) => JSON.stringify(x) === JSON.stringify(q)); expect(i).toBeGreaterThanOrEqual(0); return both[0][i]!.parts!.issues! }
+  expect(its({ search: '', shown: 2 })).toEqual({ ids: [1, 2], found: 5 })
+  expect(its({ search: 'mine', shown: 9 })).toEqual({ ids: [1, 5], found: 2 })
+  for (const search of ['zebra', 'yak', 'abe', 'acquire', 'merger']) expect([search, its({ search, shown: 9 })]).toEqual([search, { ids: [], found: 0 }])
+  expect(its({ by: { stage: 'open' }, shown: 9 })).toEqual({ ids: [1], found: 1 })
+  expect(its({ by: { team: '2' }, shown: 9 })).toEqual({ ids: [], found: 0 })
+  // What is hidden comes last whichever way the order goes, and in no order but its age.
+  expect([its({ sort: 'points', shown: 9 }).ids, its({ sort: '-points', shown: 9 }).ids]).toEqual([[5, 1, 2, 4, 6], [1, 5, 2, 4, 6]])
+  expect([its({ sort: 'author', shown: 9 }).ids, its({ sort: '-author', shown: 9 }).ids]).toEqual([[1, 5, 6, 2, 4], [6, 1, 5, 2, 4]]) // Bo and whoever wrote 4 are there, and their names aren't
+  expect([its({ sort: 'team', shown: 9 }).ids.at(-1), its({ sort: '-team', shown: 9 }).ids.at(-1)]).toEqual([4, 4])
+  for (const [what, file, from, to] of FAULTS) expect([what, tells(told(at, file, from, to)).length > 0]).toEqual([what, true])
+  // Hidden names first would tell that they are there, and not that nobody is.
+  const first = told(at, 'match.ts', "(by.hides ? undefined : '')", "''")[0]
+  expect(first[LOOKS.findIndex((x) => x.sort === 'author' && x.shown === 9)]!.parts!.issues!.ids).not.toEqual(its({ sort: 'author', shown: 9 }).ids)
+}, 200_000)
+
+for (const [what, file, from, to] of FAULTS) test(`a server that tells by ${what} is found when it is built, and nothing is written`, () => {
+  const at = dir(), shelf = dir()
+  for (const t of ['typescript', 'svelte']) copied(resolve('targets', t), join(shelf, t))
+  const f = join(shelf, 'typescript/files', file), text = readFileSync(f, 'utf8')
+  expect(text.split(from)).toHaveLength(2)
+  writeFileSync(f, text.replace(from, () => to))
+  const built = made(at, SHY, MADE, shelf, '--even-if-unsure')
+  expect(built.err).toMatch(/gives away that something hidden is there|the server found/)
   expect(existsSync(join(at, 'out/app/svelte'))).toBe(false)
 }, 200_000)

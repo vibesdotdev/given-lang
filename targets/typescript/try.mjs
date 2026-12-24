@@ -19,6 +19,8 @@ function done(code, names, things, a) {
     : code[names.buttons[a.button]](a.id)
 }
 const renamed = (row, to) => Object.fromEntries(Object.entries(row).map(([k, v]) => [to[k] ?? k, v]))
+/** What whoever is signed in may see, for a program that says so. */
+const mine = (code, things) => { const { world, sets, numbers } = code.shown(); return { world: Object.fromEntries(things.map((x) => [x.set, world[x.set].map((r) => renamed(r, x.back)).sort((a, b) => a.id - b.id)])), sets, numbers } }
 const back = (names) => Object.fromEntries(Object.entries(names).map(([k, v]) => [v, k]))
 
 /**
@@ -38,6 +40,7 @@ export async function tryAll(dir, { names, me, cases }) {
       world: Object.fromEntries(things.map((x) => [x.set, x.table.rows.map((r) => renamed(r, x.back))])),
       sets: Object.fromEntries(Object.entries(names.sets).map(([s, c]) => [s, code[c].rows.map((r) => r.id)])),
       numbers: Object.fromEntries(Object.entries(names.numbers).map(([n, c]) => [n, code[c].value])),
+      ...(names.hides && { seen: mine(code, things) }),
     }
   })
   const main = join(dir, 'main.ts')
@@ -70,15 +73,119 @@ async function serveAll(dir, port, told) {
       if (code.me) code.me.signIn(0)
       return ok ? {} : { refused: code.refusal.value }
     },
-    '/given/all': () => ({
+    '/given/all': ({ me: who }) => ({
       world: Object.fromEntries(things.map((t) => [t.set, kept(t).sort((a, b) => a.id - b.id).map((r) => renamed(r, t.back))])),
       sets: Object.fromEntries(Object.entries(names.sets).map(([s, c]) => [s, code[c].rows.map((r) => r.id)])),
       numbers: Object.fromEntries(Object.entries(names.numbers).map(([n, c]) => [n, code[c].value])),
+      ...(names.hides && { seen: code.me ? code.me.as(who, () => mine(code, things)) : mine(code, things) }),
     }),
   }
   const more = async (request, to, path) => { const say = answers[path]; if (!say || request.method !== 'POST') return false; to.end(JSON.stringify(say(await body(request)))); return true }
   const started = await serve({ port: Number(port), file: ':memory:', pretend: true, more }, false)
   process.stdin.on('end', () => process.exit()).resume()
+}
+
+/** Whether the server gives away that something hidden is there. As each person, everything that a page can ask with an id is asked about one that is hidden
+ * from them, and about one that never was there. Only the two ids differ, so the answers have to be the same to the letter, and so has all there is after it.
+ * Each way to ask is tried in up to `MOST_OFTEN` situations, taken from all over. Says what went wrong first, or nothing. */
+const MOST_OFTEN = 40
+const NEVER = 987654321
+async function givesAway(server, ask, { names, cases }) {
+  const { there } = names
+  const post = async (me, what, dry) => { const r = await fetch(`${server}/given/ask?as=${me}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ask: what, dry }) }); return { code: r.status, text: await r.text() } }
+  const plain = ({ code, text }) => `${code} ${text.replace(/"turn":\d+/, '"turn":0')}` // which time something is sent goes by what came before
+  // Something else than what is there, as sending the same again would change nothing even where it is let through.
+  const values = {}
+  for (const { world } of cases) for (const [set, rows] of Object.entries(world)) for (const r of rows) for (const [f, x] of Object.entries(r)) (values[`${set} ${f}`] ??= new Set()).add(x)
+  const other = (set, f, x) => [...values[`${set} ${f}`]].find((y) => y !== x) ?? (typeof x === 'boolean' ? !x : typeof x === 'number' ? x + 1 : `${x}x`)
+  const often = {}
+  const seen = new Set()
+  let tried = 0
+  let idle = 0
+  /** What a part of a long list shows: how many there are, which come first, and what is found. Something else that is hidden, or nothing hidden at all, may make no difference to that. */
+  const tellsOf = async (all, world, me) => {
+    if (!there.parts.length) return
+    const same = JSON.stringify([all.seen.world, all.seen.sets])
+    const views = async (looks) => { const out = []; for (const l of looks) { const r = await fetch(`${server}/given/view?as=${me}&look=${encodeURIComponent(JSON.stringify(l))}`); const { view } = await r.json(); out.push(JSON.stringify([r.status, view?.parts, view?.world, view?.sets])) } return out }
+    for (const [set, rows] of Object.entries(world)) for (const r of rows) {
+      const its = all.seen.world[set]?.find((x) => x.id === r.id)
+      const put = (row) => ({ ...world, [set]: rows.flatMap((x) => (x !== r ? x : row ?? [])) })
+      const others = Object.keys(r).filter((f) => f !== 'id' && !(its && f in its)).map((f) => ({ key: `${set} ${f}`, texts: [r[f], other(set, f, r[f])], f, world: put({ ...r, [f]: other(set, f, r[f]) }) }))
+      if (!its) others.push({ key: set, texts: Object.values(r), world: put() })
+      for (const { key, f, texts, world: another } of others) {
+        if ((often[`part ${key}`] ?? 0) >= 6) continue
+        await ask('situation', { world: another })
+        const now = await ask('all', { me })
+        if (JSON.stringify([now.seen.world, now.seen.sets]) !== same) continue // that something is hidden can also hide or show something else
+        often[`part ${key}`] = (often[`part ${key}`] ?? 0) + 1
+        idle = 0
+        const looks = there.parts.flatMap((p) => {
+          const base = { search: '', by: {}, sort: '', shown: p.shows, ...(p.of && { of: shown(p.all)[0]?.[p.of] ?? 0 }) }
+          const typed = p.asks ? texts.filter((x) => typeof x === 'string' && x).map((search) => ({ search, shown: 100 })) : []
+          const chosen = p.all === set ? p.filters.filter((x) => x === f).flatMap((x) => texts.filter((y) => y).map((y) => ({ by: { [x]: typeof y === 'boolean' ? 'yes' : String(y) }, shown: 100 }))) : []
+          return [{}, ...p.sorts.map((sort) => ({ sort, shown: 100 })), ...typed, ...chosen].map((q) => ({ parts: { [p.name]: { ...base, ...q } } }))
+        })
+        const two = await views(looks)
+        await ask('situation', { world })
+        const one = await views(looks)
+        tried += looks.length
+        const at = one.findIndex((x, i) => x !== two[i])
+        if (at >= 0) return `The server gives away that something hidden is there.\n${JSON.stringify(world)}, for ${me ? `person ${me}` : 'somebody who isn\'t signed in'}, looking for ${JSON.stringify(looks[at])}, shows\n  ${one[at].slice(0, 400)}\nand with ${f ? `another ${f} of` : 'nothing instead of'} ${r.id} of ${set}, which is hidden from them,\n  ${two[at].slice(0, 400)}`
+      }
+    }
+  }
+  const step = cases.length % 7919 ? 7919 : 1 // a prime, so that each has its turn, and those that are alike don't come together
+  for (let i = 0; i < cases.length && idle < 400; i++) {
+    const { world, me } = cases[(i * step) % cases.length]
+    const key = JSON.stringify([world, me])
+    if (seen.has(key)) continue
+    seen.add(key)
+    idle++
+    const put = () => ask('situation', { world })
+    await put()
+    const all = await ask('all', { me })
+    if (!all.seen) return { tried }
+    const shown = (set) => all.seen.world[set] ?? []
+    const hidden = (set) => (all.world[set] ?? []).find((r) => !shown(set).some((x) => x.id === r.id))
+    const told = await tellsOf(all, world, me)
+    if (told) return { tried, wrong: told }
+    const links = (t) => Object.entries(t.links ?? {}).filter(([f, to]) => f && hidden(to))
+    /** What is asked, for this id. `about`: it is about that one itself, so nothing at all may come of it. */
+    const ways = []
+    for (const [button, set] of Object.entries(there.pressed)) { const h = button && hidden(set); if (h) ways.push({ way: `the button "${button}"`, set, id: h.id, about: true, what: (id) => ({ do: 'press', button, id }) }) }
+    for (const [set, t] of Object.entries(there.things)) {
+      const can = Object.keys(t.changes).filter((f) => t.changes[f].some((only) => only !== null))
+      const h = hidden(set)
+      if (h) for (const f of can) { const value = other(set, f, h[f]); ways.push({ way: `changing "${f}" of ${set}`, set, id: h.id, about: true, what: (id) => ({ do: 'set', set, id, with: { [f]: value } }) }) }
+      for (const [f, to] of links(t)) {
+        if (can.includes(f) && shown(set)[0]) ways.push({ way: `linking ${set} by "${f}"`, set: to, id: hidden(to).id, what: (id) => ({ do: 'set', set, id: shown(set)[0].id, with: { [f]: id } }) })
+        t.adds.forEach((form, n) => {
+          if (!form?.includes(f)) return
+          const rest = Object.fromEntries(form.map((k) => [k, t.links[k] ? shown(t.links[k])[0]?.id ?? 0 : names.things[set].blank[k]]))
+          ways.push({ way: `adding to ${set} with "${f}", form ${n + 1}`, set: to, id: hidden(to).id, what: (id) => ({ do: 'add', set, with: { ...rest, [f]: id } }) })
+        })
+      }
+    }
+    for (const { way, set, id, about, what } of ways) {
+      if ((often[way] ?? 0) >= MOST_OFTEN) continue
+      often[way] = (often[way] ?? 0) + 1
+      idle = 0
+      for (const dry of [true, false]) {
+        const came = []
+        for (const one of [id, NEVER]) {
+          await put()
+          const said = plain(await post(me, what(one), dry))
+          came.push({ said, now: JSON.stringify(await ask('all', { me })) })
+        }
+        tried++
+        const by = me ? `person ${me}` : 'somebody who isn\'t signed in'
+        const where = `${JSON.stringify(world)}, for ${by}: ${way}${dry ? ', only to find out what would come of it,' : ''} with ${id} of ${set}, which is hidden from them`
+        if (came[0].said !== came[1].said) return { tried, wrong: `The server gives away that something hidden is there.\n${where}, is answered\n  ${came[0].said.slice(0, 400)}\nand with one that never was there\n  ${came[1].said.slice(0, 400)}` }
+        if (came[0].now !== came[1].now || ((about || dry) && came[0].now !== JSON.stringify(all))) return { tried, wrong: `The server changes something that is hidden from whoever asks.\n${where}, leaves\n  ${JSON.stringify(JSON.parse(came[0].now).world).slice(0, 400)}` }
+      }
+    }
+  }
+  return { tried }
 }
 
 /** Tries each change with the page's own code, where it has a form, a box or a button for it, and otherwise at the server. The page has to show what comes of it either way. */
@@ -96,12 +203,14 @@ async function tryWith(server, dir, { names, cases }) {
   }
   const ask = async (what, message = {}) => { const r = await fetch(`${server}/given/${what}`, { method: 'POST', body: JSON.stringify(message) }); if (!r.ok) throw new Error(`${what}: ${await r.text()}`); return r.json() }
   const in_ = (set, id) => !set || page[set].rows.some((r) => r.id === id)
+  /** A link to what this person may not see is one that the page doesn't offer. */
+  const offers = (t, said) => Object.entries(t.links ?? {}).every(([f, to]) => !said[f] || !there.things[to] || in_(there.things[to].as, said[f]))
   /** The page's own way to do this, if it has one. What it can't say has to be what it is until somebody does. */
   const byPage = (a) => {
     const t = there.things[a.set], one = (r) => r.id === a.id
     if (a.do === 'press') { const as = names.buttons[a.button]; return as in there.presses && in_(there.presses[as], a.id) && (() => page[as](a.id)) }
-    if (a.do === 'add') { const form = t?.adds.find((f) => f && Object.entries(a.row).every(([k, v]) => k === 'id' || f.includes(k) || v === names.things[a.set].blank[k])); return form && (() => page[t.as].add(renamed(Object.fromEntries(form.map((k) => [k, a.row[k]])), t.fields))) }
-    if (a.do === 'set') return t && in_(t.as, a.id) && Object.keys(a.with).every((k) => t.changes[k]?.some((only) => only === true || (only && in_(only, a.id)))) && (() => page[t.as].set(one, renamed(a.with, t.fields)))
+    if (a.do === 'add') { const form = t?.adds.find((f) => f && Object.entries(a.row).every(([k, v]) => k === 'id' || f.includes(k) || v === names.things[a.set].blank[k])); return form && offers(t, a.row) && (() => page[t.as].add(renamed(Object.fromEntries(form.map((k) => [k, a.row[k]])), t.fields))) }
+    if (a.do === 'set') return t && in_(t.as, a.id) && offers(t, a.with) && Object.keys(a.with).every((k) => t.changes[k]?.some((only) => only === true || (only && in_(only, a.id)))) && (() => page[t.as].set(one, renamed(a.with, t.fields)))
   }
   const results = []
   let asked = 0
@@ -114,23 +223,29 @@ async function tryWith(server, dir, { names, cases }) {
     const its = byPage(change)
     let refused
     if (its) { asked++; if (!(await page.change(its))) refused = page.refusal.value } else { refused = (await ask('do', { change, me })).refused; await page.look() }
-    const all = await ask('all')
-    // Of what is on the screen whole nothing may be missing.
-    // What the page shows has to be so as well, so it takes the place of what the server says about that.
-    for (const [set, t] of Object.entries(there.things)) { const now = new Map(page[t.as].rows.map((r) => [r.id, renamed(r, back(t.fields))])); all.world[set] = [...all.world[set].filter((r) => now.has(r.id) || !there.whole.includes(set)).map((r) => ({ ...r, ...now.get(r.id) })), ...[...now.values()].filter((r) => !all.world[set].some((x) => x.id === r.id))] }
+    const all = await ask('all', { me })
+    const now = all.seen ?? all // where somebody may not see everything, the page shows what they may
+    // What the page shows has to be so as well, so it takes the place of what the server says about that. What it leaves out of what it reads is left out,
+    // and of what is on the screen whole nothing may be missing.
+    for (const [set, t] of Object.entries(there.things)) {
+      const shown = new Map(page[t.as].rows.map((r) => [r.id, renamed(r, back(t.fields))])), has = new Set(now.world[set].map((r) => r.id))
+      const without = (r) => Object.fromEntries(Object.entries(r).filter(([f]) => !t.reads.includes(f)))
+      now.world[set] = [...now.world[set].filter((r) => shown.has(r.id) || !there.whole.includes(set)).map((r) => (shown.has(r.id) ? { ...without(r), ...shown.get(r.id) } : r)), ...[...shown.values()].filter((r) => !has.has(r.id))]
+    }
     for (const [set, as] of Object.entries(there.sets)) {
       const has = page[as].rows.map((r) => r.id), its = page[there.things[there.of[set]].as]
-      all.sets[set] = [...all.sets[set].filter((id) => has.includes(id) || !(its.get(id) || there.whole.includes(set))), ...has.filter((id) => !all.sets[set].includes(id))]
+      now.sets[set] = [...now.sets[set].filter((id) => has.includes(id) || !(its.get(id) || there.whole.includes(set))), ...has.filter((id) => !now.sets[set].includes(id))]
     }
     // Everything there is of a part is on the screen, so that is what the server has to have counted.
     for (const p of parts) p.on.subscribe(({ rows, found }) => {
-      const of = p.on.asked.of, those = (p.name === p.all ? all.world[p.all] : all.world[p.all].filter((r) => all.sets[p.name].includes(r.id))).filter((r) => !p.of || r[p.of] === of)
+      const of = p.on.asked.of, those = now.world[p.all].filter((r) => (p.name === p.all || now.sets[p.name].includes(r.id)) && (!p.of || r[p.of] === of))
       if (found !== those.length || rows.length !== found) throw new Error(`the server found ${found} ${p.name} and sent ${rows.length}, and there are ${those.length}`)
     })()
-    for (const [n, as] of Object.entries(there.numbers)) all.numbers[n] = page[as].value
+    for (const [n, as] of Object.entries(there.numbers)) now.numbers[n] = page[as].value
     results.push({ ...(refused === undefined ? {} : { refused }), ...all })
   }
-  return { results, asked }
+  const { wrong, tried } = await givesAway(server, ask, { names, cases })
+  return { results, asked, hidden: tried, ...(wrong && { wrong }) }
 }
 
 /** Node wants to be told which file './given' is. */

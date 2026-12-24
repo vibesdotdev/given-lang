@@ -8,7 +8,7 @@ import { compile } from 'svelte/compiler'
 import { build, canonical, check, given, inForce, lift, read, write, type Meaning, type Spec } from './given'
 import { dir, files, lock } from './helpers'
 
-const waiting = ['fizzbuzz', 'login', 'tictactoe']
+const waiting = ['fizzbuzz', 'tictactoe']
 const root = resolve(import.meta.dir, '../samples')
 const all = [...new Glob('**/*.given').scanSync(root)].map((f) => f.replace('.given', '')).sort()
 const load = (name: string) => [readFileSync(`${root}/${name}.given`, 'utf8'), `${root}/${name}.given`] as const
@@ -24,6 +24,7 @@ describe('samples', () => {
       expect(check(spec).filter((c) => c.status !== 'holds').map((c) => c.title)).toEqual([])
       for (const target of ['typescript', 'svelte', 'sqlite']) {
         const d = dir()
+        if (target === 'sqlite' && spec.program.sees) { expect(() => build(spec, target, d, lock())).toThrow('sqlite can\'t keep anything from anyone yet'); continue }
         expect(build(spec, target, d, lock()).wrong).toBeUndefined()
         const made = files(d)
         for (const [f, text] of Object.entries(made)) if (f.endsWith('.svelte')) expect(compile(text, { filename: f }).warnings).toEqual([])
@@ -50,7 +51,7 @@ test('the generated TypeScript has no type errors', () => {
 
 /** Generated code, lifted, says the same as the sentences it came from. */
 function comesBack(spec: Spec, made: Record<string, string>, withPage: boolean) {
-  const back = lift(Object.entries(made).filter(([f]) => !/(^|\/)(given|store|sources?|page)\.ts$/.test(f)).map(([path, text]) => ({ path, text })))
+  const back = lift(Object.entries(made).filter(([f]) => !/(^|\/)(given|seen|shown|store|sources?|page)\.ts$/.test(f)).map(([path, text]) => ({ path, text })))
   const gone = ['never', 'atmost', 'example', ...(withPage ? [] : ['head', 'header', 'show', 'tell', 'value', 'form', 'input', 'link', 'links', 'put'])] // checked, but not in the code
   const want = inForce(spec).filter((m) => !gone.includes(m.kind)) as Meaning[]
   const sorted = (ms: Meaning[]) => ms.map(canonical).sort()

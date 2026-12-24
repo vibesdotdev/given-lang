@@ -141,5 +141,6 @@ fn Together.build_command(t: Together, path: str, spec: given.english.Spec, mut 
     for f in b.edited { out.line("  ${p.with(31, "left alone")} $f: it was edited by hand.") }
     if !b.untried.is_empty() { fail Halt { why: "${p.with(1, "Written, but not tried.")} ${b.untried} With that in place, build again.", code: 2 } }
     out.line("  together they behave as the sentences say in all ${b.cases} changes tried${if b.unchanged { p.dim(" (unchanged)") } else { "" }}")
+    if !spec.sees.is_empty() { out.line("  ${p.with(1, "careful")} What someone may not see never leaves the server. But nobody can sign in yet, so it takes everyone for nobody, and under given run it believes whoever says who they are.") }
     out.line(p.dim("  given run starts them"))
 }
