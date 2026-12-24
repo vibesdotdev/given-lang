@@ -58,7 +58,7 @@ fn Reader.streak(mut r: Reader) -> Meaning fails { Trouble } {
     r.expect("is")?
     r.eat("number of days in row")
     if r.spec.things[t].field(name).is_some() { fail r.not("${an(thing)} has a $name already, which isn't counted", "Give this another name.") }
-    if r.spec.streak(thing, name).is_some() { fail r.not("an earlier statement already says what the $name of ${an(thing)} is", "To change it, append \"Instead of statement …, …\".") }
+    if r.spec.streak(thing, name).is_some() { fail r.not("an earlier statement already says what the $name of ${an(thing)} is", "Change that one, or append \"Instead of statement …, …\".") }
     if !r.any("with having") { fail r.not("I expected what each of those days has ${r.at()}", "Such as: with a check.") }
     let from = r.i
     if r.eat("no") { fail r.not("I can only count days in a row that have something, and not those that have nothing", "") }

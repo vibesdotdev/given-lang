@@ -136,6 +136,21 @@ Someone who runs into "Never allow more than 2 cards in progress." is told "Ther
 progress." To put it your own way, add `When statement 6 refuses, say "Finish something first."`
 [More about it](DESIGN.md#what-someone-is-told).
 
+## Change your mind
+
+Edit the file: change a line, delete one, or put one in the middle. The next `given build` or `given run` says what is different before it does anything:
+
+```
+Line 4 changed. It was: Never allow more than 4 guests. Now: Never allow more than 6 guests.
+Line 7 is new: A guest has a phone.
+```
+
+Only what that affects is checked and written again, and a file that you edited by hand stays with its sentence. If a sentence says "statement 4" and
+that one is in line 5 now, the build puts the number right in your file, if you are at a terminal, and otherwise `given fmt` does. Keep `app.given.lock` in git: it is what
+Given knows this by. [How it works](design/editing/README.md).
+
+What people filled in under a name that is gone stays in the database, but isn't shown. The build says so. It can't be carried over to a new name yet.
+
 ## Say who may see what
 
 ```

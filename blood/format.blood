@@ -38,7 +38,7 @@ pub struct Formatted {
 pub struct Told { n: u64, text: str }
 
 /// Everything formatting goes by. `fixed`: someone may know statements by their number, so no number may change.
-struct Work { files: Vec<File>, key: str, lines: Vec<Entry>, fixed: bool, replies: Vec<Reply>, told: Vec<Told>, used: Vec<u64>, out: Formatted, adding: bool }
+struct Work { files: Vec<File>, key: str, lines: Vec<Entry>, fixed: bool, replies: Vec<Reply>, told: Vec<Told>, used: Vec<u64>, out: Formatted, adding: bool, names: Vec<(str, str)> = [] } // names: as in Spec
 
 /// Which sentences there are, and which line each is from. What a line needs besides its first sentence comes right after it,
 /// or at the end of the file if that would change a number.
@@ -166,7 +166,7 @@ fn Work.clear(mut w: Work, lock: Lock) fails { Trouble } {
         let better = spec.clear(spec.statements[n], words)
         if better != words { new.push((i, k, better.clone())) }
         // Their own words are worth keeping, unless these were made from others.
-        if better != words && w.lines[i].said.is_empty() && lock.said(spec.statements[n]).is_none() { w.lines[i].said = w.lines[i].piece.words.clone() }
+        if better != words && w.lines[i].said.is_empty() && lock.said(spec.statements[n], w.names).is_none() { w.lines[i].said = w.lines[i].piece.words.clone() }
     }
     if new.is_empty() { return }
     let next = w.clone()
@@ -335,9 +335,11 @@ fn Reader.as_two(r: Reader, one: Sentence, after: Spec) -> Vec<str> {
 /// `files`: this one, as `key`, and all it uses. `again`: also what was left unsettled before. `last`: no model will be asked any more. `adding`: what
 /// is new must not break a promise.
 pub fn format(files: Vec<File>, key: str, source: str, lock: Lock, replies: Vec<Reply>, told: Vec<Told>, again: bool, last: bool, adding: bool) -> Formatted fails { Trouble, given.Odd } {
-    let w = Work { files: files.clone(), key: key.clone(), lines: [], fixed: !lock.statements.is_empty(), replies: replies.clone(), told: told.clone(), used: [], out: Formatted {}, adding }
+    let w = Work { files: files.clone(), key: key.clone(), lines: [], fixed: !lock.latest().lines.is_empty(), replies: replies.clone(), told: told.clone(), used: [], out: Formatted {}, adding }
     let pieces = pieces_of(files, key, source)
     let clear = pieces.all { p => p.exact }
+    let new = lock.new_among(pieces.map { p => p.words.clone() })
+    w.names = lock.names_now(pieces.map { p => p.words.clone() })
     for p in pieces { if std.text.lower(p.words).contains("statement ") { for t in tokenize(unsettled_text(p.words) ?? p.words) { if (std.num.parse_u64(t.t) ?? 0) > 0 { w.fixed = true } } } }
     // First everything that is clear already, with the rest marked, so that all of it can be read.
     let hard: Vec<u64> = []
@@ -350,7 +352,7 @@ pub fn format(files: Vec<File>, key: str, source: str, lock: Lock, replies: Vec<
         let reads = try { next.take(one)?; true } catch { Trouble { .. } => false }
         if reads {
             // What is read as two sentences becomes two, unless it was accepted as one.
-            if lock.statements.len() <= i { let two = r.as_two(one, next.spec); if !two.is_empty() {
+            if new[i] { let two = r.as_two(one, next.spec); if !two.is_empty() {
                 clear = false
                 line.says = two
                 line.said = p.words.clone()
@@ -367,7 +369,7 @@ pub fn format(files: Vec<File>, key: str, source: str, lock: Lock, replies: Vec<
             r.take(Sentence { n: i + 1, line: p.line, words: line.says[0].clone() })?
         }
         if reads { if unsettled_text(p.words) is .Some(text) {
-            let known = lock.said(Statement { n: i + 1, line: 0, words: "", meanings: [.Unsettled { text: text.clone() }] })
+            let known = lock.said(Statement { n: i + 1, line: 0, words: "", meanings: [.Unsettled { text: text.clone() }] }, w.names)
             line.said = text
             if known is .Some(k) { line.said = k.words.clone(); line.missing = k.missing.clone(); line.left = k.left.clone() }
             // One that a person marked is as they want it.
@@ -420,7 +422,7 @@ fn Work.written(w: Work, source: str, lock: Lock) -> str {
         at = p.to
         // A note about what is missing goes when nothing is.
         let was = unsettled_text(p.words)
-        if was is .Some(text) { if lock.said(Statement { n: i + 1, line: 0, words: "", meanings: [.Unsettled { text }] }) is .Some(k) { if !k.missing.is_empty() { let note = " # Missing: ${k.missing}"; if std.text.matches_at(source, at, note) { at += note.len } } } }
+        if was is .Some(text) { if lock.said(Statement { n: i + 1, line: 0, words: "", meanings: [.Unsettled { text }] }, w.names) is .Some(k) { if !k.missing.is_empty() { let note = " # Missing: ${k.missing}"; if std.text.matches_at(source, at, note) { at += note.len } } } }
         let end = std.text.find_from(source, "\n", at) ?? source.len
         let bare = std.text.trim(cut(source, at, end)).is_empty()
         if !l.settled && !l.missing.is_empty() && bare && mine[0].count("\"") % 2 == 0 { out.push(" # Missing: ${l.missing.replace("\n", " ").replace("\"", "'")}") }
@@ -436,17 +438,18 @@ pub fn Formatted.remember(f: Formatted, lock: Lock) -> Lock {
     let out = lock.clone()
     out.words = []
     // Each line keeps its own words, wherever its statements ended up.
-    let marks: Vec<str> = f.spec.statements.map { s => mark_of(s) }
+    let names = f.spec.names.clone()
+    let marks: Vec<str> = f.spec.statements.map { s => mark_of(s.named(names)) }
     let told: Vec<bool> = Vec.filled<bool>(marks.len(), false)
     for l in f.lines { if l.touched && !l.said.is_empty() {
         for k in 0..l.says.len() {
             let words = l.says[k].clone()
             let n = f.spec.statements.find_index { s => s.words == words && !told[s.n - 1] } ?? continue
             told[n] = true
-            out.words.push(Said { n: n + 1, means: marks[n].clone(), words: l.said.clone(), missing: l.missing.clone(), filled: l.filled.clone(), left: l.left.clone() })
+            out.words.push(Said { n: f.spec.statements[n].named(names).n, means: marks[n].clone(), words: l.said.clone(), missing: l.missing.clone(), filled: l.filled.clone(), left: l.left.clone() })
         }
     } }
-    for s in f.spec.statements { if !told[s.n - 1] { if lock.said(s) is .Some(k) { out.words.push(Said { n: s.n, ..k.clone() }) } } }
+    for s in f.spec.statements { if !told[s.n - 1] { if lock.said(s, names) is .Some(k) { out.words.push(Said { n: s.named(names).n, ..k.clone() }) } } }
     out.words.sort_by { (a: Said, b: Said) -> Ordering => a.n.cmp(b.n) }
     out
 }

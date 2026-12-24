@@ -68,13 +68,19 @@ pub fn asked(v: std.json.Value) -> std.bytes.Bytes needs { std.sys.Env, std.sys.
             }
             "build" => {
                 let lock = if maybe_text(v, "lock")? is .Some(x) { if x.is_empty() { given.english.Lock {} } else { given.english.Lock.read(x)? } } else { given.english.Lock {} }
-                let b = given.english.build(spec_in(v)?, target_in(v)?, whole_path(text_of(v, "out")?)?, mut lock, upto_in(v)?)?
+                let files = files_in(v)?
+                let path = text_of(v, "path")?
+                let spec = try { given.english.read_since(files, path, [(path.clone(), lock.clone())])? } catch { given.english.Trouble { line, message, hint, .. } => fail Odd { what: "line $line: $message. $hint" }, given.english.Astray { why } => fail Odd { what: why }, _ => ? }
+                if !spec.since.fixes.is_empty() { fail Odd { what: std.text.join(spec.since.fixes.map { x => x.told(path) }, "\n") } }
+                lock.remember(spec.since.now, true)
+                let b = given.english.build(spec.by_name(), target_in(v)?, whole_path(text_of(v, "out")?)?, mut lock, upto_in(v)?)?
+                j.texts("changed", spec.since.changes)
                 j.texts("written", b.written)
                 j.key("kept")
                 j.number(b.kept.to_i64())
                 j.texts("removed", b.removed)
                 j.texts("edited", b.edited)
-                held_told(mut j, b.cases, b.wrong, b.untried, b.missed)
+                held_told(mut j, b.cases, spec.in_numbers(b.wrong), b.untried, b.missed)
                 j.key("unchanged")
                 j.flag(b.unchanged)
                 j.says("lock", lock.text()?)

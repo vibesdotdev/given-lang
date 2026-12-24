@@ -142,7 +142,7 @@ fn Spec.addressed(s: Spec) fails { Misplaced } {
     let all = s.addresses()
     for i in 0..all.len() {
         let a = all[i].clone()
-        let change = "To change it, append \"Instead of statement"
+        let change = "Change that one, or append \"Instead of statement"
         for b in all.slice(0, i) {
             if !a.thing.is_empty() && a.thing == b.thing { fail wrong_in(a.n, "statement ${b.n} already says where the page of each ${a.thing} is", "$change ${b.n}, …\".") }
             if a.thing.is_empty() && b.thing.is_empty() && a.name == b.name { fail wrong_in(a.n, "statement ${b.n} already says that there is a page called \"${a.name}\"", "Two pages can't have the same name, as nobody could tell the links apart.") }
