@@ -221,6 +221,7 @@ pub fn check_all(spec: Spec, mut lock: Lock, upto: u64, locks: Vec<(str, Lock)>,
     if !spec.rules.is_empty() || (spec.guards.any { g => !g.m.settled }) || !spec.refuses.is_empty() || !spec.everys.is_empty() { if !skip.contains(FINISH) {
         let key = slice_key(c, given.Reach.everything(m), "\"settles\"", 0, upto, "")?
         let old = lock.kept(key)
+        if old is .Some(v) { if !v.proven && m.surely_settles() { old = .None } } // it was tried before this could be seen
         let v = if old is .Some(v) { v.clone() } else { spec.settles(upto)? }
         v.title = FINISH
         used.push((key, v.clone()))
@@ -334,6 +335,7 @@ fn Json.verdict(mut j: Json, v: given.Verdict) {
         j.count("changes", v.changes)
         if !v.title.starts_with("Example") { j.key("upto"); let u = std.bytes.Bytes.new(); v.upto.show(mut u); j.raw(std.text.from_utf8_lossy(u)) }
         if !v.gave_up.is_empty() { j.texts("why", v.gave_up); j.close('}'); return }
+        if v.proven { j.key("proven"); j.flag(true) }
         j.numbers("needs", v.needs)
         if v.title.starts_with("The sentences finish") { j.numbers("idle", v.idle) }
         if !v.careful.is_empty() { j.texts("careful", v.careful) }
@@ -434,7 +436,7 @@ pub fn Lock.read(text: str) -> Lock fails { given.Odd } {
             title: "", holds, gave_up: if status == "gave up" { strs(x, "why")? } else { [] }, why: if tried { "" } else { given.text_of(x, "why")? },
             situations: if tried { given.number(given.need(x, "situations")?)?.to_u64() } else { 0 }, changes: if tried { given.number(given.need(x, "changes")?)?.to_u64() } else { 0 },
             upto: if given.member(x, "upto") is .Some(u) { upto_of(u)? } else { given.Upto {} },
-            needs: strs(x, "needs")?, idle: strs(x, "idle")?, story: strs(x, "story")?, blame: strs(x, "blame")?, suggest: strs(x, "suggest")?, careful: strs(x, "careful")?,
+            needs: strs(x, "needs")?, idle: strs(x, "idle")?, story: strs(x, "story")?, blame: strs(x, "blame")?, suggest: strs(x, "suggest")?, careful: strs(x, "careful")?, proven: given.member(x, "proven").is_some(),
         }))
     } }
     if given.need(v, "built")? is .Object { keys, values } { for i in 0..keys.len() {
