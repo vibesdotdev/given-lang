@@ -38,7 +38,7 @@ fn Screen.looks(x: Screen, w: given.World, typed: Vec<Vec<given.Lit>>) -> Vec<Wa
     e.0.parts(e.1, typed)
 }
 fn Screen.thing(x: Screen, t: u64) -> view Thing { x.spec.things[t] }
-fn Screen.text_of(x: Screen, v: given.Lit) -> str { match v { .Text { at } => x.m.texts[at].clone(), .Number { value } => "$value", .Flag { value } => if value { "yes" } else { "no" }, _ => "" } }
+fn Screen.text_of(x: Screen, v: given.Lit) -> str { match v { .Text { at } => x.m.texts[at].clone(), .Day { n } => given.date_of(n), .Number { value } => "$value", .Flag { value } => if value { "yes" } else { "no" }, _ => "" } }
 /// Is this, or what it leads to, hidden from whoever looks?
 fn Screen.unseen(x: Screen, w: given.World, t: u64, f: u64, v: given.Lit) -> bool {
     if x.all.is_none() { return false }
@@ -202,7 +202,7 @@ fn Screen.lines(x: Screen, w: given.World, l: Listed) -> Vec<WantedLine> {
     let out: Vec<WantedLine> = []
     for at in x.rows(w, l) {
         let line = WantedLine { name: if named { as_shown(x.cell(w, l.table, at, columns[0])) } else { "" }, columns: [], boxes: [], buttons: [] }
-        for c in columns.slice(if named { 1 } else { 0 }, columns.len()) { line.columns.push((heading(match c { .Field { name } => name.clone(), .Count { set, .. } => set.clone() }), x.ways(w, l.table, at, c))) }
+        for c in columns.slice(if named { 1 } else { 0 }, columns.len()) { line.columns.push((heading(match c { .Field { name } => name.clone(), .Count { set, .. } => x.spec.counted(set) }), x.ways(w, l.table, at, c))) }
         for c in x.controls(w, l.table, w.id(x.m, l.table, at)) { match c {
             .Box { field } => line.boxes.push(x.box(w, l.table, field, w.get(x.m, l.table, at, field), false))
             .Button { button } => line.buttons.push(as_shown(x.m.buttons[button].label))

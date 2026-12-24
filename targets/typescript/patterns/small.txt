@@ -35,6 +35,11 @@ expr.or = («each x in of»«show x as expr»«between» || «end»)
 expr.not = !«show of as expr before not»
 expr.some = «show set as list».rows.some(«show this as test»)
 expr.count = «show set as list».rows«if so».filter(«show this as test»)«end».length
+# What day it is, and days counted from another.
+expr.today = «bring "today" from "things/today"».rows[0]!.day
+expr.later = «if unit is "month"»«bring "monthsAfter" from "day"»«else»«bring "daysAfter" from "day"»«end»(«show of as expr», «by»)
+expr.first = «if unit is "week"»«bring "firstOfWeek" from "day"»«else if unit is "month"»«bring "firstOfMonth" from "day"»«else»«bring "firstOfYear" from "day"»«end»(«show of as expr»)
+expr.days = «bring "daysBetween" from "day"»(«show from as expr», «show to as expr»)
 expr.empty = !«show set as list».rows.length
 expr.in = «show set as list».has(«show value as expr»«if by», '«camel by»'«end»)
 expr.am = «bring "me" from "me"».is(«if so»«show this as test»«end»)
@@ -42,6 +47,7 @@ expr.am = «bring "me" from "me"».is(«if so»«show this as test»«end»)
 # Part of a sum. With nothing, a sum is NaN, and no comparison with that is true.
 amount.field = «show this as amount-of-one»
 amount.find = «show this as amount-of-one»
+amount.days = «show this as amount-of-one»
 amount = «show this as expr»
 amount-of-one = «if gone»(«show this as expr» ?? NaN)«else»«show this as expr»«end»
 
@@ -82,5 +88,5 @@ source-field = { name: «quoted name», as: «quoted camel name», type: «quote
 # Words that can't be the name of something.
 reserved = arguments await break case catch class const continue debugger default delete do else enum eval export extends false finally for function if implements import in instanceof interface let new null package private protected public return static super switch this throw true try typeof var void while with yield
 # Names that these files use for something of ours. A person can call something the same: it is total_ where ours is, and total for everybody else.
-ours = adds alone answers as asking atMost belongs browser button called change changes clock connect count counts data every everyoneMayCount everyoneMayKnow file follow holds id ids keep kept lists look mayKnow me never numbers only onlyShow outside path port press presses refusal seen seenNumber sees sets settled shown signedIn single some sources start startClock table there total troubles undefined view whenever words work Array Date Day Field List Map Number Object Partial Question Record Row Rows Seen Set String Table
+ours = adds alone answers as asking atMost belongs browser button calendar called change changes clock connect count counts data dayIn daysAfter daysBetween every everyoneMayCount everyoneMayKnow file firstOfMonth firstOfWeek firstOfYear follow holds id ids keep kept lists look mayKnow me monthsAfter never numbers only onlyShow outside path port press presses refusal seen seenNumber sees sets settled shown signedIn single some sources start startClock table there time total troubles undefined view whenever words work Array Date Day Field List Map Number Object Partial Question Record Row Rows Seen Set String Table
 renamed = «name» as «local»

@@ -159,6 +159,9 @@ fn Writer.expr(mut w: Writer, e: Expr, world: str, names: Vec<CodeName>, mut fin
         .Count { set, name, so } => "${w.each_of(world, set, name, so, names, "count")}.to_i64()"
         .And { of } => { let parts: Vec<str> = []; for x in of { parts.push(w.is_so(x, world, names)) }; std.text.join(parts, " && ") }
         .Not { of } => "!(${w.is_so(of, world, names)})"
+        .Later { unit, by, of } => { let at = w.expr(of, world, names, mut finds, false); w.day_found(mut finds, "${if unit == .Day { "days" } else { "months" }}_after($at, $by)") }
+        .First { unit, of } => { let at = w.expr(of, world, names, mut finds, false); w.day_found(mut finds, "first_of_${unit.name()}($at)") }
+        .Days { from, to } => { let at = w.expr(from, world, names, mut finds, false); let end = w.expr(to, world, names, mut finds, false); w.day_found(mut finds, "days_between($at, $end)") }
         .Divides { by, of } => "(${w.expr(of, world, names, mut finds, false)}) % $by == 0"
         .Two { op, a, b } => {
             if op == .Plus || op == .Minus || op == .Times { let x = w.expr(a, world, names, mut finds, false); return worked(op, x, w.expr(b, world, names, mut finds, false)) }
@@ -403,6 +406,7 @@ pub fn Spec.in_blood(s: Spec) -> Vec<File> {
     if s.me is .Some(me) {
         out.push(File { path: "me.blood", text: "$NS${s.doc(.Me { thing: me.0.clone() })}/// The id of whoever is asking, or 0 for nobody.\npub fn who(w: World) -> u64 { if has_${snake(s.users().plural)}(w, w.me) { w.me } else { 0 } }\n" })
     }
+    if s.knows_today() || s.counts_days() { out.push(File { path: "days.blood", text: s.days_file() }) }
     s.shared_files(mut out)
     for r in s.ruled(false) { out.push(File { path: "rules/${r.fn_name}.blood", text: s.rule_file(r) }) }
     if s.has_sums() { out.push(File { path: "sums.blood", text: "$NS$SUMS" }) }
@@ -429,6 +433,7 @@ fn Spec.world_file(s: Spec, things: Vec<Thing>) -> str {
             start.push(" }]")
         }
         fields.push("    pub ${snake(t.plural)}: Vec<${pascal(t.name)}> = $start,\n")
+        if s.makes(t) { fields.push("    pub gone_${snake(t.plural)}: Vec<u64> = [], // removed by the change that is going on, so that nothing new gets these ids\n") }
     }
     for t in things { fields.push("    pub last_${snake(t.name)}: u64 = 0, // the highest id that one of the ${t.plural} ever had, as no id is given twice\n") }
     fields.push("    pub lowest: bool = false, // gives the lowest id that is free, which only holding this to the checker needs\n")
@@ -453,10 +458,10 @@ pub fn has_$many(w: World, id: u64) -> bool {
     false
 }
 
-/// The id that the next one gets.
+/// ${if s.makes(t) { "The id that the next one gets: never one that somebody has, or had since this change began." } else { "The id that the next one gets." }}
 pub fn next_$one(w: World) -> u64 {
     let id = if w.lowest { 1 } else { w.last_$one + 1 }
-    if w.lowest { while has_$many(w, id) { id += 1 } } else { for x in w.$many { if x.id >= id { id = x.id + 1 } } }
+    if w.lowest { while has_$many(w, id)${if s.makes(t) { " || w.gone_$many.contains(id)" } else { "" }} { id += 1 } } else { for x in w.$many { if x.id >= id { id = x.id + 1 } } }
     id
 }
 
@@ -471,8 +476,17 @@ priv fn drop_$one(mut w: World, id: u64) fails { Refused } {
     for x in w.$many { if x.id == id { may_remove_$one(w, x)? } }
     if id > w.last_$one && has_$many(w, id) { w.last_$one = id }
     w.$many.retain { x => x.id != id }
-}
+${if s.makes(t) { "    w.gone_$many.push(id)\n" } else { "" }}}
 "
+}
+
+/// Does a sentence add these? Then what is new must not be taken for what it takes the place of.
+fn Spec.makes(s: Spec, t: Thing) -> bool {
+    let all: Vec<Effect> = []
+    for r in s.rules { for e in r.m.does { all.push(e.clone()) } }
+    for b in s.buttons { for e in b.m.does { all.push(e.clone()) } }
+    for e in s.everys { for x in e.m.does { all.push(x.clone()) } }
+    all.any { e => if e is .Add { thing, .. } { thing == t.name } else { false } }
 }
 
 fn Spec.shared_files(s: Spec, mut out: Vec<File>) {
@@ -576,6 +590,8 @@ fn Spec.settle_file(s: Spec, things: Vec<Thing>) -> str {
         lost.push("/// A link is always to something.\npriv fn $name(w: World) -> Vec<u64> {\n${w.wrong(unlinked(t, f))}}\n")
     } } }
     lost.append_move(move may)
+    let over = ""
+    for t in things { if s.makes(t) { over.push("    now.gone_${snake(t.plural)} = []\n") } }
     let first = if allow.is_empty() { "" } else { "    let first = start.clone()\n" }
     if !allow.is_empty() { allow = "    // What was already wrong may stay, or it could never be put right.\n$allow" }
     "$NS/// Apply every \"whenever\" until nothing more happens.
@@ -586,7 +602,7 @@ $first    let was = move start
 $rules        if now == base { break }
         was = move base
     }
-$big$allow${if s.me.is_some() { "    if who(now) == 0 { now.me = 0 }\n" } else { "" }}}
+$big$allow${if s.me.is_some() { "    if who(now) == 0 { now.me = 0 }\n" } else { "" }}$over}
 
 ${std.text.join(lost, "\n")}"
 }

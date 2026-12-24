@@ -5,7 +5,7 @@
 
 It reads one message from its input and writes one answer. blood/build.blood says what they are, and DESIGN.md
 what is in a program. Everything it knows about a program is in the message."""
-import importlib.util, json, os, re, sys
+import importlib.util, itertools, json, os, re, sys
 
 RUNTIME = '''"""How things change. The same for every program; what this one does is in app.py."""
 import copy
@@ -31,8 +31,11 @@ def first(a, b): return b if a is None else a
 
 class Now:
     """Everything there is, at one moment."""
-    def __init__(self, app, rows, me=0): self.app, self.rows, self.who = app, rows, me
-    def copy(self): return Now(self.app, copy.deepcopy(self.rows), self.who)
+    def __init__(self, app, rows, me=0): self.app, self.rows, self.who, self.gone = app, rows, me, {s: [] for s in rows}
+    def copy(self):
+        now = Now(self.app, copy.deepcopy(self.rows), self.who)
+        now.gone = {s: [*ids] for s, ids in self.gone.items()}
+        return now
     def find(self, set, id): return next((r for r in self.all(set) if r["id"] == id), None)
     @property
     def me(self): return self.find(self.app.ME, self.who) if self.app.ME and self.who else None
@@ -46,7 +49,7 @@ class Now:
         for a, s, f, when, n, tells in self.app.GUARDS:
             if a == act and s == set and f in (None, field) and not when(self, row): raise Refused(tells, n)
     def add(self, set, /, **values):
-        row = {"id": self.app.next_id(self.rows[set]), **self.app.BLANK[set], **{k: v for k, v in values.items() if v is not None}}
+        row = {"id": self.app.next_id(set, self), **self.app.BLANK[set], **{k: v for k, v in values.items() if v is not None}}
         self.may("add", set, row)
         self.rows[set] = sorted([*self.rows[set], row], key=lambda r: r["id"])
     def remove(self, set, id):
@@ -54,6 +57,7 @@ class Now:
         if row:
             self.may("remove", set, row)
             self.rows[set] = [r for r in self.rows[set] if r["id"] != id]
+            self.gone[set].append(id)
     def set(self, set, id, /, **values):
         """One field, or several at once. Each is judged by how the row was before any of them changed."""
         row = self.find(set, id)
@@ -68,7 +72,9 @@ class App:
     def __init__(self):
         self.now = Now(self, {s: [{"id": 1, **self.ONE[s]}] if s in self.ONE else [] for s in self.BLANK})
         self.last = {}
-    def next_id(self, rows): return max([0, *(r["id"] for r in rows)]) + 1
+    def next_id(self, set, now): # no id is ever used again, or something new would look like what it takes the place of
+        self.last[set] = max([self.last.get(set, 0), *(r["id"] for r in now.rows[set]), *now.gone[set]]) + 1
+        return self.last[set]
     def sign_in(self, id): self.now.who = id
 
     def change(self, act):
@@ -86,6 +92,7 @@ class App:
             old = [r["id"] for r in wrong(before)]
             if any(r["id"] not in old for r in wrong(now)): raise Refused(tells, n)
         if not now.me: now.who = 0
+        now.gone = {s: [] for s in now.rows}
         self.now = now
 
     def joined(self, rule, prev, base):
@@ -166,7 +173,7 @@ def attempt(p, folder, cases):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     app = module.Program()
-    app.next_id = lambda rows: next(i for i in range(1, len(rows) + 2) if all(r["id"] != i for r in rows)) # as the message says
+    app.next_id = lambda set, now: next(i for i in itertools.count(1) if i not in now.gone[set] and all(r["id"] != i for r in now.rows[set])) # as the message says
     results = []
     for case in cases:
         app.now.rows, app.now.who = case["world"], case["me"]

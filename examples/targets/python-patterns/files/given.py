@@ -21,8 +21,11 @@ def divides(a, by): return a is not None and a % by == 0
 
 class Now:
     """Everything there is, at one moment."""
-    def __init__(self, app, rows, me=0): self.app, self.rows, self.who = app, rows, me
-    def copy(self): return Now(self.app, copy.deepcopy(self.rows), self.who)
+    def __init__(self, app, rows, me=0): self.app, self.rows, self.who, self.gone = app, rows, me, {s: [] for s in rows}
+    def copy(self):
+        now = Now(self.app, copy.deepcopy(self.rows), self.who)
+        now.gone = {s: [*ids] for s, ids in self.gone.items()}
+        return now
     def has(self, set, value, by="id"): return any(r[by] == value for r in self.all(set))
     def find(self, set, id): return next((r for r in self.all(set) if r["id"] == id), None)
     @property
@@ -37,7 +40,7 @@ class Now:
         for a, s, f, when, n, tells in self.app.GUARDS:
             if a == act and s == set and f in (None, field) and not when(self, row): raise Refused(tells, n)
     def add(self, set, /, **values):
-        row = {"id": self.app.next_id(self.rows[set]), **self.app.BLANK[set], **{k: v for k, v in values.items() if v is not None}}
+        row = {"id": self.app.next_id(set, self), **self.app.BLANK[set], **{k: v for k, v in values.items() if v is not None}}
         self.may("add", set, row)
         self.rows[set] = sorted([*self.rows[set], row], key=lambda r: r["id"])
     def remove(self, set, id):
@@ -45,6 +48,7 @@ class Now:
         if row:
             self.may("remove", set, row)
             self.rows[set] = [r for r in self.rows[set] if r["id"] != id]
+            self.gone[set].append(id)
     def set(self, set, id, /, **values):
         """One field, or several at once. Each is judged by how the row was before any of them changed."""
         row = self.find(set, id)
@@ -59,7 +63,9 @@ class App:
     def __init__(self):
         self.now = Now(self, {s: [{"id": 1, **self.BLANK[s], **self.ONE[s]}] if s in self.ONE else [] for s in self.BLANK})
         self.last = {}
-    def next_id(self, rows): return max([0, *(r["id"] for r in rows)]) + 1
+    def next_id(self, set, now): # no id is ever used again, or something new would look like what it takes the place of
+        self.last[set] = max([self.last.get(set, 0), *(r["id"] for r in now.rows[set]), *now.gone[set]]) + 1
+        return self.last[set]
     def sign_in(self, id): self.now.who = id
 
     def change(self, act):
@@ -77,6 +83,7 @@ class App:
             old = [r["id"] for r in wrong(before)]
             if any(r["id"] not in old for r in wrong(now)): raise Refused(tells, n)
         if not now.me: now.who = 0
+        now.gone = {s: [] for s in now.rows}
         self.now = now
 
     def joined(self, rule, prev, base):

@@ -202,7 +202,7 @@ for (const [name, made] of Object.entries(SERVERS)) describe.skipIf(name === 'bl
   }, 60_000)
 
   test('says of a number that it is not whole, or that it is too big, whichever is so', async () => {
-    const s = await started(shop.at)
+    const s = await start()
     const add = async (json: string) => { const r = await fetch(`${s.url}/given/ask`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: `{"ask":{"do":"add","set":"repairs","with":{"price":${json}}},"once":"${crypto.randomUUID()}"}` }); return [json, r.status, ((await r.json()) as Said).cannot] }
     for (const x of ['1.5', '"3"', 'null', 'true']) expect(await add(x)).toEqual([x, 400, 'Numbers here are whole, such as 1 or 2.'])
     for (const x of ['1e21', '9007199254740992', '-9007199254740992']) expect(await add(x)).toEqual([x, 400, 'That makes a number too big to go on with.'])

@@ -60,7 +60,7 @@ describe('without a solver', () => {
     expect(r.code).toBe(0)
     expect(r.said).toContain('holds  There is never more than 1 loan per book.')
     expect(r.said).toContain('With z3 or cvc5 here')
-    expect(r.said).not.toContain('always')
+    expect(r.said).not.toMatch(/^always (?!The sentences finish)/m) // which takes no solver
     expect(lockOf(f).proofs).toBeUndefined()
     expect(run('none', 'check', f).said).not.toContain('z3')
   })
@@ -86,7 +86,7 @@ describe('a solver that does not say no', () => {
     const f = file(LIBRARY)
     const r = run(fake(body), 'check', f)
     expect(r.code).toBe(0)
-    expect(r.said).not.toContain('always')
+    expect(r.said).not.toMatch(/^always (?!The sentences finish)/m) // which takes no solver
     expect(r.said).not.toContain('Nobody can ever')
     expect(r.said).toMatch(/so far There is never more than 1 loan per book\. .*up to 2 books.*\n +Not proved for more than that: /)
     expect(run(fake(body), 'check', f, '--proved').code).not.toBe(0)
@@ -137,6 +137,31 @@ describe('what is kept', () => {
     expect(run(slow, 'check', f).said).toContain('so far')
     expect(readFileSync(count, 'utf8').length).toBe(asked)
     expect(run(yes('other 2.0'), 'check', f).said).toContain('always There is never more than 1 loan per book. proved for any number of things by other 2.0')
+  })
+})
+
+describe('one limit for all that a solver does', () => {
+  // This one says that every question took it 3 million steps, of the 40 million there are.
+  const STEEP = `sed -n 's/^(echo "\\(.*\\)")$/\\1\\nunknown\\n(:rlimit 3000000)/p' "$1"`
+  test('what it does not get to is said by name, not asked again of the same, and --take-longer gives it more', () => {
+    const f = file(LIBRARY)
+    const count = `${dir()}-count`
+    const steep = fake(`echo x >> ${count}\n${STEEP}`, 'z3 1.0')
+    const asked = () => readFileSync(count, 'utf8').length
+    const short = run(steep, 'check', f)
+    expect(short.code).toBe(0)
+    expect(short.said).toMatch(/so far There is never more than 1 loan per book\..*\n +Not proved for more than that: there was more to find out than I have room for/)
+    const first = asked()
+    expect(run(steep, 'check', f).said).toContain('there was more to find out than I have room for')
+    expect(asked()).toBe(first)
+    run(steep, 'check', f, '--take-longer')
+    const longer = asked()
+    expect(longer).toBeGreaterThan(first)
+    run(steep, 'check', f, '--take-longer')
+    run(steep, 'check', f)
+    expect(asked()).toBe(longer)
+    expect(run(fake(YES, 'z3 1.0'), 'check', f, '--proved').code).not.toBe(0) // the same one, and nothing has changed
+    expect(run(fake(YES, 'z3 2.0'), 'check', f, '--proved').code).toBe(0)
   })
 })
 

@@ -3,7 +3,8 @@ namespace app.server
 // Where everything is kept: one SQLite file, which only this server has open. A change is in the file, all of it, before anyone is told that
 // it is made. The file is the same as the one that Given's server in TypeScript keeps, so one can take over from the other.
 
-const NO_CLOCK: str = "PRAGMA locking_mode = EXCLUSIVE; PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL"
+// Whoever had it open a moment ago may still be writing the last of it down.
+const NO_CLOCK: str = "PRAGMA busy_timeout = 5000; PRAGMA locking_mode = EXCLUSIVE; PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL"
 
 fn cell(r: bsqlite.OutRow, names: Vec<str>, name: str) -> Option<bsqlite.OwnedVal> { if names.find_index({ n => n == name }) is .Some(i) { if i < r.vals.len() { return .Some(r.vals[i].clone()) } }; .None }
 /// A line of a table, with what its columns are called.

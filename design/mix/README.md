@@ -103,7 +103,7 @@ published form. Until then a program that needs version 4 is refused here, and s
 1. **The seam in the published form.** `seam.ts` is 127 lines, and belongs in Given in Blood, so that every target gets it. It needs one thing that the form leaves out now: the boxes
    in a list. `write.ts` takes those from what was read.
 2. **Sums that don't fit are refused in generated Blood,** as in TypeScript.
-3. **A server never uses an id twice.** Generated Blood gives a new thing the lowest id that is free. That is what the checker wants, and on a server an old page would then
+3. **A server never uses an id twice.** Generated Blood gives a new thing the lowest id that nobody has, or had since the change began. That is what the checker wants, and on a server an old page would then
    press a button on something else. `write.ts` changes it in three places.
 4. **Forms wait for the answer.** `await` in the form that Svelte is given, and nothing else in its components. For a page that keeps
    things in the browser nothing should change, which isn't tried.

@@ -15,10 +15,10 @@ priv fn place(m: Meaning) -> (u64, u64) {
         .Use { .. } => (0, 0)
         .Thing { .. } => (1, 0)
         .Single { .. } => (1, 1)
-        .Me { .. } => (1, 2)
+        .Me { .. } | .Today { .. } => (1, 2)
         .One { .. } => (1, 3)
         .Source { .. } | .Outside { .. } => (2, 0)
-        .View { .. } | .Number { .. } => (3, 0)
+        .View { .. } | .Streak { .. } | .Number { .. } => (3, 0)
         .Rule { .. } | .Every { .. } => (4, 0)
         .Guard { .. } | .Refuse { .. } => (5, 0)
         .Told { .. } => (5, 1)
@@ -52,7 +52,7 @@ priv fn made_first(lines: Vec<Line>) -> Vec<Line> {
 }
 priv fn put_first(lines: Vec<Line>, i: u64, mut order: Vec<u64>) {
     if order.contains(i) { return }
-    for set in lines[i].m.mentions().sets { for k in 0..lines.len() { if k != i { if lines[k].m is .View { m } { if m.name == set { put_first(lines, k, mut order) } } } } }
+    for set in lines[i].m.mentions().sets { for k in 0..lines.len() { if k != i { if (match lines[k].m { .View { m } => m.name == set, .Streak { m } => m.view.name == set, _ => false }) { put_first(lines, k, mut order) } } } }
     order.push(i)
 }
 
@@ -94,6 +94,7 @@ pub fn Spec.now(s: Spec) -> Vec<Part> {
         if next == order.len() { break }
         let t = s.things[order[next]].clone()
         next += 1
+        if t.name == TODAY { continue }
         let answered = if s.outside_of(t.name) is .Some(o) { s.outsides[o].m.fields().map { f => f.name.clone() } } else { [] }
         let named: Vec<str> = []
         let ns: Vec<str> = []
@@ -229,7 +230,7 @@ pub fn Spec.why(s: Spec, n: u64, known: Vec<Remembered>, words: Lock, look: Look
     }
     under(look, "How it came to be:", was, mut out)
     let stays: Vec<str> = []
-    for t in s.things {
+    for t in s.said_things() {
         let fields: Vec<Field> = []
         for f in t.fields { for a in t.at { if a.0 == f.name { for k in all { if a.1 == "$k" && s.statements[k - 1].forgotten_by > 0 { fields.push(f.clone()) } } } } }
         if !fields.is_empty() { stays.push(s.say(.Thing { name: t.name.clone(), fields })) }
@@ -246,7 +247,7 @@ pub fn Spec.why(s: Spec, n: u64, known: Vec<Remembered>, words: Lock, look: Look
             if k.n == me && !k.implied { stands.push("It has not been checked as things are now.") }
             continue
         }
-        if k.n == me && !k.implied { stands.push(if !v.gave_up.is_empty() { "The check gave up on it, so it may break." } else if !v.holds { "It breaks." } else if v.needs.is_empty() { "It holds, and rests on nothing else." } else { "It holds, and rests on ${numbered(v.needs)}." }) }
+        if k.n == me && !k.implied { stands.push(if !v.gave_up.is_empty() { "The check gave up on it, so it may break." } else if !v.holds { "It breaks." } else if v.needs.is_empty() { if v.more { "It holds. There was too much to try to find out what it rests on." } else { "It holds, and rests on nothing else." } } else { "It holds, and rests on ${numbered(v.needs)}${if v.more { ", and maybe on more" } else { "" }}." }) }
         if v.holds && v.needs.contains(me) { rest.push("${k.title}.") }
     }
     under(look, "As a promise:", stands, mut out)

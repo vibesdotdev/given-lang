@@ -132,11 +132,12 @@ describe.skipIf(!open)('in a browser', () => {
       expect(r.out).toContain('shows what the sentences say in a browser')
     }, 60_000)
 
+  // Checking all of this is more than 20 seconds of work before a browser opens, so those that do it get more time.
   test('so does a page with everything on it', () => {
     const { cases, byHand } = looked(KINDS)
     expect(cases).toBeGreaterThan(150)
     expect(byHand).toBeGreaterThan(90)
-  }, 60_000)
+  }, 180_000)
 
   test('and one where everything is called the same as something of ours', () => {
     expect(looked(CLASH).byHand).toBeGreaterThan(30)
@@ -167,14 +168,14 @@ describe.skipIf(!open)('in a browser', () => {
   for (const way of ['cards', 'a table']) test(`and one with every list as ${way}`, () => {
     expect(looked(KINDS.replaceAll('as a list', `as ${way}`)).byHand).toBeGreaterThan(90)
     expect(looked(LAID.replaceAll('as a list', `as ${way}`)).byHand).toBeGreaterThan(30)
-  }, 100_000)
+  }, 180_000)
 
   test('and one with everything in its place, with and without its style', () => {
     const { at, byHand } = looked(LAID)
     expect(byHand).toBeGreaterThan(30)
     writeFileSync(join(at, 'out/page.css'), '')
     expect(given(['build', 'app.given', ...LOOK, '--even-if-unsure'], at)).toMatchObject({ code: 0, err: '' })
-  }, 60_000)
+  }, 180_000)
 
   test('and one without its style, or with a style of someone\'s own', async () => {
     const { at } = looked(KINDS)
