@@ -51,7 +51,7 @@ priv fn Named.runs(a: Named, here: str, pictures: Vec<Picture>) -> str {
     // The shell asks who started it, the way hold.blood does. On a Mac that can be a path from the folder where Given was started.
     "cd ${in_quotes(here)} && exec \"$$(readlink \"/proc/$$PPID/exe\" 2>/dev/null || ps -o comm= -p \"$$PPID\")\" answer-over-acp ${in_quotes(a.command)} ${in_quotes(a.model)}${std.text.join(pictures.map { p => " ${in_quotes(p.name)} ${in_quotes(p.at)}" }, "")}"
 }
-priv fn in_quotes(s: str) -> str { "'${s.replace("'", "'\\''")}'" }
+fn in_quotes(s: str) -> str { "'${s.replace("'", "'\\''")}'" }
 /// Everyone who may answer this.
 priv fn Ai.members(ai: Ai, q: Question) -> Vec<Named> { let p = ai.s.who(q.role); let out: Vec<Named> = []; for u in p.uses { for a in ai.s.ais { if a.name == u { out.push(a.clone()) } } }
     // Whoever can see the pictures, when there is somebody.

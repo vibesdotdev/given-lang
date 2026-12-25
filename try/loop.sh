@@ -227,6 +227,30 @@ echo 'echo "Hello, $1"' > out/say.sh; run 1 check --yes; said "printf is not use
 mv main.was main.given; rm -rf .given checks given.spec.json out
 step "a library that is named has to be used, and there is a picture of what only a person can judge"
 
+# What others made: put in, asked about, updated, and taken out.
+mkdir -p ../shelf/hush; H=../shelf/hush
+printf '# Hush\n\nIt greets quietly, in the colours of [colours.css](./colours.css).\n' > $H/hush.given; echo 'body { color: #123456 }' > $H/colours.css
+printf 'says = "A quiet way to greet"\nlink = "It is as quiet as {} says."\n[ask.how]\nquestion = "How quiet?"\noptions = ["very", "a bit"]\nusual = "very"\nsentence = "It is {} quiet."\n' > $H/plugin.toml
+cp main.given main.was; [ -f given.config.toml ] && cp given.config.toml config.was
+run 1 add ../shelf/hush </dev/null; [ ! -e plugins ] && cmp -s main.given main.was || no "without a yes something was added"
+run 0 add ../shelf/hush --yes; said "A quiet way to greet"; said "Somebody else wrote this"
+grep -q 'as quiet as ./plugins/hush/hush.given says' main.given && grep -q -- '- It is very quiet.' main.given || no "the sentences aren't in main.given"
+cmp -s $H/colours.css plugins/hush/colours.css && grep -q '^\[plugin.hush\]' given.config.toml || no "it isn't all there"
+run 0 add hush --yes; said "is as it is at"
+run 0 build --yes; run 0 check --yes
+run 1 remove hush --yes; said "Your files still say that you use it"
+echo 'body { color: #654321 }' > $H/colours.css; run 1 add hush </dev/null; said "654321"; cmp -s $H/colours.css plugins/hush/colours.css && no "an update came without a yes"
+run 0 add hush --yes; cmp -s $H/colours.css plugins/hush/colours.css || no "the update isn't there"
+[ "$(grep -c 'plugins/hush' main.given)" = 1 ] || no "an update wrote the sentences again"
+echo '/* mine */' >> plugins/hush/colours.css; echo '/* theirs */' >> $H/colours.css; run 1 add hush --yes; said "was changed here"; grep -q mine plugins/hush/colours.css || no "what a person changed is gone"
+cp main.was main.given; run 0 remove hush --yes; [ ! -e plugins/hush ] && ! grep -q hush given.config.toml || no "it isn't gone"
+(cd ../shelf && git init -q . && git add -A && git -c user.name=t -c user.email=t@t commit -qm x && git tag v1)
+run 0 add "file://$(cd ../shelf && pwd)//hush#v1" --yes; [ -f plugins/hush/hush.given ] && [ ! -e plugins/hush/.git ] || no "it didn't come from git"
+cp main.was main.given; run 0 remove hush --yes; run 1 add ../shelf --yes; said "is no plugin for Given"
+ln -s /etc/hostname $H/odd; run 1 add ../shelf/hush --yes; said "aren't files"; [ ! -e plugins/hush ] || no "a link got in"
+mv main.was main.given; rm -f given.config.toml; [ -f config.was ] && mv config.was given.config.toml; rm -rf .given checks given.spec.json out plugins ../shelf
+step "what others made can be put in, updated and taken out, and nothing comes or goes without a yes"
+
 # Questions and stops before a build, for whoever turned them on.
 fresh() { rm -rf .given checks given.spec.json out; printf '# hello\n\nIt says "Hello, Ana" to Ana.\n' > hello.given; }
 cat > answer.py <<'PY'

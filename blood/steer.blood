@@ -17,6 +17,7 @@ Answer with JSON:
 - Put it in the file of the piece that it is about, in the author's own language and style. To add a line, answer with the line it comes after followed by the new one.
 - Look at everything the change touches. A sentence somewhere else that isn't true any more is changed as well, and so is an example that ends differently now.
 - A piece that is new gets a file of its own, and a link to it from the file it belongs to.
+- A file under plugins/ came from somebody else and stays as it is. What should be otherwise goes in the author's own files, which count more: best under the line that links to the plugin.
 - When the files already say it, and the app does it wrong, then say it more exactly, with an example that would have shown the mistake."##
 
 /// What a change does to the files. A line of a file is there once, with all that is said about it.
@@ -32,6 +33,8 @@ fn change_in(v: std.json.Value) -> Change {
 /// Everything that can't be done with these files.
 fn Change.wrong(c: Change, files: Vec<Source>) -> Vec<str> {
     let out: Vec<str> = []
+    for r in c.rewrites { if r.file.starts_with("plugins/") { out.push("${r.file} came with a plugin and stays as it is. Say it in the author's own files, which count more.") } }
+    for n in c.new { if n.path.starts_with("plugins/") { out.push("${n.path} can't be under plugins/. That is for what comes from others.") } }
     for r in c.rewrites { if line_of(files, r.file, r.line).is_empty() && !(files.any { f => f.path == r.file && r.line >= 1 && r.line <= f.text.split("\n").len() }) { out.push("${r.file} has no line ${r.line}.") } }
     for n in c.new {
         if !safe_path(n.path) || !n.path.ends_with(".given") { out.push("\"${n.path}\" can't be the path of a new file.") }
