@@ -99,6 +99,19 @@ node dist/given-studio.js ~/split
 
 It is a plugin and not a part of Given. It needs Node 22, and a `given` from after 0.1.0, which for now you build yourself. [More about it](plugins/studio/README.md).
 
+## Show it what you mean
+
+Link to a sketch, a screenshot, a style sheet, your own code or a folder, and it counts like what you write:
+
+```
+The page looks like ./sketch.png.
+It uses ./brand/colours.css as it is, and ./brand/logo.png.
+```
+
+What the app needs as it is, such as the logo, is copied into it. When you change a linked file, what rests on it is built again.
+
+To look at pictures, your AI has to be able to. An agent over ACP gets them if it can take them. For a command, say how in your settings: `pictures = "--image {}"` when it wants the path like that, or `pictures = true` when it opens files that a question names. When it can't see them, Given tells you.
+
 ## You choose everything else
 
 Given doesn't come with a language, a framework, a database or a test tool, and has no favourite. You say it in your files:

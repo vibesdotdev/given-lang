@@ -5,7 +5,8 @@ namespace given
 
 /// `to`: what it is for, in a few words, for the person who waits.
 /// `role`: what kind of question it is, because each can have an AI of its own.
-pub struct Question { to: str, role: str, system: str, asks: str }
+pub struct Question { to: str, role: str, system: str, asks: str, pictures: Vec<Picture> = [] }
+pub struct Picture { name: str, at: str, mark: str }
 
 /// Everything that was asked is kept, so the same question is never paid for twice, and the same words always give the same answer.
 struct Ai { root: str, asked: u64 = 0, kept: u64 = 0, s: Settings }
@@ -45,18 +46,34 @@ fn agreed_now(root: str, before: Vec<str>, new: Vec<str>) needs { std.sys.Env, s
     std.sys.write_text(to, std.text.join(all, "\n"))?
 }
 /// How it is asked: a command that reads the question and writes the answer. For an agent, that is Given itself.
-priv fn Named.runs(a: Named, here: str) -> str {
-    if !a.acp { return a.command.clone() }
+priv fn Named.runs(a: Named, here: str, pictures: Vec<Picture>) -> str {
+    if !a.acp { return "${a.command}${if a.pictures.contains("{}") { std.text.join(pictures.map { p => " ${a.pictures.replace("{}", in_quotes(p.at))}" }, "") } else { "" }}" }
     // The shell asks who started it, the way hold.blood does. On a Mac that can be a path from the folder where Given was started.
-    "cd ${in_quotes(here)} && exec \"$$(readlink \"/proc/$$PPID/exe\" 2>/dev/null || ps -o comm= -p \"$$PPID\")\" answer-over-acp ${in_quotes(a.command)} ${in_quotes(a.model)}"
+    "cd ${in_quotes(here)} && exec \"$$(readlink \"/proc/$$PPID/exe\" 2>/dev/null || ps -o comm= -p \"$$PPID\")\" answer-over-acp ${in_quotes(a.command)} ${in_quotes(a.model)}${std.text.join(pictures.map { p => " ${in_quotes(p.name)} ${in_quotes(p.at)}" }, "")}"
 }
 priv fn in_quotes(s: str) -> str { "'${s.replace("'", "'\\''")}'" }
 /// Everyone who may answer this.
-priv fn Ai.members(ai: Ai, q: Question) -> Vec<Named> { let p = ai.s.who(q.role); let out: Vec<Named> = []; for u in p.uses { for a in ai.s.ais { if a.name == u { out.push(a.clone()) } } }; out }
-priv fn key(command: str, q: Question) -> str { hash_of("$command\n${q.system}\n${q.asks}") }
-fn hash_of(s: str) -> str {
+priv fn Ai.members(ai: Ai, q: Question) -> Vec<Named> { let p = ai.s.who(q.role); let out: Vec<Named> = []; for u in p.uses { for a in ai.s.ais { if a.name == u { out.push(a.clone()) } } }
+    // Whoever can see the pictures, when there is somebody.
+    if !q.pictures.is_empty() && (out.any { a => a.sees() }) { out.filter { a => a.sees() } } else { out }
+}
+priv fn Named.sees(a: Named) -> bool { a.acp || !a.pictures.is_empty() }
+/// Nobody who is asked this can see a picture.
+fn Ai.is_blind(ai: Ai, role: str) -> bool { let all = ai.members(Question { to: "", role: role.clone(), system: "", asks: "" }); !(all.any { a => a.sees() }) }
+const CANT_SEE: str = "You can't see these pictures. Don't guess what is in them, and don't act as if you knew. What only they could tell is for the author to look at:"
+/// The question as this one gets it.
+priv fn Named.hears(a: Named, q: Question) -> str {
+    let names = std.text.join(q.pictures.map { p => p.name.clone() }, "\n")
+    let more = if q.pictures.is_empty() || a.acp { "" } else if a.pictures.is_empty() { "\n\n$CANT_SEE\n$names" }
+        else if a.pictures == "yes" { "\n\nThe pictures are files on this computer. Open each of them and look at it before you answer:\n${std.text.join(q.pictures.map { p => "${p.name}: ${p.at}" }, "\n")}" }
+        else { "\n\nYou get these pictures with the question, in this order:\n$names" }
+    "${q.system}\n\n${q.asks}$more"
+}
+priv fn key(command: str, q: Question) -> str { hash_of("$command\n${q.system}\n${q.asks}${std.text.join(q.pictures.map { p => " ${p.mark}" }, "")}") }
+fn hash_of(s: str) -> str { hash_of_bytes(std.bytes.of_str(s)) }
+fn hash_of_bytes(all: [u8]) -> str {
     let (a, b): (u64, u64) = (14695981039346656037, 7809847782465536322)
-    for c in std.bytes.of_str(s) { a = mixed(a, c, 1099511628211); b = mixed(b, c, 6364136223846793005) }
+    for c in all { a = mixed(a, c, 1099511628211); b = mixed(b, c, 6364136223846793005) }
     "${hex(a)}${hex(b)}"
 }
 @overflow(wrap)
@@ -124,7 +141,7 @@ fn Ai.ask_all(mut ai: Ai, all: Vec<Question>) -> Vec<str> needs { std.sys.Env, s
             }
             left = later
             if some.is_empty() { break }
-            for x in some { std.sys.write_text("$at/${key(x.1.is(), all[x.0])}.asked", "${all[x.0].system}\n\n${all[x.0].asks}")? }
+            for x in some { std.sys.write_text("$at/${key(x.1.is(), all[x.0])}.asked", x.1.hears(all[x.0]))? }
             let children = Vec.new_linear<std.sys.IoChild>()
             let pids: Vec<str> = []
             let started: Vec<(u64, Named)> = []
@@ -132,7 +149,7 @@ fn Ai.ask_all(mut ai: Ai, all: Vec<Question>) -> Vec<str> needs { std.sys.Env, s
             for x in some {
                 let (i, a) = x.clone()
                 let k = key(a.is(), all[i])
-                let c = shell(a.runs(here), std.sys.temp_dir(), .None, 1800)
+                let c = shell(a.runs(here, all[i].pictures), std.sys.temp_dir(), .None, 1800)
                 let options = std.sys.SpawnOptions { stdin: .Pipe, stdout: .File { path: "$at/$k.said" }, stderr: .File { path: "$at/$k.err" }, own_group: true, reset_sigpipe: true }
                 try {
                     let child = std.sys.spawn_io(c, options)?

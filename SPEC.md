@@ -38,7 +38,12 @@ Before anything is added, the first question is which of the three it is. If it 
 - The sentences are ordinary. There is no list of allowed ones to learn.
 - The files also say what the app is made with and what it runs on: languages, tools, how it runs, how it is tried, and which secrets it needs. That can be in `main.given` for everything, or in the file of one piece for only that piece. The nearest file wins.
 - "For example, …" says what has to happen in one case.
-- A sketch, a screenshot, an example or your own code can be linked like any other file.
+- A sketch, a screenshot, a style sheet, an example, your own code, or a whole folder of those is linked the same way: "It looks like `./sketch.png`."
+  - What is in it counts like what the files say. It goes to the AI that makes the spec, to the one that lays out the project, and to those that build the pieces it is for.
+  - What the app itself needs, such as a logo or your own style sheet, is copied into it. No AI writes it out again.
+  - When it changes, what rests on it is built again, and nothing else.
+  - For a picture you need an AI that can look at one. When yours can't, Given says so, and the AI is told not to guess.
+  - What looks like a secret goes to no AI, also when you link to it.
 
 `examples/todo` is what this looks like.
 
@@ -119,6 +124,7 @@ There are three places, and each has its own kind of thing in it.
 ```toml
 [ai.main]
 command = 'some-ai --print'     # reads a question, writes an answer
+pictures = "--image {}"         # what it needs to see a picture; true when it opens files that a question names
 at_once = 6                     # so many questions at the same time; 16 when you don't say it
 
 [ai.quick]
@@ -141,7 +147,7 @@ tries = 8                       # how often to put things right before giving up
 pass = ["MY_TOKEN"]             # variables of mine that an app may see, only in your own settings
 ```
 
-- An AI is a `command`, or an agent that speaks the [Agent Client Protocol](https://agentclientprotocol.com). Every question gets an agent of its own, in an empty folder, with no files and no terminal from Given, and when it asks to do something the answer is no. What an agent does without asking is up to its own settings, and it runs on your computer as you. So set it to ask first.
+- An AI is a `command`, or an agent that speaks the [Agent Client Protocol](https://agentclientprotocol.com). It gets pictures in the way the protocol has for it. Every question gets an agent of its own, in an empty folder, with no files and no terminal from Given, and when it asks to do something the answer is no. What an agent does without asking is up to its own settings, and it runs on your computer as you. So set it to ask first.
 - The roles are `spec`, `layout`, `code`, `checks`, `tester`, `fix`, `change` and `read`. One that nothing is said about goes to `default`.
 - When an AI in a pool gives no answer, for example because its quota is used up, another one takes over. When what it wrote is wrong, that goes the usual way: it is checked, and put right.
 - Asking another AI from now on builds nothing again. What is there stays until something makes it wrong.

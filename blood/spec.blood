@@ -15,6 +15,7 @@ const SPEC_HOW: str = r##"Turn these files into one spec, as JSON of this shape:
     "does": "one plain sentence",
     "made_with": "the languages and tools that count for this piece; what a file says counts for what it links to as well, and the nearest file wins",
     "uses": ["ids of the pieces it needs something from"],
+    "linked": ["paths of the linked files that whoever writes this piece has to see, when the files link to any; a file that counts for everything, such as the look of the whole app, is in the piece whose file links to it and in all that it counts for"],
     "has_to": [{ "says": "one thing that has to be so, complete by itself", "from": ["path.given:line"] }],
     "outside": "exactly how others use this piece, see below"
   }],
@@ -45,6 +46,7 @@ Rules:
 - For whatever saves something, "has_to" says that nothing is lost or mixed up when it is used several times at the same moment, "from" the line that says that it is saved, and what comes out then when only one of them can be right.
 - What can't be undone or would be lost is never a detail. Unless the files say otherwise, what people save is kept where it stays when a program, a browser or an address changes. Where it is kept, and what would make it disappear, is always the first in "chosen" when the files don't say it.
 - Everything the app is made with, run with and tried with is the author's choice, so take it from the files. Where they say nothing, leave that part of "runs" empty: whoever sets it up chooses then.
+- What the files link to counts like what they say. Whoever writes the checks only gets this spec, so what a linked file settles and somebody could notice is said in "has_to" or "always", exactly: words, order, numbers, and colours, fonts and distances with their values. From a picture you only take what the sentence that links to it wants from it, or else what it plainly shows. Every linked file is under "linked" of at least one piece.
 - No real secret is ever in the spec.
 - Don't write any code.
 
@@ -56,8 +58,8 @@ If a sentence contradicts another, can be meant in ways that make a real differe
 Rewrite everything that you can put right yourself, in the author's own style and language, changing as little as you can. Ask only what only they can know. Most files need neither."##
 
 /// Everything that is wrong with a spec, as whoever has to put it right needs to hear it.
-fn wrong_with(spec: std.json.Value, files: Vec<Source>) -> Vec<str> {
-    let out: Vec<str> = []
+fn wrong_with(spec: std.json.Value, files: Vec<Source>, links: Vec<Linked>) -> Vec<str> {
+    let out = wrong_with_links(spec, links)
     if text(spec, "app").is_empty() { out.push("\"app\" has no name.") }
     let ids: Vec<str> = []
     for p in list(spec, "pieces") {
@@ -98,13 +100,13 @@ pub enum Reading { Spec { spec: std.json.Value }, Unclear { rewrites: Vec<Rewrit
 
 /// `was`: the spec from before and the files it was made of, so that what didn't change stays as it was. `there`: about the code of
 /// an app that was there first.
-fn make_spec(files: Vec<Source>, was: Option<(std.json.Value, Vec<Source>)>, there: str, mut ai: Ai) -> Reading needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+fn make_spec(root: str, files: Vec<Source>, links: Vec<Linked>, was: Option<(std.json.Value, Vec<Source>)>, there: str, mut ai: Ai) -> Reading needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     let all = std.text.join(files.map { f => f.numbered() }, "\n")
-    let asks = "$SPEC_HOW\n\n$all$there"
+    let asks = "$SPEC_HOW\n\n$all${shown_to_ai(links)}$there"
     if was is .Some(w) {
         asks.push("\n\nThese files were built before, when they said this:\n\n${std.text.join(w.1.filter { o => !(files.any { f => f.path == o.path && f.text == o.text }) }.map { f => f.numbered() }, "\n")}\n\nAnd this was the spec then. Answer with the whole new spec. Whatever doesn't have to change because of what is different in the files stays the same to the letter, except for line numbers:\n${encoded(w.0)}")
     }
-    let q = Question { to: "the spec", role: "spec", system: SPEC_SYSTEM.clone(), asks }
+    let q = Question { to: "the spec", role: "spec", system: SPEC_SYSTEM.clone(), asks, pictures: pictures_in(root, links)? }
     for _i in 0..4 {
         let said = ai.ask(q)?
         let v = json_in(said) ?? { q.asks.push("\n\nYour last answer was no JSON that can be read. Answer again, with only the JSON."); continue }
@@ -112,8 +114,8 @@ fn make_spec(files: Vec<Source>, was: Option<(std.json.Value, Vec<Source>)>, the
             let rewrites = list(v, "rewrite").map { r => Rewrite { file: text(r, "file"), line: number(r, "line"), now: text(r, "now"), why: text(r, "why") } }
             return .Unclear { rewrites, asks: list(v, "ask").map { a => ("${text(a, "file")}:${text(a, "line")}", text(a, "question")) } }
         }
-        let wrong = wrong_with(v, files)
-        if wrong.is_empty() { return .Spec { spec: v } }
+        let wrong = wrong_with(v, files, links)
+        if wrong.is_empty() { return .Spec { spec: with_links(v, links) } }
         q.asks.push("\n\nThis was your answer:\n${encoded(v)}\n\nThis is wrong with it:\n- ${std.text.join(wrong, "\n- ")}\n\nAnswer again with the whole spec.")
     }
     fail Stopped { why: "The AI didn't manage to make a spec of these files that holds together." }

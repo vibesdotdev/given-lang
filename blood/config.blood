@@ -13,7 +13,8 @@ struct Entry { at: str, section: str, key: str, what: str, value: str, many: Vec
 
 /// An AI that somebody named. `theirs`: the project named it, and not the person who builds.
 /// `acp`: the command is an agent that speaks ACP, and `model` is what it should answer with.
-struct Named { name: str, command: str, acp: bool = false, model: str = "", at_once: u64, theirs: bool }
+struct Named { name: str, command: str, acp: bool = false, model: str = "", pictures: str = "", at_once: u64, theirs: bool }
+/// `pictures`: how a command gets to see one. "yes" is that it opens what the question names, "-i {}" is what is added for each.
 /// What makes it this AI and no other. Answers are kept under it.
 fn Named.is(a: Named) -> str { if a.acp { "acp ${a.model} ${a.command}" } else { a.command.clone() } }
 struct Pool { name: str, uses: Vec<str>, spread: bool }
@@ -119,9 +120,14 @@ fn Settings.take_in(mut s: Settings, all: Vec<Entry>, theirs: bool) fails { Stop
                         s.ais[i].command = e.value.clone()
                         s.ais[i].acp = e.key == "acp"
                     }
+                    else if e.key == "pictures" {
+                        if e.what == "yes-no" { s.ais[i].pictures = if e.value == "true" { "yes" } else { "" } }
+                        else if e.what == "text" && e.value.contains("{}") { s.ais[i].pictures = e.value.clone() }
+                        else { fail bad(e.at, "pictures is true when the AI opens files that a question names, or what the command needs for each, like \"-i {}\".") }
+                    }
                     else if e.key == "model" { e.is("text")?; s.ais[i].model = e.value.clone() }
                     else if e.key == "at_once" { s.ais[i].at_once = e.number()? }
-                    else { fail bad(e.at, "An AI has a command or acp, at_once and model, and no ${e.key}.") }
+                    else { fail bad(e.at, "An AI has a command or acp, at_once, model and pictures, and no ${e.key}.") }
                 } }
             } else {
                 if !(s.pools.any { p => p.name == name }) { s.pools.push(Pool { name: name.clone(), uses: [], spread: true }) }

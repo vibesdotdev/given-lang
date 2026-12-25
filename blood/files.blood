@@ -47,7 +47,7 @@ fn links_in(s: Source) -> Vec<str> {
     }
     out
 }
-priv fn in_path(b: u8) -> bool { (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '.' || b == '/' || b == '-' || b == '_' || b >= 128 }
+fn in_path(b: u8) -> bool { (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '.' || b == '/' || b == '-' || b == '_' || b >= 128 }
 
 const NO_MAIN: str = "There is no main.given here. Every app starts with one. Say in your own words what you want, for example:
 
