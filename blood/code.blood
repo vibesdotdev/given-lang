@@ -29,7 +29,7 @@ Answer with these files:
     "stop": "a command that ends what stopping the first one doesn't, or empty"
   }],
   "clean": "a command that removes what was made for checking outside $GIVEN_DATA, such as a container; only things that have $GIVEN_NAME in their name, never a file that a person could have saved; most often empty",
-  "passes": [{ "says": "what the code has to pass, one for each that the spec has under runs.code, and none that it hasn't", "run": "a command that ends well when it does, and otherwise says what is wrong; it changes nothing", "from": ["the lines it comes from, as in the spec"] }],
+  "passes": [{ "says": "what the code has to pass, one for each that the spec has under runs.code, and none that it hasn't", "run": "a command that ends well when it does, and otherwise says what is wrong; it changes nothing", "uses": "true when the spec has that for it, otherwise left out", "from": ["the lines it comes from, as in the spec"] }],
   "places": [{ "name": "server", "at": "http://localhost:$PORT_SERVER", "is": "how it is used: a web page, an HTTP address, a command, or whatever it is" }],
   "opens": "the name of the place that a person starts with, or empty",
   "chosen": ["something that you chose and the author might have wanted otherwise, in a few plain words"],
@@ -49,6 +49,7 @@ How it will be run:
 - $GIVEN_SECRET is a long made-up password that stays the same, for whatever needs a password on this computer. Every secret of the spec that the person has set nowhere is this one, because that is how whoever tries the app knows it.
 - Of the variables of the person who runs it, the commands only see the ordinary ones, such as PATH and HOME. What the app itself needs, such as an address of a database, you put together in "run".
 - $GIVEN_ROOT is the full path of the project.
+- A command in "passes" with "uses" shows from the code that something is really used for what the spec says: that the project asks for it, and that the code that should use it does. It only looks at files, by paths from the root of the project. It is also tried in an empty folder, and has to end with an error there.
 - An app that is a command, a library or a file has nothing in "start". Its place is then the command or the path, beginning with $GIVEN_ROOT, because it is used from other folders.
 - What is started listens only on this computer, unless the spec says that it is used from others. When a front end has a port of its own, it passes what is meant for the server on to it, so that a browser sees one address.
 - It has to work from nothing saved at all.
@@ -75,6 +76,8 @@ fn wrong_with_plan(p: Plan, spec: std.json.Value) -> Vec<str> {
     let asked = if at(spec, "runs") is .Some(x) { list(x, "code").len() } else { 0 }
     if list(p.v, "passes").len() != asked { out.push("The spec has $asked under runs.code, and plan.json has ${list(p.v, "passes").len()} in \"passes\". Each needs one command.") }
     for x in list(p.v, "passes") { if text(x, "run").is_empty() { out.push("\"${text(x, "says")}\" in \"passes\" has no \"run\".") } }
+    let uses = if at(spec, "runs") is .Some(x) { list(x, "code").filter { c => text(c, "uses") == "true" }.len() } else { 0 }
+    if (list(p.v, "passes").filter { x => text(x, "uses") == "true" }).len() != uses { out.push("The spec has $uses under runs.code with \"uses\", and in \"passes\" it has to be the same ones.") }
     if named.is_empty() { out.push("plan.json has no \"places\", so nobody knows where to use the app.") }
     for x in list(p.v, "places") { if text(x, "at").is_empty() { out.push("The place ${text(x, "name")} has no \"at\".") } }
     if !text(p.v, "clean").is_empty() && !text(p.v, "clean").contains("GIVEN_NAME") { out.push("\"clean\" removes something without $$GIVEN_NAME in its name. That could be what a person saved.") }

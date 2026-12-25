@@ -1,0 +1,231 @@
+namespace given
+
+// "given add": something that others made, put into your app. A theme, a framework set up well, or something people can do, such
+// as signing in. It is a folder with Given files, and whatever those link to. So there is nothing special about what it can do:
+// an AI reads it like the rest of the Given, and what the author says themselves counts more.
+//
+// It is copied into plugins/NAME, so everyone builds with the same, and an update is a change that can be looked at.
+
+const ADD_USAGE: str = "What should I add? A folder, or the address of a git repository, like:
+
+  given add ../our-theme
+  given add https://example.com/somebody/plugins//sign-in#v2     the folder sign-in in there, as it was at v2
+
+A name alone, like \"given add sign-in\", is looked for in the places in your settings:
+
+  [plugins]
+  from = [\"https://example.com/somebody/plugins\"]"
+
+/// What plugin.toml says. `ask`: what the author of an app decides, and which sentence it becomes.
+struct Choice { question: str, options: Vec<str>, usual: str, sentence: str }
+struct Plugin { says: str, link: str, choices: Vec<Choice> }
+
+fn plugin_in(whole: str, name: str) -> Plugin fails { Stopped } {
+    let p = Plugin { says: "", link: "It uses {}.", choices: [] }
+    let names: Vec<str> = []
+    for e in entries(whole, "plugin.toml")? {
+        if e.section.is_empty() {
+            if e.key == "says" { p.says = e.value.clone() } else if e.key == "link" { p.link = e.value.clone() } else { fail Stopped { why: "${e.at}: There is \"says\" and \"link\" here, and no \"${e.key}\"." } }
+        } else if e.section.starts_with("ask.") {
+            let i = names.len()
+            for k in 0..names.len() { if names[k] == e.section { i = k } }
+            if i == names.len() { names.push(e.section.clone()); p.choices.push(Choice { question: "", options: [], usual: "", sentence: "{}" }) }
+            if e.key == "question" { p.choices[i].question = e.value.clone() }
+            else if e.key == "options" { p.choices[i].options = e.many.clone() }
+            else if e.key == "usual" { p.choices[i].usual = e.value.clone() }
+            else if e.key == "sentence" { p.choices[i].sentence = e.value.clone() }
+            else { fail Stopped { why: "${e.at}: A question has question, options, usual and sentence, and no \"${e.key}\"." } }
+        } else { fail Stopped { why: "${e.at}: There is no section [${e.section}] here, only [ask.NAME]." } }
+    }
+    for c in p.choices { if c.question.is_empty() || c.usual.is_empty() { fail Stopped { why: "In plugin.toml of $name, every [ask.NAME] needs a question and what is usual." } } }
+    p
+}
+/// The lines that say in an app that it uses this.
+priv fn lines_for(p: Plugin, name: str, from: str, answers: Vec<str>) -> str {
+    let up = ""
+    for b in std.bytes.of_str(from) { if b == '/' { up.push("../") } }
+    let out = p.link.replace("{}", "${if up.is_empty() { "./" } else { up }}plugins/$name/$name.given")
+    for i in 0..p.choices.len() { out.push("\n- ${p.choices[i].sentence.replace("{}", answers[i])}") }
+    out
+}
+
+/// Which plugins there are, by what given.config.toml says.
+fn plugins_of(root: str) -> Vec<(str, str, str)> needs { std.sys.Fs } fails { Stopped } {
+    let out: Vec<(str, str, str)> = []
+    for e in entries(std.sys.Fs.read_text("$root/$OURS") ?? "", OURS)? {
+        if !e.section.starts_with("plugin.") { continue }
+        let name = cut(e.section, 7, e.section.len())
+        if !(out.any { p => p.0 == name }) { out.push((name.clone(), "", "")) }
+        for i in 0..out.len() { if out[i].0 == name { if e.key == "from" { out[i].1 = e.value.clone() }; if e.key == "mark" { out[i].2 = e.value.clone() } } }
+    }
+    out
+}
+/// The plugin that this file came with, or nothing.
+fn plugin_with(root: str, path: str) -> str needs { std.sys.Fs } { for p in plugins_of(root) ?? [] { if path.starts_with("plugins/${p.0}/") { return p.0.clone() } }; "" }
+
+/// The files of a folder as one mark, to see if somebody changed one.
+priv fn mark_of_folder(at: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    let paths = paths_in(at, "")
+    paths.sort()
+    let all = ""
+    for p in paths { all.push("$p ${hash_of_bytes(std.sys.Fs.read("$at/$p")?)}\n") }
+    hash_of(all)
+}
+/// Everything about this one out of the settings of the project, and maybe something else in its place.
+priv fn write_plugin(root: str, name: str, now: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let out: Vec<str> = []
+    let mine = false
+    for l in (std.sys.Fs.read_text("$root/$OURS") ?? "").split("\n") {
+        if l.trim().starts_with("[") { mine = l.trim().starts_with("[plugin.$name]") }
+        if !mine { out.push(l.clone()) }
+    }
+    let kept = std.text.join(out, "\n").trim()
+    std.sys.write_text("$root/$OURS", "$kept${if kept.is_empty() || now.is_empty() { "" } else { "\n\n" }}$now${if now.is_empty() { "\n" } else { "" }}")?
+}
+
+/// A place, as a folder of its own to look into: the address, the folder in it, and which version.
+priv fn parts_of(from: str) -> (str, str, str) {
+    let (rest, version) = (from.clone(), "")
+    let i = from.find("#") ?? from.len()
+    if i < from.len() { rest = cut(from, 0, i); version = cut(from, i + 1, from.len()) }
+    let start = if rest.contains("://") { (rest.find("://") ?? 0) + 3 } else { 0 }
+    let k = rest.find_from("//", start) ?? { return (rest, "", version) }
+    (cut(rest, 0, k), std.path.normalize(cut(rest, k + 2, rest.len())), version)
+}
+priv fn is_address(from: str) -> bool { from.contains("://") || from.starts_with("git@") }
+
+/// Gets it into `to`. False when it isn't there.
+priv fn fetched(root: str, from: str, to: str) -> bool needs { std.sys.Fs, std.sys.Process } fails { Stopped, std.sys.IoError } {
+    let (address, inside, version) = parts_of(from)
+    let at = std.path.join(root, address)
+    if is_address(address) {
+        if version.starts_with("-") { fail Stopped { why: "\"$version\" can't be a version." } }
+        let x = ran(shell("GIT_TERMINAL_PROMPT=0 git clone -q --depth 1 ${if version.is_empty() { "" } else { "--branch ${in_quotes(version)} " }}-- ${in_quotes(address)} ${in_quotes("$to/all")}", "", .None, 300), "$to/log")?
+        if !x.ok { fail Stopped { why: "I can't get $address:\n${last(x.said, 800)}" } }
+        at = "$to/all"
+        try { std.sys.Fs.remove_tree("$at/.git")? } catch { std.sys.IoError { .. } => {} }
+    }
+    if !inside.is_empty() { if inside.starts_with("..") { return false }; at = "$at/$inside" }
+    if !(std.sys.Fs.exists(at) ?? false) { return false }
+    let x = ran(shell("cp -R ${in_quotes(at)} ${in_quotes("$to/it")} && rm -rf ${in_quotes("$to/it/.git")}", "", .None, 60), "$to/log")?
+    if !x.ok { fail Stopped { why: last(x.said, 800) } }
+    // A link could lead anywhere on this computer.
+    let odd = ran(shell("find ${in_quotes("$to/it")} ! -type f ! -type d | head -3", "", .None, 60), "$to/log")?
+    if !odd.said.trim().is_empty() { fail Stopped { why: "There are links in it, or other things that aren't files, so I leave it." } }
+    true
+}
+priv fn name_of(from: str) -> str { let (address, inside, _v) = parts_of(from); let p = if inside.is_empty() { address } else { inside }; while p.ends_with("/") { p = cut(p, 0, p.len() - 1) }; let i = std.text.rfind(p, "/") ?? { return p }; let n = cut(p, i + 1, p.len()); if n.ends_with(".git") { cut(n, 0, n.len() - 4) } else { n } }
+
+fn add(root: str, from: str, into: str, how: How) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+    if !(std.sys.Fs.exists("$root/$into") ?? false) { fail Stopped { why: if into == "main.given" { NO_MAIN } else { "There is no $into here." } } }
+    let (pid, n) = std.sys.Fs.temp_seed("given")
+    let aside = "${std.sys.temp_dir()}/given-add-$pid-$n"
+    std.sys.Fs.create_dir_mode(aside, 448)?
+    try { let c = add_from(root, from, into, aside, how)?; std.sys.Fs.remove_tree(aside)?; c } catch { e => { try { std.sys.Fs.remove_tree(aside)? } catch { std.sys.IoError { .. } => {} }; fail e } }
+}
+priv fn add_from(root: str, said: str, into: str, aside: str, how: How) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+    let there = plugins_of(root)?
+    let from = said.clone()
+    let found = false
+    if plain_name(said) {
+        for p in there { if p.0 == said { from = p.1.clone(); found = fetched(root, from, aside)?; if !found { fail Stopped { why: "It isn't at $from any more." } } } }
+        let places = settings(root)?.places
+        if !found && places.is_empty() { fail Stopped { why: ADD_USAGE } }
+        let k: u64 = 0
+        for place in places {
+            if found { break }
+            k += 1
+            let (address, inside, version) = parts_of(place)
+            from = "$address//${if inside.is_empty() { "" } else { "$inside/" }}$said${if version.is_empty() { "" } else { "#$version" }}"
+            let to = "$aside/$k"
+            std.sys.Fs.make_dir_all(to)?
+            found = fetched(root, from, to)?
+            if found { std.sys.Fs.rename("$to/it", "$aside/it")? }
+        }
+        if !found { fail Stopped { why: "There is no \"$said\" in ${std.text.join(places, ", ")}." } }
+    } else { found = fetched(root, from, aside)? }
+    if !found { fail Stopped { why: "There is nothing at $from." } }
+    let name = name_of(from)
+    if !plain_name(name) || name.is_empty() { fail Stopped { why: "It is called \"$name\", and a plugin's name has only small letters, digits and dashes." } }
+    let it = "$aside/it"
+    if !(std.sys.Fs.exists("$it/$name.given") ?? false) { fail Stopped { why: "$from is no plugin for Given: it has no $name.given." } }
+    let p = plugin_in(std.sys.Fs.read_text("$it/plugin.toml") ?? "", name)?
+    let paths = paths_in(it, "")
+    paths.sort()
+    let bytes: u64 = 0
+    for x in paths { bytes += std.sys.Fs.stat("$it/$x")?.len }
+    if paths.len() > 200 || bytes > 20000000 { fail Stopped { why: "It has ${paths.len()} files and ${bytes / 1000000} MB. That is more than I put into a project." } }
+
+    let to = "$root/plugins/$name"
+    let mark = mark_of_folder(it)?
+    let known = there.filter { x => x.0 == name }
+    if std.sys.Fs.exists(to)? {
+        if known.is_empty() { fail Stopped { why: "There is a folder plugins/$name already, and it didn't come from \"given add\"." } }
+        let now = mark_of_folder(to)?
+        if now == mark { tell("$name is as it is at $from already."); return 0 }
+        if now != known[0].2 { fail Stopped { why: "Something in plugins/$name was changed here, and an update would write over that. Say what you want otherwise in your own files, because they count more, and put the folder back. Or delete it, and add it again." } }
+        let d = ran(shell("diff -ru ${in_quotes(to)} ${in_quotes(it)} | sed ${in_quotes("s#$aside/it#new#; s#$to#now#")}", "", .None, 60), "$aside/diff")?
+        tell("This would be different in plugins/$name:\n${first(d.said, 6000)}")
+        if !how.yes && !agreed("Shall I take the new one?", "plugin")? { return 1 }
+        std.sys.Fs.remove_tree(to)?
+    } else {
+        tell("$name${if p.says.is_empty() { "" } else { ": ${p.says}" }}\nFrom $from, ${counted(paths.len(), "file")}:\n  ${std.text.join(if paths.len() > 12 { paths.slice(0, 12) } else { paths }, "\n  ")}${if paths.len() > 12 { "\n  and ${paths.len() - 12} more" } else { "" }}\nSomebody else wrote this. Your AI will read it, and code from it can get into your app.")
+        if !how.yes && !agreed("Shall I put it in plugins/$name?", "plugin")? { tell("Nothing was added."); return 1 }
+    }
+    // First what the person says, so that a no leaves nothing behind.
+    let new = known.is_empty()
+    if new {
+        let answers: Vec<str> = p.choices.map { c => c.usual.clone() }
+        if !how.yes { for i in 0..p.choices.len() {
+            let c = p.choices[i].clone()
+            let a = answer_to("${c.question} (usually: ${c.usual})", "", c.options)? ?? ""
+            if !a.is_empty() { answers[i] = a }
+        } }
+        let text = std.sys.Fs.read_text("$root/$into") ?? { fail Stopped { why: "$into can't be read." } }
+        let whole = text.split("\n")
+        while whole.len() > 1 && whole[whole.len() - 1].trim().is_empty() { whole = whole.slice(0, whole.len() - 1) }
+        let l = lines_for(p, name, into, answers)
+        let change: Vec<Rewrite> = [Rewrite { file: into.clone(), line: whole.len(), now: "${whole[whole.len() - 1]}\n\n$l", why: "so that the app uses it" }]
+        let files: Vec<Source> = [Source { path: into.clone(), text: text.clone() }]
+        shown(files, change, [])
+        if !how.yes && !agreed("Is that what you mean?", "change")? { tell("Nothing was added."); return 1 }
+        std.sys.write_text("$root/$into", "${std.text.join(whole, "\n")}\n\n$l\n")?
+    }
+    std.sys.Fs.make_dir_all("$root/plugins")?
+    let x = ran(shell("cp -R ${in_quotes(it)} ${in_quotes(std.path.join(std.sys.Fs.resolve(root)?, "plugins/$name"))}", "", .None, 60), "$aside/log")?
+    if !x.ok { fail Stopped { why: last(x.said, 800) } }
+    write_plugin(root, name, "[plugin.$name]\nfrom = ${quoted(from)}\nmark = \"$mark\"\n")?
+    tell("$name is in plugins/$name${if new { ", and $into says that you use it. Change those lines as you like" } else { "" }}. Next: given build")
+    0
+}
+fn list_plugins(root: str) needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Stopped } {
+    let all = plugins_of(root)?
+    if all.is_empty() { tell(ADD_USAGE); return }
+    tell("This app uses:\n${std.text.join(all.map { p => "  ${p.0}  from ${p.1}" }, "\n")}\nTo get the newest: given add NAME. To take one out: given remove NAME")
+}
+fn remove(root: str, name: str, how: How) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+    let all = plugins_of(root)?.filter { p => p.0 == name }
+    if all.is_empty() { fail Stopped { why: "There is no plugin \"$name\" here." } }
+    let at = "$root/plugins/$name"
+    let used: Vec<str> = []
+    for f in read_all(root, "main.given")? { if f.path.starts_with("plugins/$name/") { continue }; let n: u64 = 0; for l in f.text.split("\n") { n += 1; if l.contains("plugins/$name/") { used.push("  ${f.path}, line $n: ${l.trim()}") } } }
+    if !used.is_empty() { fail Stopped { why: "Your files still say that you use it. Take these lines out first, and what belongs to them:\n${std.text.join(used, "\n")}" } }
+    if (std.sys.Fs.exists(at) ?? false) && mark_of_folder(at)? != all[0].2 && !how.yes && !agreed("Something in plugins/$name was changed here. Shall I delete it all the same?", "plugin")? { return 1 }
+    try { std.sys.Fs.remove_tree(at)? } catch { std.sys.IoError { .. } => {} }
+    write_plugin(root, name, "")?
+    tell("$name is gone. Next: given build")
+    0
+}
+
+test "an address can have a folder in it, and a version" {
+    assert parts_of("https://a.b/c/d//e/f#v1") == ("https://a.b/c/d", "e/f", "v1")
+    assert parts_of("../x") == ("../x", "", "")
+    assert name_of("https://a.b/c/d.git") == "d"
+    assert name_of("../x/sign-in/") == "sign-in"
+    assert name_of("https://a.b/c//e/sign-in#v2") == "sign-in"
+}
+test "what somebody answers becomes sentences" {
+    let p = plugin_in("says = \"x\"\nlink = \"People sign in as {} says.\"\n[ask.how]\nquestion = \"How?\"\noptions = [\"a\", \"b\"]\nusual = \"a\"\nsentence = \"They use {}.\"", "s")?
+    assert lines_for(p, "s", "front/x.given", ["b"]) == "People sign in as ../plugins/s/s.given says.\n- They use b."
+    assert lines_for(p, "s", "main.given", ["a"]) == "People sign in as ./plugins/s/s.given says.\n- They use a."
+}

@@ -22,4 +22,4 @@ What we learned from people who tried it, and hold on to:
 - Never throw away what a command says. An app was never really stopped, through every build, because the error went to /dev/null.
 - "Done" is only said about what was seen. A check that nobody saw fail, a program that answers in the app's place, or an AI that prints its own error is not that.
 - What an AI made stays until something makes it wrong. Ask for what is different, never for everything again.
-- `try/loop.sh` tries all of Given in a few seconds, with `try/ai.py` as the AI. Every mistake that somebody finds gets a line there first.
+- `try/loop.sh` tries all of Given in under a minute, with `try/ai.py` as the AI. Every mistake that somebody finds gets a line there first.

@@ -28,6 +28,7 @@ The steps:
 - Keep them few and general. Looking at something is as important as doing something: that it is there, that it is not there, that it has changed, in which order it is, that an answer has exactly this in it and that it doesn't have something else in it.
 - Several users can take part in one check, each apart from the others, with "who" in a step.
 - There is a way to do several things at the very same moment, and to look at what came out of all of them.
+- Where there is something to see, one step looks at how it looks as far as that is exact: the colour, font, size and place that somebody really gets, in the units of the spec, and what is next to, above or inside of what.
 - "{n}" in any text is a short word that is different for every check, and the same all through one. There is a way to keep something from an answer for later steps, and a way to do some steps several times.
 - What takes a moment is waited for, up to 5 seconds, and not looked for once.
 - When the app is something that keeps running, there is a step that stops it and starts it again with all that it saved: the tester runs `sh "$GIVEN_RESTART"`, which ends when the app can be used again. Checks with that step are tried one at a time, after all others are done, because the others use the same app.
@@ -37,6 +38,8 @@ How the tester is run:
 - $GIVEN_CHECKS is the path of a file: { "places": [{ "name", "at", "is" }], "opens": "the place that people start with", "checks": [{ "id", "says", "steps" }] }. Everything has been started and is ready.
 - It writes a file at the path $GIVEN_RESULTS: { "results": [{ "id": "of the check", "ok": true or false, "step": the step that went wrong, "why": "what was expected and what was there instead, exactly", "seen": "what the user saw last, up to 2000 letters", "shot": "the name of a picture of it, saved next to that file, when there is something to see", "unusable": true when the step can't be understood, "broken": true when it was the tester itself that went wrong, such as a mistake in its code, and not the app }] }. Every check is in it, also when something unexpected happens.
 - When a user of the app needs one of the secrets in the spec, such as a PIN or a key, its value is in $GIVEN_SECRET. The steps have a word for it, and "steps" says which.
+- A check with "look": true isn't there to find a mistake but to get a picture for a person. Do its steps, take the picture at the end, and give its name in "shot". Without something to see, leave "shot" out.
+- It says a line when it is ready to try, and one after each check. When it says nothing for 3 minutes, it is stopped. It always ends by itself, also when something goes wrong: nothing that it started keeps it going.
 - About 6 checks run at the same time. One that takes more than 2 minutes has failed.
 - When $GIVEN_NOTHING is set, the app was not started. The tester then puts something in its place first, at the same places, that says yes to everything and does nothing: right as far as anybody can tell who doesn't look at what comes back. Then it tries the checks as always. This shows which checks can't fail.
 
@@ -45,7 +48,8 @@ Do each step exactly as you describe it, and never be kinder than that: a step t
 const CHECK_HOW: str = r##"Answer with JSON:
 {
   "checks": [{ "id": "short-name-with-dashes", "says": "what this shows, as one plain sentence", "from": ["path.given:line"], "steps": [ … ] }],
-  "cannot": [{ "says": "what can't be seen from outside, in plain words", "from": ["path.given:line"] }]
+  "cannot": [{ "says": "what can't be seen from outside, in plain words", "from": ["path.given:line"] }],
+  "looks": [{ "id": "short-name-with-dashes", "says": "what a person should look at in this picture", "from": ["path.given:line"], "steps": [ … ] }]
 }
 
 A check runs by itself, at the same time as others, on one app that others use too. So it makes everything it needs: its own people and things. "{n}" is a different short word in every check, so "ana-{n}" is nobody else. In one check it is always the same word.
@@ -61,6 +65,7 @@ Rules:
 - What is saved is also tried by many at the very same moment, where the spec says what has to come out.
 - What is saved has to be there after the app was stopped and started again. When there is a step for that, one check for each kind of thing that is saved is enough.
 - A few good checks that each show one thing. No two that show the same.
+- Under "looks": the steps that lead to a picture of what the spec has under "to_look_at" for this piece, with things in it as in real use. One picture for what can be seen in one. Leave it empty when there is nothing under "to_look_at", or nothing that a picture shows.
 - Under "cannot": what can't be tried like this, such as what is in the logs, what happens after 30 days, or what is only so in production. Leave out what only a person can judge, and what the spec has under runs.code: that is run on the code itself."##
 
 /// `old`: the tester there is. It stays, with what is missing now.
@@ -106,8 +111,11 @@ fn checks_in(id: str, answer: str, old: Vec<std.json.Value>, mut cannot: Vec<std
         if (out.any { o => text(o, "id") == name }) { out = out.map { o => if text(o, "id") == name { new.clone() } else { o.clone() } } } else { out.push(new) }
     }
     for c in list(v, "cannot") { cannot.push(json_in("{\"piece\":${quoted(id)},\"says\":${quoted(text(c, "says"))},\"from\":${quoted_list(texts(c, "from"))}}") ?? continue) }
+    for c in list(v, "looks") { if !list(c, "steps").is_empty() { cannot.push(json_in("{\"id\":${quoted(whole_id(id, text(c, "id")))},\"piece\":${quoted(id)},\"says\":${quoted(text(c, "says"))},\"from\":${quoted_list(texts(c, "from"))},\"look\":true,\"steps\":[${std.text.join(list(c, "steps").map { s => encoded(s) }, ",")}]}") ?? continue) } }
     .Some(out)
 }
+/// What leads to a picture for a person. It is kept with what can't be checked.
+fn is_look(c: std.json.Value) -> bool { text(c, "look") == "true" }
 priv fn whole_id(piece: str, id: str) -> str { if id.starts_with("$piece/") { id.clone() } else { "$piece/$id" } }
 test "checks stay, except for the ones that are different or gone" {
     let old: Vec<std.json.Value> = []

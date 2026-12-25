@@ -7,6 +7,9 @@ given check    try it again, without changing anything
                or only what some files say: given check server/add-todo.given
 
 given change   say what should be different, like: given change 'done to-dos go to the bottom'
+given add      put something in that others made, like a theme or signing in: a folder or a git address
+given remove   take it out again
+
 given read     in the folder of an app that is there already: write down what it does. Your code stays as it is
                or only for a part of it: given read src
 given take     take what the AI wants for a file that you changed by hand, like: given take out/server.ts
@@ -45,6 +48,12 @@ fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Proce
             let said_all = std.text.join(said, " ")
             if change(".", cut(said_all, 7, said_all.len()), at, how)? { build(".", how)? } else { 1 }
         }
+        "add" => {
+            let (from, into) = ("", "main.given")
+            for i in 1..words.len() { if words[i - 1] == "--in" { into = std.path.normalize(words[i]) } else if !among(words[i], "--yes --in") { from = words[i].clone() } }
+            if from.is_empty() { list_plugins(".")?; 0 } else { hold(".")?; add(".", from, into, how)? }
+        }
+        "remove" => { if words.len() < 2 { tell("Which one? Like: given remove sign-in"); return 2 }; hold(".")?; remove(".", words[1], how)? }
         "read" => read(".", words.filter { w => w != "--yes" }.slice(1, words.filter { w => w != "--yes" }.len()).map { w => std.path.normalize(w) }, how)?
         "back" => { let s = loaded(".")?; if words.len() < 2 { s.list_kept() } else { hold(".")?; s.back(std.num.parse_u64(words[1]) ?? 0)? }; 0 }
         "run" => { let s = loaded(".")?; if !s.allowed(how)? { return 1 }; let r = running(".", s.plan.v, false)?; run_app(s, mut r)? }
@@ -117,6 +126,7 @@ fn check_app(mut s: State, mut r: Running) -> u8 needs { std.sys.Env, std.sys.Fs
     let left = r.passes()?
     let v = try { r.check(s.tester, s.checks, false)? } catch { NoTester { why } => fail Stopped { why: "The tester doesn't work: $why" }, e => { fail e } }
     left.append_move(s.again(r, list(v, "results").filter { x => text(x, "ok") != "true" }))
+    s.look(r)?
     let code = s.report(left, 0, 0)?
     let late = behind(s.root)?
     if late.is_empty() { return code }
