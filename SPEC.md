@@ -148,7 +148,7 @@ tries = 8                       # how often to put things right before giving up
 pass = ["MY_TOKEN"]             # variables of mine that an app may see, only in your own settings
 ```
 
-- An AI is a `command`, or an agent that speaks the [Agent Client Protocol](https://agentclientprotocol.com). It gets pictures in the way the protocol has for it. Every question gets an agent of its own, in an empty folder, with no files and no terminal from Given, and when it asks to do something the answer is no. What an agent does without asking is up to its own settings, and it runs on your computer as you. So set it to ask first.
+- An AI is a `command`, or an agent that speaks the [Agent Client Protocol](https://agentclientprotocol.com). It gets pictures in the way the protocol has for it. Every question gets an agent of its own, in an empty folder, with no files and no terminal from Given, and when it asks to do something the answer is no. It runs on your computer as you, and its own settings say what it may do without asking. So set it to ask first.
 - The roles are `spec`, `layout`, `code`, `checks`, `tester`, `fix`, `change` and `read`. One that nothing is said about goes to `default`.
 - When an AI in a pool gives no answer, for example because its quota is used up, another one takes over. When what it wrote is wrong, that goes the usual way: it is checked, and put right.
 - Asking another AI from now on builds nothing again. What is there stays until something makes it wrong.
@@ -229,13 +229,13 @@ Without a plugin it works too: "The server is written in Go" is enough, and the 
 - What is thin, missing or not checked is said plainly, where somebody would run into it. The list of what is still to be made is the backlog, in GitHub's issues, and not a page for people who come to use Given.
 - Everything is tried before a pull request, not by it.
 
-## 9. What is built first
+## 9. What it is tried on
 
-The to-do app in `examples/todo`, all the way round:
+Every change to Given is tried from sentences to a checked app, with a stand-in for the AI, on Linux and on a Mac. With a real AI it is tried on apps that are nothing like each other, so that nothing is made to fit one of them:
 
-1. Read the files and make the spec, and rewrite what doesn't make one.
-2. Make the checks, build all pieces at once, and go round until they pass, with Postgres in Docker, because that is what this app's Given says.
-3. Start it, and use it.
-4. Studio: click, comment, and see the Given and then the app change.
+- `examples/todo`: a website with a server, and a database in a container, because that is what its Given says
+- `examples/split-the-bill`: a command for the terminal
+- `examples/dinner`: one page, where friends come at the same moment
+- apps that were there already, made by somebody else
 
-Next to that, mistakes are put in the code on purpose, to see that the checks find them. After that a second app that is nothing like it, so that nothing is made to fit the first. Then the first plugins.
+What is tried with them is building, a change after that, and mistakes put in the code on purpose, to see that the checks find them.

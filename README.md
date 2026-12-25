@@ -42,9 +42,9 @@ given build
 
 For an app of your own, start with a `main.given` in an empty folder.
 
-To build Given itself you need [Blood](https://blood-lang.org) 0.0.19: `cd blood && blood build given.main -o=../given`.
+This example takes a few minutes. Your AI may charge you for the questions it gets. Before anything runs on your computer you see the commands, and say yes or no.
 
-It takes a few minutes and a number of questions to your AI, for which you may have to pay. Before anything runs on your computer you see the commands, and say yes or no.
+The newest release is 0.1.0. `given read`, `--ask`, `--json`, the settings files, the studio, and links to pictures, code and folders came after it. For those, build Given yourself with [Blood](https://blood-lang.org) 0.0.19: `cd given-lang/blood && blood build given.main -o=../given`.
 
 ## The commands
 
@@ -86,7 +86,7 @@ checks = "other"
 ask = true         # ask me before building
 ```
 
-A `given.config.toml` next to `main.given` is for everyone who builds that app. If somebody else's project says which command to use, you see it first and say yes or no. [All settings](SPEC.md#what-can-be-set). Set an agent to ask before it does something: Given then says no, but what it does without asking, Given can't see.
+A `given.config.toml` next to `main.given` is for everyone who builds that app. If somebody else's project says which command to use, you see it first and say yes or no. [All settings](SPEC.md#what-can-be-set). Set your agent to ask before it does something, and Given says no to it. What it may do without asking is up to its own settings.
 
 ## Given Studio
 
@@ -97,7 +97,7 @@ cd given-lang/plugins/studio && npm install
 node dist/given-studio.js ~/split
 ```
 
-It is a plugin and not a part of Given. It needs Node 22, and a `given` from after 0.1.0, which for now you build yourself. [More about it](plugins/studio/README.md).
+It needs Node 22 or later. [More about it](plugins/studio/README.md).
 
 ## Show it what you mean
 
@@ -145,7 +145,7 @@ What you don't say, the AI decides, and tells you what it chose.
 
 ## An app that you have already
 
-`given read`, in its folder, has your AI read the code and write down what the app does, in `.given` files. First you see which files it would read. Files that git ignores and files that look like secrets are never among them, but have a look, because Given can't know every secret. You see what it wrote before it is saved, with what looks like a mistake in the code, and what only you can know.
+`given read`, in its folder, has your AI read the code and write down what the app does, in `.given` files. First you see which files it would read, and say yes or no. What git ignores is never among them. What looks like a secret, by its name or its form, is left out too. If you see another one in the list, say no and take it out of there first. You see what it wrote before it is saved, with what looks like a mistake in the code, and what only you can know.
 
 Then `given build` makes checks from those files and tries them on a copy of your project, so you find out if they are true. Your code stays where it is, and nobody writes over it. Where a check fails, you see how the AI would change the code, and `given take` takes that. If the code is right, change the sentence.
 
@@ -153,7 +153,7 @@ This is new. Reading was tried on apps of up to 500 KB of code, and building fro
 
 ## Safety
 
-The code and the commands are written by an AI and run on your computer as you, after you said yes. They see ordinary variables such as `PATH`, and not your keys, but they could read your files. To keep them apart from everything else, say in your Given that everything runs in a container, or use a computer that is only for this.
+The code and the commands are written by an AI and run on your computer after you said yes. They run as you, so they can reach the files that you can. Of your variables they only see ordinary ones such as `PATH`, and not your keys. To keep them apart from everything else, say in your Given that everything runs in a container, or use a computer that is only for this.
 
 ## License
 
