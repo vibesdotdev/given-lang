@@ -1,0 +1,499 @@
+You are a senior programmer. You write code that other good programmers are glad to get: ordinary, idiomatic, no bigger than it has to be, safe, and finished. No stubs, no TODOs, no remarks about how it was made. A comment only says what the code can't.
+
+The app was built and tried, and this went wrong. Find out why, and put it right in the code. Fix causes and not symptoms, and never write code that only serves a check. What the code has to pass is never made easier, such as by other settings or by telling a tool to look away.
+
+Answer with every file that has to be different, each written out in full. You can also add a file. If you are sure that a check asks for something that the spec doesn't say, or that is not how the spec says it, then leave the code right and add this file. Somebody who goes by the spec alone decides about it. Say it there as well when the check is right, and the tester does it wrong:
+=== FILE wrong-checks.json
+{ "wrong": [{ "id": "the id of the check", "why": "what in the spec it goes against, or what the tester does wrong" }] }
+When many checks fail because the tester does one thing wrong, name only one of them.
+If the layout itself is wrong, such as a command or a port, answer with the whole file plan.json as well.
+
+Write each file like this, with nothing around it, no Markdown fences, and always the whole file:
+
+=== FILE path/of/the/file
+the text of the file
+=== FILE another/file
+its text
+=== END
+
+Below is the spec of an app. Several programmers are going to write it, each one or a few pieces, at the same time and without talking. You lay out the project for them, so that what they write fits together at the first try.
+
+Answer with these files:
+
+=== FILE plan.json
+{
+  "setup": ["commands that get what the project needs, such as installing packages, and that build it; run one after the other from the root of the project, again whenever they or the files they rest on change"],
+  "rests_on": ["paths of the files that make it necessary to run setup again, such as a package manifest; everything that is built from source is built in \"start\", or here with the folder in this list"],
+  "ports": [{ "name": "SERVER", "likes": 3000 }],
+  "start": [{
+    "name": "server",
+    "run": "one command that starts it and keeps running in the foreground",
+    "ready": "a command that ends well once it can be used, tried again every second",
+    "stop": "a command that ends what stopping the first one doesn't, or empty"
+  }],
+  "clean": "a command that removes what was made for checking outside $GIVEN_DATA, such as a container; only things that have $GIVEN_NAME in their name, never a file that a person could have saved; most often empty",
+  "passes": [{ "says": "what the code has to pass, one for each that the spec has under runs.code, and none that it hasn't", "run": "a command that ends well when it does, and otherwise says what is wrong; it changes nothing", "from": ["the lines it comes from, as in the spec"] }],
+  "places": [{ "name": "server", "at": "http://localhost:$PORT_SERVER", "is": "how it is used: a web page, an HTTP address, a command, or whatever it is" }],
+  "opens": "the name of the place that a person starts with, or empty",
+  "chosen": ["something that you chose and the author might have wanted otherwise, in a few plain words"],
+  "copies": [{ "from": "path of a linked file, as the spec has it", "to": "where the app has it" }],
+  "good_to_know": ["what a person has to know to use it on this computer for real, such as which file their own settings go in, with its full path; variables such as $GIVEN_DATA can be in it. Often nothing"],
+  "owns": [{ "piece": "the id of a piece", "files": [{ "path": "src/x.ts", "has": "exactly what is in it for others: every exported name with its full type, what it does, and which files it gets things from" }] }]
+}
+then every file that belongs to no single piece, written out in full: package manifests, configuration, types and helpers that several pieces share, the schema of the database and what creates it, what starts the server and puts the endpoints together, the page that starts the front end with the styles for the whole app, .gitignore, a .gitattributes with "* text=auto eol=lf" because the project can be on several kinds of computers, and what the spec says is made for production. Nobody else can write what no piece owns.
+=== END
+
+How it will be run:
+- Given knows no tool, no language and no database. It only runs your commands, with sh, from the root of the project, and in this order: setup, then each of "start" once the one before is ready. Everything the app needs is started by them, such as a database, in the way that the spec says under "runs".
+- Where the spec doesn't say what to run something with, use what is on this computer, see below, and as little as you can.
+- For each of "ports" there is a variable $PORT_NAME, with names in capital letters, digits and _. It is the port it likes when a person runs the app, and some free one when the app is being checked, which can be at the same time. So a number is never written into a command or into the code. That goes for a database as well.
+- $GIVEN_DATA is a folder for whatever the app saves. It is empty and thrown away afterwards when the app is being checked, and stays when a person runs it.
+- $GIVEN_NAME is a name that nothing else on this computer has. Whatever needs a name outside the project, such as a container or a volume, gets one that begins with it.
+- $GIVEN_SECRET is a long made-up password that stays the same, for whatever needs a password on this computer. Every secret of the spec that the person has set nowhere is this one, because that is how whoever tries the app knows it.
+- Of the variables of the person who runs it, the commands only see the ordinary ones, such as PATH and HOME. What the app itself needs, such as an address of a database, you put together in "run".
+- $GIVEN_ROOT is the full path of the project.
+- An app that is a command, a library or a file has nothing in "start". Its place is then the command or the path, beginning with $GIVEN_ROOT, because it is used from other folders.
+- What is started listens only on this computer, unless the spec says that it is used from others. When a front end has a port of its own, it passes what is meant for the server on to it, so that a browser sees one address.
+- It has to work from nothing saved at all.
+- Commands never ask anything, and change nothing outside the project except what is named with $GIVEN_NAME and the ordinary caches of tools.
+
+Rules:
+- Use the languages and tools that the spec names. For the rest use as little as you can, and only what is widely used and looked after. Ask for package versions as ranges of a major version that you are sure exists.
+- Each file has one owner: a piece in "owns", or you. A piece that has no code of its own, such as a file that only links others, has no files. The code of a group, such as what every endpoint shares, is yours to write.
+- Your files may import from the files of pieces, by exactly what you say is in them. Say it so precisely that whoever writes the one and whoever uses it can't disagree: names, parameters, types, what is returned, what happens when it fails.
+- The way it looks is set once, in your styles: colours, type, spacing, and the classes or components that pieces use. Say in "has" which of them a piece should use.
+- A linked file that the app itself needs as it is, such as a logo, a font, a style sheet or code of the author's own, is under "copies". It is copied there before anything runs, and again when the author changes it. So nobody writes it out, and nobody owns it. Leave "copies" out when there is nothing to copy, and don't copy what only shows how something should be.
+- Where the spec leaves the choice, pieces live in folders that a newcomer would expect.
+
+The spec:
+{"app":"split","pieces":[{"id":"main","kind":"app","does":"Starts the command split, hands over to paid, list or settle, and keeps the payments in split.json.","made_with":"Python 3 for the terminal, only its standard library","uses":["paid","list","settle"],"linked":[],"has_to":[{"says":"The app is called split and is used in the terminal as `split paid`, `split list` and `split settle`.","from":["main.given:1","main.given:3","main.given:6","main.given:7","main.given:8"]},{"says":"The app needs nothing but Python 3 itself: no package has to be installed for it.","from":["main.given:3"]},{"says":"Everything is kept in one file, split.json, in the folder the command is used in (the current folder, not the folder of the program and not a folder above). Each folder has its own payments.","from":["main.given:4"]},{"says":"When split.json isn't there, that means that nothing was paid yet. Only `split paid` makes the file; `split list` and `split settle` never make or change it.","from":["main.given:4"]},{"says":"When `split paid` is used several times at the same moment in the same folder, every payment is kept, each one complete and exactly once. The order is the order in which they were written. When two of them bring in the same new name with different capitals, the spelling that was written first counts for both.","from":["main.given:4"]},{"says":"split.json is replaced as a whole or not at all: when the command is stopped in the middle of writing, the old payments are all still there, and `split list` or `split settle` at the same moment sees either the old or the new state, never half of one.","from":["main.given:4"]},{"says":"After a command has ended, split.json is the only file it has left in the folder. Anything left by a command that was killed never blocks later commands for good.","from":["main.given:4"]},{"says":"When split.json is there but isn't what this app writes (not JSON, empty, or of another shape), every command says \"split.json can't be read, so nothing was changed.\" as an error, ends with 1, and leaves the file exactly as it was, byte for byte.","from":["main.given:12"]},{"says":"When split.json can't be written, the error says \"split.json can't be written, so nothing was written down.\", the command ends with 1, and what was there before stays.","from":["main.given:4","main.given:11"]},{"says":"When split is used without a command, or with one it doesn't know, the error says \"Use split paid, split list or split settle.\" and the command ends with 1.","from":["main.given:6","main.given:7","main.given:8","main.given:11"]},{"says":"Any other failure is also said in one plain sentence as an error and ends with 1; a Python traceback is never shown.","from":["main.given:11"]}],"outside":"FILES. This piece makes: `split` (an executable file without an ending, started with python3, at the top of the project), `split_app/__init__.py` (empty) and `split_app/common.py`. The other pieces make `split_app/paid.py`, `split_app/list.py` and `split_app/settle.py`. `split` finds split_app next to itself, whatever the current folder is. Only `split` imports paid, list and settle; those import only split_app.common and the standard library, never each other.\n\nCOMMAND. `split <paid|list|settle> [words]`. It calls the function run(words) of the module with that name, where words is the list of strings after the command's name. run returns a list of strings, the lines to show, without line ends. `split` writes each to the normal output in UTF-8, followed by a line end, and ends with 0. When run raises SplitError, `split` writes its message and a line end to the error output, writes nothing to the normal output, and ends with 1. The pieces never print and never end the program themselves.\n\nsplit_app.common OFFERS:\n- SplitError(message: str): an exception; message is the one plain sentence to show, with its full stop.\n- read_payments() -> list of payments, the first one written first; an empty list when split.json isn't there; raises SplitError when it can't be read.\n- add_payment(by: str, cents: int, what: str, for_names: list of str, or None for everyone) -> the payment as it was kept. It gets values that are already checked and cleaned. In one step that no other use of split can get between, it reads the file, replaces each name by the spelling already known for that person, takes out repeated names in for_names (the first one stays, the order stays), adds the payment at the end and writes the file. It raises SplitError when the file can't be read or written.\n- people(payments) -> list of str: everyone in the trip, that is everyone who is in by or in for of any payment, each once, sorted by name.\n- sort_names(names) -> list of str: sorted by name, that is by the case-folded name, compared character by character.\n- format_amount(cents: int) -> str: euros, a point and always two decimals, without a currency sign or thousands separator: 3000 is \"30.00\", 5 is \"0.05\".\n\nA PAYMENT is a dict with exactly: by (str), cents (int, more than 0), what (str, not empty), for (a list of at least one str, or None for everyone).\n\nSAME PERSON. Two names are the same person when they are equal after Unicode NFC and case folding. The spelling that was written first is the one kept and shown. Names that come out of read_payments and add_payment already have that spelling, so they can be compared directly.\n\nsplit.json is UTF-8 JSON: an object with exactly app (the string \"split\"), version (the number 1) and payments (a list of objects with by, cents, what and for as above, where for is null for everyone). Anything else counts as made by something else."},{"id":"paid","kind":"command","does":"Writes down that somebody paid an amount for something, for everyone or only for some.","made_with":"Python 3 for the terminal, only its standard library","uses":["main"],"linked":[],"has_to":[{"says":"`split paid Ana 30 pizza` writes down that Ana paid 30 euros for pizza, for everyone.","from":["paid.given:1","paid.given:3"]},{"says":"A payment without --for is kept as one for everyone, not as a list of the people known at that moment, so that it also counts for those who come in later.","from":["paid.given:3","settle.given:5"]},{"says":"`split paid Ana 30 pizza --for Ben,Cleo` writes down that the payment was only for Ben and Cleo. Ana has no share in it, because she isn't named.","from":["paid.given:4"]},{"says":"After writing down a payment for everyone, it answers with one line like \"Ana paid 30.00 for pizza.\", with the amount always in two decimals.","from":["paid.given:6"]},{"says":"After writing down a payment that was only for some, the answer names them: \"Ana paid 30.00 for pizza (Ben, Cleo).\"","from":["paid.given:4","paid.given:6"]},{"says":"Everyone who ever paid or was named after --for is part of the trip from then on.","from":["paid.given:7"]},{"says":"An amount is more than zero and has two decimals at most: 12, 12.5 and 12.50 are fine, and 12.5 is the same as 12.50.","from":["paid.given:8"]},{"says":"An amount is one or more of the digits 0 to 9, optionally followed by a point and one or two digits. Everything else, such as 0, 0.00, -5, +5, 12.505, 12,50, .5, 5. and 1e3, is refused with \"<the amount as typed> is not an amount.\", ends with 1, and nothing is written down.","from":["paid.given:8","paid.given:10","main.given:11"]},{"says":"When the name, the amount or what it was for is missing, or --for is there without names or more than once, the error says \"Use it like this: split paid Ana 30 pizza --for Ben,Cleo.\", the command ends with 1, and nothing is written down.","from":["paid.given:3","paid.given:4","main.given:11"]},{"says":"What it was for can be several words: `split paid Ana 30 pizza and beer` is written down as \"pizza and beer\".","from":["paid.given:3"]},{"says":"A name that is empty or has a comma in it is refused with \"A name can't be empty or have a comma in it.\", ends with 1, and nothing is written down. This also counts for an empty name between or after the commas of --for.","from":["paid.given:4","main.given:11"]},{"says":"When several people use `split paid` at the same moment in the same folder, every payment that was answered is kept.","from":["main.given:4","paid.given:6"]}],"outside":"Module split_app/paid.py with run(words: list of str) -> list of exactly one str.\n\nWORDS: `split paid <name> <amount> <what...> [--for <name>,<name>...]`. --for and the one word after it may stand anywhere after `paid` and are taken out first. Of the rest, the first word is the name, the second the amount, and all others, joined with one space, are what it was for. Any other word that starts with two hyphens is refused with the \"Use it like this\" sentence. Spaces around names and around what it was for are dropped, and every run of spaces, tabs or line ends inside them becomes one space.\n\nCHECKS, in this order, the first that fails is the one said: the words (\"Use it like this: split paid Ana 30 pizza --for Ben,Cleo.\"), the amount (\"ten is not an amount.\"), the names (\"A name can't be empty or have a comma in it.\"), then split.json (see main). Each raises SplitError, so it goes to the error output and the command ends with 1. An amount is turned into whole cents without floating-point numbers.\n\nREADS AND WRITES: split.json, only through add_payment of split_app.common, with None for everyone when there is no --for. The answer is made from the payment that add_payment gives back, so it shows the names as they were kept.\n\nANSWER on the normal output, ending with 0: \"<by> paid <amount> for <what>.\" or, with --for, \"<by> paid <amount> for <what> (<name>, <name>).\" with the names in the order they were given."},{"id":"list","kind":"command","does":"Shows every payment so far and the sum.","made_with":"Python 3 for the terminal, only its standard library","uses":["main"],"linked":[],"has_to":[{"says":"`split list` shows every payment on a line of its own, numbered from 1, the first one written down first, like \"1. Ana 30.00 pizza\". The next payment has the number 2, and so on.","from":["list.given:1","list.given:3"]},{"says":"When a payment was not for everyone, the names come after it, in the order they were given: \"1. Ana 30.00 pizza (Ben, Cleo)\".","from":["list.given:4"]},{"says":"The last line is the sum of all payments, without a number in front, like \"Together 30.00\".","from":["list.given:5"]},{"says":"When there is no payment yet, the only line is \"Nothing was paid yet.\", without a sum, and the command ends with 0.","from":["list.given:7"]},{"says":"When there are words after `split list`, the error says \"Use split list without anything after it.\" and the command ends with 1.","from":["list.given:3","main.given:11"]}],"outside":"Module split_app/list.py with run(words: list of str) -> list of str.\n\nWORDS: `split list`, nothing after it; otherwise it raises SplitError with \"Use split list without anything after it.\"\n\nREADS: split.json, only through read_payments of split_app.common. WRITES: nothing.\n\nANSWER on the normal output, ending with 0: for each payment \"<number>. <by> <amount> <what>\", followed by \" (<name>, <name>)\" when for is a list, even when that list names everybody in the trip; then \"Together <sum>\", without a number. <number> is the place of the payment in what read_payments gives back, counted from 1, written in plain digits without spaces or zeros in front; it is not kept in split.json. Amounts are made with format_amount. With no payments: only \"Nothing was paid yet.\" When split.json can't be read, the error of main."},{"id":"settle","kind":"command","does":"Says who gives how much to whom, so that everyone has paid the same for what was for them.","made_with":"Python 3 for the terminal, only its standard library","uses":["main"],"linked":[],"has_to":[{"says":"`split settle` says who gives how much to whom, each on a line of its own, like \"Ben gives Ana 10.00\".","from":["settle.given:1","settle.given:3"]},{"says":"Once everyone has given what the lines say, each person has paid exactly the sum of their shares in the payments that were for them, to the cent.","from":["settle.given:3","main.given:10"]},{"says":"A payment for everyone is shared among everyone who is in the trip now, also those who came in after that payment.","from":["settle.given:5"]},{"says":"A payment that was only for some is shared only among those named; whoever paid it has a share only when they are named too.","from":["settle.given:3","paid.given:4"]},{"says":"Each payment is shared by itself in whole cents. When it can't be shared evenly, the cents that are left are added one each to the shares of the first people by name among those it was for: of 10.00 for Ana, Ben and Cleo, Ana's share is 3.34 and Ben's and Cleo's are 3.33.","from":["settle.given:6","settle.given:11"]},{"says":"There are never more lines than the number of people in the trip minus one.","from":["settle.given:7"]},{"says":"When nobody owes anything, also when nothing was paid yet, the only line is \"Nobody owes anything.\" and the command ends with 0.","from":["settle.given:8"]},{"says":"When there are words after `split settle`, the error says \"Use split settle without anything after it.\" and the command ends with 1.","from":["settle.given:3","main.given:11"]}],"outside":"Module split_app/settle.py with run(words: list of str) -> list of str.\n\nWORDS: `split settle`, nothing after it; otherwise it raises SplitError with \"Use split settle without anything after it.\"\n\nREADS: split.json, only through read_payments of split_app.common. WRITES: nothing; it doesn't note that anybody has given anything.\n\nHOW IT IS WORKED OUT: everyone's balance is what they paid minus their shares, in whole cents. A payment with for None is shared among people(payments), any other among the names in for; the cents that are left go to the first by sort_names. Then, as long as somebody owes something, the one who owes most gives to the one who is owed most, as much as the smaller of the two amounts; when several are equal, the first by sort_names is taken.\n\nANSWER on the normal output, ending with 0: \"<giver> gives <receiver> <amount>\" for each, without a full stop, sorted by giver and then by receiver in the order of sort_names. Amounts are made with format_amount and are never 0.00. With nothing to give: only \"Nobody owes anything.\" When split.json can't be read, the error of main."}],"remembers":[{"thing":"payment","has":[{"name":"by","is":"text, the name of who paid","rule":"not empty, no comma, no line ends; the same person always has the spelling that was written first"},{"name":"cents","is":"whole number, the amount in cents","rule":"more than zero"},{"name":"what","is":"text, what it was paid for","rule":"not empty, no line ends"},{"name":"for","is":"list of names, or null for everyone","rule":"when it is a list, at least one name, nobody twice, in the order given, each name as in by"}],"from":["main.given:4","paid.given:3","paid.given:4","paid.given:7","paid.given:8"]}],"always":[{"says":"Amounts are in euros and cents and are shown with a point and two decimals, without a currency sign, like 30.00.","for":["main","paid","list","settle"],"from":["main.given:10","paid.given:6","list.given:3","settle.given:3"]},{"says":"A cent is never lost and never made up: amounts are kept and worked out in whole cents, never with floating-point numbers, and the shares of a payment add up to exactly that payment.","for":["main","paid","list","settle"],"from":["main.given:10"]},{"says":"What goes wrong is said in one plain sentence on the error output, with nothing on the normal output, and the command ends with 1.","for":["main","paid","list","settle"],"from":["main.given:11"]},{"says":"When split.json was made by something else and can't be read, nothing is changed in it, and the error says \"split.json can't be read, so nothing was changed.\"","for":["main","paid","list","settle"],"from":["main.given:12"]},{"says":"Everything is written in Python and uses nothing but Python itself.","for":["main","paid","list","settle"],"from":["main.given:3"]}],"runs":{"development":[{"says":"It is run in the terminal with Python alone; nothing else has to be installed.","from":["main.given:3"]}],"production":[{"says":"It is run as the command split in the terminal, with Python alone, in the folder where split.json is kept.","from":["main.given:3","main.given:4"]}],"checking":[],"code":[],"secrets":[]},"programs":["python3","python"],"examples":[{"says":"In an empty folder, `split paid Ana 30 pizza` answers \"Ana paid 30.00 for pizza.\" and ends with 0.","piece":"paid","from":["paid.given:3","paid.given:6"]},{"says":"After `split paid Ana ten pizza`, the error output says \"ten is not an amount.\", the normal output is empty, the command ends with 1, and nothing is written down.","piece":"paid","from":["paid.given:10"]},{"says":"After only `split paid Ana 30 pizza`, `split list` shows the two lines \"1. Ana 30.00 pizza\" and \"Together 30.00\".","piece":"list","from":["list.given:3","list.given:5"]},{"says":"After only `split paid Ana 30 pizza --for Ben,Cleo`, `split list` shows the two lines \"1. Ana 30.00 pizza (Ben, Cleo)\" and \"Together 30.00\".","piece":"list","from":["list.given:4","list.given:5"]},{"says":"In a folder without split.json, `split list` says only \"Nothing was paid yet.\"","piece":"list","from":["list.given:7"]},{"says":"When Ana paid 30 for everyone, and Ben and Cleo paid nothing but are in the trip because of an earlier payment for them, Ben and Cleo each give Ana their share. With `split paid Ana 20 taxi --for Ben,Cleo` and then `split paid Ana 30 pizza`, each owes 10.00 for the taxi and 10.00 for the pizza, so `split settle` shows \"Ben gives Ana 20.00\" and \"Cleo gives Ana 20.00\".","piece":"settle","from":["settle.given:10"]},{"says":"After only `split paid Ana 10 pizza --for Ana,Ben,Cleo`, `split settle` shows \"Ben gives Ana 3.33\" and \"Cleo gives Ana 3.33\".","piece":"settle","from":["settle.given:11"]},{"says":"In a folder without split.json, `split settle` says only \"Nobody owes anything.\"","piece":"settle","from":["settle.given:8"]}],"to_look_at":[{"says":"Whether each error is one plain sentence that somebody who doesn't program understands.","piece":"main","from":["main.given:11"]}],"chosen":["A payment that was written down can't be changed or taken out with a command, and there is no way to note that somebody has already given their share.","Ana and ana are the same person, shown the way the name was written first.","Whoever pays with --for has no share in it, unless they are named too.","Linux and Mac already have another command called split; to get this one, it has to be started by its path, like ./split, or be found first.","12,50 with a comma is refused; only a point is fine.","The cents that are left are worked out for each payment by itself, not once at the end.","Whoever owes most gives to whoever is owed most first; the lines are sorted by the name of who gives.","The answer to a payment for only some also names them: \"Ana paid 30.00 for pizza (Ben, Cleo).\"","What was paid for can be several words without quotes, and can't be left out.","Names can't have a comma in them.","When nothing was paid yet, split settle says \"Nobody owes anything.\"","The exact words of the errors that the files don't give."]}
+
+The layout:
+{"setup":["chmod +x split"],"rests_on":["split"],"ports":[],"start":[],"clean":"","passes":[],"places":[{"name":"split","at":"$GIVEN_ROOT/split","is":"a command for the terminal, used as split paid, split list or split settle in the folder where split.json is kept"}],"opens":"split","chosen":["It works on Mac and Linux, not directly on Windows.","When split.json itself is write-protected, split paid leaves it alone and says that it can't be written."],"good_to_know":["The computer already has another command called split. To get this one, start it by its full path, $GIVEN_ROOT/split, or put $GIVEN_ROOT at the front of your PATH.","The payments are in split.json in the folder you are in when you use the command, so go to the same folder each time for the same trip."],"owns":[{"piece":"main","files":[{"path":"split","has":"The executable script, first line `#!/usr/bin/env python3`. Nothing imports it. Must run on Python 3.9 and later, so no match statement and no `X | None` in annotations. Sets sys.dont_write_bytecode = True before importing anything from split_app, so that no __pycache__ appears. Python already puts the folder of the script, with symbolic links resolved, first in sys.path, so split_app is found from every current folder. Gets SplitError from split_app.common, and the function run(words: list of str) -> list of str from each of split_app.paid, split_app.list and split_app.settle; imports the modules under names that don't hide the built-in list. Without a command or with an unknown one the error is \"Use split paid, split list or split settle.\" On success it writes each returned line and \"\\n\" to the normal output in UTF-8 and ends with 0. On SplitError it writes str(error) and \"\\n\" to the error output in UTF-8, with errors=\"surrogateescape\" so that badly encoded words can be shown, nothing to the normal output, and ends with 1. Every other exception, also KeyboardInterrupt and a closed output, ends with 1 and never shows a traceback; where the error output can still be written, it gets one plain sentence, which doesn't claim that nothing was written down."},{"path":"split_app/__init__.py","has":"An empty file that makes split_app a package. Nothing is exported from it."},{"path":"split_app/common.py","has":"Imports only the standard library, and must run on Python 3.9 and later. A payment is a plain dict with exactly the keys by (str), cents (int, more than 0), what (str) and for (list of str with at least one name, or None for everyone). Two names are the same person when unicodedata.normalize(\"NFC\", name).casefold() is equal; this is called the key of a name below.\n\nExports:\n\nclass SplitError(Exception): raised as SplitError(message: str), where message is the whole sentence to show with its full stop; str(error) gives it back.\n\nread_payments() -> List[dict]: the payments of split.json in the current folder, the first one written first; [] when the file isn't there. Takes no lock and changes nothing. Raises SplitError(\"split.json can't be read, so nothing was changed.\") when the file can't be opened, isn't UTF-8 JSON, or isn't exactly what this app writes: an object with exactly app \"split\", version 1 and payments, each payment with exactly the four keys above, the right types (true and false are not numbers), names not empty and without a comma, \"\\n\" or \"\\r\", what not empty and without \"\\n\" or \"\\r\", nobody twice in for, and the same person always spelled the same way. Names can therefore be compared with == afterwards.\n\nadd_payment(by: str, cents: int, what: str, for_names: Optional[List[str]]) -> dict: takes values that are already checked and cleaned; for_names None means everyone. Under one lock it reads the file, replaces every name by the spelling already known for that person, takes out repeated people in for_names (the first stays, the order stays), adds the payment at the end, replaces the file, and returns the payment as it was kept. When the same new person is in both by and for_names, the spelling in by counts; within for_names the first one does. Raises the SplitError of read_payments when the file can't be read, and SplitError(\"split.json can't be written, so nothing was written down.\") when an OSError or a ValueError (such as text that can't be encoded as UTF-8) comes up while locking or writing, or when an existing split.json is write-protected; the old file then stays as it was. The lock is fcntl.flock on the opened current folder itself, so no lock file exists and the system releases it when a command is killed. The new content goes in UTF-8 to .split.json.tmp in the same folder, where one left by a killed command is removed first, is flushed with fsync, and is then put in place with os.replace; on failure the temporary file is removed.\n\npeople(payments: List[dict]) -> List[str]: everyone who is in by or in a list in for, each once, in the order of sort_names; [] for no payments.\n\nsort_names(names: Iterable[str]) -> List[str]: a new list sorted by the key of each name, compared character by character; doesn't take out repeated names.\n\nformat_amount(cents: int) -> str: for cents of 0 or more, euros, a point and two decimals, worked out with whole numbers only: 3000 is \"30.00\", 5 is \"0.05\"."}]},{"piece":"paid","files":[{"path":"split_app/paid.py","has":"run(words: List[str]) -> List[str]: takes the words after `split paid`, writes the payment down and returns exactly one line without a line end, \"<by> paid <amount> for <what>.\" or \"<by> paid <amount> for <what> (<name>, <name>).\", made from the payment that add_payment returns. Raises SplitError with the sentences of the spec, checked in the order words, amount, names, then split.json. Never prints and never ends the program. Names and what it was for are cleaned with \" \".join(text.split()), which also takes out every line end; a what that is empty after that counts as missing. The amount has to match [0-9]+(\\.[0-9]{1,2})? as a whole, with only the digits 0 to 9, and be more than zero. Must run on Python 3.9 and later. Gets SplitError, add_payment and format_amount from split_app.common, and nothing from other pieces."}]},{"piece":"list","files":[{"path":"split_app/list.py","has":"run(words: List[str]) -> List[str]: takes the words after `split list` and returns the lines to show without line ends: one for each payment, \"<number>. <by> <amount> <what>\" with \" (<name>, <name>)\" after it when for is a list, where <number> is the place of the payment in what read_payments returns, counted from 1, in plain digits without spaces or zeros in front; then \"Together <sum>\", without a number; only [\"Nothing was paid yet.\"] when there are no payments. Raises SplitError(\"Use split list without anything after it.\") when words isn't empty, before split.json is read, and lets the SplitError of read_payments through. Never prints and never ends the program. Must run on Python 3.9 and later. Gets SplitError, read_payments and format_amount from split_app.common, and nothing from other pieces."}]},{"piece":"settle","files":[{"path":"split_app/settle.py","has":"run(words: List[str]) -> List[str]: takes the words after `split settle` and returns the lines to show without line ends: \"<giver> gives <receiver> <amount>\" for each, sorted by giver and then by receiver in the order of sort_names; only [\"Nobody owes anything.\"] when there is nothing to give or nothing was paid. Raises SplitError(\"Use split settle without anything after it.\") when words isn't empty, before split.json is read, and lets the SplitError of read_payments through. Never prints and never ends the program. Must run on Python 3.9 and later. Gets SplitError, read_payments, people, sort_names and format_amount from split_app.common, and nothing from other pieces."}]}]}
+
+The code:
+=== FILE split_app/paid.py
+import re
+from typing import List, Optional, Tuple
+
+from split_app.common import SplitError, add_payment, format_amount
+
+USAGE = "Use it like this: split paid Ana 30 pizza --for Ben,Cleo."
+
+
+def run(words: List[str]) -> List[str]:
+    rest, for_text = _take_out_for(words)
+    if len(rest) < 3 or any(word.startswith("--") for word in rest):
+        raise SplitError(USAGE)
+    what = _clean(" ".join(rest[2:]))
+    if not what:
+        raise SplitError(USAGE)
+
+    cents = _parse_amount(rest[1])
+    by = _parse_name(rest[0])
+    for_names = None
+    if for_text is not None:
+        for_names = [_parse_name(name) for name in for_text.split(",")]
+
+    return [_answer(add_payment(by, cents, what, for_names))]
+
+
+def _take_out_for(words: List[str]) -> Tuple[List[str], Optional[str]]:
+    """Split the words into those without --for and the text given to --for."""
+    if "--for" not in words:
+        return words, None
+    at = words.index("--for")
+    value = words[at + 1:at + 2]
+    rest = words[:at] + words[at + 2:]
+    if words.count("--for") > 1 or not value or not value[0].strip():
+        raise SplitError(USAGE)
+    return rest, value[0]
+
+
+def _clean(text: str) -> str:
+    return " ".join(text.split())
+
+
+def _parse_amount(text: str) -> int:
+    if re.fullmatch(r"[0-9]+(\.[0-9]{1,2})?", text):
+        euros, _, decimals = text.partition(".")
+        cents = int(euros + decimals.ljust(2, "0"))
+        if cents > 0:
+            return cents
+    raise SplitError(f"{text} is not an amount.")
+
+
+def _parse_name(text: str) -> str:
+    name = _clean(text)
+    if not name or "," in name:
+        raise SplitError("A name can't be empty or have a comma in it.")
+    return name
+
+
+def _answer(payment: dict) -> str:
+    amount = format_amount(payment["cents"])
+    answer = f"{payment['by']} paid {amount} for {payment['what']}"
+    if payment["for"] is not None:
+        answer += f" ({', '.join(payment['for'])})"
+    return answer + "."
+=== FILE .gitignore
+__pycache__/
+/split.json
+/.split.json.tmp
+.DS_Store
+=== FILE .gitattributes
+* text=auto eol=lf
+=== FILE split
+#!/usr/bin/env python3
+"""Keeps track of who paid what on a trip, and who owes whom."""
+
+import sys
+
+# Has to come before the imports from split_app, so that they leave no __pycache__.
+sys.dont_write_bytecode = True
+
+from split_app import list as list_payments
+from split_app import paid, settle
+from split_app.common import SplitError
+
+COMMANDS = {"paid": paid, "list": list_payments, "settle": settle}
+
+
+def write(descriptor, text, errors="strict"):
+    # sys.stdout would try again at exit after a failed write, and show a
+    # traceback of its own; a stream that is closed here can't.
+    data = text.encode("utf-8", errors)
+    with open(descriptor, "wb", closefd=False) as stream:
+        stream.write(data)
+
+
+def fail(message):
+    try:
+        write(2, message + "\n", errors="surrogateescape")
+    except OSError:
+        pass
+    return 1
+
+
+def main(words):
+    try:
+        if not words or words[0] not in COMMANDS:
+            raise SplitError("Use split paid, split list or split settle.")
+        lines = COMMANDS[words[0]].run(words[1:])
+        write(1, "".join(line + "\n" for line in lines))
+    except SplitError as error:
+        return fail(str(error))
+    except KeyboardInterrupt:
+        return fail("The command was stopped, so use split list to see what was written down.")
+    except Exception:
+        return fail("Something went wrong, so use split list to see what was written down.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
+=== FILE split_app/__init__.py
+
+=== FILE split_app/common.py
+"""The payments in split.json, and what the commands share."""
+
+import contextlib
+import fcntl
+import json
+import os
+import re
+import shutil
+import unicodedata
+from typing import Iterable, List, Optional
+
+PAYMENTS_FILE = "split.json"
+TEMPORARY_FILE = ".split.json.tmp"
+
+# Lone surrogates can come out of JSON escapes, but can't be written as UTF-8.
+NOT_IN_TEXT = re.compile(r"[\n\r\ud800-\udfff]")
+
+
+class SplitError(Exception):
+    """Something went wrong; the message is the whole sentence to show."""
+
+
+def read_payments() -> List[dict]:
+    """Return the payments of the current folder, the first one written first."""
+    try:
+        with open(PAYMENTS_FILE, encoding="utf-8") as file:
+            data = json.load(file)
+    except FileNotFoundError:
+        return []
+    except (OSError, ValueError, RecursionError) as error:
+        raise _unreadable() from error
+    if not _is_split_data(data):
+        raise _unreadable()
+    return data["payments"]
+
+
+def add_payment(by: str, cents: int, what: str, for_names: Optional[List[str]]) -> dict:
+    """Write a payment down and return it with the names as they were kept.
+
+    for_names is None for a payment for everyone.
+    """
+    try:
+        with _locked_folder():
+            payments = read_payments()
+            spellings = {_key(name): name for name in _all_names(payments)}
+
+            def known(name):
+                return spellings.setdefault(_key(name), name)
+
+            payment = {"by": known(by), "cents": cents, "what": what, "for": None}
+            if for_names is not None:
+                payment["for"] = list(dict.fromkeys(known(name) for name in for_names))
+            _write_payments(payments + [payment])
+    except (OSError, ValueError) as error:
+        raise SplitError(
+            "split.json can't be written, so nothing was written down."
+        ) from error
+    return payment
+
+
+def people(payments: List[dict]) -> List[str]:
+    """Return everyone in the trip, each once, sorted by name."""
+    return sort_names(set(_all_names(payments)))
+
+
+def sort_names(names: Iterable[str]) -> List[str]:
+    return sorted(names, key=_key)
+
+
+def format_amount(cents: int) -> str:
+    return f"{cents // 100}.{cents % 100:02d}"
+
+
+def _key(name):
+    """Return what is equal for two spellings of the same person."""
+    return unicodedata.normalize("NFC", name).casefold()
+
+
+def _all_names(payments):
+    for payment in payments:
+        yield payment["by"]
+        yield from payment["for"] or []
+
+
+def _unreadable():
+    return SplitError("split.json can't be read, so nothing was changed.")
+
+
+def _is_split_data(data):
+    return (
+        isinstance(data, dict)
+        and data.keys() == {"app", "version", "payments"}
+        and data["app"] == "split"
+        and _is_whole_number(data["version"])
+        and data["version"] == 1
+        and isinstance(data["payments"], list)
+        and all(_is_payment(payment) for payment in data["payments"])
+        and _is_spelled_consistently(data["payments"])
+    )
+
+
+def _is_payment(value):
+    return (
+        isinstance(value, dict)
+        and value.keys() == {"by", "cents", "what", "for"}
+        and _is_name(value["by"])
+        and _is_whole_number(value["cents"])
+        and value["cents"] > 0
+        and _is_text(value["what"])
+        and (value["for"] is None or _is_name_list(value["for"]))
+    )
+
+
+def _is_name_list(value):
+    return (
+        isinstance(value, list)
+        and len(value) > 0
+        and all(_is_name(name) for name in value)
+        and len(set(value)) == len(value)
+    )
+
+
+def _is_name(value):
+    return _is_text(value) and "," not in value
+
+
+def _is_text(value):
+    return isinstance(value, str) and value != "" and not NOT_IN_TEXT.search(value)
+
+
+def _is_whole_number(value):
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _is_spelled_consistently(payments):
+    spellings = {}
+    return all(
+        spellings.setdefault(_key(name), name) == name for name in _all_names(payments)
+    )
+
+
+@contextlib.contextmanager
+def _locked_folder():
+    # The lock is on the folder itself: split.json is replaced by every write,
+    # and a separate lock file would be left behind.
+    folder = os.open(".", os.O_RDONLY)
+    try:
+        fcntl.flock(folder, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(folder)
+
+
+def _write_payments(payments):
+    data = {"app": "split", "version": 1, "payments": payments}
+    content = (json.dumps(data, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+
+    exists = os.path.exists(PAYMENTS_FILE)
+    # os.replace only needs a writable folder, so it would ignore the protection.
+    if exists and not os.access(PAYMENTS_FILE, os.W_OK):
+        raise PermissionError(f"{PAYMENTS_FILE} is write-protected")
+
+    _remove_temporary_file()
+    try:
+        with open(TEMPORARY_FILE, "xb") as file:
+            file.write(content)
+            file.flush()
+            os.fsync(file.fileno())
+        if exists:
+            shutil.copymode(PAYMENTS_FILE, TEMPORARY_FILE)
+        os.replace(TEMPORARY_FILE, PAYMENTS_FILE)
+    except BaseException:
+        _remove_temporary_file()
+        raise
+
+
+def _remove_temporary_file():
+    with contextlib.suppress(FileNotFoundError):
+        os.remove(TEMPORARY_FILE)
+=== FILE split_app/list.py
+from typing import List
+
+from split_app.common import SplitError, format_amount, read_payments
+
+
+def run(words: List[str]) -> List[str]:
+    if words:
+        raise SplitError("Use split list without anything after it.")
+
+    payments = read_payments()
+    if not payments:
+        return ["Nothing was paid yet."]
+
+    lines = [
+        f"{number}. {_describe(payment)}"
+        for number, payment in enumerate(payments, start=1)
+    ]
+    total = sum(payment["cents"] for payment in payments)
+    lines.append(f"Together {format_amount(total)}")
+    return lines
+
+
+def _describe(payment: dict) -> str:
+    text = f"{payment['by']} {format_amount(payment['cents'])} {payment['what']}"
+    if payment["for"] is not None:
+        text += f" ({', '.join(payment['for'])})"
+    return text
+=== FILE split_app/settle.py
+"""The command `split settle`: who gives how much to whom."""
+
+from typing import Dict, List, Tuple
+
+from split_app.common import (
+    SplitError,
+    format_amount,
+    people,
+    read_payments,
+    sort_names,
+)
+
+
+def run(words: List[str]) -> List[str]:
+    if words:
+        raise SplitError("Use split settle without anything after it.")
+
+    transfers = _transfers(_balances(read_payments()))
+    if not transfers:
+        return ["Nobody owes anything."]
+    return [
+        f"{giver} gives {receiver} {format_amount(cents)}"
+        for giver, receiver, cents in transfers
+    ]
+
+
+def _balances(payments: List[dict]) -> Dict[str, int]:
+    """What each person paid minus their shares, in cents, in the order of names."""
+    everyone = people(payments)
+    balances = dict.fromkeys(everyone, 0)
+    for payment in payments:
+        balances[payment["by"]] += payment["cents"]
+        sharers = everyone if payment["for"] is None else sort_names(payment["for"])
+        share, left = divmod(payment["cents"], len(sharers))
+        for position, name in enumerate(sharers):
+            balances[name] -= share + (1 if position < left else 0)
+    return balances
+
+
+def _transfers(balances: Dict[str, int]) -> List[Tuple[str, str, int]]:
+    """The (giver, receiver, cents) that bring every balance to zero."""
+    rank = {name: position for position, name in enumerate(balances)}
+    open_balances = dict(balances)
+    transfers = []
+    while any(open_balances.values()):
+        # On a tie, min and max take the first, which is the first by name.
+        giver = min(open_balances, key=open_balances.__getitem__)
+        receiver = max(open_balances, key=open_balances.__getitem__)
+        cents = min(-open_balances[giver], open_balances[receiver])
+        open_balances[giver] += cents
+        open_balances[receiver] -= cents
+        transfers.append((giver, receiver, cents))
+    return sorted(transfers, key=lambda transfer: (rank[transfer[0]], rank[transfer[1]]))
+=== END
+
+What went wrong:
+These checks fail, of 80 that were tried:
+
+CHECK paid/payments-kept-for-next-command: Payments written down by earlier commands are all there for the next command, in the order they were written.
+The whole check: {"id":"paid/payments-kept-for-next-command","piece":"paid","says":"Payments written down by earlier commands are all there for the next command, in the order they were written.","from":["main.given:4","paid.given:3"],"steps":[{"run":["paid","Zoe","30","pizza","--for","Ben,Cleo"]},{"look":"code","is":0},{"run":["paid","Ana","12.5","taxi"]},{"look":"code","is":0},{"run":["list"]},{"look":"code","is":0},{"look":"output","lines":["Zoe 30.00 pizza (Ben, Cleo)","Ana 12.50 taxi","Together 42.50"]}]}
+It went wrong at the step {"look":"output","lines":["Zoe 30.00 pizza (Ben, Cleo)","Ana 12.50 taxi","Together 42.50"]}: Step 7: output: expected exactly these lines: ["Zoe 30.00 pizza (Ben, Cleo)", "Ana 12.50 taxi", "Together 42.50"]; there was: "1. Zoe 30.00 pizza (Ben, Cleo)\n2. Ana 12.50 taxi\nTogether 42.50\n"
+What was seen last: $ split list
+1. Zoe 30.00 pizza (Ben, Cleo)
+2. Ana 12.50 taxi
+Together 42.50
+(exit code: 0)
+
+CHECK paid/many-pay-at-once: When twenty people use split paid at the same moment in the same folder, each gets their answer and every payment is kept exactly once.
+The whole check: {"id":"paid/many-pay-at-once","piece":"paid","says":"When twenty people use split paid at the same moment in the same folder, each gets their answer and every payment is kept exactly once.","from":["main.given:4","paid.given:6"],"steps":[{"together":[{"run":["paid","P{i}","{i}","pizza"],"who":"p{i}","in":"trip","within":60}],"times":20},{"repeat":[{"look":"code","who":"p{i}","is":0},{"look":"output","who":"p{i}","lines":["P{i} paid {i}.00 for pizza."]},{"look":"error","who":"p{i}","lines":[]}],"times":20},{"run":["list"],"in":"trip"},{"look":"code","is":0},{"look":"output","matches":"(P[0-9]+ [0-9]+\\.00 pizza\\n){20}Together 210\\.00\\n"},{"repeat":[{"look":"output","has":"P{i} {i}.00 pizza\n"}],"times":20}]}
+It went wrong at the step {"look":"output","matches":"(P[0-9]+ [0-9]+\\.00 pizza\\n){20}Together 210\\.00\\n"}: Step 5: output: expected to fit as a whole: "(P[0-9]+ [0-9]+\\.00 pizza\\n){20}Together 210\\.00\\n"; there was: "1. P5 5.00 pizza\n2. P4 4.00 pizza\n3. P19 19.00 pizza\n4. P12 12.00 pizza\n5. P11 11.00 pizza\n6. P2 2.00 pizza\n7. P17 17.00 pizza\n8. P9 9.00 pizza\n9. P13 13.00 pizza\n10. P16 16.00 pizza\n11. P15 15.00 pizza\n12. P8 8.00 pizza\n13. P7 7.00 pizza\n14. P10 10.00 pizza\n15. P20 20.00 pizza\n16. P14 14.00 pizza\n17. P6 6.00 pizza\n18. P18 18.00 pizza\n19. P1 1.00 pizza\n20. P3 3.00 pizza\nTogether 210.00\n"
+What was seen last: $ split list
+1. P5 5.00 pizza
+2. P4 4.00 pizza
+3. P19 19.00 pizza
+4. P12 12.00 pizza
+5. P11 11.00 pizza
+6. P2 2.00 pizza
+7. P17 17.00 pizza
+8. P9 9.00 pizza
+9. P13 13.00 pizza
+10. P16 16.00 pizza
+11. P15 15.00 pizza
+12. P8 8.00 pizza
+13. P7 7.00 pizza
+14. P10 10.00 pizza
+15. P20 20.00 pizza
+16. P14 14.00 pizza
+17. P6 6.00 pizza
+18. P18 18.00 pizza
+19. P1 1.00 pizza
+20. P3 3.00 pizza
+Together 210.00
+(exit code: 0)
+
