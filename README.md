@@ -44,7 +44,7 @@ For an app of your own, start with a `main.given` in an empty folder.
 
 This example takes a few minutes. Your AI may charge you for the questions it gets. Before anything runs on your computer you see the commands, and say yes or no.
 
-The newest release is 0.1.0. `given read`, `given add`, `given publish`, `given mcp`, `--ask`, `--json`, the settings files, the studio, and links to pictures, code and folders came after it. For those, build Given yourself with [Blood](https://blood-lang.org) 0.0.19: `cd given-lang/blood && blood build given.main -o=../given`.
+To build Given itself you need [Blood](https://blood-lang.org) 0.0.19: `cd given-lang/blood && blood build given.main -o=../given`.
 
 ## The commands
 
