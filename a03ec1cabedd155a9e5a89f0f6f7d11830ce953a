@@ -1,0 +1,292 @@
+{
+  "checks": [
+    {
+      "id": "example-taxi-and-pizza",
+      "says": "After a taxi for Ben and Cleo and a pizza for everyone, both paid by Ana, Ben and Cleo each give Ana 20.00.",
+      "from": ["settle.given:10", "settle.given:3"],
+      "steps": [
+        {"run": ["paid", "Ana", "20", "taxi", "--for", "Ben,Cleo"]},
+        {"run": ["paid", "Ana", "30", "pizza"]},
+        {"run": ["settle"]},
+        {"look": "code", "is": 0},
+        {"look": "output", "lines": ["Ben gives Ana 20.00", "Cleo gives Ana 20.00"]},
+        {"look": "error", "lines": []}
+      ]
+    },
+    {
+      "id": "example-ten-for-three",
+      "says": "Of 10.00 that Ana paid for Ana, Ben and Cleo, Ben and Cleo each give Ana 3.33.",
+      "from": ["settle.given:11", "settle.given:6"],
+      "steps": [
+        {"run": ["paid", "Ana", "10", "pizza", "--for", "Ana,Ben,Cleo"]},
+        {"run": ["settle"]},
+        {"look": "code", "is": 0},
+        {"look": "output", "lines": ["Ben gives Ana 3.33", "Cleo gives Ana 3.33"]},
+        {"look": "error", "lines": []}
+      ]
+    },
+    {
+      "id": "example-nothing-paid-yet",
+      "says": "In a folder without split.json, split settle says only that nobody owes anything, and makes no file.",
+      "from": ["settle.given:8", "main.given:4"],
+      "steps": [
+        {"run": ["settle"]},
+        {"look": "code", "is": 0},
+        {"look": "output", "lines": ["Nobody owes anything."]},
+        {"look": "error", "lines": []},
+        {"look": "files", "lines": []}
+      ]
+    },
+    {
+      "id": "debts-that-cancel-out",
+      "says": "When payments were made but everyone has paid exactly their shares, the only line is that nobody owes anything.",
+      "from": ["settle.given:8"],
+      "steps": [
+        {"run": ["paid", "Ana", "10", "pizza", "--for", "Ben"]},
+        {"run": ["paid", "Ben", "10", "taxi", "--for", "Cleo"]},
+        {"run": ["paid", "Cleo", "10", "water", "--for", "Ana"]},
+        {"run": ["settle"]},
+        {"look": "code", "is": 0},
+        {"look": "output", "lines": ["Nobody owes anything."]},
+        {"look": "error", "lines": []}
+      ]
+    },
+    {
+      "id": "everyone-includes-latecomers",
+      "says": "A payment for everyone is also shared by those who came into the trip after it, by paying or by being named.",
+      "from": ["settle.given:5"],
+      "steps": [
+        {"run": ["paid", "Ana", "30", "pizza"]},
+        {"run": ["settle"]},
+        {"look": "code", "is": 0},
+        {"look": "output", "lines": ["Nobody owes anything."]},
+        {"run": ["paid", "Ben", "15", "taxi"]},
+        {"run": ["settle"]},
+        {"look": "code", "is": 0},
+        {"look": "output", "lines": ["Ben gives Ana 7.50"]},
+        {"run": ["paid", "Ana", "3", "water", "--for", "Cleo"]},
+        {"run": ["settle"]},
+        {"look": "code", "is": 0},
+        {"look": "output", "lines": ["Cleo gives Ana 18.00"]},
+        {"look": "error", "lines": []}
+      ]
+    },
+    {
+      "id": "only-the-named-share",
+      "says": "A payment for some is shared only among those named, not by the one who paid it nor by others in the trip.",
+      "from": ["settle.given:3", "paid.given:4"],
+      "steps": [
+        {"run": ["paid", "Dan", "12", "taxi", "--for", "Dan"]},
+        {"run": ["paid", "Ana", "30", "pizza", "--for", "Ben,Cleo"]},
+        {"run": ["settle"]},
+        {"look": "code", "is": 0},
+        {"look": "output", "lines": ["Ben gives Ana 15.00", "Cleo gives Ana 15.00"]},
+        {"look": "error", "lines": []}
+      ]
+    },
+    {
+      "id": "two-cents-left-go-by-name",
+      "says": "Two cents that are left go one each to the first two people by name, whatever order they were named in.",
+      "from": ["settle.given:6", "settle.given:11"],
+      "steps": [
+        {"run": ["paid", "Dan", "10.01", "pizza", "--for", "Cleo,Ben,Ana"]},
+        {"run": ["settle"]},
+        {"look": "code", "is": 0},
+        {"look": "output", "lines": ["Ana gives Dan 3.34", "Ben gives Dan 3.34", "Cleo gives Dan 3.33"]},
+        {"look": "error", "lines": []}
+      ]
+    },
+    {
+      "id": "cents-left-in-each-payment",
+      "says": "The cents that are left are given out for each payment by itself, not once for the sum of all payments.",
+      "from": ["settle.given:6"],
+      "steps": [
+        {"repeat": [{"run": ["paid", "Dan", "10", "pizza", "--for", "Ana,Ben,Cleo"]}], "times": 3},
+        {"run": ["settle"]},
+        {"look": "code", "is": 0},
+        {"look": "output", "lines": ["Ana gives Dan 10.02", "Ben gives Dan 9.99", "Cleo gives Dan 9.99"]},
+        {"look": "error", "lines": []}
+      ]
+    },
+    {
+      "id": "cent-left-for-everyone",
+      "says": "The cent that is left of a payment for everyone goes to the first person by name in the trip, not to the one who paid or came first.",
+      "from": ["settle.given:6", "settle.given:5"],
+      "steps": [
+        {"run": ["paid", "Cleo", "10", "pizza"]},
+        {"run": ["paid", "Cleo", "0.02", "gum", "--for", "Ben,Ana"]},
+        {"run": ["settle"]},
+        {"look": "code", "is": 0},
+        {"look": "output", "lines": ["Ana gives Cleo 3.35", "Ben gives Cleo 3.34"]},
+        {"look": "error", "lines": []}
+      ]
+    },
+    {
+      "id": "one-cent-for-three",
+      "says": "One cent for three people is owed only by the first by name, and nobody is shown giving 0.00.",
+      "from": ["settle.given:6", "main.given:10"],
+      "steps": [
+        {"run": ["paid", "Cleo", "0.01", "gum", "--for", "Ana,Ben,Cleo"]},
+        {"run": ["settle"]},
+        {"look": "code", "is": 0},
+        {"look": "output", "lines": ["Ana gives Cleo 0.01"]},
+        {"look": "error", "lines": []}
+      ]
+    },
+    {
+      "id": "names-sorted-without-capitals",
+      "says": "Names are sorted without regard to capitals and character by character, both for the cents that are left and for the lines.",
+      "from": ["settle.given:6", "settle.given:3"],
+      "steps": [
+        {"run": ["paid", "Dan", "10.04", "pizza", "--for", "Émile,Zoe,cleo,Ben,ana"]},
+        {"run": ["settle"]},
+        {"look": "code", "is": 0},
+        {"look": "output", "lines": ["ana gives Dan 2.01", "Ben gives Dan 2.01", "cleo gives Dan 2.01", "Zoe gives Dan 2.01", "Émile gives Dan 2.00"]},
+        {"look": "error", "lines": []}
+      ]
+    },
+    {
+      "id": "most-owing-gives-to-most-owed",
+      "says": "Whoever owes most gives first to whoever is owed most, as much as the smaller of the two amounts.",
+      "from": ["settle.given:3", "settle.given:7"],
+      "steps": [
+        {"run": ["paid", "Ana", "10", "pizza", "--for", "Cleo"]},
+        {"run": ["paid", "Ben", "15", "taxi", "--for", "Cleo"]},
+        {"run": ["paid", "Ben", "15", "water", "--for", "Dan"]},
+        {"run": ["settle"]},
+        {"look": "code", "is": 0},
+        {"look": "output", "lines": ["Cleo gives Ben 25.00", "Dan gives Ana 10.00", "Dan gives Ben 5.00"]},
+        {"look": "error", "lines": []}
+      ]
+    },
+    {
+      "id": "equal-amounts-go-by-name",
+      "says": "When several owe or are owed the same, the first by name is taken on both sides.",
+      "from": ["settle.given:3"],
+      "steps": [
+        {"run": ["paid", "Ana", "10", "pizza", "--for", "Dan"]},
+        {"run": ["paid", "Ben", "10", "taxi", "--for", "Cleo"]},
+        {"run": ["settle"]},
+        {"look": "code", "is": 0},
+        {"look": "output", "lines": ["Cleo gives Ana 10.00", "Dan gives Ben 10.00"]},
+        {"look": "error", "lines": []}
+      ]
+    },
+    {
+      "id": "lines-by-giver-then-receiver",
+      "says": "The lines are sorted by who gives and then by who receives, not by the size of the amounts.",
+      "from": ["settle.given:3"],
+      "steps": [
+        {"run": ["paid", "Ben", "20", "taxi", "--for", "Dan"]},
+        {"run": ["paid", "Ana", "10", "pizza", "--for", "Dan"]},
+        {"run": ["paid", "Ben", "5", "water", "--for", "Cleo"]},
+        {"run": ["settle"]},
+        {"look": "code", "is": 0},
+        {"look": "output", "lines": ["Cleo gives Ana 5.00", "Dan gives Ana 5.00", "Dan gives Ben 25.00"]},
+        {"look": "error", "lines": []}
+      ]
+    },
+    {
+      "id": "few-lines-for-five-people",
+      "says": "When three of five people paid for everyone, the debts are put together, so there are no more than four lines, and who is even isn't in them.",
+      "from": ["settle.given:7", "settle.given:3"],
+      "steps": [
+        {"run": ["paid", "Ana", "50", "hotel"]},
+        {"run": ["paid", "Ben", "30", "food"]},
+        {"run": ["paid", "Cleo", "20", "taxi"]},
+        {"run": ["paid", "Ana", "2", "water", "--for", "Dan,Eve"]},
+        {"run": ["settle"]},
+        {"look": "code", "is": 0},
+        {"look": "output", "lines": ["Dan gives Ana 21.00", "Eve gives Ana 11.00", "Eve gives Ben 10.00"]},
+        {"look": "error", "lines": []}
+      ]
+    },
+    {
+      "id": "huge-amount-to-the-cent",
+      "says": "Even a huge amount is shared to the cent, with nothing lost or made up and no thousands separator.",
+      "from": ["main.given:10"],
+      "steps": [
+        {"run": ["paid", "Ana", "90071992547409.93", "castle", "--for", "Ben,Cleo"]},
+        {"run": ["settle"]},
+        {"look": "code", "is": 0},
+        {"look": "output", "lines": ["Ben gives Ana 45035996273704.97", "Cleo gives Ana 45035996273704.96"]},
+        {"look": "error", "lines": []}
+      ]
+    },
+    {
+      "id": "settle-changes-nothing",
+      "says": "split settle notes nothing down: split.json stays the same byte for byte, no other file is left, and a second use gives the same answer.",
+      "from": ["main.given:4", "settle.given:3"],
+      "steps": [
+        {"run": ["paid", "Ana", "30", "pizza", "--for", "Ana,Ben"]},
+        {"keep": "before", "from": "file", "name": "split.json"},
+        {"run": ["settle"]},
+        {"look": "code", "is": 0},
+        {"look": "output", "lines": ["Ben gives Ana 15.00"]},
+        {"look": "file", "name": "split.json", "is": "{before}"},
+        {"look": "files", "lines": ["split.json"]},
+        {"run": ["settle"]},
+        {"look": "code", "is": 0},
+        {"look": "output", "lines": ["Ben gives Ana 15.00"]},
+        {"look": "error", "lines": []}
+      ]
+    },
+    {
+      "id": "words-after-settle-refused",
+      "says": "With one or more words after split settle, it only says to use it without anything after it, and ends with 1.",
+      "from": ["settle.given:3", "main.given:11"],
+      "steps": [
+        {"run": ["paid", "Ana", "30", "pizza", "--for", "Ben"]},
+        {"keep": "before", "from": "file", "name": "split.json"},
+        {"run": ["settle", "now"]},
+        {"look": "code", "is": 1},
+        {"look": "output", "lines": []},
+        {"look": "error", "lines": ["Use split settle without anything after it."]},
+        {"run": ["settle", "--for", "Ben"]},
+        {"look": "code", "is": 1},
+        {"look": "output", "lines": []},
+        {"look": "error", "lines": ["Use split settle without anything after it."]},
+        {"look": "file", "name": "split.json", "is": "{before}"}
+      ]
+    },
+    {
+      "id": "foreign-file-left-alone",
+      "says": "When split.json is not JSON, empty or made by something else, split settle says it can't be read, ends with 1 and leaves it as it was.",
+      "from": ["main.given:12", "main.given:11"],
+      "steps": [
+        {"write": "split.json", "text": "hello"},
+        {"run": ["settle"]},
+        {"look": "code", "is": 1},
+        {"look": "output", "lines": []},
+        {"look": "error", "lines": ["split.json can't be read, so nothing was changed."]},
+        {"look": "file", "name": "split.json", "is": "hello"},
+        {"write": "split.json", "text": ""},
+        {"run": ["settle"]},
+        {"look": "code", "is": 1},
+        {"look": "output", "lines": []},
+        {"look": "error", "lines": ["split.json can't be read, so nothing was changed."]},
+        {"look": "file", "name": "split.json", "is": ""},
+        {"write": "split.json", "text": "{\"app\": \"other\", \"version\": 1, \"payments\": []}\n"},
+        {"run": ["settle"]},
+        {"look": "code", "is": 1},
+        {"look": "output", "lines": []},
+        {"look": "error", "lines": ["split.json can't be read, so nothing was changed."]},
+        {"look": "file", "name": "split.json", "is": "{\"app\": \"other\", \"version\": 1, \"payments\": []}\n"}
+      ]
+    }
+  ],
+  "cannot": [
+    {
+      "says": "That the shares are worked out without floating-point numbers inside the program; only the amounts that come out can be seen.",
+      "from": ["main.given:10"]
+    },
+    {
+      "says": "That split settle is written in Python and uses nothing but Python itself; from outside only its answers can be seen.",
+      "from": ["main.given:3"]
+    },
+    {
+      "says": "That there are never too many lines for any trip there could be; only some trips can be tried.",
+      "from": ["settle.given:7"]
+    }
+  ]
+}

@@ -1,0 +1,143 @@
+{
+  "app": "split",
+  "pieces": [
+    {
+      "id": "main",
+      "kind": "app",
+      "does": "Starts the command split, hands over to paid, list or settle, and keeps the payments in split.json.",
+      "made_with": "Python 3 for the terminal, only its standard library",
+      "uses": ["paid", "list", "settle"],
+      "linked": [],
+      "has_to": [
+        { "says": "The app is called split and is used in the terminal as `split paid`, `split list` and `split settle`.", "from": ["main.given:1", "main.given:3", "main.given:6", "main.given:7", "main.given:8"] },
+        { "says": "The app needs nothing but Python 3 itself: no package has to be installed for it.", "from": ["main.given:3"] },
+        { "says": "Everything is kept in one file, split.json, in the folder the command is used in (the current folder, not the folder of the program and not a folder above). Each folder has its own payments.", "from": ["main.given:4"] },
+        { "says": "When split.json isn't there, that means that nothing was paid yet. Only `split paid` makes the file; `split list` and `split settle` never make or change it.", "from": ["main.given:4"] },
+        { "says": "When `split paid` is used several times at the same moment in the same folder, every payment is kept, each one complete and exactly once. The order is the order in which they were written. When two of them bring in the same new name with different capitals, the spelling that was written first counts for both.", "from": ["main.given:4"] },
+        { "says": "split.json is replaced as a whole or not at all: when the command is stopped in the middle of writing, the old payments are all still there, and `split list` or `split settle` at the same moment sees either the old or the new state, never half of one.", "from": ["main.given:4"] },
+        { "says": "After a command has ended, split.json is the only file it has left in the folder. Anything left by a command that was killed never blocks later commands for good.", "from": ["main.given:4"] },
+        { "says": "When split.json is there but isn't what this app writes (not JSON, empty, or of another shape), every command says \"split.json can't be read, so nothing was changed.\" as an error, ends with 1, and leaves the file exactly as it was, byte for byte.", "from": ["main.given:12"] },
+        { "says": "When split.json can't be written, the error says \"split.json can't be written, so nothing was written down.\", the command ends with 1, and what was there before stays.", "from": ["main.given:4", "main.given:11"] },
+        { "says": "When split is used without a command, or with one it doesn't know, the error says \"Use split paid, split list or split settle.\" and the command ends with 1.", "from": ["main.given:6", "main.given:7", "main.given:8", "main.given:11"] },
+        { "says": "Any other failure is also said in one plain sentence as an error and ends with 1; a Python traceback is never shown.", "from": ["main.given:11"] }
+      ],
+      "outside": "FILES. This piece makes: `split` (an executable file without an ending, started with python3, at the top of the project), `split_app/__init__.py` (empty) and `split_app/common.py`. The other pieces make `split_app/paid.py`, `split_app/list.py` and `split_app/settle.py`. `split` finds split_app next to itself, whatever the current folder is. Only `split` imports paid, list and settle; those import only split_app.common and the standard library, never each other.\n\nCOMMAND. `split <paid|list|settle> [words]`. It calls the function run(words) of the module with that name, where words is the list of strings after the command's name. run returns a list of strings, the lines to show, without line ends. `split` writes each to the normal output in UTF-8, followed by a line end, and ends with 0. When run raises SplitError, `split` writes its message and a line end to the error output, writes nothing to the normal output, and ends with 1. The pieces never print and never end the program themselves.\n\nsplit_app.common OFFERS:\n- SplitError(message: str): an exception; message is the one plain sentence to show, with its full stop.\n- read_payments() -> list of payments, the first one written first; an empty list when split.json isn't there; raises SplitError when it can't be read.\n- add_payment(by: str, cents: int, what: str, for_names: list of str, or None for everyone) -> the payment as it was kept. It gets values that are already checked and cleaned. In one step that no other use of split can get between, it reads the file, replaces each name by the spelling already known for that person, takes out repeated names in for_names (the first one stays, the order stays), adds the payment at the end and writes the file. It raises SplitError when the file can't be read or written.\n- people(payments) -> list of str: everyone in the trip, that is everyone who is in by or in for of any payment, each once, sorted by name.\n- sort_names(names) -> list of str: sorted by name, that is by the case-folded name, compared character by character.\n- format_amount(cents: int) -> str: euros, a point and always two decimals, without a currency sign or thousands separator: 3000 is \"30.00\", 5 is \"0.05\".\n\nA PAYMENT is a dict with exactly: by (str), cents (int, more than 0), what (str, not empty), for (a list of at least one str, or None for everyone).\n\nSAME PERSON. Two names are the same person when they are equal after Unicode NFC and case folding. The spelling that was written first is the one kept and shown. Names that come out of read_payments and add_payment already have that spelling, so they can be compared directly.\n\nsplit.json is UTF-8 JSON: an object with exactly app (the string \"split\"), version (the number 1) and payments (a list of objects with by, cents, what and for as above, where for is null for everyone). Anything else counts as made by something else." 
+    },
+    {
+      "id": "paid",
+      "kind": "command",
+      "does": "Writes down that somebody paid an amount for something, for everyone or only for some.",
+      "made_with": "Python 3 for the terminal, only its standard library",
+      "uses": ["main"],
+      "linked": [],
+      "has_to": [
+        { "says": "`split paid Ana 30 pizza` writes down that Ana paid 30 euros for pizza, for everyone.", "from": ["paid.given:1", "paid.given:3"] },
+        { "says": "A payment without --for is kept as one for everyone, not as a list of the people known at that moment, so that it also counts for those who come in later.", "from": ["paid.given:3", "settle.given:5"] },
+        { "says": "`split paid Ana 30 pizza --for Ben,Cleo` writes down that the payment was only for Ben and Cleo. Ana has no share in it, because she isn't named.", "from": ["paid.given:4"] },
+        { "says": "After writing down a payment for everyone, it answers with one line like \"Ana paid 30.00 for pizza.\", with the amount always in two decimals.", "from": ["paid.given:6"] },
+        { "says": "After writing down a payment that was only for some, the answer names them: \"Ana paid 30.00 for pizza (Ben, Cleo).\"", "from": ["paid.given:4", "paid.given:6"] },
+        { "says": "Everyone who ever paid or was named after --for is part of the trip from then on.", "from": ["paid.given:7"] },
+        { "says": "An amount is more than zero and has two decimals at most: 12, 12.5 and 12.50 are fine, and 12.5 is the same as 12.50.", "from": ["paid.given:8"] },
+        { "says": "An amount is one or more of the digits 0 to 9, optionally followed by a point and one or two digits. Everything else, such as 0, 0.00, -5, +5, 12.505, 12,50, .5, 5. and 1e3, is refused with \"<the amount as typed> is not an amount.\", ends with 1, and nothing is written down.", "from": ["paid.given:8", "paid.given:10", "main.given:11"] },
+        { "says": "When the name, the amount or what it was for is missing, or --for is there without names or more than once, the error says \"Use it like this: split paid Ana 30 pizza --for Ben,Cleo.\", the command ends with 1, and nothing is written down.", "from": ["paid.given:3", "paid.given:4", "main.given:11"] },
+        { "says": "What it was for can be several words: `split paid Ana 30 pizza and beer` is written down as \"pizza and beer\".", "from": ["paid.given:3"] },
+        { "says": "A name that is empty or has a comma in it is refused with \"A name can't be empty or have a comma in it.\", ends with 1, and nothing is written down. This also counts for an empty name between or after the commas of --for.", "from": ["paid.given:4", "main.given:11"] },
+        { "says": "When several people use `split paid` at the same moment in the same folder, every payment that was answered is kept.", "from": ["main.given:4", "paid.given:6"] }
+      ],
+      "outside": "Module split_app/paid.py with run(words: list of str) -> list of exactly one str.\n\nWORDS: `split paid <name> <amount> <what...> [--for <name>,<name>...]`. --for and the one word after it may stand anywhere after `paid` and are taken out first. Of the rest, the first word is the name, the second the amount, and all others, joined with one space, are what it was for. Any other word that starts with two hyphens is refused with the \"Use it like this\" sentence. Spaces around names and around what it was for are dropped, and every run of spaces, tabs or line ends inside them becomes one space.\n\nCHECKS, in this order, the first that fails is the one said: the words (\"Use it like this: split paid Ana 30 pizza --for Ben,Cleo.\"), the amount (\"ten is not an amount.\"), the names (\"A name can't be empty or have a comma in it.\"), then split.json (see main). Each raises SplitError, so it goes to the error output and the command ends with 1. An amount is turned into whole cents without floating-point numbers.\n\nREADS AND WRITES: split.json, only through add_payment of split_app.common, with None for everyone when there is no --for. The answer is made from the payment that add_payment gives back, so it shows the names as they were kept.\n\nANSWER on the normal output, ending with 0: \"<by> paid <amount> for <what>.\" or, with --for, \"<by> paid <amount> for <what> (<name>, <name>).\" with the names in the order they were given."
+    },
+    {
+      "id": "list",
+      "kind": "command",
+      "does": "Shows every payment so far and the sum.",
+      "made_with": "Python 3 for the terminal, only its standard library",
+      "uses": ["main"],
+      "linked": [],
+      "has_to": [
+        { "says": "`split list` shows every payment on a line of its own, the first one written down first, like \"Ana 30.00 pizza\".", "from": ["list.given:1", "list.given:3"] },
+        { "says": "When a payment was not for everyone, the names come after it, in the order they were given: \"Ana 30.00 pizza (Ben, Cleo)\".", "from": ["list.given:4"] },
+        { "says": "The last line is the sum of all payments, like \"Together 30.00\".", "from": ["list.given:5"] },
+        { "says": "When there is no payment yet, the only line is \"Nothing was paid yet.\", without a sum, and the command ends with 0.", "from": ["list.given:7"] },
+        { "says": "When there are words after `split list`, the error says \"Use split list without anything after it.\" and the command ends with 1.", "from": ["list.given:3", "main.given:11"] }
+      ],
+      "outside": "Module split_app/list.py with run(words: list of str) -> list of str.\n\nWORDS: `split list`, nothing after it; otherwise it raises SplitError with \"Use split list without anything after it.\"\n\nREADS: split.json, only through read_payments of split_app.common. WRITES: nothing.\n\nANSWER on the normal output, ending with 0: for each payment \"<by> <amount> <what>\", followed by \" (<name>, <name>)\" when for is a list, even when that list names everybody in the trip; then \"Together <sum>\". Amounts are made with format_amount. With no payments: only \"Nothing was paid yet.\" When split.json can't be read, the error of main."
+    },
+    {
+      "id": "settle",
+      "kind": "command",
+      "does": "Says who gives how much to whom, so that everyone has paid the same for what was for them.",
+      "made_with": "Python 3 for the terminal, only its standard library",
+      "uses": ["main"],
+      "linked": [],
+      "has_to": [
+        { "says": "`split settle` says who gives how much to whom, each on a line of its own, like \"Ben gives Ana 10.00\".", "from": ["settle.given:1", "settle.given:3"] },
+        { "says": "Once everyone has given what the lines say, each person has paid exactly the sum of their shares in the payments that were for them, to the cent.", "from": ["settle.given:3", "main.given:10"] },
+        { "says": "A payment for everyone is shared among everyone who is in the trip now, also those who came in after that payment.", "from": ["settle.given:5"] },
+        { "says": "A payment that was only for some is shared only among those named; whoever paid it has a share only when they are named too.", "from": ["settle.given:3", "paid.given:4"] },
+        { "says": "Each payment is shared by itself in whole cents. When it can't be shared evenly, the cents that are left are added one each to the shares of the first people by name among those it was for: of 10.00 for Ana, Ben and Cleo, Ana's share is 3.34 and Ben's and Cleo's are 3.33.", "from": ["settle.given:6", "settle.given:11"] },
+        { "says": "There are never more lines than the number of people in the trip minus one.", "from": ["settle.given:7"] },
+        { "says": "When nobody owes anything, also when nothing was paid yet, the only line is \"Nobody owes anything.\" and the command ends with 0.", "from": ["settle.given:8"] },
+        { "says": "When there are words after `split settle`, the error says \"Use split settle without anything after it.\" and the command ends with 1.", "from": ["settle.given:3", "main.given:11"] }
+      ],
+      "outside": "Module split_app/settle.py with run(words: list of str) -> list of str.\n\nWORDS: `split settle`, nothing after it; otherwise it raises SplitError with \"Use split settle without anything after it.\"\n\nREADS: split.json, only through read_payments of split_app.common. WRITES: nothing; it doesn't note that anybody has given anything.\n\nHOW IT IS WORKED OUT: everyone's balance is what they paid minus their shares, in whole cents. A payment with for None is shared among people(payments), any other among the names in for; the cents that are left go to the first by sort_names. Then, as long as somebody owes something, the one who owes most gives to the one who is owed most, as much as the smaller of the two amounts; when several are equal, the first by sort_names is taken.\n\nANSWER on the normal output, ending with 0: \"<giver> gives <receiver> <amount>\" for each, without a full stop, sorted by giver and then by receiver in the order of sort_names. Amounts are made with format_amount and are never 0.00. With nothing to give: only \"Nobody owes anything.\" When split.json can't be read, the error of main."
+    }
+  ],
+  "remembers": [
+    {
+      "thing": "payment",
+      "has": [
+        { "name": "by", "is": "text, the name of who paid", "rule": "not empty, no comma, no line ends; the same person always has the spelling that was written first" },
+        { "name": "cents", "is": "whole number, the amount in cents", "rule": "more than zero" },
+        { "name": "what", "is": "text, what it was paid for", "rule": "not empty, no line ends" },
+        { "name": "for", "is": "list of names, or null for everyone", "rule": "when it is a list, at least one name, nobody twice, in the order given, each name as in by" }
+      ],
+      "from": ["main.given:4", "paid.given:3", "paid.given:4", "paid.given:7", "paid.given:8"]
+    }
+  ],
+  "always": [
+    { "says": "Amounts are in euros and cents and are shown with a point and two decimals, without a currency sign, like 30.00.", "for": ["main", "paid", "list", "settle"], "from": ["main.given:10", "paid.given:6", "list.given:3", "settle.given:3"] },
+    { "says": "A cent is never lost and never made up: amounts are kept and worked out in whole cents, never with floating-point numbers, and the shares of a payment add up to exactly that payment.", "for": ["main", "paid", "list", "settle"], "from": ["main.given:10"] },
+    { "says": "What goes wrong is said in one plain sentence on the error output, with nothing on the normal output, and the command ends with 1.", "for": ["main", "paid", "list", "settle"], "from": ["main.given:11"] },
+    { "says": "When split.json was made by something else and can't be read, nothing is changed in it, and the error says \"split.json can't be read, so nothing was changed.\"", "for": ["main", "paid", "list", "settle"], "from": ["main.given:12"] },
+    { "says": "Everything is written in Python and uses nothing but Python itself.", "for": ["main", "paid", "list", "settle"], "from": ["main.given:3"] }
+  ],
+  "runs": {
+    "development": [
+      { "says": "It is run in the terminal with Python alone; nothing else has to be installed.", "from": ["main.given:3"] }
+    ],
+    "production": [
+      { "says": "It is run as the command split in the terminal, with Python alone, in the folder where split.json is kept.", "from": ["main.given:3", "main.given:4"] }
+    ],
+    "checking": [],
+    "code": [],
+    "secrets": []
+  },
+  "programs": ["python3", "python"],
+  "examples": [
+    { "says": "In an empty folder, `split paid Ana 30 pizza` answers \"Ana paid 30.00 for pizza.\" and ends with 0.", "piece": "paid", "from": ["paid.given:3", "paid.given:6"] },
+    { "says": "After `split paid Ana ten pizza`, the error output says \"ten is not an amount.\", the normal output is empty, the command ends with 1, and nothing is written down.", "piece": "paid", "from": ["paid.given:10"] },
+    { "says": "After only `split paid Ana 30 pizza`, `split list` shows the two lines \"Ana 30.00 pizza\" and \"Together 30.00\".", "piece": "list", "from": ["list.given:3", "list.given:5"] },
+    { "says": "After only `split paid Ana 30 pizza --for Ben,Cleo`, `split list` shows the two lines \"Ana 30.00 pizza (Ben, Cleo)\" and \"Together 30.00\".", "piece": "list", "from": ["list.given:4", "list.given:5"] },
+    { "says": "In a folder without split.json, `split list` says only \"Nothing was paid yet.\"", "piece": "list", "from": ["list.given:7"] },
+    { "says": "When Ana paid 30 for everyone, and Ben and Cleo paid nothing but are in the trip because of an earlier payment for them, Ben and Cleo each give Ana their share. With `split paid Ana 20 taxi --for Ben,Cleo` and then `split paid Ana 30 pizza`, each owes 10.00 for the taxi and 10.00 for the pizza, so `split settle` shows \"Ben gives Ana 20.00\" and \"Cleo gives Ana 20.00\".", "piece": "settle", "from": ["settle.given:10"] },
+    { "says": "After only `split paid Ana 10 pizza --for Ana,Ben,Cleo`, `split settle` shows \"Ben gives Ana 3.33\" and \"Cleo gives Ana 3.33\".", "piece": "settle", "from": ["settle.given:11"] },
+    { "says": "In a folder without split.json, `split settle` says only \"Nobody owes anything.\"", "piece": "settle", "from": ["settle.given:8"] }
+  ],
+  "to_look_at": [
+    { "says": "Whether each error is one plain sentence that somebody who doesn't program understands.", "piece": "main", "from": ["main.given:11"] }
+  ],
+  "chosen": [
+    "A payment that was written down can't be changed or taken out with a command, and there is no way to note that somebody has already given their share.",
+    "Ana and ana are the same person, shown the way the name was written first.",
+    "Whoever pays with --for has no share in it, unless they are named too.",
+    "Linux and Mac already have another command called split; to get this one, it has to be started by its path, like ./split, or be found first.",
+    "12,50 with a comma is refused; only a point is fine.",
+    "The cents that are left are worked out for each payment by itself, not once at the end.",
+    "Whoever owes most gives to whoever is owed most first; the lines are sorted by the name of who gives.",
+    "The answer to a payment for only some also names them: \"Ana paid 30.00 for pizza (Ben, Cleo).\"",
+    "What was paid for can be several words without quotes, and can't be left out.",
+    "Names can't have a comma in them.",
+    "When nothing was paid yet, split settle says \"Nobody owes anything.\"",
+    "The exact words of the errors that the files don't give."
+  ]
+}

@@ -1,0 +1,354 @@
+=== FILE src/plants.js
+import { randomUUID } from 'node:crypto';
+import { mkdir, open, readFile, rename, rm } from 'node:fs/promises';
+import path from 'node:path';
+import { Refusal, unreadable } from './refusal.js';
+
+const MAX_LENGTH = 60;
+const THIRSTY_AFTER_DAYS = 7;
+const DAY_IN_MS = 24 * 60 * 60 * 1000;
+
+/** Reads the plants from the file, creating it if it is missing. */
+export async function openPlants(file) {
+  let plants = await load(file);
+  let lastChange = Promise.resolve();
+
+  /** Runs changes strictly one after the other, whether or not the earlier ones worked. */
+  function inTurn(change) {
+    const result = lastChange.then(change);
+    lastChange = result.catch(() => {});
+    return result;
+  }
+
+  async function replace(changed) {
+    await save(file, changed);
+    plants = changed;
+  }
+
+  function list() {
+    const today = currentDay();
+    const presented = plants.map((plant) => present(plant, today));
+    return [
+      ...presented.filter((plant) => plant.thirsty),
+      ...presented.filter((plant) => !plant.thirsty),
+    ];
+  }
+
+  async function add(body) {
+    const name = readText(body.name);
+    const place = readText(body.place);
+    if (!name) throw new Refusal(400, 'name_missing', 'What is the plant called?');
+    if (!place) throw new Refusal(400, 'place_missing', 'Where does it stand?');
+    checkLength(name);
+    checkLength(place);
+
+    return inTurn(async () => {
+      const taken = plants.find((plant) => plant.name.toLowerCase() === name.toLowerCase());
+      if (taken) {
+        throw new Refusal(409, 'name_taken', `There is a ${taken.name} already.`);
+      }
+
+      const plant = { id: randomUUID(), name, place, wateredBy: null, wateredOn: null };
+      await replace([...plants, plant]);
+      return present(plant, currentDay());
+    });
+  }
+
+  async function water(id, body) {
+    const person = readText(body.person);
+    if (!person) throw new Refusal(400, 'person_missing', 'Who are you?');
+    checkLength(person);
+
+    return inTurn(async () => {
+      const index = plants.findIndex((plant) => plant.id === id);
+      if (index === -1) throw new Refusal(404, 'not_found', 'There is no such plant.');
+
+      const today = currentDay();
+      const { wateredBy, wateredOn } = plants[index];
+      if (wateredOn === today) {
+        throw new Refusal(409, 'already_watered', `${wateredBy} watered it today already.`);
+      }
+
+      const plant = { ...plants[index], wateredBy: person, wateredOn: today };
+      await replace(plants.map((old, i) => (i === index ? plant : old)));
+      return present(plant, today);
+    });
+  }
+
+  return { list, add, water };
+}
+
+function readText(value) {
+  if (value === undefined) return '';
+  if (typeof value !== 'string') throw unreadable();
+  return value.trim();
+}
+
+function checkLength(text) {
+  if ([...text].length > MAX_LENGTH) {
+    throw new Refusal(400, 'too_long', `Please use at most ${MAX_LENGTH} characters.`);
+  }
+}
+
+function present(plant, today) {
+  if (plant.wateredOn === null) return { ...plant, watered: 'never', thirsty: true };
+  const days = daysBetween(plant.wateredOn, today);
+  return {
+    ...plant,
+    watered: `${plant.wateredBy}, ${describeDays(days)}`,
+    thirsty: days >= THIRSTY_AFTER_DAYS,
+  };
+}
+
+function daysBetween(from, to) {
+  // Dates without a time are parsed as UTC, where every day has 24 hours.
+  return (Date.parse(to) - Date.parse(from)) / DAY_IN_MS;
+}
+
+function describeDays(days) {
+  // A day in the future means that the computer's clock was set back.
+  if (days <= 0) return 'today';
+  if (days === 1) return 'yesterday';
+  return `${days} days ago`;
+}
+
+function currentDay() {
+  const now = new Date();
+  const year = String(now.getFullYear()).padStart(4, '0');
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+async function load(file) {
+  let bytes;
+  try {
+    bytes = await readFile(file);
+  } catch (error) {
+    if (error.code !== 'ENOENT') {
+      throw new Error(`${file} can't be read: ${error.message}`);
+    }
+    await mkdir(path.dirname(file), { recursive: true });
+    await save(file, []);
+    return [];
+  }
+
+  let content;
+  try {
+    content = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+  } catch {
+    throw new Error(`${file} can't be read as plants: it is not JSON in UTF-8.`);
+  }
+
+  const problem = findProblem(content);
+  if (problem) throw new Error(`${file} can't be read as plants: ${problem}.`);
+  return content.plants.map(({ id, name, place, wateredBy, wateredOn }) => ({
+    id,
+    name,
+    place,
+    wateredBy,
+    wateredOn,
+  }));
+}
+
+function findProblem(content) {
+  if (!Array.isArray(content?.plants)) return 'it has no list "plants"';
+
+  const ids = new Set();
+  for (const [index, plant] of content.plants.entries()) {
+    const which = `plant number ${index + 1}`;
+    for (const field of ['id', 'name', 'place']) {
+      if (!isFilledText(plant?.[field])) return `${which} has no valid "${field}"`;
+    }
+    if (ids.has(plant.id)) return `${which} has the same "id" as an earlier one`;
+    ids.add(plant.id);
+
+    const never = plant.wateredBy === null && plant.wateredOn === null;
+    if (!never && !(isFilledText(plant.wateredBy) && isDay(plant.wateredOn))) {
+      return `${which} has no valid "wateredBy" and "wateredOn"`;
+    }
+  }
+  return null;
+}
+
+function isFilledText(value) {
+  return typeof value === 'string' && value !== '';
+}
+
+function isDay(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(value);
+  // Comparing refuses days like February 31, which Date moves into March.
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value);
+}
+
+/** Replaces the file as a whole, so that it is never half written. */
+async function save(file, plants) {
+  const temporary = `${file}.tmp`;
+  try {
+    const handle = await open(temporary, 'w');
+    try {
+      await handle.writeFile(`${JSON.stringify({ plants }, null, 2)}\n`);
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+    await rename(temporary, file);
+  } catch (error) {
+    // What went wrong first is what matters, not whether cleaning up worked.
+    await rm(temporary, { force: true }).catch(() => {});
+    throw error;
+  }
+}
+=== FILE public/app.js
+const UPDATE_EVERY_MS = 3000;
+const UPDATE_LIMIT_MS = 4000;
+const ACTION_LIMIT_MS = 10000;
+const FAILED = "That didn't work. Please try again.";
+
+const person = document.querySelector('#person');
+const list = document.querySelector('#plants');
+const noPlants = document.querySelector('#no-plants');
+const template = document.querySelector('#plant-template');
+const form = document.querySelector('#new-plant');
+
+const items = new Map();
+
+// Updates are numbered as they start, so that an older answer never replaces a newer one.
+let lastStarted = 0;
+let lastShown = 0;
+let adding = false;
+
+person.value = localStorage.getItem('name') ?? '';
+person.addEventListener('input', () => localStorage.setItem('name', person.value));
+
+form.addEventListener('submit', (event) => {
+  event.preventDefault();
+  add();
+});
+
+update();
+setInterval(update, UPDATE_EVERY_MS);
+
+async function update() {
+  const number = ++lastStarted;
+  let plants;
+  try {
+    const response = await fetch('/plants', { signal: AbortSignal.timeout(UPDATE_LIMIT_MS) });
+    ({ plants } = await response.json());
+  } catch {
+    return;
+  }
+  if (!plants || number < lastShown) return;
+  lastShown = number;
+  showAll(plants);
+}
+
+async function water(id) {
+  const { plant, error } = await post(`/plants/${encodeURIComponent(id)}/water`, {
+    person: person.value,
+  });
+  if (plant) {
+    outdateRunningUpdates();
+    showPlant(plant);
+  }
+  const item = items.get(id);
+  if (item) showMessage(item, error?.message ?? '');
+  update();
+}
+
+async function add() {
+  if (adding) return;
+  adding = true;
+  const { name, place } = form.elements;
+  const { plant, error } = await post('/plants', { name: name.value, place: place.value });
+  adding = false;
+
+  showMessage(form, error?.message ?? '');
+  if (plant) {
+    outdateRunningUpdates();
+    showAdded(plant);
+    name.value = '';
+    place.value = '';
+    update();
+  }
+}
+
+/** Resolves to the server's answer: {plant} or {error}. */
+async function post(path, body) {
+  try {
+    const response = await fetch(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(ACTION_LIMIT_MS),
+    });
+    return await response.json();
+  } catch {
+    return { error: { message: FAILED } };
+  }
+}
+
+/** Updates that were started before an action finished may not know its result. */
+function outdateRunningUpdates() {
+  lastShown = ++lastStarted;
+}
+
+function showAll(plants) {
+  const ids = new Set(plants.map((plant) => plant.id));
+  for (const [id, item] of items) {
+    if (ids.has(id)) continue;
+    item.remove();
+    items.delete(id);
+  }
+
+  const focused = document.activeElement;
+  plants.forEach((plant, index) => {
+    const item = showPlant(plant);
+    if (list.children[index] !== item) list.insertBefore(item, list.children[index]);
+  });
+  // Moving an item takes the focus away from its button.
+  if (list.contains(focused)) focused.focus({ preventScroll: true });
+  showListOrHint();
+}
+
+/** Shows a new plant as the last of the thirsty ones. */
+function showAdded(plant) {
+  const item = showPlant(plant);
+  const firstNotThirsty = [...list.children].find(
+    (other) => other !== item && other.querySelector('.plant-thirsty').textContent === '',
+  );
+  list.insertBefore(item, firstNotThirsty ?? null);
+  showListOrHint();
+}
+
+/** Updates the plant's item where it stands, or puts a new one at the end. */
+function showPlant(plant) {
+  let item = items.get(plant.id);
+  if (!item) {
+    item = template.content.firstElementChild.cloneNode(true);
+    item.querySelector('button').addEventListener('click', () => water(plant.id));
+    items.set(plant.id, item);
+    list.append(item);
+  }
+  setText(item.querySelector('.plant-name'), plant.name);
+  setText(item.querySelector('.plant-thirsty'), plant.thirsty ? 'thirsty' : '');
+  setText(item.querySelector('.plant-place'), plant.place);
+  setText(item.querySelector('.plant-watered'), plant.watered);
+  return item;
+}
+
+/** Leaves unchanged text alone, so that a selection in it survives the updates. */
+function setText(element, text) {
+  if (element.textContent !== text) element.textContent = text;
+}
+
+function showListOrHint() {
+  list.hidden = items.size === 0;
+  noPlants.hidden = items.size > 0;
+}
+
+function showMessage(place, text) {
+  place.querySelector('.message').textContent = text;
+}
+=== END

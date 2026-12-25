@@ -1,0 +1,6 @@
+=== FILE wrong-checks.json
+{ "wrong": [
+  { "id": "paid/refusals-keep-old-payments", "why": "Step 12 expects split list to show \"Ana 30.00 pizza\" without a number. The spec of list says that every payment is on a line of its own, numbered from 1, like \"1. Ana 30.00 pizza\" (list.given:3), and its example shows exactly the two lines \"1. Ana 30.00 pizza\" and \"Together 30.00\". The app shows just these. The steps before it, that the refused payments end with 1 and leave split.json as it was, all passed." },
+  { "id": "paid/many-pay-at-once", "why": "Step 6 expects the lines of split list without numbers, such as \"P1 1.00 thing1\". The spec of list says that each line is \"<number>. <by> <amount> <what>\", counted from 1 in the order the payments were written (list.given:3). As that order is open when twenty people pay at once, the check has to allow any number from 1 to 20 in front of each payment. The output has all twenty payments exactly once, numbered 1 to 20, and \"Together 210.00\", as the spec asks." }
+] }
+=== END

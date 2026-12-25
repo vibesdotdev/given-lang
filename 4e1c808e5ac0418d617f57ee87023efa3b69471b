@@ -1,0 +1,705 @@
+In "together", the shared folders are now made and their full paths worked out before any step starts. Whether a name is inside of its folder is now decided from the path alone, not from what is on the disk at that moment, so that message can't come from a race any more. Only `attempt.py` has changed. I had no way to run anything here, so this is untested.
+
+=== FILE tester.json
+{"setup":[],"run":"python3 tester.py","steps":"A check has \"steps\": a list of steps, done one after the other. The first step that goes wrong ends the check. A step is a JSON object with exactly one of these keys, which says what it does: \"run\", \"write\", \"file\", \"files\", \"protect\", \"together\", \"repeat\". Any key that is not described here makes the check unusable.\n\nFOLDERS AND USERS. Every check starts with nothing: all of its folders are new and empty, and no other check sees them. The steps run, write, file, files and protect happen in one folder, which these two optional keys choose:\n- \"who\": \"Ana\" is the user who does the step. Every user has a folder of their own, apart from the others. Without \"who\" it is one more user, always the same one.\n- \"in\": \"trip\" is a folder with this name that all users of the check share. It is made when it is not there. With \"in\", \"who\" makes no difference. \"trip/day one\" is a folder inside of trip.\n\nWORDS IN BRACES, in any text of a step:\n- {n} is a short word of small letters, different for every check and the same all through one.\n- {i} is the number of the round inside of \"repeat\", starting with 1.\n- {name} is what an earlier step kept under that name with \"keep\".\nAny other single word in braces makes the check unusable. Braces with something else in them, as in JSON, stay as they are. The app has no secrets, so there is no word for one.\n\n1. RUN: use the command split and look at what it answers.\n{\"run\": [\"paid\", \"Ana\", \"30\", \"pizza\", \"--for\", \"Ben,Cleo\"], \"ends\": 0, \"out\": \"Ana paid 30.00 for pizza (Ben, Cleo).\", \"err\": \"\"}\n- \"run\": the words after split, each handed over exactly as it is, as if it was in quotes: \"Ana Maria\" is one word, \"\" is an empty word, \"a\\nb\" has a line break in it. [] is split alone.\n- \"ends\": the number that the command has to end with. Without it, it has to be 0, so a command that should be refused needs \"ends\": 1. \"any\" allows every number.\n- \"out\": what the normal output has to be, see TEXTS. Without it, it is not looked at.\n- \"err\": the same for the error output.\n- \"keep\": \"answer\" keeps the normal output, without its last line break, for later steps as {answer}. {\"name\": \"sum\", \"after\": \"Together \", \"before\": \" euros\"} keeps only what stands after the first \"after\" and before the next \"before\"; each of the two can be left out, and one that is given but not found fails the step. A name is made of letters, digits and _, starts with a letter, and is not n or i.\n- \"stop_after\": 40 interrupts the command by force when it still runs 40 milliseconds after its start. It can be a text, so \"{i}0\" in a repeat tries 10, 20, 30 and so on. When the command has ended before that, nothing is interrupted. With it, \"ends\" is \"any\" when it is not given.\nThe step waits until the command has ended. One that still runs after 30 seconds is stopped, and the step has failed. When the command has ended, everything it does is done, so the steps that look at files look once, right away.\n\nTEXTS. \"out\" and \"err\" are read as UTF-8, and the line breaks of Windows count as ordinary ones. What is expected is either a text, which means the same as {\"is\": text}, or an object with one or more of these, all of which have to be true:\n- \"is\": \"Ana 30.00 pizza\\nTogether 30.00\" - the whole output is exactly this and one line break after it. Write it without that last line break. \"\" means that nothing at all was written.\n- \"is_not\": \"{answer}\" - the whole output is something else than this, for example than before.\n- \"one_of\": [\"Nothing was paid yet.\", \"Ana 30.00 pizza\\nTogether 30.00\"] - the whole output is exactly one of these, each meant as in \"is\".\n- \"has\": [\"split paid\", \"split list\"] - each of these is somewhere in it, capitals included.\n- \"hasnt\": [\"Traceback\"] - none of these is anywhere in it.\n- \"has_lines\": [\"Ana 30.00 pizza\", \"Ben 5.00 taxi\"] - each of these is a whole line of it, and they come in this order. Other lines may be before, between and after them.\n- \"lines_any_order\": [\"Ana 30.00 pizza\", \"Ben 5.00 taxi\", \"Together 35.00\"] - it has exactly these lines and no others, each as often as it is here, in any order.\n- \"last_line\": \"Together 35.00\" - its last line is exactly this.\n- \"line_count\": 3 - it has this many lines.\n- \"times\": [{\"text\": \"pizza\", \"count\": 1}] - each text is in it exactly this many times.\n\n2. WRITE: put a file into the folder, as a user could do with an editor, for example a damaged split.json.\n{\"write\": \"split.json\", \"text\": \"{\\\"payments\\\": 5}\"}\n- \"write\": the name of the file. What was in it before is replaced. A name such as \"split.json/x\" also makes the folder split.json.\n- \"text\": all that is in it, as UTF-8, with nothing added. \"\" makes an empty file.\n- \"hex\": \"fffe00\" instead of \"text\" gives the bytes themselves, for what is not valid text. Exactly one of the two is needed.\n\n3. FILE: look at one file.\n{\"file\": \"split.json\", \"json\": {\"payments\": [{\"who\": \"Ana\", \"cents\": 3000, \"what\": \"pizza\", \"for\": null}]}}\n- \"file\": its name. The file has to be there.\n- \"there\": false - instead, nothing with this name may be there. No other look goes with it.\n- \"json\": the file is valid UTF-8 JSON with exactly this value: the same keys, no others, lists in the same order. The order of keys and the spaces between them make no difference. 3000 and 3000.0 are different, and so are 1 and true.\n- \"any_order\": true - with \"json\": the payments in the list \"payments\" can be in any order. The names in \"for\" still have to be in their order.\n- \"keep\": \"before\" keeps the bytes of the file under this name, only for the next two. They can't be used in braces.\n- \"same_as\": \"before\" - the file is byte for byte what was kept under this name.\n- \"not_same_as\": \"before\" - it is not.\n- \"beside_program\": true - looks in the folder where the program split itself is, instead of a folder of the check. {\"file\": \"split.json\", \"beside_program\": true, \"there\": false} finds out that nothing was saved there.\n\n4. FILES: look at everything that is in the folder.\n{\"files\": [\"split.json\"]}\nThe folder has exactly these files and folders directly in it, hidden ones too, in any order. The name of a folder ends with /. [] means that it is empty.\n\n5. PROTECT: make it impossible to save in the folder.\n{\"protect\": true}\nFrom then on nobody can make, replace or remove files in this folder, while the files in it can still be read. false makes it an ordinary folder again.\n\n6. TOGETHER: do several things at the very same moment.\n{\"together\": [{\"run\": [\"paid\", \"Ana\", \"30\", \"pizza\"], \"out\": \"Ana paid 30.00 for pizza.\"}, {\"run\": [\"paid\", \"Ben\", \"5\", \"taxi\"], \"out\": \"Ben paid 5.00 for taxi.\"}], \"out\": {\"line_count\": 2}}\n- \"together\": 2 to 20 steps of any kind, all started at once. Each has to go right by itself. The step ends when all of them have ended. Commands that are to meet in one folder need the same user or the same \"in\". A repeat in here does its own steps one after the other, at the same time as the rest.\n- \"out\": looks at the normal outputs of all commands in it as one text, see TEXTS. They are put after each other in the order in which the steps are written here, not in the order in which they ended.\nLook at what is left of it all with the steps that follow, for example split list with \"lines_any_order\" and \"last_line\".\n\n7. REPEAT: do some steps several times.\n{\"repeat\": 8, \"steps\": [{\"run\": [\"paid\", \"Ana\", \"30\", \"pizza\"], \"in\": \"round{i}\"}, {\"run\": [\"paid\", \"Ben\", \"5\", \"taxi\"], \"in\": \"round{i}\", \"stop_after\": \"{i}0\"}, {\"run\": [\"list\"], \"in\": \"round{i}\", \"out\": {\"one_of\": [\"Ana 30.00 pizza\\nTogether 30.00\", \"Ana 30.00 pizza\\nBen 5.00 taxi\\nTogether 35.00\"]}}]}\n- \"repeat\": how many times, 1 to 100.\n- \"steps\": the steps of one round, of any kind. {i} is the number of the round; in a repeat inside of a repeat, it is that of the inner one.\n\nA whole check has 2 minutes. The app does not keep running between commands, so there is no step that starts it again: every run starts it anew. It shows only text, so there are no pictures: a check with \"look\": true gives its text in \"seen\", which has the last 2000 letters of all that was typed and answered. In the results, \"step\" is the number of the step in the check, starting with 1."}
+=== FILE .gitignore
+__pycache__/
+=== FILE tester.py
+"""Tries the command split from outside, with the checks in $GIVEN_CHECKS."""
+
+import json
+import os
+import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
+from string import ascii_lowercase
+
+from app import App
+from attempt import Attempt
+from steps import understand
+from trouble import Broken, Trouble, Unusable
+
+AT_ONCE = 6
+SEEN_LETTERS = 2000
+
+
+def short_word(number):
+    """A word of fixed length, so that none is a part of another."""
+    letters = ""
+    for _ in range(3):
+        number, rest = divmod(number, len(ascii_lowercase))
+        letters = ascii_lowercase[rest] + letters
+    return "q" + letters
+
+
+def try_check(app, check, word, folder):
+    result = {"id": check["id"], "ok": False}
+    attempt = Attempt(app, word, folder)
+    number = 1
+    try:
+        steps = check.get("steps")
+        if not isinstance(steps, list) or not steps:
+            raise Unusable('a check needs a list of "steps" with at least one step')
+        for number, step in enumerate(steps, 1):
+            understand(step)
+        for number, step in enumerate(steps, 1):
+            attempt.do(step, {})
+        result["ok"] = True
+    except Trouble as trouble:
+        result.update(step=number, why=str(trouble))
+        if isinstance(trouble, Unusable):
+            result["unusable"] = True
+        if isinstance(trouble, Broken):
+            result["broken"] = True
+    except Exception as error:
+        result.update(step=number, why=f"{type(error).__name__}: {error}", broken=True)
+    finally:
+        attempt.tidy()
+    result["seen"] = "\n".join(attempt.seen)[-SEEN_LETTERS:]
+    return result
+
+
+def summary(result):
+    if result["ok"]:
+        return f"{result['id']}: ok"
+    return f"{result['id']}: failed, {result['why']}"
+
+
+def main():
+    sys.stdout.reconfigure(encoding="utf-8", errors="backslashreplace")
+    given = json.loads(Path(os.environ["GIVEN_CHECKS"]).read_text(encoding="utf-8"))
+    results_path = Path(os.environ["GIVEN_RESULTS"])
+    checks = given["checks"]
+    results = [
+        {"id": check["id"], "ok": False, "why": "the tester ended before this check did", "broken": True}
+        for check in checks
+    ]
+
+    def save():
+        results_path.write_text(json.dumps({"results": results}, indent=2), encoding="utf-8")
+
+    save()
+    app = App(given["places"], given.get("opens"), stand_in=bool(os.environ.get("GIVEN_NOTHING")))
+    with tempfile.TemporaryDirectory(prefix="split-", ignore_cleanup_errors=True) as scratch:
+        base = Path(scratch).resolve()
+        with ThreadPoolExecutor(AT_ONCE) as pool:
+            print(f"ready to try {len(checks)} checks", flush=True)
+            numbers = {
+                pool.submit(try_check, app, check, short_word(number), base / str(number)): number
+                for number, check in enumerate(checks)
+            }
+            for future in as_completed(numbers):
+                number = numbers[future]
+                try:
+                    results[number] = future.result()
+                except Exception as error:
+                    results[number]["why"] = f"{type(error).__name__}: {error}"
+                save()
+                print(summary(results[number]), flush=True)
+
+
+if __name__ == "__main__":
+    main()
+=== FILE trouble.py
+"""The ways in which a check can end without being right."""
+
+
+class Trouble(Exception):
+    pass
+
+
+class Failed(Trouble):
+    """The app did something else than expected."""
+
+
+class Unusable(Trouble):
+    """The step can't be understood."""
+
+
+class Broken(Trouble):
+    """The tester could not do its part."""
+=== FILE app.py
+"""Starts the command split the way a terminal does."""
+
+import os
+import re
+import signal
+import subprocess
+import sys
+from pathlib import Path
+
+from trouble import Broken, Failed, Unusable
+
+TIDY_SECONDS = 10
+
+# The app has to choose UTF-8 by itself, and has no business knowing that it is tested.
+ENVIRONMENT = {
+    name: value
+    for name, value in os.environ.items()
+    if name not in ("PYTHONUTF8", "PYTHONIOENCODING") and not name.startswith("GIVEN_")
+}
+
+
+class App:
+    def __init__(self, places, opens, stand_in):
+        place = next((place for place in places if opens in (place["name"], place["at"])), places[0])
+        self.path = Path(os.path.abspath(place["at"]))
+        self.stand_in = stand_in
+
+    @property
+    def folder(self):
+        return self.path.parent
+
+    def use(self, words, folder, seconds):
+        """Gives the normal output, the error output and the exit code, which is None if time ran out."""
+        try:
+            process = subprocess.Popen(
+                self._command(words),
+                cwd=folder,
+                env=ENVIRONMENT,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                start_new_session=True,
+            )
+        except OSError as error:
+            raise Failed(f"expected split to start, but it could not be started: {error}") from error
+        except ValueError as error:
+            raise Unusable(f"these words can't be handed to a command: {error}") from error
+
+        try:
+            out, err = process.communicate(timeout=seconds)
+            code = process.returncode
+        except subprocess.TimeoutExpired:
+            end_with_children(process)
+            try:
+                out, err = process.communicate(timeout=TIDY_SECONDS)
+            except subprocess.TimeoutExpired:
+                raise Failed("expected split to be gone after it was stopped, but it still runs") from None
+            code = None
+        return as_text(out), as_text(err), code
+
+    def _command(self, words):
+        if self.stand_in:
+            return [sys.executable, "-c", "print('OK')", *words]
+        if self.path.suffix.lower() not in (".cmd", ".bat"):
+            return [str(self.path), *words]
+        if any("\n" in word or "\r" in word for word in words):
+            # cmd.exe cuts a command off at a line break, so this starts what the .cmd file starts.
+            script = self.path.with_suffix("")
+            if not script.is_file():
+                raise Broken(f"a line break can't be handed to {self.path.name}, and {script} is not there")
+            return [sys.executable, str(script), *words]
+        line = " ".join(quote_for_cmd(word) for word in [str(self.path), *words])
+        return f'cmd.exe /d /e:on /v:off /s /c "{line}"'
+
+
+def quote_for_cmd(word):
+    """Quotes a word so that both cmd.exe and the program behind a .cmd file read it unchanged."""
+    word = re.sub(r'(\\+)("|\Z)', r"\1\1\2", word)
+    word = word.replace('"', '""')
+    # The empty piece of %cd% keeps cmd.exe from seeing a variable between two percent signs.
+    word = word.replace("%", "%%cd:~,%")
+    return f'"{word}"'
+
+
+def end_with_children(process):
+    if os.name == "nt":
+        subprocess.run(
+            ["taskkill", "/T", "/F", "/PID", str(process.pid)],
+            capture_output=True,
+            timeout=TIDY_SECONDS,
+        )
+        return
+    try:
+        os.killpg(process.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+
+
+def as_text(output):
+    return output.decode("utf-8", errors="backslashreplace").replace("\r\n", "\n")
+=== FILE steps.py
+"""What a step can look like, and what can be expected of a text."""
+
+import json
+import re
+
+from trouble import Failed, Unusable
+
+NAME = re.compile(r"[A-Za-z]\w*")
+RESERVED_NAMES = ("n", "i")
+
+
+def show(value):
+    return json.dumps(value, ensure_ascii=False)
+
+
+def is_text(value):
+    return isinstance(value, str)
+
+
+def is_filled_text(value):
+    return is_text(value) and value != ""
+
+
+def is_bool(value):
+    return isinstance(value, bool)
+
+
+def is_count(value):
+    return isinstance(value, int) and not is_bool(value) and value >= 0
+
+
+def is_list_of(is_item, least=0, most=None):
+    def test(value):
+        return (
+            isinstance(value, list)
+            and len(value) >= least
+            and (most is None or len(value) <= most)
+            and all(is_item(item) for item in value)
+        )
+
+    return test
+
+
+def is_name(value):
+    return is_text(value) and NAME.fullmatch(value) is not None and value not in RESERVED_NAMES
+
+
+def is_kept_part(value):
+    if not isinstance(value, dict):
+        return is_name(value)
+    return (
+        is_name(value.get("name"))
+        and value.keys() <= {"name", "after", "before"}
+        and all(is_filled_text(text) for text in value.values())
+    )
+
+
+def is_hex(value):
+    try:
+        bytes.fromhex(value)
+    except (TypeError, ValueError):
+        return False
+    return True
+
+
+def is_text_count(value):
+    return (
+        isinstance(value, dict)
+        and value.keys() == {"text", "count"}
+        and is_filled_text(value["text"])
+        and is_count(value["count"])
+    )
+
+
+def whole(text):
+    return text + "\n" if text else ""
+
+
+def lines_of(text):
+    return text.removesuffix("\n").split("\n") if text else []
+
+
+def has_lines(text, wanted):
+    remaining = iter(lines_of(text))
+    return all(line in remaining for line in wanted)
+
+
+# For each way to look at a text: how it is said, what can be given, and the look itself.
+WAYS = {
+    "is": ("be exactly", is_text, lambda text, wanted: text == whole(wanted)),
+    "is_not": ("be something else than", is_text, lambda text, wanted: text != whole(wanted)),
+    "one_of": (
+        "be exactly one of",
+        is_list_of(is_text, least=1),
+        lambda text, wanted: text in [whole(one) for one in wanted],
+    ),
+    "has": (
+        "have in it",
+        is_list_of(is_filled_text, least=1),
+        lambda text, wanted: all(part in text for part in wanted),
+    ),
+    "hasnt": (
+        "have none of these in it:",
+        is_list_of(is_filled_text, least=1),
+        lambda text, wanted: not any(part in text for part in wanted),
+    ),
+    "has_lines": ("have these lines in this order:", is_list_of(is_text, least=1), has_lines),
+    "lines_any_order": (
+        "have exactly these lines in any order:",
+        is_list_of(is_text, least=1),
+        lambda text, wanted: sorted(text.split("\n")) == sorted([*wanted, ""]),
+    ),
+    "last_line": (
+        "have as its last line",
+        is_text,
+        lambda text, wanted: lines_of(text)[-1:] == [wanted],
+    ),
+    "line_count": (
+        "have this number of lines:",
+        is_count,
+        lambda text, wanted: len(lines_of(text)) == wanted,
+    ),
+    "times": (
+        "have these texts this many times:",
+        is_list_of(is_text_count, least=1),
+        lambda text, wanted: all(text.count(one["text"]) == one["count"] for one in wanted),
+    ),
+}
+
+
+def is_expected(value):
+    if not isinstance(value, dict):
+        return is_text(value)
+    return bool(value) and all(way in WAYS and WAYS[way][1](wanted) for way, wanted in value.items())
+
+
+def check_text(name, text, expected):
+    if isinstance(expected, str):
+        expected = {"is": expected}
+    for way, wanted in expected.items():
+        said, _, test = WAYS[way]
+        if not test(text, wanted):
+            raise Failed(f"expected {name} to {said} {show(wanted)}, but it was {show(text)}")
+
+
+WHERE = {"who": is_filled_text, "in": is_filled_text}
+IS_STEP = is_list_of(lambda value: isinstance(value, dict), least=1)
+
+# For each kind of step: the keys it can have, and what can be given for them.
+STEPS = {
+    "run": {
+        **WHERE,
+        "run": is_list_of(is_text),
+        "ends": lambda value: value == "any" or is_count(value),
+        "out": is_expected,
+        "err": is_expected,
+        "keep": is_kept_part,
+        "stop_after": lambda value: is_filled_text(value) or is_count(value),
+    },
+    "write": {**WHERE, "write": is_filled_text, "text": is_text, "hex": is_hex},
+    "file": {
+        **WHERE,
+        "file": is_filled_text,
+        "there": is_bool,
+        "json": lambda value: True,
+        "any_order": is_bool,
+        "keep": is_name,
+        "same_as": is_name,
+        "not_same_as": is_name,
+        "beside_program": is_bool,
+    },
+    "files": {**WHERE, "files": is_list_of(is_filled_text)},
+    "protect": {**WHERE, "protect": is_bool},
+    "together": {
+        "together": is_list_of(lambda value: isinstance(value, dict), least=2, most=20),
+        "out": is_expected,
+    },
+    "repeat": {"repeat": lambda value: is_count(value) and 1 <= value <= 100, "steps": IS_STEP},
+}
+
+
+def kind_of(step):
+    kinds = [kind for kind in STEPS if kind in step]
+    if len(kinds) != 1:
+        raise Unusable(f"a step needs exactly one of {', '.join(STEPS)}, but this is {show(step)}")
+    return kinds[0]
+
+
+def understand(step):
+    """Raises Unusable unless the step, with all steps inside of it, is one that can be done."""
+    if not isinstance(step, dict):
+        raise Unusable(f"a step is an object, but this is {show(step)}")
+    kind = kind_of(step)
+    allowed = STEPS[kind]
+    for key, value in step.items():
+        if key not in allowed:
+            raise Unusable(f'a step with "{kind}" has no "{key}"')
+        if not allowed[key](value):
+            raise Unusable(f'"{key}" in a step with "{kind}" can\'t be {show(value)}')
+
+    if kind == "write" and ("text" in step) == ("hex" in step):
+        raise Unusable('a step with "write" needs either "text" or "hex"')
+    if kind == "file":
+        looks = step.keys() & {"json", "keep", "same_as", "not_same_as"}
+        if step.get("there") is False and looks:
+            raise Unusable("a file that is not there can't be looked at")
+        if "any_order" in step and "json" not in step:
+            raise Unusable('"any_order" needs "json"')
+    if kind == "repeat" and "steps" not in step:
+        raise Unusable('a step with "repeat" needs "steps"')
+
+    for inner in step.get("together", []) + step.get("steps", []):
+        understand(inner)
+=== FILE attempt.py
+"""Does the steps of one check."""
+
+import json
+import os
+import re
+import shlex
+import subprocess
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager, suppress
+from pathlib import Path
+
+from steps import check_text, kind_of, show
+from trouble import Broken, Failed, Trouble, Unusable
+
+CHECK_SECONDS = 120
+COMMAND_SECONDS = 30
+TIDY_SECONDS = 10
+WORD_IN_BRACES = re.compile(r"\{([A-Za-z]\w*)\}")
+EVERYONE = "*S-1-1-0"
+
+
+class Attempt:
+    def __init__(self, app, word, folder):
+        self.app = app
+        self.base = folder
+        self.seen = []
+        self.kept = {"n": word}
+        self.kept_files = {}
+        self.users = {}
+        self.users_lock = threading.Lock()
+        self.protected = set()
+        self.deadline = time.monotonic() + CHECK_SECONDS
+
+    def do(self, step, words):
+        """Does one step and gives back the normal output of all commands in it."""
+        if time.monotonic() > self.deadline:
+            raise Failed(f"expected the check to end within {CHECK_SECONDS} seconds, but it took longer")
+        filled = {
+            key: value if key in ("together", "steps") else self._fill(value, words)
+            for key, value in step.items()
+        }
+        return getattr(self, f"_do_{kind_of(step)}")(filled, words)
+
+    def tidy(self):
+        for folder in self.protected:
+            with suppress(OSError, subprocess.SubprocessError):
+                set_protected(folder, False)
+
+    def _fill(self, value, words):
+        if isinstance(value, list):
+            return [self._fill(item, words) for item in value]
+        if isinstance(value, dict):
+            return {key: self._fill(item, words) for key, item in value.items()}
+        if not isinstance(value, str):
+            return value
+
+        def word(match):
+            name = match[1]
+            if name in words:
+                return words[name]
+            if name in self.kept:
+                return self.kept[name]
+            raise Unusable(f"nothing was kept as {match[0]}")
+
+        return WORD_IN_BRACES.sub(word, value)
+
+    def _folder(self, step):
+        if "in" in step:
+            folder = inside(self.base / "shared", step["in"])
+        else:
+            with self.users_lock:
+                number = self.users.setdefault(step.get("who"), len(self.users))
+            folder = self.base / "own" / str(number)
+        folder.mkdir(parents=True, exist_ok=True)
+        return folder
+
+    def _make_first_folders(self, step, words):
+        """Makes the folders that a step starts in, but not those that it only comes to later."""
+        kind = kind_of(step)
+        if kind == "together":
+            for inner in step["together"]:
+                self._make_first_folders(inner, words)
+        elif kind == "repeat":
+            self._make_first_folders(step["steps"][0], {**words, "i": "1"})
+        elif not step.get("beside_program"):
+            self._folder({key: self._fill(step[key], words) for key in ("who", "in") if key in step})
+
+    def _do_run(self, step, words):
+        stop_after = step.get("stop_after")
+        seconds = COMMAND_SECONDS if stop_after is None else milliseconds(stop_after) / 1000
+        seconds = min(seconds, max(0, self.deadline - time.monotonic()))
+        out, err, code = self.app.use(step["run"], self._folder(step), seconds)
+        ending = "was stopped" if code is None else f"ended with {code}"
+        self.seen.append(f"$ {shlex.join(['split', *step['run']])}\n{out}{err}({ending})")
+
+        if code is None and stop_after is None:
+            raise Failed(f"expected the command to end by itself, but it still ran after {seconds:.0f} seconds")
+        ends = step.get("ends", 0 if stop_after is None else "any")
+        if ends != "any" and code != ends:
+            raise Failed(
+                f"expected the command to end with {ends}, but it {ending}, "
+                f"with {show(out)} on the normal output and {show(err)} on the error output"
+            )
+        if "out" in step:
+            check_text("the normal output", out, step["out"])
+        if "err" in step:
+            check_text("the error output", err, step["err"])
+        if "keep" in step:
+            self._keep(out.removesuffix("\n"), step["keep"])
+        return out
+
+    def _keep(self, text, keep):
+        if isinstance(keep, str):
+            keep = {"name": keep}
+        if "after" in keep:
+            _, found, text = text.partition(keep["after"])
+            if not found:
+                raise Failed(f"expected {show(keep['after'])} in the normal output, but it was not there")
+        if "before" in keep:
+            text, found, _ = text.partition(keep["before"])
+            if not found:
+                raise Failed(f"expected {show(keep['before'])} in the normal output, but it was not there")
+        self.kept[keep["name"]] = text
+
+    def _do_write(self, step, words):
+        path = inside(self._folder(step), step["write"])
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(bytes.fromhex(step["hex"]) if "hex" in step else step["text"].encode("utf-8"))
+        return ""
+
+    def _do_file(self, step, words):
+        name = step["file"]
+        folder = self.app.folder if step.get("beside_program") else self._folder(step)
+        path = inside(folder, name)
+        if not step.get("there", True):
+            if path.exists():
+                raise Failed(f"expected no {name}, but it is there")
+            return ""
+        if not path.is_file():
+            raise Failed(f"expected a file {name}, but it is not there")
+
+        data = path.read_bytes()
+        text = data.decode("utf-8", errors="backslashreplace")
+        self.seen.append(f"{name}:\n{text}")
+        if "json" in step:
+            check_json(name, data, step["json"], step.get("any_order", False))
+        if "same_as" in step and data != self._kept_file(step["same_as"]):
+            before = self._kept_file(step["same_as"]).decode("utf-8", errors="backslashreplace")
+            raise Failed(f"expected {name} to be unchanged, {show(before)}, but it was {show(text)}")
+        if "not_same_as" in step and data == self._kept_file(step["not_same_as"]):
+            raise Failed(f"expected {name} to have changed, but it was still {show(text)}")
+        if "keep" in step:
+            self.kept_files[step["keep"]] = data
+        return ""
+
+    def _kept_file(self, name):
+        if name not in self.kept_files:
+            raise Unusable(f"no file was kept as {show(name)}")
+        return self.kept_files[name]
+
+    def _do_files(self, step, words):
+        found = sorted(
+            entry.name + "/" if entry.is_dir() else entry.name for entry in self._folder(step).iterdir()
+        )
+        wanted = sorted(step["files"])
+        self.seen.append(f"files in the folder: {show(found)}")
+        if found != wanted:
+            raise Failed(f"expected exactly {show(wanted)} in the folder, but there was {show(found)}")
+        return ""
+
+    def _do_protect(self, step, words):
+        folder = self._folder(step)
+        if not step["protect"]:
+            set_protected(folder, False)
+            self.protected.discard(folder)
+            return ""
+        self.protected.add(folder)
+        set_protected(folder, True)
+        probe = folder / "probe"
+        try:
+            probe.touch()
+        except PermissionError:
+            return ""
+        probe.unlink()
+        raise Broken("the folder could not be protected, because this user may write everywhere")
+
+    def _do_together(self, step, words):
+        steps = step["together"]
+        for number, inner in enumerate(steps, 1):
+            with trouble_at(f"step {number} of those done together"):
+                self._make_first_folders(inner, words)
+        start = threading.Barrier(len(steps))
+
+        def do_one(inner):
+            start.wait(TIDY_SECONDS)
+            return self.do(inner, words)
+
+        with ThreadPoolExecutor(len(steps)) as pool:
+            futures = [pool.submit(do_one, inner) for inner in steps]
+        outputs = []
+        for number, future in enumerate(futures, 1):
+            with trouble_at(f"step {number} of those done together"):
+                outputs.append(future.result())
+        out = "".join(outputs)
+        if "out" in step:
+            check_text("the normal output of all of them", out, step["out"])
+        return out
+
+    def _do_repeat(self, step, words):
+        outputs = []
+        for turn in range(1, step["repeat"] + 1):
+            for number, inner in enumerate(step["steps"], 1):
+                with trouble_at(f"round {turn}, step {number}"):
+                    outputs.append(self.do(inner, {**words, "i": str(turn)}))
+        return "".join(outputs)
+
+
+@contextmanager
+def trouble_at(place):
+    try:
+        yield
+    except Trouble as trouble:
+        raise type(trouble)(f"{place}: {trouble}") from trouble
+
+
+def inside(folder, name):
+    """Goes by the names alone, because what is on the disk can change at the same moment."""
+    path = Path(os.path.abspath(folder / name))
+    if not path.is_relative_to(folder):
+        raise Unusable(f"{show(name)} is outside of the folder")
+    return path
+
+
+def milliseconds(value):
+    text = str(value)
+    if not (text.isascii() and text.isdecimal()):
+        raise Unusable(f'"stop_after" is a whole number of milliseconds, not {show(value)}')
+    return int(text)
+
+
+def check_json(name, data, wanted, any_order):
+    text = data.decode("utf-8", errors="backslashreplace")
+    try:
+        found = json.loads(data.decode("utf-8"))
+    except ValueError as error:
+        raise Failed(f"expected {name} to be valid JSON, but it was {show(text)}: {error}") from error
+    if canonical(found, any_order) != canonical(wanted, any_order):
+        order = " with the payments in any order" if any_order else ""
+        raise Failed(f"expected {name} to be {show(wanted)}{order}, but it was {show(found)}")
+
+
+def canonical(value, any_order=False):
+    """JSON as text, because Python takes 1, 1.0 and True for equal."""
+    if any_order and isinstance(value, dict) and isinstance(value.get("payments"), list):
+        value = {**value, "payments": sorted(value["payments"], key=canonical)}
+    return json.dumps(value, sort_keys=True)
+
+
+def set_protected(folder, protected):
+    if os.name != "nt":
+        folder.chmod(0o555 if protected else 0o755)
+        return
+    # WD, AD and DC are the rights to make files, to make folders, and to delete what is inside.
+    change = ["/deny", f"{EVERYONE}:(WD,AD,DC)"] if protected else ["/remove:d", EVERYONE]
+    subprocess.run(["icacls", str(folder), *change], check=True, capture_output=True, timeout=TIDY_SECONDS)
+=== END

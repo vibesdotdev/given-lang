@@ -1,0 +1,239 @@
+=== FILE split
+#!/usr/bin/env python3
+"""Shows who owes whom after a trip together."""
+
+import os
+import sys
+
+# Has to come before the app's own imports, or they leave a __pycache__ behind.
+sys.dont_write_bytecode = True
+
+import command_list
+import command_paid
+import command_settle
+from trip import Refused
+
+COMMANDS = {
+    "paid": command_paid.run,
+    "list": command_list.run,
+    "settle": command_settle.run,
+}
+
+HELP = """\
+split shows who owes whom after a trip together.
+
+  split paid Ana 30 pizza                   Ana paid 30 euros for pizza, for everyone
+  split paid Ana 30 pizza --for Ben,Cleo    the same, but only for Ben and Cleo
+  split list                                show every payment and the sum of them
+  split settle                              show who gives how much to whom
+
+The payments are kept in split.json in the folder you are in."""
+
+
+def answer(words):
+    if not words:
+        return HELP
+    word, *rest = words
+    if word in ("--help", "-h"):
+        if rest:
+            raise Refused(f"split {word} takes nothing after it.")
+        return HELP
+    if word not in COMMANDS:
+        raise Refused(f"There is no command called {word}.")
+    return COMMANDS[word](rest)
+
+
+def show(text):
+    try:
+        print(text, flush=True)
+    except OSError as error:
+        # Python flushes once more when it ends, which would fail again.
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        raise Refused("The answer can't be shown.") from error
+
+
+def main():
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8", errors="backslashreplace", newline="\n")
+    try:
+        show(answer(sys.argv[1:]))
+    except Refused as error:
+        print(error, file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        print(
+            "The command was stopped early, so use split list to see what is written down.",
+            file=sys.stderr,
+        )
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+=== FILE trip.py
+"""The payments of a trip, kept in split.json in the current folder."""
+
+import json
+import os
+import time
+from contextlib import contextmanager, suppress
+from pathlib import Path
+
+PAYMENTS_FILE = Path("split.json")
+TEMPORARY_FILE = Path("split.json.tmp")
+LOCK_FILE = Path("split.json.lock")
+
+CANNOT_READ = "split.json can't be read, so nothing was changed."
+CANNOT_WRITE = "split.json can't be written, so nothing was written down."
+
+RETRY_SECONDS = 5
+PAUSE_SECONDS = 0.02
+
+
+class Refused(Exception):
+    """Made with the full sentence to show to the user."""
+
+
+def read_payments():
+    try:
+        content = _retrying(PAYMENTS_FILE.read_bytes)
+        data = json.loads(content.decode("utf-8"))
+    except FileNotFoundError:
+        return []
+    except (OSError, ValueError, RecursionError) as error:
+        raise Refused(CANNOT_READ) from error
+    if not _is_trip(data):
+        raise Refused(CANNOT_READ)
+    return data["payments"]
+
+
+def add_payment(who, cents, what, for_names):
+    payment = {"who": who, "cents": cents, "what": what, "for": for_names}
+    try:
+        with _locked():
+            _save([*read_payments(), payment])
+    except (OSError, ValueError) as error:
+        raise Refused(CANNOT_WRITE) from error
+
+
+def people(payments):
+    names = set()
+    for payment in payments:
+        names.add(payment["who"])
+        names.update(payment["for"] or [])
+    return sorted(names, key=lambda name: (name.casefold(), name))
+
+
+def euros(cents):
+    return f"{cents // 100}.{cents % 100:02}"
+
+
+def _is_trip(data):
+    return (
+        isinstance(data, dict)
+        and data.keys() == {"payments"}
+        and isinstance(data["payments"], list)
+        and all(_is_payment(payment) for payment in data["payments"])
+    )
+
+
+def _is_payment(payment):
+    return (
+        isinstance(payment, dict)
+        and payment.keys() == {"who", "cents", "what", "for"}
+        and _is_name(payment["who"])
+        and type(payment["cents"]) is int  # isinstance would let true through
+        and payment["cents"] > 0
+        and isinstance(payment["what"], str)
+        and payment["what"] != ""
+        and (payment["for"] is None or _is_name_list(payment["for"]))
+    )
+
+
+def _is_name(name):
+    return isinstance(name, str) and name != "" and "," not in name
+
+
+def _is_name_list(names):
+    return (
+        isinstance(names, list)
+        and len(names) > 0
+        and all(_is_name(name) for name in names)
+        and len(set(names)) == len(names)
+    )
+
+
+def _save(payments):
+    text = json.dumps({"payments": payments}, indent=2) + "\n"
+    try:
+        with _retrying(open, TEMPORARY_FILE, "w", encoding="utf-8") as file:
+            file.write(text)
+            file.flush()
+            os.fsync(file.fileno())
+        _retrying(os.replace, TEMPORARY_FILE, PAYMENTS_FILE)
+    finally:
+        with suppress(OSError):
+            os.remove(TEMPORARY_FILE)
+
+
+def _retrying(action, *args, **kwargs):
+    """Windows can deny access for a moment to a file another command is using."""
+    deadline = time.monotonic() + RETRY_SECONDS
+    while True:
+        try:
+            return action(*args, **kwargs)
+        except PermissionError:
+            if os.name != "nt" or time.monotonic() > deadline:
+                raise
+        time.sleep(PAUSE_SECONDS)
+
+
+if os.name == "nt":
+    import msvcrt
+
+    @contextmanager
+    def _locked():
+        try:
+            with _retrying(open, LOCK_FILE, "a") as file:
+                while not _try_lock(file):
+                    time.sleep(PAUSE_SECONDS)
+                yield
+        finally:
+            # Windows refuses this while another command has the file open;
+            # the last one to close it removes it.
+            with suppress(OSError):
+                os.remove(LOCK_FILE)
+
+    def _try_lock(file):
+        try:
+            msvcrt.locking(file.fileno(), msvcrt.LK_NBLCK, 1)
+        except PermissionError:
+            return False
+        return True
+
+else:
+    import fcntl
+
+    @contextmanager
+    def _locked():
+        while True:
+            with open(LOCK_FILE, "a") as file:
+                fcntl.flock(file, fcntl.LOCK_EX)
+                # The command before this one may have removed the file that was
+                # waited for, and then this lock keeps nobody out.
+                if not _is_lock_file(file):
+                    continue
+                try:
+                    yield
+                finally:
+                    with suppress(OSError):
+                        os.remove(LOCK_FILE)
+                return
+
+    def _is_lock_file(file):
+        try:
+            return os.path.samestat(os.fstat(file.fileno()), os.stat(LOCK_FILE))
+        except FileNotFoundError:
+            return False
+=== END

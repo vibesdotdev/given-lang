@@ -1,0 +1,29 @@
+=== FILE command_list.py
+"""The subcommand split list: shows every payment and the sum of them."""
+
+from trip import Refused, euros, read_payments
+
+
+def run(words):
+    if words:
+        raise Refused("split list takes nothing after it.")
+
+    payments = read_payments()
+    if not payments:
+        return "Nothing was paid yet."
+
+    lines = [
+        f"{number}. {payment_line(payment)}"
+        for number, payment in enumerate(payments, start=1)
+    ]
+    total = sum(payment["cents"] for payment in payments)
+    lines.append(f"Together {euros(total)}")
+    return "\n".join(lines)
+
+
+def payment_line(payment):
+    line = f"{payment['who']} {euros(payment['cents'])} {payment['what']}"
+    if payment["for"] is not None:
+        line += f" ({', '.join(payment['for'])})"
+    return line
+=== END

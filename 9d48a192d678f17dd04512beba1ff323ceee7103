@@ -1,0 +1,453 @@
+=== FILE plan.json
+{
+  "setup": [],
+  "rests_on": [],
+  "ports": [{ "name": "SERVER", "likes": 3000 }],
+  "start": [
+    {
+      "name": "server",
+      "run": "exec env PORT=\"$PORT_SERVER\" PLANTS_FILE=\"$GIVEN_DATA/plants.json\" node main.js",
+      "ready": "node -e \"fetch('http://localhost:$PORT_SERVER/plants').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))\"",
+      "stop": ""
+    }
+  ],
+  "clean": "",
+  "passes": [],
+  "places": [
+    { "name": "page", "at": "http://localhost:$PORT_SERVER", "is": "a web page" }
+  ],
+  "opens": "page",
+  "chosen": [
+    "An open page asks the server for news every 2 seconds.",
+    "Each plant stands on a white card, in a single column.",
+    "Messages are written in a dark reddish brown, so that they stand out from the green."
+  ],
+  "good_to_know": [
+    "The plants are saved in $GIVEN_DATA/plants.json. Copy that file now and then if you want a backup.",
+    "Others in the office open the page with the name or address of this computer in place of localhost, with the same port, $PORT_SERVER. A firewall on this computer has to let them through."
+  ],
+  "owns": [
+    {
+      "piece": "main",
+      "files": [
+        {
+          "path": "src/plants-file.js",
+          "has": "ES module, uses only node:fs and node:path. A Plant is { id: string, name: string, place: string, wateredBy: string | null, wateredOn: string | null }, with wateredOn as YYYY-MM-DD.\n\nexport function readPlants(file: string): Plant[] - synchronous. Reads the file, which holds {\"plants\": Plant[]}, as strict UTF-8 (TextDecoder with fatal: true) and JSON, and returns the plants in the order of the file. If the file doesn't exist (ENOENT), it calls writePlants(file, []) and returns []. If the file exists but can't be read, isn't UTF-8 or JSON, or isn't of that shape (plants is an array; id, name and place are strings; wateredBy and wateredOn are both null, or a non-empty string and an existing calendar day as YYYY-MM-DD), it throws an Error whose message names the file and says what is wrong in one line, and leaves the file untouched.\n\nexport function writePlants(file: string, plants: Plant[]): void - synchronous, so that no other change can come in between. Creates the missing folder (recursive), writes {\"plants\": plants} as JSON to `${file}.tmp` in the same folder, does fsync and close, and renames it over file. Returns only when the file is in place. Any error of the file system is thrown as it is, and the old file is then still whole."
+        },
+        {
+          "path": "src/plants.js",
+          "has": "ES module with the rules for plants. Gets readPlants and writePlants from ./plants-file.js, Refusal from ./refusal.js and randomUUID from node:crypto. Used by main.js (openPlants) and src/server.js (the object that it returns).\n\nexport function openPlants(file: string): { list, add, water } - synchronous; reads the plants once with readPlants(file) and keeps them in memory. What readPlants throws goes through to the caller.\n\nThe three methods are synchronous. PlantView is the Plant from the file with a further field watered: string, worked out anew at each call: \"never\", \"<wateredBy>, today\", \"<wateredBy>, yesterday\" or \"<wateredBy>, <n> days ago\", with n as the difference in calendar days between wateredOn and the current day in the time zone of the computer (compare days, not hours, so that summer time doesn't matter; a day still to come counts as today).\n\nlist(): PlantView[] - all plants in the order written down.\n\nadd(input: object): PlantView - input is the parsed body, always a plain object but with unchecked fields name and place. Checks in this order: a field that is there but is not a string (null too), in either field: Refusal 400 bad_request \"That could not be read.\"; both are trimmed; name missing or empty: 400 name_missing \"What is the plant called?\"; place missing or empty: 400 place_missing \"Where does it stand?\"; either over 60 characters, counted as code points: 400 too_long \"Please use at most 60 characters.\"; name taken, compared with toLowerCase(): 409 name_taken \"There is a <saved name> already.\". Otherwise adds it at the end, with id from randomUUID() and wateredBy and wateredOn null.\n\nwater(id: string, input: object): PlantView - input is the parsed body with an unchecked field person. Checks in this order: person there but not a string: 400 bad_request \"That could not be read.\"; trimmed, missing or empty: 400 person_missing \"Who are you?\"; over 60 code points: 400 too_long \"Please use at most 60 characters.\"; no plant with that id: 404 not_found \"There is no such plant.\"; wateredOn is the current day: 409 already_watered \"<wateredBy> watered it today already.\". Otherwise sets wateredBy and wateredOn (the current day).\n\nRefusals are thrown as new Refusal(status, code, message). add and water build a new array, call writePlants(file, newArray), and only then take the new array as the current one, so that a failed write changes nothing. They don't catch what writePlants throws: src/server.js logs it and answers with 500 not_saved."
+        },
+        {
+          "path": "public/page.js",
+          "has": "The browser's code, loaded by public/index.html as <script type=\"module\" src=\"/page.js\">. Exports nothing, imports nothing, loads nothing from other addresses. A Content-Security-Policy forbids inline scripts and inline styles, so it sets no style attributes.\n\nElements in public/index.html that it uses, by id: person (input \"Your name\"), plants (the ul, hidden at first), no-plants (the p \"No plants yet.\", hidden at first), plant-template (template with one li.plant that holds h2.name, p.place, p.watered, button and p.message[role=alert][hidden]), add (the form, with inputs named name and place, a submit button, and p.message[role=alert][hidden]). All looks come from public/style.css through these classes; no further classes are needed. Showing and hiding is done with the hidden property.\n\nName: fills person from localStorage key \"name\" at the start, and saves its value there at every input event.\n\nList: gets GET /plants at once and then again 2 seconds after each attempt has ended, whether it worked or not (setTimeout, not setInterval, and with AbortSignal.timeout(2000) on the request, so that a hanging one doesn't stop the updates). A failed attempt changes nothing on the page and shows no message. Every reading gets a running number, and an answer is shown only if no newer reading was started meanwhile, so that an old answer never covers a newer state. Showing it keeps the existing li of each plant, found by its id, and only updates its texts, so that messages and focus stay; new plants are cloned from the template and appended, in the order of the server. Text is set only with textContent; p.watered gets `Last watered: ${plant.watered}`. With no plants, #no-plants is shown and #plants hidden, otherwise the other way round.\n\nWater: sends POST /plants/<encodeURIComponent(id)>/water with JSON {\"person\": value of person}. Add: on submit, with preventDefault, sends POST /plants with JSON {\"name\", \"place\"} from the form. Both send Content-Type application/json, and leave all checking to the server, also for empty fields. While one is under way, further presses in the same place are ignored, without disabling the button. On success the message in that place is hidden and emptied, Add also empties both fields, and then the list is read again. On a refusal the page shows error.message from the body {\"error\": {\"code\", \"message\"}} as it comes, in the message of that li or form, keeps what was typed, and reads the list again. If the server can't be reached or its answer can't be read, the message is \"That didn't work. Please try again.\"."
+        }
+      ]
+    }
+  ]
+}
+=== FILE package.json
+{
+  "name": "plants",
+  "version": "1.0.0",
+  "description": "Shows the office who watered which plant last",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node main.js"
+  }
+}
+=== FILE .gitignore
+/data/
+node_modules/
+=== FILE README.md
+# Plants
+
+A web page where everybody in the office sees the plants, says that they watered one, and writes down new ones.
+
+It needs Node 18 or newer and nothing else:
+
+    node main.js
+
+Then open http://localhost:3000, or the address of this computer from another one.
+
+| Variable      | Meaning                  | Default                            |
+| ------------- | ------------------------ | ---------------------------------- |
+| `PORT`        | port to listen on        | `3000`                             |
+| `PLANTS_FILE` | file with all the plants | `data/plants.json` next to main.js |
+
+Only one running program may use a file at a time. To make a backup, copy the file.
+
+There is no login: whoever can reach the page can water and add plants.
+=== FILE main.js
+import { fileURLToPath } from 'node:url';
+import { openPlants } from './src/plants.js';
+import { createServer } from './src/server.js';
+
+const port = process.env.PORT || '3000';
+const file = process.env.PLANTS_FILE || fileURLToPath(new URL('data/plants.json', import.meta.url));
+
+function fail(error) {
+  console.error(error.message);
+  process.exit(1);
+}
+
+function start() {
+  if (!/^\d+$/.test(port) || Number(port) > 65535) {
+    throw new Error(`PORT has to be a whole number up to 65535, not "${port}".`);
+  }
+  const server = createServer(openPlants(file));
+  server.on('error', fail);
+  server.listen(Number(port), () => {
+    console.log(`Plants is running at http://localhost:${server.address().port}`);
+  });
+}
+
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.on(signal, () => process.exit(0));
+}
+
+try {
+  start();
+} catch (error) {
+  fail(error);
+}
+=== FILE src/refusal.js
+/** An answer other than success, with the HTTP status and the code and message for the client. */
+export class Refusal extends Error {
+  constructor(status, code, message) {
+    super(message);
+    this.name = 'Refusal';
+    this.status = status;
+    this.code = code;
+  }
+}
+=== FILE src/server.js
+import { readFileSync } from 'node:fs';
+import http from 'node:http';
+import { Refusal } from './refusal.js';
+
+const MAX_BODY_BYTES = 10_000;
+
+const COMMON_HEADERS = {
+  'Cache-Control': 'no-cache',
+  'Content-Security-Policy': "default-src 'self'; img-src data:",
+  'X-Content-Type-Options': 'nosniff',
+};
+
+const files = new Map([
+  ['/', publicFile('index.html', 'text/html')],
+  ['/style.css', publicFile('style.css', 'text/css')],
+  ['/page.js', publicFile('page.js', 'text/javascript')],
+]);
+
+function publicFile(name, type) {
+  return {
+    status: 200,
+    type: `${type}; charset=utf-8`,
+    body: readFileSync(new URL(`../public/${name}`, import.meta.url)),
+  };
+}
+
+function json(status, value) {
+  return { status, type: 'application/json; charset=utf-8', body: JSON.stringify(value) };
+}
+
+async function readObject(req) {
+  const type = (req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
+  if (type !== 'application/json') {
+    throw new Refusal(415, 'wrong_type', 'Please send JSON.');
+  }
+
+  // Leaving the loop early would cut the connection before the refusal gets
+  // through, so what is too much is read to the end but not kept.
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size <= MAX_BODY_BYTES) chunks.push(chunk);
+  }
+  if (size > MAX_BODY_BYTES) {
+    throw new Refusal(413, 'too_large', 'That is too much.');
+  }
+
+  let value;
+  try {
+    value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)));
+  } catch {
+    value = null;
+  }
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new Refusal(400, 'bad_request', 'That could not be read.');
+  }
+  return value;
+}
+
+/** Makes the HTTP server, not yet listening, for what openPlants returned. */
+export function createServer(plants) {
+  function methodsAt(path) {
+    const file = files.get(path);
+    if (file) return { GET: () => file };
+
+    if (path === '/plants') {
+      return {
+        GET: () => json(200, { plants: plants.list() }),
+        POST: async (req) => json(201, { plant: plants.add(await readObject(req)) }),
+      };
+    }
+
+    const watering = path.match(/^\/plants\/([^/]+)\/water$/);
+    if (watering) {
+      return {
+        POST: async (req) => json(200, { plant: plants.water(watering[1], await readObject(req)) }),
+      };
+    }
+
+    throw new Refusal(404, 'not_found', 'There is nothing here.');
+  }
+
+  async function answer(req, res) {
+    const methods = methodsAt(req.url.split('?')[0]);
+    const handle = methods[req.method];
+    if (!handle) {
+      res.setHeader('Allow', Object.keys(methods).join(', '));
+      throw new Refusal(405, 'not_allowed', 'That is not possible here.');
+    }
+    return handle(req);
+  }
+
+  function refuse(error) {
+    let refusal = error;
+    if (!(error instanceof Refusal)) {
+      console.error(error);
+      refusal = new Refusal(500, 'not_saved', "That didn't work. Please try again.");
+    }
+    const { status, code, message } = refusal;
+    return json(status, { error: { code, message } });
+  }
+
+  return http.createServer(async (req, res) => {
+    const { status, type, body } = await answer(req, res).catch(refuse);
+    res.writeHead(status, { ...COMMON_HEADERS, 'Content-Type': type });
+    res.end(body);
+  });
+}
+=== FILE public/index.html
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Plants</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="/style.css">
+    <script type="module" src="/page.js"></script>
+  </head>
+  <body>
+    <main>
+      <h1>Plants</h1>
+
+      <div class="field">
+        <label for="person">Your name</label>
+        <input id="person" type="text" maxlength="60" autocomplete="name">
+      </div>
+
+      <ul id="plants" class="plants" hidden></ul>
+      <p id="no-plants" class="no-plants" hidden>No plants yet.</p>
+
+      <h2>A new plant</h2>
+      <form id="add" class="add" novalidate>
+        <div class="field">
+          <label for="new-name">Plant</label>
+          <input id="new-name" name="name" type="text" maxlength="60" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="new-place">Place</label>
+          <input id="new-place" name="place" type="text" maxlength="60" autocomplete="off">
+        </div>
+        <button type="submit">Add</button>
+        <p class="message" role="alert" hidden></p>
+      </form>
+    </main>
+
+    <template id="plant-template">
+      <li class="plant">
+        <h2 class="name"></h2>
+        <p class="place"></p>
+        <p class="watered"></p>
+        <button type="button">Water</button>
+        <p class="message" role="alert" hidden></p>
+      </li>
+    </template>
+  </body>
+</html>
+=== FILE public/style.css
+:root {
+  --background: #f3f8f1;
+  --surface: #ffffff;
+  --text: #1f3326;
+  --button: #2f6b3f;
+  --button-hover: #265833;
+  --line: #d5e3d3;
+  --field-line: #6b8a73;
+  --message: #8a3b12;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--text);
+  font: 1.125rem/1.5 system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+
+main {
+  max-width: 42rem;
+  margin: 0 auto;
+  padding: 3rem 1.5rem 5rem;
+}
+
+h1,
+h2,
+p {
+  margin: 0;
+}
+
+h1 {
+  margin-bottom: 2rem;
+  font-size: 2.5rem;
+  line-height: 1.2;
+}
+
+h2 {
+  font-size: 1.5rem;
+  line-height: 1.3;
+}
+
+.field label {
+  display: block;
+  margin-bottom: 0.5rem;
+  font-weight: 600;
+}
+
+.field input {
+  display: block;
+  width: 100%;
+  min-height: 3rem;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--field-line);
+  border-radius: 0.5rem;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+}
+
+button {
+  min-height: 3rem;
+  padding: 0.5rem 1.75rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: var(--button);
+  color: #ffffff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button:hover {
+  background: var(--button-hover);
+}
+
+input:focus-visible,
+button:focus-visible {
+  outline: 3px solid var(--button);
+  outline-offset: 2px;
+}
+
+.message {
+  color: var(--message);
+  font-weight: 600;
+}
+
+.plants,
+.no-plants {
+  margin: 3rem 0 4rem;
+}
+
+.plants {
+  display: grid;
+  gap: 2rem;
+  padding: 0;
+  list-style: none;
+}
+
+.plant {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 1.5rem;
+  align-items: center;
+  padding: 1.5rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--surface);
+}
+
+.plant > * {
+  grid-column: 1;
+}
+
+.plant button {
+  grid-area: 1 / 2 / span 3;
+}
+
+.plant .watered {
+  margin-top: 0.75rem;
+}
+
+.plant .message {
+  grid-column: 1 / -1;
+  margin-top: 1rem;
+}
+
+.add {
+  display: grid;
+  gap: 1.5rem;
+  margin-top: 1.5rem;
+}
+
+.add button {
+  justify-self: start;
+}
+
+@media (max-width: 30rem) {
+  main {
+    padding: 2rem 1rem 4rem;
+  }
+
+  .plant {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .plant button {
+    grid-area: auto;
+    margin-top: 1.25rem;
+  }
+
+  .add button {
+    justify-self: stretch;
+  }
+}
+=== END

@@ -1,0 +1,22 @@
+=== FILE split_app/list.py
+"""The command split list: every payment so far and the sum."""
+
+from split_app.common import SplitError, format_amount, read_payments
+
+
+def run(words):
+    if words:
+        raise SplitError("Use split list without anything after it.")
+    payments = read_payments()
+    if not payments:
+        return ["Nothing was paid yet."]
+    total = sum(payment["cents"] for payment in payments)
+    return [_line(payment) for payment in payments] + [f"Together {format_amount(total)}"]
+
+
+def _line(payment):
+    line = f"{payment['by']} {format_amount(payment['cents'])} {payment['what']}"
+    if payment["for"] is not None:
+        line += f" ({', '.join(payment['for'])})"
+    return line
+=== END

@@ -1,0 +1,102 @@
+{
+  "app": "Plants",
+  "pieces": [
+    {
+      "id": "main",
+      "kind": "app",
+      "does": "A web page, with the server behind it, where everybody in the office sees the plants, says that they watered one, and writes down new ones.",
+      "made_with": "JavaScript for Node, using only what Node brings along, with nothing else to install; the page is plain HTML, CSS and JavaScript served by the same program. Playwright is only for trying it and is not part of the app.",
+      "uses": [],
+      "linked": [],
+      "has_to": [
+        { "says": "The page has the title and main heading \"Plants\".", "from": ["main.given:1"] },
+        { "says": "The page shows who watered each plant last, so that nobody waters one twice: a plant can be watered only once per calendar day, and a further try on the same day, by anybody, changes nothing and says who did it, for example \"Ana watered it today already.\"", "from": ["main.given:3"] },
+        { "says": "The app is written in JavaScript and runs with Node alone: no packages have to be installed, and the page loads nothing from other addresses.", "from": ["main.given:4"] },
+        { "says": "Everybody who opens the page sees the same plants, in the order in which they were written down, the newest last.", "from": ["main.given:7"] },
+        { "says": "An open page shows what others changed within 5 seconds, without being reloaded and without losing what is being typed.", "from": ["main.given:3", "main.given:7"] },
+        { "says": "Each plant shows its name, its place, and who watered it last and when: \"Ana, today\", \"Ana, yesterday\", \"Ana, 2 days ago\" and so on with the number of calendar days, or \"never\" if nobody has watered it.", "from": ["main.given:7"] },
+        { "says": "Days are calendar days in the time zone of the computer that the server runs on, so everybody sees the same.", "from": ["main.given:7"] },
+        { "says": "At the top of the page is a field \"Your name\". What is written there counts at once, without a button, and is remembered in that browser, so that it is filled in when the page is opened again.", "from": ["main.given:8"] },
+        { "says": "Every plant has a button \"Water\". Pressing it with a name filled in saves that this person watered the plant today, and the plant then shows, for example, \"Ana, today\" without a reload.", "from": ["main.given:9"] },
+        { "says": "Pressing \"Water\" while the name is empty or only spaces shows \"Who are you?\" at that plant, and nothing is changed or saved.", "from": ["main.given:9"] },
+        { "says": "When several people water the same plant at the same moment, exactly one watering is saved, the first to reach the server; every other one is refused with status 409 and is told who did it, and that person's page then shows the saved watering.", "from": ["main.given:3", "main.given:9", "main.given:11"] },
+        { "says": "Underneath the plants is a form with the fields \"Plant\" and \"Place\" and the button \"Add\". Adding a plant shows it at the end of the list as \"never\" watered, without a reload, and empties both fields. No person's name is needed for this.", "from": ["main.given:10"] },
+        { "says": "Two plants can't have the same name. Names are compared without spaces at the start and end and without regard to capital or small letters. When the name is taken, the page says \"There is a Fern already.\", with the name as it was first written down in place of Fern, nothing is added, and the fields keep what was typed.", "from": ["main.given:10"] },
+        { "says": "A plant without a name is refused with \"What is the plant called?\", and one without a place with \"Where does it stand?\"; nothing is added.", "from": ["main.given:10"] },
+        { "says": "When several people add a plant with the same name at the same moment, exactly one is saved, and all others are refused with status 409 and \"There is a Fern already.\"", "from": ["main.given:10", "main.given:11"] },
+        { "says": "Plants and waterings are saved in a file on the server's computer and are all still there after the program is stopped and started again, also when it was stopped abruptly.", "from": ["main.given:11"] },
+        { "says": "When different plants are added or watered at the same moment, every change is saved and none is lost or mixed up. The server says that something worked only after it is in the file.", "from": ["main.given:11"] },
+        { "says": "The file is replaced as a whole, so that it is never half written. If it can't be written, the change is refused with status 500 and does not appear in the list. If it exists but can't be read as plants, the program stops with an error and leaves the file untouched.", "from": ["main.given:11"] },
+        { "says": "Names and places are always shown as plain text; HTML written in them is never carried out.", "from": ["main.given:7", "main.given:10"] },
+        { "says": "The page is green and calm: page background #F3F8F1, text #1F3326, buttons #2F6B3F with white writing, no moving decoration.", "from": ["main.given:13"] },
+        { "says": "The page has much room: writing is at least 16px, and there are at least 24px between one plant and the next.", "from": ["main.given:13"] },
+        { "says": "The page works on a telephone: at a width of 360px nothing has to be scrolled sideways, everything can be used, and buttons and fields are at least 44px high.", "from": ["main.given:13"] }
+      ],
+      "outside": "START: `node main.js` in the folder of the app starts the server and keeps running until it is stopped. It listens on all network addresses of the computer. Environment variables, all optional: PORT (whole number, default 3000); PLANTS_FILE (path of the file with the plants, default data/plants.json next to main.js; a missing folder or file is created). When it is ready it writes one line to standard output: `Plants is running at http://localhost:<port>`. SIGINT and SIGTERM end it with exit code 0. If the port is taken or the file can't be read as plants, it writes the reason to standard error and ends with exit code 1. Only one running program uses a file at a time.\n\nFILE: UTF-8 JSON, {\"plants\": [{\"id\": string, \"name\": string, \"place\": string, \"wateredBy\": string or null, \"wateredOn\": \"YYYY-MM-DD\" or null}]}, in the order written down. wateredBy and wateredOn are either both null or both filled. It is read at the start.\n\nPAGE: address /, open to everybody, no login, sends nobody elsewhere. From top to bottom: heading level 1 \"Plants\"; text field labelled \"Your name\" (at most 60 characters), kept in the browser's localStorage under the key \"name\"; a list (ul) with one list item (li) per plant, holding a level 2 heading with the plant's name, the place as text, the line \"Last watered: \" followed by the text of the field watered, for example \"Last watered: Ana, today\" or \"Last watered: never\", and a button \"Water\", which stays there and can be pressed after watering too; with no plants, the text \"No plants yet.\" in place of the list; heading level 2 \"A new plant\"; a form with the text fields labelled \"Plant\" and \"Place\" (at most 60 characters each) and the button \"Add\", also sent with Enter. Messages have role=\"alert\": those about watering stand inside that plant's list item, those about adding inside the form. A message goes away at the next successful action in the same place. The form does not use the browser's own required-field messages. If the server can't be reached, the message is \"That didn't work. Please try again.\"\n\nPLANT, as it comes out of the server: {\"id\": string, \"name\": string, \"place\": string, \"wateredBy\": string or null, \"wateredOn\": \"YYYY-MM-DD\" or null, \"watered\": string}. watered is the finished text: \"never\", \"<person>, today\", \"<person>, yesterday\" or \"<person>, <n> days ago\" with n of 2 or more.\n\nENDPOINTS: all bodies are JSON in UTF-8. Requests with a body need Content-Type application/json. Spaces at the start and end of name, place and person are removed before checking and saving. No cookies are used.\n1. GET / gives 200 and the page as text/html.\n2. GET /plants gives 200 and {\"plants\": [PLANT]}, in the order written down.\n3. POST /plants takes {\"name\": string, \"place\": string}, each 1 to 60 characters. 201 and {\"plant\": PLANT} when added. 400 name_missing \"What is the plant called?\" when name is missing or empty; this is checked before place. 400 place_missing \"Where does it stand?\" when place is missing or empty. 400 too_long \"Please use at most 60 characters.\" 409 name_taken \"There is a <saved name> already.\"\n4. POST /plants/{id}/water takes {\"person\": string}, 1 to 60 characters. 200 and {\"plant\": PLANT} when saved. 400 person_missing \"Who are you?\" when person is missing or empty. 400 too_long \"Please use at most 60 characters.\" 404 not_found \"There is no such plant.\" 409 already_watered \"<wateredBy> watered it today already.\" when it was already watered on the server's current day.\n\nREFUSALS always have exactly this body: {\"error\": {\"code\": string, \"message\": string}}, with the codes and messages above. In addition, everywhere: 400 bad_request \"That could not be read.\" for a body that is not a JSON object or a field that is not a string; 404 not_found \"There is nothing here.\" for an unknown address; 405 not_allowed \"That is not possible here.\" for a wrong method; 413 too_large \"That is too much.\" for a body over 10000 bytes; 415 wrong_type \"Please send JSON.\" for another Content-Type; 500 not_saved \"That didn't work. Please try again.\" when it could not be saved. A refusal never changes anything. The page shows the message as it comes."
+    }
+  ],
+  "remembers": [
+    {
+      "thing": "plant",
+      "has": [
+        { "name": "id", "is": "text made by the server", "rule": "different for every plant and never changes" },
+        { "name": "name", "is": "text", "rule": "1 to 60 characters, no spaces at the start or end; no two plants have the same, regardless of capital or small letters" },
+        { "name": "place", "is": "text", "rule": "1 to 60 characters, no spaces at the start or end" },
+        { "name": "wateredBy", "is": "the name of the person who watered it last, or null", "rule": "1 to 60 characters, or null if it was never watered; filled exactly when wateredOn is" },
+        { "name": "wateredOn", "is": "calendar day as YYYY-MM-DD, or null", "rule": "the day in the server's time zone; at most one watering per plant and day" }
+      ],
+      "from": ["main.given:7", "main.given:9", "main.given:10", "main.given:11"]
+    },
+    {
+      "thing": "person using this browser",
+      "has": [
+        { "name": "name", "is": "text, kept in the browser", "rule": "at most 60 characters; may be empty, but then nothing can be watered" }
+      ],
+      "from": ["main.given:8"]
+    }
+  ],
+  "always": [],
+  "runs": {
+    "development": [
+      { "says": "It is run with Node alone, with `node main.js`, and nothing else has to be installed.", "from": ["main.given:4"] }
+    ],
+    "production": [
+      { "says": "It is run with Node alone, with the same `node main.js`; nothing has to be built or installed for it.", "from": ["main.given:4"] }
+    ],
+    "checking": [
+      { "says": "The finished app is tried in a real browser, with Playwright. Playwright belongs to the trying only, and the app runs without it.", "from": ["main.given:5"] }
+    ],
+    "code": [],
+    "secrets": []
+  },
+  "programs": ["node", "npx", "npm", "playwright", "chromium", "google-chrome", "firefox"],
+  "examples": [
+    { "says": "Ana has written \"Ana\" under \"Your name\" and presses \"Water\" at the Fern, which was never watered. The Fern then shows \"Last watered: Ana, today\", also for everybody else.", "piece": "main", "from": ["main.given:7", "main.given:9"] },
+    { "says": "A plant that nobody has watered shows \"Last watered: never\".", "piece": "main", "from": ["main.given:7"] },
+    { "says": "Ana writes her name, closes the page and opens it again in the same browser: \"Your name\" still says \"Ana\".", "piece": "main", "from": ["main.given:8"] },
+    { "says": "Somebody without a name presses \"Water\" at the Fern: it says \"Who are you?\", and the Fern still shows what it showed before.", "piece": "main", "from": ["main.given:9"] },
+    { "says": "There is a plant \"Fern\". Somebody adds \"Fern\" with the place \"Kitchen\": it says \"There is a Fern already.\", and there is still only one Fern, at its old place.", "piece": "main", "from": ["main.given:10"] },
+    { "says": "Ana watered the Fern today. Ben, whose page still shows \"never\", presses \"Water\": it says \"Ana watered it today already.\", and the Fern shows \"Last watered: Ana, today\".", "piece": "main", "from": ["main.given:3", "main.given:9"] },
+    { "says": "A Fern is added and watered by Ana, then the program is stopped and started again: the Fern is still there with its place and \"Ana, today\", if it is still the same day.", "piece": "main", "from": ["main.given:11"] }
+  ],
+  "to_look_at": [
+    { "says": "The page looks calm and green, with much room.", "piece": "main", "from": ["main.given:13"] },
+    { "says": "The page is pleasant to read and use on a telephone.", "piece": "main", "from": ["main.given:13"] }
+  ],
+  "chosen": [
+    "The plants are kept in a file, data/plants.json, on the computer that the app runs on. They are gone if that file is deleted or that computer is lost, and nobody makes a copy by itself.",
+    "A plant can be watered only once a day. Whoever tries again that day is told who did it, and the first one counts.",
+    "There is no password: whoever can reach the page can water and add plants, under any name.",
+    "A plant can't be changed or removed on the page, and a watering can't be taken back.",
+    "Your name is remembered only in the browser where you wrote it. Another browser or telephone, a new address of the page, or clearing the browser's data means writing it again.",
+    "Only the last watering is kept, not the earlier ones.",
+    "\"Fern\" and \"fern\" count as the same name.",
+    "Older waterings are shown as \"Ana, yesterday\" and \"Ana, 3 days ago\".",
+    "A new day begins at midnight where the app's computer is.",
+    "A new plant needs both a name and a place, and anybody can add one without saying who they are.",
+    "Plants stand in the order in which they were written down, and the list is empty at the beginning.",
+    "An open page shows what others did within 5 seconds.",
+    "Names and places have at most 60 characters.",
+    "The exact greens, and the words \"Your name\", \"Last watered\", \"A new plant\", \"Plant\", \"Place\" and \"Add\"."
+  ]
+}

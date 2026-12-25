@@ -1,0 +1,101 @@
+{
+  "checks": [
+    {
+      "id": "paid/example-paid-for-everyone",
+      "says": "split paid Ana 30 pizza answers with the payment, and split list then shows it with its number and the sum.",
+      "from": ["paid.given:3", "paid.given:6", "list.given:3", "list.given:5"],
+      "steps": [
+        {"run": ["paid", "Ana", "30", "pizza"], "ends": 0, "out": "Ana paid 30.00 for pizza.", "err": ""},
+        {"run": ["list"], "ends": 0, "out": "1. Ana 30.00 pizza\nTogether 30.00", "err": ""}
+      ]
+    },
+    {
+      "id": "paid/paid-for-named-people-only",
+      "says": "With --for, the answer names the people in the order typed, and only they share the payment, not the one who paid.",
+      "from": ["paid.given:4", "paid.given:6"],
+      "steps": [
+        {"run": ["paid", "Ana", "30", "pizza", "--for", "Cleo,Ben"], "ends": 0, "out": "Ana paid 30.00 for pizza (Cleo, Ben).", "err": ""},
+        {"run": ["list"], "out": "1. Ana 30.00 pizza (Cleo, Ben)\nTogether 30.00"},
+        {"run": ["settle"], "out": "Ben gives Ana 15.00\nCleo gives Ana 15.00"}
+      ]
+    },
+    {
+      "id": "paid/many-paid-at-the-same-moment",
+      "says": "When twelve payments are written down at the same moment, each gets its own answer and all of them are kept exactly once.",
+      "from": ["main.given:4", "paid.given:6"],
+      "steps": [
+        {
+          "together": [
+            {"run": ["paid", "Ana", "1", "a"], "out": "Ana paid 1.00 for a.", "err": ""},
+            {"run": ["paid", "Ben", "2", "b"], "out": "Ben paid 2.00 for b.", "err": ""},
+            {"run": ["paid", "Cleo", "3", "c"], "out": "Cleo paid 3.00 for c.", "err": ""},
+            {"run": ["paid", "Dan", "4", "d"], "out": "Dan paid 4.00 for d.", "err": ""},
+            {"run": ["paid", "Eva", "5", "e"], "out": "Eva paid 5.00 for e.", "err": ""},
+            {"run": ["paid", "Finn", "6", "f"], "out": "Finn paid 6.00 for f.", "err": ""},
+            {"run": ["paid", "Ana", "7", "g", "--for", "Ben,Cleo"], "out": "Ana paid 7.00 for g (Ben, Cleo).", "err": ""},
+            {"run": ["paid", "Ben", "8", "h", "--for", "Ana"], "out": "Ben paid 8.00 for h (Ana).", "err": ""},
+            {"run": ["paid", "Cleo", "9", "i", "--for", "Dan,Eva"], "out": "Cleo paid 9.00 for i (Dan, Eva).", "err": ""},
+            {"run": ["paid", "Dan", "10", "j", "--for", "Finn"], "out": "Dan paid 10.00 for j (Finn).", "err": ""},
+            {"run": ["paid", "Eva", "11", "k", "--for", "Eva,Ana"], "out": "Eva paid 11.00 for k (Eva, Ana).", "err": ""},
+            {"run": ["paid", "Finn", "12", "l", "--for", "Ben"], "out": "Finn paid 12.00 for l (Ben).", "err": ""}
+          ],
+          "out": {"line_count": 12}
+        },
+        {
+          "file": "split.json",
+          "json": {
+            "payments": [
+              {"who": "Ana", "cents": 100, "what": "a", "for": null},
+              {"who": "Ben", "cents": 200, "what": "b", "for": null},
+              {"who": "Cleo", "cents": 300, "what": "c", "for": null},
+              {"who": "Dan", "cents": 400, "what": "d", "for": null},
+              {"who": "Eva", "cents": 500, "what": "e", "for": null},
+              {"who": "Finn", "cents": 600, "what": "f", "for": null},
+              {"who": "Ana", "cents": 700, "what": "g", "for": ["Ben", "Cleo"]},
+              {"who": "Ben", "cents": 800, "what": "h", "for": ["Ana"]},
+              {"who": "Cleo", "cents": 900, "what": "i", "for": ["Dan", "Eva"]},
+              {"who": "Dan", "cents": 1000, "what": "j", "for": ["Finn"]},
+              {"who": "Eva", "cents": 1100, "what": "k", "for": ["Eva", "Ana"]},
+              {"who": "Finn", "cents": 1200, "what": "l", "for": ["Ben"]}
+            ]
+          },
+          "any_order": true
+        },
+        {"run": ["list"], "out": {"line_count": 13, "last_line": "Together 78.00"}},
+        {"files": ["split.json"]}
+      ]
+    },
+    {
+      "id": "paid/no-answer-when-not-saved",
+      "says": "When the payment can't be saved, it is not answered as written down but refused, and the payments from before stay as they were.",
+      "from": ["paid.given:6", "main.given:11"],
+      "steps": [
+        {"run": ["paid", "Ana", "30", "pizza"]},
+        {"file": "split.json", "keep": "before"},
+        {"protect": true},
+        {"run": ["paid", "Ben", "5", "taxi"], "ends": 1, "out": "", "err": "split.json can't be written, so nothing was written down."},
+        {"protect": false},
+        {"file": "split.json", "same_as": "before"},
+        {"run": ["list"], "out": "1. Ana 30.00 pizza\nTogether 30.00"}
+      ]
+    },
+    {
+      "id": "paid/what-can-be-several-words",
+      "says": "What was paid for can be several words without quotes, joined with one space, with --for after them.",
+      "from": ["paid.given:3", "paid.given:4"],
+      "steps": [
+        {"run": ["paid", "Ana", "30", "pizza", "and", "red", "wine"], "out": "Ana paid 30.00 for pizza and red wine.", "err": ""},
+        {"run": ["paid", "Ben", "8", "late", "taxi", "--for", "Ana,Cleo"], "out": "Ben paid 8.00 for late taxi (Ana, Cleo).", "err": ""},
+        {"run": ["list"], "out": "1. Ana 30.00 pizza and red wine\n2. Ben 8.00 late taxi (Ana, Cleo)\nTogether 38.00"}
+      ]
+    }
+  ],
+  "gone": [],
+  "cannot": [
+    {
+      "says": "That the answer is never written even a moment before the payment is saved, when saving goes well: the output is only seen after the command has ended.",
+      "from": ["paid.given:6"]
+    }
+  ],
+  "looks": []
+}

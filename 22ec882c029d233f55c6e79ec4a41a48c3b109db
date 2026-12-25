@@ -1,0 +1,43 @@
+=== FILE split_app/settle.py
+"""split settle: who gives how much to whom."""
+
+from split_app.common import SplitError, format_amount, people, read_payments, sort_names
+
+
+def run(words):
+    if words:
+        raise SplitError("Use split settle without anything after it.")
+    gifts = _gifts(_balances(read_payments()))
+    if not gifts:
+        return ["Nobody owes anything."]
+    return [f"{giver} gives {receiver} {format_amount(cents)}" for giver, receiver, cents in gifts]
+
+
+def _balances(payments):
+    """Return what each person paid minus their shares, in cents, sorted by name."""
+    everyone = people(payments)
+    balances = dict.fromkeys(everyone, 0)
+    for payment in payments:
+        balances[payment["by"]] += payment["cents"]
+        sharers = everyone if payment["for"] is None else sort_names(payment["for"])
+        share, left = divmod(payment["cents"], len(sharers))
+        for position, name in enumerate(sharers):
+            balances[name] -= share + 1 if position < left else share
+    return balances
+
+
+def _gifts(balances):
+    """Return (giver, receiver, cents) for each gift, sorted by giver and receiver."""
+    rank = {name: position for position, name in enumerate(balances)}
+    balances = dict(balances)
+    gifts = []
+    while any(balances.values()):
+        # Among equals, min and max take the first, which is the first by name.
+        giver = min(balances, key=balances.get)
+        receiver = max(balances, key=balances.get)
+        cents = min(-balances[giver], balances[receiver])
+        balances[giver] += cents
+        balances[receiver] -= cents
+        gifts.append((giver, receiver, cents))
+    return sorted(gifts, key=lambda gift: (rank[gift[0]], rank[gift[1]]))
+=== END

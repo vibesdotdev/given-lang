@@ -1,0 +1,231 @@
+=== FILE split
+#!/usr/bin/env python3
+"""Keeps track of who paid what on a trip, and who owes whom."""
+
+import sys
+
+# Has to come before the imports from split_app, so that they leave no __pycache__.
+sys.dont_write_bytecode = True
+
+from split_app import list as list_payments
+from split_app import paid, settle
+from split_app.common import SplitError
+
+COMMANDS = {"paid": paid, "list": list_payments, "settle": settle}
+
+
+def write(descriptor, text, errors="strict"):
+    # sys.stdout would try again at exit after a failed write, and show a
+    # traceback of its own; a stream that is closed here can't.
+    data = text.encode("utf-8", errors)
+    with open(descriptor, "wb", closefd=False) as stream:
+        stream.write(data)
+
+
+def fail(message):
+    try:
+        write(2, message + "\n", errors="surrogateescape")
+    except OSError:
+        pass
+    return 1
+
+
+def main(words):
+    try:
+        if not words or words[0] not in COMMANDS:
+            raise SplitError("Use split paid, split list or split settle.")
+        lines = COMMANDS[words[0]].run(words[1:])
+        write(1, "".join(line + "\n" for line in lines))
+    except SplitError as error:
+        return fail(str(error))
+    except KeyboardInterrupt:
+        return fail("The command was stopped, so use split list to see what was written down.")
+    except Exception:
+        return fail("Something went wrong, so use split list to see what was written down.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
+=== FILE split_app/__init__.py
+=== FILE split_app/common.py
+"""The payments in split.json, and what the commands share."""
+
+import contextlib
+import fcntl
+import json
+import os
+import re
+import shutil
+import unicodedata
+from typing import Iterable, List, Optional
+
+PAYMENTS_FILE = "split.json"
+TEMPORARY_FILE = ".split.json.tmp"
+
+# Lone surrogates can come out of JSON escapes, but can't be written as UTF-8.
+NOT_IN_TEXT = re.compile(r"[\n\r\ud800-\udfff]")
+
+
+class SplitError(Exception):
+    """Something went wrong; the message is the whole sentence to show."""
+
+
+def read_payments() -> List[dict]:
+    """Return the payments of the current folder, the first one written first."""
+    try:
+        with open(PAYMENTS_FILE, encoding="utf-8") as file:
+            data = json.load(file)
+    except FileNotFoundError:
+        return []
+    except (OSError, ValueError, RecursionError) as error:
+        raise _unreadable() from error
+    if not _is_split_data(data):
+        raise _unreadable()
+    return data["payments"]
+
+
+def add_payment(by: str, cents: int, what: str, for_names: Optional[List[str]]) -> dict:
+    """Write a payment down and return it with the names as they were kept.
+
+    for_names is None for a payment for everyone.
+    """
+    try:
+        with _locked_folder():
+            payments = read_payments()
+            spellings = {_key(name): name for name in _all_names(payments)}
+
+            def known(name):
+                return spellings.setdefault(_key(name), name)
+
+            payment = {"by": known(by), "cents": cents, "what": what, "for": None}
+            if for_names is not None:
+                payment["for"] = list(dict.fromkeys(known(name) for name in for_names))
+            _write_payments(payments + [payment])
+    except (OSError, ValueError) as error:
+        raise SplitError(
+            "split.json can't be written, so nothing was written down."
+        ) from error
+    return payment
+
+
+def people(payments: List[dict]) -> List[str]:
+    """Return everyone in the trip, each once, sorted by name."""
+    return sort_names(set(_all_names(payments)))
+
+
+def sort_names(names: Iterable[str]) -> List[str]:
+    return sorted(names, key=_key)
+
+
+def format_amount(cents: int) -> str:
+    return f"{cents // 100}.{cents % 100:02d}"
+
+
+def _key(name):
+    """Return what is equal for two spellings of the same person."""
+    return unicodedata.normalize("NFC", name).casefold()
+
+
+def _all_names(payments):
+    for payment in payments:
+        yield payment["by"]
+        yield from payment["for"] or []
+
+
+def _unreadable():
+    return SplitError("split.json can't be read, so nothing was changed.")
+
+
+def _is_split_data(data):
+    return (
+        isinstance(data, dict)
+        and data.keys() == {"app", "version", "payments"}
+        and data["app"] == "split"
+        and _is_whole_number(data["version"])
+        and data["version"] == 1
+        and isinstance(data["payments"], list)
+        and all(_is_payment(payment) for payment in data["payments"])
+        and _is_spelled_consistently(data["payments"])
+    )
+
+
+def _is_payment(value):
+    return (
+        isinstance(value, dict)
+        and value.keys() == {"by", "cents", "what", "for"}
+        and _is_name(value["by"])
+        and _is_whole_number(value["cents"])
+        and value["cents"] > 0
+        and _is_text(value["what"])
+        and (value["for"] is None or _is_name_list(value["for"]))
+    )
+
+
+def _is_name_list(value):
+    return (
+        isinstance(value, list)
+        and len(value) > 0
+        and all(_is_name(name) for name in value)
+        and len(set(value)) == len(value)
+    )
+
+
+def _is_name(value):
+    return _is_text(value) and "," not in value
+
+
+def _is_text(value):
+    return isinstance(value, str) and value != "" and not NOT_IN_TEXT.search(value)
+
+
+def _is_whole_number(value):
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _is_spelled_consistently(payments):
+    spellings = {}
+    return all(
+        spellings.setdefault(_key(name), name) == name for name in _all_names(payments)
+    )
+
+
+@contextlib.contextmanager
+def _locked_folder():
+    # The lock is on the folder itself: split.json is replaced by every write,
+    # and a separate lock file would be left behind.
+    folder = os.open(".", os.O_RDONLY)
+    try:
+        fcntl.flock(folder, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(folder)
+
+
+def _write_payments(payments):
+    data = {"app": "split", "version": 1, "payments": payments}
+    content = (json.dumps(data, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+
+    exists = os.path.exists(PAYMENTS_FILE)
+    # os.replace only needs a writable folder, so it would ignore the protection.
+    if exists and not os.access(PAYMENTS_FILE, os.W_OK):
+        raise PermissionError(f"{PAYMENTS_FILE} is write-protected")
+
+    _remove_temporary_file()
+    try:
+        with open(TEMPORARY_FILE, "xb") as file:
+            file.write(content)
+            file.flush()
+            os.fsync(file.fileno())
+        if exists:
+            shutil.copymode(PAYMENTS_FILE, TEMPORARY_FILE)
+        os.replace(TEMPORARY_FILE, PAYMENTS_FILE)
+    except BaseException:
+        _remove_temporary_file()
+        raise
+
+
+def _remove_temporary_file():
+    with contextlib.suppress(FileNotFoundError):
+        os.remove(TEMPORARY_FILE)
+=== END

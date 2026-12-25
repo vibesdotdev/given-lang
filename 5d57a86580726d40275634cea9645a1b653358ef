@@ -1,0 +1,18 @@
+{
+  "rewrite": [
+    {
+      "file": "list.given",
+      "line": 3,
+      "now": "`split list` shows every payment on a line of its own, numbered, the first one first, like \"1. Ana 30.00 pizza\".",
+      "why": "payments are numbered now"
+    },
+    {
+      "file": "list.given",
+      "line": 4,
+      "now": "When it was not for everyone, the names come after it: \"1. Ana 30.00 pizza (Ben, Cleo)\".",
+      "why": "this example line has a number now too"
+    }
+  ],
+  "new": [],
+  "ask": ""
+}
