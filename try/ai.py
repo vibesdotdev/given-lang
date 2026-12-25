@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Stands in for an AI, so that all of Given can be tried in seconds and for nothing: it reads a question and writes the answer
 that somebody would give who builds a command that greets. It makes the mistakes that Given has to deal with."""
-import json, os, re, sys
+import json, os, re, sys, time
 if os.name == "nt":
     for f in (sys.stdin, sys.stdout): f.reconfigure(encoding="utf-8")
 
@@ -9,7 +9,12 @@ asked = sys.stdin.read()
 log = os.environ.get("TRY_LOG")
 def note(what):
     if log:
+        # Two that write at the same moment lose a line on Windows.
+        while os.name == "nt":
+            try: os.close(os.open(log + ".busy", os.O_CREAT | os.O_EXCL)); break
+            except OSError: time.sleep(0.01)
         with open(log, "a", newline="\n") as f: f.write(what + "\n")
+        if os.name == "nt": os.remove(log + ".busy")
 LINKED = re.findall(r"^LINKED ([^\n,]+)", asked, re.M)
 seen = [os.path.basename(a) for a in sys.argv[1:] if not a.startswith("-")]
 if LINKED: note(f"linked {','.join(sorted(LINKED))}" + (f" looking at {','.join(seen)}" if seen else " blind" if "You can't see these pictures" in asked else ""))

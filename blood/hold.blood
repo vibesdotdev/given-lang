@@ -27,10 +27,11 @@ const HELD: str = r##"ps -o args= -p "$(cat by)" 2>/dev/null | grep -Eq ' (build
 const BUSY: str = "Given is already at work in this folder. Wait until it is done, or stop it there with Ctrl-C."
 /// On Windows: stays until the Given is gone that started it, and stops the app that it was checking. What it asked an AI and its
 /// tester end with it by themselves.
-fn stop_after(at: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Net, std.sys.Random } fails { Stopped, std.sys.IoError } {
+fn stop_after(root: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Net, std.sys.Random } fails { Stopped, std.sys.IoError } {
+    let at = "$root/.given"
     while is_held_by_one("$at/held.by") { std.sys.Clock.sleep(std.time.millis(1000)) }
     if (std.sys.Fs.read_text("$at/checking/pids") ?? "").trim().is_empty() || !held_for_good("$at/held.by")? { return }
-    running(".", remembered(".", "plan.json") ?? { return }, true)?.stop()?
+    running(root, remembered(root, "plan.json") ?? { return }, true)?.stop()?
 }
 
 fn hold(root: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock } fails { Stopped, std.sys.IoError } {
@@ -43,7 +44,7 @@ fn hold(root: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clo
         for _i in 0..5 { mine = mine || held_for_good("$at/held.by")?; if mine { break }; std.sys.Clock.sleep(std.time.millis(200)) }
         if !mine { fail Stopped { why: BUSY } }
         std.sys.write_text("$at/program", own_program()?)?
-        start_own(["stop-after", at], whole, .None)?
+        start_own(["stop-after", whole.clone()], std.sys.temp_dir(), .None)?
         return
     }
     if !ran(shell(TAKE, at, .None, 20), "$at/held")?.ok { fail Stopped { why: BUSY } }
