@@ -52,8 +52,8 @@ fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Proce
             std.sys.write_text(ai_file(), words[1])?
             tell("From now on, Given asks: ${words[1]}"); 0
         }
-        "--version" => { tell("given 0.1.0"); 0 }
-        _ => { tell(USAGE); if among(words[0], "help --help -h") { 0 } else { 2 } }
+        "--version" => { std.sys.Stdio.write_out(std.bytes.of_str("given 0.1.0\n"))?; 0 }
+        _ => { if among(words[0], "help --help -h") { std.sys.Stdio.write_out(std.bytes.of_str("$USAGE\n"))?; 0 } else { tell(USAGE); 2 } }
     }
 }
 fn loaded(root: str) -> State needs { std.sys.Fs } fails { Stopped } { saved(root) ?? { fail Stopped { why: NOTHING_YET } } }

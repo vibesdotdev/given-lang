@@ -1,4 +1,4 @@
-"""Does every link in the built site to something of its own lead somewhere, to the heading it names too?  python3 -I try/links.py site"""
+"""Does every link on the site to something of its own lead somewhere, to the heading it names too, and is all code coloured?  python3 -I try/links.py site"""
 import pathlib, re, sys
 from html.parser import HTMLParser
 from urllib.parse import unquote, urljoin, urlsplit
@@ -37,5 +37,9 @@ for file, page in pages.items():
             bad.append(f"{here} links to {link}, which is not a page but the text it is made from")
         elif to.fragment and at in pages and unquote(to.fragment) not in pages[at].ids:
             bad.append(f"{here} links to {link}, and there is no such heading")
+for file in pages:
+    for name, inside in re.findall(r'<div class="bar"><b>([^<]*)</b>(?:<span>[^<]*</span>)?</div><pre><code>(.*?)</code></pre>', file.read_text(encoding="utf-8"), re.S):
+        if "<span" not in inside:
+            bad.append(f"{name} on {file.relative_to(root)} has no colours: try/paint.mjs gives it some")
 print("\n".join(bad) or f"All {seen} links between {len(pages)} pages lead somewhere")
 sys.exit(bool(bad) or seen == 0)
