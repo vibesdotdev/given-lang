@@ -13,7 +13,7 @@ Think before acting, every time something is added or changed:
 
 - Given is written in Blood, in `blood/`. `blood check` and `blood test` there.
 - Everything a person reads is simple, practical and human.
-- Say plainly what is thin, missing or not checked.
+- Say plainly what is thin, missing or not checked, where somebody would run into it. What is still to be made goes in GitHub's issues, and not on the site.
 - Try everything before a pull request, not by it.
 
 What we learned from people who tried it, and hold on to:

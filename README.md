@@ -15,7 +15,7 @@ For example, when Ana paid 10 for Ana, Ben and Cleo, then Ben gives Ana 3.33 and
 
 That is a whole file of a real app, `examples/split-the-bill`.
 
-**This is early.** It is being built in the open, and what is missing is listed below. [SPEC.md](SPEC.md) is the plan.
+So far it has made small apps. [SPEC.md](SPEC.md) is the plan, and what comes next is in the [backlog](https://github.com/vibesdotdev/given-lang/issues).
 
 ## How it works
 
@@ -27,7 +27,7 @@ That is a whole file of a real app, `examples/split-the-bill`.
 
 ## Try it
 
-It runs on Linux, and on a Mac with macOS 15 or later. You need an AI that can be used from the command line.
+It runs on Linux, and on a Mac with macOS 15 or later. Real apps were only made on Linux until now. You need an AI that can be used from the command line.
 
 ```sh
 curl -fsSL https://given.vibes.dev/install.sh | sh
@@ -80,13 +80,6 @@ What you don't say, the AI decides, and tells you what it chose.
 - When you change your Given, only the pieces that it matters for are looked at again, and the checks that are still right stay as they are.
 - When two people changed the app, git puts their work together like any other. Then `given build` once, for what both of them touched.
 - For a build server: `given check --yes` needs no AI. It ends with an error when a check fails, and when your Given says something newer than the app.
-
-## What isn't there yet
-
-- Given Studio, where you click on something in the app and say what should be different.
-- Plugins: starters, instructions and helpers that you can add.
-- Turning code that already exists into Given.
-- Windows. And on a Mac, Given was only tried with a stand-in for the AI, not with a real app.
 
 ## Safety
 
