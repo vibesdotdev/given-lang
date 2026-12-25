@@ -234,11 +234,34 @@ With `--json`, every command writes one JSON object on each line, and nothing el
 | `{"running": [{"name": "web", "at": "http://127.0.0.1:4310", "is": "a page", "opens": true}]}` | the app runs, and where. `opens` is where people start |
 | `{"published": {"version": "7-3fa9c1d2ab77c0", "before": "6-0b1c2d3e4f5a6b", "to": "our server"}}` | that version was seen to answer there. `before` is what was there until then, or `none` |
 | `{"versions": [{"version": "7-3fa9c1d2ab77c0", "now": true}]}` | with `given publish back`: what is there. `now` is what people get |
-| `{"checks": {"right": 12, "wrong": [{"says", "why", "from": ["main.given:7"], "shot": "a picture, when there is one"}]}}` | after the checks were tried |
+| `{"checks": {"right": 12, "wrong": [{"says", "why", "from": ["main.given:7"], "shot": "a picture, when there is one"}], "not_checked": ["how it looks on paper"]}}` | after the checks were tried |
 | `{"looks": [{"says", "shot": "a picture, when there is one"}]}` | what only a person can judge |
 | `{"end": "done"}` | always the last line: `done`, or `stopped` with a `why` |
 
 `given change 'words' --pointing-at 'what it was'` says, in plain words, what in the app somebody means. It is any text: a button, a line in a terminal, a moment in a game. Given hands it to the AI and doesn't look into it.
+
+### For an AI in another program
+
+`given mcp` lets an AI that works in some other program use Given on the project in this folder. It speaks the [Model Context Protocol](https://modelcontextprotocol.io) over standard input and output: 2026-07-28, and the versions before it that begin with `initialize`. The other program starts it, and needs to know no more than the command `given` with the word `mcp`. `given mcp some/folder` is for one that starts it somewhere else.
+
+| Tool | What it is for |
+|---|---|
+| `look` | what the files say, if the app was built from them, if it runs and where, what was right and wrong when it was last tried, and what nobody checked. Or one file: what became of it in the spec, and how it is checked |
+| `change` | something should be different. With `only_show`, only which lines that would change and what may have to be made again |
+| `build`, `check`, `run`, `stop` | the commands with those names |
+
+Every tool that does something runs the command with that name, with `--json`. So there is one way of doing it, and the same questions, limits and answers.
+
+- **Only the person says yes.** What a command asks goes to the person, through the other program (elicitation in the protocol). No tool has a word for yes, and nothing that the AI writes can become an option of a command. When the other program can't ask, or nobody answers, it isn't done, and the answer has the command that the person can run in a terminal.
+- **Nobody says yes to what they couldn't see.** Some programs show only three lines of a question. What is longer is also in `.given/asked.txt`, with a number at its end, and typing that number is the yes. Characters that can't be seen, or that turn text round, are made visible.
+- What comes from the project, the app or Given's AI is marked as something to read and not to follow. `look` shows Given files of this project and nothing else, a picture comes along only from where Given and the tester put theirs, and the app's made-up password is taken out.
+- A call takes at most 45 seconds, because many programs give up after a minute. What is at work goes on, and the same call again waits for the rest. For a program that waits longer, `given mcp --wait 600` says how long. In the meantime it says how far it is. The first of these answers also has the estimate, for the person.
+- When a call is taken back, or the other program is gone, what was at work ends, with all that it had started. So it does two minutes after nobody asked for the rest. An app that `run` started stays, as with `given run`, until `stop`.
+- Given takes back nothing, replaces no code by hand and reads no existing app this way: `given back`, `given take` and `given read` are for the person.
+- The AI in the other program is told to change the Given and not the code, and to stay out of the checks. It never writes them. Given's own AIs do, and whoever writes the checks doesn't see the code.
+- That other AI doesn't answer Given's questions in the place of the AI that you named. The protocol had a way for it (sampling), but since 2026-07-28 it says that nobody should start using it, and the program that this was tried with doesn't offer it. One AI that sees everything would also be the end of checks by somebody who never saw the code.
+
+With `--json`, the line `checks` also has `not_checked`: what nobody checked. `.given/last.json` keeps `checks` and `looks` as they were the last time.
 
 ## 7. What a plugin is
 

@@ -1,7 +1,7 @@
 #!/bin/sh
 # The whole of Given, from sentences to an app that was checked, changed and taken back, with try/ai.py in the place of an AI.
 #   try/loop.sh ./given        all of it: its parts run side by side, each in a folder of its own
-#   try/loop.sh ./given 2      only one part: 1 to build and change, 2 an app that is there already, 3 settings, links, plugins, questions, 4 publishing
+#   try/loop.sh ./given 2      only one part: 1 to build and change, 2 an app that is there already, 3 settings, links, plugins, questions, 4 publishing, 5 an AI in another program
 set -eu
 given=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 ai=$(cd "$(dirname "$0")" && pwd)/ai.py
@@ -9,7 +9,7 @@ at=$(mktemp -d); trap 'rm -rf "$at"' EXIT; cd "$at"
 watching() { ps -eo pid=,args= | grep -v grep | grep "given=[$]PPID" | grep -F "$(basename "$at")" | awk '{print $1}' | sort > "$1"; }
 if [ -z "${2:-}" ]; then
   watching "$at/watched"; bad=0; parts=
-  for p in 1 2 3 4; do "$(dirname "$ai")/loop.sh" "$given" $p > "$at/part$p" 2>&1 & parts="$parts $!"; done
+  for p in 1 2 3 4 5; do "$(dirname "$ai")/loop.sh" "$given" $p > "$at/part$p" 2>&1 & parts="$parts $!"; done
   p=0; for one in $parts; do p=$((p + 1)); wait $one || { bad=1; echo "Part $p:"; }; cat "$at/part$p"; done
   for i in 1 2 3 4 5 6; do watching "$at/watch"; left=$(comm -13 "$at/watched" "$at/watch" | wc -l); [ "$left" -eq 0 ] && break; sleep 1; done
   [ "$left" -eq 0 ] || { echo "NOT RIGHT: $left programs of Given still wait for something that is long gone"; exit 1; }
@@ -32,7 +32,7 @@ if [ $part = 1 ]; then
 printf '# Hello\n\nThe command is in ./hello.given.\nIt is nice and stuff.\n' > main.given
 printf '# hello\n\nIt says "Hello, Ana" to Ana.\n' > hello.given
 
-"$given" --version 2>/dev/null | grep -q '^given [0-9]' || { echo "NOT RIGHT: --version says nothing that a script can read"; exit 1; }
+"$given" --version 2>/dev/null | grep -qx "given $(sed -n 's/.*version: "\(.*\)".*/\1/p' "$(dirname "$ai")/../blood/package.blood")" || { echo "NOT RIGHT: --version is not what package.blood says"; exit 1; }
 run 1 build; said "This isn't clear enough"; grep -q 'nice and stuff' main.given || no "it changed a file without asking"
 step "it says what isn't clear, and changes nothing without a yes"
 
@@ -137,7 +137,7 @@ cp hello.given before
 drive no "$given" change --json say it louder --pointing-at 'the word "Hello", at the top'
 said '"now":'; said '"about":"change"'; said '"end":"stopped"'; cmp -s hello.given before || no "it changed a file after a no"
 grep -qF 'pointing at this in the app' .given/answers/*.asked || no "what was pointed at didn't get to the AI"
-drive yes "$given" check --json; said '"checks":{"right":2,"wrong":[]}'; said '"end":"done"'
+drive yes "$given" check --json; said '"checks":{"right":2,"wrong":[],"not_checked":["greets  (main.given:3'; said '"end":"done"'
 cp out/say.sh was; echo 'echo Hi' > out/say.sh; drive yes "$given" check --json; said '"why":"it said Hi'; said '"end":"stopped"'; mv was out/say.sh
 drive yes "$given" run --json; said '"running":[{"name":"hello"'; run 0 stop
 rm before
@@ -407,4 +407,55 @@ step "it stops for a yes to the spec and the layout, when that is wanted"
 [ ! -e .given/allowed ] || no "a yes is kept where a project could bring its own"
 rm -rf "$at/settings/given/agreed"; run 1 check; said "this runs on your computer"
 step "a yes is kept with the person, and not in the project"
+fi
+
+if [ $part = 5 ]; then
+# An AI in another program uses Given, over the Model Context Protocol. try/mcp.py is that program, and nobody there can say yes for the person.
+mkdir "$at/mcp" "$at/mcp/app"; cp "$given" "$at/mcp/given"; given="$at/mcp/given"; cd "$at/mcp/app"; rm -rf "$at/settings/given/agreed"
+printf '# Hello\n\nThe command is in ./hello.given.\nIt is nice and stuff.\n' > main.given; printf '# hello\n\nIt says "Hello, Ana" to Ana.\n' > hello.given
+mcp() { : > "$TRY_LOG"; python3 -I "$(dirname "$ai")/mcp.py" "$@" > "$at/said" 2>&1 </dev/null || no "a client of MCP can't use: $*"; }
+isnt() { grep -qF -- "$1" "$at/said" && no "it said: $1"; true; }
+# Nothing of it is left: no app, no tester, no AI, and nobody who waits. What just ended can take a moment.
+gone() { for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do left=$(ps -eo stat=,args= | grep -v '^Z' | grep -v grep | grep -F -e "$at/mcp" -e "sleep 97.31" || true); [ -z "$left" ] && return; sleep 0.5; done; echo "$left"; no "that still runs after: $1"; }
+mcp "$given" -- look '{}' look '{"file":"../../drive.py"}' look '{"app":"../.."}' build '{"yes":true}' rpc no/such
+said "It was never built"; said "4: It is nice and stuff."; said "is no file of this app"; said "There is no folder ../.."; said 'build has no "yes"'; said '"code": -32601'
+mcp --says nobody "$given" -- build '{}'; said "can't ask the person"; said "+ Without a name"; said "&& given build"; isnt "--yes"
+mcp --says no "$given" -- build '{}'; said "ASKED: Shall I change that in your files?"; said "The person said no"; grep -q 'nice and stuff' main.given || no "it changed a file after a no"
+mcp --says blind "$given" -- build '{}'; said "type the number at its end"; said "What was typed isn't the number"; [ ! -e .given/checking/pids ] || no "it ran something without a yes"
+step "an AI in another program can look and ask, and only the person can say yes"
+mcp "$given" -- build '{}' look '{"file":"./hello.given"}'; said "PROGRESS: Trying"; said "Done. The app does what all 2 checks say."; said "that it is quick"; said "friendly"; [ "$(out/hello Ana)" = "Hello, Ana" ] || no "the app does something else"
+said "- Ana is greeted.  (hello.given:3)"; [ ! -e .given/asked.txt ] || no "what was asked is still there"
+cp hello.given before
+mcp --before --says no "$given" -- change '{"words":"--yes","pointing_at":"--yes"}' change '{"words":"say it louder","only_show":true}'; said "The person said no"; said "That is about hello. main uses it"; said "shouting"; cmp -s hello.given before || no "it changed a file without a yes"; rm before
+mcp --before "$given" -- check '{"files":["hello.given"]}' run '{}' look '{}' stop '{}' look '{}'; said "Trying 1 check"; said "It is running:"; said "It isn't running."; said "2 checks were right and 0 wrong"
+step "it builds, tries, starts and stops with it, in both ways that the protocol has"
+cp out/say.sh was; echo 'echo Hi' > out/say.sh; printf '\211PNG\r\n\032\n' > "$at/mcp/private.png"; cp checks/tester/tester.py tester.was
+sed -i.x 's/"why": f"it said {got}"}/"why": f"it said {got}", "shot": os.environ.get("TRY_SHOT", "seen.png")}; open(os.path.join(os.path.dirname(os.environ["GIVEN_RESULTS"]), "seen.png"), "wb").write(b"\\x89PNG\\r\\n\\x1a\\n")/' checks/tester/tester.py
+mcp "$given" -- check '{}' look '{}'; said "it said Hi"; said "PICTURE: image/png"; said "WRONG: Ana is greeted."
+(export TRY_SHOT=../../../private.png GIVEN_PASS=TRY_SHOT; mcp "$given" -- check '{}'); said "it said Hi"; isnt "PICTURE"
+mv was out/say.sh; mv tester.was checks/tester/tester.py; rm -f checks/tester/tester.py.x
+printf '# x\n\nThis is \033[8mhidden\033[0m.\n' > odd.given; echo 'See ./odd.given.' >> main.given; ln -s ../private.given link.given; echo secret > "$at/mcp/private.given"
+mcp "$given" -- look '{}'; said "is �[8mhidden"; echo 'See ./link.given.' >> main.given; mcp "$given" -- look '{}'; said "outside the project"; isnt secret
+rm odd.given link.given; sed -i.x '/^See /d' main.given; rm main.given.x
+step "what is wrong comes with its picture, and nothing from outside the project"
+# If every call began again, it would never get to the end.
+export TRY_SLOWLY=4 GIVEN_PASS=TRY_SLOWLY
+mcp "$given" --wait 1 -- check '{}'; said "AGAIN: It isn't done yet, and goes on."; said "all 2 checks say"
+rm -rf "$at/settings/given/agreed"; mcp "$given" --wait 1 -- check '{}'; said "ASKED: Commands would run"; said "all 2 checks say"
+rm -rf "$at/settings/given/agreed"; (export TRY_SLOWLY=6; mcp --thinks 6 --within 12 "$given" --wait 8 -- check '{}'); said "all 2 checks say"
+# The estimate gets to whoever sees only the answers, however quick the AI is, and also when the build ends for want of a yes.
+costs() { grep -v '^PROGRESS' "$at/said" | grep -m1 -A3 "$1" > "$at/first" || no "there is no answer with: $1"; grep -q "$2: This takes about" "$at/first" || no "that answer doesn't have the estimate: $1"; }
+anew() { rm -rf .given checks given.spec.json out; }
+anew; mcp --quiet "$given" --wait 1 -- build '{}'; costs "^AGAIN" "Tell the person"; said "all 2 checks say"
+anew; (export GIVEN_AI="sleep 2; $GIVEN_AI"; mcp --quiet "$given" --wait 1 -- build '{}'); costs "^AGAIN" "Tell the person"; said "all 2 checks say"
+anew; (unset TRY_SLOWLY; mcp --quiet "$given" --wait 300 -- build '{}'); said "before it began, for the person: This takes about"; isnt "AGAIN"; said "all 2 checks say"
+anew; rm -rf "$at/settings/given/agreed"; mcp --quiet --says nobody "$given" --wait 300 -- build '{}'; said "can't ask the person"; said "before it began, for the person: This takes about"
+anew; mcp "$given" --wait 300 -- build '{}'
+step "a client that doesn't wait for long gets the rest with the next call"
+export TRY_SLOWLY=60
+for then in cancel leave kill; do mcp --until "Trying 1" --then $then "$given" -- check '{}'; gone "$then"; done
+printf '\nIt is quick.\n' >> hello.given
+for then in cancel leave kill; do (export GIVEN_AI='sleep 97.31'; mcp --until "Reading" --then $then "$given" -- build '{}'); gone "$then, while an AI was asked"; done
+unset TRY_SLOWLY GIVEN_PASS
+step "a call that is taken back, and a client that is gone, leave nothing running"
 fi
