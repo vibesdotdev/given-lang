@@ -90,10 +90,7 @@ priv fn spec_for(root: str, how: How, was: Option<(std.json.Value, Vec<Source>)>
             .Spec { spec } => return (spec, files)
             .Unclear { rewrites, asks } => {
                 if !rewrites.is_empty() { tell("This isn't clear enough to build yet. I would say it like this:") }
-                for r in rewrites {
-                    let old = line_of(files, r.file, r.line)
-                    tell("\n  ${r.file}, line ${r.line}: ${r.why}\n  - $old\n  + ${if r.now.is_empty() { "(taken out)" } else { r.now.replace("\n", "\n  + ") }}")
-                }
+                shown(files, rewrites)
                 if !asks.is_empty() {
                     tell("\nOnly you can say this:")
                     for a in asks { tell("  ${a.0}  ${a.1}") }
@@ -214,6 +211,7 @@ fn build(root: str, how: How) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Pro
     let left = try { s.until_right(r, how, mut ai)? } catch { e => { r.stop()?; fail e } }
     r.stop()?
     s.save()?
+    if left.is_empty() { s.keep()?; () }
     s.report(left, ai.asked, (std.sys.Clock.now() - since) / 1000000000)
 }
 

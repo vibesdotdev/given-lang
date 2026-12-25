@@ -5,7 +5,10 @@ given run      start it on this computer
 given stop     stop it
 given check    try it again, without changing anything
 
-build --yes    change your files without asking, when they have to be clearer
+given change   say what should be different, like: given change 'done to-dos go to the bottom'
+given back     the builds that came out right, and going back to one
+
+--yes          don't ask before your files are changed or something is run
 
 given ai 'x'   which AI to use: a command that reads a question and writes an answer
 GIVEN_PASS     names of more variables that the app's commands may see, besides ordinary ones such as PATH"
@@ -21,6 +24,13 @@ fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Proce
     let how = How { yes: words.contains("--yes") }
     match words[0] {
         "build" => build(".", how)?
+        "change" => {
+            let said = words.filter { w => w != "--yes" }
+            if said.len() < 2 { tell("Say what should be different, like: given change 'done to-dos go to the bottom'"); return 2 }
+            let said_all = std.text.join(said, " ")
+            if change(".", cut(said_all, 7, said_all.len()), how)? { build(".", how)? } else { 1 }
+        }
+        "back" => { let s = loaded(".")?; if words.len() < 2 { s.list_kept() } else { s.back(std.num.parse_u64(words[1]) ?? 0)? }; 0 }
         "run" => { let s = loaded(".")?; if !s.allowed(how)? { return 1 }; run_app(s, running(".", s.plan.v, false)?)? }
         "stop" => { let s = loaded(".")?; running(".", s.plan.v, false)?.stop()?; tell("Stopped. What was saved is still there."); 0 }
         "check" => { let s = loaded(".")?; if !s.allowed(how)? { return 1 }; let r = running(".", s.plan.v, true)?; let code = try { check_app(s, r)? } catch { e => { r.stop()?; fail e } }; r.stop()?; code }

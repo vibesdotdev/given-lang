@@ -1,0 +1,11 @@
+# split settle
+
+`split settle` says who gives how much to whom, so that everyone has paid the same for what was for them. Each on a line of its own, like "Ben gives Ana 10.00".
+
+A payment for everyone counts for everyone in the trip, also for those who came in later.
+When an amount can't be shared evenly, the cents that are left go one each to the first people by name.
+There are never more lines than people minus one.
+When nobody owes anything, it says "Nobody owes anything."
+
+For example, when Ana paid 30 for everyone, and Ben and Cleo paid nothing but are in the trip because of an earlier payment for them, Ben and Cleo each give Ana their share.
+For example, when Ana paid 10 for Ana, Ben and Cleo, then Ben gives Ana 3.33 and Cleo gives Ana 3.33.

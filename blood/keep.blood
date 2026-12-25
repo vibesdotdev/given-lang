@@ -1,0 +1,57 @@
+namespace given
+
+// Every build that came out right is kept whole: the Given, the spec, the checks and the code. So trying something is never a risk.
+
+const STATE: str = "plan.json shared.txt tester.txt given.json wrote.json pieces.json"
+
+/// Everything that makes up the app as it is now, by its path.
+priv fn State.everything(s: State) -> Map<str, str> needs { std.sys.Fs } {
+    let paths: Vec<str> = ["given.spec.json", "checks/tester.json", "checks/checks.json"]
+    for f in read_all(s.root, "main.given") ?? s.files { paths.push(f.path.clone()) }
+    for f in s.tester.files { paths.push("checks/tester/${f.path}") }
+    for n in STATE.split(" ") { paths.push(".given/$n") }
+    for f in s.code() { paths.push("out/${f.path}") }
+    let out = Map.new<str, str>()
+    for p in paths { out.insert(p.clone(), std.sys.Fs.read_text("${s.root}/$p") ?? continue) }
+    out
+}
+priv fn kept(root: str) -> u64 needs { std.sys.Fs } { let n: u64 = 0; while std.sys.Fs.exists("$root/.given/kept/${n + 1}") ?? false { n += 1 }; n }
+/// Keeps it as it is, unless the last one is the same. The number it got.
+fn State.keep(s: State) -> u64 needs { std.sys.Fs } fails { std.sys.IoError } {
+    let n = kept(s.root)
+    let now = map_said(s.everything())
+    if n > 0 && (std.sys.Fs.read_text("${s.root}/.given/kept/$n") ?? "") == now { return n }
+    std.sys.Fs.make_dir_all("${s.root}/.given/kept")?
+    std.sys.write_text("${s.root}/.given/kept/${n + 1}", now)?
+    n + 1
+}
+/// Which files of the app are different between two of them, in a few words.
+priv fn between(a: Map<str, str>, b: Map<str, str>) -> Vec<str> {
+    let out: Vec<str> = []
+    b.for_each { k, v => if k.ends_with(".given") && (a.lookup(k) ?? "") != v { out.push(k.clone()) } }
+    out
+}
+priv fn State.of(s: State, n: u64) -> Map<str, str> needs { std.sys.Fs } { map_of(json_in(std.sys.Fs.read_text("${s.root}/.given/kept/$n") ?? "")) }
+fn State.list_kept(s: State) needs { std.sys.Fs, std.sys.Stdio } {
+    let n = kept(s.root)
+    if n == 0 { tell("Nothing is kept yet. Every build that comes out right is."); return }
+    let i: u64 = 1
+    while i <= n {
+        let was = if i == 1 { Map.new<str, str>() } else { s.of(i - 1) }
+        let d = if i == 1 { "the first one" } else { let x = between(was, s.of(i)); if x.is_empty() { "the same Given, other code" } else { "changed: ${std.text.join(x, ", ")}" } }
+        tell("  $i  $d${if i == n { "  (the last)" } else { "" }}")
+        i += 1
+    }
+    tell("To go back to one: given back 1")
+}
+fn State.back(s: State, n: u64) needs { std.sys.Fs, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+    if n == 0 || n > kept(s.root) { fail Stopped { why: "There is no $n. To see what there is: given back" } }
+    let then = s.of(n)
+    let now = s.keep()?
+    let first = s.everything()
+    first.for_each { k, _v => if k.starts_with("out/") && !then.contains(k) { try { std.sys.Fs.remove("${s.root}/$k")? } catch { _ => {} } } }
+    let paths: Vec<str> = []
+    then.for_each { k, _v => paths.push(k.clone()) }
+    for p in paths { std.sys.Fs.make_dir_all(folder("${s.root}/$p"))?; std.sys.write_text("${s.root}/$p", then.lookup(p) ?? continue)? }
+    tell("Everything is as it was in $n: your Given files, the checks and the code. How it was until now is $now.")
+}
