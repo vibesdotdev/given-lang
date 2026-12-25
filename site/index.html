@@ -18,7 +18,7 @@
 <link rel="stylesheet" href="site.css">
 </head>
 <body>
-<header class="top night"><a class="name" href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="6" r="3.4"/><circle cx="5" cy="18" r="3.4"/><circle cx="19" cy="18" r="3.4"/></svg>Given</a><nav aria-label="Site"><a href="how.html">How it works</a><a href="#early">What’s missing</a><a href="https://github.com/vibesdotdev/given-lang">GitHub</a></nav></header>
+<header class="top night"><a class="name" href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="6" r="3.4"/><circle cx="5" cy="18" r="3.4"/><circle cx="19" cy="18" r="3.4"/></svg>Given</a><nav aria-label="Site"><a href="how.html">How it works</a><a href="#before">Try it</a><a href="https://github.com/vibesdotdev/given-lang">GitHub</a></nav></header>
 <main>
 <section class="band night hero"><header><h1>Say what you want. Get an app that does it.</h1>
 <p>You write it in plain words. An AI builds it. Given checks that it does what you said, and sends it back until it does.</p>
@@ -91,12 +91,11 @@ Is that what you mean? [y/n] <b>y</b></code></pre></div>
 <p>Given has no favourite language, framework or database. You say what you want in your files, and which AI to ask.</p><p>What you don’t say, the AI decides. It tells you what it chose, and you can say otherwise.</p></div>
 <div class="window "><div class="bar"><b>main.given</b></div><ol class="given"><li>The server is written in <span class="prp">TypeScript</span> and runs on <span class="prp">Bun</span>.</li><li>The front end is written in <span class="prp">Svelte</span> and <span class="prp">TypeScript</span>.</li><li>The data is kept in <span class="prp">Postgres 17</span>.</li><li>In development, <span class="prp">Postgres</span> runs in a <span class="prp">Docker</span> container.</li><li>In production, its address and password come from the secret <span class="prp">DATABASE_URL</span>.</li><li>The pages are tried in a real browser, with <span class="prp">Playwright</span>.</li></ol></div></div></section>
 
-<section class="band tint" id="early"><div class="pair"><div><h2>This is early</h2><p>Given is being built in the open. It has made five small apps, among them the ones on this page, and nothing big yet.</p></div>
-<ul class="list"><li><strong>Linux and Mac.</strong>Real apps have only been built on Linux so far. On a Mac it was only tried with a stand-in for the AI. There is nothing for Windows yet.</li>
-<li><strong>You bring your own AI.</strong>A build asks it a lot of questions, which can cost money.</li>
+<section class="band tint" id="before"><div class="pair"><div><h2>Before you try it</h2><p>It’s free and open source. You need Linux or a Mac, and an AI that you can use from the command line.</p><p><a class="button" href="https://github.com/vibesdotdev/given-lang#try-it">Try it</a></p></div>
+<ul class="list"><li><strong>You bring your own AI.</strong>A build asks it a lot of questions, which can cost money.</li>
 <li><strong>AI-written code runs on your computer.</strong>You see the commands first and say yes or no. You can have everything run in a container.</li>
 <li><strong>Checked isn’t proven.</strong>The checks try what your files say. What you didn’t say isn’t tried.</li>
-<li><strong>Coming next.</strong>Click on something in the app and say what should be different, ready-made starting points, and turning code you already have into Given.</li></ul></div></section>
+<li><strong>Start small.</strong>So far it has made small apps, all of them on Linux.</li></ul></div></section>
 </main>
 <footer class="band night foot"><p class="name"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="6" r="3.4"/><circle cx="5" cy="18" r="3.4"/><circle cx="19" cy="18" r="3.4"/></svg>Given</p><p>Open source, under the MIT license.</p><nav aria-label="More"><a href="https://github.com/vibesdotdev/given-lang">GitHub</a><a href="https://github.com/vibesdotdev/given-lang/blob/main/SPEC.md">The plan</a></nav></footer>
 </body>

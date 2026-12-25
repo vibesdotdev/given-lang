@@ -84,10 +84,27 @@ A build makes what the spec asks for: a website, a program, an image for a serve
 ## 6. You steer
 
 - **Given Studio** opens the app that was built. You click something, write a comment, and the comment becomes a change in the Given. You see that change, and then it builds again.
+  - The studio is a plugin, in `plugins/studio`, because Given doesn't know what a browser is. It opens in Vibes Desktop, as a Vessel plugin, and in an ordinary browser.
+  - It uses Given the way any program can, with `--json`, which is described below. What it knows about pointing at things stays in the studio.
 - You can always edit the Given yourself, or the code. Code you changed is yours: it is checked like any other, and AI leaves it alone until you say otherwise with `given take`.
 - You can link your own code as a piece from the start.
 - What you approved is kept for each piece, with its old versions, and you can go back. A piece is only built again when something it depends on changed.
 - Code that already exists can be turned into Given, by AI and checked the same way.
+
+### For programs that use Given
+
+With `--json`, every command writes one JSON object on each line, and nothing else, and reads answers as lines. A person's text is always in it too, so a program can show what it doesn't know.
+
+| Line | When |
+|---|---|
+| `{"say": "Trying 16 checks."}` | something to show |
+| `{"change": {"rewrite": [{"file", "line", "was", "now", "why"}], "new": [{"file", "text"}]}}` | how the Given files would change, before anything is written |
+| `{"question": "Is that what you mean?", "about": "change"}` | it waits for one line: `y` or `n`. `about` is `change`, `commands` or `other` |
+| `{"running": [{"name": "web", "at": "http://127.0.0.1:4310"}]}` | the app runs, and where |
+| `{"checks": {"right": 12, "wrong": [{"says", "why", "from": ["main.given:7"]}]}}` | after the checks were tried |
+| `{"end": "done"}` | always the last line: `done`, `stopped` with a `why`, or `asks` with the question only the person can answer in `why` |
+
+`given change 'words' --pointing-at 'what it was'` says, in plain words, what in the app somebody means. It is any text: a button, a line in a terminal, a moment in a game. Given hands it to the AI and doesn't look into it.
 
 ## 7. What a plugin is
 
@@ -115,7 +132,7 @@ A language or a framework usually has a starter.
 
 - Given is written in Blood and is one program to install.
 - Everything a person reads is simple, practical and human, also in the terminal.
-- What is thin, missing or not checked is said plainly.
+- What is thin, missing or not checked is said plainly, where somebody would run into it. The list of what is still to be made is the backlog, in GitHub's issues, and not a page for people who come to use Given.
 - Everything is tried before a pull request, not by it.
 
 ## 9. What is built first
