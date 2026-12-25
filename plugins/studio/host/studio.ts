@@ -35,9 +35,9 @@ const mayAsk = () => (alsoFrom ? [origin, alsoFrom] : [origin])
 const proxy = new Proxy(readFileSync(join(dist, 'point.js'), 'utf8'), mayAsk)
 const given: Given = new Given(realpathSync(folder), process.env.GIVEN_PROGRAM || 'given', changed, async (places) => {
   const all: Place[] = await Promise.all(places.map(async (p) => ({ ...p, page: await isPage(p.at) })))
-  // The same one as before, when it is still there.
+  // The same one as before, when it is still there. Otherwise where people start.
   const was = given.state.app.look
-  const look = (all.find((p) => p.page && p.name === was) ?? all.find((p) => p.page))?.name ?? ''
+  const look = (all.find((p) => p.page && p.name === was) ?? all.find((p) => p.page && p.opens) ?? all.find((p) => p.page))?.name ?? ''
   return { places: all, look, url: show(all, look) }
 })
 /** Points the proxy at one of the places. Its address in the studio, or nothing when there is no page. */

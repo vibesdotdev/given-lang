@@ -21,7 +21,7 @@ export class Given {
     private program: string,
     private changed: () => void,
     /** Finds out which places are pages, and shows the first. */
-    private started: (places: { name: string; at: string }[]) => Promise<{ places: Place[]; look: string; url: string }>,
+    private started: (places: { name: string; at: string; opens: boolean }[]) => Promise<{ places: Place[]; look: string; url: string }>,
   ) {
     this.state = { folder: basename(folder), app: { places: [], look: '', url: '', started: 0 }, work: null, waiting: [], done: [] }
   }
@@ -157,7 +157,7 @@ export class Given {
         w.checks = { right: Number(c.right) || 0, wrong: list(c.wrong).map((x) => ({ says: text(x.says), why: text(x.why), from: Array.isArray(x.from) ? x.from.map(String) : [], ...(x.shot ? { shot: text(x.shot) } : {}) })) } satisfies Checks
       }
       if (Array.isArray(o.running)) {
-        const places = list(o.running).map((p) => ({ name: text(p.name), at: text(p.at) }))
+        const places = list(o.running).map((p) => ({ name: text(p.name), at: text(p.at), opens: p.opens === true }))
         starting = this.started(places).then((app) => { this.state.app = { ...app, started: this.state.app.started + 1 } })
       }
       // What has a place of its own in the panel isn't said a second time there.

@@ -27,7 +27,7 @@ export interface Work {
   trouble?: { why: string; how: 'stopped' | 'gone' | 'by you' }
 }
 
-export interface Place { name: string; at: string; page: boolean }
+export interface Place { name: string; at: string; opens?: boolean; page: boolean }
 
 export interface State {
   folder: string
