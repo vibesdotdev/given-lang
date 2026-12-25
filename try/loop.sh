@@ -5,8 +5,21 @@
 set -eu
 given=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 ai=$(cd "$(dirname "$0")" && pwd)/ai.py
-at=$(mktemp -d); trap 'rm -rf "$at"' EXIT; cd "$at"
-watching() { ps -eo pid=,args= | grep -v grep | grep "given=[$]PPID" | grep -F "$(basename "$at")" | awk '{print $1}' | sort > "$1"; }
+at="$(mktemp -d)/it's here"; mkdir "$at" # a folder can have any name
+case "$(uname)" in
+  # Windows, in a shell that comes with other programs.
+  MINGW* | MSYS*) windows=1; at=$(cygpath -m "$at"); ai=$(cygpath -m "$ai"); given=$(cygpath -m "$given"); export PYTHONUTF8=1 MSYS=winsymlinks:nativestrict ;;
+  *) windows= ;;
+esac
+# Windows takes no folder away while somebody is in it, such as what stays a moment longer to end the rest.
+gone() { ended=$?; cd /; for i in 1 2 3 4 5 6; do rm -rf "$(dirname "$at")" 2>/dev/null && break; sleep 1; done; exit $ended; }
+trap gone EXIT; cd "$at"
+# Every program that runs, with its number and its words.
+programs() { if [ -n "$windows" ]; then powershell -NoProfile -Command 'Get-CimInstance Win32_Process | % { "$($_.ProcessId) $($_.CreationDate.Ticks) $($_.CommandLine)" }' | tr -d '\r'; else ps -eo pid=,args=; fi | grep -v grep; }
+# Windows soon gives a number to somebody else, so there it is looked up what is running, before asking if it still is.
+known() { [ -z "$windows" ] || programs | grep "^$1 " > "$at/known-$1" || no "$1 does not run at all"; }
+runs() { if [ -n "$windows" ]; then programs | grep -xFf "$at/known-$1"; else ps -o stat= -g "$1" | grep -qv '^ *Z'; fi; }
+watching() { programs | grep -E "given=[$]PPID|stop-after" | grep -F "$(basename "$(dirname "$at")")" | awk '{print $1}' | sort > "$1"; }
 if [ -z "${2:-}" ]; then
   watching "$at/watched"; bad=0; parts=
   for p in 1 2 3; do "$(dirname "$ai")/loop.sh" "$given" $p > "$at/part$p" 2>&1 & parts="$parts $!"; done
@@ -16,7 +29,7 @@ if [ -z "${2:-}" ]; then
   [ $bad = 1 ] || echo "ok: nothing of Given is left when it is done"
   exit $bad
 fi
-part=$2; mkdir "$at/tmp"; export TMPDIR="$at/tmp"
+part=$2; mkdir "$at/tmp"; export TMPDIR="$at/tmp" TEMP="$at/tmp" TMP="$at/tmp"
 # Ports below the ones that a system gives to whoever asks for any.
 export GIVEN_AI="python3 '$ai'" TRY_LOG="$at/asked" XDG_CONFIG_HOME="$at/settings"
 step() { echo "ok: $*"; }
@@ -46,7 +59,7 @@ said "Done. The app does what all 2 checks say."; said "that it is quick"; said 
 grep -q 'Who are you' main.given || no "the clearer sentence isn't in the file"
 [ "$(out/hello Ana)" = "Hello, Ana" ] || no "the app does something else"
 asked "checks hello,checks main,code hello,design,fix,judge,layout,spec,spec,tester,tester,tester again,"
-if ps -eo args= | grep -v grep | grep -qF "$at/.given/checking/logs"; then no "the app still runs after the build"; fi
+if programs | grep -qF "$at/.given/checking/logs"; then no "the app still runs after the build"; fi
 step "a line that was left out, a tester that breaks, a check that can't fail and wrong code are all put right"
 
 said "This takes about 8 to 17 questions to your AI, and"; said "That is a rough guess"; said "From here it is about"; said "12 questions to the AI, in 0 min"; said "The guess was 8 to 17"
@@ -54,6 +67,8 @@ step "it says about what it costs before it asks, and afterwards how it was"
 
 run 0 build --yes; asked ""; grep -qE "takes about|From here" "$at/said" && no "it guesses what nothing costs"
 step "building again asks nothing"
+for f in main hello; do cp $f.given $f.was; awk '{printf "%s\r\n", $0}' $f.was > $f.given; done; run 0 build --yes; asked ""; for f in main hello; do mv $f.was $f.given; done
+step "files with the line ends of Windows say the same as before"
 
 run 0 check ./hello.given --yes; said "Trying 1 check."
 (export TRY_SHAKY="$at/shaky" GIVEN_PASS=TRY_SHAKY; run 0 check --yes); said "went wrong once"; said "Ana is greeted"
@@ -83,11 +98,11 @@ step "a file that was taken away is written again"
 TRY_SLOWLY=60 GIVEN_PASS=TRY_SLOWLY "$given" check --yes >/dev/null 2>&1 & checking=$!
 until [ -s .given/checking/pids ] && [ -s .given/by ]; do sleep 0.1; done; app=$(head -1 .given/checking/pids)
 until [ -s .given/checking/logs/tester.pid ]; do sleep 0.1; done; tester=$(cat .given/checking/logs/tester.pid)
-run 1 build --yes; said "already at work"
+known "$app"; known "$tester"; run 1 build --yes; said "already at work"
 kill -9 $checking; wait $checking 2>/dev/null || true
-for i in 1 2 3 4 5 6 7 8; do kill -0 "$app" 2>/dev/null || break; sleep 0.5; done
-if kill -0 "$app" 2>/dev/null; then no "the app still runs after Given was interrupted"; fi
-if ps -eo pgid=,stat= | grep "^ *$tester " | grep -qv " Z"; then no "the tester still runs after Given was interrupted"; fi
+for i in 1 2 3 4 5 6 7 8; do runs "$app" || break; sleep 0.5; done
+if runs "$app"; then no "the app still runs after Given was interrupted"; fi
+if runs "$tester"; then no "the tester still runs after Given was interrupted"; fi
 step "only one at a time, and nothing is left running after an interruption"
 
 cp hello.given before; printf '\nIt is quick.\n' >> hello.given
@@ -97,7 +112,7 @@ step "it isn't right when the files say something newer than the app"
 
 python3 -m http.server 27113 --bind 127.0.0.1 >/dev/null 2>&1 & other=$!; sleep 0.5
 run 0 run; said "Another program uses port 27113"; [ "$(wc -l < .given/running/pids)" -ge 0 ] && [ -s .given/running/pids ] || no "it isn't running"
-kill $other; app=$(head -1 .given/running/pids); run 0 stop; if ps -o stat= -g "$app" | grep -qv "^ *Z"; then no "it is still running"; fi
+kill $other; app=$(head -1 .given/running/pids); known "$app"; run 0 stop; if runs "$app"; then no "it is still running"; fi
 given_port=$(cut -d" " -f3 .given/ports); run 0 run; grep -q "PORT_WAITS=$given_port" .given/running/vars || no "it has another port again"; run 0 stop
 step "it runs next to something that has its port, and stops"
 
@@ -223,10 +238,11 @@ printf '[build]\nquestions = 2\n' > given.config.toml; rm -rf .given checks give
 echo 'x = y' > given.config.toml; run 1 build --yes; said "line 1: I can't read y"
 step "what is wrong in the settings is said, and a limit on questions holds"
 printf "[ai.agent]\nacp = 'python3 \"%s\"'\nmodel = \"large\"\n[roles]\ndefault = \"agent\"\n" "$(dirname "$ai")/agent.py" > "$mine"; rm -f given.config.toml; rm -rf .given checks given.spec.json out
-export TRY_MODELS="$at/models"; before=$(ls "${TMPDIR:-/tmp}" | grep -c '^given-' || true)
+temp=$TMPDIR
+export TRY_MODELS="$at/models"; before=$(ls "$temp" | grep -c '^given-' || true)
 run 0 build --yes; said ", for 0.1"; [ "$(sort -u "$at/models")" = large ] || no "another model answered"; run 0 ai; said "(acp, large)"
-[ "$(ls "${TMPDIR:-/tmp}" | grep -c '^given-' || true)" = "$before" ] || no "it left folders behind"
-if ps -eo args= | grep -v grep | grep -qF "$(dirname "$ai")/agent.py"; then no "an agent still runs"; fi
+[ "$(ls "$temp" | grep -c '^given-' || true)" = "$before" ] || no "it left folders behind"
+if programs | grep -qF "$(dirname "$ai")/agent.py"; then no "an agent still runs"; fi
 sed -i.x 's/large/huge/' "$mine"; run 1 change --yes something else; said "It has: small, large"
 sed -i.x '/^model/d' "$mine"; (export TRY_SIGNED_OUT=1; run 1 change --yes something else); said "Authentication required. Start it yourself once"
 step "an agent that speaks ACP can be the AI, and gets no files and no terminal"
@@ -306,14 +322,17 @@ run 0 add hush --yes; cmp -s $H/colours.css plugins/hush/colours.css || no "the 
 echo '/* mine */' >> plugins/hush/colours.css; echo '/* theirs */' >> $H/colours.css; run 1 add hush --yes; said "was changed here"; grep -q mine plugins/hush/colours.css || no "what a person changed is gone"
 cp main.was main.given; run 0 remove hush --yes; [ ! -e plugins/hush ] && ! grep -q hush given.config.toml || no "it isn't gone"
 (cd ../shelf && git init -q . && git add -A && git -c user.name=t -c user.email=t@t commit -qm x && git tag v1)
-run 0 add "file://$(cd ../shelf && pwd)//hush#v1" --yes; [ -f plugins/hush/hush.given ] && [ ! -e plugins/hush/.git ] || no "it didn't come from git"
+# In a folder with a plain name, because on Windows git itself doesn't find another one by such an address.
+cp -R ../shelf "$(dirname "$at")/shelf"; shelf=$(cd "$(dirname "$at")/shelf" && pwd)
+run 0 add "file://$shelf//hush#v1" --yes; [ -f plugins/hush/hush.given ] && [ ! -e plugins/hush/.git ] || no "it didn't come from git"
 cp main.was main.given; run 0 remove hush --yes; run 1 add ../shelf --yes; said "is no plugin for Given"
 ln -s /etc/hostname $H/odd; run 1 add ../shelf/hush --yes; said "aren't files"; [ ! -e plugins/hush ] || no "a link got in"
 mv main.was main.given; rm -f given.config.toml; [ -f config.was ] && mv config.was given.config.toml; rm -rf .given checks given.spec.json out plugins ../shelf
 step "what others made can be put in, updated and taken out, and nothing comes or goes without a yes"
 
 # Questions and stops before a build, for whoever turned them on.
-fresh() { rm -rf .given checks given.spec.json out; printf '# hello\n\nIt says "Hello, Ana" to Ana.\n' > hello.given; }
+# What stays to watch an earlier Given can still write a file while they are taken away.
+fresh() { for i in 1 2 3; do rm -rf .given checks given.spec.json out 2>/dev/null && break; sleep 1; done; printf '# hello\n\nIt says "Hello, Ana" to Ana.\n' > hello.given; }
 cat > answer.py <<'PY'
 # Answers questions in words with what it was given, and says yes to the rest, or no to the one it was told.
 import json, subprocess, sys

@@ -27,10 +27,10 @@ for l in sys.stdin:
         no = ask("session/request_permission", {"sessionId": "s1", "toolCall": {"toolCallId": "1"}, "options": [{"optionId": "y", "name": "Yes", "kind": "allow_once"}, {"optionId": "n", "name": "No", "kind": "reject_once"}]})
         assert no["result"]["outcome"] == {"outcome": "selected", "optionId": "n"}, no
         assert "error" in ask("fs/read_text_file", {"sessionId": "s1", "path": "/etc/passwd"})
-        with open(os.environ["TRY_MODELS"], "a") as f: f.write(model + "\n")
+        with open(os.environ["TRY_MODELS"], "a", newline="\n") as f: f.write(model + "\n")
         for b in p["prompt"][1:]: assert (b["type"], b["mimeType"], b["data"]) == ("image", "image/png", "iVBORw0="), b
         if len(p["prompt"]) > 1:
-            with open(os.environ["TRY_MODELS"] + ".seen", "a") as f: f.write("a picture\n")
+            with open(os.environ["TRY_MODELS"] + ".seen", "a", newline="\n") as f: f.write("a picture\n")
         said = subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "ai.py")], input=p["prompt"][0]["text"] + "".join("\nPICTURE" for b in p["prompt"][1:]), capture_output=True, text=True).stdout
         update({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "I'll look. {"}})
         update({"sessionUpdate": "tool_call", "toolCallId": "2", "title": "looks"})

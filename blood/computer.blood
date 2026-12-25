@@ -1,0 +1,79 @@
+namespace given
+
+// What isn't the same on every computer. Windows brings no shell that reads the same commands as the others, so there Given looks
+// for one. And it has no groups of programs that can be ended together by a number, so there a second Given stays with whatever
+// was started: when that one ends, Windows ends all of it.
+
+fn on_windows() -> bool { std.os.target() is .Windows }
+/// The whole path of what is here, with "/" on every computer, so that it means the same in a command as in a program.
+fn whole_path(path: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } { slashes(std.sys.Fs.resolve(path)?) }
+fn slashes(path: str) -> str { if on_windows() { path.replace("\\", "/") } else { path.clone() } }
+/// A path from the folder of an app, which is written the same everywhere.
+fn tidy(path: str) -> str { std.path.normalize_in(.Posix, slashes(path)) }
+fn home() -> str needs { std.sys.Env } { slashes(std.sys.Env.var("HOME") ?? std.sys.Env.var("USERPROFILE") ?? ".") }
+/// Given itself, as a command.
+fn own_program() -> str needs { std.sys.Process } fails { std.sys.IoError } { slashes(std.sys.Process.self_path()?) }
+
+const NO_SHELL: str = "Given runs commands with a shell that is called \"sh\", and Windows doesn't bring one. Git for Windows has it: install that, open a new window, and do this again."
+/// The shell. On Windows it is in the PATH, or in a folder "bin" next to one that is.
+fn the_shell() -> Option<str> needs { std.sys.Env, std.sys.Fs } {
+    if !on_windows() { return .Some("sh") }
+    let all = (std.sys.Env.var("PATH") ?? "").split(";").map { d => slashes(d.trim()) }.filter { d => !d.is_empty() }
+    for end in ["sh.exe", "../bin/sh.exe"] { for d in all { if std.sys.Fs.exists("$d/$end") ?? false { return .Some(slashes(std.path.normalize("$d/$end"))) } } }
+    .None
+}
+
+/// Holds a file for as long as this program runs, however it ends. Not when somebody else holds it.
+fn held_for_good(path: str) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fd = std.sys.Fs.open(path, std.sys.OpenHow.ReadWriteCreateNoFollow)?
+    if locked(fd) { std.os.into_raw(move fd); true } else { std.sys.Fs.close_quiet(move fd); false }
+}
+priv fn locked(fd: std.os.Fd) -> bool needs { std.sys.Fs } { try { std.sys.Fs.lock(fd, std.os.FlockMode.ExclusiveNonBlocking)?; true } catch { std.sys.IoError { .. } => false } }
+/// Does a program that runs now hold this file?
+fn is_held_by_one(path: str) -> bool needs { std.sys.Fs } {
+    try {
+        if !std.sys.Fs.exists(path)? { return false }
+        let fd = std.sys.Fs.open(path, std.sys.OpenHow.ReadWriteCreateNoFollow)?
+        let free = locked(fd)
+        std.sys.Fs.close_quiet(move fd)
+        !free
+    } catch { std.sys.IoError { .. } => false }
+}
+
+/// On Windows: starts another Given that goes on after this one, for `words`. Its number.
+fn start_own(words: Vec<str>, cwd: str, vars: Option<Vec<str>>) -> u32 needs { std.sys.Process } fails { std.sys.IoError } {
+    let c = own(words, cwd, vars)?
+    let child = std.sys.spawn_io(c, std.sys.SpawnOptions { stdin: .Null, stdout: .Null, stderr: .Null, own_group: false, reset_sigpipe: true, detached: true })?
+    match std.sys.IoChild.detach(move child) { .Ok { value } => value, .Err { error } => { let std.sys.IoDetachError { child, error: _ } = move error; std.sys.IoChild.abort(move child); 0u32 } }
+}
+priv fn own(words: Vec<str>, cwd: str, vars: Option<Vec<str>>) -> std.sys.Command needs { std.sys.Process } fails { std.sys.IoError } {
+    let c = std.sys.command(own_program()?)
+    c.args = words.clone()
+    c.cwd = cwd.clone()
+    c.env = vars.clone()
+    c
+}
+/// On Windows: what stays with a command of an app, in its folder and with its variables. Whoever ends this ends all of it.
+fn stay_with(log: str, script: str) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    if !held_for_good("$log.held")? { return 1 }
+    let child = std.sys.spawn_io(shell(script, "", .None, 0), std.sys.SpawnOptions { stdin: .Null, stdout: .File { path: log.clone() }, stderr: .File { path: "$log.err" }, own_group: true, reset_sigpipe: true })?
+    let ended = std.sys.IoChild.close_exit(move child)?
+    if (ended == std.sys.Exit.Code { code: 0 }) { 0 } else { 1 }
+}
+/// On Windows: ends what stays with a command, and waits until it is gone. A number that is somebody else's by now is left alone.
+fn end_own(log: str, pid: u64) needs { std.sys.Fs, std.sys.Process, std.sys.Clock } {
+    if !is_held_by_one("$log.held") { return }
+    try { std.sys.Process.kill(pid, 9)? } catch { std.os.Errno { .. } => {} }
+    for _i in 0..100 { if !is_held_by_one("$log.held") { break }; std.sys.Clock.sleep(std.time.millis(100)) }
+}
+test "a file that is held is held until it is let go" {
+    provide { std.sys.Host } {
+        let at = "${std.sys.temp_dir()}/given-held-${std.sys.Clock.now()}"
+        assert !is_held_by_one(at)
+        assert held_for_good(at)?
+        assert is_held_by_one(at)
+        assert !held_for_good(at)?
+        std.sys.Fs.remove(at) ?? ()
+    }
+}
+test "a path means the same on every computer" { assert tidy("front-end/../server/./add.given") == "server/add.given" }

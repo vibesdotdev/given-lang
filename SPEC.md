@@ -89,6 +89,15 @@ The same words always make the same spec. It is kept, so what didn't change isn'
 
 A build makes what the spec asks for: a website, a program, an image for a server, or several of those. `given run` starts it on your computer with everything it needs.
 
+### On Windows
+
+Given is a program of Windows itself there, and does the same as elsewhere. What is different:
+
+- The commands of an app are run with `sh` there too, so that one project works for people on different computers. Windows brings none, so Given takes the one it finds in the PATH, or in a folder `bin` next to one that is there: Git for Windows has it. Without one, Given says so and starts nothing.
+- Whoever lays out a project is told what a command has to do to work there, such as a `.cmd` file next to a script.
+- Windows can't end a group of programs by its number. So each command that stays running has a second Given that stays with it, and when that one ends, Windows ends everything it started. Another one waits for a `given build` that is interrupted, and ends the app that was being checked.
+- A line end of Windows in a file is no change to it.
+
 ## 6. You steer
 
 - **Given Studio** opens the app that was built. You click something, write a comment, and the comment becomes a change in the Given. You see that change, and then it builds again.

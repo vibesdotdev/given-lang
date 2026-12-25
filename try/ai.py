@@ -1,13 +1,20 @@
 #!/usr/bin/env python3
 """Stands in for an AI, so that all of Given can be tried in seconds and for nothing: it reads a question and writes the answer
 that somebody would give who builds a command that greets. It makes the mistakes that Given has to deal with."""
-import json, os, re, sys
+import json, os, re, sys, time
+if os.name == "nt":
+    for f in (sys.stdin, sys.stdout): f.reconfigure(encoding="utf-8")
 
 asked = sys.stdin.read()
 log = os.environ.get("TRY_LOG")
 def note(what):
     if log:
-        with open(log, "a") as f: f.write(what + "\n")
+        # Two that write at the same moment lose a line on Windows.
+        while os.name == "nt":
+            try: os.close(os.open(log + ".busy", os.O_CREAT | os.O_EXCL)); break
+            except OSError: time.sleep(0.01)
+        with open(log, "a", newline="\n") as f: f.write(what + "\n")
+        if os.name == "nt": os.remove(log + ".busy")
 LINKED = re.findall(r"^LINKED ([^\n,]+)", asked, re.M)
 seen = [os.path.basename(a) for a in sys.argv[1:] if not a.startswith("-")]
 if LINKED: note(f"linked {','.join(sorted(LINKED))}" + (f" looking at {','.join(seen)}" if seen else " blind" if "You can't see these pictures" in asked else ""))
@@ -71,7 +78,7 @@ for c in run["checks"]:
     r = {"id": c["id"], "ok": True}
     if c.get("look"): r["shot"] = "shot 1.txt"; open(os.path.join(os.path.dirname(os.environ["GIVEN_RESULTS"]), r["shot"]), "w").write("Hello!" if open(os.environ["GIVEN_DATA"] + "/starts").read().count("started") < 2 else "full")
     for s in c["steps"]:
-        got = "yes" if os.environ.get("GIVEN_NOTHING") else subprocess.run([at] + s["run"], capture_output=True, text=True).stdout.strip()
+        got = "yes" if os.environ.get("GIVEN_NOTHING") else subprocess.run((["sh"] if os.name == "nt" else []) + [at] + s["run"], capture_output=True, text=True).stdout.strip()
         if s.get("prints") is not None and got != s["prints"]: r = {"id": c["id"], "ok": False, "step": s, "why": f"it said {got}"}; break
     shaky = os.environ.get("TRY_SHAKY")
     if shaky and not os.path.exists(shaky): open(shaky, "w"); r = {"id": c["id"], "ok": False, "why": "only this once"}

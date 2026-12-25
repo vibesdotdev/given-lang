@@ -1,4 +1,4 @@
-# Every push: the code, its tests, and the whole of Given from sentences to a checked app, on Linux and on a Mac.
+# Every push: the code, its tests, and the whole of Given from sentences to a checked app, on Linux, on a Mac and on Windows.
 name: CI
 on:
   push:
@@ -33,6 +33,35 @@ jobs:
       - run: try/loop.sh dist/${{ matrix.name }}/given
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: { name: 'given-${{ matrix.name }}', path: 'dist/given-${{ matrix.name }}.tar.gz', if-no-files-found: error }
+
+  # Blood makes the parts of a program for Windows on Linux, and there they become one.
+  windows-parts:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - run: .github/install-blood.sh
+      - run: .github/build-binary.sh windows-x64
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with: { name: windows-x64-parts, path: dist, if-no-files-found: error, retention-days: 1 }
+  windows:
+    name: windows-x64
+    needs: windows-parts
+    runs-on: windows-2025
+    timeout-minutes: 20
+    defaults: { run: { shell: bash } }
+    steps:
+      - run: git config --global core.autocrlf false # only for getting this: what is tried has to do with either
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - run: git config --global --unset core.autocrlf
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: { name: windows-x64-parts, path: dist }
+      - run: .github/build-binary.sh windows-x64
+      - run: try/loop.sh dist/windows-x64/given.exe
+      - run: try/install.sh dist
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with: { name: given-windows-x64, path: dist/given-windows-x64.tar.gz, if-no-files-found: error }
 
   # The plugins. What they need is theirs, and no part of Given.
   studio:
