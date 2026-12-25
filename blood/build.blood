@@ -189,6 +189,7 @@ fn build(root: str, how: How) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Pro
         let h = hash_of("${rests_on(s.spec, q.0)}${text(s.tester.v, "steps")}")
         if (s.pieces.lookup("checks ${q.0}") ?? "") == h { for c in old_checks { if text(c, "piece") == q.0 { s.checks.push(c.clone()) } }; continue }
         s.pieces.insert("checks ${q.0}", h)
+        s.cannot.retain { c => text(c, "piece") != q.0 }
         checking.push(q.clone())
     }
     if !writing.is_empty() { tell("Writing ${writing.len()} pieces at the same time: ${std.text.join(writing.map { w => w.0.clone() }, ", ")}.") }
@@ -234,7 +235,7 @@ fn State.weed(mut s: State, r: Running, mut ai: Ai) needs { std.sys.Env, std.sys
     }
 }
 priv fn State.leave_out(mut s: State, id: str, why: str) {
-    for c in s.checks { if text(c, "id") == id { if json_in("{\"says\":${quoted("${text(c, "says")} ($why)")},\"from\":${quoted_list(texts(c, "from"))}}") is .Some(v) { s.cannot.push(v) } } }
+    for c in s.checks { if text(c, "id") == id { if json_in("{\"piece\":${quoted(text(c, "piece"))},\"says\":${quoted("${text(c, "says")} ($why)")},\"from\":${quoted_list(texts(c, "from"))}}") is .Some(v) { s.cannot.push(v) } } }
     s.checks.retain { c => text(c, "id") != id }
 }
 
@@ -397,7 +398,11 @@ fn State.report(s: State, left: Vec<std.json.Value>, asked: u64, seconds: u64) -
         tell("$ok checks are right, and ${left.len()} are not. I couldn't get these right:")
         for x in left { for c in s.checks { if text(c, "id") == text(x, "id") { tell("  - ${text(c, "says")}\n    ${text(x, "why")}${if has(x, "shot") { "\n    .given/tried/${text(x, "shot")}" } else { "" }}\n    ${std.text.join(texts(c, "from"), ", ")}") } } }
     }
-    if !s.cannot.is_empty() { tell("\nNot checked, because I can't try it:"); for c in s.cannot { tell("  - ${text(c, "says")}") } }
+    if !s.cannot.is_empty() { tell("\nNot checked, because I can't try it:"); 
+        // Several pieces can say the same about one sentence. Once is enough.
+        let about: Vec<str> = []
+        for c in s.cannot { let from = std.text.join(texts(c, "from"), " "); if about.contains(from) { continue }; about.push(from); tell("  - ${text(c, "says")}") }
+    }
     let look = list(s.spec, "to_look_at")
     if !look.is_empty() { tell("\nOnly you can say if this is right:"); for l in look { tell("  - ${text(l, "says")}") } }
     tell("\nThe code is in out/. To see the app: given run")

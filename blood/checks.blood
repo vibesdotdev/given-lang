@@ -91,7 +91,7 @@ fn checks_in(id: str, answer: str, mut cannot: Vec<std.json.Value>) -> Option<Ve
         let steps = std.text.join(list(c, "steps").map { s => encoded(s) }, ",")
         out.push(json_in("{\"id\":${quoted("$id/${text(c, "id")}")},\"piece\":${quoted(id)},\"says\":${quoted(text(c, "says"))},\"from\":${quoted_list(texts(c, "from"))},\"steps\":[$steps]}") ?? continue)
     }
-    for c in list(v, "cannot") { cannot.push(c.clone()) }
+    for c in list(v, "cannot") { cannot.push(json_in("{\"piece\":${quoted(id)},\"says\":${quoted(text(c, "says"))},\"from\":${quoted_list(texts(c, "from"))}}") ?? continue) }
     .Some(out)
 }
 fn quoted_list(all: Vec<str>) -> str { "[${std.text.join(all.map { x => quoted(x) }, ",")}]" }
