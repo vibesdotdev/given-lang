@@ -217,6 +217,7 @@ fn build(root: str, how: How) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Pro
 
 /// A check that an app which does nothing passes shows nothing. It is made again once, and then left out, which is said.
 fn State.weed(mut s: State, r: Running, mut ai: Ai) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+    tell("Trying the checks on an app that does nothing, to see that they can fail.")
     for turn in 0..2 {
         let v = s.tried(r, true, mut ai)?
         let bad: Vec<(str, str)> = []
@@ -225,6 +226,7 @@ fn State.weed(mut s: State, r: Running, mut ai: Ai) needs { std.sys.Env, std.sys
             if text(x, "unusable") == "true" { bad.push((text(x, "id"), text(x, "why"))) }
         }
         if bad.is_empty() { return }
+        tell("${bad.len()} of ${s.checks.len()} checks can't fail, so they show nothing. ${if turn == 0 { "Making them again." } else { "Leaving them out." }}")
         if turn == 0 { s.judge(bad, mut ai)?; continue }
         for b in bad { s.leave_out(b.0, "I found no way to check this that could also fail") }
     }
@@ -234,29 +236,50 @@ priv fn State.leave_out(mut s: State, id: str, why: str) {
     s.checks.retain { c => text(c, "id") != id }
 }
 
-const JUDGE_HOW: str = r##"Somebody says that this check is wrong. You decide, and you go by nothing but the spec. Whoever says so may be mistaken, or may want to get rid of a check that their code can't pass. A check is wrong only if an app that does everything the spec says could fail it, if it can't fail at all, or if it can't be done.
+const JUDGE_HOW: str = r##"Somebody says that these checks are wrong. You decide about each, and you go by nothing but the spec. Whoever says so may be mistaken, or may want to get rid of a check that their code can't pass. A check is wrong only if an app that does everything the spec says could fail it, if it can't fail at all, or if it can't be done.
 
-Answer with JSON: { "right": true or false, "why": "one plain sentence", "check": the same check put right, with the same "id"; or null if the spec says nothing that could be checked here. Only when it is not right,
-  "tester": "when the check is right, and the steps are not done as they are described: what the tester has to do differently. Otherwise empty" }"##
-/// Each of these checks, looked at by somebody who has only the spec.
+Answer with JSON: { "answers": [{
+  "id": "of the check",
+  "right": true or false,
+  "why": "one plain sentence",
+  "check": the same check put right, with the same "id"; or null if the spec says nothing that could be checked here. Only when it is not right
+}],
+  "tester": "when checks are right, and their steps are not done as they are described: what the tester has to do differently. Otherwise empty" }
+Every check that you are given has an answer."##
+/// Checks that somebody finds wrong, looked at by somebody who has only the spec. As many together as can be thought about at once.
 fn State.judge(mut s: State, claims: Vec<(str, str)>, mut ai: Ai) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     let qs: Vec<Question> = []
+    let shown: Vec<str> = []
     let ids: Vec<str> = []
-    let tester: Vec<str> = []
-    for c in claims {
-        for x in s.checks { if text(x, "id") == c.0 && !ids.contains(c.0) { ids.push(c.0.clone()); qs.push(Question { to: "the check ${c.0}", system: CHECK_SYSTEM.clone(), asks: "$JUDGE_HOW\n\nHow checks are written:\n$CHECK_HOW\n\nThe steps:\n${text(s.tester.v, "steps")}\n\nThe spec:\n${encoded(s.spec)}\n\nThe check:\n${encoded(x)}\n\nWhat is said against it:\n${c.1}" }) } }
+    let reasons: Vec<str> = []
+    for c in claims { for x in s.checks { if text(x, "id") == c.0 && !ids.contains(c.0) {
+        ids.push(c.0.clone())
+        // The same reason for many is said once.
+        let n = reasons.len()
+        for i in 0..reasons.len() { if reasons[i] == c.1 { n = i } }
+        if n == reasons.len() { reasons.push(c.1.clone()) }
+        shown.push("${encoded(x)}\nAgainst it: ${if n + 1 == reasons.len() { c.1.clone() } else { "the same as above: ${cut(c.1, 0, 80)}…" }}")
+    } } }
+    let i: u64 = 0
+    while i < shown.len() {
+        let some: Vec<str> = []
+        while i < shown.len() && some.len() < 20 { some.push(shown[i].clone()); i += 1 }
+        qs.push(Question { to: "the checks", system: CHECK_SYSTEM.clone(), asks: "$JUDGE_HOW\n\nHow checks are written:\n$CHECK_HOW\n\nThe steps:\n${text(s.tester.v, "steps")}\n\nThe spec:\n${encoded(s.spec)}\n\nThe checks, and what is said against them:\n\n${std.text.join(some, "\n\n")}" })
     }
-    let said = ai.ask_all(qs)?
-    for i in 0..ids.len() {
-        let v = json_in(said[i]) ?? continue
-        if !text(v, "tester").is_empty() { tester.push("In the check ${ids[i]}: ${text(v, "tester")}\nWhat was said about it: ${claims[i].1}") }
-        if text(v, "right") == "true" { continue }
-        let new: Option<std.json.Value> = .None
-        if at(v, "check") is .Some(c) { if !list(c, "steps").is_empty() {
-            let steps = std.text.join(list(c, "steps").map { x => encoded(x) }, ",")
-            for o in s.checks { if text(o, "id") == ids[i] { new = json_in("{\"id\":${quoted(ids[i])},\"piece\":${quoted(text(o, "piece"))},\"says\":${quoted(text(c, "says"))},\"from\":${quoted_list(texts(o, "from"))},\"steps\":[$steps]}") } }
-        } }
-        if new is .Some(c) { s.checks = s.checks.map { o => if text(o, "id") == ids[i] { c.clone() } else { o.clone() } } } else { s.leave_out(ids[i], text(v, "why")) }
+    let tester: Vec<str> = []
+    for said in ai.ask_all(qs)? {
+        let v = json_in(said) ?? continue
+        if !text(v, "tester").is_empty() { tester.push(text(v, "tester")) }
+        for a in list(v, "answers") {
+            let id = text(a, "id")
+            if text(a, "right") == "true" || !ids.contains(id) { continue }
+            let new: Option<std.json.Value> = .None
+            if at(a, "check") is .Some(c) { if !list(c, "steps").is_empty() {
+                let steps = std.text.join(list(c, "steps").map { x => encoded(x) }, ",")
+                for o in s.checks { if text(o, "id") == id { new = json_in("{\"id\":${quoted(id)},\"piece\":${quoted(text(o, "piece"))},\"says\":${quoted(text(c, "says"))},\"from\":${quoted_list(texts(o, "from"))},\"steps\":[$steps]}") } }
+            } }
+            if new is .Some(c) { s.checks = s.checks.map { o => if text(o, "id") == id { c.clone() } else { o.clone() } } } else { s.leave_out(id, text(a, "why")) }
+        }
     }
     if !tester.is_empty() { tell("The tester does something wrong. Putting that right."); s.fix_tester(std.text.join(tester, "\n\n"), mut ai)? }
 }
@@ -266,6 +289,7 @@ const FIX_HOW: str = r##"The app was built and tried, and this went wrong. Find 
 Answer with every file that has to be different, each written out in full. You can also add a file. If you are sure that a check asks for something that the spec doesn't say, or that is not how the spec says it, then leave the code right and add this file. Somebody who goes by the spec alone decides about it. Say it there as well when the check is right, and the tester does it wrong:
 === FILE wrong-checks.json
 { "wrong": [{ "id": "the id of the check", "why": "what in the spec it goes against, or what the tester does wrong" }] }
+When many checks fail because the tester does one thing wrong, name only one of them.
 If the layout itself is wrong, such as a command or a port, answer with the whole file plan.json as well."##
 
 /// Tries the checks. When it is the tester that doesn't work, whoever made it puts it right.

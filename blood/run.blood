@@ -43,6 +43,7 @@ fn running(root: str, layout: std.json.Value, checking: bool) -> Running needs {
     let vars: Vec<str> = []
     for n in "$ORDINARY ${std.sys.Env.var("GIVEN_PASS") ?? ""}".split(" ") { if std.sys.Env.var(n) is .Some(v) { vars.push("$n=$v") } }
     vars.push("GIVEN_DATA=$at/data")
+    vars.push("GIVEN_ROOT=$whole/out")
     vars.push("GIVEN_NAME=given-${cut(hash_of(whole), 0, 8)}${if checking { "-check" } else { "" }}")
     vars.push("GIVEN_SECRET=${std.sys.Fs.read_text(kept) ?? ""}")
     let r = Running { root: whole, layout: layout.clone(), checking, at, vars, ports: [] }

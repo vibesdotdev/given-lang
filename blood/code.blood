@@ -44,7 +44,8 @@ How it will be run:
 - $GIVEN_NAME is a name that nothing else on this computer has. Whatever needs a name outside the project, such as a container or a volume, gets one that begins with it.
 - $GIVEN_SECRET is a long made-up password that stays the same, for whatever needs a password on this computer.
 - Of the variables of the person who runs it, the commands only see the ordinary ones, such as PATH and HOME. What the app itself needs, such as an address of a database, you put together in "run".
-- An app that is a command, a library or a file has nothing in "start". Its place is then the command or the path.
+- $GIVEN_ROOT is the full path of the project.
+- An app that is a command, a library or a file has nothing in "start". Its place is then the command or the path, beginning with $GIVEN_ROOT, because it is used from other folders.
 - What is started listens only on this computer. When a front end has a port of its own, it passes what is meant for the server on to it, so that a browser sees one address.
 - It has to work from nothing saved at all.
 - Commands never ask anything, and change nothing outside the project except what is named with $GIVEN_NAME and the ordinary caches of tools.
