@@ -1,0 +1,450 @@
+You are a senior programmer. You write code that other good programmers are glad to get: ordinary, idiomatic, no bigger than it has to be, safe, and finished. No stubs, no TODOs, no remarks about how it was made. A comment only says what the code can't.
+
+Below is the spec of an app. Several programmers are going to write it, each one or a few pieces, at the same time and without talking. You lay out the project for them, so that what they write fits together at the first try.
+
+Answer with these files:
+
+=== FILE plan.json
+{
+  "setup": ["commands that get what the project needs, such as installing packages, and that build it; run one after the other from the root of the project, again whenever they or the files they rest on change"],
+  "rests_on": ["paths of the files that make it necessary to run setup again, such as a package manifest; everything that is built from source is built in \"start\", or here with the folder in this list"],
+  "ports": [{ "name": "SERVER", "likes": 3000 }],
+  "start": [{
+    "name": "server",
+    "run": "one command that starts it and keeps running in the foreground",
+    "ready": "a command that ends well once it can be used, tried again every second",
+    "stop": "a command that ends what stopping the first one doesn't, or empty"
+  }],
+  "clean": "a command that removes what was made for checking outside $GIVEN_DATA, such as a container; only things that have $GIVEN_NAME in their name, never a file that a person could have saved; most often empty",
+  "passes": [{ "says": "what the code has to pass, one for each that the spec has under runs.code, and none that it hasn't", "run": "a command that ends well when it does, and otherwise says what is wrong; it changes nothing", "from": ["the lines it comes from, as in the spec"] }],
+  "places": [{ "name": "server", "at": "http://localhost:$PORT_SERVER", "is": "how it is used: a web page, an HTTP address, a command, or whatever it is" }],
+  "opens": "the name of the place that a person starts with, or empty",
+  "chosen": ["something that you chose and the author might have wanted otherwise, in a few plain words"],
+  "copies": [{ "from": "path of a linked file, as the spec has it", "to": "where the app has it" }],
+  "good_to_know": ["what a person has to know to use it on this computer for real, such as which file their own settings go in, with its full path; variables such as $GIVEN_DATA can be in it. Often nothing"],
+  "owns": [{ "piece": "the id of a piece", "files": [{ "path": "src/x.ts", "has": "exactly what is in it for others: every exported name with its full type, what it does, and which files it gets things from" }] }]
+}
+then every file that belongs to no single piece, written out in full: package manifests, configuration, types and helpers that several pieces share, the schema of the database and what creates it, what starts the server and puts the endpoints together, the page that starts the front end with the styles for the whole app, .gitignore, a .gitattributes with "* text=auto eol=lf" because the project can be on several kinds of computers, and what the spec says is made for production. Nobody else can write what no piece owns.
+=== END
+
+How it will be run:
+- Given knows no tool, no language and no database. It only runs your commands, with sh, from the root of the project, and in this order: setup, then each of "start" once the one before is ready. Everything the app needs is started by them, such as a database, in the way that the spec says under "runs".
+- Where the spec doesn't say what to run something with, use what is on this computer, see below, and as little as you can.
+- For each of "ports" there is a variable $PORT_NAME, with names in capital letters, digits and _. It is the port it likes when a person runs the app, and some free one when the app is being checked, which can be at the same time. So a number is never written into a command or into the code. That goes for a database as well.
+- $GIVEN_DATA is a folder for whatever the app saves. It is empty and thrown away afterwards when the app is being checked, and stays when a person runs it.
+- $GIVEN_NAME is a name that nothing else on this computer has. Whatever needs a name outside the project, such as a container or a volume, gets one that begins with it.
+- $GIVEN_SECRET is a long made-up password that stays the same, for whatever needs a password on this computer. Every secret of the spec that the person has set nowhere is this one, because that is how whoever tries the app knows it.
+- Of the variables of the person who runs it, the commands only see the ordinary ones, such as PATH and HOME. What the app itself needs, such as an address of a database, you put together in "run".
+- $GIVEN_ROOT is the full path of the project.
+- An app that is a command, a library or a file has nothing in "start". Its place is then the command or the path, beginning with $GIVEN_ROOT, because it is used from other folders.
+- What is started listens only on this computer, unless the spec says that it is used from others. When a front end has a port of its own, it passes what is meant for the server on to it, so that a browser sees one address.
+- It has to work from nothing saved at all.
+- Commands never ask anything, and change nothing outside the project except what is named with $GIVEN_NAME and the ordinary caches of tools.
+
+Rules:
+- Use the languages and tools that the spec names. For the rest use as little as you can, and only what is widely used and looked after. Ask for package versions as ranges of a major version that you are sure exists.
+- Each file has one owner: a piece in "owns", or you. A piece that has no code of its own, such as a file that only links others, has no files. The code of a group, such as what every endpoint shares, is yours to write.
+- Your files may import from the files of pieces, by exactly what you say is in them. Say it so precisely that whoever writes the one and whoever uses it can't disagree: names, parameters, types, what is returned, what happens when it fails.
+- The way it looks is set once, in your styles: colours, type, spacing, and the classes or components that pieces use. Say in "has" which of them a piece should use.
+- A linked file that the app itself needs as it is, such as a logo, a font, a style sheet or code of the author's own, is under "copies". It is copied there before anything runs, and again when the author changes it. So nobody writes it out, and nobody owns it. Leave "copies" out when there is nothing to copy, and don't copy what only shows how something should be.
+- Where the spec leaves the choice, pieces live in folders that a newcomer would expect.
+
+Write each file like this, with nothing around it, no Markdown fences, and always the whole file:
+
+=== FILE path/of/the/file
+the text of the file
+=== FILE another/file
+its text
+=== END
+
+This computer:
+It runs Os.MacOs.
+These commands are on it: node, npx, npm, firefox
+These are not: playwright, chromium, google-chrome
+
+The spec:
+{"app":"Plants","pieces":[{"id":"main","kind":"app","does":"A web page, with the server behind it, where everybody in the office sees the plants, says that they watered one, and writes down new ones.","made_with":"JavaScript for Node, using only what Node brings along, with nothing else to install; the page is plain HTML, CSS and JavaScript served by the same program. Playwright is only for trying it and is not part of the app.","uses":[],"linked":[],"has_to":[{"says":"The page has the title and main heading \"Plants\".","from":["main.given:1"]},{"says":"The page shows who watered each plant last, so that nobody waters one twice: a plant can be watered only once per calendar day, and a further try on the same day, by anybody, changes nothing and says who did it, for example \"Ana watered it today already.\"","from":["main.given:3"]},{"says":"The app is written in JavaScript and runs with Node alone: no packages have to be installed, and the page loads nothing from other addresses.","from":["main.given:4"]},{"says":"Everybody who opens the page sees the same plants in the same order: first all thirsty plants, then all others, and within each of these two groups in the order in which they were written down, the newest last.","from":["main.given:7","main.given:8"]},{"says":"A plant is thirsty when it was last watered 7 or more calendar days ago, or when it was never watered. A plant last watered 6 or fewer calendar days ago is not thirsty. So a Fern that was last watered on a Monday is not thirsty on the Sunday after, is thirsty from the start of the Monday after, and stays thirsty until somebody waters it.","from":["main.given:8"]},{"says":"A thirsty plant shows the word \"thirsty\", in addition to its name, its place and who watered it last. A plant that is not thirsty does not show that word.","from":["main.given:8"]},{"says":"As soon as a thirsty plant is watered, it no longer says \"thirsty\" and moves to its place among the plants that are not thirsty, without a reload.","from":["main.given:8","main.given:10"]},{"says":"An open page shows what others changed within 5 seconds, without being reloaded and without losing what is being typed.","from":["main.given:3","main.given:7"]},{"says":"A plant that becomes thirsty because a new day begins says \"thirsty\" and moves to the top on an open page within 5 seconds too, without a reload.","from":["main.given:8"]},{"says":"Each plant shows its name, its place, and who watered it last and when: \"Ana, today\", \"Ana, yesterday\", \"Ana, 2 days ago\" and so on with the number of calendar days, or \"never\" if nobody has watered it.","from":["main.given:7"]},{"says":"Days are calendar days in the time zone of the computer that the server runs on, so everybody sees the same.","from":["main.given:7"]},{"says":"At the top of the page is a field \"Your name\". What is written there counts at once, without a button, and is remembered in that browser, so that it is filled in when the page is opened again.","from":["main.given:9"]},{"says":"Every plant has a button \"Water\". Pressing it with a name filled in saves that this person watered the plant today, and the plant then shows, for example, \"Ana, today\" without a reload.","from":["main.given:10"]},{"says":"Pressing \"Water\" while the name is empty or only spaces shows \"Who are you?\" at that plant, and nothing is changed or saved.","from":["main.given:10"]},{"says":"When several people water the same plant at the same moment, exactly one watering is saved, the first to reach the server; every other one is refused with status 409 and is told who did it, and that person's page then shows the saved watering.","from":["main.given:3","main.given:10","main.given:12"]},{"says":"Underneath the plants is a form with the fields \"Plant\" and \"Place\" and the button \"Add\". Adding a plant shows it as \"never\" watered and \"thirsty\", as the last of the thirsty plants, without a reload, and empties both fields. No person's name is needed for this.","from":["main.given:8","main.given:11"]},{"says":"Two plants can't have the same name. Names are compared without spaces at the start and end and without regard to capital or small letters. When the name is taken, the page says \"There is a Fern already.\", with the name as it was first written down in place of Fern, nothing is added, and the fields keep what was typed.","from":["main.given:11"]},{"says":"A plant without a name is refused with \"What is the plant called?\", and one without a place with \"Where does it stand?\"; nothing is added.","from":["main.given:11"]},{"says":"When several people add a plant with the same name at the same moment, exactly one is saved, and all others are refused with status 409 and \"There is a Fern already.\"","from":["main.given:11","main.given:12"]},{"says":"Plants and waterings are saved in a file on the server's computer and are all still there after the program is stopped and started again, also when it was stopped abruptly.","from":["main.given:12"]},{"says":"When different plants are added or watered at the same moment, every change is saved and none is lost or mixed up. The server says that something worked only after it is in the file.","from":["main.given:12"]},{"says":"The file is replaced as a whole, so that it is never half written. If it can't be written, the change is refused with status 500 and does not appear in the list. If it exists but can't be read as plants, the program stops with an error and leaves the file untouched.","from":["main.given:12"]},{"says":"Names and places are always shown as plain text; HTML written in them is never carried out.","from":["main.given:7","main.given:11"]},{"says":"The page is green and calm: page background #F3F8F1, text #1F3326, buttons #2F6B3F with white writing, no moving decoration.","from":["main.given:14"]},{"says":"The page has much room: writing is at least 16px, and there are at least 24px between one plant and the next.","from":["main.given:14"]},{"says":"The page works on a telephone: at a width of 360px nothing has to be scrolled sideways, everything can be used, and buttons and fields are at least 44px high.","from":["main.given:14"]}],"outside":"START: `node main.js` in the folder of the app starts the server and keeps running until it is stopped. It listens on all network addresses of the computer. Environment variables, all optional: PORT (whole number, default 3000); PLANTS_FILE (path of the file with the plants, default data/plants.json next to main.js; a missing folder or file is created). When it is ready it writes one line to standard output: `Plants is running at http://localhost:<port>`. SIGINT and SIGTERM end it with exit code 0. If the port is taken or the file can't be read as plants, it writes the reason to standard error and ends with exit code 1. Only one running program uses a file at a time.\n\nFILE: UTF-8 JSON, {\"plants\": [{\"id\": string, \"name\": string, \"place\": string, \"wateredBy\": string or null, \"wateredOn\": \"YYYY-MM-DD\" or null}]}, in the order written down. wateredBy and wateredOn are either both null or both filled. It is read at the start. Whether a plant is thirsty is not in the file; it is worked out from wateredOn and the server's current day each time plants are sent.\n\nPAGE: address /, open to everybody, no login, sends nobody elsewhere. From top to bottom: heading level 1 \"Plants\"; text field labelled \"Your name\" (at most 60 characters), kept in the browser's localStorage under the key \"name\"; a list (ul) with one list item (li) per plant, in the order in which GET /plants gives them, holding a level 2 heading with the plant's name, the text \"thirsty\" in an element of its own outside the heading only if the field thirsty is true, the place as text, the line \"Last watered: \" followed by the text of the field watered, for example \"Last watered: Ana, today\" or \"Last watered: never\", and a button \"Water\", which stays there and can be pressed after watering too; with no plants, the text \"No plants yet.\" in place of the list; heading level 2 \"A new plant\"; a form with the text fields labelled \"Plant\" and \"Place\" (at most 60 characters each) and the button \"Add\", also sent with Enter. Messages have role=\"alert\": those about watering stand inside that plant's list item and move with it when the plant changes its position, those about adding inside the form. A message goes away at the next successful action in the same place. The form does not use the browser's own required-field messages. If the server can't be reached, the message is \"That didn't work. Please try again.\"\n\nPLANT, as it comes out of the server: {\"id\": string, \"name\": string, \"place\": string, \"wateredBy\": string or null, \"wateredOn\": \"YYYY-MM-DD\" or null, \"watered\": string, \"thirsty\": boolean}. watered is the finished text: \"never\", \"<person>, today\", \"<person>, yesterday\" or \"<person>, <n> days ago\" with n of 2 or more. thirsty is true when wateredOn is null or 7 or more calendar days before the server's current day, otherwise false.\n\nENDPOINTS: all bodies are JSON in UTF-8. Requests with a body need Content-Type application/json. Spaces at the start and end of name, place and person are removed before checking and saving. No cookies are used.\n1. GET / gives 200 and the page as text/html.\n2. GET /plants gives 200 and {\"plants\": [PLANT]}, first those with thirsty true, then those with thirsty false, each group in the order written down.\n3. POST /plants takes {\"name\": string, \"place\": string}, each 1 to 60 characters. 201 and {\"plant\": PLANT} when added. 400 name_missing \"What is the plant called?\" when name is missing or empty; this is checked before place. 400 place_missing \"Where does it stand?\" when place is missing or empty. 400 too_long \"Please use at most 60 characters.\" 409 name_taken \"There is a <saved name> already.\"\n4. POST /plants/{id}/water takes {\"person\": string}, 1 to 60 characters. 200 and {\"plant\": PLANT} when saved. 400 person_missing \"Who are you?\" when person is missing or empty. 400 too_long \"Please use at most 60 characters.\" 404 not_found \"There is no such plant.\" 409 already_watered \"<wateredBy> watered it today already.\" when it was already watered on the server's current day.\n\nREFUSALS always have exactly this body: {\"error\": {\"code\": string, \"message\": string}}, with the codes and messages above. In addition, everywhere: 400 bad_request \"That could not be read.\" for a body that is not a JSON object or a field that is not a string; 404 not_found \"There is nothing here.\" for an unknown address; 405 not_allowed \"That is not possible here.\" for a wrong method; 413 too_large \"That is too much.\" for a body over 10000 bytes; 415 wrong_type \"Please send JSON.\" for another Content-Type; 500 not_saved \"That didn't work. Please try again.\" when it could not be saved. A refusal never changes anything. The page shows the message as it comes."}],"remembers":[{"thing":"plant","has":[{"name":"id","is":"text made by the server","rule":"different for every plant and never changes"},{"name":"name","is":"text","rule":"1 to 60 characters, no spaces at the start or end; no two plants have the same, regardless of capital or small letters"},{"name":"place","is":"text","rule":"1 to 60 characters, no spaces at the start or end"},{"name":"wateredBy","is":"the name of the person who watered it last, or null","rule":"1 to 60 characters, or null if it was never watered; filled exactly when wateredOn is"},{"name":"wateredOn","is":"calendar day as YYYY-MM-DD, or null","rule":"the day in the server's time zone; at most one watering per plant and day"}],"from":["main.given:7","main.given:10","main.given:11","main.given:12"]},{"thing":"person using this browser","has":[{"name":"name","is":"text, kept in the browser","rule":"at most 60 characters; may be empty, but then nothing can be watered"}],"from":["main.given:9"]}],"always":[],"runs":{"development":[{"says":"It is run with Node alone, with `node main.js`, and nothing else has to be installed.","from":["main.given:4"]}],"production":[{"says":"It is run with Node alone, with the same `node main.js`; nothing has to be built or installed for it.","from":["main.given:4"]}],"checking":[{"says":"The finished app is tried in a real browser, with Playwright. Playwright belongs to the trying only, and the app runs without it.","from":["main.given:5"]}],"code":[],"secrets":[]},"programs":["node","npx","npm","playwright","chromium","google-chrome","firefox"],"examples":[{"says":"Ana has written \"Ana\" under \"Your name\" and presses \"Water\" at the Fern, which was never watered. The Fern then shows \"Last watered: Ana, today\", also for everybody else.","piece":"main","from":["main.given:7","main.given:10"]},{"says":"A plant that nobody has watered shows \"Last watered: never\".","piece":"main","from":["main.given:7"]},{"says":"A Fern was last watered by Ana on a Monday. On the Sunday after, it shows \"Last watered: Ana, 6 days ago\" and does not say \"thirsty\". On the Monday after, it shows \"Last watered: Ana, 7 days ago\", says \"thirsty\" and stands above all plants that are not thirsty. On the Tuesday after that, if nobody watered it, it still says \"thirsty\".","piece":"main","from":["main.given:8"]},{"says":"A Cactus, written down first, was watered yesterday, and a Fern, written down second, was last watered 7 days ago: the Fern stands above the Cactus and says \"thirsty\". Ben waters the Fern: it shows \"Last watered: Ben, today\", no longer says \"thirsty\", and stands below the Cactus again.","piece":"main","from":["main.given:8","main.given:10"]},{"says":"Ana writes her name, closes the page and opens it again in the same browser: \"Your name\" still says \"Ana\".","piece":"main","from":["main.given:9"]},{"says":"Somebody without a name presses \"Water\" at the Fern: it says \"Who are you?\", and the Fern still shows what it showed before.","piece":"main","from":["main.given:10"]},{"says":"There is a plant \"Fern\". Somebody adds \"Fern\" with the place \"Kitchen\": it says \"There is a Fern already.\", and there is still only one Fern, at its old place.","piece":"main","from":["main.given:11"]},{"says":"Ana watered the Fern today. Ben, whose page still shows \"never\", presses \"Water\": it says \"Ana watered it today already.\", and the Fern shows \"Last watered: Ana, today\".","piece":"main","from":["main.given:3","main.given:10"]},{"says":"A Fern is added and watered by Ana, then the program is stopped and started again: the Fern is still there with its place and \"Ana, today\", if it is still the same day.","piece":"main","from":["main.given:12"]}],"to_look_at":[{"says":"The page looks calm and green, with much room.","piece":"main","from":["main.given:14"]},{"says":"The page is pleasant to read and use on a telephone.","piece":"main","from":["main.given:14"]}],"chosen":["The plants are kept in a file, data/plants.json, on the computer that the app runs on. They are gone if that file is deleted or that computer is lost, and nobody makes a copy by itself.","A plant that was never watered is thirsty at once, also when it was only just written down.","A plant can be watered only once a day. Whoever tries again that day is told who did it, and the first one counts.","There is no password: whoever can reach the page can water and add plants, under any name.","A plant can't be changed or removed on the page, and a watering can't be taken back.","Your name is remembered only in the browser where you wrote it. Another browser or telephone, a new address of the page, or clearing the browser's data means writing it again.","Only the last watering is kept, not the earlier ones.","\"Fern\" and \"fern\" count as the same name.","Older waterings are shown as \"Ana, yesterday\" and \"Ana, 3 days ago\".","A new day begins at midnight where the app's computer is.","A new plant needs both a name and a place, and anybody can add one without saying who they are.","Thirsty plants among themselves, and the others below them, stand in the order in which they were written down, not the driest first. The list is empty at the beginning.","An open page shows what others did within 5 seconds.","Names and places have at most 60 characters.","The exact greens, and the words \"Your name\", \"Last watered\", \"A new plant\", \"Plant\", \"Place\" and \"Add\"."]}
+
+The project is there already, laid out like this. Change only what has to change, and leave everything else as it is, to the letter:
+=== FILE plan.json
+{"setup":[],"rests_on":[],"ports":[{"name":"SERVER","likes":3000}],"start":[{"name":"server","run":"exec env PORT=\"$PORT_SERVER\" PLANTS_FILE=\"$GIVEN_DATA/plants.json\" node main.js","ready":"node -e \"fetch('http://localhost:$PORT_SERVER/plants').then((res) => process.exit(res.ok ? 0 : 1), () => process.exit(1))\"","stop":""}],"clean":"","passes":[],"places":[{"name":"page","at":"http://localhost:$PORT_SERVER","is":"a web page"}],"opens":"page","chosen":["An open page asks the server for the plants every 3 seconds.","Messages are written in a dark red, so that they stand out from the green.","If the computer's clock was set back and a watering lies in the future, it is shown as \"today\"."],"good_to_know":["The plants are saved in $GIVEN_DATA/plants.json. Copy that file to keep a backup.","Others in the office open the page with the name or network address of this computer in place of localhost. macOS may ask once whether node may accept incoming connections; they can only reach the page if that is allowed."],"owns":[{"piece":"main","files":[{"path":"src/plants.js","has":"ES module with everything about plants and their file. Imports Refusal and unreadable from './refusal.js', otherwise only Node's own modules. Its only export is `async function openPlants(file: string): Promise<Plants>`.\n\nPlants is an object with exactly these methods, which must also work without `this`:\n- `list(): Plant[]` - synchronous, all saved plants in the order written down.\n- `add(body: object): Promise<Plant>` - body is the parsed request body, any JSON object, with its fields not yet checked. Resolves to the new plant, with an id from crypto.randomUUID(), placed at the end.\n- `water(id: string, body: object): Promise<Plant>` - id is already URL-decoded, body as above with the field person. Resolves to the plant as watered today.\n\nPlant is a fresh object {id: string, name: string, place: string, wateredBy: string|null, wateredOn: 'YYYY-MM-DD'|null, watered: string}. watered is worked out on every call from the server's current local calendar day: 'never', '<person>, today', '<person>, yesterday' or '<person>, <n> days ago'; a day later than the current one reads as today. Days are counted between calendar dates, not by hours, so that a change to summer time doesn't matter. watered is never written to the file.\n\nRefusals are thrown (as rejections) with `new Refusal(status, code, message)`, checked in this order. add: unreadable() if name or place is present but not a string (null counts as not a string); after trimming, 400 name_missing 'What is the plant called?' if name is absent or empty; 400 place_missing 'Where does it stand?' if place is absent or empty; 400 too_long 'Please use at most 60 characters.' if either has more than 60 characters, counted as [...text].length; 409 name_taken 'There is a <saved name> already.', comparing names by toLowerCase(). water: unreadable() if person is present but not a string; after trimming, 400 person_missing 'Who are you?'; 400 too_long as above; 404 not_found 'There is no such plant.'; 409 already_watered '<wateredBy> watered it today already.' if wateredOn is the current day.\n\nSaving: changes run strictly one after the other, and the checks for name_taken, not_found and already_watered are made inside that order. Each change writes the whole new list as UTF-8 JSON {\"plants\": [{id, name, place, wateredBy, wateredOn}]} to a temporary file in the same folder, syncs it to disk and renames it over the file. Only then does list() show it and the promise resolve. If writing fails, the promise rejects with the original file system error (not a Refusal; src/server.js turns it into 500 not_saved), list() stays as it was, and later changes still work.\n\nopenPlants reads the file. If it is missing, it creates the folder with its parents and the file with an empty list. If it exists but can't be read, isn't JSON, or isn't of the form above (every id, name and place a non-empty string, ids different from each other, wateredBy and wateredOn both null or a non-empty string and a YYYY-MM-DD day), it rejects with an Error whose message names the file and the reason in one line, and leaves the file untouched. main.js prints that message and ends the program."},{"path":"public/app.js","has":"The behaviour of the page: an ES module for the browser, loaded by public/index.html as /app.js. Exports nothing and imports nothing. It uses the markup of public/index.html as it is and adds no styles; the classes come from public/style.css.\n\nElements it uses: #person (the field \"Your name\"), #plants (the ul, hidden at first), #no-plants (the text \"No plants yet.\", hidden at first), #plant-template (a template with one li holding .plant-name, .plant-place, .plant-watered for the text of the field watered only, a button, and .message), #new-plant (the form, with the fields name=\"name\" and name=\"place\" and its own .message). A message is shown by setting textContent of the .message in its place and removed by setting it to ''; an empty one is invisible by itself. All text from the server is set with textContent, never as HTML.\n\nName: #person is filled from localStorage key 'name' at the start and saved there on every input event.\n\nList: GET /plants at the start and then every 3 seconds, with a time limit of a few seconds per request so that a hanging one doesn't stop the updates; a failed update is passed over silently and tried again. After each update exactly one of #plants and #no-plants is visible, by the hidden property. The li of a plant is kept by its id and only its texts are changed, so that focus, messages and typing survive; new ones are added in the order of the server. An answer to an older GET must not overwrite what a later answer or a finished action already showed.\n\nWater: POST /plants/{encodeURIComponent(id)}/water with JSON {person: value of #person}. On 200 the plant's texts are updated from {plant} and the message in its li is removed. On a refusal the li shows error.message as it comes (\"Who are you?\" too comes from the server), and after a 409 the list is fetched again at once, so that the saved watering is shown.\n\nAdd: on submit, preventDefault and POST /plants with JSON {name, place} from the fields. On 201 the plant is shown at the end of the list, both fields are emptied and the form's message is removed. On a refusal the form shows error.message and the fields keep what was typed. While one is on its way, a further submit does nothing.\n\nBoth send Content-Type application/json. If the server can't be reached or its answer isn't JSON, the message in that place is \"That didn't work. Please try again.\""}]}]}
+=== FILE package.json
+{
+  "name": "plants",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node main.js"
+  }
+}
+=== FILE .gitignore
+/data/
+.DS_Store
+=== FILE .gitattributes
+* text=auto eol=lf
+=== FILE main.js
+import { once } from 'node:events';
+import { fileURLToPath } from 'node:url';
+import { openPlants } from './src/plants.js';
+import { createServer } from './src/server.js';
+
+const port = Number(process.env.PORT || 3000);
+const file =
+  process.env.PLANTS_FILE || fileURLToPath(new URL('data/plants.json', import.meta.url));
+
+// Ending at once is safe: the file is only ever replaced as a whole.
+process.on('SIGINT', () => process.exit(0));
+process.on('SIGTERM', () => process.exit(0));
+
+try {
+  const server = createServer(await openPlants(file));
+  server.listen(port);
+  await once(server, 'listening');
+  console.log(`Plants is running at http://localhost:${server.address().port}`);
+} catch (error) {
+  console.error(error.message);
+  process.exitCode = 1;
+}
+=== FILE src/refusal.js
+/** An expected "no" to a request, sent to the client as it is. */
+export class Refusal extends Error {
+  constructor(status, code, message) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+/** For a body that is not a JSON object, or a field that is not a string. */
+export function unreadable() {
+  return new Refusal(400, 'bad_request', 'That could not be read.');
+}
+=== FILE src/json.js
+import { Refusal, unreadable } from './refusal.js';
+
+const MAX_BYTES = 10000;
+
+/** Reads the request body as a JSON object, or throws a Refusal. */
+export async function readObject(req) {
+  const type = (req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
+  if (type !== 'application/json') {
+    throw new Refusal(415, 'wrong_type', 'Please send JSON.');
+  }
+
+  const chunks = [];
+  let size = 0;
+  // Leaving this loop early would close the connection before the refusal is sent.
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size <= MAX_BYTES) chunks.push(chunk);
+  }
+  if (size > MAX_BYTES) {
+    throw new Refusal(413, 'too_large', 'That is too much.');
+  }
+
+  let body;
+  try {
+    body = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)));
+  } catch {
+    throw unreadable();
+  }
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+    throw unreadable();
+  }
+  return body;
+}
+
+export function sendJson(res, status, value) {
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+  });
+  res.end(JSON.stringify(value));
+}
+=== FILE src/server.js
+import { readFile } from 'node:fs/promises';
+import http from 'node:http';
+import { readObject, sendJson } from './json.js';
+import { Refusal } from './refusal.js';
+
+const PUBLIC = new URL('../public/', import.meta.url);
+
+const PAGE_FILES = new Map([
+  ['/', { name: 'index.html', type: 'text/html; charset=utf-8' }],
+  ['/app.js', { name: 'app.js', type: 'text/javascript; charset=utf-8' }],
+  ['/style.css', { name: 'style.css', type: 'text/css; charset=utf-8' }],
+]);
+
+/** Creates the HTTP server for what openPlants() returned; it doesn't listen yet. */
+export function createServer(plants) {
+  return http.createServer(async (req, res) => {
+    try {
+      await answer(plants, req, res);
+    } catch (error) {
+      // The client went away while sending, so nobody is left to answer.
+      if (req.errored) return;
+      sendRefusal(res, error);
+    }
+  });
+}
+
+async function answer(plants, req, res) {
+  const path = req.url.split('?')[0];
+
+  const file = PAGE_FILES.get(path);
+  if (file) {
+    allow(req, res, 'GET');
+    await sendFile(res, file);
+    return;
+  }
+
+  if (path === '/plants') {
+    allow(req, res, 'GET', 'POST');
+    if (req.method === 'GET') {
+      sendJson(res, 200, { plants: plants.list() });
+    } else {
+      const plant = await plants.add(await readObject(req));
+      sendJson(res, 201, { plant });
+    }
+    return;
+  }
+
+  const watering = path.match(/^\/plants\/([^/]+)\/water$/);
+  if (watering) {
+    allow(req, res, 'POST');
+    const id = decodeId(watering[1]);
+    const plant = await plants.water(id, await readObject(req));
+    sendJson(res, 200, { plant });
+    return;
+  }
+
+  throw new Refusal(404, 'not_found', 'There is nothing here.');
+}
+
+function allow(req, res, ...methods) {
+  if (methods.includes(req.method)) return;
+  res.setHeader('Allow', methods.join(', '));
+  throw new Refusal(405, 'not_allowed', 'That is not possible here.');
+}
+
+function decodeId(text) {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    throw new Refusal(404, 'not_found', 'There is no such plant.');
+  }
+}
+
+async function sendFile(res, { name, type }) {
+  const content = await readFile(new URL(name, PUBLIC));
+  res.writeHead(200, {
+    'Content-Type': type,
+    'Cache-Control': 'no-cache',
+    'Content-Security-Policy': "default-src 'self'; img-src 'self' data:",
+    'X-Content-Type-Options': 'nosniff',
+  });
+  res.end(content);
+}
+
+function sendRefusal(res, error) {
+  let refusal = error;
+  if (!(error instanceof Refusal)) {
+    console.error(error);
+    refusal = new Refusal(500, 'not_saved', "That didn't work. Please try again.");
+  }
+  sendJson(res, refusal.status, {
+    error: { code: refusal.code, message: refusal.message },
+  });
+}
+=== FILE public/index.html
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Plants</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="/style.css">
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <main>
+      <h1>Plants</h1>
+
+      <div class="field">
+        <label for="person">Your name</label>
+        <input id="person" type="text" maxlength="60" autocomplete="name">
+      </div>
+
+      <ul id="plants" class="plants" hidden></ul>
+      <p id="no-plants" class="no-plants" hidden>No plants yet.</p>
+
+      <h2>A new plant</h2>
+      <form id="new-plant" class="new-plant" autocomplete="off" novalidate>
+        <div class="field">
+          <label for="new-name">Plant</label>
+          <input id="new-name" name="name" type="text" maxlength="60">
+        </div>
+        <div class="field">
+          <label for="new-place">Place</label>
+          <input id="new-place" name="place" type="text" maxlength="60">
+        </div>
+        <button type="submit">Add</button>
+        <p class="message" role="alert"></p>
+      </form>
+    </main>
+
+    <template id="plant-template">
+      <li class="plant">
+        <h2 class="plant-name"></h2>
+        <p class="plant-place"></p>
+        <p>Last watered: <span class="plant-watered"></span></p>
+        <button type="button">Water</button>
+        <p class="message" role="alert"></p>
+      </li>
+    </template>
+  </body>
+</html>
+=== FILE public/style.css
+:root {
+  color-scheme: light;
+  --background: #f3f8f1;
+  --surface: #ffffff;
+  --text: #1f3326;
+  --button: #2f6b3f;
+  --line: #cfdfcd;
+  --field-line: #5e7d67;
+  --message: #8c2f1b;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--text);
+  font: 1.125rem/1.6 system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+
+main {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 2.5rem 1.25rem 4rem;
+}
+
+h1,
+h2,
+p {
+  margin: 0;
+}
+
+h1 {
+  margin-bottom: 2rem;
+  font-size: 2.25rem;
+  line-height: 1.2;
+}
+
+h2 {
+  font-size: 1.375rem;
+  line-height: 1.3;
+}
+
+.field {
+  display: grid;
+  gap: 0.375rem;
+}
+
+label {
+  font-weight: 600;
+}
+
+input,
+button {
+  min-height: 3rem;
+  border-radius: 0.5rem;
+  font: inherit;
+}
+
+input {
+  width: 100%;
+  padding: 0.5rem 0.875rem;
+  border: 1px solid var(--field-line);
+  background: var(--surface);
+  color: inherit;
+}
+
+button {
+  min-width: 7rem;
+  padding: 0.5rem 1.5rem;
+  border: 0;
+  background: var(--button);
+  color: #ffffff;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+input:focus-visible,
+button:focus-visible {
+  outline: 3px solid var(--button);
+  outline-offset: 2px;
+}
+
+.plants {
+  display: grid;
+  gap: 1.5rem;
+  margin: 2.5rem 0 3.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.no-plants {
+  margin: 2.5rem 0 3.5rem;
+}
+
+.plant {
+  padding: 1.5rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--surface);
+}
+
+.plant button {
+  margin-top: 1rem;
+}
+
+.new-plant {
+  display: grid;
+  justify-items: start;
+  gap: 1.25rem;
+  margin-top: 1.25rem;
+}
+
+.new-plant .field {
+  width: 100%;
+}
+
+.message {
+  color: var(--message);
+  font-weight: 600;
+}
+
+.message:empty {
+  display: none;
+}
+
+.plant .message {
+  margin-top: 0.75rem;
+}
+=== END
