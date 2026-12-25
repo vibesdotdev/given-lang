@@ -13,7 +13,7 @@ jobs:
   windows:
     needs: emit
     runs-on: windows-2025
-    timeout-minutes: 20
+    timeout-minutes: 11
     defaults: { run: { shell: bash } }
     steps:
       - run: git config --global core.autocrlf false

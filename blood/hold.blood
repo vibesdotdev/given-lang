@@ -44,6 +44,7 @@ fn hold(root: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clo
         for _i in 0..5 { mine = mine || held_for_good("$at/held.by")?; if mine { break }; std.sys.Clock.sleep(std.time.millis(200)) }
         if !mine { fail Stopped { why: BUSY } }
         std.sys.write_text("$at/program", own_program()?)?
+        std.sys.write_text("$at/by", "${std.sys.Fs.temp_seed("given").0}\n")?
         start_own(["stop-after", whole.clone()], std.sys.temp_dir(), .None)?
         return
     }
