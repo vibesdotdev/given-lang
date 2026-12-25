@@ -223,6 +223,8 @@ if ! tar -xf - -C "$AT/code" < "$AT/files.tar" 2>/dev/null; then
   LC_ALL=C tar -xf - -C "$AT/code" < "$AT/files.tar" 2> "$AT/links" || ! grep -v 'Cannot create symlink\|Exiting with failure' "$AT/links" >&2
 fi
 rm -f "$AT/files.tar" "$AT/links"
+# Tools look upwards for where a project begins, and which files git has. Without this they would find the project around the copy.
+if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then git init -q "$AT/code" && git -C "$AT/code" -c core.fsmonitor=false add -A; fi
 "##
 /// Of a file, or of everything in a folder.
 priv fn hash_under(path: str) -> str needs { std.sys.Fs } {

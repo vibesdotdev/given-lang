@@ -20,15 +20,17 @@ fn called(root: str, path: str) -> str needs { std.sys.Fs } { if is_theirs(root)
 
 /// Every file that belongs to the project, for the shell. What git ignores doesn't.
 const FILES: str = r##"
-if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then git -c core.fsmonitor=false ls-files -z --cached --others --exclude-standard
+if [ -z "$GIVEN_ALONE" ] && git rev-parse --is-inside-work-tree >/dev/null 2>&1; then git -c core.fsmonitor=false ls-files -z --cached --others --exclude-standard
 elif command -v git >/dev/null; then git init -q --bare "$GIVEN_ASIDE/git" && git --git-dir="$GIVEN_ASIDE/git" --work-tree=. ls-files -z --others --exclude-standard
 else find . -name '.?*' -prune -o -type f -print0; fi"##
-fn paths_here(root: str) -> Vec<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, std.sys.IoError } {
+fn paths_here(root: str) -> Vec<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, std.sys.IoError } { paths_of(root, false)?.filter { p => !is_givens(p) } }
+/// `alone`: a folder that goes by its own rules about what is ignored, and not by those of what it is in.
+fn paths_of(root: str, alone: bool) -> Vec<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, std.sys.IoError } {
     // Not in the folder itself, where nothing is written before somebody said yes.
     let (pid, n) = std.sys.Fs.temp_seed("given")
     let aside = "${slashes(std.sys.temp_dir())}/given-$pid-$n"
     std.sys.Fs.create_dir_mode(aside, 448)?
-    let x = ran(shell("GIVEN_ASIDE=${in_quotes(aside)}\n$FILES", root, .None, 120), "$aside/files")?
+    let x = ran(shell("GIVEN_ASIDE=${in_quotes(aside)}\nGIVEN_ALONE=${if alone { "1" } else { "" }}\n$FILES", root, .None, 120), "$aside/files")?
     let all = std.text.from_utf8_lossy(std.sys.Fs.read("$aside/files")?).split("\0")
     std.sys.Fs.remove_tree(aside)?
     if !x.ok { fail Stopped { why: "I can't find out which files are here. This was said:\n${last(x.said, 600)}" } }
@@ -36,7 +38,7 @@ fn paths_here(root: str) -> Vec<str> needs { std.sys.Env, std.sys.Fs, std.sys.Pr
     let seen = Set.new<str>()
     for p in all {
         let path = if p.starts_with("./") { cut(p, 2, p.len()) } else { p.clone() }
-        if path.is_empty() || is_givens(path) || !(std.sys.Fs.exists("$root/$path") ?? false) { continue }
+        if path.is_empty() || !(std.sys.Fs.exists("$root/$path") ?? false) { continue }
         if seen.insert(path.clone()) { out.push(path) }
     }
     out

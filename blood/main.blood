@@ -14,6 +14,8 @@ given read     in the folder of an app that is there already: write down what it
                or only for a part of it: given read src
 given take     take what the AI wants for a file that you changed by hand, like: given take out/server.ts
 given back     the builds that came out right, and going back to one
+given publish  get the app to where your files say it goes: a server, a page, a package
+               and what is there now, or going back to an older one: given publish back
 
 --yes          don't ask anything: change my files, and run what is needed
 --ask          with build: ask me first about what only I can decide, and put my answers in my files
@@ -58,6 +60,13 @@ fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Proce
         "read" => read(".", words.filter { w => w != "--yes" }.slice(1, words.filter { w => w != "--yes" }.len()).map { w => tidy(w) }, how)?
         "back" => { let s = loaded(".")?; if words.len() < 2 { s.list_kept() } else { hold(".")?; s.back(std.num.parse_u64(words[1]) ?? 0)? }; 0 }
         "run" => { let s = loaded(".")?; if !s.allowed(how)? { return 1 }; let r = running(".", s.plan.v, false)?; run_app(s, mut r)? }
+        "publish" => {
+            let s = loaded(".")?
+            let rest = words.filter { w => w != "--yes" }.slice(1, words.filter { w => w != "--yes" }.len())
+            if rest.is_empty() { hold(".")?; publish(mut s, how)? }
+            else if rest[0] == "back" && rest.len() <= 2 { hold(".")?; publish_back(mut s, if rest.len() == 2 { rest[1].clone() } else { "" }, how)? }
+            else { tell("To publish: given publish. To go back to an older version: given publish back"); 2 }
+        }
         // For ask.blood.
         "answer-over-acp" => { answer_over_acp(words[1], words[2], words.slice(3, words.len()))?; return 0 }
         // For computer.blood and hold.blood, on Windows.
@@ -73,7 +82,7 @@ fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Proce
             if !is_held(".")? { running(".", plan, true)?.stop()? }
             tell("Stopped. Nothing that it saved was touched."); 0
         }
-        "check" => { let s = loaded(".")?; s.only(words)?; hold(".")?; if !s.allowed(how)? { return 1 }; let r = running(".", s.plan.v, true)?; let code = try { check_app(mut s, mut r)? } catch { e => { r.stop()?; fail e } }; r.stop()?; code }
+        "check" => { let s = loaded(".")?; s.only(words)?; hold(".")?; if !s.allowed(how)? { return 1 }; let r = running(".", s.plan.v, true)?; let code = try { check_app(mut s, mut r)? } catch { e => { r.stop()?; fail e } }; r.stop()?; if code == 0 && (words.filter { w => w != "--yes" }).len() == 1 { loaded(".")?.was_right()? }; code }
         "ai" => {
             if words.len() < 2 { tell(settings(".")?.shown()); return 0 }
             std.sys.Fs.make_dir_all(folder(ai_file()))?

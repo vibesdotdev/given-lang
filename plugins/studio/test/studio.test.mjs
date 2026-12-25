@@ -235,7 +235,7 @@ test('a hostile page gets nowhere', async (t) => {
     await attempt('storage', () => window.parent !== window && window.parent.sessionStorage.secret)
     out.referrer = document.referrer
     window.parent.postMessage({ given: 'pointed', things: [{ what: 'button', text: 'nobody clicked this' }] }, '*')
-    try { window.top.location = 'http://127.0.0.1:1/' } catch { /* refused, as it should be */ }
+    if (window.top !== window) try { window.top.location = 'http://127.0.0.1:1/' } catch { /* refused, as it should be */ }
     return out
   }
   assert.deepEqual(await inside.evaluate(tries, s.origin), { read: 'no', page: 'no', write: 'no', parent: 'no', storage: 'no', referrer: '' })

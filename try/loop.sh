@@ -1,7 +1,7 @@
 #!/bin/sh
 # The whole of Given, from sentences to an app that was checked, changed and taken back, with try/ai.py in the place of an AI.
 #   try/loop.sh ./given        all of it: its parts run side by side, each in a folder of its own
-#   try/loop.sh ./given 2      only one part: 1 to build and change, 2 an app that is there already, 3 settings, links, plugins, questions
+#   try/loop.sh ./given 2      only one part: 1 to build and change, 2 an app that is there already, 3 settings, links, plugins, questions, 4 publishing
 set -eu
 given=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 ai=$(cd "$(dirname "$0")" && pwd)/ai.py
@@ -22,7 +22,7 @@ runs() { if [ -n "$windows" ]; then programs | grep -xFf "$at/known-$1"; else ps
 watching() { programs | grep -E "given=[$]PPID|stop-after" | grep -F "$(basename "$(dirname "$at")")" | awk '{print $1}' | sort > "$1"; }
 if [ -z "${2:-}" ]; then
   watching "$at/watched"; bad=0; parts=
-  for p in 1 2 3; do "$(dirname "$ai")/loop.sh" "$given" $p > "$at/part$p" 2>&1 & parts="$parts $!"; done
+  for p in 1 2 3 4; do "$(dirname "$ai")/loop.sh" "$given" $p > "$at/part$p" 2>&1 & parts="$parts $!"; done
   p=0; for one in $parts; do p=$((p + 1)); wait $one || { bad=1; echo "Part $p:"; }; cat "$at/part$p"; done
   for i in 1 2 3 4 5 6; do watching "$at/watch"; left=$(comm -13 "$at/watched" "$at/watch" | wc -l); [ "$left" -eq 0 ] && break; sleep 1; done
   [ "$left" -eq 0 ] || { echo "NOT RIGHT: $left programs of Given still wait for something that is long gone"; exit 1; }
@@ -169,6 +169,69 @@ cd "$at"
 step "when an AI never gets it right, it says what was wrong and what to do"
 fi
 
+if [ $part = 4 ]; then
+export GIVEN_MINUTE=6
+# Publishing. The place is a folder here, and files in it make it slow, refuse, or go on with the old one.
+mkdir "$at/online" "$at/place"; cd "$at/online"; cp "$at/drive.py" .; place="$at/place"; there() { cat "$place/now/version" 2>/dev/null || echo none; }
+printf '# Hello\n\nThe command is in ./hello.given.\nWithout a name it says "Who are you?" and ends with 1.\n' > main.given; printf '# hello\n\nIt says "Hello, Ana" to Ana.\n' > hello.given
+if command -v git >/dev/null; then git init -q .; echo out > .gitignore; fi
+run 1 publish --yes; said "Nothing was built here yet"
+run 0 build --yes; run 1 publish --yes; said "Where should it run?"
+echo "It goes to $place." >> main.given; run 1 publish --yes; said "First: given build"; run 0 build --yes
+run 1 publish; asked "publish,publish,"; said "From here on people get the new one"; said "TRY_KEY, to get in"; said "it stays in a folder"; said "Nothing was run"; [ "$(there)" = none ] || no "it published without a yes"
+run 1 publish --yes; asked ""; said "This variable isn't set here"; [ "$(there)" = none ] || no "it published without what it needs"
+step "it works out how to publish from what the Given says, and waits for a yes and for what it needs"
+export TRY_KEY=geheim-1234-geheim
+echo PASSWORD=x > out/.env; run 0 publish --yes; asked ""; said "Nothing is there yet"; said "Trying 1 check"; said "Not published, because of what they are called: .env"; said "is what answers there now"; rm out/.env
+one=$(there); case $one in 1-*) ;; *) no "the version is $one";; esac; [ "$("$place/now/hello" Ana)" = "Hello, Ana" ] || no "it isn't there"
+grep -q 'in with …' .given/publishing/log || no "what the commands said isn't in the log"
+if grep -rqe geheim -e "$(printf 'me:%s' "$TRY_KEY" | base64 | cut -c5-20)" .given "$at/said" "$at/settings"; then no "a secret was kept or shown"; fi
+[ -z "$(ls .given/publishing/code .given/publishing/made | grep -v :)" ] || no "what was made is still there"
+run 0 publish --yes; said "nothing to publish"; [ "$(there)" = "$one" ] || no "it published the same again"
+step "it is published, seen to be there, and no secret is kept"
+echo Ana > out/people; run 1 publish; said "This is new in the copy of the code, and not from me"; said "  people"; rm out/people
+cp out/say.sh was; echo 'echo Hi' > out/say.sh; run 1 publish --yes; said "Nothing was published, because not everything is right"; [ "$(there)" = "$one" ] || no "it published what fails"
+(cat was; echo '# two') > out/say.sh; run 0 publish --yes; said "given publish back 1"; two=$(there); case $two in 2-*) ;; *) no "the version is $two";; esac
+run 0 publish back; said "$one"; said "$two  <- this is what people get"
+run 0 publish back 1; asked ""; [ "$(there)" = "$one" ] || no "it didn't go back"; grep -q '# two' out/say.sh || no "it changed the code here"; run 1 publish back 7; said "There is no version 7"
+run 0 publish --yes; case $(there) in 3-*) ;; *) no "it should be the third";; esac
+grep -c 'Trying the way back' "$at/said" >/dev/null && no "it tried the way back again, and it is the same"
+step "only what passes goes out, and there is a way back"
+now=$(there); echo '# four' >> out/say.sh
+touch "$place/refuses"; run 1 publish --yes; said "Nothing is different for the people"; said "Take away what is in the way"; asked "publish again,"; [ "$(there)" = "$now" ] || no "something changed"; rm "$place/refuses"
+touch "$place/stays"; run 1 publish --yes; said "I can't say that it is published"; said "This is there: $now"; rm "$place/stays"
+touch "$place/breaks"; run 1 publish --yes; said "Going back to version $now"; said "Version $now is what answers there now"; [ "$(there)" = "$now" ] || no "it didn't go back"; rm "$place/breaks"
+step "it never says that something is there that isn't, and goes back from what doesn't work"
+touch "$place/slow"; "$given" publish --yes > "$at/said" 2>&1 & publishing=$!
+until grep -q 'Sending' "$at/said" && [ -s .given/checking/logs/publish.pid ]; do sleep 0.1; done; sending=$(cat .given/checking/logs/publish.pid)
+known "$sending"; run 1 publish --yes; said "already at work"; kill -9 $publishing; wait $publishing 2>/dev/null || true
+for i in 1 2 3 4 5 6 7 8; do runs "$sending" || break; sleep 0.5; done; if runs "$sending"; then no "it is still sending"; fi
+rm "$place/slow"; [ "$(there)" = "$now" ] || no "something changed"
+run 0 publish --yes; said "The last time was interrupted"; case $(there) in 7-*) ;; *) no "the version is $(there)";; esac
+echo '# later' >> out/say.sh; touch "$place/slow"; "$given" publish --yes > "$at/said" 2>&1 & publishing=$!; until [ -s .given/publishing/doing ]; do sleep 0.1; done; kill -9 $publishing; wait $publishing 2>/dev/null || true; rm "$place/slow"
+cat .given/publishing/doing > "$place/now/version"; echo '# and more' >> out/say.sh; for i in 1 2 3 4 5 6 7 8; do [ -e .given/checking/logs/publish.pid ] || break; sleep 0.5; done
+run 0 publish --yes; grep -q "doesn't know that version" "$at/said" && no "it doesn't know its own version after an interruption"
+step "after an interruption people still have the old one, and it can be done again"
+echo '# five' >> out/say.sh; echo 9-0123456789abcd > "$place/now/version"; run 1 publish --yes; said "somebody published it from another copy"; said "yes isn't enough"
+drive no "$given" publish --json; said '"about":"publish"'; [ "$(there)" = 9-0123456789abcd ] || no "it published after a no"
+drive yes "$given" publish --json; said '"published":{"version":"10-'; said '"before":"9-0123456789abcd"'; said '"end":"done"'
+drive yes "$given" publish back --json; said '"versions":[{"version":"1-'
+echo '# six' >> out/say.sh; echo 11-0123456789abcd > "$place/meanwhile"; run 1 publish --yes; said "While I was at it, somebody else published: 11-0123456789abcd"; rm "$place/meanwhile"
+rm -rf "$place/now"; mkdir "$place/now"; printf '#!/bin/sh\necho old\n' > "$place/now/hello"; chmod +x "$place/now/hello"; echo "a page by hand" > "$place/now/version"; run 1 publish --yes; said "I didn't put it there: a page by hand"
+rm -rf "$place/now"; run 0 publish --yes
+step "what a colleague published, or somebody made by hand, isn't replaced without asking"
+echo '# keeps' >> out/say.sh; echo 'It remembers who was greeted.' >> hello.given; run 0 build --yes; run 1 publish --yes; said "it doesn't save the same things"; said "no copy is made of it"; said "yes isn't enough"
+drive yes "$given" publish --json; said "Published"; echo '# seven' >> out/say.sh; run 0 publish --yes; said "What people saved stays as it is"
+step "it says what it doesn't do about what people saved"
+moved() { sed -i.x "s|^It goes to .*|It goes to $at/$1.|" main.given; run 0 build --yes; }
+moved careless-place; run 1 publish; asked "publish,"; said 'What is new has a * before it'; grep -q "^ *[*] P=.*here/careless-place" "$at/said" || no "what is new isn't marked"
+run 1 publish --yes; said "This went wrong"; said "Finding out why"; mkdir "$at/careless-place"; run 0 publish --yes; said "This went wrong: no-such-command"; said "Nothing is there yet"; said "Published"
+moved no-way-back; mkdir "$at/no-way-back"; run 0 publish --yes; said "Trying the way back once"; said "So there is no way back that works yet"; said "nothing to publish"; [ "$(ls "$at/no-way-back/all" | wc -l)" -eq 1 ] || no "it published twice"
+run 0 publish --yes; grep -q 'Trying the way back' "$at/said" && no "it tried the way back again"
+moved leaking-place; mkdir "$at/leaking-place"; run 1 publish --yes; said "one of your secrets is in what would go out"; said "made/leaks"; [ -z "$(ls "$at/leaking-place")" ] || no "it went out"
+step "what goes wrong is put right, a new place is shown first, and nothing goes out with a secret in it"
+fi
+
 if [ $part = 2 ]; then
 # An app that was there before Given, with everything in it that is nobody else's business.
 mkdir "$at/theirs" "$at/large"; cd "$at/theirs"; "$given" stop >/dev/null 2>&1 || true
@@ -205,6 +268,10 @@ step "what the AI wanted can be taken, with the hidden lines as they were"
 run 0 change --yes say it louder; [ "$(./hello Ana)" = "HELLO, ANA" ] || no "a file that was taken isn't changed"
 echo '# mine' >> say.sh; echo 'It is quick.' >> hello.given; run 0 build --yes; grep -q '# mine' say.sh || no "it wrote over code by hand"
 step "after that it goes on like any other app"
+
+echo "It goes to $at/theirs-place." >> main.given; mkdir "$at/theirs-place"; run 0 build --yes; cp people were; run 1 publish; said "which aren't from me"; said "  people"; echo were >> .gitignore; echo people >> .gitignore; (export TRY_KEY=geheim-1234-geheim; run 0 publish --yes); said "Published to the place"
+[ "$("$at/theirs-place/now/hello" Ana)" = "HELLO, ANA" ] || no "it isn't there"; cmp -s people were || no "it changed what the app saved"
+step "it can be published too"
 
 cd "$at/large"; mkdir src other; for i in 1 2 3; do yes "echo part $i" | head -c 90000 > src/$i.sh; done; echo hi > other/x.sh
 yes 'echo long' | head -c 200000 > src/long.sh
@@ -259,9 +326,9 @@ echo 'It is new.' >> main.given; run 0 build --yes; ls "$at/settings/given/teste
 step "a tester that did its work is taken for the next app, and gets what is missing"
 again; limit 'reuse_tester = false' ''; (export TRY_MUMBLES=1; run 0 build --yes)
 step "a design that can't be read is asked for again"
-again; limit 'answer_minutes = 1' 'answer_minutes = 30'; (export GIVEN_AI='sleep 100'; run 1 build --yes); said "took more than 1 minute, so it was stopped"
-again; limit 'minutes = 1' 'minutes = 30'; (export GIVEN_AI='sleep 25; exit 1'; run 1 build --yes); said "no answer"
-(export GIVEN_AI="sleep 31; python3 '$ai'"; run 1 build --yes); said "allow 1 minute for one build, and"
+again; limit 'answer_minutes = 1' 'answer_minutes = 30'; (export GIVEN_MINUTE=2 GIVEN_AI='sleep 100'; run 1 build --yes); said "took more than 1 minute, so it was stopped"
+again; limit 'minutes = 1' 'minutes = 30'; (export GIVEN_MINUTE=6 GIVEN_AI='sleep 2.5; exit 1'; run 1 build --yes); said "no answer"
+(export GIVEN_MINUTE=6 GIVEN_AI="sleep 3.1; python3 '$ai'"; run 1 build --yes); said "allow 1 minute for one build, and"
 step "one answer and a whole build take no longer than the settings say, and the stricter one wins"
 again; limit 'spend = "0.04 USD"' 'spend = "9 USD"'; (export GIVEN_AI="echo used: 0.03 USD >&2; python3 '$ai'"; run 1 build --yes); said "allow 0.04 USD for one build, and your AI says that it used 0.06"
 again; limit 'spend = "9 USD"' ''; (export GIVEN_AI="echo used: 0.03 USD >&2; python3 '$ai'"; run 0 build --yes); said ", for 0."
