@@ -6,6 +6,7 @@ given=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 ai=$(cd "$(dirname "$0")" && pwd)/ai.py
 at=$(mktemp -d); trap 'rm -rf "$at"' EXIT; cd "$at"
 watching() { ps -eo pid=,args= | grep -v grep | grep "given=[$]PPID" | awk '{print $1}' | sort > "$1"; }; watching "$at/watched"
+# Ports below the ones that a system gives to whoever asks for any.
 export GIVEN_AI="python3 '$ai'" TRY_LOG="$at/asked" XDG_CONFIG_HOME="$at/settings"
 step() { echo "ok: $*"; }
 no() { echo "NOT RIGHT: $*"; cat "$at/said"; exit 1; }
@@ -75,8 +76,8 @@ run 1 check --yes; said "before you changed hello.given"; mv before hello.given
 run 0 check --yes
 step "it isn't right when the files say something newer than the app"
 
-python3 -m http.server 47113 --bind 127.0.0.1 >/dev/null 2>&1 & other=$!; sleep 0.5
-run 0 run; said "Another program uses port 47113"; [ "$(wc -l < .given/running/pids)" -ge 0 ] && [ -s .given/running/pids ] || no "it isn't running"
+python3 -m http.server 27113 --bind 127.0.0.1 >/dev/null 2>&1 & other=$!; sleep 0.5
+run 0 run; said "Another program uses port 27113"; [ "$(wc -l < .given/running/pids)" -ge 0 ] && [ -s .given/running/pids ] || no "it isn't running"
 kill $other; app=$(head -1 .given/running/pids); run 0 stop; if ps -o stat= -g "$app" | grep -qv "^ *Z"; then no "it is still running"; fi
 given_port=$(cut -d" " -f3 .given/ports); run 0 run; grep -q "PORT_WAITS=$given_port" .given/running/vars || no "it has another port again"; run 0 stop
 step "it runs next to something that has its port, and stops"
@@ -145,7 +146,7 @@ asked "checks hello,checks main,fix,judge,layout,layout,spec,spec,tester,tester 
 [ "$(cat say.sh hello people .env | cksum)" = "$sum" ] || no "it changed the code, or what the app saved"; [ ! -e out ] && [ ! -e made ] || no "it made something next to the code"
 [ ! -e .given/checking/code/say.sh ] || no "the copy is still there"
 step "the checks are tried on a copy of the code, which stays as it was"
-python3 -m http.server 47114 --bind 127.0.0.1 >/dev/null 2>&1 & other=$!; sleep 0.5
+python3 -m http.server 27114 --bind 127.0.0.1 >/dev/null 2>&1 & other=$!; sleep 0.5
 run 1 check --yes; said "Something answers already"; kill $other; wait $other 2>/dev/null || true
 step "nothing is tried on an app that a person has running"
 run 0 take say.sh; grep -q 'geheim-1234-geheim' say.sh || no "the hidden line is gone"; run 0 check --yes; [ "$(./hello Ben)" = "Hello, Ben" ] || no "it isn't what the AI wanted"
