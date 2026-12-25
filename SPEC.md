@@ -30,7 +30,7 @@ Before anything is added, the first question is which of the three it is. If it 
 | Asking | many questions at once, to the AI you named, with the answers kept |
 | The loop | build, try, put right, until it is right or says why not |
 | Remembering | whose code is whose, what was approved, old versions |
-| Three contracts | how an app is started, how it is tried, how an AI is asked |
+| Four contracts | how an app is started, how it is tried, how it is published, how an AI is asked |
 
 ## 1. You write Given
 
@@ -88,6 +88,42 @@ The same words always make the same spec. It is kept, so what didn't change isn'
 ## 5. You get something that runs
 
 A build makes what the spec asks for: a website, a program, an image for a server, or several of those. `given run` starts it on your computer with everything it needs.
+
+### Publishing it
+
+You say in your Given where the app goes: "It runs on our server, behind nginx." "It is a page on GitHub Pages." "It is a package that people install." Then `given publish` gets it there. Given knows no host and no service. An AI writes the commands from what your files say, once, and they are kept in `.given/publish.json`, for your colleagues as well. When the files don't say something that only you can know, such as an address, it asks you.
+
+**The contract.** What is published has a version, such as `7-3fa9c1d2ab77c0`: a number, one more than any that is there, and a mark of the code and of the commands that make it and get it there. There are six kinds of commands:
+
+| | What it does | What has to hold |
+|---|---|---|
+| `make` | makes what goes out | from a fresh copy of the code, with nothing that lies around on your computer. The version goes with it |
+| `send` | gets it there, next to what is there now | nobody who uses the app notices. It can be stopped in the middle and done again |
+| `switch` | from then on people get the new one | short, and whole or not at all |
+| `answers` | says which version people get now | it finds out the way people reach the app. It isn't told what to say |
+| `kept` | says which versions are still there | |
+| `back` | gives people an older one again | or a sentence says why this place has no way back |
+
+This is the same for a website, a server, a package, a program or a game. A place where sending something is what gives it to people, such as a registry, has that under `switch`.
+
+**What Given sees to itself**, whatever the commands are:
+
+- You see all of them first and say yes, and again when one of them is different, with what is new marked. The files in the code that no AI wrote are shown too, because they could get to people.
+- Only what is right goes out. All checks are tried first, on the code as it is now. An app that is older than your Given, that has no checks, or whose code changes in the meantime isn't published.
+- It says "published" only after `answers` gave the new version three times in a row. Before that, `answers` was seen to give something else. When the new version doesn't answer, Given says what does, and offers to go back.
+- The way back is tried once, to the version that is there anyway: after the first time that you publish, and when its commands are different. When it doesn't work, that is put right then, and not on the day that you need it.
+- Secrets are named, with what each is for, and come from variables in the terminal where you publish. When one isn't set, nothing runs. Only the commands that need one see it, and the program of your AI doesn't, once your files or the commands name it. What such a command says never goes to an AI, and is kept or shown only after the secret was taken out of it, also in base64 and as part of an address. A secret of six signs or more that stands as it is in a file that would go out stops it.
+- When a command goes wrong, the AI puts it right, and you see the new one first. When it is something that only you can do, such as making an account, it tells you.
+- When it is interrupted before `switch`, people still have the one before. `switch` itself isn't ended in the middle. The next `given publish` says that this happened, looks at what is there, and does it again.
+- A colleague can publish too. `.given/right`, which goes in git, has a mark of every build that was seen to be right. When the version that is there isn't known in your copy, it has work in it that you don't have, and Given asks before yours takes its place. The same goes for something that Given didn't put there. Before `switch` it looks once more, and stops when somebody else published in between.
+
+`given publish back` shows the versions that are there, and `given publish back 6` goes back to one. That changes nothing in your files, and needs no AI unless a command goes wrong.
+
+**What people saved.** Given does nothing with it: the commands may not touch it, no copy is made, and the new version isn't tried on it. When there is a version already, and the new one doesn't keep the same things, or Given can't tell, it says that and asks.
+
+**On a build server**, `given publish --yes` needs no AI as long as the commands are there and still fit. `--yes` is a yes to the commands, and to going back when the new version doesn't answer. It is no yes to replacing what your copy doesn't know, or to other things being kept than before: for those somebody has to publish once without it.
+
+What was checked is the code as it runs on your computer. Of what runs at the other place, Given only knows that it answers, and with which version.
 
 ## 6. You steer
 
@@ -168,10 +204,12 @@ With `--json`, every command writes one JSON object on each line, and nothing el
 |---|---|
 | `{"say": "Trying 16 checks."}` | something to show |
 | `{"change": {"rewrite": [{"file", "line", "was", "now", "why"}], "new": [{"file", "text"}]}}` | how the Given files would change, before anything is written |
-| `{"question": "Is that what you mean?", "about": "change"}` | it waits for one line: `y` or `n`. `about` is `change`, `commands`, `spec`, `layout` or `other` |
+| `{"question": "Is that what you mean?", "about": "change"}` | it waits for one line: `y` or `n`. `about` is `change`, `commands`, `spec`, `layout`, `publish` or `other` |
 | `{"question": "Who is it for?", "about": "answer", "at": "main.given:7", "suggest": ["everyone", "friends"]}` | it waits for one line of words. An empty one means that Given chooses. Only when questions are turned on |
 | `{"asks": [{"at": "main.given:7", "what": "How many friends can come?"}]}` | what only the person can say, in the files or in other words |
 | `{"running": [{"name": "web", "at": "http://127.0.0.1:4310", "is": "a page", "opens": true}]}` | the app runs, and where. `opens` is where people start |
+| `{"published": {"version": "7-3fa9c1d2ab77c0", "before": "6-0b1c2d3e4f5a6b", "to": "our server"}}` | that version was seen to answer there. `before` is what was there until then, or `none` |
+| `{"versions": [{"version": "7-3fa9c1d2ab77c0", "now": true}]}` | with `given publish back`: what is there. `now` is what people get |
 | `{"checks": {"right": 12, "wrong": [{"says", "why", "from": ["main.given:7"], "shot": "a picture, when there is one"}]}}` | after the checks were tried |
 | `{"looks": [{"says", "shot": "a picture, when there is one"}]}` | what only a person can judge |
 | `{"end": "done"}` | always the last line: `done`, or `stopped` with a `why` |

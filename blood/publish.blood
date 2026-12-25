@@ -1,0 +1,634 @@
+namespace given
+
+// "given publish": gets the app that was built to where the Given files say it goes, and shows that it is there. Given knows no
+// host and no service. An AI writes the commands from what the files say, the person sees them, and what is here holds them to the
+// contract in SPEC.md: only what was checked goes out, a secret goes nowhere else, and "it is there" is something that was seen.
+//
+//   .given/publish.json     the commands
+//   .given/right            a mark of each build that came out right, so that somebody else's work is known when it is there
+//   .given/publishing/      what is made to go out, and the log. Only while it goes on, except for the log
+
+const PUBLISH_SYSTEM: str = "You get software to the people who use it, and you are careful: what is there keeps working until the new one can take its place, and you never say that something is there without having seen it. You use the plainest commands that do it."
+
+const PUBLISH_HOW: str = r##"Below is an app that was built, and what its author says about where it goes. You write the commands that publish it there. They are kept, and run each time that it is published.
+
+Answer with JSON:
+{
+  "to": "where it goes, in a few plain words, such as: our server, in /srv/shop",
+  "sees": [{ "name": "DEPLOY_TOKEN", "for": "what it is for, in a few plain words", "optional": false, "public": false }],
+  "make": [{ "run": "a command that makes what goes out", "sees": [] }],
+  "send": [{ "run": "a command that gets it there, next to what is there now, so that nobody who uses the app notices", "sees": ["DEPLOY_TOKEN"] }],
+  "switch": [{ "run": "the command after which people get the new one", "sees": [] }],
+  "answers": { "run": "a command that asks the place which version people get now", "sees": [] },
+  "within": 60,
+  "kept": { "run": "a command that writes every version that is still there, one on a line", "sees": [] },
+  "back": [{ "run": "a command after which people get the version $GIVEN_VERSION again, which is one of those", "sees": [] }],
+  "no_back": "when there is no way back at this place: why, in one plain sentence. Then \"back\" is empty",
+  "first": ["what the author has to have done once before this can work, in plain words. Often nothing"],
+  "chosen": ["something that you chose and the author might have wanted otherwise, in a few plain words"]
+}
+When the files don't say where it goes, or when you would have to make up something that only the author knows, such as an address or the name of an account, then don't. Answer with this instead, one question for each thing, in plain words:
+{ "ask": ["Where should it run?"] }
+
+How it is run:
+- With sh, on the author's computer and as the author. Whatever they can reach from there you can reach, in the way that they are signed in already. Nothing can be typed in while it runs, so a command that would ask something has to fail.
+- Before "make" there is a fresh copy of the code in $GIVEN_ROOT, with nothing that was installed or built. "make", "send" and "switch" start in that folder. So "make" gets and builds all that is needed, the way it is made for real use and not for trying it. $GIVEN_MADE is an empty folder for what goes out. Both are thrown away afterwards.
+- "answers", "kept" and "back" run in an empty folder, on any day and on any computer of the author's, so they have only what is written in them.
+- $GIVEN_VERSION is the name of this version, such as 7-3fa9c1d2ab77c0, and $GIVEN_NUMBER is its number, 7, one more than any version that is there. Where a place wants numbers of its own kind, make them from $GIVEN_NUMBER. "make", "send" and "switch" have both, and "back" has $GIVEN_VERSION.
+- Each command sees ordinary variables, such as PATH and HOME, and those under its own "sees". Name every other variable that it needs there, a secret or not, and give it only to commands that need it.
+
+What has to hold:
+- The version goes with what is published, so that it can be found out later: in a file next to it, in its manifest, a label, or whatever the place has for that. The code itself isn't changed for it, only what "make" makes of it.
+- "answers" writes $GIVEN_VERSION of what people get now as its last line, "none" when nothing is there yet, and something else in a few words when something is there that has no such version. It finds that out the way that people reach the app, from what answers them, and not from a file or a link that only says what should be there. For something that keeps running, find out which version the program that answers was started from. When it can't reach the place, or when what is there doesn't work, it ends with an error. It isn't told the new version.
+- "kept" writes names like $GIVEN_VERSION and nothing else, and nothing at all when there are none.
+- "send" can be stopped in the middle and be done again: it begins by clearing away what is left of the same version, and never touches another one, nor what people saved.
+- "switch" is as short as it can be, and happens whole or not at all. When sending something is at the same moment what gives it to people, that belongs in "switch". Never write over what somebody else put there in between: where the place can refuse that, let it.
+- After "switch", what runs there goes on running when these commands are over and after the computer there is started again, as far as the place has a way for that. Its output goes to a log there.
+- Old versions stay, at least the last three. What people saved is kept outside all versions, and no command changes, moves or removes it. Given does nothing about data whose shape changes: write no command for that.
+- "within" is how many seconds it can take at most until people get the new one, up to 1800.
+- A secret is never written into a command, a file on this computer or anything that people get, and never shown. Hand it over in the environment or on the input of a program, not among its arguments. A secret that the app needs there is under "sees" when it has to be sent along, and under "first" when the author puts it there themselves. "optional" is for a variable that is only used when it is there. "public" is for one that is no secret, such as an address.
+- The author reads every command before saying yes. So they are as short and plain as they can be while all of this holds, without anything for what hardly ever happens.
+- Everything that the commands do is in them. A file that is needed there and that isn't in the project, such as a few lines of settings, is written by a command, so that the author sees it.
+- Change nothing at the place except this app, and nothing on this computer outside the two folders except the ordinary caches of tools."##
+
+struct Step { run: str, sees: Vec<str> }
+priv fn step_of(v: std.json.Value) -> Step { Step { run: text(v, "run"), sees: texts(v, "sees") } }
+priv fn steps(v: std.json.Value, key: str) -> Vec<Step> { list(v, key).map { x => step_of(x) } }
+priv fn one_step(v: std.json.Value, key: str) -> Step { if at(v, key) is .Some(x) { step_of(x) } else { Step { run: "", sees: [] } } }
+const STAGES: str = "make send switch answers kept back"
+priv fn steps_at(v: std.json.Value, key: str) -> Vec<Step> { if among(key, "answers kept") { [one_step(v, key)] } else { steps(v, key) } }
+
+/// Everything that is wrong with the commands and can be seen without running them.
+fn wrong_with_publish(v: std.json.Value) -> Vec<str> {
+    let out: Vec<str> = []
+    if text(v, "to").trim().is_empty() { out.push("\"to\" doesn't say where it goes.") }
+    let known: Vec<str> = []
+    for x in list(v, "sees") {
+        let n = text(x, "name")
+        if !variable_name(n) || n.starts_with("GIVEN_") || among(n, ORDINARY) { out.push("\"$n\" under \"sees\" can't be named there. It is for variables of the author's own that aren't there anyway.") }
+        if text(x, "for").is_empty() { out.push("\"$n\" under \"sees\" doesn't say what it is for.") }
+        known.push(n)
+    }
+    let going = ""
+    for k in STAGES.split(" ") { for c in steps_at(v, k) {
+        if c.run.trim().is_empty() && k != "back" { out.push("\"$k\" has a command that is empty.") }
+        for n in c.sees { if !known.contains(n) { out.push("A command in \"$k\" sees $n, which isn't in the list \"sees\" at the top.") } }
+        if among(k, "make send switch") { going.push(c.run) }
+        if k == "answers" && (c.run.contains("GIVEN_VERSION") || c.run.contains("GIVEN_NUMBER")) { out.push("\"answers\" can't have the new version in it. It has to find out what is there.") }
+    } }
+    if list(v, "switch").is_empty() { out.push("\"switch\" is empty, so people would never get it.") }
+    if !going.contains("GIVEN_VERSION") { out.push("Nothing puts $$GIVEN_VERSION in what is published, so nobody could tell which one is there.") }
+    if list(v, "back").is_empty() && text(v, "no_back").is_empty() { out.push("There is no \"back\", and \"no_back\" doesn't say why.") }
+    if !list(v, "back").is_empty() && !(steps(v, "back").any { c => c.run.contains("GIVEN_VERSION") }) { out.push("\"back\" doesn't use $$GIVEN_VERSION, so it can't know which one to go back to.") }
+    if number(v, "within") > 1800 { out.push("\"within\" is more than 1800.") }
+    out
+}
+fn variable_name(s: str) -> bool {
+    let b = std.bytes.of_str(s)
+    for c in b { if !((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_') { return false } }
+    !b.is_empty() && !(b[0] >= '0' && b[0] <= '9')
+}
+
+/// 7-3fa9c1d2ab77c0: its number, a mark of the code, and one of the commands.
+fn is_version(s: str) -> bool {
+    let i = s.find("-") ?? { return false }
+    if s.len() != i + 1 + CODE + PLAN || i == 0 || number_of(s) == 0 || !s.starts_with("${number_of(s)}-") { return false }
+    for b in std.bytes.of_str(cut(s, i + 1, s.len())) { if !((b >= '0' && b <= '9') || (b >= 'a' && b <= 'f')) { return false } }
+    true
+}
+const CODE: u64 = 10
+const PLAN: u64 = 4
+fn number_of(version: str) -> u64 { std.num.parse_u64(cut(version, 0, version.find("-") ?? 0)) ?? 0 }
+fn mark_of(version: str) -> str { let i = (version.find("-") ?? 0) + 1; cut(version, i, version.len()) }
+
+/// What a command wrote, without any of the secrets that it saw. Not only as they are, but also in the ways that tools write them.
+fn without(said: str, secrets: Vec<str>) -> str {
+    let ways: Vec<str> = []
+    for s in secrets {
+        let some: Vec<str> = [s.clone(), s.trim()]
+        // One that has several lines, such as a key, can be written one line at a time.
+        for l in s.split("\n") { if l.trim().len() >= 8 { some.push(l.trim()) } }
+        let whole = s.trim()
+        some.push(cut(quoted(whole), 1, quoted(whole).len() - 1))
+        some.push(in_an_address(whole))
+        // Together with a name, as in "name:password", it can begin in three places.
+        for before in 0..3 { for signs in ["+/", "-_"] {
+            let b: Vec<u8> = []
+            for _i in 0..before { b.push(0) }
+            for c in std.bytes.of_str(whole) { b.push(c) }
+            let all = sixty_four(b, signs)
+            let (from, to) = ((before * 8 + 5) / 6, (before + whole.len()) * 8 / 6)
+            if to > from + 7 { some.push(cut(all, from, to)) }
+        } }
+        for x in some { if !x.is_empty() && !ways.contains(x) { ways.push(x.clone()) } }
+    }
+    ways.sort_by { a, b => b.len().cmp(a.len()) }
+    let out = said.clone()
+    for w in ways { out = out.replace(w, "…") }
+    out
+}
+priv fn in_an_address(s: str) -> str {
+    let out = ""
+    let signs = "0123456789ABCDEF"
+    for c in std.bytes.of_str(s) {
+        if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' || c == '~' { out.push(std.text.from_utf8_lossy([c])) }
+        else { let (h, l) = ((c >> 4).to_u64(), (c & 15).to_u64()); out.push("%${cut(signs, h, h + 1)}${cut(signs, l, l + 1)}") }
+    }
+    out
+}
+priv fn sixty_four(b: Vec<u8>, last_two: str) -> str {
+    let signs = std.bytes.of_str("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789$last_two")
+    let out: Vec<u8> = []
+    let (have, bits): (u64, u64) = (0, 0)
+    for c in b {
+        have = (have << 8 | c.to_u64()) & 65535
+        bits += 8
+        while bits >= 6 { bits -= 6; out.push(signs[(have >> bits) & 63]) }
+    }
+    if bits > 0 { out.push(signs[(have << (6 - bits)) & 63]) }
+    std.text.from_utf8_lossy(out)
+}
+
+test "a secret is taken out of what a command said, however it wrote it" {
+    let s: Vec<str> = ["hunter2/aé+x"]
+    assert without("it is hunter2/aé+x here", s) == "it is … here"
+    assert without("?t=hunter2%2Fa%C3%A9%2Bx&", s) == "?t=…&"
+    assert sixty_four(std.bytes.of_str("Man"), "+/") == "TWFu"
+    for name in ["", "a:", "ab:", "abc:", "someone:"] {
+        let said = without("Basic ${sixty_four(std.bytes.of_str("${name}correct-horse"), "+/")}", ["correct-horse"])
+        assert said.contains("…")
+        assert !said.contains("cnJlY3QtaG9yc")
+    }
+    assert without("line two of it\nand", ["line one of it\nline two of it\n"]) == "…\nand"
+    assert without("nothing", ["", " "]) == "nothing"
+}
+test "a version is known by its shape" {
+    assert is_version("7-3fa9c1d2ab77c0")
+    assert number_of("12-3fa9c1d2ab77c0") == 12
+    assert mark_of("12-3fa9c1d2ab77c0") == "3fa9c1d2ab77c0"
+    for x in ["", "none", "7", "7-", "-3fa9c1d2ab77c0", "0-3fa9c1d2ab77c0", "07-3fa9c1d2ab77c0", "7-3fa9c1d2ab77c", "7-3fa9c1d2ab77cg", "v7-3fa9c1d2ab77c0"] { assert !is_version(x) }
+}
+priv fn wrongs(s: str) -> u64 { if json_in(s) is .Some(v) { wrong_with_publish(v).len() } else { 100 } }
+test "commands that could say something that isn't so are refused" {
+    let ok = "{\"to\":\"x\",\"sees\":[{\"name\":\"A\",\"for\":\"y\"}],\"make\":[],\"send\":[{\"run\":\"s $$GIVEN_VERSION\",\"sees\":[\"A\"]}],\"switch\":[{\"run\":\"w\"}],\"answers\":{\"run\":\"a\"},\"kept\":{\"run\":\"k\"},\"back\":[{\"run\":\"b $$GIVEN_VERSION\"}]}"
+    assert wrongs(ok) == 0
+    assert wrongs(ok.replace("\"run\":\"a\"", "\"run\":\"echo $$GIVEN_VERSION\"")) == 1
+    assert wrongs(ok.replace("s $$GIVEN_VERSION", "s")) == 1
+    assert wrongs(ok.replace("b $$GIVEN_VERSION", "b")) == 1
+    assert wrongs(ok.replace("[\"A\"]", "[\"B\"]")) == 1
+    assert wrongs(ok.replace("{\"run\":\"w\"}", "")) == 1
+    assert wrongs(ok.replace("\"name\":\"A\"", "\"name\":\"PATH\"")) == 2
+}
+
+/// The code that goes out: every file of it, except for what is ignored and what looks like it holds a secret.
+struct Going { paths: Vec<str>, left: Vec<str>, mark: str }
+priv fn going(root: str) -> Going needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, std.sys.IoError } {
+    let all = if is_theirs(root) { paths_here(root)? } else { paths_of("$root/out", true)? }
+    let paths = all.filter { p => !is_secret_name(p) }
+    paths.sort()
+    Going { left: all.filter { p => is_secret_name(p) }, mark: marked(root, paths), paths }
+}
+priv fn marked(root: str, paths: Vec<str>) -> str needs { std.sys.Fs } { cut(hash_of(std.text.join(paths.map { p => "$p ${hash_of_bytes(std.sys.Fs.read("${code_in(root)}/$p") ?? std.bytes.of_str("a link, or gone"))}" }, "\n")), 0, CODE) }
+/// The files in it that no AI wrote.
+priv fn State.strange(s: State) -> Vec<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, std.sys.IoError } { going(s.root)?.paths.filter { p => !s.wrote.contains(p) && !is_copy(s.plan.v, p) } }
+/// Remembers that this build was seen to be right, for whoever publishes next, here or in another copy.
+fn State.was_right(s: State) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, std.sys.IoError } {
+    let now = "${going(s.root)?.mark} ${s.remembering()}"
+    let to = "${s.root}/.given/right"
+    let before = std.sys.Fs.read_text(to) ?? ""
+    if !before.split("\n").contains(now) { std.sys.write_text(to, "$before$now\n")? }
+}
+/// A mark of what the app keeps for people, or "-" when that is nothing.
+priv fn State.remembering(s: State) -> str { if list(s.spec, "remembers").is_empty() { "-" } else if at(s.spec, "remembers") is .Some(x) { cut(hash_of(bare(x)), 0, 8) } else { "-" } }
+/// What a build that was right here kept for people, or nothing when no such build is known.
+priv fn kept_by(root: str, version: str) -> Option<str> needs { std.sys.Fs } {
+    if !is_version(version) { return .None }
+    let code = cut(mark_of(version), 0, CODE)
+    for l in (std.sys.Fs.read_text("$root/.given/right") ?? "").split("\n") { if l.starts_with("$code ") { return .Some(cut(l, CODE + 1, l.len())) } }
+    .None
+}
+
+/// One time of publishing, or of going back.
+struct Publishing { root: str, at: str, v: std.json.Value, version: str = "", vars: Vec<str>, passes: Vec<str> }
+priv fn publishing(root: str, v: std.json.Value) -> Publishing needs { std.sys.Env, std.sys.Fs } fails { Stopped, std.sys.IoError } {
+    let whole = std.sys.Fs.resolve(root)?
+    let vars: Vec<str> = []
+    for n in ORDINARY.split(" ") { if std.sys.Env.var(n) is .Some(x) { vars.push("$n=$x") } }
+    // What the person lets every app see, such as where certificates are. It can be a secret too, so it is hidden like one.
+    let passes: Vec<str> = []
+    for n in "${std.sys.Env.var("GIVEN_PASS") ?? ""} ${std.text.join(settings(whole)?.passes, " ")}".split(" ") { if !n.is_empty() { if std.sys.Env.var(n) is .Some(x) { vars.push("$n=$x"); passes.push(x) } } }
+    for d in ["code", "made", "empty"] { std.sys.Fs.make_dir_all("$whole/.given/publishing/$d")? }
+    std.sys.Fs.make_dir_all("$whole/.given/checking/logs")?
+    Publishing { root: whole.clone(), at: "$whole/.given/publishing", v: v.clone(), vars, passes }
+}
+/// What was made for going out isn't left lying around.
+priv fn Publishing.clear(p: Publishing) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } { p.clears("code made empty")? }
+priv fn Publishing.clears(p: Publishing, which: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    ran(shell("for d in $which; do [ -e \"$$d\" ] || continue; chmod -R u+rwx \"$$d\"; rm -rf \"$$d\"; mkdir \"$$d\"; done", p.at, .Some(p.vars.clone()), 600), "${p.at}/clears")?
+    for x in ["clears", "clears.err"] { try { std.sys.Fs.remove("${p.at}/$x")? } catch { std.sys.IoError { .. } => {} } }
+}
+priv fn Publishing.secrets(p: Publishing) -> Vec<str> needs { std.sys.Env } {
+    let out = p.passes.clone()
+    for x in list(p.v, "sees") { if std.sys.Env.var(text(x, "name")) is .Some(s) { out.push(s) } }
+    out
+}
+
+/// A command that went wrong. `tells`: what it said can be shown to an AI, because it had seen no variable of the person's own.
+pub struct Trouble { stage: str, run: str, said: str, tells: bool }
+struct Heard { ok: bool, out: str, said: str }
+
+/// Runs one command. What it says is kept in memory until every secret is out of it, and only then written or shown.
+priv fn Publishing.runs(p: Publishing, stage: str, c: Step) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock } fails { Trouble, std.sys.IoError } {
+    let vars = p.vars.clone()
+    let saw = false
+    for n in c.sees { if std.sys.Env.var(n) is .Some(x) { vars.push("$n=$x"); saw = true } }
+    let on_code = among(stage, "make send switch")
+    if on_code { vars.push("GIVEN_ROOT=${p.at}/code"); vars.push("GIVEN_MADE=${p.at}/made"); vars.push("GIVEN_NUMBER=${number_of(p.version)}") }
+    if on_code || stage == "back" { vars.push("GIVEN_VERSION=${p.version}") }
+    let most: u64 = if among(stage, "make send") { 3600 } else if stage == "answers" { 60 } else { 600 }
+    // Where Given looks for what to end when it is interrupted. What people notice isn't ended in the middle.
+    let number = if among(stage, "switch back") { "" } else { "${p.root}/.given/checking/logs/publish.pid" }
+    let x = heard(shell(c.run, if on_code { "${p.at}/code" } else { "${p.at}/empty" }, .Some(vars), 0), most, number)?
+    let secrets = p.secrets()
+    let (out, said) = (without(x.out, secrets), without(x.said, secrets))
+    let log = "${p.at}/log"
+    std.sys.write_text(log, "${std.sys.Fs.read_text(log) ?? ""}\n$stage: ${c.run}\n$said\n${if x.ok { "" } else { "It ended with an error.\n" }}")?
+    if !x.ok { fail Trouble { stage: stage.clone(), run: c.run.clone(), said: last(said.trim(), 6000), tells: !saw } }
+    out
+}
+/// Runs a command to its end, and leaves alone what it started and what goes on by itself.
+priv fn heard(c: std.sys.Command, seconds: u64, number: str) -> Heard needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError } {
+    let child = std.sys.spawn_io(c, std.sys.SpawnOptions { stdin: .Null, stdout: .Capture, stderr: .Capture, own_group: true, reset_sigpipe: true })?
+    if !number.is_empty() { try { std.sys.write_text(number, "${child.pid()}\n")? } catch { std.sys.IoError { .. } => {} } }
+    let (out, err) = (std.bytes.Bytes.new(), std.bytes.Bytes.new())
+    let since = std.sys.Clock.now()
+    let code: Option<std.sys.Exit> = .None
+    let (late, minutes): (bool, u64) = (false, 0)
+    while code.is_none() && !late {
+        let shut = try { child.read_stdout_within(mut out, 200000000)? == 0 } catch { std.sys.IoError { .. } => false }
+        code = try { child.wait_within(if shut { 200000000 } else { 0 })? } catch { std.sys.IoError { .. } => .None }
+        let s = (std.sys.Clock.now() - since) / 1000000000
+        late = s >= seconds
+        if s / 60 > minutes { minutes = s / 60; tell("  still at it, ${counted(minutes, "minute")} so far") }
+    }
+    try { while child.read_stdout_within(mut out, 100000000)? > 0 {} } catch { std.sys.IoError { .. } => {} }
+    try { while child.read_stderr_within(mut err, 100000000)? > 0 {} } catch { std.sys.IoError { .. } => {} }
+    if code.is_none() { std.sys.IoChild.abort(move child) } else { match std.sys.IoChild.detach(move child) { .Ok { value: _ } => {}, .Err { error } => { let std.sys.IoDetachError { child, error: _ } = move error; std.sys.IoChild.abort(move child) } } }
+    if !number.is_empty() { try { std.sys.Fs.remove(number)? } catch { std.sys.IoError { .. } => {} } }
+    let o = std.text.from_utf8_lossy(out.view_of())
+    let said = "$o\n${std.text.from_utf8_lossy(err.view_of())}"
+    if code.is_none() { said.push("\nThis took more than ${counted(seconds / 60, "minute")}, so it was stopped.") }
+    Heard { ok: code == .Some(std.sys.Exit.Code { code: 0 }), out: o, said }
+}
+/// What asks about the place, and what goes back, begins in an empty folder every time.
+priv fn Publishing.empties(p: Publishing) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } { if !(std.sys.Fs.list("${p.at}/empty")?).is_empty() { p.clears("empty")? } }
+/// Which version people get now: one of Given's, "none", or whatever else is there.
+priv fn Publishing.there(p: Publishing) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock } fails { Trouble, std.sys.IoError } {
+    let c = one_step(p.v, "answers")
+    p.empties()?
+    let said = ""
+    for l in p.runs("answers", c)?.split("\n") { if !l.trim().is_empty() { said = l.trim() } }
+    if said.is_empty() { fail Trouble { stage: "answers", run: c.run.clone(), said: "It wrote nothing. When nothing is there yet, it has to say \"none\".", tells: true } }
+    said
+}
+priv fn Publishing.kept(p: Publishing) -> Vec<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock } fails { Trouble, std.sys.IoError } {
+    let out: Vec<str> = []
+    p.empties()?
+    for l in p.runs("kept", one_step(p.v, "kept"))?.split("\n") { if is_version(l.trim()) && !out.contains(l.trim()) { out.push(l.trim()) } }
+    out.sort_by { a, b => number_of(a).cmp(number_of(b)) }
+    out
+}
+/// Waits until people get this version, and says what they get in the end. Three times in a row, because an old one that is still
+/// around, or a new one that falls over right away, can answer well once.
+priv fn Publishing.until(p: Publishing, version: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError } {
+    let since = std.sys.Clock.now()
+    let most = if number(p.v, "within") == 0 { 60 } else { number(p.v, "within") }
+    let well: u64 = 0
+    loop {
+        let (now, why) = try { (p.there()?, "") } catch { Trouble { said, .. } => ("", last(said, 1500)), e => { fail e } }
+        if now == version { well += 1 } else { well = 0 }
+        if well == 3 { return now }
+        if well == 0 && (std.sys.Clock.now() - since) / 1000000000 >= most { return if now.is_empty() { "nothing that works:\n$why" } else { now } }
+        std.sys.Clock.sleep(std.time.millis(1000))
+    }
+}
+
+/// The person sees what runs, and says yes: the first time, and when any of it is different.
+priv fn Publishing.allowed(p: Publishing, strange: Vec<str>, how: How) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let v = p.v
+    let before = agreed_before(p.root)?
+    let all = all_agreed(v)
+    let new = all.filter { a => !before.contains(hash_of(a)) }
+    let files = strange.filter { f => !before.contains(hash_of("publish has $f")) }
+    if new.is_empty() && files.is_empty() { return true }
+    let some_known = new.len() < all.len()
+    let out = if new.is_empty() { "To publish this to ${text(v, "to")}, the same runs as the last time." } else { p.said(new, some_known) }
+    if !files.is_empty() { out.push("\n${if some_known { "This is new in the copy of the code, and not from me" } else { "The copy of the code has these files in it, which aren't from me" }}. What shouldn't get to people doesn't belong there:\n  ${std.text.join(files.slice(0, if files.len() > 60 { 60 } else { files.len() }), "\n  ")}${if files.len() > 60 { "\n  and ${files.len() - 60} more" } else { "" }}") }
+    tell(out)
+    if !how.yes && !agreed("Is that all right?", "commands")? { return false }
+    let yes = new.clone()
+    for f in files { yes.push("publish has $f") }
+    agreed_now(p.root, before, yes)?
+    true
+}
+priv fn Publishing.said(p: Publishing, new: Vec<str>, some_known: bool) -> str {
+    let v = p.v
+    let out = "To publish this to ${text(v, "to")}, this runs on your computer, as you${if some_known { ". What is new has a * before it" } else { "" }}:"
+    for k in STAGES.split(" ") {
+        let mine = steps_at(v, k)
+        if mine.is_empty() { continue }
+        out.push("\n  ${if k == "make" { "To make what goes out, from a fresh copy of the code" } else if k == "send" { "To get it there, while people still have the one before" } else if k == "switch" { "From here on people get the new one" } else if k == "answers" { "To see which version people get" } else if k == "kept" { "To see which versions are still there" } else { "To go back to an older one, when you ask for that" }}:")
+        for c in mine { out.push("\n  ${if some_known && new.contains(agrees_to(k, c)) { "* " } else { "  " }}${c.run.replace("\n", "\n    ")}${if c.sees.is_empty() { "" } else { "\n      (sees ${std.text.join(c.sees, ", ")})" }}") }
+    }
+    if list(v, "back").is_empty() { out.push("\n  There is no way back: ${text(v, "no_back")}") }
+    if !list(v, "sees").is_empty() { out.push("\nWhere it says so, a command sees these variables of yours. What is in them is never shown or kept here, and no AI gets it:${std.text.join(list(v, "sees").map { x => "\n  ${text(x, "name")}, ${text(x, "for")}" }, "")}") }
+    if !list(v, "chosen").is_empty() { out.push("\nYou didn't say this, so I chose:\n  - ${std.text.join(texts(v, "chosen"), "\n  - ")}") }
+    if !list(v, "first").is_empty() { out.push("\nThis has to be so before it can work:\n  - ${std.text.join(texts(v, "first"), "\n  - ")}") }
+    out
+}
+priv fn all_agreed(v: std.json.Value) -> Vec<str> {
+    let all: Vec<str> = ["publish to ${text(v, "to")}"]
+    for x in list(v, "sees") { all.push("publish sees ${text(x, "name")} for ${text(x, "for")}") }
+    for k in STAGES.split(" ") { for c in steps_at(v, k) { all.push(agrees_to(k, c)) } }
+    all
+}
+/// What the published thing itself comes from. How it is asked for, or gone back from, makes no other version.
+priv fn goes_by(v: std.json.Value) -> Vec<str> {
+    let all: Vec<str> = [text(v, "to")]
+    for k in ["make", "send", "switch"] { for c in steps_at(v, k) { all.push(agrees_to(k, c)) } }
+    all
+}
+priv fn agrees_to(stage: str, c: Step) -> str { "publish $stage ${std.text.join(c.sees, " ")}: ${c.run}" }
+/// Everything that the commands need is there, or it is said what isn't.
+priv fn Publishing.has_all(p: Publishing) needs { std.sys.Env } fails { Stopped } {
+    let not = list(p.v, "sees").filter { x => text(x, "optional") != "true" && (std.sys.Env.var(text(x, "name")) ?? "").is_empty() }
+    if !not.is_empty() { fail Stopped { why: "Nothing was published. ${if not.len() == 1 { "This variable isn't" } else { "These variables aren't" }} set here:${std.text.join(not.map { x => "\n  ${text(x, "name")}, ${text(x, "for")}" }, "")}\nSet ${if not.len() == 1 { "it" } else { "them" }} in the terminal where you publish, and not in a file of the project." } }
+}
+
+/// What the commands rest on. When this is the same, they still are right.
+priv fn State.publish_rests_on(s: State) -> str {
+    let runs = if at(s.spec, "runs") is .Some(r) { "${bare_of(r, "production")}${bare_of(r, "secrets")}" } else { "" }
+    let how = std.text.join("setup start ports places".split(" ").map { k => bare_of(s.plan.v, k) }, "\n")
+    hash_of("${text(s.spec, "app")}$runs${bare_of(s.spec, "remembers")}$how")
+}
+priv fn bare_of(v: std.json.Value, key: str) -> str { if at(v, key) is .Some(x) { bare(x) } else { "" } }
+/// What an AI needs to know to write the commands. The code only as far as it fits, and the shared files first, because those say how it is built.
+priv fn State.publish_question(s: State, before: str) -> Question needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, std.sys.IoError } {
+    let g = going(s.root)?
+    let code = ""
+    for f in s.code() { if code.len() + f.text.len() < MOST { code.push("=== FILE ${f.path}\n${f.text}") } }
+    Question { to: "how it is published", role: "layout", system: PUBLISH_SYSTEM.clone(), asks: "$PUBLISH_HOW\n\nThe author's computer:\n${this_computer(s.spec)?}\n\nThe spec:\n${encoded(s.spec)}\n\nHow it is started and laid out on the author's own computer:\n${encoded(s.plan.v)}\n\nThe files of the code:\n${first(std.text.join(g.paths, "\n"), 20000)}\n\n$code=== END$before" }
+}
+/// The commands: those that are there, or new ones when what they rest on is different.
+priv fn State.publish_plan(mut s: State, trouble: Option<Trouble>, mut ai: Ai) -> std.json.Value needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+    let from = s.publish_rests_on()
+    let old = remembered(s.root, "publish.json")
+    let before = ""
+    if old is .Some(v) {
+        if trouble.is_none() && (s.from.lookup("publish") ?? "") == from && wrong_with_publish(v).is_empty() { return v.clone() }
+        before = "\n\nThese are the commands until now, and older versions were published with them. Change only what has to change, and leave everything else as it is, to the letter:\n${encoded(v)}"
+    }
+    if trouble is .Some(t) {
+        before.push("\n\nThey were run, and this one, from \"${t.stage}\", went wrong:\n${t.run}\n${if t.tells { "It said:\n${t.said}" } else { "What it said isn't shown to you, because it had seen a variable of the author's. The author sees it." }}\n\nPut that right. When it isn't the commands that are wrong, but something that only the author can do, such as signing in or making a place for it, then answer with \"ask\" and say what they have to do.")
+        tell("Finding out why.")
+    } else { tell("Working out how to publish it.") }
+    let q = s.publish_question(before)?
+    for _i in 0..3 {
+        let said = ai.ask(q)?
+        let v = json_in(said) ?? { q.asks.push("\n\nYour last answer was no JSON that can be read. Answer again, with only the JSON."); continue }
+        if !texts(v, "ask").is_empty() {
+            only_you(texts(v, "ask").map { a => ("", a.clone()) })
+            fail Stopped { why: if trouble.is_some() { "\nWhen that is done: given publish" } else { "\nSay it in your files, in your own words, such as \"It runs on our server, in /srv/shop\", or \"It is a package that people install\". Then build, and publish again." } }
+        }
+        let wrong = wrong_with_publish(v)
+        if trouble is .Some(_) { if old is .Some(o) { if encoded(o) == encoded(v) { wrong.push("It is the same as before, and that went wrong.") } } }
+        if wrong.is_empty() {
+            std.sys.write_text("${s.root}/.given/publish.json", "${pretty(v)}\n")?
+            s.from.insert("publish", from)
+            s.save()?
+            return v
+        }
+        q.asks.push("\n\nThis was your answer:\n$said\n\nThis is wrong with it:\n- ${std.text.join(wrong, "\n- ")}\n\nAnswer again, with the whole JSON.")
+    }
+    fail Stopped { why: "The AI didn't manage to say how this can be published." }
+}
+
+/// The program of an AI sees what the person sees. While something is published, that is without what it is published with.
+priv fn State.ai_without_secrets(s: State, how: How) -> Ai needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+    let ai = ai_for(s.root, how)?
+    let all: Vec<std.json.Value> = if remembered(s.root, "publish.json") is .Some(v) { list(v, "sees") } else { [] }
+    if at(s.spec, "runs") is .Some(r) { all.append_move(list(r, "secrets")) }
+    ai.hides = all.map { x => text(x, "name") }.filter { n => variable_name(n) }
+    ai
+}
+/// A question that --yes doesn't answer, because somebody else's work or what people saved is at stake.
+priv fn only_a_person(q: str, how: How) -> bool needs { std.sys.Env, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+    if how.yes { fail Stopped { why: "Nothing was published. --yes isn't enough for this, so somebody has to do it once without: given publish" } }
+    agreed(q, "publish")?
+}
+
+const COPY_OUT: str = "tar --null -cf - -T ../.given/publishing/files | tar -xf - -C ../.given/publishing/code"
+/// Which files have one of these secrets in them.
+const LOOK_FOR: str = r##"printf '%s\n' "$GIVEN_LOOKS" | grep '.\{6,\}' > /dev/null || exit 0
+printf '%s\n' "$GIVEN_LOOKS" | grep '.\{6,\}' | grep -rlF -f - code made; [ $? -lt 2 ]"##
+
+fn publish(mut s: State, how: How) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Net, std.sys.Random } fails { Stopped, std.sys.IoError } {
+    own_folder(s.root)?
+    let late = behind(s.root)?
+    if !late.is_empty() { fail Stopped { why: "Nothing was published. This is the app from before $late. First: given build" } }
+    if s.checks.is_empty() { fail Stopped { why: "Nothing was published, because there is no check that says if this app is right. Say in your files what has to happen in one case, and build again." } }
+    if !s.not_shown().is_empty() { fail Stopped { why: "Nothing was published, because nobody has seen yet that all checks can fail. First: given build" } }
+    let ai = s.ai_without_secrets(how)?
+    let settled = Settled {}
+    let trouble: Option<Trouble> = .None
+    for turn in 0..4 {
+        let v = s.publish_plan(trouble, mut ai)?
+        let p = publishing(s.root, v)?
+        if !p.allowed(s.strange()?, how)? { fail Stopped { why: "Nothing was run, so nothing was published. Say in your files how it should be, build, and publish again." } }
+        p.has_all()?
+        p.clear()?
+        try {
+            let code = try { s.publish_once(mut p, how, mut settled)? } catch { e => { p.clear()?; fail e } }
+            p.clear()?
+            return code
+        } catch { Trouble { stage, run, said, tells } => {
+            tell("This went wrong: ${run.replace("\n", "\n  ")}\n${said.trim()}")
+            if stage == "back" { tell("So there is no way back that works yet.") }
+            if turn == 3 || ai.s.who("layout").uses.is_empty() { fail Stopped { why: "${if stage == "back" { "" } else { "I couldn't publish it. " }}What the commands said is in .given/publishing/log" } }
+            trouble = .Some(Trouble { stage, run, said, tells })
+        }, e => { fail e } }
+    }
+    1
+}
+/// What needn't be done again when a command had to be put right: the checks, and the questions about one version that was there.
+struct Settled { checked: bool = false, about: str = "" }
+/// The one time, from looking at what is there to seeing that the new one answers.
+priv fn State.publish_once(mut s: State, mut p: Publishing, how: How, mut settled: Settled) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Net, std.sys.Random } fails { Trouble, Stopped, std.sys.IoError } {
+    let doing = "${p.at}/doing"
+    std.sys.write_text("${p.at}/log", "")?
+    let g = going(s.root)?
+    if g.paths.is_empty() { fail Stopped { why: "There is no code here to publish." } }
+    if !g.left.is_empty() { tell("Not published, because of what they are called: ${std.text.join(g.left, ", ")}. They look like they have secrets in them.") }
+    let before = p.there()?
+    let kept = p.kept()?
+    let was = std.sys.Fs.read_text(doing) ?? ""
+    if !was.is_empty() { tell("The last time was interrupted, while version ${was.trim()} was on its way.") }
+    tell(if before == "none" { "Nothing is there yet." } else if is_version(before) { "Version $before is there now." } else { "This is there now, and I didn't put it there: ${last(before, 300)}" })
+    let mark = "${g.mark}${cut(hash_of(std.text.join(goes_by(p.v), "\n")), 0, PLAN)}"
+    if is_version(before) && mark_of(before) == mark { try { std.sys.Fs.remove(doing)? } catch { std.sys.IoError { .. } => {} }; tell("That is exactly this one, so there is nothing to publish."); if p.tries_back(before)? is .Some(t) { fail t.clone() }; return 0 }
+
+    // Everything that only a person can decide comes before the long wait.
+    let theirs = kept_by(s.root, before)
+    if before != "none" && settled.about != before {
+        if theirs.is_none() {
+            tell(if is_version(before) { "This folder doesn't know that version, so somebody published it from another copy. What they made isn't in yours, and would be gone for the people who use it. To keep both, put their work together with yours first, and build." } else { "Publishing takes its place." })
+            if !only_a_person("Put yours in its place?", how)? { fail Stopped { why: "Nothing was published." } }
+        }
+        if s.remembering() != "-" || (theirs ?? "-") != "-" {
+            if (theirs ?? "") == s.remembering() { tell("What people saved stays as it is. I make no copy of it.") } else {
+                tell("This app saves things, and ${if theirs is .Some(_) { "it doesn't save the same things as the version that is there" } else { "I don't know if the version that is there saves the same" }}. I don't do anything about that: what people have saved isn't changed to fit, no copy is made of it, and I didn't try this version on it. If it can't deal with what is there, going back doesn't undo what it did.")
+                if !only_a_person("Publish it all the same?", how)? { fail Stopped { why: "Nothing was published." } }
+            }
+        }
+    }
+    settled.about = before.clone()
+    if !settled.checked {
+        if !s.allowed(how)? { fail Stopped { why: "The checks weren't run, so nothing was published." } }
+        let r = running(s.root, s.plan.v, true)?
+        let code = try { check_app(mut s, mut r)? } catch { e => { r.stop()?; fail e } }
+        r.stop()?
+        if code != 0 { fail Stopped { why: "\nNothing was published, because not everything is right." } }
+        settled.checked = true
+    }
+    if marked(s.root, g.paths) != g.mark { fail Stopped { why: "Nothing was published. The code changed while I was checking it, so do it again." } }
+    // Before it goes out, so that it is known here also when that is interrupted.
+    s.was_right()?
+
+    let most = number_of(before)
+    for k in kept { if number_of(k) > most { most = number_of(k) } }
+    p.version = "${most + 1}-$mark"
+    std.sys.Fs.write("${p.at}/files", std.bytes.of_str(std.text.join(g.paths, "\0")))?
+    let from = if is_theirs(s.root) { "tar --null -cf - -T .given/publishing/files | tar -xf - -C .given/publishing/code" } else { COPY_OUT.clone() }
+    let x = ran(shell(from, std.sys.Fs.resolve(code_in(s.root))?, .Some(p.vars.clone()), 600), "${p.at}/copies")?
+    for f in ["files", "copies", "copies.err"] { try { std.sys.Fs.remove("${p.at}/$f")? } catch { std.sys.IoError { .. } => {} } }
+    if !x.ok { fail Stopped { why: "I can't make a copy of the code to publish. This was said:\n${last(x.said, 1000)}" } }
+
+    tell("Making version ${p.version}.")
+    for c in steps(p.v, "make") { p.runs("make", c)?; () }
+    p.holds_no_secret()?
+    // Only now, because until here nothing has left this computer.
+    std.sys.write_text(doing, p.version)?
+    if !steps(p.v, "send").is_empty() { tell("Sending it to ${text(p.v, "to")}.") }
+    let in_between = try {
+        for c in steps(p.v, "send") { p.runs("send", c)?; () }
+        p.there()?
+    } catch { Trouble { stage, run, said, tells } => { tell("Nothing is different for the people who use it."); fail Trouble { stage, run, said, tells } }, e => { fail e } }
+    if in_between != before { fail Stopped { why: "While I was at it, somebody else published: ${last(in_between, 300)}. Nobody got to see mine. To put yours in its place, publish again." } }
+
+    tell("Giving it to people.")
+    let bad: Option<Trouble> = .None
+    try { for c in steps(p.v, "switch") { p.runs("switch", c)?; () } } catch { Trouble { stage, run, said, tells } => { bad = .Some(Trouble { stage, run, said, tells }) }, e => { fail e } }
+    if bad is .Some(t) {
+        let now = try { p.there()? } catch { Trouble { .. } => "", e => { fail e } }
+        if now == before { try { std.sys.Fs.remove(doing)? } catch { std.sys.IoError { .. } => {} }; tell("Nothing is different for the people who use it."); fail t.clone() }
+        tell("This went wrong in the middle: ${t.run}\n${t.said}")
+    }
+    let now = p.until(p.version)?
+    if now == p.version && bad.is_none() {
+        std.sys.Fs.remove(doing)?
+        note("published", "{\"version\":${quoted(p.version)},\"before\":${quoted(before)},\"to\":${quoted(text(p.v, "to"))}}", "\nPublished to ${text(p.v, "to")}. Version ${p.version} is what answers there now.")
+        if is_version(before) && !list(p.v, "back").is_empty() { tell("To go back to the one before: given publish back ${number_of(before)}") }
+        if p.tries_back(p.version)? is .Some(t) {
+            if p.until(p.version)? != p.version {
+                tell("After that the new version didn't answer any more, so I give it to people once more.")
+                for c in steps(p.v, "switch") { p.runs("switch", c)?; () }
+                if p.until(p.version)? != p.version { fail Stopped { why: "It was published, and doesn't answer now. What the commands said is in .given/publishing/log" } }
+            }
+            fail t.clone()
+        }
+        return 0
+    }
+    tell("I can't say that it is published. This is there: ${last(now, 1500)}")
+    if is_version(before) && now != before && !list(p.v, "back").is_empty() {
+        if how.yes || agreed("Go back to version $before?", "publish")? {
+            tell("Going back to version $before.")
+            p.goes_back(before)?
+            fail Stopped { why: "Version $before is what answers there now. The new one didn't, and what the commands said is in .given/publishing/log" }
+        }
+    }
+    fail Stopped { why: "The new version isn't what answers there. What the commands said is in .given/publishing/log. To see what is there: given publish back" }
+}
+/// Nothing that goes out has one of the person's secrets in it.
+priv fn Publishing.holds_no_secret(p: Publishing) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, std.sys.IoError } {
+    let all: Vec<str> = []
+    for x in list(p.v, "sees") { if text(x, "public") != "true" { if std.sys.Env.var(text(x, "name")) is .Some(s) { all.push(s) } } }
+    if all.is_empty() { return }
+    let vars = p.vars.clone()
+    vars.push("GIVEN_LOOKS=${std.text.join(all, "\n")}")
+    let x = ran(shell(LOOK_FOR, p.at, .Some(vars), 600), "${p.at}/looks")?
+    for f in ["looks", "looks.err"] { try { std.sys.Fs.remove("${p.at}/$f")? } catch { std.sys.IoError { .. } => {} } }
+    if !x.ok { fail Stopped { why: "Nothing was published, because I couldn't look if a secret is in it. This was said:\n${last(x.said, 1000)}" } }
+    if !x.said.is_empty() { fail Stopped { why: "Nothing was published, because one of your secrets is in what would go out:\n  ${x.said.replace("\n", "\n  ")}" } }
+}
+priv fn Publishing.goes_back(p: Publishing, version: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock } fails { Trouble, std.sys.IoError } {
+    let p = p.clone()
+    p.version = version.clone()
+    p.empties()?
+    for c in steps(p.v, "back") { p.runs("back", c)?; () }
+    let now = p.until(version)?
+    if now != version { fail Trouble { stage: "back", run: std.text.join(steps(p.v, "back").map { c => c.run.clone() }, "\n"), said: "It ended well, but this is there afterwards, and not $version: ${last(now, 1500)}", tells: true } }
+    try { std.sys.Fs.remove("${p.at}/doing")? } catch { std.sys.IoError { .. } => {} }
+}
+/// A way back that nobody saw work is found not to at the worst moment. So it is tried once, to the version that is there anyway.
+/// What was wrong with it, or nothing.
+priv fn Publishing.tries_back(p: Publishing, version: str) -> Option<Trouble> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError } {
+    let now = hash_of("${text(p.v, "to")}${std.text.join(steps(p.v, "back").map { c => agrees_to("back", c) }, "\n")}")
+    if list(p.v, "back").is_empty() || (std.sys.Fs.read_text("${p.at}/back") ?? "") == now { return .None }
+    tell("Trying the way back once, to this same version.")
+    try { p.goes_back(version)?; std.sys.write_text("${p.at}/back", now)?; .None } catch { Trouble { stage, run, said, tells } => .Some(Trouble { stage, run, said, tells }), e => { fail e } }
+}
+
+/// "given publish back": what is there, and going back to one. Nothing is built or checked for it, and no AI is asked unless a
+/// command goes wrong.
+fn publish_back(mut s: State, which: str, how: How) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock } fails { Stopped, std.sys.IoError } {
+    let v = remembered(s.root, "publish.json") ?? { fail Stopped { why: "Nothing was published from here yet." } }
+    for turn in 0..4 {
+        let p = publishing(s.root, v)?
+        if !p.allowed([], how)? { fail Stopped { why: "Nothing was run." } }
+        p.has_all()?
+        try { return s.back_once(p, which)? } catch { Trouble { stage, run, said, tells } => {
+            tell("This went wrong: ${run.replace("\n", "\n  ")}\n${said.trim()}")
+            let ai = s.ai_without_secrets(how)?
+            if turn == 3 || ai.s.who("layout").uses.is_empty() { fail Stopped { why: "What the commands said is in .given/publishing/log" } }
+            v = s.publish_plan(.Some(Trouble { stage, run, said, tells }), mut ai)?
+        }, e => { fail e } }
+    }
+    1
+}
+priv fn State.back_once(s: State, p: Publishing, which: str) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock } fails { Trouble, Stopped, std.sys.IoError } {
+    let v = p.v
+    std.sys.write_text("${p.at}/log", "")?
+    // Also when what is there doesn't work, because that is when somebody wants to go back.
+    let now = try { p.there()? } catch { Trouble { .. } => "", e => { fail e } }
+    let kept = p.kept()?
+    if is_version(now) && !kept.contains(now) { kept.push(now.clone()) }
+    if which.is_empty() {
+        let words = kept.map { k => "  $k${if k == now { "  <- this is what people get" } else { "" }}" }
+        if now.is_empty() { words.push("Nothing that works answers there now.") } else if !is_version(now) { words.push(if now == "none" { "Nothing is there." } else { "This is what people get, and I didn't put it there: ${last(now, 300)}" }) }
+        note("versions", "[${std.text.join(kept.map { k => "{\"version\":${quoted(k)},\"now\":${k == now}}" }, ",")}]", std.text.join(words, "\n"))
+        let to: Option<str> = .None
+        for k in kept { if k != now && (to.is_none() || !is_version(now) || number_of(k) < number_of(now)) { to = .Some(k.clone()) } }
+        if list(v, "back").is_empty() { tell("There is no way back: ${text(v, "no_back")}") } else if to is .Some(k) { tell("To go to another one: given publish back ${number_of(k)}") }
+        return 0
+    }
+    if list(v, "back").is_empty() { fail Stopped { why: "There is no way back: ${text(v, "no_back")}" } }
+    let some = kept.filter { k => k == which || "${number_of(k)}" == which }
+    if some.is_empty() { fail Stopped { why: "There is no version $which there. To see what there is: given publish back" } }
+    if some.len() > 1 { fail Stopped { why: "There is more than one with that number, so say which: ${std.text.join(some, ", ")}" } }
+    if some[0] == now { tell("Version $now is what people get already."); return 0 }
+    if s.remembering() != "-" { tell("What people saved stays as it is now, with everything that the newer version did with it.") }
+    tell("Going back to version ${some[0]}.")
+    p.goes_back(some[0])?
+    note("published", "{\"version\":${quoted(some[0])},\"before\":${quoted(now)},\"to\":${quoted(text(v, "to"))}}", "Version ${some[0]} is what answers there now. Your files and the code here are as they were.")
+    0
+}

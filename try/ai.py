@@ -33,10 +33,28 @@ if "Turn these files into one spec" in asked:
     note("spec")
     used = {p: [f"{p}:{n}" for n, l in lines(p) if not l.startswith("#")] for p, _ in FILES if p}
     if "hello.given" in used: used["hello.given"] += [x for p in used if p.startswith("plugins/") for x in used[p]]
+    said = lambda what: [f"{p}:{n}" for p, _ in FILES if p for n, l in lines(p) if what in l]
     first = "\"dropped\"" in asked  # asked again after leaving a line out
     pieces = [{"id": "main", "linked": LINKED, "kind": "command", "does": "links", "uses": ["hello"], "has_to": [{"says": "greets", "from": used["main.given"] if "Nothing comes from" in asked else used["main.given"][:-1]}], "outside": "hello NAME"},
               {"id": "hello", "kind": "command", "does": "greets", "uses": [], "has_to": [{"says": "says Hello, NAME" + (" shouting" if loud else "") + (" and waves" if "It waves" in asked else ""), "from": used["hello.given"]}], "outside": "hello NAME prints Hello, NAME."}]
-    out({"app": "Hello", "pieces": pieces, "remembers": [], "always": [], "runs": {"development": [], "production": [], "checking": [], "code": ([{"says": "It greets with printf.", "uses": True, "from": ["main.given:1"]}, {"says": "It is made with sh.", "uses": True, "from": ["main.given:1"]}] if "with printf" in asked else []) + [{"says": "every file has a last line that ends", "from": ["hello.given:3"]}], "secrets": []}, "programs": ["sh", "no-such-program"], "examples": [], "to_look_at": [{"says": "friendly", "piece": "hello", "from": used["hello.given"][:1]}], "chosen": ["nothing much"]})
+    out({"app": "Hello", "pieces": pieces, "remembers": [{"thing": "greeted", "has": [], "from": [f]} for f in said("It remembers")], "always": [], "runs": {"development": [], "production": [{"says": l, "from": [f"{p}:{n}"]} for p, _ in FILES if p for n, l in lines(p) if l.startswith("It goes to ")], "checking": [], "code": ([{"says": "It greets with printf.", "uses": True, "from": ["main.given:1"]}, {"says": "It is made with sh.", "uses": True, "from": ["main.given:1"]}] if "with printf" in asked else []) + [{"says": "every file has a last line that ends", "from": ["hello.given:3"]}], "secrets": []}, "programs": ["sh", "no-such-program"], "examples": [], "to_look_at": [{"says": "friendly", "piece": "hello", "from": used["hello.given"][:1]}], "chosen": ["nothing much"]})
+if "You write the commands that publish it" in asked:
+    note("publish again" if "went wrong" in asked else "publish")
+    if "geheim" in asked or "TRY_KEY" in os.environ: sys.exit("I was shown a secret")
+    where = re.search(r'It goes to ([^\s"]+)\."', asked)
+    if not where: out({"ask": ["Where should it run?"]})
+    if "/refuses" in asked and "from \"switch\", went wrong" in asked: out({"ask": ["Take away what is in the way there."]})
+    # A folder that stands in for a server. Files in it make it do what servers do: be slow, refuse, or go on with the old one.
+    at = f"P='{where[1]}'; "
+    send = "no-such-command" if "careless-place" in where[1] and "from \"send\", went wrong" not in asked else "true"
+    plan = {"to": "the place", "sees": [{"name": "TRY_KEY", "for": "to get in"}, {"name": "TRY_NOT_THERE", "for": "nothing much", "optional": True}],
+        "make": [{"run": "chmod +x hello && cp hello say.sh \"$GIVEN_MADE\" && echo \"$GIVEN_VERSION\" > \"$GIVEN_MADE/version\"", "sees": []}] + ([{"run": "echo \"key=$TRY_KEY\" > \"$GIVEN_MADE/leaks\"", "sees": ["TRY_KEY"]}] if "leaking-place" in where[1] else []),
+        "send": [{"run": send, "sees": []}, {"run": at + "printf '%s' \"in with $TRY_KEY \"; printf 'me:%s' \"$TRY_KEY\" | base64; if [ -e \"$P/slow\" ]; then sleep 60; fi; rm -rf \"$P/all/$GIVEN_VERSION\"; mkdir -p \"$P/all\" && cp -R \"$GIVEN_MADE\" \"$P/all/$GIVEN_VERSION\"; if [ -e \"$P/meanwhile\" ]; then cat \"$P/meanwhile\" > \"$P/now/version\"; fi", "sees": ["TRY_KEY"]}],
+        "switch": [{"run": at + "[ ! -e \"$P/refuses\" ] || { echo no; exit 1; }; [ ! -e \"$P/breaks\" ] || rm \"$P/all/$GIVEN_VERSION/hello\"; [ -e \"$P/stays\" ] || { rm -f \"$P/now\"; ln -s \"all/$GIVEN_VERSION\" \"$P/now\"; }; nohup sleep 3 &", "sees": []}],
+        "answers": {"run": at + "[ -z \"$(ls)\" ] || { echo not empty >&2; exit 1; }; : > left; [ -d \"$P\" ] || exit 1; [ -e \"$P/now\" ] || { echo none; exit; }; echo Welcome; \"$P/now/hello\" Ana && cat \"$P/now/version\"", "sees": []}, "within": 2,
+        "kept": {"run": at + "ls \"$P/all\" 2>/dev/null || true", "sees": []}, "back": [{"run": "echo here > left", "sees": []}, {"run": at + ("no-such-command; exit 1; " if "no-way-back" in where[1] and "from \"back\", went wrong" not in asked else "") + "[ -e left ] && rm -f \"$P/now\"; ln -s \"all/$GIVEN_VERSION\" \"$P/now\"", "sees": []}], "no_back": "", "first": [], "chosen": ["it stays in a folder"]}
+    if "can't have the new version in it" not in asked and "older versions were published" not in asked: plan["answers"]["run"] = "echo $GIVEN_VERSION"
+    out(plan)
 if "Below is a part of an app" in asked:
     note("notes")
     out("It says Hello, NAME.")

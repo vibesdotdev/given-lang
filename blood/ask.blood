@@ -9,7 +9,8 @@ pub struct Question { to: str, role: str, system: str, asks: str, pictures: Vec<
 pub struct Picture { name: str, at: str, mark: str }
 
 /// Everything that was asked is kept, so the same question is never paid for twice, and the same words always give the same answer.
-struct Ai { root: str, asked: u64 = 0, kept: u64 = 0, s: Settings }
+/// `hides`: variables of the person's that its command doesn't get to see.
+struct Ai { root: str, asked: u64 = 0, kept: u64 = 0, s: Settings, hides: Vec<str> = [] }
 fn ai_file() -> str needs { std.sys.Env } { "${std.sys.Env.var("XDG_CONFIG_HOME") ?? "${std.sys.Env.var("HOME") ?? "."}/.config"}/given/ai" }
 /// GIVEN_AI is for this once, and for everything.
 fn ai_for(root: str, how: How) -> Ai needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
@@ -149,7 +150,7 @@ fn Ai.ask_all(mut ai: Ai, all: Vec<Question>) -> Vec<str> needs { std.sys.Env, s
             for x in some {
                 let (i, a) = x.clone()
                 let k = key(a.is(), all[i])
-                let c = shell(a.runs(here, all[i].pictures), std.sys.temp_dir(), .None, 1800)
+                let c = shell("${if ai.hides.is_empty() { "" } else { "unset ${std.text.join(ai.hides, " ")}\n" }}${a.runs(here, all[i].pictures)}", std.sys.temp_dir(), .None, 1800)
                 let options = std.sys.SpawnOptions { stdin: .Pipe, stdout: .File { path: "$at/$k.said" }, stderr: .File { path: "$at/$k.err" }, own_group: true, reset_sigpipe: true }
                 try {
                     let child = std.sys.spawn_io(c, options)?
