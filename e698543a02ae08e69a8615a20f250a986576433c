@@ -1,0 +1,36 @@
+You keep Given: files in plain language in which somebody says what they want built. You change them the way their author would, as little as possible, and never put anything in them that the author didn't mean. You answer only with JSON.
+
+Somebody used the app that was built from these files, and says what should be different. Change the files so that they say it.
+
+Answer with JSON:
+{
+  "rewrite": [{ "file": "path.given", "line": 3, "now": "the new line, or several lines; empty to take it out", "why": "a few plain words" }],
+  "new": [{ "file": "path/new.given", "text": "the whole file" }],
+  "ask": "one short, plain question, only when you can't tell what is meant; otherwise empty"
+}
+
+- Put it in the file of the piece that it is about, in the author's own language and style. To add a line, answer with the line it comes after followed by the new one.
+- Look at everything the change touches. A sentence somewhere else that isn't true any more is changed as well, and so is an example that ends differently now.
+- A piece that is new gets a file of its own, and a link to it from the file it belongs to.
+- A file under plugins/ came from somebody else and stays as it is. What should be otherwise goes in the author's own files, which count more: best under the line that links to the plugin.
+- When the files already say it, and the app does it wrong, then say it more exactly, with an example that would have shown the mistake.
+
+FILE main.given
+1: # Plants
+2: 
+3: A web page for the plants in our office, so that they get water and nobody waters one twice.
+4: It is written in JavaScript for Node, with nothing else to install.
+5: It is tried in a real browser, with Playwright.
+6: 
+7: - Everybody sees the same plants, each with its name, where it stands, and who watered it last, like "Ana, today" or "never".
+8: - Whoever comes writes their name at the top once. The page remembers it when it is opened again.
+9: - A plant has a button "Water". After that it says who did it. Without a name, it says "Who are you?" instead, and nothing changes.
+10: - Underneath, a new plant can be written down with its name and its place. Two plants can't have the same name: then it says "There is a Fern already."
+11: - What was written down is still there after a restart.
+12: 
+13: It looks calm and green, with much room, and works on a telephone.
+14: 
+
+
+This is what should be different:
+A plant that nobody watered for a week is shown at the top, and says "thirsty".

@@ -1,0 +1,798 @@
+You are a senior programmer. You write code that other good programmers are glad to get: ordinary, idiomatic, no bigger than it has to be, safe, and finished. No stubs, no TODOs, no remarks about how it was made. A comment only says what the code can't.
+
+Below is the spec of an app, and how its project is laid out. You write one piece of it. Others write the other pieces at this moment, from the same spec and layout, so what you write has to be exactly what the layout says others find in your files, and may use from theirs exactly what it says is there.
+
+Write each file like this, with nothing around it, no Markdown fences, and always the whole file:
+
+=== FILE path/of/the/file
+the text of the file
+=== FILE another/file
+its text
+=== END
+
+The spec:
+{"app":"Plants","pieces":[{"id":"main","kind":"app","does":"A web page that shows the plants in the office, who watered each one last, and lets people water them and write down new ones.","made_with":"JavaScript for Node, using only what Node itself brings, with no packages to install; plain HTML, CSS and JavaScript in the browser","uses":[],"linked":[],"has_to":[{"says":"The app is a web page called \"Plants\" for the plants in the office, so that they get water and nobody waters one twice.","from":["main.given:1","main.given:3"]},{"says":"Everybody who opens the page sees the same plants, whatever browser or device they use.","from":["main.given:7"]},{"says":"Each plant is shown with its name, where it stands, and who watered it last.","from":["main.given:7"]},{"says":"A plant that was watered shows the name of the person, a comma, a space and the day, such as \"Ana, today\". The day is \"today\", \"yesterday\", or \"N days ago\" from 2 days on, such as \"3 days ago\", counted in calendar days of the device that shows the page.","from":["main.given:7"]},{"says":"A plant that nobody has watered shows \"never\".","from":["main.given:7"]},{"says":"A plant is thirsty when it was last watered 7 or more calendar days ago, counted on the device that shows the page, so from \"7 days ago\" on, or when nobody has ever watered it. A plant that shows \"6 days ago\" or less is not thirsty.","from":["main.given:8"]},{"says":"A thirsty plant says \"thirsty\", in addition to who watered it last, such as \"Ana, 7 days ago\" or \"never\". A plant that is not thirsty doesn't say \"thirsty\".","from":["main.given:8"]},{"says":"All thirsty plants are shown at the top of the list, above all plants that are not thirsty. Within the thirsty ones, and within the others, the plants are in the order they were written down.","from":["main.given:8"]},{"says":"When a thirsty plant is watered, it no longer says \"thirsty\" and moves to its place among the plants that are not thirsty, without the page being reloaded. In a page that stays open, a plant also becomes thirsty by itself when its time has come.","from":["main.given:8","main.given:10"]},{"says":"A page that stays open shows what others have watered or written down within 5 seconds, without being reloaded and without losing what is being typed.","from":["main.given:3","main.given:7"]},{"says":"At the top of the page there is a field in which whoever comes writes their name once. It is remembered in that browser as it is typed, and is filled in when the page is opened again.","from":["main.given:9"]},{"says":"Every plant has a button \"Water\". Pressing it with a name filled in saves that this person watered the plant now, and the plant then shows it, such as \"Ana, today\", without the page being reloaded.","from":["main.given:10"]},{"says":"Pressing \"Water\" while the name is empty or only spaces shows \"Who are you?\", and nothing changes for the plant, neither on the page nor in what is saved.","from":["main.given:10"]},{"says":"Underneath the plants, a new plant can be written down with its name and its place. It then appears in the list with \"never\", and the two fields are empty again.","from":["main.given:11"]},{"says":"Two plants can't have the same name. Capital and small letters and spaces at the beginning or end make no difference, so \"fern\" is the same as \"Fern\". The new plant is not saved, what was typed stays in the fields, and the page says \"There is a Fern already.\", with the name as the plant that is already there has it.","from":["main.given:11"]},{"says":"Plants, their places and who watered them last are still there after the app is stopped and started again.","from":["main.given:12"]},{"says":"The app answers that something was saved only once it is in the file on the server. The file is replaced as a whole, so that a stop in the middle never leaves half a file. If the file exists but can't be read, the app stops with an error and leaves the file as it is.","from":["main.given:12"]},{"says":"Nothing is lost or mixed up when several people use it at the same moment: different plants written down together are all saved, and waterings of different plants are all saved.","from":["main.given:12"]},{"says":"When several people write down a plant with the same name at the same moment, exactly one is saved and gets 201, and all the others get 409 with \"There is a Fern already.\"","from":["main.given:11","main.given:12"]},{"says":"When several people water the same plant at the same moment, each gets 200, and the one the server handled last is saved and shown to everybody, with name and time belonging together.","from":["main.given:10","main.given:12"]},{"says":"Names and places are always shown as the plain text that was typed, and never act as HTML or script.","from":["main.given:7"]},{"says":"The page works on a telephone: at a width of 360 pixels nothing has to be scrolled sideways, everything can be read and used, and buttons and fields are at least 44 pixels high.","from":["main.given:14"]},{"says":"The page is mainly in shades of green.","from":["main.given:14"]}],"outside":"SERVER: listens on the port in the environment variable PORT, or 3000 when it is not set. It saves in the file named by the environment variable DATA_FILE, or data/plants.json in the folder of the app when it is not set; folder and file are made when they are missing. There is no signing in and there are no cookies. PAGE: address /, anybody can see it, and it sends nobody elsewhere. Title and main heading: \"Plants\". At the top a text field labelled \"Your name\", kept in the browser's localStorage under the key \"plants.name\". Then a list (ul) with one item (li) for each plant, first the thirsty ones and then the others, each of the two in the order they were written down, each with the plant's name as a heading, its place, who watered it last as \"Ana, today\" or \"never\", the word \"thirsty\" as a text of its own only when the plant is thirsty, and a button \"Water\". The page itself works out which plants are thirsty, from wateredAt and the clock and time zone of the device: thirsty is a plant whose wateredAt is null or lies 7 or more calendar days back. It works this out again each time it fetches the plants. With no plants it says \"No plants yet.\" instead of the list. Underneath, a heading \"New plant\", a text field labelled \"Plant\", a text field labelled \"Place\", and a button \"Add\"; the Enter key in either field does the same as \"Add\". \"Who are you?\" appears directly under the field \"Your name\" with role alert, the field gets the focus, and the message goes away once a name is typed. Messages about a new plant appear in the form \"New plant\" with role alert and go away with the next successful \"Add\". When the server can't be reached or answers 500, the page says \"That did not work. Please try again.\" with role alert, and what was typed stays. The page fetches GET /api/plants when it opens and at least every 5 seconds. ENDPOINTS: all bodies in and out are JSON in UTF-8 with Content-Type application/json. A Plant is { \"id\": string, \"name\": string, \"place\": string, \"wateredBy\": string or null, \"wateredAt\": string or null }, where wateredAt is an ISO 8601 time in UTC such as \"2025-03-01T09:30:00.000Z\", and wateredBy and wateredAt are both null when nobody has watered it. GET /api/plants: nothing goes in; 200 with { \"plants\": [Plant] } in the order they were written down. POST /api/plants: in goes { \"name\": string, \"place\": string }; spaces at the beginning and end are removed from both; 201 with the new Plant; 400 when the name is missing, not a string or empty, with \"What is the plant called?\"; 400 when the place is missing, not a string or empty, with \"Where does it stand?\"; the name is checked before the place; 400 when either is longer than 100 characters, with \"That is too long.\"; 409 when the name is taken, with \"There is a Fern already.\", using the name of the plant that is already there. POST /api/plants/{id}/water: in goes { \"by\": string }; spaces at the beginning and end are removed; the server sets the time; 200 with the changed Plant; 400 when by is missing, not a string or empty, with \"Who are you?\"; 400 when it is longer than 100 characters, with \"That is too long.\"; 404 when there is no plant with that id, with \"There is no such plant.\", which is checked before by. For all endpoints: 400 with \"That could not be read.\" when the body is not a JSON object; 404 with \"There is nothing here.\" for an unknown address; 405 with \"That is not possible here.\" for a wrong method on a known address; 500 with \"That did not work. Please try again.\" when saving fails, and then nothing has changed. Every refusal has exactly the body { \"error\": \"the message\" }."}],"remembers":[{"thing":"plant","has":[{"name":"id","is":"text made by the server","rule":"different for every plant and never changes"},{"name":"name","is":"text","rule":"1 to 100 characters without spaces at the beginning or end; no two plants have the same one, and capital or small letters make no difference"},{"name":"place","is":"text","rule":"1 to 100 characters without spaces at the beginning or end"},{"name":"wateredBy","is":"text, the name of the person who watered it last, or nothing","rule":"1 to 100 characters, or nothing when nobody has watered it"},{"name":"wateredAt","is":"date and time in UTC, or nothing","rule":"set by the server; there exactly when wateredBy is there"}],"from":["main.given:7","main.given:10","main.given:11","main.given:12"]},{"thing":"visitor, only in their own browser","has":[{"name":"name","is":"text","rule":"at most 100 characters; empty until somebody writes it"}],"from":["main.given:9"]}],"always":[{"says":"The app needs nothing installed but Node: no packages, no database, and nothing loaded from other addresses, such as fonts or scripts.","for":["main"],"from":["main.given:4"]}],"runs":{"development":[{"says":"It is run with Node, with nothing else to install.","from":["main.given:4"]}],"production":[{"says":"It is run with Node, with nothing else to install.","from":["main.given:4"]}],"checking":[{"says":"The finished app is tried in a real browser, with Playwright.","from":["main.given:5"]}],"code":[{"says":"The app, both the server and what runs in the page, is written in JavaScript.","uses":true,"from":["main.given:4"]},{"says":"The server is made with Node and only the modules that come with it.","uses":true,"from":["main.given:4"]}],"secrets":[]},"programs":["node","npx","npm","playwright","chromium","google-chrome","firefox"],"examples":[{"says":"Ana has written \"Ana\" as their name and presses \"Water\" at a plant that shows \"never\": the plant then shows \"Ana, today\", also for everybody else.","piece":"main","from":["main.given:7","main.given:10"]},{"says":"A plant that has just been written down shows \"never\".","piece":"main","from":["main.given:7","main.given:11"]},{"says":"A Fern and then an Ivy are written down, and Ana waters both. 7 days later Ben waters only the Fern: the Ivy is now at the top, above the Fern, and says \"thirsty\" and \"Ana, 7 days ago\", while the Fern says \"Ben, today\" and not \"thirsty\".","piece":"main","from":["main.given:7","main.given:8"]},{"says":"A plant that Ana watered 6 days ago says \"Ana, 6 days ago\" and not \"thirsty\".","piece":"main","from":["main.given:8"]},{"says":"A Fern and then an Ivy are written down, and only the Fern has been watered, today: the Ivy is at the top and says \"never\" and \"thirsty\". When Ana waters the Ivy, it says \"Ana, today\", no longer says \"thirsty\", and stands below the Fern again.","piece":"main","from":["main.given:8","main.given:10"]},{"says":"Somebody writes \"Ana\" as their name, closes the page and opens it again in the same browser: the field still says \"Ana\".","piece":"main","from":["main.given:9"]},{"says":"Somebody without a name presses \"Water\" at a plant that shows \"never\": the page says \"Who are you?\" and the plant still shows \"never\".","piece":"main","from":["main.given:10"]},{"says":"There is a plant \"Fern\", and somebody writes down another \"Fern\" at another place: the page says \"There is a Fern already.\" and there is still only one Fern, at its old place.","piece":"main","from":["main.given:11"]},{"says":"A Fern is written down and watered by Ana, and the app is stopped and started again: the Fern is still there with its place and \"Ana, today\".","piece":"main","from":["main.given:12"]}],"to_look_at":[{"says":"The page looks calm, and its green is pleasant.","piece":"main","from":["main.given:14"]},{"says":"There is much room around and between things, on a big screen and on a telephone.","piece":"main","from":["main.given:14"]}],"chosen":["The plants are kept in a file, data/plants.json, in the app's folder on the computer that runs it. They are gone if that file or folder is deleted, or if the app is moved without it.","A plant that nobody has ever watered is thirsty too, even when it was only just written down.","A plant that was already watered today can be watered again. The page shows who did it, but doesn't stop anybody, and the last one counts.","Only the last watering is kept, not the earlier ones.","Anybody who can open the page can water and add plants. There is no password.","Plants can't be changed or removed on the page.","Your name is remembered in the browser you use, so on another device you write it again.","\"fern\" and \"Fern\" count as the same name.","A plant is thirsty from the day it says \"7 days ago\", whatever the hour.","An open page shows what others did within 5 seconds, by itself.","After today it says \"yesterday\", then \"2 days ago\" and so on.","Writing down a new plant works without saying who you are, but it needs both a name and a place.","The message always says \"a\", so also \"There is a Ivy already.\"","The thirsty plants at the top, and the others below them, are each listed in the order they were written down.","Names and places can have up to 100 characters.","The app is at port 3000 unless another one is set."]}
+
+The layout:
+{"setup":[],"rests_on":[],"ports":[{"name":"SERVER","likes":3000}],"start":[{"name":"server","run":"PORT=\"$PORT_SERVER\" DATA_FILE=\"$GIVEN_DATA/plants.json\" node server.js","ready":"node -e \"require('http').get('http://localhost:$PORT_SERVER/api/plants', { agent: false }, r => { r.resume(); process.exitCode = r.statusCode === 200 ? 0 : 1 }).on('error', () => { process.exitCode = 1 })\"","stop":""}],"clean":"","passes":[{"says":"The app, both the server and what runs in the page, is written in JavaScript.","run":"node --check server.js && node --check src/http.js && node --check src/storage.js && node --check src/plants.js && node --check public/app.js && node -e \"const fs = require('fs'); const wrong = []; if (JSON.parse(fs.readFileSync('package.json', 'utf8')).scripts.start !== 'node server.js') wrong.push('package.json does not start server.js'); if (!fs.readFileSync('public/index.html', 'utf8').includes('src=\\x22/app.js\\x22')) wrong.push('public/index.html does not load /app.js'); if (wrong.length) { console.error(wrong.join(', ')); process.exitCode = 1 }\"","uses":true,"from":["main.given:4"]},{"says":"The server is made with Node and only the modules that come with it.","run":"node -e \"const fs = require('fs'); const files = ['server.js', ...fs.readdirSync('src').map(f => 'src/' + f)]; const used = files.flatMap(f => [...fs.readFileSync(f, 'utf8').matchAll(/(?:from|import|require)[ (]*['\\x22]([^'\\x22]+)['\\x22]/g)].map(m => m[1])); const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8')); const wrong = used.filter(n => !n.startsWith('node:') && !n.startsWith('.')); if (pkg.dependencies || pkg.devDependencies || pkg.optionalDependencies || pkg.peerDependencies) wrong.push('packages in package.json'); if (!pkg.engines.node) wrong.push('package.json does not ask for node'); if (!used.includes('node:http')) wrong.push('node:http is not used'); if (wrong.length) { console.error('Not only what Node brings: ' + wrong.join(', ')); process.exitCode = 1 }\"","uses":true,"from":["main.given:4"]}],"places":[{"name":"page","at":"http://localhost:$PORT_SERVER/","is":"a web page"},{"name":"endpoints","at":"http://localhost:$PORT_SERVER","is":"an HTTP address, with JSON under /api/plants"}],"opens":"page","chosen":["Other devices in the same network can open the page, not only the computer that runs it.","An open page asks for news every 3 seconds.","\"That did not work. Please try again.\" appears at the bottom of the window, so that it is seen wherever somebody has scrolled to.","In front of who watered a plant last it says \"Watered last:\"."],"good_to_know":["The plants are saved in $GIVEN_DATA/plants.json. Keep a copy of that file if you want a backup.","Others in the same network open the page with the name or address of this computer, followed by :$PORT_SERVER. Windows may ask once whether Node may be reached from the network."],"owns":[{"piece":"main","files":[{"path":"src/plants.js","has":"ES module with the rules for plants. Imports randomUUID from 'node:crypto', HttpError from './http.js', loadPlants and savePlants from './storage.js'; only node: modules and relative files, nothing else. One export: `export async function openPlants(file: string): Promise<{ list(): Plant[], add(body: object): Promise<Plant>, water(id: string, body: object): Promise<Plant> }>`. Plant is the typedef in src/storage.js: { id: string, name: string, place: string, wateredBy: string | null, wateredAt: string | null }. openPlants awaits loadPlants(file) and lets its error through, so that the app stops. list() returns, synchronously, the plants that are saved, in the order they were written down. add and water get the parsed body, which is always a JSON object (not null, not an array) with unchecked properties, and resolve only after savePlants has resolved. Refusals are thrown (as a rejected promise) as new HttpError(status, message). add(body): trims body.name and body.place; checks in this order: name missing, not a string or empty after trimming: 400 'What is the plant called?'; place likewise: 400 'Where does it stand?'; either longer than 100 characters after trimming, counted as [...text].length: 400 'That is too long.'; name taken, compared with toLowerCase(): 409 `There is a ${name of the plant already there} already.`; otherwise appends { id: randomUUID(), name, place, wateredBy: null, wateredAt: null } and returns it. water(id, body): no plant with that id: 404 'There is no such plant.' (checked before by); by missing, not a string or empty after trimming: 400 'Who are you?'; longer than 100: 400 'That is too long.'; otherwise returns the plant with wateredBy set to the trimmed by and wateredAt to new Date().toISOString(). Changes run strictly one after another, through one promise chain: each looks at the current plants (including the check for a taken name) and takes the time when its turn comes, builds a new array without altering the old one or its plants, awaits savePlants(file, newArray), and only then makes the new array the current one. When savePlants fails its error is passed on as it is (server.js answers 500), the current plants stay as they were, and the changes waiting behind it still run."},{"path":"public/app.js","has":"ES module that runs in the page, loaded by public/index.html; exports nothing, imports nothing. All markup and styles exist already: it makes no classes, no style attributes and no HTML strings, and writes texts only with textContent. Messages are shown by setting textContent and hidden = false, and removed with hidden = true and an empty textContent. Elements by id in index.html: #visitor-name (input 'Your name'), #visitor-error (alert under it), #no-plants (p 'No plants yet.', starts hidden), #plants (ul, starts hidden), #plant-template (template with one li that holds .plant-name (h2), .plant-thirsty (p, starts hidden and empty), .plant-place (p), .plant-watered (span for exactly 'Ana, today' or 'never') and one button 'Water'), #new-plant (form), #plant-name and #plant-place (its inputs), #new-plant-error (alert in the form), #failure (alert at the bottom of the window, which already contains the text 'That did not work. Please try again.', so only its hidden is changed). Visitor: at the start #visitor-name gets localStorage 'plants.name' or ''; on every input event the value is stored there as typed, and #visitor-error is removed once the trimmed value isn't empty. Loading: GET /api/plants at once, every 3 seconds, and when the document becomes visible again, with AbortSignal.timeout(10000); an answer is thrown away when a newer load has already been shown or a save has succeeded since it was asked for, so that old news never replaces newer. Showing: the plants are kept in the order they were written down, which is the order of the answer; the list shows first all thirsty ones and then all others, each of the two in that order. Exactly one of #plants and #no-plants is visible after the first answer; an li is kept per plant id and changed in place, new ones are made from the template, li without a plant are removed, and only an li that isn't at its place yet is moved. Moving an li takes the focus from its button, so when the button that had the focus has lost it that way, it gets it back with focus({ preventScroll: true }); focus and typed text are never lost. The days, who is thirsty and the order are worked out again each time plants are shown, so also after every load that brought nothing new. Day: calendar days between wateredAt and now in the local time of the device (difference of the local midnights, divided by 86400000 and rounded, at least 0): 0 'today', 1 'yesterday', otherwise `${n} days ago`; the text is `${wateredBy}, ${day}`, or 'never' when wateredBy is null. Thirsty: wateredAt is null or that number of days is 7 or more; then .plant-thirsty has the textContent 'thirsty' and hidden = false, otherwise an empty textContent and hidden = true, so that the word is nowhere in the li of a plant that isn't thirsty. Water: with an empty trimmed name nothing is sent, #visitor-error says 'Who are you?' and #visitor-name gets the focus; otherwise POST /api/plants/{id}/water with { by: trimmed name }; on 200 the plant that came back takes the place of the old one in the kept plants and is shown at once, so that it is no longer thirsty and moves among the others, and the list is loaded again; the error text of a 4xx answer goes into #visitor-error. Add: on submit of #new-plant (preventDefault; a second submit while one is under way is ignored) POST /api/plants with { name, place } as typed; the server does the checking; on 201 the form is reset, #new-plant-error removed, and the plant that came back put at the end of the kept plants, unless it is there already, and shown at once, which makes it the last of the thirsty ones, and the list loaded again; the error text of a 4xx answer goes into #new-plant-error and the fields stay as they are. Every POST has Content-Type application/json. Failure: when fetch throws, or an answer has a status from 500 on or no readable JSON, nothing that was typed or shown changes, and #failure is shown. It is remembered separately for loading and for saving (water and add together); each is over when the next request of the same kind gets an answer below 500, and #failure is hidden when neither is failing."}]}]}
+
+The files that are already written:
+=== FILE package.json
+{
+  "name": "plants",
+  "version": "1.0.0",
+  "description": "Who watered the plants in the office last",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20.10"
+  }
+}
+=== FILE .gitignore
+data/
+node_modules/
+=== FILE .gitattributes
+* text=auto eol=lf
+=== FILE server.js
+import { readFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { fileURLToPath } from 'node:url';
+import { HttpError, readJsonObject, sendJson } from './src/http.js';
+import { openPlants } from './src/plants.js';
+
+const port = process.env.PORT || 3000;
+const dataFile =
+  process.env.DATA_FILE || fileURLToPath(new URL('data/plants.json', import.meta.url));
+
+const plants = await openPlants(dataFile);
+
+const routes = [
+  [/^\/$/, { GET: sendFile('index.html', 'text/html') }],
+  [/^\/app\.js$/, { GET: sendFile('app.js', 'text/javascript') }],
+  [/^\/styles\.css$/, { GET: sendFile('styles.css', 'text/css') }],
+  [/^\/api\/plants$/, {
+    GET: (request, response) => sendJson(response, 200, { plants: plants.list() }),
+    POST: async (request, response) =>
+      sendJson(response, 201, await plants.add(await readJsonObject(request))),
+  }],
+  [/^\/api\/plants\/([^/]+)\/water$/, {
+    POST: async (request, response, id) =>
+      sendJson(response, 200, await plants.water(id, await readJsonObject(request))),
+  }],
+];
+
+function sendFile(name, type) {
+  const file = new URL(`public/${name}`, import.meta.url);
+  return async (request, response) => {
+    const content = await readFile(file);
+    response.writeHead(200, {
+      'Content-Type': `${type}; charset=utf-8`,
+      'Content-Length': content.length,
+      'Cache-Control': 'no-cache',
+      'Content-Security-Policy': "default-src 'self'; img-src 'self' data:",
+      'X-Content-Type-Options': 'nosniff',
+    });
+    response.end(content);
+  };
+}
+
+async function handle(request, response) {
+  const path = request.url.split('?')[0];
+  const route = routes.find(([pattern]) => pattern.test(path));
+  if (!route) {
+    throw new HttpError(404, 'There is nothing here.');
+  }
+
+  const [pattern, methods] = route;
+  const method = request.method === 'HEAD' ? 'GET' : request.method;
+  if (!Object.hasOwn(methods, method)) {
+    response.setHeader('Allow', Object.keys(methods).join(', '));
+    throw new HttpError(405, 'That is not possible here.');
+  }
+
+  await methods[method](request, response, pattern.exec(path)[1]);
+}
+
+const server = createServer(async (request, response) => {
+  try {
+    await handle(request, response);
+  } catch (error) {
+    if (error instanceof HttpError) {
+      sendJson(response, error.status, { error: error.message });
+    } else {
+      console.error(error);
+      sendJson(response, 500, { error: 'That did not work. Please try again.' });
+    }
+  }
+});
+
+server.listen(port, () => {
+  console.log(`Plants is running at http://localhost:${port}`);
+});
+=== FILE src/http.js
+const MAX_BODY_BYTES = 1024 * 1024;
+
+/** A refusal: its message is sent to the browser as it is. */
+export class HttpError extends Error {
+  /**
+   * @param {number} status
+   * @param {string} message
+   */
+  constructor(status, message) {
+    super(message);
+    this.name = 'HttpError';
+    this.status = status;
+  }
+}
+
+/**
+ * Reads the body of a request; throws an HttpError 400 when it isn't a JSON object.
+ *
+ * @param {import('node:http').IncomingMessage} request
+ * @returns {Promise<object>}
+ */
+export async function readJsonObject(request) {
+  const body = await readJson(request).catch(() => null);
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+    throw new HttpError(400, 'That could not be read.');
+  }
+  return body;
+}
+
+async function readJson(request) {
+  const chunks = [];
+  let size = 0;
+  // Leaving the loop early would close the connection before the answer is sent.
+  for await (const chunk of request) {
+    size += chunk.length;
+    if (size <= MAX_BODY_BYTES) {
+      chunks.push(chunk);
+    }
+  }
+  if (size > MAX_BODY_BYTES) {
+    throw new Error('The body is too large.');
+  }
+  return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)));
+}
+
+/**
+ * @param {import('node:http').ServerResponse} response
+ * @param {number} status
+ * @param {object} body
+ */
+export function sendJson(response, status, body) {
+  const content = Buffer.from(JSON.stringify(body));
+  response.writeHead(status, {
+    'Content-Type': 'application/json',
+    'Content-Length': content.length,
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+  });
+  response.end(content);
+}
+=== FILE src/storage.js
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
+import { setTimeout as wait } from 'node:timers/promises';
+
+/**
+ * @typedef {object} Plant
+ * @property {string} id
+ * @property {string} name
+ * @property {string} place
+ * @property {string | null} wateredBy
+ * @property {string | null} wateredAt ISO 8601 in UTC; null exactly when wateredBy is null
+ */
+
+/**
+ * Reads the plants, and makes the file and its folder when they are missing.
+ * Throws when the file exists but can't be read or doesn't hold plants.
+ *
+ * @param {string} file
+ * @returns {Promise<Plant[]>}
+ */
+export async function loadPlants(file) {
+  try {
+    return parsePlants(await readFile(file));
+  } catch (error) {
+    if (error.code !== 'ENOENT') {
+      throw new Error(`Can't read the plants in ${file}: ${error.message}`, { cause: error });
+    }
+  }
+  await mkdir(dirname(file), { recursive: true });
+  await savePlants(file, []);
+  return [];
+}
+
+/**
+ * Replaces the file as a whole; resolves once the plants are in it.
+ * When it rejects, the file is as it was. Calls must not overlap.
+ *
+ * @param {string} file
+ * @param {Plant[]} plants
+ * @returns {Promise<void>}
+ */
+export async function savePlants(file, plants) {
+  const temporary = `${file}.tmp`;
+  await writeFile(temporary, `${JSON.stringify({ plants }, null, 2)}\n`, { flush: true });
+  await replace(temporary, file);
+}
+
+function parsePlants(bytes) {
+  const data = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+  if (!Array.isArray(data?.plants) || !data.plants.every(isPlant)) {
+    throw new Error('it is not a list of plants');
+  }
+  return data.plants;
+}
+
+function isPlant(plant) {
+  return (
+    isText(plant?.id) &&
+    isText(plant.name) &&
+    isText(plant.place) &&
+    (plant.wateredBy === null
+      ? plant.wateredAt === null
+      : isText(plant.wateredBy) && !Number.isNaN(Date.parse(plant.wateredAt)))
+  );
+}
+
+function isText(value) {
+  return typeof value === 'string' && value !== '';
+}
+
+// On Windows a file can't be replaced while a virus scanner or a backup has it open.
+async function replace(from, to) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await rename(from, to);
+      return;
+    } catch (error) {
+      if (attempt === 10 || !['EACCES', 'EBUSY', 'EPERM'].includes(error.code)) {
+        throw error;
+      }
+      await wait(attempt * 20);
+    }
+  }
+}
+=== FILE public/index.html
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#e9f3ea">
+  <title>Plants</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M5 27C3 11 13 4 28 4c0 15-7 25-19 21' fill='%232c6e49'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <main>
+    <h1>Plants</h1>
+
+    <div class="field">
+      <label for="visitor-name">Your name</label>
+      <input id="visitor-name" type="text" maxlength="100" autocomplete="name" aria-describedby="visitor-error">
+      <p id="visitor-error" class="message" role="alert" hidden></p>
+    </div>
+
+    <p id="no-plants" class="empty" hidden>No plants yet.</p>
+    <ul id="plants" class="plants" role="list" hidden></ul>
+
+    <form id="new-plant" class="card new-plant" novalidate>
+      <h2>New plant</h2>
+      <div class="field">
+        <label for="plant-name">Plant</label>
+        <input id="plant-name" type="text" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="plant-place">Place</label>
+        <input id="plant-place" type="text" autocomplete="off">
+      </div>
+      <p id="new-plant-error" class="message" role="alert" hidden></p>
+      <button type="submit">Add</button>
+    </form>
+
+    <p id="failure" class="message failure" role="alert" hidden>That did not work. Please try again.</p>
+  </main>
+
+  <template id="plant-template">
+    <li class="card plant">
+      <div class="plant-text">
+        <h2 class="plant-name"></h2>
+        <p class="plant-thirsty" hidden></p>
+        <p class="plant-place"></p>
+        <p>Watered last: <span class="plant-watered"></span></p>
+      </div>
+      <button type="button">Water</button>
+    </li>
+  </template>
+</body>
+</html>
+=== FILE public/styles.css
+:root {
+  color-scheme: light;
+  --background: #e9f3ea;
+  --surface: #fafdfa;
+  --text: #1c3526;
+  --text-soft: #456150;
+  --green: #2c6e49;
+  --green-dark: #1f5236;
+  --line: #cbdfd0;
+  --field-line: #6a947a;
+  --thirsty: #47520f;
+  --thirsty-surface: #e6edb8;
+  --warning: #873617;
+  --warning-surface: #fdf1ea;
+  --radius: 0.75rem;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--text);
+  font-family: system-ui, sans-serif;
+  font-size: 1.0625rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 3rem;
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: 4rem 2rem 5rem;
+}
+
+h1,
+h2,
+p {
+  margin: 0;
+}
+
+h1 {
+  color: var(--green-dark);
+  font-size: 2.75rem;
+  font-weight: 650;
+  line-height: 1.1;
+}
+
+h2 {
+  color: var(--green-dark);
+  font-size: 1.3125rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.field {
+  display: grid;
+  gap: 0.5rem;
+}
+
+label {
+  font-weight: 600;
+}
+
+input,
+button {
+  min-height: 3rem;
+  border-radius: var(--radius);
+  font: inherit;
+}
+
+input {
+  width: 100%;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--field-line);
+  background: var(--surface);
+  color: var(--text);
+}
+
+button {
+  padding: 0.5rem 1.75rem;
+  border: 0;
+  background: var(--green);
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button:hover {
+  background: var(--green-dark);
+}
+
+input:focus-visible,
+button:focus-visible {
+  outline: 3px solid var(--green);
+  outline-offset: 2px;
+}
+
+.card {
+  padding: 1.75rem;
+  border: 1px solid var(--line);
+  border-radius: calc(var(--radius) * 1.5);
+  background: var(--surface);
+}
+
+.plants {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plant {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 1.5rem;
+  align-items: center;
+}
+
+.plant-text {
+  display: grid;
+  gap: 0.375rem;
+  color: var(--text-soft);
+}
+
+.plant-thirsty {
+  justify-self: start;
+  padding: 0.125rem 0.75rem;
+  border-radius: 1rem;
+  background: var(--thirsty-surface);
+  color: var(--thirsty);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.plant-watered {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.empty {
+  color: var(--text-soft);
+}
+
+.new-plant {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
+}
+
+.new-plant button {
+  justify-self: start;
+}
+
+.message {
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius);
+  background: var(--warning-surface);
+  color: var(--warning);
+  font-weight: 600;
+}
+
+.failure {
+  position: sticky;
+  bottom: 1rem;
+  border: 1px solid currentColor;
+}
+
+@media (max-width: 32rem) {
+  main {
+    gap: 2.5rem;
+    padding: 2.5rem 1.25rem 4rem;
+  }
+
+  .card {
+    padding: 1.5rem;
+  }
+
+  .plant {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .new-plant button {
+    justify-self: stretch;
+  }
+}
+=== END
+
+You write the piece "main". Write exactly these files: src/plants.js, public/app.js. Everything that the spec says this piece has to do is in them, and everything under "always" that is for it.
+
+This is what is there now. Change what has to change, and leave the rest as it is:
+=== FILE src/plants.js
+import { randomUUID } from 'node:crypto';
+import { HttpError } from './http.js';
+import { loadPlants, savePlants } from './storage.js';
+
+/** @typedef {import('./storage.js').Plant} Plant */
+
+const MAX_LENGTH = 100;
+
+/**
+ * Opens the plants in a file; rejects when the file exists but can't be read.
+ * Changes resolve once they are saved, and reject with an HttpError when they are refused.
+ *
+ * @param {string} file
+ * @returns {Promise<{
+ *   list(): Plant[],
+ *   add(body: object): Promise<Plant>,
+ *   water(id: string, body: object): Promise<Plant>,
+ * }>}
+ */
+export async function openPlants(file) {
+  let plants = await loadPlants(file);
+  let lastChange = Promise.resolve();
+
+  // Runs changes one after another, so that each sees what the one before it saved.
+  function change(apply) {
+    const result = lastChange.then(async () => {
+      const { plant, changed } = apply(plants);
+      await savePlants(file, changed);
+      plants = changed;
+      return plant;
+    });
+    lastChange = result.catch(() => {});
+    return result;
+  }
+
+  return {
+    list() {
+      return plants;
+    },
+
+    add(body) {
+      return change((current) => {
+        const name = requiredText(body.name, 'What is the plant called?');
+        const place = requiredText(body.place, 'Where does it stand?');
+        checkLength(name);
+        checkLength(place);
+
+        const key = name.toLowerCase();
+        const existing = current.find((plant) => plant.name.toLowerCase() === key);
+        if (existing) {
+          throw new HttpError(409, `There is a ${existing.name} already.`);
+        }
+
+        const plant = { id: randomUUID(), name, place, wateredBy: null, wateredAt: null };
+        return { plant, changed: [...current, plant] };
+      });
+    },
+
+    water(id, body) {
+      return change((current) => {
+        const index = current.findIndex((plant) => plant.id === id);
+        if (index === -1) {
+          throw new HttpError(404, 'There is no such plant.');
+        }
+        const wateredBy = requiredText(body.by, 'Who are you?');
+        checkLength(wateredBy);
+
+        const plant = { ...current[index], wateredBy, wateredAt: new Date().toISOString() };
+        return { plant, changed: current.with(index, plant) };
+      });
+    },
+  };
+}
+
+function requiredText(value, message) {
+  const text = typeof value === 'string' ? value.trim() : '';
+  if (text === '') {
+    throw new HttpError(400, message);
+  }
+  return text;
+}
+
+function checkLength(text) {
+  if ([...text].length > MAX_LENGTH) {
+    throw new HttpError(400, 'That is too long.');
+  }
+}
+=== FILE public/app.js
+const NAME_KEY = 'plants.name';
+const LOAD_INTERVAL_MS = 3000;
+const TIMEOUT_MS = 10000;
+const DAY_MS = 86400000;
+
+const visitorName = document.getElementById('visitor-name');
+const visitorError = document.getElementById('visitor-error');
+const noPlants = document.getElementById('no-plants');
+const plantList = document.getElementById('plants');
+const plantTemplate = document.getElementById('plant-template');
+const newPlantForm = document.getElementById('new-plant');
+const plantName = document.getElementById('plant-name');
+const plantPlace = document.getElementById('plant-place');
+const newPlantError = document.getElementById('new-plant-error');
+const failure = document.getElementById('failure');
+
+const items = new Map();
+const failing = { loading: false, saving: false };
+let loadsStarted = 0;
+// Answers to loads up to this number are older than what the page shows.
+let outdatedLoads = 0;
+let adding = false;
+
+function showMessage(element, text) {
+  element.textContent = text;
+  element.hidden = false;
+}
+
+function removeMessage(element) {
+  element.hidden = true;
+  element.textContent = '';
+}
+
+function setFailing(kind, value) {
+  failing[kind] = value;
+  failure.hidden = !failing.loading && !failing.saving;
+}
+
+/** Resolves with null when the request failed, which the page then shows. */
+async function send(kind, path, options) {
+  try {
+    const response = await fetch(path, { ...options, signal: AbortSignal.timeout(TIMEOUT_MS) });
+    if (response.status >= 500) {
+      throw new Error(`The server answered ${response.status}.`);
+    }
+    const body = await response.json();
+    setFailing(kind, false);
+    return { ok: response.ok, body };
+  } catch (error) {
+    console.error(error);
+    setFailing(kind, true);
+    return null;
+  }
+}
+
+async function load() {
+  const number = ++loadsStarted;
+  const answer = await send('loading', '/api/plants');
+  if (answer?.ok && number > outdatedLoads) {
+    outdatedLoads = number;
+    showPlants(answer.body.plants);
+  }
+}
+
+/** Resolves with whether it was saved; a refusal is shown in errorElement. */
+async function save(path, body, errorElement) {
+  const answer = await send('saving', path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!answer) {
+    return false;
+  }
+  if (!answer.ok) {
+    showMessage(errorElement, answer.body.error);
+    return false;
+  }
+
+  removeMessage(errorElement);
+  outdatedLoads = loadsStarted;
+  showPlant(answer.body);
+  showListOrNote();
+  load();
+  return true;
+}
+
+function water(id) {
+  const by = visitorName.value.trim();
+  if (by === '') {
+    showMessage(visitorError, 'Who are you?');
+    visitorName.focus();
+    return;
+  }
+  save(`/api/plants/${encodeURIComponent(id)}/water`, { by }, visitorError);
+}
+
+function showPlants(plants) {
+  const ids = new Set(plants.map((plant) => plant.id));
+  for (const [id, item] of items) {
+    if (!ids.has(id)) {
+      item.remove();
+      items.delete(id);
+    }
+  }
+
+  plants.forEach((plant, index) => {
+    const item = showPlant(plant);
+    // Somebody else's plant can be older than one that was added here and is shown already.
+    if (plantList.children[index] !== item) {
+      plantList.insertBefore(item, plantList.children[index]);
+    }
+  });
+  showListOrNote();
+}
+
+function showPlant(plant) {
+  let item = items.get(plant.id);
+  if (!item) {
+    item = plantTemplate.content.firstElementChild.cloneNode(true);
+    item.querySelector('button').addEventListener('click', () => water(plant.id));
+    items.set(plant.id, item);
+    plantList.append(item);
+  }
+  setText(item.querySelector('.plant-name'), plant.name);
+  setText(item.querySelector('.plant-place'), plant.place);
+  setText(item.querySelector('.plant-watered'), describeWatering(plant));
+  return item;
+}
+
+// Writing the same text again would undo a selection in it.
+function setText(element, text) {
+  if (element.textContent !== text) {
+    element.textContent = text;
+  }
+}
+
+function showListOrNote() {
+  plantList.hidden = items.size === 0;
+  noPlants.hidden = items.size > 0;
+}
+
+function describeWatering({ wateredBy, wateredAt }) {
+  return wateredBy === null ? 'never' : `${wateredBy}, ${describeDay(wateredAt)}`;
+}
+
+function describeDay(time) {
+  // Rounded, because a day is 23 or 25 hours long when the clocks change.
+  const days = Math.round((localMidnight(Date.now()) - localMidnight(time)) / DAY_MS);
+  if (days <= 0) {
+    return 'today';
+  }
+  return days === 1 ? 'yesterday' : `${days} days ago`;
+}
+
+function localMidnight(time) {
+  return new Date(time).setHours(0, 0, 0, 0);
+}
+
+visitorName.value = localStorage.getItem(NAME_KEY) ?? '';
+visitorName.addEventListener('input', () => {
+  localStorage.setItem(NAME_KEY, visitorName.value);
+  if (visitorName.value.trim() !== '') {
+    removeMessage(visitorError);
+  }
+});
+
+newPlantForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (adding) {
+    return;
+  }
+  adding = true;
+  const plant = { name: plantName.value, place: plantPlace.value };
+  if (await save('/api/plants', plant, newPlantError)) {
+    newPlantForm.reset();
+  }
+  adding = false;
+});
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') {
+    load();
+  }
+});
+
+setInterval(load, LOAD_INTERVAL_MS);
+load();
+=== END
