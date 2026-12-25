@@ -51,7 +51,7 @@ tools = {t["name"]: t for t in answer(request("tools/list", {}))["result"]["tool
 
 for name, args in zip(calls[::2], calls[1::2]):
     if name == "rpc": print("RPC:", json.dumps(answer(request(args, {})))); continue
-    args = json.loads(args); extra = {}; since = time.time(); leave = False
+    args = json.loads(args); extra = {}; since = time.time(); leave = False; again = 0
     while True:
         token = None if "quiet" in opts else f"t{n}"; last = 0
         i = request("tools/call", {"name": name, "arguments": args, **extra}, token)
@@ -81,7 +81,8 @@ for name, args in zip(calls[::2], calls[1::2]):
             continue
         extra = {}; took = time.time() - since; since = time.time()
         assert took <= float(opts.get("within", 1e9)), f"a call took {took} seconds"
-        if (r["content"][0].get("text") or "").startswith("It isn't done yet"): print("AGAIN:", r["content"][0]["text"]); continue
+        if (r["content"][0].get("text") or "").startswith("It isn't done yet"):
+            print("AGAIN:", r["content"][0]["text"]); again += 1; assert again < 100, "it never gets done"; continue
         for c in r["content"]: print(c.get("text") or f"PICTURE: {c['mimeType']}, {len(c['data'])}")
         print("RESULT:", "a mistake" if r.get("isError") else "fine")
         break

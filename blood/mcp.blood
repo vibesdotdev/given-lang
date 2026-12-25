@@ -258,7 +258,7 @@ priv fn Server.at_work(mut s: Server, mut j: Job, mut child: std.sys.IoChild) ->
         if !j.with_it && now - j.alone > (if over || !j.question.is_empty() { LEFT_WAITING } else { LEFT_AT_WORK }) { return Went { early: true } }
         if j.with_it && now - j.news >= 15 { s.progress(mut j)? }
         if over || !j.question.is_empty() { continue }
-        if j.with_it && now - j.since >= s.waits { s.later(mut j, "It isn't done yet, and goes on. Now: ${j.latest}\nCall ${j.call.name} again right away, with the same arguments, to wait for the rest. When nobody does, it ends.")? }
+        if j.with_it && now - j.since >= s.waits { s.later(mut j, "It isn't done yet, and goes on.${if j.latest.is_empty() { "" } else { " Now: ${j.latest}" }}\nCall ${j.call.name} again right away, with the same arguments, to wait for the rest. When nobody does, it ends.")? }
         let got = try { child.read_stdout_within(mut out, 100000000)? } catch { std.sys.IoError { kind, .. } => { if kind == .TimedOut { continue }; 0 } }
         if got == 0 { over = true; j.alone = now; continue }
         loop {
