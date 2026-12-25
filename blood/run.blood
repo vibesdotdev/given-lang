@@ -106,7 +106,7 @@ fn Running.stop(r: Running) needs { std.sys.Fs, std.sys.Process, std.sys.Clock }
 }
 /// To everything that came of one command: it was given a group of its own. A number that is somebody else's by now is left alone.
 priv fn Running.signal(r: Running, pid: u64, how: str) needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
-    ran(shell("ps -o args= -g $pid 2>/dev/null | grep -q '${r.at}' || ps -o args= -p $pid 2>/dev/null | grep -q '${r.at}' || exit 0; kill -$how -- -$pid 2>/dev/null; true", "", .None, 20), "${r.at}/logs/signal")?
+    ran(shell("ps -o args= -g $pid 2>/dev/null | grep -q '${r.at}' || ps -o args= -p $pid 2>/dev/null | grep -q '${r.at}' || exit 0; kill -$how -$pid 2>/dev/null; true", "", .None, 20), "${r.at}/logs/signal")?
     ()
 }
 

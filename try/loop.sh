@@ -23,10 +23,15 @@ said "Done. The app does what the 1 check says."; said "that it is quick"; said 
 grep -q 'Who are you' main.given || no "the clearer sentence isn't in the file"
 [ "$(out/hello Ana)" = "Hello, Ana" ] || no "the app does something else"
 asked "checks hello,checks main,code hello,fix,judge,layout,spec,spec,tester,tester again,"
+if ps -eo args= | grep -v grep | grep -qF "$at/.given/checking/logs"; then no "the app still runs after the build"; fi
 step "a line that was left out, a tester that breaks, a check that can't fail and wrong code are all put right"
 
 run 0 build --yes; asked ""
 step "building again asks nothing"
+
+run 0 check ./hello.given --yes; said "Trying 1 check."
+run 1 check nothing.given --yes; said "No check comes from nothing.given"
+step "one file can be checked on its own"
 
 echo 'echo Hi' > out/say.sh
 run 1 check --yes; said "it said Hi"
@@ -41,6 +46,14 @@ step "a change goes into the Given, and code by hand is left alone"
 
 rm out/say.sh; run 0 build --yes; [ "$(out/hello Ana)" = "HELLO, ANA" ] || no "the change isn't in the app"
 step "a file that was taken away is written again"
+
+TRY_SLOWLY=60 GIVEN_PASS=TRY_SLOWLY "$given" check --yes >/dev/null 2>&1 & checking=$!
+until [ -s .given/checking/pids ] && [ -s .given/by ]; do sleep 0.1; done; app=$(head -1 .given/checking/pids)
+run 1 build --yes; said "already at work"
+kill -9 $checking; wait $checking 2>/dev/null || true
+for i in 1 2 3 4 5 6 7 8; do kill -0 "$app" 2>/dev/null || break; sleep 0.5; done
+if kill -0 "$app" 2>/dev/null; then no "the app still runs after Given was interrupted"; fi
+step "only one at a time, and nothing is left running after an interruption"
 
 run 0 back; said "1  the first one"
 run 0 back 1; [ "$(out/hello Ana)" = "Hello, Ana" ] || no "it isn't as it was"; grep -q 'shouting' hello.given && no "the Given isn't as it was"

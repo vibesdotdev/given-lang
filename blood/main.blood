@@ -4,6 +4,7 @@ const USAGE: str = "given build    make the app that your files describe, starti
 given run      start it on this computer
 given stop     stop it
 given check    try it again, without changing anything
+               or only what some files say: given check server/add-todo.given
 
 given change   say what should be different, like: given change 'done to-dos go to the bottom'
 given back     the builds that came out right, and going back to one
@@ -23,17 +24,24 @@ fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Proce
     if words.is_empty() { tell(USAGE); return 2 }
     let how = How { yes: words.contains("--yes") }
     match words[0] {
-        "build" => build(".", how)?
+        "build" => { hold(".")?; build(".", how)? }
         "change" => {
             let said = words.filter { w => w != "--yes" }
             if said.len() < 2 { tell("Say what should be different, like: given change 'done to-dos go to the bottom'"); return 2 }
+            hold(".")?
             let said_all = std.text.join(said, " ")
             if change(".", cut(said_all, 7, said_all.len()), how)? { build(".", how)? } else { 1 }
         }
-        "back" => { let s = loaded(".")?; if words.len() < 2 { s.list_kept() } else { s.back(std.num.parse_u64(words[1]) ?? 0)? }; 0 }
+        "back" => { let s = loaded(".")?; if words.len() < 2 { s.list_kept() } else { hold(".")?; s.back(std.num.parse_u64(words[1]) ?? 0)? }; 0 }
         "run" => { let s = loaded(".")?; if !s.allowed(how)? { return 1 }; run_app(s, running(".", s.plan.v, false)?)? }
-        "stop" => { let s = loaded(".")?; running(".", s.plan.v, false)?.stop()?; tell("Stopped. What was saved is still there."); 0 }
-        "check" => { let s = loaded(".")?; if !s.allowed(how)? { return 1 }; let r = running(".", s.plan.v, true)?; let code = try { check_app(s, r)? } catch { e => { r.stop()?; fail e } }; r.stop()?; code }
+        "stop" => {
+            let plan = remembered(".", "plan.json") ?? { fail Stopped { why: NOTHING_YET } }
+            running(".", plan, false)?.stop()?
+            // And what a check left behind when it was interrupted.
+            if !is_held(".")? { running(".", plan, true)?.stop()? }
+            tell("Stopped. What was saved is still there."); 0
+        }
+        "check" => { let s = loaded(".")?; s.only(words)?; hold(".")?; if !s.allowed(how)? { return 1 }; let r = running(".", s.plan.v, true)?; let code = try { check_app(s, r)? } catch { e => { r.stop()?; fail e } }; r.stop()?; code }
         "ai" => {
             if words.len() < 2 { let now = ai_for(".").command; tell(if now.is_empty() { NO_AI } else { now }); return 0 }
             std.sys.Fs.make_dir_all(folder(ai_file()))?
@@ -51,6 +59,15 @@ fn loaded(root: str) -> State needs { std.sys.Fs } fails { Stopped } {
     let tester = loaded_tester(root) ?? { fail Stopped { why: NOTHING_YET } }
     State { root: root.clone(), spec, tester, plan: Plan { v: plan, shared: files_in(std.sys.Fs.read_text("$root/.given/shared.txt") ?? "") }, checks: list(c, "checks"), cannot: list(c, "cannot"), files: [], wrote: map_of(remembered(root, "wrote.json")), pieces: map_of(remembered(root, "pieces.json")) }
 }
+/// The checks of the files that were named, or all of them.
+fn State.only(mut s: State, words: Vec<str>) fails { Stopped } {
+    let of = words.filter { w => w != "--yes" && w != "check" }.map { w => if w.starts_with("./") { cut(w, 2, w.len()) } else { w.clone() } }
+    for f in of {
+        if !(s.checks.any { c => from_file(c, f) }) { fail Stopped { why: "No check comes from $f. Name a file as it is from here, like: given check main.given" } }
+    }
+    if !of.is_empty() { s.checks = s.checks.filter { c => of.any { f => from_file(c, f) } } }
+}
+priv fn from_file(c: std.json.Value, file: str) -> bool { texts(c, "from").any { x => x.starts_with("$file:") } }
 const NOTHING_YET: str = "Nothing was built here yet. First: given build"
 fn run_app(s: State, r: Running) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock } fails { Stopped, std.sys.IoError } {
     tell("Starting ${text(s.spec, "app")}.")

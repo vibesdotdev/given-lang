@@ -47,7 +47,7 @@ It takes a few minutes and a number of questions to your AI, for which you may h
 |---|---|
 | `given build` | make the app that your files describe |
 | `given run`, `given stop` | start and stop it on this computer. What you save in it is kept |
-| `given check` | try it again, without changing anything |
+| `given check` | try it again, without changing anything. `given check server/add-todo.given` tries only what that file says |
 | `given change 'done to-dos go to the bottom'` | say what should be different. You see how your files would change, and then it is built |
 | `given back` | the builds that came out right, and going back to one |
 | `given ai 'the command'` | which AI to use |

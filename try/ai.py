@@ -29,11 +29,12 @@ if "Turn these files into one spec" in asked:
     out({"app": "Hello", "pieces": pieces, "remembers": [], "always": [], "runs": {"development": [], "production": [], "checking": [], "secrets": []}, "programs": ["sh", "no-such-program"], "examples": [], "to_look_at": [{"says": "friendly", "piece": "hello", "from": used["hello.given"][:1]}], "chosen": ["nothing much"]})
 if "You lay out the project" in asked and "The app was built and tried" not in asked:
     note("layout")
-    out('=== FILE plan.json\n' + json.dumps({"setup": ["chmod +x hello"], "rests_on": ["hello"], "ports": [], "start": [], "clean": "", "places": [{"name": "hello", "at": "$GIVEN_ROOT/hello", "is": "a command"}], "opens": "hello", "owns": [{"piece": "hello", "files": [{"path": "say.sh", "has": "says it"}]}]}) + '\n=== FILE hello\n#!/bin/sh\n. "$(dirname "$0")/say.sh"\n=== END')
+    out('=== FILE plan.json\n' + json.dumps({"setup": ["chmod +x hello"], "rests_on": ["hello"], "ports": [], "start": [{"name": "waits", "run": "exec python3 -c 'import time; time.sleep(600)'", "ready": "true", "stop": ""}], "clean": "", "places": [{"name": "hello", "at": "$GIVEN_ROOT/hello", "is": "a command"}], "opens": "hello", "owns": [{"piece": "hello", "files": [{"path": "say.sh", "has": "says it"}]}]}) + '\n=== FILE hello\n#!/bin/sh\n. "$(dirname "$0")/say.sh"\n=== END')
 if "You write the tester" in asked:
     note("tester again" if "It doesn't do what it should" in asked else "tester")
     works = "It doesn't do what it should" in asked
-    code = '''import json, os, subprocess
+    code = '''import json, os, subprocess, time
+time.sleep(float(os.environ.get("TRY_SLOWLY", 0)))
 run = json.load(open(os.environ["GIVEN_CHECKS"])); at = run["places"][0]["at"]; out = []
 for c in run["checks"]:
     r = {"id": c["id"], "ok": True}

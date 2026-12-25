@@ -134,7 +134,7 @@ fn build(root: str, how: How) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Pro
     let ai = ai_for(root)
     let since = std.sys.Clock.now()
     std.sys.Fs.make_dir_all("$root/.given")?
-    std.sys.write_text("$root/.given/.gitignore", "answers\ntried\nnothing\nsecret\nallowed\nset-up\ntester-set-up\nchecking\nrunning\n")?
+    std.sys.write_text("$root/.given/.gitignore", "answers\ntried\nnothing\nsecret\nallowed\nset-up\ntester-set-up\nchecking\nrunning\nby\nheld\nheld.err\n")?
     let old_spec = json_in(std.sys.Fs.read_text("$root/given.spec.json") ?? "")
     let old_files: Vec<Source> = []
     map_of(remembered(root, "given.json")).for_each { k, v => old_files.push(Source { path: k.clone(), text: v.clone() }) }
@@ -145,7 +145,6 @@ fn build(root: str, how: How) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Pro
     let was: Option<(std.json.Value, Vec<Source>)> = .None
     if old_spec is .Some(o) { spec = o.clone(); if !old_files.is_empty() { was = .Some((o.clone(), old_files.clone())) } }
     if !same { let got = spec_for(root, how, was, mut ai)?; spec = got.0.clone(); read = got.1.clone() }
-    if !same { std.sys.write_text("$root/given.spec.json", "${pretty(spec)}\n")? }
     let known: Vec<str> = if old_spec is .Some(o) { texts(o, "chosen") } else { [] }
     let chosen = texts(spec, "chosen").filter { c => !known.contains(c) }
     if !same && !chosen.is_empty() { tell("You didn't say this, so I chose:\n  - ${std.text.join(chosen, "\n  - ")}") }
@@ -206,10 +205,12 @@ fn build(root: str, how: How) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Pro
         s.checks.append_move(some)
     }
 
+    // Until that is done: whoever interrupts this doesn't get checks that nobody has seen fail.
+    if !checking.is_empty() { s.pieces.insert("can fail", "not tried") }
     s.save()?
     if !s.allowed(how)? { fail Stopped { why: "Nothing was run. The code is in out/, and not checked." } }
     let r = running(root, s.plan.v, true)?
-    if !checking.is_empty() { s.weed(r, mut ai)? }
+    if (s.pieces.lookup("can fail") ?? "") == "not tried" { s.weed(r, mut ai)?; s.pieces.insert("can fail", "tried") }
     s.save()?
     let left = try { s.until_right(r, how, mut ai)? } catch { e => { r.stop()?; fail e } }
     r.stop()?
