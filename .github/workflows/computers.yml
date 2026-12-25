@@ -1,39 +1,68 @@
 name: Computers
-on: { push: { branches: [claude/computers-try] } }
-permissions: { contents: write }
+permissions:
+  contents: write
+  actions: read
 jobs:
-  mac:
-    runs-on: macos-15
+  day:
+    runs-on: windows-2025
     timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
         include:
-          - app: split-the-bill
-            from: examples/split-the-bill
-            change: '`split list` numbers the payments, like "1. Ana 30.00 pizza".'
-            use: 'd=$(mktemp -d) && cd "$d" && "$AT" paid Ana 10 pizza --for Ana,Ben,Cleo && "$AT" settle | tee settled && grep -qx "Ben gives Ana 3.33" settled && ! "$AT" paid Ana ten pizza'
+        - app: split-the-bill
+          from: examples/split-the-bill
+          change: '`split list` numbers the payments, like "1. Ana 30.00 pizza".'
+          use: d=$(mktemp -d) && cd "$d" && "$AT" paid Ana 10 pizza --for Ana,Ben,Cleo && "$AT" settle | tr -d "\r" | tee settled && grep -qx "Ben gives Ana 3.33" settled && ! "$AT" paid Ana ten pizza
+        - app: plants
+          from: try/far/plants
+          change: A plant that nobody watered for a week is shown at the top, and says "thirsty".
+          use: curl -fsS "$AT" | grep -qi "<html\|<!doctype"
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with: { persist-credentials: false }
-      - run: .github/install-blood.sh
-      - run: .github/build-binary.sh macos-arm64
-      - run: sw_vers; sh --version; which -a python3 node npx ps sed tar git; python3 --version; node --version
-      - name: a day with it
-        env:
-          TOKEN: ${{ github.token }}
-          CHANGE: ${{ matrix.change }}
-          USE: ${{ matrix.use }}
-          NAME: claude/computers-mac-${{ matrix.app }}
-        run: |
-          far="$HOME/far"; mkdir -p "$far"
-          try/far/mail.sh send "$far" "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY" "$NAME" > "$far/mail.log" 2>&1 &
-          unset TOKEN
-          export GIVEN_AI="sh '$PWD/try/far/ai.sh' '$far'"
-          code=0; try/far/day.sh dist/macos-arm64/given ${{ matrix.from }} "$CHANGE" "$USE" || code=$?
-          : > "$far/asks/done"; sleep 12; tail -5 "$far/mail.log"; exit $code
-      - if: always()
-        run: cp -R "$HOME/My Apps" app; rm -rf app/*/checks/tester/node_modules app/*/out/node_modules; mkdir -p far; cp -R ~/far/asks ~/far/says ~/far/used far/ || true
-      - if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with: { name: 'mac-${{ matrix.app }}', path: "app\nfar", include-hidden-files: true }
+    - run: git config --global core.autocrlf false
+    - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+    - run: git config --global --unset core.autocrlf
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        name: given-windows-x64
+        path: dist
+        run-id: '51855249581'
+        github-token: ${{ github.token }}
+    - run: cd dist && tar xzf given-windows-x64.tar.gz && ./given.exe --version
+    - name: a day with it
+      env:
+        TOKEN: ${{ github.token }}
+        CHANGE: ${{ matrix.change }}
+        USE: ${{ matrix.use }}
+        NAME: claude/computers-win-${{ matrix.app }}
+        PYTHONUTF8: '1'
+      run: 'far="$HOME/far"; mkdir -p "$far"
+
+        try/far/mail.sh send "$far" "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY" "$NAME" > "$far/mail.log" 2>&1 &
+
+        unset TOKEN
+
+        export GIVEN_AI="sh ''$PWD/try/far/ai.sh'' ''$far''"
+
+        code=0; try/far/day.sh dist/given.exe ${{ matrix.from }} "$CHANGE" "$USE" || code=$?
+
+        : > "$far/asks/done"; sleep 12; tail -5 "$far/mail.log"; exit $code
+
+        '
+    - if: always()
+      run: cp -R "$HOME/My Apps" app; rm -rf app/*/checks/tester/node_modules app/*/out/node_modules; mkdir -p far; cp -R ~/far/asks ~/far/says ~/far/used far/ || true
+    - if: always()
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: win-${{ matrix.app }}
+        path: 'app
+
+          far'
+        include-hidden-files: true
+    defaults:
+      run:
+        shell: bash
+'on':
+  push:
+    branches:
+    - claude/computers-try

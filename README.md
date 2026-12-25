@@ -112,6 +112,16 @@ What the app needs as it is, such as the logo, is copied into it. When you chang
 
 To look at pictures, your AI has to be able to. An agent over ACP gets them if it can take them. For a command, say how in your settings: `pictures = "--image {}"` when it wants the path like that, or `pictures = true` when it opens files that a question names. When it can't see them, Given tells you.
 
+## Put in what others made
+
+A theme, a framework set up well, or signing in can come from somebody else:
+
+```
+given add https://github.com/vibesdotdev/given-lang//plugins/sign-in
+```
+
+It asks what it has to know, and your answers become sentences in your `main.given`. The rest is copied into `plugins/`. What you write yourself counts more than what it says. To get the newest version, add it again: you see what would change first. [How to make one](SPEC.md#7-what-a-plugin-is).
+
 ## You choose everything else
 
 Given doesn't come with a language, a framework, a database or a test tool, and has no favourite. You say it in your files:

@@ -37,6 +37,47 @@ fn ran(c: std.sys.Command, log: str) -> Ran needs { std.sys.Fs, std.sys.Process 
     Ran { ok, said }
 }
 
+/// The tester says a line for each check. So one that says nothing for long hangs, whatever it is made with, and isn't waited for.
+/// `restarts`: it can ask for the app to be started again, see ASK_RESTART.
+fn Running.ran_talking(r: Running, c: std.sys.Command, log: str, restarts: bool) -> Ran needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError } {
+    let silent = 1000 * (std.num.parse_u64(std.sys.Env.var("GIVEN_SILENT") ?? "") ?? 180)
+    let step: u64 = if restarts { 200 } else if silent < 20000 { 1000 } else { 20000 }
+    let most = c.timeout_ns / 1000000
+    let child = std.sys.spawn_io(c, std.sys.SpawnOptions { stdin: .Null, stdout: .File { path: log.clone() }, stderr: .File { path: "$log.err" }, own_group: true, reset_sigpipe: true })?
+    let number = "$log.pid"
+    try { std.sys.write_text(number, "${child.pid()}\n")? } catch { std.sys.IoError { .. } => {} }
+    let (all, still, size, hangs): (u64, u64, u64, bool) = (0, 0, 0, false)
+    try { while !hangs && all < most && child.wait_within(step * 1000000)? is .None {
+        all += step
+        let now = size_of(log) + size_of("$log.err")
+        if now == size { still += step } else { still = 0; size = now }
+        if restarts && r.restarted_when_asked() { still = 0 }
+        if still >= silent { hangs = true }
+        if all % 60000 == 0 { tell("  still at it, ${counted(all / 60000, "minute")} so far") }
+    } } catch { std.sys.IoError { .. } => {} }
+    let ok = if hangs { std.sys.IoChild.abort(move child); false } else { try { std.sys.IoChild.close_exit(move child)? == std.sys.Exit.Code { code: 0 } } catch { std.sys.IoError { .. } => false } }
+    try { std.sys.Fs.remove(number)? } catch { std.sys.IoError { .. } => {} }
+    let said = "${std.text.from_utf8_lossy(std.sys.Fs.read(log)?)}\n${std.text.from_utf8_lossy(std.sys.Fs.read("$log.err")?)}".trim()
+    if hangs { said.push("\nIt said nothing for ${silent / 1000} seconds and didn't end, so it was stopped. It has to say a line when it is ready and after each check, and to end by itself, also when something goes wrong.") }
+    else if all >= most { said.push("\nThis took more than ${most / 60000} minutes, so it was stopped.") }
+    Ran { ok, said }
+}
+/// On Windows, whatever the tester starts ends with it. So there it asks this Given to start the app again, and waits.
+const ASK_RESTART: str = r##"rm -f '@/restarted'; : > '@/restart-asked'
+until [ -f '@/restarted' ]; do sleep 0.2; done
+cat '@/restarted'; [ ! -s '@/restarted' ]
+"##
+priv fn Running.restarted_when_asked(r: Running) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock } {
+    let (asked, done) = ("${r.at}/restart-asked", "${r.at}/restarted")
+    if !(std.sys.Fs.exists(asked) ?? false) { return false }
+    std.sys.Fs.remove(asked) ?? ()
+    let bad = try { restart(r.root, r.layout)? } catch { Stopped { why } => why, std.sys.IoError { path, .. } => "I can't read or write $path." }
+    // In one step, because it is waited for.
+    try { std.sys.write_text("$done.new", bad)?; std.sys.Fs.rename("$done.new", done)? } catch { std.sys.IoError { .. } => {} }
+    true
+}
+priv fn size_of(path: str) -> u64 needs { std.sys.Fs } { let s = std.sys.Fs.stat(path) ?? { return 0 }; s.len }
+
 /// An app that is running, or is about to. `code`: where its commands run. `checking`: with nothing saved, on ports that are free, and gone afterwards.
 struct Running { root: str, code: str, layout: std.json.Value, checking: bool, at: str, vars: Vec<str>, ports: Vec<(str, str)> }
 
@@ -173,8 +214,12 @@ if [ -d "$AT/code" ]; then chmod -R u+rwx "$AT/code"; rm -rf "$AT/code"; fi
 mkdir -p "$AT/code"
 if [ -n "$SAME" ]; then tar -xf - -C "$AT/code" < "$AT/ready.tar"; fi
 tar --null -cf - -T "$AT/files" > "$AT/files.tar"
-tar -xf - -C "$AT/code" < "$AT/files.tar"
-rm "$AT/files.tar"
+# Windows makes no link before the file it leads to is there. So a second time makes the rest of them, and what is left then leads
+# to something that isn't in the copy, which can't be opened on any computer.
+if ! tar -xf - -C "$AT/code" < "$AT/files.tar" 2>/dev/null; then
+  LC_ALL=C tar -xf - -C "$AT/code" < "$AT/files.tar" 2> "$AT/links" || ! grep -v 'Cannot create symlink\|Exiting with failure' "$AT/links" >&2
+fi
+rm -f "$AT/files.tar" "$AT/links"
 "##
 /// Of a file, or of everything in a folder.
 priv fn hash_under(path: str) -> str needs { std.sys.Fs } {
@@ -263,13 +308,30 @@ fn Running.passes(r: Running) -> Vec<std.json.Value> needs { std.sys.Env, std.sy
     }
     out
 }
+/// What the code should use, and whose command would say so even if there were no code.
+fn Running.idle(r: Running) -> Vec<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    let empty = "${r.root}/.given/empty"
+    let out: Vec<str> = []
+    for p in list(r.layout, "passes") {
+        if text(p, "uses") != "true" { continue }
+        std.sys.Fs.make_dir_all(empty)?
+        let vars = r.vars.filter { v => !v.starts_with("GIVEN_ROOT=") }
+        vars.push("GIVEN_ROOT=$empty")
+        if ran(shell(text(p, "run"), empty, .Some(vars), 1200), "${r.at}/logs/idle")?.ok { out.push(text(p, "says")) }
+        std.sys.Fs.remove_tree(empty)?
+    }
+    out
+}
 priv fn Running.said(r: Running, name: str, most: u64) -> str needs { std.sys.Fs } { "What \"$name\" said:\n${last(std.sys.Fs.read_text("${r.at}/logs/$name") ?? "", most)}\n${last(std.sys.Fs.read_text("${r.at}/logs/$name.err") ?? "", most)}\n" }
 /// What everything that was started said, for whoever has to find out what is wrong.
 fn Running.logs(r: Running, most: u64) -> str needs { std.sys.Fs } { std.text.join(list(r.layout, "start").map { s => r.said(text(s, "name"), most) }, "\n") }
 
 /// Has the tester try these checks. `nothing`: on an app that does nothing, where every one of them has to fail.
 /// Fails when it is the tester that doesn't work.
-fn Running.check(r: Running, t: Tester, checks: Vec<std.json.Value>, nothing: bool) -> std.json.Value needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock } fails { NoTester, std.sys.IoError } {
+fn Running.check(r: Running, t: Tester, checks: Vec<std.json.Value>, nothing: bool) -> std.json.Value needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock } fails { NoTester, std.sys.IoError } { r.try_checks(t, checks, if nothing { "nothing" } else { "tried" })? }
+/// `into`: the folder in .given for what comes out.
+fn Running.try_checks(r: Running, t: Tester, checks: Vec<std.json.Value>, into: str) -> std.json.Value needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock } fails { NoTester, std.sys.IoError } {
+    let nothing = into == "nothing"
     let folder = "${r.root}/checks/tester"
     let mark = "${r.root}/.given/tester-set-up"
     let now = hash_of("${encoded(t.v)}${std.text.join(t.files.map { f => hash_under("$folder/${f.path}") }, "\n")}")
@@ -280,7 +342,7 @@ fn Running.check(r: Running, t: Tester, checks: Vec<std.json.Value>, nothing: bo
         }
         std.sys.write_text(mark, now)?
     }
-    let dir = "${r.root}/.given/${if nothing { "nothing" } else { "tried" }}"
+    let dir = "${r.root}/.given/$into"
     try { std.sys.Fs.remove_tree(dir)? } catch { std.sys.IoError { .. } => {} }
     std.sys.Fs.make_dir_all(dir)?
     std.sys.write_text("$dir/checks.json", "{\"places\":${r.places()},\"opens\":${quoted(text(r.layout, "opens"))},\"checks\":[${std.text.join(checks.map { c => encoded(c) }, ",")}]}")?
@@ -291,8 +353,7 @@ fn Running.check(r: Running, t: Tester, checks: Vec<std.json.Value>, nothing: bo
         std.sys.write_text("${r.at}/restart", if on_windows() { ASK_RESTART.replace("@", r.at) } else { "cd '${r.root}' && exec '${(std.sys.Fs.read_text("${r.root}/.given/program") ?? "").trim()}' restart\n" })?
         vars.push("GIVEN_RESTART=${r.at}/restart")
     }
-    let c = shell(text(t.v, "run"), folder, .Some(vars), 1800)
-    let x = if on_windows() && !nothing { r.ran_with_restarts(c)? } else { ran(c, "${r.at}/logs/tester")? }
+    let x = r.ran_talking(shell(text(t.v, "run"), folder, .Some(vars), 1800), "${r.at}/logs/tester", on_windows() && !nothing)?
     let v = json_in(std.sys.Fs.read_text("$dir/results.json") ?? "") ?? { fail NoTester { why: "It wrote no results that can be read. It said:\n${last(x.said, 5000)}" } }
     let got = list(v, "results").map { q => text(q, "id") }
     for c in checks { if !got.contains(text(c, "id")) { fail NoTester { why: "The check ${text(c, "id")} isn't in the results. It said:\n${last(x.said, 5000)}" } } }
@@ -304,28 +365,6 @@ fn Running.check(r: Running, t: Tester, checks: Vec<std.json.Value>, nothing: bo
 }
 @derive(Show)
 pub struct NoTester { why: str }
-/// On Windows, whatever the tester starts ends with it. So there it asks this Given to start the app again, and waits.
-const ASK_RESTART: str = r##"rm -f '@/restarted'; : > '@/restart-asked'
-until [ -f '@/restarted' ]; do sleep 0.2; done
-cat '@/restarted'; [ ! -s '@/restarted' ]
-"##
-priv fn Running.ran_with_restarts(r: Running, c: std.sys.Command) -> Ran needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
-    let log = "${r.at}/logs/tester"
-    let (asked, done) = ("${r.at}/restart-asked", "${r.at}/restarted")
-    let child = std.sys.spawn_io(c, std.sys.SpawnOptions { stdin: .Null, stdout: .File { path: log.clone() }, stderr: .File { path: "$log.err" }, own_group: true, reset_sigpipe: true })?
-    try { std.sys.write_text("$log.pid", "${child.pid()}\n")? } catch { std.sys.IoError { .. } => {} }
-    while try { child.wait_within(200000000)? is .None } catch { std.sys.IoError { .. } => false } {
-        if !(std.sys.Fs.exists(asked) ?? false) { continue }
-        std.sys.Fs.remove(asked) ?? ()
-        let bad = try { restart(r.root, r.layout)? } catch { Stopped { why } => why, std.sys.IoError { path, .. } => "I can't read or write $path." }
-        // In one step, because it is waited for.
-        try { std.sys.write_text("$done.new", bad)?; std.sys.Fs.rename("$done.new", done)? } catch { std.sys.IoError { .. } => {} }
-    }
-    let ok = try { std.sys.IoChild.close_exit(move child)? == std.sys.Exit.Code { code: 0 } } catch { std.sys.IoError { .. } => false }
-    std.sys.Fs.remove("$log.pid") ?? ()
-    Ran { ok, said: "${std.text.from_utf8_lossy(std.sys.Fs.read(log)?)}\n${std.text.from_utf8_lossy(std.sys.Fs.read("$log.err")?)}".trim() }
-}
-
 const WINDOWS: str = r##"It is Windows, and the commands are still run with a sh, one that comes with other programs. What to know there:
 - Programs are those of Windows. They know paths such as C:/some/folder, which is also how the variables above have them, and nothing like /c/some/folder or /tmp.
 - Only sh can start a script by its first line. A person in another terminal and any other program can't. So a command that is a script is a .cmd file which finds its script next to itself, for example with %~dp0, and hands everything on with %*. Its place has the whole name, with .cmd. That is also how a program that isn't sh has to start such a file: often only through the shell of Windows.
