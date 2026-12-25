@@ -83,7 +83,7 @@ A build makes what the spec asks for: a website, a program, an image for a serve
 ## 6. You steer
 
 - **Given Studio** opens the app that was built. You click something, write a comment, and the comment becomes a change in the Given. You see that change, and then it builds again.
-- You can always edit the Given yourself, or the code. Code you changed is yours: it is checked like any other, and AI leaves it alone until you say otherwise.
+- You can always edit the Given yourself, or the code. Code you changed is yours: it is checked like any other, and AI leaves it alone until you say otherwise with `given take`.
 - You can link your own code as a piece from the start.
 - What you approved is kept for each piece, with its old versions, and you can go back. A piece is only built again when something it depends on changed.
 - Code that already exists can be turned into Given, by AI and checked the same way.

@@ -49,6 +49,7 @@ It takes a few minutes and a number of questions to your AI, for which you may h
 | `given run`, `given stop` | start and stop it on this computer. What you save in it is kept |
 | `given check` | try it again, without changing anything. `given check server/add-todo.given` tries only what that file says |
 | `given change 'done to-dos go to the bottom'` | say what should be different. You see how your files would change, and then it is built |
+| `given take out/server.ts` | take what the AI wants for a file that you changed by hand |
 | `given back` | the builds that came out right, and going back to one |
 | `given ai 'the command'` | which AI to use |
 
@@ -70,8 +71,9 @@ What you don't say, the AI decides, and tells you what it chose.
 ## Your code
 
 - `out/` is an ordinary project. Read it, change it, and keep it in git, with `checks/`, `given.spec.json` and `.given/`.
-- A file that you changed by hand is yours. It is checked like the rest, and no AI writes over it.
-- When you change your Given, only the pieces that it matters for are written again.
+- A file that you changed by hand is yours. It is checked like the rest, and no AI writes over it. When an AI would have changed it, you are told, and can look at the difference and take it.
+- When you change your Given, only the pieces that it matters for are looked at again, and the checks that are still right stay as they are.
+- For a build server: `given check --yes` needs no AI. It ends with an error when a check fails, and when your Given says something newer than the app.
 
 ## What isn't there yet
 
