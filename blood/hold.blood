@@ -7,6 +7,7 @@ const TAKE: str = r##"
 by=$(cat by 2>/dev/null)
 if [ -n "$by" ] && [ "$by" != "$PPID" ] && ps -o args= -p "$by" 2>/dev/null | grep -Eq ' (build|check|change|back)( |$)'; then exit 1; fi
 echo "$PPID" > by
+rm -f checking/logs/*.pid # from before, and maybe somebody else's number by now
 (readlink "/proc/$PPID/exe" 2>/dev/null || ps -o comm= -p "$PPID") > program
 "##
 const WAIT: str = r##"
@@ -16,6 +17,7 @@ while kill -0 "$given" 2>/dev/null; do sleep 1; done
 [ "$(cat .given/by)" = "$given" ] || exit 0
 for asked in $(cat .given/asking 2>/dev/null); do kill -TERM "-$asked" 2>/dev/null; done
 : > .given/asking
+for f in .given/checking/logs/*.pid; do [ -s "$f" ] && kill -TERM "-$(cat "$f")" 2>/dev/null; rm -f "$f"; done
 if [ -s .given/checking/pids ]; then exec "$program" stop; fi
 "##
 const HELD: str = r##"ps -o args= -p "$(cat by)" 2>/dev/null | grep -Eq ' (build|check|change|back)( |$)'"##

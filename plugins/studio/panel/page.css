@@ -1,0 +1,7 @@
+/* Only for the studio's own page. In another program, that program says how everything looks. */
+@font-face { font-family: Newsreader; src: url(/fonts/newsreader.woff2) format('woff2'); font-weight: 200 800; font-display: swap; }
+@font-face { font-family: Inter; src: url(/fonts/inter.woff2) format('woff2'); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: 'JetBrains Mono'; src: url(/fonts/jetbrains-mono.woff2) format('woff2'); font-weight: 100 800; font-display: swap; }
+:root { color-scheme: light dark; }
+html, body, #studio { margin: 0; height: 100%; }
+body { background: light-dark(#fff, #0b1615); }

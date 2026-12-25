@@ -1,0 +1,173 @@
+// given-studio [folder]: shows the app that Given made, and turns what somebody says about it into a change.
+//
+// This server can have an AI write code that then runs, so it is careful about who asks:
+// - it only listens on this computer, and only answers to its own name (another name could be a page from elsewhere)
+// - every request to the API has the secret of this start, which only the person's own tab gets
+// - the app is at another address (another origin), so its pages can't read the studio's page or the secret
+import http, { type IncomingMessage, type Server, type ServerResponse } from 'node:http'
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
+import { existsSync, readFileSync, realpathSync } from 'node:fs'
+import { extname, join, resolve, sep } from 'node:path'
+import type { Place, State } from './state.ts'
+import { Given } from './work.ts'
+import { isHere, Proxy } from './proxy.ts'
+
+const USAGE = `given-studio [folder]      see the app in this folder, and say what should be different
+
+--port 4680                its own address; the app is shown at the one after it
+--also-from ORIGIN         a program that shows the studio in a window of its own, such as a desktop app
+GIVEN_PROGRAM              the given to use, when it isn't simply "given"`
+
+const words = process.argv.slice(2)
+const taken = (name: string) => { const i = words.indexOf(name); return i < 0 ? '' : (words.splice(i, 2)[1] ?? '') }
+if (words.includes('--help') || words.includes('-h')) { console.log(USAGE); process.exit(0) }
+const wanted = Number(taken('--port')) || 0
+const alsoFrom = taken('--also-from')
+if ((alsoFrom && !/^[a-z][a-z0-9+.-]*:\/\/[a-z0-9.:[\]-]+$/i.test(alsoFrom)) || words.length > 1 || words[0]?.startsWith('-')) { console.error(USAGE); process.exit(2) }
+const folder = resolve(words[0] ?? '.')
+if (!existsSync(join(folder, 'main.given'))) { console.error(`There is no main.given in ${folder}. That is where an app starts.`); process.exit(1) }
+
+const dist = import.meta.dirname
+const secret = randomBytes(32).toString('base64url')
+let origin = ''
+const mayAsk = () => (alsoFrom ? [origin, alsoFrom] : [origin])
+
+const proxy = new Proxy(readFileSync(join(dist, 'point.js'), 'utf8'), mayAsk)
+const given: Given = new Given(realpathSync(folder), process.env.GIVEN_PROGRAM || 'given', changed, async (places) => {
+  const all: Place[] = await Promise.all(places.map(async (p) => ({ ...p, page: await isPage(p.at) })))
+  // The same one as before, when it is still there. Otherwise where people start.
+  const was = given.state.app.look
+  const look = (all.find((p) => p.page && p.name === was) ?? all.find((p) => p.page && p.opens) ?? all.find((p) => p.page))?.name ?? ''
+  return { places: all, look, url: show(all, look) }
+})
+/** Points the proxy at one of the places. Its address in the studio, or nothing when there is no page. */
+function show(places: Place[], name: string): string {
+  const p = places.find((x) => x.page && x.name === name)
+  if (!p) { proxy.app = null; return '' }
+  const u = new URL(p.at)
+  proxy.app = u
+  return `${proxy.origin}${u.pathname}${u.search}${u.hash}`
+}
+/** Given only says where the app is, so whether that is a page is found out by looking. */
+async function isPage(at: string): Promise<boolean> {
+  if (!URL.canParse(at) || !isHere(new URL(at))) return false
+  if (at.startsWith('https:')) return true
+  for (let i = 0; i < 20; i++) {
+    try {
+      const r = await fetch(at, { headers: { accept: 'text/html' }, redirect: 'manual', signal: AbortSignal.timeout(5000) })
+      await r.body?.cancel()
+      return (r.status >= 300 && r.status < 400) || !!r.headers.get('content-type')?.includes('text/html')
+    } catch { await new Promise((next) => setTimeout(next, 250)) }
+  }
+  return false
+}
+
+// Everybody who looks gets everything whenever something is different. It is small, and nobody can miss a part of it.
+const watching = new Set<ServerResponse>()
+let soon: NodeJS.Timeout | null = null
+function changed() { soon ??= setTimeout(() => { soon = null; const line = `${JSON.stringify(given.state)}\n`; for (const w of watching) w.write(line) }, 30) }
+setInterval(() => { for (const w of watching) w.write('\n') }, 15000).unref()
+
+const FILES: Record<string, string> = { '/': 'page.html', '/page.js': 'page.js', '/page.css': 'page.css', '/fonts/inter.woff2': 'fonts/inter.woff2', '/fonts/newsreader.woff2': 'fonts/newsreader.woff2', '/fonts/jetbrains-mono.woff2': 'fonts/jetbrains-mono.woff2' }
+const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2' }
+
+const right = Buffer.from(`Bearer ${secret}`)
+const knows = (q: IncomingMessage) => { const said = Buffer.from(q.headers.authorization ?? ''); return said.length === right.length && timingSafeEqual(said, right) }
+
+const server = http.createServer(async (q, a) => {
+  const say = (code: number, o: unknown) => a.writeHead(code, { 'content-type': 'application/json' }).end(JSON.stringify(o))
+  a.setHeader('x-content-type-options', 'nosniff')
+  a.setHeader('referrer-policy', 'no-referrer')
+  a.setHeader('cross-origin-resource-policy', 'same-origin')
+  a.setHeader('cache-control', 'no-store')
+  if (`http://${q.headers.host}` !== origin) return say(421, { why: `The studio is only at ${origin}` })
+  const from = q.headers.origin
+  const url = new URL(q.url!, origin)
+
+  if (!url.pathname.startsWith('/api/')) {
+    const file = q.method === 'GET' ? FILES[url.pathname] : undefined
+    if (!file || !existsSync(join(dist, file))) return say(404, { why: 'There is nothing here.' })
+    a.setHeader('content-security-policy', `default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' blob: data:; connect-src 'self'; frame-src ${proxy.origin}; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`)
+    a.setHeader('x-frame-options', 'DENY')
+    a.setHeader('cross-origin-opener-policy', 'same-origin')
+    return a.writeHead(200, { 'content-type': TYPES[extname(file)] }).end(readFileSync(join(dist, file)))
+  }
+
+  // A browser says where a request comes from. The app's own pages are somewhere else, and get no further than this.
+  if (from ? !mayAsk().includes(from) : /^(cross-site|same-site)$/.test(String(q.headers['sec-fetch-site'] ?? ''))) return say(403, { why: 'This may only be asked from the studio.' })
+  if (from && from !== origin) {
+    a.setHeader('access-control-allow-origin', from)
+    a.setHeader('vary', 'origin')
+    a.setHeader('cross-origin-resource-policy', 'cross-origin')
+    if (q.method === 'OPTIONS') return a.writeHead(204, { 'access-control-allow-headers': 'authorization, content-type', 'access-control-allow-methods': 'GET, POST', ...(q.headers['access-control-request-private-network'] ? { 'access-control-allow-private-network': 'true' } : {}) }).end()
+  }
+  if (!knows(q)) return say(401, { why: 'This is from an earlier start of the studio.' })
+
+  if (q.method === 'GET' && url.pathname === '/api/events') {
+    a.writeHead(200, { 'content-type': 'application/x-ndjson' }).write(`${JSON.stringify(given.state)}\n`)
+    watching.add(a)
+    return a.on('close', () => watching.delete(a))
+  }
+  if (q.method === 'GET' && url.pathname === '/api/shot') return shot(url.searchParams.get('of') ?? '', a, say)
+  if (q.method !== 'POST' || !q.headers['content-type']?.startsWith('application/json')) return say(405, { why: 'The studio doesn’t know this.' })
+
+  const o = await body(q)
+  if (!o) return say(400, { why: 'That is too long, or can’t be read.' })
+  const text = (x: unknown, most: number) => String(x ?? '').replace(/[\0-\x08\x0b-\x1f\x7f]/g, '').trim().slice(0, most)
+  switch (url.pathname) {
+    case '/api/comment': {
+      const said = text(o.words, 4000)
+      if (!said) return say(400, { why: 'Write what should be different.' })
+      given.comment(said, text(o.about, 20000)); break
+    }
+    case '/api/answer': if (!given.answer(Number(o.id), o.yes === true)) return say(409, { why: 'That was answered already.' }); break
+    case '/api/reply': void given.reply(Array.isArray(o.answers) ? o.answers.map((x) => text(x, 4000)) : []); break
+    case '/api/forget': given.forget(Number(o.id)); break
+    case '/api/again': void given.again(); break
+    case '/api/leave': given.leave(); break
+    case '/api/stop': given.stop(); break
+    case '/api/start': void given.start(); break
+    case '/api/build': void given.build(); break
+    case '/api/look': { const app = given.state.app; const name = String(o.name); app.url = show(app.places, name); app.look = app.url && name; changed(); break }
+    default: return say(404, { why: 'The studio doesn’t know this.' })
+  }
+  say(200, {})
+})
+
+/** A picture that goes with a check that isn't right. Only the ones that Given named, and only in the app's folder. */
+function shot(of: string, a: ServerResponse, say: (code: number, o: unknown) => unknown) {
+  const named = (given.state as State).work?.checks?.wrong.some((x) => x.shot === of)
+  const root = realpathSync(folder)
+  const path = resolve(root, of)
+  const type = ({ '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' } as Record<string, string>)[extname(path)]
+  if (!named || !type || !existsSync(path) || !realpathSync(path).startsWith(root + sep)) return say(404, { why: 'There is no such picture.' })
+  a.writeHead(200, { 'content-type': type }).end(readFileSync(path))
+}
+
+async function body(q: IncomingMessage): Promise<Record<string, unknown> | null> {
+  let s = ''
+  for await (const x of q.setEncoding('utf8')) { s += x; if (s.length > 100_000) return null }
+  try { return Object(JSON.parse(s || '{}')) } catch { return null }
+}
+
+const listen = (s: Server, port: number) => new Promise<number>((ok, no) => { s.once('error', no); s.listen(port, '127.0.0.1', () => { s.off('error', no); ok((s.address() as { port: number }).port) }) })
+async function open(port: number) {
+  origin = `http://127.0.0.1:${await listen(server, port)}`
+  try { proxy.origin = `http://127.0.0.1:${await listen(proxy.server, port && port + 1)}` } catch (e) { await new Promise((ok) => server.close(ok)); throw e }
+}
+if (wanted) {
+  try { await open(wanted) } catch { console.error(`Another program uses port ${wanted} or ${wanted + 1}.`); process.exit(1) }
+} else {
+  // A folder has the same address every time, because what an app keeps in the browser belongs to one address.
+  const own = 20000 + (createHash('sha256').update(realpathSync(folder)).digest().readUInt32BE() % 6000) * 2
+  await open(own).catch(() => open(0))
+}
+
+console.log(`Given Studio is at ${origin}/#${secret}\nOnly somebody with this whole address can use it. To stop it: Ctrl-C`)
+void given.start()
+
+for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(s, () => {
+  given.quit()
+  console.log(given.state.app.started ? '\nThe studio is closed. The app is still running. To stop it: given stop' : '\nThe studio is closed.')
+  process.exit(0)
+})

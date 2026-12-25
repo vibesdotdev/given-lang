@@ -16,11 +16,15 @@ fn shell(script: str, cwd: str, vars: Option<Vec<str>>, seconds: u64) -> std.sys
 }
 
 pub struct Ran { ok: bool, said: str }
-/// Runs a command to its end. What it says goes in the file `log`.
+/// Runs a command to its end. What it says goes in the file `log`, and its number next to it for as long as it runs, so that
+/// it can be ended when Given is interrupted.
 fn ran(c: std.sys.Command, log: str) -> Ran needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
     let child = std.sys.spawn_io(c, std.sys.SpawnOptions { stdin: .Null, stdout: .File { path: log.clone() }, stderr: .File { path: "$log.err" }, own_group: true, reset_sigpipe: true })?
+    let number = "$log.pid"
+    try { std.sys.write_text(number, "${child.pid()}\n")? } catch { std.sys.IoError { .. } => {} }
     let late = false
     let ok = try { std.sys.IoChild.close_exit(move child)? == std.sys.Exit.Code { code: 0 } } catch { std.sys.IoError { .. } => { late = true; false } }
+    try { std.sys.Fs.remove(number)? } catch { std.sys.IoError { .. } => {} }
     let said = "${std.text.from_utf8_lossy(std.sys.Fs.read(log)?)}\n${std.text.from_utf8_lossy(std.sys.Fs.read("$log.err")?)}".trim()
     if late { said.push("\nThis took more than ${c.timeout_ns / 60000000000} minutes, so it was stopped.") }
     Ran { ok, said }
@@ -65,7 +69,7 @@ priv fn free_port() -> u16 needs { std.sys.Net } fails { std.sys.IoError } {
 /// Where the app is used, with the ports as they are this time.
 fn Running.places(r: Running) -> str {
     let out: Vec<str> = []
-    for p in list(r.layout, "places") { out.push("{\"name\":${quoted(text(p, "name"))},\"at\":${quoted(r.with_vars(text(p, "at")))},\"is\":${quoted(text(p, "is"))}}") }
+    for p in list(r.layout, "places") { out.push("{\"name\":${quoted(text(p, "name"))},\"at\":${quoted(r.with_vars(text(p, "at")))},\"is\":${quoted(text(p, "is"))},\"opens\":${text(p, "name") == text(r.layout, "opens")}}") }
     "[${std.text.join(out, ",")}]"
 }
 /// The made-up password. It is in a file here, and never shown.

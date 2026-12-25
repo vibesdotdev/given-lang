@@ -60,6 +60,17 @@ It takes a few minutes and a number of questions to your AI, for which you may h
 
 `--yes` answers yes to everything it would ask. With `--json`, other programs can use Given: see [SPEC.md](SPEC.md#for-programs-that-use-given).
 
+## Given Studio
+
+See your app, click on something in it, and write what should be different. You see how your Given would change, and when you say yes it is built.
+
+```sh
+cd given-lang/plugins/studio && npm install
+node dist/given-studio.js ~/split
+```
+
+It is a plugin and not a part of Given. It needs Node 22, and a `given` from after 0.1.0, which for now you build yourself. [More about it](plugins/studio/README.md).
+
 ## You choose everything else
 
 Given doesn't come with a language, a framework, a database or a test tool, and has no favourite. You say it in your files:
