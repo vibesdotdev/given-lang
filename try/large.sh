@@ -100,3 +100,8 @@ clean; step "two people who change one piece of a small app"
 python3 "$big" make . 60; run 0 build --yes; said "all 240 checks say"; if grep -q '^spec' "$TRY_LOG"; then no "it asked for the whole spec"; fi
 [ "$(most 3)" -lt 40000 ] || no "an answer has $(most 3) letters"; is area-5 topic-9 Zoe "area 5 topic 9: Zoe"
 step "a small app that becomes a large one"
+# Sixty pieces that rest on one sentence are too much for one question.
+printf '# names\n\nA name is printed as it was typed.\n' > names.given; printf -- '- ./names.given\n' >> main.given
+for f in area-*/part/*.given; do printf 'Names are as ../../names.given says.\n' >> "$f"; done; run 0 build --yes
+put 's/as it was typed/exactly as it was typed/' names.given; run 0 build --yes; [ "$(grep -c '^what rests on it' "$TRY_LOG")" -ge 1 ] || no "it asked $(asked)"; [ "$(most 2)" -lt 160000 ] || no "a question has $(most 2) letters"
+step "sixty pieces that rest on a sentence that changed are all looked at"

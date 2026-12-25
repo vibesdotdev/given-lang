@@ -155,9 +155,21 @@ const SOME_HOW: str = r##"The files of this app are too many for one answer, so 
 - There is a piece for each of your files, except for one under plugins/ that is no piece, and what is in it is whole. "kind", "does", "made_with", "uses" and "about" are there already. Say them again only for a piece that is new, or where they are wrong now.
 - Under "remembers", "always" and "runs" is only what is missing in the spec, or has to be different, because of what your files say. A thing that is remembered is answered whole. Of a line that something under "always" or "runs" comes from, answer with everything that comes from that line, because that takes the place of what there was.
 - Take the names, the addresses and the ways to refuse from the spec as it is. What you leave open here, two people would do differently.
-- When something in another piece isn't right any more because of what your files say now, answer with that piece as well, whole.
+- When something in another piece isn't right any more because of what your files say now, answer with that piece as well, whole. Whatever rests on yours can have taken something from the old sentences without saying so, such as an hour, a number, a list, or the words of an answer. So read every sentence of those that you see whole, also under "outside" and "examples".
 - Every line of your files that says something is in a "from", here or in the spec already.
 - If a file can't be made into a spec as it is, answer with "rewrite" and "ask" as described above."##
+
+const RESTS_HOW: str = r##"The files of this app are too many for one answer, so its spec is made in parts. Some of the files have changed, and the pieces below them rest on those. They were written when the files said something else, and can have taken something from the old sentences without saying so, such as an hour, a number, a list, or the words of an answer. Read every sentence of them, also under "outside" and "examples".
+
+Answer with JSON: { "pieces": [ … ] }, with only the pieces in which something isn't right any more. Each of those is whole, with everything that is right as it is now to the letter, and has its own "examples" in it, without "piece". Most often there are few, or none."##
+/// What rests on these pieces, as it is in the spec already.
+priv fn resting_on(spec: std.json.Value, ids: Vec<str>) -> Vec<str> { list(spec, "pieces").filter { p => !ids.contains(text(p, "id")) && !list(p, "has_to").is_empty() && (texts(p, "uses").any { u => ids.contains(u) }) }.map { p => text(p, "id") } }
+priv fn with_examples(spec: std.json.Value, id: str) -> str {
+    for p in list(spec, "pieces") { if text(p, "id") == id { return encoded(with(p, "examples", joined(list(spec, "examples").filter { x => text(x, "piece") == id }))) } }
+    ""
+}
+/// As many of these as there is room for. The others are looked at by themselves.
+priv fn that_fit(spec: std.json.Value, ids: Vec<str>) -> u64 { let (n, length): (u64, u64) = (0, 0); for id in ids { length += with_examples(spec, id).len(); if n > 0 && length > ROOM { return n }; n += 1 }; n }
 
 /// The spec from before, for the files as they are now: what comes from a sentence follows it to another line, and what comes from
 /// one that is gone goes as well.
@@ -325,14 +337,23 @@ fn make_in_parts(root: str, files: Vec<Source>, links: Vec<Linked>, was: Option<
         if todo.is_empty() { try { std.sys.Fs.remove("$root/.given/so-far")? } catch { std.sys.IoError { .. } => {} }; return .Spec { spec: with_links(spec, links) } }
         let parts = in_parts(todo)
         let qs: Vec<Question> = []
+        // What rests on a sentence that is different: which files that is, and the pieces that don't fit in the same question.
+        let after: Vec<(Vec<Source>, Vec<Source>, Vec<str>)> = []
         for some in parts {
             let ids = some.map { f => piece_of(f.path) }
             let mine = linked_by(some, links)
             // What is wrong is only said about what was answered before.
             let bad = wrong.filter { w => (ids.contains(w.0) || w.0.is_empty()) && (some.any { f => seen.contains(f.path) }) }.map { w => "- ${w.1}" }
             let then = old.filter { o => some.any { f => f.path == o.path && f.text != o.text } }
-            let asks = "$SPEC_HOW\n\n$SOME_HOW\n\nThe spec as far as it is:\n${seen_from_parts(spec, ids)}\n\nYOUR FILES: ${std.text.join(some.map { f => f.path.clone() }, ", ")}\n\n${numbered(some)}${shown_to_ai(mine)}$there"
+            let rests = if then.is_empty() || (some.any { f => seen.contains(f.path) }) { [] } else { resting_on(spec, then.map { t => piece_of(t.path) }) }
+            let fit = that_fit(spec, rests)
+            let shown = rests.slice(0, fit)
+            let not_shown = rests.slice(fit, rests.len())
+            if !not_shown.is_empty() { after.push((then.clone(), some.filter { f => then.any { t => t.path == f.path } }, not_shown.clone())) }
+            let asks = "$SPEC_HOW\n\n$SOME_HOW\n\nThe spec as far as it is:\n${seen_from_parts(spec, ids, shown)}\n\nYOUR FILES: ${std.text.join(some.map { f => f.path.clone() }, ", ")}\n\n${numbered(some)}${shown_to_ai(mine)}$there"
             if !then.is_empty() { asks.push("\n\nThe spec was made when these files said this. Whatever doesn't have to change because of what is different stays the same to the letter, except for line numbers:\n\n${numbered(then)}") }
+            if !shown.is_empty() { asks.push("\n\nThese rest on what changed, and you see them whole: ${std.text.join(shown, ", ")}") }
+            for n in not_shown { asks.push("\n- $n is looked at after this, by somebody else") }
             if !bad.is_empty() { asks.push("\n\nThis is still wrong with it:\n${std.text.join(bad, "\n")}") }
             qs.push(Question { to: "the spec of ${named(ids)}", role: "spec", system: SPEC_SYSTEM.clone(), asks, pictures: pictures_in(root, mine)? })
         }
@@ -346,6 +367,20 @@ fn make_in_parts(root: str, files: Vec<Source>, links: Vec<Linked>, was: Option<
             spec = with_part(spec, v, files, qs.len() == 1)
             for f in parts[i] { if !seen.contains(f.path) { seen.push(f.path.clone()) } }
         }
+        let more: Vec<Question> = []
+        for a in after {
+            let left = a.2.clone()
+            while !left.is_empty() {
+                let n = that_fit(spec, left)
+                let ids = left.slice(0, n)
+                left = left.slice(n, left.len())
+                more.push(Question { to: "what rests on ${named(a.1.map { f => piece_of(f.path) })}", role: "spec", system: SPEC_SYSTEM.clone(), asks: "$RESTS_HOW\n\nWhat the files say now:\n${numbered(a.1)}\n\nWhat they said before:\n${numbered(a.0)}\n\nThe pieces of those files, as they are now:\n${std.text.join(a.1.map { f => with_examples(spec, piece_of(f.path)) }, "\n")}\n\nThe pieces that rest on them:\n${std.text.join(ids.map { id => with_examples(spec, id) }, "\n")}", is_quick: true })
+            }
+        }
+        if !more.is_empty() {
+            let found = ai.ask_seeing(mut more, spec, files)?
+            for i in 0..found.len() { if json_in(found[i]) is .Some(v) { spec = with_part(spec, v, files, true) } else { ai.forget(more[i]); fail Stopped { why: "The AI gave no answer that can be read about ${more[i].to}. Build again to ask once more." } } }
+        }
         keep_part(root, on, spec, files, new.map { n => n.path.clone() }.filter { p => !seen.contains(p) })?
         if !rewrites.is_empty() || !asks.is_empty() { return .Unclear { rewrites, asks } }
     }
@@ -354,19 +389,20 @@ fn make_in_parts(root: str, files: Vec<Source>, links: Vec<Linked>, was: Option<
 /// A few names, for a person.
 fn named(all: Vec<str>) -> str { if all.len() <= 3 { std.text.join(all, ", ") } else { "${all[0]}, ${all[1]} and ${all.len() - 2} more" } }
 /// As long as the frame fits, everybody who makes a part of the spec sees all of it.
-priv fn seen_from_parts(spec: std.json.Value, ids: Vec<str>) -> str {
-    let mine = list(spec, "pieces").map { p => if ids.contains(text(p, "id")) { encoded(p) } else { only(p, true, if among(text(p, "kind"), "app group data") { "id kind does uses outside" } else { "id kind does uses" }) } }
+/// `whole`: those are shown with everything in them too.
+priv fn seen_from_parts(spec: std.json.Value, ids: Vec<str>, whole: Vec<str>) -> str {
+    let mine = list(spec, "pieces").map { p => if ids.contains(text(p, "id")) { encoded(p) } else if whole.contains(text(p, "id")) { with_examples(spec, text(p, "id")) } else { only(p, true, if among(text(p, "kind"), "app group data") { "id kind does uses outside" } else { "id kind does uses" }) } }
     let rest = only(spec, false, "pieces examples to_look_at linked")
     let kinds: Vec<str> = ["examples", "to_look_at"]
     let mine_too = kinds.map { k => list_said(k, list(spec, k).filter { x => ids.contains(text(x, "piece")) }.map { x => encoded(x) }) }
     let out = "{${list_said("pieces", mine)},\n${std.text.join(mine_too, ",")},\n${cut(rest, 1, rest.len())}"
-    if out.len() <= 2 * ROOM { "$out\n\nIf you have to know exactly how one of the others is used, answer with nothing but { \"need\": [\"its id\", \"or the path of its file\"] }, and you get it." } else { seen_from(spec, ids) }
+    if out.len() <= 2 * ROOM { "$out\n\nIf you have to know exactly how one of the others is used, answer with nothing but { \"need\": [\"its id\", \"or the path of its file\"] }, and you get it." } else { "${seen_from(spec, ids)}${if whole.is_empty() { "" } else { "\n\n${std.text.join(whole.map { id => with_examples(spec, id) }, "\n")}" }}" }
 }
 priv fn linked_by(files: Vec<Source>, links: Vec<Linked>) -> Vec<Linked> { let said: Vec<str> = []; for f in files { said.append_move(other_links_in(f)) }; links.filter { l => said.any { p => l.path == p || l.path.starts_with("$p/") } } }
 priv fn the_frame(root: str, files: Vec<Source>, links: Vec<Linked>, was: std.json.Value, there: str, mut ai: Ai) -> std.json.Value needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     let names = std.text.join(links.map { l => "${l.path}, ${if l.kind == "other" { "not text" } else { l.kind.clone() }}" }, "\n")
     let asks = "$SPEC_HOW\n\n$FRAME_HOW\n\n${numbered(files)}${if links.is_empty() { "" } else { "\n\nThese files are linked as well. Whoever fills in the parts sees what is in them:\n$names" }}$there"
-    if !(was is .Null) { asks.push("\n\nThis is the frame from before the files changed. What doesn't have to change stays the same to the letter:\n${seen_from_parts(was, [])}") }
+    if !(was is .Null) { asks.push("\n\nThis is the frame from before the files changed. What doesn't have to change stays the same to the letter:\n${seen_from_parts(was, [], [])}") }
     let q = Question { to: "what all of it has to agree on", role: "spec", system: SPEC_SYSTEM.clone(), asks }
     for _i in 0..4 {
         let said = ai.ask(q)?

@@ -46,7 +46,7 @@ def json_after(head):
     return json.JSONDecoder().raw_decode(asked, asked.index("{", at))[0] if at >= 0 else {}
 FILES = {p: [(int(l.split(": ", 1)[0]), l.split(": ", 1)[1]) for l in t.splitlines() if ": " in l and l.split(": ", 1)[1].strip()] for p, t in reversed(re.findall(r"^FILE (\S+)\n((?:\d+: .*\n?)+)", asked, re.M))}
 def links(path):
-    return [os.path.normpath(os.path.join(os.path.dirname(path), x))[:-6] for _, l in FILES[path] for x in re.findall(r"\./[\w/.-]*\.given", l) if "/plugins/" not in x]
+    return [os.path.normpath(os.path.join(os.path.dirname(path), x))[:-6] for _, l in FILES[path] for x in re.findall(r"\.\.?/[\w/.-]*\.given", l) if "/plugins/" not in x]
 def frame(path):
     return {"id": path[:-6], "kind": "command" if "/part/" in path else "group" if "/" in path else "app", "does": FILES[path][0][1].lstrip("# "), "made_with": "sh", "uses": links(path)}
 def rest(path):
@@ -56,12 +56,19 @@ def rest(path):
             "examples": [{"says": l, "from": [f"{path}:{n}"]} for n, l in said if l.startswith("For example")], "to_look_at": []}
 RUNS = {"development": [], "production": [], "checking": [], "code": [], "secrets": []}
 
+if "the pieces below them rest on those" in asked: out("what rests on it", {"pieces": []})
 if "Turn these files into one spec" in asked:
     if "Now make only the frame" in asked:
         out("frame", {"app": "Works", "pieces": [frame(p) for p in FILES if not p.startswith("plugins/")], "remembers": [], "always": [{"says": "everything is plain text", "for": [p[:-6] for p in FILES], "from": ["main.given:4"]}], "runs": RUNS, "programs": ["sh", "python3"], "chosen": ["what is printed goes to the ordinary output"]})
     if "made in parts" in asked:
         mine = [p for p in re.search(r"^YOUR FILES: (.*)$", asked, re.M)[1].split(", ")]
         what = "part " + " ".join(p[:-6] for p in mine)
+        # What rests on a sentence that changed can be wrong now, and nobody can tell who doesn't see it.
+        if "The spec was made when these files said this" in asked:
+            changed = {p[:-6] for p in re.findall(r'^FILE (\S+)', asked.split("The spec was made when these files said this")[1], re.M)}
+            below = [json.loads(l) for l in asked.splitlines() if l.startswith('{"id":')]
+            for p in json_after("The spec as far as it is:")["pieces"]:
+                if p["id"] + ".given" not in mine and set(p.get("uses", [])) & changed and not any(b["id"] == p["id"] and b.get("has_to") for b in [p] + below) and f'- {p["id"]} is looked at after this' not in asked: sys.exit(f"The question doesn't show what {p['id']} says, and it rests on what changed")
         # What came from somebody else is no piece, but counts for the whole app.
         always = [{"says": l, "for": ["main"], "from": [f"{p}:{n}"]} for p in mine if p.startswith("plugins/") for n, l in FILES[p] if not l.startswith("#")]
         mine = [p for p in mine if not p.startswith("plugins/")]
