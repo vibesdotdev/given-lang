@@ -191,6 +191,8 @@ if [ -n "$SAME" ]; then tar -xf "$AT/ready.tar" -C "$AT/code"; fi
 tar --null -cf "$AT/files.tar" -T "$AT/files"
 tar -xf "$AT/files.tar" -C "$AT/code"
 rm "$AT/files.tar"
+# Tools look upwards for where a project begins, and which files git has. Without this they would find the project around the copy.
+if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then git init -q "$AT/code" && git -C "$AT/code" -c core.fsmonitor=false add -A; fi
 "##
 /// Of a file, or of everything in a folder.
 priv fn hash_under(path: str) -> str needs { std.sys.Fs } {

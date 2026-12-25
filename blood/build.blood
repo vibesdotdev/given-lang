@@ -185,7 +185,7 @@ fn build(root: str, how: How) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Pro
     own_folder(root)?
     ai.begins()?
     // When two people's work is put together, both marks stay. That is the mark of nothing, so what it was for is looked at again.
-    std.sys.write_text("$root/.given/.gitattributes", "from/** merge=union\nfailed/** merge=union\nshared merge=union\ntester merge=union\n")?
+    std.sys.write_text("$root/.given/.gitattributes", "from/** merge=union\nfailed/** merge=union\nshared merge=union\ntester merge=union\nright merge=union\n")?
     std.sys.Fs.make_dir_all("$root/checks")?
     std.sys.write_text("$root/checks/.gitattributes", "pieces/** merge=union\n")?
     try { std.sys.Fs.remove_tree("$root/.given/wanted")? } catch { std.sys.IoError { .. } => {} }
@@ -358,7 +358,7 @@ fn build(root: str, how: How) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Pro
     r.stop()?
     s.save()?
     if left.is_empty() {
-        s.keep()?; ()
+        s.keep()?; s.was_right()?
         if ai.s.reuse_tester && std.sys.Fs.exists("$root/.given/own-tester")? { save_tester(way, s.tester, root)? }
     }
     ai.tried_for(working)?

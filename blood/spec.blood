@@ -24,12 +24,12 @@ const SPEC_HOW: str = r##"Turn these files into one spec, as JSON of this shape:
   "always": [{ "says": "a rule for the whole app, or for every piece of a group", "for": ["piece ids"], "from": ["…"] }],
   "runs": {
     "development": [{ "says": "how it is run while it is being made, and with what", "from": ["…"] }],
-    "production": [{ "says": "how it is run for real, and what is made for that", "from": ["…"] }],
+    "production": [{ "says": "where it goes when it is published, how it is run there, and what is made for that", "from": ["…"] }],
     "checking": [{ "says": "what the finished app is tried with, such as a browser or a tool", "from": ["…"] }],
     "code": [{ "says": "something that the code itself has to pass and that a command can tell, such as a type check, a linter or tests that somebody wrote; only what the files ask for", "from": ["…"] }, { "says": "The dates are worked out with the library so-and-so", "uses": true, "from": ["…"] }],
     "secrets": [{ "name": "DATABASE_URL", "for": "what it is for", "from": ["…"] }]
   },
-  "programs": ["the names of commands that may be useful to install, start or try this app on a computer, best first; they are looked for before anything is chosen"],
+  "programs": ["the names of commands that may be useful to install, start, try or publish this app on a computer, best first; they are looked for before anything is chosen"],
   "examples": [{ "says": "the example, complete by itself", "piece": "id", "from": ["…"] }],
   "to_look_at": [{ "says": "something that only a person can judge", "piece": "id", "from": ["…"] }],
   "chosen": ["something that nobody said and that you chose, in a few plain words"]
