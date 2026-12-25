@@ -31,7 +31,7 @@ priv fn between(a: Map<str, str>, b: Map<str, str>) -> Vec<str> {
     out
 }
 priv fn State.of(s: State, n: u64) -> Map<str, str> needs { std.sys.Fs } { map_of(json_in(std.sys.Fs.read_text("${s.root}/.given/kept/$n") ?? "")) }
-fn State.list_kept(s: State) needs { std.sys.Fs, std.sys.Stdio } {
+fn State.list_kept(s: State) needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
     let n = kept(s.root)
     if n == 0 { tell("Nothing is kept yet. Every build that comes out right is."); return }
     let i: u64 = 1
@@ -43,7 +43,7 @@ fn State.list_kept(s: State) needs { std.sys.Fs, std.sys.Stdio } {
     }
     tell("To go back to one: given back 1")
 }
-fn State.back(s: State, n: u64) needs { std.sys.Fs, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+fn State.back(s: State, n: u64) needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     if n == 0 || n > kept(s.root) { fail Stopped { why: "There is no $n. To see what there is: given back" } }
     let then = s.of(n)
     let now = s.keep()?

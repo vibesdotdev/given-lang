@@ -8,8 +8,6 @@ namespace given
 
 const HOW_OFTEN: u64 = 8
 
-/// What is said while it goes on. Everything is one short line.
-fn tell(s: str) needs { std.sys.Stdio } { std.sys.Stdio.eprintln(s) }
 
 fn remembered(root: str, name: str) -> Option<std.json.Value> needs { std.sys.Fs } { json_in(std.sys.Fs.read_text("$root/.given/$name") ?? "") }
 fn map_said(m: Map<str, str>) -> str { let all: Vec<str> = []; m.for_each { k, v => all.push("${quoted(k)}:${quoted(v)}") }; "{${std.text.join(all, ",\n")}}\n" }
@@ -123,13 +121,10 @@ priv fn spec_for(root: str, how: How, was: Option<(std.json.Value, Vec<Source>)>
             .Spec { spec } => return (spec, files)
             .Unclear { rewrites, asks } => {
                 if !rewrites.is_empty() { tell("This isn't clear enough to build yet. I would say it like this:") }
-                shown(files, rewrites)
-                if !asks.is_empty() {
-                    tell("\nOnly you can say this:")
-                    for a in asks { tell("  ${a.0}  ${a.1}") }
-                }
+                shown(files, rewrites, [])
+                if !asks.is_empty() { only_you(asks) }
                 if rewrites.is_empty() { fail Stopped { why: "\nAnswer it in the file, in your own words, and build again." } }
-                if !how.yes && !agreed("\nShall I change that in your files? [y/n] ")? { fail Stopped { why: "Nothing was changed. You can say it your own way in the files, and build again. With --yes I change them without asking." } }
+                if !how.yes && !agreed("Shall I change that in your files?", "change")? { fail Stopped { why: "Nothing was changed. You can say it your own way in the files, and build again. With --yes I change them without asking." } }
                 rewritten(root, files, rewrites)?
                 if !asks.is_empty() { fail Stopped { why: "\nI changed those. Now answer the rest in the files, in your own words, and build again." } }
             }
@@ -153,16 +148,6 @@ priv fn rewritten(root: str, files: Vec<Source>, all: Vec<Rewrite>) needs { std.
         if any { std.sys.write_text(std.path.join(root, f.path), std.text.join(out, "\n"))? }
     }
 }
-/// Asks the person. Nobody there is no.
-fn agreed(q: str) -> bool needs { std.sys.Stdio } fails { std.sys.IoError } {
-    if !std.sys.Stdio.is_tty(0) { tell("There is nobody here to ask. When it is all right, do the same with --yes."); return false }
-    std.sys.Stdio.write_err_bytes(std.bytes.of_str(q))?
-    let b = std.bytes.Bytes.new()
-    std.sys.Stdio.read_in(mut b)?
-    let said = std.text.from_utf8_lossy(b.view_of()).trim()
-    said == "y" || said == "yes"
-}
-
 fn build(root: str, how: How) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Net, std.sys.Random } fails { Stopped, std.sys.IoError } {
     let ai = ai_for(root)
     let since = std.sys.Clock.now()
@@ -407,7 +392,7 @@ priv fn trying(spec: std.json.Value) -> str {
 }
 
 /// The commands that an AI chose run on this computer, so the person sees them first, and again when they are different.
-fn State.allowed(s: State, how: How) -> bool needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+fn State.allowed(s: State, how: How) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
     let all: Vec<str> = texts(s.plan.v, "setup")
     for x in list(s.plan.v, "start") { for k in ["run", "ready", "stop"] { if !text(x, k).is_empty() { all.push(text(x, k)) } } }
     for x in list(s.plan.v, "passes") { all.push(text(x, "run")) }
@@ -419,7 +404,7 @@ fn State.allowed(s: State, how: How) -> bool needs { std.sys.Fs, std.sys.Stdio }
     let new = all.filter { c => !before.contains(hash_of(c)) }
     if new.is_empty() { return true }
     tell("To start and check the app, this runs on your computer, as you, and so does the code in out/ and checks/:\n  ${std.text.join(new.map { c => c.replace("\n", "\n  ") }, "\n  ")}")
-    if !how.yes && !agreed("Is that all right? [y/n] ")? { return false }
+    if !how.yes && !agreed("Is that all right?", "commands")? { return false }
     for c in new { before.push(hash_of(c)) }
     std.sys.write_text(mark, std.text.join(before, "\n"))?
     true
@@ -499,15 +484,18 @@ priv fn State.failure_said(s: State, x: std.json.Value) -> str {
 }
 
 fn counted(n: u64, what: str) -> str { "$n $what${if n == 1 { "" } else { "s" }}" }
+/// A check that isn't right, and why.
+@derive(std.Json)
+struct Wrong { says: str, why: str, from: Vec<str>, shot: str }
 /// What came of it, for the person.
-fn State.report(s: State, left: Vec<std.json.Value>, asked: u64, seconds: u64) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+fn State.report(s: State, left: Vec<std.json.Value>, asked: u64, seconds: u64) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
     let ok = s.all() - left.len()
-    tell("")
-    if left.is_empty() { tell("Done. The app does what ${if ok == 1 { "the 1 check says" } else { "all $ok checks say" }}${if s.wanted.is_empty() { "." } else { ", but not all of it is as I would write it now." }}") } else {
-        tell("${counted(ok, "check")} ${if ok == 1 { "is" } else { "are" }} right, and ${left.len()} ${if left.len() == 1 { "is" } else { "are" }} not. I couldn't get these right:")
-        for x in left { if has(x, "run") { tell("  - ${text(x, "says")}\n    ${last(text(x, "why"), 600).replace("\n", "\n    ")}\n    ${std.text.join(texts(x, "from"), ", ")}") } }
-        for x in left { for c in s.checks { if text(c, "id") == text(x, "id") { tell("  - ${text(c, "says")}\n    ${text(x, "why")}${if has(x, "shot") { "\n    .given/tried/${text(x, "shot")}" } else { "" }}\n    ${std.text.join(texts(c, "from"), ", ")}") } } }
+    let wrong: Vec<Wrong> = left.filter { x => has(x, "run") }.map { x => Wrong { says: text(x, "says"), why: last(text(x, "why"), 600), from: texts(x, "from"), shot: "" } }
+    for x in left { for c in s.checks { if text(c, "id") == text(x, "id") { wrong.push(Wrong { says: text(c, "says"), why: text(x, "why"), from: texts(c, "from"), shot: if has(x, "shot") { ".given/tried/${text(x, "shot")}" } else { "" } }) } } }
+    let words = if left.is_empty() { "\nDone. The app does what ${if ok == 1 { "the 1 check says" } else { "all $ok checks say" }}${if s.wanted.is_empty() { "." } else { ", but not all of it is as I would write it now." }}" } else {
+        "\n${counted(ok, "check")} ${if ok == 1 { "is" } else { "are" }} right, and ${left.len()} ${if left.len() == 1 { "is" } else { "are" }} not. I couldn't get these right:${std.text.join(wrong.map { w => "\n  - ${w.says}\n    ${w.why.replace("\n", "\n    ")}${if w.shot.is_empty() { "" } else { "\n    ${w.shot}" }}\n    ${std.text.join(w.from, ", ")}" }, "")}"
     }
+    note("checks", "{\"right\":$ok,\"wrong\":${std.json.encode<Vec<Wrong>>(wrong)}}", words)
     // Several pieces can say the same about one sentence. Once is enough, and a long list is for a file.
     let about: Vec<(str, str)> = []
     let cannot: Vec<str> = s.nobody_checks()

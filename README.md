@@ -58,7 +58,7 @@ It takes a few minutes and a number of questions to your AI, for which you may h
 | `given back` | the builds that came out right, and going back to one |
 | `given ai 'the command'` | which AI to use |
 
-`--yes` answers yes to everything it would ask.
+`--yes` answers yes to everything it would ask. With `--json`, other programs can use Given: see [SPEC.md](SPEC.md#for-programs-that-use-given).
 
 ## You choose everything else
 

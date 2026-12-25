@@ -93,16 +93,17 @@ A build makes what the spec asks for: a website, a program, an image for a serve
 
 ### For programs that use Given
 
-With `--json`, every command writes one JSON object on each line, and nothing else, and reads answers as lines. A person's text is always in it too, so a program can show what it doesn't know.
+With `--json`, every command writes one JSON object on each line, and nothing else, and reads answers as lines. Each line also has `say`, which is what a person would have seen, so a program can show what it doesn't know.
 
 | Line | When |
 |---|---|
 | `{"say": "Trying 16 checks."}` | something to show |
 | `{"change": {"rewrite": [{"file", "line", "was", "now", "why"}], "new": [{"file", "text"}]}}` | how the Given files would change, before anything is written |
 | `{"question": "Is that what you mean?", "about": "change"}` | it waits for one line: `y` or `n`. `about` is `change`, `commands` or `other` |
+| `{"asks": [{"at": "main.given:7", "what": "How many friends can come?"}]}` | what only the person can say, in the files or in other words |
 | `{"running": [{"name": "web", "at": "http://127.0.0.1:4310"}]}` | the app runs, and where |
-| `{"checks": {"right": 12, "wrong": [{"says", "why", "from": ["main.given:7"]}]}}` | after the checks were tried |
-| `{"end": "done"}` | always the last line: `done`, `stopped` with a `why`, or `asks` with the question only the person can answer in `why` |
+| `{"checks": {"right": 12, "wrong": [{"says", "why", "from": ["main.given:7"], "shot": "a picture, when there is one"}]}}` | after the checks were tried |
+| `{"end": "done"}` | always the last line: `done`, or `stopped` with a `why` |
 
 `given change 'words' --pointing-at 'what it was'` says, in plain words, what in the app somebody means. It is any text: a button, a line in a terminal, a moment in a game. Given hands it to the AI and doesn't look into it.
 
