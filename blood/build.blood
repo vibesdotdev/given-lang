@@ -118,7 +118,7 @@ pub struct How { yes: bool = false }
 priv fn spec_for(root: str, how: How, was: Option<(std.json.Value, Vec<Source>)>, mut ai: Ai) -> (std.json.Value, Vec<Source>) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     for _i in 0..4 {
         let files = read_all(root, "main.given")?
-        tell("Reading ${files.len()} files.")
+        tell("Reading ${counted(files.len(), "file")}.")
         match make_spec(files, was, mut ai)? {
             .Spec { spec } => return (spec, files)
             .Unclear { rewrites, asks } => {
