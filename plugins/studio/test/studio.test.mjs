@@ -26,7 +26,7 @@ async function open(t, { noPage = false, look = {}, words = [] } = {}) {
   await page.goto(s.address)
   const app = page.frameLocator('iframe')
   if (!noPage) await app.getByRole('heading', { name: 'Dinner' }).waitFor()
-  const press = (name) => page.getByRole('button', { name, exact: true }).click()
+  const press = async (name) => { const b = page.getByRole('button', { name, exact: true }); await b.and(page.locator(':not([aria-disabled=true])')).waitFor(); await b.click() }
   const comment = async (words) => { await page.getByLabel('What should be different?').fill(words); await page.locator('.write button.wide').last().click() }
   return { f, s, context, page, app, press, comment, sees: (text) => page.getByText(text).first().waitFor() }
 }
@@ -57,6 +57,8 @@ test('from a click to the app that was built again', async (t) => {
   await picture(page, '5-building')
   await app.getByRole('button', { name: 'Count me in' }).waitFor()
   await sees('All 16 checks are right.')
+  await page.getByText('What Given said about it').click()
+  await sees('It looks calm.')
   await picture(page, '6-done')
   const [, change, again] = f.asked()
   assert.deepEqual([change[0], change[2], again], ['change', '--pointing-at', ['run', '--json']])
@@ -83,7 +85,11 @@ test('a change that is refused, with only the keyboard, and in a window of the a
   await page.keyboard.type('Say it nicer')
   await page.keyboard.press('Tab')
   await page.keyboard.press('Enter')
-  await page.getByRole('button', { name: 'No, I’ll say it differently' }).press('Enter')
+  const no = page.getByRole('button', { name: 'No, I’ll say it differently' })
+  await no.press('Enter')
+  assert.ok(await no.isVisible(), 'a key that was meant for something else is no answer')
+  await page.waitForTimeout(700)
+  await no.press('Enter')
   await sees('You said no, so nothing was changed.')
   assert.equal(await page.getByLabel('What should be different?').inputValue(), 'Say it nicer', 'the words are back, to say it differently')
   assert.match(f.read('main.given'), /Add me/)
@@ -104,6 +110,14 @@ test('a question that only the person can answer, and commands', async (t) => {
   await press('Yes')
   await sees('It is in the app.')
   assert.match(f.asked().at(-2).at(-1), /^This is unclear, with commands\n"Which colour should the button have\?" The answer is: Green$/)
+  // A no while it is building is about something else than the comment, which is in the files by then.
+  await comment('Something vague')
+  await press('Yes, build it')
+  await sees('May your files say it like this?')
+  await press('No')
+  await sees('You can say it your own way in the files')
+  await sees('Your files have the change')
+  await press('Leave it')
   await comment('--yes')
   await sees('Is this what you mean?') // and it isn't Given's own --yes
 })
@@ -237,7 +251,7 @@ test('an app without a page', async (t) => {
   await picture(page, '12-no-page')
   await comment('Say how much it is in total')
   await sees('Is this what you mean?')
-  assert.equal(f.asked().at(-1)[3], 'This is what they saw:\n$ split settle\nBen gives Ana 10.00')
+  assert.equal(f.asked().at(-1)[3], 'What was seen:\n$ split settle\nBen gives Ana 10.00')
   await page.setViewportSize({ width: 390, height: 780 })
   await picture(page, '13-small-dark')
 })

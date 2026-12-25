@@ -18,7 +18,7 @@
     if (how === 'gone') return 'Given ended in the middle of it'
     if (work.checks?.wrong.length && how) return work.checks.wrong.length === 1 ? 'One thing isn’t right yet' : `${work.checks.wrong.length} things aren’t right yet`
     if (how) return work.doing === 'run' ? 'The app didn’t start' : 'This didn’t work'
-    if (work.question) return work.question.about === 'change' ? 'Is this what you mean?' : work.question.about === 'commands' ? 'May this run on your computer?' : 'Given has a question'
+    if (work.question) return work.question.about === 'change' ? (work.agreed ? 'May your files say it like this?' : 'Is this what you mean?') : work.question.about === 'commands' ? 'May this run on your computer?' : 'Given has a question'
     return { change: 'Looking at how your files would change', build: 'Building', run: 'Starting the app' }[work.doing]
   })
   const said = $derived(work.said.at(-1) ?? '')
@@ -30,8 +30,13 @@
   const open = $derived(work.question?.id ?? (work.trouble ? -1 : 0))
   $effect(() => { if (open) tick().then(() => card?.scrollIntoView({ block: 'start', behavior: 'smooth' })) })
 
+  // It pushes everything below it down. A click that was meant for something else must not become a yes.
+  let seen = $state(0)
+  const ready = $derived(open === seen)
+  $effect(() => { const id = open; const t = setTimeout(() => (seen = id), 600); return () => clearTimeout(t) })
+
   const no = () => {
-    if (work.question!.about === 'change' && work.comment) refused(work.comment.words)
+    if (work.question!.about === 'change' && !work.agreed && work.comment) refused(work.comment.words)
     ask('answer', { id: work.question!.id, yes: false })
   }
 </script>
@@ -49,8 +54,8 @@
       <p>{work.question.text}</p>
     {/if}
     <div class="go">
-      <button type="button" onclick={() => ask('answer', { id: work.question!.id, yes: true })}>{work.question.about === 'change' ? 'Yes, build it' : 'Yes'}</button>
-      <button type="button" class="plain" onclick={no}>{work.question.about === 'change' ? 'No, I’ll say it differently' : 'No'}</button>
+      <button type="button" aria-disabled={!ready} onclick={() => ready && ask('answer', { id: work.question!.id, yes: true })}>{work.question.about === 'change' && !work.agreed ? 'Yes, build it' : 'Yes'}</button>
+      <button type="button" class="plain" aria-disabled={!ready} onclick={() => ready && no()}>{work.question.about === 'change' && !work.agreed ? 'No, I’ll say it differently' : 'No'}</button>
     </div>
   {:else if work.trouble}
     {#if work.asks?.length}

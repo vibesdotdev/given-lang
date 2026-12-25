@@ -35,5 +35,5 @@ export interface State {
   app: { places: Place[]; look: string; url: string; /** One more every time the app was started. */ started: number }
   work: Work | null
   waiting: Comment[]
-  done: { id: number; words: string; how: 'done' | 'refused'; checks?: Checks }[]
+  done: { id: number; words: string; how: 'done' | 'refused'; checks?: Checks; /** What Given said after the checks: what it couldn't try, and what only a person can judge. */ after: string }[]
 }

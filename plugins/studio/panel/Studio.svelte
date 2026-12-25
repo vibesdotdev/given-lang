@@ -71,7 +71,7 @@
   async function send(e?: Event) {
     e?.preventDefault()
     if (!words.trim()) return box?.focus()
-    const about = it ? inWords(it, which) : saw.trim() ? `This is what they saw:\n${saw.trim()}` : ''
+    const about = it ? inWords(it, which) : saw.trim() ? `What was seen:\n${saw.trim()}` : ''
     // Emptied at once, because the next comment can begin before the studio has answered.
     const was = [words, saw]
     words = saw = ''
@@ -175,7 +175,8 @@
       {/if}
       {#if given.done.length}
         <section aria-labelledby="done"><h2 id="done">Before</h2>
-          <ul>{#each given.done as d (d.id)}<li class={d.how}><span>{d.words}<small>{d.how === 'refused' ? 'You said no, so nothing was changed.' : d.checks ? `It is in the app. ${d.checks.right === 1 ? 'The check is' : `All ${d.checks.right} checks are`} right.` : 'It is in the app.'}</small></span></li>{/each}</ul>
+          <ul>{#each given.done as d (d.id)}<li class={d.how}><span>{d.words}<small>{d.how === 'refused' ? 'You said no, so nothing was changed.' : d.checks ? `It is in the app. ${d.checks.right === 1 ? 'The check is' : `All ${d.checks.right} checks are`} right.` : 'It is in the app.'}</small>
+            {#if d.after}<details><summary>What Given said about it</summary><p>{d.after}</p></details>{/if}</span></li>{/each}</ul>
         </section>
       {/if}
       {#if !given.work}
@@ -237,6 +238,7 @@
   .given-studio .chip { min-height: 1.75rem; max-width: 100%; padding: .125rem .625rem; font-size: .8125rem; font-weight: 400; color: var(--quiet); background: var(--pane); border-color: var(--line); display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .given-studio .chip:hover { color: var(--ink); border-color: var(--quiet); background: var(--pane); }
   ol, ul { list-style: none; margin: .25rem 0 0; padding: 0; }
   li { display: flex; justify-content: space-between; align-items: baseline; gap: .75rem; padding: .5rem 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; } li small { display: block; font-size: .8125rem; color: var(--quiet); } li.done small { color: var(--good); }
+  details { font-size: .875rem; color: var(--quiet); } summary { cursor: pointer; } details p { white-space: pre-wrap; margin-top: .25rem; }
   .quiet { font-size: .875rem; color: var(--quiet); margin-top: auto; display: flex; flex-wrap: wrap; gap: 0 .75rem; align-items: center; }
 
   .alone { grid-column: 1 / -1; display: grid; align-content: center; gap: 1rem; padding: 2rem 1.25rem; width: 100%; max-width: 34rem; margin-inline: auto; overflow: auto; color: var(--quiet); } .alone h1 { color: var(--ink); font-size: 2.25rem; }

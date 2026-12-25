@@ -4,6 +4,7 @@
 //   unclear    it asks something that only the person can say
 //   wrong      a check fails, and the next build is right
 //   dies       it is gone in the middle of the building
+//   vague      the files have to be clearer before it can build
 //   commands   it asks whether commands may run
 //   slowly     it builds until there is a file "go"
 import { appendFileSync, existsSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -43,6 +44,10 @@ if (what === 'change') {
   writeFileSync('main.given', lines.join('\n'))
 }
 if (what === 'change' || what === 'build') {
+  if (/vague/.test(is)) {
+    line({ change: { rewrite: [{ file: 'main.given', line: 3, was: 'A page.', now: 'A page with a list.', why: 'say what is on it' }], new: [] }, say: 'main.given, line 3: say what is on it' })
+    if (!(await agreed('Shall I change that in your files?', 'change'))) end('Nothing was changed. You can say it your own way in the files, and build again.')
+  }
   if (/commands/.test(is)) {
     say('To start and try the app, these run on your computer:\n  node server.js\n  node try.js')
     if (!(await agreed('Is that all right?', 'commands'))) end('Nothing was started. Say in your Given how it should be started.')
@@ -60,6 +65,7 @@ if (what === 'change' || what === 'build') {
   }
   rmSync('mood', { force: true })
   line({ checks: { right: 16, wrong: [] }, say: 'Done. The app does what all 16 checks say.' })
+  say('Only you can say if this is right:\n  - It looks calm.')
   end()
 }
 if (what === 'run') {

@@ -47,13 +47,14 @@ export class Given {
   answer(id: number, yes: boolean): boolean {
     const w = this.state.work
     if (!w?.question || w.question.id !== id) return false
-    if (w.question.about === 'change') { if (yes) { w.agreed = true; w.doing = 'build' } else this.refused = true }
+    if (w.question.about === 'change') { if (yes) { w.agreed = true; w.doing = 'build' } else this.refused = !w.agreed } // the second is about making files clearer, while building
     delete w.question
     this.child?.stdin?.write(yes ? 'y\n' : 'n\n')
     this.changed()
     return true
   }
   private refused = false
+  private afterChecks: string[] = []
 
   /** What only the person could say. It becomes a change like any other, and says what it is an answer to. */
   async reply(answers: string[]) {
@@ -103,12 +104,13 @@ export class Given {
     let ok = true
     if (w.kind === 'change' && c) ok = await this.given(['change', '--json', ...(c.about ? ['--pointing-at', asWords(c.about)] : []), asWords(c.words)])
     if (w.kind === 'build') ok = await this.given(['build', '--json'])
+    const after = w.checks ? this.afterChecks.join('\n').trim() : ''
     if (ok) { w.doing = 'run'; this.changed(); ok = await this.given(['run', '--json']) }
     if (this.quitting) return
     const refused = this.refused
     this.refused = false
     if (!ok && !refused) return this.changed() // the trouble stays, and so does the list
-    if (c) this.state.done.unshift({ id: c.id, words: c.words, how: refused ? 'refused' : 'done', checks: w.checks })
+    if (c) this.state.done.unshift({ id: c.id, words: c.words, how: refused ? 'refused' : 'done', checks: w.checks, after })
     this.state.done.length = Math.min(this.state.done.length, 20)
     this.state.work = null
     this.changed()
@@ -132,6 +134,7 @@ export class Given {
       w.said.push(s)
       if (w.said.length > 400) w.said.shift()
       open += `${s}\n`
+      this.afterChecks.push(s)
     }
     createInterface({ input: child.stdout }).on('line', (raw) => {
       let o: Record<string, unknown>
@@ -158,7 +161,8 @@ export class Given {
         starting = this.started(places).then((app) => { this.state.app = { ...app, started: this.state.app.started + 1 } })
       }
       // What has a place of its own in the panel isn't said a second time there.
-      if (!o.change && !o.asks && !o.running) say(text(o.say))
+      if (o.checks) { this.afterChecks = []; w.said.push(text(o.say)) }
+      else if (!o.change && !o.asks && !o.running) say(text(o.say))
       else w.said.push(text(o.say))
       this.changed()
     })
