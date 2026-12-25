@@ -40,30 +40,25 @@ fn Change.wrong(c: Change, files: Vec<Source>) -> Vec<str> {
     if c.rewrites.is_empty() && c.new.is_empty() && c.asks.is_empty() { out.push("Nothing is different.") }
     out
 }
-fn change(root: str, words: str, how: How) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+/// `at` is what in the app somebody means, in plain words. Whatever that is, it goes to the AI as it is.
+fn change(root: str, words: str, at: str, how: How) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     let ai = ai_for(root)
     let files = read_all(root, "main.given")?
-    let q = Question { to: "the change", system: CHANGE_SYSTEM.clone(), asks: "$CHANGE_HOW\n\n${std.text.join(files.map { f => f.numbered() }, "\n")}\n\nThis is what should be different:\n$words" }
+    let q = Question { to: "the change", system: CHANGE_SYSTEM.clone(), asks: "$CHANGE_HOW\n\n${std.text.join(files.map { f => f.numbered() }, "\n")}\n\n${if at.is_empty() { "" } else { "They were pointing at this in the app:\n$at\n\n" }}This is what should be different:\n$words" }
     for _i in 0..3 {
         let said = ai.ask(q)?
         let c = change_in(json_in(said) ?? { q.asks.push("\n\nYour last answer was no JSON that can be read. Answer again, with only the JSON."); continue })
         let wrong = c.wrong(files)
         if !wrong.is_empty() { q.asks.push("\n\nThis was your answer:\n$said\n\nThis is wrong with it:\n- ${std.text.join(wrong, "\n- ")}\n\nAnswer again."); continue }
-        if !c.asks.is_empty() { fail Stopped { why: c.asks.clone() } }
-        shown(files, c.rewrites)
-        for n in c.new { tell("\n  ${n.path}, a new file\n  + ${n.text.trim().replace("\n", "\n  + ")}") }
-        if !how.yes && !agreed("\nIs that what you mean? [y/n] ")? { tell("Nothing was changed."); return false }
+        if !c.asks.is_empty() { if as_json() { only_you([("", c.asks.clone())]) }; fail Stopped { why: c.asks.clone() } }
+        shown(files, c.rewrites, c.new)
+        if !how.yes && !agreed("Is that what you mean?", "change")? { tell("Nothing was changed."); return false }
         rewritten(root, files, c.rewrites)?
         for n in c.new { let to = std.path.join(root, n.path); std.sys.Fs.make_dir_all(folder(to))?; std.sys.write_text(to, n.text)? }
         return true
     }
     fail Stopped { why: "The AI didn't manage to change the files. Say it in other words, or change them yourself." }
 }
-/// What is different, line by line, for the person.
-fn shown(files: Vec<Source>, all: Vec<Rewrite>) needs { std.sys.Stdio } {
-    for r in all { tell("\n  ${r.file}, line ${r.line}: ${r.why}\n  - ${line_of(files, r.file, r.line)}\n  + ${if r.now.is_empty() { "(taken out)" } else { r.now.replace("\n", "\n  + ") }}") }
-}
-
 test "a change can only touch lines and files that are there" {
     let files: Vec<Source> = [Source { path: "main.given", text: "One.\nTwo." }]
     if json_in("{\"rewrite\":[{\"file\":\"main.given\",\"line\":9,\"now\":\"x\"}],\"new\":[{\"file\":\"../x.given\",\"text\":\"x\"}]}") is .Some(v) { assert change_in(v).wrong(files).len() == 2 } else { assert false }

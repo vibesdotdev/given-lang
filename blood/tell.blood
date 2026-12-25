@@ -1,0 +1,38 @@
+namespace given
+
+// Everything that Given says and asks goes through here. A person gets text. With --json, a program gets the same, with one JSON
+// object on each line of what comes out, and answers with a line. What the lines are is in SPEC.md.
+
+fn as_json() -> bool needs { std.sys.Env } { std.os.args().contains("--json") }
+priv fn line(s: str) needs { std.sys.Env, std.sys.Stdio } { try { std.sys.Stdio.write_out(std.bytes.of_str("$s\n"))? } catch { std.sys.IoError { .. } => {} } }
+
+/// What is said while it goes on.
+fn tell(s: str) needs { std.sys.Env, std.sys.Stdio } { if !as_json() { std.sys.Stdio.eprintln(s) } else if !s.trim().is_empty() { line("{\"say\":${quoted(s)}}") } }
+/// Something that a program can do more with than show it. `json` is what it is, and `words` the same for a person.
+fn note(what: str, json: str, words: str) needs { std.sys.Env, std.sys.Stdio } { if as_json() { line("{${quoted(what)}:$json,\"say\":${quoted(words)}}") } else { tell(words) } }
+/// Asks the person. Nobody there is no.
+fn agreed(q: str, about: str) -> bool needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
+    if as_json() { line("{\"question\":${quoted(q)},\"about\":${quoted(about)}}") } else {
+        if !std.sys.Stdio.is_tty(0) { tell("There is nobody here to ask. When it is all right, do the same with --yes."); return false }
+        std.sys.Stdio.write_err_bytes(std.bytes.of_str("\n$q [y/n] "))?
+    }
+    let b = std.bytes.Bytes.new()
+    std.sys.Stdio.read_in(mut b)?
+    let said = std.text.from_utf8_lossy(b.view_of()).trim()
+    said == "y" || said == "yes"
+}
+/// The last thing that is said to a program, however it ended.
+fn ended(code: u8, why: str) needs { std.sys.Env, std.sys.Stdio } { if as_json() { line(if code == 0 { "{\"end\":\"done\"}" } else { "{\"end\":\"stopped\",\"why\":${quoted(why.trim())}}" }) } else if !why.is_empty() { tell(why) } }
+
+/// How the files would change: which line, how it is now, and how it would be. And the files that are new.
+fn shown(files: Vec<Source>, all: Vec<Rewrite>, new: Vec<Source>) needs { std.sys.Env, std.sys.Stdio } {
+    if all.is_empty() && new.is_empty() { return }
+    let json: Vec<str> = all.map { r => "{\"file\":${quoted(r.file)},\"line\":${r.line},\"was\":${quoted(line_of(files, r.file, r.line))},\"now\":${quoted(r.now)},\"why\":${quoted(r.why)}}" }
+    let words: Vec<str> = all.map { r => "\n  ${r.file}, line ${r.line}: ${r.why}\n  - ${line_of(files, r.file, r.line)}\n  + ${if r.now.is_empty() { "(taken out)" } else { r.now.replace("\n", "\n  + ") }}" }
+    for n in new { words.push("\n  ${n.path}, a new file\n  + ${n.text.trim().replace("\n", "\n  + ")}") }
+    note("change", "{\"rewrite\":[${std.text.join(json, ",")}],\"new\":[${std.text.join(new.map { n => "{\"file\":${quoted(n.path)},\"text\":${quoted(n.text)}}" }, ",")}]}", std.text.join(words, "\n"))
+}
+/// What only the person can say, and where in the files it is about.
+fn only_you(asks: Vec<(str, str)>) needs { std.sys.Env, std.sys.Stdio } {
+    note("asks", "[${std.text.join(asks.map { a => "{\"at\":${quoted(a.0)},\"what\":${quoted(a.1)}}" }, ",")}]", "\nOnly you can say this:\n${std.text.join(asks.map { a => "  ${a.0}  ${a.1}" }, "\n")}")
+}

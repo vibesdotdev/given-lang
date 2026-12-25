@@ -93,6 +93,31 @@ run 0 back 1; [ "$(out/hello Ana)" = "Hello, Ana" ] || no "it isn't as it was"; 
 run 0 check --yes
 step "going back brings back the Given, the code and the checks"
 
+cat > drive.py <<'PY'
+# A program that uses Given: every line has to be JSON, and it answers what it is asked.
+import json, subprocess, sys
+want, *words = sys.argv[1:]
+p = subprocess.Popen(words, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+seen = []
+for l in p.stdout:
+    v = json.loads(l); seen.append(v); print(l, end="")
+    if "question" in v: p.stdin.write(("n" if want == "no" else "y") + "\n"); p.stdin.flush()
+code = p.wait(); err = p.stderr.read()
+assert not err, err
+assert [i for i, v in enumerate(seen) if "end" in v] == [len(seen) - 1], "the end comes once, and last"
+assert (seen[-1]["end"] == "done") == (code == 0), (seen[-1], code)
+PY
+drive() { : > "$TRY_LOG"; python3 -I drive.py "$@" > "$at/said" 2>&1 || no "a program can't use: $*"; }
+cp hello.given before
+drive no "$given" change --json say it louder --pointing-at 'the word "Hello", at the top'
+said '"now":'; said '"about":"change"'; said '"end":"stopped"'; cmp -s hello.given before || no "it changed a file after a no"
+grep -qF 'pointing at this in the app' .given/answers/*.asked || no "what was pointed at didn't get to the AI"
+drive yes "$given" check --json; said '"checks":{"right":2,"wrong":[]}'; said '"end":"done"'
+cp out/say.sh was; echo 'echo Hi' > out/say.sh; drive yes "$given" check --json; said '"why":"it said Hi'; said '"end":"stopped"'; mv was out/say.sh
+drive yes "$given" run --json; said '"running":[{"name":"hello"'; run 0 stop
+rm before drive.py
+step "a program can use it, and gets JSON and nothing else"
+
 (export GIVEN_AI=false; run 1 change --yes something else); said "gave no answer"
 (export GIVEN_AI=; run 1 change --yes something); said "you haven't said which one"
 step "an AI that doesn't answer, or isn't named, is said plainly"
