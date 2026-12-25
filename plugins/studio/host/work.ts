@@ -1,7 +1,8 @@
 // Asks Given to do things, one at a time, and keeps what it says. The lines are in SPEC.md, "For programs that use Given".
 import { spawn, type ChildProcess } from 'node:child_process'
 import { createInterface } from 'node:readline'
-import { basename } from 'node:path'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { basename, dirname } from 'node:path'
 import type { Ask, Change, Checks, Comment, Place, State, Work } from './state.ts'
 
 const text = (x: unknown) => (typeof x === 'string' ? x : '')
@@ -19,11 +20,23 @@ export class Given {
   constructor(
     private folder: string,
     private program: string,
-    private changed: () => void,
+    private tell: () => void,
     /** Finds out which places are pages, and shows the first. */
     private started: (places: { name: string; at: string; opens: boolean }[]) => Promise<{ places: Place[]; look: string; url: string }>,
+    /** Where the comments are kept that still wait, for when the studio is closed and opened again. */
+    private kept: string,
   ) {
     this.state = { folder: basename(folder), app: { places: [], look: '', url: '', started: 0 }, work: null, waiting: [], done: [] }
+    try { this.state.waiting = list(JSON.parse(readFileSync(kept, 'utf8'))).map((c) => ({ id: ++this.last, words: text(c.words), about: text(c.about) })).filter((c) => c.words) } catch { /* nothing was waiting */ }
+  }
+  private changed() { this.keep(); this.tell() }
+  private keeps = '[]'
+  /** Also the one that Given works on, as long as it isn't in the files. */
+  private keep() {
+    const { work: w, waiting } = this.state
+    const all = JSON.stringify([...(w?.kind === 'change' && !w.agreed && w.comment ? [w.comment] : []), ...waiting].map(({ words, about }) => ({ words, about })))
+    if (all === this.keeps) return
+    try { mkdirSync(dirname(this.kept), { recursive: true, mode: 0o700 }); writeFileSync(this.kept, all, { mode: 0o600 }); this.keeps = all } catch (e) { console.error(`Your comments can't be kept: ${(e as Error).message}`); this.keeps = all }
   }
 
   start() { return this.alone('run') }

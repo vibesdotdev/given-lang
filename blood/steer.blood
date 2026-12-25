@@ -56,10 +56,10 @@ fn change_with(root: str, words: str, at: str, how: How, mut ai: Ai) -> bool nee
         let c = change_in(json_in(said) ?? { q.asks.push("\n\nYour last answer was no JSON that can be read. Answer again, with only the JSON."); continue })
         let wrong = c.wrong(files)
         if !wrong.is_empty() { q.asks.push("\n\nThis was your answer:\n$said\n\nThis is wrong with it:\n- ${std.text.join(wrong, "\n- ")}\n\nAnswer again."); continue }
-        if !c.asks.is_empty() && ai.s.ask { if ask_them([("", c.asks.clone(), [])])? is .Some(a) { q.asks.push("\n\nYou asked: ${c.asks}\nThey say: ${if a[0].answer.is_empty() { "choose it yourself" } else { a[0].answer }}\n\nAnswer with the change."); continue } }
+        if !c.asks.is_empty() && ai.s.ask { if ai.ask_them([("", c.asks.clone(), [])])? is .Some(a) { q.asks.push("\n\nYou asked: ${c.asks}\nThey say: ${if a[0].answer.is_empty() { "choose it yourself" } else { a[0].answer }}\n\nAnswer with the change."); continue } }
         if !c.asks.is_empty() { if as_json() { only_you([("", c.asks.clone())]) }; fail Stopped { why: c.asks.clone() } }
         shown(files, c.rewrites, c.new)
-        if !how.yes && !agreed("Is that what you mean?", "change")? { tell("Nothing was changed."); return false }
+        if !how.yes && !ai.agreed("Is that what you mean?", "change")? { tell("Nothing was changed."); return false }
         rewritten(root, files, c.rewrites)?
         for n in c.new { let to = std.path.join(root, n.path); std.sys.Fs.make_dir_all(folder(to))?; std.sys.write_text(to, n.text)? }
         return true

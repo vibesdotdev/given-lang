@@ -32,7 +32,7 @@ export async function folder(noPage = false) {
 }
 /** Starts given-studio, with whatever runs these tests. */
 export async function studio(at, words = [], env = {}) {
-  const child = spawn(process.env.STUDIO_ON || process.execPath, [here('../dist/given-studio.js'), at, ...words], { env: { ...process.env, GIVEN_PROGRAM: here('given.mjs'), ...env } })
+  const child = spawn(process.env.STUDIO_ON || process.execPath, [here('../dist/given-studio.js'), at, ...words], { env: { ...process.env, GIVEN_PROGRAM: here('given.mjs'), XDG_STATE_HOME: join(at, 'state'), ...env } })
   let said = ''
   child.stderr.on('data', (d) => (said += d))
   const address = await new Promise((ok, no) => {

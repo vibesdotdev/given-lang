@@ -187,6 +187,27 @@ test('two tabs, comments that wait, and stopping', async (t) => {
   await other.close()
 })
 
+test('what you wrote is still there when the studio is opened again', async (t) => {
+  const { f, s, page, comment, sees } = await open(t)
+  await comment('Make it green')
+  await sees('Is this what you mean?')
+  await comment('And then this')
+  await page.getByText('Next', { exact: true }).waitFor()
+  await s.stop()
+  assert.match(f.read('main.given'), /Add me/)
+  const again = await studio(f.at)
+  t.after(() => again.stop())
+  await page.goto(again.address)
+  await sees('Is this what you mean?')
+  await sees('Make it green')
+  await sees('And then this')
+  await page.waitForTimeout(700)
+  await page.getByRole('button', { name: 'No, I’ll say it differently' }).click()
+  await page.getByText('Next', { exact: true }).waitFor({ state: 'detached' })
+  await sees('And then this')
+  await sees('Is this what you mean?')
+})
+
 test('a hostile page gets nowhere', async (t) => {
   const { f, s, context, page, app, sees } = await open(t)
   const { appOrigin } = await page.locator('iframe').evaluate((el) => ({ appOrigin: new URL(el.src).origin }))

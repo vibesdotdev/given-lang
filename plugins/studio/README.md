@@ -13,8 +13,8 @@ In Vibes Desktop it can be a window: [VESSEL.md](VESSEL.md) says how, and what t
 
 ## Good to know
 
-- An app without a page, such as a command, can't be pointed at. You write your comment, and paste what you saw.
-- While something is built, you can write the next comment. It waits in a list. The list is only there as long as the studio runs.
+- For an app without a page, such as a command, you write your comment and paste what you saw.
+- While something is built, you can write the next comment. It waits in a list, which is still there when you close the studio and open it again.
 - When you close the studio, the app goes on running, as after `given run`. `given stop` stops it.
 - Every tab with the address sees the same, and any of them can say yes.
 
@@ -26,18 +26,17 @@ What you write in the studio becomes code that runs on your computer, so only yo
 - The address has a secret in it that is new at every start. It isn't sent over the network as part of the address, and is out of the address bar and the history as soon as the page is open. **Whoever has the whole address can use the studio.**
 - Your app is shown from another port, which makes it another website for the browser: its pages can't read the studio, nor ask it anything. What was clicked comes as a message, and is only ever shown and handed to the AI as words. You see it before you send it.
 - An AI reads those words, and they can come from anybody who can write in your app. So look at the change before you say yes.
-- Programs that run on your computer as you, and so also your app's server, could do what you can do. The studio doesn't protect against those, and neither does Given.
+- Programs that run on your computer as you, and so also your app's server, could do what you can do. To keep the app apart, say in your Given that it runs in a container.
 
-## What the app may notice
+## How your app is shown
 
-Everything goes through a small server between the app and the page. Redirects, cookies, websockets, compression, streams, and a strict content security policy go through. These don't, or not entirely:
+Everything goes through a small server between the app and the page: redirects, cookies, websockets, compression, streams, and a strict content security policy too.
 
-- The app has another address in the studio (another port), so what it keeps in the browser itself (local storage) isn't what it has at its own address. Cookies are the same for both.
-- A page that calls another part of the app by its full address, such as `http://127.0.0.1:4311`, comes from an address there that this part doesn't expect, and may be refused. The way an app is mostly made, with one address or with paths, is fine.
-- Signing in with another service that sends people back to the app's own address ends outside the studio. Sign in there first: the cookie counts in the studio too.
-- A page that puts itself in a `sandbox` with its content security policy can be seen, but not pointed at.
-- Pointing doesn't look into a page within the page (an iframe), or into what is drawn on a canvas.
-- "Load again" and the loading after a build keep the address of the page, and not what was typed in it.
+- The app has an address of its own in the studio (another port). Cookies are the same at both addresses. What the app keeps in the browser itself (local storage) is separate for each.
+- When you sign in with another service, do it at the app's own address, which that service sends you back to. The cookie counts in the studio too.
+- When the app has a second server, which its pages call by the full address, such as `http://127.0.0.1:4311`, let that one accept requests from the studio's address, or put both behind one address.
+- A page within the page (an iframe) and a drawing (a canvas) are pointed at as a whole, so write in your comment which part you mean. For a page with `sandbox` in its content security policy, write it all in your comment.
+- After a build, or with "Load again", you are back at the same address, and forms are empty.
 
 ## Working on it
 

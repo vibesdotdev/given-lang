@@ -146,7 +146,7 @@ Answer with JSON of the shape above, with these differences:
 - A piece that sets something up for others, such as the app, a group, or the data, also has "outside": what everything in it shares, exactly. For example how ids, dates and amounts are written, how somebody is let in, how names and addresses are formed, and how something is refused, to the letter.
 - "remembers", "always" and "runs" are complete.
 - Leave out "has_to", "examples" and "to_look_at". So not every line has to be in a "from" yet."##
-const PART_HOW: str = r##"The files of this app are too many for one answer, so the spec is made in parts. Below is the spec as far as it is, and some of the files. Answer with what those files come to, as JSON of this shape, and nothing about any other file:
+const SOME_HOW: str = r##"The files of this app are too many for one answer, so the spec is made in parts. Below is the spec as far as it is, and some of the files. Answer with what those files come to, as JSON of this shape, and nothing about any other file:
 
 { "pieces": [{ "id": "…", "has_to": […], "outside": "…", "linked": […],
                "examples": [{ "says", "from" }], "to_look_at": [{ "says", "from" }] }],
@@ -280,6 +280,13 @@ priv fn in_parts(files: Vec<Source>) -> Vec<Vec<Source>> {
     }
     out
 }
+/// How many questions come to the spec of these: for what all have in common, and for the parts.
+fn spec_parts(files: Vec<Source>, old: Vec<Source>) -> (u64, u64) {
+    let new = files.filter { f => !(old.any { o => o.path == f.path && o.text == f.text }) }
+    let n = in_parts(new).len()
+    (if old.is_empty() || needs_frame(new, files) { 1 } else { 0 }, if n == 0 { 1 } else { n })
+}
+priv fn needs_frame(new: Vec<Source>, files: Vec<Source>) -> bool { in_parts(new).len() > 3 && new.len() * 3 > files.len() }
 priv fn numbered(files: Vec<Source>) -> str { std.text.join(files.map { f => f.numbered() }, "\n") }
 /// The spec as far as it is, next to the files that it is made of, so that an interruption costs nothing.
 /// `on`: which spec it began with. `waits`: the files that nothing of it was made from yet.
@@ -303,7 +310,7 @@ fn make_in_parts(root: str, files: Vec<Source>, links: Vec<Linked>, was: Option<
     if was is .Some(w) { old = w.1.clone(); spec = settled(w.0, old, files) }
     if so_far(root, on) is .Some(b) { old = b.files.clone(); spec = settled(b.spec, old, files); waits = b.waits.clone() }
     let new = files.filter { f => !(old.any { o => o.path == f.path && o.text == f.text }) }
-    let many = in_parts(new).len() > 3 && new.len() * 3 > files.len()
+    let many = needs_frame(new, files)
     for f in files { if waits.contains(f.path) && !(new.any { n => n.path == f.path }) { new.push(f.clone()) } }
     if spec is .Null || many {
         tell("  These are many files, so first what all of them have to agree on.")
@@ -324,7 +331,7 @@ fn make_in_parts(root: str, files: Vec<Source>, links: Vec<Linked>, was: Option<
             // What is wrong is only said about what was answered before.
             let bad = wrong.filter { w => (ids.contains(w.0) || w.0.is_empty()) && (some.any { f => seen.contains(f.path) }) }.map { w => "- ${w.1}" }
             let then = old.filter { o => some.any { f => f.path == o.path && f.text != o.text } }
-            let asks = "$SPEC_HOW\n\n$PART_HOW\n\nThe spec as far as it is:\n${seen_from_parts(spec, ids)}\n\nYOUR FILES: ${std.text.join(some.map { f => f.path.clone() }, ", ")}\n\n${numbered(some)}${shown_to_ai(mine)}$there"
+            let asks = "$SPEC_HOW\n\n$SOME_HOW\n\nThe spec as far as it is:\n${seen_from_parts(spec, ids)}\n\nYOUR FILES: ${std.text.join(some.map { f => f.path.clone() }, ", ")}\n\n${numbered(some)}${shown_to_ai(mine)}$there"
             if !then.is_empty() { asks.push("\n\nThe spec was made when these files said this. Whatever doesn't have to change because of what is different stays the same to the letter, except for line numbers:\n\n${numbered(then)}") }
             if !bad.is_empty() { asks.push("\n\nThis is still wrong with it:\n${std.text.join(bad, "\n")}") }
             qs.push(Question { to: "the spec of ${named(ids)}", role: "spec", system: SPEC_SYSTEM.clone(), asks, pictures: pictures_in(root, mine)? })

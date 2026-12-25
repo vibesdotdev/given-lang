@@ -122,6 +122,7 @@ fn make_spec(root: str, files: Vec<Source>, links: Vec<Linked>, was: Option<(std
         let both = files.filter { f => !(w.1.any { o => o.path == f.path }) && (list(w.0, "pieces").any { p => text(p, "id") == piece_of(f.path) }) }
         if !both.is_empty() { asks.push("\n\nTwo people changed these at the same time, and this spec may only have what one of them wanted: ${std.text.join(both.map { f => f.path.clone() }, ", ")}. So read them as if they were new.") }
     }
+    let last_wrong = "What it answered was no JSON."
     let q = Question { to: "the spec", role: "spec", system: SPEC_SYSTEM.clone(), asks, pictures: pictures_in(root, links)? }
     for _i in 0..4 {
         let said = ai.ask(q)?
@@ -132,7 +133,8 @@ fn make_spec(root: str, files: Vec<Source>, links: Vec<Linked>, was: Option<(std
         }
         let wrong = wrong_with(v, files, links)
         if wrong.is_empty() { return .Spec { spec: with_links(v, links) } }
+        last_wrong = std.text.join(wrong, "\n  - ")
         q.asks.push("\n\nThis was your answer:\n${encoded(v)}\n\nThis is wrong with it:\n- ${std.text.join(wrong, "\n- ")}\n\nAnswer again with the whole spec.")
     }
-    fail Stopped { why: "The AI didn't manage to make a spec of these files that holds together." }
+    fail Stopped { why: "The AI didn't manage to make a spec of these files that holds together. This was still wrong:\n  - ${last(last_wrong, 1500)}\nSay it more exactly in the files, and build again." }
 }

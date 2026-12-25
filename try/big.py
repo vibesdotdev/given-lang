@@ -90,8 +90,10 @@ if "You lay out the project" in asked and "The app was built and tried" not in a
     owns = [{"piece": i, "files": [{"path": f"src/{i}.sh", "has": f"what `works {i}` does, with the name as its only argument"}]} for i in ids if "/part/" in i]
     if "answer with only what is different" in asked: out("layout, what is different", '=== FILE plan.json\n' + json.dumps({"owns": [o for o in owns if f'src/{o["piece"]}.sh' not in asked.split("The project is there already")[1]]}) + "\n=== END")
     out("layout", '=== FILE plan.json\n' + json.dumps({"setup": ["chmod +x works"], "rests_on": ["works"], "ports": [], "start": [], "clean": "", "passes": [], "places": [{"name": "works", "at": "$GIVEN_ROOT/works", "is": "a command"}], "opens": "works", "owns": owns}) + "\n" + (WORKS.replace("/part/", "/parts/") if once("BIG_WRONG", "works") else WORKS) + "=== END")
-if "You write the tester" in asked:
-    out("tester", '=== FILE tester.json\n' + json.dumps({"setup": [], "run": "python3 tester.py", "steps": '{"run": ["area-1", "topic-1", "Ana"], "prints": "all that it prints", "ends": 0}'}) + '''\n=== FILE tester.py
+STEPS = '{"run": ["area-1", "topic-1", "Ana"], "prints": "all that it prints", "ends": 0}'
+if "You design the tester" in asked: out("tester", {"take": 1} if "TESTER 1" in asked else {"take": 0, "setup": [], "run": "python3 tester.py", "steps": STEPS, "files": [{"path": "tester.py", "has": "all of it"}]})
+if "You write one file of a tester" in asked:
+    out("tester.py", '''=== FILE tester.py
 import json, os, subprocess
 from concurrent.futures import ThreadPoolExecutor
 run = json.load(open(os.environ["GIVEN_CHECKS"])); at = run["places"][0]["at"]

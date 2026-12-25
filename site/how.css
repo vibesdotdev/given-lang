@@ -37,6 +37,8 @@
 
 @media (min-width: 47.01rem) and (max-height: 780px) { .plays .caption h1, .plays .caption h2 { font-size: 2.125rem; } .plays .idea .caption h2, .plays .idea .caption h1 { font-size: 3.25rem; } .plays .more { font-size: 1.125rem; } .plays .stage { margin-top: 1rem; } .plays .label { min-height: 1.5em; font-size: 1.0625rem; } .plays .words { font-size: 1.125rem; } .plays .plate pre { font-size: .8125rem; line-height: 1.55; } .plays .ticks li { font-size: 1rem; padding-block: .3125rem; } }
 @media (max-width: 47rem) {
+  /* All of the screen, whether the header takes one line or two. */
+  body:has(.plays) { display: flex; flex-direction: column; min-height: 100svh; } .plays { flex: 1 0 auto; }
   .plays { height: calc(100svh - 7rem); min-height: 0; } .plays .part { display: none; flex: 1 1 100%; max-width: 100%; } .plays .part.newest { display: block; } .label { min-height: 0; font-size: 1.0625rem; margin-bottom: .5rem; }
   .plate { padding: .875rem 1rem 1rem; } .words { font-size: 1.125rem; } .plate pre { font-size: .75rem; } .ticks li { font-size: 1rem; } .more { font-size: 1.0625rem; } .plays .idea .more { font-size: 1.1875rem; }
   .plays .controls { flex-wrap: wrap; gap: 0 .5rem; padding-top: .75rem; } .controls ol { order: -1; flex: 0 0 100%; margin: 0; gap: .25rem; } .controls li span { display: none; } .controls .play { margin-right: auto; }

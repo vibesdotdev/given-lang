@@ -307,7 +307,7 @@ priv fn Readable.shown(r: Readable) needs { std.sys.Env, std.sys.Stdio } {
         "  $w: ${std.text.join(if mine.len() > 12 && w != SECRET { mine.slice(0, 10) } else { mine.clone() }, ", ")}${if mine.len() > 12 && w != SECRET { " and ${mine.len() - 10} more" } else { "" }}"
     }
     if !r.hidden.is_empty() { not.push("  Single lines that look like secrets: ${std.text.join(r.hidden, ", ")}") }
-    tell("\nIt doesn't get what git ignores${if not.is_empty() { "." } else { ", nor these:\n${std.text.join(not, "\n")}" }}\nI can't know every secret, so have a look.")
+    tell("\nIt doesn't get what git ignores${if not.is_empty() { "." } else { ", nor these:\n${std.text.join(not, "\n")}" }}\nLook through these. If one holds a secret that isn't named here, say no, and take it out of there first.")
 }
 
 fn read(root: str, only: Vec<str>, how: How) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock } fails { Stopped, std.sys.IoError } {
@@ -323,6 +323,7 @@ fn read(root: str, only: Vec<str>, how: How) -> u8 needs { std.sys.Env, std.sys.
     own_folder(root)?
     let q = Question { to: "what the app does", role: "read", system: READ_SYSTEM.clone(), asks: "$READ_HOW\n\n${told(r, mut ai)?}" }
     tell("Writing down what it does.")
+    let last_wrong = ""
     for _i in 0..3 {
         let said = ai.ask(q)?
         let files: Vec<Source> = []
@@ -330,7 +331,7 @@ fn read(root: str, only: Vec<str>, how: How) -> u8 needs { std.sys.Env, std.sys.
         for f in files_in(said) { if f.path == "noticed.json" { noticed = json_in(f.text) ?? .Null } else { files.push(Source { path: f.path.clone(), text: "${f.text.trim()}\n" }) } }
         let wrong = wrong_with_new(root, files)
         if noticed is .Null { wrong.push("There is no noticed.json that can be read.") }
-        if !wrong.is_empty() { q.asks.push("\n\nThis was your answer:\n$said\n\nThis is wrong with it:\n- ${std.text.join(wrong, "\n- ")}\n\nAnswer again, with all files."); continue }
+        if !wrong.is_empty() { last_wrong = std.text.join(wrong, "\n  - "); q.asks.push("\n\nThis was your answer:\n$said\n\nThis is wrong with it:\n- ${std.text.join(wrong, "\n- ")}\n\nAnswer again, with all files."); continue }
         shown([], [], files)
         let mistakes = list(noticed, "mistakes").map { m => "  - ${text(m, "says")}  (${text(m, "at")})" }
         let asks = list(noticed, "asks").map { a => (text(a, "at"), text(a, "question")) }
@@ -343,7 +344,7 @@ fn read(root: str, only: Vec<str>, how: How) -> u8 needs { std.sys.Env, std.sys.
         tell("\n${if files.len() == 1 { "main.given is" } else { "${files.len()} files are" }} written, and your code is as it was. Read them and change what isn't so.\nTo see if it is true: given build. It makes checks from these files, and tries them on a copy of your code.")
         return 0
     }
-    fail Stopped { why: "The AI didn't manage to write Given files for this that hold together." }
+    fail Stopped { why: "The AI didn't manage to write Given files for this that hold together. This was still wrong:\n  - ${last(last_wrong, 1500)}\nTo let it read a smaller part: given read src" }
 }
 
 /// For whoever makes the spec of an app that was there first.
@@ -354,7 +355,7 @@ const SPEC_THERE: str = r##"This app is there already. The files say what its co
 /// For whoever lays it out.
 const PLAN_THERE: str = r##"This app is there already, and its code is a person's. You don't lay out a new project, you say how this one is:
 - "owns" has the files of code that are there, by their paths, each with the piece that it does most for. What several pieces share, and how it is set up, belongs to "main". "has" names what other files use from it, in a few words. Tests and explanations belong to nobody.
-- It is set up, started and used in the way the project itself says, with the settings and options that its code really has. When it is checked it runs in a copy of the project, so what it saves inside of its own folder is fine there. What it saves anywhere else, such as in the home folder, has to go to $GIVEN_DATA, through an option or a variable that the code has.
+- It is set up, started and used in the way the project itself says, with the settings and options that its code really has. When it is checked it runs in a copy of the project, so what it saves inside of its own folder is fine there. What it saves anywhere else, such as in the home folder, has to go to $GIVEN_DATA, through an option or a variable that the code has, in the command itself: in "run", or in "at" when the command is the app. When it has none and looks in the home folder, that command gets HOME="$GIVEN_DATA" in front of it, and no other.
 - When its code can be told which port to use, that is one of "ports". When it can't, leave "ports" empty and write the number it always has. "ready" fails as long as it isn't started.
 - Secrets and settings that git ignores aren't in the copy. When it can't start without one, "run" gives it something made up, which is $GIVEN_SECRET for a secret, and only when nothing is there already.
 - "good_to_know" says nothing about any of this, unless a person has to do something."##

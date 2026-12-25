@@ -148,7 +148,7 @@ tries = 8                       # how often to put things right before giving up
 pass = ["MY_TOKEN"]             # variables of mine that an app may see, only in your own settings
 ```
 
-- An AI is a `command`, or an agent that speaks the [Agent Client Protocol](https://agentclientprotocol.com). It gets pictures in the way the protocol has for it. Every question gets an agent of its own, in an empty folder, with no files and no terminal from Given, and when it asks to do something the answer is no. What an agent does without asking is up to its own settings, and it runs on your computer as you. So set it to ask first.
+- An AI is a `command`, or an agent that speaks the [Agent Client Protocol](https://agentclientprotocol.com). It gets pictures in the way the protocol has for it. Every question gets an agent of its own, in an empty folder, with no files and no terminal from Given, and when it asks to do something the answer is no. It runs on your computer as you, and its own settings say what it may do without asking. So set it to ask first.
 - The roles are `spec`, `layout`, `code`, `checks`, `tester`, `fix`, `change` and `read`. One that nothing is said about goes to `default`.
 - When an AI in a pool gives no answer, for example because its quota is used up, another one takes over. When what it wrote is wrong, that goes the usual way: it is checked, and put right.
 - Asking another AI from now on builds nothing again. What is there stays until something makes it wrong.
@@ -159,6 +159,30 @@ pass = ["MY_TOKEN"]             # variables of mine that an app may see, only in
 - `--yes` is for when nobody is there: no questions, and no stops.
 
 Some things can't be set, because without them "done" means nothing: a check is first seen to fail, whoever writes the checks doesn't see the code, and nobody writes over your files without asking.
+
+### What a build costs
+
+Before it asks an AI anything, `given build` says about how many questions it will take and how long, from how much your files say and from what was built here before. The first time in a folder that is a rough guess, and wide. When the layout is there, it says how much is left. Afterwards it says how it was. What each answer took is in `.given/times`, which isn't in git.
+
+```toml
+[build]
+questions = 200                 # stop before asking more than this in one build
+minutes = 30                    # stop when a build has worked for so long; the time in which it waits for you doesn't count
+answer_minutes = 10             # stop one answer that takes longer; 30 when you don't say it
+spend = "5 USD"                 # stop asking once your AI says that it used this much
+reuse_tester = false            # write a new tester for every app, and keep none
+```
+
+- Of your limits and those of the project, the lower one counts. What was answered before the stop is kept, so building again goes on from there.
+- Given knows no prices. An AI that is a command can say what an answer cost, with a line such as `used: 0.045 USD` where a command writes its errors. An agent says it over ACP, with `usage_update`. When yours says nothing, Given tells you that the limit on money can't hold. It can be passed by the questions that are being answered at that moment.
+- For an app that is new, the tester is the longest work. So one that has tried an app until everything was right is kept, in `~/.config/given/testers`, and offered to the AI for your next app. It takes it when the app is used in the same way, and only the steps that are missing are written. A tester that came with somebody else's project isn't kept there. Each check is still seen to fail first, in every app.
+
+With `--json` there are two more lines, both with numbers from and to:
+
+| Line | When |
+|---|---|
+| `{"estimate": {"questions": [5, 12], "minutes": [2, 13], "rough": true}}` | what is still to come, before the first question and again when the layout is there. `rough`: nothing was built here before |
+| `{"took": {"questions": 9, "seconds": 402, "spent": [{"amount": 0.31, "in": "USD"}], "estimate": {…}}}` | at the end of a build, with the first estimate |
 
 ### For programs that use Given
 
@@ -229,13 +253,13 @@ Without a plugin it works too: "The server is written in Go" is enough, and the 
 - What is thin, missing or not checked is said plainly, where somebody would run into it. The list of what is still to be made is the backlog, in GitHub's issues, and not a page for people who come to use Given.
 - Everything is tried before a pull request, not by it.
 
-## 9. What is built first
+## 9. What it is tried on
 
-The to-do app in `examples/todo`, all the way round:
+Every change to Given is tried from sentences to a checked app, with a stand-in for the AI, on Linux and on a Mac. With a real AI it is tried on apps that are nothing like each other, so that nothing is made to fit one of them:
 
-1. Read the files and make the spec, and rewrite what doesn't make one.
-2. Make the checks, build all pieces at once, and go round until they pass, with Postgres in Docker, because that is what this app's Given says.
-3. Start it, and use it.
-4. Studio: click, comment, and see the Given and then the app change.
+- `examples/todo`: a website with a server, and a database in a container, because that is what its Given says
+- `examples/split-the-bill`: a command for the terminal
+- `examples/dinner`: one page, where friends come at the same moment
+- apps that were there already, made by somebody else
 
-Next to that, mistakes are put in the code on purpose, to see that the checks find them. After that a second app that is nothing like it, so that nothing is made to fit the first. Then the first plugins.
+What is tried with them is building, a change after that, and mistakes put in the code on purpose, to see that the checks find them.

@@ -24,7 +24,7 @@ const FIX_LARGE: str = " It is a large project, so plan.json has only the keys t
 priv fn State.fix_question(s: State, ids: Vec<str>, what: str, before: str) -> Question needs { std.sys.Fs } {
     let large = is_large(s.spec)
     let links = s.links.filter { l => ids.any { p => linked_for(s.spec, p, s.links).any { x => x.path == l.path } } }
-    Question { to: if large && !ids.is_empty() { "what went wrong with ${named(ids)}" } else { "what went wrong" }, role: "fix", system: CODE_SYSTEM.clone(), asks: "$FIX_HOW${if large { FIX_LARGE } else { "" }}${if is_theirs(s.root) { FIX_THERE } else { "" }}\n\n$FILES_HOW\n\n$PLAN_HOW\n\nThe spec:\n${seen_from(s.spec, ids)}\n\nThe layout:\n${layout_from(s.plan.v, s.spec, ids)}\n\nThe code:\n${s.code_for(ids, what)}${shown_to_ai(links)}\n\nWhat went wrong:\n$what$before" }
+    Question { to: if large && !ids.is_empty() { "what went wrong with ${named(ids)}" } else { "what went wrong" }, role: "fix", system: CODE_SYSTEM.clone(), asks: "$FIX_HOW${if large { FIX_LARGE } else { "" }}${if is_theirs(s.root) { FIX_THERE } else { "" }}\n\n$FILES_HOW\n\n$PLAN_HOW${if is_theirs(s.root) { "\n\n$PLAN_THERE" } else { "" }}\n\nThe spec:\n${seen_from(s.spec, ids)}\n\nThe layout:\n${layout_from(s.plan.v, s.spec, ids)}\n\nThe code:\n${s.code_for(ids, what)}${shown_to_ai(links)}\n\nWhat went wrong:\n$what$before" }
 }
 priv fn State.those_said(s: State, some: Vec<std.json.Value>, of: u64, logs: str) -> str { "These fail. In all ${s.all()} things were tried, and $of went wrong:\n\n${std.text.join(some.map { x => first(s.failure_said(x), 6000) }, "\n\n")}\n\n$logs" }
 
