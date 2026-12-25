@@ -41,5 +41,8 @@ for file in pages:
     for name, inside in re.findall(r'<div class="bar"><b>([^<]*)</b>(?:<span>[^<]*</span>)?</div><pre><code>(.*?)</code></pre>', file.read_text(encoding="utf-8"), re.S):
         if "<span" not in inside:
             bad.append(f"{name} on {file.relative_to(root)} has no colours: try/paint.mjs gives it some")
+    for inside in re.findall(r'<pre[^>]*data-code=[^>]*><code>(.*?)</code>', file.read_text(encoding="utf-8"), re.S):
+        if '<span class="line' not in inside:
+            bad.append(f"{inside[:40]!r} on {file.relative_to(root)} has no colours: try/paint.mjs gives it some")
 print("\n".join(bad) or f"All {seen} links between {len(pages)} pages lead somewhere")
 sys.exit(bool(bad) or seen == 0)

@@ -1,5 +1,6 @@
-// Colours what stands on the pages in site/: code by its language, Given files by what is a file, a text or a command in
-// them, and terminals by what was typed. The page keeps the colours, so this is only for after a change:
+// Colours what stands on the pages in site/: code by its language, Given files and terminals by what is in them. Given has no
+// special words, so in its files the colours are only there to read by: files, texts, numbers, names, and when something holds.
+// The page keeps the colours, so this is only for after a change:
 //   npm i --prefix /tmp/paint shiki && node try/paint.mjs /tmp/paint
 import { readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -13,10 +14,28 @@ const shiki = await createHighlighter({ themes: [theme], langs: Object.values(LA
 
 const plain = (html) => html.replace(/<[^>]*>/g, '').replace(/&#x([0-9a-f]+);/gi, (_, x) => String.fromCodePoint(parseInt(x, 16))).replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&quot;', '"').replaceAll('&amp;', '&')
 const code = (html, lang) => /<code>([^]*)<\/code>/.exec(shiki.codeToHtml(plain(html), { lang, theme: 'given' }))[1]
-const words = (html) => html.replace(/<span class="(?:str|typ|key|prp)">([^]*?)<\/span>/g, '$1')
-  .replace(/<code>([^<]*)<\/code>|<[^>]*>|[^<]+/g, (x, command) => command ? `<code><span class="prp">${command}</span></code>` : x[0] === '<' ? x
-    : x.replace(/"[^"]*"|(?:\.\.?\/)?[\w./-]*\w\.given\b|^For example,/g, (y) => `<span class="${y[0] === '"' ? 'str' : y === 'For example,' ? 'key' : 'typ'}">${y}</span>`))
-const terminal = (html) => html.replace(/<span class="key">([^]*?)<\/span>/g, '$1').replace(/^given [^]*?(?=\n\n|$)/, (x) => `<span class="key">${x}</span>`)
+/** Colours the text between tags. Each kind is a class and what it looks like; the first that fits wins. What has colours of its own stays. */
+const COLOURED = /<span class="(?:str|typ|key|prp|num|rem|good|bad)">([^<]*)<\/span>/g
+const paint = (html, kinds) => {
+  const all = new RegExp(kinds.map(([, x]) => `(${x.source})`).join('|'), 'gm')
+  return html.replace(COLOURED, '$1').replace(/<span class="(?:add|took)">[^]*?<\/span>|<code>[^<]*<\/code>|<[^>]*>|[^<]+/g, (x) => x.startsWith('<code>') ? `<code><span class="prp">${x.slice(6, -7)}</span></code>` : x[0] === '<' ? x
+    : x.replace(all, (y, ...groups) => {
+      const kind = kinds[groups.findIndex((g) => g !== undefined)][0]
+      return y.split('\n').map((l) => l.replace(/\S.*/, (z) => `<span class="${kind}">${z}</span>`)).join('\n')
+    }))
+}
+const NUMBER = /\b(?:\d+(?:\.\d+)?|[Tt]wo|[Tt]hree|[Ff]our|five|six|seven|eight|nine|ten)\b|\bone(?= of\b)/
+const FILE = /(?:\.\.?\/)?[\w./-]*\w\.(?:given|py|ts|json|html)\b(?::\d+)?/
+const words = (html) => paint(html, [
+  ['str', /"[^"]*"/], ['typ', FILE], ['key', /\b(?:For example|When|when|If|(?<!as )if|Only|Never|at most|at least)\b/],
+  ['prp', /(?<=[a-z,] )[A-Z][\w]+(?: \d+)?/], ['num', NUMBER],
+])
+const terminal = (html) => paint(html, [
+  ['good', /^Done\..*$/], ['bad', /^\d+ checks are right, and .*$/], ['key', /^given [a-z]+|^[A-Z][^\n]*:$/],
+  ['str', /"[^"]*"|(?<= )'[^'\n]*'/], ['typ', FILE], ['rem', /^ +- /], ['num', NUMBER],
+])
+/** A terminal on a slide, in lines, because some of them get marked. */
+const lines = (html) => terminal(html.replace(/<\/?span[^>]*>/g, '')).split('\n').map((l) => `<span class="line">${l}</span>`).join('\n')
 
 for (const name of ['index.html', 'how.html']) {
 const page = new URL('../site/' + name, import.meta.url)
@@ -25,12 +44,12 @@ text = text.replace(/(<div class="bar"><b>([^<]*)<\/b>(?:<span>[^<]*<\/span>)?<\
   const lang = LANGS[name.split('.').pop()]
   return a + (lang ? code(inside, lang) : name === 'Terminal' ? terminal(inside) : inside) + b
 })
-text = text.replace(/<ol class="given">[^]*?<\/ol>/g, words)
+text = text.replace(/<ol class="given">[^]*?<\/ol>|<ul class="words">[^]*?<\/ul>/g, words)
 // On the slides: <pre data-code="py" data-marks="4@6"> marks line 4 from the 6th second on.
 text = text.replace(/(<pre[^>]*data-code="(\w+)"[^>]*>)<code>([^]*?)<\/code>/g, (all, pre, lang, inside) => {
   const marks = new Map((/data-marks="([^"]*)"/.exec(pre)?.[1] ?? '').split(' ').filter(Boolean).map((x) => x.split('@')))
   let n = 0
-  return `${pre}<code>${code(inside, LANGS[lang] ?? 'text').replace(/<span class="line">/g, (x) => { const at = marks.get(String(++n)); return at ? `<span class="line mark" data-lit="${at}">` : x })}</code>`
+  return `${pre}<code>${(LANGS[lang] ? code(inside, LANGS[lang]) : lines(inside)).replace(/<span class="line">/g, (x) => { const at = marks.get(String(++n)); return at ? `<span class="line mark" data-lit="${at}">` : x })}</code>`
 })
 writeFileSync(page, text)
 }

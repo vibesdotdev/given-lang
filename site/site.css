@@ -73,7 +73,7 @@ code { font-family: var(--code); font-size: .875em; } pre code { font-size: inhe
 .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(1.5rem, 3vw, 2.5rem); align-items: start; }
 .hero .window { color-scheme: light dark; --bg: light-dark(#ffffff, #0b1615); --quiet: light-dark(#53645f, #9fb1ac); --line: light-dark(#dce5e2, #243634); --tint: light-dark(#f3f7f6, #182c29); --pane: light-dark(#ffffff, #101e1c); }
 .window img { display: block; width: 100%; height: auto; }
-.given .h { font: 600 1.0625rem/1.5 var(--plain); }
+.given .h { font: 600 1.0625rem/1.5 var(--plain); color: var(--key); }
 .bar b { font: 500 .8125rem/1.5 var(--code); }
 .steps { list-style: none; margin: 0; padding: 0; display: grid; gap: clamp(3rem, 6vw, 5rem); counter-reset: step; }
 .steps > li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 1.5rem clamp(1.5rem, 4vw, 4rem); align-items: start; counter-increment: step; }
