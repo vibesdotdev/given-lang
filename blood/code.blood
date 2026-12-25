@@ -61,7 +61,7 @@ Rules:
 - Where the spec leaves the choice, pieces live in folders that a newcomer would expect."##
 
 fn plan_question(spec: std.json.Value, here: str, was: str) -> Question {
-    Question { to: "the layout of the project", system: CODE_SYSTEM.clone(), asks: "$PLAN_HOW\n\n$FILES_HOW\n\nThis computer:\n$here\n\nThe spec:\n${encoded(spec)}$was" }
+    Question { to: "the layout of the project", role: "layout", system: CODE_SYSTEM.clone(), asks: "$PLAN_HOW\n\n$FILES_HOW\n\nThis computer:\n$here\n\nThe spec:\n${encoded(spec)}$was" }
 }
 
 pub struct Plan { v: std.json.Value, shared: Vec<Source> }
@@ -141,7 +141,7 @@ fn piece_questions(spec: std.json.Value, plan: Plan, now: Vec<Source>, theirs: b
         if paths.is_empty() { continue }
         let old = std.text.join(now.filter { f => paths.contains(f.path) }.map { f => "=== FILE ${f.path}\n${f.text}" }, "")
         let before = if old.is_empty() { "" } else { "\n\nThis is what is there now. Change what has to change, and leave the rest as it is${if theirs { ", to the letter. It is a person's code, who reads your change line by line. Change only the lines without which it wouldn't do what the spec says, and nothing that you would only have done otherwise or more safely. A file that does its part already is written out as it is" } else { "" }}:\n$old=== END" }
-        out.push((id.clone(), Question { to: id.clone(), system: CODE_SYSTEM.clone(), asks: "${same}You write the piece \"$id\". Write exactly these files: ${std.text.join(paths, ", ")}. Everything that the spec says this piece has to do is in them, and everything under \"always\" that is for it.$before" }))
+        out.push((id.clone(), Question { to: id.clone(), role: "code", system: CODE_SYSTEM.clone(), asks: "${same}You write the piece \"$id\". Write exactly these files: ${std.text.join(paths, ", ")}. Everything that the spec says this piece has to do is in them, and everything under \"always\" that is for it.$before" }))
     }
     out
 }

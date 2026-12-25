@@ -4,6 +4,7 @@
 //   unclear    it asks something that only the person can say
 //   wrong      a check fails, and the next build is right
 //   dies       it is gone in the middle of the building
+//   asks       it asks something before it builds, and takes the answer in words
 //   vague      the files have to be clearer before it can build
 //   commands   it asks whether commands may run
 //   slowly     it builds until there is a file "go"
@@ -44,6 +45,12 @@ if (what === 'change') {
   writeFileSync('main.given', lines.join('\n'))
 }
 if (what === 'change' || what === 'build') {
+  if (/asks/.test(is)) {
+    line({ question: 'Who can see the list?', about: 'answer', at: 'main.given:3', suggest: ['everyone', 'only people on it'] })
+    appendFileSync('answers.log', `${(await answers.next()).value}\n`)
+    line({ question: 'How many can be on it?', about: 'answer', at: '', suggest: [] })
+    appendFileSync('answers.log', `${(await answers.next()).value}\n`)
+  }
   if (/vague/.test(is)) {
     line({ change: { rewrite: [{ file: 'main.given', line: 3, was: 'A page.', now: 'A page with a list.', why: 'say what is on it' }], new: [] }, say: 'main.given, line 3: say what is on it' })
     if (!(await agreed('Shall I change that in your files?', 'change'))) end('Nothing was changed. You can say it your own way in the files, and build again.')

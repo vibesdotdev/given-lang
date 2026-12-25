@@ -122,6 +122,22 @@ test('a question that only the person can answer, and commands', async (t) => {
   await sees('Is this what you mean?') // and it isn't Given's own --yes
 })
 
+test('questions before a build, answered in words', async (t) => {
+  const { f, page, press, comment, sees } = await open(t)
+  await comment('It asks')
+  await press('Yes, build it')
+  await sees('Who can see the list?')
+  await page.waitForTimeout(700)
+  await picture(page, '9-answer')
+  await press('only people on it')
+  await sees('How many can be on it?')
+  await page.waitForTimeout(700)
+  await page.getByLabel('How many can be on it?').fill('Seven,\nor eight')
+  await press('Answer')
+  await sees('It is in the app.')
+  assert.equal(f.read('answers.log'), 'only people on it\nSeven, or eight\n')
+})
+
 test('checks that fail, and given that dies', async (t) => {
   const { f, page, press, comment, sees } = await open(t)
   await comment('Something wrong comes of this')

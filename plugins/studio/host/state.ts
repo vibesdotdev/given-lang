@@ -5,7 +5,7 @@ export interface Change { rewrite: Rewrite[]; new: { file: string; text: string 
 export interface Wrong { says: string; why: string; from: string[]; shot?: string }
 export interface Checks { right: number; wrong: Wrong[] }
 export interface Ask { at: string; what: string }
-export interface Question { id: number; text: string; about: string; /** What Given said just before it asked. */ said: string }
+export interface Question { id: number; text: string; /** "answer" is one that takes words. */ about: string; at: string; suggest: string[]; /** What Given said just before it asked. */ said: string }
 
 export interface Comment { id: number; words: string; /** What in the app it is about, in plain words. */ about: string }
 

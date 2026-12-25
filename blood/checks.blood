@@ -66,7 +66,7 @@ Rules:
 /// `old`: the tester there is. It stays, with what is missing now.
 fn tester_question(spec: std.json.Value, here: str, old: Option<Tester>) -> Question {
     let before = if old is .Some(t) { "\n\nThere is a tester already, from before the spec changed, and many checks that are written in its steps:\n=== FILE tester.json\n${encoded(t.v)}\n${std.text.join(t.files.map { f => "=== FILE ${f.path}\n${f.text}" }, "")}=== END\n\nEvery step there is goes on working as it does. Add only what the spec makes necessary now, or change how it is done where the spec asks for that, and answer with tester.json and all files again." } else { "" }
-    Question { to: "the tester", system: CODE_SYSTEM.clone(), asks: "$TESTER_HOW\n\nThis computer:\n$here\n\nThe spec:\n${encoded(spec)}$before" }
+    Question { to: "the tester", role: "tester", system: CODE_SYSTEM.clone(), asks: "$TESTER_HOW\n\nThis computer:\n$here\n\nThe spec:\n${encoded(spec)}$before" }
 }
 /// The tester: its files, how to run it, and which steps it knows.
 struct Tester { v: std.json.Value, files: Vec<Source> }
@@ -89,7 +89,7 @@ fn check_questions(spec: std.json.Value, plan: Plan, tester: Tester, old: Vec<st
         if list(p, "has_to").is_empty() && !(list(spec, "examples").any { e => text(e, "piece") == id }) && !(list(spec, "always").any { a => texts(a, "for").contains(id) }) { continue }
         let mine = old.filter { c => text(c, "piece") == id }
         let before = if mine.is_empty() { "" } else { "\n\nThese checks are there already, and the spec has changed since. Whoever reads them has read these, so they stay as they are unless the spec makes them wrong. Answer under \"checks\" with nothing but the new ones, and the ones that have to be different, whole and with the id they have. Add \"gone\": the ids of those that show nothing any more. Most often that is very little, or nothing at all. \"cannot\" is the whole list again, word for word where it is still so.\n${std.text.join(mine.map { c => encoded(c) }, "\n")}\n\nWhat can't be checked, until now:\n${std.text.join(cannot.filter { c => text(c, "piece") == id }.map { c => encoded(c) }, "\n")}" }
-        out.push((id.clone(), Question { to: "the checks of $id", system: CHECK_SYSTEM.clone(), asks: "${same}Write the checks for the piece \"$id\": what it has to do, its examples, and what is under \"always\" as far as this is the piece to see it at. Other pieces have checks of their own.$before" }))
+        out.push((id.clone(), Question { to: "the checks of $id", role: "checks", system: CHECK_SYSTEM.clone(), asks: "${same}Write the checks for the piece \"$id\": what it has to do, its examples, and what is under \"always\" as far as this is the piece to see it at. Other pieces have checks of their own.$before" }))
     }
     out
 }

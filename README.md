@@ -57,9 +57,36 @@ It takes a few minutes and a number of questions to your AI, for which you may h
 | `given read` | in the folder of an app that is there already: write down what it does. See [below](#an-app-that-you-have-already) |
 | `given take out/server.ts` | take what the AI wants for a file that you changed by hand |
 | `given back` | the builds that came out right, and going back to one |
-| `given ai 'the command'` | which AI to use |
+| `given build --ask` | first ask me what only I can decide, and put my answers in my files |
+| `given ai 'the command'` | which AI to use. `given ai` shows who is asked for what |
 
 `--yes` answers yes to everything it would ask. With `--json`, other programs can use Given: see [SPEC.md](SPEC.md#for-programs-that-use-given).
+
+## More than one AI, and other settings
+
+`~/.config/given/config.toml` has what you want for everything you build:
+
+```toml
+[ai.main]
+command = 'claude -p --tools ""'
+
+[ai.other]
+command = "another-ai"
+at_once = 4
+
+[pool.both]
+use = ["main", "other"]
+
+[roles]
+default = "main"
+code = "both"      # they share the work, and when one gives no answer, the other takes over
+checks = "other"
+
+[build]
+ask = true         # ask me before building
+```
+
+A `given.config.toml` next to `main.given` is for everyone who builds that app. If somebody else's project says which command to use, you see it first and say yes or no. [All settings](SPEC.md#what-can-be-set). For now an AI is always a command.
 
 ## Given Studio
 

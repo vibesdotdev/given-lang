@@ -1,0 +1,220 @@
+namespace given
+
+// What can be set, and where. What somebody wants for all they build is in their own settings. What everyone who builds an app
+// shares is in given.config.toml, next to main.given, and in git. What the app is, is in the Given files and not here.
+//
+// It is TOML, as much of it as this needs: [sections], text, numbers, true and false, and lists of text.
+
+const OURS: str = "given.config.toml"
+fn own_config() -> str needs { std.sys.Env } { "${folder(ai_file())}/config.toml" }
+
+/// One line of it. `what` is the kind of value: text, number, yes-no or list.
+struct Entry { at: str, section: str, key: str, what: str, value: str, many: Vec<str> }
+
+/// An AI that somebody named. `theirs`: the project named it, and not the person who builds.
+struct Named { name: str, command: str, at_once: u64, theirs: bool }
+struct Pool { name: str, uses: Vec<str>, spread: bool }
+struct Settings { ais: Vec<Named> = [], pools: Vec<Pool> = [], roles: Vec<(str, str)> = [], questions: u64 = 0, tries: u64 = 8, passes: Vec<str> = [], ask: bool = false, approve: Vec<str> = [] }
+
+/// Every kind of question that Given asks an AI.
+const ROLES: str = "spec layout code checks tester fix change read"
+
+priv fn bad(at: str, why: str) -> Stopped { Stopped { why: "$at: $why" } }
+
+/// The value at the start of `s`, and what comes after it. Nothing when it isn't one.
+priv fn quoted_at(s: str) -> Option<(str, str)> {
+    let b = std.bytes.of_str(s)
+    if b.len() < 2 || b[0] != '"' && b[0] != '\'' { return .None }
+    let out: Vec<u8> = []
+    let i: u64 = 1
+    while i < b.len() {
+        if b[i] == b[0] { return .Some((std.text.from_utf8_lossy(out), cut(s, i + 1, s.len()).trim())) }
+        if b[0] == '"' && b[i] == '\\' {
+            if i + 1 >= b.len() { return .None }
+            i += 1
+            if b[i] == 'n' { out.push('\n') } else if b[i] == 't' { out.push('\t') } else if b[i] == '"' || b[i] == '\\' { out.push(b[i]) } else { return .None }
+        } else { out.push(b[i]) }
+        i += 1
+    }
+    .None
+}
+priv fn is_end(rest: str) -> bool { rest.is_empty() || rest.starts_with("#") }
+/// Without what comes after a # that isn't between quotes.
+priv fn no_comment(s: str) -> str {
+    let b = std.bytes.of_str(s)
+    let (i, on): (u64, u8) = (0, 0)
+    while i < b.len() {
+        if on != 0 { if b[i] == '\\' && on == '"' { i += 1 } else if b[i] == on { on = 0 } }
+        else if b[i] == '"' || b[i] == '\'' { on = b[i] }
+        else if b[i] == '#' { return cut(s, 0, i).trim() }
+        i += 1
+    }
+    s.trim()
+}
+fn entries(whole: str, file: str) -> Vec<Entry> fails { Stopped } {
+    let out: Vec<Entry> = []
+    let section = ""
+    let lines = whole.split("\n")
+    let i: u64 = 0
+    while i < lines.len() {
+        let at = "$file, line ${i + 1}"
+        let l = no_comment(lines[i])
+        i += 1
+        if l.is_empty() { continue }
+        if l.starts_with("[") {
+            if !l.ends_with("]") || l.starts_with("[[") { fail bad(at, "A section looks like this: [ai.main]") }
+            section = cut(l, 1, l.len() - 1).trim()
+            continue
+        }
+        let to = l.find("=") ?? { fail bad(at, "This should be a name, = and a value.") }
+        let e = Entry { at: at.clone(), section: section.clone(), key: cut(l, 0, to).trim(), what: "text", value: "", many: [] }
+        let v = cut(l, to + 1, l.len()).trim()
+        if v.starts_with("[") {
+            // A list can go on over several lines.
+            while !v.ends_with("]") && i < lines.len() { v.push(" ${no_comment(lines[i])}"); i += 1 }
+            e.what = "list"
+            let rest = cut(v, 1, v.len()).trim()
+            while !rest.starts_with("]") {
+                let (one, after) = quoted_at(rest) ?? { fail bad(at, "A list looks like this: [\"one\", \"two\"]") }
+                e.many.push(one)
+                rest = after
+                if rest.starts_with(",") { rest = cut(rest, 1, rest.len()).trim() } else if !rest.starts_with("]") { fail bad(at, "A list looks like this: [\"one\", \"two\"]") }
+            }
+            if !is_end(cut(rest, 1, rest.len()).trim()) { fail bad(at, "There is something after the list.") }
+        } else if quoted_at(v) is .Some(q) {
+            if !is_end(q.1) { fail bad(at, "There is something after the text.") }
+            e.value = q.0
+        } else if v == "true" || v == "false" { e.what = "yes-no"; e.value = v }
+        else if v != "0" && (std.num.parse_u64(v) ?? 0) > 0 || v == "0" { e.what = "number"; e.value = v }
+        else { fail bad(at, "I can't read $v. Text goes between quotes.") }
+        if (out.any { x => x.section == e.section && x.key == e.key }) { fail bad(at, "${e.key} is there twice.") }
+        out.push(e)
+    }
+    out
+}
+
+priv fn Entry.is(e: Entry, what: str) fails { Stopped } { if e.what != what { fail bad(e.at, "${e.key} should be ${if what == "text" { "text between quotes" } else if what == "number" { "a number" } else if what == "list" { "a list, like [\"one\", \"two\"]" } else { "true or false" }}.") } }
+priv fn Entry.number(e: Entry) -> u64 fails { Stopped } { e.is("number")?; let n = std.num.parse_u64(e.value) ?? 0; if n == 0 { fail bad(e.at, "${e.key} should be 1 or more.") }; n }
+
+/// Puts one file into the settings. What is said later counts more, except that a project can't replace an AI that the
+/// person named, raise their limit, or take away a stop that they want.
+fn Settings.take_in(mut s: Settings, all: Vec<Entry>, theirs: bool) fails { Stopped } {
+    let own = s.ais.map { a => a.name.clone() }
+    for one in all {
+        let e = one.clone()
+        if e.section.starts_with("ai.") || e.section.starts_with("pool.") {
+            let is_ai = e.section.starts_with("ai.")
+            let name = cut(e.section, if is_ai { 3 } else { 5 }, e.section.len())
+            if name.is_empty() || name.contains(".") || name.contains(" ") { fail bad(e.at, "\"$name\" can't be a name here.") }
+            if is_ai {
+                if theirs && own.contains(name) { continue }
+                if !(s.ais.any { a => a.name == name }) { s.ais.push(Named { name: name.clone(), command: "", at_once: AT_ONCE, theirs }) }
+                for i in 0..s.ais.len() { if s.ais[i].name == name {
+                    if e.key == "command" { e.is("text")?; s.ais[i].command = e.value.clone() }
+                    else if e.key == "at_once" { s.ais[i].at_once = e.number()? }
+                    else { fail bad(e.at, "An AI has a command and at_once, and no ${e.key}.") }
+                } }
+            } else {
+                if !(s.pools.any { p => p.name == name }) { s.pools.push(Pool { name: name.clone(), uses: [], spread: true }) }
+                for i in 0..s.pools.len() { if s.pools[i].name == name {
+                    if e.key == "use" { e.is("list")?; s.pools[i].uses = e.many.clone() }
+                    else if e.key == "order" { e.is("text")?; if !among(e.value, "spread first") || e.value.is_empty() { fail bad(e.at, "order is \"spread\" or \"first\".") }; s.pools[i].spread = e.value == "spread" }
+                    else { fail bad(e.at, "A pool has use and order, and no ${e.key}.") }
+                } }
+            }
+        } else if e.section == "roles" {
+            e.is("text")?
+            if !among(e.key, "default $ROLES") || e.key.is_empty() { fail bad(e.at, "There is no role ${e.key}. There are: default $ROLES") }
+            s.roles.retain { r => r.0 != e.key }
+            s.roles.push((e.key.clone(), e.value.clone()))
+        } else if e.section == "build" {
+            if e.key == "questions" { let n = e.number()?; if !theirs || s.questions == 0 || n < s.questions { s.questions = n } }
+            else if e.key == "tries" { s.tries = e.number()? }
+            else if e.key == "ask" { e.is("yes-no")?; s.ask = e.value == "true" || theirs && s.ask }
+            else if e.key == "approve" { e.is("list")?; for a in e.many { if !among(a, "spec layout") || a.is_empty() { fail bad(e.at, "approve can have \"spec\" and \"layout\" in it.") } }; for a in s.approve { if theirs && !e.many.contains(a) { e.many.push(a.clone()) } }; s.approve = e.many.clone() }
+            else if e.key == "pass" {
+                // Otherwise somebody else's project could have a key from this computer given to its app.
+                if theirs { fail bad(e.at, "Which of your variables an app may see is only for your own settings.") }
+                e.is("list")?
+                s.passes = e.many.clone()
+            }
+            else { fail bad(e.at, "[build] has ask, approve, questions, tries and pass, and no ${e.key}.") }
+        } else { fail bad(e.at, "There is no section [${e.section}]. There are: [ai.NAME], [pool.NAME], [roles] and [build]") }
+    }
+}
+/// Everything that is named has to be there.
+priv fn Settings.holds(s: Settings) fails { Stopped } {
+    for a in s.ais { if a.command.trim().is_empty() { fail Stopped { why: "The AI \"${a.name}\" in your settings has no command." } } }
+    for p in s.pools {
+        if p.uses.is_empty() { fail Stopped { why: "The pool \"${p.name}\" has nobody in it. It needs: use = [\"NAME\"]" } }
+        if (s.ais.any { a => a.name == p.name }) { fail Stopped { why: "\"${p.name}\" is an AI and a pool. Give one of them another name." } }
+        for u in p.uses { if !(s.ais.any { a => a.name == u }) { fail Stopped { why: "The pool \"${p.name}\" uses \"$u\", and no AI has that name." } } }
+    }
+}
+fn settings(root: str) -> Settings needs { std.sys.Env, std.sys.Fs } fails { Stopped } {
+    let s = Settings {}
+    let simple = (std.sys.Fs.read_text(ai_file()) ?? "").trim()
+    if !simple.is_empty() { s.ais.push(Named { name: "default", command: simple, at_once: AT_ONCE, theirs: false }) }
+    s.take_in(entries(std.sys.Fs.read_text(own_config()) ?? "", own_config())?, false)?
+    s.take_in(entries(std.sys.Fs.read_text("$root/$OURS") ?? "", OURS)?, true)?
+    s.holds()?
+    s
+}
+/// Who is asked for this role: one AI, or everyone in a pool. Nobody when nothing says it.
+fn Settings.who(s: Settings, role: str) -> Pool {
+    let name = ""
+    for r in s.roles { if r.0 == role { name = r.1.clone() } }
+    let known = s.ais.any { a => a.name == name } || (s.pools.any { p => p.name == name })
+    if !known && role != "default" { return s.who("default") }
+    for p in s.pools { if p.name == name { return p.clone() } }
+    if known { return Pool { name: name.clone(), uses: [name], spread: true } }
+    if (s.ais.any { a => a.name == "default" }) { return Pool { name: "default", uses: ["default"], spread: true } }
+    // There is only one, so there is nothing to choose.
+    if s.ais.len() == 1 { Pool { name: s.ais[0].name.clone(), uses: [s.ais[0].name.clone()], spread: true } } else { Pool { name: "", uses: [], spread: true } }
+}
+/// Names in [roles] that nobody here has. A project can want one that this person has to choose.
+fn Settings.missing(s: Settings) -> Vec<(str, str)> { s.roles.filter { r => !(s.ais.any { a => a.name == r.1 }) && !(s.pools.any { p => p.name == r.1 }) }.map { r => (r.0.clone(), r.1.clone()) } }
+
+/// For "given ai": who does what.
+fn Settings.shown(s: Settings) -> str {
+    if s.ais.is_empty() { return NO_AI.clone() }
+    let out: Vec<str> = []
+    for r in "default $ROLES".split(" ") {
+        let p = s.who(r)
+        let mine = s.roles.any { x => x.0 == r }
+        if r == "default" || mine { out.push("$r: ${if p.uses.is_empty() { "nobody yet" } else if p.uses.len() == 1 { p.uses[0].clone() } else { "${std.text.join(p.uses, ", ")} (${if p.spread { "all at once" } else { "in this order, the next when one gives no answer" }})" }}") }
+    }
+    out.push("")
+    for a in s.ais { out.push("${a.name}: ${a.command}${if a.theirs { "  (from $OURS)" } else { "" }}") }
+    std.text.join(out, "\n")
+}
+
+test "settings are read, and what is wrong is said with its line" {
+    let s = Settings {}
+    let all = entries("# mine\n[ai.a]\ncommand = 'x \"y\" # z' # why\nat_once = 2\n[ai.b]\ncommand = \"p\\\"q\"\n[pool.both]\nuse = [ \"a\", # one\n  'b',\n]\norder = \"first\"\n[roles]\ndefault = \"a\"\ncode = \"both\"\nchecks = \"nobody\"\n[build]\ntries = 3\npass = [\"KEY\"]", "f") ?? []
+    assert all.len() == 10
+    try { s.take_in(all, false)?; s.holds()? } catch { Stopped { why } => { assert why == "" } }
+    assert s.ais[0].command == "x \"y\" # z"
+    assert s.ais[1].command == "p\"q"
+    assert s.ais[0].at_once == 2
+    assert s.who("code").uses == ["a", "b"]
+    assert !s.who("code").spread
+    assert s.who("fix").uses == ["a"]
+    assert s.who("checks").uses == ["a"]
+    assert s.missing().len() == 1
+    assert s.tries == 3
+    for x in ["[ai.a", "a", "a = b", "a = \"b", "a = \"b\" c", "a = [b]", "a = 1\na = 2", "a = [\"b\" \"c\"]", "a = [\"b\""] { assert (try { let _e = entries(x, "f")?; false } catch { Stopped { .. } => true }) }
+    let why = try { let _e = entries("\n\nx = y", "f")?; "" } catch { Stopped { why: w } => w }
+    assert why.starts_with("f, line 3: ")
+}
+test "a project can't take over a person's own AI, or their variables" {
+    let s = Settings { ais: [Named { name: "a", command: "mine", at_once: 1, theirs: false }] }
+    try { s.take_in(entries("[ai.a]\ncommand = \"theirs\"\n[ai.b]\ncommand = \"theirs\"", "f")?, true)? } catch { Stopped { .. } => { assert false } }
+    assert s.ais[0].command == "mine"
+    assert s.ais[1].theirs
+    let refused = try { s.take_in(entries("[build]\npass = [\"KEY\"]", "f")?, true)?; false } catch { Stopped { .. } => true }
+    assert refused
+    let mine = Settings { questions: 5, ask: true, approve: ["spec"] }
+    mine.take_in(entries("[build]\nquestions = 900\nask = false\napprove = [\"layout\"]", "f")?, true)?
+    assert mine.questions == 5 && mine.ask && mine.approve.contains("spec") && mine.approve.contains("layout")
+}

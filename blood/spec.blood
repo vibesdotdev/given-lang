@@ -104,7 +104,7 @@ fn make_spec(files: Vec<Source>, was: Option<(std.json.Value, Vec<Source>)>, the
     if was is .Some(w) {
         asks.push("\n\nThese files were built before, when they said this:\n\n${std.text.join(w.1.filter { o => !(files.any { f => f.path == o.path && f.text == o.text }) }.map { f => f.numbered() }, "\n")}\n\nAnd this was the spec then. Answer with the whole new spec. Whatever doesn't have to change because of what is different in the files stays the same to the letter, except for line numbers:\n${encoded(w.0)}")
     }
-    let q = Question { to: "the spec", system: SPEC_SYSTEM.clone(), asks }
+    let q = Question { to: "the spec", role: "spec", system: SPEC_SYSTEM.clone(), asks }
     for _i in 0..4 {
         let said = ai.ask(q)?
         let v = json_in(said) ?? { q.asks.push("\n\nYour last answer was no JSON that can be read. Answer again, with only the JSON."); continue }

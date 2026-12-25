@@ -21,6 +21,22 @@ fn agreed(q: str, about: str) -> bool needs { std.sys.Env, std.sys.Stdio } fails
     let said = std.text.from_utf8_lossy(b.view_of()).trim()
     said == "y" || said == "yes"
 }
+/// Asks for an answer in words. An empty one is "you choose", and nothing at all is that there is nobody to ask.
+fn answer_to(q: str, at: str, suggests: Vec<str>) -> Option<str> needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
+    if as_json() { line("{\"question\":${quoted(q)},\"about\":\"answer\",\"at\":${quoted(at)},\"suggest\":[${std.text.join(suggests.map { s => quoted(s) }, ",")}]}") } else {
+        if !std.sys.Stdio.is_tty(0) { tell("There is nobody here to ask."); return .None }
+        // Letters, because a number can be an answer.
+        let some = "\n$q${if at.is_empty() { "" } else { "  ($at)" }}\n"
+        for i in 0..suggests.len() { some.push("  ${letter(i)}) ${suggests[i]}\n") }
+        std.sys.Stdio.write_err_bytes(std.bytes.of_str("$some> "))?
+    }
+    let b = std.bytes.Bytes.new()
+    std.sys.Stdio.read_in(mut b)?
+    let said = std.text.from_utf8_lossy(b.view_of()).trim()
+    if !as_json() { for i in 0..suggests.len() { if said == letter(i) { return .Some(suggests[i].clone()) } } }
+    .Some(said)
+}
+priv fn letter(i: u64) -> str { if i < 6 { cut("abcdef", i, i + 1) } else { "" } }
 /// The last thing that is said to a program, however it ended.
 fn ended(code: u8, why: str) needs { std.sys.Env, std.sys.Stdio } { if as_json() { line(if code == 0 { "{\"end\":\"done\"}" } else { "{\"end\":\"stopped\",\"why\":${quoted(why.trim())}}" }) } else if !why.is_empty() { tell(why) } }
 

@@ -44,12 +44,14 @@ export class Given {
     this.changed()
   }
   /** Only the question that is open now can be answered, and only once: with two tabs, the second yes would be read as the answer to whatever comes next. */
-  answer(id: number, yes: boolean): boolean {
+  answer(id: number, yes: boolean, words = ''): boolean {
     const w = this.state.work
     if (!w?.question || w.question.id !== id) return false
+    const inWords = w.question.about === 'answer'
     if (w.question.about === 'change') { if (yes) { w.agreed = true; w.doing = 'build' } else this.refused = !w.agreed } // the second is about making files clearer, while building
     delete w.question
-    this.child?.stdin?.write(yes ? 'y\n' : 'n\n')
+    // An answer in words is one line, and an empty one is "you choose".
+    this.child?.stdin?.write(inWords ? `${words.replace(/\s+/g, ' ').trim()}\n` : yes ? 'y\n' : 'n\n')
     this.changed()
     return true
   }
@@ -141,7 +143,7 @@ export class Given {
       try { o = Object(JSON.parse(raw)) } catch { o = { say: raw } }
       if ('end' in o) { end = text(o.end); why = text(o.why); return }
       if ('question' in o) {
-        w.question = { id: ++this.last, text: text(o.question), about: text(o.about), said: open.trim() }
+        w.question = { id: ++this.last, text: text(o.question), about: text(o.about), at: text(o.at), suggest: Array.isArray(o.suggest) ? o.suggest.map(String) : [], said: open.trim() }
         open = ''
       }
       if (o.change) {

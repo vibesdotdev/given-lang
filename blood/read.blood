@@ -207,7 +207,7 @@ fn told(r: Readable, mut ai: Ai) -> str needs { std.sys.Env, std.sys.Fs, std.sys
     if size(parts) <= MOST { return "This is all its code:\n${std.text.join(parts, "")}=== END" }
     for _i in 0..4 {
         let qs: Vec<Question> = []
-        for some in bundled(parts) { qs.push(Question { to: "part ${qs.len() + 1} of the code", system: NOTES_SYSTEM.clone(), asks: "$NOTES_HOW\n\n$some=== END" }) }
+        for some in bundled(parts) { qs.push(Question { to: "part ${qs.len() + 1} of the code", role: "read", system: NOTES_SYSTEM.clone(), asks: "$NOTES_HOW\n\n$some=== END" }) }
         tell("Reading the code, in ${counted(qs.len(), "part")}.")
         parts = ai.ask_all(qs)?.map { a => "$a\n\n" }
         if size(parts) <= MOST { return "These are its files:\n${std.text.join(r.files.map { f => f.path.clone() }, "\n")}\n\nIt is too much to read at once, so these are notes that somebody made who read them:\n\n${std.text.join(parts, "")}" }
@@ -313,15 +313,15 @@ priv fn Readable.shown(r: Readable) needs { std.sys.Env, std.sys.Stdio } {
 fn read(root: str, only: Vec<str>, how: How) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock } fails { Stopped, std.sys.IoError } {
     if std.sys.Fs.exists("$root/main.given")? { fail Stopped { why: "There is a main.given here already, and I don't write over it. To say what should be different: given change 'what you want'" } }
     if std.sys.Fs.exists("$root/checks")? { fail Stopped { why: "This project has something called checks already, and that is where Given keeps its checks. Give yours another name first." } }
-    let ai = ai_for(root)
-    if ai.command.is_empty() { fail Stopped { why: NO_AI } }
+    let ai = ai_for(root, how)?
+    if ai.s.ais.is_empty() { fail Stopped { why: NO_AI } }
     let r = readable_in(root, only)?
     if r.files.is_empty() { fail Stopped { why: "There is no code here that I can read. For an app that is still to be made, start with a main.given." } }
     r.shown()
     if !how.yes && !agreed("Shall your AI read them?", "other")? { fail Stopped { why: "Nothing was read, and nothing was written. To let it read only a part: given read src" } }
     hold(root)?
     own_folder(root)?
-    let q = Question { to: "what the app does", system: READ_SYSTEM.clone(), asks: "$READ_HOW\n\n${told(r, mut ai)?}" }
+    let q = Question { to: "what the app does", role: "read", system: READ_SYSTEM.clone(), asks: "$READ_HOW\n\n${told(r, mut ai)?}" }
     tell("Writing down what it does.")
     for _i in 0..3 {
         let said = ai.ask(q)?

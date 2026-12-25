@@ -18,12 +18,14 @@
     if (how === 'gone') return 'Given ended in the middle of it'
     if (work.checks?.wrong.length && how) return work.checks.wrong.length === 1 ? 'One thing isn’t right yet' : `${work.checks.wrong.length} things aren’t right yet`
     if (how) return work.doing === 'run' ? 'The app didn’t start' : 'This didn’t work'
-    if (work.question) return work.question.about === 'change' ? (work.agreed ? 'May your files say it like this?' : 'Is this what you mean?') : work.question.about === 'commands' ? 'May this run on your computer?' : 'Given has a question'
+    if (work.question) return work.question.about === 'change' ? (work.agreed ? 'May your files say it like this?' : 'Is this what you mean?') : work.question.about === 'commands' ? 'May this run on your computer?' : work.question.about === 'answer' ? 'A question before I build' : work.question.about === 'spec' ? 'Is this what should be built?' : work.question.about === 'layout' ? 'Is this how it should be made?' : 'Given has a question'
     return { change: 'Looking at how your files would change', build: 'Building', run: 'Starting the app' }[work.doing]
   })
   const said = $derived(work.said.at(-1) ?? '')
 
   let answers = $state<string[]>([])
+  let words = $state('')
+  const reply = (w: string) => { if (!ready) return; ask('answer', { id: work.question!.id, words: w }); words = '' }
   let all = $state(false)
   let card: HTMLElement
   // A question comes after minutes: bring it into view, and leave the keys with whoever is typing.
@@ -45,7 +47,13 @@
   <h2 id="working" role="status">{#if !work.trouble && !work.question}<span class="busy" aria-hidden="true"></span>{/if}{title}</h2>
   {#if work.comment}<blockquote>{work.comment.words}{#if work.comment.about}<small class="about" title={work.comment.about}>{work.comment.about}</small>{/if}</blockquote>{/if}
 
-  {#if work.question}
+  {#if work.question?.about === 'answer'}
+    <form onsubmit={(e) => { e.preventDefault(); if (words.trim()) reply(words) }}>
+      <label>{work.question.text}{#if work.question.at}<small>{work.question.at}</small>{/if}<textarea rows="2" bind:value={words}></textarea></label>
+      {#if work.question.suggest.length}<div class="go">{#each work.question.suggest as s, i (i)}<button type="button" class="plain" aria-disabled={!ready} onclick={() => reply(s)}>{s}</button>{/each}</div>{/if}
+      <div class="go"><button aria-disabled={!ready || !words.trim()}>Answer</button><button type="button" class="plain" aria-disabled={!ready} onclick={() => reply('')}>You choose</button></div>
+    </form>
+  {:else if work.question}
     {#if work.question.about === 'change' && work.change}
       <Changes change={work.change} />
       <p>Nothing is written before you say yes.</p>
