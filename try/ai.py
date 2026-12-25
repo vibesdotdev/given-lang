@@ -52,10 +52,17 @@ if "You lay out the project" in asked and "This app is there already" in asked a
 if "You lay out the project" in asked and "The app was built and tried" not in asked:
     note("layout")
     copies = [{"from": l, "to": l} for l in dict.fromkeys(LINKED) if l.endswith(".png")]
-    out('=== FILE plan.json\n' + json.dumps({"copies": copies, "setup": ["chmod +x hello"], "rests_on": ["hello"], "ports": [{"name": "WAITS", "likes": 27113}], "start": [{"name": "waits", "run": "echo started >> $GIVEN_DATA/starts; exec python3 -m http.server $PORT_WAITS --bind 127.0.0.1", "ready": "python3 -c 'import os, socket; socket.create_connection((\"127.0.0.1\", int(os.environ[\"PORT_WAITS\"])))'", "stop": ""}], "clean": "", "passes": ([{"says": "It greets with printf.", "uses": "true", "run": "grep -q printf say.sh || { echo printf is not used; exit 1; }"}, {"says": "It is made with sh.", "uses": True, "run": "true"}] if "with printf" in asked else []) + [{"says": "every file has a last line that ends", "run": "[ -z \"$(tail -c1 say.sh)\" ] || { echo say.sh has no end; exit 1; }", "from": ["hello.given:3"]}], "places": [{"name": "hello", "at": "$GIVEN_ROOT/hello", "is": "a command"}], "opens": "hello", "owns": [{"piece": "hello", "files": [{"path": "say.sh", "has": "says it"}]}]}) + '\n=== FILE hello\n#!/bin/sh\n. "$(dirname "$0")/say.sh"\n=== END')
-if "You write the tester" in asked:
-    note("tester again" if "It doesn't do what it should" in asked else "tester")
-    works = "It doesn't do what it should" in asked
+    if os.environ.get("TRY_FORGETS"): copies = []
+    out('=== FILE plan.json\n' + json.dumps({"copies": copies, "setup": ["chmod +x hello"], "rests_on": ["hello"], "ports": [{"name": "WAITS", "likes": 27113}], "start": [{"name": "waits", "run": "echo started >> $GIVEN_DATA/starts; exec python3 -m http.server $PORT_WAITS --bind 127.0.0.1", "ready": "python3 -c 'import os, socket; socket.create_connection((\"127.0.0.1\", int(os.environ[\"PORT_WAITS\"])))'", "stop": ""}], "clean": "", "passes": ([{"says": "It greets with printf.", "uses": "true", "run": "grep -q printf say.sh || { echo printf is not used; exit 1; }"}, {"says": "It is made with sh.", "uses": True, "run": "true"}] if "with printf" in asked else []) + [{"says": "every file has a last line that ends", "run": ("[ -f logo.png ] || exit 1; " if os.environ.get("TRY_FORGETS") else "") + "[ -z \"$(tail -c1 say.sh)\" ] || { echo say.sh has no end; exit 1; }", "from": ["hello.given:3"]}], "places": [{"name": "hello", "at": "$GIVEN_ROOT/hello", "is": "a command"}], "opens": "hello", "owns": [{"piece": "hello", "files": [{"path": "say.sh", "has": "says it"}]}]}) + '\n=== FILE hello\n#!/bin/sh\n. "$(dirname "$0")/say.sh"\n=== END')
+if "You design the tester" in asked:
+    note("design")
+    if "TESTER 1" in asked: out({"take": 1, "more": '{"quietly": true} does the same without a sound' if os.environ.get("TRY_MORE") else ""})
+    if "There is no JSON" not in asked and os.environ.get("TRY_MUMBLES"): out("Hm.")
+    out({"take": 0, "steps": '{"run": ["Ana"], "prints": "Hello, Ana"}', "setup": [], "run": "python3 tester.py", "files": [{"path": "tester.py", "has": "starts everything, and uses tries(run) from tries.py"}, {"path": "tries.py", "has": "tries(run), which gives a list of results"}, {"path": ".gitignore", "text": "__pycache__/"}]})
+if "Below is a tester" in asked or "You write one file of a tester" in asked:
+    works = "Below is a tester" in asked
+    note("tester more" if "learn a few more steps" in asked else "tester again" if works else "tester")
+    if "says Hello, NAME" in asked: sys.exit("whoever writes a tester needs nothing of what the app does")
     code = '''import json, os, subprocess, time
 time.sleep(float(os.environ.get("TRY_SLOWLY", 0)))
 if os.environ.get("TRY_HANGS"): time.sleep(60)
@@ -73,8 +80,11 @@ if not os.environ.get("GIVEN_NOTHING") and os.path.exists(os.environ["GIVEN_DATA
     subprocess.run(["sh", os.environ["GIVEN_RESTART"]], check=True)
     if open(os.environ["GIVEN_DATA"] + "/starts").read().count("started") < 2: raise SystemExit("it wasn't started again with what was saved")
 json.dump({"results": out}, open(os.environ["GIVEN_RESULTS"], "w"))
-''' if works else 'import json, os\nids = [c["id"] for c in json.load(open(os.environ["GIVEN_CHECKS"]))["checks"]]\njson.dump({"results": [{"id": i, "ok": False, "broken": True, "why": "a mistake in the tester"} for i in ids]}, open(os.environ["GIVEN_RESULTS"], "w"))\n'
-    out('=== FILE tester.json\n' + json.dumps({"setup": [], "run": "python3 tester.py", "steps": '{"run": ["Ana"], "prints": "Hello, Ana"}'}) + '\n=== FILE tester.py\n' + code + '=== END')
+'''
+    if not works and "You write tester.py" in asked: out('=== FILE tester.py\nimport json, os\nfrom tries import tries\nrun = json.load(open(os.environ["GIVEN_CHECKS"]))\njson.dump({"results": tries(run)}, open(os.environ["GIVEN_RESULTS"], "w"))\n=== END')
+    if not works: out('=== FILE tries.py\ndef tries(run): return [{"id": c["id"], "ok": False, "broken": True, "why": "a mistake in the tester"} for c in run["checks"]]\n=== END')
+    if "learn a few more steps" in asked: out("=== CHANGE tester.py\n--- FIND\n" + ("no such line" if "Nothing of it was done" not in asked else "import json, os, subprocess, time") + "\n--- PUT\nimport json, os, subprocess, time  # more\n=== END")
+    out('=== FILE tester.py\n' + code + '=== END')
 if "Somebody says that these checks are wrong" in asked:
     note("judge")
     out({"answers": [{"id": i, "right": False, "why": "it can't fail", "check": None} for i in set(re.findall(r'"id":"(hello/cant-fail)"', asked))], "tester": ""})
@@ -87,6 +97,9 @@ if "Write the checks for the piece" in asked:
 say = 'printf "Hello, %s\\n" "$1"' + (' | tr a-z A-Z' if loud else '')
 if "The app was built and tried" in asked:
     note("fix")
+    if os.environ.get("TRY_FORGETS") and '"copies":[]' in asked:
+        plan = json.loads(next(l for l in asked.split("The layout:\n")[1].splitlines() if l.startswith("{"))); plan["copies"] = [{"from": "logo.png", "to": "logo.png"}]
+        out("=== FILE plan.json\n" + json.dumps(plan) + "\n=== FILE say.sh\n" + say + "\n=== END")
     kept = re.search(r"^\(Given hides this line.*$", asked, re.M)  # as an AI does that leaves alone what it can't see
     out('=== FILE say.sh\n' + (kept[0] + "\n" if kept else "") + say + '\n=== END')
 if "You write the piece" in asked:
