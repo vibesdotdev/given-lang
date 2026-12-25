@@ -62,6 +62,7 @@ Given doesn't come with a language, a framework, a database or a test tool, and 
 The server is written in TypeScript and runs on Bun.
 In development, Postgres runs in a Docker container, made from the image postgres:17.
 The pages are tried in a real browser, with Playwright.
+The code passes `tsc --noEmit` with "strict" on.
 ```
 
 What you don't say, the AI decides, and tells you what it chose.

@@ -29,6 +29,7 @@ Answer with these files:
     "stop": "a command that ends what stopping the first one doesn't, or empty"
   }],
   "clean": "a command that removes everything that was saved outside $GIVEN_DATA, or empty; used only on what was made for checking",
+  "passes": [{ "says": "what the code has to pass, one for each that the spec has under runs.code, and none that it hasn't", "run": "a command that ends well when it does, and otherwise says what is wrong; it changes nothing", "from": ["the lines it comes from, as in the spec"] }],
   "places": [{ "name": "server", "at": "http://localhost:$PORT_SERVER", "is": "how it is used: a web page, an HTTP address, a command, or whatever it is" }],
   "opens": "the name of the place that a person starts with, or empty",
   "owns": [{ "piece": "the id of a piece", "files": [{ "path": "src/x.ts", "has": "exactly what is in it for others: every exported name with its full type, what it does, and which files it gets things from" }] }]
@@ -67,6 +68,9 @@ fn wrong_with_plan(p: Plan, spec: std.json.Value) -> Vec<str> {
     let out: Vec<str> = []
     let ids = list(spec, "pieces").map { x => text(x, "id") }
     let named = list(p.v, "places").map { x => text(x, "name") }
+    let asked = if at(spec, "runs") is .Some(x) { list(x, "code").len() } else { 0 }
+    if list(p.v, "passes").len() != asked { out.push("The spec has $asked under runs.code, and plan.json has ${list(p.v, "passes").len()} in \"passes\". Each needs one command.") }
+    for x in list(p.v, "passes") { if text(x, "run").is_empty() { out.push("\"${text(x, "says")}\" in \"passes\" has no \"run\".") } }
     if named.is_empty() { out.push("plan.json has no \"places\", so nobody knows where to use the app.") }
     for x in list(p.v, "places") { if text(x, "at").is_empty() { out.push("The place ${text(x, "name")} has no \"at\".") } }
     for x in list(p.v, "ports") { if !port_name(text(x, "name")) { out.push("A port is called \"${text(x, "name")}\". It can have only capital letters, digits and _.") } }

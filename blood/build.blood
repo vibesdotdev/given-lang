@@ -288,7 +288,7 @@ fn State.judge(mut s: State, claims: Vec<(str, str)>, mut ai: Ai) needs { std.sy
     if !tester.is_empty() { tell("The tester does something wrong. Putting that right."); s.fix_tester(std.text.join(tester, "\n\n"), mut ai)? }
 }
 
-const FIX_HOW: str = r##"The app was built and tried, and this went wrong. Find out why, and put it right in the code. Fix causes and not symptoms, and never write code that only serves a check.
+const FIX_HOW: str = r##"The app was built and tried, and this went wrong. Find out why, and put it right in the code. Fix causes and not symptoms, and never write code that only serves a check. What the code has to pass is never made easier, such as by other settings or by telling a tool to look away.
 
 Answer with every file that has to be different, each written out in full. You can also add a file. If you are sure that a check asks for something that the spec doesn't say, or that is not how the spec says it, then leave the code right and add this file. Somebody who goes by the spec alone decides about it. Say it there as well when the check is right, and the tester does it wrong:
 === FILE wrong-checks.json
@@ -329,6 +329,7 @@ priv fn trying(spec: std.json.Value) -> str {
 fn State.allowed(s: State, how: How) -> bool needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
     let all: Vec<str> = texts(s.plan.v, "setup")
     for x in list(s.plan.v, "start") { for k in ["run", "ready", "stop"] { if !text(x, k).is_empty() { all.push(text(x, k)) } } }
+    for x in list(s.plan.v, "passes") { all.push(text(x, "run")) }
     if !text(s.plan.v, "clean").is_empty() { all.push(text(s.plan.v, "clean")) }
     for c in texts(s.tester.v, "setup") { all.push("cd checks/tester && $c") }
     all.push("cd checks/tester && ${text(s.tester.v, "run")}")
@@ -354,14 +355,15 @@ fn State.until_right(mut s: State, r: Running, how: How, mut ai: Ai) -> Vec<std.
         let trouble = r.start()?
         let failed: Vec<std.json.Value> = []
         if trouble.is_empty() {
+            failed = r.passes()?
             tell("Trying ${counted(s.checks.len(), "check")}.")
             let v = s.tried(r, false, mut ai)?
             for x in list(v, "results") { if text(x, "ok") != "true" { failed.push(x.clone()) } }
             if failed.is_empty() { return [] }
-            trouble = "These checks fail, of ${s.checks.len()} that were tried:\n\n${std.text.join(failed.map { x => s.failure_said(x) }, "\n\n")}\n\n${r.logs(5000)}"
+            trouble = "These checks fail, of ${s.all()} that were tried:\n\n${std.text.join(failed.map { x => s.failure_said(x) }, "\n\n")}\n\n${r.logs(5000)}"
         }
         let many = if failed.is_empty() { 100000u64 } else { failed.len() }
-        tell(if failed.is_empty() { "  It doesn't start yet." } else { "  ${s.checks.len() - failed.len()} are right, ${failed.len()} are not." })
+        tell(if failed.is_empty() { "  It doesn't start yet." } else { "  ${s.all() - failed.len()} are right, ${failed.len()} are not." })
         if many < best { best = many; stuck = 0 } else { stuck += 1 }
         if stuck >= 3 || turn + 1 == HOW_OFTEN {
             if failed.is_empty() { fail Stopped { why: "I couldn't get the app to start. This is what went wrong last:\n${last(trouble, 2500)}" } }
@@ -383,7 +385,10 @@ fn State.until_right(mut s: State, r: Running, how: How, mut ai: Ai) -> Vec<std.
     }
     []
 }
+/// How many things are tried: the checks, and what the code has to pass.
+fn State.all(s: State) -> u64 { s.checks.len() + list(s.plan.v, "passes").len() }
 priv fn State.failure_said(s: State, x: std.json.Value) -> str {
+    if has(x, "run") { return "THE CODE HAS TO PASS: ${text(x, "says")}\nThis was run: ${text(x, "run")}\nIt said:\n${text(x, "why")}" }
     let says = ""
     for c in s.checks { if text(c, "id") == text(x, "id") { says = "${text(c, "says")}\nThe whole check: ${encoded(c)}" } }
     let out = "CHECK ${text(x, "id")}: $says\nIt went wrong at the step ${text(x, "step")}: ${text(x, "why")}"
@@ -394,10 +399,11 @@ priv fn State.failure_said(s: State, x: std.json.Value) -> str {
 fn counted(n: u64, what: str) -> str { "$n $what${if n == 1 { "" } else { "s" }}" }
 /// What came of it, for the person.
 fn State.report(s: State, left: Vec<std.json.Value>, asked: u64, seconds: u64) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
-    let ok = s.checks.len() - left.len()
+    let ok = s.all() - left.len()
     tell("")
     if left.is_empty() { tell("Done. The app does what ${if ok == 1 { "the 1 check says" } else { "all $ok checks say" }}.") } else {
         tell("$ok checks are right, and ${left.len()} are not. I couldn't get these right:")
+        for x in left { if has(x, "run") { tell("  - ${text(x, "says")}\n    ${last(text(x, "why"), 600).replace("\n", "\n    ")}\n    ${std.text.join(texts(x, "from"), ", ")}") } }
         for x in left { for c in s.checks { if text(c, "id") == text(x, "id") { tell("  - ${text(c, "says")}\n    ${text(x, "why")}${if has(x, "shot") { "\n    .given/tried/${text(x, "shot")}" } else { "" }}\n    ${std.text.join(texts(c, "from"), ", ")}") } } }
     }
     // Several pieces can say the same about one sentence. Once is enough, and a long list is for a file.

@@ -19,7 +19,7 @@ run 1 build; said "This isn't clear enough"; grep -q 'nice and stuff' main.given
 step "it says what isn't clear, and changes nothing without a yes"
 
 run 0 build --yes
-said "Done. The app does what the 1 check says."; said "that it is quick"; said "friendly"; said "nothing much"; said "can't fail"
+said "Done. The app does what all 2 checks say."; said "that it is quick"; said "friendly"; said "nothing much"; said "can't fail"
 grep -q 'Who are you' main.given || no "the clearer sentence isn't in the file"
 [ "$(out/hello Ana)" = "Hello, Ana" ] || no "the app does something else"
 asked "checks hello,checks main,code hello,fix,judge,layout,spec,spec,tester,tester again,"
@@ -36,6 +36,9 @@ step "one file can be checked on its own"
 echo 'echo Hi' > out/say.sh
 run 1 check --yes; said "it said Hi"
 step "a mistake made by hand is found"
+printf 'printf "Hello, %%s\\n" "$1" # no end' > out/say.sh
+run 1 check --yes; said "say.sh has no end"
+step "what the code itself has to pass is run"
 printf 'printf "Hello, %%s\\n" "$1" # mine\n' > out/say.sh
 run 0 check --yes
 step "code by hand that is right passes"

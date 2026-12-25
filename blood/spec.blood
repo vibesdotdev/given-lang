@@ -24,6 +24,7 @@ const SPEC_HOW: str = r##"Turn these files into one spec, as JSON of this shape:
     "development": [{ "says": "how it is run while it is being made, and with what", "from": ["…"] }],
     "production": [{ "says": "how it is run for real, and what is made for that", "from": ["…"] }],
     "checking": [{ "says": "what the finished app is tried with, such as a browser or a tool", "from": ["…"] }],
+    "code": [{ "says": "something that the code itself has to pass and that a command can tell, such as a type check, a linter or tests that somebody wrote; only what the files ask for", "from": ["…"] }],
     "secrets": [{ "name": "DATABASE_URL", "for": "what it is for", "from": ["…"] }]
   },
   "programs": ["the names of commands that may be useful to install, start or try this app on a computer, best first; they are looked for before anything is chosen"],

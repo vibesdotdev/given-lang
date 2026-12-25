@@ -55,7 +55,7 @@ Rules:
 - To see that something was not changed, look at it as whoever owns it.
 - What is written in "from" is the sentence that would not be true if the check failed.
 - A few good checks that each show one thing. No two that show the same.
-- Under "cannot": what can't be tried like this, such as what is in the logs, what happens after 30 days, or what is only so in production. Leave out what only a person can judge."##
+- Under "cannot": what can't be tried like this, such as what is in the logs, what happens after 30 days, or what is only so in production. Leave out what only a person can judge, and what the spec has under runs.code: that is run on the code itself."##
 
 fn tester_question(spec: std.json.Value, here: str) -> Question {
     Question { to: "the tester", system: CODE_SYSTEM.clone(), asks: "$TESTER_HOW\n\nThis computer:\n$here\n\nThe spec:\n${encoded(spec)}" }

@@ -158,6 +158,15 @@ fn Running.start(r: Running) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Pro
     }
     ""
 }
+/// What the code itself has to pass, by the person's own words. What it doesn't, with what the command said.
+fn Running.passes(r: Running) -> Vec<std.json.Value> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    let out: Vec<std.json.Value> = []
+    for p in list(r.layout, "passes") {
+        let x = ran(shell(text(p, "run"), "${r.root}/out", .Some(r.vars.clone()), 1200), "${r.at}/logs/passes")?
+        if !x.ok { out.push(json_in("{\"id\":\"\",\"ok\":false,\"says\":${quoted(text(p, "says"))},\"run\":${quoted(text(p, "run"))},\"why\":${quoted(last(x.said, 6000))},\"from\":${quoted_list(texts(p, "from"))}}") ?? continue) }
+    }
+    out
+}
 priv fn Running.said(r: Running, name: str, most: u64) -> str needs { std.sys.Fs } { "What \"$name\" said:\n${last(std.sys.Fs.read_text("${r.at}/logs/$name") ?? "", most)}\n${last(std.sys.Fs.read_text("${r.at}/logs/$name.err") ?? "", most)}\n" }
 /// What everything that was started said, for whoever has to find out what is wrong.
 fn Running.logs(r: Running, most: u64) -> str needs { std.sys.Fs } { std.text.join(list(r.layout, "start").map { s => r.said(text(s, "name"), most) }, "\n") }
