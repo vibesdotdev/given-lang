@@ -9,7 +9,7 @@ asked = sys.stdin.read()
 log = os.environ.get("TRY_LOG")
 def note(what):
     if log:
-        with open(log, "a") as f: f.write(what + "\n")
+        with open(log, "a", newline="\n") as f: f.write(what + "\n")
 LINKED = re.findall(r"^LINKED ([^\n,]+)", asked, re.M)
 seen = [os.path.basename(a) for a in sys.argv[1:] if not a.startswith("-")]
 if LINKED: note(f"linked {','.join(sorted(LINKED))}" + (f" looking at {','.join(seen)}" if seen else " blind" if "You can't see these pictures" in asked else ""))

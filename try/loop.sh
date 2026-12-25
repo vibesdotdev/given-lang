@@ -10,7 +10,7 @@ case "$(uname)" in
   MINGW* | MSYS*) windows=1; at=$(cygpath -m "$at"); ai=$(cygpath -m "$ai"); given=$(cygpath -m "$given"); export PYTHONUTF8=1 MSYS=winsymlinks:nativestrict ;;
   *) windows= ;;
 esac
-trap 'rm -rf "$at"' EXIT; cd "$at"
+trap 'cd /; rm -rf "$at"' EXIT; cd "$at"
 # Every program that runs, with its number and its words.
 programs() { if [ -n "$windows" ]; then powershell -NoProfile -Command 'Get-CimInstance Win32_Process | % { "$($_.ProcessId) $($_.CommandLine)" }' | tr -d '\r'; else ps -eo pid=,args=; fi | grep -v grep; }
 runs() { if [ -n "$windows" ]; then programs | grep -q "^$1 "; else ps -o stat= -g "$1" | grep -qv '^ *Z'; fi; }
