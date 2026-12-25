@@ -25,7 +25,7 @@ const SPEC_HOW: str = r##"Turn these files into one spec, as JSON of this shape:
     "development": [{ "says": "how it is run while it is being made, and with what", "from": ["…"] }],
     "production": [{ "says": "how it is run for real, and what is made for that", "from": ["…"] }],
     "checking": [{ "says": "what the finished app is tried with, such as a browser or a tool", "from": ["…"] }],
-    "code": [{ "says": "something that the code itself has to pass and that a command can tell, such as a type check, a linter or tests that somebody wrote; only what the files ask for", "from": ["…"] }],
+    "code": [{ "says": "something that the code itself has to pass and that a command can tell, such as a type check, a linter or tests that somebody wrote; only what the files ask for", "from": ["…"] }, { "says": "The dates are worked out with the library so-and-so", "uses": true, "from": ["…"] }],
     "secrets": [{ "name": "DATABASE_URL", "for": "what it is for", "from": ["…"] }]
   },
   "programs": ["the names of commands that may be useful to install, start or try this app on a computer, best first; they are looked for before anything is chosen"],
@@ -47,6 +47,8 @@ Rules:
 - What can't be undone or would be lost is never a detail. Unless the files say otherwise, what people save is kept where it stays when a program, a browser or an address changes. Where it is kept, and what would make it disappear, is always the first in "chosen" when the files don't say it.
 - Everything the app is made with, run with and tried with is the author's choice, so take it from the files. Where they say nothing, leave that part of "runs" empty: whoever sets it up chooses then.
 - What the files link to counts like what they say. Whoever writes the checks only gets this spec, so what a linked file settles and somebody could notice is said in "has_to" or "always", exactly: words, order, numbers, and colours, fonts and distances with their values. From a picture you only take what the sentence that links to it wants from it, or else what it plainly shows. Every linked file is under "linked" of at least one piece.
+- Every library, framework, language or service that the files name for making the app has an item of its own under runs.code with "uses": true, that says what it is used for. That is how the author gets what they asked for, and not something like it. What the app is only run, started or tried with has none.
+- How something looks is under "has_to" or "always" as far as it is exact: this colour, this font, so wide, next to or under something. Only what can't be exact, such as calm or friendly, is under "to_look_at".
 - No real secret is ever in the spec.
 - Don't write any code.
 

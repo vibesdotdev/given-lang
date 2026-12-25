@@ -218,6 +218,14 @@ printf '\211PNG\r' > logo.png; printf "[ai.agent]\nacp = 'python3 \"%s\"'\n[role
 step "an agent gets pictures over ACP"
 rm -rf logo.png brand .env; mv hello.was hello.given; mv main.was main.given; export GIVEN_AI="python3 '$ai'"
 
+# What the files name is really used, and what only a person can judge can be seen.
+cp main.given main.was; rm -rf .given checks given.spec.json out; echo 'It greets with printf.' >> main.given
+run 0 build --yes; said ".given/looks/hello-friendly.txt  is it friendly"; [ "$(cat .given/looks/hello-friendly.txt)" = "Hello!" ] || no "there is no picture"
+said "says yes to an empty project too"; said "  - It is made with sh."; [ "$(grep -c 'greets with printf' "$at/said")" = 0 ] || no "it says that a good command shows nothing"
+echo 'echo "Hello, $1"' > out/say.sh; run 1 check --yes; said "printf is not used"; rm out/say.sh
+mv main.was main.given; rm -rf .given checks given.spec.json out
+step "a library that is named has to be used, and there is a picture of what only a person can judge"
+
 # Questions and stops before a build, for whoever turned them on.
 fresh() { rm -rf .given checks given.spec.json out; printf '# hello\n\nIt says "Hello, Ana" to Ana.\n' > hello.given; }
 cat > answer.py <<'PY'

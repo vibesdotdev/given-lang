@@ -249,13 +249,30 @@ fn Running.passes(r: Running) -> Vec<std.json.Value> needs { std.sys.Env, std.sy
     }
     out
 }
+/// What the code should use, and whose command would say so even if there were no code.
+fn Running.idle(r: Running) -> Vec<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    let empty = "${r.root}/.given/empty"
+    let out: Vec<str> = []
+    for p in list(r.layout, "passes") {
+        if text(p, "uses") != "true" { continue }
+        std.sys.Fs.make_dir_all(empty)?
+        let vars = r.vars.filter { v => !v.starts_with("GIVEN_ROOT=") }
+        vars.push("GIVEN_ROOT=$empty")
+        if ran(shell(text(p, "run"), empty, .Some(vars), 1200), "${r.at}/logs/idle")?.ok { out.push(text(p, "says")) }
+        std.sys.Fs.remove_tree(empty)?
+    }
+    out
+}
 priv fn Running.said(r: Running, name: str, most: u64) -> str needs { std.sys.Fs } { "What \"$name\" said:\n${last(std.sys.Fs.read_text("${r.at}/logs/$name") ?? "", most)}\n${last(std.sys.Fs.read_text("${r.at}/logs/$name.err") ?? "", most)}\n" }
 /// What everything that was started said, for whoever has to find out what is wrong.
 fn Running.logs(r: Running, most: u64) -> str needs { std.sys.Fs } { std.text.join(list(r.layout, "start").map { s => r.said(text(s, "name"), most) }, "\n") }
 
 /// Has the tester try these checks. `nothing`: on an app that does nothing, where every one of them has to fail.
 /// Fails when it is the tester that doesn't work.
-fn Running.check(r: Running, t: Tester, checks: Vec<std.json.Value>, nothing: bool) -> std.json.Value needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { NoTester, std.sys.IoError } {
+fn Running.check(r: Running, t: Tester, checks: Vec<std.json.Value>, nothing: bool) -> std.json.Value needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { NoTester, std.sys.IoError } { r.try_checks(t, checks, if nothing { "nothing" } else { "tried" })? }
+/// `into`: the folder in .given for what comes out.
+fn Running.try_checks(r: Running, t: Tester, checks: Vec<std.json.Value>, into: str) -> std.json.Value needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { NoTester, std.sys.IoError } {
+    let nothing = into == "nothing"
     let folder = "${r.root}/checks/tester"
     let mark = "${r.root}/.given/tester-set-up"
     let now = hash_of("${encoded(t.v)}${std.text.join(t.files.map { f => hash_under("$folder/${f.path}") }, "\n")}")
@@ -266,7 +283,7 @@ fn Running.check(r: Running, t: Tester, checks: Vec<std.json.Value>, nothing: bo
         }
         std.sys.write_text(mark, now)?
     }
-    let dir = "${r.root}/.given/${if nothing { "nothing" } else { "tried" }}"
+    let dir = "${r.root}/.given/$into"
     try { std.sys.Fs.remove_tree(dir)? } catch { std.sys.IoError { .. } => {} }
     std.sys.Fs.make_dir_all(dir)?
     std.sys.write_text("$dir/checks.json", "{\"places\":${r.places()},\"opens\":${quoted(text(r.layout, "opens"))},\"checks\":[${std.text.join(checks.map { c => encoded(c) }, ",")}]}")?

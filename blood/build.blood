@@ -56,6 +56,7 @@ fn moved(c: std.json.Value, was: Vec<Source>, now: Vec<Source>) -> std.json.Valu
     let kept: Vec<str> = []
     for k in ["id", "piece", "says"] { if has(c, k) { kept.push("${quoted(k)}:${quoted(text(c, k))}") } }
     kept.push("\"from\":${quoted_list(out)}")
+    if is_look(c) { kept.push("\"look\":true") }
     if has(c, "steps") { kept.push("\"steps\":[${std.text.join(list(c, "steps").map { s => encoded(s) }, ",")}]") }
     json_in("{${std.text.join(kept, ",")}}") ?? c.clone()
 }
@@ -315,7 +316,7 @@ fn build(root: str, how: How) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Pro
     let r = running(root, s.plan.v, true)?
     s.weed(r, mut ai)?
     s.save()?
-    let left = try { s.until_right(r, how, mut ai)? } catch { e => { r.stop()?; fail e } }
+    let left = try { let l = s.until_right(r, how, mut ai)?; s.look(r)?; l } catch { e => { r.stop()?; fail e } }
     r.stop()?
     s.save()?
     if left.is_empty() { s.keep()?; () }
@@ -327,6 +328,24 @@ fn words_of(files: Vec<Source>, links: Vec<Linked>) -> str {
     for l in links { all.push("${l.path} ${l.mark}") }
     all.sort()
     hash_of(std.text.join(all, "\n"))
+}
+/// After the checks: pictures of what only a person can judge, and whether the commands about what the code uses could say no.
+fn State.look(mut s: State, r: Running) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    s.idle = r.idle()?
+    let all = s.cannot.filter { c => is_look(c) }
+    let to = "${s.root}/.given/looks"
+    try { std.sys.Fs.remove_tree(to)? } catch { std.sys.IoError { .. } => {} }
+    if all.is_empty() { return }
+    let v = r.try_checks(s.tester, all, "looking") ?? { return }
+    std.sys.Fs.make_dir_all(to)?
+    for x in list(v, "results") {
+        let shot = text(x, "shot")
+        if !safe_path(shot) { continue }
+        let bytes = std.sys.Fs.read("${s.root}/.given/looking/$shot") ?? continue
+        let name = "${text(x, "id").replace("/", "-")}.${ending(shot)}"
+        std.sys.Fs.write("$to/$name", bytes)?
+        for c in all { if text(c, "id") == text(x, "id") { s.shots.push((text(c, "says"), ".given/looks/$name")) } }
+    }
 }
 fn Plan.paths_and_copies(p: Plan) -> Vec<str> { let all = p.paths(); for c in list(p.v, "copies") { all.push(text(c, "to")) }; all }
 fn Plan.paths(p: Plan) -> Vec<str> {
@@ -563,6 +582,7 @@ fn State.report(s: State, left: Vec<std.json.Value>, asked: u64, seconds: u64) -
     let about: Vec<(str, str)> = []
     let cannot: Vec<str> = s.nobody_checks()
     for c in s.cannot {
+        if is_look(c) { continue }
         let (from, piece) = (std.text.join(texts(c, "from"), " "), text(c, "piece"))
         if (about.any { a => a.0 == from && a.1 != piece }) { continue }
         about.push((from, piece))
@@ -582,8 +602,12 @@ fn State.report(s: State, left: Vec<std.json.Value>, asked: u64, seconds: u64) -
         for w in s.wanted { let c = called(s.root, w); tell("  - $c    to see how: diff $c .given/wanted/$w") }
         tell("To take mine: given take ${std.text.join(s.wanted.map { w => called(s.root, w) }, " ")}")
     }
+    if !s.idle.is_empty() { tell("\nNot shown, because the command for it says yes to an empty project too:\n  - ${std.text.join(s.idle, "\n  - ")}") }
     let look = list(s.spec, "to_look_at")
-    if !look.is_empty() { tell("\nOnly you can say if this is right:"); for l in look { tell("  - ${text(l, "says")}") } }
+    if !look.is_empty() {
+        let shots = s.shots.map { x => "{\"says\":${quoted(x.0)},\"shot\":${quoted(x.1)}}" }
+        note("looks", "[${std.text.join(look.map { l => "{\"says\":${quoted(text(l, "says"))}}" }, ",")}${std.text.join(shots.map { x => ",$x" }, "")}]", "\nOnly you can say if this is right:\n${std.text.join(look.map { l => "  - ${text(l, "says")}" }, "\n")}${if s.shots.is_empty() { "" } else { "\nHere you can see it:\n${std.text.join(s.shots.map { x => "  ${x.1}  ${x.0}" }, "\n")}" }}")
+    }
     if left.is_empty() && asked > 0 { std.sys.write_text("${s.root}/.given/took", "${seconds / 60 + 1}")? }
     tell("\n${if is_theirs(s.root) { "" } else { "The code is in out/. " }}To see the app: given run")
     if asked > 0 || seconds > 0 { tell("$asked questions to the AI, in ${seconds / 60} min ${seconds % 60} s.") }

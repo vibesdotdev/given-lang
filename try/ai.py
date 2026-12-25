@@ -35,7 +35,7 @@ if "Turn these files into one spec" in asked:
     first = "\"dropped\"" in asked  # asked again after leaving a line out
     pieces = [{"id": "main", "linked": LINKED, "kind": "command", "does": "links", "uses": ["hello"], "has_to": [{"says": "greets", "from": used["main.given"] if "Nothing comes from" in asked else used["main.given"][:-1]}], "outside": "hello NAME"},
               {"id": "hello", "kind": "command", "does": "greets", "uses": [], "has_to": [{"says": "says Hello, NAME" + (" shouting" if loud else ""), "from": used["hello.given"]}], "outside": "hello NAME prints Hello, NAME."}]
-    out({"app": "Hello", "pieces": pieces, "remembers": [], "always": [], "runs": {"development": [], "production": [], "checking": [], "code": [{"says": "every file has a last line that ends", "from": ["hello.given:3"]}], "secrets": []}, "programs": ["sh", "no-such-program"], "examples": [], "to_look_at": [{"says": "friendly", "piece": "hello", "from": used["hello.given"][:1]}], "chosen": ["nothing much"]})
+    out({"app": "Hello", "pieces": pieces, "remembers": [], "always": [], "runs": {"development": [], "production": [], "checking": [], "code": ([{"says": "It greets with printf.", "uses": True, "from": ["main.given:1"]}, {"says": "It is made with sh.", "uses": True, "from": ["main.given:1"]}] if "with printf" in asked else []) + [{"says": "every file has a last line that ends", "from": ["hello.given:3"]}], "secrets": []}, "programs": ["sh", "no-such-program"], "examples": [], "to_look_at": [{"says": "friendly", "piece": "hello", "from": used["hello.given"][:1]}], "chosen": ["nothing much"]})
 if "Below is a part of an app" in asked:
     note("notes")
     out("It says Hello, NAME.")
@@ -51,7 +51,7 @@ if "You lay out the project" in asked and "This app is there already" in asked:
 if "You lay out the project" in asked and "The app was built and tried" not in asked:
     note("layout")
     copies = [{"from": l, "to": l} for l in dict.fromkeys(LINKED) if l.endswith(".png")]
-    out('=== FILE plan.json\n' + json.dumps({"copies": copies, "setup": ["chmod +x hello"], "rests_on": ["hello"], "ports": [{"name": "WAITS", "likes": 47113}], "start": [{"name": "waits", "run": "echo started >> $GIVEN_DATA/starts; exec python3 -m http.server $PORT_WAITS --bind 127.0.0.1", "ready": "python3 -c 'import os, socket; socket.create_connection((\"127.0.0.1\", int(os.environ[\"PORT_WAITS\"])))'", "stop": ""}], "clean": "", "passes": [{"says": "every file has a last line that ends", "run": "[ -z \"$(tail -c1 say.sh)\" ] || { echo say.sh has no end; exit 1; }", "from": ["hello.given:3"]}], "places": [{"name": "hello", "at": "$GIVEN_ROOT/hello", "is": "a command"}], "opens": "hello", "owns": [{"piece": "hello", "files": [{"path": "say.sh", "has": "says it"}]}]}) + '\n=== FILE hello\n#!/bin/sh\n. "$(dirname "$0")/say.sh"\n=== END')
+    out('=== FILE plan.json\n' + json.dumps({"copies": copies, "setup": ["chmod +x hello"], "rests_on": ["hello"], "ports": [{"name": "WAITS", "likes": 47113}], "start": [{"name": "waits", "run": "echo started >> $GIVEN_DATA/starts; exec python3 -m http.server $PORT_WAITS --bind 127.0.0.1", "ready": "python3 -c 'import os, socket; socket.create_connection((\"127.0.0.1\", int(os.environ[\"PORT_WAITS\"])))'", "stop": ""}], "clean": "", "passes": ([{"says": "It greets with printf.", "uses": "true", "run": "grep -q printf say.sh || { echo printf is not used; exit 1; }"}, {"says": "It is made with sh.", "uses": True, "run": "true"}] if "with printf" in asked else []) + [{"says": "every file has a last line that ends", "run": "[ -z \"$(tail -c1 say.sh)\" ] || { echo say.sh has no end; exit 1; }", "from": ["hello.given:3"]}], "places": [{"name": "hello", "at": "$GIVEN_ROOT/hello", "is": "a command"}], "opens": "hello", "owns": [{"piece": "hello", "files": [{"path": "say.sh", "has": "says it"}]}]}) + '\n=== FILE hello\n#!/bin/sh\n. "$(dirname "$0")/say.sh"\n=== END')
 if "You write the tester" in asked:
     note("tester again" if "It doesn't do what it should" in asked else "tester")
     works = "It doesn't do what it should" in asked
@@ -60,6 +60,7 @@ time.sleep(float(os.environ.get("TRY_SLOWLY", 0)))
 run = json.load(open(os.environ["GIVEN_CHECKS"])); at = run["places"][0]["at"]; out = []
 for c in run["checks"]:
     r = {"id": c["id"], "ok": True}
+    if c.get("look"): r["shot"] = "shot 1.txt"; open(os.path.join(os.path.dirname(os.environ["GIVEN_RESULTS"]), r["shot"]), "w").write("Hello!")
     for s in c["steps"]:
         got = "yes" if os.environ.get("GIVEN_NOTHING") else subprocess.run([at] + s["run"], capture_output=True, text=True).stdout.strip()
         if s.get("prints") is not None and got != s["prints"]: r = {"id": c["id"], "ok": False, "step": s, "why": f"it said {got}"}; break
@@ -80,7 +81,7 @@ if "Write the checks for the piece" in asked:
     note("checks " + piece)
     if piece != "hello": out({"checks": [], "cannot": []})
     say = "HELLO, ANA" if loud else "Hello, Ana"
-    out({"checks": [{"id": "greets", "says": "Ana is greeted.", "from": ["hello.given:3"], "steps": [{"run": ["Ana"], "prints": say}]}, {"id": "cant-fail", "says": "It runs.", "from": ["hello.given:3"], "steps": [{"run": ["Ana"]}]}], "cannot": [{"says": "that it is quick", "from": ["hello.given:3"]}]})
+    out({"checks": [{"id": "greets", "says": "Ana is greeted.", "from": ["hello.given:3"], "steps": [{"run": ["Ana"], "prints": say}]}, {"id": "cant-fail", "says": "It runs.", "from": ["hello.given:3"], "steps": [{"run": ["Ana"]}]}], "looks": [{"id": "friendly", "says": "is it friendly", "from": ["hello.given:3"], "steps": [{"run": ["Ana"]}]}], "cannot": [{"says": "that it is quick", "from": ["hello.given:3"]}]})
 say = 'printf "Hello, %s\\n" "$1"' + (' | tr a-z A-Z' if loud else '')
 if "The app was built and tried" in asked:
     note("fix")

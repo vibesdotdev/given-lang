@@ -80,9 +80,10 @@ The same words always make the same spec. It is kept, so what didn't change isn'
 - The app is really started and used from outside, the way it will be used. So a check doesn't care what something is made with.
 - What uses it is a small program, the tester. An AI writes it for this app, with the tools that your Given names, or with what is on your computer. It doesn't see the code either. It gets the checks as data and answers with what it found, so one tester can be swapped for another.
 - The code itself can have to pass something too: a type check, a linter, tests that somebody wrote. You say it in your Given, the layout has a command for it, and Given only looks at whether that ended well. Without you saying so, there is none.
+- A library, a framework or a language that your files name is held to in the same way: a command shows that the code really uses it. That command is also tried in an empty folder, and when it says yes there, you are told that it shows nothing.
 - The commands that start and try the app run on your computer. You see them first and say yes, and again when they change. They only see ordinary variables such as `PATH`, and not your keys. If you want everything in a container, say so in your Given.
 - What fails goes back to the AI with what went wrong, and this goes round until it passes. After a few tries without getting closer it stops, and shows you what it can't get right.
-- What can't be checked, like "calm and roomy", is listed for you to look at. Given never says something was checked when it wasn't.
+- What can't be checked, like "calm and roomy", is listed for you to look at. Where there is something to see, you get a picture of it, in `.given/looks`. What is exact about how it looks, such as a colour, is checked like everything else. Given never says something was checked when it wasn't.
 
 ## 5. You get something that runs
 
@@ -171,6 +172,7 @@ With `--json`, every command writes one JSON object on each line, and nothing el
 | `{"asks": [{"at": "main.given:7", "what": "How many friends can come?"}]}` | what only the person can say, in the files or in other words |
 | `{"running": [{"name": "web", "at": "http://127.0.0.1:4310", "is": "a page", "opens": true}]}` | the app runs, and where. `opens` is where people start |
 | `{"checks": {"right": 12, "wrong": [{"says", "why", "from": ["main.given:7"], "shot": "a picture, when there is one"}]}}` | after the checks were tried |
+| `{"looks": [{"says", "shot": "a picture, when there is one"}]}` | what only a person can judge |
 | `{"end": "done"}` | always the last line: `done`, or `stopped` with a `why` |
 
 `given change 'words' --pointing-at 'what it was'` says, in plain words, what in the app somebody means. It is any text: a button, a line in a terminal, a moment in a game. Given hands it to the AI and doesn't look into it.
