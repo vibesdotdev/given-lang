@@ -16,7 +16,7 @@ So in Given itself:
 
 - No language, framework, database, container, browser, test tool, AI or service is needed, preferred, or known by name. Nothing is "the default".
 - Given never writes application code, and never does something with an app that would need to know what it is made of. It starts, tries and stops an app only with commands that came from one of the three.
-- The only program that Given starts by itself is the shell of the computer.
+- The only programs that Given starts by itself are the shell of the computer, and itself.
 - When one tool seems to be needed for everybody, that is a sign that a contract is missing: a few plain words on what goes in and what comes out, so that anything can do it. Given has the contract, and the tool stays outside.
 
 Before anything is added, the first question is which of the three it is. If it is none of them, it has to be about reading Given, the spec, asking an AI, comparing, or showing something to you. Otherwise it doesn't belong here. `blood test` holds the code to this.
