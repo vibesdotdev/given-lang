@@ -319,7 +319,7 @@ fn Running.try_checks(r: Running, t: Tester, checks: Vec<std.json.Value>, into: 
         std.sys.write_text("${r.at}/restart", "cd '${r.root}' && exec '${(std.sys.Fs.read_text("${r.root}/.given/program") ?? "").trim()}' restart\n")?
         vars.push("GIVEN_RESTART=${r.at}/restart")
     }
-    let x = ran_talking(shell(text(t.v, "run"), folder, .Some(vars), 1800), "${r.at}/logs/tester")?
+    let x = ran_talking(shell(text(t.v, "run"), folder, .Some(vars), 1800 + 10 * checks.len()), "${r.at}/logs/tester")?
     let v = json_in(std.sys.Fs.read_text("$dir/results.json") ?? "") ?? { fail NoTester { why: "It wrote no results that can be read. It said:\n${last(x.said, 5000)}" } }
     let got = list(v, "results").map { q => text(q, "id") }
     for c in checks { if !got.contains(text(c, "id")) { fail NoTester { why: "The check ${text(c, "id")} isn't in the results. It said:\n${last(x.said, 5000)}" } } }

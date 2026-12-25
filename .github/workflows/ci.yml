@@ -31,6 +31,7 @@ jobs:
         run: sudo apt-get update -q && sudo apt-get install -yq musl-dev
       - run: .github/build-binary.sh ${{ matrix.name }}
       - run: try/loop.sh dist/${{ matrix.name }}/given
+      - run: try/large.sh dist/${{ matrix.name }}/given
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: { name: 'given-${{ matrix.name }}', path: 'dist/given-${{ matrix.name }}.tar.gz', if-no-files-found: error }
 

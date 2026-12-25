@@ -15,11 +15,12 @@ const SPEC_HOW: str = r##"Turn these files into one spec, as JSON of this shape:
     "does": "one plain sentence",
     "made_with": "the languages and tools that count for this piece; what a file says counts for what it links to as well, and the nearest file wins",
     "uses": ["ids of the pieces it needs something from"],
+    "about": ["names of the things under \"remembers\" that it reads, shows or changes, also when another piece does that for it; when one of these is different, this piece is looked at again, and otherwise it isn't"],
     "linked": ["paths of the linked files that whoever writes this piece has to see, when the files link to any; a file that counts for everything, such as the look of the whole app, is in the piece whose file links to it and in all that it counts for"],
     "has_to": [{ "says": "one thing that has to be so, complete by itself", "from": ["path.given:line"] }],
     "outside": "exactly how others use this piece, see below"
   }],
-  "remembers": [{ "thing": "person", "has": [{ "name": "email", "is": "what kind of value", "rule": "what must be true of it, or empty" }], "from": ["data.given:3"] }],
+  "remembers": [{ "thing": "person", "has": [{ "name": "email", "is": "what kind of value", "rule": "what must be true of it, or empty" }], "made_by": ["id of the piece with which somebody who uses the app makes one or sets it, when there is one"], "from": ["data.given:3"] }],
   "always": [{ "says": "a rule for the whole app, or for every piece of a group", "for": ["piece ids"], "from": ["…"] }],
   "runs": {
     "development": [{ "says": "how it is run while it is being made, and with what", "from": ["…"] }],
@@ -60,30 +61,34 @@ If a sentence contradicts another, can be meant in ways that make a real differe
 
 Rewrite everything that you can put right yourself, in the author's own style and language, changing as little as you can. Ask only what only they can know. Most files need neither."##
 
-/// Everything that is wrong with a spec, as whoever has to put it right needs to hear it.
-fn wrong_with(spec: std.json.Value, files: Vec<Source>, links: Vec<Linked>) -> Vec<str> {
-    let out = wrong_with_links(spec, links)
-    if text(spec, "app").is_empty() { out.push("\"app\" has no name.") }
+const NOTHING_FROM: str = "Nothing comes from"
+const NO_OUTSIDE: str = "doesn't say in \"outside\""
+/// Everything that is wrong with a spec, as whoever has to put it right needs to hear it, and which piece that is about.
+fn wrong_by(spec: std.json.Value, files: Vec<Source>, links: Vec<Linked>) -> Vec<(str, str)> {
+    let out: Vec<(str, str)> = wrong_with_links(spec, links).map { w => ("", w.clone()) }
+    if text(spec, "app").is_empty() { out.push(("", "\"app\" has no name.")) }
     let ids: Vec<str> = []
     for p in list(spec, "pieces") {
         let id = text(p, "id")
-        if ids.contains(id) { out.push("There are two pieces $id.") }
+        if ids.contains(id) { out.push((id.clone(), "There are two pieces $id.")) }
         ids.push(id)
     }
-    for f in files { if !f.path.starts_with("plugins/") && !ids.contains(piece_of(f.path)) { out.push("There is no piece \"${piece_of(f.path)}\" for the file ${f.path}.") } }
-    for id in ids { if !(files.any { f => piece_of(f.path) == id }) { out.push("There is no file $id.given, so \"$id\" can't be a piece.") } }
+    for f in files { if !f.path.starts_with("plugins/") && !ids.contains(piece_of(f.path)) { out.push((piece_of(f.path), "There is no piece \"${piece_of(f.path)}\" for the file ${f.path}.")) } }
+    for id in ids { if !(files.any { f => piece_of(f.path) == id }) { out.push(("", "There is no file $id.given, so \"$id\" can't be a piece.")) } }
     for p in list(spec, "pieces") {
         let id = text(p, "id")
-        for u in texts(p, "uses") { if !ids.contains(u) { out.push("$id uses \"$u\", which is not a piece.") } }
-        if among(text(p, "kind"), "endpoint page component command") && text(p, "outside").is_empty() { out.push("$id doesn't say in \"outside\" how others use it.") }
-        for h in list(p, "has_to") { if text(h, "says").is_empty() { out.push("Something that $id has to do says nothing.") } }
+        for u in texts(p, "uses") { if !ids.contains(u) { out.push((id.clone(), "$id uses \"$u\", which is not a piece.")) } }
+        for t in texts(p, "about") { if !(list(spec, "remembers").any { r => text(r, "thing") == t }) { out.push((id.clone(), "$id has \"$t\" under \"about\", and there is no such thing under \"remembers\".")) } }
+        if among(text(p, "kind"), "endpoint page component command") && text(p, "outside").is_empty() { out.push((id.clone(), "$id $NO_OUTSIDE how others use it.")) }
+        for h in list(p, "has_to") { if text(h, "says").is_empty() { out.push((id.clone(), "Something that $id has to do says nothing.")) } }
     }
     let used: Vec<str> = []
     gather_from(spec, mut used)
-    for u in used { if !(files.any { f => u.starts_with("${f.path}:") }) { out.push("\"$u\" is no line of any file.") } }
-    for f in files { for l in f.sentences() { if !used.contains("${f.path}:${l.0}") { out.push("Nothing comes from ${f.path}:${l.0}, which says: ${l.1}") } } }
+    for u in used { if !(files.any { f => u.starts_with("${f.path}:") }) { out.push(("", "\"$u\" is no line of any file.")) } }
+    for f in files { for l in f.sentences() { if !used.contains("${f.path}:${l.0}") { out.push((piece_of(f.path), "$NOTHING_FROM ${f.path}:${l.0}, which says: ${l.1}")) } } }
     out
 }
+fn wrong_with(spec: std.json.Value, files: Vec<Source>, links: Vec<Linked>) -> Vec<str> { wrong_by(spec, files, links).map { w => w.1.clone() } }
 fn among(x: str, all: str) -> bool { all.split(" ").contains(x) }
 fn plain_name(s: str) -> bool {
     for b in std.bytes.of_str(s) { if !((b >= 'a' && b <= 'z') || (b >= '0' && b <= '9') || b == '-') { return false } }
@@ -101,21 +106,29 @@ priv fn gather_from(v: std.json.Value, mut out: Vec<str>) {
 pub struct Rewrite { file: str, line: u64, now: str, why: str }
 pub enum Reading { Spec { spec: std.json.Value }, Unclear { rewrites: Vec<Rewrite>, asks: Vec<(str, str)> } }
 
+fn unclear_in(v: std.json.Value) -> (Vec<Rewrite>, Vec<(str, str)>) {
+    (list(v, "rewrite").map { r => Rewrite { file: text(r, "file"), line: number(r, "line"), now: text(r, "now"), why: text(r, "why") } }, list(v, "ask").map { a => ("${text(a, "file")}:${text(a, "line")}", text(a, "question")) })
+}
+
 /// `was`: the spec from before and the files it was made of, so that what didn't change stays as it was. `there`: about the code of
 /// an app that was there first.
 fn make_spec(root: str, files: Vec<Source>, links: Vec<Linked>, was: Option<(std.json.Value, Vec<Source>)>, there: str, mut ai: Ai) -> Reading needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+    let was_large = if was is .Some(w) { is_large(w.0) } else { false }
+    if was_large || are_many(files) { return make_in_parts(root, files, links, was, there, mut ai)? }
     let all = std.text.join(files.map { f => f.numbered() }, "\n")
     let asks = "$SPEC_HOW\n\n$all${shown_to_ai(links)}$there"
     if was is .Some(w) {
         asks.push("\n\nThese files were built before, when they said this:\n\n${std.text.join(w.1.filter { o => !(files.any { f => f.path == o.path && f.text == o.text }) }.map { f => f.numbered() }, "\n")}\n\nAnd this was the spec then. Answer with the whole new spec. Whatever doesn't have to change because of what is different in the files stays the same to the letter, except for line numbers:\n${encoded(w.0)}")
+        let both = files.filter { f => !(w.1.any { o => o.path == f.path }) && (list(w.0, "pieces").any { p => text(p, "id") == piece_of(f.path) }) }
+        if !both.is_empty() { asks.push("\n\nTwo people changed these at the same time, and this spec may only have what one of them wanted: ${std.text.join(both.map { f => f.path.clone() }, ", ")}. So read them as if they were new.") }
     }
     let q = Question { to: "the spec", role: "spec", system: SPEC_SYSTEM.clone(), asks, pictures: pictures_in(root, links)? }
     for _i in 0..4 {
         let said = ai.ask(q)?
         let v = json_in(said) ?? { q.asks.push("\n\nYour last answer was no JSON that can be read. Answer again, with only the JSON."); continue }
         if has(v, "rewrite") || has(v, "ask") {
-            let rewrites = list(v, "rewrite").map { r => Rewrite { file: text(r, "file"), line: number(r, "line"), now: text(r, "now"), why: text(r, "why") } }
-            return .Unclear { rewrites, asks: list(v, "ask").map { a => ("${text(a, "file")}:${text(a, "line")}", text(a, "question")) } }
+            let (rewrites, asks) = unclear_in(v)
+            return .Unclear { rewrites, asks }
         }
         let wrong = wrong_with(v, files, links)
         if wrong.is_empty() { return .Spec { spec: with_links(v, links) } }

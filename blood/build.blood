@@ -33,8 +33,11 @@ priv fn outline(spec: std.json.Value) -> str {
 priv fn encoded_list(all: Vec<str>) -> str { quoted_list(all) }
 /// What the code of a piece rests on. When this is the same, its code is still right.
 priv fn rests_on(spec: std.json.Value, id: str) -> str {
-    let out = bare_at(spec, "remembers")
-    for p in list(spec, "pieces") { if text(p, "id") == id { out.push("${bare(p)}${marks_in(spec, .Some(texts(p, "linked")))}"); for u in texts(p, "uses") { for q in list(spec, "pieces") { if text(q, "id") == u { out.push(text(q, "outside")) } } } } }
+    let out = ""
+    for p in list(spec, "pieces") { if text(p, "id") == id {
+        // The things that it has to do with, or all of them when nobody said which.
+        if has(p, "about") { let about = texts(p, "about"); for t in list(spec, "remembers") { if about.contains(text(t, "thing")) { out.push(bare(t)) } } } else { out.push(bare_at(spec, "remembers")) }
+        out.push("${bare(p)}${marks_in(spec, .Some(texts(p, "linked")))}"); for u in texts(p, "uses") { for q in list(spec, "pieces") { if text(q, "id") == u { out.push(text(q, "outside")) } } } } }
     for k in ["always", "examples"] { for a in list(spec, k) { if texts(a, "for").contains(id) || text(a, "piece") == id { out.push(text(a, "says")) } } }
     out
 }
@@ -99,14 +102,14 @@ fn State.put(mut s: State, f: Source) -> bool needs { std.sys.Fs } fails { std.s
     }
     std.sys.Fs.make_dir_all(folder(to))?
     std.sys.write_text(to, f.text)?
-    s.wrote.insert(f.path.clone(), hash_of(f.text))
+    s.wrote.insert(f.path.clone(), marks_of(f.text))
     true
 }
 /// Changed by a person since it was written, or never written by an AI at all.
 fn State.is_yours(s: State, path: str) -> bool needs { std.sys.Fs } {
     let at = "${code_in(s.root)}/$path"
     let now = std.sys.Fs.read(at) ?? { return std.sys.Fs.exists(at) ?? true }
-    if s.wrote.lookup(path) is .Some(h) { h != hash_of_bytes(now) } else { true }
+    if s.wrote.lookup(path) is .Some(h) { !is_as_written(h, now) } else { true }
 }
 /// All the code there is, as it is now. When it was there before Given, only what an AI may read.
 fn State.code(s: State) -> Vec<Source> needs { std.sys.Fs } {
@@ -182,14 +185,16 @@ fn build(root: str, how: How) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Pro
     let since = std.sys.Clock.now()
     own_folder(root)?
     // When two people's work is put together, both marks stay. That is the mark of nothing, so what it was for is looked at again.
-    std.sys.write_text("$root/.given/.gitattributes", "from/** merge=union\nfailed/** merge=union\n")?
+    std.sys.write_text("$root/.given/.gitattributes", "from/** merge=union\nfailed/** merge=union\nshared merge=union\ntester merge=union\n")?
     std.sys.Fs.make_dir_all("$root/checks")?
     std.sys.write_text("$root/checks/.gitattributes", "pieces/** merge=union\n")?
     try { std.sys.Fs.remove_tree("$root/.given/wanted")? } catch { std.sys.IoError { .. } => {} }
     let files = read_all(root, "main.given")?
     let links = links_of(root, files)?
+    if put_together(root)? { tell("Git couldn't put the work of two people together by itself. What is mine I put together, and what both changed I look at again.") }
     let first = saved(root).is_none()
     let s = saved(root) ?? State { root: root.clone(), spec: .Null, tester: Tester { v: .Null, files: [] }, plan: Plan { v: .Null, shared: [] }, checks: [], cannot: [], files: [], wrote: Map.new<str, str>(), from: Map.new<str, str>(), failed: Map.new<str, str>() }
+    if !first { s.of_both()? }
     let old_files = s.files.clone()
     let same = !first && (s.from.lookup("spec") ?? "") == words_of(files, links.all)
     s.links = links.all.clone()
@@ -217,7 +222,7 @@ fn build(root: str, how: How) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Pro
         s.links = got.2.clone()
         s.from.insert("spec", words_of(s.files, s.links))
         let chosen = texts(s.spec, "chosen").filter { c => !known.contains(c) }
-        if !chosen.is_empty() { tell("You didn't say this, so I chose:\n  - ${std.text.join(chosen, "\n  - ")}") }
+        if !chosen.is_empty() { tell("You didn't say this, so I chose:\n  - ${a_few(chosen, "$root/.given/chosen.txt")?}") }
         let m = std.num.parse_u64((std.sys.Fs.read_text("$root/.given/took") ?? "").trim()) ?? 0
         if m > 0 { tell("The last build took about ${counted(m, "minute")}.") }
     } else { s.files = files }
@@ -229,7 +234,10 @@ fn build(root: str, how: How) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Pro
     let keep = !first && (s.from.lookup("plan") ?? "") == plan_from
     let keep_tester = !first && (s.from.lookup("tester") ?? "") == tester_from
     let firsts: Vec<Question> = []
-    let was_plan = if first { "" } else { "\n\nThe project is there already, laid out like this. Change only what has to change, and leave everything else as it is, to the letter:\n=== FILE plan.json\n${encoded(s.plan.v)}\n${std.text.join(s.plan.shared.map { f => "=== FILE ${f.path}\n${f.text}" }, "")}=== END" }
+    // Of a large layout only what is different is asked for.
+    let part = !first && !theirs && (is_large(s.spec) || s.plan.is_large())
+    let was_plan = if first { "" } else if part { "\n\nThe project is there already, laid out like this:\n=== FILE plan.json\n${encoded(s.plan.v)}\n${files_shown(s.plan.shared.map { f => (if both_in(f.text) > 0 { 0u64 } else { 1u64 }, f.clone()) }, 2 * ROOM)}\n\n$PLAN_PART" } else { "\n\nThe project is there already, laid out like this. Change only what has to change, and leave everything else as it is, to the letter:\n=== FILE plan.json\n${encoded(s.plan.v)}\n${std.text.join(s.plan.shared.map { f => "=== FILE ${f.path}\n${f.text}" }, "")}=== END" }
+    if (s.plan.shared.any { f => both_in(f.text) > 0 }) { was_plan.push(BOTH_THERE) }
     if theirs && !keep {
         if code.is_empty() { seen = readable(root)?; code = told(seen, mut ai)? }
         was_plan.push("\n\n$PLAN_THERE\n${if first { PLAN_FIRST } else { PLAN_LATER }}\n\n$code")
@@ -239,17 +247,17 @@ fn build(root: str, how: How) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Pro
     let tester_q = tester_question(s.spec, here, there)
     if !keep { tell("Laying out the project."); firsts.push(plan_q.clone()) }
     if !keep_tester { tell("Writing a small program that tries the app the way people will."); firsts.push(tester_q.clone()) }
-    let got = ai.ask_all(firsts)?
+    let got = ai.ask_seeing(mut firsts, s.spec, s.code())?
     if !keep {
         let (old_paths, knew) = (s.plan.paths_and_copies(), texts(s.plan.v, "chosen"))
-        s.plan = make_plan(s.spec, got[0], plan_q, if theirs && first { seen.files.map { f => f.path.clone() } } else { [] }, mut ai)?
+        s.plan = make_plan(s.spec, got[0], plan_q, if theirs && first { seen.files.map { f => f.path.clone() } } else { [] }, if part { .Some(s.plan.clone()) } else { .None }, s.code(), mut ai)?
         s.from.insert("plan", plan_from)
         if ai.s.approve.contains("layout") {
             tell(layout_shown(s.plan))
             if !agreed("Shall I write it like this?", "layout")? { fail Stopped { why: "No code was written. Say in the files how it should be made, and build again." } }
         }
         let more = texts(s.plan.v, "chosen").filter { c => !knew.contains(c) }
-        if !more.is_empty() { tell("How it is made, I chose:\n  - ${std.text.join(more, "\n  - ")}") }
+        if !more.is_empty() { tell("How it is made, I chose:\n  - ${a_few(more, "$root/.given/chosen-how.txt")?}") }
         // What nothing needs any more goes, unless a person changed it.
         let now = s.plan.paths_and_copies()
         for p in old_paths { if !now.contains(p) && s.wrote.contains(p) && !s.is_yours(p) { try { std.sys.Fs.remove("${code_in(root)}/$p")? } catch { std.sys.IoError { .. } => {} }; s.wrote.remove(p); () } }
@@ -262,39 +270,44 @@ fn build(root: str, how: How) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Pro
     }
 
     // Every piece that rests on something new is written, and its checks, all at the same time.
-    let writing: Vec<(str, Question)> = []
-    for q in piece_questions(root, s.spec, s.links, s.plan, s.code(), theirs)? {
-        let owns = ""
-        for o in list(s.plan.v, "owns") { if text(o, "piece") == q.0 { owns = bare(o) } }
-        let h = hash_of("${rests_on(s.spec, q.0)}$owns")
-        if (s.from.lookup("code/${q.0}") ?? "") == h { continue }
-        s.from.insert("code/${q.0}", h)
+    let to_write: Vec<str> = []
+    for o in list(s.plan.v, "owns") {
+        let id = text(o, "piece")
+        if list(o, "files").is_empty() { continue }
+        let h = hash_of("${rests_on(s.spec, id)}${bare(o)}")
+        if (s.from.lookup("code/$id") ?? "") == h { continue }
+        s.from.insert("code/$id", h)
         // Code that was there first is tried before anybody wants to change it.
         if theirs && first { continue }
-        writing.push(q.clone())
+        to_write.push(id)
     }
+    let writing = piece_questions(root, s.spec, s.links, s.plan, s.code(), theirs, to_write)?
     // The sentences that checks come from can be on other lines now.
     let old = s.checks.map { x => moved(x, old_files, s.files) }
     s.cannot = s.cannot.map { x => moved(x, old_files, s.files) }
     s.checks = []
-    let checking: Vec<(str, Question)> = []
-    for q in check_questions(s.spec, s.plan, s.tester, old, s.cannot) {
-        let h = hash_of(rests_on(s.spec, q.0))
-        if (s.from.lookup("checks/${q.0}") ?? "") == h { for c in old { if text(c, "piece") == q.0 { s.checks.push(c.clone()) } }; continue }
-        s.from.insert("checks/${q.0}", h)
-        s.cannot.retain { c => text(c, "piece") != q.0 || is_look(c) }
-        checking.push(q.clone())
+    let to_check: Vec<str> = []
+    for p in list(s.spec, "pieces") {
+        let id = text(p, "id")
+        let h = hash_of(rests_on(s.spec, id))
+        if (s.from.lookup("checks/$id") ?? "") == h { for c in old { if text(c, "piece") == id { s.checks.push(c.clone()) } }; continue }
+        to_check.push(id)
     }
-    if !writing.is_empty() { tell("Writing ${counted(writing.len(), "piece")}${if writing.len() > 1 { " at the same time" } else { "" }}: ${std.text.join(writing.map { w => w.0.clone() }, ", ")}.") }
+    let checking = check_questions(s.spec, s.plan, s.tester, old, s.cannot, to_check)
+    for q in checking {
+        s.from.insert("checks/${q.0}", hash_of(rests_on(s.spec, q.0)))
+        s.cannot.retain { c => text(c, "piece") != q.0 || is_look(c) }
+    }
+    if !writing.is_empty() { tell("Writing ${counted(writing.len(), "piece")}${if writing.len() > 1 { " at the same time" } else { "" }}: ${if writing.len() > 20 { named(writing.map { w => w.0.clone() }) } else { std.text.join(writing.map { w => w.0.clone() }, ", ") }}.") }
     if theirs && first { tell("Your code is there already, so none is written.") }
     if !checking.is_empty() { tell("Writing what to check, from what you said. Whoever does that never sees the code.") }
     let all = writing.map { w => w.1.clone() }
     all.append_move(checking.map { c => c.1.clone() })
-    let said = ai.ask_all(all)?
+    let said = ai.ask_seeing(mut all, s.spec, s.plan.shared)?
     // One that can't be used is asked for once more.
     let none: Vec<std.json.Value> = []
     let useless: Vec<u64> = []
-    for i in 0..all.len() { if (if i < writing.len() { files_in(said[i]).is_empty() } else { let c = none.clone(); checks_in("x", said[i], none, mut c).is_none() }) { useless.push(i); ai.forget(all[i]) } }
+    for i in 0..all.len() { if (if i < writing.len() { files_in(said[i]).is_empty() || is_cut(said[i]) } else { let c = none.clone(); checks_in("x", said[i], none, mut c).is_none() }) { useless.push(i); ai.forget(all[i]) } }
     let again = ai.ask_all(useless.map { i => all[i].clone() })?
     for k in 0..useless.len() { said[useless[k]] = again[k].clone() }
     for i in 0..writing.len() {
@@ -321,6 +334,12 @@ fn build(root: str, how: How) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Pro
     s.save()?
     if left.is_empty() { s.keep()?; () }
     s.report(left, ai.asked, (std.sys.Clock.now() - since) / 1000000000)?
+}
+/// What matters most is said first. Of a large app the rest is in a file.
+priv fn a_few(all: Vec<str>, at: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    if all.len() <= 25 { return std.text.join(all, "\n  - ") }
+    std.sys.write_text(at, "${std.text.join(all, "\n")}\n")?
+    "${std.text.join(all.slice(0, 20), "\n  - ")}\n  and ${all.len() - 20} more, in ${cut(at, at.find(".given/") ?? 0, at.len())}"
 }
 /// All the words of the Given files, as a short mark.
 fn words_of(files: Vec<Source>, links: Vec<Linked>) -> str {
@@ -412,14 +431,16 @@ fn State.judge(mut s: State, claims: Vec<(str, str)>, mut ai: Ai) needs { std.sy
         if n == reasons.len() { reasons.push(c.1.clone()) }
         shown.push("${encoded(x)}\nAgainst it: ${if n + 1 == reasons.len() { c.1.clone() } else { "the same as above: ${cut(c.1, 0, 80)}…" }}")
     } } }
+    let large = is_large(s.spec)
     let i: u64 = 0
     while i < shown.len() {
         let some: Vec<str> = []
-        while i < shown.len() && some.len() < 20 { some.push(shown[i].clone()); i += 1 }
-        qs.push(Question { to: "the checks", role: "checks", system: CHECK_SYSTEM.clone(), asks: "$JUDGE_HOW\n\nHow checks are written:\n$CHECK_HOW\n\nThe steps:\n${text(s.tester.v, "steps")}\n\nThe spec:\n${encoded(s.spec)}\n\nThe checks, and what is said against them:\n\n${std.text.join(some, "\n\n")}" })
+        let about: Vec<str> = []
+        while i < shown.len() && some.len() < (if large { 8u64 } else { 20u64 }) { some.push(shown[i].clone()); for c in s.checks { if text(c, "id") == ids[i] { about.push(text(c, "piece")) } }; i += 1 }
+        qs.push(Question { to: "the checks", role: "checks", system: CHECK_SYSTEM.clone(), asks: "$JUDGE_HOW\n\nHow checks are written:\n$CHECK_HOW\n\nThe steps:\n${text(s.tester.v, "steps")}\n\nThe spec:\n${seen_from(s.spec, about)}\n\nThe checks, and what is said against them:\n\n${std.text.join(some, "\n\n")}" })
     }
     let tester: Vec<str> = []
-    for said in ai.ask_all(qs)? {
+    for said in ai.ask_seeing(mut qs, s.spec, [])? {
         let v = json_in(said) ?? continue
         if !text(v, "tester").is_empty() { tester.push(text(v, "tester")) }
         for a in list(v, "answers") {
@@ -456,7 +477,7 @@ fn State.tried(mut s: State, r: Running, checks: Vec<std.json.Value>, nothing: b
 }
 fn State.fix_tester(mut s: State, why: str, mut ai: Ai) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     let files = std.text.join(s.tester.files.map { f => "=== FILE ${f.path}\n${f.text}" }, "")
-    let said = ai.ask(Question { to: "the tester", role: "tester", system: CODE_SYSTEM.clone(), asks: "$TESTER_HOW\n\nThis computer:\n${this_computer(s.spec)?}\n\nThe spec:\n${encoded(s.spec)}\n\nThis is the tester as it is:\n=== FILE tester.json\n${encoded(s.tester.v)}\n$files=== END\n\nIt doesn't do what it should:\n$why\n\nPut that right, and answer with tester.json and all files again. The steps stay as they are described, because the checks are written already." })?
+    let said = ai.ask(Question { to: "the tester", role: "tester", system: CODE_SYSTEM.clone(), asks: "$TESTER_HOW\n\nThis computer:\n${this_computer(s.spec)?}\n\nThe spec:\n${seen_over(s.spec)}\n\nThis is the tester as it is:\n=== FILE tester.json\n${encoded(s.tester.v)}\n$files=== END\n\nIt doesn't do what it should:\n$why\n\nPut that right, and answer with tester.json and all files again. The steps stay as they are described, because the checks are written already." })?
     s.new_tester(said)?
 }
 fn State.new_tester(mut s: State, said: str) needs { std.sys.Fs } fails { Stopped, std.sys.IoError } {
@@ -537,17 +558,20 @@ fn State.until_right(mut s: State, r: Running, how: How, mut ai: Ai) -> Vec<std.
             return failed
         }
         tell(if is_theirs(s.root) { "Finding out why." } else { "Putting that right." })
-        let about: Vec<str> = []
-        for c in s.checks { if (failed.any { x => text(x, "id") == text(c, "id") }) { about.push(text(c, "piece")) } }
         let (plan_was, checks_were) = (encoded(s.plan.v), std.text.join(s.checks.map { c => s.mark(c) }, " "))
-        let said = ai.ask(Question { to: "what went wrong", role: "fix", system: CODE_SYSTEM.clone(), asks: "$FIX_HOW${if is_theirs(s.root) { FIX_THERE } else { "" }}\n\n$FILES_HOW\n\n$PLAN_HOW\n\nThe spec:\n${encoded(s.spec)}\n\nThe layout:\n${encoded(s.plan.v)}\n\nThe code:\n${s.code_for(about)}${shown_to_ai(s.links.filter { l => about.any { p => linked_for(s.spec, p, s.links).any { x => x.path == l.path } } })}\n\nWhat went wrong:\n$trouble$before" })?
+        let qs = s.fix_questions(failed, trouble, r.logs(5000), before)
         let claims: Vec<(str, str)> = []
         let changed: Vec<str> = []
-        for f in files_in(said) {
+        for said in ai.ask_seeing(mut qs, s.spec, s.code())? {
+            let some = files_in(said)
+            // Two who changed the same file at the same time didn't know of each other. The second one comes back the next time.
+            if qs.len() > 1 && (is_cut(said) || (some.any { f => changed.contains(f.path) })) { continue }
+        for f in some {
             if f.path == "wrong-checks.json" { if json_in(f.text) is .Some(v) { for w in list(v, "wrong") { claims.push((text(w, "id"), text(w, "why"))) } }; continue }
-            if f.path == "plan.json" { if json_in(f.text) is .Some(v) { let p = Plan { v, shared: s.plan.shared.clone() }; if wrong_with_plan(p, s.spec).is_empty() { r.stop()?; s.plan = p; r = running(s.root, s.plan.v, true)?; if !s.allowed(how)? { fail Stopped { why: "Those commands were not run, so I stopped here. Build again to go on." } } } }; continue }
+            if f.path == "plan.json" { if json_in(f.text) is .Some(v) { let p = Plan { v, shared: s.plan.shared.clone() }; if is_large(s.spec) { p = s.plan.changed(Plan { v: p.v.clone(), shared: [] }, s.spec) }; if wrong_with_plan(p, s.spec).is_empty() { r.stop()?; s.plan = p; r = running(s.root, s.plan.v, true)?; if !s.allowed(how)? { fail Stopped { why: "Those commands were not run, so I stopped here. Build again to go on." } } } }; continue }
             if !safe_path(f.path) { continue }
             if s.put(f)? { changed.push(f.path.clone()) }
+        }
         }
         if !claims.is_empty() { s.judge(claims, mut ai)? }
         before = "\n\nThe last time something went wrong, these files were changed: ${std.text.join(changed, ", ")}. That was not enough."
@@ -559,7 +583,7 @@ fn State.until_right(mut s: State, r: Running, how: How, mut ai: Ai) -> Vec<std.
 }
 /// How many things are tried: the checks, and what the code has to pass.
 fn State.all(s: State) -> u64 { s.checks.len() + list(s.plan.v, "passes").len() }
-priv fn State.failure_said(s: State, x: std.json.Value) -> str {
+fn State.failure_said(s: State, x: std.json.Value) -> str {
     if has(x, "run") { return "THE CODE HAS TO PASS: ${text(x, "says")}\nThis was run: ${text(x, "run")}\nIt said:\n${text(x, "why")}" }
     let says = ""
     for c in s.checks { if text(c, "id") == text(x, "id") { says = "${text(c, "says")}\nThe whole check: ${encoded(c)}" } }
@@ -617,6 +641,12 @@ fn State.report(s: State, left: Vec<std.json.Value>, asked: u64, seconds: u64) -
     if left.is_empty() { 0 } else { 1 }
 }
 
+test "a piece that says what it is about isn't looked at again because of something else" {
+    let read = "{\"pieces\":[{\"id\":\"a\",\"about\":[\"boat\"]},{\"id\":\"b\"}],\"remembers\":[{\"thing\":\"boat\"},{\"thing\":\"NAME\"}]}"
+    let one = json_in(read.replace("NAME", "owner")) ?? .Null
+    let two = json_in(read.replace("NAME", "person")) ?? .Null
+    assert rests_on(one, "a") == rests_on(two, "a") && rests_on(one, "b") != rests_on(two, "b")
+}
 test "a line that only moved changes nothing" {
     let a = json_in("{\"says\":\"x\",\"from\":[\"a.given:1\"]}")
     let b = json_in("{\"says\":\"x\",\"from\":[\"a.given:9\"]}")

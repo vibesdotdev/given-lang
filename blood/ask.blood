@@ -93,12 +93,14 @@ const NO_AI: str = "Given needs an AI, and you haven't said which one. Any comma
 /// So many at the same time, unless the settings say otherwise.
 const AT_ONCE: u64 = 16
 
+/// One that is being asked now.
+struct Asked { i: u64, by: Named, k: str, pid: str }
 /// Asks all of these at the same time, and gives the answers in the same order. Each is kept as soon as it is there, and only
 /// when the command ended well: what an AI says about its own trouble is no answer. Where there are several AIs for something,
 /// one that gives no answers is left out, and the others take over.
 fn Ai.ask_all(mut ai: Ai, all: Vec<Question>) -> Vec<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
-    let at = "${ai.root}/.given/answers"
-    std.sys.Fs.make_dir_all(at)?
+    std.sys.Fs.make_dir_all("${ai.root}/.given/answers")?
+    let at = std.sys.Fs.resolve("${ai.root}/.given/answers")?
     let who = all.map { q => ai.members(q) }
     let here = std.sys.Fs.resolve(".")?
     let spread = all.map { q => ai.s.who(q.role).spread }
@@ -114,15 +116,19 @@ fn Ai.ask_all(mut ai: Ai, all: Vec<Question>) -> Vec<str> needs { std.sys.Env, s
     let of = left.len()
     let done: u64 = 0
     let minutes: u64 = 0
+    let ticks: u64 = 0
     for turn in 0..3 {
         // Who gave no answer to what.
         let not_by = all.map { _q => "" }
         let failed: Vec<u64> = []
         let out_: Vec<str> = []
         let why = ""
-        while !left.is_empty() {
-            // Everyone gets as many as they can have at the same time.
-            let some: Vec<(u64, Named)> = []
+        let told: Vec<str> = []
+        // Everybody has as many as they can have, and gets the next one as soon as one is answered.
+        let children = Vec.new_linear<std.sys.IoChild>()
+        let running: Vec<Asked> = []
+        let good: Vec<str> = []
+        while !left.is_empty() || !running.is_empty() {
             let later: Vec<u64> = []
             for i in left {
                 let free = who[i].filter { a => !out_.contains(a.name) && !not_by[i].contains(" ${a.name} ") }
@@ -131,73 +137,69 @@ fn Ai.ask_all(mut ai: Ai, all: Vec<Question>) -> Vec<str> needs { std.sys.Env, s
                 let best: u64 = 1000001
                 for a in free {
                     let has: u64 = 0
-                    for x in some { if x.1.name == a.name { has += 1 } }
+                    for x in running { if x.by.name == a.name { has += 1 } }
                     // The one that is the least busy.
                     let busy = has * 1000 / a.at_once
                     if has < a.at_once && busy < best { got = .Some(a.clone()); best = busy }
                     if !spread[i] { break }
                 }
-                if got is .Some(a) { some.push((i, a)) } else { later.push(i) }
+                let a = got ?? { later.push(i); continue }
+                let k = key(a.is(), all[i])
+                // An answer is kept by the command itself when it ended well, so it is there also when Given is gone by then.
+                let c = shell("( ${a.runs(here, all[i].pictures)}\n) < ${in_quotes("$at/$k.asked")} && [ -s ${in_quotes("$at/$k.said")} ] && mv ${in_quotes("$at/$k.said")} ${in_quotes("$at/$k")}", std.sys.temp_dir(), .None, 1800)
+                let options = std.sys.SpawnOptions { stdin: .Null, stdout: .File { path: "$at/$k.said" }, stderr: .File { path: "$at/$k.err" }, own_group: true, reset_sigpipe: true }
+                try {
+                    std.sys.write_text("$at/$k.asked", a.hears(all[i]))?
+                    let child = std.sys.spawn_io(c, options)?
+                    running.push(Asked { i, by: a.clone(), k, pid: "${child.pid()}" })
+                    children.push_linear(move child)
+                } catch { std.sys.IoError { .. } => { failed.push(i); why = "I can't start: ${a.command}" } }
             }
             left = later
-            if some.is_empty() { break }
-            for x in some { std.sys.write_text("$at/${key(x.1.is(), all[x.0])}.asked", x.1.hears(all[x.0]))? }
-            let children = Vec.new_linear<std.sys.IoChild>()
-            let pids: Vec<str> = []
-            let started: Vec<(u64, Named)> = []
-            let not: Vec<(u64, Named)> = []
-            for x in some {
-                let (i, a) = x.clone()
-                let k = key(a.is(), all[i])
-                let c = shell(a.runs(here, all[i].pictures), std.sys.temp_dir(), .None, 1800)
-                let options = std.sys.SpawnOptions { stdin: .Pipe, stdout: .File { path: "$at/$k.said" }, stderr: .File { path: "$at/$k.err" }, own_group: true, reset_sigpipe: true }
-                try {
-                    let child = std.sys.spawn_io(c, options)?
-                    pids.push("${child.pid()}")
-                    try { child.write_all(std.bytes.of_str(std.sys.Fs.read_text("$at/$k.asked") ?? ""))? } catch { _ => {} }
-                    child.close_stdin()
-                    children.push_linear(move child)
-                    started.push((i, a.clone()))
-                } catch { std.sys.IoError { .. } => { not.push((i, a.clone())); why = "I can't start: ${a.command}" } }
-            }
             // Whoever stops Given stops these too.
-            try { std.sys.write_text("${ai.root}/.given/asking", std.text.join(pids, "\n"))? } catch { std.sys.IoError { .. } => {} }
-            let n: u64 = 0
-            Vec.drain_with(move children) { move child => {
-                let (i, a) = started[n].clone()
-                let k = key(a.is(), all[i])
-                n += 1
+            try { std.sys.write_text("${ai.root}/.given/asking", std.text.join(running.map { x => x.pid.clone() }, "\n"))? } catch { std.sys.IoError { .. } => {} }
+            let some_end = false
+            while !some_end && !running.is_empty() {
+                let still = Vec.new_linear<std.sys.IoChild>()
+                let on: Vec<Asked> = []
+                let n: u64 = 0
+                Vec.drain_with(move children) { move child =>
+                    let x = running[n].clone()
+                    n += 1
+                    let wait: u64 = if n == 1 { 200000000 } else { 1 }
+                    let ended = try { child.wait_within(wait)?.is_some() } catch { std.sys.IoError { .. } => true }
+                    if !ended { on.push(x); still.push_linear(move child); return }
+                    some_end = true
+                    let ok = try { std.sys.IoChild.close_exit(move child)? == std.sys.Exit.Code { code: 0 } } catch { std.sys.IoError { .. } => false }
+                    let (i, a, k) = (x.i, x.by.clone(), x.k.clone())
+                    if ok && (std.sys.Fs.exists("$at/$k") ?? false) {
+                        where_[i] = k
+                        good.push(a.name.clone())
+                        ai.asked += 1
+                        done += 1
+                        if of > 2 { tell("  $done/$of  ${all[i].to}") }
+                        return
+                    }
+                    let (said, e) = (std.sys.Fs.read_text("$at/$k.said") ?? "", std.sys.Fs.read_text("$at/$k.err") ?? "")
+                    why = "The AI gave no answer about ${all[i].to}. ${if e.trim().is_empty() && said.trim().is_empty() { "It said nothing." } else { "Its command ended with an error: ${last("$said\n$e".trim(), 600)}" }}"
+                    not_by[i].push(" ${a.name} ")
+                    // One that answered nothing until now won't answer the rest either. If there is somebody else, they are asked right away.
+                    if !good.contains(a.name) && !out_.contains(a.name) && (not_by.filter { b => b.contains(" ${a.name} ") }.len() >= 3 || !(running.any { y => y.by.name == a.name && y.i != i })) { out_.push(a.name.clone()) }
+                    let others = who[i].filter { b => !out_.contains(b.name) && !not_by[i].contains(" ${b.name} ") }
+                    if others.is_empty() { failed.push(i) } else {
+                        left.push(i)
+                        if !told.contains(a.name) { told.push(a.name.clone()); tell("  \"${a.name}\" gave no answer, so I ask ${std.text.join(others.map { b => "\"${b.name}\"" }, " or ")}. ${last(why, 300)}") }
+                    }
+                }
+                children = move still
+                running = on
                 // Whoever waits sees that it goes on.
-                try { while child.wait_within(60000000000)? is .None && minutes < 60 { minutes += 1; tell("  still at it, ${counted(minutes, "minute")} so far") } } catch { std.sys.IoError { .. } => {} }
-                let ok = try { std.sys.IoChild.close_exit(move child)? == std.sys.Exit.Code { code: 0 } } catch { std.sys.IoError { .. } => false }
-                let said = std.sys.Fs.read_text("$at/$k.said") ?? ""
-                if ok && !said.trim().is_empty() {
-                    try { std.sys.Fs.rename("$at/$k.said", "$at/$k")?; where_[i] = k } catch { std.sys.IoError { .. } => not.push((i, a.clone())) }
-                    ai.asked += 1
-                    done += 1
-                    if of > 2 { tell("  $done/$of  ${all[i].to}") }
-                } else {
-                    not.push((i, a.clone()))
-                    let e = std.sys.Fs.read_text("$at/$k.err") ?? ""
-                    why = "The AI gave no answer about ${all[i].to}. ${if ok { "It said nothing." } else { "Its command ended with an error: ${last("$said\n$e".trim(), 600)}" }}"
-                }
-            } }
-            std.sys.write_text("${ai.root}/.given/asking", "")?
-            // One that answered nothing now won't answer the rest either. If there is somebody else, they are asked right away.
-            let asked_now = some.map { x => x.1.name.clone() }
-            for a in asked_now { if !out_.contains(a) && !(some.any { x => x.1.name == a && !(not.any { y => y.0 == x.0 }) }) { out_.push(a.clone()) } }
-            let told: Vec<str> = []
-            for x in not {
-                not_by[x.0].push(" ${x.1.name} ")
-                let others = who[x.0].filter { a => !out_.contains(a.name) && !not_by[x.0].contains(" ${a.name} ") }
-                if others.is_empty() { failed.push(x.0) } else {
-                    left.push(x.0)
-                    if !told.contains(x.1.name) { told.push(x.1.name.clone()); tell("  \"${x.1.name}\" gave no answer, so I ask ${std.text.join(others.map { a => "\"${a.name}\"" }, " or ")}. ${last(why, 300)}") }
-                }
+                if !some_end { ticks += 1 }
+                if ticks / 300 > minutes { minutes = ticks / 300; tell("  still at it, ${counted(minutes, "minute")} so far") }
             }
-            // When not one of them could be answered, the others won't be either.
-            if !not.is_empty() && left.is_empty() && done == 0 { fail Stopped { why } }
         }
+        Vec.drain_with(move children) { move child => std.sys.IoChild.abort(move child) }
+        try { std.sys.write_text("${ai.root}/.given/asking", "")? } catch { std.sys.IoError { .. } => {} }
         if failed.is_empty() { break }
         if turn == 2 || done == 0 { fail Stopped { why: "$why\nWhat was answered is kept, so building again goes on from here." } }
         tell("  ${counted(failed.len(), "question")} got no answer. Asking again in ${20 * (turn + 1)} seconds.")
@@ -227,6 +229,8 @@ fn files_in(answer: str) -> Vec<Source> {
     }
     out
 }
+/// An answer with files in it that ends before its end, as happens when it is longer than an AI can write.
+fn is_cut(answer: str) -> bool { !(answer.split("\n").any { l => l.trim() == "=== END" }) }
 test "the files in an answer, whatever is said around them" {
     let all = files_in("Sure!\n=== FILE a/b.ts\nlet x = 1\n\n=== FILE c.json\n{}\n=== END\nDone.")
     assert all.len() == 2

@@ -9,7 +9,7 @@ struct Linked { path: str, kind: str, text: str, mark: str }
 struct Links { all: Vec<Linked>, notes: Vec<str> }
 
 /// "./sketch.png" and "../brand/" in this file, as paths from the folder of main.given. What isn't there may only be an example.
-priv fn other_links_in(s: Source) -> Vec<str> {
+fn other_links_in(s: Source) -> Vec<str> {
     let out: Vec<str> = []
     let b = std.bytes.of_str(s.text)
     let i: u64 = 0
