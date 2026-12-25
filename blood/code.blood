@@ -28,7 +28,7 @@ Answer with these files:
     "ready": "a command that ends well once it can be used, tried again every second",
     "stop": "a command that ends what stopping the first one doesn't, or empty"
   }],
-  "clean": "a command that removes everything that was saved outside $GIVEN_DATA, or empty; used only on what was made for checking",
+  "clean": "a command that removes what was made for checking outside $GIVEN_DATA, such as a container; only things that have $GIVEN_NAME in their name, never a file that a person could have saved; most often empty",
   "passes": [{ "says": "what the code has to pass, one for each that the spec has under runs.code, and none that it hasn't", "run": "a command that ends well when it does, and otherwise says what is wrong; it changes nothing", "from": ["the lines it comes from, as in the spec"] }],
   "places": [{ "name": "server", "at": "http://localhost:$PORT_SERVER", "is": "how it is used: a web page, an HTTP address, a command, or whatever it is" }],
   "opens": "the name of the place that a person starts with, or empty",
@@ -75,6 +75,7 @@ fn wrong_with_plan(p: Plan, spec: std.json.Value) -> Vec<str> {
     for x in list(p.v, "passes") { if text(x, "run").is_empty() { out.push("\"${text(x, "says")}\" in \"passes\" has no \"run\".") } }
     if named.is_empty() { out.push("plan.json has no \"places\", so nobody knows where to use the app.") }
     for x in list(p.v, "places") { if text(x, "at").is_empty() { out.push("The place ${text(x, "name")} has no \"at\".") } }
+    if !text(p.v, "clean").is_empty() && !text(p.v, "clean").contains("GIVEN_NAME") { out.push("\"clean\" removes something without $$GIVEN_NAME in its name. That could be what a person saved.") }
     for x in list(p.v, "ports") { if !port_name(text(x, "name")) { out.push("A port is called \"${text(x, "name")}\". It can have only capital letters, digits and _.") } }
     let names: Vec<str> = []
     for x in list(p.v, "start") {
