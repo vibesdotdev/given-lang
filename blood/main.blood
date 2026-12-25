@@ -76,7 +76,6 @@ fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Proce
         "answer-over-acp" => { answer_over_acp(words[1], words[2], words.slice(3, words.len()))?; return 0 }
         // For computer.blood, hold.blood and mcp.blood, on Windows.
         "pass-on" => { pass_on()?; return 0 }
-        "under" => return under(words[1], words.slice(2, words.len()))?
         "stay-with" => stay_with(words[1], words[2])?
         "stop-after" => { stop_after(words[1])?; return 0 }
         // For the tester, which can't do this itself.

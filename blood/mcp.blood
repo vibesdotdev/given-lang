@@ -58,7 +58,7 @@ priv fn Call.key(c: Call) -> str { "${c.name} ${encoded(c.args)}" }
 
 /// `asks`: what a client could that began with a hello. `cancelled` and `reply` are what came in the meantime.
 /// `input`: on Windows, a second Given that passes on what the client says, because there only that can be waited for with a limit.
-struct Server { root: str, waits: u64, poller: std.sys.Poller, input: Option<std.sys.IoChild> = .None, lock: str = "", buffer: std.bytes.Bytes, gone: bool = false, asks: bool = false, cancelled: str = "", reply: std.json.Value = .Null, count: u64 = 0 }
+struct Server { root: str, waits: u64, poller: std.sys.Poller, input: Option<std.sys.IoChild> = .None, buffer: std.bytes.Bytes, gone: bool = false, asks: bool = false, cancelled: str = "", reply: std.json.Value = .Null, count: u64 = 0 }
 
 /// What is at work for a call. `with_it`: the call still waits for its answer. `since`: when the client first called. `alone`: since when nobody waits.
 struct Job { call: Call, folder: str, with_it: bool = true, since: u64, news: u64, alone: u64 = 0, n: u64 = 0, latest: str = "", takes: str = "", kept: Vec<str> = [], shown: str = "", asked: str = "", number: str = "", change: std.json.Value = .Null, shots: Vec<(str, str)> = [], question: str = "", about: str = "", at: str = "", suggest: Vec<str> = [], state: str = "", rounds: u64 = 0, said_yes: bool = false, nobody: str = "", refused: bool = false, ended: std.json.Value = .Null }
@@ -69,11 +69,9 @@ fn mcp(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, 
     for i in 1..words.len() { if words[i - 1] == "--wait" { waits = std.num.parse_u64(words[i]) ?? { fail Stopped { why: "--wait is a number of seconds." } } } else if words[i] != "--wait" { folder = words[i].clone() } }
     let root = whole_path(folder) ?? { fail Stopped { why: "There is no folder $folder." } }
     let poller = std.sys.Poll.open()?
-    // As long as this is held, the server is there. See "under".
-    let lock = "${slashes(std.sys.temp_dir())}/given-mcp-${std.sys.Fs.temp_seed("given").0}"
-    if on_windows() { let _ = held_for_good(lock)? } else { std.sys.Poll.register(mut poller, 0, std.sys.Token { raw: 1 }, std.sys.Interest.of(.Readable))? }
+    if !on_windows() { std.sys.Poll.register(mut poller, 0, std.sys.Token { raw: 1 }, std.sys.Interest.of(.Readable))? }
     let input: Option<std.sys.IoChild> = if on_windows() { .Some(std.sys.spawn_io(own(["pass-on"], "", .None)?, std.sys.SpawnOptions { stdin: .Inherit, stdout: .Capture, stderr: .Null, own_group: true, reset_sigpipe: true })?) } else { .None }
-    let s = Server { root, waits, poller, buffer: std.bytes.Bytes.new(), input: move input, lock }
+    let s = Server { root, waits, poller, buffer: std.bytes.Bytes.new(), input: move input }
     let bad: Option<std.sys.IoError> = try { s.serve()?; .None } catch { std.sys.IoError { kind, path } => .Some(std.sys.IoError { kind, path }) }
     let Server { input, .. } = move s
     match move input { .Some(c) => std.sys.IoChild.abort(move c), .None => {} }
@@ -85,18 +83,6 @@ fn pass_on() -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
     let heard = std.bytes.Bytes.new()
     while std.sys.Stdio.read_in(mut heard)? > 0 { std.sys.Stdio.write_out(heard.view_of())?; heard.consume(heard.len()) }
     0
-}
-/// On Windows: does `words` in this folder for a server, and ends it with all that it started when the server is gone.
-fn under(lock: str, words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Net, std.sys.Random } fails { Stopped, std.sys.IoError } {
-    let all = words.clone()
-    all.push("--json")
-    let child = std.sys.spawn_io(own(all, "", .None)?, std.sys.SpawnOptions { stdin: .Inherit, stdout: .Inherit, stderr: .Inherit, own_group: false, reset_sigpipe: true })?
-    let there = true
-    try { while there && child.wait_within(500000000)? is .None { there = is_held_by_one(lock) } } catch { std.sys.IoError { .. } => {} }
-    if there { return if (std.sys.IoChild.close_exit(move child)? == std.sys.Exit.Code { code: 0 }) { 0 } else { 1 } }
-    std.sys.IoChild.abort(move child)
-    stop_after(whole_path(".")?)?
-    1
 }
 priv fn Server.serve(mut s: Server) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Poll, std.sys.Random, std.sys.Net } fails { std.sys.IoError } {
     let next: Option<Call> = .None
@@ -254,9 +240,10 @@ priv fn Server.work(mut s: Server, call: Call) -> Option<Call> needs { std.sys.E
     let j = Job { call: call.clone(), folder: folder.clone(), since: s.time(), news: s.time() }
     s.cancelled = ""
     let script = CHILD.replace("AFTER", if call.name == "run" { "exec \"$$exe\" stop" } else { "true" }).replace("exec \"$$exe\" WORDS", "cd ${in_quotes(folder)} && exec \"$$exe\" ${words_of_call(call)}")
+    // On Windows all of a group ends with this program, so nobody has to wait for that.
     let c = shell(script, s.root, .None, 0)
-    if on_windows() { let words: Vec<str> = ["under", s.lock.clone(), call.name.clone()]; words.append_move(words_after(call)); c = own(words, folder, .None)? }
-    let child = std.sys.spawn_io(c, std.sys.SpawnOptions { stdin: .Pipe, stdout: .Capture, stderr: .Inherit, own_group: !on_windows(), reset_sigpipe: true })?
+    if on_windows() { let words: Vec<str> = [call.name.clone()]; words.append_move(words_after(call)); words.push("--json"); c = own(words, folder, .None)? }
+    let child = std.sys.spawn_io(c, std.sys.SpawnOptions { stdin: .Pipe, stdout: .Capture, stderr: .Inherit, own_group: true, reset_sigpipe: true })?
     let went = try { s.at_work(mut j, mut child)? } catch { e => { s.end(j, move child)?; fail e } }
     if went.early { s.end(j, move child)? } else if on_windows() {
         // An app that was started goes on.
