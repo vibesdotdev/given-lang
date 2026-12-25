@@ -13,8 +13,10 @@ case "$(uname)" in
 esac
 trap 'cd /; rm -rf "$at"' EXIT; cd "$at"
 # Every program that runs, with its number and its words.
-programs() { if [ -n "$windows" ]; then powershell -NoProfile -Command 'Get-CimInstance Win32_Process | % { "$($_.ProcessId) $($_.CommandLine)" }' | tr -d '\r'; else ps -eo pid=,args=; fi | grep -v grep; }
-runs() { if [ -n "$windows" ]; then programs | grep -q "^$1 "; else ps -o stat= -g "$1" | grep -qv '^ *Z'; fi; }
+programs() { if [ -n "$windows" ]; then powershell -NoProfile -Command 'Get-CimInstance Win32_Process | % { "$($_.ProcessId) $($_.CreationDate.Ticks) $($_.CommandLine)" }' | tr -d '\r'; else ps -eo pid=,args=; fi | grep -v grep; }
+# Windows soon gives a number to somebody else, so there it is looked up what is running, before asking if it still is.
+known() { [ -z "$windows" ] || programs | grep "^$1 " > "$at/known-$1" || no "$1 does not run at all"; }
+runs() { if [ -n "$windows" ]; then programs | grep -xFf "$at/known-$1"; else ps -o stat= -g "$1" | grep -qv '^ *Z'; fi; }
 watching() { programs | grep -E "given=[$]PPID|stop-after" | awk '{print $1}' | sort > "$1"; }
 if [ -z "${2:-}" ]; then
   watching "$at/watched"; bad=0; parts=
@@ -86,7 +88,7 @@ step "a file that was taken away is written again"
 TRY_SLOWLY=60 GIVEN_PASS=TRY_SLOWLY "$given" check --yes >/dev/null 2>&1 & checking=$!
 until [ -s .given/checking/pids ] && [ -s .given/by ]; do sleep 0.1; done; app=$(head -1 .given/checking/pids)
 until [ -s .given/checking/logs/tester.pid ]; do sleep 0.1; done; tester=$(cat .given/checking/logs/tester.pid)
-run 1 build --yes; said "already at work"
+known "$app"; known "$tester"; run 1 build --yes; said "already at work"
 kill -9 $checking; wait $checking 2>/dev/null || true
 for i in 1 2 3 4 5 6 7 8; do runs "$app" || break; sleep 0.5; done
 if runs "$app"; then no "the app still runs after Given was interrupted"; fi
@@ -100,7 +102,7 @@ step "it isn't right when the files say something newer than the app"
 
 python3 -m http.server 27113 --bind 127.0.0.1 >/dev/null 2>&1 & other=$!; sleep 0.5
 run 0 run; said "Another program uses port 27113"; [ "$(wc -l < .given/running/pids)" -ge 0 ] && [ -s .given/running/pids ] || no "it isn't running"
-kill $other; app=$(head -1 .given/running/pids); run 0 stop; if runs "$app"; then no "it is still running"; fi
+kill $other; app=$(head -1 .given/running/pids); known "$app"; run 0 stop; if runs "$app"; then no "it is still running"; fi
 given_port=$(cut -d" " -f3 .given/ports); run 0 run; grep -q "PORT_WAITS=$given_port" .given/running/vars || no "it has another port again"; run 0 stop
 step "it runs next to something that has its port, and stops"
 
