@@ -6,7 +6,7 @@ set -eu
 given=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 ai=$(cd "$(dirname "$0")" && pwd)/ai.py
 at=$(mktemp -d); trap 'rm -rf "$at"' EXIT; cd "$at"
-watching() { ps -eo pid=,args= | grep -v grep | grep "given=[$]PPID" | awk '{print $1}' | sort > "$1"; }
+watching() { ps -eo pid=,args= | grep -v grep | grep "given=[$]PPID" | grep -F "$(basename "$at")" | awk '{print $1}' | sort > "$1"; }
 if [ -z "${2:-}" ]; then
   watching "$at/watched"; bad=0; parts=
   for p in 1 2 3; do "$(dirname "$ai")/loop.sh" "$given" $p > "$at/part$p" 2>&1 & parts="$parts $!"; done
@@ -245,6 +245,7 @@ rm -rf logo.png brand .env; mv hello.was hello.given; mv main.was main.given; ex
 cp main.given main.was; rm -rf .given checks given.spec.json out; echo 'It greets with printf.' >> main.given
 run 0 build --yes; said ".given/looks/hello-friendly.txt  is it friendly"; [ "$(cat .given/looks/hello-friendly.txt)" = "Hello!" ] || no "there is no picture"
 said "says yes to an empty project too"; said "  - It is made with sh."; [ "$(grep -c 'greets with printf' "$at/said")" = 0 ] || no "it says that a good command shows nothing"
+cp hello.given before; printf '\nIt waves.\n' >> hello.given; run 0 build --yes; grep -q "checks hello" "$TRY_LOG" || no "it did not ask for the checks again"; said ".given/looks/hello-friendly.txt  is it friendly"; mv before hello.given; run 0 build --yes
 echo 'echo "Hello, $1"' > out/say.sh; run 1 check --yes; said "printf is not used"; rm out/say.sh
 mv main.was main.given; rm -rf .given checks given.spec.json out
 step "a library that is named has to be used, and there is a picture of what only a person can judge"

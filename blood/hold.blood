@@ -29,7 +29,7 @@ fn hold(root: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { St
     let whole = std.sys.Fs.resolve(root)?
     let at = "$whole/.given"
     if !ran(shell(TAKE, at, .None, 20), "$at/held")?.ok { fail Stopped { why: "Given is already at work in this folder. Wait until it is done, or stop it there with Ctrl-C." } }
-    let c = shell(WAIT, whole, .None, 0)
+    let c = shell("$WAIT\n: ${in_quotes(at)}", whole, .None, 0)
     let child = std.sys.spawn_io(c, std.sys.SpawnOptions { stdin: .Null, stdout: .File { path: "$at/held" }, stderr: .File { path: "$at/held.err" }, own_group: true, reset_sigpipe: true, detached: true })?
     match std.sys.IoChild.detach(move child) { .Ok { value: _ } => {}, .Err { error } => { let std.sys.IoDetachError { child, error: _ } = move error; std.sys.IoChild.abort(move child) } }
 }

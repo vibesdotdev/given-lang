@@ -38,7 +38,7 @@ How the tester is run:
 - $GIVEN_CHECKS is the path of a file: { "places": [{ "name", "at", "is" }], "opens": "the place that people start with", "checks": [{ "id", "says", "steps" }] }. Everything has been started and is ready.
 - It writes a file at the path $GIVEN_RESULTS: { "results": [{ "id": "of the check", "ok": true or false, "step": the step that went wrong, "why": "what was expected and what was there instead, exactly", "seen": "what the user saw last, up to 2000 letters", "shot": "the name of a picture of it, saved next to that file, when there is something to see", "unusable": true when the step can't be understood, "broken": true when it was the tester itself that went wrong, such as a mistake in its code, and not the app }] }. Every check is in it, also when something unexpected happens.
 - When a user of the app needs one of the secrets in the spec, such as a PIN or a key, its value is in $GIVEN_SECRET. The steps have a word for it, and "steps" says which.
-- A check with "look": true isn't there to find a mistake but to get a picture for a person. Do its steps, take the picture at the end, and give its name in "shot". Without something to see, leave "shot" out.
+- A check with "look": true isn't there to find a mistake but to get a picture for a person. Do its steps, take the picture at the end, and give its name in "shot". It shows what somebody has in front of them at once, on a screen of the usual size or the one that the steps say, and not a whole long page. Without something to see, leave "shot" out.
 - It says a line when it is ready to try, and one after each check. When it says nothing for 3 minutes, it is stopped. It always ends by itself, also when something goes wrong: nothing that it started keeps it going.
 - About 6 checks run at the same time. One that takes more than 2 minutes has failed.
 - When $GIVEN_NOTHING is set, the app was not started. The tester then puts something in its place first, at the same places, that says yes to everything and does nothing: right as far as anybody can tell who doesn't look at what comes back. Then it tries the checks as always. This shows which checks can't fail.
@@ -65,7 +65,7 @@ Rules:
 - What is saved is also tried by many at the very same moment, where the spec says what has to come out.
 - What is saved has to be there after the app was stopped and started again. When there is a step for that, one check for each kind of thing that is saved is enough.
 - A few good checks that each show one thing. No two that show the same.
-- Under "looks": the steps that lead to a picture of what the spec has under "to_look_at" for this piece, with things in it as in real use. One picture for what can be seen in one. Leave it empty when there is nothing under "to_look_at", or nothing that a picture shows.
+- Under "looks": the steps that lead to a picture of what the spec has under "to_look_at" for this piece, with three to six things in it that look like real use: ordinary names and words, without "{n}". One picture for what can be seen in one. Leave it empty when there is nothing under "to_look_at", or nothing that a picture shows.
 - Under "cannot": what can't be tried like this, such as what is in the logs, what happens after 30 days, or what is only so in production. Leave out what only a person can judge, and what the spec has under runs.code: that is run on the code itself."##
 
 /// `old`: the tester there is. It stays, with what is missing now.
@@ -111,6 +111,9 @@ fn checks_in(id: str, answer: str, old: Vec<std.json.Value>, mut cannot: Vec<std
         if (out.any { o => text(o, "id") == name }) { out = out.map { o => if text(o, "id") == name { new.clone() } else { o.clone() } } } else { out.push(new) }
     }
     for c in list(v, "cannot") { cannot.push(json_in("{\"piece\":${quoted(id)},\"says\":${quoted(text(c, "says"))},\"from\":${quoted_list(texts(c, "from"))}}") ?? continue) }
+    // Whatever leads to a picture stays in the same way.
+    let new = list(v, "looks").map { c => whole_id(id, text(c, "id")) }
+    cannot.retain { c => !(is_look(c) && (gone.contains(text(c, "id")) || new.contains(text(c, "id")))) }
     for c in list(v, "looks") { if !list(c, "steps").is_empty() { cannot.push(json_in("{\"id\":${quoted(whole_id(id, text(c, "id")))},\"piece\":${quoted(id)},\"says\":${quoted(text(c, "says"))},\"from\":${quoted_list(texts(c, "from"))},\"look\":true,\"steps\":[${std.text.join(list(c, "steps").map { s => encoded(s) }, ",")}]}") ?? continue) } }
     .Some(out)
 }
