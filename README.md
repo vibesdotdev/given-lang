@@ -99,7 +99,7 @@ What you don't say, the AI decides, and tells you what it chose.
 
 Then `given build` makes checks from those files and tries them on a copy of your project, so you find out if they are true. Your code stays where it is, and nobody writes over it. Where a check fails, you see how the AI would change the code, and `given take` takes that. If the code is right, change the sentence.
 
-This is new, and was tried on small apps only. When an app saves things outside its own folder, read the commands before you say yes: the copy doesn't keep a check away from those.
+This is new. Reading was tried on apps of up to 500 KB of code, and building from what was read only on small ones, where the first build took 8 to 15 minutes. When an app saves things outside its own folder, read the commands before you say yes: the copy doesn't keep a check away from those.
 
 ## Safety
 
