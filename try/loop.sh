@@ -25,6 +25,9 @@ run() { want=$1; shift; got=0; : > "$TRY_LOG"; "$given" "$@" > "$at/said" 2>&1 <
 said() { grep -qF -- "$1" "$at/said" || no "it didn't say: $1"; }
 asked() { [ "$(sort "$TRY_LOG" | tr '\n' ',')" = "$1" ] || { echo "it asked: $(sort "$TRY_LOG" | tr '\n' ',')"; no "it should have asked: $1"; }; }
 
+# What Given leaves behind for an interruption can still write there for a second.
+again() { until rm -rf .given checks given.spec.json out 2>/dev/null; do sleep 0.2; done; }
+
 if [ $part = 1 ]; then
 printf '# Hello\n\nThe command is in ./hello.given.\nIt is nice and stuff.\n' > main.given
 printf '# hello\n\nIt says "Hello, Ana" to Ana.\n' > hello.given
@@ -42,11 +45,14 @@ said "greets  (main.given:3"
 said "Done. The app does what all 2 checks say."; said "that it is quick"; said "friendly"; said "nothing much"; said "said yes to that too"
 grep -q 'Who are you' main.given || no "the clearer sentence isn't in the file"
 [ "$(out/hello Ana)" = "Hello, Ana" ] || no "the app does something else"
-asked "checks hello,checks main,code hello,fix,judge,layout,spec,spec,tester,tester again,"
+asked "checks hello,checks main,code hello,design,fix,judge,layout,spec,spec,tester,tester,tester again,"
 if ps -eo args= | grep -v grep | grep -qF "$at/.given/checking/logs"; then no "the app still runs after the build"; fi
 step "a line that was left out, a tester that breaks, a check that can't fail and wrong code are all put right"
 
-run 0 build --yes; asked ""
+said "This takes about 8 to 17 questions to your AI, and"; said "That is a rough guess"; said "From here it is about"; said "12 questions to the AI, in 0 min"; said "The guess was 8 to 17"
+step "it says about what it costs before it asks, and afterwards how it was"
+
+run 0 build --yes; asked ""; grep -qE "takes about|From here" "$at/said" && no "it guesses what nothing costs"
 step "building again asks nothing"
 
 run 0 check ./hello.given --yes; said "Trying 1 check."
@@ -97,7 +103,7 @@ step "it runs next to something that has its port, and stops"
 
 if command -v git >/dev/null; then
   g() { git -c user.name=t -c user.email=t -c init.defaultBranch=main "$@" >"$at/said" 2>&1 || no "git $* went wrong"; }
-  g init .; printf 'asked\nsaid\nshaky\nbefore\n' > .gitignore; g add -A; g commit -m one
+  g init .; printf 'asked\nsaid\nshaky\nbefore\nsettings\n' > .gitignore; g add -A; g commit -m one
   g checkout -b other; printf '# hello\n\nIt says "Hello, Ana" to Ana, shouting.\nIt is quick.\n' > hello.given; run 0 build --yes; g add -A; g commit -m other
   g checkout -; printf '\nIt is friendly.\n' >> main.given; run 0 build --yes; g add -A; g commit -m mine
   g merge other -m both
@@ -231,7 +237,7 @@ run 1 read --yes; said "main.given here already"
 step "it writes down what the app does, and what it isn't sure of"
 
 run 1 build --yes; said "so none is written"; said "1 is not. Either the code has to change there"; said "it said Hi, Ana"; said "diff say.sh .given/wanted/say.sh"
-asked "checks hello,checks main,fix,judge,layout,layout,spec,spec,tester,tester again,"
+asked "checks hello,checks main,design,fix,judge,layout,layout,spec,spec,tester,tester,tester again,"
 [ "$(cat say.sh hello people .env | cksum)" = "$sum" ] || no "it changed the code, or what the app saved"; [ ! -e out ] && [ ! -e made ] || no "it made something next to the code"
 [ ! -e .given/checking/code/say.sh ] || no "the copy is still there"
 grep -l "^What went wrong:" .given/answers/*.asked | while read -r f; do grep -qF "has to go to \$GIVEN_DATA" "$f" || no "whoever puts it right isn't told where the app may save things"; done
@@ -284,12 +290,35 @@ echo 'x = y' > given.config.toml; run 1 build --yes; said "line 1: I can't read 
 step "what is wrong in the settings is said, and a limit on questions holds"
 printf "[ai.agent]\nacp = 'python3 \"%s\"'\nmodel = \"large\"\n[roles]\ndefault = \"agent\"\n" "$(dirname "$ai")/agent.py" > "$mine"; rm -f given.config.toml; rm -rf .given checks given.spec.json out
 export TRY_MODELS="$at/models"; before=$(ls "${TMPDIR:-/tmp}" | grep -c '^given-' || true)
-run 0 build --yes; [ "$(sort -u "$at/models")" = large ] || no "another model answered"; run 0 ai; said "(acp, large)"
+run 0 build --yes; said ", for 0.1"; [ "$(sort -u "$at/models")" = large ] || no "another model answered"; run 0 ai; said "(acp, large)"
 [ "$(ls "${TMPDIR:-/tmp}" | grep -c '^given-' || true)" = "$before" ] || no "it left folders behind"
 if ps -eo args= | grep -v grep | grep -qF "$(dirname "$ai")/agent.py"; then no "an agent still runs"; fi
 sed -i.x 's/large/huge/' "$mine"; run 1 change --yes something else; said "It has: small, large"
 sed -i.x '/^model/d' "$mine"; (export TRY_SIGNED_OUT=1; run 1 change --yes something else); said "Authentication required. Start it yourself once"
 step "an agent that speaks ACP can be the AI, and gets no files and no terminal"
+export GIVEN_AI="python3 '$ai'"
+# What it costs, and where to stop.
+limit() { printf '[build]\n%s\n' "$1" > "$mine"; printf '[build]\n%s\n' "$2" > given.config.toml; }
+again; limit 'reuse_tester = false' ''; run 0 build --yes; grep -q '^tester$' "$TRY_LOG" || no "it took a tester, and shouldn't have"
+again; limit '' 'reuse_tester = false'; run 0 build --yes; grep -q '^tester$' "$TRY_LOG" || no "a project can't say that it wants a tester of its own"
+again; limit '' ''; run 0 build --yes; said "Taking the program that tried another app"; grep -q '^tester' "$TRY_LOG" && no "it wrote a tester that is there"
+grep -q "Hello" "$at/settings/given/testers/"*.json || no "no tester is kept"
+again; (export TRY_MORE=1; run 0 build --yes); said "adding what this one needs"; grep -q 'tester more' "$TRY_LOG" || no "what the tester lacks isn't written"; grep -q quietly checks/tester.json || no "the new step isn't described"; grep -q "time  # more" checks/tester/tester.py || no "what is different isn't in the tester"
+cp -r . "$at/copy"; rm "$at/copy/.given/own-tester" "$at/settings/given/testers/"*; (cd "$at/copy"; run 0 build --yes); ls "$at/settings/given/testers" | grep -q . && no "it kept the tester of somebody else's project"
+echo 'It is new.' >> main.given; run 0 build --yes; ls "$at/settings/given/testers" | grep -q . || no "it didn't keep its own"
+step "a tester that did its work is taken for the next app, and gets what is missing"
+again; limit 'reuse_tester = false' ''; (export TRY_MUMBLES=1; run 0 build --yes)
+step "a design that can't be read is asked for again"
+again; limit 'answer_minutes = 1' 'answer_minutes = 30'; (export GIVEN_AI='sleep 100'; run 1 build --yes); said "took more than 1 minute, so it was stopped"
+again; limit 'minutes = 1' 'minutes = 30'; (export GIVEN_AI='sleep 25; exit 1'; run 1 build --yes); said "no answer"
+(export GIVEN_AI="sleep 31; python3 '$ai'"; run 1 build --yes); said "allow 1 minute for one build, and"
+step "one answer and a whole build take no longer than the settings say, and the stricter one wins"
+again; limit 'spend = "0.04 USD"' 'spend = "9 USD"'; (export GIVEN_AI="echo used: 0.03 USD >&2; python3 '$ai'"; run 1 build --yes); said "allow 0.04 USD for one build, and your AI says that it used 0.06"
+again; limit 'spend = "9 USD"' ''; (export GIVEN_AI="echo used: 0.03 USD >&2; python3 '$ai'"; run 0 build --yes); said ", for 0."
+again; run 0 build --yes; said "doesn't say what an answer costs"
+step "a limit on money holds where the AI says what it used, and otherwise that is said"
+again; rm -f given.config.toml "$mine"; cp "$at/drive.py" .; drive yes "$given" build --json; said '{"estimate":{"questions":['; said '"rough":true'; said '{"took":{"questions":'
+step "a program gets the guess and what came of it"
 export GIVEN_AI="python3 '$ai'"
 
 # Other things that a Given file links to.
@@ -308,6 +337,8 @@ grep -q '^code hello' "$TRY_LOG" && no "a piece was written again that has nothi
 echo mine > out/logo.png; echo 'red' > brand/colours.txt; run 0 build --yes; said "You changed out/logo.png by hand"; [ "$(cat out/logo.png)" = mine ] || no "it wrote over a file by hand"
 run 0 build --yes; asked ""
 step "when it changes, only what rests on it is made again"
+again; (export TRY_FORGETS=1; run 0 build --yes); cmp -s logo.png out/logo.png || no "what the layout copies since a mistake was put right isn't there"
+step "a file that was forgotten is copied when that is put right"
 sed -i.x '/^pictures/d' "$mine"; echo '- And more.' >> main.given; run 0 build --yes; said "can't look at pictures, so logo.png won't count"; grep -q ' blind' "$TRY_LOG" || no "the AI wasn't told that it can't see"
 step "an AI that can't see a picture is told so, and so is the person"
 printf '\211PNG\r' > logo.png; printf "[ai.agent]\nacp = 'python3 \"%s\"'\n[roles]\ndefault = \"agent\"\n" "$(dirname "$ai")/agent.py" > "$mine"; run 0 build --yes; grep -q 'a picture' "$at/models.seen" || no "the agent got no picture"

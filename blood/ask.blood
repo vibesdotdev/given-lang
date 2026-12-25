@@ -4,13 +4,15 @@ namespace given
 // writes an answer. Who is asked for what is in the settings. It is run in an empty place and gets nothing but words.
 
 /// `to`: what it is for, in a few words, for the person who waits.
-/// `role`: what kind of question it is, because each can have an AI of its own.
-pub struct Question { to: str, role: str, system: str, asks: str, pictures: Vec<Picture> = [] }
+/// `role`: what kind of question it is, because each can have an AI of its own. `is_quick`: it is much shorter than others like it.
+pub struct Question { to: str, role: str, system: str, asks: str, pictures: Vec<Picture> = [], is_quick: bool = false }
 pub struct Picture { name: str, at: str, mark: str }
 
 /// Everything that was asked is kept, so the same question is never paid for twice, and the same words always give the same answer.
 /// `hides`: variables of the person's that its command doesn't get to see.
-struct Ai { root: str, asked: u64 = 0, kept: u64 = 0, s: Settings, hides: Vec<str> = [] }
+/// `began`: when, moved on by the time in which the person was asked something. `spent`: money, where an AI says so, and `silent` are
+/// the ones that don't. `answering`: how much of the time went to answers. `longest`: the most seconds that an answer took, and `longest_to` what it was about.
+struct Ai { root: str, asked: u64 = 0, kept: u64 = 0, s: Settings, began: i64 = 0, spent: Vec<(str, u64)> = [], silent: Vec<str> = [], longest: u64 = 0, longest_to: str = "", guess: Option<Guess> = .None, answering: i64 = 0, hides: Vec<str> = [] }
 fn ai_file() -> str needs { std.sys.Env } { "${std.sys.Env.var("XDG_CONFIG_HOME") ?? "${std.sys.Env.var("HOME") ?? "."}/.config"}/given/ai" }
 /// GIVEN_AI is for this once, and for everything.
 fn ai_for(root: str, how: How) -> Ai needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
@@ -111,7 +113,8 @@ fn Ai.ask_all(mut ai: Ai, all: Vec<Question>) -> Vec<str> needs { std.sys.Env, s
         if where_[i].is_empty() { left.push(i) } else { ai.kept += 1 }
     }
     for i in left { if who[i].is_empty() { fail Stopped { why: NO_AI } } }
-    if ai.s.questions > 0 && ai.asked + left.len() > ai.s.questions { fail Stopped { why: "Your settings allow ${counted(ai.s.questions, "question")} for one build. ${ai.asked} were asked, and now it would be ${left.len()} more. What was answered is kept, so building again goes on from here." } }
+    ai.may_ask(left.len())?
+    let asked_at = now(ai.root)?
     let of = left.len()
     let done: u64 = 0
     let minutes: u64 = 0
@@ -142,6 +145,8 @@ fn Ai.ask_all(mut ai: Ai, all: Vec<Question>) -> Vec<str> needs { std.sys.Env, s
             }
             left = later
             if some.is_empty() { break }
+            ai.may_ask(some.len())?
+            let patience = ai.patience()
             for x in some { std.sys.write_text("$at/${key(x.1.is(), all[x.0])}.asked", x.1.hears(all[x.0]))? }
             let children = Vec.new_linear<std.sys.IoChild>()
             let pids: Vec<str> = []
@@ -150,7 +155,7 @@ fn Ai.ask_all(mut ai: Ai, all: Vec<Question>) -> Vec<str> needs { std.sys.Env, s
             for x in some {
                 let (i, a) = x.clone()
                 let k = key(a.is(), all[i])
-                let c = shell("${if ai.hides.is_empty() { "" } else { "unset ${std.text.join(ai.hides, " ")}\n" }}${a.runs(here, all[i].pictures)}", std.sys.temp_dir(), .None, 1800)
+                let c = shell("${if ai.hides.is_empty() { "" } else { "unset ${std.text.join(ai.hides, " ")}\n" }}${a.runs(here, all[i].pictures)}", std.sys.temp_dir(), .None, patience)
                 let options = std.sys.SpawnOptions { stdin: .Pipe, stdout: .File { path: "$at/$k.said" }, stderr: .File { path: "$at/$k.err" }, own_group: true, reset_sigpipe: true }
                 try {
                     let child = std.sys.spawn_io(c, options)?
@@ -170,20 +175,23 @@ fn Ai.ask_all(mut ai: Ai, all: Vec<Question>) -> Vec<str> needs { std.sys.Env, s
                 n += 1
                 // Whoever waits sees that it goes on.
                 try { while child.wait_within(60000000000)? is .None && minutes < 60 { minutes += 1; tell("  still at it, ${counted(minutes, "minute")} so far") } } catch { std.sys.IoError { .. } => {} }
-                let ok = try { std.sys.IoChild.close_exit(move child)? == std.sys.Exit.Code { code: 0 } } catch { std.sys.IoError { .. } => false }
+                let late = false
+                let ok = try { std.sys.IoChild.close_exit(move child)? == std.sys.Exit.Code { code: 0 } } catch { std.sys.IoError { .. } => { late = true; false } }
+                ai.paid(a, k)
                 let said = std.sys.Fs.read_text("$at/$k.said") ?? ""
                 if ok && !said.trim().is_empty() {
-                    try { std.sys.Fs.rename("$at/$k.said", "$at/$k")?; where_[i] = k } catch { std.sys.IoError { .. } => not.push((i, a.clone())) }
+                    try { std.sys.Fs.rename("$at/$k.said", "$at/$k")?; where_[i] = k.clone(); ai.timed(all[i], k) } catch { std.sys.IoError { .. } => not.push((i, a.clone())) }
                     ai.asked += 1
                     done += 1
                     if of > 2 { tell("  $done/$of  ${all[i].to}") }
                 } else {
                     not.push((i, a.clone()))
                     let e = std.sys.Fs.read_text("$at/$k.err") ?? ""
-                    why = "The AI gave no answer about ${all[i].to}. ${if ok { "It said nothing." } else { "Its command ended with an error: ${last("$said\n$e".trim(), 600)}" }}"
+                    why = "The AI gave no answer about ${all[i].to}. ${if ok { "It said nothing." } else if late { "It took more than ${counted((patience + 59) / 60, "minute")}, so it was stopped." } else { "Its command ended with an error: ${last("$said\n$e".trim(), 600)}" }}"
                 }
             } }
             std.sys.write_text("${ai.root}/.given/asking", "")?
+            if !not.is_empty() { ai.may_ask(not.len())? }
             // One that answered nothing now won't answer the rest either. If there is somebody else, they are asked right away.
             let asked_now = some.map { x => x.1.name.clone() }
             for a in asked_now { if !out_.contains(a) && !(some.any { x => x.1.name == a && !(not.any { y => y.0 == x.0 }) }) { out_.push(a.clone()) } }
@@ -200,11 +208,12 @@ fn Ai.ask_all(mut ai: Ai, all: Vec<Question>) -> Vec<str> needs { std.sys.Env, s
             if !not.is_empty() && left.is_empty() && done == 0 { fail Stopped { why } }
         }
         if failed.is_empty() { break }
-        if turn == 2 || done == 0 { fail Stopped { why: "$why\nWhat was answered is kept, so building again goes on from here." } }
+        if turn == 2 || done == 0 { fail Stopped { why: "$why\n$GOES_ON" } }
         tell("  ${counted(failed.len(), "question")} got no answer. Asking again in ${20 * (turn + 1)} seconds.")
         ran(shell("sleep ${20 * (turn + 1)}", "", .None, 100), "$at/waits")?
         left = failed
     }
+    ai.answering += now(ai.root)? - asked_at
     let out: Vec<str> = []
     for k in where_ { out.push(std.sys.Fs.read_text("$at/$k") ?? { fail Stopped { why: "I can't read $at/$k." } }) }
     out
@@ -220,7 +229,7 @@ fn files_in(answer: str) -> Vec<Source> {
     for l in (if answer.ends_with("\n") { cut(answer, 0, answer.len() - 1) } else { answer.clone() }).split("\n") {
         let t = l.trim()
         if t.starts_with("=== FILE ") { out.push(Source { path: cut(t, 9, t.len()).trim(), text: "" }); on = true; continue }
-        if t == "=== END" { on = false; continue }
+        if t == "=== END" || t.starts_with("=== CHANGE ") { on = false; continue }
         if !on { continue }
         let i = out.len() - 1
         out[i].text.push(l)

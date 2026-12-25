@@ -35,4 +35,5 @@ for l in sys.stdin:
         update({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "I'll look. {"}})
         update({"sessionUpdate": "tool_call", "toolCallId": "2", "title": "looks"})
         for i in range(0, len(said), 700): update({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": said[i:i + 700]}})
+        for spent in (0.01, 0.02): update({"sessionUpdate": "usage_update", "used": 9000, "size": 200000, "cost": {"amount": spent, "currency": "USD"}})
         out({"id": v["id"], "result": {"stopReason": "end_turn" if said else "refusal"}})

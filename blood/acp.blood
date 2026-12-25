@@ -9,8 +9,9 @@ namespace given
 
 const ONLY_WORDS: str = "Everything that you need is above. Use no tools and make no files: only what you say in your answer is read."
 
-/// `said` is what it said since it last did something else, and `best` the longest of those.
-struct Talk { buffer: str = "", id: u64 = 0, said: str = "", best: str = "" }
+/// `said` is what it said since it last did something else, and `best` the longest of those. `cost`: what the agent
+/// says the session cost until now, when it does.
+struct Talk { buffer: str = "", id: u64 = 0, said: str = "", best: str = "", cost: str = "" }
 
 priv fn Talk.send(mut t: Talk, method: str, params: str, mut c: std.sys.IoChild) fails { std.sys.IoError } {
     t.id += 1
@@ -49,6 +50,7 @@ priv fn Talk.answer(mut t: Talk, mut c: std.sys.IoChild) -> std.json.Value fails
             if at(v, "params") is .Some(p) { if at(p, "update") is .Some(u) {
                 if text(u, "sessionUpdate") == "agent_message_chunk" { if at(u, "content") is .Some(x) { if text(x, "type") == "text" { t.said.push(text(x, "text")) } } }
                 if text(u, "sessionUpdate") == "tool_call" { t.next_part() }
+                if text(u, "sessionUpdate") == "usage_update" { if at(u, "cost") is .Some(c) { t.cost = "${text(c, "amount")} ${text(c, "currency")}" } }
             } }
             continue
         }
@@ -123,6 +125,8 @@ fn answer_over_acp(command: str, model: str, pictures: Vec<str>) needs { std.sys
         let t = Talk {}
         let got = try { t.whole(question, model, pictures, cwd, mut child)? } catch { e => { std.sys.IoChild.abort(move child); fail e } }
         std.sys.IoChild.abort(move child)
+        // For whoever asked, see cost.blood.
+        if !t.cost.is_empty() { std.sys.Stdio.eprintln("used: ${t.cost}") }
         got
     } catch { e => { try { std.sys.Fs.remove_tree(cwd)? } catch { std.sys.IoError { .. } => {} }; fail e } }
     try { std.sys.Fs.remove_tree(cwd)? } catch { std.sys.IoError { .. } => {} }
