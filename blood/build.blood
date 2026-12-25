@@ -179,7 +179,7 @@ fn build(root: str, how: How) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Pro
     let ai = ai_for(root)
     let since = std.sys.Clock.now()
     std.sys.Fs.make_dir_all("$root/.given")?
-    std.sys.write_text("$root/.given/.gitignore", "answers\ntried\nnothing\nsecret\nallowed\nset-up\ntester-set-up\nchecking\nrunning\nby\nheld\nheld.err\nprogram\nkept\nwanted\n")?
+    std.sys.write_text("$root/.given/.gitignore", "answers\ntried\nnothing\nsecret\nallowed\nset-up\ntester-set-up\nchecking\nrunning\nby\nheld\nheld.err\ntook\nports\nprogram\nkept\nwanted\n")?
     try { std.sys.Fs.remove_tree("$root/.given/wanted")? } catch { std.sys.IoError { .. } => {} }
     let old_spec = json_in(std.sys.Fs.read_text("$root/given.spec.json") ?? "")
     let old_files: Vec<Source> = []
@@ -195,6 +195,8 @@ fn build(root: str, how: How) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Pro
     let chosen = texts(spec, "chosen").filter { c => !known.contains(c) }
     if !same && !chosen.is_empty() { tell("You didn't say this, so I chose:\n  - ${std.text.join(chosen, "\n  - ")}") }
 
+    if !same { let m = std.num.parse_u64((std.sys.Fs.read_text("$root/.given/took") ?? "").trim()) ?? 0; if m > 0 { tell("The last build took about ${counted(m, "minute")}.") } }
+
     // The layout stays, unless what it rests on is different.
     let old_plan = remembered(root, "plan.json")
     let old_shared = files_in(std.sys.Fs.read_text("$root/.given/shared.txt") ?? "")
@@ -208,7 +210,7 @@ fn build(root: str, how: How) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Pro
     let was_plan = if old_plan is .Some(p) { "\n\nThe project is there already, laid out like this. Change only what has to change, and leave everything else as it is, to the letter:\n=== FILE plan.json\n${encoded(p)}\n${std.text.join(old_shared.map { f => "=== FILE ${f.path}\n${std.sys.Fs.read_text("$root/out/${f.path}") ?? f.text}" }, "")}=== END" } else { "" }
     let plan_q = plan_question(s.spec, here, was_plan)
     if !keep { tell("Laying out the project."); firsts.push(plan_q.clone()) }
-    if !keep_tester { tell("Making a tester, by somebody who doesn't see the code."); firsts.push(tester_question(s.spec, here)) }
+    if !keep_tester { tell("Writing a small program that tries the app the way people will."); firsts.push(tester_question(s.spec, here, old_tester)) }
     let got = ai.ask_all(firsts)?
     if keep { s.plan = Plan { v: old_plan ?? { fail Stopped { why: "" } }, shared: old_shared } } else {
         s.plan = make_plan(s.spec, got[0], plan_q, mut ai)?
@@ -217,7 +219,7 @@ fn build(root: str, how: How) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Pro
         if !more.is_empty() { tell("How it is made, I chose:\n  - ${std.text.join(more, "\n  - ")}") }
         for f in s.plan.shared { s.put(f)?; () }
     }
-    if keep_tester { s.tester = old_tester ?? { fail Stopped { why: "" } } } else { s.new_tester(got[got.len() - 1])? }
+    if keep_tester { s.tester = loaded_tester(root) ?? { fail Stopped { why: "" } } } else { s.new_tester(got[got.len() - 1])? }
 
     // Every piece that rests on something new is written, and its checks, all at the same time.
     let now = s.code()
@@ -238,16 +240,16 @@ fn build(root: str, how: How) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Pro
     }
     let checking: Vec<(str, Question)> = []
     let none: Vec<std.json.Value> = []
-    let stay = if keep_tester { old_checks.clone() } else { none }
+    let stay = if old_tester is .Some(_) { old_checks.clone() } else { none }
     for q in check_questions(s.spec, s.plan, s.tester, stay) {
         let h = hash_of(rests_on(s.spec, q.0))
-        if keep_tester && (s.pieces.lookup("checks ${q.0}") ?? "") == h { for c in old_checks { if text(c, "piece") == q.0 { s.checks.push(c.clone()) } }; continue }
+        if old_tester.is_some() && (s.pieces.lookup("checks ${q.0}") ?? "") == h { for c in old_checks { if text(c, "piece") == q.0 { s.checks.push(c.clone()) } }; continue }
         s.pieces.insert("checks ${q.0}", h)
         s.cannot.retain { c => text(c, "piece") != q.0 }
         checking.push(q.clone())
     }
     if !writing.is_empty() { tell("Writing ${counted(writing.len(), "piece")}${if writing.len() > 1 { " at the same time" } else { "" }}: ${std.text.join(writing.map { w => w.0.clone() }, ", ")}.") }
-    if !checking.is_empty() { tell("Making checks from the spec, by somebody who doesn't see the code.") }
+    if !checking.is_empty() { tell("Writing what to check, from what you said. Whoever does that never sees the code.") }
     let all = writing.map { w => w.1.clone() }
     all.append_move(checking.map { c => c.1.clone() })
     let said = ai.ask_all(all)?
@@ -276,7 +278,7 @@ fn build(root: str, how: How) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Pro
 
 /// A check that an app which does nothing passes shows nothing. It is made again once, and then left out, which is said.
 fn State.weed(mut s: State, r: Running, mut ai: Ai) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
-    tell("Trying the checks on an app that does nothing, to see that they can fail.")
+    tell("Trying the checks on an app that does nothing. They all have to fail there.")
     for turn in 0..2 {
         let v = s.tried(r, true, mut ai)?
         let bad: Vec<(str, str)> = []
@@ -285,7 +287,7 @@ fn State.weed(mut s: State, r: Running, mut ai: Ai) needs { std.sys.Env, std.sys
             if text(x, "unusable") == "true" { bad.push((text(x, "id"), text(x, "why"))) }
         }
         if bad.is_empty() { return }
-        tell("${bad.len()} of ${counted(s.checks.len(), "check")} can't fail, so nothing is shown by that. ${if turn == 0 { "Making them again." } else { "Leaving them out." }}")
+        tell("${bad.len()} of ${counted(s.checks.len(), "check")} said yes to that too, so they show nothing. ${if turn == 0 { "Writing those again." } else { "Leaving those out." }}")
         if turn == 0 { s.judge(bad, mut ai)?; continue }
         for b in bad { s.leave_out(b.0, "I found no way to check this that could also fail") }
     }
@@ -340,7 +342,7 @@ fn State.judge(mut s: State, claims: Vec<(str, str)>, mut ai: Ai) needs { std.sy
             if new is .Some(c) { s.checks = s.checks.map { o => if text(o, "id") == id { c.clone() } else { o.clone() } } } else { s.leave_out(id, text(a, "why")) }
         }
     }
-    if !tester.is_empty() { tell("The tester does something wrong. Putting that right."); s.fix_tester(std.text.join(tester, "\n\n"), mut ai)? }
+    if !tester.is_empty() { tell("The program that tries the app made a mistake. Putting that right."); s.fix_tester(std.text.join(tester, "\n\n"), mut ai)? }
 }
 
 const FIX_HOW: str = r##"The app was built and tried, and this went wrong. Find out why, and put it right in the code. Fix causes and not symptoms, and never write code that only serves a check. What the code has to pass is never made easier, such as by other settings or by telling a tool to look away.
@@ -356,7 +358,7 @@ fn State.tried(mut s: State, r: Running, nothing: bool, mut ai: Ai) -> std.json.
     let why = ""
     for _i in 0..4 {
         try { return r.check(s.tester, s.checks, nothing)? } catch { NoTester { why: w } => { why = w }, std.sys.IoError { path, .. } => { why = "$path can't be read or written." } }
-        tell("The tester doesn't work yet. Putting that right.")
+        tell("The program that tries the app doesn't work yet. Putting that right.")
         s.fix_tester(why, mut ai)?
     }
     fail Stopped { why: "I couldn't get the tester to work. This is what went wrong last:\n${last(why, 2500)}" }
@@ -483,6 +485,7 @@ fn State.report(s: State, left: Vec<std.json.Value>, asked: u64, seconds: u64) -
     }
     let look = list(s.spec, "to_look_at")
     if !look.is_empty() { tell("\nOnly you can say if this is right:"); for l in look { tell("  - ${text(l, "says")}") } }
+    if left.is_empty() && asked > 0 { std.sys.write_text("${s.root}/.given/took", "${seconds / 60 + 1}")? }
     tell("\nThe code is in out/. To see the app: given run")
     if asked > 0 || seconds > 0 { tell("$asked questions to the AI, in ${seconds / 60} min ${seconds % 60} s.") }
     if left.is_empty() { 0 } else { 1 }

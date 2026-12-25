@@ -52,7 +52,10 @@ fn Ai.ask_all(mut ai: Ai, all: Vec<Question>) -> Vec<str> needs { std.sys.Env, s
         } catch { std.sys.IoError { .. } => { gone = true } }
     }
     let done: u64 = 0
+    let minutes: u64 = 0
     Vec.drain_with(move children) { move child => {
+        // Whoever waits sees that it goes on.
+        try { while child.wait_within(60000000000)? is .None && minutes < 30 { minutes += 1; tell("  still at it, ${counted(minutes, "minute")} so far") } } catch { std.sys.IoError { .. } => {} }
         try { std.sys.IoChild.close_exit(move child)?; () } catch { std.sys.IoError { .. } => {} }
         if new.len() > 2 { tell("  ${done + 1}/${new.len()}  ${all[new[done]].to}") }
         done += 1

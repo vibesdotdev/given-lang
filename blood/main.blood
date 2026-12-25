@@ -43,7 +43,7 @@ fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Proce
             running(".", plan, false)?.stop()?
             // And what a check left behind when it was interrupted.
             if !is_held(".")? { running(".", plan, true)?.stop()? }
-            tell("Stopped. What was saved is still there."); 0
+            tell("Stopped. Nothing that it saved was touched."); 0
         }
         "check" => { let s = loaded(".")?; s.only(words)?; hold(".")?; if !s.allowed(how)? { return 1 }; let r = running(".", s.plan.v, true)?; let code = try { check_app(s, mut r)? } catch { e => { r.stop()?; fail e } }; r.stop()?; code }
         "ai" => {
@@ -91,7 +91,7 @@ fn run_app(s: State, mut r: Running) -> u8 needs { std.sys.Env, std.sys.Fs, std.
     if !bad.is_empty() { r.stop()?; fail Stopped { why: bad } }
     if json_in("{\"places\":${r.places()}}") is .Some(v) { for p in list(v, "places") { tell("  ${text(p, "name")}: ${text(p, "at").replace(r.secret(), "…")}${if text(p, "name") == text(s.plan.v, "opens") { "   <- start here" } else { "" }}") } }
     for g in texts(s.plan.v, "good_to_know") { tell(r.with_vars(g).replace(r.secret(), "…")) }
-    if !list(s.plan.v, "start").is_empty() { tell("What you save is kept. To stop it: given stop") }
+    if !list(s.plan.v, "start").is_empty() { tell("To stop it: given stop") }
     0
 }
 fn check_app(s: State, mut r: Running) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Net } fails { Stopped, std.sys.IoError } {

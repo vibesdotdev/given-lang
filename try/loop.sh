@@ -19,7 +19,7 @@ run 1 build; said "This isn't clear enough"; grep -q 'nice and stuff' main.given
 step "it says what isn't clear, and changes nothing without a yes"
 
 run 0 build --yes
-said "Done. The app does what all 2 checks say."; said "that it is quick"; said "friendly"; said "nothing much"; said "can't fail"
+said "Done. The app does what all 2 checks say."; said "that it is quick"; said "friendly"; said "nothing much"; said "said yes to that too"
 grep -q 'Who are you' main.given || no "the clearer sentence isn't in the file"
 [ "$(out/hello Ana)" = "Hello, Ana" ] || no "the app does something else"
 asked "checks hello,checks main,code hello,fix,judge,layout,spec,spec,tester,tester again,"
@@ -66,8 +66,9 @@ run 0 check --yes
 step "it isn't right when the files say something newer than the app"
 
 python3 -m http.server 47113 --bind 127.0.0.1 >/dev/null 2>&1 & other=$!; sleep 0.5
-run 0 run; said "Something else uses port 47113"; [ "$(wc -l < .given/running/pids)" -ge 0 ] && [ -s .given/running/pids ] || no "it isn't running"
+run 0 run; said "Another program uses port 47113"; [ "$(wc -l < .given/running/pids)" -ge 0 ] && [ -s .given/running/pids ] || no "it isn't running"
 kill $other; app=$(head -1 .given/running/pids); run 0 stop; if ps -o stat= -g "$app" | grep -qv "^ *Z"; then no "it is still running"; fi
+given_port=$(cut -d" " -f3 .given/ports); run 0 run; grep -q "PORT_WAITS=$given_port" .given/running/vars || no "it has another port again"; run 0 stop
 step "it runs next to something that has its port, and stops"
 
 run 0 back; said "1  the first one"

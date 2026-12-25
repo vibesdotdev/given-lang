@@ -49,6 +49,8 @@ fn running(root: str, layout: std.json.Value, checking: bool) -> Running needs {
     let r = Running { root: whole, layout: layout.clone(), checking, at, vars, ports: [] }
     for p in list(layout, "ports") {
         let n = if checking { "${free_port()?}" } else { text(p, "likes") }
+        // The one it got last time, when somebody else had that: what is saved in a browser belongs to one address.
+        if !checking { for l in (std.sys.Fs.read_text("${r.root}/.given/ports") ?? "").split("\n") { if l.starts_with("${text(p, "name")} $n ") { n = cut(l, text(p, "name").len() + n.len() + 2, l.len()) } } }
         r.vars.push("PORT_${text(p, "name")}=$n")
         r.ports.push((text(p, "name"), n))
     }
@@ -150,7 +152,15 @@ fn Running.start(mut r: Running) -> str needs { std.sys.Env, std.sys.Fs, std.sys
         let (name, n) = (r.ports[i].0.clone(), r.ports[i].1.clone())
         if is_free(std.num.parse_u64(n) ?? 0) { continue }
         let other = "${free_port()?}"
-        if !r.checking { tell("Something else uses port $n, so this time ${name.replace("_", " ")} has $other.") }
+        if !r.checking {
+            tell("Another program uses port $n already, so this app has $other from now on.")
+            let likes = ""
+            for p in list(r.layout, "ports") { if text(p, "name") == name { likes = text(p, "likes") } }
+            let known = (std.sys.Fs.read_text("${r.root}/.given/ports") ?? "").split("\n").filter { l => !l.starts_with("$name ") && !l.is_empty() }
+            let all = known.map { l => "$l\n" }
+            all.push("$name $likes $other\n")
+            std.sys.write_text("${r.root}/.given/ports", std.text.join(all, ""))?
+        }
         r.ports[i] = (name.clone(), other.clone())
         r.vars = r.vars.map { v => if v.starts_with("PORT_$name=") { "PORT_$name=$other" } else { v.clone() } }
     }

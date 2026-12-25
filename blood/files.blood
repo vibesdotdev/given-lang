@@ -49,6 +49,15 @@ fn links_in(s: Source) -> Vec<str> {
 }
 priv fn in_path(b: u8) -> bool { (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '.' || b == '/' || b == '-' || b == '_' || b >= 128 }
 
+const NO_MAIN: str = "There is no main.given here. Every app starts with one. Say in your own words what you want, for example:
+
+  # My reading list
+
+  I write down the title and the author of books I want to read.
+  When I have read one, it goes to another list, with a note and one to five stars.
+  It is a page in the browser, only for me.
+
+Save that as main.given, and then: given build"
 /// main.given and everything it leads to, in the order they are linked.
 fn read_all(root: str, main: str) -> Vec<Source> needs { std.sys.Fs } fails { Stopped } {
     let todo: Vec<(str, str)> = [(main.clone(), "")]
@@ -58,7 +67,7 @@ fn read_all(root: str, main: str) -> Vec<Source> needs { std.sys.Fs } fails { St
         let (path, by) = todo[i].clone()
         i += 1
         if path.starts_with("..") { fail Stopped { why: "$by links to $path, which is outside the folder of $main." } }
-        let text = std.sys.Fs.read_text(std.path.join(root, path)) ?? { fail Stopped { why: if by.is_empty() { "There is no $path here. Every app starts with one." } else { "$by links to $path, and there is no such file." } } }
+        let text = std.sys.Fs.read_text(std.path.join(root, path)) ?? { fail Stopped { why: if by.is_empty() { NO_MAIN } else { "$by links to $path, and there is no such file." } } }
         let s = Source { path: path.clone(), text }
         for l in links_in(s) { if !(todo.any { t => t.0 == l }) { todo.push((l.clone(), path.clone())) } }
         out.push(s)
