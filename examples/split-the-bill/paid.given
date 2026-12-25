@@ -1,0 +1,10 @@
+# split paid
+
+`split paid Ana 30 pizza` says that Ana paid 30 euros for pizza, for everyone.
+`split paid Ana 30 pizza --for Ben,Cleo` says that it was only for Ben and Cleo.
+
+It answers with what it wrote down, like "Ana paid 30.00 for pizza."
+Everyone who ever paid or was named after --for is part of the trip.
+An amount is more than zero and has two decimals at most: 12, 12.5 and 12.50 are fine.
+
+For example, after `split paid Ana ten pizza`, the error says "ten is not an amount.", and nothing is written down.

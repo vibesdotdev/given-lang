@@ -1,0 +1,8 @@
+# POST /api/sign-in
+
+Takes an email address and a password.
+When they belong together, start a session and keep it in a cookie that scripts on the page can't read.
+Otherwise say "That email address and password don't match." Say the same whether or not the email address is known.
+After 10 wrong tries for one email address within 15 minutes, say "Too many tries. Please wait 15 minutes."
+
+For example, when Ana signs in with the wrong password, no session is started.

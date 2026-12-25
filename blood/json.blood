@@ -1,11 +1,8 @@
 namespace given
 
-/// The published form, or a list of changes, was not what it should be.
-@derive(Show)
-pub struct Odd { what: str }
+// Getting at JSON that somebody else wrote: what isn't there is empty, and whoever needs it says so.
 
-/// Getting at JSON whose shape is known, without saying what to do about a mistake at every step.
-pub fn member(v: std.json.Value, key: str) -> Option<view std.json.Value> {
+fn at(v: std.json.Value, key: str) -> Option<view std.json.Value> {
     match v {
         .Object { keys, values } => {
             for i in 0..keys.len() { if keys[i] == key { return .Some(values[i]) } }
@@ -14,36 +11,30 @@ pub fn member(v: std.json.Value, key: str) -> Option<view std.json.Value> {
         _ => .None
     }
 }
-pub fn has(v: std.json.Value, key: str) -> bool { member(v, key).is_some() }
-pub fn need(v: std.json.Value, key: str) -> view std.json.Value fails { Odd } {
-    let .Some(x) = member(v, key) else { fail Odd { what: "there is no \"$key\"" } }
-    x
+fn has(v: std.json.Value, key: str) -> bool { at(v, key).is_some() }
+fn plain(v: std.json.Value) -> str { match v { .Str { value } => value.clone(), .Null => "", _ => std.json.encode<std.json.Value>(v) } }
+fn text(v: std.json.Value, key: str) -> str { if at(v, key) is .Some(x) { plain(x) } else { "" } }
+fn number(v: std.json.Value, key: str) -> u64 { std.num.parse_u64(text(v, key)) ?? 0 }
+fn list(v: std.json.Value, key: str) -> Vec<std.json.Value> {
+    let out: Vec<std.json.Value> = []
+    if at(v, key) is .Some(.List { items }) { for i in 0..items.len() { out.push(items[i].clone()) } }
+    out
 }
-pub fn items(v: std.json.Value) -> [std.json.Value] fails { Odd } {
-    match v {
-        .List { items } => std.buf.view_of(items)
-        _ => fail Odd { what: "a list was expected" }
-    }
+fn texts(v: std.json.Value, key: str) -> Vec<str> { list(v, key).map { x => plain(x) } }
+/// Each name in it, with what it says as text.
+fn pairs(v: std.json.Value, key: str) -> Vec<(str, str)> {
+    let out: Vec<(str, str)> = []
+    if at(v, key) is .Some(.Object { keys, values }) { for i in 0..keys.len() { out.push((keys[i].clone(), plain(values[i]))) } }
+    out
 }
-pub fn text(v: std.json.Value) -> view str fails { Odd } {
-    match v {
-        .Str { value } => value
-        _ => fail Odd { what: "a text was expected" }
-    }
-}
-pub fn text_of(v: std.json.Value, key: str) -> str fails { Odd } { text(need(v, key)?)?.to_owned() }
-pub fn maybe_text(v: std.json.Value, key: str) -> Option<str> fails { Odd } {
-    if member(v, key) is .Some(x) { .Some(text(x)?.to_owned()) } else { .None }
-}
-pub fn number(v: std.json.Value) -> i64 fails { Odd } {
-    match v {
-        .Number { .. } => std.num.parse_i64(std.json.encode<std.json.Value>(v)) ?? { fail Odd { what: "a whole number was expected" } }
-        _ => fail Odd { what: "a number was expected" }
-    }
-}
-pub fn truth(v: std.json.Value) -> bool fails { Odd } {
-    match v {
-        .Bool { value } => value
-        _ => fail Odd { what: "true or false was expected" }
-    }
+fn encoded(v: std.json.Value) -> str { std.json.encode<std.json.Value>(v) }
+fn pretty(v: std.json.Value) -> str { std.json.format_pretty(encoded(v)) ?? encoded(v) }
+fn quoted(s: str) -> str { std.json.encode<str>(s) }
+/// The JSON in an answer, whatever it was wrapped in.
+fn json_in(answer: str) -> Option<std.json.Value> {
+    let from = answer.find("{") ?? { return .None }
+    let to = std.text.rfind(answer, "}") ?? { return .None }
+    if to < from { return .None }
+    let v = std.json.decode_value_bytes(cut(answer, from, to + 1), 128) ?? { return .None }
+    .Some(v)
 }

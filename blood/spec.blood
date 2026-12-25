@@ -1,0 +1,119 @@
+namespace given
+
+// The spec: what the Given files come to, as structured data. An AI fills it in, and what is here holds it to the files
+// without asking anybody: every piece is in it, every sentence is used, and everything in it says which sentence it comes from.
+
+const SPEC_SYSTEM: str = "You read Given: files in plain language in which somebody says what they want built. You turn them into a spec that other programmers build from, each of them a different piece, at the same time, without talking to each other. You answer only with JSON."
+
+const SPEC_HOW: str = r##"Turn these files into one spec, as JSON of this shape:
+
+{
+  "app": "the name of the app",
+  "pieces": [{
+    "id": "the path of the file without .given; there is exactly one piece for each file",
+    "kind": "app | data | group | endpoint | page | component | command | job | other",
+    "does": "one plain sentence",
+    "made_with": "the languages and tools that count for this piece; what a file says counts for what it links to as well, and the nearest file wins",
+    "uses": ["ids of the pieces it needs something from"],
+    "has_to": [{ "says": "one thing that has to be so, complete by itself", "from": ["path.given:line"] }],
+    "outside": "exactly how others use this piece, see below"
+  }],
+  "remembers": [{ "thing": "person", "has": [{ "name": "email", "is": "what kind of value", "rule": "what must be true of it, or empty" }], "from": ["data.given:3"] }],
+  "always": [{ "says": "a rule for the whole app, or for every piece of a group", "for": ["piece ids"], "from": ["…"] }],
+  "runs": {
+    "development": [{ "says": "how it is run while it is being made, and with what", "from": ["…"] }],
+    "production": [{ "says": "how it is run for real, and what is made for that", "from": ["…"] }],
+    "checking": [{ "says": "what the finished app is tried with, such as a browser or a tool", "from": ["…"] }],
+    "code": [{ "says": "something that the code itself has to pass and that a command can tell, such as a type check, a linter or tests that somebody wrote; only what the files ask for", "from": ["…"] }],
+    "secrets": [{ "name": "DATABASE_URL", "for": "what it is for", "from": ["…"] }]
+  },
+  "programs": ["the names of commands that may be useful to install, start or try this app on a computer, best first; they are looked for before anything is chosen"],
+  "examples": [{ "says": "the example, complete by itself", "piece": "id", "from": ["…"] }],
+  "to_look_at": [{ "says": "something that only a person can judge", "piece": "id", "from": ["…"] }],
+  "chosen": ["something that nobody said and that you chose, in a few plain words"]
+}
+
+"outside" is what makes it possible to build the pieces apart from each other, so leave nothing open:
+- an endpoint: method and path, every field that goes in and comes out with its name, type and format, every status code and when it is given, the exact body when it refuses, and cookies. All endpoints of a server refuse in the same shape.
+- a component: what it is given and what it tells its parent, with names and types.
+- a page: its address, who can see it, and where it sends others. Name every field, button, link and heading as people read it.
+- a command: its words, what it reads, what it writes, and how it ends.
+
+Rules:
+- Every line of the files that says something is in a "from" somewhere. The files have line numbers for that.
+- Say what the files say. What they leave open and a builder has to know, you choose: whatever most people would expect, and safe. List those in "chosen", only the ones the author might have wanted otherwise, the ones that matter most first, in words the author would use.
+- For whatever saves something, "has_to" says that nothing is lost or mixed up when it is used several times at the same moment, "from" the line that says that it is saved, and what comes out then when only one of them can be right.
+- What can't be undone or would be lost is never a detail. Unless the files say otherwise, what people save is kept where it stays when a program, a browser or an address changes. Where it is kept, and what would make it disappear, is always the first in "chosen" when the files don't say it.
+- Everything the app is made with, run with and tried with is the author's choice, so take it from the files. Where they say nothing, leave that part of "runs" empty: whoever sets it up chooses then.
+- No real secret is ever in the spec.
+- Don't write any code.
+
+If a sentence contradicts another, can be meant in ways that make a real difference, or leaves out something that you can't reasonably choose, then don't make a spec. Answer with this instead:
+
+{ "rewrite": [{ "file": "path.given", "line": 3, "now": "the new line, or several lines; empty to take it out", "why": "a few plain words" }],
+  "ask": [{ "question": "one short, plain question that only the author can answer", "file": "path.given", "line": 3 }] }
+
+Rewrite everything that you can put right yourself, in the author's own style and language, changing as little as you can. Ask only what only they can know. Most files need neither."##
+
+/// Everything that is wrong with a spec, as whoever has to put it right needs to hear it.
+fn wrong_with(spec: std.json.Value, files: Vec<Source>) -> Vec<str> {
+    let out: Vec<str> = []
+    if text(spec, "app").is_empty() { out.push("\"app\" has no name.") }
+    let ids: Vec<str> = []
+    for p in list(spec, "pieces") {
+        let id = text(p, "id")
+        if ids.contains(id) { out.push("There are two pieces $id.") }
+        ids.push(id)
+    }
+    for f in files { if !ids.contains(piece_of(f.path)) { out.push("There is no piece \"${piece_of(f.path)}\" for the file ${f.path}.") } }
+    for id in ids { if !(files.any { f => piece_of(f.path) == id }) { out.push("There is no file $id.given, so \"$id\" can't be a piece.") } }
+    for p in list(spec, "pieces") {
+        let id = text(p, "id")
+        for u in texts(p, "uses") { if !ids.contains(u) { out.push("$id uses \"$u\", which is not a piece.") } }
+        if among(text(p, "kind"), "endpoint page component command") && text(p, "outside").is_empty() { out.push("$id doesn't say in \"outside\" how others use it.") }
+        for h in list(p, "has_to") { if text(h, "says").is_empty() { out.push("Something that $id has to do says nothing.") } }
+    }
+    let used: Vec<str> = []
+    gather_from(spec, mut used)
+    for u in used { if !(files.any { f => u.starts_with("${f.path}:") }) { out.push("\"$u\" is no line of any file.") } }
+    for f in files { for l in f.sentences() { if !used.contains("${f.path}:${l.0}") { out.push("Nothing comes from ${f.path}:${l.0}, which says: ${l.1}") } } }
+    out
+}
+fn among(x: str, all: str) -> bool { all.split(" ").contains(x) }
+fn plain_name(s: str) -> bool {
+    for b in std.bytes.of_str(s) { if !((b >= 'a' && b <= 'z') || (b >= '0' && b <= '9') || b == '-') { return false } }
+    true
+}
+priv fn gather_from(v: std.json.Value, mut out: Vec<str>) {
+    match v {
+        .Object { keys, values } => for i in 0..keys.len() { if keys[i] == "from" { if values[i] is .List { items } { for j in 0..items.len() { out.push(plain(items[j])) } } } else { gather_from(values[i], mut out) } }
+        .List { items } => for i in 0..items.len() { gather_from(items[i], mut out) }
+        _ => {}
+    }
+}
+
+/// What the AI wants to say differently, and what only the author knows.
+pub struct Rewrite { file: str, line: u64, now: str, why: str }
+pub enum Reading { Spec { spec: std.json.Value }, Unclear { rewrites: Vec<Rewrite>, asks: Vec<(str, str)> } }
+
+/// `was`: the spec from before and the files it was made of, so that what didn't change stays as it was.
+fn make_spec(files: Vec<Source>, was: Option<(std.json.Value, Vec<Source>)>, mut ai: Ai) -> Reading needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+    let all = std.text.join(files.map { f => f.numbered() }, "\n")
+    let asks = "$SPEC_HOW\n\n$all"
+    if was is .Some(w) {
+        asks.push("\n\nThese files were built before, when they said this:\n\n${std.text.join(w.1.filter { o => !(files.any { f => f.path == o.path && f.text == o.text }) }.map { f => f.numbered() }, "\n")}\n\nAnd this was the spec then. Answer with the whole new spec. Whatever doesn't have to change because of what is different in the files stays the same to the letter, except for line numbers:\n${encoded(w.0)}")
+    }
+    let q = Question { to: "the spec", system: SPEC_SYSTEM.clone(), asks }
+    for _i in 0..4 {
+        let said = ai.ask(q)?
+        let v = json_in(said) ?? { q.asks.push("\n\nYour last answer was no JSON that can be read. Answer again, with only the JSON."); continue }
+        if has(v, "rewrite") || has(v, "ask") {
+            let rewrites = list(v, "rewrite").map { r => Rewrite { file: text(r, "file"), line: number(r, "line"), now: text(r, "now"), why: text(r, "why") } }
+            return .Unclear { rewrites, asks: list(v, "ask").map { a => ("${text(a, "file")}:${text(a, "line")}", text(a, "question")) } }
+        }
+        let wrong = wrong_with(v, files)
+        if wrong.is_empty() { return .Spec { spec: v } }
+        q.asks.push("\n\nThis was your answer:\n${encoded(v)}\n\nThis is wrong with it:\n- ${std.text.join(wrong, "\n- ")}\n\nAnswer again with the whole spec.")
+    }
+    fail Stopped { why: "The AI didn't manage to make a spec of these files that holds together." }
+}

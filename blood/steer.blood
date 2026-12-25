@@ -1,0 +1,71 @@
+namespace given
+
+// "given change": somebody who used the app says what should be different, and that becomes a change in the Given. Only in the
+// Given: the code follows from it with the next build, so the files always say what the app does.
+
+const CHANGE_SYSTEM: str = "You keep Given: files in plain language in which somebody says what they want built. You change them the way their author would, as little as possible, and never put anything in them that the author didn't mean. You answer only with JSON."
+
+const CHANGE_HOW: str = r##"Somebody used the app that was built from these files, and says what should be different. Change the files so that they say it.
+
+Answer with JSON:
+{
+  "rewrite": [{ "file": "path.given", "line": 3, "now": "the new line, or several lines; empty to take it out", "why": "a few plain words" }],
+  "new": [{ "file": "path/new.given", "text": "the whole file" }],
+  "ask": "one short, plain question, only when you can't tell what is meant; otherwise empty"
+}
+
+- Put it in the file of the piece that it is about, in the author's own language and style. To add a line, answer with the line it comes after followed by the new one.
+- Look at everything the change touches. A sentence somewhere else that isn't true any more is changed as well, and so is an example that ends differently now.
+- A piece that is new gets a file of its own, and a link to it from the file it belongs to.
+- When the files already say it, and the app does it wrong, then say it more exactly, with an example that would have shown the mistake."##
+
+/// What a change does to the files. A line of a file is there once, with all that is said about it.
+struct Change { rewrites: Vec<Rewrite>, new: Vec<Source>, asks: str }
+
+fn change_in(v: std.json.Value) -> Change {
+    Change {
+        rewrites: list(v, "rewrite").map { r => Rewrite { file: text(r, "file"), line: number(r, "line"), now: text(r, "now"), why: text(r, "why") } }
+        new: list(v, "new").map { n => Source { path: text(n, "file"), text: text(n, "text") } }
+        asks: text(v, "ask")
+    }
+}
+/// Everything that can't be done with these files.
+fn Change.wrong(c: Change, files: Vec<Source>) -> Vec<str> {
+    let out: Vec<str> = []
+    for r in c.rewrites { if line_of(files, r.file, r.line).is_empty() && !(files.any { f => f.path == r.file && r.line >= 1 && r.line <= f.text.split("\n").len() }) { out.push("${r.file} has no line ${r.line}.") } }
+    for n in c.new {
+        if !safe_path(n.path) || !n.path.ends_with(".given") { out.push("\"${n.path}\" can't be the path of a new file.") }
+        if (files.any { f => f.path == n.path }) { out.push("${n.path} is there already, so change its lines.") }
+    }
+    if c.rewrites.is_empty() && c.new.is_empty() && c.asks.is_empty() { out.push("Nothing is different.") }
+    out
+}
+fn change(root: str, words: str, how: How) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+    let ai = ai_for(root)
+    let files = read_all(root, "main.given")?
+    let q = Question { to: "the change", system: CHANGE_SYSTEM.clone(), asks: "$CHANGE_HOW\n\n${std.text.join(files.map { f => f.numbered() }, "\n")}\n\nThis is what should be different:\n$words" }
+    for _i in 0..3 {
+        let said = ai.ask(q)?
+        let c = change_in(json_in(said) ?? { q.asks.push("\n\nYour last answer was no JSON that can be read. Answer again, with only the JSON."); continue })
+        let wrong = c.wrong(files)
+        if !wrong.is_empty() { q.asks.push("\n\nThis was your answer:\n$said\n\nThis is wrong with it:\n- ${std.text.join(wrong, "\n- ")}\n\nAnswer again."); continue }
+        if !c.asks.is_empty() { fail Stopped { why: c.asks.clone() } }
+        shown(files, c.rewrites)
+        for n in c.new { tell("\n  ${n.path}, a new file\n  + ${n.text.trim().replace("\n", "\n  + ")}") }
+        if !how.yes && !agreed("\nIs that what you mean? [y/n] ")? { tell("Nothing was changed."); return false }
+        rewritten(root, files, c.rewrites)?
+        for n in c.new { let to = std.path.join(root, n.path); std.sys.Fs.make_dir_all(folder(to))?; std.sys.write_text(to, n.text)? }
+        return true
+    }
+    fail Stopped { why: "The AI didn't manage to change the files. Say it in other words, or change them yourself." }
+}
+/// What is different, line by line, for the person.
+fn shown(files: Vec<Source>, all: Vec<Rewrite>) needs { std.sys.Stdio } {
+    for r in all { tell("\n  ${r.file}, line ${r.line}: ${r.why}\n  - ${line_of(files, r.file, r.line)}\n  + ${if r.now.is_empty() { "(taken out)" } else { r.now.replace("\n", "\n  + ") }}") }
+}
+
+test "a change can only touch lines and files that are there" {
+    let files: Vec<Source> = [Source { path: "main.given", text: "One.\nTwo." }]
+    if json_in("{\"rewrite\":[{\"file\":\"main.given\",\"line\":9,\"now\":\"x\"}],\"new\":[{\"file\":\"../x.given\",\"text\":\"x\"}]}") is .Some(v) { assert change_in(v).wrong(files).len() == 2 } else { assert false }
+    if json_in("{\"rewrite\":[{\"file\":\"main.given\",\"line\":2,\"now\":\"Three.\"}]}") is .Some(v) { assert change_in(v).wrong(files).is_empty() } else { assert false }
+}

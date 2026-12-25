@@ -1,0 +1,14 @@
+# What the app remembers. The server and the front end both use this.
+
+A person has an email address and a password.
+No two people have the same email address. Capital letters make no difference.
+A password has at least 12 characters.
+Only a scrambled form of the password is kept, made with Argon2id, so nobody can read it back.
+
+A session belongs to a person, and ends 30 days after they signed in.
+
+A to-do belongs to a person. It has a title, is done or not done, and has the time it was added.
+A title has 1 to 200 characters. Spaces at the start and the end are taken off.
+A new to-do is not done.
+
+When a person is removed, their sessions and to-dos are removed too.

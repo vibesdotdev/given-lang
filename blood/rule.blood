@@ -1,0 +1,38 @@
+namespace given
+
+// Holds the code to the rule in SPEC.md: Given stands on its own. A list of names can't find everything, but the second test
+// leaves a tool only one way in, which is a command that came from somewhere else.
+
+const OUTSIDE: str = "docker podman postgres mysql sqlite redis svelte react vue angular typescript javascript python node node_modules npm npx pnpm yarn bun deno cargo rustc playwright puppeteer selenium chromium chrome firefox webkit webview claude codex gemini gpt openai anthropic ollama github gitlab aws vercel"
+
+/// The code as it is here, without this file.
+fn own_code() -> Vec<Source> needs { std.sys.Fs } {
+    let out: Vec<Source> = []
+    for e in std.sys.Fs.list(".") ?? { return [] } { if e.name.ends_with(".blood") && e.name != "rule.blood" && e.name != "package.blood" { out.push(Source { path: e.name.clone(), text: std.sys.Fs.read_text(e.name) ?? "" }) } }
+    out
+}
+fn words_in(s: str) -> Vec<str> {
+    let out: Vec<str> = [""]
+    for c in std.bytes.of_str(s) {
+        let b = if c >= 'A' && c <= 'Z' { c + 32 } else { c }
+        let i = out.len() - 1
+        if (b >= 'a' && b <= 'z') || b == '_' { out[i].push(std.text.from_utf8_lossy([b])) } else if !out[i].is_empty() { out.push("") }
+    }
+    out
+}
+test "Given knows no language, tool, database, browser or AI by name" {
+    provide { std.sys.Host } {
+        let all = own_code()
+        assert all.len() >= 8
+        let found: Vec<str> = []
+        for f in all { for w in words_in(f.text) { if among(w, OUTSIDE) && !w.is_empty() { found.push("${f.path}: $w") } } }
+        assert std.text.join(found, ", ") == ""
+    }
+}
+test "Given starts nothing but the shell, and in one place" {
+    provide { std.sys.Host } {
+        let places = 0
+        for f in own_code() { places += f.text.split("std.sys.command(").len() - 1 }
+        assert places == 1
+    }
+}

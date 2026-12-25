@@ -1,0 +1,19 @@
+# The server: the only piece that talks to the database.
+
+The server is written in TypeScript and runs on Bun.
+It has these endpoints:
+- Sign up is in ./sign-up.given.
+- Sign in is in ./sign-in.given.
+- Sign out is in ./sign-out.given.
+- List to-dos is in ./list-todos.given.
+- Add a to-do is in ./add-todo.given.
+- Change a to-do is in ./change-todo.given.
+- Remove a to-do is in ./remove-todo.given.
+
+# True for every endpoint
+
+Everything except sign up and sign in needs a person who is signed in. Anyone else gets "Please sign in first."
+A person can never see, change or remove somebody else's to-do.
+To them, somebody else's to-do looks the same as one that doesn't exist: "That to-do isn't there."
+A password is never sent back, and never written to the logs.
+When something is refused, no person, session or to-do changes.

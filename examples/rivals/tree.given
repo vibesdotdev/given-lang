@@ -1,6 +1,0 @@
-# False: a part put under a big part breaks it. "given check" says it holds, after 1 situation, because the first part
-# has no parent it could belong to, so none is ever added.
-A part has a big flag and belongs to a part as parent.
-Get parts with big equals true as big parts.
-Whenever a part is removed, remove parts with parent equals that part.
-There are never parts whose parent is in big parts.

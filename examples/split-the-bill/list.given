@@ -1,0 +1,7 @@
+# split list
+
+`split list` shows every payment on a line of its own, the first one first, like "Ana 30.00 pizza".
+When it was not for everyone, the names come after it: "Ana 30.00 pizza (Ben, Cleo)".
+The last line is the sum: "Together 30.00".
+
+When there is nothing yet, it only says "Nothing was paid yet."

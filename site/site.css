@@ -62,30 +62,36 @@ code { font-family: var(--code); font-size: .875em; } pre code { font-size: inhe
 .copy { min-height: 2rem; padding: .125rem .75rem; font-size: .8125rem; background: transparent; color: var(--quiet); border-color: var(--line); } .copy:hover { background: var(--tint); color: var(--ink); }
 .copies { position: relative; } .copies .copy { position: absolute; top: .5rem; right: .5rem; background: var(--pane); }
 
-/* The documents: README.md, DESIGN.md and PRIOR-ART.md, and the tour, with what is in them beside them */
-.doc { display: grid; grid-template-columns: 14rem minmax(0, 46rem); gap: clamp(2rem, 5vw, 5rem); padding: clamp(2.5rem, 5vw, 4.5rem) var(--side) 6rem; }
-.contents { font-size: .9375rem; line-height: 1.4; }
-.contents > div { position: sticky; top: 2rem; max-height: calc(100vh - 4rem); overflow-y: auto; } .contents p { font-weight: 600; padding-bottom: .5rem; }
-.contents ul { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
-.contents a { display: block; padding: .375rem 0 .375rem 1rem; margin-left: -1px; border-left: 2px solid transparent; color: var(--quiet); text-decoration: none; }
-.contents a:hover { color: var(--ink); } .contents a.here { color: var(--go); border-color: var(--go); font-weight: 500; }
-.text > * + *, .text section > * + * { margin-top: 1.25rem; }
-.text h1 { font-size: clamp(2.5rem, 5vw, 3.75rem); }
-.text h2 { margin-top: 4rem; font-size: 2.25rem; } .text h3 { margin-top: 2.5rem; font-size: 1.25rem; } .text h2 + *, .text h3 + * { margin-top: .875rem; }
-.text .window, .text > pre, .copies { margin-block: 1.625rem; }
-.text > pre, .copies pre { background: var(--tint); border: 1px solid var(--line); border-radius: var(--round); padding: 1.125rem 1.25rem; white-space: pre-wrap; overflow-wrap: anywhere; }
-.text .copies > pre { margin: 0; padding-right: 5.5rem; }
-.text :not(pre) > code { background: var(--tint); border: 1px solid var(--line); border-radius: .3rem; padding: .08em .35em; overflow-wrap: anywhere; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
-.text ul, .text ol:not(.given) { padding-left: 1.3rem; } .text li + li { margin-top: .5rem; } .text .given li + li { margin-top: 0; } .text li::marker { color: var(--quiet); }
-.text table { display: block; overflow-x: auto; border-collapse: collapse; font-size: .9375rem; }
-.text th, .text td { text-align: left; vertical-align: top; padding: .625rem 1.5rem .625rem 0; border-bottom: 1px solid var(--line); } .text th { font-weight: 600; }
-
-@media (max-width: 62rem) { .doc { grid-template-columns: minmax(0, 46rem); justify-content: center; gap: 1.5rem; } .contents > div { position: static; max-height: none; } .contents ul { columns: 2; border: 0; } .contents a, .contents a.here { padding-left: 0; border: 0; } }
+/* The page */
+.top.night { border-bottom: 0; }
+.band > header { display: grid; gap: 1rem; max-width: 44rem; margin-bottom: clamp(1.75rem, 3.5vw, 3rem); }
+.band > header p, .text p { font-size: 1.125rem; color: var(--quiet); }
+.tint { background: var(--tint); }
+.go { display: flex; flex-wrap: wrap; gap: .75rem; }
+.hero { padding-top: clamp(1.5rem, 4vw, 3.5rem); }
+.hero .pair { align-items: center; }
+.pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(1.5rem, 3vw, 2.5rem); align-items: start; }
+.hero .window { color-scheme: light dark; --bg: light-dark(#ffffff, #0b1615); --quiet: light-dark(#53645f, #9fb1ac); --line: light-dark(#dce5e2, #243634); --tint: light-dark(#f3f7f6, #182c29); --pane: light-dark(#ffffff, #101e1c); }
+.window img { display: block; width: 100%; height: auto; }
+.given .h { font: 600 1.0625rem/1.5 var(--plain); }
+.bar b { font: 500 .8125rem/1.5 var(--code); }
+.steps { list-style: none; margin: 0; padding: 0; display: grid; gap: clamp(3rem, 6vw, 5rem); counter-reset: step; }
+.steps > li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 1.5rem clamp(1.5rem, 4vw, 4rem); align-items: start; counter-increment: step; }
+.steps h3 { font: 400 1.75rem/1.2 var(--book); letter-spacing: -.012em; } .steps h3::before { content: counter(step) '.'; margin-right: .5rem; color: var(--go); }
+.steps p { margin-top: .75rem; color: var(--quiet); }
+.steps pre, .term pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.checks { list-style: none; margin: 0; padding: .5rem 0; } .checks li { position: relative; padding: .625rem 1.25rem .625rem 2.875rem; } .checks li + li { border-top: 1px solid var(--line); }
+.checks li::before { content: ''; position: absolute; left: 1.25rem; top: 1.05rem; width: .8rem; height: .4rem; border: solid var(--good); border-width: 0 0 2px 2px; transform: rotate(-45deg); }
+.checks small { display: block; font: 400 .8125rem/1.5 var(--code); color: var(--quiet); }
+.checks .no::before { content: '!'; border: 0; transform: none; top: .625rem; width: auto; height: auto; color: var(--bad); font-weight: 700; }
+.add { color: var(--good); } .took { color: var(--bad); }
+.list { list-style: none; margin: 0; padding: 0; } .list li { padding: 1.125rem 0; border-top: 1px solid var(--line); color: var(--quiet); } .list strong { display: block; color: var(--ink); }
+.pair h2 + p { margin-top: 1rem; } .pair > div > p { color: var(--quiet); } .pair > div > p + p { margin-top: 1rem; } .pair .window { align-self: start; }
+@media (max-width: 62rem) { .pair, .steps > li { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 40rem) {
-  .bar { font-size: .8125rem; padding-inline: .875rem; }
-  .top { padding-block: .5rem; gap: 0; } .top nav { width: 100%; justify-content: space-between; gap: 0 .75rem; } .top .away { display: none; }
+  .bar { padding-inline: .875rem; } .top { padding-block: .5rem; gap: 0; } .top nav { gap: 0 1.25rem; }
   .foot { grid-template-columns: 1fr; } .foot nav { grid-area: auto; justify-content: start; }
   .given { font-size: 1.0625rem; } .given li { padding: .19rem .875rem .19rem 2.625rem; } .given li:not(.gap, .note)::before { width: 1.875rem; }
-  .text h2 { margin-top: 3rem; font-size: 1.875rem; }
 }
-@media (max-width: 26rem) { .contents ul { columns: 1; } }
+.given .gap { counter-increment: line; }
+.given li { white-space: pre-wrap; }

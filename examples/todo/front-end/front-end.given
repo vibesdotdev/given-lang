@@ -1,0 +1,15 @@
+# The front end: what people see.
+
+The front end is written in Svelte and TypeScript.
+It has two pages:
+- The sign-in page, at /sign-in, is in ./sign-in-page.given.
+- The to-do page, at /, is in ./todo-page.given.
+Somebody who isn't signed in always lands on the sign-in page. Somebody who is signed in always lands on the to-do page.
+
+# How it looks and feels
+
+Calm and roomy: one narrow column, a white background, dark text and one green accent.
+It works on a phone that is 360 pixels wide.
+Everything can be done with only a keyboard.
+When the server refuses something, show its words next to what was filled in, and keep what was typed.
+When the server can't be reached, say "Can't reach the server. Try again in a moment."

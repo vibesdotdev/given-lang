@@ -1,0 +1,12 @@
+# split: who owes whom after a trip together
+
+This app is called "split". It is a command for the terminal, written in Python, and it needs nothing but Python itself.
+Everything is kept in one file, split.json, in the folder where it is used.
+
+- `split paid`, for when somebody paid, is in ./paid.given.
+- `split list`, for what was paid so far, is in ./list.given.
+- `split settle`, for who gives how much to whom, is in ./settle.given.
+
+Amounts are in euros and cents. A cent is never lost and never made up.
+What goes wrong is said in one plain sentence, not on the normal output but as an error, and the command ends with 1.
+When split.json was made by something else and can't be read, nothing is changed in it, and that is said.

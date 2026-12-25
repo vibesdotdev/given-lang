@@ -1,6 +1,0 @@
-/// What moves on given.vibes.dev/how.html. site/way.ts builds it as WebAssembly.
-Package {
-    name: "way"
-    deps: [Dep { name: "motion", source: .Blood }]
-    ffi: Ffi { symbols: ["way_*"] }
-}
