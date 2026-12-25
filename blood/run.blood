@@ -66,6 +66,8 @@ fn Running.places(r: Running) -> str {
     for p in list(r.layout, "places") { out.push("{\"name\":${quoted(text(p, "name"))},\"at\":${quoted(r.with_vars(text(p, "at")))},\"is\":${quoted(text(p, "is"))}}") }
     "[${std.text.join(out, ",")}]"
 }
+/// The made-up password. It is in a file here, and never shown.
+fn Running.secret(r: Running) -> str { for v in r.vars { if v.starts_with("GIVEN_SECRET=") { return cut(v, 13, v.len()) } }; "" }
 priv fn Running.with_vars(r: Running, s: str) -> str {
     let at = s.clone()
     for x in r.vars {

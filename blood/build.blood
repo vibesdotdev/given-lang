@@ -215,7 +215,7 @@ fn build(root: str, how: How) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Pro
     r.stop()?
     s.save()?
     if left.is_empty() { s.keep()?; () }
-    s.report(left, ai.asked, (std.sys.Clock.now() - since) / 1000000000)
+    s.report(left, ai.asked, (std.sys.Clock.now() - since) / 1000000000)?
 }
 
 /// A check that an app which does nothing passes shows nothing. It is made again once, and then left out, which is said.
@@ -392,27 +392,32 @@ priv fn State.failure_said(s: State, x: std.json.Value) -> str {
 
 fn counted(n: u64, what: str) -> str { "$n $what${if n == 1 { "" } else { "s" }}" }
 /// What came of it, for the person.
-fn State.report(s: State, left: Vec<std.json.Value>, asked: u64, seconds: u64) -> u8 needs { std.sys.Stdio } {
+fn State.report(s: State, left: Vec<std.json.Value>, asked: u64, seconds: u64) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
     let ok = s.checks.len() - left.len()
     tell("")
     if left.is_empty() { tell("Done. The app does what ${if ok == 1 { "the 1 check says" } else { "all $ok checks say" }}.") } else {
         tell("$ok checks are right, and ${left.len()} are not. I couldn't get these right:")
         for x in left { for c in s.checks { if text(c, "id") == text(x, "id") { tell("  - ${text(c, "says")}\n    ${text(x, "why")}${if has(x, "shot") { "\n    .given/tried/${text(x, "shot")}" } else { "" }}\n    ${std.text.join(texts(c, "from"), ", ")}") } } }
     }
-    if !s.cannot.is_empty() { tell("\nNot checked, because I can't try it:"); 
-        // Several pieces can say the same about one sentence. Once is enough.
-        let about: Vec<(str, str)> = []
-        for c in s.cannot {
-            let (from, piece) = (std.text.join(texts(c, "from"), " "), text(c, "piece"))
-            if (about.any { a => a.0 == from && a.1 != piece }) { continue }
-            about.push((from, piece))
-            tell("  - ${text(c, "says")}")
-        }
+    // Several pieces can say the same about one sentence. Once is enough, and a long list is for a file.
+    let about: Vec<(str, str)> = []
+    let cannot: Vec<str> = []
+    for c in s.cannot {
+        let (from, piece) = (std.text.join(texts(c, "from"), " "), text(c, "piece"))
+        if (about.any { a => a.0 == from && a.1 != piece }) { continue }
+        about.push((from, piece))
+        cannot.push("${text(c, "says")}  (${std.text.join(texts(c, "from"), ", ")})")
+    }
+    if !cannot.is_empty() {
+        std.sys.write_text("${s.root}/checks/not-checked.txt", "${std.text.join(cannot, "\n")}\n")?
+        tell("\nNot checked, because I can't try it:")
+        for i in 0..cannot.len() { if i < 6 || cannot.len() <= 8 { tell("  - ${cannot[i]}") } }
+        if cannot.len() > 8 { tell("  and ${cannot.len() - 6} more, in checks/not-checked.txt") }
     }
     let look = list(s.spec, "to_look_at")
     if !look.is_empty() { tell("\nOnly you can say if this is right:"); for l in look { tell("  - ${text(l, "says")}") } }
     tell("\nThe code is in out/. To see the app: given run")
-    tell("$asked questions to the AI, in ${seconds / 60} min ${seconds % 60} s.")
+    if asked > 0 || seconds > 0 { tell("$asked questions to the AI, in ${seconds / 60} min ${seconds % 60} s.") }
     if left.is_empty() { 0 } else { 1 }
 }
 
