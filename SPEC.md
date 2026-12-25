@@ -4,13 +4,39 @@ You write what you want in plain English, or any other language. `given build` t
 
 This is the whole plan. Work that isn't in it isn't done, and code that doesn't serve it is taken out. When this file and the code disagree, one of them gets fixed the same day.
 
-**Given itself never writes application code. AI does.** The core doesn't know any programming language, framework or database by name.
+## The rule
+
+**Given stands on its own. Everything else that an application comes from is one of three things:**
+
+1. **A configuration**: you said it in your Given, or in your own settings. "Postgres runs in Docker." "Pages are tried with Playwright." "Ask this AI."
+2. **A plugin**: something ready-made that you can add, such as a starter, instructions, or a helper.
+3. **A decision of the AI**, when you said nothing. You get to see it, and you can say otherwise in your Given.
+
+So in Given itself:
+
+- No language, framework, database, container, browser, test tool, AI or service is needed, preferred, or known by name. Nothing is "the default".
+- Given never writes application code, and never does something with an app that would need to know what it is made of. It starts, tries and stops an app only with commands that came from one of the three.
+- The only program that Given starts by itself is the shell of the computer.
+- When one tool seems to be needed for everybody, that is a sign that a contract is missing: a few plain words on what goes in and what comes out, so that anything can do it. Given has the contract, and the tool stays outside.
+
+Before anything is added, the first question is which of the three it is. If it is none of them, it has to be about reading Given, the spec, asking an AI, comparing, or showing something to you. Otherwise it doesn't belong here. `blood test` holds the code to this.
+
+### What is in Given
+
+| | |
+|---|---|
+| Reading | the Given files and their links |
+| The spec | its shape, and that it says what the files say |
+| Asking | many questions at once, to the AI you named, with the answers kept |
+| The loop | build, try, put right, until it is right or says why not |
+| Remembering | whose code is whose, what was approved, old versions |
+| Three contracts | how an app is started, how it is tried, how an AI is asked |
 
 ## 1. You write Given
 
 - An app starts at `main.given`. It links to a file for every piece: a page, a component, an endpoint, a feature. Those can link to more.
 - The sentences are ordinary. There is no list of allowed ones to learn.
-- The files also say what the app is made with and what it runs on: languages, tools, containers, and which secrets it needs. That can be in `main.given` for everything, or in the file of one piece for only that piece. The nearest file wins.
+- The files also say what the app is made with and what it runs on: languages, tools, how it runs, how it is tried, and which secrets it needs. That can be in `main.given` for everything, or in the file of one piece for only that piece. The nearest file wins.
 - "For example, …" says what has to happen in one case.
 - A sketch, a screenshot, an example or your own code can be linked like any other file.
 
@@ -35,21 +61,23 @@ The same words always make the same spec. It is kept, so what didn't change isn'
 ## 3. AI builds every piece at the same time
 
 - Each piece goes to an AI of its own, with the whole spec and what it has to build.
-- You choose which AI. Claude Code is what it uses if you don't.
+- You choose which AI: any command that reads a question and writes an answer. `given ai 'the command'` remembers it.
 - The code goes in `out/`, in ordinary files that a programmer would be happy to get.
 
 ## 4. Given checks the code against the spec
 
 - The checks come from the spec, and are made before the code. Whoever writes the code can't change them, and whoever writes them doesn't see the code.
-- A check has to be able to fail. Each one is tried on something that is wrong before it counts.
-- The app is really started, in a closed-off place, and used from outside the way it will be used: in a browser, over HTTP, at a command line. So a check doesn't care what language something is in.
+- A check has to be able to fail. Each one is first tried on an app that says yes to everything and does nothing. One that passes there doesn't count.
+- The app is really started and used from outside, the way it will be used. So a check doesn't care what something is made with.
+- What uses it is a small program, the tester. An AI writes it for this app, with the tools that your Given names, or with what is on your computer. It doesn't see the code either. It gets the checks as data and answers with what it found, so one tester can be swapped for another.
+- The commands that start and try the app run on your computer. You see them first and say yes, and again when they change. They only see ordinary variables such as `PATH`, and not your keys. If you want everything in a container, say so in your Given.
 - First each piece, then the pieces together.
 - What fails goes back to the AI with what went wrong, and this goes round until it passes. After a few tries without getting closer it stops, and shows you what it can't get right.
 - What can't be checked, like "calm and roomy", is listed for you to look at. Given never says something was checked when it wasn't.
 
 ## 5. You get something that runs
 
-A build makes what the spec asks for: a website, a Docker image, a program, or several of those. `given run` starts it on your computer with everything it needs.
+A build makes what the spec asks for: a website, a program, an image for a server, or several of those. `given run` starts it on your computer with everything it needs.
 
 ## 6. You steer
 
@@ -59,28 +87,27 @@ A build makes what the spec asks for: a website, a Docker image, a program, or s
 - What you approved is kept for each piece, with its old versions, and you can go back. A piece is only built again when something it depends on changed.
 - Code that already exists can be turned into Given, by AI and checked the same way.
 
-## 7. What a target is
+## 7. What a plugin is
 
-A target is something Given hands to the AI, so that it starts from good work and not from nothing. It never makes code by itself. It has up to three things in it:
+A plugin is something Given hands to the AI, so that it starts from good work and not from nothing. It never makes code by itself. It has some of these in it:
 
 | | What it is | For example |
 |---|---|---|
 | **Starter** | a small project, set up well, that the AI builds on | SvelteKit, React, TypeScript, Python, Blood |
 | **Instructions** | how to use it well, what to stay away from, and commands that have to pass | all of them |
 | **Settings** | what your Given can say about it, and what that becomes in the spec | Postgres: which version, a container in development, a secret in production |
+| **Helpers** | small programs that do a job behind one of the contracts | a tester for web pages |
 
 A language or a framework usually has a starter.
 
-**Open: data.** A database isn't a target like the others, and may need a kind of integration of its own. What that looks like is still to be talked about, and nothing is built for it until then. The row about Postgres above is a first idea and not a decision. What is decided: Given doesn't write tables, triggers or queries itself.
+**Open: data.** A database isn't a plugin like the others, and may need a kind of integration of its own. What that looks like is still to be talked about, and nothing is built for it until then. The row about Postgres above is a first idea and not a decision. What is decided: Given doesn't write tables, triggers or queries itself.
 
-- Targets are apart from the core, and the core doesn't know any of them by name. Anybody can make one, change one and share it.
-- Without a target it works too. "The server is written in Go" is enough, and the AI does its best with that.
-- Your own way of doing things goes in a Given file that you link: "The front end is written in Svelte, the way ./our-svelte.given says." That wins over the target.
-- A target has to earn its place: apps built with it have to come out better than apps built without it.
+- Anybody can make one, change one and share it.
+- Without a plugin it works too. "The server is written in Go" is enough, and the AI does its best with that.
+- Your own way of doing things goes in a Given file that you link: "The front end is written in Svelte, the way ./our-svelte.given says." That wins over the plugin.
+- A plugin has to earn its place: apps built with it have to come out better than apps built without it.
 
-**This comes later.** The core comes first, and is made without any target.
-
-What the core does have to know is how to use a finished thing from outside, to check it. Today's list is: a web page, an HTTP address, a command. That says nothing about what it was made with.
+**This comes later.** The core comes first, and is made without any plugin.
 
 ## 8. How it is worked on
 
@@ -94,8 +121,8 @@ What the core does have to know is how to use a finished thing from outside, to 
 The to-do app in `examples/todo`, all the way round:
 
 1. Read the files and make the spec, and rewrite what doesn't make one.
-2. Make the checks, build all pieces at once, and go round until they pass, with a real Postgres in Docker. How data is connected is talked about first (see 7).
+2. Make the checks, build all pieces at once, and go round until they pass, with Postgres in Docker, because that is what this app's Given says.
 3. Start it, and use it.
 4. Studio: click, comment, and see the Given and then the app change.
 
-Next to that, mistakes are put in the code on purpose, to see that the checks find them. After that a second app that is nothing like it, so that nothing is made to fit the first. Then the first targets.
+Next to that, mistakes are put in the code on purpose, to see that the checks find them. After that a second app that is nothing like it, so that nothing is made to fit the first. Then the first plugins.

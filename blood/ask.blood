@@ -1,0 +1,94 @@
+namespace given
+
+// Asking an AI. Which one is the person's choice, and Given has no favourite: it is a command that reads a question and writes
+// an answer, from GIVEN_AI or from what `given ai` saved. It is run in an empty place and gets nothing but words.
+
+/// `to`: what it is for, in a few words, for the person who waits.
+pub struct Question { to: str, system: str, asks: str }
+
+/// Everything that was asked is kept, so the same question is never paid for twice, and the same words always give the same answer.
+struct Ai { root: str, asked: u64 = 0, kept: u64 = 0, command: str }
+fn ai_file() -> str needs { std.sys.Env } { "${std.sys.Env.var("XDG_CONFIG_HOME") ?? "${std.sys.Env.var("HOME") ?? "."}/.config"}/given/ai" }
+fn ai_for(root: str) -> Ai needs { std.sys.Env, std.sys.Fs } { Ai { root: root.clone(), command: std.sys.Env.var("GIVEN_AI") ?? (std.sys.Fs.read_text(ai_file()) ?? "").trim() } }
+priv fn Ai.key(ai: Ai, q: Question) -> str { hash_of("${ai.command}\n${q.system}\n${q.asks}") }
+fn hash_of(s: str) -> str {
+    let (a, b): (u64, u64) = (14695981039346656037, 7809847782465536322)
+    for c in std.bytes.of_str(s) { a = mixed(a, c, 1099511628211); b = mixed(b, c, 6364136223846793005) }
+    "${hex(a)}${hex(b)}"
+}
+@overflow(wrap)
+priv fn mixed(h: u64, c: u8, by: u64) -> u64 { (h ^ c.to_u64()) * by }
+priv fn hex(n: u64) -> str {
+    let signs: [u8] = "0123456789abcdef"
+    let out: Vec<u8> = []
+    let i: u64 = 0
+    while i < 16 { out.push(signs[(n >> (60 - 4 * i)) & 15]); i += 1 }
+    std.text.from_utf8_lossy(out)
+}
+
+const NO_AI: str = "Given needs an AI, and you haven't said which one. Any command will do that reads a question and writes an answer:
+
+  given ai 'the command'"
+
+/// Asks all of these at the same time, and gives the answers in the same order. An empty answer: that one could not be had.
+fn Ai.ask_all(mut ai: Ai, all: Vec<Question>) -> Vec<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+    let at = "${ai.root}/.given/answers"
+    std.sys.Fs.make_dir_all(at)?
+    let keys = all.map { q => ai.key(q) }
+    let new: Vec<u64> = []
+    for i in 0..all.len() { if std.sys.Fs.exists("$at/${keys[i]}")? { ai.kept += 1 } else { new.push(i) } }
+    if !new.is_empty() && ai.command.is_empty() { fail Stopped { why: NO_AI } }
+    for i in new { std.sys.write_text("$at/${keys[i]}.asked", "${all[i].system}\n\n${all[i].asks}")? }
+    let children = Vec.new_linear<std.sys.IoChild>()
+    let gone = false
+    for i in new {
+        let c = shell(ai.command, std.sys.temp_dir(), .None, 1800)
+        let options = std.sys.SpawnOptions { stdin: .Pipe, stdout: .File { path: "$at/${keys[i]}.said" }, stderr: .File { path: "$at/${keys[i]}.err" }, own_group: true, reset_sigpipe: true }
+        try {
+            let child = std.sys.spawn_io(c, options)?
+            try { child.write_all(std.bytes.of_str(std.sys.Fs.read_text("$at/${keys[i]}.asked") ?? ""))? } catch { _ => {} }
+            child.close_stdin()
+            children.push_linear(move child)
+        } catch { std.sys.IoError { .. } => { gone = true } }
+    }
+    Vec.drain_with(move children) { move child => { try { std.sys.IoChild.close_exit(move child)?; () } catch { std.sys.IoError { .. } => {} } } }
+    if gone { fail Stopped { why: "I can't start: ${ai.command}" } }
+    for i in new {
+        let said = std.sys.Fs.read_text("$at/${keys[i]}.said") ?? ""
+        let answer = said.clone()
+        if answer.trim().is_empty() {
+            let why = std.sys.Fs.read_text("$at/${keys[i]}.err") ?? ""
+            fail Stopped { why: "The AI gave no answer about ${all[i].to}: ${last(if why.trim().is_empty() { said } else { why }.trim(), 600)}" }
+        }
+        ai.asked += 1
+        std.sys.write_text("$at/${keys[i]}", answer)?
+        for end in ["said", "err"] { try { std.sys.Fs.remove("$at/${keys[i]}.$end")? } catch { _ => {} } }
+    }
+    let out: Vec<str> = []
+    for k in keys { out.push(std.sys.Fs.read_text("$at/$k") ?? { fail Stopped { why: "I can't read $at/$k." } }) }
+    out
+}
+fn Ai.ask(mut ai: Ai, q: Question) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } { ai.ask_all([q.clone()])?[0].clone() }
+
+/// The files in an answer. Each begins with a line "=== FILE path", and the last one ends with "=== END".
+fn files_in(answer: str) -> Vec<Source> {
+    let out: Vec<Source> = []
+    let on = false
+    for l in answer.split("\n") {
+        let t = l.trim()
+        if t.starts_with("=== FILE ") { out.push(Source { path: cut(t, 9, t.len()).trim(), text: "" }); on = true; continue }
+        if t == "=== END" { on = false; continue }
+        if !on { continue }
+        let i = out.len() - 1
+        out[i].text.push(l)
+        out[i].text.push("\n")
+    }
+    out
+}
+test "the files in an answer, whatever is said around them" {
+    let all = files_in("Sure!\n=== FILE a/b.ts\nlet x = 1\n\n=== FILE c.json\n{}\n=== END\nDone.")
+    assert all.len() == 2
+    assert all[0].path == "a/b.ts"
+    assert all[0].text == "let x = 1\n\n"
+    assert all[1].text == "{}\n"
+}

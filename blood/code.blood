@@ -1,0 +1,134 @@
+namespace given
+
+// From the spec to code. First one AI lays out the project: what files there are, which piece owns which, and what they share.
+// Then every piece is written at the same time, each by an AI of its own that has the whole spec and the layout.
+
+const CODE_SYSTEM: str = "You are a senior programmer. You write code that other good programmers are glad to get: ordinary, idiomatic, no bigger than it has to be, safe, and finished. No stubs, no TODOs, no remarks about how it was made. A comment only says what the code can't."
+
+const FILES_HOW: str = r##"Write each file like this, with nothing around it, no Markdown fences, and always the whole file:
+
+=== FILE path/of/the/file
+the text of the file
+=== FILE another/file
+its text
+=== END"##
+
+const PLAN_HOW: str = r##"Below is the spec of an app. Several programmers are going to write it, each one or a few pieces, at the same time and without talking. You lay out the project for them, so that what they write fits together at the first try.
+
+Answer with these files:
+
+=== FILE plan.json
+{
+  "setup": ["commands that get what the project needs, such as installing packages, and that build it; run one after the other from the root of the project, again whenever they or the files they rest on change"],
+  "rests_on": ["paths of the files that make it necessary to run setup again, such as a package manifest; everything that is built from source is built in \"start\", or here with the folder in this list"],
+  "ports": [{ "name": "SERVER", "likes": 3000 }],
+  "start": [{
+    "name": "server",
+    "run": "one command that starts it and keeps running in the foreground",
+    "ready": "a command that ends well once it can be used, tried again every second",
+    "stop": "a command that ends what stopping the first one doesn't, or empty"
+  }],
+  "clean": "a command that removes everything that was saved outside $GIVEN_DATA, or empty; used only on what was made for checking",
+  "places": [{ "name": "server", "at": "http://localhost:$PORT_SERVER", "is": "how it is used: a web page, an HTTP address, a command, or whatever it is" }],
+  "opens": "the name of the place that a person starts with, or empty",
+  "owns": [{ "piece": "the id of a piece", "files": [{ "path": "src/x.ts", "has": "exactly what is in it for others: every exported name with its full type, what it does, and which files it gets things from" }] }]
+}
+then every file that belongs to no single piece, written out in full: package manifests, configuration, types and helpers that several pieces share, the schema of the database and what creates it, what starts the server and puts the endpoints together, the page that starts the front end with the styles for the whole app, .gitignore, and what the spec says is made for production. Nobody else can write what no piece owns.
+=== END
+
+How it will be run:
+- Given knows no tool, no language and no database. It only runs your commands, with sh, from the root of the project, and in this order: setup, then each of "start" once the one before is ready. Everything the app needs is started by them, such as a database, in the way that the spec says under "runs".
+- Where the spec doesn't say what to run something with, use what is on this computer, see below, and as little as you can.
+- For each of "ports" there is a variable $PORT_NAME, with names in capital letters, digits and _. It is the port it likes when a person runs the app, and some free one when the app is being checked, which can be at the same time. So a number is never written into a command or into the code. That goes for a database as well.
+- $GIVEN_DATA is a folder for whatever the app saves. It is empty and thrown away afterwards when the app is being checked, and stays when a person runs it.
+- $GIVEN_NAME is a name that nothing else on this computer has. Whatever needs a name outside the project, such as a container or a volume, gets one that begins with it.
+- $GIVEN_SECRET is a long made-up password that stays the same, for whatever needs a password on this computer.
+- Of the variables of the person who runs it, the commands only see the ordinary ones, such as PATH and HOME. What the app itself needs, such as an address of a database, you put together in "run".
+- An app that is a command, a library or a file has nothing in "start". Its place is then the command or the path.
+- What is started listens only on this computer. When a front end has a port of its own, it passes what is meant for the server on to it, so that a browser sees one address.
+- It has to work from nothing saved at all.
+- Commands never ask anything, and change nothing outside the project except what is named with $GIVEN_NAME and the ordinary caches of tools.
+
+Rules:
+- Use the languages and tools that the spec names. For the rest use as little as you can, and only what is widely used and looked after. Ask for package versions as ranges of a major version that you are sure exists.
+- Each file has one owner: a piece in "owns", or you. A piece that has no code of its own, such as a file that only links others, has no files. The code of a group, such as what every endpoint shares, is yours to write.
+- Your files may import from the files of pieces, by exactly what you say is in them. Say it so precisely that whoever writes the one and whoever uses it can't disagree: names, parameters, types, what is returned, what happens when it fails.
+- The way it looks is set once, in your styles: colours, type, spacing, and the classes or components that pieces use. Say in "has" which of them a piece should use.
+- Where the spec leaves the choice, pieces live in folders that a newcomer would expect."##
+
+fn plan_question(spec: std.json.Value, here: str, was: str) -> Question {
+    Question { to: "the layout of the project", system: CODE_SYSTEM.clone(), asks: "$PLAN_HOW\n\n$FILES_HOW\n\nThis computer:\n$here\n\nThe spec:\n${encoded(spec)}$was" }
+}
+
+pub struct Plan { v: std.json.Value, shared: Vec<Source> }
+
+fn wrong_with_plan(p: Plan, spec: std.json.Value) -> Vec<str> {
+    let out: Vec<str> = []
+    let ids = list(spec, "pieces").map { x => text(x, "id") }
+    let named = list(p.v, "places").map { x => text(x, "name") }
+    if named.is_empty() { out.push("plan.json has no \"places\", so nobody knows where to use the app.") }
+    for x in list(p.v, "places") { if text(x, "at").is_empty() { out.push("The place ${text(x, "name")} has no \"at\".") } }
+    for x in list(p.v, "ports") { if !port_name(text(x, "name")) { out.push("A port is called \"${text(x, "name")}\". It can have only capital letters, digits and _.") } }
+    let names: Vec<str> = []
+    for x in list(p.v, "start") {
+        let name = text(x, "name")
+        if !plain_name(name) || name.is_empty() || names.contains(name) { out.push("Something in \"start\" is called \"$name\". Each needs a name of its own, with only small letters, digits and dashes.") }
+        names.push(name.clone())
+        for k in ["run", "ready"] { if text(x, k).is_empty() { out.push("\"$name\" has no \"$k\".") } }
+    }
+    if !text(p.v, "opens").is_empty() && !named.contains(text(p.v, "opens")) { out.push("\"opens\" is \"${text(p.v, "opens")}\", which is no place.") }
+    let taken: Vec<str> = p.shared.map { f => f.path.clone() }
+    for f in p.shared { if !safe_path(f.path) { out.push("${f.path} is no path inside the project.") } }
+    for o in list(p.v, "owns") {
+        let id = text(o, "piece")
+        if !ids.contains(id) { out.push("\"$id\" owns files, and is no piece.") }
+        for f in list(o, "files") {
+            let path = text(f, "path")
+            if !safe_path(path) { out.push("\"$path\" is no path inside the project.") }
+            if taken.contains(path) { out.push("$path is there twice. Each file has one owner.") }
+            taken.push(path)
+        }
+    }
+    out
+}
+fn port_name(s: str) -> bool {
+    for b in std.bytes.of_str(s) { if !((b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '_') { return false } }
+    !s.is_empty()
+}
+fn safe_path(p: str) -> bool { !p.is_empty() && !p.starts_with("/") && !p.starts_with("..") && !p.contains("/../") && !p.contains("\\") && !p.starts_with(".given") && std.path.normalize(p) == p }
+
+fn make_plan(spec: std.json.Value, first: str, q: Question, mut ai: Ai) -> Plan needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+    let said = first.clone()
+    let q = q.clone()
+    for _i in 0..3 {
+        let shared: Vec<Source> = []
+        let v: Option<std.json.Value> = .None
+        for f in files_in(said) { if f.path == "plan.json" { v = json_in(f.text) } else { shared.push(f.clone()) } }
+        let wrong: Vec<str> = ["There is no plan.json that can be read."]
+        if v is .Some(x) {
+            let p = Plan { v: x.clone(), shared }
+            wrong = wrong_with_plan(p, spec)
+            if wrong.is_empty() { return p }
+        }
+        q.asks.push("\n\nThis was your answer:\n$said\n\nThis is wrong with it:\n- ${std.text.join(wrong, "\n- ")}\n\nAnswer again, with all files.")
+        said = ai.ask(q)?
+    }
+    fail Stopped { why: "The AI didn't manage to lay out the project." }
+}
+
+/// The question for each piece that has code. `now`: the code it has, when that has to change.
+fn piece_questions(spec: std.json.Value, plan: Plan, now: Vec<Source>) -> Vec<(str, Question)> {
+    let shown = std.text.join(plan.shared.map { f => "=== FILE ${f.path}\n${f.text}" }, "")
+    // The same for every piece and first, so that an AI only has to read it once.
+    let same = "Below is the spec of an app, and how its project is laid out. You write one piece of it. Others write the other pieces at this moment, from the same spec and layout, so what you write has to be exactly what the layout says others find in your files, and may use from theirs exactly what it says is there.\n\n$FILES_HOW\n\nThe spec:\n${encoded(spec)}\n\nThe layout:\n${encoded(plan.v)}\n\nThe files that are already written:\n$shown=== END\n\n"
+    let out: Vec<(str, Question)> = []
+    for o in list(plan.v, "owns") {
+        let id = text(o, "piece")
+        let paths = list(o, "files").map { f => text(f, "path") }
+        if paths.is_empty() { continue }
+        let old = std.text.join(now.filter { f => paths.contains(f.path) }.map { f => "=== FILE ${f.path}\n${f.text}" }, "")
+        let before = if old.is_empty() { "" } else { "\n\nThis is what is there now. Change what has to change, and leave the rest as it is:\n$old=== END" }
+        out.push((id.clone(), Question { to: id.clone(), system: CODE_SYSTEM.clone(), asks: "${same}You write the piece \"$id\". Write exactly these files: ${std.text.join(paths, ", ")}. Everything that the spec says this piece has to do is in them, and everything under \"always\" that is for it.$before" }))
+    }
+    out
+}

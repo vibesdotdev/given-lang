@@ -1,0 +1,97 @@
+namespace given
+
+// Checks: what the spec says, as things to try on the finished app from outside. Whoever writes them never sees the code, and
+// whoever writes the code can't change them. They are data, so anybody can read them.
+//
+// Given can't open a browser or send anything by itself. What tries the checks is a small program, the tester, which an AI
+// writes with whatever the Given files say, or with what is there. It gets the checks in a file, and answers in a file.
+
+const CHECK_SYSTEM: str = "You are a careful tester. You are given what an app has to do, and never see its code. You write down what to try, as data, so that every way of getting it wrong that matters would be noticed, and so that no right app ever fails. You answer only with JSON."
+
+const TESTER_HOW: str = r##"Below is the spec of an app that others are writing. You write the tester: a small program that tries the app from outside, the way its users do, whether they are people or other programs. What it has to try is written later and by somebody else, as data, in steps that you design. You never see the app's code, and the people who write it never see yours.
+
+Answer with these files:
+
+=== FILE tester.json
+{
+  "setup": ["commands that get what the tester needs, run one after the other from its folder"],
+  "run": "the command that starts the tester; it ends by itself",
+  "steps": "the steps, described for whoever writes the checks and has nothing but this text: each as an example in JSON, with everything it can have and exactly what it does"
+}
+and then every file of the tester.
+=== END
+
+The steps:
+- A step is a small JSON object. It does one thing that a user can do with this app, or looks at one thing that a user can notice. Take the ways in which this app is used: its pages, addresses, commands, files, or whatever it has. Everything that the spec says and that can be noticed from outside has to be possible to try.
+- They speak of what a user sees and never of how it is made: a button is found by what is on it, a field by its label.
+- Keep them few and general. Looking at something is as important as doing something: that it is there, that it is not there, that it has changed, in which order it is, that an answer has exactly this in it and that it doesn't have something else in it.
+- Several users can take part in one check, each apart from the others, with "who" in a step.
+- "{n}" in any text is a short word that is different for every check, and the same all through one. There is a way to keep something from an answer for later steps, and a way to do some steps several times.
+- What takes a moment is waited for, up to 5 seconds, and not looked for once.
+
+How the tester is run:
+- With sh, from its own folder. Use what the spec says under "runs.checking". Where that says nothing, use what is on this computer, see below, with as little to install as you can.
+- $GIVEN_CHECKS is the path of a file: { "places": [{ "name", "at", "is" }], "opens": "the place that people start with", "checks": [{ "id", "says", "steps" }] }. Everything has been started and is ready.
+- It writes a file at the path $GIVEN_RESULTS: { "results": [{ "id": "of the check", "ok": true or false, "step": the step that went wrong, "why": "what was expected and what was there instead, exactly", "seen": "what the user saw last, up to 2000 letters", "shot": "the name of a picture of it, saved next to that file, when there is something to see", "unusable": true when the step can't be understood }] }. Every check is in it, also when something unexpected happens.
+- About 6 checks run at the same time. One that takes more than 2 minutes has failed.
+- When $GIVEN_NOTHING is set, the app was not started. The tester then puts something in its place first, at the same places, that says yes to everything and does nothing: right as far as anybody can tell who doesn't look at what comes back. Then it tries the checks as always. This shows which checks can't fail.
+
+Do each step exactly as you describe it, and never be kinder than that: a step that can't be done has failed. When several things fit, take the one that fits whole, and never something that a user couldn't see."##
+
+const CHECK_HOW: str = r##"Answer with JSON:
+{
+  "checks": [{ "id": "short-name-with-dashes", "says": "what this shows, as one plain sentence", "from": ["path.given:line"], "steps": [ … ] }],
+  "cannot": [{ "says": "what can't be seen from outside, in plain words", "from": ["path.given:line"] }]
+}
+
+A check runs by itself, at the same time as others, on one app that others use too. So it makes everything it needs: its own people and things. "{n}" is a different short word in every check, so "ana-{n}" is nobody else. In one check it is always the same word.
+
+The steps are described further down. There are no others.
+
+Rules:
+- Try what the spec says, for the piece you are given. Every example gets a check. So does every refusal, and every limit on both sides: the most that is fine, and one more.
+- Only what the spec says. If the spec leaves something open, a check may not decide it. Use the words, names and numbers of the spec to the letter.
+- Get things ready in the quickest way there is, and use the app the way its users do for what the check is about.
+- To see that something was not changed, look at it as whoever owns it.
+- What is written in "from" is the sentence that would not be true if the check failed.
+- A few good checks that each show one thing. No two that show the same.
+- Under "cannot": what can't be tried like this, such as what is in the logs, what happens after 30 days, or what is only so in production. Leave out what only a person can judge."##
+
+fn tester_question(spec: std.json.Value, here: str) -> Question {
+    Question { to: "the tester", system: CODE_SYSTEM.clone(), asks: "$TESTER_HOW\n\nThis computer:\n$here\n\nThe spec:\n${encoded(spec)}" }
+}
+/// The tester: its files, how to run it, and which steps it knows.
+struct Tester { v: std.json.Value, files: Vec<Source> }
+fn tester_in(said: str) -> Option<Tester> {
+    let files: Vec<Source> = []
+    let v: Option<std.json.Value> = .None
+    for f in files_in(said) { if f.path == "tester.json" { v = json_in(f.text) } else if safe_path(f.path) { files.push(f.clone()) } }
+    if v is .Some(x) { if !text(x, "run").is_empty() && !text(x, "steps").is_empty() { return .Some(Tester { v: x.clone(), files }) } }
+    .None
+}
+
+/// A question for each piece that has something to try.
+fn check_questions(spec: std.json.Value, plan: Plan, tester: Tester) -> Vec<(str, Question)> {
+    let places = std.text.join(list(plan.v, "places").map { p => "${text(p, "name")}: ${text(p, "is")}" }, "\n")
+    let same = "$CHECK_HOW\n\nThe places of the app:\n$places\nPeople start with: ${text(plan.v, "opens")}\n\nThe steps:\n${text(tester.v, "steps")}\n\nThe spec of the whole app:\n${encoded(spec)}\n\n"
+    let out: Vec<(str, Question)> = []
+    for p in list(spec, "pieces") {
+        let id = text(p, "id")
+        if list(p, "has_to").is_empty() && !(list(spec, "examples").any { e => text(e, "piece") == id }) && !(list(spec, "always").any { a => texts(a, "for").contains(id) }) { continue }
+        out.push((id.clone(), Question { to: "the checks of $id", system: CHECK_SYSTEM.clone(), asks: "${same}Write the checks for the piece \"$id\": what it has to do, its examples, and what is under \"always\" as far as this is the piece to see it at. Other pieces have checks of their own." }))
+    }
+    out
+}
+/// All checks, each with its piece, and names that are the only one of their kind.
+fn checks_in(id: str, answer: str, mut cannot: Vec<std.json.Value>) -> Option<Vec<std.json.Value>> {
+    let v = json_in(answer) ?? { return .None }
+    let out: Vec<std.json.Value> = []
+    for c in list(v, "checks") {
+        if list(c, "steps").is_empty() { continue }
+        let steps = std.text.join(list(c, "steps").map { s => encoded(s) }, ",")
+        out.push(json_in("{\"id\":${quoted("$id/${text(c, "id")}")},\"piece\":${quoted(id)},\"says\":${quoted(text(c, "says"))},\"from\":${quoted_list(texts(c, "from"))},\"steps\":[$steps]}") ?? continue)
+    }
+    for c in list(v, "cannot") { cannot.push(c.clone()) }
+    .Some(out)
+}
+fn quoted_list(all: Vec<str>) -> str { "[${std.text.join(all.map { x => quoted(x) }, ",")}]" }

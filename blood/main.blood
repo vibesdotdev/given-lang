@@ -1,0 +1,59 @@
+namespace given
+
+const USAGE: str = "given build    make the app that your files describe, starting at main.given
+given run      start it on this computer
+given stop     stop it
+given check    try it again, without changing anything
+
+build --yes    change your files without asking, when they have to be clearer
+
+given ai 'x'   which AI to use: a command that reads a question and writes an answer
+GIVEN_PASS     names of more variables that the app's commands may see, besides ordinary ones such as PATH"
+
+fn main() -> u8 { provide { std.sys.Host } {
+    try { command(std.os.args())? } catch {
+        Stopped { why } => { tell(why); 1 }
+        std.sys.IoError { path, .. } => { tell("I can't read or write $path."); 1 }
+    }
+} }
+fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Net, std.sys.Random } fails { Stopped, std.sys.IoError } {
+    if words.is_empty() { tell(USAGE); return 2 }
+    let how = How { yes: words.contains("--yes") }
+    match words[0] {
+        "build" => build(".", how)?
+        "run" => { let s = loaded(".")?; if !s.allowed(how)? { return 1 }; run_app(s, running(".", s.plan.v, false)?)? }
+        "stop" => { let s = loaded(".")?; running(".", s.plan.v, false)?.stop()?; tell("Stopped. What was saved is still there."); 0 }
+        "check" => { let s = loaded(".")?; if !s.allowed(how)? { return 1 }; let r = running(".", s.plan.v, true)?; let code = try { check_app(s, r)? } catch { e => { r.stop()?; fail e } }; r.stop()?; code }
+        "ai" => {
+            if words.len() < 2 { let now = ai_for(".").command; tell(if now.is_empty() { NO_AI } else { now }); return 0 }
+            std.sys.Fs.make_dir_all(folder(ai_file()))?
+            std.sys.write_text(ai_file(), words[1])?
+            tell("From now on, Given asks: ${words[1]}"); 0
+        }
+        "--version" => { tell("given 0.1.0"); 0 }
+        _ => { tell(USAGE); if among(words[0], "help --help -h") { 0 } else { 2 } }
+    }
+}
+fn loaded(root: str) -> State needs { std.sys.Fs } fails { Stopped } {
+    let spec = json_in(std.sys.Fs.read_text("$root/given.spec.json") ?? "") ?? { fail Stopped { why: NOTHING_YET } }
+    let plan = remembered(root, "plan.json") ?? { fail Stopped { why: NOTHING_YET } }
+    let c = json_in(std.sys.Fs.read_text("$root/checks/checks.json") ?? "") ?? { fail Stopped { why: NOTHING_YET } }
+    let tester = loaded_tester(root) ?? { fail Stopped { why: NOTHING_YET } }
+    State { root: root.clone(), spec, tester, plan: Plan { v: plan, shared: files_in(std.sys.Fs.read_text("$root/.given/shared.txt") ?? "") }, checks: list(c, "checks"), cannot: list(c, "cannot"), files: [], wrote: map_of(remembered(root, "wrote.json")), pieces: map_of(remembered(root, "pieces.json")) }
+}
+const NOTHING_YET: str = "Nothing was built here yet. First: given build"
+fn run_app(s: State, r: Running) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock } fails { Stopped, std.sys.IoError } {
+    tell("Starting ${text(s.spec, "app")}.")
+    let bad = r.start()?
+    if !bad.is_empty() { r.stop()?; fail Stopped { why: bad } }
+    if json_in("{\"places\":${r.places()}}") is .Some(v) { for p in list(v, "places") { tell("  ${text(p, "name")}: ${text(p, "at")}${if text(p, "name") == text(s.plan.v, "opens") { "   <- start here" } else { "" }}") } }
+    if !list(s.plan.v, "start").is_empty() { tell("What you save is kept. To stop it: given stop") }
+    0
+}
+fn check_app(s: State, r: Running) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock } fails { Stopped, std.sys.IoError } {
+    let bad = r.start()?
+    if !bad.is_empty() { fail Stopped { why: bad } }
+    tell("Trying ${s.checks.len()} checks.")
+    let v = try { r.check(s.tester, s.checks, false)? } catch { NoTester { why } => fail Stopped { why: "The tester doesn't work: $why" }, e => { fail e } }
+    s.report(list(v, "results").filter { x => text(x, "ok") != "true" }, 0, 0)
+}

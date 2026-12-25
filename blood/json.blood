@@ -1,0 +1,40 @@
+namespace given
+
+// Getting at JSON that somebody else wrote: what isn't there is empty, and whoever needs it says so.
+
+fn at(v: std.json.Value, key: str) -> Option<view std.json.Value> {
+    match v {
+        .Object { keys, values } => {
+            for i in 0..keys.len() { if keys[i] == key { return .Some(values[i]) } }
+            .None
+        }
+        _ => .None
+    }
+}
+fn has(v: std.json.Value, key: str) -> bool { at(v, key).is_some() }
+fn plain(v: std.json.Value) -> str { match v { .Str { value } => value.clone(), .Null => "", _ => std.json.encode<std.json.Value>(v) } }
+fn text(v: std.json.Value, key: str) -> str { if at(v, key) is .Some(x) { plain(x) } else { "" } }
+fn number(v: std.json.Value, key: str) -> u64 { std.num.parse_u64(text(v, key)) ?? 0 }
+fn list(v: std.json.Value, key: str) -> Vec<std.json.Value> {
+    let out: Vec<std.json.Value> = []
+    if at(v, key) is .Some(.List { items }) { for i in 0..items.len() { out.push(items[i].clone()) } }
+    out
+}
+fn texts(v: std.json.Value, key: str) -> Vec<str> { list(v, key).map { x => plain(x) } }
+/// Each name in it, with what it says as text.
+fn pairs(v: std.json.Value, key: str) -> Vec<(str, str)> {
+    let out: Vec<(str, str)> = []
+    if at(v, key) is .Some(.Object { keys, values }) { for i in 0..keys.len() { out.push((keys[i].clone(), plain(values[i]))) } }
+    out
+}
+fn encoded(v: std.json.Value) -> str { std.json.encode<std.json.Value>(v) }
+fn pretty(v: std.json.Value) -> str { std.json.format_pretty(encoded(v)) ?? encoded(v) }
+fn quoted(s: str) -> str { std.json.encode<str>(s) }
+/// The JSON in an answer, whatever it was wrapped in.
+fn json_in(answer: str) -> Option<std.json.Value> {
+    let from = answer.find("{") ?? { return .None }
+    let to = std.text.rfind(answer, "}") ?? { return .None }
+    if to < from { return .None }
+    let v = std.json.decode_value_bytes(cut(answer, from, to + 1), 128) ?? { return .None }
+    .Some(v)
+}

@@ -20,3 +20,7 @@ In production:
 - The connection to Postgres is always encrypted.
 - The server and the front end are built into one Docker image, and are at the same web address.
 - When a secret is missing, the app doesn't start, and says which one it needs.
+
+# How it is tried
+
+The pages are tried in a real browser, with Playwright.

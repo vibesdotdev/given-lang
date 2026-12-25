@@ -1,0 +1,83 @@
+namespace given
+
+// The Given files of an app: main.given, and every file that is linked from there.
+
+/// Something that keeps Given from going on, in words for the person who runs it.
+@derive(Show)
+pub struct Stopped { why: str }
+
+pub struct Source { path: str, text: str }
+
+/// The lines that say something, with their numbers: not the empty ones, and not the headings.
+fn Source.sentences(s: Source) -> Vec<(u64, str)> {
+    let out: Vec<(u64, str)> = []
+    let n: u64 = 0
+    for l in s.text.split("\n") {
+        n += 1
+        let t = l.trim()
+        // "In production:" only says what the lines under it are about.
+        if t.is_empty() || t.starts_with("#") || t.ends_with(":") { continue }
+        out.push((n, t))
+    }
+    out
+}
+/// With a number before each line, as an AI gets to see it.
+fn Source.numbered(s: Source) -> str {
+    let out = "FILE ${s.path}\n"
+    let n: u64 = 0
+    for l in s.text.split("\n") { n += 1; out.push("$n: $l\n") }
+    out
+}
+/// "server/add-todo.given" is the piece server/add-todo.
+fn piece_of(path: str) -> str { if path.ends_with(".given") { cut(path, 0, path.len() - 6) } else { path.clone() } }
+
+/// The files that this one links to, as paths from the folder of main.given.
+fn links_in(s: Source) -> Vec<str> {
+    let out: Vec<str> = []
+    let at: u64 = 0
+    loop {
+        let end = s.text.find_from(".given", at) ?? break
+        let from = end
+        while from > 0 && in_path(s.text.byte(from - 1)) { from -= 1 }
+        at = end + 6
+        let said = cut(s.text, from, at)
+        if !said.starts_with("./") && !said.starts_with("../") { continue }
+        let p = std.path.normalize(std.path.join(folder(s.path), said))
+        if !out.contains(p) { out.push(p) }
+    }
+    out
+}
+priv fn in_path(b: u8) -> bool { (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '.' || b == '/' || b == '-' || b == '_' || b >= 128 }
+
+/// main.given and everything it leads to, in the order they are linked.
+fn read_all(root: str, main: str) -> Vec<Source> needs { std.sys.Fs } fails { Stopped } {
+    let todo: Vec<(str, str)> = [(main.clone(), "")]
+    let out: Vec<Source> = []
+    let i: u64 = 0
+    while i < todo.len() {
+        let (path, by) = todo[i].clone()
+        i += 1
+        if path.starts_with("..") { fail Stopped { why: "$by links to $path, which is outside the folder of $main." } }
+        let text = std.sys.Fs.read_text(std.path.join(root, path)) ?? { fail Stopped { why: if by.is_empty() { "There is no $path here. Every app starts with one." } else { "$by links to $path, and there is no such file." } } }
+        let s = Source { path: path.clone(), text }
+        for l in links_in(s) { if !(todo.any { t => t.0 == l }) { todo.push((l.clone(), path.clone())) } }
+        out.push(s)
+    }
+    out
+}
+
+fn folder(path: str) -> str { std.path.parent(path) ?? "" }
+fn cut(s: str, from: u64, to: u64) -> str { let b: [u8] = s; std.text.from_utf8_lossy(b[from..to]) }
+fn last(s: str, most: u64) -> str { if s.len() <= most { s.clone() } else { "…${cut(s, s.len() - most, s.len())}" } }
+fn first(s: str, most: u64) -> str { if s.len() <= most { s.clone() } else { "${cut(s, 0, most)}…" } }
+
+test "links are found, and are paths from the folder of the app" {
+    let s = Source { path: "front-end/list.given", text: "Shows ../server/list-todos.given. Each is ./todo-item.given says.\nNot todo.given." }
+    assert links_in(s) == ["server/list-todos.given", "front-end/todo-item.given"]
+}
+test "headings, empty lines and lines that only begin a list say nothing by themselves" {
+    let s = Source { path: "a.given", text: "# A\n\nIn production:\n- One thing.\n" }
+    let all = s.sentences()
+    assert all.len() == 1
+    assert all[0].0 == 4
+}
