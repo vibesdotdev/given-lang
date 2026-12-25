@@ -120,7 +120,7 @@ const server = http.createServer(async (q, a) => {
       if (!said) return say(400, { why: 'Write what should be different.' })
       given.comment(said, text(o.about, 20000)); break
     }
-    case '/api/answer': if (!given.answer(Number(o.id), o.yes === true)) return say(409, { why: 'That was answered already.' }); break
+    case '/api/answer': if (!given.answer(Number(o.id), o.yes === true, text(o.words, 5000))) return say(409, { why: 'That was answered already.' }); break
     case '/api/reply': void given.reply(Array.isArray(o.answers) ? o.answers.map((x) => text(x, 4000)) : []); break
     case '/api/forget': given.forget(Number(o.id)); break
     case '/api/again': void given.again(); break

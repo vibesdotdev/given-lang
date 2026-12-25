@@ -42,14 +42,18 @@ fn Change.wrong(c: Change, files: Vec<Source>) -> Vec<str> {
 }
 /// `at` is what in the app somebody means, in plain words. Whatever that is, it goes to the AI as it is.
 fn change(root: str, words: str, at: str, how: How) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
-    let ai = ai_for(root)
+    let ai = ai_for(root, how)?
+    change_with(root, words, at, how, mut ai)?
+}
+fn change_with(root: str, words: str, at: str, how: How, mut ai: Ai) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     let files = read_all(root, "main.given")?
-    let q = Question { to: "the change", system: CHANGE_SYSTEM.clone(), asks: "$CHANGE_HOW\n\n${std.text.join(files.map { f => f.numbered() }, "\n")}\n\n${if at.is_empty() { "" } else { "They were pointing at this in the app:\n$at\n\n" }}This is what should be different:\n$words" }
-    for _i in 0..3 {
+    let q = Question { to: "the change", role: "change", system: CHANGE_SYSTEM.clone(), asks: "$CHANGE_HOW\n\n${std.text.join(files.map { f => f.numbered() }, "\n")}\n\n${if at.is_empty() { "" } else { "They were pointing at this in the app:\n$at\n\n" }}This is what should be different:\n$words" }
+    for _i in 0..5 {
         let said = ai.ask(q)?
         let c = change_in(json_in(said) ?? { q.asks.push("\n\nYour last answer was no JSON that can be read. Answer again, with only the JSON."); continue })
         let wrong = c.wrong(files)
         if !wrong.is_empty() { q.asks.push("\n\nThis was your answer:\n$said\n\nThis is wrong with it:\n- ${std.text.join(wrong, "\n- ")}\n\nAnswer again."); continue }
+        if !c.asks.is_empty() && ai.s.ask { if ask_them([("", c.asks.clone(), [])])? is .Some(a) { q.asks.push("\n\nYou asked: ${c.asks}\nThey say: ${if a[0].answer.is_empty() { "choose it yourself" } else { a[0].answer }}\n\nAnswer with the change."); continue } }
         if !c.asks.is_empty() { if as_json() { only_you([("", c.asks.clone())]) }; fail Stopped { why: c.asks.clone() } }
         shown(files, c.rewrites, c.new)
         if !how.yes && !agreed("Is that what you mean?", "change")? { tell("Nothing was changed."); return false }

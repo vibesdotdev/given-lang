@@ -12,9 +12,11 @@ given read     in the folder of an app that is there already: write down what it
 given take     take what the AI wants for a file that you changed by hand, like: given take out/server.ts
 given back     the builds that came out right, and going back to one
 
---yes          don't ask before your files are changed or something is run
+--yes          don't ask anything: change my files, and run what is needed
+--ask          with build: ask me first about what only I can decide, and put my answers in my files
 --json         for a program that uses Given: what is said comes out as JSON, one object on a line
 
+given ai       which AI is asked for what
 given ai 'x'   which AI to use: a command that reads a question and writes an answer
 GIVEN_PASS     names of more variables that the app's commands may see, besides ordinary ones such as PATH"
 
@@ -29,14 +31,14 @@ fn main() -> u8 { provide { std.sys.Host } {
 } }
 fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Net, std.sys.Random } fails { Stopped, std.sys.IoError } {
     if words.is_empty() { tell(USAGE); return 2 }
-    let how = How { yes: words.contains("--yes") }
+    let how = How { yes: words.contains("--yes"), ask: words.contains("--ask") }
     match words[0] {
         "build" => { hold(".")?; build(".", how)? }
         "change" => {
             let said: Vec<str> = []
             let at = ""
             for i in 0..words.len() {
-                if i > 0 && words[i - 1] == "--pointing-at" { at = words[i].clone() } else if !among(words[i], "--yes --pointing-at") { said.push(words[i].clone()) }
+                if i > 0 && words[i - 1] == "--pointing-at" { at = words[i].clone() } else if !among(words[i], "--yes --ask --pointing-at") { said.push(words[i].clone()) }
             }
             if said.len() < 2 { tell("Say what should be different, like: given change 'done to-dos go to the bottom'"); return 2 }
             hold(".")?
@@ -58,9 +60,11 @@ fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Proce
         }
         "check" => { let s = loaded(".")?; s.only(words)?; hold(".")?; if !s.allowed(how)? { return 1 }; let r = running(".", s.plan.v, true)?; let code = try { check_app(mut s, mut r)? } catch { e => { r.stop()?; fail e } }; r.stop()?; code }
         "ai" => {
-            if words.len() < 2 { let now = ai_for(".").command; tell(if now.is_empty() { NO_AI } else { now }); return 0 }
+            if words.len() < 2 { tell(settings(".")?.shown()); return 0 }
             std.sys.Fs.make_dir_all(folder(ai_file()))?
             std.sys.write_text(ai_file(), words[1])?
+            let s = settings(".")?
+            for r in s.roles { if r.0 == "default" && r.1 != "default" { tell("Kept as \"default\". But your settings say that \"${r.1}\" is asked, under [roles] in ${own_config()} or $OURS."); return 0 } }
             tell("From now on, Given asks: ${words[1]}"); 0
         }
         "--version" => { std.sys.Stdio.write_out(std.bytes.of_str("given 0.1.0\n"))?; 0 }

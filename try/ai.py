@@ -16,6 +16,12 @@ def lines(path):
     text = next(t for p, t in FILES if p == path)
     return [(int(l.split(":")[0]), l.split(": ", 1)[1]) for l in text.splitlines() if ": " in l and l.split(": ", 1)[1].strip()]
 
+if "Before this is built" in asked:
+    note("questions")
+    out({"ask": [] if "asked before" in asked else [{"question": "Who is it for?", "file": "hello.given", "line": 3, "suggest": ["everyone", "friends"]}, {"question": "How big?", "file": "", "line": 0, "suggest": []}]})
+if "Turn these files into one spec" in asked and "UNSURE" in asked.split("These files were built before")[0]:
+    note("spec asks")
+    out({"rewrite": [], "ask": [{"question": "How many at most?", "file": "hello.given", "line": 5}]})
 if "Turn these files into one spec" in asked:
     if "nice and stuff" in asked.split("These files were built before")[0]:
         note("rewrite")
@@ -81,6 +87,10 @@ if "You write the piece" in asked:
     out('=== FILE say.sh\n' + ('echo Goodbye' if not loud else say) + '\n=== END')
 if "says what should be different" in asked:
     note("change")
+    answers = re.findall(r'The answer is: (.*)', asked)
+    if answers:
+        n, l = next(((n, l) for n, l in lines("hello.given") if "UNSURE" in l), lines("hello.given")[-1])
+        out({"rewrite": [{"file": "hello.given", "line": n, "now": ("" if "UNSURE" in l else l + "\n") + "They say " + " and ".join(answers) + ".", "why": "you said so"}], "new": [], "ask": ""})
     n = next(n for n, l in lines("hello.given") if "Hello" in l)
     out({"rewrite": [{"file": "hello.given", "line": n, "now": "It says \"HELLO, ANA\" to Ana, shouting.", "why": "louder"}], "new": [], "ask": ""})
 sys.exit("I don't know this question")

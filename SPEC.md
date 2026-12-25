@@ -56,12 +56,14 @@ AI reads the files and fills this in. Given checks it without AI: every sentence
 
 When that fails, AI rewrites the Given so that it does make a spec. You see what it changed, and it is your file, so you can say no. When only you can know the answer, it asks you.
 
+If you want that, Given asks before it builds. With `given build --ask`, or `ask = true` in the settings, an AI says what it would otherwise have to guess, at most five things that make a different app. You answer in your own words, or leave it empty, and then it chooses. Your answers become sentences in your files, and you see them first. So the app is still made from the files alone, and nobody is asked the same thing twice. Given can also stop to show you the spec, or the layout of the project, and go on when you say yes.
+
 The same words always make the same spec. It is kept, so what didn't change isn't read again.
 
 ## 3. AI builds every piece at the same time
 
 - Each piece goes to an AI of its own, with the whole spec and what it has to build.
-- You choose which AI: any command that reads a question and writes an answer. `given ai 'the command'` remembers it.
+- You choose which AI: any command that reads a question and writes an answer. `given ai 'the command'` remembers it. The code can go to one AI, the checks to another, and several can share the work: see [What can be set](#what-can-be-set).
 - The code goes in `out/`, in ordinary files that a programmer would be happy to get.
 
 ## 4. Given checks the code against the spec
@@ -104,6 +106,50 @@ The code stays where it is, and stays the person's. It is code by hand like any 
 
 Checking is done on a copy of the project, so that a check never touches what somebody saved in it. `given run` starts the project itself.
 
+### What can be set
+
+There are three places, and each has its own kind of thing in it.
+
+| Where | What | Who it is for |
+|---|---|---|
+| the Given files | what the app is, and what it is made with | the app |
+| `given.config.toml`, next to `main.given`, in git | how it is built | everyone who builds this app |
+| `~/.config/given/config.toml` | your AIs, your limits, which of your variables an app may see | you, for all you build |
+
+```toml
+[ai.main]
+command = 'some-ai --print'     # reads a question, writes an answer
+at_once = 6                     # so many questions at the same time; 16 when you don't say it
+
+[ai.quick]
+command = "another-ai"
+
+[pool.builders]
+use = ["quick", "main"]
+order = "spread"                # share the work; "first" asks the next one only when this one is busy or gives no answer
+
+[roles]
+default = "main"
+code = "builders"
+
+[build]
+ask = true                      # questions before a build
+approve = ["spec", "layout"]    # show me these, and wait for my yes
+questions = 200                 # stop before asking the AI more than this in one build
+tries = 8                       # how often to put things right before giving up
+pass = ["MY_TOKEN"]             # variables of mine that an app may see, only in your own settings
+```
+
+- The roles are `spec`, `layout`, `code`, `checks`, `tester`, `fix`, `change` and `read`. One that nothing is said about goes to `default`.
+- When an AI in a pool gives no answer, for example because its quota is used up, another one takes over. When what it wrote is wrong, that goes the usual way: it is checked, and put right.
+- Asking another AI from now on builds nothing again. What is there stays until something makes it wrong.
+- `given ai 'the command'` is the short way when there is only one AI. `given ai` shows who is asked for what. `GIVEN_AI` is for one time, and for everything.
+- What the project says counts more than your own settings, but an AI that you named is yours, and a project can't put another in its place. It can't raise your limit on questions or take away a stop that you want either. When a project names a command, you see it and say yes before it runs.
+- What you said yes to is kept in your own folder and not in the project, so a project that you got from somebody can't bring a yes with it.
+- `--yes` is for when nobody is there: no questions, and no stops.
+
+Some things can't be set, because without them "done" means nothing: a check is first seen to fail, whoever writes the checks doesn't see the code, and nobody writes over your files without asking.
+
 ### For programs that use Given
 
 With `--json`, every command writes one JSON object on each line, and nothing else, and reads answers as lines. Each line also has `say`, which is what a person would have seen, so a program can show what it doesn't know.
@@ -112,7 +158,8 @@ With `--json`, every command writes one JSON object on each line, and nothing el
 |---|---|
 | `{"say": "Trying 16 checks."}` | something to show |
 | `{"change": {"rewrite": [{"file", "line", "was", "now", "why"}], "new": [{"file", "text"}]}}` | how the Given files would change, before anything is written |
-| `{"question": "Is that what you mean?", "about": "change"}` | it waits for one line: `y` or `n`. `about` is `change`, `commands` or `other` |
+| `{"question": "Is that what you mean?", "about": "change"}` | it waits for one line: `y` or `n`. `about` is `change`, `commands`, `spec`, `layout` or `other` |
+| `{"question": "Who is it for?", "about": "answer", "at": "main.given:7", "suggest": ["everyone", "friends"]}` | it waits for one line of words. An empty one means that Given chooses. Only when questions are turned on |
 | `{"asks": [{"at": "main.given:7", "what": "How many friends can come?"}]}` | what only the person can say, in the files or in other words |
 | `{"running": [{"name": "web", "at": "http://127.0.0.1:4310", "is": "a page", "opens": true}]}` | the app runs, and where. `opens` is where people start |
 | `{"checks": {"right": 12, "wrong": [{"says", "why", "from": ["main.given:7"], "shot": "a picture, when there is one"}]}}` | after the checks were tried |

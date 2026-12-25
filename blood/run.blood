@@ -48,7 +48,7 @@ fn running(root: str, layout: std.json.Value, checking: bool) -> Running needs {
         std.sys.write_text(kept, s)?
     }
     let vars: Vec<str> = []
-    for n in "$ORDINARY ${std.sys.Env.var("GIVEN_PASS") ?? ""}".split(" ") { if std.sys.Env.var(n) is .Some(v) { vars.push("$n=$v") } }
+    for n in "$ORDINARY ${std.sys.Env.var("GIVEN_PASS") ?? ""} ${std.text.join(settings(whole)?.passes, " ")}".split(" ") { if std.sys.Env.var(n) is .Some(v) { vars.push("$n=$v") } }
     vars.push("GIVEN_DATA=$at/data")
     vars.push("GIVEN_ROOT=$code")
     vars.push("GIVEN_NAME=given-${cut(hash_of(whole), 0, 8)}${if checking { "-check" } else { "" }}")

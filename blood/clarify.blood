@@ -1,0 +1,79 @@
+namespace given
+
+// Questions before a build, for whoever turned them on. An AI says what it would otherwise have to guess, the person answers, and
+// the answers become sentences in the Given files. So they count for the next build as well, and nothing is only in a chat.
+
+const CLARIFY_HOW: str = r##"Before this is built, say what its author should decide and hasn't. You will build the app from these files, and whatever they leave open you would have to choose yourself.
+
+Answer with JSON:
+{ "ask": [{ "question": "one short, plain question", "file": "path.given", "line": 3, "suggest": ["a likely answer in a few words", "another one"] }] }
+
+- Ask only when different answers make a different app, or when guessing wrong would lose something or cost a lot to change later: who can do or see what, what happens to what was saved, limits, what somebody sees when something isn't possible.
+- Don't ask what the files say, what most people would answer in the same way, or how it is made inside. The author may not be a programmer.
+- At most five, the one that matters most first. "suggest" has two or three answers, the one you would choose first.
+- When nothing is worth the author's time, answer with an empty list."##
+
+/// What was asked, and what they said. Nothing is "you choose".
+struct Answered { at: str, question: str, answer: str }
+
+/// Asks the person all of these. Nothing when there is nobody to ask.
+fn ask_them(asks: Vec<(str, str, Vec<str>)>) -> Option<Vec<Answered>> needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
+    let out: Vec<Answered> = []
+    for a in asks { out.push(Answered { at: a.0.clone(), question: a.1.clone(), answer: answer_to(a.1, a.0, a.2)? ?? { return .None } }) }
+    .Some(out)
+}
+/// The answers, the way "given change" takes them.
+fn as_change(all: Vec<Answered>) -> str { std.text.join(all.map { a => "${if a.at.is_empty() { "" } else { "About ${a.at}: " }}\"${a.question}\" The answer is: ${a.answer}" }, "\n") }
+
+/// True when the files may be built. False when the person didn't want what their answers would become.
+fn clarify(root: str, how: How, was: Vec<Source>, mut ai: Ai) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+    let files = read_all(root, "main.given")?
+    let kept = json_in(std.sys.Fs.read_text("$root/.given/clarified") ?? "") ?? .Null
+    if text(kept, "for") == words_of(files) { return true }
+    let before: Vec<str> = list(kept, "said").map { x => encoded(x) }
+    let q = Question { to: "what to ask you", role: "spec", system: SPEC_SYSTEM.clone(), asks: "$CLARIFY_HOW\n\n${std.text.join(files.map { f => f.numbered() }, "\n")}" }
+    if !was.is_empty() { q.asks.push("\n\nIt was built before, when these files said this. Ask only about what is different since then:\n${std.text.join(was.filter { o => !(files.any { f => f.path == o.path && f.text == o.text }) }.map { f => f.numbered() }, "\n")}") }
+    if !before.is_empty() { q.asks.push("\n\nThis was asked before, so don't ask it again. Where the answer is empty, they leave it to you:\n${std.text.join(before, "\n")}") }
+    tell("Looking for what only you can decide.")
+    let v = json_in(ai.ask(q)?) ?? { ai.forget(q); tell("The AI's questions can't be read, so I go on without them."); return true }
+    let asks: Vec<(str, str, Vec<str>)> = list(v, "ask").filter { a => !text(a, "question").is_empty() }.map { a => (if text(a, "file").is_empty() { "" } else { "${text(a, "file")}:${text(a, "line")}" }, text(a, "question"), texts(a, "suggest")) }
+    if asks.is_empty() { tell("  Nothing.") } else {
+        tell("${counted(asks.len(), "question")} before I build. Leave the answer empty, and I choose.")
+        let said = ask_them(asks)? ?? { return true }
+        let real = said.filter { a => !a.answer.is_empty() }
+        if !real.is_empty() && !change_with(root, as_change(real), "", how, mut ai)? { return false }
+        for a in said { before.push("{\"question\":${quoted(a.question)},\"answer\":${quoted(a.answer)}}") }
+    }
+    std.sys.write_text("$root/.given/clarified", "{\"for\":${quoted(words_of(read_all(root, "main.given")?))},\"said\":[${std.text.join(before, ",")}]}")?
+    true
+}
+
+/// The spec for a person who wants to see it before anything is made of it: only what is new or different.
+fn spec_shown(spec: std.json.Value, was: std.json.Value) -> str {
+    let old = list(was, "pieces")
+    let out: Vec<str> = ["\nThis is what I would build:"]
+    for p in list(spec, "pieces") {
+        let id = text(p, "id")
+        if (old.any { o => text(o, "id") == id && bare(o) == bare(p) }) { continue }
+        let known = old.any { o => text(o, "id") == id }
+        out.push("\n  $id, ${if known { "different" } else { "new" }}: ${text(p, "does")}")
+        for h in list(p, "has_to") { out.push("    - ${text(h, "says")}") }
+    }
+    for o in old { if !(list(spec, "pieces").any { p => text(p, "id") == text(o, "id") }) { out.push("\n  ${text(o, "id")} goes.") } }
+    if !list(spec, "always").is_empty() { out.push("\n  Always:"); for a in list(spec, "always") { out.push("    - ${text(a, "says")}") } }
+    if out.len() == 1 { out.push("  No piece is different.") }
+    std.text.join(out, "\n")
+}
+fn layout_shown(p: Plan) -> str {
+    let out: Vec<str> = ["\nThis is how I would lay it out:"]
+    for o in list(p.v, "owns") { for f in list(o, "files") { out.push("  ${text(f, "path")}  ${text(f, "has")}") } }
+    for f in p.shared { out.push("  ${f.path}") }
+    if !texts(p.v, "setup").is_empty() { out.push("\n  To set it up:\n    ${std.text.join(texts(p.v, "setup"), "\n    ")}") }
+    std.text.join(out, "\n")
+}
+test "only what is different in a spec is shown" {
+    let was = json_in("{\"pieces\":[{\"id\":\"a\",\"does\":\"x\"},{\"id\":\"b\",\"does\":\"y\"},{\"id\":\"c\"}]}") ?? .Null
+    let now = json_in("{\"pieces\":[{\"id\":\"a\",\"does\":\"x\"},{\"id\":\"b\",\"does\":\"z\"},{\"id\":\"d\",\"does\":\"w\"}]}") ?? .Null
+    let s = spec_shown(now, was)
+    assert !s.contains("  a,") && s.contains("b, different: z") && s.contains("d, new: w") && s.contains("c goes.")
+}

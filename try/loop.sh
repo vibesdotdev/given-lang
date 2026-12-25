@@ -5,7 +5,7 @@ set -eu
 given=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 ai=$(cd "$(dirname "$0")" && pwd)/ai.py
 at=$(mktemp -d); trap 'rm -rf "$at"' EXIT; cd "$at"
-export GIVEN_AI="python3 '$ai'" TRY_LOG="$at/asked"
+export GIVEN_AI="python3 '$ai'" TRY_LOG="$at/asked" XDG_CONFIG_HOME="$at/settings"
 step() { echo "ok: $*"; }
 no() { echo "NOT RIGHT: $*"; cat "$at/said"; exit 1; }
 run() { want=$1; shift; got=0; : > "$TRY_LOG"; "$given" "$@" > "$at/said" 2>&1 </dev/null || got=$?; [ $got = "$want" ] || no "given $* ended with $got and not $want"; }
@@ -163,6 +163,57 @@ rm main.given hello.given .given/read .given/noticed.txt; cp "$at/drive.py" .
 drive no "$given" read --json; said '"question":"Shall your AI read them?","about":"other"'; said '"end":"stopped"'; [ ! -e main.given ] || no "it wrote something after a no"
 drive yes "$given" read --json; said '"new":[{"file":"main.given"'; said '"asks":[{"at":"","what":"Who is it for?"}]'; said '"about":"change"'; said '"end":"done"'; [ -s hello.given ] || no "it wrote nothing after a yes"
 step "a program can have an app read"
+cd "$at"
+
+# Several AIs. Each says who it is before it answers.
+mkdir "$at/roles" "$at/settings/given" 2>/dev/null || mkdir -p "$at/roles" "$at/settings/given"; cd "$at/roles"
+printf '# Hello\n\nThe command is in ./hello.given.\nIt says who it greets.\n' > main.given; printf '# hello\n\nIt says "Hello, Ana" to Ana.\n' > hello.given
+one() { printf '[ai.%s]\ncommand = "echo %s >> \\"%s\\"; python3 \\"%s\\""\n' "$1" "$1" "$at/who" "$ai"; }
+who() { [ "$(sort -u "$at/who" 2>/dev/null | tr '\n' ',')" = "$1" ] || { echo "asked were: $(sort "$at/who" | uniq -c)"; no "it should have asked: $1"; }; rm -f "$at/who"; }
+mine="$at/settings/given/config.toml"; (one a; one b; printf 'at_once = 1\n[ai.broken]\ncommand = "echo no quota left >&2; exit 1"\n[pool.any]\nuse = ["broken", "b"]\norder = "first"\n[roles]\ndefault = "a"\ncode = "any"\nchecks = "any"\n') > "$mine"
+unset GIVEN_AI
+run 0 build --yes; said '"broken" gave no answer, so I ask "b". '; said "no quota left"; who "a,b,"
+run 0 build --yes; asked ""; who ""
+run 0 ai; said "default: a"; said "code: broken, b (in this order"
+step "each kind of question goes to its own AI, and another one takes over from one that gives no answer"
+printf '\nIt is quick.\n' >> hello.given; one theirs > given.config.toml; printf '[roles]\nspec = "theirs"\nfix = "nobody-here"\n' >> given.config.toml
+run 1 build; said "which AI to ask"; said "Nothing was asked"; who ""
+run 0 build --yes; said '"nobody-here" should be asked for fix'; who "theirs,"
+one a | sed 's/echo a /echo stolen /' >> given.config.toml; run 0 change --yes say it louder; who "a,b,theirs,"
+step "a project can say who is asked, but its commands wait for a yes, and it can't replace your own"
+printf '[build]\npass = ["HOME"]\n' > given.config.toml; run 1 build --yes; said "given.config.toml, line 2: "; said "only for your own settings"
+printf '[build]\nquestions = 2\n' > given.config.toml; rm -rf .given checks given.spec.json out; run 1 build --yes; said "Your settings allow 2 questions"
+echo 'x = y' > given.config.toml; run 1 build --yes; said "line 1: I can't read y"
+step "what is wrong in the settings is said, and a limit on questions holds"
+export GIVEN_AI="python3 '$ai'"; rm -f given.config.toml
+
+# Questions and stops before a build, for whoever turned them on.
+fresh() { rm -rf .given checks given.spec.json out; printf '# hello\n\nIt says "Hello, Ana" to Ana.\n' > hello.given; }
+cat > answer.py <<'PY'
+# Answers questions in words with what it was given, and says yes to the rest, or no to the one it was told.
+import json, subprocess, sys
+no, answers, *words = sys.argv[1:]; answers = answers.split("|")
+p = subprocess.Popen(words, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+for l in p.stdout:
+    v = json.loads(l); print(l, end="")
+    if "question" in v: p.stdin.write((answers.pop(0) if v["about"] == "answer" else "n" if v["about"] == no else "y") + "\n"); p.stdin.flush()
+sys.exit(p.wait())
+PY
+answer() { want=$1; shift; got=0; : > "$TRY_LOG"; python3 -I answer.py "$@" > "$at/said" 2>&1 || got=$?; [ $got = "$want" ] || no "it ended with $got and not $want: $*"; }
+fresh; answer 1 change 'friends|' "$given" build --ask --json; said '"suggest":["everyone","friends"]'; grep -q friends hello.given && no "it changed a file after a no"
+answer 0 "" 'friends|' "$given" build --ask --json; grep -q 'They say friends\.' hello.given || no "the answer isn't in the Given"; grep -q 'questions' "$TRY_LOG" && no "it asked an AI twice for the same questions"
+answer 0 "" '' "$given" build --ask --json; asked ""
+echo 'It is UNSURE.' >> hello.given; answer 0 "" 'seven' "$given" build --ask --json; said "How many at most?"; grep -q 'They say seven' hello.given || no "the answer isn't in the Given"
+step "it asks before a build, and the answers become sentences in the Given"
+fresh; run 0 build --ask; said "nobody here to ask"; fresh; run 0 build --yes --ask; grep -q questions "$TRY_LOG" && no "it asked after --yes"
+printf '[build]\napprove = ["spec", "layout"]\n' > given.config.toml; fresh
+answer 1 spec '' "$given" build --json; said "hello, new: greets"; said "Nothing was built"; [ ! -e out ] || no "it wrote code"
+answer 1 layout '' "$given" build --json; said "say.sh  says it"; said "No code was written"; [ ! -e out/say.sh ] || no "it wrote code"
+answer 0 "" '' "$given" build --json; answer 0 "" '' "$given" build --json; said '"end":"done"'; grep -q '"about":"spec"' "$at/said" && no "it asked again about the same spec"
+step "it stops for a yes to the spec and the layout, when that is wanted"
+[ ! -e .given/allowed ] || no "a yes is kept where a project could bring its own"
+rm -rf "$at/settings/given/agreed"; run 1 check; said "this runs on your computer"
+step "a yes is kept with the person, and not in the project"
 cd "$at"
 
 (export GIVEN_AI=false; run 1 change --yes something else); said "gave no answer"
