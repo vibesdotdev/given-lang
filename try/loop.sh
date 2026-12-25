@@ -43,9 +43,11 @@ printf 'printf "Hello, %%s\\n" "$1" # mine\n' > out/say.sh
 run 0 check --yes
 step "code by hand that is right passes"
 
-run 1 change --yes say it louder; said "changed by hand"; grep -q '# mine' out/say.sh || no "it wrote over code by hand"
+run 1 change --yes say it louder; said "given take out/say.sh"; grep -q '# mine' out/say.sh || no "it wrote over code by hand"
 grep -q 'shouting' hello.given || no "the change isn't in the Given"
 step "a change goes into the Given, and code by hand is left alone"
+run 0 take out/say.sh; [ "$(out/hello Ana)" = "HELLO, ANA" ] || no "it isn't what the AI wanted"
+step "what the AI wanted for a file changed by hand can be taken"
 
 rm out/say.sh; run 0 build --yes; [ "$(out/hello Ana)" = "HELLO, ANA" ] || no "the change isn't in the app"
 step "a file that was taken away is written again"
@@ -57,6 +59,16 @@ kill -9 $checking; wait $checking 2>/dev/null || true
 for i in 1 2 3 4 5 6 7 8; do kill -0 "$app" 2>/dev/null || break; sleep 0.5; done
 if kill -0 "$app" 2>/dev/null; then no "the app still runs after Given was interrupted"; fi
 step "only one at a time, and nothing is left running after an interruption"
+
+cp hello.given before; printf '\nIt is quick.\n' >> hello.given
+run 1 check --yes; said "before you changed hello.given"; mv before hello.given
+run 0 check --yes
+step "it isn't right when the files say something newer than the app"
+
+python3 -m http.server 47113 --bind 127.0.0.1 >/dev/null 2>&1 & other=$!; sleep 0.5
+run 0 run; said "Something else uses port 47113"; [ "$(wc -l < .given/running/pids)" -ge 0 ] && [ -s .given/running/pids ] || no "it isn't running"
+kill $other; app=$(head -1 .given/running/pids); run 0 stop; if ps -o stat= -g "$app" | grep -qv "^ *Z"; then no "it is still running"; fi
+step "it runs next to something that has its port, and stops"
 
 run 0 back; said "1  the first one"
 run 0 back 1; [ "$(out/hello Ana)" = "Hello, Ana" ] || no "it isn't as it was"; grep -q 'shouting' hello.given && no "the Given isn't as it was"

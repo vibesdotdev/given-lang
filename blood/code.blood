@@ -32,6 +32,8 @@ Answer with these files:
   "passes": [{ "says": "what the code has to pass, one for each that the spec has under runs.code, and none that it hasn't", "run": "a command that ends well when it does, and otherwise says what is wrong; it changes nothing", "from": ["the lines it comes from, as in the spec"] }],
   "places": [{ "name": "server", "at": "http://localhost:$PORT_SERVER", "is": "how it is used: a web page, an HTTP address, a command, or whatever it is" }],
   "opens": "the name of the place that a person starts with, or empty",
+  "chosen": ["something that you chose and the author might have wanted otherwise, in a few plain words"],
+  "good_to_know": ["what a person has to know to use it on this computer for real, such as which file their own settings go in, with its full path; variables such as $GIVEN_DATA can be in it. Often nothing"],
   "owns": [{ "piece": "the id of a piece", "files": [{ "path": "src/x.ts", "has": "exactly what is in it for others: every exported name with its full type, what it does, and which files it gets things from" }] }]
 }
 then every file that belongs to no single piece, written out in full: package manifests, configuration, types and helpers that several pieces share, the schema of the database and what creates it, what starts the server and puts the endpoints together, the page that starts the front end with the styles for the whole app, .gitignore, and what the spec says is made for production. Nobody else can write what no piece owns.
@@ -47,7 +49,7 @@ How it will be run:
 - Of the variables of the person who runs it, the commands only see the ordinary ones, such as PATH and HOME. What the app itself needs, such as an address of a database, you put together in "run".
 - $GIVEN_ROOT is the full path of the project.
 - An app that is a command, a library or a file has nothing in "start". Its place is then the command or the path, beginning with $GIVEN_ROOT, because it is used from other folders.
-- What is started listens only on this computer. When a front end has a port of its own, it passes what is meant for the server on to it, so that a browser sees one address.
+- What is started listens only on this computer, unless the spec says that it is used from others. When a front end has a port of its own, it passes what is meant for the server on to it, so that a browser sees one address.
 - It has to work from nothing saved at all.
 - Commands never ask anything, and change nothing outside the project except what is named with $GIVEN_NAME and the ordinary caches of tools.
 

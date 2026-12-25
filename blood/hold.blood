@@ -7,10 +7,11 @@ const TAKE: str = r##"
 by=$(cat by 2>/dev/null)
 if [ -n "$by" ] && [ "$by" != "$PPID" ] && ps -o args= -p "$by" 2>/dev/null | grep -Eq ' (build|check|change|back)( |$)'; then exit 1; fi
 echo "$PPID" > by
+(readlink "/proc/$PPID/exe" 2>/dev/null || ps -o comm= -p "$PPID") > program
 "##
 const WAIT: str = r##"
 given=$PPID
-program=$(readlink "/proc/$given/exe" 2>/dev/null || ps -o comm= -p "$given")
+program=$(cat .given/program)
 while kill -0 "$given" 2>/dev/null; do sleep 1; done
 if [ "$(cat .given/by)" = "$given" ] && [ -s .given/checking/pids ]; then exec "$program" stop; fi
 "##

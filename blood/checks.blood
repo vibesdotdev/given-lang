@@ -19,6 +19,7 @@ Answer with these files:
   "steps": "the steps, described for whoever writes the checks and has nothing but this text: each as an example in JSON, with everything it can have and exactly what it does"
 }
 and then every file of the tester.
+Among them is a .gitignore for whatever "setup" puts there, because the tester is kept in git.
 === END
 
 The steps:
@@ -28,6 +29,7 @@ The steps:
 - Several users can take part in one check, each apart from the others, with "who" in a step.
 - "{n}" in any text is a short word that is different for every check, and the same all through one. There is a way to keep something from an answer for later steps, and a way to do some steps several times.
 - What takes a moment is waited for, up to 5 seconds, and not looked for once.
+- When the app is something that keeps running, there is a step that stops it and starts it again with all that it saved: the tester runs `sh "$GIVEN_RESTART"`, which ends when the app can be used again. Checks with that step are tried one at a time, after all others are done, because the others use the same app.
 
 How the tester is run:
 - With sh, from its own folder. Use what the spec says under "runs.checking". Where that says nothing, use what is on this computer, see below, with as little to install as you can.
@@ -54,6 +56,7 @@ Rules:
 - Get things ready in the quickest way there is, and use the app the way its users do for what the check is about.
 - To see that something was not changed, look at it as whoever owns it.
 - What is written in "from" is the sentence that would not be true if the check failed.
+- What is saved has to be there after the app was stopped and started again. When there is a step for that, one check for each kind of thing that is saved is enough.
 - A few good checks that each show one thing. No two that show the same.
 - Under "cannot": what can't be tried like this, such as what is in the logs, what happens after 30 days, or what is only so in production. Leave out what only a person can judge, and what the spec has under runs.code: that is run on the code itself."##
 
@@ -71,27 +74,41 @@ fn tester_in(said: str) -> Option<Tester> {
 }
 
 /// A question for each piece that has something to try.
-fn check_questions(spec: std.json.Value, plan: Plan, tester: Tester) -> Vec<(str, Question)> {
+/// `old`: the checks there are, when they are still in the steps of this tester. They stay, except for what has to be different.
+fn check_questions(spec: std.json.Value, plan: Plan, tester: Tester, old: Vec<std.json.Value>) -> Vec<(str, Question)> {
     let places = std.text.join(list(plan.v, "places").map { p => "${text(p, "name")}: ${text(p, "is")}" }, "\n")
     let same = "$CHECK_HOW\n\nThe places of the app:\n$places\nPeople start with: ${text(plan.v, "opens")}\n\nThe steps:\n${text(tester.v, "steps")}\n\nThe spec of the whole app:\n${encoded(spec)}\n\n"
     let out: Vec<(str, Question)> = []
     for p in list(spec, "pieces") {
         let id = text(p, "id")
         if list(p, "has_to").is_empty() && !(list(spec, "examples").any { e => text(e, "piece") == id }) && !(list(spec, "always").any { a => texts(a, "for").contains(id) }) { continue }
-        out.push((id.clone(), Question { to: "the checks of $id", system: CHECK_SYSTEM.clone(), asks: "${same}Write the checks for the piece \"$id\": what it has to do, its examples, and what is under \"always\" as far as this is the piece to see it at. Other pieces have checks of their own." }))
+        let mine = old.filter { c => text(c, "piece") == id }
+        let before = if mine.is_empty() { "" } else { "\n\nThese checks are there already, and the spec has changed since. Whoever reads them has read these, so they stay as they are unless the spec makes them wrong. Answer under \"checks\" with nothing but the new ones, and the ones that have to be different, whole and with the id they have. Add \"gone\": the ids of those that show nothing any more. Most often that is very little, or nothing at all. \"cannot\" is the whole list again.\n${std.text.join(mine.map { c => encoded(c) }, "\n")}" }
+        out.push((id.clone(), Question { to: "the checks of $id", system: CHECK_SYSTEM.clone(), asks: "${same}Write the checks for the piece \"$id\": what it has to do, its examples, and what is under \"always\" as far as this is the piece to see it at. Other pieces have checks of their own.$before" }))
     }
     out
 }
-/// All checks, each with its piece, and names that are the only one of their kind.
-fn checks_in(id: str, answer: str, mut cannot: Vec<std.json.Value>) -> Option<Vec<std.json.Value>> {
+/// All checks of a piece, each with a name that is the only one of its kind: the ones there were, with what is different now.
+fn checks_in(id: str, answer: str, old: Vec<std.json.Value>, mut cannot: Vec<std.json.Value>) -> Option<Vec<std.json.Value>> {
     let v = json_in(answer) ?? { return .None }
-    let out: Vec<std.json.Value> = []
+    let gone = texts(v, "gone").map { g => whole_id(id, g) }
+    let out = old.filter { c => text(c, "piece") == id && !gone.contains(text(c, "id")) }
     for c in list(v, "checks") {
         if list(c, "steps").is_empty() { continue }
+        let name = whole_id(id, text(c, "id"))
         let steps = std.text.join(list(c, "steps").map { s => encoded(s) }, ",")
-        out.push(json_in("{\"id\":${quoted("$id/${text(c, "id")}")},\"piece\":${quoted(id)},\"says\":${quoted(text(c, "says"))},\"from\":${quoted_list(texts(c, "from"))},\"steps\":[$steps]}") ?? continue)
+        let new = json_in("{\"id\":${quoted(name)},\"piece\":${quoted(id)},\"says\":${quoted(text(c, "says"))},\"from\":${quoted_list(texts(c, "from"))},\"steps\":[$steps]}") ?? continue
+        if (out.any { o => text(o, "id") == name }) { out = out.map { o => if text(o, "id") == name { new.clone() } else { o.clone() } } } else { out.push(new) }
     }
     for c in list(v, "cannot") { cannot.push(json_in("{\"piece\":${quoted(id)},\"says\":${quoted(text(c, "says"))},\"from\":${quoted_list(texts(c, "from"))}}") ?? continue) }
     .Some(out)
+}
+priv fn whole_id(piece: str, id: str) -> str { if id.starts_with("$piece/") { id.clone() } else { "$piece/$id" } }
+test "checks stay, except for the ones that are different or gone" {
+    let old: Vec<std.json.Value> = []
+    for n in ["one", "two", "three"] { if json_in("{\"id\":\"a/$n\",\"piece\":\"a\",\"says\":\"old\",\"steps\":[{}]}") is .Some(c) { old.push(c) } }
+    let cannot: Vec<std.json.Value> = []
+    let all = checks_in("a", "{\"checks\":[{\"id\":\"a/two\",\"says\":\"new\",\"steps\":[{}]},{\"id\":\"four\",\"says\":\"new\",\"steps\":[{}]}],\"gone\":[\"three\"]}", old, mut cannot) ?? []
+    assert std.text.join(all.map { c => "${text(c, "id")} ${text(c, "says")}" }, ", ") == "a/one old, a/two new, a/four new"
 }
 fn quoted_list(all: Vec<str>) -> str { "[${std.text.join(all.map { x => quoted(x) }, ",")}]" }

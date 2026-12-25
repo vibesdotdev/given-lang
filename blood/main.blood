@@ -7,6 +7,7 @@ given check    try it again, without changing anything
                or only what some files say: given check server/add-todo.given
 
 given change   say what should be different, like: given change 'done to-dos go to the bottom'
+given take     take what the AI wants for a file that you changed by hand, like: given take out/server.ts
 given back     the builds that came out right, and going back to one
 
 --yes          don't ask before your files are changed or something is run
@@ -33,7 +34,10 @@ fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Proce
             if change(".", cut(said_all, 7, said_all.len()), how)? { build(".", how)? } else { 1 }
         }
         "back" => { let s = loaded(".")?; if words.len() < 2 { s.list_kept() } else { hold(".")?; s.back(std.num.parse_u64(words[1]) ?? 0)? }; 0 }
-        "run" => { let s = loaded(".")?; if !s.allowed(how)? { return 1 }; run_app(s, running(".", s.plan.v, false)?)? }
+        "run" => { let s = loaded(".")?; if !s.allowed(how)? { return 1 }; let r = running(".", s.plan.v, false)?; run_app(s, mut r)? }
+        // For the tester, which can't do this itself.
+        "restart" => { let bad = restart(".", remembered(".", "plan.json") ?? { fail Stopped { why: NOTHING_YET } })?; if bad.is_empty() { 0 } else { tell(bad); 1 } }
+        "take" => { if words.len() < 2 { tell("Which file? Like: given take out/server.ts"); return 2 }; hold(".")?; let s = loaded(".")?; s.take(words[1])?; 0 }
         "stop" => {
             let plan = remembered(".", "plan.json") ?? { fail Stopped { why: NOTHING_YET } }
             running(".", plan, false)?.stop()?
@@ -41,7 +45,7 @@ fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Proce
             if !is_held(".")? { running(".", plan, true)?.stop()? }
             tell("Stopped. What was saved is still there."); 0
         }
-        "check" => { let s = loaded(".")?; s.only(words)?; hold(".")?; if !s.allowed(how)? { return 1 }; let r = running(".", s.plan.v, true)?; let code = try { check_app(s, r)? } catch { e => { r.stop()?; fail e } }; r.stop()?; code }
+        "check" => { let s = loaded(".")?; s.only(words)?; hold(".")?; if !s.allowed(how)? { return 1 }; let r = running(".", s.plan.v, true)?; let code = try { check_app(s, mut r)? } catch { e => { r.stop()?; fail e } }; r.stop()?; code }
         "ai" => {
             if words.len() < 2 { let now = ai_for(".").command; tell(if now.is_empty() { NO_AI } else { now }); return 0 }
             std.sys.Fs.make_dir_all(folder(ai_file()))?
@@ -57,7 +61,17 @@ fn loaded(root: str) -> State needs { std.sys.Fs } fails { Stopped } {
     let plan = remembered(root, "plan.json") ?? { fail Stopped { why: NOTHING_YET } }
     let c = json_in(std.sys.Fs.read_text("$root/checks/checks.json") ?? "") ?? { fail Stopped { why: NOTHING_YET } }
     let tester = loaded_tester(root) ?? { fail Stopped { why: NOTHING_YET } }
-    State { root: root.clone(), spec, tester, plan: Plan { v: plan, shared: files_in(std.sys.Fs.read_text("$root/.given/shared.txt") ?? "") }, checks: list(c, "checks"), cannot: list(c, "cannot"), files: [], wrote: map_of(remembered(root, "wrote.json")), pieces: map_of(remembered(root, "pieces.json")) }
+    State { root: root.clone(), spec, tester, plan: Plan { v: plan, shared: files_in(std.sys.Fs.read_text("$root/.given/shared.txt") ?? "") }, checks: list(c, "checks"), cannot: list(c, "cannot"), files: [], wrote: map_of(remembered(root, "wrote.json")), pieces: map_of(remembered(root, "pieces.json")), wanted: [] }
+}
+/// What the AI wanted for a file that a person had changed. Without that, the file is the AI's again, as it is.
+fn State.take(mut s: State, file: str) needs { std.sys.Fs, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+    let path = if file.starts_with("out/") { cut(file, 4, file.len()) } else { file.clone() }
+    let now = std.sys.Fs.read_text("${s.root}/out/$path") ?? { fail Stopped { why: "There is no out/$path." } }
+    let wants = "${s.root}/.given/wanted/$path"
+    if std.sys.Fs.exists(wants)? { now = std.sys.Fs.read_text(wants) ?? now; std.sys.write_text("${s.root}/out/$path", now)?; std.sys.Fs.remove(wants)?; tell("out/$path is now what the AI wanted. To see if that is right: given check") }
+    else { tell("From now on, out/$path can be changed by the AI again. Now it stays as it is.") }
+    s.wrote.insert(path, hash_of(now))
+    s.save()?
 }
 /// The checks of the files that were named, or all of them.
 fn State.only(mut s: State, words: Vec<str>) fails { Stopped } {
@@ -69,20 +83,27 @@ fn State.only(mut s: State, words: Vec<str>) fails { Stopped } {
 }
 priv fn from_file(c: std.json.Value, file: str) -> bool { texts(c, "from").any { x => x.starts_with("$file:") } }
 const NOTHING_YET: str = "Nothing was built here yet. First: given build"
-fn run_app(s: State, r: Running) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock } fails { Stopped, std.sys.IoError } {
+fn run_app(s: State, mut r: Running) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Net } fails { Stopped, std.sys.IoError } {
+    let late = behind(s.root)?
+    if !late.is_empty() { tell("This is the app from before you changed ${std.text.join(late, ", ")}. For the new one: given build") }
     tell("Starting ${text(s.spec, "app")}.")
     let bad = r.start()?
     if !bad.is_empty() { r.stop()?; fail Stopped { why: bad } }
     if json_in("{\"places\":${r.places()}}") is .Some(v) { for p in list(v, "places") { tell("  ${text(p, "name")}: ${text(p, "at").replace(r.secret(), "…")}${if text(p, "name") == text(s.plan.v, "opens") { "   <- start here" } else { "" }}") } }
+    for g in texts(s.plan.v, "good_to_know") { tell(r.with_vars(g).replace(r.secret(), "…")) }
     if !list(s.plan.v, "start").is_empty() { tell("What you save is kept. To stop it: given stop") }
     0
 }
-fn check_app(s: State, r: Running) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock } fails { Stopped, std.sys.IoError } {
+fn check_app(s: State, mut r: Running) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Net } fails { Stopped, std.sys.IoError } {
     let bad = r.start()?
     if !bad.is_empty() { fail Stopped { why: bad } }
     tell("Trying ${counted(s.checks.len(), "check")}.")
     let left = r.passes()?
     let v = try { r.check(s.tester, s.checks, false)? } catch { NoTester { why } => fail Stopped { why: "The tester doesn't work: $why" }, e => { fail e } }
     left.append_move(list(v, "results").filter { x => text(x, "ok") != "true" })
-    s.report(left, 0, 0)?
+    let code = s.report(left, 0, 0)?
+    let late = behind(s.root)?
+    if late.is_empty() { return code }
+    tell("\nBut that is the app from before you changed ${std.text.join(late, ", ")}, and nothing here says if it does what is written there now. First: given build")
+    1
 }

@@ -68,7 +68,7 @@ fn Running.places(r: Running) -> str {
 }
 /// The made-up password. It is in a file here, and never shown.
 fn Running.secret(r: Running) -> str { for v in r.vars { if v.starts_with("GIVEN_SECRET=") { return cut(v, 13, v.len()) } }; "" }
-priv fn Running.with_vars(r: Running, s: str) -> str {
+fn Running.with_vars(r: Running, s: str) -> str {
     let at = s.clone()
     for x in r.vars {
         if !x.starts_with("PORT_") && !x.starts_with("GIVEN_") { continue }
@@ -85,30 +85,39 @@ priv fn Running.pids(r: Running) -> Vec<u64> needs { std.sys.Fs } {
     out
 }
 
-/// Stops what was started, the last first. Only ever what Given itself started.
-fn Running.stop(r: Running) needs { std.sys.Fs, std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
-    let pids = r.pids()
-    let starts = list(r.layout, "start")
-    let i = pids.len()
-    while i > 0 {
-        i -= 1
-        r.signal(pids[i], "TERM")?
-        if i < starts.len() && !text(starts[i], "stop").is_empty() { ran(shell(text(starts[i], "stop"), "${r.root}/out", .Some(r.vars.clone()), 60), "${r.at}/logs/stop")?; () }
-    }
-    if !pids.is_empty() { std.sys.Clock.sleep(std.time.millis(500)) }
-    for p in pids { r.signal(p, "KILL")? }
-    std.sys.write_text("${r.at}/pids", "")?
+/// Stops what was started, the last first, and is done when it is gone. Only ever what Given itself started.
+fn Running.stop(r: Running) needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    r.halt()?
     if r.checking {
         if !text(r.layout, "clean").is_empty() { ran(shell(text(r.layout, "clean"), "${r.root}/out", .Some(r.vars.clone()), 60), "${r.at}/logs/clean")?; () }
         try { std.sys.Fs.remove_tree("${r.at}/data")? } catch { std.sys.IoError { .. } => {} }
         std.sys.Fs.make_dir_all("${r.at}/data")?
     }
 }
-/// To everything that came of one command: it was given a group of its own. A number that is somebody else's by now is left alone.
-priv fn Running.signal(r: Running, pid: u64, how: str) needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
-    ran(shell("ps -o args= -g $pid 2>/dev/null | grep -q '${r.at}' || ps -o args= -p $pid 2>/dev/null | grep -q '${r.at}' || exit 0; kill -$how -$pid 2>/dev/null; true", "", .None, 20), "${r.at}/logs/signal")?
-    ()
+/// The same, and what was saved stays.
+priv fn Running.halt(r: Running) needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    let pids = r.pids()
+    let starts = list(r.layout, "start")
+    // As it was started, with the ports it had then.
+    let vars = (std.sys.Fs.read_text("${r.at}/vars") ?? std.text.join(r.vars, "\n")).split("\n")
+    let i = pids.len()
+    while i > 0 {
+        i -= 1
+        ran(shell("at='${r.at}'\npid=${pids[i]}\n$END", "", .None, 30), "${r.at}/logs/signal")?
+        if i < starts.len() && !text(starts[i], "stop").is_empty() { ran(shell(text(starts[i], "stop"), "${r.root}/out", .Some(vars.clone()), 60), "${r.at}/logs/stop")?; () }
+    }
+    std.sys.write_text("${r.at}/pids", "")?
 }
+/// Ends everything that came of one command, which has a group of its own: asked first, and after five seconds not asked any more.
+/// A number that is somebody else's by now is left alone.
+const END: str = r##"
+ps -o args= -g "$pid" 2>/dev/null | grep -qF "$at" || exit 0
+kill -TERM "-$pid"
+n=0
+while ps -o stat= -g "$pid" | grep -qv '^ *Z' && [ $n -lt 50 ]; do sleep 0.1; n=$((n + 1)); done
+ps -o stat= -g "$pid" | grep -qv '^ *Z' && kill -KILL "-$pid"
+true
+"##
 
 /// Gets what the project needs, unless that was done before and nothing it rests on is different. What went wrong, or nothing.
 fn Running.set_up(r: Running) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
@@ -131,11 +140,39 @@ priv fn hash_under(path: str) -> str needs { std.sys.Fs } {
     for e in std.sys.Fs.list(path) ?? { return "" } { if !e.name.starts_with(".") { out.push("${e.name} ${hash_under("$path/${e.name}")}\n") } }
     hash_of(out)
 }
-/// Starts everything, one after the other. What went wrong, or nothing.
-fn Running.start(r: Running) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
+/// Starts everything from the beginning, one after the other. What went wrong, or nothing.
+fn Running.start(mut r: Running) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Clock, std.sys.Stdio } fails { std.sys.IoError } {
     r.stop()?
     let bad = r.set_up()?
     if !bad.is_empty() { return bad }
+    // A port that something else has would answer in the place of this app.
+    for i in 0..r.ports.len() {
+        let (name, n) = (r.ports[i].0.clone(), r.ports[i].1.clone())
+        if is_free(std.num.parse_u64(n) ?? 0) { continue }
+        let other = "${free_port()?}"
+        if !r.checking { tell("Something else uses port $n, so this time ${name.replace("_", " ")} has $other.") }
+        r.ports[i] = (name.clone(), other.clone())
+        r.vars = r.vars.map { v => if v.starts_with("PORT_$name=") { "PORT_$name=$other" } else { v.clone() } }
+    }
+    std.sys.write_text("${r.at}/vars", std.text.join(r.vars, "\n"))?
+    r.launch()?
+}
+priv fn is_free(port: u64) -> bool needs { std.sys.Net } {
+    try {
+        let fd = std.sys.Net.listen(.V4 { ip: std.sys.Ipv4Addr.LOCALHOST, port: std.num.parse_u16("$port") ?? 0 }, std.sys.ListenOptions {})?
+        std.sys.Net.close(move fd)?
+        true
+    } catch { _ => false }
+}
+/// Stops the app that is being checked and starts it again, with everything it saved, where it was.
+fn restart(root: str, layout: std.json.Value) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
+    let whole = std.sys.Fs.resolve(root)?
+    let at = "$whole/.given/checking"
+    let r = Running { root: whole, layout: layout.clone(), checking: true, at, vars: (std.sys.Fs.read_text("$at/vars") ?? "").split("\n"), ports: [] }
+    r.halt()?
+    r.launch()?
+}
+priv fn Running.launch(r: Running) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
     let pids: Vec<str> = []
     for s in list(r.layout, "start") {
         let name = text(s, "name")
@@ -149,11 +186,14 @@ fn Running.start(r: Running) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Pro
         pids.push("$pid")
         std.sys.write_text("${r.at}/pids", std.text.join(pids, "\n"))?
         let left: u64 = 180
-        while !ran(shell(text(s, "ready"), "${r.root}/out", .Some(r.vars.clone()), 20), "$log.ready")?.ok {
+        while true {
+            let ready = ran(shell(text(s, "ready"), "${r.root}/out", .Some(r.vars.clone()), 20), "$log.ready")?.ok
+            // Also when it seems ready: then it is something else that answers.
             if std.sys.Fs.exists(ended)? { return "\"$name\" was started and ended right away: ${text(s, "run")}\n${r.said(name, 6000)}" }
+            if ready { break }
             if left == 0 { return "\"$name\" was started, and isn't ready after three minutes. This was run: ${text(s, "run")}\nThis is how it was tried: ${text(s, "ready")}\n${last(std.sys.Fs.read_text("$log.ready") ?? "", 1000)}\n${last(std.sys.Fs.read_text("$log.ready.err") ?? "", 1000)}\n${r.said(name, 6000)}" }
             left -= 1
-            std.sys.Clock.sleep(std.time.millis(1000))
+            std.sys.Clock.sleep(std.time.millis(if left > 170 { 200 } else { 1000 }))
         }
     }
     ""
@@ -191,7 +231,10 @@ fn Running.check(r: Running, t: Tester, checks: Vec<std.json.Value>, nothing: bo
     let vars = r.vars.clone()
     vars.push("GIVEN_CHECKS=$dir/checks.json")
     vars.push("GIVEN_RESULTS=$dir/results.json")
-    if nothing { vars.push("GIVEN_NOTHING=1") }
+    if nothing { vars.push("GIVEN_NOTHING=1") } else {
+        std.sys.write_text("${r.at}/restart", "cd '${r.root}' && exec '${(std.sys.Fs.read_text("${r.root}/.given/program") ?? "").trim()}' restart\n")?
+        vars.push("GIVEN_RESTART=${r.at}/restart")
+    }
     let x = ran(shell(text(t.v, "run"), folder, .Some(vars), 1800), "${r.at}/logs/tester")?
     let v = json_in(std.sys.Fs.read_text("$dir/results.json") ?? "") ?? { fail NoTester { why: "It wrote no results that can be read. It said:\n${last(x.said, 5000)}" } }
     let got = list(v, "results").map { q => text(q, "id") }

@@ -79,7 +79,7 @@ fn Ai.ask(mut ai: Ai, q: Question) -> str needs { std.sys.Env, std.sys.Fs, std.s
 fn files_in(answer: str) -> Vec<Source> {
     let out: Vec<Source> = []
     let on = false
-    for l in answer.split("\n") {
+    for l in (if answer.ends_with("\n") { cut(answer, 0, answer.len() - 1) } else { answer.clone() }).split("\n") {
         let t = l.trim()
         if t.starts_with("=== FILE ") { out.push(Source { path: cut(t, 9, t.len()).trim(), text: "" }); on = true; continue }
         if t == "=== END" { on = false; continue }

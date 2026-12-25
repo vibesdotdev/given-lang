@@ -29,7 +29,7 @@ if "Turn these files into one spec" in asked:
     out({"app": "Hello", "pieces": pieces, "remembers": [], "always": [], "runs": {"development": [], "production": [], "checking": [], "code": [{"says": "every file has a last line that ends", "from": ["hello.given:3"]}], "secrets": []}, "programs": ["sh", "no-such-program"], "examples": [], "to_look_at": [{"says": "friendly", "piece": "hello", "from": used["hello.given"][:1]}], "chosen": ["nothing much"]})
 if "You lay out the project" in asked and "The app was built and tried" not in asked:
     note("layout")
-    out('=== FILE plan.json\n' + json.dumps({"setup": ["chmod +x hello"], "rests_on": ["hello"], "ports": [], "start": [{"name": "waits", "run": "exec python3 -c 'import time; time.sleep(600)'", "ready": "true", "stop": ""}], "clean": "", "passes": [{"says": "every file has a last line that ends", "run": "[ -z \"$(tail -c1 say.sh)\" ] || { echo say.sh has no end; exit 1; }", "from": ["hello.given:3"]}], "places": [{"name": "hello", "at": "$GIVEN_ROOT/hello", "is": "a command"}], "opens": "hello", "owns": [{"piece": "hello", "files": [{"path": "say.sh", "has": "says it"}]}]}) + '\n=== FILE hello\n#!/bin/sh\n. "$(dirname "$0")/say.sh"\n=== END')
+    out('=== FILE plan.json\n' + json.dumps({"setup": ["chmod +x hello"], "rests_on": ["hello"], "ports": [{"name": "WAITS", "likes": 47113}], "start": [{"name": "waits", "run": "echo started >> $GIVEN_DATA/starts; exec python3 -m http.server $PORT_WAITS --bind 127.0.0.1", "ready": "python3 -c 'import os, socket; socket.create_connection((\"127.0.0.1\", int(os.environ[\"PORT_WAITS\"])))'", "stop": ""}], "clean": "", "passes": [{"says": "every file has a last line that ends", "run": "[ -z \"$(tail -c1 say.sh)\" ] || { echo say.sh has no end; exit 1; }", "from": ["hello.given:3"]}], "places": [{"name": "hello", "at": "$GIVEN_ROOT/hello", "is": "a command"}], "opens": "hello", "owns": [{"piece": "hello", "files": [{"path": "say.sh", "has": "says it"}]}]}) + '\n=== FILE hello\n#!/bin/sh\n. "$(dirname "$0")/say.sh"\n=== END')
 if "You write the tester" in asked:
     note("tester again" if "It doesn't do what it should" in asked else "tester")
     works = "It doesn't do what it should" in asked
@@ -42,6 +42,9 @@ for c in run["checks"]:
         got = "yes" if os.environ.get("GIVEN_NOTHING") else subprocess.run([at] + s["run"], capture_output=True, text=True).stdout.strip()
         if s.get("prints") is not None and got != s["prints"]: r = {"id": c["id"], "ok": False, "step": s, "why": f"it said {got}"}; break
     out.append(r)
+if not os.environ.get("GIVEN_NOTHING"):
+    subprocess.run(["sh", os.environ["GIVEN_RESTART"]], check=True)
+    if open(os.environ["GIVEN_DATA"] + "/starts").read().count("started") != 2: raise SystemExit("it wasn't started again with what was saved")
 json.dump({"results": out}, open(os.environ["GIVEN_RESULTS"], "w"))
 ''' if works else 'raise SystemExit("the tester has a mistake")\n'
     out('=== FILE tester.json\n' + json.dumps({"setup": [], "run": "python3 tester.py", "steps": '{"run": ["Ana"], "prints": "Hello, Ana"}'}) + '\n=== FILE tester.py\n' + code + '=== END')
