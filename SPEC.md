@@ -160,6 +160,30 @@ pass = ["MY_TOKEN"]             # variables of mine that an app may see, only in
 
 Some things can't be set, because without them "done" means nothing: a check is first seen to fail, whoever writes the checks doesn't see the code, and nobody writes over your files without asking.
 
+### What a build costs
+
+Before it asks an AI anything, `given build` says about how many questions it will take and how long, from how much your files say and from what was built here before. The first time in a folder that is a rough guess, and wide. When the layout is there, it says how much is left. Afterwards it says how it was. What each answer took is in `.given/times`, which isn't in git.
+
+```toml
+[build]
+questions = 200                 # stop before asking more than this in one build
+minutes = 30                    # stop when a build has worked for so long; the time in which it waits for you doesn't count
+answer_minutes = 10             # stop one answer that takes longer; 30 when you don't say it
+spend = "5 USD"                 # stop asking once your AI says that it used this much
+reuse_tester = false            # write a new tester for every app, and keep none
+```
+
+- Of your limits and those of the project, the lower one counts. What was answered before the stop is kept, so building again goes on from there.
+- Given knows no prices. An AI that is a command can say what an answer cost, with a line such as `used: 0.045 USD` where a command writes its errors. An agent says it over ACP, with `usage_update`. When yours says nothing, Given tells you that the limit on money can't hold. It can be passed by the questions that are being answered at that moment.
+- For an app that is new, the tester is the longest work. So one that has tried an app until everything was right is kept, in `~/.config/given/testers`, and offered to the AI for your next app. It takes it when the app is used in the same way, and only the steps that are missing are written. A tester that came with somebody else's project isn't kept there. Each check is still seen to fail first, in every app.
+
+With `--json` there are two more lines, both with numbers from and to:
+
+| Line | When |
+|---|---|
+| `{"estimate": {"questions": [5, 12], "minutes": [2, 13], "rough": true}}` | what is still to come, before the first question and again when the layout is there. `rough`: nothing was built here before |
+| `{"took": {"questions": 9, "seconds": 402, "spent": [{"amount": 0.31, "in": "USD"}], "estimate": {…}}}` | at the end of a build, with the first estimate |
+
 ### For programs that use Given
 
 With `--json`, every command writes one JSON object on each line, and nothing else, and reads answers as lines. Each line also has `say`, which is what a person would have seen, so a program can show what it doesn't know.
@@ -193,7 +217,7 @@ Every tool that does something runs the command with that name, with `--json`. S
 - **Only the person says yes.** What a command asks goes to the person, through the other program (elicitation in the protocol). No tool has a word for yes, and nothing that the AI writes can become an option of a command. When the other program can't ask, or nobody answers, it isn't done, and the answer has the command that the person can run in a terminal.
 - **Nobody says yes to what they couldn't see.** Some programs show only three lines of a question. What is longer is also in `.given/asked.txt`, with a number at its end, and typing that number is the yes. Characters that can't be seen, or that turn text round, are made visible.
 - What comes from the project, the app or Given's AI is marked as something to read and not to follow. `look` shows Given files of this project and nothing else, a picture comes along only from where Given and the tester put theirs, and the app's made-up password is taken out.
-- A call takes at most 45 seconds, because many programs give up after a minute. What is at work goes on, and the same call again waits for the rest. For a program that waits longer, `given mcp --wait 600` says how long. In the meantime it says how far it is.
+- A call takes at most 45 seconds, because many programs give up after a minute. What is at work goes on, and the same call again waits for the rest. For a program that waits longer, `given mcp --wait 600` says how long. In the meantime it says how far it is. The first of these answers also has the estimate, for the person.
 - When a call is taken back, or the other program is gone, what was at work ends, with all that it had started. So it does two minutes after nobody asked for the rest. An app that `run` started stays, as with `given run`, until `stop`.
 - Given takes back nothing, replaces no code by hand and reads no existing app this way: `given back`, `given take` and `given read` are for the person.
 - The AI in the other program is told to change the Given and not the code, and to stay out of the checks. It never writes them. Given's own AIs do, and whoever writes the checks doesn't see the code.

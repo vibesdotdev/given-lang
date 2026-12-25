@@ -60,7 +60,7 @@ priv fn Call.key(c: Call) -> str { "${c.name} ${encoded(c.args)}" }
 struct Server { root: str, waits: u64, poller: std.sys.Poller, buffer: std.bytes.Bytes, gone: bool = false, asks: bool = false, cancelled: str = "", reply: std.json.Value = .Null, count: u64 = 0 }
 
 /// What is at work for a call. `with_it`: the call still waits for its answer. `since`: when the client first called. `alone`: since when nobody waits.
-struct Job { call: Call, folder: str, with_it: bool = true, since: u64, news: u64, alone: u64 = 0, n: u64 = 0, latest: str = "", kept: Vec<str> = [], shown: str = "", asked: str = "", number: str = "", change: std.json.Value = .Null, shots: Vec<(str, str)> = [], question: str = "", about: str = "", at: str = "", suggest: Vec<str> = [], state: str = "", rounds: u64 = 0, said_yes: bool = false, nobody: str = "", refused: bool = false, ended: std.json.Value = .Null }
+struct Job { call: Call, folder: str, with_it: bool = true, since: u64, news: u64, alone: u64 = 0, n: u64 = 0, latest: str = "", takes: str = "", kept: Vec<str> = [], shown: str = "", asked: str = "", number: str = "", change: std.json.Value = .Null, shots: Vec<(str, str)> = [], question: str = "", about: str = "", at: str = "", suggest: Vec<str> = [], state: str = "", rounds: u64 = 0, said_yes: bool = false, nobody: str = "", refused: bool = false, ended: std.json.Value = .Null }
 
 fn mcp(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Poll, std.sys.Random } fails { Stopped, std.sys.IoError } {
     let folder = "."
@@ -275,7 +275,10 @@ priv fn Server.at_work(mut s: Server, mut j: Job, mut child: std.sys.IoChild) ->
 priv fn Server.time(s: Server) -> u64 needs { std.sys.Clock } { std.sys.Clock.now() / 1000000000 }
 /// The call ends, and what is at work goes on until the same call comes again.
 priv fn Server.later(s: Server, mut j: Job, words: str) needs { std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError } {
-    s.answered(j.call, "$words${if j.said_yes { "\nThe person was asked, and said yes." } else { "" }}", false, "")?
+    // Once for each time that it is said, so that the person knows how long it is and what it costs.
+    let takes = if j.takes.is_empty() { "" } else { "\nTell the person: ${j.takes}" }
+    j.takes = ""
+    s.answered(j.call, "$words$takes${if j.said_yes { "\nThe person was asked, and said yes." } else { "" }}", false, "")?
     j.said_yes = false
     j.with_it = false
     j.alone = s.time()
@@ -301,6 +304,7 @@ priv fn Job.hears(mut j: Job, v: std.json.Value) -> bool {
         return true
     }
     let said = seen(text(v, "say"))
+    if has(v, "estimate") { j.takes = said.trim() }
     if at(v, "change") is .Some(c) { j.change = c.to_owned() }
     if at(v, "checks") is .Some(c) { for w in list(c, "wrong") { if !text(w, "shot").is_empty() { j.shots.push((text(w, "shot"), "What was to be seen when this went wrong: ${seen(text(w, "says"))}")) } } }
     for l in list(v, "looks") { if !text(l, "shot").is_empty() { j.shots.push((text(l, "shot"), "Show this to the person, who alone can say if it is right: ${seen(text(l, "says"))}")) } }
