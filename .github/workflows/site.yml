@@ -1,5 +1,4 @@
-# The page at https://given.vibes.dev/ is made by site/make.ts, and the documents are beside it. Every pull request builds them and checks
-# what it says about itself; only main publishes it.
+# https://given.vibes.dev/ is the folder site/, as it is. Every pull request checks its links; only main publishes it.
 name: Site
 on:
   push:
@@ -14,29 +13,13 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          persist-credentials: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with: { bun-version: 1.4.5 }
-      - run: .github/install-blood.sh
-      - run: bun install --frozen-lockfile && bun install --frozen-lockfile --cwd site
-      - name: Get the Clang that Blood 0.0.19 needs for WebAssembly
-        run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends clang-19 lld-19
-      - name: Try the Blood half of the model on how.html
-        run: cd site/way && blood pkg fetch && blood test .
-      - name: Make the pages that show Given at work
-        run: bun site/make.ts
-      - name: Colour the programs in the documents
-        run: bun site/paint.ts .
-      - uses: actions/jekyll-build-pages@44a6e6beabd48582f863aeeb6cb2151cc1716697 # v1
-      - name: Check the title, description and share image
-        run: sh site/check.sh _site
-      - name: Check that links lead somewhere
-        run: python3 -I site/links.py _site
+        with: { persist-credentials: false }
+      - run: python3 -I try/links.py site
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5
+        with: { path: site }
   publish:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: build

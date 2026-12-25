@@ -1,101 +1,33 @@
-# Every push is tested: the types, each test file on a machine of its own, the Blood program, real databases, and the
-# programs people would download. What a change can't have broken is left out, so the website never waits for a Mac: .github/changed.sh.
+# Every push: the code, its tests, and the whole of Given from sentences to a checked app, on Linux and on a Mac.
 name: CI
 on:
   push:
   pull_request: # only from a fork: one from here was tested when it was pushed
   workflow_dispatch:
+  workflow_call:
 permissions:
   contents: read
-concurrency:
-  # On main each has its own turn, or a later change to the website could end the tests of an earlier one to Given.
-  group: ci-${{ github.event_name }}-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
-  cancel-in-progress: true
 
 jobs:
-  types:
+  given:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork
-    runs-on: ubuntu-24.04
-    outputs:
-      tests: ${{ steps.list.outputs.tests }}
-      what: ${{ steps.what.outputs.what }}
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with: { fetch-depth: 0 }
-      # On main since what was there before, and elsewhere since it left main. Asked for by hand, or without that, everything.
-      - id: what
-        env: { BEFORE: '${{ github.event.before }}' }
-        run: |
-          if [ "$GITHUB_REF" = refs/heads/main ]; then from=$BEFORE; else from=$(git merge-base origin/main HEAD || true); fi
-          if [ "$GITHUB_EVENT_NAME" != workflow_dispatch ] && [ -n "$from" ] && git diff --no-renames --name-only "$from" HEAD > "$RUNNER_TEMP/changed"; then what=$(.github/changed.sh < "$RUNNER_TEMP/changed"); else what=programs; fi
-          echo "what=$what" | tee -a "$GITHUB_OUTPUT"
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with: { bun-version: 1.4.5 }
-      - run: bun install --frozen-lockfile && bun install --frozen-lockfile --cwd site
-      - run: bun x --package typescript@6.0.3 tsc --noEmit --noUnusedLocals
-      # A new test file is run without anyone having to add it here. The databases have a job of their own.
-      - id: list
-        env: { WHAT: '${{ steps.what.outputs.what }}' }
-        run: echo "tests=$(ls tests/*.test.ts | grep -v databases | if [ "$WHAT" = site ]; then grep -x tests/site.test.ts; else cat; fi | sed 's|tests/||; s|\.test\.ts||' | jq -Rsc 'split("\n") - [""]')" >> "$GITHUB_OUTPUT"
-
-  test:
-    needs: types
     strategy:
       fail-fast: false
       matrix:
-        name: ${{ fromJSON(needs.types.outputs.tests) }}
-    name: test ${{ matrix.name }}
-    runs-on: ubuntu-24.04
+        include:
+          - { name: linux-x64, on: ubuntu-24.04 }
+          - { name: linux-arm64, on: ubuntu-24.04-arm }
+          - { name: macos-arm64, on: macos-15 }
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.on }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with: { bun-version: 1.4.5 }
       - run: .github/install-blood.sh
-      - run: bun install --frozen-lockfile
-      - if: matrix.name == 'site'
-        run: bun install --frozen-lockfile --cwd site
-      - if: matrix.name == 'prove' # a solver, which is all that makes proofs possible
-        run: python3 -m venv /tmp/z3 && /tmp/z3/bin/pip install -q z3-solver==5.5.0.0 && echo "GIVEN_SOLVER=/tmp/z3/bin/z3" >> "$GITHUB_ENV"
-      - name: Get a browser, for a test that uses one
-        run: |
-          grep -q "playwright\|'./tab'" "tests/${{ matrix.name }}.test.ts" || exit 0
-          npm install --prefix "$RUNNER_TEMP/browser" playwright@1.63.0
-          "$RUNNER_TEMP/browser/node_modules/.bin/playwright" install --with-deps chromium
-          echo "NODE_PATH=$RUNNER_TEMP/browser/node_modules" >> "$GITHUB_ENV"
-      - run: bun test tests/${{ matrix.name }}.test.ts
-
-  blood:
-    needs: types # which is left out for what was tested when it was pushed, and so is this
-    if: needs.types.outputs.what != 'site'
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-      - run: .github/install-blood.sh
-      - run: cd blood && blood check
-      # That one tries thousands of sentences, which is more than half a minute's work when the computer is busy.
-      - run: 'cd blood && blood test --timeout "given.english.words about days in any order are read or refused, and nothing else=120"'
-      - run: cd blood && blood build given.main -o=../given
-      - run: ./given check samples/todo.given
-
-  databases:
-    needs: types # which is left out for what was tested when it was pushed, and so is this
-    if: needs.types.outputs.what != 'site'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with: { bun-version: 1.4.5 }
-      - run: .github/install-blood.sh
-      - run: bun install --frozen-lockfile
-      # Postgres 16 and MySQL 8 are already on the machine. Ubuntu lets MySQL write only where its own service keeps things.
-      - run: sudo apparmor_parser -R /etc/apparmor.d/usr.sbin.mysqld || true
-      - run: tests/databases.sh bun test tests/databases.test.ts
-      - run: tests/databases.sh bun test tests/together.test.ts # many clients at once
-      - run: tests/databases.sh bun test tests/several.test.ts # its part with real databases
-
-  binaries:
-    needs: types # which is left out for what was tested when it was pushed, and so is this
-    if: needs.types.outputs.what == 'programs'
-    uses: ./.github/workflows/binaries.yml
+      - run: cd blood && blood check && blood test
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -yq musl-dev
+      - run: .github/build-binary.sh ${{ matrix.name }}
+      - run: try/loop.sh dist/${{ matrix.name }}/given
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with: { name: 'given-${{ matrix.name }}', path: 'dist/given-${{ matrix.name }}.tar.gz', if-no-files-found: error }

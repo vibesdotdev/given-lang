@@ -1,0 +1,52 @@
+#!/bin/sh
+# The whole of Given, from sentences to an app that was checked, changed and taken back, with try/ai.py in the place of an AI.
+#   try/loop.sh ./given
+set -eu
+given=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
+ai=$(cd "$(dirname "$0")" && pwd)/ai.py
+at=$(mktemp -d); trap 'rm -rf "$at"' EXIT; cd "$at"
+export GIVEN_AI="python3 '$ai'" TRY_LOG="$at/asked"
+step() { echo "ok: $*"; }
+no() { echo "NOT RIGHT: $*"; cat "$at/said"; exit 1; }
+run() { want=$1; shift; got=0; : > "$TRY_LOG"; "$given" "$@" > "$at/said" 2>&1 </dev/null || got=$?; [ $got = "$want" ] || no "given $* ended with $got and not $want"; }
+said() { grep -qF -- "$1" "$at/said" || no "it didn't say: $1"; }
+asked() { [ "$(sort "$TRY_LOG" | tr '\n' ',')" = "$1" ] || { echo "it asked: $(sort "$TRY_LOG" | tr '\n' ',')"; no "it should have asked: $1"; }; }
+
+printf '# Hello\n\nThe command is in ./hello.given.\nIt is nice and stuff.\n' > main.given
+printf '# hello\n\nIt says "Hello, Ana" to Ana.\n' > hello.given
+
+run 1 build; said "This isn't clear enough"; grep -q 'nice and stuff' main.given || no "it changed a file without asking"
+step "it says what isn't clear, and changes nothing without a yes"
+
+run 0 build --yes
+said "Done. The app does what the 1 check says."; said "that it is quick"; said "friendly"; said "nothing much"; said "can't fail"
+grep -q 'Who are you' main.given || no "the clearer sentence isn't in the file"
+[ "$(out/hello Ana)" = "Hello, Ana" ] || no "the app does something else"
+asked "checks hello,checks main,code hello,fix,judge,layout,spec,spec,tester,tester again,"
+step "a line that was left out, a tester that breaks, a check that can't fail and wrong code are all put right"
+
+run 0 build --yes; asked ""
+step "building again asks nothing"
+
+echo 'echo Hi' > out/say.sh
+run 1 check --yes; said "it said Hi"
+step "a mistake made by hand is found"
+printf 'printf "Hello, %%s\\n" "$1" # mine\n' > out/say.sh
+run 0 check --yes
+step "code by hand that is right passes"
+
+run 1 change --yes say it louder; said "changed by hand"; grep -q '# mine' out/say.sh || no "it wrote over code by hand"
+grep -q 'shouting' hello.given || no "the change isn't in the Given"
+step "a change goes into the Given, and code by hand is left alone"
+
+rm out/say.sh; run 0 build --yes; [ "$(out/hello Ana)" = "HELLO, ANA" ] || no "the change isn't in the app"
+step "a file that was taken away is written again"
+
+run 0 back; said "1  the first one"
+run 0 back 1; [ "$(out/hello Ana)" = "Hello, Ana" ] || no "it isn't as it was"; grep -q 'shouting' hello.given && no "the Given isn't as it was"
+run 0 check --yes
+step "going back brings back the Given, the code and the checks"
+
+GIVEN_AI=false run 1 change --yes something else; said "gave no answer"
+GIVEN_AI= run 1 change --yes something; said "you haven't said which one"
+step "an AI that doesn't answer, or isn't named, is said plainly"

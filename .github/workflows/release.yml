@@ -1,4 +1,4 @@
-# Pushing a tag such as v0.0.1 releases that version: the programs, the targets, their checksums, and nothing made by hand.
+# Pushing a tag such as v0.1.0 releases that version: the programs that CI builds and tries, and their checksums.
 name: Release
 on:
   push:
@@ -11,21 +11,18 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-      - run: '[ "v$(jq -r .version package.json)" = "$GITHUB_REF_NAME" ] || { echo "The tag is $GITHUB_REF_NAME, and package.json says $(jq -r .version package.json)."; exit 1; }'
-  binaries:
+      - run: grep -qF "version: \"${GITHUB_REF_NAME#v}\"" blood/package.blood || { echo "The tag is $GITHUB_REF_NAME, and blood/package.blood has another version."; exit 1; }
+  programs:
     needs: version
-    uses: ./.github/workflows/binaries.yml
+    uses: ./.github/workflows/ci.yml
   release:
-    needs: binaries
+    needs: programs
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with: { path: dist, pattern: 'given-*', merge-multiple: true }
-      # The targets are not in the programs: "given add svelte" gets the one that is released here, and holds it to the hash it knows.
-      - run: tar xzf dist/given-linux-x64.tar.gz given && .github/pack-targets.sh ./given dist
-      - run: cd dist && sha256sum given-* *.target.json | tee SHA256SUMS
+      - run: cd dist && sha256sum given-* | tee SHA256SUMS
       - run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag --title "given ${GITHUB_REF_NAME#v}" --generate-notes
         env: { GH_TOKEN: '${{ github.token }}' }

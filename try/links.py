@@ -1,4 +1,4 @@
-"""Does every link in the built site to something of its own lead somewhere, to the heading it names too?  python3 -I site/links.py _site"""
+"""Does every link in the built site to something of its own lead somewhere, to the heading it names too?  python3 -I try/links.py site"""
 import pathlib, re, sys
 from html.parser import HTMLParser
 from urllib.parse import unquote, urljoin, urlsplit
@@ -20,7 +20,7 @@ class Page(HTMLParser):
                 self.links.append(value)
 
 
-pages = {f: Page(f) for f in root.rglob("*.html") if f.parent.name != "apps"}  # the apps are programs, and not documents
+pages = {f: Page(f) for f in root.rglob("*.html")}
 bad, seen = [], 0
 for file, page in pages.items():
     here = "/" + file.relative_to(root).as_posix()

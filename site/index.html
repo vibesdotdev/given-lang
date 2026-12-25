@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en-US">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Given: say what you want, and get an app that does it</title>
+<meta name="description" content="You write what you want in plain words. An AI builds it, and Given checks that it does what you said, and sends it back until it does.">
+<link rel="canonical" href="https://given.vibes.dev/">
+<meta property="og:title" content="Given: say what you want, and get an app that does it">
+<meta property="og:description" content="You write what you want in plain words. An AI builds it, and Given checks that it does what you said, and sends it back until it does.">
+<meta property="og:url" content="https://given.vibes.dev/">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://given.vibes.dev/share.png">
+<meta property="og:image:alt" content="Say what you want. Get an app that does it.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/newsreader.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header class="top night"><a class="name" href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="6" r="3.4"/><circle cx="5" cy="18" r="3.4"/><circle cx="19" cy="18" r="3.4"/></svg>Given</a><nav aria-label="Site"><a href="#how">How it works</a><a href="#early">What’s missing</a><a href="https://github.com/vibesdotdev/given-lang">GitHub</a></nav></header>
+<main>
+<section class="band night hero"><header><h1>Say what you want. Get an app that does it.</h1>
+<p>You write it in plain words. An AI builds it. Given checks that it does what you said, and sends it back until it does.</p>
+<p class="go"><a class="button" href="https://github.com/vibesdotdev/given-lang#try-it">Try it</a><a class="button plain" href="#how">See how it works</a></p></header>
+<div class="pair"><div class="window "><div class="bar"><b>front-end/todo-list.given</b><span>You write this</span></div><ol class="given"><li class=h>The list</li><li class="gap" aria-hidden="true"></li><li>Shows the to-dos from ../server/list-todos.given. Each one is drawn as ./todo-item.given says.</li><li>The ones that aren't done come first, and the done ones are below them. Both are newest first.</li><li>Above the list is how many are left, like "3 left".</li><li>With no to-dos at all, show "Nothing to do. Enjoy your day."</li></ol></div>
+<div class="window "><div class="bar"><b>To-do</b><span>You get this</span></div><img src="pictures/list.png" width="600" height="430" alt="A to-do list with a box to add one, “2 left”, two to-dos that aren’t done, and below them two that are crossed out."></div></div></section>
+
+<section class="band" id="how"><header><h2>One small piece, from start to finish</h2>
+<p>This to-do app is made of 16 files. Here is what happens to one of them, the piece that adds a to-do. Everything below is from the real app.</p></header>
+<ol class="steps">
+<li><div><h3>You say what it does</h3><p>Ordinary sentences, in ordinary files. There are no special words to learn. An example says what has to happen in one case.</p></div><div class="window "><div class="bar"><b>server/add-todo.given</b></div><ol class="given"><li class=h>POST /api/todos</li><li class="gap" aria-hidden="true"></li><li>Takes a title.</li><li>Adds a to-do for the person who asks, and gives it back.</li><li>When the title is empty, say "Write what you want to do."</li><li class=on>When the title is too long, say "Use at most 200 characters."</li><li class="gap" aria-hidden="true"></li><li>For example, when Ana adds "  Buy milk ", she has a to-do called "Buy milk" that is not done.</li><li>For example, when Ana adds "   ", it is refused and she has no to-dos.</li></ol></div></li>
+<li><div><h3>Given makes a spec</h3><p>Your words become a list of what the piece has to do. Each item says which of your lines it comes from, and every line you wrote has to be used.</p><p>When something isn’t clear enough, Given shows how it would say it, or asks you.</p></div><div class="window "><div class="bar"><b>given.spec.json</b><span>One of 4 for this piece</span></div><pre><code>{
+  &quot;says&quot;: &quot;When the title is longer than 200 characters
+           after taking off the outer spaces, adding is refused
+           with \&quot;Use at most 200 characters.\&quot;&quot;,
+  &quot;from&quot;: [&quot;server/add-todo.given:6&quot;, &quot;data.given:11&quot;]
+}</code></pre></div></li>
+<li><div><h3>An AI writes the code</h3><p>All the pieces are written at the same time. What comes out is an ordinary project that you can read, change and keep.</p></div><div class="window "><div class="bar"><b>out/server/add-todo.ts</b></div><pre><code>import { checkTitle } from &quot;../data.ts&quot;;
+import type { Answer, SignedInInput } from &quot;./endpoint.ts&quot;;
+import { toTodo, type TodoRow } from &quot;./todos.ts&quot;;
+
+export async function handle({ sql, person, body }: SignedInInput): Promise&lt;Answer&gt; {
+  const title = checkTitle(body.title);
+  if (!title.ok) return { status: 400, body: { error: title.error, field: &quot;title&quot; } };
+
+  const [row]: TodoRow[] = await sql`
+    insert into todo (person_id, title)
+    values (${person.id}, ${title.value})
+    returning id, title, done, added_at
+  `;
+  return { status: 201, body: { todo: toTodo(row) } };
+}</code></pre></div></li>
+<li><div><h3>Another AI checks it</h3><p>It never sees the code. It only knows the spec, and uses the app from the outside, like a person would. This piece has 15 checks. These are four of them.</p><p>Before a check counts, it has to fail on an app that does nothing.</p></div><div class="window "><div class="bar"><b>checks/checks.json</b></div><ul class="checks"><li>A title of exactly 200 characters is saved whole.<small>add-todo.given:6</small></li><li>A title of 201 characters is refused, and nothing is added.<small>add-todo.given:6</small></li><li>What Ben adds is in Ben’s list and not in Ana’s.<small>add-todo.given:4</small></li><li>After Ana signs out, adding with her old cookie is refused.<small>server.given:15</small></li></ul></div></li>
+<li><div><h3>It goes back until it’s right</h3><p>What fails goes back to the AI, with what went wrong. When Given can’t get something right, it says so. It also lists what it couldn’t check, and what only you can judge.</p></div><div class="window "><div class="bar"><b>Terminal</b><span>given build</span></div><pre><code>{{TERMINAL}}</code></pre></div></li>
+</ol></section>
+
+<section class="band tint"><header><h2>Then say what should be different</h2>
+<p>This is another real app, for sharing the costs of a trip in the terminal. One sentence was enough to add “undo”.</p></header>
+<div class="pair"><div class="window term"><div class="bar"><b>Terminal</b></div><pre><code>given change "people should be able to undo the last
+payment they wrote down"
+
+main.given, line 6: links to the new piece
+<span class="add">+ - `split undo`, for taking back the last payment,
+    is in ./undo.given.</span>
+
+undo.given, a new file
+
+Is that what you mean? [y/n] <b>y</b></code></pre></div>
+<div class="window "><div class="bar"><b>undo.given</b><span>Written for you, and yours to change</span></div><ol class="given"><li class=h>split undo</li><li class="gap" aria-hidden="true"></li><li>`split undo` takes back the last payment that was written down, as if it had never been there.</li><li class="gap" aria-hidden="true"></li><li>It answers with what it took back, like "Undone: Ana paid 30.00 for pizza."</li><li>Doing it again takes back the payment before that one.</li><li>Who was only in the trip because of that payment is not part of it any more.</li><li class="gap" aria-hidden="true"></li><li>When there is no payment to take back, the error says "There is nothing to undo."</li><li class="gap" aria-hidden="true"></li><li>For example, after `split paid Ana 30 pizza`, `split paid Ben 12 taxi` and `split undo`, `split list` shows "Ana 30.00 pizza" and "Together 30.00".</li></ol></div></div></section>
+
+<section class="band"><div class="pair"><div><h2>You choose what it’s made with</h2>
+<p>Given has no favourite language, framework or database. You say what you want in your files, and which AI to ask.</p><p>What you don’t say, the AI decides. It tells you what it chose, and you can say otherwise.</p></div>
+<div class="window "><div class="bar"><b>main.given</b></div><ol class="given"><li>The server is written in TypeScript and runs on Bun.</li><li>The front end is written in Svelte and TypeScript.</li><li>The data is kept in Postgres 17.</li><li>In development, Postgres runs in a Docker container.</li><li>In production, its address and password come from the secret DATABASE_URL.</li><li>The pages are tried in a real browser, with Playwright.</li></ol></div></div></section>
+
+<section class="band tint" id="early"><div class="pair"><div><h2>This is early</h2><p>Given is being built in the open. It has made a few small apps, and nothing big yet.</p></div>
+<ul class="list"><li><strong>You have to build it yourself for now.</strong>There is no download of this version, and it has only been tried on Linux.</li>
+<li><strong>You bring your own AI.</strong>A build asks it a lot of questions, which can cost money.</li>
+<li><strong>AI-written code runs on your computer.</strong>You see the commands first and say yes or no. You can have everything run in a container.</li>
+<li><strong>Checked isn’t proven.</strong>The checks try what your files say. What you didn’t say isn’t tried.</li>
+<li><strong>Coming next.</strong>Click on something in the app and say what should be different, ready-made starting points, and turning code you already have into Given.</li></ul></div></section>
+</main>
+<footer class="band night foot"><p class="name"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="6" r="3.4"/><circle cx="5" cy="18" r="3.4"/><circle cx="19" cy="18" r="3.4"/></svg>Given</p><p>Open source, under the MIT license.</p><nav aria-label="More"><a href="https://github.com/vibesdotdev/given-lang">GitHub</a><a href="https://github.com/vibesdotdev/given-lang/blob/main/SPEC.md">The plan</a></nav></footer>
+</body>
+</html>
