@@ -1,0 +1,219 @@
+{
+  "checks": [
+    {
+      "id": "one-payment-and-sum",
+      "says": "After one payment for everyone, split list shows that payment without names and then the sum.",
+      "from": ["list.given:3", "list.given:5"],
+      "steps": [
+        {"run": ["paid", "Ana", "30", "pizza"]},
+        {"look": "code", "is": 0},
+        {"run": ["list"]},
+        {"look": "output", "lines": ["Ana 30.00 pizza", "Together 30.00"]},
+        {"look": "error", "lines": []},
+        {"look": "code", "is": 0}
+      ]
+    },
+    {
+      "id": "payment-for-some",
+      "says": "After one payment that was only for Ben and Cleo, split list shows their names after it and then the sum.",
+      "from": ["list.given:4", "list.given:5"],
+      "steps": [
+        {"run": ["paid", "Ana", "30", "pizza", "--for", "Ben,Cleo"]},
+        {"look": "code", "is": 0},
+        {"run": ["list"]},
+        {"look": "output", "lines": ["Ana 30.00 pizza (Ben, Cleo)", "Together 30.00"]},
+        {"look": "error", "lines": []},
+        {"look": "code", "is": 0}
+      ]
+    },
+    {
+      "id": "nothing-paid-no-file",
+      "says": "In a folder without split.json, split list says only that nothing was paid yet, ends with 0 and makes no file.",
+      "from": ["list.given:7", "main.given:4"],
+      "steps": [
+        {"run": ["list"]},
+        {"look": "output", "lines": ["Nothing was paid yet."]},
+        {"look": "error", "lines": []},
+        {"look": "code", "is": 0},
+        {"look": "files", "lines": []}
+      ]
+    },
+    {
+      "id": "nothing-paid-empty-list",
+      "says": "When split.json is there with no payment in it, split list says only that nothing was paid yet, without a sum.",
+      "from": ["list.given:7"],
+      "steps": [
+        {"write": "split.json", "json": {"app": "split", "version": 1, "payments": []}},
+        {"run": ["list"]},
+        {"look": "output", "lines": ["Nothing was paid yet."]},
+        {"look": "error", "lines": []},
+        {"look": "code", "is": 0}
+      ]
+    },
+    {
+      "id": "order-written-and-sum-of-all",
+      "says": "Every payment has a line of its own in the order they were written down, also two that are the same, with two decimals and the sum of all of them last.",
+      "from": ["list.given:3", "list.given:5", "main.given:10"],
+      "steps": [
+        {"run": ["paid", "Cleo", "12.5", "taxi"]},
+        {"look": "code", "is": 0},
+        {"run": ["paid", "Ana", "0.05", "gum"]},
+        {"look": "code", "is": 0},
+        {"run": ["paid", "Ben", "100", "pizza", "and", "beer"]},
+        {"look": "code", "is": 0},
+        {"run": ["paid", "Ana", "0.05", "gum"]},
+        {"look": "code", "is": 0},
+        {"run": ["list"]},
+        {"look": "output", "lines": ["Cleo 12.50 taxi", "Ana 0.05 gum", "Ben 100.00 pizza and beer", "Ana 0.05 gum", "Together 112.60"]},
+        {"look": "error", "lines": []},
+        {"look": "code", "is": 0}
+      ]
+    },
+    {
+      "id": "names-in-given-order",
+      "says": "The names after a payment are in the order they were given, also when they are everybody in the trip or only one person, and a payment for everyone has none.",
+      "from": ["list.given:4"],
+      "steps": [
+        {"run": ["paid", "Ana", "30", "pizza", "--for", "Cleo,Ana,Ben"]},
+        {"look": "code", "is": 0},
+        {"run": ["paid", "Ben", "8", "taxi"]},
+        {"look": "code", "is": 0},
+        {"run": ["paid", "Cleo", "4.20", "coffee", "--for", "Cleo"]},
+        {"look": "code", "is": 0},
+        {"run": ["list"]},
+        {"look": "output", "lines": ["Ana 30.00 pizza (Cleo, Ana, Ben)", "Ben 8.00 taxi", "Cleo 4.20 coffee (Cleo)", "Together 42.20"]},
+        {"look": "error", "lines": []},
+        {"look": "code", "is": 0}
+      ]
+    },
+    {
+      "id": "big-sum-to-the-cent",
+      "says": "Very large amounts and their sum are right to the cent and are shown without a thousands separator.",
+      "from": ["main.given:10", "list.given:5"],
+      "steps": [
+        {"run": ["paid", "Ana", "90071992547409.93", "castle"]},
+        {"look": "code", "is": 0},
+        {"run": ["paid", "Ben", "0.10", "gum"]},
+        {"look": "code", "is": 0},
+        {"run": ["list"]},
+        {"look": "output", "lines": ["Ana 90071992547409.93 castle", "Ben 0.10 gum", "Together 90071992547410.03"]},
+        {"look": "error", "lines": []},
+        {"look": "code", "is": 0}
+      ]
+    },
+    {
+      "id": "letters-with-accents",
+      "says": "Names and things with accents are shown as they were written, in UTF-8, also when the terminal is set to something else.",
+      "from": ["list.given:3", "list.given:4"],
+      "steps": [
+        {"run": ["paid", "Zoë", "7", "crème", "--for", "José,Łukasz"]},
+        {"look": "code", "is": 0},
+        {"run": ["list"], "env": {"PYTHONIOENCODING": "latin-1"}},
+        {"look": "output", "lines": ["Zoë 7.00 crème (José, Łukasz)", "Together 7.00"]},
+        {"look": "error", "lines": []},
+        {"look": "code", "is": 0}
+      ]
+    },
+    {
+      "id": "words-after-list-refused",
+      "says": "Any word after split list is refused with the sentence for it, nothing on the normal output and the code 1.",
+      "from": ["list.given:3", "main.given:11"],
+      "steps": [
+        {"run": ["paid", "Ana", "30", "pizza"]},
+        {"look": "code", "is": 0},
+        {"run": ["list", "Ana"]},
+        {"look": "output", "lines": []},
+        {"look": "error", "lines": ["Use split list without anything after it."]},
+        {"look": "code", "is": 1},
+        {"run": ["list", "--for", "Ben"]},
+        {"look": "output", "lines": []},
+        {"look": "error", "lines": ["Use split list without anything after it."]},
+        {"look": "code", "is": 1},
+        {"run": ["list", "--help"]},
+        {"look": "output", "lines": []},
+        {"look": "error", "lines": ["Use split list without anything after it."]},
+        {"look": "code", "is": 1}
+      ]
+    },
+    {
+      "id": "list-changes-nothing",
+      "says": "Using split list leaves split.json exactly as it was and leaves no other file, so a second split list shows the same.",
+      "from": ["main.given:4"],
+      "steps": [
+        {"run": ["paid", "Ana", "30", "pizza", "--for", "Ben,Cleo"]},
+        {"look": "code", "is": 0},
+        {"keep": "before", "from": "file", "name": "split.json"},
+        {"run": ["list"]},
+        {"look": "code", "is": 0},
+        {"look": "file", "name": "split.json", "is": "{before}"},
+        {"look": "files", "lines": ["split.json"]},
+        {"run": ["list"]},
+        {"look": "output", "lines": ["Ana 30.00 pizza (Ben, Cleo)", "Together 30.00"]}
+      ]
+    },
+    {
+      "id": "not-json-cannot-be-read",
+      "says": "When split.json is not JSON or is empty, split list says that it can't be read, ends with 1 and leaves it as it was.",
+      "from": ["main.given:12", "main.given:11"],
+      "steps": [
+        {"write": "split.json", "text": "hello"},
+        {"run": ["list"]},
+        {"look": "output", "lines": []},
+        {"look": "error", "lines": ["split.json can't be read, so nothing was changed."]},
+        {"look": "code", "is": 1},
+        {"look": "file", "name": "split.json", "is": "hello"},
+        {"write": "split.json", "text": ""},
+        {"run": ["list"]},
+        {"look": "output", "lines": []},
+        {"look": "error", "lines": ["split.json can't be read, so nothing was changed."]},
+        {"look": "code", "is": 1},
+        {"look": "file", "name": "split.json", "is": ""}
+      ]
+    },
+    {
+      "id": "other-shape-cannot-be-read",
+      "says": "When split.json is JSON made by something else or has a payment of another shape, split list says that it can't be read, ends with 1 and leaves it as it was.",
+      "from": ["main.given:12", "main.given:11"],
+      "steps": [
+        {"write": "split.json", "json": {"app": "other", "version": 1, "payments": []}},
+        {"keep": "before", "from": "file", "name": "split.json"},
+        {"run": ["list"]},
+        {"look": "output", "lines": []},
+        {"look": "error", "lines": ["split.json can't be read, so nothing was changed."]},
+        {"look": "code", "is": 1},
+        {"look": "file", "name": "split.json", "is": "{before}"},
+        {"write": "split.json", "json": []},
+        {"keep": "before", "from": "file", "name": "split.json"},
+        {"run": ["list"]},
+        {"look": "output", "lines": []},
+        {"look": "error", "lines": ["split.json can't be read, so nothing was changed."]},
+        {"look": "code", "is": 1},
+        {"look": "file", "name": "split.json", "is": "{before}"},
+        {"write": "split.json", "json": {"app": "split", "version": 1, "payments": [{"by": "Ana", "cents": "3000", "what": "pizza", "for": null}]}},
+        {"keep": "before", "from": "file", "name": "split.json"},
+        {"run": ["list"]},
+        {"look": "output", "lines": []},
+        {"look": "error", "lines": ["split.json can't be read, so nothing was changed."]},
+        {"look": "code", "is": 1},
+        {"look": "file", "name": "split.json", "is": "{before}"},
+        {"write": "split.json", "json": {"app": "split", "version": 1, "payments": [{"by": "Ana", "cents": 3000, "what": "pizza"}]}},
+        {"keep": "before", "from": "file", "name": "split.json"},
+        {"run": ["list"]},
+        {"look": "output", "lines": []},
+        {"look": "error", "lines": ["split.json can't be read, so nothing was changed."]},
+        {"look": "code", "is": 1},
+        {"look": "file", "name": "split.json", "is": "{before}"}
+      ]
+    }
+  ],
+  "cannot": [
+    {
+      "says": "That the sum is worked out in whole cents and never with floating-point numbers inside; only that the shown amounts are right can be seen.",
+      "from": ["main.given:10"]
+    },
+    {
+      "says": "That split list is written in Python and uses nothing but Python itself.",
+      "from": ["main.given:3"]
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+=== FILE wrong-checks.json
+{ "wrong": [
+  { "id": "paid/payments-kept-for-next-command", "why": "The check expects the lines of split list without numbers: \"Zoe 30.00 pizza (Ben, Cleo)\" and \"Ana 12.50 taxi\". The spec says that split list shows every payment on a line of its own, numbered from 1, like \"1. Ana 30.00 pizza\" (list.given:1, list.given:3), and gives the form \"<number>. <by> <amount> <what>\". Its examples have the number too. The right lines are \"1. Zoe 30.00 pizza (Ben, Cleo)\", \"2. Ana 12.50 taxi\" and \"Together 42.50\", which is exactly what the app shows: both payments are kept, in the order they were written." },
+  { "id": "paid/many-pay-at-once", "why": "The pattern (P[0-9]+ [0-9]+\\.00 pizza\\n){20}Together 210\\.00\\n has to fit the whole output of split list, but leaves no room for the number in front of each payment. The spec says that the payments are numbered from 1, like \"1. Ana 30.00 pizza\" (list.given:1, list.given:3), in the form \"<number>. <by> <amount> <what>\". The pattern would have to allow \"[0-9]+\\. \" at the start of each payment's line. The output that was seen has all twenty payments exactly once, numbered 1 to 20, and the right sum, 210.00." }
+] }
+=== END

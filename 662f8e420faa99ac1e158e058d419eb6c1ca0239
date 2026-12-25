@@ -1,0 +1,79 @@
+=== FILE plan.json
+{
+  "setup": ["chmod +x split"],
+  "rests_on": ["split"],
+  "ports": [],
+  "start": [],
+  "clean": "",
+  "passes": [],
+  "places": [
+    {
+      "name": "split",
+      "at": "$GIVEN_ROOT/split",
+      "is": "a command for the terminal, used as split paid, split list or split settle in the folder where split.json is kept"
+    }
+  ],
+  "opens": "split",
+  "chosen": [
+    "It works on Mac and Linux, not directly on Windows.",
+    "When split.json itself is write-protected, split paid leaves it alone and says that it can't be written."
+  ],
+  "good_to_know": [
+    "The computer already has another command called split. To get this one, start it by its full path, $GIVEN_ROOT/split, or put $GIVEN_ROOT at the front of your PATH.",
+    "The payments are in split.json in the folder you are in when you use the command, so go to the same folder each time for the same trip."
+  ],
+  "owns": [
+    {
+      "piece": "main",
+      "files": [
+        {
+          "path": "split",
+          "has": "The executable script, first line `#!/usr/bin/env python3`. Nothing imports it. Must run on Python 3.9 and later, so no match statement and no `X | None` in annotations. Sets sys.dont_write_bytecode = True before importing anything from split_app, so that no __pycache__ appears. Python already puts the folder of the script, with symbolic links resolved, first in sys.path, so split_app is found from every current folder. Gets SplitError from split_app.common, and the function run(words: list of str) -> list of str from each of split_app.paid, split_app.list and split_app.settle; imports the modules under names that don't hide the built-in list. Without a command or with an unknown one the error is \"Use split paid, split list or split settle.\" On success it writes each returned line and \"\\n\" to the normal output in UTF-8 and ends with 0. On SplitError it writes str(error) and \"\\n\" to the error output in UTF-8, with errors=\"surrogateescape\" so that badly encoded words can be shown, nothing to the normal output, and ends with 1. Every other exception, also KeyboardInterrupt and a closed output, ends with 1 and never shows a traceback; where the error output can still be written, it gets one plain sentence, which doesn't claim that nothing was written down."
+        },
+        {
+          "path": "split_app/__init__.py",
+          "has": "An empty file that makes split_app a package. Nothing is exported from it."
+        },
+        {
+          "path": "split_app/common.py",
+          "has": "Imports only the standard library, and must run on Python 3.9 and later. A payment is a plain dict with exactly the keys by (str), cents (int, more than 0), what (str) and for (list of str with at least one name, or None for everyone). Two names are the same person when unicodedata.normalize(\"NFC\", name).casefold() is equal; this is called the key of a name below.\n\nExports:\n\nclass SplitError(Exception): raised as SplitError(message: str), where message is the whole sentence to show with its full stop; str(error) gives it back.\n\nread_payments() -> List[dict]: the payments of split.json in the current folder, the first one written first; [] when the file isn't there. Takes no lock and changes nothing. Raises SplitError(\"split.json can't be read, so nothing was changed.\") when the file can't be opened, isn't UTF-8 JSON, or isn't exactly what this app writes: an object with exactly app \"split\", version 1 and payments, each payment with exactly the four keys above, the right types (true and false are not numbers), names not empty and without a comma, \"\\n\" or \"\\r\", what not empty and without \"\\n\" or \"\\r\", nobody twice in for, and the same person always spelled the same way. Names can therefore be compared with == afterwards.\n\nadd_payment(by: str, cents: int, what: str, for_names: Optional[List[str]]) -> dict: takes values that are already checked and cleaned; for_names None means everyone. Under one lock it reads the file, replaces every name by the spelling already known for that person, takes out repeated people in for_names (the first stays, the order stays), adds the payment at the end, replaces the file, and returns the payment as it was kept. When the same new person is in both by and for_names, the spelling in by counts; within for_names the first one does. Raises the SplitError of read_payments when the file can't be read, and SplitError(\"split.json can't be written, so nothing was written down.\") when an OSError or a ValueError (such as text that can't be encoded as UTF-8) comes up while locking or writing, or when an existing split.json is write-protected; the old file then stays as it was. The lock is fcntl.flock on the opened current folder itself, so no lock file exists and the system releases it when a command is killed. The new content goes in UTF-8 to .split.json.tmp in the same folder, where one left by a killed command is removed first, is flushed with fsync, and is then put in place with os.replace; on failure the temporary file is removed.\n\npeople(payments: List[dict]) -> List[str]: everyone who is in by or in a list in for, each once, in the order of sort_names; [] for no payments.\n\nsort_names(names: Iterable[str]) -> List[str]: a new list sorted by the key of each name, compared character by character; doesn't take out repeated names.\n\nformat_amount(cents: int) -> str: for cents of 0 or more, euros, a point and two decimals, worked out with whole numbers only: 3000 is \"30.00\", 5 is \"0.05\"."
+        }
+      ]
+    },
+    {
+      "piece": "paid",
+      "files": [
+        {
+          "path": "split_app/paid.py",
+          "has": "run(words: List[str]) -> List[str]: takes the words after `split paid`, writes the payment down and returns exactly one line without a line end, \"<by> paid <amount> for <what>.\" or \"<by> paid <amount> for <what> (<name>, <name>).\", made from the payment that add_payment returns. Raises SplitError with the sentences of the spec, checked in the order words, amount, names, then split.json. Never prints and never ends the program. Names and what it was for are cleaned with \" \".join(text.split()), which also takes out every line end; a what that is empty after that counts as missing. The amount has to match [0-9]+(\\.[0-9]{1,2})? as a whole, with only the digits 0 to 9, and be more than zero. Must run on Python 3.9 and later. Gets SplitError, add_payment and format_amount from split_app.common, and nothing from other pieces."
+        }
+      ]
+    },
+    {
+      "piece": "list",
+      "files": [
+        {
+          "path": "split_app/list.py",
+          "has": "run(words: List[str]) -> List[str]: takes the words after `split list` and returns the lines to show without line ends: one for each payment, \"<by> <amount> <what>\" with \" (<name>, <name>)\" after it when for is a list, then \"Together <sum>\"; only [\"Nothing was paid yet.\"] when there are no payments. Raises SplitError(\"Use split list without anything after it.\") when words isn't empty, before split.json is read, and lets the SplitError of read_payments through. Never prints and never ends the program. Must run on Python 3.9 and later. Gets SplitError, read_payments and format_amount from split_app.common, and nothing from other pieces."
+        }
+      ]
+    },
+    {
+      "piece": "settle",
+      "files": [
+        {
+          "path": "split_app/settle.py",
+          "has": "run(words: List[str]) -> List[str]: takes the words after `split settle` and returns the lines to show without line ends: \"<giver> gives <receiver> <amount>\" for each, sorted by giver and then by receiver in the order of sort_names; only [\"Nobody owes anything.\"] when there is nothing to give or nothing was paid. Raises SplitError(\"Use split settle without anything after it.\") when words isn't empty, before split.json is read, and lets the SplitError of read_payments through. Never prints and never ends the program. Must run on Python 3.9 and later. Gets SplitError, read_payments, people, sort_names and format_amount from split_app.common, and nothing from other pieces."
+        }
+      ]
+    }
+  ]
+}
+=== FILE .gitignore
+__pycache__/
+/split.json
+/.split.json.tmp
+.DS_Store
+=== FILE .gitattributes
+* text=auto eol=lf
+=== END

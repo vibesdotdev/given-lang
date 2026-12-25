@@ -1,0 +1,198 @@
+{
+  "checks": [
+    {
+      "id": "example-names-in-parentheses",
+      "says": "After a payment for Ben and Cleo only, split list shows it with both names in parentheses and then the sum.",
+      "from": ["list.given:4", "list.given:5"],
+      "steps": [
+        {"run": ["paid", "Ana", "30", "pizza", "--for", "Ben,Cleo"]},
+        {"run": ["list"], "ends": 0, "out": "Ana 30.00 pizza (Ben, Cleo)\nTogether 30.00"}
+      ]
+    },
+    {
+      "id": "order-written-down",
+      "says": "Every payment has a line of its own, in the order in which they were written down, with the sum as the last line.",
+      "from": ["list.given:3", "main.given:7"],
+      "steps": [
+        {"run": ["paid", "Cleo", "5", "taxi"]},
+        {"run": ["paid", "Ana", "30", "pizza"]},
+        {"run": ["paid", "Ben", "12.5", "museum"]},
+        {"run": ["paid", "Ana", "1", "water"]},
+        {"run": ["list"], "ends": 0, "out": "Cleo 5.00 taxi\nAna 30.00 pizza\nBen 12.50 museum\nAna 1.00 water\nTogether 48.50"}
+      ]
+    },
+    {
+      "id": "names-in-order-typed",
+      "says": "The names in parentheses are in the order in which they were typed, not sorted, and a single name is in parentheses too.",
+      "from": ["list.given:4"],
+      "steps": [
+        {"run": ["paid", "Ana", "30", "pizza", "--for", "Dora,Ben,Cleo"]},
+        {"run": ["paid", "Ben", "4", "coffee", "--for", "Cleo"]},
+        {"run": ["list"], "ends": 0, "out": "Ana 30.00 pizza (Dora, Ben, Cleo)\nBen 4.00 coffee (Cleo)\nTogether 34.00"}
+      ]
+    },
+    {
+      "id": "names-shown-even-when-all",
+      "says": "A payment made with --for shows its names even when they are everyone in the trip.",
+      "from": ["list.given:4"],
+      "steps": [
+        {"run": ["paid", "Ana", "30", "pizza", "--for", "Ana,Ben"]},
+        {"run": ["list"], "ends": 0, "out": "Ana 30.00 pizza (Ana, Ben)\nTogether 30.00"}
+      ]
+    },
+    {
+      "id": "sum-includes-payments-for-some",
+      "says": "The sum counts payments for everyone and payments for only some people alike.",
+      "from": ["list.given:5"],
+      "steps": [
+        {"write": "split.json", "text": "{\"payments\": [{\"who\": \"Ana\", \"cents\": 3000, \"what\": \"pizza\", \"for\": null}, {\"who\": \"Ben\", \"cents\": 725, \"what\": \"taxi\", \"for\": [\"Ana\", \"Cleo\"]}, {\"who\": \"Cleo\", \"cents\": 1050, \"what\": \"museum\", \"for\": null}]}"},
+        {"run": ["list"], "ends": 0, "out": "Ana 30.00 pizza\nBen 7.25 taxi (Ana, Cleo)\nCleo 10.50 museum\nTogether 47.75"}
+      ]
+    },
+    {
+      "id": "nothing-paid-yet",
+      "says": "Without any payment the only output is \"Nothing was paid yet.\", the command ends with 0, and no file is made.",
+      "from": ["list.given:7"],
+      "steps": [
+        {"run": ["list"], "ends": 0, "out": "Nothing was paid yet.", "err": ""},
+        {"files": []}
+      ]
+    },
+    {
+      "id": "equal-payments-all-shown",
+      "says": "Two payments that are exactly alike are both shown and both counted.",
+      "from": ["list.given:3", "list.given:5"],
+      "steps": [
+        {"run": ["paid", "Ana", "2.50", "coffee"]},
+        {"run": ["paid", "Ana", "2.50", "coffee"]},
+        {"run": ["list"], "ends": 0, "out": "Ana 2.50 coffee\nAna 2.50 coffee\nTogether 5.00"}
+      ]
+    },
+    {
+      "id": "several-words",
+      "says": "Names and things of several words are shown in full.",
+      "from": ["list.given:3", "list.given:4"],
+      "steps": [
+        {"run": ["paid", "Ana Maria", "12.50", "big", "pizza", "with", "cheese", "--for", "Ben Lee,Cleo"]},
+        {"run": ["list"], "ends": 0, "out": "Ana Maria 12.50 big pizza with cheese (Ben Lee, Cleo)\nTogether 12.50"}
+      ]
+    },
+    {
+      "id": "letters-with-accents",
+      "says": "Names and things with letters beyond plain English ones are shown correctly.",
+      "from": ["list.given:3", "list.given:4"],
+      "steps": [
+        {"write": "split.json", "text": "{\"payments\": [{\"who\": \"Zoë\", \"cents\": 850, \"what\": \"crème brûlée\", \"for\": [\"Jürgen\", \"Łucja\"]}]}"},
+        {"run": ["list"], "ends": 0, "out": "Zoë 8.50 crème brûlée (Jürgen, Łucja)\nTogether 8.50"}
+      ]
+    },
+    {
+      "id": "amounts-two-decimals",
+      "says": "Small and large amounts are shown with a point and two decimals, without a currency sign or thousands separators.",
+      "from": ["main.given:10", "list.given:3"],
+      "steps": [
+        {"write": "split.json", "text": "{\"payments\": [{\"who\": \"Ana\", \"cents\": 5, \"what\": \"sticker\", \"for\": null}, {\"who\": \"Ben\", \"cents\": 50, \"what\": \"gum\", \"for\": null}, {\"who\": \"Cleo\", \"cents\": 1250, \"what\": \"lunch\", \"for\": null}, {\"who\": \"Ana\", \"cents\": 123456789, \"what\": \"boat\", \"for\": null}]}"},
+        {"run": ["list"], "ends": 0, "out": "Ana 0.05 sticker\nBen 0.50 gum\nCleo 12.50 lunch\nAna 1234567.89 boat\nTogether 1234580.94"}
+      ]
+    },
+    {
+      "id": "no-cent-lost-in-huge-sum",
+      "says": "Even with a huge amount, the line and the sum are right to the cent.",
+      "from": ["main.given:10", "list.given:5"],
+      "steps": [
+        {"write": "split.json", "text": "{\"payments\": [{\"who\": \"Ana\", \"cents\": 900719925474099301, \"what\": \"island\", \"for\": null}, {\"who\": \"Ben\", \"cents\": 1, \"what\": \"gum\", \"for\": null}]}"},
+        {"run": ["list"], "ends": 0, "out": "Ana 9007199254740993.01 island\nBen 0.01 gum\nTogether 9007199254740993.02"}
+      ]
+    },
+    {
+      "id": "extra-words-refused",
+      "says": "Any word after split list is refused with one sentence on the error output and nothing on the normal output.",
+      "from": ["main.given:11"],
+      "steps": [
+        {"run": ["paid", "Ana", "30", "pizza"]},
+        {"run": ["list", "Ana"], "ends": 1, "out": "", "err": "split list takes nothing after it."},
+        {"run": ["list", "--all"], "ends": 1, "out": "", "err": "split list takes nothing after it."},
+        {"run": ["list", "pizza", "taxi"], "ends": 1, "out": "", "err": "split list takes nothing after it."}
+      ]
+    },
+    {
+      "id": "listing-changes-nothing",
+      "says": "Showing the payments leaves split.json exactly as it was and leaves no other file behind.",
+      "from": ["main.given:4", "main.given:7"],
+      "steps": [
+        {"run": ["paid", "Ana", "30", "pizza", "--for", "Ben,Cleo"]},
+        {"file": "split.json", "keep": "before"},
+        {"run": ["list"], "ends": 0, "out": "Ana 30.00 pizza (Ben, Cleo)\nTogether 30.00"},
+        {"file": "split.json", "same_as": "before"},
+        {"files": ["split.json"]}
+      ]
+    },
+    {
+      "id": "unreadable-file-refused",
+      "says": "When split.json is empty or not valid JSON, split list says it can't be read and leaves it as it was.",
+      "from": ["main.given:12"],
+      "steps": [
+        {"write": "split.json", "text": "", "in": "empty"},
+        {"file": "split.json", "keep": "empty", "in": "empty"},
+        {"run": ["list"], "in": "empty", "ends": 1, "out": "", "err": "split.json can't be read, so nothing was changed."},
+        {"file": "split.json", "same_as": "empty", "in": "empty"},
+        {"write": "split.json", "text": "{\"payments\": [{\"who\": \"Ana\", \"cents\": 30", "in": "cut"},
+        {"file": "split.json", "keep": "cut", "in": "cut"},
+        {"run": ["list"], "in": "cut", "ends": 1, "out": "", "err": "split.json can't be read, so nothing was changed."},
+        {"file": "split.json", "same_as": "cut", "in": "cut"},
+        {"write": "split.json", "hex": "fffe00", "in": "bytes"},
+        {"file": "split.json", "keep": "bytes", "in": "bytes"},
+        {"run": ["list"], "in": "bytes", "ends": 1, "out": "", "err": "split.json can't be read, so nothing was changed."},
+        {"file": "split.json", "same_as": "bytes", "in": "bytes"}
+      ]
+    },
+    {
+      "id": "wrong-shape-refused",
+      "says": "When split.json is valid JSON but not in the shape the app writes, split list says it can't be read and leaves it as it was.",
+      "from": ["main.given:12"],
+      "steps": [
+        {"write": "split.json", "text": "{\"payments\": 5}", "in": "number"},
+        {"file": "split.json", "keep": "number", "in": "number"},
+        {"run": ["list"], "in": "number", "ends": 1, "out": "", "err": "split.json can't be read, so nothing was changed."},
+        {"file": "split.json", "same_as": "number", "in": "number"},
+        {"write": "split.json", "text": "[]", "in": "bare"},
+        {"file": "split.json", "keep": "bare", "in": "bare"},
+        {"run": ["list"], "in": "bare", "ends": 1, "out": "", "err": "split.json can't be read, so nothing was changed."},
+        {"file": "split.json", "same_as": "bare", "in": "bare"},
+        {"write": "split.json", "text": "{\"payments\": [{\"who\": \"Ana\", \"cents\": \"3000\", \"what\": \"pizza\", \"for\": null}]}", "in": "textcents"},
+        {"file": "split.json", "keep": "textcents", "in": "textcents"},
+        {"run": ["list"], "in": "textcents", "ends": 1, "out": "", "err": "split.json can't be read, so nothing was changed."},
+        {"file": "split.json", "same_as": "textcents", "in": "textcents"},
+        {"write": "split.json", "text": "{\"payments\": [{\"who\": \"Ana\", \"cents\": 3000, \"for\": null}]}", "in": "nowhat"},
+        {"file": "split.json", "keep": "nowhat", "in": "nowhat"},
+        {"run": ["list"], "in": "nowhat", "ends": 1, "out": "", "err": "split.json can't be read, so nothing was changed."},
+        {"file": "split.json", "same_as": "nowhat", "in": "nowhat"}
+      ]
+    },
+    {
+      "id": "list-while-somebody-pays",
+      "says": "Lists shown at the very moment a payment is written down show either everything before it or everything with it, never something broken.",
+      "from": ["main.given:4"],
+      "steps": [
+        {
+          "repeat": 8,
+          "steps": [
+            {"write": "split.json", "text": "{\"payments\": [{\"who\": \"Ana\", \"cents\": 3000, \"what\": \"pizza\", \"for\": null}]}", "in": "round{i}"},
+            {
+              "together": [
+                {"run": ["list"], "in": "round{i}", "ends": 0, "out": {"one_of": ["Ana 30.00 pizza\nTogether 30.00", "Ana 30.00 pizza\nBen 5.00 taxi\nTogether 35.00"]}},
+                {"run": ["paid", "Ben", "5", "taxi"], "in": "round{i}", "ends": 0, "out": "Ben paid 5.00 for taxi."},
+                {"run": ["list"], "in": "round{i}", "ends": 0, "out": {"one_of": ["Ana 30.00 pizza\nTogether 30.00", "Ana 30.00 pizza\nBen 5.00 taxi\nTogether 35.00"]}},
+                {"run": ["list"], "in": "round{i}", "ends": 0, "out": {"one_of": ["Ana 30.00 pizza\nTogether 30.00", "Ana 30.00 pizza\nBen 5.00 taxi\nTogether 35.00"]}},
+                {"run": ["list"], "in": "round{i}", "ends": 0, "out": {"one_of": ["Ana 30.00 pizza\nTogether 30.00", "Ana 30.00 pizza\nBen 5.00 taxi\nTogether 35.00"]}}
+              ]
+            },
+            {"run": ["list"], "in": "round{i}", "ends": 0, "out": "Ana 30.00 pizza\nBen 5.00 taxi\nTogether 35.00"}
+          ]
+        }
+      ]
+    }
+  ],
+  "cannot": [],
+  "looks": []
+}
