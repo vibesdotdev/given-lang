@@ -140,7 +140,7 @@ priv fn spec_for(root: str, how: How, was: Option<(std.json.Value, Vec<Source>)>
                 shown(files, rewrites, [])
                 if !asks.is_empty() && !ai.s.ask { only_you(asks) }
                 if rewrites.is_empty() && !ai.s.ask { fail Stopped { why: "\nAnswer it in the file, in your own words, and build again." } }
-                if !rewrites.is_empty() && !how.yes && !ai.agreed("Shall I change that in your files?", "change")? { fail Stopped { why: "Nothing was changed. You can say it your own way in the files, and build again. With --yes I change them without asking." } }
+                if !rewrites.is_empty() && !how.yes && !ai.agreed("Shall I change that in your files?", "change")? { fail Stopped { why: "Nothing was changed. You can say it your own way in the files, and build again.${if as_json() { "" } else { " With --yes I change them without asking." }}" } }
                 rewritten(root, files, rewrites)?
                 if !asks.is_empty() && ai.s.ask {
                     if ai.ask_them(asks.map { a => (a.0.clone(), a.1.clone(), []) })? is .Some(said) {
@@ -641,7 +641,6 @@ fn State.report(s: State, left: Vec<std.json.Value>) -> u8 needs { std.sys.Env, 
     let words = if left.is_empty() { "\nDone. The app does what ${if ok == 1 { "the 1 check says" } else { "all $ok checks say" }}." } else {
         "\n${counted(ok, "check")} ${if ok == 1 { "is" } else { "are" }} right, and ${left.len()} ${if left.len() == 1 { "is" } else { "are" }} not. ${if is_theirs(s.root) { "Either the code has to change there, or your files say something that isn't so" } else { "I couldn't get these right" }}:${std.text.join(wrong.map { w => "\n  - ${w.says}\n    ${w.why.replace("\n", "\n    ")}${if w.shot.is_empty() { "" } else { "\n    ${w.shot}" }}\n    ${std.text.join(w.from, ", ")}" }, "")}"
     }
-    note("checks", "{\"right\":$ok,\"wrong\":${std.json.encode<Vec<Wrong>>(wrong)}}", words)
     // Several pieces can say the same about one sentence. Once is enough, and a long list is for a file.
     let about: Vec<(str, str)> = []
     let cannot: Vec<str> = s.nobody_checks()
@@ -652,6 +651,11 @@ fn State.report(s: State, left: Vec<std.json.Value>) -> u8 needs { std.sys.Env, 
         about.push((from, piece))
         cannot.push("${text(c, "says")}  (${std.text.join(texts(c, "from"), ", ")})")
     }
+    let look = list(s.spec, "to_look_at")
+    let looks = "[${std.text.join(look.map { l => "{\"says\":${quoted(text(l, "says"))}}" }, ",")}${std.text.join(s.shots.map { x => ",{\"says\":${quoted(x.0)},\"shot\":${quoted(x.1)}}" }, "")}]"
+    let all = "{\"right\":$ok,\"wrong\":${std.json.encode<Vec<Wrong>>(wrong)},\"not_checked\":${quoted_list(cannot)}}"
+    std.sys.write_text("${s.root}/.given/last.json", "{\"checks\":$all,\"looks\":$looks}\n")?
+    note("checks", all, words)
     if !cannot.is_empty() {
         std.sys.write_text("${s.root}/.given/not-checked.txt", "${std.text.join(cannot, "\n")}\n")?
         tell("\nNot checked, because I can't try it:")
@@ -667,10 +671,8 @@ fn State.report(s: State, left: Vec<std.json.Value>) -> u8 needs { std.sys.Env, 
         tell("To take mine: given take ${std.text.join(s.wanted.map { w => called(s.root, w) }, " ")}")
     }
     if !s.idle.is_empty() { tell("\nNot shown, because the command for it says yes to an empty project too:\n  - ${std.text.join(s.idle, "\n  - ")}") }
-    let look = list(s.spec, "to_look_at")
     if !look.is_empty() {
-        let shots = s.shots.map { x => "{\"says\":${quoted(x.0)},\"shot\":${quoted(x.1)}}" }
-        note("looks", "[${std.text.join(look.map { l => "{\"says\":${quoted(text(l, "says"))}}" }, ",")}${std.text.join(shots.map { x => ",$x" }, "")}]", "\nOnly you can say if this is right:\n${std.text.join(look.map { l => "  - ${text(l, "says")}" }, "\n")}${if s.shots.is_empty() { "" } else { "\nHere you can see it:\n${std.text.join(s.shots.map { x => "  ${x.1}  ${x.0}" }, "\n")}" }}")
+        note("looks", looks, "\nOnly you can say if this is right:\n${std.text.join(look.map { l => "  - ${text(l, "says")}" }, "\n")}${if s.shots.is_empty() { "" } else { "\nHere you can see it:\n${std.text.join(s.shots.map { x => "  ${x.1}  ${x.0}" }, "\n")}" }}")
     }
     tell("\n${if is_theirs(s.root) { "" } else { "The code is in out/. " }}To see the app: given run")
     if left.is_empty() { 0 } else { 1 }

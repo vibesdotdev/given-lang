@@ -20,11 +20,14 @@ given publish  get the app to where your files say it goes: a server, a page, a 
 --yes          don't ask anything: change my files, and run what is needed
 --ask          with build: ask me first about what only I can decide, and put my answers in my files
 --json         for a program that uses Given: what is said comes out as JSON, one object on a line
+given mcp      for an AI in another program: it can use Given here, and you are asked what needs a yes
 
 given ai       which AI is asked for what
 given ai 'x'   which AI to use: a command that reads a question and writes an answer
 GIVEN_PASS     names of more variables that the app's commands may see, besides ordinary ones such as PATH"
 
+/// The same as in package.blood, which the release and try/loop.sh hold it to.
+const VERSION: str = "0.2.0"
 fn main() -> u8 { provide { std.sys.Host } {
     let why = ""
     let code = try { command(std.os.args().filter { w => w != "--json" })? } catch {
@@ -34,10 +37,10 @@ fn main() -> u8 { provide { std.sys.Host } {
     ended(code, why)
     code
 } }
-fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Net, std.sys.Random } fails { Stopped, std.sys.IoError } {
+fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Net, std.sys.Random, std.sys.Poll } fails { Stopped, std.sys.IoError } {
     if words.is_empty() { tell(USAGE); return 2 }
     let how = How { yes: words.contains("--yes"), ask: words.contains("--ask") }
-    if on_windows() && the_shell() is .None && among(words[0], "build change read run stop check restart") { fail Stopped { why: NO_SHELL } }
+    if on_windows() && the_shell() is .None && among(words[0], "build change read add publish run stop check restart mcp") { fail Stopped { why: NO_SHELL } }
     match words[0] {
         "build" => { hold(".")?; build(".", how)? }
         "change" => {
@@ -60,6 +63,8 @@ fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Proce
         "read" => read(".", words.filter { w => w != "--yes" }.slice(1, words.filter { w => w != "--yes" }.len()).map { w => tidy(w) }, how)?
         "back" => { let s = loaded(".")?; if words.len() < 2 { s.list_kept() } else { hold(".")?; s.back(std.num.parse_u64(words[1]) ?? 0)? }; 0 }
         "run" => { let s = loaded(".")?; if !s.allowed(how)? { return 1 }; let r = running(".", s.plan.v, false)?; run_app(s, mut r)? }
+        // What is written there is only for the protocol, so how it ended isn't said.
+        "mcp" => { mcp(words)?; return 0 }
         "publish" => {
             let s = loaded(".")?
             let rest = words.filter { w => w != "--yes" }.slice(1, words.filter { w => w != "--yes" }.len())
@@ -69,7 +74,9 @@ fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Proce
         }
         // For ask.blood.
         "answer-over-acp" => { answer_over_acp(words[1], words[2], words.slice(3, words.len()))?; return 0 }
-        // For computer.blood and hold.blood, on Windows.
+        // For computer.blood, hold.blood and mcp.blood, on Windows.
+        "pass-on" => { pass_on()?; return 0 }
+        "under" => return under(words[1], words.slice(2, words.len()))?
         "stay-with" => stay_with(words[1], words[2])?
         "stop-after" => { stop_after(words[1])?; return 0 }
         // For the tester, which can't do this itself.
@@ -91,7 +98,7 @@ fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Proce
             for r in s.roles { if r.0 == "default" && r.1 != "default" { tell("Kept as \"default\". But your settings say that \"${r.1}\" is asked, under [roles] in ${own_config()} or $OURS."); return 0 } }
             tell("From now on, Given asks: ${words[1]}"); 0
         }
-        "--version" => { std.sys.Stdio.write_out(std.bytes.of_str("given 0.1.0\n"))?; 0 }
+        "--version" => { std.sys.Stdio.write_out(std.bytes.of_str("given $VERSION\n"))?; 0 }
         _ => { if among(words[0], "help --help -h") { std.sys.Stdio.write_out(std.bytes.of_str("$USAGE\n"))?; 0 } else { tell(USAGE); 2 } }
     }
 }
@@ -116,7 +123,7 @@ fn State.only(mut s: State, words: Vec<str>) fails { Stopped } {
     }
     if !of.is_empty() { s.checks = s.checks.filter { c => of.any { f => from_file(c, f) } } }
 }
-priv fn from_file(c: std.json.Value, file: str) -> bool { texts(c, "from").any { x => x.starts_with("$file:") } }
+fn from_file(c: std.json.Value, file: str) -> bool { texts(c, "from").any { x => x.starts_with("$file:") } }
 const NOTHING_YET: str = "Nothing was built here yet. First: given build"
 fn run_app(s: State, mut r: Running) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Net } fails { Stopped, std.sys.IoError } {
     let late = behind(s.root)?

@@ -429,7 +429,6 @@ priv fn only_a_person(q: str, how: How) -> bool needs { std.sys.Env, std.sys.Std
     agreed(q, "publish")?
 }
 
-const COPY_OUT: str = "tar --null -cf - -T ../.given/publishing/files | tar -xf - -C ../.given/publishing/code"
 /// Which files have one of these secrets in them.
 const LOOK_FOR: str = r##"printf '%s\n' "$GIVEN_LOOKS" | grep '.\{6,\}' > /dev/null || exit 0
 printf '%s\n' "$GIVEN_LOOKS" | grep '.\{6,\}' | grep -rlF -f - code made; [ $? -lt 2 ]"##
@@ -510,9 +509,12 @@ priv fn State.publish_once(mut s: State, mut p: Publishing, how: How, mut settle
     for k in kept { if number_of(k) > most { most = number_of(k) } }
     p.version = "${most + 1}-$mark"
     std.sys.Fs.write("${p.at}/files", std.bytes.of_str(std.text.join(g.paths, "\0")))?
-    let from = if is_theirs(s.root) { "tar --null -cf - -T .given/publishing/files | tar -xf - -C .given/publishing/code" } else { COPY_OUT.clone() }
+    let from = "AT=${in_quotes(p.at)}
+set -e
+tar --null -cf - -T \"$$AT/files\" > \"$$AT/files.tar\"
+$OUT_OF_TAR"
     let x = ran(shell(from, whole_path(code_in(s.root))?, .Some(p.vars.clone()), 600), "${p.at}/copies")?
-    for f in ["files", "copies", "copies.err"] { try { std.sys.Fs.remove("${p.at}/$f")? } catch { std.sys.IoError { .. } => {} } }
+    for f in ["files", "files.tar", "links", "copies", "copies.err"] { try { std.sys.Fs.remove("${p.at}/$f")? } catch { std.sys.IoError { .. } => {} } }
     if !x.ok { fail Stopped { why: "I can't make a copy of the code to publish. This was said:\n${last(x.said, 1000)}" } }
 
     tell("Making version ${p.version}.")

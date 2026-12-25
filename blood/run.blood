@@ -193,7 +193,7 @@ fn Running.set_up(r: Running) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Pr
         let with_ = r.vars.clone()
         with_.push("AT=${r.at}")
         with_.push("SAME=${if same { "1" } else { "" }}")
-        let x = ran(shell(COPY, r.root, .Some(with_), 600), "${r.at}/logs/copy")?
+        let x = ran(shell(COPY.replace("OUT_OF_TAR", OUT_OF_TAR), r.root, .Some(with_), 600), "${r.at}/logs/copy")?
         if !x.ok { fail Stopped { why: "I can't make a copy of the project to check it in. This was said:\n${last(x.said, 1000)}" } }
     }
     if same { return "" }
@@ -209,6 +209,11 @@ fn Running.set_up(r: Running) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Pr
     ""
 }
 fn Running.is_copy(r: Running) -> bool { r.code == "${r.at}/code" }
+/// Puts what is in $AT/files.tar in $AT/code. Windows makes no link before the file it leads to is there. So a second time makes the
+/// rest of them, and what is left then leads to something that isn't in the copy, which can't be opened on any computer.
+const OUT_OF_TAR: str = r##"if ! tar -xf - -C "$AT/code" < "$AT/files.tar" 2>/dev/null; then
+  LC_ALL=C tar -xf - -C "$AT/code" < "$AT/files.tar" 2> "$AT/links" || ! grep -v 'Cannot create symlink\|Exiting with failure' "$AT/links" >&2
+fi"##
 /// The project as it is now, over what "setup" made of it the last time when that is still right.
 const COPY: str = r##"
 # Through pipes and "<", because to some a file such as C:/x is a file on the computer C.
@@ -217,11 +222,7 @@ if [ -d "$AT/code" ]; then chmod -R u+rwx "$AT/code"; rm -rf "$AT/code"; fi
 mkdir -p "$AT/code"
 if [ -n "$SAME" ]; then tar -xf - -C "$AT/code" < "$AT/ready.tar"; fi
 tar --null -cf - -T "$AT/files" > "$AT/files.tar"
-# Windows makes no link before the file it leads to is there. So a second time makes the rest of them, and what is left then leads
-# to something that isn't in the copy, which can't be opened on any computer.
-if ! tar -xf - -C "$AT/code" < "$AT/files.tar" 2>/dev/null; then
-  LC_ALL=C tar -xf - -C "$AT/code" < "$AT/files.tar" 2> "$AT/links" || ! grep -v 'Cannot create symlink\|Exiting with failure' "$AT/links" >&2
-fi
+OUT_OF_TAR
 rm -f "$AT/files.tar" "$AT/links"
 # Tools look upwards for where a project begins, and which files git has. Without this they would find the project around the copy.
 if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then git init -q "$AT/code" && git -C "$AT/code" -c core.fsmonitor=false add -A; fi

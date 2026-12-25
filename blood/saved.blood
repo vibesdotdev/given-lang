@@ -15,7 +15,7 @@ namespace given
 
 struct State { root: str, spec: std.json.Value, plan: Plan, tester: Tester, checks: Vec<std.json.Value>, cannot: Vec<std.json.Value>, files: Vec<Source>, wrote: Map<str, str>, from: Map<str, str>, failed: Map<str, str>, wanted: Vec<str> = [], unsteady: Vec<str> = [], links: Vec<Linked> = [], idle: Vec<str> = [], shots: Vec<(str, str)> = [] }
 
-const NOT_IN_GIT: str = "answers tried nothing looking looks empty secret allowed clarified set-up tester-set-up checking running by held held.err held.by took ports program times now own-tester kept wanted asking not-checked.txt publishing"
+const NOT_IN_GIT: str = "answers tried nothing looking looks empty secret allowed clarified set-up tester-set-up checking running by held held.err held.by took ports program times now own-tester kept wanted asking not-checked.txt last.json asked.txt publishing"
 
 fn State.save(mut s: State) needs { std.sys.Fs } fails { std.sys.IoError } {
     let at = "${s.root}/.given"
