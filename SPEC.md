@@ -78,7 +78,7 @@ The same words always make the same spec. It is kept, so what didn't change isn'
 - What nobody checks is said: a sentence without a check is in the list of what wasn't checked. So is a check that failed once and was right the second time.
 - Checks stay. When your Given changes, only what it makes wrong is written again, so a colleague can read what is different.
 - The app is really started and used from outside, the way it will be used. So a check doesn't care what something is made with.
-- What uses it is a small program, the tester. An AI writes it for this app, with the tools that your Given names, or with what is on your computer. It doesn't see the code either. It gets the checks as data and answers with what it found, so one tester can be swapped for another.
+- What uses it is a small program, the tester. An AI writes it, with the tools that your Given names, or with what is on your computer. One that tried another app of yours, used in the same way, is taken again. It doesn't see the code either. It gets the checks as data and answers with what it found, so one tester can be swapped for another.
 - The code itself can have to pass something too: a type check, a linter, tests that somebody wrote. You say it in your Given, the layout has a command for it, and Given only looks at whether that ended well. Without you saying so, there is none.
 - A library, a framework or a language that your files name is held to in the same way: a command shows that the code really uses it. That command is also tried in an empty folder, and when it says yes there, you are told that it shows nothing.
 - The commands that start and try the app run on your computer. You see them first and say yes, and again when they change. They only see ordinary variables such as `PATH`, and not your keys. If you want everything in a container, say so in your Given.
@@ -143,7 +143,7 @@ code = "builders"
 [build]
 ask = true                      # questions before a build
 approve = ["spec", "layout"]    # show me these, and wait for my yes
-questions = 200                 # stop before asking the AI more than this in one build
+questions = 200                 # stop before asking the AI more than this in one build; more limits are under "What a build costs"
 tries = 8                       # how often to put things right before giving up
 pass = ["MY_TOKEN"]             # variables of mine that an app may see, only in your own settings
 ```
@@ -154,7 +154,7 @@ pass = ["MY_TOKEN"]             # variables of mine that an app may see, only in
 - Asking another AI from now on builds nothing again. What is there stays until something makes it wrong.
 - `[plugins]` has `from`, a list of places where `given add NAME` looks. `[plugin.NAME]` in a project is written by `given add`, and says where that one came from.
 - `given ai 'the command'` is the short way when there is only one AI. `given ai` shows who is asked for what. `GIVEN_AI` is for one time, and for everything.
-- What the project says counts more than your own settings, but an AI that you named is yours, and a project can't put another in its place. It can't raise your limit on questions or take away a stop that you want either. When a project names a command, you see it and say yes before it runs.
+- What the project says counts more than your own settings, but an AI that you named is yours, and a project can't put another in its place. It can't raise your limits on questions, time and money, or take away a stop that you want either. When a project names a command, you see it and say yes before it runs.
 - What you said yes to is kept in your own folder and not in the project, so a project that you got from somebody can't bring a yes with it.
 - `--yes` is for when nobody is there: no questions, and no stops.
 
