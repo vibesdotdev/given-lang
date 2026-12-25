@@ -51,7 +51,12 @@ fn Ai.ask_all(mut ai: Ai, all: Vec<Question>) -> Vec<str> needs { std.sys.Env, s
             children.push_linear(move child)
         } catch { std.sys.IoError { .. } => { gone = true } }
     }
-    Vec.drain_with(move children) { move child => { try { std.sys.IoChild.close_exit(move child)?; () } catch { std.sys.IoError { .. } => {} } } }
+    let done: u64 = 0
+    Vec.drain_with(move children) { move child => {
+        try { std.sys.IoChild.close_exit(move child)?; () } catch { std.sys.IoError { .. } => {} }
+        if new.len() > 2 { tell("  ${done + 1}/${new.len()}  ${all[new[done]].to}") }
+        done += 1
+    } }
     if gone { fail Stopped { why: "I can't start: ${ai.command}" } }
     for i in new {
         let said = std.sys.Fs.read_text("$at/${keys[i]}.said") ?? ""

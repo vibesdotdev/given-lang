@@ -51,7 +51,7 @@ priv fn encoded_list(all: Vec<str>) -> str { quoted_list(all) }
 priv fn rests_on(spec: std.json.Value, id: str) -> str {
     let out = bare_at(spec, "remembers")
     for p in list(spec, "pieces") { if text(p, "id") == id { out.push(bare(p)); for u in texts(p, "uses") { for q in list(spec, "pieces") { if text(q, "id") == u { out.push(text(q, "outside")) } } } } }
-    for k in ["always", "examples"] { for a in list(spec, k) { if texts(a, "for").contains(id) || text(a, "piece") == id { out.push(bare(a)) } } }
+    for k in ["always", "examples"] { for a in list(spec, k) { if texts(a, "for").contains(id) || text(a, "piece") == id { out.push(text(a, "says")) } } }
     out
 }
 
@@ -146,7 +146,9 @@ fn build(root: str, how: How) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Pro
     if old_spec is .Some(o) { spec = o.clone(); if !old_files.is_empty() { was = .Some((o.clone(), old_files.clone())) } }
     if !same { let got = spec_for(root, how, was, mut ai)?; spec = got.0.clone(); read = got.1.clone() }
     if !same { std.sys.write_text("$root/given.spec.json", "${pretty(spec)}\n")? }
-    if !same && !texts(spec, "chosen").is_empty() { tell("You didn't say this, so I chose:\n  - ${std.text.join(texts(spec, "chosen"), "\n  - ")}") }
+    let known: Vec<str> = if old_spec is .Some(o) { texts(o, "chosen") } else { [] }
+    let chosen = texts(spec, "chosen").filter { c => !known.contains(c) }
+    if !same && !chosen.is_empty() { tell("You didn't say this, so I chose:\n  - ${std.text.join(chosen, "\n  - ")}") }
 
     // The layout stays, unless what it rests on is different.
     let old_plan = remembered(root, "plan.json")
@@ -407,4 +409,13 @@ test "a line that only moved changes nothing" {
     let a = json_in("{\"says\":\"x\",\"from\":[\"a.given:1\"]}")
     let b = json_in("{\"says\":\"x\",\"from\":[\"a.given:9\"]}")
     if a is .Some(x) { if b is .Some(y) { assert bare(x) == bare(y) } }
+}
+test "a piece is not written again because a rule is for one more piece" {
+    let a = json_in("{\"pieces\":[{\"id\":\"a\"}],\"always\":[{\"says\":\"x\",\"for\":[\"a\"]}]}")
+    let b = json_in("{\"pieces\":[{\"id\":\"a\"},{\"id\":\"b\"}],\"always\":[{\"says\":\"x\",\"for\":[\"a\",\"b\"]}]}")
+    let c = json_in("{\"pieces\":[{\"id\":\"a\"}],\"always\":[{\"says\":\"y\",\"for\":[\"a\"]}]}")
+    if a is .Some(x) { if b is .Some(y) { if c is .Some(z) {
+        assert rests_on(x, "a") == rests_on(y, "a")
+        assert rests_on(x, "a") != rests_on(z, "a")
+    } } }
 }
