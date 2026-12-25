@@ -94,3 +94,4 @@ code { font-family: var(--code); font-size: .875em; } pre code { font-size: inhe
   .given { font-size: 1.0625rem; } .given li { padding: .19rem .875rem .19rem 2.625rem; } .given li:not(.gap, .note)::before { width: 1.875rem; }
 }
 .given .gap { counter-increment: line; }
+.given li { white-space: pre-wrap; }
