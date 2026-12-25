@@ -4,8 +4,17 @@
 set -eu
 given=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 ai=$(cd "$(dirname "$0")" && pwd)/ai.py
-at=$(mktemp -d); trap 'rm -rf "$at"' EXIT; cd "$at"
-watching() { ps -eo pid=,args= | grep -v grep | grep "given=[$]PPID" | awk '{print $1}' | sort > "$1"; }; watching "$at/watched"
+at=$(mktemp -d)
+case "$(uname)" in
+  # Windows, in a shell that comes with other programs.
+  MINGW* | MSYS*) windows=1; at=$(cygpath -m "$at"); ai=$(cygpath -m "$ai"); given=$(cygpath -m "$given"); export PYTHONUTF8=1 MSYS=winsymlinks:nativestrict ;;
+  *) windows= ;;
+esac
+trap 'rm -rf "$at"' EXIT; cd "$at"
+# Every program that runs, with its number and its words.
+programs() { if [ -n "$windows" ]; then powershell -NoProfile -Command 'Get-CimInstance Win32_Process | % { "$($_.ProcessId) $($_.CommandLine)" }' | tr -d '\r'; else ps -eo pid=,args=; fi | grep -v grep; }
+runs() { if [ -n "$windows" ]; then programs | grep -q "^$1 "; else ps -o stat= -g "$1" | grep -qv '^ *Z'; fi; }
+watching() { programs | grep -E "given=[$]PPID|stop-after" | awk '{print $1}' | sort > "$1"; }; watching "$at/watched"
 # Ports below the ones that a system gives to whoever asks for any.
 export GIVEN_AI="python3 '$ai'" TRY_LOG="$at/asked" XDG_CONFIG_HOME="$at/settings"
 step() { echo "ok: $*"; }
@@ -31,7 +40,7 @@ said "Done. The app does what all 2 checks say."; said "that it is quick"; said 
 grep -q 'Who are you' main.given || no "the clearer sentence isn't in the file"
 [ "$(out/hello Ana)" = "Hello, Ana" ] || no "the app does something else"
 asked "checks hello,checks main,code hello,fix,judge,layout,spec,spec,tester,tester again,"
-if ps -eo args= | grep -v grep | grep -qF "$at/.given/checking/logs"; then no "the app still runs after the build"; fi
+if programs | grep -qF "$at/.given/checking/logs"; then no "the app still runs after the build"; fi
 step "a line that was left out, a tester that breaks, a check that can't fail and wrong code are all put right"
 
 run 0 build --yes; asked ""
@@ -66,9 +75,9 @@ until [ -s .given/checking/pids ] && [ -s .given/by ]; do sleep 0.1; done; app=$
 until [ -s .given/checking/logs/tester.pid ]; do sleep 0.1; done; tester=$(cat .given/checking/logs/tester.pid)
 run 1 build --yes; said "already at work"
 kill -9 $checking; wait $checking 2>/dev/null || true
-for i in 1 2 3 4 5 6 7 8; do kill -0 "$app" 2>/dev/null || break; sleep 0.5; done
-if kill -0 "$app" 2>/dev/null; then no "the app still runs after Given was interrupted"; fi
-if ps -eo pgid=,stat= | grep "^ *$tester " | grep -qv " Z"; then no "the tester still runs after Given was interrupted"; fi
+for i in 1 2 3 4 5 6 7 8; do runs "$app" || break; sleep 0.5; done
+if runs "$app"; then no "the app still runs after Given was interrupted"; fi
+if runs "$tester"; then no "the tester still runs after Given was interrupted"; fi
 step "only one at a time, and nothing is left running after an interruption"
 
 cp hello.given before; printf '\nIt is quick.\n' >> hello.given
@@ -78,7 +87,7 @@ step "it isn't right when the files say something newer than the app"
 
 python3 -m http.server 27113 --bind 127.0.0.1 >/dev/null 2>&1 & other=$!; sleep 0.5
 run 0 run; said "Another program uses port 27113"; [ "$(wc -l < .given/running/pids)" -ge 0 ] && [ -s .given/running/pids ] || no "it isn't running"
-kill $other; app=$(head -1 .given/running/pids); run 0 stop; if ps -o stat= -g "$app" | grep -qv "^ *Z"; then no "it is still running"; fi
+kill $other; app=$(head -1 .given/running/pids); run 0 stop; if runs "$app"; then no "it is still running"; fi
 given_port=$(cut -d" " -f3 .given/ports); run 0 run; grep -q "PORT_WAITS=$given_port" .given/running/vars || no "it has another port again"; run 0 stop
 step "it runs next to something that has its port, and stops"
 
@@ -188,10 +197,11 @@ printf '[build]\nquestions = 2\n' > given.config.toml; rm -rf .given checks give
 echo 'x = y' > given.config.toml; run 1 build --yes; said "line 1: I can't read y"
 step "what is wrong in the settings is said, and a limit on questions holds"
 printf "[ai.agent]\nacp = 'python3 \"%s\"'\nmodel = \"large\"\n[roles]\ndefault = \"agent\"\n" "$(dirname "$ai")/agent.py" > "$mine"; rm -f given.config.toml; rm -rf .given checks given.spec.json out
-export TRY_MODELS="$at/models"; before=$(ls "${TMPDIR:-/tmp}" | grep -c '^given-' || true)
+temp=${TMPDIR:-/tmp}; [ -z "$windows" ] || temp=$(cygpath -m "$TEMP")
+export TRY_MODELS="$at/models"; before=$(ls "$temp" | grep -c '^given-' || true)
 run 0 build --yes; [ "$(sort -u "$at/models")" = large ] || no "another model answered"; run 0 ai; said "(acp, large)"
-[ "$(ls "${TMPDIR:-/tmp}" | grep -c '^given-' || true)" = "$before" ] || no "it left folders behind"
-if ps -eo args= | grep -v grep | grep -qF "$(dirname "$ai")/agent.py"; then no "an agent still runs"; fi
+[ "$(ls "$temp" | grep -c '^given-' || true)" = "$before" ] || no "it left folders behind"
+if programs | grep -qF "$(dirname "$ai")/agent.py"; then no "an agent still runs"; fi
 sed -i.x 's/large/huge/' "$mine"; run 1 change --yes something else; said "It has: small, large"
 sed -i.x '/^model/d' "$mine"; (export TRY_SIGNED_OUT=1; run 1 change --yes something else); said "Authentication required. Start it yourself once"
 step "an agent that speaks ACP can be the AI, and gets no files and no terminal"
@@ -220,7 +230,8 @@ step "an agent gets pictures over ACP"
 rm -rf logo.png brand .env; mv hello.was hello.given; mv main.was main.given; export GIVEN_AI="python3 '$ai'"
 
 # Questions and stops before a build, for whoever turned them on.
-fresh() { rm -rf .given checks given.spec.json out; printf '# hello\n\nIt says "Hello, Ana" to Ana.\n' > hello.given; }
+# What stays to watch an earlier Given can still write a file while they are taken away.
+fresh() { for i in 1 2 3; do rm -rf .given checks given.spec.json out 2>/dev/null && break; sleep 1; done; printf '# hello\n\nIt says "Hello, Ana" to Ana.\n' > hello.given; }
 cat > answer.py <<'PY'
 # Answers questions in words with what it was given, and says yes to the rest, or no to the one it was told.
 import json, subprocess, sys

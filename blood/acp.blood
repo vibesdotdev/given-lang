@@ -115,7 +115,7 @@ fn answer_over_acp(command: str, model: str, pictures: Vec<str>) needs { std.sys
     let b = std.bytes.Bytes.new()
     while std.sys.Stdio.read_in(mut b)? > 0 {}
     let question = std.text.from_utf8_lossy(b.view_of())
-    let temp = std.sys.Fs.resolve(std.sys.temp_dir())?
+    let temp = whole_path(std.sys.temp_dir())?
     let cwd = "$temp/given-${hash_of("$question ${std.sys.Clock.now()}")}"
     std.sys.Fs.make_dir_all(cwd)?
     let said = try {

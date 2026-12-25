@@ -42,7 +42,7 @@ fn links_in(s: Source) -> Vec<str> {
         at = end + 6
         let said = cut(s.text, from, at)
         if !said.starts_with("./") && !said.starts_with("../") { continue }
-        let p = std.path.normalize(std.path.join(folder(s.path), said))
+        let p = tidy(within(folder(s.path), said))
         if !out.contains(p) { out.push(p) }
     }
     out
@@ -68,8 +68,8 @@ fn read_all(root: str, main: str) -> Vec<Source> needs { std.sys.Fs } fails { St
         let (path, by) = todo[i].clone()
         i += 1
         if path.starts_with("..") { fail Stopped { why: "$by links to $path, which is outside the folder of $main." } }
-        let text = std.sys.Fs.read_text(std.path.join(root, path)) ?? { fail Stopped { why: if by.is_empty() { NO_MAIN } else { "$by links to $path, and there is no such file." } } }
-        let s = Source { path: path.clone(), text }
+        let text = std.sys.Fs.read_text("$root/$path") ?? { fail Stopped { why: if by.is_empty() { NO_MAIN } else { "$by links to $path, and there is no such file." } } }
+        let s = Source { path: path.clone(), text: text.replace("\r\n", "\n") }
         for l in links_in(s) { if !(todo.any { t => t.0 == l }) { todo.push((l.clone(), path.clone())) } }
         out.push(s)
     }
@@ -77,6 +77,7 @@ fn read_all(root: str, main: str) -> Vec<Source> needs { std.sys.Fs } fails { St
 }
 
 fn folder(path: str) -> str { std.path.parent(path) ?? "" }
+priv fn within(folder: str, path: str) -> str { if folder.is_empty() { path.clone() } else { "$folder/$path" } }
 fn cut(s: str, from: u64, to: u64) -> str { let b: [u8] = s; std.text.from_utf8_lossy(b[from..to]) }
 fn last(s: str, most: u64) -> str { if s.len() <= most { s.clone() } else { "…${cut(s, s.len() - most, s.len())}" } }
 fn first(s: str, most: u64) -> str { if s.len() <= most { s.clone() } else { "${cut(s, 0, most)}…" } }

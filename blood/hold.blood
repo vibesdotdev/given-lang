@@ -24,14 +24,32 @@ if [ -s .given/checking/pids ]; then exec "$program" stop; fi
 "##
 const HELD: str = r##"ps -o args= -p "$(cat by)" 2>/dev/null | grep -Eq ' (build|check|change|back|read)( |$)'"##
 
-fn hold(root: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, std.sys.IoError } {
+const BUSY: str = "Given is already at work in this folder. Wait until it is done, or stop it there with Ctrl-C."
+/// On Windows: stays until the Given is gone that started it, and stops the app that it was checking. What it asked an AI and its
+/// tester end with it by themselves.
+fn stop_after(at: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Net, std.sys.Random } fails { Stopped, std.sys.IoError } {
+    while is_held_by_one("$at/held.by") { std.sys.Clock.sleep(std.time.millis(1000)) }
+    if (std.sys.Fs.read_text("$at/checking/pids") ?? "").trim().is_empty() || !held_for_good("$at/held.by")? { return }
+    running(".", remembered(".", "plan.json") ?? { return }, true)?.stop()?
+}
+
+fn hold(root: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock } fails { Stopped, std.sys.IoError } {
     std.sys.Fs.make_dir_all("$root/.given")?
-    let whole = std.sys.Fs.resolve(root)?
+    let whole = whole_path(root)?
     let at = "$whole/.given"
-    if !ran(shell(TAKE, at, .None, 20), "$at/held")?.ok { fail Stopped { why: "Given is already at work in this folder. Wait until it is done, or stop it there with Ctrl-C." } }
+    if on_windows() {
+        // Whoever only looks holds it for a moment too.
+        let mine = false
+        for _i in 0..5 { mine = mine || held_for_good("$at/held.by")?; if mine { break }; std.sys.Clock.sleep(std.time.millis(200)) }
+        if !mine { fail Stopped { why: BUSY } }
+        std.sys.write_text("$at/program", own_program()?)?
+        start_own(["stop-after", at], whole, .None)?
+        return
+    }
+    if !ran(shell(TAKE, at, .None, 20), "$at/held")?.ok { fail Stopped { why: BUSY } }
     let c = shell(WAIT, whole, .None, 0)
     let child = std.sys.spawn_io(c, std.sys.SpawnOptions { stdin: .Null, stdout: .File { path: "$at/held" }, stderr: .File { path: "$at/held.err" }, own_group: true, reset_sigpipe: true, detached: true })?
     match std.sys.IoChild.detach(move child) { .Ok { value: _ } => {}, .Err { error } => { let std.sys.IoDetachError { child, error: _ } = move error; std.sys.IoChild.abort(move child) } }
 }
 /// Is something building or checking here now?
-fn is_held(root: str) -> bool needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError } { ran(shell(HELD, "$root/.given", .None, 20), "$root/.given/held")?.ok }
+fn is_held(root: str) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, std.sys.IoError } { if on_windows() { return is_held_by_one("$root/.given/held.by") }; ran(shell(HELD, "$root/.given", .None, 20), "$root/.given/held")?.ok }

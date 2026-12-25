@@ -2,6 +2,8 @@
 """Stands in for an AI, so that all of Given can be tried in seconds and for nothing: it reads a question and writes the answer
 that somebody would give who builds a command that greets. It makes the mistakes that Given has to deal with."""
 import json, os, re, sys
+if os.name == "nt":
+    for f in (sys.stdin, sys.stdout): f.reconfigure(encoding="utf-8")
 
 asked = sys.stdin.read()
 log = os.environ.get("TRY_LOG")
@@ -51,7 +53,7 @@ if "You lay out the project" in asked and "This app is there already" in asked:
 if "You lay out the project" in asked and "The app was built and tried" not in asked:
     note("layout")
     copies = [{"from": l, "to": l} for l in dict.fromkeys(LINKED) if l.endswith(".png")]
-    out('=== FILE plan.json\n' + json.dumps({"copies": copies, "setup": ["chmod +x hello"], "rests_on": ["hello"], "ports": [{"name": "WAITS", "likes": 27113}], "start": [{"name": "waits", "run": "echo started >> $GIVEN_DATA/starts; exec python3 -m http.server $PORT_WAITS --bind 127.0.0.1", "ready": "python3 -c 'import os, socket; socket.create_connection((\"127.0.0.1\", int(os.environ[\"PORT_WAITS\"])))'", "stop": ""}], "clean": "", "passes": [{"says": "every file has a last line that ends", "run": "[ -z \"$(tail -c1 say.sh)\" ] || { echo say.sh has no end; exit 1; }", "from": ["hello.given:3"]}], "places": [{"name": "hello", "at": "$GIVEN_ROOT/hello", "is": "a command"}], "opens": "hello", "owns": [{"piece": "hello", "files": [{"path": "say.sh", "has": "says it"}]}]}) + '\n=== FILE hello\n#!/bin/sh\n. "$(dirname "$0")/say.sh"\n=== END')
+    out('=== FILE plan.json\n' + json.dumps({"copies": copies, "setup": ["chmod +x hello"], "rests_on": ["hello"], "ports": [{"name": "WAITS", "likes": 27113}], "start": [{"name": "waits", "run": "echo started >> $GIVEN_DATA/starts; exec python3 -m http.server $PORT_WAITS --bind 127.0.0.1", "ready": "python3 -c 'import os, socket; socket.create_connection((\"127.0.0.1\", int(os.environ[\"PORT_WAITS\"])))'", "stop": ""}], "clean": "", "passes": [{"says": "every file has a last line that ends", "run": "[ -z \"$(tail -c1 say.sh)\" ] || { echo say.sh has no end; exit 1; }", "from": ["hello.given:3"]}], "places": [{"name": "hello", "at": "$GIVEN_ROOT/hello", "is": "a command"}], "opens": "hello", "owns": [{"piece": "hello", "files": [{"path": "say.sh", "has": "says it"}]}]}) + '\n=== FILE .gitattributes\n* text=auto eol=lf\n=== FILE hello\n#!/bin/sh\n. "$(dirname "$0")/say.sh"\n=== END')
 if "You write the tester" in asked:
     note("tester again" if "It doesn't do what it should" in asked else "tester")
     works = "It doesn't do what it should" in asked
@@ -61,7 +63,7 @@ run = json.load(open(os.environ["GIVEN_CHECKS"])); at = run["places"][0]["at"]; 
 for c in run["checks"]:
     r = {"id": c["id"], "ok": True}
     for s in c["steps"]:
-        got = "yes" if os.environ.get("GIVEN_NOTHING") else subprocess.run([at] + s["run"], capture_output=True, text=True).stdout.strip()
+        got = "yes" if os.environ.get("GIVEN_NOTHING") else subprocess.run((["sh"] if os.name == "nt" else []) + [at] + s["run"], capture_output=True, text=True).stdout.strip()
         if s.get("prints") is not None and got != s["prints"]: r = {"id": c["id"], "ok": False, "step": s, "why": f"it said {got}"}; break
     shaky = os.environ.get("TRY_SHAKY")
     if shaky and not os.path.exists(shaky): open(shaky, "w"); r = {"id": c["id"], "ok": False, "why": "only this once"}

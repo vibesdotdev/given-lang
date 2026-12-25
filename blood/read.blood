@@ -26,7 +26,7 @@ else find . -name '.?*' -prune -o -type f -print0; fi"##
 fn paths_here(root: str) -> Vec<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, std.sys.IoError } {
     // Not in the folder itself, where nothing is written before somebody said yes.
     let (pid, n) = std.sys.Fs.temp_seed("given")
-    let aside = "${std.sys.temp_dir()}/given-$pid-$n"
+    let aside = "${slashes(std.sys.temp_dir())}/given-$pid-$n"
     std.sys.Fs.create_dir_mode(aside, 448)?
     let x = ran(shell("GIVEN_ASIDE='$aside'\n$FILES", root, .None, 120), "$aside/files")?
     let all = std.text.from_utf8_lossy(std.sys.Fs.read("$aside/files")?).split("\0")
@@ -337,7 +337,7 @@ fn read(root: str, only: Vec<str>, how: How) -> u8 needs { std.sys.Env, std.sys.
         if !mistakes.is_empty() { tell("\nThis looks like a mistake in the code, so I didn't write it down as something you want:\n${std.text.join(mistakes, "\n")}") }
         if !asks.is_empty() { only_you(asks) }
         if !how.yes && !agreed("Shall I write ${if files.len() == 1 { "this file" } else { "these ${files.len()} files" }}?", "change")? { fail Stopped { why: "Nothing was written. What your AI said is kept in .given/, so asking for the same again costs nothing." } }
-        for f in files { let to = std.path.join(root, f.path); std.sys.Fs.make_dir_all(folder(to))?; std.sys.write_text(to, f.text)? }
+        for f in files { let to = "$root/${f.path}"; std.sys.Fs.make_dir_all(folder(to))?; std.sys.write_text(to, f.text)? }
         if !mistakes.is_empty() || !asks.is_empty() { std.sys.write_text("$root/.given/noticed.txt", "What looks like a mistake in the code:\n${std.text.join(mistakes, "\n")}\n\nWhat only you can say:\n${std.text.join(asks.map { a => "  - ${a.1}  (${a.0})" }, "\n")}\n")?; tell("\nWhat I noticed and what I don't know is also in .given/noticed.txt. When you know, say it in the files.") }
         std.sys.write_text("$root/.given/read", if only.is_empty() { ".\n" } else { "${std.text.join(only, "\n")}\n" })?
         tell("\n${if files.len() == 1 { "main.given is" } else { "${files.len()} files are" }} written, and your code is as it was. Read them and change what isn't so.\nTo see if it is true: given build. It makes checks from these files, and tries them on a copy of your code.")

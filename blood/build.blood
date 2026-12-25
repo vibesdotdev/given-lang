@@ -168,7 +168,9 @@ priv fn rewritten(root: str, files: Vec<Source>, all: Vec<Rewrite>) needs { std.
             any = true
             if !mine[0].now.is_empty() { out.push(mine[0].now.clone()) }
         }
-        if any { std.sys.write_text(std.path.join(root, f.path), std.text.join(out, "\n"))? }
+        // With the ends of lines that the file had.
+        let end = if (std.sys.Fs.read_text("$root/${f.path}") ?? "").contains("\r\n") { "\r\n" } else { "\n" }
+        if any { std.sys.write_text("$root/${f.path}", std.text.join(out, end))? }
     }
 }
 /// Where Given keeps what it knows, and what of it isn't for git.
@@ -183,7 +185,7 @@ fn build(root: str, how: How) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Pro
     // When two people's work is put together, both marks stay. That is the mark of nothing, so what it was for is looked at again.
     std.sys.write_text("$root/.given/.gitattributes", "from/** merge=union\nfailed/** merge=union\n")?
     std.sys.Fs.make_dir_all("$root/checks")?
-    std.sys.write_text("$root/checks/.gitattributes", "pieces/** merge=union\n")?
+    std.sys.write_text("$root/checks/.gitattributes", "* text=auto eol=lf\npieces/** merge=union\n")?
     try { std.sys.Fs.remove_tree("$root/.given/wanted")? } catch { std.sys.IoError { .. } => {} }
     let files = read_all(root, "main.given")?
     let links = links_of(root, files)?
@@ -337,7 +339,7 @@ fn Plan.paths(p: Plan) -> Vec<str> {
 
 /// A check that an app which does nothing passes shows nothing. It is written again once, and then left out, which is said. This
 /// is done for every check that is new, and for all of them when the tester is different.
-fn State.weed(mut s: State, r: Running, mut ai: Ai) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+fn State.weed(mut s: State, r: Running, mut ai: Ai) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock } fails { Stopped, std.sys.IoError } {
     let before: Vec<str> = []
     for turn in 0..8 {
         let some = s.not_shown()
@@ -423,7 +425,7 @@ When many checks fail because the tester does one thing wrong, name only one of 
 If the layout itself is wrong, such as a command or a port, answer with the whole file plan.json as well."##
 
 /// Tries the checks. When it is the tester that doesn't work, whoever made it puts it right.
-fn State.tried(mut s: State, r: Running, checks: Vec<std.json.Value>, nothing: bool, mut ai: Ai) -> std.json.Value needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+fn State.tried(mut s: State, r: Running, checks: Vec<std.json.Value>, nothing: bool, mut ai: Ai) -> std.json.Value needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock } fails { Stopped, std.sys.IoError } {
     let why = ""
     for _i in 0..4 {
         try { return r.check(s.tester, checks, nothing)? } catch { NoTester { why: w } => { why = w }, std.sys.IoError { path, .. } => { why = "$path can't be read or written." } }
@@ -467,7 +469,7 @@ fn State.allowed(s: State, how: How) -> bool needs { std.sys.Env, std.sys.Fs, st
 }
 
 /// What went wrong is tried a second time, by itself. What is right then isn't steady, which is said and not hidden.
-fn State.again(mut s: State, r: Running, wrong: Vec<std.json.Value>) -> Vec<std.json.Value> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+fn State.again(mut s: State, r: Running, wrong: Vec<std.json.Value>) -> Vec<std.json.Value> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock } {
     if wrong.is_empty() || wrong.len() > 10 { return wrong.clone() }
     let ids = wrong.map { x => text(x, "id") }
     let some = s.checks.filter { c => ids.contains(text(c, "id")) }
