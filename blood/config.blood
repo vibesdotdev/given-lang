@@ -18,7 +18,7 @@ struct Named { name: str, command: str, acp: bool = false, model: str = "", pict
 /// What makes it this AI and no other. Answers are kept under it.
 fn Named.is(a: Named) -> str { if a.acp { "acp ${a.model} ${a.command}" } else { a.command.clone() } }
 struct Pool { name: str, uses: Vec<str>, spread: bool }
-struct Settings { ais: Vec<Named> = [], pools: Vec<Pool> = [], roles: Vec<(str, str)> = [], questions: u64 = 0, tries: u64 = 8, passes: Vec<str> = [], places: Vec<str> = [], ask: bool = false, approve: Vec<str> = [] }
+struct Settings { ais: Vec<Named> = [], pools: Vec<Pool> = [], roles: Vec<(str, str)> = [], questions: u64 = 0, tries: u64 = 8, passes: Vec<str> = [], ask: bool = false, approve: Vec<str> = [] }
 
 /// Every kind of question that Given asks an AI.
 const ROLES: str = "spec layout code checks tester fix change read"
@@ -142,13 +142,6 @@ fn Settings.take_in(mut s: Settings, all: Vec<Entry>, theirs: bool) fails { Stop
             if !among(e.key, "default $ROLES") || e.key.is_empty() { fail bad(e.at, "There is no role ${e.key}. There are: default $ROLES") }
             s.roles.retain { r => r.0 != e.key }
             s.roles.push((e.key.clone(), e.value.clone()))
-        } else if e.section == "plugins" {
-            if e.key != "from" { fail bad(e.at, "[plugins] has from, and no ${e.key}.") }
-            e.is("list")?
-            for x in e.many { if !s.places.contains(x) { s.places.push(x.clone()) } }
-        } else if e.section.starts_with("plugin.") && theirs {
-            // For add.blood.
-            if !among(e.key, "from mark") || e.key.is_empty() { fail bad(e.at, "\"given add\" writes this, with from and mark.") }
         } else if e.section == "build" {
             if e.key == "questions" { let n = e.number()?; if !theirs || s.questions == 0 || n < s.questions { s.questions = n } }
             else if e.key == "tries" { s.tries = e.number()? }
@@ -161,7 +154,7 @@ fn Settings.take_in(mut s: Settings, all: Vec<Entry>, theirs: bool) fails { Stop
                 s.passes = e.many.clone()
             }
             else { fail bad(e.at, "[build] has ask, approve, questions, tries and pass, and no ${e.key}.") }
-        } else { fail bad(e.at, "There is no section [${e.section}]. There are: [ai.NAME], [pool.NAME], [roles], [plugins] and [build]") }
+        } else { fail bad(e.at, "There is no section [${e.section}]. There are: [ai.NAME], [pool.NAME], [roles] and [build]") }
     }
 }
 /// Everything that is named has to be there.

@@ -50,7 +50,7 @@ priv fn Named.runs(a: Named, own: str, pictures: Vec<Picture>) -> str {
     if !a.acp { return "${a.command}${if a.pictures.contains("{}") { std.text.join(pictures.map { p => " ${a.pictures.replace("{}", in_quotes(p.at))}" }, "") } else { "" }}" }
     "exec ${in_quotes(own)} answer-over-acp ${in_quotes(a.command)} ${in_quotes(a.model)}${std.text.join(pictures.map { p => " ${in_quotes(p.name)} ${in_quotes(p.at)}" }, "")}"
 }
-fn in_quotes(s: str) -> str { "'${s.replace("'", "'\\''")}'" }
+priv fn in_quotes(s: str) -> str { "'${s.replace("'", "'\\''")}'" }
 /// Everyone who may answer this.
 priv fn Ai.members(ai: Ai, q: Question) -> Vec<Named> { let p = ai.s.who(q.role); let out: Vec<Named> = []; for u in p.uses { for a in ai.s.ais { if a.name == u { out.push(a.clone()) } } }
     // Whoever can see the pictures, when there is somebody.

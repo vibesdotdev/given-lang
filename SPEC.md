@@ -9,7 +9,7 @@ This is the whole plan. Work that isn't in it isn't done, and code that doesn't 
 **Given stands on its own. Everything else that an application comes from is one of three things:**
 
 1. **A configuration**: you said it in your Given, or in your own settings. "Postgres runs in Docker." "Pages are tried with Playwright." "Ask this AI."
-2. **A plugin**: something ready-made that you can add, such as a theme, a framework set up well, or signing in.
+2. **A plugin**: something ready-made that you can add, such as a starter, instructions, or a helper.
 3. **A decision of the AI**, when you said nothing. You get to see it, and you can say otherwise in your Given.
 
 So in Given itself:
@@ -80,10 +80,9 @@ The same words always make the same spec. It is kept, so what didn't change isn'
 - The app is really started and used from outside, the way it will be used. So a check doesn't care what something is made with.
 - What uses it is a small program, the tester. An AI writes it for this app, with the tools that your Given names, or with what is on your computer. It doesn't see the code either. It gets the checks as data and answers with what it found, so one tester can be swapped for another.
 - The code itself can have to pass something too: a type check, a linter, tests that somebody wrote. You say it in your Given, the layout has a command for it, and Given only looks at whether that ended well. Without you saying so, there is none.
-- A library, a framework or a language that your files name is held to in the same way: a command shows that the code really uses it. That command is also tried in an empty folder, and when it says yes there, you are told that it shows nothing.
 - The commands that start and try the app run on your computer. You see them first and say yes, and again when they change. They only see ordinary variables such as `PATH`, and not your keys. If you want everything in a container, say so in your Given.
 - What fails goes back to the AI with what went wrong, and this goes round until it passes. After a few tries without getting closer it stops, and shows you what it can't get right.
-- What can't be checked, like "calm and roomy", is listed for you to look at. Where there is something to see, you get a picture of it, in `.given/looks`. What is exact about how it looks, such as a colour, is checked like everything else. Given never says something was checked when it wasn't.
+- What can't be checked, like "calm and roomy", is listed for you to look at. Given never says something was checked when it wasn't.
 
 ## 5. You get something that runs
 
@@ -152,7 +151,6 @@ pass = ["MY_TOKEN"]             # variables of mine that an app may see, only in
 - The roles are `spec`, `layout`, `code`, `checks`, `tester`, `fix`, `change` and `read`. One that nothing is said about goes to `default`.
 - When an AI in a pool gives no answer, for example because its quota is used up, another one takes over. When what it wrote is wrong, that goes the usual way: it is checked, and put right.
 - Asking another AI from now on builds nothing again. What is there stays until something makes it wrong.
-- `[plugins]` has `from`, a list of places where `given add NAME` looks. `[plugin.NAME]` in a project is written by `given add`, and says where that one came from.
 - `given ai 'the command'` is the short way when there is only one AI. `given ai` shows who is asked for what. `GIVEN_AI` is for one time, and for everything.
 - What the project says counts more than your own settings, but an AI that you named is yours, and a project can't put another in its place. It can't raise your limit on questions or take away a stop that you want either. When a project names a command, you see it and say yes before it runs.
 - What you said yes to is kept in your own folder and not in the project, so a project that you got from somebody can't bring a yes with it.
@@ -173,54 +171,31 @@ With `--json`, every command writes one JSON object on each line, and nothing el
 | `{"asks": [{"at": "main.given:7", "what": "How many friends can come?"}]}` | what only the person can say, in the files or in other words |
 | `{"running": [{"name": "web", "at": "http://127.0.0.1:4310", "is": "a page", "opens": true}]}` | the app runs, and where. `opens` is where people start |
 | `{"checks": {"right": 12, "wrong": [{"says", "why", "from": ["main.given:7"], "shot": "a picture, when there is one"}]}}` | after the checks were tried |
-| `{"looks": [{"says", "shot": "a picture, when there is one"}]}` | what only a person can judge |
 | `{"end": "done"}` | always the last line: `done`, or `stopped` with a `why` |
 
 `given change 'words' --pointing-at 'what it was'` says, in plain words, what in the app somebody means. It is any text: a button, a line in a terminal, a moment in a game. Given hands it to the AI and doesn't look into it.
 
 ## 7. What a plugin is
 
-A plugin is Given that somebody else wrote, for many apps: how something looks, how a framework is used well, or something that people can do, such as signing in. It is a folder with Given files and whatever those link to. An AI reads it like the rest of your Given, so there is nothing that only a plugin can do, and Given knows none by name.
+A plugin is something Given hands to the AI, so that it starts from good work and not from nothing. It never makes code by itself. It has some of these in it:
 
-```
-sign-in/
-  sign-in.given      what it says, in the same words as any Given
-  plugin.toml        what it is, and what it asks you
-  ...                what the Given links to: code to start from, a style sheet, pictures
-```
+| | What it is | For example |
+|---|---|---|
+| **Starter** | a small project, set up well, that the AI builds on | SvelteKit, React, TypeScript, Python, Blood |
+| **Instructions** | how to use it well, what to stay away from, and commands that have to pass | all of them |
+| **Settings** | what your Given can say about it, and what that becomes in the spec | Postgres: which version, a container in development, a secret in production |
+| **Helpers** | small programs that do a job behind one of the contracts | a tester for web pages |
 
-`given add sign-in` shows where it comes from and what is in it, asks what it has to know, and shows the lines that it would write in your `main.given`. Your answers become sentences there, and you change them like everything else that you wrote:
+A language or a framework usually has a starter.
 
-```
-People sign in the way ./plugins/sign-in/sign-in.given says.
-- They sign in with a name and a password.
-- Anybody can sign up.
-```
+**Open: data.** A database isn't a plugin like the others, and may need a kind of integration of its own. What that looks like is still to be talked about, and nothing is built for it until then. The row about Postgres above is a first idea and not a decision. What is decided: Given doesn't write tables, triggers or queries itself.
 
-- **It is copied into your project**, in `plugins/`, and goes into git with it. So everybody builds with the same, and it works when the place that it came from is gone.
-- **What you say yourself counts more.** Where your files say something else than the plugin, the plugin gives way.
-- **Adding it again gets the newest.** You see what would be different, and say yes or no. When something in the folder was changed by hand, it isn't written over.
-- **`given remove sign-in`** takes it out again, once your files don't say any more that you use it.
-- It comes from a folder or a git address: `given add https://example.com/somebody/plugins//sign-in#v2` is the folder `sign-in` in there, as it was at `v2`. With `from` under `[plugins]` in your settings, a name alone is enough.
-- **It runs nothing by itself.** The commands that come out of a build are shown to you as always. But your AI reads what the plugin says, and code from it can get into your app, so add one only from somebody you trust.
-- What a plugin says is held to like what you say: the checks try it, and a library that it names has to be used.
+- Anybody can make one, change one and share it.
+- Without a plugin it works too. "The server is written in Go" is enough, and the AI does its best with that.
+- Your own way of doing things goes in a Given file that you link: "The front end is written in Svelte, the way ./our-svelte.given says." That wins over the plugin.
+- A plugin has to earn its place: apps built with it have to come out better than apps built without it.
 
-`plugin.toml`:
-
-```toml
-says = "People sign up, sign in and sign out"
-link = "People sign in the way {} says."          # the line in your Given; {} is the path
-
-[ask.who]
-question = "Who can sign up?"
-options = ["Anybody can", "Only somebody with an invitation can"]
-usual = "Anybody can"
-sentence = "{} sign up."                           # what your answer becomes
-```
-
-Without a plugin it works too: "The server is written in Go" is enough, and the AI does its best with that. A plugin has to earn its place: apps built with it have to come out better than apps built without it.
-
-**Open: data.** A database isn't a plugin like the others, and may need a kind of integration of its own. What that looks like is still to be talked about, and nothing is built for it until then. What is decided: Given doesn't write tables, triggers or queries itself.
+**This comes later.** The core comes first, and is made without any plugin.
 
 ## 8. How it is worked on
 

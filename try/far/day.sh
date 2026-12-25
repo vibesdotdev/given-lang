@@ -15,7 +15,7 @@ no() { echo "NOT RIGHT: $*"; for f in .given/*/logs/*; do [ -s "$f" ] && { echo 
 part() { echo; echo "=== $* ($(date +%T))"; }
 # What Given started here has this folder in its words, or in the words of what started it.
 programs() { if [ -n "$windows" ]; then powershell -NoProfile -Command 'Get-CimInstance Win32_Process | % { "$($_.ProcessId) $($_.CommandLine)" }' | tr -d '\r' | tr '\\' /; else ps -eo pid=,pgid=,args=; fi; }
-left() { programs | grep -F "$to/" | grep -v "grep -F" || true; }
+left() { programs | grep -F "$to/" | grep -v "grep.* -F" || true; }
 
 part build; "$given" build --yes </dev/null || no "the build didn't come out right"
 [ -z "$(left)" ] || no "after the build this still runs: $(left)"
@@ -35,8 +35,7 @@ for s in KILL TERM; do # Ctrl-C ends it the way TERM does
   sleep 1; [ -n "$(left)" ] || echo "(nothing was running)"
   kill -$s $p; wait $p || true
   # What the person has running themselves stays, and all of the check goes.
-  n=0; while programs | grep -F "$to/.given/checking/" | grep -qv "grep -F"; do sleep 1; n=$((n + 1)); [ $n -lt 40 ] || no "still running after an interruption: $(left)"; done
-  t=$(cat .given/checking/logs/tester.pid 2>/dev/null || true); [ -z "$t" ] || no "the tester's number is still there: $t"
+  n=0; while [ -s .given/checking/logs/tester.pid ] || programs | grep -F "$to/.given/checking/" | grep -qv "grep.* -F"; do sleep 1; n=$((n + 1)); [ $n -lt 40 ] || no "still running after an interruption: $(left)"; done
 done
 part check after that; "$given" check --yes </dev/null || no "it isn't right after an interruption"
 part stop; "$given" stop; [ -z "$(left)" ] || no "after stopping, this still runs: $(left)"
