@@ -18,7 +18,7 @@ struct Named { name: str, command: str, acp: bool = false, model: str = "", pict
 /// What makes it this AI and no other. Answers are kept under it.
 fn Named.is(a: Named) -> str { if a.acp { "acp ${a.model} ${a.command}" } else { a.command.clone() } }
 struct Pool { name: str, uses: Vec<str>, spread: bool }
-struct Settings { ais: Vec<Named> = [], pools: Vec<Pool> = [], roles: Vec<(str, str)> = [], questions: u64 = 0, tries: u64 = 8, passes: Vec<str> = [], places: Vec<str> = [], ask: bool = false, approve: Vec<str> = [] }
+struct Settings { ais: Vec<Named> = [], pools: Vec<Pool> = [], roles: Vec<(str, str)> = [], questions: u64 = 0, minutes: u64 = 0, answer_minutes: u64 = 0, spend: Vec<(str, u64)> = [], reuse_tester: bool = true, tries: u64 = 8, passes: Vec<str> = [], places: Vec<str> = [], ask: bool = false, approve: Vec<str> = [] }
 
 /// Every kind of question that Given asks an AI.
 const ROLES: str = "spec layout code checks tester fix change read"
@@ -100,8 +100,11 @@ fn entries(whole: str, file: str) -> Vec<Entry> fails { Stopped } {
 priv fn Entry.is(e: Entry, what: str) fails { Stopped } { if e.what != what { fail bad(e.at, "${e.key} should be ${if what == "text" { "text between quotes" } else if what == "number" { "a number" } else if what == "list" { "a list, like [\"one\", \"two\"]" } else { "true or false" }}.") } }
 priv fn Entry.number(e: Entry) -> u64 fails { Stopped } { e.is("number")?; let n = std.num.parse_u64(e.value) ?? 0; if n == 0 { fail bad(e.at, "${e.key} should be 1 or more.") }; n }
 
+/// Of two limits, the project's only counts when it is the lower one. 0 is none.
+priv fn stricter(mine: u64, new: u64, theirs: bool) -> u64 { if !theirs || mine == 0 || new < mine { new } else { mine } }
+
 /// Puts one file into the settings. What is said later counts more, except that a project can't replace an AI that the
-/// person named, raise their limit, or take away a stop that they want.
+/// person named, raise their limits, or take away a stop that they want.
 fn Settings.take_in(mut s: Settings, all: Vec<Entry>, theirs: bool) fails { Stopped } {
     let own = s.ais.map { a => a.name.clone() }
     for one in all {
@@ -150,7 +153,18 @@ fn Settings.take_in(mut s: Settings, all: Vec<Entry>, theirs: bool) fails { Stop
             // For add.blood.
             if !among(e.key, "from mark") || e.key.is_empty() { fail bad(e.at, "\"given add\" writes this, with from and mark.") }
         } else if e.section == "build" {
-            if e.key == "questions" { let n = e.number()?; if !theirs || s.questions == 0 || n < s.questions { s.questions = n } }
+            if e.key == "questions" { s.questions = stricter(s.questions, e.number()?, theirs) }
+            else if e.key == "minutes" { s.minutes = stricter(s.minutes, e.number()?, theirs) }
+            else if e.key == "answer_minutes" { s.answer_minutes = stricter(s.answer_minutes, e.number()?, theirs) }
+            else if e.key == "spend" {
+                e.is("text")?
+                let (of, most) = money(e.value) ?? { fail bad(e.at, "spend is an amount and what it is in, like \"5 USD\".") }
+                let mine: u64 = 0
+                for x in s.spend { if x.0 == of { mine = x.1 } }
+                s.spend.retain { x => theirs && x.0 != of }
+                s.spend.push((of, stricter(mine, most, theirs)))
+            }
+            else if e.key == "reuse_tester" { e.is("yes-no")?; s.reuse_tester = e.value == "true" && !(theirs && !s.reuse_tester) }
             else if e.key == "tries" { s.tries = e.number()? }
             else if e.key == "ask" { e.is("yes-no")?; s.ask = e.value == "true" || theirs && s.ask }
             else if e.key == "approve" { e.is("list")?; for a in e.many { if !among(a, "spec layout") || a.is_empty() { fail bad(e.at, "approve can have \"spec\" and \"layout\" in it.") } }; for a in s.approve { if theirs && !e.many.contains(a) { e.many.push(a.clone()) } }; s.approve = e.many.clone() }
@@ -160,7 +174,7 @@ fn Settings.take_in(mut s: Settings, all: Vec<Entry>, theirs: bool) fails { Stop
                 e.is("list")?
                 s.passes = e.many.clone()
             }
-            else { fail bad(e.at, "[build] has ask, approve, questions, tries and pass, and no ${e.key}.") }
+            else { fail bad(e.at, "[build] has ask, approve, questions, minutes, answer_minutes, spend, reuse_tester, tries and pass, and no ${e.key}.") }
         } else { fail bad(e.at, "There is no section [${e.section}]. There are: [ai.NAME], [pool.NAME], [roles], [plugins] and [build]") }
     }
 }
@@ -236,7 +250,8 @@ test "a project can't take over a person's own AI, or their variables" {
     assert s.ais[1].theirs
     let refused = try { s.take_in(entries("[build]\npass = [\"KEY\"]", "f")?, true)?; false } catch { Stopped { .. } => true }
     assert refused
-    let mine = Settings { questions: 5, ask: true, approve: ["spec"] }
-    mine.take_in(entries("[build]\nquestions = 900\nask = false\napprove = [\"layout\"]", "f")?, true)?
+    let mine = Settings { questions: 5, minutes: 9, answer_minutes: 9, spend: [("USD", 2000000)], reuse_tester: false, ask: true, approve: ["spec"] }
+    mine.take_in(entries("[build]\nquestions = 900\nminutes = 10\nanswer_minutes = 3\nspend = \"2.5 USD\"\nreuse_tester = true\nask = false\napprove = [\"layout\"]", "f")?, true)?
+    assert mine.minutes == 9 && mine.answer_minutes == 3 && mine.spend[0].1 == 2000000 && !mine.reuse_tester
     assert mine.questions == 5 && mine.ask && mine.approve.contains("spec") && mine.approve.contains("layout")
 }

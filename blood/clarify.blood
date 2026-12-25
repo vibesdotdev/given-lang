@@ -31,7 +31,7 @@ fn clarify(root: str, how: How, was: Vec<Source>, links: Vec<Linked>, mut ai: Ai
     let kept = json_in(std.sys.Fs.read_text("$root/.given/clarified") ?? "") ?? .Null
     if text(kept, "for") == words_of(files, links) { return true }
     let before: Vec<str> = list(kept, "said").map { x => encoded(x) }
-    let q = Question { to: "what to ask you", role: "spec", system: SPEC_SYSTEM.clone(), asks: "$CLARIFY_HOW\n\n${std.text.join(files.map { f => f.numbered() }, "\n")}${shown_to_ai(links)}", pictures: pictures_in(root, links)? }
+    let q = Question { to: "what to ask you", role: "spec", system: SPEC_SYSTEM.clone(), asks: "$CLARIFY_HOW\n\n${std.text.join(files.map { f => f.numbered() }, "\n")}${shown_to_ai(links)}", pictures: pictures_in(root, links)?, is_quick: true }
     if !was.is_empty() { q.asks.push("\n\nIt was built before, when these files said this. Ask only about what is different since then:\n${std.text.join(was.filter { o => !(files.any { f => f.path == o.path && f.text == o.text }) }.map { f => f.numbered() }, "\n")}") }
     if !before.is_empty() { q.asks.push("\n\nThis was asked before, so don't ask it again. Where the answer is empty, they leave it to you:\n${std.text.join(before, "\n")}") }
     tell("Looking for what only you can decide.")
@@ -39,7 +39,7 @@ fn clarify(root: str, how: How, was: Vec<Source>, links: Vec<Linked>, mut ai: Ai
     let asks: Vec<(str, str, Vec<str>)> = list(v, "ask").filter { a => !text(a, "question").is_empty() }.map { a => (if text(a, "file").is_empty() { "" } else { "${text(a, "file")}:${text(a, "line")}" }, text(a, "question"), texts(a, "suggest")) }
     if asks.is_empty() { tell("  Nothing.") } else {
         tell("${counted(asks.len(), "question")} before I build. Leave the answer empty, and I choose.")
-        let said = ask_them(asks)? ?? { return true }
+        let said = ai.ask_them(asks)? ?? { return true }
         let real = said.filter { a => !a.answer.is_empty() }
         if !real.is_empty() && !change_with(root, as_change(real), "", how, mut ai)? { return false }
         for a in said { before.push("{\"question\":${quoted(a.question)},\"answer\":${quoted(a.answer)}}") }

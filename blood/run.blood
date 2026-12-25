@@ -56,7 +56,10 @@ fn ran_talking(c: std.sys.Command, log: str) -> Ran needs { std.sys.Env, std.sys
 priv fn size_of(path: str) -> u64 needs { std.sys.Fs } { let s = std.sys.Fs.stat(path) ?? { return 0 }; s.len }
 
 /// An app that is running, or is about to. `code`: where its commands run. `checking`: with nothing saved, on ports that are free, and gone afterwards.
-struct Running { root: str, code: str, layout: std.json.Value, checking: bool, at: str, vars: Vec<str>, ports: Vec<(str, str)> }
+/// `ends`: when the whole build has to be over, or 0.
+struct Running { root: str, code: str, layout: std.json.Value, checking: bool, at: str, vars: Vec<str>, ports: Vec<(str, str)>, ends: i64 = 0 }
+/// How long a command may take, when it may take `most` and the build isn't over before that.
+priv fn Running.at_most(r: Running, most: u64) -> u64 needs { std.sys.Fs } { seconds_left(r.root, r.ends, most) }
 
 fn running(root: str, layout: std.json.Value, checking: bool) -> Running needs { std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Random } fails { Stopped, std.sys.IoError } {
     let whole = std.sys.Fs.resolve(root)?
@@ -168,7 +171,7 @@ fn Running.set_up(r: Running) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Pr
     }
     if same { return "" }
     for c in texts(r.layout, "setup") {
-        let x = ran(shell(c, r.code, .Some(r.vars.clone()), 1200), "${r.at}/logs/setup")?
+        let x = ran(shell(c, r.code, .Some(r.vars.clone()), r.at_most(1200)), "${r.at}/logs/setup")?
         if !x.ok { return "This command from \"setup\" went wrong: $c\n${last(x.said, 6000)}" }
     }
     if r.is_copy() {
@@ -271,7 +274,7 @@ priv fn Running.launch(r: Running) -> str needs { std.sys.Env, std.sys.Fs, std.s
 fn Running.passes(r: Running) -> Vec<std.json.Value> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
     let out: Vec<std.json.Value> = []
     for p in list(r.layout, "passes") {
-        let x = ran(shell(text(p, "run"), r.code, .Some(r.vars.clone()), 1200), "${r.at}/logs/passes")?
+        let x = ran(shell(text(p, "run"), r.code, .Some(r.vars.clone()), r.at_most(1200)), "${r.at}/logs/passes")?
         if !x.ok { out.push(json_in("{\"id\":\"\",\"ok\":false,\"says\":${quoted(text(p, "says"))},\"run\":${quoted(text(p, "run"))},\"why\":${quoted(last(x.said, 6000))},\"from\":${quoted_list(texts(p, "from"))}}") ?? continue) }
     }
     out
@@ -305,7 +308,7 @@ fn Running.try_checks(r: Running, t: Tester, checks: Vec<std.json.Value>, into: 
     let now = hash_of("${encoded(t.v)}${std.text.join(t.files.map { f => hash_under("$folder/${f.path}") }, "\n")}")
     if (std.sys.Fs.read_text(mark) ?? "") != now {
         for c in texts(t.v, "setup") {
-            let x = ran(shell(c, folder, .Some(r.vars.clone()), 1200), "${r.at}/logs/tester-setup")?
+            let x = ran(shell(c, folder, .Some(r.vars.clone()), r.at_most(1200)), "${r.at}/logs/tester-setup")?
             if !x.ok { fail NoTester { why: "This command from \"setup\" went wrong: $c\n${last(x.said, 5000)}" } }
         }
         std.sys.write_text(mark, now)?
@@ -321,7 +324,7 @@ fn Running.try_checks(r: Running, t: Tester, checks: Vec<std.json.Value>, into: 
         std.sys.write_text("${r.at}/restart", "cd '${r.root}' && exec '${(std.sys.Fs.read_text("${r.root}/.given/program") ?? "").trim()}' restart\n")?
         vars.push("GIVEN_RESTART=${r.at}/restart")
     }
-    let x = ran_talking(shell(text(t.v, "run"), folder, .Some(vars), 1800), "${r.at}/logs/tester")?
+    let x = ran_talking(shell(text(t.v, "run"), folder, .Some(vars), r.at_most(1800)), "${r.at}/logs/tester")?
     let v = json_in(std.sys.Fs.read_text("$dir/results.json") ?? "") ?? { fail NoTester { why: "It wrote no results that can be read. It said:\n${last(x.said, 5000)}" } }
     let got = list(v, "results").map { q => text(q, "id") }
     for c in checks { if !got.contains(text(c, "id")) { fail NoTester { why: "The check ${text(c, "id")} isn't in the results. It said:\n${last(x.said, 5000)}" } } }

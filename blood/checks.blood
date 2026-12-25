@@ -8,42 +8,56 @@ namespace given
 
 const CHECK_SYSTEM: str = "You are a careful tester. You are given what an app has to do, and never see its code. You write down what to try, as data, so that every way of getting it wrong that matters would be noticed, and so that no right app ever fails. You answer only with JSON."
 
-const TESTER_HOW: str = r##"Below is the spec of an app that others are writing. You write the tester: a small program that tries the app from outside, the way its users do, whether they are people or other programs. What it has to try is written later and by somebody else, as data, in steps that you design. You never see the app's code, and the people who write it never see yours.
+const DESIGN_HOW: str = r##"Below is the spec of an app that others are writing. It is going to be tried from outside, the way its users use it, whether they are people or other programs. That is done by a small program, the tester, which reads what to try as data, in steps. You design the tester: its steps, and which files it has. Then several programmers write one file each, and others write the checks in your steps, all at the same moment and without talking. None of them has more than your words. You never see the app's code, and the people who write it never see yours.
 
-Answer with these files:
-
-=== FILE tester.json
+Answer with JSON:
 {
+  "take": 0,
+  "steps": "the steps, described for whoever writes the tester and the checks: each as an example in JSON, with everything it can have and exactly what it does",
   "setup": ["commands that get what the tester needs, run one after the other from its folder"],
   "run": "the command that starts the tester; it ends by itself",
-  "steps": "the steps, described for whoever writes the checks and has nothing but this text: each as an example in JSON, with everything it can have and exactly what it does"
+  "files": [{ "path": "x.y", "has": "what it does, and exactly what is in it for the other files: every name that they use from it, with its parameters and types, what comes back, and what happens when it fails; and which names it uses from which files" }]
 }
-and then every file of the tester.
-Among them is a .gitignore for whatever "setup" puts there, because the tester is kept in git.
-=== END
+
+"take" is the number of a tester that is there already, see the end. Then nothing else is needed, except "more": the steps that are missing in it, described in the same way, only when something in the spec can't be tried without them. They are written while others wait, so as few and as small as that needs. Otherwise "take" is 0.
 
 The steps:
 - A step is a small JSON object. It does one thing that a user can do with this app, or looks at one thing that a user can notice. Take the ways in which this app is used: its pages, addresses, commands, files, or whatever it has. Everything that the spec says and that can be noticed from outside has to be possible to try.
-- They speak of what a user sees and never of how it is made: a button is found by what is on it, a field by its label.
-- Keep them few and general. Looking at something is as important as doing something: that it is there, that it is not there, that it has changed, in which order it is, that an answer has exactly this in it and that it doesn't have something else in it.
+- They speak of what a user sees and never of how it is made: a button is found by what is on it, a field by its label. There is no step that looks into the files that the app itself is made of, because nobody who uses it does.
+- Looking at something is as important as doing something: that it is there, that it is not there, that it has changed, in which order it is, that an answer has exactly this in it and that it doesn't have something else in it.
+- Keep them few and general, because everything that you describe has to be written, and every word is read by many. One step that looks at any property of a thing by its usual name is better than a word of its own for each property. Leave out what only makes something shorter to say. Most apps need no more than ten kinds of steps, and 4000 letters are enough to describe them without leaving anything open.
 - Several users can take part in one check, each apart from the others, with "who" in a step.
 - There is a way to do several things at the very same moment, and to look at what came out of all of them.
 - Where there is something to see, one step looks at how it looks as far as that is exact: the colour, font, size and place that somebody really gets, in the units of the spec, and what is next to, above or inside of what.
 - "{n}" in any text is a short word that is different for every check, and the same all through one. There is a way to keep something from an answer for later steps, and a way to do some steps several times.
 - What takes a moment is waited for, up to 5 seconds, and not looked for once.
-- When the app is something that keeps running, there is a step that stops it and starts it again with all that it saved: the tester runs `sh "$GIVEN_RESTART"`, which ends when the app can be used again. Checks with that step are tried one at a time, after all others are done, because the others use the same app.
+- When the app is something that keeps running, there is a step that stops it and starts it again with all that it saved.
+- When a user of the app needs one of the secrets in the spec, such as a PIN or a key, the steps have a word for it, and "steps" says which.
+- The same tester is used for other apps that are used in the same way. So nothing in "steps" is only about this app, and its examples are about made-up things, with none of the names and words of this app.
 
-How the tester is run:
-- With sh, from its own folder. Use what the spec says under "runs.checking". Where that says nothing, use what is on this computer, see below, with as little to install as you can.
+The files:
+- All are written at the same time, and the longest is waited for. So they are about the same amount of work, and none has more than about 150 lines: three for a simple tester, and five at most. Looking is often more work than doing, and then it is two of them. It is plain code, and what the tools have already is used and not written again.
+- "has" is short, 600 letters at most for each. It says which part of the work the file does, and then only what crosses to other files: the names, their parameters, what comes back, and what happens when it fails. That is said exactly, so that whoever writes the one and whoever uses it can't disagree. Let little cross: two or three functions with plain data. Don't repeat the steps, and don't say how something is done: whoever writes the file knows the steps and decides that.
+- What is short is written out by you: a file that only lists what has to be installed, or a .gitignore for what "setup" puts there, has "text" with the whole of it in place of "has". They don't count.
+- One file starts everything, and "run" runs it.
+
+Others wait for your answer, so don't think longer than it takes."##
+
+/// How a tester is run, for whoever designs it, writes it or puts it right.
+const TESTER_RUNS: str = r##"How the tester is run:
+- With sh, from its own folder. Use what is said below about what the app is tried with. Where that says nothing, use what is on this computer, see below, with as little to install as you can.
 - $GIVEN_CHECKS is the path of a file: { "places": [{ "name", "at", "is" }], "opens": "the place that people start with", "checks": [{ "id", "says", "steps" }] }. Everything has been started and is ready.
 - It writes a file at the path $GIVEN_RESULTS: { "results": [{ "id": "of the check", "ok": true or false, "step": the step that went wrong, "why": "what was expected and what was there instead, exactly", "seen": "what the user saw last, up to 2000 letters", "shot": "the name of a picture of it, saved next to that file, when there is something to see", "unusable": true when the step can't be understood, "broken": true when it was the tester itself that went wrong, such as a mistake in its code, and not the app }] }. Every check is in it, also when something unexpected happens.
-- When a user of the app needs one of the secrets in the spec, such as a PIN or a key, its value is in $GIVEN_SECRET. The steps have a word for it, and "steps" says which.
 - A check with "look": true isn't there to find a mistake but to get a picture for a person. Do its steps, take the picture at the end, and give its name in "shot". It shows what somebody has in front of them at once, on a screen of the usual size or the one that the steps say, and not a whole long page. Without something to see, leave "shot" out.
 - It says a line when it is ready to try, and one after each check. When it says nothing for 3 minutes, it is stopped. It always ends by itself, also when something goes wrong: nothing that it started keeps it going.
+- The word for a secret in the steps stands for the value of $GIVEN_SECRET.
 - About 6 checks run at the same time. One that takes more than 2 minutes has failed.
-- When $GIVEN_NOTHING is set, the app was not started. The tester then puts something in its place first, at the same places, that says yes to everything and does nothing: right as far as anybody can tell who doesn't look at what comes back. Then it tries the checks as always. This shows which checks can't fail.
+- The step that stops the app and starts it again runs `sh "$GIVEN_RESTART"`, which ends when the app can be used again. Checks with that step are tried one at a time, after all others are done, because the others use the same app.
+- When $GIVEN_NOTHING is set, the app was not started. The tester then puts something in its place first, at the same places, that says yes to everything and does nothing: right as far as anybody can tell who doesn't look at what comes back. Then it tries the checks as always. This shows which checks can't fail. It never writes over anything of the app.
 
-Do each step exactly as you describe it, and never be kinder than that: a step that can't be done has failed. When several things fit, take the one that fits whole, and never something that a user couldn't see."##
+Do each step exactly as it is described, and never be kinder than that: a step that can't be done has failed. When several things fit, take the one that fits whole, and never something that a user couldn't see."##
+
+const PART_HOW: str = r##"You write one file of a tester: a small program that tries an app from outside, the way its users do, whether they are people or other programs. What it has to try is written by somebody else, as data, in the steps that are described below. Others write its other files at this moment, from the same words. So what you write has to be exactly what the design says others find in your file, and may use from theirs exactly what it says is there. You never see the app's code, and the people who write it never see yours. The same tester is used for other apps that are used in the same way."##
 
 const CHECK_HOW: str = r##"Answer with JSON:
 {
@@ -66,24 +80,152 @@ Rules:
 - What is saved has to be there after the app was stopped and started again. When there is a step for that, one check for each kind of thing that is saved is enough.
 - A few good checks that each show one thing. No two that show the same.
 - Under "looks": the steps that lead to a picture of what the spec has under "to_look_at" for this piece, with three to six things in it that look like real use: ordinary names and words, without "{n}". One picture for what can be seen in one. Leave it empty when there is nothing under "to_look_at", or nothing that a picture shows.
-- Under "cannot": what can't be tried like this, such as what is in the logs, what happens after 30 days, or what is only so in production. Leave out what only a person can judge, and what the spec has under runs.code: that is run on the code itself."##
+- Under "cannot": what can't be tried like this, such as what is in the logs, what happens after 30 days, or what is only so in production. And what only somebody could tell who looks into the files of the app. Leave out what only a person can judge, and what the spec has under runs.code: that is run on the code itself."##
 
-/// `old`: the tester there is. It stays, with what is missing now.
-fn tester_question(spec: std.json.Value, here: str, old: Option<Tester>) -> Question {
-    let before = if old is .Some(t) { "\n\nThere is a tester already, from before the spec changed, and many checks that are written in its steps:\n=== FILE tester.json\n${encoded(t.v)}\n${std.text.join(t.files.map { f => "=== FILE ${f.path}\n${f.text}" }, "")}=== END\n\nEvery step there is goes on working as it does. Add only what the spec makes necessary now, or change how it is done where the spec asks for that, and answer with tester.json and all files again." } else { "" }
-    Question { to: "the tester", role: "tester", system: CODE_SYSTEM.clone(), asks: "$TESTER_HOW\n\nThis computer:\n$here\n\nThe spec:\n${encoded(spec)}$before" }
+/// How it is to be tried. `testers`: the ones there are, and when there are `checks` in the steps of the first one, that one stays.
+fn design_question(spec: std.json.Value, here: str, testers: Vec<Tester>, checks: bool) -> Question {
+    let there = ""
+    for i in 0..testers.len() { there.push("\n\nTESTER ${i + 1}, its steps:\n${text(testers[i].v, "steps")}") }
+    let how = if testers.is_empty() { "" } else if checks { "\n\nThis app was tried before the spec changed, with the tester below, and many checks are written in its steps. Take it, and add only what the spec makes necessary now. Every step goes on working as it does.$there" }
+        else { "\n\nThese testers have done their work on other apps, and are known to work. Take the one with which everything that the spec says and that can be noticed can be tried, also when you would have made its steps in another way, or when it takes a few more of them.$there" }
+    Question { to: "how to try the app", role: "tester", system: CODE_SYSTEM.clone(), asks: "$DESIGN_HOW\n\n$TESTER_RUNS\n\nThis computer:\n$here\n\nThe spec:\n${encoded(spec)}$how", is_quick: true }
 }
 /// The tester: its files, how to run it, and which steps it knows.
 struct Tester { v: std.json.Value, files: Vec<Source> }
-fn tester_in(said: str) -> Option<Tester> {
-    let files: Vec<Source> = []
-    let v: Option<std.json.Value> = .None
-    for f in files_in(said) { if f.path == "tester.json" { v = json_in(f.text) } else if safe_path(f.path) { files.push(f.clone()) } }
-    if v is .Some(x) { if !text(x, "run").is_empty() && !text(x, "steps").is_empty() { return .Some(Tester { v: x.clone(), files }) } }
-    .None
+/// One that is still to be written. `parts`: what is in each file that isn't there yet. `more`: steps that one there is hasn't got.
+struct Design { tester: Tester, parts: Vec<(str, str)> = [], more: str = "", taken: bool = false }
+priv fn tester_json(setup: Vec<str>, run: str, steps: str) -> std.json.Value { json_in("{\"setup\":${quoted_list(setup)},\"run\":${quoted(run)},\"steps\":${quoted(steps)}}") ?? .Null }
+/// What is wrong with a design, or the design.
+fn design_in(said: str, testers: Vec<Tester>, mut wrong: Vec<str>) -> Option<Design> {
+    let v = json_in(said) ?? { wrong.push("There is no JSON that can be read."); return .None }
+    let n = number(v, "take")
+    if n > testers.len() { wrong.push("There is no tester $n."); return .None }
+    if n > 0 {
+        let t = testers[n - 1].clone()
+        let more = text(v, "more").trim()
+        if !more.is_empty() { t.v = tester_json(texts(t.v, "setup"), text(t.v, "run"), "${text(t.v, "steps")}\n\n$more") }
+        return .Some(Design { tester: t, more, taken: true })
+    }
+    let d = Design { tester: Tester { v: tester_json(texts(v, "setup"), text(v, "run"), text(v, "steps")), files: [] } }
+    for f in list(v, "files") {
+        let path = text(f, "path")
+        if !safe_path(path) || path == "tester.json" || (d.parts.any { p => p.0 == path }) || (d.tester.files.any { x => x.path == path }) { wrong.push("\"$path\" can't be the path of a file, or is there twice."); continue }
+        if !text(f, "text").is_empty() { d.tester.files.push(Source { path, text: "${text(f, "text").trim()}\n" }) } else { d.parts.push((path, text(f, "has"))) }
+    }
+    for k in ["run", "steps"] { if text(v, k).is_empty() { wrong.push("\"$k\" is missing.") } }
+    if d.parts.is_empty() { wrong.push("No file has to be written.") }
+    if wrong.is_empty() { .Some(d) } else { .None }
+}
+fn make_design(first: str, q: Question, testers: Vec<Tester>, mut ai: Ai) -> Design needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+    let said = first.clone()
+    let q = q.clone()
+    let last_wrong = ""
+    for _i in 0..3 {
+        let wrong: Vec<str> = []
+        if design_in(said, testers, mut wrong) is .Some(d) { return d }
+        last_wrong = std.text.join(wrong, "\n  - ")
+        q.asks.push("\n\nThis was your answer:\n$said\n\nThis is wrong with it:\n- ${std.text.join(wrong, "\n- ")}\n\nAnswer again, with the whole JSON.")
+        said = ai.ask(q)?
+    }
+    fail Stopped { why: "The AI didn't manage to say how this app can be tried. This was still wrong:\n  - ${last(last_wrong, 1500)}\nSay in the files how people use it, and build again." }
+}
+/// What whoever writes a tester gets to know of the app: how it is used, and nothing of what it does.
+priv fn tried_with(spec: std.json.Value, here: str) -> str {
+    let with = if at(spec, "runs") is .Some(r) { list(r, "checking").map { x => "- ${text(x, "says")}\n" } } else { [] }
+    "This computer:\n$here\n\nWhat the app is tried with:\n${if with.is_empty() { "- Nobody said, so it is your choice.\n" } else { std.text.join(with, "") }}"
+}
+/// The questions for what has to be written of it: one for each file, or one for what is missing in a tester that is there.
+fn tester_parts(d: Design, spec: std.json.Value, plan: Plan, here: str) -> Vec<Question> {
+    if d.taken {
+        if d.more.is_empty() { return [] }
+        return [Question { to: "the program that tries the app", role: "tester", system: CODE_SYSTEM.clone(), asks: "Below is a tester that works: a small program that tries an app from outside. It has to learn a few more steps. Those that it knows go on working exactly as they do.\n\n$TESTER_RUNS\n\n${tried_with(spec, here)}\n${shown_whole(d.tester)}\n\nThese steps are described there already, and the program can't do them yet:\n${d.more}\n\n$ONLY_DIFFERENT" }]
+    }
+    let places = std.text.join(list(plan.v, "places").map { p => "${text(p, "name")}: ${text(p, "at")}, which is ${text(p, "is")}" }, "\n")
+    let same = "$PART_HOW\n\n$FILES_HOW\n\n$TESTER_RUNS\n\n${tried_with(spec, here)}\nThe places of the app, as an example of what \"places\" has:\n$places\n\nThe files of the tester, and what is in each:\n${std.text.join(d.parts.map { p => "- ${p.0}: ${p.1}" }, "\n")}\n\nThese are written already:\n${std.text.join(d.tester.files.map { f => "=== FILE ${f.path}\n${f.text}" }, "")}=== END\nTo set it up: ${std.text.join(texts(d.tester.v, "setup"), "; ")}\nTo run it: ${text(d.tester.v, "run")}\n\nThe steps:\n${text(d.tester.v, "steps")}\n\n"
+    d.parts.map { p => Question { to: "the tester's ${p.0}", role: "tester", system: CODE_SYSTEM.clone(), asks: "${same}You write ${p.0}, and nothing else. Others wait for it, so keep it short: plain code, with what the tools have already in place of code of your own, and nothing that no step needs." } }
+}
+priv fn shown_whole(t: Tester) -> str { "The tester as it is:\n=== FILE tester.json\n${encoded(t.v)}\n${std.text.join(t.files.map { f => "=== FILE ${f.path}\n${f.text}" }, "")}=== END" }
+const ONLY_DIFFERENT: str = r##"Answer only with what is different, because somebody waits for it. For a file that is there, that is each place that changes: the lines as they are now, to the letter and enough of them that they are in the file only once, and the lines that come in their place:
+
+=== CHANGE path/of/the/file
+--- FIND
+lines that are there
+--- PUT
+lines that come in their place
+--- FIND
+other lines, further on
+--- PUT
+what comes there
+=== END
+
+A new file, or one in which nearly everything is different, is written out whole:
+
+=== FILE path/of/the/file
+the text of the file
+=== END
+
+When "setup" or "run" has to be different, write a whole tester.json as well, with only those two in it."##
+/// Something is wrong with the tester. The steps stay as they are described, because checks are written in them.
+fn fix_question(t: Tester, spec: std.json.Value, here: str, why: str) -> Question {
+    Question { to: "the program that tries the app", role: "tester", system: CODE_SYSTEM.clone(), asks: "Below is a tester: a small program that tries an app from outside, in steps that are data. Something is wrong with it. You never see the app's code.\n\n$TESTER_RUNS\n\n${tried_with(spec, here)}\n${shown_whole(t)}\n\nIt doesn't do what it should:\n$why\n\nPut that right. The steps stay as they are described, because the checks are written already.\n\n$ONLY_DIFFERENT" }
+}
+/// Takes the files in an answer, whole or only what is different in them. How it is set up and run can change with them, and never
+/// the steps. What can't be done.
+fn Tester.take(mut t: Tester, said: str) -> Vec<str> {
+    let wrong: Vec<str> = []
+    for f in files_in(said) {
+        if f.path == "tester.json" {
+            let v = json_in(f.text) ?? continue
+            t.v = tester_json(if has(v, "setup") { texts(v, "setup") } else { texts(t.v, "setup") }, if text(v, "run").is_empty() { text(t.v, "run") } else { text(v, "run") }, text(t.v, "steps"))
+            continue
+        }
+        if !safe_path(f.path) { continue }
+        t.files.retain { o => o.path != f.path }
+        t.files.push(f.clone())
+    }
+    for c in changes_in(said) {
+        let there = false
+        t.files = t.files.map { f =>
+            if f.path != c.0 { return f.clone() }
+            there = true
+            let n = if c.1.trim().is_empty() { 0 } else { f.text.split(c.1).len() - 1 }
+            if n != 1 { wrong.push("In ${c.0}, these lines are there $n times and not once:\n${c.1}"); return f.clone() }
+            Source { path: f.path.clone(), text: f.text.replace(c.1, c.2) }
+        }
+        if !there { wrong.push("There is no file ${c.0} to change.") }
+    }
+    wrong
+}
+/// The places that change: in which file, what is there, and what comes there.
+priv fn changes_in(said: str) -> Vec<(str, str, str)> {
+    let out: Vec<(str, str, str)> = []
+    let (path, find, put, at) = ("", "", "", "")
+    for l in "$said\n=== END".split("\n") {
+        let t = l.trim()
+        let new_part = t == "--- FIND" || t == "--- PUT" || t == "=== END" || t.starts_with("=== CHANGE ") || t.starts_with("=== FILE ")
+        if !new_part { if at == "find" { find.push("$l\n") } else if at == "put" { put.push("$l\n") }; continue }
+        if t == "--- PUT" && at == "find" { at = "put"; continue }
+        if at == "put" { out.push((path.clone(), find.clone(), put.clone())) }
+        find = ""
+        put = ""
+        at = if t == "--- FIND" && !path.is_empty() { "find" } else { "" }
+        if t.starts_with("=== ") { path = if t.starts_with("=== CHANGE ") { cut(t, 11, t.len()).trim() } else { "" } }
+    }
+    out
+}
+test "a tester is designed, or one that is there is taken" {
+    let old = Tester { v: tester_json([], "run", "one step"), files: [Source { path: "a", text: "1\n" }, Source { path: "b", text: "2\n" }] }
+    let wrong: Vec<str> = []
+    if design_in("{\"take\":1,\"more\":\"another\"}", [old.clone()], mut wrong) is .Some(d) { assert d.taken && text(d.tester.v, "steps") == "one step\n\nanother" && d.tester.files.len() == 2 } else { assert false }
+    assert design_in("{\"take\":2}", [old.clone()], mut wrong).is_none() && wrong.len() == 1
+    wrong = []
+    if design_in("{\"take\":0,\"run\":\"r\",\"steps\":\"s\",\"files\":[{\"path\":\"x\",\"has\":\"all\"},{\"path\":\"y\",\"text\":\"z\"}]}", [], mut wrong) is .Some(d) { assert !d.taken && d.parts.len() == 1 && d.tester.files[0].text == "z\n" } else { assert false }
+    assert design_in("{\"run\":\"r\",\"files\":[{\"path\":\"../x\"}]}", [], mut wrong).is_none() && wrong.len() == 3
+    assert old.take("=== FILE b\n3\n=== FILE tester.json\n{\"run\":\"other\",\"steps\":\"changed\"}\n=== END").is_empty()
+    assert old.files.len() == 2 && old.files[1].text == "3\n" && text(old.v, "run") == "other" && text(old.v, "steps") == "one step"
 }
 
-/// A question for each piece that has something to try.
+/// A question for each piece that has something to try, or two or three when there is much of it.
 /// `old`: the checks there are, when they are still in the steps of this tester. They stay, except for what has to be different.
 fn check_questions(spec: std.json.Value, plan: Plan, tester: Tester, old: Vec<std.json.Value>, cannot: Vec<std.json.Value>) -> Vec<(str, Question)> {
     let places = std.text.join(list(plan.v, "places").map { p => "${text(p, "name")}: ${text(p, "is")}" }, "\n")
@@ -94,6 +236,19 @@ fn check_questions(spec: std.json.Value, plan: Plan, tester: Tester, old: Vec<st
         if list(p, "has_to").is_empty() && !(list(spec, "examples").any { e => text(e, "piece") == id }) && !(list(spec, "always").any { a => texts(a, "for").contains(id) }) { continue }
         let mine = old.filter { c => text(c, "piece") == id }
         let before = if mine.is_empty() { "" } else { "\n\nThese checks are there already, and the spec has changed since. Whoever reads them has read these, so they stay as they are unless the spec makes them wrong. Answer under \"checks\" with nothing but the new ones, and the ones that have to be different, whole and with the id they have. Add \"gone\": the ids of those that show nothing any more. Most often that is very little, or nothing at all. \"cannot\" is the whole list again, word for word where it is still so.\n${std.text.join(mine.map { c => encoded(c) }, "\n")}\n\nWhat can't be checked, until now:\n${std.text.join(cannot.filter { c => text(c, "piece") == id }.map { c => encoded(c) }, "\n")}" }
+        // What there is much to say about is divided, because the longest answer is waited for. A change is small already.
+        let all = list(p, "has_to")
+        for k in ["examples", "always"] { for x in list(spec, k) { if text(x, "piece") == id || texts(x, "for").contains(id) { all.push(x.clone()) } } }
+        let parts: u64 = if all.len() <= 12 || !mine.is_empty() { 1 } else if all.len() <= 30 { 2 } else { 3 }
+        if parts > 1 {
+            for n in 0..parts {
+                let (a, b) = (all.len() * n / parts, all.len() * (n + 1) / parts)
+                let (yours, others): (Vec<str>, Vec<str>) = ([], [])
+                for i in 0..all.len() { if i >= a && i < b { yours.push("- ${text(all[i], "says")}") } else { others.push("- ${text(all[i], "says")}") } }
+                out.push((id.clone(), Question { to: "the checks of $id, part ${n + 1}", role: "checks", system: CHECK_SYSTEM.clone(), asks: "${same}Write the checks for the piece \"$id\", for exactly this part of it:\n${std.text.join(yours, "\n")}\n\nSomebody else writes the checks for the rest of it at this moment, so leave these out, under \"cannot\" as well:\n${std.text.join(others, "\n")}${if n == 0 { "" } else { "\n\nThey also give everything under \"looks\", so leave that empty." }}" }))
+            }
+            continue
+        }
         out.push((id.clone(), Question { to: "the checks of $id", role: "checks", system: CHECK_SYSTEM.clone(), asks: "${same}Write the checks for the piece \"$id\": what it has to do, its examples, and what is under \"always\" as far as this is the piece to see it at. Other pieces have checks of their own.$before" }))
     }
     out
@@ -119,6 +274,10 @@ fn checks_in(id: str, answer: str, old: Vec<std.json.Value>, mut cannot: Vec<std
 }
 /// What leads to a picture for a person. It is kept with what can't be checked.
 fn is_look(c: std.json.Value) -> bool { text(c, "look") == "true" }
+fn with_id(c: std.json.Value, id: str) -> std.json.Value {
+    if c is .Object { keys, values } { let all: Vec<str> = []; for i in 0..keys.len() { all.push("${quoted(keys[i])}:${if keys[i] == "id" { quoted(id) } else { encoded(values[i]) }}") }; return json_in("{${std.text.join(all, ",")}}") ?? c.clone() }
+    c.clone()
+}
 priv fn whole_id(piece: str, id: str) -> str { if id.starts_with("$piece/") { id.clone() } else { "$piece/$id" } }
 test "checks stay, except for the ones that are different or gone" {
     let old: Vec<std.json.Value> = []
@@ -128,3 +287,19 @@ test "checks stay, except for the ones that are different or gone" {
     assert std.text.join(all.map { c => "${text(c, "id")} ${text(c, "says")}" }, ", ") == "a/one old, a/two new, a/four new"
 }
 fn quoted_list(all: Vec<str>) -> str { "[${std.text.join(all.map { x => quoted(x) }, ",")}]" }
+test "only what is different in a tester is taken" {
+    let t = Tester { v: tester_json([], "run", "one step"), files: [Source { path: "a", text: "one\n  two\nthree\ntwo and more\n" }] }
+    assert t.take("=== CHANGE a\n--- FIND\n  two\n--- PUT\n  2\n  2.5\n--- FIND\nthree\n--- PUT\n=== FILE b\nnew\n=== END\nDone.").is_empty()
+    assert t.files[0].text == "one\n  2\n  2.5\ntwo and more\n" && t.files[1].text == "new\n"
+    assert t.take("=== CHANGE a\n--- FIND\nnot there\n--- PUT\nx\n=== CHANGE c\n--- FIND\nx\n--- PUT\ny\n=== END").len() == 2
+}
+test "a piece with much to check is divided, and each part of it is asked for once" {
+    let many: Vec<str> = []
+    for i in 0..30 { many.push("{\"says\":\"thing $i.\"}") }
+    let spec = json_in("{\"pieces\":[{\"id\":\"a\",\"has_to\":[${std.text.join(many.slice(0, 13), ",")}]},{\"id\":\"b\",\"has_to\":[${std.text.join(many.slice(0, 3), ",")}]}],\"examples\":[{\"piece\":\"a\",\"says\":\"for example\"}]}") ?? .Null
+    let qs = check_questions(spec, Plan { v: .Null, shared: [] }, Tester { v: .Null, files: [] }, [], [])
+    assert std.text.join(qs.map { q => q.0.clone() }, " ") == "a a b"
+    let mine = qs.map { q => let t = q.1.asks; let from = t.find("exactly this part") ?? 0; cut(t, from, t.find("Somebody else") ?? t.len()) }
+    for x in ["thing 0.", "thing 6.", "thing 7.", "thing 12.", "for example"] { assert mine[0].contains(x) != mine[1].contains(x) }
+    assert text(with_id(json_in("{\"id\":\"a/x\",\"says\":\"y\"}") ?? .Null, "a/x-2"), "id") == "a/x-2"
+}
