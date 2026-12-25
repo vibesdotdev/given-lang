@@ -126,7 +126,7 @@ fn check_app(mut s: State, mut r: Running) -> u8 needs { std.sys.Env, std.sys.Fs
     let left = r.passes()?
     let v = try { r.check(s.tester, s.checks, false)? } catch { NoTester { why } => fail Stopped { why: "The tester doesn't work: $why" }, e => { fail e } }
     left.append_move(s.again(r, list(v, "results").filter { x => text(x, "ok") != "true" }))
-    s.look(r)?
+    s.look(mut r)?
     let code = s.report(left, 0, 0)?
     let late = behind(s.root)?
     if late.is_empty() { return code }

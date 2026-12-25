@@ -1,0 +1,52 @@
+/* Calm: every colour, size and distance of the pages. */
+:root {
+  color-scheme: light dark;
+  --accent: #2f6b4f;
+  --accent-text: #ffffff;
+  --page: #faf9f6;
+  --panel: #ffffff;
+  --text: #22252a;
+  --quiet: #5c6169;
+  --line: #d9d7d0;
+  --wrong: #a3261c;
+  --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --small: 0.875rem;
+  --normal: 1.0625rem;
+  --large: 1.375rem;
+  --title: 2rem;
+  --near: 8px;
+  --apart: 16px;
+  --part: 32px;
+  --round: 8px;
+  --wide: 720px;
+  --press: 44px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #16181b;
+    --panel: #1e2125;
+    --text: #e8e6e1;
+    --quiet: #a9adb4;
+    --line: #363a40;
+    --wrong: #ff9a8f;
+  }
+  /* The accent is made for light pages, so it is lighter here where it is text. */
+  a { color: color-mix(in srgb, var(--accent) 45%, white); }
+}
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--text); font: var(--normal)/1.55 var(--font); }
+main { max-width: var(--wide); margin: 0 auto; padding: var(--part) var(--apart); }
+h1 { font-size: var(--title); line-height: 1.2; font-weight: 650; margin: 0 0 var(--apart); }
+h2 { font-size: var(--large); line-height: 1.3; font-weight: 600; margin: var(--part) 0 var(--near); }
+p, li { max-width: 65ch; }
+label { display: block; margin-bottom: var(--near); font-weight: 550; }
+input, select, textarea, button { font: inherit; min-height: var(--press); border-radius: var(--round); }
+input, select, textarea { width: 100%; padding: 8px 12px; border: 1px solid var(--quiet); background: var(--panel); color: var(--text); }
+input[type="checkbox"], input[type="radio"] { width: 20px; min-height: 20px; accent-color: var(--accent); }
+button { padding: 8px 20px; border: 1px solid var(--quiet); background: transparent; color: var(--text); cursor: pointer; }
+button.main { border-color: var(--accent); background: var(--accent); color: var(--accent-text); }
+a { color: var(--accent); }
+:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+.quiet { color: var(--quiet); font-size: var(--small); }
+.wrong { color: var(--wrong); }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

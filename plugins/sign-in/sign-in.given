@@ -1,0 +1,27 @@
+# Sign in
+
+People have a name and a password. They sign up, sign in, sign out, and change their password. What they do in between belongs to them.
+
+## Signing up
+
+The name has 2 to 40 letters, and room before and after it is taken away. Capitals don't matter, so "Ana" and "ana" are the same person, but it is shown the way it was typed.
+A name that somebody has already is refused with "This name is taken."
+The password has at least 10 characters and at most 200. Any characters can be in it, and nothing is taken away from it.
+Whoever signed up is signed in.
+
+When only somebody with an invitation can sign up, the very first person needs none. Everybody who is signed in can make an invitation: a link that works once, for 7 days. A link that was used or is too old says "This invitation doesn't work any more."
+
+## Signing in and out
+
+A wrong password and a name that nobody has get the same answer, "The name or the password isn't right.", after about the same time.
+After 5 wrong tries for a name from the same address within 15 minutes, that address gets "Too many tries. Wait 15 minutes." for that name, also when the password is right. From other addresses that person can still sign in.
+Whoever wanted a page and wasn't signed in gets to that page after signing in, but never to another site.
+Signing out ends it on the server too, so that somebody with a copy of the cookie can do nothing with it any more.
+To change a password, the old one is needed. After that, everywhere else that person is signed out.
+
+## What nobody else gets to see
+
+Everything that isn't for everybody is refused by the server to whoever isn't signed in, and not only hidden on the page. An address with something of somebody else's in it says the same as an address with nothing there.
+Passwords are kept only as a slow hash with a salt of its own, with argon2id or scrypt, at the strength that is recommended today. They are never in an address, a message, a log or an answer.
+What says that somebody is signed in is a random value of at least 128 bits, new at each sign-in. The browser keeps it in a cookie that scripts can't read and that isn't sent along from other sites, and only over HTTPS once the app is used over HTTPS. The server keeps only a hash of it.
+Another site can't make somebody's browser do something here.

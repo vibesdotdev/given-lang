@@ -282,7 +282,7 @@ fn build(root: str, how: How) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Pro
         let h = hash_of(rests_on(s.spec, q.0))
         if (s.from.lookup("checks/${q.0}") ?? "") == h { for c in old { if text(c, "piece") == q.0 { s.checks.push(c.clone()) } }; continue }
         s.from.insert("checks/${q.0}", h)
-        s.cannot.retain { c => text(c, "piece") != q.0 }
+        s.cannot.retain { c => text(c, "piece") != q.0 || is_look(c) }
         checking.push(q.clone())
     }
     if !writing.is_empty() { tell("Writing ${counted(writing.len(), "piece")}${if writing.len() > 1 { " at the same time" } else { "" }}: ${std.text.join(writing.map { w => w.0.clone() }, ", ")}.") }
@@ -316,7 +316,7 @@ fn build(root: str, how: How) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Pro
     let r = running(root, s.plan.v, true)?
     s.weed(r, mut ai)?
     s.save()?
-    let left = try { let l = s.until_right(r, how, mut ai)?; s.look(r)?; l } catch { e => { r.stop()?; fail e } }
+    let left = try { let l = s.until_right(r, how, mut ai)?; s.look(mut r)?; l } catch { e => { r.stop()?; fail e } }
     r.stop()?
     s.save()?
     if left.is_empty() { s.keep()?; () }
@@ -330,13 +330,16 @@ fn words_of(files: Vec<Source>, links: Vec<Linked>) -> str {
     hash_of(std.text.join(all, "\n"))
 }
 /// After the checks: pictures of what only a person can judge, and whether the commands about what the code uses could say no.
-fn State.look(mut s: State, r: Running) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+fn State.look(mut s: State, mut r: Running) needs { std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Clock, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     s.idle = r.idle()?
     let all = s.cannot.filter { c => is_look(c) }
     let to = "${s.root}/.given/looks"
     try { std.sys.Fs.remove_tree(to)? } catch { std.sys.IoError { .. } => {} }
     if all.is_empty() { return }
-    let v = r.try_checks(s.tester, all, "looking") ?? { return }
+    // On an app that is new again, because nobody can judge a page that is full of what the checks left there.
+    let bad = r.start()?
+    if !bad.is_empty() { tell("I can't make pictures of what only you can judge, because the app didn't start again:\n${last(bad, 600)}"); return }
+    let v = try { r.try_checks(s.tester, all, "looking")? } catch { NoTester { why } => { tell("I can't make pictures of what only you can judge:\n${last(why, 600)}"); return }, e => { fail e } }
     std.sys.Fs.make_dir_all(to)?
     for x in list(v, "results") {
         let shot = text(x, "shot")
