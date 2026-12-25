@@ -27,7 +27,7 @@ if [ -z "${2:-}" ]; then
   [ $bad = 1 ] || echo "ok: nothing of Given is left when it is done"
   exit $bad
 fi
-part=$2; mkdir "$at/tmp"; export TMPDIR="$at/tmp"
+part=$2; mkdir "$at/tmp"; export TMPDIR="$at/tmp" TEMP="$at/tmp" TMP="$at/tmp"
 # Ports below the ones that a system gives to whoever asks for any.
 export GIVEN_AI="python3 '$ai'" TRY_LOG="$at/asked" XDG_CONFIG_HOME="$at/settings"
 step() { echo "ok: $*"; }
@@ -221,7 +221,7 @@ printf '[build]\nquestions = 2\n' > given.config.toml; rm -rf .given checks give
 echo 'x = y' > given.config.toml; run 1 build --yes; said "line 1: I can't read y"
 step "what is wrong in the settings is said, and a limit on questions holds"
 printf "[ai.agent]\nacp = 'python3 \"%s\"'\nmodel = \"large\"\n[roles]\ndefault = \"agent\"\n" "$(dirname "$ai")/agent.py" > "$mine"; rm -f given.config.toml; rm -rf .given checks given.spec.json out
-temp=${TMPDIR:-/tmp}; [ -z "$windows" ] || temp=$(cygpath -m "$TEMP")
+temp=$TMPDIR
 export TRY_MODELS="$at/models"; before=$(ls "$temp" | grep -c '^given-' || true)
 run 0 build --yes; [ "$(sort -u "$at/models")" = large ] || no "another model answered"; run 0 ai; said "(acp, large)"
 [ "$(ls "$temp" | grep -c '^given-' || true)" = "$before" ] || no "it left folders behind"
