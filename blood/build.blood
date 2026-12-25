@@ -540,7 +540,7 @@ fn State.until_right(mut s: State, r: Running, how: How, mut ai: Ai) -> Vec<std.
         let about: Vec<str> = []
         for c in s.checks { if (failed.any { x => text(x, "id") == text(c, "id") }) { about.push(text(c, "piece")) } }
         let (plan_was, checks_were) = (encoded(s.plan.v), std.text.join(s.checks.map { c => s.mark(c) }, " "))
-        let said = ai.ask(Question { to: "what went wrong", role: "fix", system: CODE_SYSTEM.clone(), asks: "$FIX_HOW${if is_theirs(s.root) { FIX_THERE } else { "" }}\n\n$FILES_HOW\n\n$PLAN_HOW\n\nThe spec:\n${encoded(s.spec)}\n\nThe layout:\n${encoded(s.plan.v)}\n\nThe code:\n${s.code_for(about)}${shown_to_ai(s.links.filter { l => about.any { p => linked_for(s.spec, p, s.links).any { x => x.path == l.path } } })}\n\nWhat went wrong:\n$trouble$before" })?
+        let said = ai.ask(Question { to: "what went wrong", role: "fix", system: CODE_SYSTEM.clone(), asks: "$FIX_HOW${if is_theirs(s.root) { FIX_THERE } else { "" }}\n\n$FILES_HOW\n\n$PLAN_HOW${if is_theirs(s.root) { "\n\n$PLAN_THERE" } else { "" }}\n\nThe spec:\n${encoded(s.spec)}\n\nThe layout:\n${encoded(s.plan.v)}\n\nThe code:\n${s.code_for(about)}${shown_to_ai(s.links.filter { l => about.any { p => linked_for(s.spec, p, s.links).any { x => x.path == l.path } } })}\n\nWhat went wrong:\n$trouble$before" })?
         let claims: Vec<(str, str)> = []
         let changed: Vec<str> = []
         for f in files_in(said) {

@@ -45,7 +45,7 @@ if "Write the Given files for it" in asked:
     if "geheim" in asked or "PRIVATE KEY" in asked: sys.exit("I was shown a secret")
     if "links to there-is-none.given" not in asked: out("=== FILE main.given\nSee ./there-is-none.given.\n=== FILE noticed.json\n{}\n=== END")
     out('=== FILE main.given\n# Hello\n\nThe command is in ./hello.given.\nWithout a name it says "Who are you?" and ends with 1.\n=== FILE hello.given\n# hello\n\nIt says "Hello, Ana" to Ana.\n=== FILE noticed.json\n' + json.dumps({"mistakes": [{"says": "It says Hi, and its explanation says Hello.", "at": "say.sh:2"}], "asks": [{"question": "Who is it for?", "at": ""}]}) + "\n=== END")
-if "You lay out the project" in asked and "This app is there already" in asked:
+if "You lay out the project" in asked and "This app is there already" in asked and "The app was built and tried" not in asked:
     note("layout")
     own = "say.sh" if "nowhere.sh isn't in the project" in asked else "nowhere.sh"
     out('=== FILE plan.json\n' + json.dumps({"setup": ["echo made > made"], "rests_on": [], "ports": [], "start": [{"name": "waits", "run": "echo started >> $GIVEN_DATA/starts; exec python3 -m http.server 27114 --bind 127.0.0.1", "ready": "python3 -c 'import socket; socket.create_connection((\"127.0.0.1\", 27114))'", "stop": ""}], "clean": "", "passes": [{"says": "every file has a last line that ends", "run": "[ -f made ] && [ -z \"$(tail -c1 say.sh)\" ]", "from": ["hello.given:3"]}], "places": [{"name": "hello", "at": "$GIVEN_ROOT/hello", "is": "a command"}], "opens": "hello", "owns": [{"piece": "hello", "files": [{"path": own, "has": "says it"}]}]}) + "\n=== END")

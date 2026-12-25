@@ -149,7 +149,9 @@ What you don't say, the AI decides, and tells you what it chose.
 
 Then `given build` makes checks from those files and tries them on a copy of your project, so you find out if they are true. Your code stays where it is, and nobody writes over it. Where a check fails, you see how the AI would change the code, and `given take` takes that. If the code is right, change the sentence.
 
-This is new. Reading was tried on apps of up to 500 KB of code, and building from what was read only on small ones, where the first build took 8 to 15 minutes. When an app saves things outside its own folder, read the commands before you say yes: the copy doesn't keep a check away from those.
+For example, [Watson](https://github.com/jazzband/Watson) is a time tracker for the terminal, with 300 KB of code and explanations. Reading it took 3 minutes. The first build took 31, and tried 249 checks. They found mistakes, such as two versions of an entry that were put together wrong. The AI's changes put most of that right. Then it got something new, said in one sentence. That took 17 minutes, and all 253 checks were right.
+
+What git ignores, such as a `.env`, isn't in the copy, and your keys aren't passed on. When an app saves things in your home folder, its command gets another folder for that while it is checked. You see that in the commands, before you say yes.
 
 ## Safety
 

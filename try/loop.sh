@@ -172,6 +172,7 @@ run 1 build --yes; said "so none is written"; said "1 is not. Either the code ha
 asked "checks hello,checks main,fix,judge,layout,layout,spec,spec,tester,tester again,"
 [ "$(cat say.sh hello people .env | cksum)" = "$sum" ] || no "it changed the code, or what the app saved"; [ ! -e out ] && [ ! -e made ] || no "it made something next to the code"
 [ ! -e .given/checking/code/say.sh ] || no "the copy is still there"
+grep -l "^What went wrong:" .given/answers/*.asked | while read -r f; do grep -qF "has to go to \$GIVEN_DATA" "$f" || no "whoever puts it right isn't told where the app may save things"; done
 step "the checks are tried on a copy of the code, which stays as it was"
 python3 -m http.server 27114 --bind 127.0.0.1 >/dev/null 2>&1 & other=$!; sleep 0.5
 run 1 check --yes; said "Something answers already"; kill $other; wait $other 2>/dev/null || true
