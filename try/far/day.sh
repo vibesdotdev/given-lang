@@ -6,10 +6,16 @@ set -eu
 given=$(cd "$(dirname "$1")" && pwd)/$(basename "$1") from=$2 change=$3 use=$4
 # A place with a space in its name and a capital letter, as people have them.
 to="${DAY_AT:-$HOME/My Apps}/$(basename "$from")"; mkdir -p "$to"; cp -R "$from/." "$to"; cd "$to"
+case "$(uname)" in
+  # Windows, in a shell that comes with other programs.
+  MINGW* | MSYS*) windows=1; to=$(cygpath -m "$to"); given=$(cygpath -m "$given"); export PYTHONUTF8=1 ;;
+  *) windows= ;;
+esac
 no() { echo "NOT RIGHT: $*"; for f in .given/*/logs/*; do [ -s "$f" ] && { echo "--- $f"; tail -20 "$f"; }; done; exit 1; }
 part() { echo; echo "=== $* ($(date +%T))"; }
 # What Given started here has this folder in its words, or in the words of what started it.
-left() { ps -eo pid=,pgid=,args= | grep -F "$to/" | grep -v "grep -F" || true; }
+programs() { if [ -n "$windows" ]; then powershell -NoProfile -Command 'Get-CimInstance Win32_Process | % { "$($_.ProcessId) $($_.CommandLine)" }' | tr -d '\r' | tr '\\' /; else ps -eo pid=,pgid=,args=; fi; }
+left() { programs | grep -F "$to/" | grep -v "grep -F" || true; }
 
 part build; "$given" build --yes </dev/null || no "the build didn't come out right"
 [ -z "$(left)" ] || no "after the build this still runs: $(left)"
@@ -29,7 +35,7 @@ for s in KILL TERM; do # Ctrl-C ends it the way TERM does
   sleep 1; [ -n "$(left)" ] || echo "(nothing was running)"
   kill -$s $p; wait $p || true
   # What the person has running themselves stays, and all of the check goes.
-  n=0; while ps -eo args= | grep -F "$to/.given/checking/" | grep -qv "grep -F"; do sleep 1; n=$((n + 1)); [ $n -lt 40 ] || no "still running after an interruption: $(left)"; done
+  n=0; while programs | grep -F "$to/.given/checking/" | grep -qv "grep -F"; do sleep 1; n=$((n + 1)); [ $n -lt 40 ] || no "still running after an interruption: $(left)"; done
   t=$(cat .given/checking/logs/tester.pid 2>/dev/null || true); [ -z "$t" ] || no "the tester's number is still there: $t"
 done
 part check after that; "$given" check --yes </dev/null || no "it isn't right after an interruption"
