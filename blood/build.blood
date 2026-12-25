@@ -154,7 +154,7 @@ priv fn spec_for(root: str, how: How, was: Option<(std.json.Value, Vec<Source>)>
             }
         }
     }
-    fail Stopped { why: "I went over your files four times, and they still don't make a spec." }
+    fail Stopped { why: "I went over your files four times, and they still don't make a spec. Say what was unclear in your own words there, and build again." }
 }
 priv fn line_of(files: Vec<Source>, path: str, n: u64) -> str { for f in files { if f.path == path { let all = f.text.split("\n"); if n >= 1 && n <= all.len() { return all[n - 1].clone() } } }; "" }
 priv fn rewritten(root: str, files: Vec<Source>, all: Vec<Rewrite>) needs { std.sys.Fs } fails { std.sys.IoError } {
@@ -577,7 +577,7 @@ fn State.report(s: State, left: Vec<std.json.Value>, asked: u64, seconds: u64) -
     let ok = s.all() - left.len()
     let wrong: Vec<Wrong> = left.filter { x => has(x, "run") }.map { x => Wrong { says: text(x, "says"), why: last(text(x, "why"), 600), from: texts(x, "from"), shot: "" } }
     for x in left { for c in s.checks { if text(c, "id") == text(x, "id") { wrong.push(Wrong { says: text(c, "says"), why: text(x, "why"), from: texts(c, "from"), shot: if has(x, "shot") { ".given/tried/${text(x, "shot")}" } else { "" } }) } } }
-    let words = if left.is_empty() { "\nDone. The app does what ${if ok == 1 { "the 1 check says" } else { "all $ok checks say" }}${if s.wanted.is_empty() { "." } else { ", but not all of it is as I would write it now." }}" } else {
+    let words = if left.is_empty() { "\nDone. The app does what ${if ok == 1 { "the 1 check says" } else { "all $ok checks say" }}." } else {
         "\n${counted(ok, "check")} ${if ok == 1 { "is" } else { "are" }} right, and ${left.len()} ${if left.len() == 1 { "is" } else { "are" }} not. ${if is_theirs(s.root) { "Either the code has to change there, or your files say something that isn't so" } else { "I couldn't get these right" }}:${std.text.join(wrong.map { w => "\n  - ${w.says}\n    ${w.why.replace("\n", "\n    ")}${if w.shot.is_empty() { "" } else { "\n    ${w.shot}" }}\n    ${std.text.join(w.from, ", ")}" }, "")}"
     }
     note("checks", "{\"right\":$ok,\"wrong\":${std.json.encode<Vec<Wrong>>(wrong)}}", words)

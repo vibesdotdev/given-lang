@@ -140,6 +140,12 @@ step "a program can use it, and gets JSON and nothing else"
 (export GIVEN_AI=false; run 1 change --yes something else); said "gave no answer"
 (export GIVEN_AI=; run 1 change --yes something); said "you haven't said which one"
 step "an AI that doesn't answer, or isn't named, is said plainly"
+mkdir "$at/never"; cd "$at/never"; echo 'echo Hi' > say.sh
+(export GIVEN_AI="cat >/dev/null; echo '{}'"; run 1 read --yes); said "This was still wrong"; said "There is no main.given"; said "given read src"
+printf '# Hello\n\nIt says "Hello, Ana" to Ana.\n' > main.given
+(export GIVEN_AI="cat >/dev/null; echo '{}'"; run 1 build --yes); said "This was still wrong"; said "Nothing comes from main.given:3"; said "Say it more exactly in the files, and build again."
+cd "$at"
+step "when an AI never gets it right, it says what was wrong and what to do"
 fi
 
 if [ $part = 2 ]; then

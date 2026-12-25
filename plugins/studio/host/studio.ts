@@ -7,6 +7,7 @@
 import http, { type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { extname, join, resolve, sep } from 'node:path'
 import type { Place, State } from './state.ts'
 import { Given } from './work.ts'
@@ -28,6 +29,7 @@ const folder = resolve(words[0] ?? '.')
 if (!existsSync(join(folder, 'main.given'))) { console.error(`There is no main.given in ${folder}. That is where an app starts.`); process.exit(1) }
 
 const dist = import.meta.dirname
+const hashed = createHash('sha256').update(realpathSync(folder)).digest()
 const secret = randomBytes(32).toString('base64url')
 let origin = ''
 const mayAsk = () => (alsoFrom ? [origin, alsoFrom] : [origin])
@@ -39,7 +41,7 @@ const given: Given = new Given(realpathSync(folder), process.env.GIVEN_PROGRAM |
   const was = given.state.app.look
   const look = (all.find((p) => p.page && p.name === was) ?? all.find((p) => p.page && p.opens) ?? all.find((p) => p.page))?.name ?? ''
   return { places: all, look, url: show(all, look) }
-})
+}, join(process.env.XDG_STATE_HOME || join(homedir(), '.local/state'), 'given-studio', `${hashed.toString('hex').slice(0, 16)}.json`))
 /** Points the proxy at one of the places. Its address in the studio, or nothing when there is no page. */
 function show(places: Place[], name: string): string {
   const p = places.find((x) => x.page && x.name === name)
@@ -159,7 +161,7 @@ if (wanted) {
   try { await open(wanted) } catch { console.error(`Another program uses port ${wanted} or ${wanted + 1}.`); process.exit(1) }
 } else {
   // A folder has the same address every time, because what an app keeps in the browser belongs to one address.
-  const own = 20000 + (createHash('sha256').update(realpathSync(folder)).digest().readUInt32BE() % 6000) * 2
+  const own = 20000 + (hashed.readUInt32BE() % 6000) * 2
   await open(own).catch(() => open(0))
 }
 
