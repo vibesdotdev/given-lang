@@ -27,17 +27,22 @@ That is a whole file of a real app, `examples/split-the-bill`.
 
 ## Try it
 
-You need [Blood](https://blood-lang.org) 0.0.19 to build Given for now, and an AI that can be used from the command line.
+It runs on Linux, and on a Mac with macOS 15 or later. You need an AI that can be used from the command line.
 
 ```sh
-cd blood && blood build given.main -o=../given && cd ..
+curl -fsSL https://given.vibes.dev/install.sh | sh
 
 # Which AI you use: any command that reads a question and writes an answer. With Claude Code, for example:
-./given ai 'claude -p --tools ""'
+given ai 'claude -p --tools ""'
 
-cp -r examples/split-the-bill ~/split && cd ~/split
-~/given-lang/given build
+git clone https://github.com/vibesdotdev/given-lang
+cp -r given-lang/examples/split-the-bill ~/split && cd ~/split
+given build
 ```
+
+For an app of your own, start with a `main.given` in an empty folder.
+
+To build Given itself you need [Blood](https://blood-lang.org) 0.0.19: `cd blood && blood build given.main -o=../given`.
 
 It takes a few minutes and a number of questions to your AI, for which you may have to pay. Before anything runs on your computer you see the commands, and say yes or no.
 
@@ -81,7 +86,7 @@ What you don't say, the AI decides, and tells you what it chose.
 - Given Studio, where you click on something in the app and say what should be different.
 - Plugins: starters, instructions and helpers that you can add.
 - Turning code that already exists into Given.
-- A download. It has only been tried on Linux.
+- Windows. And on a Mac, Given was only tried with a stand-in for the AI, not with a real app.
 
 ## Safety
 

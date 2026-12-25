@@ -15,6 +15,7 @@ asked() { [ "$(sort "$TRY_LOG" | tr '\n' ',')" = "$1" ] || { echo "it asked: $(s
 printf '# Hello\n\nThe command is in ./hello.given.\nIt is nice and stuff.\n' > main.given
 printf '# hello\n\nIt says "Hello, Ana" to Ana.\n' > hello.given
 
+"$given" --version 2>/dev/null | grep -q '^given [0-9]' || { echo "NOT RIGHT: --version says nothing that a script can read"; exit 1; }
 run 1 build; said "This isn't clear enough"; grep -q 'nice and stuff' main.given || no "it changed a file without asking"
 step "it says what isn't clear, and changes nothing without a yes"
 
