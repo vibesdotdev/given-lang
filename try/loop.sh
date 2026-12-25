@@ -18,7 +18,11 @@ printf '# hello\n\nIt says "Hello, Ana" to Ana.\n' > hello.given
 run 1 build; said "This isn't clear enough"; grep -q 'nice and stuff' main.given || no "it changed a file without asking"
 step "it says what isn't clear, and changes nothing without a yes"
 
+GIVEN_AI='echo "API Error: too many questions"; exit 1' run 1 build --yes; said "ended with an error: API Error"
+step "what an AI says about its own trouble is no answer"
+
 run 0 build --yes
+said "greets  (main.given:3"
 said "Done. The app does what all 2 checks say."; said "that it is quick"; said "friendly"; said "nothing much"; said "said yes to that too"
 grep -q 'Who are you' main.given || no "the clearer sentence isn't in the file"
 [ "$(out/hello Ana)" = "Hello, Ana" ] || no "the app does something else"
@@ -30,8 +34,9 @@ run 0 build --yes; asked ""
 step "building again asks nothing"
 
 run 0 check ./hello.given --yes; said "Trying 1 check."
+TRY_SHAKY="$at/shaky" GIVEN_PASS=TRY_SHAKY run 0 check --yes; said "went wrong once"; said "Ana is greeted"
 run 1 check nothing.given --yes; said "No check comes from nothing.given"
-step "one file can be checked on its own"
+step "one file can be checked on its own, and what fails only once is said"
 
 echo 'echo Hi' > out/say.sh
 run 1 check --yes; said "it said Hi"

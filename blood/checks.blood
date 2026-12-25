@@ -27,6 +27,7 @@ The steps:
 - They speak of what a user sees and never of how it is made: a button is found by what is on it, a field by its label.
 - Keep them few and general. Looking at something is as important as doing something: that it is there, that it is not there, that it has changed, in which order it is, that an answer has exactly this in it and that it doesn't have something else in it.
 - Several users can take part in one check, each apart from the others, with "who" in a step.
+- There is a way to do several things at the very same moment, and to look at what came out of all of them.
 - "{n}" in any text is a short word that is different for every check, and the same all through one. There is a way to keep something from an answer for later steps, and a way to do some steps several times.
 - What takes a moment is waited for, up to 5 seconds, and not looked for once.
 - When the app is something that keeps running, there is a step that stops it and starts it again with all that it saved: the tester runs `sh "$GIVEN_RESTART"`, which ends when the app can be used again. Checks with that step are tried one at a time, after all others are done, because the others use the same app.
@@ -34,7 +35,7 @@ The steps:
 How the tester is run:
 - With sh, from its own folder. Use what the spec says under "runs.checking". Where that says nothing, use what is on this computer, see below, with as little to install as you can.
 - $GIVEN_CHECKS is the path of a file: { "places": [{ "name", "at", "is" }], "opens": "the place that people start with", "checks": [{ "id", "says", "steps" }] }. Everything has been started and is ready.
-- It writes a file at the path $GIVEN_RESULTS: { "results": [{ "id": "of the check", "ok": true or false, "step": the step that went wrong, "why": "what was expected and what was there instead, exactly", "seen": "what the user saw last, up to 2000 letters", "shot": "the name of a picture of it, saved next to that file, when there is something to see", "unusable": true when the step can't be understood }] }. Every check is in it, also when something unexpected happens.
+- It writes a file at the path $GIVEN_RESULTS: { "results": [{ "id": "of the check", "ok": true or false, "step": the step that went wrong, "why": "what was expected and what was there instead, exactly", "seen": "what the user saw last, up to 2000 letters", "shot": "the name of a picture of it, saved next to that file, when there is something to see", "unusable": true when the step can't be understood, "broken": true when it was the tester itself that went wrong, such as a mistake in its code, and not the app }] }. Every check is in it, also when something unexpected happens.
 - About 6 checks run at the same time. One that takes more than 2 minutes has failed.
 - When $GIVEN_NOTHING is set, the app was not started. The tester then puts something in its place first, at the same places, that says yes to everything and does nothing: right as far as anybody can tell who doesn't look at what comes back. Then it tries the checks as always. This shows which checks can't fail.
 
@@ -56,6 +57,7 @@ Rules:
 - Get things ready in the quickest way there is, and use the app the way its users do for what the check is about.
 - To see that something was not changed, look at it as whoever owns it.
 - What is written in "from" is the sentence that would not be true if the check failed.
+- What is saved is also tried by many at the very same moment, where the spec says what has to come out.
 - What is saved has to be there after the app was stopped and started again. When there is a step for that, one check for each kind of thing that is saved is enough.
 - A few good checks that each show one thing. No two that show the same.
 - Under "cannot": what can't be tried like this, such as what is in the logs, what happens after 30 days, or what is only so in production. Leave out what only a person can judge, and what the spec has under runs.code: that is run on the code itself."##

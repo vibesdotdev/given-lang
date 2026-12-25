@@ -45,7 +45,7 @@ fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Proce
             if !is_held(".")? { running(".", plan, true)?.stop()? }
             tell("Stopped. Nothing that it saved was touched."); 0
         }
-        "check" => { let s = loaded(".")?; s.only(words)?; hold(".")?; if !s.allowed(how)? { return 1 }; let r = running(".", s.plan.v, true)?; let code = try { check_app(s, mut r)? } catch { e => { r.stop()?; fail e } }; r.stop()?; code }
+        "check" => { let s = loaded(".")?; s.only(words)?; hold(".")?; if !s.allowed(how)? { return 1 }; let r = running(".", s.plan.v, true)?; let code = try { check_app(mut s, mut r)? } catch { e => { r.stop()?; fail e } }; r.stop()?; code }
         "ai" => {
             if words.len() < 2 { let now = ai_for(".").command; tell(if now.is_empty() { NO_AI } else { now }); return 0 }
             std.sys.Fs.make_dir_all(folder(ai_file()))?
@@ -56,13 +56,7 @@ fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Proce
         _ => { tell(USAGE); if among(words[0], "help --help -h") { 0 } else { 2 } }
     }
 }
-fn loaded(root: str) -> State needs { std.sys.Fs } fails { Stopped } {
-    let spec = json_in(std.sys.Fs.read_text("$root/given.spec.json") ?? "") ?? { fail Stopped { why: NOTHING_YET } }
-    let plan = remembered(root, "plan.json") ?? { fail Stopped { why: NOTHING_YET } }
-    let c = json_in(std.sys.Fs.read_text("$root/checks/checks.json") ?? "") ?? { fail Stopped { why: NOTHING_YET } }
-    let tester = loaded_tester(root) ?? { fail Stopped { why: NOTHING_YET } }
-    State { root: root.clone(), spec, tester, plan: Plan { v: plan, shared: files_in(std.sys.Fs.read_text("$root/.given/shared.txt") ?? "") }, checks: list(c, "checks"), cannot: list(c, "cannot"), files: [], wrote: map_of(remembered(root, "wrote.json")), pieces: map_of(remembered(root, "pieces.json")), wanted: [] }
-}
+fn loaded(root: str) -> State needs { std.sys.Fs } fails { Stopped } { saved(root) ?? { fail Stopped { why: NOTHING_YET } } }
 /// What the AI wanted for a file that a person had changed. Without that, the file is the AI's again, as it is.
 fn State.take(mut s: State, file: str) needs { std.sys.Fs, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     let path = if file.starts_with("out/") { cut(file, 4, file.len()) } else { file.clone() }
@@ -94,13 +88,13 @@ fn run_app(s: State, mut r: Running) -> u8 needs { std.sys.Env, std.sys.Fs, std.
     if !list(s.plan.v, "start").is_empty() { tell("To stop it: given stop") }
     0
 }
-fn check_app(s: State, mut r: Running) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Net } fails { Stopped, std.sys.IoError } {
+fn check_app(mut s: State, mut r: Running) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Net } fails { Stopped, std.sys.IoError } {
     let bad = r.start()?
     if !bad.is_empty() { fail Stopped { why: bad } }
     tell("Trying ${counted(s.checks.len(), "check")}.")
     let left = r.passes()?
     let v = try { r.check(s.tester, s.checks, false)? } catch { NoTester { why } => fail Stopped { why: "The tester doesn't work: $why" }, e => { fail e } }
-    left.append_move(list(v, "results").filter { x => text(x, "ok") != "true" })
+    left.append_move(s.again(r, list(v, "results").filter { x => text(x, "ok") != "true" }))
     let code = s.report(left, 0, 0)?
     let late = behind(s.root)?
     if late.is_empty() { return code }

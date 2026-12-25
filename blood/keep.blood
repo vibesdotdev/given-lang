@@ -2,14 +2,13 @@ namespace given
 
 // Every build that came out right is kept whole: the Given, the spec, the checks and the code. So trying something is never a risk.
 
-const STATE: str = "plan.json shared.txt tester.txt given.json wrote.json pieces.json"
 
 /// Everything that makes up the app as it is now, by its path.
 priv fn State.everything(s: State) -> Map<str, str> needs { std.sys.Fs } {
-    let paths: Vec<str> = ["given.spec.json", "checks/tester.json", "checks/checks.json"]
+    let paths: Vec<str> = ["given.spec.json", "checks/tester.json", ".given/plan.json", ".given/shared", ".given/tester"]
     for f in read_all(s.root, "main.given") ?? s.files { paths.push(f.path.clone()) }
     for f in s.tester.files { paths.push("checks/tester/${f.path}") }
-    for n in STATE.split(" ") { paths.push(".given/$n") }
+    for d in ["checks/pieces", ".given/made", ".given/wrote", ".given/from", ".given/failed"] { for p in paths_in("${s.root}/$d", "") { paths.push("$d/$p") } }
     for f in s.code() { paths.push("out/${f.path}") }
     let out = Map.new<str, str>()
     for p in paths { out.insert(p.clone(), std.sys.Fs.read_text("${s.root}/$p") ?? continue) }
@@ -28,7 +27,7 @@ fn State.keep(s: State) -> u64 needs { std.sys.Fs } fails { std.sys.IoError } {
 /// Which files of the app are different between two of them, in a few words.
 priv fn between(a: Map<str, str>, b: Map<str, str>) -> Vec<str> {
     let out: Vec<str> = []
-    b.for_each { k, v => if k.ends_with(".given") && (a.lookup(k) ?? "") != v { out.push(k.clone()) } }
+    b.for_each { k, v => if k.ends_with(".given") && !k.starts_with(".given/") && (a.lookup(k) ?? "") != v { out.push(k.clone()) } }
     out
 }
 priv fn State.of(s: State, n: u64) -> Map<str, str> needs { std.sys.Fs } { map_of(json_in(std.sys.Fs.read_text("${s.root}/.given/kept/$n") ?? "")) }
@@ -49,7 +48,7 @@ fn State.back(s: State, n: u64) needs { std.sys.Fs, std.sys.Stdio } fails { Stop
     let then = s.of(n)
     let now = s.keep()?
     let first = s.everything()
-    first.for_each { k, _v => if k.starts_with("out/") && !then.contains(k) { try { std.sys.Fs.remove("${s.root}/$k")? } catch { _ => {} } } }
+    first.for_each { k, _v => if !k.ends_with(".given") && !then.contains(k) || k.starts_with(".given/") && !then.contains(k) { try { std.sys.Fs.remove("${s.root}/$k")? } catch { _ => {} } } }
     let paths: Vec<str> = []
     then.for_each { k, _v => paths.push(k.clone()) }
     for p in paths { std.sys.Fs.make_dir_all(folder("${s.root}/$p"))?; std.sys.write_text("${s.root}/$p", then.lookup(p) ?? continue)? }

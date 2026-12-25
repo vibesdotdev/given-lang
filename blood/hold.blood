@@ -13,7 +13,10 @@ const WAIT: str = r##"
 given=$PPID
 program=$(cat .given/program)
 while kill -0 "$given" 2>/dev/null; do sleep 1; done
-if [ "$(cat .given/by)" = "$given" ] && [ -s .given/checking/pids ]; then exec "$program" stop; fi
+[ "$(cat .given/by)" = "$given" ] || exit 0
+for asked in $(cat .given/asking 2>/dev/null); do kill -TERM "-$asked" 2>/dev/null; done
+: > .given/asking
+if [ -s .given/checking/pids ]; then exec "$program" stop; fi
 "##
 const HELD: str = r##"ps -o args= -p "$(cat by)" 2>/dev/null | grep -Eq ' (build|check|change|back)( |$)'"##
 

@@ -67,7 +67,9 @@ The same words always make the same spec. It is kept, so what didn't change isn'
 ## 4. Given checks the code against the spec
 
 - The checks come from the spec, and are made before the code. Whoever writes the code can't change them, and whoever writes them doesn't see the code.
-- A check has to be able to fail. Each one is first tried on an app that says yes to everything and does nothing. One that passes there doesn't count.
+- A check has to be able to fail. Each one is first tried on an app that says yes to everything and does nothing. One that passes there doesn't count. That is shown again whenever the check, or what tries it, is different. A tester that goes wrong itself shows nothing.
+- What nobody checks is said: a sentence without a check is in the list of what wasn't checked. So is a check that failed once and was right the second time.
+- Checks stay. When your Given changes, only what it makes wrong is written again, so a colleague can read what is different.
 - The app is really started and used from outside, the way it will be used. So a check doesn't care what something is made with.
 - What uses it is a small program, the tester. An AI writes it for this app, with the tools that your Given names, or with what is on your computer. It doesn't see the code either. It gets the checks as data and answers with what it found, so one tester can be swapped for another.
 - The code itself can have to pass something too: a type check, a linter, tests that somebody wrote. You say it in your Given, the layout has a command for it, and Given only looks at whether that ended well. Without you saying so, there is none.

@@ -42,6 +42,7 @@ const SPEC_HOW: str = r##"Turn these files into one spec, as JSON of this shape:
 Rules:
 - Every line of the files that says something is in a "from" somewhere. The files have line numbers for that.
 - Say what the files say. What they leave open and a builder has to know, you choose: whatever most people would expect, and safe. List those in "chosen", only the ones the author might have wanted otherwise, the ones that matter most first, in words the author would use.
+- For whatever saves something, "has_to" says that nothing is lost or mixed up when it is used several times at the same moment, "from" the line that says that it is saved, and what comes out then when only one of them can be right.
 - What can't be undone or would be lost is never a detail. Unless the files say otherwise, what people save is kept where it stays when a program, a browser or an address changes. Where it is kept, and what would make it disappear, is always the first in "chosen" when the files don't say it.
 - Everything the app is made with, run with and tried with is the author's choice, so take it from the files. Where they say nothing, leave that part of "runs" empty: whoever sets it up chooses then.
 - No real secret is ever in the spec.

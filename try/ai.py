@@ -41,12 +41,14 @@ for c in run["checks"]:
     for s in c["steps"]:
         got = "yes" if os.environ.get("GIVEN_NOTHING") else subprocess.run([at] + s["run"], capture_output=True, text=True).stdout.strip()
         if s.get("prints") is not None and got != s["prints"]: r = {"id": c["id"], "ok": False, "step": s, "why": f"it said {got}"}; break
+    shaky = os.environ.get("TRY_SHAKY")
+    if shaky and not os.path.exists(shaky): open(shaky, "w"); r = {"id": c["id"], "ok": False, "why": "only this once"}
     out.append(r)
 if not os.environ.get("GIVEN_NOTHING"):
     subprocess.run(["sh", os.environ["GIVEN_RESTART"]], check=True)
-    if open(os.environ["GIVEN_DATA"] + "/starts").read().count("started") != 2: raise SystemExit("it wasn't started again with what was saved")
+    if open(os.environ["GIVEN_DATA"] + "/starts").read().count("started") < 2: raise SystemExit("it wasn't started again with what was saved")
 json.dump({"results": out}, open(os.environ["GIVEN_RESULTS"], "w"))
-''' if works else 'raise SystemExit("the tester has a mistake")\n'
+''' if works else 'import json, os\nids = [c["id"] for c in json.load(open(os.environ["GIVEN_CHECKS"]))["checks"]]\njson.dump({"results": [{"id": i, "ok": False, "broken": True, "why": "a mistake in the tester"} for i in ids]}, open(os.environ["GIVEN_RESULTS"], "w"))\n'
     out('=== FILE tester.json\n' + json.dumps({"setup": [], "run": "python3 tester.py", "steps": '{"run": ["Ana"], "prints": "Hello, Ana"}'}) + '\n=== FILE tester.py\n' + code + '=== END')
 if "Somebody says that these checks are wrong" in asked:
     note("judge")

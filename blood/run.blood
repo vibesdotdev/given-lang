@@ -249,6 +249,10 @@ fn Running.check(r: Running, t: Tester, checks: Vec<std.json.Value>, nothing: bo
     let v = json_in(std.sys.Fs.read_text("$dir/results.json") ?? "") ?? { fail NoTester { why: "It wrote no results that can be read. It said:\n${last(x.said, 5000)}" } }
     let got = list(v, "results").map { q => text(q, "id") }
     for c in checks { if !got.contains(text(c, "id")) { fail NoTester { why: "The check ${text(c, "id")} isn't in the results. It said:\n${last(x.said, 5000)}" } } }
+    // A tester that goes wrong shows nothing, neither that something is right nor that a check can fail.
+    let results = list(v, "results")
+    for q in results { if text(q, "broken") == "true" { fail NoTester { why: "The tester itself went wrong at the check ${text(q, "id")}: ${text(q, "why")}\nThe step: ${text(q, "step")}" } } }
+    if nothing && results.len() > 5 && !(results.any { q => text(q, "ok") == "true" || text(q, "why") != text(results[0], "why") }) { fail NoTester { why: "With GIVEN_NOTHING set, every check went wrong for the same reason, so it is the tester and not what they look at: ${text(results[0], "why")}" } }
     v
 }
 @derive(Show)
