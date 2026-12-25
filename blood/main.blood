@@ -7,6 +7,8 @@ given check    try it again, without changing anything
                or only what some files say: given check server/add-todo.given
 
 given change   say what should be different, like: given change 'done to-dos go to the bottom'
+given read     in the folder of an app that is there already: write down what it does. Your code stays as it is
+               or only for a part of it: given read src
 given take     take what the AI wants for a file that you changed by hand, like: given take out/server.ts
 given back     the builds that came out right, and going back to one
 
@@ -41,11 +43,12 @@ fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Proce
             let said_all = std.text.join(said, " ")
             if change(".", cut(said_all, 7, said_all.len()), at, how)? { build(".", how)? } else { 1 }
         }
+        "read" => read(".", words.filter { w => w != "--yes" }.slice(1, words.filter { w => w != "--yes" }.len()).map { w => std.path.normalize(w) }, how)?
         "back" => { let s = loaded(".")?; if words.len() < 2 { s.list_kept() } else { hold(".")?; s.back(std.num.parse_u64(words[1]) ?? 0)? }; 0 }
         "run" => { let s = loaded(".")?; if !s.allowed(how)? { return 1 }; let r = running(".", s.plan.v, false)?; run_app(s, mut r)? }
         // For the tester, which can't do this itself.
         "restart" => { let bad = restart(".", remembered(".", "plan.json") ?? { fail Stopped { why: NOTHING_YET } })?; if bad.is_empty() { 0 } else { tell(bad); 1 } }
-        "take" => { if words.len() < 2 { tell("Which file? Like: given take out/server.ts"); return 2 }; hold(".")?; let s = loaded(".")?; s.take(words[1])?; 0 }
+        "take" => { if words.len() < 2 { tell("Which file? Like: given take ${called(".", "server.ts")}"); return 2 }; hold(".")?; let s = loaded(".")?; for w in words.slice(1, words.len()) { s.take(w)? }; 0 }
         "stop" => {
             let plan = remembered(".", "plan.json") ?? { fail Stopped { why: NOTHING_YET } }
             running(".", plan, false)?.stop()?
@@ -67,11 +70,13 @@ fn command(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Proce
 fn loaded(root: str) -> State needs { std.sys.Fs } fails { Stopped } { saved(root) ?? { fail Stopped { why: NOTHING_YET } } }
 /// What the AI wanted for a file that a person had changed. Without that, the file is the AI's again, as it is.
 fn State.take(mut s: State, file: str) needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
-    let path = if file.starts_with("out/") { cut(file, 4, file.len()) } else { file.clone() }
-    let now = std.sys.Fs.read_text("${s.root}/out/$path") ?? { fail Stopped { why: "There is no out/$path." } }
+    let path = if file.starts_with("out/") && !is_theirs(s.root) { cut(file, 4, file.len()) } else { file.clone() }
+    let name = called(s.root, path)
+    let at = "${code_in(s.root)}/$path"
     let wants = "${s.root}/.given/wanted/$path"
-    if std.sys.Fs.exists(wants)? { now = std.sys.Fs.read_text(wants) ?? now; std.sys.write_text("${s.root}/out/$path", now)?; std.sys.Fs.remove(wants)?; tell("out/$path is now what the AI wanted. To see if that is right: given check") }
-    else { tell("From now on, out/$path can be changed by the AI again. Now it stays as it is.") }
+    let now = std.sys.Fs.read_text(at) ?? { fail Stopped { why: "There is no $name." } }
+    if std.sys.Fs.exists(wants)? { now = std.sys.Fs.read_text(wants) ?? now; std.sys.write_text(at, now)?; std.sys.Fs.remove(wants)?; tell("$name is now what the AI wanted. To see if that is right: given check") }
+    else { tell("From now on, $name can be changed by the AI again. Now it stays as it is.") }
     s.wrote.insert(path, hash_of(now))
     s.save()?
 }

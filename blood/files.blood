@@ -57,7 +57,8 @@ const NO_MAIN: str = "There is no main.given here. Every app starts with one. Sa
   When I have read one, it goes to another list, with a note and one to five stars.
   It is a page in the browser, only for me.
 
-Save that as main.given, and then: given build"
+Save that as main.given, and then: given build
+When there is an app here already, I can write down what it does: given read"
 /// main.given and everything it leads to, in the order they are linked.
 fn read_all(root: str, main: str) -> Vec<Source> needs { std.sys.Fs } fails { Stopped } {
     let todo: Vec<(str, str)> = [(main.clone(), "")]

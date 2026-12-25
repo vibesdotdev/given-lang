@@ -1,0 +1,366 @@
+namespace given
+
+// "given read": a project that is there already, written down as Given. The code stays where it is and stays the person's. An AI
+// reads it and says in plain words what the app does, and the person sees that before it is written. If it is true is found out
+// the way it always is: the next build makes checks from it, and tries them on the code.
+//
+//   .given/read         that the code here was there first, and which part of it an AI may read
+//   .given/noticed.txt  what looked like a mistake, and what the code doesn't tell
+
+/// As much code as goes in one question, in bytes.
+const MOST: u64 = 150000
+/// A file that is longer than this wasn't written by a person.
+const LONG: u64 = 100000
+
+fn is_theirs(root: str) -> bool needs { std.sys.Fs } { std.sys.Fs.exists("$root/.given/read") ?? false }
+/// Where the code is: in out/, or where it always was.
+fn code_in(root: str) -> str needs { std.sys.Fs } { if is_theirs(root) { root.clone() } else { "$root/out" } }
+/// A file of the code, as a person would call it.
+fn called(root: str, path: str) -> str needs { std.sys.Fs } { if is_theirs(root) { path.clone() } else { "out/$path" } }
+
+/// Every file that belongs to the project, for the shell. What git ignores doesn't.
+const FILES: str = r##"
+if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then git -c core.fsmonitor=false ls-files -z --cached --others --exclude-standard
+elif command -v git >/dev/null; then git init -q --bare "$GIVEN_ASIDE/git" && git --git-dir="$GIVEN_ASIDE/git" --work-tree=. ls-files -z --others --exclude-standard
+else find . -name '.?*' -prune -o -type f -print0; fi"##
+fn paths_here(root: str) -> Vec<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, std.sys.IoError } {
+    // Not in the folder itself, where nothing is written before somebody said yes.
+    let (pid, n) = std.sys.Fs.temp_seed("given")
+    let aside = "${std.sys.temp_dir()}/given-$pid-$n"
+    std.sys.Fs.create_dir_mode(aside, 448)?
+    let x = ran(shell("GIVEN_ASIDE='$aside'\n$FILES", root, .None, 120), "$aside/files")?
+    let all = std.text.from_utf8_lossy(std.sys.Fs.read("$aside/files")?).split("\0")
+    std.sys.Fs.remove_tree(aside)?
+    if !x.ok { fail Stopped { why: "I can't find out which files are here. This was said:\n${last(x.said, 600)}" } }
+    let out: Vec<str> = []
+    let seen = Set.new<str>()
+    for p in all {
+        let path = if p.starts_with("./") { cut(p, 2, p.len()) } else { p.clone() }
+        if path.is_empty() || is_givens(path) || !(std.sys.Fs.exists("$root/$path") ?? false) { continue }
+        if seen.insert(path.clone()) { out.push(path) }
+    }
+    out
+}
+/// What Given keeps in the folder of a project, and what no AI may change in one.
+fn is_givens(path: str) -> bool { let p = std.text.ascii_lower_str(path); p.ends_with(".given") || p == "given.spec.json" || p.starts_with("checks/") || p.starts_with(".given/") || p.starts_with(".git/") }
+
+/// The files that an AI may read, and what it doesn't get to see: for each file the kind of reason, and each line that is hidden.
+struct Readable { files: Vec<Source>, left: Vec<(str, str)>, hidden: Vec<str> }
+const SECRET: str = "They look like secrets"
+fn readable(root: str) -> Readable needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, std.sys.IoError } { readable_in(root, (std.sys.Fs.read_text("$root/.given/read") ?? "").split("\n").filter { l => !l.is_empty() })? }
+fn readable_in(root: str, only: Vec<str>) -> Readable needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, std.sys.IoError } {
+    let out = Readable { files: [], left: [], hidden: [] }
+    for p in paths_here(root)? {
+        if !is_among(p, only) { continue }
+        match may_read(root, p) {
+            .Yes { text, hidden } => { for n in hidden { out.hidden.push("$p:$n") }; out.files.push(Source { path: p.clone(), text }) }
+            .No { why } => out.left.push((why, p.clone()))
+        }
+    }
+    out
+}
+priv fn is_among(path: str, only: Vec<str>) -> bool { only.is_empty() || (only.any { o => o == "." || path == o || path.starts_with("$o/") }) }
+enum May { Yes { text: str, hidden: Vec<u64> }, No { why: str } }
+fn may_read(root: str, path: str) -> May needs { std.sys.Fs } {
+    if is_secret_name(path) { return .No { why: SECRET } }
+    let at = std.sys.Fs.stat("$root/$path") ?? { return .No { why: "They can't be read" } }
+    if at.kind != .File { return .No { why: "They are links or projects of their own" } }
+    if at.len > LONG { return .No { why: "They are too long to be written by hand" } }
+    let text = std.sys.Fs.read_text("$root/$path") ?? { return .No { why: "They are no text" } }
+    if text.contains("\0") { return .No { why: "They are no text" } }
+    if text.contains("PRIVATE KEY-----") { return .No { why: SECRET } }
+    let hidden: Vec<u64> = []
+    let lines = text.split("\n")
+    for i in 0..lines.len() {
+        if lines[i].len() > 5000 { return .No { why: "They are too long to be written by hand" } }
+        if is_secret(lines[i]) { hidden.push(i + 1); lines[i] = hides(i + 1) }
+    }
+    .Yes { text: std.text.join(lines, "\n"), hidden }
+}
+const HIDES: str = "(Given hides this line, because it looks like a secret: "
+priv fn hides(n: u64) -> str { "$HIDES$n)" }
+/// A file from an AI that never saw some lines of it, with those lines as they are in `now`.
+fn with_hidden(text: str, now: str) -> str {
+    if !text.contains(HIDES) { return text.clone() }
+    let was = now.split("\n")
+    std.text.join(text.split("\n").map { l =>
+        let i = l.find(HIDES) ?? { return l.clone() }
+        let to = l.find_from(")", i + HIDES.len()) ?? { return l.clone() }
+        let n = std.num.parse_u64(cut(l, i + HIDES.len(), to)) ?? 0
+        if n == 0 || n > was.len() { l.clone() } else { was[n - 1].clone() }
+    }, "\n")
+}
+
+/// By its name: a file that is there to hold a secret.
+fn is_secret_name(path: str) -> bool {
+    let name = std.text.ascii_lower_str(path)
+    name = cut(name, if name.contains("/") { folder(name).len() + 1 } else { 0 }, name.len())
+    if name.starts_with(".env") || name.starts_with("id_rsa") || name.starts_with("id_ed25519") || name.starts_with("id_ecdsa") || among(name, ".netrc .pgpass .htpasswd") { return true }
+    let i = std.text.rfind(name, ".") ?? { return among(name, "secret secrets credentials passwords") }
+    let (stem, end) = (cut(name, 0, i), cut(name, i + 1, name.len()))
+    among(end, "env pem key p12 pfx jks keystore kdbx ppk") || among(end, "json yml yaml toml ini txt conf cfg xml properties csv") && among(stem, "secret secrets credential credentials password passwords token tokens")
+}
+const KEYWORDS: str = "secret password passwd token apikey api_key api-key private_key access_key credential auth"
+/// A line that has something like a password or a key written in it. Rather one line too many than one too few.
+fn is_secret(line: str) -> bool {
+    let low = std.text.ascii_lower_str(line)
+    let named = false
+    for k in KEYWORDS.split(" ") {
+        let at = low.find(k) ?? continue
+        named = true
+        if is_said(cut(line, at + k.len(), line.len())) { return true }
+    }
+    // https://name:password@somewhere
+    if low.contains("://") {
+        let rest = cut(line, (low.find("://") ?? 0) + 3, line.len())
+        let to = rest.find("@") ?? 0
+        if to > 0 {
+            let who = cut(rest, 0, to)
+            if who.contains(":") && !(who.contains("/") || who.contains("$") || who.contains("{") || who.contains(" ") || who.contains("<")) { return true }
+        }
+    }
+    // A long run of letters and digits in no order that a person would give them.
+    let (len, digits, small, big): (u64, u64, u64, u64) = (0, 0, 0, 0)
+    for c in std.bytes.of_str("$line ") {
+        if c >= '0' && c <= '9' { digits += 1; len += 1 }
+        else if c >= 'a' && c <= 'z' { small += 1; len += 1 }
+        else if c >= 'A' && c <= 'Z' { big += 1; len += 1 }
+        else if c == '_' || c == '-' || named && (c == '+' || c == '/' || c == '=') { len += 1 }
+        else {
+            if named && len >= 20 && digits >= 3 && small + big > 0 || len >= 24 && len <= 200 && digits >= 4 && small >= 2 && big >= 2 { return true }
+            len = 0; digits = 0; small = 0; big = 0
+        }
+    }
+    false
+}
+/// What comes after a word such as "password": is it a value, like in  = "hunter2"  ?
+priv fn is_said(after: str) -> bool {
+    let b = std.bytes.of_str(after)
+    let i: u64 = 0
+    while i < b.len() && (b[i] == '"' || b[i] == '\'' || b[i] == ' ') { i += 1 }
+    if i >= b.len() || b[i] != ':' && b[i] != '=' { return false }
+    i += 1
+    while i < b.len() && b[i] == ' ' { i += 1 }
+    let quote = i < b.len() && (b[i] == '"' || b[i] == '\'')
+    if quote { i += 1 }
+    let from = i
+    let digit = false
+    while i < b.len() && b[i] > ' ' && b[i] != '"' && b[i] != '\'' {
+        if b[i] >= '0' && b[i] <= '9' { digit = true }
+        // A call or something looked up is no value.
+        if !quote && (b[i] == '(' || b[i] == '[' || b[i] == '$' || b[i] == '.') { return false }
+        i += 1
+    }
+    digit && i - from >= 6 && (quote || cut(after, i, after.len()).trim().is_empty())
+}
+
+const NOTES_SYSTEM: str = "You read code and say what the app does for whoever uses it, exactly and in plain words. You never guess, and say so when you can't tell."
+const NOTES_HOW: str = r##"Below is a part of an app. Somebody else needs to know what the app does, and gets to see only your notes. Note under the path of each file what in it matters to them:
+
+- What somebody who uses the app sees or gets, and every rule, limit, number, order and refusal, with the words that are shown to the letter.
+- How it is used from outside, to the letter: addresses, commands, options, fields with their types, status codes, names on buttons and fields, names that other files use.
+- What is saved, and where. How it is set up, configured, started and tried, and with which languages and tools.
+- What looks like a mistake, with the line, and why. What nobody can tell from the code, such as why something is so.
+
+Leave out how the code does it. A file that says nothing about any of this gets one line. All notes together are at most a fifth as long as what you read."##
+
+/// All code that an AI may read, or notes about it when it is too much for one question.
+fn told(r: Readable, mut ai: Ai) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+    let parts = r.files.map { f => "=== FILE ${f.path}\n${f.text}\n" }
+    if size(parts) <= MOST { return "This is all its code:\n${std.text.join(parts, "")}=== END" }
+    for _i in 0..4 {
+        let qs: Vec<Question> = []
+        for some in bundled(parts) { qs.push(Question { to: "part ${qs.len() + 1} of the code", system: NOTES_SYSTEM.clone(), asks: "$NOTES_HOW\n\n$some=== END" }) }
+        tell("Reading the code, in ${counted(qs.len(), "part")}.")
+        parts = ai.ask_all(qs)?.map { a => "$a\n\n" }
+        if size(parts) <= MOST { return "These are its files:\n${std.text.join(r.files.map { f => f.path.clone() }, "\n")}\n\nIt is too much to read at once, so these are notes that somebody made who read them:\n\n${std.text.join(parts, "")}" }
+    }
+    fail Stopped { why: "This is too much code for me to read at once. Read a part of it, like: given read src" }
+}
+fn size(parts: Vec<str>) -> u64 { let n: u64 = 0; for p in parts { n += p.len() }; n }
+/// As few as possible, each small enough for one question.
+fn bundled(parts: Vec<str>) -> Vec<str> {
+    let out: Vec<str> = []
+    for p in parts {
+        let i = out.len()
+        if i > 0 && out[i - 1].len() + p.len() <= MOST { out[i - 1].push(p) } else { out.push(p.clone()) }
+    }
+    out
+}
+
+const READ_SYSTEM: str = "You write Given: files in plain language in which somebody says what their app does and what has to hold. You write what a person who uses the app would recognise, in the short, ordinary sentences of a person and not of a manual. You never make anything up."
+const READ_HOW: str = r##"Below is an app that exists. Write the Given files for it, as if the person whose app it is had written down what they want before it was built. Other programmers, who never see the code, will write checks from these files, and the checks are tried on the code. So every sentence has to be true, and exact enough to be tried.
+
+What a file looks like, from another app:
+
+# Lending a book
+
+Anybody can take a book that is on the shelf. They write down their name, and the book is gone from the shelf for everybody.
+Nobody can have more than three at a time. Then it says "Bring one back first."
+
+For example, when Ana has three books and takes a fourth, she sees "Bring one back first.", and the book stays on the shelf.
+
+How to write them:
+- main.given comes first. It says in a few sentences what the app is and who it is for, what it is made with and how it runs, what holds for all of it, and links to a file for each piece, written like ./lending.given inside a sentence. A piece is what a person would call one: a page, a command, an address that others use, a feature. A small app has only a few, and a very small one needs only main.given.
+- The other files are next to main.given when they are few, and otherwise in folders with names that a person gets. Every one is linked from main.given or from a file that is. A link is a path from the file that it is in, and begins with ./ or ../.
+- Say what somebody sees, does and gets, and what has to hold: the limits, the order, what is refused and with which words. Quote words that are shown to the letter. Give a "For example, …" with real values where a sentence alone could be misread; work out from the code what really comes out.
+- Don't say how the code does it. No names of functions, classes, variables, tables or files of code, unless somebody who uses the app needs them. For an app that other programs use, its addresses, fields and status codes are what they need.
+- Languages, frameworks, databases and tools are somebody's choice, so say them in a sentence. When the project has tests or something else that the code has to pass, say so with the command, like: The code passes its own tests, with `make test`.
+- One sentence says one thing. Say each thing once, in the file where one would look for it. Leave out what goes without saying.
+- Write in the language that the project's own explanations are in.
+
+What you must not do:
+- Don't write down as wanted what looks like a mistake: a case that is forgotten, a limit that is off by one, words that say something else than what happens, a file that disagrees with another. It goes under "mistakes". When the project itself says what was meant, in its explanations, its messages or its tests, then the Given says that, and the check will show the difference. When it doesn't, the Given says nothing about it.
+- Don't guess why something is so, or whether it is meant. If it matters, it goes under "asks". No more than the few that count.
+
+Answer with the files, whole, with nothing around them and no Markdown fences, and noticed.json as the last one:
+
+=== FILE main.given
+its text
+=== FILE lending.given
+its text
+=== FILE noticed.json
+{ "mistakes": [{ "says": "what happens now, and why that looks wrong, in plain words", "at": "path/of/the/code:line" }],
+  "asks": [{ "question": "one short, plain question that only the person can answer", "at": "path/of/the/code:line, or empty" }] }
+=== END"##
+
+/// Everything that is wrong with new Given files, for whoever wrote them.
+fn wrong_with_new(root: str, files: Vec<Source>) -> Vec<str> needs { std.sys.Fs } {
+    let out: Vec<str> = []
+    if !(files.any { f => f.path == "main.given" }) { return ["There is no main.given."] }
+    let reached: Vec<str> = ["main.given"]
+    let i: u64 = 0
+    while i < reached.len() {
+        let path = reached[i].clone()
+        i += 1
+        for f in files { if f.path == path { for l in links_in(f) {
+            if !(files.any { x => x.path == l }) { out.push("$path links to $l, and there is no such file.") } else if !reached.contains(l) { reached.push(l.clone()) }
+        } } }
+    }
+    let seen: Vec<str> = []
+    for f in files {
+        if !safe_path(f.path) || !f.path.ends_with(".given") { out.push("\"${f.path}\" can't be the path of a Given file."); continue }
+        if seen.contains(f.path) { out.push("${f.path} is there twice.") }
+        seen.push(f.path.clone())
+        if std.sys.Fs.exists("$root/${f.path}") ?? true { out.push("${f.path} is in the project already, so give yours another name.") }
+        if !reached.contains(f.path) { out.push("Nothing links to ${f.path}.") }
+        if f.sentences().is_empty() { out.push("${f.path} says nothing.") }
+        if f.text.contains(HIDES) { out.push("${f.path} has a line that is hidden because it looks like a secret. Leave it out.") }
+    }
+    out
+}
+
+/// Which files go to the AI and which don't, for whoever's code it is.
+priv fn Readable.shown(r: Readable) needs { std.sys.Env, std.sys.Stdio } {
+    let folders = Map.new<str, str>()
+    for f in r.files {
+        let d = folder(f.path)
+        let name = if d.is_empty() || d == "." { f.path.clone() } else { cut(f.path, d.len() + 1, f.path.len()) }
+        let known = folders.lookup(d)
+        folders.insert(d, if known is .Some(k) { "$k, $name" } else { name })
+    }
+    let all: Vec<str> = []
+    folders.for_each { d, names => all.push(if d.is_empty() || d == "." { "  $names" } else { "  $d/: $names" }) }
+    let parts = r.files.map { f => f.text.clone() }
+    tell("To say what this app does, your AI has to read its code. It would get ${counted(r.files.len(), "file")}, about ${size(parts) / 1000 + 1} KB:\n${std.text.join(all, "\n")}")
+    let why: Vec<str> = []
+    for l in r.left { if !why.contains(l.0) { why.push(l.0.clone()) } }
+    let not: Vec<str> = why.map { w =>
+        let mine = r.left.filter { l => l.0 == w }.map { l => l.1.clone() }
+        "  $w: ${std.text.join(if mine.len() > 12 && w != SECRET { mine.slice(0, 10) } else { mine.clone() }, ", ")}${if mine.len() > 12 && w != SECRET { " and ${mine.len() - 10} more" } else { "" }}"
+    }
+    if !r.hidden.is_empty() { not.push("  Single lines that look like secrets: ${std.text.join(r.hidden, ", ")}") }
+    tell("\nIt doesn't get what git ignores${if not.is_empty() { "." } else { ", nor these:\n${std.text.join(not, "\n")}" }}\nI can't know every secret, so have a look.")
+}
+
+fn read(root: str, only: Vec<str>, how: How) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock } fails { Stopped, std.sys.IoError } {
+    if std.sys.Fs.exists("$root/main.given")? { fail Stopped { why: "There is a main.given here already, and I don't write over it. To say what should be different: given change 'what you want'" } }
+    if std.sys.Fs.exists("$root/checks")? { fail Stopped { why: "This project has something called checks already, and that is where Given keeps its checks. Give yours another name first." } }
+    let ai = ai_for(root)
+    if ai.command.is_empty() { fail Stopped { why: NO_AI } }
+    let r = readable_in(root, only)?
+    if r.files.is_empty() { fail Stopped { why: "There is no code here that I can read. For an app that is still to be made, start with a main.given." } }
+    r.shown()
+    if !how.yes && !agreed("Shall your AI read them?", "other")? { fail Stopped { why: "Nothing was read, and nothing was written. To let it read only a part: given read src" } }
+    hold(root)?
+    own_folder(root)?
+    let q = Question { to: "what the app does", system: READ_SYSTEM.clone(), asks: "$READ_HOW\n\n${told(r, mut ai)?}" }
+    tell("Writing down what it does.")
+    for _i in 0..3 {
+        let said = ai.ask(q)?
+        let files: Vec<Source> = []
+        let noticed: std.json.Value = .Null
+        for f in files_in(said) { if f.path == "noticed.json" { noticed = json_in(f.text) ?? .Null } else { files.push(Source { path: f.path.clone(), text: "${f.text.trim()}\n" }) } }
+        let wrong = wrong_with_new(root, files)
+        if noticed is .Null { wrong.push("There is no noticed.json that can be read.") }
+        if !wrong.is_empty() { q.asks.push("\n\nThis was your answer:\n$said\n\nThis is wrong with it:\n- ${std.text.join(wrong, "\n- ")}\n\nAnswer again, with all files."); continue }
+        shown([], [], files)
+        let mistakes = list(noticed, "mistakes").map { m => "  - ${text(m, "says")}  (${text(m, "at")})" }
+        let asks = list(noticed, "asks").map { a => (text(a, "at"), text(a, "question")) }
+        if !mistakes.is_empty() { tell("\nThis looks like a mistake in the code, so I didn't write it down as something you want:\n${std.text.join(mistakes, "\n")}") }
+        if !asks.is_empty() { only_you(asks) }
+        if !how.yes && !agreed("Shall I write ${if files.len() == 1 { "this file" } else { "these ${files.len()} files" }}?", "change")? { fail Stopped { why: "Nothing was written. What your AI said is kept in .given/, so asking for the same again costs nothing." } }
+        for f in files { let to = std.path.join(root, f.path); std.sys.Fs.make_dir_all(folder(to))?; std.sys.write_text(to, f.text)? }
+        if !mistakes.is_empty() || !asks.is_empty() { std.sys.write_text("$root/.given/noticed.txt", "What looks like a mistake in the code:\n${std.text.join(mistakes, "\n")}\n\nWhat only you can say:\n${std.text.join(asks.map { a => "  - ${a.1}  (${a.0})" }, "\n")}\n")?; tell("\nWhat I noticed and what I don't know is also in .given/noticed.txt. When you know, say it in the files.") }
+        std.sys.write_text("$root/.given/read", if only.is_empty() { ".\n" } else { "${std.text.join(only, "\n")}\n" })?
+        tell("\n${if files.len() == 1 { "main.given is" } else { "${files.len()} files are" }} written, and your code is as it was. Read them and change what isn't so.\nTo see if it is true: given build. It makes checks from these files, and tries them on a copy of your code.")
+        return 0
+    }
+    fail Stopped { why: "The AI didn't manage to write Given files for this that hold together." }
+}
+
+/// For whoever makes the spec of an app that was there first.
+const SPEC_THERE: str = r##"This app is there already. The files say what its code was read to do, or what its author wants different now. The checks that come from your spec are tried on that code, so:
+- "outside" is to the letter how the app is used now, taken from the code: commands, addresses, fields, status codes, names on buttons. Only what somebody who uses it can notice. What the files want otherwise is as the files say.
+- "has_to", "always" and "examples" say what the files say, and nothing that only the code says. Where the two disagree the files are right. Don't smooth it over and don't mention it.
+- What the files leave open is as the code does it. It isn't chosen by you, so it isn't in "chosen", and you don't ask about it. That goes for use at the same moment, and for where things are saved, too."##
+/// For whoever lays it out.
+const PLAN_THERE: str = r##"This app is there already, and its code is a person's. You don't lay out a new project, you say how this one is:
+- "owns" has the files of code that are there, by their paths, each with the piece that it does most for. What several pieces share, and how it is set up, belongs to "main". "has" names what other files use from it, in a few words. Tests and explanations belong to nobody.
+- It is set up, started and used in the way the project itself says, with the settings and options that its code really has. When it is checked it runs in a copy of the project, so what it saves inside of its own folder is fine there. What it saves anywhere else, such as in the home folder, has to go to $GIVEN_DATA, through an option or a variable that the code has.
+- When its code can be told which port to use, that is one of "ports". When it can't, leave "ports" empty and write the number it always has. "ready" fails as long as it isn't started.
+- Secrets and settings that git ignores aren't in the copy. When it can't start without one, "run" gives it something made up, which is $GIVEN_SECRET for a secret, and only when nothing is there already.
+- "good_to_know" says nothing about any of this, unless a person has to do something."##
+const PLAN_FIRST: str = "Nothing is written now. Answer with plan.json and no other file, and name only files that are there."
+const PLAN_LATER: str = "A piece that is new gets new files, where this project would have them. Everything else keeps the files it has."
+
+/// For whoever puts it right.
+const FIX_THERE: str = "\n\nThe code is a person's, who reads your change line by line and then takes it or not. Change only the lines that have to be different for what went wrong, and leave everything else to the letter: their style, their comments, and what you would have done otherwise."
+
+/// The code that an AI needs to see to put something right: all of it, or as much as fits, first what these pieces own.
+fn State.code_for(s: State, pieces: Vec<str>) -> str needs { std.sys.Fs } {
+    let first: Vec<str> = []
+    for o in list(s.plan.v, "owns") { if pieces.contains(text(o, "piece")) { for f in list(o, "files") { first.push(text(f, "path")) } } }
+    let all = s.code()
+    let out = ""
+    let not: Vec<str> = []
+    for mine in [true, false] { for f in all {
+        if first.contains(f.path) != mine { continue }
+        if !out.is_empty() && out.len() + f.text.len() > 2 * MOST { not.push(f.path.clone()) } else { out.push("=== FILE ${f.path}\n${f.text}${if f.text.ends_with("\n") { "" } else { "\n" }}") }
+    } }
+    "$out=== END${if not.is_empty() { "" } else { "\nThese files are there too, and too much to show here: ${std.text.join(not, ", ")}" }}"
+}
+
+test "what looks like a secret isn't shown, and ordinary code is" {
+    for l in ["password = \"hunter22\"", "API_KEY=abc123def456", "  \"token\": \"9f8e7d6c5b4a39281706\",", "connect('https://ana:geheim@db.example.com/x')", "pay(\"live_4eC39HqLyjWDarjtT1zdp7dc\")"] { assert is_secret(l) }
+    for l in ["password = input(\"Password 1: \")", "if token == \"\" { return 401 }", "let password = read_line(8)", "import { hashPassword } from './password'", "The password has at least 8 letters.", "see https://example.com/a@b", "const createdAtByUserIdentifier = 12", "token: string,"] { assert !is_secret(l) }
+    for p in [".env", "a/.env.local", "certs/server.key", "config/secrets.yml", "ID_RSA"] { assert is_secret_name(p) }
+    for p in ["src/password.ts", "secret-santa.py", "tokens.go", "keys.md"] { assert !is_secret_name(p) }
+}
+test "a hidden line comes back as it was" {
+    assert with_hidden("a\n  ${hides(2)}\nnew", "a\nkey = 1\nc") == "a\nkey = 1\nnew"
+}
+test "code is put together in as few questions as it fits in" {
+    let half = "x"
+    while half.len() < MOST / 2 { half = "$half$half" }
+    half = cut(half, 0, MOST / 2)
+    assert bundled([half.clone(), half.clone(), "y"]).len() == 2
+}
+test "new files hold together" {
+    provide { std.sys.Host } {
+        let ok: Vec<Source> = [Source { path: "main.given", text: "See ./a.given." }, Source { path: "a.given", text: "One." }]
+        assert wrong_with_new("/nowhere", ok).is_empty()
+        let bad: Vec<Source> = [Source { path: "main.given", text: "See ./b.given." }, Source { path: "a.given", text: "# Only a heading" }, Source { path: "../c.given", text: "x" }]
+        assert wrong_with_new("/nowhere", bad).len() == 4
+    }
+}

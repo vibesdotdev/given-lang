@@ -54,6 +54,7 @@ It takes a few minutes and a number of questions to your AI, for which you may h
 | `given run`, `given stop` | start and stop it on this computer. What you save in it is kept |
 | `given check` | try it again, without changing anything. `given check server/add-todo.given` tries only what that file says |
 | `given change 'done to-dos go to the bottom'` | say what should be different. You see how your files would change, and then it is built |
+| `given read` | in the folder of an app that is there already: write down what it does. See [below](#an-app-that-you-have-already) |
 | `given take out/server.ts` | take what the AI wants for a file that you changed by hand |
 | `given back` | the builds that came out right, and going back to one |
 | `given ai 'the command'` | which AI to use |
@@ -91,6 +92,14 @@ What you don't say, the AI decides, and tells you what it chose.
 - When you change your Given, only the pieces that it matters for are looked at again, and the checks that are still right stay as they are.
 - When two people changed the app, git puts their work together like any other. Then `given build` once, for what both of them touched.
 - For a build server: `given check --yes` needs no AI. It ends with an error when a check fails, and when your Given says something newer than the app.
+
+## An app that you have already
+
+`given read`, in its folder, has your AI read the code and write down what the app does, in `.given` files. First you see which files it would read. Files that git ignores and files that look like secrets are never among them, but have a look, because Given can't know every secret. You see what it wrote before it is saved, with what looks like a mistake in the code, and what only you can know.
+
+Then `given build` makes checks from those files and tries them on a copy of your project, so you find out if they are true. Your code stays where it is, and nobody writes over it. Where a check fails, you see how the AI would change the code, and `given take` takes that. If the code is right, change the sentence.
+
+This is new, and was tried on small apps only. When an app saves things outside its own folder, read the commands before you say yes: the copy doesn't keep a check away from those.
 
 ## Safety
 

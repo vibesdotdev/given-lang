@@ -95,7 +95,7 @@ fn put_all(root: str, all: Map<str, str>) needs { std.sys.Fs } fails { std.sys.I
 }
 
 /// The mark of a check together with the tester that does it. When one of them is different, what was shown isn't any more.
-priv fn State.mark(s: State, c: std.json.Value) -> str { hash_of("${bare(c)}${bare(s.tester.v)}${std.text.join(s.tester.files.map { f => "${f.path}\n${f.text}" }, "\n")}") }
+fn State.mark(s: State, c: std.json.Value) -> str { hash_of("${bare(c)}${bare(s.tester.v)}${std.text.join(s.tester.files.map { f => "${f.path}\n${f.text}" }, "\n")}") }
 /// The checks that nobody has seen fail, as they are now.
 fn State.not_shown(s: State) -> Vec<std.json.Value> { s.checks.filter { c => !(s.failed.lookup(text(c, "piece")) ?? "").contains(s.mark(c)) } }
 fn State.shown_to_fail(mut s: State, ids: Vec<str>) {

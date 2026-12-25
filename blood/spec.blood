@@ -96,10 +96,11 @@ priv fn gather_from(v: std.json.Value, mut out: Vec<str>) {
 pub struct Rewrite { file: str, line: u64, now: str, why: str }
 pub enum Reading { Spec { spec: std.json.Value }, Unclear { rewrites: Vec<Rewrite>, asks: Vec<(str, str)> } }
 
-/// `was`: the spec from before and the files it was made of, so that what didn't change stays as it was.
-fn make_spec(files: Vec<Source>, was: Option<(std.json.Value, Vec<Source>)>, mut ai: Ai) -> Reading needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+/// `was`: the spec from before and the files it was made of, so that what didn't change stays as it was. `there`: about the code of
+/// an app that was there first.
+fn make_spec(files: Vec<Source>, was: Option<(std.json.Value, Vec<Source>)>, there: str, mut ai: Ai) -> Reading needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     let all = std.text.join(files.map { f => f.numbered() }, "\n")
-    let asks = "$SPEC_HOW\n\n$all"
+    let asks = "$SPEC_HOW\n\n$all$there"
     if was is .Some(w) {
         asks.push("\n\nThese files were built before, when they said this:\n\n${std.text.join(w.1.filter { o => !(files.any { f => f.path == o.path && f.text == o.text }) }.map { f => f.numbered() }, "\n")}\n\nAnd this was the spec then. Answer with the whole new spec. Whatever doesn't have to change because of what is different in the files stays the same to the letter, except for line numbers:\n${encoded(w.0)}")
     }

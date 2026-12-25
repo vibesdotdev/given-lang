@@ -36,6 +36,7 @@ How the tester is run:
 - With sh, from its own folder. Use what the spec says under "runs.checking". Where that says nothing, use what is on this computer, see below, with as little to install as you can.
 - $GIVEN_CHECKS is the path of a file: { "places": [{ "name", "at", "is" }], "opens": "the place that people start with", "checks": [{ "id", "says", "steps" }] }. Everything has been started and is ready.
 - It writes a file at the path $GIVEN_RESULTS: { "results": [{ "id": "of the check", "ok": true or false, "step": the step that went wrong, "why": "what was expected and what was there instead, exactly", "seen": "what the user saw last, up to 2000 letters", "shot": "the name of a picture of it, saved next to that file, when there is something to see", "unusable": true when the step can't be understood, "broken": true when it was the tester itself that went wrong, such as a mistake in its code, and not the app }] }. Every check is in it, also when something unexpected happens.
+- When a user of the app needs one of the secrets in the spec, such as a PIN or a key, its value is in $GIVEN_SECRET. The steps have a word for it, and "steps" says which.
 - About 6 checks run at the same time. One that takes more than 2 minutes has failed.
 - When $GIVEN_NOTHING is set, the app was not started. The tester then puts something in its place first, at the same places, that says yes to everything and does nothing: right as far as anybody can tell who doesn't look at what comes back. Then it tries the checks as always. This shows which checks can't fail.
 
