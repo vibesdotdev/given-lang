@@ -10,7 +10,7 @@ const SPEC_HOW: str = r##"Turn these files into one spec, as JSON of this shape:
 {
   "app": "the name of the app",
   "pieces": [{
-    "id": "the path of the file without .given; there is exactly one piece for each file",
+    "id": "the path of the file without .given; there is exactly one piece for each file, except for files under plugins/, see below",
     "kind": "app | data | group | endpoint | page | component | command | job | other",
     "does": "one plain sentence",
     "made_with": "the languages and tools that count for this piece; what a file says counts for what it links to as well, and the nearest file wins",
@@ -25,7 +25,7 @@ const SPEC_HOW: str = r##"Turn these files into one spec, as JSON of this shape:
     "development": [{ "says": "how it is run while it is being made, and with what", "from": ["…"] }],
     "production": [{ "says": "how it is run for real, and what is made for that", "from": ["…"] }],
     "checking": [{ "says": "what the finished app is tried with, such as a browser or a tool", "from": ["…"] }],
-    "code": [{ "says": "something that the code itself has to pass and that a command can tell, such as a type check, a linter or tests that somebody wrote; only what the files ask for", "from": ["…"] }],
+    "code": [{ "says": "something that the code itself has to pass and that a command can tell, such as a type check, a linter or tests that somebody wrote; only what the files ask for", "from": ["…"] }, { "says": "The dates are worked out with the library so-and-so", "uses": true, "from": ["…"] }],
     "secrets": [{ "name": "DATABASE_URL", "for": "what it is for", "from": ["…"] }]
   },
   "programs": ["the names of commands that may be useful to install, start or try this app on a computer, best first; they are looked for before anything is chosen"],
@@ -46,7 +46,10 @@ Rules:
 - For whatever saves something, "has_to" says that nothing is lost or mixed up when it is used several times at the same moment, "from" the line that says that it is saved, and what comes out then when only one of them can be right.
 - What can't be undone or would be lost is never a detail. Unless the files say otherwise, what people save is kept where it stays when a program, a browser or an address changes. Where it is kept, and what would make it disappear, is always the first in "chosen" when the files don't say it.
 - Everything the app is made with, run with and tried with is the author's choice, so take it from the files. Where they say nothing, leave that part of "runs" empty: whoever sets it up chooses then.
+- A file under plugins/ came from somebody else, for many apps. What the author's own files say counts more, so where the two say different things, that is no contradiction: leave out what the plugin says about it. Never rewrite a line of such a file. It is only a piece of its own when it is a part of the app that others use, such as signing in. When it says how other pieces are made or look, such as a theme or a framework, it is no piece, and what it says goes under "has_to" of the pieces it is about, or under "always" or "runs".
 - What the files link to counts like what they say. Whoever writes the checks only gets this spec, so what a linked file settles and somebody could notice is said in "has_to" or "always", exactly: words, order, numbers, and colours, fonts and distances with their values. From a picture you only take what the sentence that links to it wants from it, or else what it plainly shows. Every linked file is under "linked" of at least one piece.
+- Every library, framework, language or service that the files name for making the app has an item of its own under runs.code with "uses": true, that says what it is used for. That is how the author gets what they asked for, and not something like it. What the app is only run, started or tried with has none.
+- How something looks is under "has_to" or "always" as far as it is exact: this colour, this font, so wide, next to or under something. Only what can't be exact, such as calm or friendly, is under "to_look_at".
 - No real secret is ever in the spec.
 - Don't write any code.
 
@@ -67,7 +70,7 @@ fn wrong_with(spec: std.json.Value, files: Vec<Source>, links: Vec<Linked>) -> V
         if ids.contains(id) { out.push("There are two pieces $id.") }
         ids.push(id)
     }
-    for f in files { if !ids.contains(piece_of(f.path)) { out.push("There is no piece \"${piece_of(f.path)}\" for the file ${f.path}.") } }
+    for f in files { if !f.path.starts_with("plugins/") && !ids.contains(piece_of(f.path)) { out.push("There is no piece \"${piece_of(f.path)}\" for the file ${f.path}.") } }
     for id in ids { if !(files.any { f => piece_of(f.path) == id }) { out.push("There is no file $id.given, so \"$id\" can't be a piece.") } }
     for p in list(spec, "pieces") {
         let id = text(p, "id")
