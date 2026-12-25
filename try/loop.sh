@@ -61,10 +61,12 @@ step "a file that was taken away is written again"
 
 TRY_SLOWLY=60 GIVEN_PASS=TRY_SLOWLY "$given" check --yes >/dev/null 2>&1 & checking=$!
 until [ -s .given/checking/pids ] && [ -s .given/by ]; do sleep 0.1; done; app=$(head -1 .given/checking/pids)
+until [ -s .given/checking/logs/tester.pid ]; do sleep 0.1; done; tester=$(cat .given/checking/logs/tester.pid)
 run 1 build --yes; said "already at work"
 kill -9 $checking; wait $checking 2>/dev/null || true
 for i in 1 2 3 4 5 6 7 8; do kill -0 "$app" 2>/dev/null || break; sleep 0.5; done
 if kill -0 "$app" 2>/dev/null; then no "the app still runs after Given was interrupted"; fi
+if ps -eo pgid=,stat= | grep "^ *$tester " | grep -qv " Z"; then no "the tester still runs after Given was interrupted"; fi
 step "only one at a time, and nothing is left running after an interruption"
 
 cp hello.given before; printf '\nIt is quick.\n' >> hello.given

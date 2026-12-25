@@ -101,7 +101,7 @@ With `--json`, every command writes one JSON object on each line, and nothing el
 | `{"change": {"rewrite": [{"file", "line", "was", "now", "why"}], "new": [{"file", "text"}]}}` | how the Given files would change, before anything is written |
 | `{"question": "Is that what you mean?", "about": "change"}` | it waits for one line: `y` or `n`. `about` is `change`, `commands` or `other` |
 | `{"asks": [{"at": "main.given:7", "what": "How many friends can come?"}]}` | what only the person can say, in the files or in other words |
-| `{"running": [{"name": "web", "at": "http://127.0.0.1:4310"}]}` | the app runs, and where |
+| `{"running": [{"name": "web", "at": "http://127.0.0.1:4310", "is": "a page", "opens": true}]}` | the app runs, and where. `opens` is where people start |
 | `{"checks": {"right": 12, "wrong": [{"says", "why", "from": ["main.given:7"], "shot": "a picture, when there is one"}]}}` | after the checks were tried |
 | `{"end": "done"}` | always the last line: `done`, or `stopped` with a `why` |
 
