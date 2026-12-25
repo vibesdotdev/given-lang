@@ -12,6 +12,8 @@ rm -f checking/logs/*.pid # from before, and maybe somebody else's number by now
 "##
 const WAIT: str = r##"
 given=$PPID
+# When Given is gone before this begins, the parent is somebody else, who never ends.
+[ "$(cat .given/by)" = "$given" ] || exit 0
 program=$(cat .given/program)
 while kill -0 "$given" 2>/dev/null; do sleep 1; done
 [ "$(cat .given/by)" = "$given" ] || exit 0

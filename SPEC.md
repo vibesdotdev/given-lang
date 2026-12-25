@@ -122,7 +122,8 @@ command = 'some-ai --print'     # reads a question, writes an answer
 at_once = 6                     # so many questions at the same time; 16 when you don't say it
 
 [ai.quick]
-command = "another-ai"
+acp = "some-agent --acp"        # an agent that speaks ACP
+model = "small"                 # one of those that the agent offers
 
 [pool.builders]
 use = ["quick", "main"]
@@ -140,6 +141,7 @@ tries = 8                       # how often to put things right before giving up
 pass = ["MY_TOKEN"]             # variables of mine that an app may see, only in your own settings
 ```
 
+- An AI is a `command`, or an agent that speaks the [Agent Client Protocol](https://agentclientprotocol.com). Every question gets an agent of its own, in an empty folder, with no files and no terminal from Given, and when it asks to do something the answer is no. What an agent does without asking is up to its own settings, and it runs on your computer as you. So set it to ask first.
 - The roles are `spec`, `layout`, `code`, `checks`, `tester`, `fix`, `change` and `read`. One that nothing is said about goes to `default`.
 - When an AI in a pool gives no answer, for example because its quota is used up, another one takes over. When what it wrote is wrong, that goes the usual way: it is checked, and put right.
 - Asking another AI from now on builds nothing again. What is there stays until something makes it wrong.

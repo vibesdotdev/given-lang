@@ -5,6 +5,7 @@ set -eu
 given=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 ai=$(cd "$(dirname "$0")" && pwd)/ai.py
 at=$(mktemp -d); trap 'rm -rf "$at"' EXIT; cd "$at"
+watching() { ps -eo pid=,args= | grep -v grep | grep "given=[$]PPID" | awk '{print $1}' | sort > "$1"; }; watching "$at/watched"
 export GIVEN_AI="python3 '$ai'" TRY_LOG="$at/asked" XDG_CONFIG_HOME="$at/settings"
 step() { echo "ok: $*"; }
 no() { echo "NOT RIGHT: $*"; cat "$at/said"; exit 1; }
@@ -185,7 +186,15 @@ printf '[build]\npass = ["HOME"]\n' > given.config.toml; run 1 build --yes; said
 printf '[build]\nquestions = 2\n' > given.config.toml; rm -rf .given checks given.spec.json out; run 1 build --yes; said "Your settings allow 2 questions"
 echo 'x = y' > given.config.toml; run 1 build --yes; said "line 1: I can't read y"
 step "what is wrong in the settings is said, and a limit on questions holds"
-export GIVEN_AI="python3 '$ai'"; rm -f given.config.toml
+printf "[ai.agent]\nacp = 'python3 \"%s\"'\nmodel = \"large\"\n[roles]\ndefault = \"agent\"\n" "$(dirname "$ai")/agent.py" > "$mine"; rm -f given.config.toml; rm -rf .given checks given.spec.json out
+export TRY_MODELS="$at/models"; before=$(ls "${TMPDIR:-/tmp}" | grep -c '^given-' || true)
+run 0 build --yes; [ "$(sort -u "$at/models")" = large ] || no "another model answered"; run 0 ai; said "(acp, large)"
+[ "$(ls "${TMPDIR:-/tmp}" | grep -c '^given-' || true)" = "$before" ] || no "it left folders behind"
+if ps -eo args= | grep -v grep | grep -qF "$(dirname "$ai")/agent.py"; then no "an agent still runs"; fi
+sed -i.x 's/large/huge/' "$mine"; run 1 change --yes something else; said "It has: small, large"
+sed -i.x '/^model/d' "$mine"; (export TRY_SIGNED_OUT=1; run 1 change --yes something else); said "Authentication required. Start it yourself once"
+step "an agent that speaks ACP can be the AI, and gets no files and no terminal"
+export GIVEN_AI="python3 '$ai'"
 
 # Questions and stops before a build, for whoever turned them on.
 fresh() { rm -rf .given checks given.spec.json out; printf '# hello\n\nIt says "Hello, Ana" to Ana.\n' > hello.given; }
@@ -219,3 +228,7 @@ cd "$at"
 (export GIVEN_AI=false; run 1 change --yes something else); said "gave no answer"
 (export GIVEN_AI=; run 1 change --yes something); said "you haven't said which one"
 step "an AI that doesn't answer, or isn't named, is said plainly"
+
+for i in 1 2 3 4 5 6; do watching "$at/watch"; left=$(comm -13 "$at/watched" "$at/watch" | wc -l); [ "$left" -eq 0 ] && break; sleep 1; done
+[ "$left" -eq 0 ] || no "$left programs of Given still wait for something that is long gone"
+step "nothing of Given is left when it is done"

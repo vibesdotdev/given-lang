@@ -1,0 +1,123 @@
+namespace given
+
+// An AI that speaks the Agent Client Protocol (agentclientprotocol.com), version 1: lines of JSON, over what it reads and writes.
+// Given asks one question and wants one answer. So every question gets an agent and a session of its own, in an empty folder, and
+// an agent that asks to do something else is told no. What it may do without asking is up to its own settings.
+//
+// This runs as a program of its own ("given answer-over-acp"), one for each question. So for everything else, an agent is a
+// command that reads a question and writes an answer, like any other AI.
+
+const ONLY_WORDS: str = "Everything that you need is above. Use no tools and make no files: only what you say in your answer is read."
+
+/// `said` is what it said since it last did something else, and `best` the longest of those.
+struct Talk { buffer: str = "", id: u64 = 0, said: str = "", best: str = "" }
+
+priv fn Talk.send(mut t: Talk, method: str, params: str, mut c: std.sys.IoChild) fails { std.sys.IoError } {
+    t.id += 1
+    c.write_all(std.bytes.of_str("{\"jsonrpc\":\"2.0\",\"id\":${t.id},\"method\":\"$method\",\"params\":$params}\n"))?
+}
+/// The next line it writes, or nothing when it is gone.
+priv fn Talk.line(mut t: Talk, mut c: std.sys.IoChild) -> Option<str> fails { std.sys.IoError } {
+    loop {
+        if t.buffer.contains("\n") {
+            let i = t.buffer.find("\n") ?? 0
+            let l = cut(t.buffer, 0, i).trim()
+            t.buffer = cut(t.buffer, i + 1, t.buffer.len())
+            if !l.is_empty() { return .Some(l) }
+            continue
+        }
+        // A letter of several bytes can come in two parts, so only whole lines become text.
+        let b = std.bytes.Bytes.new()
+        while b.len() == 0 || b.view_of()[b.len() - 1] != '\n' { if c.read_stdout_some(mut b)? == 0 { return .None } }
+        t.buffer.push(std.text.from_utf8_lossy(b.view_of()))
+    }
+}
+/// What it answers to what was sent last. Everything else that it says or asks in the meantime is dealt with here.
+priv fn Talk.answer(mut t: Talk, mut c: std.sys.IoChild) -> std.json.Value fails { Stopped, std.sys.IoError } {
+    loop {
+        let l = t.line(mut c)? ?? { fail Stopped { why: "The agent ended before it answered." } }
+        // Some write other things there too.
+        let v = json_in(l) ?? continue
+        let method = text(v, "method")
+        if method.is_empty() {
+            if text(v, "id") != "${t.id}" { continue }
+            if at(v, "error") is .Some(e) { fail Stopped { why: "The agent says: ${text(e, "message")}${if text(e, "code") == "-32000" { " Start it yourself once, and sign in there." } else { "" }}" } }
+            if at(v, "result") is .Some(r) { return r.to_owned() }
+            return std.json.Value.Null
+        }
+        if method == "session/update" {
+            if at(v, "params") is .Some(p) { if at(p, "update") is .Some(u) {
+                if text(u, "sessionUpdate") == "agent_message_chunk" { if at(u, "content") is .Some(x) { if text(x, "type") == "text" { t.said.push(text(x, "text")) } } }
+                if text(u, "sessionUpdate") == "tool_call" { t.next_part() }
+            } }
+            continue
+        }
+        if !has(v, "id") { continue }
+        let id = if at(v, "id") is .Some(i) { encoded(i) } else { "null" }
+        let reply = "\"error\":{\"code\":-32601,\"message\":\"Answer with text only. There are no files and no terminal here.\"}"
+        if method == "session/request_permission" {
+            reply = "\"result\":{\"outcome\":{\"outcome\":\"cancelled\"}}"
+            if at(v, "params") is .Some(p) { for o in list(p, "options") { if text(o, "kind") == "reject_once" { reply = "\"result\":{\"outcome\":{\"outcome\":\"selected\",\"optionId\":${quoted(text(o, "optionId"))}}}" } } }
+        }
+        c.write_all(std.bytes.of_str("{\"jsonrpc\":\"2.0\",\"id\":$id,$reply}\n"))?
+    }
+}
+/// An agent can say something, do something, and say more. The answer is one of those parts, and "I'll have a look" is shorter.
+priv fn Talk.next_part(mut t: Talk) { if t.said.len() > t.best.len() { t.best = t.said.clone() }; t.said = "" }
+/// The whole talk, from hello to the answer.
+priv fn Talk.whole(mut t: Talk, question: str, model: str, cwd: str, mut c: std.sys.IoChild) -> str fails { Stopped, std.sys.IoError } {
+    t.send("initialize", "{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false},\"clientInfo\":{\"name\":\"given\",\"version\":\"0.1.0\"}}", mut c)?
+    let hello = t.answer(mut c)?
+    if text(hello, "protocolVersion") != "1" { fail Stopped { why: "The agent speaks version ${text(hello, "protocolVersion")} of the protocol, and Given speaks version 1." } }
+    t.send("session/new", "{\"cwd\":${quoted(cwd)},\"mcpServers\":[]}", mut c)?
+    let made = t.answer(mut c)?
+    let session = quoted(text(made, "sessionId"))
+    if !model.is_empty() {
+        let option = model_option(made, model)?
+        t.send("session/set_config_option", "{\"sessionId\":$session,\"configId\":${quoted(option)},\"value\":${quoted(model)}}", mut c)?
+        let _set = t.answer(mut c)?
+    }
+    t.said = ""
+    t.best = ""
+    t.send("session/prompt", "{\"sessionId\":$session,\"prompt\":[{\"type\":\"text\",\"text\":${quoted("$question\n\n$ONLY_WORDS")}}]}", mut c)?
+    let why = text(t.answer(mut c)?, "stopReason")
+    if why != "end_turn" { fail Stopped { why: "The agent stopped before the end of its answer: $why" } }
+    t.next_part()
+    t.best.clone()
+}
+/// Where a model is chosen in this session. The choices can be in groups.
+priv fn model_option(made: std.json.Value, model: str) -> str fails { Stopped } {
+    for o in list(made, "configOptions") {
+        if text(o, "category") != "model" { continue }
+        let all: Vec<str> = []
+        for x in list(o, "options") { if has(x, "value") { all.push(text(x, "value")) }; for y in list(x, "options") { all.push(text(y, "value")) } }
+        if all.contains(model) { return text(o, "id") }
+        fail Stopped { why: "This agent has no model \"$model\". It has: ${std.text.join(all, ", ")}" }
+    }
+    fail Stopped { why: "This agent doesn't let anybody choose a model, so take \"model\" out of the settings." }
+}
+
+/// Reads a question, and writes what the agent answers.
+fn answer_over_acp(command: str, model: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock } fails { Stopped, std.sys.IoError } {
+    let b = std.bytes.Bytes.new()
+    while std.sys.Stdio.read_in(mut b)? > 0 {}
+    let question = std.text.from_utf8_lossy(b.view_of())
+    let temp = std.sys.Fs.resolve(std.sys.temp_dir())?
+    let cwd = "$temp/given-${hash_of("$question ${std.sys.Clock.now()}")}"
+    std.sys.Fs.make_dir_all(cwd)?
+    let said = try {
+        let child = std.sys.spawn_io(shell(command, cwd, .None, 1800), std.sys.SpawnOptions { stdin: .Pipe, stdout: .Capture, stderr: .Inherit, own_group: false, reset_sigpipe: true })?
+        let t = Talk {}
+        let got = try { t.whole(question, model, cwd, mut child)? } catch { e => { std.sys.IoChild.abort(move child); fail e } }
+        std.sys.IoChild.abort(move child)
+        got
+    } catch { e => { try { std.sys.Fs.remove_tree(cwd)? } catch { std.sys.IoError { .. } => {} }; fail e } }
+    try { std.sys.Fs.remove_tree(cwd)? } catch { std.sys.IoError { .. } => {} }
+    std.sys.Stdio.write_out(std.bytes.of_str("$said\n"))?
+}
+test "the model is looked for where the agent says it is chosen" {
+    let made = json_in("{\"configOptions\":[{\"id\":\"m\",\"category\":\"mode\",\"options\":[{\"value\":\"big\"}]},{\"id\":\"which\",\"category\":\"model\",\"options\":[{\"value\":\"small\"},{\"group\":\"g\",\"options\":[{\"value\":\"big\"}]}]}]}") ?? .Null
+    assert model_option(made, "big")? == "which"
+    let why = try { model_option(made, "huge")? } catch { Stopped { why: w } => w }
+    assert why.contains("small, big")
+}
