@@ -5,6 +5,7 @@ set -eu
 given=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 ai=$(cd "$(dirname "$0")" && pwd)/ai.py
 at=$(mktemp -d); trap 'rm -rf "$at"' EXIT; cd "$at"
+watching() { ps -eo pid=,args= | grep -v grep | grep "given=[$]PPID" | awk '{print $1}' | sort > "$1"; }; watching "$at/watched"
 export GIVEN_AI="python3 '$ai'" TRY_LOG="$at/asked" XDG_CONFIG_HOME="$at/settings"
 step() { echo "ok: $*"; }
 no() { echo "NOT RIGHT: $*"; cat "$at/said"; exit 1; }
@@ -227,3 +228,7 @@ cd "$at"
 (export GIVEN_AI=false; run 1 change --yes something else); said "gave no answer"
 (export GIVEN_AI=; run 1 change --yes something); said "you haven't said which one"
 step "an AI that doesn't answer, or isn't named, is said plainly"
+
+for i in 1 2 3 4 5 6; do watching "$at/watch"; left=$(comm -13 "$at/watched" "$at/watch" | wc -l); [ "$left" -eq 0 ] && break; sleep 1; done
+[ "$left" -eq 0 ] || no "$left programs of Given still wait for something that is long gone"
+step "nothing of Given is left when it is done"
