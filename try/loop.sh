@@ -18,7 +18,8 @@ printf '# hello\n\nIt says "Hello, Ana" to Ana.\n' > hello.given
 run 1 build; said "This isn't clear enough"; grep -q 'nice and stuff' main.given || no "it changed a file without asking"
 step "it says what isn't clear, and changes nothing without a yes"
 
-GIVEN_AI='echo "API Error: too many questions"; exit 1' run 1 build --yes; said "ended with an error: API Error"
+# In a shell of its own, because on a Mac what stands before a function stays set after it.
+(export GIVEN_AI='echo "API Error: too many questions"; exit 1'; run 1 build --yes); said "ended with an error: API Error"
 step "what an AI says about its own trouble is no answer"
 
 run 0 build --yes
@@ -34,7 +35,7 @@ run 0 build --yes; asked ""
 step "building again asks nothing"
 
 run 0 check ./hello.given --yes; said "Trying 1 check."
-TRY_SHAKY="$at/shaky" GIVEN_PASS=TRY_SHAKY run 0 check --yes; said "went wrong once"; said "Ana is greeted"
+(export TRY_SHAKY="$at/shaky" GIVEN_PASS=TRY_SHAKY; run 0 check --yes); said "went wrong once"; said "Ana is greeted"
 run 1 check nothing.given --yes; said "No check comes from nothing.given"
 step "one file can be checked on its own, and what fails only once is said"
 
@@ -91,6 +92,6 @@ run 0 back 1; [ "$(out/hello Ana)" = "Hello, Ana" ] || no "it isn't as it was"; 
 run 0 check --yes
 step "going back brings back the Given, the code and the checks"
 
-GIVEN_AI=false run 1 change --yes something else; said "gave no answer"
-GIVEN_AI= run 1 change --yes something; said "you haven't said which one"
+(export GIVEN_AI=false; run 1 change --yes something else); said "gave no answer"
+(export GIVEN_AI=; run 1 change --yes something); said "you haven't said which one"
 step "an AI that doesn't answer, or isn't named, is said plainly"
