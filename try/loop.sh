@@ -243,9 +243,9 @@ echo 'It is new.' >> main.given; run 0 build --yes; ls "$at/settings/given/teste
 step "a tester that did its work is taken for the next app, and gets what is missing"
 again; limit 'reuse_tester = false' ''; (export TRY_MUMBLES=1; run 0 build --yes)
 step "a design that can't be read is asked for again"
-again; limit 'answer_minutes = 1' 'answer_minutes = 30'; (export GIVEN_AI='sleep 100'; run 1 build --yes); said "took more than 1 minute, so it was stopped"
-again; limit 'minutes = 1' 'minutes = 30'; (export GIVEN_AI='sleep 25; exit 1'; run 1 build --yes); said "no answer"
-(export GIVEN_AI="sleep 31; python3 '$ai'"; run 1 build --yes); said "allow 1 minute for one build, and"
+again; limit 'answer_minutes = 1' 'answer_minutes = 30'; (export GIVEN_MINUTE=2 GIVEN_AI='sleep 100'; run 1 build --yes); said "took more than 1 minute, so it was stopped"
+again; limit 'minutes = 1' 'minutes = 30'; (export GIVEN_MINUTE=6 GIVEN_AI='sleep 2.5; exit 1'; run 1 build --yes); said "no answer"
+(export GIVEN_MINUTE=6 GIVEN_AI="sleep 3.1; python3 '$ai'"; run 1 build --yes); said "allow 1 minute for one build, and"
 step "one answer and a whole build take no longer than the settings say, and the stricter one wins"
 again; limit 'spend = "0.04 USD"' 'spend = "9 USD"'; (export GIVEN_AI="echo used: 0.03 USD >&2; python3 '$ai'"; run 1 build --yes); said "allow 0.04 USD for one build, and your AI says that it used 0.06"
 again; limit 'spend = "9 USD"' ''; (export GIVEN_AI="echo used: 0.03 USD >&2; python3 '$ai'"; run 0 build --yes); said ", for 0."
