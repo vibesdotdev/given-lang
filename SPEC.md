@@ -89,7 +89,20 @@ A build makes what the spec asks for: a website, a program, an image for a serve
 - You can always edit the Given yourself, or the code. Code you changed is yours: it is checked like any other, and AI leaves it alone until you say otherwise with `given take`.
 - You can link your own code as a piece from the start.
 - What you approved is kept for each piece, with its old versions, and you can go back. A piece is only built again when something it depends on changed.
-- Code that already exists can be turned into Given, by AI and checked the same way.
+
+### An app that is there already
+
+`given read`, in the folder of an app that somebody made without Given, writes down what it does: a `main.given`, and a file for each piece.
+
+- The person first sees which files the AI would read, and says yes or no. What git ignores, what is no text, and what looks like a secret never goes there. A single line that looks like a secret is hidden, and the rest of its file is read. `given read src` reads only that part.
+- A large app is read in parts, and what the AI noted about them is put together.
+- The files say what somebody who uses the app sees and what has to hold, and not how the code does it.
+- What looks like a mistake in the code is told, and not written down as if it were wanted. When the app itself says what was meant, such as in its explanations, the Given says that. What the code can't tell is asked. Neither is ever made up.
+- Nothing is written before the person has seen it and said yes, and no Given file that is there is written over.
+
+The code stays where it is, and stays the person's. It is code by hand like any other, only all of it. So there is no `out/`: the app is the project itself. `given build` makes a spec, a layout and checks for it, and writes no code. Then the checks are tried, and that shows if the Given is true. Where a check fails, either the code is wrong or the Given is, and only the person can say which. They see how the AI would put the code right, and take it with `given take`, or they change the sentence.
+
+Checking is done on a copy of the project, so that a check never touches what somebody saved in it. `given run` starts the project itself.
 
 ### For programs that use Given
 

@@ -9,7 +9,8 @@ priv fn State.everything(s: State) -> Map<str, str> needs { std.sys.Fs } {
     for f in read_all(s.root, "main.given") ?? s.files { paths.push(f.path.clone()) }
     for f in s.tester.files { paths.push("checks/tester/${f.path}") }
     for d in ["checks/pieces", ".given/made", ".given/wrote", ".given/from", ".given/failed"] { for p in paths_in("${s.root}/$d", "") { paths.push("$d/$p") } }
-    for f in s.code() { paths.push("out/${f.path}") }
+    // Code that was there before Given isn't Given's to bring back.
+    if !is_theirs(s.root) { for f in s.code() { paths.push("out/${f.path}") } }
     let out = Map.new<str, str>()
     for p in paths { out.insert(p.clone(), std.sys.Fs.read_text("${s.root}/$p") ?? continue) }
     out
@@ -52,5 +53,5 @@ fn State.back(s: State, n: u64) needs { std.sys.Env, std.sys.Fs, std.sys.Stdio }
     let paths: Vec<str> = []
     then.for_each { k, _v => paths.push(k.clone()) }
     for p in paths { std.sys.Fs.make_dir_all(folder("${s.root}/$p"))?; std.sys.write_text("${s.root}/$p", then.lookup(p) ?? continue)? }
-    tell("Everything is as it was in $n: your Given files, the checks and the code. How it was until now is $now.")
+    tell("Everything is as it was in $n: your Given files, the checks${if is_theirs(s.root) { ". The code is yours, and stays as it is" } else { " and the code" }}. How it was until now is $now.")
 }

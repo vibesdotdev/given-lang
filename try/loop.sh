@@ -117,8 +117,53 @@ grep -qF 'pointing at this in the app' .given/answers/*.asked || no "what was po
 drive yes "$given" check --json; said '"checks":{"right":2,"wrong":[]}'; said '"end":"done"'
 cp out/say.sh was; echo 'echo Hi' > out/say.sh; drive yes "$given" check --json; said '"why":"it said Hi'; said '"end":"stopped"'; mv was out/say.sh
 drive yes "$given" run --json; said '"running":[{"name":"hello"'; run 0 stop
-rm before drive.py
+rm before
 step "a program can use it, and gets JSON and nothing else"
+
+# An app that was there before Given, with everything in it that is nobody else's business.
+mkdir "$at/theirs" "$at/large"; cd "$at/theirs"; "$given" stop >/dev/null 2>&1 || true
+printf 'api_key="geheim-1234-geheim"\nprintf "Hi, %%s\\n" "$1"\n' > say.sh
+printf '#!/bin/sh\necho "$1" >> "$(dirname "$0")/people"\n. "$(dirname "$0")/say.sh"\n' > hello; chmod +x hello
+echo Ana > people; echo 'PASSWORD=geheim1' > .env; echo 'geheim' > ignored.txt; echo ignored.txt > .gitignore
+printf -- '-----BEGIN PRIVATE KEY-----\ngeheim\n' > server.txt; printf 'geheim\0' > picture; ln -s ignored.txt link
+as_it_was() { [ "$(ls -A | grep -v '^\.git$' | tr '\n' ' ')" = "$before" ] && [ "$(cat say.sh hello people .env | cksum)" = "$sum" ] || no "it changed something: $(ls -A)"; }
+before=$(ls -A | tr '\n' ' '); sum=$(cat say.sh hello people .env | cksum)
+run 1 read; said "Nothing was read"; said "say.sh"; said "like secrets: .env, server.txt"; said "no text: picture"; said "say.sh:1"; said "links or projects of their own: link"
+grep -q 'ignored.txt' "$at/said" && no "it names what git ignores"; as_it_was
+if command -v git >/dev/null; then git init -q .; run 1 read; said "say.sh"; grep -q 'ignored.txt' "$at/said" && no "it names what git ignores"; as_it_was; fi
+step "it shows what an AI would read of an app that is there, leaves out secrets, and without a yes writes nothing"
+
+run 0 read --yes; asked "read,read,"; said "main.given, a new file"; said "This looks like a mistake"; said "It says Hi, and its"; said "Who is it for?"; said "To see if it is true: given build"
+[ "$(cat say.sh hello people .env | cksum)" = "$sum" ] || no "it changed the code"; grep -q 'Who is it for' .given/noticed.txt || no "what it doesn't know isn't kept"
+grep -rq geheim .given && no "a secret is in what was asked"
+run 1 read --yes; said "main.given here already"
+step "it writes down what the app does, and what it isn't sure of"
+
+run 1 build --yes; said "so none is written"; said "1 is not. Either the code has to change there"; said "it said Hi, Ana"; said "diff say.sh .given/wanted/say.sh"
+asked "checks hello,checks main,fix,judge,layout,layout,spec,spec,tester,tester again,"
+[ "$(cat say.sh hello people .env | cksum)" = "$sum" ] || no "it changed the code, or what the app saved"; [ ! -e out ] && [ ! -e made ] || no "it made something next to the code"
+[ ! -e .given/checking/code/say.sh ] || no "the copy is still there"
+step "the checks are tried on a copy of the code, which stays as it was"
+python3 -m http.server 47114 --bind 127.0.0.1 >/dev/null 2>&1 & other=$!; sleep 0.5
+run 1 check --yes; said "Something answers already"; kill $other; wait $other 2>/dev/null || true
+step "nothing is tried on an app that a person has running"
+run 0 take say.sh; grep -q 'geheim-1234-geheim' say.sh || no "the hidden line is gone"; run 0 check --yes; [ "$(./hello Ben)" = "Hello, Ben" ] || no "it isn't what the AI wanted"
+run 0 build --yes; asked ""
+run 0 back 1; said "The code is yours"; [ "$(./hello Ben)" = "Hello, Ben" ] || no "going back changed the code"
+step "what the AI wanted can be taken, with the hidden lines as they were"
+run 0 change --yes say it louder; [ "$(./hello Ana)" = "HELLO, ANA" ] || no "a file that was taken isn't changed"
+echo '# mine' >> say.sh; echo 'It is quick.' >> hello.given; run 0 build --yes; grep -q '# mine' say.sh || no "it wrote over code by hand"
+step "after that it goes on like any other app"
+
+cd "$at/large"; mkdir src other; for i in 1 2 3; do yes "echo part $i" | head -c 90000 > src/$i.sh; done; echo hi > other/x.sh
+yes 'echo long' | head -c 200000 > src/long.sh
+run 0 read --yes src; said "too long to be written by hand: src/long.sh"; asked "notes,notes,notes,read,read,"; grep -q other/x.sh "$at/said" && no "it read more than it was asked to"
+step "a large app is read in parts, or only a part of it"
+rm main.given hello.given .given/read .given/noticed.txt; cp "$at/drive.py" .
+drive no "$given" read --json; said '"question":"Shall your AI read them?","about":"other"'; said '"end":"stopped"'; [ ! -e main.given ] || no "it wrote something after a no"
+drive yes "$given" read --json; said '"new":[{"file":"main.given"'; said '"asks":[{"at":"","what":"Who is it for?"}]'; said '"about":"change"'; said '"end":"done"'; [ -s hello.given ] || no "it wrote nothing after a yes"
+step "a program can have an app read"
+cd "$at"
 
 (export GIVEN_AI=false; run 1 change --yes something else); said "gave no answer"
 (export GIVEN_AI=; run 1 change --yes something); said "you haven't said which one"

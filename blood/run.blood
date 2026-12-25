@@ -30,14 +30,17 @@ fn ran(c: std.sys.Command, log: str) -> Ran needs { std.sys.Fs, std.sys.Process 
     Ran { ok, said }
 }
 
-/// An app that is running, or is about to. `checking`: with nothing saved, on ports that are free, and gone afterwards.
-struct Running { root: str, layout: std.json.Value, checking: bool, at: str, vars: Vec<str>, ports: Vec<(str, str)> }
+/// An app that is running, or is about to. `code`: where its commands run. `checking`: with nothing saved, on ports that are free, and gone afterwards.
+struct Running { root: str, code: str, layout: std.json.Value, checking: bool, at: str, vars: Vec<str>, ports: Vec<(str, str)> }
 
 fn running(root: str, layout: std.json.Value, checking: bool) -> Running needs { std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Random } fails { Stopped, std.sys.IoError } {
     let whole = std.sys.Fs.resolve(root)?
     let at = "$whole/.given/${if checking { "checking" } else { "running" }}"
     std.sys.Fs.make_dir_all("$at/data")?
     std.sys.Fs.make_dir_all("$at/logs")?
+    // Code that was there before Given is checked in a copy, so that nothing that a check does is ever done to what a person saved.
+    let code = if checking && is_theirs(whole) { "$at/code" } else { code_in(whole) }
+    std.sys.Fs.make_dir_all(code)?
     let kept = "$whole/.given/secret"
     if !std.sys.Fs.exists(kept)? {
         let s = ""
@@ -47,10 +50,10 @@ fn running(root: str, layout: std.json.Value, checking: bool) -> Running needs {
     let vars: Vec<str> = []
     for n in "$ORDINARY ${std.sys.Env.var("GIVEN_PASS") ?? ""}".split(" ") { if std.sys.Env.var(n) is .Some(v) { vars.push("$n=$v") } }
     vars.push("GIVEN_DATA=$at/data")
-    vars.push("GIVEN_ROOT=$whole/out")
+    vars.push("GIVEN_ROOT=$code")
     vars.push("GIVEN_NAME=given-${cut(hash_of(whole), 0, 8)}${if checking { "-check" } else { "" }}")
     vars.push("GIVEN_SECRET=${std.sys.Fs.read_text(kept) ?? ""}")
-    let r = Running { root: whole, layout: layout.clone(), checking, at, vars, ports: [] }
+    let r = Running { root: whole, code, layout: layout.clone(), checking, at, vars, ports: [] }
     for p in list(layout, "ports") {
         let n = if checking { "${free_port()?}" } else { text(p, "likes") }
         // The one it got last time, when somebody else had that: what is saved in a browser belongs to one address.
@@ -95,9 +98,10 @@ priv fn Running.pids(r: Running) -> Vec<u64> needs { std.sys.Fs } {
 fn Running.stop(r: Running) needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
     r.halt()?
     if r.checking {
-        if !text(r.layout, "clean").is_empty() { ran(shell(text(r.layout, "clean"), "${r.root}/out", .Some(r.vars.clone()), 60), "${r.at}/logs/clean")?; () }
+        if !text(r.layout, "clean").is_empty() { ran(shell(text(r.layout, "clean"), r.code, .Some(r.vars.clone()), 60), "${r.at}/logs/clean")?; () }
         try { std.sys.Fs.remove_tree("${r.at}/data")? } catch { std.sys.IoError { .. } => {} }
         std.sys.Fs.make_dir_all("${r.at}/data")?
+        if r.is_copy() { try { std.sys.Fs.remove_tree(r.code)? } catch { std.sys.IoError { .. } => {} }; std.sys.Fs.make_dir_all(r.code)? }
     }
 }
 /// The same, and what was saved stays.
@@ -110,7 +114,7 @@ priv fn Running.halt(r: Running) needs { std.sys.Fs, std.sys.Process } fails { s
     while i > 0 {
         i -= 1
         ran(shell("at='${r.at}'\npid=${pids[i]}\n$END", "", .None, 30), "${r.at}/logs/signal")?
-        if i < starts.len() && !text(starts[i], "stop").is_empty() { ran(shell(text(starts[i], "stop"), "${r.root}/out", .Some(vars.clone()), 60), "${r.at}/logs/stop")?; () }
+        if i < starts.len() && !text(starts[i], "stop").is_empty() { ran(shell(text(starts[i], "stop"), r.code, .Some(vars.clone()), 60), "${r.at}/logs/stop")?; () }
     }
     std.sys.write_text("${r.at}/pids", "")?
 }
@@ -126,18 +130,40 @@ true
 "##
 
 /// Gets what the project needs, unless that was done before and nothing it rests on is different. What went wrong, or nothing.
-fn Running.set_up(r: Running) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+fn Running.set_up(r: Running) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, std.sys.IoError } {
     let now = std.text.join(texts(r.layout, "setup"), "\n")
-    for p in texts(r.layout, "rests_on") { now.push("\n$p ${hash_under("${r.root}/out/$p")}") }
-    let mark = "${r.root}/.given/set-up"
-    if (std.sys.Fs.read_text(mark) ?? "") == hash_of(now) { return "" }
+    for p in texts(r.layout, "rests_on") { now.push("\n$p ${hash_under("${code_in(r.root)}/$p")}") }
+    let mark = "${if r.is_copy() { r.at } else { "${r.root}/.given" }}/set-up"
+    if r.is_copy() { now.push("\n${std.text.join(paths_here(r.root)?, "\n")}") }
+    let same = (std.sys.Fs.read_text(mark) ?? "") == hash_of(now)
+    if r.is_copy() {
+        std.sys.Fs.write("${r.at}/files", std.bytes.of_str(std.text.join(paths_here(r.root)?, "\0")))?
+        let x = ran(shell(COPY, r.root, .Some(["PATH=${std.sys.Env.var("PATH") ?? ""}", "AT=${r.at}", "SAME=${if same { "1" } else { "" }}"]), 600), "${r.at}/logs/copy")?
+        if !x.ok { fail Stopped { why: "I can't make a copy of the project to check it in. This was said:\n${last(x.said, 1000)}" } }
+    }
+    if same { return "" }
     for c in texts(r.layout, "setup") {
-        let x = ran(shell(c, "${r.root}/out", .Some(r.vars.clone()), 1200), "${r.at}/logs/setup")?
+        let x = ran(shell(c, r.code, .Some(r.vars.clone()), 1200), "${r.at}/logs/setup")?
         if !x.ok { return "This command from \"setup\" went wrong: $c\n${last(x.said, 6000)}" }
+    }
+    if r.is_copy() {
+        let x = ran(shell("tar -cf ../ready.tar .", r.code, .Some(r.vars.clone()), 600), "${r.at}/logs/copy")?
+        if !x.ok { fail Stopped { why: "I can't keep the copy of the project. This was said:\n${last(x.said, 1000)}" } }
     }
     std.sys.write_text(mark, hash_of(now))?
     ""
 }
+fn Running.is_copy(r: Running) -> bool { r.code == "${r.at}/code" }
+/// The project as it is now, over what "setup" made of it the last time when that is still right.
+const COPY: str = r##"
+set -e
+if [ -d "$AT/code" ]; then chmod -R u+rwx "$AT/code"; rm -rf "$AT/code"; fi
+mkdir -p "$AT/code"
+if [ -n "$SAME" ]; then tar -xf "$AT/ready.tar" -C "$AT/code"; fi
+tar --null -cf "$AT/files.tar" -T "$AT/files"
+tar -xf "$AT/files.tar" -C "$AT/code"
+rm "$AT/files.tar"
+"##
 /// Of a file, or of everything in a folder.
 priv fn hash_under(path: str) -> str needs { std.sys.Fs } {
     let whole = std.sys.Fs.read_text(path) ?? ""
@@ -147,7 +173,7 @@ priv fn hash_under(path: str) -> str needs { std.sys.Fs } {
     hash_of(out)
 }
 /// Starts everything from the beginning, one after the other. What went wrong, or nothing.
-fn Running.start(mut r: Running) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Clock, std.sys.Stdio } fails { std.sys.IoError } {
+fn Running.start(mut r: Running) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Clock, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     r.stop()?
     let bad = r.set_up()?
     if !bad.is_empty() { return bad }
@@ -179,29 +205,31 @@ priv fn is_free(port: u64) -> bool needs { std.sys.Net } {
     } catch { _ => false }
 }
 /// Stops the app that is being checked and starts it again, with everything it saved, where it was.
-fn restart(root: str, layout: std.json.Value) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
+fn restart(root: str, layout: std.json.Value) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock } fails { Stopped, std.sys.IoError } {
     let whole = std.sys.Fs.resolve(root)?
     let at = "$whole/.given/checking"
-    let r = Running { root: whole, layout: layout.clone(), checking: true, at, vars: (std.sys.Fs.read_text("$at/vars") ?? "").split("\n"), ports: [] }
+    let r = Running { root: whole.clone(), code: if is_theirs(whole) { "$at/code" } else { "$whole/out" }, layout: layout.clone(), checking: true, at, vars: (std.sys.Fs.read_text("$at/vars") ?? "").split("\n"), ports: [] }
     r.halt()?
     r.launch()?
 }
-priv fn Running.launch(r: Running) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
+priv fn Running.launch(r: Running) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock } fails { Stopped, std.sys.IoError } {
     let pids: Vec<str> = []
     for s in list(r.layout, "start") {
         let name = text(s, "name")
         let log = "${r.at}/logs/$name"
         let ended = "$log.ended"
+        // The code of a person's can have a port that it always uses, and then this could be their own app, with what they saved.
+        if r.is_copy() && ran(shell(text(s, "ready"), r.code, .Some(r.vars.clone()), 20), "$log.ready")?.ok { fail Stopped { why: "Something answers already where the app would be, before I started it. If your app is running, stop it, and do this again, because otherwise I would try things on what you have in it.\nThis is how I looked: ${text(s, "ready")}" } }
         try { std.sys.Fs.remove(ended)? } catch { std.sys.IoError { .. } => {} }
         // The path in the last line is also what Given knows its own by, when it stops them.
-        let c = shell("( ${text(s, "run")}\n)\necho $$? > '$ended'", "${r.root}/out", .Some(r.vars.clone()), 0)
+        let c = shell("( ${text(s, "run")}\n)\necho $$? > '$ended'", r.code, .Some(r.vars.clone()), 0)
         let child = std.sys.spawn_io(c, std.sys.SpawnOptions { stdin: .Null, stdout: .File { path: log.clone() }, stderr: .File { path: "$log.err" }, own_group: true, reset_sigpipe: true, detached: true })?
         let pid = match std.sys.IoChild.detach(move child) { .Ok { value } => value, .Err { error } => { let std.sys.IoDetachError { child, error: _ } = move error; std.sys.IoChild.abort(move child); 0u32 } }
         pids.push("$pid")
         std.sys.write_text("${r.at}/pids", std.text.join(pids, "\n"))?
         let left: u64 = 180
         while true {
-            let ready = ran(shell(text(s, "ready"), "${r.root}/out", .Some(r.vars.clone()), 20), "$log.ready")?.ok
+            let ready = ran(shell(text(s, "ready"), r.code, .Some(r.vars.clone()), 20), "$log.ready")?.ok
             // Also when it seems ready: then it is something else that answers.
             if std.sys.Fs.exists(ended)? { return "\"$name\" was started and ended right away: ${text(s, "run")}\n${r.said(name, 6000)}" }
             if ready { break }
@@ -216,7 +244,7 @@ priv fn Running.launch(r: Running) -> str needs { std.sys.Env, std.sys.Fs, std.s
 fn Running.passes(r: Running) -> Vec<std.json.Value> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
     let out: Vec<std.json.Value> = []
     for p in list(r.layout, "passes") {
-        let x = ran(shell(text(p, "run"), "${r.root}/out", .Some(r.vars.clone()), 1200), "${r.at}/logs/passes")?
+        let x = ran(shell(text(p, "run"), r.code, .Some(r.vars.clone()), 1200), "${r.at}/logs/passes")?
         if !x.ok { out.push(json_in("{\"id\":\"\",\"ok\":false,\"says\":${quoted(text(p, "says"))},\"run\":${quoted(text(p, "run"))},\"why\":${quoted(last(x.said, 6000))},\"from\":${quoted_list(texts(p, "from"))}}") ?? continue) }
     }
     out

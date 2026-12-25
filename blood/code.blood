@@ -45,7 +45,7 @@ How it will be run:
 - For each of "ports" there is a variable $PORT_NAME, with names in capital letters, digits and _. It is the port it likes when a person runs the app, and some free one when the app is being checked, which can be at the same time. So a number is never written into a command or into the code. That goes for a database as well.
 - $GIVEN_DATA is a folder for whatever the app saves. It is empty and thrown away afterwards when the app is being checked, and stays when a person runs it.
 - $GIVEN_NAME is a name that nothing else on this computer has. Whatever needs a name outside the project, such as a container or a volume, gets one that begins with it.
-- $GIVEN_SECRET is a long made-up password that stays the same, for whatever needs a password on this computer.
+- $GIVEN_SECRET is a long made-up password that stays the same, for whatever needs a password on this computer. Every secret of the spec that the person has set nowhere is this one, because that is how whoever tries the app knows it.
 - Of the variables of the person who runs it, the commands only see the ordinary ones, such as PATH and HOME. What the app itself needs, such as an address of a database, you put together in "run".
 - $GIVEN_ROOT is the full path of the project.
 - An app that is a command, a library or a file has nothing in "start". Its place is then the command or the path, beginning with $GIVEN_ROOT, because it is used from other folders.
@@ -105,7 +105,8 @@ fn port_name(s: str) -> bool {
 }
 fn safe_path(p: str) -> bool { !p.is_empty() && !p.starts_with("/") && !p.starts_with("..") && !p.contains("/../") && !p.contains("\\") && !p.starts_with(".given") && std.path.normalize(p) == p }
 
-fn make_plan(spec: std.json.Value, first: str, q: Question, mut ai: Ai) -> Plan needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+/// `there`: the only files it may name, when the code was there first and none is to be written.
+fn make_plan(spec: std.json.Value, first: str, q: Question, there: Vec<str>, mut ai: Ai) -> Plan needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     let said = first.clone()
     let q = q.clone()
     for _i in 0..3 {
@@ -116,6 +117,10 @@ fn make_plan(spec: std.json.Value, first: str, q: Question, mut ai: Ai) -> Plan 
         if v is .Some(x) {
             let p = Plan { v: x.clone(), shared }
             wrong = wrong_with_plan(p, spec)
+            if !there.is_empty() {
+                for path in p.paths() { if !there.contains(path) { wrong.push("$path isn't in the project. Name only files that are there.") } }
+                if !p.shared.is_empty() { wrong.push("The code is there already, so answer with plan.json and no other file.") }
+            }
             if wrong.is_empty() { return p }
         }
         q.asks.push("\n\nThis was your answer:\n$said\n\nThis is wrong with it:\n- ${std.text.join(wrong, "\n- ")}\n\nAnswer again, with all files.")
@@ -124,8 +129,8 @@ fn make_plan(spec: std.json.Value, first: str, q: Question, mut ai: Ai) -> Plan 
     fail Stopped { why: "The AI didn't manage to lay out the project." }
 }
 
-/// The question for each piece that has code. `now`: the code it has, when that has to change.
-fn piece_questions(spec: std.json.Value, plan: Plan, now: Vec<Source>) -> Vec<(str, Question)> {
+/// The question for each piece that has code. `now`: the code it has, when that has to change. `theirs`: it was there first.
+fn piece_questions(spec: std.json.Value, plan: Plan, now: Vec<Source>, theirs: bool) -> Vec<(str, Question)> {
     let shown = std.text.join(plan.shared.map { f => "=== FILE ${f.path}\n${f.text}" }, "")
     // The same for every piece and first, so that an AI only has to read it once.
     let same = "Below is the spec of an app, and how its project is laid out. You write one piece of it. Others write the other pieces at this moment, from the same spec and layout, so what you write has to be exactly what the layout says others find in your files, and may use from theirs exactly what it says is there.\n\n$FILES_HOW\n\nThe spec:\n${encoded(spec)}\n\nThe layout:\n${encoded(plan.v)}\n\nThe files that are already written:\n$shown=== END\n\n"
@@ -135,7 +140,7 @@ fn piece_questions(spec: std.json.Value, plan: Plan, now: Vec<Source>) -> Vec<(s
         let paths = list(o, "files").map { f => text(f, "path") }
         if paths.is_empty() { continue }
         let old = std.text.join(now.filter { f => paths.contains(f.path) }.map { f => "=== FILE ${f.path}\n${f.text}" }, "")
-        let before = if old.is_empty() { "" } else { "\n\nThis is what is there now. Change what has to change, and leave the rest as it is:\n$old=== END" }
+        let before = if old.is_empty() { "" } else { "\n\nThis is what is there now. Change what has to change, and leave the rest as it is${if theirs { ", to the letter. It is a person's code, who reads your change line by line. Change only the lines without which it wouldn't do what the spec says, and nothing that you would only have done otherwise or more safely. A file that does its part already is written out as it is" } else { "" }}:\n$old=== END" }
         out.push((id.clone(), Question { to: id.clone(), system: CODE_SYSTEM.clone(), asks: "${same}You write the piece \"$id\". Write exactly these files: ${std.text.join(paths, ", ")}. Everything that the spec says this piece has to do is in them, and everything under \"always\" that is for it.$before" }))
     }
     out
