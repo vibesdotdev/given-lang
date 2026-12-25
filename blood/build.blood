@@ -510,12 +510,22 @@ fn State.judge(mut s: State, claims: Vec<(str, str)>, mut ai: Ai) needs { std.sy
     if !tester.is_empty() { tell("The program that tries the app made a mistake. Putting that right."); s.fix_tester(std.text.join(tester, "\n\n"), mut ai)? }
 }
 
+/// Whether this check is named there, and not only one whose name begins or ends in the same way.
+priv fn names(said: str, id: str) -> bool {
+    let all = said.clone()
+    for c in [",", ";", "`", "'", "\"", "(", ")", ":", "\n"] { all = all.replace(c, " ") }
+    all.split(" ").any { w => w == id || w == "$id." }
+}
+test "a check is named by its whole name" {
+    assert names("The same goes for a/one, `b/two` and c/three.", "b/two") && names("and c/three.", "c/three") && !names("a/one-more", "a/one")
+}
+
 const FIX_HOW: str = r##"The app was built and tried, and this went wrong. Find out why, and put it right in the code. Fix causes and not symptoms, and never write code that only serves a check. What the code has to pass is never made easier, such as by other settings or by telling a tool to look away.
 
 Answer with every file that has to be different, each written out in full. You can also add a file. If you are sure that a check asks for something that the spec doesn't say, or that is not how the spec says it, then leave the code right and add this file. Somebody who goes by the spec alone decides about it. Say it there as well when the check is right, and the tester does it wrong:
 === FILE wrong-checks.json
 { "wrong": [{ "id": "the id of the check", "why": "what in the spec it goes against, or what the tester does wrong" }] }
-When many checks fail because the tester does one thing wrong, name only one of them.
+Every check that is wrong has an item of its own there, also when many are wrong for the same reason, because only those are looked at. Only when the checks are right, and the tester does one thing wrong with many of them, one is enough.
 If the layout itself is wrong, such as a command or a port, answer with the whole file plan.json as well."##
 
 /// Tries the checks. When it is the tester that doesn't work, whoever made it puts it right.
@@ -635,6 +645,8 @@ fn State.until_right(mut s: State, r: Running, how: How, mut ai: Ai) -> Vec<std.
             if s.put(f)? { changed.push(f.path.clone()) }
         }
         }
+        // Somebody who finds one check wrong can say of others that they are wrong in the same way, and only in the reason for it.
+        for x in failed { let id = text(x, "id"); if !id.is_empty() && !(claims.any { c => c.0 == id }) { for c in claims { if names(c.1, id) { claims.push((id, c.1.clone())); break } } } }
         if !claims.is_empty() { s.judge(claims, mut ai)? }
         before = "\n\nThe last time something went wrong, these files were changed: ${std.text.join(changed, ", ")}. That was not enough."
         s.save()?

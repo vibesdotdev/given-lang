@@ -121,15 +121,22 @@ if "Write the checks for the piece" in asked:
         return (prints(os.path.normpath(os.path.join(os.path.dirname(id), b[1])), name) + "\n" if b else "") + f"{say}: {name}"
     area, _, topic = id.split("/")
     _, who, long, _ = words(id); src = f"{id}.given"
+    old = " as before" if once("BIG_OLD", id) else ""
     out("checks " + id, {"checks": [{"id": n, "says": s, "from": [f"{src}:{l}"], "steps": [{"run": [area, topic] + a, "prints": p, "ends": e}]} for n, s, l, a, p, e in [
-        ("prints", "It prints the name.", 3, ["Ben"], prints(id, "Ben"), 0), ("no-name", "Without a name it asks.", 4, [], who, 2), ("long", "A long name is refused.", 5, ["x" * 21], long, 3), ("longest", "20 letters are fine.", 5, ["x" * 20], prints(id, "x" * 20), 0)]], "cannot": []})
+        ("prints", "It prints the name.", 3, ["Ben"], prints(id, "Ben") + old, 0), ("no-name", "Without a name it asks.", 4, [], who, 2), ("long", "A long name is refused.", 5, ["x" * 21], long, 3), ("longest", "20 letters are fine.", 5, ["x" * 20], prints(id, "x" * 20), 0)]], "cannot": []})
 if "The app was built and tried" in asked:
     ids = sorted(set(re.findall(r"^CHECK (\S+)/[\w-]+:", asked, re.M)))
     note("fix " + " ".join(ids), 0)
     if "/parts/$2" in asked: out("fixed works", WORKS + "=== END")
+    old = re.findall(r'^CHECK (\S+): .*\n.* as before"', asked, re.M)
+    # It says that all of them are wrong, but only in the reason for the first one.
+    if old: out("fixed nothing", '=== FILE wrong-checks.json\n' + json.dumps({"wrong": [{"id": old[0], "why": "Nothing is printed after the name. That is the only thing wrong with these too: " + ", ".join(old[1:]) + "."}]}) + "\n=== END")
     for i in ids:
         if f"=== FILE src/{i}.sh" not in asked and not known.get(i): sys.exit(f"The question doesn't show the code of {i}")
     out("fixed", "".join(code(i) for i in ids if i in whole) + "=== END")
+if "Somebody says that these checks are wrong" in asked:
+    said = [json.loads(l) for l in asked.split("what is said against them:")[1].splitlines() if l.startswith('{"id":')]
+    out("judged", {"answers": [{"id": c["id"], "right": False, "why": "nothing comes after the name", "check": json.loads(json.dumps(c).replace(" as before", ""))} for c in said], "tester": ""})
 if "You write the piece" in asked:
     id = re.search(r'You write the piece "([^"]+)"', asked)[1]
     if once("BIG_GARBAGE", id): out("code " + id, "Sorry, I can't.")

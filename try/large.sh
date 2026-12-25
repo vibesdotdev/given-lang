@@ -49,6 +49,10 @@ step "an answer that is nothing, one that ends in the middle, a forgotten line a
 rm -rf .given checks given.spec.json out
 (export BIG_WRONG=works; run 0 build --yes); said "Putting that right"; said "all 400 checks say"; [ "$(grep -c '^fix' "$TRY_LOG")" -eq 2 ] || no "it asked $(asked)"
 step "when most of it is wrong for one reason, it is asked about once"
+rm -rf .given checks given.spec.json out
+(export BIG_OLD=area-1/part/topic-1,area-1/part/topic-3,area-1/part/topic-4,area-1/part/topic-6; run 0 build --yes); said "396 right, 4 not"; said "all 400 checks say"
+[ "$(grep -c 'Putting that right' "$at/said")" -eq 1 ] || no "checks that are wrong for one reason are put right one by one"
+step "checks that are wrong for one reason are put right together, also when only one of them is named"
 
 # Two people. Each has a copy, changes something, builds, and then git puts it together.
 g() { git -c user.name=t -c user.email=t -c init.defaultBranch=main "$@" >"$at/said" 2>&1; }
