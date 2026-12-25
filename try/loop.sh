@@ -11,7 +11,9 @@ case "$(uname)" in
   MINGW* | MSYS*) windows=1; at=$(cygpath -m "$at"); ai=$(cygpath -m "$ai"); given=$(cygpath -m "$given"); export PYTHONUTF8=1 MSYS=winsymlinks:nativestrict ;;
   *) windows= ;;
 esac
-trap 'cd /; rm -rf "$at"' EXIT; cd "$at"
+# Windows takes no folder away while somebody is in it, such as what stays a moment longer to end the rest.
+gone() { ended=$?; cd /; for i in 1 2 3 4 5 6; do rm -rf "$at" 2>/dev/null && break; sleep 1; done; exit $ended; }
+trap gone EXIT; cd "$at"
 # Every program that runs, with its number and its words.
 programs() { if [ -n "$windows" ]; then powershell -NoProfile -Command 'Get-CimInstance Win32_Process | % { "$($_.ProcessId) $($_.CreationDate.Ticks) $($_.CommandLine)" }' | tr -d '\r'; else ps -eo pid=,args=; fi | grep -v grep; }
 # Windows soon gives a number to somebody else, so there it is looked up what is running, before asking if it still is.
