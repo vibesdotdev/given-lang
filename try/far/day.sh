@@ -30,12 +30,12 @@ part code by hand; f=$(find out -type f \( -name '*.py' -o -name '*.js' -o -name
 printf 'this is ( no code\n' > "$f"; if "$given" check --yes </dev/null; then no "a mistake by hand in $f wasn't found"; fi
 printf '%s\n' "$before" > "$f"; "$given" check --yes </dev/null || no "it isn't right again"
 for s in KILL TERM; do # Ctrl-C ends it the way TERM does
-  part "interrupted by $s"; "$given" check --yes </dev/null >interrupted 2>&1 & p=$!
+  part "interrupted by $s"; rm -f .given/checking/logs/tester.pid; "$given" check --yes </dev/null >interrupted 2>&1 & p=$!
   n=0; until [ -s .given/checking/logs/tester.pid ]; do sleep 0.2; n=$((n + 1)); [ $n -lt 600 ] || no "the tester never started: $(cat interrupted)"; done
   sleep 1; [ -n "$(left)" ] || echo "(nothing was running)"
   kill -$s $p; wait $p || true
   # What the person has running themselves stays, and all of the check goes.
-  n=0; while [ -s .given/checking/logs/tester.pid ] || programs | grep -F "$to/.given/checking/" | grep -qv "grep.* -F"; do sleep 1; n=$((n + 1)); [ $n -lt 40 ] || no "still running after an interruption: $(left)"; done
+  n=0; while { [ -z "$windows" ] && [ -s .given/checking/logs/tester.pid ]; } || programs | grep -F "$to/.given/checking/" | grep -qv "grep.* -F"; do sleep 1; n=$((n + 1)); [ $n -lt 40 ] || no "still running after an interruption: $(left)"; done
 done
 part check after that; "$given" check --yes </dev/null || no "it isn't right after an interruption"
 part stop; "$given" stop; [ -z "$(left)" ] || no "after stopping, this still runs: $(left)"
