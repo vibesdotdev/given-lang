@@ -1,0 +1,27 @@
+# SvelteKit
+
+The pages and the server are one project in SvelteKit 3, with Svelte 5 and strict TypeScript. It runs on Node, version 22.17 or newer.
+It starts from the files in [start](./start). They stay as they are, except that the project gets its own name and what else it needs.
+
+## What is different in SvelteKit 3
+
+- There is no `svelte.config.js`. What was in there is given to `sveltekit()` in `vite.config.ts`.
+- `$lib` is gone. Code in `src/lib` is imported with its ending, like `#lib/dates.ts` or `#lib/Card.svelte`.
+- `$app/stores` is gone, and `page` comes from `$app/state`. `$env/...` is replaced: `src/env.ts` lists the settings with `defineEnvVars` from `@sveltejs/kit/env`, and they are imported from `$app/env/private`.
+- The types of hooks, such as `Handle`, come from `@sveltejs/kit/hooks`.
+- `json()` and `text()` are replaced by `Response.json()` and `new Response()`. `invalidateAll` is now `refreshAll`.
+- The second argument of `error()` is always a text. `redirect()` to another site needs `{ external: true }`.
+- `resolve` from `$app/paths` takes the id of a route with a `/` in front, or a path without it.
+
+## How it is written
+
+- A page gets what it shows from `load` in `+page.server.ts`, and changes things with form actions there. So everything also works before the JavaScript of the page is there. `use:enhance` makes it quicker. An endpoint in `+server.ts` is only for what isn't a page. Remote functions aren't used, because they can still change.
+- `load` and `redirect` don't take the place of a check: each action looks for itself whether this visitor may do that.
+- Components use `$props`, `$state` and `$derived`. `$effect` is only for what is outside Svelte, and never works out one value from another. There is no `export let`, no `$:` and no `on:click`.
+- A list that can change has a key in its `{#each}`.
+- Code and secrets that only the server may see are in `src/lib/server`.
+- Everything that comes from a visitor is looked at on the server, also when the page did so already. What is wrong with it goes back with `fail`, with what was typed, but never with a password.
+- Nothing about one visitor is in a variable of a module, because all visitors share it. It is in `event.locals`.
+- `{@html}` never gets anything that a person typed.
+
+`npm run check` finds no mistakes and no warnings, and `npm run build` ends well. What runs and is tried is what was built, with `node build`, and not the server for development. The `ORIGIN` in its variables is the address that people use, otherwise forms are refused.

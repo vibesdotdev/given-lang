@@ -1,0 +1,22 @@
+# Calm
+
+The colours, sizes and distances are in [calm.css](./calm.css), and the pages use that file as it is. Nothing on a page has a colour, a font size or a distance that isn't from there.
+The colour of buttons and links is --accent in there. The app sets it to what its own files say, and otherwise it stays as it is.
+
+Text is 17 pixels in size with lines of 1.55 times that, and never more than 65 letters wide.
+A page has one column in the middle, at most 720 pixels wide, unless it shows a table or things side by side.
+There is one title on each page, and it is the largest text. Nothing is written in capitals only.
+What belongs together is 8 pixels apart, one part of a page is 32 pixels from the next.
+There are no shadows, no gradients and no pictures that are only decoration. A thin line or more room sets things apart.
+
+Each page has at most one filled button, for what people mostly come to do. Other buttons only have a line around them.
+A button, a field and anything else that can be pressed is at least 44 pixels high.
+A field has its name above it, and that name stays there when something is typed.
+What went wrong is said right under the field it is about, in words, and not only by a colour.
+Something that can't be undone asks first, and its button says what it does, like "Delete the list".
+When there is nothing to show yet, the page says so, and what to do first.
+
+Whoever only uses the keyboard gets everywhere, and sees where they are by a line of 3 pixels around it.
+Text and what is behind it differ at least 4.5 to 1, in light and in dark. It is dark when the computer is set to dark.
+On a screen of 360 pixels nothing is cut off, and nothing has to be moved sideways to be read.
+Nothing moves for whoever set their computer to less motion.

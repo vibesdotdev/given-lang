@@ -1,0 +1,14 @@
+says = "People sign up, sign in and sign out, with a name and a password"
+link = "People sign in the way {} says."
+
+[ask.who]
+question = "Who can sign up?"
+options = ["Anybody can sign up", "Only somebody with an invitation can sign up"]
+usual = "Anybody can sign up"
+sentence = "{}."
+
+[ask.long]
+question = "How long does somebody stay signed in?"
+options = ["30 days", "one day", "until the browser is closed"]
+usual = "30 days"
+sentence = "Somebody stays signed in for {}, when they don't sign out."
